@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
+"""Blocages d'adresses quand le caster ne répond pas (src/routes_rovers.c), de bout en bout.
+
+Une action enregistrée en base est toujours journalisée, même si le caster est injoignable, et la
+réponse le dit (« caster_pending », message « enregistré… pas encore à jour »). Écart voulu avec
+le hub Rust, qui répond 502 sans journaliser un blocage pourtant écrit (api/rovers.rs).
+
+  1. caster injoignable : blocage, limitation et levée répondent 200, caster_pending vrai, avec le
+     message ; les trois entrent au journal de modération (détails « caster_pending ») ; la liste
+     des blocages est juste ; le fichier blocklist du caster est quand même écrit ;
+  2. refus inchangés : motif vide, préfixe trop large, levée d'un blocage déjà levé (404) ; rien
+     d'écrit ni de journalisé ;
+  3. caster joignable (faux caster) : caster_pending faux, rechargement demandé au caster ;
+  4. journal du hub : avertissement noté, aucun rapport d'assainisseur.
+
+  tools/base_jetable.sh python3 -I tools/essai_moderation_caster.py --c build/mh-backoffice-san
+  (--valgrind : le hub sans assainisseurs, build/mh-backoffice, tourne sous valgrind)
+
+Code de sortie : 0 si tout passe. Rien ne sort de la machine ; les mots de passe sont factices.
+"""
+import argparse
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import essai_premier_mdp as socle  # noqa: E402  (Hub, psql, base jetable)
+from essai_journaux_d4 import requete  # noqa: E402
+
+ADMIN = 'MotDePasseAdminFactice-0001'
+ECHECS = []
+B = '/api/v1/moderation/blocks'
+
+
+def verifier(cond, quoi, detail=''):
+    print(('ok    ' if cond else 'ÉCHEC ') + quoi + (f' : {detail}' if detail and not cond else ''))
+    if not cond:
+        ECHECS.append(quoi)
+
+
+def faux_caster(binaire, dossier):
+    dossier.mkdir(parents=True, exist_ok=True)
+    (dossier / 'net').write_text('{}')
+    port = socle.port_libre()
+    log = (dossier.parent / 'faux-caster.log').open('wb')
+    p = subprocess.Popen([str(binaire), str(port), str(dossier), str(dossier.parent / 'faux-caster.journal')],
+                         env={'MAPI_PASSWORD': 'mapi-factice', 'MAPI_USER': 'admin',
+                              'ASAN_OPTIONS': 'detect_leaks=1'}, stdout=log, stderr=subprocess.STDOUT)
+    fin = time.time() + 10
+    while time.time() < fin:
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=1).close()
+            break
+        except OSError:
+            time.sleep(0.05)
+    return p, port, log
+
+
+def lanceur(binaire, racine, valgrind):
+    """Le binaire du hub, ou un petit script qui le lance sous valgrind."""
+    if not valgrind:
+        return binaire
+    s = racine / 'hub-valgrind.sh'
+    s.write_text('#!/bin/sh\nexec valgrind --leak-check=full --errors-for-leak-kinds=definite '
+                 f'--error-exitcode=99 -q --log-file={racine}/valgrind.log {binaire}\n')
+    s.chmod(0o755)
+    return s
+
+
+def connexion(h):
+    st, js = requete(h.port, 'POST', '/api/v1/auth/login', {'username': 'admin', 'password': ADMIN})
+    return js['token'] if st == 200 and js else ''
+
+
+def journal(q, action):
+    return q(f"SELECT count(*) FROM moderation_log WHERE action = '{action}'"
+             " AND details ? 'caster_pending'")
+
+
+def sans_caster(binaire, base_url, racine, valgrind):
+    print('== 1 et 2 : caster injoignable')
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_modc')
+    q = lambda sql: socle.psql(base_url, 'essai_modc', sql)  # noqa: E731
+    h = socle.Hub(lanceur(binaire, racine, valgrind), base_url, 'essai_modc', racine / 'hub1',
+                  {'ADMIN_PASSWORD': ADMIN})
+    try:
+        verifier(h.attendre(600 if valgrind else 120), 'le hub démarre')
+        admin = connexion(h)
+        verifier(bool(admin), 'connexion de l\'administrateur')
+        st, js = requete(h.port, 'POST', B, {'prefix': '198.51.100.0/24', 'reason': 'essai bloc'}, jeton=admin)
+        js = js or {}
+        verifier(st == 200 and js.get('caster_pending') is True and js.get('reloaded') is False,
+                 f'blocage enregistré malgré le caster : 200, caster_pending ({st})', json.dumps(js)[:300])
+        verifier('enregistré' in js.get('message', '') and 'pas encore à jour' in js.get('message', ''),
+                 'la réponse dit « enregistré, caster pas encore à jour »', js.get('message', ''))
+        bloc = js.get('id')
+        verifier(journal(q, 'bloquer') == '1', 'blocage journalisé (détail caster_pending)')
+        st, js = requete(h.port, 'POST', B, {'prefix': '203.0.113.7', 'quota': 2, 'hours': 24,
+                                             'reason': 'essai quota'}, jeton=admin)
+        js = js or {}
+        verifier(st == 200 and js.get('caster_pending') is True and 'limitation' in js.get('message', ''),
+                 f'limitation enregistrée : 200, caster_pending ({st})', json.dumps(js)[:300])
+        verifier(journal(q, 'limiter') == '1', 'limitation journalisée')
+        bl = (racine / 'hub1' / 'caster' / 'blocklist')
+        texte = bl.read_text() if bl.exists() else ''
+        verifier('198.51.100.0/24' in texte, 'fichier blocklist du caster quand même écrit', texte[:200])
+        st, js = requete(h.port, 'GET', B, jeton=admin)
+        actifs = [b['prefix'] for b in (js or []) if b.get('active')]
+        verifier(st == 200 and sorted(actifs) == ['198.51.100.0/24', '203.0.113.7'],
+                 'les deux blocages sont listés, actifs', json.dumps(js)[:300])
+        st, js = requete(h.port, 'DELETE', f'{B}/{bloc}', jeton=admin)
+        js = js or {}
+        verifier(st == 200 and js.get('lifted') is True and js.get('caster_pending') is True
+                 and 'levée' in js.get('message', ''), f'levée enregistrée : 200, caster_pending ({st})',
+                 json.dumps(js)[:300])
+        verifier(journal(q, 'debloquer') == '1', 'levée journalisée')
+        avant = q('SELECT count(*) FROM moderation_log') + '/' + q('SELECT count(*) FROM ip_blocks')
+        st, _ = requete(h.port, 'DELETE', f'{B}/{bloc}', jeton=admin)
+        verifier(st == 404, f'levée d\'un blocage déjà levé : 404 ({st})')
+        st, _ = requete(h.port, 'POST', B, {'prefix': '192.0.2.0/24', 'reason': '  '}, jeton=admin)
+        verifier(st == 400, f'motif vide refusé ({st})')
+        st, _ = requete(h.port, 'POST', B, {'prefix': '10.0.0.0/8', 'reason': 'trop'}, jeton=admin)
+        verifier(st == 400, f'préfixe trop large refusé ({st})')
+        apres = q('SELECT count(*) FROM moderation_log') + '/' + q('SELECT count(*) FROM ip_blocks')
+        verifier(avant == apres, 'refus : rien d\'écrit ni de journalisé', f'{avant} puis {apres}')
+    finally:
+        rc = h.arreter()
+    verifier(rc == 0, 'arrêt propre', f'code {rc}')
+    texte = h.texte()
+    verifier('enregistré, caster pas encore à jour' in texte, 'journal du hub : avertissement noté')
+    socle.ECHECS.clear()
+    socle.sans_rapport_assainisseur(texte, 'journal du hub')
+    ECHECS.extend(socle.ECHECS)
+    if valgrind:
+        vg = (racine / 'valgrind.log').read_text() if (racine / 'valgrind.log').exists() else ''
+        verifier(vg.strip() == '', 'valgrind : aucune erreur ni fuite certaine', vg[:2000])
+
+
+def avec_caster(binaire, faux, base_url, racine):
+    print('== 3 : caster joignable (faux caster)')
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_modc2')
+    fc, port_fc, log_fc = faux_caster(faux, racine / 'caster-faux')
+    h = socle.Hub(binaire, base_url, 'essai_modc2', racine / 'hub2',
+                  {'ADMIN_PASSWORD': ADMIN, 'CASTER_ADM_PORT': str(port_fc)})
+    try:
+        verifier(h.attendre(), 'le hub démarre')
+        admin = connexion(h)
+        st, js = requete(h.port, 'POST', B, {'prefix': '198.51.100.9', 'reason': 'essai'}, jeton=admin)
+        js = js or {}
+        verifier(st == 200 and js.get('caster_pending') is False and 'message' not in js,
+                 f'caster joignable : caster_pending faux, pas de message ({st})', json.dumps(js)[:300])
+        st, js = requete(h.port, 'DELETE', f'{B}/{js.get("id")}', jeton=admin)
+        verifier(st == 200 and (js or {}).get('caster_pending') is False, f'levée : caster_pending faux ({st})')
+        jr = racine / 'faux-caster.journal'
+        verifier(jr.exists() and 'POST' in jr.read_text(), 'le faux caster a reçu la demande de rechargement')
+    finally:
+        h.arreter()
+        fc.terminate()
+        fc.wait(timeout=10)
+        log_fc.close()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--c', required=True, help='mh-backoffice (compilé avec les assainisseurs)')
+    ap.add_argument('--valgrind', help='mh-backoffice sans assainisseurs, lancé sous valgrind (partie 1 et 2)')
+    args = ap.parse_args()
+    base_url = os.environ.get('MH_PUB_DB_URL')
+    if not base_url:
+        sys.exit('MH_PUB_DB_URL absent : lancer sous tools/base_jetable.sh')
+    racine = Path(tempfile.mkdtemp(prefix='essai-moderation-caster-'))
+    c = Path(args.c).resolve()
+    try:
+        if args.valgrind:
+            sans_caster(Path(args.valgrind).resolve(), base_url, racine, True)
+        else:
+            sans_caster(c, base_url, racine, False)
+            avec_caster(c, c.parent / 'faux-caster', base_url, racine)
+    finally:
+        if ECHECS:
+            print('dossier de travail gardé :', racine)
+        else:
+            shutil.rmtree(racine, ignore_errors=True)
+    print(f'essai_moderation_caster : {len(ECHECS)} échec(s)')
+    return 1 if ECHECS else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

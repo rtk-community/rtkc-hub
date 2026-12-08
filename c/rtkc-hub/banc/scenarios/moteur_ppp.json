@@ -1,0 +1,632 @@
+{
+ "description": "PPP temps réel des bases (api/engine.rs : ppp_status, ppp_base, ppp_history, ppp_adopt, ppp_update_settings ; ppp.rs : settings, adopt_reference) : droits, base inconnue, octet nul dans le chemin, fenêtre d'historique (bornes, NaN, infinis, texte), adoption (moyenne absente, trop peu de solutions, min_n bornée), réglages (bornes, mountpoint invalide, refus après écritures partielles, corps mal formés).",
+ "routes": [
+  "GET /api/v1/ppp",
+  "PATCH /api/v1/ppp",
+  "GET /api/v1/ppp/bases/{mp}",
+  "GET /api/v1/ppp/bases/{mp}/history",
+  "POST /api/v1/ppp/bases/{mp}/adopt"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, owner_id, ppp_enabled, ref_x, ref_y, ref_z, ref_source, ref_frame, arp_height_m, antenna_real, receiver) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, (SELECT id FROM users WHERE username = 'proprio'), true, 4451234.125, 375432.5, 4538765.25, 'manuel', NULL, 1.5, NULL, '{\"antenna\": \"TRM59800.00     SCIS\"}'),\n ('PARIS2', 'local', 'validation', 'Paris', 'FRA', 48.85, 2.35, NULL, true, NULL, NULL, NULL, NULL, 'ITRF2020', NULL, '  LEIAR20   LEIM  ', NULL),\n ('NICE3', 'local', 'active', 'Nice', 'FRA', 43.7, 7.26, (SELECT id FROM users WHERE username = 'proprio'), false, 1.0, 2.0, 3.0, 'manuel', 'rgf93 v2b', NULL, NULL, '{\"antenna\": \"ADVNULLANTENNA\"}'),\n ('VIEUX', 'local', 'archived', 'Archivée', 'FRA', 44.0, 4.0, NULL, true, NULL, NULL, NULL, NULL, 'n''importe', NULL, NULL, NULL)"
+  },
+  {
+   "sql": "INSERT INTO base_ppp_state (mountpoint, status, detail, updated_at, since, at, x, y, z, lat, lon, h, sigma_e, sigma_n, sigma_u, de, dn, du, n_sat, n_obs, n_rejected, fixed, ratio, rms_code, rms_phase, ztd_wet, epochs, mean_x, mean_y, mean_z, mean_n, ssr_mountpoint, ssr_age_s, feed, ar) VALUES\n ('LYON1', 'fixed', NULL, '2026-11-20 10:00:00+00', '2026-11-20 09:00:00+00', '2026-11-20 10:00:00.25+00', 4451234.1251, 375432.5003, 4538765.2499, 45.75000001, 4.83000002, 312.4567, 0.004, 0.005, 0.011, 0.0012, -0.0034, 0.0101, 14, 28, 1, true, 3.4, 0.31, 0.0042, 0.1234, 3600, 4451234.12345678, 375432.50012345, 4538765.24987654, 120, 'SSRA00RTK0', 2.5, '{\"lag_s\": 0.4}', '{\"fixed\": 12, \"ratio\": 3.4}'),\n ('PARIS2', 'float', 'convergence', '2026-11-20 10:00:00+00', '2026-11-20 09:30:00+00', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'NaN', 'Infinity', NULL, NULL, NULL, NULL, 8, 16, 0, false, NULL, NULL, NULL, NULL, 100, 1.5, 2.5, 3.5, 10, NULL, NULL, NULL, NULL),\n ('NICE3', 'error', 'flux absent', '2026-11-20 10:00:00+00', '2026-11-20 10:00:00+00', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 7.0, NULL, 9.0, 500, NULL, NULL, NULL, NULL)"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_e, sigma_n, sigma_u, n_sat, fixed, ratio, ztd_wet, x, y, z) VALUES\n ('LYON1', date_trunc('hour', now()) - interval '30 minutes', 0.001, -0.002, 0.003, 0.004, 0.005, 0.006, 12, true, 2.5, 0.1, 4451234.1, 375432.5, 4538765.2),\n ('LYON1', date_trunc('hour', now()) - interval '3 hours', 0.011, -0.012, 0.013, 0.014, 0.015, 0.016, 11, false, NULL, NULL, NULL, NULL, NULL),\n ('LYON1', date_trunc('hour', now()) - interval '30 hours', 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 10, true, 9.5, 0.2, 1, 2, 3),\n ('LYON1', date_trunc('hour', now()) - interval '40 days', 1, 2, 3, 4, 5, 6, 9, false, NULL, NULL, NULL, NULL, NULL),\n ('PARIS2', date_trunc('hour', now()) - interval '2 hours', 'NaN', 0, 0, 0, 0, 0, 5, false, NULL, NULL, NULL, NULL, NULL)"
+  },
+  {
+   "sql": "DELETE FROM ssr_state; INSERT INTO ssr_state (id, status, detail, updated_at, since, n_sats, n_providers, spread_orbit_m, sats) VALUES (1, 'running', 'deux fournisseurs', '2026-11-20 10:00:00+00', '2026-11-20 08:00:00+00', 31, 2, 0.0123, '[{\"sat\": \"G01\"}]')"
+  },
+  {
+   "sql": "INSERT INTO alerts (key, level, source, mountpoint, message) VALUES ('ppp:offset:PARIS2', 'warning', 'ppp', 'PARIS2', 'écart'), ('ppp:offset:LYON1', 'warning', 'ppp', 'LYON1', 'écart')"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp",
+   "nom": "état PPP : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp",
+   "nom": "état PPP : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp",
+   "nom": "état PPP : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1",
+   "nom": "base : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/NICE3",
+   "nom": "base hors PPP",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/INCONNU",
+   "nom": "base inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1",
+   "nom": "base : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LY%00ON",
+   "nom": "base : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history",
+   "nom": "historique : 24 h",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history?hours=2",
+   "nom": "historique : 2 h",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history?hours=0.0001",
+   "nom": "historique : borne basse",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history?hours=1e9",
+   "nom": "historique : borne haute",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history?hours=inf",
+   "nom": "historique : infini",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history?hours=-inf",
+   "nom": "historique : moins l'infini",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history?hours=NaN",
+   "nom": "historique : NaN",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history?hours=abc",
+   "nom": "historique : texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history?hours=",
+   "nom": "historique : vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/PARIS2/history?hours=720",
+   "nom": "historique : NaN en base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/LYON1/history",
+   "nom": "historique : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp/bases/X%00/history",
+   "nom": "historique : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/LYON1/adopt",
+   "nom": "adoption : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/LYON1/adopt?min_n=abc",
+   "nom": "adoption : min_n texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/LYON1/adopt?min_n=200",
+   "nom": "adoption : trop peu (200)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/PARIS2/adopt",
+   "nom": "adoption : 10 < 60",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/NICE3/adopt?min_n=1",
+   "nom": "adoption : moyenne incomplète",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/INCONNU/adopt",
+   "nom": "adoption : base inconnue",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/IN%00/adopt",
+   "nom": "adoption : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/PARIS2/adopt?min_n=-5",
+   "nom": "adoption : min_n bornée à 1",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ppp/bases/LYON1/adopt",
+   "nom": "adoption : LYON1",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp",
+   "nom": "état PPP après adoption",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "ppp_ar": false
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : sans jeton",
+   "statut": 401,
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : corps vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : mountpoint invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_mountpoint": "a b"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : mountpoint coupé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_mountpoint": "  CLK93\t"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : bornes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_interval_s": 0,
+    "ppp_log_interval_s": 1000000000.0,
+    "ppp_offset_warn_m": -1,
+    "ppp_ar": false,
+    "atmo_enabled": true,
+    "ppp_iono_constraint": true,
+    "rtk_max_km": 1,
+    "rtk_neighbours": 6
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : rtk_max_km hors bornes après écritures",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_mountpoint": "",
+    "ppp_interval_s": 61,
+    "ppp_ar": true,
+    "rtk_max_km": 0.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : rtk_neighbours hors bornes",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_log_interval_s": 4,
+    "rtk_max_km": 500,
+    "rtk_neighbours": 7
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : rtk_neighbours 0",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "rtk_neighbours": 0
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : entier pour un réel",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_offset_warn_m": 10,
+    "ppp_interval_s": 2.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : texte pour un réel",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_interval_s": "5"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : réel pour un entier",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "rtk_neighbours": 2.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : entier trop grand",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "rtk_neighbours": 3000000000
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : nulls",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_mountpoint": null,
+    "ppp_ar": null,
+    "rtk_max_km": null
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : champ inconnu",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "inconnu": 1,
+    "ppp_ar": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : liste",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "[1]"
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : pas du JSON",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : mountpoint octet nul",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_mountpoint": "A\u0000B"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ppp",
+   "nom": "réglages : mountpoint vide de blancs",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ppp_mountpoint": "   "
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ppp",
+   "nom": "état PPP final",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  }
+ ]
+}

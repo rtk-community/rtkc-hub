@@ -1,0 +1,201 @@
+{
+ "page": "disques.html",
+ "maquette": "disques.html",
+ "telephone": "telephone-disques.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/host?detail=c": {
+   "last": {
+    "at": "2026-12-06T09:29:00Z",
+    "cpu_pct": 23.0,
+    "load_1": 1.8,
+    "temp_c": 54.0,
+    "mem_used_pct": 41.0,
+    "swap_used_pct": 0.0,
+    "disk_used_pct": 81.0,
+    "net_rx_bps": null,
+    "net_tx_bps": null,
+    "throttled": false,
+    "data": {
+     "disks": [
+      {
+       "mount": "/",
+       "device": "/dev/nvme0n1p2",
+       "fs": "ext4",
+       "total_bytes": 2000000000000,
+       "free_bytes": 400000000000,
+       "used_pct": 80.0
+      }
+     ],
+     "ifaces": [],
+     "containers": [],
+     "uptime_s": 3549600,
+     "storage": {
+      "available": true,
+      "boot_generation": "x",
+      "disks": [
+       {
+        "device": "/dev/mmcblk0",
+        "kind": "SD",
+        "size_bytes": 64000000000,
+        "dev_major_minor": "",
+        "diskseq": "",
+        "smart": "passed",
+        "smart_reason": "",
+        "volumes": [
+         {
+          "mount": "/",
+          "total_bytes": null,
+          "free_bytes": null,
+          "used_pct": 38.0,
+          "alert": "ok",
+          "writable": true
+         }
+        ]
+       },
+       {
+        "device": "/dev/nvme0n1",
+        "kind": "SSD",
+        "size_bytes": 2000000000000,
+        "dev_major_minor": "",
+        "diskseq": "",
+        "smart": "passed",
+        "smart_reason": "",
+        "volumes": [
+         {
+          "mount": "/srv",
+          "total_bytes": null,
+          "free_bytes": null,
+          "used_pct": 81.0,
+          "alert": "ok",
+          "writable": true
+         }
+        ]
+       },
+       {
+        "device": "/dev/sda",
+        "kind": "unknown",
+        "size_bytes": 4000000000000,
+        "dev_major_minor": "",
+        "diskseq": "",
+        "smart": "unknown",
+        "smart_reason": "",
+        "volumes": [
+         {
+          "mount": "/media/usb",
+          "total_bytes": null,
+          "free_bytes": null,
+          "used_pct": 12.0,
+          "alert": "ok",
+          "writable": true
+         }
+        ]
+       }
+      ],
+      "placements": [
+       {
+        "data": "local_database_volume",
+        "device": "/dev/nvme0n1",
+        "kind": "SSD",
+        "sd_with_ssd_available": false
+       },
+       {
+        "data": "archives",
+        "device": "/dev/nvme0n1",
+        "kind": "SSD",
+        "sd_with_ssd_available": false
+       }
+      ],
+      "placement_scope": "registered_paths_only",
+      "migration_available": false
+     }
+    }
+   },
+   "stale": false,
+   "state": {
+    "updated_at": "2026-12-06T09:29:00Z",
+    "inventory": {
+     "hostname": "hub",
+     "os": "Debian 13",
+     "kernel": "6.12",
+     "model": "serveur x86",
+     "cpus": 8,
+     "mem_total_bytes": 32000000000,
+     "docker": null,
+     "hub_version": "3.4.0",
+     "arch": "x86_64"
+    },
+    "updates": null,
+    "request": null,
+    "requested_by": null,
+    "requested_at": null,
+    "request_sent_at": null,
+    "last_action": null
+   },
+   "db": {
+    "size_bytes": 1400000000000,
+    "tables": []
+   },
+   "suggestions": [
+    {
+     "level": "warn",
+     "title": "Le disque se remplit",
+     "detail": "Les enregistrements bruts, gardés selon le réglage de conservation (182 jours par défaut), prennent 1,4 To et grossissent de 12 Go par jour : environ 30 jours de marge. Raccourcir la conservation, ou ajouter un disque."
+    },
+    {
+     "level": "good",
+     "title": "Mémoire",
+     "detail": "Assez de marge pour Ginan et le caster."
+    }
+   ],
+   "agent_configured": true,
+   "retention_days": 182
+  },
+  "/api/v1/host/storage": {
+   "available": true,
+   "phase": "idle",
+   "datasets": [
+    {
+     "id": "archives"
+    }
+   ],
+   "targets": [
+    {
+     "id": "ssd-externe",
+     "kind": "ssd",
+     "free_bytes": 3500000000000
+    }
+   ]
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "x86 server": "serveur x86",
+  "Disque USB 4 To": "Disque 4 To",
+  "USB disk 4 TB": "Disk 4 TB",
+  "données du hub et enregistrements": "base de données du hub et enregistrements",
+  "hub data and recordings": "hub database and recordings"
+ }
+}

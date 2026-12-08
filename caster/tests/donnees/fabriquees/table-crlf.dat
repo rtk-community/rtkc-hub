@@ -1,0 +1,5 @@
+# Fins de ligne CRLF.
+CAS;crlf.invalid;2101;Crlf;Fabrique;0;FRA;47.00;-1.50;0.0.0.0;0;http://crlf.invalid/
+NET;CRLF;Fabrique;B;N;http://crlf.invalid;http://crlf.invalid;essai@crlf.invalid;none
+STR;CRLF2;Deux;RTCM 3.3;1005(10),1077(1);2;GPS;CRLF;FRA;47.10;-1.55;0;0;Fabrique;none;B;N;4800;
+STR;CRLF1;Un;RTCM 3.3;1005(10),1077(1);2;GPS;CRLF;FRA;47.00;-1.50;0;0;Fabrique;none;B;N;4800;

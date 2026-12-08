@@ -1,0 +1,666 @@
+# Hub de RTK Community — pile complète pour le serveur d'essai (Raspberry Pi ARM64, Debian 13).
+# Démarrage : ./deploy/install.sh (première fois) puis `docker compose up -d`.
+
+x-hub-env: &hub-env
+  DATABASE_URL: postgres://hub:${DB_PASSWORD:?DB_PASSWORD manquant}@db:5432/hub
+  CASTER_HOST: caster
+  CASTER_PORT: "2101"
+  # API d'administration du caster : écouteur interne 2103 (deploy/caster/caster.yaml), non publié.
+  CASTER_ADM_PORT: "2103"
+  MAPI_USER: admin
+  MAPI_PASSWORD: ${MAPI_PASSWORD:?MAPI_PASSWORD manquant}
+  # Compte de service « hub-services » des services internes (QC, inspection, sondes, VBS, Ginan) sur
+  # le caster C23 (rover.auth) : ouvre aussi les bases réservées aux comptes. Vide : aucun compte.
+  NTRIP_SERVICE_PASSWORD: ${NTRIP_SERVICE_PASSWORD:-}
+  # source.auth en empreintes SHA-512 (lues par les deux casters) ; « off » : en clair, pour un caster
+  # qui ne lit pas les empreintes.
+  CASTER_AUTH_HASH: ${CASTER_AUTH_HASH:-sha512}
+  CASTER_CONFIG_DIR: /etc/rtkc/generated
+  SOURCETABLE_HEADER: /etc/rtkc/sourcetable.header
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+  HUB_AUTH: ${HUB_AUTH:-on}
+  # Comptes NTRIP externes réservés à d'autres machines (p. ex. celui d'une campagne de station) :
+  # le hub refuse de s'en servir. Liste séparée par des virgules (« basegnss » ou « basegnss@hôte »).
+  SSR_RESERVED_ACCOUNTS: ${SSR_RESERVED_ACCOUNTS:-}
+  HOST_AGENT_TOKEN: ${HOST_AGENT_TOKEN:-}
+  SMTP_URL: ${SMTP_URL:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  UPSTREAM_HOST: ${UPSTREAM_HOST:-}
+  UPSTREAM_PORT: ${UPSTREAM_PORT:-2101}
+  BENCH_NAME: ${BENCH_NAME:-}
+  BENCH_MOUNTS_DECLARED: ${BENCH_MOUNTS_DECLARED:-}
+  BENCH_MOUNTS_HIDDEN: ${BENCH_MOUNTS_HIDDEN:-}
+  ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+  # « Demander à l’assistant IA » : clé d’API du fournisseur d’IA (vide : fonction inactive) et prix du budget.
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AI_PRICE_IN_EUR_PER_MTOK: ${AI_PRICE_IN_EUR_PER_MTOK:-3}
+  AI_PRICE_OUT_EUR_PER_MTOK: ${AI_PRICE_OUT_EUR_PER_MTOK:-15}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+  RETENTION_DAYS: ${RETENTION_DAYS:-30}
+  # Contrôle qualité : jours gardés en détail avant le résumé par heure (vide : pas de résumé).
+  # Lu par le hub C seulement (docs/exploitation/conservation-controle-qualite.md).
+  QC_DETAIL_DAYS: ${QC_DETAIL_DAYS:-}
+  # Archive RTCM des bases locales pour le RINEX de post-traitement (API des rovers, R9) :
+  # 0 = désactivée ; mesuré le 6/11 : environ 145 Mo par base et par jour à 1 Hz (MSM7, quatre
+  # constellations), à peu près deux fois moins une fois les heures closes compressées.
+  HUB_ARCHIVE_DAYS: ${HUB_ARCHIVE_DAYS:-0}
+  # Heures closes de l'archive compressées en HH.rtcm3.gz (1, défaut) ou non (0).
+  HUB_ARCHIVE_GZIP: ${HUB_ARCHIVE_GZIP:-1}
+  HUB_ARCHIVE_DIR: /var/lib/hub/archive
+  ROVER_MAX_DISTANCE_KM: ${ROVER_MAX_DISTANCE_KM:-50}
+  ROVER_MAX_SESSIONS_PER_IP: ${ROVER_MAX_SESSIONS_PER_IP:-10}
+  ROVER_MAX_RECONNECTS_10MIN: ${ROVER_MAX_RECONNECTS_10MIN:-30}
+  ROVER_TRACK_HOURS: ${ROVER_TRACK_HOURS:-24}
+  HUB_TRUSTED_PROXIES: ${HUB_TRUSTED_PROXIES:-}
+  HUB_OPERATOR_NAME: ${HUB_OPERATOR_NAME:-}
+  HUB_OPERATOR_CONTACT: ${HUB_OPERATOR_CONTACT:-}
+  ALERT_SILENT_AFTER_S: ${ALERT_SILENT_AFTER_S:-60}
+  ALERT_LATENCY_MS: ${ALERT_LATENCY_MS:-2000}
+  ALERT_POSITION_M: ${ALERT_POSITION_M:-0.05}
+  HUB_PUBLIC_URL: ${HUB_PUBLIC_URL:-}
+  # Rovers de contrôle (service gnss-qc) : adresse publique du caster à essayer, seuils et hystérésis.
+  HUB_PUBLIC_CASTER_HOST: ${HUB_PUBLIC_CASTER_HOST:-}
+  HUB_PUBLIC_CASTER_PORT: ${HUB_PUBLIC_CASTER_PORT:-}
+  SERVICE_PROBE_TLS: ${SERVICE_PROBE_TLS:-auto}
+  SERVICE_PROBE_USER: ${SERVICE_PROBE_USER:-}
+  SERVICE_PROBE_PASSWORD: ${SERVICE_PROBE_PASSWORD:-}
+  SERVICE_PROBE_CONNECT_TIMEOUT_S: ${SERVICE_PROBE_CONNECT_TIMEOUT_S:-10}
+  SERVICE_PROBE_MEASURE_S: ${SERVICE_PROBE_MEASURE_S:-20}
+  SERVICE_PROBE_EPOCHS: ${SERVICE_PROBE_EPOCHS:-10}
+  SERVICE_PROBE_FIRST_FRAME_MS: ${SERVICE_PROBE_FIRST_FRAME_MS:-5000}
+  SERVICE_PROBE_LATENCY_MS: ${SERVICE_PROBE_LATENCY_MS:-2000}
+  SERVICE_PROBE_MIN_SATS: ${SERVICE_PROBE_MIN_SATS:-8}
+  SERVICE_PROBE_RAISE_AFTER: ${SERVICE_PROBE_RAISE_AFTER:-3}
+  SERVICE_PROBE_RESOLVE_AFTER: ${SERVICE_PROBE_RESOLVE_AFTER:-2}
+  # Firmware des récepteurs sur ordre du hub (contrat 18) : fermé par défaut ; « on » pour l'ouvrir.
+  HUB_RECEIVER_FIRMWARE: ${HUB_RECEIVER_FIRMWARE:-off}
+  WG_ENABLE: ${WG_ENABLE:-0}
+  WG_DIR: /var/lib/hub/wireguard
+  WG_ENDPOINT: ${WG_ENDPOINT:-}
+  WG_SUBNET: ${WG_SUBNET:-10.88.0}
+  # VBS (station virtuelle, service vbsd ; COMPOSE_PROFILES=vbs et VBS_ENABLE=1 dans .env)
+  VBS_ENABLE: ${VBS_ENABLE:-0}
+  VBS_MOUNTPOINT: ${VBS_MOUNTPOINT:-VBS}
+  VBS_CONFIG_DIR: /etc/vbs
+  VBSD_BIN: /var/lib/vbs/bin/vbsd
+  VBS_FRAME: ${VBS_FRAME:-ETRF2000}
+  VBS_TILES: ${VBS_TILES:-hex}
+  # Moteur GNSS : constellations du PPP sur les bases ; fichier ANTEX (igs20.atx) déposé dans ./data/antex.
+  PPP_SYSTEMS: ${PPP_SYSTEMS:-G,E}
+  PPP_ANTEX: /var/lib/hub/antex/igs20.atx
+  # Repère des coordonnées de référence des bases (ETRF2000 = RGF93 v2b / ETRS89, ou ITRF2020) :
+  # les solutions PPP (IGS20) y sont transformées avant toute comparaison.
+  REF_FRAME: ${REF_FRAME:-ETRF2000}
+  # Levés absolus : enregistrements et produits IGS téléchargés.
+  SURVEY_DIR: /var/lib/hub/surveys
+  TZ: Europe/Paris
+  # Niveau des journaux du hub C (error, warn, info, debug) ; RUST_LOG, ancien nom, est encore lu.
+  MH_LOG: ${MH_LOG:-${RUST_LOG:-info}}
+
+# Durcissement commun (audit extérieur F-08) : aucune élévation de privilèges, aucune capacité
+# Linux (les services du hub tournent en utilisateur 10001 et n'écoutent que des ports > 1024).
+x-durci: &durci
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    security_opt: ["no-new-privileges:true"]
+    # PostgreSQL 19 (décision du propriétaire du 28/11/2026 : dernière version). Une base créée par
+    # une version plus ancienne est refusée par la garde, sans rien toucher : la monter avec
+    # deploy/postgres/monter-postgresql.sh (docs/exploitation/montee-postgresql.md).
+    # HUB_POSTGRES_IMAGE sert seulement au retour arrière (postgres:17 sur l'ancien volume).
+    image: ${HUB_POSTGRES_IMAGE:-postgres:19}
+    entrypoint: ["/bin/sh", "/run/rtkc-pg-garde.sh"]
+    cpus: ${HUB_DB_CPUS:-2}
+    mem_limit: ${HUB_DB_MEMORY:-1g}
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      # Depuis PostgreSQL 18, l'image range les données dans /var/lib/postgresql/<version>/docker.
+      # On garde l'emplacement historique (volume db-data, sauvegardes, agent hôte, bascule).
+      PGDATA: /var/lib/postgresql/data
+      TZ: Europe/Paris
+    # Réglages modestes adaptés à un Raspberry Pi.
+    # Budget : backoffice 10 + qc 5 + ppp 5 + ssr 5 + transform 3 = 28.
+    # hubctl 2 + pg_dump 1 + réserve superutilisateur 3 = 34 au total.
+    # Sur 45, restent 11 places pour les pools ponctuels Station et la marge.
+    command: >
+      postgres -c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=4MB
+               -c max_connections=45 -c wal_compression=on -c checkpoint_timeout=15min
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./deploy/postgres/garde-version.sh:/run/rtkc-pg-garde.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d hub"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  # Caster : caster C23 de la copie épinglée caster/ (deploy/docker/caster.Dockerfile,
+  # deploy/caster/caster.yaml).
+  caster:
+    build:
+      context: .
+      dockerfile: deploy/docker/caster.Dockerfile
+    image: rtkc-hub/caster:local
+    environment:
+      MAPI_USER: admin
+      MAPI_PASSWORD: ${MAPI_PASSWORD:?MAPI_PASSWORD manquant}
+      VBS_ENABLE: ${VBS_ENABLE:-0}
+      VBS_MOUNTPOINT: ${VBS_MOUNTPOINT:-VBS}
+      FRONTAL_SUBNET_PREFIX: ${FRONTAL_SUBNET_PREFIX:-172.31.254}
+      # Copie de caster.yaml dont le hub réécrit le bloc des ports (Réseau › Réglages du caster) :
+      # l'entrypoint en reprend ce seul bloc au démarrage (même fichier que HUB_CASTER_YAML du hub).
+      CASTER_CONF_YAML: /etc/rtkc/caster-conf/caster.yaml
+    <<: *durci
+    mem_limit: ${HUB_CASTER_MEMORY:-512m}
+    # Caster NTRIP : configurable. Par défaut sur toutes les interfaces (stations du tunnel,
+    # rovers du réseau local) ; le pare-feu de l'hôte (deploy/pare-feu) le limite au réseau local
+    # et au tunnel, sauf si l'installation l'a ouvert à internet. CASTER_BIND=192.0.2.8 pour le
+    # lier à une seule adresse.
+    ports:
+      - "${CASTER_BIND:-0.0.0.0}:${CASTER_PORT_PUBLIC:-2101}:2101"
+    volumes:
+      - ./deploy/caster/caster.yaml:/etc/rtkc/caster.yaml:ro
+      - ./deploy/caster/caster-vbs.yaml:/etc/rtkc/caster-vbs.yaml:ro
+      - ./deploy/caster/sourcetable.header:/etc/rtkc/sourcetable.header:ro
+      - ./deploy/caster/host.auth:/etc/rtkc/host.auth:ro
+      - ./deploy/caster/blocklist:/etc/rtkc/blocklist:ro
+      - caster-generated:/etc/rtkc/generated
+      # Réglages du caster écrits par le hub (préparé par deploy/install.sh et deploy/update.sh).
+      - ./data/caster-conf:/etc/rtkc/caster-conf:ro
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    networks:
+      default:
+      frontal:
+        ipv4_address: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.4
+    restart: unless-stopped
+    logging: *logging
+
+  backoffice:
+    build:
+      context: .
+      dockerfile: deploy/docker/hub.Dockerfile
+    image: rtkc-hub/hub:local
+    command: ["/usr/local/bin/backoffice"]
+    environment:
+      <<: *hub-env
+      HUB_BIND: 0.0.0.0:8080
+      # HTTPS de l'API des stations (docs/contrat-api/13-transport.md) : AC propre au hub dans
+      # data/tls (ca.key ne quitte jamais le hub) ; adresses du certificat dans HUB_TLS_SANS.
+      HUB_TLS_BIND: 0.0.0.0:8443
+      HUB_TLS_DIR: /var/lib/hub/tls
+      HUB_TLS_SANS: ${HUB_TLS_SANS:-127.0.0.1,10.88.0.1}
+      # Mises à jour des stations (contrat 17) : par le tunnel WireGuard seulement (`off` : essais).
+      HUB_UPDATES_VPN: ${HUB_UPDATES_VPN:-required}
+      # Comptes et connexion par 8443 : `vpn` (install.sh --vps) = tunnel WireGuard seulement.
+      HUB_TLS_ADMIN: ${HUB_TLS_ADMIN:-open}
+      # Double authentification : optional (défaut) ou required (actions sensibles refusées sans elle).
+      HUB_MFA: ${HUB_MFA:-optional}
+      # Frontal public (profil « public ») : certificat servi sur 443 surveillé (alertes frontal:*).
+      HUB_FRONTAL_CHECK: ${HUB_FRONTAL_CHECK:-}
+      PUBLIC_API_NAME: ${PUBLIC_API_NAME:-}
+      PUBLIC_NTRIP_NAME: ${PUBLIC_NTRIP_NAME:-}
+      # Adresses où Docker publie l'administration (contrôle au démarrage, alerte si l'une est
+      # hors du réseau local) : mêmes valeurs que les deux premières lignes de « ports ».
+      HUB_PUBLISHED_ADMIN: "${HUB_HTTP_BIND:-127.0.0.1:${HUB_HTTP_PORT:-80}},${HUB_LAN_ADDR:-127.0.0.2}:${HUB_HTTP_PORT:-80}"
+      # Profil compose actif : HUB_AUTH=off est refusé au démarrage avec le profil « public ».
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+      # Réseau local déclaré (administration sans connexion, HUB_AUTH=off seulement) ; noms et
+      # origines de navigateur acceptés en plus des adresses IP (docs/exploitation/securite-par-defaut.md).
+      HUB_ADMIN_NETWORKS: ${HUB_ADMIN_NETWORKS:-}
+      HUB_ALLOWED_HOSTS: ${HUB_ALLOWED_HOSTS:-}
+      HUB_ALLOWED_ORIGINS: ${HUB_ALLOWED_ORIGINS:-}
+      # Réglages du caster (Réseau › Réglages du caster, ports d'écoute) : copie de caster.yaml dont
+      # le hub réécrit le bloc balisé, relue par le caster à son redémarrage (CASTER_CONF_YAML). Le
+      # dossier est monté entier (le hub remplace le fichier par un renommage, et y garde
+      # « .precedent »). Fichier absent (installation pas encore mise à jour) : réglage éteint.
+      HUB_CASTER_YAML: /etc/rtkc/caster-conf/caster.yaml
+    <<: *durci
+    # Plafonds : l'analyse des journaux déposés par les rovers tourne ici (audit F-06).
+    mem_limit: ${HUB_BACKOFFICE_MEMORY:-1g}
+    pids_limit: 512
+    # Ports liés à des adresses déclarées seulement (audit F-03) ; jamais « toutes les
+    # interfaces », et jamais en IPv6 (Docker ne publie alors qu'en IPv4).
+    # - HUB_HTTP_BIND (défaut 127.0.0.1:80) : la machine elle-même (agent « host », tunnel SSH) ;
+    # - HUB_LAN_ADDR : adresse locale de la machine (écrite par install.sh et update.sh) ; sans
+    #   elle, 127.0.0.2, c'est-à-dire la machine seule : l'administration n'est alors joignable
+    #   que par un tunnel SSH (ssh -L 8080:127.0.0.1:80 …) ;
+    # - 8443 (HTTPS des stations) : HUB_TLS_PUBLISH_LAN (défaut HUB_LAN_ADDR) et le tunnel
+    #   WireGuard HUB_TLS_PUBLISH_TUNNEL (10.88.0.1, écrit par install.sh quand WG_ENABLE=1).
+    # Serveur loué (install.sh --vps) : HUB_HTTP_BIND=127.0.0.1:8080, administration jamais
+    # servie sur internet ; 8443 sur l'adresse publique pour les stations, sans compte hors du
+    # tunnel (HUB_TLS_ADMIN=vpn).
+    ports:
+      - "${HUB_HTTP_BIND:-127.0.0.1:${HUB_HTTP_PORT:-80}}:8080"
+      - "${HUB_LAN_ADDR:-127.0.0.2}:${HUB_HTTP_PORT:-80}:8080"
+      - "${HUB_TLS_PUBLISH_LAN:-${HUB_LAN_ADDR:-127.0.0.2}}:${HUB_TLS_PORT:-8443}:8443"
+      - "${HUB_TLS_PUBLISH_TUNNEL:-127.0.0.3}:${HUB_TLS_PORT:-8443}:8443"
+    volumes:
+      - ./deploy/caster/sourcetable.header:/etc/rtkc/sourcetable.header:ro
+      - ./deploy/caster/blocklist:/etc/rtkc/blocklist:ro
+      - caster-generated:/etc/rtkc/generated
+      # Pairs WireGuard écrits ici, appliqués par l'hôte (rtkc-hub-wg.path).
+      - ./data/wireguard:/var/lib/hub/wireguard
+      # Fichiers de vbsd (générés ici, lus par vbsd) et son binaire (déposé par vbsd, pour --decide).
+      - vbs-config:/etc/vbs
+      - vbs-bin:/var/lib/vbs/bin:ro
+      # Bloc « vbs: » que lit le caster (fenêtre vbs_min_km / vbs_max_km, hôte de vbsd) : lu par la
+      # vigie du VBS du hub C pour expliquer le repli d'un rover (réglage éteint par défaut).
+      - ./deploy/caster/caster-vbs.yaml:/etc/rtkc/caster-vbs.yaml:ro
+      # Réglages du caster (HUB_CASTER_YAML) : dossier à l'utilisateur 10001 (install.sh, update.sh).
+      - ./data/caster-conf:/etc/rtkc/caster-conf
+      # Enregistrements RTCM et conversions (gnss-ppp record / convert / post).
+      - ./data/records:/var/lib/hub/records
+      - ./data/antex:/var/lib/hub/antex:ro
+      - ./data/tls:/var/lib/hub/tls
+      # Archive RTCM des bases (écrite par qc) et fichiers RINEX produits (lus ici).
+      - ./data/archive:/var/lib/hub/archive
+      # Versions de Station de RTK Community publiées et clé de signature Ed25519 (contrat 17) : à
+      # sauvegarder avec data/tls ; perdre signing.key oblige à ré-épingler la clé sur les stations.
+      - ./data/updates:/var/lib/hub/updates
+      # Firmwares Decipede publiés (firmware.json, firmware/<fichier>) — contrat 16.
+      - ./data/decipede:/var/lib/hub/decipede:ro
+      # Journal de vbsd (un fichier par jour, gardé la durée réglée dans le back-office) : lu ici
+      # pour son seul inventaire (nombre, taille, dates), jamais son contenu.
+      - vbs-journal:/var/log/vbsd:ro
+    networks:
+      default:
+      frontal:
+        ipv4_address: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.3
+      # Réseau interne du serveur météo local (profil « meteo ») : le hub y joint open-meteo:8080.
+      # Sans le profil, ce réseau reste vide.
+      meteo:
+    depends_on:
+      db: { condition: service_healthy }
+      caster: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8080"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  # Agent serveur : matériel, système, réseau, conteneurs (lecture seule) ; les actions passent par
+  # le script hôte deploy/host/rtkc-hub-host.sh (timer systemd).
+  # Seul service qui tient le socket Docker (audit F-07) : il lit l'état des conteneurs pour la
+  # page « Serveur » (GET /containers/json, /containers/<id>/json et /stats, rien d'autre ; voir
+  # c/rtkc-hub/src/host_main.c). Le « :ro » n'empêche pas d'écrire dans un socket : une
+  # faille chez lui donnerait la machine. Limité : aucun port, aucune capacité, aucune
+  # élévation, système de fichiers en lecture seule. Un filtre du socket (lecture seule) est
+  # prévu avant publication (rapport d'audit, « Reste à faire »).
+  host:
+    image: rtkc-hub/hub:local
+    command: ["/usr/local/bin/hub-host"]
+    <<: *durci
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 256m
+    environment:
+      HUB_URL: http://127.0.0.1:${HUB_HTTP_PORT:-80}
+      HOST_AGENT_TOKEN: ${HOST_AGENT_TOKEN:-}
+      HOST_INTERVAL_S: "30"
+      TZ: Europe/Paris
+      MH_LOG: ${MH_LOG:-${RUST_LOG:-info}}
+    network_mode: host
+    pid: host
+    volumes:
+      - /:/host:ro
+      - /sys:/host/sys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./data/host:/var/lib/hub/host
+    group_add:
+      - "${DOCKER_GID:-999}"
+    depends_on:
+      backoffice: { condition: service_started }
+    restart: unless-stopped
+    logging: *logging
+
+  qc:
+    image: rtkc-hub/hub:local
+    <<: *durci
+    command: ["/usr/local/bin/gnss-qc"]
+    environment: *hub-env
+    volumes:
+      - ./data/archive:/var/lib/hub/archive
+    depends_on:
+      backoffice: { condition: service_started }
+    restart: unless-stopped
+    logging: *logging
+
+  transform:
+    image: rtkc-hub/hub:local
+    <<: *durci
+    # Ne lit que la base et le caster : système de fichiers en lecture seule.
+    read_only: true
+    tmpfs: [/tmp]
+    command: ["/usr/local/bin/gnss-transform"]
+    environment: *hub-env
+    depends_on:
+      backoffice: { condition: service_started }
+    restart: unless-stopped
+    logging: *logging
+
+  # Moteur GNSS : PPP-AR temps réel sur les bases suivies (ppp_enabled) et combinaison SSR.
+  # Sans base suivie ni combinaison activée, les deux services attendent (coût nul).
+  ppp:
+    image: rtkc-hub/hub:local
+    <<: *durci
+    command: ["/usr/local/bin/gnss-ppp", "live"]
+    environment: *hub-env
+    volumes:
+      - ./data/antex:/var/lib/hub/antex:ro
+      # Levés absolus : enregistrements 24 h (≈ 150 Mo chacun) et produits IGS.
+      - ./data/surveys:/var/lib/hub/surveys
+    depends_on:
+      backoffice: { condition: service_started }
+    restart: unless-stopped
+    logging: *logging
+
+  ssr:
+    image: rtkc-hub/hub:local
+    <<: *durci
+    command: ["/usr/local/bin/gnss-ssr"]
+    environment:
+      <<: *hub-env
+      # Identifiants des sources SSR externes, nommés par ssr_sources.auth_env (« user:mdp »),
+      # p. ex. SSR_AUTH_IGS: ${SSR_AUTH_IGS:-}. Jamais en base de données.
+      # Ginan (profil « ginan ») : configuration réseau écrite ici, lue par le conteneur ginan.
+      HUB_GINAN_DIR: /var/lib/hub/ginan
+      HUB_GINAN_CASTER: caster:2101
+    env_file:
+      - path: ./.env.ssr
+        required: false
+    volumes:
+      - ./data/antex:/var/lib/hub/antex:ro
+      - ginan-config:/var/lib/hub/ginan
+    depends_on:
+      backoffice: { condition: service_started }
+    restart: unless-stopped
+    logging: *logging
+
+  # Ginan en mode réseau (SSR régional : horloges, biais de code et de phase), activé par
+  # COMPOSE_PROFILES=ginan et dans le hub (Moteur GNSS → Ginan). Il lit les flux des bases sur le
+  # caster et y publie son flux SSR, comme une base : aucun accès à PostgreSQL ni aux données du
+  # hub ; sa configuration réseau lui arrive en lecture seule (ginan-config, écrit par ssr).
+  # Borné pour que le hub ne manque jamais de rien (docs/deploiement-vps.md §2 et §4).
+  ginan:
+    security_opt: ["no-new-privileges:true"]
+    image: ${GINAN_IMAGE:-gnssanalysis/ginan:v4.1.4}
+    profiles: [ginan]
+    init: true
+    entrypoint: ["/bin/bash", "/opt/rtkc/entrypoint.sh"]
+    environment:
+      OPENBLAS_NUM_THREADS: ${GINAN_THREADS:-2}
+      OMP_NUM_THREADS: ${GINAN_THREADS:-2}
+      GINAN_DRY_RUN: ${GINAN_DRY_RUN:-0}
+      NTRIP_SERVICE_PASSWORD: ${NTRIP_SERVICE_PASSWORD:-}
+      TZ: UTC
+    volumes:
+      - ./deploy/ginan:/opt/rtkc:ro
+      - ginan-config:/ginan/hub:ro
+      - ./data/antex:/ginan/antex:ro
+      - ginan-products:/ginan/products
+      - ginan-outputs:/ginan/outputs
+    depends_on:
+      caster: { condition: service_started }
+      ginan-mongo: { condition: service_started }
+    cpus: ${GINAN_CPUS:-4}
+    mem_limit: ${GINAN_MEMORY:-8g}
+    restart: unless-stopped
+    logging: *logging
+
+  # Base MongoDB de Ginan seulement (sa publication SSR passe par elle) : pas de port publié.
+  ginan-mongo:
+    security_opt: ["no-new-privileges:true"]
+    image: mongo:7
+    profiles: [ginan]
+    command: ["--quiet", "--wiredTigerCacheSizeGB", "0.5"]
+    volumes:
+      - ginan-mongo:/data/db
+    cpus: 1
+    mem_limit: 1g
+    restart: unless-stopped
+    logging: *logging
+
+  # VBS : station virtuelle (millipede-vbs-service + MRTKLIB). Activé par COMPOSE_PROFILES=vbs.
+  # Pas de port publié : seul le caster s'y connecte (réseau Docker interne).
+  vbsd:
+    security_opt: ["no-new-privileges:true"]
+    build:
+      context: .
+      dockerfile: deploy/docker/vbsd.Dockerfile
+    image: rtkc-hub/vbsd:local
+    profiles: [vbs]
+    environment:
+      VBS_CASTER: caster:2101
+      NTRIP_SERVICE_PASSWORD: ${NTRIP_SERVICE_PASSWORD:-}
+      VBS_LISTEN: "2102"
+      VBS_TILES: ${VBS_TILES:-hex}
+      VBS_EXTRA_ARGS: ${VBS_EXTRA_ARGS:-}
+      TZ: Europe/Paris
+    volumes:
+      - vbs-config:/etc/vbs:ro
+      - vbs-bin:/var/lib/vbs/bin
+      # Journal de vbsd : il écrit en clair la position des rovers (AGENTS.md § 5). Rangé ici, un
+      # fichier par jour, effacé au-delà de la durée réglée dans le back-office (désactivé par défaut,
+      # 1 à 182 jours une fois activé ; le désactiver efface tout) ; deploy/vbsd/journal.sh.
+      - vbs-journal:/var/log/vbsd
+    depends_on:
+      caster: { condition: service_started }
+      backoffice: { condition: service_started }
+    restart: unless-stopped
+    # Journal Docker du conteneur : plus rien de vbsd (ses lignes vont dans /var/log/vbsd), seulement
+    # les messages du lanceur (attente des fichiers, durée en vigueur, fichiers effacés). Petit et
+    # sans copie tournante, pour ne garder aucune copie plus longue que le réglage.
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "1"
+
+  # Serveur météo local Open-Meteo (option de l'installateur, DÉSACTIVÉE par défaut ; activée par
+  # COMPOSE_PROFILES=meteo). Guide : docs/exploitation/meteo-serveur-local.md. Logiciel libre
+  # AGPL-3.0 d'Open-Meteo, image publiée, non modifiée, épinglée par version et empreinte ; données
+  # sous CC BY 4.0 (« Weather data by Open-Meteo.com »). Jamais sur un Raspberry Pi : serveur
+  # seulement. Aucun port publié : le hub seul l'interroge, sur le réseau interne « meteo »
+  # (http://open-meteo:8080/v1/forecast?…, adresse à régler dans l'administration du hub C,
+  # module Open-Meteo). Il ne sort jamais sur internet : les données arrivent par open-meteo-sync.
+  open-meteo:
+    image: ${OPEN_METEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.9.0@sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da}
+    profiles: [meteo]
+    command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
+    environment:
+      LOG_LEVEL: ${OPEN_METEO_LOG_LEVEL:-warning}
+      TZ: UTC
+    volumes:
+      - open-meteo-data:/app/data
+    networks:
+      meteo:
+    <<: *durci
+    cpus: ${OPEN_METEO_CPUS:-1}
+    mem_limit: ${OPEN_METEO_MEMORY:-1g}
+    restart: unless-stopped
+    logging: *logging
+
+  # Mise à jour CONTINUE des modèles choisis depuis le dépôt de données ouvertes d'Open-Meteo (AWS
+  # Open Data, https://openmeteo.s3.amazonaws.com/) : seulement les trois variables dont le hub a
+  # besoin, les derniers jours et la zone choisie. Le programme tourne en permanence et regarde toutes
+  # les OPEN_METEO_SYNC_MINUTES minutes (5 par défaut) si une nouvelle exécution d'un modèle est
+  # publiée ; il ne télécharge que les fichiers changés. Redémarré par Docker après une coupure ou un
+  # arrêt (restart: unless-stopped), il reprend là où il en était (fichiers comparés à ceux du dépôt).
+  # Seul service de l'option à sortir sur internet (vers ce dépôt de données seulement).
+  open-meteo-sync:
+    image: ${OPEN_METEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.9.0@sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da}
+    profiles: [meteo]
+    command:
+      - sync
+      - ${OPEN_METEO_MODELS:-meteofrance_arome_france0025,ecmwf_ifs025}
+      - pressure_msl,temperature_2m,relative_humidity_2m
+      - --past-days
+      - ${OPEN_METEO_PAST_DAYS:-3}
+      - --bounding-box
+      - ${OPEN_METEO_BBOX:-41,-6,52,10}
+      - --concurrent
+      - "2"
+      - --repeat-interval
+      - ${OPEN_METEO_SYNC_MINUTES:-5}
+    environment:
+      LOG_LEVEL: ${OPEN_METEO_LOG_LEVEL:-warning}
+      TZ: UTC
+    volumes:
+      - open-meteo-data:/app/data
+    <<: *durci
+    cpus: 1
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  # Nettoyage du serveur météo local : la synchronisation ajoute des fichiers et n'en efface aucun.
+  # Une fois par jour, efface les fichiers de données (chunk_*.om) que le dépôt n'a plus modifiés
+  # depuis OPEN_METEO_KEEP_DAYS jours (7 par défaut, à garder au-dessus de OPEN_METEO_PAST_DAYS + 2) :
+  # la date de chaque fichier est celle du dépôt, et un fichier qui sert encore est réécrit à chaque
+  # exécution. Les fichiers fixes (static/, meta.json, relief) ne sont jamais touchés. Image déjà
+  # employée par la pile (sauvegarde) ; aucun réseau.
+  open-meteo-nettoyage:
+    image: postgres:19
+    profiles: [meteo]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        while :; do
+        find /app/data -type f -name 'chunk_*.om' -mtime +$${OPEN_METEO_KEEP_DAYS:-7} -print -delete;
+        sleep 86400; done
+    environment:
+      OPEN_METEO_KEEP_DAYS: ${OPEN_METEO_KEEP_DAYS:-7}
+    volumes:
+      - open-meteo-data:/app/data
+    network_mode: none
+    # Le volume doit être créé par l'image d'Open-Meteo (dossier /app/data à son utilisateur) :
+    # celle-ci n'a pas ce dossier, elle démarre donc après la synchronisation.
+    depends_on:
+      open-meteo-sync: { condition: service_started }
+    security_opt: ["no-new-privileges:true"]
+    # Les fichiers appartiennent à l'utilisateur de l'image d'Open-Meteo : effacer demande le seul
+    # droit de passer outre les permissions des dossiers.
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    cpus: 0.25
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *logging
+
+  # Frontal public (contrat des rovers R12), activé par COMPOSE_PROFILES=public : nom DNS public et
+  # certificat Let's Encrypt. 443 : NTRIP en TLS (PUBLIC_NTRIP_NAME, ou toute adresse) et API des
+  # rovers (PUBLIC_API_NAME) ; 80 : défis ACME. L'administration n'est jamais servie ici.
+  # Le back-office ne croit X-Forwarded-For que du frontal, <préfixe>.2
+  # (HUB_TRUSTED_PROXIES). Préfixe : FRONTAL_SUBNET_PREFIX, défaut 172.31.254.
+  frontal:
+    security_opt: ["no-new-privileges:true"]
+    build:
+      context: .
+      dockerfile: deploy/frontal/Dockerfile
+    image: rtkc-hub/frontal:local
+    profiles: [public]
+    init: true
+    environment:
+      PUBLIC_API_NAME: ${PUBLIC_API_NAME:-}
+      PUBLIC_NTRIP_NAME: ${PUBLIC_NTRIP_NAME:-}
+      CASTER_UPSTREAM: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.4:2104
+      BACKOFFICE_UPSTREAM: http://${FRONTAL_SUBNET_PREFIX:-172.31.254}.3:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - frontal-certs:/etc/letsencrypt:ro
+      - frontal-acme:/var/www/acme:ro
+    networks:
+      frontal:
+        ipv4_address: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.2
+    depends_on:
+      caster: { condition: service_started }
+      backoffice: { condition: service_started }
+    cpus: 1
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *logging
+
+  # Certificat Let's Encrypt du frontal (défi HTTP-01 sur le port 80 du frontal, renouvellement).
+  certbot:
+    security_opt: ["no-new-privileges:true"]
+    image: certbot/certbot:v5.12.0
+    profiles: [public]
+    entrypoint: ["/bin/sh", "/opt/rtkc/certbot.sh"]
+    environment:
+      PUBLIC_API_NAME: ${PUBLIC_API_NAME:-}
+      PUBLIC_NTRIP_NAME: ${PUBLIC_NTRIP_NAME:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_STAGING: ${ACME_STAGING:-0}
+    volumes:
+      - ./deploy/frontal:/opt/rtkc:ro
+      - frontal-certs:/etc/letsencrypt
+      - frontal-acme:/var/www/acme
+    depends_on:
+      frontal: { condition: service_started }
+    restart: unless-stopped
+    logging: *logging
+
+  # Sauvegarde quotidienne de la base (02:30, conservation 14 jours) dans ./backups.
+  backup:
+    security_opt: ["no-new-privileges:true"]
+    # pg_dump 19 sait aussi lire une base 17 (retour arrière) : pas de variable ici.
+    image: postgres:19
+    environment:
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      TZ: Europe/Paris
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/usr/local/bin/hub-backup:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/hub-backup"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  # Réseau interne du serveur météo local (profil « meteo ») : aucun accès à internet, rien de publié.
+  meteo:
+    internal: true
+  # Réseau du frontal public : adresses fixes, pour que le back-office sache qui est le frontal.
+  # FRONTAL_SUBNET_PREFIX (défaut 172.31.254) : frontal .2, back-office .3, caster .4,
+  # sous-réseau <préfixe>.0/29. Sans cette variable, les adresses restent celles d'origine.
+  frontal:
+    ipam:
+      config:
+        - subnet: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.0/29
+
+volumes:
+  db-data:
+  caster-generated:
+  vbs-config:
+  vbs-bin:
+  vbs-journal:
+  ginan-config:
+  ginan-products:
+  ginan-outputs:
+  ginan-mongo:
+  frontal-certs:
+  frontal-acme:
+  # Données du serveur météo local (profil « meteo ») : quelques centaines de Mo, voir le guide.
+  open-meteo-data:

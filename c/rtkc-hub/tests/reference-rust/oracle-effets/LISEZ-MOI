@@ -1,0 +1,30 @@
+# Référence figée du hub Rust : oracle-effets
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `make -C c/rtkc-hub oracle-effets-figer`
+- Commit du Rust : `2be812a65315be85736de95c8edc395a460adea0`
+- Date : 2026-12-17
+
+Côté Rust (oracle GNSS hub-gnss-oracle, exemples Rust ssr_corpus, diag_ar, diag_base_nulle) de valgrind-gnss-sim valgrind-exemples valgrind-diag valgrind-gnss-ppp valgrind-survey valgrind-ginan-sync valgrind-ppp valgrind-rtk valgrind-ssr valgrind-ppp-live valgrind-sim-flotte valgrind-gnss-sim-net (et valgrind-caster-factice, lancé par valgrind-gnss-sim-net) : codes, sorties et effets (fichiers écrits, lignes et tables en base, requêtes reçues et octets publiés par le faux caster, rapports, fichiers téléchargés), rejoués par tools/rust_fige.py. Jeux d'entrée faits par mh-gnss-sim (C, identique au Rust octet pour octet). Gel du 17/12/2026, Rust seul, CARGO_TARGET_DIR à part ; chaque cible enregistrée deux fois, fichiers identiques. Les cinq premiers fichiers sont ceux du gel du commit dc112d49bd57f5ad637a30b07d17fe2a5cda0250 (étape 6), inchangés ; les huit autres sont du commit ci-dessus (étape 7 : docs/hub-c/sortie-du-rust.md).
+
+Sommes recalculées à l'export après l'anonymisation et le changement de nom (marque) pour les fichiers qu'elles ont changés, directement ou par l'empreinte d'une source changée (migration, règles ou scénario du banc) : valgrind-gnss-sim-net.json.gz, valgrind-ppp-live.json.gz, valgrind-ssr.json.gz.
+
+Fichiers de ce jeu exclus de l'export (tools/export-public/exclusions.txt), leurs sommes retirées ici ; ils restent vérifiés dans le dépôt de travail : valgrind-ppp.json.gz.
+
+## Sommes SHA-256
+
+f5cef0010b080e28f93f14d4c4f03dc55c6ff45b26ba6a2fdf4c25d90d0d45f5  valgrind-caster-factice.json.gz
+373c48894537d7c8eefe5519bcc7e9af8efcd403705443ea7d3d39a4a9fc017b  valgrind-diag.json.gz
+5d541c3c85cf831676e1d9ca0d3687c7e69e8d89d0600bf32eb78636de3b80c0  valgrind-exemples.json.gz
+eb388abd34e4740e99c3e796364f3543bcb8a288bbb5e5a9974213095aa96d02  valgrind-ginan-sync.json.gz
+95093c5c39f760125c5f6a2de3a49ce1adefb3aeb59cfff3cca2bc1606628cf3  valgrind-gnss-ppp.json.gz
+cf1fd279b5159b80319430896fbdf4c8b9ba41ba737648b6deb3efe1d22eca30  valgrind-gnss-sim-net.json.gz
+397ea24bc9ec08ca07d06465b45a07b31e7c8ad1e8c6a0b9cd37edb7603309e3  valgrind-gnss-sim.json.gz
+9fa4f7ad7b54864efdab1296290b101a779cd1764882b76904ce84263952c860  valgrind-ppp-live.json.gz
+f52c3ada2b7d820e315c10a88443817f6c16b81744ebdb803fd6ab22dc789945  valgrind-rtk.json.gz
+024d30359f1db6cc7a94740100655aa42ee4b531edb5f5dc7059fb098777f948  valgrind-sim-flotte.json.gz
+ec9f10c18e6f8536892fa70ea069fc52e106f8e112de86dde2253a8c25cc9c0f  valgrind-ssr.json.gz
+284a4aedc9724e51db70faf46e48e05590e4f137808751435be3a294ce000d46  valgrind-survey.json.gz

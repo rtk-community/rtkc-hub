@@ -1,0 +1,553 @@
+{
+ "description": "API publique des rovers (api/rover.rs : bases, base_one ; rover_devices::rate_limit) : bases publiques (locales et relais, non archivées, avec position), santé, fraîcheur, systèmes, signaux, messages, base « corrections » (SSR seul), éligibilité NEAR, verdict réseau, qualité des signaux, repère et point de référence, cadre et pagination, erreurs au format des stations, quota de 60 requêtes par minute et par adresse.",
+ "routes": [
+  "GET /api/v1/rover/bases",
+  "GET /api/v1/rover/bases/{mp}",
+  "GET /api/v1/rover/advice"
+ ],
+ "env": {
+  "REF_FRAME": "itrf2020"
+ },
+ "json_masques": [
+  "observed_at_utc",
+  "age_s"
+ ],
+ "_json_masques": "observed_at_utc : horloge ; age_s : maintenant − last_seen_at (fraîcheur comparée par « fresh »).",
+ "attente_s": 12,
+ "_attente_s": "les deux pollers lèvent caster:down avant la comparaison des bases.",
+ "requetes": [
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, last_seen_at, ref_frame, ref_point, receiver) VALUES\n ('ALPHA', 'local', 'active', 'Alpha', 'FRA', 'centipede', 45.123456, 4.987654, now() - interval '5 seconds', NULL, NULL, '{\"antenna\": \"ADVNULLANTENNA   NONE\"}'),\n ('BETA', 'local', 'validation', 'Beta', 'FRA', '', 46.5, 5.25, now() - interval '2 minutes', 'rgf93 v2b', 'marker', '{\"antenna\": \"TRM59800.00 SCIS\"}'),\n ('GAMMA', 'proxy', 'active', 'Gamma', 'FRA', 'crtk', 44.0, 3.0, now() - interval '1 second', 'WGS-84', NULL, NULL),\n ('DELTA', 'local', 'degraded', 'Delta', 'FRA', '', 47.0, 6.0, NULL, 'inconnu', 'apc_l1', '{\"antenna\": \"  \"}'),\n ('SSRX', 'local', 'active', 'SSR', 'FRA', '', 45.5, 4.5, now(), NULL, NULL, NULL),\n ('ARCH', 'local', 'archived', 'Archivée', 'FRA', '', 45.0, 4.0, now(), NULL, NULL, NULL),\n ('NOPOS', 'local', 'active', 'Sans position', 'FRA', '', NULL, NULL, now(), NULL, NULL, NULL),\n ('REMOTE', 'remote', 'active', 'Distante', 'FRA', '', 45.0, 4.0, now(), NULL, NULL, NULL),\n ('QUAR', 'local', 'quarantine', 'Quarantaine', 'FRA', '', 43.1, 2.1, now(), NULL, NULL, NULL);\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES\n ('ALPHA', now() - interval '30 seconds', 10, 1, 1, 0, 1, '{\"1077\": 10, \"1087\": 10, \"1005\": 1, \"+1230\": 1, \"abc\": 2, \"99999\": 1}', '{\"G\": 9, \"R\": 0, \"E\": 7, \"X\": 2, \"C\": 1.5}', '{\"G\": [\"L1\", \"L2\"], \"E\": [\"L1\", \"E5b\"], \"R\": \"L1\"}', true, true, true, true, 85),\n ('ALPHA', now() - interval '20 seconds', 10, 1, 1, 0, 1, '{}', '{}', '{}', true, true, true, true, 10),\n ('BETA', now() - interval '60 seconds', 10, 1, 1, 0, 1, '{\"1004\": 1}', '{\"G\": 5}', '{\"G\": [\"L1\"]}', true, true, true, true, 55),\n ('DELTA', now() - interval '10 minutes', 10, 1, 1, 0, 1, '{\"1077\": 1}', '{\"G\": 5}', '{}', true, true, true, true, 90),\n ('SSRX', now() - interval '5 seconds', 10, 1, 1, 0, 1, '{\"1060\": 1, \"1243\": 2}', '{}', '{}', false, false, false, false, 20);\nINSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES\n ('ALPHA', now() - interval '1 minute', 10, '[]', '{\"sigqc\": {\"igs_ok\": true}}'),\n ('BETA', now() - interval '1 minute', 10, '[]', '{\"sigqc\": {\"igs_ok\": false}}'),\n ('GAMMA', now() - interval '20 minutes', 10, '[]', '{\"sigqc\": {\"igs_ok\": true}}');\nINSERT INTO station_state (mountpoint, reference_generation) VALUES ('ALPHA', 3), ('BETA', 0) ON CONFLICT (mountpoint) DO UPDATE SET reference_generation = EXCLUDED.reference_generation;\nINSERT INTO base_network (mountpoint, updated_at, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, component_size, identifiable) VALUES\n ('ALPHA', now(), 'stable', 0, 0, 0, 1, 2, 3, 1, 2, 3, 4, true),\n ('BETA', now(), 'moved', 0, 0, 0, 1, 2, 3, 1, 2, 3, 4, false),\n ('GAMMA', now() - interval '1 hour', 'moved', 0, 0, 0, 1, 2, 3, 1, 2, 3, 4, true),\n ('DELTA', now(), 'moved', 0, 0, 0, 1, 2, 3, 1, 2, 3, 4, true);\nUPDATE watch_config SET enabled = false;"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases",
+   "nom": "toutes les bases publiques",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=3.5,44.5,5.5,47",
+   "nom": "cadre",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=%203.5%20,44.5,5.5,47",
+   "nom": "cadre avec blancs",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=-180,-90,180,90&after=BETA",
+   "nom": "après BETA",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?after=ZZZ",
+   "nom": "après la dernière",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=1,2,3",
+   "nom": "cadre à trois nombres",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=1,2,3,4,5",
+   "nom": "cadre à cinq nombres",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=5,44,3,47",
+   "nom": "cadre inversé",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=1,2,x,4",
+   "nom": "cadre illisible",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=-181,0,0,1",
+   "nom": "longitude hors bornes",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=inf,0,0,1",
+   "nom": "infini",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?bbox=",
+   "nom": "cadre vide",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases?after=%FF",
+   "nom": "requête en UTF-8 invalide (remplacé, comme serde_urlencoded)",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/ALPHA",
+   "nom": "une base",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/GAMMA",
+   "nom": "relais",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/SSRX",
+   "nom": "corrections seules",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/ARCH",
+   "nom": "archivée : 404",
+   "statut": 404,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/REMOTE",
+   "nom": "distante : 404",
+   "statut": 404,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/%FF",
+   "nom": "UTF-8 invalide : 400",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/bases",
+   "nom": "POST : 405",
+   "statut": 405,
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=45.12&lon=4.98",
+   "nom": "conseil près d'ALPHA (saine, signaux bons)",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=46.5&lon=5.25",
+   "nom": "conseil près de BETA (verdict moved)",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=44&lon=3",
+   "nom": "conseil près de GAMMA (relais)",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=-45&lon=-170",
+   "nom": "loin de tout",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=45.3&lon=4.7",
+   "nom": "entre deux",
+   "statut": 200,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=91&lon=0",
+   "nom": "latitude hors bornes",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=NaN&lon=0",
+   "nom": "NaN",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=1",
+   "nom": "lon manquante",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lon=1",
+   "nom": "lat manquante",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice?lat=x&lon=1",
+   "nom": "lat illisible",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "rien",
+   "statut": 400,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 1",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 2",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 3",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 4",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 5",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 6",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 7",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 8",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 9",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 10",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 11",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 12",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 13",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 14",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 15",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 16",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 17",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 18",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 19",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 20",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 21",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 22",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 23",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 24",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 25",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 26",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 27",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 28",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 29",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 30",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 31",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 32",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 33",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 34",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 35",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 36",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 37",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 38",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 39",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 40",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 41",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 42",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 43",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 44",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 45",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 46",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 47",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 48",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 49",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 50",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 51",
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases/DELTA",
+   "nom": "rafale 52",
+   "entetes": {}
+  }
+ ]
+}

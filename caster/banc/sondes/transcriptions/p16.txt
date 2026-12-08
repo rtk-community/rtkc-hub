@@ -1,0 +1,4 @@
+cwd=/tmp : vivant True code None
+Caught SIGTERM signal; exiting.
+
+True False

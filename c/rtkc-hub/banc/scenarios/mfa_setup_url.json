@@ -1,0 +1,232 @@
+{
+ "description": "Double authentification : mfa::setup (secret, adresse otpauth, QR code SVG de la crate qrcode). Chaque hub tire son secret : le QR code de CHAQUE réponse est recalculé par l'oracle Rust (verifier_qr), puis activé avec un code calculé depuis le secret rendu.",
+ "routes": [
+  "POST /api/v1/auth/totp/setup"
+ ],
+ "env": {
+  "HUB_PUBLIC_URL": "https://hub.exemple.invalid:8443/chemin"
+ },
+ "totp_marge_s": 25,
+ "_totp_marge_s": "Scénario entier (16 requêtes) dans un même pas TOTP de 30 s : le pas gardé par le hub (users.totp_last_step) est nommé de la même façon à chaque passage (banc.py, totp_marge_s).",
+ "json_masques": [
+  "created_at",
+  "enabled_at",
+  "confirmed_until",
+  "recovery_codes"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "sans compte",
+   "statut": 401,
+   "json": {
+    "password": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "corps illisible",
+   "statut": 400,
+   "corps": "{",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "mot de passe manquant",
+   "statut": 400,
+   "corps": "{}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "mot de passe entier",
+   "statut": 400,
+   "corps": "{\"password\":1}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "mot de passe incorrect",
+   "statut": 400,
+   "json": {
+    "password": "faux"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "nouveau secret",
+   "statut": 200,
+   "json": {
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "s1": "/secret"
+   },
+   "json_masques": [
+    "secret",
+    "otpauth_uri",
+    "qr_svg"
+   ],
+   "verifier_qr": {
+    "compte": "admin@hub.exemple.invalid"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "second secret (remplace le premier en attente)",
+   "statut": 200,
+   "json": {
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "s2": "/secret"
+   },
+   "json_masques": [
+    "secret",
+    "otpauth_uri",
+    "qr_svg"
+   ],
+   "verifier_qr": {
+    "compte": "admin@hub.exemple.invalid"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/enable",
+   "nom": "code du premier secret refusé",
+   "statut": 400,
+   "json": {
+    "code": "${TOTP_DE:s1}"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/enable",
+   "nom": "code du second secret accepté",
+   "statut": 200,
+   "json": {
+    "code": "${TOTP_DE:s2}"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/auth/totp",
+   "nom": "état : activée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "nouveau secret alors qu'elle est activée",
+   "statut": 200,
+   "json": {
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "secret",
+    "otpauth_uri",
+    "qr_svg"
+   ],
+   "verifier_qr": {
+    "compte": "admin@hub.exemple.invalid"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte Unicode",
+   "statut": 200,
+   "json": {
+    "username": "Élodie Ünïcødé/é",
+    "password": "motdepasse-elo",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion du compte Unicode",
+   "statut": 200,
+   "json": {
+    "username": "Élodie Ünïcødé/é",
+    "password": "motdepasse-elo"
+   },
+   "capturer": {
+    "jeton_elo": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "secret du compte Unicode",
+   "statut": 200,
+   "json": {
+    "password": "motdepasse-elo"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_elo}"
+   },
+   "json_masques": [
+    "secret",
+    "otpauth_uri",
+    "qr_svg"
+   ],
+   "verifier_qr": {
+    "compte": "Élodie Ünïcødé/é@hub.exemple.invalid"
+   }
+  }
+ ]
+}

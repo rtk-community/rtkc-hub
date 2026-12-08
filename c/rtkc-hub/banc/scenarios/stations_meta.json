@@ -1,0 +1,325 @@
+{
+ "description": "Découverte et AC des stations (api/station.rs : meta, station_ca ; updates.rs : signing_key, public_key_string, recover_rotation ; tls.rs : public_info, fingerprint ; crate pem 4.0.0) : clé de publication PKCS#8 de ring relue (refus de la forme v1 d'OpenSSL), clé préparée sans déclaration retirée, AC présente ou non, ServerBundle lu comme serde, PEM (CRLF, en-têtes, étiquettes, recherche naïve de la crate, bourrage base64, blancs Unicode).",
+ "routes": [
+  "GET /api/v1/meta",
+  "GET /api/v1/station-ca"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lect",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lect",
+   "statut": 200,
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "cle_ed25519": {
+    "fichier": "updates/signing.key",
+    "forme": "openssl"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/meta",
+   "nom": "meta : clé PKCS#8 v1 refusée (nulle)"
+  },
+  {
+   "cle_ed25519": {
+    "fichier": "updates/signing.key",
+    "forme": "ring"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "updates/signing.key.new-20260101T000000": "pas une clé",
+    "updates/autre": "x"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/meta",
+   "nom": "meta : clé de ring relue (identique)"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/meta",
+   "nom": "meta : clé gardée en mémoire"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : sans compte"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : absente",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "-----BEGIN CERTIFICATE-----\nMIIBpTCCAUugAwIBAgIUQfu7k+5SmWNtCsGQ7CsVpPx4U7kwCgYIKoZIzj0EAwIw\nKDEmMCQGA1UEAwwdTWlsbGlwZWRlIEh1YiAtIEFDIGRlIHN0YXRpb24wHhcNMjYx\nMTIwMTEzMzEyWhcNMzYxMTE3MTEzMzEyWjAoMSYwJAYDVQQDDB1NaWxsaXBlZGUg\nSHViIC0gQUMgZGUgc3RhdGlvbjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAuN\nd5+MNolV6qIZGREefWu4nobarmr+yTVlrVHZ2QUGaZvUQVXpweghVYHxfSr+Wt7n\np7a3aRmNMfqgAzPfleWjUzBRMB0GA1UdDgQWBBQwc9+a8pTtlTzVOZq+SVB6q6e1\n3jAfBgNVHSMEGDAWgBQwc9+a8pTtlTzVOZq+SVB6q6e13jAPBgNVHRMBAf8EBTAD\nAQH/MAoGCCqGSM49BAMCA0gAMEUCIQC4+EVR/ifxwf7SSJcMKmpk66mW+lWjbgTB\nU9/RrpIV6QIgDdPuRTxV5PActwN0VzKzvk8h1IOeMSkz9WIa7nEPEZU=\n-----END CERTIFICATE-----\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : sans bundle",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/server-bundle.json": "{\"version\": 1, \"cert_pem\": \"c\", \"key_pem\": \"pas une cl\\u00e9\", \"sans\": [\"127.0.0.1\", \"10.88.0.1\"], \"not_after\": 1893456000, \"issued_at\": 1700000000, \"profile\": 2, \"ca_fingerprint_sha256\": \"AA\", \"autre\": 1}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : avec bundle",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/server-bundle.json": "{\"version\": 1, \"cert_pem\": \"c\", \"key_pem\": \"pas une cl\\u00e9\", \"sans\": [\"127.0.0.1\", \"10.88.0.1\"], \"not_after\": 1893456000, \"issued_at\": 1700000000, \"profile\": -1, \"ca_fingerprint_sha256\": \"AA\", \"autre\": 1}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : bundle illisible (profil négatif)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/server-bundle.json": "{\"version\": 1, \"cert_pem\": \"c\", \"key_pem\": \"pas une cl\\u00e9\", \"sans\": [\"127.0.0.1\", \"10.88.0.1\"], \"not_after\": 99999999999999, \"issued_at\": 1700000000, \"profile\": 2, \"ca_fingerprint_sha256\": \"AA\", \"autre\": 1}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : échéance hors plage",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/server-bundle.json": "{\"version\": 1, \"cert_pem\": \"c\", \"key_pem\": \"pas une cl\\u00e9\", \"sans\": [\"127.0.0.1\", \"10.88.0.1\"], \"not_after\": -62167219200, \"issued_at\": 1700000000, \"profile\": 2, \"ca_fingerprint_sha256\": \"AA\", \"autre\": 1}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : échéance an 0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/server-bundle.json": "{\"version\": 1.0}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : bundle incomplet",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "-----BEGIN CERTIFICATE-----\r\nMIIBpTCCAUugAwIBAgIUQfu7k+5SmWNtCsGQ7CsVpPx4U7kwCgYIKoZIzj0EAwIw\r\nKDEmMCQGA1UEAwwdTWlsbGlwZWRlIEh1YiAtIEFDIGRlIHN0YXRpb24wHhcNMjYx\r\nMTIwMTEzMzEyWhcNMzYxMTE3MTEzMzEyWjAoMSYwJAYDVQQDDB1NaWxsaXBlZGUg\r\nSHViIC0gQUMgZGUgc3RhdGlvbjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAuN\r\nd5+MNolV6qIZGREefWu4nobarmr+yTVlrVHZ2QUGaZvUQVXpweghVYHxfSr+Wt7n\r\np7a3aRmNMfqgAzPfleWjUzBRMB0GA1UdDgQWBBQwc9+a8pTtlTzVOZq+SVB6q6e1\r\n3jAfBgNVHSMEGDAWgBQwc9+a8pTtlTzVOZq+SVB6q6e13jAPBgNVHRMBAf8EBTAD\r\nAQH/MAoGCCqGSM49BAMCA0gAMEUCIQC4+EVR/ifxwf7SSJcMKmpk66mW+lWjbgTB\r\nU9/RrpIV6QIgDdPuRTxV5PActwN0VzKzvk8h1IOeMSkz9WIa7nEPEZU=\r\n-----END CERTIFICATE-----\r\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : CRLF",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "-----BEGIN CERTIFICATE-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: x\n\nMIIBpTCCAUugAwIBAgIUQfu7k+5SmWNtCsGQ7CsVpPx4U7kwCgYIKoZIzj0EAwIw\nKDEmMCQGA1UEAwwdTWlsbGlwZWRlIEh1YiAtIEFDIGRlIHN0YXRpb24wHhcNMjYx\nMTIwMTEzMzEyWhcNMzYxMTE3MTEzMzEyWjAoMSYwJAYDVQQDDB1NaWxsaXBlZGUg\nSHViIC0gQUMgZGUgc3RhdGlvbjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAuN\nd5+MNolV6qIZGREefWu4nobarmr+yTVlrVHZ2QUGaZvUQVXpweghVYHxfSr+Wt7n\np7a3aRmNMfqgAzPfleWjUzBRMB0GA1UdDgQWBBQwc9+a8pTtlTzVOZq+SVB6q6e1\n3jAfBgNVHSMEGDAWgBQwc9+a8pTtlTzVOZq+SVB6q6e13jAPBgNVHRMBAf8EBTAD\nAQH/MAoGCCqGSM49BAMCA0gAMEUCIQC4+EVR/ifxwf7SSJcMKmpk66mW+lWjbgTB\nU9/RrpIV6QIgDdPuRTxV5PActwN0VzKzvk8h1IOeMSkz9WIa7nEPEZU=\n-----END CERTIFICATE-----\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : en-têtes",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "-----BEGIN CERTIFICATE-----\nPasDeDeuxPoints\n\nMIIBpTCCAUugAwIBAgIUQfu7k+5SmWNtCsGQ7CsVpPx4U7kwCgYIKoZIzj0EAwIw\nKDEmMCQGA1UEAwwdTWlsbGlwZWRlIEh1YiAtIEFDIGRlIHN0YXRpb24wHhcNMjYx\nMTIwMTEzMzEyWhcNMzYxMTE3MTEzMzEyWjAoMSYwJAYDVQQDDB1NaWxsaXBlZGUg\nSHViIC0gQUMgZGUgc3RhdGlvbjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAuN\nd5+MNolV6qIZGREefWu4nobarmr+yTVlrVHZ2QUGaZvUQVXpweghVYHxfSr+Wt7n\np7a3aRmNMfqgAzPfleWjUzBRMB0GA1UdDgQWBBQwc9+a8pTtlTzVOZq+SVB6q6e1\n3jAfBgNVHSMEGDAWgBQwc9+a8pTtlTzVOZq+SVB6q6e13jAPBgNVHRMBAf8EBTAD\nAQH/MAoGCCqGSM49BAMCA0gAMEUCIQC4+EVR/ifxwf7SSJcMKmpk66mW+lWjbgTB\nU9/RrpIV6QIgDdPuRTxV5PActwN0VzKzvk8h1IOeMSkz9WIa7nEPEZU=\n-----END CERTIFICATE-----\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : en-tête sans deux-points",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "-----BEGIN CERTIFICATE-----\nMIIBpTCCAUugAwIBAgIUQfu7k+5SmWNtCsGQ7CsVpPx4U7kwCgYIKoZIzj0EAwIw\nKDEmMCQGA1UEAwwdTWlsbGlwZWRlIEh1YiAtIEFDIGRlIHN0YXRpb24wHhcNMjYx\nMTIwMTEzMzEyWhcNMzYxMTE3MTEzMzEyWjAoMSYwJAYDVQQDDB1NaWxsaXBlZGUg\nSHViIC0gQUMgZGUgc3RhdGlvbjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAuN\nd5+MNolV6qIZGREefWu4nobarmr+yTVlrVHZ2QUGaZvUQVXpweghVYHxfSr+Wt7n\np7a3aRmNMfqgAzPfleWjUzBRMB0GA1UdDgQWBBQwc9+a8pTtlTzVOZq+SVB6q6e1\n3jAfBgNVHSMEGDAWgBQwc9+a8pTtlTzVOZq+SVB6q6e13jAPBgNVHRMBAf8EBTAD\nAQH/MAoGCCqGSM49BAMCA0gAMEUCIQC4+EVR/ifxwf7SSJcMKmpk66mW+lWjbgTB\nU9/RrpIV6QIgDdPuRTxV5PActwN0VzKzvk8h1IOeMSkz9WIa7nEPEZU=\n-----END PUBLIC KEY-----\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : étiquettes différentes",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "texte avant ------BEGIN CERTIFICATE-----\nMIIBpTCCAUugAwIBAgIUQfu7k+5SmWNtCsGQ7CsVpPx4U7kwCgYIKoZIzj0EAwIw\nKDEmMCQGA1UEAwwdTWlsbGlwZWRlIEh1YiAtIEFDIGRlIHN0YXRpb24wHhcNMjYx\nMTIwMTEzMzEyWhcNMzYxMTE3MTEzMzEyWjAoMSYwJAYDVQQDDB1NaWxsaXBlZGUg\nSHViIC0gQUMgZGUgc3RhdGlvbjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAuN\nd5+MNolV6qIZGREefWu4nobarmr+yTVlrVHZ2QUGaZvUQVXpweghVYHxfSr+Wt7n\np7a3aRmNMfqgAzPfleWjUzBRMB0GA1UdDgQWBBQwc9+a8pTtlTzVOZq+SVB6q6e1\n3jAfBgNVHSMEGDAWgBQwc9+a8pTtlTzVOZq+SVB6q6e13jAPBgNVHRMBAf8EBTAD\nAQH/MAoGCCqGSM49BAMCA0gAMEUCIQC4+EVR/ifxwf7SSJcMKmpk66mW+lWjbgTB\nU9/RrpIV6QIgDdPuRTxV5PActwN0VzKzvk8h1IOeMSkz9WIa7nEPEZU=\n-----END CERTIFICATE-----\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : tirets de trop",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "-----BEGIN CERTIFICATE-----\nMIIBpTCCAUugAwIBAgIUQfu7k+5SmWNtCsGQ7CsVpPx4U7kwCgYIKoZIzj0EAwIw\nKDEmMCQGA1UEAwwdTWlsbGlwZWRlIEh1YiAtIEFDIGRlIHN0YXRpb24wHhcNMjYx\nMTIwMTEzMzEyWhcNMzYxMTE3MTEzMzEyWjAoMSYwJAYDVQQDDB1NaWxsaXBlZGUg\nSHViIC0gQUMgZGUgc3RhdGlvbjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAuN\nd5+MNolV6qIZGREefWu4nobarmr+yTVlrVHZ2QUGaZvUQVXpweghVYHxfSr+Wt7n\np7a3aRmNMfqgAzPfleWjUzBRMB0GA1UdDgQWBBQwc9+a8pTtlTzVOZq+SVB6q6e1\n3jAfBgNVHSMEGDAWgBQwc9+a8pTtlTzVOZq+SVB6q6e13jAPBgNVHRMBAf8EBTAD\nAQH/MAoGCCqGSM49BAMCA0gAMEUCIQC4+EVR/ifxwf7SSJcMKmpk66mW+lWjbgTB\nU9/RrpIV6QIgDdPuRTxV5PActwN0VzKzvk8h1IOeMSkz9WIa7nEPEZU\n-----END CERTIFICATE-----\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : bourrage retiré",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "-----BEGIN CERTIFICATE-----\n MIIBpTCCAUugAwIBAgIUQfu7k+5SmWNtCsGQ7CsVpPx4U7kwCgYIKoZIzj0EAwIw \nKDEmMCQGA1UEAwwdTWlsbGlwZWRlIEh1YiAtIEFDIGRlIHN0YXRpb24wHhcNMjYx \nMTIwMTEzMzEyWhcNMzYxMTE3MTEzMzEyWjAoMSYwJAYDVQQDDB1NaWxsaXBlZGUg \nSHViIC0gQUMgZGUgc3RhdGlvbjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAuN \nd5+MNolV6qIZGREefWu4nobarmr+yTVlrVHZ2QUGaZvUQVXpweghVYHxfSr+Wt7n \np7a3aRmNMfqgAzPfleWjUzBRMB0GA1UdDgQWBBQwc9+a8pTtlTzVOZq+SVB6q6e1 \n3jAfBgNVHSMEGDAWgBQwc9+a8pTtlTzVOZq+SVB6q6e13jAPBgNVHRMBAf8EBTAD \nAQH/MAoGCCqGSM49BAMCA0gAMEUCIQC4+EVR/ifxwf7SSJcMKmpk66mW+lWjbgTB \nU9/RrpIV6QIgDdPuRTxV5PActwN0VzKzvk8h1IOeMSkz9WIa7nEPEZU=\n-----END CERTIFICATE-----\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : blancs Unicode",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": ""
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "tls/ca.pem": "bonjour"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-ca",
+   "nom": "AC : texte",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

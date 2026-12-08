@@ -1,0 +1,47 @@
+# gnss-vrs ligne : nominal, options, cadences, chemins d'erreur.
+ligne-rgp           | l.csv | ligne --donnees @J --jour 2026-304 --reseau rgp --base AGDE --mobile SET1 --csv l.csv
+ligne-rgp9          |       | ligne --donnees @J --jour 2026-304 --base MTP2 --mobile PALI --heures 1 --pas 60 --fixer-pas 120
+ligne-complets      | x.csv | ligne --donnees @J/ --jour 2026-304 --base MTP200FRA --mobile STMR00FRA --csv x.csv --debut-h 7.95 --heures 0.75
+ligne-correlation   |       | ligne --donnees @J --jour 2026-304 --base AXPV --mobile MARS --correlation-s 5 --arc-s 0
+ligne-arc           | a.csv | ligne --donnees @J --jour 2026-304 --base MICH --mobile EXL2 --arc-s 300 --csv a.csv
+ligne-tltg          |       | ligne --donnees @J --jour 2026-304 --reseau rgp --base TLTG --mobile AGDE --pas 1 --fixer-pas 1
+ligne-bord          | b.csv | ligne --donnees @J --jour 2026-304 --reseau rgp-bord --base PARD --mobile AGDE --csv b.csv --pas 90
+ligne-1hz           | h.csv | ligne --donnees @J --jour 2026-305 --base SET1 --mobile AGDE --csv h.csv
+ligne-1hz-trous     | t.csv | ligne --donnees @J --jour 2026-305 --base AGDE --mobile SET1 --csv t.csv --pas 5 --fixer-pas 10
+ligne-1hz-court     |       | ligne --donnees @J --jour 2026-305 --base MTP2 --mobile PALI --debut-h 8.05 --heures 0.01
+ligne-vide          |       | ligne --donnees @J --jour 2026-304 --base AGDE --mobile SET1 --debut-h 20
+ligne-nan           |       | ligne --donnees @J --jour 2026-304 --base AGDE --mobile SET1 --debut-h NaN --heures inf
+ligne-negatif       |       | ligne --donnees @J --jour 2026-304 --base AGDE --mobile SET1 --debut-h -1e300 --heures 1e300
+ligne-epn           |       | ligne --donnees @J --jour 2026-304 --reseau toulouse --base TLSE --mobile TLSG
+ligne-nav-vide      | v.csv | ligne --donnees @J --jour nav-vide --base AGDE --mobile SET1 --heures 0.1 --csv v.csv
+ligne-jour-absolu   |       | ligne --donnees /nulle/part --jour @J/2026-304 --base PALI --mobile SET1 --heures 0.2
+ligne-jour-absolu2  | j.csv | ligne --donnees @J --jour @J/2026-305 --base PALI --mobile PALI --csv j.csv
+ligne-err-debut2    |       | ligne --donnees @J --jour 2026-304 --debut-h «8»
+ligne-err-options   |       | ligne AGDE
+ligne-err-valeur    |       | ligne --donnees @J --base
+ligne-err-donnees   |       | ligne --jour 2026-304
+ligne-err-jour      |       | ligne --donnees @J
+ligne-err-reseau    |       | ligne --donnees @J --jour 2026-304 --reseau lune
+ligne-err-pas       |       | ligne --donnees @J --jour 2026-304 --pas x
+ligne-err-debut     |       | ligne --donnees @J --jour 2026-304 --debut-h « 8 »
+ligne-err-heures    |       | ligne --donnees @J --jour 2026-304 --heures 2h
+ligne-err-fixer     |       | ligne --donnees @J --jour 2026-304 --fixer-pas ,
+ligne-err-correl    |       | ligne --donnees @J --jour 2026-304 --base AGDE --mobile SET1 --correlation-s trente
+ligne-err-arc       |       | ligne --donnees @J --jour 2026-304 --base AGDE --mobile SET1 --arc-s 1e
+ligne-err-base      |       | ligne --donnees @J --jour 2026-304 --mobile SET1
+ligne-err-mobile    |       | ligne --donnees @J --jour 2026-304 --base SET1
+ligne-err-station   |       | ligne --donnees @J --jour 2026-304 --base PARD --mobile SET1
+ligne-err-court     |       | ligne --donnees @J --jour 2026-304 --base AGD --mobile SET1
+ligne-err-atx       |       | ligne --donnees @J/2026-304 --jour . --base AGDE --mobile SET1
+ligne-err-nav       |       | ligne --donnees @J --jour 2026-399 --base AGDE --mobile SET1
+ligne-err-sans-rgp  |       | ligne --donnees @J --jour sans-rgp --base AGDE --mobile SET1
+ligne-err-sinex     |       | ligne --donnees @J --jour sinex-vide --base AGDE --mobile SET1
+ligne-err-navill    |       | ligne --donnees @J --jour nav-illisible --base AGDE --mobile SET1
+ligne-err-hauteur   |       | ligne --donnees @J --jour hauteur --base AGDE --mobile MTP2
+ligne-err-set1      |       | ligne --donnees @J --jour set1-faux --base SET1 --mobile AGDE
+ligne-err-absente   |       | ligne --donnees @J --jour absente --base AGDE --mobile PALI
+ligne-err-crx       |       | ligne --donnees @J --jour crx-tronque --base AGDE --mobile SET1
+ligne-err-rnx       |       | ligne --donnees @J --jour rnx-illisible --base AGDE --mobile SET1
+ligne-err-fichier   |       | ligne --donnees @J --jour sans-station --base MTP2 --mobile SET1
+ligne-err-csv       |       | ligne --donnees @J --jour 2026-304 --base AGDE --mobile SET1 --csv /nulle/part/x.csv
+ligne-err-csv-dos   |       | ligne --donnees @J --jour 2026-304 --base AGDE --mobile SET1 --csv .

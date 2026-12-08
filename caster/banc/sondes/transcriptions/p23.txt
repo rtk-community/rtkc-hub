@@ -1,0 +1,60 @@
+### cnx 2 : POST NOSTR (source.auth, pas dans la sourcetable) -> [EOF] HTTP/1.1 404 Not Found
+### cnx 3 : POST JOKER1 par le joker -> [CALME] HTTP/1.1 200 OK
+### cnx 4 : SOURCE NOSTR -> [EOF] ERROR - Mount Point Taken or Invalid
+### cnx 5 : POST BASE1 Authorization en double (faux puis bon) -> [CALME] HTTP/1.1 200 OK
+### cnx 6 : POST BASE1 Authorization en double (bon puis faux) -> [EOF] HTTP/1.1 401 Unauthorized
+### cnx 7 : POST BASE1 schéma 'basic' en minuscules -> [CALME] HTTP/1.1 200 OK
+### cnx 8 : POST BASE1 Basic sans deux-points -> [EOF] HTTP/1.1 401 Unauthorized
+### cnx 9 : POST BASE1 Basic sans remplissage -> [EOF] HTTP/1.1 401 Unauthorized
+### cnx 10 : POST BASE1 sans barre -> [EOF] HTTP/1.1 400 Bad Request
+### cnx 11 : SOURCE BASE2 avec Transfer-Encoding: chunked -> [CALME] ICY 200 OK
+   rover reçoit 22 octets : corps décodé
+
+127.0.0.1:40358 2 POST /NOSTR HTTP/1.1
+127.0.0.1:40366 3 POST /JOKER1 HTTP/1.1
+127.0.0.1:45598 4 SOURCE *** /NOSTR
+127.0.0.1:45608 5 POST /BASE1 HTTP/1.1
+127.0.0.1:45624 6 POST /BASE1 HTTP/1.1
+127.0.0.1:45634 7 POST /BASE1 HTTP/1.1
+127.0.0.1:45642 8 POST /BASE1 HTTP/1.1
+127.0.0.1:45656 9 POST /BASE1 HTTP/1.1
+127.0.0.1:45662 10 POST BASE1 HTTP/1.1
+127.0.0.1:45664 11 SOURCE *** /BASE2
+127.0.0.1:45670 12 GET /BASE2 HTTP/1.1
+
+Opening listener 127.0.0.1:26480
+Opening listener 127.0.0.1:26481
+127.0.0.1:40350 1 New connection
+127.0.0.1:40350 1 Connection closed (EOF)
+127.0.0.1:40358 2 New connection
+127.0.0.1:40366 3 New connection
+127.0.0.1:40366 3 livesource JOKER1 created RUNNING
+127.0.0.1:40366 3 Connection closed (EOF)
+127.0.0.1:40366 3 Unregistered livesource JOKER1 type DIRECT
+127.0.0.1:45598 4 New connection
+127.0.0.1:45608 5 New connection
+127.0.0.1:45608 5 livesource BASE1 created RUNNING
+127.0.0.1:45608 5 Connection closed (EOF)
+127.0.0.1:45608 5 Unregistered livesource BASE1 type DIRECT
+127.0.0.1:45624 6 New connection
+127.0.0.1:45634 7 New connection
+127.0.0.1:45634 7 livesource BASE1 created RUNNING
+127.0.0.1:45634 7 Connection closed (EOF)
+127.0.0.1:45634 7 Unregistered livesource BASE1 type DIRECT
+127.0.0.1:45642 8 New connection
+127.0.0.1:45642 8 Can't decode Authorization
+127.0.0.1:45656 9 New connection
+127.0.0.1:45656 9 Can't decode Authorization
+127.0.0.1:45662 10 New connection
+127.0.0.1:45664 11 New connection
+127.0.0.1:45664 11 livesource BASE2 created RUNNING
+127.0.0.1:45670 12 New connection
+127.0.0.1:45670 12 subscription done to BASE2
+RTCM: 1 packets sent, current one to 1 subscribers for BASE2
+127.0.0.1:45664 11 Connection closed (EOF)
+127.0.0.1:45670 12 dropping due to closed source
+127.0.0.1:45664 11 Unregistered livesource BASE2 type DIRECT
+Caught SIGTERM signal; exiting.
+Stopping caster
+Closing listener 127.0.0.1:26480
+Closing listener 127.0.0.1:26481

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire libFuzzer : corps « chunked » (fuzz_chunked).
+"\x0d\x0a"
+"0\x0d\x0a\x0d\x0a"
+"10\x0d\x0a"
+"ffffffff"
+"0x"
+";ext=1"
+"-10"
+" "
+"zz"

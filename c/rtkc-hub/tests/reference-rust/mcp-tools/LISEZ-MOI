@@ -1,0 +1,17 @@
+# Référence figée du hub Rust : mcp-tools
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `python3 -I tools/mcp_tools.py ../../crates/hub/src/bin/mcp.rs > tests/reference-rust/mcp-tools/mcp_tools.h`
+- Commit du Rust : `bdbfdabd5b793b428194c772ab1123f2bc27fd2a`
+- Date : 2026-12-18
+
+Table des outils du serveur MCP tirée de bin/mcp.rs, avec l'écart voulu (propose et help corrigés en C, CORRIGES de tools/mcp_tools.py ; help lit /manuel depuis 315233153). Refigée à la réunion du hub (17/12/2026) : mcp.rs inchangé, seule l'entrée « c » de help a changé. make mcp-tools-check vérifie que src/mcp_tools.h lui est identique.
+
+Sommes recalculées à l'export après l'anonymisation et le changement de nom (marque) pour les fichiers qu'elles ont changés, directement ou par l'empreinte d'une source changée (migration, règles ou scénario du banc) : mcp_tools.h.
+
+## Sommes SHA-256
+
+76170dbb061c8736a8b1b26936ecf85eb8c5913f21d3404da67f0d89f0d704f2  mcp_tools.h

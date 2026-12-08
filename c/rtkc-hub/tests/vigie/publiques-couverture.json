@@ -1,0 +1,96 @@
+{
+  "publiques": true,
+  "page": "couverture",
+  "chemin": "/couverture",
+  "maquette": "couverture.html",
+  "donnees": {
+    "page": "couverture",
+    "nom": "Réseau Bocage",
+    "maintenant": 1796722140,
+    "reglages": {
+      "pages_publiques.etat": "on",
+      "pages_publiques.couverture": "on",
+      "pages_publiques.recepteurs": "on",
+      "pages_publiques.bilan": "on",
+      "pages_publiques.aide": "on",
+      "pages_publiques.vie_privee": "on",
+      "pages_publiques.rover": "on"
+    },
+    "stations": [
+      {
+        "nom": "QVNT",
+        "lat": 47.22,
+        "lon": -1.55,
+        "en_ligne": true
+      },
+      {
+        "nom": "BRSL",
+        "lat": 48.11,
+        "lon": -1.68,
+        "en_ligne": false
+      },
+      {
+        "nom": "CTRG",
+        "lat": 46.67,
+        "lon": -1.43,
+        "en_ligne": false
+      },
+      {
+        "nom": "RCHG",
+        "lat": 45.19,
+        "lon": 5.72,
+        "en_ligne": true
+      },
+      {
+        "nom": "SABL",
+        "lat": 47.84,
+        "lon": 0.2,
+        "en_ligne": true
+      },
+      {
+        "nom": "GRNG",
+        "lat": 46.58,
+        "lon": 0.34,
+        "en_ligne": true
+      },
+      {
+        "nom": "PRDV",
+        "lat": 47.47,
+        "lon": -0.55,
+        "en_ligne": true
+      },
+      {
+        "nom": "LNDS",
+        "lat": 44.84,
+        "lon": -0.58,
+        "en_ligne": true
+      },
+      {
+        "nom": "MRSL",
+        "lat": 43.3,
+        "lon": 5.37,
+        "en_ligne": true
+      },
+      {
+        "nom": "LLLE",
+        "lat": 50.63,
+        "lon": 3.06,
+        "en_ligne": true
+      },
+      {
+        "nom": "TOIT2",
+        "en_ligne": true
+      }
+    ],
+    "sans_accord": 137
+  },
+  "noms_propres": {},
+  "ecarts": [
+    {
+      "selecteur": "main > div.g > section.p.c12",
+      "critere": "C1",
+      "raison": "panneau « Quand il n’y a rien à montrer » (mention « gabarit ») absent : c’est l’exemple d’état vide de la maquette, à côté des données ; la page le montre seul, à la place du plan et du tableau, seulement quand aucune station n’a l’accord de son propriétaire (« Aucune station n’est affichée pour le moment. » ; essai sans_donnee_personnelle de tests/test_publiques.c)",
+      "decision": "maquette incohérente (panneau d’exemple), décision D7 du propriétaire, 16/12/2026"
+    }
+  ]
+}

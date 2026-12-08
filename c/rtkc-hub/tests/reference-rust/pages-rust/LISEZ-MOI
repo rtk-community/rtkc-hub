@@ -1,0 +1,17 @@
+# Référence figée du hub Rust : pages-rust
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `python3 -I tools/pages_rust.py ../../crates/hub/src > tests/reference-rust/pages-rust/pages_rust.h`
+- Commit du Rust : `c57250c5d52c79e7aa9ab0373c1e52888d5b5996`
+- Date : 2026-12-16
+
+Gabarits des pages HTML du hub Rust (format!). make pages-check vérifie que src/pages_rust.h leur est identique.
+
+Sommes recalculées à l'export après l'anonymisation et le changement de nom (marque) pour les fichiers qu'elles ont changés, directement ou par l'empreinte d'une source changée (migration, règles ou scénario du banc) : pages_rust.h.
+
+## Sommes SHA-256
+
+64cd269add3634543abae6dc8fcc2749ed78a0bae0e94a47b78589ce2158a34d  pages_rust.h

@@ -1,0 +1,31 @@
+# Réseau réel « Languedoc » (stations du RGP, IGN), à 595 km du réseau d'Alsace. Nom, rôle.
+# Choisi avant toute mesure (docs/reel/protocole-2.md). Huit bases espacées de 29 à 54 km de leur plus proche
+# voisine, entre la mer (aucune base au sud) et les Cévennes (AIGL à 1 619 m, LACA à 1 316 m).
+AGDE base
+MTP2 base
+HOLA base
+PARD base
+LACA base
+STMR base
+AIGL base
+BANN base
+AGDS rover
+SET1 rover
+PALI rover
+MNTP rover
+YSCN rover
+STBX rover
+PZNA rover
+FLRC rover
+SGIL rover
+LESA rover
+LEZI rover
+SAFF rover
+SAFQ rover
+NARB rover
+PAYR rover
+GAJN rover
+MEND rover
+TRMO rover
+AVGN rover
+PERP rover

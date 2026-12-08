@@ -1,0 +1,711 @@
+{
+ "description": "Collecte des sessions et tâches de la minute (poller.rs → mh-poller) contre le faux caster, et routes des sessions (api/ops.rs : sessions, drop_session) : caster injoignable puis revenu (alerte caster:down levée puis résolue), sessions ouvertes, fermées, numéro réutilisé, genres (hub, vbsd, vbs_upstream), empreinte des comptes de rover, trafic par minute, présence des bases, sessions multiples par adresse ; à la minute : bases proxy des sourcetables, positions 1005 (/rtcm, ECEF → latitude, longitude, hauteur), rechargement du caster retenté après un échec, bases locales muettes, services du hub. Toutes les requêtes POST au caster sont comparées une à une.",
+ "routes": [
+  "GET /api/v1/sessions",
+  "DELETE /api/v1/sessions/{caster_id}"
+ ],
+ "env": {
+  "ROVER_MAX_SESSIONS_PER_IP": "2"
+ },
+ "json_masques": [
+  "created_at",
+  "updated_at",
+  "started_at",
+  "ended_at",
+  "duration_s",
+  "at",
+  "since",
+  "last_qc_at"
+ ],
+ "json_fond": [
+  "last_seen_at"
+ ],
+ "_json_fond": "last_seen_at : posé par chaque collecte (toutes les 5 s, chaque hub à son rythme).",
+ "lignes_comparees": {
+  "alerts": "key = 'caster:down' OR key LIKE 'base:silent:%' OR key LIKE 'hub:%'"
+ },
+ "_lignes_comparees": "alerts : celles des tâches converties.",
+ "colonnes_masquees": {
+  "base_positions": {
+   "id": "numero"
+  },
+  "rover_flags": {
+   "id": "numero"
+  },
+  "rover_sessions": {
+   "class_seconds": "duree",
+   "time_vbs_s": "duree"
+  }
+ },
+ "_colonnes_masquees": "base_positions.id, rover_flags.id : ordre d'insertion d'un HashMap du Rust (/rtcm, adresses). rover_sessions.class_seconds, time_vbs_s : écarts d'horloge entre deux tours de collecte de chaque hub.",
+ "caster": {
+  "mem": {
+   "heap": 1
+  },
+  "reload.post": "pas du JSON"
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur (viewer)",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_l": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio (owner)",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_p": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper (operator)",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_o": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, source_user, source_password, qc_enabled) VALUES\n ('LOC1', 'local', 'active', 'Locale un', 'FRA', '', 45.1, 4.2, 'LOC1', 'm1', true),\n ('LOC2', 'local', 'active', 'Locale deux', 'FRA', '', 45.2, 4.3, 'LOC2', 'm2', true),\n ('LOC3', 'local', 'degraded', 'Locale trois', 'FRA', '', 45.3, 4.4, 'LOC3', 'm3', false),\n ('LOC4', 'local', 'validation', 'Locale quatre', 'FRA', '', 45.4, 4.5, 'LOC4', 'm4', false),\n ('PROX1', 'proxy', 'active', 'ancien', 'FRA', '', 1, 1, NULL, NULL, false);\nINSERT INTO base_positions (mountpoint, source, x, y, z, lat, lon, h) VALUES ('LOC3', 'rtcm1005', 4421234.56, 359123.24, 4581234.12, 0, 0, 0);\nUPDATE watch_config SET enabled = false;"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions",
+   "nom": "sessions : aucune (caster injoignable)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "pause_jusqua_s": 12
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions",
+   "nom": "sessions : toujours aucune",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "port": 4001,
+      "received_bytes": 1000,
+      "sent_bytes": 10,
+      "start": "2026-11-20T01:00:00Z",
+      "tcp_info": {
+       "rtt": 1500,
+       "rttvar": 3
+      },
+      "user_agent": "NTRIP RTKBase"
+     },
+     "42": {
+      "id": 42,
+      "type": "source_fetcher",
+      "mountpoint": "AMONT1",
+      "received_bytes": 500,
+      "start": "2026-11-20T01:00:00.123456789Z"
+     },
+     "43": {
+      "id": 43,
+      "type": "client",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "ip": "198.51.100.7",
+      "port": 5001,
+      "received_bytes": 80,
+      "sent_bytes": 9000,
+      "start": "2026-11-20T01:01:00+01:00",
+      "position": {
+       "lat": 45.123456,
+       "lon": 4.987654
+      },
+      "distance_km": 1.25,
+      "source_virtual": true,
+      "user": "rv-ABCDEFGHJKLMNPQRSTUV2345",
+      "user_agent": "NTRIP u-blox"
+     },
+     "44": {
+      "id": 44,
+      "type": "client",
+      "mountpoint": "LOC1",
+      "ip": "198.51.100.7",
+      "sent_bytes": 100,
+      "start": "2026-11-20T01:02:00.5Z",
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 9.0,
+      "user": "pas-un-compte-du-hub"
+     },
+     "45": {
+      "id": 45,
+      "type": "client",
+      "mountpoint": "LOC2",
+      "ip": "198.51.100.7",
+      "start": "2026-11-20T01:03:00Z",
+      "position": [
+       43.5,
+       1.25
+      ],
+      "user_agent": "NTRIP RtkcHub-internal/1.0"
+     },
+     "46": {
+      "id": 46,
+      "type": "client",
+      "mountpoint": "LOC2",
+      "ip": "198.51.100.8",
+      "start": "2026-11-20 01:04:00Z",
+      "user_agent": "NTRIP vbs-engine/2"
+     },
+     "47": {
+      "id": 47,
+      "type": "source_fetcher",
+      "mountpoint": "45.1/4.2/200?c=7",
+      "received_bytes": 70,
+      "start": "2026-11-20T01:05:00Z"
+     },
+     "7": {
+      "id": 7,
+      "type": "adm",
+      "user_agent": "RtkcHub/0.1.0",
+      "start": "2026-11-20T01:00:00Z"
+     },
+     "48": {
+      "id": 48,
+      "type": "client",
+      "mountpoint": "LOC1",
+      "ip": "198.51.100.7",
+      "sent_bytes": 5,
+      "start": "2026-11-20T01:06:00Z",
+      "user": "ws-abcdefghijklmnopqrst"
+     }
+    },
+    "reload.post": {
+     "result": 0,
+     "rechargé": true
+    },
+    "sourcetables": [
+     {
+      "host": "LOCAL",
+      "port": 2101,
+      "mountpoints": {
+       "LOC1": {
+        "str": "STR;LOC1;x;;;;;;;0;0;0",
+        "lat": 1,
+        "lon": 2
+       }
+      }
+     },
+     {
+      "host": "amont.exemple.invalid",
+      "port": 2101,
+      "mountpoints": {
+       "PROX2": {
+        "str": " STR;PROX2;Proxy deux;RTCM 3.2;;2;GPS;RESEAU;BEL;50.5;4.25;0;0;sNTRIP;none;B;N;5000; ",
+        "lat": 50.5,
+        "lon": 4.25
+       },
+       "PROX1": {
+        "str": "STR;PROX1;Proxy « un »;RTCM 3.3;;2;GPS+GLO;R2;FRA;45.0;5.0;1;0",
+        "lat": 45,
+        "lon": 5.5
+       },
+       "VIRT": {
+        "str": "STR;VIRT;v",
+        "lat": 1,
+        "lon": 1,
+        "virtual": true
+       },
+       "COURT": {
+        "str": "STR;COURT;trop court",
+        "lat": 2.5,
+        "lon": -3.75
+       },
+       "LOC2": {
+        "str": "STR;LOC2;pas un proxy;;;;;;FRA;0;0;0",
+        "lat": 9,
+        "lon": 9
+       }
+      }
+     },
+     {
+      "host": "autre.exemple.invalid",
+      "port": 2102,
+      "mountpoints": {
+       "PROX1": {
+        "str": "STR;PROX1;doublon ignoré;;;;;;ITA;0;0;0",
+        "lat": 0,
+        "lon": 0
+       }
+      }
+     },
+     {
+      "host": "illisible"
+     },
+     [
+      "liste.exemple.invalid",
+      2103,
+      {
+       "PROX3": [
+        "STR;PROX3;liste;;;;;N3;DEU;0;0;0",
+        48.0,
+        9.0
+       ]
+      }
+     ]
+    ],
+    "rtcm": {
+     "LOC1": {
+      "types": "1005(10),1077(1)",
+      "pos": {
+       "x": 44212345678,
+       "y": 3591232500,
+       "z": 45812341250,
+       "lat": 45.75
+      },
+      "msg_counts": {
+       "1005": 3
+      }
+     },
+     "LOC2": {
+      "types": "1077"
+     },
+     "LOC3": {
+      "pos": [
+       44212345600,
+       3591232400,
+       45812341200,
+       null,
+       null,
+       null,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 18
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions",
+   "nom": "sessions : après la première collecte",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?active=true&kind=client",
+   "nom": "sessions : clients actifs",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?mountpoint=LOC1&limit=2",
+   "nom": "sessions : par base (virtuelle comprise), limite",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?limit=0",
+   "nom": "sessions : limite bornée à 1",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?active=oui",
+   "nom": "sessions : booléen invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?limit=x",
+   "nom": "sessions : limite invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?kind=%00",
+   "nom": "sessions : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions",
+   "nom": "sessions : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?limit=x",
+   "nom": "sessions : propriétaire, requête invalide (avant le rôle)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions",
+   "nom": "sessions : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions",
+   "nom": "sessions : sans compte",
+   "statut": 401
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "port": 4001,
+      "received_bytes": 4000,
+      "sent_bytes": 5,
+      "start": "2026-11-20T01:00:00Z",
+      "tcp_info": {
+       "rtt": 1500,
+       "rttvar": 3
+      },
+      "user_agent": "NTRIP RTKBase"
+     },
+     "42": {
+      "id": 42,
+      "type": "source_fetcher",
+      "mountpoint": "AMONT1",
+      "received_bytes": 500,
+      "start": "2026-11-20T01:00:00.123456789Z"
+     },
+     "43": {
+      "id": 43,
+      "type": "client",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "ip": "198.51.100.7",
+      "port": 5001,
+      "received_bytes": 80,
+      "sent_bytes": 20000,
+      "start": "2026-11-20T01:01:00+01:00",
+      "position": {
+       "lat": 45.2,
+       "lon": 5.0
+      },
+      "distance_km": 1.25,
+      "source_virtual": true,
+      "user": "rv-ABCDEFGHJKLMNPQRSTUV2345",
+      "user_agent": "NTRIP u-blox"
+     },
+     "44": {
+      "id": 44,
+      "type": "client",
+      "mountpoint": "LOC1",
+      "ip": "198.51.100.7",
+      "sent_bytes": 50,
+      "start": "2026-11-20T01:02:10.5Z",
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 9.0,
+      "user": "pas-un-compte-du-hub"
+     },
+     "46": {
+      "id": 46,
+      "type": "client",
+      "mountpoint": "LOC2",
+      "ip": "198.51.100.8",
+      "start": "2026-11-20 01:04:00Z",
+      "user_agent": "NTRIP vbs-engine/2"
+     },
+     "47": {
+      "id": 47,
+      "type": "source_fetcher",
+      "mountpoint": "45.1/4.2/200?c=7",
+      "received_bytes": 70,
+      "start": "2026-11-20T01:05:00Z"
+     },
+     "7": {
+      "id": 7,
+      "type": "adm",
+      "user_agent": "RtkcHub/0.1.0",
+      "start": "2026-11-20T01:00:00Z"
+     },
+     "48": {
+      "id": 48,
+      "type": "client",
+      "mountpoint": "LOC1",
+      "ip": "198.51.100.7",
+      "sent_bytes": 5,
+      "start": "2026-11-20T01:06:00Z",
+      "user": "ws-abcdefghijklmnopqrst"
+     },
+     "49": {
+      "id": 49,
+      "type": "source",
+      "mountpoint": "LOC3",
+      "ip": "192.0.2.9",
+      "received_bytes": 100,
+      "start": "2026-11-20T01:10:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 24
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions",
+   "nom": "sessions : après la seconde collecte (fin, réutilisation d'un numéro)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?active=false",
+   "nom": "sessions : terminées (position arrondie)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/overview",
+   "nom": "vue d'ensemble (sessions ouvertes, trafic)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/sessions/41",
+   "nom": "coupure : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/sessions/x41",
+   "nom": "coupure : numéro invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/sessions/45",
+   "nom": "coupure : session terminée",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/sessions/999",
+   "nom": "coupure : session inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/sessions/41",
+   "nom": "coupure : source ouverte",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "caster_fichiers": {
+    "drop.post": "pas du JSON"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/sessions/43",
+   "nom": "coupure : réponse illisible du caster",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "caster_fichiers": {
+    "drop.post": null
+   }
+  },
+  {
+   "pause_jusqua_s": 68
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "bases après la minute (proxy, positions, présence)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LOC1",
+   "nom": "LOC1 : référence adoptée depuis la 1005",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?active=true",
+   "nom": "sessions ouvertes à la fin",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ],
+ "cles_json_masquees": {
+  "rover_flags": {
+   "details": [
+    "age_s"
+   ]
+  }
+ },
+ "_cles_json_masquees": "age_s (gga_absente) : maintenant − début de la session, à l'instant du tour de chaque hub."
+}

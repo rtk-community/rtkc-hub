@@ -1,0 +1,10 @@
+{
+ "page": "connexion.html",
+ "maquette": "connexion.html",
+ "telephone": "telephone-connexion.html",
+ "api": {
+  "/api/v1/branding/name": {"name": "RTKC Hub", "default": "RTKC Hub"},
+  "/api/v1/branding": {"tagline": "Réseau Bocage", "default": "le serveur Ntrip de Centipède RTK"}
+ },
+ "noms_propres": {"Bocage network": "Réseau Bocage"}
+}

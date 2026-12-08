@@ -1,0 +1,17 @@
+# Référence figée du hub Rust : verif-hub-complet
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `make verif-hub-complet-figer RUST=…/target/debug/backoffice (--secondes 45)`
+- Commit du Rust : `a0847727c96e91f680a2f936d794fe953afc0017`
+- Date : 2026-12-16
+
+Pile Rust complète (backoffice, gnss-qc, gnss-transform, hub-host, rtkc-mcp) avec le caster C23 : relevé masqué (API, fichiers du caster, MCP, rovers, tables stables), état de la base, fichiers du caster après la création, taille et SHA-256 des octets reçus par les deux rovers, contrôle qualité. Relu par make verif-hub-complet (--reference).
+
+Sommes recalculées à l'export après l'anonymisation et le changement de nom (marque) pour les fichiers qu'elles ont changés, directement ou par l'empreinte d'une source changée (migration, règles ou scénario du banc) : hub_complet__chaine.json.
+
+## Sommes SHA-256
+
+2a2e1663e01775502d12bbf1c709d51c96464b045c7df6ae20a244973c80f59f  hub_complet__chaine.json

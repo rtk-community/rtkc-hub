@@ -1,0 +1,14 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+# Trois écoutes ; table sans point de montage virtuel.
+listen:
+  - ip: 127.0.0.1
+    port: 2197
+  - ip: ::1
+    port: 2197
+    no_adm: yes
+  - ip: 0.0.0.0
+    port: 2198
+    queue_size: 128
+sourcetable_file: table-sans-proche.dat
+idle_max_delay: 20
+source_read_timeout: 40

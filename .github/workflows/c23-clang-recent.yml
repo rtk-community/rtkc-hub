@@ -1,0 +1,99 @@
+name: C23 avec le clang le plus récent
+
+# Contrôle supplémentaire du code C23 avec clang 23 (série stable de LLVM, depuis apt.llvm.org).
+# La base obligatoire reste gcc-14 et clang-18 (versions d'Ubuntu 24.04, celles des Stations et des
+# serveurs) ; ce contrôle attrape en plus ce qu'un compilateur récent voit et qu'un ancien ne voit pas.
+# Les projets C23 contrôlés sont listés dans .github/c23-projets.txt : un projet par ligne,
+# « dossier cible... ». Un projet n'y entre qu'avec sa PR d'entrée dans main.
+
+on:
+  pull_request:
+    # ready_for_review : une PR sortie du brouillon lance le contrôle (sinon rien ne part).
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - 'c_port/**'
+      - 'c/**'
+      - 'caster/**'
+      - '.github/c23-projets.txt'
+      - '.github/workflows/c23-clang-recent.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'c_port/**'
+      - 'c/**'
+      - 'caster/**'
+      - '.github/c23-projets.txt'
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: c23-clang-recent-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clang-recent:
+    name: C23, clang ${{ matrix.llvm }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        llvm: ['23']
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Projets à contrôler
+        id: liste
+        run: |
+          set -eu
+          n=$(grep -cvE '^\s*(#|$)' .github/c23-projets.txt || true)
+          echo "n=$n" >> "$GITHUB_OUTPUT"
+          [ "$n" -gt 0 ] || echo "::notice::Aucun projet C23 dans main pour l'instant : rien à compiler."
+
+      # Installé même sans projet listé : chaque exécution prouve que l'installation tient.
+      - name: clang ${{ matrix.llvm }} depuis apt.llvm.org (clé vérifiée par son empreinte)
+        env:
+          LLVM: ${{ matrix.llvm }}
+        run: |
+          set -eu
+          empreinte=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o llvm.asc
+          lue=$(gpg --show-keys --with-colons llvm.asc | awk -F: '/^fpr:/ {print $10; exit}')
+          [ "$lue" = "$empreinte" ] || { echo "Empreinte inattendue : $lue"; exit 1; }
+          sudo install -d -m 0755 /etc/apt/keyrings
+          gpg --dearmor < llvm.asc | sudo tee /etc/apt/keyrings/llvm.gpg > /dev/null
+          . /etc/os-release
+          echo "deb [signed-by=/etc/apt/keyrings/llvm.gpg] https://apt.llvm.org/$VERSION_CODENAME/ llvm-toolchain-$VERSION_CODENAME-$LLVM main" \
+            | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update -q
+          sudo apt-get install -y -q "clang-$LLVM" "lld-$LLVM"
+          "clang-$LLVM" --version
+
+      - name: Dépendances des projets C
+        if: steps.liste.outputs.n != '0'
+        run: sudo apt-get install -y -q libevent-dev libjansson-dev libargon2-dev libssl-dev libpq-dev zlib1g-dev libcyaml-dev libjson-c-dev gcc-14 libprotobuf-c-dev cmake
+
+      - name: Compilation -std=c23 -Werror avec clang ${{ matrix.llvm }}
+        if: steps.liste.outputs.n != '0'
+        env:
+          CC: clang-${{ matrix.llvm }}
+        run: |
+          set -u
+          echec=0
+          while read -r dossier cibles; do
+            case "$dossier" in ''|\#*) continue ;; esac
+            [ -n "$cibles" ] || cibles=all
+            echo "::group::$dossier ($cibles)"
+            if [ ! -d "$dossier" ]; then echo "::error::$dossier listé mais absent"; echec=1; echo "::endgroup::"; continue; fi
+            git clean -xdfq -- "$dossier"
+            # shellcheck disable=SC2086
+            # CC_CLANG : le caster C23 (caster/) nomme ainsi son compilateur clang (make normes).
+            if ! make -C "$dossier" -k -j"$(nproc)" CC="$CC" CC_CLANG="$CC" $cibles < /dev/null; then echo "::error::$dossier : échec avec $CC"; echec=1; fi
+            echo "::endgroup::"
+          done < .github/c23-projets.txt
+          exit "$echec"

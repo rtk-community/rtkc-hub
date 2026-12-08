@@ -1,0 +1,18 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.271,7.075],[134.236,7.008],[134.28,7.02],[134.271,7.075]]]},"properties":{"id":"PW-350","nom":"Peleliu","en":"Peleliu","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.464,7.294],[134.444,7.287],[134.402,7.246],[134.464,7.264],[134.464,7.294]]]},"properties":{"id":"PW-150","nom":"Koror","en":"Koror","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.528,7.516],[134.581,7.474],[134.595,7.512],[134.608,7.542],[134.62,7.573],[134.547,7.58],[134.528,7.516]]]},"properties":{"id":"PW-227","nom":"Ngaremlengui","en":"Ngeremlengui","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.488,7.47],[134.566,7.432],[134.581,7.474],[134.528,7.516],[134.488,7.47]]]},"properties":{"id":"PW-224","nom":"Ngatpang","en":"Ngatpang","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.511,7.404],[134.566,7.432],[134.488,7.47],[134.511,7.404]]]},"properties":{"id":"PW-002","nom":"Aimeliik","en":"Aimeliik","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.594,7.421],[134.566,7.432],[134.511,7.404],[134.594,7.421]]]},"properties":{"id":"PW-004","nom":"Airai","en":"Airai","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.628,7.489],[134.595,7.512],[134.581,7.474],[134.566,7.432],[134.594,7.421],[134.628,7.489]]]},"properties":{"id":"PW-226","nom":"Ngchesar","en":"Ngchesar","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.626,7.531],[134.608,7.542],[134.595,7.512],[134.628,7.489],[134.626,7.531]]]},"properties":{"id":"PW-212","nom":"Melekeok","en":"Melekeok","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.658,7.591],[134.624,7.6],[134.62,7.573],[134.608,7.542],[134.626,7.531],[134.658,7.591]]]},"properties":{"id":"PW-228","nom":"Ngiwal","en":"Ngiwal","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.66,7.686],[134.635,7.684],[134.623,7.626],[134.624,7.6],[134.658,7.591],[134.66,7.686]]]},"properties":{"id":"PW-214","nom":"Ngaraard","en":"Ngaraard","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.635,7.684],[134.66,7.686],[134.643,7.726],[134.624,7.718],[134.635,7.684]]]},"properties":{"id":"PW-218","nom":"Ngarchelong","en":"Ngarchelong","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.547,7.58],[134.62,7.573],[134.624,7.6],[134.623,7.626],[134.547,7.58]]]},"properties":{"id":"PW-222","nom":"Ngardmau","en":"Ngardmau","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[131.142,3.047],[131.138,3.019],[131.18,3.033],[131.184,3.06],[131.142,3.047]]]},"properties":{"id":"PW-050","nom":"Hatohobei","en":"Hatohobei","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[132.22,5.292],[132.227,5.304],[132.214,5.307],[132.22,5.292]]]},"properties":{"id":"PW-370","nom":"Sonsorol","en":"Sonsorol","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.16,6.884],[134.173,6.925],[134.137,6.919],[134.16,6.884]]]},"properties":{"id":"PW-010","nom":"Angaur","en":"Angaur","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[134.71,8.097],[134.693,8.076],[134.718,8.059],[134.727,8.083],[134.71,8.097]]]},"properties":{"id":"PW-100","nom":"Kayangel","en":"Kayangel","type":""}}
+]}

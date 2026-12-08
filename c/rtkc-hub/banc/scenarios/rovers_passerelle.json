@@ -1,0 +1,1049 @@
+{
+ "description": "Passerelle WebSocket des rovers (api/rover_ws.rs : ws_ticket, ws_ntrip, session ; rover_devices : gateway_user_for, forget_device) : tickets (public, d'appareil, refus de MaybeDevice, usage unique, expiration à 30 s), refus avant consommation (mise à niveau, montage, ticket en double ou absent), client NTRIP vers le faux caster (ICY, HTTP/1.1 et en-têtes, 401, 404, 500, table des sources, fermeture sans réponse, en-têtes incomplets, ligne illisible, caster muet 15 s), trames RTCM 3 relayées une par message (octets parasites, CRC faux), GGA relayées une par seconde, nom NTRIP à usage unique de l'appareil, événements R7 poussés, révocation (4401), messages refusés (texte, binaire, GGA sans somme, plus de 4096 octets), NEAR (GGA exigée, invalide, binaire, 10 s), ping.",
+ "routes": [
+  "POST /api/v1/rover/ws-ticket",
+  "GET /api/v1/rover/ntrip/{mount}",
+  "DELETE /api/v1/rover/devices/{id}"
+ ],
+ "ntrip": true,
+ "caster": {
+  "mem": {
+   "heap": 1
+  },
+  "ntrip_CT01.tete": "ICY 200 OK\r\n",
+  "ntrip_CT01.donnees": "001167617262616765d300133ed1ed12375c81a6cbf0153a5f84a9cef3183d6c4b65d300084ce1cef3183d6287f99f3ad3003e4351355a7fa4c9ee13385d82a7ccf1163b6085aacff4193e6388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db00254a6f94b9de03284d7297bc63d382d300d3002a43f13f6489aed3f81d42678cb1d6fb20456a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2adad73d3003d3fb1fb20456a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2072c51769bc0e50a2f54799ec3e80d32577ca1c6eb10355a7fa4c9ee13385db44e44",
+  "ntrip_CT01.fin": "fermer",
+  "ntrip_HTTP1.tete": "HTTP/1.1 200 OK\r\nServer: faux\r\nCache-Control: no-store\r\n\r\n",
+  "ntrip_HTTP1.donnees": "001167617262616765d300133ed1ed12375c81a6cbf0153a5f84a9cef3183d6c4b65d300084ce1cef3183d6287f99f3ad3003e4351355a7fa4c9ee13385d82a7ccf1163b6085aacff4193e6388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db00254a6f94b9de03284d7297bc63d382d300d3002a43f13f6489aed3f81d42678cb1d6fb20456a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2adad73d3003d3fb1fb20456a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2072c51769bc0e50a2f54799ec3e80d32577ca1c6eb10355a7fa4c9ee13385db44e44",
+  "ntrip_HTTP1.fin": "fermer",
+  "ntrip_E401.tete": "HTTP/1.1 401 Unauthorized\r\n\r\n",
+  "ntrip_E401.fin": "fermer",
+  "ntrip_E404.tete": "HTTP/1.1 404 Not Found\r\n\r\n",
+  "ntrip_E404.fin": "fermer",
+  "ntrip_E500.tete": "HTTP/1.1 500 Erreur\r\n\r\n",
+  "ntrip_E500.fin": "fermer",
+  "ntrip_COUPE.tete": "",
+  "ntrip_COUPE.fin": "fermer",
+  "ntrip_ENTETES.tete": "HTTP/1.1 200 OK\r\nX-Un: 1\r\n",
+  "ntrip_ENTETES.fin": "fermer",
+  "ntrip_GARDE.tete": "ICY 200 OK\r\n",
+  "ntrip_GARDE.donnees": "001167617262616765d300133ed1ed12375c81a6cbf0153a5f84a9cef3183d6c4b65d300084ce1cef3183d6287f99f3ad3003e4351355a7fa4c9ee13385d82a7ccf1163b6085aacff4193e6388add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db",
+  "ntrip_GARDE.fin": "garder",
+  "ntrip_NEAR.tete": "ICY 200 OK\r\n",
+  "ntrip_NEAR.fin": "garder",
+  "ntrip_MUET.fin": "muet",
+  "ntrip_BINAIRE.tetehex": "4943592032303020ff204f4b0d0a",
+  "ntrip_BINAIRE.fin": "fermer"
+ },
+ "json_masques": [
+  "ticket",
+  "id",
+  "token",
+  "created_at_utc",
+  "user",
+  "password"
+ ],
+ "colonnes_masquees": {
+  "rover_devices": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc",
+   "ntrip_user_hash": "aleatoire"
+  },
+  "rover_events": {
+   "device_id": "aleatoire"
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil 1",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "engin-ws"
+   },
+   "capturer": {
+    "rv": "/token",
+    "rvid": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil 2",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "engin-revoque"
+   },
+   "capturer": {
+    "rv2": "/token",
+    "rv2id": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : jeton mal formé",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Basic abc"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : jeton rv1 inconnu",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer rv1.AAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : jeton de station",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer st1.AAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket?token=x",
+   "nom": "ticket : jeton dans l'URL",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : GET",
+   "statut": 405
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : public",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "t1": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=${t1}",
+   "nom": "ntrip : sans mise à niveau",
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=${t1}",
+   "nom": "ntrip : version 12",
+   "statut": 400,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "12",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=${t1}",
+   "nom": "ntrip : sans clé",
+   "statut": 400,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/a%20b?ticket=${t1}",
+   "nom": "ntrip : montage invalide",
+   "statut": 404,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA?ticket=${t1}",
+   "nom": "ntrip : montage de 65 caractères",
+   "statut": 404,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/%FF?ticket=${t1}",
+   "nom": "ntrip : montage en UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=a&ticket=b",
+   "nom": "ntrip : ticket en double",
+   "statut": 400,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01",
+   "nom": "ntrip : sans ticket",
+   "statut": 401,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=inconnu",
+   "nom": "ntrip : ticket inconnu",
+   "statut": 401,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=${t1}",
+   "nom": "ouverture : flux ICY",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "icy"
+  },
+  {
+   "ws_fermer": "icy",
+   "nom": "WebSocket : flux ICY relayé puis caster_closed",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=${t1}",
+   "nom": "ntrip : ticket déjà consommé",
+   "statut": 401,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : HTTP",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "t2": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/HTTP1?ticket=${t2}",
+   "nom": "ouverture : flux HTTP/1.1 (sans sous-protocole)",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": null
+   },
+   "ws_ouvrir": "http"
+  },
+  {
+   "ws_fermer": "http",
+   "nom": "WebSocket : flux HTTP relayé après les en-têtes",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : refus 401",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tm": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/E401?ticket=${tm}",
+   "nom": "ouverture : refus 401",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "m"
+  },
+  {
+   "ws_fermer": "m",
+   "nom": "WebSocket : caster : refus 401",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : refus 404",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tm": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/E404?ticket=${tm}",
+   "nom": "ouverture : refus 404",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "m"
+  },
+  {
+   "ws_fermer": "m",
+   "nom": "WebSocket : caster : refus 404",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : réponse inattendue",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tm": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/E500?ticket=${tm}",
+   "nom": "ouverture : réponse inattendue",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "m"
+  },
+  {
+   "ws_fermer": "m",
+   "nom": "WebSocket : caster : réponse inattendue",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : table des sources",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tm": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/INCONNU?ticket=${tm}",
+   "nom": "ouverture : table des sources",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "m"
+  },
+  {
+   "ws_fermer": "m",
+   "nom": "WebSocket : caster : table des sources",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : fermé sans réponse",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tm": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/COUPE?ticket=${tm}",
+   "nom": "ouverture : fermé sans réponse",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "m"
+  },
+  {
+   "ws_fermer": "m",
+   "nom": "WebSocket : caster : fermé sans réponse",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : en-têtes incomplets",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tm": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/ENTETES?ticket=${tm}",
+   "nom": "ouverture : en-têtes incomplets",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "m"
+  },
+  {
+   "ws_fermer": "m",
+   "nom": "WebSocket : caster : en-têtes incomplets",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : ligne d'état en UTF-8 invalide",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tm": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/BINAIRE?ticket=${tm}",
+   "nom": "ouverture : ligne d'état en UTF-8 invalide",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "m"
+  },
+  {
+   "ws_fermer": "m",
+   "nom": "WebSocket : caster : ligne d'état en UTF-8 invalide",
+   "attente_s": 3.0
+  },
+  {
+   "pause_s": 20
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : appareil",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "capturer": {
+    "td": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/GARDE?ticket=${td}",
+   "nom": "ouverture : session d'appareil",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "dev"
+  },
+  {
+   "ws_envoyer": "dev",
+   "texte": "$GPGGA,120000.00,4500.00000,N,00300.00000,E,1,12,1.0,400.0,M,0.0,M,,*5B",
+   "attente_s": 0.2
+  },
+  {
+   "ws_envoyer": "dev",
+   "texte": "  $GPGGA,120001.00,4500.00010,N,00300.00000,E,4,12,0.9,401.0,M,0.0,M,1.0,0000*78\r\n",
+   "attente_s": 1.3
+  },
+  {
+   "ws_envoyer": "dev",
+   "texte": "$GPGGA,120001.00,4500.00010,N,00300.00000,E,4,12,0.9,401.0,M,0.0,M,1.0,0000*78",
+   "attente_s": 0.1
+  },
+  {
+   "ws_envoyer": "dev",
+   "op": 9,
+   "texte": "ping",
+   "attente_s": 0.3
+  },
+  {
+   "sql": "INSERT INTO rover_events (device_id, seq, at, type, severity, mountpoint, data, message) SELECT id, 1, '2026-11-20 10:00:00+00', 'operator_message', 'info', 'GARDE', '{\"x\": 1}', 'bonjour' FROM rover_devices WHERE name = 'engin-ws'"
+  },
+  {
+   "pause_s": 6
+  },
+  {
+   "ws_envoyer": "dev",
+   "op": 2,
+   "hex": "0102",
+   "attente_s": 0.3
+  },
+  {
+   "ws_fermer": "dev",
+   "nom": "WebSocket : appareil : GGA relayées, événement poussé, binaire refusé",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : appareil à révoquer",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   },
+   "capturer": {
+    "tr": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/GARDE?ticket=${tr}",
+   "nom": "ouverture : appareil à révoquer",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "rev"
+  },
+  {
+   "pause_s": 1.5
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover/devices/${rv2id}",
+   "nom": "révocation pendant la session",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "pause_s": 6
+  },
+  {
+   "ws_fermer": "rev",
+   "nom": "WebSocket : appareil révoqué : token_revoked",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : appareil révoqué",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : texte",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tt": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/GARDE?ticket=${tt}",
+   "nom": "ouverture : texte non GGA",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "txt"
+  },
+  {
+   "pause_s": 1.5
+  },
+  {
+   "ws_envoyer": "txt",
+   "texte": "bonjour",
+   "attente_s": 0.5
+  },
+  {
+   "ws_fermer": "txt",
+   "nom": "WebSocket : texte refusé",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : long",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tl": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/GARDE?ticket=${tl}",
+   "nom": "ouverture : message trop long",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "long"
+  },
+  {
+   "pause_s": 1.5
+  },
+  {
+   "ws_envoyer": "long",
+   "texte": "$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "attente_s": 0.5
+  },
+  {
+   "ws_fermer": "long",
+   "nom": "WebSocket : message de plus de 4096 octets : connexion lâchée",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : GGA sans somme",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tg": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/GARDE?ticket=${tg}",
+   "nom": "ouverture : GGA sans somme de contrôle",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "gga"
+  },
+  {
+   "pause_s": 1.5
+  },
+  {
+   "ws_envoyer": "gga",
+   "texte": "$GPGGA,120000.00,4500.00000,N,00300.00000,E,1,12,1.0,400.0,M,0.0,M,,",
+   "attente_s": 0.5
+  },
+  {
+   "ws_fermer": "gga",
+   "nom": "WebSocket : GGA sans somme de contrôle refusée",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : fermeture par le rover",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tf": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/GARDE?ticket=${tf}",
+   "nom": "ouverture : fermeture par le rover",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "cli"
+  },
+  {
+   "pause_s": 1.5
+  },
+  {
+   "ws_fermer": "cli",
+   "nom": "WebSocket : fermeture par le rover",
+   "attente_s": 0.5
+  },
+  {
+   "pause_s": 15
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : NEAR",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tn": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/NEAR?ticket=${tn}",
+   "nom": "ouverture : NEAR avec GGA",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "near"
+  },
+  {
+   "ws_envoyer": "near",
+   "op": 10,
+   "texte": "pong",
+   "attente_s": 0.2
+  },
+  {
+   "ws_envoyer": "near",
+   "texte": "$GPGGA,120000.00,4500.00000,N,00300.00000,E,1,12,1.0,400.0,M,0.0,M,,*5B",
+   "attente_s": 1.0
+  },
+  {
+   "ws_fermer": "near",
+   "nom": "WebSocket : NEAR : GGA envoyée dans la requête",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : NEAR invalide",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tn2": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/NEAR?ticket=${tn2}",
+   "nom": "ouverture : NEAR, GGA invalide",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "near2"
+  },
+  {
+   "ws_envoyer": "near2",
+   "texte": "$GPRMC,1*00",
+   "attente_s": 0.5
+  },
+  {
+   "ws_fermer": "near2",
+   "nom": "WebSocket : NEAR : GGA invalide",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : NEAR binaire",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tn3": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/NEAR?ticket=${tn3}",
+   "nom": "ouverture : NEAR, binaire",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "near3"
+  },
+  {
+   "ws_envoyer": "near3",
+   "op": 2,
+   "hex": "00",
+   "attente_s": 0.5
+  },
+  {
+   "ws_fermer": "near3",
+   "nom": "WebSocket : NEAR : binaire refusé",
+   "attente_s": 3.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : NEAR fermé",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tn4": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/NEAR?ticket=${tn4}",
+   "nom": "ouverture : NEAR, fermé par le rover",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "near4"
+  },
+  {
+   "ws_fermer": "near4",
+   "nom": "WebSocket : NEAR : fermé avant la GGA",
+   "attente_s": 0.3
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : NEAR muet",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tn5": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/NEAR?ticket=${tn5}",
+   "nom": "ouverture : NEAR sans GGA",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "near5"
+  },
+  {
+   "ws_fermer": "near5",
+   "nom": "WebSocket : NEAR : gga_required après 10 s",
+   "attente_s": 11.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : caster muet",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tmu": "/ticket"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/MUET?ticket=${tmu}",
+   "nom": "ouverture : caster muet",
+   "statut": 101,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   },
+   "ws_ouvrir": "muet"
+  },
+  {
+   "ws_fermer": "muet",
+   "nom": "WebSocket : caster muet : pas de réponse en 15 s",
+   "attente_s": 16.0
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ws-ticket",
+   "nom": "ticket : expiré",
+   "statut": 200,
+   "entetes": {},
+   "capturer": {
+    "tx": "/ticket"
+   }
+  },
+  {
+   "pause_s": 31
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=${tx}",
+   "nom": "ntrip : ticket expiré",
+   "statut": 401,
+   "entetes": {
+    "Upgrade": "websocket",
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, ntrip.v2.rtkc"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ntrip/CT01?ticket=${tx}",
+   "nom": "ntrip : HTTP/1.0",
+   "statut": 426,
+   "brut": "GET /api/v1/rover/ntrip/CT01?ticket=x HTTP/1.0\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+  }
+ ]
+}

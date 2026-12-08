@@ -1,0 +1,3 @@
+# zones
+zone alpes hex 100 polygon 44.0 5.5 46.5 5.5 46.5 8.0 44.0 8.0 44.0 5.5
+zone ouest square 625 box 46.0 -5.0 49.0 -1.0

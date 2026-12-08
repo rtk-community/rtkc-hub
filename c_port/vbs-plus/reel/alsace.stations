@@ -1,0 +1,33 @@
+# Réseau réel « Alsace – Vosges – Lorraine » (stations du RGP, IGN). Nom, rôle.
+# base : fait partie du réseau ; rover : station permanente servie comme un rover ; temoin : station
+# à moins de 5 km d'une base, pour la station témoin.
+DRUL base
+BRM2 base
+WLBH base
+DBMH base
+CHRE base
+GRMR base
+FOUG base
+BAL2 base
+RIXH base
+LUCE base
+ENTZ rover
+STJ9 rover
+EOST rover
+ETOI rover
+INSA rover
+ERCK rover
+TANZ rover
+NESF rover
+AUBU rover
+MAKS rover
+MULH temoin
+SARL rover
+DRUS rover
+NACY rover
+MIRE rover
+MNBL rover
+ISLD rover
+VSOU rover
+DOCO rover
+THNV rover

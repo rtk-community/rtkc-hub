@@ -1,0 +1,1073 @@
+{
+ "sources": [
+  {
+   "name": "Natural Earth 5.1.1",
+   "url": "https://www.naturalearthdata.com",
+   "licence": "domaine public",
+   "layers": "ne_50m_admin_0_countries, ne_10m_admin_1_states_provinces"
+  },
+  {
+   "name": "Natural Earth 5.1.2",
+   "url": "https://www.naturalearthdata.com",
+   "licence": "domaine public",
+   "layers": "ne_10m_geography_marine_polys (mers.json)"
+  },
+  {
+   "name": "IGN ADMIN EXPRESS COG CARTO 4.0 (édition 2026-01-01)",
+   "url": "https://geoservices.ign.fr/adminexpress",
+   "licence": "Licence Ouverte 2.0 (Etalab)",
+   "file": "ADMIN-EXPRESS-COG-CARTO_4-0__GPKG_WGS84G_FRA_2026-01-01"
+  }
+ ],
+ "tool": "mapshaper 0.7.101 (tools/fonds_carte.sh)",
+ "files": {
+  "fr/01.json": {
+   "bytes": 3102,
+   "sha256": "zviv/5dWEPoRm+ZqvdkmQEduxgv24OBdhZeknfQX/cc="
+  },
+  "fr/02.json": {
+   "bytes": 2358,
+   "sha256": "Shx0J2mpZIPxy+Wmk2NoAcxCbj+hC5oI3cRumeJGqa4="
+  },
+  "fr/03.json": {
+   "bytes": 11131,
+   "sha256": "ZrvG7GJRKSsyF81BCQ94+H7mCq5obE2RTpOgXS78zec="
+  },
+  "fr/04.json": {
+   "bytes": 1781,
+   "sha256": "z1DfNOAzjmvCh1RhtIwSyC2eoBdjLasdAFLSiSy2YZU="
+  },
+  "fr/06.json": {
+   "bytes": 1741,
+   "sha256": "DbxpoEoQM4uHVhS21ZFtf9jEQMpUhaN3/1YBZbwYpUI="
+  },
+  "fr/11.json": {
+   "bytes": 12718,
+   "sha256": "lteH/Ex4x7ZOrPHYPtNBNs2lEVq2vddnXJdKEaj0ut8="
+  },
+  "fr/24.json": {
+   "bytes": 22538,
+   "sha256": "81hCgZ93bE2EjWCs/qF+N0Z71hKbbXxh2LlB6DnLcpg="
+  },
+  "fr/27.json": {
+   "bytes": 28948,
+   "sha256": "uR+B4LKA+E/zxzijyelgg3PIJw0ddf7kj5kIed3QMFQ="
+  },
+  "fr/28.json": {
+   "bytes": 18790,
+   "sha256": "SudyPd/diCzKfdFhigLKcEBTJAg9n1SvBFEbtDRnMM8="
+  },
+  "fr/32.json": {
+   "bytes": 22210,
+   "sha256": "bHqRcQksVh9TBkVTcYjlCx387LTsFSmuXG0wtKIpDkE="
+  },
+  "fr/44.json": {
+   "bytes": 38930,
+   "sha256": "ezIXyEg3Z0uzxcp1BvqrQeAxH8aa3/C3xUQGz8FGl0U="
+  },
+  "fr/52.json": {
+   "bytes": 20038,
+   "sha256": "yOm9kxPcYVYZnVQH9msmgstxulvlKkKYP5iwJjwGdpY="
+  },
+  "fr/53.json": {
+   "bytes": 21602,
+   "sha256": "WFT5X7XLYwoASnphp43ZLnBfC9RUo3GZwKspoihVtJ0="
+  },
+  "fr/75.json": {
+   "bytes": 49589,
+   "sha256": "ynF6CM8/1uQi3ebpMzrtl+TAFGPy78wWmw/Kfco2lSU="
+  },
+  "fr/76.json": {
+   "bytes": 49793,
+   "sha256": "dk0vbNKHs4UfS6QulGYfKA3IIcSBcjk+3UJTCle+luc="
+  },
+  "fr/84.json": {
+   "bytes": 45801,
+   "sha256": "L5xuTESMlRGrRNJ40hHdV5j17WtfMp6iONZ1r6lVAcY="
+  },
+  "fr/93.json": {
+   "bytes": 22265,
+   "sha256": "TlhOG1VUQzpVMUHqTI/A4VVGQkxTFxQMpn2oibV0lC0="
+  },
+  "fr/94.json": {
+   "bytes": 6574,
+   "sha256": "ajEuag9/IvyIIozzmQhN2jFQNcBgssdoXe83hXI1iH0="
+  },
+  "mers.json": {
+   "bytes": 379836,
+   "sha256": "fgzmqNmKwI3uZ8ii/zEYl5VhKgx8MSYA5hfMQPZ6CWA="
+  },
+  "monde.json": {
+   "bytes": 263589,
+   "sha256": "XBRDa250Q82iKiyjArEQuaI413fV1BLhF4CdePS4pII="
+  },
+  "pays/ABW.json": {
+   "bytes": 281,
+   "sha256": "nGx5flEGVAs2zxm31eG/QeoMgOWX6r2jtMRtx48GE8g="
+  },
+  "pays/AFG.json": {
+   "bytes": 33608,
+   "sha256": "Sn53y3HRydE4ik16wwPVM+xPxA71393fhpARq0WPP7g="
+  },
+  "pays/AGO.json": {
+   "bytes": 27858,
+   "sha256": "nNxkHWJLaeDOPxS+QPxxK9DYadjfL+MMhaAstLeprXI="
+  },
+  "pays/AIA.json": {
+   "bytes": 3762,
+   "sha256": "zK5x0iHvSvshflUlNN/CvdlX1DjK0v9tzT1r3pnU370="
+  },
+  "pays/ALB.json": {
+   "bytes": 5973,
+   "sha256": "M+bYjv+tgSpwqXPy7H2Gq9pfTEd//eUsWazSEcSnrbA="
+  },
+  "pays/ALD.json": {
+   "bytes": 2418,
+   "sha256": "WNsijamTIeR6UrWTTUJG5ukdb0VmiBYlqa/yBr57ATw="
+  },
+  "pays/AND.json": {
+   "bytes": 1683,
+   "sha256": "VfX3oQA7RqMRj+SknllCU9BkrS7sFEnQmbacFgvR2rY="
+  },
+  "pays/ARE.json": {
+   "bytes": 5467,
+   "sha256": "X7r/dp5xxZeeCC0WeOyLt8uj0OaGqVyEvNfOzdCVxfs="
+  },
+  "pays/ARG.json": {
+   "bytes": 44845,
+   "sha256": "MbKaQzguFa9XBR9kV6aFgGlYoJImlbPdDseiuws5Gt4="
+  },
+  "pays/ARM.json": {
+   "bytes": 5390,
+   "sha256": "ctaVpzR8QMvT+fhJjCnjowsJZ92yjxIxYsGTn5egfkQ="
+  },
+  "pays/ASM.json": {
+   "bytes": 1212,
+   "sha256": "RCcdel9Z3Jkg2KxYnGf+W5brV4QTlNm/VLEvAevxaX8="
+  },
+  "pays/ATA.json": {
+   "bytes": 89656,
+   "sha256": "/d6kjlNwlw8i3YUfO6Svo79apCGMDuuYWeW1X7GII9Q="
+  },
+  "pays/ATC.json": {
+   "bytes": 310,
+   "sha256": "BLpzO/qz0XgtYaa3UNAcSP/twUhZKzeS80lif1vyFKM="
+  },
+  "pays/ATF.json": {
+   "bytes": 2256,
+   "sha256": "uRpRPMx3D+SDhx+FGrROlIUyOsDH6vaguRvgp1KQb+8="
+  },
+  "pays/ATG.json": {
+   "bytes": 1951,
+   "sha256": "tBIJ//YMppfJL+aWi2oNcbl49a5p4ilbzX6caZzpZ6k="
+  },
+  "pays/AUS.json": {
+   "bytes": 45826,
+   "sha256": "Dnjbf8bT8/7yLN/HFBRGlxF9MVxNogo9vOJTy1mHLhc="
+  },
+  "pays/AUT.json": {
+   "bytes": 7899,
+   "sha256": "53uCxPy8VDwabGJ1ZPGdbdXtt10MMn8/baD4nPjrMDk="
+  },
+  "pays/AZE.json": {
+   "bytes": 30033,
+   "sha256": "t+q3XvOdnLxYWMOioMJv2xnEL0V25eSyqSsJrigb3Xc="
+  },
+  "pays/BDI.json": {
+   "bytes": 7045,
+   "sha256": "C0KdvxdfbCjVN0jW0OOn+UQgkcu+d+XVd2OWzM6c0gw="
+  },
+  "pays/BEL.json": {
+   "bytes": 5926,
+   "sha256": "F5UYPb4P4vMZAqxZm5AIj/W40pfmtUYYnBjb6I/uULA="
+  },
+  "pays/BEN.json": {
+   "bytes": 6378,
+   "sha256": "9ao+abR9aSNy1ldHAUEQtu71kTOkxdE74fF8T4elDLU="
+  },
+  "pays/BFA.json": {
+   "bytes": 29674,
+   "sha256": "ONZf/Go78nlBnmvJwubjMXZ68NO6/Qlof8q4b05oxd0="
+  },
+  "pays/BGD.json": {
+   "bytes": 8658,
+   "sha256": "VSWng5CwbkS2Gc0c8M2ireCukI5RsMxUxG58euXBcRc="
+  },
+  "pays/BGR.json": {
+   "bytes": 16958,
+   "sha256": "/IUxKRLzYH1HP9s4zGZNFELbjTyRRVajjJ7rBrNtgfM="
+  },
+  "pays/BHR.json": {
+   "bytes": 1254,
+   "sha256": "vfEU0PcMp/xs9n0+gdS4TPZeIA06bgjoNyJBVVwCot4="
+  },
+  "pays/BHS.json": {
+   "bytes": 9468,
+   "sha256": "I0cpNZoF4pvaszRedAUOMRNSFR4vO60OuRgvF0aimLM="
+  },
+  "pays/BIH.json": {
+   "bytes": 9961,
+   "sha256": "QsK9fjPPjHm1gxuvPKpDmErdLzOIet3FgYScNcJr6dE="
+  },
+  "pays/BLM.json": {
+   "bytes": 272,
+   "sha256": "HYxgJ8LGxfawuum8QDCYqUkd9C0JPMi2bZMgKpZXWlE="
+  },
+  "pays/BLR.json": {
+   "bytes": 10311,
+   "sha256": "Qog/bmvwgsk4TzB4n/zPmdSLw7aCbfNJumj7fED7x+k="
+  },
+  "pays/BLZ.json": {
+   "bytes": 2949,
+   "sha256": "190kG3ziqDOgtfWf1JE4pJqxVou1jq4VDRBodITlm18="
+  },
+  "pays/BMU.json": {
+   "bytes": 2946,
+   "sha256": "zXIQmfkXT0nozCz0I6d7os2Fm+2wIS+KXirUbAssdDQ="
+  },
+  "pays/BOL.json": {
+   "bytes": 18066,
+   "sha256": "8k8P46bWxzdERjwPV4yC0D7ppWRXGtFWfmVaMHHpjDk="
+  },
+  "pays/BRA.json": {
+   "bytes": 99250,
+   "sha256": "YYYvPayUy1rhkEbHYgbE++VWPwzxiScZ+Eb78FvEhVY="
+  },
+  "pays/BRB.json": {
+   "bytes": 2780,
+   "sha256": "1Cjqvlv7X4i2vzze+vGgwcBwTt5gp80XnMZv+J57fck="
+  },
+  "pays/BRN.json": {
+   "bytes": 1531,
+   "sha256": "C6wkdITa/tDyq9TUnVliiSFs85cETNAWlyR0o45mKqU="
+  },
+  "pays/BTN.json": {
+   "bytes": 9481,
+   "sha256": "W8Y+MUYkxTZsv3qsGpzMR7ZEd20aLwc8tbJi06UZA0A="
+  },
+  "pays/BWA.json": {
+   "bytes": 9194,
+   "sha256": "iY1nCpUXgn22wUy4nmZaIQQ771z8vP2FG2ZWAiE2qPk="
+  },
+  "pays/CAF.json": {
+   "bytes": 20532,
+   "sha256": "/GBvwM77RcaC/9RBMF0wBkYI9L7KMICSPqKdYAthAzU="
+  },
+  "pays/CAN.json": {
+   "bytes": 151703,
+   "sha256": "IlKane1UxTjJmkAvq8whshMcsXhtKWILPATXQFELnQQ="
+  },
+  "pays/CHE.json": {
+   "bytes": 12219,
+   "sha256": "3QEEsSIw9WE+5THKqFA2wLUruHHHJ5tmWf8BQVkAUfs="
+  },
+  "pays/CHL.json": {
+   "bytes": 49831,
+   "sha256": "vcbR141P0lC83fp7eT9DZ+zHRK1hbB8/y0qt8w/Qefk="
+  },
+  "pays/CHN.json": {
+   "bytes": 143369,
+   "sha256": "eYGTEX91fyIrYuMn6cdJsRtgEL9o3E+FFWZUnc70oo4="
+  },
+  "pays/CIV.json": {
+   "bytes": 17731,
+   "sha256": "bXPAmjzb6uAYJB1Sxsy0JnYmJBRb/+/2Y5q4fJPQl9M="
+  },
+  "pays/CMR.json": {
+   "bytes": 13001,
+   "sha256": "dQlQMgUkFtkKHHtVdfvg4xBfrlIeMaYcilDxzugKvXc="
+  },
+  "pays/COD.json": {
+   "bytes": 29657,
+   "sha256": "S8BONYPh9jvE2lpFKGDOaLE//HvJ4mEy+2xp5kvUt+g="
+  },
+  "pays/COG.json": {
+   "bytes": 13624,
+   "sha256": "OxV8/ToMF0h28DjspMGn+0AEO08TBLBW4yFOcvPtBXw="
+  },
+  "pays/COK.json": {
+   "bytes": 2527,
+   "sha256": "n7i4ipZCqHi2onXiK2/QBpQzEjB6e4y08ayzmeFB1o4="
+  },
+  "pays/COL.json": {
+   "bytes": 45178,
+   "sha256": "r1946qGycEHZ+WXcmkQuUm+4lwIx2GWHGBOE8IFCd80="
+  },
+  "pays/COM.json": {
+   "bytes": 901,
+   "sha256": "fslIC4k2e2qI2hKkWWtPdbxSHkS+0fE6F1U81Ze8vvM="
+  },
+  "pays/CPV.json": {
+   "bytes": 5822,
+   "sha256": "uHcGjALwmVO0nuN2UM/d+e8eXtwPWxwhS0jNFBn8SXM="
+  },
+  "pays/CRI.json": {
+   "bytes": 6200,
+   "sha256": "foEYNoLu/mi2bg4Ido603h9fCPsRCFGuqXpdz7jw5cw="
+  },
+  "pays/CUB.json": {
+   "bytes": 12826,
+   "sha256": "vKAutc71SVB3A74hT6Ld1qO4Ju027W6Q0yQQeP0G2+g="
+  },
+  "pays/CUW.json": {
+   "bytes": 373,
+   "sha256": "5mlJoY3tLfYmtlewMuZzkaEDsflTe0pTTOm85zYdqiU="
+  },
+  "pays/CYM.json": {
+   "bytes": 282,
+   "sha256": "pOc0xItLEVHKGhM1xTVvDSZE7sfLazcX0UDX5vL5UDI="
+  },
+  "pays/CYN.json": {
+   "bytes": 727,
+   "sha256": "zKiWTOavIzjzPfAwQqPC3GVVvy3FC+W/Aq9QFwe9Xqs="
+  },
+  "pays/CYP.json": {
+   "bytes": 2157,
+   "sha256": "Nw0IHkVgNhXop8ijxx9yp26lSd5ohyGXHBfTGuIoKpo="
+  },
+  "pays/CZE.json": {
+   "bytes": 9577,
+   "sha256": "DgYt1FkGYq+t62WykyCeOhSC1WgIe8XpKaXZFhcW35w="
+  },
+  "pays/DEU.json": {
+   "bytes": 19749,
+   "sha256": "H7iao02R2fzxzQXnbgk252RD3XshtCycn/dbNAiCoDY="
+  },
+  "pays/DJI.json": {
+   "bytes": 2529,
+   "sha256": "BZb08XehcC2Wk2CTsPNAg+w1J7FuKqe+biRcSTVfBKc="
+  },
+  "pays/DMA.json": {
+   "bytes": 2513,
+   "sha256": "jX9+MxoDYS7X7283k9wnJrx8VZAoClQ2dL7JxcZXw2U="
+  },
+  "pays/DNK.json": {
+   "bytes": 5527,
+   "sha256": "/oJNDHIk6a39JxDTJkQZF4/hIEhu64MRjdbPVt+Jpqg="
+  },
+  "pays/DOM.json": {
+   "bytes": 14148,
+   "sha256": "k9vI9+W3ta2VbmS3i8AkkmxvbLN/ijXww3TLu8QlhS0="
+  },
+  "pays/DZA.json": {
+   "bytes": 34193,
+   "sha256": "KmxiwZ6f+q7++ZUZfIO7CNvsiBAlyYVYh6t0UkhFU3Q="
+  },
+  "pays/ECU.json": {
+   "bytes": 21321,
+   "sha256": "KomXWiQssaoy7GkKLmCLfaHqeBaTcLG7sDTpVLuY+x0="
+  },
+  "pays/EGY.json": {
+   "bytes": 18661,
+   "sha256": "dDo9nWt4d+vcHNjsxWXxTY6qBiBNR3lBGD6apVoiFHA="
+  },
+  "pays/ERI.json": {
+   "bytes": 5842,
+   "sha256": "WMZVZn/nbZ1X/Bp/4tjTOwsYRTUFGhv/l3FF9lEhkI8="
+  },
+  "pays/ESP.json": {
+   "bytes": 44539,
+   "sha256": "I70eQruJb9xPtBhcsihaRlXk0xmzbVmYLyewG4vJ0os="
+  },
+  "pays/EST.json": {
+   "bytes": 8143,
+   "sha256": "X4sYZ2GS0Hg2t1bz1DzcngemfCDDMmWIRbDFDj7tfks="
+  },
+  "pays/ETH.json": {
+   "bytes": 22668,
+   "sha256": "Wgsm3YvdNgcvFzezUmQVUGAp6Z02U6a5MWEThCk68+Y="
+  },
+  "pays/FIN.json": {
+   "bytes": 18679,
+   "sha256": "H9E4Xm30O1CmEvK8RNLJwwWkPYRri8wsR0WyuaQiSw0="
+  },
+  "pays/FJI.json": {
+   "bytes": 3618,
+   "sha256": "axv1nx6/kJQ2smdbY0cDMhUy32yYZZLgG/V+wjFE3Zw="
+  },
+  "pays/FLK.json": {
+   "bytes": 2296,
+   "sha256": "wi3DnPVA/lkgQ6U1qkMStgW3NYxBooluN0wxPza9uW4="
+  },
+  "pays/FRA.json": {
+   "bytes": 77369,
+   "sha256": "61vrcsrl1SZKRBBGtDGxjcsBf7V3cTwhrErQXfw5o5I="
+  },
+  "pays/FRO.json": {
+   "bytes": 802,
+   "sha256": "G9VhtvXr2xXx72AfIpzW/uFUTy4pKcCyKzBneckyaVI="
+  },
+  "pays/FSM.json": {
+   "bytes": 950,
+   "sha256": "J6wuxn1FVcmUu6Tcg2AotT4HNKDKKvcdzGtwgf14OkA="
+  },
+  "pays/GAB.json": {
+   "bytes": 9589,
+   "sha256": "6hZrpFnBBYHj9jESCnz4+naqfAlOFRMUKvhdbpo09P8="
+  },
+  "pays/GBR.json": {
+   "bytes": 85834,
+   "sha256": "cg9P527OlxCpfW2DHvQnp0vz0rB5wE6E4cHLgVByAio="
+  },
+  "pays/GEO.json": {
+   "bytes": 7912,
+   "sha256": "s2u3NrQ3tjJ+w5mfbA1LseFraTG6qqo6fynu7wbhs2s="
+  },
+  "pays/GGY.json": {
+   "bytes": 240,
+   "sha256": "Tfa/Q58t/eAMyODOOFUx6K9dr9JqvAryFuKjtIiwit8="
+  },
+  "pays/GHA.json": {
+   "bytes": 11409,
+   "sha256": "We0pYHA//KgP8Sc4PgU4t6E5T54HzavZg+xax8rGtrc="
+  },
+  "pays/GIN.json": {
+   "bytes": 22673,
+   "sha256": "tS7X1kOv07X+hMdEyn3gjpdOd9O3+TcehI7xjANk3Iw="
+  },
+  "pays/GMB.json": {
+   "bytes": 2898,
+   "sha256": "w01jMuY80Mu7NkxPo2Z6SmFQJgDGXg6+iLANLiIZ/6w="
+  },
+  "pays/GNB.json": {
+   "bytes": 5730,
+   "sha256": "i23FT3MQ8XO+IaOV9hz8g0hM+JeGHE+qH5Rw5DqKDFs="
+  },
+  "pays/GNQ.json": {
+   "bytes": 3031,
+   "sha256": "tS+y/S1K0Zs3WMBdGg0xBVpJD5YY6eT1Z98dZBj/Cm0="
+  },
+  "pays/GRC.json": {
+   "bytes": 16592,
+   "sha256": "QtJIP8mJCEtSKro0QFSrJWu+kA51Lw0qKqp6Fn0jVW4="
+  },
+  "pays/GRD.json": {
+   "bytes": 1860,
+   "sha256": "wZzt/wzZw5d4dFAAXL7LyGjEXB/lv8zW7H7wmcpacnI="
+  },
+  "pays/GRL.json": {
+   "bytes": 40088,
+   "sha256": "cVBeDcxVUVE3YHiNoESc2S1hYAWYopjUoTYvJJa2tMU="
+  },
+  "pays/GTM.json": {
+   "bytes": 12211,
+   "sha256": "8IsxB4FNFlUmYUkHTvCXPDkshJseZpy6X92RCo23AzU="
+  },
+  "pays/GUM.json": {
+   "bytes": 378,
+   "sha256": "Q7kdY8tRpOTK/17yiZ714NJnPGaiQYdQn6hhS/NVPAg="
+  },
+  "pays/GUY.json": {
+   "bytes": 9713,
+   "sha256": "re050P/h+dq2CDbYya10cswnEjv9vsS/Odi1+tcxJFc="
+  },
+  "pays/HKG.json": {
+   "bytes": 4658,
+   "sha256": "mpW6JbErLonVAjWLhv8BbFWwe+AdqLvSPqn2oxkV9cY="
+  },
+  "pays/HMD.json": {
+   "bytes": 344,
+   "sha256": "VbFZFfINnjchhE1njTv+8RWykxM6kKKlUDjP9KfXaq8="
+  },
+  "pays/HND.json": {
+   "bytes": 12365,
+   "sha256": "RIjmRer3C0f3ex0uczFwpRjFJiXYgmcxTZugZccxjTw="
+  },
+  "pays/HRV.json": {
+   "bytes": 12736,
+   "sha256": "wb3APhEv4FWyVadUQUocBL7YW9XnVq+RkQ3OSXRI3EY="
+  },
+  "pays/HTI.json": {
+   "bytes": 5812,
+   "sha256": "wcg7jF+JY8cHgcaD5LUND0ZkMPiRzr+piG4dlvFHqPw="
+  },
+  "pays/HUN.json": {
+   "bytes": 20753,
+   "sha256": "r8KCVaMLiYzFRfYUX2yBbVuMTse4ePzDRe0oIIBeCnw="
+  },
+  "pays/IDN.json": {
+   "bytes": 82903,
+   "sha256": "Ikr0tOP1+9qkMXzvRxIRP7qFyiVosNa3RbWRTup5Uq4="
+  },
+  "pays/IMN.json": {
+   "bytes": 350,
+   "sha256": "mw9u8n0AoN475cub9cWFLrF1mBJKrQY7kzD/H0UDlJk="
+  },
+  "pays/IND.json": {
+   "bytes": 85516,
+   "sha256": "A57hSrj4YSjMPJSmRXh0sp/r74BWNH27a2ujSvTvn2M="
+  },
+  "pays/IOA.json": {
+   "bytes": 591,
+   "sha256": "+uT6M66WIuzMV4iwy8IYLCtXkOVFDafOGruWFHOlIyk="
+  },
+  "pays/IOT.json": {
+   "bytes": 430,
+   "sha256": "IreoClzYcMDvlfNdl88f7+uyauQNYB9B/+Lf+y2f4vI="
+  },
+  "pays/IRL.json": {
+   "bytes": 15986,
+   "sha256": "H9vHySGlpIjQuJfm9Vl8Pz+XIBmYSjhjE84EJbfv+Cs="
+  },
+  "pays/IRN.json": {
+   "bytes": 40198,
+   "sha256": "k114DSB+T7HOuiEavXY3eI6CyLmYToH2xo0os+0uhYg="
+  },
+  "pays/IRQ.json": {
+   "bytes": 15927,
+   "sha256": "C6ixpB9aRp47zjMxwfNjTlbrrdiEV5Fv1fPpGUlxYk8="
+  },
+  "pays/ISL.json": {
+   "bytes": 7997,
+   "sha256": "A/DS1Tl74NhtWNCsylja0nDvNsLamad6ZFVQVUVbUyg="
+  },
+  "pays/ISR.json": {
+   "bytes": 2830,
+   "sha256": "FrBNwOBhkeZS3C7L6n9Hpl4FH3Y7Bzgtyft/AzLNvN8="
+  },
+  "pays/ITA.json": {
+   "bytes": 57594,
+   "sha256": "xxYg+nAr524YlQXPnkKNRsig/41MYm+wybqiDk5Qdg8="
+  },
+  "pays/JAM.json": {
+   "bytes": 4701,
+   "sha256": "3CAMNXCOxPLpDro5CrGStHP27g1v0ulO5ySScmDnDOM="
+  },
+  "pays/JEY.json": {
+   "bytes": 275,
+   "sha256": "vioJ4geFADlLOn+c1YorQxCWhbsuEwk5QSS/kibMMMs="
+  },
+  "pays/JOR.json": {
+   "bytes": 5327,
+   "sha256": "u1sOtQENeE0BOz2LQWUK7WlAv2b5ssnTdrnCMeewWew="
+  },
+  "pays/JPN.json": {
+   "bytes": 41355,
+   "sha256": "QpFXjViax5CXoZD6GqqVLpHqX5dvRigK5q2NkP0++jY="
+  },
+  "pays/KAS.json": {
+   "bytes": 370,
+   "sha256": "5tbe/iECS+/aIYRgyWKQGzvBjmZ3C/1D4XAfEoeEbIU="
+  },
+  "pays/KAZ.json": {
+   "bytes": 36921,
+   "sha256": "ZtakTZ6kkg4H66sRuXBiZhLh51CYYkmt2lpJyJ0UkVI="
+  },
+  "pays/KEN.json": {
+   "bytes": 11554,
+   "sha256": "ulcRnX+dr2V7G+T+Auwf+j3AnXlpEx1ohdkSt7DQ5pY="
+  },
+  "pays/KGZ.json": {
+   "bytes": 10494,
+   "sha256": "GLc7xYmcg92gBge30KzgZG3pIgQHThhk+bx+uWFzToI="
+  },
+  "pays/KHM.json": {
+   "bytes": 16715,
+   "sha256": "JdLkXk7oUZPqz3UdX3T7IHyxm7L2iTEmj15HOG5kSYw="
+  },
+  "pays/KIR.json": {
+   "bytes": 530,
+   "sha256": "PtmrD1wT2QlqkgYUmGflzzvVNXXSHa8+el7TuYhkxqU="
+  },
+  "pays/KNA.json": {
+   "bytes": 3561,
+   "sha256": "8Qx/PHdtkadjITvw82CF5zTjpoQ+W2phCZbivIUY9H4="
+  },
+  "pays/KOR.json": {
+   "bytes": 11854,
+   "sha256": "JWCL1ewvNmIGEgVB0U8dc6Vc+Xr4HnzAiiajRCrFa00="
+  },
+  "pays/KOS.json": {
+   "bytes": 9299,
+   "sha256": "bAGKFr4L6SbJ29rpUepbKC8S4WVGEBaGfCRLsRm/Fu4="
+  },
+  "pays/KWT.json": {
+   "bytes": 2238,
+   "sha256": "MU4RfcgGsjhkPiVBGVK2GKbxt0TWpurxS4l4KLbiL9s="
+  },
+  "pays/LAO.json": {
+   "bytes": 17840,
+   "sha256": "45Ny+SrTDs8Kkn/rzH95dJ/rH89UbPvysP7oagjUmk8="
+  },
+  "pays/LBN.json": {
+   "bytes": 2647,
+   "sha256": "X8g8L2H2SaK5mwuXoRrEmJ+Uqh0EaqNYDfTxGW0OG+M="
+  },
+  "pays/LBR.json": {
+   "bytes": 9346,
+   "sha256": "R68iLNEy6VrU1cOgBek4srLyD0usg6u+jZhFoKYnZos="
+  },
+  "pays/LBY.json": {
+   "bytes": 19273,
+   "sha256": "jEVQ1PzuUFbkhRcNVyAkIcUTIvcBvgLrmO72KWL0OH8="
+  },
+  "pays/LCA.json": {
+   "bytes": 2797,
+   "sha256": "16FABtu4FHoKR2TNwMHTYGHBrt06gRWW6u0V0riwkEc="
+  },
+  "pays/LIE.json": {
+   "bytes": 3006,
+   "sha256": "IB9F6plyPpSUtIKSyzYpBnWTeYBr0Cw3cgoOZT5GoP4="
+  },
+  "pays/LKA.json": {
+   "bytes": 12083,
+   "sha256": "UcPAMM8PJoDMpZ+UHPHUsidYhX4U6iCJajX704Rk0yQ="
+  },
+  "pays/LSO.json": {
+   "bytes": 6150,
+   "sha256": "3FiOyRK/mVefcZNOJ5fkrUZePHfLO3OpPAKmYXX+Le8="
+  },
+  "pays/LTU.json": {
+   "bytes": 7621,
+   "sha256": "znzuNLpzwViMuXrKdbrqXTShfb2eynlO4pFsy6BptWA="
+  },
+  "pays/LUX.json": {
+   "bytes": 1163,
+   "sha256": "anvSbipOGJxY85TguSdaI/9I1aSVCKDU1DohWZuwMmk="
+  },
+  "pays/LVA.json": {
+   "bytes": 39800,
+   "sha256": "7PEp9iXT+SItKUgwiUiFuqH7GHR/f9Dsavm3FW3Udgg="
+  },
+  "pays/MAC.json": {
+   "bytes": 261,
+   "sha256": "A8afI2+3XGDnfCUXBnkDqRhqxZFjAJ1fZO1lDYqqYb0="
+  },
+  "pays/MAF.json": {
+   "bytes": 262,
+   "sha256": "Dws1bQMBSVbwrYMbG0iFY+hE7aF2RkQ82EhxfBQaAUo="
+  },
+  "pays/MAR.json": {
+   "bytes": 18269,
+   "sha256": "ayuKS3s6s5DMdqtZ0tNLnue+c1/M0snhI0rB9Ywy/Kg="
+  },
+  "pays/MCO.json": {
+   "bytes": 247,
+   "sha256": "JLBXAbq4jzxZ34MbFfsDA4a42t/4f973JtGmYT09+JY="
+  },
+  "pays/MDA.json": {
+   "bytes": 15373,
+   "sha256": "/M5jB6DlLiuE24HZ+zBnK8tTyCcfkOnOxO982yxT8w4="
+  },
+  "pays/MDG.json": {
+   "bytes": 26300,
+   "sha256": "N98yrfq5ktUlROuDdEUyDQnZppvoXvHi+LZNrhQNhX8="
+  },
+  "pays/MDV.json": {
+   "bytes": 4597,
+   "sha256": "6msZxoNosdlh7b5+29v8op358Lx/J4Yx2ykNcllvOk8="
+  },
+  "pays/MEX.json": {
+   "bytes": 60007,
+   "sha256": "IUjfpmbhFVWnPcFNzYZWIMkfYUmcbPhNmRBN56q1X5U="
+  },
+  "pays/MHL.json": {
+   "bytes": 631,
+   "sha256": "JNMh5h8UuZBeoWOd4Et+Dbz/W/HV5dbh5PkWrDzm5m8="
+  },
+  "pays/MKD.json": {
+   "bytes": 25344,
+   "sha256": "0dPt4enStQNwegpK1ZW5ZM9emrMk2nYCRRIGMqEXJsY="
+  },
+  "pays/MLI.json": {
+   "bytes": 14734,
+   "sha256": "XCI+rjbobuLPYFs8L4s2J/W7rd7Vvxv16H3VOMua314="
+  },
+  "pays/MLT.json": {
+   "bytes": 15974,
+   "sha256": "GctAcIVbeXxGVX61zD9sjhbrKjFmMj8rrHE9DNzGN0E="
+  },
+  "pays/MMR.json": {
+   "bytes": 26819,
+   "sha256": "wfZxnYa4FsGwBJYxecCO5kCC+bz9K5NnA06sHzJJhmM="
+  },
+  "pays/MNE.json": {
+   "bytes": 7075,
+   "sha256": "MYx3bfq5Us8UkeL21M89bKJzrsNZZsfcZmY9d5uJ2/Q="
+  },
+  "pays/MNG.json": {
+   "bytes": 32407,
+   "sha256": "fOix0fSafYMuwHESMl+frSpCl6rp3pXkNKaqgkrn95s="
+  },
+  "pays/MNP.json": {
+   "bytes": 931,
+   "sha256": "9YyOb5hVVSHQ3yuCiCZu40mwJilGPFjoSaOPRB3mekg="
+  },
+  "pays/MOZ.json": {
+   "bytes": 18799,
+   "sha256": "y1lUH6zudhFoBHZiO8SGW2w5JRJeNaoLE7A+DAq7t6A="
+  },
+  "pays/MRT.json": {
+   "bytes": 10279,
+   "sha256": "iE2BLmSXSD7Zpe+X9f4bVNE5HNU81iu9V2SRhftH+g0="
+  },
+  "pays/MSR.json": {
+   "bytes": 698,
+   "sha256": "bxjLoPoEEA1JU516bAjblPQW58Uxz110zcSxXEyhLn4="
+  },
+  "pays/MUS.json": {
+   "bytes": 4421,
+   "sha256": "IwpXEzTHW7zWMP8uDem0Ff/beUJWnAVn5FD5eCLVxVs="
+  },
+  "pays/MWI.json": {
+   "bytes": 14592,
+   "sha256": "BnR01crMR4xrWk6mDrh3WfnMlxfOtb7Ae51LrYodjfM="
+  },
+  "pays/MYS.json": {
+   "bytes": 15786,
+   "sha256": "X/QJVSx48uUa1F0IffRr9ECUgCoA+Yx5fBXWjHGpoDU="
+  },
+  "pays/NAM.json": {
+   "bytes": 16966,
+   "sha256": "9tCYzfnwwXkCjmSlhf84iy0s8Mp2Gx6Eg99GZUgX0Ig="
+  },
+  "pays/NCL.json": {
+   "bytes": 2753,
+   "sha256": "J3ffVYKenvjZGB3XHvabMdbQs1HV133Z+7s3pHidu+8="
+  },
+  "pays/NER.json": {
+   "bytes": 8568,
+   "sha256": "JyCG5pz3fOmGntgWHca19L+3dnxNavXMaMqB2QOvSD0="
+  },
+  "pays/NFK.json": {
+   "bytes": 285,
+   "sha256": "CiTtcxwhD0RziHNRGEYtPXCsEhoriRAOkDDczjbDXLY="
+  },
+  "pays/NGA.json": {
+   "bytes": 38376,
+   "sha256": "8SU239aKfjeTslOg52d0gr1qQkQbS05eRuNxAKtDwig="
+  },
+  "pays/NIC.json": {
+   "bytes": 11312,
+   "sha256": "HpgCzXoMC2eRO8MVvg6ZMEixT2d8238W6uhZm16yqE0="
+  },
+  "pays/NIU.json": {
+   "bytes": 310,
+   "sha256": "3nM0rUAS16R4NspJRdJs96e7U99tY/vJg5IBHHwi4kc="
+  },
+  "pays/NLD.json": {
+   "bytes": 7809,
+   "sha256": "ObpY5Q6+lH96Y+0St5bmfb26coolbu1faTKbOW6mhM0="
+  },
+  "pays/NOR.json": {
+   "bytes": 34213,
+   "sha256": "2p0OlBb3FJQpruByhyIlz3BE1H2EsHc9B5SVtnWGO8w="
+  },
+  "pays/NPL.json": {
+   "bytes": 12314,
+   "sha256": "Hm4+4pTwyowkJccJacJT/HThs+0J+W6j+OK8Dk2l9/A="
+  },
+  "pays/NRU.json": {
+   "bytes": 3165,
+   "sha256": "JrifO5DkWG7bp7fWVsD4d4h3iC3Bv5+SiSznBDxaMCI="
+  },
+  "pays/NZL.json": {
+   "bytes": 22166,
+   "sha256": "HniKgDkwlwNMeYskWou6lfc0WcrKyzUitZ57bQ6xf9k="
+  },
+  "pays/OMN.json": {
+   "bytes": 7306,
+   "sha256": "wNT7Qkwea4bv7E6vtbwhrPUGYjjxTVPolx/ssSahxMw="
+  },
+  "pays/PAK.json": {
+   "bytes": 17742,
+   "sha256": "CJpLcpj3xMsDJRIX1RPueUfrsKJaKoWyAi71UGuSIyQ="
+  },
+  "pays/PAN.json": {
+   "bytes": 10224,
+   "sha256": "nYHELwMtN/yZjdQF/sl0yl+iptQkhFea0A7N5jX29W8="
+  },
+  "pays/PCN.json": {
+   "bytes": 309,
+   "sha256": "Y6PXxgOKY3cfGPPdhZecDNFiQMi6OYghw84y2INTJ74="
+  },
+  "pays/PER.json": {
+   "bytes": 39079,
+   "sha256": "gSzwOQcFmih4H3HTTiVYN2ZWF6WMFei5CWNtogEDY5M="
+  },
+  "pays/PHL.json": {
+   "bytes": 60667,
+   "sha256": "gV/iP2Oo45K6AL/RJfGk+dPLXJo/WrwP5GHZCkz8Fns="
+  },
+  "pays/PLW.json": {
+   "bytes": 3530,
+   "sha256": "3j6P1wEFkOEHqNoa1joi+A7YpVlFp8ypLJoIv4FEcc0="
+  },
+  "pays/PNG.json": {
+   "bytes": 22575,
+   "sha256": "Lr7u+phlVrsj4HE/7NJFfKqQnHOz0/U0TYipQTdPqqQ="
+  },
+  "pays/POL.json": {
+   "bytes": 17675,
+   "sha256": "uanVZRK7yNntOyE954J8E9IxvUM+BAYwfWmLABc9uUg="
+  },
+  "pays/PRI.json": {
+   "bytes": 873,
+   "sha256": "t9FEMGRcLo9H5J4YMiHftBKwjjlNypcgiQNqYmtINkc="
+  },
+  "pays/PRK.json": {
+   "bytes": 10785,
+   "sha256": "qQlqbo4YC+030VAI58cQ5AGNZco5LNxm4NFxaWYCuy0="
+  },
+  "pays/PRT.json": {
+   "bytes": 13116,
+   "sha256": "7uzgLvJ1Fs7IjKfV7dZ8riXY01gtRcsLWubp62ngZ24="
+  },
+  "pays/PRY.json": {
+   "bytes": 16892,
+   "sha256": "tYGFuGkwmplH5miNFkRc8QwHGMIcxJAFAhJb/am3l0A="
+  },
+  "pays/PSX.json": {
+   "bytes": 984,
+   "sha256": "nHRRjxtfoaD1jjI/K2cB1cMEGawcI8UZm7l+RimIe4M="
+  },
+  "pays/PYF.json": {
+   "bytes": 2140,
+   "sha256": "rgqREd5A1lS0IGmBHqSlbaehVJlu3VOKfGqTQveloQE="
+  },
+  "pays/QAT.json": {
+   "bytes": 2749,
+   "sha256": "mQ/zaC+pkKe6K1ymm0kwml4hsPcoOhzv6ZPHIptOzNA="
+  },
+  "pays/ROU.json": {
+   "bytes": 26777,
+   "sha256": "fzEs61WQ0BI6PaB81Gbq7mx5amwfouyjqkTvUrEY4L4="
+  },
+  "pays/RUS.json": {
+   "bytes": 295237,
+   "sha256": "+fuUv206Va68TM9M6TyKdBlvNyZORAKgsPGFz8V/Ekw="
+  },
+  "pays/RWA.json": {
+   "bytes": 3027,
+   "sha256": "vCcAbDlGvLjzCBxUJ7NFijZoVU3r9N1shoNAE6mC5pE="
+  },
+  "pays/SAH.json": {
+   "bytes": 1817,
+   "sha256": "nwOtVfB1LZss0o1ixPuP4nKT73cH3du3ga1PVzYMZ3k="
+  },
+  "pays/SAU.json": {
+   "bytes": 22764,
+   "sha256": "Wj0FoyGODpw1yRshuQAydJo8nQXtp6LBbWlLezEdPKs="
+  },
+  "pays/SDN.json": {
+   "bytes": 18809,
+   "sha256": "fOczzsrv86iw0oZEDTG8pwFPYh0xPiiw6SZ6nJA3swg="
+  },
+  "pays/SDS.json": {
+   "bytes": 11636,
+   "sha256": "sxZ9eYNwzNRzd7ZuioMi9/++Xys4rCameVg5s86qt6Y="
+  },
+  "pays/SEN.json": {
+   "bytes": 12541,
+   "sha256": "d08LGA3ulVZ4+rQ0wRjmTZZn8cM9PXpn5ZIB/TuS4uI="
+  },
+  "pays/SGP.json": {
+   "bytes": 1338,
+   "sha256": "Pl6aYbUrKkxiq9nHLkoDUni+a5A66HDnHRQYgpGkvzY="
+  },
+  "pays/SGS.json": {
+   "bytes": 1008,
+   "sha256": "easyXNhLSaOVXw78bGVfIuBUF19LxJ+XG47IknIaFrE="
+  },
+  "pays/SHN.json": {
+   "bytes": 835,
+   "sha256": "owHdvMU9O6OLJwHxZl/1dJ4p0pVDOJGeDwVjl6lknes="
+  },
+  "pays/SLB.json": {
+   "bytes": 6771,
+   "sha256": "wnqNywmUg1WKC8Wu+QNKbjdQUN2GH+kmAPtXWgEiDPA="
+  },
+  "pays/SLE.json": {
+   "bytes": 3785,
+   "sha256": "VcV4+y3COeOc6idH/pe71LClJ1D98LP/i2cU9ZLYr4E="
+  },
+  "pays/SLV.json": {
+   "bytes": 6381,
+   "sha256": "dhrLURJS+5V/XNKlCKQZ4nPtvu7JUc3e2xNGciT+Ptk="
+  },
+  "pays/SMR.json": {
+   "bytes": 2129,
+   "sha256": "5eoXzvoEqT+etCmbJVQKiLIl80k00bqJy3AzbX8fTAM="
+  },
+  "pays/SOL.json": {
+   "bytes": 1523,
+   "sha256": "Wo60QrkyHBVchDp4gXXfWA5mP4wjO05BmaQIpeAUvcI="
+  },
+  "pays/SOM.json": {
+   "bytes": 7139,
+   "sha256": "kumxT6FopwBHvWql+0AksUJd7xJzI1R+5SuGPs9z4+k="
+  },
+  "pays/SPM.json": {
+   "bytes": 647,
+   "sha256": "GK8Yat5R5JK8KBu8Tm8gRsLL3ILRiCdmvUntyA4WFNk="
+  },
+  "pays/SRB.json": {
+   "bytes": 13677,
+   "sha256": "D3N7QUWbkzY5j7nfg+nqsJlPE/S/T6v0R/rYurMPxPM="
+  },
+  "pays/STP.json": {
+   "bytes": 531,
+   "sha256": "p5Yewa6mKTzazz91P3161d0FDJDWxDfkW8mtN/ioROs="
+  },
+  "pays/SUR.json": {
+   "bytes": 6460,
+   "sha256": "jG6gBLrQ+oeqdKK6Y8ODrOyrlSzhIA9u8RkyhflmNsw="
+  },
+  "pays/SVK.json": {
+   "bytes": 6023,
+   "sha256": "214NHf4et0w7rTVDLJd+JZ9kJZvl4fEXZ4rIHu41lmg="
+  },
+  "pays/SVN.json": {
+   "bytes": 53262,
+   "sha256": "9Aoz8m/lqPjiuxK38DB/yJ7boK/3JRU4WbsAoDvJl+Q="
+  },
+  "pays/SWE.json": {
+   "bytes": 20141,
+   "sha256": "cTQfio9vHUv1nzcfVz/m/w/soqnYB9AJ6WU4p8tKgZw="
+  },
+  "pays/SWZ.json": {
+   "bytes": 2367,
+   "sha256": "JmTx1/xL3SyXW2nYx2OtYSepoTYPLfMXQXVyYuGt75A="
+  },
+  "pays/SXM.json": {
+   "bytes": 259,
+   "sha256": "qR10VJfq87eWXM5Sswp62o6eoatYgzGyuN9JZU6b8pY="
+  },
+  "pays/SYC.json": {
+   "bytes": 5994,
+   "sha256": "B21oYiU/cKyUzWSWhCztXzlV8wZdfQG77NbNh5DM60Q="
+  },
+  "pays/SYR.json": {
+   "bytes": 9141,
+   "sha256": "CgCww870Gn6Fiz18i3JGAnNRM5VqgEF2rD+9Ir2uFcY="
+  },
+  "pays/TCA.json": {
+   "bytes": 1503,
+   "sha256": "BGQr9DTqIqbzmMbIhDPlUATchPJuLRaIDso4c1TG3bo="
+  },
+  "pays/TCD.json": {
+   "bytes": 20758,
+   "sha256": "UEJ6mM82y+STS4EsT7MnbcUF9BsdBCjsu0ShLJ1xAxs="
+  },
+  "pays/TGO.json": {
+   "bytes": 3469,
+   "sha256": "CvVTOHfQ450myz+cxsM2ZE7Gi8/8HZUUlQGHxsDejBg="
+  },
+  "pays/THA.json": {
+   "bytes": 56550,
+   "sha256": "3TzAsqRjjPO8fRuz75RdD1tQDm1Z2qqZD4nQEqfjL3w="
+  },
+  "pays/TJK.json": {
+   "bytes": 7414,
+   "sha256": "kp8O28tcelA577LTaBRzea6r9ETot/jpWL9uTIX9iFM="
+  },
+  "pays/TKM.json": {
+   "bytes": 9264,
+   "sha256": "AdZ7BNHOkeDdr29/sctYbXfgT7OPG2Ej8Wjn4imCK/I="
+  },
+  "pays/TLS.json": {
+   "bytes": 5561,
+   "sha256": "Y3oqCimNupzYXrI7a4uC/K+Yg1BDhG7AJWKgrWCejmM="
+  },
+  "pays/TON.json": {
+   "bytes": 1214,
+   "sha256": "NmP4Cul8yGLfx6+TLx481iuT0rIR/uFJHy5b0j1b4J4="
+  },
+  "pays/TTO.json": {
+   "bytes": 4779,
+   "sha256": "emNQ52WWCQ7fEQMSGZx6QdnyLh1rwNSYKpAsv3Ks+/8="
+  },
+  "pays/TUN.json": {
+   "bytes": 13294,
+   "sha256": "rMQCjLzsY7n+g8gzzkTDOL4tBXFKnhDfJRVqJEmOzlc="
+  },
+  "pays/TUR.json": {
+   "bytes": 60412,
+   "sha256": "v8bh07DwaUWkmJpfePuHxRPr14HIsuscvO1lvs7P5Vs="
+  },
+  "pays/TUV.json": {
+   "bytes": 249,
+   "sha256": "jTzv/qOC78iG9dG+qOvVgUrCYPQXhBmV2h43Sq4+mfg="
+  },
+  "pays/TWN.json": {
+   "bytes": 9414,
+   "sha256": "a6RwvisWfIsygjZ+YVEE7uNPgszuMulfcBQRUSg9Fuo="
+  },
+  "pays/TZA.json": {
+   "bytes": 32097,
+   "sha256": "SwstkSdsTjZxXhwvDSY6VVx1YTraDY4SUIGokLUAn80="
+  },
+  "pays/UGA.json": {
+   "bytes": 44724,
+   "sha256": "3M37aZM/gDHPrvXJrS4YnjPGyb8g7hRTYszLU8R50Hs="
+  },
+  "pays/UKR.json": {
+   "bytes": 30921,
+   "sha256": "9iaa9c4ZkPHt0UPYfGerHEcf0NYCZYxZepWIGi8Byfc="
+  },
+  "pays/URY.json": {
+   "bytes": 15329,
+   "sha256": "w5yYlWbJ2/7ywtwrUrdCsIDvlGbZu+CJCox+fpsvhbw="
+  },
+  "pays/USA.json": {
+   "bytes": 117293,
+   "sha256": "EkvChOMrG8SBhGpisVd0bZ1OIIz3HmlMMsys3ny3HDo="
+  },
+  "pays/UZB.json": {
+   "bytes": 14254,
+   "sha256": "uIE2mcF3u2Q5FVOtH0uqwRTmuwwMdfQyztg3FDq9+nY="
+  },
+  "pays/VAT.json": {
+   "bytes": 268,
+   "sha256": "UxCpxQG90FGsFMOzoe+6qpBR7rgW2ie7HDYtlUidRyg="
+  },
+  "pays/VCT.json": {
+   "bytes": 1476,
+   "sha256": "SCJ+azJIbNRTlXoA+E7L2Jfr6k9N50/32tKrhmXcMGg="
+  },
+  "pays/VEN.json": {
+   "bytes": 31742,
+   "sha256": "Sa4OQ4NT3ICF20OZcEhmz7eCAHgtsBtnM6fXmROBbOY="
+  },
+  "pays/VGB.json": {
+   "bytes": 300,
+   "sha256": "nVmS5dmnYUahGbU8/5ZeLflLnYUIhKLU13Wsj/qDLTI="
+  },
+  "pays/VIR.json": {
+   "bytes": 790,
+   "sha256": "5Y13qd9brX194ZINdzXvMnaHnKqAEUVHyRYTbUCxZ64="
+  },
+  "pays/VNM.json": {
+   "bytes": 41082,
+   "sha256": "itzzwGcjzk60LWomCvCdkRbmU6Uj87jecYC4y2YZe1Y="
+  },
+  "pays/VUT.json": {
+   "bytes": 3764,
+   "sha256": "Egi8JfAh9DSYEmV91GapoOpixAhSpUGek+I9rKneGcU="
+  },
+  "pays/WLF.json": {
+   "bytes": 703,
+   "sha256": "nlrs0PenVVMn/G8UGQfCWrLlDPtOOl4IbTexTgRJ098="
+  },
+  "pays/WSM.json": {
+   "bytes": 3437,
+   "sha256": "vyrKBxLH4xOZXeoP2Ty3WONLxuKIBKVJLKTn1whtVoQ="
+  },
+  "pays/YEM.json": {
+   "bytes": 16680,
+   "sha256": "YqtOlnzhXd15UbcW5AYcI4yjFABa8fgMRvTKsIE75Lc="
+  },
+  "pays/ZAF.json": {
+   "bytes": 25443,
+   "sha256": "LCzkP7WewhEx+VX+UKX7OGc1ddUJ5RDLsdVM9y0RhLo="
+  },
+  "pays/ZMB.json": {
+   "bytes": 18695,
+   "sha256": "kvNi2qwarKtL+qeUxiJYRAVa1ZdborkAKZ4mlXDbriA="
+  },
+  "pays/ZWE.json": {
+   "bytes": 14691,
+   "sha256": "9tfkHrF6BO0BBQOMKHgdwJpcc9XpNWxhlkgkqRA31s8="
+  }
+ }
+}

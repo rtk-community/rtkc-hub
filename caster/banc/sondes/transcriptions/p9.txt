@@ -1,0 +1,60 @@
+===== défauts
+  X: 100000 -> HTTP/1.1 431 Request Header Fields Too Large
+  plus longue valeur acceptée : 8189 ; refus à 8190 -> HTTP/1.1 431 Request Header Fields Too Large
+  en-têtes de 56 octets : 3999 acceptés, 4000 -> HTTP/1.1 200 OK
+  ligne de requête : chemin de 8178 accepté, 8179 -> HTTP/1.1 400 Bad Request
+  POST Content-Length 0 -> HTTP/1.1 200 OK
+  POST Content-Length 1 -> HTTP/1.1 200 OK
+  POST Content-Length 199 -> HTTP/1.1 200 OK
+  POST Content-Length 200 -> HTTP/1.1 200 OK
+  POST Content-Length 201 -> HTTP/1.1 200 OK
+  POST Content-Length 10000 -> HTTP/1.1 200 OK
+  POST Content-Length 1000000 -> HTTP/1.1 200 OK
+  POST Content-Length 1000000000 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length 1000000000000 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length -1 -> HTTP/1.1 413 Content Too Large
+  GET / Content-Length 0 -> HTTP/1.1 200 OK
+  GET / Content-Length 201 -> HTTP/1.1 200 OK
+  GET / Content-Length 1000000000 -> HTTP/1.1 413 Content Too Large
+  ss client abonné: ['tb229376']
+  log: 127.0.0.1:52896 62 Content-Length 1000000000: exceeds max configured value 4000000 | 127.0.0.1:52904 63 Content-Length -727379968: exceeds max configured value 4000000 | 127.0.0.1:52916 64 Content-Length -1: exceeds max configured value 4000000 | 127.0.0.1:52944 67 Content-Length 1000000000: exceeds
+===== http_header_max_size 512
+  X: 100000 -> HTTP/1.1 431 Request Header Fields Too Large
+  plus longue valeur acceptée : 509 ; refus à 510 -> HTTP/1.1 431 Request Header Fields Too Large
+  en-têtes de 56 octets : 3999 acceptés, 4000 -> HTTP/1.1 200 OK
+  ligne de requête : chemin de 498 accepté, 499 -> HTTP/1.1 400 Bad Request
+  POST Content-Length 0 -> HTTP/1.1 200 OK
+  POST Content-Length 1 -> HTTP/1.1 200 OK
+  POST Content-Length 199 -> HTTP/1.1 200 OK
+  POST Content-Length 200 -> HTTP/1.1 200 OK
+  POST Content-Length 201 -> HTTP/1.1 200 OK
+  POST Content-Length 10000 -> HTTP/1.1 200 OK
+  POST Content-Length 1000000 -> HTTP/1.1 200 OK
+  POST Content-Length 1000000000 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length 1000000000000 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length -1 -> HTTP/1.1 413 Content Too Large
+  GET / Content-Length 0 -> HTTP/1.1 200 OK
+  GET / Content-Length 201 -> HTTP/1.1 200 OK
+  GET / Content-Length 1000000000 -> HTTP/1.1 413 Content Too Large
+  ss client abonné: ['tb229376']
+  log: 127.0.0.1:42164 63 Content-Length 1000000000: exceeds max configured value 4000000 | 127.0.0.1:42176 64 Content-Length -727379968: exceeds max configured value 4000000 | 127.0.0.1:42192 65 Content-Length -1: exceeds max configured value 4000000 | 127.0.0.1:42214 68 Content-Length 1000000000: exceeds
+===== http_content_length_max 200
+  X: 100000 -> HTTP/1.1 431 Request Header Fields Too Large
+  plus longue valeur acceptée : 8189 ; refus à 8190 -> HTTP/1.1 431 Request Header Fields Too Large
+  en-têtes de 56 octets : 3999 acceptés, 4000 -> HTTP/1.1 200 OK
+  ligne de requête : chemin de 8178 accepté, 8179 -> HTTP/1.1 400 Bad Request
+  POST Content-Length 0 -> HTTP/1.1 200 OK
+  POST Content-Length 1 -> HTTP/1.1 200 OK
+  POST Content-Length 199 -> HTTP/1.1 200 OK
+  POST Content-Length 200 -> HTTP/1.1 200 OK
+  POST Content-Length 201 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length 10000 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length 1000000 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length 1000000000 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length 1000000000000 -> HTTP/1.1 413 Content Too Large
+  POST Content-Length -1 -> HTTP/1.1 413 Content Too Large
+  GET / Content-Length 0 -> HTTP/1.1 200 OK
+  GET / Content-Length 201 -> HTTP/1.1 413 Content Too Large
+  GET / Content-Length 1000000000 -> HTTP/1.1 413 Content Too Large
+  ss client abonné: ['tb229376']
+  log: 127.0.0.1:48826 59 Content-Length 201: exceeds max configured value 200 | 127.0.0.1:48830 60 Content-Length 10000: exceeds max configured value 200 | 127.0.0.1:48838 61 Content-Length 1000000: exceeds max configured value 200 | 127.0.0.1:48852 62 Content-Length 1000000000: exceeds max configured val

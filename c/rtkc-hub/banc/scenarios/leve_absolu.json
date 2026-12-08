@@ -1,0 +1,741 @@
+{
+ "description": "Levé absolu des bases (api/survey.rs : create, list, cancel, adopt, antennas ; ppp::frame_of, ppp::load_antex) : durée (bornes, défaut), base inconnue ou archivée, levé déjà en cours, antenne réelle et hauteur d'ARP reprises, propriétaire limité à ses bases, repère de la base (ETRF2000 par défaut, ITRF2020, nom libre), annulation (états, inconnu), adoption (sans résultat, point inconnu, point non calculé, repère, entiers, référence et point de la référence), noms d'antennes ANTEX (fichier principal et autres *.atx du dossier, UTF-8 invalide, recherche sans tirets ni espaces, 50 au plus, chargés une fois).",
+ "routes": [
+  "POST /api/v1/bases/{mp}/surveys",
+  "GET /api/v1/bases/{mp}/surveys",
+  "POST /api/v1/surveys/{id}/cancel",
+  "POST /api/v1/surveys/{id}/adopt",
+  "GET /api/v1/antex/antennas"
+ ],
+ "env": {
+  "PPP_ANTEX": " {racine}/antex/igs20.atx "
+ },
+ "json_masques": [
+  "created_at",
+  "starts_at",
+  "ends_at",
+  "updated_at"
+ ],
+ "_json_masques": "levés créés par la route : created_at, starts_at, updated_at (now()) et ends_at (now() + durée) tirés de l'horloge de chaque hub ; les levés posés par le scénario ont les mêmes dates de part et d'autre (masquées aussi, même nom de clé).",
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "antex/igs20.atx": "     1.4            M                                       ANTEX VERSION / SYST\nA                                                           PCV TYPE / REFANT\n                                                            END OF HEADER\n                                                            START OF ANTENNA\nTRM59800.00     SCIS                                        TYPE / SERIAL NO\n     0.0                                                    DAZI\n     0.0  90.0   5.0                                        ZEN1 / ZEN2 / DZEN\n   G01                                                      START OF FREQUENCY\n      1.29      -0.47     66.19                             NORTH / EAST / UP\n   NOAZI    0.00   -0.21   -0.78\n   G01                                                      END OF FREQUENCY\n                                                            END OF ANTENNA\n                                                            START OF ANTENNA\nLEIAR20         LEIM                                        TYPE / SERIAL NO\n                                                            END OF ANTENNA\n                                                            START OF ANTENNA\nLEIAR20         LEIM    12345                               TYPE / SERIAL NO\n                                                            END OF ANTENNA\n                                                            START OF ANTENNA\nTRM-57971.00    NONE                                        TYPE / SERIAL NO\n                                                            END OF ANTENNA\n                                                            START OF ANTENNA\nBLOCK IIF           G01                 G063      2010-022A TYPE / SERIAL NO\n                                                            END OF ANTENNA\n",
+    "antex/ngs.ATX": "                                                            END OF HEADER\n                                                            START OF ANTENNA\nAS-ANT3BCAL01   NONE                                        TYPE / SERIAL NO\n                                                            END OF ANTENNA\n                                                            START OF ANTENNA\nTRM59800.00     SCIS                                        TYPE / SERIAL NO\n                                                            END OF ANTENNA\n                                                            START OF ANTENNA\nJAVéGRANT     NONE                                        TYPE / SERIAL NO\n                                                            END OF ANTENNA\n",
+    "antex/notes.txt": "rien",
+    "antex/.atx": "                                                            END OF HEADER\n                                                            START OF ANTENNA\nCACHEE   NONE                                        TYPE / SERIAL NO\n                                                            END OF ANTENNA\n                                                            START OF ANTENNA\nTRM59800.00     SCIS                                        TYPE / SERIAL NO\n                                                            END OF ANTENNA\n                                                            START OF ANTENNA\nJAVéGRANT     NONE                                        TYPE / SERIAL NO\n                                                            END OF ANTENNA\n",
+    "antex/dossier.atx": {
+     "dossier": true
+    }
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, owner_id, ppp_enabled, ref_x, ref_y, ref_z, ref_source, ref_frame, arp_height_m, antenna_real, receiver) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, (SELECT id FROM users WHERE username = 'proprio'), true, 4451234.125, 375432.5, 4538765.25, 'manuel', NULL, 1.5, NULL, '{\"antenna\": \"TRM59800.00     SCIS\"}'),\n ('PARIS2', 'local', 'validation', 'Paris', 'FRA', 48.85, 2.35, NULL, true, NULL, NULL, NULL, NULL, 'ITRF2020', NULL, '  LEIAR20   LEIM  ', NULL),\n ('NICE3', 'local', 'active', 'Nice', 'FRA', 43.7, 7.26, (SELECT id FROM users WHERE username = 'proprio'), false, 1.0, 2.0, 3.0, 'manuel', 'rgf93 v2b', NULL, NULL, '{\"antenna\": \"ADVNULLANTENNA\"}'),\n ('VIEUX', 'local', 'archived', 'Archivée', 'FRA', 44.0, 4.0, NULL, true, NULL, NULL, NULL, NULL, 'n''importe', NULL, NULL, NULL)"
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon) VALUES ('MARS4', 'local', 'active', 'Marseille', 'FRA', 43.3, 5.4)"
+  },
+  {
+   "sql": "INSERT INTO abs_surveys (id, mountpoint, created_by, created_at, starts_at, ends_at, status, detail, bytes, epochs, antenna, arp_height_m, products, product_files, result, computed_at, updated_at) VALUES\n (101, 'LYON1', 'admin', '2026-11-19 10:00:00+00', '2026-11-19 10:00:00+00', '2026-11-20 10:00:00+00', 'done', NULL, 1000, 2880, 'TRM59800.00 SCIS', 1.5, 'final', '[\"a.sp3\"]', '{\"etrf2000\": {\"arp\": [4451234.5, 375432.25, 4538765.125], \"l1_pc\": [4451234.625, 375432.375, 4538765.25, 9], \"marker\": [1, 2]}, \"itrf2020\": {\"arp\": [4451235, 375433, 4538766], \"l1_pc\": [1.5, 2.5, \"x\"], \"marker\": [1000.0, 2000.0, 3000.0]}}', '2026-11-20 12:00:00+00', '2026-11-20 12:00:00+00'),\n (102, 'PARIS2', 'admin', '2026-11-19 10:00:00+00', '2026-11-19 10:00:00+00', '2026-11-20 10:00:00+00', 'done', NULL, 0, 0, NULL, NULL, NULL, NULL, '{\"etrf2000\": {\"arp\": [4451234.5, 375432.25, 4538765.125], \"l1_pc\": [4451234.625, 375432.375, 4538765.25, 9], \"marker\": [1, 2]}, \"itrf2020\": {\"arp\": [4451235, 375433, 4538766], \"l1_pc\": [1.5, 2.5, \"x\"], \"marker\": [1000.0, 2000.0, 3000.0]}}', NULL, '2026-11-20 12:00:00+00'),\n (103, 'NICE3', 'admin', '2026-11-19 10:00:00+00', '2026-11-19 10:00:00+00', '2026-11-20 10:00:00+00', 'computing', NULL, 0, 0, NULL, NULL, NULL, NULL, '{\"etrf2000\": {\"arp\": [4451234.5, 375432.25, 4538765.125], \"l1_pc\": [4451234.625, 375432.375, 4538765.25, 9], \"marker\": [1, 2]}, \"itrf2020\": {\"arp\": [4451235, 375433, 4538766], \"l1_pc\": [1.5, 2.5, \"x\"], \"marker\": [1000.0, 2000.0, 3000.0]}}', NULL, '2026-11-20 12:00:00+00'),\n (104, 'NICE3', 'admin', '2026-11-18 10:00:00+00', '2026-11-18 10:00:00+00', '2026-11-19 10:00:00+00', 'done', NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, '2026-11-20 12:00:00+00'),\n (105, 'NICE3', 'admin', '2026-11-17 10:00:00+00', '2026-11-17 10:00:00+00', '2026-11-18 10:00:00+00', 'failed', 'produits absents', 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, '2026-11-20 12:00:00+00'),\n (106, 'NICE3', 'admin', '2026-11-16 10:00:00+00', '2026-11-16 10:00:00+00', '2026-11-17 10:00:00+00', 'done', NULL, 0, 0, NULL, NULL, NULL, NULL, 'null', NULL, '2026-11-20 12:00:00+00'),\n (107, 'NICE3', 'admin', '2026-11-15 10:00:00+00', '2026-11-15 10:00:00+00', '2026-11-16 10:00:00+00', 'done', NULL, 0, 0, NULL, NULL, NULL, NULL, '{\"etrf2000\": {\"marker\": [1, 2, 3]}}', NULL, '2026-11-20 12:00:00+00')"
+  },
+  {
+   "sql": "SELECT setval('abs_surveys_id_seq', 200)"
+  },
+  {
+   "sql": "INSERT INTO station_metadata (mountpoint, doc, revision, updated_at) VALUES ('NICE3', '{\"antenna\": {\"igs_type\": \"  JAVRINGANT_DM \", \"radome\": \"\"}}', 1, '2026-11-20 10:00:00+00')"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas",
+   "nom": "antennes : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas",
+   "nom": "antennes : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas",
+   "nom": "antennes : toutes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas?q=trm-59",
+   "nom": "antennes : recherche sans tiret",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas?q=%20lei%20am",
+   "nom": "antennes : recherche avec espaces",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas?q=%C3%A9",
+   "nom": "antennes : recherche non ASCII",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas?q=zzz",
+   "nom": "antennes : aucune",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas?q=%FF",
+   "nom": "antennes : UTF-8 invalide (remplacé)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "antex/igs20.atx": null
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/antex/antennas?q=",
+   "nom": "antennes : chargées une fois",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "création : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "création : sans jeton",
+   "statut": 401,
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "création : durée trop courte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "hours": 0.01
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "création : durée trop longue",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "hours": 72.5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "création : durée texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "hours": "24"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/INCONNU/surveys",
+   "nom": "création : base inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/VIEUX/surveys",
+   "nom": "création : base archivée",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/A%00/surveys",
+   "nom": "création : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/NICE3/surveys",
+   "nom": "création : levé en cours",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "hours": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "création : LYON1 (24 h)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "création : LYON1 déjà en cours",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "hours": 72
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/PARIS2/surveys",
+   "nom": "création : PARIS2 (antenne réelle, 1 min)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "hours": 0.02
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/MARS4/surveys",
+   "nom": "création : sans antenne ni hauteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "hours": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "création : corps liste",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "[]"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "liste : propriétaire de la base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/surveys",
+   "nom": "liste : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/surveys",
+   "nom": "liste : propriétaire, base inconnue",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/P%00/surveys",
+   "nom": "liste : propriétaire, octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/surveys",
+   "nom": "liste : PARIS2 (ITRF2020)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/NICE3/surveys",
+   "nom": "liste : NICE3 (RGF93)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/VIEUX/surveys",
+   "nom": "liste : repère inconnu",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/surveys",
+   "nom": "liste : base inconnue",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/I%00/surveys",
+   "nom": "liste : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/adopt",
+   "nom": "adoption : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/abc/adopt",
+   "nom": "adoption : identifiant texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/adopt",
+   "nom": "adoption : sans point",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/999/adopt",
+   "nom": "adoption : levé inconnu",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/103/adopt",
+   "nom": "adoption : levé en calcul",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/104/adopt",
+   "nom": "adoption : sans résultat",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/adopt",
+   "nom": "adoption : point inconnu",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "ARP"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/106/adopt",
+   "nom": "adoption : résultat null",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/107/adopt",
+   "nom": "adoption : point incomplet (NICE3, ETRF2000)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/adopt",
+   "nom": "adoption : marker non calculé",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "marker"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/102/adopt",
+   "nom": "adoption : PARIS2 ITRF2020, l1_pc non nombre",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "l1_pc"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/102/adopt",
+   "nom": "adoption : PARIS2 ITRF2020, marker",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "marker"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/107/adopt",
+   "nom": "adoption : NICE3 marker entier",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "marker"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/adopt",
+   "nom": "adoption : LYON1 l1_pc",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "l1_pc"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/adopt",
+   "nom": "adoption : LYON1 arp",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/cancel",
+   "nom": "annulation : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/x/cancel",
+   "nom": "annulation : identifiant texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/105/cancel",
+   "nom": "annulation : levé échoué",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/999/cancel",
+   "nom": "annulation : inconnu",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/cancel",
+   "nom": "annulation : levé fini",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/cancel",
+   "nom": "annulation : déjà annulé",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/103/cancel",
+   "nom": "annulation : en calcul",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/surveys/101/adopt",
+   "nom": "adoption : annulé",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "point": "arp"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/NICE3/surveys",
+   "nom": "création : NICE3 après annulation",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "hours": 72
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/NICE3/surveys",
+   "nom": "liste finale NICE3",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/surveys",
+   "nom": "liste finale LYON1",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  }
+ ]
+}

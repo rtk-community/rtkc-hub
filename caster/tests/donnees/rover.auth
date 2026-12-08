@@ -1,0 +1,12 @@
+# Comptes des rovers (extension de ce caster, absente de l'actuel : docs/extensions/acces.md).
+# Exemple d'essai : mots de passe factices (mdp-rover-alice, mdp-rover-bob…).
+#
+# group:NOM:POINT1,POINT2,…
+# user:NOM:EMPREINTE:SESSIONS:DROITS
+#   EMPREINTE : $6$ ou $5$ (jamais en clair) ; SESSIONS : -1 sans limite, 0 compte désactivé ;
+#   DROITS : points de montage, @groupe, ou * (tous), séparés par des virgules.
+group:nord:BASE1,NEAR
+user:alice:$6$rounds=20000$selalice$eMVeWTDaU69pW/2xZP9XUEB.gC12XTJCbIgw6/z3PIANO9w2i8izUZEpgpBRRLLZHKuceYj2qpfgrXr92wILp1:1:@nord
+user:bob:$6$rounds=20000$selbob$XFPpVMoPBaB0hZISG3Yb2Fh3W7bdf9Vk2NEcvD2M641M.GFI3Wtd.PYWLFmw8ytVNOfJF7KWHNrrjicwum1Xo0:-1:BASE2
+user:carole:$5$selcarole$TKCGflhHftoooQyxKd5XCnfJ8GjTVjQRGM85X.8Bg.A:0:*
+user:eve:$6$rounds=20000$seleve$TBCr3BoneSR.R9EfI30dhaxg2mO.h7pGihTVjW1Gt8N2Rf4ZEp7XoI4vgjQwXohN2jbHJ1SEJQPqKpR.nXwzD1:2:*

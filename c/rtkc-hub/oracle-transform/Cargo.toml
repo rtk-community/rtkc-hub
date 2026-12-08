@@ -1,0 +1,23 @@
+# Oracle Rust du relais transformateur du hub C (src/transform.c) : appelle le VRAI code du hub
+# (crates/hub : transform::Rules, transform::Transformer, ppp::frame_of) et de gnss-codec /
+# gnss-engine (Framer, ecef_to_llh, GrilleReguliere), sans le modifier. Espace de travail séparé :
+# ne touche ni le Cargo.toml racine ni la CI.
+[package]
+name = "hub-transform-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+rtkc-hub = { path = "../../../crates/hub" }
+gnss-engine = { path = "../../../crates/gnss-engine" }
+gnss-codec = { path = "../../../crates/gnss-codec" }
+# Même version que le hub (Cargo.lock racine).
+serde_json = "=1.0.157"
+
+[profile.release]
+debug = false
+codegen-units = 16

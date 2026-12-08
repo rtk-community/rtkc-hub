@@ -1,0 +1,49 @@
+# titre: aiguillage VBS (patch 0001) : requête au caster VBS simulé, GGA transmise, repli sur 404
+# journaux: access.log caster.log:trie
+listen v aux1
+connect s1
+send s1 "SOURCE motdepasse-base2 /BASE2\r\n\r\n"
+recv s1 idle=0.5
+rtcm1005 s1 45.76 4.84
+sleep 0.3
+mark rover à 27 km de BASE2 : servi par le caster VBS
+connect r1
+send r1 "GET /VBS HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r1 until="\r\n\r\n"
+gga r1 46.00 4.84 quality=4
+accept v u1 timeout=5
+recv u1 until="\r\n\r\n"
+send u1 "HTTP/1.1 200 OK\r\nNtrip-Version: Ntrip/2.0\r\n\r\n"
+sendhex u1 d300153ee0000389c855acd780712a81c98b208b7f5400007c4f32
+send u1 "VBS 0\r\n"
+recv r1 idle=0.8
+gga r1 46.00 4.84 quality=4
+recv u1 idle=0.8
+close r1
+recv u1 eof timeout=5
+mark rover à 1 km de BASE2 : servi par BASE2
+connect r2
+send r2 "GET /VBS HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r2 until="\r\n\r\n"
+gga r2 45.77 4.85 quality=4
+sleep 0.5
+rtcm s1 1077 40 count=2 seed=7
+recv r2 idle=0.5
+close r2
+mark caster VBS qui répond 404 : repli sur la base la plus proche au recalcul
+connect r3
+send r3 "GET /VBS HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r3 until="\r\n\r\n"
+gga r3 46.10 4.84 quality=4
+accept v u2 timeout=5
+recv u2 until="\r\n\r\n"
+send u2 "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+close u2
+sleep 0.5
+recv r3 idle=0.5
+close r3
+mark fin : rover fermé avant la source, puis une sourcetable (le caster a lu cette fermeture avant le départ de la source)
+connect z
+send z "GET / HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv z eof timeout=5
+close s1

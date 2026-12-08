@@ -1,0 +1,454 @@
+/*
+ * Étape 1 : gestion des comptes (api/core.rs : list_users, create_user, update_user,
+ * delete_user, my_channels, set_my_channels, set_channels).
+ *
+ * Extracteurs dans l'ordre de la signature Rust (compte, chemin, corps), puis la logique, SQL
+ * mot pour mot. Les mises à jour de update_user ne sont pas dans une transaction, comme le Rust :
+ * une erreur au milieu laisse les champs précédents modifiés.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "comptes.h"
+#include "json.h"
+#include "log.h"
+#include "routes.h"
+#include "text.h"
+
+#include "mh_common.h"
+
+/* Une chaîne liée à une requête ne peut pas contenir d'octet nul : PostgreSQL refuse le texte
+ * (22021) et sqlx rend une erreur interne. Même réponse ici, au même moment. */
+static bool sql_text_ok(mh_ctx *c, const char *s, size_t n)
+{
+	if (s && memchr(s, 0, n)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "octet nul dans un texte", 0);
+		return false;
+	}
+	return true;
+}
+
+/* Copie terminée par un zéro de s[a, a+n) (pour un paramètre de requête). */
+static char *dup_range(const char *s, size_t a, size_t n)
+{
+	char *d = malloc(n + 1);
+	if (d) {
+		memcpy(d, s + a, n);
+		d[n] = 0;
+	}
+	return d;
+}
+
+/* GET /api/v1/users */
+void mh_h_core_list_users(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (u.role < MH_ROLE_ADMIN) {
+		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
+		goto done;
+	}
+	PGresult *r = mh_q(db,
+			   "SELECT COALESCE(json_agg(t ORDER BY t.id), '[]'::json) FROM (SELECT id, username, role, email, disabled, created_at, telegram_chat_id, webhook_url, totp_secret IS NOT NULL AS totp,\n"
+			   "            (SELECT count(*) FROM bases b WHERE b.owner_id = users.id AND b.state <> 'archived') AS bases FROM users\n"
+			   "          WHERE kind = 'human') t",
+			   0, nullptr, nullptr);
+	if (!mh_db_ok(r) || PQntuples(r) != 1) {
+		mh_db_error(c, r);
+		PQclear(r);
+		goto done;
+	}
+	json_t *v = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
+	PQclear(r);
+	if (!v)
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "json_agg illisible", 0);
+	else
+		mh_resp_json(c, 200, v);
+done:
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* core::set_channels : 0, ou -1 (erreur écrite). */
+static int set_channels(mh_ctx *c, mh_db *db, int64_t id, const mh_field *tg, const mh_field *wh)
+{
+	char ids[32];
+	mh_i64s(id, ids);
+	if (tg->present) {
+		size_t a, n;
+		mh_trim_unicode(tg->s, tg->len, &a, &n);
+		if (!sql_text_ok(c, tg->s + a, n))
+			return -1;
+		char *t = dup_range(tg->s, a, n);
+		if (!t) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+			return -1;
+		}
+		const char *v[2] = {ids, t};
+		PGresult *r = mh_q(db, "UPDATE users SET telegram_chat_id = NULLIF($2, '') WHERE id = $1", 2, v,
+				   nullptr);
+		free(t);
+		bool ok = mh_db_ok(r);
+		if (!ok)
+			mh_db_error(c, r);
+		PQclear(r);
+		if (!ok)
+			return -1;
+	}
+	if (wh->present) {
+		size_t a, n;
+		mh_trim_unicode(wh->s, wh->len, &a, &n);
+		const char *w = wh->s + a;
+		if (n > 0 && !(n >= 8 && !memcmp(w, "https://", 8)) && !(n >= 7 && !memcmp(w, "http://", 7))) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "webhook : URL http(s) attendue", 0);
+			return -1;
+		}
+		if (!sql_text_ok(c, w, n))
+			return -1;
+		char *t = dup_range(wh->s, a, n);
+		if (!t) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+			return -1;
+		}
+		const char *v[2] = {ids, t};
+		PGresult *r = mh_q(db, "UPDATE users SET webhook_url = NULLIF($2, '') WHERE id = $1", 2, v,
+				   nullptr);
+		free(t);
+		bool ok = mh_db_ok(r);
+		if (!ok)
+			mh_db_error(c, r);
+		PQclear(r);
+		if (!ok)
+			return -1;
+	}
+	return 0;
+}
+
+/* POST /api/v1/users {username, password?, role, email?} */
+void mh_h_core_create_user(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f[4] = {{.name = "username", .type = MH_T_STR},
+			 {.name = "password", .type = MH_T_OPT_STR},
+			 {.name = "role", .type = MH_T_STR},
+			 {.name = "email", .type = MH_T_OPT_STR}};
+	char *trimmed = nullptr;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (mh_body(c, "NewUser", f, 4) != 0)
+		goto done;
+	if (u.role < MH_ROLE_ADMIN) {
+		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
+		goto done;
+	}
+	if (mh_step_up(c, db, &u) != 0)
+		goto done;
+	mh_role role = mh_role_parse(f[2].s, f[2].len);
+	if (role == MH_ROLE_NONE) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "rôle inconnu", 0);
+		goto done;
+	}
+	size_t a, n;
+	mh_trim_unicode(f[0].s, f[0].len, &a, &n);
+	if (n == 0 || f[0].len > 64) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "identifiant invalide", 0);
+		goto done;
+	}
+	char gen[17];
+	const char *pw;
+	size_t pwl;
+	if (f[1].present) {
+		pw = f[1].s;
+		pwl = f[1].len;
+	} else {
+		if (mh_random_token(gen, 16) != 0) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa indisponible", 0);
+			goto done;
+		}
+		pw = gen;
+		pwl = 16;
+	}
+	if (pwl < 10) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "10 caractères minimum", 0);
+		goto done;
+	}
+	char hash[MH_PHC_MAX];
+	if (mh_password_hash(pw, pwl, hash) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "argon2", 0);
+		goto done;
+	}
+	if (!sql_text_ok(c, f[0].s + a, n) || !sql_text_ok(c, f[3].s, f[3].len))
+		goto done;
+	trimmed = dup_range(f[0].s, a, n);
+	if (!trimmed) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		goto done;
+	}
+	const char *v[4] = {trimmed, hash, mh_role_str(role), f[3].present ? f[3].s : nullptr};
+	PGresult *r = mh_q(db,
+			   "INSERT INTO users (username, password_hash, role, email) VALUES ($1, $2, $3, $4) RETURNING id",
+			   4, v, nullptr);
+	if (!mh_db_ok(r) || PQntuples(r) != 1) {
+		mh_db_error(c, r);
+		PQclear(r);
+		goto done;
+	}
+	int64_t id = mh_db_i64(r, 0, 0);
+	PQclear(r);
+	if (role == MH_ROLE_ADMIN) {
+		mh_buf d;
+		mh_buf_init(&d, 0);
+		/* numéros de compte, pas les noms (audit de conservation, décision D4) */
+		mh_buf_putf(&d, "Nouveau compte administrateur n° %lld, créé par le compte n° %lld.",
+			    (long long)id, (long long)u.id);
+		if (!mh_buf_failed(&d))
+			mh_securite_evenement(c, db, "admin", d.data);
+		mh_buf_free(&d);
+	}
+	mh_resp_json(c, 200,
+		     json_pack("{s:I, s:s%, s:s, s:s%}", "id", (json_int_t)id, "username", f[0].s,
+			       f[0].len, "role", mh_role_str(role), "password", pw, pwl));
+	mh_wipe(gen, sizeof gen);
+done:
+	free(trimmed);
+	mh_fields_free(f, 4);
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* Exécute une mise à jour d'un champ ; 0, ou -1 (erreur écrite). */
+static int exec_update(mh_ctx *c, PGresult *r)
+{
+	bool ok = mh_db_ok(r);
+	if (!ok)
+		mh_db_error(c, r);
+	PQclear(r);
+	return ok ? 0 : -1;
+}
+
+/* PATCH /api/v1/users/{id} */
+void mh_h_core_update_user(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f[6] = {{.name = "role", .type = MH_T_OPT_STR},
+			 {.name = "disabled", .type = MH_T_OPT_BOOL},
+			 {.name = "password", .type = MH_T_OPT_STR},
+			 {.name = "email", .type = MH_T_OPT_STR},
+			 {.name = "telegram_chat_id", .type = MH_T_OPT_STR},
+			 {.name = "webhook_url", .type = MH_T_OPT_STR}};
+	int64_t id;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (mh_path_id(c, "id", &id) != 0 || mh_body(c, "UpdateUser", f, 6) != 0)
+		goto done;
+	if (u.role < MH_ROLE_ADMIN) {
+		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
+		goto done;
+	}
+	if (mh_step_up(c, db, &u) != 0)
+		goto done;
+	char ids[32];
+	mh_i64s(id, ids);
+	if (f[0].present) {
+		mh_role r = mh_role_parse(f[0].s, f[0].len);
+		if (r == MH_ROLE_NONE) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "rôle inconnu", 0);
+			goto done;
+		}
+		if (id == u.id && r != MH_ROLE_ADMIN) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
+				     "impossible de retirer son propre rôle admin", 0);
+			goto done;
+		}
+		const char *v[2] = {ids, mh_role_str(r)};
+		if (exec_update(c, mh_q(db, "UPDATE users SET role = $2 WHERE id = $1", 2, v, nullptr)))
+			goto done;
+		if (r == MH_ROLE_ADMIN) {
+			mh_buf d;
+			mh_buf_init(&d, 0);
+			mh_buf_putf(&d, "Le compte n° %lld reçoit le rôle administrateur, par le compte n° %lld.",
+				    (long long)id, (long long)u.id);
+			if (!mh_buf_failed(&d))
+				mh_securite_evenement(c, db, "admin", d.data);
+			mh_buf_free(&d);
+		}
+	}
+	if (f[1].present) {
+		if (id == u.id && f[1].b) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "impossible de se désactiver soi-même", 0);
+			goto done;
+		}
+		const char *v[2] = {ids, f[1].b ? "true" : "false"};
+		if (exec_update(c, mh_q(db, "UPDATE users SET disabled = $2 WHERE id = $1", 2, v, nullptr)))
+			goto done;
+	}
+	if (f[2].present) {
+		if (f[2].len < 10) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "10 caractères minimum", 0);
+			goto done;
+		}
+		if (mh_set_password(c, db, id, f[2].s, f[2].len) < 0)
+			goto done;
+	}
+	if (f[3].present) {
+		if (!sql_text_ok(c, f[3].s, f[3].len))
+			goto done;
+		const char *v[2] = {ids, f[3].s};
+		if (exec_update(c, mh_q(db, "UPDATE users SET email = $2 WHERE id = $1", 2, v, nullptr)))
+			goto done;
+	}
+	if (set_channels(c, db, id, &f[4], &f[5]) != 0)
+		goto done;
+	mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));
+done:
+	mh_fields_free(f, 6);
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* DELETE /api/v1/users/{id} */
+void mh_h_core_delete_user(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	int64_t id;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (mh_path_id(c, "id", &id) != 0)
+		goto done;
+	if (u.role < MH_ROLE_ADMIN) {
+		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
+		goto done;
+	}
+	if (mh_step_up(c, db, &u) != 0)
+		goto done;
+	if (id == u.id) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "impossible de se supprimer soi-même", 0);
+		goto done;
+	}
+	char ids[32];
+	mh_i64s(id, ids);
+	const char *v[1] = {ids};
+	PGresult *r = mh_q(db, "DELETE FROM users WHERE id = $1", 1, v, nullptr);
+	if (!mh_db_ok(r))
+		mh_db_error(c, r);
+	else if (!strcmp(PQcmdTuples(r), "0"))
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+	else
+		mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));
+	PQclear(r);
+done:
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+static json_t *opt_text(const PGresult *r, int col)
+{
+	if (!r || PQntuples(r) == 0 || PQgetisnull(r, 0, col))
+		return json_null();
+	return json_stringn(PQgetvalue(r, 0, col), (size_t)PQgetlength(r, 0, col));
+}
+
+/* core::my_channels pour le compte `u` (réponse écrite). */
+static void channels(mh_ctx *c, mh_db *db, const mh_user *u)
+{
+	char ids[32];
+	mh_i64s(u->id, ids);
+	const char *v[1] = {ids};
+	PGresult *r = mh_q(db, "SELECT email, telegram_chat_id, webhook_url FROM users WHERE id = $1", 1, v,
+			   nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		return;
+	}
+	const mh_config *cfg = &c->app->cfg;
+	mh_resp_json(c, 200,
+		     json_pack("{s:o, s:o, s:o, s:b, s:b}", "email", opt_text(r, 0), "telegram_chat_id",
+			       opt_text(r, 1), "webhook_url", opt_text(r, 2), "telegram_available",
+			       cfg->telegram_token != nullptr, "email_available",
+			       cfg->smtp_url && cfg->smtp_from));
+	PQclear(r);
+}
+
+/* GET /api/v1/me/channels */
+void mh_h_core_my_channels(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) == 0) {
+		channels(c, db, &u);
+		mh_user_free(&u);
+	}
+	mh_db_release(c->app->db, db);
+}
+
+/* PATCH /api/v1/me/channels {telegram_chat_id?, webhook_url?, email?} */
+void mh_h_core_set_my_channels(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f[3] = {{.name = "telegram_chat_id", .type = MH_T_OPT_STR},
+			 {.name = "webhook_url", .type = MH_T_OPT_STR},
+			 {.name = "email", .type = MH_T_OPT_STR}};
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (mh_body(c, "MyChannels", f, 3) != 0)
+		goto done;
+	if (u.id == 0) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mode développement : pas de compte", 0);
+		goto done;
+	}
+	if (f[2].present) {
+		size_t a, n;
+		mh_trim_unicode(f[2].s, f[2].len, &a, &n);
+		if (n > 0 && !memchr(f[2].s + a, '@', n)) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "adresse de courriel invalide", 0);
+			goto done;
+		}
+		if (!sql_text_ok(c, f[2].s + a, n))
+			goto done;
+		char *e = dup_range(f[2].s, a, n);
+		if (!e) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+			goto done;
+		}
+		char ids[32];
+		mh_i64s(u.id, ids);
+		const char *v[2] = {ids, e};
+		int rc = exec_update(c, mh_q(db, "UPDATE users SET email = NULLIF($2, '') WHERE id = $1", 2, v,
+					     nullptr));
+		free(e);
+		if (rc)
+			goto done;
+	}
+	if (set_channels(c, db, u.id, &f[0], &f[1]) != 0)
+		goto done;
+	channels(c, db, &u);
+done:
+	mh_fields_free(f, 3);
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}

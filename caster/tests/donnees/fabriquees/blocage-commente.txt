@@ -1,0 +1,10 @@
+# Liste de blocage commentée, fins de ligne CRLF.
+
+# Réseaux privés : quotas différents.
+10.0.0.0/8	3
+172.16.0.0/12	12
+
+192.168.0.0/16	1
+# Adresses bloquées.
+10.20.30.40	0
+2001:db8:aa::/48	0

@@ -1,0 +1,86 @@
+{
+  "publiques": true,
+  "page": "recepteurs",
+  "chemin": "/recepteurs",
+  "maquette": "recepteurs.html",
+  "donnees": {
+    "page": "recepteurs",
+    "nom": "Réseau Bocage",
+    "maintenant": 1796725740,
+    "reglages": {
+      "pages_publiques.etat": "on",
+      "pages_publiques.couverture": "on",
+      "pages_publiques.recepteurs": "on",
+      "pages_publiques.bilan": "on",
+      "pages_publiques.aide": "on",
+      "pages_publiques.vie_privee": "on",
+      "pages_publiques.rover": "on"
+    },
+    "recepteurs": [
+      {
+        "marque": "Septentrio",
+        "modele": "mosaic-X5",
+        "compat": "compatible"
+      },
+      {
+        "marque": "Unicore",
+        "modele": "UM980",
+        "compat": "compatible"
+      },
+      {
+        "marque": "u-blox",
+        "modele": "ZED-F9P",
+        "compat": "compatible",
+        "note_fr": "Galileo E6 non suivi",
+        "note_en": "Galileo E6 not tracked"
+      },
+      {
+        "marque": "Quectel",
+        "modele": "LC29H (DA)",
+        "compat": "partial",
+        "note_fr": "deux fréquences seulement : fixe plus lent loin des bases",
+        "note_en": "two frequencies only: slower fix far from bases"
+      },
+      {
+        "marque": "u-blox",
+        "modele": "NEO-M8P",
+        "compat": "none",
+        "note_fr": "une seule fréquence",
+        "note_en": "single frequency"
+      },
+      {
+        "marque": "Exemple",
+        "modele": "RX-100",
+        "compat": "compatible",
+        "note_fr": "non renseigné",
+        "note_en": "not given"
+      }
+    ],
+    "historique": [
+      {
+        "quand": 1796212800,
+        "texte_fr": "Unicore UM980 : passe de « compatible en partie » à « compatible ».",
+        "texte_en": "Unicore UM980: moved from “partly compatible” to “compatible”."
+      },
+      {
+        "quand": 1794657600,
+        "texte_fr": "Quectel LC29H (DA) ajouté.",
+        "texte_en": "Quectel LC29H (DA) added."
+      },
+      {
+        "quand": 1791028800,
+        "texte_fr": "Première publication de la liste.",
+        "texte_en": "List first published."
+      }
+    ]
+  },
+  "noms_propres": {},
+  "ecarts": [
+    {
+      "selecteur": "main > div.g > section.p.c12",
+      "critere": "C1",
+      "raison": "panneau « Quand il n’y a rien à montrer » (mention « gabarit ») absent : c’est l’exemple d’état vide de la maquette, à côté des données ; la page le montre seul, à la place de la liste et de l’historique, seulement quand la liste est vide (« La liste n’est pas encore renseignée. » ; essai recepteurs_et_bilan de tests/test_publiques.c)",
+      "decision": "maquette incohérente (panneau d’exemple), décision D7 du propriétaire, 16/12/2026"
+    }
+  ]
+}

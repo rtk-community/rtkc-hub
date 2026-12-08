@@ -1,0 +1,42 @@
+name: Essais Python de la bascule
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/**"
+      - ".github/workflows/bascule-python.yml"
+      - "tests/local/probe-update-storage-guard.sh"
+  pull_request:
+    # Brouillon : rien ne tourne (AGENTS.md, règle 6) ; la sortie du brouillon le relance.
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "deploy/**"
+      - ".github/workflows/bascule-python.yml"
+      - "tests/local/probe-update-storage-guard.sh"
+  workflow_dispatch:
+
+# Une nouvelle poussée annule l'exécution précédente, comme la CI principale.
+concurrency:
+  group: bascule-python-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  python:
+    name: unittest deploy/failover
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Fichier à part de ci.yml, pour ne pas croiser les workflows déjà ouverts.
+      # discover ne lance pas Docker : les sondes de tests/local restent dehors,
+      # et docker_resources.py n'est instancié par aucun essai.
+      # Deux essais hubctl restent sautés tant que HUBCTL_TEST_BINARY n'est pas posé.
+      - name: Essais
+        run: python3 -m unittest discover -s deploy/failover -v
+
+      - name: Garde PostgreSQL après arrêt de Compose
+        run: bash tests/local/probe-update-storage-guard.sh

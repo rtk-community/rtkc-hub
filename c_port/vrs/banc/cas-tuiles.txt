@@ -1,0 +1,31 @@
+# gnss-vrs tuiles : fabrique, parcours (tuiles et VRS), charge (vrs, tuiles, état du moteur), erreurs.
+tuiles-usage          |              | tuiles
+tuiles-usage2         |              | tuiles fabriquer --simule @J/simule
+tuiles-option         |              | tuiles fabrique simule
+tuiles-fab            | v.obs,e.csv,r.rtcm,i.csv | tuiles fabrique --simule @J/simule --cible V5 --taille-km 10 --decalage-km 3 --azimut-deg 60 --sortie v.obs --etats e.csv --rtcm r.rtcm --indicateur i.csv --debut-h 10
+tuiles-fab-perso      | v.obs,p.obs,e.csv | tuiles fabrique --simule @J/simule --cible V5 --taille-km 20 --decalage-km 15 --azimut-deg 0 --sortie v.obs --sortie-perso p.obs --etats e.csv --ecart-max-m 0.001 --suivi-perso-km 2
+tuiles-fab-plan       | v.obs        | tuiles fabrique --simule @J/simule --cible V5 --taille-km 8 --sortie v.obs --methode plan --hauteur 100 --ecart-max-m aucun --marge-km 0.5 --periode-station-s 5 --retour-s 60
+tuiles-fab-err-sort   |              | tuiles fabrique --simule @J/simule --cible V5 --taille-km 5 --decalage-km 4.9 --azimut-deg 30 --sortie v.obs
+tuiles-fab-err-taille |              | tuiles fabrique --simule @J/simule --cible V5 --taille-km 0 --sortie v.obs
+tuiles-fab-err-hauteur |             | tuiles fabrique --simule @J/simule --cible V5 --hauteur haut --sortie v.obs
+tuiles-fab-err-methode |             | tuiles fabrique --simule @J/simule --cible V5 --methode krigeage --sortie v.obs
+tuiles-fab-err-sortie |              | tuiles fabrique --simule @J/simule --cible V5
+tuiles-fab-err-cible  |              | tuiles fabrique --simule @J/simule --cible V0 --sortie v.obs
+tuiles-fab-err-trois  |              | tuiles fabrique --simule @J/simule-court --cible V1 --sortie v.obs
+tuiles-fab-err-ecrit  |              | tuiles fabrique --simule @J/simule --cible V5 --sortie /nulle/part/v.obs
+tuiles-parcours       | s/tuiles.csv,s/etats.csv,s/bases.csv,s/T+0+0.obs | tuiles parcours --simule @J/simule --rover R1 --taille-km 8 --marge-km 1 --sortie s --pas-gga 10
+tuiles-parcours-orig  | s/tuiles.csv,s/etats.csv | tuiles parcours --simule @J/simule --rover R1 --taille-km 12 --origine 44.2,4.55 --sortie s --ecart-max-m 0.005 --suivi-perso-km 3
+tuiles-parcours-vrs   | s/tuiles.csv,s/etats.csv,s/bases.csv,s/V1.obs,s/V2.obs | tuiles parcours --simule @J/simule --rover R1 --vrs-suivi-km 6 --sortie s
+tuiles-parcours-err-rover |          | tuiles parcours --simule @J/simule --rover R9 --sortie s
+tuiles-parcours-err-rover2 |         | tuiles parcours --simule @J/simule --sortie s
+tuiles-parcours-err-orig |           | tuiles parcours --simule @J/simule --rover R1 --origine 44.2 --sortie s
+tuiles-parcours-err-orig2 |          | tuiles parcours --simule @J/simule --rover R1 --origine 44.2,inf --sortie s
+tuiles-parcours-orig3 | s/tuiles.csv | tuiles parcours --simule @J/simule --rover R1 --origine 44.2,x,4.6 --sortie s --taille-km 15
+tuiles-parcours-err-sim |            | tuiles parcours --donnees @J --jour 2026-304 --rover R1 --sortie s
+tuiles-parcours-err-dossier |        | tuiles parcours --simule @J/simule --rover R1 --sortie @J/simule/V1.obs/x
+tuiles-charge-vrs     |              | tuiles charge --simule @J/simule --rovers 5 --mode vrs --chauffe-s 100 --epoques 40 --graine 7
+tuiles-charge-tuiles  |              | tuiles charge --simule @J/simule --rovers 12 --mode tuiles --taille-km 6 --chauffe-s 120 --epoques 60 --sans V9 --etat-service e.json --etat-cadence-s 2
+tuiles-charge-err-mode |             | tuiles charge --simule @J/simule --mode mixte
+tuiles-charge-err-etat |             | tuiles charge --simule @J/simule --mode vrs --etat-service e.json
+tuiles-charge-err-cadence |          | tuiles charge --simule @J/simule --etat-service e.json --etat-cadence-s 100
+tuiles-charge-err-trois |            | tuiles charge --simule @J/simule --sans V1,V2,V3,V4,V6,V7,V8

@@ -1,0 +1,38 @@
+# Écarts voulus et nommés entre ce caster et la référence (banc/README.md, « Écarts voulus »).
+# Même format que normalisation.txt ; appliqué seulement avec --ecarts-voulus (make banc
+# ECARTS=1). Sans cette option, le banc les montre : c'est le résultat brut. Chaque règle dit
+# la décision qui la justifie ; elle ne remplace que la valeur en cause, tout le reste est comparé.
+#
+# Nom propre du caster dans l'en-tête Server: (décision du propriétaire du 28/11/2026) : la
+# référence envoie « NTRIP RTK Community Server 0.8.1 », ce caster « NTRIP rtk-community-caster/<version> ».
+Server: (NTRIP RTK Community Server 0\.8\.1|NTRIP rtk-community-caster/[0-9][0-9.]*)\\r\\n	=>	Server: <serveur>\\r\\n
+#
+# NEAR4, saturation des mesures hors de la plage MSM4 (décision du propriétaire du 03/12/2026,
+# docs/contrats/rtcm-filtre.md § 3.3) : aucune règle ici, le banc 12 n'atteint pas ces valeurs
+# (identique). L'écart est déclaré et compté valeur par valeur contre les vecteurs de la
+# référence dans tests/test_msm.c (ecart_voulu).
+#
+# API d'administration JSON (admin-api.md § 2.1), sent_bytes d'un rover : il compte les en-têtes de
+# la réponse, donc l'en-tête Server: ci-dessus, 4 octets de plus ici (une réponse : 438 + 4). Seule
+# cette valeur exacte est ramenée à celle de la référence : tout autre écart reste visible.
+"sent_bytes": 442, "type": "client"	=>	"sent_bytes": 438, "type": "client"
+#
+# Page des métriques (docs/contrats/metrics.md § 1, étape 7, décision du propriétaire du
+# 01/12/2026) : éteinte par défaut (metrics: true), compte en Authorization: Basic seulement,
+# séries en plus. Le banc 06 (a3) la demande avec le mot de passe dans l'adresse, sans
+# metrics: true : 404 ici, la page de l'actuel là-bas. La réponse entière à a3 est remplacée des
+# deux côtés ; tests/metriques.py vérifie la page de ce caster.
+^(recv a3 : \[EOF\]\n)HTTP/1\.1 [^\n]*\n(?:(?!connect a4 )[^\n]*\n)*	=>	\1<métriques : écart voulu, docs/contrats/metrics.md § 1>\n\n
+#
+# Requête refusée avant le journal d'accès (docs/contrats/journaux.md § 3.1, décision du propriétaire du
+# 06/12/2026, issue 86) : la référence n'écrit rien, ce caster écrit au journal général une ligne
+# « bad request (code): raison », au plus une par adresse et par minute. La ligne entière est
+# retirée ; tests/service.py (« refus-journal ») et tests/test_refus.c la vérifient.
+^<horodatage> [^\n]* bad request \(4\d\d\): [^\n]*\n	=>	
+#
+# API d'administration JSON (admin-api.md § 2.1), user d'un rover sans contrôle des rovers
+# (décision du propriétaire du 10/12/2026, PR 132) : le hub lit ce champ pour relier l'appareil
+# d'un rover à sa session ; l'ancien caster utilisé par le hub l'écrit (patch 0005) ; la
+# référence enregistrée du banc a été prise sans ce patch. Seul "user": "rover" du rover du banc
+# 06-api-admin est retiré ; tout le reste est comparé. tests/service.py (« api-json ») le vérifie.
+"user_agent": "NTRIP banc", "user": "rover", 	=>	"user_agent": "NTRIP banc", 

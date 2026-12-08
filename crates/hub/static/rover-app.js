@@ -1,0 +1,1152 @@
+// RTKC Rover, application web (jalon 4) : choix de la base, corrections par la passerelle
+// WebSocket du hub (contrat R5), récepteur relié comme dans GNSS Master par USB (câble OTG),
+// Bluetooth classique ou Bluetooth basse consommation (rover-links.js), hauteur d'instrument,
+// relevé de points moyennés et exports CSV et GeoJSON. Sans aucune de ces interfaces du navigateur,
+// l'application reste une consultation (bases, conseil).
+//
+// Les fonctions pures (NMEA, distances, choix des bases, moyenne d'un point, exports) sont dans
+// RoverCore : elles sont essayées hors navigateur (scripts/rover-pwa-check.mjs).
+"use strict";
+
+(function (global) {
+  // ------------------------------------------------------------------------- fonctions pures
+
+  /** Somme de contrôle NMEA (XOR des caractères entre « $ » et « * »), en hexadécimal. */
+  function nmeaChecksum(body) {
+    let c = 0;
+    for (let i = 0; i < body.length; i++) c ^= body.charCodeAt(i);
+    return c.toString(16).toUpperCase().padStart(2, "0");
+  }
+
+  /** Phrase NMEA vérifiée : { talker, type, fields } ou null. */
+  function parseNmea(line) {
+    const l = line.trim();
+    if (!l.startsWith("$")) return null;
+    const star = l.lastIndexOf("*");
+    if (star < 0 || star + 3 > l.length) return null;
+    const body = l.slice(1, star);
+    if (nmeaChecksum(body) !== l.slice(star + 1, star + 3).toUpperCase()) return null;
+    const fields = body.split(",");
+    const head = fields[0];
+    if (head.length < 5) return null;
+    return { talker: head.slice(0, 2), type: head.slice(2), fields };
+  }
+
+  function degMin(v, hemi, degDigits) {
+    if (!v) return null;
+    const d = parseFloat(v.slice(0, degDigits));
+    const m = parseFloat(v.slice(degDigits));
+    if (!isFinite(d) || !isFinite(m)) return null;
+    const x = d + m / 60;
+    return hemi === "S" || hemi === "W" ? -x : x;
+  }
+
+  const QUALITY = {
+    0: "aucune", 1: "autonome", 2: "différentielle", 3: "PPS", 4: "RTK fixe",
+    5: "RTK flottant", 6: "estimée", 7: "manuelle", 8: "simulation",
+  };
+
+  /** GGA → position, qualité, satellites, HDOP, altitude, âge des corrections. */
+  function parseGga(p) {
+    const f = p.fields;
+    if (f.length < 15) return null;
+    const q = parseInt(f[6], 10);
+    return {
+      time: f[1],
+      lat: degMin(f[2], f[3], 2),
+      lon: degMin(f[4], f[5], 3),
+      quality: isFinite(q) ? q : 0,
+      label: QUALITY[q] || "inconnue",
+      sats: parseInt(f[7], 10) || 0,
+      hdop: parseFloat(f[8]) || null,
+      alt: f[9] !== "" ? parseFloat(f[9]) : null,
+      geoid: f[11] !== "" ? parseFloat(f[11]) : null,
+      age: f[13] !== "" ? parseFloat(f[13]) : null,
+    };
+  }
+
+  /** GST → écarts-types (m) en latitude, longitude, altitude. */
+  function parseGst(p) {
+    const f = p.fields;
+    if (f.length < 9) return null;
+    const n = (x) => (x !== "" && isFinite(parseFloat(x)) ? parseFloat(x) : null);
+    return { sLat: n(f[6]), sLon: n(f[7]), sAlt: n(f[8]) };
+  }
+
+  /** Découpe un flux mêlé (NMEA, RTCM, UBX) en phrases NMEA complètes. */
+  class LineSplitter {
+    constructor() { this.buf = ""; }
+    push(bytes) {
+      // Octets non ASCII remplacés : ils ne peuvent appartenir à une phrase NMEA.
+      let s = "";
+      for (const b of bytes) s += b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : b === 10 ? "\n" : "\u0000";
+      this.buf += s;
+      const out = [];
+      let i;
+      while ((i = this.buf.indexOf("\n")) >= 0) {
+        const line = this.buf.slice(0, i);
+        this.buf = this.buf.slice(i + 1);
+        const d = line.lastIndexOf("$");
+        if (d >= 0) out.push(line.slice(d).replace(/\u0000/g, ""));
+      }
+      if (this.buf.length > 4096) this.buf = this.buf.slice(-1024);
+      return out;
+    }
+  }
+
+  /** Distance (km) sur la sphère. */
+  function distanceKm(lat1, lon1, lat2, lon2) {
+    const r = Math.PI / 180;
+    const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 +
+      Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  /** Bases utilisables triées par distance (approximative : position publique à 0,01°). */
+  function sortBases(bases, lat, lon) {
+    return bases
+      .filter((b) => b.approx && isFinite(b.approx.lat) && isFinite(b.approx.lon))
+      .map((b) => ({ ...b, km: lat == null ? null : distanceKm(lat, lon, b.approx.lat, b.approx.lon) }))
+      .sort((a, b) => (a.km == null ? 0 : a.km) - (b.km == null ? 0 : b.km) || a.mountpoint.localeCompare(b.mountpoint));
+  }
+
+  function pad(n, w) { return String(n).padStart(w, "0"); }
+
+  /**
+   * GGA tirée d'une position du navigateur, pour l'aiguillage NEAR ou VBS quand aucun récepteur
+   * n'est relié : qualité 1, sans satellites.
+   */
+  function ggaFromPosition(lat, lon, alt, date) {
+    const d = date || new Date();
+    const t = pad(d.getUTCHours(), 2) + pad(d.getUTCMinutes(), 2) + pad(d.getUTCSeconds(), 2) + ".00";
+    const la = Math.abs(lat), lo = Math.abs(lon);
+    const laD = Math.floor(la), loD = Math.floor(lo);
+    const laM = ((la - laD) * 60).toFixed(5).padStart(8, "0");
+    const loM = ((lo - loD) * 60).toFixed(5).padStart(8, "0");
+    const body = "GPGGA," + t + "," + pad(laD, 2) + laM + "," + (lat < 0 ? "S" : "N") + "," +
+      pad(loD, 3) + loM + "," + (lon < 0 ? "W" : "E") + ",1,00,9.9," + (alt || 0).toFixed(1) + ",M,0.0,M,,";
+    return "$" + body + "*" + nmeaChecksum(body);
+  }
+
+  /** Attente avant la reconnexion n (contrat R11 : repli exponentiel borné, avec aléa). */
+  function backoffSeconds(n, rnd) {
+    const base = Math.min(60, 2 ** Math.min(n, 6));
+    return Math.round(base * (0.75 + 0.5 * (rnd == null ? Math.random() : rnd)));
+  }
+
+  /** Raison de fermeture de la passerelle (texte JSON {code}) en clair. */
+  function closeReason(reason) {
+    let code = "";
+    try { code = JSON.parse(reason || "{}").code || ""; } catch (e) { code = reason || ""; }
+    const text = {
+      ticket_invalid: "ticket refusé ou expiré",
+      mountpoint_unknown: "point de montage inconnu",
+      quota_exceeded: "passerelle saturée",
+      upstream_closed: "flux de la base interrompu",
+      gga_required: "position (GGA) attendue par le hub",
+      idle: "aucune donnée depuis 30 s",
+    }[code];
+    return text || code || "fermeture";
+  }
+
+  /** Rang d'une qualité GGA, du meilleur au pire : fixe, flottant, différentielle, autonome. */
+  function qualityRank(q) {
+    return { 4: 5, 5: 4, 2: 3, 1: 2 }[q] || 1;
+  }
+
+  /**
+   * Point relevé : moyenne des époques (une époque = une GGA, avec la GST la plus récente),
+   * ramenée au sol par la hauteur d'instrument (du point au sol au centre de phase de l'antenne,
+   * canne verticale). Écarts-types empiriques en est, nord, haut (m), qualité la plus faible
+   * rencontrée et part des époques fixées.
+   */
+  function averagePoint(samples, hi) {
+    const n = samples.length;
+    if (!n) return null;
+    const h0 = isFinite(hi) ? hi : 0;
+    const mean = (f) => samples.reduce((s, x) => s + f(x), 0) / n;
+    const lat = mean((x) => x.lat);
+    const lon = mean((x) => x.lon);
+    const hEll = mean((x) => x.alt + (x.geoid || 0));
+    const alt = mean((x) => x.alt);
+    const r = Math.PI / 180, R = 6378137;
+    const sd = (f) => (n < 2 ? null : Math.sqrt(samples.reduce((s, x) => s + f(x) ** 2, 0) / (n - 1)));
+    const worst = samples.reduce((w, x) => (qualityRank(x.quality) < qualityRank(w) ? x.quality : w), samples[0].quality);
+    const gst = samples.filter((x) => x.sLat != null && x.sLon != null);
+    const gstV = samples.filter((x) => x.sAlt != null);
+    const ages = samples.filter((x) => x.age != null).map((x) => x.age);
+    return {
+      lat, lon, h_ell: hEll - h0, alt: alt - h0, hi: h0, n,
+      fixed_ratio: samples.filter((x) => x.quality === 4).length / n,
+      quality: QUALITY[worst] || "inconnue",
+      sd_e: sd((x) => (x.lon - lon) * r * R * Math.cos(lat * r)),
+      sd_n: sd((x) => (x.lat - lat) * r * R),
+      sd_u: sd((x) => x.alt + (x.geoid || 0) - hEll),
+      sigma_h: gst.length ? gst.reduce((s, x) => s + Math.hypot(x.sLat, x.sLon), 0) / gst.length : null,
+      sigma_v: gstV.length ? gstV.reduce((s, x) => s + x.sAlt, 0) / gstV.length : null,
+      sats: mean((x) => x.sats || 0),
+      age_max: ages.length ? Math.max(...ages) : null,
+    };
+  }
+
+  function num(v, d) {
+    return v == null || !isFinite(v) ? "" : Number(v).toFixed(d);
+  }
+
+  /** Cellule CSV (séparateur « ; ») ; un texte commençant par = + - @ est neutralisé pour les tableurs. */
+  function csvCell(v, text) {
+    let s = v == null ? "" : String(v);
+    if (text && /^[=+\-@]/.test(s)) s = "'" + s;
+    return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  const CSV_HEAD = [
+    "nom", "code", "date_utc", "latitude", "longitude", "h_ellipsoide_m", "altitude_m",
+    "hauteur_instrument_m", "epoques", "fixe_pct", "qualite", "ecart_type_e_m", "ecart_type_n_m",
+    "ecart_type_u_m", "sigma_plan_m", "sigma_haut_m", "satellites", "age_corrections_max_s", "base",
+  ];
+
+  /** Points relevés en CSV (UTF-8, « ; », fins de ligne CRLF), lisible par un tableur ou QGIS. */
+  function pointsCsv(points) {
+    const rows = points.map((p) => [
+      csvCell(p.name, true), csvCell(p.code, true), csvCell(p.time), num(p.lat, 9), num(p.lon, 9),
+      num(p.h_ell, 3), num(p.alt, 3), num(p.hi, 3), p.n, num(100 * p.fixed_ratio, 0), csvCell(p.quality),
+      num(p.sd_e, 3), num(p.sd_n, 3), num(p.sd_u, 3), num(p.sigma_h, 3), num(p.sigma_v, 3), num(p.sats, 1),
+      num(p.age_max, 1), csvCell(p.base, true),
+    ].join(";"));
+    return [CSV_HEAD.join(";"), ...rows].join("\r\n") + "\r\n";
+  }
+
+  /** Points relevés en GeoJSON (longitude, latitude, hauteur ellipsoïdale du point au sol). */
+  function pointsGeoJson(points) {
+    const round = (v, d) => (v == null || !isFinite(v) ? null : Number(Number(v).toFixed(d)));
+    return JSON.stringify({
+      type: "FeatureCollection",
+      features: points.map((p) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [round(p.lon, 9), round(p.lat, 9), round(p.h_ell, 3)] },
+        properties: {
+          nom: p.name || "", code: p.code || "", date_utc: p.time, h_ellipsoide_m: round(p.h_ell, 3),
+          altitude_m: round(p.alt, 3), hauteur_instrument_m: round(p.hi, 3), epoques: p.n,
+          fixe_pct: Math.round(100 * p.fixed_ratio), qualite: p.quality, ecart_type_e_m: round(p.sd_e, 3),
+          ecart_type_n_m: round(p.sd_n, 3), ecart_type_u_m: round(p.sd_u, 3), sigma_plan_m: round(p.sigma_h, 3),
+          sigma_haut_m: round(p.sigma_v, 3), satellites: round(p.sats, 1), age_corrections_max_s: round(p.age_max, 1),
+          base: p.base || "",
+        },
+      })),
+    }, null, 1) + "\n";
+  }
+
+  /** Nombre affiché à la française, sans espace insécable (les essais comparent le texte). */
+  function frNombre(v, d) {
+    return Number(v).toFixed(d).replace(".", ",");
+  }
+
+  /**
+   * Texte d'implantation, mêmes mots que l'écran Android : distance, gisement,
+   * écarts nord et est, remblai ou déblai. `quality` autre que `fixed` ajoute l'avertissement.
+   */
+  function texteImplantation(distance, gisement, de, dn, dalt, quality) {
+    const decimals = distance < 10 ? 3 : 2;
+    const nord = dn >= 0 ? "au nord" : "au sud";
+    const est = de >= 0 ? "à l'est" : "à l'ouest";
+    let sol = "";
+    if (dalt != null && isFinite(dalt)) {
+      sol = dalt >= 0 ? ", remblai " + frNombre(dalt, 2) + " m" : ", déblai " + frNombre(-dalt, 2) + " m";
+    }
+    const alerte = quality && quality !== "fixed" ? " Attention : la position n'est pas fixe." : "";
+    return frNombre(distance, decimals) + " m, gisement " + frNombre(gisement, 1) + "°, "
+      + frNombre(Math.abs(dn), 2) + " m " + nord + ", "
+      + frNombre(Math.abs(de), 2) + " m " + est + sol + "." + alerte;
+  }
+
+  /** Gisement (degrés, nord puis est) et distance entre deux points d'une grille, en mètres. */
+  function gisementDistance(e1, n1, e2, n2) {
+    const de = e2 - e1;
+    const dn = n2 - n1;
+    let gisement = Math.atan2(de, dn) * 180 / Math.PI;
+    if (gisement < 0) gisement += 360;
+    return { distance: Math.hypot(de, dn), gisement, de, dn };
+  }
+
+  /**
+   * Intersection de deux droites. `null` si une droite est un point ou si elles sont parallèles.
+   * L'altitude, quand les deux extrémités de la première droite en ont une, est interpolée le long d'elle.
+   */
+  function intersection(a1, a2, b1, b2) {
+    const dxa = a2.e - a1.e, dna = a2.n - a1.n;
+    const dxb = b2.e - b1.e, dnb = b2.n - b1.n;
+    const la = Math.hypot(dxa, dna), lb = Math.hypot(dxb, dnb);
+    const det = dxa * dnb - dna * dxb;
+    // Seuil angulaire : |sin| = |det| / (la·lb). Une droite longue ne change pas le seuil.
+    if (la < 1e-6 || lb < 1e-6 || Math.abs(det) < 1e-3 * la * lb) return null;
+    const t = ((b1.e - a1.e) * dnb - (b1.n - a1.n) * dxb) / det;
+    const s = ((b1.e - a1.e) * dna - (b1.n - a1.n) * dxa) / det;
+    const p = { e: a1.e + dxa * t, n: a1.n + dna * t, t, s };
+    p.angle = Math.abs(Math.atan2(det, dxa * dxb + dna * dnb)) * 180 / Math.PI;
+    if (a1.alt != null && a2.alt != null && isFinite(a1.alt) && isFinite(a2.alt)) {
+      p.alt = a1.alt + (a2.alt - a1.alt) * t;
+    }
+    return p;
+  }
+
+  /** Première ligne = noms de colonnes. Séparateur `;` s'il apparaît, sinon `,`. */
+  function importCsv(texte, colonneE, colonneN, colonneNom, colonneAlt) {
+    const lignes = String(texte).replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
+    if (lignes.length < 2) return [];
+    const sep = lignes[0].includes(";") ? ";" : ",";
+    const entete = lignes[0].split(sep).map((c) => c.trim().toLowerCase());
+    const ie = entete.indexOf(colonneE.toLowerCase());
+    const inn = entete.indexOf(colonneN.toLowerCase());
+    const inom = colonneNom ? entete.indexOf(colonneNom.toLowerCase()) : -1;
+    const ialt = colonneAlt ? entete.indexOf(colonneAlt.toLowerCase()) : -1;
+    if (ie < 0 || inn < 0) return [];
+    const points = [];
+    for (const ligne of lignes.slice(1)) {
+      const c = ligne.split(sep);
+      const e = Number(String(c[ie] || "").trim().replace(",", "."));
+      const n = Number(String(c[inn] || "").trim().replace(",", "."));
+      if (!isFinite(e) || !isFinite(n)) continue;
+      const p = { e, n, name: inom >= 0 ? (c[inom] || "").trim() : "" };
+      if (ialt >= 0 && c[ialt] && c[ialt].trim()) {
+        const a = Number(c[ialt].trim().replace(",", "."));
+        if (isFinite(a)) p.alt = a;
+      }
+      points.push(p);
+    }
+    return points;
+  }
+
+  function xmlTexte(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  /** KML 2.2 des points qui ont une latitude et une longitude. Les photos restent dans `pieces`. */
+  function pointsKml(points) {
+    const marks = points.filter((p) => isFinite(p.lat) && isFinite(p.lon)).map((p) => {
+      const alt = isFinite(p.alt) ? p.alt : 0;
+      return "  <Placemark><name>" + xmlTexte(p.name || "") + "</name><Point><coordinates>"
+        + p.lon + "," + p.lat + "," + alt + "</coordinates></Point></Placemark>";
+    }).join("\n");
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document>\n"
+      + marks + "\n</Document></kml>\n";
+  }
+
+  /**
+   * DXF ASCII R12 dans un plan local autour du premier point (mètres), pas en Lambert-93 :
+   * le navigateur n'embarque pas la projection de l'IGN. L'application Android, elle, exporte le Lambert.
+   */
+  function pointsDxf(points) {
+    const utiles = points.filter((p) => isFinite(p.lat) && isFinite(p.lon));
+    if (!utiles.length) return "";
+    const lat0 = utiles[0].lat * Math.PI / 180;
+    const mLon = 111320 * Math.cos(lat0);
+    const corps = utiles.map((p) => {
+      const e = ((p.lon - utiles[0].lon) * mLon).toFixed(3);
+      const n = ((p.lat - utiles[0].lat) * 111320).toFixed(3);
+      return "0\nPOINT\n8\nPOINTS\n10\n" + e + "\n20\n" + n + "\n";
+    }).join("");
+    return "0\nSECTION\n2\nENTITIES\n" + corps + "0\nENDSEC\n0\nEOF\n";
+  }
+
+  /** Photos jointes, renvoyées à part pour ne pas les perdre à l'export. */
+  function pointsPieces(points) {
+    return points.filter((p) => p.photo && p.photo.nom && p.photo.contenu_base64).map((p) => ({
+      nom: p.photo.nom, contenu_base64: p.photo.contenu_base64,
+    }));
+  }
+
+  global.RoverCore = {
+    nmeaChecksum, parseNmea, parseGga, parseGst, LineSplitter, distanceKm, sortBases,
+    ggaFromPosition, backoffSeconds, closeReason, QUALITY, qualityRank, averagePoint,
+    pointsCsv, pointsGeoJson, csvCell,
+    texteImplantation, gisementDistance, intersection, importCsv, pointsKml, pointsDxf, pointsPieces,
+  };
+
+  // ------------------------------------------------------------------------- application
+  if (typeof document === "undefined") return;
+
+  const $ = (id) => document.getElementById(id);
+  const API = "/api/v1/rover";
+  const L = global.RoverLinks;
+  const S = {
+    // récepteur
+    kinds: [], link: null, linkKind: null, linkRef: null, linkWanted: false, relinkTimer: null,
+    relinkAttempts: 0, opening: false, splitter: new LineSplitter(), rxBytes: 0,
+    // corrections
+    ws: null, mount: null, wanted: false, attempts: 0, retryTimer: null, ggaTimer: null,
+    bytesIn: 0, bytesOut: 0, dropped: 0, lastRtcm: 0, writeErrAt: 0,
+    // position
+    gga: null, ggaAt: 0, ggaLine: null, gst: null, bases: [], advice: null, browserPos: null,
+    // relevé
+    survey: null, points: [], wakeLock: null, clearArmed: null,
+  };
+
+  function load(key, def) {
+    try {
+      const v = localStorage.getItem(key);
+      return v == null ? def : v;
+    } catch (e) {
+      return def;
+    }
+  }
+
+  function save(key, v) {
+    try { localStorage.setItem(key, v); } catch (e) { /* stockage refusé : réglage non gardé */ }
+  }
+
+  function log(msg) {
+    const li = document.createElement("li");
+    li.textContent = new Date().toLocaleTimeString("fr-FR") + " — " + msg;
+    const ul = $("journal");
+    ul.prepend(li);
+    while (ul.children.length > 40) ul.lastChild.remove();
+  }
+
+  const errText = (e) => (e && e.message) || String(e);
+
+  function token() { return load("rover_token", "").trim(); }
+
+  async function api(path, opts) {
+    const h = { Accept: "application/json" };
+    if (token()) h.Authorization = "Bearer " + token();
+    const r = await fetch(API + path, { ...(opts || {}), headers: { ...h, ...((opts || {}).headers || {}) } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && (j.error.message || j.error.code)) || "HTTP " + r.status);
+    return j;
+  }
+
+  // --- Mon compte NTRIP (espace libre-service, hub C) : identifiants envoyés dans le corps,
+  // jamais gardés ; textes posés par textContent.
+  async function moiAppel(path, body) {
+    const r = await fetch("/api/v1" + path, {
+      method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body), cache: "no-store",
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404) throw new Error("l'espace « Mon compte » n'est pas ouvert sur ce service");
+    if (r.status === 401) throw new Error("identifiant ou mot de passe incorrect");
+    if (r.status === 403) throw new Error("compte suspendu ou expiré : voyez avec le service");
+    if (r.status === 429) throw new Error("trop d'essais : réessayez dans " + (j.retry_after_s || 60) + " s");
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    return j;
+  }
+
+  function moiIdents() {
+    return { username: $("moi-nom").value.trim(), password: $("moi-mdp").value };
+  }
+
+  async function moiVoir() {
+    const ul = $("moi-cx");
+    ul.replaceChildren();
+    try {
+      const j = await moiAppel("/rover-self/account", moiIdents());
+      const a = j.account || {};
+      const etat = { active: "actif", suspended: "suspendu", expired: "expiré" }[a.state] || a.state;
+      $("moi-etat").textContent = "Compte " + a.username + " : " + etat
+        + " · bases : " + (a.all_mounts ? "toutes" : (a.mounts || []).join(", ") || "aucune")
+        + " · fin : " + (a.expires_at ? new Date(a.expires_at).toLocaleDateString("fr-FR") : "aucune")
+        + " · connexions gardées " + j.retention_days + " jours";
+      for (const c of j.connections || []) {
+        const li = document.createElement("li");
+        li.textContent = new Date(c.started_at).toLocaleString("fr-FR") + " — " + (c.mountpoint || "?")
+          + ", " + Math.round(c.duration_s / 60) + " min, " + Math.round(c.sent_bytes / 1024) + " Kio";
+        ul.append(li);
+      }
+    } catch (e) {
+      $("moi-etat").textContent = errText(e);
+    }
+  }
+
+  async function moiChanger() {
+    const neuf = $("moi-neuf").value;
+    if (neuf.length < 8 || neuf.length > 128) { $("moi-etat").textContent = "nouveau mot de passe : 8 à 128 caractères"; return; }
+    try {
+      const j = await moiAppel("/rover-self/password", { ...moiIdents(), new_password: neuf });
+      $("moi-mdp").value = "";
+      $("moi-neuf").value = "";
+      $("moi-etat").textContent = j.caster_reloaded
+        ? "Mot de passe changé : mettez-le à jour dans vos réglages NTRIP."
+        : "Mot de passe enregistré ; le caster le prendra sous peu.";
+    } catch (e) {
+      $("moi-etat").textContent = errText(e);
+    }
+  }
+
+  function position() {
+    if (S.gga && S.gga.lat != null) return { lat: S.gga.lat, lon: S.gga.lon, alt: S.gga.alt, src: "récepteur" };
+    if (S.browserPos) return { ...S.browserPos, src: "navigateur" };
+    return null;
+  }
+
+  // --- Bases et conseil
+  async function loadBases() {
+    try {
+      const j = await api("/bases");
+      S.bases = j.bases || [];
+      await loadAdvice();
+    } catch (e) {
+      log("bases : " + errText(e));
+    }
+    renderBases();
+  }
+
+  async function loadAdvice() {
+    const p = position();
+    if (!p) return;
+    try {
+      S.advice = await api("/advice?lat=" + p.lat.toFixed(4) + "&lon=" + p.lon.toFixed(4));
+    } catch (e) {
+      S.advice = null;
+      log("conseil : " + errText(e));
+    }
+  }
+
+  function renderBases() {
+    const p = position();
+    const sel = $("base");
+    const keep = sel.value || load("rover_base", "");
+    sel.innerHTML = "";
+    const add = (value, text) => {
+      const o = document.createElement("option");
+      o.value = value;
+      o.textContent = text;
+      sel.appendChild(o);
+    };
+    const rec = S.advice && S.advice.recommended;
+    if (rec) add(rec.mountpoint, "Conseillée : " + rec.mountpoint + (rec.resolves_to && rec.resolves_to !== rec.mountpoint ? " (" + rec.resolves_to + ")" : "") + (rec.baseline_km != null ? ", " + rec.baseline_km + " km" : ""));
+    add("NEAR", "Base la plus proche (NEAR, choisie par le caster)");
+    for (const a of (S.advice && S.advice.alternatives) || []) {
+      if (a.kind === "virtual") add(a.mountpoint, "Base virtuelle (" + a.mountpoint + ")");
+    }
+    for (const b of sortBases(S.bases, p && p.lat, p && p.lon)) {
+      const state = b.state === "active" && b.fresh ? "" : " — " + (b.fresh ? b.state : "muette");
+      add(b.mountpoint, b.mountpoint + (b.km != null ? " — " + b.km.toFixed(1) + " km" : "") + state);
+    }
+    if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    const w = (S.advice && S.advice.warnings) || [];
+    $("advice-note").textContent = w.includes("out_of_coverage") ? "Hors de la zone couverte par le réseau." :
+      w.includes("long_baseline") ? "Base éloignée : précision RTK réduite." : "";
+  }
+
+  // --- Récepteur : liaison choisie comme dans GNSS Master (USB, Bluetooth classique, BLE)
+  function setupLinkKinds() {
+    const pf = L.platform(navigator, window.isSecureContext);
+    const sel = $("link-kind");
+    sel.innerHTML = "";
+    S.kinds = L.linkKinds(pf);
+    for (const k of S.kinds) {
+      const o = document.createElement("option");
+      o.value = k.id;
+      o.textContent = k.label + (k.ok ? "" : " (indisponible ici)");
+      o.disabled = !k.ok;
+      sel.appendChild(o);
+    }
+    const saved = load("rover_link", "");
+    const first = S.kinds.find((k) => k.ok);
+    if (saved && S.kinds.some((k) => k.id === saved && k.ok)) sel.value = saved;
+    else if (first) sel.value = first.id;
+    if (!pf.secure) {
+      $("no-secure").hidden = false;
+      $("lan-origin").textContent = location.origin;
+    }
+    const off = S.kinds.filter((k) => !k.ok);
+    $("link-note").textContent = pf.secure && off.length ? off.map((k) => k.label + " : " + k.why).join(" ; ") + "." : "";
+    onKindChange();
+  }
+
+  function currentKind() {
+    return S.kinds.find((k) => k.id === $("link-kind").value) || null;
+  }
+
+  function onKindChange() {
+    const k = currentKind();
+    $("ble-opts").hidden = !k || k.id !== "ble";
+    $("baud-row").hidden = !!k && k.id === "ble";
+    if (k) save("rover_link", k.id);
+    renderLink();
+  }
+
+  function renderLink() {
+    const st = $("rx-state");
+    if (S.link) {
+      st.textContent = "relié";
+      st.className = "pill ok";
+    } else if (S.linkWanted) {
+      st.className = "pill warn";
+      if (!S.relinkTimer) st.textContent = "reprise…";
+    } else {
+      st.textContent = "non relié";
+      st.className = "pill";
+    }
+    $("rx-name").textContent = S.link ? S.link.label : "";
+    const k = currentKind();
+    $("connect").disabled = !!S.link || S.opening || !k || !k.ok;
+    $("disconnect").disabled = !S.link && !S.linkWanted;
+    $("link-kind").disabled = !!S.link || S.linkWanted;
+  }
+
+  async function connectReceiver() {
+    const k = currentKind();
+    if (!k || !k.ok) return;
+    let link;
+    try {
+      link = await L.requestLink(k.id, { all: $("ble-all").checked, chunk: parseInt($("ble-chunk").value, 10) });
+    } catch (e) {
+      // NotFoundError : choix annulé par l'utilisateur.
+      if (!e || e.name !== "NotFoundError") log("récepteur : " + errText(e));
+      return;
+    }
+    S.linkKind = k.id;
+    S.linkWanted = true;
+    S.relinkAttempts = 0;
+    if (!(await openLink(link))) {
+      S.linkWanted = false;
+      renderLink();
+    }
+  }
+
+  async function openLink(link) {
+    const baud = parseInt($("baud").value, 10);
+    S.opening = true;
+    renderLink();
+    try {
+      await link.open(baud);
+    } catch (e) {
+      log("récepteur : " + errText(e));
+      return false;
+    } finally {
+      S.opening = false;
+    }
+    if (!S.linkWanted) {
+      await link.close("détaché");
+      return false;
+    }
+    S.link = link;
+    S.linkRef = link.ref();
+    S.relinkAttempts = 0;
+    S.splitter = new LineSplitter();
+    link.onData = (bytes) => {
+      S.rxBytes += bytes.length;
+      for (const line of S.splitter.push(bytes)) onNmea(line);
+    };
+    link.onClose = (reason) => {
+      if (S.link === link) S.link = null;
+      log("récepteur : " + reason);
+      if (S.linkWanted) scheduleRelink();
+      renderLink();
+      keepAwake();
+    };
+    log("récepteur relié : " + link.label + (link.kind === "ble" ? "" : ", " + baud + " bauds"));
+    renderLink();
+    keepAwake();
+    return true;
+  }
+
+  /** Reprise de la liaison perdue, sans nouvelle demande à l'utilisateur (appareil déjà autorisé). */
+  function scheduleRelink(now) {
+    clearTimeout(S.relinkTimer);
+    S.relinkTimer = null;
+    if (!S.linkWanted || S.link || S.opening) return;
+    const s = now ? 0 : Math.min(30, 2 + 2 * S.relinkAttempts++);
+    $("rx-state").textContent = s ? "reprise dans " + s + " s" : "reprise…";
+    $("rx-state").className = "pill warn";
+    S.relinkTimer = setTimeout(async () => {
+      S.relinkTimer = null;
+      if (!S.linkWanted || S.link || S.opening) return;
+      let link = null;
+      try { link = await L.findGranted(S.linkKind, S.linkRef); } catch (e) { link = null; }
+      if (!link || !(await openLink(link))) scheduleRelink();
+    }, s * 1000);
+  }
+
+  async function disconnectReceiver() {
+    const wasWanted = S.linkWanted;
+    S.linkWanted = false;
+    clearTimeout(S.relinkTimer);
+    S.relinkTimer = null;
+    const l = S.link;
+    S.link = null;
+    if (l) await l.close("détaché");
+    else if (wasWanted) log("récepteur : reprise abandonnée");
+    renderLink();
+    keepAwake();
+  }
+
+  function onNmea(line) {
+    const p = parseNmea(line);
+    if (!p) return;
+    if (p.type === "GGA") {
+      const g = parseGga(p);
+      if (!g) return;
+      const first = !S.gga || S.gga.lat == null;
+      S.gga = g;
+      S.ggaAt = Date.now();
+      S.ggaLine = line.trim();
+      if (first && g.lat != null) loadAdvice().then(renderBases);
+      if (S.survey && g.lat != null) surveyEpoch(g);
+      renderFix();
+    } else if (p.type === "GST") {
+      S.gst = parseGst(p);
+    }
+  }
+
+  function fmt(v, d) { return v == null || !isFinite(v) ? "—" : v.toFixed(d); }
+
+  /** Hauteur d'instrument (m) : du point au sol au centre de phase de l'antenne. */
+  function instrumentHeight() {
+    const v = parseFloat(String($("hi").value).replace(",", "."));
+    return isFinite(v) ? v : 0;
+  }
+
+  /** Distance approchée à la base choisie (position publique arrondie à 0,01°). */
+  function baseDistance() {
+    const g = S.gga;
+    if (!g || g.lat == null || !S.wanted || !S.mount) return null;
+    if (S.mount === "NEAR") {
+      const near = sortBases(S.bases.filter((b) => b.state === "active" && b.fresh), g.lat, g.lon)[0];
+      return near ? { mp: "NEAR, sans doute " + near.mountpoint, km: near.km } : null;
+    }
+    const b = S.bases.find((x) => x.mountpoint === S.mount);
+    if (!b || !b.approx) return null;
+    return { mp: S.mount, km: distanceKm(g.lat, g.lon, b.approx.lat, b.approx.lon) };
+  }
+
+  function renderFix() {
+    const g = S.gga;
+    const stale = !!g && Date.now() - S.ggaAt > 5000;
+    const fix = $("fix");
+    fix.textContent = !g ? "—" : stale ? "muet" : g.label;
+    fix.className = "pill " + (!g ? "" : stale ? "bad" : g.quality === 4 ? "ok" : g.quality === 5 ? "warn" : g.quality > 0 ? "info" : "bad");
+    $("lat").textContent = g ? fmt(g.lat, 8) + "°" : "—";
+    $("lon").textContent = g ? fmt(g.lon, 8) + "°" : "—";
+    const hi = instrumentHeight();
+    const hasAlt = g && g.alt != null;
+    $("alt").textContent = hasAlt ? fmt(g.alt + (g.geoid || 0), 3) + " m (ellipsoïde), " + fmt(g.alt, 3) + " m (altitude)" : "—";
+    $("ground").textContent = hasAlt ? fmt(g.alt + (g.geoid || 0) - hi, 3) + " m (ellipsoïde), " + fmt(g.alt - hi, 3) + " m (altitude)" : "—";
+    $("sats").textContent = g ? g.sats + (g.hdop ? " (HDOP " + g.hdop.toFixed(1) + ")" : "") : "—";
+    const s = S.gst;
+    $("sigma").textContent = s && s.sLat != null ? "plan " + fmt(Math.hypot(s.sLat, s.sLon), 3) + " m, haut " + fmt(s.sAlt, 3) + " m" : "—";
+    $("age").textContent = g && g.age != null ? fmt(g.age, 1) + " s" : S.lastRtcm ? Math.round((Date.now() - S.lastRtcm) / 1000) + " s (reçues)" : "—";
+    const d = baseDistance();
+    $("dist").textContent = d && d.km != null ? "≈ " + d.km.toFixed(1) + " km (" + d.mp + ")" : "—";
+    $("rx-bytes").textContent = S.link ? S.rxBytes + " o reçus du récepteur" : "";
+  }
+
+  function renderBytes() {
+    $("bytes").textContent = S.bytesIn + " o reçus, " + S.bytesOut + " o transmis au récepteur" +
+      (S.dropped ? ", " + S.dropped + " o abandonnés (liaison trop lente)" : "");
+  }
+
+  // --- Écran allumé pendant le travail (sinon Android met l'onglet en veille et coupe le flux)
+  async function keepAwake() {
+    const want = $("awake").checked && (!!S.link || S.wanted) && document.visibilityState === "visible";
+    try {
+      if (want && !S.wakeLock && navigator.wakeLock) {
+        S.wakeLock = "demande";
+        const lock = await navigator.wakeLock.request("screen");
+        S.wakeLock = lock;
+        lock.addEventListener("release", () => { if (S.wakeLock === lock) S.wakeLock = null; });
+      } else if (!want && S.wakeLock && S.wakeLock !== "demande") {
+        const lock = S.wakeLock;
+        S.wakeLock = null;
+        await lock.release();
+      }
+    } catch (e) {
+      S.wakeLock = null; // refusé (économie d'énergie) : sans conséquence
+    }
+  }
+
+  // --- Corrections (passerelle WebSocket)
+  async function startCorrections() {
+    S.wanted = true;
+    S.attempts = 0;
+    S.mount = $("base").value;
+    save("rover_base", S.mount);
+    $("start").disabled = true;
+    $("stop").disabled = false;
+    keepAwake();
+    await openWs();
+  }
+
+  function stopCorrections() {
+    S.wanted = false;
+    clearTimeout(S.retryTimer);
+    clearInterval(S.ggaTimer);
+    const ws = S.ws;
+    S.ws = null;
+    if (ws) ws.close(1000);
+    $("start").disabled = false;
+    $("stop").disabled = true;
+    $("corr-state").textContent = "arrêtées";
+    $("corr-state").className = "pill";
+    log("corrections arrêtées");
+    keepAwake();
+  }
+
+  function sendGga() {
+    if (!S.ws || S.ws.readyState !== 1) return;
+    let line = S.ggaLine;
+    if ((!line || Date.now() - S.ggaAt > 30000) && S.browserPos) line = ggaFromPosition(S.browserPos.lat, S.browserPos.lon, S.browserPos.alt);
+    if (line) S.ws.send(line);
+  }
+
+  async function openWs() {
+    if (!S.wanted) return;
+    let t;
+    try {
+      t = await api("/ws-ticket", { method: "POST" });
+    } catch (e) {
+      log("ticket : " + errText(e));
+      return retry();
+    }
+    if (!S.wanted) return;
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const url = proto + "//" + location.host + API + "/ntrip/" + encodeURIComponent(S.mount) + "?ticket=" + encodeURIComponent(t.ticket);
+    const ws = new WebSocket(url, t.subprotocol); // sous-protocole donné par le hub avec le ticket
+    ws.binaryType = "arraybuffer";
+    S.ws = ws;
+    $("corr-state").textContent = "connexion…";
+    $("corr-state").className = "pill warn";
+    ws.onopen = () => {
+      $("corr-state").textContent = "en cours (" + S.mount + ")";
+      $("corr-state").className = "pill ok";
+      log("corrections : " + S.mount);
+      sendGga();
+      clearInterval(S.ggaTimer);
+      S.ggaTimer = setInterval(sendGga, 5000);
+    };
+    ws.onmessage = (ev) => {
+      if (typeof ev.data === "string") {
+        // Événement du hub (R7) poussé dans la liaison : un constat, jamais un ordre.
+        let e = null;
+        try { e = JSON.parse(ev.data).event; } catch (_) { return; }
+        if (!e || !e.type) return;
+        log("hub : " + (e.message || e.type));
+        const pill = $("corr-state");
+        if (pill && /^base_(degraded|quarantined)$|^out_of_coverage$/.test(e.type)) {
+          pill.textContent = e.message || e.type;
+          pill.className = "pill warn";
+        } else if (pill && /^base_(restored|switched)$/.test(e.type)) {
+          pill.textContent = S.mount || "corrections";
+          pill.className = "pill ok";
+        }
+        return;
+      }
+      const bytes = new Uint8Array(ev.data);
+      S.bytesIn += bytes.length;
+      S.attempts = 0;
+      S.lastRtcm = Date.now();
+      const link = S.link;
+      if (link) {
+        link.write(bytes).then(
+          (sent) => {
+            if (sent) S.bytesOut += bytes.length;
+            else S.dropped += bytes.length;
+          },
+          (e) => {
+            if (Date.now() - S.writeErrAt > 10000) {
+              S.writeErrAt = Date.now();
+              log("écriture vers le récepteur : " + errText(e));
+            }
+          },
+        );
+      }
+      renderBytes();
+    };
+    ws.onclose = (ev) => {
+      if (S.ws !== ws) return;
+      clearInterval(S.ggaTimer);
+      S.ws = null;
+      if (!S.wanted) return;
+      log("passerelle fermée : " + closeReason(ev.reason));
+      retry();
+    };
+  }
+
+  function retry() {
+    if (!S.wanted) return;
+    const s = backoffSeconds(S.attempts++);
+    $("corr-state").textContent = "reprise dans " + s + " s";
+    $("corr-state").className = "pill warn";
+    clearTimeout(S.retryTimer);
+    S.retryTimer = setTimeout(openWs, s * 1000);
+  }
+
+  // --- Tout reconnecter, tout arrêter (comme « Reconnect All » et « Shutdown » de GNSS Master)
+  async function reconnectAll() {
+    log("tout reconnecter");
+    if (S.linkKind && S.linkRef) {
+      S.linkWanted = false;
+      const l = S.link;
+      S.link = null;
+      if (l) await l.close("reconnexion demandée");
+      S.linkWanted = true;
+      S.relinkAttempts = 0;
+      scheduleRelink(true);
+    }
+    if (S.wanted) {
+      clearTimeout(S.retryTimer);
+      clearInterval(S.ggaTimer);
+      const ws = S.ws;
+      S.ws = null;
+      if (ws) ws.close(1000);
+      S.attempts = 0;
+      openWs();
+    }
+  }
+
+  async function stopAll() {
+    if (S.survey) cancelSurvey();
+    await disconnectReceiver();
+    if (S.wanted) stopCorrections();
+  }
+
+  // --- Relevé de points
+  function loadPoints() {
+    try {
+      const v = JSON.parse(load("rover_points", "[]"));
+      S.points = Array.isArray(v) ? v : [];
+    } catch (e) {
+      S.points = [];
+    }
+  }
+
+  function savePoints() {
+    save("rover_points", JSON.stringify(S.points));
+  }
+
+  function startSurvey() {
+    if (S.survey) return;
+    if (!S.gga || S.gga.lat == null || Date.now() - S.ggaAt > 5000) {
+      $("survey-state").textContent = "relevé impossible : aucune position récente du récepteur";
+      return;
+    }
+    const secs = parseInt($("survey-dur").value, 10) || 0;
+    S.survey = {
+      secs, start: Date.now(), until: Date.now() + secs * 1000, samples: [],
+      fixedOnly: $("survey-fixed").checked, name: $("pt-name").value.trim(), code: $("pt-code").value.trim(),
+    };
+    $("survey").disabled = true;
+    $("survey-cancel").hidden = false;
+    $("survey-state").textContent = "relevé en cours…";
+  }
+
+  function surveyEpoch(g) {
+    const sv = S.survey;
+    if (!sv.fixedOnly || g.quality === 4) {
+      sv.samples.push({ ...g, sLat: S.gst && S.gst.sLat, sLon: S.gst && S.gst.sLon, sAlt: S.gst && S.gst.sAlt });
+    }
+    const now = Date.now();
+    const left = Math.max(0, Math.ceil((sv.until - now) / 1000));
+    $("survey-state").textContent = "relevé : " + sv.samples.length + " époque(s)" + (sv.fixedOnly ? " fixe(s)" : "") +
+      (left ? ", encore " + left + " s" : "");
+    const done = sv.secs === 0 ? sv.samples.length >= 1 : now >= sv.until;
+    // Sans époque utile 30 s après la durée prévue (pas de fixe), le relevé s'arrête.
+    if (done || now > sv.until + 30000) finishSurvey();
+  }
+
+  function cancelSurvey() {
+    S.survey = null;
+    $("survey").disabled = false;
+    $("survey-cancel").hidden = true;
+    $("survey-state").textContent = "relevé annulé";
+  }
+
+  function finishSurvey() {
+    const sv = S.survey;
+    S.survey = null;
+    $("survey").disabled = false;
+    $("survey-cancel").hidden = true;
+    const pt = averagePoint(sv.samples, instrumentHeight());
+    if (!pt) {
+      $("survey-state").textContent = "relevé abandonné : aucune époque " + (sv.fixedOnly ? "fixe" : "valable");
+      return;
+    }
+    pt.name = sv.name || "P" + (S.points.length + 1);
+    pt.code = sv.code;
+    pt.time = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    pt.base = S.wanted ? S.mount : "";
+    S.points.push(pt);
+    savePoints();
+    renderPoints();
+    $("survey-state").textContent = "point « " + pt.name + " » : " + pt.n + " époque(s), " + pt.quality +
+      (pt.sd_e != null ? ", dispersion " + fmt(Math.hypot(pt.sd_e, pt.sd_n), 3) + " m en plan" : "");
+    // Nom suivant proposé : P12 → P13, B007 → B008.
+    const m = /^(.*?)(\d+)$/.exec(pt.name);
+    $("pt-name").value = m ? m[1] + String(parseInt(m[2], 10) + 1).padStart(m[2].length, "0") : "";
+  }
+
+  function renderPoints() {
+    const tb = $("points");
+    tb.innerHTML = "";
+    for (const p of S.points.slice(-10).reverse()) {
+      const tr = document.createElement("tr");
+      const cells = [
+        p.name, p.code || "", p.quality + (p.fixed_ratio > 0 && p.fixed_ratio < 1 ? " (" + Math.round(100 * p.fixed_ratio) + " % fixe)" : ""),
+        p.n, p.sd_e != null ? fmt(Math.hypot(p.sd_e, p.sd_n), 3) : "—", p.sigma_h != null ? fmt(p.sigma_h, 3) : "—",
+      ];
+      for (const v of cells) {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+    }
+    $("points-count").textContent = S.points.length ? S.points.length + " point(s) gardés dans ce navigateur" : "aucun point relevé";
+    for (const id of ["export-csv", "export-geojson", "export-kml", "export-dxf", "points-clear"]) $(id).disabled = !S.points.length;
+  }
+
+  function download(name, text, mime) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  function stamp() {
+    return new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+  }
+
+  /** Effacement en deux temps (pas de fenêtre de confirmation) : second appui dans les 5 s. */
+  function clearPoints() {
+    const b = $("points-clear");
+    if (!S.clearArmed) {
+      b.textContent = "Confirmer l'effacement";
+      S.clearArmed = setTimeout(() => {
+        S.clearArmed = null;
+        b.textContent = "Tout effacer";
+      }, 5000);
+      return;
+    }
+    clearTimeout(S.clearArmed);
+    S.clearArmed = null;
+    b.textContent = "Tout effacer";
+    S.points = [];
+    savePoints();
+    renderPoints();
+    log("points effacés");
+  }
+
+  // --- Démarrage
+  function init() {
+    setupLinkKinds();
+    $("link-kind").onchange = onKindChange;
+    $("baud").value = load("rover_baud", "115200");
+    $("baud").onchange = () => save("rover_baud", $("baud").value);
+    $("ble-chunk").value = load("rover_ble_chunk", "20");
+    $("ble-chunk").onchange = () => save("rover_ble_chunk", $("ble-chunk").value);
+    $("connect").onclick = connectReceiver;
+    $("disconnect").onclick = disconnectReceiver;
+    $("start").onclick = startCorrections;
+    $("stop").onclick = stopCorrections;
+    $("refresh").onclick = loadBases;
+    $("reconnect-all").onclick = reconnectAll;
+    $("stop-all").onclick = stopAll;
+    $("hi").value = load("rover_hi", "");
+    $("hi").onchange = () => {
+      save("rover_hi", $("hi").value);
+      renderFix();
+    };
+    $("awake").checked = load("rover_awake", "1") === "1";
+    $("awake").onchange = () => {
+      save("rover_awake", $("awake").checked ? "1" : "0");
+      keepAwake();
+    };
+    $("survey").onclick = startSurvey;
+    $("survey-cancel").onclick = cancelSurvey;
+    $("export-csv").onclick = () => download("points-" + stamp() + ".csv", "﻿" + pointsCsv(S.points), "text/csv;charset=utf-8");
+    $("export-geojson").onclick = () => download("points-" + stamp() + ".geojson", pointsGeoJson(S.points), "application/geo+json");
+    $("export-kml").onclick = () => download("points-" + stamp() + ".kml", pointsKml(S.points), "application/vnd.google-earth.kml+xml");
+    $("export-dxf").onclick = () => download("plan-local-" + stamp() + ".dxf", pointsDxf(S.points), "application/dxf");
+    $("calc-vers").onclick = () => {
+      const n = (id) => Number(String($(id).value).replace(",", "."));
+      const e1 = n("calc-e1"), n1 = n("calc-n1"), e2 = n("calc-e2"), n2 = n("calc-n2");
+      if (![e1, n1, e2, n2].every(isFinite)) { $("calc-out").textContent = "Quatre nombres attendus."; return; }
+      const v = gisementDistance(e1, n1, e2, n2);
+      $("calc-out").textContent = texteImplantation(v.distance, v.gisement, v.de, v.dn, null, "fixed")
+        + " Ces deux nombres sont saisis : ce n'est pas la position du récepteur.";
+    };
+    $("calc-crois").onclick = () => {
+      const n = (id) => Number(String($(id).value).replace(",", "."));
+      const a = { e: n("calc-e1"), n: n("calc-n1") };
+      const b = { e: n("calc-e2"), n: n("calc-n2") };
+      const c = { e: n("calc-e3"), n: n("calc-n3") };
+      const d = { e: n("calc-e4"), n: n("calc-n4") };
+      if (![a.e, a.n, b.e, b.n, c.e, c.n, d.e, d.n].every(isFinite)) {
+        $("calc-out").textContent = "Huit nombres attendus (deux droites).";
+        return;
+      }
+      const q = intersection(a, b, c, d);
+      $("calc-out").textContent = q
+        ? "Intersection : E " + frNombre(q.e, 3) + " m, N " + frNombre(q.n, 3)
+          + " m, angle " + frNombre(q.angle, 1) + "°."
+        : "Droites parallèles ou trop courtes.";
+    };
+    $("calc-import").onclick = () => {
+      const pts = importCsv($("calc-csv").value, "e", "n", "nom", "alt");
+      if (!pts.length) {
+        $("calc-out").textContent = "CSV vide ou colonnes e et n absentes (séparateur ; ou ,).";
+        return;
+      }
+      $("calc-out").textContent = pts.map((p) =>
+        (p.name || "point") + " : E " + frNombre(p.e, 3) + ", N " + frNombre(p.n, 3)
+        + (p.alt != null ? ", alt " + frNombre(p.alt, 3) : "")
+      ).join(" · ");
+    };
+    $("export-pieces").onclick = () => {
+      const pieces = pointsPieces(S.points);
+      if (!pieces.length) {
+        $("calc-out").textContent = "Aucune photo jointe aux points relevés.";
+        return;
+      }
+      download("pieces-" + stamp() + ".json", JSON.stringify(pieces), "application/json");
+    };
+    $("points-clear").onclick = clearPoints;
+    $("moi-voir").onclick = moiVoir;
+    $("moi-changer").onclick = moiChanger;
+    $("token").value = token();
+    $("token").onchange = () => save("rover_token", $("token").value.trim());
+    $("locate").onclick = () => {
+      if (!navigator.geolocation) return log("géolocalisation indisponible");
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          S.browserPos = { lat: p.coords.latitude, lon: p.coords.longitude, alt: p.coords.altitude || 0 };
+          log("position du navigateur à " + Math.round(p.coords.accuracy) + " m près");
+          loadAdvice().then(renderBases);
+        },
+        (e) => log("géolocalisation : " + e.message),
+        { enableHighAccuracy: true, timeout: 10000 },
+      );
+    };
+    // Appareil rebranché ou revenu à portée : reprise immédiate si la liaison était voulue.
+    if (navigator.usb) {
+      navigator.usb.addEventListener("connect", () => {
+        if (S.linkKind === "usb") {
+          S.relinkAttempts = 0;
+          scheduleRelink(true);
+        }
+      });
+    }
+    if (navigator.serial) {
+      navigator.serial.addEventListener("connect", () => {
+        if (S.linkKind === "bt" || S.linkKind === "serial") {
+          S.relinkAttempts = 0;
+          scheduleRelink(true);
+        }
+      });
+    }
+    document.addEventListener("visibilitychange", keepAwake);
+    loadPoints();
+    renderPoints();
+    renderLink();
+    setInterval(renderFix, 1000);
+    loadBases();
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/rover-sw.js", { scope: "/rover" }).catch(() => {});
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})(typeof globalThis !== "undefined" ? globalThis : this);

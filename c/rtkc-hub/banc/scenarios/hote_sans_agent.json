@@ -1,0 +1,24 @@
+{
+ "description": "Hôte sans agent ni contrôleur (configuration par défaut : HOST_AGENT_TOKEN, HOST_MAINTENANCE_SOCKET, FAILOVER_CONTROL_SOCKET, FAILOVER_STATUS_FILE absents) : rien n'est exécuté ; relevé et pare-feu refusés (401), demande d'action refusée, contrôleurs indisponibles, redondance non configurée.",
+ "routes": ["GET /api/v1/host", "POST /api/v1/host/report", "POST /api/v1/host/security-event", "POST /api/v1/host/request", "GET /api/v1/host/redundancy", "GET /api/v1/host/resources", "POST /api/v1/host/resources/apply", "POST /api/v1/host/resources/reconcile", "POST /api/v1/host/storage", "GET /api/v1/host/redundancy/control", "POST /api/v1/host/redundancy/control"],
+ "json_masques": ["at", "updated_at", "db"],
+ "attente_s": 12,
+ "requetes": [
+  {"methode": "POST", "chemin": "/api/v1/auth/login", "nom": "connexion admin", "statut": 200, "json": {"username": "admin", "password": "${ADMIN_PASSWORD}"}, "capturer": {"jeton": "/token"}},
+  {"methode": "GET", "chemin": "/api/v1/host", "nom": "état : agent non configuré", "statut": 200, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"methode": "POST", "chemin": "/api/v1/host/report", "nom": "relevé : agent non configuré", "statut": 401, "json": {}, "entetes": {"X-Host-Token": "quelconque"}},
+  {"methode": "POST", "chemin": "/api/v1/host/security-event", "nom": "pare-feu : agent non configuré", "statut": 401, "json": {"kind": "piege", "src": "10.0.0.1"}, "entetes": {"X-Host-Token": "quelconque"}},
+  {"methode": "POST", "chemin": "/api/v1/host/request", "nom": "demande : agent non configuré", "statut": 400, "json": {"action": "reboot"}, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"methode": "GET", "chemin": "/api/v1/host/redundancy", "nom": "redondance : non configurée", "statut": 200, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"methode": "GET", "chemin": "/api/v1/host/resources", "nom": "ressources : sans contrôleur", "statut": 200, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"methode": "POST", "chemin": "/api/v1/host/resources/apply", "nom": "application : contrôleur absent", "statut": 409, "json": {"request_id": "6f1c2a3e-0000-4000-8000-000000000001", "expected_revision": 1, "confirmed": true}, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"sql": "UPDATE resource_policy SET revision = 1; INSERT INTO resource_applications(request_id, revision, actor, outcome) VALUES ('6f1c2a3e-0000-4000-8000-000000000001', 1, 1, 'uncertain');"},
+  {"methode": "POST", "chemin": "/api/v1/host/resources/reconcile", "nom": "réconciliation : desired NULL (erreur de décodage)", "statut": 500, "json": {"request_id": "6f1c2a3e-0000-4000-8000-000000000001", "expected_revision": 1, "confirmed": true}, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"sql": "UPDATE resource_policy SET desired = '{\"cpus\": 1}';"},
+  {"methode": "POST", "chemin": "/api/v1/host/resources/reconcile", "nom": "réconciliation : contrôleur absent", "statut": 409, "json": {"request_id": "6f1c2a3e-0000-4000-8000-000000000001", "expected_revision": 1, "confirmed": true}, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"methode": "POST", "chemin": "/api/v1/host/storage", "nom": "stockage : contrôleur absent", "statut": 409, "json": {"command": "status"}, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"methode": "POST", "chemin": "/api/v1/host/storage", "nom": "stockage : aperçu, contrôleur absent (journalisé)", "statut": 409, "json": {"command": "preview", "dataset": "a", "target": "b"}, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"methode": "GET", "chemin": "/api/v1/host/redundancy/control", "nom": "bascule : contrôleur absent", "statut": 200, "entetes": {"Authorization": "Bearer ${jeton}"}},
+  {"methode": "POST", "chemin": "/api/v1/host/redundancy/control", "nom": "bascule : incertaine", "statut": 200, "json": {"request_id": "7a000000-0000-4000-8000-000000000001", "command": "promote", "expected_generation": 0}, "entetes": {"Authorization": "Bearer ${jeton}"}}
+ ]
+}

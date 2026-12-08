@@ -1,0 +1,3 @@
+# Préfixe, quota (-1 : sans limite)
+0.0.0.0/0 -1
+127.0.0.9 0

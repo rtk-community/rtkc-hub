@@ -1,0 +1,147 @@
+démarrage : prêt
+connect s1 : ouverte
+recv s1 :
+ICY 200 OK\r\n
+\r\n
+
+connect c1 : ouverte
+recv c1 :
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+connect c2 : ouverte
+recv c2 :
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+recv c1 :
+\xd3\x00(CP\x0e\x15\x1c#*18?FMT[bipw~\x85\x8c\x93\x9a\xa1\xa8\xaf\xb6\xbd\xc4\xcb\xd2\xd9\xe0\xe7\xee\xf5\xfc\x03\n
+\x11\xfb\x0e\xe3\xd3\x00(CQ-4;BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\xf1\xf8\xff\x06\r\x14\x1b")0\x80\x8fX
+recv c2 :
+\xd3\x00(CP\x0e\x15\x1c#*18?FMT[bipw~\x85\x8c\x93\x9a\xa1\xa8\xaf\xb6\xbd\xc4\xcb\xd2\xd9\xe0\xe7\xee\xf5\xfc\x03\n
+\x11\xfb\x0e\xe3\xd3\x00(CQ-4;BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\xf1\xf8\xff\x06\r\x14\x1b")0\x80\x8fX
+== un client coupe net : l'autre continue
+recv c2 :
+\xd3\x00(CQ-4;BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\xf1\xf8\xff\x06\r\x14\x1b")0\x80\x8fX\xd3\x00(CRLSZahov}\x84\x8b\x92\x99\xa0\xa7\xae\xb5\xbc\xc3\xca\xd1\xd8\xdf\xe6\xed\xf4\xfb\x02\t\x10\x17\x1e%,3:AHO\x0f\xd3\x88
+== la source coupe net : le client est fermé
+recv c2 : [EOF]
+
+== reconnexion de la source, nouveau client
+connect s2 : ouverte
+recv s2 :
+ICY 200 OK\r\n
+\r\n
+
+connect c3 : ouverte
+recv c3 :
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+recv c3 :
+\xd3\x00(CRLSZahov}\x84\x8b\x92\x99\xa0\xa7\xae\xb5\xbc\xc3\xca\xd1\xd8\xdf\xe6\xed\xf4\xfb\x02\t\x10\x17\x1e%,3:AHO\x0f\xd3\x88
+== source muette : coupée au délai de lecture des sources (15 s), le client ensuite
+recv s2 : [EOF]
+
+recv c3 : [EOF]
+
+== trame coupée en deux envois
+connect s3 : ouverte
+recv s3 :
+ICY 200 OK\r\n
+\r\n
+
+connect c4 : ouverte
+recv c4 :
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+recv c4 :
+\xd3\x00(C\xf0\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xd3\x00(CY%,3:AHOV]dkry\x80\x87\x8e\x95\x9c\xa3\xaa\xb1\xb8\xbf\xc6\xcd\xd4\xdb\xe2\xe9\xf0\xf7\xfe\x05\x0c\x13\x1a!(\xe8\x0f8
+== préfixe hors trame RTCM (patch 0013) puis trame
+recv c4 :
+texte avant la trame\r\n
+\xd3\x00(CZDKRY`gnu|\x83\x8a\x91\x98\x9f\xa6\xad\xb4\xbb\xc2\xc9\xd0\xd7\xde\xe5\xec\xf3\xfa\x01\x08\x0f\x16\x1d$+29@G-\x13\xe2
+recv c4 : [EOF]
+
+arrêt (SIGTERM) : code 0
+journal access.log :
+<horodatage> 127.0.0.1:<port> 2 SOURCE *** /BASE1
+<horodatage> 127.0.0.1:<port> 3 GET /BASE1 HTTP/1.0
+<horodatage> 127.0.0.1:<port> 4 GET /BASE1 HTTP/1.0
+<horodatage> 127.0.0.1:<port> 5 SOURCE *** /BASE1
+<horodatage> 127.0.0.1:<port> 6 GET /BASE1 HTTP/1.0
+<horodatage> 127.0.0.1:<port> 7 SOURCE *** /BASE1
+<horodatage> 127.0.0.1:<port> 8 GET /BASE1 HTTP/1.0
+
+journal caster.log (lignes triées) :
+<horodatage> 127.0.0.1:<port> 1 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 1 New connection
+<horodatage> 127.0.0.1:<port> 2 Got an error on connection: Connection reset by peer
+<horodatage> 127.0.0.1:<port> 2 New connection
+<horodatage> 127.0.0.1:<port> 2 Unregistered livesource BASE1 type DIRECT
+<horodatage> 127.0.0.1:<port> 2 livesource BASE1 created RUNNING
+<horodatage> 127.0.0.1:<port> 3 Got an error on connection: Connection reset by peer
+<horodatage> 127.0.0.1:<port> 3 New connection
+<horodatage> 127.0.0.1:<port> 3 subscription done to BASE1
+<horodatage> 127.0.0.1:<port> 4 New connection
+<horodatage> 127.0.0.1:<port> 4 dropping due to closed source
+<horodatage> 127.0.0.1:<port> 4 subscription done to BASE1
+<horodatage> 127.0.0.1:<port> 5 New connection
+<horodatage> 127.0.0.1:<port> 5 Unregistered livesource BASE1 type DIRECT
+<horodatage> 127.0.0.1:<port> 5 livesource BASE1 created RUNNING
+<horodatage> 127.0.0.1:<port> 5 ntripsrv read timeout
+<horodatage> 127.0.0.1:<port> 6 New connection
+<horodatage> 127.0.0.1:<port> 6 last_send: <n> seconds ago, max 3, dropping
+<horodatage> 127.0.0.1:<port> 6 subscription done to BASE1
+<horodatage> 127.0.0.1:<port> 7 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 7 New connection
+<horodatage> 127.0.0.1:<port> 7 RTCM: bad checksum!
+<horodatage> 127.0.0.1:<port> 7 Unregistered livesource BASE1 type DIRECT
+<horodatage> 127.0.0.1:<port> 7 livesource BASE1 created RUNNING
+<horodatage> 127.0.0.1:<port> 7 resending 22 bytes
+<horodatage> 127.0.0.1:<port> 8 New connection
+<horodatage> 127.0.0.1:<port> 8 dropping due to closed source
+<horodatage> 127.0.0.1:<port> 8 subscription done to BASE1
+<horodatage> Caught SIGTERM signal; exiting.
+<horodatage> Closing listener 127.0.0.1:24100
+<horodatage> Closing listener 127.0.0.1:24101
+<horodatage> Closing listener 127.0.0.1:24102
+<horodatage> Opening listener 127.0.0.1:24100
+<horodatage> Opening listener 127.0.0.1:24101
+<horodatage> Opening listener 127.0.0.1:24102
+<horodatage> RTCM: 1 packets sent, current one to 1 subscribers for BASE1
+<horodatage> RTCM: 1 packets sent, current one to 1 subscribers for BASE1
+<horodatage> Reloading blocklist
+<horodatage> Reloading host.auth and source.auth
+<horodatage> Reloading sourcetable.dat
+<horodatage> Stopping caster
+<horodatage> vbs: 127.0.0.1 (127.0.0.1) exempted from the connection quota
+

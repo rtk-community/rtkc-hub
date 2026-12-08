@@ -1,0 +1,822 @@
+{
+ "description": "Rovers de contrôle (service_probe_api.rs : list, results, create, update, remove) : droits (équipe pour lire, opérateurs pour écrire), corps lu avant le rôle, saisie contrôlée (nom, point de montage, position, altitude, intervalle, 16 actifs au plus), nom unique (409), historique borné (heures, lignes), i32 et i64 de la requête lus comme Rust (débordement avant un chiffre invalide), arrêt et suppression qui referment l'alerte, adresse publique du caster.",
+ "env": {
+  "HUB_PUBLIC_URL": "https://[2001:db8::7]:8443/hub"
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes",
+   "nom": "liste vide (équipe)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes",
+   "nom": "sans connexion",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes",
+   "nom": "propriétaire : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "lecteur : 403 après le corps",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "M"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "lecteur, corps illisible : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "nom manquant",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "mountpoint": "M"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "nom invalide (espace)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a b",
+    "mountpoint": "M"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "nom vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "  ",
+    "mountpoint": "M"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "nom de 41 octets",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mountpoint": "M"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "nom accentué",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "é",
+    "mountpoint": "M"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "point de montage invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "a b"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "altitude sans position",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "M",
+    "alt": 5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "latitude seule",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "M",
+    "lat": 5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "latitude hors bornes",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "M",
+    "lat": 91,
+    "lon": 0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "altitude hors bornes",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "M",
+    "lat": 45,
+    "lon": 4,
+    "alt": 10000.5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "intervalle 29",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "M",
+    "interval_s": 29
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "intervalle 3601",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "M",
+    "interval_s": 3601
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "intervalle hors i32",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "a",
+    "mountpoint": "M",
+    "interval_s": 10000000000.0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "rover A (défauts)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "  ctrl-A  ",
+    "mountpoint": " NEAR "
+   },
+   "capturer": {
+    "pa": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "rover B (position, bornes)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "ctrl_B",
+    "mountpoint": "MP1",
+    "lat": -90,
+    "lon": 180,
+    "via_public": false,
+    "interval_s": 30,
+    "autre": 1
+   },
+   "capturer": {
+    "pb": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "rover C (altitude donnée)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "C",
+    "mountpoint": "MP2",
+    "lat": 45.123456789012344,
+    "lon": 4.5,
+    "alt": -1000,
+    "interval_s": 3600
+   },
+   "capturer": {
+    "pc": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "rover D (arrêté)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "D",
+    "mountpoint": "MP3",
+    "enabled": false
+   },
+   "capturer": {
+    "pd": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "nom déjà pris : 409",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "C",
+    "mountpoint": "MP2"
+   }
+  },
+  {
+   "sql": "INSERT INTO service_probes (name, mountpoint, enabled) SELECT 'plein' || g, 'M', true FROM generate_series(1, 13) g;"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "seizième actif : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "E",
+    "mountpoint": "M"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/service-probes",
+   "nom": "arrêté accepté au-delà",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "E",
+    "mountpoint": "M",
+    "enabled": false
+   },
+   "capturer": {
+    "pe": "/id"
+   }
+  },
+  {
+   "sql": "INSERT INTO service_probe_results (probe_id, at, ok, state, public_path, endpoint, connect_ms, first_frame_ms, frames, bytes, latency_ms_avg, latency_ms_max, sats, has_1005, station_id, served_by, error, reasons) SELECT id, now() - interval '1 hour', true, 'ok', true, 'caster.example.org:2101', 120, 900, 40, 12000, 812.25, 1500, '{\"G\": 9, \"E\": 7}', true, 42, 'MP1', NULL, '[\"ok\"]' FROM service_probes WHERE name = 'ctrl_B';\nINSERT INTO service_probe_results (probe_id, at, ok, state, public_path, frames, error, reasons) SELECT id, now() - interval '30 hours', false, 'down', false, 0, 'refus', '[\"injoignable\"]' FROM service_probes WHERE name = 'ctrl_B';\nINSERT INTO service_probe_results (probe_id, at, ok, state, public_path, frames) SELECT id, now() - interval '2 hours', false, 'degraded', false, 3 FROM service_probes WHERE name = 'ctrl_B';\nUPDATE service_probes SET state = 'ok', state_since = now(), last_at = now(), last_public = true, last_endpoint = 'x:1', last_reasons = '[\"r\"]', failures = 1, successes = 2, alert_open = true WHERE name = 'C';\nINSERT INTO alerts (key, level, source, message) VALUES ('service:probe:C', 'warning', 'service_probe', 'rover de contrôle C en panne'), ('service:probe:ctrl_B', 'warning', 'service_probe', 'rover B');"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes",
+   "nom": "liste complète",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results",
+   "nom": "historique (24 h)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results?hours=48",
+   "nom": "historique 48 h",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results?hours=0&limit=0",
+   "nom": "bornes basses",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results?hours=99999&limit=999999",
+   "nom": "bornes hautes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results?hours=3000000000",
+   "nom": "hours hors i32 : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results?limit=99999999999999999999x",
+   "nom": "limit : débordement avant le chiffre invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results?hours=x",
+   "nom": "hours illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/999999/results",
+   "nom": "inconnu : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/abc/results",
+   "nom": "identifiant illisible : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results",
+   "nom": "propriétaire : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/abc",
+   "nom": "identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "corps illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   },
+   "corps": "["
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "clear_position avec une position",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "clear_position": true,
+    "alt": 3
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "longitude seule",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "lon": 3
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "altitude seule hors bornes",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "alt": -1001
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "intervalle invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "interval_s": 10
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "point de montage invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "mountpoint": ""
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pd}",
+   "nom": "réactiver au-delà de 16 : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "enabled": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "réactiver un actif (lui-même exclu) : 200",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "enabled": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "altitude seule",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "alt": 250.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pa}",
+   "nom": "altitude seule sans position (ignorée)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "alt": 12
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pc}",
+   "nom": "arrêt : alerte close",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "enabled": false,
+    "mountpoint": " MP9 ",
+    "via_public": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pb}",
+   "nom": "position effacée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "clear_position": true,
+    "interval_s": 120
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/${pa}",
+   "nom": "nouvelle position",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "lat": 1.5,
+    "lon": 2.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/service-probes/999999",
+   "nom": "inconnu : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "interval_s": 60
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes",
+   "nom": "liste après modifications",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/service-probes/${pb}",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/service-probes/abc",
+   "nom": "identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/service-probes/${pb}",
+   "nom": "suppression (résultats en cascade, alerte close)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/service-probes/${pb}",
+   "nom": "déjà supprimé : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes/${pb}/results",
+   "nom": "historique d'un supprimé : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/service-probes",
+   "nom": "liste finale",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  }
+ ],
+ "routes": [
+  "GET /api/v1/service-probes",
+  "POST /api/v1/service-probes",
+  "PATCH /api/v1/service-probes/{id}",
+  "DELETE /api/v1/service-probes/{id}",
+  "GET /api/v1/service-probes/{id}/results"
+ ],
+ "json_masques": [
+  "created_at",
+  "state_since",
+  "last_at",
+  "at"
+ ],
+ "lignes_comparees": {
+  "alerts": "key LIKE 'service:probe:%'"
+ },
+ "_lignes_comparees": "alerts : celles des rovers de contrôle (posées par le scénario, closes par les routes)."
+}

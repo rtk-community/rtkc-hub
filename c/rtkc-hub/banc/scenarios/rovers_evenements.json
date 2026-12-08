@@ -1,0 +1,1828 @@
+{
+ "description": "Rovers (api/rover_events.rs, rover_rinex.rs, rover.rs) : événements d'un appareil (curseur, purge, attente, révocation), message de l'opérateur (cibles : bases servies, zone, tous ; contrôles), lecture des travaux RINEX (état, fichiers, téléchargement), conseil sur un point ou une zone GeoJSON (polygone, aire, échantillonnage, bases utilisées).",
+ "routes": [
+  "GET /api/v1/rover/events",
+  "POST /api/v1/rover-messages",
+  "GET /api/v1/rover/rinex/{job}",
+  "GET /api/v1/rover/rinex/{job}/files",
+  "GET /api/v1/rover/rinex/{job}/files/{name}",
+  "POST /api/v1/rover/advice"
+ ],
+ "env": {
+  "REF_FRAME": "itrf2020"
+ },
+ "json_masques": [
+  "observed_at_utc",
+  "age_s",
+  "device_id",
+  "token",
+  "id",
+  "user",
+  "password",
+  "created_at_utc",
+  "at_utc",
+  "finished_at_utc",
+  "expires_at_utc"
+ ],
+ "_json_masques": "at_utc, finished_at_utc, expires_at_utc : horodatages posés par now() de chaque base (insertion du banc ou emit).",
+ "colonnes_masquees": {
+  "rover_devices": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc",
+   "ntrip_user_hash": "aleatoire"
+  },
+  "rover_watch": {
+   "device_id": "aleatoire"
+  },
+  "rover_events": {
+   "device_id": "aleatoire"
+  },
+  "rinex_jobs": {
+   "device_id": "aleatoire"
+  }
+ },
+ "attente_s": 12,
+ "_attente_s": "les deux pollers lèvent caster:down avant la comparaison des bases.",
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lect",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lect",
+   "statut": 200,
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil 1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "engin1"
+   },
+   "capturer": {
+    "rv": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil 2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "engin2"
+   },
+   "capturer": {
+    "rv2": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil 3 (révoqué)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "engin3"
+   },
+   "capturer": {
+    "rv3": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, last_seen_at, ref_frame, ref_point, receiver) VALUES\n ('ALPHA', 'local', 'active', 'Alpha', 'FRA', 'centipede', 45.123456, 4.987654, now() - interval '5 seconds', NULL, NULL, '{\"antenna\": \"ADVNULLANTENNA   NONE\"}'),\n ('BETA', 'local', 'validation', 'Beta', 'FRA', '', 46.5, 5.25, now() - interval '2 minutes', 'rgf93 v2b', 'marker', '{\"antenna\": \"TRM59800.00 SCIS\"}'),\n ('GAMMA', 'proxy', 'active', 'Gamma', 'FRA', 'crtk', 44.0, 3.0, now() - interval '1 second', 'WGS-84', NULL, NULL),\n ('DELTA', 'local', 'degraded', 'Delta', 'FRA', '', 47.0, 6.0, NULL, 'inconnu', 'apc_l1', '{\"antenna\": \"  \"}'),\n ('SSRX', 'local', 'active', 'SSR', 'FRA', '', 45.5, 4.5, now(), NULL, NULL, NULL),\n ('ARCH', 'local', 'archived', 'Archivée', 'FRA', '', 45.0, 4.0, now(), NULL, NULL, NULL),\n ('NOPOS', 'local', 'active', 'Sans position', 'FRA', '', NULL, NULL, now(), NULL, NULL, NULL),\n ('REMOTE', 'remote', 'active', 'Distante', 'FRA', '', 45.0, 4.0, now(), NULL, NULL, NULL),\n ('QUAR', 'local', 'quarantine', 'Quarantaine', 'FRA', '', 43.1, 2.1, now(), NULL, NULL, NULL);\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES\n ('ALPHA', now() - interval '30 seconds', 10, 1, 1, 0, 1, '{\"1077\": 10, \"1087\": 10, \"1005\": 1, \"+1230\": 1, \"abc\": 2, \"99999\": 1}', '{\"G\": 9, \"R\": 0, \"E\": 7, \"X\": 2, \"C\": 1.5}', '{\"G\": [\"L1\", \"L2\"], \"E\": [\"L1\", \"E5b\"], \"R\": \"L1\"}', true, true, true, true, 85),\n ('ALPHA', now() - interval '20 seconds', 10, 1, 1, 0, 1, '{}', '{}', '{}', true, true, true, true, 10),\n ('BETA', now() - interval '60 seconds', 10, 1, 1, 0, 1, '{\"1004\": 1}', '{\"G\": 5}', '{\"G\": [\"L1\"]}', true, true, true, true, 55),\n ('DELTA', now() - interval '10 minutes', 10, 1, 1, 0, 1, '{\"1077\": 1}', '{\"G\": 5}', '{}', true, true, true, true, 90),\n ('SSRX', now() - interval '5 seconds', 10, 1, 1, 0, 1, '{\"1060\": 1, \"1243\": 2}', '{}', '{}', false, false, false, false, 20);\nINSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES\n ('ALPHA', now() - interval '1 minute', 10, '[]', '{\"sigqc\": {\"igs_ok\": true}}'),\n ('BETA', now() - interval '1 minute', 10, '[]', '{\"sigqc\": {\"igs_ok\": false}}'),\n ('GAMMA', now() - interval '20 minutes', 10, '[]', '{\"sigqc\": {\"igs_ok\": true}}');\nINSERT INTO station_state (mountpoint, reference_generation) VALUES ('ALPHA', 3), ('BETA', 0) ON CONFLICT (mountpoint) DO UPDATE SET reference_generation = EXCLUDED.reference_generation;\nINSERT INTO base_network (mountpoint, updated_at, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, component_size, identifiable) VALUES\n ('ALPHA', now(), 'stable', 0, 0, 0, 1, 2, 3, 1, 2, 3, 4, true),\n ('BETA', now(), 'moved', 0, 0, 0, 1, 2, 3, 1, 2, 3, 4, false),\n ('GAMMA', now() - interval '1 hour', 'moved', 0, 0, 0, 1, 2, 3, 1, 2, 3, 4, true),\n ('DELTA', now(), 'moved', 0, 0, 0, 1, 2, 3, 1, 2, 3, 4, true);\nUPDATE watch_config SET enabled = false;\nUPDATE rover_devices SET scopes = '{session:read,files:request}' WHERE name = 'engin1';\nUPDATE rover_devices SET revoked_at = now() WHERE name = 'engin3';\nINSERT INTO sessions (caster_id, kind, mountpoint, started_at, last_seen_at, user_hash) VALUES (9001, 'client', 'ALPHA', now(), now(), 'inconnu-1'), (9002, 'client', 'BETA', now(), now(), 'inconnu-2');\nINSERT INTO rover_watch (device_id, session_id, served) SELECT d.id, s.id, s.mountpoint FROM rover_devices d, sessions s WHERE d.name IN ('engin1', 'engin3') AND s.caster_id = 9001;\nINSERT INTO rover_watch (device_id, session_id, served) SELECT d.id, s.id, s.mountpoint FROM rover_devices d, sessions s WHERE d.name = 'engin2' AND s.caster_id = 9002;\nUPDATE rover_devices SET event_seq = 7 WHERE name = 'engin2';\nINSERT INTO rover_events (device_id, seq, type, severity, session_id, mountpoint, data, message) SELECT id, 5, 'base_degraded', 'warning', 12, 'BETA', '{\"x\": 1, \"type\": \"écrasé\"}', 'la base BETA est dégradée' FROM rover_devices WHERE name = 'engin2';\nINSERT INTO rover_events (device_id, seq, type, severity, session_id, mountpoint, data, message) SELECT id, 7, 'base_switched', 'info', NULL, NULL, '{\"from\": \"A\", \"to\": \"B\"}', 'NEAR sert désormais B' FROM rover_devices WHERE name = 'engin2';\nINSERT INTO rinex_jobs (id, device_id, idem_key, body_sha256, mountpoint, from_utc, to_utc, interval_s, systems, state, error, receipt, created_at, finished_at) SELECT 'JOBDONE1', id, '11111111-2222-4333-8444-555555555555', 'aa', 'ALPHA', '2026-11-19 10:00:00.123456+00', '2026-11-19 11:00:00+00', 30, '{GPS,GAL}', 'done', NULL, '{\"epochs\": 120, \"coverage_pct\": 100.0}', '2026-11-20 08:00:00.5+00', '2026-11-20 08:00:03.987654+00' FROM rover_devices WHERE name = 'engin1';\nINSERT INTO rinex_jobs (id, device_id, idem_key, body_sha256, mountpoint, from_utc, to_utc, interval_s, systems, state, error, created_at) SELECT 'JOBRUN2', id, '11111111-2222-4333-8444-555555555556', 'bb', 'BETA', '2026-11-19 10:00:00+00', '2026-11-19 10:30:00+00', 1.5, '{GLO}', 'running', NULL, now() FROM rover_devices WHERE name = 'engin1';\nINSERT INTO rinex_jobs (id, device_id, idem_key, body_sha256, mountpoint, from_utc, to_utc, interval_s, systems, state, error, created_at, finished_at) SELECT 'JOBFAIL3', id, '11111111-2222-4333-8444-555555555557', 'cc', 'BETA', '2026-11-19 10:00:00+00', '2026-11-19 10:30:00+00', 60, '{GPS}', 'failed', 'aucune donnée archivée pour cette période', now(), now() FROM rover_devices WHERE name = 'engin1';\nINSERT INTO rinex_jobs (id, device_id, idem_key, body_sha256, mountpoint, from_utc, to_utc, interval_s, systems, state, created_at, finished_at) SELECT 'JOB-4', id, '11111111-2222-4333-8444-555555555558', 'dd', 'ALPHA', '2026-11-19 10:00:00+00', '2026-11-19 10:30:00+00', 60, '{GPS}', 'partial', now(), now() FROM rover_devices WHERE name = 'engin1';\nINSERT INTO rinex_jobs (id, device_id, idem_key, body_sha256, mountpoint, from_utc, to_utc, interval_s, systems, state, created_at, finished_at) SELECT 'JOBOTHER', id, '11111111-2222-4333-8444-555555555559', 'ee', 'ALPHA', '2026-11-19 10:00:00+00', '2026-11-19 10:30:00+00', 60, '{GPS}', 'done', now(), now() FROM rover_devices WHERE name = 'engin2';\n"
+  },
+  {
+   "fichiers_hub": {
+    "archive/_jobs/JOBDONE1/obs.rnx": "     3.04           OBSERVATION DATA    M                   RINEX VERSION / TYPE\n",
+    "archive/_jobs/JOBDONE1/nav.rnx": "nav\n"
+   }
+  },
+  {
+   "chemin": "/api/v1/rover/events",
+   "nom": "événements : sans jeton",
+   "statut": 401
+  },
+  {
+   "chemin": "/api/v1/rover/events?token=x",
+   "nom": "événements : jeton dans l'URL",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "chemin": "/api/v1/rover/events",
+   "nom": "événements : jeton de compte",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "chemin": "/api/v1/rover/events?wait_s=0",
+   "nom": "événements : aucun (appareil 1)",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=x",
+   "nom": "événements : curseur illisible",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/rover/events?wait_s=-1",
+   "nom": "événements : attente négative",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=1",
+   "nom": "événements : curseur au-delà",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 409
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=0",
+   "nom": "événements appareil 2 (purgés)",
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   },
+   "statut": 410
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=4",
+   "nom": "événements appareil 2",
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=5&wait_s=0",
+   "nom": "événements appareil 2 après 5",
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=7&wait_s=1",
+   "nom": "événements appareil 2 : attente d'une seconde",
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=8",
+   "nom": "événements appareil 2 : au-delà",
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   },
+   "statut": 409
+  },
+  {
+   "chemin": "/api/v1/rover/events",
+   "nom": "événements : appareil révoqué",
+   "entetes": {
+    "Authorization": "Bearer ${rv3}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "message": "x",
+    "all": true
+   },
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : corps sans message",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "all": true
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "    ",
+    "all": true
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : trop long",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "all": true
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : gravité inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "x",
+    "severity": "grave",
+    "all": true
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : aucune cible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "x"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : deux cibles",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "x",
+    "all": true,
+    "mountpoints": [
+     "ALPHA"
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : liste vide et all faux",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "x",
+    "all": false,
+    "mountpoints": []
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : zone hors domaine",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "x",
+    "zone": {
+     "lat": 91,
+     "lon": 4,
+     "radius_km": 10
+    }
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : rayon trop grand",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "x",
+    "zone": {
+     "lat": 45,
+     "lon": 4,
+     "radius_km": 2000.5
+    }
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : zone incomplète",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "x",
+    "zone": {
+     "lat": 45,
+     "lon": 4
+    }
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : bases servies",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "  coupure du caster à 14 h  ",
+    "severity": "warning",
+    "mountpoints": [
+     "ALPHA",
+     "ZULU"
+    ]
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : zone",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "zone",
+    "zone": {
+     "lat": 46.0,
+     "lon": 5.0,
+     "radius_km": 120
+    }
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : zone vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "zone vide",
+    "zone": {
+     "lat": -45.0,
+     "lon": 5.0,
+     "radius_km": 0
+    }
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-messages",
+   "nom": "message : tous",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "à tous",
+    "severity": "critical",
+    "all": true
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=0&wait_s=0",
+   "nom": "événements appareil 1 après les messages",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/events?after=7&wait_s=0",
+   "nom": "événements appareil 2 après les messages",
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBDONE1",
+   "nom": "RINEX : état (terminé)",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBRUN2",
+   "nom": "RINEX : état (en cours)",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBFAIL3",
+   "nom": "RINEX : état (échec)",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBOTHER",
+   "nom": "RINEX : travail d'un autre appareil",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBDONE1",
+   "nom": "RINEX : autre appareil",
+   "entetes": {
+    "Authorization": "Bearer ${rv2}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBDONE1",
+   "nom": "RINEX : sans jeton",
+   "statut": 401
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/%FF",
+   "nom": "RINEX : identifiant illisible",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBDONE1/files",
+   "nom": "RINEX : fichiers",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOB-4/files",
+   "nom": "RINEX : fichiers (partiel)",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBRUN2/files",
+   "nom": "RINEX : fichiers pas prêts",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 409
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBFAIL3/files",
+   "nom": "RINEX : fichiers (échec)",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 409
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBDONE1/files/obs.rnx",
+   "nom": "RINEX : observations",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBDONE1/files/nav.rnx",
+   "nom": "RINEX : navigation",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBDONE1/files/autre.rnx",
+   "nom": "RINEX : fichier inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOB-4/files/obs.rnx",
+   "nom": "RINEX : identifiant non alphanumérique",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/JOBFAIL3/files/obs.rnx",
+   "nom": "RINEX : fichier absent",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 410
+  },
+  {
+   "chemin": "/api/v1/rover/rinex/NOPE/files/obs.rnx",
+   "nom": "RINEX : travail inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "statut": 404
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : corps illisible",
+   "corps": "{",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : sans corps",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : rien",
+   "json": {},
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : lat seule",
+   "json": {
+    "lat": 45
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : lat texte",
+   "json": {
+    "lat": "45",
+    "lon": 4
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : point et zone",
+   "json": {
+    "lat": 45,
+    "lon": 4,
+    "zone": {}
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : point hors domaine",
+   "json": {
+    "lat": 95,
+    "lon": 4
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : point",
+   "json": {
+    "lat": 45.2,
+    "lon": 4.9,
+    "zone": null
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : point loin",
+   "json": {
+    "lat": -45.2,
+    "lon": 4.9
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone pas un polygone",
+   "json": {
+    "zone": {
+     "type": "Point"
+    }
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone sans coordonnées",
+   "json": {
+    "zone": {
+     "type": "Polygon"
+    }
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone sommet texte",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        "4",
+        45
+       ],
+       [
+        5,
+        45
+       ],
+       [
+        5,
+        46
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone sommet court",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        4
+       ],
+       [
+        5,
+        45
+       ],
+       [
+        5,
+        46
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone hors domaine",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        4,
+        45
+       ],
+       [
+        5,
+        45
+       ],
+       [
+        181,
+        46
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone fermée à deux sommets",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        4,
+        45
+       ],
+       [
+        5,
+        45
+       ],
+       [
+        4,
+        45
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone trop vaste",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        3,
+        44
+       ],
+       [
+        6,
+        44
+       ],
+       [
+        6,
+        47
+       ],
+       [
+        3,
+        47
+       ],
+       [
+        3,
+        44
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone trop de sommets",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        4.0,
+        45.0
+       ],
+       [
+        4.001,
+        45.001
+       ],
+       [
+        4.002,
+        45.0
+       ],
+       [
+        4.003,
+        45.001
+       ],
+       [
+        4.004,
+        45.0
+       ],
+       [
+        4.005,
+        45.001
+       ],
+       [
+        4.006,
+        45.0
+       ],
+       [
+        4.007,
+        45.001
+       ],
+       [
+        4.008,
+        45.0
+       ],
+       [
+        4.009,
+        45.001
+       ],
+       [
+        4.01,
+        45.0
+       ],
+       [
+        4.011,
+        45.001
+       ],
+       [
+        4.012,
+        45.0
+       ],
+       [
+        4.013,
+        45.001
+       ],
+       [
+        4.014,
+        45.0
+       ],
+       [
+        4.015,
+        45.001
+       ],
+       [
+        4.016,
+        45.0
+       ],
+       [
+        4.017,
+        45.001
+       ],
+       [
+        4.018,
+        45.0
+       ],
+       [
+        4.019,
+        45.001
+       ],
+       [
+        4.02,
+        45.0
+       ],
+       [
+        4.021,
+        45.001
+       ],
+       [
+        4.022,
+        45.0
+       ],
+       [
+        4.023,
+        45.001
+       ],
+       [
+        4.024,
+        45.0
+       ],
+       [
+        4.025,
+        45.001
+       ],
+       [
+        4.026,
+        45.0
+       ],
+       [
+        4.027,
+        45.001
+       ],
+       [
+        4.028,
+        45.0
+       ],
+       [
+        4.029,
+        45.001
+       ],
+       [
+        4.03,
+        45.0
+       ],
+       [
+        4.031,
+        45.001
+       ],
+       [
+        4.032,
+        45.0
+       ],
+       [
+        4.033,
+        45.001
+       ],
+       [
+        4.034,
+        45.0
+       ],
+       [
+        4.035,
+        45.001
+       ],
+       [
+        4.036,
+        45.0
+       ],
+       [
+        4.037,
+        45.001
+       ],
+       [
+        4.038,
+        45.0
+       ],
+       [
+        4.039,
+        45.001
+       ],
+       [
+        4.04,
+        45.0
+       ],
+       [
+        4.041,
+        45.001
+       ],
+       [
+        4.042,
+        45.0
+       ],
+       [
+        4.043,
+        45.001
+       ],
+       [
+        4.044,
+        45.0
+       ],
+       [
+        4.045,
+        45.001
+       ],
+       [
+        4.046,
+        45.0
+       ],
+       [
+        4.047,
+        45.001
+       ],
+       [
+        4.048,
+        45.0
+       ],
+       [
+        4.049,
+        45.001
+       ],
+       [
+        4.05,
+        45.0
+       ],
+       [
+        4.051,
+        45.001
+       ],
+       [
+        4.052,
+        45.0
+       ],
+       [
+        4.053,
+        45.001
+       ],
+       [
+        4.054,
+        45.0
+       ],
+       [
+        4.055,
+        45.001
+       ],
+       [
+        4.056,
+        45.0
+       ],
+       [
+        4.057,
+        45.001
+       ],
+       [
+        4.058,
+        45.0
+       ],
+       [
+        4.059,
+        45.001
+       ],
+       [
+        4.06,
+        45.0
+       ],
+       [
+        4.061,
+        45.001
+       ],
+       [
+        4.062,
+        45.0
+       ],
+       [
+        4.063,
+        45.001
+       ],
+       [
+        4.064,
+        45.0
+       ],
+       [
+        4.065,
+        45.001
+       ],
+       [
+        4.066,
+        45.0
+       ],
+       [
+        4.067,
+        45.001
+       ],
+       [
+        4.068,
+        45.0
+       ],
+       [
+        4.069,
+        45.001
+       ],
+       [
+        4.07,
+        45.0
+       ],
+       [
+        4.071,
+        45.001
+       ],
+       [
+        4.072,
+        45.0
+       ],
+       [
+        4.073,
+        45.001
+       ],
+       [
+        4.074,
+        45.0
+       ],
+       [
+        4.075,
+        45.001
+       ],
+       [
+        4.076,
+        45.0
+       ],
+       [
+        4.077,
+        45.001
+       ],
+       [
+        4.078,
+        45.0
+       ],
+       [
+        4.079,
+        45.001
+       ],
+       [
+        4.08,
+        45.0
+       ],
+       [
+        4.081,
+        45.001
+       ],
+       [
+        4.082,
+        45.0
+       ],
+       [
+        4.083,
+        45.001
+       ],
+       [
+        4.084,
+        45.0
+       ],
+       [
+        4.085,
+        45.001
+       ],
+       [
+        4.086,
+        45.0
+       ],
+       [
+        4.087,
+        45.001
+       ],
+       [
+        4.088,
+        45.0
+       ],
+       [
+        4.089,
+        45.001
+       ],
+       [
+        4.09,
+        45.0
+       ],
+       [
+        4.091,
+        45.001
+       ],
+       [
+        4.092,
+        45.0
+       ],
+       [
+        4.093,
+        45.001
+       ],
+       [
+        4.094,
+        45.0
+       ],
+       [
+        4.095,
+        45.001
+       ],
+       [
+        4.096,
+        45.0
+       ],
+       [
+        4.097,
+        45.001
+       ],
+       [
+        4.098,
+        45.0
+       ],
+       [
+        4.099,
+        45.001
+       ],
+       [
+        4.1,
+        45.0
+       ],
+       [
+        4.101,
+        45.001
+       ],
+       [
+        4.102,
+        45.0
+       ],
+       [
+        4.103,
+        45.001
+       ],
+       [
+        4.104,
+        45.0
+       ],
+       [
+        4.105,
+        45.001
+       ],
+       [
+        4.106,
+        45.0
+       ],
+       [
+        4.107,
+        45.001
+       ],
+       [
+        4.108,
+        45.0
+       ],
+       [
+        4.109,
+        45.001
+       ],
+       [
+        4.11,
+        45.0
+       ],
+       [
+        4.111,
+        45.001
+       ],
+       [
+        4.112,
+        45.0
+       ],
+       [
+        4.113,
+        45.001
+       ],
+       [
+        4.114,
+        45.0
+       ],
+       [
+        4.115,
+        45.001
+       ],
+       [
+        4.116,
+        45.0
+       ],
+       [
+        4.117,
+        45.001
+       ],
+       [
+        4.118,
+        45.0
+       ],
+       [
+        4.119,
+        45.001
+       ],
+       [
+        4.12,
+        45.0
+       ],
+       [
+        4.121,
+        45.001
+       ],
+       [
+        4.122,
+        45.0
+       ],
+       [
+        4.123,
+        45.001
+       ],
+       [
+        4.124,
+        45.0
+       ],
+       [
+        4.125,
+        45.001
+       ],
+       [
+        4.126,
+        45.0
+       ],
+       [
+        4.127,
+        45.001
+       ],
+       [
+        4.128,
+        45.0
+       ],
+       [
+        4.129,
+        45.001
+       ],
+       [
+        4.13,
+        45.0
+       ],
+       [
+        4.131,
+        45.001
+       ],
+       [
+        4.132,
+        45.0
+       ],
+       [
+        4.133,
+        45.001
+       ],
+       [
+        4.134,
+        45.0
+       ],
+       [
+        4.135,
+        45.001
+       ],
+       [
+        4.136,
+        45.0
+       ],
+       [
+        4.1370000000000005,
+        45.001
+       ],
+       [
+        4.138,
+        45.0
+       ],
+       [
+        4.139,
+        45.001
+       ],
+       [
+        4.14,
+        45.0
+       ],
+       [
+        4.141,
+        45.001
+       ],
+       [
+        4.142,
+        45.0
+       ],
+       [
+        4.143,
+        45.001
+       ],
+       [
+        4.144,
+        45.0
+       ],
+       [
+        4.145,
+        45.001
+       ],
+       [
+        4.146,
+        45.0
+       ],
+       [
+        4.147,
+        45.001
+       ],
+       [
+        4.148,
+        45.0
+       ],
+       [
+        4.149,
+        45.001
+       ],
+       [
+        4.15,
+        45.0
+       ],
+       [
+        4.151,
+        45.001
+       ],
+       [
+        4.152,
+        45.0
+       ],
+       [
+        4.153,
+        45.001
+       ],
+       [
+        4.154,
+        45.0
+       ],
+       [
+        4.155,
+        45.001
+       ],
+       [
+        4.156,
+        45.0
+       ],
+       [
+        4.157,
+        45.001
+       ],
+       [
+        4.158,
+        45.0
+       ],
+       [
+        4.159,
+        45.001
+       ],
+       [
+        4.16,
+        45.0
+       ],
+       [
+        4.161,
+        45.001
+       ],
+       [
+        4.162,
+        45.0
+       ],
+       [
+        4.163,
+        45.001
+       ],
+       [
+        4.164,
+        45.0
+       ],
+       [
+        4.165,
+        45.001
+       ],
+       [
+        4.166,
+        45.0
+       ],
+       [
+        4.167,
+        45.001
+       ],
+       [
+        4.168,
+        45.0
+       ],
+       [
+        4.169,
+        45.001
+       ],
+       [
+        4.17,
+        45.0
+       ],
+       [
+        4.171,
+        45.001
+       ],
+       [
+        4.172,
+        45.0
+       ],
+       [
+        4.173,
+        45.001
+       ],
+       [
+        4.174,
+        45.0
+       ],
+       [
+        4.175,
+        45.001
+       ],
+       [
+        4.176,
+        45.0
+       ],
+       [
+        4.177,
+        45.001
+       ],
+       [
+        4.178,
+        45.0
+       ],
+       [
+        4.179,
+        45.001
+       ],
+       [
+        4.18,
+        45.0
+       ],
+       [
+        4.181,
+        45.001
+       ],
+       [
+        4.182,
+        45.0
+       ],
+       [
+        4.183,
+        45.001
+       ],
+       [
+        4.184,
+        45.0
+       ],
+       [
+        4.185,
+        45.001
+       ],
+       [
+        4.186,
+        45.0
+       ],
+       [
+        4.187,
+        45.001
+       ],
+       [
+        4.188,
+        45.0
+       ],
+       [
+        4.189,
+        45.001
+       ],
+       [
+        4.19,
+        45.0
+       ],
+       [
+        4.191,
+        45.001
+       ],
+       [
+        4.192,
+        45.0
+       ],
+       [
+        4.193,
+        45.001
+       ],
+       [
+        4.194,
+        45.0
+       ],
+       [
+        4.195,
+        45.001
+       ],
+       [
+        4.196,
+        45.0
+       ],
+       [
+        4.197,
+        45.001
+       ],
+       [
+        4.198,
+        45.0
+       ],
+       [
+        4.199,
+        45.001
+       ],
+       [
+        4.2,
+        45.0
+       ],
+       [
+        4.201,
+        45.001
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone (une base)",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        4.9,
+        45.1
+       ],
+       [
+        5.1,
+        45.1
+       ],
+       [
+        5.1,
+        45.3
+       ],
+       [
+        4.9,
+        45.3
+       ],
+       [
+        4.9,
+        45.1
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone partagée",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        4.8,
+        45.0
+       ],
+       [
+        5.3,
+        45.0
+       ],
+       [
+        5.3,
+        45.3
+       ],
+       [
+        4.8,
+        45.3
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/advice",
+   "nom": "conseil : zone lointaine",
+   "json": {
+    "zone": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        100,
+        10
+       ],
+       [
+        100.2,
+        10
+       ],
+       [
+        100.1,
+        10.2
+       ]
+      ],
+      [
+       [
+        0,
+        0
+       ]
+      ]
+     ]
+    }
+   },
+   "statut": 200
+  }
+ ]
+}

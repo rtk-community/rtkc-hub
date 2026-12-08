@@ -1,0 +1,144 @@
+== écoute d'administration et quota (127.0.0.5 : quota 1)
+### cnx 2 : 127.0.0.5 écoute principale, requête commencée -> [CALME] 
+### cnx 3 : 127.0.0.5 écoute d'administration, pendant la première -> [RST] 
+### cnx 4 : 127.0.0.5 écoute d'administration, requête commencée -> [CALME] 
+### cnx 5 : 127.0.0.5 écoute principale, pendant la première -> [EOF] 
+### cnx 6 : 127.0.0.9 (quota 0) sur l'écoute d'administration -> [EOF] 
+== quota du mandataire lui-même (127.0.0.6 : de confiance, quota 1)
+### cnx 7 : PROXY depuis .6 annonçant 192.0.2.1, requête commencée -> [CALME] 
+### cnx 8 : PROXY depuis .6 annonçant 192.0.2.2, pendant la première -> [EOF] HTTP/1.1 200 OK
+### cnx 9 : PROXY depuis .6, ligne PROXY pas encore envoyée -> [CALME] 
+### cnx 10 : PROXY depuis .6 annonçant 192.0.2.2, pendant une connexion sans ligne PROXY -> [RST] 
+### cnx 11 : XFF depuis .6 : 192.0.2.1, en-têtes pas finis -> [CALME] 
+### cnx 12 : XFF depuis .6 : 192.0.2.2, pendant la première -> [EOF] HTTP/1.1 200 OK
+== source et rover de la même adresse (127.0.0.8 : quota 1)
+### cnx 13 : SOURCE BASE1 depuis serveur d’essai -> [CALME] ICY 200 OK
+### cnx 14 : GET /BASE1 depuis serveur d’essai pendant la source -> [RST] 
+== blocklist rechargée avec un quota plus bas (127.0.0.7 : 3, puis 1)
+### cnx 15 : 127.0.0.7 n° 1, requête commencée -> [CALME] 
+### cnx 16 : 127.0.0.7 n° 2, requête commencée -> [CALME] 
+### cnx 17 : 127.0.0.7 n° 3, requête commencée -> [CALME] 
+### cnx 18 : 127.0.0.7 nouvelle connexion après le rechargement, les 3 encore ouvertes -> [RST] 
+   connexion .7 n° 1 déjà ouverte, requête finie après le rechargement -> [EOF] HTTP/1.1 200 OK
+   connexion .7 n° 2 déjà ouverte, requête finie après le rechargement -> [EOF] HTTP/1.1 200 OK
+   connexion .7 n° 3 déjà ouverte, requête finie après le rechargement -> [EOF] HTTP/1.1 200 OK
+### cnx 19 : 127.0.0.7 nouvelle connexion, les 3 fermées -> [EOF] HTTP/1.1 200 OK
+== 20 mots de passe faux de suite, puis le bon (127.0.0.10)
+   20 essais : dernière réponse [EOF] ERROR - Bad Password\r\n
+
+### cnx 40 : bon mot de passe après 20 échecs -> [CALME] ICY 200 OK
+   10 POST faux : dernière réponse [EOF] HTTP/1.1 401 Unauthorized
+
+192.0.2.2:0 8 GET / HTTP/1.0
+192.0.2.2:0 12 GET / HTTP/1.1
+127.0.0.8:45743 13 SOURCE *** /BASE1
+127.0.0.7:58191 15 GET / HTTP/1.1
+127.0.0.7:34069 16 GET / HTTP/1.1
+127.0.0.7:52959 17 GET / HTTP/1.1
+127.0.0.7:57695 19 GET / HTTP/1.0
+127.0.0.10:48181 20 SOURCE *** /BASE1
+127.0.0.10:56237 21 SOURCE *** /BASE1
+127.0.0.10:39959 22 SOURCE *** /BASE1
+127.0.0.10:59143 23 SOURCE *** /BASE1
+127.0.0.10:45975 24 SOURCE *** /BASE1
+127.0.0.10:38125 25 SOURCE *** /BASE1
+127.0.0.10:34477 26 SOURCE *** /BASE1
+127.0.0.10:37079 27 SOURCE *** /BASE1
+127.0.0.10:53627 28 SOURCE *** /BASE1
+127.0.0.10:42249 29 SOURCE *** /BASE1
+127.0.0.10:50351 30 SOURCE *** /BASE1
+127.0.0.10:50523 31 SOURCE *** /BASE1
+127.0.0.10:34353 32 SOURCE *** /BASE1
+127.0.0.10:52839 33 SOURCE *** /BASE1
+127.0.0.10:35051 34 SOURCE *** /BASE1
+127.0.0.10:57419 35 SOURCE *** /BASE1
+127.0.0.10:52703 36 SOURCE *** /BASE1
+127.0.0.10:54563 37 SOURCE *** /BASE1
+127.0.0.10:33017 38 SOURCE *** /BASE1
+127.0.0.10:47981 39 SOURCE *** /BASE1
+127.0.0.10:50079 40 SOURCE *** /BASE1
+127.0.0.10:34897 41 POST /BASE2 HTTP/1.1
+127.0.0.10:45929 42 POST /BASE2 HTTP/1.1
+127.0.0.10:39599 43 POST /BASE2 HTTP/1.1
+127.0.0.10:49199 44 POST /BASE2 HTTP/1.1
+127.0.0.10:60485 45 POST /BASE2 HTTP/1.1
+127.0.0.10:56459 46 POST /BASE2 HTTP/1.1
+127.0.0.10:51137 47 POST /BASE2 HTTP/1.1
+127.0.0.10:42619 48 POST /BASE2 HTTP/1.1
+127.0.0.10:35759 49 POST /BASE2 HTTP/1.1
+127.0.0.10:43325 50 POST /BASE2 HTTP/1.1
+
+Opening listener 127.0.0.1:26500
+Opening listener 127.0.0.1:26501
+Opening listener 127.0.0.1:26502
+127.0.0.1:34750 1 New connection
+127.0.0.1:34750 1 Connection closed (EOF)
+127.0.0.5:50311 2 New connection
+127.0.0.5:42363 3 over quota (2 connections, max 1), dropping
+127.0.0.5:50311 2 Connection closed (EOF)
+127.0.0.5:42619 4 New connection
+127.0.0.5:49811 5 over quota (2 connections, max 1), dropping
+127.0.0.5:42619 4 Connection closed (EOF)
+127.0.0.9:48495 6 over quota (1 connections, max 0), dropping
+127.0.0.6:41809 7 New connection
+127.0.0.6:36287 8 New connection
+127.0.0.6:42499 9 New connection
+127.0.0.6:55653 10 over quota (2 connections, max 1), dropping
+192.0.2.1:0 7 Connection closed (EOF)
+127.0.0.6:42499 9 Connection closed (EOF)
+127.0.0.6:55465 11 New connection
+127.0.0.6:53359 12 New connection
+192.0.2.1:0 11 Connection closed (EOF)
+127.0.0.8:45743 13 New connection
+127.0.0.8:45743 13 livesource BASE1 created RUNNING
+127.0.0.8:40537 14 over quota (2 connections, max 1), dropping
+127.0.0.8:45743 13 Connection closed (EOF)
+127.0.0.8:45743 13 Unregistered livesource BASE1 type DIRECT
+127.0.0.7:58191 15 New connection
+127.0.0.7:34069 16 New connection
+127.0.0.7:52959 17 New connection
+Removing sourcetable.dat
+Reusing listener 127.0.0.1:26500
+Reusing listener 127.0.0.1:26501
+Reusing listener 127.0.0.1:26502
+127.0.0.7:40689 18 over quota (4 connections, max 1), dropping
+127.0.0.7:57695 19 New connection
+127.0.0.10:48181 20 New connection
+127.0.0.10:56237 21 New connection
+127.0.0.10:39959 22 New connection
+127.0.0.10:59143 23 New connection
+127.0.0.10:45975 24 New connection
+127.0.0.10:38125 25 New connection
+127.0.0.10:34477 26 New connection
+127.0.0.10:37079 27 New connection
+127.0.0.10:53627 28 New connection
+127.0.0.10:42249 29 New connection
+127.0.0.10:50351 30 New connection
+127.0.0.10:50523 31 New connection
+127.0.0.10:34353 32 New connection
+127.0.0.10:52839 33 New connection
+127.0.0.10:35051 34 New connection
+127.0.0.10:57419 35 New connection
+127.0.0.10:52703 36 New connection
+127.0.0.10:54563 37 New connection
+127.0.0.10:33017 38 New connection
+127.0.0.10:47981 39 New connection
+127.0.0.10:50079 40 New connection
+127.0.0.10:50079 40 livesource BASE1 created RUNNING
+127.0.0.10:50079 40 Connection closed (EOF)
+127.0.0.10:50079 40 Unregistered livesource BASE1 type DIRECT
+127.0.0.10:34897 41 New connection
+127.0.0.10:45929 42 New connection
+127.0.0.10:39599 43 New connection
+127.0.0.10:49199 44 New connection
+127.0.0.10:60485 45 New connection
+127.0.0.10:56459 46 New connection
+127.0.0.10:51137 47 New connection
+127.0.0.10:42619 48 New connection
+127.0.0.10:35759 49 New connection
+127.0.0.10:43325 50 New connection
+Caught SIGTERM signal; exiting.
+Stopping caster
+Closing listener 127.0.0.1:26500
+Closing listener 127.0.0.1:26501
+Closing listener 127.0.0.1:26502

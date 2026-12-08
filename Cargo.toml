@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+# Rover : espace-rover/Cargo.toml (son Cargo.lock). un agent, ce fichier est partagé.
+members = ["crates/pairing-protocol", "crates/gnss-codec", "crates/ntrip", "crates/gnss-engine", "crates/gnss-vrs", "crates/horodate", "crates/hub", "crates/station-core", "crates/station"]
+exclude = ["espace-rover"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[workspace.dependencies]
+anyhow = "1"
+thiserror = "2"
+bytes = "1"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+base64 = "0.22"
+
+# Hachage des mots de passe et des jetons (Argon2) optimisé même en mode débogage : non optimisé,
+# il prend environ une demi-seconde par hachage, et l'appairage automatique d'une Station (un jeton
+# par récepteur) dépassait les 10 s d'attente de la Station sur les machines de la CI (25/11).
+# Le code testé est le même ; seule la vitesse de ces bibliothèques change.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

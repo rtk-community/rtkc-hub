@@ -1,0 +1,1344 @@
+{
+ "page": "ginan.html",
+ "maquette": "ginan.html",
+ "telephone": "telephone-ginan.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "bases_by_state": {
+    "active": 139,
+    "pending": 9
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139
+   },
+   "traffic_24h": {
+    "tx_bytes": 267840000000
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/vbs": {
+   "bases": {
+    "families": {},
+    "included": 0,
+    "live": 0,
+    "total": 0,
+    "trusted": 0
+   },
+   "coverage": {
+    "by_rule": {},
+    "computed_at": null,
+    "served": 0,
+    "tiles": 0
+   },
+   "decide_available": true,
+   "enabled": true,
+   "files": {
+    "base_cache": {
+     "present": false
+    },
+    "coordinates": {
+     "present": false
+    },
+    "dir": "/etc/vbs"
+   },
+   "frame": "ETRF2000",
+   "live_after_s": 180,
+   "mountpoint": "VBS",
+   "probes": {
+    "enabled": 0,
+    "served": 0,
+    "synthesised": 0,
+    "total": 0
+   },
+   "sessions": {
+    "rovers_on_mountpoint": 86,
+    "rovers_vbs": 74,
+    "upstreams": 0,
+    "vbsd_feed_mounts": [],
+    "vbsd_feeds": 0,
+    "vbsd_seen": null
+   },
+   "tiles": "hex"
+  },
+  "/api/v1/host/resources": {
+   "application": null,
+   "application_available": true,
+   "controller": null,
+   "observation": {
+    "at": "2026-12-06T09:28:00+00:00",
+    "capacity": {
+     "memory_bytes": 32000000000,
+     "online_cpu_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "fresh": true,
+    "services": [
+     {
+      "cpu_pct": 4.0,
+      "health": "healthy",
+      "image": "rtkc/caster",
+      "mem_bytes": 1920000000,
+      "name": "hub-caster-1",
+      "restarts": 0,
+      "service": "caster",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 3.1,
+      "health": "healthy",
+      "image": "rtkc/backoffice",
+      "mem_bytes": 2880000000,
+      "name": "hub-backoffice-1",
+      "restarts": 0,
+      "service": "backoffice",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 12.0,
+      "health": "healthy",
+      "image": "rtkc/qc",
+      "mem_bytes": 3520000000,
+      "name": "hub-qc-1",
+      "restarts": 0,
+      "service": "qc",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 20.5,
+      "health": "healthy",
+      "image": "rtkc/ppp",
+      "mem_bytes": 4480000000,
+      "name": "hub-ppp-1",
+      "restarts": 0,
+      "service": "ppp",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 180.0,
+      "health": "healthy",
+      "image": "rtkc/ginan",
+      "mem_bytes": 9400000000,
+      "name": "hub-ginan-1",
+      "restarts": 0,
+      "service": "ginan",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 6.2,
+      "health": "healthy",
+      "image": "rtkc/vbs",
+      "mem_bytes": 2240000000,
+      "name": "hub-vbs-1",
+      "restarts": 0,
+      "service": "vbs",
+      "state": "running"
+     }
+    ]
+   },
+   "policy": {
+    "desired": {
+     "service": "ginan",
+     "cpus": 5.0,
+     "memory_mib": 13351,
+     "cpuset": []
+    },
+    "id": 1,
+    "revision": 3,
+    "updated_at": "2026-12-01T10:00:00+00:00",
+    "updated_by": 1
+   },
+   "reserved_cpu": 1,
+   "reserved_memory_mib": 2048,
+   "scope": "local_host_only"
+  },
+  "/api/v1/bases?limit=2000": {
+   "items": [
+    {
+     "mountpoint": "BASE01",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 1"
+    },
+    {
+     "mountpoint": "BASE02",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 2"
+    },
+    {
+     "mountpoint": "BASE03",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 3"
+    },
+    {
+     "mountpoint": "BASE04",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 4"
+    },
+    {
+     "mountpoint": "BASE05",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 5"
+    },
+    {
+     "mountpoint": "BASE06",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 6"
+    },
+    {
+     "mountpoint": "BASE07",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 7"
+    },
+    {
+     "mountpoint": "BASE08",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 8"
+    },
+    {
+     "mountpoint": "BASE09",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 9"
+    },
+    {
+     "mountpoint": "BASE10",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 10"
+    },
+    {
+     "mountpoint": "BASE11",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 11"
+    },
+    {
+     "mountpoint": "BASE12",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 12"
+    },
+    {
+     "mountpoint": "BASE13",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 13"
+    },
+    {
+     "mountpoint": "BASE14",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 14"
+    },
+    {
+     "mountpoint": "BASE15",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 15"
+    },
+    {
+     "mountpoint": "BASE16",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 16"
+    },
+    {
+     "mountpoint": "BASE17",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 17"
+    },
+    {
+     "mountpoint": "BASE18",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 18"
+    },
+    {
+     "mountpoint": "BASE19",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 19"
+    },
+    {
+     "mountpoint": "BASE20",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 20"
+    },
+    {
+     "mountpoint": "BASE21",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 21"
+    },
+    {
+     "mountpoint": "BASE22",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 22"
+    },
+    {
+     "mountpoint": "BASE23",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 23"
+    },
+    {
+     "mountpoint": "BASE24",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 24"
+    },
+    {
+     "mountpoint": "BASE25",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 25"
+    },
+    {
+     "mountpoint": "BASE26",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 26"
+    },
+    {
+     "mountpoint": "BASE27",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 27"
+    },
+    {
+     "mountpoint": "BASE28",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 28"
+    },
+    {
+     "mountpoint": "BASE29",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 29"
+    },
+    {
+     "mountpoint": "BASE30",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 30"
+    },
+    {
+     "mountpoint": "BASE31",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 31"
+    },
+    {
+     "mountpoint": "BASE32",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 32"
+    },
+    {
+     "mountpoint": "BASE33",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 33"
+    },
+    {
+     "mountpoint": "BASE34",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 34"
+    },
+    {
+     "mountpoint": "BASE35",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 35"
+    },
+    {
+     "mountpoint": "BASE36",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 36"
+    },
+    {
+     "mountpoint": "BASE37",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 37"
+    },
+    {
+     "mountpoint": "BASE38",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 38"
+    },
+    {
+     "mountpoint": "BASE39",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 39"
+    },
+    {
+     "mountpoint": "BASE40",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 40"
+    },
+    {
+     "mountpoint": "BASE41",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 41"
+    },
+    {
+     "mountpoint": "BASE42",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 42"
+    },
+    {
+     "mountpoint": "BASE43",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 43"
+    },
+    {
+     "mountpoint": "BASE44",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 44"
+    },
+    {
+     "mountpoint": "BASE45",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 45"
+    },
+    {
+     "mountpoint": "BASE46",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 46"
+    },
+    {
+     "mountpoint": "BASE47",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 47"
+    },
+    {
+     "mountpoint": "BASE48",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 48"
+    },
+    {
+     "mountpoint": "BASE49",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 49"
+    },
+    {
+     "mountpoint": "BASE50",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 50"
+    },
+    {
+     "mountpoint": "BASE51",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 51"
+    },
+    {
+     "mountpoint": "BASE52",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 52"
+    },
+    {
+     "mountpoint": "BASE53",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 53"
+    },
+    {
+     "mountpoint": "BASE54",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 54"
+    },
+    {
+     "mountpoint": "BASE55",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 55"
+    },
+    {
+     "mountpoint": "BASE56",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 56"
+    },
+    {
+     "mountpoint": "BASE57",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 57"
+    },
+    {
+     "mountpoint": "BASE58",
+     "state": "active",
+     "ginan_enabled": true,
+     "name": "Base 58"
+    },
+    {
+     "mountpoint": "BASE59",
+     "state": "active",
+     "ginan_enabled": false,
+     "name": "Base 59"
+    },
+    {
+     "mountpoint": "BASE60",
+     "state": "active",
+     "ginan_enabled": false,
+     "name": "Base 60"
+    },
+    {
+     "mountpoint": "BASE61",
+     "state": "active",
+     "ginan_enabled": false,
+     "name": "Base 61"
+    },
+    {
+     "mountpoint": "ARCH01",
+     "state": "archived",
+     "ginan_enabled": false,
+     "name": "Archivée"
+    }
+   ],
+   "total": 62
+  },
+  "/api/v1/ssr": {
+   "config": {
+    "id": 1,
+    "output_mountpoint": "SSRA00RTK0",
+    "enabled": true,
+    "update_interval_s": 5,
+    "max_clock_dev_m": 0.3,
+    "max_orbit_dev_m": 0.5,
+    "min_providers": 1,
+    "phase_bias_from": null,
+    "provider_id": 0,
+    "solution_id": 0,
+    "ppp_mountpoint": null,
+    "eph_enabled": false,
+    "eph_mountpoint": "EPH0",
+    "ginan_enabled": true,
+    "ginan_mountpoint": "GINAN0",
+    "ginan_orbit_mountpoint": "",
+    "updated_at": "2026-12-03T09:29:00Z"
+   },
+   "sources": [
+    {
+     "id": 1,
+     "name": "Fournisseur A (IGS)",
+     "kind": "ssr",
+     "host": "ssr-a.example",
+     "port": 443,
+     "mountpoint": "SSRA00IGS1",
+     "auth_env": "",
+     "username": "hub",
+     "weight": 1,
+     "enabled": true,
+     "failover_group": "1",
+     "priority": 1,
+     "tls": true,
+     "auth_present": null,
+     "has_password": true,
+     "state": {
+      "status": "up",
+      "detail": null,
+      "since": "2026-12-05T13:29:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 3,
+      "age_clock_s": 2,
+      "provider_id": 11,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [],
+     "notes": ""
+    },
+    {
+     "id": 2,
+     "name": "Fournisseur B (CNES)",
+     "kind": "ssr",
+     "host": "ssr-b.example",
+     "port": 443,
+     "mountpoint": "SSRA00CNE1",
+     "auth_env": "",
+     "username": "hub",
+     "weight": 1,
+     "enabled": true,
+     "failover_group": "1",
+     "priority": 2,
+     "tls": true,
+     "auth_present": null,
+     "has_password": true,
+     "state": {
+      "status": "up",
+      "detail": null,
+      "since": "2026-12-05T13:29:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 3,
+      "age_clock_s": 2,
+      "provider_id": 12,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [
+      {
+       "day": "2026-12-06",
+       "samples": 560,
+       "ok_samples": 540,
+       "rms_mean": [
+        0.015,
+        0.024,
+        0.019,
+        0.011
+       ],
+       "rms_max": [
+        0.015,
+        0.024,
+        0.019,
+        0.011
+       ]
+      }
+     ],
+     "notes": ""
+    },
+    {
+     "id": 3,
+     "name": "Fournisseur C",
+     "kind": "ssr",
+     "host": "ssr-c.example",
+     "port": 2101,
+     "mountpoint": "SSRC00XYZ0",
+     "auth_env": "",
+     "username": "hub",
+     "weight": 1,
+     "enabled": true,
+     "failover_group": "2",
+     "priority": 1,
+     "tls": false,
+     "auth_present": null,
+     "has_password": true,
+     "state": {
+      "status": "silent",
+      "detail": "aucune correction depuis 41 s",
+      "since": "2026-12-05T13:29:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 41,
+      "age_clock_s": 41,
+      "provider_id": 13,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [],
+     "notes": ""
+    },
+    {
+     "id": 4,
+     "name": "ginan",
+     "kind": "ssr",
+     "host": null,
+     "port": null,
+     "mountpoint": "GINAN0",
+     "auth_env": "",
+     "username": "",
+     "weight": 0,
+     "enabled": true,
+     "failover_group": null,
+     "priority": 1,
+     "tls": false,
+     "auth_present": null,
+     "has_password": false,
+     "state": {
+      "status": "up",
+      "detail": null,
+      "since": "2026-12-05T13:29:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 3,
+      "age_clock_s": 2,
+      "provider_id": 14,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [
+      {
+       "day": "2026-12-06",
+       "samples": 200,
+       "ok_samples": 195,
+       "rms_mean": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ],
+       "rms_max": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ]
+      },
+      {
+       "day": "2026-12-05",
+       "samples": 1400,
+       "ok_samples": 1390,
+       "rms_mean": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ],
+       "rms_max": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ]
+      },
+      {
+       "day": "2026-12-04",
+       "samples": 1400,
+       "ok_samples": 1380,
+       "rms_mean": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ],
+       "rms_max": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ]
+      },
+      {
+       "day": "2026-12-03",
+       "samples": 100,
+       "ok_samples": 90,
+       "rms_mean": [
+        0.02,
+        0.05,
+        0.03,
+        0.03
+       ],
+       "rms_max": [
+        0.02,
+        0.05,
+        0.03,
+        0.03
+       ]
+      },
+      {
+       "day": "2026-12-02",
+       "samples": 1400,
+       "ok_samples": 600,
+       "rms_mean": [
+        0.06,
+        0.12,
+        0.08,
+        0.07
+       ],
+       "rms_max": [
+        0.06,
+        0.12,
+        0.08,
+        0.07
+       ]
+      },
+      {
+       "day": "2026-12-01",
+       "samples": 1400,
+       "ok_samples": 500,
+       "rms_mean": [
+        0.06,
+        0.12,
+        0.08,
+        0.07
+       ],
+       "rms_max": [
+        0.06,
+        0.12,
+        0.08,
+        0.07
+       ]
+      }
+     ],
+     "notes": "Flux SSR de Ginan (mode réseau, caster du hub)."
+    },
+    {
+     "id": 5,
+     "name": "Fournisseur D",
+     "kind": "ssr",
+     "host": "ssr-d.example",
+     "port": 443,
+     "mountpoint": "SSRD00ABC0",
+     "auth_env": "",
+     "username": "hub",
+     "weight": 0,
+     "enabled": true,
+     "failover_group": "2",
+     "priority": 2,
+     "tls": true,
+     "auth_present": null,
+     "has_password": true,
+     "state": {
+      "status": "reserved",
+      "detail": "compte réservé à une autre machine (SSR_RESERVED_ACCOUNTS) : aucune connexion",
+      "since": "2026-12-06T08:12:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 3,
+      "age_clock_s": 2,
+      "provider_id": 15,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [],
+     "notes": ""
+    }
+   ],
+   "state": {
+    "id": 1,
+    "status": "publishing",
+    "detail": null,
+    "since": "2026-12-04T09:29:00Z",
+    "updated_at": "2026-12-06T09:28:56Z",
+    "last_combined_at": "2026-12-06T09:28:56Z",
+    "n_sats": 52,
+    "n_providers": 3,
+    "n_eph": 60,
+    "spread_orbit_m": 0.021,
+    "spread_clock_m": 0.017,
+    "messages_sent": 34000,
+    "bytes_sent": 12000000,
+    "iod_ssr": 3,
+    "sats": [],
+    "atmo": null
+   },
+   "consumers": {
+    "sessions": 23,
+    "ppp_bases": 41
+   },
+   "ginan": {
+    "status": "written",
+    "detail": null,
+    "stations": [
+     {
+      "id": "B001",
+      "mountpoint": "BASE01",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B002",
+      "mountpoint": "BASE02",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B003",
+      "mountpoint": "BASE03",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B004",
+      "mountpoint": "BASE04",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B005",
+      "mountpoint": "BASE05",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B006",
+      "mountpoint": "BASE06",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B007",
+      "mountpoint": "BASE07",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B008",
+      "mountpoint": "BASE08",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B009",
+      "mountpoint": "BASE09",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B010",
+      "mountpoint": "BASE10",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B011",
+      "mountpoint": "BASE11",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B012",
+      "mountpoint": "BASE12",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B013",
+      "mountpoint": "BASE13",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B014",
+      "mountpoint": "BASE14",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B015",
+      "mountpoint": "BASE15",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B016",
+      "mountpoint": "BASE16",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B017",
+      "mountpoint": "BASE17",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B018",
+      "mountpoint": "BASE18",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B019",
+      "mountpoint": "BASE19",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B020",
+      "mountpoint": "BASE20",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B021",
+      "mountpoint": "BASE21",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B022",
+      "mountpoint": "BASE22",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B023",
+      "mountpoint": "BASE23",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B024",
+      "mountpoint": "BASE24",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B025",
+      "mountpoint": "BASE25",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B026",
+      "mountpoint": "BASE26",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B027",
+      "mountpoint": "BASE27",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B028",
+      "mountpoint": "BASE28",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B029",
+      "mountpoint": "BASE29",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B030",
+      "mountpoint": "BASE30",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B031",
+      "mountpoint": "BASE31",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B032",
+      "mountpoint": "BASE32",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B033",
+      "mountpoint": "BASE33",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B034",
+      "mountpoint": "BASE34",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B035",
+      "mountpoint": "BASE35",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B036",
+      "mountpoint": "BASE36",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B037",
+      "mountpoint": "BASE37",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B038",
+      "mountpoint": "BASE38",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B039",
+      "mountpoint": "BASE39",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B040",
+      "mountpoint": "BASE40",
+      "antenna_type": "TRM59800.00     NONE"
+     },
+     {
+      "id": "B041",
+      "mountpoint": "BASE41",
+      "antenna_type": "TRM59800.00     NONE"
+     }
+    ],
+    "skipped": [
+     {
+      "mountpoint": "BASE42",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE43",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE44",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE45",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE46",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE47",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE48",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE49",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE50",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE51",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE52",
+      "reason": "position de référence inconnue"
+     },
+     {
+      "mountpoint": "BASE53",
+      "reason": "antenne réelle inconnue (antenne nulle annoncée) : la saisir dans la fiche de la base"
+     },
+     {
+      "mountpoint": "BASE54",
+      "reason": "antenne réelle inconnue (antenne nulle annoncée) : la saisir dans la fiche de la base"
+     },
+     {
+      "mountpoint": "BASE55",
+      "reason": "antenne réelle inconnue (antenne nulle annoncée) : la saisir dans la fiche de la base"
+     },
+     {
+      "mountpoint": "BASE56",
+      "reason": "antenne réelle inconnue (antenne nulle annoncée) : la saisir dans la fiche de la base"
+     },
+     {
+      "mountpoint": "BASE57",
+      "reason": "antenne réelle inconnue (antenne nulle annoncée) : la saisir dans la fiche de la base"
+     },
+     {
+      "mountpoint": "BASE58",
+      "reason": "antenne réelle inconnue (antenne nulle annoncée) : la saisir dans la fiche de la base"
+     }
+    ],
+    "stream": {
+     "live": true,
+     "since": "2026-12-05T03:29:00Z",
+     "received_bytes": 812000000,
+     "last_seen": "2026-12-06T09:28:54Z"
+    },
+    "written_at": "2026-12-06T07:29:00Z",
+    "updated_at": "2026-12-06T09:28:20Z"
+   }
+  },
+  "/api/v1/ppp": {
+   "settings": {
+    "ssr_mountpoint": "SSRA00RTK0",
+    "interval_s": 5,
+    "log_interval_s": 60,
+    "offset_warn_m": 0.05,
+    "ar": true,
+    "atmo": false,
+    "iono_constraint": false,
+    "combined_enabled": true,
+    "rtk_max_km": 60,
+    "rtk_neighbours": 2
+   },
+   "bases": [
+    {
+     "mountpoint": "BASE01",
+     "identifier": "Base 1",
+     "origin": "station",
+     "state": "active",
+     "ref_source": "ppp",
+     "has_reference": true,
+     "status": "fixed",
+     "detail": null,
+     "updated_at": "2026-12-06T09:28:55Z",
+     "since": "2026-12-06T03:29:00Z",
+     "sigma_e": 0.004,
+     "sigma_n": 0.005,
+     "sigma_u": 0.011,
+     "de": 0.006,
+     "dn": -0.004,
+     "du": 0.012,
+     "n_sat": 24,
+     "fixed": true,
+     "ratio": 6.2,
+     "ssr_mountpoint": "SSRA00RTK0",
+     "ssr_age_s": 3
+    },
+    {
+     "mountpoint": "BASE42",
+     "identifier": "Base 42",
+     "origin": "station",
+     "state": "active",
+     "ref_source": null,
+     "has_reference": false,
+     "status": "float",
+     "detail": null,
+     "updated_at": "2026-12-06T09:28:55Z",
+     "since": "2026-12-06T08:49:00Z",
+     "sigma_e": 0.03,
+     "sigma_n": 0.04,
+     "sigma_u": 0.08,
+     "de": null,
+     "dn": null,
+     "du": null,
+     "n_sat": 19,
+     "fixed": false,
+     "ratio": 1.8,
+     "ssr_mountpoint": "SSRA00RTK0",
+     "ssr_age_s": 4
+    }
+   ],
+   "combined": {
+    "id": 1,
+    "status": "publishing",
+    "detail": null,
+    "since": "2026-12-04T09:29:00Z",
+    "updated_at": "2026-12-06T09:28:56Z",
+    "last_combined_at": "2026-12-06T09:28:56Z",
+    "n_sats": 52,
+    "n_providers": 3,
+    "n_eph": 60,
+    "spread_orbit_m": 0.021,
+    "spread_clock_m": 0.017,
+    "messages_sent": 34000,
+    "bytes_sent": 12000000,
+    "iod_ssr": 3,
+    "sats": [],
+    "atmo": null
+   }
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "Provider A (IGS)": "Fournisseur A (IGS)",
+  "Provider B (CNES)": "Fournisseur B (CNES)",
+  "Provider C": "Fournisseur C",
+  "Provider D": "Fournisseur D",
+  "Ginan (regional)": "Ginan (régional)",
+  "Provider A": "Fournisseur A"
+ },
+ "ecarts": []
+}

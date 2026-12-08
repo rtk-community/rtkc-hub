@@ -1,0 +1,1 @@
+{"schema":1,"node":"b","transitions":[{"kind":"promote","origin":"operator","started_unix_ms":1800000000000,"ended_unix_ms":1800000035590,"result":"ok","generation":3},{"kind":"rejoin","origin":"operator","started_unix_ms":null,"ended_unix_ms":null,"result":"failed","generation":6}]}

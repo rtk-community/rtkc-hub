@@ -1,0 +1,95 @@
+{
+ "page": "casters-publics.html",
+ "maquette": "casters-publics.html",
+ "telephone": "telephone-casters-publics.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/public-casters": {
+   "casters": [
+    {
+     "id": "pc1",
+     "domain": "caster.reseau-bocage.example",
+     "plain_port": 2101,
+     "tls_port": 443,
+     "contact_email": "contact@reseau-bocage.example",
+     "desired_state": "enabled",
+     "observed_state": "serving",
+     "revision": 3,
+     "applied_revision": 3,
+     "certificate_expires_at": null,
+     "last_error_code": null,
+     "renewal_requested": false,
+     "created_at": "2026-10-01T10:00:00+00:00",
+     "updated_at": "2026-12-01T10:00:00+00:00",
+     "dns_credential_id": null,
+     "mountpoint_count": 148
+    },
+    {
+     "id": "pc2",
+     "domain": "ntrip.lycee-demo.example",
+     "plain_port": 2102,
+     "tls_port": 443,
+     "contact_email": "contact@reseau-bocage.example",
+     "desired_state": "enabled",
+     "observed_state": "certificate_pending",
+     "revision": 3,
+     "applied_revision": 3,
+     "certificate_expires_at": null,
+     "last_error_code": null,
+     "renewal_requested": false,
+     "created_at": "2026-10-01T10:00:00+00:00",
+     "updated_at": "2026-12-01T10:00:00+00:00",
+     "dns_credential_id": null,
+     "mountpoint_count": 8
+    },
+    {
+     "id": "pc3",
+     "domain": "essais.reseau-bocage.example",
+     "plain_port": 2103,
+     "tls_port": null,
+     "contact_email": "contact@reseau-bocage.example",
+     "desired_state": "suspended",
+     "observed_state": "suspended",
+     "revision": 3,
+     "applied_revision": 3,
+     "certificate_expires_at": null,
+     "last_error_code": null,
+     "renewal_requested": false,
+     "created_at": "2026-10-01T10:00:00+00:00",
+     "updated_at": "2026-12-01T10:00:00+00:00",
+     "dns_credential_id": null,
+     "mountpoint_count": 3
+    }
+   ]
+  },
+  "/api/v1/dns-credentials": {
+   "credentials": []
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "x86 server": "serveur x86"
+ }
+}

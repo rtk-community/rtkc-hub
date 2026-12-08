@@ -1,0 +1,63 @@
+Correctif du caster pour WAMR 2.4.6 (docs/extensions/wasm-moteur.md § 5 ; THIRD_PARTY.md).
+Appliqué par outils/wamr.sh à une copie de la source vérifiée, après vérification de
+l'empreinte SHA-256 de ce fichier (écrite dans outils/wamr.sh). Interprète rapide seulement
+(le seul construit) : memory.fill, memory.copy et memory.init retirent du compteur
+d'instructions une instruction pour 64 octets (arrondi au-dessus), avant l'opération ; le
+plafond dépassé, l'appel s'arrête (« instruction limit exceeded ») sans rien écrire.
+table.fill, table.copy et table.init ne sont pas construits (WAMR_BUILD_REF_TYPES=0) : rien à
+compter. Les lignes avant « --- » sont ignorées par patch.
+
+--- a/core/iwasm/interpreter/wasm_interp_fast.c
++++ b/core/iwasm/interpreter/wasm_interp_fast.c
+@@ -98,8 +98,27 @@
+     else if (instructions_left > 0)                               \
+         instructions_left--;
+ 
++/* Correctif local (outils/wamr-compteur.patch) : memory.fill, memory.copy
++   et memory.init coûtent une instruction pour 64 octets (arrondi au-dessus), en plus de
++   la leur ; le plafond est vérifié avant l'opération : piège sans rien écrire s'il ne
++   suffit pas. Sans cela, une boucle de memory.fill sur toute la mémoire passe pour
++   quelques instructions par tour. */
++#define BULK_INSTRUCTION_COST(len)                                    \
++    do {                                                              \
++        if (instructions_left >= 0) {                                 \
++            uint64 bulk_cost_ = ((uint64)(uint32)(len) + 63) / 64;    \
++            if (bulk_cost_ > (uint64)instructions_left) {             \
++                instructions_left = 0;                                \
++                wasm_set_exception(module,                            \
++                                   "instruction limit exceeded");     \
++                goto got_exception;                                   \
++            }                                                         \
++            instructions_left -= (int)bulk_cost_;                     \
++        }                                                             \
++    } while (0)
+ #else
+ #define CHECK_INSTRUCTION_LIMIT() (void)0
++#define BULK_INSTRUCTION_COST(len) (void)0
+ #endif
+ 
+ static inline uint32
+@@ -5152,6 +5171,7 @@
+                         bytes = (uint64)(uint32)POP_I32();
+                         offset = (uint64)(uint32)POP_I32();
+                         addr = POP_I32();
++                        BULK_INSTRUCTION_COST(bytes);
+ 
+ #if WASM_ENABLE_THREAD_MGR != 0
+                         linear_mem_size = get_linear_mem_size();
+@@ -5208,6 +5228,7 @@
+                         len = POP_I32();
+                         src = POP_I32();
+                         dst = POP_I32();
++                        BULK_INSTRUCTION_COST(len);
+ 
+ #if WASM_ENABLE_THREAD_MGR != 0
+                         linear_mem_size = get_linear_mem_size();
+@@ -5266,6 +5287,7 @@
+                         len = POP_I32();
+                         fill_val = POP_I32();
+                         dst = POP_I32();
++                        BULK_INSTRUCTION_COST(len);
+ 
+ #if WASM_ENABLE_THREAD_MGR != 0
+                         linear_mem_size = get_linear_mem_size();

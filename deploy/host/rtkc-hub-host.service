@@ -1,0 +1,9 @@
+[Unit]
+Description=RTKC Hub - relevé hôte et demandes d'action (mises à jour, nettoyage, redémarrage)
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+Environment=HUB_DIR=/opt/rtkc-hub
+ExecStart=/bin/bash ${HUB_DIR}/deploy/host/rtkc-hub-host.sh
+[Install]
+Alias=rtkc-hub-host.service

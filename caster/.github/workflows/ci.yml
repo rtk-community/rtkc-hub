@@ -1,0 +1,253 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Preuves de AGENTS.md § 3 rejouées à chaque PR et sur main. Six travaux en parallèle, chacun
+# sous 60 min (un seul travail dépassait 60 min au fuzz) ; chacun installe ses outils.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  preuves-tests:
+    runs-on: ubuntu-24.04
+    # Environ 40 min depuis les essais VBS (vbs-1024 sous ASan et valgrind) : marge gardée.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # libclang-rt-18-dev : sanitiseurs et libFuzzer (seulement « recommandé » par clang-18).
+      # lld-18 : éditeur de liens wasm-ld des modules WebAssembly d'essai (tests/wasm/, clang-18
+      # --target=wasm32) ; git et cmake : source et construction du moteur WAMR (outils/wamr.sh).
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 clang-18 libclang-rt-18-dev libssl-dev libjansson-dev libevent-dev libcrypt-dev libprotobuf-c-dev valgrind \
+            python3 cmake curl nats-server lld-18
+      # Code généré de l'API Protobuf (src/api/genere, versionné) : refait par protoc-c 1.4.1 (la
+      # version vérifiée par make protobuf), il doit être identique à celui du dépôt.
+      - name: code généré de l'API Protobuf à jour
+        run: |
+          sudo apt-get install -y --no-install-recommends protobuf-c-compiler
+          make protobuf
+          git diff --exit-code -- src/api/genere
+      # test, asan et valgrind jouent aussi le service réel (tests/service.py : client NTRIP
+      # scripté, sans caster de référence) et caster-nats avec nats-server sur 127.0.0.1, en TLS
+      # (tests/caster_nats.py). nats.c est construit par outils/nats.sh (dépôt d'origine
+      # cloné par git, commit et empreinte SHA-256 du contenu vérifiés). Le banc complet contre le binaire de référence
+      # n'est pas joué ici (banc/README.md) ; le travail banc-charge rejoue les scénarios attendus
+      # contre ses transcriptions enregistrées (banc/oracle/).
+      - name: all, normes, test, asan, valgrind
+        run: make -j2 all normes test asan valgrind
+      # Comparateur de provenance (outils/provenance.md) : retrouve une copie renommée et
+      # n'écrit jamais un mot du code lu.
+      - name: comparateur de provenance (essai)
+        run: python3 -I outils/provenance-essai.py
+      # Le moteur WebAssembly (WAMR) ne doit pas rendre la pile du caster exécutable
+      # (docs/extensions/wasm-moteur.md § 5) : en-tête GNU_STACK présent, sans le droit E.
+      - name: pile non exécutable (readelf)
+        run: |
+          for b in build/caster build/caster-reprise build/test/caster build/asan/caster; do
+            readelf -lW "$b" | grep GNU_STACK
+            readelf -lW "$b" | awk '/GNU_STACK/ { t = 1; if ($7 ~ /E/) e = 1 } END { exit !(t && !e) }'
+          done
+      # Programme d'en face sous un autre utilisateur (SO_PEERCRED) : l'essai doit changer
+      # d'utilisateur, donc tourner en root ; sans root il le dit et saute ce seul cas.
+      - name: test_evt en root (pair étranger)
+        run: sudo ./build/test/test_evt
+      # Raspberry Pi : src/evt/prise.c prend SO_PEERCRED dans <asm/socket.h> (en-tête du noyau,
+      # propre à chaque architecture) ; compilé pour aarch64 avec les mêmes options.
+      - name: prise des événements pour aarch64
+        run: |
+          sudo apt-get install -y --no-install-recommends gcc-14-aarch64-linux-gnu libc6-dev-arm64-cross \
+            linux-libc-dev-arm64-cross
+          aarch64-linux-gnu-gcc-14 -std=c23 -Wall -Wextra -Wpedantic -Werror -Wshadow -Wconversion -Wvla \
+            -Wformat=2 -Wmissing-prototypes -Wstrict-prototypes -Wcast-qual -Wundef -O2 -Isrc \
+            -c src/evt/prise.c -o /dev/null
+
+  # Preuves en boîte noire de TLS, proxy amont, synchronisation, GELF, conversion RTCM, quotas et
+  # IPv6 (tests/preuves/CRITERES.md : critères et seuils gelés). Vert sur les variantes test, asan
+  # et sous valgrind ; puis rouge : chaque défaut provoqué doit faire échouer sa preuve sur le
+  # critère nommé. La preuve IPv6 n'est jamais sautée ici (sans IPv6 : échec).
+  preuves:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # libclang-rt-18-dev : sanitiseurs et libFuzzer (seulement « recommandé » par clang-18).
+      # lld-18 : éditeur de liens wasm-ld des modules WebAssembly d'essai (tests/wasm/, clang-18
+      # --target=wasm32) ; git et cmake : source et construction du moteur WAMR (outils/wamr.sh).
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 clang-18 libclang-rt-18-dev libssl-dev libjansson-dev libevent-dev libcrypt-dev libprotobuf-c-dev valgrind \
+            python3 cmake curl nats-server lld-18 openssl
+      - name: IPv6 de bouclage (::1) présent
+        run: python3 -c "import socket; s = socket.socket(socket.AF_INET6); s.bind(('::1', 0)); print('::1 :', s.getsockname())"
+      # Le moteur WebAssembly d'abord, seul : ses deux variantes partagent la même source clonée.
+      - name: caster (variantes test et asan)
+        run: |
+          make build/tiers/wamr-prod/libiwasm.a
+          make -j2 build/test/caster build/asan/caster
+      - name: preuves (vert, variante test)
+        run: make preuves
+      - name: preuves (vert, ASan + UBSan)
+        run: make preuves-asan
+      - name: preuves (vert, valgrind)
+        run: make preuves-valgrind
+      - name: preuves (rouge, défauts provoqués)
+        run: make preuves-rouge
+      - name: Sorties des preuves rouges (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: preuves
+          path: |
+            build/preuves/defauts/*/preuve.txt
+          if-no-files-found: ignore
+
+  banc-charge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # libclang-rt-18-dev : sanitiseurs et libFuzzer (seulement « recommandé » par clang-18).
+      # lld-18 : éditeur de liens wasm-ld des modules WebAssembly d'essai (tests/wasm/, clang-18
+      # --target=wasm32) ; git et cmake : source et construction du moteur WAMR (outils/wamr.sh).
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 clang-18 libclang-rt-18-dev libssl-dev libjansson-dev libevent-dev libcrypt-dev libprotobuf-c-dev valgrind \
+            python3 cmake curl nats-server lld-18
+      # Scénarios du banc qui doivent être identiques à la référence à l'étape en cours, contre ses
+      # transcriptions enregistrées (banc/oracle/, sans son binaire).
+      - name: banc (scénarios attendus, référence enregistrée)
+        run: make banc-reference
+      # Les mêmes scénarios contre les transcriptions figées de ce caster (banc/gel/) : tout
+      # changement de comportement doit refaire le gel (make banc-gel) dans la même PR. Joué
+      # même si l'étape d'avant échoue, pour voir les deux résultats.
+      - name: banc (scénarios attendus, transcriptions figées)
+        if: success() || failure()
+        run: make banc-attendus
+      - name: Sorties du banc (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: banc-attendus
+          path: |
+            build/banc-reference
+            build/banc-attendus
+          if-no-files-found: ignore
+      # Petit essai de charge (docs/banc-charge.md § 3) : 20 sources, 200 rovers NTRIP 1 et 2,
+      # NEAR et VBS, 20 s ; 0 perte, 0 erreur, latence p99 sous 250 ms.
+      - name: charge (petit essai)
+        run: make charge-ci
+      - name: Sorties de la charge (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: charge-ci
+          path: build/charge-ci
+          if-no-files-found: ignore
+
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # libclang-rt-18-dev : sanitiseurs et libFuzzer (seulement « recommandé » par clang-18).
+      # lld-18 : éditeur de liens wasm-ld des modules WebAssembly d'essai (tests/wasm/, clang-18
+      # --target=wasm32) ; git et cmake : source et construction du moteur WAMR (outils/wamr.sh).
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 clang-18 libclang-rt-18-dev libssl-dev libjansson-dev libevent-dev libcrypt-dev libprotobuf-c-dev valgrind \
+            python3 cmake curl nats-server lld-18
+      - name: fuzz
+        run: make fuzz FUZZ_SECONDS=30
+      - name: Artefacts du fuzzing (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: artefacts-fuzz
+          path: build/fuzz/artefacts
+          if-no-files-found: ignore
+
+  # Image Docker (docs/image.md) construite depuis ce dépôt seul, WAMR et nats.c téléchargés et
+  # vérifiés, puis essayée (tests/image.sh). Docker et readelf sont sur la machine de GitHub.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: image (construction et essai)
+        run: make image
+
+  analyse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # libclang-rt-18-dev : sanitiseurs et libFuzzer (seulement « recommandé » par clang-18).
+      # lld-18 : éditeur de liens wasm-ld des modules WebAssembly d'essai (tests/wasm/, clang-18
+      # --target=wasm32) ; git et cmake : source et construction du moteur WAMR (outils/wamr.sh).
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 clang-18 libclang-rt-18-dev libssl-dev libjansson-dev libevent-dev libcrypt-dev libprotobuf-c-dev valgrind \
+            python3 cmake curl nats-server lld-18
+      # Analyse statique (docs/analyse-statique.md). Versions de outils/analyse-versions.txt,
+      # celles de la liste attendue : paquets d'Ubuntu 24.04 (gcc-14, clang 18, cppcheck 2.13,
+      # binutils 2.42), ruff et flawfinder par pip (versions et empreintes fixées), shellcheck
+      # 0.11.0 (binaire publié, empreinte fixée). make analyse dit toute version différente.
+      # semgrep sauté (SEMGREP=0) : il télécharge ses règles à chaque fois.
+      - name: Outils d'analyse
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            clang-tools-18 clang-tidy-18 cppcheck binutils python3-venv xz-utils
+          python3 -m venv "$RUNNER_TEMP/analyse"
+          cat > "$RUNNER_TEMP/exigences.txt" << 'FIN'
+          ruff==0.16.9 --hash=sha256:a21713e629d3e5bdb2f5c2def1cc7f04f47fa8e1a7eb0571b4a28e1da64bc728
+          flawfinder==2.0.20 --hash=sha256:4388670f27574cc42fed6bdb3c2dee42d1c383404240f3f56c8c079cc3fee321
+          FIN
+          "$RUNNER_TEMP/analyse/bin/pip" install --no-deps --only-binary=:all: --require-hashes \
+            -r "$RUNNER_TEMP/exigences.txt"
+          curl -fsSL -o "$RUNNER_TEMP/shellcheck.tar.xz" \
+            https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  $RUNNER_TEMP/shellcheck.tar.xz" |
+            sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/analyse/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/shellcheck-v0.11.0" >> "$GITHUB_PATH"
+      - name: analyse
+        run: make analyse SEMGREP=0
+      - name: Sorties de l'analyse (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: analyse
+          path: |
+            build/analyse
+            !build/analyse/obj
+            !build/analyse/fonctions
+            !build/analyse/scan
+          if-no-files-found: ignore

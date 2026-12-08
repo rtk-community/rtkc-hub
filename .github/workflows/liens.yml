@@ -1,0 +1,35 @@
+# Liens internes de README.md et de docs/. Une page .md ne lance pas la CI Rust
+# (ci.yml ignore **.md) : ce flux court les vérifie quand même.
+name: Liens internes
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "**.md"
+      - "scripts/liens.py"
+      - ".github/workflows/liens.yml"
+  push:
+    branches: [main]
+    paths:
+      - "**.md"
+      - "scripts/liens.py"
+      - ".github/workflows/liens.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: liens-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  liens:
+    name: Fichiers et ancres
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Le contrôleur, puis le dépôt
+        run: python3 scripts/liens.py --essai && python3 scripts/liens.py

@@ -1,0 +1,28 @@
+# Oracle Rust de l'AC du hub et du certificat serveur 8443 (src/tls.c) : compile le VRAI module
+# du hub (crates/hub/src/tls.rs, inclus par #[path], sans le modifier) avec les mêmes versions de
+# rcgen, pem, ring, x509-parser et serde_json que le hub (Cargo.lock racine) ; le reste du hub
+# n'est pas construit. Espace de travail séparé : ne touche ni le Cargo.toml racine ni la CI.
+[package]
+name = "hub-tls-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "=1.0.104"
+rcgen = { version = "=0.14.10", features = ["pem", "x509-parser"] }
+ring = "=0.17.14"
+pem = "=4.0.0"
+x509-parser = { version = "=0.18.1", features = ["verify"] }
+time = "=0.3.55"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.157"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", features = ["fmt"] }
+
+[profile.release]
+debug = false
+codegen-units = 16

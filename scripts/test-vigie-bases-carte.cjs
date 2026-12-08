@@ -1,0 +1,377 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Essai de la page Vigie « Bases › Liste et carte » (bases.html) et de la carte de l'Accueil, dans
+// Chromium, avec un faux hub (scripts/vigie-bases-faux-hub.cjs : 1 502 bases muettes, dont 769 en
+// France, 6 d'entre elles outre-mer, en Guadeloupe et à La Réunion). Défauts vus par le propriétaire
+// le 20/12/2026 :
+//   1. cadre : zone France, la carte montre la France (métropole et Corse), pas l'Atlantique ; les bases
+//      d'outre-mer sont dites « hors de la carte » (français et anglais) et restent dans la liste ;
+//   2. zones : Monde › Europe › France, puis retour à Europe et à Monde : chaque niveau montre de nouveau
+//      ses bases et les zones du niveau en dessous ;
+//   3. lenteur : un filtre ne refait pas la carte ni ne rejoue l'entrée des panneaux (éléments gardés) ;
+//   4. relecture : données inchangées = aucun rendu ; onglet caché = aucune requête ; « mis à jour il y a » ;
+//   5. lisibilité : aucun texte de la page sous 13 px (valeurs : 14 px), contraste 4,5:1 au moins ;
+//   6. zoom : Ctrl + molette zoome la carte (viewBox) et pas la page ; molette seule : la page défile ;
+//      boutons « + » et « recadrer » ; les repères gardent leur taille à l'écran ;
+//   7. Accueil : la carte zoomée sur la France est cadrée sur la métropole (outre-mer dit sous la carte).
+// Usage : node scripts/test-vigie-bases-carte.cjs <dossier vigie> <dossier gen/vigie (pages.js)>
+//         [--captures <dossier> [--prefixe avant|apres]] (captures PNG, deviceScaleFactor 2)
+'use strict';
+const path = require('path');
+const fs = require('fs');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
+const OPTIONS_NAVIGATEUR = process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox'] } : {};
+const faux = require('./vigie-bases-faux-hub.cjs');
+
+const dir = path.resolve(process.argv[2] || 'c/rtkc-hub/vigie');
+const gen = process.argv[3] && !process.argv[3].startsWith('--') ? path.resolve(process.argv[3]) : null;
+const iCap = process.argv.indexOf('--captures');
+const captures = iCap > 0 ? path.resolve(process.argv[iCap + 1]) : null;
+if (captures) fs.mkdirSync(captures, { recursive: true });
+const iPre = process.argv.indexOf('--prefixe');
+const prefixe = iPre > 0 ? process.argv[iPre + 1] : 'apres';
+
+let echecs = 0, n = 0;
+const ok = (c, t) => { n++; if (!c) echecs++; console.log(`${c ? 'ok   ' : 'ÉCHEC'} ${t}`); };
+const MAIN = '[data-lang]:not([hidden]) main';
+
+(async () => {
+  let decalage = 0;
+  const srv = await faux.demarrer(dir, gen, { horloge: () => decalage });
+  const nav = await chromium.launch(OPTIONS_NAVIGATEUR);
+  const ouvrir = async (page, opts = {}) => {
+    const p = await nav.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: captures ? 2 : 1 });
+    p.on('pageerror', (e) => ok(false, `erreur JavaScript : ${e.message}`));
+    if (opts.horloge) await p.clock.install();
+    if (opts.en) await p.addInitScript(() => localStorage.setItem('rtkc.lang', 'en'));
+    await p.goto(`${srv.url}/vigie/${page}`);
+    return p;
+  };
+  const attendreCarte = (p) => p.waitForSelector(`${MAIN} svg[role=img]`);
+  const fil = (p) => p.evaluate((m) => document.querySelector(`${m} nav[aria-label]`).textContent.replace(/\s+/g, ' ').trim(), MAIN);
+  // Nombre de bases de la liste (à droite du titre « Liste des bases ») et zones proposées pour descendre.
+  const etatZone = (p) => p.evaluate((m) => {
+    const main = document.querySelector(m);
+    const liste = [...main.querySelectorAll('section.p')].find((s) => /^(Liste des bases|Bases list|List of bases)/.test(s.querySelector('h2').textContent));
+    const n = Number(liste.querySelector('h2 + span').textContent.replace(/\D/g, ''));
+    const g = main.querySelector('section.p [role=group][aria-label="Zone"]');
+    const zones = g ? [...g.querySelectorAll('a')].map((a) => a.firstChild.textContent.trim()) : [];
+    return { n, zones, fil: main.querySelector('nav[aria-label]').textContent.replace(/\s+/g, ' ').trim() };
+  }, MAIN);
+  const cliquer = async (p, quoi, texte) => {
+    await p.evaluate(([m, quoi, texte]) => {
+      const sel = quoi === 'fil' ? 'nav[aria-label] a' : 'section.p [role=group][aria-label="Zone"] a';
+      const a = [...document.querySelectorAll(`${m} ${sel}`)].find((x) => (x.firstChild ? x.firstChild.textContent : x.textContent).trim() === texte);
+      if (!a) throw new Error(`${quoi} « ${texte} » introuvable`);
+      a.click();
+    }, [MAIN, quoi, texte]);
+    await p.waitForTimeout(50);
+  };
+
+  const fra = srv.bases.filter((b) => b.pays.id === 'FRA');
+  const outremer = fra.filter((b) => b.region.id === 'FR-GUA' || b.region.id === 'FR-LRE');
+  const corse = fra.filter((b) => b.region.id === 'FR-COR');
+  const p = await ouvrir('bases.html');
+  try {
+    // ---------------------------------------------------------------- 1. cadre de la France
+    await attendreCarte(p);
+    ok((await fil(p)) === 'Monde › Europe › France', `zone d'office : Monde › Europe › France (${await fil(p)})`);
+    const carte = await p.evaluate((m) => {
+      const svg = document.querySelector(`${m} svg[role=img]`);
+      const pos = {};
+      svg.querySelectorAll('[tabindex]').forEach((el) => { const b = el.getBBox(); pos[el.getAttribute('aria-label').split(' · ')[0]] = [b.x + b.width / 2, b.y + b.height / 2]; });
+      return { vb: svg.getAttribute('viewBox').split(' ').map(Number), pos, hors: (document.querySelector(`${m} [data-hors]`) || {}).textContent || '' };
+    }, MAIN);
+    // Largeur du cadre en degrés, d'après la place des deux bases de France les plus à l'ouest et à l'est.
+    const dessinees = fra.filter((b) => carte.pos[b.mp]);
+    const metro = dessinees.filter((b) => b.lon > -10 && b.lon < 20);
+    const o = metro.reduce((a, b) => (b.lon < a.lon ? b : a)), e = metro.reduce((a, b) => (b.lon > a.lon ? b : a));
+    const degres = carte.vb[2] / ((carte.pos[e.mp][0] - carte.pos[o.mp][0]) / (e.lon - o.lon));
+    ok(degres > 10 && degres < 25, `cadre-france : la carte couvre ${degres.toFixed(1)}° de longitude (France métropolitaine et Corse : entre 10 et 25)`);
+    ok(carte.vb[3] / carte.vb[2] > 0.7, `cadre-france : carte en hauteur (${carte.vb[2]} × ${carte.vb[3]})`);
+    ok(outremer.every((b) => !carte.pos[b.mp]), `cadre-outremer : les ${outremer.length} bases de Guadeloupe et de La Réunion ne sont pas dessinées`);
+    ok(corse.every((b) => carte.pos[b.mp]), `cadre-corse : les ${corse.length} bases de Corse sont sur la carte`);
+    ok(dessinees.length === fra.length - outremer.length, `cadre : ${dessinees.length} repères en France (${fra.length} - ${outremer.length})`);
+    ok(carte.hors.includes(`Dont ${outremer.length} hors de la carte (outre-mer)`), `cadre-texte : « Dont ${outremer.length} hors de la carte (outre-mer) » (${carte.hors})`);
+    const z0 = await etatZone(p);
+    ok(z0.n === fra.length, `cadre-liste : les ${fra.length} bases de France restent dans la liste (${z0.n})`);
+    if (captures) {
+      await p.waitForTimeout(1200);
+      await p.screenshot({ path: path.join(captures, prefixe + '-bases-france-page.png'), fullPage: true });
+      await ((await p.$(`${MAIN} [data-zoom-cadre]`)) || (await p.$(`${MAIN} svg[role=img]`))).screenshot({ path: path.join(captures, prefixe + '-bases-france-carte.png') });
+    }
+
+    } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
+    try {
+    // ---------------------------------------------------------------- 5. lisibilité (tailles, contraste)
+    await p.waitForTimeout(1200); // fin des animations d'entrée
+    const lis = await p.evaluate((m) => {
+      const lire = (c) => {
+        let x = c.match(/^rgba?\(([^)]+)\)$/);
+        if (x) { const v = x[1].split(/[\s,/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v[3] === undefined ? 1 : v[3]]; }
+        x = c.match(/^color\(srgb ([^)]+)\)$/);
+        if (x) { const v = x[1].split(/[\s/]+/).filter(Boolean).map(Number); return [v[0] * 255, v[1] * 255, v[2] * 255, v[3] === undefined ? 1 : v[3]]; }
+        return null;
+      };
+      const sur = (h, b) => [h[0] * h[3] + b[0] * (1 - h[3]), h[1] * h[3] + b[1] * (1 - h[3]), h[2] * h[3] + b[2] * (1 - h[3]), 1];
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const fond = (el) => {
+        const pile = [];
+        for (let x = el; x && x.nodeType === 1; x = x.parentElement) { const c = lire(getComputedStyle(x).backgroundColor); if (c && c[3] > 0) pile.push(c); }
+        let b = lire(getComputedStyle(document.body).backgroundColor) || [11, 15, 20, 1];
+        if (b[3] < 1) b = sur(b, [11, 15, 20, 1]);
+        for (let i = pile.length - 1; i >= 0; i--) b = sur(pile[i], b);
+        return b;
+      };
+      const petits = [], faibles = [], valeurs = [];
+      let vus = 0, nonLus = 0;
+      const main = document.querySelector(m);
+      const w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) {
+        if (!t.nodeValue.trim()) continue;
+        const el = t.parentElement;
+        if (!el || !el.getClientRects().length || el.closest('[aria-hidden="true"]:not([data-zoom-x]), option, select, script, style')) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden') continue;
+        vus++;
+        const taille = parseFloat(cs.fontSize);
+        // Texte d'un SVG : taille à l'écran (le SVG est mis à l'échelle).
+        let ecran = taille;
+        if (el.closest('svg')) { const r = el.getBoundingClientRect(); ecran = r.height; }
+        if (ecran < 13 - 0.01) petits.push(`${t.nodeValue.trim().slice(0, 30)} (${ecran.toFixed(1)} px)`);
+        let op = 1;
+        for (let x = el; x && x.nodeType === 1; x = x.parentElement) op *= Number(getComputedStyle(x).opacity);
+        const c = lire(cs.color);
+        if (!c) { nonLus++; continue; }
+        const b = fond(el), f = sur([c[0], c[1], c[2], c[3] * op], b);
+        const l1 = lum(f), l2 = lum(b), r = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        if (r < 4.5) faibles.push(`${t.nodeValue.trim().slice(0, 30)} (${r.toFixed(2)}:1)`);
+      }
+      // Valeurs de la fiche de la base choisie (lignes clé-valeur) : 14 px au moins.
+      main.querySelectorAll('section.p div[style*="justify-content:space-between"][style*="align-items:baseline"] > span:last-child').forEach((s) => {
+        if (s.textContent.trim() && parseFloat(getComputedStyle(s).fontSize) < 14) valeurs.push(`${s.textContent.trim().slice(0, 30)} (${getComputedStyle(s).fontSize})`);
+      });
+      return { vus, nonLus, petits, faibles, valeurs };
+    }, MAIN);
+    ok(lis.vus > 100, `lisibilité : ${lis.vus} textes regardés (${lis.nonLus} couleurs non lues)`);
+    ok(!lis.petits.length, `lisibilité-taille : aucun texte sous 13 px${lis.petits.length ? ` — ${lis.petits.length} : ${lis.petits.slice(0, 6).join(' ; ')}` : ''}`);
+    ok(!lis.valeurs.length, `lisibilité-valeurs : valeurs de la fiche à 14 px au moins${lis.valeurs.length ? ` — ${lis.valeurs.slice(0, 4).join(' ; ')}` : ''}`);
+    ok(!lis.faibles.length, `lisibilité-contraste : 4,5:1 au moins partout${lis.faibles.length ? ` — ${lis.faibles.length} : ${lis.faibles.slice(0, 6).join(' ; ')}` : ''}`);
+    const etiq = await p.evaluate((m) => {
+      const s = document.querySelector(`${m} [data-zoom-cadre] [data-zoom-x]`) || [...document.querySelectorAll(`${m} svg[role=img] text`)].pop();
+      return s ? s.getBoundingClientRect().height : 0;
+    }, MAIN);
+    ok(etiq >= 16, `lisibilité-étiquette : nom de la base choisie lisible sur la carte (${etiq.toFixed(1)} px de haut)`);
+
+    } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
+    try {
+    // ---------------------------------------------------------------- 3. un filtre garde la carte et les panneaux
+    const avantFiltre = await p.evaluate((m) => { window.__svg = document.querySelector(`${m} svg[role=img]`); window.__sections = [...document.querySelectorAll(`${m} section.p`)]; return window.__sections.length; }, MAIN);
+    const t0 = Date.now();
+    await p.evaluate((m) => [...document.querySelectorAll(`${m} section.p [role=group] a`)].find((a) => /^Muettes/.test(a.textContent.trim())).click(), MAIN);
+    const duree = Date.now() - t0;
+    const apres = await p.evaluate((m) => {
+      const s = [...document.querySelectorAll(`${m} section.p`)];
+      return { carte: document.querySelector(`${m} svg[role=img]`) === window.__svg, gardes: s.filter((x) => window.__sections.includes(x)).length, n: s.length,
+        rejouees: s.filter((x) => x.getAnimations().some((a) => a.playState === 'running')).length };
+    }, MAIN);
+    ok(apres.carte, 'filtre : la carte n\'est pas redessinée (même élément SVG)');
+    ok(apres.gardes === avantFiltre && apres.rejouees === 0, `filtre : panneaux gardés (${apres.gardes}/${avantFiltre}), aucune entrée rejouée (${apres.rejouees})`);
+    ok(duree < 1500, `filtre : ${duree} ms (borne 1 500 ms)`);
+    const nSvg = await p.evaluate((m) => document.querySelector(`${m} svg[role=img]`).querySelectorAll('*').length, MAIN);
+    ok(nSvg < 2 * fra.length, `carte : ${nSvg} éléments SVG en France (borne ${2 * fra.length})`);
+    await p.evaluate((m) => [...document.querySelectorAll(`${m} section.p [role=group] a`)].find((a) => /^Toutes/.test(a.textContent.trim())).click(), MAIN);
+
+    } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
+    try {
+    // ---------------------------------------------------------------- 6. zoom
+    await p.evaluate((m) => { document.querySelector(`${m} svg[role=img]`).scrollIntoView({ block: 'start' }); window.scrollBy(0, -60); }, MAIN);
+    const bb = await (await p.$(`${MAIN} svg[role=img]`)).boundingBox();
+    const vb = () => p.evaluate((m) => document.querySelector(`${m} svg[role=img]`).getAttribute('viewBox'), MAIN);
+    const repere = () => p.evaluate((m) => document.querySelector(`${m} svg[role=img] [tabindex]`).getBoundingClientRect().width, MAIN);
+    const vb0 = await vb(), taille0 = await repere(), y0 = await p.evaluate(() => window.scrollY);
+    await p.evaluate(() => { window.__wheel = []; window.addEventListener('wheel', (e) => window.__wheel.push(e.defaultPrevented)); });
+    await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    await p.keyboard.down('Control');
+    await p.mouse.wheel(0, -400);
+    await p.keyboard.up('Control');
+    await p.waitForTimeout(100);
+    const vb1 = await vb(), taille1 = await repere();
+    const w = await p.evaluate(() => window.__wheel);
+    ok(vb1 !== vb0 && Number(vb1.split(' ')[2]) < Number(vb0.split(' ')[2]), `zoom : Ctrl + molette zoome la carte (viewBox ${vb0} → ${vb1})`);
+    ok(w.length > 0 && w.every(Boolean), 'zoom : Ctrl + molette sur la carte ne zoome pas la page (événement retenu)');
+    ok(Math.abs(taille1 - taille0) / taille0 < 0.2, `zoom : les repères gardent leur taille à l'écran (${taille0.toFixed(1)} → ${taille1.toFixed(1)} px)`);
+    await p.mouse.wheel(0, 300);
+    await p.waitForTimeout(200);
+    ok((await vb()) === vb1, 'zoom : la molette seule ne change pas la carte');
+    ok((await p.evaluate(() => window.scrollY)) > y0, 'zoom : la molette seule fait défiler la page');
+    // Glisser déplace la carte zoomée, sans choisir de base.
+    const bb2 = await (await p.$(`${MAIN} svg[role=img]`)).boundingBox();
+    const choisie0 = await p.evaluate((m) => document.querySelector(`${m} [data-zoom-x]`) && document.querySelector(`${m} [data-zoom-x]`).textContent, MAIN);
+    await p.mouse.move(bb2.x + bb2.width / 2, bb2.y + bb2.height / 2);
+    await p.mouse.down(); await p.mouse.move(bb2.x + bb2.width / 2 + 120, bb2.y + bb2.height / 2 + 40, { steps: 6 }); await p.mouse.up();
+    const vb2 = await vb();
+    ok(vb2 !== vb1 && Number(vb2.split(' ')[0]) < Number(vb1.split(' ')[0]), `zoom : glisser déplace la carte (${vb1} → ${vb2})`);
+    ok((await p.evaluate((m) => document.querySelector(`${m} [data-zoom-x]`) && document.querySelector(`${m} [data-zoom-x]`).textContent, MAIN)) === choisie0, 'zoom : un glissé ne choisit pas de base');
+    await p.evaluate((m) => document.querySelector(`${m} [data-zoom-action="recadrer"]`).click(), MAIN);
+    ok((await vb()) === vb0, 'zoom : « Recadrer la carte » remet le cadre entier');
+    await p.focus(`${MAIN} [data-zoom-action="plus"]`);
+    await p.keyboard.press('Enter');
+    ok((await vb()) !== vb0, 'zoom : « Zoomer » au clavier (Entrée)');
+    await p.evaluate((m) => document.querySelector(`${m} [data-zoom-action="recadrer"]`).click(), MAIN);
+
+    } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
+    try {
+    // ---------------------------------------------------------------- 2. Monde › Europe › France et retour
+    const europe = srv.bases.filter((b) => ['FRA', 'DEU', 'ESP', 'BEL', 'CHE', 'HUN', 'GBR'].includes(b.pays.id)).length;
+    const pasEurope = ['Allemagne', 'Belgique', 'Espagne', 'France', 'Hongrie', 'Royaume-Uni', 'Suisse'];
+    const continents = ['Afrique', 'Amérique du Nord', 'Asie', 'Europe', 'Océanie'];
+    const regionsFr = [...new Set(fra.map((b) => b.region.name))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const attendu = (z, fil2, nb, zones, t) => ok(z.fil === fil2 && z.n === nb && JSON.stringify(z.zones) === JSON.stringify(zones),
+      `${t} : ${fil2}, ${nb} bases, zones ${zones.join(', ')} (vu : ${z.fil}, ${z.n}, ${z.zones.join(', ')})`);
+    await cliquer(p, 'fil', 'Monde');
+    attendu(await etatZone(p), 'Monde', srv.bases.length, continents, 'zones-monde');
+    await cliquer(p, 'zone', 'Europe');
+    attendu(await etatZone(p), 'Monde › Europe', europe, pasEurope, 'zones-europe');
+    await cliquer(p, 'zone', 'France');
+    attendu(await etatZone(p), 'Monde › Europe › France', fra.length, regionsFr, 'zones-france');
+    await cliquer(p, 'fil', 'Europe');
+    attendu(await etatZone(p), 'Monde › Europe', europe, pasEurope, 'zones-retour-europe');
+    if (captures) { await p.waitForTimeout(1200); await p.screenshot({ path: path.join(captures, prefixe + '-bases-europe-page.png'), fullPage: true }); }
+    const horsEurope = await p.evaluate((m) => (document.querySelector(`${m} [data-hors]`) || {}).textContent || '', MAIN);
+    ok(horsEurope.includes(`Dont ${outremer.length} hors de la carte`), `zones-retour-europe : l'outre-mer dit hors de la carte (${horsEurope})`);
+    await cliquer(p, 'fil', 'Monde');
+    attendu(await etatZone(p), 'Monde', srv.bases.length, continents, 'zones-retour-monde');
+    const marquesMonde = await p.evaluate((m) => document.querySelectorAll(`${m} svg[role=img] [tabindex]`).length, MAIN);
+    ok(marquesMonde === srv.bases.length, `zones-retour-monde : toutes les bases sur la carte (${marquesMonde})`);
+    if (captures) { await p.waitForTimeout(1200); await p.screenshot({ path: path.join(captures, prefixe + '-bases-monde-page.png'), fullPage: true }); }
+
+    // Anglais (langue choisie dans « Affichage », gardée sur l'appareil) : le même texte « hors de la carte ».
+    const en = await ouvrir('bases.html', { en: true });
+    await attendreCarte(en);
+    const horsEn = await en.evaluate((m) => (document.querySelector(`${m} [data-hors]`) || {}).textContent || '', MAIN);
+    ok(horsEn.includes(`Including ${outremer.length} off the map (overseas)`), `cadre-texte-en : « Including ${outremer.length} off the map (overseas) » (${horsEn})`);
+    await en.close();
+
+    } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
+    try {
+    // ---------------------------------------------------------------- 4. relecture périodique
+    const q = await ouvrir('bases.html', { horloge: true });
+    await q.clock.runFor(2000);
+    await attendreCarte(q);
+    await q.clock.runFor(2000);
+    const lu = await q.evaluate(() => (document.querySelector('[data-lang]:not([hidden]) [data-lu]') || {}).textContent || '');
+    ok(/mis à jour/.test(lu), `relecture : « mis à jour … » dans l'en-tête (${lu.trim()})`);
+    const r0 = await q.evaluate(() => Vigie.rendus.faits), req0 = srv.etat.parChemin['/api/v1/bases'] || 0;
+    await q.evaluate((m) => { window.__mut = 0; new MutationObserver((l) => { window.__mut += l.length; }).observe(document.querySelector(m), { subtree: true, childList: true, attributes: true, characterData: true }); }, MAIN);
+    await q.clock.runFor(120000);
+    const r1 = await q.evaluate(() => Vigie.rendus.faits), req1 = srv.etat.parChemin['/api/v1/bases'] || 0, mut = await q.evaluate(() => window.__mut);
+    ok(req1 - req0 >= 1 && req1 - req0 <= 2, `relecture : ${req1 - req0} lectures en 2 minutes (une par minute au plus)`);
+    ok(r1 === r0 && mut === 0, `relecture : données inchangées, aucun rendu (${r1 - r0}) ni changement de la page (${mut})`);
+    // Données changées (les bases muettes le sont depuis plus longtemps) : rendu partiel, carte gardée.
+    await q.evaluate((m) => { window.__svg = document.querySelector(`${m} svg[role=img]`); window.__sections = [...document.querySelectorAll(`${m} section.p`)]; }, MAIN);
+    decalage = 7 * 86400;
+    await q.clock.runFor(61000);
+    // La minuterie a lancé la relecture ; sa réponse arrive en temps réel, parfois après runFor sur une
+    // machine chargée (CI) : on l'attend (5 s au plus, horloge de Node, pas celle de la page).
+    for (let i = 0; i < 50 && (await q.evaluate(() => Vigie.rendus.faits)) === r1; i++) { await new Promise((ok_) => setTimeout(ok_, 100)); }
+    const ch = await q.evaluate((m) => ({ rendus: Vigie.rendus.faits, carte: document.querySelector(`${m} svg[role=img]`) === window.__svg,
+      gardes: [...document.querySelectorAll(`${m} section.p`)].filter((x) => window.__sections.includes(x)).length, n: window.__sections.length }), MAIN);
+    ok(ch.rendus === r1 + 1 && ch.carte && ch.gardes === ch.n, `relecture : données changées, un rendu partiel (${ch.rendus - r1} rendu, carte ${ch.carte ? 'gardée' : 'remplacée'}, ${ch.gardes}/${ch.n} panneaux gardés)`);
+    decalage = 0;
+    // Onglet caché : aucune requête ; de retour : relecture tout de suite.
+    await q.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+    const req2 = srv.etat.requetes;
+    await q.clock.runFor(180000);
+    ok(srv.etat.requetes === req2, `relecture : onglet caché, aucune requête en 3 minutes (${srv.etat.requetes - req2})`);
+    await q.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+    await q.clock.runFor(500);
+    await q.waitForTimeout(300);
+    ok(srv.etat.requetes > req2, 'relecture : onglet de nouveau affiché, relu tout de suite');
+    await q.close();
+
+    } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
+    try {
+    // ---------------------------------------------------------------- 7. Accueil, carte zoomée sur la France
+    const a = await ouvrir('accueil.html');
+    await a.waitForSelector(`${MAIN} section.p nav a`);
+    await a.evaluate((m) => { const l = [...document.querySelectorAll(`${m} section.p nav a`)].find((x) => x.textContent.trim() === 'France'); l.click(); }, MAIN);
+    await a.waitForTimeout(200);
+    if (captures) { await a.waitForTimeout(1200); await ((await a.$(`${MAIN} [data-zoom-cadre]`)) || (await a.$(`${MAIN} section.p nav + svg`))).screenshot({ path: path.join(captures, prefixe + '-accueil-france-carte.png') }); }
+    const ac = await a.evaluate((m) => {
+      const svg = [...document.querySelectorAll(`${m} svg[data-zoom]`)][0];
+      return svg ? { vb: svg.getAttribute('viewBox').split(' ').map(Number), aria: svg.getAttribute('aria-label'), hors: (document.querySelector(`${m} [data-hors]`) || {}).textContent || '' } : null;
+    }, MAIN);
+    // Cadre de l'Accueil : 8° de large au moins, aux proportions de la carte ; sur la métropole, environ 12 à 25°.
+    ok(ac && ac.vb[3] / ac.vb[2] > 0.3, `accueil-cadre : carte de la France zoomable (${ac ? ac.vb.join(' ') : 'absente'})`);
+    ok(ac && ac.hors.includes(`Dont ${outremer.length} bases hors de la carte (outre-mer)`), `accueil-cadre : outre-mer dit sous la carte (${ac ? ac.hors : ''})`);
+    const acPos = await a.evaluate((m) => {
+      const svg = document.querySelector(`${m} svg[data-zoom]`) || document.querySelector(`${m} section.p nav + svg`), r = svg.viewBox.baseVal, pos = {};
+      svg.querySelectorAll('[data-groupe], [data-base]').forEach((g) => { const b = g.getBBox(); pos[g.getAttribute('data-groupe') || g.getAttribute('data-base')] = [b.x + b.width / 2, b.y + b.height / 2]; });
+      return { w: r.width, h: r.height, pos };
+    }, MAIN);
+    const dehors = Object.values(acPos.pos).filter(([x, y]) => x < 0 || y < 0 || x > acPos.w || y > acPos.h).length;
+    ok(Object.keys(acPos.pos).length > 0 && dehors === 0, `accueil-cadre : ${Object.keys(acPos.pos).length} groupes sur la carte, ${dehors} hors du cadre`);
+    // Étiquettes des groupes (texte de 13) : aucune ne chevauche une autre (avant : quatre régions l'une sur l'autre).
+    const chev = await a.evaluate((m) => {
+      const r = [...document.querySelectorAll(`${m} svg[role=img] text[font-size="13"]`)].map((x) => x.getBoundingClientRect());
+      let n = 0;
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right && r[j].left < r[i].right && r[i].top < r[j].bottom && r[j].top < r[i].bottom) n++;
+      return { n, t: r.length };
+    }, MAIN);
+    ok(chev.t > 0 && chev.n === 0, `accueil-étiquettes : ${chev.t} étiquettes, ${chev.n} chevauchement(s)`);
+    await a.close();
+    } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
+    try {
+    // ---------------------------------------------------------------- 8. Accueil : les clics de la souris répondent
+    // Vrais clics de souris (pas el.click()) : rond du monde, groupe, liste « Bases par zone » (Europe puis
+    // Hongrie), base une à une. Chaque clic doit changer la carte en moins de 1 s.
+    const a = await ouvrir('accueil.html');
+    await a.waitForSelector(`${MAIN} section.p nav a`);
+    const etat = () => a.evaluate((m) => {
+      const s = [...document.querySelectorAll(`${m} .g > section.p`)].find((x) => x.querySelector('nav a'));
+      return { nav: [...s.querySelectorAll('nav a')].filter((x) => x.getAttribute('aria-current')).map((x) => x.textContent.trim()).join('|'),
+        fil: [...s.querySelectorAll('nav a')].map((x) => x.textContent.trim()).join('|'), url: location.pathname + location.hash };
+    }, MAIN);
+    const clicSur = async (h) => { await h.scrollIntoViewIfNeeded(); const bx = await h.boundingBox(); const t0 = Date.now(); await a.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2); return t0; };
+    const attendre = async (t0, pred) => { for (;;) { const e = await etat(); if (pred(e)) return { e, ms: Date.now() - t0 }; if (Date.now() - t0 > 4000) return { e, ms: Infinity }; await a.waitForTimeout(50); } };
+    const lienZone = (re) => a.evaluateHandle(([m, src]) => {
+      const r = new RegExp(src); const s = [...document.querySelectorAll(`${m} .g > section.p`)].find((x) => /Bases par zone|Bases by area|Bases by zone/.test((x.querySelector('h2') || {}).textContent || ''));
+      return s ? [...s.querySelectorAll('a')].find((x) => r.test(x.textContent)) || null : null;
+    }, [MAIN, re.source]);
+    // Rond de l'Europe sur la carte du monde → la carte passe à l'Europe et la liste l'ouvre.
+    const rondEurope = await a.evaluateHandle((m) => [...document.querySelectorAll(`${m} svg[role=img] g.mk`)].find((g) => /Europe/.test(g.textContent) && g.querySelector('circle[style="fill:var(--p);stroke:var(--ok)"]')) || null, MAIN);
+    let r = rondEurope.asElement() ? await attendre(await clicSur(rondEurope.asElement()), (e) => e.nav === 'Europe') : { e: await etat(), ms: Infinity };
+    ok(r.ms < 1000, `accueil-clic : rond « Europe » de la carte du monde → ${r.e.nav} (${r.ms} ms)`);
+    // Liste « Bases par zone » : Hongrie, puis Europe (déjà ouverte : la referme et revient au monde).
+    let h = await lienZone(/Hongrie|Hungary/);
+    r = h.asElement() ? await attendre(await clicSur(h.asElement()), (e) => /Hongrie|Hungary/.test(e.nav)) : { e: await etat(), ms: Infinity };
+    ok(r.ms < 1000, `accueil-clic : « Hongrie » dans Bases par zone → ${r.e.nav} (${r.ms} ms)`);
+    h = await lienZone(/Europe/);
+    r = h.asElement() ? await attendre(await clicSur(h.asElement()), (e) => e.nav === 'Monde') : { e: await etat(), ms: Infinity };
+    ok(r.ms < 1000, `accueil-clic : « Europe » dans Bases par zone (ouverte) → ${r.e.nav} (${r.ms} ms)`);
+    h = await lienZone(/Europe/);
+    r = h.asElement() ? await attendre(await clicSur(h.asElement()), (e) => e.nav === 'Europe') : { e: await etat(), ms: Infinity };
+    ok(r.ms < 1000, `accueil-clic : « Europe » dans Bases par zone (fermée) → ${r.e.nav} (${r.ms} ms)`);
+    // Groupe d'un pays sur la carte de l'Europe → ce pays.
+    const g0 = await a.$(`${MAIN} svg[role=img] [data-groupe]`);
+    r = g0 ? await attendre(await clicSur(g0), (e) => e.nav !== 'Europe') : { e: await etat(), ms: Infinity };
+    ok(r.ms < 1000, `accueil-clic : groupe de la carte de l'Europe → ${r.e.nav} (${r.ms} ms)`);
+    // « Bases une à une », puis une base : un clic ouvre sa fiche.
+    const une = await a.evaluateHandle((m) => [...document.querySelectorAll(`${m} section.p nav a`)].find((x) => /une à une|one by one/.test(x.textContent)) || null, MAIN);
+    if (une.asElement()) { await clicSur(une.asElement()); await a.waitForTimeout(600); }
+    const b0 = await a.$(`${MAIN} svg[role=img] [data-base]`);
+    if (b0) { await clicSur(b0); await a.waitForTimeout(800); }
+    const u = await a.evaluate(() => location.pathname + location.hash);
+    ok(!!b0 && /base\.html#/.test(u), `accueil-clic : base de la carte → ${u}`);
+    await a.close();
+  } catch (e) {
+    ok(false, `essai interrompu : ${e.message}`);
+  } finally {
+    await nav.close();
+    await srv.fermer();
+  }
+  console.log(`${n - echecs}/${n} vérifications passées`);
+  process.exit(echecs ? 1 : 0);
+})();

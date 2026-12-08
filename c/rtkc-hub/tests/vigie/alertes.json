@@ -1,0 +1,638 @@
+{
+ "page": "alertes.html",
+ "maquette": "alertes.html",
+ "telephone": "telephone-alertes.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "local": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/alerts?open=true&limit=2000": [
+   {
+    "id": 101,
+    "key": "base:silent:BRSL",
+    "level": "critical",
+    "source": "watch",
+    "mountpoint": "BRSL",
+    "message": "depuis 03:12",
+    "data": null,
+    "opened_at": "2026-12-06T02:12:00Z",
+    "resolved_at": null,
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 102,
+    "key": "base:silent:CTRG",
+    "level": "critical",
+    "source": "watch",
+    "mountpoint": "CTRG",
+    "message": "depuis hier 22:40",
+    "data": null,
+    "opened_at": "2026-12-05T21:40:00Z",
+    "resolved_at": null,
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 103,
+    "key": "qc:position:HTPL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "HTPL",
+    "message": "41 cm",
+    "data": null,
+    "opened_at": "2026-12-06T07:50:00Z",
+    "resolved_at": null,
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 104,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "1,9 s",
+    "data": null,
+    "opened_at": "2026-12-06T08:05:00Z",
+    "resolved_at": null,
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 105,
+    "key": "server:disk",
+    "level": "warning",
+    "source": "server",
+    "mountpoint": null,
+    "message": "Disque à 81 %",
+    "data": null,
+    "opened_at": "2026-12-06T06:00:00Z",
+    "resolved_at": null,
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 106,
+    "key": "qc:crc:LMRN",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "LMRN",
+    "message": "12 erreurs par heure",
+    "data": null,
+    "opened_at": "2026-12-05T09:29:00Z",
+    "resolved_at": null,
+    "acked_at": "2026-12-05T10:29:00Z",
+    "acked_by": "Camille"
+   },
+   {
+    "id": 107,
+    "key": "base:silent:VLRS",
+    "level": "critical",
+    "source": "watch",
+    "mountpoint": "VLRS",
+    "message": "depuis le 4 déc.",
+    "data": null,
+    "opened_at": "2026-12-04T09:29:00Z",
+    "resolved_at": null,
+    "acked_at": "2026-12-04T11:29:00Z",
+    "acked_by": "Camille"
+   }
+  ],
+  "/api/v1/alerts?open=false&limit=500": [
+   {
+    "id": 200,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-06T05:29:00Z",
+    "resolved_at": "2026-12-06T05:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 201,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-06T00:29:00Z",
+    "resolved_at": "2026-12-06T00:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 202,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-05T19:29:00Z",
+    "resolved_at": "2026-12-05T19:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 203,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-05T14:29:00Z",
+    "resolved_at": "2026-12-05T14:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 204,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-05T09:29:00Z",
+    "resolved_at": "2026-12-05T09:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 205,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-05T04:29:00Z",
+    "resolved_at": "2026-12-05T04:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 206,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-04T23:29:00Z",
+    "resolved_at": "2026-12-04T23:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 207,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-04T18:29:00Z",
+    "resolved_at": "2026-12-04T18:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 208,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-04T13:29:00Z",
+    "resolved_at": "2026-12-04T13:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 209,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-04T08:29:00Z",
+    "resolved_at": "2026-12-04T08:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 210,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-04T03:29:00Z",
+    "resolved_at": "2026-12-04T03:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 211,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-03T22:29:00Z",
+    "resolved_at": "2026-12-03T22:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 212,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-03T17:29:00Z",
+    "resolved_at": "2026-12-03T17:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 213,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-03T12:29:00Z",
+    "resolved_at": "2026-12-03T12:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 214,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-03T07:29:00Z",
+    "resolved_at": "2026-12-03T07:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 215,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-03T02:29:00Z",
+    "resolved_at": "2026-12-03T02:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 216,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-02T21:29:00Z",
+    "resolved_at": "2026-12-02T21:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 217,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-02T16:29:00Z",
+    "resolved_at": "2026-12-02T16:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 218,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-02T11:29:00Z",
+    "resolved_at": "2026-12-02T11:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 219,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-02T06:29:00Z",
+    "resolved_at": "2026-12-02T06:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 220,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-02T01:29:00Z",
+    "resolved_at": "2026-12-02T01:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 221,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-01T20:29:00Z",
+    "resolved_at": "2026-12-01T20:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 222,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-01T15:29:00Z",
+    "resolved_at": "2026-12-01T15:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 223,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-01T10:29:00Z",
+    "resolved_at": "2026-12-01T10:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 224,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-01T05:29:00Z",
+    "resolved_at": "2026-12-01T05:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 225,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-12-01T00:29:00Z",
+    "resolved_at": "2026-12-01T00:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 226,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-11-30T19:29:00Z",
+    "resolved_at": "2026-11-30T19:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 227,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-11-30T14:29:00Z",
+    "resolved_at": "2026-11-30T14:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 228,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-11-30T09:29:00Z",
+    "resolved_at": "2026-11-30T09:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 229,
+    "key": "qc:latency:PRDV",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "PRDV",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-11-30T04:29:00Z",
+    "resolved_at": "2026-11-30T04:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   },
+   {
+    "id": 230,
+    "key": "base:silent:BRSL",
+    "level": "warning",
+    "source": "qc",
+    "mountpoint": "BRSL",
+    "message": "latence revenue à la normale",
+    "data": null,
+    "opened_at": "2026-11-29T23:29:00Z",
+    "resolved_at": "2026-11-29T23:49:00Z",
+    "acked_at": null,
+    "acked_by": null
+   }
+  ],
+  "/api/v1/bases?limit=2000": {
+   "total": 6,
+   "items": [
+    {
+     "mountpoint": "BRSL",
+     "origin": "local",
+     "state": "active",
+     "owner_id": 3,
+     "identifier": "Les Bruyères",
+     "country": "FRA"
+    },
+    {
+     "mountpoint": "CTRG",
+     "origin": "local",
+     "state": "active",
+     "owner_id": 3,
+     "identifier": "Côte-Rouge",
+     "country": "FRA"
+    },
+    {
+     "mountpoint": "HTPL",
+     "origin": "local",
+     "state": "active",
+     "owner_id": 3,
+     "identifier": "Haut-Plateau",
+     "country": "FRA"
+    },
+    {
+     "mountpoint": "PRDV",
+     "origin": "local",
+     "state": "active",
+     "owner_id": 3,
+     "identifier": "Pré-du-Val",
+     "country": "FRA"
+    },
+    {
+     "mountpoint": "LMRN",
+     "origin": "local",
+     "state": "active",
+     "owner_id": 3,
+     "identifier": "La Marne",
+     "country": "FRA"
+    },
+    {
+     "mountpoint": "VLRS",
+     "origin": "local",
+     "state": "active",
+     "owner_id": 3,
+     "identifier": "Valrose",
+     "country": "FRA"
+    }
+   ]
+  },
+  "/api/v1/me/channels": {
+   "email": "alertes@reseau-bocage.example",
+   "telegram_chat_id": "groupe « Opérateurs »",
+   "webhook_url": null,
+   "telegram_available": true,
+   "email_available": true
+  },
+  "/api/v1/alert-deliveries": [
+   {
+    "alert_id": 101,
+    "channel": "email",
+    "owner": false,
+    "resolution": false,
+    "ok": true,
+    "at": "2026-12-05T08:00:00Z"
+   },
+   {
+    "alert_id": 101,
+    "channel": "telegram",
+    "owner": false,
+    "resolution": false,
+    "ok": true,
+    "at": "2026-12-05T08:00:00Z"
+   },
+   {
+    "alert_id": 102,
+    "channel": "email",
+    "owner": false,
+    "resolution": false,
+    "ok": true,
+    "at": "2026-12-05T08:00:00Z"
+   },
+   {
+    "alert_id": 103,
+    "channel": "email",
+    "owner": false,
+    "resolution": false,
+    "ok": true,
+    "at": "2026-12-05T08:00:00Z"
+   },
+   {
+    "alert_id": 105,
+    "channel": "email",
+    "owner": false,
+    "resolution": false,
+    "ok": true,
+    "at": "2026-12-05T08:00:00Z"
+   }
+  ]
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "since 03:12": "depuis 03:12",
+  "since yesterday 22:40": "depuis hier 22:40",
+  "1.9 s": "1,9 s",
+  "Disk at 81 %": "Disque à 81 %",
+  "“Operators” group": "groupe « Opérateurs »"
+ }
+}

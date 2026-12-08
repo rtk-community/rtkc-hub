@@ -1,0 +1,17 @@
+# Configuration écrite par tests/local/probe-caster-proxy.py (dépôt principal), variante « 0011 ».
+listen:
+  - port: 22103
+    ip: 127.0.0.1
+    proxy_protocol: true
+    no_adm: true
+  - port: 22104
+    ip: 127.0.0.1
+trusted_http_ip_header: X-Forwarded-For
+trusted_http_proxy: ["127.0.0.1/32"]
+host_auth_file: /tmp/sonde/host.auth
+blocklist_file: /tmp/sonde/blocklist
+source_auth_file: /tmp/sonde/source.auth
+sourcetable_file: /tmp/sonde/sourcetable
+access_log: /tmp/sonde/access.log
+log: /tmp/sonde/caster.log
+log_level: INFO

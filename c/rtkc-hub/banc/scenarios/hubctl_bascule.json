@@ -1,0 +1,423 @@
+{
+ "description": "hubctl failover (failover_control.rs, local_control.rs, redundancy.rs) : commandes validées envoyées au faux contrôleur de bascule de chaque hub (demandes reçues comparées), réponse écrite comme serde_json::to_string_pretty, chaque refus du transport (muet, illisible, trop grand, deux lignes, ok absent, chemins refusés) avec le message du Rust ; lecture d'un u64 (u64::from_str) ; failover-status et failover status sans contrôleur : rapport local (FAILOVER_STATUS_FILE) remis en forme dans l'ordre des champs de Status.",
+ "routes": [],
+ "controle": {
+  "bascule": {
+   "status": {
+    "ok": true,
+    "role": "active",
+    "generation": 7,
+    "replication_lag_seconds": 0.25,
+    "detail": {
+     "b": 1,
+     "a": [
+      true,
+      null,
+      "x"
+     ]
+    }
+   },
+   "promote": {
+    "ok": false,
+    "reason": "generation mismatch"
+   },
+   "rejoin": {
+    "brut": "{\"ok\":true}\n{\"ok\":true}\n"
+   }
+  }
+ },
+ "_masques": "age_seconds : secondes écoulées depuis observed_unix_ms, lues à l'instant où chaque hubctl tourne (une seconde d'écart possible).",
+ "requetes": [
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 0,
+   "nom": "status : réponse du contrôleur écrite « pretty », clés triées"
+  },
+  {
+   "commande": [
+    "failover",
+    "promote",
+    "5"
+   ],
+   "code": 1,
+   "nom": "promote : refusé par le contrôleur (ok: false)"
+  },
+  {
+   "commande": [
+    "failover",
+    "rejoin",
+    "+18446744073709551615"
+   ],
+   "code": 1,
+   "nom": "rejoin : u64 maximal avec « + » (corps envoyé comparé), réponse de deux lignes"
+  },
+  {
+   "commande": [
+    "failover",
+    "promote",
+    "18446744073709551616"
+   ],
+   "code": 1,
+   "nom": "promote : u64 dépassé"
+  },
+  {
+   "commande": [
+    "failover",
+    "promote",
+    "-1"
+   ],
+   "code": 1,
+   "nom": "promote : négatif"
+  },
+  {
+   "commande": [
+    "failover",
+    "promote",
+    "+"
+   ],
+   "code": 1,
+   "nom": "promote : « + » seul"
+  },
+  {
+   "commande": [
+    "failover",
+    "promote",
+    ""
+   ],
+   "code": 1,
+   "nom": "promote : vide"
+  },
+  {
+   "commande": [
+    "failover",
+    "promote",
+    " 5"
+   ],
+   "code": 1,
+   "nom": "promote : espace"
+  },
+  {
+   "commande": [
+    "failover",
+    "promote",
+    "0005"
+   ],
+   "code": 1,
+   "nom": "promote : zéros en tête admis (réponse refusée)"
+  },
+  {
+   "commande": [
+    "failover",
+    "promote"
+   ],
+   "code": 1,
+   "nom": "promote sans génération : usage de failover"
+  },
+  {
+   "commande": [
+    "failover"
+   ],
+   "code": 1,
+   "nom": "failover seul : usage de failover"
+  },
+  {
+   "commande": [
+    "failover",
+    "status",
+    "x"
+   ],
+   "code": 1,
+   "nom": "status avec argument : usage de failover"
+  },
+  {
+   "commande": [
+    "failover",
+    "stop",
+    "1"
+   ],
+   "code": 1,
+   "nom": "commande inconnue : usage de failover"
+  },
+  {
+   "controle_reponses": {
+    "bascule": {
+     "status": {
+      "silence": true
+     }
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : contrôleur muet"
+  },
+  {
+   "controle_reponses": {
+    "bascule": {
+     "status": {
+      "brut": "{\"ok\":tru\n"
+     }
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : réponse illisible (message de serde_json)"
+  },
+  {
+   "controle_reponses": {
+    "bascule": {
+     "status": {
+      "brut": "{\"ok\":true}"
+     }
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : réponse sans fin de ligne"
+  },
+  {
+   "controle_reponses": {
+    "bascule": {
+     "status": {
+      "brut": "{\"ok\":true,\"x\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n"
+     }
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : réponse de plus de 4 096 octets"
+  },
+  {
+   "controle_reponses": {
+    "bascule": {
+     "status": {
+      "brut": "[1,2]\n"
+     }
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : réponse qui n'est pas un objet"
+  },
+  {
+   "controle_reponses": {
+    "bascule": {
+     "status": {
+      "brut": "{\"ok\":\"true\"}\n"
+     }
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : ok qui n'est pas un booléen"
+  },
+  {
+   "controle_reponses": {
+    "bascule": {
+     "status": {
+      "ok": true,
+      "vide": {},
+      "liste": [],
+      "r": 1.5e-07,
+      "g": 9007199254740993,
+      "s": "é\u0001\"",
+      "n": null
+     }
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 0,
+   "nom": "status : valeurs variées (réels, entiers, échappements, vides)"
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : socket absente",
+   "env": {
+    "FAILOVER_CONTROL_SOCKET": "{racine}/ctl/absente.sock"
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : socket relative",
+   "env": {
+    "FAILOVER_CONTROL_SOCKET": "ctl/bascule.sock"
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : dossier absent",
+   "env": {
+    "FAILOVER_CONTROL_SOCKET": "{racine}/absent/bascule.sock"
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : « .. » dans le chemin",
+   "env": {
+    "FAILOVER_CONTROL_SOCKET": "{racine}/ctl/../ctl/bascule.sock"
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 1,
+   "nom": "status : variable vide",
+   "env": {
+    "FAILOVER_CONTROL_SOCKET": ""
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "promote",
+    "3"
+   ],
+   "code": 1,
+   "nom": "promote sans contrôleur configuré",
+   "env": {
+    "FAILOVER_CONTROL_SOCKET": null
+   }
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 0,
+   "nom": "status sans contrôleur : rapport local absent",
+   "env": {
+    "FAILOVER_CONTROL_SOCKET": null
+   }
+  },
+  {
+   "commande": [
+    "failover-status"
+   ],
+   "code": 0,
+   "nom": "failover-status : rapport local absent (même avec un contrôleur)"
+  },
+  {
+   "fichiers_hub": {
+    "etat/rapport.json": {
+     "texte": "{\"schema\":1,\"observed_unix_ms\":${MAINTENANT_MS_MOINS_5S},\"node\":\"hub-a\",\"hub\":{\"role\":\"active\",\"generation\":2,\"authority_revoked\":false,\"peer_healthy\":true,\"replication_lag_seconds\":0.5},\"ginan\":{\"phase\":\"converging\",\"generation\":3,\"worker\":\"worker-a\"}}",
+     "mode": "600"
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover-status"
+   ],
+   "code": 0,
+   "nom": "failover-status : rapport récent (ordre des champs de Status)",
+   "env": {
+    "FAILOVER_STATUS_FILE": "{racine}/etat/rapport.json"
+   },
+   "masques": [
+    [
+     "\"age_seconds\": \\d+",
+     "\"age_seconds\": <secondes>"
+    ]
+   ]
+  },
+  {
+   "commande": [
+    "failover",
+    "status"
+   ],
+   "code": 0,
+   "nom": "failover status sans contrôleur : rapport récent",
+   "env": {
+    "FAILOVER_STATUS_FILE": "{racine}/etat/rapport.json",
+    "FAILOVER_CONTROL_SOCKET": null
+   },
+   "masques": [
+    [
+     "\"age_seconds\": \\d+",
+     "\"age_seconds\": <secondes>"
+    ]
+   ]
+  },
+  {
+   "fichiers_hub": {
+    "etat/rapport.json": {
+     "texte": "{\"schema\":1,\"observed_unix_ms\":${MAINTENANT_MS_MOINS_5S},\"node\":\"hub-a\",\"hub\":{\"role\":\"active\",\"generation\":2,\"authority_revoked\":false,\"peer_healthy\":true,\"replication_lag_seconds\":0.5},\"ginan\":{\"phase\":\"converging\",\"generation\":3,\"worker\":\"worker-a\"}}",
+     "mode": "644"
+    }
+   }
+  },
+  {
+   "commande": [
+    "failover-status"
+   ],
+   "code": 0,
+   "nom": "failover-status : rapport lisible par tous (refusé)",
+   "env": {
+    "FAILOVER_STATUS_FILE": "{racine}/etat/rapport.json"
+   }
+  },
+  {
+   "commande": [
+    "failover-status",
+    "x"
+   ],
+   "code": 2,
+   "nom": "failover-status avec argument : commande inconnue (après la base)"
+  }
+ ]
+}

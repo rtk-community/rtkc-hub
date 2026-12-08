@@ -1,0 +1,22 @@
+# titre: sourcetable en NTRIP 1, NTRIP 2, HTTP simple ; HEAD ; chemin inconnu
+# journaux: access.log caster.log:trie
+connect c1
+send c1 "GET / HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv c1 eof timeout=5
+connect c2
+send c2 "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\nConnection: close\r\n\r\n"
+recv c2 eof timeout=5
+connect c3
+send c3 "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUser-Agent: curl/8\r\nConnection: close\r\n\r\n"
+recv c3 eof timeout=5
+connect c4
+send c4 "GET /INCONNU HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv c4 eof timeout=5
+connect c5
+send c5 "GET /INCONNU HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv c5 eof timeout=5
+connect c6
+send c6 "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv c6 http timeout=5
+send c6 "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\nConnection: close\r\n\r\n"
+recv c6 eof timeout=5

@@ -1,0 +1,3 @@
+# Identifiants vers les casters distants (mode proxy) — format host:utilisateur:mot_de_passe
+# Aucun par défaut. Exemple, avec un hôte fictif (voir docs/reseau-amont.md) :
+# caster.exemple.org:utilisateur:motdepasse

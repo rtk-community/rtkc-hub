@@ -1,0 +1,543 @@
+{
+ "description": "Appareils de rover (api/rover_devices.rs : Manager, Device, Eraser ; create, list, revoke, erase, session) : jetons ra1 (application, quota, plafond d'appareils) et rv1, comptes (lecteur refusé), jetons d'une autre famille, jeton dans l'URL, nom nettoyé, session vue du hub (base servie, latence, qualité GGA, âge des corrections, drapeaux, passerelle), révocation, effacement R10 (sessions, GGA, idempotence, droits).",
+ "routes": [
+  "GET /api/v1/rover/devices",
+  "POST /api/v1/rover/devices",
+  "DELETE /api/v1/rover/devices/{id}",
+  "POST /api/v1/rover/devices/{id}/erase",
+  "GET /api/v1/rover/session"
+ ],
+ "json_masques": [
+  "id",
+  "created_at_utc",
+  "last_used_at_utc",
+  "revoked_at_utc",
+  "device_id",
+  "app_id",
+  "user",
+  "password"
+ ],
+ "colonnes_masquees": {
+  "rover_apps": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc"
+  },
+  "rover_devices": {
+   "id": "aleatoire",
+   "app_id": "aleatoire",
+   "token_hash": "prefixe_phc",
+   "ntrip_user_hash": "aleatoire"
+  },
+  "rover_erasures": {
+   "device_id": "aleatoire",
+   "app_id": "aleatoire"
+  },
+  "sessions": {
+   "user_hash": "aleatoire"
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lect",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lect",
+   "statut": 200,
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "application",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "Flotte",
+    "max_devices": 2,
+    "quota_per_min": 100
+   },
+   "capturer": {
+    "ra": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "application à quota bas",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "Lente",
+    "quota_per_min": 1
+   },
+   "capturer": {
+    "ra2": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste : sans compte"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices?token=1",
+   "nom": "liste : jeton dans l'URL",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste : jeton rv1 refusé",
+   "entetes": {
+    "Authorization": "Bearer rv1.AAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste : jeton ra1 mal formé",
+   "entetes": {
+    "Authorization": "Bearer ra1.court"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste : jeton ra1 inconnu",
+   "entetes": {
+    "Authorization": "Bearer ra1.AAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste vide (admin)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "création : lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "création : corps illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "création : nom null",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": null
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "création (propriétaire)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": " engin1\u0007 éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "x": 1
+   },
+   "capturer": {
+    "rv": "/token",
+    "rvid": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "création sans corps",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "capturer": {
+    "rv2": "/token",
+    "rv2id": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "création (application)",
+   "entetes": {
+    "Authorization": "Bearer ${ra}"
+   },
+   "json": {
+    "name": "app-1"
+   },
+   "capturer": {
+    "rva": "/token",
+    "rvaid": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "création (application) 2",
+   "entetes": {
+    "Authorization": "Bearer ${ra}"
+   },
+   "json": {
+    "name": "app-2"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "création (application) : plafond",
+   "entetes": {
+    "Authorization": "Bearer ${ra}"
+   },
+   "json": {
+    "name": "app-3"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "application lente 1",
+   "entetes": {
+    "Authorization": "Bearer ${ra2}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "application lente : quota",
+   "entetes": {
+    "Authorization": "Bearer ${ra2}"
+   }
+  },
+  {
+   "sql": "UPDATE rover_devices SET name = 'engin1' WHERE name LIKE 'engin1%';"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste (admin)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste (propriétaire)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste (application)",
+   "entetes": {
+    "Authorization": "Bearer ${ra}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste (lecteur)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session",
+   "nom": "session : sans jeton"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session",
+   "nom": "session : Basic",
+   "entetes": {
+    "Authorization": "Basic x"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session",
+   "nom": "session : jeton de station",
+   "entetes": {
+    "Authorization": "Bearer st1.AAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session",
+   "nom": "session : jeton mal formé",
+   "entetes": {
+    "Authorization": "Bearer rv1.x"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session",
+   "nom": "session : jeton inconnu",
+   "entetes": {
+    "Authorization": "Bearer rv1.AAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session?x=rv1.",
+   "nom": "session : jeton dans l'URL",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session",
+   "nom": "session : aucune",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "sql": "\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, last_seen_at) VALUES\n ('ALPHA', 'local', 'active', 'Alpha', 'FRA', '', 45.1, 4.2, now() - interval '3 seconds');\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, latency_ms_max, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score)\n VALUES ('ALPHA', date_trunc('second', now()) - interval '30 seconds', 10, 100, 10, 0, 10, 7500, 9000, '{\"1077\": 1}', '{\"G\": 8}', '[\"L1\"]', true, false, false, true, 90);\nINSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, ip, user_agent, started_at, last_seen_at, sent_bytes, received_bytes, distance_km, vbs_active, user_hash)\n SELECT 101, 'client', 'ALPHA', NULL, '192.0.2.1', 'NTRIP RtkcHub-ws/0.1.0', '2026-11-20 08:00:00+00', now(), 1234, 5, 12.345, false, ntrip_user_hash FROM rover_devices WHERE name = 'engin1';\nINSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, ip, user_agent, started_at, last_seen_at, sent_bytes, received_bytes, distance_km, vbs_active, user_hash)\n SELECT 102, 'client', 'NEAR', 'ALPHA', '192.0.2.2', 'RTKLIB', '2026-11-20 08:01:00+00', now(), 99, 5, NULL, false, ntrip_user_hash FROM rover_devices WHERE name = 'engin1';\nINSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, ip, user_agent, started_at, last_seen_at, sent_bytes, received_bytes, vbs_active, user_hash)\n SELECT 103, 'client', 'VRS1', 'ALPHA', NULL, NULL, '2026-11-20 08:02:00+00', now(), 0, 0, true, ntrip_user_hash FROM rover_devices WHERE name = 'engin1';\nINSERT INTO sessions (caster_id, kind, mountpoint, started_at, last_seen_at, ended_at, sent_bytes, received_bytes, vbs_active, user_hash)\n SELECT 104, 'client', 'ALPHA', '2026-11-20 07:00:00+00', now(), '2026-11-20 07:30:00+00', 1, 1, false, ntrip_user_hash FROM rover_devices WHERE name = 'engin1';\nINSERT INTO rover_sessions (session_id, class, class_confidence, dominant_class, last_quality, last_diff_age, gga_count, gga_bad_count, fix_losses, time_fix_s, time_float_s, time_dgnss_s, time_single_s, travelled_m, jumps, class_seconds, updated_at, time_vbs_s)\n SELECT id, 'static', 0.9, 'static', CASE caster_id WHEN 101 THEN 4 WHEN 102 THEN 9 ELSE NULL END, CASE caster_id WHEN 101 THEN 8.1 WHEN 102 THEN 1.1 ELSE NULL END, 10, 1, 2, 0, 0, 0, 0, 0, 0, '{}', now(), 0 FROM sessions WHERE caster_id IN (101, 102, 103);\nINSERT INTO rover_flags (session_id, code, level, message, opened_at, last_seen_at) SELECT id, 'zz', 'info', 'm', now(), now() FROM sessions WHERE caster_id = 101;\nINSERT INTO rover_flags (session_id, code, level, message, opened_at, last_seen_at) SELECT id, 'aa', 'info', 'm', now(), now() FROM sessions WHERE caster_id = 101;\nINSERT INTO gga_points (session_id, at, lat, lon) SELECT id, now(), 45.12345, 4.5 FROM sessions WHERE caster_id IN (101, 104);\nUPDATE sessions SET lat = 45.1234, lon = 4.5678 WHERE caster_id = 101;\n"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session",
+   "nom": "session : trois en cours",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "json_masques": [
+    "observed_at_utc",
+    "age_s"
+   ],
+   "_json_masques_age_s": "age_s : âge de la dernière trame de la base au moment de la requête, arrondi au dixième de seconde ; les deux hubs sont interrogés l'un après l'autre."
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover/devices/${rvaid}",
+   "nom": "révocation : propriétaire d'un autre",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover/devices/${rvaid}",
+   "nom": "révocation (application)",
+   "entetes": {
+    "Authorization": "Bearer ${ra}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover/devices/${rvaid}",
+   "nom": "révocation rejouée",
+   "entetes": {
+    "Authorization": "Bearer ${ra}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover/devices/%FF",
+   "nom": "révocation : chemin illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/session",
+   "nom": "session : appareil révoqué",
+   "entetes": {
+    "Authorization": "Bearer ${rva}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices/${rv2id}/erase",
+   "nom": "effacement : autre appareil",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices/inconnu/erase",
+   "nom": "effacement : inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices/${rv2id}/erase",
+   "nom": "effacement : application",
+   "entetes": {
+    "Authorization": "Bearer ${ra}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices/${rvid}/erase",
+   "nom": "effacement par l'appareil",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "json_masques": [
+    "erased_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices/${rvid}/erase",
+   "nom": "effacement rejoué (propriétaire)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json_masques": [
+    "erased_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices/${rvid}/erase",
+   "nom": "effacement rejoué (application) : 404",
+   "entetes": {
+    "Authorization": "Bearer ${ra}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices/${rv2id}/erase",
+   "nom": "effacement (opérateur)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json_masques": [
+    "erased_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "liste finale",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

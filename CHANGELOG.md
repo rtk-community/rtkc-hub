@@ -1,0 +1,77 @@
+# Journal des modifications
+
+## 1.0 — première publication
+
+C'est la première version publique du Hub de RTK Community et de son caster NTRIP.
+
+### Ce que contient la version 1.0
+
+#### Caster NTRIP (C23)
+
+- Un caster NTRIP écrit en C23, de zéro, par le projet. C'est un programme indépendant.
+- NTRIP versions 1 et 2, table des sources, comptes des bases (`source.auth`).
+- Rechargement de la configuration à chaud, sur signal ou demandé par le hub.
+- Point de montage virtuel `NEAR` (la base la plus proche du rover) : présent, mais son étape de
+  conception n'est pas encore finie (voir `caster/README.md`).
+- Accès par rover (droits par point de montage, plafond de sessions), éteint par défaut.
+  Blocage progressif d'une adresse après plusieurs mots de passe faux, actif par défaut.
+- TLS par port d'écoute, éteint par défaut.
+- Relais d'un caster amont, éteint par défaut : une installation neuve ne se relie à aucun réseau
+  extérieur.
+
+#### Hub et back-office
+
+- Bases : inscription par un opérateur ou en libre-service, vie de la base (validation, active,
+  dégradée, quarantaine, archivée), position de référence, configuration du caster générée et
+  rechargée.
+- Stations : appairage d'une Station de RTK Community par un code, mises à jour proposées aux
+  Stations, par lots.
+- Rovers : sessions en direct et historique, carte, modération.
+- Contrôle qualité en temps réel par fenêtres de 10 secondes, score de santé, alertes par webhook
+  ou Telegram, métriques Prometheus.
+- Moteur GNSS : PPP des bases, combinaison de flux SSR, post-traitement de fichiers.
+- Relais transformateur : réécriture de la position de référence, filtrage des messages.
+- Statistiques et export CSV.
+- Comptes avec rôles, double authentification, mots de passe protégés par argon2.
+- Tunnel WireGuard entre les bases et le caster.
+
+#### Installation et exploitation
+
+- Installation en une commande sur Debian 13 ARM64 (`deploy/install.sh`), avec une variante pour
+  un serveur loué.
+- Sauvegarde quotidienne de la base de données, et sauvegarde chiffrée chaque nuit ; script de
+  restauration.
+- Mises à jour du système et du hub demandées depuis le back-office et exécutées par la machine.
+
+### À venir
+
+Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
+seront prouvés.
+
+- Le hub réécrit en C23. Il existe déjà en partie dans `c/`, mais n'est pas encore installé à la
+  place du hub Rust.
+- Une rubrique « Adresses et sources » dans le back-office pour choisir où le hub cherche les
+  mises à jour des Stations.
+- Les profils de réseau : un petit fichier, à importer, qui décrit comment se relier à un réseau
+  de casters. Ils seront éteints par défaut.
+- Côté caster : le secours automatique entre deux serveurs (aujourd'hui éteint, en attente de
+  décisions) et quelques compléments au TLS.
+
+### Limites connues
+
+- **Le hub installé est la version Rust.** La version C23 (`c/`) est un travail en cours : des
+  routes répondent encore « non converti ». Elle ne sert qu'aux essais.
+- **La station virtuelle (VBS) ne s'installe pas depuis ce dépôt.** Elle dépend du service tiers
+  `vbsd`, qui n'est pas fourni.
+- **Essais sur le vrai matériel limités.** L'installation complète a été essayée sur un
+  Raspberry Pi ARM64. Sur une autre machine, le script prévient mais ne bloque pas. Le script
+  Windows ne sert qu'aux essais.
+- **Le contrôle RTK entre bases voisines** suppose que la position déclarée de la base voisine
+  est juste. Le cœur de calcul RTK réseau n'a été passé que sur des données simulées.
+- **Une base reliée par `str2str` ne parle pas TLS** : son lien n'est chiffré que par le tunnel
+  WireGuard.
+- **Changer le secret des sessions (`JWT_SECRET`)** oblige chaque compte à refaire sa double
+  authentification.
+- **Le back-office ne traduit pas encore** trois raisons de coupure envoyées par le caster
+  (`vbs_sortie`, `ppp_rtk`, `emergency_stop`).
+- **Pas de support garanti.** Voir la rubrique « Aide » du README.

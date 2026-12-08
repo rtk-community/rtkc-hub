@@ -1,0 +1,29 @@
+{
+  "publiques": true,
+  "page": "vie-privee",
+  "chemin": "/vie-privee",
+  "maquette": "vie-privee.html",
+  "donnees": {
+    "page": "vie-privee",
+    "nom": "Réseau Bocage",
+    "maintenant": 1796725740,
+    "reglages": {
+      "pages_publiques.etat": "on",
+      "pages_publiques.couverture": "on",
+      "pages_publiques.recepteurs": "on",
+      "pages_publiques.bilan": "on",
+      "pages_publiques.rover": "on",
+      "pages_publiques.aide": "on",
+      "pages_publiques.vie_privee": "on"
+    },
+    "vie_privee": {
+      "organisation": "Association Réseau Bocage (démo)",
+      "contact": "contact@reseau-bocage.example",
+      "mentions_html": "<h2>Mentions légales</h2>\n<p>Le site et le service de corrections Réseau Bocage sont édités par Association Réseau Bocage (démo), association loi 1901.</p>\n",
+      "trace_h": 24,
+      "journal_j": 90
+    }
+  },
+  "noms_propres": {},
+  "ecarts": []
+}

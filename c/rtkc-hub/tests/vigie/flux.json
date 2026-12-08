@@ -1,0 +1,150 @@
+{
+ "page": "flux.html",
+ "maquette": "flux.html",
+ "telephone": "telephone-flux.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview": {
+   "bases": {
+    "own": 148
+   },
+   "bases_by_state": {
+    "active": 139,
+    "pending": 9
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139,
+    "hub": 26
+   }
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "bases_by_state": {
+    "active": 139,
+    "pending": 9
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139,
+    "hub": 26
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/vbs": {
+   "bases": {
+    "families": {},
+    "included": 0,
+    "live": 0,
+    "total": 0,
+    "trusted": 0
+   },
+   "coverage": {
+    "by_rule": {},
+    "computed_at": null,
+    "served": 0,
+    "tiles": 0
+   },
+   "decide_available": true,
+   "enabled": true,
+   "files": {
+    "base_cache": {
+     "present": false
+    },
+    "coordinates": {
+     "present": false
+    },
+    "dir": "/etc/vbs"
+   },
+   "frame": "ETRF2000",
+   "live_after_s": 180,
+   "mountpoint": "VBS",
+   "probes": {
+    "enabled": 0,
+    "served": 0,
+    "synthesised": 0,
+    "total": 0
+   },
+   "sessions": {
+    "rovers_on_mountpoint": 86,
+    "rovers_vbs": 74,
+    "upstreams": 0,
+    "vbsd_feed_mounts": [],
+    "vbsd_feeds": 0,
+    "vbsd_seen": null
+   },
+   "tiles": "hex"
+  },
+  "/api/v1/ssr": {
+   "config": {
+    "atmo_enabled": false,
+    "enabled": true,
+    "eph_enabled": true,
+    "eph_mountpoint": "EPH",
+    "ginan_enabled": true,
+    "ginan_mountpoint": "GINAN0",
+    "ginan_orbit_mountpoint": null,
+    "max_clock_dev_m": 0.3,
+    "max_orbit_dev_m": 0.5,
+    "min_providers": 1,
+    "output_mountpoint": "SSRA00RTK0",
+    "phase_bias_from": null,
+    "ppp_ar": true,
+    "ppp_interval_s": 5.0,
+    "ppp_iono_constraint": false,
+    "ppp_log_interval_s": 60.0,
+    "ppp_mountpoint": null,
+    "ppp_offset_warn_m": 0.05,
+    "provider_id": 0,
+    "solution_id": 0,
+    "update_interval_s": 5.0
+   },
+   "consumers": {
+    "ppp_bases": 41,
+    "sessions": 23
+   },
+   "ginan": {
+    "id": 1,
+    "status": "written",
+    "detail": null,
+    "stations": [],
+    "skipped": [],
+    "stream": null,
+    "written_at": null,
+    "updated_at": "2026-12-06T09:20:00Z"
+   },
+   "sources": [],
+   "state": {
+    "status": "publishing"
+   }
+  },
+  "/api/v1/sessions?active=true&kind=client&mountpoint=GINAN0&limit=5000": []
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)"
+ }
+}

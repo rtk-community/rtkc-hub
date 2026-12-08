@@ -1,0 +1,46 @@
+# Banc de comparaison : configuration du caster (famille rtkc). @PORT@, @ADMPORT@,
+# @PROXYPORT@ sont remplacés par le banc (127.0.0.1 seulement). Mots de passe d'essai, factices.
+listen:
+  # Écoute publique : pas d'API d'administration (patch 0009).
+  - port:		@PORT@
+    ip:			127.0.0.1
+    no_adm:		true
+  # Écoute interne : API d'administration.
+  - port:		@ADMPORT@
+    ip:			127.0.0.1
+  # Écoute derrière un frontal : ligne PROXY v1 exigée (patch 0010).
+  - port:		@PROXYPORT@
+    ip:			127.0.0.1
+    no_adm:		true
+    proxy_protocol:	true
+
+trusted_http_proxy:	[ "127.0.0.1" ]
+trusted_http_ip_header:	"X-Forwarded-For"
+
+host_auth_file:		host.auth
+source_auth_file:	source.auth
+sourcetable_file:	sourcetable.dat
+blocklist_file:		blocklist
+access_log:		access.log
+log:			caster.log
+log_level:		INFO
+
+ntripsrv_default_read_timeout:	3
+ntripsrv_default_write_timeout:	5
+source_read_timeout:		15
+idle_max_delay:			3
+http_content_length_max:	200
+http_header_max_size:		512
+
+hysteresis_m:		500.0
+
+# Aiguillage VBS (patches 0001-0003) : un rover sur VBS dont la base vivante la plus proche est à
+# 13-60 km est servi par le caster VBS, simulé par le banc sur @AUX1@.
+vbs:
+  - host:			127.0.0.1
+    port:			@AUX1@
+    vbs_min_km:		13
+    vbs_max_km:		60
+    hysteresis_m:		500
+    vbs_mountpoint:		VBS
+admin_user:		admin

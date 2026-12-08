@@ -1,0 +1,67 @@
+{
+  "publiques": true,
+  "page": "etat",
+  "chemin": "/etat",
+  "maquette": "etat.html",
+  "donnees": {
+    "page": "etat",
+    "nom": "Réseau Bocage",
+    "maintenant": 1796722140,
+    "reglages": {
+      "pages_publiques.etat": "on",
+      "pages_publiques.couverture": "on",
+      "pages_publiques.recepteurs": "on",
+      "pages_publiques.bilan": "on",
+      "pages_publiques.aide": "on",
+      "pages_publiques.vie_privee": "on",
+      "pages_publiques.rover": "on"
+    },
+    "services": [
+      {
+        "nom_fr": "Corrections RTK (caster)",
+        "nom_en": "RTK corrections (caster)",
+        "etat": "ok",
+        "corrections": true
+      },
+      {
+        "nom_fr": "Inscription des bases",
+        "nom_en": "Base registration",
+        "etat": "ok"
+      },
+      {
+        "nom_fr": "Station virtuelle (VBS)",
+        "nom_en": "Virtual station (VBS)",
+        "etat": "degrade",
+        "note_fr": "une base réelle est servie à la place de la station virtuelle",
+        "note_en": "a real base is served instead of the virtual station",
+        "depuis": 1796719200
+      },
+      {
+        "nom_fr": "Application Rover",
+        "nom_en": "Rover app",
+        "etat": "ok"
+      },
+      {
+        "nom_fr": "Courriels du réseau",
+        "nom_en": "Network e-mails",
+        "etat": "inconnu",
+        "note_fr": "aucun envoi en 24 h : pas de mesure",
+        "note_en": "nothing sent in 24 h: no measurement"
+      }
+    ],
+    "stations": {
+      "en_ligne": 139,
+      "hors_ligne": 9,
+      "hors_ligne_longtemps": 2
+    }
+  },
+  "noms_propres": {},
+  "ecarts": [
+    {
+      "selecteur": "main > section.p:nth-of-type(4)",
+      "critere": "C1",
+      "raison": "panneau « Quand il n’y a rien à montrer » (mention « gabarit ») absent : c’est l’exemple d’état vide de la maquette, à côté des données ; la page écrit la phrase de cet état dans le panneau concerné, seulement quand il n’y a rien (« Aucun service n’est suivi pour le moment. » dans Services, « Aucune station n’est inscrite pour le moment. » dans Stations en ligne ; essai etat_vigie de tests/test_publiques.c)",
+      "decision": "maquette incohérente (panneau d’exemple), décision D7 du propriétaire, 16/12/2026"
+    }
+  ]
+}

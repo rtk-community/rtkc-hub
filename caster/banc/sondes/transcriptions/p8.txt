@@ -1,0 +1,59 @@
+=== quota 2 '127.0.0.5 2\n' : démarré
+   127.0.0.5 x3 : ok ok ok
+   127.0.0.6 x3 : ok ok ok
+   log: 
+=== préfixe /24 quota 2 (somme ?) '127.0.0.0/24 2\n' : démarré
+   127.0.0.5 x2 : ok ok
+   127.0.0.6 x3 : ok ok ok
+   log: 
+=== plus long préfixe ou premier ? '127.0.0.0/8 1\n127.0.0.5 3\n' : démarré
+   127.0.0.5 x3 : ok ok ok
+   127.0.0.6 x2 : ok ok
+   log: 
+=== ordre inverse '127.0.0.5 3\n127.0.0.0/8 1\n' : démarré
+   127.0.0.5 x3 : ok ok ok
+   127.0.0.6 x2 : ok ok
+   log: 
+=== doublon '127.0.0.5 1\n127.0.0.5 3\n' : démarré
+   127.0.0.5 x3 : ok ok ok
+   log: 
+=== 0.0.0.0/0 1 '0.0.0.0/0 1\n127.0.0.1 -1\n' : démarré
+   127.0.0.7 x2 : ok ok
+   127.0.0.1 x3 : ok ok ok
+   log: 
+=== tabulation et commentaire '127.0.0.5\t0 # bloqué\n' : arrêté code 1 ; Reloading blocklist | Invalid line 1 in blocklist (2 field(s), expected 2) | Can't read or parse blocklist
+   log: Invalid line 1 in blocklist (2 field(s), expected 2)
+=== commentaire seul fin '# c\n\n127.0.0.5 0\n' : démarré
+   127.0.0.5 x1 : coupée
+   log: 127.0.0.5:37081 2 over quota (1 connections, max 0), dropping
+=== préfixe /33 '127.0.0.5/33 0\n' : démarré
+   127.0.0.5 x1 : ok
+   log: 
+=== préfixe non aligné '127.0.0.5/24 0\n' : démarré
+   127.0.0.6 x1 : ok
+   log: 
+=== quota -2 '127.0.0.5 -2\n' : démarré
+   127.0.0.5 x2 : ok ok
+   log: 
+=== quota abc '127.0.0.5 abc\n' : démarré
+   127.0.0.5 x1 : ok
+   log: 
+=== un champ '127.0.0.5\n' : arrêté code 1 ; Reloading blocklist | Invalid line 1 in blocklist (1 field(s), expected 2) | Can't read or parse blocklist
+   log: Invalid line 1 in blocklist (1 field(s), expected 2)
+=== trois champs '127.0.0.5 0 x\n' : arrêté code 1 ; Reloading blocklist | Invalid line 1 in blocklist (2 field(s), expected 2) | Can't read or parse blocklist
+   log: Invalid line 1 in blocklist (2 field(s), expected 2)
+=== adresse invalide 'pas-une-ip 0\n' : démarré
+   127.0.0.5 x1 : ok
+   log: 
+=== IPv6 '::9 0\n2001:db8::/32 5\n' : démarré
+   127.0.0.5 x1 : ok
+   log: 
+=== CRLF '127.0.0.5 0\r\n' : démarré
+   127.0.0.5 x1 : coupée
+   log: 127.0.0.5:57331 2 over quota (1 connections, max 0), dropping
+=== espaces en tête '  127.0.0.5 0\n' : démarré
+   127.0.0.5 x1 : coupée
+   log: 127.0.0.5:56891 2 over quota (1 connections, max 0), dropping
+=== quota énorme '127.0.0.5 99999999999\n' : démarré
+   127.0.0.5 x1 : ok
+   log: 

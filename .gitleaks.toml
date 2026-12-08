@@ -1,0 +1,333 @@
+# Faux secrets d'essai. On ignore la valeur, pas le fichier : un fichier de
+# production reste lu, et un nouvel essai qui réutilise la même valeur passe.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "valeurs factices de la règle generic-api-key"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+    '''^0123456789abcdef0123456789abcdef0123$''',
+    '''^0123456789abcdef0123456789abcdef$''',
+    '''^0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$''',
+    '''^st1\.fixture\.synthetic-secret$''',
+    '''^st1\.synthetic\.fixture$''',
+    '''^dGhlIHNhbXBsZSBub25jZQ==$''',
+    '''^handshake128KiB/32$''',
+    '''^charge-jwt-secret-0123456789abcdef0123456789$''',
+    '''^AbCdEfGhJkLmNpQrStUvWxYz23456789$''',
+    '''^rv1\.abcdefghijkl\.FAUX$''',
+    '''^st1\.ABCDEFGHJKLM\.0123456789abcdefghijkmnopqrstuvwx$''',
+    '''^qualif-0123456789abcdef0123456789abcdef$''',
+    '''^st1\.jeton-dans-url$''',
+    '''^e2e-jwt-secret-0123456789abcdef0123456789$''',
+    '''^securite-comptes-0123456789abcdef0123456789$''',
+    '''^587e5bbadbc6186fad0d6177eb10a6cd9d5cb934d3d5f155107592535bd20290$''',
+    '''^29daf8491eaec44418e4f898cefa17d581964943f423b023c0d47a2e475beb65$''',
+    # deploy/bascule/essais/essai-controle-bascule.sh : faux mot de passe semé dans une base fabriquée,
+    # pour vérifier que l'outil de contrôle de bascule ne le fait jamais paraître dans ses sorties.
+    '''^MOTDEPASSE-FACTICE-9431$''',
+    # deploy/migration-8/migration-hub.sh (branche travail/hub-voie-a) : JWT d'essai du contrôle à blanc
+    # des migrations sur une copie jetable de la base ; la CI parcourt aussi les branches poussées.
+    '''^essai\-a\-blanc\-0123456789abcdef0123456789$''',
+    # c/rtkc-hub/tools/essai_comptes_rovers.py (branches des comptes des rovers) : faux mot de passe
+    # d'un compte d'essai créé dans une base jetable ; la CI scanne toutes les branches poussées.
+    '''^mdp-essai-12345$''',
+    # scripts/test-hub-vigie-*.cjs et scripts/audit-vigie-alertes.cjs (essais de l'interface Vigie) : faux mots de
+    # passe de comptes créés dans un hub jetable de l'essai, jamais un secret.
+    '''^Essai-proprietaire-vigie-2026$''',
+    '''^Essai-operateur-vigie-2026$''',
+    '''^MotDePasseFactice-0007$''',
+    '''^MotDePasseFactice-0011$''',
+    '''^MotDePasseOperateurFactice-4$''',
+    '''^MotDePasseOperateurFactice-0001$''',
+    '''^MotDePassePaul-0001$''',
+    '''^NouveauMdpPaul-0002$''',
+    # c/rtkc-hub/tests/test_ssr.c (port C23 de ssr.rs) : nom d'une variable d'environnement
+    # d'essai, hors du préfixe permis, pour vérifier qu'elle est refusée. Ce n'est pas un secret.
+    '''^ESSAI_P09_HORS_PREFIXE$''',
+    # deploy/migration-8/migration-hub.sh (verifier-sauvegarde --migrations) : secret JWT jetable du
+    # contrôle à blanc des migrations sur une copie de sauvegarde, jamais celui d'une installation.
+    '''^essai-a-blanc-0123456789abcdef0123456789$''',
+    # deploy/migration-8/essais/banc-local.sh : secret JWT du témoin (base jetable « temoin »).
+    '''^temoin-0123456789abcdef0123456789abcdef$''',
+]
+
+[[allowlists]]
+description = "valeurs factices de la règle curl-auth-user"
+targetRules = ["curl-auth-user"]
+regexTarget = "secret"
+regexes = [
+    '''^"ginan:mauvais"$''',
+    '''^'admin:un mot de passe sûr'$''',
+    '''^admin:faux$''',
+    '''^admin:autre-faux$''',
+]
+
+[[allowlists]]
+description = "identité age factice des essais de la Station (refus d'une clé secrète donnée comme destinataire)"
+targetRules = ["age-secret-key"]
+regexTarget = "secret"
+regexes = [
+    '''^AGE-SECRET-KEY-1GQ9778VQXMMJVE8SK7J6VT8UJ4HDQAJUVSFCWCM02D8GEWQ72PVQ2Y5J33$''',
+]
+
+[[allowlists]]
+description = "identifiants C de l'amalgamation SQLite (code tiers non modifié, c_port/rover/tiers/sqlite), pris pour des clés par generic-api-key"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+    '''^column_bytes16$''',
+    '''^soft_heap_limit64$''',
+    '''^hard_heap_limit64$''',
+    '''^FTS5_AVERAGES_ROWID$''',
+]
+
+# Graines de fuzz du hub C (cible fuzz_config_env). Aucune règle n'est désactivée et aucun
+# fichier n'est ignoré : il faut à la fois cette valeur précise ET l'un de ces deux fichiers
+# (condition « AND »). Toute autre valeur dans ces fichiers, et cette valeur ailleurs, restent signalées.
+[[allowlists]]
+description = "valeur factice de JWT_SECRET dans les deux graines de fuzz_config_env (hub C)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    # Valeur fabriquée pour le fuzz, qui dit elle-même qu'elle est factice ; elle n'ouvre rien nulle part.
+    '''^valeur-factice-de-fuzzing-0123456789abcdef$''',
+]
+paths = [
+    # Graine « minimal », ligne 1 (JWT_SECRET) : les quatre réglages obligatoires de la configuration,
+    # pour que le fuzz parte d'une configuration acceptée.
+    '''^c/rtkc-hub/fuzz/seeds/fuzz_config_env/minimal$''',
+    # Graine « large », ligne 1 (JWT_SECRET) : la même première ligne, suivie des réglages facultatifs,
+    # pour que le fuzz atteigne leurs lecteurs.
+    '''^c/rtkc-hub/fuzz/seeds/fuzz_config_env/large$''',
+]
+
+# Caster C23 (dépôt rtk-community/caster), inclus sous caster/ par l'export public (décision « deux
+# dépôts »). Ses essais d'événements écrivent des mots de passe « sentinelles » pour vérifier qu'ils
+# ne fuient jamais dans le journal : valeurs fabriquées, qui disent elles-mêmes ce qu'elles sont.
+# Il faut à la fois cette forme de valeur ET ce fichier (condition « AND »).
+[[allowlists]]
+description = "mots de passe sentinelles des essais d'événements du caster C23"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^mdp-sentinelle-[a-z]+-evt-[A-Za-z0-9]{12}$''',
+]
+paths = [
+    # « gitleaks dir » donne un chemin absolu, « gitleaks git » un chemin relatif : fin du chemin seulement.
+    '''(^|/)caster/tests/evenements\.py$''',
+]
+
+# Chemins des essais Vigie ci-dessous écrits « (^|/)scripts/… » : « gitleaks dir » (export public) donne un
+# chemin absolu, « gitleaks git » un chemin relatif ; un « ^scripts/ » ne valait que pour le second, et
+# l'export signalait ces valeurs factices. Le nom du fichier reste exigé en entier (fin du chemin).
+#
+# Essai Chromium de l'interface Vigie, groupe Système (branche travail/vigie-hub-systeme, pas encore dans
+# main). La CI scanne toutes les branches poussées : sans cette exception, le contrôle « Secrets dans
+# l'historique » est rouge pour toute PR tant que la branche existe. Valeur ET fichier exigés (« AND ») :
+# ce sont les mots de passe d'un compte d'essai créé puis changé dans un hub jetable. À retirer quand la
+# branche est fusionnée et que son propre .gitleaks.toml les porte.
+[[allowlists]]
+description = "mots de passe factices de l'essai Chromium Vigie Système"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^MotDePassePaul-0001$''',
+    '''^NouveauMdpPaul-0002$''',
+]
+paths = [
+    '''(^|/)scripts/test-hub-vigie-systeme\.cjs$''',
+]
+
+# Essai Chromium du groupe « Réglages » de la Vigie de la Station C (branche
+# travail/vigie-station-reglages) : mots de passe d'une Station d'essai jetable (127.0.0.1) et jeton,
+# mot de passe de source factices du faux hub d'appairage de l'essai. Valeur ET fichier exigés (« AND »).
+[[allowlists]]
+description = "Mots de passe et jetons factices de l'essai Vigie Station Réglages"
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^(essai-reglages-1|essai-reglages-2|st1\.banc\.jeton|secret-src|pas-le-bon)$''',
+]
+paths = [
+    '''^scripts/test-station-vigie-reglages\.cjs$''',
+]
+
+# Essai Chromium de la page Vigie « Bases › Signal des bases » (branche travail/vigie-hub-signal, lot Vigie,
+# pas encore dans main). Même raison que ci-dessus : mot de passe d'un compte d'essai créé dans un hub jetable
+# (127.0.0.1 seulement). Valeur ET fichier exigés (« AND »). À retirer quand le lot est fusionné.
+[[allowlists]]
+description = "mot de passe factice de l'essai Chromium Vigie Signal des bases"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^MotDePasseFactice-0011$''',
+]
+paths = [
+    '''(^|/)scripts/test-hub-vigie-signal\.cjs$''',
+]
+
+# Essais Chromium de l'interface Vigie des branches travail/vigie-hub-banc, -bases-moderation et -calculs
+# (pas encore dans main). Mots de passe factices de comptes d'essai créés dans un hub jetable. Valeur ET
+# fichier exigés (« AND »). À retirer quand ces branches seront dans main avec leur propre exception.
+[[allowlists]]
+description = "Mots de passe factices des essais Vigie banc, bases-moderation et calculs"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^(MotDePasseFactice-0012|MotDePasseOperateurFactice-6|Essai-lecteur-banc-2026|Essai-proprio-banc-2026)$''',
+]
+paths = [
+    '''(^|/)scripts/test-hub-vigie-(banc|bases-moderation|calculs)\.cjs$''',
+]
+
+# Essais Chromium de l'interface Vigie (branches travail/vigie-hub-bases, -alertes, -reseau, pas encore
+# dans main). Même raison que ci-dessus : la CI scanne toutes les branches poussées. Ce sont les mots de
+# passe de comptes d'essai créés dans un hub jetable. Valeur ET fichier exigés (« AND »). À retirer quand
+# chaque branche est fusionnée avec sa propre exception.
+[[allowlists]]
+description = "mots de passe factices des essais Chromium Vigie (bases, alertes, réseau)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^MotDePasseFactice-0007$''',
+    '''^Essai-proprietaire-vigie-2026$''',
+    '''^Essai-operateur-vigie-2026$''',
+    '''^MotDePasseOperateurFactice-4$''',
+    '''^MotDePasseOperateurFactice-0001$''',
+]
+paths = [
+    '''(^|/)scripts/test-hub-vigie-bases\.cjs$''',
+    '''(^|/)scripts/audit-vigie-alertes\.cjs$''',
+    '''(^|/)scripts/test-hub-vigie-alertes\.cjs$''',
+    '''(^|/)scripts/test-hub-vigie-reseau\.cjs$''',
+]
+
+# Essai Chromium des pages « Système » de la Vigie de la Station (branche travail/vigie-station-systeme) :
+# mot de passe factice choisi dans une Station jetable sur 127.0.0.1. Valeur ET fichier exigés (« AND »).
+[[allowlists]]
+description = "Mot de passe factice de l'essai des pages Système de la Station"
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^essai-essai-1234$''',
+]
+paths = [
+    '''^c_port/station-reseau/tools/essai_vigie_systeme\.py$''',
+]
+
+# Essai des pages Vigie sans maquette de la Station C (branche travail/vigie-station-sans-maquette, pas
+# encore dans main) : mot de passe factice de l'interface d'une Station jetable (127.0.0.1) et mot de
+# passe de source factice du faux caster de l'essai. Valeur ET fichier exigés (« AND »). À retirer quand
+# la branche est fusionnée et que son propre .gitleaks.toml les porte.
+[[allowlists]]
+description = "mots de passe factices de l'essai Vigie Station sans maquette"
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^(essai-vigie-sans-maquette|source-factice-essai)$''',
+]
+paths = [
+    '''(^|/)c_port/station-reseau/tools/essai_vigie_sans_maquette\.py$''',
+]
+
+# Essai des mises à jour avec un hub local de la page Vigie Système › Mises à jour (branche
+# travail/vigie-station-systeme-suites) : mot de passe factice d'une Station jetable (127.0.0.1) et jeton
+# factice de son faux hub local. Valeur ET fichier exigés (« AND »). La clé Ed25519 de l'essai est tirée à
+# chaque passage, jamais écrite.
+[[allowlists]]
+description = "Mot de passe et jeton factices de l'essai des mises à jour avec un hub local"
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^(essai-maj-hub-5678|st1\.essai\.local)$''',
+]
+paths = [
+    '''^c_port/station-reseau/tools/essai_vigie_maj_hub\.py$''',
+]
+
+# Essai de la demande de nouvelle moyenne au hub (branche travail/station-demande-moyenne) : mot de passe
+# factice d'une Station jetable (127.0.0.1) ; les jetons de station sont émis par le hub C de l'essai à
+# chaque passage, jamais écrits. Valeur ET fichier exigés (« AND »).
+[[allowlists]]
+description = "Mot de passe factice de l'essai de la demande de nouvelle moyenne au hub"
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^essai-moyenne-hub-4321$''',
+]
+paths = [
+    '''^c_port/station-reseau/tools/essai_vigie_moyenne_hub\.py$''',
+]
+
+# Essai Chromium des pages Enregistrements de la Station C (branche travail/vigie-station-enregistrements) :
+# mot de passe factice choisi pour une Station d'essai jetable sur 127.0.0.1. Valeur ET fichier exigés
+# (« AND »).
+[[allowlists]]
+description = "mot de passe factice de l'essai Chromium Vigie Station Enregistrements"
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^essai-vigie-enregistrements-[0-9]*$''',
+]
+paths = [
+    '''^scripts/test-station-vigie-enregistrements\.cjs$''',
+]
+
+# Essai Chromium des pages Diagnostics de la Station (branche travail/vigie-station-diagnostics) : faux
+# mot de passe refusé exprès par une Station d'essai jetable (127.0.0.1). Valeur ET fichier (« AND »).
+[[allowlists]]
+description = "Mot de passe factice de l'essai des pages Diagnostics de la Station"
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^pas-le-bon$''',
+]
+paths = [
+    '''^scripts/test-station-vigie-diagnostics\.cjs$''',
+]
+
+# Essai d'intégration des sources météo (hub C, branche travail/meteo-socle) : fausse clé d'API écrite dans un
+# fichier de secrets temporaire, pour vérifier qu'elle ne paraît jamais dans l'API, les journaux ni la base.
+# Valeur ET fichier exigés (condition « AND ») : toute autre valeur, ou cette valeur ailleurs, reste signalée.
+[[allowlists]]
+description = "fausse clé d'API de l'essai des sources météo"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^essai-cle-meteo-7Gq2Xz9LmP4vT1bN$''',
+    '''^essai-cle-meteo-0123456789$''',
+]
+paths = [
+    '''(^|/)c/rtkc-hub/tools/essai_meteo_sources\.py$''',
+    '''(^|/)c/rtkc-hub/tests/test_meteo_sources\.c$''',
+]
+
+# Faux jetons d'essai (branches travail/dns-dynamique et travail/alertes-sortie) : valeurs inventées, écrites
+# dans des essais qui parlent à de faux serveurs sur 127.0.0.1. Valeur ET fichier exigés (condition « AND ») :
+# toute autre valeur, ou ces valeurs ailleurs, reste signalée.
+[[allowlists]]
+description = "faux jetons d'essai du DNS dynamique et des sorties d'alertes"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^essai-jeton-dns-9Kd3Qw8LzR2mX7vB$''',
+    '''^jeton-ui-factice-5d1e$''',
+    '''^essai-ak-3dQ9$''',
+    '''^essai-as-Pq7Lm2Xv$''',
+    '''^essai-ck-8Zr4$''',
+]
+paths = [
+    '''(^|/)c/rtkc-hub/tools/essai_dns_repartition\.py$''',
+    '''(^|/)scripts/test-hub-vigie-alertes-sortie\.cjs$''',
+]

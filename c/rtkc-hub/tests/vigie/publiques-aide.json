@@ -1,0 +1,28 @@
+{
+  "publiques": true,
+  "page": "aide",
+  "chemin": "/aide",
+  "maquette": "aide.html",
+  "donnees": {
+    "page": "aide",
+    "chapitre": "relier-un-rover",
+    "nom": "Réseau Bocage",
+    "maintenant": 1796725740,
+    "reglages": {
+      "pages_publiques.etat": "on",
+      "pages_publiques.couverture": "on",
+      "pages_publiques.recepteurs": "on",
+      "pages_publiques.bilan": "on",
+      "pages_publiques.rover": "on",
+      "pages_publiques.aide": "on",
+      "pages_publiques.vie_privee": "on"
+    },
+    "aide": {
+      "caster_hote": "caster.reseau-bocage.example",
+      "caster_port": 2101,
+      "point_proche": "NEAR"
+    }
+  },
+  "noms_propres": {},
+  "ecarts": []
+}

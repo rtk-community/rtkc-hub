@@ -1,0 +1,3 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-4.612,54.057],[-4.591,54.091],[-4.391,54.195],[-4.312,54.287],[-4.442,54.404],[-4.531,54.366],[-4.598,54.277],[-4.71,54.221],[-4.771,54.097],[-4.612,54.057]]]},"properties":{"id":"IMN+00?","nom":"Île de Man","en":"Isle of Man","type":""}}
+]}

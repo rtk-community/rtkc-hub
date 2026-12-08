@@ -1,0 +1,45 @@
+name: gnss-ppp en ligne de commande
+
+# Essais qui lancent le vrai binaire `gnss-ppp` et lisent sa sortie d'erreur (#174 : surcharge
+# océanique jamais silencieuse, avec ou sans --quiet). Un fichier à lui, pour ne pas toucher à
+# ci.yml, modifié par d'autres PR ouvertes. Depuis la sortie du Rust (étape 2,
+# docs/hub-c/sortie-du-rust.md), le programme livré sous ce nom est mh-ppp, du hub C.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "c/rtkc-hub/**"
+      - "c_port/**"
+      - "crates/gnss-engine/tests/data/**"
+      - ".github/workflows/gnss-ppp-commande.yml"
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "c/rtkc-hub/**"
+      - "c_port/**"
+      - "crates/gnss-engine/tests/data/**"
+      - ".github/workflows/gnss-ppp-commande.yml"
+  workflow_dispatch:
+
+# PR en brouillon : aucune tâche (minutes d'Actions comptées, AGENTS.md).
+concurrency:
+  group: gnss-ppp-commande-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  commande:
+    name: gnss-ppp, surcharge océanique (sortie d'erreur)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-14 libevent-dev libssl-dev libpq-dev \
+            libjansson-dev libargon2-dev zlib1g-dev
+      - run: make -C c/rtkc-hub -j"$(nproc)" CC=gcc-14 build/mh-ppp
+      - run: c/rtkc-hub/tools/essai_ppp_blq.sh c/rtkc-hub/build/mh-ppp

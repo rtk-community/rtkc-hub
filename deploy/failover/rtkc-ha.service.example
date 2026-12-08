@@ -1,0 +1,24 @@
+# Installation template only. No automatic enablement or retry after uncertainty.
+[Unit]
+Description=Hub de RTK Community controlled failover
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/rtkc-ha/service.json
+
+[Service]
+Type=simple
+User=rtkc-ha
+Group=rtkc-ha
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/rtkc-ha/service.py --configuration /etc/rtkc-ha/service.json
+Restart=no
+KillMode=control-group
+TimeoutStopSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+# Site-specific privileges must be independently reviewed; do not run as root
+# merely to make an unqualified adapter work. No secrets in environment/argv.
+
+[Install]
+WantedBy=multi-user.target

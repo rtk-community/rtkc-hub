@@ -1,0 +1,1121 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2024-2026 RTK Community
+//
+// Interface Vigie du hub C : fiche d'une base, « base.html#CODE ». Données du hub : /api/v1/bases/{mp}, …/receivers, …/events, …/receiver,
+// …/sky (signal de chaque récepteur), /api/v1/stats/bases/{mp}, /api/v1/bases-live,
+// /api/v1/bases-extras, /api/v1/sessions, /api/v1/updates/releases, …/update-offers (« Proposer au
+// propriétaire », propre au hub C : proposer, retirer ; accepter ou refuser pour le propriétaire). Les réglages de la
+// fiche (interrupteurs, antenne, état, identifiants, archivage, position ECEF, propriétaire) sont
+// dans « Accès et droits ».
+(function () {
+  "use strict";
+  var esc = VB.esc, MONO = VB.MONO;
+  var MP_RE = /^[A-Za-z0-9_.-]{1,100}$/;
+  var SIT = ["roof", "ground_mast", "pylon", "coast", "mountain", "offshore", "mobile"];
+  var ONGLETS = ["qualite", "historique", "maj", "recepteurs", "acces"];
+  var DROITS = { admin: 3, operator: 2 };
+
+  var T = {
+    fr: {
+      bases: "Bases", fil: "Fil d’Ariane", parties: "Parties de la fiche",
+      onglets: ["Qualité", "Historique", "Mises à jour", "Récepteurs", "Accès et droits"],
+      inconnueT: "Base inconnue", inconnueX: function (mp) { return "Aucune base « " + mp + " » sur ce hub. Elle a peut-être été archivée ou renommée."; },
+      aucuneT: "Aucune base choisie", aucuneX: "Choisissez une base dans la liste ou sur la carte.", retour: "Revenir à la liste",
+      phrase: function (mp, n, proprio, depuis) {
+        return "Base " + mp + ", " + n + " récepteur" + (n > 1 ? "s" : "") + (proprio === null ? ", sans propriétaire" : proprio ? ", propriétaire " + proprio : "") +
+          "." + (depuis ? " Reliée au hub depuis le " + depuis + "." : "");
+      },
+      diffuseDepuis: function (d) { return "Diffuse depuis " + d; }, diffuse: "Diffuse", muetteDepuis: function (d) { return "Muette depuis " + d; }, muette: "Muette",
+      aValider: "À valider", quarantaine: "En quarantaine", degradee: "Dégradée", archivee: "Archivée", etatInconnu: "État inconnu",
+      ecrire: "Écrire au propriétaire", prevenir: "Prévenir le propriétaire", pause: "Mettre en pause", reprendre: "Remettre en service", revalider: "Remettre à valider",
+      dispo: "Disponibilité", dispoSous: function (j, n) { return j + " jours · " + n + (n > 1 ? " jours incomplets" : " jour incomplet"); },
+      signal: "Signal moyen", satSuivis: function (n) { return n + " satellites suivis"; }, rovers: "Rovers servis", maintenant: "en ce moment",
+      pic: function (n, j) { return "pic : " + n + " " + j; }, qualiteFlux: "Qualité du flux", scoreSous: "score moyen, 30 jours",
+      latence: "Latence des corrections", latenceSous: "moyenne, côté hub", sansDonnee: "aucune donnée",
+      dispoT: "Disponibilité, 30 derniers jours", unBaton: "un bâton par jour",
+      dispoAria: function (n, pire) { return "Disponibilité par jour sur " + n + " jours" + (pire ? ", la plus basse à " + pire + " %" : ""); },
+      pireJour: function (j, d) { return "Le " + j + " : " + d + " sans diffusion."; }, toutJour: "Aucune journée incomplète.",
+      dispoVideT: "Aucun trafic noté", dispoVideX: "Le hub n’a noté aucun octet reçu de cette base sur 30 jours.",
+      signalT: "Signal moyen par récepteur", signalDroite: "dB-Hz, 24 heures", recepteur: "Récepteur",
+      signalAria: function (n) { return "Signal moyen " + (n > 1 ? "des " + (["deux", "trois", "quatre"][n - 2] || n) + " récepteurs" : "du récepteur") + " sur 24 heures"; }, hier: "hier",
+      signalVideT: "Aucun relevé du ciel sur 24 heures", signalVideX: "Le hub n’a reçu aucune observation des satellites de cette base depuis hier : le suivi est peut-être coupé ou la base muette.",
+      recepteurs: "Récepteurs", places: function (n) { return n + " sur 4 places"; },
+      liaisonT: "Accès de la Station au hub", liaisonX: "Les jetons qui relient la RTKC Station de cette base au hub (voir, créer, remplacer, révoquer) et le certificat du hub (hub-ca.pem).",
+      liaisonLien: function (mp) { return "Gérer les accès de " + mp; },
+      tetesRcv: ["N°", "Nom", "Modèle", "Montage", "État", "Satellites", "Signal", "Micrologiciel"], sat: "sat.",
+      rcvVideT: "Aucun récepteur déclaré", rcvVideX: "La station de cette base n’a pas encore décrit son récepteur.",
+      maj: "Mises à jour", proposees: function (n) { return n + (n > 1 ? " proposées" : " proposée"); }, aJour: "à jour", installee: "Installée : ",
+      versionInconnue: "Version de la station inconnue", versionInconnueX: "La station n’a pas encore indiqué sa version au hub.",
+      stationAJour: "La station a la dernière version publiée sur ce hub.", microRcv: function (n) { return "Micrologiciel du récepteur " + n; }, rcvs: function (l) { return l.length > 1 ? "Récepteurs " + l.slice(0, -1).join(", ") + " et " + l[l.length - 1] : "Récepteur " + l[0]; },
+      disponible: function (v) { return v + " prévu"; }, rcvAJour: "Récepteurs", rienPrevu: "aucune mise à jour prévue",
+      majNote: "Les versions et les plans de mise à jour se gèrent dans Système › Mises à jour.", planifier: "Planifier une mise à jour", notes: "Voir les notes de version",
+      notesT: function (v) { return "Notes de version · " + v; }, sansNotes: "Aucune note pour cette version.", fermer: "Fermer",
+      majNoteOffre: "Le hub propose, le propriétaire décide : une version proposée n’est installée sur la station qu’avec son accord.",
+      proposer: "Proposer au propriétaire", retirer: "Retirer la proposition", accepter: "Accepter la mise à jour", refuser: "Refuser",
+      enAttente: "Proposée au propriétaire", attenteX: function (v, q, qui) { return v + ", le " + q + (qui ? " par " + qui : "") + " · en attente"; },
+      proposeeVous: function (qui, q) { return "Proposée " + (qui ? "par " + qui + " " : "") + "le " + q; }, motEquipe: "Mot de l’équipe : ",
+      derniere: "Dernière proposition", issue: { accepted: "acceptée", refused: "refusée", cancelled: "retirée" },
+      derniereX: function (v, etat, q) { return v + " " + etat + " le " + q; },
+      proposerT: function (v, mp) { return "Proposer RTKC Station " + v + " au propriétaire de " + mp + " ?"; },
+      proposerX: function (mp) { return "Le propriétaire de " + mp + " la voit dans son accueil et sur cette fiche, puis l’accepte ou la refuse. Rien n’est envoyé à la Station avant son accord ; s’il accepte, la mise à jour est planifiée pour cette base seule, dans les deux heures."; },
+      noteOffre: "Mot pour le propriétaire (facultatif)", noteReponse: "Mot pour l’équipe (facultatif)", noteAide: "500 caractères au plus, noté dans l’historique de la base.",
+      noteFausse: "Le mot dépasse 500 caractères ou contient des caractères de commande.",
+      proposee: function (mp) { return "Mise à jour proposée au propriétaire de " + mp + "."; },
+      retirerT: function (v) { return "Retirer la proposition de " + v + " ?"; }, retirerX: "Le propriétaire ne la verra plus. Le retrait est noté dans l’historique de la base.", retiree: "Proposition retirée.",
+      accepterT: function (v, mp) { return "Installer RTKC Station " + v + " sur " + mp + " ?"; },
+      accepterX: function (mp) { return "La mise à jour est planifiée tout de suite pour la Station de " + mp + " : elle s’installe dans les deux heures, quand la Station interroge le hub. Votre réponse est notée dans l’historique de la base."; },
+      acceptee: function (mp) { return "Mise à jour acceptée : elle est planifiée pour " + mp + "."; },
+      refuserT: function (v) { return "Refuser RTKC Station " + v + " ?"; }, refuserX: "Rien n’est installé. L’équipe du réseau voit votre refus dans l’historique de la base.", refusee: "Mise à jour refusée.",
+      ordres: "Mises à jour des récepteurs", tetesOrdres: ["Montage", "Micrologiciel", "État", "Prévu entre", "Raison"],
+      ordresVideT: "Aucun ordre de mise à jour", ordresVideX: "Aucune mise à jour de micrologiciel n’a été demandée pour cette base.",
+      ordreEtats: { planned: "prévu", served: "envoyé", downloading: "téléchargement", running: "en cours", installed: "installé", failed: "échec", refused: "refusé", cancelled: "annulé" },
+      historique: "Historique", derniers: "derniers évènements", tous: function (n) { return n + " évènements"; },
+      histVideT: "Aucun évènement", histVideX: "Rien n’est encore noté pour cette base.",
+      journalCoupe: "Le journal des bases est coupé : l’auteur des validations et des changements d’état n’est pas noté (Système › Données › Journal des bases).",
+      sources: { station: "station", alert: "hub", moderation: "modération", journal: "hub", notice: "hub", survey: "levé" },
+      position: "Position de référence", validee: "validée", aDefinir: "à définir", valideeLe: "Validée le", par: ", par ",
+      ecart: "Écart depuis", precision: "Précision", coordonnees: "Coordonnées", situation: "Situation de l’antenne", nonSaisie: "non saisie",
+      arp: function (h) { return h + " m au-dessus du repère"; }, hauteurs: function (e, o, m) { return "Hauteur ellipsoïdale " + e + " m" + (o ? ", altitude " + o + " m (" + m + ")" : "") + "."; },
+      saisirSit: "Saisir la situation de l’antenne",
+      sit: { roof: "Toit", ground_mast: "Mât au sol", pylon: "Pylône", coast: "Littoral ou port", mountain: "Montagne", offshore: "En mer, plateforme", mobile: "Mobile, navire" },
+      sitT: function (mp) { return "Situation de l’antenne · " + mp; },
+      sitIntro: "Ce que l’on ne peut pas mesurer d’ici : où l’antenne est posée. La hauteur de l’ARP sert aux calculs de position.",
+      poseeSur: "Posée sur", nonRenseigne: "Non renseigné", hauteur: "Hauteur de l’ARP au-dessus du repère (m)", hauteurAide: "Entre 0 et 100 m ; vide si l’ARP est le point voulu.", hauteurEquipe: "Seule l’équipe du hub peut la changer.",
+      sitNote: "La position de référence ne change pas.", annuler: "Annuler", enregistrer: "Enregistrer",
+      hauteurFausse: "Hauteur invalide : entre 0 et 100 m.",
+      sitOkT: "Situation enregistrée", sitOkX: function (s, qui, j, h) { return s + ". Saisi" + (qui ? " par " + qui : "") + " le " + j + " à " + h + "."; },
+      sitEchecT: "Situation non enregistrée",
+      ecrireT: function (mp) { return "Écrire au propriétaire de " + mp; }, ecrireIntro: "Le message s’affiche sur la station de la base, à sa prochaine liaison avec le hub.",
+      message: "Message", messageAide: "De 1 à 500 caractères.", gravite: "Importance", graves: [["info", "Information"], ["warning", "Avertissement"], ["critical", "Urgent"]],
+      envoyer: "Envoyer", messageFaux: "Le message doit faire de 1 à 500 caractères.", envoye: "Message envoyé à la station.",
+      pauseT: function (mp) { return "Mettre " + mp + " en pause ?"; }, pauseX: "La base passe en quarantaine : elle est retirée de la sourcetable et sa source connectée est coupée. Rien n’est effacé.",
+      reprendreT: function (mp) { return "Remettre " + mp + " en service ?"; }, reprendreX: function (e) { return "La base retrouve son état d’avant la pause (« " + e + " ») et revient dans la sourcetable."; },
+      revaliderT: function (mp) { return "Remettre " + mp + " à valider ?"; }, revaliderX: "Cette base n’a jamais été validée : elle retourne « À valider » (elle revient dans la sourcetable). Elle ne deviendra active qu’une fois validée par l’équipe.",
+      confirmer: "Confirmer", etatFait: function (mp, e) { return mp + " : état « " + e + " »."; },
+      etats: { validation: "À valider", active: "Active", degraded: "Dégradée", quarantine: "Quarantaine", archived: "Archivée" },
+      reglages: "Réglages de la base", reglagesDroite: "équipe du hub",
+      flags: [["qc_enabled", "Suivi (QC, ciel, flux)", "contrôle qualité et page Signal des bases", "toujours actif pour une base locale"],
+        ["ppp_enabled", "Suivi PPP", "position calculée avec les corrections SSR"], ["rtk_enabled", "Contrôle RTK", "lignes de base depuis les voisines"],
+        ["ginan_enabled", "Ginan", "SSR régional ; antenne réelle et référence exigées"], ["vbs_excluded", "Exclure du VBS", "la station virtuelle n’utilise pas cette base"],
+        ["vpn_required", "VPN obligatoire", "source coupée si elle arrive hors tunnel"]],
+      active: "activé", desactive: "désactivé", nomLieu: "Nom du lieu", antenne: "Antenne réelle (ANTEX)", antenneAide: function (a) { return "Antenne déclarée par la station : " + a + ". L’antenne réelle sert aux calculs seulement."; },
+      repere: "Repère", reperes: [["", "Celui du réseau"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
+      etat: "État", changerEtat: "Changer l’état", identifiants: "Régénérer les identifiants", archiver: "Archiver",
+      etatConfirmeX: function (mp, e) { return "Passer " + mp + " en « " + e + " » ? La base est retirée de la sourcetable et sa source connectée est coupée."; },
+      credT: function (mp) { return "Régénérer le mot de passe de source de " + mp + " ?"; }, credX: "L’ancien cesse de fonctionner : la station devra être reconfigurée.",
+      regenerer: "Régénérer", casterPasAJour: "Le caster n’est pas encore à jour : le hub refait l’essai dans la minute. D’ici là, l’ancien mot de passe peut encore servir.", secret: "Nouveaux identifiants de source", secretIntro: "Notez-les maintenant : le mot de passe ne sera plus jamais affiché.",
+      mp: "Point de montage", user: "Utilisateur", mdp: "Mot de passe",
+      archT: function (mp) { return "Archiver " + mp + " ?"; }, archX: "La base est retirée de la sourcetable et sa source est coupée. L’historique est conservé.", archivee2: function (mp) { return mp + " archivée."; },
+      enregistre: "Enregistré.", ecef: "Position de référence ECEF", ecefDroite: "mètres", ecefAide: "Ou « Adopter » une position calculée par un levé absolu (Autres données, plus bas).",
+      ecefFaux: "Position ECEF invalide : saisissez X, Y et Z en mètres, à une distance du centre de la Terre comprise entre 6 300 et 6 400 km.",
+      proprio: "Propriétaire et accès", proprioDroite: "", proprietaire: "Propriétaire", aucun: "Aucun", origine: "Origine", origines: { local: "Locale (la station se connecte au hub)", remote: "Distante (le hub lit un autre caster)" },
+      hote: "Caster distant", vpn: "Adresse VPN", aucune: "aucune", lectureSeule: "Votre compte voit ces réglages sans pouvoir les changer.",
+      autres: "Autres données", autresDroite: "levé, troposphère, RINEX",
+      levT: "Levé absolu", levX: "PPP statique avec les produits IGS précis, calculé par le hub : la coordonnée reste dans ce hub.",
+      levEtat: { recording: "enregistrement", waiting_products: "en attente des produits IGS", computing: "calcul", done: "calculé", failed: "échec", cancelled: "annulé" },
+      levAucun: "Aucun levé.", levDuree: "Durée du levé", levLancer: "Lancer un levé absolu", levAnnuler: "Annuler le levé", levLance: function (h) { return "Levé absolu lancé (" + h + " h d’enregistrement)."; },
+      levAnnule: "Levé annulé.", levAnnulerQ: function (id) { return "Annuler le levé n° " + id + " ?"; }, levN: function (id) { return "Levé n° " + id; },
+      levPoint: { l1_pc: "centre de phase L1", arp: "ARP (point de référence de l’antenne)", marker: "repère au sol" }, levAdopter: "Adopter",
+      levAdopterQ: function (p) { return "Adopter le " + p + " comme position de référence de la base ? Elle sera diffusée en 1005 et servira au contrôle."; },
+      levAdopte: "Position de référence adoptée.", levHisto: function (n) { return n + " levé" + (n > 1 ? "s" : "") + " au total"; },
+      troT: "Délais troposphériques (SINEX-TRO)", troOff: "Export éteint (réglage de l’administrateur : Système › Données).", troRien: "Aucune solution PPP ces 7 derniers jours.",
+      troJour: "Jour (UTC)", troEpoques: "Époques", telecharger: "Télécharger", troSite: function (s) { return "Site " + s + " : retard zénithal total, un fichier par jour UTC."; },
+      rnxT: "Données RINEX", rnxX: "Observations et navigation tirées de l’archive du flux de la base.", rnxDebut: "Début (UTC)", rnxHeures: "Durée (heures)", rnxPreparer: "Préparer",
+      rnxRecu: function (e, a, p) { return e + " époques sur " + a + " attendues (" + p + " %)."; }, rnxObs: "Observations", rnxNav: "Navigation",
+      voirAussi: "Voir aussi", voirSignal: "Ciel et signal des bases", voirPpp: "PPP des bases", illisible: "Donnée non lue : le hub n’a pas répondu.",
+      casterMuet: "Le caster ne répond pas : le hub ne sait pas si cette base diffuse en ce moment (état « inconnu », pas « muette »).",
+      // Mouvement de la base (route propre au hub C /api/v1/bases-motion ; partie ajoutée)
+      mvT: "Mouvement de la base", mvDroite: "mesuré chaque jour", mvK: "Mouvement mesuré", mvComp: "Comparée à", mvVit: "Vitesse mesurée", mvEcart: "Écart à la référence",
+      mvPlaqueK: "Plaque", mvHist: "Historique", mvEcartes: "Jours écartés (valeurs aberrantes)", mvInj: "Le mouvement de cette base n’a pas pu être lu.",
+      mvAide: function (s) { return "Vitesse tirée des positions PPP de chaque jour. Une base « bouge autrement » si son écart dépasse 3 fois l’incertitude et " + s.deviation_floor_mm_yr + " mm/an ; il faut " + s.min_span_days + " jours d’historique et " + s.min_days + " jours mesurés (conservation des séries réglée dans Système › Données)."; },
+      nonMesure: "non mesuré", aVoisines: function (n) { return n + " voisines à moins de 150 km"; }, aPlaque: function (p) { return "la plaque " + p + " (ITRF2014-PMM)"; },
+      commePlaque: function (v) { return v + " cm/an, comme la plaque"; }, commeVois: function (v, n) { return v + " cm/an, comme ses " + n + " voisines"; },
+      horsPlaque: function (v) { return v + " cm/an hors plaque"; }, horsVois: function (v) { return v + " cm/an hors voisines"; },
+      plaqueComme: function (p) { return "comme la plaque " + p; }, plaqueHors: function (p, v) { return v + " cm/an hors plaque " + p; }, plaqueInc: "plaque non déterminée", plaqueImp: "trop imprécis pour la plaque",
+      hist: function (n, a, b, j) { return n + " jours, du " + a + " au " + b + " (" + j + " j)"; },
+      raisons: { aucune_position: "aucune position PPP", historique_court: function (m) { return "historique de " + m.j + " j sur " + m.min + " j"; },
+        trop_peu_de_jours: function (m) { return m.n + " jours mesurés sur " + m.nmin; }, dates_egales: "une seule date", mobile: "base mobile",
+        sans_reference: "ni voisines ni plaque connue", imprecis: "mesure trop imprécise" }
+    },
+    en: {
+      bases: "Bases", fil: "Breadcrumb", parties: "Parts of the record",
+      onglets: ["Quality", "History", "Updates", "Receivers", "Access and rights"],
+      inconnueT: "Unknown base", inconnueX: function (mp) { return "No base “" + mp + "” on this hub. It may have been archived or renamed."; },
+      aucuneT: "No base chosen", aucuneX: "Choose a base in the list or on the map.", retour: "Back to the list",
+      phrase: function (mp, n, proprio, depuis) {
+        return "Base " + mp + ", " + n + " receiver" + (n > 1 ? "s" : "") + (proprio === null ? ", no owner" : proprio ? ", owner " + proprio : "") +
+          "." + (depuis ? " Linked to the hub since " + depuis + "." : "");
+      },
+      diffuseDepuis: function (d) { return "Broadcasting for " + d; }, diffuse: "Broadcasting", muetteDepuis: function (d) { return "Silent for " + d; }, muette: "Silent",
+      aValider: "To approve", quarantaine: "In quarantine", degradee: "Degraded", archivee: "Archived", etatInconnu: "Unknown status",
+      ecrire: "Write to the owner", prevenir: "Notify the owner", pause: "Pause", reprendre: "Put back in service", revalider: "Send back for approval",
+      dispo: "Availability", dispoSous: function (j, n) { return j + " days · " + n + (n > 1 ? " incomplete days" : " incomplete day"); },
+      signal: "Average signal", satSuivis: function (n) { return n + " satellites tracked"; }, rovers: "Rovers served", maintenant: "right now",
+      pic: function (n, j) { return "peak: " + n + " " + j; }, qualiteFlux: "Stream quality", scoreSous: "average score, 30 days",
+      latence: "Correction latency", latenceSous: "average, hub side", sansDonnee: "no data",
+      dispoT: "Availability, last 30 days", unBaton: "one bar per day",
+      dispoAria: function (n, pire) { return "Availability per day over " + n + " days" + (pire ? ", lowest at " + pire + " %" : ""); },
+      pireJour: function (j, d) { return "On " + j + ": " + d + " without broadcast."; }, toutJour: "No incomplete day.",
+      dispoVideT: "No traffic recorded", dispoVideX: "The hub recorded no byte received from this base over 30 days.",
+      signalT: "Mean signal per receiver", signalDroite: "dB-Hz, 24 hours", recepteur: "Receiver",
+      signalAria: function (n) { return "Mean signal of " + (n > 1 ? "the " + (["two", "three", "four"][n - 2] || n) + " receivers" : "the receiver") + " over 24 hours"; }, hier: "yesterday",
+      signalVideT: "No sky record over 24 hours", signalVideX: "The hub received no satellite observation from this base since yesterday: monitoring may be off or the base silent.",
+      recepteurs: "Receivers", places: function (n) { return n + " of 4 slots"; },
+      liaisonT: "Station access to the hub", liaisonX: "The tokens that link this base’s RTKC Station to the hub (view, create, replace, revoke) and the hub certificate (hub-ca.pem).",
+      liaisonLien: function (mp) { return "Manage the access of " + mp; },
+      tetesRcv: ["No.", "Name", "Model", "Mount", "Status", "Satellites", "Signal", "Firmware"], sat: "sat.",
+      rcvVideT: "No receiver declared", rcvVideX: "The station of this base has not described its receiver yet.",
+      maj: "Updates", proposees: function (n) { return n + " offered"; }, aJour: "up to date", installee: "Installed: ",
+      versionInconnue: "Station version unknown", versionInconnueX: "The station has not reported its version to the hub yet.",
+      stationAJour: "The station runs the latest version published on this hub.", microRcv: function (n) { return "Firmware of receiver " + n; }, rcvs: function (l) { return l.length > 1 ? "Receivers " + l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : "Receiver " + l[0]; },
+      disponible: function (v) { return v + " planned"; }, rcvAJour: "Receivers", rienPrevu: "no update planned",
+      majNote: "Versions and update plans are managed in System › Updates.", planifier: "Plan an update", notes: "See release notes",
+      notesT: function (v) { return "Release notes · " + v; }, sansNotes: "No notes for this version.", fermer: "Close",
+      majNoteOffre: "The hub offers, the owner decides: an offered version is only installed on the station with their consent.",
+      proposer: "Offer to the owner", retirer: "Withdraw the offer", accepter: "Accept the update", refuser: "Refuse",
+      enAttente: "Offered to the owner", attenteX: function (v, q, qui) { return v + ", " + q + (qui ? " by " + qui : "") + " · pending"; },
+      proposeeVous: function (qui, q) { return "Offered " + (qui ? "by " + qui + " " : "") + "on " + q; }, motEquipe: "Note from the team: ",
+      derniere: "Last offer", issue: { accepted: "accepted", refused: "refused", cancelled: "withdrawn" },
+      derniereX: function (v, etat, q) { return v + " " + etat + " on " + q; },
+      proposerT: function (v, mp) { return "Offer RTKC Station " + v + " to the owner of " + mp + "?"; },
+      proposerX: function (mp) { return "The owner of " + mp + " sees it on their home page and on this page, then accepts or refuses it. Nothing is sent to the Station before they agree; if they accept, the update is planned for this base only, within two hours."; },
+      noteOffre: "Note for the owner (optional)", noteReponse: "Note for the team (optional)", noteAide: "500 characters at most, recorded in the base history.",
+      noteFausse: "The note exceeds 500 characters or contains control characters.",
+      proposee: function (mp) { return "Update offered to the owner of " + mp + "."; },
+      retirerT: function (v) { return "Withdraw the offer of " + v + "?"; }, retirerX: "The owner will no longer see it. The withdrawal is recorded in the base history.", retiree: "Offer withdrawn.",
+      accepterT: function (v, mp) { return "Install RTKC Station " + v + " on " + mp + "?"; },
+      accepterX: function (mp) { return "The update is planned right away for the Station of " + mp + ": it installs within two hours, when the Station checks in with the hub. Your answer is recorded in the base history."; },
+      acceptee: function (mp) { return "Update accepted: it is planned for " + mp + "."; },
+      refuserT: function (v) { return "Refuse RTKC Station " + v + "?"; }, refuserX: "Nothing is installed. The network team sees your refusal in the base history.", refusee: "Update refused.",
+      ordres: "Receiver updates", tetesOrdres: ["Mount", "Firmware", "Status", "Planned between", "Reason"],
+      ordresVideT: "No update order", ordresVideX: "No firmware update was requested for this base.",
+      ordreEtats: { planned: "planned", served: "sent", downloading: "downloading", running: "running", installed: "installed", failed: "failed", refused: "refused", cancelled: "cancelled" },
+      historique: "History", derniers: "latest events", tous: function (n) { return n + " events"; },
+      histVideT: "No event", histVideX: "Nothing is recorded for this base yet.",
+      journalCoupe: "The base journal is off: the author of validations and status changes is not recorded (System › Data › Base log).",
+      sources: { station: "station", alert: "hub", moderation: "moderation", journal: "hub", notice: "hub", survey: "survey" },
+      position: "Reference position", validee: "validated", aDefinir: "to be set", valideeLe: "Validated on", par: ", by ",
+      ecart: "Deviation since", precision: "Precision", coordonnees: "Coordinates", situation: "Antenna situation", nonSaisie: "not entered",
+      arp: function (h) { return h + " m above the marker"; }, hauteurs: function (e, o, m) { return "Ellipsoidal height " + e + " m" + (o ? ", altitude " + o + " m (" + m + ")" : "") + "."; },
+      saisirSit: "Enter the antenna situation",
+      sit: { roof: "Roof", ground_mast: "Ground mast", pylon: "Pylon", coast: "Coast or harbour", mountain: "Mountain", offshore: "At sea, platform", mobile: "Mobile, ship" },
+      sitT: function (mp) { return "Antenna situation · " + mp; },
+      sitIntro: "What cannot be measured from here: where the antenna stands. The ARP height is used in position computations.",
+      poseeSur: "Stands on", nonRenseigne: "Not entered", hauteur: "ARP height above the marker (m)", hauteurAide: "Between 0 and 100 m; empty if the ARP is the wanted point.", hauteurEquipe: "Only the hub team can change it.",
+      sitNote: "The reference position does not change.", annuler: "Cancel", enregistrer: "Save",
+      hauteurFausse: "Invalid height: between 0 and 100 m.",
+      sitOkT: "Setting saved", sitOkX: function (s, qui, j, h) { return s + ". Entered" + (qui ? " by " + qui : "") + " on " + j + " at " + h + "."; },
+      sitEchecT: "Setting not saved",
+      ecrireT: function (mp) { return "Write to the owner of " + mp; }, ecrireIntro: "The message shows on the base station, at its next link with the hub.",
+      message: "Message", messageAide: "From 1 to 500 characters.", gravite: "Importance", graves: [["info", "Information"], ["warning", "Warning"], ["critical", "Urgent"]],
+      envoyer: "Send", messageFaux: "The message must be 1 to 500 characters long.", envoye: "Message sent to the station.",
+      pauseT: function (mp) { return "Pause " + mp + "?"; }, pauseX: "The base goes into quarantine: it leaves the sourcetable and its connected source is cut. Nothing is deleted.",
+      reprendreT: function (mp) { return "Put " + mp + " back in service?"; }, reprendreX: function (e) { return "The base gets back its status from before the pause (“" + e + "”) and comes back in the sourcetable."; },
+      revaliderT: function (mp) { return "Send " + mp + " back for approval?"; }, revaliderX: "This base has never been approved: it goes back to “To approve” (it comes back in the sourcetable). It only becomes active once approved by the team.",
+      confirmer: "Confirm", etatFait: function (mp, e) { return mp + ": status “" + e + "”."; },
+      etats: { validation: "To approve", active: "Active", degraded: "Degraded", quarantine: "Quarantine", archived: "Archived" },
+      reglages: "Base settings", reglagesDroite: "hub team",
+      flags: [["qc_enabled", "Monitoring (QC, sky, stream)", "quality control and Bases signal page", "always on for a local base"],
+        ["ppp_enabled", "PPP monitoring", "position computed with SSR corrections"], ["rtk_enabled", "RTK check", "baselines from the neighbours"],
+        ["ginan_enabled", "Ginan", "regional SSR; real antenna and reference required"], ["vbs_excluded", "Exclude from VBS", "the virtual station does not use this base"],
+        ["vpn_required", "VPN required", "source cut if it arrives outside the tunnel"]],
+      active: "on", desactive: "off", nomLieu: "Place name", antenne: "Real antenna (ANTEX)", antenneAide: function (a) { return "Antenna declared by the station: " + a + ". The real antenna is used for computations only."; },
+      repere: "Frame", reperes: [["", "The network one"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
+      etat: "Status", changerEtat: "Change the status", identifiants: "Regenerate the credentials", archiver: "Archive",
+      etatConfirmeX: function (mp, e) { return "Put " + mp + " in “" + e + "”? The base leaves the sourcetable and its connected source is cut."; },
+      credT: function (mp) { return "Regenerate the source password of " + mp + "?"; }, credX: "The old one stops working: the station will have to be reconfigured.",
+      regenerer: "Regenerate", casterPasAJour: "The caster is not up to date yet: the hub tries again within the minute. Until then, the old password may still work.", secret: "New source credentials", secretIntro: "Write them down now: the password will never be shown again.",
+      mp: "Mountpoint", user: "User", mdp: "Password",
+      archT: function (mp) { return "Archive " + mp + "?"; }, archX: "The base leaves the sourcetable and its source is cut. The history is kept.", archivee2: function (mp) { return mp + " archived."; },
+      enregistre: "Saved.", ecef: "ECEF reference position", ecefDroite: "metres", ecefAide: "Or “Adopt” a position computed by an absolute survey (Other data, below).",
+      ecefFaux: "Invalid ECEF position: enter X, Y and Z in metres, at a distance from the Earth's centre between 6,300 and 6,400 km.",
+      proprio: "Owner and access", proprioDroite: "", proprietaire: "Owner", aucun: "None", origine: "Origin", origines: { local: "Local (the station connects to the hub)", remote: "Remote (the hub reads another caster)" },
+      hote: "Remote caster", vpn: "VPN address", aucune: "none", lectureSeule: "Your account sees these settings without being able to change them.",
+      autres: "Other data", autresDroite: "survey, troposphere, RINEX",
+      levT: "Absolute survey", levX: "Static PPP with precise IGS products, computed by the hub: the coordinate stays in this hub.",
+      levEtat: { recording: "recording", waiting_products: "waiting for IGS products", computing: "computing", done: "computed", failed: "failed", cancelled: "cancelled" },
+      levAucun: "No survey.", levDuree: "Survey length", levLancer: "Start an absolute survey", levAnnuler: "Cancel the survey", levLance: function (h) { return "Absolute survey started (" + h + " h of recording)."; },
+      levAnnule: "Survey cancelled.", levAnnulerQ: function (id) { return "Cancel survey no. " + id + "?"; }, levN: function (id) { return "Survey no. " + id; },
+      levPoint: { l1_pc: "L1 phase centre", arp: "ARP (antenna reference point)", marker: "ground marker" }, levAdopter: "Adopt",
+      levAdopterQ: function (p) { return "Adopt the " + p + " as the reference position of the base? It will be broadcast in 1005 and used for checks."; },
+      levAdopte: "Reference position adopted.", levHisto: function (n) { return n + " survey" + (n > 1 ? "s" : "") + " in all"; },
+      troT: "Tropospheric delays (SINEX-TRO)", troOff: "Export off (administrator setting: System › Data).", troRien: "No PPP solution in the last 7 days.",
+      troJour: "Day (UTC)", troEpoques: "Epochs", telecharger: "Download", troSite: function (s) { return "Site " + s + ": zenith total delay, one file per UTC day."; },
+      rnxT: "RINEX data", rnxX: "Observations and navigation taken from the archive of the base stream.", rnxDebut: "Start (UTC)", rnxHeures: "Length (hours)", rnxPreparer: "Prepare",
+      rnxRecu: function (e, a, p) { return e + " epochs out of " + a + " expected (" + p + " %)."; }, rnxObs: "Observations", rnxNav: "Navigation",
+      voirAussi: "See also", voirSignal: "Sky and signal of the bases", voirPpp: "PPP of the bases", illisible: "Not read: the hub did not answer.",
+      casterMuet: "The caster does not answer: the hub does not know whether this base is broadcasting right now (status “unknown”, not “silent”).",
+      mvT: "Base movement", mvDroite: "measured every day", mvK: "Measured movement", mvComp: "Compared with", mvVit: "Measured velocity", mvEcart: "Deviation from the reference",
+      mvPlaqueK: "Plate", mvHist: "History", mvEcartes: "Days set aside (outliers)", mvInj: "The movement of this base could not be read.",
+      mvAide: function (s) { return "Velocity drawn from the daily PPP positions. A base “moves differently” when its deviation exceeds 3 times the uncertainty and " + s.deviation_floor_mm_yr + " mm/yr; it takes " + s.min_span_days + " days of history and " + s.min_days + " measured days (series retention set in System › Data)."; },
+      nonMesure: "not measured", aVoisines: function (n) { return n + " neighbours within 150 km"; }, aPlaque: function (p) { return "the " + p + " plate (ITRF2014-PMM)"; },
+      commePlaque: function (v) { return v + " cm/yr, with the plate"; }, commeVois: function (v, n) { return v + " cm/yr, with its " + n + " neighbours"; },
+      horsPlaque: function (v) { return v + " cm/yr off-plate"; }, horsVois: function (v) { return v + " cm/yr off its neighbours"; },
+      plaqueComme: function (p) { return "with the " + p + " plate"; }, plaqueHors: function (p, v) { return v + " cm/yr off the " + p + " plate"; }, plaqueInc: "plate not determined", plaqueImp: "too imprecise for the plate",
+      hist: function (n, a, b, j) { return n + " days, " + a + " to " + b + " (" + j + " d)"; },
+      raisons: { aucune_position: "no PPP position", historique_court: function (m) { return m.j + " d of history out of " + m.min + " d"; },
+        trop_peu_de_jours: function (m) { return m.n + " days measured out of " + m.nmin; }, dates_egales: "a single date", mobile: "mobile base",
+        sans_reference: "neither neighbours nor a known plate", imprecis: "measurement too imprecise" }
+    }
+  };
+  var MOIS_LONGS = { fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+    en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
+
+  // ---- état de la page
+  var CTX = { main: null, outils: null, d: null };
+  var st = { onglet: "qualite" };
+  function lg() { return document.documentElement.lang === "en" ? "en" : "fr"; }
+  function mpDemande() {
+    var h = decodeURIComponent((location.hash || "").replace(/^#/, ""));
+    if (!h) { h = new URLSearchParams(location.search).get("mp") || ""; }
+    return h.split("/")[0];
+  }
+  function lire(api, chemin) {
+    return api(chemin).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return null; });
+  }
+  function num(v) { return v === null || v === undefined || v === "" ? null : isFinite(Number(v)) ? Number(v) : null; }
+  function dateLongue(iso, l) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) { return ""; }
+    return l === "en" ? MOIS_LONGS.en[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear() : d.getDate() + " " + MOIS_LONGS.fr[d.getMonth()] + " " + d.getFullYear();
+  }
+  function jourCourt(d, l) {
+    return l === "en" ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + d.getDate()
+      : d.getDate() + " " + ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][d.getMonth()];
+  }
+  // Versions « 2.9.0 » : comparaison nombre par nombre.
+  function plusRecente(a, b) {
+    var x = String(a).split(/[.-]/), y = String(b).split(/[.-]/);
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+      var p = Number(x[i] || 0), q = Number(y[i] || 0);
+      if (isFinite(p) && isFinite(q) && p !== q) { return p > q; }
+    }
+    return false;
+  }
+
+  // ---- données
+  function charger(api) {
+    var mp = mpDemande();
+    if (!mp || !MP_RE.test(mp)) { return Promise.resolve({ mp: mp, aucune: !mp, inconnue: !!mp }); }
+    var e = encodeURIComponent(mp);
+    return Promise.all([api("/api/v1/me"), api("/api/v1/bases/" + e).catch(function (x) { if (x && x.statut === 404) { return null; } throw x; })]).then(function (r0) {
+      var me = r0[0] || {}, b = r0[1];
+      if (!b) { return { mp: mp, inconnue: true, me: me }; }
+      var staff = DROITS[me.role] >= 2;
+      return Promise.all([lire(api, "/api/v1/bases/" + e + "/receivers"), lire(api, "/api/v1/bases/" + e + "/events?limit=100"),
+        lire(api, "/api/v1/stats/bases/" + e + "?days=30"), lire(api, "/api/v1/bases-live"), lire(api, "/api/v1/bases-extras"),
+        lire(api, "/api/v1/bases/" + e + "/receiver"), staff ? lire(api, "/api/v1/updates/releases") : null,
+        me.role === "admin" ? lire(api, "/api/v1/users") : null,
+        me.role !== "owner" ? lire(api, "/api/v1/sessions?active=true&kind=source&mountpoint=" + e) : null,
+        lire(api, "/api/v1/bases-motion?mountpoint=" + e),
+        DROITS[me.role] >= 2 || me.role === "owner" ? lire(api, "/api/v1/bases/" + e + "/update-offers") : null,
+        DROITS[me.role] >= 2 || me.role === "owner" ? lire(api, "/api/v1/bases/" + e + "/survey-requests") : null])
+        .then(function (r) {
+          var rc = r[0] && Array.isArray(r[0].receivers) ? r[0].receivers : [];
+          // Ordres de mise à jour : …/receiver ne rend que ceux de sa base ; ceux des autres récepteurs
+          // du groupe sont lus à leur propre adresse (sans réponse : rien n'est affirmé pour eux).
+          var autres = rc.filter(function (x) { return x.mountpoint !== mp; });
+          return Promise.all(rc.map(function (x) { return lire(api, "/api/v1/bases/" + encodeURIComponent(x.mountpoint) + "/sky?hours=24"); })
+            .concat(autres.map(function (x) { return lire(api, "/api/v1/bases/" + encodeURIComponent(x.mountpoint) + "/receiver"); }))).then(function (tout) {
+            var ciels = tout.slice(0, rc.length), rx = r[5] || {}, ordres = Array.isArray(rx.orders) ? rx.orders.slice() : [], sansOrdres = r[5] ? [] : [mp];
+            autres.forEach(function (x, i) {
+              var y = tout[rc.length + i];
+              if (y && Array.isArray(y.orders)) { ordres = ordres.concat(y.orders); } else { sansOrdres.push(x.mountpoint); }
+            });
+            rx = Object.assign({}, rx, { orders: ordres });
+            var live = {}, ext = null;
+            ((r[3] && r[3].items) || []).forEach(function (x) { live[x.mountpoint] = x; });
+            ((r[4] && r[4].items) || []).forEach(function (x) { if (x.mountpoint === mp) { ext = x; } });
+            var noms = {};
+            (Array.isArray(r[7]) ? r[7] : []).forEach(function (u) { noms[u.id] = u.username; });
+            return { mp: mp, b: b, me: me, rc: rc, ev: r[1] || { events: [] }, stats: r[2], live: live, casterUp: r[3] ? r[3].caster_up : null,
+              ext: ext || {}, geoid: r[4] ? r[4].geoid_enabled : false, rx: rx, sansOrdres: sansOrdres, rel: r[6] && Array.isArray(r[6].releases) ? r[6].releases : [], users: Array.isArray(r[7]) ? r[7] : null, noms: noms,
+              sessions: Array.isArray(r[8]) ? r[8] : [], ciels: ciels,
+              mvLu: !!r[9], mvSeuils: r[9] ? r[9].thresholds : null, mv: r[9] && Array.isArray(r[9].items) ? r[9].items.filter(function (x) { return x.mountpoint === mp; })[0] || null : null,
+              offres: r[10] && Array.isArray(r[10].offers) ? r[10].offers : [],
+              demandes: r[11] && Array.isArray(r[11].requests) ? r[11].requests : [] };
+          });
+        });
+    });
+  }
+
+  // ---- morceaux absents de bases-commun.js
+  function ptabs(t, d) {
+    var n = majProposees(d).length || (offreEnAttente(d) ? 1 : 0);
+    return '<nav aria-label="' + t.parties + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' + t.onglets.map(function (x, i) {
+      var on = ONGLETS[i] === st.onglet;
+      return VB.on(function () { st.onglet = ONGLETS[i]; history.replaceState(null, "", "#" + encodeURIComponent(d.mp) + (i ? "/" + ONGLETS[i] : "")); rendre(); }) +
+        '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:' + (on ? 600 : 500) +
+        ";color:var(--" + (on ? "ink" : "mut") + ");border-bottom:2px solid " + (on ? "var(--ink)" : "transparent") + '">' + x +
+        (i === 2 && n ? '<span style="font:600 11.5px ' + MONO + ';padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)">' + n + "</span>" : "") + "</a>";
+    }).join("") + "</nav>";
+  }
+  function kpi(lib, val, unite, sous) {
+    return '<div style="display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:12px;background:var(--p2);min-width:0"><span style="font-size:12.5px;color:var(--mut)">' + lib +
+      '</span><div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap"><span class="kpi" style="font-family:' + MONO + ';font-weight:500;letter-spacing:-.02em;color:var(--ink);line-height:1">' + val +
+      '</span><span style="font-size:13px;color:var(--ink2)">' + unite + '</span></div><span style="font-size:12px;color:var(--mut)">' + sous + "</span></div>";
+  }
+  var EV_ICO = { warn: ["warn", "var(--warnt)", "var(--warn)"], ok: ["check", "var(--okt)", "var(--ok)"], err: ["stop", "var(--errt)", "var(--err)"], mut: ["clock", "var(--mut)", "var(--mut)"] };
+  function evrow(quand, genre, texte, qui) {
+    var i = EV_ICO[genre];
+    return '<div style="display:flex;gap:14px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-family:' + MONO + ';font-size:12.5px;color:var(--mut);flex:0 0 52px;padding-top:2px">' + quand +
+      '</span><span style="color:' + i[1] + ';display:flex;padding-top:1px">' + VB.ico(i[0], 18, i[2], "1.9") + '</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;line-height:1.5;color:var(--ink)">' +
+      texte + '</span><span style="font-size:12px;color:var(--mut)">' + qui + "</span></div></div>";
+  }
+
+  // ---- état de diffusion de la base
+  function etatBase(d) {
+    var b = d.b, t = T[lg()], l = d.live[b.mountpoint];
+    if (b.state === "archived") { return ["mut", t.archivee]; }
+    if (b.state === "validation") { return ["warn", t.aValider]; }
+    if (b.state === "quarantine") { return ["err", t.quarantaine]; }
+    if (!l || l.live === null || l.live === undefined) { return ["mut", t.etatInconnu]; }
+    if (!l.live) { return ["err", typeof l.silent_s === "number" ? t.muetteDepuis(VB.duree(l.silent_s, lg())) : t.muette]; }
+    if (b.state === "degraded") { return ["warn", t.degradee]; }
+    var s = d.sessions.filter(function (x) { return x.started_at; }).sort(function (x, y) { return x.started_at < y.started_at ? -1 : 1; })[0];
+    if (s) {
+      var dt = (Date.now() - new Date(s.started_at).getTime()) / 1000;
+      if (isFinite(dt) && dt >= 0) { return ["ok", t.diffuseDepuis(VB.duree(dt, lg()))]; }
+    }
+    return ["ok", t.diffuse];
+  }
+  function pillRcv(d, x) {
+    var t = T[lg()], l = d.live[x.mountpoint];
+    if (x.state === "validation") { return VB.pill("warn", t.aValider); }
+    if (x.state === "quarantine" || x.state === "archived") { return VB.pill("err", t.etats[x.state]); }
+    if (!l || l.live === null || l.live === undefined) { return VB.pill("mut", t.etatInconnu); }
+    return l.live ? VB.pill("ok", t.diffuse) : VB.pill("err", t.muette);
+  }
+
+  // ---- disponibilité : un bâton par jour (stats/bases/{mp}, minutes avec données reçues)
+  function jours(d) {
+    var daily = d.stats && Array.isArray(d.stats.daily) ? d.stats.daily : [];
+    var maintenant = new Date();
+    var debutJour = Date.UTC(maintenant.getUTCFullYear(), maintenant.getUTCMonth(), maintenant.getUTCDate());
+    var cree = d.b.created_at ? new Date(d.b.created_at).getTime() : 0;
+    var parJour = {};
+    daily.forEach(function (x) { var k = new Date(x.day).getTime(); if (isFinite(k)) { parJour[Math.floor(k / 864e5)] = x; } });
+    var out = [];
+    for (var i = 29; i >= 0; i--) {
+      var k = debutJour - i * 864e5;
+      if (k + 864e5 <= cree) { continue; }
+      var x = parJour[Math.floor(k / 864e5)];
+      var dispoMin = i === 0 ? Math.max(1, Math.floor((Date.now() - k) / 6e4)) : 1440;
+      if (k < cree) { dispoMin = Math.max(1, Math.floor((k + 864e5 - cree) / 6e4)); }
+      var m = x ? Number(x.minutes_with_data) || 0 : 0;
+      var p = Math.min(100, Math.round(m / dispoMin * 1000) / 10);
+      out.push({ jour: new Date(k), pct: p, manque: Math.max(0, dispoMin - m), clients: x ? Number(x.clients_max) || 0 : 0 });
+    }
+    return out;
+  }
+  function batons(js, t) {
+    var pire = js.reduce(function (m, x) { return !m || x.pct < m.pct ? x : m; }, null);
+    return '<div role="img" aria-label="' + esc(t.dispoAria(js.length, pire && pire.pct < 100 ? VB.nb(pire.pct, 1, lg()) : "")) + '" style="display:flex;align-items:flex-end;gap:4px;height:84px">' + js.map(function (x) {
+      var g = x.pct >= 99.5 ? ["", "var(--ok)", "0.6"] : x.pct >= 97 ? ["hw", "var(--warn)", "1"] : ["he", "var(--err)", "1"];
+      return '<div title="' + x.pct + ' %" class="' + g[0] + '" style="flex:1 1 0;height:' + Math.max(4, Math.round(80 - (100 - x.pct) * 12)) + "px;border-radius:3px;background:" + g[1] + ";opacity:" + g[2] + '"></div>';
+    }).join("") + "</div>";
+  }
+
+  // Durée sans données d'un jour : « 1 h 01 », « 34 min ».
+  function sansDonnees(min) {
+    var h = Math.floor(min / 60), m = min % 60;
+    return h ? h + " h " + String(m).padStart(2, "0") : m + " min";
+  }
+
+  // ---- signal de chaque récepteur sur 24 h (…/sky?hours=24, C/N0 moyen par tranche)
+  var TRAITS = [["var(--G)", ""], ["var(--E)", "6 4"], ["var(--B)", "2 4"], ["var(--R)", "8 3 2 3"]];
+  function courbes(d, t) {
+    var fin = Date.now(), debut = fin - 864e5;
+    var series = d.rc.map(function (x, i) {
+      var c = d.ciels[i], pts = c && Array.isArray(c.series) ? c.series : [];
+      return { x: x, pas: c && c.bucket_s ? Number(c.bucket_s) : 240, pts: pts.map(function (p) { return [new Date(p.at).getTime(), num(p.cnr_avg)]; })
+        .filter(function (p) { return isFinite(p[0]) && p[1] !== null && p[0] >= debut; }) };
+    });
+    var toutes = [];
+    series.forEach(function (s) { s.pts.forEach(function (p) { toutes.push(p[1]); }); });
+    if (!toutes.length) { return VB.vide("vide", t.signalVideT, t.signalVideX); }
+    var bas = Math.floor(Math.min.apply(null, toutes) / 10) * 10, haut = Math.ceil(Math.max.apply(null, toutes) / 10) * 10;
+    if (haut - bas < 20) { haut = bas + 20; }
+    var y = function (v) { return (10 + (haut - v) / (haut - bas) * 150).toFixed(1); };
+    var xx = function (ts) { return ((ts - debut) / 864e5 * 1000).toFixed(1); };
+    var leg = '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px">' + series.map(function (s, i) {
+      var tr = TRAITS[i % 4];
+      return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="' + tr[1] +
+        '" style="stroke:' + tr[0] + '"/></svg>' + esc(t.recepteur + " " + s.x.slot + " · " + (s.x.pipeline || s.x.mountpoint)) + "</span>";
+    }).join("") + "</div>";
+    var echelle = [haut, (haut + bas) / 2, bas].map(function (v) { return "<span>" + VB.nb(v, v % 1 ? 1 : 0, lg()) + "</span>"; }).join("");
+    var o = '<svg role="img" aria-label="' + esc(t.signalAria(series.length)) + '" viewBox="0 0 1000 170" preserveAspectRatio="none" class="draw" style="width:100%;height:170px;display:block">' +
+      '<path d="M0 10.0H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/><path d="M0 85.0H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/><path d="M0 160.0H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>';
+    series.forEach(function (s, i) {
+      if (!s.pts.length) { return; }
+      var tr = TRAITS[i % 4], dd = "", prec = null;
+      s.pts.forEach(function (p) {
+        dd += (prec === null || p[0] - prec > 3 * s.pas * 1000 ? (dd ? " M" : "M") : " L") + xx(p[0]) + " " + y(p[1]);
+        prec = p[0];
+      });
+      o += '<path d="' + dd + '" fill="none" stroke-width="2.2" stroke-dasharray="' + tr[1] + '" vector-effect="non-scaling-stroke" style="stroke:' + tr[0] + '"/>';
+    });
+    o += "</svg>";
+    var heures = [0, 1, 2, 3, 4].map(function (k) { var h = VB.hm(new Date(k === 4 ? fin : Math.round((debut + k * 216e5) / 18e5) * 18e5)); return "<span>" + (k === 0 ? t.hier + " " + h : h) + "</span>"; }).join("");
+    return leg + '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right">' +
+      echelle + '</div><div style="flex:1;min-width:0">' + o + '</div></div><div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 30px">' + heures + "</div>";
+  }
+
+  // ---- mises à jour : version de la station (…/receiver) et versions publiées sur le hub
+  function majProposees(d) {
+    var s = d.rx && d.rx.station ? d.rx.station : {};
+    if (!s.version) { return []; }
+    var meilleures = d.rel.filter(function (r) { return r.edition === s.edition && (!s.arch || r.arch === s.arch) && plusRecente(r.version, s.version); })
+      .sort(function (x, y) { return plusRecente(x.version, y.version) ? -1 : 1; });
+    return meilleures.slice(0, 1);
+  }
+  function ordresEnCours(d) {
+    return (d.rx && Array.isArray(d.rx.orders) ? d.rx.orders : []).filter(function (o) { return o.state === "planned" || o.state === "served" || o.state === "downloading" || o.state === "running"; });
+  }
+  // Proposition au propriétaire (/api/v1/bases/{mp}/update-offers, propre au hub C) : en attente,
+  // et la plus récente.
+  function offreEnAttente(d) { return (d.offres || []).filter(function (o) { return o.state === "pending"; })[0] || null; }
+  function carteMaj(d, t, cls) {
+    var s = d.rx && d.rx.station ? d.rx.station : {}, staff = DROITS[d.me.role] >= 2, l = lg();
+    var att = offreEnAttente(d), proprio = !staff && att && d.b.owner_id === d.me.id;
+    // Le propriétaire ne lit pas les versions publiées : la version proposée vient de la proposition.
+    var p = staff ? majProposees(d) : att ? [att.release] : [], o = ordresEnCours(d);
+    var droite = !s.version && !p.length ? "—" : p.length ? t.proposees(p.length) : t.aJour;
+    var tete;
+    if (!s.version && !p.length) {
+      tete = '<div style="display:flex;flex-direction:column;gap:4px;padding-bottom:12px"><span style="font-size:14.5px;font-weight:600">' + t.versionInconnue + '</span><span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' + t.versionInconnueX + "</span></div>";
+    } else if (p.length) {
+      var n1 = String(p[0].notes || "").split("\n")[0];
+      tete = '<div style="display:flex;flex-direction:column;gap:4px;padding-bottom:12px"><span style="font-size:14.5px;font-weight:600">' + esc("RTKC Station " + p[0].version) +
+        '</span><span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' + esc((s.version ? t.installee + s.version + "." : "") + (n1 ? (s.version ? " " : "") + n1 : "")) + "</span></div>";
+    } else {
+      tete = '<div style="display:flex;flex-direction:column;gap:4px;padding-bottom:12px"><span style="font-size:14.5px;font-weight:600">' + esc("RTKC Station " + s.version) +
+        '</span><span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' + t.stationAJour + "</span></div>";
+    }
+    var slot = function (m) { var r = d.rc.filter(function (x) { return x.mountpoint === m; })[0]; return r ? r.slot : m; };
+    var avec = o.map(function (x) { return x.mountpoint; });
+    var sans = d.rc.filter(function (x) { return avec.indexOf(x.mountpoint) < 0 && d.sansOrdres.indexOf(x.mountpoint) < 0; }).map(function (x) { return x.slot; });
+    var lignes = o.map(function (x) { return VB.kv(esc(t.microRcv(slot(x.mountpoint))), esc(t.disponible(x.version)), "var(--warnt)"); }).join("") +
+      (sans.length ? VB.kv(esc(o.length ? t.rcvs(sans) : t.rcvAJour), t.rienPrevu) : "");
+    var dern = (d.offres || [])[0];
+    // Version déjà acceptée (plan en cours) : rien à proposer de nouveau pour elle.
+    var proposable = staff && !att && p.length && d.b.owner_id !== null && d.b.owner_id !== undefined &&
+      !(dern && dern.state === "accepted" && dern.release.version === p[0].version);
+    if (att && staff) {
+      lignes = VB.kv(t.enAttente, esc(t.attenteX(att.release.version, VB.quand(att.proposed_at, l), att.proposed_by)), "var(--warnt)") + lignes;
+    } else if (att) {
+      lignes = VB.kv(t.enAttente, esc(t.proposeeVous(att.proposed_by, VB.quand(att.proposed_at, l))), "var(--warnt)") + lignes +
+        (att.note ? '<p style="margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2);white-space:pre-wrap">' + esc(t.motEquipe + att.note) + "</p>" : "");
+    } else if (dern && t.issue[dern.state]) {
+      lignes += VB.kv(t.derniere, esc(t.derniereX(dern.release.version, t.issue[dern.state], VB.quand(dern.decided_at, l))));
+    }
+    var boutons = "";
+    if (staff && att) {
+      boutons = VB.on(function () { retirerOffre(att); }) + VB.btn(t.retirer, "", false) + VB.on(function () { notes(att.release); }) + VB.btn(t.notes);
+    } else if (proposable) {
+      boutons = VB.on(function () { proposerOffre(p[0]); }) + VB.btn(t.proposer, "arrow", true) + VB.on(function () { notes(p[0]); }) + VB.btn(t.notes);
+    } else if (staff) {
+      boutons = VB.on(function () { location.href = "mises-a-jour.html"; }) + VB.btn(t.planifier, "arrow", true) + (p.length ? VB.on(function () { notes(p[0]); }) + VB.btn(t.notes) : "");
+    } else if (proprio) {
+      boutons = VB.on(function () { repondreOffre(att, true); }) + VB.btn(t.accepter, "check", true) + VB.on(function () { repondreOffre(att, false); }) + VB.btn(t.refuser) +
+        VB.on(function () { notes(att.release); }) + VB.btn(t.notes);
+    }
+    var note = staff && !proposable && !att ? t.majNote : t.majNoteOffre;
+    return VB.card("down", t.maj, droite, tete + lignes + '<p style="margin:12px 0;font-size:13px;line-height:1.5;color:var(--mut)">' + note + "</p>" +
+      (boutons ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + boutons + "</div>" : ""), cls);
+  }
+  // Dialogue de confirmation avec un mot facultatif ; faire(note) rend la promesse de l'appel au hub.
+  function dialogueOffre(titre, texte, libNote, ok, icone, faire) {
+    var t = T[lg()];
+    var dlg = VB.dialogue(CTX.main, esc(titre), "<p>" + esc(texte) + '</p><div id="of-msg"></div>' + (libNote ? '<div class="fg" style="margin-top:14px">' + VB.champ("of-note", libNote, { zone: 3, aide: t.noteAide }) + "</div>" : ""),
+      VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(ok, icone, true, " data-ok"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+    dlg.querySelector("[data-ok]").addEventListener("click", function (ev) {
+      var champ = dlg.querySelector("#of-note"), note = champ ? champ.value.trim() : "";
+      // Même règle que le hub (bases_offres.c) : 500 octets UTF-8, sans caractère de commande.
+      if (new TextEncoder().encode(note).length > 500 || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(note)) {
+        dlg.querySelector("#of-msg").innerHTML = VB.msg("err", esc(t.noteFausse)); return;
+      }
+      var b = ev.currentTarget;
+      b.disabled = true;
+      faire(note).then(function () { CTX.outils.rafraichir(); }, function (e) { b.disabled = false; dlg.querySelector("#of-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
+    });
+  }
+  function proposerOffre(rel) {
+    var t = T[lg()], mp = CTX.d.mp;
+    dialogueOffre(t.proposerT(rel.version, mp), t.proposerX(mp), t.noteOffre, t.proposer, "arrow", function (note) {
+      var corps = { release_id: rel.id };
+      if (note) { corps.note = note; }
+      return CTX.outils.api("/api/v1/bases/" + encodeURIComponent(mp) + "/update-offers", { methode: "POST", corps: corps }).then(function () {
+        VB.fermerDialogue(); VB.annonce("ok", t.proposee(mp));
+      });
+    });
+  }
+  function retirerOffre(o) {
+    var t = T[lg()];
+    dialogueOffre(t.retirerT(o.release.version), t.retirerX, null, t.retirer, "", function () {
+      return CTX.outils.api("/api/v1/update-offers/" + encodeURIComponent(o.id) + "/cancel", { methode: "POST" }).then(function () {
+        VB.fermerDialogue(); VB.annonce("ok", t.retiree);
+      });
+    });
+  }
+  function repondreOffre(o, oui) {
+    var t = T[lg()], mp = CTX.d.mp;
+    dialogueOffre(oui ? t.accepterT(o.release.version, mp) : t.refuserT(o.release.version), oui ? t.accepterX(mp) : t.refuserX, t.noteReponse, oui ? t.accepter : t.refuser, oui ? "check" : "", function (note) {
+      return CTX.outils.api("/api/v1/update-offers/" + encodeURIComponent(o.id) + (oui ? "/accept" : "/refuse"), { methode: "POST", corps: note ? { note: note } : {} }).then(function () {
+        VB.fermerDialogue(); VB.annonce("ok", oui ? t.acceptee(mp) : t.refusee);
+      });
+    });
+  }
+  function notes(r) {
+    var t = T[lg()];
+    var dlg = VB.dialogue(CTX.main, esc(t.notesT(r.version)), '<p style="white-space:pre-wrap">' + esc(r.notes || t.sansNotes) + "</p>", VB.btn(t.fermer, "", true, " data-fermer"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+  }
+
+  // ---- historique (…/events)
+  function evenements(d, t, n) {
+    var ev = (d.ev.events || []).slice(0, n);
+    if (!ev.length) { return VB.vide("vide", t.histVideT, t.histVideX); }
+    return ev.map(function (e) {
+      var sev = e.severity, g = sev === "critical" || sev === "error" ? "err" : sev === "warning" || sev === "warn" ? "warn" : /resolved|restored|ok$/.test(String(e.type)) ? "ok" : "mut";
+      return evrow(esc(VB.quand(e.at, lg())), g, esc(e.message || e.type || ""), esc(e.by || t.sources[e.source] || e.source || ""));
+    }).join("");
+  }
+
+  // ---- position de référence et situation
+  function hauteurTexte(h) { return VB.nb(Number(h), 4, lg()).replace(/([,.]\d*?)0+$/, "$1").replace(/[,.]$/, ""); }
+  function cartePosition(d, t, cls) {
+    var b = d.b, x = d.ext, rv = d.ev.reference_validation, l = lg();
+    var aRef = num(b.ref_x) !== null && num(b.ref_y) !== null && num(b.ref_z) !== null;
+    var lignes = "";
+    if (rv && rv.at) { lignes += VB.kv(t.valideeLe, esc(dateLongue(rv.at, l).replace(/^(\d+) (\S+)/, function (m, j, mo) { return l === "en" ? m : j + " " + (mo.length > 4 ? mo.slice(0, 3) + "." : mo); }) + (rv.by ? t.par + rv.by : ""))); }
+    var dev = b.last_qc ? num(b.last_qc.pos_dev_m) : null;
+    if (dev !== null) { lignes += VB.kv(t.ecart, VB.nb(Math.round(dev * 1000), 0, l) + " mm"); }
+    var h = b.hybrid || {};
+    if (num(h.sigma_h) !== null && num(h.sigma_u) !== null) { lignes += VB.kv(t.precision, "± " + VB.nb(Math.round(h.sigma_h * 1000), 0, l) + " mm · ± " + VB.nb(Math.round(h.sigma_u * 1000), 0, l) + " mm"); }
+    if (num(b.lat) !== null && num(b.lon) !== null) {
+      lignes += VB.kv(t.coordonnees, VB.nb(Math.abs(b.lat), 4, l) + "° " + (b.lat >= 0 ? "N" : "S") + " · " + VB.nb(Math.abs(b.lon), 4, l) + "° " + (b.lon >= 0 ? "E" : (l === "en" ? "W" : "O")));
+    }
+    var sit = x.situation ? (t.sit[x.situation] || x.situation).toLowerCase() : t.nonSaisie;
+    if (num(b.arp_height_m) !== null) { sit += ", " + t.arp(hauteurTexte(b.arp_height_m)); }
+    lignes += VB.kv(t.situation, esc(sit));
+    var e = num(x.ellipsoidal_height_m), o = num(x.orthometric_height_m);
+    var note = e !== null ? '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(t.hauteurs(VB.nb(e, 1, l), o !== null ? VB.nb(o, 1, l) : "", x.geoid_model || "")) + "</p>" : "";
+    var peut = DROITS[d.me.role] >= 2 || d.me.role === "owner";
+    return VB.card("pin", t.position, aRef ? (rv ? t.validee : "") : t.aDefinir, lignes + note +
+      (peut ? '<div style="margin-top:12px">' + VB.on(situationDlg) + VB.btn(t.saisirSit, "pin") + "</div>" : ""), cls);
+  }
+  function situationDlg() {
+    var d = CTX.d, t = T[lg()], b = d.b, mp = d.mp, staff = DROITS[d.me.role] >= 2;
+    var dlg = VB.dialogue(CTX.main, esc(t.sitT(mp)), "<p>" + t.sitIntro + '</p><div id="si-msg"></div><div class="fg fg2" style="margin-top:14px">' +
+      VB.champ("si-sur", t.poseeSur, { options: [["", t.nonRenseigne]].concat(SIT.map(function (c) { return [c, t.sit[c]]; })), valeur: d.ext.situation || "" }) +
+      VB.champ("si-h", t.hauteur, { valeur: num(b.arp_height_m) === null ? "" : VB.nb(b.arp_height_m, 4, lg()).replace(/\s/g, ""), aide: staff ? t.hauteurAide : t.hauteurEquipe, mode: "decimal", auto: "off" }) +
+      '</div><p style="font-size:12.5px;color:var(--mut)">' + t.sitNote + "</p>",
+      VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(t.enregistrer, "check", true, " data-ok"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+    // Hauteur de l'ARP : PATCH /api/v1/bases/{mp}, réservé à l'équipe ; un propriétaire la voit sans la changer.
+    if (!staff) { dlg.querySelector("#si-h").disabled = true; }
+    dlg.querySelector("[data-ok]").addEventListener("click", function (ev) {
+      var code = dlg.querySelector("#si-sur").value || null, hs = staff ? dlg.querySelector("#si-h").value.trim().replace(",", ".") : String(num(b.arp_height_m) === null ? "" : b.arp_height_m);
+      var h = hs === "" ? null : Number(hs);
+      if (h !== null && !(isFinite(h) && h >= 0 && h <= 100)) { dlg.querySelector("#si-msg").innerHTML = VB.msg("err", esc(t.hauteurFausse)); return; }
+      ev.currentTarget.disabled = true;
+      var api = CTX.outils.api, e = encodeURIComponent(mp);
+      var chH = (h === null ? null : h) !== num(b.arp_height_m);
+      api("/api/v1/bases/" + e + "/situation", { methode: "PUT", corps: { situation: code } }).then(function () {
+        return chH && staff ? api("/api/v1/bases/" + e, { methode: "PATCH", corps: { arp_height_m: h } }) : null;
+      }).then(function () {
+        var texte = (code ? t.sit[code] : t.nonRenseigne) + (h !== null ? ", " + t.arp(hauteurTexte(h)) : ""), n = new Date();
+        VB.resultat(CTX.main, "ok", t.sitOkT, esc(t.sitOkX(texte, d.me.username || "", jourCourt(n, lg()) + " " + n.getFullYear(), VB.hm(n))));
+        CTX.outils.rafraichir();
+      }, function (x) { VB.resultat(CTX.main, "err", t.sitEchecT, esc(VB.refus(x, lg()))); });
+    });
+  }
+
+  // ---- récepteurs
+  function carteRecepteurs(d, t, cls) {
+    var l = lg(), o = ordresEnCours(d);
+    var micro = function (x) {
+      var p = o.filter(function (y) { return y.mountpoint === x.mountpoint; })[0];
+      return (x.firmware || "—") + (p ? " → " + p.version : "");
+    };
+    var corps;
+    if (!d.rc.length) {
+      corps = VB.vide("vide", t.rcvVideT, t.rcvVideX);
+    } else if (VB.tel()) {
+      corps = d.rc.map(function (x) {
+        var cn = num(x.cn0_mean_dbhz);
+        return '<div style="padding:12px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px"><span><b style="font-family:' + MONO + '">' + esc(x.mountpoint) + "</b> · " + esc(x.pipeline || t.recepteur + " " + x.slot) +
+          '</span><span style="font-size:12.5px;color:var(--mut)">' + esc([x.model || "—", (x.satellites === null || x.satellites === undefined ? "—" : x.satellites) + " " + t.sat, cn === null ? "—" : VB.nb(Math.round(cn), 0, l) + " dB-Hz", micro(x)].join(" · ")) + "</span></div>";
+      }).join("");
+    } else {
+      corps = VB.tableau(t.tetesRcv, d.rc.map(function (x) {
+        var cn = num(x.cn0_mean_dbhz);
+        return '<tr><td class="m">' + esc(x.slot) + "</td><td>" + esc(x.pipeline || t.recepteur + " " + x.slot) + "</td><td>" + esc(x.model || "—") + '</td><td class="m">' + esc(x.mountpoint) + "</td><td>" + pillRcv(d, x) +
+          '</td><td class="m">' + esc(x.satellites === null || x.satellites === undefined ? "—" : x.satellites) + '</td><td class="m">' + (cn === null ? "—" : VB.nb(Math.round(cn), 0, l)) + '</td><td class="m">' + esc(micro(x)) + "</td></tr>";
+      }), 760);
+    }
+    return VB.card("antenna", t.recepteurs, t.places(d.rc.length), corps, cls);
+  }
+  function carteOrdres(d, t, cls) {
+    var o = d.rx && Array.isArray(d.rx.orders) ? d.rx.orders : [];
+    var corps = !o.length ? VB.vide("vide", t.ordresVideT, t.ordresVideX) : VB.tableau(t.tetesOrdres, o.map(function (x) {
+      return '<tr><td class="m">' + esc(x.mountpoint) + "</td><td>" + esc((x.brand || "") + " " + (x.product || "") + " " + (x.version || "")) + "</td><td>" + esc(t.ordreEtats[x.state] || x.state) +
+        '</td><td class="m">' + esc(VB.quand(x.not_before, lg(), true) + " – " + VB.quand(x.not_after, lg(), true)) + "</td><td>" + esc(x.reason || "") + "</td></tr>";
+    }), 640);
+    return VB.card("antenna", t.ordres, String(o.length), corps, cls);
+  }
+
+  // ---- accès et droits : réglages de la fiche
+  function carteReglages(d, t) {
+    var b = d.b, peut = DROITS[d.me.role] >= 2;
+    var cases = t.flags.map(function (f) {
+      var on = f[0] === "qc_enabled" ? b.qc_enabled || b.origin === "local" : !!b[f[0]];
+      var aide = f[0] === "qc_enabled" && b.origin === "local" ? f[3] : f[0] === "ginan_enabled" && b.ginan_id ? f[2] + " · " + b.ginan_id : f[2];
+      return '<div style="padding:4px 0;border-top:1px solid var(--line)">' + VB.caseACocher("rg-" + f[0], "<span><b>" + f[1] + '</b><br><span style="font-size:12.5px;color:var(--mut)">' + esc(aide) + "</span></span>", on) + "</div>";
+    }).join("");
+    var decl = b.receiver && b.receiver.antenna ? b.receiver.antenna : "—";
+    var formAnt = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-nom", t.nomLieu, { valeur: b.identifier || "", auto: "off" }) +
+      VB.champ("rg-ant", t.antenne, { valeur: b.antenna_real || "", auto: "off", aide: esc(t.antenneAide(decl)) }) +
+      VB.champ("rg-arp", t.hauteur, { valeur: num(b.arp_height_m) === null ? "" : String(b.arp_height_m), mode: "decimal", auto: "off" }) +
+      VB.champ("rg-rep", t.repere, { options: t.reperes, valeur: b.ref_frame || "" }) + "</div>" +
+      (peut ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + VB.on(enregistrerAntenne) + VB.btn(t.enregistrer, "check", true) + "</div>" : "");
+    var etats = ["validation", "active", "degraded", "quarantine", "archived"].filter(function (s) { return etatPermis(d, s); });
+    var formEtat = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-etat", t.etat, { options: etats.map(function (s) { return [s, t.etats[s]]; }), valeur: b.state }) + "</div>" +
+      (peut ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + VB.on(changerEtat) + VB.btn(t.changerEtat) +
+        (b.origin === "local" ? VB.on(regenerer) + VB.btn(t.identifiants, "refresh") : "") + (b.state !== "archived" ? VB.on(archiver) + VB.btn(t.archiver, "stop") : "") + "</div>" : "");
+    return VB.card("sliders", t.reglages, t.reglagesDroite, (peut ? "" : VB.msg("mut", t.lectureSeule)) + cases + formAnt + formEtat, "c7");
+  }
+  function carteEcef(d, t) {
+    var b = d.b, peut = DROITS[d.me.role] >= 2;
+    var v = function (k) { return num(b[k]) === null ? "" : String(b[k]); };
+    return VB.card("pin", t.ecef, t.ecefDroite, '<div class="fg">' + VB.champ("rg-x", "X", { valeur: v("ref_x"), mode: "decimal", auto: "off" }) + VB.champ("rg-y", "Y", { valeur: v("ref_y"), mode: "decimal", auto: "off" }) +
+      VB.champ("rg-z", "Z", { valeur: v("ref_z"), mode: "decimal", auto: "off", aide: t.ecefAide }) + "</div>" +
+      (peut ? '<div style="margin-top:12px">' + VB.on(enregistrerEcef) + VB.btn(t.enregistrer, "check", true) + "</div>" : ""), "c5");
+  }
+  function carteProprio(d, t) {
+    var b = d.b, admin = d.me.role === "admin";
+    var nom = b.owner_id === null || b.owner_id === undefined ? t.aucun : d.noms[b.owner_id] || "n° " + b.owner_id;
+    var corps = admin && d.users ? '<div class="fg">' + VB.champ("rg-proprio", t.proprietaire, { options: [["0", t.aucun]].concat(d.users.map(function (u) { return [String(u.id), esc(u.username)]; })),
+      valeur: b.owner_id === null || b.owner_id === undefined ? "0" : String(b.owner_id) }) + '</div><div style="margin:12px 0">' + VB.on(enregistrerProprio) + VB.btn(t.enregistrer, "check", true) + "</div>"
+      : VB.kv(t.proprietaire, esc(nom));
+    corps += VB.kv(t.origine, esc(t.origines[b.origin] || b.origin)) + (b.origin === "remote" ? VB.kv(t.hote, esc((b.remote_host || "—") + (b.remote_port ? ":" + b.remote_port : ""))) : "") +
+      VB.kv(t.vpn, esc(b.vpn_address || t.aucune));
+    return VB.card("hub", t.proprio, "", corps, "c5");
+  }
+  // Autres données (partie ajoutée de l'onglet « Accès et droits ») : levé absolu, délais
+  // troposphériques et données RINEX de la base, lus à l'ouverture de l'onglet (…/surveys, …/tropo,
+  // …/rinex) ; ciel et PPP sont sur leurs pages Vigie.
+  function carteAutres(d, t) {
+    var A = CTX.aut && CTX.aut.mp === d.mp ? CTX.aut : null, staff = DROITS[d.me.role] >= 2, l = lg();
+    var sous = function (titre) { return '<h3 style="margin:18px 0 6px;font-size:15px;font-weight:600">' + titre + "</h3>"; };
+    var p = function (x) { return '<p style="margin:0 0 10px;font-size:13.5px;color:var(--ink2);line-height:1.5">' + x + "</p>"; };
+    var c = sous(t.levT) + p(t.levX);
+    if (!A) { c += p("…"); }
+    else if (!A.lev) { c += VB.msg("mut", t.illisible); }
+    else {
+      var list = A.lev.surveys || [], actif = list.filter(function (x) { return ["recording", "waiting_products", "computing"].indexOf(x.status) >= 0; })[0];
+      var fait = list.filter(function (x) { return x.status === "done" && x.result; })[0];
+      if (actif) {
+        c += VB.kv(esc(t.levN(actif.id)), esc(t.levEtat[actif.status] || actif.status)) +
+          (staff ? '<div style="margin:10px 0">' + VB.btn(t.levAnnuler, "", false, ' data-lev-annuler="' + esc(String(actif.id)) + '"') + "</div>" : "");
+      } else if (staff) {
+        c += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
+          VB.champ("au-lev-h", t.levDuree, { options: [[24, "24 h"], [48, "48 h"], [6, "6 h"], [1, "1 h"]], valeur: 24 }) +
+          VB.btn(t.levLancer, "arrow", true, " data-lev-lancer") + "</div>";
+      }
+      if (fait) {
+        var fr = (A.lev.frame || "ETRF2000") === "ETRF2000" ? "etrf2000" : "itrf2020", r = fait.result[fr] || {};
+        ["l1_pc", "arp", "marker"].forEach(function (k) {
+          var v = r[k + "_llh"];
+          if (!v) { return; }
+          c += VB.kv(esc(t.levPoint[k]), esc(VB.nb(v[0], 9, l) + " " + VB.nb(v[1], 9, l) + " " + VB.nb(v[2], 4, l)) +
+            (staff ? " " + VB.btn(t.levAdopter, "", false, ' data-lev-adopter="' + esc(String(fait.id)) + '" data-point="' + k + '"') : ""));
+        });
+      }
+      c += list.length ? VB.kv(t.historique, esc(t.levHisto(list.length))) : p(t.levAucun);
+    }
+    c += sous(t.troT);
+    if (A && A.tro) {
+      if (!A.tro.enabled) { c += p(t.troOff); }
+      else if (!(A.tro.days || []).length) { c += p(t.troRien); }
+      else {
+        c += p(esc(t.troSite(A.tro.site || d.mp))) + VB.tableau([t.troJour, t.troEpoques, ""], A.tro.days.map(function (j) {
+          return "<tr><td>" + esc(j.date) + '</td><td class="m">' + VB.nb(Number(j.epochs) || 0, 0, l) + "</td><td>" +
+            VB.btn(t.telecharger, "", false, ' data-tro="' + esc(j.date) + '"') + "</td></tr>";
+        }), 360);
+      }
+    } else if (A) { c += VB.msg("mut", t.illisible); }
+    c += sous(t.rnxT) + p(t.rnxX) + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
+      VB.champ("au-rnx-d", t.rnxDebut, { type: "datetime-local", valeur: A && A.rnxDebut ? A.rnxDebut : "" }) +
+      VB.champ("au-rnx-h", t.rnxHeures, { options: [[1, "1"], [2, "2"], [6, "6"], [24, "24"]], valeur: A && A.rnxH ? A.rnxH : 1 }) +
+      VB.btn(t.rnxPreparer, "", true, " data-rnx") + "</div>";
+    if (A && A.rnx) {
+      var x = A.rnx;
+      c += A.rnx.erreur ? VB.msg("err", esc(A.rnx.erreur)) : p(esc(t.rnxRecu(VB.nb(Number(x.epochs) || 0, 0, l), VB.nb(Number(x.expected_epochs) || 0, 0, l), VB.nb(Number(x.coverage_pct) || 0, 1, l)))) +
+        (x.files ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + VB.btn(t.rnxObs + " · " + esc(x.files.obs.name), "", false, ' data-rnx-dl="obs"') +
+          VB.btn(t.rnxNav + " · " + esc(x.files.nav.name), "", false, ' data-rnx-dl="nav"') + "</div>" : "");
+    }
+    c += sous(t.voirAussi) + '<p style="margin:0;display:flex;gap:16px;flex-wrap:wrap;font-size:14px"><a href="signal.html" style="color:var(--ink)">' + t.voirSignal +
+      '</a><a href="ginan.html#ppp-bases" style="color:var(--ink)">' + t.voirPpp + "</a></p>";
+    return VB.card("list", t.autres, t.autresDroite, c, "c12");
+  }
+  function lireAutres(d) {
+    var e = encodeURIComponent(d.mp), api = CTX.outils.api, A = { mp: d.mp, lev: null, tro: null, rnx: null };
+    var l = function (ch) { return api(ch).catch(function () { return null; }); };
+    CTX.aut = A;
+    return Promise.all([l("/api/v1/bases/" + e + "/surveys"), l("/api/v1/bases/" + e + "/tropo")]).then(function (r) {
+      A.lev = r[0]; A.tro = r[1]; rendre();
+    });
+  }
+  function fichier(chemin, nom) {
+    return fetch(chemin, { credentials: "same-origin", cache: "no-store" }).then(function (r) {
+      if (!r.ok) { throw new Error("HTTP " + r.status); }
+      return r.blob();
+    }).then(function (b) {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(b); a.download = nom;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    });
+  }
+  function brancherAutres(main, d) {
+    var t = T[lg()], e = encodeURIComponent(d.mp), api = CTX.outils.api;
+    var refus = function (x) { VB.annonce("err", VB.refus(x, lg())); };
+    var q = function (s) { return main.querySelector(s); };
+    var b;
+    if ((b = q("[data-lev-lancer]"))) {
+      b.addEventListener("click", function () {
+        var h = Number((q("#au-lev-h") || {}).value) || 24;
+        api("/api/v1/bases/" + e + "/surveys", { methode: "POST", corps: { hours: h } }).then(function () { VB.annonce("ok", t.levLance(h)); lireAutres(d); }, refus);
+      });
+    }
+    if ((b = q("[data-lev-annuler]"))) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-lev-annuler");
+        if (!window.confirm(t.levAnnulerQ(id))) { return; }
+        api("/api/v1/surveys/" + encodeURIComponent(id) + "/cancel", { methode: "POST" }).then(function () { VB.annonce("ok", t.levAnnule); lireAutres(d); }, refus);
+      });
+    }
+    main.querySelectorAll("[data-lev-adopter]").forEach(function (x) {
+      x.addEventListener("click", function () {
+        var k = x.getAttribute("data-point");
+        if (!window.confirm(t.levAdopterQ(t.levPoint[k] || k))) { return; }
+        api("/api/v1/surveys/" + encodeURIComponent(x.getAttribute("data-lev-adopter")) + "/adopt", { methode: "POST", corps: { point: k } })
+          .then(function () { VB.annonce("ok", t.levAdopte); CTX.outils.rafraichir(); }, refus);
+      });
+    });
+    main.querySelectorAll("[data-tro]").forEach(function (x) {
+      x.addEventListener("click", function () {
+        var j = x.getAttribute("data-tro");
+        fichier("/api/v1/bases/" + e + "/tropo/sinex-tro?date=" + encodeURIComponent(j), d.mp + "-" + j + ".TRO").catch(refus);
+      });
+    });
+    var rq = function () {
+      var v = (q("#au-rnx-d") || {}).value || "", h = Number((q("#au-rnx-h") || {}).value) || 1;
+      var de = new Date(v + ":00Z");
+      if (!v || isNaN(de.getTime())) { return null; }
+      CTX.aut.rnxDebut = v; CTX.aut.rnxH = h;
+      var fin = new Date(de.getTime() + h * 3600e3), iso = function (x) { return x.toISOString().replace(".000", ""); };
+      return "from_utc=" + encodeURIComponent(iso(de)) + "&to_utc=" + encodeURIComponent(iso(fin));
+    };
+    if ((b = q("[data-rnx]"))) {
+      b.addEventListener("click", function () {
+        var s = rq();
+        if (!s) { VB.annonce("err", lg() === "en" ? "Invalid start date." : "Date de début invalide."); return; }
+        CTX.aut.rnxQ = s;
+        api("/api/v1/bases/" + e + "/rinex?" + s + "&kind=receipt").then(function (r) { CTX.aut.rnx = r || {}; rendre(); },
+          function (x) { CTX.aut.rnx = { erreur: VB.refus(x, lg()) }; rendre(); });
+      });
+    }
+    main.querySelectorAll("[data-rnx-dl]").forEach(function (x) {
+      x.addEventListener("click", function () {
+        var k = x.getAttribute("data-rnx-dl"), f = CTX.aut.rnx && CTX.aut.rnx.files && CTX.aut.rnx.files[k];
+        if (!f || !CTX.aut.rnxQ) { return; }
+        fichier("/api/v1/bases/" + e + "/rinex?" + CTX.aut.rnxQ + "&kind=" + k, f.name).catch(refus);
+      });
+    });
+  }
+
+  // ---- actions
+  function patch(corps, msgOk) {
+    return CTX.outils.api("/api/v1/bases/" + encodeURIComponent(CTX.d.mp), { methode: "PATCH", corps: corps }).then(function () {
+      VB.annonce("ok", msgOk || T[lg()].enregistre); CTX.outils.rafraichir();
+    }, function (e) { VB.annonce("err", VB.refus(e, lg())); throw e; });
+  }
+  function valeur(id) { var el = CTX.main.querySelector("#" + id); return el ? el.value.trim() : ""; }
+  function enregistrerAntenne() {
+    var t = T[lg()], h = valeur("rg-arp").replace(",", ".");
+    if (h !== "" && !(isFinite(Number(h)) && Number(h) >= 0 && Number(h) <= 100)) { VB.annonce("err", t.hauteurFausse); return; }
+    patch({ identifier: valeur("rg-nom"), antenna_real: valeur("rg-ant"), arp_height_m: h === "" ? null : Number(h), ref_frame: valeur("rg-rep") }).catch(function () {});
+  }
+  function enregistrerEcef() {
+    var t = T[lg()], c = ["rg-x", "rg-y", "rg-z"].map(function (id) { var v = valeur(id).replace(",", "."); return v === "" ? NaN : Number(v); });
+    var r = Math.hypot(c[0], c[1], c[2]);
+    if (!c.every(isFinite) || r < 6.3e6 || r > 6.4e6) { VB.annonce("err", t.ecefFaux); return; }
+    patch({ ref_x: c[0], ref_y: c[1], ref_z: c[2] }).catch(function () {});
+  }
+  function enregistrerProprio() { patch({ owner_id: Number(valeur("rg-proprio")) || 0 }).catch(function () {}); }
+  function confirmer(titre, texte, ok, faire) {
+    var t = T[lg()];
+    var dlg = VB.dialogue(CTX.main, esc(titre), "<p>" + esc(texte) + "</p>", VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(ok, "check", true, " data-ok"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+    dlg.querySelector("[data-ok]").addEventListener("click", function (ev) { ev.currentTarget.disabled = true; faire(); });
+  }
+  function poserEtat(etat) {
+    var t = T[lg()], mp = CTX.d.mp;
+    CTX.outils.api("/api/v1/bases/" + encodeURIComponent(mp) + "/state", { methode: "POST", corps: { state: etat } }).then(function () {
+      VB.fermerDialogue(); VB.annonce("ok", t.etatFait(mp, t.etats[etat])); CTX.outils.rafraichir();
+    }, function (e) { VB.fermerDialogue(); VB.annonce("err", VB.refus(e, lg())); });
+  }
+  function changerEtat() {
+    var t = T[lg()], etat = valeur("rg-etat"), mp = CTX.d.mp;
+    if (etat === "quarantine" || etat === "archived") { confirmer(t.changerEtat + " ?", t.etatConfirmeX(mp, t.etats[etat]), t.changerEtat, function () { poserEtat(etat); }); } else { poserEtat(etat); }
+  }
+  // État que rend la remise en service (resume_state du hub C : état d'avant la pause, ou
+  // « validation » pour une base jamais validée). Inconnu (évènements illisibles) : « active », que le
+  // hub refuse (409) si la base n'a jamais été validée.
+  function reprise(d) { return d.ev && typeof d.ev.resume_state === "string" ? d.ev.resume_state : "active"; }
+  // Passages que le hub accepte (bases_validation.h) : une base jamais validée ne passe « active »
+  // que par la validation (depuis « À valider ») et jamais « dégradée ».
+  function etatPermis(d, s) {
+    var cur = d.b.state, validee = cur === "active" || cur === "degraded" || ((cur === "quarantine" || cur === "archived") && reprise(d) !== "validation");
+    return s === cur || validee || (s !== "active" && s !== "degraded") || (cur === "validation" && s === "active");
+  }
+  function pause() {
+    var t = T[lg()], mp = CTX.d.mp, r = reprise(CTX.d);
+    if (CTX.d.b.state !== "quarantine") { confirmer(t.pauseT(mp), t.pauseX, t.pause, function () { poserEtat("quarantine"); }); } else if (r === "validation") { confirmer(t.revaliderT(mp), t.revaliderX, t.revalider, function () { poserEtat("validation"); }); } else { confirmer(t.reprendreT(mp), t.reprendreX(t.etats[r] || r), t.reprendre, function () { poserEtat(r); }); }
+  }
+  function regenerer() {
+    var t = T[lg()], mp = CTX.d.mp;
+    confirmer(t.credT(mp), t.credX, t.regenerer, function () {
+      CTX.outils.api("/api/v1/bases/" + encodeURIComponent(mp) + "/credentials", { methode: "POST" }).then(function (r) {
+        var s = VB.dialogue(CTX.main, t.secret, "<p>" + t.secretIntro + "</p>" + (r.caster_reloaded === false ? VB.msg("warn", esc(t.casterPasAJour)) : "") + VB.kv(t.mp, esc(r.mountpoint)) + VB.kv(t.user, esc(r.user)) + VB.kv(t.mdp, esc(r.password)), VB.btn(t.fermer, "", true, " data-fermer"));
+        s.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+      }, function (e) { VB.fermerDialogue(); VB.annonce("err", VB.refus(e, lg())); });
+    });
+  }
+  function archiver() {
+    var t = T[lg()], mp = CTX.d.mp;
+    confirmer(t.archT(mp), t.archX, t.archiver, function () {
+      CTX.outils.api("/api/v1/bases/" + encodeURIComponent(mp), { methode: "DELETE" }).then(function () {
+        VB.fermerDialogue(); VB.annonce("ok", t.archivee2(mp)); CTX.outils.rafraichir();
+      }, function (e) { VB.fermerDialogue(); VB.annonce("err", VB.refus(e, lg())); });
+    });
+  }
+  function ecrire() {
+    var t = T[lg()], mp = CTX.d.mp;
+    var dlg = VB.dialogue(CTX.main, esc(t.ecrireT(mp)), "<p>" + t.ecrireIntro + '</p><div id="ec-msg"></div><div class="fg" style="margin-top:14px">' +
+      VB.champ("ec-texte", t.message, { zone: 4, aide: t.messageAide }) + VB.champ("ec-grav", t.gravite, { options: t.graves, valeur: "info" }) + "</div>",
+      VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(t.envoyer, "mail", true, " data-ok"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+    dlg.querySelector("[data-ok]").addEventListener("click", function (ev) {
+      var m = dlg.querySelector("#ec-texte").value.trim();
+      if (!m || Array.from(m).length > 500) { dlg.querySelector("#ec-msg").innerHTML = VB.msg("err", esc(t.messageFaux)); return; }
+      var b = ev.currentTarget;
+      b.disabled = true;
+      CTX.outils.api("/api/v1/bases/" + encodeURIComponent(mp) + "/station-message", { methode: "POST", corps: { message: m, severity: dlg.querySelector("#ec-grav").value } }).then(function () {
+        VB.fermerDialogue(); VB.annonce("ok", t.envoye); CTX.outils.rafraichir();
+      }, function (e) { b.disabled = false; dlg.querySelector("#ec-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
+    });
+  }
+
+  // ---- page
+  function rendre() { if (CTX.outils) { CTX.outils.rendre(); } }
+  function contenu(l, d) {
+    var t = T[l];
+    VB.reg();
+    if (!d.b) {
+      return VB.fil([[t.bases, "", "bases.html"], [esc(d.mp || "—"), null]], t.fil) + '<div class="g"><section class="p c12">' +
+        (d.aucune ? VB.vide("inconnu", t.aucuneT, t.aucuneX, VB.actionVide("bases.html", "arrow", t.retour)) : VB.vide("inconnu", t.inconnueT, esc(t.inconnueX(d.mp)), VB.actionVide("bases.html", "arrow", t.retour))) + "</section></div>";
+    }
+    var b = d.b, staff = DROITS[d.me.role] >= 2;
+    var pays = d.ext.country ? d.ext.country.name : null;
+    var proprio = b.owner_id === null || b.owner_id === undefined ? null : d.noms[b.owner_id] || "";
+    var e = etatBase(d);
+    var actions = VB.chipc(e[0], esc(e[1])) + (staff ? VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
+      (b.state !== "archived" ? VB.on(pause) + VB.btn(b.state === "quarantine" ? (reprise(d) === "validation" ? t.revalider : t.reprendre) : t.pause, b.state === "quarantine" ? "check" : "pause") : "") : "");
+    var tete = VB.fil([[t.bases, "", "bases.html"]].concat(pays ? [[esc(pays), "", "bases.html"]] : []).concat([[esc(d.mp), null]]), t.fil) +
+      VB.ph(esc(b.identifier || d.mp), esc(t.phrase(d.mp, Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + ptabs(t, d);
+    var g;
+    if (st.onglet === "historique") {
+      g = VB.card("clock", t.historique, t.tous((d.ev.events || []).length), (d.ev.journal_enabled === false && staff ? VB.msg("mut", t.journalCoupe) : "") + evenements(d, t, 100), "c12");
+    } else if (st.onglet === "maj") {
+      g = carteMaj(d, t, "c5") + carteOrdres(d, t, "c7");
+    } else if (st.onglet === "recepteurs") {
+      g = carteRecepteurs(d, t, "c12");
+    } else if (st.onglet === "acces") {
+      g = carteReglages(d, t) + carteEcef(d, t) + carteProprio(d, t) + carteAutres(d, t);
+    } else {
+      var js = jours(d), lgn = js.filter(function (x) { return x.pct < 99.95; });
+      var moy = js.length ? js.reduce(function (s, x) { return s + x.pct; }, 0) / js.length : null;
+      var moi = d.rc.filter(function (x) { return x.mountpoint === d.mp; })[0];
+      var cn = moi ? num(moi.cn0_mean_dbhz) : null;
+      var picJ = js.reduce(function (m, x) { return !m || x.clients > m.clients ? x : m; }, null);
+      var qc = d.stats ? num(d.stats.qc_avg) : null, lat = b.last_qc ? num(b.last_qc.latency_ms_avg) : null;
+      var kpis = '<section class="p c12"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">' +
+        kpi(t.dispo, moy === null || !d.stats ? "—" : VB.nb(moy, 2, l), "%", moy === null || !d.stats ? t.sansDonnee : esc(t.dispoSous(js.length, lgn.length))) +
+        kpi(t.signal, cn !== null ? VB.nb(Math.round(cn), 0, l) : "—", "dB-Hz",
+          moi && num(moi.satellites) !== null ? esc(t.satSuivis(moi.satellites)) : t.sansDonnee) +
+        kpi(t.rovers, VB.nb(Number(b.clients_now) || 0, 0, l), t.maintenant, picJ && picJ.clients ? esc(t.pic(picJ.clients, VB.quand(picJ.jour.toISOString(), l))) : t.sansDonnee) +
+        kpi(t.qualiteFlux, qc === null ? "—" : VB.nb(qc, 0, l), "/ 100", qc === null ? t.sansDonnee : t.scoreSous) +
+        kpi(t.latence, lat === null ? "—" : VB.nb(lat / 1000, 1, l), "s", lat === null ? t.sansDonnee : t.latenceSous) + "</div></section>";
+      var pire = lgn.reduce(function (m, x) { return !m || x.pct < m.pct ? x : m; }, null);
+      var dispo = js.length && d.stats && d.stats.daily && d.stats.daily.length ? batons(js, t) + '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
+        jourCourt(js[0].jour, l) + "</span><span>" + jourCourt(js[js.length - 1].jour, l) + '</span></div><p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">' +
+        esc(pire ? t.pireJour(dateLongue(pire.jour.toISOString(), l).replace(/ \d{4}$/, "").replace(/, \d{4}$/, ""), sansDonnees(pire.manque)) : t.toutJour) + "</p>"
+        : VB.vide("vide", t.dispoVideT, t.dispoVideX);
+      g = kpis + VB.card("clock", t.dispoT, t.unBaton, dispo, "c6") + VB.card("flux", t.signalT, t.signalDroite, courbes(d, t), "c6") +
+        carteRecepteurs(d, t, "c7") + carteMaj(d, t, "c5") + VB.card("clock", t.historique, t.derniers, evenements(d, t, 6), "c7") + cartePosition(d, t, "c5");
+    }
+    return tete + '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
+      // place dans le balisage d'origine de la fiche.
+      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteMouvement(d, t, l) + "</div>" : "") +
+      // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
+      // ordinaire (adresse de page, pas « # ») : il n'entre pas dans les boutons reliés de la fiche.
+      (st.onglet === "recepteurs" && staff ? '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + VB.tete("hub", t.liaisonT, "") +
+        '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--ink2)">' + esc(t.liaisonX) + '</p><p style="margin:12px 0 0;font-size:14px"><a href="acces-stations.html#' +
+        encodeURIComponent(d.mp) + '" style="color:var(--ink);font-weight:600">' + esc(t.liaisonLien(d.mp)) + "</a></p></section></div>" : "");
+  }
+
+  // ---- demande de nouvelle moyenne par la Station (/api/v1/bases/{mp}/survey-requests, propre au
+  // hub C, contrat docs/contrat-api/23-demande-moyenne.md ; décision du propriétaire du 17/12/2026).
+  // Ajout : carte et fenêtres reprennent celles de « Proposer au propriétaire » (carteMaj,
+  // dialogueOffre). Accepter lance le levé de 24 h de la base ; rien n'est lancé sans ce clic.
+  var TDM = {
+    fr: {
+      titre: "Nouvelle moyenne demandée par la Station", etats: { pending: "en attente", accepted: "acceptée", refused: "refusée", replaced: "remplacée" },
+      motifs: { antenna_moved: "Antenne déplacée", antenna_replaced: "Antenne changée", receiver_replaced: "Récepteur changé", other: "Autre motif" },
+      motif: "Motif", commentaire: "Mot de la Station", demandee: "Demandée", decision: "Décision", motifRefus: "Motif du refus", leve: "Levé lancé",
+      leveN: function (n) { return "levé de 24 h n° " + n; }, par: function (q, qui) { return q + (qui ? " par " + qui : ""); },
+      note: "La Station annonce que son antenne va être, ou a été, modifiée ou déplacée. Accepter lance le levé de 24 h de la base, comme un nouveau levé demandé ici ; rien n’est lancé sans votre accord.",
+      noteProprio: "La Station annonce que son antenne va être, ou a été, modifiée ou déplacée. L’équipe du réseau décide de lancer, ou non, un nouveau levé de 24 h.",
+      accepter: "Accepter et lancer le levé", refuser: "Refuser", annuler: "Annuler",
+      accepterT: function (mp) { return "Lancer le levé de 24 h de " + mp + " ?"; },
+      accepterX: function (mp) { return "Le hub enregistre les mesures de " + mp + " pendant 24 heures, puis calcule sa nouvelle position. Votre accord est noté dans l’historique de la base et la Station le voit."; },
+      refuserT: function (mp) { return "Refuser la nouvelle moyenne de " + mp + " ?"; },
+      refuserX: "Aucun levé n’est lancé. La Station voit votre refus et son motif.", motifChamp: "Motif du refus (facultatif)",
+      motifAide: "500 caractères au plus, montré à la Station et noté dans l’historique de la base.",
+      motifFaux: "Le motif dépasse 500 caractères ou contient des caractères de commande.",
+      acceptee: function (mp) { return "Levé de 24 h de " + mp + " lancé."; }, refusee: "Demande refusée."
+    },
+    en: {
+      titre: "New average requested by the Station", etats: { pending: "pending", accepted: "accepted", refused: "refused", replaced: "replaced" },
+      motifs: { antenna_moved: "Antenna moved", antenna_replaced: "Antenna replaced", receiver_replaced: "Receiver replaced", other: "Other reason" },
+      motif: "Reason", commentaire: "Note from the Station", demandee: "Requested", decision: "Decision", motifRefus: "Refusal reason", leve: "Survey started",
+      leveN: function (n) { return "24 h survey no. " + n; }, par: function (q, qui) { return q + (qui ? " by " + qui : ""); },
+      note: "The Station says its antenna will be, or has been, changed or moved. Accepting starts the 24 h survey of the base, like a new survey requested here; nothing starts without your consent.",
+      noteProprio: "The Station says its antenna will be, or has been, changed or moved. The network team decides whether to start a new 24 h survey.",
+      accepter: "Accept and start the survey", refuser: "Refuse", annuler: "Cancel",
+      accepterT: function (mp) { return "Start the 24 h survey of " + mp + "?"; },
+      accepterX: function (mp) { return "The hub records the measurements of " + mp + " for 24 hours, then computes its new position. Your consent is recorded in the base history and the Station sees it."; },
+      refuserT: function (mp) { return "Refuse the new average of " + mp + "?"; },
+      refuserX: "No survey starts. The Station sees your refusal and its reason.", motifChamp: "Refusal reason (optional)",
+      motifAide: "500 characters at most, shown to the Station and recorded in the base history.",
+      motifFaux: "The reason exceeds 500 characters or contains control characters.",
+      acceptee: function (mp) { return "24 h survey of " + mp + " started."; }, refusee: "Request refused."
+    }
+  };
+  function carteDemande(d, l) {
+    var q = (d.demandes || [])[0];
+    if (!q) { return ""; }
+    var x = TDM[l], staff = DROITS[d.me.role] >= 2, att = q.state === "pending";
+    var lignes = VB.kv(x.motif, esc(x.motifs[q.reason] || q.reason), att ? "var(--warnt)" : null) +
+      (q.comment ? VB.kv(x.commentaire, esc(q.comment)) : "") + VB.kv(x.demandee, esc(VB.quand(q.requested_at, l)));
+    if (!att && q.decided_at && q.state !== "replaced") { lignes += VB.kv(x.decision, esc(x.par(x.etats[q.state] + ", " + VB.quand(q.decided_at, l), q.decided_by))); }
+    if (q.state === "refused" && q.refusal_reason) { lignes += '<p style="margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2);white-space:pre-wrap">' + esc(x.motifRefus + " : " + q.refusal_reason) + "</p>"; }
+    if (q.survey_id) { lignes += VB.kv(x.leve, esc(x.leveN(q.survey_id))); }
+    var boutons = staff && att ? VB.on(function () { repondreDemande(q, true); }) + VB.btn(x.accepter, "check", true) + VB.on(function () { repondreDemande(q, false); }) + VB.btn(x.refuser) : "";
+    return VB.card("pin", x.titre, esc(x.etats[q.state] || q.state), lignes + '<p style="margin:12px 0;font-size:13px;line-height:1.5;color:var(--mut)">' + (staff ? x.note : x.noteProprio) + "</p>" +
+      (boutons ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + boutons + "</div>" : ""), "c12");
+  }
+  function repondreDemande(q, oui) {
+    var x = TDM[lg()], mp = CTX.d.mp;
+    var dlg = VB.dialogue(CTX.main, esc(oui ? x.accepterT(mp) : x.refuserT(mp)), "<p>" + esc(oui ? x.accepterX(mp) : x.refuserX) + '</p><div id="dm-msg"></div>' +
+      (oui ? "" : '<div class="fg" style="margin-top:14px">' + VB.champ("dm-motif", x.motifChamp, { zone: 3, aide: x.motifAide }) + "</div>"),
+      VB.btn(x.annuler, "", false, " data-fermer") + VB.btn(oui ? x.accepter : x.refuser, oui ? "check" : "", true, " data-ok"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+    dlg.querySelector("[data-ok]").addEventListener("click", function (ev) {
+      var champ = dlg.querySelector("#dm-motif"), motif = champ ? champ.value.trim() : "";
+      // Même règle que le hub (demande_moyenne.c) : 500 octets UTF-8, sans caractère de commande.
+      if (new TextEncoder().encode(motif).length > 500 || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(motif)) {
+        dlg.querySelector("#dm-msg").innerHTML = VB.msg("err", esc(x.motifFaux)); return;
+      }
+      var b = ev.currentTarget;
+      b.disabled = true;
+      CTX.outils.api("/api/v1/survey-requests/" + encodeURIComponent(q.id) + (oui ? "/accept" : "/refuse"), { methode: "POST", corps: motif ? { reason: motif } : {} }).then(function () {
+        VB.fermerDialogue(); VB.annonce("ok", oui ? x.acceptee(mp) : x.refusee); CTX.outils.rafraichir();
+      }, function (e) { b.disabled = false; dlg.querySelector("#dm-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
+    });
+  }
+
+  // ---- mouvement de la base (/api/v1/bases-motion, protocole docs/hub-c/mouvement-bases-protocole.md)
+  function carteMouvement(d, t, l) {
+    if (!d.mvLu) { return VB.card("eye", t.mvT, t.mvDroite, VB.vide("inconnu", t.inconnu || t.mvK, t.mvInj), "c12"); }
+    var m = d.mv || { status: "non_mesure", reason: "aucune_position", days: 0 }, s = d.mvSeuils || { min_span_days: 120, min_days: 60, deviation_floor_mm_yr: 5 };
+    var cm = function (mm) { return VB.nb(mm / 10, 1, l); }, mmf = function (v) { return VB.nb(v, 1, l); };
+    var r = m.result, vois = m.comparison === "voisines", lignes;
+    if (m.status === "non_mesure" || !r) {
+      var f = t.raisons[m.reason] || t.raisons.aucune_position;
+      lignes = VB.kv(t.mvK, esc(t.nonMesure + " · " + (typeof f === "function" ? f({ j: Math.round(m.span_days || 0), min: s.min_span_days, n: m.days || 0, nmin: s.min_days }) : f)), "var(--mut)");
+    } else if (m.status === "comme") {
+      lignes = VB.kv(t.mvK, esc(vois ? t.commeVois(cm(m.speed_mm_yr), m.neighbours) : t.commePlaque(cm(m.speed_mm_yr))), "var(--okt)");
+    } else {
+      lignes = VB.kv(t.mvK, esc((vois ? t.horsVois : t.horsPlaque)(cm(r.deviation_mm_yr))), "var(--warnt)");
+    }
+    if (m.comparison) { lignes += VB.kv(t.mvComp, esc(vois ? t.aVoisines(m.neighbours) : t.aPlaque(m.plate))); }
+    if (typeof m.ve_mm_yr === "number") {
+      lignes += VB.kv(t.mvVit, esc("E " + mmf(m.ve_mm_yr) + " ± " + mmf(m.sigma_e_mm_yr) + " · N " + mmf(m.vn_mm_yr) + " ± " + mmf(m.sigma_n_mm_yr) + (l === "en" ? " mm/yr" : " mm/an")));
+    }
+    if (r && typeof r.deviation_mm_yr === "number") { lignes += VB.kv(t.mvEcart, esc(mmf(r.deviation_mm_yr) + " ± " + mmf(r.sigma_mm_yr) + (l === "en" ? " mm/yr" : " mm/an"))); }
+    var pr = m.plate_result;
+    lignes += VB.kv(t.mvPlaqueK, esc(!m.plate ? t.plaqueInc : !pr ? m.plate : pr.status === "comme" ? t.plaqueComme(m.plate) : pr.status === "autrement" ? t.plaqueHors(m.plate, cm(pr.deviation_mm_yr)) : t.plaqueImp));
+    if (m.first_day && m.last_day) {
+      lignes += VB.kv(t.mvHist, esc(t.hist(VB.nb(m.days, 0, l), dateLongue(m.first_day + "T12:00:00Z", l), dateLongue(m.last_day + "T12:00:00Z", l), VB.nb(Math.round(m.span_days || 0), 0, l))));
+      lignes += VB.kv(t.mvEcartes, VB.nb(m.rejected_days || 0, 0, l));
+    }
+    return VB.card("eye", t.mvT, t.mvDroite, lignes + '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(t.mvAide(s)) + "</p>", "c12");
+  }
+
+  var suivi = false;
+  function brancher(main, d, outils) {
+    if (!suivi) {
+      suivi = true;
+      VB.suivreLargeur(outils.rendre);
+      // Autre base demandée : page rechargée (aucune donnée de l'ancienne base ne reste affichée).
+      window.addEventListener("hashchange", function () { if (mpDemande() !== (CTX.d && CTX.d.mp)) { location.reload(); } else { lireOnglet(); outils.rendre(); } });
+    }
+    CTX.main = main; CTX.d = d; CTX.outils = outils;
+    VB.brancherReg(main);
+    if (!d.b) { return; }
+    T[lg()].flags.forEach(function (f) {
+      var el = main.querySelector("#rg-" + f[0]);
+      if (!el) { return; }
+      // Suivi toujours actif pour une base locale (le hub suit qc_enabled OU origine locale) : la case
+      // ne pourrait rien changer.
+      if (!(DROITS[d.me.role] >= 2) || (f[0] === "qc_enabled" && d.b.origin === "local")) { el.disabled = true; return; }
+      el.addEventListener("change", function () {
+        var c = {}, on = el.checked;
+        c[f[0]] = on;
+        el.disabled = true;
+        patch(c, f[1] + " : " + (on ? T[lg()].active : T[lg()].desactive) + ".").catch(function () { el.checked = !on; el.disabled = false; });
+      });
+    });
+    if (!(DROITS[d.me.role] >= 2)) { main.querySelectorAll("#rg-nom,#rg-ant,#rg-arp,#rg-rep,#rg-etat,#rg-x,#rg-y,#rg-z").forEach(function (el) { el.disabled = true; }); }
+    if (st.onglet === "acces") {
+      if (!CTX.aut || CTX.aut.mp !== d.mp) { lireAutres(d); }
+      brancherAutres(main, d);
+    }
+  }
+  function lireOnglet() {
+    var p = decodeURIComponent((location.hash || "").replace(/^#/, "")).split("/")[1];
+    st.onglet = ONGLETS.indexOf(p) >= 0 ? p : "qualite";
+  }
+  lireOnglet();
+
+  Vigie.page({
+    onglet: "bases.html", sous: "bases.html", titre: { fr: "Base", en: "Base" }, intervalle: 30000,
+    charger: charger, contenu: contenu, brancher: brancher
+  });
+})();

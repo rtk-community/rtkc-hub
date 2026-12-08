@@ -1,0 +1,5 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-62.225,16.748],[-62.189,16.739],[-62.17,16.777],[-62.225,16.748]]]},"properties":{"id":"MS-P","nom":"Saint Peter","en":"Saint Peter","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-62.151,16.72],[-62.189,16.739],[-62.225,16.748],[-62.151,16.72]]]},"properties":{"id":"MS-A","nom":"Saint Anthony","en":"Saint Anthony","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-62.17,16.777],[-62.189,16.739],[-62.151,16.72],[-62.17,16.777]]]},"properties":{"id":"MS-G","nom":"Saint George","en":"Saint George","type":"Parish"}}
+]}

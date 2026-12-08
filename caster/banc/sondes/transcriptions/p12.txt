@@ -1,0 +1,82 @@
+===== amont = référence, sans filtre : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 3 entries, 0.234 ms
+===== filtre sans * : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 2 entries, 0.410 ms
+===== filtre * keep : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 2 entries, 0.353 ms
+===== action inconnue : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 2 entries, 0.464 ms
+===== action absente : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 3 entries, 0.367 ms
+===== sans sources : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 3 entries, 0.337 ms
+===== objet vide : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 3 entries, 0.307 ms
+===== JSON invalide : arrêté code 1
+  log: Can't load Json from filtre.json
+===== clé inconnue : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 2 entries, 0.332 ms
+===== user non chaîne : démarré
+CAS;aval;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://aval/\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+  log: 127.0.0.1:25800 1 sourcetable loaded, 3 entries, 0.275 ms
+2026-11-27 21:22:40.473 127.0.0.1:43922 2 SOURCE *** /BASE1
+2026-11-27 21:22:40.774 127.0.0.1:43936 3 SOURCE *** /BASE2
+2026-11-27 21:22:41.096 127.0.0.1:43942 4 GET / HTTP/1.1
+2026-11-27 21:22:42.952 127.0.0.1:39420 5 GET / HTTP/1.1
+2026-11-27 21:22:44.817 127.0.0.1:39436 6 GET / HTTP/1.1
+2026-11-27 21:22:46.665 127.0.0.1:39452 7 GET / HTTP/1.1
+2026-11-27 21:22:48.522 127.0.0.1:39458 8 GET / HTTP/1.1
+2026-11-27 21:22:50.378 127.0.0.1:39464 9 GET / HTTP/1.1
+2026-11-27 21:22:52.234 127.0.0.1:39480 10 GET / HTTP/1.1
+2026-11-27 21:22:55.643 127.0.0.1:54914 11 GET / HTTP/1.1
+2026-11-27 21:22:57.499 127.0.0.1:54918 12 GET / HTTP/1.1
+

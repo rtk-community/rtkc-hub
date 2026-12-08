@@ -1,0 +1,29 @@
+# gnss-vrs humide : nominal, déplacements, stations laissées de côté, visées, erreurs.
+humide-pali         | h.csv,v.csv | humide --donnees @J --jour 2026-304 --cible PALI --debut-h 8 --heures 1 --csv h.csv --visees v.csv
+humide-mars         | h.csv       | humide --donnees @J --jour 2026-304 --cible MARS00FRA --debut-h 8.2 --heures 0.5 --csv h.csv --sans MICH,tltg
+humide-deplacer     | h.csv,v.csv | humide --donnees @J --jour 2026-304 --reseau rgp9 --cible SET1 --debut-h 8 --heures 1 --csv h.csv --visees v.csv --deplacer AGDE:600:0.20,AGDE:1800:-0.20,MTP:900:0.05
+humide-1hz          | h.csv       | humide --donnees @J --jour 2026-305 --cible SET1 --csv h.csv --sans EXL2,AXPV,MICH,TLTG --deplacer PALI:30:0.1
+humide-atx          | h.csv       | humide --donnees @J --jour 2026-304 --cible AXPV --heures 8.5 --csv h.csv --atx @J/igs20.atx --reseau rgp-bord
+humide-deux         | h.csv       | humide --donnees @J --jour 2026-304 --reseau rgp9 --cible MICH --csv h.csv --sans AGDE,SET1,MTP2,STMR,PALI,MARS,EXL2
+humide-nav-vide     | h.csv       | humide --donnees @J --jour nav-vide --cible PALI --heures 8.1 --csv h.csv
+humide-err-tous     | h.csv       | humide --donnees @J --jour 2026-304 --cible PALI --csv h.csv --sans ,
+humide-err-cible    |             | humide --donnees @J --jour 2026-304 --cible LUNE --csv h.csv
+humide-err-sans-cib |             | humide --donnees @J --jour 2026-304 --csv h.csv
+humide-err-csv      |             | humide --donnees @J --jour 2026-304 --cible PALI
+humide-err-csv2     |             | humide --donnees @J --jour 2026-304 --cible PALI --heures 8.05 --csv /nulle/part/h.csv
+humide-err-visees   | h.csv       | humide --donnees @J --jour 2026-304 --cible PALI --heures 8.05 --csv h.csv --visees /nulle/v.csv
+humide-err-dep1     |             | humide --donnees @J --jour 2026-304 --cible PALI --csv h.csv --deplacer AGDE:1
+humide-err-dep2     |             | humide --donnees @J --jour 2026-304 --cible PALI --csv h.csv --deplacer AGDE:600:0.1,AGDE:x:1
+humide-err-dep3     |             | humide --donnees @J --jour 2026-304 --cible PALI --csv h.csv --deplacer A:1:2:3
+humide-err-debut    |             | humide --donnees @J --jour 2026-304 --cible PALI --csv h.csv --debut-h x
+humide-err-heures   |             | humide --donnees @J --jour 2026-304 --cible PALI --csv h.csv --heures 1,5
+humide-err-reseau   |             | humide --donnees @J --jour 2026-304 --cible PALI --csv h.csv --reseau mars
+humide-err-epn      |             | humide --donnees @J --jour 2026-304 --cible TLSE --csv h.csv --reseau toulouse
+humide-err-atx      |             | humide --donnees @J --jour 2026-304 --cible PALI --csv h.csv --atx @J/absent.atx
+humide-err-1hz      |             | humide --donnees @J --jour 2026-305 --cible SET1 --csv h.csv
+humide-err-opt      |             | humide cible PALI
+humide-err-valeur   |             | humide --donnees
+humide-err-donnees  |             | humide --jour 2026-304
+humide-err-jour     |             | humide --donnees @J
+humide-err-sinex    |             | humide --donnees @J --jour sinex-vide --cible PALI --csv h.csv
+humide-err-crx      |             | humide --donnees @J --jour crx-tronque --cible PALI --csv h.csv

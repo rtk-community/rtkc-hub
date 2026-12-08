@@ -1,0 +1,17 @@
+third_party/
+mnet-etat
+mnet-etat-asan
+mnet-vidage
+test-suite
+fuzz_obs
+fuzz_nav
+preuve-socle
+build/
+build-e*/
+crash-*
+leak-*
+timeout-*
+oracle/target/
+mnet-gnss-net
+test-gnss-net
+fuzz_gnet

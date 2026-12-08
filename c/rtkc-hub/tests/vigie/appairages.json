@@ -1,0 +1,158 @@
+{
+ "page": "appairages.html",
+ "maquette": "appairages.html",
+ "telephone": "telephone-appairages.html",
+ "api": {
+  "/api/v1/me": {
+   "username": "Camille",
+   "role": "admin"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "active": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/pairing": {
+   "requests": [
+    {
+     "id": "pr1.maquette1",
+     "state": "pending",
+     "name": "Ferme des Quatre-Vents",
+     "edition": "Station",
+     "version": "2.8.3",
+     "peer_ip": "203.0.113.24",
+     "proposed": [
+      "QVNE"
+     ],
+     "mountpoint": null,
+     "created_at": "2026-12-16T09:00:00+00:00",
+     "expires_at": "2026-12-16T09:15:00+00:00",
+     "decided_by": null,
+     "decided_how": null,
+     "decided_at": null,
+     "reason": null,
+     "lat": null,
+     "lon": null,
+     "receivers": [
+      "Quectel LC29H"
+     ],
+     "created_base": false,
+     "auto_checks": {
+      "accepted": false,
+      "reasons": [
+       "validation automatique désactivée"
+      ]
+     },
+     "pipelines": [],
+     "existing_base": "active"
+    },
+    {
+     "id": "pr1.maquette2",
+     "state": "pending",
+     "name": "Les Sablons",
+     "edition": "Station",
+     "version": "2.8.3",
+     "peer_ip": "198.51.100.7",
+     "proposed": [
+      "SABL"
+     ],
+     "mountpoint": null,
+     "created_at": "2026-12-16T09:00:00+00:00",
+     "expires_at": "2026-12-16T09:15:00+00:00",
+     "decided_by": null,
+     "decided_how": null,
+     "decided_at": null,
+     "reason": null,
+     "lat": null,
+     "lon": null,
+     "receivers": [
+      "Unicore UM980"
+     ],
+     "created_base": false,
+     "auto_checks": {
+      "accepted": false,
+      "reasons": [
+       "validation automatique désactivée"
+      ]
+     },
+     "pipelines": [],
+     "existing_base": null
+    },
+    {
+     "id": "pr1.maquette3",
+     "state": "pending",
+     "name": "La Grange-Basse",
+     "edition": "Station",
+     "version": "2.8.1",
+     "peer_ip": "198.51.100.41",
+     "proposed": [
+      "GRNG"
+     ],
+     "mountpoint": null,
+     "created_at": "2026-12-16T09:00:00+00:00",
+     "expires_at": "2026-12-16T09:15:00+00:00",
+     "decided_by": null,
+     "decided_how": null,
+     "decided_at": null,
+     "reason": null,
+     "lat": null,
+     "lon": null,
+     "receivers": [
+      "u-blox ZED-F9P"
+     ],
+     "created_base": false,
+     "auto_checks": {
+      "accepted": false,
+      "reasons": [
+       "validation automatique désactivée"
+      ]
+     },
+     "pipelines": [],
+     "existing_base": null
+    }
+   ],
+   "default_scopes": [
+    "status:read",
+    "telemetry:write",
+    "reference:declare",
+    "metadata:write",
+    "operations:read"
+   ],
+   "auto_enabled": false
+  },
+  "/api/v1/pairing/auto": {
+   "policy": {
+    "enabled": false,
+    "max_per_day": 3,
+    "max_per_ip_per_day": 1,
+    "zone": null,
+    "exclusions": []
+   },
+   "auto_today": 0,
+   "can_edit": true
+  },
+  "/api/v1/station-invitations?limit=100": {
+   "invitations": [],
+   "next": null
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)"
+ },
+ "ecarts": []
+}

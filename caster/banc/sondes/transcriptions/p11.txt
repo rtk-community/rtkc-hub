@@ -1,0 +1,364 @@
+===== sans filtre
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;AM1;amont1;RTCM 3.3;;2;GPS;A;FRA;44.00;1.00;0;0;g;none;B;N;0;\r\n
+STR;AM2;amont2;RTCM 3.3;;2;GPS;A;FRA;44.50;1.50;0;0;g;none;B;N;0;\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+STR;NEARUP;virtuel amont;RTCM 3.3;;2;GPS;A;FRA;44.0;1.0;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+[
+ {
+  "host": "LOCAL",
+  "port": 0,
+  "tls": false,
+  "pullable": false,
+  "priority": 90,
+  "mountpoints": {
+   "BASE1": {
+    "str": "STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;",
+    "lat": 48.849998474121094,
+    "lon": 2.3499999046325684,
+    "virtual": false
+   },
+   "BASE2": {
+    "str": "STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;",
+    "lat": 45.7599983215332,
+    "lon": 4.840000152587891,
+    "virtual": false
+   },
+   "BASE3": {
+    "str": "STR;BASE3;Marseille;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;43.30;5.37;0;0;Banc;none;B;N;9600;",
+    "lat": 43.29999923706055,
+    "lon": 5.369999885559082,
+    "virtual": false
+   },
+   "NEAR": {
+    "str": "STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;",
+    "lat": 46.0,
+    "lon": 2.0,
+    "virtual": true
+   },
+   "NONEAR1": {
+    "str": "STR;NONEAR1;Relais Lille;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;50.64;3.07;0;0;Banc;none;B;N;9600;no-near",
+    "lat": 50.63999938964844,
+    "lon": 3.069999933242798,
+    "virtual": false
+   },
+   "SSR1": {
+    "str": "STR;SSR1;SSR Lille;RTCM3 SSR;1060(5),1066(5);2;GPS;BANC;FRA;50.63;3.06;0;0;Banc;none;B;N;9600;",
+    "lat": 50.630001068115234,
+    "lon": 3.059999942779541,
+    "virtual": false
+   }
+  }
+ },
+ {
+  "host": "127.0.0.1",
+  "port": 25790,
+  "tls": false,
+  "pullable": true,
+  "priority": 20,
+  "fetch_time": "2026-11-27T21:21:59.407Z",
+  "mountpoints": {
+   "BASE1": {
+    "str": "STR;BASE1;doublon amont;RTCM 3.3;;2;GPS;A;FRA;40.0;1.0;0;0;g;none;B;N;0;",
+    "lat": 40.0,
+    "lon": 1.0,
+    "virtual": false
+   },
+   "NEARUP": {
+    "str": "STR;NEARUP;virtuel amont;RTCM 3.3;;2;GPS;A;FRA;44.0;1.0;1;0;g;none;B;N;0;",
+    "lat": 44.0,
+    "lon": 1.0,
+    "virtual": true
+   },
+   "AM1": {
+    "str": "STR;AM1;amont1;RTCM 3.3;;2;GPS;A;FRA;44.00;1.00;0;0;g;none;B;N;0;",
+    "lat": 44.0,
+    "lon": 1.0,
+    "virtual": false
+   },
+   "AM2": {
+    "str": "STR;AM2;amont2;RTCM 3.3;;2;GPS;A;FRA;44.50;1.50;0;0;g;none;B;N;0;",
+    "lat": 44.5,
+    "lon": 1.5,
+    "virtual": false
+   }
+  }
+ }
+]
+client AM1 -> b'HTTP/1.1 200 OK' 254
+client AM2 -> b'HTTP/1.1 200 OK' 254
+client NEARUP -> b'HTTP/1.1 200 OK' 228
+capturé à 0.0 s :
+GET / HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+\r\n
+
+capturé à 2.2 s :
+GET /AM1 HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Authorization: Basic aHU6aHAtaG90ZQ==\r\n
+\r\n
+
+capturé à 2.7 s :
+GET /AM2 HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Authorization: Basic aHU6aHAtaG90ZQ==\r\n
+\r\n
+
+capturé à 5.0 s :
+GET / HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+\r\n
+
+capturé à 10.0 s :
+GET / HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+\r\n
+
+Reloading sourcetable.dat
+Reloading host.auth and source.auth
+Reloading blocklist
+New fetcher 127.0.0.1:25790
+- 1 Starting sourcetable_fetcher from 127.0.0.1:25790
+- 1 Connection: (keepalive) 0
+127.0.0.1:25790 1 Connected to 127.0.0.1:25790 for /
+127.0.0.1:25790 1 sourcetable loaded, 4 entries, 0.234 ms
+Starting refresh callback for sourcetable_fetcher 127.0.0.1:25790 in 5 seconds
+127.0.0.1:25790 1 Connection closed, duration 0.245 ms, bytes received 816 sent 147 left 0.
+127.0.0.1:55462 3 livesource BASE1 created RUNNING
+127.0.0.1:55490 6 Trying to subscribe to on-demand source AM1
+- 7 Starting source_fetcher from 127.0.0.1:25790
+- 7 Connection: (keepalive) 0
+127.0.0.1:55490 6 subscription done to AM1
+127.0.0.1:25790 7 Connected to 127.0.0.1:25790 for /AM1
+127.0.0.1:25790 7 starting redistribute for AM1
+RTCM: 1 packets sent, current one to 1 subscribers for AM1
+127.0.0.1:25790 7 Server EOF
+127.0.0.1:55490 6 dropping due to closed source
+127.0.0.1:25790 7 Unregistered livesource AM1 type FETCHED
+Stopping source_fetcher (0x55d268a8af90) from 127.0.0.1:25790: not running
+127.0.0.1:25790 7 Connection closed, duration 500.730 ms, bytes received 40 sent 189 left 0.
+127.0.0.1:55506 8 Trying to subscribe to on-demand source AM2
+- 9 Starting source_fetcher from 127.0.0.1:25790
+- 9 Connection: (keepalive) 0
+127.0.0.1:55506 8 subscription done to AM2
+127.0.0.1:25790 9 Connected to 127.0.0.1:25790 for /AM2
+127.0.0.1:25790 9 starting redistribute for AM2
+RTCM: 1 packets sent, current one to 1 subscribers for AM2
+127.0.0.1:25790 9 Server EOF
+127.0.0.1:55506 8 dropping due to closed source
+127.0.0.1:25790 9 Unregistered livesource AM2 type FETCHED
+Stopping source_fetcher (0x55d268a8af90) from 127.0.0.1:25790: not running
+127.0.0.1:25790 9 Connection closed, duration 500.525 ms, bytes received 40 sent 189 left 0.
+- 11 Starting sourcetable_fetcher from 127.0.0.1:25790
+- 11 Connection: (keepalive) 0
+127.0.0.1:25790 11 Connected to 127.0.0.1:25790 for /
+127.0.0.1:25790 11 sourcetable loaded, 4 entries, 0.388 ms
+Starting refresh callback for sourcetable_fetcher 127.0.0.1:25790 in 5 seconds
+127.0.0.1:25790 11 Connection closed, duration 0.412 ms, bytes received 816 sent 147 left 0.
+- 12 Starting sourcetable_fetcher from 127.0.0.1:25790
+- 12 Connection: (keepalive) 0
+127.0.0.1:25790 12 Connected to 127.0.0.1:25790 for /
+127.0.0.1:25790 12 sourcetable loaded, 4 entries, 0.418 ms
+Starting refresh callback for sourcetable_fetcher 127.0.0.1:25790 in 5 seconds
+127.0.0.1:25790 12 Connection closed, duration 0.463 ms, bytes received 816 sent 147 left 0.
+127.0.0.1:55462 3 Unregistered livesource BASE1 type DIRECT
+Caught SIGTERM signal; exiting.
+Stopping caster
+Stopping fetcher 127.0.0.1:25790
+Stopping sourcetable_fetcher (0x55d268a920b0) from 127.0.0.1:25790: not running
+===== avec filtre
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;AM1;amont1;RTCM 3.3;;2;GPS;A;FRA;44.00;1.00;0;0;g;none;B;N;0;\r\n
+STR;AM2;amont2;RTCM 3.3;;2;GPS;A;FRA;44.50;1.50;0;0;g;none;B;N;0;\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+[
+ {
+  "host": "LOCAL",
+  "port": 0,
+  "tls": false,
+  "pullable": false,
+  "priority": 90,
+  "mountpoints": {
+   "BASE1": {
+    "str": "STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;",
+    "lat": 48.849998474121094,
+    "lon": 2.3499999046325684,
+    "virtual": false
+   },
+   "BASE2": {
+    "str": "STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;",
+    "lat": 45.7599983215332,
+    "lon": 4.840000152587891,
+    "virtual": false
+   },
+   "BASE3": {
+    "str": "STR;BASE3;Marseille;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;43.30;5.37;0;0;Banc;none;B;N;9600;",
+    "lat": 43.29999923706055,
+    "lon": 5.369999885559082,
+    "virtual": false
+   },
+   "NEAR": {
+    "str": "STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;",
+    "lat": 46.0,
+    "lon": 2.0,
+    "virtual": true
+   },
+   "NONEAR1": {
+    "str": "STR;NONEAR1;Relais Lille;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;50.64;3.07;0;0;Banc;none;B;N;9600;no-near",
+    "lat": 50.63999938964844,
+    "lon": 3.069999933242798,
+    "virtual": false
+   },
+   "SSR1": {
+    "str": "STR;SSR1;SSR Lille;RTCM3 SSR;1060(5),1066(5);2;GPS;BANC;FRA;50.63;3.06;0;0;Banc;none;B;N;9600;",
+    "lat": 50.630001068115234,
+    "lon": 3.059999942779541,
+    "virtual": false
+   }
+  }
+ },
+ {
+  "host": "127.0.0.1",
+  "port": 25790,
+  "tls": false,
+  "pullable": true,
+  "priority": 20,
+  "fetch_time": "2026-11-27T21:22:10.061Z",
+  "mountpoints": {
+   "BASE1": {
+    "str": "STR;BASE1;doublon amont;RTCM 3.3;;2;GPS;A;FRA;40.0;1.0;0;0;g;none;B;N;0;",
+    "lat": 40.0,
+    "lon": 1.0,
+    "virtual": false
+   },
+   "AM1": {
+    "str": "STR;AM1;amont1;RTCM 3.3;;2;GPS;A;FRA;44.00;1.00;0;0;g;none;B;N;0;",
+    "lat": 44.0,
+    "lon": 1.0,
+    "virtual": false
+   },
+   "AM2": {
+    "str": "STR;AM2;amont2;RTCM 3.3;;2;GPS;A;FRA;44.50;1.50;0;0;g;none;B;N;0;",
+    "lat": 44.5,
+    "lon": 1.5,
+    "virtual": false
+   }
+  }
+ }
+]
+client AM1 -> b'HTTP/1.1 200 OK' 254
+client AM2 -> b'HTTP/1.1 200 OK' 254
+client NEARUP -> b'HTTP/1.1 404 Not Found' 146
+capturé à 10.7 s :
+GET / HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+\r\n
+
+capturé à 12.8 s :
+GET /AM1 HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Authorization: Basic ZnU6ZnAtZmlsdHJl\r\n
+\r\n
+
+capturé à 13.3 s :
+GET /AM2 HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Authorization: Basic aHU6aHAtaG90ZQ==\r\n
+\r\n
+
+capturé à 15.7 s :
+GET / HTTP/1.1\r\n
+Host: 127.0.0.1:25790\r\n
+User-Agent: NTRIP RTK Community Client 0.8.1\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+\r\n
+
+Reloading sourcetable.dat
+Reloading host.auth and source.auth
+Reloading blocklist
+New fetcher 127.0.0.1:25790
+- 1 Starting sourcetable_fetcher from 127.0.0.1:25790
+- 1 Connection: (keepalive) 0
+127.0.0.1:25790 1 Connected to 127.0.0.1:25790 for /
+127.0.0.1:25790 1 sourcetable loaded, 3 entries, 0.187 ms
+Starting refresh callback for sourcetable_fetcher 127.0.0.1:25790 in 5 seconds
+127.0.0.1:25790 1 Connection closed, duration 0.196 ms, bytes received 816 sent 147 left 0.
+127.0.0.1:52674 3 livesource BASE1 created RUNNING
+127.0.0.1:52686 6 Trying to subscribe to on-demand source AM1
+- 7 Starting source_fetcher from 127.0.0.1:25790
+- 7 Connection: (keepalive) 0
+127.0.0.1:52686 6 subscription done to AM1
+127.0.0.1:25790 7 Connected to 127.0.0.1:25790 for /AM1
+127.0.0.1:25790 7 starting redistribute for AM1
+RTCM: 1 packets sent, current one to 1 subscribers for AM1
+127.0.0.1:25790 7 Server EOF
+127.0.0.1:52686 6 dropping due to closed source
+127.0.0.1:25790 7 Unregistered livesource AM1 type FETCHED
+Stopping source_fetcher (0x557dd99542a0) from 127.0.0.1:25790: not running
+127.0.0.1:25790 7 Connection closed, duration 500.566 ms, bytes received 40 sent 189 left 0.
+127.0.0.1:38148 8 Trying to subscribe to on-demand source AM2
+- 9 Starting source_fetcher from 127.0.0.1:25790
+- 9 Connection: (keepalive) 0
+127.0.0.1:38148 8 subscription done to AM2
+127.0.0.1:25790 9 Connected to 127.0.0.1:25790 for /AM2
+127.0.0.1:25790 9 starting redistribute for AM2
+RTCM: 1 packets sent, current one to 1 subscribers for AM2
+127.0.0.1:25790 9 Server EOF
+127.0.0.1:38148 8 dropping due to closed source
+127.0.0.1:25790 9 Unregistered livesource AM2 type FETCHED
+Stopping source_fetcher (0x557dd99542a0) from 127.0.0.1:25790: not running
+127.0.0.1:25790 9 Connection closed, duration 500.412 ms, bytes received 40 sent 189 left 0.
+- 11 Starting sourcetable_fetcher from 127.0.0.1:25790
+- 11 Connection: (keepalive) 0
+127.0.0.1:25790 11 Connected to 127.0.0.1:25790 for /
+127.0.0.1:25790 11 sourcetable loaded, 3 entries, 0.359 ms
+Starting refresh callback for sourcetable_fetcher 127.0.0.1:25790 in 5 seconds
+127.0.0.1:25790 11 Connection closed, duration 0.381 ms, bytes received 816 sent 147 left 0.
+127.0.0.1:52674 3 Unregistered livesource BASE1 type DIRECT
+Caught SIGTERM signal; exiting.
+Stopping caster
+Stopping fetcher 127.0.0.1:25790
+Stopping sourcetable_fetcher (0x557dd995a0d0) from 127.0.0.1:25790: not running

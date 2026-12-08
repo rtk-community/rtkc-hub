@@ -1,0 +1,3 @@
+GET /api/v1/bases/a%2Fb%C3%A9/qc?x=1 HTTP/1.0
+Connection: keep-alive
+

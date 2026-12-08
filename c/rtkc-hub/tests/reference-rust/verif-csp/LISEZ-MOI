@@ -1,0 +1,17 @@
+# Référence figée du hub Rust : verif-csp
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `make verif-csp-figer RUST=…/target/debug/backoffice`
+- Commit du Rust : `dd026ae30b8590992e6117cea76b3b9e058306f5`
+- Date : 2026-12-18
+
+26 réponses du hub Rust (code, en-têtes lus par les contrôles, taille et SHA-256 du corps) : pages, fichiers communs, police, autres réponses, routes du réglage. Au gel, le navigateur a aussi vérifié ce qui ne décrit que le Rust (F-09 non corrigée : injection libre, mise en cadre, onglet « Disponible avec le hub C »). Relu par make verif-csp (--reference).
+
+Sommes recalculées à l'export après l'anonymisation et le changement de nom (marque) pour les fichiers qu'elles ont changés, directement ou par l'empreinte d'une source changée (migration, règles ou scénario du banc) : reponses.json.
+
+## Sommes SHA-256
+
+36a4581d53bf9a09581bc803466c258c9ab1c15c1b61079288874a679de67cb8  reponses.json

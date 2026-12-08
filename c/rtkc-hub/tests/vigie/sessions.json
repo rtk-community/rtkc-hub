@@ -1,0 +1,177 @@
+{
+ "page": "sessions.html",
+ "maquette": "sessions.html",
+ "telephone": "telephone-sessions.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139,
+    "hub": 26
+   }
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139,
+    "hub": 26
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/sessions?active=true&limit=500": [
+   {
+    "id": 1,
+    "caster_id": 1001,
+    "kind": "client",
+    "mountpoint": "QVNT",
+    "virtual_mountpoint": null,
+    "ip": "203.0.113.24",
+    "port": 40001,
+    "user_agent": "rover-0412",
+    "started_at": "2026-12-06T08:00:00Z",
+    "last_seen_at": "2026-12-06T09:29:00Z",
+    "ended_at": null,
+    "received_bytes": 1000,
+    "sent_bytes": 4100000,
+    "lat": null,
+    "lon": null,
+    "distance_km": null,
+    "rtt_us": null,
+    "duration_s": 4320
+   },
+   {
+    "id": 2,
+    "caster_id": 1002,
+    "kind": "source",
+    "mountpoint": "QVNT",
+    "virtual_mountpoint": null,
+    "ip": "203.0.113.24",
+    "port": 40002,
+    "user_agent": "NTRIP Station",
+    "started_at": "2026-12-06T08:00:00Z",
+    "last_seen_at": "2026-12-06T09:29:00Z",
+    "ended_at": null,
+    "received_bytes": 212000000,
+    "sent_bytes": 0,
+    "lat": null,
+    "lon": null,
+    "distance_km": null,
+    "rtt_us": null,
+    "duration_s": 25860
+   },
+   {
+    "id": 3,
+    "caster_id": 1003,
+    "kind": "hub",
+    "mountpoint": "QVNS",
+    "virtual_mountpoint": null,
+    "ip": "172.30.0.5",
+    "port": 40003,
+    "user_agent": "NTRIP RtkcHub-internal/gnss-qc",
+    "started_at": "2026-12-06T08:00:00Z",
+    "last_seen_at": "2026-12-06T09:29:00Z",
+    "ended_at": null,
+    "received_bytes": 0,
+    "sent_bytes": 1400000000,
+    "lat": null,
+    "lon": null,
+    "distance_km": null,
+    "rtt_us": null,
+    "duration_s": 270000
+   },
+   {
+    "id": 4,
+    "caster_id": 1004,
+    "kind": "client",
+    "mountpoint": "VBS",
+    "virtual_mountpoint": null,
+    "ip": "198.51.100.12",
+    "port": 40004,
+    "user_agent": "tracteur-07",
+    "started_at": "2026-12-06T08:00:00Z",
+    "last_seen_at": "2026-12-06T09:29:00Z",
+    "ended_at": null,
+    "received_bytes": 1000,
+    "sent_bytes": 12000000,
+    "lat": null,
+    "lon": null,
+    "distance_km": null,
+    "rtt_us": null,
+    "duration_s": 13200
+   },
+   {
+    "id": 5,
+    "caster_id": 1005,
+    "kind": "client",
+    "mountpoint": "VBS",
+    "virtual_mountpoint": null,
+    "ip": "198.51.100.90",
+    "port": 40005,
+    "user_agent": "drone-mapa",
+    "started_at": "2026-12-06T08:00:00Z",
+    "last_seen_at": "2026-12-06T09:29:00Z",
+    "ended_at": null,
+    "received_bytes": 1000,
+    "sent_bytes": 1300000,
+    "lat": null,
+    "lon": null,
+    "distance_km": null,
+    "rtt_us": null,
+    "duration_s": 1320
+   },
+   {
+    "id": 6,
+    "caster_id": 1006,
+    "kind": "hub",
+    "mountpoint": "SSRA00RTK0",
+    "virtual_mountpoint": null,
+    "ip": "172.30.0.5",
+    "port": 40006,
+    "user_agent": "NTRIP RtkcHub-internal/ppp",
+    "started_at": "2026-12-06T08:00:00Z",
+    "last_seen_at": "2026-12-06T09:29:00Z",
+    "ended_at": null,
+    "received_bytes": 0,
+    "sent_bytes": 880000000,
+    "lat": null,
+    "lon": null,
+    "distance_km": null,
+    "rtt_us": null,
+    "duration_s": 270000
+   }
+  ],
+  "/api/v1/sessions?active=false&limit=100": []
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)"
+ }
+}

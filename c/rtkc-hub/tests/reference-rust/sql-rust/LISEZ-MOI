@@ -1,0 +1,15 @@
+# Référence figée du hub Rust : sql-rust
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `python3 -I tools/sql_rust_extract.py ../../crates/hub/src > tests/reference-rust/sql-rust/sql_rust.h`
+- Commit du Rust : `c57250c5d52c79e7aa9ab0373c1e52888d5b5996`
+- Date : 2026-12-16
+
+Les 587 requêtes SQL du hub Rust, telles que le C les reprend (src/sql_rust.h). make sql-rust-check vérifie que src/sql_rust.h leur est identique au caractère près.
+
+## Sommes SHA-256
+
+1dbb5b4f727013e97921f389987a97f35d703faa39e0dbdbd427d6eae189e9f1  sql_rust.h

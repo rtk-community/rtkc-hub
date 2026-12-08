@@ -1,0 +1,71 @@
+services:
+  backoffice:
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+      HOST_MAINTENANCE_SOCKET: /run/rtkc-storage/control.sock
+    volumes:
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases
+      - ${RTKC_STORAGE_SOCKET_DIR:?set the private controller socket directory}:/run/rtkc-storage:ro
+  qc:
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+    volumes:
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases
+  transform:
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+    volumes:
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases
+  ppp:
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+    volumes:
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases
+  ssr:
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+    volumes:
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases
+  host:
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+    volumes:
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases
+  backup:
+    healthcheck:
+      test: ["CMD-SHELL", "test -w /backups && test ! -e /tmp/rtkc-backup-failed"]
+      interval: 30s
+      timeout: 5s
+      retries: 1
+    user: ${RTKC_STORAGE_EXTERNAL_USER:?set the controller UID and GID}
+    entrypoint: ["/bin/bash", "/run/rtkc-storage-writer.sh", "/bin/sh", "/usr/local/bin/hub-backup"]
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+    volumes:
+      - ./deploy/failover/storage-writer.sh:/run/rtkc-storage-writer.sh:ro
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases:ro
+  ginan:
+    user: ${RTKC_STORAGE_EXTERNAL_USER:?set the controller UID and GID}
+    entrypoint: ["/bin/bash", "/run/rtkc-storage-writer.sh", "/bin/bash", "/opt/rtkc/entrypoint.sh"]
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+    volumes:
+      - ./deploy/failover/storage-writer.sh:/run/rtkc-storage-writer.sh:ro
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases:ro
+  ginan-mongo:
+    user: ${RTKC_STORAGE_EXTERNAL_USER:?set the controller UID and GID}
+    entrypoint: ["/bin/bash", "/run/rtkc-storage-writer.sh", "/usr/local/bin/docker-entrypoint.sh", "mongod"]
+    environment:
+      RTKC_STORAGE_LOCK_DIR: /run/rtkc-storage-leases
+      RTKC_STORAGE_DATASETS: ${RTKC_STORAGE_DATASETS:?set the registered producer datasets}
+    volumes:
+      - ./deploy/failover/storage-writer.sh:/run/rtkc-storage-writer.sh:ro
+      - ${RTKC_STORAGE_LEASE_DIR:?set the private controller lease directory}:/run/rtkc-storage-leases:ro

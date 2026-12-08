@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Caster C23 du hub (découplage), construit depuis la copie épinglée caster/ (commit
+# nommé par caster/EXPORT), comme l'image du dépôt du caster (caster/Dockerfile, caster/docs/image.md) :
+# Debian 13 « trixie » figée par son empreinte, gcc-14, options durcies du Makefile du caster.
+# WAMR 2.4.6 est téléchargé à la construction depuis son dépôt d'origine, commit et empreinte
+# SHA-256 vérifiés (caster/outils/wamr.sh, caster/banc/wasm/sources.sh) : la construction demande
+# un accès à github.com. git, cmake, g++ et patch restent dans l'étape de construction.
+# Point d'entrée du hub (deploy/caster/entrypoint.sh) : configuration effective écrite au démarrage
+# depuis deploy/caster/caster.yaml, fichiers produits par le back-office dans generated/.
+ARG DEBIAN=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+
+FROM ${DEBIAN} AS construction
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gcc-14 make libc6-dev libevent-dev libssl-dev libjansson-dev libcrypt-dev libprotobuf-c-dev \
+      ca-certificates git cmake g++ patch \
+    && rm -rf /var/lib/apt/lists/*
+# Seulement ce qui sert à construire build/caster (comme caster/.dockerignore).
+COPY caster/Makefile caster/LICENSE caster/THIRD_PARTY.md /src/
+COPY caster/src /src/src
+COPY caster/proto /src/proto
+COPY caster/outils/wamr.sh caster/outils/wamr-compteur.patch /src/outils/
+COPY caster/banc/wasm/sources.sh /src/banc/wasm/sources.sh
+WORKDIR /src
+RUN make -j"$(nproc)" build/caster \
+    && mkdir -p /sortie/doc/tiers \
+    && cp LICENSE THIRD_PARTY.md /sortie/doc/ \
+    && cp build/tiers/sources/wamr-src/LICENSE /sortie/doc/tiers/LICENSE.wamr \
+    && cp build/tiers/sources/wamr-src.verifie /sortie/doc/tiers/wamr.verifie
+
+FROM ${DEBIAN}
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libevent-core-2.1-7t64 libevent-extra-2.1-7t64 libevent-openssl-2.1-7t64 \
+      libssl3t64 libjansson4 libprotobuf-c1 ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home /nonexistent --shell /usr/sbin/nologin rtkc \
+    && mkdir -p /etc/rtkc/generated && chown rtkc /etc/rtkc/generated
+COPY --from=construction /src/build/caster /usr/local/sbin/caster
+COPY --from=construction /sortie/doc /usr/share/doc/caster
+COPY deploy/caster/entrypoint.sh /usr/local/bin/caster-entrypoint
+RUN chmod 0755 /usr/local/bin/caster-entrypoint
+USER rtkc
+EXPOSE 2101
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+  CMD bash -c '</dev/tcp/127.0.0.1/2101' || exit 1
+ENTRYPOINT ["/usr/local/bin/caster-entrypoint"]
+CMD ["/usr/local/sbin/caster", "-c", "/etc/rtkc/generated/caster.yaml"]

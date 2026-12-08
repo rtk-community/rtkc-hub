@@ -1,0 +1,310 @@
+{
+ "page": "banc.html",
+ "maquette": "banc.html",
+ "telephone": "telephone-banc.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/benches?detail=true": [
+   {
+    "name": "Ferme-des-Quatre-Vents",
+    "description": "Ferme des Quatre-Vents, antenne du toit",
+    "created_at": "2026-11-02T09:00:00Z",
+    "mountpoints": [
+     "QVNE",
+     "QVNS",
+     "QVNT"
+    ],
+    "comparison": {
+     "at": "2026-12-06T10:28:30Z",
+     "max_arp_spread_m": 0.027,
+     "members": [
+      {
+       "mountpoint": "QVNT",
+       "score": 96,
+       "sats": 33,
+       "east_m": 0.0017857,
+       "north_m": 0.0014286,
+       "up_m": 0.00328,
+       "antenna_height_m": null,
+       "receiver": "Septentrio mosaic-X5"
+      },
+      {
+       "mountpoint": "QVNS",
+       "score": 93,
+       "sats": 31,
+       "east_m": -0.0042857,
+       "north_m": -0.0035714,
+       "up_m": 0.00706,
+       "antenna_height_m": null,
+       "receiver": "Unicore UM980"
+      },
+      {
+       "mountpoint": "QVNE",
+       "score": 78,
+       "sats": 24,
+       "east_m": 0.016411,
+       "north_m": 0.0135536,
+       "up_m": 0.01661,
+       "antenna_height_m": null,
+       "receiver": "Quectel LC29H"
+      }
+     ]
+    },
+    "sky_1h": {
+     "QVNT": {
+      "slips": 0,
+      "snapshots": 60,
+      "seconds": 3600
+     },
+     "QVNS": {
+      "slips": 2,
+      "snapshots": 60,
+      "seconds": 3600
+     },
+     "QVNE": {
+      "slips": 17,
+      "snapshots": 60,
+      "seconds": 3600
+     }
+    },
+    "rules": {
+     "spread_max_m": 0.05,
+     "compare_every_s": 30,
+     "sky_window_s": 60
+    }
+   }
+  ],
+  "/api/v1/monitoring": [
+   {
+    "mountpoint": "QVNT",
+    "origin": "local",
+    "state": "active",
+    "identifier": "QVNT",
+    "qc_enabled": true,
+    "health_score": null,
+    "followed": true,
+    "at": "2026-12-06T10:28:30Z",
+    "n_sats": 33,
+    "n_geo": 33,
+    "by_sys": {
+     "G": 12,
+     "E": 9,
+     "C": 11
+    },
+    "cnr_avg": 43,
+    "slips": 0,
+    "cadence_s": 1.0,
+    "jitter_s": 0.0,
+    "pattern": null,
+    "pattern_share": null,
+    "eph_in_stream": true
+   },
+   {
+    "mountpoint": "QVNS",
+    "origin": "local",
+    "state": "active",
+    "identifier": "QVNS",
+    "qc_enabled": true,
+    "health_score": null,
+    "followed": true,
+    "at": "2026-12-06T10:28:30Z",
+    "n_sats": 31,
+    "n_geo": 31,
+    "by_sys": {
+     "G": 11,
+     "E": 9,
+     "C": 10
+    },
+    "cnr_avg": 44,
+    "slips": 0,
+    "cadence_s": 1.0,
+    "jitter_s": 0.0,
+    "pattern": null,
+    "pattern_share": null,
+    "eph_in_stream": true
+   },
+   {
+    "mountpoint": "QVNE",
+    "origin": "local",
+    "state": "active",
+    "identifier": "QVNE",
+    "qc_enabled": true,
+    "health_score": null,
+    "followed": true,
+    "at": "2026-12-06T10:28:30Z",
+    "n_sats": 24,
+    "n_geo": 24,
+    "by_sys": {
+     "G": 9,
+     "E": 7,
+     "C": 8
+    },
+    "cnr_avg": 38,
+    "slips": 1,
+    "cadence_s": 1.0,
+    "jitter_s": 0.0,
+    "pattern": null,
+    "pattern_share": null,
+    "eph_in_stream": true
+   }
+  ],
+  "/api/v1/bases/QVNT/qc?hours=1": {
+   "mountpoint": "QVNT",
+   "bucket_s": 10.0,
+   "points": [
+    {
+     "at": "2026-12-06T09:30:00Z",
+     "score": 90,
+     "latency_ms": 330,
+     "latency_ms_max": 370,
+     "bytes": 1000,
+     "frames": 10,
+     "crc_errors": 0,
+     "pos_dev_m": null,
+     "sats": {
+      "G": 13,
+      "E": 10,
+      "C": 10
+     },
+     "bands": null
+    },
+    {
+     "at": "2026-12-06T10:28:00Z",
+     "score": 90,
+     "latency_ms": 310,
+     "latency_ms_max": 350,
+     "bytes": 1000,
+     "frames": 10,
+     "crc_errors": 0,
+     "pos_dev_m": null,
+     "sats": {
+      "G": 13,
+      "E": 10,
+      "C": 10
+     },
+     "bands": null
+    }
+   ]
+  },
+  "/api/v1/bases/QVNS/qc?hours=1": {
+   "mountpoint": "QVNS",
+   "bucket_s": 10.0,
+   "points": [
+    {
+     "at": "2026-12-06T09:30:00Z",
+     "score": 90,
+     "latency_ms": 300,
+     "latency_ms_max": 340,
+     "bytes": 1000,
+     "frames": 10,
+     "crc_errors": 0,
+     "pos_dev_m": null,
+     "sats": {
+      "G": 11,
+      "E": 10,
+      "C": 10
+     },
+     "bands": null
+    },
+    {
+     "at": "2026-12-06T10:28:00Z",
+     "score": 90,
+     "latency_ms": 280,
+     "latency_ms_max": 320,
+     "bytes": 1000,
+     "frames": 10,
+     "crc_errors": 0,
+     "pos_dev_m": null,
+     "sats": {
+      "G": 11,
+      "E": 10,
+      "C": 10
+     },
+     "bands": null
+    }
+   ]
+  },
+  "/api/v1/bases/QVNE/qc?hours=1": {
+   "mountpoint": "QVNE",
+   "bucket_s": 10.0,
+   "points": [
+    {
+     "at": "2026-12-06T09:30:00Z",
+     "score": 90,
+     "latency_ms": 460,
+     "latency_ms_max": 500,
+     "bytes": 1000,
+     "frames": 10,
+     "crc_errors": 0,
+     "pos_dev_m": null,
+     "sats": {
+      "G": 4,
+      "E": 10,
+      "C": 10
+     },
+     "bands": null
+    },
+    {
+     "at": "2026-12-06T10:28:00Z",
+     "score": 90,
+     "latency_ms": 440,
+     "latency_ms_max": 480,
+     "bytes": 1000,
+     "frames": 10,
+     "crc_errors": 0,
+     "pos_dev_m": null,
+     "sats": {
+      "G": 4,
+      "E": 10,
+      "C": 10
+     },
+     "bands": null
+    }
+   ]
+  },
+  "/api/v1/bases?limit=2000": {
+   "items": [
+    {
+     "mountpoint": "QVNE",
+     "state": "active"
+    },
+    {
+     "mountpoint": "QVNS",
+     "state": "active"
+    },
+    {
+     "mountpoint": "QVNT",
+     "state": "active"
+    }
+   ],
+   "total": 3
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "Banc de la Ferme des Quatre-Vents": "Ferme-des-Quatre-Vents",
+  "Ferme des Quatre-Vents bench": "Ferme-des-Quatre-Vents"
+ }
+}

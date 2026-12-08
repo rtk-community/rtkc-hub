@@ -1,0 +1,3 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-169.851,-18.965],[-169.896,-18.965],[-169.95,-19.087],[-169.899,-19.143],[-169.824,-19.102],[-169.794,-19.047],[-169.851,-18.965]]]},"properties":{"id":"NIU-5481","nom":"Niue","en":"Niue","type":""}}
+]}

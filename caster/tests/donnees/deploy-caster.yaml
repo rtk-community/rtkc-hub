@@ -1,0 +1,58 @@
+# Copie de deploy/caster/caster.yaml (dépôt principal, 27/11/2026)
+# caster d'origine du hub (serveur d’essai). Les fichiers « generated/ » sont produits par le back-office
+# depuis la base de données ; ne pas les éditer à la main.
+listen:
+  # Port public (rovers, bases) : l'API d'administration (/adm/) n'y est pas servie.
+  - port:   2101
+    ip:     0.0.0.0
+    no_adm: true
+  # Écouteur interne pour l'API d'administration (hub, hubctl, mapi) : réseau Docker seulement,
+  # jamais publié sur l'hôte (docker-compose.yml ne publie que 2101).
+  - port:   2103
+    ip:     0.0.0.0
+  # NTRIP en TLS par le frontal public (profil compose « public », contrat rover R12) : le frontal
+  # termine le TLS et envoie d'abord une ligne PROXY (protocole v1) avec l'adresse du client, pour
+  # que quotas, blocages et journaux portent sur le vrai client (patch caster 0010). Jamais publié ;
+  # une connexion qui ne vient pas du frontal (trusted_http_proxy) est coupée.
+  - port:   2104
+    ip:     0.0.0.0
+    no_adm: true
+    proxy_protocol: true
+# NTRIP sur TLS côté rovers : déposer fullchain.pem et privkey.pem dans deploy/caster/tls/, décommenter,
+# monter le dossier dans docker-compose.yml et publier « 443:2102 » (443, comme crtk.net). Les bases
+# (str2str sans TLS) passent par WireGuard.
+#  - port:   2102
+#    ip:     0.0.0.0
+#    tls:    true
+#    tls_full_certificate_chain: /etc/rtkc/tls/fullchain.pem
+#    tls_private_key:            /etc/rtkc/tls/privkey.pem
+
+# Bases du réseau Centipède vues à travers crtk.net (sourcetable fusionnée, flux à la demande).
+proxy:
+  - table_refresh_delay: 600
+    host:                crtk.net
+    port:                2101
+
+# Seul frontal de confiance : <préfixe>.2 du réseau Docker « frontal » (docker-compose.yml).
+# Défaut historique 172.31.254.2/32. Au démarrage, l'entrypoint réécrit cette ligne dans
+# la configuration générée si le conteneur est en <autre préfixe>.4 sur un /29
+# (FRONTAL_SUBNET_PREFIX). Ne pas élargir ce réseau : ce serait croire n'importe quel client.
+trusted_http_proxy:
+  - 172.31.254.2/32
+
+host_auth_file:   /etc/rtkc/host.auth
+blocklist_file:   /etc/rtkc/generated/blocklist
+source_auth_file: /etc/rtkc/generated/source.auth
+sourcetable_file: /etc/rtkc/generated/sourcetable.dat
+
+# Journaux sur la sortie du conteneur : Docker les fait tourner (pas de fichier sur la carte SD).
+access_log: /dev/stdout
+log:        /dev/stderr
+log_level:  INFO
+
+hysteresis_m:     500.0
+backlog_socket:   114688
+backlog_evbuffer: 16384
+
+# Compte de l'API d'administration (entrée « admin » de source.auth, générée).
+admin_user: admin

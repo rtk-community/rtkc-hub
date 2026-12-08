@@ -1,0 +1,14 @@
+{
+  "name": "Rover de RTK Community",
+  "short_name": "Rover",
+  "description": "Corrections RTK du réseau RTK Community pour un récepteur GNSS relié par USB, Bluetooth ou Bluetooth LE ; relevé de points.",
+  "lang": "fr",
+  "start_url": "/rover",
+  "scope": "/rover",
+  "display": "standalone",
+  "background_color": "#f6f7f5",
+  "theme_color": "#1f6f5c",
+  "icons": [
+    { "src": "/rover-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

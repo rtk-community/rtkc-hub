@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rtkc-rover"
+version = "1.0.0"
+description = "Client Python du Hub de RTK Community pour les rovers. Non publié sur PyPI."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "AGPL-3.0-or-later"
+authors = [{ name = "Hub de RTK Community" }]
+keywords = ["ntrip", "gnss", "rtcm"]
+
+[project.urls]
+Homepage = "https://github.com/rtk-community/rtkc-hub"
+Documentation = "https://github.com/rtk-community/rtkc-hub/blob/main/docs/contrat-api-rover/README.md"
+
+[tool.setuptools]
+py-modules = ["rtkc_rover"]

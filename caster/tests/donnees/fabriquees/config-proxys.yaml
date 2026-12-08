@@ -1,0 +1,40 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+# Trois proxys, chacun son filtre ; mandataires de confiance en bloc ; Graylog ;
+# une clé que ce caster ne lit pas encore (webroots) : un avertissement.
+listen:
+- ip: 0.0.0.0
+  port: 2193
+
+proxy:
+  - host: amont-un.invalid
+    port: 2101
+    table_refresh_delay: 60
+    filter_file: filtre-identifiants.json
+  - host: amont-deux.invalid
+    port: 2102
+    table_refresh_delay: 300
+    filter_file: filtre-vide.json
+  - host: 127.0.0.1
+    port: 2103
+    table_refresh_delay: 30
+    filter_file: filtre-joker.json
+
+trusted_http_proxy:
+  - 127.0.0.1
+  - 192.0.2.0/24
+  - ::1
+
+graylog:
+  - host: journaux.invalid
+    port: 12201
+    uri: '/gelf'
+    authorization: 'jeton-factice-essai-graylog'
+
+sourcetable_file: table-proches.dat
+source_auth_file: comptes-joker.auth
+host_auth_file: comptes-hotes.auth
+blocklist_file: blocage-quotas.txt
+
+webroots:
+  - uri: /pages
+    path: /srv/essai/pages

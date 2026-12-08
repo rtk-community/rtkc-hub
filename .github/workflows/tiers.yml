@@ -1,0 +1,53 @@
+# Composants tiers compilés (sources récupérées par git dans un Dockerfile, un script, un Makefile
+# ou un workflow) : chacun a sa ligne dans THIRD_PARTY.md, avec ses commits épinglés
+# (scripts/tiers_compiles.py). Bibliothèques de tiers/ (RTKLIB-EX, MRTKLIB) : versions et
+# manifestes cohérents, MRTKLIB au commit de vbsd, aucune de leurs sources versionnée
+# (tiers/tiers.sh verifier, sans réseau). Court, aucune dépendance.
+name: Composants tiers
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "THIRD_PARTY.md"
+      - "**/Dockerfile"
+      - "**/*.Dockerfile"
+      - "**/*.sh"
+      - "**/Makefile"
+      - "**/*.mk"
+      - ".github/workflows/**"
+      - "scripts/tiers_compiles.py"
+      - "tiers/**"
+  push:
+    branches: [main]
+    paths:
+      - "THIRD_PARTY.md"
+      - "**/Dockerfile"
+      - "**/*.Dockerfile"
+      - "**/*.sh"
+      - "**/Makefile"
+      - "**/*.mk"
+      - ".github/workflows/**"
+      - "scripts/tiers_compiles.py"
+      - "tiers/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tiers-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  tiers:
+    name: Chaque composant tiers compilé dans THIRD_PARTY.md
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Le contrôleur, puis le dépôt
+        run: python3 -I scripts/tiers_compiles.py --essai && python3 -I scripts/tiers_compiles.py
+      - name: Bibliothèques de tiers/ (versions, manifestes, rien de leur code versionné), comparateur
+        run: tiers/tiers.sh verifier && python3 -I tiers/comparer.py --essai

@@ -1,0 +1,100 @@
+démarrage : prêt
+connect s1 : ouverte
+recv s1 :
+ICY 200 OK\r\n
+\r\n
+
+connect s2 : ouverte
+recv s2 :
+ICY 200 OK\r\n
+\r\n
+
+== rover à 1,3 km de BASE1 (Paris) : BASE1 servie
+connect r1 : ouverte
+recv r1 :
+ICY 200 OK\r\n
+\r\n
+
+recv r1 :
+\xd3\x00\x13>\xd0\x00\x02\t\xc8P\x08\xb8\x00f\xc5\xc9\xfe\x0b \xe8S\xe3\xdb<\x83\xd3\x00(CS;BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\xf1\xf8\xff\x06\r\x14\x1b")07>\x9e3\xe2
+== BASE1 marquée no-near dans la sourcetable, puis SIGHUP
+install sourcetable-base1-nonear.dat -> sourcetable.dat
+signal HUP
+== 10,5 s de trames de BASE1, puis GGA à 1 km de là (au-delà de 10 m, donc recalcul) : BASE1 quittée malgré l'hystérésis, BASE2 servie
+recv r1 :
+\xd3\x00(C\\RY`gnu|\x83\x8a\x91\x98\x9f\xa6\xad\xb4\xbb\xc2\xc9\xd0\xd7\xde\xe5\xec\xf3\xfa\x01\x08\x0f\x16\x1d$+29@GNUBm\x18\xd3\x00(C]qx\x7f\x86\x8d\x94\x9b\xa2\xa9\xb0\xb7\xbe\xc5\xcc\xd3\xda\xe1\xe8\xef\xf6\xfd\x04\x0b\x12\x19 '.5<CJQX_fmt\xc3\x92\xdf\xd3\x00(C^\x90\x97\x9e\xa5\xac\xb3\xba\xc1\xc8\xcf\xd6\xdd\xe4\xeb\xf2\xf9\x00\x07\x0e\x15\x1c#*18?FMT[bipw~\x85\x8c\x93\xd9\xa7\xe7\xd3\x00(C_\xaf\xb6\xbd\xc4\xcb\xd2\xd9\xe0\xe7\xee\xf5\xfc\x03\n
+\x11\x18\x1f&-4;BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2%Pv\xd3\x00(CP\xce\xd5\xdc\xe3\xea\xf1\xf8\xff\x06\r\x14\x1b")07>ELSZahov}\x84\x8b\x92\x99\xa0\xa7\xae\xb5\xbc\xc3\xca\xd1\xac\xfex\xd3\x00(CQ\xed\xf4\xfb\x02\t\x10\x17\x1e%,3:AHOV]dkry\x80\x87\x8e\x95\x9c\xa3\xaa\xb1\xb8\xbf\xc6\xcd\xd4\xdb\xe2\xe9\xf0q\\\xa3\xd3\x00(CR\x0c\x13\x1a!(/6=DKRY`gnu|\x83\x8a\x91\x98\x9f\xa6\xad\xb4\xbb\xc2\xc9\xd0\xd7\xde\xe5\xec\xf3\xfa\x01\x08\x0f\xcf\x1e\xcb\xd3\x00(CS+29@GNU\\cjqx\x7f\x86\x8d\x94\x9b\xa2\xa9\xb0\xb7\xbe\xc5\xcc\xd3\xda\xe1\xe8\xef\xf6\xfd\x04\x0b\x12\x19 '._\x88\xb8\xd3\x00(CTJQX_fmt{\x82\x89\x90\x97\x9e\xa5\xac\xb3\xba\xc1\xc8\xcf\xd6\xdd\xe4\xeb\xf2\xf9\x00\x07\x0e\x15\x1c#*18?FM\x8c\x19\xc8\xd3\x00(CUipw~\x85\x8c\x93\x9a\xa1\xa8\xaf\xb6\xbd\xc4\xcb\xd2\xd9\xe0\xe7\xee\xf5\xfc\x03\n
+\x11\x18\x1f&-4;BIPW^elD%\xdb\xd3\x00(CV\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\xf1\xf8\xff\x06\r\x14\x1b")07>ELSZahov}\x84\x8b\xfe\xa2\xf6\xd3\x00(CW\xa7\xae\xb5\xbc\xc3\xca\xd1\xd8\xdf\xe6\xed\xf4\xfb\x02\t\x10\x17\x1e%,3:AHOV]dkry\x80\x87\x8e\x95\x9c\xa3\xaa,l\xb7\xd3\x00(CX\xc6\xcd\xd4\xdb\xe2\xe9\xf0\xf7\xfe\x05\x0c\x13\x1a!(/6=DKRY`gnu|\x83\x8a\x91\x98\x9f\xa6\xad\xb4\xbb\xc2\xc9D\xb4\xe4\xd3\x00(CY\xe5\xec\xf3\xfa\x01\x08\x0f\x16\x1d$+29@GNU\\cjqx\x7f\x86\x8d\x94\x9b\xa2\xa9\xb0\xb7\xbe\xc5\xcc\xd3\xda\xe1\xe8\x9eR\xbf\xd3\x00(CZ\x04\x0b\x12\x19 '.5<CJQX_fmt{\x82\x89\x90\x97\x9e\xa5\xac\xb3\xba\xc1\xc8\xcf\xd6\xdd\xe4\xeb\xf2\xf9\x00\x07]b\xda\xd3\x00(C[#*18?FMT[bipw~\x85\x8c\x93\x9a\xa1\xa8\xaf\xb6\xbd\xc4\xcb\xd2\xd9\xe0\xe7\xee\xf5\xfc\x03\n
+\x11\x18\x1f&\xc3\xc3J\xd3\x00(C\\BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\xf1\xf8\xff\x06\r\x14\x1b")07>E}\x9c\xe9\xd3\x00(C]ahov}\x84\x8b\x92\x99\xa0\xa7\xae\xb5\xbc\xc3\xca\xd1\xd8\xdf\xe6\xed\xf4\xfb\x02\t\x10\x17\x1e%,3:AHOV]d\x07\x7f\xf3\xd3\x00(C^\x80\x87\x8e\x95\x9c\xa3\xaa\xb1\xb8\xbf\xc6\xcd\xd4\xdb\xe2\xe9\xf0\xf7\xfe\x05\x0c\x13\x1a!(/6=DKRY`gnu|\x83\xcb\x07\x8f\xd3\x00(C_\x9f\xa6\xad\xb4\xbb\xc2\xc9\xd0\xd7\xde\xe5\xec\xf3\xfa\x01\x08\x0f\x16\x1d$+29@GNU\\cjqx\x7f\x86\x8d\x94\x9b\xa2\xe6Z\x8b\xd3\x00(CP\xbe\xc5\xcc\xd3\xda\xe1\xe8\xef\xf6\xfd\x04\x0b\x12\x19 '.5<CJQX_fmt{\x82\x89\x90\x97\x9e\xa5\xac\xb3\xba\xc1`6\x86
+recv r1 :
+\xd3\x00\x13>\xd0\x00\x02\n
+WmF\xf3\x00\xe0,\n
+\xcd\n
+\x96\x12\xc3\xc9\xaekW\xd3\x00(CV\x98\x9f\xa6\xad\xb4\xbb\xc2\xc9\xd0\xd7\xde\xe5\xec\xf3\xfa\x01\x08\x0f\x16\x1d$+29@GNU\\cjqx\x7f\x86\x8d\x94\x9b\x14x\x83
+== fin : rover fermé avant les sources, puis une sourcetable (le caster a lu cette fermeture avant le départ des sources)
+connect z : ouverte
+recv z : [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 501\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;no-near\r\n
+STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+arrêt (SIGTERM) : code 0
+journal access.log :
+<horodatage> 127.0.0.1:<port> 2 SOURCE *** /BASE1
+<horodatage> 127.0.0.1:<port> 3 SOURCE *** /BASE2
+<horodatage> 127.0.0.1:<port> 4 GET /NEAR HTTP/1.0
+<horodatage> 127.0.0.1:<port> 5 GET / HTTP/1.0
+
+journal caster.log (lignes triées) :
+<horodatage> 127.0.0.1:<port> 1 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 1 New connection
+<horodatage> 127.0.0.1:<port> 2 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 2 New connection
+<horodatage> 127.0.0.1:<port> 2 Unregistered livesource BASE1 type DIRECT
+<horodatage> 127.0.0.1:<port> 2 livesource BASE1 created RUNNING
+<horodatage> 127.0.0.1:<port> 3 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 3 New connection
+<horodatage> 127.0.0.1:<port> 3 Unregistered livesource BASE2 type DIRECT
+<horodatage> 127.0.0.1:<port> 3 livesource BASE2 created RUNNING
+<horodatage> 127.0.0.1:<port> 4 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 4 New connection
+<horodatage> 127.0.0.1:<port> 4 Switching virtual source from (null) to BASE1
+<horodatage> 127.0.0.1:<port> 4 Switching virtual source from BASE1 to BASE2
+<horodatage> 127.0.0.1:<port> 4 dist_table from (48.860001, 2.360000) (null):0, closest bases BASE1 dist 1331.26, BASE2 dist 392096.66
+<horodatage> 127.0.0.1:<port> 4 dist_table from (48.869999, 2.360000) (null):0, closest bases BASE2 dist 393065.66, - dist -1.00
+<horodatage> 127.0.0.1:<port> 4 subscription done to BASE1
+<horodatage> 127.0.0.1:<port> 4 subscription done to BASE2
+<horodatage> 127.0.0.1:<port> 5 New connection
+<horodatage> Caught SIGTERM signal; exiting.
+<horodatage> Closing listener 127.0.0.1:24100
+<horodatage> Closing listener 127.0.0.1:24101
+<horodatage> Closing listener 127.0.0.1:24102
+<horodatage> Opening listener 127.0.0.1:24100
+<horodatage> Opening listener 127.0.0.1:24101
+<horodatage> Opening listener 127.0.0.1:24102
+<horodatage> Reloading blocklist
+<horodatage> Reloading blocklist
+<horodatage> Reloading configuration
+<horodatage> Reloading host.auth and source.auth
+<horodatage> Reloading host.auth and source.auth
+<horodatage> Reloading sourcetable.dat
+<horodatage> Reloading sourcetable.dat
+<horodatage> Removing sourcetable.dat
+<horodatage> Reusing listener 127.0.0.1:24100
+<horodatage> Reusing listener 127.0.0.1:24101
+<horodatage> Reusing listener 127.0.0.1:24102
+<horodatage> Stopping caster
+<horodatage> vbs: 127.0.0.1 (127.0.0.1) exempted from the connection quota
+<horodatage> vbs: 127.0.0.1 (127.0.0.1) exempted from the connection quota
+

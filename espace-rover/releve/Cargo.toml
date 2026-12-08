@@ -1,0 +1,24 @@
+[package]
+name = "releve"
+description = "Relevé de terrain de Rover de RTK Community : Lambert-93 et CC, altitudes NGF (RAF20, RAC23), implantation, couches et exports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+horodate = { path = "../../crates/horodate" }
+# GeoPackage (SQLite) compilé avec le crate, le même sur Android et ici.
+# 0.41 corrige RUSTSEC-2026-0459. Cet espace n'a pas sqlx-sqlite.
+rusqlite = { version = "0.41", features = ["bundled"], optional = true }
+
+[features]
+# Couches en GeoPackage (SQLite compilé) ; sans elles, la géodésie et l'implantation seules
+# (rover-core n'en prend que la position française).
+default = ["couches"]
+couches = ["dep:rusqlite"]
+
+[dev-dependencies]
+tempfile = "3"

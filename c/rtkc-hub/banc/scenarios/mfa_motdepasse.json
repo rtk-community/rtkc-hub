@@ -1,0 +1,347 @@
+{
+ "description": "Double authentification (api/mfa.rs) et mot de passe oublié (api/password.rs). Le secret TOTP d'essai est scellé par le C (outil du banc) et ouvert par les deux hubs ; codes calculés par le banc. mfa::setup (QR code) n'est pas converti.",
+ "routes": [
+  "GET /api/v1/auth/totp",
+  "POST /api/v1/auth/totp/enable",
+  "POST /api/v1/auth/totp/disable",
+  "POST /api/v1/auth/totp/recovery",
+  "POST /api/v1/users/{id}/totp/reset",
+  "GET /api/v1/auth/forgot",
+  "POST /api/v1/auth/forgot",
+  "POST /api/v1/auth/reset"
+ ],
+ "json_masques": [
+  "enabled_at",
+  "confirmed_until"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "nom": "connexion",
+   "capturer": {
+    "jeton": "/token"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/auth/totp",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "nom": "état : désactivée",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/auth/totp",
+   "nom": "état sans compte",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/enable",
+   "json": {
+    "code": "123456"
+   },
+   "nom": "activation sans secret en attente",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/disable",
+   "json": {
+    "password": "faux",
+    "code": "123456"
+   },
+   "nom": "retrait : mauvais mot de passe",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/recovery",
+   "json": {
+    "password": "${ADMIN_PASSWORD}",
+    "code": "123456"
+   },
+   "nom": "codes : pas activée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "sql": "UPDATE users SET totp_pending = '${TOTP_PENDING}' WHERE username = 'admin'"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/enable",
+   "json": {
+    "code": "12 34"
+   },
+   "nom": "activation : code mal formé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/enable",
+   "json": {
+    "code": "${TOTP_CODE}"
+   },
+   "nom": "activation réussie (secret scellé par le C, ouvert par les deux)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "secours": "/recovery_codes/0",
+    "secours_b": "/recovery_codes/1"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/auth/totp",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "nom": "état : activée, 10 codes de secours",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "nom": "connexion sans code : totp_required",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}",
+    "totp": "  "
+   },
+   "nom": "connexion code blanc : totp_required",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}",
+    "totp": "${secours}"
+   },
+   "nom": "connexion par code de secours",
+   "capturer": {
+    "jeton2": "/token"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}",
+    "totp": "${secours}"
+   },
+   "nom": "code de secours déjà utilisé",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/recovery",
+   "json": {
+    "password": "${ADMIN_PASSWORD}",
+    "code": "${secours_b}"
+   },
+   "nom": "nouveaux codes de secours",
+   "entetes": {
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "capturer": {
+    "secours2": "/recovery_codes/0"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/disable",
+   "json": {
+    "password": "${ADMIN_PASSWORD}",
+    "code": "${secours_b}"
+   },
+   "nom": "ancien code de secours refusé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/disable",
+   "json": {
+    "password": "${ADMIN_PASSWORD}",
+    "code": "${secours2}"
+   },
+   "nom": "retrait par nouveau code de secours",
+   "entetes": {
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/auth/totp",
+   "entetes": {
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "nom": "état : retirée",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users/abc/totp/reset",
+   "entetes": {
+    "Content-Length": "0",
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "nom": "retrait par l'administrateur : identifiant illisible",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users/999/totp/reset",
+   "entetes": {
+    "Content-Length": "0",
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "nom": "retrait par l'administrateur : compte inconnu",
+   "statut": 404
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users/1/totp/reset",
+   "entetes": {
+    "Content-Length": "0",
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "nom": "retrait par l'administrateur",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users/1/totp/reset",
+   "entetes": {
+    "Content-Length": "0"
+   },
+   "nom": "retrait par l'administrateur sans compte",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "voies offertes",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "json": {
+    "login": "admin"
+   },
+   "nom": "demande (sans courriel réglé)",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "json": {
+    "login": 5
+   },
+   "nom": "demande : corps faux",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/reset",
+   "json": {
+    "token": "inconnu",
+    "password": "0123456789"
+   },
+   "nom": "lien inconnu",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/reset",
+   "json": {
+    "token": "inconnu",
+    "password": "court"
+   },
+   "nom": "mot de passe trop court",
+   "statut": 400
+  },
+  {
+   "sql": "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (1, encode(sha256(convert_to('${JETON_REINIT}', 'UTF8')), 'hex'), now() + interval '30 minutes')"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/reset",
+   "json": {
+    "token": "  ${JETON_REINIT}\n",
+    "password": "${NOUVEAU_MDP}"
+   },
+   "nom": "réinitialisation (jeton avec blancs)",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/reset",
+   "json": {
+    "token": "${JETON_REINIT}",
+    "password": "${NOUVEAU_MDP}"
+   },
+   "nom": "lien déjà utilisé",
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "nom": "sessions tombées après réinitialisation",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${NOUVEAU_MDP}"
+   },
+   "nom": "connexion avec le mot de passe réinitialisé",
+   "statut": 200
+  }
+ ]
+}

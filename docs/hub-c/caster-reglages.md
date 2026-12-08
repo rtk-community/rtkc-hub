@@ -1,0 +1,128 @@
+# Réglages du caster (Réseau › Caster, hub C)
+
+Décision du propriétaire du 16/12/2026 : la page Réseau › Caster de l'interface Vigie montre et
+change pour de vrai les réglages de la maquette. **Propre au hub C** : aucune ligne de Rust, aucune
+migration. Les choix vivent dans la table `settings`, clé `caster:reglages` (JSON) ; le moment du
+dernier rechargement réussi du caster dans la clé `caster:dernier_rechargement`.
+
+Un réglage que le hub ne sait pas appliquer est montré avec le design de la maquette, mais
+**éteint** (« Fonction éteinte » ou choix « Éteint »), avec sa vraie raison. Rien n'est inventé.
+
+## API
+
+- `GET /api/v1/caster/settings` (personnel) : les champs d'avant (fichiers, adresses, `current`,
+  `recommended`, `editable`), plus :
+  - `settings` : un objet par réglage : `key`, `tab` (onglet de la page), `current`,
+    `recommended`, `source` (d'où vient la valeur), `editable`, `reason` (code de la raison quand il
+    est éteint), `applies` (quand le changement prend effet), `choices` (`value`, `available`,
+    `reason`) et, selon le réglage, `variable`, `written_at`, `file`, `action` ;
+  - `diff` : réglages différents du choix recommandé ; `to_apply` : ceux que « Prendre les choix
+    recommandés » changera (différents et modifiables) ;
+  - `reloaded_at` : dernier rechargement réussi du caster (`null` s'il n'y en a pas encore eu) ;
+  - `settings_unreadable` : le réglage enregistré est illisible (les valeurs par défaut servent) ;
+  - `journal` : les 50 derniers changements (moment, compte, réglage, avant, après).
+- `PUT /api/v1/caster/settings` (**administrateur seulement**, avec la double authentification si
+  la règle l'exige) : un objet avec les réglages à changer. 400 si une valeur n'est pas permise, 403
+  pour un choix éteint (`feature_disabled`), 403 `mfa_self_required` si un administrateur sans
+  double authentification demande « Comptes sans 2e facteur » = `staff` (il ne pourrait plus changer
+  ce réglage ni aucun autre ; rien n'est gardé de la demande), 409 si les fichiers TLS manquent ou si caster.yaml n'a
+  pas pu être écrit. Chaque changement est inscrit au journal de modération
+  (`caster_setting`, avant et après).
+- `POST /api/v1/caster/hot-reload` (opérateur) : « Recharger sans couper ». Le caster relit ses
+  fichiers, sans que le hub les régénère. `POST /api/v1/caster/reload` (« Régénérer la
+  sourcetable ») reste comme avant ; les deux notent le moment du rechargement réussi.
+
+## Les réglages, et ce qu'ils changent vraiment
+
+| Réglage | Valeurs | Qui l'applique, et quand |
+| --- | --- | --- |
+| Mots de passe des sources | `sha512`… | Variable `CASTER_AUTH_HASH` du hub : montré, non modifiable depuis la page. |
+| Ports d'écoute | `2101`, `443`, `both` | Le hub réécrit le **bloc balisé** de caster.yaml. Le caster le lit **à son prochain redémarrage** (le rechargement à chaud ne rouvre pas les ports). `443` et `both` sont refusés sans `fullchain.pem` et `privkey.pem` dans `HUB_CASTER_TLS_DIR`. Fichier lisible mais pas inscriptible par le hub : valeur montrée, réglage éteint (`caster_yaml_readonly`). |
+| Certificat du port chiffré | `file`, `auto` | `file` : le hub lit la date de fin de `fullchain.pem`. Sans certificat installé, `current` vaut `null` et `file` est éteint (`tls_files_missing`) : la page ne coche rien. `auto` (certificat automatique) est **éteint** : le certificat de production n'est pas permis (AGENTS.md § 5). |
+| Versions NTRIP acceptées | `all`, `2.0` | **Éteint** : aucune clé connue de la configuration du caster ne règle les versions. Le caster accepte NTRIP 1.0 et 2.0 (manuel du hub). |
+| Mots de passe faux | `never`, `progressive`, `block_15min_10` | Le hub, **tout de suite**, pour la connexion aux **comptes du hub** (page de connexion). `progressive` : règle d'origine (5 essais libres, puis attente qui double, de 30 s à 15 min). `block_15min_10` : verrou de 15 min au 10e échec. `never` : aucun verrou. Le frein de 10 essais par minute et par adresse reste toujours. Les mots de passe NTRIP des rovers sont vérifiés par le caster : ce réglage ne les touche pas. |
+| Comptes sans 2e facteur | `optional`, `staff` | Le hub, **tout de suite**. `staff` : la double authentification est exigée des administrateurs et des opérateurs pour toute action sensible (comme `HUB_MFA=required`, mais pour eux seulement). Le réglage enregistré l'emporte sur `HUB_MFA` ; si `HUB_MFA=required`, cette valeur est montrée et reste la règle tant qu'aucun choix n'est enregistré. |
+| Source muette | `30`, `60` (secondes) | La collecte (`mh-poller`), à son passage suivant (chaque minute) : délai de l'alerte « aucune source connectée » d'une base locale. Le réglage enregistré l'emporte sur `ALERT_SILENT_AFTER_S`. Par défaut, le hub **signale** sans couper (voir la ligne suivante). |
+| Source muette : que faire | `signal`, `cut` | `signal` (défaut, recommandé) : rien n'est coupé. `cut` : mh-poller coupe (API d'administration du caster, `/drop`) la session d'une source locale dont les octets reçus n'ont pas bougé depuis le délai ci-dessus, compté depuis que le hub la voit, à chaque relevé des sessions (toutes les 5 s). **Éteint** (`owner_consent_required`) tant que le hub n'est pas lancé avec `HUB_CASTER_COUPURE_AUTO=1` : coupe des flux réels, accord du propriétaire (AGENTS.md § 5). Sans la variable, mh-poller ne coupe jamais, même si `cut` est gardé en base. Jamais pour une base en quarantaine, en validation ou archivée (seulement `active` et `degraded`), ni pendant une fenêtre de maintenance en cours (`MH_MAINTENANCE_DIR` ; fichier illisible : aucune coupure ; le délai repart de zéro pendant la fenêtre, donc une source restée muette n'est coupée qu’un délai complet après sa fin), ni deux fois en moins d'une minute pour le même point de montage. Chaque coupure va au journal de modération (`caster_silent_cut`, sans compte : point de montage, session, secondes sans données, réponse du caster) et dans l'onglet « Journal ». |
+
+## Variables du hub
+
+- `HUB_CASTER_YAML` : chemin **absolu** de caster.yaml. Sans elle, le réglage des ports est éteint
+  (raison `caster_yaml_unset`). Fichier absent ou illisible : `caster_yaml_unreadable`. Lisible
+  mais fichier ou dossier pas inscriptible : `caster_yaml_readonly` (les ports en service sont
+  montrés quand même).
+- `HUB_CASTER_COUPURE_AUTO` : `1` permet de choisir la coupure automatique des sources muettes ;
+  toute autre valeur, ou absente (défaut) : éteinte. À poser seulement avec l'accord du
+  propriétaire, au déploiement (le hub et mh-poller la lisent).
+- `HUB_CASTER_TLS_DIR` : dossier de `fullchain.pem` et `privkey.pem` vu par le caster
+  (`/etc/rtkc/tls` par défaut). Chemin absolu simple, sinon `caster_tls_dir_invalid`. Le hub
+  y lit seulement `fullchain.pem` ; de `privkey.pem`, il vérifie seulement qu'il existe, sans jamais le lire.
+
+## Le bloc balisé de caster.yaml
+
+Le hub ne touche qu'aux lignes entre ces deux balises, chacune seule sur sa ligne, une seule fois
+dans le fichier :
+
+```
+# début : géré par le hub
+…
+# fin : géré par le hub
+```
+
+Balise absente ou en double : le hub n'écrit rien (raison `caster_yaml_markers_missing`). Écriture
+sûre : fichier temporaire dans le même dossier, écrit en entier, `fsync`, puis renommé à la place de
+l'ancien (le caster ne voit jamais un fichier à moitié écrit) ; la version d'avant est gardée à côté
+sous le nom `caster.yaml.precedent` ; les droits du fichier sont gardés. Le reste du fichier reste
+identique, octet pour octet.
+
+Le bloc écrit contient : 2101 (rovers et bases, sans l'API d'administration) si demandé, 2103
+(administration, réseau interne) et 2104 (TLS du frontal, ligne PROXY) toujours, et 2102 en TLS
+avec les fichiers de `HUB_CASTER_TLS_DIR` si 443 est demandé (publié en « 443:2102 »).
+
+**Montage** : comme le fichier est remplacé par un renommage, le hub doit voir le **dossier** qui
+contient caster.yaml (pas un montage du seul fichier, que le renommage casserait), en lecture et
+écriture.
+
+Dans le `docker-compose.yml` du dépôt :
+
+- le dossier `data/caster-conf/` de l'installation est monté en écriture chez le hub (service
+  `backoffice`) et en lecture seule chez le caster, au même chemin `/etc/rtkc/caster-conf/` ;
+- `HUB_CASTER_YAML` (hub) et `CASTER_CONF_YAML` (caster) nomment le **même** fichier de ce dossier,
+  celui du caster choisi (`caster.yaml`, ou la configuration de l'autre caster du serveur d'essai) ;
+- `deploy/caster/preparer-conf.sh`, lancé par `deploy/install.sh` et `deploy/update.sh`, crée le
+  dossier (utilisateur 10001 du conteneur du hub, 755) et y pose une copie de chaque
+  `deploy/caster/caster*.yaml` (sauf le fragment VBS) **seulement si elle n'existe pas** : une copie
+  déjà là porte les choix du hub et n'est jamais écrasée ; les droits (10001, 644) sont remis à
+  chaque passage ;
+- à chaque démarrage, `deploy/caster/entrypoint.sh` prend le caster.yaml **du dépôt** et remplace
+  son seul bloc balisé par celui de la copie : une mise à jour du dépôt (autres clés du caster)
+  s'applique donc toujours, et seuls les ports viennent du hub. Copie absente (installation pas
+  encore mise à jour), illisible, ou balises absentes ou en double dans l'un des deux fichiers :
+  caster.yaml du dépôt tel quel (le journal du caster le dit). Une configuration sans balises
+  (l'autre caster) n'est donc jamais touchée, et la page dit `caster_yaml_markers_missing`.
+
+Pourquoi une copie et pas le fichier du dépôt : `deploy/caster/caster.yaml` est suivi par Git ;
+l'écrire depuis le hub ferait échouer la prochaine mise à jour (`git pull`) ou perdrait le choix.
+Pourquoi le seul bloc : le reste suit le dépôt. Un changement de ports s'applique au **redémarrage
+du caster** (`docker compose restart caster`), pas au rechargement à chaud. Le dossier
+`data/caster-conf/` n'est pas dans la sauvegarde de `deploy/backup.sh` : après une restauration, la
+copie est reposée depuis le dépôt (ports d'origine) et le choix se refait sur la page.
+
+## Essais
+
+`make check-castreg valgrind-castreg` (validation, remplacement du bloc, balises absentes ou en
+double, écriture sûre et copie `.precedent`, date de fin d'un certificat fabriqué pendant l'essai,
+jamais écrit avec sa clé), `make fuzz-castreg` (corps du PUT, recherche des balises, lecture du
+bloc), `tools/essai_castreg.py` contre le vrai hub (droits, refus, écriture de caster.yaml, verrou
+des mots de passe faux, double authentification exigée, délai de la collecte), et
+`make essai-castreg-coupure` (hub, mh-poller et faux caster : coupure refusée sans la variable,
+une seule coupure de la source muette avec la variable, jamais la base en quarantaine ni la source
+qui reçoit, journal), et `scripts/test-hub-vigie-reseau.cjs` dans `make essai-vigie-ui` (la page
+change un réglage, droits, états éteints ; chaque clic a une réponse visible dans la carte, à
+l'écran : raison d'un choix éteint, « déjà en service », enregistrement et moment où il
+s'applique, refus du hub ; aucun nom technique dans les textes, détails dans l'infobulle « i » ;
+textes d'au moins 13 px ; choix toujours coché après la relecture des 30 s ; confirmations dans une
+fenêtre de la page, jamais `window.confirm`, encore ouverte après 30 s ; case « Publier » gardée
+entre deux rendus ; au téléphone, réponse dans la carte, à l'écran), et
+`deploy/caster/test-conf-hub.sh` (fusion du bloc par l'entrypoint, `preparer-conf.sh`, même fichier
+côté hub et côté caster dans `docker compose config`).

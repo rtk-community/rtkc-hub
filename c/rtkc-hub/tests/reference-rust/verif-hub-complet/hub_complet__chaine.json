@@ -1,0 +1,5633 @@
+{
+"bases": {
+"hub": {
+"_sqlx_migrations": [
+"{\"checksum\": \"\\\\x042ae5e09694bf57a9f0750d1050fec9a1f68c8646f93d6330509933ddd21a514c55aa31b0848d9f2bd1b92f3f55086b\", \"description\": \"eph stream\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 35}",
+"{\"checksum\": \"\\\\x7ed98612da0eea09afb4b53ec8fe5ffac2d2aaf70bada0cd103a3227a897960c10c96191ff90c08ecda6a42e63f98cb7\", \"description\": \"base update offers\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 153}",
+"{\"checksum\": \"\\\\x05b6a490ce3c03967a67712b37d88d4c2eda9262861bc10f642a49de759773ca917708a00193cd984ad01a1c651660f1\", \"description\": \"update key rotation\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 46}",
+"{\"checksum\": \"\\\\x06ea941a70204e30ceae919f5f9ec05f57a01761e9a259415a4beca318aba8cc0ef9a7f6614faec993d84738b6165095\", \"description\": \"error reports\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 22}",
+"{\"checksum\": \"\\\\x08fbd8ee174e315ff63c321979c4708dc84f31baca809dac240a8908ccaaa30ce98e988f4115ca60dc23350ec28aa7b2\", \"description\": \"pairing multi\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 66}",
+"{\"checksum\": \"\\\\x0b694dafe19b8188902ea3ee00aac648d25e92997c5a85ec4f8eda66e425b7d50fef52561aedb794cab9b55cbf8bf497\", \"description\": \"ar summary\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 33}",
+"{\"checksum\": \"\\\\x137de3200af83a32cebc0726d89c3432806cfdea8ac44fb6aa5866bd3eb426f668f6e6af640608c72dce0f39fed222d5\", \"description\": \"frames surveys\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 31}",
+"{\"checksum\": \"\\\\x8d6a883b5b66225e3b20adb7cadcf26e4d0e5d22073cae4a7b99c9e707103ff263e5a2a0c4fb8c562cd23dac44ed033b\", \"description\": \"usage jour comptes rovers\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 152}",
+"{\"checksum\": \"\\\\x49286a5be31eb4fe08e022b200344f755dbb0c2f4f5e2419e45cb117e55de7c73dcfbadefb6da23ec6944088e02edbe9\", \"description\": \"ai agents\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 30}",
+"{\"checksum\": \"\\\\x25f3dbaf1f22f66fe29e7b78ca5d58cb3b502be6c62e5b6743cd39f8666f9b38612e5f9a148c74014956208e362ce430\", \"description\": \"rtk antennas\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 15}",
+"{\"checksum\": \"\\\\x26eb6142bf954e9b75651133612a1fb2ac784292f0c21a23f7a89cb4a92e8a97108530cdea7ba6ced78ac0a55e8c7dd8\", \"description\": \"storage applications\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 57}",
+"{\"checksum\": \"\\\\x28293bf6150630ee6a44a100d24cc50bb6a7b25d9178a37c4e3f4815b48ad97ff670de8513169da625abcce997d7afba\", \"description\": \"rovers distincts\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 101}",
+"{\"checksum\": \"\\\\xc904e5dc8a593c95db9efd414e9ab79813ce4ff0b22bfb4b575150693039b74b4badfac541c418dd6d4c92cccf740628\", \"description\": \"alertes envois\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 154}",
+"{\"checksum\": \"\\\\x2ce4127e42fd5ed678162d56df1cf7ab4dda2512276ccbb82cbe9cc149555963ae58150c5f83f6864cf6bb4c03badc3e\", \"description\": \"reference declaration applied\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 41}",
+"{\"checksum\": \"\\\\x2ded0b4613a4a4aa24d3092b0646b0f0b03f91387cf07f198ff90f127f90fb43f8ff3fb71d6d3c92702fc3f9a56e525e\", \"description\": \"resource policy\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 55}",
+"{\"checksum\": \"\\\\x32447a303096bd353c523a41ffbc8fe3a9afc7214d6cf450e41482a20d8a47475377b9e24329d5f124a4a76967da6b00\", \"description\": \"atmo\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 6}",
+"{\"checksum\": \"\\\\x34507f37682c1316fd3f1096b112450b35056049a92ad53a270f19dde107b251fb271ea9bc06770e7ffe285ca948e4f3\", \"description\": \"ssr tls\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 29}",
+"{\"checksum\": \"\\\\x3462aa2d5de5ee791d1cbefc1c324a86439df3d0555628c4626954a4a1e24250dac071f90a9ae8b7bb17127a3b3528f3\", \"description\": \"station generation bytes\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 69}",
+"{\"checksum\": \"\\\\x36ec91b6a268db704c8c1c309bfb275f3ed08bdb3e9d0d69f769f113d353e31690590fab034433bad7c1fffe678b283b\", \"description\": \"station api\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 16}",
+"{\"checksum\": \"\\\\x082bbb7fee09d4a9a92f1d1a400eccb4ead1d0614a2e29768127dbcd5a19df9b8a27f6a9d922c3463d3f0df091cf0932\", \"description\": \"ai ask\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 36}",
+"{\"checksum\": \"\\\\x40f544be825ab0d4fa2a94fc33491a1b86843a8854e085f4b6b13f36006d86bdb3490b8dc50eb85e7b3989ee579f8998\", \"description\": \"host\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 10}",
+"{\"checksum\": \"\\\\xe050efa8091ddac89a08ceb1b01079240715529912a7110b5cf5debe69b5ae726b552e2dbbd68829b1c06f684ba8493d\", \"description\": \"ppp ssr\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 5}",
+"{\"checksum\": \"\\\\x479c15a99bd491db73e8484f7823331bad3f1e6c67839152f2a7cdc07e4939ca204d05c1568f3d6ab2d17ee43900f533\", \"description\": \"invitation receipt ca\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 49}",
+"{\"checksum\": \"\\\\x47a5d7781a1d29f02ca866bc4c3cc1b459ff694e63abb3e4f1e8f4738e3ace8d50c29dbce74351dc73514e97196f3f04\", \"description\": \"updates\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 40}",
+"{\"checksum\": \"\\\\x7d36881f86c08fe592c70847929f7eafadf083457badce9905f91456be7b5f1001fdd65c59c506b1b7b7e285b746f780\", \"description\": \"rovers controles\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 156}",
+"{\"checksum\": \"\\\\x4cd9f64a8273b72034c9a76f9d0194aabbe6885b11b99665447b0f3fc8520c70d798bb044654a88c85dd7cf7c7dca81f\", \"description\": \"age corrections\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 141}",
+"{\"checksum\": \"\\\\x588bd2971164a47ff0f87054e9ca516c23f2b03cc06282970898a6d41f5475f21b1d1aa9ec0cd4c10df5b00411640ff1\", \"description\": \"dns read probe\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 53}",
+"{\"checksum\": \"\\\\x59f4f20b52827a6172078d3712b71cb117e7fadbbbf13437767b9f8584a93fc994973c05caa0d7baeeec6a4956103c6c\", \"description\": \"perf indexes\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 68}",
+"{\"checksum\": \"\\\\x5a701228b89267ff21f12e329cb48f32841be106c242c823bb6d83988f821ca28ef5a9955a75f99b3645dee5fd98589a\", \"description\": \"securite comptes\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 67}",
+"{\"checksum\": \"\\\\x5ab5e89467afd8aa359e26c55d0af1581059e808a4bb66f7e532037debb7e29102c4162cc11b7a2451077c74110ea0f9\", \"description\": \"caster dns access\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 52}",
+"{\"checksum\": \"\\\\x5ac64070d5b3651f54bb2779dafe1057b903fd92032e729b04007461c888aac71f36804dea856659ee716f1cf5d2e28b\", \"description\": \"ssr failover\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 7}",
+"{\"checksum\": \"\\\\x6336eeb0ec84b8685022cd0918f79a2fb811b6af1f085e8882628a25194275a41fe7f7b2b1dc8410c2e073053d840092\", \"description\": \"rover erase\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 28}",
+"{\"checksum\": \"\\\\x638694fce49ddcf5961210c622315eceb30916a6404a75f0e1325c2aef698cfcc59fed136d30746c675f5858d385b600\", \"description\": \"station token rotation\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 23}",
+"{\"checksum\": \"\\\\x648311bc60904a380572f5910f824ef1600c34ddb1a8075e5bc1679fedf3b7595a02c710142dbe574cc230fe7ab05817\", \"description\": \"station writes\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 17}",
+"{\"checksum\": \"\\\\x65b5af43a1760e481c0a06ff3780bb6c87ee9089c33d84a9f978881f5444608cd1969b7e6e036193bd36c20f3b7c87f0\", \"description\": \"rover events rinex\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 21}",
+"{\"checksum\": \"\\\\x6738baf98be86f37a58b905384667f098699c80c87325901461c838ac76f1ba91197b86ec8d7ea91f21b6aa050130ce0\", \"description\": \"receiver firmware\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 42}",
+"{\"checksum\": \"\\\\x6a1aacd5958b5c256586849dcac7bf795741194472dec8e78b589f801591f2ed99b44c3c6bda9acde6e7c0bbadb0856d\", \"description\": \"rtcm par type\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 102}",
+"{\"checksum\": \"\\\\x6a89ed38a1417a05c1168132728f7c53e624ba752a45dce39eac8980f10cf77ec703a825c36c835dd52ef1a33d00ab48\", \"description\": \"rtk\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 11}",
+"{\"checksum\": \"\\\\x6f3e5e74f100af195296c60a6733ddcf92f7a72b12b85f1d34cf16e013728b8c549277b5121f8b74f52a744efac3bab9\", \"description\": \"resource applications\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 56}",
+"{\"checksum\": \"\\\\x739d47d419805b88fbc9ebf46771de7892036055e4943335edb15ea83a380ee770d1488f9138a9885fd5c06bfb7bbd58\", \"description\": \"vpn\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 2}",
+"{\"checksum\": \"\\\\x3b33e7bf29dd974ce23227142c2174b11e02491ebd0ec05b272c9b2d3730331d74e8082bb3f46a3615228e414e540211\", \"description\": \"rovers vigie donnees\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 155}",
+"{\"checksum\": \"\\\\x7e7128c98d3063e2e2eb4a4db5e6c4ceea2e83fecb7d3fd87a41e0c4b077dff801d39ab252603d17bc0396d4c1298c88\", \"description\": \"sky\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 9}",
+"{\"checksum\": \"\\\\xddf31869b017de33ad2ca78993ff1e657ebc93877707802ba4dafa62951840c5f8fe7a32ac8ea3b070eb1b14e664c114\", \"description\": \"hybrid\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 37}",
+"{\"checksum\": \"\\\\xd5ed6e7545159970b5fa58fdedbcb3f0fa276fc5f3485af2e5f5e03e677f8831f8e9c8a478721b9e2d172626d8403893\", \"description\": \"init\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 1}",
+"{\"checksum\": \"\\\\x8af7cf07440defa08a8d17461cb579f6386d8cba1a4eab2160388d3a582ee41c6e7abcf0e0aae4686530187363b2fad3\", \"description\": \"rovers\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 3}",
+"{\"checksum\": \"\\\\x8c121b3c13a2433869b9db3a58705aaa2de06d31fb02f89a08b2a3bf5b41dd2785ff23719d7bc0f731c42a04fe266dbb\", \"description\": \"failover requests\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 54}",
+"{\"checksum\": \"\\\\x8ef4f06c76554d7a4c158a58bba2ca2c25080a0e31010375472fb6f7e248dbf55a41cbb55693917c033d074f9e0ffafc\", \"description\": \"public casters\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 50}",
+"{\"checksum\": \"\\\\x8f725dcb69b215a51bb1893eb6d966b7b8b9435fa02e20c9a090f9f904ebfb1f176b31cf2e7e6b194eca5a330a27fae7\", \"description\": \"rover devices\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 20}",
+"{\"checksum\": \"\\\\x987813a15621ca9c90bc83967b218e5bd030360b7611a4708080c726116c9c36edd3e8837df651523eb2a475cfca0bce\", \"description\": \"qc last by type\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 27}",
+"{\"checksum\": \"\\\\x98c43452be9ff218f0de261f4b072885c20e4940f278016770bb3327e21fce407e9e80d73329fa8d10a32f5c16e913ee\", \"description\": \"station invitations\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 48}",
+"{\"checksum\": \"\\\\x9946e39fbe548af62db94cd1158422ffaf7afafc013a49398d8b4852d987c9bfb6b2b6f04145e83ff8a5aa7a517b44bb\", \"description\": \"ppk jobs\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 38}",
+"{\"checksum\": \"\\\\xa265e07178048d647b58ece7a12941ae4e208add48e179a19d7393c7102cc7118fec2aa4464aa3375323e3557720c818\", \"description\": \"disponibilite bases\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 100}",
+"{\"checksum\": \"\\\\xaf28503ad033b2978b3fb1b3a0fa5e5f95cf9997ad8ddc461a4371eeab06f0686f0bd0251750678e61629f156d1dc6ef\", \"description\": \"rover apps\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 26}",
+"{\"checksum\": \"\\\\xfa92ac8db66ca8086d0e9eca3f99dedc79e1459099210f6de3938227d71092b4d04490019c9cccc0b1ee353562d6917a\", \"description\": \"retrait messages rovers\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 140}",
+"{\"checksum\": \"\\\\x15021a7684edcdc2eeb9d292aab4503666582830a430e54ff405fdbca91030fb40f76b8f4776c70d1c33872d0858fd5c\", \"description\": \"base situation\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 121}",
+"{\"checksum\": \"\\\\xbb46a0136f2785747f165708105d2c08638dfc1e345d0d5d39bb7875afb6032247007e8b3e428f7d988cbea7b8848b38\", \"description\": \"watch correct\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 12}",
+"{\"checksum\": \"\\\\xbb851f8b3cdaf60bf8a6a17a18335f1679a1939775d0da5e5451c4559d2a78bb7fa0a833beff8e5257968ff625f336b1\", \"description\": \"generation session\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 25}",
+"{\"checksum\": \"\\\\xbc1151ef6d79e160761db6140c1ff071f1668fd39bd388204482fe1a90a2e76d6be64b4fec01336e62a8f03fc61f2b40\", \"description\": \"ginan\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 44}",
+"{\"checksum\": \"\\\\x85166bb31ad729739af391b994a4f864eb9ccf2c2c61965693ecb9c3397fbf50ee4bc5c2c5cad4f9cf2de512d355d7f7\", \"description\": \"comptes rovers\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 150}",
+"{\"checksum\": \"\\\\xc91ea6ec0a68eb32b847439b984a60dc6123cb5b0c3387e40a836dfa9b4f04d44bfcfdf138bcf6fbdcb36214c201ce9d\", \"description\": \"network history\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 14}",
+"{\"checksum\": \"\\\\xca803b38596713d3bd0601e894ae5ed9c7f0e8f090a713f0104cc1d102e00d0b656f3f34ed266476ef7b89a3e760f9b6\", \"description\": \"station operation generations\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 19}",
+"{\"checksum\": \"\\\\xcb9eb95a0c9312b416bd5cf382a489f0b73d7f4e10b815245fb5c4b68793be9b415f671e612944fcf4b9c717f5ddfd7a\", \"description\": \"totp\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 43}",
+"{\"checksum\": \"\\\\xcbfe9b7fa31256d27df61d4aed52276af8cc5c42fac7f208daa80c4d8a2aa74d66168aaa1a578e47015531f6c2ad3a7c\", \"description\": \"pairing auto\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 65}",
+"{\"checksum\": \"\\\\xceb3e77a9a94d87f3f1e7558322cc1a28cbfbfda5190524092d44f765a9be66c942493282b18bbf765862bddbb5130e0\", \"description\": \"ssr compare daily\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 45}",
+"{\"checksum\": \"\\\\xd797e5ce10e1ecb57820661a099e083686005df33b27816fe45b0707f70ab8e8a7bc33c652cbe6ec4238e1c58c722db0\", \"description\": \"pairing\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 47}",
+"{\"checksum\": \"\\\\xf89768253fca6c3c04a118e8139800b9442e79421a832774027b79f2ef7f4c0fefdbd49a4f15ede66f3c89e5d9bbba75\", \"description\": \"base journal\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 120}",
+"{\"checksum\": \"\\\\xdb315c964d5c039b503445f3a45b8ef2f42ebe03ffb52ead464efb6ca35fa854d365b3953a17539b8fcd46d1abe5086b\", \"description\": \"ssr ecarts\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 103}",
+"{\"checksum\": \"\\\\xdfc58dec66e2f8bf488f885f45d234db7ac7cf3ed773d2410c72b8195f9e7da685a5d8044a6e1f2612b441e59a186db7\", \"description\": \"ssr crs\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 32}",
+"{\"checksum\": \"\\\\xe30f0b164e3a7051d9d5e732bb13a7bd20ca91b066d2eb4eb496f532577799d12dcd4504395db226592b45f97f5495ef\", \"description\": \"decipede\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 39}",
+"{\"checksum\": \"\\\\xe6f3a4373db87c341f9ab94f27dac87613128382fa14af882ebc6e74f2202cd4bcd9f607f8695506aef5054c345b2ebd\", \"description\": \"journal comptes rovers\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 151}",
+"{\"checksum\": \"\\\\xe897588acf7c3d318bbe3d9fd0b956d14c862805ce676dfb5f4409e7c3598d73df39612f592b206e9e421c8a432a8e61\", \"description\": \"dns credentials\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 51}",
+"{\"checksum\": \"\\\\xed640c2b9b3a7a256c27f5e68b4ba4649a990d5a2d178f6f49630185b2cf9dcb82797d6369bd638126b38965007a4924\", \"description\": \"pairing cancelled\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 63}",
+"{\"checksum\": \"\\\\x4b6e11b402184ce5671ccded3f214bf1bbf5579e9fddcc56bde022be1aa7647918d3edb040a0255021da715c9a4ba477\", \"description\": \"positions bases jour\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 157}",
+"{\"checksum\": \"\\\\xedf44e621e521138935e8e90074a320ec5bdc8199ca3bae032d47e55f46cac837bcced76784b95e413d422afc0341ce9\", \"description\": \"ref point\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 34}",
+"{\"checksum\": \"\\\\xf40f20a49eb310a733d8cda1df40a02bd89ec39e85d25b8fbdc74fdc94c1ef60e4bf443928aca2b9d7547e07355c01ef\", \"description\": \"station advice actor\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 24}",
+"{\"checksum\": \"\\\\xf935f83c3b476947401b2f35d9a3cd8942f14a1a85b6b3effad730f87b7477c5033f6c178b08bedd0184a3e77ac7282e\", \"description\": \"watch\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 8}",
+"{\"checksum\": \"\\\\x7c0e109aba395f61e54aa4fd6053511f48c7d29bd2ad542d4a1b67eaae1d54f88b1a1f288ac6da83e9727e286355edb9\", \"description\": \"base owner notices\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 122}",
+"{\"checksum\": \"\\\\xb578aec0d5733b38c8c2fd276f60b489869d3d85f20d1befb221250416af1a1689f4b01fbef3191bc30c7661c15190f1\", \"description\": \"vbs\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 4}",
+"{\"checksum\": \"\\\\xa56808263852542272ba6fdd6945a058a9e8a3f52b09fc06df6a867c744912e8f8e8ec3125257ddc87b4bcaeb09311ee\", \"description\": \"station status snapshot\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 18}",
+"{\"checksum\": \"\\\\xfe32e76c12e9ea3a7f0c8e65b82ca7ec43e3e8f8dc158f997824330a3e4a470f693e0bbb3fe9834d5987868e085aacba\", \"description\": \"rtk network\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 13}",
+"{\"checksum\": \"\\\\xff16da7da745f09da1c82ac6d7f9f8f8427993a07d22dd3cfbf0b8e90cd97c191cb6ef3b71ef978809c71302d6b39105\", \"description\": \"service probes\", \"execution_time\": \"<duree>\", \"installed_on\": \"<horodatage>\", \"success\": true, \"version\": 60}"
+],
+"abs_surveys": [],
+"agent_proposals": [],
+"ai_agents": [
+"{\"created_at\": \"<horodatage>\", \"created_by\": 1, \"expires_at\": \"<horodatage>\", \"id\": \"<aleatoire>\", \"last_used_at\": \"<horodatage>\", \"missions\": \"vérification\", \"name\": \"essai hub complet\", \"revoked_at\": null, \"token_hash\": \"$argon2id$v=19$m=19456,t=2,p=1$<sel>$<empreinte>\", \"user_id\": 2}"
+],
+"ai_budget": [
+"{\"id\": 1, \"model\": \"claude-sonnet-5-5\", \"monthly_eur\": 20, \"per_request_max_eur\": 1, \"updated_at\": \"<horodatage>\"}"
+],
+"ai_requests": [],
+"alert_deliveries": [],
+"alerts": [
+"{\"acked_at\": null, \"acked_by\": null, \"data\": null, \"id\": \"<numero>\", \"key\": \"host:container:arret\", \"level\": \"critical\", \"message\": \"conteneur arret : Exited (0)\", \"mountpoint\": null, \"opened_at\": \"<horodatage>\", \"resolved_at\": null, \"source\": \"serveur\"}",
+"{\"acked_at\": null, \"acked_by\": null, \"data\": null, \"id\": \"<numero>\", \"key\": \"host:disk\", \"level\": \"warning\", \"message\": \"disque rempli à 99 %\", \"mountpoint\": null, \"opened_at\": \"<horodatage>\", \"resolved_at\": null, \"source\": \"serveur\"}",
+"{\"acked_at\": null, \"acked_by\": null, \"data\": null, \"id\": \"<numero>\", \"key\": \"host:storage:fill\", \"level\": \"critical\", \"message\": \"Un volume de données est presque plein\", \"mountpoint\": null, \"opened_at\": \"<horodatage>\", \"resolved_at\": null, \"source\": \"serveur\"}",
+"{\"acked_at\": null, \"acked_by\": null, \"data\": null, \"id\": \"<numero>\", \"key\": \"host:storage:placement\", \"level\": \"warning\", \"message\": \"Des données importantes sont sur SD alors qu’un SSD est disponible\", \"mountpoint\": null, \"opened_at\": \"<horodatage>\", \"resolved_at\": null, \"source\": \"serveur\"}",
+"{\"acked_at\": null, \"acked_by\": null, \"data\": null, \"id\": \"<numero>\", \"key\": \"transform:B1T\", \"level\": \"warning\", \"message\": \"relais interrompu : fin du flux source\", \"mountpoint\": \"B1T\", \"opened_at\": \"<horodatage>\", \"resolved_at\": null, \"source\": \"relais\"}"
+],
+"base_activity_15min": [],
+"base_atmo": [],
+"base_hybrid": [],
+"base_hybrid_state": [],
+"base_journal": [],
+"base_network": [],
+"base_network_history": [],
+"base_owner_notices": [],
+"base_position_daily": [],
+"base_ppp": [],
+"base_ppp_state": [],
+"base_rtk": [],
+"base_rtk_links": [],
+"base_rtk_state": [],
+"base_situation": [],
+"base_update_offers": [],
+"base_watch": [
+"{\"action_at\": null, \"confidence\": 0.9, \"evidence\": {\"crc_ratio\": 0.0, \"epoch_gap_ratio\": 0.0, \"latency_ms\": null, \"latency_ms_24h\": null, \"origin\": \"local\", \"pos1005_dev_m\": 0.0001004675378355254, \"pos_source\": \"\", \"ppp_dh_med\": null, \"ppp_dh_prev\": null, \"ppp_du_med\": null, \"ppp_n\": 0, \"ppp_off_ratio\": null, \"reconnects_1h\": 1, \"sats\": 13.0, \"sats_24h\": null, \"silent_s\": \"<masque>\", \"state\": \"active\"}, \"last_action\": null, \"mountpoint\": \"B2\", \"prior_state\": null, \"since\": \"<horodatage>\", \"summary\": \"flux régulier, pas de signe de déplacement\", \"updated_at\": \"<horodatage>\", \"verdict\": \"ok\"}",
+"{\"action_at\": null, \"confidence\": 0.9, \"evidence\": {\"crc_ratio\": 0.0, \"epoch_gap_ratio\": 0.0, \"latency_ms\": null, \"latency_ms_24h\": null, \"origin\": \"local\", \"pos1005_dev_m\": 0.00011132697719583044, \"pos_source\": \"\", \"ppp_dh_med\": null, \"ppp_dh_prev\": null, \"ppp_du_med\": null, \"ppp_n\": 0, \"ppp_off_ratio\": null, \"reconnects_1h\": 1, \"sats\": 13.0, \"sats_24h\": null, \"silent_s\": \"<masque>\", \"state\": \"active\"}, \"last_action\": null, \"mountpoint\": \"B1\", \"prior_state\": null, \"since\": \"<horodatage>\", \"summary\": \"flux régulier, pas de signe de déplacement\", \"updated_at\": \"<horodatage>\", \"verdict\": \"ok\"}"
+],
+"bases": [
+"{\"antenna_real\": null, \"api_token_hash\": null, \"arp_height_m\": null, \"bench\": null, \"country\": \"FRA\", \"created_at\": \"<horodatage>\", \"decipede\": {}, \"decipede_id\": null, \"ginan_enabled\": false, \"ginan_id\": null, \"health_detail\": {\"bandes\": 0.0, \"completude\": 16.0, \"disponibilite\": 0.0, \"latence\": 0.0, \"position\": 10.0, \"satellites\": 0.0}, \"health_score\": 26, \"identifier\": \"Base B1\", \"last_qc_at\": \"<horodatage>\", \"last_seen_at\": \"<horodatage>\", \"lat\": 45, \"lon\": 3, \"mountpoint\": \"B1\", \"network\": \"\", \"origin\": \"local\", \"owner_id\": null, \"ppp_enabled\": false, \"qc_enabled\": true, \"receiver\": null, \"ref_frame\": null, \"ref_point\": null, \"ref_source\": \"declared\", \"ref_x\": 4511611.518908262, \"ref_y\": 236443.54069377048, \"ref_z\": 4487560.540789155, \"remote_host\": null, \"remote_password\": null, \"remote_port\": 2101, \"remote_user\": null, \"rinex_allowed\": true, \"rtk_enabled\": false, \"rtk_reference\": null, \"source_password\": \"<aleatoire>\", \"source_user\": \"B1\", \"state\": \"active\", \"str_line\": null, \"updated_at\": \"<horodatage>\", \"vbs_excluded\": false, \"vpn_required\": false}",
+"{\"antenna_real\": null, \"api_token_hash\": null, \"arp_height_m\": null, \"bench\": null, \"country\": \"FRA\", \"created_at\": \"<horodatage>\", \"decipede\": {}, \"decipede_id\": null, \"ginan_enabled\": false, \"ginan_id\": null, \"health_detail\": {\"bandes\": 0.0, \"completude\": 16.0, \"disponibilite\": 0.0, \"latence\": 0.0, \"position\": 10.0, \"satellites\": 0.0}, \"health_score\": 26, \"identifier\": \"Base B2\", \"last_qc_at\": \"<horodatage>\", \"last_seen_at\": \"<horodatage>\", \"lat\": 45.3, \"lon\": 3.4, \"mountpoint\": \"B2\", \"network\": \"\", \"origin\": \"local\", \"owner_id\": null, \"ppp_enabled\": false, \"qc_enabled\": true, \"receiver\": null, \"ref_frame\": null, \"ref_point\": null, \"ref_source\": \"declared\", \"ref_x\": 4486149.225616313, \"ref_y\": 266526.3741733119, \"ref_z\": 4510968.432604525, \"remote_host\": null, \"remote_password\": null, \"remote_port\": 2101, \"remote_user\": null, \"rinex_allowed\": true, \"rtk_enabled\": false, \"rtk_reference\": null, \"source_password\": \"<aleatoire>\", \"source_user\": \"B2\", \"state\": \"active\", \"str_line\": null, \"updated_at\": \"<horodatage>\", \"vbs_excluded\": false, \"vpn_required\": false}"
+],
+"benches": [],
+"corr_age_hourly": [],
+"decipede_network": [],
+"decipede_seen": [],
+"decipede_served": [],
+"dns_credentials": [],
+"error_report_status": [],
+"failover_requests": [],
+"ginan_state": [],
+"host_state": [
+"{\"id\": 1, \"inventory\": {\"arch\": \"x86_64\", \"backup\": {\"last_ok\": \"2026-11-27T03:00:00Z\"}, \"cpus\": 2, \"docker\": \"27.3.1\", \"hostname\": \"hub-essai\", \"hub_version\": \"0.1.0\", \"kernel\": \"6.1.0-test\", \"mem_total_bytes\": 8192000000, \"model\": \"Raspberry Pi 5 Model B Rev 1.0\", \"os\": \"Debian GNU/Linux 12 (bookworm)\"}, \"last_action\": null, \"request\": null, \"request_sent_at\": null, \"requested_at\": null, \"requested_by\": null, \"updated_at\": \"<horodatage>\", \"updates\": {\"throttled\": false, \"upgradable\": 3, \"x\": 1.5}}"
+],
+"hub_instance": [
+"{\"created_at\": \"<horodatage>\", \"id\": true, \"instance_id\": \"<uuid_aleatoire>\"}"
+],
+"ip_blocks": [],
+"login_seen": [
+"{\"first_seen\": \"<horodatage>\", \"ip\": \"127.0.0.1\", \"last_seen\": \"<horodatage>\", \"user_id\": 1}"
+],
+"moderation_log": [
+"{\"action\": \"agent_created\", \"actor\": 1, \"at\": \"<horodatage>\", \"details\": {\"expires_days\": 2, \"name\": \"essai hub complet\"}, \"id\": 1, \"reason\": null, \"target\": \"<id>\"}"
+],
+"pairing_requests": [],
+"password_resets": [],
+"ppk_jobs": [],
+"public_caster_mountpoints": [],
+"public_casters": [],
+"receiver_firmwares": [],
+"receiver_updates": [],
+"resource_applications": [],
+"resource_policy": [
+"{\"desired\": null, \"id\": 1, \"revision\": 0, \"updated_at\": \"<horodatage>\", \"updated_by\": null}"
+],
+"rinex_jobs": [],
+"rover_account_connections": [],
+"rover_account_usage_daily": [],
+"rover_accounts": [],
+"rover_apps": [],
+"rover_controls": [],
+"rover_devices": [],
+"rover_erasures": [],
+"rover_events": [],
+"rover_ids_daily": [],
+"rover_message_targets": [],
+"rover_messages": [],
+"rover_reserved_mounts": [],
+"rover_watch": [],
+"rtcm_counts": [],
+"rtcm_observed": [],
+"service_probe_results": [],
+"service_probes": [],
+"settings": [],
+"ssr_config": [
+"{\"atmo_enabled\": false, \"enabled\": false, \"eph_enabled\": true, \"eph_mountpoint\": \"EPH\", \"eph_password\": \"<aleatoire>\", \"ginan_enabled\": false, \"ginan_mountpoint\": \"GINAN0\", \"ginan_orbit_mountpoint\": null, \"ginan_password\": \"<aleatoire>\", \"id\": 1, \"max_clock_dev_m\": 0.3, \"max_orbit_dev_m\": 0.5, \"min_providers\": 1, \"output_mountpoint\": \"SSRA00RTK0\", \"output_password\": \"<aleatoire>\", \"phase_bias_from\": null, \"ppp_ar\": true, \"ppp_interval_s\": 5, \"ppp_iono_constraint\": false, \"ppp_log_interval_s\": 60, \"ppp_mountpoint\": null, \"ppp_offset_warn_m\": 0.05, \"provider_id\": 0, \"rtk_max_km\": 60, \"rtk_neighbours\": 2, \"solution_id\": 0, \"update_interval_s\": 5, \"updated_at\": \"<horodatage>\"}"
+],
+"ssr_deviation": [],
+"ssr_source_daily": [],
+"ssr_source_state": [],
+"ssr_sources": [],
+"ssr_state": [
+"{\"atmo\": null, \"bytes_sent\": 0, \"detail\": null, \"id\": 1, \"iod_ssr\": null, \"last_combined_at\": null, \"messages_sent\": 0, \"n_eph\": null, \"n_providers\": null, \"n_sats\": null, \"sats\": null, \"since\": \"<horodatage>\", \"spread_clock_m\": null, \"spread_orbit_m\": null, \"status\": \"disabled\", \"updated_at\": \"<horodatage>\"}"
+],
+"station_advice_state": [
+"{\"at\": \"<horodatage>\", \"codes\": {\"antenna_generic\": \"info\", \"multipath_high\": \"warning\"}, \"mountpoint\": \"B1\"}",
+"{\"at\": \"<horodatage>\", \"codes\": {\"antenna_generic\": \"info\", \"multipath_high\": \"warning\"}, \"mountpoint\": \"B2\"}"
+],
+"station_events": [
+"{\"at\": \"<horodatage>\", \"data\": {\"code\": \"antenna_generic\", \"present\": true, \"severity\": \"info\"}, \"message\": \"constat du flux : antenna_generic (info)\", \"mountpoint\": \"B1\", \"seq\": 1, \"severity\": \"info\", \"type\": \"advice_changed\"}",
+"{\"at\": \"<horodatage>\", \"data\": {\"code\": \"antenna_generic\", \"present\": true, \"severity\": \"info\"}, \"message\": \"constat du flux : antenna_generic (info)\", \"mountpoint\": \"B2\", \"seq\": 1, \"severity\": \"info\", \"type\": \"advice_changed\"}",
+"{\"at\": \"<horodatage>\", \"data\": {\"code\": \"multipath_high\", \"present\": true, \"severity\": \"warning\"}, \"message\": \"constat du flux : multipath_high (warning)\", \"mountpoint\": \"B1\", \"seq\": 2, \"severity\": \"warning\", \"type\": \"advice_changed\"}",
+"{\"at\": \"<horodatage>\", \"data\": {\"code\": \"multipath_high\", \"present\": true, \"severity\": \"warning\"}, \"message\": \"constat du flux : multipath_high (warning)\", \"mountpoint\": \"B2\", \"seq\": 2, \"severity\": \"warning\", \"type\": \"advice_changed\"}"
+],
+"station_generations": [
+"{\"bytes\": 426015, \"caster_session_id\": \"<connexion NTRIP n° 1>\", \"ended_at\": null, \"generation\": 1, \"kind\": \"source\", \"mountpoint\": \"B1\", \"reason\": \"source_connected\", \"started_at\": \"<horodatage>\"}",
+"{\"bytes\": 426015, \"caster_session_id\": \"<connexion NTRIP n° 2>\", \"ended_at\": null, \"generation\": 1, \"kind\": \"source\", \"mountpoint\": \"B2\", \"reason\": \"source_connected\", \"started_at\": \"<horodatage>\"}"
+],
+"station_idempotency": [],
+"station_invitation_batches": [],
+"station_invitations": [],
+"station_metadata": [],
+"station_reference_declarations": [],
+"station_state": [
+"{\"event_seq\": 2, \"last_qc_at\": \"<horodatage>\", \"mountpoint\": \"B1\", \"qc_seq\": 8, \"reference_generation\": 0, \"source_generation\": 1}",
+"{\"event_seq\": 2, \"last_qc_at\": \"<horodatage>\", \"mountpoint\": \"B2\", \"qc_seq\": 8, \"reference_generation\": 0, \"source_generation\": 1}"
+],
+"station_tokens": [],
+"station_updates": [],
+"station_versions": [],
+"storage_applications": [],
+"transform_rules": [
+"{\"created_at\": \"<horodatage>\", \"enabled\": true, \"id\": 1, \"name\": \"Relais de B1\", \"rules\": {\"drop_types\": [1046], \"keep_types\": [], \"min_interval_s\": {}, \"position_from_reference\": false, \"rewrite_position\": null}, \"source_mount\": \"B1\", \"status\": \"erreur : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable\", \"status_at\": \"<horodatage>\", \"target_mount\": \"B1T\", \"target_password\": \"<aleatoire>\"}"
+],
+"update_key_rotations": [],
+"update_releases": [],
+"update_rollouts": [],
+"user_recovery_codes": [],
+"user_sessions": [
+"{\"created_at\": \"<horodatage>\", \"id\": \"<aleatoire>\", \"ip\": \"127.0.0.1\", \"last_seen\": \"<horodatage>\", \"revoked_at\": null, \"token_hash\": \"<empreinte_aleatoire>\", \"user_agent\": \"\", \"user_id\": 1}"
+],
+"users": [
+"{\"created_at\": \"<horodatage>\", \"disabled\": false, \"email\": null, \"id\": 1, \"kind\": \"human\", \"mfa_until\": null, \"password_hash\": \"$argon2id$v=19$m=19456,t=2,p=1$<sel>$<empreinte>\", \"role\": \"admin\", \"session_gen\": 0, \"telegram_chat_id\": null, \"totp_enabled_at\": null, \"totp_last_step\": 0, \"totp_pending\": null, \"totp_secret\": null, \"username\": \"admin\", \"webhook_url\": null}",
+"{\"created_at\": \"<horodatage>\", \"disabled\": false, \"email\": null, \"id\": 2, \"kind\": \"agent\", \"mfa_until\": null, \"password_hash\": \"!\", \"role\": \"viewer\", \"session_gen\": 0, \"telegram_chat_id\": null, \"totp_enabled_at\": null, \"totp_last_step\": 0, \"totp_pending\": null, \"totp_secret\": null, \"username\": \"ia-<id>\", \"webhook_url\": null}"
+],
+"vbs_coordinates": [],
+"vbs_coverage": [],
+"vbs_probes": [],
+"vpn_peers": [],
+"watch_config": [
+"{\"auto_correct\": false, \"auto_degrade\": true, \"auto_quarantine\": false, \"auto_restore\": true, \"correct_after_h\": 6, \"enabled\": true, \"id\": 1, \"move_crit_m\": 0.2, \"move_warn_m\": 0.05, \"notify_owner\": true, \"sustain_min\": 10, \"updated_at\": \"<horodatage>\"}"
+]
+}
+},
+"defauts": [],
+"essai": "hub_complet::chaine",
+"extra": {
+"fx": {
+"blocklist": "# Fichier généré par le Hub de RTK Community — ne pas éditer (voir blocklist de départ)\n# Blocklist de départ. Le back-office y ajoute ses blocages et écrit generated/blocklist,\n# seul fichier lu par le caster.\n# Format : IP[/préfixe] quota de connexions (-1 = illimité, 0 = bloqué)\n127.0.0.1 -1\n::1 -1\n",
+"source.auth": "# Fichier généré par le Hub de RTK Community — ne pas éditer\nadmin:admin:<empreinte SHA-512 crypt>\nB1:B1:<empreinte SHA-512 crypt>\nB2:B2:<empreinte SHA-512 crypt>\nEPH:hub:<empreinte SHA-512 crypt>\nB1T:hub:<empreinte SHA-512 crypt>\n",
+"sourcetable.dat": "# Fichier généré par le Hub de RTK Community — ne pas éditer (voir sourcetable.header)\nCAS;caster.rtkc-hub.local;2101;RtkcHub;RTKC-HUB;0;FRA;43.95;4.81;0.0.0.0;0;https://github.com/rtk-community/rtkc-hub\nNET;RTKC-HUB;RTKC-HUB;B;N;https://github.com/rtk-community/rtkc-hub;none;none;none\nSTR;NEAR;NEAR;RTCM3;1005,1006,1008,1019,1020,1033,1042,1046,1077,1087,1097,1107,1127,1230;2;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;1;0;RTK Community-NEAR;none;N;N;;\nSTR;B1;Base B1;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;45.0000;3.0000;0;0;RtkcHub;none;B;N;;\nSTR;B2;Base B2;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;45.3000;3.4000;0;0;RtkcHub;none;B;N;;\nSTR;EPH;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\nSTR;B1T;Relais de B1 (corrigé);RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;45.0000;3.0000;0;0;RtkcHub;none;B;N;;no-near\n"
+},
+"qc": {
+"alerts": [
+"host:container:arret\u001fcritical\u001fserveur\u001f-\u001fconteneur arret : Exited (0)\u001f-\u001ff",
+"host:disk\u001fwarning\u001fserveur\u001f-\u001fdisque rempli à 99 %\u001f-\u001ff",
+"host:storage:fill\u001fcritical\u001fserveur\u001f-\u001fUn volume de données est presque plein\u001f-\u001ff",
+"host:storage:placement\u001fwarning\u001fserveur\u001f-\u001fDes données importantes sont sur SD alors qu’un SSD est disponible\u001f-\u001ff",
+"transform:B1T\u001fwarning\u001frelais\u001fB1T\u001frelais interrompu : fin du flux source\u001f-\u001ff"
+],
+"base_positions": [
+"B1\u001frtcm1005\u001f4511611.5189000005\u001f236443.5407\u001f4487560.5409\u001f44.999999999812474\u001f3.0000000000843796\u001f300.0000204136595",
+"B1T\u001frtcm1005\u001f4511611.5189000005\u001f236443.5407\u001f4487560.5409\u001f44.999999999812474\u001f3.0000000000843796\u001f300.0000204136595",
+"B2\u001frtcm1005\u001f4486149.2256000005\u001f266526.3742\u001f4510968.4327\u001f45.29999999975512\u001f3.4000000003519872\u001f150.00000463053584"
+],
+"bases": [
+"B1\u001f26\u001f{\"bandes\": 0.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 0.0, \"disponibilite\": 0.0}\u001f4511611.518908262\u001f236443.54069377048\u001f4487560.540789155\u001fdeclared\u001ft\u001ft",
+"B2\u001f26\u001f{\"bandes\": 0.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 0.0, \"disponibilite\": 0.0}\u001f4486149.225616313\u001f266526.3741733119\u001f4510968.432604525\u001fdeclared\u001ft\u001ft"
+],
+"bench": [],
+"service_probe_results": [],
+"service_probes": [],
+"stream_qc": [
+"B1\u001f10\u001f0\u001f0\u001f0\u001f0\u001ff\u001ff\u001f{}\u001f{}\u001f{}\u001ff\u001ff\u001ff\u001ff\u001f9\u001f{\"bandes\": 0.0, \"latence\": 0.0, \"position\": 5.0, \"completude\": 4.0, \"satellites\": 0.0, \"disponibilite\": 0.0}",
+"B1\u001f10\u001f0\u001f0\u001f0\u001f0\u001ff\u001ff\u001f{}\u001f{}\u001f{}\u001ff\u001ff\u001ff\u001ff\u001f9\u001f{\"bandes\": 0.0, \"latence\": 0.0, \"position\": 5.0, \"completude\": 4.0, \"satellites\": 0.0, \"disponibilite\": 0.0}",
+"B1\u001f10\u001f103374\u001f978\u001f0\u001f200\u001ff\u001ff\u001f{\"1005\": 10, \"1019\": 384, \"1046\": 384, \"1077\": 100, \"1097\": 100}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4511611.5189000005\u001f236443.5407\u001f4487560.5409\u001f0.00011132697719583044\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B1\u001f10\u001f90318\u001f786\u001f0\u001f200\u001ff\u001ff\u001f{\"1005\": 10, \"1019\": 288, \"1046\": 288, \"1077\": 100, \"1097\": 100}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4511611.5189000005\u001f236443.5407\u001f4487560.5409\u001f0.00011132697719583044\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B1\u001f10\u001f90318\u001f786\u001f0\u001f200\u001ff\u001ff\u001f{\"1005\": 10, \"1019\": 288, \"1046\": 288, \"1077\": 100, \"1097\": 100}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4511611.5189000005\u001f236443.5407\u001f4487560.5409\u001f0.00011132697719583044\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B1\u001f10\u001f103374\u001f978\u001f0\u001f200\u001ff\u001ff\u001f{\"1005\": 10, \"1019\": 384, \"1046\": 384, \"1077\": 100, \"1097\": 100}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4511611.5189000005\u001f236443.5407\u001f4487560.5409\u001f0.00011132697719583044\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B1\u001f10\u001f38631\u001f297\u001f0\u001f100\u001ff\u001ff\u001f{\"1005\": 5, \"1019\": 96, \"1046\": 96, \"1077\": 50, \"1097\": 50}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4511611.5189000005\u001f236443.5407\u001f4487560.5409\u001f0.00011132697719583044\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B1\u001f10\u001f0\u001f0\u001f0\u001f0\u001ff\u001ff\u001f{}\u001f{}\u001f{}\u001ft\u001ff\u001ff\u001ft\u001f4511611.5189000005\u001f236443.5407\u001f4487560.5409\u001f0.00011132697719583044\u001f26\u001f{\"bandes\": 0.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 0.0, \"disponibilite\": 0.0}",
+"B2\u001f10\u001f0\u001f0\u001f0\u001f0\u001ff\u001ff\u001f{}\u001f{}\u001f{}\u001ff\u001ff\u001ff\u001ff\u001f9\u001f{\"bandes\": 0.0, \"latence\": 0.0, \"position\": 5.0, \"completude\": 4.0, \"satellites\": 0.0, \"disponibilite\": 0.0}",
+"B2\u001f10\u001f0\u001f0\u001f0\u001f0\u001ff\u001ff\u001f{}\u001f{}\u001f{}\u001ff\u001ff\u001ff\u001ff\u001f9\u001f{\"bandes\": 0.0, \"latence\": 0.0, \"position\": 5.0, \"completude\": 4.0, \"satellites\": 0.0, \"disponibilite\": 0.0}",
+"B2\u001f10\u001f103374\u001f978\u001f0\u001f200\u001ff\u001ff\u001f{\"1005\": 10, \"1019\": 384, \"1046\": 384, \"1077\": 100, \"1097\": 100}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4486149.2256000005\u001f266526.3742\u001f4510968.4327\u001f0.0001004675378355254\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B2\u001f10\u001f90318\u001f786\u001f0\u001f200\u001ff\u001ff\u001f{\"1005\": 10, \"1019\": 288, \"1046\": 288, \"1077\": 100, \"1097\": 100}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4486149.2256000005\u001f266526.3742\u001f4510968.4327\u001f0.0001004675378355254\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B2\u001f10\u001f90318\u001f786\u001f0\u001f200\u001ff\u001ff\u001f{\"1005\": 10, \"1019\": 288, \"1046\": 288, \"1077\": 100, \"1097\": 100}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4486149.2256000005\u001f266526.3742\u001f4510968.4327\u001f0.0001004675378355254\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B2\u001f10\u001f103374\u001f978\u001f0\u001f200\u001ff\u001ff\u001f{\"1005\": 10, \"1019\": 384, \"1046\": 384, \"1077\": 100, \"1097\": 100}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4486149.2256000005\u001f266526.3742\u001f4510968.4327\u001f0.0001004675378355254\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B2\u001f10\u001f38631\u001f297\u001f0\u001f100\u001ff\u001ff\u001f{\"1005\": 5, \"1019\": 96, \"1046\": 96, \"1077\": 50, \"1097\": 50}\u001f{\"E\": 6, \"G\": 7}\u001f{\"E\": [\"E1\", \"E5a\", \"E5b\"], \"G\": [\"L1\", \"L2\", \"L5\"]}\u001ft\u001ff\u001ff\u001ft\u001f4486149.2256000005\u001f266526.3742\u001f4510968.4327\u001f0.0001004675378355254\u001f74\u001f{\"bandes\": 10.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 8.125, \"disponibilite\": 30.0}",
+"B2\u001f10\u001f0\u001f0\u001f0\u001f0\u001ff\u001ff\u001f{}\u001f{}\u001f{}\u001ft\u001ff\u001ff\u001ft\u001f4486149.2256000005\u001f266526.3742\u001f4510968.4327\u001f0.0001004675378355254\u001f26\u001f{\"bandes\": 0.0, \"latence\": 0.0, \"position\": 10.0, \"completude\": 16.0, \"satellites\": 0.0, \"disponibilite\": 0.0}"
+],
+"stream_sky": [
+[
+"B1",
+"60",
+[
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E05",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E06",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E07",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E11",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E12",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E13",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G02",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G03",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G05",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G06",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G09",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G13",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G22",
+"slips": 0,
+"sys": "G"
+}
+],
+{
+"bursts": 40,
+"half_cycles": 0,
+"pattern": "1005 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097",
+"pattern_share": 0.65,
+"phases": 15600,
+"signals": [
+"E1C",
+"E5Q",
+"E7Q",
+"G1C",
+"G2W",
+"G5Q"
+],
+"sigqc": {
+"completeness": null,
+"epochs": 400,
+"expected": 0,
+"igs_ok": null,
+"mp_rms_m": {
+"E1": 0.402,
+"E5": 0.398,
+"E7": 0.396,
+"G1": 0.804,
+"G2": 0.797,
+"G5": 0.785
+},
+"mp_rms_sys_m": {
+"E": 0.399,
+"G": 0.795
+},
+"observed": 0,
+"phases": 15600,
+"slips": 0,
+"slips_per_1000": 0.0
+},
+"station_ids": [
+7
+],
+"types": {
+"1005": {
+"n": 40
+},
+"1019": {
+"n": 1344
+},
+"1046": {
+"n": 1344
+},
+"1077": {
+"n": 400
+},
+"1097": {
+"n": 400
+}
+}
+}
+],
+[
+"B2",
+"60",
+[
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E05",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E06",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E07",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E11",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E12",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"5Q": 45.0,
+"7Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "E13",
+"slips": 0,
+"sys": "E"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G02",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G03",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G05",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G06",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G09",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G13",
+"slips": 0,
+"sys": "G"
+},
+{
+"az": null,
+"cnr": {
+"1C": 45.0,
+"2W": 45.0,
+"5Q": 45.0
+},
+"el": null,
+"n": 400,
+"sat": "G22",
+"slips": 0,
+"sys": "G"
+}
+],
+{
+"bursts": 40,
+"half_cycles": 0,
+"pattern": "1005 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097",
+"pattern_share": 0.65,
+"phases": 15600,
+"signals": [
+"E1C",
+"E5Q",
+"E7Q",
+"G1C",
+"G2W",
+"G5Q"
+],
+"sigqc": {
+"completeness": null,
+"epochs": 400,
+"expected": 0,
+"igs_ok": null,
+"mp_rms_m": {
+"E1": 0.393,
+"E5": 0.39,
+"E7": 0.402,
+"G1": 0.773,
+"G2": 0.749,
+"G5": 0.746
+},
+"mp_rms_sys_m": {
+"E": 0.395,
+"G": 0.756
+},
+"observed": 0,
+"phases": 15600,
+"slips": 0,
+"slips_per_1000": 0.0
+},
+"station_ids": [
+7
+],
+"types": {
+"1005": {
+"n": 40
+},
+"1019": {
+"n": 1344
+},
+"1046": {
+"n": 1344
+},
+"1077": {
+"n": 400
+},
+"1097": {
+"n": 400
+}
+}
+}
+]
+],
+"vbs_probes": []
+},
+"rovers": {
+"B1": [
+426015,
+"ac458f58961af0c63a180a155936a28a3646ab0c318c0a837fe5cc560c59c801"
+],
+"B1T": [
+326655,
+"0f25f6671a0bebed4508c139caa6d760c0d648230de85548a8581e8b0061fa81"
+]
+}
+},
+"releve": [
+[
+"POST /api/v1/auth/login",
+{
+"corps": {
+"token": "<jeton JWT>",
+"user": {
+"id": 1,
+"role": "admin",
+"username": "admin"
+}
+},
+"entetes": {
+"cache-control": [
+"no-store"
+],
+"content-type": [
+"application/json"
+],
+"set-cookie": [
+"rtkc_hub_session=<valeur>; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"
+]
+},
+"statut": 200
+}
+],
+[
+"POST /api/v1/bases",
+{
+"corps": {
+"alerts_open": 0,
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"caster_reloaded": true,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": null,
+"health_score": null,
+"hybrid": null,
+"identifier": "Base B1",
+"last_qc": null,
+"last_qc_at": null,
+"last_seen_at": null,
+"lat": 45,
+"lon": 3,
+"mountpoint": "B1",
+"network": null,
+"network_name": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4511611.518908262,
+"ref_y": 236443.54069377048,
+"ref_z": 4487560.540789155,
+"remote_host": null,
+"remote_port": 2101,
+"rtk": null,
+"rtk_enabled": false,
+"rtk_links": [],
+"rtk_reference": null,
+"source_credentials": {
+"mountpoint": "B1",
+"note": "affiché une seule fois ; RTKBase : mot de passe NTRIP du mountpoint",
+"password": "<password>",
+"user": "B1"
+},
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false,
+"watch": null
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"POST /api/v1/bases",
+{
+"corps": {
+"alerts_open": 0,
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"caster_reloaded": true,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": null,
+"health_score": null,
+"hybrid": null,
+"identifier": "Base B2",
+"last_qc": null,
+"last_qc_at": null,
+"last_seen_at": null,
+"lat": 45.3,
+"lon": 3.4,
+"mountpoint": "B2",
+"network": null,
+"network_name": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4486149.225616313,
+"ref_y": 266526.3741733119,
+"ref_z": 4510968.432604525,
+"remote_host": null,
+"remote_port": 2101,
+"rtk": null,
+"rtk_enabled": false,
+"rtk_links": [],
+"rtk_reference": null,
+"source_credentials": {
+"mountpoint": "B2",
+"note": "affiché une seule fois ; RTKBase : mot de passe NTRIP du mountpoint",
+"password": "<password>",
+"user": "B2"
+},
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false,
+"watch": null
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"POST /api/v1/transforms",
+{
+"corps": {
+"id": "<id>"
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"fichiers du caster après la création",
+{
+"blocklist": "# Fichier généré par le Hub de RTK Community — ne pas éditer (voir blocklist de départ)\n# Blocklist de départ. Le back-office y ajoute ses blocages et écrit generated/blocklist,\n# seul fichier lu par le caster.\n# Format : IP[/préfixe] quota de connexions (-1 = illimité, 0 = bloqué)\n127.0.0.1 -1\n::1 -1\n",
+"source.auth": "# Fichier généré par le Hub de RTK Community — ne pas éditer\nadmin:admin:<empreinte SHA-512 crypt>\nB1:B1:<empreinte SHA-512 crypt>\nB2:B2:<empreinte SHA-512 crypt>\nEPH:hub:<empreinte SHA-512 crypt>\nB1T:hub:<empreinte SHA-512 crypt>\n",
+"sourcetable.dat": "# Fichier généré par le Hub de RTK Community — ne pas éditer (voir sourcetable.header)\nCAS;caster.rtkc-hub.local;2101;RtkcHub;RTKC-HUB;0;FRA;43.95;4.81;0.0.0.0;0;https://github.com/rtk-community/rtkc-hub\nNET;RTKC-HUB;RTKC-HUB;B;N;https://github.com/rtk-community/rtkc-hub;none;none;none\nSTR;NEAR;NEAR;RTCM3;1005,1006,1008,1019,1020,1033,1042,1046,1077,1087,1097,1107,1127,1230;2;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;1;0;RTK Community-NEAR;none;N;N;;\nSTR;B1;Base B1;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;45.0000;3.0000;0;0;RtkcHub;none;B;N;;\nSTR;B2;Base B2;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;45.3000;3.4000;0;0;RtkcHub;none;B;N;;\nSTR;EPH;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\nSTR;B1T;Relais de B1 (corrigé);RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;45.0000;3.0000;0;0;RtkcHub;none;B;N;;no-near\n"
+}
+],
+[
+"réponse du caster aux sources",
+{
+"B1": "ICY 200 OK",
+"B2": "ICY 200 OK"
+}
+],
+[
+"réponse du caster aux rovers",
+{
+"B1": "ICY 200 OK",
+"B1T": "ICY 200 OK"
+}
+],
+[
+"flux en cours : GET /api/v1/bases",
+{
+"corps": {
+"items": [
+{
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 1,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"identifier": "Base B1",
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<horodatage>",
+"lat": 45,
+"lon": 3,
+"mountpoint": "B1",
+"network": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4511611.518908262,
+"ref_y": 236443.54069377048,
+"ref_z": 4487560.540789155,
+"remote_host": null,
+"remote_port": 2101,
+"rtk_enabled": false,
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false
+},
+{
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"identifier": "Base B2",
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<horodatage>",
+"lat": 45.3,
+"lon": 3.4,
+"mountpoint": "B2",
+"network": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4486149.225616313,
+"ref_y": 266526.3741733119,
+"ref_z": 4510968.432604525,
+"remote_host": null,
+"remote_port": 2101,
+"rtk_enabled": false,
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false
+}
+],
+"total": 2
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/bases/B1",
+{
+"corps": {
+"alerts_open": 0,
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 1,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"hybrid": null,
+"identifier": "Base B1",
+"last_qc": {
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"epochs": 0,
+"frames": 0,
+"has_1005": true,
+"has_1033": false,
+"has_1230": false,
+"has_eph": true,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"id": "<numéro de fenêtre>",
+"last_by_type": {
+"1005": "<last_by_type>",
+"1019": "<last_by_type>",
+"1046": "<last_by_type>",
+"1077": "<last_by_type>",
+"1097": "<last_by_type>"
+},
+"latency_ms_avg": null,
+"latency_ms_max": null,
+"mountpoint": "B1",
+"msg_counts": {},
+"pos_dev_m": 0.00011132697719583044,
+"pos_x": 4511611.5189000005,
+"pos_y": 236443.5407,
+"pos_z": 4487560.5409,
+"sats": {},
+"score": 26,
+"seq": 8,
+"station_snapshot": {
+"has_ref": true,
+"last_frame_at": "<horodatage>",
+"ref_source": "declared",
+"reference_generation": 0,
+"source_generation": 1,
+"source_since": "<horodatage>",
+"state": "active"
+},
+"window_s": 10
+},
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<horodatage>",
+"lat": 45,
+"lon": 3,
+"mountpoint": "B1",
+"network": null,
+"network_name": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4511611.518908262,
+"ref_y": 236443.54069377048,
+"ref_z": 4487560.540789155,
+"remote_host": null,
+"remote_port": 2101,
+"rtk": null,
+"rtk_enabled": false,
+"rtk_links": [],
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false,
+"watch": {
+"action_at": null,
+"confidence": 0.9,
+"last_action": null,
+"since": "<horodatage>",
+"summary": "flux régulier, pas de signe de déplacement",
+"updated_at": "<updated_at>",
+"verdict": "ok"
+}
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/bases/B2",
+{
+"corps": {
+"alerts_open": 0,
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"hybrid": null,
+"identifier": "Base B2",
+"last_qc": {
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"epochs": 0,
+"frames": 0,
+"has_1005": true,
+"has_1033": false,
+"has_1230": false,
+"has_eph": true,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"id": "<numéro de fenêtre>",
+"last_by_type": {
+"1005": "<last_by_type>",
+"1019": "<last_by_type>",
+"1046": "<last_by_type>",
+"1077": "<last_by_type>",
+"1097": "<last_by_type>"
+},
+"latency_ms_avg": null,
+"latency_ms_max": null,
+"mountpoint": "B2",
+"msg_counts": {},
+"pos_dev_m": 0.0001004675378355254,
+"pos_x": 4486149.2256000005,
+"pos_y": 266526.3742,
+"pos_z": 4510968.4327,
+"sats": {},
+"score": 26,
+"seq": 8,
+"station_snapshot": {
+"has_ref": true,
+"last_frame_at": "<horodatage>",
+"ref_source": "declared",
+"reference_generation": 0,
+"source_generation": 1,
+"source_since": "<horodatage>",
+"state": "active"
+},
+"window_s": 10
+},
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<horodatage>",
+"lat": 45.3,
+"lon": 3.4,
+"mountpoint": "B2",
+"network": null,
+"network_name": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4486149.225616313,
+"ref_y": 266526.3741733119,
+"ref_z": 4510968.432604525,
+"remote_host": null,
+"remote_port": 2101,
+"rtk": null,
+"rtk_enabled": false,
+"rtk_links": [],
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false,
+"watch": {
+"action_at": null,
+"confidence": 0.9,
+"last_action": null,
+"since": "<horodatage>",
+"summary": "flux régulier, pas de signe de déplacement",
+"updated_at": "<updated_at>",
+"verdict": "ok"
+}
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/streams/B1/health",
+{
+"corps": {
+"api_version": "1.0",
+"features": [
+"agents",
+"fleet_context"
+],
+"health": {
+"detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"score": 26
+},
+"hub_instance_id": "<hub_instance_id>",
+"mountpoint": "B1",
+"observed_at_utc": "<horodatage>",
+"position": {
+"delta_1005_vs_reference_m": 0.0001,
+"has_1005": true,
+"has_1033": false,
+"reference": {
+"present": true,
+"reference_generation": 0,
+"source": "declared"
+}
+},
+"seq": 8,
+"source": {
+"connected": true,
+"connected_since_utc": "<horodatage>",
+"generation": 1,
+"source_generation": 1
+},
+"stale_after_s": 30,
+"state": "active",
+"stream": {
+"age_s": "<age_s>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"epochs": 0,
+"frames": 0,
+"last_frame_at_utc": "<horodatage>",
+"last_received_utc": {
+"1005": "<horodatage>",
+"1019": "<horodatage>",
+"1046": "<horodatage>",
+"1077": "<horodatage>",
+"1097": "<horodatage>"
+},
+"latency_ms": {
+"avg": null,
+"gps_utc_offset_s": 18,
+"max": null
+},
+"satellites": {},
+"types": {},
+"window_s": 10
+},
+"time_scale": "UTC"
+},
+"entetes": {
+"api-version": [
+"1.0"
+],
+"cache-control": [
+"no-store"
+],
+"content-type": [
+"application/json"
+],
+"x-request-id": [
+"<présent>"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/bases/B1/qc",
+{
+"corps": {
+"bucket_s": 10.0,
+"mountpoint": "B1",
+"points": [
+{
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"frames": 0,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": null,
+"sats": {},
+"score": 9
+},
+{
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"frames": 0,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": null,
+"sats": {},
+"score": 9
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 103374,
+"crc_errors": 0,
+"frames": 978,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 90318,
+"crc_errors": 0,
+"frames": 786,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 90318,
+"crc_errors": 0,
+"frames": 786,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 103374,
+"crc_errors": 0,
+"frames": 978,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 38631,
+"crc_errors": 0,
+"frames": 297,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"frames": 0,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {},
+"score": 26
+}
+]
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/bases/B1/positions",
+{
+"corps": [
+{
+"at": "<horodatage>",
+"h": 300.0000204136595,
+"lat": 44.999999999812474,
+"lon": 3.0000000000843796,
+"source": "rtcm1005",
+"x": 4511611.5189000005,
+"y": 236443.5407,
+"z": 4487560.5409
+}
+],
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/transforms",
+{
+"corps": [
+{
+"created_at": "<horodatage>",
+"enabled": true,
+"id": "<id>",
+"name": "Relais de B1",
+"rules": {
+"drop_types": [
+1046
+],
+"keep_types": [],
+"min_interval_s": {},
+"position_from_reference": false,
+"rewrite_position": null
+},
+"source_mount": "B1",
+"status": "actif — <n> trames relayées, <n> filtrées, <n> réécrites, <n> jeux de transformation",
+"status_at": "<horodatage>",
+"target_mount": "B1T"
+}
+],
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/sessions",
+{
+"corps": [
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "client",
+"last_seen_at": "<horodatage>",
+"lat": 45.01,
+"lon": 3.01,
+"mountpoint": "B1",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP verif-hub-complet",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "client",
+"last_seen_at": "<horodatage>",
+"lat": 45.02,
+"lon": 3.02,
+"mountpoint": "B1T",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP verif-hub-complet",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "hub",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B1",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "hub",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B1",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "hub",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B2",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "source",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B1",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": null,
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "source",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B1T",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "source",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B2",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": null,
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "source",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "EPH",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+}
+],
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/caster/status",
+{
+"corps": {
+"livesources": {
+"LOCAL": {
+"endpoints": [],
+"hostname": "<hostname>",
+"livesources": {
+"B1": {
+"mountpoint": "B1",
+"npackets": "<npackets>",
+"nsubscribers": 3,
+"state": "RUNNING",
+"type": "DIRECT"
+},
+"B1T": {
+"mountpoint": "B1T",
+"npackets": "<npackets>",
+"nsubscribers": 1,
+"state": "RUNNING",
+"type": "DIRECT"
+},
+"B2": {
+"mountpoint": "B2",
+"npackets": "<npackets>",
+"nsubscribers": 1,
+"state": "RUNNING",
+"type": "DIRECT"
+},
+"EPH": {
+"mountpoint": "EPH",
+"npackets": "<npackets>",
+"nsubscribers": 0,
+"state": "RUNNING",
+"type": "DIRECT"
+}
+},
+"serial": 4,
+"start_date": "<horodatage>"
+}
+},
+"mem": {
+"err": "no malloc stats available"
+},
+"metrics": null,
+"nodes": {},
+"up": true
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/overview",
+{
+"corps": {
+"alerts_open": {
+"critical": 2,
+"warning": 2
+},
+"bases": {
+"local": 2
+},
+"bases_by_state": {
+"active": 2
+},
+"qc_monitored": 2,
+"qc_score_avg": 26,
+"sessions_open": {
+"client": 2,
+"hub": 3,
+"source": 4
+},
+"traffic_24h": {
+"rx_bytes": "<rx_bytes>",
+"tx_bytes": "<tx_bytes>"
+},
+"transforms": 1
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/alerts",
+{
+"corps": [
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:container:arret",
+"level": "critical",
+"message": "conteneur arret : Exited (0)",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:disk",
+"level": "warning",
+"message": "disque rempli à 99 %",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:storage:fill",
+"level": "critical",
+"message": "Un volume de données est presque plein",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:storage:placement",
+"level": "warning",
+"message": "Des données importantes sont sur SD alors qu’un SSD est disponible",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+}
+],
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/host",
+{
+"corps": {
+"agent_configured": true,
+"db": {
+"size_bytes": "<size_bytes>",
+"tables": [
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "_sqlx_migrations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "abs_surveys"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "agent_proposals"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ai_agents"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ai_budget"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ai_requests"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "alert_deliveries"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "alerts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_activity_15min"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_atmo"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_hybrid"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_hybrid_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_journal"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_network"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_network_history"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_owner_notices"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_position_daily"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_positions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_ppp"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_ppp_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_rtk"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_rtk_links"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_rtk_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_situation"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_update_offers"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_watch"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "bases"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "benches"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "corr_age_hourly"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "decipede_network"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "decipede_seen"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "decipede_served"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "dns_credentials"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "error_report_status"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "error_reports"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "failover_requests"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "gga_points"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ginan_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "host_metrics"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "host_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "hub_instance"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ip_blocks"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "login_seen"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "moderation_log"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "pairing_requests"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "password_resets"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ppk_jobs"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "public_caster_mountpoints"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "public_casters"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "receiver_firmwares"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "receiver_updates"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "resource_applications"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "resource_policy"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rinex_jobs"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_account_connections"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_account_usage_daily"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_accounts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_apps"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_controls"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_devices"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_erasures"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_events"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_flags"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_ids_daily"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_message_targets"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_messages"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_reserved_mounts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_sessions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_watch"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rtcm_counts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rtcm_observed"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "service_probe_results"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "service_probes"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "sessions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "settings"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_config"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_deviation"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_source_daily"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_source_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_sources"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_advice_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_events"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_generations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_idempotency"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_invitation_batches"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_invitations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_metadata"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_reference_declarations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_tokens"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_updates"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_versions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "storage_applications"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "stream_qc"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "stream_sky"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "telemetry"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "traffic"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "transform_rules"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "update_key_rotations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "update_releases"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "update_rollouts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "user_recovery_codes"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "user_sessions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "users"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "vbs_coordinates"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "vbs_coverage"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "vbs_probes"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "vpn_peers"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "watch_config"
+}
+]
+},
+"last": {
+"at": "<horodatage>",
+"cpu_pct": null,
+"data": {
+"capacity": {
+"memory_bytes": 8192000000,
+"online_cpu_ids": [
+0,
+1,
+2,
+3
+]
+},
+"containers": [
+{
+"image": null,
+"name": "arret",
+"service": null,
+"state": "exited",
+"status": "Exited (0)"
+},
+{
+"cpu_limit": 1.5,
+"cpu_pct": 150.0,
+"cpuset": null,
+"health": null,
+"image": "hub:1",
+"mem_bytes": 0.0,
+"mem_limit_bytes": null,
+"name": "rtkc-backoffice-1",
+"restarts": 0,
+"service": "backoffice",
+"started_at": "<horodatage>",
+"state": "running",
+"status": "Up 2 hours"
+},
+{
+"cpu_limit": 2.0,
+"cpu_pct": 4.0,
+"cpuset": "0-1",
+"health": "healthy",
+"image": "postgres:19",
+"mem_bytes": 250000000.0,
+"mem_limit_bytes": 9223372036854771712,
+"name": "rtkc-db-1",
+"restarts": 2,
+"service": "db",
+"started_at": "<horodatage>",
+"state": "running",
+"status": "Up 3 hours (healthy)"
+}
+],
+"disks": [
+{
+"device": "/dev/sda1",
+"free_bytes": "<free_bytes>",
+"fs": "ext4",
+"mount": "/",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>"
+},
+{
+"device": "/dev/nvme0n1p1",
+"free_bytes": "<free_bytes>",
+"fs": "ext4",
+"mount": "/ssd",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>"
+},
+{
+"device": "/dev/mmcblk0p1",
+"free_bytes": "<free_bytes>",
+"fs": "vfat",
+"mount": "/boot",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>"
+}
+],
+"ifaces": [
+{
+"name": "eth0",
+"rx_bytes": 1000,
+"rx_dropped": 2,
+"rx_errors": 1,
+"state": "up",
+"tx_bytes": 2000,
+"tx_errors": 3
+},
+{
+"name": "wlan0",
+"rx_bytes": 300,
+"rx_dropped": 0,
+"rx_errors": 0,
+"state": null,
+"tx_bytes": 400,
+"tx_errors": 0
+}
+],
+"storage": {
+"available": true,
+"boot_generation": "5efa5950201138d49c54edd55fe44e8d02cce955a3d6817bd5de32bbe1e07804",
+"disks": [
+{
+"dev_major_minor": "179:0",
+"device": "/dev/mmcblk0",
+"diskseq": "7",
+"kind": "SD",
+"size_bytes": "<size_bytes>",
+"smart": "unknown",
+"smart_reason": "not_collected",
+"volumes": [
+{
+"alert": "critical",
+"free_bytes": "<free_bytes>",
+"mount": "/",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>",
+"writable": true
+}
+]
+},
+{
+"dev_major_minor": "259:0",
+"device": "/dev/nvme0n1",
+"diskseq": "7",
+"kind": "SSD",
+"size_bytes": "<size_bytes>",
+"smart": "unknown",
+"smart_reason": "not_collected",
+"volumes": [
+{
+"alert": "critical",
+"free_bytes": "<free_bytes>",
+"mount": "/ssd",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>",
+"writable": true
+}
+]
+},
+{
+"dev_major_minor": "8:0",
+"device": "/dev/sda",
+"diskseq": "7",
+"kind": "HDD",
+"size_bytes": "<size_bytes>",
+"smart": "unknown",
+"smart_reason": "not_collected",
+"volumes": [
+{
+"alert": "critical",
+"free_bytes": "<free_bytes>",
+"mount": "/media/a b",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>",
+"writable": false
+}
+]
+},
+{
+"dev_major_minor": "8:16",
+"device": "/dev/sdb",
+"diskseq": "7",
+"kind": "unknown",
+"size_bytes": "<size_bytes>",
+"smart": "unknown",
+"smart_reason": "not_collected",
+"volumes": []
+}
+],
+"migration_available": false,
+"placement_scope": "registered_paths_only",
+"placements": [
+{
+"data": "archives",
+"device": "/dev/mmcblk0",
+"kind": "SD",
+"sd_with_ssd_available": true
+},
+{
+"data": "local_database_volume",
+"device": "/dev/nvme0n1",
+"kind": "SSD",
+"sd_with_ssd_available": false
+}
+]
+},
+"uptime_s": 12345.67
+},
+"disk_used_pct": 99,
+"load_1": 0.52,
+"mem_used_pct": 25,
+"net_rx_bps": 0,
+"net_tx_bps": 0,
+"swap_used_pct": 25,
+"temp_c": 52,
+"throttled": false
+},
+"retention_days": 30,
+"stale": false,
+"state": {
+"inventory": {
+"arch": "x86_64",
+"backup": {
+"last_ok": "<horodatage>"
+},
+"cpus": 2,
+"docker": "27.3.1",
+"hostname": "hub-essai",
+"hub_version": "0.1.0",
+"kernel": "6.1.0-test",
+"mem_total_bytes": 8192000000,
+"model": "Raspberry Pi 5 Model B Rev 1.0",
+"os": "Debian GNU/Linux 12 (bookworm)"
+},
+"last_action": null,
+"request": null,
+"request_sent_at": null,
+"requested_at": null,
+"requested_by": null,
+"updated_at": "<horodatage>",
+"updates": {
+"throttled": false,
+"upgradable": 3,
+"x": 1.5
+}
+},
+"suggestions": [
+{
+"category": "smart",
+"detail": "/dev/mmcblk0",
+"level": "info",
+"title": "SMART inconnu"
+},
+{
+"category": "fill",
+"detail": "/dev/mmcblk0 : 99.0 %",
+"level": "crit",
+"title": "Disque presque plein"
+},
+{
+"category": "smart",
+"detail": "/dev/nvme0n1",
+"level": "info",
+"title": "SMART inconnu"
+},
+{
+"category": "fill",
+"detail": "/dev/nvme0n1 : 99.0 %",
+"level": "crit",
+"title": "Disque presque plein"
+},
+{
+"category": "smart",
+"detail": "/dev/sda",
+"level": "info",
+"title": "SMART inconnu"
+},
+{
+"category": "fill",
+"detail": "/dev/sda : 99.0 %",
+"level": "crit",
+"title": "Disque presque plein"
+},
+{
+"category": "smart",
+"detail": "/dev/sdb",
+"level": "info",
+"title": "SMART inconnu"
+},
+{
+"category": "fill",
+"detail": "/dev/sdb",
+"level": "info",
+"title": "Capacité disque inconnue"
+},
+{
+"category": "placement",
+"detail": "archives : un SSD est disponible",
+"level": "warn",
+"title": "Données sur carte SD"
+},
+{
+"detail": "disque rempli à 99 % : réduire RETENTION_DAYS (actuellement 30), lancer le nettoyage Docker, purger les enregistrements RTCM de data/records.",
+"level": "warn",
+"title": "Disque"
+},
+{
+"detail": "mémoire utilisée à 25 % en moyenne : PostgreSQL peut recevoir shared_buffers=512MB (docker-compose.yml) pour accélérer les requêtes d'historique.",
+"level": "info",
+"title": "Marge mémoire"
+},
+{
+"detail": "non configurée : déposer les clés publiques age du propriétaire dans data/backup/recipients.txt (copie locale et dépôt distant dans data/backup/backup.conf, docs/exploitation.md).",
+"level": "info",
+"title": "Sauvegarde chiffrée"
+}
+]
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"flux en cours : GET /api/v1/stats/rtcm",
+{
+"corps": {
+"bases": 2,
+"cadence": {
+"1 s": 2
+},
+"cnr_by_elevation": {},
+"elevation_bins": [
+"0-10",
+"10-20",
+"20-30",
+"30-40",
+"40-50",
+"50-60",
+"60-70",
+"70-80",
+"80-90"
+],
+"patterns": [
+{
+"bases": 2,
+"pattern": "1005 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097"
+}
+],
+"sats_per_base": {
+"E": {
+"bases": 2,
+"max": 6,
+"mean": 6.0,
+"median": 6,
+"min": 6
+},
+"G": {
+"bases": 2,
+"max": 7,
+"mean": 7.0,
+"median": 7,
+"min": 7
+}
+},
+"signals": {
+"E:1C": 2,
+"E:5Q": 2,
+"E:7Q": 2,
+"G:1C": 2,
+"G:2W": 2,
+"G:5Q": 2
+},
+"slips_per_1000_cells": 0.0,
+"types": {
+"1005": 2,
+"1019": 2,
+"1046": 2,
+"1077": 2,
+"1097": 2
+}
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200,
+"texte": "{\"bases\":2,\"cadence\":{\"1 s\":2},\"cnr_by_elevation\":{},\"elevation_bins\":[\"0-10\",\"10-20\",\"20-30\",\"30-40\",\"40-50\",\"50-60\",\"60-70\",\"70-80\",\"80-90\"],\"patterns\":[{\"bases\":2,\"pattern\":\"1005 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097\"}],\"sats_per_base\":{\"E\":{\"bases\":2,\"max\":6,\"mean\":6.0,\"median\":6,\"min\":6},\"G\":{\"bases\":2,\"max\":7,\"mean\":7.0,\"median\":7,\"min\":7}},\"signals\":{\"E:1C\":2,\"E:5Q\":2,\"E:7Q\":2,\"G:1C\":2,\"G:2W\":2,\"G:5Q\":2},\"slips_per_1000_cells\":0.0,\"types\":{\"1005\":2,\"1019\":2,\"1046\":2,\"1077\":2,\"1097\":2}}"
+}
+],
+[
+"flux en cours : GET /health",
+{
+"corps": {
+"auth": "on",
+"caster": true,
+"db": true,
+"status": "ok",
+"version": "0.1.0"
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200,
+"texte": "{\"auth\":\"on\",\"caster\":true,\"db\":true,\"status\":\"ok\",\"version\":\"0.1.0\"}"
+}
+],
+[
+"octets reçus par le rover de B1",
+426015
+],
+[
+"octets reçus par le rover de B1T",
+326655
+],
+[
+"sources parties : GET /api/v1/bases",
+{
+"corps": {
+"items": [
+{
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"identifier": "Base B1",
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<horodatage>",
+"lat": 45,
+"lon": 3,
+"mountpoint": "B1",
+"network": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4511611.518908262,
+"ref_y": 236443.54069377048,
+"ref_z": 4487560.540789155,
+"remote_host": null,
+"remote_port": 2101,
+"rtk_enabled": false,
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false
+},
+{
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"identifier": "Base B2",
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<horodatage>",
+"lat": 45.3,
+"lon": 3.4,
+"mountpoint": "B2",
+"network": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4486149.225616313,
+"ref_y": 266526.3741733119,
+"ref_z": 4510968.432604525,
+"remote_host": null,
+"remote_port": 2101,
+"rtk_enabled": false,
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false
+}
+],
+"total": 2
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/bases/B1",
+{
+"corps": {
+"alerts_open": 0,
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"hybrid": null,
+"identifier": "Base B1",
+"last_qc": {
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"epochs": 0,
+"frames": 0,
+"has_1005": true,
+"has_1033": false,
+"has_1230": false,
+"has_eph": true,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"id": "<numéro de fenêtre>",
+"last_by_type": {
+"1005": "<last_by_type>",
+"1019": "<last_by_type>",
+"1046": "<last_by_type>",
+"1077": "<last_by_type>",
+"1097": "<last_by_type>"
+},
+"latency_ms_avg": null,
+"latency_ms_max": null,
+"mountpoint": "B1",
+"msg_counts": {},
+"pos_dev_m": 0.00011132697719583044,
+"pos_x": 4511611.5189000005,
+"pos_y": 236443.5407,
+"pos_z": 4487560.5409,
+"sats": {},
+"score": 26,
+"seq": 8,
+"station_snapshot": {
+"has_ref": true,
+"last_frame_at": "<horodatage>",
+"ref_source": "declared",
+"reference_generation": 0,
+"source_generation": 1,
+"source_since": "<horodatage>",
+"state": "active"
+},
+"window_s": 10
+},
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<horodatage>",
+"lat": 45,
+"lon": 3,
+"mountpoint": "B1",
+"network": null,
+"network_name": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4511611.518908262,
+"ref_y": 236443.54069377048,
+"ref_z": 4487560.540789155,
+"remote_host": null,
+"remote_port": 2101,
+"rtk": null,
+"rtk_enabled": false,
+"rtk_links": [],
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false,
+"watch": {
+"action_at": null,
+"confidence": 0.9,
+"last_action": null,
+"since": "<horodatage>",
+"summary": "flux régulier, pas de signe de déplacement",
+"updated_at": "<updated_at>",
+"verdict": "ok"
+}
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/bases/B2",
+{
+"corps": {
+"alerts_open": 0,
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"hybrid": null,
+"identifier": "Base B2",
+"last_qc": {
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"epochs": 0,
+"frames": 0,
+"has_1005": true,
+"has_1033": false,
+"has_1230": false,
+"has_eph": true,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"id": "<numéro de fenêtre>",
+"last_by_type": {
+"1005": "<last_by_type>",
+"1019": "<last_by_type>",
+"1046": "<last_by_type>",
+"1077": "<last_by_type>",
+"1097": "<last_by_type>"
+},
+"latency_ms_avg": null,
+"latency_ms_max": null,
+"mountpoint": "B2",
+"msg_counts": {},
+"pos_dev_m": 0.0001004675378355254,
+"pos_x": 4486149.2256000005,
+"pos_y": 266526.3742,
+"pos_z": 4510968.4327,
+"sats": {},
+"score": 26,
+"seq": 8,
+"station_snapshot": {
+"has_ref": true,
+"last_frame_at": "<horodatage>",
+"ref_source": "declared",
+"reference_generation": 0,
+"source_generation": 1,
+"source_since": "<horodatage>",
+"state": "active"
+},
+"window_s": 10
+},
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<horodatage>",
+"lat": 45.3,
+"lon": 3.4,
+"mountpoint": "B2",
+"network": null,
+"network_name": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4486149.225616313,
+"ref_y": 266526.3741733119,
+"ref_z": 4510968.432604525,
+"remote_host": null,
+"remote_port": 2101,
+"rtk": null,
+"rtk_enabled": false,
+"rtk_links": [],
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false,
+"watch": {
+"action_at": null,
+"confidence": 0.9,
+"last_action": null,
+"since": "<horodatage>",
+"summary": "flux régulier, pas de signe de déplacement",
+"updated_at": "<updated_at>",
+"verdict": "ok"
+}
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/streams/B1/health",
+{
+"corps": {
+"api_version": "1.0",
+"features": [
+"agents",
+"fleet_context"
+],
+"health": {
+"detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"score": 26
+},
+"hub_instance_id": "<hub_instance_id>",
+"mountpoint": "B1",
+"observed_at_utc": "<horodatage>",
+"position": {
+"delta_1005_vs_reference_m": 0.0001,
+"has_1005": true,
+"has_1033": false,
+"reference": {
+"present": true,
+"reference_generation": 0,
+"source": "declared"
+}
+},
+"seq": 8,
+"source": {
+"connected": true,
+"connected_since_utc": "<horodatage>",
+"generation": 1,
+"source_generation": 1
+},
+"stale_after_s": 30,
+"state": "active",
+"stream": {
+"age_s": "<age_s>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"epochs": 0,
+"frames": 0,
+"last_frame_at_utc": "<horodatage>",
+"last_received_utc": {
+"1005": "<horodatage>",
+"1019": "<horodatage>",
+"1046": "<horodatage>",
+"1077": "<horodatage>",
+"1097": "<horodatage>"
+},
+"latency_ms": {
+"avg": null,
+"gps_utc_offset_s": 18,
+"max": null
+},
+"satellites": {},
+"types": {},
+"window_s": 10
+},
+"time_scale": "UTC"
+},
+"entetes": {
+"api-version": [
+"1.0"
+],
+"cache-control": [
+"no-store"
+],
+"content-type": [
+"application/json"
+],
+"x-request-id": [
+"<présent>"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/bases/B1/qc",
+{
+"corps": {
+"bucket_s": 10.0,
+"mountpoint": "B1",
+"points": [
+{
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"frames": 0,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": null,
+"sats": {},
+"score": 9
+},
+{
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"frames": 0,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": null,
+"sats": {},
+"score": 9
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 103374,
+"crc_errors": 0,
+"frames": 978,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 90318,
+"crc_errors": 0,
+"frames": 786,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 90318,
+"crc_errors": 0,
+"frames": 786,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 103374,
+"crc_errors": 0,
+"frames": 978,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {
+"E": [
+"E1",
+"E5a",
+"E5b"
+],
+"G": [
+"L1",
+"L2",
+"L5"
+]
+},
+"bytes": 38631,
+"crc_errors": 0,
+"frames": 297,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {
+"E": 6,
+"G": 7
+},
+"score": 74
+},
+{
+"at": "<horodatage>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"frames": 0,
+"latency_ms": null,
+"latency_ms_max": null,
+"pos_dev_m": 0.00011132697719583044,
+"sats": {},
+"score": 26
+}
+]
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/bases/B1/positions",
+{
+"corps": [
+{
+"at": "<horodatage>",
+"h": 300.0000204136595,
+"lat": 44.999999999812474,
+"lon": 3.0000000000843796,
+"source": "rtcm1005",
+"x": 4511611.5189000005,
+"y": 236443.5407,
+"z": 4487560.5409
+}
+],
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/transforms",
+{
+"corps": [
+{
+"created_at": "<horodatage>",
+"enabled": true,
+"id": "<id>",
+"name": "Relais de B1",
+"rules": {
+"drop_types": [
+1046
+],
+"keep_types": [],
+"min_interval_s": {},
+"position_from_reference": false,
+"rewrite_position": null
+},
+"source_mount": "B1",
+"status": "erreur : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+"status_at": "<horodatage>",
+"target_mount": "B1T"
+}
+],
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/sessions",
+{
+"corps": [
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": "<horodatage>",
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "client",
+"last_seen_at": "<horodatage>",
+"lat": 45.0,
+"lon": 3.0,
+"mountpoint": "B1",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP verif-hub-complet",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": "<horodatage>",
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "client",
+"last_seen_at": "<horodatage>",
+"lat": 45.0,
+"lon": 3.0,
+"mountpoint": "B1T",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP verif-hub-complet",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": "<horodatage>",
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "hub",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B1",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": "<horodatage>",
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "hub",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B1",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": "<horodatage>",
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "hub",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B2",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": "<horodatage>",
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "source",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B1",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": null,
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": "<horodatage>",
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "source",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B1T",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": "<horodatage>",
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "source",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "B2",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": null,
+"virtual_mountpoint": null
+},
+{
+"caster_id": "<caster_id>",
+"distance_km": null,
+"duration_s": "<duration_s>",
+"ended_at": null,
+"id": "<id>",
+"ip": "127.0.0.1",
+"kind": "source",
+"last_seen_at": "<horodatage>",
+"lat": null,
+"lon": null,
+"mountpoint": "EPH",
+"port": "<port>",
+"received_bytes": "<received_bytes>",
+"rtt_us": "<rtt_us>",
+"sent_bytes": "<sent_bytes>",
+"started_at": "<horodatage>",
+"user_agent": "NTRIP RtkcHub-internal/0.1.0",
+"virtual_mountpoint": null
+}
+],
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/caster/status",
+{
+"corps": {
+"livesources": {
+"LOCAL": {
+"endpoints": [],
+"hostname": "<hostname>",
+"livesources": {
+"EPH": {
+"mountpoint": "EPH",
+"npackets": "<npackets>",
+"nsubscribers": 0,
+"state": "RUNNING",
+"type": "DIRECT"
+}
+},
+"serial": 7,
+"start_date": "<horodatage>"
+}
+},
+"mem": {
+"err": "no malloc stats available"
+},
+"metrics": null,
+"nodes": {},
+"up": true
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/overview",
+{
+"corps": {
+"alerts_open": {
+"critical": 2,
+"warning": 3
+},
+"bases": {
+"local": 2
+},
+"bases_by_state": {
+"active": 2
+},
+"qc_monitored": 2,
+"qc_score_avg": 26,
+"sessions_open": {
+"source": 1
+},
+"traffic_24h": {
+"rx_bytes": "<rx_bytes>",
+"tx_bytes": "<tx_bytes>"
+},
+"transforms": 1
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/alerts",
+{
+"corps": [
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:container:arret",
+"level": "critical",
+"message": "conteneur arret : Exited (0)",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:disk",
+"level": "warning",
+"message": "disque rempli à 99 %",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:storage:fill",
+"level": "critical",
+"message": "Un volume de données est presque plein",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:storage:placement",
+"level": "warning",
+"message": "Des données importantes sont sur SD alors qu’un SSD est disponible",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "transform:B1T",
+"level": "warning",
+"message": "relais interrompu : fin du flux source",
+"mountpoint": "B1T",
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "relais"
+}
+],
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/host",
+{
+"corps": {
+"agent_configured": true,
+"db": {
+"size_bytes": "<size_bytes>",
+"tables": [
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "_sqlx_migrations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "abs_surveys"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "agent_proposals"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ai_agents"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ai_budget"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ai_requests"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "alert_deliveries"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "alerts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_activity_15min"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_atmo"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_hybrid"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_hybrid_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_journal"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_network"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_network_history"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_owner_notices"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_position_daily"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_positions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_ppp"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_ppp_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_rtk"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_rtk_links"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_rtk_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_situation"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_update_offers"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "base_watch"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "bases"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "benches"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "corr_age_hourly"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "decipede_network"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "decipede_seen"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "decipede_served"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "dns_credentials"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "error_report_status"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "error_reports"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "failover_requests"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "gga_points"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ginan_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "host_metrics"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "host_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "hub_instance"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ip_blocks"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "login_seen"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "moderation_log"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "pairing_requests"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "password_resets"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ppk_jobs"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "public_caster_mountpoints"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "public_casters"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "receiver_firmwares"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "receiver_updates"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "resource_applications"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "resource_policy"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rinex_jobs"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_account_connections"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_account_usage_daily"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_accounts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_apps"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_controls"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_devices"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_erasures"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_events"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_flags"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_ids_daily"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_message_targets"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_messages"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_reserved_mounts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_sessions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rover_watch"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rtcm_counts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "rtcm_observed"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "service_probe_results"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "service_probes"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "sessions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "settings"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_config"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_deviation"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_source_daily"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_source_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_sources"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "ssr_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_advice_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_events"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_generations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_idempotency"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_invitation_batches"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_invitations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_metadata"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_reference_declarations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_state"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_tokens"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_updates"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "station_versions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "storage_applications"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "stream_qc"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "stream_sky"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "telemetry"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "traffic"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "transform_rules"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "update_key_rotations"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "update_releases"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "update_rollouts"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "user_recovery_codes"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "user_sessions"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "users"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "vbs_coordinates"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "vbs_coverage"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "vbs_probes"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "vpn_peers"
+},
+{
+"bytes": "<bytes>",
+"rows": -1,
+"table": "watch_config"
+}
+]
+},
+"last": {
+"at": "<horodatage>",
+"cpu_pct": null,
+"data": {
+"capacity": {
+"memory_bytes": 8192000000,
+"online_cpu_ids": [
+0,
+1,
+2,
+3
+]
+},
+"containers": [
+{
+"image": null,
+"name": "arret",
+"service": null,
+"state": "exited",
+"status": "Exited (0)"
+},
+{
+"cpu_limit": 1.5,
+"cpu_pct": 150.0,
+"cpuset": null,
+"health": null,
+"image": "hub:1",
+"mem_bytes": 0.0,
+"mem_limit_bytes": null,
+"name": "rtkc-backoffice-1",
+"restarts": 0,
+"service": "backoffice",
+"started_at": "<horodatage>",
+"state": "running",
+"status": "Up 2 hours"
+},
+{
+"cpu_limit": 2.0,
+"cpu_pct": 4.0,
+"cpuset": "0-1",
+"health": "healthy",
+"image": "postgres:19",
+"mem_bytes": 250000000.0,
+"mem_limit_bytes": 9223372036854771712,
+"name": "rtkc-db-1",
+"restarts": 2,
+"service": "db",
+"started_at": "<horodatage>",
+"state": "running",
+"status": "Up 3 hours (healthy)"
+}
+],
+"disks": [
+{
+"device": "/dev/sda1",
+"free_bytes": "<free_bytes>",
+"fs": "ext4",
+"mount": "/",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>"
+},
+{
+"device": "/dev/nvme0n1p1",
+"free_bytes": "<free_bytes>",
+"fs": "ext4",
+"mount": "/ssd",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>"
+},
+{
+"device": "/dev/mmcblk0p1",
+"free_bytes": "<free_bytes>",
+"fs": "vfat",
+"mount": "/boot",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>"
+}
+],
+"ifaces": [
+{
+"name": "eth0",
+"rx_bytes": 1000,
+"rx_dropped": 2,
+"rx_errors": 1,
+"state": "up",
+"tx_bytes": 2000,
+"tx_errors": 3
+},
+{
+"name": "wlan0",
+"rx_bytes": 300,
+"rx_dropped": 0,
+"rx_errors": 0,
+"state": null,
+"tx_bytes": 400,
+"tx_errors": 0
+}
+],
+"storage": {
+"available": true,
+"boot_generation": "5efa5950201138d49c54edd55fe44e8d02cce955a3d6817bd5de32bbe1e07804",
+"disks": [
+{
+"dev_major_minor": "179:0",
+"device": "/dev/mmcblk0",
+"diskseq": "7",
+"kind": "SD",
+"size_bytes": "<size_bytes>",
+"smart": "unknown",
+"smart_reason": "not_collected",
+"volumes": [
+{
+"alert": "critical",
+"free_bytes": "<free_bytes>",
+"mount": "/",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>",
+"writable": true
+}
+]
+},
+{
+"dev_major_minor": "259:0",
+"device": "/dev/nvme0n1",
+"diskseq": "7",
+"kind": "SSD",
+"size_bytes": "<size_bytes>",
+"smart": "unknown",
+"smart_reason": "not_collected",
+"volumes": [
+{
+"alert": "critical",
+"free_bytes": "<free_bytes>",
+"mount": "/ssd",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>",
+"writable": true
+}
+]
+},
+{
+"dev_major_minor": "8:0",
+"device": "/dev/sda",
+"diskseq": "7",
+"kind": "HDD",
+"size_bytes": "<size_bytes>",
+"smart": "unknown",
+"smart_reason": "not_collected",
+"volumes": [
+{
+"alert": "critical",
+"free_bytes": "<free_bytes>",
+"mount": "/media/a b",
+"total_bytes": 270553174016,
+"used_pct": "<used_pct>",
+"writable": false
+}
+]
+},
+{
+"dev_major_minor": "8:16",
+"device": "/dev/sdb",
+"diskseq": "7",
+"kind": "unknown",
+"size_bytes": "<size_bytes>",
+"smart": "unknown",
+"smart_reason": "not_collected",
+"volumes": []
+}
+],
+"migration_available": false,
+"placement_scope": "registered_paths_only",
+"placements": [
+{
+"data": "archives",
+"device": "/dev/mmcblk0",
+"kind": "SD",
+"sd_with_ssd_available": true
+},
+{
+"data": "local_database_volume",
+"device": "/dev/nvme0n1",
+"kind": "SSD",
+"sd_with_ssd_available": false
+}
+]
+},
+"uptime_s": 12345.67
+},
+"disk_used_pct": 99,
+"load_1": 0.52,
+"mem_used_pct": 25,
+"net_rx_bps": 0,
+"net_tx_bps": 0,
+"swap_used_pct": 25,
+"temp_c": 52,
+"throttled": false
+},
+"retention_days": 30,
+"stale": false,
+"state": {
+"inventory": {
+"arch": "x86_64",
+"backup": {
+"last_ok": "<horodatage>"
+},
+"cpus": 2,
+"docker": "27.3.1",
+"hostname": "hub-essai",
+"hub_version": "0.1.0",
+"kernel": "6.1.0-test",
+"mem_total_bytes": 8192000000,
+"model": "Raspberry Pi 5 Model B Rev 1.0",
+"os": "Debian GNU/Linux 12 (bookworm)"
+},
+"last_action": null,
+"request": null,
+"request_sent_at": null,
+"requested_at": null,
+"requested_by": null,
+"updated_at": "<horodatage>",
+"updates": {
+"throttled": false,
+"upgradable": 3,
+"x": 1.5
+}
+},
+"suggestions": [
+{
+"category": "smart",
+"detail": "/dev/mmcblk0",
+"level": "info",
+"title": "SMART inconnu"
+},
+{
+"category": "fill",
+"detail": "/dev/mmcblk0 : 99.0 %",
+"level": "crit",
+"title": "Disque presque plein"
+},
+{
+"category": "smart",
+"detail": "/dev/nvme0n1",
+"level": "info",
+"title": "SMART inconnu"
+},
+{
+"category": "fill",
+"detail": "/dev/nvme0n1 : 99.0 %",
+"level": "crit",
+"title": "Disque presque plein"
+},
+{
+"category": "smart",
+"detail": "/dev/sda",
+"level": "info",
+"title": "SMART inconnu"
+},
+{
+"category": "fill",
+"detail": "/dev/sda : 99.0 %",
+"level": "crit",
+"title": "Disque presque plein"
+},
+{
+"category": "smart",
+"detail": "/dev/sdb",
+"level": "info",
+"title": "SMART inconnu"
+},
+{
+"category": "fill",
+"detail": "/dev/sdb",
+"level": "info",
+"title": "Capacité disque inconnue"
+},
+{
+"category": "placement",
+"detail": "archives : un SSD est disponible",
+"level": "warn",
+"title": "Données sur carte SD"
+},
+{
+"detail": "disque rempli à 99 % : réduire RETENTION_DAYS (actuellement 30), lancer le nettoyage Docker, purger les enregistrements RTCM de data/records.",
+"level": "warn",
+"title": "Disque"
+},
+{
+"detail": "mémoire utilisée à 25 % en moyenne : PostgreSQL peut recevoir shared_buffers=512MB (docker-compose.yml) pour accélérer les requêtes d'historique.",
+"level": "info",
+"title": "Marge mémoire"
+},
+{
+"detail": "non configurée : déposer les clés publiques age du propriétaire dans data/backup/recipients.txt (copie locale et dépôt distant dans data/backup/backup.conf, docs/exploitation.md).",
+"level": "info",
+"title": "Sauvegarde chiffrée"
+}
+]
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"sources parties : GET /api/v1/stats/rtcm",
+{
+"corps": {
+"bases": 2,
+"cadence": {
+"1 s": 2
+},
+"cnr_by_elevation": {},
+"elevation_bins": [
+"0-10",
+"10-20",
+"20-30",
+"30-40",
+"40-50",
+"50-60",
+"60-70",
+"70-80",
+"80-90"
+],
+"patterns": [
+{
+"bases": 2,
+"pattern": "1005 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097"
+}
+],
+"sats_per_base": {
+"E": {
+"bases": 2,
+"max": 6,
+"mean": 6.0,
+"median": 6,
+"min": 6
+},
+"G": {
+"bases": 2,
+"max": 7,
+"mean": 7.0,
+"median": 7,
+"min": 7
+}
+},
+"signals": {
+"E:1C": 2,
+"E:5Q": 2,
+"E:7Q": 2,
+"G:1C": 2,
+"G:2W": 2,
+"G:5Q": 2
+},
+"slips_per_1000_cells": 0.0,
+"types": {
+"1005": 2,
+"1019": 2,
+"1046": 2,
+"1077": 2,
+"1097": 2
+}
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200,
+"texte": "{\"bases\":2,\"cadence\":{\"1 s\":2},\"cnr_by_elevation\":{},\"elevation_bins\":[\"0-10\",\"10-20\",\"20-30\",\"30-40\",\"40-50\",\"50-60\",\"60-70\",\"70-80\",\"80-90\"],\"patterns\":[{\"bases\":2,\"pattern\":\"1005 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097 1077 1097\"}],\"sats_per_base\":{\"E\":{\"bases\":2,\"max\":6,\"mean\":6.0,\"median\":6,\"min\":6},\"G\":{\"bases\":2,\"max\":7,\"mean\":7.0,\"median\":7,\"min\":7}},\"signals\":{\"E:1C\":2,\"E:5Q\":2,\"E:7Q\":2,\"G:1C\":2,\"G:2W\":2,\"G:5Q\":2},\"slips_per_1000_cells\":0.0,\"types\":{\"1005\":2,\"1019\":2,\"1046\":2,\"1077\":2,\"1097\":2}}"
+}
+],
+[
+"sources parties : GET /health",
+{
+"corps": {
+"auth": "on",
+"caster": true,
+"db": true,
+"status": "ok",
+"version": "0.1.0"
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200,
+"texte": "{\"auth\":\"on\",\"caster\":true,\"db\":true,\"status\":\"ok\",\"version\":\"0.1.0\"}"
+}
+],
+[
+"POST /api/v1/agents",
+{
+"corps": {
+"expires_at_utc": "<horodatage>",
+"id": "<id>",
+"name": "essai hub complet",
+"note": "jeton rendu une seule fois : à déposer dans la configuration de l'agent, jamais dans une conversation, une URL ou un dépôt",
+"token": "<token>"
+},
+"entetes": {
+"content-type": [
+"application/json"
+]
+},
+"statut": 200
+}
+],
+[
+"serveur MCP : code de sortie et erreur standard",
+[
+0,
+""
+]
+],
+[
+"serveur MCP : réponses",
+[
+{
+"id": "<id>",
+"jsonrpc": "2.0",
+"result": {
+"capabilities": {
+"tools": {
+"listChanged": false
+}
+},
+"instructions": "Hub RTK Community (réseau de bases GNSS, caster NTRIP, moteur PPP/RTK). Commencer par `brief`. Les outils lisent ; `propose` dépose une proposition qu'un opérateur humain approuve : aucune action n'est appliquée par l'agent. Ne pas chercher à obtenir des traces de rovers ni des identifiants.",
+"protocolVersion": "2025-06-18",
+"serverInfo": {
+"name": "rtkc",
+"version": "0.1.0"
+}
+}
+},
+{
+"id": "<id>",
+"jsonrpc": "2.0",
+"result": {
+"content": [
+{
+"text": {
+"alerts_open": [
+{
+"acked": false,
+"id": "<id>",
+"key": "transform:B1T",
+"level": "warning",
+"message": "relais interrompu : fin du flux source",
+"mountpoint": "B1T",
+"opened_at_utc": "<horodatage>",
+"source": "relais"
+},
+{
+"acked": false,
+"id": "<id>",
+"key": "host:container:arret",
+"level": "critical",
+"message": "conteneur arret : Exited (0)",
+"mountpoint": null,
+"opened_at_utc": "<horodatage>",
+"source": "serveur"
+},
+{
+"acked": false,
+"id": "<id>",
+"key": "host:disk",
+"level": "warning",
+"message": "disque rempli à 99 %",
+"mountpoint": null,
+"opened_at_utc": "<horodatage>",
+"source": "serveur"
+},
+{
+"acked": false,
+"id": "<id>",
+"key": "host:storage:placement",
+"level": "warning",
+"message": "Des données importantes sont sur SD alors qu’un SSD est disponible",
+"mountpoint": null,
+"opened_at_utc": "<horodatage>",
+"source": "serveur"
+},
+{
+"acked": false,
+"id": "<id>",
+"key": "host:storage:fill",
+"level": "critical",
+"message": "Un volume de données est presque plein",
+"mountpoint": null,
+"opened_at_utc": "<horodatage>",
+"source": "serveur"
+}
+],
+"bases": [
+{
+"advice": {
+"antenna_generic": "info",
+"multipath_high": "warning"
+},
+"health_score": 26,
+"last_seen_age_s": "<last_seen_age_s>",
+"mountpoint": "B1",
+"network_verdict": null,
+"origin": "local",
+"ppp": "off",
+"reference": "declared",
+"rtk": "off",
+"state": "active"
+},
+{
+"advice": {
+"antenna_generic": "info",
+"multipath_high": "warning"
+},
+"health_score": 26,
+"last_seen_age_s": "<last_seen_age_s>",
+"mountpoint": "B2",
+"network_verdict": null,
+"origin": "local",
+"ppp": "off",
+"reference": "declared",
+"rtk": "off",
+"state": "active"
+}
+],
+"caster_sessions": {
+"clients": 0,
+"sources": 1
+},
+"error_reports_24h": [
+{
+"code": "gnss_qc",
+"count_24h": "<count_24h>",
+"message": "B2 : flux interrompu (fin de flux)",
+"origin": "hub",
+"software": "rtkc-hub"
+},
+{
+"code": "gnss_transform",
+"count_24h": "<count_24h>",
+"message": "relais B1T : fin du flux source",
+"origin": "hub",
+"software": "rtkc-hub"
+},
+{
+"code": "gnss_transform",
+"count_24h": "<count_24h>",
+"message": "relais B1T : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+"origin": "hub",
+"software": "rtkc-hub"
+}
+],
+"generated_at_utc": "<horodatage>",
+"internal_agents": {
+"events": [],
+"reporting": 0,
+"stations": []
+},
+"proposal_kinds": [
+"note",
+"set_state",
+"station_message",
+"engine_toggle",
+"ack_alert"
+],
+"ssr": {
+"detail": null,
+"n_providers": null,
+"n_sats": null,
+"spread_orbit_m": null,
+"status": "disabled"
+}
+},
+"type": "text"
+}
+]
+}
+},
+{
+"id": "<id>",
+"jsonrpc": "2.0",
+"result": {
+"content": [
+{
+"text": {
+"items": [
+{
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"identifier": "Base B1",
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<last_seen_at>",
+"lat": 45,
+"lon": 3,
+"mountpoint": "B1",
+"network": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4511611.518908262,
+"ref_y": 236443.54069377048,
+"ref_z": 4487560.540789155,
+"remote_host": null,
+"remote_port": 2101,
+"rtk_enabled": false,
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false
+},
+{
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"identifier": "Base B2",
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<last_seen_at>",
+"lat": 45.3,
+"lon": 3.4,
+"mountpoint": "B2",
+"network": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4486149.225616313,
+"ref_y": 266526.3741733119,
+"ref_z": 4510968.432604525,
+"remote_host": null,
+"remote_port": 2101,
+"rtk_enabled": false,
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false
+}
+],
+"total": 2
+},
+"type": "text"
+}
+]
+}
+},
+{
+"id": "<id>",
+"jsonrpc": "2.0",
+"result": {
+"content": [
+{
+"text": {
+"alerts_open": 0,
+"antenna_real": null,
+"arp_height_m": null,
+"bench": null,
+"clients_now": 0,
+"country": "FRA",
+"created_at": "<created_at>",
+"decipede": {},
+"decipede_id": null,
+"decipede_served": null,
+"ginan_enabled": false,
+"ginan_id": null,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"health_score": 26,
+"hybrid": null,
+"identifier": "Base B1",
+"last_qc": {
+"at": "<at>",
+"bands": {},
+"bytes": 0,
+"crc_errors": 0,
+"epochs": 0,
+"frames": 0,
+"has_1005": true,
+"has_1033": false,
+"has_1230": false,
+"has_eph": true,
+"health_detail": {
+"bandes": 0.0,
+"completude": 16.0,
+"disponibilite": 0.0,
+"latence": 0.0,
+"position": 10.0,
+"satellites": 0.0
+},
+"id": "<numéro de fenêtre>",
+"last_by_type": {
+"1005": "<last_by_type>",
+"1019": "<last_by_type>",
+"1046": "<last_by_type>",
+"1077": "<last_by_type>",
+"1097": "<last_by_type>"
+},
+"latency_ms_avg": null,
+"latency_ms_max": null,
+"mountpoint": "B1",
+"msg_counts": {},
+"pos_dev_m": 0.00011132697719583044,
+"pos_x": 4511611.5189000005,
+"pos_y": 236443.5407,
+"pos_z": 4487560.5409,
+"sats": {},
+"score": 26,
+"seq": 8,
+"station_snapshot": {
+"has_ref": true,
+"last_frame_at": "<horodatage>",
+"ref_source": "declared",
+"reference_generation": 0,
+"source_generation": 1,
+"source_since": "<horodatage>",
+"state": "active"
+},
+"window_s": 10
+},
+"last_qc_at": "<horodatage>",
+"last_seen_at": "<last_seen_at>",
+"lat": 45,
+"lon": 3,
+"mountpoint": "B1",
+"network": null,
+"network_name": "",
+"origin": "local",
+"owner_id": null,
+"ppp_enabled": false,
+"qc_enabled": true,
+"receiver": null,
+"ref_frame": null,
+"ref_point": null,
+"ref_source": "declared",
+"ref_x": 4511611.518908262,
+"ref_y": 236443.54069377048,
+"ref_z": 4487560.540789155,
+"remote_host": null,
+"remote_port": 2101,
+"rtk": null,
+"rtk_enabled": false,
+"rtk_links": [],
+"rtk_reference": null,
+"state": "active",
+"str_line": null,
+"updated_at": "<updated_at>",
+"vbs_excluded": false,
+"vpn_address": null,
+"vpn_required": false,
+"watch": {
+"action_at": null,
+"confidence": 0.9,
+"last_action": null,
+"since": "<since>",
+"summary": "flux régulier, pas de signe de déplacement",
+"updated_at": "<updated_at>",
+"verdict": "ok"
+}
+},
+"type": "text"
+}
+]
+}
+},
+{
+"id": "<id>",
+"jsonrpc": "2.0",
+"result": {
+"content": [
+{
+"text": "hub : HTTP 404 Not Found {\"code\":\"not_found\",\"error\":\"introuvable\",\"request_id\":\"<request_id>\",\"retry_after_s\":null,\"retryable\":false}",
+"type": "text"
+}
+],
+"isError": true
+}
+},
+{
+"id": "<id>",
+"jsonrpc": "2.0",
+"result": {
+"content": [
+{
+"text": [
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "transform:B1T",
+"level": "warning",
+"message": "relais interrompu : fin du flux source",
+"mountpoint": "B1T",
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "relais"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:container:arret",
+"level": "critical",
+"message": "conteneur arret : Exited (0)",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:disk",
+"level": "warning",
+"message": "disque rempli à 99 %",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:storage:placement",
+"level": "warning",
+"message": "Des données importantes sont sur SD alors qu’un SSD est disponible",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+},
+{
+"acked_at": null,
+"acked_by": null,
+"data": null,
+"id": "<id>",
+"key": "host:storage:fill",
+"level": "critical",
+"message": "Un volume de données est presque plein",
+"mountpoint": null,
+"opened_at": "<horodatage>",
+"resolved_at": null,
+"source": "serveur"
+}
+],
+"type": "text"
+}
+]
+}
+},
+{
+"id": "<id>",
+"jsonrpc": "2.0",
+"result": {
+"content": [
+{
+"text": {
+"groups": [
+{
+"items": [
+{
+"href": "#/bases/B1",
+"subtitle": "active · local · Base B1 · FRA",
+"title": "B1"
+}
+],
+"key": "bases",
+"label": "Bases"
+},
+{
+"items": [
+{
+"href": "#/alertes",
+"subtitle": "warning · B1T · ouverte",
+"title": "relais interrompu : fin du flux source"
+}
+],
+"key": "alerts",
+"label": "Alertes"
+},
+{
+"items": [
+{
+"href": "#/sessions",
+"subtitle": "client · NTRIP RtkcHub-internal/0.1.0 · terminée",
+"title": "session n° <n> · B1"
+},
+{
+"href": "#/sessions",
+"subtitle": "client · NTRIP RtkcHub-internal/0.1.0 · terminée",
+"title": "session n° <n> · B1"
+},
+{
+"href": "#/sessions",
+"subtitle": "client · NTRIP verif-hub-complet · terminée",
+"title": "session n° <n> · B1"
+},
+{
+"href": "#/sessions",
+"subtitle": "client · NTRIP verif-hub-complet · terminée",
+"title": "session n° <n> · B1T"
+},
+{
+"href": "#/sessions",
+"subtitle": "source ·  · terminée",
+"title": "session n° <n> · B1"
+},
+{
+"href": "#/sessions",
+"subtitle": "source · NTRIP RtkcHub-internal/0.1.0 · terminée",
+"title": "session n° <n> · B1T"
+}
+],
+"key": "sessions",
+"label": "Sessions"
+},
+{
+"items": [
+{
+"href": "#/rapports",
+"subtitle": "hub · rtkc-hub · gnss_transform",
+"title": "relais B1T : fin du flux source"
+},
+{
+"href": "#/rapports",
+"subtitle": "hub · rtkc-hub · gnss_transform",
+"title": "relais B1T : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable"
+}
+],
+"key": "reports",
+"label": "Rapports d'erreur"
+},
+{
+"items": [
+{
+"href": "#/caster",
+"subtitle": "sourcetable · Base B1 · RTCM 3.3 · ",
+"title": "B1"
+},
+{
+"href": "#/caster",
+"subtitle": "sourcetable · Relais de B1 (corrigé) · RTCM 3.3 · ",
+"title": "B1T"
+}
+],
+"key": "caster",
+"label": "Caster (sourcetable)"
+},
+{
+"items": [
+{
+"href": "#/relais",
+"subtitle": "B1 → B1T · erreur : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+"title": "Relais de B1"
+}
+],
+"key": "relays",
+"label": "Transformations"
+}
+],
+"q": "B1",
+"total": 13
+},
+"type": "text"
+}
+]
+}
+}
+]
+],
+[
+"table sessions (contenu stable)",
+[
+"client | B1 | NTRIP verif-hub-complet | 127.0.0.1 | 45 | 3 | t | f",
+"client | B1T | NTRIP verif-hub-complet | 127.0.0.1 | 45 | 3 | t | f",
+"hub | B1 | NTRIP RtkcHub-internal/0.1.0 | 127.0.0.1 | t | f",
+"hub | B1 | NTRIP RtkcHub-internal/0.1.0 | 127.0.0.1 | t | f",
+"hub | B2 | NTRIP RtkcHub-internal/0.1.0 | 127.0.0.1 | t | f",
+"source | B1 | 127.0.0.1 | t | f",
+"source | B1T | NTRIP RtkcHub-internal/0.1.0 | 127.0.0.1 | t | f",
+"source | B2 | 127.0.0.1 | t | f",
+"source | EPH | NTRIP RtkcHub-internal/0.1.0 | 127.0.0.1 | f | f"
+]
+],
+[
+"table rover_sessions (contenu stable)",
+[
+"B1 | verif-hub-complet | 4 | 12 | 0.8 | 300 | 0 | 0 | 0",
+"B1T | verif-hub-complet | 4 | 12 | 0.8 | 300 | 0 | 0 | 0"
+]
+],
+[
+"table gga_points (contenu stable)",
+[
+"B1 | 45.0099983215332 | 3.009999990463257 | 300 | 4 | 12 | 0.8",
+"B1T | 45.02000045776367 | 3.0199999809265137 | 300 | 4 | 12 | 0.8"
+]
+],
+[
+"table rover_flags (contenu stable)",
+[
+""
+]
+],
+[
+"table host_metrics (contenu stable)",
+[
+"f | 25 | 25 | f"
+]
+],
+[
+"table error_reports (contenu stable)",
+[
+"hub | gnss-qc | rtkc-hub | warning | gnss_qc | B2 : flux interrompu (fin de flux)",
+"hub | gnss-transform | rtkc-hub | warning | gnss_transform | relais B1T : fin du flux source",
+"hub | gnss-transform | rtkc-hub | warning | gnss_transform | relais B1T : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable"
+]
+]
+],
+"verifs": []
+}

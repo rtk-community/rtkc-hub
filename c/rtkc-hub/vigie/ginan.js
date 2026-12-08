@@ -1,0 +1,510 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Interface Vigie du hub C, Réseau › Calculs GNSS › Ginan, SSR régional. Page remplie avec les données du hub :
+//   GET   /api/v1/ssr              configuration de Ginan (interrupteur, point de montage, orbites de
+//                                   départ), source « ginan » et ses jours relevés, état écrit par
+//                                   gnss-ssr (bases données, bases écartées et raison, flux reçu) ;
+//   GET   /api/v1/bases?limit=2000 bases du hub (nombre, interrupteur Ginan de chaque base) ;
+//   GET   /api/v1/host/resources   mémoire du service Ginan relevée par l'agent de la machine ;
+//   GET   /api/v1/ppp              PPP des bases (réglages, bases suivies, état du combiné) ;
+//   PATCH /api/v1/ssr              orbites de départ, réglages de Ginan, combinaison SSR (opérateur) ;
+//   PATCH /api/v1/ssr/sources/{id} « Mêler au combiné (poids 1) » (opérateur, après confirmation) ;
+//   PATCH /api/v1/ppp              réglages du PPP des bases et du contrôle par les voisines (opérateur).
+// Fonctions reprises (#/moteur : onglets « Ginan », « PPP des bases », « Combinaison SSR »). Partie ajoutée (après <!-- vigie:ajouts -->) : réglages et dernière
+// génération de Ginan, PPP des bases, contrôle par les voisines, combinaison SSR.
+// « Ce que Ginan publie » : messages et cadences que le hub demande à Ginan dans la configuration
+// qu'il lui écrit (src/ginan.c) ; ce que Ginan publie vraiment n'est pas relu ici.
+/* global Vigie, VR, VC */
+(function () {
+  "use strict";
+  var ICO_NOTES = '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M10.500 12h.01M15 12h3"/>';
+  var ICO_OEIL = '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>';
+  var TXT = {
+    fr: {
+      titre: "Calculs GNSS",
+      phrase: "Ginan, l’outil libre de Geoscience Australia, tourne sur le serveur du hub : à partir de nos bases, il calcule ses propres horloges et biais de satellites et publie un flux SSR régional.",
+      notes: "Notes de mise en route", aide: "/manuel#moteur",
+      chip: { eteint: "Ginan désactivé", sansEtat: "Aucun état de Ginan (service gnss-ssr ?)", marche: "Ginan en marche", absent: "Ginan configuré, flux absent", no_dir: "Dossier de Ginan non défini",
+        error: "Ginan en erreur", disabled: "Ginan désactivé" },
+      flux: "Flux publié", donnees: "Bases données à Ginan", sur: function (a, b) { return a + " sur " + b; }, role: "Rôle", memoire: "Mémoire", recu: "Flux reçu",
+      roles: { obs: "observateur (poids 0)", mele: function (p) { return "mêlé (poids " + p + ")"; }, aucun: "source « ginan » absente" },
+      memSur: function (m, t) { return m + " sur " + t; }, inconnue: "inconnue", enDirect: "en direct",
+      pret: "Prête à mêler ?", pretDroite: function (n) { return n + (n > 1 ? " jours" : " jour") + " sur 3"; },
+      pretP: "Ginan est d’abord <b>comparé</b> au combiné sans y entrer. Il devient « prêt à mêler » après <b>3 jours d’affilée</b> d’écarts faibles : moins de 5 cm en radial, 10 cm en tangentiel, normal et horloge, sur au moins 6 h de relevés et 90 % des minutes.",
+      joursAria: function (n) { return "Écarts par jour : " + n + (n > 1 ? " jours faibles" : " jour faible") + " d’affilée"; },
+      jour: { faibles: "faibles", eleves: "élevés", peu: "trop peu de relevés", rien: "aucun relevé", enCours: function (x) { return "en cours · " + x; } },
+      meler: "Mêler au combiné (poids 1)",
+      pourquoi: { demain: function (n) { return n <= 1 ? "Possible demain si l’écart reste faible ; une confirmation sera demandée." : "Possible dans " + n + " jours si l’écart reste faible ; une confirmation sera demandée."; },
+        echo: "Impossible : Ginan part de la sortie combinée, ses orbites reviendraient en écho.", deja: function (p) { return "Ginan est déjà mêlé (poids " + p + ")."; },
+        aucune: "La source « ginan » n’est pas déclarée : activez Ginan dans les réglages ci-dessous.", desactivee: "La source « ginan » est désactivée : activez-la dans Sources SSR pour la comparer.",
+        pret: "Une confirmation sera demandée.", lecture: "Seuls les opérateurs et les administrateurs peuvent mêler une source." },
+      sansSource: "Aucun jour relevé : la source « ginan » n’existe pas encore.",
+      orb: "Orbites de départ", orbP: "Ginan a besoin d’orbites de départ. Le choix décide s’il pourra ensuite être mêlé au combiné.",
+      orbNone: ["Éphémérides seules", "Indépendant du combiné : Ginan peut ensuite y être mêlé."],
+      orbComb: ["Sortie combinée du hub", "Plus précis au départ, mais Ginan ne pourra jamais être mêlé : ses orbites reviendraient en écho. GINAN0 servirait alors directement aux rovers."],
+      orbMp: ["Un autre flux SSR", "Par exemple un fournisseur public, choisi dans la liste des sources."],
+      orbMpVal: function (m) { return "Un autre flux SSR : " + m; },
+      orbQ: { none: "Ginan partira des éphémérides radiodiffusées seules. Enregistrer ce choix ?", combined: "Ginan partira de la sortie combinée du hub : il ne pourra plus être mêlé. Enregistrer ce choix ?" },
+      publie: function (m) { return "Ce que Ginan publie sur " + m; }, rtcm: "RTCM SSR",
+      orbHor: "Orbites et horloges", biaisCode: "Biais de code", biaisPhase: "Biais de phase", iono: "Ionosphère (VTEC)", toutes: function (s) { return "toutes les " + s + " s"; },
+      ionoNon: "non demandée à Ginan par le hub",
+      publieNote: "Messages demandés par le hub dans la configuration qu’il écrit pour Ginan : 1060, 1059 et 1265 (GPS), 1243, 1242 et 1267 (Galileo). Les biais de phase, cohérents avec les horloges, permettent au rover de fixer ses ambiguïtés en PPP.",
+      ecartees: "Bases écartées", ecarteesP: "Une base n’est donnée à Ginan qu’avec son antenne réelle et une position de référence (le hub en tire la position de l’antenne dans le repère ITRF2020).",
+      cat: { ref: ["Bases sans position de référence", "la fiche de chaque base propose de la valider"], ant: ["Antenne inconnue ou « NONE »", "l’antenne réelle est indispensable au calcul"],
+        off: ["Interrupteur Ginan coupé", "choix du propriétaire ou de l’opérateur"], autre: "raison donnée par le hub" },
+      voir: function (n) { return "Voir les " + n + (n > 1 ? " bases" : " base"); }, aucuneEcartee: "Aucune base écartée.",
+      pride: "Et PRIDE PPP-AR ?", prideDroite: "en complément, pas à la place",
+      prideP: "<b style=\"color:var(--ink)\">Ginan fabrique</b> les corrections du réseau (horloges, biais, flux GINAN0). <b style=\"color:var(--ink)\">PRIDE PPP-AR ne fabrique pas de flux</b> : c’est un calcul de position, prévu seulement comme <b style=\"color:var(--ink)\">contrôle indépendant</b> des positions des bases, si Ginan ne suffit pas. Le hub ne le lance pas : il n’est pas installé.",
+      inconnu: "L’état de Ginan n’a pas pu être lu.",
+      // partie ajoutée
+      reglages: "Réglages de Ginan", gEn: "Ginan activé : le hub écrit sa configuration réseau (HUB_GINAN_DIR) et le caster accepte son flux", gMp: "Point de montage du flux de Ginan",
+      gOrbMp: "Flux SSR des orbites (si « un autre flux SSR »)", gEnregistrer: "Enregistrer les réglages de Ginan",
+      gAide: "Les bases se donnent à Ginan une par une (fiche de la base, « Ginan ») ; il faut l’antenne réelle et une position de référence. La source SSR « ginan » est déclarée désactivée, de poids 0 : activée, elle est comparée au combiné sans y entrer.",
+      generation: "Dernière génération", genStatut: { disabled: "désactivé", no_dir: "dossier non défini", written: "fichiers écrits", unchanged: "à jour", error: "erreur" },
+      genFichiers: "Fichiers réécrits", genControle: "Contrôle", genFlux: function (m) { return "Flux publié sur " + m; }, enService: function (h) { return "en service depuis " + h; },
+      vuIl: function (h) { return "absent · vu " + h; }, jamaisVu: "absent · jamais vu", genAucune: "Aucune génération : service gnss-ssr en marche ?", genEteint: "Ginan désactivé.",
+      donneesCols: ["Récepteur", "Base", "Antenne"], ecarteesCols: ["Base", "Raison"], ecarteesTitre: "Bases écartées : détail",
+      ppp: "PPP des bases", pppP: "Chaque base suivie est calculée en PPP-AR statique avec les corrections SSR du hub ; l’écart à sa référence est le contrôle de coordonnées. Le suivi s’active base par base dans la fiche de la base.",
+      pMp: "Point de montage SSR (vide : sortie combinée)", pItv: "Cadence des solutions (s, 1 à 60)", pLog: "Historique toutes les (s, 5 à 3600)", pWarn: "Seuil d’alerte d’écart (m)",
+      pAr: "Résolution des ambiguïtés (PPP-AR)", pAtmo: "Atmosphère régionale : extraire ZWD et ionosphère des bases fixées, publier le champ VTEC dans le flux combiné",
+      pIono: "Contrainte ionosphérique (PPP-RTK) : appliquer le VTEC reçu aux PPP des bases", pEnregistrer: "Enregistrer les réglages PPP",
+      pEffectif: function (m, d, c) { return "Corrections SSR lues sur " + m + (d === true ? " (point de montage désigné)." : d === false ? (c ? " (sortie combinée)." : " (sortie combinée, dont la combinaison est désactivée).") : "."); },
+      pCols: ["Base", "Statut", "Est", "Nord", "Haut", "σ E / N / U", "Sat.", "Fixation", "Corrections SSR", "Depuis"], pVide: "Aucune base suivie en PPP.",
+      pStatut: { connecting: "connexion", waiting: "en attente", converging: "convergence", float: "flottant", fixed: "fixé", down: "flux absent", error: "erreur", no_reference: "pas de voisine", aucun: "sans état" },
+      fixee: "fixée", flottante: "flottante", majIl: function (h) { return "mis à jour " + h; },
+      pCompte: function (l) { return l; }, sansRef: "sans référence", age: function (s) { return "âge " + s + " s"; },
+      voisines: "Contrôle par les voisines", voisinesP: "Lignes de base continues depuis les bases voisines (éphémérides radiodiffusées, ambiguïtés fixées) : écarts millimétriques sans SSR.",
+      vKm: "Rayon de recherche d’une voisine (km)", vN: "Voisines par base (1 à 6 ; 2 ou plus pour l’ajustement réseau)", vEnregistrer: "Enregistrer le contrôle par les voisines",
+      combi: "Combinaison SSR", combiP: "Fournisseurs SSR combinés et publiés en IGS SSR sur un point de montage du caster.",
+      cStatut: { disabled: "désactivée", waiting: "en attente", combining: "combinaison", publishing: "publication", error: "erreur" }, cAucun: "Aucun état écrit : service gnss-ssr en marche ?", cEteinte: "Combinaison désactivée : aucun état.",
+      cKpi: ["Satellites", "Fournisseurs", "Éphémérides", "Dispersion orbite", "Dispersion horloge", "Messages publiés", "Octets publiés", "IOD SSR", "Dernière combinaison"],
+      cSats: function (n) { return "Satellites combinés (" + n + ")"; }, cSatsCols: ["Satellite", "Fournisseurs", "Dispersion orbite", "Dispersion horloge", "IODE"],
+      cAtmo: function (n, v, s) { return "Atmosphère régionale : " + n + " bases · VTEC au centre " + v + " TECU ± " + s; },
+      cGrad: function (a, b, z, la, lo) { return "Gradients lat / lon " + a + " / " + b + " TECU/° · ZWD " + z + " mm · centre " + la + ", " + lo; },
+      cAtmoBases: function (l) { return "Champ VTEC/ZWD ajusté sur " + l + ", publié en message VTEC (IGS SSR 201) dans le flux combiné."; },
+      cBiais: function (l) { return "Biais de code récepteur estimés : " + l; },
+      cAtmoVide: function (d) { return "Atmosphère régionale activée : " + (d || "aucune base fixée récente") + "."; }, cDepuis: "Depuis",
+      cEn: "Combinaison et publication activées", cOut: "Point de montage de sortie", cItv: "Cadence (s, 1 à 60)", cClk: "Écart d’horloge toléré (m)", cOrb: "Écart d’orbite toléré (m)",
+      cMin: "Fournisseurs minimum (1 à 16)", cPb: "Biais de phase repris de", cPbAucun: "aucun", cProv: "Provider ID IGS SSR (0 à 65535)", cSol: "Solution ID (0 à 15)",
+      cEph: "Flux d’éphémérides du réseau publié sur le caster", cEphMp: "Point de montage des éphémérides", cEnregistrer: "Enregistrer la configuration SSR",
+      cConso: function (m, s, b) { return "Sessions sur " + m + " : " + s + " · bases suivies en PPP : " + b; },
+      lecture: "Seuls les opérateurs et les administrateurs peuvent changer ces réglages.",
+      msg: { echec: "Échec : ", mp: "Point de montage invalide : lettres, chiffres, « _ », « - », « . ».", melee: "Ginan mêlé à la combinaison (poids 1).", orb: "Orbites de départ enregistrées.",
+        ginan: "Réglages de Ginan enregistrés.", ppp: "Réglages PPP enregistrés ; gnss-ppp les applique à sa prochaine lecture.", ssr: "Configuration SSR enregistrée.",
+        itv: "Cadence : 1 à 60 s.", log: "Historique : 5 à 3 600 s.", warn: "Seuil d’alerte : 0,001 à 10 m.", km: "Rayon : 1 à 500 km.", n: "Voisines : un entier de 1 à 6.",
+        tol: "Écarts tolérés : 0,01 à 10 m.", min: "Fournisseurs minimum : un entier de 1 à 16.", ids: "Provider ID : 0 à 65535 ; solution ID : 0 à 15.", orbMp: "Choisissez le flux SSR des orbites dans « Réglages de Ginan »." },
+      melerQ: "Mêler Ginan à la combinaison (poids 1) ? Ses corrections entrent dans le flux servi aux rovers. Ne le faire qu’après plusieurs jours d’écarts faibles."
+    },
+    en: {
+      titre: "GNSS processing",
+      phrase: "Ginan, Geoscience Australia's open-source tool, runs on the hub server: from our bases, it computes its own satellite clocks and biases and publishes a regional SSR stream.",
+      notes: "Setup notes", aide: "/help#engine",
+      chip: { eteint: "Ginan off", sansEtat: "No Ginan state (gnss-ssr service?)", marche: "Ginan running", absent: "Ginan configured, stream missing", no_dir: "Ginan folder not set",
+        error: "Ginan in error", disabled: "Ginan off" },
+      flux: "Published stream", donnees: "Bases given to Ginan", sur: function (a, b) { return a + " of " + b; }, role: "Role", memoire: "Memory", recu: "Stream received",
+      roles: { obs: "observer (weight 0)", mele: function (p) { return "mixed (weight " + p + ")"; }, aucun: "no “ginan” source" },
+      memSur: function (m, t) { return m + " of " + t; }, inconnue: "unknown", enDirect: "live",
+      pret: "Ready to mix?", pretDroite: function (n) { return n + (n === 1 ? " day" : " days") + " of 3"; },
+      pretP: "Ginan is first <b>compared</b> with the combination without entering it. It becomes “ready to mix” after <b>3 days in a row</b> of low offsets: under 5 cm radial, 10 cm along-track, cross-track and clock, over at least 6 h of readings and 90 % of minutes.",
+      joursAria: function (n) { return "Offsets per day: " + n + (n === 1 ? " low day" : " low days") + " in a row"; },
+      jour: { faibles: "low", eleves: "high", peu: "too few readings", rien: "no reading", enCours: function (x) { return "in progress · " + x; } },
+      meler: "Mix into the combination (weight 1)",
+      pourquoi: { demain: function (n) { return n <= 1 ? "Possible tomorrow if the offset stays low; a confirmation will be asked." : "Possible in " + n + " days if the offset stays low; a confirmation will be asked."; },
+        echo: "Impossible: Ginan starts from the combined output, its orbits would come back as an echo.", deja: function (p) { return "Ginan is already mixed (weight " + p + ")."; },
+        aucune: "The “ginan” source is not declared: turn Ginan on in the settings below.", desactivee: "The “ginan” source is disabled: enable it in SSR sources to compare it.",
+        pret: "A confirmation will be asked.", lecture: "Only operators and administrators can mix a source." },
+      sansSource: "No recorded day: the “ginan” source does not exist yet.",
+      orb: "Starting orbits", orbP: "Ginan needs starting orbits. The choice decides whether it can later be mixed into the combination.",
+      orbNone: ["Broadcast ephemerides only", "Independent of the combination: Ginan can later be mixed into it."],
+      orbComb: ["Hub's combined output", "More accurate at first, but Ginan could never be mixed: its orbits would come back as an echo. GINAN0 would then serve rovers directly."],
+      orbMp: ["Another SSR stream", "For instance a public provider, chosen from the source list."],
+      orbMpVal: function (m) { return "Another SSR stream: " + m; },
+      orbQ: { none: "Ginan will start from broadcast ephemerides only. Save this choice?", combined: "Ginan will start from the hub's combined output: it can no longer be mixed. Save this choice?" },
+      publie: function (m) { return "What Ginan publishes on " + m; }, rtcm: "RTCM SSR",
+      orbHor: "Orbits and clocks", biaisCode: "Code biases", biaisPhase: "Phase biases", iono: "Ionosphere (VTEC)", toutes: function (s) { return "every " + s + " s"; },
+      ionoNon: "not requested from Ginan by the hub",
+      publieNote: "Messages requested by the hub in the configuration it writes for Ginan: 1060, 1059 and 1265 (GPS), 1243, 1242 and 1267 (Galileo). Phase biases, consistent with the clocks, let the rover fix its ambiguities in PPP.",
+      ecartees: "Excluded bases", ecarteesP: "A base is given to Ginan only with its real antenna and a reference position (the hub derives the antenna position in the ITRF2020 frame).",
+      cat: { ref: ["Bases without reference position", "each base record offers to validate it"], ant: ["Unknown antenna or “NONE”", "the real antenna is required for the computation"],
+        off: ["Ginan switch off", "owner's or operator's choice"], autre: "reason given by the hub" },
+      voir: function (n) { return "See the " + n + (n === 1 ? " base" : " bases"); }, aucuneEcartee: "No excluded base.",
+      pride: "And PRIDE PPP-AR?", prideDroite: "a complement, not a replacement",
+      prideP: "<b style=\"color:var(--ink)\">Ginan produces</b> the network's corrections (clocks, biases, GINAN0 stream). <b style=\"color:var(--ink)\">PRIDE PPP-AR produces no stream</b>: it is a position computation, planned only as an <b style=\"color:var(--ink)\">independent check</b> of base positions, if Ginan is not enough. The hub does not run it: it is not installed.",
+      inconnu: "Ginan's state could not be read.",
+      reglages: "Ginan settings", gEn: "Ginan on: the hub writes its network configuration (HUB_GINAN_DIR) and the caster accepts its stream", gMp: "Ginan stream mountpoint",
+      gOrbMp: "SSR orbit stream (if “another SSR stream”)", gEnregistrer: "Save Ginan settings",
+      gAide: "Bases are given to Ginan one by one (base record, “Ginan”); the real antenna and a reference position are required. The “ginan” SSR source is declared disabled, with weight 0: enabled, it is compared with the combination without entering it.",
+      generation: "Last generation", genStatut: { disabled: "off", no_dir: "folder not set", written: "files written", unchanged: "up to date", error: "error" },
+      genFichiers: "Files rewritten", genControle: "Check", genFlux: function (m) { return "Stream published on " + m; }, enService: function (h) { return "live since " + h; },
+      vuIl: function (h) { return "missing · seen " + h; }, jamaisVu: "missing · never seen", genAucune: "No generation: is the gnss-ssr service running?", genEteint: "Ginan off.",
+      donneesCols: ["Receiver", "Base", "Antenna"], ecarteesCols: ["Base", "Reason"], ecarteesTitre: "Excluded bases: details",
+      ppp: "Base PPP", pppP: "Each followed base is computed in static PPP-AR with the hub's SSR corrections; its offset from its reference is the coordinate check. Following is turned on base by base in the base record.",
+      pMp: "SSR mountpoint (empty: combined output)", pItv: "Solution rate (s, 1 to 60)", pLog: "History every (s, 5 to 3600)", pWarn: "Offset alert threshold (m)",
+      pAr: "Ambiguity resolution (PPP-AR)", pAtmo: "Regional atmosphere: extract ZWD and ionosphere from fixed bases, publish the VTEC field in the combined stream",
+      pIono: "Ionospheric constraint (PPP-RTK): apply the received VTEC to base PPP", pEnregistrer: "Save PPP settings",
+      pEffectif: function (m, d, c) { return "SSR corrections read on " + m + (d === true ? " (chosen mountpoint)." : d === false ? (c ? " (combined output)." : " (combined output, whose combination is off).") : "."); },
+      pCols: ["Base", "Status", "East", "North", "Up", "σ E / N / U", "Sat.", "Fix", "SSR corrections", "Since"], pVide: "No base followed in PPP.",
+      pStatut: { connecting: "connecting", waiting: "waiting", converging: "converging", float: "float", fixed: "fixed", down: "stream missing", error: "error", no_reference: "no neighbour", aucun: "no status" },
+      fixee: "fixed", flottante: "float", majIl: function (h) { return "updated " + h; },
+      pCompte: function (l) { return l; }, sansRef: "no reference", age: function (s) { return "age " + s + " s"; },
+      voisines: "Check by neighbours", voisinesP: "Continuous baselines from neighbouring bases (broadcast ephemerides, fixed ambiguities): millimetre offsets without SSR.",
+      vKm: "Neighbour search radius (km)", vN: "Neighbours per base (1 to 6; 2 or more for the network adjustment)", vEnregistrer: "Save the neighbour check",
+      combi: "SSR combination", combiP: "SSR providers combined and published in IGS SSR on a caster mountpoint.",
+      cStatut: { disabled: "off", waiting: "waiting", combining: "combining", publishing: "publishing", error: "error" }, cAucun: "No state written: is the gnss-ssr service running?", cEteinte: "Combination off: no state.",
+      cKpi: ["Satellites", "Providers", "Ephemerides", "Orbit spread", "Clock spread", "Messages published", "Bytes published", "SSR IOD", "Last combination"],
+      cSats: function (n) { return "Combined satellites (" + n + ")"; }, cSatsCols: ["Satellite", "Providers", "Orbit spread", "Clock spread", "IODE"],
+      cAtmo: function (n, v, s) { return "Regional atmosphere: " + n + " bases · VTEC at centre " + v + " TECU ± " + s; },
+      cGrad: function (a, b, z, la, lo) { return "Lat / lon gradients " + a + " / " + b + " TECU/° · ZWD " + z + " mm · centre " + la + ", " + lo; },
+      cAtmoBases: function (l) { return "VTEC/ZWD field fitted on " + l + ", published as a VTEC message (IGS SSR 201) in the combined stream."; },
+      cBiais: function (l) { return "Estimated receiver code biases: " + l; },
+      cAtmoVide: function (d) { return "Regional atmosphere on: " + (d || "no recently fixed base") + "."; }, cDepuis: "Since",
+      cEn: "Combination and publishing on", cOut: "Output mountpoint", cItv: "Rate (s, 1 to 60)", cClk: "Tolerated clock offset (m)", cOrb: "Tolerated orbit offset (m)",
+      cMin: "Minimum providers (1 to 16)", cPb: "Phase biases taken from", cPbAucun: "none", cProv: "IGS SSR provider ID (0 to 65535)", cSol: "Solution ID (0 to 15)",
+      cEph: "Network ephemeris stream published on the caster", cEphMp: "Ephemeris mountpoint", cEnregistrer: "Save the SSR configuration",
+      cConso: function (m, s, b) { return "Sessions on " + m + ": " + s + " · bases followed in PPP: " + b; },
+      lecture: "Only operators and administrators can change these settings.",
+      msg: { echec: "Failed: ", mp: "Invalid mountpoint: letters, digits, “_”, “-”, “.”.", melee: "Ginan mixed into the combination (weight 1).", orb: "Starting orbits saved.",
+        ginan: "Ginan settings saved.", ppp: "PPP settings saved; gnss-ppp applies them at its next read.", ssr: "SSR configuration saved.",
+        itv: "Rate: 1 to 60 s.", log: "History: 5 to 3,600 s.", warn: "Alert threshold: 0.001 to 10 m.", km: "Radius: 1 to 500 km.", n: "Neighbours: an integer from 1 to 6.",
+        tol: "Tolerated offsets: 0.01 to 10 m.", min: "Minimum providers: an integer from 1 to 16.", ids: "Provider ID: 0 to 65535; solution ID: 0 to 15.", orbMp: "Choose the SSR orbit stream in “Ginan settings”." },
+      melerQ: "Mix Ginan into the combination (weight 1)? Its corrections enter the stream served to rovers. Only do it after several days of low offsets."
+    }
+  };
+  var message = null, orbChoix = null, place = false;
+
+  function esc(s) { return Vigie.esc(s); }
+  function n(v, lg, d) { return VR.nombre(v, lg, d); }
+  // Écart en mètres : « 1,2 cm » sous le mètre, « 1,234 m » au-delà.
+  function off(v, lg) {
+    if (typeof v !== "number" || !isFinite(v)) { return "—"; }
+    return Math.abs(v) < 1 ? n(v * 100, lg, 1) + " cm" : n(v, lg, 3) + " m";
+  }
+  function categorie(raison) {
+    var r = String(raison || "");
+    if (/position de référence inconnue/.test(r)) { return "ref"; }
+    if (/antenne réelle inconnue|nom d'antenne illisible/.test(r)) { return "ant"; }
+    return "autre";
+  }
+  function basesActives(d) { return d.bases ? d.bases.filter(function (b) { return b.state !== "archived"; }) : null; }
+
+  // ---- panneaux de base
+  function etat(lg, t, d) {
+    var cfg = d.ssr.config || {}, g = d.ssr.ginan, src = VC.sourceGinan(d.ssr), b = basesActives(d);
+    var c;
+    if (!cfg.ginan_enabled) { c = ["mut", t.chip.eteint]; }
+    else if (!g) { c = ["warn", t.chip.sansEtat]; }
+    else if (g.status === "written" || g.status === "unchanged") { c = g.stream && g.stream.live ? ["ok", t.chip.marche] : ["warn", t.chip.absent]; }
+    else { c = [g.status === "error" ? "err" : g.status === "disabled" ? "mut" : "warn", t.chip[g.status] || esc(g.status)]; }
+    var stations = g && Array.isArray(g.stations) ? g.stations.length : 0;
+    var role = !src ? t.roles.aucun : Number(src.weight) > 0 ? t.roles.mele(n(Number(src.weight), lg, Number(src.weight) % 1 ? 2 : 0)) : t.roles.obs;
+    var obs = d.res && d.res.observation, svc = obs && Array.isArray(obs.services) ? obs.services.find(function (s) { return s.service === "ginan"; }) : null;
+    var total = obs && obs.capacity && obs.capacity.memory_bytes;
+    var mem = obs && obs.fresh !== false && svc && typeof svc.mem_bytes === "number" ? (total ? t.memSur(VR.octets(svc.mem_bytes, lg), n(Math.round(total / 1e9), lg)) : VR.octets(svc.mem_bytes, lg)) : t.inconnue;
+    var st = g && g.stream;
+    var recu = st && st.last_seen ? VC.ilya(st.last_seen, lg) : st && st.live ? t.enDirect : VC.ilya(null, lg);
+    return '<section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + VC.pastille(c[0], c[1]) + VC.chiffres([
+      [t.flux, esc(cfg.ginan_mountpoint || "—")], [t.donnees, b ? t.sur(stations, b.length) : String(stations)], [t.role, role], [t.memoire, mem], [t.recu, recu]]) + "</section>";
+  }
+  function pret(lg, t, d, op) {
+    var src = VC.sourceGinan(d.ssr), days = src && Array.isArray(src.daily) ? src.daily : [];
+    var serie = VC.affilee(days), mode = VC.modeOrbites(d.ssr.config);
+    // Six derniers jours UTC, du plus ancien à aujourd'hui.
+    var auj = VC.aujourdhui(), cases = [];
+    for (var k = 5; k >= 0; k--) {
+      var j = new Date(new Date(auj + "T12:00:00Z").getTime() - k * 86400000).toISOString().slice(0, 10);
+      var x = days.find(function (y) { return String(y.day).slice(0, 10) === j; });
+      var sorte, txt;
+      if (!x || !Number(x.samples)) { sorte = "mut"; txt = t.jour.rien; }
+      else if (k > 0 && Number(x.samples) < VC.JOUR_MIN) { sorte = "mut"; txt = t.jour.peu; }
+      else if (Number(x.ok_samples) / Number(x.samples) >= 0.9) { sorte = "ok"; txt = t.jour.faibles; }
+      else { sorte = "warn"; txt = t.jour.eleves; }
+      if (k === 0 && x && Number(x.samples)) { txt = t.jour.enCours(txt); }
+      cases.push('<div style="display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 0"><span class="' + (sorte === "warn" ? "hw" : "") + '" style="height:34px;border-radius:6px;background:var(--' +
+        (sorte === "mut" ? "line" : sorte) + ");opacity:" + (sorte === "ok" ? "0.75" : "1") + '"></span><span style="' + VR.MONO + ';font-size:11.5px;color:var(--mut)">' + VC.jour(j, lg) +
+        '</span><span style="font-size:12px;color:var(--ink2)">' + txt + "</span></div>");
+    }
+    var possible = op && src && src.enabled && !(Number(src.weight) > 0) && mode !== "combined" && serie >= VC.JOURS_MELER;
+    var raison = !op ? t.pourquoi.lecture : !src ? t.pourquoi.aucune : Number(src.weight) > 0 ? t.pourquoi.deja(n(Number(src.weight), lg)) : mode === "combined" ? t.pourquoi.echo :
+      !src.enabled ? t.pourquoi.desactivee : serie >= VC.JOURS_MELER ? t.pourquoi.pret : t.pourquoi.demain(VC.JOURS_MELER - serie);
+    var bouton = possible ? VR.bouton(t.meler, { primaire: true, icone: "plus", attrs: ' id="gn-meler"' }) :
+      '<button type="button" disabled style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--mut);font:600 14px \'IBM Plex Sans\',sans-serif">' +
+      VR.ico(VR.I.plus, { taille: 16, trait: "2" }) + t.meler + "</button>";
+    return '<section class="p c7">' + VR.tete("coche", t.pret, t.pretDroite(serie)) + '<p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.pretP + "</p>" +
+      '<div role="img" aria-label="' + t.joursAria(serie) + '" style="display:flex;gap:8px">' + cases.join("") + "</div>" +
+      '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:16px">' + bouton + '<span style="font-size:13px;color:var(--mut)">' + raison + "</span></div></section>";
+  }
+  function orbites(lg, t, d, op) {
+    var cfg = d.ssr.config || {}, mode = orbChoix || VC.modeOrbites(cfg), dis = !op;
+    var mp = VC.modeOrbites(cfg) === "mp" ? esc(cfg.ginan_orbit_mountpoint) : "";
+    return '<section class="p c5">' + VR.tete("reglages", t.orb) + '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.orbP + "</p>" +
+      '<div style="display:flex;flex-direction:column;gap:10px">' + VC.option("orb", "none", t.orbNone[0], t.orbNone[1], true, mode === "none", lg, dis) +
+      VC.option("orb", "combined", t.orbComb[0], t.orbComb[1].replace("GINAN0", esc(cfg.ginan_mountpoint || "GINAN0")), false, mode === "combined", lg, dis) +
+      VC.option("orb", "mp", mp ? t.orbMpVal(mp) : t.orbMp[0], t.orbMp[1], false, mode === "mp", lg, dis) + "</div></section>";
+  }
+  function publie(lg, t, d) {
+    var cfg = d.ssr.config || {};
+    return '<section class="p c7">' + VR.tete("caster", t.publie(esc(cfg.ginan_mountpoint || "GINAN0")), t.rtcm) + VC.kv(t.orbHor, t.toutes(5)) + VC.kv(t.biaisCode, t.toutes(30)) +
+      VC.kv(t.biaisPhase, t.toutes(30)) + VC.kv(t.iono, t.ionoNon) + '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t.publieNote + "</p></section>";
+  }
+  function ecartees(lg, t, d) {
+    var g = d.ssr.ginan, sk = g && Array.isArray(g.skipped) ? g.skipped : [], b = basesActives(d);
+    var off = b ? b.filter(function (x) { return !x.ginan_enabled; }) : [];
+    var cnt = { ref: 0, ant: 0 }, autres = {};
+    sk.forEach(function (x) { var c = categorie(x.reason); if (c === "autre") { autres[x.reason] = (autres[x.reason] || 0) + 1; } else { cnt[c]++; } });
+    var lignes = [];
+    if (cnt.ref) { lignes.push([cnt.ref, t.cat.ref[0], t.cat.ref[1]]); }
+    if (cnt.ant) { lignes.push([cnt.ant, t.cat.ant[0], t.cat.ant[1]]); }
+    if (off.length) { lignes.push([off.length, t.cat.off[0], t.cat.off[1]]); }
+    Object.keys(autres).forEach(function (r) { lignes.push([autres[r], esc(r), t.cat.autre]); });
+    var nb = sk.length + off.length;
+    return '<section class="p c5">' + VR.tete("base", t.ecartees, b ? t.sur(nb, b.length) : String(nb)) + '<p style="margin:0 0 6px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.ecarteesP + "</p>" +
+      (lignes.length ? lignes.map(function (l) {
+        return '<div style="display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--line)"><span style="' + VR.MONO + ';font-size:15px;min-width:26px">' + n(l[0], lg) +
+          '</span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + l[1] + '</span><span style="font-size:12.5px;color:var(--mut)">' + l[2] + "</span></span></div>";
+      }).join("") : VC.note(t.aucuneEcartee, { marge: "6px 0 0" })) +
+      (nb ? '<div style="margin-top:12px">' + VR.bouton(t.voir(nb), { icone: "fleche", attrs: ' id="gn-voir"' }) + "</div>" : "") + "</section>";
+  }
+  function pride(t) {
+    return '<section class="p c12">' + VR.tete(ICO_OEIL, t.pride, t.prideDroite) + '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--ink2)">' + t.prideP + "</p></section>";
+  }
+
+  // ---- partie ajoutée
+  function champ(id, libelle, valeur, attrs) {
+    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (attrs || "") + "></div>";
+  }
+  function coche(id, libelle, on, dis) {
+    return '<label style="display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.5;padding:8px 0"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + (dis ? " disabled" : "") + ">" + libelle + "</label>";
+  }
+  function boutons(op, id, texte, t) {
+    return op ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(texte, { primaire: true, icone: "enregistrer", attrs: ' id="' + id + '"' }) + "</div>" : VC.note(t.lecture);
+  }
+  function tableau(cols, lignes, min) {
+    return '<div class="tbl"><table style="min-width:' + min + 'px"><thead><tr>' + cols.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" + lignes.join("") + "</tbody></table></div>";
+  }
+  function reglagesGinan(lg, t, d, op) {
+    var cfg = d.ssr.config || {}, g = d.ssr.ginan, dis = op ? "" : " disabled";
+    var mode = orbChoix || VC.modeOrbites(cfg);
+    var form = coche("gn-en", t.gEn, !!cfg.ginan_enabled, !op) + '<div class="fg fg2">' + champ("gn-mp", t.gMp, cfg.ginan_mountpoint, ' maxlength="100" autocomplete="off"' + dis) +
+      champ("gn-orb-mp", t.gOrbMp, VC.modeOrbites(cfg) === "mp" ? cfg.ginan_orbit_mountpoint : "", ' maxlength="100" autocomplete="off" list="gn-mps"' + dis + (mode === "mp" ? "" : " disabled")) + "</div>" +
+      VC.note(t.gAide, { ligne: "1.5" }) + boutons(op, "gn-ok", t.gEnregistrer, t);
+    var gen;
+    if (!cfg.ginan_enabled) { gen = VC.note(t.genEteint, { marge: "0" }); }
+    else if (!g) { gen = VC.note(t.genAucune, { marge: "0" }); }
+    else {
+      var st = g.stream || {}, stations = Array.isArray(g.stations) ? g.stations : [];
+      gen = VC.kv(t.generation, t.genStatut[g.status] || esc(g.status)) + (g.detail ? VC.kv("", esc(g.detail)) : "") +
+        VC.kv(t.donnees, n(stations.length, lg)) + VC.kv(t.genFlux(esc(cfg.ginan_mountpoint)), st.live ? t.enService(VR.moment(st.since, lg)) : st.last_seen ? t.vuIl(VC.ilya(st.last_seen, lg)) : t.jamaisVu) +
+        VC.kv(t.genFichiers, g.written_at ? VC.ilya(g.written_at, lg) : VC.ilya(null, lg)) + VC.kv(t.genControle, VC.ilya(g.updated_at, lg)) +
+        (stations.length ? '<div style="margin-top:12px">' + tableau(t.donneesCols, stations.map(function (x) {
+          return '<tr><td class="m">' + esc(x.id) + '</td><td class="m">' + esc(x.mountpoint) + '</td><td class="m">' + esc(x.antenna_type) + "</td></tr>";
+        }), 420) + "</div>" : "");
+    }
+    var mps = (d.ssr.sources || []).filter(function (x) { return x.kind === "ssr" && x.name !== "ginan"; }).map(function (x) { return x.mountpoint; });
+    return '<section class="p c7" id="gn-reglages">' + VR.tete("reglages", t.reglages) + form + '<datalist id="gn-mps">' + mps.map(function (m) { return '<option value="' + esc(m) + '">'; }).join("") + "</datalist></section>" +
+      '<section class="p c5">' + VR.tete("horloge", t.generation) + gen + "</section>";
+  }
+  function detailEcartees(lg, t, d) {
+    var g = d.ssr.ginan, sk = g && Array.isArray(g.skipped) ? g.skipped : [], b = basesActives(d) || [];
+    var lignes = sk.map(function (x) { return [x.mountpoint, x.reason]; }).concat(b.filter(function (x) { return !x.ginan_enabled; }).map(function (x) { return [x.mountpoint, t.cat.off[0]]; }));
+    if (!lignes.length) { return ""; }
+    return '<section class="p c12" id="gn-ecartees">' + VR.tete("base", t.ecarteesTitre, n(lignes.length, lg)) + (VR.tel() ? lignes.map(function (l) {
+      return VR.ligneTel('<a href="base.html#' + encodeURIComponent(l[0]) + '" style="color:var(--ink)">' + esc(l[0]) + "</a>", "", esc(l[1]));
+    }).join("") : tableau(t.ecarteesCols, lignes.map(function (l) {
+      return '<tr><td class="m"><a href="base.html#' + encodeURIComponent(l[0]) + '" style="color:var(--ink)">' + esc(l[0]) + '</a></td><td style="white-space:normal">' + esc(l[1]) + "</td></tr>";
+    }), 520)) + "</section>";
+  }
+  function pppBases(lg, t, d, op) {
+    var p = d.ppp, cfg = d.ssr.config || {};
+    if (!p) { return '<section class="p c12" id="ppp-bases">' + VR.tete("courbe", t.ppp) + VR.inconnu(lg, t.inconnu) + "</section>"; }
+    var st = p.settings || {}, dis = op ? "" : " disabled";
+    var designe = d.ssr.config ? !!cfg.ppp_mountpoint : null;
+    var form = '<div class="fg fg2">' + champ("pp-mp", t.pMp, cfg.ppp_mountpoint || "", ' maxlength="100" autocomplete="off" list="gn-mps"' + dis) +
+      champ("pp-itv", t.pItv, st.interval_s, ' type="number" min="1" max="60" step="any"' + dis) + champ("pp-log", t.pLog, st.log_interval_s, ' type="number" min="5" max="3600" step="any"' + dis) +
+      champ("pp-warn", t.pWarn, st.offset_warn_m, ' type="number" min="0.001" max="10" step="any"' + dis) + "</div>" +
+      coche("pp-ar", t.pAr, !!st.ar, !op) + coche("pp-atmo", t.pAtmo, !!st.atmo, !op) + coche("pp-iono", t.pIono, !!st.iono_constraint, !op) +
+      VC.note(t.pEffectif(esc(st.ssr_mountpoint), designe, !!st.combined_enabled)) + boutons(op, "pp-ok", t.pEnregistrer, t);
+    var bases = Array.isArray(p.bases) ? p.bases : [], warn = Number(st.offset_warn_m) || 0.05;
+    var statut = function (b) {
+      var s = b.status ? (t.pStatut[b.status] || esc(b.status)) : t.pStatut.aucun;
+      var k = b.status === "fixed" ? "ok" : b.status === "down" || b.status === "error" ? "err" : "warn";
+      return VR.point(k, s);
+    };
+    var fix = function (b) { return b.fixed === null || b.fixed === undefined ? "—" : (b.fixed ? t.fixee : t.flottante) + (typeof b.ratio === "number" ? " · ratio " + n(b.ratio, lg, 1) : ""); };
+    var liste = !bases.length ? VC.note(t.pVide, { marge: "14px 0 0" }) : VR.tel() ? bases.map(function (b) {
+      return VR.ligneTel(esc(b.mountpoint), statut(b), (b.has_reference ? off(b.de, lg) + " · " + off(b.dn, lg) + " · " + off(b.du, lg) : t.sansRef) + " · " + fix(b) + (b.detail ? " · " + esc(b.detail) : ""));
+    }).join("") : '<div style="margin-top:14px">' + tableau(t.pCols, bases.map(function (b) {
+      var ref = !!b.has_reference;
+      var e = function (k) { var v = b[k]; return '<td class="m"' + (ref && b.fixed && typeof v === "number" && Math.abs(v) > warn ? ' style="color:var(--errt)"' : "") + ">" + (ref ? off(v, lg) : "—") + "</td>"; };
+      return '<tr><td style="white-space:normal"><a class="m" href="base.html#' + encodeURIComponent(b.mountpoint) + '" style="color:var(--ink)">' + esc(b.mountpoint) + "</a><br>" + VR.petitMut(esc(b.identifier || "—") + " · " + esc(b.state || "—") + (ref ? "" : " · " + t.sansRef)) +
+        '</td><td style="white-space:normal">' + statut(b) + (b.detail ? "<br>" + esc(b.detail) : "") + (b.updated_at ? "<br>" + VR.petitMut(t.majIl(VC.ilya(b.updated_at, lg))) : "") + "</td>" + e("de") + e("dn") + e("du") +
+        '<td class="m">' + (typeof b.sigma_e === "number" ? off(b.sigma_e, lg) + " / " + off(b.sigma_n, lg) + " / " + off(b.sigma_u, lg) : "—") + '</td><td class="m">' + (typeof b.n_sat === "number" ? n(b.n_sat, lg) : "—") +
+        "</td><td>" + fix(b) + '</td><td class="m">' + esc(b.ssr_mountpoint || "—") + (typeof b.ssr_age_s === "number" ? "<br>" + t.age(n(b.ssr_age_s, lg)) : "") + "</td><td>" + VR.moment(b.since, lg) + "</td></tr>";
+    }), 1040) + "</div>";
+    var compte = {};
+    bases.forEach(function (b) { var k = b.status || "aucun"; compte[k] = (compte[k] || 0) + 1; });
+    var ordre = ["fixed", "float", "converging", "waiting", "connecting", "down", "error", "no_reference", "aucun"];
+    var droite = bases.length ? ordre.filter(function (k) { return compte[k]; }).map(function (k) { return t.pStatut[k] + " " + n(compte[k], lg); }).join(" · ") : n(0, lg);
+    return '<section class="p c12" id="ppp-bases">' + VR.tete("courbe", t.ppp, droite) + VC.note(t.pppP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + liste + "</section>";
+  }
+  function voisines(lg, t, d, op) {
+    var st = d.ppp && d.ppp.settings;
+    if (!st) { return ""; }
+    var dis = op ? "" : " disabled";
+    return '<section class="p c12" id="ppp-voisines">' + VR.tete("base", t.voisines) + VC.note(t.voisinesP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) +
+      '<div class="fg fg2">' + champ("pv-km", t.vKm, st.rtk_max_km, ' type="number" min="1" max="500" step="any"' + dis) + champ("pv-n", t.vN, st.rtk_neighbours, ' type="number" min="1" max="6" step="1"' + dis) + "</div>" +
+      boutons(op, "pv-ok", t.vEnregistrer, t) + "</section>";
+  }
+  function combinaison(lg, t, d, op) {
+    var s = d.ssr, c = s.state, cfg = s.config || {}, cons = s.consumers || {}, dis = op ? "" : " disabled";
+    var etatC;
+    if (!c) { etatC = VC.note(cfg.enabled ? t.cAucun : t.cEteinte, { marge: "0" }); }
+    else {
+      var k = t.cKpi, sats = Array.isArray(c.sats) ? c.sats : [];
+      etatC = VC.kv(t.combi, t.cStatut[c.status] || esc(c.status)) + (c.detail ? VC.kv("", esc(c.detail)) : "") + VC.kv(t.cDepuis, VR.moment(c.since, lg) + " · " + t.majIl(VC.ilya(c.updated_at, lg))) + VC.kv(k[0], n(c.n_sats, lg)) + VC.kv(k[1], n(c.n_providers, lg)) + VC.kv(k[2], n(c.n_eph, lg)) +
+        VC.kv(k[3], off(c.spread_orbit_m, lg)) + VC.kv(k[4], off(c.spread_clock_m, lg)) + VC.kv(k[5], n(c.messages_sent, lg)) + VC.kv(k[6], VR.octets(c.bytes_sent, lg)) +
+        VC.kv(k[7], c.iod_ssr === null || c.iod_ssr === undefined ? "—" : esc(String(c.iod_ssr))) + VC.kv(k[8], c.last_combined_at ? VC.ilya(c.last_combined_at, lg) : "—") +
+        (c.atmo && c.atmo.n_stations ? VC.note(t.cAtmo(n(c.atmo.n_stations, lg), n(c.atmo.vtec_tecu, lg, 1), n(c.atmo.sigma_tecu, lg, 2)) + "<br>" +
+          t.cGrad(n(c.atmo.grad_lat_tecu_deg, lg, 2), n(c.atmo.grad_lon_tecu_deg, lg, 2), n(typeof c.atmo.zwd_m === "number" ? c.atmo.zwd_m * 1000 : NaN, lg, 0), n(c.atmo.lat0, lg, 2), n(c.atmo.lon0, lg, 2)) +
+          (Array.isArray(c.atmo.stations) ? "<br>" + t.cAtmoBases(c.atmo.stations.map(esc).join(", ")) : "") +
+          (Array.isArray(c.atmo.station_bias) && c.atmo.station_bias.length ? "<br>" + t.cBiais(c.atmo.station_bias.map(function (x) { return esc(x.station) + " " + esc(x.sys) + " " + n(x.tecu, lg, 1) + " TECU"; }).join(" · ")) : ""))
+        : c.atmo ? VC.note(t.cAtmoVide(esc(c.atmo.detail || ""))) : "") +
+        (sats.length ? '<details style="margin-top:12px"><summary style="cursor:pointer;font-size:14px">' + t.cSats(n(sats.length, lg)) + '</summary><div style="margin-top:10px">' +
+          tableau(t.cSatsCols, sats.map(function (x) {
+            return '<tr><td class="m">' + esc(x.sat) + '</td><td class="m">' + n(x.n, lg) + '</td><td class="m">' + off(x.spread_orbit, lg) + '</td><td class="m">' + off(x.spread_clock, lg) +
+              '</td><td class="m">' + (x.iode === null || x.iode === undefined ? "—" : esc(String(x.iode))) + "</td></tr>";
+          }), 520) + "</div></details>" : "");
+    }
+    var noms = (s.sources || []).filter(function (x) { return x.kind === "ssr"; }).map(function (x) { return x.name; });
+    var pb = cfg.phase_bias_from || "";
+    if (pb && noms.indexOf(pb) < 0) { noms.push(pb); }
+    var form = coche("cs-en", t.cEn, !!cfg.enabled, !op) + '<div class="fg fg2">' + champ("cs-out", t.cOut, cfg.output_mountpoint, ' maxlength="100" autocomplete="off"' + dis) +
+      champ("cs-itv", t.cItv, cfg.update_interval_s, ' type="number" min="1" max="60" step="any"' + dis) + champ("cs-clk", t.cClk, cfg.max_clock_dev_m, ' type="number" min="0.01" max="10" step="any"' + dis) +
+      champ("cs-orb", t.cOrb, cfg.max_orbit_dev_m, ' type="number" min="0.01" max="10" step="any"' + dis) + champ("cs-min", t.cMin, cfg.min_providers, ' type="number" min="1" max="16" step="1"' + dis) +
+      '<div class="fd"><label for="cs-pb">' + t.cPb + '</label><select id="cs-pb"' + dis + '><option value="">' + t.cPbAucun + "</option>" + noms.map(function (x) {
+        return '<option value="' + esc(x) + '"' + (x === pb ? " selected" : "") + ">" + esc(x) + "</option>";
+      }).join("") + "</select></div>" + champ("cs-prov", t.cProv, cfg.provider_id, ' type="number" min="0" max="65535" step="1"' + dis) +
+      champ("cs-sol", t.cSol, cfg.solution_id, ' type="number" min="0" max="15" step="1"' + dis) + champ("cs-eph-mp", t.cEphMp, cfg.eph_mountpoint, ' maxlength="100" autocomplete="off"' + dis) + "</div>" +
+      coche("cs-eph", t.cEph, !!cfg.eph_enabled, !op) + VC.note(t.cConso(esc(cfg.output_mountpoint), n(Number(cons.sessions) || 0, lg), n(Number(cons.ppp_bases) || 0, lg))) + boutons(op, "cs-ok", t.cEnregistrer, t);
+    return '<section class="p c5" id="ssr-combinaison-etat">' + VR.tete("courbe", t.combi) + etatC + "</section>" +
+      '<section class="p c7" id="ssr-combinaison">' + VR.tete("reglages", t.combi) + VC.note(t.combiP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + "</section>";
+  }
+
+  Vigie.page({
+    onglet: "caster.html", sous: "ssr.html",
+    titre: { fr: "Calculs GNSS", en: "GNSS processing" },
+    intervalle: 10000,
+    eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
+    charger: function (api) {
+      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ppp"), VR.lire(api, "/api/v1/bases?limit=2000"),
+        VR.lire(api, "/api/v1/host/resources"), VR.lireVbs(api)]).then(function (r) {
+        return { me: r[0], ssr: r[1], ppp: r[2], bases: r[3] && Array.isArray(r[3].items) ? r[3].items : null, res: r[4], vbs: r[5] };
+      });
+    },
+    contenu: function (lg, d) {
+      var t = TXT[lg], op = VC.operateur(d.me);
+      var haut = VR.ph(t.titre, t.phrase, VR.bouton(t.notes, { icone: ICO_NOTES, attrs: ' id="gn-notes"' })) + (message ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
+      if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
+      var ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + pppBases(lg, t, d, op) + voisines(lg, t, d, op) + combinaison(lg, t, d, op);
+      return haut + '<div class="g">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) + publie(lg, t, d) + ecartees(lg, t, d) + pride(t) + "</div>" +
+        '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>";
+    },
+    brancher: function (main, d, o) {
+      VR.suivre(o);
+      VR.brancherReessayer(main, o);
+      var lg = o.langue(), t = TXT[lg], m = t.msg;
+      var $ = function (id) { return main.ownerDocument.getElementById(id); };
+      var dire = function (sorte, texte) { message = { sorte: sorte, texte: texte }; o.rendre(); };
+      var echec = function (bt) { return function (e) { if (bt) { bt.disabled = false; } dire("err", m.echec + VR.raison(e, lg)); }; };
+      var envoyer = function (bt, chemin, corps, texte) {
+        bt.disabled = true;
+        return o.api(chemin, { methode: "PATCH", corps: corps }).then(function (r) {
+          message = { sorte: r && r.caster_warning ? "warn" : "ok", texte: r && r.caster_warning ? r.caster_warning : texte }; orbChoix = null; o.rafraichir();
+        }, echec(bt));
+      };
+      var b = $("gn-notes");
+      if (b) { b.addEventListener("click", function () { location.assign(t.aide); }); }
+      // Ancres des onglets sans page propre (PPP des bases, contrôle par les voisines) : la page est déjà là.
+      main.querySelectorAll('nav a[href^="ginan.html#"]').forEach(function (a) {
+        a.addEventListener("click", function (ev) {
+          var c = $(a.getAttribute("href").split("#")[1]);
+          if (c) { ev.preventDefault(); history.replaceState(null, "", a.getAttribute("href")); c.scrollIntoView({ block: "start" }); }
+        });
+      });
+      // Adresse avec ancre (#ppp-bases, #ppp-voisines) : placée une fois, au premier affichage.
+      if (location.hash && !place) { var cible = $(location.hash.slice(1)); if (cible) { place = true; setTimeout(function () { cible.scrollIntoView({ block: "start" }); }, 0); } }
+      b = $("gn-voir");
+      if (b) { b.addEventListener("click", function () { var c = $("gn-ecartees"); if (c) { c.scrollIntoView({ block: "start" }); var a = c.querySelector("a"); if (a) { a.focus(); } } }); }
+      if (!d.ssr) { return; }
+      var src = VC.sourceGinan(d.ssr);
+      b = $("gn-meler");
+      if (b && src) {
+        var bm = b;
+        bm.addEventListener("click", function () {
+          if (!VR.confirmer(t.melerQ)) { return; }
+          envoyer(bm, "/api/v1/ssr/sources/" + encodeURIComponent(src.id), { weight: 1 }, m.melee);
+        });
+      }
+      // Orbites de départ : éphémérides seules ou sortie combinée, enregistrées aussitôt (après
+      // confirmation) ; « un autre flux SSR » se choisit dans les réglages de Ginan (partie ajoutée).
+      main.querySelectorAll('input[name="orb"]').forEach(function (r) {
+        r.addEventListener("change", function () {
+          var v = r.value;
+          if (v === "mp") { orbChoix = "mp"; o.rendre(); var c = $("gn-orb-mp"); if (c) { c.scrollIntoView({ block: "center" }); c.focus(); } message = null; return; }
+          if (!VR.confirmer(t.orbQ[v])) { o.rendre(); return; }
+          orbChoix = v;
+          o.api("/api/v1/ssr", { methode: "PATCH", corps: { ginan_orbit_mountpoint: v === "none" ? "" : null } }).then(function () {
+            message = { sorte: "ok", texte: m.orb }; orbChoix = null; o.rafraichir();
+          }, function (e) { orbChoix = null; dire("err", m.echec + VR.raison(e, lg)); });
+        });
+      });
+      var val = function (id) { var e = $(id); return e ? e.value.trim() : ""; };
+      var num = function (id) { var v = val(id); return v === "" ? NaN : Number(v); };
+      var coche = function (id) { var e = $(id); return !!(e && e.checked); };
+      b = $("gn-ok");
+      if (b) {
+        var bg = b;
+        bg.addEventListener("click", function () {
+          var mp = val("gn-mp"), mode = orbChoix || VC.modeOrbites(d.ssr.config), orb = mode === "none" ? "" : mode === "combined" ? null : val("gn-orb-mp");
+          if (!VC.MP_RE.test(mp) || (mode === "mp" && !VC.MP_RE.test(orb))) { dire("warn", m.mp); return; }
+          envoyer(bg, "/api/v1/ssr", { ginan_enabled: coche("gn-en"), ginan_mountpoint: mp, ginan_orbit_mountpoint: orb }, m.ginan);
+        });
+      }
+      b = $("pp-ok");
+      if (b) {
+        var bp = b;
+        bp.addEventListener("click", function () {
+          var mp = val("pp-mp"), itv = num("pp-itv"), log = num("pp-log"), warn = num("pp-warn");
+          if (mp && !VC.MP_RE.test(mp)) { dire("warn", m.mp); return; }
+          if (!(itv >= 1 && itv <= 60)) { dire("warn", m.itv); return; }
+          if (!(log >= 5 && log <= 3600)) { dire("warn", m.log); return; }
+          if (!(warn >= 0.001 && warn <= 10)) { dire("warn", m.warn); return; }
+          envoyer(bp, "/api/v1/ppp", { ppp_mountpoint: mp, ppp_interval_s: itv, ppp_log_interval_s: log, ppp_offset_warn_m: warn, ppp_ar: coche("pp-ar"), atmo_enabled: coche("pp-atmo"),
+            ppp_iono_constraint: coche("pp-iono") }, m.ppp);
+        });
+      }
+      b = $("pv-ok");
+      if (b) {
+        var bv = b;
+        bv.addEventListener("click", function () {
+          var km = num("pv-km"), nb = num("pv-n");
+          if (!(km >= 1 && km <= 500)) { dire("warn", m.km); return; }
+          if (!(Number.isInteger(nb) && nb >= 1 && nb <= 6)) { dire("warn", m.n); return; }
+          envoyer(bv, "/api/v1/ppp", { rtk_max_km: km, rtk_neighbours: nb }, m.ppp);
+        });
+      }
+      b = $("cs-ok");
+      if (b) {
+        var bc = b;
+        bc.addEventListener("click", function () {
+          var out = val("cs-out"), itv = num("cs-itv"), clk = num("cs-clk"), orb = num("cs-orb"), minp = num("cs-min"), prov = num("cs-prov"), sol = num("cs-sol"), eph = val("cs-eph-mp");
+          if (!VC.MP_RE.test(out) || !VC.MP_RE.test(eph)) { dire("warn", m.mp); return; }
+          if (!(itv >= 1 && itv <= 60)) { dire("warn", m.itv); return; }
+          if (!(clk >= 0.01 && clk <= 10) || !(orb >= 0.01 && orb <= 10)) { dire("warn", m.tol); return; }
+          if (!(Number.isInteger(minp) && minp >= 1 && minp <= 16)) { dire("warn", m.min); return; }
+          if (!(Number.isInteger(prov) && prov >= 0 && prov <= 65535) || !(Number.isInteger(sol) && sol >= 0 && sol <= 15)) { dire("warn", m.ids); return; }
+          envoyer(bc, "/api/v1/ssr", { enabled: coche("cs-en"), output_mountpoint: out, update_interval_s: itv, max_clock_dev_m: clk, max_orbit_dev_m: orb, min_providers: minp,
+            phase_bias_from: val("cs-pb"), provider_id: prov, solution_id: sol, eph_enabled: coche("cs-eph"), eph_mountpoint: eph }, m.ssr);
+        });
+      }
+    }
+  });
+})();

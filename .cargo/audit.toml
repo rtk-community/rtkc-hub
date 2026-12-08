@@ -1,0 +1,17 @@
+# Mêmes avis que deny.toml. cargo audit ne lit pas deny.toml.
+[advisories]
+ignore = [
+    # crypto-bigint 0.5.5 via p256 et age. Correctif 0.7.6 hors de portée. À un agent.
+    "RUSTSEC-2026-0387",
+    # Entrées fantômes du verrou : sqlx-sqlite (libsqlite3-sys 0.30.1) et sqlx-mysql
+    # (rsa) via sqlx-macros-core, jamais compilées. cargo tree -i ne donne rien.
+    # cargo deny couvre le graphe réel.
+    "RUSTSEC-2026-0459",
+    "RUSTSEC-2023-0071",
+    # Non maintenus, sans faille connue dans ces avis.
+    "RUSTSEC-2026-0374",
+    "RUSTSEC-2024-0436",
+    "RUSTSEC-2025-0134",
+    # curve25519-dalek 4.1.3 via x25519-dalek : moteur AVX-512 seulement (nightly), voir deny.toml.
+    "RUSTSEC-2026-0620",
+]

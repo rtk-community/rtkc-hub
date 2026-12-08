@@ -1,0 +1,1992 @@
+{
+ "description": "Création d'invitations de stations (api/invitations.rs : create, validate, digest) : Body<Batch> en deny_unknown_fields avec Vec<Entry> (DateTime<Utc> lu comme chrono), contrôles du lot, empreinte canonique (rejeu, conflit), verrou consultatif, doublon en base.",
+ "routes": [
+  "POST /api/v1/station-invitations"
+ ],
+ "json_masques": [
+  "expires_at",
+  "created_at"
+ ],
+ "attente_s": 12,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network) VALUES ('MP1', 'local', 'active', '', 'FRA', ''), ('MP2', 'local', 'active', '', 'FRA', ''), ('é ü', 'local', 'validation', '', 'FRA', ''), ('MP9', 'local', 'active', '', 'FRA', '');"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "opérateur refusé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "sans corps",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   },
+   "corps": "",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "entries absent",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "champ inconnu du lot",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [],
+    "x": 1
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "champ inconnu d'une entrée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}",
+      "x": 1
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "entrée sans expires_at",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ]
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "expires_at illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-2",
+      "station_id": "st_2",
+      "mountpoint": "MP2",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "demain"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "expires_at entier",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": 5
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "scopes pas une liste",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": "status:read",
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "entrée pas un objet",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [
+     5
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "entrée en liste",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot1",
+    "entries": [
+     [
+      "inv-9",
+      "st_9",
+      "MP9",
+      "0000000000000000000000000000000000000000000000000000000000000009",
+      [
+       "status:read"
+      ],
+      "${MAINTENANT_FIGE_PLUS_1J}"
+     ]
+    ]
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "lot vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": []
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "identifiant de lot invalide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot 2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "identifiant de lot trop long",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "plus de 100 entrées",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-0",
+      "station_id": "st_0",
+      "mountpoint": "MP0",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-2",
+      "station_id": "st_2",
+      "mountpoint": "MP2",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-3",
+      "station_id": "st_3",
+      "mountpoint": "MP3",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-4",
+      "station_id": "st_4",
+      "mountpoint": "MP4",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000004",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-5",
+      "station_id": "st_5",
+      "mountpoint": "MP5",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000005",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-6",
+      "station_id": "st_6",
+      "mountpoint": "MP6",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000006",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-7",
+      "station_id": "st_7",
+      "mountpoint": "MP7",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-8",
+      "station_id": "st_8",
+      "mountpoint": "MP8",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-9",
+      "station_id": "st_9",
+      "mountpoint": "MP9",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-10",
+      "station_id": "st_10",
+      "mountpoint": "MP10",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000000a",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-11",
+      "station_id": "st_11",
+      "mountpoint": "MP11",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-12",
+      "station_id": "st_12",
+      "mountpoint": "MP12",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000000c",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-13",
+      "station_id": "st_13",
+      "mountpoint": "MP13",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000000d",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-14",
+      "station_id": "st_14",
+      "mountpoint": "MP14",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000000e",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-15",
+      "station_id": "st_15",
+      "mountpoint": "MP15",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000000f",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-16",
+      "station_id": "st_16",
+      "mountpoint": "MP16",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000010",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-17",
+      "station_id": "st_17",
+      "mountpoint": "MP17",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-18",
+      "station_id": "st_18",
+      "mountpoint": "MP18",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000012",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-19",
+      "station_id": "st_19",
+      "mountpoint": "MP19",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000013",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-20",
+      "station_id": "st_20",
+      "mountpoint": "MP20",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000014",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-21",
+      "station_id": "st_21",
+      "mountpoint": "MP21",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-22",
+      "station_id": "st_22",
+      "mountpoint": "MP22",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000016",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-23",
+      "station_id": "st_23",
+      "mountpoint": "MP23",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000017",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-24",
+      "station_id": "st_24",
+      "mountpoint": "MP24",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-25",
+      "station_id": "st_25",
+      "mountpoint": "MP25",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000019",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-26",
+      "station_id": "st_26",
+      "mountpoint": "MP26",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000001a",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-27",
+      "station_id": "st_27",
+      "mountpoint": "MP27",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000001b",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-28",
+      "station_id": "st_28",
+      "mountpoint": "MP28",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000001c",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-29",
+      "station_id": "st_29",
+      "mountpoint": "MP29",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000001d",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-30",
+      "station_id": "st_30",
+      "mountpoint": "MP30",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000001e",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-31",
+      "station_id": "st_31",
+      "mountpoint": "MP31",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000001f",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-32",
+      "station_id": "st_32",
+      "mountpoint": "MP32",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000020",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-33",
+      "station_id": "st_33",
+      "mountpoint": "MP33",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000021",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-34",
+      "station_id": "st_34",
+      "mountpoint": "MP34",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000022",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-35",
+      "station_id": "st_35",
+      "mountpoint": "MP35",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000023",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-36",
+      "station_id": "st_36",
+      "mountpoint": "MP36",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000024",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-37",
+      "station_id": "st_37",
+      "mountpoint": "MP37",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000025",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-38",
+      "station_id": "st_38",
+      "mountpoint": "MP38",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000026",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-39",
+      "station_id": "st_39",
+      "mountpoint": "MP39",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000027",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-40",
+      "station_id": "st_40",
+      "mountpoint": "MP40",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000028",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-41",
+      "station_id": "st_41",
+      "mountpoint": "MP41",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000029",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-42",
+      "station_id": "st_42",
+      "mountpoint": "MP42",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-43",
+      "station_id": "st_43",
+      "mountpoint": "MP43",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000002b",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-44",
+      "station_id": "st_44",
+      "mountpoint": "MP44",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000002c",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-45",
+      "station_id": "st_45",
+      "mountpoint": "MP45",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000002d",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-46",
+      "station_id": "st_46",
+      "mountpoint": "MP46",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000002e",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-47",
+      "station_id": "st_47",
+      "mountpoint": "MP47",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000002f",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-48",
+      "station_id": "st_48",
+      "mountpoint": "MP48",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000030",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-49",
+      "station_id": "st_49",
+      "mountpoint": "MP49",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000031",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-50",
+      "station_id": "st_50",
+      "mountpoint": "MP50",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000032",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-51",
+      "station_id": "st_51",
+      "mountpoint": "MP51",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000033",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-52",
+      "station_id": "st_52",
+      "mountpoint": "MP52",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000034",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-53",
+      "station_id": "st_53",
+      "mountpoint": "MP53",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000035",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-54",
+      "station_id": "st_54",
+      "mountpoint": "MP54",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000036",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-55",
+      "station_id": "st_55",
+      "mountpoint": "MP55",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000037",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-56",
+      "station_id": "st_56",
+      "mountpoint": "MP56",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000038",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-57",
+      "station_id": "st_57",
+      "mountpoint": "MP57",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000039",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-58",
+      "station_id": "st_58",
+      "mountpoint": "MP58",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000003a",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-59",
+      "station_id": "st_59",
+      "mountpoint": "MP59",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000003b",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-60",
+      "station_id": "st_60",
+      "mountpoint": "MP60",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000003c",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-61",
+      "station_id": "st_61",
+      "mountpoint": "MP61",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000003d",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-62",
+      "station_id": "st_62",
+      "mountpoint": "MP62",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000003e",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-63",
+      "station_id": "st_63",
+      "mountpoint": "MP63",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000003f",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-64",
+      "station_id": "st_64",
+      "mountpoint": "MP64",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000040",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-65",
+      "station_id": "st_65",
+      "mountpoint": "MP65",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000041",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-66",
+      "station_id": "st_66",
+      "mountpoint": "MP66",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000042",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-67",
+      "station_id": "st_67",
+      "mountpoint": "MP67",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000043",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-68",
+      "station_id": "st_68",
+      "mountpoint": "MP68",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000044",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-69",
+      "station_id": "st_69",
+      "mountpoint": "MP69",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000045",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-70",
+      "station_id": "st_70",
+      "mountpoint": "MP70",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000046",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-71",
+      "station_id": "st_71",
+      "mountpoint": "MP71",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000047",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-72",
+      "station_id": "st_72",
+      "mountpoint": "MP72",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000048",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-73",
+      "station_id": "st_73",
+      "mountpoint": "MP73",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000049",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-74",
+      "station_id": "st_74",
+      "mountpoint": "MP74",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000004a",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-75",
+      "station_id": "st_75",
+      "mountpoint": "MP75",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000004b",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-76",
+      "station_id": "st_76",
+      "mountpoint": "MP76",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000004c",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-77",
+      "station_id": "st_77",
+      "mountpoint": "MP77",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000004d",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-78",
+      "station_id": "st_78",
+      "mountpoint": "MP78",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000004e",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-79",
+      "station_id": "st_79",
+      "mountpoint": "MP79",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000004f",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-80",
+      "station_id": "st_80",
+      "mountpoint": "MP80",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000050",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-81",
+      "station_id": "st_81",
+      "mountpoint": "MP81",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000051",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-82",
+      "station_id": "st_82",
+      "mountpoint": "MP82",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000052",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-83",
+      "station_id": "st_83",
+      "mountpoint": "MP83",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000053",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-84",
+      "station_id": "st_84",
+      "mountpoint": "MP84",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000054",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-85",
+      "station_id": "st_85",
+      "mountpoint": "MP85",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-86",
+      "station_id": "st_86",
+      "mountpoint": "MP86",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000056",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-87",
+      "station_id": "st_87",
+      "mountpoint": "MP87",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000057",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-88",
+      "station_id": "st_88",
+      "mountpoint": "MP88",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000058",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-89",
+      "station_id": "st_89",
+      "mountpoint": "MP89",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000059",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-90",
+      "station_id": "st_90",
+      "mountpoint": "MP90",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000005a",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-91",
+      "station_id": "st_91",
+      "mountpoint": "MP91",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000005b",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-92",
+      "station_id": "st_92",
+      "mountpoint": "MP92",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000005c",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-93",
+      "station_id": "st_93",
+      "mountpoint": "MP93",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000005d",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-94",
+      "station_id": "st_94",
+      "mountpoint": "MP94",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000005e",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-95",
+      "station_id": "st_95",
+      "mountpoint": "MP95",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000005f",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-96",
+      "station_id": "st_96",
+      "mountpoint": "MP96",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000060",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-97",
+      "station_id": "st_97",
+      "mountpoint": "MP97",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000061",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-98",
+      "station_id": "st_98",
+      "mountpoint": "MP98",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000062",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-99",
+      "station_id": "st_99",
+      "mountpoint": "MP99",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000063",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-100",
+      "station_id": "st_100",
+      "mountpoint": "MP100",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000064",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "identifiant d'entrée invalide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "a/b",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "deux fois la même entrée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-1",
+      "station_id": "st_2",
+      "mountpoint": "MP2",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "deux fois la même station",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-2",
+      "station_id": "st_1",
+      "mountpoint": "MP2",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "deux fois le même secret",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-2",
+      "station_id": "st_2",
+      "mountpoint": "MP2",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "mountpoint vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "mountpoint trop long",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "secret en majuscules",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "secret court",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "portées vides",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "portée inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "admin"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "portée en double",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "status:read"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "échéance passée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "2020-01-01T00:00:00Z"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "échéance au-delà de 7 jours",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot2",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_PLUS_8J}"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "nominal (trois entrées, décalage horaire)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot-A_1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-2",
+      "station_id": "st_2",
+      "mountpoint": "MP2",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+      "scopes": [
+       "receiver:update",
+       "status:read",
+       "telemetry:write",
+       "reference:declare",
+       "metadata:write",
+       "operations:read"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-3",
+      "station_id": "st_3",
+      "mountpoint": "é ü",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "rejeu identique",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot-A_1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-2",
+      "station_id": "st_2",
+      "mountpoint": "MP2",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+      "scopes": [
+       "receiver:update",
+       "status:read",
+       "telemetry:write",
+       "reference:declare",
+       "metadata:write",
+       "operations:read"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     },
+     {
+      "id": "inv-3",
+      "station_id": "st_3",
+      "mountpoint": "é ü",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "même lot, autre contenu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot-A_1",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_1",
+      "mountpoint": "MP1",
+      "secret_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 409
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "entrée déjà dans un autre lot",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "id": "lot-B",
+    "entries": [
+     {
+      "id": "inv-1",
+      "station_id": "st_x",
+      "mountpoint": "MP1",
+      "secret_sha256": "000000000000000000000000000000000000000000000000000000000000004d",
+      "scopes": [
+       "status:read",
+       "telemetry:write"
+      ],
+      "expires_at": "${MAINTENANT_FIGE_PLUS_1J}"
+     }
+    ]
+   },
+   "statut": 409
+  },
+  {
+   "chemin": "/api/v1/station-invitations",
+   "nom": "liste",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200
+  }
+ ]
+}

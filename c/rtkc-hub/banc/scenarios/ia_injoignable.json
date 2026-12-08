@@ -1,0 +1,114 @@
+{
+ "description": "« Demander à l’assistant IA » sans serveur joignable (ANTHROPIC_API_URL vers un port fermé, commun aux deux hubs) et sans clé : erreur d'envoi de reqwest journalisée, refus « aucune clé ».",
+ "routes": [
+  "POST /api/v1/ai/ask"
+ ],
+ "env": {
+  "ANTHROPIC_API_KEY": "cle-de-banc-factice",
+  "ANTHROPIC_API_URL": "HTTP://127.0.0.1:{port_ferme}//"
+ },
+ "json_masques": [
+  "created_at"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "DELETE FROM error_reports;"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "serveur injoignable",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "Le serveur répond-il ?"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/requests",
+   "nom": "journal",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  }
+ ],
+ "_env": "{port_ferme} : port fermé commun aux deux hubs (même message d'erreur des deux côtés).",
+ "caster": {
+  "mem": {
+   "heap": 1
+  },
+  "net": {}
+ },
+ "_caster": "faux caster : aucune erreur de connexion au caster dans le journal du hub (error_reports, table de fond dont les textes d'erreur de reqwest ne sont pas reproduits), qui entre dans le résumé envoyé à un agent ; le journal est aussi vidé avant les demandes."
+}

@@ -1,0 +1,744 @@
+{
+ "page": "rovers.html",
+ "maquette": "rovers.html",
+ "telephone": "telephone-rovers.html",
+ "api": {
+  "/api/v1/me": {
+   "username": "Camille",
+   "role": "admin"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "active": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/rovers": [
+   {
+    "session_id": 1001,
+    "caster_id": 5001,
+    "requested": "VBS (virtuel)",
+    "served": "VBS (virtuel)",
+    "ip": "198.51.100.10",
+    "user_agent": "avion-fgxk",
+    "started_at": "2026-12-06T08:10:00+00:00",
+    "duration_s": 4000,
+    "sent_bytes": 1200000,
+    "distance_km": null,
+    "lat": 47.402,
+    "lon": 1.598,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 5,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 50.56,
+    "ttff_s": 35,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1002,
+    "caster_id": 5002,
+    "requested": "QVNT",
+    "served": "QVNT",
+    "ip": "198.51.100.11",
+    "user_agent": "helico-sam",
+    "started_at": "2026-12-06T08:11:00+00:00",
+    "duration_s": 4060,
+    "sent_bytes": 1200000,
+    "distance_km": 18,
+    "lat": 48.201,
+    "lon": -2.402,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 4,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 38.89,
+    "ttff_s": 40,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1003,
+    "caster_id": 5003,
+    "requested": "MOUL",
+    "served": "MOUL",
+    "ip": "198.51.100.12",
+    "user_agent": "voiture-14",
+    "started_at": "2026-12-06T08:12:00+00:00",
+    "duration_s": 4120,
+    "sent_bytes": 1200000,
+    "distance_km": 12,
+    "lat": 50.297,
+    "lon": 2.781,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 4,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 25.56,
+    "ttff_s": 38,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1004,
+    "caster_id": 5004,
+    "requested": "VBS (virtuel)",
+    "served": "VBS (virtuel)",
+    "ip": "198.51.100.13",
+    "user_agent": "drone-mapa",
+    "started_at": "2026-12-06T08:13:00+00:00",
+    "duration_s": 4180,
+    "sent_bytes": 1200000,
+    "distance_km": null,
+    "lat": 49.104,
+    "lon": 0.012,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 4,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 10.0,
+    "ttff_s": 42,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1005,
+    "caster_id": 5005,
+    "requested": "CTRG",
+    "served": "PRDV",
+    "ip": "198.51.100.14",
+    "user_agent": "bateau-02",
+    "started_at": "2026-12-06T08:14:00+00:00",
+    "duration_s": 4240,
+    "sent_bytes": 1200000,
+    "distance_km": 34,
+    "lat": 46.004,
+    "lon": -2.503,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 5,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 5.0,
+    "ttff_s": 55,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1006,
+    "caster_id": 5006,
+    "requested": "VBS (virtuel)",
+    "served": "VBS (virtuel)",
+    "ip": "198.51.100.15",
+    "user_agent": "tracteur-07",
+    "started_at": "2026-12-06T08:15:00+00:00",
+    "duration_s": 4300,
+    "sent_bytes": 1200000,
+    "distance_km": null,
+    "lat": 47.301,
+    "lon": -0.802,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 4,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 2.61,
+    "ttff_s": 44,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1007,
+    "caster_id": 5007,
+    "requested": "BXLW",
+    "served": "BXLW",
+    "ip": "198.51.100.16",
+    "user_agent": "niveleuse-3",
+    "started_at": "2026-12-06T08:16:00+00:00",
+    "duration_s": 4360,
+    "sent_bytes": 1200000,
+    "distance_km": 5,
+    "lat": 50.402,
+    "lon": 4.903,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 4,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 1.69,
+    "ttff_s": 42,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1008,
+    "caster_id": 5008,
+    "requested": "QVNT",
+    "served": "QVNT",
+    "ip": "198.51.100.17",
+    "user_agent": "rover-0412",
+    "started_at": "2026-12-06T08:17:00+00:00",
+    "duration_s": 4420,
+    "sent_bytes": 1200000,
+    "distance_km": 4,
+    "lat": 48.003,
+    "lon": -3.001,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 4,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 1.17,
+    "ttff_s": 41,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1009,
+    "caster_id": 5009,
+    "requested": "RCHG",
+    "served": "RCHG",
+    "ip": "198.51.100.18",
+    "user_agent": "geometre-21",
+    "started_at": "2026-12-06T08:18:00+00:00",
+    "duration_s": 4480,
+    "sent_bytes": 1200000,
+    "distance_km": 3,
+    "lat": 43.601,
+    "lon": 1.402,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 4,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 0.0,
+    "ttff_s": 50,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1010,
+    "caster_id": 5010,
+    "requested": "CHPL",
+    "served": "CHPL",
+    "ip": "198.51.100.19",
+    "user_agent": "piquet-03",
+    "started_at": "2026-12-06T08:19:00+00:00",
+    "duration_s": 4540,
+    "sent_bytes": 1200000,
+    "distance_km": 2,
+    "lat": 48.602,
+    "lon": 6.199,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 4,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": 0.0,
+    "ttff_s": 47,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   },
+   {
+    "session_id": 1011,
+    "caster_id": 5011,
+    "requested": "SABL",
+    "served": "SABL",
+    "ip": "198.51.100.20",
+    "user_agent": "rover-0791",
+    "started_at": "2026-12-06T08:20:00+00:00",
+    "duration_s": 4600,
+    "sent_bytes": 1200000,
+    "distance_km": null,
+    "lat": null,
+    "lon": null,
+    "class": "mobile",
+    "confidence": 0.8,
+    "dominant_class": "mobile",
+    "software": null,
+    "quality": 1,
+    "nsats": 18,
+    "hdop": 0.8,
+    "diff_age": 1.0,
+    "speed_ms": null,
+    "ttff_s": null,
+    "gga_count": 400,
+    "gga_bad_count": 0,
+    "fix_losses": 0,
+    "fix_pct": 93.7,
+    "flags": []
+   }
+  ],
+  "/api/v1/rovers/motion": {
+   "enabled": true,
+   "default_enabled": false,
+   "rules_origin": "reglage",
+   "geo": true,
+   "agl_enabled": true,
+   "rovers": [
+    {
+     "session_id": 1001,
+     "served": "VBS (virtuel)",
+     "speed_kmh": 182,
+     "heading_deg": 245,
+     "alt_m": 612,
+     "agl_m": 480,
+     "agl_ground_m": 132,
+     "agl_reason": null,
+     "medium": "air",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "aviation",
+     "kind_label": "Aviation",
+     "kind_rule": null,
+     "sea": null
+    },
+    {
+     "session_id": 1002,
+     "served": "QVNT",
+     "speed_kmh": 140,
+     "heading_deg": 80,
+     "alt_m": 350,
+     "agl_m": 310,
+     "agl_ground_m": 40,
+     "agl_reason": null,
+     "medium": "air",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "aviation",
+     "kind_label": "Aviation",
+     "kind_rule": 1,
+     "sea": null
+    },
+    {
+     "session_id": 1003,
+     "served": "MOUL",
+     "speed_kmh": 92,
+     "heading_deg": 190,
+     "alt_m": 71,
+     "agl_m": 1,
+     "agl_ground_m": 70,
+     "agl_reason": null,
+     "medium": "terre",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "voiture",
+     "kind_label": "Voiture, camion",
+     "kind_rule": 1,
+     "sea": null
+    },
+    {
+     "session_id": 1004,
+     "served": "VBS (virtuel)",
+     "speed_kmh": 36,
+     "heading_deg": 10,
+     "alt_m": 168,
+     "agl_m": 120,
+     "agl_ground_m": 48,
+     "agl_reason": null,
+     "medium": "air",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "drone",
+     "kind_label": "Drone",
+     "kind_rule": null,
+     "sea": null
+    },
+    {
+     "session_id": 1005,
+     "served": "PRDV",
+     "speed_kmh": 18,
+     "heading_deg": 300,
+     "alt_m": 0,
+     "agl_m": null,
+     "agl_ground_m": null,
+     "agl_reason": "sans_position",
+     "medium": "mer",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "bateau",
+     "kind_label": "Bateau",
+     "kind_rule": null,
+     "sea": {
+      "name": "Atlantique",
+      "name_en": "Atlantic"
+     }
+    },
+    {
+     "session_id": 1006,
+     "served": "VBS (virtuel)",
+     "speed_kmh": 9.4,
+     "heading_deg": 92,
+     "alt_m": 48,
+     "agl_m": 2,
+     "agl_ground_m": 46,
+     "agl_reason": null,
+     "medium": "terre",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "agricole",
+     "kind_label": "Engin agricole",
+     "kind_rule": null,
+     "sea": null
+    },
+    {
+     "session_id": 1007,
+     "served": "BXLW",
+     "speed_kmh": 6.1,
+     "heading_deg": null,
+     "alt_m": 210,
+     "agl_m": 2,
+     "agl_ground_m": 208,
+     "agl_reason": null,
+     "medium": "terre",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "travaux_publics",
+     "kind_label": "Travaux publics",
+     "kind_rule": 1,
+     "sea": null
+    },
+    {
+     "session_id": 1008,
+     "served": "QVNT",
+     "speed_kmh": 4.2,
+     "heading_deg": null,
+     "alt_m": 37,
+     "agl_m": 1,
+     "agl_ground_m": 36,
+     "agl_reason": null,
+     "medium": "terre",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "a_pied",
+     "kind_label": "À pied",
+     "kind_rule": 1,
+     "sea": null
+    },
+    {
+     "session_id": 1009,
+     "served": "RCHG",
+     "speed_kmh": 0,
+     "heading_deg": null,
+     "alt_m": 1240,
+     "agl_m": 2,
+     "agl_ground_m": 1238,
+     "agl_reason": null,
+     "medium": "terre",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "geometre",
+     "kind_label": "Géomètre",
+     "kind_rule": null,
+     "sea": null
+    },
+    {
+     "session_id": 1010,
+     "served": "CHPL",
+     "speed_kmh": 0,
+     "heading_deg": null,
+     "alt_m": 312,
+     "agl_m": 1,
+     "agl_ground_m": 311,
+     "agl_reason": null,
+     "medium": "terre",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "position_fixe",
+     "kind_label": "Position fixe",
+     "kind_rule": 1,
+     "sea": null
+    },
+    {
+     "session_id": 1011,
+     "served": "SABL",
+     "speed_kmh": null,
+     "heading_deg": null,
+     "alt_m": null,
+     "agl_m": null,
+     "agl_ground_m": null,
+     "agl_reason": "sans_position",
+     "medium": "inconnu",
+     "medium_source": "geo",
+     "medium_margin_km": null,
+     "kind": "inconnu",
+     "kind_label": "Inconnu",
+     "kind_rule": null,
+     "sea": null
+    }
+   ]
+  },
+  "/api/v1/rovers/kinds/rules": {
+   "origin": "reglage",
+   "rules": [
+    {
+     "kind": "bateau",
+     "label": "Bateau",
+     "when": {
+      "medium": [
+       "mer"
+      ]
+     }
+    },
+    {
+     "kind": "aviation",
+     "label": "Aviation",
+     "when": {
+      "speed_min_kmh": 80,
+      "medium": [
+       "inconnu"
+      ]
+     }
+    },
+    {
+     "kind": "drone",
+     "label": "Drone",
+     "when": {
+      "class": [
+       "drone"
+      ]
+     }
+    },
+    {
+     "kind": "voiture",
+     "label": "Voiture, camion",
+     "when": {
+      "class": [
+       "vehicule"
+      ],
+      "medium": [
+       "terre",
+       "inconnu"
+      ]
+     }
+    },
+    {
+     "kind": "agricole",
+     "label": "Engin agricole",
+     "when": {
+      "dominant_class": [
+       "agricole"
+      ]
+     }
+    },
+    {
+     "kind": "a_pied",
+     "label": "À pied",
+     "when": {
+      "class": [
+       "pieton"
+      ]
+     }
+    },
+    {
+     "kind": "geometre",
+     "label": "Géomètre",
+     "when": {
+      "class": [
+       "statique"
+      ],
+      "quality": [
+       4,
+       5
+      ]
+     }
+    },
+    {
+     "kind": "position_fixe",
+     "label": "Position fixe",
+     "when": {
+      "class": [
+       "position_fixe"
+      ]
+     }
+    }
+   ],
+   "default_rules": [
+    {
+     "kind": "bateau",
+     "label": "Bateau",
+     "when": {
+      "medium": [
+       "mer"
+      ]
+     }
+    },
+    {
+     "kind": "aviation",
+     "label": "Aviation",
+     "when": {
+      "speed_min_kmh": 80,
+      "medium": [
+       "inconnu"
+      ]
+     }
+    },
+    {
+     "kind": "drone",
+     "label": "Drone",
+     "when": {
+      "class": [
+       "drone"
+      ]
+     }
+    },
+    {
+     "kind": "voiture",
+     "label": "Voiture, camion",
+     "when": {
+      "class": [
+       "vehicule"
+      ],
+      "medium": [
+       "terre",
+       "inconnu"
+      ]
+     }
+    },
+    {
+     "kind": "agricole",
+     "label": "Engin agricole",
+     "when": {
+      "dominant_class": [
+       "agricole"
+      ]
+     }
+    },
+    {
+     "kind": "a_pied",
+     "label": "À pied",
+     "when": {
+      "class": [
+       "pieton"
+      ]
+     }
+    },
+    {
+     "kind": "geometre",
+     "label": "Géomètre",
+     "when": {
+      "class": [
+       "statique"
+      ],
+      "quality": [
+       4,
+       5
+      ]
+     }
+    },
+    {
+     "kind": "position_fixe",
+     "label": "Position fixe",
+     "when": {
+      "class": [
+       "position_fixe"
+      ]
+     }
+    }
+   ],
+   "max_rules": 32
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main .g > section:nth-of-type(2) nav > *",
+   "critere": "C1",
+   "raison": "fil de la zone : la maquette montre la France choisie (Monde › Europe › France) tout en listant des rovers en Belgique, en mer et sans position ; la page s'ouvre sur « Monde », seule zone qui contient toutes les lignes de GET /api/v1/rovers, et le fil ne montre que le niveau choisi",
+   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+  },
+  {
+   "selecteur": "main .g > section:nth-of-type(3) > div:first-child > span:nth-child(3)",
+   "critere": "C2",
+   "raison": "en-tête du tableau « Rovers » : la maquette écrit « 11 sur 412 » pour 11 lignes et rien à afficher ensuite ; la page compte les sessions de GET /api/v1/rovers (« 11 sur 11 ») ; la marge automatique (margin-left:auto) de ce texte, plus court, change",
+   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+  },
+  {
+   "selecteur": "main .g > section:nth-of-type(4) > div:first-child > span:nth-child(3)",
+   "critere": "C2",
+   "raison": "en-tête du nuage « Vitesse et hauteur » : la maquette écrit « 412 rovers » pour 11 rovers ; la page compte les rovers de GET /api/v1/rovers (« 11 rovers ») ; la marge automatique de ce texte, plus court, change",
+   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+GET /api/v1/me HTTP/1.1
+Host: hub.exemple.fr
+X-Forwarded-For: ::10.88.0.5
+X-Forwarded-For: 2001:DB8:0:0:1:0:0:1
+

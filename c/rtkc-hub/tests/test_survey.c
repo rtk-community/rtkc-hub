@@ -1,0 +1,312 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * Levé absolu et `post` (src/survey.c, src/ppp_post.c) : les essais des modules Rust
+ * (crates/hub/src/survey.rs et crates/hub/src/bin/gnss_ppp.rs, mod tests) qui portent sur ces
+ * parties, repris un à un. La parité complète (jeux simulés, cas tirés, téléchargements contre un
+ * faux serveur local) est faite par tools/compare_survey.py contre l'oracle Rust
+ * (`make compare-survey`).
+ */
+#include <arpa/inet.h>
+#include <math.h>
+#include <netinet/in.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <zlib.h>
+
+#include <jansson.h>
+
+#include "engine.h"
+#include "log.h"
+#include "ppp.h"
+#include "ppp_post.h"
+#include "survey.h"
+
+static int failures, checks;
+
+#define CHECK(cond)                                                                                \
+	do {                                                                                       \
+		checks++;                                                                          \
+		if (!(cond)) {                                                                     \
+			failures++;                                                                \
+			fprintf(stderr, "%s:%d: échec : %s\n", __FILE__, __LINE__, #cond);         \
+		}                                                                                  \
+	} while (0)
+
+/* 2026-11-02 00:00:00 UTC */
+#define T_2026_11_02 1793577600LL
+
+static void jours_et_modeles(void)
+{
+	mh_hdate a = {T_2026_11_02 + 15 * 3600, 0}, b = {a.secs + 24 * 3600, 0};
+	size_t n;
+	mh_survey_day *d = mh_survey_days(a, b, &n);
+	CHECK(d && n == 2);
+	if (!d || n != 2) {
+		free(d);
+		return;
+	}
+	CHECK(d[0].year == 2026 && d[0].doy == 306);
+	CHECK(d[1].year == 2026 && d[1].doy == 307);
+	/* 2 novembre 2026 : semaine GPS 2443 (dimanche 1er novembre). */
+	CHECK(d[0].week == 2443);
+	mh_buf u;
+	mh_buf_init(&u, 0);
+	mh_survey_fill(&d[0], "x/{wwww}/IGS0OPSRAP_{yyyy}{ddd}0000_01D_15M_ORB.SP3", &u);
+	CHECK(!mh_buf_failed(&u) && !strcmp(u.data, "x/2443/IGS0OPSRAP_20263060000_01D_15M_ORB.SP3"));
+	mh_buf_free(&u);
+	free(d);
+}
+
+static void antenne_nulle(void)
+{
+	CHECK(mh_survey_is_null_antenna("ADVNULLANTENNA  NONE", 20));
+	CHECK(mh_survey_is_null_antenna("", 0));
+	CHECK(!mh_survey_is_null_antenna("ASANT3BCAL01    NONE", 20));
+}
+
+static double num(const json_t *v)
+{
+	return json_is_number(v) ? json_number_value(v) : NAN;
+}
+
+static void resultat_assemble(void)
+{
+	/* Point fictif (45° N, 4° E), solution statique flottante, hauteur d'ARP 1,5 m, antenne avec
+	 * un PCO L1 de 6 cm vers le haut. */
+	json_t *sum = json_pack("{s:i, s:i, s:{s:f, s:f, s:f, s:f, s:f, s:f}, s:{s:s, s:{s:[f, f, f]}}}",
+				"solutions", 2880, "fixed", 0, "last", "x", 4506727.331382301, "y", 315141.0745822487,
+				"z", 4487489.830222157, "sigma_e", 0.004, "sigma_n", 0.005, "sigma_u", 0.012,
+				"antenna", "name", "TEST", "pco_neu", "G1", 0.0, 0.0, 0.06);
+	mh_survey_input j = {.tag = "1",
+			     .starts_at = {T_2026_11_02, 0},
+			     .ends_at = {T_2026_11_02 + 24 * 3600, 0},
+			     .antenna = "TEST",
+			     .has_arp_height = true,
+			     .arp_height_m = 1.5};
+	mh_survey_products prod = {.family = "essai", .kind = "final"};
+	json_t *r = mh_survey_assemble(sum, &j, &prod);
+	CHECK(r != nullptr);
+	if (r) {
+		const json_t *it = json_object_get(r, "itrf2020"), *et = json_object_get(r, "etrf2000");
+		double hm = num(json_array_get(json_object_get(it, "marker_llh"), 2));
+		double ha = num(json_array_get(json_object_get(it, "arp_llh"), 2));
+		double hl = num(json_array_get(json_object_get(it, "l1_pc_llh"), 2));
+		/* Hauteurs : repère (solution), ARP = +1,5 m, centre de phase L1 = +1,56 m. */
+		CHECK(fabs(hm + 1.5 - ha) < 1e-6);
+		CHECK(fabs(hl - ha - 0.06) < 1e-6);
+		/* ETRF2000 : environ un mètre de l'ITRF2020 en 2026. */
+		double d = 0;
+		for (size_t i = 0; i < 3; i++) {
+			double x = num(json_array_get(json_object_get(et, "arp"), i)) -
+				   num(json_array_get(json_object_get(it, "arp"), i));
+			d += x * x;
+		}
+		d = sqrt(d);
+		CHECK(d > 0.9 && d < 1.1);
+		const char *sol = json_string_value(json_object_get(r, "solution"));
+		CHECK(sol && !strcmp(sol, "flottante (estimation statique finale)"));
+		bool osb = false;
+		const json_t *w = json_object_get(r, "warnings");
+		for (size_t i = 0; i < json_array_size(w); i++)
+			if (json_string_value(json_array_get(w, i)) && strstr(json_string_value(json_array_get(w, i)), "OSB"))
+				osb = true;
+		CHECK(osb);
+	}
+	json_decref(r);
+	json_decref(sum);
+}
+
+/* ------------------------------------------------------------------ F-13 : gzip sans borne */
+
+typedef struct {
+	int fd;
+	unsigned char *gz;
+	size_t n;
+} serveur;
+
+static void *servir(void *arg)
+{
+	serveur *s = arg;
+	int c = accept(s->fd, nullptr, nullptr);
+	if (c < 0)
+		return nullptr;
+	char buf[2048];
+	(void)!read(c, buf, sizeof buf);
+	char head[128];
+	int hl = snprintf(head, sizeof head, "HTTP/1.1 200 OK\r\ncontent-length: %zu\r\nconnection: close\r\n\r\n",
+			  s->n);
+	(void)!write(c, head, (size_t)hl);
+	size_t off = 0;
+	while (off < s->n) {
+		ssize_t w = write(c, s->gz + off, s->n - off);
+		if (w <= 0)
+			break;
+		off += (size_t)w;
+	}
+	close(c);
+	return nullptr;
+}
+
+/* Audit « vu de l'extérieur » (F-13) : un produit téléchargé est lu et décompressé sans aucune
+ * borne. Ici, un serveur local rend 16 Ko de gzip qui deviennent 16 Mio sur le disque. L'essai
+ * décrit l'état actuel, comme celui du Rust. */
+static void constat_f13_produit_gzip_decompresse_sans_borne(void)
+{
+	size_t n = (size_t)16 << 20;
+	unsigned char *zero = malloc(n);
+	uLong cap = compressBound((uLong)n) + 64;
+	unsigned char *gz = malloc(cap);
+	CHECK(zero && gz);
+	if (!zero || !gz) {
+		free(zero);
+		free(gz);
+		return;
+	}
+	memset(zero, '0', n);
+	z_stream z = {0};
+	CHECK(deflateInit2(&z, 9, Z_DEFLATED, 15 + 16, 9, Z_DEFAULT_STRATEGY) == Z_OK);
+	z.next_in = zero;
+	z.avail_in = (uInt)n;
+	z.next_out = gz;
+	z.avail_out = (uInt)cap;
+	CHECK(deflate(&z, Z_FINISH) == Z_STREAM_END);
+	size_t gn = z.total_out;
+	deflateEnd(&z);
+	free(zero);
+	CHECK(gn < 32 * 1024);
+	int fd = socket(AF_INET, SOCK_STREAM, 0);
+	struct sockaddr_in sa = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+	socklen_t sl = sizeof sa;
+	CHECK(fd >= 0 && bind(fd, (struct sockaddr *)&sa, sizeof sa) == 0 && listen(fd, 4) == 0 &&
+	      getsockname(fd, (struct sockaddr *)&sa, &sl) == 0);
+	serveur s = {fd, gz, gn};
+	pthread_t th;
+	CHECK(pthread_create(&th, nullptr, servir, &s) == 0);
+	char dir[] = "/tmp/test-survey-XXXXXX";
+	CHECK(mkdtemp(dir) != nullptr);
+	char dest[256], url[128], err[512];
+	snprintf(dest, sizeof dest, "%s/PRODUIT.SP3", dir);
+	snprintf(url, sizeof url, "http://127.0.0.1:%u/PRODUIT.SP3", (unsigned)ntohs(sa.sin_port));
+	CHECK(mh_survey_fetch(url, dest, err, sizeof err) == 1);
+	struct stat st;
+	CHECK(stat(dest, &st) == 0 && (size_t)st.st_size == n);
+	pthread_join(th, nullptr);
+	close(fd);
+	free(gz);
+	unlink(dest);
+	rmdir(dir);
+}
+
+/* ------------------------------------------------------------------ gnss_ppp.rs */
+
+static int post(const char *const *v, size_t n, char *err, size_t el)
+{
+	char *argv[16];
+	for (size_t i = 0; i < n; i++)
+		argv[i] = (char *)(uintptr_t)v[i];
+	argv[n] = nullptr;
+	return mh_ppp_post((int)n, argv, err, el);
+}
+
+/* Options de marée : un pôle invraisemblable est refusé (avant toute lecture de fichier). */
+static void options_de_maree(void)
+{
+	const char *mauvais[] = {"0.1", "0.1,0.2,0.3", "a,b", "12,0.3", "NaN,0.3"};
+	for (size_t i = 0; i < sizeof mauvais / sizeof *mauvais; i++) {
+		char err[512] = "";
+		const char *v[] = {"--obs", "/nonexistent/a.obs", "--pole", mauvais[i]};
+		CHECK(post(v, 4, err, sizeof err) == -1);
+		CHECK(strstr(err, "a.obs") == nullptr);
+	}
+}
+
+/* Radôme non calibré : la calibration sans radôme est prise et le repli est dit. */
+static void repli_sans_radome_signale(void)
+{
+	const char *txt = "     1.4            M                                       ANTEX VERSION / SYST\n"
+			  "                                                            END OF HEADER\n"
+			  "                                                            START OF ANTENNA\n"
+			  "LEIAR25.R4      NONE                                        TYPE / SERIAL NO\n"
+			  "                                                            END OF ANTENNA\n";
+	ge_antex atx;
+	CHECK(ge_parse_antex(txt, strlen(txt), &atx) == 0);
+	const char *nom = "LEIAR25.R4      NONE";
+	ge_antenna_match how;
+	const char *t1 = "LEIAR25.R4      LEIT", *t2 = "LEIAR25.R4 NONE", *t3 = "TRM57971.00 NONE";
+	const ge_antenna_model *m = mh_ppp_receiver_calibration(&atx, t1, strlen(t1), "", 0, "antenne", &how);
+	CHECK(m && how == GE_ANTENNA_MATCH_NO_RADOME);
+	m = mh_ppp_receiver_calibration(&atx, t2, strlen(t2), "", 0, "antenne", &how);
+	CHECK(m && how == GE_ANTENNA_MATCH_EXACT);
+	CHECK(!mh_ppp_receiver_calibration(&atx, t3, strlen(t3), "", 0, "antenne", &how));
+	mh_buf note;
+	mh_buf_init(&note, 0);
+	mh_ppp_no_radome_note("antenne du rover", t1, strlen(t1), nom, strlen(nom), &note);
+	CHECK(!mh_buf_failed(&note) &&
+	      !strncmp(note.data, "antenne du rover « LEIAR25.R4 LEIT » : radôme absent de l'ANTEX",
+		       strlen("antenne du rover « LEIAR25.R4 LEIT » : radôme absent de l'ANTEX")) &&
+	      strstr(note.data, "« LEIAR25.R4 NONE »"));
+	mh_buf_free(&note);
+	ge_antex_free(&atx);
+}
+
+/* PUT /station/metadata : type d'antenne vérifié dans le seul ANTEX donné (api::station::antex_names) :
+ * noms fins d'espaces ôtées, triés, sans doublon ; clé « {:<16}{:>4} » ; types proches ; fichier
+ * illisible ou absent : vérification sautée. */
+static void antex_station(void)
+{
+	char chemin[] = "/tmp/test-antex-station-XXXXXX";
+	int fd = mkstemp(chemin);
+	CHECK(fd >= 0);
+	FILE *f = fdopen(fd, "w");
+	CHECK(f != nullptr);
+	fputs("     1.4            M                                       ANTEX VERSION / SYST\n"
+	      "                                                            END OF HEADER\n", f);
+	const char *noms[] = {"TWIVC6050       NONE", "TRM59800.00     NONE", "TWIVC6150       SCIS", "TWIVC6050       NONE"};
+	for (size_t i = 0; i < 4; i++)
+		fprintf(f,
+			"                                                            START OF ANTENNA\n"
+			"%-20s                                        TYPE / SERIAL NO\n"
+			"                                                            END OF ANTENNA\n",
+			noms[i]);
+	fclose(f);
+	char **v;
+	size_t n;
+	CHECK(mh_antex_station_load(chemin, &v, &n) == 1);
+	CHECK(n == 3 && !strcmp(v[0], "TRM59800.00     NONE") && !strcmp(v[1], "TWIVC6050       NONE") &&
+	      !strcmp(v[2], "TWIVC6150       SCIS"));
+	mh_buf m;
+	mh_buf_init(&m, 4096);
+	CHECK(mh_antex_station_connu(v, n, " TWIVC6050 ", 11, "NONE", 4, &m) && m.len == 0);
+	CHECK(mh_antex_station_connu(v, n, "TWIVC6150", 9, " SCIS", 5, &m) && m.len == 0);
+	CHECK(!mh_antex_station_connu(v, n, "TWIVC605X", 9, "NONE", 4, &m));
+	CHECK(!mh_buf_failed(&m) && !strcmp(m.data, "« TWIVC605X       NONE » absent de l'ANTEX IGS ; types proches : "
+						     "TWIVC6050       NONE, TWIVC6150       SCIS"));
+	mh_buf_reset(&m);
+	CHECK(!mh_antex_station_connu(v, n, "LEIAR25", 7, "", 0, &m));
+	CHECK(!mh_buf_failed(&m) && !strcmp(m.data, "« LEIAR25 » absent de l'ANTEX IGS ; types proches : aucun"));
+	mh_buf_free(&m);
+	mh_antex_names_free(v, n);
+	unlink(chemin);
+	CHECK(mh_antex_station_load(chemin, &v, &n) == 0 && v == nullptr && n == 0);
+	CHECK(mh_antex_station_load(nullptr, &v, &n) == 0);
+}
+
+int main(void)
+{
+	mh_log_off();
+	jours_et_modeles();
+	antenne_nulle();
+	resultat_assemble();
+	constat_f13_produit_gzip_decompresse_sans_borne();
+	options_de_maree();
+	repli_sans_radome_signale();
+	antex_station();
+	printf("test_survey : %d vérifications, %d échecs\n", checks, failures);
+	return failures ? 1 : 0;
+}

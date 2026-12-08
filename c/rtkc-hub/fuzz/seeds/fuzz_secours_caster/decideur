@@ -1,0 +1,20 @@
+{
+"version": 1,
+"etat": "basculee",
+"mode": "automatique",
+"bascule_1": 1797304335,
+"bascule_2": 0,
+"heure": 1797304340,
+"decision": "basculer",
+"quorum": 2,
+"voix_panne": 3,
+"voix_secours": 3,
+"voix_retour": 0,
+"retour_permis": false,
+"dns_actif": true,
+"dns_nom": "caster.secours.test.",
+"dns_lu": "192.0.2.2",
+"dns_resultat": "mise à jour faite et relue",
+"alerte": "",
+"observateurs": [{"nom": "hub", "joint": true, "avance": true, "panne": true, "principal_ok": false, "secours": "ok", "tour": 184, "reussies": 0}, {"nom": "secours", "joint": true, "avance": true, "panne": true, "principal_ok": false, "secours": "ok", "tour": 184, "reussies": 0}, {"nom": "temoin", "joint": false, "avance": false, "panne": false, "principal_ok": false, "secours": "absent", "tour": 0, "reussies": 0}]
+}

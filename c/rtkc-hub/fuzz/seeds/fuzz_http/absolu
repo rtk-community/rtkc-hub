@@ -1,0 +1,3 @@
+GET http://hub/vendor/leaflet/images/x.png HTTP/1.1
+Sec-Fetch-Site: cross-site
+

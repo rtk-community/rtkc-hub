@@ -1,0 +1,7 @@
+# Joker et fins de ligne CRLF ; mots de passe factices.
+BASE7:b7:mdp-essai-b7
+BASE8:b8:mdp-essai-b8
+*:joker:mdp-essai-joker
+BASE9:b9:mdp-essai-b9
+NANT:nantes:mdp-essai-nantes
+gestion:gestion:mdp-essai-admin

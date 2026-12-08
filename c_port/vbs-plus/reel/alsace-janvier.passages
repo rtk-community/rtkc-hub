@@ -1,0 +1,16 @@
+# Passages du même réseau, jours de janvier 2026 (RINEX 2.11 pour toutes les stations ; la plupart n'y ont que le
+# GPS). AUBU manque le 20 janvier et MAKS n'existe pas encore : GRMR prend la place d'AUBU parmi les bases.
+# Bases du réseau (8) : DRUL BRM2 WLBH DBMH BAL2 RIXH LUCE GRMR. Mêmes familles qu'en novembre ; « gal- » : les
+# rovers dont les fichiers ont Galileo (leurs bases, sauf WLBH, RIXH et LUCE, ne l'ont pas : le GPS décide).
+gal-nord DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,GRMR  ENTZ,STJ9,EOST,ETOI,ERCK
+gps-nord DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,GRMR  SARL,DRUS,TANZ,INSA,NACY,CHRE,DOCO,MIRE
+gps-nord2 DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,GRMR THNV
+gps-sud  BRM2,WLBH,DBMH,BAL2,RIXH,LUCE,GRMR  MULH,NESF,MNBL,ISLD,FOUG,VSOU
+jk-DRUL  BRM2,WLBH,DBMH,BAL2,RIXH,LUCE,GRMR  DRUL
+jk-BRM2  DRUL,WLBH,DBMH,BAL2,RIXH,LUCE,GRMR  BRM2
+jk-WLBH  DRUL,BRM2,DBMH,BAL2,RIXH,LUCE,GRMR  WLBH
+jk-DBMH  DRUL,BRM2,WLBH,BAL2,RIXH,LUCE,GRMR  DBMH
+jk-BAL2  DRUL,BRM2,WLBH,DBMH,RIXH,LUCE,GRMR  BAL2
+jk-RIXH  DRUL,BRM2,WLBH,DBMH,BAL2,LUCE,GRMR  RIXH
+jk-LUCE  DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,GRMR  LUCE
+jk-GRMR  DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,LUCE  GRMR

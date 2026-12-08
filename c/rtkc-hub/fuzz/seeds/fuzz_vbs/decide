@@ -1,0 +1,5 @@
+0tile H0123C0456 staid 1234 centre 46.01234 3.01234 h 250 m
+  STN      ETRF2000   UNICORE UM980            master
+cluster: master STN, 3 auxiliaries, longest baseline 41.2 km, inside hull
+geometry: extrapolation 1.2 km, leverage 0.31, master 24.0 km
+R2 SERVE: homogeneous (nearest base 24.0 km)

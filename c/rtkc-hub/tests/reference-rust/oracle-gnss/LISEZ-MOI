@@ -1,0 +1,17 @@
+# Référence figée du hub Rust : oracle-gnss
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `make -C c/rtkc-hub oracle-gnss-figer`
+- Commit du Rust : `ed784f1019863fb2e010b05f5e4f814d139a4f99`
+- Date : 2026-12-17
+
+Échanges avec hub-gnss-oracle de valgrind-ginan valgrind-sim-scenarios, rejoués par tools/oracle_fige.py.
+
+Fichiers de ce jeu exclus de l'export (tools/export-public/exclusions.txt), leurs sommes retirées ici ; ils restent vérifiés dans le dépôt de travail : valgrind-ginan/a8d68cd83944a4167ed3-a2f915deca1e.json.gz.
+
+## Sommes SHA-256
+
+0bf0d5a6947dde4311e06f721723004c23eeb2177ca9638457b7294399c4b761  valgrind-sim-scenarios/a8d68cd83944a4167ed3-0bf0d5a6947d.json.gz

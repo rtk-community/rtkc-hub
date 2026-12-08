@@ -1,0 +1,58 @@
+name: Exercice de restauration
+
+# Rejoue chaque semaine l'exercice complet : installation, sauvegarde, sinistre, machine neuve,
+# vérifications et cas pénibles (docs/exploitation/restauration.md). Job long (construction des
+# images comprise) : une fois par semaine ou à la demande, jamais à chaque PR.
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      bases:
+        description: "Nombre de bases fabriquées"
+        default: "10"
+      jours:
+        description: "Jours d'historique fabriqués"
+        default: "7"
+      quoi:
+        description: "Exercice à jouer"
+        type: choice
+        options: [tout, restauration]
+        default: tout
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exercice-restauration
+  cancel-in-progress: false
+
+jobs:
+  exercice:
+    if: ${{ github.event_name == 'schedule' || inputs.quoi != 'migration-8' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Exercice (sortie 1 si un critère C1 à C9 est manqué)
+        env:
+          BASES: ${{ inputs.bases || '10' }}
+          JOURS: ${{ inputs.jours || '7' }}
+          RESULTATS: ${{ runner.temp }}/exercice-restauration
+        run: sudo --preserve-env=BASES,JOURS,RESULTATS scripts/exercice-restauration.sh
+      - name: Résultat dans le résumé du job
+        if: always()
+        run: |
+          f="${{ runner.temp }}/exercice-restauration/resultat.md"
+          if sudo test -f "$f"; then sudo cat "$f" >> "$GITHUB_STEP_SUMMARY"; else echo "Exercice arrêté avant le résultat." >> "$GITHUB_STEP_SUMMARY"; fi
+      # Journaux seulement : ni sauvegarde, ni secret (ils restent dans le dossier de travail, détruit).
+      - name: Journaux
+        if: always()
+        run: sudo sh -c 'cd "${{ runner.temp }}/exercice-restauration" 2>/dev/null && tar czf "${{ runner.temp }}/exercice-journaux.tgz" --exclude="*.sql.gz" . || true'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exercice-restauration
+          path: ${{ runner.temp }}/exercice-journaux.tgz
+          if-no-files-found: ignore
+          retention-days: 30

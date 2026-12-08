@@ -1,0 +1,410 @@
+{
+ "description": "Sous-titre du hub (api/branding.rs : get, put) : droits (401, 403 lecteur et opérateur, corps lu AVANT le contrôle du rôle), corps mal formés, forme liste de serde, caractères de contrôle retirés (char::is_control), blancs Unicode retirés, 80 caractères au plus, vide → réglage effacé ; relu par GET et par la page de découverte.",
+ "routes": [
+  "GET /api/v1/branding",
+  "PUT /api/v1/branding",
+  "GET /.well-known/rtkc-hub"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/branding",
+   "nom": "sous-titre par défaut",
+   "statut": 200
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "sans connexion : 401",
+   "statut": 401,
+   "entetes": {},
+   "json": {
+    "tagline": "x"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "jeton faux : 401",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer faux"
+   },
+   "json": {
+    "tagline": "x"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "tagline": "x"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "opérateur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "tagline": "x"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "lecteur, corps illisible : 400 avant le rôle",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "sans Content-Type : 415",
+   "statut": 415,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "corps": "{\"tagline\": \"x\"}"
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "JSON illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"tagline\": "
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "champ manquant",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "mauvais type",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": 5
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "null",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": null
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "tableau vide",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": []
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "forme liste",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": [
+    "Réseau en liste"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/branding",
+   "nom": "après la forme liste",
+   "statut": 200
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "champ inconnu ignoré",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "Réseau test",
+    "autre": 1
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "blancs autour",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "   Réseau des Alpes  　"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/branding",
+   "nom": "sous-titre réglé",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/.well-known/rtkc-hub",
+   "nom": "découverte avec le sous-titre",
+   "statut": 200
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "caractères de contrôle retirés",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "\u0007Bonjour\tà\ntous\u0000 !"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "80 caractères",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "81 caractères : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "81 dont un contrôle : 200",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\u0001"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "81 dont un blanc final : 200",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé "
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "emoji",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "Réseau 🛰️ RTK"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "guillemets et barre oblique inverse",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "\"le\" \\réseau\\ </script>"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/branding",
+   "nom": "relu",
+   "statut": 200
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "vide : retour au défaut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": ""
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/branding",
+   "nom": "défaut après vidage",
+   "statut": 200
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "blancs seuls : défaut (rien à effacer)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "   \t"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "NUL seul : défaut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "\u0000"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/branding",
+   "nom": "de nouveau réglé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "tagline": "Fin"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/.well-known/rtkc-hub",
+   "nom": "découverte finale",
+   "statut": 200
+  }
+ ]
+}

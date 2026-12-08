@@ -1,0 +1,4 @@
+CAS;loin.invalid;2101;Loin;Fabrique;0;FRA;48.11;-1.68;0.0.0.0;0;http://loin.invalid/
+NET;LOIN;Fabrique;B;N;http://loin.invalid;http://loin.invalid;essai@loin.invalid;none
+STR;RENN;Rennes;RTCM 3.3;1005(10),1077(1);2;GPS;LOIN;FRA;48.11;-1.68;0;0;Fabrique;none;B;N;4800;
+STR;BREST;Brest;RTCM 3.3;1005(10),1077(1);2;GPS;LOIN;FRA;48.39;-4.49;0;0;Fabrique;none;B;N;4800;

@@ -1,0 +1,9 @@
+# Passages des réseaux « Nord » et « Île-de-France » (docs/reel/protocole-3.md § 4.1). Étiquette, sept bases,
+# stations-rovers. Chaque station-rover est rejouée sous quatre profils (G, GE, GEC, GER) à partir des mêmes mesures.
+nord-a MELH,MELR,BVOI,BEUG,BUSI,AMNS,EQH2  MELS,LIL2
+nord-b MELS,LIL2,BVOI,BEUG,BUSI,AMNS,EQH2  MELH,MELR
+nord-c MELH,MELR,BVOI,BUSI,AMNS,EQH2,ATH2  BEUG
+nord-d MELH,MELR,BEUG,BUSI,AMNS,EQH2,ATH2  BVOI
+idf-a  IGNP,CHE2,DHUI,MAGR,CONN,BOVE,ROMY  MLVL
+idf-b  MLVL,CHE2,DHUI,MAGR,CONN,BOVE,ROMY  IGNP
+idf-c  IGNP,MLVL,DHUI,MAGR,CONN,AMIY,ROMY  CHE2

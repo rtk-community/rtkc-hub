@@ -1,0 +1,497 @@
+{
+ "description": "Connexion, jeton, cookie de session, « Mon compte », changement de mot de passe, sessions, déconnexion (core.rs, sessions.rs, securite.rs). Corps mal formés : messages d'axum/serde au caractère près.",
+ "routes": [
+  "POST /api/v1/auth/login",
+  "POST /api/v1/auth/logout",
+  "GET /api/v1/me",
+  "GET /api/v1/me/sessions",
+  "DELETE /api/v1/me/sessions/{id}",
+  "POST /api/v1/me/sessions/revoke-all",
+  "POST /api/v1/me/password"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"x\",\"password\":\"y\"}",
+   "nom": "sans Content-Type",
+   "entetes": {},
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"x\"}",
+   "nom": "champ manquant",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":5,\"password\":\"y\"}",
+   "nom": "type faux (entier)",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":[1],\"password\":\"y\"}",
+   "nom": "type faux (liste)",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"a\",\"username\":\"b\",\"password\":\"y\"}",
+   "nom": "champ en double",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"a\",",
+   "nom": "JSON tronqué",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "xx",
+   "nom": "pas du JSON",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "",
+   "nom": "corps vide",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"a\",\"password\":\"b\"} x",
+   "nom": "caractères en trop",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"a\",\"password\":\"b\",\"totp\":5}",
+   "nom": "totp entier",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "[\"a\"]",
+   "nom": "forme liste trop courte",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "[\"inconnu\",\"b\"]",
+   "nom": "forme liste sans totp (défaut)",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "[\"a\",\"b\",null,4]",
+   "nom": "forme liste trop longue",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "\"x\"",
+   "nom": "chaîne au lieu d'objet",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"a\\u00e9\\ud83d\\ude00\",\"password\":\"b\",\"x\":{\"y\":[1,2.5e3,true,null]}}",
+   "nom": "échappements et champ inconnu imbriqué (compte inconnu)",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\n  \"username\": \"a\",\n  \"password\": 1.5\n}",
+   "nom": "plusieurs lignes, réel",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"a\",\"password\":\"b\",}",
+   "nom": "virgule finale",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"a\" \"password\":\"b\"}",
+   "nom": "virgule manquante",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"\\x\"}",
+   "nom": "échappement invalide",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"a\",\"password\":\"b\"}",
+   "nom": "application/vnd.x+json",
+   "entetes": {
+    "Content-Type": "application/vnd.x+json"
+   },
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "pas-le-bon"
+   },
+   "nom": "mauvais mot de passe",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": " Root ",
+    "password": "x"
+   },
+   "nom": "identifiant piège (alerte critique)",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "nom": "connexion réussie",
+   "capturer": {
+    "jeton": "/token"
+   },
+   "capturer_cookie": {
+    "session": "rtkc_hub_session"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "nom": "me par jeton",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Cookie": "rtkc_hub_session=${session}"
+   },
+   "nom": "me par cookie",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me?token=${jeton}",
+   "nom": "me par ?token=",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "nom": "me sans rien (401)",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Authorization": "Bearer abc"
+   },
+   "nom": "jeton illisible",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Cookie": "rtkc_hub_session=inconnu"
+   },
+   "nom": "cookie inconnu",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me/sessions",
+   "entetes": {
+    "Cookie": "rtkc_hub_session=${session}"
+   },
+   "nom": "sessions (courante marquée)",
+   "json_masques": [
+    "id",
+    "created_at",
+    "last_seen"
+   ],
+   "statut": 200
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/me/sessions/nexistepas",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "nom": "fermer une session inconnue",
+   "statut": 404
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/me/password",
+   "json": {
+    "current": "faux",
+    "new": "0123456789"
+   },
+   "nom": "mot de passe actuel faux",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/me/password",
+   "json": {
+    "current": "${ADMIN_PASSWORD}",
+    "new": "court"
+   },
+   "nom": "nouveau trop court",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/me/password",
+   "corps": "{\"current\":\"x\"}",
+   "nom": "corps incomplet",
+   "entetes": {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/me/password",
+   "corps": "{\"current\":\"x\"}",
+   "nom": "sans compte : 401 avant le corps",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/me/password",
+   "json": {
+    "current": "${ADMIN_PASSWORD}",
+    "new": "${NOUVEAU_MDP}"
+   },
+   "nom": "changement réussi (cookie : nouvelle session)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Cookie": "rtkc_hub_session=${session}"
+   },
+   "capturer": {
+    "jeton2": "/token"
+   },
+   "capturer_cookie": {
+    "session2": "rtkc_hub_session"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "nom": "ancien jeton refusé (génération)",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Cookie": "rtkc_hub_session=${session}"
+   },
+   "nom": "ancienne session révoquée",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Authorization": "Bearer ${jeton2}"
+   },
+   "nom": "nouveau jeton",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${NOUVEAU_MDP}"
+   },
+   "nom": "connexion avec le nouveau mot de passe",
+   "capturer": {
+    "jeton3": "/token"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/logout",
+   "nom": "déconnexion par cookie",
+   "entetes": {
+    "Cookie": "rtkc_hub_session=${session2}",
+    "Content-Length": "0"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/logout",
+   "nom": "déconnexion sans cookie",
+   "entetes": {
+    "Content-Length": "0"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/me/sessions/revoke-all",
+   "nom": "tous les appareils",
+   "entetes": {
+    "Authorization": "Bearer ${jeton3}",
+    "Content-Length": "0"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "entetes": {
+    "Authorization": "Bearer ${jeton3}"
+   },
+   "nom": "jeton tombé après « tous les appareils »",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "json": {
+    "username": "admin",
+    "password": "${NOUVEAU_MDP}"
+   },
+   "nom": "connexion depuis X-Forwarded-For (mandataire non déclaré : ignoré)",
+   "entetes": {
+    "X-Forwarded-For": "203.0.113.9"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"admin\\u0000zzz\",\"password\":\"${NOUVEAU_MDP}\"}",
+   "nom": "identifiant suivi d'un octet nul, bon mot de passe : erreur interne, aucun jeton (audit H-05)",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 500
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "corps": "{\"username\":\"admin\\u0000\",\"password\":\"${NOUVEAU_MDP}\"}",
+   "nom": "identifiant terminé par un octet nul : erreur interne",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "statut": 500
+  }
+ ]
+}

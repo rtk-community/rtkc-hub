@@ -1,0 +1,5 @@
+# Copie de c_port/caster/banc/config/rtkc/caster-invalide.yaml (dépôt principal, 27/11/2026)
+# Configuration volontairement invalide (scénario de rechargement).
+listen:
+  - port:		pas-un-nombre
+champ_inconnu:		1

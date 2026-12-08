@@ -1,0 +1,9 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+# Fins de ligne CRLF ; fichiers de comptes vides.
+listen:
+  - ip: 127.0.0.1
+    port: 2199
+sourcetable_file: table-crlf.dat
+source_auth_file: comptes-commentaires.auth
+host_auth_file: comptes-vide.auth
+blocklist_file: blocage-commente.txt

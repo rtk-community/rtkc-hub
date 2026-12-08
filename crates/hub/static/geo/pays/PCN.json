@@ -1,0 +1,3 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-128.33,-24.324],[-128.35,-24.341],[-128.321,-24.401],[-128.29,-24.398],[-128.304,-24.335],[-128.33,-24.324]]]},"properties":{"id":"PCN+00?","nom":"Îles Pitcairn","en":"Pitcairn Islands","type":""}}
+]}

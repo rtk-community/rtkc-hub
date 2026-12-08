@@ -1,0 +1,338 @@
+{
+ "page": "comptes.html",
+ "maquette": "comptes.html",
+ "telephone": "telephone-comptes.html",
+ "api": {
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/me": {
+   "auth": "on",
+   "id": 1,
+   "role": "admin",
+   "username": "Camille Durand"
+  },
+  "/api/v1/users": [
+   {
+    "bases": 0,
+    "created_at": "2026-03-02T08:00:00+00:00",
+    "disabled": false,
+    "email": "camille@reseau-bocage.example",
+    "id": 1,
+    "role": "admin",
+    "telegram_chat_id": null,
+    "totp": true,
+    "username": "Camille Durand",
+    "webhook_url": null
+   },
+   {
+    "bases": 0,
+    "created_at": "2026-03-02T08:00:00+00:00",
+    "disabled": false,
+    "email": "malik@reseau-bocage.example",
+    "id": 2,
+    "role": "operator",
+    "telegram_chat_id": null,
+    "totp": true,
+    "username": "Malik Haddad",
+    "webhook_url": null
+   },
+   {
+    "bases": 3,
+    "created_at": "2026-03-02T08:00:00+00:00",
+    "disabled": false,
+    "email": "jeanne.morel@example.org",
+    "id": 3,
+    "role": "owner",
+    "telegram_chat_id": null,
+    "totp": true,
+    "username": "Jeanne Morel",
+    "webhook_url": null
+   },
+   {
+    "bases": 1,
+    "created_at": "2026-03-02T08:00:00+00:00",
+    "disabled": false,
+    "email": "ines.faure@example.org",
+    "id": 4,
+    "role": "owner",
+    "telegram_chat_id": null,
+    "totp": false,
+    "username": "Inès Faure",
+    "webhook_url": null
+   },
+   {
+    "bases": 0,
+    "created_at": "2026-03-02T08:00:00+00:00",
+    "disabled": false,
+    "email": "lucas@example.net",
+    "id": 5,
+    "role": "viewer",
+    "telegram_chat_id": null,
+    "totp": true,
+    "username": "Lucas Bernard",
+    "webhook_url": null
+   }
+  ],
+  "/api/v1/bases?limit=1000": {
+   "items": [
+    {
+     "id": 11,
+     "mountpoint": "QVNT",
+     "owner_id": 3,
+     "state": "active"
+    },
+    {
+     "id": 12,
+     "mountpoint": "QVNS",
+     "owner_id": 3,
+     "state": "active"
+    },
+    {
+     "id": 13,
+     "mountpoint": "QVNE",
+     "owner_id": 3,
+     "state": "active"
+    },
+    {
+     "id": 14,
+     "mountpoint": "MOUL",
+     "owner_id": 4,
+     "state": "active"
+    },
+    {
+     "id": 15,
+     "mountpoint": "BRSL",
+     "owner_id": null,
+     "state": "active"
+    },
+    {
+     "id": 16,
+     "mountpoint": "CTRG",
+     "owner_id": null,
+     "state": "active"
+    }
+   ],
+   "total": 6
+  },
+  "/api/v1/roles": {
+   "rights": [
+    {
+     "admin": "all",
+     "key": "voir_reseau",
+     "label": "Voir l’état du réseau",
+     "label_en": "See network status",
+     "note": null,
+     "note_en": null,
+     "operator": "all",
+     "owner": "own",
+     "viewer": "all"
+    },
+    {
+     "admin": "all",
+     "key": "voir_positions",
+     "label": "Voir les positions exactes",
+     "label_en": "See exact positions",
+     "note": null,
+     "note_en": null,
+     "operator": "all",
+     "owner": "own",
+     "viewer": "none"
+    },
+    {
+     "admin": "all",
+     "key": "valider_appairage",
+     "label": "Valider un appairage",
+     "label_en": "Approve a pairing",
+     "note": null,
+     "note_en": null,
+     "operator": "all",
+     "owner": "none",
+     "viewer": "none"
+    },
+    {
+     "admin": "all",
+     "key": "regler_base",
+     "label": "Régler une base",
+     "label_en": "Configure a base",
+     "note": null,
+     "note_en": null,
+     "operator": "all",
+     "owner": "own",
+     "viewer": "none"
+    },
+    {
+     "admin": "all",
+     "key": "proposer_maj",
+     "label": "Proposer une mise à jour",
+     "label_en": "Offer an update",
+     "note": null,
+     "note_en": null,
+     "operator": "all",
+     "owner": "none",
+     "viewer": "none"
+    },
+    {
+     "admin": "all",
+     "key": "regler_caster",
+     "label": "Régler le caster",
+     "label_en": "Configure the caster",
+     "note": null,
+     "note_en": null,
+     "operator": "none",
+     "owner": "none",
+     "viewer": "none"
+    },
+    {
+     "admin": "all",
+     "key": "gerer_comptes",
+     "label": "Gérer les comptes",
+     "label_en": "Manage accounts",
+     "note": null,
+     "note_en": null,
+     "operator": "none",
+     "owner": "none",
+     "viewer": "none"
+    }
+   ]
+  },
+  "/api/v1/auth/totp": {
+   "available": true,
+   "confirmed_until": null,
+   "enabled": true,
+   "enabled_at": "2026-03-02T08:10:00+00:00",
+   "policy": "optional",
+   "recovery_left": 8
+  },
+  "/api/v1/me/sessions": {
+   "sessions": [
+    {
+     "created_at": "2026-12-06T07:02:00+00:00",
+     "current": true,
+     "id": "jypmXzLD6nm5vhqa",
+     "ip": "192.0.2.10",
+     "last_seen": "2026-12-06T09:29:00+00:00",
+     "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
+    },
+    {
+     "created_at": "2026-12-05T18:40:00+00:00",
+     "current": false,
+     "id": "Nog76MFHcfY7pQKv",
+     "ip": "198.51.100.7",
+     "last_seen": "2026-12-06T07:15:00+00:00",
+     "user_agent": "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36"
+    }
+   ]
+  },
+  "/api/v1/agents": {
+   "agents": [
+    {
+     "created_at_utc": "2026-11-20T09:00:00Z",
+     "expires_at_utc": "2027-02-18T09:00:00Z",
+     "id": "K3M9X2P4W7Q2",
+     "last_used_at_utc": "2026-12-06T09:22:00Z",
+     "missions": "veille du réseau",
+     "name": "Agent de veille",
+     "pending": 2,
+     "proposals": 2,
+     "revoked_at_utc": null
+    }
+   ]
+  },
+  "/api/v1/agent/proposals?status=pending": {
+   "pending": 2,
+   "proposals": [
+    {
+     "agent": "Agent de veille",
+     "agent_id": "K3M9X2P4W7Q2",
+     "created_at_utc": "2026-12-06T09:20:00Z",
+     "decided_at_utc": null,
+     "decided_by": null,
+     "evidence": null,
+     "id": 7,
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "rationale": "base muette depuis 7 h",
+     "status": "pending",
+     "title": "Prévenir le propriétaire de BRSL"
+    },
+    {
+     "agent": "Agent de veille",
+     "agent_id": "K3M9X2P4W7Q2",
+     "created_at_utc": "2026-12-06T09:22:00Z",
+     "decided_at_utc": null,
+     "decided_by": null,
+     "evidence": null,
+     "id": 8,
+     "kind": "note",
+     "mountpoint": "CTRG",
+     "params": {},
+     "rationale": "évite d’envoyer des rovers vers une base muette",
+     "status": "pending",
+     "title": "Mettre CTRG en pause dans la sourcetable"
+    }
+   ]
+  },
+  "/api/v1/me/channels": {
+   "email": null,
+   "email_available": false,
+   "telegram_available": false,
+   "telegram_chat_id": null,
+   "webhook_url": null
+  },
+  "/api/v1/account-invitations": {
+   "days_default": 7,
+   "days_max": 30,
+   "items": [
+    {
+     "created_at": "2026-12-05T16:40:00Z",
+     "created_by": 1,
+     "ended_at": null,
+     "expires_at": "2026-12-12T16:40:00Z",
+     "id": "aB3dE5fG7hJ9",
+     "role": "owner",
+     "state": "pending",
+     "user_id": null,
+     "username": "Awa Sarr"
+    }
+   ],
+   "kept_days_after_end": 30,
+   "token_length": 40
+  },
+  "/api/v1/users/last-seen": {
+   "days": {
+    "1": "2026-12-06",
+    "2": "2026-12-06",
+    "3": "2026-12-05",
+    "4": "2026-12-03",
+    "5": "2026-11-28"
+   },
+   "kept_days": 182,
+   "rounding": "day_utc",
+   "source": "browser_sessions"
+  }
+ },
+ "noms_propres": {
+  "Camille (administratrice)": "Camille Durand (administrateur)",
+  "Administratrice": "Administrateur",
+  "Watch agent": "Agent de veille",
+  "Notify the owner of BRSL": "Prévenir le propriétaire de BRSL",
+  "base silent for 7 h": "base muette depuis 7 h",
+  "Pause CTRG in the sourcetable": "Mettre CTRG en pause dans la sourcetable",
+  "avoids sending rovers to a silent base": "évite d’envoyer des rovers vers une base muette"
+ }
+}

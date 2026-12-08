@@ -1,0 +1,13 @@
+listen sans port : vivant True écoutes ['2101', '25952']
+   ['2026-11-27 21:23:44.008 Opening listener 127.0.0.1:2101', '2026-11-27 21:23:44.008 Opening listener 127.0.0.1:25952', '2026-11-27 21:23:44.991 Caught SIGTERM signal; exiting.']
+proxy sans port : rien sur 2101
+   []
+vbs sans port : connexion reçue sur 2101 : b'GET /46.000000/4.840000/147.0?c=3.1 HTTP/1.1\r\nHost: 127.0.0.1:2101\r\nUser-Agent: NTRIP RTK Community Client 0.8.1\r\nContent-Length: 0\r\nConnection: close\r\nNtrip-Version: Ntrip/2.0\r\n\r\n'
+   ['vbs: 127.0.0.1 (127.0.0.1) exempted from the connection quota', '127.0.0.1:56424 3 Switching virtual source from (null) to vbs:3.1', '127.0.0.1:56424 3 subscription done to vbs:3.1', '127.0.0.1:56424 3 VBS: attached at 127.0.0.1:2101, tile 46.0/4.8 (nearest base 26.7 km)', '127.0.0.1:56424 3 VBS: leaving (upstream refused or failed; nearest base for a while)', '127.0.0.1:56424 3 Switching virtual source from vbs:3.1 to BASE2']
+vbs sans min/max : connexion VBS reçue b'GET /46.000000/4.840000/147.0?c=3.1 HTTP/1.1\r\nHost'
+   ['vbs: 127.0.0.1 (127.0.0.1) exempted from the connection quota', '127.0.0.1:52616 3 Switching virtual source from (null) to vbs:3.1', '127.0.0.1:52616 3 subscription done to vbs:3.1', '127.0.0.1:52616 3 VBS: attached at 127.0.0.1:2101, tile 46.0/4.8 (nearest base 26.7 km)', '127.0.0.1:52616 3 VBS: leaving (upstream refused or failed; nearest base for a while)', '127.0.0.1:52616 3 Switching virtual source from vbs:3.1 to BASE2']
+no_adm: yes -> b'HTTP/1.1 404 Not Found'
+no_adm: no -> b'HTTP/1.1 200 OK'
+no_adm: on -> b'HTTP/1.1 404 Not Found'
+no_adm: True -> b'HTTP/1.1 404 Not Found'
+no_adm: 1 -> b'HTTP/1.1 404 Not Found'

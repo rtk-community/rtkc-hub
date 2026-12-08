@@ -1,0 +1,168 @@
+démarrage : prêt
+connect s1 : ouverte
+recv s1 :
+ICY 200 OK\r\n
+\r\n
+
+== rover à 27 km de BASE2 : servi par le caster VBS
+connect r1 : ouverte
+recv r1 :
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+accept v : u1
+recv u1 :
+GET /46.000000/4.840000/147.0?c=3.1 HTTP/1.1\r\n
+Host: 127.0.0.1:24103\r\n
+User-Agent: <agent client de ce caster>\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+\r\n
+
+recv r1 :
+\xd3\x00\x15>\xe0\x00\x03\x89\xc8U\xac\xd7\x80q*\x81\xc9\x8b \x8b\x7fT\x00\x00|O2VBS 0\r\n
+
+recv u1 :
+$GPGGA,120000.00,4600.0000000,N,00450.4000000,E,4,12,0.90,100.000,M,47.000,M,,*55\r\n
+
+recv u1 : [DÉLAI, toujours ouverte]
+
+== rover à 1 km de BASE2 : servi par BASE2
+connect r2 : ouverte
+recv r2 :
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+recv r2 :
+\xd3\x00\x13>\xd0\x00\x02\n
+WmF\xf3\x00\xe0,\n
+\xcd\n
+\x96\x12\xc3\xc9\xaekW\xd3\x00(CW\xe7\xee\xf5\xfc\x03\n
+\x11\x18\x1f&-4;BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\xd5\xd1\x99\xd3\x00(CX\x06\r\x14\x1b")07>ELSZahov}\x84\x8b\x92\x99\xa0\xa7\xae\xb5\xbc\xc3\xca\xd1\xd8\xdf\xe6\xed\xf4\xfb\x02\t\xa3\xf8\x04
+== caster VBS qui répond 404 : repli sur la base la plus proche au recalcul
+connect r3 : ouverte
+recv r3 :
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+accept v : u2
+recv u2 :
+GET /46.099998/4.840000/147.0?c=6.1 HTTP/1.1\r\n
+Host: 127.0.0.1:24103\r\n
+User-Agent: <agent client de ce caster>\r\n
+Content-Length: 0\r\n
+Connection: close\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+\r\n
+
+recv r3 :
+\xd3\x00\x13>\xd0\x00\x02\n
+WmF\xf3\x00\xe0,\n
+\xcd\n
+\x96\x12\xc3\xc9\xaekW
+== fin : rover fermé avant la source, puis une sourcetable (le caster a lu cette fermeture avant le départ de la source)
+connect z : ouverte
+recv z : [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 393\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+arrêt (SIGTERM) : code 0
+journal access.log :
+<horodatage> 127.0.0.1:<port> 2 SOURCE *** /BASE2
+<horodatage> 127.0.0.1:<port> 3 GET /VBS HTTP/1.1
+<horodatage> 127.0.0.1:<port> 5 GET /VBS HTTP/1.1
+<horodatage> 127.0.0.1:<port> 6 GET /VBS HTTP/1.1
+<horodatage> 127.0.0.1:<port> 8 GET / HTTP/1.0
+
+journal caster.log (lignes triées) :
+<horodatage> - 4 Connection: (keepalive) 0
+<horodatage> - 4 Starting source_fetcher from 127.0.0.1:24103
+<horodatage> - 7 Connection: (keepalive) 0
+<horodatage> - 7 Starting source_fetcher from 127.0.0.1:24103
+<horodatage> 127.0.0.1:24103 4 Connected to 127.0.0.1:24103 for /46.000000/4.840000/147.0?c=3.1
+<horodatage> 127.0.0.1:24103 4 Connection closed, duration <durée> ms, bytes received 79 sent 260 left 0.
+<horodatage> 127.0.0.1:24103 4 Server EOF
+<horodatage> 127.0.0.1:24103 4 Unregistered livesource vbs:3.1 type FETCHED
+<horodatage> 127.0.0.1:24103 4 resending 7 bytes
+<horodatage> 127.0.0.1:24103 4 starting redistribute for vbs:3.1
+<horodatage> 127.0.0.1:24103 7 Connected to 127.0.0.1:24103 for /46.099998/4.840000/147.0?c=6.1
+<horodatage> 127.0.0.1:24103 7 Connection closed, duration <durée> ms, bytes received 24 sent 177 left 40.
+<horodatage> 127.0.0.1:24103 7 Unregistered livesource vbs:6.1 type FETCHED
+<horodatage> 127.0.0.1:24103 7 failed request on /46.099998/4.840000/147.0?c=6.1, status_code 404
+<horodatage> 127.0.0.1:<port> 1 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 1 New connection
+<horodatage> 127.0.0.1:<port> 2 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 2 New connection
+<horodatage> 127.0.0.1:<port> 2 Unregistered livesource BASE2 type DIRECT
+<horodatage> 127.0.0.1:<port> 2 livesource BASE2 created RUNNING
+<horodatage> 127.0.0.1:<port> 3 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 3 New connection
+<horodatage> 127.0.0.1:<port> 3 Switching virtual source from (null) to vbs:3.1
+<horodatage> 127.0.0.1:<port> 3 VBS: attached at 127.0.0.1:24103, tile 46.0/4.8 (nearest base 26.7 km)
+<horodatage> 127.0.0.1:<port> 3 dist_table from (46.000000, 4.840000) (null):0, closest bases BASE2 dist 26686.96, - dist -1.00
+<horodatage> 127.0.0.1:<port> 3 subscription done to vbs:3.1
+<horodatage> 127.0.0.1:<port> 5 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 5 New connection
+<horodatage> 127.0.0.1:<port> 5 Switching virtual source from (null) to BASE2
+<horodatage> 127.0.0.1:<port> 5 dist_table from (45.770000, 4.850000) (null):0, closest bases BASE2 dist 1355.96, - dist -1.00
+<horodatage> 127.0.0.1:<port> 5 subscription done to BASE2
+<horodatage> 127.0.0.1:<port> 6 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 6 New connection
+<horodatage> 127.0.0.1:<port> 6 Switching virtual source from (null) to vbs:6.1
+<horodatage> 127.0.0.1:<port> 6 Switching virtual source from vbs:6.1 to BASE2
+<horodatage> 127.0.0.1:<port> 6 VBS: attached at 127.0.0.1:24103, tile 46.1/4.8 (nearest base 37.8 km)
+<horodatage> 127.0.0.1:<port> 6 VBS: leaving (upstream refused or failed; nearest base for a while)
+<horodatage> 127.0.0.1:<port> 6 dist_table from (46.099998, 4.840000) (null):0, closest bases BASE2 dist 37806.29, - dist -1.00
+<horodatage> 127.0.0.1:<port> 6 dist_table from (46.099998, 4.840000) (null):0, closest bases BASE2 dist 37806.29, - dist -1.00
+<horodatage> 127.0.0.1:<port> 6 subscription done to BASE2
+<horodatage> 127.0.0.1:<port> 6 subscription done to vbs:6.1
+<horodatage> 127.0.0.1:<port> 8 New connection
+<horodatage> Caught SIGTERM signal; exiting.
+<horodatage> Closing listener 127.0.0.1:24100
+<horodatage> Closing listener 127.0.0.1:24101
+<horodatage> Closing listener 127.0.0.1:24102
+<horodatage> Opening listener 127.0.0.1:24100
+<horodatage> Opening listener 127.0.0.1:24101
+<horodatage> Opening listener 127.0.0.1:24102
+<horodatage> RTCM: 1 packets sent, current one to 1 subscribers for 46.000000/4.840000/147.0?c=3.1
+<horodatage> Reloading blocklist
+<horodatage> Reloading host.auth and source.auth
+<horodatage> Reloading sourcetable.dat
+<horodatage> Stopping caster
+<horodatage> Stopping source_fetcher (<adresse>) from 127.0.0.1:24103: not running
+<horodatage> Stopping source_fetcher (<adresse>) from 127.0.0.1:24103: not running
+<horodatage> vbs: 127.0.0.1 (127.0.0.1) exempted from the connection quota
+

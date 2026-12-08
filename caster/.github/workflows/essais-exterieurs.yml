@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Essais extérieurs du caster (essais/exterieurs/) : vrais logiciels de rovers et de bases, charge
+# et abus par le réseau, contre le caster construit depuis main, sur 127.0.0.1. Longs : jamais à chaque PR, seulement une fois
+# par semaine ou à la main.
+name: essais-exterieurs
+
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibilite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 libssl-dev libjansson-dev libevent-dev libcrypt-dev libprotobuf-c-dev \
+            python3 python3-venv curl git make gcc cmake rtklib
+      - name: compatibilité (rovers, sources, redirections)
+        run: make -C essais/exterieurs compatibilite
+      - name: résultats
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: essais-exterieurs-compatibilite
+          path: |
+            essais/exterieurs/resultats/
+            essais/exterieurs/compatibilite.md
+
+  # Paliers de charge (100 à 10 000 rovers). Les chiffres d'une machine partagée de CI ne valent pas
+  # ceux de charge.md : ce job dit seulement « aucune perte, aucune coupure ». La simulation de
+  # Raspberry Pi (cgroup v1, root) et l'endurance de 24 h ne se jouent qu'à la main.
+  charge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 libssl-dev libjansson-dev libevent-dev libcrypt-dev libprotobuf-c-dev \
+            python3 curl git make cmake
+      - name: paliers de charge
+        run: make -C essais/exterieurs charge
+      - name: résultats
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: essais-exterieurs-charge
+          path: essais/exterieurs/resultats/
+
+  # Abus par le réseau et fuzz (une requête par connexion). Rouge si un abus passe (verdict
+  # « DÉFAUT » dans resistance.md) ; une simple remarque ne le rend pas rouge.
+  resistance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 libssl-dev libjansson-dev libevent-dev libcrypt-dev libprotobuf-c-dev \
+            python3 curl git make cmake openssl
+      - name: abus et fuzz
+        run: make -C essais/exterieurs resistance
+      - name: résultats
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: essais-exterieurs-resistance
+          path: |
+            essais/exterieurs/resultats/
+            essais/exterieurs/resistance.md

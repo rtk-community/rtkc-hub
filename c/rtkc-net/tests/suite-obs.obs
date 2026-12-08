@@ -1,0 +1,14 @@
+     3.04           OBSERVATION DATA    M                   RINEX VERSION / TYPE
+SUITE OBS                                                     MARKER NAME
+  4000000.0000        0.0000  4500000.0000                  APPROX POSITION XYZ
+        0.0000        0.0000        0.0000                  ANTENNA: DELTA H/E/N
+C   14 C2I C6I C7I D2I D6I D7I L2I L6I L7I S2I S6I S7I S8I  SYS / # / OBS TYPES
+       L1I                                                  SYS / # / OBS TYPES
+G   15 C1C C1X C2W C2X C5X D1C D1X D2W D2X D5X L1C L1X L2W  SYS / # / OBS TYPES
+       L2X L5X                                              SYS / # / OBS TYPES
+E   14 C1X C5X C7X C8X D1X D5X D7X D8X L1X L5X S1X S5X S7X  SYS / # / OBS TYPES
+       L7X                                                  SYS / # / OBS TYPES
+                                                            END OF HEADER
+> 2026 10 03 00 00  0.0000000  0  2
+G01  21000000.000                                                                        1234.567                                                                   111000000.000                    87228408.026    87228393.028    83593905.418  
+E01  20000000.000                                                                                                                                                                                                    42000000.500  

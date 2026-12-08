@@ -1,0 +1,499 @@
+{
+ "page": "statistiques.html",
+ "maquette": "statistiques.html",
+ "telephone": "telephone-statistiques.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "local": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/stats/availability?days=30": {
+   "enabled": true,
+   "since": "2026-06-10T00:00:00Z",
+   "hours": null,
+   "days": 30,
+   "step_s": 900,
+   "mountpoint": null,
+   "country": null,
+   "pct": 99.71,
+   "polls": 401760,
+   "slots": [],
+   "outages": [],
+   "by_country": [
+    {
+     "country": "FRA",
+     "bases": 112,
+     "pct": 99.78
+    },
+    {
+     "country": "BEL",
+     "bases": 14,
+     "pct": 99.91
+    },
+    {
+     "country": "CAN",
+     "bases": 11,
+     "pct": 99.12
+    },
+    {
+     "country": "SEN",
+     "bases": 6,
+     "pct": 97.4
+    },
+    {
+     "country": "BRA",
+     "bases": 5,
+     "pct": 98.6
+    }
+   ]
+  },
+  "/api/v1/stats/rovers/distinct?days=30": {
+   "enabled": true,
+   "since": "2026-06-10T00:00:00Z",
+   "days": 30,
+   "mountpoint": null,
+   "from": "2026-11-06T09:29:00Z",
+   "distinct_rovers": 1284,
+   "served_hours": 61200,
+   "sessions": 48210
+  },
+  "/api/v1/stats/network?hours=720": {
+   "traffic": [
+    {
+     "hour": "2026-12-06T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-12-05T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-12-04T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-12-03T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-12-02T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-12-01T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-30T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-29T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-28T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-27T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-26T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-25T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-24T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-23T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-22T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-21T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-20T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-19T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-18T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-17T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-16T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-15T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-14T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-13T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-12T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-11T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-10T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-09T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-08T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    },
+    {
+     "hour": "2026-11-07T09:00:00Z",
+     "tx_bytes": 80000000000,
+     "rx_bytes": 9000000000
+    }
+   ],
+   "sessions": [],
+   "top_mountpoints": []
+  },
+  "/api/v1/stats/network/peaks?days=30": {
+   "days": 30,
+   "mountpoint": null,
+   "peaks": [
+    {
+     "day": "2026-11-07",
+     "rovers_max": 300,
+     "at": "2026-11-07T15:00:00Z"
+    },
+    {
+     "day": "2026-11-08",
+     "rovers_max": 386,
+     "at": "2026-11-08T15:00:00Z"
+    },
+    {
+     "day": "2026-11-09",
+     "rovers_max": 412,
+     "at": "2026-11-09T15:00:00Z"
+    },
+    {
+     "day": "2026-11-10",
+     "rovers_max": 434,
+     "at": "2026-11-10T15:00:00Z"
+    },
+    {
+     "day": "2026-11-11",
+     "rovers_max": 393,
+     "at": "2026-11-11T15:00:00Z"
+    },
+    {
+     "day": "2026-11-12",
+     "rovers_max": 408,
+     "at": "2026-11-12T15:00:00Z"
+    },
+    {
+     "day": "2026-11-13",
+     "rovers_max": 416,
+     "at": "2026-11-13T15:00:00Z"
+    },
+    {
+     "day": "2026-11-14",
+     "rovers_max": 420,
+     "at": "2026-11-14T15:00:00Z"
+    },
+    {
+     "day": "2026-11-15",
+     "rovers_max": 478,
+     "at": "2026-11-15T15:00:00Z"
+    },
+    {
+     "day": "2026-11-16",
+     "rovers_max": 469,
+     "at": "2026-11-16T15:00:00Z"
+    },
+    {
+     "day": "2026-11-17",
+     "rovers_max": 455,
+     "at": "2026-11-17T15:00:00Z"
+    },
+    {
+     "day": "2026-11-18",
+     "rovers_max": 377,
+     "at": "2026-11-18T15:00:00Z"
+    },
+    {
+     "day": "2026-11-19",
+     "rovers_max": 355,
+     "at": "2026-11-19T15:00:00Z"
+    },
+    {
+     "day": "2026-11-20",
+     "rovers_max": 330,
+     "at": "2026-11-20T15:00:00Z"
+    },
+    {
+     "day": "2026-11-21",
+     "rovers_max": 304,
+     "at": "2026-11-21T15:00:00Z"
+    },
+    {
+     "day": "2026-11-22",
+     "rovers_max": 337,
+     "at": "2026-11-22T15:00:00Z"
+    },
+    {
+     "day": "2026-11-23",
+     "rovers_max": 312,
+     "at": "2026-11-23T15:00:00Z"
+    },
+    {
+     "day": "2026-11-24",
+     "rovers_max": 289,
+     "at": "2026-11-24T15:00:00Z"
+    },
+    {
+     "day": "2026-11-25",
+     "rovers_max": 209,
+     "at": "2026-11-25T15:00:00Z"
+    },
+    {
+     "day": "2026-11-26",
+     "rovers_max": 194,
+     "at": "2026-11-26T15:00:00Z"
+    },
+    {
+     "day": "2026-11-27",
+     "rovers_max": 184,
+     "at": "2026-11-27T15:00:00Z"
+    },
+    {
+     "day": "2026-11-28",
+     "rovers_max": 180,
+     "at": "2026-11-28T15:00:00Z"
+    },
+    {
+     "day": "2026-11-29",
+     "rovers_max": 242,
+     "at": "2026-11-29T15:00:00Z"
+    },
+    {
+     "day": "2026-11-30",
+     "rovers_max": 250,
+     "at": "2026-11-30T15:00:00Z"
+    },
+    {
+     "day": "2026-12-01",
+     "rovers_max": 262,
+     "at": "2026-12-01T15:00:00Z"
+    },
+    {
+     "day": "2026-12-02",
+     "rovers_max": 220,
+     "at": "2026-12-02T15:00:00Z"
+    },
+    {
+     "day": "2026-12-03",
+     "rovers_max": 242,
+     "at": "2026-12-03T15:00:00Z"
+    },
+    {
+     "day": "2026-12-04",
+     "rovers_max": 266,
+     "at": "2026-12-04T15:00:00Z"
+    },
+    {
+     "day": "2026-12-05",
+     "rovers_max": 293,
+     "at": "2026-12-05T15:00:00Z"
+    },
+    {
+     "day": "2026-12-06",
+     "rovers_max": 379,
+     "at": "2026-12-06T15:00:00Z"
+    }
+   ]
+  },
+  "/api/v1/stats/rtcm/counts?hours=720": {
+   "enabled": true,
+   "since": "2026-06-10T00:00:00Z",
+   "hours": 720,
+   "mountpoint": null,
+   "from": "2026-11-06T09:29:00Z",
+   "observed_s": 2592000,
+   "messages": 0,
+   "bytes": 0,
+   "messages_per_hour": 0,
+   "by_type": [
+    {
+     "type": 1077,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 27,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1097,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 22,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1127,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 24,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1087,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 18,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1005,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 1.5,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1033,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 0.5,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1019,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 3,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1020,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 1,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1042,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 1,
+     "per_hour": 1,
+     "cadence_s": 1
+    },
+    {
+     "type": 1046,
+     "n": 1000,
+     "bytes": 1000,
+     "bytes_pct": 2,
+     "per_hour": 1,
+     "cadence_s": 1
+    }
+   ]
+  },
+  "/api/v1/stats/retention": {
+   "days": 182,
+   "setting_days": null,
+   "origin": "environnement",
+   "environment_days": 182,
+   "min_days": 7,
+   "max_days": 182,
+   "cap_days": 182,
+   "capped": false,
+   "setting_unreadable": false
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)"
+ }
+}

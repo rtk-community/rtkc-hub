@@ -1,0 +1,181 @@
+{
+ "page": "transformations.html",
+ "maquette": "transformations.html",
+ "telephone": "telephone-transformations.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "bases_by_state": {
+    "active": 139,
+    "pending": 9
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139
+   },
+   "traffic_24h": {
+    "tx_bytes": 267840000000
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/vbs": {
+   "bases": {
+    "families": {},
+    "included": 0,
+    "live": 0,
+    "total": 0,
+    "trusted": 0
+   },
+   "coverage": {
+    "by_rule": {},
+    "computed_at": null,
+    "served": 0,
+    "tiles": 0
+   },
+   "decide_available": true,
+   "enabled": true,
+   "files": {
+    "base_cache": {
+     "present": false
+    },
+    "coordinates": {
+     "present": false
+    },
+    "dir": "/etc/vbs"
+   },
+   "frame": "ETRF2000",
+   "live_after_s": 180,
+   "mountpoint": "VBS",
+   "probes": {
+    "enabled": 0,
+    "served": 0,
+    "synthesised": 0,
+    "total": 0
+   },
+   "sessions": {
+    "rovers_on_mountpoint": 86,
+    "rovers_vbs": 74,
+    "upstreams": 0,
+    "vbsd_feed_mounts": [],
+    "vbsd_feeds": 0,
+    "vbsd_seen": null
+   },
+   "tiles": "hex"
+  },
+  "/api/v1/transforms": [
+   {
+    "id": 1,
+    "name": "réécrit la position (1005/1006) avec la référence validée",
+    "source_mount": "BSFR",
+    "target_mount": "BSFR_C",
+    "enabled": true,
+    "status": "actif",
+    "rules": {
+     "position_from_reference": true,
+     "drop_types": [
+      1009,
+      1010,
+      1011,
+      1012,
+      1020,
+      1081,
+      1082,
+      1083,
+      1084,
+      1085,
+      1086,
+      1230
+     ],
+     "min_interval_s": {
+      "1019": 60,
+      "1020": 60,
+      "1042": 60,
+      "1044": 60,
+      "1045": 60,
+      "1046": 60
+     }
+    }
+   },
+   {
+    "id": 2,
+    "name": "garde MSM7 GPS et Galileo, éphémérides toutes les 60 s",
+    "source_mount": "CHPL",
+    "target_mount": "CHPL_C",
+    "enabled": true,
+    "status": "actif",
+    "rules": {
+     "keep_types": [
+      1005,
+      1006,
+      1019,
+      1046,
+      1077,
+      1097
+     ],
+     "min_interval_s": {
+      "1019": 60,
+      "1046": 60
+     }
+    }
+   },
+   {
+    "id": 3,
+    "name": "base proxy : position annoncée fausse de 0,9 m, réécrite",
+    "source_mount": "XPRX",
+    "target_mount": "XPRX_C",
+    "enabled": true,
+    "status": "en attente : la base source n'a pas encore de position de référence",
+    "rules": {
+     "position_from_reference": true
+    }
+   }
+  ],
+  "/api/v1/bases?limit=2000": {
+   "items": [
+    {
+     "mountpoint": "BSFR"
+    },
+    {
+     "mountpoint": "CHPL"
+    },
+    {
+     "mountpoint": "XPRX"
+    }
+   ],
+   "total": 3
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main span[role=\"img\"]",
+   "critere": "C1",
+   "raison": "les trois interrupteurs du panneau d'édition (« Garder les messages MSM7 », « Garder GLONASS », « Espacer les éphémérides ») sont maniables par un opérateur (PATCH /api/v1/transforms/{id}) : ils portent role=\"switch\", aria-checked et tabindex=\"0\" au lieu de role=\"img\" ; même balise span, mêmes classes (aucune), même style que la maquette",
+   "decision": "décision du propriétaire du 16/12/2026 (« oui pour les filtres et les interrupteurs »), quatrième amendement du protocole de comparaison (gel caa026719)"
+  }
+ ]
+}

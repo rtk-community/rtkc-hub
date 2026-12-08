@@ -1,0 +1,1124 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Interface Vigie du hub C : Accueil › Vue d'ensemble. Page ordinateur et
+// téléphone : bandeau du
+// réseau, carte du réseau, bases par zone, alertes, bases muettes, rovers connectés, appairages en
+// attente, caster, serveur et secours. Les données sont celles du hub (décision D6) :
+//   /api/v1/overview, /bases-live, /bases, /bases-extras, /alerts, /watch/bases, /pairing,
+//   /stats/network/concurrent, /stats/network, /rovers/stats, /stats/availability,
+//   /caster/settings, /host, /host/redundancy, /maintenance/windows, le fond /geo/monde.json
+//   (continent et nom des pays) et les mesures en direct du WebSocket /api/v1/ws (débits).
+// Une donnée absente du hub est dite « non disponible » ; une fonction éteinte ou une donnée
+// inconnue prend l'état sans donnée (accueil-etats-vides.html) : jamais de zéro deviné.
+/* global Vigie */
+(function () {
+  "use strict";
+  var MONO = "'IBM Plex Mono',ui-monospace,monospace";
+  var DISP = "'Bricolage Grotesque','IBM Plex Sans',sans-serif";
+  var SVGA = 'aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" style="flex:none"';
+  function ico(w, trait, epais, corps) {
+    return '<svg ' + SVGA.replace('viewBox', 'width="' + w + '" height="' + w + '" viewBox') + ' stroke="' + trait + '" stroke-width="' + epais + '">' + corps + "</svg>";
+  }
+  var I = {
+    pin: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+    antenna: '<path d="M12 21V11"/><circle cx="12" cy="9" r="2"/><path d="M7.5 13a6 6 0 0 1 0-8M16.500 5a6 6 0 0 1 0 8M4.500 15.500a10 10 0 0 1 0-13M19.500 2.500a10 10 0 0 1 0 13"/><path d="M8 21h8"/>',
+    bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/>',
+    stop: '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.800V8.2z"/><path d="m9 9 6 6M15 9l-6 6"/>',
+    user: '<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20c.8-3.500 3.500-5.500 7-5.500s6.200 2 7 5.500"/>',
+    hub: '<circle cx="12" cy="12" r="3"/><circle cx="4.500" cy="5" r="1.800"/><circle cx="19.500" cy="5" r="1.800"/><circle cx="4.500" cy="19" r="1.800"/><circle cx="19.500" cy="19" r="1.800"/><path d="m6 6.300 3.700 3.500M18 6.300l-3.700 3.500M6 17.700l3.700-3.500M18 17.700l-3.700-3.500"/>',
+    cast: '<path d="M12 20V12"/><path d="M8.500 15.500a5 5 0 1 1 7 0M5.500 18.500a9 9 0 1 1 13 0"/>',
+    chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/>',
+    warn: '<path d="M12 3.5 22 20H2z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+    ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.2 9.5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.3"/>',
+    arrow: '<path d="M5 12h14M13.500 6.500 19 12l-5.500 5.500"/>',
+    search: '<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200"/>',
+    vide: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
+    inconnu: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .900-1 1.600v.600"/><path d="M12 17.200v.3"/>',
+    eteint: '<path d="M12 3v8"/><path d="M6.300 6.800a8 8 0 1 0 11.400 0"/>',
+    reessayer: '<path d="M20 12a8 8 0 1 1-2.600-5.900"/><path d="M20 4v5h-5"/>',
+    reglage: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
+  };
+
+  // ------------------------------------------------------------------ textes de l'interface
+  var MOIS = { fr: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
+    en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] };
+  var CONT = [["Europe", "Europe", "Europe", [10, 50]], ["North America", "Amérique du Nord", "North America", [-85, 44]],
+    ["Africa", "Afrique", "Africa", [-6, 16]], ["South America", "Amérique du Sud", "South America", [-55, -20]],
+    ["Asia", "Asie", "Asia", [106, 18]], ["Oceania", "Océanie", "Oceania", [160, -24]]];
+  var T = {
+    fr: {
+      points: function (n) { return n ? n + (n > 1 ? " points à surveiller" : " point à surveiller") : "Rien à surveiller"; },
+      direct: "en direct · ",
+      titre: function (a, t, n) { return "Le réseau diffuse : " + a + (n > 1 ? " bases sur " : " base sur ") + t + "."; },
+      rovers: function (n) { return n + (n > 1 ? " rovers reçoivent leurs corrections." : " rover reçoit ses corrections."); },
+      muettes: function (n, l) {
+        if (!n) { return " Aucune base n’est muette"; }
+        return " " + n + (n > 1 ? " bases sont muettes" : " base est muette") + (l ? (n > 1 ? ", dont " + l + " depuis plus de 7 heures" : ", depuis plus de 7 heures") : "");
+      },
+      valider: function (n) { return n ? " ; " + n + (n > 1 ? " attendent votre validation." : " attend votre validation.") : "."; },
+      voirMuettes: function (n) { return n > 1 ? "Voir les " + n + " bases muettes" : "Voir la base muette"; },
+      aValider: function (n) { return n + (n > 1 ? " bases à valider" : " base à valider"); },
+      basesActives: "Bases actives", sur: function (t) { return "sur " + t; },
+      sousActives: function (m, v) { return m + (m > 1 ? " muettes" : " muette") + " · " + v + " en validation"; },
+      roversCo: "Rovers connectés", enCeMoment: "en ce moment", picJour: function (n, h) { return "pic du jour : " + n + " à " + h; }, picJourInconnu: "pic du jour : —",
+      sessionsFixees: "Sessions fixées", sousFixees: "rovers en RTK fixé, 1 h", dispo: "Disponibilité", sousDispo: "réseau, 24 heures",
+      bandeAria: "Bases actives par quart d'heure sur 24 heures", hier: "hier ", maintenant: "maintenant",
+      bandeTexte: "Bases actives par quart d'heure.", creux: function (h, hier) { return " Creux à " + h + (hier ? " hier" : "") ; },
+      maintenance: " (maintenance prévue)",
+      carte: "Carte du réseau", vue: function (n) { return "vue " + n; }, monde: "Monde", uneAUne: "Bases une à une", niveau: "Niveau de la carte",
+      carteAria: "Carte du monde : bases regroupées par continent", carteZoomAria: function (n) { return "Carte : bases de la zone " + n; },
+      etiquette: function (z, m) { return z + (m ? " · " + m + (m > 1 ? " muettes" : " muette") : ""); },
+      legGroupe: "Groupe de bases (nombre au centre)", legMuettes: "Le groupe contient des bases muettes (part en rouge sur le cercle)",
+      legActive: "Base qui diffuse", legMuette: "Base muette", legValid: "Base en validation",
+      horsCarte: function (n, k) { return "Dont " + n + (k > 1 ? " bases hors de la carte (outre-mer) : elles restent comptées dans la zone." : " base hors de la carte (outre-mer) : elle reste comptée dans la zone."); },
+      explication: "Vue d’ensemble : les bases sont regroupées par continent. Un clic sur un groupe zoome sur le continent, puis sur le pays ; les bases n’apparaissent une à une qu’à l’échelle d’un pays ou d’une région, avec la recherche par nom.",
+      roversZone: "Rovers connectés par zone ", enTout: function (n) { return "· " + n + " en tout"; },
+      parZone: "Bases par zone", chercher: "Chercher une base, une ville, un pays", exemple: "Point de montage, lieu, pays…",
+      total: function (c, p) { return "Total, " + c + (c > 1 ? " continents, " : " continent, ") + p + " pays"; },
+      resultats: function (n) { return n + (n > 1 ? " bases trouvées" : " base trouvée"); }, aucunResultat: "Aucune base ne correspond.",
+      legM: " muettes", legV: " à valider", autres: "Autres", sansPays: "Pays inconnu", sansRegion: "Région inconnue",
+      alertes: "Alertes", enCours: function (n) { return n + " en cours"; }, toutes: "Toutes les alertes", depuis: "depuis ", depuisHier: "depuis hier",
+      sources: { caster: "Caster", vpn: "VPN", pairing: "Appairage", inscription: "Inscription", ssr: "SSR", relais: "Relais", base: "Base", "vie privée": "Vie privée", surveillance: "Surveillance", service: "Service", agents: "Agents", "réseau": "Réseau", frontal: "Frontal", ia: "IA", ginan: "Ginan", qc: "Contrôle qualité", "récepteurs": "Récepteurs", ppp: "PPP" },
+      basesMuettes: "Bases muettes", colonnes: ["Base", "Lieu et pays", "Dernier message", "Muette depuis", "Cause probable"],
+      dernier: "Dernier message : ", jamais: "jamais",
+      roversTitre: "Rovers connectés", h24: "24 heures", serie: "Rovers", courbeAria: "Rovers connectés sur 24 heures",
+      maint: "Maintenant", pic: "Pic", a: " à ", sessionsJour: "Sessions ouvertes aujourd’hui",
+      appairages: "Appairages en attente", recue: " · reçue ", codeStation: "••••-••••", recepteurInconnu: "récepteur non indiqué",
+      comparer: "Comparer et valider", sansNom: "Station sans nom",
+      caster: "Caster", enService: "en service", injoignable: "injoignable", sessions: "Sessions ouvertes",
+      sessionsVal: function (r, s) { return r + " rovers · " + s + " sources"; }, debitSortant: "Débit sortant", debitEntrant: "Débit entrant",
+      ports: "Ports", sourcetable: "Sourcetable", regeneree: function (h) { return "régénérée à " + h; }, regenereeLe: function (d) { return "régénérée le " + d; },
+      refus: "Refus depuis 1 h", nd: "non disponible",
+      enDirectTitre: "Débits en direct", dixMin: "10 dernières minutes", entrant: "reçu des sources", sortant: "envoyé aux rovers",
+      courbeDebit: "Débit entrant et sortant du caster, une mesure toutes les 5 secondes, 10 dernières minutes",
+      attenteDirect: "En attente des mesures en direct (une toutes les 5 secondes).",
+      qc: "Contrôle qualité", qcSuivies: function (n) { return n > 1 ? "bases suivies" : "base suivie"; }, qcScore: "score moyen, 5 dernières minutes",
+      trafic: "Trafic sur 24 heures", envoye: "envoyé aux rovers", recuSources: "reçu des sources",
+      transfos: "Transformations actives", transfosSous: "règles de transformation activées",
+      voirQc: "Signal des bases", voirStats: "Statistiques", voirTransfos: "Transformations",
+      offres: "Mises à jour proposées", offresN: function (n) { return n + " en attente"; },
+      offre: function (mp, v) { return mp + " : version " + v + " de la Station"; },
+      offrePar: function (qui, q) { return "proposée " + (qui ? "par " + qui + " " : "") + q; }, repondre: "Accepter ou refuser",
+      serveur: "Serveur et secours", cpu: "Processeur", mem: "Mémoire", disque: "Disque", secours: "Machine de secours", sauvegarde: "Dernière sauvegarde",
+      pret: function (s) { return "prête, retard " + s + " s"; },
+      redondance: { unconfigured: "non configurée", unavailable: "rapport indisponible", invalid: "rapport refusé", stale: "rapport périmé", recent: "observation récente" },
+      roles: { standby: "en attente", active: "principale", blocked: "bloquée", promoting: "promotion en cours", joining: "réintégration en cours" },
+      sauvNonConfig: "non configurée", sauvEchec: "dernière tentative en échec", cetteNuit: "cette nuit ", agentAbsent: "agent serveur absent",
+      vide: { rien: "Rien encore enregistré", eteint: "Désactivé", inconnu: "Donnée inconnue", reessayer: "Réessayer", activer: "Activer dans Système › Données",
+        pasZero: " La valeur n'est pas zéro : elle n'est pas connue.", rienEteint: "Rien n'est enregistré tant que ce réglage est coupé.",
+        bandeau: "Le nombre de bases qui diffusent apparaîtra ici dès que la première base sera reliée au hub.",
+        bandeauInconnu: "Le hub ne reçoit plus l'état des bases.",
+        carte: "Chaque base, à sa place apparaîtra ici dès qu'une base aura annoncé sa position.",
+        carteInconnu: "Aucune base n'annonce sa position (message 1005).",
+        muettes: "Les bases qui ne diffusent plus apparaîtront ici si une base se tait.",
+        muettesInconnu: "Le caster ne dit plus quelles bases diffusent.",
+        rovers: "Le nombre de rovers, minute par minute, apparaîtra ici dès que le caster aura servi un rover.",
+        roversInconnu: "Le nombre de rovers n'a pas pu être lu.",
+        dispoEteinte: "Désactivé : disponibilité des bases par quart d’heure",
+        alertes: "Aucune alerte en cours.", appairages: "Aucune demande d’appairage en attente.",
+        lecture: "Le hub n'a pas pu lire cette donnée." }
+    },
+    en: {
+      points: function (n) { return n ? n + (n > 1 ? " things to watch" : " thing to watch") : "Nothing to watch"; },
+      direct: "live · ",
+      titre: function (a, t, n) { return "The network is broadcasting: " + a + (n > 1 ? " bases out of " : " base out of ") + t + "."; },
+      rovers: function (n) { return n + (n > 1 ? " rovers are receiving their corrections." : " rover is receiving its corrections."); },
+      muettes: function (n, l) {
+        if (!n) { return " No base is silent"; }
+        return " " + n + (n > 1 ? " bases are silent" : " base is silent") + (l ? (n > 1 ? ", " + l + " of them for more than 7 hours" : ", for more than 7 hours") : "");
+      },
+      valider: function (n) { return n ? "; " + n + (n > 1 ? " are waiting for your approval." : " is waiting for your approval.") : "."; },
+      voirMuettes: function (n) { return n > 1 ? "See the " + n + " silent bases" : "See the silent base"; },
+      aValider: function (n) { return n + (n > 1 ? " bases to approve" : " base to approve"); },
+      basesActives: "Active bases", sur: function (t) { return "out of " + t; },
+      sousActives: function (m, v) { return m + " silent · " + v + " awaiting approval"; },
+      roversCo: "Connected rovers", enCeMoment: "right now", picJour: function (n, h) { return "today's peak: " + n + " at " + h; }, picJourInconnu: "today's peak: —",
+      sessionsFixees: "Fixed sessions", sousFixees: "rovers in RTK fix, 1 h", dispo: "Availability", sousDispo: "network, 24 hours",
+      bandeAria: "Active bases per quarter hour over 24 hours", hier: "yesterday ", maintenant: "now",
+      bandeTexte: "Active bases per quarter hour.", creux: function (h, hier) { return " Dip at " + h + (hier ? " yesterday" : ""); },
+      maintenance: " (planned maintenance)",
+      carte: "Network map", vue: function (n) { return n + " view"; }, monde: "World", uneAUne: "Single bases", niveau: "Map level",
+      carteAria: "World map: bases grouped by continent", carteZoomAria: function (n) { return "Map: bases of " + n; },
+      etiquette: function (z, m) { return z + (m ? " · " + m + " silent" : ""); },
+      legGroupe: "Group of bases (count in the middle)", legMuettes: "The group has silent bases (red share of the ring)",
+      legActive: "Broadcasting base", legMuette: "Silent base", legValid: "Base awaiting approval",
+      horsCarte: function (n, k) { return "Including " + n + (k === 1 ? " base off the map (overseas): it is still counted in the zone." : " bases off the map (overseas): they are still counted in the zone."); },
+      explication: "Overview: bases are grouped by continent. Clicking a group zooms to the continent, then to the country; single bases only appear at country or region scale, along with search by name.",
+      roversZone: "Connected rovers by area ", enTout: function (n) { return "· " + n + " in all"; },
+      parZone: "Bases by area", chercher: "Search for a base, a town, a country", exemple: "Mountpoint, place, country…",
+      total: function (c, p) { return "Total, " + c + (c > 1 ? " continents, " : " continent, ") + p + (p > 1 ? " countries" : " country"); },
+      resultats: function (n) { return n + (n > 1 ? " bases found" : " base found"); }, aucunResultat: "No base matches.",
+      legM: " silent", legV: " to approve", autres: "Other", sansPays: "Unknown country", sansRegion: "Unknown region",
+      alertes: "Alerts", enCours: function (n) { return n + " open"; }, toutes: "All alerts", depuis: "since ", depuisHier: "since yesterday",
+      sources: { caster: "Caster", vpn: "VPN", pairing: "Pairing", inscription: "Registration", ssr: "SSR", relais: "Relay", base: "Base", "vie privée": "Privacy", surveillance: "Monitoring", service: "Service", agents: "Agents", "réseau": "Network", frontal: "Front end", ia: "AI", ginan: "Ginan", qc: "Quality control", "récepteurs": "Receivers", ppp: "PPP" },
+      basesMuettes: "Silent bases", colonnes: ["Base", "Place", "Last message", "Silent for", "Likely cause"],
+      dernier: "Last message: ", jamais: "never",
+      roversTitre: "Connected rovers", h24: "24 hours", serie: "Rovers", courbeAria: "Connected rovers over 24 hours",
+      maint: "Now", pic: "Peak", a: " at ", sessionsJour: "Sessions opened today",
+      appairages: "Pending pairings", recue: " · received ", codeStation: "••••-••••", recepteurInconnu: "receiver not given",
+      comparer: "Compare and approve", sansNom: "Unnamed Station",
+      caster: "Caster", enService: "in service", injoignable: "unreachable", sessions: "Open sessions",
+      sessionsVal: function (r, s) { return r + " rovers · " + s + " sources"; }, debitSortant: "Outgoing rate", debitEntrant: "Incoming rate",
+      ports: "Ports", sourcetable: "Sourcetable", regeneree: function (h) { return "regenerated at " + h; }, regenereeLe: function (d) { return "regenerated on " + d; },
+      refus: "Refusals in the last hour", nd: "not available",
+      enDirectTitre: "Live data rates", dixMin: "last 10 minutes", entrant: "received from sources", sortant: "sent to rovers",
+      courbeDebit: "Caster incoming and outgoing rate, one reading every 5 seconds, last 10 minutes",
+      attenteDirect: "Waiting for live readings (one every 5 seconds).",
+      qc: "Quality control", qcSuivies: function (n) { return n === 1 ? "base monitored" : "bases monitored"; }, qcScore: "average score, last 5 minutes",
+      trafic: "Traffic over 24 hours", envoye: "sent to rovers", recuSources: "received from sources",
+      transfos: "Active transformations", transfosSous: "transformation rules turned on",
+      voirQc: "Base signal", voirStats: "Statistics", voirTransfos: "Transformations",
+      offres: "Proposed updates", offresN: function (n) { return n + " pending"; },
+      offre: function (mp, v) { return mp + ": Station version " + v; },
+      offrePar: function (qui, q) { return "proposed " + (qui ? "by " + qui + " " : "") + q; }, repondre: "Accept or decline",
+      serveur: "Server and standby", cpu: "Processor", mem: "Memory", disque: "Disk", secours: "Standby machine", sauvegarde: "Last backup",
+      pret: function (s) { return "ready, " + s + " s behind"; },
+      redondance: { unconfigured: "not configured", unavailable: "report unavailable", invalid: "report refused", stale: "report out of date", recent: "recent observation" },
+      roles: { standby: "standing by", active: "primary", blocked: "blocked", promoting: "being promoted", joining: "rejoining" },
+      sauvNonConfig: "not configured", sauvEchec: "last attempt failed", cetteNuit: "last night ", agentAbsent: "server agent missing",
+      vide: { rien: "Nothing recorded yet", eteint: "Turned off", inconnu: "Data unknown", reessayer: "Try again", activer: "Turn on in System › Data",
+        pasZero: " The value is not zero: it is not known.", rienEteint: "Nothing is recorded while this setting is off.",
+        bandeau: "The number of broadcasting bases will appear here as soon as the first base is linked to the hub.",
+        bandeauInconnu: "The hub no longer receives the state of the bases.",
+        carte: "Each base, in its place will appear here as soon as a base has announced its position.",
+        carteInconnu: "No base announces its position (message 1005).",
+        muettes: "The bases that stopped broadcasting will appear here if a base goes silent.",
+        muettesInconnu: "The caster no longer says which bases are broadcasting.",
+        rovers: "The number of rovers, minute by minute, will appear here as soon as the caster has served a rover.",
+        roversInconnu: "The number of rovers could not be read.",
+        dispoEteinte: "Turned off: base availability per quarter hour",
+        alertes: "No open alert.", appairages: "No pairing request waiting.",
+        lecture: "The hub could not read this data." }
+    }
+  };
+
+  // ------------------------------------------------------------------ nombres et dates
+  // Arrondi au plus proche, l'égalité exacte au chiffre pair (arrondi pair).
+  function fixe(v, d) {
+    var m = Math.pow(10, d), t = v * m;
+    if (Math.abs(t - Math.trunc(t)) === 0.5) {
+      var b = Math.floor(t);
+      return ((b % 2 === 0 ? b : b + 1) / m).toFixed(d);
+    }
+    return v.toFixed(d);
+  }
+  function nb(v, lg, d) {
+    if (typeof v !== "number" || !isFinite(v)) { return "—"; }
+    var s = fixe(v, d || 0), neg = s.charAt(0) === "-";
+    if (neg) { s = s.slice(1); }
+    var p = s.split("."), e = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return (neg ? "-" : "") + e + (p[1] ? (lg === "en" ? "." : ",") + p[1] : "");
+  }
+  function num(x) { var n = Number(x); return x === null || x === undefined || x === "" || !isFinite(n) ? null : n; }
+  function deux(n) { return String(n).padStart(2, "0"); }
+  function hm(d) { return deux(d.getHours()) + ":" + deux(d.getMinutes()); }
+  function hms(d) { return hm(d) + ":" + deux(d.getSeconds()); }
+  function date(x) { var d = x ? new Date(x) : null; return d && isFinite(d.getTime()) ? d : null; }
+  function jours(d) { var a = new Date(), b = new Date(d); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); return Math.round((a - b) / 864e5); }
+  function jourMois(d, lg) { return lg === "en" ? MOIS.en[d.getMonth()] + " " + d.getDate() : d.getDate() + " " + MOIS.fr[d.getMonth()]; }
+  // « 03:12 », « hier 22:40 », « 4 déc. »
+  function quand(d, lg) {
+    var j = jours(d);
+    return j <= 0 ? hm(d) : j === 1 ? T[lg].hier + hm(d) : jourMois(d, lg);
+  }
+  function depuis(d, lg) {
+    var j = jours(d);
+    return j <= 0 ? T[lg].depuis + hm(d) : j === 1 ? T[lg].depuisHier : T[lg].depuis + jourMois(d, lg);
+  }
+  // « 18 min », « 7 h 17 », « 2 j »
+  function duree(s, lg) {
+    if (s < 3600) { return Math.max(0, Math.floor(s / 60)) + " min"; }
+    if (s < 86400) { return Math.floor(s / 3600) + " h " + deux(Math.floor(s % 3600 / 60)); }
+    return Math.floor(s / 86400) + (lg === "en" ? " d" : " j");
+  }
+  // Unités dans la langue affichée : octets (o, ko, Mo) en français, bytes (B, kB, MB) en anglais.
+  var UNITES = { fr: ["o", "ko", "Mo", "Go", "To"], en: ["B", "kB", "MB", "GB", "TB"] };
+  function octets(o, lg, parS) {
+    if (typeof o !== "number" || !isFinite(o)) { return "—"; }
+    var u = UNITES[lg === "en" ? "en" : "fr"], i = 0;
+    while (o >= 1e3 && i < u.length - 1) { o /= 1e3; i++; }
+    return nb(o, lg, i ? 1 : 0) + " " + u[i] + (parS ? "/s" : "");
+  }
+  function debit(kbps, lg) {
+    return typeof kbps !== "number" || !isFinite(kbps) ? "—" : octets(kbps * 1000 / 8, lg, true);
+  }
+  // Message du hub (alerte, cause) dans la langue affichée : code et paramètres joints par le hub
+  // (?codes=1), traduits par vigie/messages.js ; sans code ou code inconnu, le texte du hub.
+  function msg(texte, code, params, lg) {
+    var M = window.VigieMessages;
+    return M ? M.texte(texte, code, params, lg) : texte;
+  }
+
+  // ------------------------------------------------------------------ composants
+  var esc = Vigie.esc;
+  function card(icone, titre, meta, corps, cls) {
+    return '<section class="p ' + cls + '"><div style="display:flex;align-items:center;gap:10px;margin-bottom:18px"><span style="color:var(--mut);display:flex">' +
+      ico(18, "currentColor", "1.7", icone) + '</span><h2 style="margin:0;font-family:' + DISP + ';font-size:18px;font-weight:600;letter-spacing:-.01em">' + titre + "</h2>" +
+      (meta === "" ? "" : '<span style="margin-left:auto;font-family:' + MONO + ';font-size:12px;color:var(--mut);text-align:right">' + meta + "</span>") + "</div>" + corps + "</section>";
+  }
+  function kv(k, v, col) {
+    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut)">' + k +
+      '</span><span style="font-family:' + MONO + ";font-size:13.500px;color:" + (col || "var(--ink)") + ';text-align:right">' + v + "</span></div>";
+  }
+  function bouton(libelle, icone, plein, attr, liste, cible) {
+    if (liste) { liste.push(cible); }
+    var st = plein ? "background:" + plein + ";color:var(--onacc);border:1px solid " + plein : "background:transparent;color:var(--ink);border:1px solid var(--line)";
+    return '<button type="button"' + (attr || "") + ' style="display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px \'IBM Plex Sans\',sans-serif;cursor:pointer;' +
+      st + '">' + (icone ? ico(16, "currentColor", "2", icone) : "") + libelle + "</button>";
+  }
+  var TON = { ok: ["var(--ok)", "var(--okt)"], warn: ["var(--warn)", "var(--warnt)"], err: ["var(--err)", "var(--errt)"] };
+  function puce(ton, texte) {
+    var c = TON[ton];
+    return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;border:1px solid color-mix(in srgb,' + c[0] +
+      " 33%,transparent);background:color-mix(in srgb," + c[0] + " 10%,transparent);color:" + c[1] + ';font-size:12.500px;font-weight:600;white-space:nowrap">' +
+      ico(14, c[0], "2", ton === "ok" ? I.ok : I.warn) + texte + "</span>";
+  }
+  // État sans donnée (accueil-etats-vides.html) : vide, désactivé ou inconnu ; action facultative.
+  function vide(lg, sorte, texte, action) {
+    var v = T[lg].vide, titre = sorte === "eteint" ? texte : v[sorte], x = sorte === "eteint" ? v.rienEteint : texte + (sorte === "inconnu" ? v.pasZero : "");
+    var a = "";
+    if (action === "reessayer") { a = '<a class="va" href="accueil.html">' + ico(16, "currentColor", "1.7", I.reessayer) + "<span>" + v.reessayer + "</span></a>"; }
+    // Le réglage se fait dans la page Vigie Système › Données ; la page n'a pas ce réglage elle-même :
+    // tant que cette page manque au programme, aucun lien (il mènerait à une page absente).
+    if (action === "donnees" && Vigie.faite("systeme-donnees.html")) { a = '<a class="va" href="systeme-donnees.html">' + ico(16, "currentColor", "1.7", I.reglage) + "<span>" + v.activer + "</span></a>"; }
+    return '<div class="vide" role="status"><span class="vi">' + ico(20, "currentColor", "1.7", sorte === "rien" ? I.vide : sorte === "eteint" ? I.eteint : I.inconnu) +
+      '</span><div style="min-width:0"><p class="vt">' + titre + '</p><p class="vx">' + x + "</p>" + a + "</div></div>";
+  }
+  function telephone() { return window.innerWidth < 900; }
+
+  // ------------------------------------------------------------------ carte du monde en points
+  // Contours grossiers dessinés à la main (mêmes sur toutes les pages) : aucune donnée extérieure.
+  var LANDS = [
+    [[-168, 66], [-160, 71], [-140, 70], [-125, 72], [-95, 73], [-80, 73], [-65, 62], [-55, 52], [-66, 45], [-76, 38], [-81, 31], [-80, 25], [-82, 29], [-90, 30], [-97, 26], [-97, 21], [-88, 21], [-87, 15], [-83, 9], [-79, 8], [-86, 12], [-92, 15], [-105, 20], [-110, 24], [-115, 31], [-118, 34], [-124, 40], [-124, 48], [-130, 55], [-140, 60], [-152, 59], [-165, 60]],
+    [[-55, 60], [-44, 60], [-20, 70], [-18, 80], [-40, 83], [-65, 79], [-60, 70]],
+    [[-80, 9], [-72, 12], [-60, 10], [-50, 0], [-35, -6], [-39, -15], [-48, -26], [-58, -38], [-65, -42], [-68, -52], [-74, -52], [-73, -40], [-71, -18], [-76, -14], [-81, -5], [-79, 2]],
+    [[-10, 36], [-9, 43], [-2, 44], [-5, 48], [2, 51], [8, 54], [8, 57], [5, 62], [15, 69], [28, 71], [40, 67], [60, 69], [70, 73], [80, 73], [100, 77], [115, 74], [140, 72], [160, 70], [180, 68], [180, 65], [170, 60], [162, 58], [156, 51], [142, 54], [140, 47], [130, 42], [122, 40], [121, 31], [118, 24], [110, 20], [108, 11], [104, 9], [100, 13], [98, 8], [103, 1], [100, 6], [97, 17], [92, 21], [88, 22], [80, 15], [77, 8], [72, 20], [67, 25], [58, 25], [59, 22], [52, 16], [44, 13], [39, 21], [35, 28], [34, 31], [36, 36], [28, 37], [26, 40], [23, 36], [20, 40], [19, 42], [13, 45], [12, 44], [16, 40], [16, 38], [10, 44], [3, 43], [0, 39], [-6, 36]],
+    [[-5, 50], [1, 51], [2, 53], [-2, 56], [-3, 58.5], [-6, 58], [-5, 55], [-3, 54], [-5, 52]], [[-10, 52], [-6, 52], [-6, 55], [-8, 55]],
+    [[-17, 21], [-13, 28], [-6, 36], [10, 37], [11, 33], [20, 31], [32, 31], [35, 28], [39, 20], [43, 12], [51, 12], [41, -2], [40, -15], [35, -24], [32, -29], [20, -35], [18, -30], [12, -17], [13, -6], [9, -1], [9, 4], [5, 6], [-8, 4], [-13, 8], [-17, 14]],
+    [[44, -25], [49, -15], [50, -16], [47, -25]],
+    [[114, -22], [122, -18], [130, -12], [137, -12], [142, -11], [146, -19], [153, -26], [150, -37], [141, -38], [135, -35], [130, -32], [115, -34]],
+    [[172, -34], [178, -38], [174, -41], [167, -46], [170, -46], [174, -41]],
+    [[130, 31], [140, 35], [142, 40], [141, 45], [140, 41], [132, 34]],
+    [[95, 5], [106, -6], [104, -6], [95, 2]], [[109, 1], [117, 7], [119, 1], [116, -4], [110, -3]], [[131, -1], [141, -3], [150, -10], [141, -9]]
+  ];
+  function dedans(poly, x, y) {
+    var c = false, n = poly.length;
+    for (var i = 0; i < n; i++) {
+      var x1 = poly[i][0], y1 = poly[i][1], x2 = poly[(i + 1) % n][0], y2 = poly[(i + 1) % n][1];
+      if ((y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1) { c = !c; }
+    }
+    return c;
+  }
+  var pointsMonde = {};
+  function pointsDuMonde(tel) {
+    var cle = tel ? "t" : "d";
+    if (pointsMonde[cle]) { return pointsMonde[cle]; }
+    var s = 1000 / 360, st = tel ? 4.0 : 3.0, r = fixe((tel ? 1.15 : 0.75) * st, 2), o = [];
+    for (var lat = 76 - st / 2; lat > -56; lat -= st) {
+      for (var lon = -180 + st / 2; lon < 180; lon += st) {
+        if (LANDS.some(function (p) { return dedans(p, lon, lat); })) {
+          o.push('<circle cx="' + fixe((lon + 180) * s, 1) + '" cy="' + fixe((76 - lat) * s, 1) + '" r="' + r + '"/>');
+        }
+      }
+    }
+    pointsMonde[cle] = o.join("");
+    return pointsMonde[cle];
+  }
+  // Fond des cartes zoomées : pays du fond /geo/monde.json (contours simplifiés, domaine public).
+  // Gardé par cadre (le fond ne change pas) : un clic ou une relecture ne le recalcule pas. Chaque anneau
+  // n'est essayé que pour les points de sa boîte (avant : tous les anneaux du cadre pour chaque point,
+  // plus d'une seconde de calcul à chaque rendu d'une carte zoomée).
+  var pointsZones = {};
+  function pointsZone(b, W, H) {
+    var cle = [b.w, b.e, b.s, b.n, W, H].join(",");
+    if (pointsZones[cle] !== undefined) { return pointsZones[cle]; }
+    var o = [], pas = (b.e - b.w) / 110, anneaux = [];
+    (geo.formes || []).forEach(function (f) {
+      if (f.bb[2] < b.w || f.bb[0] > b.e || f.bb[3] < b.s || f.bb[1] > b.n) { return; }
+      f.anneaux.forEach(function (a) {
+        if (!a.bb) { a.bb = a.reduce(function (q, c) { return [Math.min(q[0], c[0]), Math.min(q[1], c[1]), Math.max(q[2], c[0]), Math.max(q[3], c[1])]; }, [180, 90, -180, -90]); }
+        if (!(a.bb[2] < b.w || a.bb[0] > b.e || a.bb[3] < b.s || a.bb[1] > b.n)) { anneaux.push(a); }
+      });
+    });
+    for (var lat = b.n - pas / 2; lat > b.s; lat -= pas) {
+      for (var lon = b.w + pas / 2; lon < b.e; lon += pas) {
+        for (var i = 0; i < anneaux.length; i++) {
+          var a = anneaux[i];
+          if (lon >= a.bb[0] && lon <= a.bb[2] && lat >= a.bb[1] && lat <= a.bb[3] && dedans(a, lon, lat)) {
+            o.push('<circle cx="' + fixe((lon - b.w) / (b.e - b.w) * W, 1) + '" cy="' + fixe((b.n - lat) / (b.n - b.s) * H, 1) + '" r="' + fixe(pas / (b.e - b.w) * W * 0.3, 2) + '"/>');
+            break;
+          }
+        }
+      }
+    }
+    pointsZones[cle] = o.join("");
+    return pointsZones[cle];
+  }
+
+  // ------------------------------------------------------------------ fond de carte (pays)
+  var geo = { pays: null, formes: null, demande: null };
+  function chargerGeo() {
+    if (geo.pays || geo.demande) { return geo.demande || Promise.resolve(); }
+    geo.demande = fetch("/geo/monde.json", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      var p = {}, f = [];
+      ((j && j.features) || []).forEach(function (x) {
+        var pr = x.properties || {}, g = x.geometry || {};
+        if (typeof pr.id !== "string") { return; }
+        p[pr.id] = { nom: pr.nom, en: pr.en, cont: pr.cont };
+        var an = g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map(function (q) { return q[0]; }) : [];
+        var bb = [180, 90, -180, -90];
+        an.forEach(function (a) { a.forEach(function (c) { bb = [Math.min(bb[0], c[0]), Math.min(bb[1], c[1]), Math.max(bb[2], c[0]), Math.max(bb[3], c[1])]; }); });
+        f.push({ id: pr.id, anneaux: an, bb: bb });
+      });
+      geo.pays = p; geo.formes = f;
+    }).catch(function () { geo.demande = null; });
+    return geo.demande;
+  }
+
+  // ------------------------------------------------------------------ état de la page
+  var vueCarte = { niveau: 0, cont: null, pays: null }; // 0 monde, 1 continent, 2 pays, 3 bases une à une
+  var ouvert = null;     // continent ouvert dans la liste (null : le plus grand)
+  var recherche = "";
+  var muet = false;      // dernière lecture sans réponse du hub (bandeau de la coquille)
+  var direct = null;     // dernière mesure du WebSocket {kbps_in, kbps_out, sources, clients, caster_up}
+  var recu = null;       // heure de la dernière lecture réussie
+
+  function lire(api, chemin) {
+    return api(chemin).then(function (v) { return { ok: true, v: v }; }, function (e) {
+      if (e instanceof Vigie.Muet) { throw e; }
+      return { ok: false, statut: e.statut, code: e.code };
+    });
+  }
+  function charger(api) {
+    var L = function (c) { return lire(api, c); };
+    return Promise.all([L("/api/v1/overview"), L("/api/v1/bases-live"), L("/api/v1/bases?limit=2000"), L("/api/v1/bases-extras"),
+      L("/api/v1/alerts?open=true&limit=200&codes=1"), L("/api/v1/watch/bases?codes=1"), L("/api/v1/pairing"), L("/api/v1/stats/network/concurrent?hours=24"),
+      L("/api/v1/stats/network?hours=24"), L("/api/v1/rovers/stats?hours=1"), L("/api/v1/stats/availability?hours=24"),
+      L("/api/v1/caster/settings"), L("/api/v1/host"), L("/api/v1/host/redundancy"), L("/api/v1/maintenance/windows"), chargerGeo(), L("/api/v1/me")])
+      .then(function (r) {
+        // Propriétaire de bases : les mises à jour qu'on lui propose et qui attendent sa réponse
+        // (GET /api/v1/update-offers?state=pending, propre au hub C ; ses bases seulement).
+        var me = r[16] && r[16].ok ? r[16].v : null;
+        return (me && me.role === "owner" ? L("/api/v1/update-offers?state=pending") : Promise.resolve(null)).then(function (of) {
+          muet = false; recu = new Date();
+          return { ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], veille: r[5], appairage: r[6], simult: r[7], reseau: r[8],
+            fixe: r[9], dispo: r[10], caster: r[11], hote: r[12], secours: r[13], maint: r[14], offres: of && of.ok && of.v && Array.isArray(of.v.offers) ? of.v.offers : null };
+        });
+      }).catch(function (e) { if (e instanceof Vigie.Muet) { muet = true; } throw e; });
+  }
+
+  // Bases du hub (non archivées), avec leur état de diffusion, leur pays et leur continent.
+  function modele(d) {
+    var live = {}, ext = {}, cause = {};
+    var lv = d.live.ok && d.live.v ? d.live.v : null;
+    ((lv && lv.items) || []).forEach(function (x) { live[x.mountpoint] = x; });
+    ((d.extras.ok && d.extras.v && d.extras.v.items) || []).forEach(function (x) { ext[x.mountpoint] = x; });
+    ((d.alertes.ok && Array.isArray(d.alertes.v) && d.alertes.v) || []).forEach(function (a) { if (a.mountpoint && !cause[a.mountpoint]) { cause[a.mountpoint] = { t: a.message, c: a.msg_code, p: a.params }; } });
+    ((d.veille.ok && Array.isArray(d.veille.v) && d.veille.v) || []).forEach(function (w) { if (w.summary && w.verdict && w.verdict !== "ok") { cause[w.mountpoint] = { t: w.summary, c: w.summary_code, p: w.summary_params }; } });
+    var liste = ((d.bases.ok && d.bases.v && d.bases.v.items) || []).filter(function (b) { return b.state !== "archived"; }).map(function (b) {
+      var x = ext[b.mountpoint] || {}, l = live[b.mountpoint] || {};
+      var cc = (x.country && x.country.id) || (typeof b.country === "string" && b.country.length === 3 ? b.country.toUpperCase() : null);
+      var g = cc && geo.pays ? geo.pays[cc] : null;
+      return { mp: b.mountpoint, nom: b.identifier || "", lat: num(b.lat), lon: num(b.lon), etat: b.state, live: l.live === undefined ? null : l.live,
+        silence: num(l.silent_s), vu: date(l.last_seen_at || b.last_seen_at), clients: num(b.clients_now) || 0, cc: cc,
+        paysFr: g ? g.nom : (x.country && x.country.name) || cc, paysEn: g ? g.en : (x.country && x.country.name) || cc,
+        cont: g ? g.cont : null, region: x.region && x.region.name ? x.region.name : null, cause: cause[b.mountpoint] || null };
+    });
+    return { liste: liste, lv: lv };
+  }
+  function contDe(b) { for (var i = 0; i < CONT.length; i++) { if (CONT[i][0] === b.cont) { return i; } } return CONT.length; }
+  function nomCont(i, lg) { return i < CONT.length ? CONT[i][lg === "en" ? 2 : 1] : T[lg].autres; }
+  function nomPays(b, lg) { return (lg === "en" ? b.paysEn : b.paysFr) || T[lg].sansPays; }
+  function groupes(bases, cle) {
+    var g = {}, ordre = [];
+    bases.forEach(function (b) {
+      var k = cle(b);
+      if (!g[k]) { g[k] = { cle: k, bases: [], n: 0, mu: 0, va: 0, lat: 0, lon: 0, np: 0 }; ordre.push(k); }
+      var x = g[k];
+      x.bases.push(b); x.n++;
+      if (b.live === false) { x.mu++; }
+      if (b.etat === "validation") { x.va++; }
+      if (b.lat !== null && b.lon !== null) { x.lat += b.lat; x.lon += b.lon; x.np++; }
+    });
+    return ordre.map(function (k) { var x = g[k]; if (x.np) { x.lat /= x.np; x.lon /= x.np; } return x; });
+  }
+  function parCont(bases) {
+    return groupes(bases, contDe).sort(function (a, b) { return a.cle - b.cle; });
+  }
+  function parPays(bases, lg) {
+    return groupes(bases, function (b) { return b.cc || ""; }).sort(function (a, b) { return b.n - a.n || nomPays(a.bases[0], lg).localeCompare(nomPays(b.bases[0], lg)); });
+  }
+
+  // ------------------------------------------------------------------ 1. bandeau du réseau
+  function bandeau(lg, d, m, tel) {
+    var t = T[lg], ov = d.ov.ok && d.ov.v ? d.ov.v : {}, lv = m.lv;
+    var al = ov.alerts_open || {}, nAl = Object.keys(al).reduce(function (s, k) { return s + (Number(al[k]) || 0); }, 0);
+    var ton = Number(al.critical) ? "err" : nAl ? "warn" : "ok";
+    var so = ov.sessions_open || {}, rovers = num(so.client) || 0;
+    var valid = num((ov.bases_by_state || {}).validation) || 0;
+    // Heure de la donnée la plus récente reçue d'une base en direct (horloge du hub), sinon celle de
+    // la lecture ; une heure trop éloignée de la lecture (horloges décalées) n'est pas retenue.
+    var der = null;
+    ((lv && lv.items) || []).forEach(function (x) { var v = x.live ? date(x.last_seen_at) : null; if (v && (!der || v > der)) { der = v; } });
+    var heure = recu ? hms(der && Math.abs(der - recu) < 6e5 ? der : recu) : "";
+    var tete = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + puce(ton, t.points(nAl)) +
+      '<span style="display:inline-flex;align-items:center;gap:8px;font-family:' + MONO + ';font-size:12px;color:var(--mut)"><span class="live" aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:var(--ink2)"></span>' +
+      (muet ? "" : t.direct) + heure + "</span></div>";
+    var gauche;
+    if (!lv || lv.bases_total === 0 || lv.bases_live === null || lv.bases_live === undefined) {
+      gauche = tete + (lv && lv.bases_total === 0 ? vide(lg, "rien", t.vide.bandeau) : vide(lg, "inconnu", t.vide.bandeauInconnu, "reessayer"));
+    } else {
+      var muettes = m.liste.filter(function (b) { return b.live === false; }), longues = muettes.filter(function (b) { return b.silence !== null && b.silence > 7 * 3600; }).length;
+      gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + t.titre(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_total) + "</h1>" +
+        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + t.rovers(nb(rovers, lg)) + t.muettes(lv.bases_silent, longues) + t.valider(valid) + "</p>" +
+        (lv.bases_silent || valid ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, "var(--warn)", "", A.hero, "#muettes") : "") +
+          (valid ? bouton(t.aValider(valid), "", "", "", A.hero, "bases-moderation.html") : "") + "</div>" : "");
+    }
+    gauche = '<div class="c7" style="display:flex;flex-direction:column;gap:14px;min-width:0">' + gauche + "</div>";
+    // Chiffres clés
+    var sm = d.simult.ok && d.simult.v ? d.simult.v : null, pj = sm && sm.peak_today ? sm.peak_today : null;
+    var fx = d.fixe.ok && d.fixe.v ? num(d.fixe.v.fix_pct) : null;
+    var dp = d.dispo.ok && d.dispo.v ? d.dispo.v : null;
+    var kpis = '<div class="c5" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0">' +
+      kpi(t.basesActives, lv && lv.bases_live !== null ? nb(lv.bases_live, lg) : "—", lv ? t.sur(nb(lv.bases_total, lg)) : "", lv && lv.bases_silent !== null ? t.sousActives(lv.bases_silent, valid) : t.nd) +
+      kpi(t.roversCo, d.ov.ok ? nb(rovers, lg) : "—", t.enCeMoment, pj ? t.picJour(nb(pj.clients, lg), hm(new Date(pj.at))) : t.picJourInconnu) +
+      kpi(t.sessionsFixees, fx === null ? "—" : nb(fx, lg, 1), "%", t.sousFixees) +
+      kpi(t.dispo, dp && dp.enabled && num(dp.pct) !== null ? nb(dp.pct, lg, 2) : "—", "%", dp && !dp.enabled ? t.vide.eteint : t.sousDispo) + "</div>";
+    var bord = ton === "err" ? "var(--err)" : ton === "warn" ? "var(--warn)" : "var(--ok)";
+    return '<section class="p c12" style="border-color:color-mix(in srgb,' + bord + ' 40%,transparent)"><div class="g" style="align-items:center">' + gauche + kpis +
+      '</div><div style="margin-top:20px">' + bande(lg, d) + "</div></section>";
+  }
+  function kpi(lib, val, unite, sous) {
+    return '<div style="display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:12px;background:var(--p2);min-width:0"><span style="font-size:12.5px;color:var(--mut)">' + lib +
+      '</span><div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap"><span class="kpi" style="font-family:' + MONO + ';font-weight:500;letter-spacing:-.02em;color:var(--ink);line-height:1">' + val +
+      '</span><span style="font-size:13px;color:var(--ink2)">' + unite + '</span></div><span style="font-size:12px;color:var(--mut)">' + sous + "</span></div>";
+  }
+  // Bases actives par quart d'heure sur 24 heures (collecte « disponibilite », éteinte par défaut).
+  function bande(lg, d) {
+    var t = T[lg], dp = d.dispo.ok && d.dispo.v ? d.dispo.v : null;
+    if (!d.dispo.ok) { return vide(lg, "inconnu", t.vide.lecture, "reessayer"); }
+    if (!dp.enabled) { return vide(lg, "eteint", t.vide.dispoEteinte, "donnees"); }
+    var maintenant = Date.now(), q = Math.floor(maintenant / 9e5) * 9e5, debut = q - 95 * 9e5, par = {};
+    (dp.slots || []).forEach(function (s) { var a = date(s.at); if (a) { par[Math.floor(a.getTime() / 9e5) * 9e5] = s; } });
+    if (!Object.keys(par).length) { return vide(lg, "rien", t.vide.bandeau); }
+    var seg = [], creux = null;
+    for (var i = 0; i < 96; i++) {
+      var s = par[debut + i * 9e5], tot = s ? num(s.total) || 0 : 0, act = s ? num(s.active) || 0 : 0;
+      var k = !s || !tot ? "mut" : act >= tot ? "ok" : act * 2 >= tot ? "warn" : "err";
+      if (tot && (creux === null || act / tot < creux.r)) { creux = { r: act / tot, i: i }; }
+      var cls = ({ warn: "hw", err: "he" }[k] || "") + (i === 95 ? " now" : "");
+      var fond = k === "mut" ? "var(--line)" : "var(--" + k + ")";
+      seg.push('<div class="' + cls + '" style="flex:1 1 0;height:' + (k === "warn" || k === "err" ? 26 : 18) + "px;border-radius:2px;background:" + fond + ";opacity:" + (k === "warn" || k === "err" ? "1" : "0.55") + '"></div>');
+    }
+    var texte = t.bandeTexte;
+    if (creux && creux.r < 1) {
+      var h = new Date(debut + creux.i * 9e5), en = maint(d, h.getTime());
+      texte = texte.replace(/\.$/, "") + "." + t.creux(hm(h), jours(h) === 1) + (en ? t.maintenance : "") + ".";
+    }
+    return '<div role="img" aria-label="' + t.bandeAria + '" style="display:flex;align-items:flex-end;gap:2px;height:28px">' + seg.join("") + "</div>" +
+      '<div style="display:flex;justify-content:space-between;gap:10px;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
+      (jours(new Date(debut)) === 1 ? t.hier : "") + hm(new Date(debut)) + "</span><span>" + t.maintenant + "</span></div>" +
+      '<p style="margin:6px 0 0;font-size:13px;color:var(--ink2)">' + texte + "</p>";
+  }
+  // Une fenêtre de maintenance déclarée (et non annulée) couvre-t-elle cet instant ?
+  function maint(d, ms) {
+    var w = d.maint.ok && d.maint.v && Array.isArray(d.maint.v.windows) ? d.maint.v.windows : [];
+    return w.some(function (f) { var a = date(f.start), b = date(f.end); return !f.cancelled_at && a && b && a.getTime() <= ms && ms < b.getTime(); });
+  }
+
+  // ------------------------------------------------------------------ 2. carte du réseau
+  function rond(cx, cy, n, mu, k, etiq, ancre) {
+    var R = (12 + 3.2 * Math.sqrt(n)) * k, o = [];
+    o.push('<circle cx="' + fixe(cx, 1) + '" cy="' + fixe(cy, 1) + '" r="' + fixe(R, 1) + '" stroke-width="' + fixe(3 * k, 1) + '" style="fill:var(--p);stroke:var(--ok)"/>');
+    if (mu) {
+      var a0 = -Math.PI / 2, f = Math.max(mu / n, 0.08), a1 = a0 + Math.min(f, 0.9999) * 2 * Math.PI;
+      // Toutes muettes : un cercle entier (un arc de 359,96° dont les deux bouts arrondis se confondent
+      // ne serait pas tracé) ; un tracé, pas un <circle>, pour le clic du groupe (branchement de la carte).
+      if (f >= 0.999) {
+        o.push('<path d="M' + fixe(cx - R, 1) + " " + fixe(cy, 1) + "a" + fixe(R, 1) + " " + fixe(R, 1) + " 0 1 0 " + fixe(2 * R, 1) + " 0a" + fixe(R, 1) + " " + fixe(R, 1) + " 0 1 0 " + fixe(-2 * R, 1) +
+          ' 0" fill="none" stroke-width="' + fixe(5 * k, 1) + '" style="stroke:var(--err)"/>');
+      } else
+      o.push('<path d="M' + fixe(cx + R * Math.cos(a0), 1) + " " + fixe(cy + R * Math.sin(a0), 1) + "A" + fixe(R, 1) + " " + fixe(R, 1) + " 0 " + (f > 0.5 ? 1 : 0) + " 1 " +
+        fixe(cx + R * Math.cos(a1), 1) + " " + fixe(cy + R * Math.sin(a1), 1) + '" fill="none" stroke-width="' + fixe(5 * k, 1) + '" style="stroke:var(--err)"/>');
+      o.push('<rect x="' + fixe(cx + R * 0.62, 1) + '" y="' + fixe(cy - R * 0.95, 1) + '" width="' + fixe(11 * k, 1) + '" height="' + fixe(11 * k, 1) + '" stroke-width="1.5" style="fill:var(--err);stroke:var(--bg)"/>');
+    }
+    var fs = (n < 50 ? 15 : 22) * k;
+    o.push('<text x="' + fixe(cx, 1) + '" y="' + fixe(cy + fs * 0.36, 1) + '" text-anchor="middle" font-family="IBM Plex Mono" font-weight="600" font-size="' + fixe(fs, 0) + '" style="fill:var(--ink)">' + n + "</text>");
+    if (etiq) {
+      var p = ancre === "start" ? [cx + R + 12, cy + 5] : [cx, cy + R + 21];
+      o.push('<text x="' + fixe(p[0], 1) + '" y="' + fixe(p[1], 1) + '" text-anchor="' + ancre + '" font-family="IBM Plex Sans" font-size="13" font-weight="500" style="fill:var(--ink2)">' + etiq + "</text>");
+    }
+    return o.join("");
+  }
+  function carteMonde(lg, m, tel) {
+    var t = T[lg], s = 1000 / 360, k = tel ? 1.6 : 1, o = [];
+    o.push('<svg role="img" aria-label="' + t.carteAria + '" viewBox="0 0 1000 367" style="width:100%;height:auto;display:block"><rect width="1000" height="367" rx="10" style="fill:var(--p2)"/>');
+    o.push('<g fill="var(--ink2)" opacity=".28">' + pointsDuMonde(tel) + "</g>");
+    parCont(m.liste).forEach(function (g) {
+      if (g.cle >= CONT.length) { return; }
+      var c = CONT[g.cle], pos = tel && c[0] === "Africa" ? [20, -2] : c[3];
+      A.cercles.push(g.cle);
+      o.push('<g class="mk">' + rond((pos[0] + 180) * s, (76 - pos[1]) * s, g.n, g.mu, k, tel ? "" : esc(t.etiquette(nomCont(g.cle, lg), g.mu)), c[0] === "Europe" ? "start" : "middle") + "</g>");
+    });
+    o.push("</svg>");
+    return o.join("");
+  }
+  // Partie principale d'un pays (fond /geo/monde.json) : son plus grand morceau et les îles à moins de
+  // 2,5° (la Corse pour la France). Une base plus loin de la partie principale de son pays (outre-mer)
+  // n'élargit pas le cadre d'un continent ou d'un pays : elle est comptée sous la carte.
+  var MARGE = 2.5, principales = {};
+  function principale(cc) {
+    if (!cc || !geo.formes) { return null; }
+    if (principales[cc] !== undefined) { return principales[cc]; }
+    var f = null;
+    geo.formes.forEach(function (x) { if (x.id === cc) { f = x; } });
+    var bbs = (f ? f.anneaux : []).map(function (a) {
+      return a.reduce(function (b, c) { return [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])]; }, [180, 90, -180, -90]);
+    }).sort(function (x, y) { return (y[2] - y[0]) * (y[3] - y[1]) - (x[2] - x[0]) * (x[3] - x[1]); });
+    var m = bbs[0] ? bbs[0].slice() : null;
+    if (m) {
+      bbs.slice(1).forEach(function (q) {
+        if (q[0] < bbs[0][2] + MARGE && q[2] > bbs[0][0] - MARGE && q[1] < bbs[0][3] + MARGE && q[3] > bbs[0][1] - MARGE) {
+          m = [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[2]), Math.max(m[3], q[3])];
+        }
+      });
+    }
+    principales[cc] = m;
+    return m;
+  }
+  function presDuPays(b) {
+    var m = principale(b.cc);
+    return !m || (b.lon > m[0] - MARGE && b.lon < m[2] + MARGE && b.lat > m[1] - MARGE && b.lat < m[3] + MARGE);
+  }
+  function horsCarte(bases) { return bases.filter(function (b) { return b.lat !== null && b.lon !== null && !presDuPays(b); }).length; }
+  // Cadre d'une zone : boîte des bases (outre-mer à part), élargie à 8° au moins et aux proportions de la carte.
+  function cadre(bases) {
+    var p = bases.filter(function (b) { return b.lat !== null && b.lon !== null; });
+    var proches = p.filter(presDuPays);
+    if (proches.length) { p = proches; }
+    if (!p.length) { return null; }
+    var w = Math.min.apply(null, p.map(function (b) { return b.lon; })), e = Math.max.apply(null, p.map(function (b) { return b.lon; }));
+    var so = Math.min.apply(null, p.map(function (b) { return b.lat; })), n = Math.max.apply(null, p.map(function (b) { return b.lat; }));
+    var cl = (w + e) / 2, ca = (so + n) / 2, dl = Math.max(8, (e - w) * 1.3), da = Math.max(dl * 0.42, (n - so) * 1.3);
+    dl = Math.max(dl, da / 0.42);
+    return { w: cl - dl / 2, e: cl + dl / 2, s: ca - da / 2, n: ca + da / 2 };
+  }
+  function carteZone(lg, bases, niveau, nom, tel) {
+    var t = T[lg], b = cadre(bases);
+    if (!b) { return vide(lg, "inconnu", t.vide.carteInconnu); }
+    var W = 1000, H = Math.round(W * (b.n - b.s) / (b.e - b.w)), k = tel ? 1.6 : 1;
+    var X = function (lon) { return (lon - b.w) / (b.e - b.w) * W; }, Y = function (lat) { return (b.n - lat) / (b.n - b.s) * H; };
+    var o = ['<svg role="img" aria-label="' + esc(t.carteZoomAria(nom)) + '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block"><rect width="' + W + '" height="' + H + '" rx="10" style="fill:var(--p2)"/>'];
+    o.push('<g fill="var(--ink2)" opacity=".28">' + pointsZone(b, W, H) + "</g>");
+    if (niveau === 3) {
+      bases.forEach(function (x) {
+        if (x.lat === null || x.lon === null || !presDuPays(x)) { return; }
+        var cx = X(x.lon), cy = Y(x.lat), titre = "<title>" + esc(x.mp + (x.nom ? " · " + x.nom : "")) + "</title>";
+        if (x.live === false) {
+          o.push('<g class="mk" data-base="' + esc(x.mp) + '" style="cursor:pointer">' + titre + '<rect x="' + fixe(cx - 5 * k, 1) + '" y="' + fixe(cy - 5 * k, 1) + '" width="' + fixe(10 * k, 1) + '" height="' + fixe(10 * k, 1) +
+            '" class="he" stroke-width="1.5" style="fill:var(--err);stroke:var(--bg)"/><circle class="ping" aria-hidden="true" cx="' + fixe(cx, 1) + '" cy="' + fixe(cy, 1) + '" r="' + fixe(9 * k, 1) + '" fill="none" stroke-width="1.5" style="stroke:var(--err)"/></g>');
+        } else if (x.etat === "validation") {
+          o.push('<g class="mk" data-base="' + esc(x.mp) + '" style="cursor:pointer">' + titre + '<path d="M' + fixe(cx, 1) + " " + fixe(cy - 6.5 * k, 1) + "l" + fixe(6 * k, 1) + " " + fixe(10.5 * k, 1) + "h" + fixe(-12 * k, 1) + 'z" stroke-width="1.2" style="fill:var(--warn);stroke:var(--bg)"/></g>');
+        } else {
+          o.push('<g class="mk" data-base="' + esc(x.mp) + '" style="cursor:pointer">' + titre + '<circle cx="' + fixe(cx, 1) + '" cy="' + fixe(cy, 1) + '" r="' + fixe(4.2 * k, 1) + '" stroke-width="1.2" style="fill:var(--ok);stroke:var(--bg)"/></g>');
+        }
+      });
+    } else {
+      var proches = bases.filter(presDuPays);
+      var gs = niveau === 1 ? parPays(proches, lg) : groupes(proches, function (x) { return x.region || ""; });
+      // Étiquettes qui se chevaucheraient (groupes proches) : seule celle du plus grand groupe est écrite ;
+      // les autres gardent leur nom au survol (title) et dans la liste « Bases par zone ».
+      var places = [], ecrite = {};
+      gs.filter(function (g) { return g.np; }).slice().sort(function (a, b) { return b.n - a.n; }).forEach(function (g) {
+        var nom2 = niveau === 1 ? nomPays(g.bases[0], lg) : (g.cle || t.sansRegion), txt = t.etiquette(nom2, g.mu);
+        var R = (12 + 3.2 * Math.sqrt(g.n)) * k, w = txt.length * 7.4 + 8, cx = X(g.lon), y = Y(g.lat) + R + 16;
+        var boite = [cx - w / 2, y - 12, cx + w / 2, y + 6];
+        var libre = !places.some(function (q) { return boite[0] < q[2] && q[0] < boite[2] && boite[1] < q[3] && q[1] < boite[3]; });
+        if (libre) { places.push(boite); ecrite[g.cle] = true; }
+      });
+      gs.forEach(function (g) {
+        if (!g.np) { return; }
+        var nom2 = niveau === 1 ? nomPays(g.bases[0], lg) : (g.cle || t.sansRegion), txt = esc(t.etiquette(nom2, g.mu));
+        o.push('<g class="mk" data-groupe="' + esc(g.cle) + '" style="cursor:pointer"><title>' + txt + "</title>" + rond(X(g.lon), Y(g.lat), g.n, g.mu, k, tel || !ecrite[g.cle] ? "" : txt, "middle") + "</g>");
+      });
+    }
+    o.push("</svg>");
+    return o.join("");
+  }
+  function legende(lg, niveau, hors) {
+    var t = T[lg];
+    var it = function (svg, x) { return '<span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="16" height="16" viewBox="-8 -8 16 16">' + svg + "</svg>" + x + "</span>"; };
+    var l = niveau === 3 ? it('<circle r="4.5" style="fill:var(--ok)"/>', t.legActive) + it('<rect x="-5" y="-5" width="10" height="10" class="he" style="fill:var(--err)"/>', t.legMuette) + it('<path d="M0 -6l6 10.5h-12z" style="fill:var(--warn)"/>', t.legValid)
+      : it('<circle r="6" fill="none" stroke-width="2.5" style="stroke:var(--ok)"/>', t.legGroupe) + it('<rect x="-5" y="-5" width="10" height="10" class="he" style="fill:var(--err)"/>', t.legMuettes);
+    return '<div style="display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:12px">' + l + "</div>" +
+      (hors ? '<p data-hors style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--ink2)">' + esc(t.horsCarte(nb(hors, lg), hors)) + "</p>" : "") +
+      '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t.explication + "</p>";
+  }
+  // Chemin : Monde › continent › pays › bases une à une (le plus grand continent et son plus grand pays tant qu'aucun n'est choisi).
+  function chemin(m) {
+    var cs = parCont(m.liste).filter(function (g) { return g.cle < CONT.length; });
+    var grand = function (l) { return l.slice().sort(function (a, b) { return b.n - a.n; })[0]; };
+    var c = vueCarte.cont !== null ? vueCarte.cont : cs.length ? grand(cs).cle : null;
+    var dansC = m.liste.filter(function (b) { return contDe(b) === c; });
+    var ps = parPays(dansC, "fr");
+    var p = vueCarte.pays !== null && dansC.some(function (b) { return (b.cc || "") === vueCarte.pays; }) ? vueCarte.pays : ps.length ? ps[0].cle : null;
+    return { cont: c, pays: p, basesC: dansC, basesP: dansC.filter(function (b) { return (b.cc || "") === p; }) };
+  }
+  function carte(lg, m, tel) {
+    var t = T[lg], ch = chemin(m), niv = ch.cont === null ? 0 : vueCarte.niveau;
+    if (!m.liste.length) { return card(I.pin, t.carte, t.vue(t.monde), vide(lg, "rien", t.vide.carte), "c8"); }
+    var noms = [t.monde, ch.cont !== null ? nomCont(ch.cont, lg) : "", ch.pays !== null && ch.basesP.length ? nomPays(ch.basesP[0], lg) : "", t.uneAUne];
+    var miettes = [];
+    noms.forEach(function (x, i) {
+      if (!x) { return; }
+      if (miettes.length) { miettes.push('<span aria-hidden="true" style="color:var(--mut)">›</span>'); }
+      var on = i === niv;
+      A.miettes.push(i);
+      miettes.push('<a href="#"' + (on ? ' aria-current="true"' : "") + ' style="display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid;font-size:13px;font-weight:500;' +
+        (on ? "background:var(--ink);color:var(--bg);border-color:var(--ink)" : "color:var(--ink2);border-color:var(--line)") + '">' + esc(x) + "</a>");
+    });
+    var svg = niv === 0 ? carteMonde(lg, m, tel) : niv === 1 ? carteZone(lg, ch.basesC, 1, noms[1], tel) : carteZone(lg, ch.basesP, niv, noms[2], tel);
+    // Ctrl + molette, pincement, glisser et boutons de zoom (coquille.js) ; zoom gardé par niveau et zone.
+    if (svg.indexOf("<svg") === 0) {
+      svg = '<div data-zoom-cadre style="position:relative">' + svg.replace("<svg ", '<svg data-zoom="accueil|' + niv + "|" + esc(noms[niv === 0 ? 0 : niv === 1 ? 1 : 2]) + "|" + (tel ? 1 : 0) + '" ') +
+        Vigie.zoomBoutons(lg) + "</div>";
+    }
+    // Rovers connectés par zone (clients du caster sur les bases de chaque continent).
+    var rz = parCont(m.liste).map(function (g) { return { n: g.bases.reduce(function (s, b) { return s + b.clients; }, 0), nom: nomCont(g.cle, lg) }; });
+    var tot = rz.reduce(function (s, x) { return s + x.n; }, 0), mx = Math.max.apply(null, rz.map(function (x) { return x.n; }).concat([0]));
+    var cellules = rz.map(function (x) {
+      return '<div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.nom) +
+        '</span><span style="font-family:' + MONO + ';font-size:17px;font-weight:500">' + nb(x.n, lg) + '</span><span aria-hidden="true" style="height:4px;border-radius:2px;background:var(--line)"><span class="grow" style="display:block;height:4px;border-radius:2px;width:' +
+        fixe(mx ? x.n / mx * 100 : 0, 0) + '%;background:var(--E)"></span></span></div>';
+    }).join("");
+    var rov = '<div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)"><div style="font-size:13px;font-weight:600;margin-bottom:12px">' + t.roversZone +
+      '<span style="font-weight:400;color:var(--mut)">' + t.enTout(nb(tot, lg)) + '</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:14px 18px">' + cellules + "</div></div>";
+    var vue = niv === 0 ? t.monde : niv === 1 ? noms[1] : noms[2];
+    return card(I.pin, t.carte, esc(t.vue(vue)), '<nav aria-label="' + t.niveau + '" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:14px">' + miettes.join("") + "</nav>" +
+      svg + legende(lg, niv, niv === 0 ? 0 : horsCarte(niv === 1 ? ch.basesC : ch.basesP)) + rov, "c8");
+  }
+
+  // ------------------------------------------------------------------ 3. bases par zone
+  function drapeaux(g, grand) {
+    var o = "";
+    if (grand) {
+      if (g.mu) { o += '<span style="display:inline-flex;align-items:center;gap:5px;font-family:' + MONO + ';font-size:12px;color:var(--errt)"><span class="he" style="width:9px;height:9px;background:var(--err)"></span>' + g.mu + "</span>"; }
+      if (g.va) { o += '<span style="display:inline-flex;align-items:center;gap:5px;font-family:' + MONO + ';font-size:12px;color:var(--warnt)">▲ ' + g.va + "</span>"; }
+    } else {
+      if (g.mu) { o += '<span style="font-family:' + MONO + ';font-size:12px;color:var(--errt)">■ ' + g.mu + "</span>"; }
+      if (g.va) { o += '<span style="font-family:' + MONO + ';font-size:12px;color:var(--warnt)">▲ ' + g.va + "</span>"; }
+    }
+    return o;
+  }
+  // Exemple de recherche tiré des vraies bases : la plus suivie (point de montage, lieu), puis la plus suivie d'un autre pays.
+  function exemple(m, lg) {
+    var l = m.liste.slice().sort(function (a, b) { return b.clients - a.clients || (a.mp < b.mp ? -1 : 1); });
+    if (!l.length) { return T[lg].exemple; }
+    var a = l[0], b = null;
+    for (var i = 1; i < l.length && !b; i++) { if (l[i].cc !== a.cc && (l[i].nom || l[i].cc)) { b = l[i]; } }
+    var o = [a.mp];
+    if (a.nom) { o.push(a.nom); }
+    if (b) { o.push(b.nom || nomPays(b, lg)); }
+    return o.join(", ") + "…";
+  }
+  function zones(lg, m) {
+    var t = T[lg], rows = [], cs = parCont(m.liste);
+    var tete = '<label for="zq" style="display:block;font-size:12.5px;color:var(--mut);margin-bottom:6px">' + t.chercher + '</label><div style="display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);margin-bottom:14px">' +
+      ico(16, "var(--mut)", "1.7", I.search) + '<input id="zq" placeholder="' + esc(exemple(m, lg)) + '"' + (recherche ? ' value="' + esc(recherche) + '"' : "") + ' style="flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:14px \'IBM Plex Sans\',sans-serif;outline:none"></div>';
+    if (!m.liste.length) { return card(I.antenna, t.parZone, "0", vide(lg, "rien", t.vide.carte), "c4"); }
+    var pied;
+    if (recherche.trim()) {
+      var q = recherche.trim().toLowerCase();
+      var tr = m.liste.filter(function (b) {
+        return [b.mp, b.nom, b.paysFr, b.paysEn, b.region].some(function (x) { return x && String(x).toLowerCase().indexOf(q) >= 0; });
+      });
+      tr.slice(0, 30).forEach(function (b) {
+        A.zones.push({ base: b.mp });
+        rows.push('<a href="#" style="display:flex;align-items:center;gap:10px;min-height:36px;padding:0 4px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);color:var(--ink2)"><span style="flex:1;font-size:14px"><span style="font-family:' +
+          MONO + ';font-weight:600;color:var(--ink)">' + esc(b.mp) + "</span> " + esc(b.nom || nomPays(b, lg)) + "</span>" + drapeaux({ mu: b.live === false ? 1 : 0, va: b.etat === "validation" ? 1 : 0 }, false) + "</a>");
+      });
+      if (!tr.length) { rows.push('<p style="margin:0;padding:12px 4px;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)">' + t.aucunResultat + "</p>"); }
+      pied = '<div style="display:flex;justify-content:space-between;padding:12px 4px 0;border-top:1px solid var(--line);font-size:13px;color:var(--mut)"><span>' + t.resultats(tr.length) + '</span><span style="font-family:' + MONO + ';color:var(--ink)">' + nb(tr.length, lg) + "</span></div>";
+    } else {
+      var grand = cs.slice().sort(function (a, b) { return b.n - a.n; })[0];
+      var ouv = ouvert !== null ? ouvert : grand ? grand.cle : null;
+      cs.forEach(function (g) {
+        var on = g.cle === ouv;
+        A.zones.push({ cont: g.cle, ouvert: on });
+        rows.push('<a href="#" aria-expanded="' + (on ? "true" : "false") + '" style="display:flex;align-items:center;gap:10px;min-height:42px;padding:0 4px;border-top:1px solid var(--line);color:var(--ink)"><span aria-hidden="true" style="color:var(--mut);width:12px;display:inline-block;transform:rotate(' +
+          (on ? 90 : 0) + 'deg)">›</span><span style="flex:1;font-size:14.5px;font-weight:600">' + esc(nomCont(g.cle, lg)) + "</span>" + drapeaux(g, true) + '<span style="font-family:' + MONO + ';font-size:14px;min-width:30px;text-align:right">' + nb(g.n, lg) + "</span></a>");
+        if (on) {
+          parPays(g.bases, lg).forEach(function (p) {
+            A.zones.push({ cont: g.cle, pays: p.cle });
+            rows.push('<a href="#" style="display:flex;align-items:center;gap:10px;min-height:36px;padding:0 4px 0 26px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);color:var(--ink2)"><span style="flex:1;font-size:14px">' +
+              esc(nomPays(p.bases[0], lg)) + "</span>" + drapeaux(p, false) + '<span style="font-family:' + MONO + ';font-size:13.5px;min-width:30px;text-align:right">' + nb(p.n, lg) + "</span></a>");
+          });
+        }
+      });
+      var nc = cs.filter(function (g) { return g.cle < CONT.length; }).length, np = parPays(m.liste, lg).filter(function (p) { return p.cle; }).length;
+      pied = '<div style="display:flex;justify-content:space-between;padding:12px 4px 0;border-top:1px solid var(--line);font-size:13px;color:var(--mut)"><span>' + t.total(nc, np) + '</span><span style="font-family:' + MONO + ';color:var(--ink)">' + nb(m.liste.length, lg) + "</span></div>";
+    }
+    var leg = '<div style="display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:10px"><span><span style="color:var(--errt)">■</span>' + t.legM + '</span><span><span style="color:var(--warnt)">▲</span>' + t.legV + "</span></div>";
+    return card(I.antenna, t.parZone, nb(m.liste.length, lg), tete + rows.join("") + pied + leg, "c4");
+  }
+
+  // ------------------------------------------------------------------ 4. alertes
+  function alertes(lg, d) {
+    var t = T[lg];
+    if (!d.alertes.ok || !Array.isArray(d.alertes.v)) { return card(I.bell, t.alertes, "—", vide(lg, "inconnu", t.vide.lecture, "reessayer"), "c4"); }
+    // Par importance (critique, avertissement, information), puis la plus récente d'abord.
+    var RANG = { critical: 0, warning: 1, info: 2 }, rang = function (a) { return RANG[a.level] === undefined ? 3 : RANG[a.level]; };
+    var ouv = function (a) { var o = date(a.opened_at); return o ? o.getTime() : 0; };
+    var l = d.alertes.v.slice().sort(function (a, b) { return rang(a) - rang(b) || ouv(b) - ouv(a); }), corps = l.slice(0, 3).map(function (a) {
+      var ton = a.level === "critical" ? "err" : a.level === "warning" ? "warn" : "info";
+      var col = ton === "info" ? "var(--ink2)" : TON[ton][0], colt = ton === "info" ? "var(--ink2)" : TON[ton][1];
+      var src = (t.sources[a.source] || a.source || "") + (a.mountpoint ? " · " + a.mountpoint : "");
+      var o = date(a.opened_at);
+      return '<div style="display:flex;gap:12px;padding:14px 0;border-top:1px solid var(--line)"><span style="color:' + colt + ';display:flex;padding-top:2px">' + ico(18, col, "1.9", ton === "err" ? I.stop : ton === "info" ? I.info : I.warn) +
+        '</span><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14.5px">' + esc(msg(a.message, a.msg_code, a.params, lg)) +
+        '</span><span style="font-family:' + MONO + ';font-size:12px;color:var(--mut)">' + (o ? depuis(o, lg) : "") + '</span></div><div style="font-size:13.5px;color:var(--ink2);line-height:1.5">' + esc(src) + "</div></div></div>";
+    }).join("");
+    if (!l.length) { corps = vide(lg, "rien", t.vide.alertes); }
+    return card(I.bell, t.alertes, t.enCours(nb(l.length, lg)), corps + '<div style="margin-top:12px">' + bouton(t.toutes, I.arrow, "", "", A.boutons, "alertes.html") + "</div>", "c4");
+  }
+
+  // ------------------------------------------------------------------ 5. bases muettes
+  function muettes(lg, d, m, tel) {
+    var t = T[lg];
+    if (!m.lv || m.lv.bases_silent === null || m.lv.bases_silent === undefined) {
+      return card(I.stop, t.basesMuettes, "—", vide(lg, m.lv && m.lv.bases_total === 0 ? "rien" : "inconnu", m.lv && m.lv.bases_total === 0 ? t.vide.muettes : t.vide.muettesInconnu, m.lv && m.lv.bases_total === 0 ? "" : "reessayer"), "c8");
+    }
+    var l = m.liste.filter(function (b) { return b.live === false; }).sort(function (a, b) { return contDe(a) - contDe(b) || (a.mp < b.mp ? -1 : a.mp > b.mp ? 1 : 0); });
+    if (!l.length) { return card(I.stop, t.basesMuettes, "0", vide(lg, "rien", t.vide.muettes), "c8"); }
+    var lieu = function (b) { return esc([b.nom, b.cc ? nomPays(b, lg) : ""].filter(Boolean).join(" · ") || "—"); };
+    var corps;
+    if (!tel) {
+      corps = '<div class="tbl"><table style="min-width:720px"><thead><tr>' + t.colonnes.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" +
+        l.map(function (b) {
+          return '<tr><td class="m">' + esc(b.mp) + "</td><td>" + lieu(b) + '</td><td class="m">' + (b.vu ? quand(b.vu, lg) : t.jamais) + '</td><td class="m">' + (b.silence !== null ? duree(b.silence, lg) : "—") +
+            '</td><td style="white-space:normal;min-width:240px">' + esc(b.cause ? msg(b.cause.t, b.cause.c, b.cause.p, lg) : "—") + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    } else {
+      corps = l.map(function (b) {
+        return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px"><span><span style="font-family:' + MONO + ';font-weight:600">' + esc(b.mp) +
+          '</span> <span style="color:var(--ink2)">' + lieu(b) + '</span></span><span style="font-family:' + MONO + ';font-size:13px;color:var(--errt)">' + (b.silence !== null ? duree(b.silence, lg) : "—") + "</span></div>" +
+          '<span style="font-size:13.5px;color:var(--ink2);line-height:1.45">' + esc(b.cause ? msg(b.cause.t, b.cause.c, b.cause.p, lg) : "—") + '</span><span style="font-size:12px;color:var(--mut)">' + t.dernier + '<span style="font-family:' + MONO + '">' + (b.vu ? quand(b.vu, lg) : t.jamais) + "</span></span></div>";
+      }).join("");
+    }
+    return card(I.stop, t.basesMuettes, nb(l.length, lg), corps, "c8");
+  }
+
+  // ------------------------------------------------------------------ 6. rovers connectés (24 heures)
+  function joli(max) {
+    if (max <= 0) { return 10; }
+    var p = Math.pow(10, Math.floor(Math.log10(max)));
+    var c = [1, 2, 2.5, 5, 10].map(function (x) { return x * p; }).filter(function (x) { return x >= max; });
+    return c[0];
+  }
+  function rovers(lg, d) {
+    var t = T[lg], sm = d.simult.ok && d.simult.v ? d.simult.v : null;
+    if (!sm) { return card(I.user, t.roversTitre, t.h24, vide(lg, "inconnu", t.vide.roversInconnu, "reessayer"), "c6"); }
+    var pts = (sm.clients_by_minute || []).map(function (p) { return { t: date(p.at), v: num(p.clients) }; }).filter(function (p) { return p.t && p.v !== null; });
+    if (!pts.length) { return card(I.user, t.roversTitre, t.h24, vide(lg, "rien", t.vide.rovers), "c6"); }
+    // 288 tranches de 5 min ; la plus haute valeur de chaque tranche, 0 sans relevé.
+    var fin = Math.ceil(Date.now() / 3e5) * 3e5, deb = fin - 288 * 3e5, v = [];
+    for (var i = 0; i < 288; i++) { v.push(0); }
+    pts.forEach(function (p) { var i = Math.floor((p.t.getTime() - deb) / 3e5); if (i >= 0 && i < 288) { v[i] = Math.max(v[i], p.v); } });
+    var hi = joli(Math.max.apply(null, v)), H = 170;
+    var d0 = v.map(function (x, i) { return (i ? "L" : "M") + fixe(i / 287 * 1000, 1) + " " + fixe(H - 10 - x / hi * (H - 20), 1); }).join(" ");
+    var svg = '<svg role="img" aria-label="' + t.courbeAria + '" viewBox="0 0 1000 170" preserveAspectRatio="none" class="draw" style="width:100%;height:170px;display:block">' +
+      [0, 0.5, 1].map(function (f) { return '<path d="M0 ' + fixe(10 + f * (H - 20), 1) + 'H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; }).join("") +
+      '<path d="' + d0 + '" fill="none" stroke-width="2.2" stroke-dasharray="" vector-effect="non-scaling-stroke" style="stroke:var(--E)"/></svg>';
+    var lab = [0, 1, 2, 3].map(function (k) { var x = new Date(deb + k * 6 * 36e5); return (k === 0 && jours(x) === 1 ? t.hier : "") + hm(x); }).concat([hm(new Date())]);
+    var ov = d.ov.ok && d.ov.v ? d.ov.v : null, so = ov && ov.sessions_open ? ov.sessions_open : {};
+    var rs = d.reseau.ok && d.reseau.v ? d.reseau.v : null, minuit = new Date(); minuit.setHours(0, 0, 0, 0);
+    var jour = rs ? (rs.sessions || []).reduce(function (s, x) { var h = date(x.hour); return s + (h && h >= minuit ? Number(x.clients) || 0 : 0); }, 0) : null;
+    var stat = function (k, x) { return '<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12.5px;color:var(--mut)">' + k + '</span><span style="font-family:' + MONO + ';font-size:17px;font-weight:500">' + x + "</span></div>"; };
+    var corps = '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px"><span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="" style="stroke:var(--E)"/></svg>' + t.serie + "</span></div>" +
+      '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right">' +
+      [hi, hi / 2, 0].map(function (y) { return "<span>" + nb(y, lg, y % 1 ? 1 : 0) + "</span>"; }).join("") + '</div><div style="flex:1;min-width:0">' + svg + "</div></div>" +
+      '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 30px">' + lab.map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>" +
+      '<div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:14px">' + stat(t.maint, ov ? nb(num(so.client) || 0, lg) : "—") +
+      stat(t.pic, sm.peak ? nb(sm.peak.clients, lg) + t.a + hm(new Date(sm.peak.at)) : "—") + stat(t.sessionsJour, jour === null ? "—" : nb(jour, lg)) + "</div>";
+    return card(I.user, t.roversTitre, t.h24, corps, "c6");
+  }
+
+  // ------------------------------------------------------------------ 7. appairages en attente
+  // Le code d'appairage n'est jamais montré par le hub (contrat 20, § 20.5) : il se lit sur la Station.
+  // Masqué (« ••••-•••• »), il garde la largeur du code : la colonne du nom n'est pas
+  // écrasée à 360 px.
+  function appairages(lg, d) {
+    var t = T[lg];
+    if (!d.appairage.ok || !d.appairage.v) { return card(I.hub, t.appairages, "—", vide(lg, "inconnu", t.vide.lecture, "reessayer"), "c6"); }
+    var l = (d.appairage.v.requests || []).filter(function (r) { return r.state === "pending"; });
+    var corps = l.slice(0, 5).map(function (r) {
+      var mp = (r.proposed || [])[0] || "—", c = date(r.created_at);
+      return '<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-family:' + MONO + ';font-weight:600;font-size:14px;min-width:52px">' + esc(mp) +
+        '</span><div style="flex:1;min-width:0"><div style="font-size:14px">' + esc(r.name || t.sansNom) + '</div><div style="font-size:12.5px;color:var(--mut)">' +
+        esc(((r.receivers || []).length ? r.receivers.join(", ") : t.recepteurInconnu) + (c ? t.recue + hm(c) : "")) +
+        '</div></div><span style="font-family:' + MONO + ';font-size:14px;letter-spacing:.06em;padding:4px 8px;border-radius:6px;background:var(--p2);border:1px solid var(--line)">' + t.codeStation + "</span></div>";
+    }).join("");
+    if (!l.length) { corps = vide(lg, "rien", t.vide.appairages); }
+    return card(I.hub, t.appairages, nb(l.length, lg), corps + (l.length ? '<div style="margin-top:12px">' + bouton(t.comparer, I.ok, "", "", A.boutons, "appairages.html") + "</div>" : ""), "c6");
+  }
+
+  // ------------------------------------------------------------------ 8. caster
+  function caster(lg, d, m) {
+    var t = T[lg], ov = d.ov.ok && d.ov.v ? d.ov.v : null, so = ov && ov.sessions_open ? ov.sessions_open : {};
+    var up = m.lv ? m.lv.caster_up : null;
+    var cs = d.caster.ok && d.caster.v ? d.caster.v : null, ports = [];
+    ((cs && cs.ports) || []).forEach(function (p) {
+      if ((p.role === "ntrip" || p.role === "public") && num(p.port) !== null) {
+        var x = p.port + (p.tls ? " (TLS)" : "");
+        if (ports.indexOf(x) < 0) { ports.push(x); }
+      }
+    });
+    var st = cs ? date(cs.sourcetable_at) : null;
+    var corps = kv(t.sessions, ov ? t.sessionsVal(nb(num(so.client) || 0, lg), nb((num(so.source) || 0) + (num(so.source_fetcher) || 0), lg)) : "—") +
+      kv(t.debitSortant, direct && direct.caster_up ? debit(direct.kbps_out, lg) : "—") +
+      kv(t.ports, ports.length ? ports.join(" · ") : "—") +
+      kv(t.sourcetable, st ? (jours(st) <= 0 ? t.regeneree(hm(st)) : t.regenereeLe(quand(st, lg))) : "—") + kv(t.refus, t.nd);
+    return card(I.cast, t.caster, up === true ? t.enService : up === false ? t.injoignable : "—", corps, "c6");
+  }
+
+  // ------------------------------------------------------------------ 9. serveur et secours
+  function serveur(lg, d) {
+    var t = T[lg], h = d.hote.ok && d.hote.v ? d.hote.v : null, l = h && h.last ? h.last : null;
+    var pc = function (v, w, e) {
+      var x = num(v);
+      return x === null ? ["—", ""] : [nb(x, lg) + " %", x >= e ? "var(--errt)" : x >= w ? "var(--warnt)" : ""];
+    };
+    var cpu = pc(l && l.cpu_pct, 70, 90), mem = pc(l && l.mem_used_pct, 80, 92), dsk = pc(l && l.disk_used_pct, 80, 90);
+    var rd = d.secours.ok && d.secours.v ? d.secours.v : null, sec, secCol = "";
+    if (!rd) { sec = "—"; } else if (rd.state === "recent" && rd.report && rd.report.hub) {
+      var hub = rd.report.hub, lag = num(hub.replication_lag_seconds);
+      if (hub.role === "standby" && !hub.authority_revoked) { sec = lag === null ? t.roles.standby : t.pret(nb(lag, lg, 1)); secCol = "var(--okt)"; } else { sec = t.roles[hub.authority_revoked ? "blocked" : hub.role] || t.roles.blocked; }
+    } else { sec = t.redondance[rd.state] || t.redondance.unavailable; secCol = rd.state === "unconfigured" ? "var(--mut)" : "var(--warnt)"; }
+    var bk = h && h.state && h.state.inventory ? h.state.inventory.backup : undefined, sv, svCol = "";
+    if (!h) { sv = "—"; } else if (!bk) { sv = h.agent_configured ? t.nd : t.agentAbsent; svCol = "var(--mut)"; } else if (bk.configured !== true) { sv = t.sauvNonConfig; svCol = "var(--warnt)"; } else if (bk.ok !== true) { sv = t.sauvEchec; svCol = "var(--errt)"; } else {
+      var at = date(bk.at_utc);
+      sv = !at ? "—" : jours(at) <= 0 && at.getHours() < 6 ? t.cetteNuit + hm(at) : quand(at, lg);
+      if (at && Date.now() - at.getTime() > 48 * 36e5) { svCol = "var(--warnt)"; }
+    }
+    return card(I.chip, t.serveur, "", kv(t.cpu, cpu[0], cpu[1]) + kv(t.mem, mem[0], mem[1]) + kv(t.disque, dsk[0], dsk[1]) + kv(t.secours, esc(sec), secCol) + kv(t.sauvegarde, esc(sv), svCol), "c6");
+  }
+
+  // ------------------------------------------------------------------ 10. sous les panneaux de base
+  // Fonctions ajoutées, au design Vigie : débits en direct et leur
+  // courbe des 10 dernières minutes (WebSocket), contrôle qualité, trafic sur 24 heures,
+  // transformations actives (chacune mène à sa page ; l'acquittement des alertes reste à la page Alertes).
+  var mesures = [];      // mesures du WebSocket des 10 dernières minutes {t, e, s} (kbit/s)
+  function lien(page) { return page; }
+  function courbeDebit(lg) {
+    var t = T[lg], fin = Date.now(), deb = fin - 6e5, H = 120;
+    var pts = mesures.filter(function (m) { return m.t >= deb; });
+    if (!pts.length) { return '<p style="margin:0;font-size:13.5px;color:var(--mut)">' + t.attenteDirect + "</p>"; }
+    var hi = joli(Math.max.apply(null, pts.map(function (m) { return Math.max(m.e, m.s); })));
+    var trace = function (k) {
+      return pts.map(function (m, i) { return (i ? "L" : "M") + fixe((m.t - deb) / 6e5 * 1000, 1) + " " + fixe(H - 8 - m[k] / hi * (H - 16), 1); }).join(" ");
+    };
+    var serie = function (nom, coul, tirets) {
+      return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="' + tirets + '" style="stroke:' + coul + '"/></svg>' + nom + "</span>";
+    };
+    return '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:10px">' + serie(t.debitEntrant, "var(--G)", "") + serie(t.debitSortant, "var(--E)", "6 4") + "</div>" +
+      '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:2px 0;min-width:64px;text-align:right">' +
+      [hi, 0].map(function (y) { return "<span>" + debit(y, lg) + "</span>"; }).join("") + '</div><div style="flex:1;min-width:0">' +
+      '<svg role="img" aria-label="' + t.courbeDebit + '" viewBox="0 0 1000 ' + H + '" preserveAspectRatio="none" style="width:100%;height:' + H + 'px;display:block">' +
+      [0, 1].map(function (f) { return '<path d="M0 ' + fixe(8 + f * (H - 16), 1) + 'H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; }).join("") +
+      '<path d="' + trace("e") + '" fill="none" stroke-width="2.2" vector-effect="non-scaling-stroke" style="stroke:var(--G)"/>' +
+      '<path d="' + trace("s") + '" fill="none" stroke-width="2.2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" style="stroke:var(--E)"/></svg></div></div>' +
+      '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 72px"><span>' + hm(new Date(deb)) + "</span><span>" + hm(new Date(fin)) + "</span></div>";
+  }
+  function corpsDirect(lg) {
+    var t = T[lg], up = direct && direct.caster_up;
+    return '<div style="display:flex;gap:28px;flex-wrap:wrap;margin-bottom:14px">' +
+      [[t.debitEntrant, up ? debit(direct.kbps_in, lg) : "—", t.entrant], [t.debitSortant, up ? debit(direct.kbps_out, lg) : "—", t.sortant]].map(function (x) {
+        return '<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12.5px;color:var(--mut)">' + x[0] + '</span><span style="font-family:' + MONO + ';font-size:22px;font-weight:500">' + x[1] +
+          '</span><span style="font-size:12.5px;color:var(--mut)">' + x[2] + "</span></div>";
+      }).join("") + "</div>" + courbeDebit(lg);
+  }
+  // Mises à jour proposées au propriétaire (partie ajoutée) : une ligne par base, lien
+  // vers la fiche de la base (Mises à jour), où il accepte ou refuse. Rien si aucune n'attend.
+  function offresPanneau(lg, d) {
+    var t = T[lg], l = d.offres || [];
+    if (!l.length) { return ""; }
+    return card(I.bell, t.offres, esc(t.offresN(nb(l.length, lg))), l.map(function (o) {
+      var mp = String(o.mountpoint || ""), dp = date(o.proposed_at);
+      var href = "base.html#" + encodeURIComponent(mp) + "/maj";
+      return '<div style="padding:9px 0;border-top:1px solid var(--line)"><div style="font-size:14px;font-weight:600">' + esc(t.offre(mp, o.release ? o.release.version : "—")) +
+        '</div><div style="font-size:13px;color:var(--ink2);line-height:1.6">' + esc(t.offrePar(o.proposed_by, dp ? quand(dp, lg) : "")) + (o.note ? " — « " + esc(o.note) + " »" : "") +
+        '</div><a class="va" href="' + esc(href) + '">' + ico(16, "currentColor", "1.7", I.arrow) + "<span>" + t.repondre + "</span></a></div>";
+    }).join(""), "c12");
+  }
+  function enDirectPanneau(lg) {
+    return card(I.cast, T[lg].enDirectTitre, T[lg].dixMin, '<div data-direct="1">' + corpsDirect(lg) + "</div>", "c12");
+  }
+  function tuile(icone, titre, val, sous, lib, page) {
+    return card(icone, titre, "", '<div style="font-family:' + MONO + ';font-size:26px;font-weight:500;margin-bottom:6px">' + val + "</div>" +
+      sous.map(function (x) { return '<div style="font-size:13px;color:var(--ink2);line-height:1.6">' + x + "</div>"; }).join("") +
+      '<a class="va" href="' + esc(lien(page)) + '">' + ico(16, "currentColor", "1.7", I.arrow) + "<span>" + lib + "</span></a>", "c4");
+  }
+  function indicateurs(lg, d) {
+    var t = T[lg], ov = d.ov.ok && d.ov.v ? d.ov.v : null, tr = ov && ov.traffic_24h ? ov.traffic_24h : null;
+    var qm = ov ? num(ov.qc_monitored) : null, qs = ov ? num(ov.qc_score_avg) : null, tf = ov ? num(ov.transforms) : null;
+    return tuile(I.ok, t.qc, qm === null ? "—" : nb(qm, lg) + ' <span style="font-size:14px;color:var(--mut)">' + t.qcSuivies(qm) + "</span>",
+        [t.qcScore + " : " + (qs === null ? "—" : nb(qs, lg))], t.voirQc, "signal.html") +
+      tuile(I.user, t.trafic, tr ? octets(num(tr.tx_bytes), lg) : "—", [t.envoye, t.recuSources + " : " + (tr ? octets(num(tr.rx_bytes), lg) : "—")], t.voirStats, "statistiques.html") +
+      tuile(I.reglage, t.transfos, tf === null ? "—" : nb(tf, lg), [t.transfosSous], t.voirTransfos, "transformations.html");
+  }
+
+  // ------------------------------------------------------------------ page
+  // Actions des liens et boutons, dans l'ordre du balisage (aucun attribut ajouté au balisage de base).
+  var A = null;
+  var rendueTel = null;  // mise en page (téléphone ou non) du dernier rendu
+  function contenu(lg, d) {
+    A = { hero: [], miettes: [], cercles: [], zones: [], boutons: [] };
+    var m = modele(d), tel = telephone();
+    rendueTel = tel;
+    // dans leur propre grille, enfant direct de main, derrière le seul commentaire vigie:ajouts.
+    return '<div class="g">' + bandeau(lg, d, m, tel) + carte(lg, m, tel) + zones(lg, m) + alertes(lg, d) + muettes(lg, d, m, tel) + rovers(lg, d) + appairages(lg, d) + caster(lg, d, m) + serveur(lg, d) + "</div>" +
+      '<!-- vigie:ajouts --><div class="g">' + offresPanneau(lg, d) + enDirectPanneau(lg) + indicateurs(lg, d) + "</div>";
+  }
+  // Toutes les pages sont des pages Vigie (aucun lien ne sort des pages Vigie).
+  function aller(page) {
+    location.assign(page);
+  }
+  function brancher(main, d, outils) {
+    var g = main && main.querySelector(".g");
+    if (!g || !A) { return; }
+    var sections = Array.prototype.filter.call(g.children, function (x) { return x.tagName === "SECTION"; });
+    // Propriétés on… (rendu partiel de la coquille : les éléments inchangés sont gardés d'un rendu à
+    // l'autre ; un nouveau branchement remplace l'ancien, et ceux qui n'ont plus d'action sont vidés).
+    g.querySelectorAll("a, button, svg *").forEach(function (el) { if (el.onclick) { el.onclick = null; } });
+    var clic = function (el, f) { if (el) { el.onclick = function (ev) { ev.preventDefault(); f(); }; } };
+    // Fiche d'une base : page Vigie base.html#MP.
+    var base = function (mp) { location.assign("base.html#" + encodeURIComponent(mp)); };
+    // Hub muet (bandeau de la coquille) : la lecture affichée n'est plus « en direct », son heure reste.
+    // La coquille peut réécrire la page avant que ce script n'apprenne l'échec : on le lit dans la page.
+    if (main.querySelector(".offbar")) {
+      muet = true;
+      var vif = sections[0] ? sections[0].querySelector(".live") : null, txt = vif ? vif.nextSibling : null, pre = T[document.documentElement.lang === "en" ? "en" : "fr"].direct;
+      if (txt && txt.nodeType === 3 && txt.nodeValue.indexOf(pre) === 0) { txt.nodeValue = txt.nodeValue.slice(pre.length); }
+    }
+    // Bandeau : bases muettes, bases à valider.
+    var bh = sections[0] ? sections[0].querySelectorAll("button") : [];
+    // « Voir les bases muettes » mène au panneau « Bases muettes » de cette page, qui les liste toutes.
+    var versMuettes = function () {
+      var s = sections[4], h = s && s.querySelector("h2");
+      if (!h) { return; }
+      h.setAttribute("tabindex", "-1");
+      s.scrollIntoView({ block: "start" });
+      h.focus({ preventScroll: true });
+    };
+    A.hero.forEach(function (p, i) { clic(bh[i], function () { if (p === "#muettes") { versMuettes(); } else { aller(p); } }); });
+    // Carte : chemin, groupes du monde, groupes et bases des cartes zoomées.
+    var carteS = sections[1];
+    if (carteS) {
+      var mi = carteS.querySelectorAll("nav a");
+      A.miettes.forEach(function (n, i) { clic(mi[i], function () { vueCarte.niveau = n; outils.rendre(); }); });
+      var svg = carteS.querySelector("nav + [data-zoom-cadre] > svg, nav + svg");
+      if (svg && A.cercles.length) {
+        var cercles = svg.querySelectorAll('circle[style="fill:var(--p);stroke:var(--ok)"]');
+        A.cercles.forEach(function (c, i) {
+          if (!cercles[i]) { return; }
+          // Le cercle, son arc, sa marque, son nombre et son étiquette : tout le groupe répond au clic.
+          var zoom = function () { vueCarte = { niveau: 1, cont: c, pays: null }; ouvert = c; outils.rendre(); };
+          for (var el = cercles[i]; el && (el === cercles[i] || el.tagName.toLowerCase() !== "circle"); el = el.nextElementSibling) { el.onclick = zoom; }
+        });
+      }
+      if (svg) {
+        svg.querySelectorAll("g[data-groupe]").forEach(function (x) {
+          x.onclick = function () {
+            if (vueCarte.niveau === 1) { vueCarte.pays = x.getAttribute("data-groupe"); vueCarte.niveau = 2; } else { vueCarte.niveau = 3; }
+            outils.rendre();
+          };
+        });
+        svg.querySelectorAll("g[data-base]").forEach(function (x) { x.onclick = function () { base(x.getAttribute("data-base")); }; });
+      }
+    }
+    // Bases par zone : continent (ouvre et zoome), pays (zoome), base trouvée (sa fiche).
+    var zs = sections[2] ? sections[2].querySelectorAll('a[href="#"]') : [];
+    A.zones.forEach(function (z, i) {
+      clic(zs[i], function () {
+        if (z.base) { base(z.base); return; }
+        if (z.pays !== undefined) { if (z.cont < CONT.length) { vueCarte = { niveau: 2, cont: z.cont, pays: z.pays }; } } else {
+          ouvert = z.ouvert ? -1 : z.cont;
+          if (z.cont < CONT.length) { vueCarte = { niveau: z.ouvert ? 0 : 1, cont: z.cont, pays: null }; }
+        }
+        outils.rendre();
+      });
+    });
+    // Toutes les alertes, comparer et valider.
+    var autres = [sections[3], sections[6]].map(function (x) { return x ? x.querySelector(":scope > div:last-child > button") : null; }).filter(Boolean);
+    A.boutons.forEach(function (p, i) { clic(autres[i], function () { aller(p); }); });
+    var zq = main.querySelector("#zq");
+    if (zq) {
+      zq.oninput = function () { recherche = zq.value; outils.rendre(); };
+      // Après chaque frappe, la page est réécrite et la coquille rend le curseur au champ : il revient en fin de texte.
+      var fin = function () { zq.setSelectionRange(zq.value.length, zq.value.length); };
+      zq.onfocus = fin;
+      if (document.activeElement === zq) { fin(); }
+    }
+  }
+  // Débits en direct (WebSocket du hub, une mesure toutes les 5 s) : écrits à leur place sans
+  // récrire la page.
+  function ecrireDirect() {
+    var vis = document.querySelector("[data-lang]:not([hidden]) main");
+    if (!vis) { return; }
+    var lg = document.documentElement.lang === "en" ? "en" : "fr", t = T[lg];
+    vis.querySelectorAll("section.p > div > span:first-child").forEach(function (s) {
+      var v = s.nextElementSibling;
+      if (!v) { return; }
+      if (s.textContent === t.debitSortant) { v.textContent = direct && direct.caster_up ? debit(direct.kbps_out, lg) : "—"; }
+    });
+    var dd = vis.querySelector("[data-direct]");
+    if (dd) { dd.innerHTML = corpsDirect(lg); }
+  }
+  var ws = null, wsEssais = 0;
+  function enDirect() {
+    try {
+      var u = new URL("/api/v1/ws", location.href);
+      u.protocol = u.protocol.replace("http", "ws"); // même hôte : ws, ou wss derrière HTTPS
+      ws = new WebSocket(u.href);
+    } catch (e) { return; }
+    ws.onopen = function () { wsEssais = 0; };
+    ws.onmessage = function (m) {
+      var ev = null;
+      try { ev = JSON.parse(m.data); } catch (e) { return; }
+      if (ev && ev.type === "live") {
+        direct = ev;
+        var now = Date.now(), e = num(ev.kbps_in), so = num(ev.kbps_out);
+        if (ev.caster_up && e !== null && so !== null) { mesures.push({ t: now, e: e, s: so }); }
+        mesures = mesures.filter(function (x) { return x.t >= now - 6e5; });
+        ecrireDirect();
+      }
+    };
+    ws.onclose = function () { direct = null; ecrireDirect(); wsEssais++; setTimeout(enDirect, Math.min(30000, 1000 * Math.pow(2, Math.min(wsEssais, 5)))); };
+  }
+  // Passage ordinateur ↔ téléphone : la page est réécrite une fois la largeur posée (150 ms), et
+  // seulement si la mise en page change vraiment (un aller-retour de largeur ne réécrit rien).
+  var largeurMinuterie = null;
+  window.matchMedia("(min-width: 900px)").addEventListener("change", function () {
+    clearTimeout(largeurMinuterie);
+    largeurMinuterie = setTimeout(function () { if (telephone() !== rendueTel) { document.dispatchEvent(new CustomEvent("vigie:accueil-largeur")); } }, 150);
+  });
+
+  var outilsPage = null;
+  Vigie.page({
+    onglet: "accueil.html",
+    sous: "accueil.html",
+    titre: { fr: "Accueil", en: "Home" },
+    // Rendu partiel : un clic sur la carte ou une relecture ne remplacent que ce qui change.
+    intervalle: 30000, partiel: true,
+    charger: function (api, outils) { outilsPage = outils; return charger(api); },
+    contenu: function (lg, d) { return contenu(lg, d); },
+    brancher: function (main, d, outils) {
+      outilsPage = outils;
+      brancher(main, d, outils);
+      // Débits en direct : le WebSocket s'ouvre une fois la page lue avec une session (sans session,
+      // la coquille mène à la connexion ; l'ouvrir avant ferait une erreur 401 dans la console).
+      if (!ws && typeof WebSocket === "function") { enDirect(); }
+    }
+  });
+  document.addEventListener("vigie:accueil-largeur", function () { if (outilsPage) { outilsPage.rendre(); } });
+})();

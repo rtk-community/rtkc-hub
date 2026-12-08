@@ -1,0 +1,147 @@
+{
+ "page": "secours.html",
+ "maquette": "secours.html",
+ "telephone": "telephone-secours.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/bascule/assistant": {
+   "automatic_failover": false,
+   "automatic_note": "Sans moyen d’isolement choisi, la bascule automatique reste coupée. Vous serez prévenu en cas de panne et lancerez la bascule vous-même.",
+   "automatic_note_en": "With no isolation method chosen, automatic failover stays off. You will be notified if the hub fails and start the failover yourself.",
+   "isolation_ready": false,
+   "answers": {
+    "standby_host": "secours.rtkc.example",
+    "location": "autre_pays",
+    "isolation": null,
+    "device_host": null,
+    "device_outlet": null,
+    "failure_seconds": null
+   },
+   "steps": [
+    {
+     "n": 1,
+     "key": "standby",
+     "label": "Machine de secours",
+     "label_en": "Standby machine",
+     "state": "done"
+    },
+    {
+     "n": 2,
+     "key": "copy",
+     "label": "Copie des données",
+     "label_en": "Data copy",
+     "state": "done"
+    },
+    {
+     "n": 3,
+     "key": "isolation",
+     "label": "Isolement de l’ancienne machine",
+     "label_en": "Isolating the old machine",
+     "state": "current"
+    },
+    {
+     "n": 4,
+     "key": "rule",
+     "label": "Règle de bascule",
+     "label_en": "Failover rule",
+     "state": "todo"
+    },
+    {
+     "n": 5,
+     "key": "test",
+     "label": "Essai de bascule",
+     "label_en": "Failover test",
+     "state": "outside"
+    },
+    {
+     "n": 6,
+     "key": "review",
+     "label": "Relecture et mise en route",
+     "label_en": "Review and start",
+     "state": "todo"
+    }
+   ],
+   "current_step": 3,
+   "copy": {
+    "state": "recent",
+    "role": "primary",
+    "peer_healthy": true,
+    "lag_seconds": 0.4
+   },
+   "observation_max_seconds": 7.5,
+   "failure_seconds": 30,
+   "failure_seconds_default": 30,
+   "failure_seconds_min": 30,
+   "failure_seconds_max": 300,
+   "controller_proposal": {
+    "enabled": false,
+    "failure_seconds": 30,
+    "fencing_adapter": "unconfigured"
+   },
+   "reviewed_at": null,
+   "reviewed_by": null,
+   "tests": {
+    "state": "recorded",
+    "count": 1,
+    "last": {
+     "kind": "promote",
+     "origin": "manual",
+     "result": "ok",
+     "started_at": "2026-11-28T14:02:10Z",
+     "ended_at": "2026-11-28T14:02:45Z",
+     "duration_seconds": 35.59,
+     "generation": 3
+    },
+    "last_promote": {
+     "kind": "promote",
+     "origin": "manual",
+     "result": "ok",
+     "started_at": "2026-11-28T14:02:10Z",
+     "ended_at": "2026-11-28T14:02:45Z",
+     "duration_seconds": 35.59,
+     "generation": 3
+    }
+   }
+  },
+  "/api/v1/bascule/caster": {
+   "enabled": true,
+   "present": false,
+   "age_s": null,
+   "state": null
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "x86 server": "serveur x86"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main > div.g > section.p.c8 > div:nth-child(5) > div:nth-child(3) > button",
+   "critere": "C1",
+   "raison": "bouton « Tester sans couper » du boîtier d’isolement remplacé par la phrase « Test du boîtier non disponible : … » : le hub ne connaît pas la façon de parler au boîtier (adaptateur externe du contrôleur deploy/failover, GET /api/v1/bascule/assistant controller_proposal.fencing_adapter) et le seul essai possible couperait la prise, une action réelle",
+   "decision": "donnée et fonction que le hub n’a pas : test du boîtier d’isolement (décision D7 du propriétaire, 16/12/2026, « non disponible » ; AGENTS.md § 5, aucune action réelle sans accord)"
+  }
+ ]
+}

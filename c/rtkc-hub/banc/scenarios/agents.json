@@ -1,0 +1,1130 @@
+{
+ "description": "Comptes IA (api/agent.rs : create, list, revoke, propose, proposals, approve, reject, ai_budget, ai_set_budget, ai_requests ; auth.rs : jeton ai1, check_scope, authenticate) : jeton rendu une fois (empreinte argon2), portée de l'agent (lecture, sans détail de rover ni modération, jamais dans l'URL), propositions contrôlées (genres, base, paramètres, 16 Kio de preuves), décisions exécutées au nom de l'opérateur (note, état d'une base, message à une station, PPP, acquittement, échec consigné), corps facultatif Option<Json>, révocation, budget de l'IA.",
+ "routes": [
+  "GET /api/v1/agents",
+  "POST /api/v1/agents",
+  "DELETE /api/v1/agents/{id}",
+  "GET /api/v1/agent/proposals",
+  "POST /api/v1/agent/proposals",
+  "POST /api/v1/agent/proposals/{id}/approve",
+  "POST /api/v1/agent/proposals/{id}/reject",
+  "GET /api/v1/ai/budget",
+  "PATCH /api/v1/ai/budget",
+  "GET /api/v1/ai/requests"
+ ],
+ "json_masques": [
+  "id",
+  "agent_id",
+  "created_at_utc",
+  "expires_at_utc",
+  "last_used_at_utc",
+  "revoked_at_utc",
+  "decided_at_utc",
+  "created_at",
+  "updated_at",
+  "last_seen_at",
+  "since"
+ ],
+ "_json_masques": "id, agent_id : random_token(12) d'un agent (et numéros des propositions, identiques des deux côtés mais masqués avec eux) ; dates.",
+ "colonnes_masquees": {
+  "ai_agents": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc"
+  },
+  "agent_proposals": {
+   "agent_id": "aleatoire"
+  }
+ },
+ "masques_regex": {
+  "users": {
+   "username": [
+    "^ia-[a-z0-9]{12}$",
+    "ia-<aleatoire>"
+   ]
+  },
+  "moderation_log": {
+   "target": [
+    "^[A-Za-z0-9]{12}$",
+    "<agent>"
+   ]
+  },
+  "alerts": {
+   "key": [
+    "^(base:state:[^:]*:[a-z]+):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  },
+  "station_events": {
+   "data": [
+    "^(base:state:[^:]*:[a-z]+):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "lignes_comparees": {
+  "alerts": "key LIKE 'agent:%' OR key LIKE 'essai:%' OR key LIKE 'base:state:%'"
+ },
+ "caster": {
+  "mem": {
+   "heap": 1
+  },
+  "net": {}
+ },
+ "attente_s": 1.5,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon) VALUES ('LOC1', 'local', 'active', 'Locale un', 'FRA', '', 45.1, 4.2), ('LOC2', 'local', 'active', 'Locale deux', 'FRA', '', 45.2, 4.3);\nINSERT INTO alerts (id, key, level, source, message) VALUES (900001, 'essai:agent:1', 'warning', 'essai', 'alerte à acquitter'), (900002, 'essai:agent:2', 'warning', 'essai', 'déjà acquittée');\nUPDATE alerts SET acked_at = now(), acked_by = 'x' WHERE id = 900002;\nINSERT INTO ai_requests (created_by, mountpoint, question, model, context_chars, status, answer, input_tokens, output_tokens, cost_eur, created_at) VALUES\n (1, 'LOC1', 'Pourquoi ?', 'modele-x', 1200, 'done', 'Parce que.', 1000, 200, 0.0125, now()),\n (NULL, NULL, 'Et alors ?', 'modele-x', 10, 'refused', NULL, NULL, NULL, NULL, now() - interval '40 days'),\n (1, NULL, 'En cours', 'modele-y', 5, 'pending', NULL, NULL, NULL, 0.5, now());\nUPDATE watch_config SET enabled = false;"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agents",
+   "nom": "liste vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agents",
+   "nom": "opérateur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agents",
+   "nom": "opérateur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agents",
+   "nom": "nom manquant",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agents",
+   "nom": "nom vide après nettoyage",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "\u0001  "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agents",
+   "nom": "échéance 0",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "expires_days": 0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agents",
+   "nom": "échéance 366",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "expires_days": 366
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agents",
+   "nom": "agent A",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": " Analyste\u0007 réseau ",
+    "missions": "Surveiller\nles bases\u0001",
+    "expires_days": 30
+   },
+   "capturer": {
+    "ia": "/token",
+    "ida": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agents",
+   "nom": "agent B (défauts)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+   },
+   "capturer": {
+    "ib": "/token",
+    "idb": "/id"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agents",
+   "nom": "liste",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "agent : lecture permise",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats",
+   "nom": "agent : statistiques des rovers permises",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/12",
+   "nom": "agent : détail d'un rover interdit",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats/",
+   "nom": "agent : barre finale (404 du routeur)",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags",
+   "nom": "agent : modération interdite",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "brut": "GET http://127.0.0.1/api/v1/moderation/flags HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${ia}\r\n\r\n",
+   "nom": "agent, cible en forme absolue : modération interdite (audit H-04)"
+  },
+  {
+   "brut": "GET http://127.0.0.1/api/v1/moderation/journal HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${ia}\r\n\r\n",
+   "nom": "agent, cible en forme absolue : journal de modération interdit"
+  },
+  {
+   "brut": "GET https://hub.exemple.fr/api/v1/rovers/12 HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${ia}\r\n\r\n",
+   "nom": "agent, cible en forme absolue (https, autre hôte) : détail d'un rover interdit"
+  },
+  {
+   "brut": "GET HTTP://127.0.0.1/api/v1/rovers/map HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${ia}\r\n\r\n",
+   "nom": "agent, cible en forme absolue (schéma en majuscules) : carte des rovers interdite"
+  },
+  {
+   "brut": "GET http://127.0.0.1/api/v1/ws HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${ia}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+   "nom": "agent, cible en forme absolue : flux temps réel interdit"
+  },
+  {
+   "brut": "GET http://127.0.0.1/api/v1/rovers/stats HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${ia}\r\n\r\n",
+   "nom": "agent, cible en forme absolue : statistiques des rovers permises"
+  },
+  {
+   "brut": "POST http://127.0.0.1/api/v1/bases HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${ia}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
+   "nom": "agent, cible en forme absolue : écriture interdite"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LOC1/state",
+   "nom": "agent : écriture interdite",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "state": "degraded"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?token=${ia}",
+   "nom": "agent : jeton dans l'URL refusé",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "jeton ai1 mal formé",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ai1.court.x"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "jeton ai1 inconnu",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ai1.AAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "propositions (agent, vides)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "propositions par un humain : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "kind": "note",
+    "title": "t",
+    "rationale": "r"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "corps illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "genre inconnu",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "reboot",
+    "title": "t",
+    "rationale": "r"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "titre vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "note",
+    "title": " \u0001",
+    "rationale": "r"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "preuve trop grosse",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "note",
+    "title": "t",
+    "rationale": "r",
+    "evidence": {
+     "x": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "base inconnue",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "set_state",
+    "mountpoint": "NOPE",
+    "title": "t",
+    "rationale": "r",
+    "params": {
+     "state": "degraded"
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "état invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "set_state",
+    "mountpoint": "LOC1",
+    "title": "t",
+    "rationale": "r",
+    "params": {
+     "state": "archived"
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "message vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "station_message",
+    "mountpoint": "LOC1",
+    "title": "t",
+    "rationale": "r",
+    "params": {
+     "message": "  "
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "gravité invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "station_message",
+    "mountpoint": "LOC1",
+    "title": "t",
+    "rationale": "r",
+    "params": {
+     "message": "m",
+     "severity": "x"
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "bascule sans booléen",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "engine_toggle",
+    "mountpoint": "LOC1",
+    "title": "t",
+    "rationale": "r",
+    "params": {
+     "ppp_enabled": "oui"
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "alerte déjà acquittée",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "ack_alert",
+    "title": "t",
+    "rationale": "r",
+    "params": {
+     "alert_id": 900002
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "alerte en réel",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "ack_alert",
+    "title": "t",
+    "rationale": "r",
+    "params": {
+     "alert_id": 900001.0
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "note (1)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "note",
+    "title": " Constat\u0007 ",
+    "rationale": "Ligne 1\nligne 2",
+    "evidence": {
+     "b": [
+      1,
+      2.5
+     ]
+    },
+    "params": [
+     1
+    ],
+    "mountpoint": ""
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "état (2)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "set_state",
+    "mountpoint": "LOC1",
+    "title": "Dégrader",
+    "rationale": "flux instable",
+    "params": {
+     "state": "degraded",
+     "x": 1
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "message (3)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "station_message",
+    "mountpoint": "LOC2",
+    "title": "Message",
+    "rationale": "r",
+    "params": {
+     "message": " Bonjour\u0007 ",
+     "severity": 5
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "bascule (4)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "engine_toggle",
+    "mountpoint": "LOC1",
+    "title": "PPP",
+    "rationale": "r",
+    "params": {
+     "ppp_enabled": true
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "acquittement (5)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "ack_alert",
+    "title": "Acquitter",
+    "rationale": "r",
+    "params": {
+     "alert_id": 900001
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "état d'une base qui sera archivée (6)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "kind": "set_state",
+    "mountpoint": "LOC2",
+    "title": "Q",
+    "rationale": "r",
+    "params": {
+     "state": "quarantine"
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "agent B : note (7)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ib}"
+   },
+   "json": {
+    "kind": "note",
+    "title": "B",
+    "rationale": "r"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "propositions (équipe)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "propositions (agent A : les siennes)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/proposals?status=pending&limit=2",
+   "nom": "filtre et limite",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/proposals?status=&limit=0",
+   "nom": "statut vide, limite 0",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/proposals?limit=x",
+   "nom": "limite illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "propriétaire : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/1/approve",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/1/approve",
+   "nom": "agent : 403 (portée)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/x/approve",
+   "nom": "identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/1/approve",
+   "nom": "corps non JSON : 415",
+   "statut": 415,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "text/plain"
+   },
+   "corps": "note"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/1/approve",
+   "nom": "corps JSON illisible : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/1/approve",
+   "nom": "note approuvée (sans corps)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/1/approve",
+   "nom": "déjà traitée : 409",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/2/approve",
+   "nom": "état approuvé, avec note",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "note": " vu \u0001"
+   },
+   "attente_caster_s": 0.5
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/3/approve",
+   "nom": "message approuvé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "note": "  "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/4/approve",
+   "nom": "bascule approuvée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/5/approve",
+   "nom": "acquittement approuvé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "sql": "DELETE FROM bases WHERE mountpoint = 'LOC2';"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/6/approve",
+   "nom": "base disparue : échec consigné",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/7/reject",
+   "nom": "refus",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "note": "non"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals/999/reject",
+   "nom": "inconnue : 409",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "propositions après décisions",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/agents/${idb}",
+   "nom": "opérateur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/agents/inconnu",
+   "nom": "inconnu : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agent/proposals",
+   "nom": "agent B : note (8)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ib}"
+   },
+   "json": {
+    "kind": "note",
+    "title": "B2",
+    "rationale": "r"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/agents/${idb}",
+   "nom": "révocation de B",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/agents/${idb}",
+   "nom": "déjà révoqué : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "jeton de B refusé",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${ib}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agents",
+   "nom": "liste finale",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget : propriétaire 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget : agent",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget : opérateur 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget : bornes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "monthly_eur": 1000000000.0,
+    "per_request_max_eur": -5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget : modèle invalide (montant déjà écrit)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "monthly_eur": 12.5,
+    "model": "assistant 5"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget : modèle",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "model": " modele-opus-5.5_x ",
+    "per_request_max_eur": 0.25
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget : modèle vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "model": " "
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget : réel illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "monthly_eur": "x"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/requests",
+   "nom": "journal des demandes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/requests",
+   "nom": "journal : propriétaire 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  }
+ ]
+}

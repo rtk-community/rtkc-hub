@@ -1,0 +1,5 @@
+vbs:
+  - host: vbsd
+    port: 2102
+    vbs_min_km: 13
+    vbs_max_km: 60

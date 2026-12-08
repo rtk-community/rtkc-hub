@@ -1,0 +1,16 @@
+# Produits de la compilation et du fuzzing (libFuzzer écrit crash-*, leak-*, timeout-* dans le dossier courant).
+/build/
+/build[0-9]*/
+/build-*/
+crash-*
+leak-*
+timeout-*
+oom-*
+/oracle-gnss/target/
+# Corpus produits par libFuzzer (make fuzz) : jamais dans Git ; les graines écrites à la main
+# sont dans fuzz/seeds/.
+/fuzz/corpus/
+/oracle-qc/target/
+/oracle-transform/target/
+/oracle-tls/target/
+/oracle-frontal/target/

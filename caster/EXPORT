@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copie épinglée du caster C23 (dépôt rtk-community/caster) : ce dossier caster/ est le contenu exact
+# du commit ci-dessous, sans les fichiers de tools/export-public/exclusions-caster.txt.
+# Ne rien modifier à la main dans caster/ : le contrôle d'empreintes (copie-caster.yml) échouerait.
+# Changer l'épinglage : remplacer la ligne « commit » ci-dessous (une ligne), puis lancer
+#   python3 -I tools/copie-caster/copie.py mettre-a-jour --source CLONE_DU_CASTER
+# et commiter ensemble cette ligne, la copie et tools/copie-caster/empreintes.txt.
+commit 19164210f1c86dbca3311497b521f1a3a2106ecd

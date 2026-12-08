@@ -1,0 +1,29 @@
+name: Station hors Linux
+
+# Clippy de la Station sur macOS et Windows. Une minute macOS en coûte dix :
+# à la main, ou chaque dimanche, jamais à chaque PR ni à chaque poussée sur main.
+# openpty de hotplug.rs est déjà corrigé sur main.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 22 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  station:
+    name: Station (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy station-core et Station
+        run: cargo clippy --locked -p station-core -p rtkc-station --all-targets -- -D warnings

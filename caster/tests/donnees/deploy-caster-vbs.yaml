@@ -1,0 +1,12 @@
+# Copie de deploy/caster/caster-vbs.yaml (dépôt principal, 27/11/2026)
+# Bloc « vbs: » ajouté à caster.yaml par l'entrypoint quand VBS_ENABLE=1 (patch caster 0001).
+# Un rover sur le mountpoint VBS dont la base la plus proche est entre vbs_min_km et vbs_max_km
+# est aiguillé vers vbsd (service « vbsd » de docker-compose), qui répond 404 là où ses règles
+# refusent : le caster sert alors la base la plus proche, comme NEAR.
+vbs:
+  - host:            vbsd
+    port:            2102
+    vbs_min_km:      13
+    vbs_max_km:      60
+    hysteresis_m:    500
+    vbs_mountpoint:  VBS

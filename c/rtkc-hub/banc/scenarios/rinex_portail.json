@@ -1,0 +1,409 @@
+{
+ "description": "Portail RINEX du back-office (api/rinex_portal.rs : get ; rover_rinex::produce ; rinexqc, crinex) : compte, droits (lecteur, propriétaire d'une autre base), Query (champs obligatoires, pas illisible), dates, période, pas, systèmes, format, base sans archive, période sans données, reçu (couverture, trous, conformité, noms IGS), cache de 10 min, fichiers gzip (observations, navigation, Hatanaka) comparés décompressés, kind inconnu.",
+ "routes": [
+  "GET /api/v1/bases/{mp}/rinex"
+ ],
+ "json_masques": [
+  "token",
+  "id",
+  "user",
+  "password",
+  "sha256",
+  "bytes_gz"
+ ],
+ "_json_masques": "sha256 et bytes_gz : les RINEX portent leur date de création (ligne PGM / RUN BY / DATE, horloge de chaque hub), qui change empreintes et taille compressée ; la compression gzip elle-même est comparée au bit près par l'oracle (tools/compare_gnss.py).",
+ "masques_texte": [
+  [
+   "(?m)^(.{40}).{20}(PGM / RUN BY / DATE *)$",
+   "\\1<date de création>  \\2"
+  ],
+  [
+   "(?m)^(.{40}).{20}(CRINEX PROG / DATE *)$",
+   "\\1<date de création>  \\2"
+  ]
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lect",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lect",
+   "statut": 200,
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, ref_x, ref_y, ref_z, ref_source, ref_frame, receiver, owner_id) VALUES ('CT01', 'local', 'active', 'Ct01', 'FRA', '', 45.0, 3.0, 4511611.51887119, 236443.54069182766, 4487560.540900275, 'rtcm1005', 'ITRF2020', '{\"antenna\": \"TRM57971.00     NONE\", \"receiver\": \"SEPT POLARX5\"}', (SELECT id FROM users WHERE username = 'proprio')), ('AUTRE', 'local', 'active', 'Autre', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL, NULL), ('VIDE', 'local', 'active', 'Vide', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL, (SELECT id FROM users WHERE username = 'proprio'));INSERT INTO station_metadata (mountpoint, doc) VALUES ('CT01', '{\"receiver\": {\"model\": \"SEPT POLARX5\"}}');"
+  },
+  {
+   "archive_rtcm": {
+    "base": "CT01",
+    "debut_h": -3,
+    "secondes": 7200,
+    "pas": 1,
+    "gz_apres_s": 3600,
+    "graine": 7,
+    "instants": {
+     "de": 1200,
+     "a": 2400,
+     "de2": 3300,
+     "a2": 3900,
+     "loin": 87601,
+     "a24": 87600,
+     "avant": -7200,
+     "avant_a": -3600,
+     "fin": 7000,
+     "fin2": 7600
+    }
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}",
+   "nom": "sans compte",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?to_utc=${a}",
+   "nom": "sans from_utc",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}",
+   "nom": "sans to_utc",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&interval_s=x",
+   "nom": "interval_s illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}",
+   "nom": "lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "statut": 403
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/AUTRE/rinex?from_utc=${de}&to_utc=${a}",
+   "nom": "propriétaire, autre base",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "statut": 403
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/a.b/rinex?from_utc=${de}&to_utc=${a}",
+   "nom": "montage illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=hier&to_utc=${a}",
+   "nom": "date illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${a}&to_utc=${de}",
+   "nom": "to avant from",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${loin}",
+   "nom": "plus de 24 h",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&interval_s=0.5",
+   "nom": "pas de 0,5 s",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&interval_s=3601",
+   "nom": "pas de 3601 s",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&systems=gps,xyz",
+   "nom": "système inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&systems=%00AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "nom": "système avec un octet nul en tête (audit P-04)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&systems=gp%00s,gps",
+   "nom": "système avec un octet nul au milieu (audit P-04)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&systems=+,+,",
+   "nom": "systèmes vides",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&format=zip",
+   "nom": "format inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/VIDE/rinex?from_utc=${de}&to_utc=${a}",
+   "nom": "base sans archive",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${avant}&to_utc=${avant_a}",
+   "nom": "période sans données",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}",
+   "nom": "reçu (propriétaire, 30 s par défaut)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}",
+   "nom": "reçu rejoué (cache)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&kind=obs",
+   "nom": "observations",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200,
+   "gunzip": true
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&kind=nav",
+   "nom": "navigation",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200,
+   "gunzip": true
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a}&kind=tout",
+   "nom": "kind inconnu (après le calcul)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de2}&to_utc=${a2}&interval_s=1&systems=+gal,GPS+,gal",
+   "nom": "reçu, 1 s, GAL et GPS, heure compressée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de2}&to_utc=${a2}&interval_s=1&systems=+gal,GPS+,gal&kind=obs",
+   "nom": "observations, 1 s",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200,
+   "gunzip": true
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de2}&to_utc=${a2}&interval_s=1&systems=+gal,GPS+,gal&format=crx",
+   "nom": "reçu Hatanaka",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de2}&to_utc=${a2}&interval_s=1&systems=+gal,GPS+,gal&format=crx&kind=obs",
+   "nom": "observations Hatanaka",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200,
+   "gunzip": true
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de2}&to_utc=${a2}&interval_s=1&systems=+gal,GPS+,gal&format=crx&kind=nav",
+   "nom": "navigation Hatanaka",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200,
+   "gunzip": true
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a24}&interval_s=3600&systems=GLO,BDS,QZS",
+   "nom": "24 h, systèmes absents de l'archive",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${de}&to_utc=${a24}&interval_s=3600&systems=GPS",
+   "nom": "24 h tout juste, 1 h de pas",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/CT01/rinex?from_utc=${fin}&to_utc=${fin2}&interval_s=60&kind=receipt",
+   "nom": "fin de l'archive, 60 s",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200
+  }
+ ]
+}

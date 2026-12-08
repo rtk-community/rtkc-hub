@@ -1,0 +1,3 @@
+group:prives:BASE8,BASE9
+public:*,!BASE7,!@prives
+user:alice:$6$sel6$c39BJCehn3GHFmrz.NZM46BXPXauZdCfa6SjR0iwGDjKfjLyrPPCeKurWpMDTtFqgDc.AbGhzrRlAg/JYadJ8.:1:BASE7,@prives

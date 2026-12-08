@@ -1,0 +1,9 @@
+[Unit]
+Description=RTKC Hub - sauvegarde chiffrée chaque nuit (après la copie de la base de 02:30)
+[Timer]
+OnCalendar=*-*-* 03:15
+Persistent=true
+RandomizedDelaySec=10min
+[Install]
+WantedBy=timers.target
+Alias=rtkc-hub-backup.timer

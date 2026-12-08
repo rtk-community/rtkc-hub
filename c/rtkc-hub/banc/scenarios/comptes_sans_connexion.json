@@ -1,0 +1,106 @@
+{
+ "description": "Mode sans connexion (HUB_AUTH=off, réseau local déclaré 127.0.0.0/8) : administrateur sans compte (id 0) pour la gestion des comptes et les canaux.",
+ "env": {
+  "HUB_AUTH": "off",
+  "HUB_ADMIN_NETWORKS": "127.0.0.0/8"
+ },
+ "json_masques": [
+  "created_at"
+ ],
+ "requetes": [
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "nom": "moi (administrateur du réseau local)",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me/channels",
+   "nom": "mes canaux sans compte",
+   "statut": 200
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "mes canaux : pas de compte",
+   "statut": 400,
+   "json": {
+    "email": "a@b"
+   }
+  },
+  {
+   "brut": "PATCH /api/v1/me/channels HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 1\r\n\r\n[",
+   "nom": "corps illisible avant le refus",
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/users",
+   "nom": "liste",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "création",
+   "statut": 200,
+   "json": {
+    "username": "u2",
+    "password": "motdepasse-u2",
+    "role": "admin"
+   },
+   "capturer": {
+    "id_u2": "/id"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_u2}",
+   "nom": "modification",
+   "statut": 200,
+   "json": {
+    "disabled": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/0",
+   "nom": "compte 0 : rôle (pas « soi-même » au sens du compte)",
+   "statut": 400,
+   "json": {
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/0",
+   "nom": "compte 0 : se supprimer",
+   "statut": 400
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/${id_u2}",
+   "nom": "suppression",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/totp/setup",
+   "nom": "double authentification : pas de compte",
+   "statut": 400,
+   "json": {
+    "password": "x"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me/channels",
+   "nom": "mes canaux, relayé par un mandataire non déclaré",
+   "statut": 401,
+   "entetes": {
+    "X-Forwarded-For": "192.0.2.1"
+   }
+  }
+ ]
+}

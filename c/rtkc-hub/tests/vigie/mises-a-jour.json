@@ -1,0 +1,195 @@
+{
+ "page": "mises-a-jour.html",
+ "maquette": "mises-a-jour.html",
+ "telephone": "telephone-mises-a-jour.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/host": {
+   "last": {
+    "at": "2026-12-06T09:29:00Z",
+    "cpu_pct": 23.0,
+    "load_1": 1.8,
+    "temp_c": 54.0,
+    "mem_used_pct": 41.0,
+    "swap_used_pct": 0.0,
+    "disk_used_pct": 81.0,
+    "net_rx_bps": null,
+    "net_tx_bps": null,
+    "throttled": false,
+    "data": {
+     "disks": [
+      {
+       "mount": "/",
+       "device": "/dev/nvme0n1p2",
+       "fs": "ext4",
+       "total_bytes": 2000000000000,
+       "free_bytes": 400000000000,
+       "used_pct": 80.0
+      }
+     ],
+     "ifaces": [],
+     "containers": [],
+     "uptime_s": 3549600
+    }
+   },
+   "stale": false,
+   "state": {
+    "updated_at": "2026-12-06T09:29:00Z",
+    "inventory": {
+     "hostname": "hub",
+     "os": "Debian 13",
+     "kernel": "6.12",
+     "model": "serveur x86",
+     "cpus": 8,
+     "mem_total_bytes": 32000000000,
+     "docker": null,
+     "hub_version": "3.4.0",
+     "arch": "x86_64"
+    },
+    "updates": {
+     "at": "2026-12-06T09:00:00Z",
+     "apt_count": null,
+     "reboot_required": false,
+     "hub_rev": "4f2c9e1",
+     "hub_branch": null,
+     "hub_behind": 1,
+     "hub_upcoming": [
+      {
+       "rev": "9a1b2c3",
+       "subject": "Page des alertes plus rapide, correctif de sécurité de l’appairage"
+      }
+     ],
+     "hub_target_rev": "9a1b2c3"
+    },
+    "request": null,
+    "requested_by": null,
+    "requested_at": null,
+    "request_sent_at": null,
+    "last_action": null
+   },
+   "db": {
+    "size_bytes": 1400000000000,
+    "tables": []
+   },
+   "suggestions": [
+    {
+     "level": "warn",
+     "title": "Le disque se remplit",
+     "detail": "Les enregistrements bruts, gardés selon le réglage de conservation (182 jours par défaut), prennent 1,4 To et grossissent de 12 Go par jour : environ 30 jours de marge. Raccourcir la conservation, ou ajouter un disque."
+    },
+    {
+     "level": "good",
+     "title": "Mémoire",
+     "detail": "Assez de marge pour Ginan et le caster."
+    }
+   ],
+   "agent_configured": true,
+   "retention_days": 182
+  },
+  "/api/v1/updates/fleet": [
+   {
+    "edition": "station",
+    "arch": "aarch64-musl",
+    "version": "2.9.0",
+    "stations": 18,
+    "updated_at": "2026-12-05T21:10:00Z"
+   },
+   {
+    "edition": "station",
+    "arch": "aarch64-musl",
+    "version": "2.8.1",
+    "stations": 39,
+    "updated_at": "2026-12-04T08:00:00Z"
+   },
+   {
+    "edition": "station",
+    "arch": "aarch64-musl",
+    "version": "2.7.0",
+    "stations": 4,
+    "updated_at": "2026-11-20T08:00:00Z"
+   }
+  ],
+  "/api/v1/updates/releases": {
+   "signing_key": "ed25519:AbCdEfGhIjKlMnOpQrStUvWx",
+   "key_changes": 0,
+   "key_changed_at": null,
+   "releases": [
+    {
+     "id": 3,
+     "version": "2.9.0",
+     "edition": "station",
+     "arch": "aarch64-musl",
+     "size": 18400000,
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "notes": "",
+     "published_at": "2026-12-01T10:00:00Z",
+     "rollouts": 1
+    }
+   ]
+  },
+  "/api/v1/updates/rollouts": [],
+  "/api/v1/host/outage": {
+   "last": {
+    "state": "measured",
+    "gap_s": 20,
+    "lower_s": 20,
+    "upper_s": 20,
+    "reports": 12,
+    "interval_s": 30,
+    "started_at": "2026-11-20T02:30:00Z",
+    "finished_at": "2026-11-20T02:31:10Z",
+    "ok": true
+   },
+   "current": null,
+   "source": "host_metrics"
+  },
+  "/api/v1/update-offers/summary": {
+   "versions": [
+    {
+     "release_id": 3,
+     "version": "2.9.0",
+     "edition": "station",
+     "arch": "aarch64-musl",
+     "pending": 39,
+     "accepted": 0,
+     "refused": 4,
+     "cancelled": 0
+    }
+   ]
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "x86 server": "serveur x86"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main > div.g > section.p.c5 > div:nth-child(4) > button",
+   "critere": "C2",
+   "raison": "largeur des deux boutons du panneau Hub, qui dépend de leur texte réel : « Mettre à jour le hub » et « Mettre à jour le système » (demandes à l’agent de la machine, POST /api/v1/host/request hub-update et upgrade) au lieu de « Installer cette nuit à 03:30 » et « Notes de version » ; le hub n’a ni installation programmée du hub ni page de notes (les nouveautés sont dans le texte du panneau)",
+   "decision": "décision D6 du propriétaire, 16/12/2026 (textes et fonctions réels du hub) ; installation programmée absente du hub (D7)"
+  }
+ ]
+}

@@ -1,0 +1,67 @@
+name: Installation
+
+# Machine propre : .env comme à l'installation, démarrage, /health, pas de
+# redémarrage en boucle. Pas de WireGuard et pas de flux réel.
+# Sous Windows, Docker Linux n'est pas disponible sur le runner : on vérifie
+# les fins de ligne et que install.ps1 remplit les variables exigées.
+on:
+  pull_request:
+    # ready_for_review : une PR sortie du brouillon lance le contrôle (sinon il n'aurait jamais tourné
+    # sur la dernière poussée faite en brouillon, comme sur #376).
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "docker-compose.yml"
+      - ".env.example"
+      - ".gitattributes"
+      - "deploy/install.sh"
+      - "deploy/install.ps1"
+      - "deploy/docker/**"
+      - "deploy/caster/caster.yaml"
+      - "deploy/caster/entrypoint.sh"
+      - "crates/**"
+      - "scripts/ci-installation.sh"
+      - "scripts/ci-installation.ps1"
+      - "scripts/essai-ci-installation.ps1"
+      - ".github/workflows/installation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docker-compose.yml"
+      - ".env.example"
+      - ".gitattributes"
+      - "deploy/install.sh"
+      - "deploy/install.ps1"
+      - "deploy/docker/**"
+      - "deploy/caster/caster.yaml"
+      - "deploy/caster/entrypoint.sh"
+      - "crates/**"
+      - "scripts/ci-installation.sh"
+      - "scripts/ci-installation.ps1"
+      - "scripts/essai-ci-installation.ps1"
+      - ".github/workflows/installation.yml"
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Installation Linux (Docker, sans WireGuard)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pile isolée, /health, pas de redémarrage en boucle
+        run: bash scripts/ci-installation.sh
+
+  windows:
+    name: Installation Windows (fins de ligne et variables)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Essai du contrôle des fins de ligne (caster/** accepté, CRLF hors de caster/ refusé)
+        shell: powershell
+        run: ./scripts/essai-ci-installation.ps1
+      - name: Pas de CRLF, variables exigées par Compose
+        shell: powershell
+        run: ./scripts/ci-installation.ps1

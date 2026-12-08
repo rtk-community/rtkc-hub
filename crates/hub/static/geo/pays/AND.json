@@ -1,0 +1,9 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[1.597,42.622],[1.543,42.649],[1.451,42.602],[1.556,42.563],[1.597,42.622]]]},"properties":{"id":"AD-05","nom":"Ordino","en":"Ordino","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[1.597,42.622],[1.556,42.563],[1.683,42.575],[1.717,42.54],[1.761,42.568],[1.722,42.61],[1.597,42.622]]]},"properties":{"id":"AD-02","nom":"Canillo","en":"Canillo","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[1.717,42.54],[1.683,42.575],[1.556,42.563],[1.556,42.538],[1.657,42.498],[1.707,42.503],[1.717,42.54]]]},"properties":{"id":"AD-03","nom":"Encamp","en":"Encamp","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[1.429,42.595],[1.45,42.504],[1.487,42.518],[1.556,42.538],[1.556,42.563],[1.451,42.602],[1.429,42.595]]]},"properties":{"id":"AD-04","nom":"La Massana","en":"La Massana","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[1.45,42.504],[1.448,42.435],[1.573,42.453],[1.499,42.489],[1.487,42.518],[1.45,42.504]]]},"properties":{"id":"AD-06","nom":"Sant Julià de Lòria","en":"Sant Julià de Lòria","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[1.657,42.498],[1.556,42.538],[1.499,42.489],[1.573,42.453],[1.657,42.498]]]},"properties":{"id":"AD-08","nom":"Escaldes-Engordany","en":"Escaldes-Engordany","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[1.556,42.538],[1.487,42.518],[1.499,42.489],[1.556,42.538]]]},"properties":{"id":"AD-07","nom":"Andorre-la-Vieille","en":"Andorra la Vella","type":""}}
+]}

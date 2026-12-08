@@ -1,0 +1,32 @@
+name: clients NTRIP du marché
+
+# À la main, ou chaque lundi. Jamais à chaque poussée : compiler le caster
+# et laisser str2str ouvert quelques secondes n'a pas à ralentir les autres flux.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  clients:
+    # Ubuntu 24.04, comme les autres tâches qui compilent le caster (base imposée par AGENTS.md
+    # § 4 bis : gcc-14 et la bibliothèque C d'Ubuntu 24.04). « ubuntu-latest » est passé à
+    # Ubuntu 26.04 : sa bibliothèque C plus récente fait refuser un fichier du caster par
+    # gcc-14 -Werror, et la tâche échouait avant d'essayer le moindre client.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gcc-14 pkg-config curl rtklib \
+            libevent-dev libcyaml-dev libssl-dev libjson-c-dev
+      - name: essai
+        env:
+          INTEROP_EXIGER_STR2STR: "1"
+        run: python3 scripts/interop-clients.py

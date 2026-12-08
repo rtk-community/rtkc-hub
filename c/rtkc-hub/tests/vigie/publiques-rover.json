@@ -1,0 +1,74 @@
+{
+  "publiques": true,
+  "page": "rover",
+  "chemin": "/rover",
+  "maquette": "rover.html",
+  "donnees": {
+    "page": "rover",
+    "nom": "Réseau Bocage",
+    "maintenant": 1796725740,
+    "reglages": {
+      "pages_publiques.etat": "on",
+      "pages_publiques.couverture": "on",
+      "pages_publiques.recepteurs": "on",
+      "pages_publiques.bilan": "on",
+      "pages_publiques.rover": "on",
+      "pages_publiques.aide": "on",
+      "pages_publiques.vie_privee": "on"
+    },
+    "rover": {
+      "trace_h": 24
+    }
+  },
+  "noms_propres": {},
+  "ecarts": [
+    {
+      "selecteur": "section.p:nth-child(2) > div:nth-child(2) > span, section.p:nth-child(3) > div:nth-child(2) > span",
+      "critere": "C1",
+      "raison": "pastilles des panneaux « Base et corrections » et « Position » : à l’ouverture, aucune correction n’est reçue et aucun récepteur n’est relié ; la page dit « arrêtées » et « aucune position » (ton neutre, icône horloge) au lieu de « reçues · QVNT à 4,2 km » et « fixe · 1,4 cm » (ton bon, icône coche) de la maquette ; le script écrit ensuite l’état réel (essai test-hub-vigie-publiques-rover.cjs) : couleurs du style de la pastille",
+      "decision": "aucune valeur fictive de la maquette dans les fichiers servis (D6) ; état réel ou « non disponible » (D7)"
+    },
+    {
+      "selecteur": "section.p:nth-child(2) > div:nth-child(2) > span, section.p:nth-child(3) > div:nth-child(2) > span",
+      "critere": "C2",
+      "raison": "pastilles des panneaux « Base et corrections » et « Position » : à l’ouverture, aucune correction n’est reçue et aucun récepteur n’est relié ; la page dit « arrêtées » et « aucune position » (ton neutre, icône horloge) au lieu de « reçues · QVNT à 4,2 km » et « fixe · 1,4 cm » (ton bon, icône coche) de la maquette ; le script écrit ensuite l’état réel (essai test-hub-vigie-publiques-rover.cjs) : couleurs calculées de la pastille",
+      "decision": "aucune valeur fictive de la maquette dans les fichiers servis (D6) ; état réel ou « non disponible » (D7)"
+    },
+    {
+      "selecteur": "section.p:nth-child(2) > div:nth-child(2) > span > svg, section.p:nth-child(3) > div:nth-child(2) > span > svg",
+      "critere": "C1",
+      "raison": "pastilles des panneaux « Base et corrections » et « Position » : à l’ouverture, aucune correction n’est reçue et aucun récepteur n’est relié ; la page dit « arrêtées » et « aucune position » (ton neutre, icône horloge) au lieu de « reçues · QVNT à 4,2 km » et « fixe · 1,4 cm » (ton bon, icône coche) de la maquette ; le script écrit ensuite l’état réel (essai test-hub-vigie-publiques-rover.cjs) : couleur du trait de l’icône",
+      "decision": "aucune valeur fictive de la maquette dans les fichiers servis (D6) ; état réel ou « non disponible » (D7)"
+    },
+    {
+      "selecteur": "section.p:nth-child(2) > div:nth-child(2) > span > svg, section.p:nth-child(3) > div:nth-child(2) > span > svg",
+      "critere": "C2",
+      "raison": "pastilles des panneaux « Base et corrections » et « Position » : à l’ouverture, aucune correction n’est reçue et aucun récepteur n’est relié ; la page dit « arrêtées » et « aucune position » (ton neutre, icône horloge) au lieu de « reçues · QVNT à 4,2 km » et « fixe · 1,4 cm » (ton bon, icône coche) de la maquette ; le script écrit ensuite l’état réel (essai test-hub-vigie-publiques-rover.cjs) : couleur calculée de l’icône",
+      "decision": "aucune valeur fictive de la maquette dans les fichiers servis (D6) ; état réel ou « non disponible » (D7)"
+    },
+    {
+      "selecteur": "section.p:nth-child(2) > div:nth-child(2) > span > svg > path, section.p:nth-child(3) > div:nth-child(2) > span > svg > path",
+      "critere": "C1",
+      "raison": "pastilles des panneaux « Base et corrections » et « Position » : à l’ouverture, aucune correction n’est reçue et aucun récepteur n’est relié ; la page dit « arrêtées » et « aucune position » (ton neutre, icône horloge) au lieu de « reçues · QVNT à 4,2 km » et « fixe · 1,4 cm » (ton bon, icône coche) de la maquette ; le script écrit ensuite l’état réel (essai test-hub-vigie-publiques-rover.cjs) : tracé de l’icône (horloge au lieu de la coche)",
+      "decision": "aucune valeur fictive de la maquette dans les fichiers servis (D6) ; état réel ou « non disponible » (D7)"
+    },
+    {
+      "selecteur": "section.p:nth-child(2) > div:nth-child(2) > span > svg > *, section.p:nth-child(3) > div:nth-child(2) > span > svg > *",
+      "critere": "C2",
+      "raison": "pastilles des panneaux « Base et corrections » et « Position » : à l’ouverture, aucune correction n’est reçue et aucun récepteur n’est relié ; la page dit « arrêtées » et « aucune position » (ton neutre, icône horloge) au lieu de « reçues · QVNT à 4,2 km » et « fixe · 1,4 cm » (ton bon, icône coche) de la maquette ; le script écrit ensuite l’état réel (essai test-hub-vigie-publiques-rover.cjs) : couleur calculée du tracé de l’icône",
+      "decision": "aucune valeur fictive de la maquette dans les fichiers servis (D6) ; état réel ou « non disponible » (D7)"
+    },
+    {
+      "selecteur": "section.p:nth-child(2) > div:nth-child(5) > div > button:nth-child(1)",
+      "critere": "C2",
+      "raison": "premier bouton du panneau « Base et corrections » : à l’ouverture les corrections sont arrêtées, le bouton propose « Recevoir les corrections » (« Get corrections ») au lieu de « Arrêter » (« Stop ») de la maquette, où elles sont reçues ; texte plus long, largeur différente ; il devient « Arrêter les corrections » une fois lancées",
+      "decision": "aucune valeur fictive de la maquette dans les fichiers servis (D6) ; état réel ou « non disponible » (D7)"
+    },
+    {
+      "selecteur": "section.p:nth-child(4) > div:nth-child(1) > span:nth-child(3)",
+      "critere": "C2",
+      "raison": "nombre de points du panneau « Relevé de points » : le vrai nombre (« 0 point » à l’ouverture, points gardés dans le navigateur) au lieu de « 3 points » de la maquette ; texte plus court en français, marge automatique différente",
+      "decision": "aucune valeur fictive de la maquette dans les fichiers servis (D6) ; état réel ou « non disponible » (D7)"
+    }
+  ]
+}

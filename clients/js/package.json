@@ -1,0 +1,16 @@
+{
+  "name": "@rtkc/rover",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Client JavaScript du Hub de RTK Community pour les rovers. Non publié sur npm.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "main": "./rtkc-rover.mjs",
+  "types": "./rtkc-rover.d.ts",
+  "exports": {
+    ".": {
+      "types": "./rtkc-rover.d.ts",
+      "default": "./rtkc-rover.mjs"
+    }
+  }
+}

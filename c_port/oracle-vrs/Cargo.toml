@@ -1,0 +1,30 @@
+# Oracle de parité du port C de gnss-vrs (lot 3) : projet Cargo séparé (son propre espace de
+# travail vide), hors du Cargo.toml racine. Il écrit sur la sortie standard le corpus que le
+# programme d'essai C (vrs/tests) relit. Versions épinglées par le Cargo.lock racine.
+[package]
+name = "gnss-vrs-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+gnss-vrs = { path = "../../crates/gnss-vrs" }
+gnss-engine = { path = "../../crates/gnss-engine" }
+gnss-codec = { path = "../../crates/gnss-codec" }
+serde_json = "1"
+
+[profile.release]
+debug = false
+
+# Banc des commandes (lot 3b) : l'exécutable gnss-vrs du crate, tel quel (même fichier source),
+# et le générateur des jeux de données simulés.
+[[bin]]
+name = "gnss-vrs-ref"
+path = "../../crates/gnss-vrs/src/bin/gnss-vrs.rs"
+
+[[bin]]
+name = "gv-jeux"
+path = "src/bin/gv_jeux.rs"

@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * Cible libFuzzer : chaîne de requête de GET /api/v1/stats/rovers/distinct (propre au hub C).
+ * Propriétés : jamais de plantage ni de fuite ; days accepté toujours de 1 à 182, point de
+ * montage accepté toujours conforme ; sinon réponse 400.
+ */
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "donnees_distincts.h"
+#include "http.h"
+
+#include "mh_common.h"
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+	mh_http_head h;
+	memset(&h, 0, sizeof h);
+	h.query.p = (const char *)data;
+	h.query.n = size;
+	mh_ctx c;
+	memset(&c, 0, sizeof c);
+	c.req = &h;
+	mh_resp_init(&c.resp);
+	mh_distincts_params p;
+	if (mh_distincts_params_lire(&c, &p) == 0) {
+		if (p.jours < 1 || p.jours > MH_DISTINCTS_JOURS_MAX)
+			abort();
+		if (p.mountpoint && !mh_distincts_mountpoint_ok(p.mountpoint, strlen(p.mountpoint)))
+			abort();
+		mh_distincts_params_free(&p);
+	} else if (c.resp.status != 400) {
+		abort();
+	}
+	mh_resp_free(&c.resp);
+	return 0;
+}

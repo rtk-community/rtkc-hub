@@ -1,0 +1,2 @@
+{"success":true,"result":[{"id":"p2","name":"mh-ntrip-exemple-org","origins":[{"name":"a","address":"192.0.2.1","enabled":true,"weight":0.7},{"name":"b","address":"192.0.2.2","enabled":true,"weight":0.3}]}]}
+{"success":true,"result":[{"id":"lb1","name":"ntrip.exemple.org","default_pools":["p2"],"ttl":60}]}

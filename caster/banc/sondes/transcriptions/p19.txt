@@ -1,0 +1,956 @@
+### cnx 2 : doubles espaces
+>>> GET  /  HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 3 : quatre mots
+>>> GET / HTTP/1.1 extra\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 4 : méthode en minuscules
+>>> get / HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 501 Not Implemented\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 5 : ntrip-version en minuscules
+>>> GET / HTTP/1.1\r\n
+>>> ntrip-version: ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: gnss/sourcetable\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 6 : Ntrip-Version sans espace
+>>> GET / HTTP/1.1\r\n
+>>> Ntrip-Version:Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: gnss/sourcetable\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 7 : User-Agent sans espace
+>>> GET / HTTP/1.1\r\n
+>>> User-Agent:NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 8 : User-Agent espaces multiples
+>>> GET / HTTP/1.1\r\n
+>>> User-Agent:   NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 9 : ligne de continuation
+>>> GET / HTTP/1.1\r\n
+>>>  X: y\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 10 : en-tête vide
+>>> GET / HTTP/1.1\r\n
+>>> X:\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 11 : Ntrip-Version avec espace final
+>>> GET / HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0 \r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: gnss/sourcetable\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 12 : URI absolue
+>>> GET http://127.0.0.1/BASE1 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 13 : point de montage inconnu avec paramètres
+>>> GET /BASE1?x=1 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 14 : SOURCE sur point de montage virtuel
+>>> SOURCE pw /NEAR\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+ERROR - Bad Password\r\n
+
+
+### cnx 15 : SOURCE mauvais mot de passe
+>>> SOURCE mauvais /BASE2\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+ERROR - Bad Password\r\n
+
+
+### cnx 16 : POST mauvais identifiants
+>>> POST /BASE2 HTTP/1.1\r\n
+>>> Authorization: Basic YmFzZTI6ZmF1eA==\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 17 : POST sans Authorization
+>>> POST /BASE2 HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:21 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+cnx 18 : source BASE1 (b'ICY 200 OK\r\n\r\n', 'CALME')
+### cnx 19 : SOURCE sur BASE1 vivante
+>>> SOURCE motdepasse-base1 /BASE1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+ERROR - Mount Point Taken or Invalid\r\n
+
+
+### cnx 20 : POST sur BASE1 vivante
+>>> POST /BASE1 HTTP/1.1\r\n
+>>> Authorization: Basic YmFzZTE6bW90ZGVwYXNzZS1iYXNlMQ==\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 409 Conflict\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 21 : Transfer-Encoding chunked sur GET
+>>> GET / HTTP/1.1\r\n
+>>> Transfer-Encoding: chunked\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 22 : Transfer-Encoding gzip sur POST
+>>> POST /BASE3 HTTP/1.1\r\n
+>>> Authorization: Basic YmFzZTM6bW90ZGVwYXNzZS1iYXNlMw==\r\n
+>>> Transfer-Encoding: gzip\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+### cnx 23 : User-Agent en double (NTRIP puis curl)
+>>> GET / HTTP/1.1\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> User-Agent: curl\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 24 : User-Agent en double (curl puis NTRIP)
+>>> GET / HTTP/1.1\r\n
+>>> User-Agent: curl\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 25 : LF seul
+>>> \n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 26 : deux mots
+>>> GET /\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 27 : tabulations
+>>> GET\x09/\x09HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 28 : SOURCE doubles espaces
+>>> SOURCE  motdepasse-base3  /BASE3\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 29 : SOURCE sans point de montage après /
+>>> SOURCE pw /\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+ERROR - Bad Password\r\n
+
+
+### cnx 30 : POST / (racine)
+>>> POST / HTTP/1.1\r\n
+>>> Authorization: Basic YmFzZTE6bW90ZGVwYXNzZS1iYXNlMQ==\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 31 : Ntrip-Version 2 et User-Agent NTRIP, point de montage inconnu
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 32 : Ntrip-Version: Ntrip/2.0x
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> Ntrip-Version: Ntrip/2.0x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 33 : Ntrip-Version: NTRIP/2.0
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> Ntrip-Version: NTRIP/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 34 : User-Agent ' NTRIP'
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: xNTRIP\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 35 : User-Agent 'curl ntrip'
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: curl ntrip\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 36 : User-Agent 'NTRI'
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: NTRI\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 37 : User-Agent 'Ntrip' seul
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: Ntrip\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 38 : en-tête 'X-User-Agent: NTRIP'
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> X-User-Agent: NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 39 : Ntrip-Version 2.0 puis 1.0
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> Ntrip-Version: Ntrip/1.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 40 : Ntrip-Version '  Ntrip/2.0'
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> Ntrip-Version:\x09 Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 41 : espace final après la version HTTP
+>>> GET / HTTP/1.1 \r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 42 : troisième mot quelconque
+>>> GET / FOO\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 43 : NUL dans un en-tête
+>>> GET / HTTP/1.1\r\n
+>>> User-Agent: NTRIP\x00x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 44 : deux-points en tête
+>>> GET / HTTP/1.1\r\n
+>>> : x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 45 : espace avant deux-points
+>>> GET / HTTP/1.1\r\n
+>>> User-Agent : NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 46 : Content-Length non numérique
+>>> GET / HTTP/1.1\r\n
+>>> Content-Length: abc\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 47 : Content-Length 5 sur GET
+>>> GET / HTTP/1.1\r\n
+>>> Content-Length: 5\r\n
+>>> \r\n
+>>> abcde
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### cnx 48 : CR seul en fin de ligne
+>>> GET / HTTP/1.1\r\rUser-Agent: NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 49 : ligne vide puis requête
+>>> \r\n
+>>> GET / HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 50 : méthode CONNECT
+>>> CONNECT 127.0.0.1:80 HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 501 Not Implemented\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 51 : méthode DELETE
+>>> DELETE /BASE1 HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 501 Not Implemented\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### cnx 52 : GET sur /adm/ (écoute principale, sans no_adm)
+>>> GET /adm/ HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 22:26:22 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+WWW-Authenticate: Basic realm="/adm"\r\n
+\r\n
+
+
+cnx 53 : rover qui envoie du texte puis ferme HTTP/1.1 200 OK\r\n
+Ser CALME
+cnx 54 : NEAR sans GGA, idle_max_delay 3 : EOF après 4.0 s, 228 octets
+cnx 55 : NEAR NTRIP 1 sans GGA : EOF après 4.0 s, ICY 200 OK\r\n
+\r\n
+
+cnx 56 : rover muet sur base muette : EOF après 4.0 s
+
+127.0.0.1:49372 4 get / HTTP/1.1
+127.0.0.1:49386 5 GET / HTTP/1.1
+127.0.0.1:49402 6 GET / HTTP/1.1
+127.0.0.1:49414 7 GET / HTTP/1.1
+127.0.0.1:49418 8 GET / HTTP/1.1
+127.0.0.1:49420 9 GET / HTTP/1.1
+127.0.0.1:49424 10 GET / HTTP/1.1
+127.0.0.1:49438 11 GET / HTTP/1.1
+127.0.0.1:49452 12 GET http://127.0.0.1/BASE1 HTTP/1.1
+127.0.0.1:49460 13 GET /BASE1 HTTP/1.1
+127.0.0.1:49474 14 SOURCE *** /NEAR
+127.0.0.1:49486 15 SOURCE *** /BASE2
+127.0.0.1:49488 16 POST /BASE2 HTTP/1.1
+127.0.0.1:49494 17 POST /BASE2 HTTP/1.1
+127.0.0.1:49498 18 SOURCE *** /BASE1
+127.0.0.1:49510 19 SOURCE *** /BASE1
+127.0.0.1:49522 20 POST /BASE1 HTTP/1.1
+127.0.0.1:49532 21 GET / HTTP/1.1
+127.0.0.1:49536 22 POST /BASE3 HTTP/1.1
+127.0.0.1:49144 23 GET / HTTP/1.1
+127.0.0.1:49152 24 GET / HTTP/1.1
+127.0.0.1:49174 26 GET / HTTP/0.9
+127.0.0.1:49184 27 GET / HTTP/1.1
+127.0.0.1:49206 29 SOURCE *** /
+127.0.0.1:49208 30 POST / HTTP/1.1
+127.0.0.1:49214 31 GET /INCONNU HTTP/1.0
+127.0.0.1:49230 32 GET /INCONNU HTTP/1.0
+127.0.0.1:49242 33 GET /INCONNU HTTP/1.0
+127.0.0.1:49248 34 GET /INCONNU HTTP/1.0
+127.0.0.1:49256 35 GET /INCONNU HTTP/1.0
+127.0.0.1:49262 36 GET /INCONNU HTTP/1.0
+127.0.0.1:49270 37 GET /INCONNU HTTP/1.0
+127.0.0.1:49276 38 GET /INCONNU HTTP/1.0
+127.0.0.1:49284 39 GET /INCONNU HTTP/1.0
+127.0.0.1:49294 40 GET /INCONNU HTTP/1.0
+127.0.0.1:49322 42 GET / FOO
+127.0.0.1:49328 43 GET / HTTP/1.1
+127.0.0.1:49332 44 GET / HTTP/1.1
+127.0.0.1:49336 45 GET / HTTP/1.1
+127.0.0.1:49344 46 GET / HTTP/1.1
+127.0.0.1:49356 47 GET / HTTP/1.1
+127.0.0.1:49400 50 CONNECT 127.0.0.1:80 HTTP/1.1
+127.0.0.1:49414 51 DELETE /BASE1 HTTP/1.1
+127.0.0.1:49426 52 GET /adm/ HTTP/1.1
+127.0.0.1:49434 53 GET /BASE1 HTTP/1.1
+127.0.0.1:49438 54 GET /NEAR HTTP/1.1
+127.0.0.1:49444 55 GET /NEAR HTTP/1.0
+127.0.0.1:49446 56 GET /BASE1 HTTP/1.1
+
+Reloading sourcetable.dat
+Reloading host.auth and source.auth
+Reloading blocklist
+Opening listener 127.0.0.1:26400
+Opening listener 127.0.0.1:26401
+127.0.0.1:49364 1 New connection
+127.0.0.1:49364 1 Connection closed (EOF)
+127.0.0.1:49368 2 New connection
+127.0.0.1:49370 3 New connection
+127.0.0.1:49372 4 New connection
+127.0.0.1:49386 5 New connection
+127.0.0.1:49402 6 New connection
+127.0.0.1:49414 7 New connection
+127.0.0.1:49418 8 New connection
+127.0.0.1:49420 9 New connection
+127.0.0.1:49424 10 New connection
+127.0.0.1:49438 11 New connection
+127.0.0.1:49452 12 New connection
+127.0.0.1:49460 13 New connection
+127.0.0.1:49474 14 New connection
+127.0.0.1:49486 15 New connection
+127.0.0.1:49488 16 New connection
+127.0.0.1:49494 17 New connection
+127.0.0.1:49498 18 New connection
+127.0.0.1:49498 18 livesource BASE1 created RUNNING
+127.0.0.1:49510 19 New connection
+127.0.0.1:49522 20 New connection
+127.0.0.1:49532 21 New connection
+127.0.0.1:49536 22 New connection
+127.0.0.1:49536 22 livesource BASE3 created RUNNING
+127.0.0.1:49536 22 Connection closed (EOF)
+127.0.0.1:49536 22 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:49144 23 New connection
+127.0.0.1:49152 24 New connection
+127.0.0.1:49164 25 New connection
+127.0.0.1:49174 26 New connection
+127.0.0.1:49184 27 New connection
+127.0.0.1:49194 28 New connection
+127.0.0.1:49206 29 New connection
+127.0.0.1:49208 30 New connection
+127.0.0.1:49214 31 New connection
+127.0.0.1:49230 32 New connection
+127.0.0.1:49242 33 New connection
+127.0.0.1:49248 34 New connection
+127.0.0.1:49256 35 New connection
+127.0.0.1:49262 36 New connection
+127.0.0.1:49270 37 New connection
+127.0.0.1:49276 38 New connection
+127.0.0.1:49284 39 New connection
+127.0.0.1:49294 40 New connection
+127.0.0.1:49310 41 New connection
+127.0.0.1:49322 42 New connection
+127.0.0.1:49328 43 New connection
+127.0.0.1:49332 44 New connection
+127.0.0.1:49336 45 New connection
+127.0.0.1:49344 46 New connection
+127.0.0.1:49356 47 New connection
+127.0.0.1:49372 48 New connection
+127.0.0.1:49384 49 New connection
+127.0.0.1:49400 50 New connection
+127.0.0.1:49414 51 New connection
+127.0.0.1:49426 52 New connection
+127.0.0.1:49434 53 New connection
+127.0.0.1:49434 53 subscription done to BASE1
+127.0.0.1:49434 53 Connection closed (EOF)
+127.0.0.1:49438 54 New connection
+127.0.0.1:49438 54 last_send: 4 seconds ago, max 3, dropping
+127.0.0.1:49444 55 New connection
+127.0.0.1:49444 55 last_send: 4 seconds ago, max 3, dropping
+127.0.0.1:49446 56 New connection
+127.0.0.1:49446 56 subscription done to BASE1
+127.0.0.1:49446 56 last_send: 4 seconds ago, max 3, dropping
+127.0.0.1:49498 18 Connection closed (EOF)
+127.0.0.1:49498 18 Unregistered livesource BASE1 type DIRECT
+Caught SIGTERM signal; exiting.
+Stopping caster
+Closing listener 127.0.0.1:26400
+Closing listener 127.0.0.1:26401

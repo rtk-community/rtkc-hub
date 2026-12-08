@@ -1,0 +1,427 @@
+{
+ "page": "caster.html",
+ "maquette": "caster.html",
+ "telephone": "telephone-caster.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/vbs": {
+   "bases": {
+    "families": {},
+    "included": 0,
+    "live": 0,
+    "total": 0,
+    "trusted": 0
+   },
+   "coverage": {
+    "by_rule": {},
+    "computed_at": null,
+    "served": 0,
+    "tiles": 0
+   },
+   "decide_available": true,
+   "enabled": true,
+   "files": {
+    "base_cache": {
+     "present": false
+    },
+    "coordinates": {
+     "present": false
+    },
+    "dir": "/etc/vbs"
+   },
+   "frame": "ETRF2000",
+   "live_after_s": 180,
+   "mountpoint": "VBS",
+   "probes": {
+    "enabled": 0,
+    "served": 0,
+    "synthesised": 0,
+    "total": 0
+   },
+   "sessions": {
+    "rovers_on_mountpoint": 86,
+    "rovers_vbs": 74,
+    "upstreams": 0,
+    "vbsd_feed_mounts": [],
+    "vbsd_feeds": 0,
+    "vbsd_seen": null
+   },
+   "tiles": "hex"
+  },
+  "/api/v1/overview": {
+   "bases": {
+    "own": 148
+   },
+   "bases_by_state": {
+    "active": 139,
+    "pending": 9
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139
+   },
+   "traffic_24h": {
+    "tx_bytes": 267840000000
+   }
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "bases_by_state": {
+    "active": 139,
+    "pending": 9
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139
+   },
+   "traffic_24h": {
+    "tx_bytes": 267840000000
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/caster/status": {
+   "up": true,
+   "mem": {},
+   "nodes": {},
+   "livesources": {},
+   "metrics": ""
+  },
+  "/api/v1/caster/settings": {
+   "editable": true,
+   "sourcetable_at": "2026-12-06T09:21:00.000Z",
+   "files": [
+    {
+     "name": "sourcetable.dat",
+     "present": true,
+     "updated_at": "2026-12-06T09:21:00.000Z",
+     "bytes": 48211
+    },
+    {
+     "name": "source.auth",
+     "present": true,
+     "updated_at": "2026-12-06T09:21:00.000Z",
+     "bytes": 9000
+    },
+    {
+     "name": "blocklist",
+     "present": true,
+     "updated_at": "2026-12-05T17:40:00.000Z",
+     "bytes": 120
+    }
+   ],
+   "ports": [
+    {
+     "role": "ntrip",
+     "host": "caster",
+     "port": 2101,
+     "setting": "CASTER_PORT",
+     "tls": false
+    },
+    {
+     "role": "admin",
+     "host": "caster",
+     "port": 2103,
+     "setting": "CASTER_ADM_PORT",
+     "tls": false
+    },
+    {
+     "role": "public",
+     "host": null,
+     "port": 2101,
+     "setting": "CASTER_PORT",
+     "tls": null
+    }
+   ],
+   "current": {
+    "auth_hash": "sha512",
+    "public_host": null
+   },
+   "recommended": {
+    "auth_hash": "sha512"
+   },
+   "settings": [
+    {
+     "key": "auth_hash",
+     "tab": "acces",
+     "variable": "CASTER_AUTH_HASH",
+     "current": "sha512",
+     "recommended": "sha512",
+     "source": "default",
+     "editable": false,
+     "reason": "env_variable",
+     "applies": "hub_restart",
+     "choices": [
+      {
+       "value": "sha512",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "off",
+       "available": true,
+       "reason": null
+      }
+     ]
+    },
+    {
+     "key": "ports",
+     "tab": "ports",
+     "current": "both",
+     "recommended": "both",
+     "source": "caster_yaml",
+     "editable": true,
+     "reason": null,
+     "applies": "caster_restart",
+     "choices": [
+      {
+       "value": "2101",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "443",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "both",
+       "available": true,
+       "reason": null
+      }
+     ],
+     "written_at": null
+    },
+    {
+     "key": "certificate",
+     "tab": "ports",
+     "current": "file",
+     "recommended": "auto",
+     "source": "files",
+     "editable": true,
+     "reason": null,
+     "applies": "caster_restart",
+     "choices": [
+      {
+       "value": "auto",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "file",
+       "available": true,
+       "reason": null
+      }
+     ],
+     "file": {
+      "dir": "/etc/rtkc/tls",
+      "present": true,
+      "not_after": "2027-02-14T12:00:00.000Z",
+      "error": null
+     }
+    },
+    {
+     "key": "ntrip_versions",
+     "tab": "ports",
+     "current": "all",
+     "recommended": "all",
+     "source": "documentation",
+     "editable": true,
+     "reason": null,
+     "applies": "none",
+     "choices": [
+      {
+       "value": "all",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "2.0",
+       "available": true,
+       "reason": null
+      }
+     ]
+    },
+    {
+     "key": "wrong_passwords",
+     "tab": "acces",
+     "current": "never",
+     "recommended": "block_15min_10",
+     "source": "setting",
+     "editable": true,
+     "reason": null,
+     "applies": "now",
+     "choices": [
+      {
+       "value": "never",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "progressive",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "block_15min_10",
+       "available": true,
+       "reason": null
+      }
+     ]
+    },
+    {
+     "key": "mfa",
+     "tab": "acces",
+     "variable": "HUB_MFA",
+     "current": "optional",
+     "recommended": "staff",
+     "source": "setting",
+     "editable": true,
+     "reason": null,
+     "applies": "now",
+     "choices": [
+      {
+       "value": "optional",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "staff",
+       "available": true,
+       "reason": null
+      }
+     ]
+    },
+    {
+     "key": "silent_source_s",
+     "tab": "limites",
+     "variable": "ALERT_SILENT_AFTER_S",
+     "current": 60,
+     "recommended": 30,
+     "source": "setting",
+     "editable": true,
+     "reason": null,
+     "applies": "poller_minute",
+     "action": "cut",
+     "choices": [
+      {
+       "value": 60,
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": 30,
+       "available": true,
+       "reason": null
+      }
+     ]
+    },
+    {
+     "key": "silent_source_action",
+     "tab": "limites",
+     "variable": "HUB_CASTER_COUPURE_AUTO",
+     "current": "cut",
+     "stored": "cut",
+     "recommended": "signal",
+     "source": "setting",
+     "editable": true,
+     "reason": null,
+     "applies": "poller_5s",
+     "choices": [
+      {
+       "value": "signal",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "cut",
+       "available": true,
+       "reason": null
+      }
+     ]
+    }
+   ],
+   "diff": [
+    {
+     "key": "certificate",
+     "tab": "ports",
+     "current": "file",
+     "recommended": "auto"
+    },
+    {
+     "key": "wrong_passwords",
+     "tab": "acces",
+     "current": "never",
+     "recommended": "block_15min_10"
+    },
+    {
+     "key": "mfa",
+     "tab": "acces",
+     "current": "optional",
+     "recommended": "staff"
+    },
+    {
+     "key": "silent_source_s",
+     "tab": "limites",
+     "current": 60,
+     "recommended": 30
+    }
+   ],
+   "to_apply": [
+    {
+     "key": "certificate",
+     "tab": "ports",
+     "current": "file",
+     "recommended": "auto"
+    },
+    {
+     "key": "wrong_passwords",
+     "tab": "acces",
+     "current": "never",
+     "recommended": "block_15min_10"
+    },
+    {
+     "key": "mfa",
+     "tab": "acces",
+     "current": "optional",
+     "recommended": "staff"
+    },
+    {
+     "key": "silent_source_s",
+     "tab": "limites",
+     "current": 60,
+     "recommended": 30
+    }
+   ],
+   "reloaded_at": "2026-12-05T17:40:00.000Z",
+   "settings_unreadable": false,
+   "journal": []
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)"
+ }
+}

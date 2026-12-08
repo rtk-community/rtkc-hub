@@ -1,0 +1,227 @@
+{
+ "page": "agents.html",
+ "maquette": "agents.html",
+ "telephone": "telephone-agents.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "local": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/fleet/agents": {
+   "at_utc": "2026-12-06T09:29:00Z",
+   "watched": 137,
+   "reporting": 41,
+   "common_ratio": 0.3,
+   "events": [],
+   "stations": [],
+   "external_ai": false
+  },
+  "/api/v1/watch/bases?verdict=silent": [
+   {
+    "mountpoint": "BRSL",
+    "verdict": "silent"
+   },
+   {
+    "mountpoint": "CTRG",
+    "verdict": "silent"
+   }
+  ],
+  "/api/v1/alerts?open=false&limit=500": [
+   {
+    "id": 300,
+    "key": "fleet:weak_signal",
+    "level": "warning",
+    "source": "agents",
+    "mountpoint": null,
+    "message": "Mode commun « signal faible » sur 41 bases pendant 18 min : orage géomagnétique, aucune base rétrogradée.",
+    "data": null,
+    "opened_at": "2026-12-05T13:10:00Z",
+    "resolved_at": "2026-12-05T13:28:00Z",
+    "acked_at": null,
+    "acked_by": null
+   }
+  ],
+  "/api/v1/agents": {
+   "agents": [
+    {
+     "id": 1,
+     "name": "Agent de veille",
+     "missions": [
+      "watch"
+     ],
+     "created_at_utc": "2026-11-01T08:00:00Z",
+     "expires_at_utc": "2027-05-01T08:00:00Z",
+     "last_used_at_utc": "2026-12-06T09:29:00Z",
+     "revoked_at_utc": null,
+     "pending": 2,
+     "proposals": 8
+    }
+   ]
+  },
+  "/api/v1/agent/proposals?limit=500": {
+   "pending": 2,
+   "proposals": [
+    {
+     "id": 1,
+     "agent_id": 1,
+     "agent": "Agent de veille",
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "title": "Vérifier l’antenne",
+     "rationale": "signal faible depuis deux jours",
+     "evidence": {},
+     "status": "pending",
+     "created_at_utc": "2026-12-04T09:29:00Z",
+     "decided_at_utc": null,
+     "decided_by": null,
+     "decision_note": null,
+     "result": null
+    },
+    {
+     "id": 2,
+     "agent_id": 1,
+     "agent": "Agent de veille",
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "title": "Vérifier l’antenne",
+     "rationale": "signal faible depuis deux jours",
+     "evidence": {},
+     "status": "pending",
+     "created_at_utc": "2026-12-04T09:29:00Z",
+     "decided_at_utc": null,
+     "decided_by": null,
+     "decision_note": null,
+     "result": null
+    },
+    {
+     "id": 3,
+     "agent_id": 1,
+     "agent": "Agent de veille",
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "title": "Vérifier l’antenne",
+     "rationale": "signal faible depuis deux jours",
+     "evidence": {},
+     "status": "noted",
+     "created_at_utc": "2026-12-04T09:29:00Z",
+     "decided_at_utc": "2026-12-05T09:29:00Z",
+     "decided_by": "Camille",
+     "decision_note": null,
+     "result": null
+    },
+    {
+     "id": 4,
+     "agent_id": 1,
+     "agent": "Agent de veille",
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "title": "Vérifier l’antenne",
+     "rationale": "signal faible depuis deux jours",
+     "evidence": {},
+     "status": "approved",
+     "created_at_utc": "2026-12-04T09:29:00Z",
+     "decided_at_utc": "2026-12-04T09:29:00Z",
+     "decided_by": "Camille",
+     "decision_note": null,
+     "result": null
+    },
+    {
+     "id": 5,
+     "agent_id": 1,
+     "agent": "Agent de veille",
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "title": "Vérifier l’antenne",
+     "rationale": "signal faible depuis deux jours",
+     "evidence": {},
+     "status": "noted",
+     "created_at_utc": "2026-12-04T09:29:00Z",
+     "decided_at_utc": "2026-12-03T09:29:00Z",
+     "decided_by": "Camille",
+     "decision_note": null,
+     "result": null
+    },
+    {
+     "id": 6,
+     "agent_id": 1,
+     "agent": "Agent de veille",
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "title": "Vérifier l’antenne",
+     "rationale": "signal faible depuis deux jours",
+     "evidence": {},
+     "status": "approved",
+     "created_at_utc": "2026-12-04T09:29:00Z",
+     "decided_at_utc": "2026-12-02T09:29:00Z",
+     "decided_by": "Camille",
+     "decision_note": null,
+     "result": null
+    },
+    {
+     "id": 7,
+     "agent_id": 1,
+     "agent": "Agent de veille",
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "title": "Vérifier l’antenne",
+     "rationale": "signal faible depuis deux jours",
+     "evidence": {},
+     "status": "noted",
+     "created_at_utc": "2026-12-04T09:29:00Z",
+     "decided_at_utc": "2026-12-01T09:29:00Z",
+     "decided_by": "Camille",
+     "decision_note": null,
+     "result": null
+    },
+    {
+     "id": 8,
+     "agent_id": 1,
+     "agent": "Agent de veille",
+     "kind": "note",
+     "mountpoint": "BRSL",
+     "params": {},
+     "title": "Vérifier l’antenne",
+     "rationale": "signal faible depuis deux jours",
+     "evidence": {},
+     "status": "rejected",
+     "created_at_utc": "2026-12-04T09:29:00Z",
+     "decided_at_utc": "2026-12-03T09:29:00Z",
+     "decided_by": "Camille",
+     "decision_note": null,
+     "result": null
+    }
+   ]
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "Watch agent": "Agent de veille",
+  "Common mode “weak signal” on 41 bases for 18 min: geomagnetic storm, no base downgraded.": "Mode commun « signal faible » sur 41 bases pendant 18 min : orage géomagnétique, aucune base rétrogradée."
+ }
+}

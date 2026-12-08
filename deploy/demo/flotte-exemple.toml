@@ -1,0 +1,122 @@
+# Flotte de rovers simulés : exemple pour la démo locale (scripts/demo.sh) ou pour
+# `gnss-sim caster-factice`. Ne jamais viser crtk.net ni le caster d'un client.
+# Lancer :  gnss-sim flotte deploy/demo/flotte-exemple.toml
+# Voir docs/rover/flotte-simulee.md.
+
+[caster]
+hote = "127.0.0.1"
+port = 2101
+utilisateur = "centipede"
+mot_de_passe = "centipede"
+
+[flotte]
+graine = 42
+# Temps accéléré : ×10 (une séance de 4 h de tracteur dure 24 min réelles).
+echelle_temps = 10.0
+# Plafond d'une séance : 2 h simulées (12 min réelles à ×10).
+duree_max_s = 7200
+connexions_par_s = 20
+rapport = "rapport-flotte"
+# detail = "rovers.jsonl"
+
+# Garde de sécurité (valeurs par défaut) : arrêt si la machine dépasse 85 % de processeur
+# pendant 30 s ou si la mémoire disponible passe sous 15 %.
+[garde]
+actif = true
+max_cpu_pct = 85
+fenetre_cpu_s = 30
+min_mem_disponible_pct = 15
+
+[[groupe]]
+nom = "géomètres Avignon"
+scenario = "geometre"
+nombre = 6
+centre = [43.95, 4.81]
+rayon_km = 10
+montage = "NEAR"
+etalement_s = 30
+
+[[groupe]]
+nom = "tracteurs Comtat"
+scenario = "tracteur"
+nombre = 20
+centre = [44.05, 4.95]
+rayon_km = 15
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "tracteurs autoguidage 10 Hz"
+scenario = "tracteur"
+nombre = 4
+centre = [43.85, 4.70]
+rayon_km = 8
+montage = "VBS"
+gga_hz = 10
+etalement_s = 30
+
+[[groupe]]
+nom = "moissonneuses"
+scenario = "moissonneuse"
+nombre = 5
+centre = [43.80, 4.60]
+rayon_km = 12
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "pulvérisateurs"
+scenario = "pulverisateur"
+nombre = 3
+centre = [44.10, 4.75]
+rayon_km = 10
+montage = "NEAR"
+
+[[groupe]]
+nom = "voitures relevé routier"
+scenario = "voiture"
+nombre = 6
+centre = [43.95, 4.80]
+rayon_km = 20
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "voitures VBS"
+scenario = "voiture"
+nombre = 2
+centre = [44.20, 4.80]
+rayon_km = 10
+montage = "VBS"
+
+[[groupe]]
+nom = "drones de cartographie"
+scenario = "drone"
+nombre = 3
+centre = [43.98, 4.85]
+rayon_km = 5
+montage = "NEAR"
+decalage_s = 20
+
+[[groupe]]
+nom = "ULM"
+scenario = "avion"
+nombre = 2
+centre = [43.91, 4.90]
+rayon_km = 2
+montage = "NEAR"
+
+[[groupe]]
+nom = "bateaux du Rhône"
+scenario = "bateau"
+nombre = 2
+centre = [43.95, 4.78]
+rayon_km = 3
+montage = "NEAR"
+
+[[groupe]]
+nom = "base de contrôle fixe"
+scenario = "statique"
+nombre = 1
+centre = [43.949, 4.805]
+montage = "CT01"

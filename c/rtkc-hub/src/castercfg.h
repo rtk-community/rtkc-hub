@@ -1,0 +1,51 @@
+/* Fichiers du caster et rechargement (castercfg.rs) : voir castercfg.c. */
+#ifndef MH_CASTERCFG_H
+#define MH_CASTERCFG_H
+
+#include <stddef.h>
+
+#include "buf.h"
+#include "compat.h"
+#include "config.h"
+#include "db.h"
+
+NODISCARD bool mh_valid_mountpoint(const char *m, size_t n);
+void mh_str_line(const char *mp, const char *identifier, const char *network, const char *country,
+		 double lat, double lon, mh_buf *out);
+void mh_mark_ssr(const char *line, size_t n, mh_buf *out);
+void mh_mark_no_near(const char *line, size_t n, mh_buf *out);
+/* mark_set_aside(table, parse_set_aside(liste)) : lignes STR des bases mises de côté par le
+ * service VRS (fichier VRS_BASES_ECARTEES, un nom par ligne, « # » commentaire) marquées
+ * « no-near » ; le reste de la table tel quel. Résultat ajouté à out. */
+void mh_mark_set_aside(const char *table, size_t tn, const char *list, size_t ln, mh_buf *out);
+/* SHA-512 crypt (Drepper) : 0 et les 86 caractères de l'empreinte dans out, ou -1. */
+NODISCARD int mh_sha512_crypt(const unsigned char *pw, size_t pl, const unsigned char *salt, size_t sl,
+			      unsigned rounds, char out[87]);
+void mh_auth_secret(bool hashed, const char *key, const char *user, const char *clear, mh_buf *out);
+/* normalize_prefix : vrai et le préfixe canonique ajouté à out, ou faux. */
+NODISCARD bool mh_normalize_prefix(const char *p, size_t n, mh_buf *out);
+/* prefix_contains */
+NODISCARD bool mh_prefix_contains(const char *prefix, size_t pn, const char *ip, size_t in);
+
+/* render, render_blocklist : 0, ou -1 et un message dans err. */
+NODISCARD int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err,
+			       size_t el);
+NODISCARD int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, char *err,
+					 size_t el);
+/* Mapi::reload : 0, ou -1 et le message du Rust dans err. */
+NODISCARD int mh_caster_reload(const mh_config *cfg, char *err, size_t el);
+/* Heure du dernier rechargement réussi gardée en base (settings « caster:dernier_rechargement »,
+ * propre au hub C). */
+void mh_caster_note_reload(mh_db *db);
+/* Rechargement en attente (RELOAD_PENDING = true au démarrage du Rust) : 0, ou -1. */
+NODISCARD int mh_caster_mark_pending(const mh_config *cfg);
+/* castercfg::sync : 1 si rechargé, 0 si rien à faire, -1 et le message dans err. */
+/* Faux si le dernier passage n'a pas pu régénérer rover.auth (l'ancien reste en service). */
+bool mh_caster_rover_auth_ok(void);
+NODISCARD int mh_caster_sync(mh_db *db, const mh_config *cfg, char *err, size_t el);
+/* Idem dans un programme neuf (hubctl caster-sync) : RELOAD_PENDING vaut true au démarrage d'un
+ * processus Rust, donc le caster est rechargé même si aucun fichier n'a changé ; le fichier
+ * « reload-pending » du dossier privé (prive.h) n'est retiré qu'après un rechargement réussi. */
+NODISCARD int mh_caster_sync_forced(mh_db *db, const mh_config *cfg, char *err, size_t el);
+
+#endif

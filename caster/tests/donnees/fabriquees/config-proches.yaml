@@ -1,0 +1,13 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+# Table avec un point de montage virtuel, et un aiguillage VBS.
+listen:
+  - ip: 127.0.0.1
+    port: 2195
+sourcetable_file: table-proches.dat
+hysteresis_m: 250
+vbs:
+  - vbs_mountpoint: VIRT
+    host: 127.0.0.1
+    port: 2196
+    vbs_min_km: 8
+    vbs_max_km: 45.0

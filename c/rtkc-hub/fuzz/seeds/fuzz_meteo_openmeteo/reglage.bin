@@ -1,0 +1,1 @@
+{"enabled":false,"active_modules":[],"grid_deg":0.1,"refresh_s":3600,"max_age_s":10800,"retention_days":31,"timeout_s":20,"quota_alert_pct":80,"modules":{"open-meteo":{"url":"https://e.invalid/{lat}/{lon}","key_file":"","key_name":"","key_mode":"none","key_field":"","key_prefix":"","rate_per_min":1,"daily_quota":24}}}

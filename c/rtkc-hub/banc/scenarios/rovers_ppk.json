@@ -1,0 +1,643 @@
+{
+ "description": "Service PPK des rovers (api/rover_ppk.rs : create, status, positions, run_job ; ppk.rs : decode_bounded, decode, run, csv) : extracteurs (jeton, Query, portée), clé d'idempotence, taille du journal (63 octets, plus de 32 Mio), q, base (inconnue, mandataire, archivée, fermée), quota, puis six calculs sur une archive RTCM 3 simulée (rover en cercle à 12 km, rover immobile, journal à moitié hors de l'archive, hors de l'archive, sans MSM, base sans coordonnée) : état, bilan, positions.csv comparés octet pour octet.",
+ "routes": [
+  "POST /api/v1/rover/ppk",
+  "GET /api/v1/rover/ppk/{job}",
+  "GET /api/v1/rover/ppk/{job}/positions.csv"
+ ],
+ "env": {
+  "HUB_ARCHIVE_DAYS": "30"
+ },
+ "json_masques": [
+  "token",
+  "id",
+  "user",
+  "password",
+  "created_at_utc",
+  "finished_at_utc",
+  "expires_at_utc",
+  "job_id",
+  "positions_url"
+ ],
+ "_json_masques": "job_id, id : tirés au hasard (positions_url le contient) ; horodatages : now() de chaque base.",
+ "masques_entetes": [
+  [
+   "filename=\"[A-Za-z0-9]{16}-",
+   "filename=\"<job>-"
+  ]
+ ],
+ "colonnes_masquees": {
+  "rover_devices": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc",
+   "ntrip_user_hash": "aleatoire"
+  },
+  "ppk_jobs": {
+   "id": "aleatoire",
+   "device_id": "aleatoire"
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil engin",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "engin"
+   },
+   "capturer": {
+    "rv": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil sansportee",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "sansportee"
+   },
+   "capturer": {
+    "rvs": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil quota",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "quota"
+   },
+   "capturer": {
+    "rvq": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, ref_x, ref_y, ref_z, ref_source, ref_frame, receiver) VALUES ('CT01', 'local', 'active', 'Ct01', 'FRA', '', 45.0, 3.0, 4511611.51887119, 236443.54069182766, 4487560.540900275, 'rtcm1005', 'ITRF2020', '{\"antenna\": \"TRM57971.00     NONE\", \"receiver\": \"SEPT POLARX5\"}'), ('VIDE', 'local', 'active', 'Vide', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL), ('NOPE', 'local', 'active', 'Nope', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL), ('PROX', 'proxy', 'active', 'Prox', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL), ('ARCH', 'local', 'archived', 'Arch', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL);UPDATE bases SET rinex_allowed = false WHERE mountpoint = 'NOPE';UPDATE station_state SET reference_generation = 2 WHERE mountpoint = 'CT01';UPDATE rover_devices SET scopes = '{session:read}' WHERE name = 'sansportee';INSERT INTO ppk_jobs (id, device_id, idem_key, body_sha256, mountpoint, rover_bytes, q, state) SELECT 'Q' || g, id, ('00000000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'x', 'CT01', 1, 1, 'failed' FROM rover_devices, generate_series(1, 20) g WHERE name = 'quota'"
+  },
+  {
+   "archive_rtcm": {
+    "base": "CT01",
+    "debut_h": -3,
+    "secondes": 7200,
+    "pas": 1,
+    "gz_apres_s": 3600,
+    "graine": 7,
+    "graine_rcv": 1,
+    "lat": 45.0,
+    "lon": 3.0,
+    "h": 300.0
+   }
+  },
+  {
+   "journal_rover": {
+    "nom": "cercle",
+    "debut_h": -3,
+    "decalage_s": 1800,
+    "secondes": 90,
+    "pas": 1,
+    "graine": 7,
+    "graine_rcv": 9,
+    "lat": 45.11,
+    "lon": 3.0,
+    "h": 312.0,
+    "cercle": 20
+   }
+  },
+  {
+   "journal_rover": {
+    "nom": "fixe",
+    "debut_h": -3,
+    "decalage_s": 3700,
+    "secondes": 90,
+    "pas": 1,
+    "graine": 7,
+    "graine_rcv": 9,
+    "lat": 45.0005,
+    "lon": 3.0,
+    "h": 302.0,
+    "cercle": 0
+   }
+  },
+  {
+   "journal_rover": {
+    "nom": "partiel",
+    "debut_h": -3,
+    "decalage_s": 7155,
+    "secondes": 90,
+    "pas": 1,
+    "graine": 7,
+    "graine_rcv": 9,
+    "lat": 45.002,
+    "lon": 3.0,
+    "h": 301.0,
+    "cercle": 0
+   }
+  },
+  {
+   "journal_rover": {
+    "nom": "hors",
+    "debut_h": -3,
+    "decalage_s": 8100,
+    "secondes": 30,
+    "pas": 1,
+    "graine": 7,
+    "graine_rcv": 9,
+    "lat": 45.0,
+    "lon": 3.0,
+    "h": 300.0,
+    "cercle": 0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "sans jeton",
+   "statut": 401,
+   "corps_hex": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "jeton sans portée",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${rvs}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk",
+   "nom": "sans mountpoint",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01&q=abc",
+   "nom": "q illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01&mountpoint=X",
+   "nom": "mountpoint en double",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "sans clé",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "clé illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "x"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "journal de 63 octets",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "journal de plus de 32 Mio",
+   "statut": 413,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": {
+    "hex": "",
+    "taille": 33554433
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01&q=-1",
+   "nom": "q négatif",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01&q=100000.5",
+   "nom": "q trop grand",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01&q=NaN",
+   "nom": "q NaN",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=a%2Fb",
+   "nom": "mountpoint illisible",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=",
+   "nom": "mountpoint vide",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=INCONNUE",
+   "nom": "base inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=PROX",
+   "nom": "base mandataire",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=ARCH",
+   "nom": "base archivée",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=NOPE",
+   "nom": "base fermée",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "quota de 20 par jour",
+   "statut": 429,
+   "entetes": {
+    "Authorization": "Bearer ${rvq}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "pause_s": 20
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "PPK 1 : rover en cercle à 12 km (q par défaut)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}",
+   "capturer": {
+    "p1": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01&q=0",
+   "nom": "PPK 2 : rover immobile (q = 0)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000002"
+   },
+   "corps_hex": "${fixe}",
+   "capturer": {
+    "p2": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01&q=250",
+   "nom": "PPK 3 : journal à moitié hors de l'archive (partiel)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000003"
+   },
+   "corps_hex": "${partiel}",
+   "capturer": {
+    "p3": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "PPK 4 : journal hors de l'archive",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000004"
+   },
+   "corps_hex": "${hors}",
+   "capturer": {
+    "p4": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "PPK 5 : journal sans MSM",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000005"
+   },
+   "corps_hex": "d3000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "capturer": {
+    "p5": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=VIDE",
+   "nom": "PPK 6 : base sans coordonnée",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000006"
+   },
+   "corps_hex": "${cercle}",
+   "capturer": {
+    "p6": "/job_id"
+   }
+  },
+  {
+   "attendre_sql": {
+    "sql": "SELECT count(*) FROM ppk_jobs WHERE state IN ('queued', 'running')",
+    "egal": 0,
+    "delai_s": 1200
+   }
+  },
+  {
+   "pause_s": 30
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "PPK 1 rejoué",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${cercle}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "clé réutilisée, autre journal",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Content-Type": "application/octet-stream",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "corps_hex": "${fixe}"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p1}",
+   "nom": "état p1",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p1}/positions.csv",
+   "nom": "positions p1",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p2}",
+   "nom": "état p2",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p2}/positions.csv",
+   "nom": "positions p2",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p3}",
+   "nom": "état p3",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p3}/positions.csv",
+   "nom": "positions p3",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p4}",
+   "nom": "état p4",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p4}/positions.csv",
+   "nom": "positions p4",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p5}",
+   "nom": "état p5",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p5}/positions.csv",
+   "nom": "positions p5",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p6}",
+   "nom": "état p6",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p6}/positions.csv",
+   "nom": "positions p6",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/INCONNU",
+   "nom": "travail inconnu",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk/${p1}",
+   "nom": "travail d'un autre appareil",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${rvq}"
+   }
+  }
+ ]
+}

@@ -1,0 +1,410 @@
+{
+ "page": "textes-legaux.html",
+ "maquette": "textes-legaux.html",
+ "telephone": "telephone-textes-legaux.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/legal": {
+   "documents": [
+    {
+     "en": {
+      "draft_saved": false,
+      "missing": [
+       "siege",
+       "identification",
+       "responsable",
+       "hebergeur"
+      ],
+      "missing_n": 4,
+      "published_at": null,
+      "state": "a_remplir",
+      "unknown": []
+     },
+     "fr": {
+      "draft_saved": false,
+      "missing": [
+       "siege",
+       "identification",
+       "responsable",
+       "hebergeur"
+      ],
+      "missing_n": 4,
+      "published_at": null,
+      "state": "a_remplir",
+      "unknown": []
+     },
+     "kind": "mentions",
+     "title": "Mentions légales",
+     "title_en": "Legal notice"
+    },
+    {
+     "en": {
+      "draft_saved": false,
+      "missing": [
+       "juridiction",
+       "licence"
+      ],
+      "missing_n": 2,
+      "published_at": null,
+      "state": "a_remplir",
+      "unknown": []
+     },
+     "fr": {
+      "draft_saved": false,
+      "missing": [
+       "juridiction",
+       "licence"
+      ],
+      "missing_n": 2,
+      "published_at": null,
+      "state": "a_remplir",
+      "unknown": []
+     },
+     "kind": "conditions",
+     "title": "Conditions d’utilisation",
+     "title_en": "Terms of use"
+    },
+    {
+     "en": {
+      "draft_saved": false,
+      "missing": [
+       "hebergeur"
+      ],
+      "missing_n": 1,
+      "published_at": null,
+      "state": "a_remplir",
+      "unknown": []
+     },
+     "fr": {
+      "draft_saved": false,
+      "missing": [
+       "hebergeur"
+      ],
+      "missing_n": 1,
+      "published_at": null,
+      "state": "a_remplir",
+      "unknown": []
+     },
+     "kind": "confidentialite",
+     "title": "Politique de confidentialité",
+     "title_en": "Privacy policy"
+    },
+    {
+     "en": {
+      "draft_saved": false,
+      "missing": [],
+      "missing_n": 0,
+      "published_at": "2026-12-03T09:00:00Z",
+      "state": "publie",
+      "unknown": []
+     },
+     "fr": {
+      "draft_saved": false,
+      "missing": [],
+      "missing_n": 0,
+      "published_at": "2026-12-03T09:00:00Z",
+      "state": "publie",
+      "unknown": []
+     },
+     "kind": "licence",
+     "title": "Licence des corrections",
+     "title_en": "Licence of the corrections"
+    },
+    {
+     "en": {
+      "draft_saved": false,
+      "missing": [],
+      "missing_n": 0,
+      "published_at": null,
+      "state": "pret",
+      "unknown": []
+     },
+     "fr": {
+      "draft_saved": false,
+      "missing": [],
+      "missing_n": 0,
+      "published_at": null,
+      "state": "pret",
+      "unknown": []
+     },
+     "kind": "cookies",
+     "title": "Cookies et traceurs",
+     "title_en": "Cookies and trackers"
+    }
+   ],
+   "fields": [
+    {
+     "filled": true,
+     "help": "Tel qu’il apparaît dans les statuts.",
+     "help_en": "As written in the articles of association.",
+     "key": "organisation",
+     "label": "Nom de l’organisation",
+     "label_en": "Organisation name",
+     "options": null,
+     "type": "text",
+     "value": "Association Réseau Bocage (démo)",
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": true,
+     "help": null,
+     "help_en": null,
+     "key": "forme_juridique",
+     "label": "Forme juridique",
+     "label_en": "Legal form",
+     "options": [
+      {
+       "code": "association",
+       "en": "non-profit association (French law of 1901)",
+       "fr": "association loi 1901"
+      },
+      {
+       "code": "entreprise",
+       "en": "company",
+       "fr": "entreprise"
+      },
+      {
+       "code": "collectivite",
+       "en": "local authority",
+       "fr": "collectivité territoriale"
+      },
+      {
+       "code": "particulier",
+       "en": "private individual",
+       "fr": "particulier"
+      }
+     ],
+     "type": "choice",
+     "value": "association",
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": false,
+     "help": null,
+     "help_en": null,
+     "key": "siege",
+     "label": "Adresse du siège",
+     "label_en": "Registered address",
+     "options": null,
+     "type": "text",
+     "value": null,
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": false,
+     "help": "Écrire « aucun » si vous n’en avez pas.",
+     "help_en": "Write “none” if you have none.",
+     "key": "identification",
+     "label": "Numéro d’identification (SIREN, RNA…)",
+     "label_en": "Registration number (SIREN, RNA…)",
+     "options": null,
+     "type": "text",
+     "value": null,
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": false,
+     "help": "Une personne, avec son rôle.",
+     "help_en": "A person, with their role.",
+     "key": "responsable",
+     "label": "Responsable de la publication",
+     "label_en": "Publication manager",
+     "options": null,
+     "type": "text",
+     "value": null,
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": true,
+     "help": "Une adresse de courriel lue par l’organisation.",
+     "help_en": "An e-mail address read by the organisation.",
+     "key": "contact",
+     "label": "Adresse de contact",
+     "label_en": "Contact address",
+     "options": null,
+     "type": "text",
+     "value": "contact@reseau-bocage.example",
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": false,
+     "help": "Nom et adresse de l’hébergeur.",
+     "help_en": "Name and address of the hosting provider.",
+     "key": "hebergeur",
+     "label": "Hébergeur du hub",
+     "label_en": "Hub hosting provider",
+     "options": null,
+     "type": "text",
+     "value": null,
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": false,
+     "help": "Facultatif : son nom et son adresse ; vide, les textes disent « non désigné ».",
+     "help_en": "Optional: their name and address; empty, the texts say “not appointed”.",
+     "key": "dpo",
+     "label": "Délégué à la protection des données",
+     "label_en": "Data protection officer",
+     "options": null,
+     "type": "text",
+     "value": null,
+     "optional": true,
+     "empty_text": "non désigné",
+     "empty_text_en": "not appointed"
+    },
+    {
+     "filled": false,
+     "help": "Par exemple : tribunal judiciaire de Nantes.",
+     "help_en": "For example: Nantes judicial court.",
+     "key": "juridiction",
+     "label": "Tribunal compétent",
+     "label_en": "Competent court",
+     "options": null,
+     "type": "text",
+     "value": null,
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": false,
+     "help": "Licence sous laquelle les données de correction sont diffusées (par exemple : ODbL 1.0).",
+     "help_en": "Licence under which correction data is distributed (for example: ODbL 1.0).",
+     "key": "licence",
+     "label": "Licence des corrections",
+     "label_en": "Licence of the corrections",
+     "options": null,
+     "type": "text",
+     "value": null,
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": true,
+     "help": "Remplie par le hub : réglage Système › Serveur › Conservation.",
+     "help_en": "Filled in by the hub: System › Server › Retention setting.",
+     "key": "conservation_jours",
+     "label": "Durée de conservation (jours)",
+     "label_en": "Retention period (days)",
+     "options": null,
+     "type": "auto",
+     "value": "182",
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    },
+    {
+     "filled": true,
+     "help": "Rempli par le hub (HUB_TOTP_ISSUER).",
+     "help_en": "Filled in by the hub (HUB_TOTP_ISSUER).",
+     "key": "nom_du_hub",
+     "label": "Nom du hub",
+     "label_en": "Hub name",
+     "options": null,
+     "type": "auto",
+     "value": "RTKC Hub",
+     "optional": false,
+     "empty_text": null,
+     "empty_text_en": null
+    }
+   ],
+   "langs": [
+    "fr",
+    "en"
+   ]
+  },
+  "/api/v1/legal/mentions?lang=fr": {
+   "draft_md": null,
+   "filled_md": "# Mentions légales\n\nLe site et le service de corrections Hub de RTK Community sont édités par \\[Nom de l’organisation\\], \\[Forme juridique\\], dont le siège est situé \\[Adresse du siège\\], identifiée sous le numéro \\[Numéro d’identification \\(SIREN\\, RNA…\\)\\].\n\nResponsable de la publication : \\[Responsable de la publication\\]. Contact : \\[Adresse de contact\\].\n\nLe service est hébergé par \\[Hébergeur du hub\\]. Délégué à la protection des données : non désigné.\n\n*Ce texte part d’un modèle ; il ne remplace pas l’avis d’un juriste.*\n",
+   "html": "<h1>Mentions légales</h1>\n<p>Le site et le service de corrections Hub de RTK Community sont édités par [Nom de l’organisation], [Forme juridique], dont le siège est situé [Adresse du siège], identifiée sous le numéro [Numéro d’identification (SIREN, RNA…)].</p>\n<p>Responsable de la publication : [Responsable de la publication]. Contact : [Adresse de contact].</p>\n<p>Le service est hébergé par [Hébergeur du hub]. Délégué à la protection des données : non désigné.</p>\n<p><em>Ce texte part d’un modèle ; il ne remplace pas l’avis d’un juriste.</em></p>\n",
+   "html_refused": null,
+   "kind": "mentions",
+   "lang": "fr",
+   "missing": [
+    "siege",
+    "identification",
+    "responsable",
+    "hebergeur"
+   ],
+   "publishable": false,
+   "published_at": null,
+   "published_md": null,
+   "state": "a_remplir",
+   "template_md": "# Mentions légales\n\nLe site et le service de corrections {{nom_du_hub}} sont édités par {{organisation}}, {{forme_juridique}}, dont le siège est situé {{siege}}, identifiée sous le numéro {{identification}}.\n\nResponsable de la publication : {{responsable}}. Contact : {{contact}}.\n\nLe service est hébergé par {{hebergeur}}. Délégué à la protection des données : {{dpo}}.\n\n*Ce texte part d’un modèle ; il ne remplace pas l’avis d’un juriste.*\n",
+   "text_md": "# Mentions légales\n\nLe site et le service de corrections {{nom_du_hub}} sont édités par {{organisation}}, {{forme_juridique}}, dont le siège est situé {{siege}}, identifiée sous le numéro {{identification}}.\n\nResponsable de la publication : {{responsable}}. Contact : {{contact}}.\n\nLe service est hébergé par {{hebergeur}}. Délégué à la protection des données : {{dpo}}.\n\n*Ce texte part d’un modèle ; il ne remplace pas l’avis d’un juriste.*\n",
+   "title": "Mentions légales",
+   "unknown": []
+  },
+  "/api/v1/legal/mentions?lang=en": {
+   "draft_md": null,
+   "filled_md": "# Legal notice\n\nThe Hub de RTK Community website and correction service are published by \\[Organisation name\\], \\[Legal form\\], registered at \\[Registered address\\], registration number \\[Registration number \\(SIREN\\, RNA…\\)\\].\n\nPublication manager: \\[Publication manager\\]. Contact: \\[Contact address\\].\n\nThe service is hosted by \\[Hub hosting provider\\]. Data protection officer: not appointed.\n\n*This text starts from a template; it does not replace legal advice.*\n",
+   "html": "<h1>Legal notice</h1>\n<p>The Hub de RTK Community website and correction service are published by [Organisation name], [Legal form], registered at [Registered address], registration number [Registration number (SIREN, RNA…)].</p>\n<p>Publication manager: [Publication manager]. Contact: [Contact address].</p>\n<p>The service is hosted by [Hub hosting provider]. Data protection officer: not appointed.</p>\n<p><em>This text starts from a template; it does not replace legal advice.</em></p>\n",
+   "html_refused": null,
+   "kind": "mentions",
+   "lang": "en",
+   "missing": [
+    "siege",
+    "identification",
+    "responsable",
+    "hebergeur"
+   ],
+   "publishable": false,
+   "published_at": null,
+   "published_md": null,
+   "state": "a_remplir",
+   "template_md": "# Legal notice\n\nThe {{nom_du_hub}} website and correction service are published by {{organisation}}, {{forme_juridique}}, registered at {{siege}}, registration number {{identification}}.\n\nPublication manager: {{responsable}}. Contact: {{contact}}.\n\nThe service is hosted by {{hebergeur}}. Data protection officer: {{dpo}}.\n\n*This text starts from a template; it does not replace legal advice.*\n",
+   "text_md": "# Legal notice\n\nThe {{nom_du_hub}} website and correction service are published by {{organisation}}, {{forme_juridique}}, registered at {{siege}}, registration number {{identification}}.\n\nPublication manager: {{responsable}}. Contact: {{contact}}.\n\nThe service is hosted by {{hebergeur}}. Data protection officer: {{dpo}}.\n\n*This text starts from a template; it does not replace legal advice.*\n",
+   "title": "Legal notice",
+   "unknown": []
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "x86 server": "serveur x86"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main > div.g > section.p:nth-child(2) > div.fg.fg2 > div.fd:nth-child(5)",
+   "critere": "C1",
+   "raison": "case « Adresse de contact » : le hub donne une aide pour cette case (« Une adresse de courriel lue par l’organisation. », GET /api/v1/legal, fields[contact].help, src/legal.c), la page l’affiche comme pour les autres cases ; la maquette n’en montre pas",
+   "decision": "décision D6 du propriétaire, 16/12/2026 (textes réels du hub) ; maquette incohérente (aide montrée pour « Nom de l’organisation », pas pour celle-ci), D7"
+  }
+ ]
+}

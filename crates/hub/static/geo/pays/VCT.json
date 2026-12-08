@@ -1,0 +1,8 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.194,13.037],[-61.249,13.016],[-61.226,12.993],[-61.194,13.037]]]},"properties":{"id":"VC-06","nom":"Grenadines","en":"Grenadines","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.238,13.163],[-61.193,13.217],[-61.199,13.239],[-61.271,13.187],[-61.238,13.163]]]},"properties":{"id":"VC-02","nom":"Saint-Andrew","en":"Saint Andrew","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.136,13.198],[-61.193,13.217],[-61.238,13.163],[-61.185,13.133],[-61.136,13.198]]]},"properties":{"id":"VC-04","nom":"Saint-George","en":"Saint George","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.171,13.38],[-61.188,13.263],[-61.199,13.239],[-61.193,13.217],[-61.136,13.198],[-61.124,13.308],[-61.171,13.38]]]},"properties":{"id":"VC-01","nom":"Charlotte","en":"Charlotte","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.268,13.266],[-61.188,13.263],[-61.171,13.38],[-61.212,13.369],[-61.268,13.266]]]},"properties":{"id":"VC-03","nom":"Saint-David","en":"Saint David","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.271,13.187],[-61.199,13.239],[-61.188,13.263],[-61.268,13.266],[-61.271,13.187]]]},"properties":{"id":"VC-05","nom":"Saint-Patrick","en":"Saint Patrick","type":"Parish"}}
+]}

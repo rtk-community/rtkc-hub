@@ -1,0 +1,1 @@
+{"id":2,"method":"tools/call","params":{"name":"propose","arguments":{"kind":"k","reason":"r","payload":{"z":1,"a":2}}}}

@@ -1,0 +1,7 @@
+{
+  "sources": {
+    "AMONT2": { "action": "keep", "user": "u-amont2", "password": "mdp-essai-amont2" },
+    "*": { "action": "drop" },
+    "AMONT1": { "action": "keep" }
+  }
+}

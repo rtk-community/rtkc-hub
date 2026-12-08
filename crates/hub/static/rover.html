@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f6f5c">
+<title>Rover de RTK Community</title>
+<link rel="manifest" href="/rover.webmanifest">
+<link rel="icon" href="/rover-icon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #f6f7f5; --card: #fff; --ink: #1d2320; --muted: #5d6762; --line: #dfe3e0; --accent: #1f6f5c;
+          --ok: #1e7a3c; --warn: #9a6400; --bad: #a3271f; --info: #285e9b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141816; --card: #1d2320; --ink: #e8ece9; --muted: #9aa5a0; --line: #2e3632; --accent: #5cc3a6;
+            --ok: #6fd18f; --warn: #e3b04b; --bad: #f08a7f; --info: #8bb8ef; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 14px 16px; background: var(--accent); color: #fff; display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 1.15rem; margin: 0; font-weight: 600; }
+  main { max-width: 720px; margin: 0 auto; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; overflow-wrap: anywhere; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { font: inherit; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  select, input { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); max-width: 100%; }
+  select#base { flex: 1 1 200px; min-width: 0; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; }
+  .pill.ok { color: var(--ok); border-color: var(--ok); }
+  .pill.warn { color: var(--warn); border-color: var(--warn); }
+  .pill.info { color: var(--info); border-color: var(--info); }
+  .pill.bad { color: var(--bad); border-color: var(--bad); }
+  .note { color: var(--muted); font-size: .92rem; margin: 8px 0 0; }
+  #journal { list-style: none; padding: 0; margin: 0; font-size: .9rem; color: var(--muted); max-height: 220px; overflow: auto; }
+  details summary { cursor: pointer; color: var(--muted); }
+  .toolbar { justify-content: flex-end; }
+  .check { display: inline-flex; align-items: center; gap: 6px; }
+  .warn-note { color: var(--warn); }
+  select#link-kind { flex: 1 1 220px; min-width: 0; }
+  .table-wrap { overflow-x: auto; margin-top: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/rover-icon.svg" alt="" width="28" height="28">
+  <h1>Rover de RTK Community</h1>
+</header>
+<main>
+  <div class="row toolbar">
+    <button id="reconnect-all" class="ghost" title="Relier de nouveau le récepteur et la base">Tout reconnecter</button>
+    <button id="stop-all" class="ghost" title="Détacher le récepteur et arrêter les corrections">Tout arrêter</button>
+    <label class="check"><input type="checkbox" id="awake" checked> Écran allumé</label>
+  </div>
+
+  <section aria-labelledby="h-rx">
+    <h2 id="h-rx">Récepteur <span class="pill" id="rx-state">non relié</span></h2>
+    <div class="row">
+      <select id="link-kind" aria-label="Liaison avec le récepteur"></select>
+      <span id="baud-row" class="row">
+        <label for="baud">Débit</label>
+        <select id="baud">
+          <option>9600</option><option>38400</option><option>57600</option>
+          <option selected>115200</option><option>230400</option><option>460800</option><option>921600</option>
+        </select>
+      </span>
+    </div>
+    <div class="row" id="ble-opts" hidden style="margin-top:8px">
+      <label class="check"><input type="checkbox" id="ble-all"> Montrer tous les appareils Bluetooth LE</label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="connect">Relier</button>
+      <button id="disconnect" class="ghost" disabled>Détacher</button>
+    </div>
+    <p class="note" id="rx-name"></p>
+    <p class="note" id="rx-bytes"></p>
+    <p class="note" id="link-note"></p>
+    <p class="note warn-note" id="no-secure" hidden>Relier un récepteur demande une page sécurisée (HTTPS) :
+      ouvrez le rover par l'adresse publique du hub en HTTPS. Pour un essai sur le réseau local, dans
+      Chrome : <code>chrome://flags</code>, « Insecure origins treated as secure », ajouter
+      <code id="lan-origin"></code>, puis relancer Chrome. La consultation des bases reste possible.</p>
+  </section>
+
+  <section aria-labelledby="h-base">
+    <h2 id="h-base">Base et corrections <span class="pill" id="corr-state">arrêtées</span></h2>
+    <div class="row">
+      <select id="base" aria-label="Base"></select>
+      <button id="refresh" class="ghost" title="Recharger la liste">↻</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="start">Recevoir les corrections</button>
+      <button id="stop" class="ghost" disabled>Arrêter</button>
+      <button id="locate" class="ghost">Ma position (navigateur)</button>
+    </div>
+    <p class="note" id="advice-note"></p>
+    <p class="note" id="bytes"></p>
+  </section>
+
+  <section aria-labelledby="h-fix">
+    <h2 id="h-fix">Position <span class="pill" id="fix">—</span></h2>
+    <dl>
+      <dt>Latitude</dt><dd id="lat">—</dd>
+      <dt>Longitude</dt><dd id="lon">—</dd>
+      <dt>Antenne</dt><dd id="alt">—</dd>
+      <dt><label for="hi">Hauteur d'instrument</label></dt>
+      <dd><input id="hi" inputmode="decimal" autocomplete="off" placeholder="0,000" size="7"> m</dd>
+      <dt>Point au sol</dt><dd id="ground">—</dd>
+      <dt>Précision (1σ)</dt><dd id="sigma">—</dd>
+      <dt>Satellites</dt><dd id="sats">—</dd>
+      <dt>Âge des corrections</dt><dd id="age">—</dd>
+      <dt>Distance à la base</dt><dd id="dist">—</dd>
+    </dl>
+    <p class="note">Hauteur d'instrument : du point au sol au centre de phase de l'antenne, canne
+      verticale. Altitude : celle que donne le récepteur (son propre modèle de géoïde).</p>
+  </section>
+
+  <section aria-labelledby="h-pts">
+    <h2 id="h-pts">Relevé de points</h2>
+    <div class="row">
+      <input id="pt-name" autocomplete="off" placeholder="Nom (P1)" size="10" aria-label="Nom du point">
+      <input id="pt-code" autocomplete="off" placeholder="Code" size="8" aria-label="Code du point">
+      <select id="survey-dur" aria-label="Durée du relevé">
+        <option value="0">1 époque</option><option value="5">5 s</option><option value="10" selected>10 s</option>
+        <option value="30">30 s</option><option value="60">60 s</option><option value="180">3 min</option>
+      </select>
+      <label class="check"><input type="checkbox" id="survey-fixed" checked> Fixe seulement</label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="survey">Relever</button>
+      <button id="survey-cancel" class="ghost" hidden>Annuler</button>
+    </div>
+    <p class="note" id="survey-state"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Nom</th><th>Code</th><th>Qualité</th><th>Époques</th><th>Dispersion (m)</th><th>σ plan (m)</th></tr></thead>
+        <tbody id="points"></tbody>
+      </table>
+    </div>
+    <p class="note" id="points-count"></p>
+    <div class="row">
+      <button id="export-csv" class="ghost" disabled>Exporter en CSV</button>
+      <button id="export-geojson" class="ghost" disabled>Exporter en GeoJSON</button>
+      <button id="export-kml" class="ghost" disabled>Exporter en KML</button>
+      <button id="export-dxf" class="ghost" disabled>Exporter en DXF (plan local, pas Lambert-93)</button>
+      <button id="points-clear" class="ghost" disabled>Tout effacer</button>
+    </div>
+    <details>
+      <summary>Calculs (grille saisie, sans fond de carte)</summary>
+      <p class="note">Le navigateur ne fait pas le Lambert-93 de l'IGN : entrez des coordonnées déjà en mètres.
+        Le fichier <code>plan-local-….dxf</code> est un plan en mètres autour du premier point relevé
+        (latitude et longitude), pas le DXF Lambert-93 de l'application Android.
+        Le KML utilise la latitude et la longitude du relevé. Le gisement ci-dessous part de deux points saisis,
+        pas de la position du récepteur.</p>
+      <div class="row">
+        <input id="calc-e1" inputmode="decimal" placeholder="E1" aria-label="E1">
+        <input id="calc-n1" inputmode="decimal" placeholder="N1" aria-label="N1">
+        <input id="calc-e2" inputmode="decimal" placeholder="E2" aria-label="E2">
+        <input id="calc-n2" inputmode="decimal" placeholder="N2" aria-label="N2">
+        <button id="calc-vers" type="button" class="ghost">Gisement</button>
+      </div>
+      <div class="row">
+        <input id="calc-e3" inputmode="decimal" placeholder="E3" aria-label="E3 seconde droite">
+        <input id="calc-n3" inputmode="decimal" placeholder="N3" aria-label="N3 seconde droite">
+        <input id="calc-e4" inputmode="decimal" placeholder="E4" aria-label="E4 seconde droite">
+        <input id="calc-n4" inputmode="decimal" placeholder="N4" aria-label="N4 seconde droite">
+        <button id="calc-crois" type="button" class="ghost">Intersection</button>
+      </div>
+      <p class="note">CSV de points déjà projetés, première ligne <code>nom;e;n;alt</code>.</p>
+      <textarea id="calc-csv" rows="3" style="width:100%" placeholder="nom;e;n;alt"></textarea>
+      <div class="row">
+        <button id="calc-import" type="button" class="ghost">Lire le CSV</button>
+        <button id="export-pieces" type="button" class="ghost">Télécharger les photos (JSON)</button>
+      </div>
+      <p class="note" id="calc-out"></p>
+    </details>
+  </section>
+
+  <section aria-labelledby="h-moi">
+    <h2 id="h-moi">Mon compte NTRIP</h2>
+    <details>
+      <summary>Voir mon compte, changer mon mot de passe</summary>
+      <p class="note">Si le service vous a donné un identifiant NTRIP : vos bases, la fin de validité,
+        vos dernières connexions. Rien n'est enregistré dans ce navigateur.</p>
+      <div class="row">
+        <input id="moi-nom" autocomplete="username" placeholder="Identifiant NTRIP" aria-label="Identifiant NTRIP" size="14">
+        <input id="moi-mdp" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" size="14">
+        <button id="moi-voir" type="button">Voir mon compte</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="moi-neuf" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Nouveau mot de passe (8 caractères ou plus)" aria-label="Nouveau mot de passe" size="24">
+        <button id="moi-changer" type="button" class="ghost">Changer le mot de passe</button>
+      </div>
+      <p class="note" id="moi-etat"></p>
+      <ul id="moi-cx"></ul>
+    </details>
+  </section>
+
+  <section aria-labelledby="h-log">
+    <h2 id="h-log">Journal</h2>
+    <ul id="journal"></ul>
+    <details style="margin-top:10px">
+      <summary>Réglages</summary>
+      <p class="note">Un jeton d'appareil <code>rv1.…</code> délivré par le hub rattache la session à
+        votre appareil (historique, alertes). Il reste dans ce navigateur.</p>
+      <input id="token" type="password" autocomplete="off" placeholder="rv1.…" style="width:100%">
+      <div class="row" style="margin-top:10px">
+        <label for="ble-chunk">Paquets Bluetooth LE</label>
+        <select id="ble-chunk">
+          <option value="20">20 octets (sûr)</option><option value="60">60 octets</option>
+          <option value="120">120 octets</option><option value="244">244 octets</option>
+          <option value="509">509 octets</option>
+        </select>
+      </div>
+      <p class="note">Au-delà de 20 octets, le récepteur et le téléphone doivent s'être entendus sur un
+        MTU plus grand ; à augmenter seulement si les corrections arrivent en retard.</p>
+    </details>
+  </section>
+</main>
+<script src="/rover-links.js"></script>
+<script src="/rover-app.js"></script>
+</body>
+</html>

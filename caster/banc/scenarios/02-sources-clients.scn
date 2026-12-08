@@ -1,0 +1,49 @@
+# titre: sources NTRIP 1 (SOURCE), NTRIP 2 (POST brut et chunked), clients NTRIP 1 et 2, relais RTCM
+# journaux: access.log caster.log:trie
+connect s1
+send s1 "SOURCE motdepasse-base1 /BASE1\r\nSource-Agent: NTRIP banc\r\n\r\n"
+recv s1 idle=0.5 timeout=5
+connect s2
+send s2 "POST /BASE2 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\nAuthorization: Basic YmFzZTI6bW90ZGVwYXNzZS1iYXNlMg==\r\n\r\n"
+recv s2 idle=0.5 timeout=5
+connect s3
+send s3 "POST /BASE3 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\nAuthorization: Basic YmFzZTM6bW90ZGVwYXNzZS1iYXNlMw==\r\nTransfer-Encoding: chunked\r\n\r\n"
+recv s3 idle=0.5 timeout=5
+rtcm1005 s1 48.85 2.35
+rtcm1005 s2 45.76 4.84
+send s3 "19\r\n"
+rtcm1005 s3 43.30 5.37
+send s3 "\r\n"
+sleep 0.3
+connect t1
+send t1 "GET / HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv t1 eof timeout=5
+connect c1
+send c1 "GET /BASE1 HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv c1 until="\r\n\r\n" timeout=5
+connect c2
+send c2 "GET /BASE2 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv c2 until="\r\n\r\n" timeout=5
+connect c3
+send c3 "GET /BASE3 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv c3 until="\r\n\r\n" timeout=5
+sleep 0.2
+rtcm s1 1077 120 count=5 interval=0.05
+recv c1 bytes=630 timeout=5
+rtcm s2 1087 200 count=3 interval=0.05 seed=5
+recv c2 bytes=618 timeout=5
+send s3 "7e\r\n"
+rtcm s3 1077 120 count=1 seed=3
+send s3 "\r\n7e\r\n"
+rtcm s3 1097 120 count=1 seed=4
+send s3 "\r\n"
+recv c3 bytes=252 timeout=5
+mark fin de source : les clients sont fermés
+close s1
+recv c1 eof timeout=5
+shutdown s2
+recv s2 eof timeout=5
+recv c2 eof timeout=5
+send s3 "0\r\n\r\n"
+recv s3 eof timeout=5
+recv c3 eof timeout=5

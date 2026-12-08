@@ -1,0 +1,9 @@
+# Comptes des sources, fabriqués pour les essais : mots de passe factices.
+# Forme : CLÉ:utilisateur:mot de passe (trois champs, rien n'est retiré).
+
+LYON1:lyon:mdp-essai-lyon1
+GRE2:gre: mdp essai avec espaces 
+VIENN:vienne:mdp-essai # pas un commentaire
+# Empreinte $6$ du mot de passe factice « mdp-essai-ssrx », sel « essaifab ».
+SSRX:ssr:$6$essaifab$fYcPx2.g/E5wWR9PVHOPO2infEmy3B39ArPOtQgyDqFVCR4eqH/tbClnFGz/Fi90hDtgpQiApPPbr2lbFHsZZ0
+gestion:gestion:mdp-essai-admin

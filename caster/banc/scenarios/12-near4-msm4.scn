@@ -1,0 +1,117 @@
+# titre: NEAR4 (base la plus proche en MSM4) : rtcm_filter, MSM7 GPS, GLONASS, Galileo, BeiDou convertis en MSM4, messages gardés ou jetés ; rechargement : filtre msm7_3 sur un point de montage nommé
+# config: caster-near4.yaml
+# journaux: access.log caster.log:trie
+connect s1
+send s1 "SOURCE motdepasse-base1 /BASE1\r\n\r\n"
+recv s1 idle=0.5
+connect s2
+send s2 "SOURCE motdepasse-base2 /BASE2\r\n\r\n"
+recv s2 idle=0.5
+rtcm1005 s1 48.85 2.35
+rtcm1005 s2 45.76 4.84
+sleep 0.3
+mark r1 : NEAR4 en NTRIP 2, GGA dans l'en-tête Ntrip-GGA (Paris) : BASE1, sa dernière 1005 d'abord
+connect r1
+send r1 "GET /NEAR4 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\nNtrip-GGA: $GPGGA,120000.00,4851.6000000,N,00221.6000000,E,1,12,0.90,100.000,M,47.000,M,,*5E\r\n\r\n"
+recv r1 until="\r\n\r\n"
+recv r1 idle=0.5
+mark r2 : NEAR4 en NTRIP 1, GGA dans le flux (Lyon) : BASE2
+connect r2
+send r2 "GET /NEAR4 HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r2 until="\r\n\r\n"
+gga r2 45.75 4.83
+recv r2 idle=0.5
+mark r3 : BASE1 nommée, sans filtre ; r4 : NEAR (MSM7, sans filtre), GGA à Paris
+connect r3
+send r3 "GET /BASE1 HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r3 until="\r\n\r\n"
+connect r4
+send r4 "GET /NEAR HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r4 until="\r\n\r\n"
+gga r4 48.86 2.36
+recv r4 idle=0.5
+mark une époque de BASE1 : MSM7 des quatre constellations, puis messages auxiliaires
+msm s1 1077 seed=1 nsat=10 sigs=2,16
+msm s1 1087 seed=2 nsat=8 sigs=2,8
+msm s1 1097 seed=3 nsat=9 sigs=2,22
+msm s1 1127 seed=4 nsat=12 sigs=2,14
+rtcm s1 1033 40 seed=5
+rtcm s1 1230 12 seed=6
+rtcm s1 1019 61 seed=7
+rtcm s1 1020 45 seed=8
+rtcm s1 1013 20 seed=9
+msm s2 1077 seed=30 nsat=5 sigs=2,16
+recv r1 idle=0.5
+recv r2 idle=0.5
+recv r3 idle=0.5 digest
+recv r4 idle=0.5 digest
+mark MSM4, MSM5 et MSM6 déjà présents ; MSM7 partiel (une cellule sur deux), SBAS et QZSS
+msm s1 1074 seed=10 nsat=7
+msm s1 1075 seed=11 nsat=7
+msm s1 1076 seed=12 nsat=7
+msm s1 1084 seed=13 nsat=6 sigs=2,8
+msm s1 1077 seed=14 nsat=11 sigs=2,9,16 cells=moitie
+msm s1 1107 seed=15 nsat=3 sigs=2
+msm s1 1117 seed=16 nsat=4 sigs=2,9
+msm s2 1087 seed=31 nsat=5 sigs=2,8
+recv r1 idle=0.5
+recv r2 idle=0.5
+recv r3 idle=0.5 digest
+mark trames fautives : CRC faux (MSM7, 1005), MSM7 trop court, 65 cellules, octets hors trame
+msm s1 1077 seed=17 nsat=6 badcrc=1
+msm s1 1077 seed=18 nsat=6 short=1
+msm s1 1077 seed=19 nsat=13 sigs=1,2,3,4,5
+sendhex s1 d300133ed00000000000000000000000000000000000f24bf5
+send s1 "pas du RTCM\r\n"
+msm s1 1097 seed=20 nsat=5 sigs=2
+msm s2 1127 seed=32 nsat=5 sigs=2,14
+recv r1 idle=0.5
+recv r2 idle=0.5
+recv r3 idle=0.5 digest
+mark une époque de BASE2 pour r2
+msm s2 1077 seed=21 nsat=9 sigs=2,16
+msm s2 1087 seed=22 nsat=7 sigs=2,8
+msm s2 1074 seed=23 nsat=9
+recv r2 idle=0.5
+mark rechargement : le filtre passe à BASE2 (msm7_3) ; r1 et r2 gardent celui de leur connexion
+install caster-near4-recharge.yaml caster-near4.yaml
+signal HUP
+sleep 0.5
+msm s1 1077 seed=24 nsat=6 sigs=2,16
+msm s2 1097 seed=33 nsat=5 sigs=2,22
+recv r1 idle=0.5
+recv r2 idle=0.5
+connect r5
+send r5 "GET /NEAR4 HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r5 until="\r\n\r\n"
+gga r5 48.86 2.36
+recv r5 idle=0.5
+connect r6
+send r6 "GET /BASE2 HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r6 until="\r\n\r\n"
+sleep 0.3
+msm s1 1077 seed=25 nsat=6 sigs=2,16
+recv r5 idle=0.5
+recv r1 idle=0.5
+recv r3 idle=0.5 digest
+recv r4 idle=0.5 digest
+mark BASE2 : r6 (BASE2 filtré, msm7_3 : MSM4 aussi) et r2 (NEAR4, ancien filtre). Pas de type que
+mark seul l'ancien filtre convertit : l'actuel l'enverrait converti à r6 aussi (rtcm-filtre.md § 5)
+msm s2 1077 seed=26 nsat=8 sigs=2,16
+msm s2 1074 seed=27 nsat=6 sigs=2,16
+rtcm s2 1013 20 seed=34
+msm s2 1097 seed=28 nsat=6 sigs=2,22
+msm s2 1077 seed=29 nsat=6 short=2
+recv r6 idle=0.5
+recv r2 idle=0.5
+mark fin : rovers fermés avant les sources
+close r1
+close r2
+close r3
+close r4
+close r5
+close r6
+sleep 0.3
+close s1
+close s2
+sleep 0.3

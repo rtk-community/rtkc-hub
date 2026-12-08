@@ -1,0 +1,510 @@
+{
+ "description": "Applications de flotte (api/rover_apps.rs : create, list, revoke) : droits (401 du compte, 403 « réservé aux opérateurs » au format des stations, AVANT la lecture du corps), corps illisibles (un seul message, serde_json::from_slice), nom nettoyé (contrôles retirés, 64 caractères, blancs), bornes des quotas, jeton rendu une fois (empreinte argon2 en base), révocation avec ou sans les appareils, 404, identifiant illisible.",
+ "routes": [
+  "GET /api/v1/rover-apps",
+  "POST /api/v1/rover-apps",
+  "DELETE /api/v1/rover-apps/{id}"
+ ],
+ "json_masques": [
+  "id",
+  "created_at_utc",
+  "last_used_at_utc",
+  "revoked_at_utc"
+ ],
+ "_json_masques": "id : random_token(12) tiré par chaque hub ; jeton (token) masqué par la règle commune ; dates.",
+ "colonnes_masquees": {
+  "rover_apps": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc"
+  },
+  "rover_devices": {
+   "app_id": "aleatoire"
+  }
+ },
+ "_colonnes_masquees": "identifiant tiré au hasard, empreinte argon2 d'un secret tiré au hasard.",
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "liste vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "sans connexion : 401",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "propriétaire : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "sans connexion : 401",
+   "statut": 401,
+   "entetes": {},
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "lecteur : 403 (avant le corps)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "corps": "pas du json"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "corps illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "corps vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "corps": ""
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "nom manquant",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "nom d'un mauvais type",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": 5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "quota hors i32",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "quota_per_min": 3000000000
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "quota réel",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "quota_per_min": 1.5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "nom vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "    "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "nom de contrôles seuls",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "\u0001\u0002"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "quota 0",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "quota_per_min": 0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "quota 601",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "quota_per_min": 601
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "max 0",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "max_devices": 0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "max 10 001",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "max_devices": 10001
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "quota négatif",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "quota_per_min": -5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "application A (défauts)",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "app_a": "/id"
+   },
+   "json": {
+    "name": "Flotte A"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "application B (bornes, contrôles retirés, 64 caractères)",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "capturer": {
+    "app_b": "/id"
+   },
+   "json": {
+    "name": "\u0007 éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "quota_per_min": 600,
+    "max_devices": 10000,
+    "autre": true
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "application C (bornes basses, forme liste)",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "app_c": "/id"
+   },
+   "json": [
+    "Flotte C",
+    1,
+    1
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "application D (null = défaut)",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "app_d": "/id"
+   },
+   "json": {
+    "name": "Flotte D",
+    "quota_per_min": null,
+    "max_devices": null
+   }
+  },
+  {
+   "sql": "INSERT INTO rover_devices (id, name, token_hash, ntrip_user_hash, app_id) SELECT 'dev1', 'engin 1', 'h', 'n1', id FROM rover_apps WHERE name = 'Flotte A';\nINSERT INTO rover_devices (id, name, token_hash, ntrip_user_hash, app_id) SELECT 'dev2', 'engin 2', 'h', 'n2', id FROM rover_apps WHERE name = 'Flotte A';\nINSERT INTO rover_devices (id, name, token_hash, ntrip_user_hash, app_id, revoked_at) SELECT 'dev3', 'engin 3', 'h', 'n3', id, now() FROM rover_apps WHERE name = 'Flotte A';\nINSERT INTO rover_devices (id, name, token_hash, ntrip_user_hash, app_id) SELECT 'dev4', 'engin 4', 'h', 'n4', id FROM rover_apps WHERE name = 'Flotte C';"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "liste (appareils actifs comptés)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "liste par l'opérateur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/${app_a}",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/${app_a}?with_devices=oui",
+   "nom": "requête illisible : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/%FF",
+   "nom": "identifiant en UTF-8 invalide : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/inconnue",
+   "nom": "inconnue : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/a%00b",
+   "nom": "octet nul : 503",
+   "statut": 503,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/${app_a}?with_devices=true",
+   "nom": "révocation avec les appareils",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/${app_a}",
+   "nom": "déjà révoquée : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/${app_c}",
+   "nom": "révocation sans les appareils",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover-apps/${app_d}?with_devices=false&x=1",
+   "nom": "with_devices=false",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover-apps",
+   "nom": "liste finale",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

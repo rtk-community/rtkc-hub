@@ -1,0 +1,30 @@
+h0 départ près de BA : BA
+defaut départ près de BA : BA
+h100 départ près de BA : BA
+h0 lon 2.0519 : BA
+defaut lon 2.0519 : BA
+h100 lon 2.0519 : BB
+h0 lon 2.0551 : BB
+defaut lon 2.0551 : BB
+h100 lon 2.0551 : BB
+h0 lon 2.0600 : BB
+h100 lon 2.0600 : BB
+defaut lon 2.0600 : BB
+127.0.0.1:37060 4 dist_table from (45.000000, 2.000000) (null):0, closest bases BA dist 0.00, BB dist 7862.66
+127.0.0.1:37060 4 Switching virtual source from (null) to BA
+127.0.0.1:37060 4 dist_table from (45.000000, 2.051900) (null):0, closest bases BB dist 3781.94, BA dist 4080.72
+127.0.0.1:37060 4 dist_table from (45.000000, 2.055100) (null):0, closest bases BB dist 3530.33, BA dist 4332.33
+127.0.0.1:37060 4 Switching virtual source from BA to BB
+127.0.0.1:37060 4 dist_table from (45.000000, 2.060000) (null):0, closest bases BB dist 3145.06, BA dist 4717.60
+127.0.0.1:41064 4 dist_table from (45.000000, 2.000000) (null):0, closest bases BA dist 0.00, BB dist 7862.66
+127.0.0.1:41064 4 Switching virtual source from (null) to BA
+127.0.0.1:41064 4 dist_table from (45.000000, 2.051900) (null):0, closest bases BB dist 3781.94, BA dist 4080.72
+127.0.0.1:41064 4 dist_table from (45.000000, 2.055100) (null):0, closest bases BB dist 3530.33, BA dist 4332.33
+127.0.0.1:41064 4 Switching virtual source from BA to BB
+127.0.0.1:41064 4 dist_table from (45.000000, 2.060000) (null):0, closest bases BB dist 3145.06, BA dist 4717.60
+127.0.0.1:50470 4 dist_table from (45.000000, 2.000000) (null):0, closest bases BA dist 0.00, BB dist 7862.66
+127.0.0.1:50470 4 Switching virtual source from (null) to BA
+127.0.0.1:50470 4 dist_table from (45.000000, 2.051900) (null):0, closest bases BB dist 3781.94, BA dist 4080.72
+127.0.0.1:50470 4 Switching virtual source from BA to BB
+127.0.0.1:50470 4 dist_table from (45.000000, 2.055100) (null):0, closest bases BB dist 3530.33, BA dist 4332.33
+127.0.0.1:50470 4 dist_table from (45.000000, 2.060000) (null):0, closest bases BB dist 3145.06, BA dist 4717.60

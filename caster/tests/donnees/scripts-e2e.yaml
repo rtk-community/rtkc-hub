@@ -1,0 +1,31 @@
+# Configuration écrite par scripts/e2e.sh (dépôt principal), variables remplacées par des valeurs d'essai.
+listen:
+  - port: 18101
+    ip: 127.0.0.1
+    no_adm: true
+  - port: 18102
+    ip: 127.0.0.1
+  # Écouteur du frontal public (R12) : ligne PROXY (v1) avec l'adresse du client (patch 0010).
+  - port: 18103
+    ip: 127.0.0.1
+    no_adm: true
+    proxy_protocol: true
+trusted_http_proxy:
+  - 127.0.0.1/32
+host_auth_file: /tmp/e2e/host.auth
+blocklist_file: /tmp/e2e/gen/blocklist
+source_auth_file: /tmp/e2e/gen/source.auth
+sourcetable_file: /tmp/e2e/gen/sourcetable.dat
+access_log: /tmp/e2e/access.log
+log: /tmp/e2e/caster.log
+log_level: INFO
+admin_user: admin
+# VBS : la doublure de vbsd (gnss-sim vbsd) ; fenêtre large pour exercer le 404 (la doublure
+# refuse au-delà de 60 km).
+vbs:
+  - host: 127.0.0.1
+    port: 18104
+    vbs_min_km: 13
+    vbs_max_km: 100
+    hysteresis_m: 500
+    vbs_mountpoint: VBS

@@ -1,0 +1,163 @@
+### cnx 2 (source) / 3 (rover) : taille avec extension '10;x=y'
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 16 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+### cnx 4 (source) / 5 (rover) : taille en majuscules et zéros en tête '0010'
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 16 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+### cnx 6 (source) / 7 (rover) : taille illisible 'zz'
+   source : b'HTTP/1.1 200 OK' puis EOF 
+   rover  : 0 octets [EOF] 
+### cnx 8 (source) / 9 (rover) : CRLF manquant après les données
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 32 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ\xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+### cnx 10 (source) / 11 (rover) : taille énorme 'ffffffff' puis 16 octets
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 16 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+### cnx 12 (source) / 13 (rover) : taille énorme 'ffffffffffffffffff'
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 16 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+### cnx 14 (source) / 15 (rover) : ligne de taille de 600 octets
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 16 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+### cnx 16 (source) / 17 (rover) : fin '0' puis en-têtes de fin
+   source : b'HTTP/1.1 200 OK' puis EOF 
+   rover  : 0 octets [EOF] 
+### cnx 18 (source) / 19 (rover) : taille négative '-10'
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 18 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ\r\n
+
+### cnx 20 (source) / 21 (rover) : taille avec espace '10 '
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 16 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+### cnx 22 (source) / 23 (rover) : LF seuls
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 0 octets [CALME] 
+### cnx 24 (source) / 25 (rover) : trame répartie sur deux morceaux
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 16 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+### cnx 26 (source) / 27 (rover) : morceau de 0x400 octets (plusieurs trames)
+   source : b'HTTP/1.1 200 OK' puis CALME 
+   rover  : 1024 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ\xd3\x00\n
+CQ-4;BIPW^\\xeeZ\xd3\x00\n
+CQ-4;BIPW^\\xeeZ\xd3\x00\n
+CQ-4;BIPW^\\xeeZ\xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+
+127.0.0.1:44012 1 New connection
+127.0.0.1:44012 1 Connection closed (EOF)
+127.0.0.1:44022 2 New connection
+127.0.0.1:44022 2 livesource BASE3 created RUNNING
+127.0.0.1:44028 3 New connection
+127.0.0.1:44028 3 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:44022 2 Connection closed (EOF)
+127.0.0.1:44028 3 dropping due to closed source
+127.0.0.1:44022 2 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:37118 4 New connection
+127.0.0.1:37118 4 livesource BASE3 created RUNNING
+127.0.0.1:37130 5 New connection
+127.0.0.1:37130 5 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:37118 4 Connection closed (EOF)
+127.0.0.1:37130 5 dropping due to closed source
+127.0.0.1:37118 4 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:37142 6 New connection
+127.0.0.1:37142 6 livesource BASE3 created RUNNING
+127.0.0.1:37154 7 New connection
+127.0.0.1:37154 7 subscription done to BASE3
+127.0.0.1:37142 6 failed chunk_len: "zz"
+127.0.0.1:37154 7 dropping due to closed source
+127.0.0.1:37142 6 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:37160 8 New connection
+127.0.0.1:37160 8 livesource BASE3 created RUNNING
+127.0.0.1:37174 9 New connection
+127.0.0.1:37174 9 subscription done to BASE3
+127.0.0.1:37160 8 Wrong chunk trailer 0x58 0x58
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:37160 8 Connection closed (EOF)
+127.0.0.1:37174 9 dropping due to closed source
+127.0.0.1:37160 8 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:37182 10 New connection
+127.0.0.1:37182 10 livesource BASE3 created RUNNING
+127.0.0.1:37184 11 New connection
+127.0.0.1:37184 11 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:37182 10 Connection closed (EOF)
+127.0.0.1:37184 11 dropping due to closed source
+127.0.0.1:37182 10 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:37190 12 New connection
+127.0.0.1:37190 12 livesource BASE3 created RUNNING
+127.0.0.1:37202 13 New connection
+127.0.0.1:37202 13 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:37190 12 Connection closed (EOF)
+127.0.0.1:37202 13 dropping due to closed source
+127.0.0.1:37190 12 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:37208 14 New connection
+127.0.0.1:37208 14 livesource BASE3 created RUNNING
+127.0.0.1:37214 15 New connection
+127.0.0.1:37214 15 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:37208 14 Connection closed (EOF)
+127.0.0.1:37214 15 dropping due to closed source
+127.0.0.1:37208 14 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:34702 16 New connection
+127.0.0.1:34702 16 livesource BASE3 created RUNNING
+127.0.0.1:34706 17 New connection
+127.0.0.1:34706 17 subscription done to BASE3
+127.0.0.1:34702 16 Wrong chunk trailer 0x58 0x2d
+127.0.0.1:34706 17 dropping due to closed source
+127.0.0.1:34702 16 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:34714 18 New connection
+127.0.0.1:34714 18 livesource BASE3 created RUNNING
+127.0.0.1:34722 19 New connection
+127.0.0.1:34722 19 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:34714 18 resending 2 bytes
+127.0.0.1:34714 18 Connection closed (EOF)
+127.0.0.1:34722 19 dropping due to closed source
+127.0.0.1:34714 18 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:34726 20 New connection
+127.0.0.1:34726 20 livesource BASE3 created RUNNING
+127.0.0.1:34742 21 New connection
+127.0.0.1:34742 21 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:34726 20 Connection closed (EOF)
+127.0.0.1:34742 21 dropping due to closed source
+127.0.0.1:34726 20 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:34750 22 New connection
+127.0.0.1:34750 22 livesource BASE3 created RUNNING
+127.0.0.1:34756 23 New connection
+127.0.0.1:34756 23 subscription done to BASE3
+127.0.0.1:34750 22 Connection closed (EOF)
+127.0.0.1:34756 23 dropping due to closed source
+127.0.0.1:34750 22 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:34758 24 New connection
+127.0.0.1:34758 24 livesource BASE3 created RUNNING
+127.0.0.1:34760 25 New connection
+127.0.0.1:34760 25 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:34758 24 Connection closed (EOF)
+127.0.0.1:34760 25 dropping due to closed source
+127.0.0.1:34758 24 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:34768 26 New connection
+127.0.0.1:34768 26 livesource BASE3 created RUNNING
+127.0.0.1:37444 27 New connection
+127.0.0.1:37444 27 subscription done to BASE3
+RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+127.0.0.1:34768 26 Connection closed (EOF)
+127.0.0.1:37444 27 dropping due to closed source
+127.0.0.1:34768 26 Unregistered livesource BASE3 type DIRECT
+Caught SIGTERM signal; exiting.
+Stopping caster

@@ -1,0 +1,162 @@
+{
+ "page": "appareils.html",
+ "maquette": "appareils.html",
+ "telephone": "telephone-appareils.html",
+ "api": {
+  "/api/v1/me": {
+   "username": "Camille",
+   "role": "admin"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "active": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/rover/devices": {
+   "devices": [
+    {
+     "id": "dev000000a81",
+     "name": "Tracteur 7 (GAEC des Bruyères)",
+     "scopes": [
+      "session:read",
+      "files:request",
+      "privacy:erase"
+     ],
+     "app_id": null,
+     "created_at_utc": "2026-11-01T08:00:00Z",
+     "last_used_at_utc": "2026-12-06T09:26:00Z",
+     "revoked_at_utc": null,
+     "open_sessions": 0
+    },
+    {
+     "id": "dev000000e02",
+     "name": "Drone de cartographie",
+     "scopes": [
+      "session:read",
+      "files:request",
+      "privacy:erase"
+     ],
+     "app_id": "app00000ab19",
+     "created_at_utc": "2026-11-02T08:00:00Z",
+     "last_used_at_utc": "2026-12-05T15:00:00Z",
+     "revoked_at_utc": null,
+     "open_sessions": 0
+    },
+    {
+     "id": "dev00000077c",
+     "name": "Ancien rover de démo",
+     "scopes": [
+      "session:read",
+      "files:request",
+      "privacy:erase"
+     ],
+     "app_id": null,
+     "created_at_utc": "2026-09-01T08:00:00Z",
+     "last_used_at_utc": "2026-10-02T08:00:00Z",
+     "revoked_at_utc": "2026-10-03T08:00:00Z",
+     "open_sessions": 0
+    }
+   ]
+  },
+  "/api/v1/rover-apps": {
+   "apps": [
+    {
+     "id": "app00000a3f0",
+     "name": "Coopérative des Sablons",
+     "quota_per_min": 60,
+     "max_devices": 500,
+     "active_devices": 24,
+     "created_at_utc": "2026-10-01T08:00:00Z",
+     "last_used_at_utc": "2026-12-06T09:20:00Z",
+     "revoked_at_utc": null
+    },
+    {
+     "id": "app00000ab19",
+     "name": "Lycée agricole (démo)",
+     "quota_per_min": 60,
+     "max_devices": 500,
+     "active_devices": 8,
+     "created_at_utc": "2026-10-02T08:00:00Z",
+     "last_used_at_utc": "2026-12-05T09:20:00Z",
+     "revoked_at_utc": null
+    }
+   ]
+  },
+  "/api/v1/rover-messages/history": {
+   "enabled": true,
+   "retention_days": 30,
+   "messages": [
+    {
+     "id": 4,
+     "created_at_utc": "2026-12-06T08:00:00.000Z",
+     "created_by": "Camille",
+     "message": "Maintenance du caster dimanche 13 déc. de 06:00 à 06:15.",
+     "severity": "info",
+     "scope": "all",
+     "mountpoints": null,
+     "sent_to": 38,
+     "withdrawn_at_utc": null,
+     "withdrawn_by": null,
+     "withdrawn_to": null
+    }
+   ]
+  },
+  "/api/v1/rover/devices/details": {
+   "devices": [
+    {
+     "id": "dev000000a81",
+     "owner": "J. Morel"
+    },
+    {
+     "id": "dev000000e02",
+     "owner": null
+    },
+    {
+     "id": "dev00000077c",
+     "owner": "Camille"
+    }
+   ]
+  },
+  "/api/v1/rover-apps/details": {
+   "apps": [
+    {
+     "id": "app00000a3f0",
+     "description": "suivi de flotte"
+    },
+    {
+     "id": "app00000ab19",
+     "description": "travaux pratiques"
+    }
+   ]
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "Tractor 7 (GAEC des Bruyères)": "Tracteur 7 (GAEC des Bruyères)",
+  "Mapping drone": "Drone de cartographie",
+  "Old demo rover": "Ancien rover de démo"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main .g > section:nth-of-type(1) > div:first-child > span:nth-child(3)",
+   "critere": "C2",
+   "raison": "en-tête « Appareils reconnus » : la maquette écrit « 38 » pour trois appareils ; la page compte les appareils actifs de GET /api/v1/rover/devices (« 2 ») ; la marge automatique de ce texte, plus court, change",
+   "decision": "décision du propriétaire du 16/12/2026 (D7, docs/maquettes/INVENTAIRE-VIGIE.md) : une incohérence de la maquette se règle par les vraies données, écart listé"
+  }
+ ]
+}

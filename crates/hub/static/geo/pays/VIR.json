@@ -1,0 +1,5 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-64.559,17.752],[-64.592,17.768],[-64.69,17.745],[-64.772,17.793],[-64.888,17.755],[-64.876,17.689],[-64.671,17.717],[-64.559,17.752]]]},"properties":{"id":"VIR-4870","nom":"Sainte-Croix","en":"Saint Croix","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-64.701,18.343],[-64.747,18.374],[-64.786,18.35],[-64.736,18.32],[-64.701,18.343]]]},"properties":{"id":"VIR-4869","nom":"Saint-John","en":"Saint John","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-64.872,18.315],[-64.855,18.34],[-64.929,18.38],[-64.945,18.337],[-64.872,18.315]]]},"properties":{"id":"VIR-4868","nom":"Saint Thomas","en":"Saint Thomas","type":""}}
+]}

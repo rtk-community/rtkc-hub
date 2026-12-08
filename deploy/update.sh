@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Mise à jour du Hub de RTK Community : récupère la dernière version, reconstruit et redémarre.
+# Les données (base, configuration générée du caster, sauvegardes) sont conservées.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# Maintenance déclarée au banc d'endurance (deploy/maintenance.sh) : l'arrêt des services pendant
+# la mise à jour n'est pas un défaut logiciel.
+. deploy/maintenance.sh
+BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"
+verify_storage_overrides() {
+  local effective active override
+  effective=$(docker compose config --environment)
+  active=$(docker compose ps -aq | xargs -r docker inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
+  for override in docker-compose.postgres-storage.yml docker-compose.storage-controller.yml; do
+    if grep -Fq "$override" <<< "$active" || {
+      if [[ "$override" == *postgres* ]]; then
+        [[ -e .postgres-copy-selected || -L .postgres-copy-selected ]] || grep -Eq '^RTKC_PG_SELECTION_DIR=.+$' <<< "$effective"
+      else
+        grep -Eq '^RTKC_STORAGE_LEASE_DIR=.+$' <<< "$effective"
+      fi
+    }; then
+      if ! grep '^COMPOSE_FILE=' <<< "$effective" | cut -d= -f2- | tr ':' '\n' | grep -Eq "(^|/)${override//./\\.}$"; then
+        echo "Mise à jour refusée : $override manque dans COMPOSE_FILE." >&2
+        return 1
+      fi
+    fi
+  done
+}
+verify_storage_overrides
+mkdir -p backups
+# Une seule mise à jour à la fois : le bouton du back-office (minuteur hôte, root) et un lancement
+# à la main pouvaient se croiser (deux « git merge » et deux constructions en même temps).
+if command -v flock >/dev/null 2>&1; then
+  exec 9> backups/.maj.verrou
+  flock -n 9 || { echo "Mise à jour refusée : une autre mise à jour est en cours." >&2; exit 1; }
+fi
+echo "==> Sauvegarde préalable de la base"
+# Écrite sous un nom provisoire, puis vérifiée (fin de pg_dump présente) : une copie tronquée ne
+# garde pas un nom de copie valide, que la sauvegarde chiffrée de la nuit (la plus récente des
+# backups/hub-*.sql.gz) aurait emportée à la place de la base.
+AVANT="backups/hub-avant-maj-$(date +%Y%m%d-%H%M).sql.gz"
+AVANT_REV="$(git rev-parse HEAD)"
+# En cas d'échec après ce point, dire d'où l'on vient : la version et la copie de la base d'avant.
+fin() {
+  local code=$?
+  rm -f "$AVANT.tmp"
+  if [ "$code" -ne 0 ] && [ -s "$AVANT" ]; then
+    echo "ÉCHEC de la mise à jour (code $code). Version d'avant : $AVANT_REV ; base d'avant : $AVANT." >&2
+    echo "Les conteneurs déjà en service ne sont remplacés qu'à l'étape « Construction et redémarrage »." >&2
+  fi
+  maintenance_fin "$code"
+}
+trap fin EXIT
+maintenance_debut "mise à jour du hub (update.sh)"
+(
+  umask 077
+  docker compose exec -T db pg_dump -U hub -d hub --no-owner | gzip -9 > "$AVANT.tmp"
+  gunzip -c "$AVANT.tmp" | tail -n 5 | grep -q 'PostgreSQL database dump complete' \
+    || { echo "Mise à jour refusée : copie préalable de la base incomplète, rien n'a été changé." >&2; exit 1; }
+  mv "$AVANT.tmp" "$AVANT"
+)
+echo "==> Récupération de $BRANCH"
+# Sous sudo, git tourne au nom de l'utilisateur qui a cloné : c'est lui qui a la clé SSH du dépôt.
+if [ -n "${SUDO_USER:-}" ] && [ "$(stat -c %U .git)" = "$SUDO_USER" ]; then
+  sudo -u "$SUDO_USER" git fetch origin "$BRANCH"
+  sudo -u "$SUDO_USER" git merge --ff-only "origin/$BRANCH"
+else
+  git fetch origin "$BRANCH"
+  git merge --ff-only "origin/$BRANCH"
+fi
+# Nouveautés d'installation appliquées à chaud (idempotent) : agent serveur et minuteur hôte.
+gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
+if ! grep -q '^HOST_AGENT_TOKEN=.' .env; then sed -i '/^HOST_AGENT_TOKEN=/d' .env; echo "HOST_AGENT_TOKEN=$(gen 40)" >> .env; fi
+# Compte de service des services internes sur le caster C23 (rover.auth) : tiré une fois.
+if ! grep -q '^NTRIP_SERVICE_PASSWORD=.' .env; then sed -i '/^NTRIP_SERVICE_PASSWORD=/d' .env; echo "NTRIP_SERVICE_PASSWORD=$(gen 32)" >> .env; fi
+DOCKER_GID="$(getent group docker | cut -d: -f3 || true)"
+if [ -n "$DOCKER_GID" ]; then
+  grep -q '^DOCKER_GID=' .env && sed -i "s/^DOCKER_GID=.*/DOCKER_GID=$DOCKER_GID/" .env || echo "DOCKER_GID=$DOCKER_GID" >> .env
+fi
+mkdir -p data/host && chown 10001 data/host
+# Pairs WireGuard écrits par le back-office (utilisateur 10001), appliqués par l'hôte.
+mkdir -p data/wireguard && chown -R 10001 data/wireguard
+# Archive RTCM des bases (gnss-qc) et RINEX produits (back-office), utilisateur 10001.
+mkdir -p data/archive && chown 10001 data/archive
+# AC et certificat HTTPS de l'API des stations (écrits par le back-office, utilisateur 10001).
+mkdir -p data/tls && chown 10001 data/tls && chmod 755 data/tls
+# Levés absolus : enregistrements et produits IGS (service ppp, utilisateur 10001).
+mkdir -p data/surveys && chown 10001 data/surveys
+# Versions de la Station et clé de signature (back-office, utilisateur 10001, contrat 17).
+mkdir -p data/updates && chown 10001 data/updates && chmod 700 data/updates
+# Réglages du caster écrits par le hub (ports d'écoute, Réseau › Réglages du caster) : dossier
+# data/caster-conf à l'utilisateur 10001, copie de caster.yaml posée si absente, jamais écrasée.
+deploy/caster/preparer-conf.sh
+# Firmwares Decipede déposés par l'opérateur (lecture seule pour le back-office, contrat 16).
+mkdir -p data/decipede/firmware
+# ANTEX de l'IGS (antennes satellites et récepteurs) : indispensable au PPP et au levé absolu.
+# Les calibrations individuelles (NGS…) se déposent à côté, en *.atx.
+mkdir -p data/antex
+if [ ! -s data/antex/igs20.atx ]; then
+  curl -fsSL --retry 3 -o data/antex/igs20.atx.part https://files.igs.org/pub/station/general/igs20.atx \
+    && mv data/antex/igs20.atx.part data/antex/igs20.atx \
+    || echo "igs20.atx non téléchargé : le déposer à la main dans data/antex/"
+fi
+# Sécurité par défaut (audit extérieur F-03) : l'administration et 8443 ne sont plus publiés sur
+# toutes les interfaces, mais sur l'adresse locale de la machine. Une installation qui n'avait
+# pas encore cette variable la reçoit ici, pour rester joignable du réseau local après la mise
+# à jour (docs/exploitation/securite-par-defaut.md).
+if ! grep -q '^HUB_LAN_ADDR=.' .env; then
+  LAN_ADDR="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)"
+  if [ -n "$LAN_ADDR" ]; then
+    sed -i '/^HUB_LAN_ADDR=/d' .env; echo "HUB_LAN_ADDR=$LAN_ADDR" >> .env
+    echo "==> administration publiée sur $LAN_ADDR seulement (HUB_LAN_ADDR)"
+  else
+    echo "!! adresse locale introuvable : régler HUB_LAN_ADDR dans .env, sinon l'administration n'est joignable que depuis la machine" >&2
+  fi
+fi
+if grep -q '^WG_ENABLE=1' .env && ! grep -q '^HUB_TLS_PUBLISH_TUNNEL=.' .env; then
+  WG_NET="$(grep -E '^WG_SUBNET=' .env | tail -1 | cut -d= -f2-)"
+  echo "HUB_TLS_PUBLISH_TUNNEL=${WG_NET:-10.88.0}.1" >> .env
+  if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
+    install -d /etc/systemd/system/docker.service.d
+    printf '[Unit]\n# Hub de RTK Community : 8443 est publié sur l adresse du tunnel WireGuard.\nAfter=wg-quick@wghub.service\nWants=wg-quick@wghub.service\n' \
+      > /etc/systemd/system/docker.service.d/rtkc-wireguard.conf
+    systemctl daemon-reload || true
+  fi
+fi
+if ! grep -q '^HUB_TLS_SANS=' .env; then
+  LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  echo "HUB_TLS_SANS=127.0.0.1,10.88.0.1${LAN_IP:+,$LAN_IP}" >> .env
+fi
+if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
+  # Unités sous leur nom rtkc (rtkc-hub-*) : les anciennes unités du même rôle sont retirées au
+  # passage, copie publiée comprise (deploy/host/unites.sh) ; Alias= de l'ancien nom dans le dépôt.
+  # Sauvegarde chiffrée (jalon 10) : inactive tant que data/backup/recipients.txt n'existe pas.
+  . deploy/host/unites.sh
+  for u in host backup; do
+    sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$PWD|" "deploy/host/rtkc-hub-$u.service" \
+      | rtkc_poser_unite "rtkc-hub-$u.service"
+    rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
+  done
+  mkdir -p data/backup && chmod 700 data/backup
+  systemctl daemon-reload && systemctl enable rtkc-hub-host.service rtkc-hub-backup.service >/dev/null 2>&1 || true
+  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer >/dev/null 2>&1 || true
+fi
+verify_storage_overrides
+echo "==> Construction et redémarrage"
+DOCKER_BUILDKIT=1 docker compose build
+docker compose up -d --remove-orphans
+docker image prune -f >/dev/null
+docker compose ps

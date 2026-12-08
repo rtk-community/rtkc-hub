@@ -1,0 +1,343 @@
+### rtcm sans source
+>>> GET /adm/api/v1/rtcm?user=admin&password=adminpw-banc HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 3\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{ }
+
+### net sans compte
+>>> GET /adm/api/v1/net HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+WWW-Authenticate: Basic realm="/adm"\r\n
+\r\n
+
+
+### metrics sans compte
+>>> GET /adm/api/v1/metrics HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+WWW-Authenticate: Basic realm="/adm"\r\n
+\r\n
+
+
+### net, compte en Basic
+>>> GET /adm/api/v1/net HTTP/1.1\r\n
+>>> Authorization: Basic YWRtaW46YWRtaW5wdy1iYW5j\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### net, compte en Basic faux
+>>> GET /adm/api/v1/net HTTP/1.1\r\n
+>>> Authorization: Basic YWRtaW46ZmF1eA==\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+WWW-Authenticate: Basic realm="/adm"\r\n
+\r\n
+
+
+### /api/v1/net sans /adm
+>>> GET /api/v1/net?user=admin&password=adminpw-banc HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### net en POST (corps)
+>>> POST /adm/api/v1/net HTTP/1.1\r\n
+>>> Content-Type: application/x-www-form-urlencoded\r\n
+>>> Content-Length: 32\r\n
+>>> \r\n
+>>> user=admin&password=adminpw-banc
+<<< [EOF]
+HTTP/1.1 405 Method Not Allowed\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### reload mauvais mot de passe
+>>> POST /adm/api/v1/reload HTTP/1.1\r\n
+>>> Content-Type: application/x-www-form-urlencoded\r\n
+>>> Content-Length: 29\r\n
+>>> \r\n
+>>> user=admin&password=faux&x=12
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### reload compte dans l'URL
+>>> POST /adm/api/v1/reload?user=admin&password=adminpw-banc HTTP/1.1\r\n
+>>> Content-Length: 0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### reload compte en Basic
+>>> POST /adm/api/v1/reload HTTP/1.1\r\n
+>>> Authorization: Basic YWRtaW46YWRtaW5wdy1iYW5j\r\n
+>>> Content-Length: 0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### drop id inconnu
+>>> POST /adm/api/v1/drop HTTP/1.1\r\n
+>>> Content-Type: application/x-www-form-urlencoded\r\n
+>>> Content-Length: 39\r\n
+>>> \r\n
+>>> user=admin&password=adminpw-banc&id=999
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:55 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 14\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{"result": 0}\n
+
+
+### drop id non numérique
+>>> POST /adm/api/v1/drop HTTP/1.1\r\n
+>>> Content-Type: application/x-www-form-urlencoded\r\n
+>>> Content-Length: 39\r\n
+>>> \r\n
+>>> user=admin&password=adminpw-banc&id=abc
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:56 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 14\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{"result": 0}\n
+
+
+### drop sans id
+>>> POST /adm/api/v1/drop HTTP/1.1\r\n
+>>> Content-Type: application/x-www-form-urlencoded\r\n
+>>> Content-Length: 32\r\n
+>>> \r\n
+>>> user=admin&password=adminpw-banc
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:57 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 14\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{"result": 0}\n
+
+
+### drop en GET
+>>> GET /adm/api/v1/drop?user=admin&password=adminpw-banc&id=1 HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 405 Method Not Allowed\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:58 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### sourcetables en POST
+>>> POST /adm/api/v1/sourcetables HTTP/1.1\r\n
+>>> Content-Type: application/x-www-form-urlencoded\r\n
+>>> Content-Length: 32\r\n
+>>> \r\n
+>>> user=admin&password=adminpw-banc
+<<< [EOF]
+HTTP/1.1 405 Method Not Allowed\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:58 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### mot de passe encodé %
+>>> GET /adm/api/v1/rtcm?user=admin&password=adminpw%%2Dbanc HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:58 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### mot de passe +
+>>> GET /adm/api/v1/rtcm?user=admin&password=adminpw+banc HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:58 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### /adm/ racine
+>>> GET /adm/ HTTP/1.1\r\n
+>>> Authorization: Basic YWRtaW46YWRtaW5wdy1iYW5j\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:58 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### /adm/api/v1/ vide
+>>> GET /adm/api/v1/?user=admin&password=adminpw-banc HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:58 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### mem
+>>> GET /adm/api/v1/mem?user=admin&password=adminpw-banc HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:58 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 36\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{"err": "no malloc stats available"}
+
+### keep-alive api
+>>> GET /adm/api/v1/rtcm?user=admin&password=adminpw-banc HTTP/1.1\r\n
+>>> Connection: keep-alive\r\n
+>>> \r\n
+>>> GET /adm/api/v1/rtcm?user=admin&password=adminpw-banc HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:21:58 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 3\r\n
+Content-Type: application/json\r\n
+Connection: keep-alive\r\n
+\r\n
+{ }
+
+2026-11-27 21:21:55.341 127.0.0.1:34466 2 GET /adm/api/v1/rtcm HTTP/1.1
+2026-11-27 21:21:55.341 127.0.0.1:34470 3 GET /adm/api/v1/net HTTP/1.1
+2026-11-27 21:21:55.341 127.0.0.1:34482 4 GET /adm/api/v1/metrics HTTP/1.1
+2026-11-27 21:21:55.342 127.0.0.1:34496 5 GET /adm/api/v1/net HTTP/1.1
+2026-11-27 21:21:55.342 127.0.0.1:34500 6 GET /adm/api/v1/net HTTP/1.1
+2026-11-27 21:21:55.342 127.0.0.1:34516 7 GET /api/v1/net HTTP/1.1
+2026-11-27 21:21:55.342 127.0.0.1:34526 8 POST /adm/api/v1/net HTTP/1.1
+2026-11-27 21:21:55.342 127.0.0.1:34536 9 POST /adm/api/v1/reload HTTP/1.1
+2026-11-27 21:21:55.342 127.0.0.1:34550 10 POST /adm/api/v1/reload HTTP/1.1
+2026-11-27 21:21:55.342 127.0.0.1:34556 11 POST /adm/api/v1/reload HTTP/1.1
+2026-11-27 21:21:55.342 127.0.0.1:34568 12 POST /adm/api/v1/drop HTTP/1.1
+2026-11-27 21:21:56.344 127.0.0.1:34580 13 POST /adm/api/v1/drop HTTP/1.1
+2026-11-27 21:21:57.346 127.0.0.1:34592 14 POST /adm/api/v1/drop HTTP/1.1
+2026-11-27 21:21:58.347 127.0.0.1:34602 15 GET /adm/api/v1/drop HTTP/1.1
+2026-11-27 21:21:58.347 127.0.0.1:34612 16 POST /adm/api/v1/sourcetables HTTP/1.1
+2026-11-27 21:21:58.347 127.0.0.1:34614 17 GET /adm/api/v1/rtcm HTTP/1.1
+2026-11-27 21:21:58.347 127.0.0.1:34616 18 GET /adm/api/v1/rtcm HTTP/1.1
+2026-11-27 21:21:58.347 127.0.0.1:34622 19 GET /adm/ HTTP/1.1
+2026-11-27 21:21:58.348 127.0.0.1:34638 20 GET /adm/api/v1/ HTTP/1.1
+2026-11-27 21:21:58.348 127.0.0.1:34652 21 GET /adm/api/v1/mem HTTP/1.1
+2026-11-27 21:21:58.348 127.0.0.1:34668 22 GET /adm/api/v1/rtcm HTTP/1.1
+
+Reloading sourcetable.dat
+Reloading host.auth and source.auth
+Reloading blocklist
+Opening listener 127.0.0.1:25600
+Opening listener 127.0.0.1:25601
+Caught SIGTERM signal; exiting.
+Stopping caster
+Closing listener 127.0.0.1:25600
+Closing listener 127.0.0.1:25601

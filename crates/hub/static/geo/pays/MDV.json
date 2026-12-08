@@ -1,0 +1,23 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.098,-0.6],[73.095,-0.605],[73.111,-0.641],[73.112,-0.617],[73.098,-0.6]]]},"properties":{"id":"MV-01","nom":"Addu","en":"Addu Atoll","type":"City"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.435,-0.284],[73.435,-0.294],[73.443,-0.293],[73.435,-0.284]]]},"properties":{"id":"MV-29","nom":"Atoll de Gnaviyani","en":"Gnaviyani Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.095,0.228],[73.099,0.216],[73.104,0.22],[73.095,0.228]]]},"properties":{"id":"MV-28","nom":"Gaafu Dhaalu","en":"Gaafu Dhaalu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.513,0.388],[73.507,0.388],[73.509,0.381],[73.513,0.388]]]},"properties":{"id":"MV-27","nom":"Gaafu Alif","en":"Gaafu Alif Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[72.928,3.552],[72.92,3.552],[72.912,3.542],[72.928,3.552]]]},"properties":{"id":"MV-00","nom":"Alif Dhaal","en":"Alif Dhaal Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.477,3.942],[73.469,3.937],[73.47,3.935],[73.477,3.942]]]},"properties":{"id":"MV-26","nom":"Kaafu","en":"Kaafu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[72.957,4.438],[72.943,4.432],[72.956,4.422],[72.957,4.438]]]},"properties":{"id":"MV-02","nom":"Alif Alif","en":"Alif Alif Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[72.979,4.895],[72.973,4.894],[72.97,4.89],[72.97,4.881],[72.979,4.895]]]},"properties":{"id":"MV-20","nom":"Baa","en":"Baa Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.63,5.419],[73.628,5.413],[73.632,5.386],[73.637,5.403],[73.63,5.419]]]},"properties":{"id":"MV-03","nom":"Atoll Faadhippolhu","en":"Lhaviyani Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[72.932,5.969],[72.926,5.963],[72.93,5.957],[72.932,5.969]]]},"properties":{"id":"MV-13","nom":"Raa","en":"Raa Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.242,6.24],[73.236,6.232],[73.244,6.232],[73.242,6.24]]]},"properties":{"id":"MV-24","nom":"Shaviyani","en":"Shaviyani Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.553,1.932],[73.55,1.925],[73.541,1.892],[73.546,1.902],[73.549,1.911],[73.553,1.932]]]},"properties":{"id":"MV-05","nom":"Atoll Hadhdhunmathi","en":"Laamu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.354,2.437],[73.354,2.429],[73.363,2.385],[73.366,2.412],[73.354,2.437]]]},"properties":{"id":"MV-08","nom":"Atoll Kolhumadulu","en":"Thaa Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.022,2.742],[73.028,2.738],[73.032,2.745],[73.022,2.742]]]},"properties":{"id":"MV-17","nom":"Atoll Nilandhe Sud","en":"Dhaalu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.399,2.786],[73.394,2.784],[73.392,2.781],[73.391,2.775],[73.399,2.786]]]},"properties":{"id":"MV-12","nom":"Atoll Mulaku","en":"Meemu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[72.978,3.11],[72.975,3.104],[72.982,3.105],[72.978,3.11]]]},"properties":{"id":"MV-14","nom":"Atoll Nilandhe Nord","en":"Faafu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.748,3.451],[73.749,3.448],[73.753,3.446],[73.748,3.451]]]},"properties":{"id":"MV-04","nom":"Vaavu","en":"Vaavu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.546,4.243],[73.512,4.186],[73.538,4.183],[73.546,4.243]]]},"properties":{"id":"MV-12","nom":"Malé","en":"Malé","type":"Capital"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.393,5.738],[73.383,5.722],[73.381,5.715],[73.393,5.738]]]},"properties":{"id":"MV-25","nom":"Noonu","en":"Noonu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.16,6.787],[73.136,6.741],[73.145,6.736],[73.167,6.78],[73.16,6.787]]]},"properties":{"id":"MV-23","nom":"Haa Dhaalu","en":"Haa Dhaalu Atoll","type":"Atoll"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[73.214,6.919],[73.205,6.912],[73.201,6.893],[73.209,6.891],[73.214,6.919]]]},"properties":{"id":"MV-07","nom":"Haa Alifu","en":"Haa Alif Atoll","type":"Atoll"}}
+]}

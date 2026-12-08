@@ -1,0 +1,589 @@
+{
+ "description": "Sourcetable d'un caster SSR (api/engine.rs : ssr_sourcetable, str_category ; ntrip : fetch_sourcetable, read_head, read_sourcetable_body, parse_str_line) contre des faux casters locaux communs aux deux hubs (banc.py : FauxSourcetable) : NTRIP 2 par blocs (extension, marqueur de fin), longueur annoncée (courte, fausse, trop grande), NTRIP 1, ICY, fin de flux, statuts 401/404/409/500 et statuts mal formés, refus NTRIP 1, réponse inconnue, connexion fermée ou refusée, délais (en-têtes 15 s, délai global 30 s), lignes trop longues, blocs invalides ou courts, UTF-8 invalide, TLS avec l'AC du banc ; requête envoyée renvoyée par le faux caster (comparée) ; droits et corps mal formés.",
+ "routes": [
+  "POST /api/v1/ssr/sourcetable"
+ ],
+ "sourcetable": true,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "sans jeton",
+   "statut": 401,
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_v2}}",
+   "entetes": {
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_v2}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "sans host",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"port\": 2101}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "host vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"  \"}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "host avec barre",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"http://x\"}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "host avec espace",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"a b\"}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "port nul",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": 0}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "port trop grand",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": 65536}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "port négatif TLS",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": -1, \"tls\": true}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "tls null",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"tls\": null}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "host caractère de contrôle",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\\u0007\", \"port\": ${PORT_ST_v2}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "NTRIP 2 par blocs",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_v2}, \"username\": \"u\", \"password\": \"p\", \"source_id\": 3}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "longueur annoncée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_longueur}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "NTRIP 1",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_v1}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "ICY",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_icy}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "fin de flux sans marqueur (longueur illisible)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_eof}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "corps vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_vide}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "en-têtes en majuscules",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_entetes_casse}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "longueur plus courte que reçue",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_longueur_courte}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "marqueur de fin dans un bloc",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_marqueur}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "UTF-8 invalide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_latin1}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "401",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_r401}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "mauvais mot de passe",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_mdp}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "404",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_r404}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "409",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_r409}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "500",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_r500}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "point de montage pris",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_pris}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "réponse inconnue",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_bizarre}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "connexion fermée",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_ferme}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "statut avec signe",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_statut_plus}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "statut avec accent",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_statut_accent}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "bloc invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_bloc_invalide}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "bloc tronqué",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_bloc_court}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "ligne de taille trop longue",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_bloc_long}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "sourcetable trop grande",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_trop_grand}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "ligne d'en-tête trop longue",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_ligne_longue}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "connexion refusée",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_FERME}}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "connexion refusée (TLS)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_FERME}, \"tls\": true}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "TLS avec l'AC du banc",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_tls}, \"tls\": true}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "caster muet (en-têtes, 15 s)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_muet}}",
+   "delai": 40
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "caster lent (délai global, 30 s)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_lent}}",
+   "delai": 45
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "caster muet en TLS (négociation, 10 s)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"host\": \"127.0.0.1\", \"port\": ${PORT_ST_muet}, \"tls\": true}",
+   "delai": 30
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "champ inconnu et liste",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "[\"127.0.0.1\"]"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sourcetable",
+   "nom": "pas du JSON",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "x"
+  }
+ ]
+}

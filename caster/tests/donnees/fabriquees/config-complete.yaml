@@ -1,0 +1,41 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+# Deux écoutes, un proxy filtré, un filtre RTCM, tous les fichiers nommés ;
+# deux clés que ce caster ne lit pas encore (node, syncer_auth) : deux avertissements.
+listen:
+  - ip: 127.0.0.1
+    port: 2190
+  - ip: "::1"
+    port: 2190
+    queue_size: 64
+
+proxy:
+  - host: amont.invalid
+    port: 2101
+    table_refresh_delay: 120
+    filter_file: filtre-identifiants.json
+
+sourcetable_file: table-complete.dat
+source_auth_file: comptes-sources.auth
+host_auth_file: comptes-hotes.auth
+blocklist_file: blocage-tabulations.txt
+admin_user: gestion
+
+trusted_http_proxy: [ 127.0.0.1 ]
+trusted_http_ip_header: "X-Real-IP"
+http_content_length_max: 250
+ntripcli_default_read_timeout: 7
+ntripcli_default_write_timeout: 9
+log_level: DEBUG
+
+rtcm_filter:
+  - apply: PROCHE
+    pass: 1005,1006,1033,1230
+    convert:
+      - types: 1077,1087,1097
+        conversion: msm7_4
+
+node:
+  - host: pair.invalid
+    port: 2101
+    authorization: jeton-factice-essai-pair
+syncer_auth: jeton-factice-essai-synchro

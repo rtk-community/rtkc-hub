@@ -1,0 +1,4 @@
+# Configuration volontairement invalide (scénario de rechargement).
+listen:
+  - port:		pas-un-nombre
+champ_inconnu:		1

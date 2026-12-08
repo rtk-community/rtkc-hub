@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RTK Community
+//
+// API d'administration en Protobuf du caster (docs/contrats/admin-protobuf.md ;
+// docs/extensions/modules-externes.md § 3). Pas du gRPC : un seul échange HTTP/1.1 par appel,
+// `POST /adm/api/pb/v1`, `Content-Type: application/x-protobuf`, corps = un `Requete`, réponse
+// 200 = un `Reponse`. Tout changement incompatible de ce fichier change de version (paquet et
+// chemin).
+//
+// Fichiers C produits par `make protobuf` (protoc-c 1.4.1) dans src/api/genere/, versionnés.
+
+syntax = "proto3";
+
+package caster.adminpb.v1;
+
+// Une seule opération par appel.
+message Requete {
+  oneof operation {
+    LireEtat lire_etat = 1;
+    Quarantaine quarantaine = 2;
+    ArretUrgence arret_urgence = 3;
+    AppliquerRevision appliquer_revision = 4;
+  }
+}
+
+// État présent : révision, quarantaines, arrêts d'urgence, journal des révisions.
+message LireEtat {}
+
+// Quarantaine d'une base : la source de ce point de montage est coupée et refusée tant que la
+// quarantaine dure. `active` faux : quarantaine levée.
+message Quarantaine {
+  string montage = 1;
+  bool active = 2;
+}
+
+// Arrêt d'urgence du flux d'une base : la source reste branchée, mais le flux n'est plus servi aux
+// rovers (coupés, ou envoyés vers une autre base en NEAR). `active` faux : arrêt levé.
+message ArretUrgence {
+  string montage = 1;
+  bool active = 2;
+}
+
+// Relit la configuration (comme SIGHUP) si la révision actuelle est `revision_attendue` **et**
+// si le caster est toujours dans le démarrage `demarrage_attendu` (contrôle optimiste : refusé
+// si l'une ou l'autre a changé entre-temps ; la révision repart de 0 à chaque démarrage, le
+// couple des deux est unique).
+//
+// `revision_hub` (0 ou absent : comme avant) : numéro de la révision complète que le hub vient
+// d'écrire sur le disque (caster.yaml et les fichiers qu'il nomme). Le caster contrôle d'abord
+// tous ces fichiers sans rien changer ; un seul en défaut : rien n'est appliqué
+// (STATUT_REVISION_INCOHERENTE). Sinon il recharge et adopte ce numéro. Numéro de 1 à
+// 2^53 - 1 : au-delà, la requête est refusée dès sa lecture (400), rien n'est changé.
+message AppliquerRevision {
+  uint64 revision_attendue = 1;
+  uint64 demarrage_attendu = 2;
+  uint64 revision_hub = 3;
+}
+
+enum Statut {
+  STATUT_INCONNU = 0;
+  STATUT_OK = 1;                 // fait
+  STATUT_DEJA_FAIT = 2;          // l'état était déjà celui demandé : rien changé, aucun événement
+  STATUT_REVISION_PERIMEE = 3;   // appliquer_revision : la révision actuelle n'est pas l'attendue
+  STATUT_RECHARGEMENT_REFUSE = 4; // appliquer_revision : caster.yaml illisible, tout gardé
+  STATUT_PLEIN = 5;              // borne de la liste atteinte : rien changé
+  STATUT_ETAT_NON_ECRIT = 6;     // fichier d'état impossible à écrire, ou mémoire : rien changé
+  STATUT_MONTAGE_VIRTUEL = 7;    // point de montage virtuel (NEAR, VBS) : sans source, refusé
+  STATUT_REVISION_INCOHERENTE = 8; // appliquer_revision avec revision_hub : révision du hub non adoptée (fichiers_refuses)
+}
+
+enum Origine {
+  ORIGINE_INCONNUE = 0;
+  ORIGINE_SIGNAL = 1;  // SIGHUP
+  ORIGINE_API = 2;     // appliquer_revision
+  ORIGINE_API_JSON = 3; // POST /adm/api/v1/reload de l'API JSON (admin-api.md § 2.4)
+}
+
+enum Resultat {
+  RESULTAT_INCONNU = 0;
+  RESULTAT_COMPLET = 1;  // rechargement accepté, tous les fichiers relus
+  RESULTAT_PARTIEL = 2;  // accepté, des fichiers en erreur gardés tels qu'avant
+  RESULTAT_REFUSE = 3;   // caster.yaml illisible ou mémoire : tout gardé, révision inchangée
+}
+
+// Un rechargement (accepté ou refusé) depuis le démarrage. Aucun secret : ni mot de passe, ni
+// empreinte, ni jeton, ni contenu de fichier.
+message EntreeRevision {
+  uint64 revision = 1;            // révision après ce rechargement
+  int64 heure_ms = 2;             // heure UTC, millisecondes depuis 1970
+  Origine origine = 3;
+  Resultat resultat = 4;
+  uint32 montages_ajoutes = 5;
+  uint32 montages_retires = 6;
+  repeated string fichiers_gardes = 7; // sourcetable, source.auth, host.auth, blocklist, rover_auth, certificat_tls, wasm_regle, wasm_filtre
+  uint64 revision_hub = 8;        // révision du hub en vigueur après ce rechargement (0 : aucune)
+}
+
+message Etat {
+  uint64 revision = 1;
+  repeated string quarantaines = 2;      // rangées par nom (ordre des octets)
+  repeated string arrets_urgence = 3;    // idem
+  repeated EntreeRevision journal = 4;   // du plus ancien au plus récent, 64 au plus
+  uint64 revision_hub = 5;               // révision du hub en vigueur (0 : aucune)
+  bool modifie_localement = 6;           // rechargé hors du hub depuis cette révision
+}
+
+message Reponse {
+  Statut statut = 1;
+  uint64 revision = 2;       // révision actuelle, après l'opération
+  Etat etat = 3;             // lire_etat seulement
+  uint32 rovers_coupes = 4;  // quarantaine, arret_urgence : rovers coupés par l'opération
+  Resultat resultat = 5;     // appliquer_revision fait
+  uint64 demarrage = 6;      // identifiant de ce démarrage du caster (hasard, jamais 0)
+  uint64 revision_hub = 7;   // révision du hub en vigueur, après l'opération (0 : aucune)
+  // appliquer_revision, STATUT_REVISION_INCOHERENTE : fichiers en défaut (noms de
+  // fichiers_gardes, plus caster.yaml).
+  repeated string fichiers_refuses = 8;
+}

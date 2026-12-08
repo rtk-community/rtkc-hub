@@ -1,0 +1,15 @@
+[package]
+name = "gnss-vrs"
+description = "Station de référence virtuelle : champ d'erreurs, observations, service au contrat du caster"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gnss-codec = { path = "../gnss-codec" }
+gnss-engine = { path = "../gnss-engine" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+rtcm-rs = "0.11"

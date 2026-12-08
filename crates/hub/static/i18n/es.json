@@ -1,0 +1,20 @@
+{
+"le serveur Ntrip de Centipède RTK": "el servidor Ntrip de Centipède RTK",
+"Nom d’utilisateur": "Nombre de usuario",
+"Mot de passe": "Contraseña",
+"Code de double authentification (ou code de secours)": "Código de doble autenticación (o código de respaldo)",
+"Se connecter": "Iniciar sesión",
+"Mot de passe oublié ?": "¿Ha olvidado la contraseña?",
+"Un mot de passe est gardé sous une forme qu’on ne peut pas relire : on ne le retrouve pas, on le": "Una contraseña se guarda de una forma que no se puede volver a leer: no se recupera, se",
+"remplace": "sustituye",
+"Sur la machine du hub": "En la máquina del hub",
+"(toujours possible) :": "(siempre posible):",
+"dans le dossier du hub. La commande demande le nouveau mot de passe, ou en génère un et l’affiche une fois ; toutes les sessions du compte sont déconnectées.": "en la carpeta del hub. El comando pide la nueva contraseña, o genera una y la muestra una sola vez; todas las sesiones de la cuenta se cierran.",
+"Par courriel": "Por correo electrónico",
+": un lien valable 30 minutes, à usage unique, envoyé à l’adresse enregistrée sur le compte.": ": un enlace válido durante 30 minutos, de un solo uso, enviado a la dirección registrada en la cuenta.",
+"Identifiant ou adresse de courriel": "Identificador o dirección de correo electrónico",
+"Envoyer le lien": "Enviar el enlace",
+"Le courriel n’est pas réglé sur ce hub : seule la voie de la machine est possible.": "El correo electrónico no está configurado en este hub: solo es posible la vía de la máquina.",
+"Indiquez l’identifiant ou l’adresse du compte.": "Indique el identificador o la dirección de la cuenta.",
+"Langue": "Idioma"
+}

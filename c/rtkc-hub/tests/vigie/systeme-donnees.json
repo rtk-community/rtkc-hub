@@ -1,0 +1,409 @@
+{
+ "page": "systeme-donnees.html",
+ "maquette": "systeme-donnees.html",
+ "telephone": "telephone-systeme-donnees.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/bases-settings": {
+   "journal": false,
+   "notify_owner": false,
+   "setting_unreadable": false
+  },
+  "/api/v1/collectes": {
+   "collectes": [
+    {
+     "detail": "Garde les courbes et les chiffres au-delà des dernières 24 heures : disponibilité, rovers, signal, charge du serveur. Sans eux, les statistiques montrent seulement les dernières 24 heures.",
+     "enabled": false,
+     "name": "historiques",
+     "personal": false,
+     "retention_days": 182,
+     "since": null,
+     "title": "Historiques"
+    }
+   ]
+  },
+  "/api/v1/conservation": {
+   "days": 182,
+   "default_days": 182,
+   "identifiers_days": 182,
+   "long_days": 120,
+   "max_days": 182,
+   "open_alerts_days": 182,
+   "open_alerts_floor_days": 30,
+   "origin": "defaut",
+   "recommended_days": 182,
+   "series_days": 30,
+   "series_purged": true,
+   "setting_unreadable": false,
+   "startup_retention_capped": false,
+   "startup_retention_days": 30
+  },
+  "/api/v1/vbs/journal/settings": {
+   "conf_file": {
+    "kept_days": null,
+    "present": false
+   },
+   "conf_file_reason": "journal.conf absent : le conteneur de vbsd ne garde pas son journal (désactivé)",
+   "conf_in_sync": true,
+   "days": 7,
+   "default_days": 0,
+   "enabled": false,
+   "journal": null,
+   "journal_reason": "dossier du journal de vbsd illisible ici (No such file or directory) : volume non monté dans le back-office ou VBS absent",
+   "kept_days": 0,
+   "max_days": 182,
+   "origin": "defaut",
+   "privacy_reminder": "Le journal de vbsd contient la position des rovers : s'il est activé, l'indiquer dans la politique de confidentialité de l'installation.",
+   "proposed_days": 7,
+   "purge_interval_s": 30,
+   "setting_unreadable": false
+  },
+  "/api/v1/stats/corrections-age/settings": {
+   "default_enabled": false,
+   "enabled": false,
+   "hours_kept": 0,
+   "origin": "defaut",
+   "retention_days": 182,
+   "setting_unreadable": false
+  },
+  "/api/v1/rover-messages/settings": {
+   "default_enabled": false,
+   "enabled": false,
+   "origin": "defaut",
+   "retention_days": 182,
+   "setting_unreadable": false
+  },
+  "/api/v1/rovers/motion/settings": {
+   "default_enabled": false,
+   "enabled": false,
+   "kept_days": 0,
+   "origin": "defaut",
+   "setting_unreadable": false
+  },
+  "/api/v1/rovers/agl/settings": {
+   "cache_tiles_max": 16,
+   "credit": "SRTM data courtesy of the U.S. Geological Survey ; Europe : produced using Copernicus data and information funded by the European Union - EU-DEM layers ; Terrain Tiles : Mapzen, AWS Open Data",
+   "default_enabled": false,
+   "dir": null,
+   "dir_configured": false,
+   "enabled": false,
+   "kept_days": 0,
+   "origin": "defaut",
+   "setting_unreadable": false,
+   "source": "Tuiles SRTM (NASA/USGS, domaine public) ou tuiles « skadi » du jeu public Terrain Tiles d'AWS (SRTM, et EU-DEM en Europe), installées par l'administrateur ; altitudes au-dessus du géoïde EGM96",
+   "tiles": null
+  },
+  "/api/v1/vbs/vigie/settings": {
+   "cache_entries": 0,
+   "cache_max": 256,
+   "cache_ttl_s": 300,
+   "default_enabled": false,
+   "enabled": false,
+   "origin": "defaut",
+   "setting_unreadable": false
+  },
+  "/api/v1/meteo/sinex-tro/settings": {
+   "agency": "MLP",
+   "default_agency": "MLP",
+   "enabled": false,
+   "setting_unreadable": false
+  },
+  "/api/v1/meteo/epn/settings": {
+   "enabled": false,
+   "placeholders": [
+    "{YYYY}",
+    "{YY}",
+    "{DOY}",
+    "{WWWW}",
+    "{D}",
+    "{SITE}",
+    "{SITE4}",
+    "{site4}"
+   ],
+   "setting_unreadable": false,
+   "url": ""
+  },
+  "/api/v1/meteo/iono/settings": {
+   "default_elevation_mask_deg": 30.0,
+   "elevation_mask_deg": 30.0,
+   "enabled": false,
+   "kp_enabled": false,
+   "kp_url": "",
+   "setting_unreadable": false
+  },
+  "/api/v1/altimetry/settings": {
+   "credits": [],
+   "defaults": {
+    "dirs": {
+     "geoid": "geoide",
+     "glo30": "glo30",
+     "glo90": "glo90",
+     "ign": "ign",
+     "srtm": "srtm"
+    },
+    "geoid_custom_file": null,
+    "geoid_enabled": false,
+    "geoid_model": "auto",
+    "relief_source": "auto",
+    "rover_geoid": "relief"
+   },
+   "geoid_dir": null,
+   "geoid_dir_configured": false,
+   "geoid_models": [
+    {
+     "auto": true,
+     "credit": "IGN – grille RAF20 (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_RAF20.tif",
+     "height_system": "NGF-IGN69",
+     "id": "raf20",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "RAF20",
+     "present": false,
+     "size": null,
+     "zone": "France continentale"
+    },
+    {
+     "auto": true,
+     "credit": "IGN – grille RAC23 (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_RAC23.tif",
+     "height_system": "NGF-IGN78",
+     "id": "rac23",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "RAC23",
+     "present": false,
+     "size": null,
+     "zone": "Corse"
+    },
+    {
+     "auto": false,
+     "credit": "IGN – grille RAF18b (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_RAF18b.tif",
+     "height_system": "NGF-IGN69",
+     "id": "raf18b",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "RAF18b",
+     "present": false,
+     "size": null,
+     "zone": "France continentale (grille de 2018)"
+    },
+    {
+     "auto": true,
+     "credit": "IGN – grille RAGTBT2016 (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_RAGTBT2016.tif",
+     "height_system": "IGN 1988",
+     "id": "ragtbt2016",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "RAGTBT2016",
+     "present": false,
+     "size": null,
+     "zone": "Guadeloupe"
+    },
+    {
+     "auto": true,
+     "credit": "IGN – grille RAMART2016 (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_RAMART2016.tif",
+     "height_system": "IGN 1987",
+     "id": "ramart2016",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "RAMART2016",
+     "present": false,
+     "size": null,
+     "zone": "Martinique"
+    },
+    {
+     "auto": true,
+     "credit": "IGN – grille RAR07 (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_RAR07_bl.tif",
+     "height_system": "IGN 1989",
+     "id": "rar07",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "RAR07",
+     "present": false,
+     "size": null,
+     "zone": "La Réunion"
+    },
+    {
+     "auto": true,
+     "credit": "IGN – grille GGGUY15 (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_ggguy15.tif",
+     "height_system": "NGG 1977",
+     "id": "ggguy15",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "GGGUY15",
+     "present": false,
+     "size": null,
+     "zone": "Guyane"
+    },
+    {
+     "auto": true,
+     "credit": "IGN – grille GGM23v2 (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_ggm23v2.tif",
+     "height_system": "IGN 2023 Mayotte",
+     "id": "ggm23v2",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "GGM23v2",
+     "present": false,
+     "size": null,
+     "zone": "Mayotte"
+    },
+    {
+     "auto": true,
+     "credit": "IGN – grille RASPM2018 (géodésie, conversion PROJ-data) – Licence Ouverte Etalab 2.0",
+     "file": "fr_ign_RASPM2018.tif",
+     "height_system": "Danger 1950",
+     "id": "raspm2018",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "name": "RASPM2018",
+     "present": false,
+     "size": null,
+     "zone": "Saint-Pierre-et-Miquelon"
+    },
+    {
+     "auto": true,
+     "credit": "NGA – EGM2008, domaine public (grille PROJ-data us_nga_egm08_25)",
+     "file": "us_nga_egm08_25.tif",
+     "height_system": "EGM2008",
+     "id": "egm2008",
+     "licence": "domaine public",
+     "name": "EGM2008",
+     "present": false,
+     "size": null,
+     "zone": "Monde (grille de 2,5′)"
+    },
+    {
+     "auto": false,
+     "credit": "NGA – EGM96, domaine public (grille PROJ-data us_nga_egm96_15)",
+     "file": "us_nga_egm96_15.tif",
+     "height_system": "EGM96",
+     "id": "egm96",
+     "licence": "domaine public",
+     "name": "EGM96",
+     "present": false,
+     "size": null,
+     "zone": "Monde (grille de 15′)"
+    },
+    {
+     "auto": false,
+     "credit": "grille fournie par l'administrateur du hub (source et licence : voir sa documentation)",
+     "file": null,
+     "height_system": "celui de la grille de l'administrateur",
+     "id": "custom",
+     "licence": "celle de la grille de l'administrateur",
+     "name": "Grille de l'administrateur",
+     "present": false,
+     "size": null,
+     "zone": "celle de la grille"
+    }
+   ],
+   "ign_tiles_ignored": 0,
+   "kept_days": 0,
+   "origin": "defaut",
+   "relief_sources": [
+    {
+     "credit": "IGN – RGE ALTI® / BD ALTI® (Lambert-93, NGF-IGN69) – Licence Ouverte Etalab 2.0",
+     "dir": null,
+     "dir_configured": false,
+     "id": "ign",
+     "licence": "Licence Ouverte Etalab 2.0",
+     "model": "MNT (sol nu)",
+     "name": "IGN RGE ALTI ou BD ALTI",
+     "tiles": null
+    },
+    {
+     "credit": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+     "dir": null,
+     "dir_configured": false,
+     "id": "glo30",
+     "licence": "licence Copernicus DEM GLO-30 (gratuite, usage commercial permis)",
+     "model": "MNS (surface : arbres, toits)",
+     "name": "Copernicus DEM GLO-30",
+     "tiles": null
+    },
+    {
+     "credit": "produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+     "dir": null,
+     "dir_configured": false,
+     "id": "glo90",
+     "licence": "licence Copernicus DEM GLO-90 (libre)",
+     "model": "MNS (surface : arbres, toits)",
+     "name": "Copernicus DEM GLO-90",
+     "tiles": null
+    },
+    {
+     "credit": "SRTM data courtesy of the U.S. Geological Survey",
+     "dir": null,
+     "dir_configured": false,
+     "id": "srtm",
+     "licence": "domaine public (NASA/USGS)",
+     "model": "MNS (surface, an 2000)",
+     "name": "SRTM (.hgt)",
+     "tiles": null
+    }
+   ],
+   "root": null,
+   "root_configured": false,
+   "rover_geoid_choices": [
+    "relief",
+    "egm96",
+    "egm2008",
+    "ellipsoide"
+   ],
+   "setting_unreadable": false,
+   "settings": {
+    "dirs": {
+     "geoid": "geoide",
+     "glo30": "glo30",
+     "glo90": "glo90",
+     "ign": "ign",
+     "srtm": "srtm"
+    },
+    "geoid_custom_file": null,
+    "geoid_enabled": false,
+    "geoid_model": "auto",
+    "relief_source": "auto",
+    "rover_geoid": "relief"
+   },
+   "srtm_dir_from_env": false
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "x86 server": "serveur x86"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main > div.g > section.p.c8 > div.reg > span:first-child",
+   "critere": "C1",
+   "raison": "interrupteurs de « Données gardées » : la maquette les dessine comme une image (role=img) ; pour un administrateur, la page en fait de vrais interrupteurs (role=switch, aria-checked, tabindex=0, sans autre changement d’attribut ni de style) qui changent le réglage du hub (PUT /api/v1/bases-settings, /api/v1/collectes/{nom}) ; pour un compte sans droit, la page garde role=img comme la maquette",
+   "decision": "quatrième amendement, décision du propriétaire du 16/12/2026"
+  },
+  {
+   "selecteur": "main > div.g > section.p.c12:nth-child(3)",
+   "critere": "C1",
+   "raison": "panneau « Valeur refusée · exemple d’erreur » absent : c’est un exemple de la maquette ; dans la page, une durée refusée s’affiche dans le champ « Durée » du panneau « Données gardées » (champ en erreur, aide « … jours au plus », PUT /api/v1/conservation refusé)",
+   "decision": "maquette incohérente (panneau d’exemple), décision D7 du propriétaire, 16/12/2026"
+  }
+ ]
+}

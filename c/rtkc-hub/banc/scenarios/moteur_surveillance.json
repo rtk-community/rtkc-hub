@@ -1,0 +1,597 @@
+{
+ "description": "Surveillance automatique et réseau de lignes de base (api/engine.rs : watch_get, watch_patch, watch_bases, network, network_adopt) : droits, propriétaire limité à ses bases, verdict et limite (bornes, texte), réglages (bornes refusées, bornées, nulls, corps mal formés), ajustement réseau (liste absente, liste donnée, station trop ancienne ou non identifiable, alertes levées et closes, octet nul).",
+ "routes": [
+  "GET /api/v1/watch",
+  "PATCH /api/v1/watch",
+  "GET /api/v1/watch/bases",
+  "GET /api/v1/network",
+  "POST /api/v1/network/adopt"
+ ],
+ "json_masques": [
+  "updated_at"
+ ],
+ "_json_masques": "updated_at : base_network.updated_at posé par chaque base à now() (la requête d'alignement ne prend que les stations de moins de 10 minutes) ; les autres dates sont fixées par le scénario.",
+ "masques_regex": {
+  "alerts": {
+   "key": [
+    "^(network:adopt:[^:]+):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  },
+  "station_events": {
+   "data": [
+    "^(network:adopt:[^:]+):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, owner_id, ppp_enabled, ref_x, ref_y, ref_z, ref_source, ref_frame, arp_height_m, antenna_real, receiver) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, (SELECT id FROM users WHERE username = 'proprio'), true, 4451234.125, 375432.5, 4538765.25, 'manuel', NULL, 1.5, NULL, '{\"antenna\": \"TRM59800.00     SCIS\"}'),\n ('PARIS2', 'local', 'validation', 'Paris', 'FRA', 48.85, 2.35, NULL, true, NULL, NULL, NULL, NULL, 'ITRF2020', NULL, '  LEIAR20   LEIM  ', NULL),\n ('NICE3', 'local', 'active', 'Nice', 'FRA', 43.7, 7.26, (SELECT id FROM users WHERE username = 'proprio'), false, 1.0, 2.0, 3.0, 'manuel', 'rgf93 v2b', NULL, NULL, '{\"antenna\": \"ADVNULLANTENNA\"}'),\n ('VIEUX', 'local', 'archived', 'Archivée', 'FRA', 44.0, 4.0, NULL, true, NULL, NULL, NULL, NULL, 'n''importe', NULL, NULL, NULL)"
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon) VALUES ('MARS4', 'local', 'active', 'Marseille', 'FRA', 43.3, 5.4), ('BREST5', 'remote', 'degraded', 'Brest', 'FRA', 48.4, -4.5)"
+  },
+  {
+   "sql": "INSERT INTO base_watch (mountpoint, verdict, confidence, summary, evidence, since, updated_at, last_action, action_at, prior_state) VALUES\n ('LYON1', 'moved', 0.9, 'antenne déplacée', '{\"ppp_n\": 40}', '2026-11-20 08:00:00+00', '2026-11-20 10:00:00+00', 'degrade', '2026-11-20 09:00:00+00', 'active'),\n ('PARIS2', 'ok', 1.0, '', '{}', '2026-11-20 08:00:00+00', '2026-11-20 10:00:00+00', NULL, NULL, NULL),\n ('NICE3', 'silent', 0.7, 'muette', '{}', '2026-11-20 08:00:00+00', '2026-11-20 10:00:00+00', NULL, NULL, NULL),\n ('MARS4', 'network', 0.7, 'réseau', '{}', '2026-11-20 08:00:00+00', '2026-11-20 10:00:00+00', NULL, NULL, NULL),\n ('BREST5', 'moved', 0.95, 'déplacée', '{}', '2026-11-20 08:00:00+00', '2026-11-20 10:00:00+00', NULL, NULL, NULL),\n ('VIEUX', 'moved', 1.0, 'archivée', '{}', '2026-11-20 08:00:00+00', '2026-11-20 10:00:00+00', NULL, NULL, NULL)"
+  },
+  {
+   "sql": "INSERT INTO base_network (mountpoint, updated_at, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, component_size, identifiable, max_link_residual) VALUES\n ('LYON1', now(), 'moved', 0.0123, -0.0456, 0.0789, 4451234.5, 375432.25, 4538765.125, 1.0, 2, 120, 3, true, 0.004),\n ('PARIS2', now(), 'stable', -0.001, 0.002, -0.0005, 4201234.5, 175432.25, 4778765.125, 1.0, 2, 100, 3, true, NULL),\n ('NICE3', now(), 'ambiguous', 0.5, 0.5, 0.5, 4601234.5, 575432.25, 4378765.125, 0.0, 1, 50, 3, false, 0.1),\n ('MARS4', now() - interval '20 minutes', 'moved', 1, 1, 1, 4611234.5, 425432.25, 4388765.125, 1.0, 1, 10, 3, true, NULL)"
+  },
+  {
+   "sql": "INSERT INTO base_rtk_links (mountpoint, reference, is_primary, baseline_km, status, detail, updated_at, de, dn, du, n_sat, fixed, n_epochs, n_fixed) VALUES\n ('LYON1', 'PARIS2', true, 392.5, 'fixed', NULL, '2026-11-20 10:00:00+00', 0.01, 0.02, 0.03, 12, true, 100, 90),\n ('LYON1', 'NICE3', false, 299.25, 'float', 'peu de satellites', '2026-11-20 10:00:00+00', NULL, NULL, NULL, 5, false, 10, 0),\n ('PARIS2', 'LYON1', false, NULL, 'down', NULL, '2026-11-20 10:00:00+00', NULL, NULL, NULL, NULL, NULL, 0, 0)"
+  },
+  {
+   "sql": "INSERT INTO alerts (key, level, source, mountpoint, message) VALUES ('watch:moved:LYON1', 'warning', 'surveillance', 'LYON1', 'déplacée'), ('watch:moved:PARIS2', 'warning', 'surveillance', 'PARIS2', 'déplacée')"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "enabled": false
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : move_warn_m trop petit",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "move_warn_m": 0.001,
+    "enabled": false
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : move_warn_m trop grand",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "move_warn_m": 5.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : move_crit_m hors bornes",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "move_warn_m": 1,
+    "move_crit_m": 51
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : move_crit_m trop petit",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "move_crit_m": 0.009
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : tout",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "enabled": false,
+    "move_warn_m": 0.005,
+    "move_crit_m": 50,
+    "sustain_min": 0,
+    "auto_degrade": false,
+    "auto_quarantine": true,
+    "auto_restore": false,
+    "notify_owner": false,
+    "auto_correct": true,
+    "correct_after_h": 0.1
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : bornes hautes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "sustain_min": 100000,
+    "correct_after_h": 1000000.0,
+    "move_warn_m": 5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : nulls",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "enabled": null,
+    "sustain_min": null
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : sustain_min réel",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "sustain_min": 1.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : booléen texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "enabled": "oui"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : pas un objet",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "12"
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : liste",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "[true, 0.05, 0.2, 10, true, false, true, true, false, 6]"
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : liste trop courte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "[true]"
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages : sans Content-Type",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "corps": "{}"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases",
+   "nom": "diagnostics : tous",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases",
+   "nom": "diagnostics : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases",
+   "nom": "diagnostics : propriétaire",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?verdict=moved",
+   "nom": "diagnostics : déplacées",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?verdict=moved",
+   "nom": "diagnostics : déplacées du propriétaire",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?limit=1",
+   "nom": "diagnostics : limite 1",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?limit=0",
+   "nom": "diagnostics : limite 0",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?limit=-3&verdict=",
+   "nom": "diagnostics : verdict vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?limit=99999999",
+   "nom": "diagnostics : limite haute",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?limit=1.5",
+   "nom": "diagnostics : limite réelle",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?limit=99999999999999999999",
+   "nom": "diagnostics : limite énorme",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?verdict=a%00b",
+   "nom": "diagnostics : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch/bases?verdict=%FF",
+   "nom": "diagnostics : UTF-8 invalide (remplacé)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/network",
+   "nom": "réseau : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/network",
+   "nom": "réseau : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/network",
+   "nom": "réseau : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/network/adopt",
+   "nom": "alignement : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/network/adopt",
+   "nom": "alignement : liste mal formée",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "mountpoints": "LYON1"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/network/adopt",
+   "nom": "alignement : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "mountpoints": [
+     "A\u0000"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/network/adopt",
+   "nom": "alignement : liste vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "mountpoints": []
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/network/adopt",
+   "nom": "alignement : bases choisies",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "mountpoints": [
+     "PARIS2",
+     "NICE3",
+     "MARS4",
+     "INCONNU",
+     "a\"b\\c"
+    ]
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/network",
+   "nom": "réseau après un alignement",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/network/adopt",
+   "nom": "alignement : toutes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "mountpoints": null
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/network/adopt",
+   "nom": "alignement : corps vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/network",
+   "nom": "réseau après l'alignement",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/watch",
+   "nom": "réglages et compteurs finaux",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ],
+ "_masques_regex": " Même seconde dans data.alert des événements de station (copie de la clé de l'alerte)."
+}

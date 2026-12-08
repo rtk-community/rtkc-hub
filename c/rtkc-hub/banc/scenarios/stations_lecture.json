@@ -1,0 +1,978 @@
+{
+ "description": "API des stations, lectures (api/station.rs : Station, meta, status, stream_health, generations, ginan_view, position_check, reference_vs_declared, position_history, events, metadata, operation) : jeton st1 (absent, mal formé, dans l'URL, inconnu, secret faux, révoqué, échu, portée), instantanés QC normaux et bizarres, dates RFC 3339 variées, écarts réseau et référence, curseurs d'événements (purge, avance, attente), consultation d'opérations (formes d'UUID, contrôles).",
+ "routes": [
+  "GET /api/v1/meta",
+  "GET /api/v1/station/status",
+  "GET /api/v1/streams/{mp}/health",
+  "GET /api/v1/station/generations",
+  "GET /api/v1/station/position-check",
+  "GET /api/v1/station/position-check/history",
+  "GET /api/v1/station/events",
+  "GET /api/v1/station/metadata",
+  "GET /api/v1/station/operations/{key}"
+ ],
+ "env": {
+  "HUB_STATION_QUOTA_PER_MIN": "1000"
+ },
+ "json_masques": [
+  "token_id",
+  "created_at",
+  "expires_at",
+  "last_used_at"
+ ],
+ "colonnes_masquees": {
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  }
+ },
+ "cles_json_masquees": {
+  "moderation_log": {
+   "details": [
+    "token_id"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, qc_enabled, ref_x, ref_y, ref_z, ref_source, receiver, ginan_enabled, owner_id, last_seen_at) VALUES\n ('ALPHA', 'local', 'active', 'Alpha', 'FRA', '', 45.1, 4.2, true, 4500000.5, 350000.25, 4490000.75, 'ppp', '{\"antenna\": \"TRM59800.00     NONE\", \"antenna_serial\": \"A1\", \"setup_id\": 0, \"receiver\": \"SEPT POLARX5\", \"firmware\": \"5.5.0\", \"receiver_serial\": \"R9\"}', true, (SELECT id FROM users WHERE username = 'proprio'), '2026-11-20 07:59:00+00'),\n ('BETA', 'local', 'validation', 'Beta', 'FRA', '', 45.2, 4.3, true, NULL, NULL, NULL, NULL, NULL, false, NULL, '2026-11-20 07:58:30+00'),\n ('GAMMA', 'proxy', 'active', 'Gamma', 'FRA', '', 45.3, 4.4, true, 4500100, 350100, 4490100, 'rtcm1005', '[1, 2]', false, NULL, NULL),\n ('DELTA', 'local', 'active', 'Delta', 'FRA', '', 45.4, 4.5, true, 4500200, 350200, 4490200, 'operator', NULL, false, NULL, NULL);\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, latency_ms_max, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score, health_detail, last_by_type) VALUES\n ('ALPHA', '2026-11-20 08:00:00.123456+00', 10, 5000, 20, 1, 10, 120.46, 300.25, '{\"1077\": 10, \"1005\": 1}', '{\"G\": 8, \"E\": 6}', '[\"L1\", \"L2\"]', true, true, false, true, 0.01234567, 87, '{\"latence\": {\"ok\": true}}', '{\"1005\": 1763625600123, \"1077\": 1763625600999, \"bad\": 1.5, \"big\": 99999999999999999999, \"neg\": -62135596800001, \"loin\": 9000000000000000}'),\n ('BETA', '2026-11-20 08:00:00+00', 10, 0, 0, 0, 0, NULL, NULL, '{}', '{}', '[]', false, false, false, false, NULL, 0, NULL, NULL),\n ('GAMMA', '2026-11-20 08:00:00+00', 10, 10, 1, 0, 1, 5.55, 5.55, '{}', '{}', '[]', false, false, false, false, NULL, 10, NULL, '[1, 2]');\nUPDATE station_generations SET started_at = '2026-11-20 07:00:00+00';\nUPDATE stream_qc SET station_snapshot = jsonb_set(station_snapshot, '{source_since}', to_jsonb('2026-11-20T07:00:00.5+00:00'::text)) WHERE mountpoint IN ('ALPHA', 'BETA');\nUPDATE stream_qc SET station_snapshot = '{\"state\": 5, \"last_frame_at\": \"2026-11-20t07:59:20.25-01:30\", \"source_since\": \"pas une date\", \"source_generation\": 1.5, \"reference_generation\": 99999999999999999999, \"has_ref\": \"oui\", \"ref_source\": [\"x\"]}' WHERE mountpoint = 'GAMMA';\nINSERT INTO base_network (mountpoint, updated_at, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, component_size, identifiable) VALUES\n ('ALPHA', date_trunc('minute', now()) - interval '2 minutes', 'moved', 0.012345, -0.023456, 0.034567, 1, 2, 3, 0.45678, 3, 40, 5, true),\n ('GAMMA', date_trunc('minute', now()) - interval '1 hour', 'stable', 0.001, 0.002, 0.003, 1, 2, 3, 0.5, 1, 4, 2, false);\nINSERT INTO base_rtk_links (mountpoint, reference, is_primary, baseline_km, status, detail, updated_at, de, dn, du, sigma_u, n_epochs, n_fixed) VALUES\n ('ALPHA', 'BETA', true, 12.3456, 'fixed', 'signaux communs : GPS L1, GAL E1', date_trunc('minute', now()) - interval '1 minute', 0.0011, 0.0022, 0.0033, 0.00456, 10, 7),\n ('ALPHA', 'GAMMA', false, NULL, 'float', 'autre détail', date_trunc('minute', now()) - interval '5 minutes', NULL, 0.1, 0.2, NULL, 0, 0),\n ('ALPHA', 'DELTA', false, 3.5, 'none', NULL, date_trunc('minute', now()) - interval '3 minutes', 1, 2, 3, 0.5, 3, 1);\nINSERT INTO base_ppp_state (mountpoint, status, updated_at, de, dn, du, sigma_u) VALUES ('ALPHA', 'converged', date_trunc('minute', now()) - interval '4 minutes', 0.005, 0.006, 0.007, 0.01234);\nINSERT INTO base_network_history (mountpoint, at, verdict, de, dn, du, prior_weight)\n SELECT 'ALPHA', date_trunc('hour', now()) - make_interval(hours => g * 2), CASE WHEN g % 3 = 0 THEN 'moved' ELSE 'stable' END, 0.001 * g, -0.0005 * g, 0.002 * g * g, 0.5 FROM generate_series(1, 8) g;\nINSERT INTO base_network_history (mountpoint, at, verdict, de, dn, du, prior_weight) SELECT 'ALPHA', date_trunc('hour', now()) - interval '1 hour' + make_interval(mins => g), 'stable', 0.01, 0.02, 0.03, 0.5 FROM generate_series(1, 3) g;\nINSERT INTO base_positions (mountpoint, at, source, x, y, z) VALUES\n ('ALPHA', '2026-11-20 06:00:00+00', 'rtcm1005', 4500000.4, 350000.2, 4490000.7),\n ('ALPHA', '2026-11-20 07:00:00+00', 'rtcm1005', 4500000.45, 350000.21, 4490000.71),\n ('ALPHA', '2026-11-20 07:30:00+00', 'ppp', 1, 2, 3),\n ('DELTA', '2026-11-20 07:00:00+00', 'rtcm1005', 4500200.001, 350200.001, 4490200.001);\nSELECT station_event('ALPHA', 'note', 'info', 'premier', '{\"a\": 1}');\nSELECT station_event('ALPHA', 'note', 'warning', 'deuxième', '{\"b\": [1, 2.5]}');\nSELECT station_event('ALPHA', 'note', 'critical', 'troisième', NULL);\nUPDATE station_events SET at = '2026-11-20 08:00:00.5+00'::timestamptz + make_interval(secs => seq);\nINSERT INTO station_metadata (mountpoint, doc, revision, updated_at) VALUES ('ALPHA', '{\"antenna\": {\"igs_type\": \"TRM59800.00\"}, \"z\": [1, 2]}', 3, '2026-11-20 07:00:00.987654+00');\nUPDATE ginan_state SET skipped = '[{\"mountpoint\": \"BETA\", \"reason\": \"trop loin\"}, {\"mountpoint\": \"ALPHA\", \"reason\": \"peu de signaux\"}, {\"mountpoint\": \"ALPHA\", \"reason\": \"deuxième\"}]' WHERE id = 1;\nINSERT INTO ginan_state (id, status, stations, skipped) SELECT 1, 'off', '[]', '[{\"mountpoint\": \"ALPHA\", \"reason\": \"peu de signaux\"}]' WHERE NOT EXISTS (SELECT 1 FROM ginan_state);\nUPDATE ssr_config SET ginan_enabled = true;\nINSERT INTO station_idempotency (mountpoint, idem_key, kind, body_sha256, http_status, response, created_at, source_generation, reference_generation) VALUES\n ('ALPHA', '11111111-2222-3333-4444-555555555555', 'telemetry', 'ABCDEF0123', 202, '{\"accepted\": true, \"x\": 1.0}', '2026-11-20 07:00:00+00', 1, 0),\n ('ALPHA', '22222222-2222-3333-4444-555555555555', 'metadata', 'aa', NULL, NULL, '2026-11-20 07:00:00+00', 1, 0),\n ('ALPHA', '33333333-2222-3333-4444-555555555555', 'reference_change', 'bb', 202, '[]', '2026-11-20 07:00:00+00', NULL, NULL),\n ('BETA', '44444444-2222-3333-4444-555555555555', 'telemetry', 'cc', 202, '{}', '2026-11-20 07:00:00+00', 1, 0);\nINSERT INTO update_key_rotations (seq, old_key, new_key, statement, signature_old, signature_new, reason, rotated_at) VALUES\n (1, 'ed25519:AAAA', 'ed25519:BBBB', '{\"kind\": \"rtkc-update-key-rotation\", \"seq\": 1}', 'ed25519:sig1', 'ed25519:sig2', 'essai', '2026-11-20 07:00:00+00');\n"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA (toutes portées)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "status:read",
+     "operations:read",
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_a": "/token",
+    "id_a": "/token_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA (télémétrie seule)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_t": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/BETA/station-tokens",
+   "nom": "jeton BETA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "status:read",
+     "operations:read"
+    ]
+   },
+   "capturer": {
+    "st_b": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/GAMMA/station-tokens",
+   "nom": "jeton GAMMA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "st_g": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/DELTA/station-tokens",
+   "nom": "jeton DELTA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "st_d": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/DELTA/station-tokens",
+   "nom": "jeton DELTA révoqué",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "metadata:write"
+    ]
+   },
+   "capturer": {
+    "st_r": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/DELTA/station-tokens",
+   "nom": "jeton DELTA échu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "reference:declare"
+    ]
+   },
+   "capturer": {
+    "st_e": "/token"
+   }
+  },
+  {
+   "sql": "UPDATE station_tokens SET revoked_at = now() WHERE scopes = '{metadata:write}'; UPDATE station_tokens SET expires_at = now() - interval '1 day' WHERE scopes = '{reference:declare}';"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/meta",
+   "nom": "meta",
+   "json_masques": [
+    "update_signing_key"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/meta?token=x",
+   "nom": "meta (paramètres ignorés)",
+   "json_masques": [
+    "update_signing_key"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "sans jeton : 401"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "Basic : 401",
+   "entetes": {
+    "Authorization": "Basic YTpi"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "bearer minuscule : 401",
+   "entetes": {
+    "Authorization": "bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "jeton mal formé",
+   "entetes": {
+    "Authorization": "Bearer st1.abc.def"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "jeton avec blancs",
+   "entetes": {
+    "Authorization": "Bearer  \t${st_a} \t"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status?token=1",
+   "nom": "jeton dans l'URL",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status?x=st1.y",
+   "nom": "st1. dans l'URL",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status?x=st1%2E",
+   "nom": "st1 encodé : pas refusé",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "jeton inconnu",
+   "entetes": {
+    "Authorization": "Bearer st1.AAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "secret faux",
+   "entetes": {
+    "Authorization": "Bearer st1.${id_a}.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "jeton révoqué",
+   "entetes": {
+    "Authorization": "Bearer ${st_r}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "jeton échu",
+   "entetes": {
+    "Authorization": "Bearer ${st_e}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "portée absente",
+   "entetes": {
+    "Authorization": "Bearer ${st_t}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "en-tête non ASCII",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}é"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "état ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "état BETA (pas connecté)",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "état GAMMA (instantané bizarre)",
+   "entetes": {
+    "Authorization": "Bearer ${st_g}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/status",
+   "nom": "état DELTA : aucune fenêtre",
+   "entetes": {
+    "Authorization": "Bearer ${st_d}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/ALPHA/health",
+   "nom": "santé (admin)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/ALPHA/health",
+   "nom": "santé (propriétaire)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/BETA/health",
+   "nom": "santé : base d'un autre",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/NULLE/health",
+   "nom": "santé : base inconnue (propriétaire)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/NULLE/health",
+   "nom": "santé : base inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/DELTA/health",
+   "nom": "santé : aucune fenêtre",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/%FF/health",
+   "nom": "santé : chemin illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/A%00B/health",
+   "nom": "santé : octet nul",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/ALPHA/health",
+   "nom": "santé : sans compte"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/streams/ALPHA/health",
+   "nom": "santé : jeton de station refusé",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/generations",
+   "nom": "générations ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/generations?limit=0",
+   "nom": "générations limit=0",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/generations?limit=100000",
+   "nom": "générations limit grand",
+   "entetes": {
+    "Authorization": "Bearer ${st_g}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/generations?limit=x",
+   "nom": "générations limit illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/generations?limit=99999999999999999999",
+   "nom": "générations limit trop grand",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/generations?limit=x",
+   "nom": "générations : portée avant paramètres",
+   "entetes": {
+    "Authorization": "Bearer ${st_t}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/generations",
+   "nom": "générations BETA",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/generations",
+   "nom": "générations DELTA (compteurs créés)",
+   "entetes": {
+    "Authorization": "Bearer ${st_d}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check",
+   "nom": "contrôle de position ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check",
+   "nom": "contrôle de position BETA",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check",
+   "nom": "contrôle de position GAMMA",
+   "entetes": {
+    "Authorization": "Bearer ${st_g}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check",
+   "nom": "contrôle de position DELTA",
+   "entetes": {
+    "Authorization": "Bearer ${st_d}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check",
+   "nom": "contrôle : portée",
+   "entetes": {
+    "Authorization": "Bearer ${st_t}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check/history",
+   "nom": "historique ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check/history?hours=0.5",
+   "nom": "historique 0,5 h",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check/history?hours=7",
+   "nom": "historique 7 h",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check/history?hours=1e9",
+   "nom": "historique 1e9",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check/history?hours=inf",
+   "nom": "historique inf",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check/history?hours=NaN",
+   "nom": "historique NaN",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check/history?hours=abc",
+   "nom": "historique illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/position-check/history",
+   "nom": "historique BETA",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?wait_s=0",
+   "nom": "événements",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?after=2&wait_s=0",
+   "nom": "événements après 2",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?after=-5&wait_s=0",
+   "nom": "événements après -5",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?after=3&wait_s=1",
+   "nom": "événements : attente 1 s",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?after=4&wait_s=0",
+   "nom": "événements : curseur en avant",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?after=99&wait_s=0",
+   "nom": "événements : curseur au-delà (409)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?wait_s=-1",
+   "nom": "événements : wait_s négatif",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?after=1.5",
+   "nom": "événements : after réel",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?wait_s=0",
+   "nom": "événements BETA (aucun)",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "sql": "DELETE FROM station_events WHERE mountpoint = 'ALPHA' AND seq = 1;"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?wait_s=0",
+   "nom": "événements purgés : 410",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?after=1&wait_s=0",
+   "nom": "événements après 1",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées BETA",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées GAMMA (receiver en tableau)",
+   "entetes": {
+    "Authorization": "Bearer ${st_g}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/11111111-2222-3333-4444-555555555555",
+   "nom": "opération connue",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/%7B11111111-2222-3333-4444-555555555555%7D?lookup_id=a_b-C9&kind=telemetry&body_sha256=abcdef0123&source_generation=1",
+   "nom": "opération : accolades, tout vérifié",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/URN:uuid:11111111-2222-3333-4444-555555555555",
+   "nom": "opération : urn",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/111111112222333344445555555555%35%35",
+   "nom": "opération : forme simple",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/%20%C2%A011111111-2222-3333-4444-555555555555%0A",
+   "nom": "opération : blancs Unicode",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/11111111-2222-3333-4444-555555555555?kind=metadata",
+   "nom": "opération : autre type",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/11111111-2222-3333-4444-555555555555?body_sha256=00",
+   "nom": "opération : autre empreinte",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/11111111-2222-3333-4444-555555555555?source_generation=2",
+   "nom": "opération : autre génération",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/11111111-2222-3333-4444-555555555555?hub_instance_id=autre",
+   "nom": "opération : autre instance",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/11111111-2222-3333-4444-555555555555?lookup_id=",
+   "nom": "opération : lookup_id vide",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/pas-un-uuid?lookup_id=a%2Fb",
+   "nom": "opération : lookup_id avant la clé",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/pas-un-uuid",
+   "nom": "opération : clé illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/%FF",
+   "nom": "opération : chemin illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/22222222-2222-3333-4444-555555555555",
+   "nom": "opération sans réponse : 404",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/33333333-2222-3333-4444-555555555555?source_generation=0",
+   "nom": "opération non liée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/33333333-2222-3333-4444-555555555555",
+   "nom": "opération non liée (sans contrôle)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/44444444-2222-3333-4444-555555555555",
+   "nom": "opération d'une autre station",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/11111111-2222-3333-4444-555555555555?source_generation=x",
+   "nom": "opération : paramètre illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/11111111-2222-3333-4444-555555555555",
+   "nom": "opération : portée",
+   "entetes": {
+    "Authorization": "Bearer ${st_t}"
+   }
+  }
+ ]
+}

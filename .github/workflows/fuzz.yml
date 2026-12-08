@@ -1,0 +1,91 @@
+name: Fuzzing des décodeurs
+
+# Décodeurs exposés au réseau ou au récepteur : RTCM 3 (tramage, MSM, SSR, 1005/1033/1230,
+# éphémérides, Feeder), GGA des rovers, sourcetable amont, réponses de caster (client NTRIP),
+# requêtes du caster local de la Station, UBX et SBF bruts, fichiers RINEX et CRINEX déposés.
+# Court sur une PR qui les touche, long chaque semaine ; un plantage laisse l'entrée fautive en
+# artefact.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "crates/gnss-codec/**"
+      - "crates/gnss-engine/src/stream.rs"
+      - "crates/gnss-engine/src/ubx.rs"
+      - "crates/gnss-engine/src/sbf.rs"
+      - "crates/gnss-engine/src/eph.rs"
+      - "crates/gnss-engine/src/crinex.rs"
+      - "crates/gnss-engine/src/rinexqc.rs"
+      - "crates/ntrip/**"
+      - "crates/station-core/src/localcaster.rs"
+      - "fuzz/**"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Durée par cible (s)"
+        default: "600"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: ${{ matrix.target }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    # 15 min de fuzzing au plus par cible (hors lancement manuel plus long), construction comprise.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 240 || 60 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - rtcm_framer
+          - rtcm_payload
+          - nmea_gga
+          - sourcetable_line
+          - ntrip_client
+          - localcaster_request
+          - ubx_converter
+          - sbf_converter
+          - rinex_texte
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/cargo-fuzz
+            ~/.cargo/registry
+            fuzz/target
+          key: fuzz-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'fuzz/Cargo.toml') }}
+      - run: command -v cargo-fuzz || cargo install cargo-fuzz --locked
+      - name: Durée
+        id: d
+        # La durée saisie passe par l'environnement et doit être un nombre : jamais collée telle
+        # quelle dans le script.
+        env:
+          SECONDES: ${{ github.event.inputs.seconds }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) echo "s=60" >> "$GITHUB_OUTPUT" ;;
+            workflow_dispatch)
+              case "$SECONDES" in ''|*[!0-9]*) echo "durée invalide : $SECONDES" >&2; exit 1 ;; esac
+              echo "s=$SECONDES" >> "$GITHUB_OUTPUT" ;;
+            *) echo "s=900" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Fuzzing
+        working-directory: fuzz
+        run: cargo +nightly fuzz run -O ${{ matrix.target }} -- -max_total_time=${{ steps.d.outputs.s }} -rss_limit_mb=2048
+      - name: Entrée fautive
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/

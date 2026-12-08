@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire de fuzz/fuzz_evt.c (fichier des clés, textes des événements).
+"caster-evt-1 "
+"20261201"
+"20240229"
+"1111111111111111111111111111111111111111111111111111111111111111"
+" "
+"\x0a"
+"\x0d\x0a"
+"\x22"
+"\x5c"
+"\xff"

@@ -1,0 +1,127 @@
+{
+ "page": "rapports.html",
+ "maquette": "rapports.html",
+ "telephone": "telephone-rapports.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "local": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/reports?since_h=168": {
+   "since_h": 168,
+   "groups": [
+    {
+     "fingerprint": "a1b2c3d4e5f60718",
+     "origin": "station",
+     "software": "Station",
+     "code": "E1",
+     "level": "error",
+     "count": 6,
+     "reporters": 3,
+     "reporter_list": [],
+     "versions": [
+      "2.8.1"
+     ],
+     "first_at_utc": "2026-12-02T13:29:00Z",
+     "last_at_utc": "2026-12-04T13:29:00Z",
+     "status": "open",
+     "note": null,
+     "message": "récepteur muet après mise à jour",
+     "contexts": []
+    },
+    {
+     "fingerprint": "b2c3d4e5f6071829",
+     "origin": "app",
+     "software": "Application de flotte",
+     "code": "E1",
+     "level": "error",
+     "count": 3,
+     "reporters": 1,
+     "reporter_list": [],
+     "versions": [
+      "1.4.0",
+      "1.5.2"
+     ],
+     "first_at_utc": "2026-12-03T15:29:00Z",
+     "last_at_utc": "2026-12-05T15:29:00Z",
+     "status": "open",
+     "note": null,
+     "message": "jeton refusé",
+     "contexts": []
+    },
+    {
+     "fingerprint": "c3d4e5f60718293a",
+     "origin": "hub",
+     "software": "Hub",
+     "code": "E1",
+     "level": "error",
+     "count": 1,
+     "reporters": 1,
+     "reporter_list": [],
+     "versions": [],
+     "first_at_utc": "2026-12-04T09:04:00Z",
+     "last_at_utc": "2026-12-06T09:04:00Z",
+     "status": "open",
+     "note": null,
+     "message": "délai dépassé en lisant une sourcetable",
+     "contexts": []
+    },
+    {
+     "fingerprint": "d4e5f60718293a4b",
+     "origin": "rover",
+     "software": "Rover",
+     "code": "E1",
+     "level": "error",
+     "count": 27,
+     "reporters": 13,
+     "reporter_list": [],
+     "versions": [
+      "0.9.3",
+      "0.9.7"
+     ],
+     "first_at_utc": "2026-12-04T06:00:00Z",
+     "last_at_utc": "2026-12-06T06:00:00Z",
+     "status": "open",
+     "note": null,
+     "message": "GGA mal formée (logiciel ancien)",
+     "contexts": []
+    }
+   ]
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "receiver silent after update": "récepteur muet après mise à jour",
+  "Fleet app": "Application de flotte",
+  "token refused": "jeton refusé",
+  "timeout while reading a sourcetable": "délai dépassé en lisant une sourcetable",
+  "malformed GGA (old software)": "GGA mal formée (logiciel ancien)"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main section.p.c12 > div[style*=\"border-top\"]",
+   "critere": "C1",
+   "raison": "téléphone : chaque ligne de groupe porte role=\"button\" (et tabindex=\"0\") pour s'ouvrir au clavier (Entrée, Espace) comme au toucher ; la maquette n'a ni bouton ni attribut sur la ligne, la fenêtre du groupe (GET /api/v1/reports) serait sinon hors d'atteinte au clavier",
+   "decision": "décision du propriétaire du 16/12/2026 (mission du groupe « alertes ») : sur téléphone, Rapports garde les attributs d'accessibilité au clavier, écart voulu"
+  }
+ ]
+}

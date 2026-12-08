@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Hub (back-office, tâches de fond, QC, transformations, PPP, SSR, simulateur, hubctl, hub-host,
+# serveur MCP) : programmes C23 de c/rtkc-hub — Debian 13 « trixie ».
+#
+# Sortie du Rust du hub, étape 2 (docs/hub-c/sortie-du-rust.md) : l'image ne contient plus que le
+# hub C. Les programmes gardent les noms des anciens programmes Rust (/usr/local/bin/backoffice,
+# gnss-qc…) : docker-compose.yml, deploy/ et les scripts de l'hôte ne changent pas de commande.
+# Le serveur MCP est posé sous son nouveau nom rtkc-mcp ; rtkc-mcp en est un lien (ancien nom
+# accepté, renommage rtkc).
+# Les données lues à l'exécution (migrations, ancienne interface, charte, polices, manuel) sont
+# sous /usr/share/rtkc-hub (renommage rtkc ; le hub C relit encore /usr/share/rtkc-hub s'il est
+# seul présent), chemins par défaut du hub C (src/config.c) ; l'essai
+# « make -C c/rtkc-hub essai-image » relit les COPY ci-dessous et démarre le hub avec eux.
+#
+#   docker build -f deploy/docker/hub.Dockerfile -t rtkc-hub/hub:local .
+FROM debian:trixie-slim AS construction
+RUN apt-get update && apt-get install -y --no-install-recommends gcc-14 libc6-dev make \
+      libevent-dev libssl-dev libpq-dev libjansson-dev libargon2-dev zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY c_port/include c_port/include
+COPY c_port/src c_port/src
+COPY c_port/engine/src c_port/engine/src
+COPY c_port/vigie c_port/vigie
+# c/rtkc-hub/VERSION : numéro du hub, donné aux programmes livrés par MH_VERSION_NUM (sans lui,
+# le Makefile donne le numéro des références figées du Rust, celui des preuves).
+COPY c/rtkc-hub c/rtkc-hub
+# Construction propre : un build/ venu du dossier de travail (pas de .dockerignore) est effacé.
+RUN rm -rf c/rtkc-hub/build \
+ && make -C c/rtkc-hub -j"$(nproc)" CC=gcc-14 MH_VERSION_NUM="$(cat c/rtkc-hub/VERSION)" all \
+ && mkdir -p /out \
+ && cd c/rtkc-hub/build \
+ && cp mh-backoffice /out/backoffice && cp mh-poller /out/mh-poller \
+ && cp mh-qc /out/gnss-qc && cp mh-transform /out/gnss-transform \
+ && cp mh-ppp /out/gnss-ppp && cp mh-ssr /out/gnss-ssr && cp mh-gnss-sim /out/gnss-sim \
+ && cp mh-hubctl /out/hubctl && cp mh-host /out/hub-host \
+ && cp mh-mcp /out/rtkc-mcp && { [ -e /out/rtkc-mcp ] || ln -s rtkc-mcp /out/rtkc-mcp; }
+
+FROM debian:trixie-slim
+# liblapack3/libblas3 : pour lancer « vbsd --decide » (binaire déposé par le conteneur vbsd).
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata liblapack3 libblas3 \
+      libevent-2.1-7t64 libevent-core-2.1-7t64 libevent-openssl-2.1-7t64 libevent-pthreads-2.1-7t64 \
+      libssl3t64 libpq5 \
+      libjansson4 libargon2-1 zlib1g \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home /nonexistent --shell /usr/sbin/nologin rtkc \
+    && mkdir -p /etc/rtkc/generated /etc/vbs /var/lib/hub/ginan \
+    && chown rtkc /etc/rtkc/generated /etc/vbs /var/lib/hub/ginan
+COPY --from=construction /out/ /usr/local/bin/
+# Données du hub (tant que le hub Rust existe, migrations et ancienne interface restent dans
+# crates/hub ; elles passent dans c/rtkc-hub à l'étape 4 de la sortie du Rust).
+COPY crates/hub/migrations /usr/share/rtkc-hub/migrations
+COPY crates/hub/static /usr/share/rtkc-hub/static
+COPY crates/charte/charte.css /usr/share/rtkc-hub/charte.css
+# Police des titres et sa licence : lues à côté de la charte ; sans elles le hub C refuse de démarrer.
+COPY crates/charte/polices /usr/share/rtkc-hub/polices
+COPY docs/manuel /usr/share/rtkc-hub/manuel
+USER rtkc
+# Tâches de fond (collecte des sessions, sourcetables) : programme à part lancé par le back-office.
+ENV MH_POLLER=/usr/local/bin/mh-poller
+ENV MH_LOG=info
+EXPOSE 8080
+CMD ["/usr/local/bin/backoffice"]

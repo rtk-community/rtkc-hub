@@ -1,0 +1,4323 @@
+#!/usr/bin/env python3
+"""Banc de comparaison du hub Rust (référence) et du hub C, route par route.
+
+Principe (docs/hub-c/architecture.md, niveau 2) :
+  1. une base PostgreSQL jetable (initdb local, sous /var/tmp, boucle locale seulement) ;
+  2. une base « modèle » créée UNE fois, migrée par le hub C (mh-hubctl migrate ; BANC_MODELE=rust :
+     migrations et premier démarrage du hub Rust, comme avant la sortie du Rust) ;
+  3. pour chaque scénario, deux copies identiques du modèle (CREATE DATABASE … TEMPLATE) ;
+     le hub Rust sur l'une, le hub C sur l'autre, avec la même configuration ;
+  4. chaque requête du scénario part vers les deux hubs ; on compare le code, les en-têtes
+     utiles et le corps (JSON comparé comme donnée, valeurs volatiles masquées) ;
+  5. après le scénario, on compare l'état des deux bases, table par table.
+
+Aucun secret n'est écrit dans le dépôt : mots de passe et clés sont tirés au hasard à la
+préparation et gardés dans le dossier du banc (droits 0600), hors de Git.
+
+Sortie du Rust, étape 5 (docs/hub-c/sortie-du-rust.md) : les deux côtés sont séparés. Le hub Rust
+joue chaque scénario SEUL (`enregistrer`) ; chacun de ses relevés est écrit dans la référence figée
+(tests/reference-rust/banc, un fichier par scénario, LISEZ-MOI avec les sommes). Le hub C rejoue
+ensuite les mêmes scénarios seul (`rejouer`), sans le Rust, et chaque relevé est comparé à celui de
+la référence sous la même clé (classe Juge). Les valeurs propres au passage (ports, dossiers, base,
+secrets du banc, valeurs tirées au hasard et instants communs fabriqués par le banc) sont
+remplacées par leur nom des deux côtés ; le témoin (`rejouer --cote rust`) prouve ce masquage.
+
+Commandes :
+  banc.py preparer [--rust BIN]      base jetable + modèle migré par mh-hubctl (BANC_MODELE=rust : par le hub Rust)
+  banc.py comparer --rust BIN --c BIN [scénarios…]   (défaut : tous ceux de banc/scenarios) : pas à pas
+  banc.py enregistrer --rust BIN --reference DOSSIER [--commit SHA] [scénarios…]   Rust seul, gel
+  banc.py rejouer --hub BIN [--cote c|rust] --reference DOSSIER [scénarios…]   un hub contre le gel
+  banc.py fond --rust BIN            tables que le hub Rust modifie tout seul (calibrage)
+  banc.py migrations --rust BIN --c BIN   le C migre une base vide, le Rust doit l'accepter
+  banc.py demarrage --rust BIN --c BIN    premier démarrage sur base vide, comparé et croisé
+  banc.py couverture                 requêtes des scénarios par route (pour docs/hub-c/suivi.md)
+  banc.py arreter                    arrête PostgreSQL et supprime le dossier du banc
+
+Étapes propres au lot C (VBS) : `fichiers_avant` (fichiers du dossier de chaque hub posés avant son
+démarrage, avec leurs droits : faux vbsd), `attendre_stable` (fichier écrit par une tâche de fond :
+attendre qu'il ait le même nombre de lignes chez les deux hubs et ne bouge plus).
+
+`fin_apres_demarrage_s` (scénario) : relevé final des bases pas avant N s après le démarrage des
+hubs, pour qu'une tâche de fond à heure fixe (constats du flux, 20 s) soit passée chez les deux.
+
+`depart_dans_l_heure_s` (scénario) : à l'enregistrement, le scénario part à cette place dans l'heure
+(horloge du passage décalée au plus de 30 min), pour que les bords des fenêtres glissantes tombent
+toujours au même endroit des données posées par rapport à l'heure (voir decalage_depart).
+
+Étape `commande` (hubctl) : la même ligne de commande lancée avec le hubctl Rust (à côté de --rust,
+ou --hubctl-rust) dans l'environnement du hub Rust et avec mh-hubctl (build/mh-hubctl-san, ou
+--hubctl-c) dans celui du hub C ; code de sortie, stdout et stderr comparés (après `masques`),
+ainsi que les demandes reçues par les faux contrôleurs locaux. `terminal` : lignes tapées dans un
+vrai pseudo-terminal (saisie sans écho de reset-password) ; `env` : variables propres à la
+commande ({racine} : dossier du hub, null : variable retirée) ; `code` : code attendu du Rust.
+
+Variables : BANC_DIR (défaut /var/tmp/hubc-banc), PG_BIN (défaut /usr/lib/postgresql/19/bin,
+PostgreSQL 19 du dépôt apt.postgresql.org),
+BANC_ORACLE (hub-auth-oracle de c/rtkc-hub/oracle : comparaison octet pour octet des QR codes
+de mfa::setup avec le Rust, en plus de leur lecture par banc/qr_lecture.py, toujours faite).
+Comparer le hub Rust à lui-même (--c égal à --rust) doit donner 0 écart : c'est le contrôle du
+banc lui-même (masques ni trop larges ni trop étroits).
+"""
+import argparse
+import datetime as horloge
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ICI = Path(__file__).resolve().parent
+SCENARIOS = ICI / 'scenarios'
+REGLES = ICI / 'regles.json'
+BANC_DIR = Path(os.environ.get('BANC_DIR', '/var/tmp/hubc-banc'))
+PG_BIN = Path(os.environ.get('PG_BIN', '/usr/lib/postgresql/19/bin'))
+PG_USER = 'postgres'  # propriétaire de la base jetable quand le banc tourne en root
+
+sys.path.insert(0, str(ICI))
+sys.path.insert(1, str(ICI.parent / 'tools'))
+import donnees_hub  # noqa: E402  (migrations et fichiers servis : crates/hub, puis c/rtkc-hub)
+import d4  # noqa: E402  (écart voulu D4 : identifiants dans les alertes, réécriture stricte du côté Rust)
+import conservation  # noqa: E402  (écart voulu : purge à 182 jours du hub C, côté Rust seulement)
+
+
+# ----------------------------------------------------------------------------- outils
+
+# Ports donnés par `port_libre()` : pris SOUS la plage éphémère du système
+# (/proc/sys/net/ipv4/ip_local_port_range), jamais deux fois par ce processus.
+#
+# Étape 5 bis : avant, `port_libre()` demandait un port au système (bind sur le port 0), le
+# rendait, et le programme qui devait l'occuper (hub, faux caster) ne le prenait qu'un peu plus
+# tard. Entre les deux, n'importe quel autre bind sur le port 0 de la machine (faux serveur d'un
+# autre banc, d'un autre essai, d'un autre agent) pouvait recevoir ce même port : le faux caster
+# ne démarrait pas, et le hub parlait à un inconnu (rejeu du C sans Rust du 17/12 : « caster
+# injoignable : réponse inattendue du caster : 220 faux-smtp », le faux serveur SMTP d'un autre
+# banc). Le système ne donne jamais un port hors de sa plage éphémère, ni pour un bind sur le
+# port 0 ni pour une connexion sortante : un port pris sous cette plage reste à nous jusqu'à ce
+# que notre programme l'occupe (seul un autre banc tirant le même numéro au hasard, vérifié par
+# le bind ci-dessous, pourrait le prendre).
+_PORTS_DONNES = set()
+
+
+def plage_ports_banc(fichier='/proc/sys/net/ipv4/ip_local_port_range'):
+    """(premier, dernier) : les 12 000 ports sous la plage éphémère (au-dessus de 1024)."""
+    try:
+        bas = int(Path(fichier).read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        bas = 32768
+    return max(1025, bas - 12000), bas - 1
+
+
+def port_libre():
+    import random
+    premier, dernier = plage_ports_banc()
+    if len(_PORTS_DONNES) > (dernier - premier) // 2:
+        _PORTS_DONNES.clear()
+    for _ in range(1000):
+        p = random.randint(premier, dernier)
+        if p in _PORTS_DONNES or p in _PORTS_RESERVES:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(('127.0.0.1', p))
+            except OSError:
+                continue
+        _PORTS_DONNES.add(p)
+        return p
+    raise RuntimeError(f'aucun port libre entre {premier} et {dernier}')
+
+
+def fermer_ecoute(s):
+    """Ferme une prise d'écoute en réveillant le fil bloqué dans accept() (shutdown d'abord).
+    Un simple close() le laisse bloqué : la prise reste à l'écoute sur son port tant que personne
+    ne s'y connecte, et le faux serveur arrêté répond encore (essai_faux_controle.py)."""
+    try:
+        s.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+    s.close()
+
+
+# Port « fermé » du banc (adresse d'administration du caster quand il n'y a pas de faux caster) :
+# réservé par une prise liée sans écoute, gardée ouverte tant que le processus vit. Une connexion y
+# est refusée, et le système ne le donne plus à `port_libre()`. Sans réservation, un hub lancé plus
+# tard pouvait recevoir ce même port : son voisin trouvait alors un hub au lieu d'un port fermé
+# (« mapi /net : HTTP 404 Not Found » d'un côté, « error sending request » de l'autre), et la
+# comparaison Rust / C dépendait du moment où chacun interrogeait le caster.
+_PORTS_RESERVES = {}
+
+
+def reserver_port_ferme(port=0):
+    """Réserve `port` (ou un port libre si 0) sur 127.0.0.1 sans écouter ; rend le numéro.
+    Idempotent pour un port déjà réservé par ce processus."""
+    if port and port in _PORTS_RESERVES:
+        return port
+    s = socket.socket()
+    try:
+        s.bind(('127.0.0.1', port))
+    except OSError as e:
+        s.close()
+        raise RuntimeError(f'port fermé du banc {port} déjà pris par un autre programme : {e}') from e
+    n = s.getsockname()[1]
+    _PORTS_RESERVES[n] = s
+    return n
+
+
+def en_root():
+    return os.geteuid() == 0
+
+
+def espace_utilisateur():
+    """Vrai dans un espace de noms d'utilisateur (« unshare -r » de tools/verif_integration.py) :
+    « root » y est l'utilisateur réel, sans compte postgres ni runuser utilisable."""
+    try:
+        return Path('/proc/self/uid_map').read_text().split() != ['0', '0', '4294967295']
+    except OSError:
+        return False
+
+
+# Horloge du passage (référence figée, étape 5) : au rejeu, chaque scénario tourne à l'heure où le
+# Rust l'a joué. libfaketime (paquet Debian « libfaketime ») décale l'horloge murale de tout le banc :
+# ce programme, PostgreSQL (now()), les hubs, hubctl, les faux serveurs ; le décalage, en secondes
+# entières, est lu dans BANC_DIR/horloge (« +0s » hors rejeu). Les données des scénarios posées par
+# rapport à l'heure (date_trunc('hour', now()), sessions ouvertes, statistiques par heure du jour)
+# donnent alors les mêmes réponses qu'à l'enregistrement, quel que soit le jour du rejeu.
+FAKETIME = Path(os.environ.get('BANC_FAKETIME', '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1'))
+HORLOGE_ACTIVE = False  # vrai pour enregistrer et rejouer (un seul hub)
+
+
+def env_asan_horloge():
+    """Horloge du passage pour un programme C assaini lancé par le banc (rejeu seulement)."""
+    if not HORLOGE_ACTIVE or not env_horloge():
+        return {}
+    return {**env_horloge(), 'ASAN_OPTIONS': 'detect_leaks=1:verify_asan_link_order=0'}
+
+
+def fichier_horloge():
+    return BANC_DIR / 'horloge'
+
+
+def env_horloge():
+    """Variables qui placent un programme sur l'horloge du passage (vide sans horloge)."""
+    if not fichier_horloge().exists():
+        return {}
+    # Horloge monotone laissée décalée avec l'heure murale (essai du 17/12/2026,
+    # banc/essai_faux_controle.py) : FAKETIME_DONT_FAKE_MONOTONIC rend time.sleep() de Python
+    # invalide (EINVAL : clock_nanosleep TIMER_ABSTIME converti comme si elle était décalée).
+    return {'LD_PRELOAD': str(FAKETIME), 'FAKETIME_TIMESTAMP_FILE': str(fichier_horloge()),
+            'FAKETIME_CACHE_DURATION': '1'}
+
+
+def decalage_horloge():
+    try:
+        return int(fichier_horloge().read_text().strip().rstrip('s'))
+    except (OSError, ValueError):
+        return 0
+
+
+def regler_horloge(st, decalage):
+    """Décalage de l'horloge du passage (secondes) ; PostgreSQL redémarré pour le prendre (son
+    horloge monotone, décalée avec, repart d'un état cohérent)."""
+    if decalage == decalage_horloge():
+        return
+    # Arrêt AVANT de changer le décalage : un PostgreSQL qui verrait son horloge (monotone comprise)
+    # reculer pendant son arrêt attendrait d'y revenir (arrêt bloqué jusqu'au décalage suivant).
+    pg_ctl(st, 'stop')
+    f = fichier_horloge()
+    f.write_text(f'{decalage:+d}s\n')
+    os.chmod(f, 0o644)
+    time.sleep(1.2)  # FAKETIME_CACHE_DURATION
+    pg_ctl(st, 'start')
+    time.sleep(1.2)  # FAKETIME_CACHE_DURATION : le banc lui-même relit le décalage
+
+
+def decalage_depart(reel, decalage, depart_s):
+    """Enregistrement d'un scénario qui déclare « depart_dans_l_heure_s » : décalage (secondes
+    entières) qui fait partir le scénario à `depart_s` secondes après le début d'une heure, au plus
+    près de l'heure réelle (entre -30 et +30 min de `decalage`). Sans déclaration (None) : `decalage`
+    tel quel.
+
+    Pourquoi : les données d'un scénario posées par rapport à l'heure (date_trunc('hour', now()))
+    et lues dans une fenêtre glissante (« depuis N heures ») ont leurs bords de fenêtre à une place
+    qui dépend de la minute de l'enregistrement. Une référence figée à une minute où un bord tombe
+    au milieu de données serrées (toutes les 7 s) rend le rejeu dépendant de sa vitesse : quelques
+    secondes de retard du hub rejoué font changer un point de seau (écart de `series` au gel du
+    18/12/2026 à hh:24:06, référence précédente figée à hh:33:49). Le départ fixé dans l'heure rend
+    la place des bords la même à chaque gel. Le rejeu, lui, reprend toujours horloge:debut."""
+    if depart_s is None:
+        return decalage
+    depart = int(depart_s) % 3600
+    ajout = (depart - (reel + decalage) % 3600) % 3600
+    if ajout > 1800:
+        ajout -= 3600
+    return decalage + ajout
+
+
+def texte_horloge_passage():
+    """Contenu du fichier d'horloge du passage (« +Ns ») ; « +0s » sans lui."""
+    try:
+        return fichier_horloge().read_text()
+    except OSError:
+        return '+0s\n'
+
+
+def figer_horloge_hub(hubs, J):
+    """Étape « horloge_hub »: « figer » (scénario avec « horloge_figeable ») : l'horloge de chaque
+    hub (murale et monotone, libfaketime) s'arrête à un instant F, en secondes entières, 2 s après
+    l'heure du banc. Tout ce qui dépend du temps écoulé entre deux requêtes (seau de jetons d'un
+    quota) ne dépend plus alors de la vitesse du hub ni de la charge de la machine : la même suite
+    de requêtes donne les mêmes réponses à chaque passage, chez le Rust comme chez le C (essai du
+    17/12/2026 : le seau de la télémétrie d'`inscription`, 50 envois en 0,6 s, rendait 429 ou 401
+    selon le centième de seconde). F est en avant de l'heure du hub quand il relit le fichier (au
+    plus 1 s après l'écriture, FAKETIME_CACHE_DURATION) : son horloge ne recule jamais. Le banc
+    attend F + 0,3 s : chaque hub a relu le fichier. Rend F (noté comme heure du hub pendant les
+    requêtes : HEURE_REQUETE)."""
+    if not hubs or not all(getattr(h, 'horloge_hub', None) for h in hubs):
+        raise RuntimeError('étape horloge_hub : scénario sans « horloge_figeable » ou libfaketime absent '
+                           f'({FAKETIME}) : horloge des hubs impossible à figer')
+    f_instant = int(time.time()) + 2
+    for h in hubs:
+        h.horloge_hub.write_text(f'{f_instant}\n')
+    time.sleep(max(0.0, f_instant + 0.3 - time.time()))
+    J.noter('HEURE_REQUETE', horloge.datetime.fromtimestamp(f_instant, horloge.timezone.utc)
+            .strftime('%Y-%m-%dT%H:%M:%SZ'))
+    return f_instant
+
+
+def liberer_horloge_hub(hubs, f_instant):
+    """Étape « horloge_hub »: « liberer » : chaque hub reprend l'horloge du passage. Écrit au plus
+    tôt à F + 0,3 s : à la relecture, l'horloge du hub saute en avant (de F à l'heure du banc),
+    jamais en arrière. Puis 1,2 s (FAKETIME_CACHE_DURATION) : chaque hub a relu le fichier."""
+    if f_instant is not None:
+        time.sleep(max(0.0, f_instant + 0.3 - time.time()))
+    for h in hubs:
+        if getattr(h, 'horloge_hub', None):
+            h.horloge_hub.write_text(texte_horloge_passage())
+    time.sleep(1.2)
+
+
+def nettoyer_shm_faketime(dossier=Path('/dev/shm')):
+    """Efface les segments partagés de libfaketime (« faketime_shm_<pid> », « sem.faketime_sem_<pid> »)
+    laissés par des programmes arrêtés de force (hubs, hubctl) : ils ne s'effacent qu'à une sortie
+    normale. libfaketime 0.9.10 nomme ceux d'un programme par son numéro de processus ; quand un
+    numéro revient, un programme lancé sous l'utilisateur postgres (pg_ctl) ne peut ni ouvrir ni
+    recréer le segment laissé par root (0600) et s'arrête (« sem_open failed and recreation attempts
+    failed: Permission denied ») : le témoin du 17/12/2026 s'est arrêté ainsi au 78e scénario.
+    Reproduit le même jour : segment de root posé au numéro du processus suivant (ns_last_pid),
+    programme lancé sous postgres avec libfaketime : « shm_open failed: File exists », code 1 ; sans
+    le segment : code 0. Les programmes sortis normalement laissent aussi leur sémaphore.
+    Seuls les segments d'un processus qui n'existe plus sont effacés. Rend leur nombre."""
+    n = 0
+    try:
+        noms = list(dossier.iterdir())
+    except OSError:
+        return 0
+    for f in noms:
+        m = re.fullmatch(r'(?:faketime_shm_|sem\.faketime_sem_)(\d+)', f.name)
+        if m and not Path(f'/proc/{m.group(1)}').exists():
+            try:
+                f.unlink()
+                n += 1
+            except OSError:
+                pass
+    return n
+
+
+def pg_ctl(st, action):
+    nettoyer_shm_faketime()
+    pgdata = BANC_DIR / 'pg'
+    subprocess.run(pg_cmd([str(PG_BIN / 'pg_ctl'), '-D', str(pgdata), '-l', str(pgdata / 'journal.log'),
+                           # Plans identiques dans les deux copies : sans autovacuum (ANALYZE lancé à
+                           # des instants différents selon la charge) ni lecture parallèle, l'ordre des
+                           # lignes vues par avg()/sum() sur float8 est le même pour les deux hubs.
+                           '-o', f"-h 127.0.0.1 -p {st['pg_port']} -k {pgdata} -c autovacuum=off "
+                                 "-c max_parallel_workers_per_gather=0 "
+                                 # Compteur des requêtes : les pilotes de vérification y lisent la
+                                 # première passe des tâches de fond de chaque hub (verif_cadre.py).
+                                 "-c shared_preload_libraries=pg_stat_statements", '-w', '-m', 'fast', action]),
+                   check=True, stdout=subprocess.DEVNULL, timeout=120, env={**os.environ, **env_horloge()})
+
+
+def pg_cmd(args):
+    """Commande PostgreSQL lancée sous l'utilisateur postgres si on est root (initdb refuse root).
+    Dans un espace de noms d'utilisateur : sous un espace imbriqué où l'utilisateur réel n'est
+    plus « root » (aucun droit en plus, les fichiers gardent leur propriétaire réel)."""
+    if en_root():
+        if espace_utilisateur():
+            return ['unshare', '-U', '--map-user=1000', '--map-group=1000', '--'] + args
+        return ['runuser', '-u', PG_USER, '--'] + args
+    return args
+
+
+def etat():
+    f = BANC_DIR / 'etat.json'
+    if not f.exists():
+        sys.exit(f'banc non préparé ({f} absent) : lancer « banc.py preparer » d\'abord')
+    st = json.loads(f.read_text())
+    reserver_port_ferme(st['port_ferme'])
+    return st
+
+
+def psql(st, db, sql, as_super=True):
+    env = dict(os.environ, PGPASSWORD=st['pg_super_password'])
+    r = subprocess.run([str(PG_BIN / 'psql'), '-X', '-h', '127.0.0.1', '-p', str(st['pg_port']),
+                        '-U', 'postgres', '-d', db, '-v', 'ON_ERROR_STOP=1', '-Atqc', sql],
+                       env=env, capture_output=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(f'psql {db} : {r.stderr.decode(errors="replace").strip()}')
+    return r.stdout.decode()
+
+
+def url_base(st, db):
+    return f"postgres://hub:{st['hub_db_password']}@127.0.0.1:{st['pg_port']}/{db}"
+
+
+def env_hub(st, db, port, racine):
+    """Même configuration pour les deux hubs : seules la base et l'adresse d'écoute changent."""
+    ferme = st['port_ferme']
+    env = {
+        'PATH': '/usr/bin:/bin', 'HOME': str(racine), 'LANG': 'C.UTF-8',
+        'DATABASE_URL': url_base(st, db),
+        'JWT_SECRET': st['jwt_secret'], 'ADMIN_PASSWORD': st['admin_password'],
+        'MAPI_PASSWORD': st['mapi_password'],
+        'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': str(ferme), 'CASTER_ADM_PORT': str(ferme),
+        'UPSTREAM_HOST': '127.0.0.1', 'UPSTREAM_PORT': str(ferme),
+        'HUB_BIND': f'127.0.0.1:{port}', 'WG_ENABLE': '0', 'VBS_ENABLE': '0',
+        'SURVEY_DOWNLOAD': '0', 'ANTHROPIC_API_URL': f'http://127.0.0.1:{ferme}',
+        'HUB_STATION_HTTP': 'loopback', 'RUST_LOG': 'info', 'MH_LOG': 'info',
+        # Propres au hub C (ignorées par le Rust) : migrations lues dans le dépôt.
+        'MH_MIGRATIONS_DIR': str(donnees_hub.migrations()),
+        # Fichiers que le Rust embarque (include_str!) : lus par le hub C au démarrage.
+        'MH_STATIC_DIR': str(donnees_hub.statique()),
+        'MH_CHARTE_CSS': str(ICI.parent.parent.parent / 'crates' / 'charte' / 'charte.css'),
+        'MH_MANUEL_DIR': str(ICI.parent.parent.parent / 'docs' / 'manuel'),
+        'ASAN_OPTIONS': 'detect_leaks=1:abort_on_error=1',
+        'UBSAN_OPTIONS': 'print_stacktrace=1:halt_on_error=1',
+    }
+    for cle, nom in [('CASTER_CONFIG_DIR', 'caster'), ('HUB_ARCHIVE_DIR', 'archive'),
+                     ('HUB_DECIPEDE_DIR', 'decipede'), ('HUB_UPDATES_DIR', 'updates'),
+                     ('HUB_TLS_DIR', 'tls'), ('SURVEY_DIR', 'survey'), ('WG_DIR', 'wg'),
+                     ('VBS_CONFIG_DIR', 'vbs')]:
+        (racine / nom).mkdir(parents=True, exist_ok=True)
+        env[cle] = str(racine / nom)
+    for cle, nom in [('SOURCETABLE_HEADER', 'header'), ('BLOCKLIST_BASE', 'blocklist')]:
+        (racine / nom).write_text('')
+        env[cle] = str(racine / nom)
+    env.update(st.get('env_extra', {}))
+    if HORLOGE_ACTIVE:
+        env.update(env_horloge())
+        env['ASAN_OPTIONS'] += ':verify_asan_link_order=0'
+    return env
+
+
+CLES_ED25519_PUB = []  # clés publiques des clés tirées pendant le passage (masques du rejeu)
+
+
+def cle_ed25519(forme):
+    """Clé Ed25519 neuve en PKCS#8 : « openssl » (v1, 48 octets) ou « ring » (v2 avec la clé
+    publique, 83 octets, gabarit de ring)."""
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='hubc3c-cle-') as d:
+        k = Path(d) / 'k.der'
+        subprocess.run(['openssl', 'genpkey', '-algorithm', 'ed25519', '-outform', 'DER', '-out', str(k)],
+                       check=True, capture_output=True, timeout=30)
+        v1 = k.read_bytes()
+        pub = subprocess.run(['openssl', 'pkey', '-inform', 'DER', '-in', str(k), '-pubout', '-outform', 'DER'],
+                             check=True, capture_output=True, timeout=30).stdout[-32:]
+    CLES_ED25519_PUB.append(pub)
+    if forme == 'openssl':
+        return v1
+    graine = v1[-32:]
+    return bytes.fromhex('3051020101300506032b657004220420') + graine + bytes.fromhex('812100') + pub
+
+
+def materiel_tls(dossier):
+    """AC et certificat serveur d'essai (openssl, ECDSA P-256), écrits comme tls.rs les écrit
+    (ca-bundle.json, ca.pem, server-bundle.json, profil 2, adresses « 127.0.0.1 ») : le hub Rust
+    les reprend sans rien réémettre ; le hub C sert le même certificat. Tiré à chaque passage."""
+    import base64
+    import datetime
+    import hashlib
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='hubc3c-tls-') as d:
+        d = Path(d)
+        run = lambda *a: subprocess.run(list(a), check=True, capture_output=True, timeout=60).stdout
+        run('openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256', '-out', str(d / 'ca.key'))
+        run('openssl', 'req', '-x509', '-new', '-key', str(d / 'ca.key'), '-days', '3650', '-subj',
+            '/CN=Hub de RTK Community - AC de station', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0',
+            '-addext', 'keyUsage=critical,keyCertSign,cRLSign,digitalSignature', '-out', str(d / 'ca.pem'))
+        run('openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256', '-out', str(d / 'srv.key'))
+        run('openssl', 'req', '-new', '-key', str(d / 'srv.key'), '-subj', '/CN=Hub de RTK Community', '-out', str(d / 'srv.csr'))
+        (d / 'ext').write_text('subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\n'
+                               'keyUsage=digitalSignature\nextendedKeyUsage=serverAuth\n'
+                               'authorityKeyIdentifier=keyid\n')
+        run('openssl', 'x509', '-req', '-in', str(d / 'srv.csr'), '-CA', str(d / 'ca.pem'), '-CAkey', str(d / 'ca.key'),
+            '-CAcreateserial', '-days', '90', '-extfile', str(d / 'ext'), '-out', str(d / 'srv.pem'))
+        fin = run('openssl', 'x509', '-in', str(d / 'srv.pem'), '-noout', '-enddate').decode().strip().split('=', 1)[1]
+        ca_pem, srv_pem = (d / 'ca.pem').read_text(), (d / 'srv.pem').read_text()
+        ca_key, srv_key = (d / 'ca.key').read_text(), (d / 'srv.key').read_text()
+    der = base64.b64decode(''.join(ca_pem.strip().split('\n')[1:-1]))
+    fp = ':'.join(f'{b:02X}' for b in hashlib.sha256(der).digest())
+    not_after = int(datetime.datetime.strptime(fin, '%b %d %H:%M:%S %Y %Z')
+                    .replace(tzinfo=datetime.timezone.utc).timestamp())
+    dossier.mkdir(parents=True, exist_ok=True)
+    (dossier / 'ca-bundle.json').write_text(json.dumps(
+        {'version': 1, 'ca_cert_pem': ca_pem, 'ca_key_pem': ca_key, 'created_at': int(time.time())}))
+    (dossier / 'ca.pem').write_text(ca_pem)
+    (dossier / 'server-bundle.json').write_text(json.dumps(
+        {'version': 1, 'cert_pem': srv_pem, 'key_pem': srv_key, 'sans': ['127.0.0.1'], 'not_after': not_after,
+         'issued_at': int(time.time()), 'profile': 2, 'ca_fingerprint_sha256': fp}))
+    for f in ('ca-bundle.json', 'server-bundle.json'):
+        (dossier / f).chmod(0o600)
+
+
+def certificat_essai():
+    """Certificat auto-signé du faux SMTP chiffré (créé une fois dans le dossier du banc, hors de
+    Git) : aucun des deux hubs ne doit lui faire confiance."""
+    d = BANC_DIR / 'tls-smtp'
+    if not (d / 'cert.pem').exists():
+        d.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
+                        '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
+                        '-keyout', str(d / 'key.pem'), '-out', str(d / 'cert.pem')],
+                       check=True, capture_output=True, timeout=60)
+    return d / 'cert.pem', d / 'key.pem'
+
+
+class FauxNtrip:
+    """Faux caster NTRIP (lot C, ops::inspect), commun aux deux hubs (CASTER_PORT, et port des
+    bases « remote » : ${PORT_NTRIP}) : pour chaque connexion, lit la requête jusqu'à la ligne
+    vide, la garde (comparée requête par requête entre les deux hubs), puis joue le script du
+    mountpoint demandé (`ntrip` du scénario : {mp: [étapes]}, « * » par défaut) : {"texte": …},
+    {"hex": …}, {"trames": [charges utiles en hexadécimal]} (tramées RTCM3 avec leur CRC),
+    {"pause_s": …}, {"tenir": true} (connexion gardée jusqu'à ce que le client ferme), puis
+    fermeture."""
+
+    def __init__(self, scripts):
+        import threading
+        self.scripts = scripts
+        self.recus = []
+        self.verrou = threading.Lock()
+        self.srv = socket.socket()
+        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.srv.bind(('127.0.0.1', 0))
+        self.srv.listen(16)
+        self.port = self.srv.getsockname()[1]
+        self.fin = False
+        threading.Thread(target=self._accepter, daemon=True).start()
+
+    @staticmethod
+    def trame(hexa):
+        p = bytes.fromhex(hexa)
+        t = bytes([0xD3, len(p) >> 8, len(p) & 0xFF]) + p
+        crc = 0
+        for b in t:
+            crc ^= b << 16
+            for _ in range(8):
+                crc <<= 1
+                if crc & 0x1000000:
+                    crc ^= 0x1864CFB
+        crc &= 0xFFFFFF
+        return t + bytes([crc >> 16, (crc >> 8) & 0xFF, crc & 0xFF])
+
+    def _accepter(self):
+        import threading
+        while not self.fin:
+            try:
+                c, _ = self.srv.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._servir, args=(c,), daemon=True).start()
+
+    def _servir(self, c):
+        try:
+            c.settimeout(5)
+            tete = b''
+            while b'\r\n\r\n' not in tete and len(tete) < 16384:
+                x = c.recv(4096)
+                if not x:
+                    break
+                tete += x
+            t = tete.split(b'\r\n\r\n')[0].decode('utf-8', 'replace')
+            with self.verrou:
+                self.recus.append(t)
+            chemin = t.split(' ')[1] if len(t.split(' ')) > 1 else '/'
+            etapes = self.scripts.get(chemin.lstrip('/'), self.scripts.get('*', []))
+            c.settimeout(70)
+            for e in etapes:
+                if 'texte' in e:
+                    c.sendall(e['texte'].encode('utf-8', 'surrogateescape'))
+                elif 'hex' in e:
+                    c.sendall(bytes.fromhex(e['hex']))
+                elif 'trames' in e:
+                    c.sendall(b''.join(self.trame(h) for h in e['trames']))
+                elif 'pause_s' in e:
+                    time.sleep(e['pause_s'])
+                elif e.get('tenir'):
+                    while c.recv(4096):
+                        pass
+        except OSError:
+            pass
+        finally:
+            try:
+                c.close()
+            except OSError:
+                pass
+
+    def arreter(self):
+        self.fin = True
+        fermer_ecoute(self.srv)
+
+
+class FauxWebhook:
+    """Faux destinataire des notifications (étape 3d : alerts::dispatch, notify_owners), boucle
+    locale, un par hub : garde chaque POST (chemin, type de contenu, corps JSON) et répond
+    `statut` (200 par défaut ; « statut_proprio » pour le chemin /proprio)."""
+
+    def __init__(self, options=None):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.options = options if isinstance(options, dict) else {}
+        self.recus = []
+        verrou = threading.Lock()
+        moi = self
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get('Content-Length') or 0)
+                corps = self.rfile.read(n)
+                try:
+                    v = json.loads(corps)
+                except ValueError:
+                    v = {'<illisible>': corps.decode(errors='replace')}
+                with verrou:
+                    moi.recus.append({'chemin': self.path, 'type': self.headers.get('Content-Type'), 'corps': v})
+                st = moi.options.get('statut_proprio' if self.path.startswith('/proprio') else 'statut', 200)
+                self.send_response(st)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def url(self, chemin):
+        return f'http://127.0.0.1:{self.port}{chemin}'
+
+    def arreter(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+class FauxFournisseurIA:
+    """Faux serveur de l’API Messages du fournisseur d’IA (« Demander à l’assistant IA », ai.rs : ask), boucle
+    locale, un par hub : garde chaque POST (chemin, en-têtes utiles, corps JSON) et répond, dans
+    l'ordre, les réponses du scénario (`reponses` : {statut, corps (objet JSON ou texte brut)}) ;
+    au-delà, une réponse correcte. Dans le corps reçu, les dates et âges propres à chaque hub
+    (résumé de situation produit à l'instant de la demande) sont masqués."""
+
+    DEFAUT = {'statut': 200, 'corps': {'content': [{'type': 'text', 'text': 'Réponse par défaut.'}],
+                                         'usage': {'input_tokens': 10, 'output_tokens': 5},
+                                         'model': 'modele-faux'}}
+
+    def __init__(self, options=None, dossier=None):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.options = options if isinstance(options, dict) else {}
+        self.dossier = dossier
+        self.reponses = list(self.options.get('reponses', []))
+        self.recus = []
+        verrou = threading.Lock()
+        moi = self
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def do_POST(self):
+                n = int(self.headers.get('Content-Length') or 0)
+                corps = self.rfile.read(n)
+                try:
+                    v = json.loads(corps)
+                    if isinstance(v, dict) and v.get('messages'):
+                        for m in v['messages']:
+                            if isinstance(m.get('content'), str):
+                                m['content'] = re.sub(
+                                    r'("[a-z_]*(?:_at_utc|_at|_age_s)":)("[^"]*"|[-0-9.e]+)', r'\1"<masque>"',
+                                    m['content'])
+                except ValueError:
+                    v = {'<illisible>': corps.decode(errors='replace')}
+                with verrou:
+                    if moi.dossier:
+                        # corps reçu tel quel, pour l'examen d'un écart
+                        (moi.dossier / f'fournisseur_ia-{len(moi.recus) + 1}.json').write_bytes(corps)
+                    moi.recus.append({'chemin': self.path, 'corps': v,
+                                      'entetes': {k: self.headers.get(k) for k in
+                                                  ('x-api-key', 'anthropic-version', 'content-type', 'user-agent',
+                                                   'accept')}})
+                    r = moi.reponses.pop(0) if moi.reponses else FauxFournisseurIA.DEFAUT
+                c = r.get('corps', '')
+                octets = c.encode() if isinstance(c, str) else json.dumps(c, ensure_ascii=False).encode()
+                self.send_response(r.get('statut', 200))
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(octets)))
+                self.end_headers()
+                self.wfile.write(octets)
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def url(self):
+        return f'http://127.0.0.1:{self.port}'
+
+    def arreter(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+class FauxControle:
+    """Faux contrôleur local de l'hôte (lot C : local_control.rs), un par hub et par rôle :
+    socket Unix dans un dossier privé (0700, socket 0600, même utilisateur que les hubs), une
+    ligne JSON reçue, une réponse. `reponses` : {commande: réponse} ; une réponse JSON est
+    envoyée suivie de « \\n », {"brut": texte} tel quel, {"silence": true} ferme sans répondre.
+    Les demandes reçues sont gardées (comparées d'un hub à l'autre, requête par requête).
+
+    Étape 5 bis : chaque connexion a son propre fil. Avant, un seul fil acceptait ET servait :
+    une connexion lente (jusqu'à 5 s d'attente de sa ligne) bloquait les suivantes, qui
+    restaient dans la file d'attente du noyau (8 places) ; sous charge, l'appel suivant du hub
+    ou de hubctl échouait (« control reply missing », « contrôleur local indisponible ») sans
+    que le faux contrôleur l'ait vu. Et l'arrêt fermait la socket d'écoute sans réveiller le
+    fil bloqué dans accept() : il survivait au scénario et pouvait servir, avec les réponses de
+    l'ancien scénario, une connexion du suivant. `arreter` réveille et attend ce fil."""
+
+    def __init__(self, dossier, nom, reponses):
+        import threading
+        dossier.mkdir(parents=True, exist_ok=True)
+        os.chmod(dossier, 0o700)
+        self.chemin = dossier / nom
+        self.reponses = dict(reponses or {})
+        self.recus = []
+        self.verrou = threading.Lock()
+        self.fils = []
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.bind(str(self.chemin))
+        os.chmod(self.chemin, 0o600)
+        self.s.listen(64)
+        self.fil = threading.Thread(target=self._accepter, daemon=True)
+        self.fil.start()
+
+    def _accepter(self):
+        import threading
+        while True:
+            try:
+                c, _ = self.s.accept()
+            except OSError:
+                return
+            t = threading.Thread(target=self._servir, args=(c,), daemon=True)
+            with self.verrou:
+                self.fils.append(t)
+            t.start()
+
+    def _servir(self, c):
+        try:
+            c.settimeout(5)
+            d = b''
+            while b'\n' not in d and len(d) < 8192:
+                x = c.recv(512)
+                if not x:
+                    break
+                d += x
+            ligne = d.decode('utf-8', 'replace').rstrip('\n')
+            with self.verrou:
+                self.recus.append(ligne)
+            try:
+                cmd = json.loads(ligne).get('command')
+            except (ValueError, AttributeError):
+                cmd = None
+            r = self.reponses.get(cmd)
+            if isinstance(r, dict) and r.get('silence'):
+                pass
+            elif isinstance(r, dict) and 'brut' in r:
+                c.sendall(r['brut'].encode())
+            elif r is not None:
+                c.sendall((json.dumps(r, ensure_ascii=False) + '\n').encode())
+        except OSError:
+            pass
+        finally:
+            c.close()
+
+    def arreter(self):
+        # shutdown() réveille le fil bloqué dans accept() (Linux) ; close() seul ne le fait pas.
+        for f in (lambda: self.s.shutdown(socket.SHUT_RDWR), self.s.close):
+            try:
+                f()
+            except OSError:
+                pass
+        self.fil.join(10)
+        with self.verrou:
+            fils = list(self.fils)
+        for t in fils:
+            t.join(10)
+        try:
+            self.chemin.unlink()
+        except OSError:
+            pass
+
+
+class FauxSmtp:
+    """Faux serveur SMTP local (boucle locale) : remplace le vrai serveur de courriel. Chaque hub a
+    le sien ; il garde l'enveloppe et le message de chaque envoi, pour la comparaison, et le
+    dialogue (commandes reçues ; identifiants remplacés par « <identifiants> » s'ils sont ceux
+    attendus). Options (scénario, « smtp » : {...}) : « auth » (mécanismes annoncés), « starttls »,
+    « smtps » (TLS d'emblée), « auth_refus » (535), « defi » (défi LOGIN non reconnu),
+    « reponses » : réponses brutes à la place des réponses normales, par clé « EHLO », « STARTTLS »,
+    « AUTH », « MAIL », « RCPT », « DATA », « FIN » (fin du message) ; texte envoyé en UTF-8, ou
+    « hex:… » pour des octets quelconques (lecture des réponses de lettre 0.11.26)."""
+
+    def __init__(self, options=None, identifiants=None):
+        import threading
+        self.options = options if isinstance(options, dict) else {}
+        self.identifiants = identifiants
+        self.dialogue = []
+        self.messages = []
+        self.verrou = threading.Lock()
+        self.s = socket.socket()
+        self.s.bind(('127.0.0.1', 0))
+        self.s.listen(8)
+        self.port = self.s.getsockname()[1]
+        self.fini = False
+        threading.Thread(target=self._accepter, daemon=True).start()
+
+    def _accepter(self):
+        import threading
+        while not self.fini:
+            try:
+                c, _ = self.s.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._session, args=(c,), daemon=True).start()
+
+    def _note(self, t):
+        import threading
+        d = getattr(threading.current_thread(), 'dialogue', None)
+        if d is not None:
+            d.append(t)
+
+    def _ident(self, b64):
+        """Réponse d'authentification : « <identifiants> » si elle porte ceux attendus."""
+        import base64
+        try:
+            v = base64.b64decode(b64, validate=True).decode()
+        except (ValueError, UnicodeDecodeError):
+            return b64
+        u, m = self.identifiants or ('', '')
+        if v in (f'\0{u}\0{m}', u, m):
+            return {f'\0{u}\0{m}': '<identifiants>', u: '<utilisateur>', m: '<mot de passe>'}[v]
+        return b64
+
+    def _brute(self, cle):
+        """Réponse brute du scénario pour `cle` (octets), ou None."""
+        v = (self.options.get('reponses') or {}).get(cle)
+        if v is None:
+            return None
+        return bytes.fromhex(v[4:]) if v.startswith('hex:') else v.encode()
+
+    def _session(self, c):
+        import ssl
+        import threading
+        threading.current_thread().dialogue = []
+        with self.verrou:
+            self.dialogue.append(threading.current_thread().dialogue)
+        o = self.options
+        if o.get('smtps'):
+            try:
+                c = self._tls(c)
+            except (ssl.SSLError, OSError) as e:
+                self._note(f'TLS refusé par le client ({type(e).__name__})')
+                c.close()
+                return
+        f = c.makefile('rb')
+        env = {'de': None, 'a': []}
+        tls = bool(o.get('smtps'))
+        try:
+            c.sendall(b'220 faux-smtp\r\n')
+            while True:
+                ligne = f.readline()
+                if not ligne:
+                    self._note('(connexion fermée par le client)')
+                    return
+                cmd = ligne.decode('latin-1').rstrip('\r\n')
+                u = cmd.upper()
+                if u.startswith('AUTH PLAIN '):
+                    self._note('AUTH PLAIN ' + self._ident(cmd[11:]))
+                elif u.startswith(('MAIL', 'RCPT', 'EHLO', 'HELO', 'AUTH', 'STARTTLS', 'QUIT', 'DATA')):
+                    self._note(cmd)
+                if u.startswith(('EHLO', 'HELO')) and self._brute('EHLO') is not None:
+                    c.sendall(self._brute('EHLO'))
+                elif u.startswith(('EHLO', 'HELO')):
+                    lignes = ['faux-smtp']
+                    if o.get('auth'):
+                        lignes.append('AUTH ' + o['auth'])
+                    if o.get('starttls') and not tls:
+                        lignes.append('STARTTLS')
+                    c.sendall(''.join(f'250{"-" if i < len(lignes) - 1 else " "}{l}\r\n'
+                                      for i, l in enumerate(lignes)).encode())
+                elif u == 'STARTTLS':
+                    c.sendall(self._brute('STARTTLS') or b'220 pr\xc3\xaat\r\n')
+                    try:
+                        c = self._tls(c)
+                        f = c.makefile('rb')
+                        tls = True
+                    except (ssl.SSLError, OSError) as e:
+                        self._note(f'TLS refusé par le client ({type(e).__name__})')
+                        return
+                elif u.startswith('AUTH') and self._brute('AUTH') is not None:
+                    c.sendall(self._brute('AUTH'))
+                elif u.startswith('AUTH'):
+                    if o.get('auth_refus'):
+                        c.sendall(b'535 refus\r\n')
+                        continue
+                    if u == 'AUTH LOGIN':
+                        defi1 = b'VXNlcm5hbWU6' if not o.get('defi') else b'UXVvaT8='
+                        c.sendall(b'334 ' + defi1 + b'\r\n')
+                        r1 = f.readline().decode('latin-1').rstrip('\r\n')
+                        if not r1:
+                            self._note('(connexion fermée par le client)')
+                            return
+                        self._note('réponse : ' + self._ident(r1))
+                        c.sendall(b'334 UGFzc3dvcmQ6\r\n')
+                        r2 = f.readline().decode('latin-1').rstrip('\r\n')
+                        if not r2:
+                            self._note('(connexion fermée par le client)')
+                            return
+                        self._note('réponse : ' + self._ident(r2))
+                        if o.get('auth_refus_mdp'):
+                            c.sendall(b'535 mot de passe refuse\r\n')
+                            continue
+                    c.sendall(b'235 ok\r\n')
+                elif u.startswith('MAIL FROM:'):
+                    env = {'de': cmd[10:], 'a': []}
+                    c.sendall(self._brute('MAIL') or b'250 OK\r\n')
+                elif u.startswith('RCPT TO:'):
+                    env['a'].append(cmd[8:])
+                    c.sendall(self._brute('RCPT') or b'250 OK\r\n')
+                elif u == 'DATA':
+                    rep = self._brute('DATA') or b'354 fin par une ligne avec un point\r\n'
+                    c.sendall(rep)
+                    if not rep.startswith(b'3'):
+                        continue
+                    data = b''
+                    while not data.endswith(b'\r\n.\r\n') and data != b'.\r\n':
+                        l = f.readline()
+                        if not l:
+                            return
+                        data += l
+                    corps = data[:-5] if data.endswith(b'\r\n.\r\n') else b''
+                    lignes = [x[1:] if x.startswith(b'.') else x for x in corps.split(b'\r\n')]
+                    with self.verrou:
+                        self.messages.append({'de': env['de'], 'a': list(env['a']), 'data': b'\r\n'.join(lignes)})
+                    c.sendall(self._brute('FIN') or b'250 OK\r\n')
+                elif u == 'QUIT':
+                    c.sendall(b'221 au revoir\r\n')
+                    return
+                else:
+                    c.sendall(b'250 OK\r\n')
+        except OSError:
+            return
+        finally:
+            c.close()
+
+    def _tls(self, c):
+        import ssl
+        cert, cle = certificat_essai()
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(str(cert), str(cle))
+        c.settimeout(10)
+        return ctx.wrap_socket(c, server_side=True)
+
+    def arreter(self):
+        self.fini = True
+        fermer_ecoute(self.s)
+
+
+def materiel_sourcetable():
+    """AC et certificat (IP 127.0.0.1) du faux caster SSR en TLS, créés une fois dans le dossier du
+    banc (hors de Git). Les deux hubs reçoivent l'AC par SSR_TLS_CA_FILE (ssr::extra_ca)."""
+    d = BANC_DIR / 'tls-sourcetable'
+    if not (d / 'srv.pem').exists():
+        d.mkdir(parents=True, exist_ok=True)
+        run = lambda *a: subprocess.run(list(a), check=True, capture_output=True, timeout=60)
+        run('openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256', '-out', str(d / 'ca.key'))
+        run('openssl', 'req', '-x509', '-new', '-key', str(d / 'ca.key'), '-days', '30', '-subj', '/CN=AC du banc',
+            '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
+            '-out', str(d / 'ca.pem'))
+        run('openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256', '-out', str(d / 'srv.key'))
+        run('openssl', 'req', '-new', '-key', str(d / 'srv.key'), '-subj', '/CN=127.0.0.1', '-out', str(d / 'srv.csr'))
+        (d / 'ext').write_text('subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\n'
+                               'keyUsage=digitalSignature\nextendedKeyUsage=serverAuth\n')
+        run('openssl', 'x509', '-req', '-in', str(d / 'srv.csr'), '-CA', str(d / 'ca.pem'), '-CAkey', str(d / 'ca.key'),
+            '-CAcreateserial', '-days', '30', '-extfile', str(d / 'ext'), '-out', str(d / 'srv.pem'))
+    return d
+
+
+class FauxSourcetable:
+    """Faux casters SSR (engine::ssr_sourcetable, ntrip::fetch_sourcetable), communs aux deux hubs :
+    un port par comportement (`MODES`), boucle locale. La requête reçue est renvoyée dans la ligne
+    STR « ECHO » (identifiant) : elle est ainsi comparée d'un hub à l'autre avec la réponse. Les
+    ports sont donnés au scénario par ${PORT_ST_<mode>}."""
+
+    LIGNES = [
+        'CAS;caster.exemple.invalid;2101;Essai;Banc;0;FRA;45.0;3.0;0.0.0.0;0;http://exemple.invalid',
+        'NET;IGS;IGS;B;N;http://exemple.invalid;none;none;none',
+        'STR;SSRA00CNE0;CNES;RTCM 3 SSR;1057(5),1058(5),1059(5);0;GPS;IGS;FRA;43.56;1.48;0;1;gen;none;B;N;3000;',
+        'STR;CLK93;Essai;RTCM 3;1060(5), 1066(5) ;0;GPS+GLO;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR;BCEP00BKG0;BKG;RTCM 3.3;1019(5),1020(5),1045(5);0;GPS;IGS;DEU;0;0;0;1;gen;none;B;N;3000;',
+        'STR;BASE01;Base;RTCM 3.3;1005(10),1077(1),1087(1);2;GPS;NET;FRA;45;3;0;0;gen;none;B;N;3000;',
+        'STR;BASE02;Base;RTCM 3.3;;2;GPS;NET;FRA;45;3;0;0;gen;none;B;N;3000;',
+        'STR;CMR01;Base;CMR+;;2;GPS;NET;FRA;45;3;0;0;gen;none;B;N;3000;',
+        'STR;SSRA00HUB1;Combiné;IGS SSR;4076(5);0;GPS;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR;minus;x;rtcm 3 ssr;;0;GPS;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR;DOUZE;douze champs;RTCM 3;1004;0;GPS;NET;FRA;0;0;0',
+        'STR;ONZE;onze champs;RTCM 3;1004;0;GPS;NET;FRA;0;0',
+        'STR;PLUS;signe;RTCM 3;+1057(1);0;GPS;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR;MOINS;signe;RTCM3;-1057;0;GPS;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR;GRAND;trop grand;RTCM 3;99999(1), 1019 ( 5 );0;GPS;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR;ESPACES;x;R T C M 3;;0;GPS;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR;BASE01;doublon;RTCM 3.3;1004;2;GPS;NET;FRA;45;3;0;0;gen;none;B;N;3000;',
+        'STR;Élan;accent;RTCM 3.2;1230;2;GPS;NET;FRA;45;3;0;0;gen;basic;B;N;3000;',
+        '   STR;BORDS;blancs;RTCM 3;1042;0;BDS;NET;FRA;0;0;0;1;gen;none;B;N;3000;   ',
+        'STR;TAB\tX;tabulation;RTCM 3;1046,1044,1041;0;GAL;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR ;FAUX;pas STR;RTCM 3;1057;0;GPS;NET;FRA;0;0;0;1',
+        'STR;OBS;x;RTCM 3.3;1012,1137(1);0;GPS;NET;FRA;0;0;0;1;gen;none;B;N;3000;',
+        'STR;VIDE;;;;;;;;;;;;;;;;;',
+    ]
+    MODES = ['v2', 'longueur', 'v1', 'icy', 'eof', 'r401', 'mdp', 'r404', 'r409', 'r500', 'pris', 'bizarre',
+             'ferme', 'muet', 'lent', 'bloc_invalide', 'bloc_court', 'trop_grand', 'ligne_longue',
+             'statut_plus', 'statut_accent', 'latin1', 'longueur_courte', 'marqueur', 'tls', 'bloc_long',
+             'entetes_casse', 'vide']
+
+    def __init__(self):
+        import threading
+        self.d = materiel_sourcetable()
+        self.ports = {}
+        self.socks = []
+        self.fini = False
+        for m in self.MODES:
+            s = socket.socket()
+            s.bind(('127.0.0.1', 0))
+            s.listen(16)
+            self.socks.append(s)
+            self.ports[m] = s.getsockname()[1]
+            threading.Thread(target=self._accepter, args=(s, m), daemon=True).start()
+
+    def _accepter(self, s, mode):
+        import threading
+        while not self.fini:
+            try:
+                c, _ = s.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._session, args=(c, mode), daemon=True).start()
+
+    def _corps(self, requete):
+        echo = '|'.join(requete).replace(';', ',')
+        lignes = list(self.LIGNES)
+        lignes.insert(3, f'STR;ECHO;{echo};RTCM 3 SSR;1057;0;GPS;NET;FRA;0;0;0;1;gen;none;B;N;3000;')
+        return ('\r\n'.join(lignes) + '\r\nENDSOURCETABLE\r\n').encode()
+
+    def _session(self, c, mode):
+        import ssl
+        try:
+            c.settimeout(60)
+            if mode == 'ferme':
+                # Requête lue avant la fermeture : fin de flux (FIN) vue par le client, jamais un
+                # RST (qui dépendrait de l'arrivée de la requête avant la fermeture).
+                d = b''
+                while b'\r\n\r\n' not in d and len(d) < 65536:
+                    x = c.recv(4096)
+                    if not x:
+                        break
+                    d += x
+                return
+            if mode == 'tls':
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain(str(self.d / 'srv.pem'), str(self.d / 'srv.key'))
+                c = ctx.wrap_socket(c, server_side=True)
+            d = b''
+            while b'\r\n\r\n' not in d and len(d) < 65536:
+                x = c.recv(4096)
+                if not x:
+                    break
+                d += x
+            requete = d.decode('latin-1').split('\r\n\r\n')[0].split('\r\n')
+            requete = [l for l in requete if not l.lower().startswith('host:')] + \
+                      [l for l in requete if l.lower().startswith('host:')]
+            corps = self._corps(requete)
+            if mode == 'bloc_long':
+                corps = corps.replace(b'ENDSOURCETABLE', b'FIN')
+            envoyer = c.sendall
+            if mode in ('v2', 'tls', 'marqueur', 'bloc_long'):
+                envoyer(b'HTTP/1.1 200 OK\r\nContent-Type: gnss/sourcetable\r\nTransfer-Encoding: chunked\r\n\r\n')
+                morceaux = [corps[:37], corps[37:400], corps[400:]] if mode != 'marqueur' else [corps]
+                for k, m in enumerate(morceaux):
+                    ext = ';x=1' if k == 1 else ''
+                    envoyer(f'{len(m):X}{ext}\r\n'.encode() + m + b'\r\n')
+                if mode == 'marqueur':
+                    time.sleep(40)  # pas de bloc final : la lecture s'arrête sur ENDSOURCETABLE
+                    return
+                if mode == 'bloc_long':
+                    envoyer(b'0' * 1100 + b'\r\n')
+                else:
+                    envoyer(b'0\r\n\r\n')
+            elif mode == 'longueur':
+                envoyer(b'HTTP/1.1 200 OK\r\ncontent-length: ' + str(len(corps)).encode() + b'\r\n\r\n' + corps + b'reste')
+            elif mode == 'longueur_courte':
+                envoyer(b'HTTP/1.0 200 OK\r\nContent-Length:  +5000 \r\n\r\n' + corps[:300])
+            elif mode == 'v1':
+                envoyer(b'SOURCETABLE 200 OK\r\nServer: banc\r\nContent-Type: text/plain\r\n\r\n' + corps + b'STR;APRES;x;RTCM 3 SSR\r\n')
+                time.sleep(1)
+            elif mode == 'icy':
+                envoyer(b'ICY 200 OK\r\n\r\n' + corps)
+            elif mode == 'eof':
+                envoyer(b'HTTP/1.1 200 OK\r\nX-Rien: 1\r\nContent-Length: abc\r\n\r\n' + corps.replace(b'ENDSOURCETABLE', b'FIN'))
+            elif mode == 'vide':
+                envoyer(b'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n')
+            elif mode == 'entetes_casse':
+                envoyer(b'HTTP/1.1 200 OK\r\n  TRANSFER-ENCODING :  Chunked \r\nsans deux-points\r\n\r\n'
+                        + f'{len(corps):x}\r\n'.encode() + corps + b'\r\n0\r\n\r\n')
+            elif mode == 'r401':
+                envoyer(b'HTTP/1.1 401 Unauthorized\r\n\r\n')
+            elif mode == 'mdp':
+                envoyer(b'ERROR - Bad Password\r\n')
+            elif mode == 'r404':
+                envoyer(b'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n')
+            elif mode == 'r409':
+                envoyer(b'HTTP/1.1 409 Conflict\r\n\r\n')
+            elif mode == 'r500':
+                envoyer(b'HTTP/1.1 500 Internal Server Error\r\n\r\n')
+            elif mode == 'pris':
+                envoyer(b'ERROR - Mount Point Taken\r\n')
+            elif mode == 'bizarre':
+                envoyer(b'BONJOUR \xe9t\xc3\xa9\r\n')
+            elif mode == 'muet':
+                time.sleep(40)
+            elif mode == 'lent':
+                envoyer(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nSTR;LENT;x;RTCM 3')
+                time.sleep(40)
+            elif mode == 'bloc_invalide':
+                envoyer(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nSTR;A\r\n  zz ; ext \r\n')
+            elif mode == 'bloc_court':
+                envoyer(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n100\r\nSTR;COURT;x;RTCM 3')
+            elif mode == 'trop_grand':
+                envoyer(b'HTTP/1.1 200 OK\r\nContent-Length: 9000000\r\n\r\n')
+            elif mode == 'ligne_longue':
+                envoyer(b'HTTP/1.1 200 OK\r\nX-Long: ' + b'a' * 9000)
+                time.sleep(1)
+            elif mode == 'statut_plus':
+                envoyer(b'HTTP/1.1 +20 OK\r\n\r\n')
+            elif mode == 'statut_accent':
+                envoyer('HTTP/1.1 2é0 OK\r\n\r\n'.encode())
+            elif mode == 'latin1':
+                envoyer(b'SOURCETABLE 200 OK\r\n\r\nSTR;LAT\xe9;Caf\xe9 \xff\xfe;RTCM 3 SSR;1057;0;GPS;NET;FRA;0;0;0;1;g\xc3;none\r\nENDSOURCETABLE\r\n')
+            if isinstance(c, ssl.SSLSocket):
+                try:
+                    c = c.unwrap()
+                except (ssl.SSLError, OSError):
+                    pass
+        except OSError:
+            pass
+        finally:
+            try:
+                c.close()
+            except OSError:
+                pass
+
+    def arreter(self):
+        self.fini = True
+        for s in self.socks:
+            fermer_ecoute(s)
+
+
+FAUX_CASTER = ICI.parent / 'build' / 'faux-caster'
+
+
+def lancer_faux_caster(st, rc, reponses, ntrip=False):
+    """Faux caster (tools/faux_caster.c, libevent) pour un hub : réponses de l'API
+    d'administration prises dans le scénario (`caster` : {"mem": {...}, "metrics": "texte",
+    "reload.post": {...}}), requêtes journalisées. `ntrip` : port NTRIP en plus (passerelle
+    WebSocket des rovers : fichiers ntrip_<montage>.tete, .donnees, .fin)."""
+    d = rc / 'faux-caster'
+    d.mkdir()
+    for nom, v in reponses.items():
+        (d / nom).write_text(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
+    port = port_libre()
+    port_ntrip = port_libre() if ntrip else None
+    journal = rc / 'faux-caster.journal'
+    log = (rc / 'faux-caster.log').open('wb')
+    p = subprocess.Popen([str(FAUX_CASTER), str(port), str(d), str(journal)] + ([str(port_ntrip)] if ntrip else []),
+                         env={'MAPI_PASSWORD': st['mapi_password'], 'MAPI_USER': 'admin',
+                              'ASAN_OPTIONS': 'detect_leaks=1', **env_asan_horloge()}, stdout=log, stderr=subprocess.STDOUT)
+    fin = time.time() + 10
+    while time.time() < fin:
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=1).close()
+            break
+        except OSError:
+            time.sleep(0.05)
+    if p.poll() is not None:
+        # port pris par un autre programme (ou autre échec) : la connexion ci-dessus a pu
+        # réussir chez cet autre ; on s'arrête plutôt que de comparer ses réponses
+        log.close()
+        raise RuntimeError(f'faux caster arrêté au démarrage (code {p.returncode}, port {port}) : '
+                           f'{(rc / "faux-caster.log").read_text(errors="replace")[-500:]}')
+    return {'proc': p, 'port': port, 'journal': journal, 'log': log, 'dossier': rc / 'caster',
+            'port_ntrip': port_ntrip}
+
+
+def arreter_faux_caster(fc):
+    fc['proc'].send_signal(signal.SIGTERM)
+    try:
+        fc['proc'].wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        fc['proc'].kill()
+    fc['log'].close()
+
+
+def ecritures_caster(fc):
+    """Requêtes qui changent l'état du caster (POST : reload, drop), dans l'ordre."""
+    if not fc['journal'].exists():
+        return []
+    return [l for l in fc['journal'].read_text().split('\n') if l.startswith('POST')]
+
+
+def ecritures_jusqua(fc, passages):
+    """Écritures (POST) du journal du faux caster jusqu'au passage `passages` de la collecte
+    compris (avant la ligne « GET net » du passage suivant) : un seul hub, comparé au même nombre
+    de passages que le Rust à l'enregistrement, comme les deux hubs de la comparaison pas à pas."""
+    if not fc['journal'].exists():
+        return []
+    out, n = [], 0
+    for l in fc['journal'].read_text().split('\n'):
+        if l.strip() == 'GET net':
+            n += 1
+            if n > passages:
+                break
+        elif l.startswith('POST'):
+            out.append(l)
+    return out
+
+
+ATTENTE_CASTER_S = float(os.environ.get('BANC_ATTENTE_CASTER', '20'))
+
+
+def ecritures_caster_requete(hubs, depuis):
+    """Écritures vers le caster attribuées à la requête en cours, pour chaque hub : les lignes du
+    journal de son faux caster après les `depuis` premières (fin du relevé précédent).
+
+    Les deux hubs répondent SANS attendre la suite vers le caster (bases::spawn_caster_followup :
+    tokio::spawn côté Rust, mh_fond_lancer côté C) : régénérer la configuration puis recharger le
+    caster prend plusieurs secondes sur une machine chargée. Le banc relevait le journal de chaque
+    hub juste avant de LUI envoyer la requête, donc à deux instants différents : un rechargement en
+    retard de la requête précédente tombait dans la fenêtre du premier hub servi et avant celle du
+    second (« ÉCART requête 48 … Rust ["POST reload"] ≠ C [] », ou l'inverse à la 47). Désormais
+    chaque hub repart de la fin du relevé précédent : un retard tombe dans la même requête des deux
+    côtés. Et si les deux hubs n'ont pas fait le même nombre d'écritures, on attend celles du hub
+    en retard, au plus ATTENTE_CASTER_S (BANC_ATTENTE_CASTER) secondes. Rien n'est relâché : un
+    rechargement en trop ou en moins reste un écart, signalé après ce délai ; quand les deux hubs
+    sont d'accord (cas ordinaire), aucune attente.
+    """
+    fin = time.time() + ATTENTE_CASTER_S
+    while True:
+        out = [ecritures_caster(h.caster)[a:] for h, a in zip(hubs, depuis)]
+        if len({len(x) for x in out}) == 1 or time.time() >= fin:
+            return out
+        time.sleep(0.1)
+
+
+def echanges_ntrip(fc):
+    """Échanges NTRIP vus par le faux caster (passerelle des rovers), dans l'ordre. Le nom
+    NTRIP à usage unique d'une session d'appareil (« ws-<24 caractères> », mot de passe « - »)
+    est tiré au hasard par chaque hub : vérifié puis remplacé par « <ws-utilisateur> »."""
+    import base64
+    if not fc['journal'].exists():
+        return []
+    out = []
+    for l in fc['journal'].read_text().split('\n'):
+        if not l.startswith('NTRIP'):
+            continue
+
+        def nom(m):
+            try:
+                v = base64.b64decode(m.group(1), validate=True).decode()
+            except (ValueError, UnicodeDecodeError):
+                return m.group(0)
+            if re.fullmatch(r'ws-[2-9A-HJ-NP-Za-km-z]{24}:-', v):
+                return 'Authorization: Basic <ws-utilisateur>'
+            return m.group(0)
+        out.append(re.sub(r'Authorization: Basic ([A-Za-z0-9+/=]+)', nom, l))
+    return out
+
+
+def crypt_sha512(secret, sel):
+    """Empreinte SHA-512 crypt (« $6$sel$… », 5 000 tours) par openssl, secret lu sur l'entrée."""
+    r = subprocess.run(['openssl', 'passwd', '-6', '-salt', sel, '-stdin'], input=secret.encode(),
+                       capture_output=True, timeout=10)
+    return r.stdout.decode().strip()
+
+
+def fichiers_caster(fc, secrets=None):
+    """Fichiers de configuration écrits par le hub pour le caster (castercfg.rs). `secrets` :
+    {nom: valeur} tirés par CE hub ; dans source.auth, le clair ou son empreinte SHA-512 crypt
+    (recalculée par openssl avec le sel du fichier) devient « <secret:nom> » : on vérifie ainsi que
+    chaque hub a écrit pour le caster le mot de passe qu'il a rendu."""
+    out = {}
+    for nom in ('sourcetable.dat', 'source.auth', 'blocklist'):
+        f = fc['dossier'] / nom
+        out[nom] = f.read_text(errors='replace') if f.exists() else None
+    if secrets and out.get('source.auth'):
+        lignes = []
+        for l in out['source.auth'].split('\n'):
+            for k, v in secrets.items():
+                if not isinstance(v, str) or not v:
+                    continue
+                m = re.search(r'\$6\$([./0-9A-Za-z]{1,16})\$[./0-9A-Za-z]+', l)
+                if m and crypt_sha512(v, m.group(1)) == m.group(0):
+                    l = l.replace(m.group(0), f'$6${m.group(1)}$<secret:{k}>')
+                elif l.endswith(':' + v):
+                    l = l[:-len(v)] + f'<secret:{k}>'
+            lignes.append(l)
+        out['source.auth'] = '\n'.join(lignes)
+    return out
+
+
+def courriel_normalise(m, scen):
+    """Message comparable : en-têtes (Date masquée), corps décodé (quoted-printable) avec les
+    valeurs aléatoires masquées par les règles du scénario, et longueurs des lignes du corps
+    codé (même découpage)."""
+    import quopri
+    tete, _, corps = m['data'].partition(b'\r\n\r\n')
+    tete = re.sub(rb'(?m)^Date: [^\r]*', b'Date: <date>', tete).decode('latin-1')
+    qp = b'quoted-printable' in tete.encode()
+    texte = (quopri.decodestring(corps) if qp else corps).decode('utf-8', 'replace')
+    for motif, rempl in scen.get('courriel_masques', []):
+        texte = re.sub(motif, rempl, texte)
+    return {'enveloppe': [m['de'], m['a']], 'entetes': tete.split('\r\n'), 'corps': texte,
+            'lignes': [len(x) for x in corps.split(b'\r\n')]}
+
+
+class Hub:
+    def __init__(self, nom, binaire, env, port, racine, extra_env=None):
+        self.nom, self.port = nom, port
+        self.racine = racine
+        self.journal = (racine / f'{nom}.log').open('wb')
+        e = dict(env)
+        e.update(extra_env or {})
+        # Valeur null dans le scénario : variable retirée (ex. ADMIN_PASSWORD absent).
+        e = {k: v for k, v in e.items() if v is not None}
+        self.env = e
+        self.p = subprocess.Popen([str(binaire)], env=e, cwd=racine, stdout=self.journal,
+                                  stderr=subprocess.STDOUT)
+        self.ws = {}
+
+    def attendre(self, delai=60):
+        fin = time.time() + delai
+        while time.time() < fin:
+            if self.p.poll() is not None:
+                raise RuntimeError(f'hub {self.nom} arrêté au démarrage (code {self.p.returncode}),'
+                                   f' voir {self.journal.name}')
+            try:
+                r = requete_brute(self.port, b'GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n', 5)
+                if r['statut']:
+                    return
+            except OSError:
+                pass
+            time.sleep(0.1)
+        raise RuntimeError(f'hub {self.nom} injoignable')
+
+    def arreter(self):
+        if self.p.poll() is None:
+            self.p.send_signal(signal.SIGTERM)
+            try:
+                self.p.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.p.kill()
+                self.p.wait(timeout=5)
+        self.journal.close()
+        return self.p.returncode
+
+
+# ----------------------------------------------------------------------------- HTTP
+
+def lire_reponse(sock, delai, tete_seule=False):
+    sock.settimeout(delai)
+    data = b''
+    while b'\r\n\r\n' not in data:
+        c = sock.recv(65536)
+        if not c:
+            break
+        data += c
+    if b'\r\n\r\n' not in data:
+        return {'statut': 0, 'entetes': [], 'corps': data, 'erreur': 'réponse incomplète'}
+    tete, reste = data.split(b'\r\n\r\n', 1)
+    lignes = tete.decode('latin-1').split('\r\n')
+    m = re.match(r'HTTP/1\.[01] (\d{3})', lignes[0])
+    statut = int(m.group(1)) if m else 0
+    entetes = []
+    for l in lignes[1:]:
+        k, _, v = l.partition(':')
+        entetes.append((k.strip().lower(), v.strip()))
+    h = dict(entetes)
+    if tete_seule or statut in (204, 304) or 100 <= statut < 200:
+        # Octets déjà reçus après la tête (trames d'un WebSocket arrivées avec la réponse 101) :
+        # rendus à part, pour le lecteur de trames.
+        return {'statut': statut, 'entetes': entetes, 'corps': b'', 'reste': reste}
+    elif 'content-length' in h:
+        n = int(h['content-length'])
+        while len(reste) < n:
+            c = sock.recv(65536)
+            if not c:
+                break
+            reste += c
+        corps = reste[:n]
+    elif 'chunked' in h.get('transfer-encoding', '').lower():
+        corps = b''
+        while True:
+            while b'\r\n' not in reste:
+                c = sock.recv(65536)
+                if not c:
+                    break
+                reste += c
+            ligne, _, reste = reste.partition(b'\r\n')
+            n = int(ligne.split(b';')[0] or b'0', 16)
+            while len(reste) < n + 2:
+                c = sock.recv(65536)
+                if not c:
+                    break
+                reste += c
+            if n == 0:
+                break
+            corps += reste[:n]
+            reste = reste[n + 2:]
+    else:
+        corps = reste
+        while True:
+            try:
+                c = sock.recv(65536)
+            except socket.timeout:
+                break
+            if not c:
+                break
+            corps += c
+    return {'statut': statut, 'entetes': entetes, 'corps': corps}
+
+
+def requete_brute(port, octets, delai=10, ca=None):
+    """Requête brute ; `ca` : en HTTPS, certificat du hub vérifié avec cette AC."""
+    import ssl
+    with socket.create_connection(('127.0.0.1', port), timeout=delai) as s0:
+        s = s0
+        if ca:
+            ctx = ssl.create_default_context(cafile=str(ca))
+            s = ctx.wrap_socket(s0, server_hostname='127.0.0.1')
+        s.sendall(octets)
+        try:
+            return lire_reponse(s, delai, octets.startswith(b'HEAD '))
+        except (socket.timeout, ConnectionResetError) as e:
+            return {'statut': 0, 'entetes': [], 'corps': b'', 'erreur': str(e)}
+
+
+# ----------------------------------------------------------------------------- WebSocket
+
+import io as _io
+
+
+class _AvecReste(_io.RawIOBase):
+    """Flux brut : octets déjà lus, puis ceux de la socket (lecture par BufferedReader)."""
+
+    def __init__(self, reste, sock):
+        super().__init__()
+        self.reste, self.sock = bytearray(reste), sock
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        if self.reste:
+            n = min(len(b), len(self.reste))
+            b[:n] = self.reste[:n]
+            del self.reste[:n]
+            return n
+        try:
+            return self.sock.recv_into(b)
+        except OSError:
+            return 0
+
+
+class ClientWs:
+    """Client WebSocket minimal (RFC 6455) du banc : poignée de main par une requête brute, puis
+    un fil qui relève les trames du serveur. Trames du client masquées (clé fixe : le banc
+    compare des réponses, pas l'aléa du client)."""
+
+    def __init__(self, port, octets, delai=10):
+        import threading
+        self.s = socket.create_connection(('127.0.0.1', port), timeout=delai)
+        self.s.sendall(octets)
+        self.reponse = lire_reponse(self.s, delai, tete_seule=True)
+        self.trames = []
+        self.fermee = False
+        self.fil = None
+        if self.reponse['statut'] == 101:
+            self.s.settimeout(None)
+            self.fil = threading.Thread(target=self._lire, daemon=True)
+            self.fil.start()
+
+    def _lire(self):
+        # Trames arrivées avec la réponse 101 d'abord, puis la socket.
+        f = _io.BufferedReader(_AvecReste(self.reponse.get('reste', b''), self.s))
+        try:
+            while True:
+                t = f.read(2)
+                if len(t) < 2:
+                    break
+                op, n = t[0] & 15, t[1] & 127
+                if n == 126:
+                    n = int.from_bytes(f.read(2), 'big')
+                elif n == 127:
+                    n = int.from_bytes(f.read(8), 'big')
+                charge = f.read(n)
+                self.trames.append((op, charge))
+        except OSError:
+            pass
+        self.fermee = True
+
+    def envoyer(self, op, charge=b'', fin=True, masque=True, rsv=0):
+        cle = b'\x01\x02\x03\x04'
+        tete = bytes([(0x80 if fin else 0) | rsv | op])
+        n = len(charge)
+        m = 0x80 if masque else 0
+        if n < 126:
+            tete += bytes([m | n])
+        elif n < 65536:
+            tete += bytes([m | 126]) + n.to_bytes(2, 'big')
+        else:
+            tete += bytes([m | 127]) + n.to_bytes(8, 'big')
+        if masque:
+            tete += cle
+            charge = bytes(b ^ cle[i % 4] for i, b in enumerate(charge))
+        try:
+            self.s.sendall(tete + charge)
+        except OSError:
+            pass
+
+    def fermer(self, attente=2.0):
+        if self.fil:
+            self.fil.join(attente)
+        try:
+            self.s.close()
+        except OSError:
+            pass
+
+
+def trames_normalisees(ws):
+    """Événements reçus : JSON masqué (« at », horodatage de l'envoi) ; les événements « live »
+    (toutes les 5 s, au rythme de chaque collecte) comparés comme ensemble de valeurs distinctes,
+    les autres dans l'ordre ; pongs et fermeture par le serveur notés."""
+    autres, live = [], set()
+    for op, charge in ws.trames:
+        if op == 1:
+            try:
+                ev = json.loads(charge)
+            except ValueError:
+                autres.append({'texte illisible': charge.decode('utf-8', 'replace')})
+                continue
+            if isinstance(ev, dict) and 'at' in ev:
+                ev['at'] = '<at>'
+            if isinstance(ev, dict) and isinstance(ev.get('key'), str):
+                ev['key'] = re.sub(r'^(base:state:[^:]*:[a-z]+):\d+$', r'\1:<horodatage>', ev['key'])
+            if isinstance(ev, dict) and ev.get('type') == 'live':
+                live.add(json.dumps(ev, sort_keys=True))
+            else:
+                autres.append(ev)
+        elif op == 10:
+            autres.append({'pong': charge.decode('latin-1')})
+        else:
+            autres.append({'trame': op, 'charge': charge.hex()})
+    return {'evenements': autres, 'live': sorted(live), 'fermee_par_le_serveur': ws.fermee}
+
+
+def code_totp_de(variables, nom):
+    """${TOTP_DE:nom} : code TOTP du secret base32 capturé par CE hub (mfa::setup)."""
+    import base64
+    s = variables.get(nom)
+    if not isinstance(s, str):
+        return '${TOTP_DE:' + nom + '}'
+    return totp(base64.b32decode(s + '=' * (-len(s) % 8)).hex())
+
+
+# Aléas et clés de Station d'un passage (contrat 20), tirés au premier usage, communs aux deux hubs.
+ALEAS = {}
+CLES_STATION = {}
+
+
+def alea(nom, n=32):
+    if nom not in ALEAS:
+        ALEAS[nom] = secrets.token_bytes(n)
+    return ALEAS[nom]
+
+
+def cle_station(nom):
+    """Clé Ed25519 d'une Station d'essai : (fichier PEM privé, « ed25519:<base64> »)."""
+    import base64
+    import tempfile
+    if nom not in CLES_STATION:
+        d = Path(tempfile.mkdtemp(prefix='hubc3c-station-'))
+        k = d / 'cle.pem'
+        subprocess.run(['openssl', 'genpkey', '-algorithm', 'ed25519', '-out', str(k)],
+                       check=True, capture_output=True, timeout=30)
+        pub = subprocess.run(['openssl', 'pkey', '-in', str(k), '-pubout', '-outform', 'DER'],
+                             check=True, capture_output=True, timeout=30).stdout[-32:]
+        CLES_STATION[nom] = (k, 'ed25519:' + base64.b64encode(pub).decode())
+    return CLES_STATION[nom]
+
+
+def signer_station(nom, message):
+    import base64
+    k, _ = cle_station(nom)
+    m = k.parent / 'msg'
+    m.write_bytes(message)
+    sig = subprocess.run(['openssl', 'pkeyutl', '-sign', '-inkey', str(k), '-rawin', '-in', str(m)],
+                         check=True, capture_output=True, timeout=30).stdout
+    return base64.b64encode(sig).decode()
+
+
+def substituer_aleas(v):
+    """${ALEA_B64:nom:n} (n octets tirés au hasard, base64), ${ALEA_SHA:nom[:n]} (SHA-256
+    hexadécimal des mêmes octets ; n au premier usage, 32 par défaut), ${CLE_PUB:nom} (clé publique de la Station d'essai `nom`)."""
+    import base64
+    import hashlib
+    v = re.sub(r'\$\{ALEA_B64:([A-Za-z0-9_]+):([0-9]+)\}',
+               lambda m: base64.b64encode(alea(m.group(1), int(m.group(2)))).decode(), v)
+    v = re.sub(r'\$\{ALEA_SHA:([A-Za-z0-9_]+)(?::([0-9]+))?\}',
+               lambda m: hashlib.sha256(alea(m.group(1), int(m.group(2) or 32))).hexdigest(), v)
+    return re.sub(r'\$\{CLE_PUB:([A-Za-z0-9_]+)\}', lambda m: cle_station(m.group(1))[1], v)
+
+
+def substituer(v, variables):
+    if isinstance(v, str):
+        v = substituer_aleas(v)
+        v = re.sub(r'\$\{TOTP_DE:([A-Za-z0-9_]+)\}', lambda m: code_totp_de(variables, m.group(1)), v)
+        return re.sub(r'\$\{([A-Za-z0-9_]+)\}', lambda m: str(variables.get(m.group(1), m.group(0))), v)
+    if isinstance(v, list):
+        return [substituer(x, variables) for x in v]
+    if isinstance(v, dict):
+        return {k: substituer(x, variables) for k, x in v.items()}
+    return v
+
+
+def construire(req, variables, port):
+    """Octets de la requête. `brut` : octets donnés tels quels (cas limites du protocole)."""
+    if 'brut' in req:
+        return substituer(req['brut'], variables).encode('utf-8', 'surrogateescape')
+    methode = req.get('methode', 'GET')
+    chemin = substituer(req['chemin'], variables)
+    entetes = [('Host', f'127.0.0.1:{port}')]
+    corps = b''
+    if 'json' in req:
+        corps = json.dumps(substituer(req['json'], variables), ensure_ascii=False).encode()
+        entetes.append(('Content-Type', 'application/json'))
+    elif 'corps' in req:
+        corps = substituer(req['corps'], variables).encode()
+    elif 'corps_hex' in req:
+        # corps binaire (binaire ELF, paquet de firmware) : octets donnés en hexadécimal, ou
+        # {"hex": préfixe, "taille": n} complété par des octets fixes jusqu'à n.
+        h = substituer(req['corps_hex'], variables)
+        if isinstance(h, dict):
+            corps = bytes.fromhex(h['hex'])
+            corps += bytes((i * 7 + 3) % 256 for i in range(max(0, h.get('taille', 0) - len(corps))))
+        else:
+            corps = bytes.fromhex(h)
+    for k, v in substituer(req.get('entetes', {}), variables).items():
+        entetes = [(a, b) for a, b in entetes if a.lower() != k.lower()]
+        if v is not None:
+            entetes.append((k, v))
+    if 'signer' in req:
+        # Requête signée par la Station d'essai (contrat 20, § 20.4) : X-Pairing-Time et
+        # X-Pairing-Signature sur « rtkc-pairing-v1 MÉTHODE CHEMIN T SHA256(corps) ».
+        import hashlib
+        o = req['signer']
+        t = str(int(time.time()) + int(o.get('decalage_s', 0)))
+        signe = substituer(o.get('chemin', chemin.split('?')[0]), variables)
+        msg = f"rtkc-pairing-v1 {o.get('methode', methode)} {signe} {t} {hashlib.sha256(corps).hexdigest()}"
+        sig = signer_station(o['cle'], msg.encode())
+        if o.get('abimer'):
+            sig = ('B' if sig[0] == 'A' else 'A') + sig[1:]
+        entetes += [('X-Pairing-Time', o.get('temps', t)), ('X-Pairing-Signature', sig)]
+    if corps or methode in ('POST', 'PUT', 'PATCH'):
+        entetes.append(('Content-Length', str(len(corps))))
+    tete = f'{methode} {chemin} HTTP/1.1\r\n' + ''.join(f'{k}: {v}\r\n' for k, v in entetes)
+    return tete.encode('utf-8') + b'\r\n' + corps
+
+
+# ----------------------------------------------------------------------------- normalisation
+
+ECARTS_C = ICI / 'ecarts_c.json'
+
+
+def regles():
+    """Règles du banc (regles.json), plus les ajouts propres au C déclarés dans ecarts_c.json :
+    ses tables s'ajoutent à `ecarts_voulus` (lignes mises de côté des deux côtés, le Rust n'en ayant
+    pas), ses champs sont retirés des réponses du C seulement (ecart_c_champs)."""
+    rg = json.loads(REGLES.read_text())
+    ec = json.loads(ECARTS_C.read_text()) if ECARTS_C.exists() else {}
+    voulus = rg.setdefault('ecarts_voulus', {})
+    for t, es in ec.get('tables', {}).items():
+        # Une entrée par table, ou une liste d'entrées (chacune avec sa raison et son commit).
+        for e in (es if isinstance(es, list) else [es]):
+            voulus[t] = f'({voulus[t]}) OR ({e["ou"]})' if t in voulus else e['ou']
+    rg['ecarts_c_champs'] = ec.get('champs', [])
+    # Réponses entières et lignes de journal propres au C, limitées aux scénarios nommés
+    # (regles_scenario les retient pour le scénario joué).
+    rg['ecarts_c_reponses_tous'] = ec.get('reponses', [])
+    rg['ecarts_c_journaux_tous'] = ec.get('journaux', {})
+    # Requêtes nommées d'un scénario que le hub C traite autrement, voulu (ecart_c_requete).
+    rg['ecarts_c_requetes_tous'] = ec.get('requetes', [])
+    # Réglages propres au C posés dans SA base avant son démarrage (ecart_c_sql_avant).
+    rg['ecarts_c_sql_avant'] = ec.get('sql_avant_c', [])
+    return rg
+
+
+def ecart_c_sql_avant(rg, cote):
+    """Requêtes SQL de la rubrique « sql_avant_c » de ecarts_c.json, à poser dans la base du hub C
+    seulement, avant son démarrage : réglage d'une fonction PROPRE au C, allumée par défaut, que le
+    Rust n'a pas et qui changerait ce qu'il fait dans les scénarios (le banc compare ce que les deux
+    hubs ont en commun ; la fonction propre au C a ses propres essais, nommés dans l'entrée). Jamais
+    pour le Rust (témoin, gel). Les lignes ainsi posées se déclarent aussi dans « tables »."""
+    if cote == 'rust':
+        return []
+    return [e['sql'] for e in (rg or {}).get('ecarts_c_sql_avant', ())]
+
+
+def ecarts_c_du_scenario(rg, nom):
+    """Entrées `reponses` et `journaux` de ecarts_c.json qui valent pour le scénario `nom`."""
+    rg['ecarts_c_reponses'] = [e for e in rg.get('ecarts_c_reponses_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_journaux'] = {t: e for t, e in rg.get('ecarts_c_journaux_tous', {}).items()
+                               if nom in e.get('scenarios', ())}
+    rg['ecarts_c_requetes'] = [e for e in rg.get('ecarts_c_requetes_tous', ()) if nom in e.get('scenarios', ())]
+    return rg
+
+
+# ---- Requêtes propres au hub C (ecarts_c.json, rubrique « requetes ») ----
+# Chaque entrée nomme ses scénarios et ses requêtes (champ « nom » des requêtes du scénario), sa
+# raison et la décision qui l'a voulue, et dit ce que fait le hub C à la place, au choix ou ensemble :
+#   - « chemin_c » : la requête est envoyée au hub C à cette autre adresse ; sa réponse est comparée
+#     à celle du Rust comme une autre (avec les remplacements ci-dessous s'il y en a) ;
+#   - « remplacements » : [{rust, c, fois}] : le texte `rust` est EXACTEMENT `fois` fois dans le corps
+#     du Rust (ancien comportement vérifié), y est remplacé par `c` (dans l'ordre de la liste), et le
+#     résultat doit être le corps du C, octet pour octet (corps JSON : dans chaque chaîne) ;
+#   - « rust » et « c » : {statut, contient?, type?} : rien n'est comparé entre les deux réponses ;
+#     celle du Rust doit être celle qui est déclarée (ancien comportement), celle du C aussi (nouveau).
+# Jamais appliquée quand c'est le Rust qui rejoue (témoin, pas à pas Rust contre Rust). Une entrée
+# dont une requête n'a pas servi pendant le scénario est un écart (déclaration en trop ou périmée).
+
+
+def ecarts_c_scenarios_inconnus(rg):
+    """Écarts : entrée de ecarts_c.json (reponses, journaux, requetes) qui nomme un scénario absent de
+    banc/scenarios (déclaration qui ne servirait jamais)."""
+    noms = {f.stem for f in SCENARIOS.glob('*.json')}
+    entrees = list(rg.get('ecarts_c_reponses_tous', ())) + list(rg.get('ecarts_c_journaux_tous', {}).values()) \
+        + list(rg.get('ecarts_c_requetes_tous', ()))
+    return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
+            for e in entrees for s in e.get('scenarios', ()) if s not in noms]
+
+
+def nom_requete_c(req, i):
+    """Nom d'une requête dans ecarts_c.json : son « nom », sinon « #N » (rang à partir de 1)."""
+    return req.get('nom') or f'#{i + 1}'
+
+
+def ecart_c_requete(req, i, rg):
+    """Entrée « requetes » de ecarts_c.json pour la requête de rang `i` du scénario joué, ou None."""
+    for e in rg.get('ecarts_c_requetes', ()):
+        if nom_requete_c(req, i) in e['requetes']:
+            return e
+    return None
+
+
+def ecart_c_requetes_controle(scen, rg):
+    """Entrées « requetes » du scénario : chaque requête nommée doit exister dans le scénario, une
+    seule fois. Rend les écarts (déclaration fausse)."""
+    noms = [nom_requete_c(r, i) for i, r in enumerate(scen.get('requetes', []))]
+    out = []
+    for e in rg.get('ecarts_c_requetes', ()):
+        for n in e['requetes']:
+            if noms.count(n) != 1:
+                out.append(f'ecarts_c.json, requetes : « {n} » trouvée {noms.count(n)} fois dans le scénario '
+                           f'{scen.get("nom")} (une fois attendue)')
+        if not any(k in e for k in ('chemin_c', 'remplacements', 'c')):
+            out.append(f'ecarts_c.json, requetes : entrée sans chemin_c, remplacements ni c ({e["requetes"]})')
+        if ('c' in e) != ('rust' in e):
+            out.append(f'ecarts_c.json, requetes : « c » et « rust » vont ensemble ({e["requetes"]})')
+    return out
+
+
+def _remplacer_partout(v, de, vers):
+    """(valeur, nombre) : `de` remplacé par `vers` dans un texte, ou dans chaque chaîne d'un JSON."""
+    if isinstance(v, str):
+        return v.replace(de, vers), v.count(de)
+    if isinstance(v, list):
+        out, n = [], 0
+        for x in v:
+            y, m = _remplacer_partout(x, de, vers)
+            out.append(y)
+            n += m
+        return out, n
+    if isinstance(v, dict):
+        out, n = {}, 0
+        for k, x in v.items():
+            y, m = _remplacer_partout(x, de, vers)
+            out[k] = y
+            n += m
+        return out, n
+    return v, 0
+
+
+def ecart_c_remplacer(e, a):
+    """Réponse du Rust `a` changée par les remplacements déclarés (copie) ; rend (copie, écarts) :
+    un texte trouvé un autre nombre de fois que déclaré dans le corps du Rust est un écart."""
+    a = json.loads(json.dumps(a))
+    out = []
+    for r in e.get('remplacements', ()):
+        corps, n = _remplacer_partout(a.get('corps'), r['rust'], r['c'])
+        if n != r['fois']:
+            out.append(f'écart voulu (ecarts_c.json) : « {r["rust"]} » {n} fois dans la réponse du Rust '
+                       f'(déclaré : {r["fois"]})')
+        a['corps'] = corps
+        if isinstance(a.get('texte'), str):
+            a['texte'] = a['texte'].replace(r['rust'], r['c'])
+    return a, out
+
+
+def ecart_c_verifier(attendu, rep, cote):
+    """Écarts entre une réponse et ce qu'une déclaration « rust » ou « c » attend (vide : conforme)."""
+    out = []
+    if rep.get('statut') != attendu['statut']:
+        out.append(f'écart voulu (ecarts_c.json) : le {cote} répond {rep.get("statut")} (déclaré : {attendu["statut"]})')
+    corps = rep.get('corps')
+    corps = corps if isinstance(corps, str) else json.dumps(corps, ensure_ascii=False)
+    if 'contient' in attendu and attendu['contient'] not in corps:
+        out.append(f'écart voulu (ecarts_c.json) : la réponse du {cote} ne contient pas « {attendu["contient"]} »')
+    if 'type' in attendu and (rep.get('entetes') or {}).get('content-type') != [attendu['type']]:
+        out.append(f'écart voulu (ecarts_c.json) : type {(rep.get("entetes") or {}).get("content-type")} '
+                   f'chez le {cote} (déclaré : {attendu["type"]})')
+    for k, v in attendu.get('entetes', {}).items():
+        if (rep.get('entetes') or {}).get(k) != [v]:
+            out.append(f'écart voulu (ecarts_c.json) : en-tête {k} {(rep.get("entetes") or {}).get(k)} '
+                       f'chez le {cote} (déclaré : {v})')
+    if attendu.get('corps_vide') and rep.get('corps') not in ('', None, b''):
+        out.append(f'écart voulu (ecarts_c.json) : la réponse du {cote} a un corps (déclaré : aucun)')
+    return out
+
+
+def ecart_c_dire(e):
+    """Phrase dite à chaque passage pour une entrée « requetes »."""
+    quoi = []
+    if 'chemin_c' in e:
+        quoi.append(f'adresse du C : {e["chemin_c"]}')
+    for r in e.get('remplacements', ()):
+        quoi.append(f'« {r["rust"]} » → « {r["c"]} » ×{r["fois"]}')
+    if 'c' in e:
+        quoi.append(f'Rust {e["rust"]["statut"]}, C {e["c"]["statut"]}')
+    return f'{" ; ".join(quoi)} ({e["decision"]}) : {e["raison"]}'
+
+
+def ecart_c_reponse(a, b, req, rg):
+    """Paire (référence Rust, réponse du C) d'une réponse entière propre au C (ecarts_c.json,
+    `reponses`) : mise de côté seulement si la méthode et le chemin sont ceux déclarés, que le Rust
+    rend le statut et le code déclarés ET que le C rend le statut et la valeur déclarés. Rend la
+    paire remplacée par la même marque des deux côtés, et le commit ; sinon (None, None, None)."""
+    for e in rg.get('ecarts_c_reponses', ()):
+        if req.get('methode', 'GET') != e['methode'] or not re.search(e['chemin'], req.get('chemin', '')):
+            continue
+        if not (isinstance(a, dict) and isinstance(b, dict)):
+            continue
+        ca, cb = a.get('corps'), b.get('corps')
+        k = e['c']['pointeur'].strip('/')
+        if a.get('statut') == e['rust']['statut'] and isinstance(ca, dict) and ca.get('code') == e['rust']['code'] \
+                and b.get('statut') == e['c']['statut'] and isinstance(cb, dict) and k in cb \
+                and cb[k] == e['c']['valeur']:
+            marque = {'ecart_c': e['commit']}
+            return marque, dict(marque), e['commit']
+    return None, None, None
+
+
+def lignes_c_mises_de_cote(st, db, t, e):
+    """Numéros (colonne `id` de l'entrée) des lignes du journal `t` mises de côté, croissants."""
+    ids = psql(st, db, f'SELECT "{e["id"]}" FROM "{t}" WHERE ({e["ou"]}) ORDER BY 1')
+    return [int(x) for x in ids.split('\n') if x.strip()]
+
+
+def renumeroter(ligne, col, retires):
+    """Numéro ramené du nombre de lignes mises de côté avant elle (journal propre au C)."""
+    v = ligne.get(col)
+    if isinstance(v, int) and not isinstance(v, bool):
+        ligne[col] = v - sum(1 for x in retires if x < v)
+
+
+def ecart_c_journal(st, db, rep, req, rg):
+    """Lecture d'un journal déclaré dans ecarts_c.json (`journaux`, réponse du C) : les entrées
+    mises de côté en base sont retirées de la liste rendue, les numéros des autres ramenés d'autant.
+    Rend la liste des tables appliquées."""
+    dits = []
+    corps = rep.get('corps')
+    for t, e in rg.get('ecarts_c_journaux', {}).items():
+        lec = e['lecture']
+        if req.get('methode', 'GET') != lec['methode'] or not re.search(lec['chemin'], req.get('chemin', '')):
+            continue
+        if not isinstance(corps, list):
+            continue
+        retires = lignes_c_mises_de_cote(st, db, t, e)
+        if not retires:
+            continue
+        neuf = []
+        for x in corps:
+            if isinstance(x, dict) and x.get(e['id']) in retires:
+                continue
+            if isinstance(x, dict):
+                renumeroter(x, e['id'], retires)
+            neuf.append(x)
+        rep['corps'] = neuf
+        rep.pop('texte', None)
+        dits.append(f'{t} : {len(corps) - len(neuf)} entrée(s) de côté, {len(retires)} ligne(s) en base ({e["commit"]})')
+    return dits
+
+
+def ecart_c_champs(rep, req, rg):
+    """Réponse du hub C : retire les champs déclarés dans ecarts_c.json (même méthode, chemin et
+    valeur), et dit lesquels. Le pointeur est à un seul niveau sous /corps."""
+    dits = []
+    corps = rep.get('corps')
+    if not isinstance(corps, dict):
+        return dits
+    for e in rg.get('ecarts_c_champs', ()):
+        if req.get('methode', 'GET') != e['methode'] or not re.search(e['chemin'], req.get('chemin', '')):
+            continue
+        k = e['pointeur'].strip('/')
+        if k in corps and corps[k] == e['valeur']:
+            del corps[k]
+            if 'texte' in rep:
+                # Texte comparé octet pour octet (rien de masqué) : le même champ retiré du texte
+                # compact ; s'il n'y est pas sous cette forme, le texte n'est plus comparable et
+                # l'écart « absent du C » le dira.
+                paire = json.dumps(k) + ':' + json.dumps(e['valeur'], ensure_ascii=False, separators=(',', ':'))
+                t = rep['texte']
+                neuf = t.replace(paire + ',', '', 1) if paire + ',' in t else t.replace(',' + paire, '', 1)
+                if neuf == t:
+                    rep.pop('texte')
+                else:
+                    rep['texte'] = neuf
+            dits.append(f'{e["pointeur"]} ({e["commit"]})')
+    return dits
+
+
+def masquer_json(v, cles, chemin='', fond=()):
+    """Valeurs masquées par clé (`cles` : seulement si non nulles) ; `fond` : clés posées par une
+    tâche de fond du Rust pas encore convertie, masquées même nulles (présentes d'un côté)."""
+    if isinstance(v, dict):
+        return {k: (f'<{k}>' if (k in cles and x is not None) or k in fond
+                    else masquer_json(x, cles, chemin + '/' + k, fond))
+                for k, x in v.items()}
+    if isinstance(v, list):
+        return [masquer_json(x, cles, chemin, fond) for x in v]
+    return v
+
+
+def normaliser_reponse(r, scen, req, rg):
+    cles = set(rg['json_masques']) | set(scen.get('json_masques', [])) | set(req.get('json_masques', []))
+    entetes_utiles = set(rg['entetes_compares']) | set(scen.get('entetes_compares', []))
+    entetes_presence = set(rg['entetes_presence'])
+    h = {}
+    for k, v in r['entetes']:
+        if k in entetes_presence:
+            h.setdefault(k, []).append('<présent>')
+        elif k == 'set-cookie':
+            nom, _, reste = v.partition('=')
+            _, _, attributs = reste.partition(';')
+            h.setdefault(k, []).append(f'{nom}=<valeur>;{attributs}')
+        elif k in entetes_utiles:
+            # masques_entetes : [motif, remplacement] (identifiant tiré au hasard dans un nom de
+            # fichier proposé…).
+            for motif, rempl in scen.get('masques_entetes', []):
+                v = re.sub(motif, rempl, v)
+            h.setdefault(k, []).append(v)
+    ct = dict(r['entetes']).get('content-type', '')
+    corps = r['corps']
+    if req.get('gunzip') and corps:
+        # Fichier gzip (portail RINEX) : comparé décompressé (sa date de création change d'un
+        # hub à l'autre) ; la compression elle-même est comparée au bit près par l'oracle.
+        import gzip
+        try:
+            corps = gzip.decompress(corps)
+        except (OSError, EOFError) as e:
+            corps = f'<gzip illisible : {e}>'.encode()
+    if scen.get('masques_texte') and corps:
+        # Valeurs tirées au hasard dans un texte (clés WireGuard…) : [motif, remplacement].
+        t = corps.decode('utf-8', 'surrogateescape')
+        for motif, rempl in scen['masques_texte']:
+            t = re.sub(motif, rempl, t)
+        corps = t.encode('utf-8', 'surrogateescape')
+    texte = None
+    if 'json' in ct and corps:
+        try:
+            brut = json.loads(corps)
+            donnee = masquer_json(brut, cles, fond=set(scen.get('json_fond', [])))
+            # Rien de masqué : le TEXTE est comparé aussi, octet pour octet (ordre des clés,
+            # écriture des réels et des échappements de serde_json).
+            if donnee == brut:
+                texte = corps.decode('utf-8', 'replace')
+        except ValueError:
+            donnee = {'<json illisible>': corps.decode('utf-8', 'replace')}
+    else:
+        try:
+            donnee = corps.decode('utf-8')
+        except UnicodeDecodeError:
+            # corps binaire (images…) : comparé octet pour octet
+            donnee = {'<octets>': corps.hex()}
+    if req.get('ordre_indifferent') and isinstance(donnee, list):
+        # Liste dont l'ordre dépend de l'ordonnancement de deux tâches de fond concurrentes, dans
+        # le Rust lui-même (justification dans le scénario) : comparée comme un multiensemble.
+        donnee = sorted(donnee, key=lambda x: json.dumps(x, sort_keys=True, ensure_ascii=False))
+        texte = None
+    out = {'statut': r['statut'], 'entetes': h, 'corps': donnee}
+    if texte is not None:
+        out['texte'] = texte
+    return out
+
+
+_QR_LECTURE = None
+
+
+def qr_lecture():
+    """Lecteur de QR code du banc (banc/qr_lecture.py), chargé par son chemin : le banc tourne avec
+    `python3 -I`, qui ne cherche pas les modules à côté du script."""
+    global _QR_LECTURE
+    if _QR_LECTURE is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('qr_lecture', ICI / 'qr_lecture.py')
+        _QR_LECTURE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_QR_LECTURE)
+    return _QR_LECTURE
+
+
+# Nom affiché par défaut dans l'application d'authentification : MH_TOTP_ISSUER_DEFAUT du hub C
+# (réglage HUB_TOTP_ISSUER, absent du banc), nom fixe du hub Rust.
+EMETTEUR_TOTP_DEFAUT = 'Hub de RTK Community'
+
+
+def verifier_qr(r, req, cote):
+    """`verifier_qr` : {"compte": "admin@hub"}, et en option {"emetteur": "Hub essai"} (nom affiché
+    attendu ; par défaut EMETTEUR_TOTP_DEFAUT). La réponse de mfa::setup de CHAQUE hub est
+    vérifiée. Le secret étant tiré au hasard par chaque hub, les deux images ne peuvent pas être
+    comparées entre elles : chaque réponse est vérifiée pour elle-même, par deux oracles.
+
+    1. Toujours, sans rien d'autre que ce dépôt : le QR code est LU (banc/qr_lecture.py, lecteur
+       écrit d'après la norme, indépendant du code qui fabrique le QR code) et son contenu doit
+       être l'adresse otpauth de la même réponse ; l'adresse doit désigner le bon compte, porter
+       le secret rendu et les réglages TOTP du hub ; le dessin doit être celui que promet
+       mfa::qr_svg (niveau M, zone calme de 4 modules, 200 points au moins).
+    2. En plus, si BANC_ORACLE est donné (hub-auth-oracle) : adresse otpauth recalculée par le
+       Rust depuis le secret rendu, QR code SVG recalculé depuis l'adresse, identiques octet pour
+       octet (l'équivalence sur des entrées fixées est prouvée par tools/compare_mfa.py).
+
+    Rend (écarts, forme) : `forme` est ce qui doit être pareil d'un hub à l'autre, comparé par
+    l'appelant : l'adresse sans le secret. La version et la taille du QR code n'en font pas
+    partie : elles dépendent du secret tiré (ses chiffres et ses lettres se codent plus ou moins
+    serré), pas du hub."""
+    import base64
+    import urllib.parse
+    try:
+        d = json.loads(r['corps'])
+        secret, adresse, svg = d['secret'], d['otpauth_uri'], d['qr_svg']
+        sec = base64.b32decode(secret + '=' * (-len(secret) % 8))
+        if not (isinstance(adresse, str) and isinstance(svg, str)):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        return [f'hub {cote} : réponse de mfa::setup illisible'], None
+    out = []
+    compte = req['verifier_qr']['compte']
+    # nom affiché attendu : celui de la requête (essais), sinon le nom par défaut des deux hubs
+    emetteur = req['verifier_qr'].get('emetteur', EMETTEUR_TOTP_DEFAUT)
+    # l'adresse : ce qu'une application d'authentification y lit
+    u = urllib.parse.urlsplit(adresse)
+    q = urllib.parse.parse_qs(u.query, keep_blank_values=True, strict_parsing=False)
+    attendu = {'secret': [secret], 'issuer': [emetteur], 'algorithm': ['SHA1'], 'digits': ['6'],
+               'period': ['30']}
+    if u.scheme != 'otpauth' or u.netloc != 'totp' or u.fragment \
+            or urllib.parse.unquote(u.path) != f'/{emetteur}:{compte}':
+        out.append(f'hub {cote} : adresse otpauth qui ne désigne pas le compte « {compte} » du hub')
+    if q != attendu:
+        out.append(f'hub {cote} : adresse otpauth sans le secret rendu ou sans les réglages TOTP attendus')
+    if len(sec) != 20:
+        out.append(f'hub {cote} : secret de {len(sec)} octets (20 attendus)')
+    # le QR code : relu comme par un téléphone
+    forme = {'adresse': adresse.replace(secret, '<secret>')}
+    try:
+        lu = qr_lecture().lire_svg(svg)
+    except ValueError as e:
+        out.append(f'hub {cote} : QR code illisible ({e})')
+    else:
+        if lu['contenu'] != adresse.encode():
+            out.append(f'hub {cote} : le QR code ne contient pas l\'adresse otpauth de la réponse')
+        if lu['niveau'] != 'M' or lu['zone_calme'] != 4 or lu['cote'] < 200:
+            out.append(f'hub {cote} : QR code hors du gabarit de mfa::qr_svg (niveau {lu["niveau"]}, zone calme '
+                       f'{lu["zone_calme"]}, {lu["cote"]} points)')
+    oracle = os.environ.get('BANC_ORACLE')
+    if oracle:
+        lignes = [f"otpauth {emetteur.encode().hex()} {compte.encode().hex()} {sec.hex()}",
+                  f"qr {adresse.encode().hex()}"]
+        p = subprocess.run([oracle], input=('\n'.join(lignes) + '\n').encode(), capture_output=True, timeout=120)
+        rep = p.stdout.decode().split('\n')
+        if len(rep) < 2 or bytes.fromhex(rep[0]).decode() != adresse:
+            out.append(f'hub {cote} : adresse otpauth différente de celle du Rust pour le même secret')
+        if len(rep) < 2 or rep[1] == 'err' or bytes.fromhex(rep[1]).decode() != svg:
+            out.append(f'hub {cote} : QR code SVG différent de celui du Rust pour la même adresse')
+    return out, forme
+
+
+def pointeur(d, ptr):
+    v = d
+    for p in [x for x in ptr.split('/') if x]:
+        v = v[int(p)] if isinstance(v, list) else v.get(p) if isinstance(v, dict) else None
+    return v
+
+
+def verifier_signature(r, req, cote):
+    """`verifier_signature` : [{"cle": "/signing_key", "message": "/manifest", "signature":
+    "/signature"}, …] (pointeurs JSON dans la réponse ; « cle » peut être une valeur
+    « ed25519:… »). Signature Ed25519 de la forme canonique du message (clés triées, sans espace,
+    comme updates::canonical) vérifiée par openssl, pour la réponse de CHAQUE hub : sert quand le
+    message contient l'heure à la seconde (deux hubs, deux secondes possibles)."""
+    import base64
+    import tempfile
+    try:
+        d = json.loads(r['corps'])
+    except ValueError:
+        return [f'hub {cote} : réponse illisible (signature non vérifiée)']
+    out = []
+    for v in req['verifier_signature']:
+        cle = v['cle'] if v['cle'].startswith('ed25519:') else pointeur(d, v['cle'])
+        msg, sig = pointeur(d, v['message']), pointeur(d, v['signature'])
+        if not (isinstance(cle, str) and isinstance(sig, str) and cle.startswith('ed25519:')
+                and sig.startswith('ed25519:') and msg is not None):
+            out.append(f'hub {cote} : clé, message ou signature absents ({v})')
+            continue
+        texte = json.dumps(msg, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+        with tempfile.TemporaryDirectory(prefix='hubc3c-sig-') as t:
+            t = Path(t)
+            (t / 'pub.der').write_bytes(bytes.fromhex('302a300506032b6570032100') + base64.b64decode(cle[8:]))
+            (t / 'msg').write_bytes(texte)
+            (t / 'sig').write_bytes(base64.b64decode(sig[8:]))
+            p = subprocess.run(['openssl', 'pkeyutl', '-verify', '-pubin', '-inkey', str(t / 'pub.der'), '-keyform',
+                                'DER', '-rawin', '-in', str(t / 'msg'), '-sigfile', str(t / 'sig')],
+                               capture_output=True, timeout=30)
+        if p.returncode != 0:
+            out.append(f'hub {cote} : signature {v["signature"]} invalide pour {v["message"]}')
+    return out
+
+
+def capturer(r, req, variables):
+    """`capturer` : {"nom": "/pointeur/json"} ; `capturer_cookie` : {"nom": "nom du cookie"}.
+    La valeur lue est propre à chaque hub (chacun garde la sienne)."""
+    for nom, cookie in req.get('capturer_cookie', {}).items():
+        for k, v in r['entetes']:
+            if k == 'set-cookie' and v.startswith(cookie + '='):
+                variables[nom] = v.split(';')[0].split('=', 1)[1]
+    if req.get('capturer_regex'):
+        # {"nom": ["/pointeur", "motif à un groupe"]} : partie d'une valeur (jeton dans une adresse).
+        try:
+            d = json.loads(r['corps'])
+        except ValueError:
+            d = None
+        for nom, (ptr, motif) in req['capturer_regex'].items():
+            v = pointeur(d, ptr) if d is not None else None
+            m = re.search(motif, v) if isinstance(v, str) else None
+            if m:
+                variables[nom] = m.group(1)
+    if not req.get('capturer'):
+        return
+    try:
+        d = json.loads(r['corps'])
+    except ValueError:
+        return
+    for nom, ptr in req['capturer'].items():
+        v = d
+        for p in [x for x in ptr.split('/') if x]:
+            v = v[int(p)] if isinstance(v, list) else v.get(p) if isinstance(v, dict) else None
+        if v is not None:
+            variables[nom] = v
+
+
+def ecarts(a, b, chemin=''):
+    """Liste des différences entre deux valeurs JSON (chemin : valeur Rust ≠ valeur C)."""
+    out = []
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) | set(b)):
+            if k not in a:
+                out.append(f'{chemin}/{k} : absent du Rust, {json.dumps(b[k], ensure_ascii=False)[:200]} en C')
+            elif k not in b:
+                out.append(f'{chemin}/{k} : {json.dumps(a[k], ensure_ascii=False)[:200]} en Rust, absent du C')
+            else:
+                out += ecarts(a[k], b[k], f'{chemin}/{k}')
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for i, (x, y) in enumerate(zip(a, b)):
+            out += ecarts(x, y, f'{chemin}/{i}')
+    elif a != b or type(a) is not type(b):
+        out.append(f'{chemin or "/"} : Rust {json.dumps(a, ensure_ascii=False)[:300]} ≠ C '
+                   f'{json.dumps(b, ensure_ascii=False)[:300]}')
+    return out
+
+
+# ----------------------------------------------------------------------------- état des bases
+
+def tables(st, db):
+    return [l for l in psql(st, db, "SELECT tablename FROM pg_tables WHERE schemaname='public' "
+                                   "ORDER BY tablename").split('\n') if l]
+
+
+def colonnes_horodatage(st, db):
+    out = {}
+    for l in psql(st, db, "SELECT table_name, column_name FROM information_schema.columns "
+                          "WHERE table_schema='public' AND data_type IN "
+                          "('timestamp with time zone','timestamp without time zone','date',"
+                          "'time without time zone','interval')").split('\n'):
+        if l:
+            t, c = l.split('|')
+            out.setdefault(t, set()).add(c)
+    return out
+
+
+def debut_du_scenario(st, db):
+    """Instant de création de la base d'un hub (copie du modèle faite au lancement du scénario),
+    en secondes Unix, ramené au début de sa minute."""
+    t = psql(st, db, "SELECT extract(epoch FROM (pg_stat_file('base/' || oid || '/PG_VERSION')).modification) "
+                     "FROM pg_database WHERE datname = current_database()")
+    return float(t) // 60 * 60
+
+
+def cumuler(lignes, regle, debut):
+    """Lignes d'une table tenue « à la minute » par une tâche de fond (règle `lignes_cumulees`).
+
+    Chaque hub range ce qu'il compte dans la ligne de la minute où SON tour de collecte tombe. Un
+    changement de minute entre le tour d'un hub et le même tour de l'autre répartit donc les mêmes
+    comptes sur des lignes différentes : ligne par ligne, le banc voyait un écart qui n'en est pas
+    un. Les lignes des minutes du scénario (depuis `debut`, secondes Unix) sont cumulées par
+    `par` : somme des colonnes `somme`, plus grande valeur des colonnes `max`. Tout ce que les
+    hubs ont compté reste comparé ; seul le découpage par minute, qui dépend de l'instant, ne
+    l'est plus. Les lignes plus anciennes (posées par le scénario) restent comparées une à une.
+    Une minute non entière, ou une colonne que la règle ne prévoit pas, est signalée."""
+    import datetime
+    col, par = regle['minute'], list(regle['par'])
+    somme, maxi = list(regle.get('somme', [])), list(regle.get('max', []))
+    prevues = {col, *par, *somme, *maxi}
+    gardees, cumul = [], {}
+    for r in lignes:
+        if set(r) != prevues:
+            raise RuntimeError(f'lignes_cumulees : colonnes {sorted(r)} au lieu de {sorted(prevues)}')
+        quand = datetime.datetime.fromisoformat(r[col])
+        if quand.timestamp() < debut:
+            gardees.append(r)
+            continue
+        c = cumul.setdefault(tuple(json.dumps(r[k], sort_keys=True) for k in par), {
+            **{k: r[k] for k in par}, **{k: 0 for k in somme}, **{k: None for k in maxi},
+            col: r[col], 'lignes_cumulees': 'minutes entières du scénario'})
+        for k in somme:
+            c[k] += r[k]
+        for k in maxi:
+            c[k] = r[k] if c[k] is None else max(c[k], r[k])
+        if quand.second or quand.microsecond:
+            c['lignes_cumulees'] = 'MINUTE NON ENTIÈRE'
+    return gardees + list(cumul.values())
+
+
+def ecrit_par_le_rust(args, k):
+    """Vrai si le hub de rang `k` (0 : Rust, 1 : C) est le programme Rust : toujours pour le rang 0,
+    et pour le rang 1 quand le banc compare le Rust à lui-même."""
+    if getattr(args, 'hub_c_partout', False):
+        return False
+    return k == 0 or (bool(getattr(args, 'rust', None)) and Path(args.c).resolve() == Path(args.rust).resolve())
+
+
+# Comptes qu'un hub Rust a nommés dans ses réponses ({base: {nom: numéro}}) : un compte créé puis
+# supprimé pendant le scénario n'est plus dans la table `users` quand ses alertes sont relues.
+COMPTES_VUS = {}
+
+
+def noter_comptes(db, v):
+    """Retient les comptes qu'une réponse JSON d'un hub Rust nomme (objets qui portent « id »,
+    nombre entier, et « username »)."""
+    if isinstance(v, list):
+        for x in v:
+            noter_comptes(db, x)
+    elif isinstance(v, dict):
+        if isinstance(v.get('username'), str) and type(v.get('id')) is int:
+            COMPTES_VUS.setdefault(db, {})[v['username']] = v['id']
+        for x in v.values():
+            noter_comptes(db, x)
+
+
+def regle_d4(st, db):
+    """Règle de réécriture D4 (banc/d4.py) d'un hub Rust : numéros de ses comptes humains, lus
+    dans sa base ; à défaut (compte supprimé depuis), numéro que le hub a lui-même rendu."""
+    lignes = psql(st, db, "SELECT json_build_array(username, id)::text FROM users WHERE kind = 'human'")
+    return d4.Regle({**COMPTES_VUS.get(db, {}), **dict(json.loads(l) for l in lignes.split('\n') if l)})
+
+
+def reponse_d4(st, db, rep):
+    """Réponse normalisée d'un hub Rust : les alertes que son corps JSON reprend (objets qui
+    portent « key » et « message ») sont réécrites selon l'écart voulu D4, sur place. Si rien ne
+    change, la réponse reste comparée octet pour octet (« texte »)."""
+    corps = rep.get('corps')
+    if not isinstance(corps, (dict, list)):
+        return
+    if not d4.concerne(json.dumps(corps, ensure_ascii=False)):
+        return
+    neuf = regle_d4(st, db).json(corps)
+    if neuf != corps:
+        rep['corps'] = neuf
+        rep.pop('texte', None)
+
+
+MARQUE_D4 = '<non comparé : texte réécrit selon l\'écart voulu D4>'
+
+
+def courriels_d4(st, hubs, ms):
+    """Courriels d'alerte de chaque hub (`ms` : une liste par hub) : le texte de ceux du Rust est
+    réécrit selon l'écart voulu D4, sur place. Un courriel réécrit n'a plus le même texte que
+    celui que le Rust a codé : le découpage de ses lignes codées (« lignes ») ne peut plus se
+    comparer, pour ce courriel seulement et des deux côtés ; le codage lui-même reste comparé
+    octet pour octet par tools/compare_mail.py et par tous les autres courriels du banc."""
+    marque = MARQUE_D4
+    for k, h in enumerate(hubs):
+        if not h.rust:
+            continue
+        regle = None
+        for j, m in enumerate(ms[k]):
+            if not d4.concerne(m['corps']):
+                continue
+            regle = regle or regle_d4(st, h.db)
+            neuf = regle.message(m['corps'])
+            if neuf != m['corps']:
+                m['corps'], m['lignes'] = neuf, marque
+                if len(ms) == 2 and j < len(ms[1 - k]):
+                    ms[1 - k][j]['lignes'] = marque
+
+
+def marquer_d4(ref, v):
+    """Rejeu : les courriels que la référence a réécrits (écart voulu D4) ne comparent pas non plus
+    le découpage de leurs lignes codées du côté rejoué, comme dans la comparaison pas à pas."""
+    if isinstance(ref, list) and isinstance(v, list):
+        for j, m in enumerate(ref):
+            if isinstance(m, dict) and m.get('lignes') == MARQUE_D4 and j < len(v):
+                v[j]['lignes'] = MARQUE_D4
+    return v
+
+
+CADENCE_MAX_S = 120.0
+
+
+def cadencer(J, i):
+    """Un seul hub, horloge du passage : instant de chaque étape du scénario. À l'enregistrement,
+    l'heure (horloge du passage) où le Rust l'a commencée, une fois (une requête rejouée jusqu'à un
+    statut garde son premier envoi) ; au rejeu, le hub rejoué ne la commence pas plus tôt (au plus
+    CADENCE_MAX_S d'attente). Ce qui dépend du temps écoulé entre deux requêtes (seau de jetons d'un
+    quota, fenêtre glissante « depuis une heure ») voit alors au moins le même temps que chez le
+    Rust. Un rejeu plus lent que l'enregistrement n'est pas rattrapé. Une référence sans ces
+    instants (scénario figé avant eux) se rejoue sans cadence."""
+    cle = f'r{i}:t'
+    if J.mode == 'enregistrer':
+        if cle not in J.obs:
+            J.valeur(cle, round(time.time(), 3))
+        return
+    t = J.valeur(cle, None)
+    if isinstance(t, (int, float)) and not isinstance(t, bool):
+        reste = t - time.time()
+        if reste > 0:
+            time.sleep(min(reste, CADENCE_MAX_S))
+
+
+def trier_courriels(ms):
+    """Un seul hub (enregistrer, rejouer) : courriels comparés comme un ensemble. L'ordre d'arrivée
+    au faux SMTP de deux courriels proches (alerte de sécurité envoyée pendant une requête, lien de
+    la requête suivante) dépend de la charge, chez le Rust lui-même (témoin Rust contre Rust du
+    17/12/2026) ; en pas à pas les deux hubs passaient en même temps. Chaque courriel reste comparé
+    en entier (en-têtes, enveloppe, corps, découpage des lignes)."""
+    if not isinstance(ms, list):
+        return ms
+    return sorted(ms, key=lambda m: json.dumps({k: v for k, v in m.items() if k != 'lignes'}, sort_keys=True,
+                                               ensure_ascii=False) if isinstance(m, dict) else str(m))
+
+
+def courriels_rejoues(ref, v):
+    """Rejeu : même ordre que la référence triée, puis marque D4 (marquer_d4) au même rang."""
+    return marquer_d4(trier_courriels(ref), trier_courriels(v))
+
+
+def purge_c(args, k):
+    """Vrai si le hub de rang `k` est le Rust et que le hub C en face purge au démarrage (mh-poller) :
+    ce que le C doit effacer au plafond de 182 jours est alors retiré du côté Rust (banc/conservation.py)."""
+    return ecrit_par_le_rust(args, k) and poller_c(args) is not None
+
+
+def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False):
+    """Contenu de chaque table, trié, avec les horodatages et colonnes aléatoires masqués.
+    `cons` : la base est celle d'un hub Rust face à un hub C qui purge ; les lignes que le C doit
+    effacer au plafond de 182 jours (banc/conservation.py, écart voulu) sont retirées avant la comparaison.
+    `rust` : la base est celle d'un hub Rust ; ses alertes (tables `alerts` et `station_events`) sont réécrites selon l'écart voulu D4
+    (banc/d4.py : adresse abrégée, numéro de compte), puis comparées telles quelles à celles du C.
+    `secrets` : {nom: valeur} tirés au hasard par CE hub et rendus dans ses réponses (mot de passe
+    de source…) : une cellule égale à l'un d'eux devient « <secret:nom> » (même valeur des deux
+    côtés si chaque hub a écrit en base le secret qu'il a rendu)."""
+    inverse = {v: k for k, v in (secrets or {}).items() if isinstance(v, str) and v}
+    horo = colonnes_horodatage(st, db)
+    masques = rg['colonnes_masquees']
+    res = {}
+    for t in tables(st, db):
+        if t in ignorees:
+            continue
+        filtre = rg.get('lignes_comparees', {}).get(t)
+        # Écart voulu et déclaré (regles.json, `ecarts_voulus`) : ces lignes-là sont mises de côté
+        # quel que soit le filtre du scénario, et le banc le dit à chaque fois (jamais en silence).
+        voulu = rg.get('ecarts_voulus', {}).get(t)
+        if voulu:
+            n = psql(st, db, f'SELECT count(*) FROM "{t}" WHERE ({filtre or "true"}) AND ({voulu})').strip()
+            if n != '0':
+                print(f'  écart voulu déclaré, table {t} ({db}) : {n} ligne(s) mise(s) de côté (ecarts_voulus de regles.json ou tables de ecarts_c.json)')
+            filtre = f'({filtre or "true"}) AND NOT ({voulu})'
+        journal = None if rust else rg.get('ecarts_c_journaux', {}).get(t)
+        retires = []
+        if journal:
+            # Journal propre au C (ecarts_c.json, `journaux`) : côté C seulement ; un Rust qui
+            # écrirait les mêmes lignes ferait un écart « seulement côté Rust ».
+            retires = lignes_c_mises_de_cote(st, db, t, journal)
+            if retires:
+                print(f'  écart voulu déclaré, table {t} ({db}) : {len(retires)} ligne(s) du C mise(s) de côté, '
+                      f'numéros suivants ramenés d\'autant (journaux de ecarts_c.json, {journal["commit"]})')
+            filtre = f'({filtre or "true"}) AND NOT ({journal["ou"]})'
+        where = f' WHERE {filtre}' if filtre else ''
+        lignes = psql(st, db, f'SELECT row_to_json(banc__t)::text FROM "{t}" banc__t{where} ORDER BY banc__t::text')
+        bruts = [json.loads(l) for l in lignes.split('\n') if l]
+        if cons and bruts:
+            bruts = conservation.lignes(t, bruts, horloge.datetime.now(horloge.timezone.utc))
+        if rust and t in ('alerts', 'station_events') and bruts:
+            regle = regle_d4(st, db)
+            bruts = [regle.ligne_alerte(r) if t == 'alerts' else regle.ligne_evenement(r) for r in bruts]
+        if t in rg.get('lignes_cumulees', {}) and bruts:
+            bruts = cumuler(bruts, rg['lignes_cumulees'][t], debut_du_scenario(st, db))
+        rows = []
+        for r in bruts:
+            if retires:
+                renumeroter(r, journal['id'], retires)
+            for c in rg.get('colonnes_fond', {}).get(t, ()):
+                r.pop(c, None)
+            for c in horo.get(t, ()):
+                if r.get(c) is not None:
+                    r[c] = '<horodatage>'
+            for c, regle in masques.get(t, {}).items():
+                if r.get(c) is not None:
+                    v = str(r[c])
+                    r[c] = f'<{regle}>' if regle != 'prefixe_phc' else re.sub(r'\$[^$]*\$[^$]*$', '$<sel>$<empreinte>', v)
+            for c, (motif, rempl) in rg.get('masques_regex', {}).get(t, {}).items():
+                if isinstance(r.get(c), str):
+                    r[c] = re.sub(motif, rempl, r[c])
+                elif isinstance(r.get(c), (dict, list)):
+                    # valeur JSON (jsonb) : chaque texte qu'elle contient
+                    r[c] = json.loads(json.dumps(r[c]), object_hook=lambda o: {
+                        k: re.sub(motif, rempl, x) if isinstance(x, str) else x for k, x in o.items()})
+            for c, cles in rg.get('cles_json_masquees', {}).get(t, {}).items():
+                # valeur d'une clé d'un objet jsonb tirée de l'horloge (âge en secondes…)
+                if isinstance(r.get(c), dict):
+                    for k in cles:
+                        if k in r[c]:
+                            r[c][k] = '<masque>'
+            for c, x in list(r.items()):
+                if isinstance(x, str) and x in inverse:
+                    r[c] = f'<secret:{inverse[x]}>'
+            rows.append(json.dumps(r, sort_keys=True, ensure_ascii=False))
+        res[t] = sorted(rows)
+    return res
+
+
+def comparer_bases(a, b):
+    out = []
+    for t in sorted(set(a) | set(b)):
+        x, y = a.get(t, []), b.get(t, [])
+        if x == y:
+            continue
+        sx, sy = set(x), set(y)
+        for l in sorted(sx - sy)[:5]:
+            out.append(f'table {t} : ligne seulement côté Rust : {l[:4000]}')
+        for l in sorted(sy - sx)[:5]:
+            out.append(f'table {t} : ligne seulement côté C : {l[:4000]}')
+        if sx == sy:
+            out.append(f'table {t} : mêmes lignes, nombres différents ({len(x)} ≠ {len(y)})')
+    return out
+
+
+# ----------------------------------------------------------------------------- commandes
+
+def preparer(args):
+    if (BANC_DIR / 'etat.json').exists():
+        print(f'banc déjà préparé dans {BANC_DIR} (« banc.py arreter » pour repartir de zéro)')
+        return
+    BANC_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(BANC_DIR, 0o711)
+    pgdata = BANC_DIR / 'pg'
+    pgdata.mkdir(exist_ok=True)
+    st = {
+        'pg_port': port_libre(), 'port_ferme': reserver_port_ferme(),
+        'pg_super_password': secrets.token_urlsafe(24),
+        'hub_db_password': secrets.token_hex(16),
+        'jwt_secret': secrets.token_urlsafe(48),
+        'admin_password': secrets.token_urlsafe(18),
+        'mapi_password': secrets.token_urlsafe(18),
+    }
+    pwfile = BANC_DIR / 'pw'
+    pwfile.write_text(st['pg_super_password'])
+    if en_root() and not espace_utilisateur():
+        shutil.chown(pgdata, PG_USER, PG_USER)
+        shutil.chown(pwfile, PG_USER, PG_USER)
+    os.chmod(pwfile, 0o600)
+    subprocess.run(pg_cmd([str(PG_BIN / 'initdb'), '-D', str(pgdata), '-U', 'postgres',
+                           '--pwfile', str(pwfile), '--auth=scram-sha-256', '--no-locale',
+                           '-E', 'UTF8']), check=True, stdout=subprocess.DEVNULL, timeout=120)
+    pwfile.unlink()
+    if FAKETIME.exists():
+        # Horloge du passage (voir regler_horloge) : sans décalage hors du rejeu.
+        fichier_horloge().write_text('+0s\n')
+        os.chmod(fichier_horloge(), 0o644)
+    pg_ctl(st, 'start')
+    (BANC_DIR / 'etat.json').write_text(json.dumps(st))
+    os.chmod(BANC_DIR / 'etat.json', 0o600)
+    psql(st, 'postgres', f"CREATE ROLE hub LOGIN PASSWORD '{st['hub_db_password']}' CREATEDB")
+    psql(st, 'postgres', 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements')
+    psql(st, 'postgres', 'CREATE DATABASE modele OWNER hub')
+    # Le modèle : une base vide migrée par le hub C (`mh-hubctl migrate`, BANC_HUBCTL ; défaut
+    # build/mh-hubctl-san). Chaque hub fait ensuite son propre premier démarrage sur sa copie.
+    # Avant la sortie du Rust, le modèle était migré et démarré par le hub Rust ; BANC_MODELE=rust
+    # (avec --rust) le refait ainsi, pour prouver que les pilotes donnent le même résultat avec les
+    # deux modèles (docs/hub-c/sortie-du-rust.md, étape 4).
+    racine = BANC_DIR / 'modele'
+    racine.mkdir(exist_ok=True)
+    port = port_libre()
+    if os.environ.get('BANC_MODELE', 'c') == 'rust':
+        h = Hub('rust-modele', args.rust, env_hub(st, 'modele', port, racine), port, racine)
+        try:
+            h.attendre(120)
+            time.sleep(1)
+        finally:
+            h.arreter()
+    else:
+        hubctl = Path(os.environ.get('BANC_HUBCTL') or ICI.parent / 'build' / 'mh-hubctl-san')
+        if not hubctl.exists():
+            sys.exit(f'{hubctl} absent (make build/mh-hubctl-san) : modèle du banc impossible')
+        r = subprocess.run([str(hubctl), 'migrate'], env=env_hub(st, 'modele', port, racine), cwd=racine,
+                           capture_output=True, timeout=300)
+        if r.returncode != 0:
+            sys.exit(f'modèle du banc : mh-hubctl migrate en échec ({r.returncode}) : '
+                     f'{r.stderr.decode(errors="replace")[-2000:]}')
+    n = psql(st, 'modele', 'SELECT count(*) FROM _sqlx_migrations').strip()
+    print(f'banc prêt : PostgreSQL sur 127.0.0.1:{st["pg_port"]}, modèle avec {n} migrations ({BANC_DIR})')
+
+
+def arreter(_args):
+    pgdata = BANC_DIR / 'pg'
+    if pgdata.exists():
+        subprocess.run(pg_cmd([str(PG_BIN / 'pg_ctl'), '-D', str(pgdata), '-m', 'fast', 'stop']),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    if BANC_DIR.exists():
+        shutil.rmtree(BANC_DIR)
+    print(f'banc arrêté et supprimé ({BANC_DIR})')
+
+
+def variables_scenario(st):
+    """Valeurs communes aux deux hubs pour un passage : mot de passe admin, secret TOTP d'essai
+    (tiré au hasard) et sa forme scellée (par l'outil C, comme mfa::seal)."""
+    secret = secrets.token_hex(20)
+    outil = ICI.parent / 'build' / 'mh-outil'
+    scelle = ''
+    if outil.exists():
+        r = subprocess.run([str(outil), 'sceller', secret], env={'JWT_SECRET': st['jwt_secret']},
+                           capture_output=True, timeout=10)
+        scelle = r.stdout.decode().strip()
+    return {'ADMIN_PASSWORD': st['admin_password'], 'TOTP_SECRET_HEX': secret,
+            'TOTP_PENDING': scelle, 'NOUVEAU_MDP': 'nouveau-' + secrets.token_hex(8),
+            'JETON_REINIT': secrets.token_urlsafe(30),
+            # Instant figé pour tout le passage (corps rejoués à l'identique) ; voir maintenant_vars.
+            'MAINTENANT_FIGE': maintenant_vars()['MAINTENANT'],
+            'MAINTENANT_FIGE_PLUS_1J': maintenant_vars()['MAINTENANT_PLUS_1J']}
+
+
+def totp(secret_hex, decalage=0):
+    import hmac
+    import hashlib
+    import struct
+    pas = int(time.time()) // 30 + decalage
+    h = hmac.new(bytes.fromhex(secret_hex), struct.pack('>Q', pas), hashlib.sha1).digest()
+    o = h[-1] & 15
+    return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 1000000)
+
+
+def req_utilise_totp(req):
+    return 'TOTP_' in json.dumps(req, ensure_ascii=False)
+
+
+def eviter_frontiere_totp(marge=4.0):
+    """Attend le début du pas de 30 s suivant s'il en reste moins de `marge` secondes."""
+    reste = 30.0 - time.time() % 30.0
+    if reste < marge:
+        time.sleep(reste + 0.3)
+
+
+def totp_vars(communs):
+    s = communs['TOTP_SECRET_HEX']
+    return {'TOTP_CODE': totp(s), 'TOTP_CODE_SUIVANT': totp(s, 1), **maintenant_vars()}
+
+
+def maintenant_vars():
+    """${MAINTENANT}, ${MAINTENANT_PLUS_10S}, ${MAINTENANT_MOINS_59M}, ${MAINTENANT_MOINS_2H} :
+    instant UTC à la milliseconde (« AAAA-MM-JJTHH:MM:SS.mmmZ »), tiré UNE fois par requête et
+    commun aux deux hubs (même corps, même empreinte)."""
+    import datetime
+    n = datetime.datetime.now(datetime.timezone.utc)
+    f = lambda d: (n + datetime.timedelta(seconds=d)).strftime('%Y-%m-%dT%H:%M:%S.') + \
+        f'{(n + datetime.timedelta(seconds=d)).microsecond // 1000:03d}Z'
+    return {'MAINTENANT': f(0), 'MAINTENANT_PLUS_10S': f(10), 'MAINTENANT_MOINS_59M': f(-3540),
+            'MAINTENANT_MOINS_2H': f(-7200), 'MAINTENANT_PLUS_1J': f(86400), 'MAINTENANT_PLUS_8J': f(8 * 86400)}
+
+
+def poller_c(args):
+    """mh-poller du hub C (--poller, défaut build/mh-poller-san s'il existe) ; aucun quand le
+    banc compare le Rust à lui-même ou avec --sans-poller."""
+    if getattr(args, 'sans_poller', False) or (getattr(args, 'rust', None) and not getattr(args, 'hub_c_partout', False)
+                                                and Path(args.c).resolve() == Path(args.rust).resolve()):
+        return None
+    p = getattr(args, 'poller', None) or ICI.parent / 'build' / 'mh-poller-san'
+    return Path(p).resolve() if Path(p).exists() else None
+
+
+def lancer_paire(st, args, n, scen, rg=None):
+    racine = BANC_DIR / 'essais' / scen['nom']
+    if racine.exists():
+        shutil.rmtree(racine)
+    racine.mkdir(parents=True)
+    hubs = []
+    dbs = []
+    # « ntrip » : objet = faux caster NTRIP de l'inspection ; true = mode NTRIP du faux caster
+    # (passerelle des rovers, plus bas).
+    ntrip = FauxNtrip(scen['ntrip']) if isinstance(scen.get('ntrip'), dict) else None
+    # Côtés lancés : les deux hubs (comparaison pas à pas, `comparer`) ou un seul (`enregistrer`,
+    # `rejouer` : args.cotes, voir Juge).
+    cotes = getattr(args, 'cotes', None) or (('rust', args.rust), ('c', args.c))
+    try:
+        for k_cote, (cote, binaire) in enumerate(cotes):
+            db = f'seul_{cote}_{n}' if getattr(args, 'cotes', None) else f'{cote}_{n}'
+            psql(st, 'postgres', f'DROP DATABASE IF EXISTS {db} WITH (FORCE)')
+            psql(st, 'postgres', f'CREATE DATABASE {db} TEMPLATE modele OWNER hub')
+            COMPTES_VUS.pop(db, None)
+            dbs.append(db)
+            for q in scen.get('sql_avant', []):
+                # Données posées AVANT le démarrage des hubs (tâches de fond qui tournent dès le
+                # démarrage : purge, contrôle de vie privée).
+                psql(st, db, q)
+            for q in ecart_c_sql_avant(rg, cote):
+                psql(st, db, q)
+            port = port_libre()
+            rc = racine / cote
+            rc.mkdir()
+            for nom, v in (scen.get('fichiers_avant') or {}).items():
+                # Fichiers posés dans le dossier du hub AVANT son démarrage (programme externe
+                # appelé par les tâches de fond dès le premier tour : faux vbsd de VBSD_BIN…).
+                f = rc / nom
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(v['texte'] if isinstance(v, dict) else v)
+                os.chmod(f, int(v.get('mode', '644'), 8) if isinstance(v, dict) else 0o644)
+            # « {racine} » : dossier de CE hub (fichiers d'état de l'hôte propres à chaque hub).
+            extra = {k: str(v).replace('{racine}', str(rc)).replace('{port_ferme}', str(st['port_ferme'])) for k, v in (scen.get('env') or {}).items()}
+            controles = {}
+            for role, var in (('maintenance', 'HOST_MAINTENANCE_SOCKET'), ('bascule', 'FAILOVER_CONTROL_SOCKET')):
+                if role in (scen.get('controle') or {}):
+                    controles[role] = FauxControle(rc / 'ctl', role + '.sock', scen['controle'][role])
+                    extra[var] = str(controles[role].chemin)
+            smtp = None
+            if scen.get('smtp'):
+                o = scen['smtp'] if isinstance(scen['smtp'], dict) else {}
+                # identifiants tirés pour ce passage (caractères à encoder dans l'URL)
+                ids = (f'util@{secrets.token_hex(3)}', f'm:d p%/{secrets.token_hex(4)}')
+                smtp = FauxSmtp(o, ids)
+                from urllib.parse import quote
+                url = o.get('url', 'smtp://127.0.0.1:{port}')
+                extra['SMTP_URL'] = url.format(port=smtp.port, utilisateur=quote(ids[0], safe=''),
+                                               mot_de_passe=quote(ids[1], safe=''))
+                extra.setdefault('SMTP_FROM', 'Hub de RTK Community <hub@exemple.invalid>')
+            crochet = None
+            if scen.get('webhook'):
+                # Notifications : ALERT_WEBHOOK_URL vers le faux destinataire de CE hub ;
+                # ${WEBHOOK_PROPRIO} (étape sql) : son adresse /proprio (webhook d'un propriétaire).
+                crochet = FauxWebhook(scen['webhook'])
+                extra['ALERT_WEBHOOK_URL'] = crochet.url('/global')
+            fournisseur_ia = None
+            if scen.get('fournisseur_ia'):
+                # « Demander à l’assistant IA » : ANTHROPIC_API_URL vers le faux serveur de CE hub.
+                fournisseur_ia = FauxFournisseurIA(scen['fournisseur_ia'], rc)
+                extra['ANTHROPIC_API_URL'] = fournisseur_ia.url()
+            fc = None
+            if 'caster' in scen:
+                fc = lancer_faux_caster(st, rc, scen['caster'], bool(scen.get('ntrip')))
+                extra['CASTER_HOST'] = '127.0.0.1'
+                extra['CASTER_ADM_PORT'] = str(fc['port'])
+                if scen.get('ntrip'):
+                    # Passerelle WebSocket des rovers : client NTRIP vers le faux caster.
+                    extra['CASTER_PORT'] = str(fc['port_ntrip'])
+            if scen.get('sourcetable'):
+                # Faux casters SSR en TLS : AC du banc ajoutée aux autorités (ssr::extra_ca).
+                extra['SSR_TLS_CA_FILE'] = str(materiel_sourcetable() / 'ca.pem')
+            port_tls = None
+            if scen.get('tls'):
+                # HTTPS des stations (HUB_TLS_BIND) : même AC et même certificat pour les deux hubs.
+                if k_cote == 0:
+                    materiel_tls(racine / 'tls-commun')
+                shutil.copytree(racine / 'tls-commun', rc / 'tls', dirs_exist_ok=True)
+                port_tls = port_libre()
+                extra['HUB_TLS_BIND'] = f'127.0.0.1:{port_tls}'
+                extra['HUB_TLS_SANS'] = '127.0.0.1'
+            if ntrip:
+                # Flux NTRIP du caster (inspection) : faux caster NTRIP commun aux deux hubs.
+                extra['CASTER_HOST'] = '127.0.0.1'
+                extra['CASTER_PORT'] = str(ntrip.port)
+            if cote == 'c' and poller_c(args):
+                # Tâches de fond du hub C : mh-poller, lancé par mh-backoffice (comme spawn_all).
+                extra['MH_POLLER'] = str(poller_c(args))
+            e_hub = env_hub(st, db, port, rc)
+            horloge_hub = None
+            if scen.get('horloge_figeable') and FAKETIME.exists():
+                # Horloge propre à CE hub (et à son mh-poller, à ses hubctl : même environnement),
+                # que l'étape « horloge_hub » fige puis libère (voir figer_horloge_hub). Elle suit
+                # celle du passage tant qu'elle n'est pas figée. FAKETIME_FMT : instant figé écrit
+                # en secondes Unix (pas d'heure locale).
+                horloge_hub = rc / 'horloge-hub'
+                horloge_hub.write_text(texte_horloge_passage())
+                os.chmod(horloge_hub, 0o644)
+                e_hub.update({'LD_PRELOAD': str(FAKETIME), 'FAKETIME_TIMESTAMP_FILE': str(horloge_hub),
+                              'FAKETIME_CACHE_DURATION': '1', 'FAKETIME_FMT': '%s'})
+                if 'verify_asan_link_order' not in e_hub.get('ASAN_OPTIONS', ''):
+                    e_hub['ASAN_OPTIONS'] = e_hub.get('ASAN_OPTIONS', '') + ':verify_asan_link_order=0'
+            h = Hub(cote, Path(binaire).resolve(), e_hub, port, rc, extra)
+            h.db = db
+            h.horloge_hub = horloge_hub
+            if getattr(args, 'cotes', None):
+                # Un seul côté : le Rust (référence ou témoin) se relève comme face à un hub C qui
+                # purge (mh-poller), puisque c'est le hub C qui rejouera la référence.
+                h.rust = h.purge = cote == 'rust'
+            else:
+                h.rust, h.purge = ecrit_par_le_rust(args, k_cote), purge_c(args, k_cote)
+            h.smtp = smtp
+            h.crochet = crochet
+            h.fournisseur_ia = fournisseur_ia
+            h.controles = controles
+            h.caster = fc
+            h.port_tls = port_tls
+            h.ntrip = ntrip
+            h.ids_smtp = smtp.identifiants if smtp else None
+            h.ca_tls = rc / 'tls' / 'ca.pem' if port_tls else None
+            hubs.append(h)
+    except BaseException:
+        for h in hubs:
+            h.arreter()
+        if ntrip:
+            ntrip.arreter()
+        raise
+    return racine, hubs, dbs
+
+
+def binaire_hubctl(args, cote):
+    """hubctl Rust (à côté du back-office --rust, ou --hubctl-rust) ; mh-hubctl du hub C
+    (build/mh-hubctl-san, ou --hubctl-c). Quand le banc compare le Rust à lui-même, le hubctl Rust
+    des deux côtés ; mh-hubctl des deux côtés avec `hub_c_partout`."""
+    rust = cote == 'rust' or (getattr(args, 'rust', None) and Path(args.c).resolve() == Path(args.rust).resolve())
+    if rust and not getattr(args, 'hub_c_partout', False):
+        return Path(getattr(args, 'hubctl_rust', None) or Path(args.rust).resolve().parent / 'hubctl').resolve()
+    return Path(getattr(args, 'hubctl_c', None) or ICI.parent / 'build' / 'mh-hubctl-san').resolve()
+
+
+def lancer_hubctl(args, h, req, variables):
+    """Étape `commande` : hubctl dans l'environnement du hub `h` (sa base, son dossier du caster,
+    ses contrôleurs locaux), plus `env` ; `terminal` : lignes tapées dans un pseudo-terminal
+    (stdin), stdout et stderr restant des tuyaux. Rend code, stdout, stderr (texte)."""
+    import pty
+    env = dict(h.env)
+    env.pop('MH_POLLER', None)
+    for k, v in (req.get('env') or {}).items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = substituer(str(v), variables).replace('{racine}', str(h.racine))
+    argv = [str(binaire_hubctl(args, h.nom))] + [substituer(a, variables) for a in req['commande']]
+    if not getattr(h, 'rust', False) and h.nom != 'rust':
+        # (h.rust : hub Rust, en comparaison pas à pas, en témoin et au gel ; jamais le hub C rejoué.)
+        # Renommage rtkc (docs/renommage-rtkc.md) : le C reçoit ses variables sous leur nouveau
+        # nom RTKC_* (son nom principal) ; l'ancien nom RTKC_*, que lit encore le Rust, est
+        # essayé à part (tests/test_hubctl.c, avec son avertissement).
+        for k in [k for k in env if k.startswith('RTKC_')]:
+            env['RTKC_' + k[len('RTKC_'):]] = env.pop(k)
+    maitre = esclave = None
+    if 'terminal' in req:
+        maitre, esclave = pty.openpty()
+        entree = esclave
+    else:
+        entree = subprocess.DEVNULL
+    try:
+        p = subprocess.Popen(argv, env=env, cwd=h.racine, stdin=entree, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE)
+        if maitre is not None:
+            os.close(esclave)
+            esclave = None
+            for ligne in req['terminal']:
+                # « \udcff » dans le scénario : l'octet 0xff tel quel (saisie qui n'est pas de l'UTF-8)
+                os.write(maitre, substituer(ligne, variables).encode('utf-8', 'surrogateescape'))
+        out, err = p.communicate(timeout=req.get('delai', 120))
+    finally:
+        if esclave is not None:
+            os.close(esclave)
+        if maitre is not None:
+            os.close(maitre)
+    o, e = out.decode(errors='replace'), err.decode(errors='replace')
+    return {'code': p.returncode, 'stdout': o, 'stderr': e, '_brut': e}
+
+
+def regles_scenario(rg, scen):
+    """Règles du scénario ajoutées aux règles communes (chaque ajout justifié dans le scénario) :
+    `lignes_comparees`, `masques_regex`, `colonnes_masquees`, `colonnes_fond`,
+    `cles_json_masquees` (par table : {colonne jsonb: [clés dont la valeur est masquée]})."""
+    rg = ecarts_c_du_scenario(json.loads(json.dumps(rg)), scen.get('nom', ''))
+    for cle in ('lignes_comparees', 'lignes_cumulees', 'masques_regex', 'colonnes_masquees', 'colonnes_fond',
+                'cles_json_masquees'):
+        for t, v in scen.get(cle, {}).items():
+            if isinstance(v, dict):
+                rg.setdefault(cle, {}).setdefault(t, {}).update(v)
+            else:
+                rg.setdefault(cle, {})[t] = v
+    return rg
+
+
+def secrets_de(scen, variables):
+    return {k: variables.get(k) for k in scen.get('secrets', []) if isinstance(variables.get(k), str)}
+
+
+def oublier_station():
+    """Aléas et clés de Station d'un passage effacés (dossiers temporaires retirés)."""
+    ALEAS.clear()
+    CLES_ED25519_PUB.clear()
+    for k, _ in CLES_STATION.values():
+        shutil.rmtree(k.parent, ignore_errors=True)
+    CLES_STATION.clear()
+
+
+def attendre_seconde(seconde):
+    """Attend que l'horloge soit à la seconde `seconde` de la minute (--seconde-depart). Sert à
+    contrôler le banc lui-même : rejouer un scénario avec un changement de minute placé à un
+    endroit choisi (entre le tour d'un hub et le même tour de l'autre, par exemple)."""
+    if seconde is not None:
+        time.sleep((seconde - time.time()) % 60.0)
+
+
+def passages_collecte(h):
+    """Passages de la collecte des sessions (5 s) vus par le faux caster de ce hub : une
+    requête « GET net » par passage."""
+    try:
+        return sum(1 for l in Path(h.caster['journal']).read_text().splitlines() if l.strip() == 'GET net')
+    except (OSError, TypeError, KeyError):
+        return None
+
+
+def synchroniser_fond(hubs, prets, delai=40.0, cible=None):
+    """Fin de scénario au même point des tâches de fond des deux hubs, avant d'en relever les
+    bases. Les deux pollers tournent chacun à son rythme (5 s, 10 s, 60 s depuis leur propre
+    démarrage) : relevées au hasard, les bases peuvent différer d'un passage (alerte
+    `caster:down` levée au 2ᵉ échec, sessions sans heure de début renouvelées). Avec un faux
+    caster, on attend que les deux collectes aient fait le même nombre de passages et qu'aucun
+    nouveau passage ne soit attendu dans la seconde ; sans faux caster, on laisse passer au
+    moins deux passages de chaque côté, et l'on s'arrête loin d'un passage de l'un ou l'autre.
+
+    Un seul hub (référence figée) : il attend au moins deux passages et le calme, comme ci-dessus ;
+    au rejeu, `cible` est le nombre de passages relevé sur le Rust au même point : on attend que
+    le hub rejoué l'atteigne. Rend le nombre de passages (None sans faux caster)."""
+    fin = time.time() + delai
+    ok_cas = all(getattr(h, 'caster', None) for h in hubs)
+    while time.time() < fin:
+        t = time.time()
+        assez = all(t - p >= 7.5 for p in prets)
+        phases = [(t - p) % 5.0 for p in prets]
+        loin = all(1.2 <= x <= 4.0 for x in phases)
+        if ok_cas:
+            n = [passages_collecte(h) for h in hubs]
+            if len(n) == 1:
+                pret = n[0] is not None and n[0] >= max(2, cible or 0)
+            else:
+                pret = None not in n and n[0] == n[1] and n[0] >= 2
+            if pret:
+                time.sleep(0.8)
+                if [passages_collecte(h) for h in hubs] == n:
+                    return n[0]
+        elif assez and loin:
+            return None
+        time.sleep(0.1)
+    return passages_collecte(hubs[0]) if ok_cas else None
+
+
+# ----------------------------------------------------------------------------- référence figée
+
+class Juge:
+    """Qui compare quoi, à chaque point de mesure d'un scénario.
+
+    - `paire` (banc.py comparer) : les deux hubs tournent ensemble ; chaque point compare le
+      relevé du Rust (rang 0) à celui du C (rang 1), comme toujours.
+    - `enregistrer` (banc.py enregistrer) : un seul hub, le Rust ; chaque relevé est écrit dans la
+      référence, sous une clé stable (« r12 », « bases:apres », « courriels »…).
+    - `rejouer` (banc.py rejouer) : un seul hub (le C, ou le Rust pour le témoin) ; chaque relevé
+      est comparé à celui de la référence sous la même clé. Une clé de la référence jamais
+      rejouée, ou une clé absente de la référence, est un écart.
+
+    Dans les deux derniers modes, les valeurs propres au passage (ports, dossiers, base, secrets
+    du banc, valeurs tirées au hasard et instants communs que le banc a lui-même fabriqués) sont
+    remplacées dans chaque relevé par leur nom, « ${NOM} », de la même façon des deux côtés
+    (masquer). Rien d'autre n'est masqué en plus des règles du banc (regles.json, scénarios)."""
+
+    def __init__(self, mode, ref=None):
+        self.mode = mode
+        self.ref = ref or {}
+        self.obs = {}
+        self.vus = set()
+        self.valeurs = {}
+        self._motif = (0, None)
+        self.sources = []   # fonctions qui rendent {nom: valeur} tirées pendant le passage
+        self.defauts = []   # défauts de la référence elle-même (absente, scénario changé…)
+
+    @property
+    def seul(self):
+        return self.mode != 'paire'
+
+    def noter(self, nom, v):
+        """Valeur propre au passage, à remplacer par « ${nom} » dans les relevés."""
+        if self.seul and v is not None and v != '':
+            self.valeurs.setdefault(str(v), nom)
+
+    def masquer(self, v):
+        if not self.valeurs:
+            return v
+        if self._motif[0] != len(self.valeurs):
+            vals = sorted((x for x in self.valeurs if len(x) >= 4), key=lambda x: (-len(x), x))
+            self._motif = (len(self.valeurs), re.compile(
+                '(?<![A-Za-z0-9])(?:' + '|'.join(re.escape(x) for x in vals) + ')(?![A-Za-z0-9])') if vals else None)
+        motif = self._motif[1]
+        if motif is None:
+            return v
+        noms = self.valeurs
+
+        def m(x):
+            if isinstance(x, str):
+                return motif.sub(lambda g: '${' + noms[g.group(0)] + '}', x)
+            if isinstance(x, list):
+                return [m(y) for y in x]
+            if isinstance(x, dict):
+                return {k: m(y) for k, y in x.items()}
+            if isinstance(x, int) and not isinstance(x, bool) and str(x) in noms:
+                return '${' + noms[str(x)] + '}'
+            return x
+        return m(v)
+
+    def paire(self, cle, vals, ajuster=None):
+        """(référence, relevé) au point `cle`. `vals` : un relevé par hub lancé. `ajuster(ref, v)`
+        (rejeu) : rend le relevé comparable à la référence (écart voulu appliqué au Rust)."""
+        if self.mode == 'paire':
+            return vals[0], vals[1]
+        for src in self.sources:
+            for nom, x in src().items():
+                if isinstance(x, (str, int)) and not isinstance(x, bool):
+                    self.noter(nom, x)
+        v = self.masquer(vals[0])
+        self.vus.add(cle)
+        if self.mode == 'enregistrer':
+            self.obs[cle] = v
+            return v, v
+        self.obs[cle] = v
+        if cle not in self.ref:
+            return '<absent de la référence figée>', v
+        r = self.ref[cle]
+        if ajuster:
+            v = ajuster(r, v)
+        return r, v
+
+    def valeur(self, cle, v):
+        """Paramètre du déroulement relevé sur le Rust (nombre de passages d'une tâche de fond…) :
+        écrit à l'enregistrement, relu au rejeu (None si absent)."""
+        self.vus.add(cle)
+        if self.mode == 'enregistrer':
+            self.obs[cle] = v
+            return v
+        if self.mode == 'rejouer':
+            return self.ref.get(cle)
+        return v
+
+    def non_rejoues(self):
+        return sorted(set(self.ref) - self.vus) if self.mode == 'rejouer' else []
+
+
+REF_FICHIER = '{}.json.gz'
+
+
+def somme_fichier(f):
+    import hashlib
+    return hashlib.sha256(Path(f).read_bytes()).hexdigest()
+
+
+def juge_pour(args, scen, f):
+    """Juge du scénario selon la commande : `comparer` (paire), `enregistrer`, `rejouer` (référence
+    figée du scénario, lue dans args.reference/scenarios). Au rejeu, un scénario ou des règles du
+    banc changés depuis le gel sont un défaut : la référence ne décrit plus ce qui est joué."""
+    import gzip
+    mode = getattr(args, 'mode', 'paire')
+    if mode != 'rejouer':
+        return Juge(mode)
+    fr = Path(args.reference) / 'scenarios' / REF_FICHIER.format(scen['nom'])
+    if not fr.exists():
+        j = Juge('rejouer')
+        j.defauts.append(f'référence figée : scénario absent ({fr.name})')
+        return j
+    d = json.loads(gzip.decompress(fr.read_bytes()).decode('utf-8'))
+    j = Juge('rejouer', d['releves'])
+    if d.get('sha256_scenario') != somme_fichier(f):
+        j.defauts.append(f'référence figée : le scénario {f.name} a changé depuis le gel (SHA-256 différente)')
+    if d.get('sha256_regles') != somme_fichier(REGLES):
+        j.defauts.append('référence figée : banc/regles.json a changé depuis le gel (SHA-256 différente)')
+    return j
+
+
+def aleas_du_passage():
+    """Valeurs tirées au hasard pendant le passage, sous les formes où les hubs les rendent."""
+    import base64
+    import hashlib
+    out = {}
+    for nom, b in ALEAS.items():
+        out[f'ALEA_B64:{nom}'] = base64.b64encode(b).decode()
+        out[f'ALEA_SHA:{nom}'] = hashlib.sha256(b).hexdigest()
+    for nom, (_, pub) in CLES_STATION.items():
+        out[f'CLE_PUB:{nom}'] = pub
+        out[f'CLE_PUB_B64:{nom}'] = pub.split(':', 1)[1]
+    for j, pub in enumerate(CLES_ED25519_PUB):
+        out[f'CLE_ED25519_{j}'] = base64.b64encode(pub).decode()
+    return out
+
+
+def noter_passage(juge, st, racine, hubs):
+    """Valeurs propres au passage (un seul hub) : dossiers, base, ports des hubs et des faux
+    serveurs, secrets du banc, matériel TLS tiré pour le scénario."""
+    if not juge.seul:
+        return
+    from urllib.parse import quote
+    for h in hubs:
+        # Mots de passe des montages internes (ssr_config.*_password : random_token(16) du premier
+        # démarrage de CHAQUE hub ; la base modèle du banc, migrée par mh-hubctl, n'en a pas) :
+        # masqués en clair, et dans source.auth par leur empreinte (fichiers_caster, secrets).
+        h.secrets_internes = {'banc_mapi': st['mapi_password']}  # compte « admin » de l'API du caster
+        ligne = psql(st, h.db, 'SELECT json_build_object(\'ssr_sortie\', output_password, \'ssr_eph\', eph_password, '
+                               '\'ssr_ginan\', ginan_password)::text FROM ssr_config WHERE id = 1').strip()
+        for nom, v in (json.loads(ligne) if ligne else {}).items():
+            if isinstance(v, str) and v:
+                h.secrets_internes[nom] = v
+                juge.noter('MDP_' + nom.upper(), v)
+        # Identifiant de l'instance (hub_instance.instance_id : UUID tiré par la migration 0016,
+        # donc dans la base modèle : commun aux deux hubs d'un passage, propre à chaque banc préparé).
+        juge.noter('HUB_INSTANCE', psql(st, h.db, 'SELECT instance_id FROM hub_instance').strip())
+        juge.noter('RACINE_HUB', str(h.racine))
+        juge.noter('BASE_HUB', h.db)
+        juge.noter('PORT_HUB', h.port)
+        juge.noter('PORT_TLS', h.port_tls)
+        if h.smtp:
+            juge.noter('PORT_SMTP', h.smtp.port)
+            for nom, v in zip(('SMTP_UTILISATEUR', 'SMTP_MOT_DE_PASSE'), h.ids_smtp or ()):
+                juge.noter(nom, v)
+                juge.noter(nom + '_URL', quote(v, safe=''))
+        if h.crochet:
+            juge.noter('PORT_WEBHOOK', h.crochet.port)
+        if h.fournisseur_ia:
+            juge.noter('PORT_FOURNISSEUR_IA', h.fournisseur_ia.port)
+        if h.caster:
+            juge.noter('PORT_CASTER', h.caster['port'])
+            juge.noter('PORT_CASTER_NTRIP', h.caster['port_ntrip'])
+        if h.ntrip:
+            juge.noter('PORT_NTRIP_INSPECTION', h.ntrip.port)
+    juge.noter('RACINE_SCENARIO', str(racine))
+    juge.noter('BANC_DIR', str(BANC_DIR))
+    for k in ('pg_port', 'port_ferme', 'pg_super_password', 'hub_db_password', 'jwt_secret', 'admin_password',
+              'mapi_password'):
+        juge.noter('BANC_' + k.upper(), st[k])
+    tls = racine / 'tls-commun'
+    if (tls / 'server-bundle.json').exists():
+        ca = json.loads((tls / 'ca-bundle.json').read_text())
+        srv = json.loads((tls / 'server-bundle.json').read_text())
+        for nom, v in (('TLS_AC_PEM', ca['ca_cert_pem']), ('TLS_AC_CLE', ca['ca_key_pem']),
+                       ('TLS_AC_CREE', ca['created_at']), ('TLS_CERT_PEM', srv['cert_pem']),
+                       ('TLS_CERT_CLE', srv['key_pem']), ('TLS_CERT_FIN', srv['not_after']),
+                       ('TLS_CERT_EMIS', srv['issued_at']), ('TLS_AC_EMPREINTE', srv['ca_fingerprint_sha256']),
+                       ('TLS_AC_EMPREINTE_HEX', srv['ca_fingerprint_sha256'].replace(':', '').lower())):
+            juge.noter(nom, v)
+    juge.sources.append(aleas_du_passage)
+
+
+def bases_masquees(juge, b):
+    """Instantané des bases avec les valeurs du passage masquées, lignes triées à nouveau."""
+    if not juge.seul:
+        return b
+    return {t: sorted(juge.masquer(lignes)) for t, lignes in b.items()}
+
+
+class FileRequetes:
+    """Requêtes d'un scénario, avec rejeu de la requête courante (`jusqua_statut`)."""
+
+    def __init__(self, requetes):
+        self.requetes = requetes
+        self.i = 0
+        self.essais = 0
+        self.encore = False
+
+    def __iter__(self):
+        while self.i < len(self.requetes):
+            self.encore = False
+            yield self.i, self.requetes[self.i]
+            if self.encore:
+                continue
+            self.i += 1
+            self.essais = 0
+
+    def rejouer(self, max_essais):
+        self.essais += 1
+        self.encore = self.essais < max_essais
+        return self.encore
+
+
+def un_scenario(st, args, n, f, rg):
+    oublier_station()
+    scen = json.loads(f.read_text())
+    scen.setdefault('nom', f.stem)
+    rg = regles_scenario(rg, scen)
+    J = juge_pour(args, scen, f)
+    attendre_seconde(getattr(args, 'seconde_depart', None))
+    if J.seul and HORLOGE_ACTIVE:
+        # Heure de départ du scénario chez le Rust ; au rejeu, l'horloge du passage y est remise.
+        reel = int(time.time()) - decalage_horloge()
+        if J.mode == 'rejouer' and isinstance(J.ref.get('horloge:debut'), int):
+            # Pas d'avance au départ : les tâches de fond sont comparées au nombre de passages
+            # depuis le démarrage du hub (essai du 17/12/2026 : 20 s d'avance décalent la coupe des
+            # écritures vers le caster, chez le Rust comme chez le C).
+            regler_horloge(st, J.ref['horloge:debut'] - reel)
+        else:
+            # --decalage (contrôle de l'horloge elle-même) : enregistrement à une autre heure ;
+            # « depart_dans_l_heure_s » du scénario : départ à cette place dans l'heure.
+            regler_horloge(st, decalage_depart(reel, int(getattr(args, 'decalage', 0) or 0),
+                                               scen.get('depart_dans_l_heure_s')))
+        J.valeur('horloge:debut', reel + decalage_horloge())
+    racine, hubs, dbs = lancer_paire(st, args, n, scen, rg)
+    rapport = {'nom': scen['nom'], 'requetes': 0, 'identiques': 0, 'ecarts': list(J.defauts),
+               'routes': scen.get('routes', [])}
+    # Requêtes propres au hub C déclarées (ecarts_c.json, « requetes ») : dites à chaque passage,
+    # jamais appliquées quand c'est le Rust qui joue ; une requête déclarée qui n'a pas servi est un écart.
+    ecarts_c_actifs = not hubs[-1].rust
+    ecarts_c_servis = set()
+    if ecarts_c_actifs:
+        rapport['ecarts'] += ecart_c_requetes_controle(scen, rg)
+        for e in rg.get('ecarts_c_requetes', ()):
+            print(f'  écart voulu déclaré (ecarts_c.json, requetes : {", ".join(e["requetes"])}) : {ecart_c_dire(e)}')
+        for e in rg.get('ecarts_c_sql_avant', ()):
+            print(f'  réglage propre au C posé avant le démarrage (ecarts_c.json, sql_avant_c) : {e["sql"]} ({e["decision"]})')
+    faux_st = None
+    try:
+        prets = []
+        for h in hubs:
+            h.attendre()
+            prets.append(time.time())
+        noter_passage(J, st, racine, hubs)
+        nsync = [0]
+        dernier_fond = [None]  # passages de la collecte au dernier point de synchronisation
+
+        def sync():
+            # Point de synchronisation des tâches de fond (voir synchroniser_fond) : nombre de
+            # passages relevé sur le Rust, attendu du hub rejoué.
+            cle = f'fond:{nsync[0]}'
+            nsync[0] += 1
+            dernier_fond[0] = J.valeur(cle, synchroniser_fond(hubs, prets,
+                                                              cible=J.ref.get(cle) if J.mode == 'rejouer' else None))
+        ignorees = (set(rg['tables_fond']) | set(scen.get('tables_ignorees', []))) - set(scen.get('tables_comparees', []))
+        avant = [bases_masquees(J, instantane(st, h.db, rg, ignorees, rust=h.rust, cons=h.purge)) for h in hubs]
+        # Données posées avant le démarrage (sql_avant) : les tâches de fond de chaque hub y
+        # travaillent dès le démarrage, à quelques instants d'écart ; seule la fin est comparée.
+        pre = [] if scen.get('sql_avant') else comparer_bases(*J.paire('bases:avant', avant))
+        if pre:
+            rapport['ecarts'] += ['avant le scénario : ' + e for e in pre]
+        communs = variables_scenario(st)
+        if J.seul and HORLOGE_ACTIVE:
+            # Instant figé du passage (corps rejoués à l'identique, dont le hub garde l'empreinte :
+            # station_invitation_batches.body_sha256) : au rejeu, celui du Rust, l'horloge du passage
+            # étant remise à son heure.
+            for k in ('MAINTENANT_FIGE', 'MAINTENANT_FIGE_PLUS_1J'):
+                communs[k] = J.valeur('instant:' + k, communs[k]) or communs[k]
+        J.sources.append(lambda: communs)
+        communs['PORT_FERME'] = str(st['port_ferme'])
+        if getattr(hubs[0], 'ntrip', None):
+            communs['PORT_NTRIP'] = str(hubs[0].ntrip.port)
+        if scen.get('sourcetable'):
+            # Faux casters SSR communs aux deux hubs (un port par comportement) et port fermé.
+            faux_st = FauxSourcetable()
+            communs.update({f'PORT_ST_{m}': str(p) for m, p in faux_st.ports.items()})
+        variables = [dict(communs) for _ in hubs]
+        tirages = {}
+        J.sources.append(lambda: tirages)
+        if 'PORT_NTRIP' in communs:
+            # port hors bornes écrit par un scénario (« ${PORT_NTRIP} + 65536 », inspection)
+            tirages['PORT_NTRIP_PLUS_65536'] = str(int(communs['PORT_NTRIP']) + 65536)
+        if not all(getattr(h, 'caster', None) for h in hubs):
+            # Sans faux caster, l'alerte `caster:down` est levée au 2ᵉ échec de collecte de
+            # chaque hub : on la laisse s'établir des deux côtés avant la première requête.
+            sync()
+        if scen.get('totp_marge_s'):
+            # Scénario entier dans un seul pas TOTP de 30 s : il commence avec au moins
+            # `totp_marge_s` secondes devant lui. Les pas notés à la première requête
+            # (TOTP_PAS_PRECEDENT, TOTP_PAS, TOTP_PAS_SUIVANT : Juge.noter garde le premier nom
+            # d'une valeur) nomment alors le pas que le hub garde (users.totp_last_step) de la même
+            # façon à chaque passage ; sans cela, un scénario commencé près de la fin d'un pas le
+            # nommait TOTP_PAS ou TOTP_PAS_SUIVANT selon quelques millisecondes (mfa_setup_url :
+            # 3 passages du Rust sur 8 contre lui-même, 17/12/2026). Au rejeu, `cadencer` ne fait
+            # commencer aucune étape plus tôt que chez le Rust : la marge reste.
+            eviter_frontiere_totp(float(scen['totp_marge_s']))
+        debut = time.time()
+        file_req = FileRequetes(scen['requetes'])
+        fin_caster = None  # écritures vers le caster déjà attribuées, par hub
+        instant_fige = None  # horloge des hubs figée (étape horloge_hub)
+        for i, req in file_req:
+            if J.seul and HORLOGE_ACTIVE:
+                cadencer(J, i)
+            if 'pause_jusqua_s' in req:
+                # Attente jusqu'à N s après le démarrage des hubs (tâches de fond : 5 s, 60 s),
+                # puis les deux collectes au même nombre de passages (voir synchroniser_fond).
+                time.sleep(max(0.0, req['pause_jusqua_s'] - (time.time() - debut)))
+                sync()
+                continue
+            if 'attendre_stable' in req:
+                # Tâche de fond qui écrit un fichier dans le dossier de chaque hub (journal des
+                # appels du faux vbsd…) : attente que les deux fichiers aient le même nombre de
+                # lignes (au moins `lignes_min`) et ne bougent plus pendant `calme_s` secondes.
+                o = req['attendre_stable']
+                fin = time.time() + o.get('delai', 90)
+                stable_depuis, dernier = None, None
+                # Un seul hub : le nombre de lignes relevé sur le Rust est attendu au rejeu.
+                cible = J.ref.get(f'stable:{i}') if J.mode == 'rejouer' else None
+                n = []
+                while time.time() < fin:
+                    n = []
+                    for h in hubs:
+                        f = h.racine / o['fichier']
+                        n.append(len(f.read_text(errors='replace').splitlines()) if f.is_file() else 0)
+                    if len(n) == 2:
+                        pareil = n[0] == n[1]
+                    else:
+                        pareil = cible is None or n[0] == cible
+                    if pareil and n[0] >= o.get('lignes_min', 1):
+                        if n != dernier:
+                            stable_depuis, dernier = time.time(), n
+                        elif time.time() - stable_depuis >= o.get('calme_s', 3.0):
+                            break
+                    else:
+                        stable_depuis, dernier = None, None
+                    time.sleep(0.2)
+                J.valeur(f'stable:{i}', n[0] if n else None)
+                continue
+            if 'pause_s' in req:
+                # Attente fixe (ex. deux changements de clé dans deux secondes différentes).
+                time.sleep(req['pause_s'])
+                continue
+            if 'horloge_hub' in req:
+                # Horloge des hubs figée puis libérée (voir figer_horloge_hub).
+                if req['horloge_hub'] == 'figer':
+                    instant_fige = figer_horloge_hub(hubs, J)
+                elif req['horloge_hub'] == 'liberer':
+                    liberer_horloge_hub(hubs, instant_fige)
+                    instant_fige = None
+                else:
+                    raise RuntimeError(f'étape horloge_hub inconnue : {req["horloge_hub"]!r}')
+                continue
+            if 'caster_fichiers' in req:
+                # Réponses du faux caster changées en cours de scénario (les deux hubs).
+                for h in hubs:
+                    for nom, v in req['caster_fichiers'].items():
+                        f = h.caster['dossier'].parent / 'faux-caster' / nom
+                        if v is None:
+                            f.unlink(missing_ok=True)
+                        else:
+                            f.write_text(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
+                continue
+            if 'controle_reponses' in req:
+                # Réponses des faux contrôleurs locaux changées en cours de scénario (deux hubs).
+                for h in hubs:
+                    for role, rr in req['controle_reponses'].items():
+                        h.controles[role].reponses.update(rr)
+                continue
+            if 'fichiers_hub' in req:
+                # Fichiers du dossier de chaque hub (WG_DIR…) : texte écrit, null supprimé,
+                # {"dossier": true} : dossier créé (pour faire échouer une écriture).
+                t_ms = int(time.time() * 1000)
+                ms = {'MAINTENANT_MS': t_ms, 'MAINTENANT_MS_MOINS_5S': t_ms - 5500,
+                      'MAINTENANT_MS_MOINS_20S': t_ms - 20500, 'MAINTENANT_MS_PLUS_1H': t_ms + 3600000}
+                tirages.update({k: str(v) for k, v in ms.items()})
+                for h in hubs:
+                    for nom, v in req['fichiers_hub'].items():
+                        f = h.racine / nom
+                        if v is None:
+                            if f.is_dir():
+                                shutil.rmtree(f)
+                            else:
+                                f.unlink(missing_ok=True)
+                        elif isinstance(v, dict) and v.get('dossier'):
+                            f.mkdir(parents=True, exist_ok=True)
+                            if 'mode' in v:
+                                os.chmod(f, int(v['mode'], 8))
+                        elif isinstance(v, dict) and 'texte' in v:
+                            # Texte avec ${...} (instants communs : ${MAINTENANT_MS_MOINS_5S}…) et
+                            # droits (« 600 ») : fichiers d'état privés de l'hôte.
+                            f.parent.mkdir(parents=True, exist_ok=True)
+                            f.unlink(missing_ok=True)
+                            f.write_text(substituer(v['texte'], {**communs, **ms}))
+                            os.chmod(f, int(v.get('mode', '644'), 8))
+                        else:
+                            f.parent.mkdir(parents=True, exist_ok=True)
+                            f.write_text(v)
+                continue
+            if 'cle_ed25519' in req:
+                # Clé Ed25519 tirée au hasard (openssl) et écrite à l'identique dans le dossier de
+                # chaque hub : forme « ring » (PKCS#8 v2 que ring écrit et seule qu'il relit) ou
+                # « openssl » (PKCS#8 v1, refusée par ring). Jamais de clé dans le dépôt.
+                o = req['cle_ed25519']
+                octets = cle_ed25519(o.get('forme', 'ring'))
+                for h in hubs:
+                    f = h.racine / o['fichier']
+                    f.parent.mkdir(parents=True, exist_ok=True)
+                    f.unlink(missing_ok=True)
+                    f.write_bytes(octets)
+                    f.chmod(0o600)
+                continue
+            if 'archive_rtcm' in req:
+                # Archive RTCM 3 simulée d'une base (mh-gnss archive : port C de gnss-engine),
+                # recopiée à l'identique dans HUB_ARCHIVE_DIR de chaque hub. Début : l'heure
+                # courante + `debut_h` (heures entières) + `decalage_s` ; `instants` : variables
+                # communes (RFC 3339 et secondes Unix) à N secondes du début.
+                o = req['archive_rtcm']
+                t0 = (int(time.time()) // 3600 + int(o.get('debut_h', -3))) * 3600 + int(o.get('decalage_s', 0))
+                tirages[f'ARCHIVE_DEBUT_{i}'] = str(t0)
+                commune = racine / 'archive-commune'
+                gz = t0 + int(o['gz_apres_s']) if 'gz_apres_s' in o else 0
+                subprocess.run([str(ICI.parent / 'build' / 'mh-gnss'), 'archive', str(commune), o['base'], str(t0),
+                                str(o.get('secondes', 3600)), str(o.get('pas', 1)), str(o.get('graine', 7)),
+                                str(o.get('graine_rcv', 1)), str(o.get('lat', 45.0)), str(o.get('lon', 3.0)),
+                                str(o.get('h', 300.0)), str(gz), communs.setdefault('_REF_SIM', str(
+                                    (int(time.time()) // 86400 - 1) * 86400))], check=True, timeout=600,
+                               env={'ASAN_OPTIONS': 'detect_leaks=1', **env_asan_horloge()})
+                for h in hubs:
+                    shutil.copytree(commune, h.racine / 'archive', dirs_exist_ok=True)
+                import datetime
+                for nom, dt in (o.get('instants') or {}).items():
+                    t = t0 + float(dt)
+                    communs[nom] = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime(
+                        '%Y-%m-%dT%H:%M:%S') + (f'{t - int(t):.3f}'[1:] if t != int(t) else '') + 'Z'
+                    communs[nom + '_S'] = str(int(t))
+                for v in variables:
+                    v.update(communs)
+                continue
+            if 'journal_rover' in req:
+                # Journal RTCM 3 simulé d'un rover (mh-gnss rover), commun aux deux hubs : son contenu
+                # en hexadécimal dans la variable `nom` (corps_hex d'une requête).
+                o = req['journal_rover']
+                t0 = (int(time.time()) // 3600 + int(o.get('debut_h', -3))) * 3600 + int(o.get('decalage_s', 0))
+                tirages[f'ROVER_DEBUT_{i}'] = str(t0)
+                f = racine / f"rover-{o['nom']}.rtcm3"
+                subprocess.run([str(ICI.parent / 'build' / 'mh-gnss'), 'rover', str(f), str(t0),
+                                str(o.get('secondes', 300)), str(o.get('pas', 1)), str(o.get('graine', 7)),
+                                str(o.get('graine_rcv', 9)), str(o.get('lat', 45.0)), str(o.get('lon', 3.0)),
+                                str(o.get('h', 300.0)), str(o.get('cercle', 0)), str(o.get('saut', 0)),
+                                communs.setdefault('_REF_SIM', str((int(time.time()) // 86400 - 1) * 86400))],
+                               check=True, timeout=600, env={'ASAN_OPTIONS': 'detect_leaks=1', **env_asan_horloge()})
+                communs[o['nom']] = f.read_bytes().hex()
+                for v in variables:
+                    v.update(communs)
+                continue
+            if 'attendre_sql' in req:
+                # Attente d'un état des deux bases (travaux détachés : RINEX, PPK) : la requête rend
+                # `egal` dans chaque base, ou échec après `delai_s`.
+                o = req['attendre_sql']
+                fin = time.time() + o.get('delai_s', 120)
+                while time.time() < fin:
+                    if all(psql(st, db, o['sql']).strip() == str(o['egal']) for db in dbs):
+                        break
+                    time.sleep(0.5)
+                else:
+                    rapport['ecarts'].append(f'requête {i + 1} : attente non satisfaite ({o["sql"]})')
+                continue
+            if 'ws_envoyer' in req:
+                for h in hubs:
+                    ws = h.ws.get(req['ws_envoyer'])
+                    if ws:
+                        ws.envoyer(req.get('op', 1), bytes.fromhex(req['hex']) if 'hex' in req
+                                   else req.get('texte', '').encode(), req.get('fin', True),
+                                   req.get('masque', True), req.get('rsv', 0))
+                time.sleep(req.get('attente_s', 0.3))
+                continue
+            if 'ws_fermer' in req:
+                time.sleep(req.get('attente_s', 1.0))
+                reps = []
+                for h in hubs:
+                    ws = h.ws.pop(req['ws_fermer'], None)
+                    if ws is None:
+                        reps.append(None)
+                        continue
+                    if req.get('fermeture_client', True):
+                        ws.envoyer(8, (1000).to_bytes(2, 'big'))
+                    ws.fermer()
+                    t = trames_normalisees(ws)
+                    reps.append({k: v for k, v in t.items() if k in req.get('comparer', t.keys())})
+                rapport['requetes'] += 1
+                a, b = J.paire(f'r{i}', reps)
+                e = ecarts(a, b)
+                nom = req.get('nom', 'WebSocket : événements reçus')
+                if e:
+                    rapport['ecarts'] += [f'requête {i + 1} « {nom} » : {x}' for x in e]
+                else:
+                    rapport['identiques'] += 1
+                if args.verbeux:
+                    print(f'  [{i + 1}] {nom} : {json.dumps(a, ensure_ascii=False)[:300]}'
+                          f'{" ÉCART" if e else ""}')
+                continue
+            if 'dns_sceller' in req:
+                # Coffre des accès DNS (dns_vault.rs) : texte scellé par le C (mh-outil, même
+                # JWT_SECRET que les hubs), commun aux deux hubs (${nom} dans une étape sql) : le hub
+                # Rust doit ouvrir ce que le C a scellé.
+                o = req['dns_sceller']
+                r = subprocess.run([str(ICI.parent / 'build' / 'mh-outil'), 'sceller-dns', o['identite'], o['clair']],
+                                   env={'JWT_SECRET': st['jwt_secret']}, capture_output=True, timeout=10)
+                communs[o['nom']] = r.stdout.decode().strip()
+                continue
+            if 'dns_ouvrir' in req:
+                # Inverse : chaque ligne scellée par CHAQUE hub (sql : identité, scellé) ouverte par le
+                # C (mh-outil) ; le résultat (clair en hexadécimal, ou « illisible ») est comparé
+                # d'un hub à l'autre et à `attendu` (hexadécimal du clair) : le C ouvre ce que le Rust
+                # a scellé. Compté comme une requête.
+                o = req['dns_ouvrir']
+                reps = []
+                for db in dbs:
+                    lignes = []
+                    for l in psql(st, db, o['sql']).split('\n'):
+                        if not l:
+                            continue
+                        ident, scelle = l.split('|', 1)
+                        r = subprocess.run([str(ICI.parent / 'build' / 'mh-outil'), 'ouvrir-dns', ident, scelle],
+                                           env={'JWT_SECRET': st['jwt_secret']}, capture_output=True, timeout=10)
+                        lignes.append(r.stdout.decode().strip() if r.returncode == 0 else 'illisible')
+                    reps.append(lignes)
+                rapport['requetes'] += 1
+                a, b = J.paire(f'r{i}', reps)
+                e = ecarts(a, b)
+                for x in (a, b) if J.seul else (a,):
+                    if 'attendu' in o and x != o['attendu']:
+                        e.append(f'coffre : {x} ≠ attendu {o["attendu"]}')
+                nom = req.get('nom', 'coffre DNS ouvert par le C')
+                if e:
+                    rapport['ecarts'] += [f'requête {i + 1} « {nom} » : {x}' for x in e]
+                else:
+                    rapport['identiques'] += 1
+                if args.verbeux:
+                    print(f'  [{i + 1}] {nom} : {a}{" ÉCART" if e else ""}')
+                continue
+            if 'commande' in req:
+                reps = []
+                for k, h in enumerate(hubs):
+                    avant_ctl = {r: len(x.recus) for r, x in getattr(h, 'controles', {}).items()}
+                    r = lancer_hubctl(args, h, req, variables[k])
+                    for nom_v, motif in req.get('capturer_stdout', {}).items():
+                        m = re.search(motif, r['stdout'])
+                        if m:
+                            variables[k][nom_v] = m.group(1)
+                    for motif, rempl in req.get('masques', []):
+                        r['stdout'] = re.sub(motif, rempl, r['stdout'])
+                        r['stderr'] = re.sub(motif, rempl, r['stderr'])
+                    r['stdout'] = r['stdout'].replace(str(h.racine), '{racine}')
+                    r['stderr'] = r['stderr'].replace(str(h.racine), '{racine}')
+                    if req.get('stderr_premiere_ligne'):
+                        # Écart connu et écrit dans le scénario (chaîne des causes de reqwest).
+                        r['stderr'] = r['stderr'].split('\n', 1)[0]
+                    if avant_ctl:
+                        r['controle'] = {x: h.controles[x].recus[avant_ctl[x]:] for x in h.controles}
+                    for motif in ('AddressSanitizer', 'LeakSanitizer', 'runtime error:'):
+                        if motif in r.get('_brut', ''):
+                            rapport['ecarts'].append(f'requête {i + 1} : rapport « {motif} » de mh-hubctl')
+                    r.pop('_brut', None)
+                    reps.append(r)
+                rapport['requetes'] += 1
+                rapport['commandes'] = rapport.get('commandes', 0) + 1
+                nom = req.get('nom', 'hubctl ' + ' '.join(req['commande']))
+                a, b = J.paire(f'r{i}', reps)
+                e = ecarts(a, b)
+                if 'code' in req and a['code'] != req['code']:
+                    rapport['ecarts'].append(f'requête {i + 1} « {nom} » : scénario à revoir, '
+                                             f'le Rust sort avec {a["code"]} (attendu {req["code"]})')
+                if e:
+                    rapport['ecarts'] += [f'requête {i + 1} « {nom} » : {x}' for x in e]
+                else:
+                    rapport['identiques'] += 1
+                if args.verbeux:
+                    print(f'  [{i + 1}] {nom} : code {a["code"]} / {b["code"]}{" ÉCART" if e else ""}')
+                    if os.environ.get('BANC_CORPS'):
+                        print('      ' + json.dumps(a, ensure_ascii=False)[:600])
+                continue
+            if 'sql' in req:
+                # Préparation identique des deux bases (jamais de secret écrit dans le scénario :
+                # ${...} est remplacé par les valeurs tirées pour ce passage).
+                for h, db in zip(hubs, dbs):
+                    propres = {'WEBHOOK_PROPRIO': h.crochet.url('/proprio')} if getattr(h, 'crochet', None) else {}
+                    psql(st, db, substituer(req['sql'], {**communs, **totp_vars(communs), **propres}))
+                continue
+            if req_utilise_totp(req):
+                # Code TOTP : les deux hubs reçoivent leur requête dans le même pas de 30 s
+                # (sinon `users.totp_last_step` diffère d'un pas, course du banc lui-même).
+                eviter_frontiere_totp()
+            tv = totp_vars(communs)  # ${MAINTENANT…} tiré UNE fois, commun aux deux hubs
+            tirages.update(tv)
+            # Pas TOTP de l'instant (users.totp_last_step : pas du code accepté, ±1).
+            pas = int(time.time()) // 30
+            tirages.update({'TOTP_PAS_PRECEDENT': str(pas - 1), 'TOTP_PAS': str(pas), 'TOTP_PAS_SUIVANT': str(pas + 1)})
+            for v in variables:
+                v.update(tv)
+            reps = []
+            formes_qr = []
+            t_envoi = int(time.time())
+            avant_caster = []
+            voulu_c = ecart_c_requete(req, i, rg) if ecarts_c_actifs else None
+            for k, h in enumerate(hubs):
+                if voulu_c and 'chemin_c' in voulu_c and not h.rust:
+                    # Même requête, envoyée au hub C à l'adresse déclarée (ecarts_c.json).
+                    req_h = dict(req, chemin=voulu_c['chemin_c'])
+                else:
+                    req_h = req
+                avant_caster.append(len(ecritures_caster(h.caster)) if getattr(h, 'caster', None) else 0)
+                avant_ntrip = len(h.ntrip.recus) if getattr(h, 'ntrip', None) else 0
+                avant_ctl = {k: len(x.recus) for k, x in getattr(h, 'controles', {}).items()}
+                if 'ws_ouvrir' in req:
+                    # Poignée de main WebSocket : réponse comparée comme une autre, puis le
+                    # client reste ouvert (événements relevés jusqu'à « ws_fermer »).
+                    ws = ClientWs(h.port, construire(req_h, variables[k], h.port), req.get('delai', 10))
+                    r = ws.reponse
+                    if r['statut'] == 101:
+                        h.ws[req['ws_ouvrir']] = ws
+                    else:
+                        ws.fermer(0)
+                else:
+                    if req.get('tls'):
+                        r = requete_brute(h.port_tls, construire(req_h, variables[k], h.port_tls),
+                                          req.get('delai', 10), h.ca_tls)
+                    else:
+                        octets = construire(req_h, variables[k], h.port)
+                        if J.seul:
+                            # empreinte du corps envoyé (rendue ou gardée par le hub : body_sha256…)
+                            import hashlib
+                            tirages[f'SHA256_CORPS_{i}'] = hashlib.sha256(octets.partition(b'\r\n\r\n')[2]).hexdigest()
+                        r = requete_brute(h.port, octets, req.get('delai', 10))
+                if getattr(h, 'caster', None) and req.get('attente_caster_s'):
+                    # Suite vers le caster détachée de la réponse (bases::spawn_caster_followup) :
+                    # on lui laisse le temps de finir avant de relever ce qu'elle a envoyé.
+                    time.sleep(req['attente_caster_s'])
+                capturer(r, req, variables[k])
+                for nom, motif in req.get('capturer_courriel', {}).items():
+                    if h.smtp and h.smtp.messages:
+                        m = re.search(motif, courriel_normalise(h.smtp.messages[-1], {})['corps'])
+                        if m:
+                            variables[k][nom] = m.group(1)
+                if 'verifier_signature' in req and r['statut'] == 200:
+                    rapport['ecarts'] += [f'requête {i + 1} : {e}' for e in verifier_signature(r, req, h.nom)]
+                    rapport['signatures_verifiees'] = rapport.get('signatures_verifiees', 0) + 1
+                if 'verifier_qr' in req and r['statut'] == 200:
+                    e_qr, forme = verifier_qr(r, req, h.nom)
+                    rapport['ecarts'] += [f'requête {i + 1} : {e}' for e in e_qr]
+                    rapport['qr_verifies'] = rapport.get('qr_verifies', 0) + 1
+                    formes_qr.append(forme)
+                reps.append(normaliser_reponse(r, scen, req, rg))
+                if not h.rust:
+                    for d in ecart_c_champs(reps[-1], req, rg):
+                        print(f'  écart voulu déclaré, requête {i + 1} : champ {d} propre au C mis de côté (ecarts_c.json)')
+                    for d in ecart_c_journal(st, h.db, reps[-1], req, rg):
+                        print(f'  écart voulu déclaré, requête {i + 1} : journal {d} (ecarts_c.json)')
+                if h.rust:
+                    try:
+                        noter_comptes(h.db, json.loads(r['corps']))
+                    except (ValueError, TypeError):
+                        pass
+                    reponse_d4(st, h.db, reps[-1])
+                if h.purge and isinstance(reps[-1].get('corps'), (dict, list)):
+                    try:
+                        brut = json.loads(r['corps'])
+                    except (ValueError, TypeError):
+                        brut = None
+                    cibles = conservation.alertes(brut, horloge.datetime.now(horloge.timezone.utc))
+                    if cibles:
+                        # sous la forme que le banc compare (mêmes masques que normaliser_reponse)
+                        cles = set(rg['json_masques']) | set(scen.get('json_masques', [])) | \
+                            set(req.get('json_masques', []))
+                        fond = set(scen.get('json_fond', []))
+                        neuf, reste = conservation.retirer(reps[-1]['corps'],
+                                                           [masquer_json(x, cles, fond=fond) for x in cibles])
+                        if reste:
+                            rapport['ecarts'].append(f'requête {i + 1} : alerte à retirer côté Rust introuvable')
+                        reps[-1]['corps'] = neuf
+                        reps[-1].pop('texte', None)
+                if getattr(h, 'ntrip', None):
+                    # Requêtes reçues par le faux caster NTRIP PENDANT cette requête (en-tête entier).
+                    reps[-1]['ntrip'] = h.ntrip.recus[avant_ntrip:]
+                if avant_ctl:
+                    # Demandes reçues par les faux contrôleurs locaux PENDANT cette requête.
+                    reps[-1]['controle'] = {k: x.recus[avant_ctl[k]:] for k, x in h.controles.items()}
+            # Clé de la réponse dans la référence figée ; requête rejouée jusqu'à un statut
+            # (`jusqua_statut`) : les envois d'avant le statut attendu sous « rI:avant ».
+            cle = f'r{i}'
+            if J.seul and 'jusqua_statut' in req and reps[0]['statut'] != req['jusqua_statut']:
+                cle += ':avant'
+            if J.seul and all(getattr(h, 'caster', None) for h in hubs):
+                # Un seul hub : ses écritures vers le caster sont relevées dans l'ordre. La suite
+                # vers le caster est détachée de la réponse (voir ecritures_caster_requete) :
+                # l'enregistrement note où en était le journal du Rust après cette requête ; le
+                # rejeu attend que le hub rejoué ait fait au moins autant d'écritures (au plus
+                # ATTENTE_CASTER_S) et compare celles de la même place dans l'ordre. Toutes sont
+                # en plus comparées une à une en fin de scénario.
+                h = hubs[0]
+                deja = fin_caster or 0
+                if J.mode == 'rejouer':
+                    cible = J.ref.get(cle + ':caster_cumul')
+                    if cible is None:
+                        cible = len(ecritures_caster(h.caster))
+                    fin_att = time.time() + ATTENTE_CASTER_S
+                    while len(ecritures_caster(h.caster)) < cible and time.time() < fin_att:
+                        time.sleep(0.1)
+                    tout = ecritures_caster(h.caster)
+                else:
+                    tout = ecritures_caster(h.caster)
+                    cible = len(tout)
+                J.valeur(cle + ':caster_cumul', cible)
+                reps[0]['caster_post'] = tout[deja:cible]
+                fin_caster = cible
+            elif all(getattr(h, 'caster', None) for h in hubs):
+                # Requêtes POST (reload, drop) faites PAR CETTE requête : comparées une à une. Chaque
+                # hub repart de la fin du relevé précédent (voir ecritures_caster_requete).
+                depuis = fin_caster if fin_caster is not None else avant_caster
+                posts = ecritures_caster_requete(hubs, depuis)
+                for k, x in enumerate(posts):
+                    reps[k]['caster_post'] = x
+                fin_caster = [a + len(x) for a, x in zip(depuis, posts)]
+            if J.seul:
+                # Heure du hub à la seconde, pendant la requête (« AAAA-MM-JJTHH:MM:SSZ ») : dans la
+                # comparaison pas à pas, les deux hubs répondaient dans la même seconde.
+                for s in range(t_envoi, int(time.time()) + 1):
+                    J.noter('HEURE_REQUETE', horloge.datetime.fromtimestamp(s, horloge.timezone.utc)
+                            .strftime('%Y-%m-%dT%H:%M:%SZ'))
+            if J.seul and formes_qr:
+                formes_qr = list(J.paire(cle + ':qr', formes_qr))
+            if len(formes_qr) == 2 and formes_qr[0] != formes_qr[1]:
+                # Secret mis à part, les deux hubs rendent la même adresse.
+                rapport['ecarts'].append(f'requête {i + 1} : adresse otpauth (hors secret) différente entre les '
+                                         f'deux hubs : {formes_qr[0]} / {formes_qr[1]}')
+            rapport['requetes'] += 1
+            nom = req.get('nom', f"{req.get('methode', 'GET')} {req.get('chemin', '(brut)')}")
+            a, b = J.paire(cle, reps)
+            ref_brute = a
+            if not hubs[-1].rust:
+                ma, mb, commit = ecart_c_reponse(a, b, req, rg)
+                if commit:
+                    print(f'  écart voulu déclaré, requête {i + 1} : réponse entière propre au C mise de côté '
+                          f'(Rust {a["statut"]}, C {b["statut"]} ; reponses de ecarts_c.json, {commit})')
+                    a, b = ma, mb
+            pre_e = []
+            if voulu_c:
+                ecarts_c_servis.add(nom_requete_c(req, i))
+                if 'c' in voulu_c:
+                    # Ni comparée ni identique : chaque réponse vérifiée contre sa déclaration.
+                    pre_e = ecart_c_verifier(voulu_c['rust'], a, 'Rust') + ecart_c_verifier(voulu_c['c'], b, 'C')
+                elif voulu_c.get('remplacements'):
+                    a, pre_e = ecart_c_remplacer(voulu_c, a)
+            e = pre_e + (ecarts(a, b) if not (voulu_c and 'c' in voulu_c) else [])
+            # `statut` : code attendu de la RÉFÉRENCE (Rust). Sert à vérifier le scénario lui-même :
+            # deux hubs d'accord sur une erreur imprévue ne prouvent rien.
+            if 'jusqua_statut' in req and reps[0]['statut'] != req['jusqua_statut'] \
+                    and file_req.rejouer(req.get('max_essais', 60)):
+                # Quota à seau de jetons : la même requête est rejouée aux deux hubs (chaque paire
+                # comparée) jusqu'à ce que le Rust rende le statut attendu ; le nombre d'envois
+                # nécessaires dépend du temps écoulé (remplissage du seau), pas du hub.
+                pass
+            elif 'jusqua_statut' in req and reps[0]['statut'] != req['jusqua_statut']:
+                rapport['ecarts'].append(f'requête {i + 1} « {req.get("nom", "")} » : scénario à revoir, '
+                                         f'le Rust ne rend jamais {req["jusqua_statut"]}')
+            if 'statut' in req and ref_brute['statut'] != req['statut']:
+                rapport['ecarts'].append(f'requête {i + 1} « {req.get("nom", "")} » : scénario à revoir, '
+                                         f'le Rust répond {ref_brute["statut"]} (attendu {req["statut"]})')
+            c_corps = b.get('corps')
+            if e and b.get('statut') == 501 and isinstance(c_corps, dict) \
+                    and c_corps.get('code') == 'not_converted':
+                # Route pas encore convertie en C : ni identique ni écart (compté à part).
+                rapport['non_converties'] = rapport.get('non_converties', 0) + 1
+                if args.verbeux:
+                    print(f'  [{i + 1}] {nom} : route non convertie en C (501)')
+                continue
+            if e:
+                rapport['ecarts'] += [f'requête {i + 1} « {nom} » : {x}' for x in e]
+            elif voulu_c and 'c' in voulu_c:
+                # Conforme à sa déclaration : ni identique ni écart (compté à part, et dit).
+                rapport['ecarts_voulus'] = rapport.get('ecarts_voulus', 0) + 1
+            else:
+                rapport['identiques'] += 1
+            if args.verbeux:
+                print(f'  [{i + 1}] {nom} : {a.get("statut", "écart C déclaré")} / {b.get("statut", "écart C déclaré")}'
+                      f'{" ÉCART" if e else " (écart voulu déclaré)" if voulu_c else ""}')
+                if os.environ.get('BANC_CORPS'):
+                    # BANC_CORPS=1 : corps de la réponse du Rust (relecture d'un scénario).
+                    print('      ' + json.dumps(a.get('corps'), ensure_ascii=False)[:600])
+        if ecarts_c_actifs:
+            for e_c in rg.get('ecarts_c_requetes', ()):
+                for n_c in e_c['requetes']:
+                    if n_c not in ecarts_c_servis:
+                        rapport['ecarts'].append(f'ecarts_c.json, requetes : la déclaration de « {n_c} » n\'a pas '
+                                                 f'servi (requête jamais jouée) : déclaration en trop ou périmée')
+        time.sleep(scen.get('attente_s', 0.3))
+        if scen.get('fin_apres_demarrage_s'):
+            # Relevé final pas avant N s après le démarrage du dernier hub : une tâche de fond à
+            # heure fixe (constats du flux, `advice_watch` : 20 s après le démarrage, puis chaque
+            # minute) est alors passée chez les deux, quelle que soit la charge de la machine.
+            reste = max(prets) + scen['fin_apres_demarrage_s'] - time.time()
+            if reste > 0:
+                time.sleep(reste)
+        sync()
+        if scen.get('smtp'):
+            if J.mode == 'rejouer':
+                # Un seul hub : attendre qu'il ait remis au faux SMTP autant de courriels que le Rust
+                # (au plus ATTENTE_CASTER_S) ; une session SMTP encore ouverte n'est pas comptée.
+                fin_att = time.time() + ATTENTE_CASTER_S
+                while len(hubs[0].smtp.messages) < len(J.ref.get('courriels') or ()) and time.time() < fin_att:
+                    time.sleep(0.1)
+            ms = [[courriel_normalise(m, scen) for m in h.smtp.messages] for h in hubs]
+            courriels_d4(st, hubs, ms)
+            ms = J.paire('courriels', ms, ajuster=courriels_rejoues if J.seul else marquer_d4)
+            if J.seul:
+                ms = [trier_courriels(x) for x in ms]
+            rapport['courriels'] = len(ms[0])
+            if len(ms[0]) != len(ms[1]):
+                rapport['ecarts'].append(f'courriels : {len(ms[0])} envoyés par le Rust, {len(ms[1])} par le C')
+            for j, (x, y) in enumerate(zip(*ms)):
+                rapport['ecarts'] += [f'courriel {j + 1} : {e}' for e in ecarts(x, y)]
+            if isinstance(scen['smtp'], dict):
+                # dialogue SMTP comparé (commandes, authentification, STARTTLS, QUIT)
+                time.sleep(1.0)
+                dx, dy = J.paire('dialogue_smtp', [list(h.smtp.dialogue) for h in hubs])
+                rapport['dialogue'] = len(dx)
+                rapport['ecarts'] += [f'dialogue SMTP : {e}' for e in ecarts(dx, dy)]
+        if scen.get('webhook'):
+            # Notifications reçues : comparées comme ensembles (l'ordre d'arrivée dépend du passage
+            # de la boucle de 10 s où chaque alerte tombe).
+            time.sleep(1.0)
+            wx, wy = J.paire('notifications', [sorted(json.dumps(x, sort_keys=True, ensure_ascii=False)
+                                                      for x in h.crochet.recus) for h in hubs])
+            wx, wy = sorted(wx), sorted(wy)
+            rapport['notifications'] = len(wx)
+            rapport['ecarts'] += [f'notifications : {e}' for e in ecarts(wx, wy)]
+            if len(wx) != len(wy):
+                rapport['ecarts'].append(f'notifications : {len(wx)} du Rust, {len(wy)} du C')
+        if scen.get('fournisseur_ia'):
+            # Appels à l'API Messages : comparés un à un, dans l'ordre (les demandes sont faites
+            # l'une après l'autre).
+            ax, ay = J.paire('fournisseur_ia', [list(h.fournisseur_ia.recus) for h in hubs])
+            rapport['fournisseur_ia'] = len(ax)
+            rapport['ecarts'] += [f'appels au fournisseur d’IA : {e}' for e in ecarts(ax, ay)]
+            if len(ax) != len(ay):
+                rapport['ecarts'].append(f'appels au fournisseur d’IA : {len(ax)} du Rust, {len(ay)} du C')
+        if 'caster' in scen:
+            # Toutes les requêtes POST reçues par chaque faux caster (démarrage, requêtes du
+            # scénario, tâches de fond : rechargement retenté par le poller) : comparées une à une
+            # quand le hub C a son poller ; sinon seulement comptées.
+            if J.mode == 'rejouer' and isinstance(J.ref.get('caster_post'), list):
+                # écritures détachées encore en route : au plus ATTENTE_CASTER_S
+                fin_att = time.time() + ATTENTE_CASTER_S
+                while len(ecritures_caster(hubs[0].caster)) < len(J.ref['caster_post']) and time.time() < fin_att:
+                    time.sleep(0.1)
+            if J.seul and isinstance(dernier_fond[0], int):
+                x, y = J.paire('caster_post', [ecritures_jusqua(h.caster, dernier_fond[0]) for h in hubs])
+            else:
+                x, y = J.paire('caster_post', [ecritures_caster(h.caster) for h in hubs])
+            rapport['caster'] = len(x)
+            if J.seul or poller_c(args):
+                rapport['caster_compare'] = True
+                rapport['ecarts'] += [f'requêtes POST au caster : {e}' for e in ecarts(x, y)]
+                if len(x) != len(y):
+                    rapport['ecarts'].append(f'requêtes POST au caster : {len(x)} du Rust, {len(y)} du C')
+            fx, fy = J.paire('caster_fichiers', [fichiers_caster(h.caster, {**secrets_de(scen, variables[k]),
+                                                                           **getattr(h, 'secrets_internes', {})})
+                                                 for k, h in enumerate(hubs)])
+            rapport['ecarts'] += [f'fichiers du caster : {e}' for e in ecarts(fx, fy)]
+            if scen.get('ntrip'):
+                # Requêtes NTRIP de la passerelle, GGA relayées et fermetures, dans l'ordre.
+                nx, ny = J.paire('ntrip', [echanges_ntrip(h.caster) for h in hubs])
+                rapport['ntrip'] = len(nx)
+                rapport['ecarts'] += [f'échanges NTRIP : {e}' for e in ecarts(nx, ny)]
+                if len(nx) != len(ny):
+                    rapport['ecarts'].append(f'échanges NTRIP : {len(nx)} du Rust, {len(ny)} du C')
+        if scen.get('fichiers_compares'):
+            # Fichiers écrits par chaque hub dans son dossier (WG_DIR/peers.conf…), comparés après
+            # masquage (`masques_fichiers` : [motif, remplacement]) des valeurs tirées au hasard.
+            fx = []
+            for h in hubs:
+                d = {}
+                for nom in scen['fichiers_compares']:
+                    f = h.racine / nom
+                    t = f.read_text(errors='replace') if f.is_file() else None
+                    for motif, rempl in scen.get('masques_fichiers', []):
+                        if t is not None:
+                            t = re.sub(motif, rempl, t)
+                    d[nom] = t
+                fx.append(d)
+            rapport['ecarts'] += [f'fichiers des hubs : {e}' for e in ecarts(*J.paire('fichiers_hubs', fx))]
+        if getattr(args, 'mutation_c', None):
+            psql(st, dbs[-1], args.mutation_c)
+        apres = [bases_masquees(J, instantane(st, h.db, rg, ignorees, secrets_de(scen, variables[k]), rust=h.rust,
+                                              cons=h.purge))
+                 for k, h in enumerate(hubs)]
+        rapport['ecarts'] += comparer_bases(*J.paire('bases:apres', apres))
+        rapport['ecarts'] += [f'référence figée : relevé « {c} » jamais rejoué' for c in J.non_rejoues()]
+        if J.mode == 'enregistrer':
+            rapport['releves'] = J.obs
+    finally:
+        if faux_st:
+            faux_st.arreter()
+        for h in hubs:
+            for ws in getattr(h, 'ws', {}).values():
+                ws.fermer(0)
+            code = h.arreter()
+            if getattr(h, 'smtp', None):
+                h.smtp.arreter()
+            if getattr(h, 'crochet', None):
+                h.crochet.arreter()
+            if getattr(h, 'fournisseur_ia', None):
+                h.fournisseur_ia.arreter()
+            for fc_ in getattr(h, 'controles', {}).values():
+                fc_.arreter()
+            if getattr(h, 'caster', None):
+                arreter_faux_caster(h.caster)
+            # Hub C : arrêt propre (code 0) et aucun rapport des assainisseurs dans son journal.
+            if h.nom == 'c':
+                texte = Path(h.journal.name).read_text(errors='replace')
+                if code != 0:
+                    rapport['ecarts'].append(f'hub C : arrêt avec le code {code} (voir {h.journal.name})')
+                for motif in ('AddressSanitizer', 'LeakSanitizer', 'runtime error:'):
+                    if motif in texte:
+                        rapport['ecarts'].append(f'hub C : rapport « {motif} » dans {h.journal.name}')
+        if hubs and getattr(hubs[0], 'ntrip', None):
+            hubs[0].ntrip.arreter()
+        for db in dbs:
+            try:
+                psql(st, 'postgres', f'DROP DATABASE IF EXISTS {db} WITH (FORCE)')
+            except RuntimeError as e:
+                print(f'  (base {db} non supprimée : {e})')
+    return rapport
+
+
+def comparer(args):
+    st = etat()
+    rg = regles()
+    fichiers = [Path(s) for s in args.scenarios] or sorted(SCENARIOS.glob('*.json'))
+    total_req = total_id = 0
+    rapports = []
+    mode = getattr(args, 'mode', 'paire')
+    # Déclarations propres au C (ecarts_c.json) qui nomment un scénario inexistant : jamais utilisables.
+    for d in ecarts_c_scenarios_inconnus(rg):
+        rapports.append({'nom': '(ecarts_c.json)', 'requetes': 0, 'identiques': 0, 'routes': [], 'ecarts': [d]})
+    if mode == 'rejouer' and not args.scenarios:
+        # Tous les scénarios : chaque scénario figé doit encore exister (et inversement, voir juge_pour).
+        figes = {p.name[:-len(REF_FICHIER.format(''))] for p in (Path(args.reference) / 'scenarios').glob('*.json.gz')}
+        for nom in sorted(figes - {f.stem for f in fichiers}):
+            rapports.append({'nom': nom, 'requetes': 0, 'identiques': 0, 'routes': [],
+                             'ecarts': [f'référence figée : scénario {nom} figé mais absent de banc/scenarios']})
+            print(f'== {nom}\n  ÉCART {rapports[-1]["ecarts"][0]}')
+    for n, f in enumerate(fichiers):
+        if not f.exists():
+            f = SCENARIOS / (str(f) + '.json')
+        print(f'== {f.stem}', flush=True)
+        try:
+            r = un_scenario(st, args, n, f, rg)
+        finally:
+            oublier_station()
+        if mode == 'enregistrer':
+            releves = r.pop('releves', None)
+            if r['ecarts'] or releves is None:
+                print(f'  NON FIGÉ : {len(r["ecarts"])} défaut(s) au passage du Rust')
+            else:
+                ecrire_reference(args.reference, f, releves)
+        rapports.append(r)
+        total_req += r['requetes']
+        total_id += r['identiques']
+        for e in r['ecarts']:
+            print(f'  ÉCART {e}')
+        nc = r.get('non_converties', 0)
+        if 'caster' in r:
+            if r.get('caster_compare'):
+                print(f'  faux caster : {r["caster"]} requêtes POST reçues, toutes comparées une à une (tâches de fond comprises), fichiers du caster comparés')
+            else:
+                print(f'  faux caster : {r["caster"]} requêtes POST reçues (celles des requêtes du scénario comparées une à une), fichiers du caster comparés')
+        if r.get('ntrip'):
+            print(f'  {r["ntrip"]} échanges NTRIP (passerelle des rovers) vus par le faux caster de chaque hub, comparés')
+        if r.get('notifications'):
+            print(f'  {r["notifications"]} notifications (webhook global et des propriétaires) reçues par chaque hub, comparées')
+        if r.get('courriels'):
+            print(f'  {r["courriels"]} courriels reçus par le faux serveur SMTP de chaque hub, comparés')
+        if r.get('commandes'):
+            print(f'  {r["commandes"]} commandes hubctl lancées des deux côtés (code, stdout, stderr comparés)')
+        if r.get('signatures_verifiees'):
+            print(f'  {r["signatures_verifiees"]} réponses dont les signatures Ed25519 ont été vérifiées (openssl)')
+        if r.get('qr_verifies'):
+            print(f'  {r["qr_verifies"]} réponses de mfa::setup vérifiées : QR code relu par le lecteur du banc, '
+                  f'adresse otpauth contrôlée'
+                  + (', et les deux recalculés par l\'oracle Rust' if os.environ.get('BANC_ORACLE') else
+                     ' (oracle Rust BANC_ORACLE absent : comparaison octet pour octet non faite)'))
+        ev = r.get('ecarts_voulus', 0)
+        print(f'  {r["identiques"]}/{r["requetes"]} réponses identiques'
+              f'{f", {nc} vers des routes non converties" if nc else ""}'
+              f'{f", {ev} écart(s) voulu(s) du C conformes à leur déclaration (ecarts_c.json)" if ev else ""}, '
+              f'{"base identique" if not any(e.startswith("table") for e in r["ecarts"]) else "BASE DIFFÉRENTE"}')
+    if args.json:
+        Path(args.json).write_text(json.dumps(rapports, ensure_ascii=False, indent=1))
+    nb = sum(len(r['ecarts']) for r in rapports)
+    if mode == 'enregistrer':
+        print(f'ENREGISTREMENT : {len(rapports)} scénarios, {total_req} relevés de requêtes, {nb} défauts'
+              f'{"" if not nb else " (scénarios en défaut non figés)"}')
+        if getattr(args, 'commit', None):
+            sys.path.insert(0, str(ICI.parent / 'tools'))
+            import reference_rust
+            reference_rust.lisez_moi(Path(args.reference), args.commande, args.commit, note=NOTE_REFERENCE)
+        return 1 if nb else 0
+    quoi = {'paire': 'Rust / C pas à pas', 'rejouer': f'{args.cotes[0][0]} rejoué contre la référence figée'}[mode]
+    print(f'TOTAL ({quoi}) : {len(rapports)} scénarios, {total_req} requêtes, {total_id} identiques, {nb} écarts')
+    return 1 if nb else 0
+
+
+NOTE_REFERENCE = (
+    'Banc de comparaison (banc/banc.py), un fichier par scénario (scenarios/<nom>.json.gz, JSON '
+    'compressé) : chaque relevé du hub Rust joué seul (réponses normalisées, commandes hubctl, '
+    'courriels, notifications, écritures et fichiers du caster, échanges NTRIP, fichiers des hubs, '
+    'état des bases avant et après), sous une clé stable, avec les SHA-256 du scénario et de '
+    'banc/regles.json au moment du gel. Valeurs propres au passage (ports, dossiers, base, secrets '
+    'du banc, valeurs tirées au hasard et instants communs) remplacées par « ${NOM} » (Juge.masquer). '
+    'Relu par make banc (banc.py rejouer --cote c).')
+
+
+def ecrire_reference(dossier, f, releves):
+    """Écrit la référence figée d'un scénario (JSON compressé, sans date dans l'en-tête gzip)."""
+    import gzip
+    d = Path(dossier) / 'scenarios'
+    d.mkdir(parents=True, exist_ok=True)
+    corps = json.dumps({'scenario': f.stem, 'sha256_scenario': somme_fichier(f), 'sha256_regles': somme_fichier(REGLES),
+                        'releves': releves}, ensure_ascii=False, indent=0) + '\n'
+    (d / REF_FICHIER.format(f.stem)).write_bytes(gzip.compress(corps.encode('utf-8'), compresslevel=9, mtime=0))
+
+
+def sur_horloge_du_passage():
+    """Relance ce programme sous libfaketime (horloge du passage), une fois ; sans libfaketime ou
+    banc préparé sans horloge : arrêt clair (la référence figée ne se rejoue pas à une autre heure)."""
+    global HORLOGE_ACTIVE
+    if not FAKETIME.exists() or not fichier_horloge().exists():
+        sys.exit(f'horloge du passage impossible : {FAKETIME} absent (paquet libfaketime) ou banc préparé sans '
+                 f'elle ({fichier_horloge()}) : « banc.py arreter » puis « banc.py preparer »')
+    if str(FAKETIME) not in os.environ.get('LD_PRELOAD', ''):
+        os.execve(sys.executable, [sys.executable, '-I'] + sys.argv, {**os.environ, **env_horloge()})
+    HORLOGE_ACTIVE = True
+
+
+def enregistrer(args):
+    """Le hub Rust joue chaque scénario seul ; ses relevés deviennent la référence figée."""
+    sur_horloge_du_passage()
+    args.mode = 'enregistrer'
+    args.cotes = (('rust', args.rust),)
+    args.c = args.rust
+    args.json = getattr(args, 'json', None)
+    return comparer(args)
+
+
+def rejouer(args):
+    """Un hub (le C, ou le Rust pour le témoin) rejoue chaque scénario contre la référence figée."""
+    sur_horloge_du_passage()
+    args.mode = 'rejouer'
+    args.cotes = ((args.cote, args.hub),)
+    args.c = args.hub
+    args.rust = args.hub if args.cote == 'rust' else None
+    sys.path.insert(0, str(ICI.parent / 'tools'))
+    import reference_rust
+    args.reference = str(reference_rust.charger(Path(args.reference)))
+    try:
+        return comparer(args)
+    finally:
+        regler_horloge(etat(), 0)
+
+
+def fond(args):
+    """Calibrage : démarre le hub Rust seul, attend, et liste les tables qu'il a modifiées."""
+    st = etat()
+    rg = regles()
+    args.c = args.rust
+    scen = {'nom': 'fond', 'requetes': []}
+    racine, hubs, dbs = lancer_paire(st, args, 99, scen)
+    try:
+        for h in hubs:
+            h.attendre()
+        a = instantane(st, dbs[0], rg, set())
+        time.sleep(args.duree)
+        b = instantane(st, dbs[0], rg, set())
+        modele = instantane(st, 'modele', rg, set())
+        for t in sorted(set(a) | set(modele)):
+            if modele.get(t) != a.get(t) or a.get(t) != b.get(t):
+                print(f'{t} : modifiée par le hub Rust sans requête'
+                      f'{" (déjà dans tables_fond)" if t in rg["tables_fond"] else ""}')
+    finally:
+        for h in hubs:
+            h.arreter()
+        for db in dbs:
+            psql(st, 'postgres', f'DROP DATABASE IF EXISTS {db} WITH (FORCE)')
+
+
+def schema(st, db):
+    env = dict(os.environ, PGPASSWORD=st['pg_super_password'])
+    r = subprocess.run([str(PG_BIN / 'pg_dump'), '-h', '127.0.0.1', '-p', str(st['pg_port']),
+                        '-U', 'postgres', '--schema-only', '--no-owner', db],
+                       env=env, capture_output=True, timeout=120, check=True)
+    # \restrict : jeton aléatoire de pg_dump, différent à chaque appel.
+    return [l for l in r.stdout.decode().split('\n')
+            if not l.startswith(('--', '\\restrict', '\\unrestrict')) and 'pg_dump' not in l]
+
+
+def migrations(args):
+    """Cohabitation des migrations : le hub C migre une base vide ; le hub Rust doit l'accepter
+    telle quelle (mêmes empreintes dans _sqlx_migrations) et le schéma doit être identique à
+    celui du modèle migré par le Rust."""
+    st = etat()
+    racine = BANC_DIR / 'essais' / 'migrations'
+    if racine.exists():
+        shutil.rmtree(racine)
+    racine.mkdir(parents=True)
+    psql(st, 'postgres', 'DROP DATABASE IF EXISTS mig_c WITH (FORCE)')
+    psql(st, 'postgres', 'CREATE DATABASE mig_c OWNER hub')
+    ecarts_ = []
+    try:
+        for cote, binaire in (('c', args.c), ('rust', args.rust)):
+            port = port_libre()
+            rc = racine / cote
+            rc.mkdir()
+            h = Hub(cote, Path(binaire).resolve(), env_hub(st, 'mig_c', port, rc), port, rc)
+            try:
+                h.attendre(120)
+            finally:
+                code = h.arreter()
+            if cote == 'c' and code != 0:
+                ecarts_.append(f'hub C : arrêt avec le code {code}')
+        q = ("SELECT version, description, success, encode(checksum, 'hex') FROM _sqlx_migrations "
+             "ORDER BY version")
+        a, b = psql(st, 'modele', q), psql(st, 'mig_c', q)
+        if a != b:
+            ecarts_.append('_sqlx_migrations différente entre le modèle (Rust) et la base migrée par le C')
+        sa, sb = schema(st, 'modele'), schema(st, 'mig_c')
+        if sa != sb:
+            import difflib
+            d = list(difflib.unified_diff(sa, sb, 'modele (Rust)', 'mig_c (C)', lineterm='', n=1))
+            ecarts_.append('schéma différent :\n' + '\n'.join(d[:60]))
+        n = a.count('\n')
+        print(f'{n} migrations appliquées par le C, acceptées par le Rust ; '
+              f'{"schéma et suivi identiques" if not ecarts_ else "ÉCARTS"}')
+    finally:
+        psql(st, 'postgres', 'DROP DATABASE IF EXISTS mig_c WITH (FORCE)')
+    for e in ecarts_:
+        print('ÉCART', e)
+    return 1 if ecarts_ else 0
+
+
+DEMARRAGES = [
+    ('admin_password', {}),
+    ('banc_et_montages', {'BENCH_NAME': 'banc-essai', 'BENCH_MOUNTS_DECLARED': 'BANC1, BANC2',
+                          'BENCH_MOUNTS_HIDDEN': 'CACHE1'}),
+    ('mot_de_passe_genere', {'ADMIN_PASSWORD': None}),
+]
+
+
+def demarrage(args):
+    """Premier démarrage (db::bootstrap) : chaque hub démarre sur une base VIDE (migrations puis
+    premier démarrage) ; on compare les deux bases. Puis le hub Rust redémarre sur la base faite
+    par le C (il doit l'accepter sans rien recréer) et la connexion « admin » doit y marcher ;
+    le C redémarre aussi sur la base du Rust (idempotence)."""
+    st = etat()
+    rg = regles()
+    ecarts_ = []
+    for nom, extra in DEMARRAGES:
+        racine = BANC_DIR / 'essais' / f'demarrage-{nom}'
+        if racine.exists():
+            shutil.rmtree(racine)
+        racine.mkdir(parents=True)
+        dbs = {'rust': 'dem_rust', 'c': 'dem_c'}
+        for db in dbs.values():
+            psql(st, 'postgres', f'DROP DATABASE IF EXISTS {db} WITH (FORCE)')
+            psql(st, 'postgres', f'CREATE DATABASE {db} OWNER hub')
+        journaux = {}
+        try:
+            def tourner(cote, binaire, db, etiquette):
+                port = port_libre()
+                rc = racine / etiquette
+                rc.mkdir()
+                env_cote = dict(extra)
+                if cote == 'c' and poller_c(args):
+                    # Tâches de fond du hub C (mh-poller), comme dans « comparer » : la
+                    # surveillance y tourne depuis l'étape 3d.
+                    env_cote['MH_POLLER'] = str(poller_c(args))
+                h = Hub(cote, Path(binaire).resolve(), env_hub(st, db, port, rc), port, rc, env_cote)
+                try:
+                    h.attendre(120)
+                    time.sleep(0.5)
+                    # Premier passage de la boucle de la minute (surveillance : base_watch) : le
+                    # hub Rust le fait dans son processus, le hub C dans mh-poller, lancé après
+                    # lui et plus lent sous les assainisseurs. On attend qu'il ait eu lieu (une
+                    # ligne de base_watch par base, 30 s au plus) au lieu d'un délai fixe : la
+                    # comparaison qui suit ne dépend plus de l'heure d'arrivée du passage, et un
+                    # passage qui n'a jamais lieu reste un écart.
+                    fin = time.monotonic() + 30
+                    while time.monotonic() < fin and psql(
+                            st, db, 'SELECT (SELECT count(*) FROM base_watch) < (SELECT count(*) FROM bases)'
+                    ).strip() == 't':
+                        time.sleep(0.2)
+                    return h, None
+                except RuntimeError as e:
+                    return h, str(e)
+            for cote, binaire in (('rust', args.rust), ('c', args.c)):
+                h, err = tourner(cote, binaire, dbs[cote], cote)
+                code = h.arreter()
+                journaux[cote] = Path(h.journal.name).read_text(errors='replace')
+                if err:
+                    ecarts_.append(f'{nom} : {err}')
+                if cote == 'c' and code != 0:
+                    ecarts_.append(f'{nom} : hub C arrêté avec le code {code}')
+            ignorees = set(rg['tables_fond']) | set(rg.get('tables_fond_demarrage', []))
+            a = instantane(st, dbs['rust'], rg, ignorees, rust=True, cons=purge_c(args, 0))
+            b = instantane(st, dbs['c'], rg, ignorees, rust=ecrit_par_le_rust(args, 1))
+            ecarts_ += [f'{nom} : {e}' for e in comparer_bases(a, b)]
+            # Mot de passe généré. Hub Rust : affiché une fois sur la sortie d'erreur. Hub C, écart
+            # voulu (audit de conservation, G3, décision D5 du 08/12/2026) : jamais affiché ni
+            # journalisé, écrit dans un fichier privé (0600) dont le journal ne donne que le chemin.
+            motif = re.compile(r'compte « admin » créé ; mot de passe généré, affiché une seule fois : (\S+)\n'
+                               r'\(à changer dans « Mon compte » ; oublié : docker compose exec backoffice '
+                               r'hubctl reset-password admin\)')
+            mots = {c: motif.findall(journaux[c]) for c in journaux}
+            fichier_c = racine / 'c' / 'tls' / 'admin-premier-mot-de-passe'
+            if 'ADMIN_PASSWORD' in extra:
+                m = mots.get('rust', [])
+                if len(m) != 1 or not re.fullmatch(r'[A-HJ-NP-Za-km-z2-9]{20}', m[0]):
+                    ecarts_.append(f'{nom} : hub rust : message du mot de passe généré absent ou mal formé')
+                if mots.get('c'):
+                    ecarts_.append(f'{nom} : hub c : mot de passe généré affiché sur la sortie d\'erreur')
+                if not fichier_c.is_file() or fichier_c.is_symlink():
+                    ecarts_.append(f'{nom} : hub c : fichier du mot de passe généré absent ({fichier_c})')
+                else:
+                    contenu = fichier_c.read_text(errors='replace')
+                    if (fichier_c.lstat().st_mode & 0o7777) != 0o600:
+                        ecarts_.append(f'{nom} : hub c : fichier du mot de passe généré pas en 0600')
+                    if not re.fullmatch(r'[A-HJ-NP-Za-km-z2-9]{20}\n', contenu):
+                        ecarts_.append(f'{nom} : hub c : fichier du mot de passe généré mal formé')
+                    elif contenu.strip() in journaux.get('c', ''):
+                        ecarts_.append(f'{nom} : hub c : mot de passe généré présent dans le journal')
+                    if str(fichier_c) not in journaux.get('c', ''):
+                        ecarts_.append(f'{nom} : hub c : le journal ne donne pas le chemin du fichier')
+            else:
+                if any(mots.values()):
+                    ecarts_.append(f'{nom} : mot de passe généré alors que ADMIN_PASSWORD est donné')
+                if fichier_c.exists():
+                    ecarts_.append(f'{nom} : hub c : fichier de mot de passe écrit alors que ADMIN_PASSWORD est donné')
+            # Croisement : le Rust sur la base du C (et réciproquement), connexion « admin ».
+            for cote, binaire, db in (('rust', args.rust, dbs['c']), ('c', args.c, dbs['rust'])):
+                h, err = tourner(cote, binaire, db, f'{cote}-sur-{db}')
+                try:
+                    if err:
+                        ecarts_.append(f'{nom} : {cote} sur {db} : {err}')
+                    elif 'ADMIN_PASSWORD' not in extra:
+                        corps = json.dumps({'username': 'admin', 'password': st['admin_password']}).encode()
+                        r = requete_brute(h.port, b'POST /api/v1/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\n'
+                                          b'Content-Type: application/json\r\nContent-Length: '
+                                          + str(len(corps)).encode() + b'\r\n\r\n' + corps)
+                        if r['statut'] != 200:
+                            ecarts_.append(f'{nom} : {cote} sur la base de l\'autre : connexion admin {r["statut"]}')
+                finally:
+                    code = h.arreter()
+                    if cote == 'c' and code != 0:
+                        ecarts_.append(f'{nom} : hub C (sur {db}) arrêté avec le code {code}')
+            n = psql(st, dbs['c'], "SELECT count(*) FROM users WHERE role = 'admin'").strip()
+            if n != '1':
+                ecarts_.append(f'{nom} : {n} administrateurs après les redémarrages (idempotence)')
+            for c in ('c',):
+                for f in racine.rglob('c*.log'):
+                    t = f.read_text(errors='replace')
+                    for m in ('AddressSanitizer', 'LeakSanitizer', 'runtime error:'):
+                        if m in t:
+                            ecarts_.append(f'{nom} : rapport « {m} » dans {f}')
+            print(f'{nom} : {"bases identiques" if not ecarts_ else "voir les écarts"}')
+        finally:
+            for db in dbs.values():
+                psql(st, 'postgres', f'DROP DATABASE IF EXISTS {db} WITH (FORCE)')
+    for e in ecarts_:
+        print('ÉCART', e)
+    print(f'TOTAL : {len(DEMARRAGES)} premiers démarrages, {len(ecarts_)} écarts')
+    return 1 if ecarts_ else 0
+
+
+def table_routes():
+    """Routes du hub Rust : [(méthode, motif, fonction Rust)], lues dans leur référence figée
+    (tests/reference-rust/routes, vérifiée par ses sommes ; sortie du Rust, étape 4)."""
+    sys.path.insert(0, str(ICI.parent / 'tools'))
+    import reference_rust
+    import routes_rust
+    t = routes_rust.toutes(reference_rust.charger(ICI.parent / 'tests' / 'reference-rust' / 'routes') / 'routes.json')
+    return [(m, motif, f) for motif, meths in t for m, f in meths]
+
+
+def motif_re(motif):
+    r = ''
+    for seg in motif.split('/')[1:]:
+        if seg.startswith('{*'):
+            r += '/.+'
+        elif seg.startswith('{'):
+            r += '/[^/]+'
+        else:
+            r += '/' + re.escape(seg)
+    return re.compile('^' + (r or '/') + '$')
+
+
+def route_de(methode, chemin, routes):
+    chemin = chemin.split('?')[0]
+    if methode == 'HEAD':
+        methode = 'GET'
+    meilleurs = [(m, motif, f) for m, motif, f in routes if m == methode and motif_re(motif).match(chemin)]
+    # le motif le plus « fixe » d'abord (comme le routeur)
+    meilleurs.sort(key=lambda x: [3 if not s.startswith('{') else 2 if not s.startswith('{*') else 1
+                                  for s in x[1].split('/')], reverse=True)
+    return meilleurs[0] if meilleurs else None
+
+
+def couverture(args):
+    """Nombre de requêtes des scénarios par route (colonne « scénarios » de suivi.md)."""
+    routes = table_routes()
+    compte = {}
+    for f in sorted(SCENARIOS.glob('*.json')):
+        for req in json.loads(f.read_text())['requetes']:
+            if 'chemin' not in req and 'brut' not in req:
+                continue
+            if 'brut' in req:
+                l = req['brut'].split('\r\n')[0].split('\n')[0].split(' ')
+                if len(l) < 2:
+                    continue
+                m, c = l[0], re.sub(r'^https?://[^/]+', '', l[1])
+            else:
+                m, c = req.get('methode', 'GET'), req['chemin']
+            r = route_de(m, c, routes)
+            if r:
+                compte[r] = compte.get(r, 0) + 1
+    for (m, motif, f), n in sorted(compte.items(), key=lambda x: x[0][1]):
+        print(f'{n:4d}  {m} {motif}  ({f})')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest='cmd', required=True)
+    p = sp.add_parser('preparer')
+    p.add_argument('--rust', type=Path, help='hub Rust (seulement pour BANC_MODELE=rust)')
+    p.set_defaults(f=preparer)
+    p = sp.add_parser('comparer')
+    p.add_argument('--rust', type=Path, required=True)
+    p.add_argument('--c', type=Path, required=True)
+    p.add_argument('--json', help='rapport détaillé en JSON')
+    p.add_argument('--poller', help='mh-poller du hub C (défaut : build/mh-poller-san)')
+    p.add_argument('--sans-poller', action='store_true', help='hub C sans ses tâches de fond')
+    p.add_argument('--hubctl-rust', help='hubctl Rust (défaut : à côté de --rust)')
+    p.add_argument('--hubctl-c', help='mh-hubctl du hub C (défaut : build/mh-hubctl-san)')
+    p.add_argument('-v', '--verbeux', action='store_true')
+    p.add_argument('--seconde-depart', type=float, metavar='S',
+                   help='lancer chaque scénario à la seconde S de la minute (0 à 60) : place exprès un '
+                        'changement de minute à un endroit choisi de la mesure (contrôle du banc lui-même)')
+    p.add_argument('--mutation-c', metavar='SQL',
+                   help='SQL joué sur la base du hub C juste avant le relevé final : le banc DOIT alors '
+                        'signaler un écart (contrôle du banc lui-même, jamais en usage normal)')
+    p.add_argument('scenarios', nargs='*')
+    p.set_defaults(f=comparer)
+    p = sp.add_parser('enregistrer', help='le hub Rust seul : relevés écrits dans la référence figée')
+    p.add_argument('--rust', type=Path, required=True)
+    p.add_argument('--reference', required=True, help='dossier de la référence (tests/reference-rust/banc)')
+    p.add_argument('--commit', help='commit du Rust : écrit le LISEZ-MOI (sommes) à la fin')
+    p.add_argument('--commande', default='make banc-figer')
+    p.add_argument('--decalage', type=int, default=0, metavar='S',
+                   help='enregistrer avec l\'horloge du passage décalée de S secondes (contrôle de l\'horloge : '
+                        'le rejeu à l\'heure réelle doit donner 0 écart ; jamais pour le gel)')
+    p.add_argument('--hubctl-rust', help='hubctl Rust (défaut : à côté de --rust)')
+    p.add_argument('-v', '--verbeux', action='store_true')
+    p.add_argument('--json', help='rapport détaillé en JSON')
+    p.add_argument('scenarios', nargs='*')
+    p.set_defaults(f=enregistrer)
+    p = sp.add_parser('rejouer', help='un hub seul rejoue la référence figée (le C ; le Rust pour le témoin)')
+    p.add_argument('--hub', type=Path, required=True)
+    p.add_argument('--cote', choices=('c', 'rust'), default='c')
+    p.add_argument('--reference', required=True)
+    p.add_argument('--poller', help='mh-poller du hub C (défaut : build/mh-poller-san)')
+    p.add_argument('--hubctl-rust', help='hubctl Rust (témoin ; défaut : à côté de --hub)')
+    p.add_argument('--hubctl-c', help='mh-hubctl du hub C (défaut : build/mh-hubctl-san)')
+    p.add_argument('--mutation-c', metavar='SQL', help='SQL joué sur la base du hub rejoué avant le relevé final '
+                                                      '(contrôle du banc lui-même)')
+    p.add_argument('-v', '--verbeux', action='store_true')
+    p.add_argument('--json', help='rapport détaillé en JSON')
+    p.add_argument('scenarios', nargs='*')
+    p.set_defaults(f=rejouer)
+    p = sp.add_parser('fond')
+    p.add_argument('--rust', type=Path, required=True)
+    p.add_argument('--duree', type=float, default=8)
+    p.set_defaults(f=fond)
+    p = sp.add_parser('migrations')
+    p.add_argument('--rust', type=Path, required=True)
+    p.add_argument('--c', type=Path, required=True)
+    p.set_defaults(f=migrations)
+    p = sp.add_parser('demarrage')
+    p.add_argument('--rust', type=Path, required=True)
+    p.add_argument('--c', type=Path, required=True)
+    p.set_defaults(f=demarrage)
+    p = sp.add_parser('couverture')
+    p.set_defaults(f=couverture)
+    p = sp.add_parser('arreter')
+    p.set_defaults(f=arreter)
+    a = ap.parse_args()
+    sys.exit(a.f(a) or 0)
+
+
+if __name__ == '__main__':
+    main()

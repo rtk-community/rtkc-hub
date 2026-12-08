@@ -1,0 +1,203 @@
+{
+ "page": "ressources.html",
+ "maquette": "ressources.html",
+ "telephone": "telephone-ressources.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "alerts_open": {
+    "warning": 3
+   }
+  },
+  "/api/v1/host": {
+   "last": {
+    "at": "2026-12-06T09:29:00Z",
+    "cpu_pct": 23.0,
+    "load_1": 1.8,
+    "temp_c": 54.0,
+    "mem_used_pct": 41.0,
+    "swap_used_pct": 0.0,
+    "disk_used_pct": 81.0,
+    "net_rx_bps": null,
+    "net_tx_bps": null,
+    "throttled": false,
+    "data": {
+     "disks": [
+      {
+       "mount": "/",
+       "device": "/dev/nvme0n1p2",
+       "fs": "ext4",
+       "total_bytes": 2000000000000,
+       "free_bytes": 400000000000,
+       "used_pct": 80.0
+      }
+     ],
+     "ifaces": [],
+     "containers": [],
+     "uptime_s": 3549600
+    }
+   },
+   "stale": false,
+   "state": {
+    "updated_at": "2026-12-06T09:29:00Z",
+    "inventory": {
+     "hostname": "hub",
+     "os": "Debian 13",
+     "kernel": "6.12",
+     "model": "serveur x86",
+     "cpus": 8,
+     "mem_total_bytes": 32000000000,
+     "docker": null,
+     "hub_version": "3.4.0",
+     "arch": "x86_64"
+    },
+    "updates": null,
+    "request": null,
+    "requested_by": null,
+    "requested_at": null,
+    "request_sent_at": null,
+    "last_action": null
+   },
+   "db": {
+    "size_bytes": 1400000000000,
+    "tables": []
+   },
+   "suggestions": [
+    {
+     "level": "warn",
+     "title": "Le disque se remplit",
+     "detail": "Les enregistrements bruts, gardés selon le réglage de conservation (182 jours par défaut), prennent 1,4 To et grossissent de 12 Go par jour : environ 30 jours de marge. Raccourcir la conservation, ou ajouter un disque."
+    },
+    {
+     "level": "good",
+     "title": "Mémoire",
+     "detail": "Assez de marge pour Ginan et le caster."
+    }
+   ],
+   "agent_configured": true,
+   "retention_days": 182
+  },
+  "/api/v1/host/resources": {
+   "application": null,
+   "application_available": true,
+   "controller": null,
+   "observation": {
+    "at": "2026-12-06T09:28:00+00:00",
+    "capacity": {
+     "memory_bytes": 32000000000,
+     "online_cpu_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "fresh": true,
+    "services": [
+     {
+      "cpu_pct": 4.0,
+      "health": "healthy",
+      "image": "rtkc/caster",
+      "mem_bytes": 1920000000,
+      "name": "hub-caster-1",
+      "restarts": 0,
+      "service": "caster",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 3.1,
+      "health": "healthy",
+      "image": "rtkc/backoffice",
+      "mem_bytes": 2880000000,
+      "name": "hub-backoffice-1",
+      "restarts": 0,
+      "service": "backoffice",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 12.0,
+      "health": "healthy",
+      "image": "rtkc/qc",
+      "mem_bytes": 3520000000,
+      "name": "hub-qc-1",
+      "restarts": 0,
+      "service": "qc",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 20.5,
+      "health": "healthy",
+      "image": "rtkc/ppp",
+      "mem_bytes": 4480000000,
+      "name": "hub-ppp-1",
+      "restarts": 0,
+      "service": "ppp",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 180.0,
+      "health": "healthy",
+      "image": "rtkc/ginan",
+      "mem_bytes": 9920000000,
+      "name": "hub-ginan-1",
+      "restarts": 0,
+      "service": "ginan",
+      "state": "running"
+     },
+     {
+      "cpu_pct": 6.2,
+      "health": "healthy",
+      "image": "rtkc/vbs",
+      "mem_bytes": 2240000000,
+      "name": "hub-vbs-1",
+      "restarts": 0,
+      "service": "vbs",
+      "state": "running"
+     }
+    ]
+   },
+   "policy": {
+    "desired": {
+     "service": "ginan",
+     "cpus": 5.0,
+     "memory_mib": 13351,
+     "cpuset": []
+    },
+    "id": 1,
+    "revision": 3,
+    "updated_at": "2026-12-01T10:00:00+00:00",
+    "updated_by": 1
+   },
+   "reserved_cpu": 1,
+   "reserved_memory_mib": 2048,
+   "scope": "local_host_only"
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "x86 server": "serveur x86",
+  "Back-office et base de données": "Back-office",
+  "Back-office and database": "Back-office"
+ }
+}

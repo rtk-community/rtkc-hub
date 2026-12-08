@@ -1,0 +1,150 @@
+# Essai de charge du vrai caster C (docs/validation/charge-caster.md), lancé par
+# scripts/charge-caster.sh. Caster local seulement (127.0.0.1:12201) ; jamais crtk.net.
+[caster]
+hote = "127.0.0.1"
+port = 12201
+utilisateur = "centipede"
+mot_de_passe = "centipede"
+
+[flotte]
+graine = 42
+echelle_temps = 1.0
+duree_max_s = 36000
+connexions_par_s = 500
+rapport = "rapport-charge-caster"
+detail = "rovers-charge-caster.jsonl"
+paliers = [100, 500, 1000, 2000, 5000, 10000]
+palier_duree_s = 60
+
+[garde]
+actif = true
+max_cpu_pct = 85
+fenetre_cpu_s = 30
+min_mem_disponible_pct = 15
+
+[[groupe]]
+nom = "géomètres NEAR"
+scenario = "geometre"
+nombre = 1000
+centre = [43.95, 4.81]
+rayon_km = 25
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "géomètres sur BASE11"
+scenario = "geometre"
+nombre = 250
+centre = [43.7, 4.45]
+rayon_km = 10
+montage = "BASE11"
+etalement_s = 60
+
+[[groupe]]
+nom = "géomètres sur BASE33"
+scenario = "geometre"
+nombre = 250
+centre = [44.2, 5.15]
+rayon_km = 10
+montage = "BASE33"
+etalement_s = 60
+
+[[groupe]]
+nom = "tracteurs Comtat"
+scenario = "tracteur"
+nombre = 3000
+centre = [44.05, 4.95]
+rayon_km = 30
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "tracteurs autoguidage 10 Hz"
+scenario = "tracteur"
+nombre = 200
+centre = [43.85, 4.7]
+rayon_km = 15
+montage = "NEAR"
+etalement_s = 60
+gga_hz = 10
+
+[[groupe]]
+nom = "moissonneuses"
+scenario = "moissonneuse"
+nombre = 800
+centre = [43.8, 4.6]
+rayon_km = 20
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "pulvérisateurs"
+scenario = "pulverisateur"
+nombre = 600
+centre = [44.1, 4.75]
+rayon_km = 20
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "voitures relevé routier"
+scenario = "voiture"
+nombre = 1500
+centre = [43.95, 4.8]
+rayon_km = 35
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "trains"
+scenario = "train"
+nombre = 200
+centre = [43.95, 4.8]
+rayon_km = 30
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "drones de cartographie"
+scenario = "drone"
+nombre = 500
+centre = [43.98, 4.85]
+rayon_km = 20
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "ULM"
+scenario = "avion"
+nombre = 200
+centre = [43.91, 4.9]
+rayon_km = 10
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "bateaux du Rhône"
+scenario = "bateau"
+nombre = 300
+centre = [43.95, 4.78]
+rayon_km = 5
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "piétons"
+scenario = "pieton"
+nombre = 700
+centre = [43.95, 4.81]
+rayon_km = 25
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "bases de contrôle fixes"
+scenario = "statique"
+nombre = 500
+centre = [43.95, 4.8]
+rayon_km = 3
+montage = "BASE22"
+etalement_s = 60

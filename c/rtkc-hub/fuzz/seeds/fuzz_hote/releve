@@ -1,0 +1,1 @@
+{"data":{"storage":{"available":true,"disks":[{"device":"d","smart":"failed","volumes":[{"total_bytes":100,"free_bytes":2}]}],"placements":[{"sd_with_ssd_available":true}]},"containers":[{"name":"n","restarts":4}]},"inventory":{"backup":{"configured":true,"ok":true,"at_utc":"2020-01-02T03:04:05Z"}},"updates":{"apt_count":2}}

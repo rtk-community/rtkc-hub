@@ -1,0 +1,67 @@
+{
+ "description": "Envoi SMTP (lettre 0.11.26, AsyncSmtpTransport::from_url) : PLAIN et LOGIN annoncés : PLAIN choisi ; le serveur répond par un défi (334), que PLAIN n'attend pas : fin sans QUIT. Dialogue avec le faux serveur SMTP comparé commande par commande.",
+ "routes": [
+  "POST /api/v1/auth/forgot"
+ ],
+ "smtp": {
+  "auth": "PLAIN LOGIN",
+  "url": "smtp://{utilisateur}:{mot_de_passe}@127.0.0.1:{port}",
+  "reponses": {
+   "AUTH": "334 VXNlcm5hbWU6\r\n"
+  }
+ },
+ "json_masques": [
+  "created_at",
+  "password"
+ ],
+ "courriel_masques": [
+  [
+   "#reinitialiser=[A-Za-z0-9]{40}",
+   "#reinitialiser=<jeton>"
+  ],
+  [
+   "127\\.0\\.0\\.1:\\d+",
+   "127.0.0.1:<port>"
+  ]
+ ],
+ "attente_s": 2.5,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte avec adresse",
+   "statut": 200,
+   "json": {
+    "username": "Lucie",
+    "password": "motdepasse-lucie",
+    "role": "viewer",
+    "email": "lucie@exemple.invalid"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "mot de passe oublié : courriel",
+   "statut": 200,
+   "json": {
+    "login": "Lucie"
+   }
+  }
+ ]
+}

@@ -1,0 +1,118 @@
+=== STR court (4 champs) : arrêté, code 1
+  log: Can't parse sourcetable line or out of memory: STR;COURT;c;RTCM 3
+  log: Can't parse line 3 in sourcetable
+  sortie: 
+=== commentaires CRLF, blancs : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+   \r\n
+\x09\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.
+=== ligne inconnue FOO : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+FOO;bar\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.
+=== str minuscule : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+str;MIN;m;RTCM;;2;GPS;N;FRA;46;2;0;0;g;none;B;N;0;\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.
+=== STR précédé d'espaces : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+  STR;ESP;m;RTCM;;2;GPS;N;FRA;46;2;0;0;g;none;B;N;0;\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.
+=== lat non numérique : arrêté, code 1
+  log: Can't parse sourcetable line or out of memory: STR;LATX;m;RTCM;;2;GPS;N;FRA;abc;xyz;0;0;g;none;B;N;0;
+  log: Can't parse line 3 in sourcetable
+  sortie: 
+=== STR 18 champs sans ; final : arrêté, code 1
+  log: Can't parse sourcetable line or out of memory: STR;F18;m;RTCM;;2;GPS;N;FRA;46;2;0;0;g;none;B;N;0
+  log: Can't parse line 3 in sourcetable
+  sortie: 
+=== STR 12 champs : arrêté, code 1
+  log: Can't parse sourcetable line or out of memory: STR;F12;m;RTCM;;2;GPS;N;FRA;46;2;0
+  log: Can't parse line 3 in sourcetable
+  sortie: 
+=== STR 11 champs : arrêté, code 1
+  log: Can't parse sourcetable line or out of memory: STR;F11;m;RTCM;;2;GPS;N;FRA;46;2
+  log: Can't parse line 3 in sourcetable
+  sortie: 
+=== STR 10 champs : arrêté, code 1
+  log: Can't parse sourcetable line or out of memory: STR;F10;m;RTCM;;2;GPS;N;FRA;46
+  log: Can't parse line 3 in sourcetable
+  sortie: 
+=== STR 25 champs : arrêté, code 1
+  log: Can't parse sourcetable line or out of memory: STR;F25;m;RTCM;;2;GPS;N;FRA;46;2;0;0;g;none;B;N;0;a;b;c;d;e;f;g
+  log: Can't parse line 3 in sourcetable
+  sortie: 
+=== doublon STR : arrêté, code 1
+  log: Can't add sourcetable line (duplicate key): STR;D;second;RTCM;;2;GPS;N;FRA;46;2;0;0;g;none;B;N;0;
+  log: Can't parse line 4 in sourcetable
+  sortie: 
+=== nmea=2 : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+STR;V2;m;RTCM;;2;GPS;N;FRA;46;2;2;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.
+=== ligne de 3000 octets : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+STR;LONG;xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx;RTCM;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.
+=== dernière ligne sans fin de ligne : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+STR;SANSFIN;s;RTCM;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.
+=== octet nul : arrêté, code 1
+  log: Can't parse sourcetable line or out of memory: STR;NUL;s
+  log: Can't parse line 3 in sourcetable
+  sortie: 
+=== mountpoint vide : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+STR;;s;RTCM;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.
+=== lat 100 : démarré
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+STR;LAT100;s;RTCM;;2;GPS;N;FRA;100;400;1;0;g;none;B;N;0;\r\n
+STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+  log: Caught SIGTERM signal; exiting.
+  log: Stopping caster
+  sortie: Caught SIGTERM signal; exiting.

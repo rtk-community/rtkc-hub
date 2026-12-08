@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Interface Vigie du hub C, Réseau › Calculs GNSS › Sources SSR. Page remplie avec les données du hub :
+//   GET    /api/v1/ssr                     configuration, sources (état, jours relevés), état du
+//                                          combiné, consommateurs, Ginan (personnel seulement) ;
+//   GET    /api/v1/ssr/history?hours=24    écarts des sources au combiné, par minute (propre au hub C,
+//                                          collecte « ssr_ecarts », éteinte par défaut) ;
+//   POST   /api/v1/ssr/sources             « Ajouter une source » (opérateur) ;
+//   PATCH  /api/v1/ssr/sources/{id}        « Modifier », « Activer »/« Désactiver », « Mêler » (poids 1),
+//                                          « Saisir un autre compte » (opérateur) ;
+//   DELETE /api/v1/ssr/sources/{id}        « Supprimer » (opérateur) ;
+//   POST   /api/v1/ssr/sourcetable         « Lire une sourcetable » (sans identifiant, opérateur).
+// Fonctions reprises (#/moteur, onglet « Sources SSR ») : liste, état, identifiants,
+// contenu reçu, comparaison au combiné, jours d'écarts faibles, ajout, modification, activation,
+// « Mêler », suppression, lecture d'une sourcetable. Partie ajoutée (après
+// <!-- vigie:ajouts -->) : le détail de chaque source avec ses boutons, et le formulaire d'une source.
+// « Compte occupé » : seulement l'état réel. Le hub ne voit pas qu'un compte est occupé
+// ailleurs ; il refuse de se connecter avec un compte réservé à une autre machine
+// (SSR_RESERVED_ACCOUNTS, état « reserved » écrit par gnss-ssr). Le panneau nomme ces sources, ou dit
+// qu'il n'y en a aucune.
+/* global Vigie, VR, VC */
+(function () {
+  "use strict";
+  var ICO_CHERCHER = '<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200"/>';
+  var SERIES = [["G", ""], ["warn", "6 4"], ["E", "2 4"], ["ink2", "1 3"], ["ok", "8 3"], ["err", "3 3"]];
+  var TXT = {
+    fr: {
+      titre: "Calculs GNSS",
+      phrase: "Le hub reçoit des corrections satellites (SSR : orbites, horloges, biais) de plusieurs fournisseurs, les compare, les combine et publie le résultat pour les rovers et pour le contrôle des bases.",
+      lireSt: "Lire une sourcetable", ajouter: "Ajouter une source",
+      combi: { publishing: "Combinaison publiée", combining: "Combinaison en cours", waiting: "Combinaison en attente", error: "Combinaison en erreur", disabled: "Combinaison désactivée",
+        eteinte: "Combinaison désactivée", sansEtat: "Aucun état du combiné", ancien: "État du combiné ancien" },
+      flux: "Flux publié", melees: "Sources mêlées", sur: function (a, b) { return a + " sur " + b; }, observateur: "Observateur", age: "Âge", utilise: "Utilisé par",
+      conso: function (b, r) { return b + (b > 1 ? " bases" : " base") + " en PPP · " + r + (r > 1 ? " rovers" : " rover"); },
+      sources: "Sources SSR", cols: ["Source", "Caster", "Point de montage", "Groupe · priorité", "Poids", "État", "Radial", "Tangentiel", "Normal", "Horloge"],
+      local: "hub local", poids: "poids ",
+      etat: { desactivee: "désactivée", sansEtat: "pas d’état", ancien: "état ancien", reserved: "coupée · compte réservé", down: "coupée", error: "erreur", connecting: "connexion",
+        silent: "silencieuse", eph: "éphémérides", melee: "mêlée", attente: "secours en attente", observ: function (n) { return "observateur · " + n + " j d’écarts faibles"; } },
+      ecartsTel: function (mp, r, t, n, h) { return mp + " · écarts R " + r + " · T " + t + " · N " + n + " · H " + h + " cm"; },
+      noteHeure: "Écarts au combiné en cm, moyenne de la dernière heure (relevé par minute du hub) ; à défaut, moyenne du jour UTC. Une source de poids 0 est un observateur : comparée, jamais mêlée.",
+      noteJour: "Écarts au combiné en cm, moyenne du jour UTC (le relevé par minute est éteint). Une source de poids 0 est un observateur : comparée, jamais mêlée.",
+      vide: "Aucune source SSR. Ajoutez un flux de corrections (genre SSR) et un flux d’éphémérides (genre éphémérides : le flux d’une base suffit).",
+      inconnu: "L’état des calculs SSR n’a pas pu être lu.",
+      courbe: "Écart tangentiel au combiné", courbeDroite: "cm, 24 heures", courbeAria: "Écart tangentiel au combiné sur 24 heures, en centimètres",
+      courbeNote: function (pas, depuis) { return "Relevé par minute du hub" + (depuis ? " (allumé " + depuis + ")" : "") + ", moyenne par pas de " + pas + " ; seules les sources comparées au combiné ont une courbe."; },
+      releveEteint: "Relevé des écarts éteint", releveEteintTxt: "Le hub ne garde les écarts par minute que si la collecte « Écarts des sources SSR par minute » est allumée (Système › Données gardées).",
+      allumer: "Ouvrir les données gardées", rienCourbe: "Aucun écart relevé sur 24 heures : aucune source n’a été comparée au combiné.",
+      compte: function (n) { return "Compte réservé : " + n; }, depuis: function (h) { return "depuis " + h; },
+      compteP: "Ce compte est réservé à une autre machine (liste SSR_RESERVED_ACCOUNTS du hub). Un compte NTRIP n’accepte souvent qu’une connexion : le hub ne s’en sert donc jamais, pour ne pas couper l’autre machine.",
+      faitT: "Ce que fait le hub", faitX: "Il ne se connecte pas avec ce compte et continue avec les autres sources.",
+      fautT: "Ce qu’il faut faire", fautX: "Demander au fournisseur un compte propre au hub, puis le saisir ici. Le mot de passe est gardé côté serveur et jamais réaffiché.",
+      autreCompte: "Saisir un autre compte", desactiver: "Désactiver la source",
+      comptes: "Comptes des sources", aucunReserve: "aucun compte réservé",
+      comptesP: "Un compte NTRIP n’accepte souvent qu’une connexion à la fois. Le hub refuse de se connecter avec un compte réservé à une autre machine (SSR_RESERVED_ACCOUNTS).",
+      okT: "Aucune source sur un compte réservé", okX: "Toutes les sources activées peuvent se connecter avec leur compte.",
+      manqueT: "Identifiants absents", manqueX: function (l) { return "Variable d’identifiants absente de l’environnement du hub pour : " + l + "."; },
+      idT: "Identifiants", idX: function (a, b) { return a + " avec mot de passe enregistré, " + b + " par variable d’environnement ; aucun n’est réaffiché."; },
+      // partie ajoutée
+      detail: "Détail des sources", detailCols: ["Source", "Identifiants", "Reçu", "Contenu reçu", "Comparaison au combiné", ""],
+      genre: { ssr: "SSR", eph: "éphémérides" },
+      auth: { mdp: function (u) { return (u || "identifiant") + " · mot de passe enregistré"; }, aucun: "aucun", varOk: function (v) { return "variable " + v + " fournie"; },
+        varKo: function (v) { return "variable " + v + " absente"; }, var: function (v) { return "variable " + v; } },
+      recu: function (h, m, o) { return "reçu " + h + " · " + m + " messages · " + o; },
+      contenu: function (st) { return st.n_sats + " satellites · orbites " + st.n_orbit + " · horloges " + st.n_clock + " · biais code " + st.n_code_bias + " · phase " + st.n_phase_bias; },
+      contenuEph: function (n) { return n + " éphémérides"; }, ages: function (o, h) { return "âge orbite " + o + " · horloge " + h; },
+      ids: function (p, s) { return "fournisseur " + p + " · solution " + s; }, retard: function (a, b) { return "en retard : " + a + " périmés · " + b + " remplacés par plus récent"; },
+      crs: function (r, v) { return "repère annoncé " + r + " · " + v; }, crsOk: "attendu (IGS20 ≈ ITRF2020)", crsDiff: "différent : le hub suppose IGS20 (ITRF2020), vérifier le fournisseur",
+      crsInc: "inconnu : le hub suppose IGS20 (ITRF2020), vérifier le fournisseur", ephSsr: function (n) { return n + " satellites SSR"; }, ephN: function (n) { return "éph. " + n; },
+      rms: function (r, a, c, h) { return "RMS R " + r + " · A " + a + " · C " + c + " · horloge " + h + " cm"; },
+      utilises: function (u, r) { return u + " satellites utilisés, " + r + " rejetés"; },
+      jours: function (a, b, c) { return a + " jour(s) d’écarts faibles d’affilée · " + b + " sur " + c + " jour(s) relevé(s)"; }, prete: "prête à mêler",
+      faibles: "écarts faibles", eleves: "écarts élevés", pasEcart: "pas encore d’écart mesuré",
+      modifier: "Modifier", activer: "Activer", desact: "Désactiver", meler: "Mêler", supprimer: "Supprimer",
+      lecture: "Seuls les opérateurs et les administrateurs peuvent changer les sources.",
+      form: { nouv: "Ajouter une source", edit: function (n) { return "Modifier la source « " + n + " »"; }, nom: "Nom", genre: "Genre", hote: "Hôte (vide : caster local)",
+        port: "Port", tls: "TLS (NTRIP chiffré, certificat vérifié)", mp: "Point de montage", user: "Identifiant", mdp: "Mot de passe", mdpInchange: "(inchangé)", groupe: "Groupe de bascule",
+        prio: "Priorité (1 = principale)", env: "Variable d’identifiants (sinon)", poids: "Poids", active: "Activée", notes: "Notes",
+        aideCompte: "Compte NTRIP propre au hub : un compte déjà utilisé par une autre machine (station, campagne) serait coupé chez elle dès que le hub se connecte. Les comptes réservés (SSR_RESERVED_ACCOUNTS) sont refusés. Le mot de passe est gardé côté serveur, jamais réaffiché ; vide : inchangé.",
+        aideEnv: "Nom d’une variable d’environnement du service (« SSR_AUTH_… », valeur « utilisateur:motdepasse »), si le mot de passe n’est pas enregistré ici.",
+        lireSt: "Lire la sourcetable", enregistrer: "Enregistrer", creer: "Ajouter la source", annuler: "Annuler" },
+      st: { titre: function (n, t, h) { return n + " flux sur " + t + " dans la sourcetable de " + h; }, cols: ["Point de montage", "Identifiant", "Format", "Messages", "Accès", ""],
+        choisir: "Choisir", libre: "libre", ids: "identifiants", aucun: "Aucun flux de ce genre dans la sourcetable.", hoteVide: "Indiquez d’abord l’hôte du caster SSR (vide = caster local).",
+        choisi: function (m) { return "Point de montage « " + m + " » choisi."; } },
+      msg: { cree: function (n, id) { return "Source « " + n + " » ajoutée (n° " + id + ") : gnss-ssr s’y connecte sous peu."; }, modifiee: "Source modifiée : gnss-ssr la relit.",
+        activee: "Source activée.", desactivee: "Source désactivée.", melee: "Source mêlée à la combinaison (poids 1).", supprimee: "Source supprimée.", echec: "Échec : ",
+        nom: "Nom requis.", mp: "Point de montage requis (sans espace).", env: "Nom de variable attendu : « SSR_AUTH_ » suivi de lettres, chiffres, « _ » (jamais l’identifiant lui-même).",
+        port: "Port invalide (1 à 65535).", poids: "Poids : un nombre positif ou nul.", prio: "Priorité : entier de 1 à 99.", tls: "TLS : seulement pour un caster externe (hôte renseigné)." },
+      melerQ: function (n) { return "Mêler la source « " + n + " » à la combinaison (poids 1) ? Ses corrections entrent dans le flux servi aux rovers. Ne le faire qu’après plusieurs jours d’écarts faibles."; },
+      supprimerQ: function (n) { return "Supprimer la source « " + n + " » ? gnss-ssr cesse de la lire ; son état est effacé."; }
+    },
+    en: {
+      titre: "GNSS processing",
+      phrase: "The hub receives satellite corrections (SSR: orbits, clocks, biases) from several providers, compares and combines them, and publishes the result for rovers and for checking the bases.",
+      lireSt: "Read a sourcetable", ajouter: "Add a source",
+      combi: { publishing: "Combination published", combining: "Combination running", waiting: "Combination waiting", error: "Combination in error", disabled: "Combination off",
+        eteinte: "Combination off", sansEtat: "No combination state", ancien: "Combination state is old" },
+      flux: "Published stream", melees: "Sources mixed", sur: function (a, b) { return a + " of " + b; }, observateur: "Observer", age: "Age", utilise: "Used by",
+      conso: function (b, r) { return b + (b === 1 ? " base" : " bases") + " in PPP · " + r + (r === 1 ? " rover" : " rovers"); },
+      sources: "SSR sources", cols: ["Source", "Caster", "Mountpoint", "Group · priority", "Weight", "Status", "Radial", "Along-track", "Cross-track", "Clock"],
+      local: "local hub", poids: "weight ",
+      etat: { desactivee: "disabled", sansEtat: "no status", ancien: "old status", reserved: "cut · reserved account", down: "cut", error: "error", connecting: "connecting",
+        silent: "silent", eph: "ephemerides", melee: "mixed", attente: "standby (failover)", observ: function (n) { return "observer · " + n + " d of low offsets"; } },
+      ecartsTel: function (mp, r, t, n, h) { return mp + " · offsets R " + r + " · T " + t + " · N " + n + " · C " + h + " cm"; },
+      noteHeure: "Offsets from the combination in cm, last-hour mean (the hub's per-minute record); otherwise, the UTC day mean. A weight-0 source is an observer: compared, never mixed.",
+      noteJour: "Offsets from the combination in cm, UTC day mean (the per-minute record is off). A weight-0 source is an observer: compared, never mixed.",
+      vide: "No SSR source. Add a corrections stream (SSR kind) and an ephemeris stream (ephemeris kind: a base's stream is enough).",
+      inconnu: "The SSR processing state could not be read.",
+      courbe: "Along-track offset from the combination", courbeDroite: "cm, 24 hours", courbeAria: "Along-track offset from the combination over 24 hours, in centimetres",
+      courbeNote: function (pas, depuis) { return "The hub's per-minute record" + (depuis ? " (on " + depuis + ")" : "") + ", mean per " + pas + " step; only sources compared with the combination have a curve."; },
+      releveEteint: "Offset record is off", releveEteintTxt: "The hub keeps per-minute offsets only when the “SSR source offsets per minute” collection is on (System › Kept data).",
+      allumer: "Open kept data", rienCourbe: "No offset recorded over 24 hours: no source was compared with the combination.",
+      compte: function (n) { return "Reserved account: " + n; }, depuis: function (h) { return "since " + h; },
+      compteP: "This account is reserved for another machine (the hub's SSR_RESERVED_ACCOUNTS list). An NTRIP account often accepts only one connection: the hub therefore never uses it, so as not to cut the other machine.",
+      faitT: "What the hub does", faitX: "It does not connect with this account and carries on with the other sources.",
+      fautT: "What to do", fautX: "Ask the provider for an account just for the hub, then enter it here. The password is kept on the server and never shown again.",
+      autreCompte: "Enter another account", desactiver: "Disable the source",
+      comptes: "Source accounts", aucunReserve: "no reserved account",
+      comptesP: "An NTRIP account often accepts only one connection at a time. The hub refuses to connect with an account reserved for another machine (SSR_RESERVED_ACCOUNTS).",
+      okT: "No source on a reserved account", okX: "Every enabled source can connect with its account.",
+      manqueT: "Missing credentials", manqueX: function (l) { return "Credentials variable missing from the hub's environment for: " + l + "."; },
+      idT: "Credentials", idX: function (a, b) { return a + " with a stored password, " + b + " by environment variable; none is shown again."; },
+      detail: "Source details", detailCols: ["Source", "Credentials", "Received", "Content received", "Comparison with the combination", ""],
+      genre: { ssr: "SSR", eph: "ephemerides" },
+      auth: { mdp: function (u) { return (u || "username") + " · password stored"; }, aucun: "none", varOk: function (v) { return "variable " + v + " present"; },
+        varKo: function (v) { return "variable " + v + " missing"; }, var: function (v) { return "variable " + v; } },
+      recu: function (h, m, o) { return "received " + h + " · " + m + " messages · " + o; },
+      contenu: function (st) { return st.n_sats + " satellites · orbits " + st.n_orbit + " · clocks " + st.n_clock + " · code biases " + st.n_code_bias + " · phase " + st.n_phase_bias; },
+      contenuEph: function (n) { return n + " ephemerides"; }, ages: function (o, h) { return "orbit age " + o + " · clock " + h; },
+      ids: function (p, s) { return "provider " + p + " · solution " + s; }, retard: function (a, b) { return "late: " + a + " stale · " + b + " replaced by newer"; },
+      crs: function (r, v) { return "announced frame " + r + " · " + v; }, crsOk: "expected (IGS20 ≈ ITRF2020)", crsDiff: "different: the hub assumes IGS20 (ITRF2020), check the provider",
+      crsInc: "unknown: the hub assumes IGS20 (ITRF2020), check the provider", ephSsr: function (n) { return n + " SSR satellites"; }, ephN: function (n) { return "eph. " + n; },
+      rms: function (r, a, c, h) { return "RMS R " + r + " · A " + a + " · C " + c + " · clock " + h + " cm"; },
+      utilises: function (u, r) { return u + " satellites used, " + r + " rejected"; },
+      jours: function (a, b, c) { return a + " day(s) of low offsets in a row · " + b + " of " + c + " day(s) recorded"; }, prete: "ready to mix",
+      faibles: "low offsets", eleves: "high offsets", pasEcart: "no offset measured yet",
+      modifier: "Edit", activer: "Enable", desact: "Disable", meler: "Mix", supprimer: "Delete",
+      lecture: "Only operators and administrators can change sources.",
+      form: { nouv: "Add a source", edit: function (n) { return "Edit the source “" + n + "”"; }, nom: "Name", genre: "Kind", hote: "Host (empty: local caster)",
+        port: "Port", tls: "TLS (encrypted NTRIP, certificate checked)", mp: "Mountpoint", user: "Username", mdp: "Password", mdpInchange: "(unchanged)", groupe: "Failover group",
+        prio: "Priority (1 = main)", env: "Credentials variable (otherwise)", poids: "Weight", active: "Enabled", notes: "Notes",
+        aideCompte: "An NTRIP account just for the hub: an account already used by another machine (station, survey) would be cut there as soon as the hub connects. Reserved accounts (SSR_RESERVED_ACCOUNTS) are refused. The password is kept on the server, never shown again; empty: unchanged.",
+        aideEnv: "Name of an environment variable of the service (“SSR_AUTH_…”, value “user:password”), if the password is not stored here.",
+        lireSt: "Read the sourcetable", enregistrer: "Save", creer: "Add the source", annuler: "Cancel" },
+      st: { titre: function (n, t, h) { return n + " streams of " + t + " in the sourcetable of " + h; }, cols: ["Mountpoint", "Identifier", "Format", "Messages", "Access", ""],
+        choisir: "Choose", libre: "open", ids: "credentials", aucun: "No stream of this kind in the sourcetable.", hoteVide: "Enter the SSR caster host first (empty = local caster).",
+        choisi: function (m) { return "Mountpoint “" + m + "” chosen."; } },
+      msg: { cree: function (n, id) { return "Source “" + n + "” added (no. " + id + "): gnss-ssr connects to it shortly."; }, modifiee: "Source changed: gnss-ssr reads it again.",
+        activee: "Source enabled.", desactivee: "Source disabled.", melee: "Source mixed into the combination (weight 1).", supprimee: "Source deleted.", echec: "Failed: ",
+        nom: "Name required.", mp: "Mountpoint required (no space).", env: "Expected variable name: “SSR_AUTH_” followed by letters, digits, “_” (never the credentials themselves).",
+        port: "Invalid port (1 to 65535).", poids: "Weight: a positive number or zero.", prio: "Priority: an integer from 1 to 99.", tls: "TLS: only for an external caster (host given)." },
+      melerQ: function (n) { return "Mix the source “" + n + "” into the combination (weight 1)? Its corrections enter the stream served to rovers. Only do it after several days of low offsets."; },
+      supprimerQ: function (n) { return "Delete the source “" + n + "”? gnss-ssr stops reading it; its status is erased."; }
+    }
+  };
+  // Choix en cours : source modifiée (id), "nouvelle" (ajout) ; brouillon du formulaire ; sourcetable lue ; message.
+  var choix = "nouvelle", brouillon = null, sourcetable = null, message = null;
+
+  function ancien(iso) { var s = VC.secondes(iso); return s !== null && s > 300; }
+  function etatSource(x, t) {
+    var st = x.state;
+    if (!x.enabled) { return ["warn", t.etat.desactivee]; }
+    if (!st || !st.status) { return ["warn", t.etat.sansEtat]; }
+    if (ancien(st.updated_at)) { return ["warn", t.etat.ancien]; }
+    if (st.status === "reserved") { return ["err", t.etat.reserved]; }
+    if (st.status === "down") { return ["err", t.etat.down]; }
+    if (st.status === "error") { return ["err", t.etat.error]; }
+    if (st.status === "connecting") { return ["warn", t.etat.connecting]; }
+    if (st.status === "silent") { return ["warn", t.etat.silent]; }
+    if (st.status !== "up") { return ["warn", Vigie.esc(st.status)]; }
+    if (x.kind === "eph") { return ["ok", t.etat.eph]; }
+    if (!(Number(x.weight) > 0)) { return ["ok", t.etat.observ(VC.affilee(x.daily))]; }
+    if (st.active === false) { return ["ok", t.etat.attente]; }
+    return ["ok", t.etat.melee];
+  }
+  function etatCombi(d, t) {
+    var cfg = d.ssr.config || {}, c = d.ssr.state;
+    if (!cfg.enabled) { return ["mut", t.combi.eteinte]; }
+    if (!c) { return ["warn", t.combi.sansEtat]; }
+    if (ancien(c.updated_at)) { return ["warn", t.combi.ancien]; }
+    var s = { publishing: "ok", combining: "ok", waiting: "warn", error: "err", disabled: "mut" }[c.status] || "warn";
+    return [s, t.combi[c.status] || Vigie.esc(c.status)];
+  }
+  // Écarts d'une source (m) : moyenne de la dernière heure du relevé par minute ; à défaut, moyenne du
+  // jour UTC (rms_mean de sources[].daily) ; sinon rien.
+  function ecarts(x, hist) {
+    var h = hist && Array.isArray(hist.sources) ? hist.sources.find(function (s) { return s.source_id === x.id; }) : null;
+    var lim = Date.now() - 3600000, som = [0, 0, 0, 0], n = 0;
+    (h && Array.isArray(h.points) ? h.points : []).forEach(function (p) {
+      var at = new Date(p.at).getTime(), k = Number(p.n) || 0;
+      if (!(at >= lim) || !k) { return; }
+      ["radial", "along", "cross", "clock"].forEach(function (c, i) { som[i] += Number(p[c]) * k; });
+      n += k;
+    });
+    if (n) { return som.map(function (v) { return v / n; }); }
+    var j = Array.isArray(x.daily) ? x.daily.find(function (y) { return String(y.day).slice(0, 10) === VC.aujourdhui(); }) : null;
+    if (j && Array.isArray(j.rms_mean) && j.rms_mean.length === 4 && j.rms_mean.every(function (v) { return typeof v === "number"; })) { return j.rms_mean; }
+    return null;
+  }
+  function caster(x, t) { return x.host ? Vigie.esc(x.host) + ":" + (x.port || (x.tls ? 443 : 2101)) : t.local; }
+  function groupe(x) { return x.kind === "ssr" ? Vigie.esc(x.failover_group || "#" + x.id) + " · " + Vigie.esc(String(x.priority)) : "—"; }
+
+  // ---- courbe : écart tangentiel par source (GET /ssr/history?hours=24), y = 170 − v/haut × 160.
+  function courbe(lg, t, d) {
+    var h = d.hist, l = h && Array.isArray(h.sources) ? h.sources.filter(function (s) { return Array.isArray(s.points) && s.points.length; }) : [];
+    if (!h) { return VR.inconnu(lg, t.inconnu); }
+    if (!h.enabled && !l.length) {
+      return VR.vide("coupe", t.releveEteint, t.releveEteintTxt, d.me && d.me.role === "admin" ? { texte: t.allumer, href: "systeme-donnees.html", icone: "fleche" } : null);
+    }
+    if (!l.length) { return VR.vide("vide", VR.VIDE_TXT[lg].rien, t.rienCourbe); }
+    var debut = new Date(h.from).getTime(), duree = (Number(h.hours) || 24) * 3600000, fin = debut + duree;
+    var max = 0;
+    l.forEach(function (s) { s.points.forEach(function (p) { max = Math.max(max, Math.abs(Number(p.along) || 0) * 100); }); });
+    var haut = Math.max(2, Math.ceil(max / 2) * 2);
+    var pas = (Number(h.step_s) || 60) * 1000;
+    var leg = "", traits = "";
+    l.forEach(function (s, i) {
+      var st = SERIES[i % SERIES.length], dPath = "", prec = null;
+      s.points.forEach(function (p) {
+        var at = new Date(p.at).getTime();
+        var x = Math.max(0, Math.min(1000, (at - debut) / duree * 1000)), y = 170 - Math.min(haut, Math.abs(Number(p.along) || 0) * 100) / haut * 160;
+        dPath += (prec === null || at - prec > 2 * pas ? (dPath ? " M" : "M") : " L") + x.toFixed(1) + " " + y.toFixed(1);
+        prec = at;
+      });
+      leg += '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="' +
+        st[1] + '" style="stroke:var(--' + st[0] + ')"/></svg>' + Vigie.esc(s.name || "#" + s.source_id) + "</span>";
+      traits += '<path d="' + dPath + '" fill="none" stroke-width="2.2" stroke-dasharray="' + st[1] + '" vector-effect="non-scaling-stroke" style="stroke:var(--' + st[0] + ')"/>';
+    });
+    var axe = [0, 1, 2, 3, 4].map(function (k) { return "<span>" + VR.moment(new Date(Math.min(fin, debut + k * duree / 4)).toISOString(), lg) + "</span>"; }).join("");
+    var pasTxt = h.step_s >= 3600 ? (h.step_s / 3600) + " h" : (h.step_s / 60) + " min";
+    return '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px">' + leg + "</div>" +
+      '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;' + VR.MONO + ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right"><span>' +
+      haut + "</span><span>" + haut / 2 + '</span><span>0</span></div><div style="flex:1;min-width:0"><svg role="img" aria-label="' + t.courbeAria +
+      '" viewBox="0 0 1000 180" preserveAspectRatio="none" class="draw" style="width:100%;height:180px;display:block"><path d="M0 10.0H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>' +
+      '<path d="M0 90.0H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/><path d="M0 170.0H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>' + traits +
+      '</svg></div></div><div style="display:flex;justify-content:space-between;' + VR.MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 30px">' + axe + "</div>" +
+      '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">' + t.courbeNote(pasTxt, h.since ? VR.moment(h.since, lg) : null) + "</p>";
+  }
+
+  // ---- panneau des comptes
+  function comptes(lg, t, d, op) {
+    var l = d.ssr.sources || [];
+    var res = l.filter(function (x) { return x.enabled && x.state && x.state.status === "reserved"; });
+    if (res.length) {
+      var x = res[0];
+      return '<section class="p c5">' + VR.tete("alerte", t.compte(Vigie.esc(x.name) + (res.length > 1 ? " (+" + (res.length - 1) + ")" : "")), x.state.since ? t.depuis(VR.moment(x.state.since, lg)) : null) +
+        '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.compteP + "</p>" + VC.constat("ok", t.faitT, t.faitX) + VC.constat("warn", t.fautT, t.fautX) +
+        (op ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(t.autreCompte, { attrs: ' id="ssr-autre-compte" data-id="' + x.id + '"' }) +
+          VR.bouton(t.desactiver, { attrs: ' id="ssr-desactiver" data-id="' + x.id + '"' }) + "</div>" : "") + "</section>";
+    }
+    var manque = l.filter(function (x) { return x.enabled && x.auth_present === false; });
+    var mdp = l.filter(function (x) { return x.has_password; }).length, env = l.filter(function (x) { return !x.has_password && x.auth_env; }).length;
+    return '<section class="p c5">' + VR.tete("alerte", t.comptes, t.aucunReserve) + '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.comptesP + "</p>" +
+      VC.constat("ok", t.okT, t.okX) + (manque.length ? VC.constat("warn", t.manqueT, t.manqueX(manque.map(function (x) { return Vigie.esc(x.name); }).join(", "))) :
+        VC.constat("ok", t.idT, t.idX(mdp, env))) + "</section>";
+  }
+
+  // ---- partie ajoutée : détail des sources et formulaire
+  function authTxt(x, t) {
+    var v = String(x.auth_env || "").trim();
+    if (x.has_password) { return t.auth.mdp(Vigie.esc(x.username)); }
+    if (!v) { return t.auth.aucun; }
+    if (x.auth_present === true) { return t.auth.varOk(Vigie.esc(v)); }
+    if (x.auth_present === false) { return t.auth.varKo(Vigie.esc(v)); }
+    return t.auth.var(Vigie.esc(v));
+  }
+  function contenuTxt(x, t, lg) {
+    var st = x.state, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
+    if (!st || !x.enabled) { return "—"; }
+    if (x.kind === "eph") { return t.contenuEph(n(st.n_eph)) + (Number(st.n_sats) ? "<br>" + t.ephSsr(n(st.n_sats)) : ""); }
+    var o = t.contenu({ n_sats: n(st.n_sats), n_orbit: n(st.n_orbit), n_clock: n(st.n_clock), n_code_bias: n(st.n_code_bias), n_phase_bias: n(st.n_phase_bias) }) +
+      (Number(st.n_eph) ? " · " + t.ephN(n(st.n_eph)) : "");
+    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
+    if (typeof st.age_orbit_s === "number" || typeof st.age_clock_s === "number") { o += "<br>" + t.ages(s(st.age_orbit_s), s(st.age_clock_s)); }
+    if (typeof st.provider_id === "number" || typeof st.solution_id === "number") { o += "<br>" + t.ids(Vigie.esc(String(st.provider_id === undefined || st.provider_id === null ? "—" : st.provider_id)), Vigie.esc(String(st.solution_id === undefined || st.solution_id === null ? "—" : st.solution_id))); }
+    if (st.crs_announced) { o += "<br>" + t.crs(Vigie.esc(st.crs_announced), st.crs_check === "ok" ? t.crsOk : st.crs_check === "different" ? t.crsDiff : t.crsInc); }
+    if (Number(st.stale_rejected) || Number(st.older_ignored)) { o += "<br>" + t.retard(n(st.stale_rejected), n(st.older_ignored)); }
+    return o;
+  }
+  function comparaisonTxt(x, t, lg) {
+    var st = x.state;
+    if (!st || !x.enabled) { return "—"; }
+    var rms = Array.isArray(st.rms) && st.rms.length === 4 && st.rms.every(function (v) { return typeof v === "number"; }) ? st.rms : null, o = [];
+    var offs = Array.isArray(st.clock_offset) ? st.clock_offset.filter(function (c) { return c && typeof c.m === "number"; }) : [];
+    if (offs.length) { o.push(offs.map(function (c) { return Vigie.esc(c.sys) + " " + (c.m > 0 ? "+" : "") + VR.nombre(c.m, lg, 3) + " m"; }).join(" · ")); }
+    if (rms) { o.push(t.rms(VC.cm(rms[0], lg), VC.cm(rms[1], lg), VC.cm(rms[2], lg), VC.cm(rms[3], lg))); }
+    if (typeof st.n_used === "number") { o.push(t.utilises(VR.nombre(st.n_used, lg), VR.nombre(Number(st.n_rejected) || 0, lg))); }
+    if (x.kind === "ssr" && !(Number(x.weight) > 0)) {
+      if (!rms || !(Number(st.n_used) > 0)) { o.push(t.pasEcart); }
+      else { o.push(rms.every(function (v, i) { return Math.abs(v) <= VC.SEUILS[i]; }) ? t.faibles : t.eleves); }
+      var days = Array.isArray(x.daily) ? x.daily : [];
+      if (days.length) {
+        var a = VC.affilee(days);
+        o.push(t.jours(a, days.filter(VC.jourBon).length, days.length) + (a >= VC.JOURS_MELER ? " · " + t.prete : ""));
+      }
+    }
+    return o.length ? o.join("<br>") : "—";
+  }
+  function actions(x, t) {
+    return '<span style="display:flex;gap:8px;flex-wrap:wrap">' + VR.bouton(t.modifier, { attrs: ' data-ssr="modifier" data-id="' + x.id + '"' }) +
+      VR.bouton(x.enabled ? t.desact : t.activer, { attrs: ' data-ssr="activer" data-id="' + x.id + '"' }) +
+      (x.kind === "ssr" && !(Number(x.weight) > 0) ? VR.bouton(t.meler, { attrs: ' data-ssr="meler" data-id="' + x.id + '"' }) : "") +
+      VR.bouton(t.supprimer, { attrs: ' data-ssr="supprimer" data-id="' + x.id + '"' }) + "</span>";
+  }
+  function detail(lg, t, d, op) {
+    var l = d.ssr.sources || [], tel = VR.tel();
+    if (!l.length) { return ""; }
+    var recu = function (x) {
+      var st = x.state;
+      return st && x.enabled ? t.recu(VR.moment(st.last_rx_at, lg), VR.nombre(Number(st.messages) || 0, lg), VR.octets(Number(st.bytes) || 0, lg)) + (st.detail ? "<br>" + Vigie.esc(st.detail) : "") : "—";
+    };
+    var nom = function (x) { return Vigie.esc(x.name) + " · " + (t.genre[x.kind] || Vigie.esc(x.kind)) + (x.notes ? "<br>" + Vigie.esc(x.notes) : ""); };
+    var corps = tel ? l.map(function (x) {
+      return VR.ligneTel(Vigie.esc(x.name), VR.petitMut(t.genre[x.kind] || Vigie.esc(x.kind)), authTxt(x, t) + "<br>" + recu(x) + "<br>" + contenuTxt(x, t, lg) + "<br>" + comparaisonTxt(x, t, lg),
+        { apres: op ? '<div style="margin-top:6px">' + actions(x, t) + "</div>" : "" });
+    }).join("") : '<div class="tbl"><table style="min-width:1040px"><thead><tr>' + t.detailCols.slice(0, op ? 6 : 5).map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      l.map(function (x) {
+        return '<tr><td style="white-space:normal">' + nom(x) + '</td><td style="white-space:normal">' + authTxt(x, t) + '</td><td style="white-space:normal">' + recu(x) +
+          '</td><td style="white-space:normal">' + contenuTxt(x, t, lg) + '</td><td style="white-space:normal">' + comparaisonTxt(x, t, lg) + "</td>" + (op ? "<td>" + actions(x, t) + "</td>" : "") + "</tr>";
+      }).join("") + "</tbody></table></div>";
+    return '<section class="p c12" id="ssr-detail">' + VR.tete("caster", t.detail, VR.nombre(l.length, lg)) + corps + (op ? "" : VC.note(t.lecture)) + "</section>";
+  }
+  function champ(id, libelle, valeur, o) {
+    o = o || {};
+    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + Vigie.esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (o.attrs || "") + ">" +
+      (o.aide ? '<span class="hint">' + o.aide + "</span>" : "") + "</div>";
+  }
+  function coche(id, libelle, on) {
+    return '<label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + ">" + libelle + "</label>";
+  }
+  function formulaire(lg, t, d) {
+    var l = d.ssr.sources || [], x = choix === "nouvelle" ? null : l.find(function (y) { return y.id === choix; });
+    var f = t.form, s = brouillon || (x ? { name: x.name, kind: x.kind, host: x.host || "", port: x.port === null || x.port === undefined ? "" : String(x.port), tls: !!x.tls, mountpoint: x.mountpoint,
+      username: x.username || "", failover_group: x.failover_group || "", priority: String(x.priority === undefined || x.priority === null ? 1 : x.priority), auth_env: x.auth_env || "",
+      weight: String(x.weight === undefined || x.weight === null ? 1 : x.weight), enabled: x.enabled !== false, notes: x.notes || "" } :
+      { name: "", kind: "ssr", host: "", port: "", tls: false, mountpoint: "", username: "", failover_group: "", priority: "1", auth_env: "", weight: "1", enabled: true, notes: "" });
+    var genre = '<div class="fd"><label for="ssr-f-genre">' + f.genre + '</label><select id="ssr-f-genre">' + ["ssr", "eph"].map(function (k) {
+      return '<option value="' + k + '"' + (s.kind === k ? " selected" : "") + ">" + t.genre[k] + "</option>";
+    }).join("") + "</select></div>";
+    var champs = '<div class="fg fg3">' + champ("ssr-f-nom", f.nom, s.name, { attrs: ' maxlength="64" autocomplete="off"' }) + genre +
+      champ("ssr-f-mp", f.mp, s.mountpoint, { attrs: ' maxlength="100" autocomplete="off"' + (d.mps && !s.host ? ' list="ssr-mps"' : "") }) +
+      champ("ssr-f-hote", f.hote, s.host, { attrs: ' maxlength="200" autocomplete="off"' }) + champ("ssr-f-port", f.port, s.port, { attrs: ' type="number" min="1" max="65535" step="1"' }) +
+      champ("ssr-f-groupe", f.groupe, s.failover_group, { attrs: ' maxlength="32" autocomplete="off"' }) +
+      champ("ssr-f-user", f.user, s.username, { attrs: ' maxlength="64" autocomplete="off"' }) +
+      champ("ssr-f-mdp", f.mdp, "", { attrs: ' type="password" maxlength="128" autocomplete="new-password"' + (x && x.has_password ? ' placeholder="' + f.mdpInchange + '"' : "") }) +
+      champ("ssr-f-env", f.env, s.auth_env, { attrs: ' maxlength="64" autocomplete="off"' }) +
+      champ("ssr-f-prio", f.prio, s.priority, { attrs: ' type="number" min="1" max="99" step="1"' }) + champ("ssr-f-poids", f.poids, s.weight, { attrs: ' type="number" min="0" step="any"' }) +
+      champ("ssr-f-notes", f.notes, s.notes, { attrs: ' maxlength="200"' }) + "</div>";
+    var coches = '<div style="display:flex;gap:6px 24px;flex-wrap:wrap;margin-top:10px">' + coche("ssr-f-tls", f.tls, s.tls) + coche("ssr-f-active", f.active, s.enabled) + "</div>";
+    var aide = VC.note(f.aideCompte, { taille: "13px", ligne: "1.5" }) + VC.note(f.aideEnv, { taille: "13px", ligne: "1.5" });
+    var st = "";
+    if (sourcetable) {
+      var want = s.kind === "eph" ? ["eph", "obs"] : ["ssr"];
+      var ls = (sourcetable.streams || []).filter(function (y) { return want.indexOf(y.category) >= 0; });
+      st = '<div id="ssr-st" style="margin-top:14px">' + VC.note(t.st.titre(ls.length, sourcetable.total, Vigie.esc(sourcetable.host) + ":" + sourcetable.port), { marge: "0 0 8px" }) +
+        (ls.length ? '<div class="tbl"><table style="min-width:640px"><thead><tr>' + t.st.cols.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" +
+          ls.map(function (y) {
+            return '<tr><td class="m">' + Vigie.esc(y.mountpoint) + "</td><td>" + Vigie.esc(y.identifier || "") + "</td><td>" + Vigie.esc(y.format || "") + '</td><td style="white-space:normal">' +
+              Vigie.esc(y.messages || "") + "</td><td>" + (y.authentication === "B" || y.authentication === "D" ? t.st.ids : t.st.libre) + "</td><td>" +
+              VR.bouton(t.st.choisir, { attrs: ' data-ssr="choisir-mp" data-mp="' + Vigie.esc(y.mountpoint) + '"' }) + "</td></tr>";
+          }).join("") + "</tbody></table></div>" : VC.note(t.st.aucun, { marge: "0" })) + "</div>";
+    }
+    var boutons = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(x ? f.enregistrer : f.creer, { primaire: true, icone: "enregistrer", attrs: ' id="ssr-f-ok"' }) +
+      VR.bouton(f.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-f-st"' }) + (x ? VR.bouton(f.annuler, { attrs: ' id="ssr-f-annuler"' }) : "") + "</div>";
+    var dl = d.mps ? '<datalist id="ssr-mps">' + d.mps.map(function (m) { return '<option value="' + Vigie.esc(m) + '">'; }).join("") + "</datalist>" : "";
+    return '<section class="p c12" id="ssr-form">' + VR.tete("reglages", x ? f.edit(Vigie.esc(x.name)) : f.nouv) + champs + coches + aide + boutons + st + dl + "</section>";
+  }
+
+  Vigie.page({
+    onglet: "caster.html", sous: "ssr.html",
+    titre: { fr: "Calculs GNSS", en: "GNSS processing" },
+    intervalle: 10000,
+    eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
+    charger: function (api) {
+      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), VR.lireVbs(api)]).then(function (r) {
+        var d = { me: r[0], ssr: r[1], hist: r[2], vbs: r[3], mps: null };
+        if (!VC.operateur(d.me)) { return d; }
+        return VR.lire(api, "/api/v1/bases?limit=2000").then(function (b) {
+          d.mps = b && Array.isArray(b.items) ? b.items.map(function (x) { return x.mountpoint; }) : null;
+          return d;
+        });
+      });
+    },
+    contenu: function (lg, d) {
+      var t = TXT[lg], op = VC.operateur(d.me), tel = VR.tel();
+      var actionsTete = op ? VR.bouton(t.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-lire-st"' }) + VR.bouton(t.ajouter, { primaire: true, icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
+      var haut = VR.ph(t.titre, t.phrase, actionsTete) + (message ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
+      if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
+      var cfg = d.ssr.config || {}, l = d.ssr.sources || [], c = d.ssr.state, cons = d.ssr.consumers || {};
+      var ssrL = l.filter(function (x) { return x.kind === "ssr"; });
+      var melees = ssrL.filter(function (x) { return x.enabled && Number(x.weight) > 0; });
+      var obs = ssrL.filter(function (x) { return x.enabled && !(Number(x.weight) > 0); });
+      var e = etatCombi(d, t);
+      var age = c && c.last_combined_at ? (VC.secondes(c.last_combined_at) < 120 ? VC.secondes(c.last_combined_at) + " s" : VC.ilya(c.last_combined_at, lg)) : "—";
+      var etat = '<section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + VC.pastille(e[0], e[1]) + VC.chiffres([
+        [t.flux, Vigie.esc(cfg.output_mountpoint || "—")], [t.melees, t.sur(melees.length, ssrL.length)],
+        [t.observateur, obs.length + (obs.length ? " (" + obs.slice(0, 2).map(function (x) { return Vigie.esc(x.name); }).join(", ") + (obs.length > 2 ? "…" : "") + ")" : "")],
+        [t.age, age], [t.utilise, t.conso(Number(cons.ppp_bases) || 0, Number(cons.sessions) || 0)]]) + "</section>";
+      var corps;
+      if (!l.length) { corps = VR.vide("vide", VR.VIDE_TXT[lg].rien, t.vide); }
+      else if (tel) {
+        corps = l.map(function (x) {
+          var s = etatSource(x, t), ec = ecarts(x, d.hist) || [null, null, null, null];
+          return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="display:flex;justify-content:space-between;gap:10px"><b style="font-weight:600">' +
+            Vigie.esc(x.name) + '</b><span style="' + VR.MONO + ';font-size:12.5px">' + t.poids + VR.nombre(Number(x.weight) || 0, lg, Number(x.weight) % 1 ? 2 : 0) + "</span></span>" + VR.point(s[0], s[1]) +
+            '<span style="font-size:12.5px;color:var(--mut)">' + t.ecartsTel(Vigie.esc(x.mountpoint), VC.cm(ec[0], lg), VC.cm(ec[1], lg), VC.cm(ec[2], lg), VC.cm(ec[3], lg)) + "</span></div>";
+        }).join("");
+      } else {
+        corps = '<div class="tbl"><table style="min-width:1040px"><thead><tr>' + t.cols.map(function (k) { return "<th>" + k + "</th>"; }).join("") + "</tr></thead><tbody>" +
+          l.map(function (x) {
+            var s = etatSource(x, t), ec = ecarts(x, d.hist) || [null, null, null, null];
+            return '<tr><td style="color:var(--ink)">' + Vigie.esc(x.name) + '</td><td class="m">' + caster(x, t) + '</td><td class="m">' + Vigie.esc(x.mountpoint) + '</td><td class="m">' + groupe(x) +
+              '</td><td class="m">' + VR.nombre(Number(x.weight) || 0, lg, Number(x.weight) % 1 ? 2 : 0) + "</td><td>" + VR.point(s[0], s[1]) + "</td>" +
+              ec.map(function (v) { return '<td class="m">' + VC.cm(v, lg) + "</td>"; }).join("") + "</tr>";
+          }).join("") + "</tbody></table></div>" +
+          '<p style="margin:10px 0 0;font-size:12.5px;color:var(--mut)">' + (d.hist && d.hist.enabled ? t.noteHeure : t.noteJour) + "</p>";
+      }
+      var sources = '<section class="p c12">' + VR.tete("caster", t.sources, VR.nombre(l.length, lg)) + corps + "</section>";
+      var graphe = '<section class="p c7">' + VR.tete("courbe", t.courbe, t.courbeDroite) + courbe(lg, t, d) + "</section>";
+      var ajouts = detail(lg, t, d, op) + (op ? formulaire(lg, t, d) : "");
+      return haut + '<div class="g">' + etat + sources + graphe + comptes(lg, t, d, op) + "</div>" +
+        (ajouts ? '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>" : "");
+    },
+    brancher: function (main, d, o) {
+      VR.suivre(o);
+      VR.brancherReessayer(main, o);
+      if (!d.ssr) { return; }
+      var lg = o.langue(), t = TXT[lg], l = d.ssr.sources || [];
+      var $ = function (id) { return main.ownerDocument.getElementById(id); };
+      var dire = function (sorte, texte) { message = { sorte: sorte, texte: texte }; o.rendre(); };
+      var echec = function (e) { dire("err", t.msg.echec + VR.raison(e, lg)); };
+      var src = function (id) { return l.find(function (x) { return String(x.id) === String(id); }); };
+      var lire = function () {
+        var v = function (id) { var e = $(id); return e ? e.value : ""; };
+        return { name: v("ssr-f-nom").trim(), kind: v("ssr-f-genre") || "ssr", host: v("ssr-f-hote").trim(), port: v("ssr-f-port").trim(), tls: !!($("ssr-f-tls") && $("ssr-f-tls").checked),
+          mountpoint: v("ssr-f-mp").trim(), username: v("ssr-f-user").trim(), password: v("ssr-f-mdp"), failover_group: v("ssr-f-groupe").trim(), priority: v("ssr-f-prio").trim(),
+          auth_env: v("ssr-f-env").trim(), weight: v("ssr-f-poids").trim(), enabled: !!($("ssr-f-active") && $("ssr-f-active").checked), notes: v("ssr-f-notes") };
+      };
+      var garder = function () { if ($("ssr-f-nom")) { var b = lire(); delete b.password; brouillon = b; } };
+      var allerForm = function (focus) {
+        var f = $("ssr-form");
+        if (f) { f.scrollIntoView({ block: "start" }); var c = $(focus || "ssr-f-nom"); if (c) { c.focus(); } }
+      };
+      var b = $("ssr-ajouter");
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }); }
+      b = $("ssr-lire-st");
+      if (b) { b.addEventListener("click", function () { allerForm("ssr-f-hote"); }); }
+      // Panneau des comptes : saisir un autre compte (formulaire de la source, sur l'identifiant), désactiver.
+      b = $("ssr-autre-compte");
+      if (b) { var ba = b; ba.addEventListener("click", function () { choix = Number(ba.getAttribute("data-id")); brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-user"); }); }
+      var basculer = function (x, bt) {
+        bt.disabled = true;
+        o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { enabled: !x.enabled } }).then(function () {
+          message = { sorte: "ok", texte: x.enabled ? t.msg.desactivee : t.msg.activee }; o.rafraichir();
+        }, function (e) { bt.disabled = false; echec(e); });
+      };
+      b = $("ssr-desactiver");
+      if (b) { var bd = b; bd.addEventListener("click", function () { var x = src(bd.getAttribute("data-id")); if (x) { basculer(x, bd); } }); }
+      main.querySelectorAll("button[data-ssr]").forEach(function (bt) {
+        var x = src(bt.getAttribute("data-id")), act = bt.getAttribute("data-ssr");
+        bt.addEventListener("click", function () {
+          if (act === "choisir-mp") {
+            garder(); brouillon.mountpoint = bt.getAttribute("data-mp"); message = { sorte: "ok", texte: t.st.choisi(bt.getAttribute("data-mp")) }; o.rendre(); allerForm("ssr-f-mp");
+            return;
+          }
+          if (!x) { return; }
+          if (act === "modifier") { choix = x.id; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }
+          else if (act === "activer") { basculer(x, bt); }
+          else if (act === "meler") {
+            if (!VR.confirmer(t.melerQ(x.name))) { return; }
+            bt.disabled = true;
+            o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { weight: 1 } }).then(function () {
+              message = { sorte: "ok", texte: t.msg.melee }; o.rafraichir();
+            }, function (e) { bt.disabled = false; echec(e); });
+          } else if (act === "supprimer") {
+            if (!VR.confirmer(t.supprimerQ(x.name))) { return; }
+            bt.disabled = true;
+            o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "DELETE" }).then(function () {
+              if (choix === x.id) { choix = "nouvelle"; brouillon = null; }
+              message = { sorte: "ok", texte: t.msg.supprimee }; o.rafraichir();
+            }, function (e) { bt.disabled = false; echec(e); });
+          }
+        });
+      });
+      // Formulaire : brouillon gardé entre deux relectures.
+      ["ssr-f-nom", "ssr-f-hote", "ssr-f-port", "ssr-f-mp", "ssr-f-user", "ssr-f-groupe", "ssr-f-prio", "ssr-f-env", "ssr-f-poids", "ssr-f-notes"].forEach(function (id) {
+        var c = $(id); if (c) { c.addEventListener("input", garder); }
+      });
+      ["ssr-f-genre", "ssr-f-tls", "ssr-f-active"].forEach(function (id) { var c = $(id); if (c) { c.addEventListener("change", function () { garder(); if (id === "ssr-f-genre") { o.rendre(); } }); } });
+      b = $("ssr-f-annuler");
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); }); }
+      b = $("ssr-f-st");
+      if (b) {
+        var bs = b;
+        bs.addEventListener("click", function () {
+          var f = lire();
+          if (!f.host) { dire("warn", t.st.hoteVide); return; }
+          var corps = { host: f.host, tls: f.tls };
+          if (f.port) { corps.port = Number(f.port); }
+          garder();
+          bs.disabled = true;
+          // Sourcetable publique : jamais d'identifiant (une connexion de plus sur un compte partagé peut couper une autre machine).
+          o.api("/api/v1/ssr/sourcetable", { methode: "POST", corps: corps }).then(function (r) { sourcetable = r; message = null; o.rendre(); var z = $("ssr-st"); if (z) { z.scrollIntoView({ block: "nearest" }); } },
+            function (e) { bs.disabled = false; echec(e); });
+        });
+      }
+      b = $("ssr-f-ok");
+      if (b) {
+        var bo = b;
+        bo.addEventListener("click", function () {
+          var f = lire(), m = t.msg;
+          if (!f.name) { dire("warn", m.nom); return; }
+          if (!/^\S{1,100}$/.test(f.mountpoint)) { dire("warn", m.mp); return; }
+          if (f.auth_env && !/^SSR_AUTH_[A-Za-z0-9_]+$/.test(f.auth_env)) { dire("warn", m.env); return; }
+          var port = f.port === "" ? null : Number(f.port);
+          if (port !== null && !(Number.isInteger(port) && port >= 1 && port <= 65535)) { dire("warn", m.port); return; }
+          var poids = f.weight === "" ? NaN : Number(f.weight);
+          if (!(poids >= 0)) { dire("warn", m.poids); return; }
+          var prio = f.priority === "" ? 1 : Number(f.priority);
+          if (!(Number.isInteger(prio) && prio >= 1 && prio <= 99)) { dire("warn", m.prio); return; }
+          if (f.tls && !f.host) { dire("warn", m.tls); return; }
+          var corps = { name: f.name, kind: f.kind, host: f.host, mountpoint: f.mountpoint, auth_env: f.auth_env, username: f.username, weight: poids, enabled: f.enabled,
+            notes: f.notes, failover_group: f.failover_group, priority: prio, tls: f.tls };
+          if (f.password) { corps.password = f.password; }
+          if (port !== null) { corps.port = port; }
+          bo.disabled = true;
+          var x = choix === "nouvelle" ? null : src(choix);
+          (x ? o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: corps }) : o.api("/api/v1/ssr/sources", { methode: "POST", corps: corps })).then(function (r) {
+            message = { sorte: "ok", texte: x ? m.modifiee : m.cree(f.name, r && r.id) }; choix = "nouvelle"; brouillon = null; sourcetable = null; o.rafraichir();
+          }, function (e) { bo.disabled = false; echec(e); });
+        });
+      }
+    }
+  });
+})();

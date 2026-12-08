@@ -1,0 +1,586 @@
+{
+ "description": "Jetons des stations et message de l'opérateur (api/station.rs : issue_token, mint_token_tx, list_tokens, rotate_token, revoke_token, operator_message) : droits, double authentification (step_up), portées contrôlées, base inconnue, échéance bornée, secret rendu une fois (empreinte argon2), rotation (nouvelle échéance au moins 30 jours, ancien jeton valable 24 h, événement de la station), révocation idempotente, messages à une base ou à toutes.",
+ "routes": [
+  "GET /api/v1/bases/{mp}/station-tokens",
+  "POST /api/v1/bases/{mp}/station-tokens",
+  "DELETE /api/v1/station-tokens/{id}",
+  "POST /api/v1/station-tokens/{id}/rotate",
+  "POST /api/v1/bases/{mp}/station-message"
+ ],
+ "json_masques": [
+  "token_id",
+  "replaces",
+  "old_valid_until_utc",
+  "created_at",
+  "expires_at",
+  "last_used_at",
+  "revoked_at",
+  "rotated_to"
+ ],
+ "_json_masques": "identifiants de jeton tirés au hasard (random_token(12)) ; dates.",
+ "colonnes_masquees": {
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc",
+   "rotated_to": "aleatoire"
+  }
+ },
+ "cles_json_masquees": {
+  "moderation_log": {
+   "details": [
+    "token_id",
+    "old_token_id",
+    "new_token_id"
+   ]
+  },
+  "station_events": {
+   "data": [
+    "token_id",
+    "replaced_by",
+    "valid_until_utc"
+   ]
+  }
+ },
+ "masques_regex": {
+  "station_events": {
+   "message": [
+    "^jeton [A-Za-z0-9]{12} remplacé : il cesse de fonctionner le \\S+ ;",
+    "jeton <id> remplacé : il cesse de fonctionner le <date> ;"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon) VALUES\n ('ST1', 'local', 'active', 'Station un', 'FRA', '', 45.1, 4.2), ('ST2', 'local', 'degraded', 'Station deux', 'FRA', '', 45.2, 4.3),\n ('ST3', 'local', 'archived', 'Archivée', 'FRA', '', 45.3, 4.4);"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "liste vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/station-tokens",
+   "nom": "base illisible : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNUE/station-tokens",
+   "nom": "base inconnue : liste vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "corps illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "portée inconnue",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "status:read",
+     "root"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "portées vides",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": []
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/INCONNUE/station-tokens",
+   "nom": "base inconnue : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "jeton par défaut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "t1": "/token_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "jeton 100 jours, portées",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "scopes": [
+     "telemetry:write",
+     "status:read",
+     "telemetry:write"
+    ],
+    "expires_days": 100
+   },
+   "capturer": {
+    "t2": "/token_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "jeton 0 jour (borné à 1)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "expires_days": 0
+   },
+   "capturer": {
+    "t3": "/token_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "jeton 99999 jours (borné)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "expires_days": 99999,
+    "scopes": null
+   },
+   "capturer": {
+    "t4": "/token_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST2/station-tokens",
+   "nom": "autre base, 5 jours",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "expires_days": 5,
+    "scopes": [
+     "receiver:update"
+    ]
+   },
+   "capturer": {
+    "t5": "/token_id"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "liste",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-tokens/${t1}/rotate",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-tokens/inconnu/rotate",
+   "nom": "inconnu : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-tokens/${t1}/rotate",
+   "nom": "rotation sans échéance",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "t1b": "/token_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-tokens/${t1}/rotate",
+   "nom": "déjà remplacé : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-tokens/${t2}/rotate",
+   "nom": "rotation (100 jours)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-tokens/${t5}/rotate",
+   "nom": "rotation (5 jours → 30)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-tokens/${t3}",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-tokens/inconnu",
+   "nom": "inconnu : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-tokens/${t3}",
+   "nom": "révocation",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-tokens/${t3}",
+   "nom": "déjà révoqué : 200 sans journal",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station-tokens/${t3}/rotate",
+   "nom": "révoqué : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-tokens/a%00b",
+   "nom": "octet nul : 500",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/ST1/station-tokens",
+   "nom": "liste finale",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/ST2/station-tokens",
+   "nom": "liste de l'autre base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-message",
+   "nom": "message à une base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "message": "  Bonjour  ",
+    "severity": "warning"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/*/station-message",
+   "nom": "message à toutes (sauf archivées)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "message": "Maintenance"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST3/station-message",
+   "nom": "base archivée nommée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "message": "x",
+    "severity": "critical"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/INCONNUE/station-message",
+   "nom": "base inconnue : 0",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "message": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-message",
+   "nom": "message vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "message": " "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-message",
+   "nom": "501 caractères",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-message",
+   "nom": "500 caractères",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "message": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-message",
+   "nom": "gravité inconnue",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "message": "x",
+    "severity": "fatal"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-message",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "message": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ST1/station-message",
+   "nom": "message manquant",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  }
+ ]
+}

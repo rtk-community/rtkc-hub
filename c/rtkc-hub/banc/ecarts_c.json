@@ -1,0 +1,446 @@
+{
+ "_lisez_moi": "Ajouts propres au hub C, voulus et datés, que le hub Rust n'a pas. Ce fichier est À PART de regles.json : il ne décrit que le hub C, n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Côté C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py).",
+ "tables": {
+  "settings": [
+   {
+    "ou": "key = 'caster:dernier_rechargement'",
+    "raison": "heure du dernier rechargement réussi du caster gardée en base pour la page Réseau › Caster (docs/hub-c/caster-reglages.md) ; déjà déclarée écart voulu dans tools/verif_hub_complet.py (sortie-du-rust.md, étape 4, troisième essai)",
+    "commit": "c46d74640"
+   },
+   {
+    "ou": "starts_with(key, 'pages_publiques.cumul.') AND value ? 'annee' AND value ? 'mois' AND value ? 'volume_octets'",
+    "raison": "cumuls mensuels de la page publique Bilan (« pages_publiques.cumul.AAAA-MM »), fonction propre au hub C (src/publiques_bilan.c), tenus par mh-poller même page éteinte ; le Rust n'a pas de pages publiques Vigie. Filtre étroit : seules les clés de ce préfixe dont la valeur a la forme d'un cumul (annee, mois, volume_octets) sont mises de côté. Déclaré d'abord dans regles.json par travail/vigie-publiques (16/12/2026) ; déplacé ici à la réunion du hub (regles.json entre dans la somme de la référence du Rust)",
+    "commit": "affad21e4"
+   }
+  ],
+  "alert_deliveries": {
+   "ou": "true",
+   "raison": "historique des envois d'alerte (« Prévenu par » de la page Alertes), table du hub C seulement : migration 0154, le hub Rust ne l'écrit ni ne la lit (décision du propriétaire du 16/12/2026)",
+   "commit": "936312784"
+  },
+  "base_rules": {
+   "ou": "code IN ('muette', 'deplacee') AND updated_by IS NULL",
+   "raison": "lignes posées par sql_avant_c dans la base du C seulement (règle « muette » éteinte, règle « déplacée » allumée pour le banc) ; table propre au C, que le Rust ne lit ni n'écrit",
+   "commit": "da2e61ab1"
+  }
+ },
+ "champs": [
+  {
+   "methode": "POST",
+   "chemin": "^/api/v1/bases/[^/]+/credentials$",
+   "pointeur": "/caster_reloaded",
+   "valeur": true,
+   "raison": "les nouveaux identifiants de source sont toujours rendus, avec caster_reloaded, même quand le caster ne se recharge pas (le Rust répondait 502 et le mot de passe changé était perdu) ; seule la valeur true (caster rechargé) est mise de côté : false et son avertissement restent comparés",
+   "commit": "95814d27d"
+  },
+  {
+   "methode": "POST",
+   "chemin": "^/api/v1/moderation/blocks$",
+   "pointeur": "/caster_pending",
+   "valeur": false,
+   "raison": "blocage et levée toujours journalisés, même quand le caster ne répond pas ; la réponse dit caster_pending (écart voulu écrit dans le commit, Rust non modifié). Seule la valeur false (caster à jour) est mise de côté : le cas « caster pas à jour » (200 et caster_pending true chez le C, 502 chez le Rust) est déclaré à part (reponses et journaux ci-dessous, étape 5 bis)",
+   "commit": "197fa2006"
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "^/api/v1/moderation/blocks/[^/]+$",
+   "pointeur": "/caster_pending",
+   "valeur": false,
+   "raison": "blocage et levée toujours journalisés, même quand le caster ne répond pas ; la réponse dit caster_pending (écart voulu écrit dans le commit, Rust non modifié). Seule la valeur false (caster à jour) est mise de côté : le cas « caster pas à jour » (200 et caster_pending true chez le C, 502 chez le Rust) est déclaré à part (reponses et journaux ci-dessous, étape 5 bis)",
+   "commit": "197fa2006"
+  }
+ ],
+ "reponses": [
+  {
+   "methode": "POST",
+   "chemin": "^/api/v1/moderation/blocks$",
+   "scenarios": [
+    "rovers"
+   ],
+   "rust": {
+    "statut": 502,
+    "code": "caster_unavailable"
+   },
+   "c": {
+    "statut": 200,
+    "pointeur": "/caster_pending",
+    "valeur": true
+   },
+   "raison": "blocage ou levée quand le caster ne se recharge pas : le hub C répond 200, journalise et dit la vérité (caster_pending true, l'interface l'affiche « non disponible ») ; le Rust répondait 502 sans journaliser. Comportement du C gardé (décision du propriétaire du 16/12/2026, docs/hub-c/sortie-du-rust.md, étape 5 bis) : la réponse entière est mise de côté seulement si le Rust rend 502 caster_unavailable ET le C 200 avec caster_pending true ; toute autre paire reste comparée",
+   "commit": "197fa2006"
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "^/api/v1/moderation/blocks/[^/]+$",
+   "scenarios": [
+    "rovers"
+   ],
+   "rust": {
+    "statut": 502,
+    "code": "caster_unavailable"
+   },
+   "c": {
+    "statut": 200,
+    "pointeur": "/caster_pending",
+    "valeur": true
+   },
+   "raison": "blocage ou levée quand le caster ne se recharge pas : le hub C répond 200, journalise et dit la vérité (caster_pending true, l'interface l'affiche « non disponible ») ; le Rust répondait 502 sans journaliser. Comportement du C gardé (décision du propriétaire du 16/12/2026, docs/hub-c/sortie-du-rust.md, étape 5 bis) : même règle pour la levée",
+   "commit": "197fa2006"
+  }
+ ],
+ "journaux": {
+  "moderation_log": {
+   "scenarios": [
+    "rovers"
+   ],
+   "ou": "details ? 'caster_pending'",
+   "id": "id",
+   "lecture": {
+    "methode": "GET",
+    "chemin": "^/api/v1/moderation/journal(\\?.*)?$"
+   },
+   "raison": "blocage ou levée quand le caster ne se recharge pas : le hub C répond 200, journalise et dit la vérité (caster_pending true, l'interface l'affiche « non disponible ») ; le Rust répondait 502 sans journaliser. Comportement du C gardé (décision du propriétaire du 16/12/2026, docs/hub-c/sortie-du-rust.md, étape 5 bis) : seules les lignes du journal de modération écrites dans ce cas (détail caster_pending, que le Rust n'écrit jamais) sont mises de côté, côté C seulement, dans la table et dans les lectures du journal ; les numéros des lignes suivantes sont ramenés d'autant (id moins le nombre de lignes mises de côté avant elle). Tout le reste du journal reste comparé",
+   "commit": "197fa2006"
+  }
+ },
+ "requetes": [
+  {
+   "scenarios": [
+    "aide"
+   ],
+   "requetes": [
+    "aide en français",
+    "cookie de session invalide : page publique"
+   ],
+   "chemin_c": "/manuel",
+   "remplacements": [
+    {
+     "rust": "<header><b>Hub de RTK Community</b>",
+     "c": "<header><b>RTKC Hub</b>",
+     "fois": 1
+    },
+    {
+     "rust": "</a><a href=\"/\">",
+     "c": "</a><a href=\"/vigie/accueil.html\">",
+     "fois": 1
+    },
+    {
+     "rust": "<a href=\"https://",
+     "c": "<a rel=\"noopener noreferrer\" href=\"https://",
+     "fois": 2
+    },
+    {
+     "rust": "Hub de RTK Community",
+     "c": "RTKC Hub",
+     "fois": 1
+    }
+   ],
+   "raison": "le manuel des opérateurs du hub C est à /manuel (même page que /aide du Rust, octet pour octet une fois les écarts du manuel appliqués au corps du Rust : nom du produit « RTKC Hub » dans l'en-tête et le titre, « Retour » vers l'accueil Vigie au lieu de « / », rel=\"noopener noreferrer\" sur les deux liens extérieurs) ; /aide y est la page publique des utilisateurs",
+   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)"
+  },
+  {
+   "scenarios": [
+    "aide"
+   ],
+   "requetes": [
+    "chaîne de requête ignorée"
+   ],
+   "chemin_c": "/manuel?lang=fr&x=%FF",
+   "remplacements": [
+    {
+     "rust": "<header><b>Hub de RTK Community</b>",
+     "c": "<header><b>RTKC Hub</b>",
+     "fois": 1
+    },
+    {
+     "rust": "</a><a href=\"/\">",
+     "c": "</a><a href=\"/vigie/accueil.html\">",
+     "fois": 1
+    },
+    {
+     "rust": "<a href=\"https://",
+     "c": "<a rel=\"noopener noreferrer\" href=\"https://",
+     "fois": 2
+    },
+    {
+     "rust": "Hub de RTK Community",
+     "c": "RTKC Hub",
+     "fois": 1
+    }
+   ],
+   "raison": "même chose, chaîne de requête comprise (ignorée par le Rust ; le hub C n'y lit que « lang=fr|en », qui choisit la langue du manuel : « lang=fr » donne la page française du Rust)",
+   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)"
+  },
+  {
+   "scenarios": [
+    "aide"
+   ],
+   "requetes": [
+    "aide en HEAD"
+   ],
+   "chemin_c": "/manuel",
+   "raison": "même chose en HEAD (en-têtes seuls)",
+   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)"
+  },
+  {
+   "scenarios": [
+    "aide"
+   ],
+   "requetes": [
+    "help in English",
+    "jeton Bearer invalide : page publique",
+    "Origin étrangère, If-None-Match, Accept-Encoding"
+   ],
+   "remplacements": [
+    {
+     "rust": "href=\"/aide\"",
+     "c": "href=\"/manuel?lang=fr\"",
+     "fois": 1
+    },
+    {
+     "rust": "<header><b>Hub de RTK Community</b>",
+     "c": "<header><b>RTKC Hub</b>",
+     "fois": 1
+    },
+    {
+     "rust": "</a><a href=\"/\">",
+     "c": "</a><a href=\"/vigie/accueil.html\">",
+     "fois": 1
+    },
+    {
+     "rust": "<a href=\"https://",
+     "c": "<a rel=\"noopener noreferrer\" href=\"https://",
+     "fois": 2
+    },
+    {
+     "rust": "Hub de RTK Community",
+     "c": "RTKC Hub",
+     "fois": 1
+    }
+   ],
+   "raison": "le lien « Français » du manuel anglais (/help) mène au manuel des opérateurs, /manuel?lang=fr sur le hub C (src/routes_help.c ; « lang=fr » car /manuel suit sinon la langue du navigateur), et non à /aide (page publique Vigie, éteinte par défaut) ; plus les écarts du manuel (voir /manuel)",
+   "decision": "travail/vigie-publiques-manuel-liens (17/12/2026) ; écarts du manuel : recette de l'interface Vigie du 17/12/2026 et renommage rtkc"
+  },
+  {
+   "scenarios": [
+    "aide"
+   ],
+   "requetes": [
+    "aide du hub C : page publique éteinte par défaut"
+   ],
+   "rust": {
+    "statut": 200,
+    "contient": "<title>Aide — Hub de RTK Community</title>",
+    "type": "text/html; charset=utf-8"
+   },
+   "c": {
+    "statut": 404,
+    "contient": "Cette page est éteinte sur ce hub.",
+    "type": "text/html; charset=utf-8"
+   },
+   "raison": "/aide du hub C est la page publique Vigie des utilisateurs, éteinte par défaut : 404 avec la page « fonction éteinte » ; le Rust y sert le manuel",
+   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)"
+  },
+  {
+   "scenarios": [
+    "pages_statiques"
+   ],
+   "requetes": [
+    "interface (index.html)",
+    "interface en HEAD"
+   ],
+   "rust": {
+    "statut": 200,
+    "type": "text/html; charset=utf-8"
+   },
+   "c": {
+    "statut": 302,
+    "entetes": {
+     "location": "/vigie/accueil.html",
+     "cache-control": "no-store"
+    },
+    "corps_vide": true
+   },
+   "raison": "« / » du hub C mène à l'accueil de l'interface Vigie (302, sans corps, jamais gardé en cache) ; le Rust y sert l'ancien back-office (index.html)",
+   "decision": "recette de l'interface Vigie du 17/12/2026 (travail/vigie-hub-recette-corrections : l'adresse « / » n'est plus l'ancienne interface)"
+  },
+  {
+   "scenarios": [
+    "pages_statiques"
+   ],
+   "requetes": [
+    "application des rovers"
+   ],
+   "rust": {
+    "statut": 200,
+    "contient": "<title>Rover de RTK Community</title>",
+    "type": "text/html; charset=utf-8"
+   },
+   "c": {
+    "statut": 404,
+    "contient": "Cette fonction est éteinte sur ce hub.",
+    "type": "text/html; charset=utf-8"
+   },
+   "raison": "/rover du hub C est la page publique Vigie de l'application des rovers, éteinte par défaut : 404 « fonction éteinte » ; le Rust y sert l'ancienne application",
+   "decision": "travail/vigie-publiques-rover (16/12/2026) : /rover est la page publique Vigie de l'application des rovers, éteinte par défaut"
+  },
+  {
+   "scenarios": [
+    "pages_statiques",
+    "vie_privee_blancs",
+    "vie_privee_defaut",
+    "vie_privee_heures_illisibles"
+   ],
+   "requetes": [
+    "vie privée"
+   ],
+   "rust": {
+    "statut": 200,
+    "contient": "<title>Vie privée — Hub de RTK Community</title>",
+    "type": "text/html; charset=utf-8"
+   },
+   "c": {
+    "statut": 404,
+    "contient": "Cette page est éteinte sur ce hub.",
+    "type": "text/html; charset=utf-8"
+   },
+   "raison": "/vie-privee du hub C est la page publique Vigie, éteinte par défaut : 404 « fonction éteinte » ; le Rust y sert l'ancienne page (variables HUB_OPERATOR_NAME, HUB_OPERATOR_CONTACT, reprises par les pages publiques du C : tools/essai_exploitant_env.py)",
+   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /vie-privee est la page publique Vigie, éteinte par défaut, l'ancienne page est retirée du hub C)"
+  },
+  {
+   "scenarios": [
+    "pages_statiques"
+   ],
+   "requetes": [
+    "vie privée en HEAD"
+   ],
+   "rust": {
+    "statut": 200,
+    "type": "text/html; charset=utf-8"
+   },
+   "c": {
+    "statut": 404,
+    "type": "text/html; charset=utf-8"
+   },
+   "raison": "même chose en HEAD (en-têtes seuls)",
+   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites)"
+  },
+  {
+   "scenarios": [
+    "branding"
+   ],
+   "requetes": [
+    "sous-titre par défaut",
+    "vide : retour au défaut",
+    "défaut après vidage",
+    "blancs seuls : défaut (rien à effacer)",
+    "NUL seul : défaut"
+   ],
+   "remplacements": [
+    {
+     "rust": "le serveur Ntrip de Centipède RTK",
+     "c": "",
+     "fois": 2
+    }
+   ],
+   "raison": "sous-titre du hub vide par défaut côté C (DEFAULT_TAGLINE \"\", src/routes_core.c) : plus de nom d'un réseau tiers ; le Rust rend « le serveur Ntrip de Centipède RTK » dans `default` (et dans `tagline` tant qu'aucun sous-titre n'est réglé). Tout le reste de la réponse est comparé tel quel",
+   "decision": "recette de l'interface Vigie du 17/12/2026 (travail/vigie-hub-recette-corrections, CHANGELOG : « sous-titre du hub vide par défaut »)"
+  },
+  {
+   "scenarios": [
+    "branding"
+   ],
+   "requetes": [
+    "forme liste",
+    "après la forme liste",
+    "champ inconnu ignoré",
+    "blancs autour",
+    "sous-titre réglé",
+    "caractères de contrôle retirés",
+    "80 caractères",
+    "81 dont un contrôle : 200",
+    "81 dont un blanc final : 200",
+    "emoji",
+    "guillemets et barre oblique inverse",
+    "relu",
+    "de nouveau réglé"
+   ],
+   "remplacements": [
+    {
+     "rust": "le serveur Ntrip de Centipède RTK",
+     "c": "",
+     "fois": 1
+    }
+   ],
+   "raison": "sous-titre du hub vide par défaut côté C (DEFAULT_TAGLINE \"\", src/routes_core.c) : plus de nom d'un réseau tiers ; le Rust rend « le serveur Ntrip de Centipède RTK » dans `default` (et dans `tagline` tant qu'aucun sous-titre n'est réglé). Tout le reste de la réponse est comparé tel quel",
+   "decision": "recette de l'interface Vigie du 17/12/2026 (travail/vigie-hub-recette-corrections, CHANGELOG : « sous-titre du hub vide par défaut »)"
+  },
+  {
+   "scenarios": [
+    "sante"
+   ],
+   "requetes": [
+    "#5"
+   ],
+   "remplacements": [
+    {
+     "rust": "Hub de RTK Community — le serveur Ntrip de Centipède RTK",
+     "c": "RTKC Hub",
+     "fois": 1
+    }
+   ],
+   "raison": "annonce publique du hub : `name` est le nom réglable du hub (réglage « hub:name », Système › Serveur), « RTKC Hub » par défaut, suivi du sous-titre s'il est réglé ; le sous-titre étant vide par défaut côté C, `name` vaut « RTKC Hub » seul, sans tiret pendant (src/routes_core.c, mh_h_core_well_known). Le Rust écrit « Hub de RTK Community — » et son sous-titre par défaut « le serveur Ntrip de Centipède RTK ». `service` et les autres champs restent ceux du Rust (sonde des Stations déjà installées, docs/renommage-rtkc.md § 1.6)",
+   "decision": "décision du propriétaire du 17/12/2026 (tout renommer en rtkc) ; sous-titre vide : recette de l'interface Vigie du 17/12/2026 (travail/vigie-hub-recette-corrections)"
+  },
+  {
+   "scenarios": [
+    "branding"
+   ],
+   "requetes": [
+    "découverte avec le sous-titre",
+    "découverte finale"
+   ],
+   "remplacements": [
+    {
+     "rust": "Hub de RTK Community — ",
+     "c": "RTKC Hub — ",
+     "fois": 1
+    }
+   ],
+   "raison": "annonce publique du hub avec un sous-titre réglé : `name` commence par le nom réglable du hub, « RTKC Hub » par défaut (src/routes_core.c, mh_h_core_well_known), au lieu de « Hub de RTK Community » chez le Rust ; le sous-titre et les autres champs sont comparés tels quels",
+   "decision": "décision du propriétaire du 17/12/2026 (tout renommer en rtkc)"
+  },
+  {
+   "scenarios": [
+    "socle"
+   ],
+   "requetes": [
+    "Host en .local",
+    "Host IPv6"
+   ],
+   "remplacements": [
+    {
+     "rust": "le serveur Ntrip de Centipède RTK",
+     "c": "",
+     "fois": 2
+    }
+   ],
+   "raison": "même écart que dans branding : sous-titre du hub vide par défaut côté C (DEFAULT_TAGLINE \"\", src/routes_core.c) ; le Rust rend « le serveur Ntrip de Centipède RTK » dans `default` et `tagline`. Tout le reste de la réponse est comparé tel quel",
+   "decision": "recette de l'interface Vigie du 17/12/2026 (travail/vigie-hub-recette-corrections, CHANGELOG : « sous-titre du hub vide par défaut »)"
+  }
+ ],
+ "sql_avant_c": [
+  {
+   "sql": "INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
+   "raison": "la règle « position déplacée » des bases (éteinte par défaut depuis le 18/12/2026) commande la rétrogradation et la quarantaine automatiques de la surveillance, que le hub Rust fait toujours selon les réglages de la surveillance ; elle est allumée dans la base du C avant son démarrage pour que le banc compare le même comportement qu'avant ce changement de défaut",
+   "decision": "règle du propriétaire « nouveautés désactivées par défaut » (18/12/2026) ; décision D7 du 16/12/2026 (migration 0164, src/watch_db.c)",
+   "commit": "da2e61ab1"
+  },
+  {
+   "sql": "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)",
+   "raison": "la règle « muette 30 min » des bases (PROPRE au hub C, éteinte par défaut depuis le 18/12/2026 ; la ligne est posée explicitement pour que le banc ne dépende pas du défaut) fait passer « dégradée » une base active silencieuse depuis 30 min, avec alertes, évènements et notifications que le Rust n'a pas ; elle est éteinte dans la base du C avant son démarrage pour que le banc compare ce que les deux hubs ont en commun (constaté à la réunion du 17/12/2026 : surveillance, surveillance_vbs, vbs_coupe, vbs_routes). La règle elle-même est essayée à part : tools/essai_bases_regles.py",
+   "decision": "décision D7 du propriétaire du 16/12/2026 (« coder le manque », règles automatiques des bases, page Vigie Bases › Modération ; migration 0164, src/poller.c regle_muette_etat)",
+   "commit": "da2e61ab1"
+  }
+ ]
+}

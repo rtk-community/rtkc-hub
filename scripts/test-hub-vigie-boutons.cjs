@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Boutons des pages Vigie reliés par systeme-commun.js (S.relier) : un clic sur un bouton doit
+// déclencher SA propre action, jamais celle d'un autre bouton, quel que soit l'état de la page (demande
+// en attente, casters publics, listes non vides, hub muet avec son bandeau « Réessayer »…).
+// Lancé par c/rtkc-hub/tools/essai_vigie_ui.py (groupe « boutons ») contre le vrai hub C sur une
+// base jetable (127.0.0.1 seulement). Toute écriture de la page (POST, PUT, PATCH, DELETE sous /api/)
+// est interceptée, notée (méthode, route, corps) et refusée sans atteindre le hub : l'état du hub ne
+// change pas d'un clic à l'autre, et aucune demande réelle n'est jamais enregistrée.
+// Pour chaque bouton visible de <main> : page rechargée, clic, puis relevé de ce qui s'est passé
+// (écriture interceptée, fenêtre ouverte et son titre) ; si une fenêtre s'ouvre, son bouton principal
+// (le dernier) est cliqué et l'écriture qu'il demande est relevée aussi. Le relevé est comparé à
+// l'action attendue pour le libellé du bouton (ATTENDU).
+// Usage : node scripts/test-hub-vigie-boutons.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE_ADMIN
+//         --jeton-agent JETON [--explorer 1] (relevé seul, sans comparaison)
+'use strict';
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
+const OPTIONS_NAVIGATEUR = process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox'] } : {};
+
+function args() {
+  const a = {};
+  const v = process.argv.slice(2);
+  for (let i = 0; i + 1 < v.length; i += 2) a[v[i].replace(/^--/, '')] = v[i + 1];
+  if (!a.hub || !a.mdp || !a['jeton-agent'] || new URL(a.hub).hostname !== '127.0.0.1') {
+    console.error('usage : node scripts/test-hub-vigie-boutons.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE --jeton-agent JETON');
+    process.exit(2);
+  }
+  return a;
+}
+
+const ECHECS = [];
+let n = 0;
+function ok(cond, quoi) {
+  n++;
+  if (cond) { console.log('ok    ' + quoi); } else { console.log('ÉCHEC ' + quoi); ECHECS.push(quoi); }
+}
+
+const PAGES = ['mises-a-jour.html', 'serveur.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'decipede.html', 'disques.html',
+  'dns-repartition.html', 'ressources.html', 'secours.html', 'systeme-donnees.html', 'textes-legaux.html'];
+
+// Action attendue pour chaque bouton : scripts/test-hub-vigie-boutons-attendu.cjs.
+const ATTENDU = require('./test-hub-vigie-boutons-attendu.cjs');
+
+(async () => {
+  const a = args();
+  const HUB = a.hub.replace(/\/$/, '');
+  const explorer = !!a.explorer;
+  const nav = await chromium.launch(OPTIONS_NAVIGATEUR);
+  const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'fr-FR', acceptDownloads: false });
+  let ecrits = [], intercepter = false, muet = false;
+  await ctx.route('**/*', async (r) => {
+    const u = new URL(r.request().url()), m = r.request().method();
+    if (u.hostname !== '127.0.0.1') { return r.abort(); }
+    if (intercepter && u.pathname.startsWith('/api/') && m !== 'GET' && m !== 'HEAD') {
+      let corps = null;
+      try { corps = r.request().postDataJSON(); } catch (e) { corps = r.request().postData(); }
+      ecrits.push({ m, chemin: u.pathname, corps });
+      return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'écriture interceptée par l\'essai', code: 'essai' }) });
+    }
+    // Hub muet : le frontal répond 503 sans corps du hub (comme pendant un redémarrage du hub).
+    if (muet && u.pathname.startsWith('/api/')) { return r.fulfill({ status: 503, body: '' }); }
+    return r.continue();
+  });
+  const p = await ctx.newPage();
+  // Horloge de la page pilotée par l'essai : la relecture périodique (et donc le passage en « hub muet »)
+  // n'arrive que quand l'essai avance l'horloge.
+  await p.clock.install();
+  const erreurs = [];
+  p.on('pageerror', (e) => erreurs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/409|503|Failed to load resource/.test(m.text())) erreurs.push(m.text()); });
+  p.on('dialog', (d) => d.dismiss());
+  async function api(methode, chemin, corps, entetes) {
+    return p.evaluate(async ({ methode, chemin, corps, entetes }) => {
+      const r = await fetch(chemin, { method: methode, credentials: 'same-origin', headers: Object.assign({ 'content-type': 'application/json' }, entetes || {}), body: corps ? JSON.stringify(corps) : undefined });
+      let j = null;
+      try { j = await r.json(); } catch (e) { j = null; }
+      return { s: r.status, j };
+    }, { methode, chemin, corps, entetes });
+  }
+
+  await p.goto(HUB + '/vigie/connexion.html', { waitUntil: 'networkidle' });
+  let r = await api('POST', '/api/v1/auth/login', { username: 'admin', password: a.mdp });
+  ok(r.s === 200, 'connexion de « admin » (' + r.s + ')');
+
+  // ---- états réalistes, posés par l'API du hub (aucune action réelle : rien ne lit ces demandes) ----
+  // Relevé de l'agent de la machine : paquets à mettre à jour, hub en retard, dernière action avec
+  // son compte rendu (boutons « Mettre à jour le système », « Installer… », « Voir le compte rendu »).
+  const releve = {
+    cpu_pct: 12.5, load_1: 0.4, temp_c: 48.2, mem_used_pct: 37, swap_used_pct: 1, disk_used_pct: 55, net_rx_bps: 12000, net_tx_bps: 34000, throttled: false,
+    data: { disks: [{ mount: '/', device: '/dev/sda1', fs: 'ext4', total_bytes: 500000000000, free_bytes: 225000000000, used_pct: 55 }],
+      ifaces: [{ name: 'eth0', state: 'up', rx_bytes: 1000, tx_bytes: 2000, rx_errors: 0, tx_errors: 0, rx_dropped: 0 }],
+      containers: [{ name: 'hub-essai-1', service: 'service-essai', image: 'image-essai', state: 'running', health: 'healthy', cpu_pct: 3.2, mem_bytes: 120000000, restarts: 0, image_version: null }],
+      uptime_s: 200000, clock: { synchronized: true, state: 'ok', maxerror_ms: 12, esterror_ms: 0.25, offset_ms: 0.1, reason: 'kernel_ntp_status' } },
+    inventory: { hostname: 'essai', os: 'Debian 12', kernel: '6.1', model: 'Machine d’essai', cpus: 4, mem_total_bytes: 8000000000, docker: '27.1', hub_version: '0.1.0', arch: 'aarch64' },
+    updates: { apt_count: 12, reboot_required: true, hub_rev: 'abc1234', hub_branch: 'main', hub_behind: 3 },
+    last_action: { action: 'upgrade', started_at: '2026-01-01T10:00:50Z', finished_at: '2026-01-01T10:02:30Z', ok: true, output: 'sortie-essai : 3 paquets mis à jour' }
+  };
+  const r0 = await fetch(HUB + '/api/v1/host/report', { method: 'POST', headers: { 'content-type': 'application/json', 'x-host-token': a['jeton-agent'] }, body: JSON.stringify(releve) });
+  ok(r0.status === 200 || r0.status === 204, 'relevé de la machine accepté : paquets à mettre à jour, hub en retard, dernière action (' + r0.status + ')');
+  // Caster public (fenêtre de ses bases, avec ses demandes) et accès DNS.
+  r = await api('POST', '/api/v1/public-casters', { domain: 'caster.essai.invalid', plain_port: 2101, tls_port: 443, contact_email: 'essai@essai.invalid' });
+  console.log('caster public : ' + r.s + ' ' + JSON.stringify(r.j));
+  // Compte de plus (listes de comptes non vides, boutons par ligne).
+  r = await api('POST', '/api/v1/users', { username: 'opessai', password: 'MotDePasseOperateurFactice-0001', role: 'operator' });
+  console.log('compte opessai : ' + r.s + ' ' + JSON.stringify(r.j));
+  r = await api('POST', '/api/v1/dns-credentials', { provider: 'cloudflare', zone: 'essai.invalid', credentials: { api_token: 'jeton-factice-essai' } });
+  console.log('accès DNS : ' + r.s + ' ' + JSON.stringify(r.j));
+
+  const V = () => p.locator('[data-lang]:not([hidden])');
+  async function ouvrir(page, enMuet) {
+    muet = false;
+    await p.goto(HUB + '/vigie/' + page, { waitUntil: 'networkidle' });
+    await V().locator('main h1').first().waitFor({ timeout: 15000 });
+    if (enMuet) {
+      // Hub muet après un premier chargement : relecture suivante en 503 → bandeau « Réessayer ».
+      muet = true;
+      // Plus long que la plus longue période de relecture des pages (textes légaux : 600 s).
+      await p.clock.runFor(601000);
+      await V().locator('main .offbar').waitFor({ timeout: 15000 });
+    }
+  }
+  async function boutons() {
+    return V().locator('main button:visible').evaluateAll((bs) => bs.map((b) => (b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim()));
+  }
+  async function relever(page, enMuet, i) {
+    await ouvrir(page, enMuet);
+    // Appairages : le code tapé par l'opérateur (sans lui, « Accepter » dit seulement de le taper).
+    for (const c of await V().locator('main [data-pa-code]').all()) { await c.fill('K7Q2-9XMP'); }
+    const avant = await V().locator('main .msg').allTextContents();
+    ecrits = [];
+    intercepter = true;
+    const b = V().locator('main button:visible').nth(i);
+    const nom = ((await b.getAttribute('aria-label')) || (await b.textContent()) || '').replace(/\s+/g, ' ').trim();
+    await b.click({ timeout: 5000 }).catch(() => null);
+    await p.clock.runFor(200);
+    await p.waitForTimeout(400);
+    const msg = (await V().locator('main .msg').allTextContents()).filter((t) => !avant.includes(t)).join(' | ').replace(/\s+/g, ' ').trim();
+    const res = { nom, ecrits: ecrits.slice(), dlg: null, ecritsDlg: [], msg, h2: ((await V().locator('main section h2').first().textContent().catch(() => '')) || '').trim() };
+    const d = p.locator('.voile .dlg');
+    if (await d.count()) {
+      res.dlg = ((await d.locator('h2').first().textContent()) || '').trim();
+      ecrits = [];
+      const pied = d.locator('.pied button');
+      const nb = await pied.count();
+      if (nb > 1) { await pied.nth(nb - 1).click({ timeout: 3000 }).catch(() => null); await p.waitForTimeout(400); }
+      res.ecritsDlg = ecrits.slice();
+    }
+    intercepter = false;
+    return res;
+  }
+  const decrire = (e) => e.m + ' ' + e.chemin + (e.corps && typeof e.corps === 'object' && e.corps.action ? ' {action:' + e.corps.action + '}' : '');
+
+  async function passer(page, etat, enMuet) {
+    let noms;
+    try { await ouvrir(page, enMuet); noms = await boutons(); } catch (e) { ok(false, page + ' (' + etat + ') : page chargée (' + e.message + ')'); return; }
+    ok(await V().locator('[data-vr], [data-sw]').count() === 0, page + ' (' + etat + ') : aucune marque de liaison laissée dans la page (balisage des maquettes)');
+    console.log('\n== ' + page + ' (' + etat + ') : ' + noms.length + ' boutons : ' + JSON.stringify(noms));
+    for (let i = 0; i < noms.length; i++) {
+      const res = await relever(page, enMuet, i);
+      const vu = [res.dlg !== null ? 'fenêtre « ' + res.dlg + ' »' + (res.ecritsDlg.length ? ' → ' + res.ecritsDlg.map(decrire).join(', ') : '') : '',
+        res.ecrits.map(decrire).join(', '), res.msg ? 'message « ' + res.msg + ' »' : ''].filter(Boolean).join(' ; ') || 'rien';
+      if (explorer) { console.log('  [' + i + '] « ' + res.nom + ' » → ' + vu + ' [h2 ' + res.h2 + ']'); continue; }
+      // Le bandeau « hub muet » a son propre bouton (relire), sans action de la page.
+      // Libellés répétés (« Enregistrer », « Accepter »…) : « libellé#rang » (1, 2…), dans l'ordre de la page.
+      const rang = noms.slice(0, i).filter((x) => x === res.nom).length + 1;
+      const A = ATTENDU[page] || {};
+      let att = res.nom === 'Réessayer' && enMuet ? { rien: true } : A[res.nom + '#' + rang] || A[res.nom];
+      if (att && enMuet && att.muet) { att = att.muet; }
+      if (!att) { ok(false, page + ' (' + etat + ') : « ' + res.nom + ' » a une action attendue connue (vu : ' + vu + ')'); continue; }
+      const tous = res.ecrits.concat(res.ecritsDlg);
+      let bon = true;
+      if (att.dlg) { bon = res.dlg !== null && att.dlg.test(res.dlg); } else { bon = res.dlg === null; }
+      if (att.req) { bon = bon && tous.length > 0 && tous.every((e) => att.req.test(e.m + ' ' + e.chemin) && (!att.corps || att.corps(e.corps))); } else { bon = bon && tous.length === 0; }
+      if (att.msg) { bon = bon && att.msg.test(res.msg); } else if (att.rien) { bon = bon && !res.msg; }
+      if (att.h2) { bon = bon && att.h2.test(res.h2); }
+      ok(bon, page + ' (' + etat + ') : « ' + res.nom + ' » → ' + vu);
+    }
+  }
+  for (const page of PAGES) {
+    await passer(page, 'normal', false);
+    await passer(page, 'hub muet', true);
+  }
+  // Demande en attente à l'agent de la machine (bouton « Annuler la demande ») : posée par l'API, jamais lue
+  // par un agent ici.
+  muet = false;
+  r = await api('POST', '/api/v1/host/request', { action: 'prune' });
+  ok(r.s === 200, 'demande en attente posée (nettoyage, ' + r.s + ')');
+  for (const page of ['mises-a-jour.html', 'serveur.html']) {
+    await passer(page, 'demande en attente', false);
+    await passer(page, 'demande en attente, hub muet', true);
+  }
+  muet = false;
+  r = await api('DELETE', '/api/v1/host/request');
+  ok(r.s === 200, 'demande en attente retirée (' + r.s + ')');
+
+  // La confirmation d'une installation s'ouvre sur « Annuler » : Entrée, Espace ou un double clic juste
+  // après le clic n'envoient rien ; la question dit ce qui va se passer.
+  for (const page of ['mises-a-jour.html', 'serveur.html']) {
+    for (const touche of ['Enter', ' ', 'dblclick']) {
+      await ouvrir(page, false);
+      ecrits = []; intercepter = true;
+      const b = V().locator('main button:visible', { hasText: 'Mettre à jour le système' }).first();
+      let titre = null;
+      if (touche === 'dblclick') { await b.dblclick(); } else {
+        await b.click();
+        titre = ((await p.locator('.voile .dlg h2').first().textContent().catch(() => '')) || '');
+        ok(await p.locator('.voile .dlg .pied button', { hasText: 'Annuler' }).evaluate((x) => x === document.activeElement).catch(() => false),
+          page + ' : la confirmation s\'ouvre sur « Annuler »');
+        await p.keyboard.press(touche);
+      }
+      await p.waitForTimeout(400);
+      intercepter = false;
+      ok(ecrits.length === 0, page + ' : « Mettre à jour le système » puis ' + (touche === 'dblclick' ? 'double clic' : touche === ' ' ? 'Espace' : 'Entrée') +
+        ' n\'envoie rien (' + ecrits.map(decrire).join(', ') + ')');
+      if (titre !== null) { ok(titre === 'Installer les mises à jour du système maintenant ?', page + ' : question de confirmation explicite (« ' + titre + ' »)'); }
+    }
+  }
+
+  muet = false;
+  // Interrupteurs de Système › Données : un clic ne change que lui, et rien ne s'enregistre sans « Enregistrer ».
+  await ouvrir('systeme-donnees.html', false);
+  const sw = V().locator('main [role="switch"]');
+  const nsw = await sw.count();
+  ok(nsw > 0, 'données : ' + nsw + ' interrupteurs');
+  const etats = () => sw.evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') + '=' + e.getAttribute('aria-checked')));
+  for (let i = 0; i < nsw; i++) {
+    await ouvrir('systeme-donnees.html', false);
+    ecrits = []; intercepter = true;
+    const e0 = await etats();
+    await sw.nth(i).click();
+    await p.clock.runFor(200);
+    await p.waitForTimeout(200);
+    const e1 = await etats();
+    const changes = e0.map((v, k) => (v.split('=').pop() !== e1[k].split('=').pop() ? k : -1)).filter((k) => k >= 0);
+    intercepter = false;
+    ok(changes.length === 1 && changes[0] === i && ecrits.length === 0,
+      'données : clic sur l\'interrupteur ' + i + ' (' + e0[i] + ') : lui seul change (' + changes.join(',') + '), rien d\'enregistré (' + ecrits.map(decrire).join(', ') + ')');
+  }
+  ok(erreurs.length === 0, 'aucune erreur de script (' + erreurs.slice(0, 5).join(' | ') + ')');
+  await nav.close();
+  console.log('\n' + n + ' vérifications, ' + ECHECS.length + ' échec(s)');
+  process.exit(ECHECS.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

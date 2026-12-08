@@ -1,0 +1,25 @@
+{
+ "description": "hubctl sans caster (port fermé) : caster-sync échoue au rechargement après avoir écrit les fichiers ; check signale l'erreur du caster.",
+ "routes": [],
+ "requetes": [
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, source_user, source_password) VALUES ('P1', 'local', 'active', 'Base un', 'FRA', 'R', 45.1, 4.2, 'P1', 'mdp-p1'), ('P2', 'local', 'active', 'Base deux', 'FRA', 'R', 45.2, 4.3, 'P2', 'mdp-p2');"
+  },
+  {
+   "commande": [
+    "caster-sync"
+   ],
+   "code": 1,
+   "nom": "caster-sync : caster injoignable (fichiers écrits, rechargement refusé)",
+   "stderr_premiere_ligne": true,
+   "_stderr_premiere_ligne": "Écart connu (docs/hub-c/suivi.md) : le Rust écrit aussi la chaîne des causes de reqwest (« Caused by: client error (Connect) / tcp connect error / Connection refused (os error 111) ») ; mh-hubctl n'écrit que la première ligne, identique. Code de sortie, stdout, fichiers du caster et base comparés en entier."
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 0,
+   "nom": "check : caster injoignable"
+  }
+ ]
+}

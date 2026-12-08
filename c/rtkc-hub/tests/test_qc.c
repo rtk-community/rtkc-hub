@@ -1,0 +1,168 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * Essais du contrôle qualité (src/qc.c) : les deux essais de crates/hub/src/qc.rs repris
+ * (fenetre_complete_et_score, banc_meme_antenne), plus le texte JSON d'une fenêtre. La
+ * comparaison au bit près avec le Rust est faite par tools/compare_qc.py (oracle-qc).
+ */
+#include <jansson.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "json.h"
+#include "qc.h"
+
+#include "gnss_codec/gc_bits.h"
+#include "gnss_codec/gc_time.h"
+
+#include "mh_common.h"
+
+static int checks, failures;
+
+#define CHECK(c)                                                                         \
+	do {                                                                             \
+		checks++;                                                                \
+		if (!(c)) {                                                              \
+			failures++;                                                      \
+			fprintf(stderr, "ÉCHEC %s:%d : %s\n", __FILE__, __LINE__, #c); \
+		}                                                                        \
+	} while (0)
+
+static void put_frame(mh_buf *s, const uint8_t *p, size_t n)
+{
+	uint8_t f[GC_MAX_FRAME];
+	size_t fl;
+	CHECK(gc_encode_frame(p, n, f, sizeof f, &fl) == GC_OK);
+	mh_buf_put(s, f, fl);
+}
+
+/* msm() des essais Rust : en-tête MSM, satellites et signaux, masque de cellules plein. */
+static void msm(mh_buf *s, uint16_t type, uint32_t epoch, const uint8_t *sats, size_t ns, const uint8_t *sigs,
+		size_t ng)
+{
+	uint8_t b[64];
+	gc_bitwriter w;
+	gc_bw_init(&w, b, sizeof b);
+	gc_bw_u(&w, type, 12);
+	gc_bw_u(&w, 1, 12);
+	gc_bw_u(&w, epoch, 30);
+	gc_bw_u(&w, 0, 1 + 3 + 7 + 2 + 2 + 1 + 3);
+	uint64_t sm = 0, gm = 0;
+	for (size_t i = 0; i < ns; i++)
+		sm |= 1ull << (64 - sats[i]);
+	for (size_t i = 0; i < ng; i++)
+		gm |= 1ull << (32 - sigs[i]);
+	gc_bw_u(&w, sm, 64);
+	gc_bw_u(&w, gm, 32);
+	size_t n = ns * ng;
+	gc_bw_u(&w, (1ull << n) - 1, n);
+	CHECK(!w.overflow);
+	put_frame(s, b, gc_bw_len_bytes(&w));
+}
+
+static void fenetre_complete_et_score(void)
+{
+	int64_t now = 1793437200000;
+	uint32_t tow = (uint32_t)gc_gps_tow_ms(now);
+	gc_station_position refp = {.msg_type = 1006, .station_id = 1, .gps = true, .galileo = true, .x = 4627851.7652,
+				    .y = 119640.0711, .z = 4372993.5263, .has_antenna_height = true};
+	gc_ecef ref = {refp.x, refp.y, refp.z + 0.01};
+	static mh_qc_analyzer a;
+	mh_qc_init(&a, "STN", &ref);
+	mh_buf s;
+	mh_buf_init(&s, 0);
+	uint8_t p[256];
+	size_t pl;
+	CHECK(gc_encode_1005(&refp, p, sizeof p, &pl) == GC_OK);
+	put_frame(&s, p, pl);
+	gc_receiver_info ri = {0};
+	gc_rtcm_str_set(&ri.receiver, "SEPT MOSAIC-X5", 14);
+	CHECK(gc_encode_1033(&ri, p, sizeof p, &pl) == GC_OK);
+	put_frame(&s, p, pl);
+	put_frame(&s, (const uint8_t[]){0x3F, 0xE0, 0x00}, 3); /* 1022 : ignoré */
+	put_frame(&s, (const uint8_t[]){0x41, 0x60, 0x00}, 3); /* 1046 éphémérides Galileo */
+	msm(&s, 1077, tow - 400, (const uint8_t[]){1, 3, 7, 8, 11, 14, 17, 19, 22, 30}, 10, (const uint8_t[]){2, 16, 22}, 3);
+	msm(&s, 1097, tow - 600, (const uint8_t[]){2, 4, 5, 9, 11, 12, 24, 26, 31, 33, 34, 36, 3, 7}, 14,
+	    (const uint8_t[]){2, 14, 22}, 3);
+	CHECK(mh_qc_push(&a, (const uint8_t *)s.data, s.len, now) == 6);
+	mh_qc_window w;
+	CHECK(mh_qc_close_window(&a, 10, now, &w) == 0);
+	CHECK(w.frames == 6);
+	mh_buf_putc(&w.sats, 0);
+	mh_buf_putc(&w.bands, 0);
+	CHECK(!strcmp(w.sats.data, "{\"E\":14,\"G\":10}"));
+	CHECK(strstr(w.bands.data, "\"E\":[\"E1\",\"E5a\",\"E5b\"]") != nullptr);
+	CHECK(w.has_latency && fabs(w.latency_ms_avg - 500.0) < 1.0);
+	CHECK(w.has_1005 && w.has_1033 && w.has_eph);
+	CHECK(w.has_pos_dev && fabs(w.pos_dev_m - 0.01) < 1e-3);
+	/* 30 + 15 + 20 (sans GLONASS, 1230 non exigé) + 15 + 10 + 10 = 100 */
+	CHECK(w.score == 100);
+	/* Octets par type (propre au hub C, collecte « rtcm ») : trames entières, mêmes types que
+	 * msg_counts, somme = octets reçus ; absents du JSON de la fenêtre comparé au Rust. */
+	{
+		json_error_t je;
+		json_t *ob = json_loadb(w.msg_bytes.data, w.msg_bytes.len, 0, &je);
+		json_t *oc = json_loadb(w.msg_counts.data, w.msg_counts.len, 0, &je);
+		CHECK(json_is_object(ob) && json_is_object(oc) && json_object_size(ob) == json_object_size(oc));
+		json_int_t tot = 0;
+		const char *k;
+		json_t *x;
+		json_object_foreach(ob, k, x)
+		{
+			CHECK(json_object_get(oc, k) != nullptr);
+			tot += json_integer_value(x);
+		}
+		CHECK(tot == (json_int_t)s.len && (uint64_t)tot == w.bytes);
+		CHECK(json_integer_value(json_object_get(ob, "1022")) == 9 && json_integer_value(json_object_get(ob, "1046")) == 9);
+		json_decref(ob);
+		json_decref(oc);
+		mh_buf_putc(&w.json, 0);
+		CHECK(strstr(w.json.data, "msg_bytes") == nullptr);
+	}
+	mh_qc_window_free(&w);
+	/* Fenêtre suivante sans données : disponibilité perdue, compteurs remis à zéro. */
+	CHECK(mh_qc_close_window(&a, 10, now + 10000, &w) == 0);
+	CHECK(w.frames == 0 && w.score <= 70);
+	CHECK(w.msg_bytes.len == 2 && !memcmp(w.msg_bytes.data, "{}", 2));
+	mh_buf_putc(&w.json, 0);
+	CHECK(!strncmp(w.json.data, "{\"mountpoint\":\"STN\",\"window_s\":10,\"bytes\":0,\"frames\":0,", 54));
+	mh_qc_window_free(&w);
+	mh_buf_free(&s);
+	mh_qc_free(&a);
+}
+
+static void banc_meme_antenne(void)
+{
+	gc_station_position p[3];
+	double dz[3] = {0.0, 0.0, 0.08};
+	for (int i = 0; i < 3; i++)
+		p[i] = (gc_station_position){.msg_type = 1005, .station_id = 1, .gps = true, .glonass = true, .galileo = true,
+					    .x = 4627851.0, .y = 119640.0, .z = 4372993.0 + dz[i]};
+	mh_bench_input m[4] = {{"STN", 95, 30, &p[0], nullptr, 0},
+			       {"STN2", 90, 28, &p[1], nullptr, 0},
+			       {"STN3", 80, 25, &p[2], nullptr, 0},
+			       {"STN4", -1, 0, nullptr, nullptr, 0}};
+	double e[4], n[4], u[4];
+	bool h[4];
+	mh_buf out;
+	mh_buf_init(&out, 0);
+	mh_qc_compare_bench(m, 4, &out, e, n, u, h);
+	/* Écart de 8 cm en Z ECEF, moyenne à 2,7 cm : STN3 est à 5,3 cm du centre du banc. */
+	double d = sqrt(e[2] * e[2] + n[2] * n[2] + u[2] * u[2]);
+	CHECK(fabs(d - 0.0533) < 1e-3);
+	CHECK(u[0] < 0.0);
+	CHECK(!h[3]);
+	mh_buf_putc(&out, 0);
+	CHECK(strstr(out.data, "{\"mountpoint\":\"STN4\",\"score\":null,\"sats\":0,\"east_m\":null,\"north_m\":null,\"up_m\":null,"
+			       "\"antenna_height_m\":null,\"receiver\":null}") != nullptr);
+	mh_buf_free(&out);
+}
+
+int main(void)
+{
+	fenetre_complete_et_score();
+	banc_meme_antenne();
+	printf("test_qc : %d vérifications, %d échecs\n", checks, failures);
+	return failures ? 1 : 0;
+}

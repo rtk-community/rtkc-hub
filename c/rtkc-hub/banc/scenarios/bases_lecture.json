@@ -1,0 +1,510 @@
+{
+ "description": "Lecture des bases et des bancs (api/bases.rs : list, get_one, list_benches, get_bench ; api/core.rs : overview) : filtres et extracteur Query d'axum, droits du propriétaire, réels et textes rendus par PostgreSQL.",
+ "routes": [
+  "GET /api/v1/bases",
+  "GET /api/v1/bases/{mp}",
+  "GET /api/v1/benches",
+  "GET /api/v1/benches/{name}",
+  "GET /api/v1/overview"
+ ],
+ "json_masques": [
+  "created_at",
+  "updated_at",
+  "at",
+  "started_at",
+  "last_frame_at",
+  "source_since"
+ ],
+ "tables_ignorees": [
+  "sessions"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "propriétaire",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "liste vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/overview",
+   "nom": "vue d'ensemble vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/benches",
+   "nom": "bancs : aucun",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "sql": "INSERT INTO benches (name, description) VALUES ('banc-a', 'Banc A'), ('banc-vide', '');\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, ref_x, ref_y, ref_z, health_score, qc_enabled, bench, owner_id, str_line, receiver, arp_height_m) VALUES\n ('LYON1', 'local', 'active', 'Lyon centre', 'FRA', 'RES', 45.7578137, 4.8320114, 4421234.5678, 359123.25, 4581234.125, 87.50, true, 'banc-a', (SELECT id FROM users WHERE username = 'proprio'), NULL, '{\"model\": \"UM980\"}', 1.5),\n ('PARIS2', 'local', 'validation', 'Paris « nord »', 'FRA', '', 48.8566, 2.3522000000000003, NULL, NULL, NULL, NULL, false, NULL, NULL, 'STR;PARIS2;x', NULL, NULL),\n ('PROX3', 'proxy', 'degraded', 'Proxy trois', 'BEL', 'N', -0.0, 1e-7, 1.7976931348623157e308, 5e-324, 0.1, 100, true, 'banc-a', NULL, NULL, NULL, 0.0),\n ('REM4', 'remote', 'archived', 'Distante', 'DEU', '', 50.1, 8.6, NULL, NULL, NULL, 12.345, false, NULL, NULL, NULL, NULL, NULL),\n ('QUAR5', 'local', 'quarantine', 'Quarantaine \\ \"x\"', 'ITA', '', 43.1, 12.3, NULL, NULL, NULL, 0, true, NULL, (SELECT id FROM users WHERE username = 'proprio'), NULL, NULL, NULL);\nINSERT INTO settings (key, value) VALUES ('bench:banc-a', '{\"ok\": true, \"ecart_m\": 0.012}'::jsonb);\nINSERT INTO sessions (caster_id, kind, mountpoint, started_at, last_seen_at) VALUES (1, 'client', 'LYON1', now(), now()), (2, 'client', 'LYON1', now(), now()), (3, 'source', 'LYON1', now(), now());\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES ('LYON1', now(), 60, 1024, 10, 0, 5, '{\"1077\": 5, \"1005\": 1}'::jsonb, '{\"G\": 9}'::jsonb, '{\"L1\": true}'::jsonb, true, false, false, true, 92.25);\nINSERT INTO alerts (key, level, source, mountpoint, message) VALUES ('base:LYON1:x', 'warning', 'base', 'LYON1', 'alerte');\nINSERT INTO traffic (minute, mountpoint, rx_bytes, tx_bytes) VALUES (date_trunc('minute', now()), 'LYON1', 1000, 2000);"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion propriétaire",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "liste complète",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?origin=local",
+   "nom": "filtre origine",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?state=active&qc=true",
+   "nom": "filtre état et QC",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?q=lyon",
+   "nom": "recherche",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?q=%C2%AB+nord",
+   "nom": "recherche Unicode, « + »",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?q=%ZZ%&bench=",
+   "nom": "pourcent invalide, banc vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?q=%FF%C3",
+   "nom": "UTF-8 invalide (remplacé)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?bench=banc-a&limit=1&offset=1",
+   "nom": "banc, limite, décalage",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=0&offset=-5",
+   "nom": "limites ramenées",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=99999999",
+   "nom": "limite plafonnée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?inconnu=1&&&x",
+   "nom": "champs inconnus",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?qc=oui",
+   "nom": "booléen invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?qc=",
+   "nom": "booléen vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=abc",
+   "nom": "entier invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=",
+   "nom": "entier vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=99999999999999999999",
+   "nom": "entier trop grand",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?offset=-99999999999999999999",
+   "nom": "entier trop petit",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=+5",
+   "nom": "entier avec « + » (espace une fois décodé)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=%2B5",
+   "nom": "entier avec %2B",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=-",
+   "nom": "entier : signe seul",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?origin=a&origin=b",
+   "nom": "champ en double",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?q=a%00b",
+   "nom": "octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases?limit=x",
+   "nom": "requête invalide sans compte",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "liste du propriétaire (ses bases)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "liste du lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1",
+   "nom": "fiche complète",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PROX3",
+   "nom": "fiche : réels extrêmes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/QUAR5",
+   "nom": "fiche : texte échappé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNUE",
+   "nom": "fiche inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1",
+   "nom": "fiche : propriétaire",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2",
+   "nom": "fiche : propriétaire d'une autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNUE",
+   "nom": "fiche inconnue : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1",
+   "nom": "fiche : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF",
+   "nom": "nom en UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%C3%A9",
+   "nom": "nom Unicode",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/benches",
+   "nom": "bancs",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/benches",
+   "nom": "bancs : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/benches/banc-a",
+   "nom": "banc A",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/benches/banc-vide",
+   "nom": "banc vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/benches/aucun",
+   "nom": "banc inconnu",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/benches/banc-a",
+   "nom": "banc : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/overview",
+   "nom": "vue d'ensemble",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/overview",
+   "nom": "vue d'ensemble : propriétaire",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/overview",
+   "nom": "vue d'ensemble sans compte",
+   "statut": 401
+  }
+ ]
+}

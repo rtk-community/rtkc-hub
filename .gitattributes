@@ -1,0 +1,52 @@
+# Fins de ligne Unix (LF) pour tout ce qui est lu ou exécuté dans les images Docker ou sur
+# Linux (Raspberry Pi, VPS). Sans ces règles, Git pour Windows (core.autocrlf=true par défaut)
+# extrait ces fichiers en CRLF : « /bin/sh\r » introuvable, « set -eu\r » refusé, empreintes des
+# migrations sqlx différentes de celles déjà appliquées, .env lu avec des « \r » dans les valeurs.
+
+# Scripts et migrations
+*.sh            text eol=lf
+*.py            text eol=lf
+*.sql           text eol=lf
+
+# Images Docker et construction
+Dockerfile      text eol=lf
+Dockerfile.*    text eol=lf
+*.Dockerfile    text eol=lf
+Makefile        text eol=lf
+
+# Configuration montée ou copiée dans les conteneurs
+*.yaml          text eol=lf
+*.yml           text eol=lf
+*.conf          text eol=lf
+*.template      text eol=lf
+*.service       text eol=lf
+*.auth          text eol=lf
+*.header        text eol=lf
+.env.example    text eol=lf
+deploy/caster/blocklist                 text eol=lf
+deploy/rtkbase-54/essais/fake-*         text eol=lf
+
+# Graines du fuzzing du hub C : requêtes HTTP et réponses NTRIP en CRLF voulu, octets tels quels.
+c/rtkc-hub/fuzz/seeds/** -text
+
+# Bibliothèques embarquées telles que publiées (empreintes vérifiées par la page et par les essais) :
+# aucune conversion de fin de ligne.
+crates/hub/static/vendor/** -text
+
+# Fonds de carte de l'écran VBS : empreintes vérifiées par la page (geo/index.json), octets tels quels.
+crates/hub/static/geo/** -text
+
+# Copie épinglée du caster C23 (caster/) : octets tels quels, sans aucune conversion de fin
+# de ligne, pour rester identique au commit nommé par caster/EXPORT (contrôle d'empreintes).
+caster/** -text -eol
+
+# Statistiques de langages de GitHub (Linguist), copie publiée seulement (demande du propriétaire du 14/12/2026) :
+# les oracles d'essai Rust et la copie de la Station (crates/station*, gardée pour les essais de
+# liaison Station-hub, dépôt propre : rtkc-station) ne sont jamais livrés par le hub ; ils restent
+# dans le dépôt, lus et essayés comme avant. Le hub Rust (crates/hub…), encore en service, compte.
+crates/station-core/**          linguist-vendored
+crates/station/**               linguist-vendored
+c_port/oracle*/**               linguist-vendored
+c/rtkc-hub/oracle*/**      linguist-vendored
+c/rtkc-net/oracle/**       linguist-vendored
+c/rtkc-hub/tools/debug_str/** linguist-vendored

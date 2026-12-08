@@ -1,0 +1,1735 @@
+{
+ "page": "ssr.html",
+ "maquette": "ssr.html",
+ "telephone": "telephone-ssr.html",
+ "api": {
+  "/api/v1/me": {
+   "id": 1,
+   "username": "Camille",
+   "role": "admin",
+   "auth": "on"
+  },
+  "/api/v1/branding/name": {
+   "name": "RTKC Hub",
+   "default": "RTKC Hub"
+  },
+  "/api/v1/branding": {
+   "tagline": "Réseau Bocage",
+   "default": "le serveur Ntrip de Centipède RTK"
+  },
+  "/api/v1/overview?unacked=true": {
+   "bases": {
+    "own": 148
+   },
+   "bases_by_state": {
+    "active": 139,
+    "pending": 9
+   },
+   "alerts_open": {
+    "warning": 3
+   },
+   "sessions_open": {
+    "client": 412,
+    "source": 139
+   },
+   "traffic_24h": {
+    "tx_bytes": 267840000000
+   },
+   "alerts_unacked": {
+    "warning": 3
+   }
+  },
+  "/api/v1/vbs": {
+   "bases": {
+    "families": {},
+    "included": 0,
+    "live": 0,
+    "total": 0,
+    "trusted": 0
+   },
+   "coverage": {
+    "by_rule": {},
+    "computed_at": null,
+    "served": 0,
+    "tiles": 0
+   },
+   "decide_available": true,
+   "enabled": true,
+   "files": {
+    "base_cache": {
+     "present": false
+    },
+    "coordinates": {
+     "present": false
+    },
+    "dir": "/etc/vbs"
+   },
+   "frame": "ETRF2000",
+   "live_after_s": 180,
+   "mountpoint": "VBS",
+   "probes": {
+    "enabled": 0,
+    "served": 0,
+    "synthesised": 0,
+    "total": 0
+   },
+   "sessions": {
+    "rovers_on_mountpoint": 86,
+    "rovers_vbs": 74,
+    "upstreams": 0,
+    "vbsd_feed_mounts": [],
+    "vbsd_feeds": 0,
+    "vbsd_seen": null
+   },
+   "tiles": "hex"
+  },
+  "/api/v1/ssr": {
+   "config": {
+    "id": 1,
+    "output_mountpoint": "SSRA00RTK0",
+    "enabled": true,
+    "update_interval_s": 5,
+    "max_clock_dev_m": 0.3,
+    "max_orbit_dev_m": 0.5,
+    "min_providers": 1,
+    "phase_bias_from": null,
+    "provider_id": 0,
+    "solution_id": 0,
+    "ppp_mountpoint": null,
+    "eph_enabled": false,
+    "eph_mountpoint": "EPH0",
+    "ginan_enabled": true,
+    "ginan_mountpoint": "GINAN0",
+    "ginan_orbit_mountpoint": "",
+    "updated_at": "2026-12-03T09:29:00Z"
+   },
+   "sources": [
+    {
+     "id": 1,
+     "name": "Fournisseur A (IGS)",
+     "kind": "ssr",
+     "host": "ssr-a.example",
+     "port": 443,
+     "mountpoint": "SSRA00IGS1",
+     "auth_env": "",
+     "username": "hub",
+     "weight": 1,
+     "enabled": true,
+     "failover_group": "1",
+     "priority": 1,
+     "tls": true,
+     "auth_present": null,
+     "has_password": true,
+     "state": {
+      "status": "up",
+      "detail": null,
+      "since": "2026-12-05T13:29:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 3,
+      "age_clock_s": 2,
+      "provider_id": 11,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [],
+     "notes": ""
+    },
+    {
+     "id": 2,
+     "name": "Fournisseur B (CNES)",
+     "kind": "ssr",
+     "host": "ssr-b.example",
+     "port": 443,
+     "mountpoint": "SSRA00CNE1",
+     "auth_env": "",
+     "username": "hub",
+     "weight": 1,
+     "enabled": true,
+     "failover_group": "1",
+     "priority": 2,
+     "tls": true,
+     "auth_present": null,
+     "has_password": true,
+     "state": {
+      "status": "up",
+      "detail": null,
+      "since": "2026-12-05T13:29:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 3,
+      "age_clock_s": 2,
+      "provider_id": 12,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [
+      {
+       "day": "2026-12-06",
+       "samples": 560,
+       "ok_samples": 540,
+       "rms_mean": [
+        0.015,
+        0.024,
+        0.019,
+        0.011
+       ],
+       "rms_max": [
+        0.015,
+        0.024,
+        0.019,
+        0.011
+       ]
+      }
+     ],
+     "notes": ""
+    },
+    {
+     "id": 3,
+     "name": "Fournisseur C",
+     "kind": "ssr",
+     "host": "ssr-c.example",
+     "port": 2101,
+     "mountpoint": "SSRC00XYZ0",
+     "auth_env": "",
+     "username": "hub",
+     "weight": 1,
+     "enabled": true,
+     "failover_group": "2",
+     "priority": 1,
+     "tls": false,
+     "auth_present": null,
+     "has_password": true,
+     "state": {
+      "status": "silent",
+      "detail": "aucune correction depuis 41 s",
+      "since": "2026-12-05T13:29:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 41,
+      "age_clock_s": 41,
+      "provider_id": 13,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [],
+     "notes": ""
+    },
+    {
+     "id": 4,
+     "name": "Ginan (régional)",
+     "kind": "ssr",
+     "host": null,
+     "port": null,
+     "mountpoint": "GINAN0",
+     "auth_env": "",
+     "username": "",
+     "weight": 0,
+     "enabled": true,
+     "failover_group": "",
+     "priority": 1,
+     "tls": false,
+     "auth_present": null,
+     "has_password": false,
+     "state": {
+      "status": "up",
+      "detail": null,
+      "since": "2026-12-05T13:29:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 3,
+      "age_clock_s": 2,
+      "provider_id": 14,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [
+      {
+       "day": "2026-12-06",
+       "samples": 200,
+       "ok_samples": 195,
+       "rms_mean": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ],
+       "rms_max": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ]
+      },
+      {
+       "day": "2026-12-05",
+       "samples": 1400,
+       "ok_samples": 1390,
+       "rms_mean": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ],
+       "rms_max": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ]
+      },
+      {
+       "day": "2026-12-04",
+       "samples": 1400,
+       "ok_samples": 1380,
+       "rms_mean": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ],
+       "rms_max": [
+        0.02,
+        0.045,
+        0.03,
+        0.028
+       ]
+      },
+      {
+       "day": "2026-12-03",
+       "samples": 100,
+       "ok_samples": 90,
+       "rms_mean": [
+        0.02,
+        0.05,
+        0.03,
+        0.03
+       ],
+       "rms_max": [
+        0.02,
+        0.05,
+        0.03,
+        0.03
+       ]
+      },
+      {
+       "day": "2026-12-02",
+       "samples": 1400,
+       "ok_samples": 600,
+       "rms_mean": [
+        0.06,
+        0.12,
+        0.08,
+        0.07
+       ],
+       "rms_max": [
+        0.06,
+        0.12,
+        0.08,
+        0.07
+       ]
+      },
+      {
+       "day": "2026-12-01",
+       "samples": 1400,
+       "ok_samples": 500,
+       "rms_mean": [
+        0.06,
+        0.12,
+        0.08,
+        0.07
+       ],
+       "rms_max": [
+        0.06,
+        0.12,
+        0.08,
+        0.07
+       ]
+      }
+     ],
+     "notes": ""
+    },
+    {
+     "id": 5,
+     "name": "Fournisseur D",
+     "kind": "ssr",
+     "host": "ssr-d.example",
+     "port": 443,
+     "mountpoint": "SSRD00ABC0",
+     "auth_env": "",
+     "username": "hub",
+     "weight": 0,
+     "enabled": true,
+     "failover_group": "2",
+     "priority": 2,
+     "tls": true,
+     "auth_present": null,
+     "has_password": true,
+     "state": {
+      "status": "reserved",
+      "detail": "compte réservé à une autre machine (SSR_RESERVED_ACCOUNTS) : aucune connexion",
+      "since": "2026-12-06T08:12:00Z",
+      "updated_at": "2026-12-06T09:28:55Z",
+      "last_rx_at": "2026-12-06T09:28:58Z",
+      "messages": 120000,
+      "bytes": 48000000,
+      "n_sats": 52,
+      "n_orbit": 52,
+      "n_clock": 52,
+      "n_code_bias": 52,
+      "n_phase_bias": 40,
+      "n_eph": 0,
+      "age_orbit_s": 3,
+      "age_clock_s": 2,
+      "provider_id": 15,
+      "solution_id": 0,
+      "active": true,
+      "rms": [
+       0.012,
+       0.02,
+       0.016,
+       0.009
+      ],
+      "n_used": 48,
+      "n_rejected": 1
+     },
+     "daily": [],
+     "notes": ""
+    }
+   ],
+   "state": {
+    "id": 1,
+    "status": "publishing",
+    "detail": null,
+    "since": "2026-12-04T09:29:00Z",
+    "updated_at": "2026-12-06T09:28:56Z",
+    "last_combined_at": "2026-12-06T09:28:56Z",
+    "n_sats": 52,
+    "n_providers": 3,
+    "n_eph": 60,
+    "spread_orbit_m": 0.021,
+    "spread_clock_m": 0.017,
+    "messages_sent": 34000,
+    "bytes_sent": 12000000,
+    "iod_ssr": 3,
+    "sats": [],
+    "atmo": null
+   },
+   "consumers": {
+    "sessions": 23,
+    "ppp_bases": 41
+   },
+   "ginan": null
+  },
+  "/api/v1/ssr/history?hours=24": {
+   "enabled": true,
+   "since": "2026-11-20T08:00:00Z",
+   "hours": 24,
+   "source_id": null,
+   "step_s": 60,
+   "from": "2026-12-05T09:29:00Z",
+   "sources": [
+    {
+     "source_id": 1,
+     "name": "Fournisseur A (IGS)",
+     "points": [
+      {
+       "at": "2026-12-05T09:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0194,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T09:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0199,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T10:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.02,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T10:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0196,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T11:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0189,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T11:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0178,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T12:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0166,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T12:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0152,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T13:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.014,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T13:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.013,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T14:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0123,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T14:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.012,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T15:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0122,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T15:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0127,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T16:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0137,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T16:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0149,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T17:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0162,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T17:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0175,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T18:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0186,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T18:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0195,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T19:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0199,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T19:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.02,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T20:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0195,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T20:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0188,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T21:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0176,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T21:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0164,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T22:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.015,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T22:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0138,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T23:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0128,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T23:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0122,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T00:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.012,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T00:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0122,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T01:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0129,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T01:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0139,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T02:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0151,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T02:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0164,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T03:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0177,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T03:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0188,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T04:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0196,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T04:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.02,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T05:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0199,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T05:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0195,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T06:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0186,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T06:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0175,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T07:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0162,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T07:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0148,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T08:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0137,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T08:59:00Z",
+       "n": 30,
+       "radial": 0.012,
+       "along": 0.02,
+       "cross": 0.016,
+       "clock": 0.009
+      },
+      {
+       "at": "2026-12-06T09:29:00Z",
+       "n": 30,
+       "radial": 0.012,
+       "along": 0.02,
+       "cross": 0.016,
+       "clock": 0.009
+      },
+      {
+       "at": "2026-12-06T09:28:00Z",
+       "n": 1,
+       "radial": 0.012,
+       "along": 0.02,
+       "cross": 0.016,
+       "clock": 0.009
+      }
+     ]
+    },
+    {
+     "source_id": 3,
+     "name": "Fournisseur C",
+     "points": [
+      {
+       "at": "2026-12-05T09:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0328,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T09:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0309,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T10:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.029,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T10:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0275,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T11:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0264,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T11:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.026,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T12:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0262,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T12:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0271,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T13:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0285,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T13:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0303,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T14:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0323,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T14:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0342,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T15:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0359,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T15:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0372,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T16:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0379,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T16:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0379,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T17:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0373,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T17:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0361,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T18:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0345,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T18:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0325,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T19:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0306,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T19:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0287,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T20:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0273,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T20:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0263,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T21:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.026,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T21:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0263,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T22:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0273,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T22:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0288,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T23:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0306,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T23:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0326,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T00:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0345,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T00:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0362,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T01:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0373,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T01:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0379,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T02:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0379,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T02:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0372,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T03:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0609,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T03:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0592,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T04:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0572,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T04:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0553,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T05:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0535,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T05:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0521,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T06:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0512,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T06:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.051,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T07:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0514,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T07:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0275,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T08:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.029,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T08:59:00Z",
+       "n": 30,
+       "radial": 0.028,
+       "along": 0.063,
+       "cross": 0.04,
+       "clock": 0.037
+      },
+      {
+       "at": "2026-12-06T09:29:00Z",
+       "n": 30,
+       "radial": 0.028,
+       "along": 0.063,
+       "cross": 0.04,
+       "clock": 0.037
+      },
+      {
+       "at": "2026-12-06T09:28:00Z",
+       "n": 1,
+       "radial": 0.028,
+       "along": 0.063,
+       "cross": 0.04,
+       "clock": 0.037
+      }
+     ]
+    },
+    {
+     "source_id": 4,
+     "name": "Ginan (régional)",
+     "points": [
+      {
+       "at": "2026-12-05T09:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0252,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T09:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0244,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T10:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.024,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T10:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0242,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T11:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0249,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T11:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0261,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T12:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0276,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T12:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0293,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T13:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0309,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T13:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0323,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T14:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0333,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T14:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0339,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T15:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0339,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T15:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0334,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T16:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0324,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T16:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0311,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T17:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0295,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T17:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0278,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T18:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0263,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T18:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0251,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T19:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0243,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T19:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.024,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T20:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0243,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T20:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0251,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T21:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0263,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T21:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0278,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T22:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0295,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T22:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0311,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T23:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0325,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-05T23:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0335,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T00:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.034,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T00:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0339,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T01:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0333,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T01:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0323,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T02:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0308,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T02:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0292,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T03:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0276,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T03:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0261,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T04:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0249,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T04:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0242,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T05:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.024,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T05:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0244,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T06:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0252,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T06:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0265,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T07:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0281,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T07:59:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0297,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T08:29:00Z",
+       "n": 30,
+       "radial": 0,
+       "along": 0.0313,
+       "cross": 0,
+       "clock": 0
+      },
+      {
+       "at": "2026-12-06T08:59:00Z",
+       "n": 30,
+       "radial": 0.021,
+       "along": 0.046,
+       "cross": 0.033,
+       "clock": 0.028
+      },
+      {
+       "at": "2026-12-06T09:29:00Z",
+       "n": 30,
+       "radial": 0.021,
+       "along": 0.046,
+       "cross": 0.033,
+       "clock": 0.028
+      },
+      {
+       "at": "2026-12-06T09:28:00Z",
+       "n": 1,
+       "radial": 0.021,
+       "along": 0.046,
+       "cross": 0.033,
+       "clock": 0.028
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "noms_propres": {
+  "Bocage network": "Réseau Bocage",
+  "Camille (administratrice)": "Camille (administrateur)",
+  "Provider A (IGS)": "Fournisseur A (IGS)",
+  "Provider B (CNES)": "Fournisseur B (CNES)",
+  "Provider C": "Fournisseur C",
+  "Provider D": "Fournisseur D",
+  "Ginan (regional)": "Ginan (régional)",
+  "Provider A": "Fournisseur A"
+ },
+ "ecarts": [
+  {
+   "selecteur": "main .g > section.p.c5 > div:first-child > span:nth-child(3)",
+   "critere": "C2",
+   "raison": "titre réel plus long que celui de la maquette : le hub donne l'état « reserved » (compte réservé, SSR_RESERVED_ACCOUNTS), affiché « Compte réservé : Fournisseur D » / « Reserved account: … » ; « Compte occupé » de la maquette est une valeur fictive, la consigne demande de n'afficher que l'état réel. Le texte « depuis … » de droite se décale (margin-left auto), même balise, mêmes classes, même style",
+   "decision": "consigne du propriétaire pour la page ssr (« n'affiche que l'état réel »)"
+  }
+ ]
+}

@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
+"""Essai de la surveillance de l'ionosphère du hub C (src/routes_iono.c, src/iono.c, src/iono_flux.c,
+mh-qc), propre au hub C.
+
+Lance le hub C et mh-qc sur une base PostgreSQL jetable (tools/base_jetable.sh), sur 127.0.0.1,
+avec un FAUX caster (flux MSM7 simulé par build/test-iono-san --flux) et un FAUX serveur du
+produit Kp sur 127.0.0.1 (aucun accès à la NOAA), puis vérifie :
+
+  - droits : 401 sans compte, 403 pour un propriétaire de bases, lecture par l'opérateur, 403 en
+    écriture ;
+  - éteint par défaut : le flux d'une base passe par mh-qc sans qu'aucun ROTI ne soit gardé ;
+    aucun Kp demandé au faux serveur ;
+  - réglage : masque hors de 0 à 60, adresse refusée (schéma, identifiants), Kp sans adresse ;
+    une ligne de moderation_log par changement réel, aucune pour un réglage identique ;
+  - allumé : les blocs ROTI rangés par mh-qc sont exactement ceux que le même flux donne hors
+    ligne (test-iono-san --flux), relus par GET /api/v1/bases/{mp}/iono (heures 1 à 24) ;
+  - Kp : les deux formes publiées, échelle G de la NOAA, 72 h gardées, cache d'un quart d'heure
+    (une seule requête), échec amont (404, illisible, trop gros) : motif rendu, série gardée ;
+    requêtes reçues : GET, aucun identifiant ;
+  - éteint de nouveau : ROTI et cache du Kp effacés.
+
+  tools/base_jetable.sh python3 -I tools/essai_meteo_iono.py --c build/mh-backoffice-san \
+      --qc build/mh-qc-san --sim build/test-iono-san
+"""
+import argparse
+import http.server
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ICI = Path(__file__).resolve().parent
+sys.path.insert(0, str(ICI.parent / 'banc'))
+import banc  # noqa: E402
+
+echecs = []
+passes = 0
+
+
+def verifier(nom, ok, detail=''):
+    global passes
+    print(f"  {'ok   ' if ok else 'ÉCHEC'} {nom}" + (f' : {detail}' if detail and not ok else ''))
+    if ok:
+        passes += 1
+    else:
+        echecs.append(nom)
+
+
+def appel(port, methode, chemin, jeton=None, corps=None):
+    tetes = {'Content-Type': 'application/json'} if corps is not None else {}
+    if jeton:
+        tetes['Authorization'] = f'Bearer {jeton}'
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{chemin}', method=methode, headers=tetes,
+                                 data=None if corps is None else json.dumps(corps).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            donnees, statut = r.read(), r.status
+    except urllib.error.HTTPError as e:
+        donnees, statut = e.read(), e.code
+    try:
+        return statut, json.loads(donnees)
+    except ValueError:
+        return statut, None
+
+
+def connexion(port, nom, mdp):
+    statut, v = appel(port, 'POST', '/api/v1/auth/login', corps={'username': nom, 'password': mdp})
+    if statut != 200:
+        raise RuntimeError(f'connexion refusée ({statut})')
+    return v['token']
+
+
+def psql(pg_port, sql):
+    p = subprocess.run(['psql', '-X', '-q', '-At', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'postgres',
+                        '-d', 'essai', '-v', 'ON_ERROR_STOP=1', '-c', sql], capture_output=True, timeout=60,
+                       check=True)
+    return p.stdout.decode().strip()
+
+
+def message(v):
+    return json.dumps(v, ensure_ascii=False) if v is not None else ''
+
+
+# --- faux caster (127.0.0.1 seulement) : une connexion n'est servie que quand l'essai le permet ----
+class Caster:
+    def __init__(self, flux):
+        self.flux = flux
+        self.s = socket.socket()
+        self.s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.s.bind(('127.0.0.1', 0))
+        self.s.listen(8)
+        self.port = self.s.getsockname()[1]
+        self.arrivees = []           # (numéro, ligne de requête)
+        self.feux = [threading.Event() for _ in range(8)]
+        self.finis = [threading.Event() for _ in range(8)]
+        self.fin = False
+        threading.Thread(target=self._accepter, daemon=True).start()
+
+    def _accepter(self):
+        while not self.fin:
+            try:
+                c, _ = self.s.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._servir, args=(c, len(self.arrivees)), daemon=True).start()
+
+    def _servir(self, c, k):
+        try:
+            d = b''
+            while b'\r\n\r\n' not in d and len(d) < 16384:
+                x = c.recv(1)
+                if not x:
+                    return
+                d += x
+            self.arrivees.append((k, d.split(b'\r\n')[0].decode('latin-1')))
+            if k >= len(self.feux) or not self.feux[k].wait(8):
+                return
+            c.sendall(b'ICY 200 OK\r\n\r\n')
+            for i in range(0, len(self.flux), 600):
+                if self.fin:
+                    return
+                c.sendall(self.flux[i:i + 600])
+                time.sleep(0.025)
+            time.sleep(1)
+        except OSError:
+            pass
+        finally:
+            c.close()
+            if k < len(self.finis):
+                self.finis[k].set()
+
+    def attendre_arrivee(self, k, delai=90):
+        fin = time.time() + delai
+        while time.time() < fin and len(self.arrivees) <= k:
+            time.sleep(0.1)
+        return len(self.arrivees) > k
+
+    def arreter(self):
+        self.fin = True
+        for f in self.feux:
+            f.set()
+        self.s.close()
+
+
+# --- faux serveur du produit Kp (127.0.0.1 seulement) ----------------------------------------------
+class ServeurKp:
+    def __init__(self):
+        self.reponse = (404, b'non')
+        self.requetes = []
+
+    def demarrer(self):
+        srv = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                srv.requetes.append((self.command, self.path, dict(self.headers)))
+                statut, corps = srv.reponse
+                self.send_response(statut)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(corps)))
+                self.end_headers()
+                try:
+                    self.wfile.write(corps)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def arreter(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+def produit_tableaux():
+    """Forme « tableau de tableaux » (Kp sur 3 h) : en-tête, valeurs en texte. Le premier point a
+    plus de 72 h de moins que le dernier : il n'est pas gardé."""
+    lignes = [['time_tag', 'Kp', 'a_running', 'station_count'],
+              ['2026-12-10 21:00:00.000', '1.00', '4', '8'],
+              ['2026-12-11 00:00:00.000', '4.67', '32', '8'],
+              ['2026-12-12 03:00:00.000', '5.00', '48', '8'],
+              ['2026-12-12 06:00:00.000', '6.33', '80', '8'],
+              ['2026-12-13 09:00:00.000', '7.00', '132', '8'],
+              ['2026-12-13 12:00:00.000', '8.67', '300', '8'],
+              ['2026-12-14 00:00:00.000', '9.00', '400', '8']]
+    return json.dumps(lignes).encode()
+
+
+def produit_objets():
+    """Forme « tableau d'objets » (produit à la minute) : estimated_kp préféré à kp_index."""
+    return json.dumps([{'time_tag': '2026-12-14T00:01:00', 'kp_index': 2, 'estimated_kp': 2.33, 'kp': '2P'},
+                       {'time_tag': '2026-12-14T00:00:00', 'kp_index': 6, 'estimated_kp': 5.67}]).encode()
+
+
+def essais(args, st, racine):
+    # Flux simulé : 660 s à 1 Hz qui finissent au plus tard 4 min avant maintenant, alignés sur 5 min
+    # (deux blocs fermés), et blocs attendus calculés hors ligne sur ce même flux.
+    debut = (int(time.time()) - 900) // 300 * 300
+    fichier = racine / 'flux.rtcm'
+    p = subprocess.run([str(Path(args.sim).resolve()), '--flux', str(fichier), str(debut), '660'],
+                       capture_output=True, timeout=300)
+    attendus = [json.loads(x) for x in p.stdout.decode().splitlines() if x.strip()]
+    verifier('flux simulé et blocs attendus hors ligne', p.returncode == 0 and len(attendus) == 2
+             and all(b['n'] >= 4 for b in attendus), f'{p.returncode} {len(attendus)} {p.stderr[-300:]!r}')
+    caster = Caster(fichier.read_bytes())
+    port = banc.port_libre()
+    env = banc.env_hub(st, 'essai', port, racine)
+    env_qc = dict(env)
+    env_qc.update({'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': str(caster.port)})
+    hub = banc.Hub('c-meteo-iono', Path(args.c).resolve(), env, port, racine)
+    kp = ServeurKp()
+    kp.demarrer()
+    journal_qc = (racine / 'mh-qc.log').open('wb')
+    qc = None
+    secrets_vus = [st['admin_password']]
+    R = '/api/v1/meteo/iono/settings'
+    B = '/api/v1/bases/IO01/iono'
+    K = '/api/v1/meteo/kp'
+    url_kp = f'http://127.0.0.1:{kp.port}/products/kp.json'
+    rc = 1
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        jetons = {}
+        for role, nom in (('operator', 'essai-operateur'), ('owner', 'essai-proprio')):
+            mdp = secrets.token_urlsafe(18)
+            secrets_vus.append(mdp)
+            appel(port, 'POST', '/api/v1/users', admin, {'username': nom, 'password': mdp, 'role': role})
+            jetons[role] = connexion(port, nom, mdp)
+        psql(st['pg_port'], "INSERT INTO bases (mountpoint, origin, state, country) VALUES ('IO01', 'local', 'active', 'FRA')")
+        psql(st['pg_port'], "UPDATE bases SET owner_id = (SELECT id FROM users WHERE username = 'essai-proprio')"
+             " WHERE mountpoint = 'IO01'")
+
+        print('Droits')
+        for methode, chemin, corps in (('GET', R, None), ('PUT', R, {'enabled': False}), ('GET', B, None),
+                                       ('GET', K, None)):
+            s, _ = appel(port, methode, chemin, None, corps)
+            verifier(f'{methode} {chemin} sans compte : 401', s == 401, str(s))
+            s, _ = appel(port, methode, chemin, jetons['owner'], corps)
+            verifier(f'{methode} {chemin} propriétaire de bases : 403', s == 403, str(s))
+        s, _ = appel(port, 'PUT', R, jetons['operator'], {'enabled': True})
+        verifier('PUT réglage par l\'opérateur : 403', s == 403, str(s))
+
+        print('Éteint par défaut')
+        s, v = appel(port, 'GET', R, jetons['operator'])
+        verifier('réglage par défaut : éteint, masque 30°, Kp éteint sans adresse', s == 200 and v == {
+            'enabled': False, 'elevation_mask_deg': 30.0, 'default_elevation_mask_deg': 30.0, 'kp_enabled': False,
+            'kp_url': '', 'setting_unreadable': False}, f'{s} {message(v)}')
+        s, v = appel(port, 'GET', K, jetons['operator'])
+        verifier('Kp éteint : rien, aucune requête', s == 200 and v['enabled'] is False and v['series'] == []
+                 and v['latest'] is None and v['source'] == 'NOAA SWPC' and not kp.requetes, f'{s} {message(v)}')
+        qc = subprocess.Popen([str(Path(args.qc).resolve())], env=env_qc, cwd=racine, stdout=journal_qc,
+                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        verifier('mh-qc demande le flux de la base', caster.attendre_arrivee(0)
+                 and '/IO01 ' in caster.arrivees[0][1], message(caster.arrivees))
+        caster.feux[0].set()
+        verifier('premier flux joué en entier', caster.finis[0].wait(120))
+        time.sleep(1)
+        n = psql(st['pg_port'], "SELECT count(*) FROM settings WHERE key LIKE 'meteo:roti:%'")
+        verifier('éteint : flux reçu, aucun ROTI gardé', n == '0', n)
+        s, v = appel(port, 'GET', B, jetons['operator'])
+        verifier('éteint : la base ne montre rien', s == 200 and v['enabled'] is False and v['blocks'] == []
+                 and v['latest'] is None and v['unit'] == 'TECU/min' and 'aucun seuil' in v['note'],
+                 f'{s} {message(v)}')
+
+        print('Réglage')
+        for corps, quoi in (({'enabled': True, 'elevation_mask_deg': -1}, 'masque négatif'),
+                            ({'enabled': True, 'elevation_mask_deg': 61}, 'masque de 61°'),
+                            ({'enabled': True, 'kp_enabled': True}, 'Kp sans adresse'),
+                            ({'enabled': True, 'kp_url': 'ftp://127.0.0.1/kp.json'}, 'schéma ftp'),
+                            ({'enabled': True, 'kp_url': f'http://u:p@127.0.0.1:{kp.port}/kp'}, 'identifiants'),
+                            ({'enabled': 'oui'}, 'enabled non booléen'),
+                            ({'enabled': True, 'autre': 1}, 'champ inconnu')):
+            s, _ = appel(port, 'PUT', R, admin, corps)
+            verifier(f'refusé : {quoi}', s in (400, 422), str(s))
+        n0 = psql(st['pg_port'], "SELECT count(*) FROM moderation_log WHERE action = 'meteo_iono'")
+        verifier('refus : rien journalisé', n0 == '0', n0)
+        s, v = appel(port, 'PUT', R, admin, {'enabled': True, 'elevation_mask_deg': 0})
+        verifier('allumé, sans masque', s == 200 and v['enabled'] is True and v['elevation_mask_deg'] == 0,
+                 f'{s} {message(v)}')
+        s, _ = appel(port, 'PUT', R, admin, {'enabled': True, 'elevation_mask_deg': 0})
+        n1 = psql(st['pg_port'], "SELECT count(*) FROM moderation_log WHERE action = 'meteo_iono'")
+        verifier('une ligne journalisée par changement réel', s == 200 and n1 == '1', f'{s} {n1}')
+
+        print('Allumé : ROTI rangés par mh-qc')
+        verifier('mh-qc revient chercher le flux', caster.attendre_arrivee(1), message(caster.arrivees))
+        caster.feux[1].set()
+        verifier('second flux joué en entier', caster.finis[1].wait(120))
+        gardes = []
+        fin = time.time() + 20
+        while time.time() < fin:
+            t = psql(st['pg_port'], "SELECT value::text FROM settings WHERE key = 'meteo:roti:IO01'")
+            gardes = json.loads(t) if t else []
+            if len(gardes) >= 2:
+                break
+            time.sleep(0.5)
+        verifier('blocs rangés = blocs calculés hors ligne sur le même flux', gardes == attendus,
+                 f'{message(gardes)} / {message(attendus)}')
+        s, v = appel(port, 'GET', B, jetons['operator'])
+        verifier('base : blocs des 6 dernières heures', s == 200 and v['enabled'] is True and v['hours'] == 6
+                 and v['blocks'] == attendus and v['latest'] == attendus[-1] and v['mountpoint'] == 'IO01'
+                 and v['elevation_mask_deg'] == 0, f'{s} {message(v)}')
+        s, v = appel(port, 'GET', B + '?hours=1', admin)
+        verifier('base : heure demandée (1)', s == 200 and v['blocks'] == attendus and v['hours'] == 1,
+                 f'{s} {message(v)}')
+        for q in ('0', '25', 'x'):
+            s, _ = appel(port, 'GET', f'{B}?hours={q}', admin)
+            verifier(f'hours={q} refusé', s == 400, str(s))
+        s, _ = appel(port, 'GET', '/api/v1/bases/ABSENTE/iono', admin)
+        verifier('base inconnue : 404', s == 404, str(s))
+        psql(st['pg_port'], "UPDATE settings SET value = '{\"enabled\": true}' WHERE key = 'meteo:iono'")
+        s, v = appel(port, 'GET', B, admin)
+        verifier('réglage illisible : éteint, rien montré', s == 200 and v['enabled'] is False and v['blocks'] == [],
+                 f'{s} {message(v)}')
+        s, v = appel(port, 'GET', R, admin)
+        verifier('réglage illisible : signalé', s == 200 and v['setting_unreadable'] is True, f'{s} {message(v)}')
+
+        print('Indice Kp')
+        kp.reponse = (200, produit_tableaux())
+        s, v = appel(port, 'PUT', R, admin, {'enabled': True, 'elevation_mask_deg': 0, 'kp_enabled': True,
+                                             'kp_url': url_kp})
+        verifier('Kp allumé', s == 200 and v['kp_enabled'] is True and v['kp_url'] == url_kp, f'{s} {message(v)}')
+        s, v = appel(port, 'GET', K, jetons['operator'])
+        attendu = [{'t': '2026-12-11T00:00:00Z', 'kp': 4.67, 'g_scale': 0},
+                   {'t': '2026-12-12T03:00:00Z', 'kp': 5.0, 'g_scale': 1},
+                   {'t': '2026-12-12T06:00:00Z', 'kp': 6.33, 'g_scale': 2},
+                   {'t': '2026-12-13T09:00:00Z', 'kp': 7.0, 'g_scale': 3},
+                   {'t': '2026-12-13T12:00:00Z', 'kp': 8.67, 'g_scale': 4},
+                   {'t': '2026-12-14T00:00:00Z', 'kp': 9.0, 'g_scale': 5}]
+        verifier('Kp : 72 h, échelle G de la NOAA, dernier point', s == 200 and v['enabled'] is True
+                 and v['series'] == attendu and v['latest'] == attendu[-1] and v['error'] is None
+                 and v['fetched_at'] and 'G1 Kp 5' in v['note'], f'{s} {message(v)}')
+        verifier('une requête GET, sans identifiant', len(kp.requetes) == 1 and kp.requetes[0][0] == 'GET'
+                 and kp.requetes[0][1] == '/products/kp.json'
+                 and not any(k.lower() in ('authorization', 'cookie') for k in kp.requetes[0][2]),
+                 message([r[:2] for r in kp.requetes]))
+        s, v2 = appel(port, 'GET', K, admin)
+        verifier('cache d\'un quart d\'heure : aucune nouvelle requête', s == 200 and v2['series'] == attendu
+                 and len(kp.requetes) == 1, f'{s} {len(kp.requetes)}')
+        for rep, quoi in (((404, b'non'), '404'), ((200, b'<html>'), 'illisible'),
+                          ((200, b'[' + b' ' * (9 * 1024 * 1024) + b']'), 'trop gros')):
+            kp.reponse = rep
+            psql(st['pg_port'], "UPDATE settings SET updated_at = now() - interval '1000 seconds'"
+                 " WHERE key = 'meteo:kp:cache'")
+            avant = len(kp.requetes)
+            s, v = appel(port, 'GET', K, admin)
+            verifier(f'amont {quoi} : motif rendu, série précédente gardée', s == 200 and v['error']
+                     and v['series'] == attendu and len(kp.requetes) == avant + 1, f'{s} {message(v)[:300]}')
+        kp.reponse = (200, produit_objets())
+        psql(st['pg_port'], "UPDATE settings SET updated_at = now() - interval '1000 seconds' WHERE key = 'meteo:kp:cache'")
+        s, v = appel(port, 'GET', K, admin)
+        verifier('forme « objets » : estimated_kp, triée', s == 200 and v['error'] is None and v['series'] == [
+            {'t': '2026-12-14T00:00:00Z', 'kp': 5.67, 'g_scale': 1},
+            {'t': '2026-12-14T00:01:00Z', 'kp': 2.33, 'g_scale': 0}], f'{s} {message(v)}')
+        s, v = appel(port, 'PUT', R, admin, {'enabled': True, 'elevation_mask_deg': 0, 'kp_enabled': False})
+        n = psql(st['pg_port'], "SELECT count(*) FROM settings WHERE key = 'meteo:kp:cache'")
+        verifier('Kp éteint : cache effacé, adresse gardée', s == 200 and n == '0' and v['kp_enabled'] is False
+                 and v['kp_url'] == url_kp, f'{s} {n} {message(v)}')
+        avant = len(kp.requetes)
+        s, v = appel(port, 'GET', K, admin)
+        verifier('Kp éteint : rien, aucune requête', s == 200 and v['enabled'] is False and v['series'] == []
+                 and len(kp.requetes) == avant, f'{s} {message(v)}')
+
+        print('Éteint de nouveau')
+        appel(port, 'PUT', R, admin, {'enabled': True, 'elevation_mask_deg': 0, 'kp_enabled': True})
+        appel(port, 'GET', K, admin)
+        s, v = appel(port, 'PUT', R, admin, {'enabled': False})
+        n = psql(st['pg_port'], "SELECT count(*) FROM settings WHERE key LIKE 'meteo:roti:%' OR key = 'meteo:kp:cache'")
+        verifier('éteint : ROTI et cache du Kp effacés', s == 200 and v['enabled'] is False and n == '0', f'{s} {n}')
+        n = psql(st['pg_port'], "SELECT count(*) FROM moderation_log WHERE action = 'meteo_iono'")
+        # allumé, Kp allumé, Kp éteint, Kp rallumé, éteint (la retouche directe en base n'est pas une
+        # requête de l'administrateur)
+        verifier('journal des réglages : une ligne par changement', n == '5', n)
+        d = psql(st['pg_port'], "SELECT details::text FROM moderation_log WHERE action = 'meteo_iono' ORDER BY id DESC LIMIT 1")
+        verifier('journal : le réglage, rien de personnel', '"enabled": false' in d and 'essai-' not in d, d)
+    finally:
+        if qc:
+            qc.terminate()
+            try:
+                rqc = qc.wait(30)
+            except subprocess.TimeoutExpired:
+                qc.kill()
+                rqc = -9
+        else:
+            rqc = 0
+        journal_qc.close()
+        rc = hub.arreter()
+        kp.arreter()
+        caster.arreter()
+    verifier('arrêt propre du hub', rc == 0, f'code {rc}')
+    verifier('arrêt propre de mh-qc', rqc == 0, f'code {rqc}')
+    for nom in ('c-meteo-iono.log', 'mh-qc.log'):
+        journal = (racine / nom).read_text(errors='replace')
+        verifier(f'{nom} sans rapport d\'assainisseur', 'ERROR: AddressSanitizer' not in journal
+                 and 'runtime error' not in journal and 'LeakSanitizer' not in journal, journal[-2000:])
+        verifier(f'{nom} sans nom de compte ni mot de passe', 'essai-operateur' not in journal
+                 and 'essai-proprio' not in journal and not any(m in journal for m in secrets_vus))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--c', default=str(ICI.parent / 'build' / 'mh-backoffice-san'))
+    ap.add_argument('--qc', default=str(ICI.parent / 'build' / 'mh-qc-san'))
+    ap.add_argument('--sim', default=str(ICI.parent / 'build' / 'test-iono-san'))
+    args = ap.parse_args()
+    url = os.environ.get('MH_PUB_DB_URL', '')
+    m = re.match(r'postgres://postgres@127\.0\.0\.1:(\d+)/postgres', url)
+    if not m:
+        sys.exit('essai_meteo_iono : à lancer par tools/base_jetable.sh (MH_PUB_DB_URL absent)')
+    pg_port = int(m.group(1))
+    racine = Path(tempfile.mkdtemp(prefix='essai-meteo-iono.'))
+    st = {'pg_port': pg_port, 'port_ferme': banc.port_libre(), 'hub_db_password': 'sans-objet',
+          'jwt_secret': secrets.token_urlsafe(48), 'admin_password': secrets.token_urlsafe(18),
+          'mapi_password': secrets.token_urlsafe(18)}
+    subprocess.run(['psql', '-X', '-q', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'postgres', '-d', 'postgres',
+                    '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE ROLE hub LOGIN', '-c', 'CREATE DATABASE essai OWNER hub'],
+                   check=True, timeout=60)
+    code = 1
+    try:
+        essais(args, st, racine)
+        code = 1 if echecs else 0
+    finally:
+        if code and os.environ.get('GARDER'):
+            print(f'journaux gardés dans {racine}')
+        else:
+            shutil.rmtree(racine, ignore_errors=True)
+    print(f'essai_meteo_iono : {passes} vérifications passées, {len(echecs)} échec(s)'
+          + (' : ' + ', '.join(echecs) if echecs else ''))
+    sys.exit(code)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,52 @@
+{
+  "publiques": true,
+  "page": "bilan",
+  "chemin": "/bilan",
+  "maquette": "bilan.html",
+  "donnees": {
+    "page": "bilan",
+    "nom": "Réseau Bocage",
+    "maintenant": 1796725740,
+    "reglages": {
+      "pages_publiques.etat": "on",
+      "pages_publiques.couverture": "on",
+      "pages_publiques.recepteurs": "on",
+      "pages_publiques.bilan": "on",
+      "pages_publiques.aide": "on",
+      "pages_publiques.vie_privee": "on",
+      "pages_publiques.rover": "on"
+    },
+    "annees": [
+      2025,
+      2026
+    ],
+    "bilan": {
+      "annee": 2026,
+      "stations": 148,
+      "comptes": 1204,
+      "volume_octets": 1900000000000,
+      "disponibilite_pct": 99.71,
+      "mesure_debut": 1788912000,
+      "mesure_fin": 1796724000,
+      "releve_le": 1796725740,
+      "couts_fr": "Serveur et nom de domaine : 412 € sur l’année. Aucun salarié : le réseau est tenu par des bénévoles.",
+      "couts_en": "Server and domain name: €412 for the year. No employee: the network is run by volunteers."
+    },
+    "exploitant": "l’association"
+  },
+  "noms_propres": {},
+  "ecarts": [
+    {
+      "selecteur": "main > div.g > section.p.c12:nth-of-type(4)",
+      "critere": "C1",
+      "raison": "panneau « Quand il n’y a rien à montrer » (mention « gabarit ») absent : c’est l’exemple d’état vide de la maquette, à côté des données ; la page le montre seul, à la place des chiffres, des coûts et des soutiens, seulement quand aucun bilan n’est publié (« Aucun bilan n’est publié pour le moment. » ; essai recepteurs_et_bilan de tests/test_publiques.c)",
+      "decision": "maquette incohérente (panneau d’exemple), décision D7 du propriétaire, 16/12/2026"
+    },
+    {
+      "selecteur": "html[lang=\"en\"] main > div.g > section.p.c6:nth-child(2) > div:first-child > span:nth-child(3)",
+      "critere": "C2",
+      "raison": "badge « written by » des coûts, en anglais seulement : marge à gauche (margin-left:auto, alignement à droite) calculée d’après la largeur du texte ; le hub écrit le nom de l’exploitant tel que l’administrateur l’a saisi, jamais traduit (« written by l’association » dans le jeu, « written by the association » dans la maquette anglaise), donc le texte, et la marge qui en dépend, diffèrent ; en français, texte et marge sont ceux de la maquette",
+      "decision": "D6 (aucune valeur fictive de la maquette dans les fichiers servis : le nom vient du réglage de l’exploitant, journalisé) ; un nom propre n’est pas traduit (protocole, noms_propres : un texte de l’interface comme « written by » n’y entre jamais)"
+    }
+  ]
+}

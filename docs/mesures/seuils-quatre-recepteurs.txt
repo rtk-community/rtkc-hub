@@ -1,0 +1,28 @@
+# Seuils gelés du contrôle croisé de trois récepteurs (STN, STN2, STN3 ; jamais STN4).
+# Protocole : docs/mesures/protocole-quatre-recepteurs.md. Lu par `controle-recepteurs --seuils`.
+# Gelés par un commit « gel : » seul, avant toute mesure (AGENTS.md § 4 ter) : toute valeur changée
+# ensuite est un réglage, dit comme tel dans les résultats.
+
+# Réglages de calcul
+masque_deg 15
+saut_cycles 0.25
+ecart_max_s 10
+intervalle_spp_s 10
+instantane_s 60
+fenetre_qc_s 3600
+
+# Seuils du verdict
+epoques_min 600
+part_epoques_min 0.95
+part_satellites_min 0.75
+dd_code_rms_m 1.5
+dd_phase_rms_m 0.010
+ligne_code_m 0.10
+ligne_phase_m 0.005
+sauts_pour_mille_max 1
+cn0_ecart_db 5
+part_constats_max 0.05
+
+# Indicatifs (ne décident pas du verdict)
+annonce_ecart_m 0.15
+spp_ecart_m 2

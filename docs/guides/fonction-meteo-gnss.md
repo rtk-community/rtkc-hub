@@ -1,0 +1,268 @@
+# Fonction : météo GNSS
+
+Les signaux des satellites sont ralentis par l'atmosphère. Le hub peut mesurer ce retard à chaque
+base et le rendre utile :
+
+1. **export SINEX-TRO** : le retard dû à l'air (la troposphère), base par base, dans un fichier au
+   format standard des météorologues ;
+2. **contrôle EPN** : comparaison de ce retard avec une station de référence du réseau européen
+   EPN ;
+3. **ionosphère** : l'agitation de la haute atmosphère (indice **ROTI**), et l'indice d'orage
+   magnétique **Kp** publié par la NOAA ;
+4. **sources météo** : la pression, la température et l'humidité de l'air, prises chez un service
+   extérieur au choix de l'administrateur (Open-Meteo, Météo-France), pour estimer la part
+   « sèche » du retard de la troposphère.
+
+**Les quatre sont éteints par défaut.**
+
+## 1. Avant de commencer : quel hub ?
+
+Ces quatre fonctions sont propres au **hub en C** (la nouvelle version du hub, en cours de
+migration). L'installation actuelle (`deploy/install.sh`) construit le hub en **Rust**, qui ne
+les a pas. La façon de mettre en service le hub en C chez un installateur n'est **pas précisée
+dans le dépôt**.
+
+Source : `CHANGELOG.md` (« Hub C, météo GNSS (1/3) », « (2/3) », « (3/3) » : « Routes propres
+au hub C »), `deploy/docker/hub.Dockerfile`.
+
+## 2. Export SINEX-TRO
+
+**Ce que c'est.** Un fichier par base et par jour, qui donne le retard total dû à la troposphère
+(une part calculée par une formule standard, plus la part humide estimée par le calcul PPP de la
+base) et le nombre de satellites. Pas de gradient : le calcul PPP n'en estime pas.
+
+**L'allumer :**
+
+1. Back-office : **Système › Serveur**, réglage **Météo GNSS**. Le changement est inscrit au
+   journal.
+2. Le retard humide vient du **calcul PPP de la base** : ce calcul s'active base par base, dans
+   la fiche de la base.
+3. Le fichier se télécharge dans la **fiche de la base**, partie **Position**.
+
+Source : `CHANGELOG.md` (météo GNSS 1/3), `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
+
+## 3. Contrôle EPN
+
+**Ce que c'est.** À la demande d'un administrateur, le hub télécharge le fichier SINEX-TRO public
+d'une station de référence choisie, et le compare, à chaque instant donné par ce fichier, au retard mesuré à la base :
+écart brut, et écart corrigé de la différence de hauteur, avec leurs statistiques. Le résultat
+s'affiche dans la **fiche de la base**, partie **Santé et qualité**.
+
+**Il ne donne aucun verdict** (« bon » ou « mauvais ») : les seuils restent à fixer par un
+protocole de mesure.
+
+**L'allumer :**
+
+1. **Système › Serveur › Météo GNSS**, réglage **Contrôle EPN**. Inscrit au journal.
+2. Donnez l'**adresse** du fichier public de la station de référence : le hub n'en a **aucune
+   par défaut**.
+
+**L'éteindre efface les comparaisons.**
+
+Source : `CHANGELOG.md` (météo GNSS 2/3), `AGENTS.md` § 4 ter.
+
+## 4. Ionosphère : ROTI et Kp
+
+**ROTI.** Pour chaque base, le hub calcule toutes les 5 minutes un indice de l'agitation de
+l'ionosphère, à partir des mesures sur deux fréquences du flux de la base. Il garde **24 heures**
+de valeurs par base et les montre dans la **fiche de la base**, partie **Santé et qualité**.
+
+**Kp.** L'indice public de la NOAA (agence américaine) peut s'y ajouter. Le hub n'a **aucune
+adresse par défaut** : l'administrateur la donne. Le hub le relit au plus tous les quarts d'heure
+et ne montre que l'échelle « G » publiée par la NOAA.
+
+**L'allumer :** **Système › Serveur › Météo GNSS** (inscrit au journal).
+
+**L'éteindre efface tout.** Aucun seuil n'est inventé, et rien de personnel n'est gardé.
+
+Source : `CHANGELOG.md` (météo GNSS 3/3).
+
+## 5. Sources météo (Open-Meteo, puis Météo-France et IGN)
+
+**Ce que c'est.** Une base commune (« le socle ») et des **modules**, un par service météo. Le
+premier module est **Open-Meteo**. Les modules Météo-France et IGN viendront s'y brancher plus tard,
+sans toucher au reste : chacun est un fichier de plus dans le hub, avec ses propres réglages.
+
+**Ce qu'il fait.** Pour chaque base dont le propriétaire a donné son accord, le hub demande au
+service la pression de surface, la température et l'humidité de la **case de la grille** où se
+trouve la base, et range la réponse avec sa source et son heure. La pression vient en premier :
+c'est elle qui compte pour la part sèche du retard. Cette pression est la sortie d'un **modèle**
+de prévision, pas une mesure ; elle est rangée comme « analyse », jamais comme « observation ».
+
+**Éteint par défaut, et choix dans l'administration.** Dans **Système › Serveur › Météo GNSS**,
+la carte **Sources météo** :
+
+1. une case « allumer » (éteinte) ;
+2. la **liste des modules** présents dans le hub : l'administrateur en choisit **un seul**. Un
+   module absent du programme n'apparaît pas. Par défaut, aucun n'est choisi et **rien n'est envoyé** ;
+3. les réglages **du module choisi seulement** : adresse du service, fichier de secrets de la clé
+   (facultatif), manière d'envoyer la clé, débit par minute, quota par jour ;
+4. les réglages communs : grille de position, relecture, âge maximal, conservation, délai, seuil
+   d'alerte du quota ;
+5. l'accord d'une base ;
+6. l'état : appels du jour sur le quota, âge de la dernière valeur, source et mention d'attribution.
+
+**Un seul module à la fois, et pourquoi.** Mélanger deux sources sans le dire donnerait des
+valeurs de provenances différentes sous une même étiquette. Le hub garde donc un module actif, et
+chaque valeur porte sa source. Le réglage `active_modules` est déjà une liste ordonnée : un ordre de
+priorité pourra être ajouté plus tard sans changer les routes. **Changer de module est inscrit au
+journal et efface les valeurs et l'état de l'ancien.**
+
+**Ce qui est envoyé au service.** Seulement le centre d'une case de la grille : **0,1° par défaut,
+jamais plus fin que 0,01°**. La **hauteur n'est jamais envoyée**. **Une requête par case**, même si
+plusieurs bases s'y trouvent. Rien d'identifiant : ni nom de base, ni numéro de compte, ni adresse
+du hub (seule l'identité du programme, « RTK Community-hub »).
+
+**Accord par base.** Éteint par défaut : tant que le propriétaire de la base ne l'a pas donné, la
+base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un administrateur peut le
+**retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve).
+
+**La clé d'API est facultative.** Sans clé : l'offre gratuite. Avec une clé : l'offre payante, **au
+choix de chaque installation** ; la clé se lit dans un **fichier de secrets hors du dépôt** (lignes
+`NOM=VALEUR`), son chemin est un réglage. Le nom de l'en-tête ou du paramètre et le préfixe
+éventuel sont aussi des réglages. **La clé n'est jamais renvoyée par l'API, jamais journalisée,
+jamais rangée en base** : l'administration dit seulement « clé lisible » ou non.
+
+**Limites et protections.**
+
+- **Débit** réglable, le plus bas par défaut (1 appel par minute) ; **quota par jour** réglable (24
+  par défaut) avec **alerte à 80 %** et arrêt quand il est atteint. Le compteur est noté **avant**
+  l'appel.
+- **Premier refus (401 ou 403)** : le module se **suspend** jusqu'à une action de l'administrateur
+  (changer ses réglages, ou « Reprendre »). **429** : le hub attend le temps demandé par le service,
+  sinon une attente qui double de 60 s à 1 heure. Panne, délai dépassé, réponse refusée ou sans
+  donnée : même attente qui double.
+- **Aucune valeur inventée** : réponse absente, illisible ou hors bornes (pression de 300 à 1100
+  hPa, température de −90 à 60 °C, humidité de 0 à 100 %) = rejetée en entier, et la page montre « — ».
+  Une valeur plus vieille que l'**âge maximal** (3 h par défaut) n'est jamais montrée. Un saut de
+  pression de plus de 15 hPa en une heure est marqué « qualité 1 » au lieu d'être corrigé.
+- **Conservation 31 jours**, avec purge. **Éteindre efface tout.**
+
+**Les faits sur Open-Meteo** (pages officielles lues le 16/12/2026, sans aucun appel aux points
+d'accès de données) :
+
+- offre **gratuite sans clé**, réservée à l'**usage non commercial** ; offres payantes avec clé
+  (paramètre `apikey`), sur un autre hôte (`customer-api.open-meteo.com` ; le gratuit est
+  `api.open-meteo.com`). L'adresse n'est **pas écrite dans le hub** : l'administrateur la donne. Le
+  projet n'a **aucun but commercial** ; si une installation en a un, c'est à elle de choisir son offre
+  payante et de mettre sa clé ;
+- limites gratuites annoncées : 600 par minute, 5 000 par heure, 10 000 par jour. Un appel qui demande
+  **plus de 10 variables** ou **plus de 2 semaines** compte pour **plusieurs** appels ;
+- variables utiles : `surface_pressure`, `pressure_msl`, `temperature_2m`, `relative_humidity_2m`,
+  `dew_point_2m` ; la vapeur d'eau intégrée (`total_column_integrated_water_vapour`) n'existe que
+  pour certains modèles (ECMWF, GFS 0,11°) ; pour ECMWF et Météo-France la pression de surface est
+  **calculée** (confirmé le 16/12/2026 par appel réel) depuis la pression ramenée au niveau de la mer, la température et l'altitude du terrain ;
+- les heures sont en ISO 8601 **sans « Z »** (heure du fuseau demandé, GMT par défaut) ; une erreur est
+  un HTTP 400 avec `{"error":true,"reason":"..."}` : le hub la rejette et **ne reprend pas** le texte
+  de la raison (il peut citer l'adresse demandée, donc la clé) ;
+- les données sont sous licence **CC BY 4.0** : la mention « Weather data by Open-Meteo.com » avec son
+  lien est **affichée à côté de chaque valeur** dans l'administration.
+
+**Vérifié le 16/12/2026 par 3 appels réels** (accord du propriétaire ; offre gratuite, sans clé,
+point générique 48,9 N / 2,3 E, User-Agent « RTK Community-hub », aucune donnée du propriétaire) :
+
+- **forme « hourly »** : heures ISO 8601 **sans « Z »** (`2026-12-16T13:00`), un tableau par variable,
+  `hourly_units`, `utc_offset_seconds`, une journée entière de 24 heures par défaut. Aucun bloc
+  `current` n'a été demandé : cette forme-là reste lue mais jamais vue ;
+- **erreur 400** : HTTP 400 avec `{"error":true,"reason":"..."}` ; la raison **cite le nom de la variable
+  fautive** (ce qui confirme qu'il ne faut jamais la recopier) ;
+- **en-têtes de quota** présents sur une réponse 200 : `X-RateLimit-Cost` (1.0), `-Limit` (600.0),
+  `-Remaining` (598.0), `-Reset` (instant Unix en secondes) et `-Window` (60). Le hub les lit (coût,
+  limite, reste, remise à zéro) pour son compteur et les affiche ; **sans eux, rien ne change** ;
+- **altitude** : `elevation` rendue (36,0 m) est celle du **modèle de terrain**. Avec le paramètre
+  `elevation=136`, l'altitude rendue est 136,0 et la pression de surface baisse de **12,3 hPa**,
+  la pression ramenée au niveau de la mer ne change pas, la température baisse de 0,6 °C. Donc la
+  **pression de surface est DÉRIVÉE** par la source (pression au niveau de la mer, température et
+  altitude), pas mesurée : chaque valeur d'Open-Meteo porte `pressure_derived: true` (colonne
+  `p_derivee`, migration 0155), affichée à côté de la valeur ;
+- **aucune valeur `null`** sur cet échantillon (une seule journée : cela ne prouve rien pour les autres
+  cas).
+
+Ces réponses réelles sont gardées **telles quelles** dans `c/rtkc-hub/tests/donnees/` (source :
+Open-Meteo.com, CC BY 4.0, point générique, 16/12/2026) et servent d'essai à l'analyseur. Elles ont
+révélé **un défaut corrigé** : à 13 h 57 la réponse portait déjà l'heure 14:00 (une prévision), que le
+hub acceptait à cause de sa tolérance de 10 minutes ; en forme « hourly », une heure à venir est
+maintenant toujours écartée (valeur retenue : 13:00).
+
+**Toujours non vérifié** : les réponses **429** et leur corps ; une série `hourly` **interrompue** ;
+la **vapeur d'eau intégrée** ; le modèle **best_match** (modèle réellement choisi pour un point) ; les
+**prix** ; le comportement **près de la limite** (avec les en-têtes, le hub s'arrête quand le reste
+tombe à zéro ou attend la remise à zéro annoncée sur un 429, mais cela n'a jamais été vu en vrai) ;
+le poids d'un lot de points. Les essais d'ensemble tournent contre un **faux serveur sur la machine
+elle-même**.
+
+**Limites publiées et valeurs prudentes.** La limite publiée de l'offre gratuite est de **600 appels
+par minute** (5 000 par heure, 10 000 par jour) et les en-têtes le confirment. Le hub **garde ses valeurs
+prudentes par défaut** (1 appel par minute, 24 par jour : ce sont des plafonds de politesse, pas la
+limite du service), et l'administration affiche, dans les réglages du module, les **limites publiées**
+et ce qui est vérifié ou non, avec le reste annoncé par la source quand elle l'a dit.
+
+**Appels réels suivants.** Tout nouvel appel réel (une clé, un autre point, une erreur 429) reste soumis à
+l'accord du propriétaire, un appel à la fois, déclenché à la main (route d'essai), jamais en boucle.
+Restent à regarder, dans cet ordre : une réponse `current`, la présence éventuelle de `null`, le
+contenu d'une 429 (seulement si la source la renvoie sans qu'on la provoque), la vapeur d'eau, le
+modèle `best_match`.
+
+**Ajouter un module à réponse multi-points (Météo-France).** Le socle sait aussi : donner la cellule à
+l'analyseur du module (`analyser_cellule`), mettre la date dans l'adresse (`{date6}`, maintenant moins 12
+minutes arrondi à 6 minutes, retard supposé non vérifié), télécharger **une seule fois par cycle** une
+réponse qui ne dépend d'aucune cellule, et ranger la **qualité du choix** (station, distance, âge, écart
+d'altitude, origine). Voir `docs/guides/meteo-france.md`.
+
+**Ramener la valeur à l'altitude de l'antenne.** Une pression se rapporte à l'altitude de la station ou du
+modèle de la source, pas à celle de l'antenne : environ 1 hPa tous les 8 m, soit 2,3 mm de retard sec par
+hPa. Le réglage **Plafond d'écart d'altitude** (0 par défaut : aucune correction d'un écart non nul) et la
+**méthode** (automatique, standard, température réelle) sont dans la carte « Sources météo ». À la lecture
+d'une base, si sa hauteur est connue et si le géoïde est réglé (Système › Altimétrie), le hub ajoute à la
+valeur de la source une section `altitude` : valeur corrigée, méthode, écart, incertitude, altitude de la
+source (donnée par la source, sinon le relief IGN installé), géoïde employé ; sinon la **raison du refus**
+(hauteur de la base inconnue, géoïde absent, relief non installé, écart au-dessus du plafond). **La valeur de
+la source n'est jamais modifiée**, l'humidité n'est pas corrigée. Détail : `docs/guides/meteo-altitude-ign.md`.
+Essayé : réglage, refus avec sa raison (hauteur inconnue, géoïde éteint), valeur de la source intacte, formules
+(`test_meteo_alt`) ; **non essayé** : une correction réussie de bout en bout avec de vraies grilles de géoïde
+et de relief.
+
+**Ajouter un autre module.** Météo-France est branché (`src/meteo_france.c`) ; l'IGN apporte la correction d'altitude (relief et géoïde), pas une source de valeurs. Pour un nouveau module : un fichier `src/meteo_<nom>.c` qui décrit le module (identifiant,
+nom, mention de licence, type de valeur, aide d'adresse, analyse de la réponse) ; une ligne dans la
+liste `MH_METEO_MODULES` de `src/meteo_sources.c` ; le fichier dans `mk/meteo_sources.mk`. La liste
+de l'administration, la table, le cache, le débit, le quota, le journal, l'accord par base et les
+routes ne changent pas.
+
+Source : `c/rtkc-hub/src/meteo_sources.h`, `docs/conception/meteo-sources.md`, `CHANGELOG.md`
+(« Hub C, sources météo »), pages officielles d'Open-Meteo (lues le 16/12/2026).
+
+## 6. Ce qui est gardé
+
+| Fonction | Ce qui est gardé | À l'extinction |
+| --- | --- | --- |
+| Export SINEX-TRO | les fichiers par base et par jour | non précisé dans le dépôt |
+| Contrôle EPN | les comparaisons par base | effacées |
+| ROTI et Kp | 24 heures de valeurs par base | tout est effacé |
+| Sources météo | pression, température, humidité par case de la grille, **31 jours** par défaut (réglable de 1 à 365), et le compteur d'appels du jour | tout est effacé |
+
+Aucune de ces fonctions ne concerne les rovers ni des données personnelles.
+
+Source : `CHANGELOG.md` (météo GNSS 1/3 à 3/3).
+
+## 7. Ce qui est éteint par défaut
+
+- **Météo GNSS** (export SINEX-TRO) : éteint.
+- **Contrôle EPN** : éteint, et sans adresse de station de référence.
+- **Ionosphère** (ROTI, Kp) : éteint, et sans adresse pour le Kp.
+- **Sources météo** : éteintes, **aucun module choisi**, aucune adresse, aucune clé, et aucune base
+  n'a donné son accord.
+- Le **calcul PPP** des bases, dont dépend l'export : à activer base par base.
+
+Source : `CHANGELOG.md`, `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
+
+## 8. Ce que le dépôt ne précise pas
+
+- La mise en service du hub en C chez un installateur.
+- Ce que devient l'export SINEX-TRO déjà produit quand on l'éteint.
+- Les seuils d'un « bon » accord avec la station EPN : à fixer par un protocole de mesure ; le protocole proposé (à valider) est dans `docs/protocoles/meteo-gnss-accord-epn.md`.
+- Le format réel d'Open-Meteo, les prix de ses offres payantes et ses réponses de limite (voir la
+  section 5).
+- Aucune de ces fonctions n'a été essayée contre les vrais serveurs publics (essais sur de faux
+  serveurs, sur la machine elle-même).
+
+Source : `CHANGELOG.md`.

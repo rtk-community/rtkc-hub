@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
+"""Contrôle des ajouts propres au C déclarés dans banc/ecarts_c.json (banc.py, ecart_c_champs).
+
+Sans hub ni base de données. Vérifie que la mise de côté est étroite :
+  - le champ déclaré n'est retiré que sur la bonne méthode, le bon chemin et la valeur déclarée ;
+  - une autre valeur (caster_reloaded false), une autre route ou un autre champ restent comparés ;
+  - les tables déclarées s'ajoutent aux écarts voulus de regles.json sans les remplacer ;
+  - chaque entrée du fichier porte sa raison et son commit ;
+  - une réponse entière (blocage ou levée quand le caster ne se recharge pas) n'est mise de côté
+    que dans le scénario déclaré, si le Rust rend 502 caster_unavailable ET le C 200 avec
+    caster_pending true ; toute autre paire reste comparée ;
+  - le journal de modération : seules les entrées du C notées en base comme mises de côté sont
+    retirées des lectures, les numéros suivants ramenés d'autant ; ailleurs, rien ne change.
+
+    python3 -I banc/essai_ecarts_c.py        (aussi : make banc-controle)
+"""
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import banc  # noqa: E402
+
+CRED = {'methode': 'POST', 'chemin': '/api/v1/bases/MIEN1/credentials'}
+
+
+def rep(**corps):
+    return {'statut': 200, 'entetes': {}, 'corps': dict(corps)}
+
+
+class EcartsC(unittest.TestCase):
+    def setUp(self):
+        self.rg = banc.regles()
+
+    def test_champ_retire_seulement_si_declare(self):
+        r = rep(mountpoint='MIEN1', password='<password>', caster_reloaded=True)
+        self.assertEqual(len(banc.ecart_c_champs(r, CRED, self.rg)), 1)
+        self.assertEqual(r['corps'], {'mountpoint': 'MIEN1', 'password': '<password>'})
+
+    def test_valeur_false_gardee(self):
+        r = rep(mountpoint='MIEN1', caster_reloaded=False, warning='caster pas encore à jour')
+        self.assertEqual(banc.ecart_c_champs(r, CRED, self.rg), [])
+        self.assertIn('caster_reloaded', r['corps'])
+
+    def test_autre_route_ou_methode(self):
+        for req in ({'methode': 'GET', 'chemin': CRED['chemin']},
+                    {'methode': 'POST', 'chemin': '/api/v1/bases/MIEN1'},
+                    {'methode': 'POST', 'chemin': '/api/v1/bases/MIEN1/credentials/x'}):
+            r = rep(caster_reloaded=True)
+            self.assertEqual(banc.ecart_c_champs(r, req, self.rg), [], req)
+            self.assertIn('caster_reloaded', r['corps'])
+
+    def test_autre_champ_garde(self):
+        r = rep(caster_reloaded=True, caster_error='x')
+        banc.ecart_c_champs(r, CRED, self.rg)
+        self.assertEqual(r['corps'], {'caster_error': 'x'})
+
+    def test_texte_compact(self):
+        bloc = {'methode': 'POST', 'chemin': '/api/v1/moderation/blocks'}
+        r = rep(caster_pending=False, id=4)
+        r['texte'] = '{"caster_pending":false,"dropped_sessions":[],"id":4}'
+        banc.ecart_c_champs(r, bloc, self.rg)
+        self.assertEqual(r['texte'], '{"dropped_sessions":[],"id":4}')
+        r = rep(caster_pending=False)
+        r['texte'] = '{ "caster_pending" : false }'  # autre forme : texte retiré, l'écart le dira
+        banc.ecart_c_champs(r, bloc, self.rg)
+        self.assertNotIn('texte', r)
+        r = rep(caster_pending=True, id=9)
+        self.assertEqual(banc.ecart_c_champs(r, bloc, self.rg), [])
+
+    def test_corps_non_objet(self):
+        r = {'statut': 200, 'entetes': {}, 'corps': [{'caster_reloaded': True}]}
+        self.assertEqual(banc.ecart_c_champs(r, CRED, self.rg), [])
+
+    def test_tables_ajoutees_aux_ecarts_voulus(self):
+        brut = json.loads(banc.REGLES.read_text())
+        for t, cond in brut.get('ecarts_voulus', {}).items():
+            self.assertIn(cond, self.rg['ecarts_voulus'][t])
+        self.assertIn("caster:dernier_rechargement", self.rg['ecarts_voulus']['settings'])
+
+    def test_entrees_documentees(self):
+        ec = json.loads(banc.ECARTS_C.read_text())
+        tables = [x for v in ec['tables'].values() for x in (v if isinstance(v, list) else [v])]
+        for e in tables + ec['champs'] + ec['reponses'] + list(ec['journaux'].values()):
+            self.assertTrue(e.get('raison') and e.get('commit'), e)
+        for e in ec.get('requetes', []):
+            self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('requetes'), e)
+        for e in ec.get('sql_avant_c', []):
+            self.assertTrue(e.get('sql') and e.get('raison') and e.get('decision') and e.get('commit'), e)
+
+    def test_sql_avant_c_pour_le_c_seulement(self):
+        # Réglage propre au C posé dans la base du C seulement ; jamais pour le Rust (témoin, gel).
+        sql = [e['sql'] for e in self.rg['ecarts_c_sql_avant']]
+        self.assertTrue(sql)
+        self.assertEqual(banc.ecart_c_sql_avant(self.rg, 'c'), sql)
+        self.assertEqual(banc.ecart_c_sql_avant(self.rg, 'rust'), [])
+        self.assertEqual(banc.ecart_c_sql_avant(None, 'c'), [])
+        self.assertEqual(banc.ecart_c_sql_avant({}, 'c'), [])
+
+    def test_regle_muette_coupee_et_declaree(self):
+        # Éteintes par défaut : « deplacee » allumée (comportement du Rust) et « muette » éteinte
+        # explicitement, et rien d'autre ; les lignes posées sont déclarées dans « tables »,
+        # étroitement : une autre règle, ou une règle réglée par un compte, resterait un écart.
+        self.assertEqual(banc.ecart_c_sql_avant(self.rg, 'c'),
+                         ["INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
+                          "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)"])
+        cond = self.rg['ecarts_voulus']['base_rules']
+        self.assertEqual(cond, "code IN ('muette', 'deplacee') AND updated_by IS NULL")
+
+    def test_requetes_du_fichier_existent(self):
+        # Chaque requête déclarée existe, une fois, dans chacun de ses scénarios ; aucun scénario inconnu.
+        self.assertEqual(banc.ecarts_c_scenarios_inconnus(self.rg), [])
+        for e in self.rg['ecarts_c_requetes_tous']:
+            for s in e['scenarios']:
+                scen = json.loads((banc.SCENARIOS / f'{s}.json').read_text())
+                rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), s)
+                self.assertEqual(banc.ecart_c_requetes_controle(scen, rg), [], (s, e['requetes']))
+
+
+BLOC = {'methode': 'POST', 'chemin': '/api/v1/moderation/blocks'}
+LEVER = {'methode': 'DELETE', 'chemin': '/api/v1/moderation/blocks/${b1}'}
+JOURNAL = {'methode': 'GET', 'chemin': '/api/v1/moderation/journal?limit=2'}
+RUST_502 = {'statut': 502, 'entetes': {}, 'corps': {'code': 'caster_unavailable', 'error': 'x'}}
+
+
+def c_200(pending=True):
+    return {'statut': 200, 'entetes': {}, 'corps': {'id': 9, 'caster_pending': pending}}
+
+
+class ReponsesEtJournal(unittest.TestCase):
+    def setUp(self):
+        self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'rovers')
+
+    def test_reponse_entiere_seulement_paire_declaree(self):
+        for req in (BLOC, LEVER):
+            a, b, commit = banc.ecart_c_reponse(RUST_502, c_200(), req, self.rg)
+            self.assertEqual(commit, '197fa2006')
+            self.assertEqual(a, b)
+        # C sans caster_pending true, Rust autre statut ou autre code, autre route : comparés
+        self.assertIsNone(banc.ecart_c_reponse(RUST_502, c_200(False), BLOC, self.rg)[2])
+        self.assertIsNone(banc.ecart_c_reponse({**RUST_502, 'statut': 503}, c_200(), BLOC, self.rg)[2])
+        self.assertIsNone(banc.ecart_c_reponse({**RUST_502, 'corps': {'code': 'autre'}}, c_200(), BLOC,
+                                               self.rg)[2])
+        self.assertIsNone(banc.ecart_c_reponse(RUST_502, {**c_200(), 'statut': 202}, BLOC, self.rg)[2])
+        self.assertIsNone(banc.ecart_c_reponse(RUST_502, c_200(), {'methode': 'GET', 'chemin': BLOC['chemin']},
+                                               self.rg)[2])
+
+    def test_autre_scenario_rien(self):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'caster')
+        self.assertIsNone(banc.ecart_c_reponse(RUST_502, c_200(), BLOC, rg)[2])
+        self.assertEqual(rg['ecarts_c_journaux'], {})
+
+    def test_journal_entrees_retirees_et_renumerotees(self):
+        ancien = banc.psql
+        banc.psql = lambda st, db, q: '9\n11\n'
+        try:
+            r = {'statut': 200, 'entetes': {}, 'texte': 'x',
+                 'corps': [{'id': 13}, {'id': 12}, {'id': 11, 'details': {'caster_pending': 'x'}}, {'id': 10},
+                           {'id': 9, 'details': {'caster_pending': 'x'}}, {'id': 8}]}
+            self.assertEqual(len(banc.ecart_c_journal(None, 'c', r, JOURNAL, self.rg)), 1)
+            self.assertEqual(r['corps'], [{'id': 11}, {'id': 10}, {'id': 9}, {'id': 8}])
+            self.assertNotIn('texte', r)
+            # autre route : rien
+            r2 = {'statut': 200, 'entetes': {}, 'corps': [{'id': 13}]}
+            self.assertEqual(banc.ecart_c_journal(None, 'c', r2, BLOC, self.rg), [])
+            self.assertEqual(r2['corps'], [{'id': 13}])
+            banc.psql = lambda st, db, q: ''
+            r3 = {'statut': 200, 'entetes': {}, 'corps': [{'id': 13}]}
+            self.assertEqual(banc.ecart_c_journal(None, 'c', r3, JOURNAL, self.rg), [])
+            self.assertEqual(r3['corps'], [{'id': 13}])
+        finally:
+            banc.psql = ancien
+
+
+def rg_requetes(*entrees):
+    return {'ecarts_c_requetes': list(entrees)}
+
+
+HTML = 'text/html; charset=utf-8'
+
+
+def page(statut, corps, ct=HTML):
+    return {'statut': statut, 'entetes': {'content-type': [ct]}, 'corps': corps}
+
+
+class Requetes(unittest.TestCase):
+    """Rubrique « requetes » : autre adresse côté C, remplacements comptés, réponse déclarée."""
+
+    E_REMPL = {'scenarios': ['s'], 'requetes': ['manuel'], 'chemin_c': '/manuel',
+               'remplacements': [{'rust': 'Hub de RTK Community', 'c': 'RTKC Hub', 'fois': 2},
+                                 {'rust': 'href="/aide"', 'c': 'href="/manuel"', 'fois': 1}],
+               'raison': 'r', 'decision': 'd'}
+    E_ETEINTE = {'scenarios': ['s'], 'requetes': ['vie'], 'rust': {'statut': 200, 'contient': 'Vie privée'},
+                 'c': {'statut': 404, 'contient': 'éteinte', 'type': HTML}, 'raison': 'r', 'decision': 'd'}
+
+    def test_choix_par_nom_ou_rang(self):
+        rg = rg_requetes(self.E_REMPL, dict(self.E_ETEINTE, requetes=['#3']))
+        self.assertIs(banc.ecart_c_requete({'nom': 'manuel'}, 0, rg), self.E_REMPL)
+        self.assertIsNone(banc.ecart_c_requete({'nom': 'autre'}, 0, rg))
+        self.assertEqual(banc.ecart_c_requete({}, 2, rg)['requetes'], ['#3'])
+        self.assertIsNone(banc.ecart_c_requete({}, 1, rg))
+        # une requête nommée ne répond pas à son rang
+        self.assertIsNone(banc.ecart_c_requete({'nom': 'x'}, 2, rg))
+
+    def test_remplacements_exacts(self):
+        rust = page(200, '<title>Aide — Hub de RTK Community</title><b>Hub de RTK Community</b><a href="/aide">')
+        c = page(200, '<title>Aide — RTKC Hub</title><b>RTKC Hub</b><a href="/manuel">')
+        a, e = banc.ecart_c_remplacer(self.E_REMPL, rust)
+        self.assertEqual(e, [])
+        self.assertEqual(banc.ecarts(a, c), [])
+        # la référence du Rust n'est pas modifiée (copie)
+        self.assertIn('Hub de RTK Community', rust['corps'])
+
+    def test_remplacements_contre_epreuves(self):
+        # Rust : texte une fois de trop ou de moins -> écart (ancien comportement vérifié)
+        for corps in ('<b>Hub de RTK Community</b><a href="/aide">',
+                      '<b>Hub de RTK Community</b> Hub de RTK Community Hub de RTK Community <a href="/aide">'):
+            _, e = banc.ecart_c_remplacer(self.E_REMPL, page(200, corps))
+            self.assertTrue(e, corps)
+        # C resté à l'ancien nom -> le corps attendu diffère (nouveau comportement vérifié)
+        rust = page(200, '<b>Hub de RTK Community</b>Hub de RTK Community<a href="/aide">')
+        a, e = banc.ecart_c_remplacer(self.E_REMPL, rust)
+        self.assertEqual(e, [])
+        self.assertTrue(banc.ecarts(a, page(200, '<b>Hub de RTK Community</b>RTKC Hub<a href="/manuel">')))
+        self.assertTrue(banc.ecarts(a, page(200, '<b>RTKC Hub</b>RTKC Hub<a href="/aide">')))
+
+    def test_remplacements_json(self):
+        e = {'requetes': ['w'], 'remplacements': [{'rust': 'Hub de RTK Community', 'c': 'RTKC Hub', 'fois': 1}]}
+        rust = {'statut': 200, 'entetes': {}, 'corps': {'name': 'Hub de RTK Community', 'v': 1, 'l': ['x']},
+                'texte': '{"name":"Hub de RTK Community","v":1,"l":["x"]}'}
+        a, err = banc.ecart_c_remplacer(e, rust)
+        self.assertEqual(err, [])
+        self.assertEqual(a['corps']['name'], 'RTKC Hub')
+        self.assertEqual(a['texte'], '{"name":"RTKC Hub","v":1,"l":["x"]}')
+
+    def test_reponse_declaree(self):
+        e = self.E_ETEINTE
+        rust, c = page(200, '<h1>Vie privée</h1>'), page(404, 'Cette page est éteinte sur ce hub.')
+        self.assertEqual(banc.ecart_c_verifier(e['rust'], rust, 'Rust') + banc.ecart_c_verifier(e['c'], c, 'C'), [])
+        # contre-épreuves : ancien comportement du Rust différent, C différent (statut, texte, type)
+        self.assertTrue(banc.ecart_c_verifier(e['rust'], page(404, 'Vie privée'), 'Rust'))
+        self.assertTrue(banc.ecart_c_verifier(e['rust'], page(200, 'autre'), 'Rust'))
+        self.assertTrue(banc.ecart_c_verifier(e['c'], page(200, 'éteinte'), 'C'))
+        self.assertTrue(banc.ecart_c_verifier(e['c'], page(404, 'autre'), 'C'))
+        self.assertTrue(banc.ecart_c_verifier(e['c'], page(404, 'éteinte', 'text/plain'), 'C'))
+
+    def test_entetes_et_corps_vide(self):
+        d = {'statut': 302, 'entetes': {'location': '/vigie/accueil.html'}, 'corps_vide': True}
+        ok = {'statut': 302, 'entetes': {'location': ['/vigie/accueil.html']}, 'corps': ''}
+        self.assertEqual(banc.ecart_c_verifier(d, ok, 'C'), [])
+        self.assertTrue(banc.ecart_c_verifier(d, dict(ok, entetes={'location': ['/']}), 'C'))
+        self.assertTrue(banc.ecart_c_verifier(d, dict(ok, corps='<html>'), 'C'))
+
+    def test_controle_des_declarations(self):
+        scen = {'nom': 's', 'requetes': [{'nom': 'manuel'}, {'nom': 'vie'}, {}]}
+        self.assertEqual(banc.ecart_c_requetes_controle(scen, rg_requetes(self.E_REMPL, self.E_ETEINTE)), [])
+        self.assertEqual(banc.ecart_c_requetes_controle(scen, rg_requetes(dict(self.E_ETEINTE, requetes=['#3']))), [])
+        # requête inconnue, en double, rang hors du scénario, entrée vide, « c » sans « rust »
+        for e in (dict(self.E_REMPL, requetes=['absente']), dict(self.E_ETEINTE, requetes=['#9']),
+                  {'requetes': ['manuel'], 'raison': 'r', 'decision': 'd'},
+                  {'requetes': ['vie'], 'c': {'statut': 404}, 'raison': 'r', 'decision': 'd'}):
+            self.assertTrue(banc.ecart_c_requetes_controle(scen, rg_requetes(e)), e)
+        double = {'nom': 's', 'requetes': [{'nom': 'manuel'}, {'nom': 'manuel'}]}
+        self.assertTrue(banc.ecart_c_requetes_controle(double, rg_requetes(self.E_REMPL)))
+
+    def test_scenario_inconnu(self):
+        rg = {'ecarts_c_requetes_tous': [dict(self.E_REMPL, scenarios=['nexiste_pas'])]}
+        self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(rg)), 1)
+
+    def test_tables_en_liste(self):
+        ancien = banc.ECARTS_C
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / 'e.json'
+            f.write_text(json.dumps({'tables': {'settings': [{'ou': "key = 'a'"}, {'ou': "key = 'b'"}]}}))
+            banc.ECARTS_C = f
+            try:
+                rg = banc.regles()
+            finally:
+                banc.ECARTS_C = ancien
+        v = rg['ecarts_voulus']['settings']
+        self.assertIn("key = 'a'", v)
+        self.assertIn("key = 'b'", v)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=1)

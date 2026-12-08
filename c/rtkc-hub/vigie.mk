@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
+#
+# Interface Vigie du hub C (décision du propriétaire du 15/12/2026 : l'interface est celle des
+# programmes C23). Les fichiers servis au navigateur (feuille de style, scripts, polices) sont
+# intégrés au programme à la construction par c_port/vigie/embarquer.c (C23, sans #embed) : rien
+# n'est lu sur le disque à l'exécution, rien ne vient de crates/. Liste fermée ci-dessous (le contenu
+# du dossier vigie/ à la construction).
+# Inclus par le Makefile juste après la définition de B.
+
+.DEFAULT_GOAL := all
+
+comma := ,
+VIGIE_COMMUN = ../../c_port/vigie
+CPPFLAGS += -I$(VIGIE_COMMUN)
+
+VIGIE_POLICES = BricolageGrotesque-variable.ttf IBMPlexSans-variable.ttf IBMPlexMono-Regular.ttf \
+                IBMPlexMono-Medium.ttf IBMPlexMono-SemiBold.ttf
+VIGIE_LICENCES = OFL-BricolageGrotesque.txt OFL-IBMPlex.txt
+# Fichiers de l'interface : tout ce qui est dans vigie/ (pages .html, scripts .js, feuilles .css),
+# plus la liste des pages faites (pages.js, écrite ici) et les polices. Liste fermée à la
+# construction : rien d'autre n'est servi. nom servi sous /vigie/ : type : fichier
+VIGIE_HTML := $(sort $(notdir $(wildcard vigie/*.html)))
+VIGIE_JS := $(sort $(notdir $(wildcard vigie/*.js)))
+VIGIE_CSS := $(sort $(notdir $(wildcard vigie/*.css)))
+ifneq ($(filter pages.js,$(VIGIE_JS)),)
+$(error vigie/pages.js est écrit à la construction : ce nom est réservé)
+endif
+VIGIE_FICHIERS = $(foreach f,$(VIGIE_HTML),'$(f):text/html; charset=utf-8:vigie/$(f)') \
+                 $(foreach f,$(VIGIE_JS),'$(f):text/javascript; charset=utf-8:vigie/$(f)') \
+                 $(foreach f,$(VIGIE_CSS),'$(f):text/css; charset=utf-8:vigie/$(f)') \
+                 'pages.js:text/javascript; charset=utf-8:$(B)/gen/vigie/pages.js' \
+                 $(foreach f,$(VIGIE_POLICES),'polices/$(f):font/ttf:$(VIGIE_COMMUN)/polices/$(f)') \
+                 $(foreach f,$(VIGIE_LICENCES),'polices/$(f):text/plain; charset=utf-8:$(VIGIE_COMMUN)/polices/$(f)')
+VIGIE_DEPS = $(addprefix vigie/,$(VIGIE_HTML) $(VIGIE_JS) $(VIGIE_CSS)) vigie $(B)/gen/vigie/pages.js \
+             $(addprefix $(VIGIE_COMMUN)/polices/,$(VIGIE_POLICES) $(VIGIE_LICENCES)) $(VIGIE_COMMUN)/vigie_fichiers.h
+
+# Pages faites, pour les liens de la coquille (coquille.js) : une page pas encore faite ouvre
+# l'ancienne interface. Récrit quand une page est ajoutée ou retirée (date du dossier vigie/).
+$(B)/gen/vigie/pages.js: vigie vigie.mk
+	@mkdir -p $(B)/gen/vigie
+	printf '%s\n' '// SPDX-License-Identifier: AGPL-3.0-or-later' '// Écrit par vigie.mk : pages Vigie intégrées au programme.' \
+	  'var VIGIE_PAGES = [$(subst $(eval) ,$(comma),$(foreach f,$(VIGIE_HTML),"$(f)"))];' > $@.tmp
+	mv $@.tmp $@
+
+# Outil de construction (compilé avec les mêmes exigences que le hub).
+$(B)/embarquer: $(VIGIE_COMMUN)/embarquer.c | $(B)
+	$(CC) $(WARN) $(HARDEN) -O2 $< -o $@
+
+# Table produite : écrite à côté puis renommée, jamais laissée à moitié.
+$(B)/gen/vigie_fichiers.c: $(B)/embarquer $(VIGIE_DEPS) vigie.mk
+	@mkdir -p $(B)/gen
+	$(B)/embarquer mh_vigie $(VIGIE_FICHIERS) > $@.tmp
+	mv $@.tmp $@
+
+$(B)/gen/vigie_fichiers.o: $(B)/gen/vigie_fichiers.c src/vigie.h
+	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) -include src/vigie.h -c $< -o $@
+
+# Route et table : liées au seul serveur (mh-backoffice et sa version aux assainisseurs).
+VIGIE_UI_SRC = src/routes_vigie.c src/vigie_entetes.c $(B)/gen/vigie_fichiers.c
+VIGIE_UI_OBJ = $(B)/routes_vigie.o $(B)/vigie_entetes.o $(B)/gen/vigie_fichiers.o
+
+# En-têtes de cache et de compression (vigie_entetes.c, venus du client) : essai et fuzz.
+$(B)/test-vigie-entetes-san: tests/test_vigie_entetes.c src/vigie_entetes.c src/vigie_entetes.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_vigie_entetes.c src/vigie_entetes.c -o $@
+$(B)/test-vigie-entetes-vg: tests/test_vigie_entetes.c src/vigie_entetes.c src/vigie_entetes.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_vigie_entetes.c src/vigie_entetes.c -o $@
+$(B)/fuzz_vigie_entetes: fuzz/fuzz_vigie_entetes.c src/vigie_entetes.c src/vigie_entetes.h | $(B)
+	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
+	  -fno-sanitize-recover=all $< src/vigie_entetes.c -o $@
+.PHONY: vigie-entetes-check vigie-entetes-valgrind
+vigie-entetes-check: $(B)/test-vigie-entetes-san
+	$(B)/test-vigie-entetes-san
+vigie-entetes-valgrind: $(B)/test-vigie-entetes-vg
+	valgrind -q --error-exitcode=9 --leak-check=full $(B)/test-vigie-entetes-vg
+check: vigie-entetes-check
+valgrind: vigie-entetes-valgrind
+# De bout en bout : ETag, 304, gzip, Vary, HEAD sur le vrai serveur (base jetable, 127.0.0.1).
+.PHONY: essai-vigie-cache
+essai-vigie-cache: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vigie_cache.py --c $(B)/mh-backoffice-san
+check: essai-vigie-cache
+
+# Essai : chaque fichier servi est le fichier source, octet pour octet, et rien d'autre n'est servi.
+$(B)/test-vigie-fichiers-san: tests/test_vigie_fichiers.c $(B)/gen/vigie_fichiers.c src/vigie.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -include src/vigie.h tests/test_vigie_fichiers.c $(B)/gen/vigie_fichiers.c -o $@
+$(B)/test-vigie-fichiers-vg: tests/test_vigie_fichiers.c $(B)/gen/vigie_fichiers.c src/vigie.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) -include src/vigie.h tests/test_vigie_fichiers.c $(B)/gen/vigie_fichiers.c -o $@
+
+.PHONY: vigie-ui-check
+vigie-ui-check: $(B)/test-vigie-fichiers-san
+	cd $(CURDIR) && $(B)/test-vigie-fichiers-san
+.PHONY: vigie-ui-valgrind
+vigie-ui-valgrind: $(B)/test-vigie-fichiers-vg
+	valgrind -q --error-exitcode=9 --leak-check=full $(B)/test-vigie-fichiers-vg
+check: vigie-ui-check
+valgrind: vigie-ui-valgrind
+
+# De bout en bout : le vrai serveur (assainisseurs) sur une base jetable, sur 127.0.0.1.
+.PHONY: essai-vigie-ui
+# L'audit du groupe Réseau (dans essai_vigie_ui.py) lance aussi mh-poller-san et faux-caster : construits
+# ici, pour qu'un dossier de travail neuf n'ait rien à construire avant (VIGIE_AUDIT_BINS).
+VIGIE_AUDIT_BINS = $(B)/mh-poller-san $(B)/faux-caster
+essai-vigie-ui: $(B)/mh-backoffice-san $(VIGIE_AUDIT_BINS)
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vigie_ui.py --c $(B)/mh-backoffice-san
+check: essai-vigie-ui
+
+# Comparaison des pages Vigie à leurs maquettes (protocole gelé), version 2 par défaut (design mesuré,
+# écarts de données listés dans le champ « ecarts » des jeux, partie ajoutée après <!-- vigie:ajouts -->) :
+# MAQUETTES = dossier des maquettes du hub (docs/maquettes/hub de la branche travail/maquettes-complements,
+# hors de main pour le moment). « essai-vigie-maquettes-v2 » : même chose (ancien nom).
+.PHONY: essai-vigie-maquettes essai-vigie-maquettes-v2
+essai-vigie-maquettes essai-vigie-maquettes-v2: $(B)/mh-backoffice-san $(VIGIE_AUDIT_BINS)
+	@test -n "$(MAQUETTES)" || { echo "MAQUETTES=dossier des maquettes du hub" >&2; exit 2; }
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vigie_ui.py --c $(B)/mh-backoffice-san --maquettes $(MAQUETTES)
+
+# Version 1 du protocole (HTML identique, 0,1 % de pixels au plus) : même paramètre MAQUETTES.
+.PHONY: essai-vigie-maquettes-v1
+essai-vigie-maquettes-v1: $(B)/mh-backoffice-san $(VIGIE_AUDIT_BINS)
+	@test -n "$(MAQUETTES)" || { echo "MAQUETTES=dossier des maquettes du hub" >&2; exit 2; }
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vigie_ui.py --c $(B)/mh-backoffice-san --maquettes $(MAQUETTES) --v1
+
+# Essais de l'outil de comparaison lui-même (petites pages fabriquées, fichiers locaux, Chromium).
+.PHONY: vigie-comparer-check
+vigie-comparer-check:
+	node ../../scripts/test-vigie-comparer.cjs
+check: vigie-comparer-check
+
+# Essai de la coquille sans hub (Vigie.occupe() : panneau « Affichage », dialogues, saisie), Chromium.
+.PHONY: vigie-coquille-check
+vigie-coquille-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-coquille.cjs vigie $(B)/gen/vigie
+check: vigie-coquille-check
+
+# Relectures en vol en même temps (coquille.js, charger()) : une relecture partie avant un
+# enregistrement et qui répond après la suivante est ignorée (réponses retenues puis libérées), Chromium.
+.PHONY: vigie-relectures-check
+vigie-relectures-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-coquille-relectures.cjs vigie $(B)/gen/vigie
+check: vigie-relectures-check
+
+# Page « Bases › Liste et carte » et carte de l'Accueil avec un faux hub de 1 452 bases (Chromium) :
+# cadre d'un pays sans son outre-mer, zones Monde › continent › pays et retour, rendu partiel, relecture
+# (rien de redessiné si rien n'a changé, onglet caché), lisibilité, zoom des cartes.
+.PHONY: vigie-bases-carte-check
+vigie-bases-carte-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-bases-carte.cjs vigie $(B)/gen/vigie
+check: vigie-bases-carte-check

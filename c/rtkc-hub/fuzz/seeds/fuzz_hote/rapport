@@ -1,0 +1,1 @@
+{"schema":1,"observed_unix_ms":1799999990000,"node":"a","hub":{"role":"active","generation":2,"authority_revoked":false,"peer_healthy":true,"replication_lag_seconds":0.5},"ginan":{"phase":"idle","generation":3,"worker":"w"}}

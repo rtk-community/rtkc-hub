@@ -1,0 +1,134 @@
+{
+ "description": "Quota des jetons de station (station_limiter : HUB_STATION_QUOTA_PER_MIN réel, 2,5 par minute) : 429 quota_exceeded avec Retry-After, message écrit comme Display de f64, compté après la vérification du jeton, un seau par jeton.",
+ "routes": [
+  "GET /api/v1/station/metadata"
+ ],
+ "env": {
+  "HUB_STATION_QUOTA_PER_MIN": "2.5"
+ },
+ "json_masques": [
+  "token_id",
+  "created_at",
+  "expires_at",
+  "last_used_at"
+ ],
+ "colonnes_masquees": {
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  }
+ },
+ "cles_json_masquees": {
+  "moderation_log": {
+   "details": [
+    "token_id"
+   ]
+  }
+ },
+ "attente_s": 12,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network) VALUES ('ALPHA', 'local', 'active', 'Alpha', 'FRA', '');"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton 1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {},
+   "capturer": {
+    "st1": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton 2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {},
+   "capturer": {
+    "st2": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "jeton 1, requête 1",
+   "entetes": {
+    "Authorization": "Bearer ${st1}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "jeton 1, requête 2",
+   "entetes": {
+    "Authorization": "Bearer ${st1}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "jeton 1, requête 3",
+   "entetes": {
+    "Authorization": "Bearer ${st1}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "jeton 1, requête 4",
+   "entetes": {
+    "Authorization": "Bearer ${st1}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "jeton 2 : quota à part",
+   "entetes": {
+    "Authorization": "Bearer ${st2}"
+   },
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "secret faux : pas compté",
+   "entetes": {
+    "Authorization": "Bearer st1.AAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   }
+  }
+ ]
+}

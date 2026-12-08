@@ -1,0 +1,1288 @@
+{
+ "description": "Rovers et modération (api/rovers.rs) : rovers en cours, détail, statistiques, signalements, acquittement, coupure d'une session (/drop du faux caster, réponse illisible), blocages d'adresses (préfixes IPv4 et IPv6 normalisés, adresses protégées du hub et du tunnel, coupure des sessions du préfixe, rechargement du caster refusé), levée, journal de modération.",
+ "routes": [
+  "GET /api/v1/rovers",
+  "GET /api/v1/rovers/stats",
+  "GET /api/v1/rovers/{id}",
+  "POST /api/v1/rovers/{id}/drop",
+  "GET /api/v1/moderation/flags",
+  "GET /api/v1/moderation/flags/summary",
+  "POST /api/v1/moderation/flags/{id}/ack",
+  "GET /api/v1/moderation/blocks",
+  "POST /api/v1/moderation/blocks",
+  "DELETE /api/v1/moderation/blocks/{id}",
+  "GET /api/v1/moderation/journal"
+ ],
+ "env": {
+  "WG_ENABLE": "1",
+  "WG_SUBNET": "10.88.0"
+ },
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "json_masques": [
+  "acked_at"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, qc_enabled, owner_id) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, true, (SELECT id FROM users WHERE username = 'proprio')),\n ('PROX3', 'proxy', 'active', 'Proxy', 'BEL', 50.8, 4.3, true, NULL);\nINSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, ip, port, user_agent, started_at, last_seen_at, ended_at, sent_bytes, lat, lon, distance_km) VALUES\n (101, 'client', 'NEAR', 'LYON1', '198.51.100.7', 5001, 'NTRIP essai/1', date_trunc('hour', now()) - interval '2 hours', date_trunc('hour', now()), NULL, 1000, 45.7512345, 4.8312345, 3.25),\n (102, 'client', 'LYON1', NULL, '198.51.100.8', 5002, 'NTRIP essai/2', date_trunc('hour', now()) - interval '30 minutes', date_trunc('hour', now()), NULL, 2000, NULL, NULL, NULL),\n (103, 'client', 'PROX3', NULL, '203.0.113.9', 5003, NULL, date_trunc('hour', now()) - interval '3 days', date_trunc('hour', now()), date_trunc('hour', now()) - interval '2 days', 3000, 50.8, 4.3, 12.5),\n (104, 'source', 'LYON1', NULL, '192.0.2.1', 4001, 'NTRIP RTKBase', date_trunc('hour', now()) - interval '5 hours', date_trunc('hour', now()), NULL, 0, NULL, NULL, NULL),\n (105, 'hub', 'PROX3', NULL, '203.0.113.50', 4002, NULL, date_trunc('hour', now()) - interval '5 hours', date_trunc('hour', now()), NULL, 0, NULL, NULL, NULL),\n (106, 'client', 'NEAR', 'PROX3', '198.51.100.9', 5004, 'NTRIP essai/1', date_trunc('hour', now()) - interval '20 days', date_trunc('hour', now()), date_trunc('hour', now()) - interval '19 days', 10, 50.81, 4.31, 1.0),\n (107, 'client', 'PROX3', NULL, '2001:db8::7', 5005, 'NTRIP v6', date_trunc('hour', now()) - interval '1 hour', date_trunc('hour', now()), NULL, 5, 50.8, 4.3, 40),\n (108, 'client', 'LYON1', NULL, NULL, NULL, NULL, date_trunc('hour', now()) - interval '1 hour', date_trunc('hour', now()), NULL, 5, NULL, NULL, 60),\n (109, 'client', 'LYON1', NULL, '198.51.100.70', 5009, 'x', date_trunc('hour', now()) - interval '4 hours', date_trunc('hour', now()), NULL, 5, 45.1, 4.1, 7),\n (110, 'client', 'LYON1', NULL, '198.51.100.71', 5010, 'y', date_trunc('hour', now()) - interval '4 hours', date_trunc('hour', now()), date_trunc('hour', now()) - interval '3 hours', 5, 45.1, 4.1, 22);\nINSERT INTO rover_sessions (session_id, class, class_confidence, dominant_class, software, last_quality, last_nsats, last_hdop, last_diff_age, speed_ms, ttff_s, gga_count, time_fix_s, time_float_s, time_dgnss_s, time_single_s, fix_losses, travelled_m, distance_max_km, class_seconds)\n SELECT id, 'statique', 0.875, 'statique', 'logiciel', 4, 18, 0.7, 1.5, 0.125, 12.5, 100, 3600, 60, 5, 1, 2, 1234.56, 3.3, '{\"statique\": 3600}' FROM sessions WHERE caster_id IN (101, 109, 110);\nINSERT INTO rover_sessions (session_id, last_quality, software, ttff_s) SELECT id, 5, NULL, 40 FROM sessions WHERE caster_id IN (102, 103);\nINSERT INTO rover_sessions (session_id, dominant_class, time_fix_s) SELECT id, 'mobile', 10 FROM sessions WHERE caster_id IN (106, 107);\nINSERT INTO gga_points (session_id, at, lat, lon, alt, quality, nsats, speed_ms, mountpoint)\n SELECT s.id, date_trunc('hour', now()) - make_interval(mins => g), 45.11 + g * 0.00001, 4.11, 200.25, 4, 12, 0.5, 'LYON1'\n   FROM sessions s, generate_series(1, 5) g WHERE s.caster_id IN (101, 109, 110);\nINSERT INTO gga_points (session_id, at, lat, lon) SELECT id, date_trunc('hour', now()) - interval '2 days', 1, 2 FROM sessions WHERE caster_id = 101;\nINSERT INTO rover_flags (session_id, ip, code, level, message, details, last_seen_at, opened_at) VALUES\n ((SELECT id FROM sessions WHERE caster_id = 101), '198.51.100.7', 'saut', 'warning', 'Saut de position', '{\"m\": 120}', date_trunc('hour', now()) - interval '1 hour', date_trunc('hour', now()) - interval '1 hour'),\n ((SELECT id FROM sessions WHERE caster_id = 101), '198.51.100.7', 'lent', 'info', 'Lent', NULL, date_trunc('hour', now()) - interval '50 minutes', date_trunc('hour', now()) - interval '50 minutes'),\n (NULL, '198.51.100.8', 'reconnexions', 'info', 'Reconnexions', NULL, date_trunc('hour', now()) - interval '40 minutes', date_trunc('hour', now()) - interval '40 minutes'),\n (NULL, '198.51.100.9', 'distance', 'warning', 'Loin', NULL, date_trunc('hour', now()) - interval '30 minutes', date_trunc('hour', now()) - interval '30 minutes');\nINSERT INTO rover_flags (session_id, ip, code, level, message, last_seen_at, closed_at, opened_at) VALUES\n ((SELECT id FROM sessions WHERE caster_id = 103), '203.0.113.9', 'distance', 'warning', 'Ancien', date_trunc('hour', now()) - interval '3 days', date_trunc('hour', now()) - interval '2 days', date_trunc('hour', now()) - interval '2 days');\nINSERT INTO ip_blocks (prefix, quota, reason, created_by, created_at, expires_at, lifted_at) VALUES\n ('192.0.2.99', 0, 'ancien', NULL, date_trunc('hour', now()) - interval '40 days', NULL, date_trunc('hour', now()) - interval '35 days'),\n ('192.0.2.98', 2, 'expiré', NULL, date_trunc('hour', now()) - interval '3 days', date_trunc('hour', now()) - interval '1 day', NULL),\n ('192.0.2.97', 0, 'levé récemment', NULL, date_trunc('hour', now()) - interval '3 days', NULL, date_trunc('hour', now()) - interval '1 day');"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers",
+   "nom": "rovers : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers",
+   "nom": "rovers : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers",
+   "nom": "rovers en cours",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers",
+   "nom": "rovers : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?kind=client&limit=50",
+   "nom": "identifiants des sessions",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ],
+   "capturer": {
+    "s0": "/0/id",
+    "s1": "/1/id",
+    "s2": "/2/id",
+    "s3": "/3/id",
+    "s4": "/4/id",
+    "s5": "/5/id",
+    "s6": "/6/id",
+    "s7": "/7/id"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s0}",
+   "nom": "détail de la session 0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s1}",
+   "nom": "détail de la session 1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s2}",
+   "nom": "détail de la session 2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s3}",
+   "nom": "détail de la session 3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s4}",
+   "nom": "détail de la session 4",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s5}",
+   "nom": "détail de la session 5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s6}",
+   "nom": "détail de la session 6",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s7}",
+   "nom": "détail de la session 7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s0}",
+   "nom": "détail : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/x",
+   "nom": "détail : identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/x",
+   "nom": "détail : propriétaire, identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/999999",
+   "nom": "détail : inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/-1",
+   "nom": "détail : négatif",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/${s0}",
+   "nom": "détail : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats",
+   "nom": "statistiques rovers ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?days=1",
+   "nom": "statistiques rovers ?days=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?days=30",
+   "nom": "statistiques rovers ?days=30",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?days=0",
+   "nom": "statistiques rovers ?days=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?days=1000",
+   "nom": "statistiques rovers ?days=1000",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?days=x",
+   "nom": "statistiques rovers ?days=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?mountpoint=LYON1",
+   "nom": "statistiques rovers ?mountpoint=LYON1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?mountpoint=PROX3&days=30",
+   "nom": "statistiques rovers ?mountpoint=PROX3&days=30",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?mountpoint=",
+   "nom": "statistiques rovers ?mountpoint=",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?mountpoint=A%00",
+   "nom": "statistiques rovers ?mountpoint=A%00",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?mountpoint=INCONNU",
+   "nom": "statistiques rovers ?mountpoint=INCONNU",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats",
+   "nom": "statistiques : propriétaire sans base",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?mountpoint=LYON1",
+   "nom": "statistiques : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?mountpoint=PROX3",
+   "nom": "statistiques : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?mountpoint=A%00",
+   "nom": "statistiques : propriétaire, octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/stats?days=-5&mountpoint=LYON1",
+   "nom": "statistiques : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags",
+   "nom": "signalements ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?open=true",
+   "nom": "signalements ?open=true",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?open=false",
+   "nom": "signalements ?open=false",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?limit=1",
+   "nom": "signalements ?limit=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?limit=0",
+   "nom": "signalements ?limit=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?limit=-1",
+   "nom": "signalements ?limit=-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?open=1",
+   "nom": "signalements ?open=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?limit=1.5",
+   "nom": "signalements ?limit=1.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags",
+   "nom": "signalements : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags/summary",
+   "nom": "résumé des signalements",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags/summary",
+   "nom": "résumé : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags/summary",
+   "nom": "résumé : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?open=true",
+   "nom": "identifiants des signalements",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "f0": "/0/id",
+    "f1": "/1/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/flags/${f0}/ack",
+   "nom": "acquitter : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/flags/${f0}/ack",
+   "nom": "acquitter : opérateur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/flags/${f0}/ack",
+   "nom": "acquitter à nouveau",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/flags/${f1}/ack",
+   "nom": "acquitter : admin",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/flags/0/ack",
+   "nom": "acquitter : inconnu",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/flags/z/ack",
+   "nom": "acquitter : illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags",
+   "nom": "signalements acquittés",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "acked_at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags/summary",
+   "nom": "résumé après acquittement",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocages",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocages : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : préfixe invalide",
+   "statut": 400,
+   "json": {
+    "prefix": "abc",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : préfixe /0",
+   "statut": 400,
+   "json": {
+    "prefix": "10.0.0.0/0",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : préfixe /33",
+   "statut": 400,
+   "json": {
+    "prefix": "10.0.0.0/33",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : trop large v4",
+   "statut": 400,
+   "json": {
+    "prefix": "10.0.0.0/15",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : trop large v6",
+   "statut": 400,
+   "json": {
+    "prefix": "2001:db8::/31",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : motif vide",
+   "statut": 400,
+   "json": {
+    "prefix": "198.51.100.200",
+    "reason": "  \t"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : quota négatif",
+   "statut": 400,
+   "json": {
+    "prefix": "198.51.100.200",
+    "reason": "x",
+    "quota": -1
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : boucle locale",
+   "statut": 400,
+   "json": {
+    "prefix": "127.0.0.0/16",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : ::1",
+   "statut": 400,
+   "json": {
+    "prefix": "::1",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : adresse du hub amont",
+   "statut": 400,
+   "json": {
+    "prefix": "203.0.113.0/24",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : tunnel du hub (WG_ENABLE=1)",
+   "statut": 400,
+   "json": {
+    "prefix": "10.88.0.0/24",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : quota trop grand",
+   "statut": 400,
+   "json": {
+    "prefix": "198.51.100.200",
+    "reason": "x",
+    "quota": 3000000000
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : sans motif",
+   "statut": 400,
+   "json": {
+    "prefix": "198.51.100.200"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : préfixe nombre",
+   "statut": 400,
+   "json": {
+    "prefix": 5,
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : heures en texte",
+   "statut": 400,
+   "json": {
+    "prefix": "198.51.100.200",
+    "reason": "x",
+    "hours": "3"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : lecteur refusé",
+   "statut": 403,
+   "json": {
+    "prefix": "198.51.100.200",
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : lecteur, corps illisible",
+   "statut": 400,
+   "json": {
+    "prefix": 1
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : sans jeton",
+   "statut": 401,
+   "json": {
+    "prefix": "198.51.100.200",
+    "reason": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : quota (limiter)",
+   "statut": 200,
+   "json": {
+    "prefix": " 198.51.100.7 ",
+    "reason": " trop de connexions ",
+    "quota": 2,
+    "hours": 0
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : préfixe /24, coupe les sessions",
+   "statut": 200,
+   "json": {
+    "prefix": "198.51.100.0/24",
+    "reason": "abus",
+    "hours": 100000
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : v6 sans coupure",
+   "statut": 200,
+   "json": {
+    "prefix": "2001:DB8:0:0::/64",
+    "reason": "essai v6",
+    "drop_sessions": false,
+    "hours": 5
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : v6 /128 et coupure",
+   "statut": 200,
+   "json": {
+    "prefix": "2001:db8::7/128",
+    "reason": "essai",
+    "drop_sessions": true
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "caster_fichiers": {
+    "drop.post": "pas du JSON"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : coupure refusée par le caster",
+   "statut": 200,
+   "json": {
+    "prefix": "198.51.100.70/32",
+    "reason": "essai"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "caster_fichiers": {
+    "reload.post": "pas du JSON"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocage : rechargement refusé",
+   "statut": 502,
+   "json": {
+    "prefix": "192.0.2.200",
+    "reason": "essai"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "caster_fichiers": {
+    "reload.post": null,
+    "drop.post": null
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "blocages après création",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "created_at",
+    "expires_at",
+    "lifted_at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/blocks",
+   "nom": "identifiants des blocages",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "created_at",
+    "expires_at",
+    "lifted_at"
+   ],
+   "capturer": {
+    "b0": "/0/id",
+    "b1": "/1/id"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/moderation/blocks/${b0}",
+   "nom": "lever : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/moderation/blocks/${b0}",
+   "nom": "lever : opérateur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/moderation/blocks/${b0}",
+   "nom": "lever : déjà levé",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/moderation/blocks/0",
+   "nom": "lever : inconnu",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/moderation/blocks/abc",
+   "nom": "lever : illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "caster_fichiers": {
+    "reload.post": "pas du JSON"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/moderation/blocks/${b1}",
+   "nom": "lever : rechargement refusé",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "caster_fichiers": {
+    "reload.post": null
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/sessions?kind=client&active=true",
+   "nom": "sessions ouvertes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "duration_s"
+   ],
+   "capturer": {
+    "o0": "/0/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/${o0}/drop",
+   "nom": "couper : lecteur",
+   "statut": 403,
+   "json": {
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/${o0}/drop",
+   "nom": "couper : corps illisible",
+   "statut": 400,
+   "json": [],
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/${o0}/drop",
+   "nom": "couper : sans corps",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/${o0}/drop",
+   "nom": "couper : opérateur",
+   "statut": 200,
+   "json": {
+    "reason": "abus"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "attente_caster_s": 0.2
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/${o0}/drop",
+   "nom": "couper : sans motif",
+   "statut": 200,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.2
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/${s5}/drop",
+   "nom": "couper : session fermée",
+   "statut": 404,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/999999/drop",
+   "nom": "couper : inconnue",
+   "statut": 404,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/q/drop",
+   "nom": "couper : illisible",
+   "statut": 400,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "caster_fichiers": {
+    "drop.post": "pas du JSON"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/${o0}/drop",
+   "nom": "couper : caster illisible",
+   "statut": 502,
+   "json": {
+    "reason": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.2
+  },
+  {
+   "caster_fichiers": {
+    "drop.post": null
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rovers/${o0}/drop",
+   "nom": "couper : motif avec octet nul",
+   "statut": 500,
+   "json": {
+    "reason": "a\u0000b"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.2
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/journal",
+   "nom": "journal ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/journal?limit=2",
+   "nom": "journal ?limit=2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/journal?limit=0",
+   "nom": "journal ?limit=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/journal?limit=x",
+   "nom": "journal ?limit=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/journal",
+   "nom": "journal : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+# Réseau réel « Île-de-France » (stations du RGP, IGN, autour de Paris). Nom, rôle.
+# Choisi avant toute mesure (docs/reel/protocole-3.md § 4.1), d'après les en-têtes des fichiers du 26/11/2026 :
+# douze stations qui enregistrent GPS, GLONASS, Galileo et BeiDou à 1 s. Un passage prend sept bases ; les rôles
+# changent d'un passage à l'autre (reel/nord-idf.passages).
+CHE2 base-ou-rover
+MLVL base-ou-rover
+IGNP base-ou-rover
+DHUI base
+MAGR base
+CONN base
+AMIY base
+ROMY base
+BOVE base
+TRBL base
+ARDN base
+ATH2 base

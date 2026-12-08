@@ -1,0 +1,588 @@
+{
+ "description": "Surveillance automatique avec VBS (lot C) : le scénario « surveillance » (trois passages de la boucle de la minute) rejoué avec VBS_ENABLE=1 et un faux vbsd : les changements de la surveillance automatique (rétrogradation, quarantaine, retour à l'actif) posent le drapeau vbs_refresh et réécrivent les fichiers de vbsd ; la boucle VBS de chaque hub recalcule alors la couverture (vbs_coverage et appels de vbsd comparés un à un).",
+ "routes": [
+  "GET /api/v1/agent/brief",
+  "GET /api/v1/fleet/agents",
+  "GET /api/v1/station/fleet-context",
+  "GET /api/v1/vbs/coverage"
+ ],
+ "env": {
+  "ALERT_SILENT_AFTER_S": "600",
+  "VBS_ENABLE": "1",
+  "VBS_MOUNTPOINT": "VBS",
+  "VBSD_BIN": "{racine}/vbsd",
+  "VBS_COVERAGE_MARGIN_KM": "4",
+  "VBS_COVERAGE_STEP_KM": "5",
+  "VBS_LIVE_AFTER_S": "3600"
+ },
+ "webhook": {
+  "statut": 200
+ },
+ "tables_comparees": [
+  "base_watch"
+ ],
+ "json_masques": [
+  "acked_at",
+  "at_utc",
+  "computed_at",
+  "created_at",
+  "error_reports_24h",
+  "expires_at",
+  "generated_at_utc",
+  "last_seen_age_s",
+  "last_seen_at",
+  "observed_at_utc",
+  "opened_at",
+  "opened_at_utc",
+  "resolved_at",
+  "since",
+  "token_id",
+  "updated_at"
+ ],
+ "_json_masques": "error_reports_24h : journal des avertissements du hub en base (reports.rs), propre au Rust (non converti) ; token_id : random_token d'un jeton de station ; dates et âges tirés de l'horloge de chaque hub (secondes) ; les identifiants des alertes sont comparés.",
+ "lignes_comparees": {
+  "alerts": "key NOT LIKE 'securite:demarrage:%'"
+ },
+ "masques_regex": {
+  "alerts": {
+   "key": [
+    "^((?:watch:action:[^:]+)|(?:base:state:[^:]+:[a-z]+)):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "colonnes_masquees": {
+  "users": {
+   "webhook_url": "port_du_faux_destinataire"
+  },
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  }
+ },
+ "masques_texte": [
+  [
+   "((?:watch:action:[^:\"]+)|(?:base:state:[^:\"]+:[a-z]+)):\\d+",
+   "\\1:<seconde>"
+  ]
+ ],
+ "_masques_texte": "clés d'alerte qui portent la seconde de l'action (watch.rs : watch:action, base:state).",
+ "cles_json_masquees": {
+  "base_watch": {
+   "evidence": [
+    "silent_s"
+   ]
+  },
+  "moderation_log": {
+   "details": [
+    "token_id"
+   ]
+  },
+  "station_events": {
+   "data": [
+    "alert"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jpro": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur"
+   },
+   "capturer": {
+    "jop": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jlec": "/token"
+   }
+  },
+  {
+   "sql": "UPDATE users SET webhook_url = '${WEBHOOK_PROPRIO}', email = NULL WHERE username = 'proprio';"
+  },
+  {
+   "sql": "UPDATE watch_config SET auto_correct = true, correct_after_h = 0.0005;"
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, owner_id, ppp_enabled, qc_enabled, last_seen_at, ref_x, ref_y, ref_z, ref_source) VALUES\n('W_MOVED', 'local', 'active', (SELECT id FROM users WHERE username = 'proprio'), true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_CORR', 'local', 'degraded', (SELECT id FROM users WHERE username = 'proprio'), true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_NET', 'local', 'active', NULL, false, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_EQ', 'local', 'active', (SELECT id FROM users WHERE username = 'proprio'), false, true, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_SILENT', 'local', 'active', (SELECT id FROM users WHERE username = 'proprio'), false, false, now() - interval '2 hours', 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_OK', 'local', 'active', NULL, true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_UNK', 'proxy', 'active', NULL, false, true, NULL, 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_1005', 'local', 'active', (SELECT id FROM users WHERE username = 'proprio'), false, true, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_DECL', 'local', 'active', NULL, true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_RESTORE', 'local', 'degraded', (SELECT id FROM users WHERE username = 'proprio'), true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel');"
+  },
+  {
+   "sql": "INSERT INTO vbs_coordinates (mountpoint, x_m, y_m, z_m, reference_frame, quality, document) VALUES ('W_OK', 4201234.25, 168123.5, 4780456.5, 'ETRF2000', 'A', 'doc0'), ('W_DECL', 4201334.25, 168223.5, 4780356.5, NULL, NULL, 'doc0');"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_MOVED', now() - interval '30 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '60 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '90 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '120 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '150 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '180 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '210 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '240 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '270 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '300 seconds', 0.15, 0.0, 0.01, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_CORR', now() - interval '30 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '60 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '90 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '120 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '150 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '180 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '210 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '240 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '270 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '300 seconds', 0.15, 0.0, 0.01, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_DECL', now() - interval '30 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '60 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '90 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '120 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '150 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '180 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '210 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '240 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '270 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '300 seconds', 0.15, 0.0, 0.01, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_OK', now() - interval '30 seconds', 0.001, 0.0, 0.002, 0.01, true),\n('W_OK', now() - interval '60 seconds', 0.001, 0.0, 0.002, 0.01, true),\n('W_OK', now() - interval '90 seconds', 0.001, 0.0, 0.002, 0.01, true),\n('W_OK', now() - interval '120 seconds', 0.001, 0.0, 0.002, 0.01, true),\n('W_OK', now() - interval '150 seconds', 0.001, 0.0, 0.002, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_RESTORE', now() - interval '30 seconds', 0.002, 0.0, -0.001, 0.01, true),\n('W_RESTORE', now() - interval '60 seconds', 0.002, 0.0, -0.001, 0.01, true),\n('W_RESTORE', now() - interval '90 seconds', 0.002, 0.0, -0.001, 0.01, true),\n('W_RESTORE', now() - interval '120 seconds', 0.002, 0.0, -0.001, 0.01, true),\n('W_RESTORE', now() - interval '150 seconds', 0.002, 0.0, -0.001, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score) VALUES\n('W_EQ', now() - interval '1 minutes', 60, 1000, 1000, 50, 60, NULL, '{}', '{\"G\": 10}', '{}', false, false, false, false, NULL, 50),\n('W_EQ', now() - interval '2 minutes', 60, 1000, 1000, 50, 60, NULL, '{}', '{\"G\": 10}', '{}', false, false, false, false, NULL, 50),\n('W_EQ', now() - interval '3 minutes', 60, 1000, 1000, 50, 60, NULL, '{}', '{\"G\": 10}', '{}', false, false, false, false, NULL, 50);"
+  },
+  {
+   "sql": "INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score) VALUES\n('W_1005', now() - interval '1 minutes', 60, 1000, 0, 0, 0, NULL, '{}', '{\"G\": 10}', '{}', false, false, false, false, 0.8, 50);"
+  },
+  {
+   "sql": "INSERT INTO sessions (caster_id, kind, mountpoint, ip, started_at, last_seen_at, ended_at) SELECT 990000 + k, 'source', 'W_NET', '192.0.2.7', now() - make_interval(mins => 5 * k), now() - make_interval(mins => 5 * k - 2), now() - make_interval(mins => 5 * k - 2) FROM generate_series(1, 5) k;"
+  },
+  {
+   "sql": "INSERT INTO base_ppp_state (mountpoint, status, mean_x, mean_y, mean_z, mean_n) VALUES ('W_CORR', 'fixed', 4201234.625, 168123.125, 4780456.5, 40);"
+  },
+  {
+   "sql": "INSERT INTO base_watch (mountpoint, verdict, confidence, summary, evidence, since, updated_at, last_action, action_at, prior_state) VALUES ('W_CORR', 'moved', 0.8, 'avant', '{}', now() - interval '1 hour', now() - interval '10 minutes', 'degraded', now() - interval '1 hour', 'active'), ('W_RESTORE', 'moved', 0.8, 'avant', '{}', now() - interval '1 hour', now() - interval '10 minutes', 'degraded', now() - interval '1 hour', 'active');"
+  },
+  {
+   "sql": "INSERT INTO station_reference_declarations (mountpoint, effective_at, reason, source_generation, reference_generation_at_declaration, idem_key) VALUES ('W_DECL', date_trunc('hour', now()) - interval '1 day', 'antenne changée', 1, 1, '0b5c6c1e-7f4e-4d7a-9c39-2f1d3b9e8a10');"
+  },
+  {
+   "sql": "INSERT INTO telemetry (mountpoint, at, data) VALUES ('W_OK', now() - interval '1 minute', '{\"agents\": {\"v\": 1, \"learning_ratio\": 0.5, \"diagnoses\": [{\"class\": \"constellation\", \"family\": \"signal.sys:R\", \"level\": \"warning\", \"confidence\": 0.75}]}}'), ('W_EQ', now() - interval '2 minutes', '{\"agents\": {\"v\": 1, \"learning_ratio\": 1, \"diagnoses\": [{\"class\": \"constellation\", \"family\": \"signal.sys:R\", \"level\": \"warning\"}, {\"family\": \"materiel.temp\", \"level\": \"info\"}]}}'), ('W_NET', now() - interval '3 minutes', '{\"agents\": {\"diagnoses\": [{\"family\": \"signal.sys:R\"}]}}'), ('W_1005', now() - interval '4 minutes', '{\"agents\": {\"diagnoses\": []}, \"autre\": 1}'), ('W_MOVED', now() - interval '20 minutes', '{\"agents\": {\"diagnoses\": [{\"family\": \"signal.sys:R\"}]}}');"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/W_OK/station-tokens",
+   "nom": "jeton W_OK ['status:read']",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "scopes": [
+     "status:read"
+    ]
+   },
+   "capturer": {
+    "st_ok": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/W_MOVED/station-tokens",
+   "nom": "jeton W_MOVED ['telemetry:write']",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "scopes": [
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_tel": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/W_EQ/station-tokens",
+   "nom": "jeton W_EQ ['status:read']",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "scopes": [
+     "status:read"
+    ]
+   },
+   "capturer": {
+    "st_rev": "/token"
+   }
+  },
+  {
+   "sql": "UPDATE station_tokens SET revoked_at = now() WHERE mountpoint = 'W_EQ';"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "jeton invalide",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer x.y.z"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "méthode refusée",
+   "statut": 405,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief?x=1",
+   "nom": "résumé, requête ignorée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte, jeton révoqué",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${st_rev}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context?token=${st_ok}",
+   "nom": "contexte, jeton dans l'URL",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte, jeton humain",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte avant le 2e passage",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${st_ok}"
+   }
+  },
+  {
+   "pause_jusqua_s": 80
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé de situation (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau, opérateur (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jop}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé, lecteur (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jlec}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau refusé au propriétaire (après le 2e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jpro}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé refusé au propriétaire (après le 2e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jpro}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts",
+   "nom": "alertes (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "bases (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte du réseau, W_OK (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${st_ok}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte, portée manquante (après le 2e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${st_tel}"
+   }
+  },
+  {
+   "pause_jusqua_s": 140
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé de situation (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau, opérateur (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jop}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé, lecteur (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jlec}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau refusé au propriétaire (après le 3e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jpro}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé refusé au propriétaire (après le 3e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jpro}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts",
+   "nom": "alertes (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "bases (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte du réseau, W_OK (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${st_ok}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte, portée manquante (après le 3e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${st_tel}"
+   }
+  },
+  {
+   "pause_jusqua_s": 150
+  },
+  {
+   "pause_s": 35
+  },
+  {
+   "attendre_stable": {
+    "fichier": "appels",
+    "delai": 120,
+    "calme_s": 4
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture à la fin",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ],
+ "_cles_json_masquees_station_events": "station_events.data.alert : clé de l'alerte « base:state:<base>:<état>:<seconde> », qui porte la seconde de l'action (watch.rs) ; le message et l'état restent comparés.",
+ "_env_vbs": "VBS_LIVE_AFTER_S=3600 : l'état « live » des bases (vues à l'insertion) ne change pas pendant le scénario.",
+ "fichiers_avant": {
+  "vbsd": {
+   "texte": "#!/bin/sh\n# Faux vbsd du banc (lot C) : rend, pour « --decide LAT LON », une décision au format que lit\n# vbs::parse_decide du hub Rust (seul modèle : la lecture du hub, jamais le code de vbsd).\n# Journalise chaque appel dans « appels » (sans les chemins, propres à chaque hub).\nd=${0%/*}\nlat=; lon=; tiles=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --decide) lat=$2; lon=$3; shift 3 ;;\n    --tiles) tiles=$2; shift 2 ;;\n    --cache|--coords) [ -f \"$2\" ] || echo \"fichier absent\" >&2; shift 2 ;;\n    *) shift ;;\n  esac\ndone\necho \"decide $lat $lon $tiles\" >> \"$d/appels\"\nif [ -f \"$d/panne\" ]; then echo \"panne demandée\" >&2; exit 4; fi\ncase \"$lat\" in\n  -10.*) echo \"première ligne\" >&2; echo \"panne simulée de vbsd\" >&2; exit 3 ;;\n  -11.*) kill -9 $$ ;;\n  -12.*) exec sleep 30 ;;\n  -13.*) printf 'tile T\\377X staid 7 centre 1 2 h 3\\n  M1 F1 R\\342\\202 master\\nR5 SERVE: \\300ok\\n'; exit 0 ;;\n  -14.*) printf '  \\n\\t\\n'; exit 0 ;;\n  -15.*) cat \"$d/sortie\"; exit 0 ;;\nesac\nn=$(awk -v a=\"$lat\" -v b=\"$lon\" 'BEGIN { printf \"%d\", int(a * 20) * 1000 + int(b * 20) }')\nt=$(awk -v a=\"$lat\" -v b=\"$lon\" 'BEGIN { printf \"H%dC%d\", int(a * 20), int(b * 20) }')\necho \"tile $t staid $n centre $lat $lon h 250 m\"\nif [ $((n % 3)) -eq 0 ]; then\n  echo \"  AAAA     ETRF2000   UNICORE UM980            master\"\n  echo \"  BBBB     ETRF2000   SEPT MOSAIC-X5           backup (2 + 1)\"\n  echo \"  CCCC     ITRF2014   TRIMBLE NETR9            GATED: too far (40 km)\"\n  echo \"cluster: master AAAA, 2 auxiliaries, longest baseline 41.2 km, inside hull\"\n  echo \"recipe: um980-l1l2\"\n  echo \"geometry: extrapolation 1.2 km, leverage 0.31, master 24.0 km\"\n  echo \"R2 SERVE: homogeneous UM980 cluster (nearest base 24.0 km)\"\nelif [ $((n % 3)) -eq 1 ]; then\n  echo \"  BBBB     ETRF2000   SEPT MOSAIC-X5           master\"\n  echo \"  AAAA     ETRF2000   UNICORE UM980            aux\"\n  echo \"cluster: master BBBB, 1 auxiliaries, longest baseline 12.5 km, outside hull\"\n  echo \"R3 SERVE: mixed cluster (nearest base 12.5 km)\"\nelse\n  echo \"R1 404: no bases in range\"\nfi\n",
+   "mode": "755"
+  }
+ },
+ "fichiers_compares": [
+  "vbs/base_cache.json",
+  "vbs/coordinates.json",
+  "appels"
+ ],
+ "masques_fichiers": [
+  [
+   "\"generated\": \"[^\"]*\"",
+   "\"generated\": \"<date>\""
+  ]
+ ],
+ "_masques_fichiers": "« generated » : date d'écriture des fichiers de vbsd par chaque hub (seconde)."
+}

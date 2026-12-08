@@ -1,0 +1,9 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.683,12.025],[-61.677,12.085],[-61.686,12.111],[-61.751,12.11],[-61.73,12.016],[-61.683,12.025]]]},"properties":{"id":"GD-03","nom":"Paroisse de Saint George","en":"Saint George","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.625,12.069],[-61.677,12.085],[-61.683,12.025],[-61.625,12.069]]]},"properties":{"id":"GD-02","nom":"Paroisse de Saint David","en":"Saint David","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.603,12.177],[-61.656,12.179],[-61.663,12.159],[-61.686,12.111],[-61.677,12.085],[-61.625,12.069],[-61.603,12.177]]]},"properties":{"id":"GD-01","nom":"Paroisse de Saint Andrew","en":"Saint Andrew","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.682,12.223],[-61.656,12.179],[-61.603,12.177],[-61.628,12.237],[-61.682,12.223]]]},"properties":{"id":"GD-06","nom":"Paroisse de Saint Patrick","en":"Saint Patrick","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.715,12.184],[-61.663,12.159],[-61.656,12.179],[-61.682,12.223],[-61.715,12.184]]]},"properties":{"id":"GD-05","nom":"Paroisse de Saint Mark","en":"Saint Mark","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.751,12.11],[-61.686,12.111],[-61.663,12.159],[-61.715,12.184],[-61.751,12.11]]]},"properties":{"id":"GD-04","nom":"Paroisse de Saint John","en":"Saint John","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.428,12.455],[-61.422,12.513],[-61.443,12.517],[-61.467,12.476],[-61.428,12.455]]]},"properties":{"id":"GD-10","nom":"Dépendance de Carriacou et Petite Martinique","en":"Carriacou and Petite Martinique","type":"Dependency"}}
+]}

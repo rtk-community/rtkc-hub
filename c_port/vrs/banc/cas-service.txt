@@ -1,0 +1,18 @@
+# gnss-vrs ecoute|simule : erreurs de la ligne de commande et de l'adresse (l'écoute elle-même est
+# comparée par vrs/banc/reseau.py).
+usage-vide          |  |
+usage-inconnue      |  | inconnue 127.0.0.1:2102
+usage-sans-adresse  |  | ecoute
+etat-option         |  | ecoute 127.0.0.1:0 --verbeux 1
+etat-sans-valeur    |  | ecoute 127.0.0.1:0 --etat-service
+etat-cadence-seule  |  | simule 127.0.0.1:0 --etat-cadence-s 5
+etat-cadence-1      |  | ecoute 127.0.0.1:0 --etat-service e.json --etat-cadence-s 1
+etat-cadence-x      |  | ecoute 127.0.0.1:0 --etat-service e.json --etat-cadence-s 5s
+etat-cadence-61     |  | ecoute 127.0.0.1:0 --etat-service e.json --etat-cadence-s 61
+etat-cadence-neg    |  | ecoute 127.0.0.1:0 --etat-service e.json --etat-cadence-s -5
+adresse-invalide    |  | ecoute abc
+adresse-port        |  | ecoute 127.0.0.1:99999
+adresse-port-vide   |  | ecoute 127.0.0.1:
+adresse-indispo     |  | ecoute 10.255.255.1:2102
+adresse-v6-indispo  |  | ecoute [2001:db8::1]:2102
+simule-adresse      |  | simule 127.0.0.1:x

@@ -1,0 +1,9 @@
+# Dictionnaire du fuzz du lecteur de flux : préambule RTCM 3 et débuts de messages (texte, pas de binaire).
+"\xd3"
+"\xd3\x00\x13\x3e\xd0"
+"\xd3\x00\x15\x3e\xe0"
+"\x40\x90"
+"\x3f\x00"
+"\x43\x50"
+"\x44\x90"
+"\x46\x70"

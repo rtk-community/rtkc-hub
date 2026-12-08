@@ -1,0 +1,1985 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "caster.yaml",
+  "description": "Réglages du caster d'origine (docs/contrats/caster-yaml.md). Écrit par `caster --schema` ; ne pas modifier à la main : `make schema`.",
+  "x-version-format": 1,
+  "x-groupes": [
+    {
+      "id": "ecoutes",
+      "titre": "Écoutes"
+    },
+    {
+      "id": "acces",
+      "titre": "Accès"
+    },
+    {
+      "id": "ntrip",
+      "titre": "NTRIP"
+    },
+    {
+      "id": "near_vbs",
+      "titre": "Base la plus proche et VBS"
+    },
+    {
+      "id": "filtres_rtcm",
+      "titre": "Filtres RTCM"
+    },
+    {
+      "id": "amont",
+      "titre": "Casters amont"
+    },
+    {
+      "id": "journaux",
+      "titre": "Journaux"
+    },
+    {
+      "id": "conservation",
+      "titre": "Conservation des journaux"
+    },
+    {
+      "id": "administration",
+      "titre": "Administration"
+    },
+    {
+      "id": "nats",
+      "titre": "Événements et NATS"
+    },
+    {
+      "id": "wasm",
+      "titre": "Modules WebAssembly"
+    }
+  ],
+  "x-onglets": [
+    {
+      "id": "reseau",
+      "titre": "Réseau",
+      "description": "Où le caster écoute, et les délais et limites de ses connexions.",
+      "sous_onglets": [
+        {
+          "id": "ecoutes",
+          "titre": "Écoutes et TLS",
+          "description": "Adresses, ports et certificats où arrivent les bases et les rovers."
+        },
+        {
+          "id": "mandataires",
+          "titre": "Mandataires de confiance",
+          "description": "Les mandataires (proxy) placés devant le caster, qui donnent l'adresse réelle du client."
+        },
+        {
+          "id": "delais",
+          "titre": "Délais",
+          "description": "Le temps laissé à une connexion muette avant de la couper."
+        },
+        {
+          "id": "limites",
+          "titre": "Limites",
+          "description": "Nombre de connexions, tailles des requêtes et retard gardé en mémoire."
+        }
+      ]
+    },
+    {
+      "id": "acces",
+      "titre": "Accès",
+      "description": "Qui a le droit d'entrer : comptes, blocages et noms de bases admis.",
+      "sous_onglets": [
+        {
+          "id": "comptes",
+          "titre": "Comptes",
+          "description": "Les fichiers des comptes des rovers et des bases."
+        },
+        {
+          "id": "blocage",
+          "titre": "Blocage et bannissement",
+          "description": "La liste de blocage, et le bannissement après des mots de passe faux."
+        },
+        {
+          "id": "noms_bases",
+          "titre": "Noms des bases",
+          "description": "La longueur des noms de bases acceptés quand source.auth laisse entrer toute base."
+        }
+      ]
+    },
+    {
+      "id": "flux",
+      "titre": "Bases et flux",
+      "description": "Les bases servies, le choix de la base la plus proche, les filtres et les relais.",
+      "sous_onglets": [
+        {
+          "id": "sourcetable",
+          "titre": "Sourcetable",
+          "description": "La liste des bases annoncée aux rovers."
+        },
+        {
+          "id": "near_vbs",
+          "titre": "Base la plus proche et VBS",
+          "description": "Le choix de la base servie selon la position du rover, et le service de base virtuelle."
+        },
+        {
+          "id": "filtres_rtcm",
+          "titre": "Filtres RTCM",
+          "description": "Les messages RTCM transmis, jetés ou convertis."
+        },
+        {
+          "id": "amont",
+          "titre": "Casters amont et relais",
+          "description": "Les flux pris sur d'autres casters."
+        }
+      ]
+    },
+    {
+      "id": "journaux",
+      "titre": "Journaux",
+      "description": "Ce que le caster écrit sur le disque, et combien de temps c'est gardé.",
+      "sous_onglets": [
+        {
+          "id": "fichiers",
+          "titre": "Fichiers et niveau",
+          "description": "Les fichiers de journaux et leur niveau de détail."
+        },
+        {
+          "id": "conservation",
+          "titre": "Conservation",
+          "description": "Durée et poids au-delà desquels journaux, historique et événements sont effacés."
+        },
+        {
+          "id": "envois",
+          "titre": "Envoi vers syslog et Graylog",
+          "description": "L'envoi du journal vers un autre serveur."
+        }
+      ]
+    },
+    {
+      "id": "administration",
+      "titre": "Administration",
+      "description": "L'accès du hub au caster : API d'administration et métriques.",
+      "sous_onglets": [
+        {
+          "id": "api",
+          "titre": "API d'administration",
+          "description": "Comment le hub s'identifie et ce qu'il peut demander."
+        },
+        {
+          "id": "metriques",
+          "titre": "Métriques",
+          "description": "La page de surveillance lue par Prometheus."
+        }
+      ]
+    },
+    {
+      "id": "evenements",
+      "titre": "Événements",
+      "description": "Les événements que le caster publie, et où il les envoie.",
+      "sous_onglets": [
+        {
+          "id": "sorties",
+          "titre": "Sorties et identité",
+          "description": "Le nom du caster dans ses événements et les sorties vers caster-nats et GELF."
+        },
+        {
+          "id": "clickhouse",
+          "titre": "ClickHouse",
+          "description": "L'écriture des événements dans ClickHouse."
+        }
+      ]
+    },
+    {
+      "id": "modules",
+      "titre": "Modules",
+      "description": "Les petits programmes WebAssembly ajoutés au caster : règle d'accès et filtres RTCM. Éteints par défaut.",
+      "sous_onglets": [
+        {
+          "id": "wasm_regle",
+          "titre": "Règle d'accès",
+          "description": "Le module qui peut refuser un rover de plus, et ses plafonds."
+        },
+        {
+          "id": "wasm_filtres",
+          "titre": "Filtres RTCM par base",
+          "description": "Les modules qui laissent passer, changent ou retirent les trames d'une base."
+        },
+        {
+          "id": "wasm_erreurs",
+          "titre": "Erreurs et alertes",
+          "description": "Quand alerter sur les erreurs des modules, et quand mettre un module de côté."
+        }
+      ]
+    }
+  ],
+  "x-regles": [
+    {
+      "cles": [
+        "ban_duration",
+        "ban_max_duration"
+      ],
+      "regle": "ban_duration ne dépasse pas ban_max_duration."
+    },
+    {
+      "cles": [
+        "mountpoint_name_min",
+        "mountpoint_name_max"
+      ],
+      "regle": "mountpoint_name_min ne dépasse pas mountpoint_name_max."
+    },
+    {
+      "cles": [
+        "events_socket",
+        "events_gelf",
+        "clickhouse_url",
+        "events_key_file",
+        "events_name"
+      ],
+      "regle": "events_socket, events_gelf et clickhouse_url demandent chacune events_key_file et events_name ; events_key_file et events_name demandent au moins une de ces trois sorties, seule ou avec les autres (les trois se combinent)."
+    },
+    {
+      "cles": [
+        "clickhouse_url",
+        "clickhouse_database",
+        "clickhouse_table",
+        "clickhouse_user",
+        "clickhouse_password_file"
+      ],
+      "regle": "clickhouse_database, clickhouse_table, clickhouse_user et clickhouse_password_file demandent clickhouse_url."
+    },
+    {
+      "cles": [
+        "clickhouse_user",
+        "clickhouse_password_file"
+      ],
+      "regle": "clickhouse_password_file demande clickhouse_user."
+    },
+    {
+      "cles": [
+        "admin_header_auth",
+        "admin_url_credentials"
+      ],
+      "regle": "admin_url_credentials à false demande admin_header_auth à true."
+    },
+    {
+      "cles": [
+        "blocklist_drop_on_reload",
+        "hub_addresses",
+        "protobuf_api"
+      ],
+      "regle": "Sur un caster piloté par le hub (protobuf_api à true), blocklist_drop_on_reload à true va avec hub_addresses (les adresses du hub) : sans elle, la connexion du hub peut être coupée ; admis, avec une ligne WARNING au démarrage et à chaque rechargement."
+    },
+    {
+      "cles": [
+        "raw_mountpoints",
+        "rtcm_filter",
+        "wasm_rtcm_filter"
+      ],
+      "regle": "Un point de montage de raw_mountpoints ne peut pas être l'apply d'un rtcm_filter ni d'un wasm_rtcm_filter (un flux brut n'a pas de trames RTCM)."
+    },
+    {
+      "cles": [
+        "ppp_rtk_mountpoints",
+        "vbs"
+      ],
+      "regle": "Un point de montage de ppp_rtk_mountpoints ne peut pas être un vbs_mountpoint (point de montage virtuel)."
+    },
+    {
+      "cles": [
+        "protobuf_api",
+        "protobuf_api_state_file"
+      ],
+      "regle": "protobuf_api à true demande protobuf_api_state_file (chemin non vide), refusée sans elle."
+    },
+    {
+      "cles": [
+        "listen.tls",
+        "listen.proxy_protocol"
+      ],
+      "regle": "tls et proxy_protocol ne vont pas ensemble sur une écoute."
+    },
+    {
+      "cles": [
+        "relay.gga_latitude",
+        "relay.gga_longitude"
+      ],
+      "regle": "gga_latitude et gga_longitude vont ensemble."
+    },
+    {
+      "cles": [
+        "relay.retry_delay_min",
+        "relay.retry_delay_max"
+      ],
+      "regle": "retry_delay_min ne dépasse pas retry_delay_max."
+    },
+    {
+      "cles": [
+        "relay.host",
+        "relay.port"
+      ],
+      "regle": "Un relais vers une écoute de ce caster est refusé (boucle)."
+    },
+    {
+      "cles": [
+        "listen"
+      ],
+      "regle": "Pas deux écoutes sur la même adresse et le même port."
+    },
+    {
+      "cles": [
+        "listen.tls",
+        "listen.tls_full_certificate_chain",
+        "listen.tls_private_key"
+      ],
+      "regle": "Avec tls, la chaîne de certificats et la clé privée sont exigées."
+    },
+    {
+      "cles": [
+        "vbs.vbs_min_km",
+        "vbs.vbs_max_km"
+      ],
+      "regle": "vbs_min_km ne dépasse pas vbs_max_km."
+    },
+    {
+      "cles": [
+        "vbs.vbs_mountpoint"
+      ],
+      "regle": "Pas deux éléments vbs sur le même point de montage."
+    },
+    {
+      "cles": [
+        "rtcm_filter.apply"
+      ],
+      "regle": "Pas deux éléments rtcm_filter sur le même point de montage."
+    },
+    {
+      "cles": [
+        "wasm_access_rule_file",
+        "wasm_access_rule_sha256"
+      ],
+      "regle": "wasm_access_rule_file et wasm_access_rule_sha256 vont ensemble."
+    },
+    {
+      "cles": [
+        "wasm_rtcm_filter.apply"
+      ],
+      "regle": "Pas deux éléments wasm_rtcm_filter sur le même point de montage."
+    }
+  ],
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "listen"
+  ],
+  "properties": {
+    "listen": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "ip"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string",
+            "minLength": 1,
+            "x-format": "adresse-ip",
+            "description": "Adresse d'écoute ; 0.0.0.0 ou :: pour toutes.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "rechargement"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "default": 2101,
+            "description": "Port d'écoute.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "rechargement"
+          },
+          "tls": {
+            "type": "boolean",
+            "default": false,
+            "description": "Écoute en TLS (NTRIP 1 et 2, administration). Non admis avec proxy_protocol.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "rechargement"
+          },
+          "tls_full_certificate_chain": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Chaîne de certificats (PEM), exigée avec tls ; relue au rechargement sans couper les connexions.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "rechargement"
+          },
+          "tls_private_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Clé privée (PEM, au propriétaire seul), exigée avec tls ; relue au rechargement.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "rechargement",
+            "x-secret": "chemin"
+          },
+          "tls_min_version": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^1\\.[23]$",
+            "description": "Version TLS minimale : 1.2 ou 1.3. Absente : 1.2. TLS 1.0 et 1.1 sont fermés par deux verrous indépendants : cette version minimale, et la liste fixe des suites TLS 1.2, dont aucune ne sert en TLS 1.0 ou 1.1.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "rechargement"
+          },
+          "no_adm": {
+            "type": "boolean",
+            "default": false,
+            "description": "N'offre pas l'administration (/adm/) sur cette écoute.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "rechargement"
+          },
+          "proxy_protocol": {
+            "type": "boolean",
+            "default": false,
+            "description": "Chaque connexion commence par une ligne PROXY v1 venue d'un mandataire de confiance.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "rechargement"
+          },
+          "queue_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "default": 2000,
+            "description": "File d'attente des connexions ; une écoute gardée au rechargement garde sa file.",
+            "x-groupe": "ecoutes",
+            "x-onglet": "reseau",
+            "x-sous-onglet": "ecoutes",
+            "x-application": "redemarrage",
+            "x-unite": "connexions"
+          }
+        }
+      },
+      "minItems": 1,
+      "description": "Adresses et ports où le caster attend les bases et les rovers. Au moins une écoute.",
+      "x-groupe": "ecoutes",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "ecoutes",
+      "x-application": "rechargement"
+    },
+    "proxy": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "host",
+          "port",
+          "table_refresh_delay"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "description": "Nom ou adresse du caster amont.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "sans_effet"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "description": "Port du caster amont.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "sans_effet"
+          },
+          "table_refresh_delay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 604800,
+            "description": "Période de relecture de la sourcetable amont.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "sans_effet",
+            "x-unite": "s"
+          },
+          "filter_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Fichier de filtre de la sourcetable importée, avec identifiants (sourcetable-filter.json).",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "sans_effet",
+            "x-secret": "chemin"
+          }
+        }
+      },
+      "default": [],
+      "description": "Casters amont dont on importe la sourcetable et les flux (lu, pas encore servi).",
+      "x-groupe": "amont",
+      "x-onglet": "flux",
+      "x-sous-onglet": "amont",
+      "x-application": "sans_effet"
+    },
+    "vbs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "host",
+          "vbs_min_km",
+          "vbs_max_km",
+          "vbs_mountpoint"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "description": "Nom ou adresse du caster VBS.",
+            "x-groupe": "near_vbs",
+            "x-onglet": "flux",
+            "x-sous-onglet": "near_vbs",
+            "x-application": "rechargement"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "default": 2101,
+            "description": "Port du caster VBS.",
+            "x-groupe": "near_vbs",
+            "x-onglet": "flux",
+            "x-sous-onglet": "near_vbs",
+            "x-application": "rechargement"
+          },
+          "vbs_min_km": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20040,
+            "description": "En deçà de cette distance, la base vivante la plus proche est servie.",
+            "x-groupe": "near_vbs",
+            "x-onglet": "flux",
+            "x-sous-onglet": "near_vbs",
+            "x-application": "rechargement",
+            "x-unite": "km"
+          },
+          "vbs_max_km": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20040,
+            "description": "Au-delà de cette distance, la base la plus proche est servie ; au moins vbs_min_km.",
+            "x-groupe": "near_vbs",
+            "x-onglet": "flux",
+            "x-sous-onglet": "near_vbs",
+            "x-application": "rechargement",
+            "x-unite": "km"
+          },
+          "hysteresis_m": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000,
+            "default": 500.0,
+            "description": "Marge ajoutée de chaque côté de la fenêtre avant de quitter le VBS.",
+            "x-groupe": "near_vbs",
+            "x-onglet": "flux",
+            "x-sous-onglet": "near_vbs",
+            "x-application": "rechargement",
+            "x-unite": "m"
+          },
+          "vbs_mountpoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Point de montage virtuel aiguillé vers le VBS (un seul élément par point de montage).",
+            "x-groupe": "near_vbs",
+            "x-onglet": "flux",
+            "x-sous-onglet": "near_vbs",
+            "x-application": "rechargement"
+          },
+          "retry_delay": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3600,
+            "default": 60,
+            "description": "Après la perte du VBS, temps passé sur la base la plus proche avant un nouvel essai du VBS.",
+            "x-groupe": "near_vbs",
+            "x-onglet": "flux",
+            "x-sous-onglet": "near_vbs",
+            "x-application": "rechargement",
+            "x-unite": "s"
+          }
+        }
+      },
+      "default": [],
+      "description": "Points de montage aiguillés vers le service VBS (base virtuelle) selon la distance du rover.",
+      "x-groupe": "near_vbs",
+      "x-onglet": "flux",
+      "x-sous-onglet": "near_vbs",
+      "x-application": "rechargement"
+    },
+    "syslog": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "facility"
+        ],
+        "properties": {
+          "facility": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "kern",
+              "user",
+              "mail",
+              "daemon",
+              "auth",
+              "syslog",
+              "lpr",
+              "news",
+              "uucp",
+              "cron",
+              "authpriv",
+              "ftp",
+              "local0",
+              "local1",
+              "local2",
+              "local3",
+              "local4",
+              "local5",
+              "local6",
+              "local7"
+            ],
+            "x-casse-libre": true,
+            "description": "Facilité syslog.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet"
+          },
+          "log_level": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "EMERG",
+              "ALERT",
+              "CRIT",
+              "ERR",
+              "WARNING",
+              "NOTICE",
+              "INFO",
+              "DEBUG",
+              "EDEBUG"
+            ],
+            "x-casse-libre": true,
+            "default": "INFO",
+            "description": "Niveau envoyé à syslog.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet"
+          }
+        }
+      },
+      "default": [],
+      "description": "Envoi du journal vers syslog (lu, pas encore servi).",
+      "x-groupe": "journaux",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "envois",
+      "x-application": "sans_effet"
+    },
+    "graylog": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "host",
+          "port"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "description": "Nom ou adresse du serveur Graylog.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "description": "Port du serveur Graylog.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet"
+          },
+          "uri": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Chemin de l'entrée GELF HTTP (par exemple /gelf).",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet",
+            "x-non-fixe": true
+          },
+          "tls": {
+            "type": "boolean",
+            "default": false,
+            "description": "Envoi en HTTPS.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet"
+          },
+          "log_level": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "EMERG",
+              "ALERT",
+              "CRIT",
+              "ERR",
+              "WARNING",
+              "NOTICE",
+              "INFO",
+              "DEBUG",
+              "EDEBUG"
+            ],
+            "x-casse-libre": true,
+            "default": "INFO",
+            "description": "Niveau envoyé à Graylog.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet"
+          },
+          "retry_delay": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "Attente avant de se reconnecter après une perte de connexion.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet",
+            "x-unite": "s",
+            "x-non-fixe": true
+          },
+          "queue_max_size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824,
+            "description": "Taille maximale de la file en mémoire ; au-delà, vidage dans drainfile.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet",
+            "x-unite": "octets",
+            "x-non-fixe": true
+          },
+          "drainfile": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Modèle du nom du fichier de vidage (motifs strftime admis).",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet",
+            "x-non-fixe": true
+          },
+          "bulk_max_size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824,
+            "description": "Taille maximale d'un envoi groupé. 0 : pas d'envoi groupé.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet",
+            "x-unite": "octets",
+            "x-non-fixe": true
+          },
+          "authorization": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Valeur de l'en-tête Authorization envoyé à Graylog.",
+            "x-groupe": "journaux",
+            "x-onglet": "journaux",
+            "x-sous-onglet": "envois",
+            "x-application": "sans_effet",
+            "x-secret": "valeur",
+            "writeOnly": true,
+            "x-non-fixe": true
+          }
+        }
+      },
+      "default": [],
+      "description": "Envoi du journal vers un serveur Graylog (lu, pas encore servi).",
+      "x-groupe": "journaux",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "envois",
+      "x-application": "sans_effet"
+    },
+    "rtcm_filter": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "apply"
+        ],
+        "properties": {
+          "apply": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Point de montage demandé par les rovers filtrés (par exemple NEAR4) ; un filtre par point de montage.",
+            "x-groupe": "filtres_rtcm",
+            "x-onglet": "flux",
+            "x-sous-onglet": "filtres_rtcm",
+            "x-application": "rechargement"
+          },
+          "pass": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4095
+            },
+            "pattern": "^[ \t]*[0-9]{1,4}[ \t]*(,[ \t]*[0-9]{1,4}[ \t]*)*$",
+            "x-forme-texte": "types séparés par des virgules, par exemple « 1005,1006 »",
+            "default": [],
+            "description": "Types RTCM transmis tels quels (« 1005,1006 » ou [1005, 1006]) ; les autres sont jetés s'ils ne sont pas convertis.",
+            "x-groupe": "filtres_rtcm",
+            "x-onglet": "flux",
+            "x-sous-onglet": "filtres_rtcm",
+            "x-application": "rechargement"
+          },
+          "convert": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "types",
+                "conversion"
+              ],
+              "properties": {
+                "types": {
+                  "type": [
+                    "array",
+                    "string"
+                  ],
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4095
+                  },
+                  "minItems": 1,
+                  "pattern": "^[ \t]*[0-9]{1,4}[ \t]*(,[ \t]*[0-9]{1,4}[ \t]*)*$",
+                  "x-forme-texte": "types séparés par des virgules, par exemple « 1005,1006 »",
+                  "description": "Types RTCM à convertir.",
+                  "x-groupe": "filtres_rtcm",
+                  "x-onglet": "flux",
+                  "x-sous-onglet": "filtres_rtcm",
+                  "x-application": "rechargement"
+                },
+                "conversion": {
+                  "type": "string",
+                  "minLength": 1,
+                  "enum": [
+                    "msm7_3",
+                    "msm7_4"
+                  ],
+                  "x-casse-libre": false,
+                  "description": "Conversion de MSM7 vers MSM4 (msm7_3 donne aussi du MSM4).",
+                  "x-groupe": "filtres_rtcm",
+                  "x-onglet": "flux",
+                  "x-sous-onglet": "filtres_rtcm",
+                  "x-application": "rechargement"
+                }
+              }
+            },
+            "default": [],
+            "description": "Conversions de types RTCM ; pour un type, la première qui le cite s'applique.",
+            "x-groupe": "filtres_rtcm",
+            "x-onglet": "flux",
+            "x-sous-onglet": "filtres_rtcm",
+            "x-application": "rechargement"
+          }
+        }
+      },
+      "default": [],
+      "description": "Filtres et conversions RTCM appliqués au point de montage demandé par les rovers.",
+      "x-groupe": "filtres_rtcm",
+      "x-onglet": "flux",
+      "x-sous-onglet": "filtres_rtcm",
+      "x-application": "rechargement"
+    },
+    "relay": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "host",
+          "mountpoint",
+          "local_mountpoint"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "description": "Nom ou adresse du caster amont.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "default": 2101,
+            "description": "Port du caster amont.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement"
+          },
+          "mountpoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Point de montage demandé au caster amont.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement"
+          },
+          "local_mountpoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Nom sous lequel ce caster sert le flux, comme une base.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement"
+          },
+          "credentials_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Fichier des identifiants (une ligne utilisateur:mot de passe, 0600). Absent : sans identifiants.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement",
+            "x-secret": "chemin"
+          },
+          "ntrip_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2,
+            "default": 2,
+            "description": "Version NTRIP de la requête : 1 ou 2.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement"
+          },
+          "gga_latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "Latitude de la GGA envoyée à l'amont. Absente avec gga_longitude : aucune GGA.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement",
+            "x-unite": "degrés"
+          },
+          "gga_longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "Longitude de la GGA envoyée à l'amont ; va avec gga_latitude.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement",
+            "x-unite": "degrés"
+          },
+          "gga_altitude": {
+            "type": "number",
+            "minimum": -99999,
+            "maximum": 99999,
+            "default": 0.0,
+            "description": "Altitude de la GGA envoyée à l'amont.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement",
+            "x-unite": "m"
+          },
+          "gga_period": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "default": 10,
+            "description": "Une GGA à la connexion, puis une à chaque période.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement",
+            "x-unite": "s"
+          },
+          "retry_delay_min": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "default": 2,
+            "description": "Attente avant un nouvel essai après le premier échec, doublée à chaque échec de suite.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement",
+            "x-unite": "s"
+          },
+          "retry_delay_max": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "default": 120,
+            "description": "Plafond de cette attente ; au moins retry_delay_min.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement",
+            "x-unite": "s"
+          },
+          "silence_timeout": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "default": 60,
+            "description": "Un amont muet pendant ce temps est coupé, puis un nouvel essai est fait.",
+            "x-groupe": "amont",
+            "x-onglet": "flux",
+            "x-sous-onglet": "amont",
+            "x-application": "rechargement",
+            "x-unite": "s"
+          }
+        }
+      },
+      "default": [],
+      "description": "Relais amont : un point de montage d'un autre caster servi ici sous un nom local (256 au plus).",
+      "x-groupe": "amont",
+      "x-onglet": "flux",
+      "x-sous-onglet": "amont",
+      "x-application": "rechargement"
+    },
+    "trusted_http_proxy": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "x-format": "adresse-ip-ou-prefixe"
+      },
+      "default": [],
+      "description": "Mandataires de confiance (adresses ou préfixes a.b.c.d/n) : eux seuls peuvent donner l'adresse réelle du client.",
+      "x-groupe": "acces",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "mandataires",
+      "x-application": "rechargement"
+    },
+    "trusted_http_ip_header": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9!#$%&'*+.^_`|~-]+$",
+      "description": "En-tête HTTP qui porte l'adresse du client derrière un mandataire de confiance (souvent X-Forwarded-For). Absent : aucun en-tête n'est cru.",
+      "x-groupe": "acces",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "mandataires",
+      "x-application": "rechargement"
+    },
+    "host_auth_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier des identifiants pour se connecter aux casters amont.",
+      "x-groupe": "amont",
+      "x-onglet": "flux",
+      "x-sous-onglet": "amont",
+      "x-application": "rechargement",
+      "x-secret": "chemin"
+    },
+    "blocklist_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier de la liste de blocage et des quotas par préfixe IP.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "blocage",
+      "x-application": "rechargement"
+    },
+    "blocklist_drop_on_reload": {
+      "type": "boolean",
+      "default": false,
+      "description": "À chaque rechargement (signal, API, révision du hub), coupe aussitôt les connexions déjà ouvertes d'une adresse que la liste de blocage bloque (quota 0). Éteinte : elles restent jusqu'à leur fin, comme l'actuel ; seules les nouvelles sont refusées.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "blocage",
+      "x-recommande-hub": true,
+      "x-raison-hub": "Allumé, recommandé pour les casters pilotés par le hub, avec ses adresses dans hub_addresses : une adresse bloquée perd aussitôt ses connexions ouvertes, et celles du hub ne sont jamais coupées.",
+      "x-application": "rechargement"
+    },
+    "hub_addresses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "x-format": "adresse-ip-ou-prefixe"
+      },
+      "default": [],
+      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "blocage",
+      "x-application": "rechargement"
+    },
+    "raw_mountpoints": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+$"
+      },
+      "uniqueItems": true,
+      "default": [],
+      "description": "Points de montage relayés en flux brut : les octets de la base partent vers les rovers tels qu'ils arrivent, sans découpage en trames RTCM (pour un flux qui n'est pas du RTCM 3, par exemple un flux SSR propriétaire). Vide : tout flux est découpé en trames, comme l'actuel.",
+      "x-groupe": "filtres_rtcm",
+      "x-onglet": "flux",
+      "x-sous-onglet": "filtres_rtcm",
+      "x-recommande": [],
+      "x-raison": "Vide : un flux RTCM 3 découpé en trames garde les filtres, les statistiques par type et la position de la base ; n'y mettre que les bases dont le flux n'est pas du RTCM 3.",
+      "x-application": "rechargement"
+    },
+    "ppp_rtk_mountpoints": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+$"
+      },
+      "uniqueItems": true,
+      "default": [],
+      "description": "Points de montage PPP-RTK (corrections d'état, pour les rovers loin de tout réseau) : jamais choisis par la base la plus proche (NEAR) ni par le VBS, quel que soit le format écrit dans la sourcetable ; un rover les reçoit seulement en les demandant par leur nom. Vide : rien de plus n'est écarté.",
+      "x-groupe": "near_vbs",
+      "x-onglet": "flux",
+      "x-sous-onglet": "near_vbs",
+      "x-recommande": [],
+      "x-raison": "Y écrire chaque point de montage PPP-RTK de ce caster : un rover proche d'une base ne doit jamais recevoir ce flux par le choix automatique, même si la sourcetable ne dit pas « SSR ». Vide tant que ce caster ne sert aucun flux PPP-RTK.",
+      "x-application": "rechargement"
+    },
+    "source_auth_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier des mots de passe des bases et du compte d'administration.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "comptes",
+      "x-application": "rechargement",
+      "x-secret": "chemin"
+    },
+    "sourcetable_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier des lignes STR des bases locales (sourcetable).",
+      "x-groupe": "ntrip",
+      "x-onglet": "flux",
+      "x-sous-onglet": "sourcetable",
+      "x-application": "rechargement"
+    },
+    "access_log": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier du journal des accès.",
+      "x-groupe": "journaux",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "fichiers",
+      "x-application": "redemarrage",
+      "x-non-fixe": true
+    },
+    "log": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier du journal général.",
+      "x-groupe": "journaux",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "fichiers",
+      "x-application": "redemarrage",
+      "x-non-fixe": true
+    },
+    "log_level": {
+      "type": "string",
+      "minLength": 1,
+      "enum": [
+        "EMERG",
+        "ALERT",
+        "CRIT",
+        "ERR",
+        "WARNING",
+        "NOTICE",
+        "INFO",
+        "DEBUG",
+        "EDEBUG"
+      ],
+      "x-casse-libre": true,
+      "default": "INFO",
+      "description": "Niveau de détail du journal général (INFO conseillé).",
+      "x-groupe": "journaux",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "fichiers",
+      "x-recommande": "INFO",
+      "x-raison": "Assez de détail pour comprendre un incident, sans remplir le disque.",
+      "x-application": "rechargement"
+    },
+    "log_retention_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 36500,
+      "default": 182,
+      "description": "Âge maximal d'une ligne de journal, en jours (un fichier par jour ; les fichiers trop vieux sont effacés). 0 : ni rotation ni effacement.",
+      "x-groupe": "conservation",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "conservation",
+      "x-recommande": 182,
+      "x-raison": "Six mois : la durée décidée pour les journaux (RGPD : pas plus longtemps que nécessaire).",
+      "x-application": "rechargement",
+      "x-unite": "jours"
+    },
+    "log_max_mb": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1048576,
+      "default": 1024,
+      "description": "Taille totale maximale des journaux : au-delà, les plus anciens sont effacés. 0 : sans plafond. Sans effet si log_retention_days vaut 0.",
+      "x-groupe": "conservation",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "conservation",
+      "x-recommande": 1024,
+      "x-raison": "Un plafond de taille évite qu'un disque plein arrête le service.",
+      "x-application": "rechargement",
+      "x-unite": "Mio"
+    },
+    "hysteresis_m": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10000000,
+      "default": 500.0,
+      "description": "Avance minimale d'une autre base avant de changer la base servie à un rover NEAR. 0 : 500 m.",
+      "x-groupe": "near_vbs",
+      "x-onglet": "flux",
+      "x-sous-onglet": "near_vbs",
+      "x-application": "rechargement",
+      "x-unite": "m"
+    },
+    "backlog_socket": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1073741824,
+      "default": 114688,
+      "description": "Tampon d'envoi du système pour chaque client (nouvelles connexions).",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "limites",
+      "x-application": "rechargement",
+      "x-unite": "octets"
+    },
+    "backlog_evbuffer": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1073741824,
+      "default": 16384,
+      "description": "Retard maximal gardé en mémoire pour un client : au-delà, il est coupé.",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "limites",
+      "x-application": "rechargement",
+      "x-unite": "octets"
+    },
+    "admin_user": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^:]+$",
+      "default": "admin",
+      "description": "Nom de l'entrée de source.auth qui donne le compte d'administration.",
+      "x-groupe": "administration",
+      "x-onglet": "administration",
+      "x-sous-onglet": "api",
+      "x-application": "rechargement"
+    },
+    "virtual_api": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allume l'état des points de montage virtuels (NEAR, VBS) pour le hub.",
+      "x-groupe": "administration",
+      "x-onglet": "administration",
+      "x-sous-onglet": "api",
+      "x-application": "rechargement"
+    },
+    "admin_header_auth": {
+      "type": "boolean",
+      "default": false,
+      "description": "API d'administration JSON : admet le compte d'administration dans l'en-tête Authorization (Basic ou Bearer).",
+      "x-groupe": "administration",
+      "x-onglet": "administration",
+      "x-sous-onglet": "api",
+      "x-recommande": true,
+      "x-raison": "Permet au hub d'envoyer le mot de passe dans un en-tête plutôt que dans l'adresse, où il finirait dans des journaux.",
+      "x-application": "rechargement"
+    },
+    "admin_url_credentials": {
+      "type": "boolean",
+      "default": true,
+      "description": "API d'administration JSON : admet les identifiants dans l'adresse ou le corps (user=…&password=…), comme l'actuel. false demande admin_header_auth.",
+      "x-groupe": "administration",
+      "x-onglet": "administration",
+      "x-sous-onglet": "api",
+      "x-application": "rechargement"
+    },
+    "ntripsrv_default_read_timeout": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 60,
+      "description": "Délai de lecture des connexions reçues (requête, base ou rover muets). 0 : 60 s.",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "delais",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "ntripsrv_default_write_timeout": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "description": "Temps laissé à une réponse pour partir. Absent ou 0 : 60 s.",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "delais",
+      "x-application": "rechargement",
+      "x-unite": "s",
+      "x-non-fixe": true
+    },
+    "ntripcli_default_read_timeout": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 60,
+      "description": "Délai de lecture des connexions sortantes (VBS). 0 : 60 s.",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "delais",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "ntripcli_default_write_timeout": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 60,
+      "description": "Délai d'écriture des connexions sortantes (VBS), connexion comprise. 0 : 60 s.",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "delais",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "source_read_timeout": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 60,
+      "description": "Une base muette pendant ce temps est coupée. 0 : 60 s.",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "delais",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "idle_max_delay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 60,
+      "description": "Un client à qui rien n'est envoyé pendant ce temps est coupé. 0 : 60 s.",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "delais",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "http_content_length_max": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1073741824,
+      "default": 4000000,
+      "description": "Taille maximale annoncée du corps d'une requête HTTP (au-delà : refus 413).",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "limites",
+      "x-application": "rechargement",
+      "x-unite": "octets"
+    },
+    "http_header_max_size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1048576,
+      "default": 8192,
+      "description": "Longueur maximale d'une ligne d'en-tête HTTP ou de la ligne de requête.",
+      "x-groupe": "ntrip",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "limites",
+      "x-application": "rechargement",
+      "x-unite": "octets"
+    },
+    "rover_auth_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier des comptes des rovers. Absent : rovers servis sans contrôle.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "comptes",
+      "x-application": "rechargement",
+      "x-secret": "chemin"
+    },
+    "ban_failures": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "default": 5,
+      "description": "Identifications fausses d'une adresse avant son bannissement. 0 : bannissement éteint.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "blocage",
+      "x-recommande": 5,
+      "x-raison": "Freine les essais de mots de passe sans gêner un utilisateur qui se trompe une ou deux fois.",
+      "x-application": "rechargement",
+      "x-unite": "échecs"
+    },
+    "ban_window": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "default": 60,
+      "description": "Fenêtre où ces échecs sont comptés.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "blocage",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "ban_duration": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "default": 60,
+      "description": "Durée du premier bannissement, doublée à chaque nouveau ; au plus ban_max_duration.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "blocage",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "ban_max_duration": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2592000,
+      "default": 3600,
+      "description": "Durée maximale d'un bannissement.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "blocage",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "max_clients": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "default": 0,
+      "description": "Nombre maximal de connexions ouvertes. 0 : d'après la limite de fichiers du système.",
+      "x-groupe": "acces",
+      "x-onglet": "reseau",
+      "x-sous-onglet": "limites",
+      "x-application": "rechargement",
+      "x-unite": "connexions"
+    },
+    "mountpoint_name_min": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 3,
+      "description": "Longueur minimale d'un nom de base admis par le joker « * » de source.auth (A-Z, 0-9).",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "noms_bases",
+      "x-application": "rechargement",
+      "x-unite": "caractères"
+    },
+    "mountpoint_name_max": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 5,
+      "description": "Longueur maximale de ce nom ; au moins mountpoint_name_min.",
+      "x-groupe": "acces",
+      "x-onglet": "acces",
+      "x-sous-onglet": "noms_bases",
+      "x-application": "rechargement",
+      "x-unite": "caractères"
+    },
+    "metrics": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allume la page des métriques Prometheus (compte d'administration).",
+      "x-groupe": "administration",
+      "x-onglet": "administration",
+      "x-sous-onglet": "metriques",
+      "x-recommande": true,
+      "x-raison": "Permet de surveiller le caster ; la page reste réservée au compte d'administration.",
+      "x-application": "rechargement"
+    },
+    "events_socket": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Prise Unix vers caster-nats. Absente : rien n'est envoyé à caster-nats ; les événements restent allumés si events_gelf ou clickhouse_url est présente. Demande events_key_file et events_name.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "sorties",
+      "x-application": "redemarrage"
+    },
+    "events_key_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier des clés des empreintes d'événements, créé s'il manque. Exigé dès que events_socket, events_gelf ou clickhouse_url est présente ; refusé sans aucune des trois.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "sorties",
+      "x-application": "redemarrage",
+      "x-secret": "chemin"
+    },
+    "events_name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9_-]{1,32}$",
+      "description": "Nom du caster dans les événements et les sujets NATS (a-z, 0-9, _ et -, 32 au plus). Exigé dès que events_socket, events_gelf ou clickhouse_url est présente ; refusé sans aucune des trois.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "sorties",
+      "x-application": "redemarrage"
+    },
+    "events_totals_period": {
+      "type": "integer",
+      "minimum": 3600,
+      "maximum": 86400,
+      "default": 3600,
+      "description": "Période des totaux de rovers publiés.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "sorties",
+      "x-application": "redemarrage",
+      "x-unite": "s"
+    },
+    "events_gelf": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Adresse IP littérale et port (127.0.0.1:12201 ou [::1]:12201) où les événements partent aussi en GELF sur UDP. Absente : pas de GELF. Demande events_key_file et events_name. L'adresse d'un client n'y part jamais en clair, par deux verrous indépendants : elle est remplacée par une empreinte à l'émission, et un événement dont le champ d'adresse n'est pas une empreinte est jeté.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "sorties",
+      "x-application": "redemarrage"
+    },
+    "history_csv": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^.*[^/]$",
+      "description": "Fichier de l'historique des connexions en CSV, une ligne par session finie, un fichier par jour. Absent : historique éteint.",
+      "x-groupe": "journaux",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "fichiers",
+      "x-application": "rechargement"
+    },
+    "history_retention_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 36500,
+      "default": 182,
+      "description": "Âge maximal d'une ligne de l'historique des connexions, en jours. 0 : un seul fichier, jamais effacé par l'âge.",
+      "x-groupe": "conservation",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "conservation",
+      "x-recommande": 182,
+      "x-raison": "Six mois, comme les journaux : une seule durée à retenir.",
+      "x-application": "rechargement",
+      "x-unite": "jours"
+    },
+    "history_max_mb": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1048576,
+      "default": 1024,
+      "description": "Taille totale maximale de l'historique : au-delà, les plus vieux fichiers sont effacés. 0 : sans plafond.",
+      "x-groupe": "conservation",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "conservation",
+      "x-recommande": 1024,
+      "x-raison": "Un plafond de taille évite qu'un disque plein arrête le service.",
+      "x-application": "rechargement",
+      "x-unite": "Mio"
+    },
+    "protobuf_api": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allume l'API d'administration en Protobuf (POST /adm/api/pb/v1 : quarantaine, arrêt d'urgence, révision de configuration), pour les clients de la machine même. Demande protobuf_api_state_file.",
+      "x-groupe": "administration",
+      "x-onglet": "administration",
+      "x-sous-onglet": "api",
+      "x-application": "redemarrage"
+    },
+    "protobuf_api_state_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier d'état des quarantaines et arrêts d'urgence de l'API Protobuf, réécrit à chaque opération. Illisible au démarrage : le caster refuse de démarrer. Exigé avec protobuf_api, refusé sans elle.",
+      "x-groupe": "administration",
+      "x-onglet": "administration",
+      "x-sous-onglet": "api",
+      "x-application": "redemarrage"
+    },
+    "clickhouse_url": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Adresse http://hôte[:port][/chemin] de ClickHouse où les événements sont écrits. Absente : écriture éteinte. Demande events_key_file et events_name.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage"
+    },
+    "clickhouse_database": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+      "description": "Base ClickHouse de la table des événements. Absente : caster. Demande clickhouse_url.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage"
+    },
+    "clickhouse_table": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+      "description": "Table ClickHouse des événements. Absente : evenements. Demande clickhouse_url.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage"
+    },
+    "clickhouse_user": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.@-]{1,64}$",
+      "description": "Utilisateur ClickHouse. Absent : aucun. Demande clickhouse_url.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage"
+    },
+    "clickhouse_password_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Fichier du mot de passe ClickHouse (une ligne). Demande clickhouse_user.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage",
+      "x-secret": "chemin"
+    },
+    "clickhouse_queue_max": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 1000000,
+      "default": 20000,
+      "description": "Événements en attente d'écriture au plus ; au-delà, les plus anciens sont jetés et comptés.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage",
+      "x-unite": "événements"
+    },
+    "clickhouse_batch_max": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000,
+      "default": 1000,
+      "description": "Événements par envoi (INSERT) au plus.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage",
+      "x-unite": "événements"
+    },
+    "clickhouse_flush_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 60000,
+      "default": 5000,
+      "description": "Délai au plus avant l'envoi d'un lot incomplet.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage",
+      "x-unite": "ms"
+    },
+    "clickhouse_timeout": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "default": 10,
+      "description": "Délai total d'une requête vers ClickHouse ; au-delà, elle est annulée et compte pour un essai.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage",
+      "x-unite": "s"
+    },
+    "clickhouse_ttl_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 36500,
+      "default": 182,
+      "description": "Durée de vie des lignes dans ClickHouse. 0 : rien n'est effacé par l'âge.",
+      "x-groupe": "conservation",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "conservation",
+      "x-recommande": 182,
+      "x-raison": "Six mois, comme les journaux : une seule durée à retenir.",
+      "x-application": "rechargement",
+      "x-unite": "jours"
+    },
+    "clickhouse_max_attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 10,
+      "description": "Essais d'un même lot ; après le dernier en échec, le lot est jeté et compté.",
+      "x-groupe": "nats",
+      "x-onglet": "evenements",
+      "x-sous-onglet": "clickhouse",
+      "x-application": "redemarrage",
+      "x-unite": "essais"
+    },
+    "clickhouse_max_mb": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1048576,
+      "default": 1024,
+      "description": "Taille maximale de la table ClickHouse : au-delà, les plus vieux jours sont supprimés. 0 : sans plafond.",
+      "x-groupe": "conservation",
+      "x-onglet": "journaux",
+      "x-sous-onglet": "conservation",
+      "x-recommande": 1024,
+      "x-raison": "Un plafond de taille évite qu'un disque plein arrête ClickHouse.",
+      "x-application": "rechargement",
+      "x-unite": "Mio"
+    },
+    "wasm_access_rule_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Module WebAssembly (.wasm) de la règle d'accès des rovers : il peut seulement ajouter un refus (403) à ce que le caster accorde. Absent : pas de règle. Module illisible ou en erreur : le caster garde sa décision. Demande wasm_access_rule_sha256.",
+      "x-groupe": "wasm",
+      "x-onglet": "modules",
+      "x-sous-onglet": "wasm_regle",
+      "x-application": "rechargement"
+    },
+    "wasm_access_rule_sha256": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "Empreinte SHA-256 du fichier de la règle d'accès (64 chiffres hexadécimaux) : un fichier qui ne l'a pas n'est pas chargé. Va avec wasm_access_rule_file.",
+      "x-groupe": "wasm",
+      "x-onglet": "modules",
+      "x-sous-onglet": "wasm_regle",
+      "x-application": "rechargement"
+    },
+    "wasm_access_rule_max_instructions": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 10000000,
+      "default": 1000000,
+      "description": "Plafond d'instructions de la règle d'accès à chaque appel ; atteint, l'appel est arrêté et le caster garde sa décision. Provisoire, à confirmer sur Raspberry Pi.",
+      "x-groupe": "wasm",
+      "x-onglet": "modules",
+      "x-sous-onglet": "wasm_regle",
+      "x-application": "rechargement",
+      "x-unite": "instructions"
+    },
+    "wasm_access_rule_max_memory_pages": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 256,
+      "default": 4,
+      "description": "Mémoire de la règle d'accès au plus. Provisoire, à confirmer sur Raspberry Pi.",
+      "x-groupe": "wasm",
+      "x-onglet": "modules",
+      "x-sous-onglet": "wasm_regle",
+      "x-application": "rechargement",
+      "x-unite": "pages de 64 Kio"
+    },
+    "wasm_rtcm_filter": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "file",
+          "sha256",
+          "apply"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Module WebAssembly (.wasm) du filtre. Illisible au rechargement : le filtre précédent est gardé.",
+            "x-groupe": "wasm",
+            "x-onglet": "modules",
+            "x-sous-onglet": "wasm_filtres",
+            "x-application": "rechargement"
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "description": "Empreinte SHA-256 du fichier du filtre (64 chiffres hexadécimaux) : un fichier qui ne l'a pas n'est pas chargé.",
+            "x-groupe": "wasm",
+            "x-onglet": "modules",
+            "x-sous-onglet": "wasm_filtres",
+            "x-application": "rechargement"
+          },
+          "apply": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Point de montage de la base dont les trames passent par ce filtre (un filtre par point de montage).",
+            "x-groupe": "wasm",
+            "x-onglet": "modules",
+            "x-sous-onglet": "wasm_filtres",
+            "x-application": "rechargement"
+          },
+          "max_instructions": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 10000000,
+            "default": 1000000,
+            "description": "Plafond d'instructions du filtre pour chaque trame ; atteint, la trame part sans changement. Provisoire.",
+            "x-groupe": "wasm",
+            "x-onglet": "modules",
+            "x-sous-onglet": "wasm_filtres",
+            "x-application": "rechargement",
+            "x-unite": "instructions"
+          },
+          "max_memory_pages": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 256,
+            "default": 4,
+            "description": "Mémoire du filtre au plus. Provisoire, à confirmer sur Raspberry Pi.",
+            "x-groupe": "wasm",
+            "x-onglet": "modules",
+            "x-sous-onglet": "wasm_filtres",
+            "x-application": "rechargement",
+            "x-unite": "pages de 64 Kio"
+          }
+        }
+      },
+      "default": [],
+      "description": "Filtres RTCM écrits en WebAssembly, un par point de montage de base (256 au plus) : ils changent ce qui part vers les rovers, jamais ce que le caster lit de la base.",
+      "x-groupe": "wasm",
+      "x-onglet": "modules",
+      "x-sous-onglet": "wasm_filtres",
+      "x-application": "rechargement"
+    },
+    "wasm_alert_errors": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000,
+      "default": 10,
+      "description": "Erreurs de modules WebAssembly (tous ensemble) qui déclenchent une alerte dans la fenêtre wasm_alert_window.",
+      "x-groupe": "wasm",
+      "x-onglet": "modules",
+      "x-sous-onglet": "wasm_erreurs",
+      "x-application": "rechargement",
+      "x-unite": "erreurs"
+    },
+    "wasm_alert_window": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "default": 60,
+      "description": "Fenêtre où ces erreurs sont comptées.",
+      "x-groupe": "wasm",
+      "x-onglet": "modules",
+      "x-sous-onglet": "wasm_erreurs",
+      "x-application": "rechargement",
+      "x-unite": "s"
+    },
+    "wasm_disable_after_errors": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 20,
+      "description": "Erreurs de suite d'un même module (sans un appel réussi entre elles) qui le mettent de côté jusqu'au prochain rechargement : le caster décide alors seul (règle) ou envoie les trames d'origine (filtre), avec un événement et l'alerte wasm_mis_de_cote. 0 : jamais.",
+      "x-groupe": "wasm",
+      "x-onglet": "modules",
+      "x-sous-onglet": "wasm_erreurs",
+      "x-application": "rechargement",
+      "x-unite": "erreurs"
+    }
+  }
+}

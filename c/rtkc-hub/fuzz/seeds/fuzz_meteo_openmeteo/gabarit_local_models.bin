@@ -1,0 +1,1 @@
+http://open-meteo:8080/v1/forecast?latitude={lat}&longitude={lon}&models=meteofrance_arome_france0025&hourly=pressure_msl

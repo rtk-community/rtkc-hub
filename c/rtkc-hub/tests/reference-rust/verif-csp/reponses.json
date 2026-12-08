@@ -1,0 +1,227 @@
+{
+ "GET /": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8"
+  },
+  "sha256": "41017af0121e4bf0798d165a0393b8288f835768c0399aaeb3274c030b1a2f68",
+  "statut": 200,
+  "taille": 754864
+ },
+ "GET /aide": {
+  "corps_copie": "manuel rendu par le Rust sous l'ancien nom, texte changé à l'export par la marque et l'anonymisation ; comparé dans le dépôt de travail",
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8"
+  },
+  "sha256": "6b8785fbc18479061919cc0e70bf8b42042d6042a5de97759cbd0099244fff55",
+  "statut": 200,
+  "taille": 191034
+ },
+ "GET /api/v1/auth/forgot": {
+  "entetes": {
+   "content-type": "application/json"
+  },
+  "sha256": "c0d7501978073f226e17e3e2f2b245a8f9cd13e477fdf3e2d050e167ba9058cf",
+  "statut": 200,
+  "taille": 87
+ },
+ "GET /api/v1/bases": {
+  "entetes": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "sha256": "e5e8bbea90b7f8d0140372174e3b3d1326a42d04f008490e3260e89b455cef30",
+  "statut": 401,
+  "taille": 139
+ },
+ "GET /api/v1/inconnue": {
+  "entetes": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "sha256": "a857f3a4bdf28a21b956fa5868e448fd8381fd8289b2475798b6db7c281f6b53",
+  "statut": 404,
+  "taille": 126
+ },
+ "GET /api/v1/security/csp": {
+  "entetes": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "sha256": "8c076fb4039749edfd9258be84852209c82e8d6a024a29aaac07e4c882c84c23",
+  "statut": 404,
+  "taille": 126
+ },
+ "GET /charte.css": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/css; charset=utf-8"
+  },
+  "sha256": "74b0e8417e1a2e794a6e376733c902c66e28b10a82c78809535d4b2ce145508f",
+  "statut": 200,
+  "taille": 8211
+ },
+ "GET /health": {
+  "entetes": {
+   "content-type": "application/json"
+  },
+  "sha256": "74b5d52d6413eea2e6b92687b63759ed490560fd6cd6ed42d413b061e388d65a",
+  "statut": 200,
+  "taille": 70
+ },
+ "GET /help": {
+  "corps_copie": "manuel rendu par le Rust sous l'ancien nom, texte changé à l'export par la marque et l'anonymisation ; comparé dans le dépôt de travail",
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8"
+  },
+  "sha256": "967d2504765cdf9baf62e592ca8149d1799bf3c26f911827373ec1f104c339cd",
+  "statut": 200,
+  "taille": 158920
+ },
+ "GET /i18n/en.json": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "sha256": "6adc47d0146a3b30d202ec8d84aa76746b9439183f7ea286cce8fd9b1c908d4c",
+  "statut": 200,
+  "taille": 174409
+ },
+ "GET /inconnu": {
+  "entetes": {},
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "statut": 404,
+  "taille": 0
+ },
+ "GET /polices/BricolageGrotesque-variable.ttf": {
+  "entetes": {},
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "statut": 404,
+  "taille": 0
+ },
+ "GET /rover-app.js": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/javascript; charset=utf-8"
+  },
+  "sha256": "8c01ad189e5c8dec5dee4ea36d803649fc8210caff20e35bc9769c2f3f3b7b53",
+  "statut": 200,
+  "taille": 46805
+ },
+ "GET /rover-icon.svg": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "image/svg+xml"
+  },
+  "sha256": "0a18c18416b6180190d2215f54166baa2d227828905a95d510551e487f2e5c4b",
+  "statut": 200,
+  "taille": 375
+ },
+ "GET /rover-links.js": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/javascript; charset=utf-8"
+  },
+  "sha256": "df78955001ca20bf43fcbfee4fa4b4f18d71ef6fa8bcf6528c9f4adb22ddff59",
+  "statut": 200,
+  "taille": 23989
+ },
+ "GET /rover-sw.js": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/javascript; charset=utf-8"
+  },
+  "sha256": "008eec65c01b54e819bcfaea0858038c4083460fa6bfaa27bb4294bd9d63d97c",
+  "statut": 200,
+  "taille": 1105
+ },
+ "GET /rover.webmanifest": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "application/manifest+json"
+  },
+  "sha256": "7a1661beee12a0d23cecdf17d35802b7deb3d26fef33bc11a3bb2eebf9008660",
+  "statut": 200,
+  "taille": 481
+ },
+ "GET /vendor/leaflet/LICENSE": {
+  "entetes": {
+   "cache-control": "public, max-age=604800",
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "sha256": "53e8dc25862014e4324741ca18fbe3611e11d42ef69f59f86ea8c5389647d4cb",
+  "statut": 200,
+  "taille": 1395
+ },
+ "GET /vendor/leaflet/images/marker-icon.png": {
+  "entetes": {
+   "cache-control": "public, max-age=604800",
+   "content-type": "image/png"
+  },
+  "sha256": "574c3a5cca85f4114085b6841596d62f00d7c892c7b03f28cbfa301deb1dc437",
+  "statut": 200,
+  "taille": 1466
+ },
+ "GET /vendor/leaflet/leaflet.css": {
+  "entetes": {
+   "cache-control": "public, max-age=604800",
+   "content-type": "text/css; charset=utf-8"
+  },
+  "sha256": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6",
+  "statut": 200,
+  "taille": 14806
+ },
+ "GET /vendor/leaflet/leaflet.js": {
+  "entetes": {
+   "cache-control": "public, max-age=604800",
+   "content-type": "text/javascript; charset=utf-8"
+  },
+  "sha256": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
+  "statut": 200,
+  "taille": 147552
+ },
+ "HEAD /": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8"
+  },
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "statut": 200,
+  "taille": 0
+ },
+ "HEAD /aide": {
+  "entetes": {
+   "cache-control": "no-cache",
+   "content-type": "text/html; charset=utf-8"
+  },
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "statut": 200,
+  "taille": 0
+ },
+ "POST /aide": {
+  "entetes": {},
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "statut": 405,
+  "taille": 0
+ },
+ "POST /api/v1/security/csp-reports": {
+  "entetes": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "sha256": "fa197d9daa1af7570a926924ea499a4442636cc9e1ded563d7eeab1cf7b86eba",
+  "statut": 404,
+  "taille": 126
+ },
+ "PUT /api/v1/security/csp": {
+  "entetes": {
+   "cache-control": "no-store",
+   "content-type": "application/json"
+  },
+  "sha256": "e852dfb34d4efcef1629d9045d02570ff105479448d1b7723f856f1a58592ee2",
+  "statut": 404,
+  "taille": 126
+ }
+}

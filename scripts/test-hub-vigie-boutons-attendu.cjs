@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Action attendue de chaque bouton des pages reliées par S.relier (scripts/test-hub-vigie-boutons.cjs),
+// écrite d'après le libellé du bouton et le code de la page, jamais d'après un relevé.
+// Clé : libellé visible (ou nom accessible des boutons icônes) ; « libellé#rang » pour un libellé répété
+// (rang 1, 2… dans l'ordre de la page). Valeur :
+//   dlg  : titre de la fenêtre ouverte par le clic (expression) ; sans dlg, aucune fenêtre ne doit s'ouvrir ;
+//   req  : « MÉTHODE /route » de chaque écriture demandée, par le clic ou par le bouton principal de la
+//          fenêtre (expression) ; sans req, aucune écriture ; corps : fonction(corps) → vrai ;
+//   msg  : message montré par la page (expression) ; rien : ni fenêtre, ni écriture, ni message ;
+//   h2   : premier titre de partie après le clic (expression) ;
+//   muet : attente différente quand le hub est muet (les lectures que fait l'action échouent alors).
+'use strict';
+const demande = (action) => (c) => !!c && c.action === action;
+const INTERCEPTEE = /écriture interceptée par l'essai/;
+
+module.exports = {
+  'mises-a-jour.html': {
+    'Mettre à jour le hub': { dlg: /^Mettre à jour le hub \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('hub-update') },
+    'Mettre à jour le système': { dlg: /^Installer les mises à jour du système maintenant \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('upgrade') },
+    'Annuler la demande': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
+    'Compte rendu': { dlg: /^Compte rendu$/ },
+    'Publier une version…': { dlg: /^Publier une version pour les Stations$/ },
+    'Changer de clé…': { dlg: /^Changer la clé de publication du hub \?$/, req: /^POST \/api\/v1\/updates\/signing-key\/rotate$/ }
+  },
+  'serveur.html': {
+    'Redémarrer…': { dlg: /^Redémarrer le serveur \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('reboot') },
+    'Nettoyer les fichiers temporaires': { dlg: /^Nettoyer les fichiers temporaires \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('prune') },
+    'Enregistrer#1': { req: /^PUT \/api\/v1\/branding\/name$/, msg: INTERCEPTEE },
+    'Mettre à jour le système': { dlg: /^Installer les mises à jour du système maintenant \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('upgrade') },
+    'Mettre à jour le hub': { dlg: /^Mettre à jour le hub \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('hub-update') },
+    'Annuler la demande': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
+    'Voir la sortie': { dlg: /^Sortie de la dernière action$/ },
+    // Contrôleur local de bascule absent de l'essai : la page le dit, aucune commande n'est envoyée.
+    'Contrôle local de bascule…': { msg: /Contrôleur local indisponible/, muet: { msg: /./ } },
+    'Déclarer la fenêtre': { req: /^POST \/api\/v1\/maintenance\/windows$/, msg: INTERCEPTEE },
+    'Enregistrer#2': { req: /^PUT \/api\/v1\/bascule\/controle$/, msg: INTERCEPTEE },
+    'Remettre les choix recommandés': { rien: true },
+    'Enregistrer#3': { req: /^PUT \/api\/v1\/security\/csp$/, msg: INTERCEPTEE },
+    'Enregistrer#4': { req: /^PUT \/api\/v1\/public-pages\/operator$/, msg: INTERCEPTEE }
+  },
+  'appairages.html': {
+    'Accepter#1': { dlg: /Accepter « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/ },
+    'Refuser#1': { dlg: /Refuser « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/refuse$/ },
+    'Accepter#2': { dlg: /Accepter « Station essai B »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/ },
+    'Refuser#2': { dlg: /Refuser « Station essai B »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/refuse$/ },
+    'Accepter#3': { dlg: /Accepter « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/ },
+    'Refuser#3': { dlg: /Refuser « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/refuse$/ },
+    'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ },
+    'Enregistrer': { req: /^PUT \/api\/v1\/pairing\/auto$/, msg: INTERCEPTEE },
+    'Importer les lots': { msg: /Choisissez au moins un fichier de lot/ },
+    // Pages du journal des décisions : simple relecture (GET), rien d'écrit.
+    'Première page': { rien: true },
+    'Suivante': { rien: true }
+  },
+  'casters-publics.html': {
+    'Ajouter un caster': { dlg: /^Ajouter un caster public$/, req: /^POST \/api\/v1\/public-casters$/ },
+    // Les bases du caster sont lues avant d'ouvrir la fenêtre : hub muet, rien ne s'ouvre.
+    'Gérer': { dlg: /^caster\.essai\.invalid$/, req: /^POST \/api\/v1\/public-casters\/pc_[^/]+\/members$/, muet: { rien: true } },
+    'Vérifier l’accès à essai.invalid': { dlg: /^Vérifier l’accès en lecture auprès du fournisseur \?$/, req: /^POST \/api\/v1\/dns-credentials\/dns_[^/]+\/check$/ },
+    'Supprimer l’accès à essai.invalid': { dlg: /^Supprimer cet accès DNS \?$/, req: /^POST \/api\/v1\/dns-credentials\/dns_[^/]+\/remove$/ },
+    'Ajouter un accès DNS…': { dlg: /^Ajouter un accès DNS$/, req: /^POST \/api\/v1\/dns-credentials$/ }
+  },
+  'comptes.html': {
+    'Inviter une personne': { dlg: /^Inviter une personne$/ },
+    'Modifier admin': { dlg: /^Modifier admin$/ },
+    'Modifier opessai': { dlg: /^Modifier opessai$/ },
+    'Lui rappeler': { req: /^POST \/api\/v1\/users\/2\/remind$/, msg: INTERCEPTEE },
+    'Changer le mot de passe': { dlg: /^Changer le mot de passe$/ },
+    'Déconnecter les autres appareils': { req: /^DELETE \/api\/v1\/me\/sessions\/[^/]+$/, msg: INTERCEPTEE },
+    'Double vérification…': { dlg: /^Double vérification$/, req: /^POST \/api\/v1\/auth\/totp\/setup$/ },
+    'Mes notifications…': { dlg: /^Mes notifications$/, req: /^PATCH \/api\/v1\/me\/channels$/ },
+    'Nouveau compte IA': { dlg: /^Nouveau compte IA$/, req: /^POST \/api\/v1\/agents$/ }
+  },
+  'decipede.html': {
+    'Créer ou renouveler le jeton de réseau': { dlg: /^Créer ou renouveler le jeton de réseau Decipede \?$/, req: /^POST \/api\/v1\/decipede\/network$/ },
+    'Associer': { req: /^PATCH \/api\/v1\/bases\/DCB1$/, msg: INTERCEPTEE },
+    'Oublier': { req: /^DELETE \/api\/v1\/decipede\/seen\/a1b2c3d4e5f60708$/, msg: INTERCEPTEE }
+  },
+  'disques.html': {},
+  'dns-repartition.html': {
+    'Enregistrer': { req: /^PUT \/api\/v1\/dns\/repartition\/settings$/, msg: INTERCEPTEE },
+    'Revenir au défaut': { req: /^PUT \/api\/v1\/dns\/repartition\/settings$/, msg: INTERCEPTEE },
+    'Ajouter un groupe': { dlg: /^Nouveau groupe$/, req: /^PUT \/api\/v1\/dns\/repartition\/settings$/ }
+  },
+  'ressources.html': {
+    // Aucune observation de la machine dans l'essai : la page le dit, rien n'est envoyé.
+    'Enregistrer le budget': { msg: /Observation de la machine absente ou périmée/ },
+    'Appliquer au seul conteneur Ginan': { msg: /Contrôleur de maintenance indisponible/ }
+  },
+  'secours.html': {
+    'Question suivante': { h2: /copie des données vers la machine de secours/ }
+  },
+  'systeme-donnees.html': {
+    // Rien de changé : « Enregistrer » n'envoie rien.
+    'Enregistrer': { rien: true }
+  },
+  'textes-legaux.html': {
+    'Voir comme un utilisateur': { dlg: /^Mentions légales$/ },
+    'Publier': { msg: /Publication possible quand les 7 cases seront remplies/ },
+    'Enregistrer le brouillon': { msg: /Cases enregistrées/ },
+    'Modifier le texte…': { dlg: /^Texte du document$/, req: /^PUT \/api\/v1\/legal\/mentions$/ }
+  }
+};

@@ -1,0 +1,10 @@
+/build/
+*.o
+# Artefacts de libFuzzer lancé hors du Makefile
+crash-*
+leak-*
+timeout-*
+oom-*
+slow-unit-*
+# Python (banc, sondes)
+__pycache__/

@@ -1,0 +1,8 @@
+{
+  "description": "Filtre fabriqué pour les essais ; mot de passe factice.",
+  "sources": {
+    "LYON1": { "user": "relais-lyon", "password": "mdp-essai-filtre", "action": "keep" },
+    "GRE2": { "action": "keep" },
+    "VIENN": { "action": "drop" }
+  }
+}

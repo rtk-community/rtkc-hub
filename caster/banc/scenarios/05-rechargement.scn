@@ -1,0 +1,46 @@
+# titre: rechargement de configuration (SIGHUP, API reload) : sourcetable, source.auth, config invalide
+# journaux: access.log caster.log:trie
+connect s1
+send s1 "SOURCE motdepasse-base1 /BASE1\r\n\r\n"
+recv s1 idle=0.5
+rtcm1005 s1 48.85 2.35
+mark nouveaux fichiers puis SIGHUP
+install sourcetable-recharge.dat sourcetable.dat
+install source-recharge.auth source.auth
+signal HUP
+sleep 1
+connect t1
+send t1 "GET / HTTP/1.0\r\n\r\n"
+recv t1 eof timeout=5
+mark la source déjà connectée reste ; l'ancien mot de passe est refusé, le nouveau accepté
+rtcm s1 1077 40 count=1
+connect c1
+send c1 "GET /BASE1 HTTP/1.0\r\n\r\n"
+recv c1 until="\r\n\r\n"
+rtcm s1 1077 40 count=2 seed=2
+recv c1 bytes=92
+connect s2
+send s2 "SOURCE motdepasse-base3 /BASE3\r\n\r\n"
+recv s2 eof timeout=5
+connect s3
+send s3 "SOURCE motdepasse-base4 /BASE4\r\n\r\n"
+recv s3 idle=0.5
+rtcm1005 s3 44.84 -0.58
+sleep 0.3
+connect t2
+send t2 "GET / HTTP/1.0\r\n\r\n"
+recv t2 eof timeout=5
+mark rechargement par l'API d'administration
+connect a1 port=adm
+send a1 "POST /adm/api/v1/reload HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 35\r\nConnection: close\r\n\r\nuser=admin&password=adminpw-banc&x="
+recv a1 eof timeout=5
+mark configuration principale invalide : le caster garde l'ancienne
+install caster-invalide.yaml caster.yaml
+signal HUP
+sleep 1
+connect t3
+send t3 "GET / HTTP/1.0\r\n\r\n"
+recv t3 eof timeout=5
+close c1
+close s1
+close s3

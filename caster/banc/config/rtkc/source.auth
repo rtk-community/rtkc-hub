@@ -1,0 +1,7 @@
+# Bancs : mot de passe en clair et empreinte crypt(3) SHA-512 (patch 0007). Factices.
+BASE1:base1:motdepasse-base1
+BASE2:base2:$6$bancsel$0ZpoomDgd9gBFsE0kDhebRg6HvmOQcrOxO11U8JsDfojnL2mSXdnxgV3Jvo4oVu3RIo3jfzvTtoWiH4chml/d/
+BASE3:base3:motdepasse-base3
+SSR1:ssr1:motdepasse-ssr1
+NONEAR1:nonear1:motdepasse-nonear1
+admin:admin:adminpw-banc

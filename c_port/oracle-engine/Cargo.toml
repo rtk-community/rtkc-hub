@@ -1,0 +1,23 @@
+# Oracle de parité du port C de gnss-engine : projet Cargo séparé (son propre espace de travail
+# vide), hors du Cargo.toml racine. Il écrit sur la sortie standard le corpus que le programme
+# d'essai C (engine/tests) relit (voir ../README.md). Les versions de nalgebra, rand et
+# rand_distr sont épinglées sur celles de gnss-engine (Cargo.lock racine).
+[package]
+name = "gnss-engine-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+gnss-engine = { path = "../../crates/gnss-engine" }
+gnss-codec = { path = "../../crates/gnss-codec" }
+nalgebra = "=0.33.3"
+rand = "=0.8.8"
+rand_distr = "=0.4.3"
+rtcm-rs = { version = "=0.11.0", features = ["serde"] }
+
+[profile.release]
+debug = false

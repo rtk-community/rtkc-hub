@@ -1,0 +1,5 @@
+# Après rechargement : BASE1 change de mot de passe, BASE4 apparaît, BASE3 disparaît. Factices.
+BASE1:base1:nouveau-base1
+BASE2:base2:$6$bancsel$0ZpoomDgd9gBFsE0kDhebRg6HvmOQcrOxO11U8JsDfojnL2mSXdnxgV3Jvo4oVu3RIo3jfzvTtoWiH4chml/d/
+BASE4:base4:motdepasse-base4
+admin:admin:adminpw-banc

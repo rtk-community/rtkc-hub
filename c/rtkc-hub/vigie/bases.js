@@ -1,0 +1,788 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Interface Vigie du hub C, page « Bases › Liste et carte » (bases.html). Page remplie avec les données du hub :
+//   /api/v1/bases (liste, rovers servis), /api/v1/bases-live (diffuse ou muette, depuis quand),
+//   /api/v1/bases-extras (situation de l'antenne, altitude, pays et région), /api/v1/monitoring
+//   (signal moyen), /api/v1/users (nom du propriétaire, administrateur seulement), /geo/monde.json
+//   (contours des pays et continents, fonds de carte livrés avec le hub), /api/v1/bases-motion
+//   (mouvement de chaque base, comparé à ses voisines ou à sa plaque ; propre au hub C, protocole
+//   gelé docs/hub-c/mouvement-bases-protocole.md).
+// Carte : SVG fait ici (aucune tuile, aucune adresse extérieure).
+// Fonctions ajoutées (faites avec les éléments de base) :
+// recherche, origine, « QC uniquement », nombre par page, actions groupées sur la sélection ou sur les
+// bases filtrées, nouvelle base (avec les identifiants de la source montrés une seule fois).
+// Mouvement : colonne, tri « le plus fort d'abord » (écart à la référence), ligne de la base choisie,
+// « À regarder » et panneau « Mouvement des bases » (comptes de la zone) ; la comparaison utilisée
+// (voisines ou plaque) est nommée.
+/* global Vigie, VB */
+(function () {
+  "use strict";
+  var esc = VB.esc;
+  var SIT = ["roof", "ground_mast", "pylon", "coast", "mountain", "offshore", "mobile"];
+  var T = {
+    fr: {
+      titre: "Bases", exporter: "Exporter la liste", relier: "Relier une base", filtrer: "Filtrer et trier", zone: "Zone", monde: "Monde",
+      fil: "Fil d’Ariane", etat: "État", toutes: "Toutes", diffusent: "Diffusent", muettes: "Muettes", avalider: "À valider", quarantaine: "Quarantaine",
+      inconnus: "État inconnu", situation: "Situation", nonRens: "Non renseignée", altitude: "Altitude", de: "de", a: "à", altMin: "Altitude minimum",
+      altMax: "Altitude maximum", trier: "Trier par", recherche: "Recherche", rechercheAide: "Point de montage ou lieu", origine: "Origine", qc: "Contrôle qualité",
+      qcSeul: "Seulement les bases suivies par le contrôle qualité",
+      tris: [["etat", "État, les muettes d’abord"], ["alt", "Altitude, la plus haute d’abord"], ["mv", "Mouvement, le plus fort d’abord"], ["rovers", "Rovers servis"], ["code", "Code"]],
+      origines: { "": "Toutes", local: "Locales", proxy: "Proxy", remote: "Distantes" },
+      sit: { roof: "Toit", ground_mast: "Mât au sol", pylon: "Pylône", coast: "Littoral ou port", mountain: "Montagne", offshore: "En mer, plateforme", mobile: "Mobile, navire" },
+      etats: { live: "Diffuse", muet: "Muette", valid: "À valider", quar: "Quarantaine", inconnu: "État inconnu" },
+      carte: function (z) { return "Carte · " + z; }, carteAria: function (z, n) { return "Carte des bases · " + z + " : " + n + (n > 1 ? " bases" : " base"); },
+      positions: function (n) { return n + (n > 1 ? " bases placées" : " base placée"); },
+      hors: function (n, k) { return "Dont " + n + (k > 1 ? " hors de la carte (outre-mer) : elles restent dans la liste et dans « À regarder »." : " hors de la carte (outre-mer) : elle reste dans la liste et dans « À regarder »."); },
+      zoomAide: "Ctrl + molette ou pincement pour zoomer, glisser pour déplacer.",
+      legende: { live: "Diffuse", muet: "Muette", valid: "À valider", quar: "Quarantaine", inconnu: "État inconnu" },
+      choisie: "Base choisie sur la carte", proprio: function (n) { return "propriétaire : " + n; }, sansProprio: "sans propriétaire",
+      zoneK: "Zone", sitK: "Situation", altK: "Altitude", mvK: "Mouvement mesuré", roversK: "Rovers servis", signalK: "Signal moyen", ouvrir: "Ouvrir la fiche", prevenir: "Prévenir le propriétaire",
+      aRegarder: function (z) { return "À regarder " + z; }, rienARegarder: "Rien à signaler : toutes les bases de la zone diffusent.",
+      muetteDepuis: function (d) { return "muette " + d; }, aValider: "à valider", enQuar: "en quarantaine", muetteInc: "muette",
+      liste: function (z) { return "Liste des bases · " + z; },
+      cols: ["Base", "Lieu", "Situation", "Altitude (m)", "Mouvement mesuré", "État", "Rovers"], nonMesure: "non mesuré", plusFiltres: "Autres filtres", plusDroite: "recherche, origine, qualité, nombre par page", rovers: function (n) { return n + " rovers"; },
+      pages: function (a, b, n) { return a + " à " + b + " sur " + n; }, precedentes: "Précédentes", suivantes: "Suivantes", parPage: "Par page",
+      aucune: "Aucune base ne correspond aux filtres.",
+      altTitre: "Altitude des bases", tranches: ["Sous 50 m", "50 à 200 m", "200 à 500 m", "500 à 1 000 m", "1 000 à 2 000 m", "Plus de 2 000 m"],
+      altEllipsoide: "Hauteur au-dessus de l’ellipsoïde : l’altitude au-dessus de la mer n’est pas réglée (Système › Données › Modèles d’altitude).",
+      mvTitre: "Mouvement des bases", mvDroite: "mesuré chaque jour",
+      inconnu: "Donnée inconnue", mvTexte: "Toutes les bases bougent avec la plaque (environ 2,5 cm/an en Europe). Le hub compare chaque base à ses voisines (au moins 3 à moins de 150 km), ou à sa plaque faute de voisines, et signale une base qui bouge autrement : toit qui travaille, terrain qui glisse, mât penché.",
+      mvInj: "Le mouvement des bases n’a pas pu être lu.",
+      mvComme: "Comme la plaque", mvCommeV: "Comme leurs voisines", mvAutre: "Bouge autrement", mvMobiles: "Mobiles (navire)", mvHors: function (n) { return n + " · hors mesure"; }, mvPeu: "Pas assez de mesures",
+      normal: "normal", cm: function (v) { return v + " cm/an"; },
+      commePlaque: function (v) { return v + " cm/an, comme la plaque"; }, commeVois: function (v, n) { return v + " cm/an, comme ses " + n + " voisines"; },
+      horsPlaque: function (v) { return v + " cm/an hors plaque"; }, horsVois: function (v) { return v + " cm/an hors voisines"; },
+      bougePlaque: "bouge hors plaque", bougeVois: "bouge autrement que ses voisines",
+      cases: { aucune_position: "—", historique_court: "à mesurer", trop_peu_de_jours: "à mesurer", dates_egales: "à mesurer", mobile: "mobile", sans_reference: "sans référence", imprecis: "imprécis" },
+      raisons: { aucune_position: "aucune position PPP", historique_court: function (m) { return "historique de " + m.j + " j sur " + m.min + " j"; },
+        trop_peu_de_jours: function (m) { return m.n + " jours mesurés sur " + m.nmin; }, dates_egales: "une seule date", mobile: "base mobile",
+        sans_reference: "ni voisines ni plaque connue", imprecis: "mesure trop imprécise" },
+      altVide: "Aucune position de référence n’est validée. La valeur n’est pas zéro : elle n’est pas connue.",
+      videTitre: "Rien encore enregistré", videListe: "Chaque base du réseau apparaîtra ici dès que la première base sera reliée au hub.",
+      intro: function (n, z, t) {
+        var k = Number(String(n).replace(/\D/g, "")); // n arrive écrit (« 1 452 »)
+        return z ? n + (k > 1 ? " bases " : " base ") + z + ", sur " + t + " dans tout le réseau. Choisissez une zone, puis triez ou filtrez par état, situation, altitude ou mouvement."
+          : n + (k > 1 ? " bases" : " base") + " dans tout le réseau. Choisissez une zone, puis triez ou filtrez par état, situation, altitude ou mouvement.";
+      },
+      groupe: "Actions groupées", groupeDroite: function (n) { return n + (n > 1 ? " cochées" : " cochée"); },
+      groupeAide: "Cochez des bases dans la liste, ou agissez sur toutes les bases que les filtres retiennent.",
+      action: "Action", choisirAction: "choisir une action…", surSel: function (n) { return "Appliquer à la sélection (" + n + ")"; },
+      surFiltre: function (n) { return "Appliquer aux " + n + " bases filtrées"; }, vider: "Vider la sélection", cocher: function (mp) { return "Choisir " + mp; },
+      actions: [["qc:1", "activer le contrôle qualité (QC)"], ["qc:0", "désactiver le contrôle qualité (QC)"], ["ppp:1", "activer le suivi PPP"], ["ppp:0", "désactiver le suivi PPP"],
+        ["ginan:1", "donner à Ginan (SSR régional)"], ["ginan:0", "retirer de Ginan"], ["rtk:1", "activer le contrôle RTK (base voisine)"], ["rtk:0", "désactiver le contrôle RTK"],
+        ["vbs:0", "inclure dans la station virtuelle (VBS)"], ["vbs:1", "exclure de la station virtuelle (VBS)"], ["vpn:1", "exiger le tunnel VPN"], ["vpn:0", "ne plus exiger le tunnel VPN"]],
+      confirmer: function (a, n) { return a.charAt(0).toUpperCase() + a.slice(1) + " pour " + n + (n > 1 ? " bases ?" : " base ?"); },
+      appliquer: "Appliquer", annuler: "Annuler", choisirDabord: "Choisissez d’abord une action.", aucuneCochee: "Aucune base cochée.",
+      fait: function (c, s) { return c + (c > 1 ? " bases modifiées" : " base modifiée") + " sur " + s + "."; },
+      // Nouvelle base (« Nouvelle base »)
+      nvTitre: "Relier une base", nvIntro: "Une base locale pousse son flux vers ce hub ; une base distante est lue sur un autre caster. Une base locale reçoit des identifiants de source, montrés une seule fois.",
+      mp: "Point de montage", mpAide: "Lettres, chiffres, « _ », « - », « . » (100 au plus).", nvOrigine: "Origine",
+      nvOrigines: [["local", "locale (la base pousse son flux ici)"], ["remote", "distante (lue sur un autre caster)"]],
+      ident: "Lieu (identifiant)", identAide: "Par défaut : le point de montage.", banc: "Banc", bancAucun: "aucun", lat: "Latitude (°)", lon: "Longitude (°)",
+      hote: "Hôte du caster distant", port: "Port", user: "Utilisateur", mdp: "Mot de passe", creer: "Créer la base",
+      mpFaux: "Point de montage invalide : lettres, chiffres, « _ », « - », « . » (100 au plus).", latFausse: "Latitude invalide.", lonFausse: "Longitude invalide.",
+      hoteManque: "Hôte du caster distant requis.", portFaux: "Port invalide.", creee: function (mp) { return "Base " + mp + " créée."; },
+      recharge: "Configuration du caster non rechargée : régénérez-la dans Réseau › Caster.",
+      secret: "Identifiants de la source", secretIntro: "Notez-les maintenant : le mot de passe ne sera plus jamais affiché.", fermer: "Fermer",
+      casterMuet: "Le caster ne répond pas : le hub ne sait pas quelles bases diffusent en ce moment. Leur état est « inconnu », pas « muet ».",
+      exportNom: "bases.csv", exportTetes: ["point_de_montage", "lieu", "etat", "situation", "altitude_m", "rovers", "signal_dbhz", "pays", "region", "mouvement", "comparaison", "vitesse_mm_an", "ecart_mm_an"]
+    },
+    en: {
+      titre: "Bases", exporter: "Export the list", relier: "Link a base", filtrer: "Filter and sort", zone: "Zone", monde: "World",
+      fil: "Breadcrumb", etat: "Status", toutes: "All", diffusent: "Broadcasting", muettes: "Silent", avalider: "To approve", quarantaine: "Quarantine",
+      inconnus: "Unknown status", situation: "Setting", nonRens: "Not entered", altitude: "Altitude", de: "from", a: "to", altMin: "Minimum altitude",
+      altMax: "Maximum altitude", trier: "Sort by", recherche: "Search", rechercheAide: "Mountpoint or place", origine: "Origin", qc: "Quality check",
+      qcSeul: "Only bases followed by the quality check",
+      tris: [["etat", "Status, silent first"], ["alt", "Altitude, highest first"], ["mv", "Movement, largest first"], ["rovers", "Rovers served"], ["code", "Code"]],
+      origines: { "": "All", local: "Local", proxy: "Proxy", remote: "Remote" },
+      sit: { roof: "Roof", ground_mast: "Ground mast", pylon: "Pylon", coast: "Coast or harbour", mountain: "Mountain", offshore: "At sea, platform", mobile: "Mobile, ship" },
+      etats: { live: "Broadcasting", muet: "Silent", valid: "To approve", quar: "Quarantine", inconnu: "Unknown status" },
+      carte: function (z) { return "Map · " + z; }, carteAria: function (z, n) { return "Map of the bases · " + z + ": " + n + (n === 1 ? " base" : " bases"); },
+      positions: function (n) { return n + (n === 1 ? " base placed" : " bases placed"); },
+      hors: function (n, k) { return "Including " + n + " off the map (overseas): " + (k === 1 ? "it stays" : "they stay") + " in the list and in “To check”."; },
+      zoomAide: "Ctrl + wheel or pinch to zoom, drag to move.",
+      legende: { live: "Broadcasting", muet: "Silent", valid: "To approve", quar: "Quarantine", inconnu: "Unknown status" },
+      choisie: "Base picked on the map", proprio: function (n) { return "owner: " + n; }, sansProprio: "no owner",
+      zoneK: "Zone", sitK: "Setting", altK: "Altitude", mvK: "Measured movement", roversK: "Rovers served", signalK: "Average signal", ouvrir: "Open the record", prevenir: "Notify the owner",
+      aRegarder: function (z) { return "To check " + z; }, rienARegarder: "Nothing to report: every base in the zone is broadcasting.",
+      muetteDepuis: function (d) { return "silent " + d; }, aValider: "to approve", enQuar: "in quarantine", muetteInc: "silent",
+      liste: function (z) { return "Base list · " + z; },
+      cols: ["Base", "Place", "Setting", "Altitude (m)", "Measured movement", "Status", "Rovers"], nonMesure: "not measured", plusFiltres: "More filters", plusDroite: "search, origin, quality, page size", rovers: function (n) { return n + " rovers"; },
+      pages: function (a, b, n) { return a + " to " + b + " of " + n; }, precedentes: "Previous", suivantes: "Next", parPage: "Per page",
+      aucune: "No base matches the filters.",
+      altTitre: "Base altitude", tranches: ["Under 50 m", "50 to 200 m", "200 to 500 m", "500 to 1 000 m", "1 000 to 2 000 m", "Over 2 000 m"],
+      altEllipsoide: "Height above the ellipsoid: altitude above sea level is not set up (System › Data › Altitude models).",
+      mvTitre: "Base movement", mvDroite: "measured every day",
+      inconnu: "Unknown data", mvTexte: "All bases move with the plate (about 2.5 cm/yr in Europe). The hub compares each base with its neighbours (at least 3 within 150 km), or with its plate when there are not enough neighbours, and flags a base that moves differently: a shifting roof, sliding ground, a leaning mast.",
+      mvInj: "Base movement could not be read.",
+      mvComme: "With the plate", mvCommeV: "With their neighbours", mvAutre: "Moves differently", mvMobiles: "Mobile (ship)", mvHors: function (n) { return n + " · not measured"; }, mvPeu: "Not enough measurements",
+      normal: "normal", cm: function (v) { return v + " cm/yr"; },
+      commePlaque: function (v) { return v + " cm/yr, with the plate"; }, commeVois: function (v, n) { return v + " cm/yr, with its " + n + " neighbours"; },
+      horsPlaque: function (v) { return v + " cm/yr off-plate"; }, horsVois: function (v) { return v + " cm/yr off its neighbours"; },
+      bougePlaque: "moves off-plate", bougeVois: "moves unlike its neighbours",
+      cases: { aucune_position: "—", historique_court: "to measure", trop_peu_de_jours: "to measure", dates_egales: "to measure", mobile: "mobile", sans_reference: "no reference", imprecis: "imprecise" },
+      raisons: { aucune_position: "no PPP position", historique_court: function (m) { return m.j + " d of history out of " + m.min + " d"; },
+        trop_peu_de_jours: function (m) { return m.n + " days measured out of " + m.nmin; }, dates_egales: "a single date", mobile: "mobile base",
+        sans_reference: "neither neighbours nor a known plate", imprecis: "measurement too imprecise" },
+      altVide: "No reference position is validated. The value is not zero: it is not known.",
+      videTitre: "Nothing recorded yet", videListe: "Every base of the network will show here as soon as the first base is linked to the hub.",
+      intro: function (n, z, t) {
+        var k = Number(String(n).replace(/\D/g, "")); // n arrive écrit (« 1,452 »)
+        return z ? n + (k === 1 ? " base " : " bases ") + z + ", of " + t + " in the whole network. Choose a zone, then sort or filter by status, setting, altitude or movement."
+          : n + (k === 1 ? " base" : " bases") + " in the whole network. Choose a zone, then sort or filter by status, setting, altitude or movement.";
+      },
+      groupe: "Group actions", groupeDroite: function (n) { return n + " ticked"; },
+      groupeAide: "Tick bases in the list, or act on every base the filters keep.",
+      action: "Action", choisirAction: "choose an action…", surSel: function (n) { return "Apply to the selection (" + n + ")"; },
+      surFiltre: function (n) { return "Apply to the " + n + " filtered bases"; }, vider: "Clear the selection", cocher: function (mp) { return "Pick " + mp; },
+      actions: [["qc:1", "turn on the quality check (QC)"], ["qc:0", "turn off the quality check (QC)"], ["ppp:1", "turn on PPP tracking"], ["ppp:0", "turn off PPP tracking"],
+        ["ginan:1", "give to Ginan (regional SSR)"], ["ginan:0", "remove from Ginan"], ["rtk:1", "turn on the RTK check (neighbour base)"], ["rtk:0", "turn off the RTK check"],
+        ["vbs:0", "include in the virtual station (VBS)"], ["vbs:1", "exclude from the virtual station (VBS)"], ["vpn:1", "require the VPN tunnel"], ["vpn:0", "stop requiring the VPN tunnel"]],
+      confirmer: function (a, n) { return a.charAt(0).toUpperCase() + a.slice(1) + " for " + n + (n === 1 ? " base?" : " bases?"); },
+      appliquer: "Apply", annuler: "Cancel", choisirDabord: "Choose an action first.", aucuneCochee: "No base ticked.",
+      fait: function (c, s) { return c + (c === 1 ? " base changed" : " bases changed") + " of " + s + "."; },
+      nvTitre: "Link a base", nvIntro: "A local base pushes its stream to this hub; a remote base is read from another caster. A local base gets source credentials, shown only once.",
+      mp: "Mountpoint", mpAide: "Letters, digits, “_”, “-”, “.” (100 at most).", nvOrigine: "Origin",
+      nvOrigines: [["local", "local (the base pushes its stream here)"], ["remote", "remote (read from another caster)"]],
+      ident: "Place (identifier)", identAide: "By default: the mountpoint.", banc: "Bench", bancAucun: "none", lat: "Latitude (°)", lon: "Longitude (°)",
+      hote: "Remote caster host", port: "Port", user: "User", mdp: "Password", creer: "Create the base",
+      mpFaux: "Invalid mountpoint: letters, digits, “_”, “-”, “.” (100 at most).", latFausse: "Invalid latitude.", lonFausse: "Invalid longitude.",
+      hoteManque: "Remote caster host required.", portFaux: "Invalid port.", creee: function (mp) { return "Base " + mp + " created."; },
+      recharge: "Caster configuration not reloaded: regenerate it in Network › Caster.",
+      secret: "Source credentials", secretIntro: "Write them down now: the password will never be shown again.", fermer: "Close",
+      casterMuet: "The caster does not answer: the hub does not know which bases are broadcasting right now. Their status is “unknown”, not “silent”.",
+      exportNom: "bases.csv", exportTetes: ["mountpoint", "place", "status", "setting", "altitude_m", "rovers", "signal_dbhz", "country", "region", "movement", "comparison", "speed_mm_yr", "deviation_mm_yr"]
+    }
+  };
+  var CONT = { fr: { Europe: "Europe", Africa: "Afrique", Asia: "Asie", "North America": "Amérique du Nord", "South America": "Amérique du Sud", Oceania: "Océanie",
+    Antarctica: "Antarctique", "Seven seas (open ocean)": "Haute mer" } };
+
+  // ---- état de la page (gardé d'un rendu à l'autre)
+  var PAR_PAGE = [14, 50, 100, 200, 500]; // 14 lignes par défaut
+  var CTX = { main: null, outils: null, d: null, coches: [] }; // contexte des actions (brancher)
+  function rendre() { if (CTX.outils) { CTX.outils.rendre(); } }
+  var st = { zone: null, zoneAuto: true, etat: "", sit: "", amin: -10, amax: 3000, tri: "etat", q: "", origine: "", qc: false,
+    parPage: 14, debut: 0, choisie: null, sel: {}, action: "" };
+
+  // ---- fonds de carte (une fois par visite)
+  var monde = null;
+  function chargerMonde() {
+    if (monde) { return Promise.resolve(monde); }
+    return fetch("/geo/monde.json", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { monde = j && Array.isArray(j.features) ? j : { features: [] }; return monde; }, function () { return { features: [] }; });
+  }
+  function lire(api, chemin) {
+    return api(chemin).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return null; });
+  }
+
+  function charger(api) {
+    return Promise.all([api("/api/v1/bases?limit=2000"), lire(api, "/api/v1/bases-live"), lire(api, "/api/v1/bases-extras"),
+      lire(api, "/api/v1/monitoring"), lire(api, "/api/v1/users"), lire(api, "/api/v1/me"), chargerMonde(), lire(api, "/api/v1/bases-motion")])
+      .then(function (r) {
+        var live = {}, ext = {}, mon = {}, noms = {}, mvs = {};
+        ((r[7] && r[7].items) || []).forEach(function (x) { mvs[x.mountpoint] = x; });
+        ((r[1] && r[1].items) || []).forEach(function (x) { live[x.mountpoint] = x; });
+        ((r[2] && r[2].items) || []).forEach(function (x) { ext[x.mountpoint] = x; });
+        (Array.isArray(r[3]) ? r[3] : []).forEach(function (x) { mon[x.mountpoint] = x; });
+        (Array.isArray(r[4]) ? r[4] : []).forEach(function (u) { noms[u.id] = u.username; });
+        var pays = {};
+        r[6].features.forEach(function (f) { if (f.properties) { pays[f.properties.id] = f; } });
+        var items = ((r[0] && r[0].items) || []).filter(function (b) { return b.state !== "archived"; }).map(function (b) {
+          var l = live[b.mountpoint], e = ext[b.mountpoint] || {}, m = mon[b.mountpoint] || {};
+          var et = b.state === "validation" ? "valid" : b.state === "quarantine" ? "quar" : !l || l.live === null || l.live === undefined ? "inconnu" : l.live ? "live" : "muet";
+          var alt = typeof e.orthometric_height_m === "number" ? e.orthometric_height_m : typeof e.ellipsoidal_height_m === "number" ? e.ellipsoidal_height_m : null;
+          return { mp: b.mountpoint, lieu: b.identifier || b.mountpoint, etat: et, silent: l ? l.silent_s : null, situation: e.situation || null,
+            alt: alt, ortho: typeof e.orthometric_height_m === "number", pays: e.country || null, region: e.region || null,
+            lat: typeof b.lat === "number" ? b.lat : null, lon: typeof b.lon === "number" ? b.lon : null, rovers: Number(b.clients_now) || 0,
+            signal: typeof m.cnr_avg === "number" ? m.cnr_avg : m.cnr_avg ? Number(m.cnr_avg) : null, origine: b.origin, qc: !!b.qc_enabled,
+            proprio: b.owner_id === null || b.owner_id === undefined ? null : noms[b.owner_id] || "", sansProprio: b.owner_id === null || b.owner_id === undefined,
+            mv: mvs[b.mountpoint] || null };
+        });
+        // Continent de chaque base : celui de son pays dans le fond de carte (zone « Monde › continent »).
+        items.forEach(function (b) { var f = b.pays && pays[b.pays.id]; b.cont = f && f.properties && f.properties.cont ? f.properties.cont : null; });
+        return { items: items, total: items.length, pays: pays, me: r[5] || {}, casterUp: r[1] ? r[1].caster_up : null, mvLu: !!r[7], mvSeuils: r[7] ? r[7].thresholds : null };
+      });
+  }
+
+  // ---- zone : pays et région déduits par le hub de la position de chaque base, continent du pays.
+  // st.zone : null (Monde), { cont } (un continent), { pays, region } (un pays, une région).
+  function zoneDe(b) { return { pays: b.pays ? b.pays.id : null, region: b.region ? b.region.id : null }; }
+  function dansZone(b) {
+    if (!st.zone) { return true; }
+    if (!st.zone.pays) { return b.cont === st.zone.cont; }
+    var z = zoneDe(b);
+    return z.pays === st.zone.pays && (!st.zone.region || z.region === st.zone.region);
+  }
+  function contCle(d, id) { var f = d.pays[id]; return f && f.properties && f.properties.cont ? f.properties.cont : null; }
+  function nomCont(c, lg) { return lg === "en" ? c : CONT.fr[c] || c; }
+  // Le pays (ou la région) est dans la zone choisie : contour mis en avant sur la carte.
+  function paysEnZone(d, id) { return !st.zone || (st.zone.pays ? st.zone.pays === id : contCle(d, id) === st.zone.cont); }
+  function choisirZoneAuto(d) {
+    if (!st.zoneAuto) { return; }
+    var p = {};
+    d.items.forEach(function (b) { if (b.pays) { p[b.pays.id] = b.pays; } });
+    var n = {};
+    d.items.forEach(function (b) { if (b.pays) { n[b.pays.id] = (n[b.pays.id] || 0) + 1; } });
+    var ids = Object.keys(p).sort(function (a, b) { return n[b] - n[a] || (a < b ? -1 : 1); });
+    st.zone = ids.length ? { pays: ids[0], region: null } : null;
+  }
+  function nomPays(d, id, lg) {
+    var f = d.pays[id];
+    if (f && f.properties) { return lg === "en" ? f.properties.en || f.properties.nom : f.properties.nom; }
+    var b = d.items.find(function (x) { return x.pays && x.pays.id === id; });
+    return b ? b.pays.name : id;
+  }
+  function nomRegion(d, id) {
+    var b = d.items.find(function (x) { return x.region && x.region.id === id; });
+    return b ? b.region.name : id;
+  }
+  function continent(d, id, lg) {
+    var c = contCle(d, id);
+    return c ? nomCont(c, lg) : null;
+  }
+  // « en France », « au Canada », « aux États-Unis » ; anglais : « in France ».
+  var AU = { Mexique: 1, Cambodge: 1, Mozambique: 1, Zimbabwe: 1, Belize: 1 };
+  function dansLieu(nom, lg, region) {
+    if (lg === "en") { return "in " + nom; }
+    if (region) { return "en " + nom; }
+    if (/^[AEIOUYÉÈÂÎÔ]/i.test(nom)) { return "en " + nom; }
+    if (/s$/.test(nom)) { return "aux " + nom; }
+    if (/e$/.test(nom) && !AU[nom]) { return "en " + nom; }
+    return "au " + nom;
+  }
+  function nomZone(d, lg) {
+    if (!st.zone) { return lg === "en" ? "World" : "Monde"; }
+    if (!st.zone.pays) { return nomCont(st.zone.cont, lg); }
+    return st.zone.region ? nomRegion(d, st.zone.region) : nomPays(d, st.zone.pays, lg);
+  }
+  // « en France », « en Europe », « en Bretagne » ; vide pour le monde.
+  function lieuZone(d, lg) { return st.zone ? dansLieu(nomZone(d, lg), lg, !!st.zone.region || !st.zone.pays) : ""; }
+
+  // ---- filtres et tri
+  function filtrees(d) {
+    var q = st.q.trim().toLowerCase();
+    return d.items.filter(function (b) {
+      if (!dansZone(b)) { return false; }
+      if (st.etat && b.etat !== st.etat) { return false; }
+      if (st.sit && (st.sit === "unset" ? b.situation : b.situation !== st.sit)) { return false; }
+      if (st.origine && b.origine !== st.origine) { return false; }
+      if (st.qc && !b.qc) { return false; }
+      if ((st.amin !== -10 || st.amax !== 3000) && (b.alt === null || b.alt < st.amin || b.alt > st.amax)) { return false; }
+      if (q && b.mp.toLowerCase().indexOf(q) < 0 && String(b.lieu).toLowerCase().indexOf(q) < 0) { return false; }
+      return true;
+    });
+  }
+  var RANG = { muet: 0, quar: 1, valid: 2, inconnu: 3, live: 4 };
+  // ---- mouvement (route /api/v1/bases-motion)
+  function mesure(b) { return b.mv && b.mv.status !== "non_mesure" && b.mv.result ? b.mv : null; }
+  // Écart à la référence (mm/an) ; les bases non mesurées à la fin.
+  function ecartMv(b) { var m = mesure(b); return m && typeof m.result.deviation_mm_yr === "number" ? m.result.deviation_mm_yr : -1; }
+  function cmTexte(mm, lg) { return VB.nb(mm / 10, 1, lg); }
+  function raisonMv(b, t, d) {
+    var m = b.mv, r = m ? m.reason : "aucune_position", f = t.raisons[r] || t.raisons.aucune_position, s = d.mvSeuils || {};
+    return typeof f === "function" ? f({ j: Math.round(m.span_days || 0), min: s.min_span_days || 120, n: m.days || 0, nmin: s.min_days || 60 }) : f;
+  }
+  // Case du tableau et ligne du téléphone : pastille « normal », écart, ou mot court.
+  function caseMv(b, lg, t) {
+    var m = mesure(b);
+    if (!m) { return t.cases[b.mv ? b.mv.reason : "aucune_position"] || t.cases.aucune_position; }
+    if (m.status === "comme") { return VB.pill("ok", t.normal); }
+    return VB.pill("warn", esc((m.comparison === "voisines" ? t.horsVois : t.horsPlaque)(cmTexte(m.result.deviation_mm_yr, lg))));
+  }
+  function texteMv(b, lg, t) {
+    var m = mesure(b);
+    if (!m) { return t.cases[b.mv ? b.mv.reason : "aucune_position"] || t.cases.aucune_position; }
+    if (m.status === "comme") { return t.normal; }
+    return (m.comparison === "voisines" ? t.horsVois : t.horsPlaque)(cmTexte(m.result.deviation_mm_yr, lg));
+  }
+  // Ligne « Mouvement mesuré » de la base choisie : valeur et couleur.
+  function ligneMv(b, lg, t, d) {
+    var m = mesure(b);
+    if (!m) { return [esc(t.nonMesure + " · " + raisonMv(b, t, d)), "var(--mut)"]; }
+    if (m.status === "comme") {
+      var v = cmTexte(m.speed_mm_yr, lg);
+      return [esc(m.comparison === "voisines" ? t.commeVois(v, m.neighbours) : t.commePlaque(v)), "var(--okt)"];
+    }
+    return [esc((m.comparison === "voisines" ? t.horsVois : t.horsPlaque)(cmTexte(m.result.deviation_mm_yr, lg))), "var(--warnt)"];
+  }
+  function trier(l) {
+    var c = function (a, b) { return a.mp < b.mp ? -1 : a.mp > b.mp ? 1 : 0; };
+    var f = {
+      etat: function (a, b) { return RANG[a.etat] - RANG[b.etat] || (b.silent || 0) - (a.silent || 0) || c(a, b); },
+      alt: function (a, b) { return (b.alt === null ? -1e9 : b.alt) - (a.alt === null ? -1e9 : a.alt) || c(a, b); },
+      mv: function (a, b) { return ecartMv(b) - ecartMv(a) || c(a, b); },
+      rovers: function (a, b) { return b.rovers - a.rovers || c(a, b); },
+      code: c
+    }[st.tri] || c;
+    return l.slice().sort(f);
+  }
+
+  // ---- carte (projection : longitudes à pas constant, latitudes étirées par 1/cos)
+  function boite(coords, b) {
+    coords.forEach(function (p) {
+      if (Array.isArray(p[0])) { boite(p, b); return; }
+      b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]); b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]);
+    });
+    return b;
+  }
+  function polys(f) {
+    var g = f.geometry;
+    if (!g) { return []; }
+    return g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+  }
+  // Boîtes des morceaux de chaque pays, calculées une fois par visite (le fond de carte ne change pas).
+  var MORCEAUX = new WeakMap();
+  function morceaux(f) {
+    if (!MORCEAUX.has(f)) { MORCEAUX.set(f, polys(f).map(function (p) { return { p: p, bb: boite(p, [180, 90, -180, -90]) }; })); }
+    return MORCEAUX.get(f);
+  }
+  // Marge (degrés) autour de la partie principale d'un pays : les îles proches (la Corse pour la France)
+  // et les bases aussi proches qu'elles sont dans le cadre ; plus loin, c'est l'outre-mer.
+  var MARGE = 2.5;
+  function pres(q, m) { return q[0] < m[2] + MARGE && q[2] > m[0] - MARGE && q[1] < m[3] + MARGE && q[3] > m[1] - MARGE; }
+  function principale(f) {
+    var parts = morceaux(f).map(function (x) { return x.bb; });
+    parts.sort(function (x, y) { return (y[2] - y[0]) * (y[3] - y[1]) - (x[2] - x[0]) * (x[3] - x[1]); });
+    if (!parts[0]) { return null; }
+    var b = parts[0].slice(), m = parts[0];
+    parts.slice(1).forEach(function (q) { if (pres(q, m)) { boite([[q[0], q[1]], [q[2], q[3]]], b); } });
+    return b;
+  }
+  // Cadre de la carte. Pays (ou continent) : la partie principale du pays (de chacun de ses pays), élargie
+  // seulement aux bases proches d'elle ; les bases plus loin (outre-mer) ne sont pas dessinées et sont
+  // comptées sous la carte. Monde ou région : toutes les bases de la zone.
+  function cadre(d, bases) {
+    var b = [180, 90, -180, -90], fond = null, hors = 0;
+    if (st.zone && !st.zone.region) {
+      var ids = {};
+      if (st.zone.pays) { ids[st.zone.pays] = 1; } else { bases.forEach(function (x) { if (x.pays) { ids[x.pays.id] = 1; } }); }
+      Object.keys(ids).forEach(function (id) {
+        var m = d.pays[id] ? principale(d.pays[id]) : null;
+        if (m) { fond = boite([[m[0], m[1]], [m[2], m[3]]], fond || [180, 90, -180, -90]); }
+      });
+    }
+    if (fond) { b = fond.slice(); }
+    var dedans = function (x) { return !fond || pres([x.lon, x.lat, x.lon, x.lat], fond); };
+    bases.forEach(function (x) {
+      if (x.lat === null || x.lon === null) { return; }
+      if (dedans(x)) { boite([[x.lon, x.lat]], b); } else { hors++; }
+    });
+    if (b[0] > b[2]) { b = [-170, -58, 190, 84]; }
+    var mx = Math.max(0.6, (b[2] - b[0]) * 0.06), my = Math.max(0.4, (b[3] - b[1]) * 0.06);
+    return { c: [b[0] - mx, Math.max(-85, b[1] - my), b[2] + mx, Math.min(85, b[3] + my)], hors: hors, dedans: dedans };
+  }
+  // Contours des pays projetés : gardés tant que le cadre et la zone ne changent pas (un filtre, un tri,
+  // une base choisie ou une relecture ne les recalculent pas).
+  var FOND = { cle: null, pays: null, svg: "" };
+  function fond(d, c, W, H, kx, ky) {
+    var cle = [c.join(","), W, H, kx, ky, JSON.stringify(st.zone)].join("|");
+    if (FOND.cle === cle && FOND.pays === d.pays) { return FOND.svg; }
+    var lon0 = c[0], lat0 = c[3], o = [];
+    var X = function (lon) { return ((lon - lon0) * kx).toFixed(1); }, Y = function (lat) { return ((lat0 - lat) * ky).toFixed(1); };
+    Object.keys(d.pays).forEach(function (id) {
+      var dans = paysEnZone(d, id);
+      morceaux(d.pays[id]).forEach(function (m) {
+        var bb = m.bb;
+        if (bb[2] < c[0] || bb[0] > c[2] || bb[3] < c[1] || bb[1] > c[3]) { return; }
+        var dd = m.p.map(function (anneau) { return "M" + anneau.map(function (q) { return X(q[0]) + " " + Y(q[1]); }).join("L") + "Z"; }).join("");
+        o.push('<path d="' + dd + '" vector-effect="non-scaling-stroke" stroke-opacity="' + (dans ? ".5" : ".25") + '" stroke-width="1.4" stroke-linejoin="round" style="fill:var(--' + (dans ? "p" : "p2") + ');stroke:var(--ink2)"/>');
+      });
+    });
+    FOND.cle = cle; FOND.pays = d.pays; FOND.svg = o.join("");
+    return FOND.svg;
+  }
+  function carte(d, bases, lg, t, cad) {
+    var telephone = VB.tel(), W = telephone ? 600 : 1000, k = telephone ? 1.5 : 1;
+    var c = cad.c, lon0 = c[0], lat0 = c[3];
+    var kx = W / (c[2] - c[0]), ky = kx / Math.max(0.2, Math.cos((c[1] + c[3]) / 2 * Math.PI / 180));
+    var H = Math.round((c[3] - c[1]) * ky);
+    if (H > W * 1.6) { ky = ky * W * 1.6 / H; H = Math.round(W * 1.6); }
+    // data-zoom : Ctrl + molette, pincement, glisser et boutons (coquille.js, Vigie.zoom) ; la clé change avec
+    // le cadre, et le zoom gardé d'un rendu à l'autre repart du cadre entier quand la zone change.
+    var o = ['<svg role="img" aria-label="' + esc(t.carteAria(nomZone(d, lg), bases.length)) + '" data-zoom="bases|' + c.map(function (v) { return v.toFixed(3); }).join(",") + "|" + W +
+      '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">',
+      '<rect width="' + W + '" height="' + H + '" rx="10" style="fill:var(--p2)"/>', fond(d, c, W, H, kx, ky)];
+    var pts = bases.filter(function (b) { return b.lat !== null && b.lon !== null && cad.dedans(b); });
+    // Taille des repères selon la densité : la place moyenne de chaque base sur la carte (demi-côté de 6 au
+    // plus, 2,5 au moins) ; un pays plein de bases n'est plus un seul paquet de carrés.
+    var e = Math.max(2.5, Math.min(6, 0.16 * Math.sqrt(W * H / Math.max(1, pts.length)))) / 6, lk = e * k;
+    var choisie = null;
+    pts.forEach(function (b) {
+      var x = (b.lon - lon0) * kx, y = (lat0 - b.lat) * ky;
+      var a = ' data-mp="' + esc(b.mp) + '" tabindex="0" role="button" aria-label="' + esc(b.mp + " · " + t.etats[b.etat]) + '" style="cursor:pointer;';
+      var mer = b.situation === "offshore" || b.situation === "mobile";
+      var trait = mer ? "var(--B)" : "var(--bg)", ep = mer ? (2.4 * k * Math.max(e, 0.6)).toFixed(1) : null, tir = b.situation === "mobile" ? ' stroke-dasharray="3 2"' : "";
+      var et = function (v) { return ep || Math.max(1, v * e).toFixed(1); };
+      if (b.etat === "muet" || b.etat === "quar") {
+        o.push('<rect class="he mk" x="' + (x - 6 * lk).toFixed(1) + '" y="' + (y - 6 * lk).toFixed(1) + '" width="' + (12 * lk).toFixed(1) + '" height="' + (12 * lk).toFixed(1) + '" stroke-width="' + et(1.5) + '"' + tir + a + "fill:var(--err);stroke:" + trait + '"/>');
+      } else if (b.etat === "valid") {
+        o.push('<path class="mk" d="M' + x.toFixed(1) + " " + (y - 7 * lk).toFixed(1) + "l" + (6.5 * lk).toFixed(1) + " " + (11.5 * lk).toFixed(1) + "h" + (-13 * lk).toFixed(1) + 'z" stroke-width="' + et(1.3) + '"' + tir + a + "fill:var(--warn);stroke:" + trait + '"/>');
+      } else {
+        o.push('<circle class="mk" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (5 * lk).toFixed(1) + '" stroke-width="' + et(1.3) + '"' + tir + a + "fill:var(--" + (b.etat === "live" ? "ok" : "mut") + ");stroke:" + trait + '"/>');
+      }
+      if (b.mp === st.choisie) { choisie = [x, y, b.mp]; }
+    });
+    var etiquette = "";
+    if (choisie) {
+      o.push('<circle class="mk" cx="' + choisie[0].toFixed(1) + '" cy="' + choisie[1].toFixed(1) + '" r="' + ((6 * e + 8) * k).toFixed(1) + '" fill="none" stroke-width="2.2" style="stroke:var(--ink)"/>');
+      // Nom de la base choisie : texte de la page (14 px quelle que soit la largeur de la carte), posé sur la
+      // carte ; data-zoom-x et data-zoom-y : sa place dans la carte, suivie au zoom.
+      etiquette = '<span aria-hidden="true" data-zoom-x="' + choisie[0].toFixed(1) + '" data-zoom-y="' + choisie[1].toFixed(1) + '" style="position:absolute;left:' + (choisie[0] / W * 100).toFixed(2) + "%;top:" +
+        (choisie[1] / H * 100).toFixed(2) + "%;transform:translate(" + (choisie[0] > W * 0.75 ? "calc(-100% - 18px)" : "18px") + ",-50%);font:600 14px " + VB.MONO +
+        ";color:var(--ink);background:color-mix(in srgb,var(--p) 85%,transparent);padding:2px 7px;border-radius:6px;pointer-events:none;white-space:nowrap\">" + esc(choisie[2]) + "</span>";
+    }
+    o.push("</svg>");
+    return '<div data-zoom-cadre style="position:relative">' + o.join("") + etiquette + Vigie.zoomBoutons(lg) + "</div>";
+  }
+  function legende(bases, t, hors, lg) {
+    var n = {};
+    bases.forEach(function (b) { n[b.etat] = (n[b.etat] || 0) + 1; });
+    var it = function (svg, x) { return '<span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="14" height="14" viewBox="-7 -7 14 14">' + svg + "</svg>" + x + "</span>"; };
+    var it2 = function (svg, x) { return '<span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="16" height="16" viewBox="-8 -8 16 16">' + svg + "</svg>" + x + "</span>"; };
+    var l1 = [it('<circle r="5" style="fill:var(--ok)"/>', t.legende.live + " (" + (n.live || 0) + ")"),
+      it('<rect x="-5.5" y="-5.5" width="11" height="11" class="he" style="fill:var(--err)"/>', t.legende.muet + " (" + ((n.muet || 0) + (n.quar || 0)) + ")"),
+      it('<path d="M0 -6l6 10.5h-12z" style="fill:var(--warn)"/>', t.legende.valid + " (" + (n.valid || 0) + ")")];
+    if (n.inconnu) { l1.push(it('<circle r="5" style="fill:var(--mut)"/>', t.legende.inconnu + " (" + n.inconnu + ")")); }
+    var mer = bases.filter(function (b) { return b.situation === "offshore"; }).length, mob = bases.filter(function (b) { return b.situation === "mobile"; }).length;
+    var l2 = [];
+    if (mer) { l2.push(it2('<circle r="5" stroke-width="2.4" style="fill:var(--ok);stroke:var(--B)"/>', t.sit.offshore + " (" + mer + ")")); }
+    if (mob) { l2.push(it2('<circle r="5" stroke-width="2.4" stroke-dasharray="3 2" style="fill:var(--ok);stroke:var(--B)"/>', t.sit.mobile + " (" + mob + ")")); }
+    return '<div style="display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:12px">' + l1.join("") + "</div>" +
+      (l2.length ? '<div style="display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:8px">' + l2.join("") + "</div>" : "") +
+      // Bases de la zone trop loin de sa partie principale (outre-mer) : pas sur la carte, dites ici.
+      (hors ? '<p data-hors style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--ink2)">' + esc(t.hors(VB.nb(hors, 0, lg), hors)) + "</p>" : "") +
+      '<p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t.zoomAide + "</p>";
+  }
+
+  // ---- morceaux de la page
+  var GENRE = { live: "ok", muet: "err", valid: "warn", quar: "err", inconnu: "mut" };
+  function altTexte(v, lg) { return v === null ? "—" : VB.nb(Math.round(v), 0, lg); }
+  function zoneTexte(b, lg, d) {
+    var p = b.pays ? nomPays(d, b.pays.id, lg) : null;
+    return [p, b.region ? b.region.name : null].filter(Boolean).join(" · ") || "—";
+  }
+  function filtres(d, lg, t) {
+    var zb = d.items.filter(dansZone);
+    var n = function (f) { return zb.filter(f).length; };
+    // Fil Monde › continent › pays › région : chaque niveau au-dessus de la zone choisie y ramène.
+    var aller = function (z) { return function () { st.zoneAuto = false; st.zone = z; st.debut = 0; st.choisie = null; rendre(); }; };
+    var niveaux = [[esc(t.monde), null]];
+    if (st.zone) {
+      var cont = st.zone.pays ? contCle(d, st.zone.pays) : st.zone.cont, pays = st.zone.pays;
+      if (cont) { niveaux.push([esc(nomCont(cont, lg)), { cont: cont }]); }
+      if (pays) { niveaux.push([esc(nomPays(d, pays, lg)), { cont: cont, pays: pays, region: null }]); }
+      if (st.zone.region) { niveaux.push([esc(nomRegion(d, st.zone.region)), null]); }
+    }
+    var zone = "", parts = niveaux.map(function (n, i) {
+      if (i === niveaux.length - 1) { return [n[0], null]; }
+      zone += VB.on(aller(n[1]));
+      return [n[0], ""];
+    });
+    zone += VB.fil(parts, t.fil);
+    // Zones du niveau en dessous, pour descendre : continents (Monde), pays (continent), régions (pays).
+    var sous = {}, noms = {}, suite = null;
+    d.items.forEach(function (b) {
+      if (!st.zone) {
+        if (b.cont) { sous[b.cont] = (sous[b.cont] || 0) + 1; noms[b.cont] = nomCont(b.cont, lg); }
+      } else if (!st.zone.pays) {
+        if (b.cont === st.zone.cont && b.pays) { sous[b.pays.id] = (sous[b.pays.id] || 0) + 1; }
+      } else if (!st.zone.region && b.pays && b.pays.id === st.zone.pays && b.region) {
+        sous[b.region.id] = (sous[b.region.id] || 0) + 1; noms[b.region.id] = b.region.name;
+      }
+    });
+    if (st.zone && !st.zone.pays) { Object.keys(sous).forEach(function (id) { noms[id] = nomPays(d, id, lg); }); }
+    if (!st.zone) { suite = function (k) { return { cont: k }; }; }
+    else if (!st.zone.pays) { suite = function (k) { return { cont: st.zone.cont, pays: k, region: null }; }; }
+    else { suite = function (k) { return { cont: st.zone.cont, pays: st.zone.pays, region: k }; }; }
+    var cles = Object.keys(sous).sort(function (a, b) { return String(noms[a]).localeCompare(String(noms[b]), lg); });
+    if (cles.length > 1 || (cles.length === 1 && !(st.zone && st.zone.pays))) {
+      cles.forEach(function (id) { zone += VB.on(aller(suite(id))); });
+      zone += '<div style="margin-top:10px">' + VB.puces(cles.map(function (id) { return [id, esc(noms[id]), sous[id], false]; }), t.zone) + "</div>";
+    }
+    var etats = [["", t.toutes, zb.length], ["live", t.diffusent, n(function (b) { return b.etat === "live"; })],
+      ["muet", t.muettes, n(function (b) { return b.etat === "muet"; })], ["valid", t.avalider, n(function (b) { return b.etat === "valid"; })]];
+    if (n(function (b) { return b.etat === "quar"; })) { etats.push(["quar", t.quarantaine, n(function (b) { return b.etat === "quar"; })]); }
+    if (n(function (b) { return b.etat === "inconnu"; })) { etats.push(["inconnu", t.inconnus, n(function (b) { return b.etat === "inconnu"; })]); }
+    var sits = SIT.map(function (s) { return [s, t.sit[s], n(function (b) { return b.situation === s; }), st.sit === s]; });
+    var nonRens = n(function (b) { return !b.situation; });
+    if (nonRens) { sits.push(["unset", t.nonRens, nonRens, st.sit === "unset"]); }
+    var champ = function (id, aria, v) {
+      return '<label for="' + id + '" style="position:absolute;left:-9999px">' + aria + '</label><input id="' + id + '" inputmode="numeric" value="' + esc(v) +
+        '" style="width:76px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:14px \'IBM Plex Mono\',ui-monospace,monospace;text-align:center">';
+    };
+    var pc = function (v) { return Math.max(0, Math.min(100, (v + 10) / 3010 * 100)); };
+    var a = pc(Math.min(st.amin, st.amax)), b2 = pc(Math.max(st.amin, st.amax));
+    var alt = '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-size:13px;color:var(--mut)">' + t.de + "</span>" + champ("balta", t.altMin, st.amin) +
+      '<span style="font-size:13px;color:var(--mut)">' + t.a + "</span>" + champ("baltb", t.altMax, st.amax) + '<span style="font-size:13px;color:var(--mut)">m</span>' +
+      '<span aria-hidden="true" style="position:relative;flex:1 1 160px;min-width:120px;height:6px;border-radius:3px;background:var(--line)"><span style="position:absolute;left:' + Math.round(a) + "%;width:" + Math.round(b2 - a) +
+      '%;top:0;height:6px;border-radius:3px;background:var(--ink2)"></span><span style="position:absolute;left:calc(' + a.toFixed(1) + '% - 9px);top:-6px;width:18px;height:18px;border-radius:50%;background:var(--ink);border:3px solid var(--bg)"></span>' +
+      '<span style="position:absolute;left:calc(' + b2.toFixed(1) + '% - 9px);top:-6px;width:18px;height:18px;border-radius:50%;background:var(--ink);border:3px solid var(--bg)"></span></span></div>';
+    var recherche = '<label for="bq" style="position:absolute;left:-9999px">' + t.recherche + '</label><input id="bq" type="search" placeholder="' + esc(t.rechercheAide) + '" value="' + esc(st.q) +
+      '" style="height:44px;width:100%;max-width:360px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px \'IBM Plex Sans\',sans-serif">';
+    var origines = Object.keys(t.origines).map(function (o) { return [o, t.origines[o], o ? n(function (x) { return x.origine === o; }) : zb.length, st.origine === o]; });
+    var qc = '<label for="bqc" style="display:flex;align-items:center;gap:10px;min-height:40px;font-size:13.5px;color:var(--ink2);cursor:pointer"><input id="bqc" type="checkbox"' + (st.qc ? " checked" : "") +
+      ' style="width:20px;height:20px;accent-color:var(--ink)">' + t.qcSeul + "</label>";
+    var regPuces = function (items, f) { items.forEach(function (x) { VB.on(function () { f(x[0]); st.debut = 0; rendre(); }); }); return items; };
+    regPuces(etats, function (k) { st.etat = k; });
+    regPuces(sits, function (k) { st.sit = st.sit === k ? "" : k; });
+    var corps = VB.frow(t.zone, zone) + VB.frow(t.etat, VB.puces(etats.map(function (e) { return [e[0], e[1], e[2], st.etat === e[0]]; }), t.etat)) +
+      VB.frow(t.situation, VB.puces(sits, t.situation)) + VB.frow(t.altitude, alt) +
+      VB.frow(t.trier, VB.sel("btri", t.trier, t.tris, st.tri));
+    // Fonctions ajoutées : panneau rendu sous ceux (sous-zones, recherche, origine, contrôle qualité, lignes par page).
+    var plus = function () {
+      regPuces(origines, function (k) { st.origine = k; });
+      var par = '<label for="bpar" style="position:absolute;left:-9999px">' + t.parPage + '</label><select id="bpar" style="height:44px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px \'IBM Plex Sans\',sans-serif">' +
+        PAR_PAGE.map(function (x) { return "<option" + (x === st.parPage ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select>";
+      return VB.card("search", t.plusFiltres, t.plusDroite, VB.frow(t.recherche, recherche) +
+        VB.frow(t.origine, VB.puces(origines, t.origine)) + VB.frow(t.qc, qc) + VB.frow(t.parPage, par), "c12");
+    };
+    return [VB.card("search", t.filtrer, VB.nouveau(lg), corps, "c12"), plus];
+  }
+  function cote(d, zb, lg, t) {
+    var b = d.items.find(function (x) { return x.mp === st.choisie; });
+    var corps = "";
+    if (b) {
+      corps = '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px"><span style="font-family:' + VB.DISP + ';font-size:22px;font-weight:600">' + esc(b.lieu) + "</span>" +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' + VB.chipc(GENRE[b.etat], t.etats[b.etat]) +
+        (b.sansProprio ? '<span style="font-size:13px;color:var(--mut);align-self:center">' + t.sansProprio + "</span>"
+          : b.proprio ? '<span style="font-size:13px;color:var(--mut);align-self:center">' + esc(t.proprio(b.proprio)) + "</span>" : "") + "</div></div>" +
+        VB.kv(t.zoneK, esc(zoneTexte(b, lg, d))) + VB.kv(t.sitK, b.situation ? t.sit[b.situation] : "—") + VB.kv(t.altK, b.alt === null ? "—" : altTexte(b.alt, lg) + " m") +
+        VB.kv(t.mvK, ligneMv(b, lg, t, d)[0], ligneMv(b, lg, t, d)[1]) + VB.kv(t.roversK, VB.nb(b.rovers, 0, lg)) + VB.kv(t.signalK, b.signal === null ? "—" : VB.nb(Math.round(b.signal), 0, lg) + " dB-Hz") +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">' + VB.lienBtn("base.html#" + encodeURIComponent(b.mp), t.ouvrir, "arrow") +
+        (d.me.role === "admin" || d.me.role === "operator" ? VB.on(function () { VB.prevenir(CTX.main, b.mp, CTX.outils); }) + VB.btn(t.prevenir) : "") + "</div>";
+    }
+    var zn = nomZone(d, lg);
+    // Rang dans « À regarder » : muettes, quarantaine, bases qui bougent autrement, à valider.
+    var rangR = function (x) { var r = RANG[x.etat]; return r <= 1 ? r : autre(x) ? 1.5 : r; };
+    var autre = function (x) { var m = mesure(x); return !!m && m.status === "autrement"; };
+    var regard = zb.filter(function (x) { return x.etat === "muet" || x.etat === "valid" || x.etat === "quar" || autre(x); })
+      .sort(function (x, y) { return rangR(x) - rangR(y) || (y.silent || 0) - (x.silent || 0) || ecartMv(y) - ecartMv(x); }).slice(0, 5);
+    corps += '<div style="margin-top:22px;font-size:13px;font-weight:600;margin-bottom:4px">' + esc(t.aRegarder(lieuZone(d, lg))) .trim() + "</div>" +
+      (regard.length ? regard.map(function (x) {
+        var bouge = (x.etat === "live" || x.etat === "inconnu") && autre(x);
+        var w = bouge ? (mesure(x).comparison === "voisines" ? t.bougeVois : t.bougePlaque) : x.etat === "valid" ? t.aValider : x.etat === "quar" ? t.enQuar : typeof x.silent === "number" ? t.muetteDepuis(VB.duree(x.silent, lg)) : t.muetteInc;
+        return '<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span><b style="font-family:' + VB.MONO + '">' + esc(x.mp) +
+          '</b> <span style="color:var(--ink2)">' + esc(x.lieu) + "</span></span>" + VB.pill(bouge ? "warn" : GENRE[x.etat], w) + "</div>";
+      }).join("") : '<p style="margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)">' + t.rienARegarder + "</p>");
+    return VB.card("antenna", t.choisie, b ? esc(b.mp) : "", corps, "c5");
+  }
+  function liste(d, l, lg, t, gestion) {
+    var page = l.slice(st.debut, st.debut + st.parPage);
+    var corps;
+    if (!d.items.length) {
+      corps = VB.vide("vide", t.videTitre, t.videListe);
+    } else if (!l.length) {
+      corps = '<p style="margin:0;font-size:14px;color:var(--ink2)">' + t.aucune + "</p>";
+    } else if (VB.tel()) {
+      corps = page.map(function (b) {
+        return VB.ligneTel('<span><a href="base.html#' + encodeURIComponent(b.mp) + '" style="color:var(--ink)"><b style="font-family:' + VB.MONO + '">' + esc(b.mp) + '</b></a> <span style="color:var(--ink2);font-weight:400">' + esc(b.lieu) + "</span></span>",
+            VB.pill(GENRE[b.etat], t.etats[b.etat]), [b.situation ? t.sit[b.situation] : "—", b.alt === null ? "—" : altTexte(b.alt, lg) + " m", esc(texteMv(b, lg, t)), t.rovers(b.rovers)].join(" · "));
+      }).join("");
+    } else {
+      var tetes = t.cols;
+      corps = VB.tableau(tetes, page.map(function (b) {
+        return '<tr><td class="m"><a href="base.html#' + encodeURIComponent(b.mp) + '" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + esc(b.mp) + "</a></td>" +
+          "<td>" + esc(b.lieu) + "</td><td>" + (b.situation ? t.sit[b.situation] : "—") + '</td><td class="m" style="text-align:right">' + altTexte(b.alt, lg) + "</td><td>" + caseMv(b, lg, t) + "</td>" +
+          "<td>" + VB.pill(GENRE[b.etat], t.etats[b.etat]) + '</td><td class="m">' + VB.nb(b.rovers, 0, lg) + "</td></tr>";
+      }), 900);
+    }
+    if (l.length) {
+      var fin = Math.min(l.length, st.debut + st.parPage);
+      var aller = function (n) { return function () { st.debut = Math.max(0, st.debut + n * st.parPage); rendre(); }; };
+      corps += VB.pager(t.pages(st.debut + 1, fin, l.length),
+        VB.on(aller(-1)) + VB.btn(t.precedentes, "", false, st.debut <= 0 ? " disabled" : ""),
+        VB.on(aller(1)) + VB.btn(t.suivantes, "arrow", false, fin >= l.length ? " disabled" : ""));
+    }
+    return VB.card("antenna", t.liste(esc(nomZone(d, lg))), VB.nb(l.length, 0, lg), corps, "c12");
+  }
+  function coche(b, t) {
+    CTX.coches.push(b.mp);
+    return '<input type="checkbox"' + (st.sel[b.mp] ? " checked" : "") + ' aria-label="' + esc(t.cocher(b.mp)) + '" style="width:20px;height:20px;accent-color:var(--ink)">';
+  }
+  function altitude(d, zb, lg, t) {
+    var avec = zb.filter(function (b) { return b.alt !== null; });
+    if (!avec.length) { return VB.card("flux", t.altTitre, esc(nomZone(d, lg)), VB.vide("inconnu", t.inconnu, t.altVide), "c6"); }
+    var bornes = [50, 200, 500, 1000, 2000, Infinity], n = [0, 0, 0, 0, 0, 0];
+    avec.forEach(function (b) { for (var i = 0; i < bornes.length; i++) { if (b.alt < bornes[i]) { n[i]++; break; } } });
+    var ell = avec.some(function (b) { return !b.ortho; });
+    return VB.card("flux", t.altTitre, esc(nomZone(d, lg)), VB.barres(t.tranches.map(function (x, i) { return [x, n[i], VB.nb(n[i], 0, lg)]; }), "var(--G)") +
+      (ell ? '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t.altEllipsoide + "</p>" : ""), "c6");
+  }
+  function mouvement(d, zb, lg, t) {
+    if (!d.mvLu) { return VB.card("eye", t.mvTitre, t.mvDroite, VB.vide("inconnu", t.inconnu, t.mvInj), "c6"); }
+    var n = { comme: 0, vois: 0, autre: [], mobile: 0, peu: 0 };
+    zb.forEach(function (b) {
+      var m = mesure(b);
+      if (b.mv && b.mv.mobile) { n.mobile++; } else if (m && m.status === "autrement") { n.autre.push(b.mp); } else if (m && m.comparison === "voisines") { n.vois++; } else if (m) { n.comme++; } else { n.peu++; }
+    });
+    var nb = function (x) { return VB.nb(x, 0, lg); };
+    var autres = n.autre.length ? nb(n.autre.length) + " · " + n.autre.slice(0, 4).join(", ") + (n.autre.length > 4 ? "…" : "") : nb(0);
+    return VB.card("eye", t.mvTitre, t.mvDroite, '<p style="margin:0 0 10px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.mvTexte + "</p>" +
+      VB.kv(t.mvComme, nb(n.comme), "var(--okt)") + VB.kv(t.mvCommeV, nb(n.vois), "var(--okt)") + VB.kv(t.mvAutre, esc(autres), "var(--warnt)") +
+      VB.kv(t.mvMobiles, esc(t.mvHors(nb(n.mobile))), "var(--ink)") + VB.kv(t.mvPeu, nb(n.peu), "var(--ink)"), "c6");
+  }
+  function groupe(l, lg, t) {
+    var n = Object.keys(st.sel).length;
+    var cases = '<div role="group" aria-label="' + esc(t.groupe) + '" style="display:flex;gap:6px 18px;flex-wrap:wrap;margin-bottom:12px">' +
+      l.slice(st.debut, st.debut + st.parPage).map(function (b) {
+        return '<label style="display:inline-flex;align-items:center;gap:8px;min-height:40px;font:13.5px ' + VB.MONO + ';color:var(--ink);cursor:pointer">' + coche(b, t) + esc(b.mp) + "</label>";
+      }).join("") + "</div>";
+    return VB.card("sliders", t.groupe, esc(t.groupeDroite(n)),
+      '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.groupeAide + "</p>" + cases +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' + VB.sel("bact", t.action, [["", t.choisirAction]].concat(t.actions), st.action) +
+      VB.on(function () { appliquer("sel"); }) + VB.btn(esc(t.surSel(n)), "", true) +
+      VB.on(function () { appliquer("filtre"); }) + VB.btn(esc(t.surFiltre(VB.nb(l.length, 0, lg))), "", false) +
+      VB.on(function () { st.sel = {}; rendre(); }) + VB.btn(t.vider) + "</div>", "c12");
+  }
+
+  function contenu(lg, d) {
+    var t = T[lg];
+    VB.reg(); CTX.coches = [];
+    choisirZoneAuto(d);
+    var zb = d.items.filter(dansZone);
+    var l = trier(filtrees(d));
+    if (st.debut >= l.length) { st.debut = Math.max(0, Math.floor((l.length - 1) / st.parPage) * st.parPage); }
+    if (!st.choisie || !zb.some(function (b) { return b.mp === st.choisie; })) { st.choisie = l.length ? l[0].mp : zb.length ? trier(zb)[0].mp : null; }
+    var gestion = d.me.role === "admin" || d.me.role === "operator";
+    var zn = nomZone(d, lg);
+    var intro = t.intro(VB.nb(zb.length, 0, lg), lieuZone(d, lg), VB.nb(d.total, 0, lg));
+    var tete = VB.on(function () { exporter(CTX.d); }) + VB.btn(t.exporter, "down") + (gestion ? VB.on(function () { relier(CTX.main, CTX.outils); }) + VB.btn(t.relier, "plus", true) : "");
+    var f = filtres(d, lg, t);
+    var cad = cadre(d, zb);
+    return VB.ph(t.titre, esc(intro), tete) +
+      '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + f[0] +
+      VB.card("pin", t.carte(esc(zn)), esc(t.positions(zb.filter(function (b) { return b.lat !== null && b.lon !== null; }).length)), carte(d, zb, lg, t, cad) + legende(zb, t, cad.hors, lg), "c7") +
+      cote(d, zb, lg, t) + liste(d, l, lg, t, gestion) + altitude(d, zb, lg, t) + mouvement(d, zb, lg, t) + "</div>" +
+      '<!-- vigie:ajouts --><div class="g">' + f[1]() + (gestion ? groupe(l, lg, t) : "") + "</div>";
+  }
+
+  // ---- actions
+  var MP_RE = /^[A-Za-z0-9_.-]{1,100}$/;
+  function lg() { return document.documentElement.lang === "en" ? "en" : "fr"; }
+  function relier(main, outils) {
+    var t = T[lg()];
+    outils.api("/api/v1/benches").catch(function () { return []; }).then(function (bancs) {
+      var noms = (Array.isArray(bancs) ? bancs : []).map(function (b) { return [b.name, esc(b.name)]; });
+      var dlg = VB.dialogue(main, t.nvTitre, "<p>" + t.nvIntro + "</p>" + '<div id="nv-msg"></div>' +
+        '<div class="fg fg2" style="margin-top:14px">' + VB.champ("nv-mp", t.mp, { aide: t.mpAide, auto: "off" }) + VB.champ("nv-or", t.nvOrigine, { options: t.nvOrigines, valeur: "local" }) +
+        VB.champ("nv-id", t.ident, { aide: t.identAide, auto: "off" }) + VB.champ("nv-banc", t.banc, { options: [["", t.bancAucun]].concat(noms), valeur: "" }) +
+        VB.champ("nv-lat", t.lat, { mode: "decimal", auto: "off" }) + VB.champ("nv-lon", t.lon, { mode: "decimal", auto: "off" }) + "</div>" +
+        '<div class="fg fg2" id="nv-distant" style="margin-top:12px" hidden>' + VB.champ("nv-hote", t.hote, { auto: "off" }) + VB.champ("nv-port", t.port, { mode: "numeric", valeur: "2101", auto: "off" }) +
+        VB.champ("nv-user", t.user, { auto: "off" }) + VB.champ("nv-mdp", t.mdp, { type: "password", auto: "new-password" }) + "</div>",
+        VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(t.creer, "plus", true, " data-creer"));
+      var v = function (id) { return dlg.querySelector("#" + id).value.trim(); };
+      var dire = function (x) { dlg.querySelector("#nv-msg").innerHTML = VB.msg("err", esc(x)); };
+      dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+      dlg.querySelector("#nv-or").addEventListener("change", function () { dlg.querySelector("#nv-distant").hidden = v("nv-or") !== "remote"; });
+      dlg.querySelector("[data-creer]").addEventListener("click", function (ev) {
+        var b = ev.currentTarget, corps = { mountpoint: v("nv-mp"), origin: v("nv-or") };
+        if (!MP_RE.test(corps.mountpoint)) { dire(t.mpFaux); return; }
+        if (v("nv-id")) { corps.identifier = v("nv-id"); }
+        if (v("nv-banc")) { corps.bench = v("nv-banc"); }
+        var la = v("nv-lat").replace(",", "."), lo = v("nv-lon").replace(",", ".");
+        if (la) { if (!(Number(la) >= -90 && Number(la) <= 90)) { dire(t.latFausse); return; } corps.lat = Number(la); }
+        if (lo) { if (!(Number(lo) >= -180 && Number(lo) <= 180)) { dire(t.lonFausse); return; } corps.lon = Number(lo); }
+        if (corps.origin === "remote") {
+          if (!v("nv-hote")) { dire(t.hoteManque); return; }
+          var port = Number(v("nv-port") || 2101);
+          if (!Number.isInteger(port) || port < 1 || port > 65535) { dire(t.portFaux); return; }
+          corps.remote_host = v("nv-hote"); corps.remote_port = port;
+          if (v("nv-user")) { corps.remote_user = v("nv-user"); }
+          if (dlg.querySelector("#nv-mdp").value) { corps.remote_password = dlg.querySelector("#nv-mdp").value; }
+        }
+        b.disabled = true;
+        outils.api("/api/v1/bases", { methode: "POST", corps: corps }).then(function (r) {
+          VB.fermerDialogue();
+          VB.annonce(r && r.caster_reloaded === false ? "warn" : "ok", t.creee(r.mountpoint) + (r && r.caster_reloaded === false ? " " + t.recharge : ""));
+          var c = r && r.source_credentials;
+          if (c) {
+            var s = VB.dialogue(main, t.secret, "<p>" + t.secretIntro + "</p>" + VB.kv(esc(t.mp), esc(c.mountpoint)) + VB.kv(esc(t.user), esc(c.user)) + VB.kv(esc(t.mdp), esc(c.password)) +
+              (c.note ? '<p style="font-size:13px;color:var(--mut)">' + esc(c.note) + "</p>" : ""), VB.btn(t.fermer, "", true, " data-fermer"));
+            s.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+          }
+          st.choisie = r.mountpoint;
+          outils.rafraichir();
+        }, function (e) { b.disabled = false; dire(VB.refus(e, lg())); });
+      });
+    });
+  }
+  function appliquer(portee) {
+    var main = CTX.main, d = CTX.d, outils = CTX.outils, t = T[lg()];
+    var a = st.action ? t.actions.find(function (x) { return x[0] === st.action; }) : null;
+    if (!a) { VB.annonce("warn", t.choisirDabord); return; }
+    var mps = portee === "sel" ? Object.keys(st.sel) : trier(filtrees(d)).map(function (b) { return b.mp; });
+    if (!mps.length) { VB.annonce("warn", portee === "sel" ? t.aucuneCochee : t.aucune); return; }
+    var CH = { qc: "qc_enabled", ppp: "ppp_enabled", ginan: "ginan_enabled", rtk: "rtk_enabled", vbs: "vbs_excluded", vpn: "vpn_required" };
+    var p = st.action.split(":"), set = {};
+    set[CH[p[0]]] = p[1] === "1";
+    var dlg = VB.dialogue(main, esc(t.confirmer(a[1], VB.nb(mps.length, 0, lg()))), '<div id="ga-msg"></div>', VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(t.appliquer, "check", true, " data-ok"));
+    dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
+    dlg.querySelector("[data-ok]").addEventListener("click", function (ev) {
+      var bouton = ev.currentTarget;
+      bouton.disabled = true;
+      outils.api("/api/v1/bases/bulk", { methode: "POST", corps: { mountpoints: mps, set: set } }).then(function (r) {
+        VB.fermerDialogue();
+        VB.annonce("ok", t.fait(VB.nb(Number(r.changed) || 0, 0, lg()), VB.nb(Number(r.selected) || mps.length, 0, lg())));
+        outils.rafraichir();
+      }, function (e) { bouton.disabled = false; dlg.querySelector("#ga-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
+    });
+  }
+  function exporter(d) {
+    var t = T[lg()];
+    var cel = function (v) { v = v === null || v === undefined ? "" : String(v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lignes = [t.exportTetes.join(",")].concat(trier(filtrees(d)).map(function (b) {
+      return [b.mp, b.lieu, t.etats[b.etat], b.situation ? t.sit[b.situation] : "", b.alt === null ? "" : b.alt.toFixed(1), b.rovers, b.signal === null ? "" : b.signal,
+        b.pays ? b.pays.name : "", b.region ? b.region.name : "", b.mv ? b.mv.status : "", b.mv && b.mv.comparison ? b.mv.comparison : "",
+        b.mv && typeof b.mv.speed_mm_yr === "number" ? b.mv.speed_mm_yr : "", mesure(b) ? mesure(b).result.deviation_mm_yr : ""].map(cel).join(",");
+    }));
+    VB.telecharger(t.exportNom, "text/csv;charset=utf-8", lignes.join("\n") + "\n");
+  }
+
+  // Branchements : propriétés on… (et non addEventListener) pour qu'un nouveau branchement remplace l'ancien
+  // quand la coquille ne remplace que ce qui a changé (rendu partiel, Vigie.page({ partiel: true })).
+  var suivi = false;
+  function brancher(main, d, outils) {
+    if (!suivi) { suivi = true; VB.suivreLargeur(outils.rendre); }
+    CTX.main = main; CTX.d = d; CTX.outils = outils;
+    VB.brancherReg(main);
+    // Repères de la carte : un seul branchement pour toute la carte (et non deux par repère).
+    var svg = main.querySelector("svg[data-zoom]");
+    if (svg) {
+      var choisir = function (el) { var mp = el && el.closest && el.closest("[data-mp]"); if (mp) { st.choisie = mp.getAttribute("data-mp"); rendre(); } };
+      svg.onclick = function (ev) { choisir(ev.target); };
+      svg.onkeydown = function (ev) { if ((ev.key === "Enter" || ev.key === " ") && ev.target.closest("[data-mp]")) { ev.preventDefault(); choisir(ev.target); } };
+    }
+    main.querySelectorAll('input[type="checkbox"][aria-label]').forEach(function (el, i) {
+      el.onchange = function () { var mp = CTX.coches[i]; if (el.checked) { st.sel[mp] = true; } else { delete st.sel[mp]; } rendre(); };
+    });
+    var nombre = function (id, cle) {
+      var el = main.querySelector("#" + id);
+      if (el) { el.onchange = function () { var v = Number(el.value.replace(",", ".")); if (isFinite(v) && el.value.trim() !== "") { st[cle] = v; st.debut = 0; } rendre(); }; }
+    };
+    nombre("balta", "amin"); nombre("baltb", "amax");
+    var tri = main.querySelector("#btri");
+    if (tri) { tri.onchange = function () { st.tri = T[lg()].tris[tri.selectedIndex][0]; st.debut = 0; rendre(); }; }
+    var par = main.querySelector("#bpar");
+    if (par) { par.onchange = function () { st.parPage = Number(par.value) || 50; st.debut = 0; rendre(); }; }
+    var act = main.querySelector("#bact");
+    if (act) { act.onchange = function () { st.action = act.selectedIndex > 0 ? T[lg()].actions[act.selectedIndex - 1][0] : ""; }; }
+    var q = main.querySelector("#bq");
+    if (q) {
+      q.oninput = function () {
+        st.q = q.value; st.debut = 0;
+        var pos = q.selectionStart;
+        rendre();
+        var n = document.querySelector("[data-lang]:not([hidden]) #bq");
+        if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+      };
+    }
+    var qc = main.querySelector("#bqc");
+    if (qc) { qc.onchange = function () { st.qc = qc.checked; st.debut = 0; rendre(); }; }
+  }
+
+  Vigie.page({
+    // Relue chaque minute (« diffuse » ou « muette » change à la minute), seulement quand l'onglet est
+    // affiché ; rendu partiel : seul ce qui a changé est remplacé, rien si rien n'a changé.
+    onglet: "bases.html", sous: "bases.html", titre: { fr: "Bases", en: "Bases" }, intervalle: 60000, partiel: true,
+    charger: charger, contenu: contenu, brancher: brancher
+  });
+})();

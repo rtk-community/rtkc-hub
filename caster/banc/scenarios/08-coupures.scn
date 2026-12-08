@@ -1,0 +1,56 @@
+# titre: coupures : source coupée net (RST), client coupé, source muette, reconnexion de la source
+# journaux: access.log caster.log:trie
+connect s1
+send s1 "SOURCE motdepasse-base1 /BASE1\r\n\r\n"
+recv s1 idle=0.5
+rtcm1005 s1 48.85 2.35
+connect c1
+send c1 "GET /BASE1 HTTP/1.0\r\n\r\n"
+recv c1 until="\r\n\r\n"
+connect c2
+send c2 "GET /BASE1 HTTP/1.0\r\n\r\n"
+recv c2 until="\r\n\r\n"
+sleep 0.2
+rtcm s1 1077 40 count=2
+recv c1 bytes=92
+recv c2 bytes=92
+mark un client coupe net : l'autre continue
+reset c1
+rtcm s1 1077 40 count=2 seed=1
+recv c2 bytes=92
+mark la source coupe net : le client est fermé
+reset s1
+recv c2 eof timeout=5
+mark reconnexion de la source, nouveau client
+connect s2
+send s2 "SOURCE motdepasse-base1 /BASE1\r\n\r\n"
+recv s2 idle=0.5
+connect c3
+send c3 "GET /BASE1 HTTP/1.0\r\n\r\n"
+recv c3 until="\r\n\r\n"
+sleep 0.2
+rtcm s2 1077 40 count=1 seed=2
+recv c3 bytes=46
+mark source muette : coupée au délai de lecture des sources (15 s), le client ensuite
+recv s2 eof timeout=20
+recv c3 eof timeout=8
+mark trame coupée en deux envois
+connect s3
+send s3 "SOURCE motdepasse-base1 /BASE1\r\n\r\n"
+recv s3 idle=0.5
+connect c4
+send c4 "GET /BASE1 HTTP/1.0\r\n\r\n"
+recv c4 until="\r\n\r\n"
+sleep 0.2
+sendhex s3 d30028
+sleep 0.2
+sendhex s3 43f00000000000000000000000000000000000000000000000000000000000000000000000000000000000
+sleep 0.2
+rtcm s3 1077 40 seed=9
+recv c4 idle=0.5
+mark préfixe hors trame RTCM (patch 0013) puis trame
+send s3 "texte avant la trame\r\n"
+rtcm s3 1077 40 seed=10
+recv c4 idle=0.5
+close s3
+recv c4 eof timeout=5

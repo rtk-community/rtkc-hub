@@ -1,0 +1,272 @@
+{
+ "description": "Decipede côté firmware (api/decipede.rs : config, telemetry, firmware_manifest, firmware_file) : jeton de réseau (format, argon2), quota par adresse, identifiant matériel, station vue ou associée, config.json (référence en latitude/longitude, mode time, réglages, manifeste), etag et If-None-Match, télémétrie (document 12, instant, rejeu, constats), manifeste et fichiers de firmware.",
+ "routes": [
+  "GET /api/v1/decipede/{token}/config.json",
+  "POST /api/v1/decipede/{token}/telemetry",
+  "GET /api/v1/decipede/{token}/firmware.json",
+  "GET /api/v1/decipede/{token}/firmware/{name}"
+ ],
+ "json_masques": [
+  "created_at",
+  "rotated_at",
+  "previous_valid_until",
+  "first_seen_at",
+  "last_seen_at",
+  "config_url"
+ ],
+ "masques_texte": [
+  [
+   "/api/v1/decipede/[A-Za-z0-9]{32}/",
+   "/api/v1/decipede/<jeton>/"
+  ]
+ ],
+ "masques_fichiers": [],
+ "colonnes_masquees": {
+  "decipede_network": {
+   "secret_hash": "prefixe_phc",
+   "previous_hash": "prefixe_phc"
+  },
+  "decipede_served": {
+   "etag": "empreinte_du_corps_avec_le_jeton"
+  }
+ },
+ "cles_json_masquees": {
+  "telemetry": {
+   "data": [
+    "observed_at_utc"
+   ]
+  }
+ },
+ "_cles_json_masquees": "télémétrie dont l'instant est hors plage : rangée à l'heure de réception de chaque hub.",
+ "attente_s": 12,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, decipede_id, source_user, source_password, ref_x, ref_y, ref_z, decipede) VALUES ('DEC1', 'local', 'active', 'Decipede 1', 'FRA', '', 45.0, 4.0, '0123456789abcdef', 'src_dec1', 'mdp-src-1', 4510015.123, 337102.987, 4487349.456, '{\"signal_group\": 3, \"maint_window\": \"01:00-02:00\", \"ntp_server\": true, \"tilt_alarm_deg\": 1.0, \"ota_interval_h\": -1}'), ('DEC2', 'local', 'active', 'Decipede 2', 'FRA', '', 45.0, 4.0, 'aaaaaaaaaaaaaaaa', 'src_dec2', 'mdp-src-2', NULL, NULL, NULL, '{}'), ('DEC3', 'remote', 'active', 'Distante', 'FRA', '', 45.0, 4.0, 'bbbbbbbbbbbbbbbb', NULL, NULL, NULL, NULL, NULL, '{}'); INSERT INTO station_state (mountpoint, reference_generation) VALUES ('DEC1', 4) ON CONFLICT (mountpoint) DO UPDATE SET reference_generation = 4;"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "jeton de réseau",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {},
+   "statut": 200,
+   "capturer_regex": {
+    "dtok": [
+     "/config_url",
+     "/api/v1/decipede/([A-Za-z0-9]+)/config\\.json"
+    ]
+   }
+  },
+  {
+   "chemin": "/api/v1/decipede/abc/config.json?b=0123456789abcdef",
+   "nom": "config : jeton court",
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/decipede/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/config.json?b=0123456789abcdef",
+   "nom": "config : jeton inconnu",
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json",
+   "nom": "config : sans b",
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json?b=xyz",
+   "nom": "config : b invalide",
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json?b=1&b=2",
+   "nom": "config : b en double",
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json?b=%200123456789ABCDEE%20",
+   "nom": "config : station vue, pas associée",
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json?b=0123456789ABCDEF",
+   "nom": "config : base avec référence",
+   "statut": 200,
+   "entetes_compares": [
+    "etag"
+   ]
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json?b=aaaaaaaaaaaaaaaa",
+   "nom": "config : base sans référence",
+   "statut": 200,
+   "entetes_compares": [
+    "etag"
+   ]
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json?b=bbbbbbbbbbbbbbbb",
+   "nom": "config : base distante (sans source)",
+   "statut": 409
+  },
+  {
+   "fichiers_hub": {
+    "decipede/firmware.json": "{\"version\": \"1.2\", \"files\": [\"fw-1.2.bin\"]}\n",
+    "decipede/firmware/fw-1.2.bin": "binaire du firmware\n"
+   }
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json?b=0123456789abcdef",
+   "nom": "config : avec manifeste de firmware",
+   "statut": 200,
+   "capturer_regex": {}
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/firmware.json",
+   "nom": "manifeste",
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/decipede/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/firmware.json",
+   "nom": "manifeste : jeton inconnu",
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/firmware/fw-1.2.bin",
+   "nom": "fichier",
+   "statut": 200,
+   "entetes_compares": [
+    "etag"
+   ]
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/firmware/autre.bin",
+   "nom": "fichier : absent",
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/firmware/.cache",
+   "nom": "fichier : point initial",
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/firmware/a%2Fb",
+   "nom": "fichier : caractère interdit",
+   "statut": 404
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry?b=0123456789ABCDEF",
+   "nom": "télémétrie : JSON illisible",
+   "corps": "{",
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry?b=0123456789ABCDEF",
+   "nom": "télémétrie : pas un objet",
+   "json": [
+    1,
+    2
+   ],
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry?b=0123456789ABCDEF",
+   "nom": "télémétrie : trop grande",
+   "json": {
+    "x": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "statut": 413
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry",
+   "nom": "télémétrie : sans b",
+   "json": {},
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry?b=0000000000000001",
+   "nom": "télémétrie : station non associée",
+   "json": {},
+   "statut": 404
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry?b=0123456789ABCDEF",
+   "nom": "télémétrie : complète (inclinaison, PPS perdu)",
+   "json": {
+    "ts": 1763600000,
+    "hw": "v2",
+    "fw": "1.2.3",
+    "temperature": 31.5,
+    "humidity": 40,
+    "um980_fw": "R4.10",
+    "gnss_resets": 2,
+    "rtk_stat": {
+     "fix": 4
+    },
+    "pps": false,
+    "agc_l1": 1,
+    "agc_l2": 2.5,
+    "agc_l5": null,
+    "rms_max_delta": 0.1,
+    "pitch_delta": -1.25,
+    "roll_delta": 0.3
+   },
+   "statut": 202
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry?b=0123456789ABCDEF",
+   "nom": "télémétrie : rejeu du même instant",
+   "json": {
+    "ts": 1763600000,
+    "pps": true
+   },
+   "statut": 202
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry?b=aaaaaaaaaaaaaaaa",
+   "nom": "télémétrie : date en texte",
+   "json": {
+    "ts": "2026-11-20T10:00:00.123456+02:00",
+    "pitch_delta": 0.2
+   },
+   "statut": 202
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/${dtok}/telemetry?b=aaaaaaaaaaaaaaaa",
+   "nom": "télémétrie : instant hors plage",
+   "json": {
+    "ts": 99999999999999,
+    "pitch_delta": 0.6
+   },
+   "statut": 202
+  },
+  {
+   "chemin": "/api/v1/decipede/${dtok}/config.json?b=aaaaaaaaaaaaaaaa",
+   "nom": "config : If-None-Match",
+   "capturer": {}
+  }
+ ]
+}

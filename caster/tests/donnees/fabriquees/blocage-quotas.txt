@@ -1,0 +1,8 @@
+# Quotas par préfixe, adresses de documentation (valeurs d'essai).
+198.51.100.128/25   5
+0.0.0.0/0           8
+   127.0.0.0/8      -1
+198.51.100.7        0
+2001:db8:1::/48     1
+198.51.100.0/24     2
+2001:db8::/32       4

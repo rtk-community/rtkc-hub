@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire libFuzzer : ligne PROXY v1 et adresses (fuzz_proxy).
+"PROXY "
+"TCP4 "
+"TCP6 "
+"UNKNOWN"
+"192.0.2.10 "
+"127.0.0.1 "
+"2001:db8::1 "
+"::1 "
+"::ffff:1.2.3.4"
+"40000 2101"
+"/32"
+"/128"
+"/0"

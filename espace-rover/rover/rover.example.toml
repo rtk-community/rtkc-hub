@@ -1,0 +1,85 @@
+# Rover de RTK Community pour ordinateur — exemple de configuration (`rtkc-rover --config rover.toml`).
+# Vérifier avec `rtkc-rover --config rover.toml --check`.
+
+version = 1
+
+# Liaison avec le récepteur. Le programme n'écrit vers le récepteur que les corrections RTCM
+# reçues du caster ; aucune commande de configuration n'est envoyée.
+[receiver]
+kind = "serial"            # ZED-F9P en USB (/dev/ttyACM0), adaptateur USB-série, ou module
+device = "/dev/ttyACM0"    # Bluetooth classique appairé (/dev/rfcomm0 sous Linux, COMx sous Windows)
+baud = 115200
+# kind = "tcp"
+# address = "192.0.2.10:23"  # ESP32 en Wi-Fi, ser2net…
+#
+# Drone : pilote automatique ArduPilot ou PX4 en MAVLink (compagnon ou station sol). Les corrections
+# partent en GPS_RTCM_DATA, la position du pilote (GPS_RAW_INT) tient lieu de NMEA (GGA au caster,
+# sorties NMEA, API locale). Jamais de commande de vol. Port série (télémétrie, USB) ou TCP
+# (mavlink-router, `mavproxy --out tcpin:0.0.0.0:5760`).
+# kind = "mavlink"
+# device = "/dev/ttyUSB0"    # ou address = "127.0.0.1:5760"
+# baud = 57600
+# system_id = 255            # identité du compagnon (défaut 255 / 191)
+# component_id = 191
+# target_system = 1          # pilote automatique visé par les demandes de cadence
+# second_gps = false         # lire GPS2_RAW plutôt que GPS_RAW_INT
+
+# Corrections NTRIP (facultatif).
+[ntrip]
+host = "caster.example"
+port = 2101
+mountpoint = "NEAR"
+version = 2
+user = "mon-compte"
+password_file = "secrets/ntrip"   # mode 0600 conseillé ; ou password_env = "ROVER_NTRIP_PASSWORD"
+send_gga = true                   # position envoyée au caster (NEAR, bases virtuelles)
+gga_interval_s = 10
+wait_position_s = 30              # attente d'une position avant de se connecter sans GGA
+# tls = true                      # NTRIP chiffré (port 443 en général), certificat vérifié
+
+# Redistribution du NMEA pour SW Maps, QField, QGIS. Sans section : un serveur TCP sur
+# 127.0.0.1:10110 ; `nmea = []` pour aucune sortie.
+[[nmea]]
+kind = "tcp_server"
+listen = "127.0.0.1:10110"
+max_clients = 8
+
+# [[nmea]]
+# kind = "udp"
+# target = "127.0.0.1:10111"
+
+# Envoi du NMEA à un serveur distant (reconnexion de 2 à 30 s) :
+# [[nmea]]
+# kind = "tcp_client"
+# address = "serveur.example:5000"
+
+# QGIS de bureau (panneau GPS, type « gpsd », hôte 127.0.0.1, port 2947) et clients gpsd :
+# [[nmea]]
+# kind = "gpsd"
+# listen = "127.0.0.1:2947"
+
+# API locale : /api/v1/position, /api/v1/status, /api/v1/stream (WebSocket).
+[api]
+listen = "127.0.0.1:8090"
+# allowed_origins = ["https://hub.example"]
+
+# Serveur NTRIP (facultatif) : le récepteur sert de base, son flux est poussé vers un caster sous un
+# point de montage (comme la sortie « NTRIP Server » de GNSS Master). Par défaut, seules ses trames
+# RTCM 3 valides partent ; le récepteur doit donc produire du RTCM 3 (profil de base).
+# [ntrip_server]
+# host = "caster.example"
+# port = 2101
+# mountpoint = "MABASE"
+# version = 1                     # 1 : SOURCE <mot de passe> ; 2 : POST avec utilisateur
+# # user = "ma-base"              # NTRIP 2 seulement
+# password_file = "secrets/source"
+# # tls = true
+# # raw = true                    # tout le flux du récepteur, tel quel
+
+# Hub du réseau (facultatif) : alertes sur la base servie (dégradée, en quarantaine, nouvelle
+# coordonnée de référence, hors couverture) et messages de l'opérateur, montrés par l'API locale.
+# Le jeton d'appareil rv1.… (remis une fois par le hub) dans un fichier en mode 0600.
+# [hub]
+# url = "https://hub.example:8443"
+# token_file = "secrets/rover-token"
+# ca_file = "hub-ca.pem"            # AC propre au hub ; sans elle, autorités publiques

@@ -1,0 +1,73 @@
+{
+ "description": "Travaux RINEX et PPK des rovers, archive des bases désactivée (HUB_ARCHIVE_DAYS=0) : 503 rinex_unavailable avant tout autre contrôle.",
+ "routes": [
+  "POST /api/v1/rover/rinex",
+  "POST /api/v1/rover/ppk"
+ ],
+ "json_masques": [
+  "token",
+  "id",
+  "user",
+  "password",
+  "created_at_utc"
+ ],
+ "colonnes_masquees": {
+  "rover_devices": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc",
+   "ntrip_user_hash": "aleatoire"
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x"
+   },
+   "capturer": {
+    "rv": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "RINEX : archive désactivée",
+   "statut": 503,
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "json": {
+    "x": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/ppk?mountpoint=CT01",
+   "nom": "PPK : archive désactivée",
+   "statut": 503,
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "corps": "x"
+  }
+ ]
+}

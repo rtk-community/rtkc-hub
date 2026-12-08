@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
+"""`gnss-sim files` et `gnss-sim network` (Rust : oracle-gnss lancé sous le nom gnss-sim, qui
+exécute le vrai main de crates/hub/src/bin/gnss_sim.rs) contre src/gnss_sim.c (C, mh-gnss-sim),
+au bit près. Graine fixe.
+
+Chaque cas lance les deux programmes avec les mêmes arguments, chacun dans un dossier de travail
+vide : code de sortie, sortie standard, sortie d'erreur et tous les fichiers écrits (noms et
+octets) doivent être identiques. Rien n'est masqué : les RINEX sont datés du début de la
+simulation.
+
+Cas tirés : dossier de sortie (simple, imbriqué, « / » final, vide, dans un fichier, déjà là),
+positionnels (durée, intervalle, graine ; nombres mal écrits, négatifs, très grands, absents),
+options de `files` (lieu, graine du récepteur, repère UTF-8, hauteur d'antenne) et de `network`
+(maillages triangle, grille, maillage à trous ; bases et rovers en km ou en degrés, en ligne ou en
+cercle ; ionosphère, bosse, onde, rayons ; troposphère ; bruit, sauts, orbites, constellations),
+justes, mal écrites ou incomplètes ; aide (commande absente, arguments manquants).
+
+    python3 -I tools/compare_gnss_sim.py --oracle …/hub-gnss-oracle --c build/mh-gnss-sim-san
+
+Sortie du Rust (étape 6) : avec --gel, le côté Rust de chaque cas (code, sorties, fichiers écrits)
+vient du gel (tools/rust_fige.py) : enregistré avec l'oracle (RUST_FIGE_ENREGISTRER=1), rejoué
+sans lui ; le C est comparé de la même façon, au bit près.
+"""
+import argparse
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rust_fige import Gel, cle_de, forme, taille  # noqa: E402
+
+GRAINE = 20261217
+
+
+class Banc:
+    def __init__(self, oracle, c, vg, racine, gel=None):
+        self.oracle, self.c, self.vg, self.racine = oracle, c, vg, racine
+        self.gel = gel
+        self.cas = 0
+        self.ecarts = 0
+        self.fichiers = 0
+        self.octets = 0
+        self.erreurs = 0
+
+    def ecart(self, quoi, a, b):
+        self.ecarts += 1
+        if self.ecarts <= 30:
+            print(f'ÉCART {quoi}\n  Rust : {a[:600]!r}\n  C    : {b[:600]!r}')
+
+    @staticmethod
+    def contenu(d):
+        r = {}
+        for p in sorted(d.rglob('*')):
+            rel = str(p.relative_to(d))
+            if p.is_symlink():
+                r[rel] = b'<lien>'
+            elif p.is_dir():
+                r[rel] = b'<dossier>'
+            else:
+                r[rel] = p.read_bytes()
+        return r
+
+    def lancer(self, args, prep=None):
+        self.cas += 1
+        env = {k: v for k, v in os.environ.items() if not k.startswith(('RTKC_STORAGE', 'RTKC_STORAGE'))}
+
+        def un(k, prog):
+            d = self.racine / f'travail{k}'
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir()
+            if prep:
+                prep(d)
+            p = subprocess.run(prog + args, cwd=d, env=env, capture_output=True, timeout=1800)
+            return (p.returncode, p.stdout, p.stderr, self.contenu(d))
+        rust = lambda: un(0, [str(self.racine / 'gnss-sim')])  # noqa: E731
+        if self.gel:
+            # Côté Rust figé (sortie du Rust, étape 6) ; le C mis sous la même forme.
+            res = [self.gel.rust(cle_de(self.cas, args, prep.__name__ if prep else None), rust),
+                   forme(un(1, self.vg + [self.c]))]
+        else:
+            res = [rust(), un(1, self.vg + [self.c])]
+        (ro, so, eo, fo), (rc, sc, ec, fc) = res
+        quoi = ' '.join(args)[:300]
+        if ro != rc:
+            self.ecart(f'code de sortie ({quoi})', str(ro), str(rc))
+            print(f'  erreurs Rust : {eo[-400:]!r}\n  erreurs C    : {ec[-400:]!r}')
+        elif so != sc:
+            self.ecart(f'sortie ({quoi})', so, sc)
+        elif eo != ec:
+            self.ecart(f'erreurs ({quoi})', eo, ec)
+        elif sorted(fo) != sorted(fc):
+            self.ecart(f'fichiers écrits ({quoi})', str(sorted(fo)), str(sorted(fc)))
+        else:
+            for n in fo:
+                if fo[n] != fc[n]:
+                    self.ecart(f'fichier {n} ({quoi})', fo[n], fc[n])
+                    break
+            else:
+                self.fichiers += sum(1 for v in fo.values() if v not in (b'<dossier>', b'<lien>'))
+                self.octets += sum(taille(v) for v in fo.values())
+                self.erreurs += ro != 0
+        return ro
+
+
+# ------------------------------------------------------------------ tirages
+
+NOMBRES_FAUX = ['abc', '', ' ', '1,5', '1e', '--1', 'NaN', 'nan', 'inf', '-inf', '1e400', '0x10', '½']
+
+
+def dossier(rnd):
+    if rnd.random() < 0.08:
+        return rnd.choice(['f', 'f/sous'])
+    return rnd.choice(['out', 'out', 'out', 'a/b/c', 'a/b/', 'x//y', './z', '', 'déjà', 'é t é', '.'])
+
+
+def prep_dossier(d):
+    (d / 'f').write_bytes(b'fichier')
+    (d / 'déjà').mkdir()
+    (d / 'déjà' / 'sim.obs').write_bytes(b'ancien')
+
+
+def positionnels(rnd, net):
+    durees = ['30', '60', '90', '120', '150.5', '300', '600', '+120', '1e2', '0', '-60', 'abc', ' 60']
+    intervalles = ['1', '5', '10', '15', '30', '60', '7.5', '+30', '1e1', 'x']
+    if net:
+        durees += ['inf', 'NaN', '-inf']
+        intervalles += ['0', '-5', 'inf', 'NaN']
+    graines = ['0', '1', '2', '7', '42', '-3', '1e30', '18446744073709551615', '3.9', 'abc', '1e19']
+    n = rnd.choice([0, 1, 2, 3, 3, 3, 3])
+    v = [rnd.choice(durees), rnd.choice(intervalles), rnd.choice(graines)][:n]
+    # Coût : durées longues seulement avec un pas raisonnable.
+    return v
+
+
+def opt_files(rnd):
+    o = []
+    for _ in range(rnd.choice([0, 0, 1, 2, 3, 4, 6])):
+        k = rnd.random()
+        if k < 0.15:
+            o.append(f'lat={rnd.uniform(-89.9, 89.9):.6f}')
+        elif k < 0.3:
+            o.append(f'lon={rnd.uniform(-180, 180):.6f}')
+        elif k < 0.4:
+            o.append(f'h={rnd.choice([-50, 0, 87.3, 150, 2500, 1e4])}')
+        elif k < 0.5:
+            o.append(f'rcv_seed={rnd.choice(["0", "1", "2", "3", "+4", "18446744073709551615"])}')
+        elif k < 0.6:
+            o.append(f'marker={rnd.choice(["SIMB", "TLSE", "", "Zéro", "A B", "TRÈS-LONG-NOM-DE-REPÈRE-1234567890", "日本"])}')
+        elif k < 0.7:
+            o.append(f'arp_h={rnd.choice([0, 0.8, 1.2, 1.5, -0.3, 2.0])}')
+        elif k < 0.95:
+            o.append(f'lat={rnd.uniform(30, 60):.3f}')
+        elif k < 0.98:
+            o.append(rnd.choice(['lat', 'lat=abc', 'inconnue=1', 'h=NaN', 'h=inf', 'rcv_seed=-1',
+                                 'rcv_seed=18446744073709551616', 'rcv_seed=', 'rcv_seed=1.5',
+                                 'arp_h=', 'lon= 1', '=3', 'systems=G', 'marker']))
+        else:
+            o.append(f'{rnd.choice(["lat", "lon", "h", "arp_h"])}={rnd.choice(NOMBRES_FAUX + ["1.5", "-0", "+3"])}')
+    return o
+
+
+def km(rnd):
+    return f'{rnd.uniform(-40, 40):.3f}'
+
+
+def recepteur(rnd, cle, nom):
+    if rnd.random() < 0.3:
+        pos = f'{nom}@{rnd.uniform(42, 46):.5f},{rnd.uniform(2, 6):.5f}'
+    else:
+        pos = f'{nom}:{km(rnd)},{km(rnd)}'
+    if rnd.random() < 0.4:
+        pos += f',{rnd.choice([0, 87.3, 150, 420, -20])}'
+    extra = []
+    if rnd.random() < 0.3:
+        extra.append(f'arp_h={rnd.choice([0, 0.8, 1.5, 2])}')
+    if cle == 'rover' and rnd.random() < 0.7:
+        if rnd.random() < 0.5:
+            m = f'line:{rnd.choice([1, 3, 8, 20])}:{rnd.choice([0, 45, 60, 270, -30])}'
+            if rnd.random() < 0.6:
+                m += f':{rnd.choice(["2", "5", "0.5", "-1", "nan", "inf", "x"])}'
+        else:
+            m = f'circle:{rnd.choice([10, 50, 200])}:{rnd.choice([60, 120, 600])}'
+        extra.insert(rnd.randint(0, len(extra)), m)
+    if rnd.random() < 0.3 and extra:
+        rnd.shuffle(extra)
+    return ':'.join([pos] + extra)
+
+
+MAUVAIS_NET = ['base', 'base=AA', 'base=../A:1,2', 'base=TROPLONGNOM:1,2', 'base=A:1', 'base=A:1,2:line:3:4',
+               'base=A@95,2', 'rover=R:1,2:line:3', 'rover=R:1,2:circle:10:0', 'rover=R:1,2:vole',
+               'net=grid:3:40', 'net=grid:0x3:40', 'net=triangle:0', 'net=cercle:10', 'iono=1:2', 'iono=abc',
+               'iono_bump=4:0,0:0', 'iono_wave=1:0:10:90', 'iono_rays=plan', 'tropo=0.1:2', 'tropo_grad=1',
+               'orbit_errors=oui', 'noise=1', 'lat=89.5', 'inconnue=1', 'base=:1,2', 'base=Aé:1,2',
+               'base=A:1,2,3,4', 'base=A:,', 'rover=R:1,2:circle:10', 'rover=R:1,2:line', 'net=grid:31x2:10',
+               'net=grid:2x2', 'net=sparse:axb:10', 'net=grid:+2x2:10', 'net=triangle:5:6', 'net=',
+               'systems=GX', 'systems=Gé', 'iono_bump=1:2', 'iono_bump=1:0,0:5:1', 'iono_bump=x:0,0:5',
+               'noise=-1:0', 'noise=0:0:0', 'tropo_p=1:2', 'slips=x', 'iono_wave=1:10:0:9', 'h=1e999',
+               'base=A@1,2:arp_h=x', 'base=A:1,2:arp_h', 'noise', 'lat=-89.5', 'lon=abc']
+
+
+def opt_network(rnd):
+    o = []
+    noms = iter(['R1', 'R2', 'TEMO', 'LOIN', 'MOBI', 'X1', 'B001', 'Ab9', 'ROV1', 'DRON'])
+    for _ in range(rnd.choice([0, 1, 2, 3, 4, 5, 7])):
+        k = rnd.random()
+        if k < 0.12:
+            o.append(rnd.choice(['net=triangle:' + rnd.choice(['10', '25', '40', '50']),
+                                 f'net=grid:{rnd.randint(1, 3)}x{rnd.randint(1, 3)}:{rnd.choice([10, 20, 35])}',
+                                 f'net=sparse:{rnd.randint(2, 4)}x{rnd.randint(2, 4)}:{rnd.choice([15, 35])}']))
+        elif k < 0.3:
+            cle = rnd.choice(['base', 'rover', 'rover'])
+            o.append(f'{cle}={recepteur(rnd, cle, next(noms, "Z9"))}')
+        elif k < 0.36:
+            o.append(f'lat={rnd.uniform(-60, 60):.4f}')
+        elif k < 0.4:
+            o.append(f'lon={rnd.uniform(-170, 170):.4f}')
+        elif k < 0.43:
+            o.append(f'h={rnd.choice([0, 150, 900])}')
+        elif k < 0.47:
+            o.append(rnd.choice(['iono=20', 'iono=25:1:-2', 'iono=10:0.5:-1:2', 'iono= 15 : 1 : 1 ']))
+        elif k < 0.5:
+            o.append(f'iono_bump={rnd.choice([3, 5, -2])}:{km(rnd)},{km(rnd)}:{rnd.choice([10, 40])}'
+                     + rnd.choice(['', ':60,0', ':-20,30']))
+        elif k < 0.53:
+            o.append(f'iono_wave={rnd.choice([0.4, 2])}:{rnd.choice([50, 150])}:{rnd.choice([15, 30])}:{rnd.choice([45, 135])}')
+        elif k < 0.56:
+            o.append(rnd.choice(['iono_rays=shell', 'iono_rays=parallel']))
+        elif k < 0.6:
+            o.append(rnd.choice(['tropo=0.1', 'tropo=0.2:10:-4', 'tropo=0.12:5:3:0.02:3600']))
+        elif k < 0.63:
+            o.append(rnd.choice(['tropo_p=3', 'tropo_p=-5:1:0.5']))
+        elif k < 0.66:
+            o.append(rnd.choice(['tropo_grad=1:2', 'tropo_grad=-0.5:0.3']))
+        elif k < 0.7:
+            o.append(rnd.choice(['noise=0', 'noise=-0', 'noise=0.5:0.003', 'noise=0:0']))
+        elif k < 0.73:
+            o.append(rnd.choice(['slips=100', 'slips=0', 'slips=-5', 'slips=60']))
+        elif k < 0.76:
+            o.append(rnd.choice(['orbit_errors=0', 'orbit_errors=1']))
+        elif k < 0.95:
+            o.append('systems=' + rnd.choice(['G', 'E', 'GE', 'gerc', 'R', 'C', 'GEC', 'ER', '', 'gg']))
+        else:
+            o.append(rnd.choice(MAUVAIS_NET))
+    rnd.shuffle(o)
+    return o
+
+
+def cout_raisonnable(args):
+    """Évite les cas trop longs : durée par défaut (3 600 s) seulement à pas ≥ 30 s, et réseaux
+    nombreux seulement courts."""
+    try:
+        d = float(args[2]) if len(args) > 2 else 3600.0
+    except ValueError:
+        d = 3600.0
+    try:
+        i = float(args[3]) if len(args) > 3 else 30.0
+    except ValueError:
+        i = 30.0
+    if d != d or d == float('inf') or i != i or i <= 0:
+        return True  # refusé d'entrée (network) ; files n'en reçoit pas
+    if d <= 0:
+        return True
+    return d / i <= 400 and d <= 7200
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--oracle', required=True)
+    ap.add_argument('--c', required=True)
+    ap.add_argument('--cas', type=int, default=400)
+    ap.add_argument('--valgrind', action='store_true')
+    ap.add_argument('--gel', help='cible du gel du côté Rust (tools/rust_fige.py)')
+    a = ap.parse_args()
+    gel = Gel(a.gel) if a.gel else None
+    vg = ['valgrind', '--leak-check=full', '--errors-for-leak-kinds=all', '--error-exitcode=99', '-q'] if a.valgrind else []
+    rnd = random.Random(GRAINE)
+    with tempfile.TemporaryDirectory(prefix='cmp-gnss-sim-') as t:
+        racine = Path(t)
+        if not gel or gel.enregistrer:
+            (racine / 'gnss-sim').symlink_to(Path(a.oracle).resolve())
+        b = Banc(a.oracle, str(Path(a.c).resolve()), vg, racine, gel)
+        # Aide et cas fixes.
+        for args in [[], ['files'], ['network'], ['inconnue', 'x'], ['files', 'out', '60', '30', '1'],
+                     ['network', 'out', '60', '30', '1'], ['files', 'out', '30', '10', '3', 'lat=43.6', 'lon=1.48',
+                     'h=150', 'rcv_seed=2', 'marker=SIMB', 'arp_h=1.2'],
+                     ['network', 'out', '300', '30', '4', 'lat=43.6', 'lon=1.4', 'h=150', 'net=triangle:40',
+                      'rover=MOBI:-5,-4,180:line:20:45:3:arp_h=1.8', 'iono_bump=3:10,0:40:60,0', 'noise=0']]:
+            b.lancer(args, prep_dossier)
+        for m in MAUVAIS_NET:
+            b.lancer(['network', 'out', '60', '30', '1', m], prep_dossier)
+        while b.cas < a.cas:
+            net = rnd.random() < 0.5
+            args = ['network' if net else 'files', dossier(rnd)] + positionnels(rnd, net)
+            args += opt_network(rnd) if net else opt_files(rnd)
+            if not cout_raisonnable(args):
+                continue
+            b.lancer(args, prep_dossier)
+            if b.cas % 50 == 0:
+                print(f'{b.cas} cas, {b.ecarts} écarts', flush=True)
+        defauts = gel.fin() if gel else []
+        for x in defauts:
+            print('DÉFAUT ' + x)
+        print(f'TOTAL : {b.cas} cas ({b.cas - b.erreurs} sans erreur et {b.erreurs} refus ou erreurs ; '
+              f'{b.fichiers} fichiers, {b.octets} octets comparés), {b.ecarts} écarts')
+        return 1 if b.ecarts or defauts else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,73 @@
+/*
+ * Surveillance automatique des bases (crates/hub/src/watch.rs) : diagnostic par règles,
+ * enregistrement du verdict (base_watch), alertes par verdict, actions automatiques
+ * (rétrogradation, quarantaine, correction de la position déclarée, retour à l'actif).
+ * Tâches de fond voisines du poller : receivers::check_stalled, db::purge, db::privacy_check.
+ */
+#ifndef MH_WATCH_H
+#define MH_WATCH_H
+
+#include "buf.h"
+#include "compat.h"
+#include "config.h"
+#include "db.h"
+#include "fleet.h"
+
+typedef struct {
+	bool enabled;
+	double move_warn_m, move_crit_m;
+	int32_t sustain_min;
+	bool auto_degrade, auto_quarantine, auto_restore, notify_owner, auto_correct;
+	double correct_after_h;
+} mh_watch_config;
+
+/* Option<f64> */
+typedef struct {
+	bool some;
+	double v;
+} mh_optf;
+
+typedef struct {
+	int64_t ppp_n;
+	mh_optf ppp_dh_med, ppp_du_med, ppp_off_ratio, ppp_dh_prev;
+	const char *pos_source; /* "rtk", "ppp", "réseau" ou "" */
+	mh_optf pos1005_dev_m;
+	int64_t reconnects_1h;
+	mh_optf latency_ms, latency_ms_24h, crc_ratio, epoch_gap_ratio, sats, sats_24h, silent_s;
+	const char *state, *origin;
+} mh_evidence;
+
+typedef enum { MH_V_OK, MH_V_MOVED, MH_V_NETWORK, MH_V_EQUIPMENT, MH_V_SILENT, MH_V_UNKNOWN } mh_verdict;
+const char *mh_verdict_str(mh_verdict v);
+
+/* watch::diagnose (pure) : verdict, confiance, résumé (écrit dans `summary`). */
+mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, double *confidence,
+		       mh_buf *summary);
+/* serde_json::to_value(Evidence) écrit comme serde_json (réels non finis en null). */
+void mh_evidence_json(const mh_evidence *e, mh_buf *out);
+/* Rust format!("{:.N}") / format!("{:+.N}") d'un f64. */
+void mh_rs_fixed(mh_buf *out, double v, int prec, bool plus);
+
+/* Changement d'état automatique rendu par mh_watch_run_once. */
+typedef struct {
+	char *mountpoint, *state;
+} mh_watch_change;
+
+/* watch::run_once : 0 et les changements (à libérer par mh_watch_changes_free), ou -1 (err). */
+NODISCARD int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *common,
+				mh_watch_change **out, size_t *n, char *err, size_t el);
+void mh_watch_changes_free(mh_watch_change *v, size_t n);
+
+/* receivers::check_stalled : 0, ou -1 (err). */
+NODISCARD int mh_receivers_check_stalled(mh_db *db, char *err, size_t el);
+/* db::purge : 0 et le nombre de lignes, ou -1 (err) ; db::privacy_check : écarts joints par
+ * « ; » dans `out` (vide si aucun), 0 ou -1. ROVER_TRACK_HOURS lu à chaque appel. */
+NODISCARD int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_t el);
+/* QC_DETAIL_DAYS : jours de contrôle qualité gardés en détail avant le résumé horaire (0 : pas de
+ * résumé). `s` peut être nul ; *bad dit que la valeur est illisible. */
+int32_t mh_qc_detail_days(const char *s, bool *bad);
+NODISCARD int mh_privacy_check(mh_db *db, int64_t retention_days, mh_buf *out, char *err, size_t el);
+/* db::retention_interval_days : faux si None. */
+NODISCARD bool mh_retention_interval_days(int64_t days, int64_t factor, int32_t *out);
+
+#endif

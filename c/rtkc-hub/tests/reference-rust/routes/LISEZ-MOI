@@ -1,0 +1,17 @@
+# Référence figée du hub Rust : routes
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `python3 -I tools/routes_rust.py ../../crates/hub --figer tests/reference-rust/routes/routes.json`
+- Commit du Rust : `c57250c5d52c79e7aa9ab0373c1e52888d5b5996`
+- Date : 2026-12-16
+
+Routeur du hub Rust (crates/hub/src/api/mod.rs et service_probe_api.rs) : motifs, méthodes, gestionnaires, dans l'ordre d'axum ; motifs du routeur extérieur. Lu par make routes-check (tools/routes_rust.py --reference) et par banc.py couverture.
+
+Sommes recalculées à l'export après l'anonymisation et le changement de nom (marque) pour les fichiers qu'elles ont changés, directement ou par l'empreinte d'une source changée (migration, règles ou scénario du banc) : routes.json.
+
+## Sommes SHA-256
+
+79f949260fa69a4d0348355412934f93edf5febcab024fac3bb50479c8d92b8f  routes.json

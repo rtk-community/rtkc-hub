@@ -1,0 +1,29 @@
+# Banc 12 : base la plus proche en MSM4 (NEAR4) par rtcm_filter. @PORT@ remplacé par le banc
+# (127.0.0.1 seulement). Mots de passe d'essai, factices (source.auth du banc).
+listen:
+  - port:		@PORT@
+    ip:			127.0.0.1
+
+host_auth_file:		host.auth
+source_auth_file:	source.auth
+sourcetable_file:	sourcetable-near4.dat
+blocklist_file:		blocklist
+access_log:		access.log
+log:			caster.log
+log_level:		INFO
+
+ntripsrv_default_read_timeout:	3
+ntripsrv_default_write_timeout:	5
+source_read_timeout:		15
+idle_max_delay:			3
+hysteresis_m:		500.0
+admin_user:		admin
+
+# Même filtre que tests/donnees/exemple-complet.yaml : MSM4 et messages auxiliaires passent, MSM7
+# converti en MSM4, tout le reste jeté.
+rtcm_filter:
+    - apply:		NEAR4
+      pass:		1005,1006,1008,1019,1020,1032,1033,1042,1046,1074,1084,1094,1124,1230
+      convert:
+        - types:	1077,1087,1097,1107,1117,1127
+          conversion:	msm7_4

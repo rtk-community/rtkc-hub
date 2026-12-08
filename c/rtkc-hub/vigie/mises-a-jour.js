@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Interface Vigie du hub C, page « Système › Mises à jour » : données du hub :
+//   GET /api/v1/host (version installée du hub, nouveautés relevées par l'agent de la machine, demande
+//   en attente), POST/DELETE /api/v1/host/request (mise à jour du hub, faite par la machine),
+//   GET /api/v1/updates/fleet (versions confirmées par les Stations), GET /api/v1/updates/releases
+//   (versions publiées et signées par le hub, clé de publication), POST /api/v1/updates/rollouts
+//   (plan de déploiement par lots), GET /api/v1/host/outage (propre au hub C : coupure mesurée de la
+//   dernière mise à jour du hub) ; version disponible et notes : updates.json de la machine ;
+//   GET /api/v1/update-offers/summary (propre au hub C, équipe : réponses des propriétaires aux
+//   propositions de la dernière version, barre « Refusée par le propriétaire »).
+// Partie ajoutée, avec ses éléments (onglet « Bases › Mises à jour » d'origine) : tableau des versions
+// publiées (binaire et manifeste signé à télécharger, retrait), publication d'une version, changement
+// de clé de publication, tableau des plans de déploiement et leur détail (annuler, reprendre).
+/* global Vigie, Systeme */
+(function () {
+  "use strict";
+  var S = Systeme;
+  var BASE = '<path d="M12 21V11"/><circle cx="12" cy="9" r="2"/><path d="M7.5 13a6 6 0 0 1 0-8M16.500 5a6 6 0 0 1 0 8M4.500 15.500a10 10 0 0 1 0-13M19.500 2.500a10 10 0 0 1 0 13"/><path d="M8 21h8"/>';
+  var T = {
+    fr: {
+      titre: "Mises à jour", desc: "Les versions proposées pour le hub et pour les Stations du réseau. Le hub propose ; chaque propriétaire installe sur sa Station quand il le veut.",
+      hub: "Hub", disponibles: function (n) { return n + (n > 1 ? " disponibles" : " disponible"); }, aJourD: "à jour",
+      hubV: function (v) { return "Hub " + v; }, versionInc: "version inconnue",
+      retard: function (n, br) { return "Installée : révision " + n.rev + (br ? " (" + br + ")" : "") + ". " + n.behind + " changement(s) à récupérer, appliqués par deploy/update.sh."; },
+      aJourTxt: function (n, br) { return "Installée : révision " + n.rev + (br ? " (" + br + ")" : "") + ". Aucune nouveauté en attente sur la branche suivie."; },
+      sansReleve: "La machine n’a pas relevé les nouveautés du hub : rien à comparer.",
+      coupure: "Coupure", coupureTxt: "durée inconnue : aucune mise à jour du hub mesurée sur ce hub",
+      coupureMesuree: function (a, b) { return a === b ? "au plus " + b + " s" : "entre " + a + " et " + b + " s"; },
+      coupureDe: function (q) { return "dernière mise à jour du " + q + ", mesurée sur les relevés de la machine (toutes les 30 s)"; },
+      coupureAttente: "mesure en cours : la machine n’a pas encore envoyé de relevé après la mise à jour",
+      coupureSansReleve: "durée inconnue : pas de relevé de la machine autour de la dernière mise à jour",
+      disponible: "Disponible", dispoTxt: function (r, t) { return "révision " + r + (t ? " (étiquette " + t + ")" : ""); },
+      dp: " : ", nouveautes: "Nouveautés", etAutres: function (n) { return "et " + n + " autre(s)"; },
+      sansNotes: "notes non relevées : agent de la machine plus ancien que cette page",
+      paquets: "Paquets du système", aMettre: function (n) { return n + " à mettre à jour"; }, aJour: "à jour", redem: "Redémarrage demandé par le système", requis: "requis",
+      attente: "Demande en attente", attenteTxt: function (a, q) { return a + " · " + q + " (faite au prochain passage, 5 min au plus)"; },
+      derniere: "Dernière action", reussie: "réussie", echec: "échec",
+      installer: "Mettre à jour le hub", installerTxt: "deploy/update.sh : récupération du code, reconstruction des images (long sur Raspberry Pi) et redémarrage des services du hub. Demande faite par la machine à son prochain passage, journalisée, jamais répétée seule.",
+      systeme: "Mettre à jour le système", systemeQ: "Installer les mises à jour du système maintenant ?", systemeOui: "Installer maintenant", systemeTxt: "apt-get upgrade exécuté par la machine (paquets Debian). Les services continuent de tourner ; un redémarrage peut ensuite être demandé.",
+      annulerDemande: "Annuler la demande", demandeFaite: "Demande transmise à la machine.", demandeAnnulee: "Demande annulée.", compteRendu: "Compte rendu",
+      stations: "Stations du réseau", aJourV: function (v) { return "À jour (" + v + ")"; }, autre: function (v) { return "Version " + v; },
+      refusee: function (v) { return "Refusée par le propriétaire (" + v + ")"; },
+      aucuneStation: "Aucune version connue : les Stations déclarent la leur à la première confirmation.",
+      firmware: "Les micrologiciels des récepteurs ne sont jamais installés d’office : le propriétaire décide, depuis sa Station.",
+      proposer: function (v, n) { return n ? "Proposer " + v + " aux " + n + " Stations" : "Proposer " + v; },
+      // dialogue du plan
+      planT: function (v) { return "Proposer la version " + v; }, planX: "Un canari d’abord, puis une part, puis le reste ; le plan se met en pause seul au-delà du seuil d’échecs. Chaque Station installe dans sa fenêtre.",
+      nom: "Nom du plan", nomAide: "facultatif", visees: "Stations visées", vToutes: "toutes les Stations", vListe: "seulement celles de la liste", vReseau: "seulement celles d’un réseau",
+      liste: "Liste des Stations", listeAide: "points de montage séparés par des virgules", reseau: "Réseau",
+      lot1: "Lot 1 : canari (1 Station)", part: "Lot 2 : part (%)", lot2: "Lot 2 : heure", lot3: "Lot 3 : le reste",
+      fenetre: "Fenêtre (min)", fenetreAide: "durée pendant laquelle chaque Station peut s’installer après son heure", alea: "Aléa (min)", aleaAide: "décalage par Station, pour ne pas toutes les arrêter à la même minute",
+      echecs: "Échecs tolérés", planifier: "Planifier", planFait: function (n) { return "Plan créé : " + n + " Station(s)."; },
+      // versions publiées
+      versions: "Versions publiées", cle: function (k) { return "clé " + k; }, cleChangee: function (n) { return " · changée " + n + " fois"; },
+      thV: ["Version", "Édition", "Architecture", "Taille", "Publiée", "Plans", "Notes", "Fichiers", ""], binaire: "Binaire", manifeste: "Manifeste signé",
+      retirer: function (v) { return "Retirer la version " + v; }, retirerQ: "Retirer cette version publiée ?", retirerX: "Les Stations ne pourront plus la télécharger.", retirerB: "Retirer", retiree: "Version retirée.",
+      aucuneVersion: "Aucune version publiée.", publier: "Publier une version…", publierT: "Publier une version pour les Stations",
+      publierX: "Le hub signe le binaire (Ed25519) ; rien n’est installé sans plan. La double vérification est demandée.",
+      version: "Version", versionAide: "X.Y.Z, avec un suffixe facultatif", edition: "Édition", arch: "Architecture", notes: "Notes", notesAide: "résumé des changements", fichier: "Binaire",
+      publierB: "Publier", publiee: "Version publiée et signée.", choisir: "Choisissez le binaire.", versionBad: "Version attendue : X.Y.Z.",
+      changerCle: "Changer de clé…", cleT: "Changer la clé de publication du hub ?",
+      cleX: "Une déclaration signée par l’ancienne et la nouvelle clé est enregistrée, et les versions et micrologiciels sont signés de nouveau. Les Stations ne suivent pas encore ce changement : chacune refusera les mises à jour jusqu’à ce que la nouvelle clé soit copiée dans sa configuration.",
+      motif: "Motif", changerB: "Changer de clé", cleFaite: function (r) { return "Clé changée : " + r.releases_resigned + " version(s) et " + r.firmwares_resigned + " micrologiciel(s) signés de nouveau, " + r.bases_notified + " base(s) averties."; },
+      // plans
+      plans: "Plans de déploiement", thP: ["Plan", "Version", "État", "Stations", "Confirmées", "Échecs", "Créé", ""], aucunPlan: "Aucun plan.",
+      voir: function (n) { return "Voir le plan " + n; }, etatsP: { planned: "planifié", running: "en cours", paused: "en pause", done: "terminé", cancelled: "annulé" },
+      etatsS: { planned: "planifiée", served: "lue", downloading: "téléchargement", applied: "basculée", confirmed: "confirmée", failed: "échec", rolled_back: "retour arrière", skipped: "reportée", cancelled: "annulée" },
+      thD: ["Lot", "Station", "Fenêtre", "État", "Détail", "Durée", "Rapporté"], annulerPlan: "Annuler le plan", annulerQ: "Annuler ce plan ?", annulerX: "Les Stations pas encore mises à jour ne le seront pas.",
+      reprendre: "Reprendre", fermer: "Fermer", planAnnule: "Plan annulé.", planRepris: "Plan repris."
+    },
+    en: {
+      titre: "Updates", desc: "Versions offered for the hub and for the network's Stations. The hub offers; each owner installs on their Station when they want.",
+      hub: "Hub", disponibles: function (n) { return n + " available"; }, aJourD: "up to date",
+      hubV: function (v) { return "Hub " + v; }, versionInc: "unknown version",
+      retard: function (n, br) { return "Installed: revision " + n.rev + (br ? " (" + br + ")" : "") + ". " + n.behind + " change(s) to fetch, applied by deploy/update.sh."; },
+      aJourTxt: function (n, br) { return "Installed: revision " + n.rev + (br ? " (" + br + ")" : "") + ". Nothing new on the followed branch."; },
+      sansReleve: "The machine has not checked for hub updates: nothing to compare.",
+      coupure: "Interruption", coupureTxt: "unknown length: no hub update measured on this hub",
+      coupureMesuree: function (a, b) { return a === b ? "at most " + b + " s" : "between " + a + " and " + b + " s"; },
+      coupureDe: function (q) { return "last update on " + q + ", measured on the machine's readings (every 30 s)"; },
+      coupureAttente: "measuring: the machine has not sent a reading since the update yet",
+      coupureSansReleve: "unknown length: no machine reading around the last update",
+      disponible: "Available", dispoTxt: function (r, t) { return "revision " + r + (t ? " (tag " + t + ")" : ""); },
+      dp: ": ", nouveautes: "What's new", etAutres: function (n) { return "and " + n + " more"; },
+      sansNotes: "notes not read: the machine agent is older than this page",
+      paquets: "System packages", aMettre: function (n) { return n + " to update"; }, aJour: "up to date", redem: "Restart requested by the system", requis: "required",
+      attente: "Pending request", attenteTxt: function (a, q) { return a + " · " + q + " (done at the next run, 5 min at most)"; },
+      derniere: "Last action", reussie: "succeeded", echec: "failed",
+      installer: "Update the hub", installerTxt: "deploy/update.sh: fetches the code, rebuilds the images (slow on a Raspberry Pi) and restarts the hub services. Done by the machine at its next run, logged, never repeated on its own.",
+      systeme: "Update the system", systemeQ: "Install the system updates now?", systemeOui: "Install now", systemeTxt: "apt-get upgrade run by the machine (Debian packages). Services keep running; a restart may then be requested.",
+      annulerDemande: "Cancel the request", demandeFaite: "Request sent to the machine.", demandeAnnulee: "Request cancelled.", compteRendu: "Report",
+      stations: "Network Stations", aJourV: function (v) { return "Up to date (" + v + ")"; }, autre: function (v) { return "Version " + v; },
+      refusee: function (v) { return "Declined by the owner (" + v + ")"; },
+      aucuneStation: "No known version: Stations report theirs at their first confirmation.",
+      firmware: "Receiver firmware is never installed automatically: the owner decides, from their Station.",
+      proposer: function (v, n) { return n ? "Offer " + v + " to the " + n + " Stations" : "Offer " + v; },
+      planT: function (v) { return "Offer version " + v; }, planX: "A canary first, then a share, then the rest; the plan pauses on its own beyond the failure threshold. Each Station installs within its window.",
+      nom: "Plan name", nomAide: "optional", visees: "Target Stations", vToutes: "all Stations", vListe: "only those in the list", vReseau: "only those of a network",
+      liste: "Station list", listeAide: "mountpoints separated by commas", reseau: "Network",
+      lot1: "Batch 1: canary (1 Station)", part: "Batch 2: share (%)", lot2: "Batch 2: time", lot3: "Batch 3: the rest",
+      fenetre: "Window (min)", fenetreAide: "how long each Station may install after its time", alea: "Jitter (min)", aleaAide: "offset per Station, so they do not all stop at the same minute",
+      echecs: "Failures allowed", planifier: "Schedule", planFait: function (n) { return "Plan created: " + n + " Station(s)."; },
+      versions: "Published versions", cle: function (k) { return "key " + k; }, cleChangee: function (n) { return " · changed " + n + " time(s)"; },
+      thV: ["Version", "Edition", "Architecture", "Size", "Published", "Plans", "Notes", "Files", ""], binaire: "Binary", manifeste: "Signed manifest",
+      retirer: function (v) { return "Withdraw version " + v; }, retirerQ: "Withdraw this published version?", retirerX: "Stations will no longer be able to download it.", retirerB: "Withdraw", retiree: "Version withdrawn.",
+      aucuneVersion: "No published version.", publier: "Publish a version…", publierT: "Publish a version for the Stations",
+      publierX: "The hub signs the binary (Ed25519); nothing is installed without a plan. Two-step verification is required.",
+      version: "Version", versionAide: "X.Y.Z, with an optional suffix", edition: "Edition", arch: "Architecture", notes: "Notes", notesAide: "summary of the changes", fichier: "Binary",
+      publierB: "Publish", publiee: "Version published and signed.", choisir: "Choose the binary.", versionBad: "Expected version: X.Y.Z.",
+      changerCle: "Change key…", cleT: "Change the hub’s publishing key?",
+      cleX: "A statement signed by the old and the new key is recorded, and versions and firmware are signed again. Stations do not follow this change yet: each will refuse updates until the new key is copied into its configuration.",
+      motif: "Reason", changerB: "Change key", cleFaite: function (r) { return "Key changed: " + r.releases_resigned + " version(s) and " + r.firmwares_resigned + " firmware(s) signed again, " + r.bases_notified + " base(s) notified."; },
+      plans: "Rollout plans", thP: ["Plan", "Version", "State", "Stations", "Confirmed", "Failures", "Created", ""], aucunPlan: "No plan.",
+      voir: function (n) { return "Show plan " + n; }, etatsP: { planned: "planned", running: "running", paused: "paused", done: "done", cancelled: "cancelled" },
+      etatsS: { planned: "planned", served: "served", downloading: "downloading", applied: "switched", confirmed: "confirmed", failed: "failed", rolled_back: "rolled back", skipped: "postponed", cancelled: "cancelled" },
+      thD: ["Batch", "Station", "Window", "State", "Detail", "Duration", "Reported"], annulerPlan: "Cancel the plan", annulerQ: "Cancel this plan?", annulerX: "Stations not yet updated will not be.",
+      reprendre: "Resume", fermer: "Close", planAnnule: "Plan cancelled.", planRepris: "Plan resumed."
+    }
+  };
+  var EDITIONS = ["station", "master"], ARCHS = ["aarch64-musl", "armv7-musl", "x86_64-musl", "aarch64-gnu", "x86_64-gnu"];
+  function role(d, r) { var o = { viewer: 0, operator: 1, admin: 2 }; return d.me && (o[d.me.role] || 0) >= o[r]; }
+  function svgBase(t) {
+    return '<svg aria-hidden="true" width="' + t + '" height="' + t + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none">' + BASE + "</svg>";
+  }
+  function tableau(entetes, lignes, min) {
+    return '<div class="tbl"><table style="min-width:' + min + 'px"><thead><tr>' + entetes.map(function (h) { return "<th>" + h + "</th>"; }).join("") +
+      "</tr></thead><tbody>" + lignes.join("") + "</tbody></table></div>";
+  }
+  function barre(nom, n, pct, couleur) {
+    return '<div style="display:flex;align-items:center;gap:12px;padding:7px 0"><span style="flex:0 0 38%;font-size:13.5px;color:var(--ink2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+      nom + '</span><span aria-hidden="true" style="flex:1;height:8px;border-radius:4px;background:var(--line)"><span class="grow" style="display:block;height:8px;border-radius:4px;width:' +
+      pct + "%;background:" + couleur + '"></span></span><span style="font-family:' + S.MONO + ';font-size:13px;min-width:56px;text-align:right">' + n + "</span></div>";
+  }
+  // Dernière version publiée pour les Stations (date de publication, puis numéro).
+  function derniere(rel) {
+    var rs = ((rel && rel.releases) || []).slice();
+    rs.sort(function (a, b) { return String(b.published_at || "").localeCompare(String(a.published_at || "")) || b.id - a.id; });
+    return rs[0] || null;
+  }
+
+  // Coupure : mesurée par le hub C sur les relevés de la machine (GET /api/v1/host/outage).
+  function coupure(d, lg, x) {
+    var o = d.coupure, m = o && o.last, cur = o && o.current;
+    if (m && m.state === "measured") {
+      return S.cle(x.coupure, Vigie.esc(x.coupureMesuree(S.nb(m.lower_s, lg), S.nb(m.upper_s, lg)) + " · " + x.coupureDe(S.dateHeure(m.finished_at, lg))));
+    }
+    if (cur && cur.state === "pending") { return S.cle(x.coupure, x.coupureAttente, "var(--mut)"); }
+    if (cur && cur.state === "no_reports") { return S.cle(x.coupure, x.coupureSansReleve, "var(--mut)"); }
+    return S.cle(x.coupure, x.coupureTxt, "var(--mut)");
+  }
+
+  // Texte sous le titre (« Installée : … » puis les nouveautés) : révision installée,
+  // révision disponible et sujets des changements à récupérer, relevés par l'agent de la machine.
+  function texteHub(up, nouveau, x) {
+    if (!up.hub_rev) { return x.sansReleve; }
+    var t = nouveau ? x.retard({ rev: up.hub_rev, behind: nouveau }, up.hub_branch) : x.aJourTxt({ rev: up.hub_rev }, up.hub_branch);
+    if (!nouveau) { return t; }
+    if (up.hub_target_rev) { t += " " + x.disponible + x.dp + x.dispoTxt(up.hub_target_rev, up.hub_target_tag) + "."; }
+    var notes = Array.isArray(up.hub_upcoming) ? up.hub_upcoming : null;
+    if (!notes) { return t + " " + x.nouveautes + x.dp + x.sansNotes + "."; }
+    if (!notes.length) { return t; }
+    return t + " " + x.nouveautes + x.dp + notes.slice(0, 6).map(function (n) { return n.subject + " (" + n.rev + ")"; }).join(" ; ") +
+      (nouveau > 6 ? " ; " + x.etAutres(nouveau - Math.min(6, notes.length)) : "") + ".";
+  }
+
+  function hubPanneau(d, lg, x) {
+    var esc = Vigie.esc, st = (d.host && d.host.state) || {}, up = st.updates || {}, inv = st.inventory || {}, la = st.last_action;
+    var nouveau = typeof up.hub_behind === "number" ? up.hub_behind : null;
+    var c = '<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><span style="font-size:15px;font-weight:600">' +
+      esc(x.hubV(inv.hub_version || x.versionInc)) + '</span><span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' +
+      esc(texteHub(up, nouveau, x)) + "</span></div>";
+    c += coupure(d, lg, x);
+    if (typeof up.apt_count === "number") { c += S.cle(x.paquets, up.apt_count ? x.aMettre(up.apt_count) : x.aJour, up.apt_count ? "var(--warnt)" : null); }
+    if (up.reboot_required) { c += S.cle(x.redem, x.requis, "var(--warnt)"); }
+    var nomAct = function (a) { return a === "hub-update" ? x.installer : a === "upgrade" ? x.systeme : a; };
+    if (st.request) { c += S.cle(x.attente, esc(x.attenteTxt(nomAct(st.request), S.quand(st.requested_at, lg))), "var(--warnt)"); }
+    if (la && (la.action === "hub-update" || la.action === "upgrade")) {
+      c += S.cle(x.derniere, esc(nomAct(la.action)) + " · " + S.quand(la.finished_at, lg) + " · " + (la.ok ? x.reussie : x.echec), la.ok ? "var(--okt)" : "var(--errt)");
+    }
+    var b = "";
+    if (role(d, "admin")) {
+      b = S.bouton(x.installer, { plein: true, icone: "horloge", act: "hub-update" }) + S.bouton(x.systeme, { act: "upgrade" }) +
+        (st.request ? S.bouton(x.annulerDemande, { act: "annuler-demande" }) : "");
+    }
+    if (la && la.output && (la.action === "hub-update" || la.action === "upgrade")) { b += S.bouton(x.compteRendu, { act: "sortie" }); }
+    var droite = nouveau === null ? "" : nouveau ? x.disponibles(nouveau) : x.aJourD;
+    return '<section class="p c5">' + S.tete("telecharger", x.hub, droite) + c + (b ? S.rangee(b) : "") + S.annonce("hub") + "</section>";
+  }
+
+  function stationsPanneau(d, lg, x) {
+    var esc = Vigie.esc, fleet = Array.isArray(d.fleet) ? d.fleet : [], rel = derniere(d.rel);
+    var parV = {};
+    fleet.forEach(function (f) { parV[f.version] = (parV[f.version] || 0) + (f.stations || 0); });
+    var vs = Object.keys(parV).sort(function (a, b) { return parV[b] - parV[a]; });
+    if (rel && parV[rel.version] !== undefined) { vs = [rel.version].concat(vs.filter(function (v) { return v !== rel.version; })); }
+    // Réponses des propriétaires à la dernière version (GET /api/v1/update-offers/summary) : Stations
+    // dont la dernière proposition de cette version a été refusée ; barre absente sans proposition.
+    var bilan = rel && d.offres && Array.isArray(d.offres.versions) ? d.offres.versions.filter(function (o) { return o.release_id === rel.id; })[0] : null;
+    var refus = bilan ? bilan.refused || 0 : null;
+    var max = Math.max.apply(null, vs.map(function (v) { return parV[v]; }).concat([1, refus || 0]));
+    var total = vs.reduce(function (s, v) { return s + parV[v]; }, 0), aJour = rel && parV[rel.version] || 0;
+    var c = vs.length ? vs.map(function (v) {
+      var ok = rel && v === rel.version;
+      return barre(esc(ok ? x.aJourV(v) : x.autre(v)), S.nb(parV[v], lg), Math.max(1, Math.round(parV[v] / max * 100)), ok ? "var(--ok)" : rel ? "var(--warn)" : "var(--mut)");
+    }).join("") : '<p style="margin:0;font-size:13.5px;color:var(--ink2)">' + x.aucuneStation + "</p>";
+    if (refus !== null) { c += barre(esc(x.refusee(rel.version)), S.nb(refus, lg), refus ? Math.max(1, Math.round(refus / max * 100)) : 0, "var(--mut)"); }
+    c += '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.firmware + "</p>";
+    if (rel && role(d, "operator")) {
+      c += S.rangee(S.bouton(esc(x.proposer(rel.version, total - aJour)), { icone: "fleche", act: "proposer", donnee: rel }));
+    }
+    var tete = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:18px"><span style="color:var(--mut);display:flex">' + svgBase(18) +
+      '</span><h2 style="margin:0;font-family:' + S.DISP + ';font-size:18px;font-weight:600;letter-spacing:-.01em">' + x.stations + "</h2></div>";
+    return '<section class="p c7">' + tete + c + S.annonce("stations") + "</section>";
+  }
+
+  function versionsPanneau(d, lg, x) {
+    var esc = Vigie.esc, r = d.rel;
+    if (!r || r.erreur) { return ""; }
+    var admin = role(d, "admin"), rs = r.releases || [];
+    var lignes = rs.map(function (v) {
+      var lien = function (f, lib) { return '<a href="/api/v1/updates/releases/' + encodeURIComponent(v.id) + "/" + f + '" download>' + lib + "</a>"; };
+      return '<tr><td class="m">' + esc(v.version) + "</td><td>" + esc(v.edition) + '</td><td class="m">' + esc(v.arch) + '</td><td class="m">' + S.octets(v.size, lg) +
+        "</td><td>" + S.quand(v.published_at, lg) + '</td><td class="m">' + S.nb(v.rollouts, lg) + '</td><td style="white-space:normal">' + esc(v.notes || "") +
+        "</td><td>" + lien("binary", x.binaire) + " · " + lien("signed.json", x.manifeste) + "</td><td>" + (admin ? S.boutonIcone(esc(x.retirer(v.version)), "croix", "retirer", v) : "") + "</td></tr>";
+    });
+    var droite = r.signing_key ? esc(x.cle(String(r.signing_key).slice(8, 20) + "…")) + (r.key_changes ? esc(x.cleChangee(r.key_changes)) : "") : "";
+    var c = rs.length ? tableau(x.thV, lignes, 900) : '<p style="margin:0;font-size:13.5px;color:var(--ink2)">' + x.aucuneVersion + "</p>";
+    if (admin) { c += S.rangee(S.bouton(x.publier, { icone: "plus", act: "publier" }) + S.bouton(x.changerCle, { act: "cle" })); }
+    return S.panneau("c12", "disque", x.versions, droite, c + S.annonce("versions"));
+  }
+
+  function plansPanneau(d, lg, x) {
+    var esc = Vigie.esc;
+    if (!Array.isArray(d.plans)) { return ""; }
+    var lignes = d.plans.map(function (p) {
+      var sorte = p.state === "paused" ? "warn" : p.state === "done" ? "ok" : "mut";
+      return "<tr><td>" + esc(p.name) + '</td><td class="m">' + esc(p.version) + " · " + esc(p.edition) + ", " + esc(p.arch) + "</td><td>" + S.etat(sorte, esc(x.etatsP[p.state] || p.state)) +
+        '</td><td class="m">' + S.nb(p.stations, lg) + '</td><td class="m">' + S.nb(p.confirmed, lg) + '</td><td class="m">' + S.nb(p.failures, lg) + " / " + S.nb(p.max_failures, lg) +
+        "</td><td>" + S.quand(p.created_at, lg) + "</td><td>" + S.boutonIcone(esc(x.voir(p.name)), "oeil", "plan", p) + "</td></tr>";
+    });
+    return S.panneau("c12", "horloge", x.plans, d.plans.length ? S.nb(d.plans.length, lg) : "",
+      (lignes.length ? tableau(x.thP, lignes, 820) : '<p style="margin:0;font-size:13.5px;color:var(--ink2)">' + x.aucunPlan + "</p>") + S.annonce("plans"));
+  }
+
+  function contenu(lg, d) {
+    var x = T[lg];
+    S.debut();
+    // Versions publiées et plans de déploiement (ajout) : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
+    return S.enTete(x.titre, x.desc, "") + '<div class="g">' + hubPanneau(d, lg, x) + stationsPanneau(d, lg, x) + "</div>" + S.ajouts(versionsPanneau(d, lg, x) + plansPanneau(d, lg, x));
+  }
+
+  function charger(api) {
+    return api("/api/v1/me").then(function (me) {
+      var op = me.role === "admin" || me.role === "operator";
+      return Promise.all([S.lire(api, "/api/v1/host"), op ? S.lire(api, "/api/v1/updates/fleet") : null, op ? S.lireEtat(api, "/api/v1/updates/releases") : null,
+        op ? S.lire(api, "/api/v1/updates/rollouts") : null, op ? S.lire(api, "/api/v1/host/outage") : null, op ? S.lire(api, "/api/v1/update-offers/summary") : null]).then(function (r) {
+        return { me: me, host: r[0], fleet: r[1], rel: r[2], plans: r[3], coupure: r[4], offres: r[5] };
+      });
+    });
+  }
+
+  // En-têtes HTTP : ASCII seulement (les accents sont retirés des notes).
+  function ascii(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, "?"); }
+  function heureLocale(ms) {
+    var t = new Date(ms), p = function (n) { return String(n).padStart(2, "0"); };
+    return t.getFullYear() + "-" + p(t.getMonth() + 1) + "-" + p(t.getDate()) + "T" + p(t.getHours()) + ":" + p(t.getMinutes());
+  }
+  function saisie(id, libelle, valeur, type, aide) {
+    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" type="' + type + '" value="' + Vigie.esc(valeur) + '"' +
+      (aide ? ' aria-describedby="' + id + 'h"' : "") + ">" + (aide ? '<span class="hint" id="' + id + 'h">' + aide + "</span>" : "") + "</div>";
+  }
+
+  function brancher(main, d, outils) {
+    var lg = outils.langue(), x = T[lg], api = outils.api, esc = Vigie.esc;
+    S.suivre(main, outils);
+    var apres = function (cle, sorte, texte) { S.annoncer(cle, sorte, texte); return outils.rafraichir(); };
+    var dlg = function () { return document.querySelector(".voile .dlg"); };
+    var val = function (id) { var el = dlg().querySelector("#" + id); return el ? el.value.trim() : ""; };
+    var demande = function (action, titre, texte, question, oui) {
+      return function (b) {
+        S.confirmer(question || titre + " ?", texte, oui || titre, { plein: true }, function () {
+          return api("/api/v1/host/request", { methode: "POST", corps: { action: action } }).then(function () { apres("hub", "ok", x.demandeFaite); });
+        }, b);
+      };
+    };
+    S.relier(main, {
+      "hub-update": demande("hub-update", x.installer, x.installerTxt),
+      upgrade: demande("upgrade", x.systeme, x.systemeTxt, x.systemeQ, x.systemeOui),
+      "annuler-demande": function (b) {
+        b.disabled = true;
+        api("/api/v1/host/request", { methode: "DELETE" }).then(function () { apres("hub", "ok", x.demandeAnnulee); },
+          function (e) { S.annoncer("hub", "err", e.message); outils.rendre(); });
+      },
+      sortie: function (b) {
+        var la = d.host.state.last_action;
+        S.dialogue(x.compteRendu, '<pre style="margin:12px 0 0;max-height:50vh;overflow:auto;font:12.5px ' + S.MONO + ';white-space:pre-wrap;color:var(--ink2)">' + esc(la.output) + "</pre>", [[x.fermer, null, null]], b);
+      },
+      proposer: function (b, rel) {
+        var now = Date.now();
+        var corps = '<p>' + x.planX + '</p><div class="fg fg2">' + saisie("mj-nom", x.nom, "", "text", x.nomAide) +
+          S.champ("mj-vise", x.visees, "all", { choix: [["all", x.vToutes], ["liste", x.vListe], ["reseau", x.vReseau]], valeurs: true }) +
+          saisie("mj-liste", x.liste, "", "text", x.listeAide) + saisie("mj-reseau", x.reseau, "", "text") +
+          saisie("mj-l1", x.lot1, heureLocale(now + 600000), "datetime-local") + saisie("mj-part", x.part, "25", "number") +
+          saisie("mj-l2", x.lot2, heureLocale(now + 86400000), "datetime-local") + saisie("mj-l3", x.lot3, heureLocale(now + 2 * 86400000), "datetime-local") +
+          saisie("mj-fen", x.fenetre, "120", "number", x.fenetreAide) + saisie("mj-alea", x.alea, "15", "number", x.aleaAide) + saisie("mj-ech", x.echecs, "2", "number") + "</div>";
+        S.dialogue(esc(x.planT(rel.version)), corps, [[x.fermer, null, null], [x.planifier, { plein: true }, function () {
+          var iso = function (v) { return v ? new Date(v).toISOString() : null; };
+          var lots = [];
+          if (val("mj-l1")) { lots.push({ at_utc: iso(val("mj-l1")), share: 0.01, min: 1 }); }
+          if (val("mj-l2")) { lots.push({ at_utc: iso(val("mj-l2")), share: Math.min(1, Math.max(0.01, Number(val("mj-part") || 25) / 100)) }); }
+          if (val("mj-l3")) { lots.push({ at_utc: iso(val("mj-l3")), share: 1 }); }
+          var vise = val("mj-vise");
+          var choix = { mountpoints: vise === "liste" ? val("mj-liste").split(/[\s,;]+/).filter(Boolean).map(function (m) { return m.toUpperCase(); }) : [],
+            network: vise === "reseau" ? val("mj-reseau") || null : null, all: vise === "all" };
+          return api("/api/v1/updates/rollouts", { methode: "POST", corps: { release_id: rel.id, name: val("mj-nom") || undefined, select: choix, batches: lots,
+            window_min: Number(val("mj-fen") || 120), jitter_min: Number(val("mj-alea") || 15), max_failures: Number(val("mj-ech") || 2) } }).then(function (r) {
+            apres("plans", "ok", x.planFait((r.stations || []).length));
+          });
+        }]], b);
+      },
+      retirer: function (b, v) {
+        S.confirmer(x.retirerQ, x.retirerX, x.retirerB, { danger: true }, function () {
+          return api("/api/v1/updates/releases/" + encodeURIComponent(v.id), { methode: "DELETE" }).then(function () { apres("versions", "ok", x.retiree); });
+        }, b);
+      },
+      publier: function (b) {
+        var corps = "<p>" + x.publierX + '</p><div class="fg fg2">' + saisie("mj-v", x.version, "", "text", x.versionAide) +
+          S.champ("mj-ed", x.edition, "station", { choix: EDITIONS.map(function (e) { return [e, e]; }), valeurs: true }) +
+          S.champ("mj-ar", x.arch, "aarch64-musl", { choix: ARCHS.map(function (e) { return [e, e]; }), valeurs: true }) +
+          saisie("mj-no", x.notes, "", "text", x.notesAide) + '<div class="fd"><label for="mj-fi">' + x.fichier + '</label><input id="mj-fi" type="file"></div></div>';
+        S.dialogue(x.publierT, corps, [[x.fermer, null, null], [x.publierB, { plein: true }, function () {
+          var f = dlg().querySelector("#mj-fi").files[0], v = val("mj-v");
+          if (!/^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$/.test(v)) { return Promise.reject(new Error(x.versionBad)); }
+          if (!f) { return Promise.reject(new Error(x.choisir)); }
+          // Écriture déclarée à la coquille (Vigie.ecriture) : les relectures parties avant elle sont ignorées.
+          return Vigie.ecriture(function () {
+            return fetch("/api/v1/updates/releases/upload", { method: "POST", credentials: "same-origin", cache: "no-store", body: f,
+              headers: { accept: "application/json", "content-type": "application/octet-stream", "X-Version": v, "X-Edition": val("mj-ed"), "X-Arch": val("mj-ar"), "X-Notes": ascii(val("mj-no")) } });
+          }).then(function (r) {
+            return r.text().then(function (t) {
+              var j = null;
+              try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+              if (!r.ok) { throw new Error((j && j.error) || "HTTP " + r.status); }
+              apres("versions", "ok", x.publiee);
+            });
+          });
+        }]], b);
+      },
+      cle: function (b) {
+        S.dialogue(x.cleT, "<p>" + x.cleX + '</p><div class="fd"><label for="mj-motif">' + x.motif + '</label><textarea id="mj-motif" rows="3"></textarea></div>',
+          [[x.fermer, null, null], [x.changerB, { danger: true }, function () {
+            return api("/api/v1/updates/signing-key/rotate", { methode: "POST", corps: { reason: val("mj-motif"), force: true } }).then(function (r) { apres("versions", "ok", x.cleFaite(r)); });
+          }]], b);
+      },
+      plan: function (b, p) {
+        api("/api/v1/updates/rollouts/" + encodeURIComponent(p.id)).then(function (q) {
+          var cpt = Object.keys(q.counts || {}).map(function (k) { return esc(x.etatsS[k] || k) + " : " + S.nb(q.counts[k], lg); }).join(" · ");
+          var lignes = (q.stations || []).map(function (s) {
+            var sorte = s.state === "failed" || s.state === "rolled_back" ? "err" : s.state === "confirmed" ? "ok" : "mut";
+            return '<tr><td class="m">' + S.nb(s.batch + 1, lg) + '</td><td class="m">' + esc(s.mountpoint) + "</td><td>" + S.quand(s.not_before_utc, lg) + " → " + S.quand(s.not_after_utc, lg) +
+              "</td><td>" + S.etat(sorte, esc(x.etatsS[s.state] || s.state)) + '</td><td style="white-space:normal">' + esc(s.reason || "") + '</td><td class="m">' +
+              (typeof s.duration_s === "number" ? S.nb(Math.round(s.duration_s), lg) + " s" : "—") + "</td><td>" + (s.reported_at ? S.quand(s.reported_at, lg) : "—") + "</td></tr>";
+          });
+          var boutons = [[x.fermer, null, null]];
+          if (["planned", "running", "paused"].indexOf(q.state) >= 0) {
+            boutons.push([x.annulerPlan, { danger: true }, function () {
+              return api("/api/v1/updates/rollouts/" + encodeURIComponent(q.id) + "/cancel", { methode: "POST", corps: {} }).then(function () { apres("plans", "ok", x.planAnnule); });
+            }]);
+          }
+          if (q.state === "paused") {
+            boutons.push([x.reprendre, { plein: true }, function () {
+              return api("/api/v1/updates/rollouts/" + encodeURIComponent(q.id) + "/resume", { methode: "POST", corps: {} }).then(function () { apres("plans", "ok", x.planRepris); });
+            }]);
+          }
+          S.dialogue(esc(q.name + " · " + q.release.version + " · " + (x.etatsP[q.state] || q.state)), "<p>" + cpt + "</p>" + tableau(x.thD, lignes, 760), boutons, b);
+        }, function (e) { S.annoncer("plans", "err", e.message); outils.rendre(); });
+      }
+    });
+  }
+
+  Vigie.page({ onglet: "serveur.html", sous: "mises-a-jour.html", titre: { fr: "Mises à jour", en: "Updates" }, charger: charger, intervalle: 30000,
+    contenu: contenu, brancher: brancher });
+})();

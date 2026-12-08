@@ -1,0 +1,9 @@
+Rover de RTK Community relie un récepteur GNSS au téléphone et reçoit des corrections
+NTRIP, en clair ou en TLS (certificat vérifié).
+
+Ces corrections peuvent être redonnées à un autre logiciel. Par défaut, le point
+n'écoute que sur le téléphone. On peut l'ouvrir au réseau local, avec un mot de
+passe facultatif. Quatre clients au plus.
+
+L'application ne contient aucun service Google, aucune publicité et aucun pistage.
+Elle est sous licence AGPL-3.0 (GNU Affero General Public License, version 3 ou ultérieure).
