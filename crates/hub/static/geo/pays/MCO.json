@@ -1,0 +1,3 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[7.437,43.743],[7.407,43.764],[7.366,43.723],[7.437,43.743]]]},"properties":{"id":"MCO+00?","nom":"Monaco-Ville","en":"Monaco","type":""}}
+]}

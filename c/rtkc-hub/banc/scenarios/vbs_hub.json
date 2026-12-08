@@ -1,0 +1,558 @@
+{
+ "description": "VBS côté hub (api/vbs.rs : list_coordinates, coverage, coverage_refresh, probes, create_probe, update_probe, delete_probe, rovers, stats) : lectures réservées à l'équipe, sondes (nom, position, 8 actives au plus, nom unique), recalcul refusé sans vbsd, statistiques bornées.",
+ "routes": [
+  "GET /api/v1/vbs/coordinates",
+  "GET /api/v1/vbs/coverage",
+  "POST /api/v1/vbs/coverage/refresh",
+  "GET /api/v1/vbs/probes",
+  "POST /api/v1/vbs/probes",
+  "PATCH /api/v1/vbs/probes/{id}",
+  "DELETE /api/v1/vbs/probes/{id}",
+  "GET /api/v1/vbs/rovers",
+  "GET /api/v1/vbs/stats"
+ ],
+ "json_masques": [
+  "created_at",
+  "imported_at",
+  "last_qc_at",
+  "since",
+  "started_at",
+  "duration_s"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO vbs_coordinates (mountpoint, x_m, y_m, z_m, reference_frame, quality, document, imported_by) VALUES\n ('LOC1', 4421234.5, 359123.2, 4581234.1, 'ETRF2000', 'RGP', 'doc-1', 1),\n ('INCONNUE', 1, 2, 3, NULL, NULL, '', NULL);\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon) VALUES ('LOC1', 'local', 'active', 'Locale un', 'FRA', '', 45.1, 4.2);\nINSERT INTO vbs_coverage (tile, clat, clon, h, staid, served, rule, reason, nearest_km, family, master, naux, longest_km, inside_hull, cluster, computed_at) VALUES\n ('t-45.0-4.0', 45.0, 4.0, 210.5, 7, true, 'cluster', '', 12.25, 'GE', 'LOC1', 3, 41.5, true, '{\"a\": 1}', '2026-11-20T06:00:00Z'),\n ('t-46.0-5.0', 46.0, 5.0, NULL, NULL, false, 'far', 'trop loin', 80.0, NULL, NULL, NULL, NULL, false, NULL, '2026-11-20T06:30:00Z');\nINSERT INTO vbs_probes (name, lat, lon, alt, enabled, vbs_active, served_kind, served_by, station_id, pos_lat, pos_lon, pos_dist_km, score, last_qc_at, since, detail) VALUES\n ('sonde-a', 45.01, 4.01, 200, true, true, 'passthrough', 'LOC1', 12, 45.012345, 4.012345, 1.23456, 88, now(), now(), '{\"x\": 1}'),\n ('sonde-b', 46.01, 5.01, 100, true, false, 'passthrough', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),\n ('sonde-c', 44.0, 3.0, 100, false, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),\n ('sonde-d', 44.5, 3.5, 100, true, NULL, 'refused', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),\n ('sonde-e', 44.6, 3.6, 100, true, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) SELECT 'VBS:sonde-a', now() - make_interval(mins => m), 10, 1000, 20, 0, 10, '{}', '{}', '[]', true, false, false, true, sc FROM (VALUES (10, 90), (20, 85), (4320, 10)) v(m, sc);\nINSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, ip, user_agent, started_at, last_seen_at, lat, lon, distance_km, vbs_active) VALUES\n (901, 'client', 'VBS', NULL, '203.0.113.9', 'NTRIP x', now() - interval '2 hours', now(), 45.012345, 4.012345, 3.456, true),\n (902, 'client', 'VBS', 'LOC1', '203.0.113.10', 'NTRIP y', now() - interval '1 hour', now(), 45.2, 4.3, 12.34, false),\n (903, 'client', 'LOC1', NULL, '203.0.113.11', 'NTRIP z', now() - interval '1 hour', now(), 45.2, 4.3, 1.0, false);\nINSERT INTO sessions (caster_id, kind, mountpoint, ip, started_at, last_seen_at, ended_at) VALUES\n (904, 'client', 'VBS', '203.0.113.12', now() - interval '3 days', now() - interval '2 days', now() - interval '2 days'),\n (905, 'client', 'VBS', '203.0.113.13', now() - interval '20 days', now() - interval '19 days', now() - interval '19 days');\nINSERT INTO rover_sessions (session_id, class, dominant_class, software, last_quality, last_nsats, ttff_s, fix_losses, time_vbs_s, time_fix_s, time_float_s, time_dgnss_s, time_single_s)\n SELECT id, 'statique', 'statique', 'RTKLIB', 4, 14, 12.5, 1, 5000, 3000, 500, 0, 100 FROM sessions WHERE caster_id = 901;\nINSERT INTO rover_sessions (session_id, class, dominant_class, time_vbs_s, time_fix_s, time_float_s, time_dgnss_s, time_single_s, ttff_s)\n SELECT id, 'vehicule', 'vehicule', 0, 0, 0, 0, 10, 30 FROM sessions WHERE caster_id = 902;\nINSERT INTO rover_sessions (session_id, dominant_class, time_vbs_s, time_fix_s, ttff_s)\n SELECT id, 'pieton', 90000, 40000, 8 FROM sessions WHERE caster_id = 904;\nUPDATE watch_config SET enabled = false;"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coordinates",
+   "nom": "coordonnées",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coordinates",
+   "nom": "coordonnées sans connexion",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coordinates",
+   "nom": "coordonnées : propriétaire 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture sans connexion",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture : propriétaire 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "sondes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "sondes sans connexion",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "sondes : propriétaire 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/rovers",
+   "nom": "rovers servis",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/rovers",
+   "nom": "rovers servis sans connexion",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/rovers",
+   "nom": "rovers servis : propriétaire 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/stats",
+   "nom": "statistiques (7 jours)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/stats",
+   "nom": "statistiques (7 jours) sans connexion",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/stats",
+   "nom": "statistiques (7 jours) : propriétaire 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/stats?days=1",
+   "nom": "statistiques 1 jour",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/stats?days=0",
+   "nom": "jours bornés bas",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/stats?days=100000",
+   "nom": "jours bornés haut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/stats?days=-3",
+   "nom": "jours négatifs",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/stats?days=1.5",
+   "nom": "jours illisibles : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/coverage/refresh",
+   "nom": "recalcul sans vbsd : 502",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/coverage/refresh",
+   "nom": "recalcul, lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "name": "x",
+    "lat": 1,
+    "lon": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "lat manquante",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "lon": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "lat en texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "lat": "1",
+    "lon": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "nom invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x y",
+    "lat": 1,
+    "lon": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "position invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "x",
+    "lat": 1,
+    "lon": 181
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "sonde f",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": " sonde-f ",
+    "lat": -90,
+    "lon": -180
+   },
+   "capturer": {
+    "sf": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "nom déjà pris : 409",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "sonde-a",
+    "lat": 1,
+    "lon": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "sonde g (altitude)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "g",
+    "lat": 45,
+    "lon": 4,
+    "alt": 321.5
+   },
+   "capturer": {
+    "sg": "/id"
+   }
+  },
+  {
+   "sql": "INSERT INTO vbs_probes (name, lat, lon) VALUES ('h1', 1, 1), ('h2', 1, 1);"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "neuvième active : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "trop",
+    "lat": 1,
+    "lon": 1
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/vbs/probes/${sf}",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "enabled": false
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/vbs/probes/abc",
+   "nom": "identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/vbs/probes/${sf}",
+   "nom": "corps vide (rien à faire)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/vbs/probes/999999",
+   "nom": "rien à faire sur un inconnu : 200",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/vbs/probes/999999",
+   "nom": "inconnu : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "enabled": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/vbs/probes/${sf}",
+   "nom": "arrêt",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "enabled": false
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/vbs/probes/${sg}",
+   "nom": "enabled illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "enabled": "oui"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/probes/${sg}",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/probes/${sg}",
+   "nom": "suppression",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/probes/${sg}",
+   "nom": "déjà supprimée : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/probes",
+   "nom": "sondes après modifications",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  }
+ ]
+}

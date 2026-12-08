@@ -1,0 +1,241 @@
+# Ginan 4.1.4 en mode réseau pour le Hub de RTK Community — partie FIXE de la configuration (versionnée).
+#
+#   pea --config reseau.yaml stations.yaml secret.yaml
+#
+# - stations.yaml : écrit par le hub (gnss-ssr, HUB_GINAN_DIR) : flux lus sur le caster du hub,
+#   bases (identifiant, antenne réelle, ARP en ITRF2020), flux SSR publié ;
+# - secret.yaml : compte de la source Ginan sur le caster du hub (0600, généré par le hub).
+# Pour une même clé, le dernier fichier l'emporte ; Ginan relit ses fichiers quand ils changent.
+#
+# POINT DE DÉPART, À RÉGLER SUR LE SERVEUR (docs/deploiement-vps.md §4) : rien de ce fichier n'a
+# tourné dans la session où il a été écrit (ni Ginan, ni produits IGS, ni flux réels). Les clés
+# sont vérifiées contre l'analyseur de Ginan 4.1.4 (verifier-config.py) ; les valeurs viennent des
+# exemples de Geoscience Australia (rt_ppp_example.yaml, pod_example.yaml). Première étape :
+#   pea --dry-run --config reseau.yaml /ginan/hub/stations.yaml /ginan/hub/secret.yaml
+
+inputs:
+  inputs_root: /ginan/products/
+  # Fichier ANTEX du hub (./data/antex, le même que celui de gnss-ppp) : antennes satellites et
+  # récepteurs, PCO et PCV.
+  atx_files: [/ginan/antex/igs20.atx]
+  igrf_files: [tables/igrf14coeffs.txt]
+  troposphere:
+    gpt2grid_files: [tables/gpt_25.grd]
+  tides:
+    # Charge océanique (OTL) : les fichiers BLQ sont par station ; ceux de Geoscience Australia
+    # ne portent que des stations IGS. Pour nos bases, demander les coefficients au service
+    # d'Onsala (http://holt.oso.chalmers.se/loading/), déposer le fichier dans
+    # products/tables/ et l'ajouter ici, puis passer « otl: true » (receiver_options plus bas).
+    ocean_pole_tide_loading_files: [tables/opoleloadcoefcmcor.txt]
+  snx_files:
+    - igs_satellite_metadata.snx
+    - tables/sat_yaw_bias_rate.snx
+    - tables/bds_yaw_modes.snx
+    - tables/qzss_yaw_modes.snx
+
+outputs:
+  metadata:
+    config_description: rtkc_reseau
+    analysis_agency: MIL
+    analysis_software: Ginan
+  outputs_root: /ginan/outputs/<CONFIG>
+  trace:
+    level: 1
+    output_receivers: false
+    output_network: true
+    network_filename: <CONFIG>_<YYYY><DDD><HH>.TRACE
+  # Produits horaires, pour comparer au flux publié (et, plus tard, au PPP des bases).
+  clocks:
+    output: true
+    filename: <CONFIG>_<YYYY><DDD><HH>.CLK
+  bias_sinex:
+    output: true
+  trop_sinex:
+    output: true
+  ssr_outputs:
+    # Horloges et biais estimés par le filtre ; orbites : stations.yaml (SSR ou BROADCAST).
+    clock_sources: [KALMAN]
+    code_bias_sources: [KALMAN]
+    phase_bias_sources: [KALMAN]
+
+# La publication SSR de Ginan passe par MongoDB : le filtre y écrit les « précurseurs » des
+# corrections, l'émetteur NTRIP les y relit. Sans MongoDB (ou avec un pea construit sans), le flux
+# publié reste vide. Base locale au conteneur ginan-mongo, jamais celle du hub.
+mongo:
+  enable: primary
+  primary_uri: mongodb://ginan-mongo:27017
+  primary_database: <CONFIG>
+  output_ssr_precursors: primary
+  delete_history: primary
+  # Purge des objets anciens : la base reste petite sur une longue durée.
+  cull_history: primary
+  min_cull_age: 3600
+
+satellite_options:
+  global:
+    models:
+      clock:
+        enable: true
+        sources: [KALMAN, SSR, BROADCAST]
+      pos:
+        enable: true
+        # Remplacé par stations.yaml selon le réglage « orbites de départ » du hub.
+        sources: [SSR, BROADCAST]
+      pco:
+        enable: true
+      pcv:
+        enable: true
+      code_bias:
+        enable: true
+      phase_bias:
+        enable: true
+
+receiver_options:
+  global:
+    elevation_mask: 10
+    error_model: ELEVATION_DEPENDENT
+    # Options écrites par le hub (antenne réelle, ARP) avant les métadonnées du flux : une base
+    # Centipède annonce ADVNULLANTENNA et la position de son centre de phase en RGF93.
+    meta_priority: [CONFIG, RTCM, SINEX]
+    code_sigma: 0.3
+    phase_sigma: 0.003
+    clock_codes: [AUTO, AUTO]
+    zero_dcb_codes: [AUTO, AUTO]
+    models:
+      troposphere:
+        enable: true
+        models: [gpt2]
+      tides:
+        enable: true
+        solid: true
+        otl: false
+        atl: false
+        spole: true
+        opole: true
+      eccentricity:
+        enable: true
+  # Bases du hub (alias écrit dans stations.yaml), à régler à part des stations de rattachement.
+  RTKC:
+    elevation_mask: 10
+
+processing_options:
+  process_modes:
+    preprocessor: true
+    spp: true
+    ppp: true
+  epoch_control:
+    # Flux des bases à 1 Hz ; le réseau se calcule toutes les 5 s pour commencer (charge à
+    # mesurer sur le serveur, docs/deploiement-vps.md §2).
+    epoch_interval: 5
+    max_rec_latency: 2
+  gnss_general:
+    add_eop_component: true
+    use_primary_signals: true
+    sys_options:
+      gps:
+        process: true
+        ambiguity_resolution: true
+        network_amb_pivot: true
+        receiver_amb_pivot: true
+        code_priorities: [L1C, L1W, L2W, L2L, L5Q]
+      gal:
+        process: true
+        ambiguity_resolution: true
+        network_amb_pivot: true
+        receiver_amb_pivot: true
+        code_priorities: [L1C, L5Q, L7Q]
+  preprocessor:
+    cycle_slips:
+      mw_process_noise: 0
+      slip_threshold: 0.05
+    preprocess_all_data: true
+  ambiguity_resolution:
+    # « bootst » : recommandé par Geoscience Australia pour le mode réseau (lambda_bie déconseillé).
+    mode: bootst
+    elevation_mask: 15
+    success_rate_threshold: 0.99
+    solution_ratio_threshold: 30
+    fix_and_hold: true
+  ppp_filter:
+    outlier_screening:
+      postfit:
+        max_iterations: 10
+        omega_test: true
+        state_sigma_threshold: 8
+        meas_sigma_threshold: 6
+    ionospheric_components:
+      common_ionosphere: true
+      use_gf_combo: false
+      use_if_combo: false
+    chunking:
+      # Réseau : les états des satellites sont communs à toutes les bases, pas de découpage.
+      by_receiver: false
+  model_error_handling:
+    meas_deweighting:
+      deweight_factor: 1000
+      enable: true
+    state_deweighting:
+      deweight_factor: 1000
+      enable: true
+    ambiguities:
+      phase_reject_limit: 2
+      reset_on:
+        gf: true
+        lli: true
+        mw: true
+        scdia: true
+        retrack: true
+
+estimation_parameters:
+  receivers:
+    global:
+      # Positions tenues sur l'ARP en ITRF2020 écrit par le hub (référence validée) : elles
+      # donnent le repère des horloges et des biais.
+      pos:
+        estimated: [true]
+        sigma: [0.02]
+        process_noise: [0]
+      clock:
+        estimated: [true]
+        sigma: [1000]
+        process_noise: [100]
+      ambiguities:
+        estimated: [true]
+        sigma: [1000]
+        process_noise: [0]
+        outage_limit: [120]
+      ion_stec:
+        estimated: [true]
+        sigma: [200]
+        process_noise: [10]
+        outage_limit: [120]
+      trop:
+        estimated: [true]
+        sigma: [0.3]
+        process_noise: [0.0001]
+      trop_grads:
+        estimated: [true]
+        sigma: [0.03]
+        process_noise: [1.0E-6]
+      code_bias:
+        estimated: [true]
+        sigma: [20]
+        process_noise: [0]
+      phase_bias:
+        estimated: [true]
+        sigma: [10]
+        process_noise: [0]
+  satellites:
+    global:
+      clock:
+        estimated: [true]
+        sigma: [1000]
+        process_noise: [1]
+      code_bias:
+        estimated: [true]
+        sigma: [10]
+        process_noise: [0]
+      phase_bias:
+        estimated: [true]
+        sigma: [10]
+        process_noise: [0]

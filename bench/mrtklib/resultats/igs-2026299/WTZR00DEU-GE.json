@@ -1,0 +1,73 @@
+{
+  "label": "IGS WTZR00DEU, 2026-299, PPP-AR statique G,E, 24 h",
+  "reference_ecef": [
+    4075580.2094,
+    931854.1734,
+    4801568.3561
+  ],
+  "thresholds": {
+    "ref_h": 0.02,
+    "ref_v": 0.04,
+    "engine_diff_3d": 0.01,
+    "fix_gap": 0.1,
+    "convergence_h": 0.1,
+    "convergence_v": 0.1,
+    "tail_s": 3600.0
+  },
+  "gnss_engine": {
+    "epochs": 2880,
+    "duration_s": 86370.0,
+    "fix_rate": 0.12291666666666666,
+    "false_fixes": 0,
+    "first_fix_s": 1830.0,
+    "convergence_s": 1350.0,
+    "tail_mean_ecef": [
+      4075580.195157025,
+      931854.1752595042,
+      4801568.344523967
+    ],
+    "tail_vs_ref_enu_m": [
+      0.004987361891572521,
+      0.0026157500113022257,
+      -0.017567262506161124
+    ],
+    "tail_vs_ref_h_m": 0.005631689511961524,
+    "tail_vs_ref_v_m": 0.017567262506161124
+  },
+  "mrtklib": {
+    "epochs": 2880,
+    "duration_s": 86370.0,
+    "fix_rate": 0.7190972222222223,
+    "false_fixes": 1,
+    "first_fix_s": 60.0,
+    "convergence_s": null,
+    "tail_mean_ecef": [
+      4075580.341042149,
+      931854.2240950414,
+      4801568.524287603
+    ],
+    "tail_vs_ref_enu_m": [
+      0.020077817639198258,
+      0.004410901645077889,
+      0.21855007977182145
+    ],
+    "tail_vs_ref_h_m": 0.020556624588571236,
+    "tail_vs_ref_v_m": 0.21855007977182145
+  },
+  "engine_diff_enu_m": [
+    -0.015090455747625728,
+    -0.0017951516337756518,
+    -0.23611734227798256
+  ],
+  "engine_diff_3d_m": 0.23660588274275277,
+  "checks": {
+    "gnss_engine_h": true,
+    "gnss_engine_v": true,
+    "mrtklib_h": false,
+    "mrtklib_v": false,
+    "engines_agree": false,
+    "gnss_engine_fixes": false,
+    "gnss_engine_no_false_fix": true
+  },
+  "pass": false
+}

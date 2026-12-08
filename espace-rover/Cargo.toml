@@ -1,0 +1,28 @@
+# Espace du rover, séparé du hub. sqlx-sqlite 0.8 (hub) et rusqlite 0.41
+# posent le même lien sqlite3 : ils ne peuvent pas partager un verrou.
+# Les chemins vers ntrip, gnss-codec et station-core restent dans les crates.
+# Les versions ci-dessous suivent le Cargo.toml racine (fichier partagé avec un agent).
+
+[workspace]
+resolver = "2"
+members = ["releve", "rover-core", "rover", "rover-android"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/rtk-community/rtkc-hub"
+
+[workspace.dependencies]
+anyhow = "1"
+bytes = "1"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

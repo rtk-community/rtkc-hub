@@ -1,0 +1,1384 @@
+openapi: 3.1.0
+info:
+  title: Hub de RTK Community — API des rovers (v1)
+  version: "1.0-2026-11-03"
+  summary: Routes publiques, d'appareil et d'application que le hub sert aux rovers (applications, PWA, drones, engins).
+  description: |
+    Résumé machine de `docs/contrat-api-rover/` (documents R1 à R12), **relu contre le code du hub**
+    (`crates/hub/src/api/rover.rs`, `rover_ws.rs`, `rover_devices.rs`, `rover_events.rs`,
+    `rover_rinex.rs`, `rover_apps.rs`). Les noms de champs sont ceux que le code renvoie ; la
+    sémantique est celle des documents, qui font foi en cas de doute. Ce qui est dans le contrat mais
+    pas dans le code est signalé par « **prévu, non implémenté** » : un client ne doit pas s'y fier.
+
+    **Trois niveaux d'accès** (R1, R2) :
+    - *anonyme* : aucune authentification (bases, conseil, ticket WebSocket public) ;
+    - *appareil* : `Authorization: Bearer rv1.<id12>.<secret32>` (session, événements, RINEX,
+      effacement de soi-même, ticket WebSocket rattaché à l'appareil) ;
+    - *application* : `Authorization: Bearer ra1.<id12>.<secret32>` (création, liste, révocation et
+      effacement **de ses appareils** seulement, jamais de lecture de session).
+    Un jeton de compte du hub (`jetonCompte`, obtenu par `POST /auth/login`, hors de ce document)
+    gère aussi les appareils de son compte ; il est décrit ici parce que ces routes l'acceptent.
+
+    **Règles communes**
+    - Temps en UTC ISO 8601 à la milliseconde avec `Z` ; échelle `UTC`.
+    - Toute erreur est du JSON (`Erreur`) ; en-têtes `Api-Version` et `X-Request-Id` sur chaque réponse.
+    - Un jeton ne voyage que dans `Authorization`, jamais dans l'URL (`401 token_in_url` sur les routes
+      d'appareil et d'application). Un jeton de station (`st1.`) ou d'une autre famille sur une route
+      qui ne l'accepte pas : `403 wrong_audience`.
+    - Un client **ignore les champs inconnus** (une version mineure n'ajoute que des champs ou des routes).
+    - Aucune réponse ne contient la position d'un rover (R10) ni la coordonnée précise d'une base
+      (arrondi à 0,01°). Les paramètres de requête (dont `lat` et `lon`) ne sont ni conservés ni journalisés.
+    - Corps de requête : 256 Kio au plus. CORS permissif (usage depuis un navigateur).
+
+    **Quotas (R11)** : 60 requêtes par minute et par adresse (toutes les routes `/rover/…`, avec ou
+    sans jeton) ; en plus 30 par minute et par appareil (compté après vérification du jeton) ;
+    `quota_per_min` de l'application (1 à 600, 60 par défaut) pour un jeton `ra1`. Dépassement :
+    `429 quota_exceeded` avec `Retry-After` ; `retry_after_s` prime sur toute gigue. Plusieurs
+    rovers derrière une même adresse mobile (CGNAT) partagent les 60 par minute. RINEX : 20 demandes
+    par 24 h et par appareil. Cadences conseillées : `bases` 60 s, `advice` à la demande (1 par minute
+    en continu), `session` 10 s, `events` en lecture longue continue, `rinex` selon `poll_after_s`.
+
+    **Erreurs `retryable: true` sans délai** (500, 502, 503, réseau) : recul de 2 s doublé jusqu'à
+    300 s, avec gigue. `retryable: false` : ne pas répéter la même requête.
+
+    **Transport (R12)** : HTTPS sur un nom DNS public. Le `426 https_required` du contrat est
+    **prévu, non implémenté** sur les routes de rover : le hub écoute en HTTP derrière le mandataire
+    TLS de l'exploitation ; un client refuse lui-même le HTTP clair hors boucle locale.
+
+    **Écarts contrat / code relevés le 3/11/2026** (le code fait foi pour les champs) : voir la
+    description de chaque route et `x-ecarts` ci-dessous.
+  x-ecarts:
+    - "R1 : `meta.rover.websocket` est un objet `{path, ticket, subprotocol}` (le document dit booléen) ; `meta.rover.ntrip` n'a pas `tls_port` ; `features` contient aussi `websocket` et `devices`, et `rinex` seulement si l'archive est active."
+    - "R3 : `kind: virtual` et `state: offline` sont prévus, jamais produits (le code rend `real`, `relay`, `corrections` ; `validation`, `active`, `degraded`, `quarantine`)."
+    - "R6 : `gga.last_age_s`, `gga.valid_10min` et `gga.rejected_10min` ne sont pas servis ; le code rend `gga.correction_age_s`, `gga.count`, `gga.rejected`, `gga.fix_losses` ; ajoute `device_id`, `base.state`, `base.position_verdict`."
+    - "R9 : le reçu n'a ni `epoch` ni `antenna_height_m` ; `reference.frame` est toujours `null`, `reference.point` vaut `ARP` ; `x_m`/`y_m`/`z_m` sont des nombres ; les fichiers sont servis par `GET …/files/{name}` avec le jeton de l'appareil (pas de lien signé temporaire) ; le POST rend le travail complet, pas seulement `job_id`/`state`/`poll_after_s`."
+    - "R10 : l'effacement est immédiat (202 et effet aussitôt), pas « sous 24 h » ; `Idempotency-Key` est accepté mais inutile."
+    - "R12 : `426 https_required` non implémenté sur les routes de rover ; codes réellement émis en plus du tableau : `invalid_zone`, `invalid_period`, `invalid_interval`, `invalid_systems`, `invalid_format`, `invalid_time`, `job_unknown`, `job_not_ready`, `file_unknown`, `file_expired`, `rinex_unavailable`, `device_unknown`, `too_many_devices`, `idempotency_key_required`."
+    - "R11 : le quota d'application est compté pour les routes `/rover/devices…` seulement (c'est la seule famille que ce jeton ouvre)."
+servers:
+  - url: https://{hote}/api/v1
+    description: hub à nom DNS public et certificat reconnu (R12) ; remplacer l'hôte
+    variables:
+      hote:
+        default: hub.example.org
+        description: nom DNS public du hub (valeur fictive par défaut)
+  - url: http://127.0.0.1/api/v1
+    description: boucle locale, essais seulement
+security:
+  - {}
+tags:
+  - name: decouverte
+    description: version et services en service (R1)
+  - name: public
+    description: niveau anonyme, sans donnée personnelle (R3, R4)
+  - name: corrections
+    description: passerelle WebSocket vers le caster NTRIP (R5)
+  - name: appareil
+    description: sa session, ses événements, son effacement (R2, R6, R7, R10)
+  - name: flotte
+    description: gestion des appareils par un compte ou une application (R2)
+  - name: rinex
+    description: observations de la base pour le post-traitement (R9)
+paths:
+  /meta:
+    get:
+      x-statut: implémenté
+      x-niveau: anonyme
+      tags: [decouverte]
+      summary: Version, routes et services du hub (R1)
+      description: |
+        Route commune avec l'API des stations ; l'entrée `rover` décrit ce qui est **en service** sur
+        ce hub. Une application masque ce qui n'est pas dans `rover.features`. Les champs propres
+        aux stations (`station_scopes`, `station_routes`, `station_quota_per_min`…) ne concernent pas
+        les rovers.
+      security: []
+      responses:
+        "200":
+          description: Méta-données publiques
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meta" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/bases:
+    get:
+      x-statut: implémenté
+      x-niveau: anonyme
+      tags: [public]
+      summary: Carte publique des bases (R3)
+      description: |
+        Bases locales et suivies d'un caster amont (`origin` local ou proxy), non archivées, avec
+        position ; les bases lues sur un caster externe ne sont pas publiques. Les bases en
+        quarantaine restent listées. Triées par point de montage ; 500 au plus par réponse, `next`
+        donne le dernier point de montage rendu (à repasser dans `after`) ou `null`.
+        Lecture conseillée toutes les 60 s au plus. Réponse mise en cache : `Cache-Control: public, max-age=15`.
+      parameters:
+        - name: bbox
+          in: query
+          required: false
+          description: "`lon_min,lat_min,lon_max,lat_max` en degrés décimaux (lon_min ≤ lon_max, lat_min ≤ lat_max) ; sinon `400 invalid_query`"
+          schema: { type: string, examples: ["2.5,44.5,4.0,45.5"] }
+        - name: after
+          in: query
+          required: false
+          description: reprise après ce point de montage (pagination, valeur de `next`)
+          schema: { type: string }
+      responses:
+        "200":
+          description: Bases dans le cadre demandé
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+            Cache-Control: { schema: { type: string, examples: ["public, max-age=15"] } }
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListeBases" }
+        "400": { $ref: "#/components/responses/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/bases/{mp}:
+    get:
+      x-statut: implémenté
+      x-niveau: anonyme
+      tags: [public]
+      summary: Une base publique (R3)
+      parameters:
+        - { name: mp, in: path, required: true, description: point de montage, schema: { type: string } }
+      responses:
+        "200":
+          description: La base, même contenu qu'un élément de la liste
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+            Cache-Control: { schema: { type: string, examples: ["public, max-age=15"] } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UneBase" }
+        "404":
+          description: "`mountpoint_unknown` : base inconnue ou non publique"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/advice:
+    get:
+      x-statut: implémenté
+      x-niveau: anonyme
+      tags: [public]
+      summary: Base conseillée pour un point (R4)
+      description: |
+        Conseil seulement : le hub ne réserve rien et le rover reste libre de son choix. La position
+        envoyée n'est ni conservée ni journalisée. Réponse `Cache-Control: no-store`.
+        `NEAR` n'est recommandé que si la base la plus proche est utilisable ; sinon la base saine
+        la plus proche est nommée (`nearest_degraded_skipped`). Les distances sont des lignes de
+        base calculées sur les coordonnées de référence, pas des précisions (R8).
+      parameters:
+        - { name: lat, in: query, required: true, description: latitude en degrés décimaux, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lon, in: query, required: true, description: longitude en degrés décimaux, schema: { type: number, minimum: -180, maximum: 180 } }
+      responses:
+        "200":
+          description: Conseil pour ce point
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+            Cache-Control: { schema: { type: string, examples: ["no-store"] } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conseil" }
+        "400":
+          description: "`invalid_query` : lat ou lon absent, non numérique ou hors domaine"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+    post:
+      x-statut: implémenté
+      x-niveau: anonyme
+      tags: [public]
+      summary: Base conseillée pour un point ou une zone de mission (R4)
+      description: |
+        Corps : soit `{lat, lon}` (comme le GET), soit `{zone}` avec un polygone GeoJSON (au moins
+        3 sommets, 200 au plus, 2 500 km² au plus ; seul l'anneau extérieur est lu). Pour une zone,
+        le conseil porte sur le centre des sommets ; `zone.max_baseline_km` est la pire distance à la
+        base saine la plus proche sur une grille intérieure d'environ 50 × 50 points (`null` si
+        aucune base saine) ; `zone_split` signale qu'il faut deux bases ou plus ; `zone_area_km2`
+        est l'aire arrondie. Sans effet, sans idempotence. Réponse `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - { $ref: "#/components/schemas/ConseilPoint" }
+                - { $ref: "#/components/schemas/ConseilZone" }
+            examples:
+              point: { summary: un point, value: { lat: 45.12, lon: 3.45 } }
+              zone:
+                summary: une parcelle
+                value:
+                  zone:
+                    type: Polygon
+                    coordinates: [[[3.0, 45.0], [3.2, 45.0], [3.2, 45.1], [3.0, 45.1], [3.0, 45.0]]]
+      responses:
+        "200":
+          description: Conseil ; `zone` et `zone_area_km2` seulement si une zone était demandée
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+            Cache-Control: { schema: { type: string, examples: ["no-store"] } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conseil" }
+        "400":
+          description: "`invalid_body` (JSON illisible, ou ni `lat`+`lon` ni `zone`, ou les deux) ; `invalid_query` (point hors domaine)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "422":
+          description: "`invalid_zone` (polygone mal formé, < 3 ou > 200 sommets, sommet hors domaine) ; `zone_too_large` (> 2 500 km²)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/ws-ticket:
+    post:
+      x-statut: implémenté
+      x-niveau: anonyme ou appareil
+      tags: [corrections]
+      summary: Ticket à usage unique pour la passerelle WebSocket (R5)
+      description: |
+        Un navigateur ne sait pas poser `Authorization` sur un WebSocket : on demande ici un ticket
+        (30 s, usage unique, 10 000 en attente au plus) qu'on passe ensuite en `?ticket=` à
+        `GET /rover/ntrip/{mount}`. **Sans jeton**, la session sera anonyme ; **avec un jeton
+        d'appareil**, elle sera rattachée à l'appareil et visible par `GET /rover/session` et
+        `GET /rover/events`. Pas de corps.
+      security:
+        - {}
+        - jetonAppareil: []
+      responses:
+        "200":
+          description: Ticket
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ticket" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/ntrip/{mount}:
+    get:
+      x-statut: implémenté
+      x-niveau: ticket (obtenu à /rover/ws-ticket)
+      tags: [corrections]
+      summary: Passerelle WebSocket vers le caster NTRIP (R5)
+      description: |
+        Mise à niveau WebSocket (`Upgrade: websocket`) avec le sous-protocole
+        `Sec-WebSocket-Protocol: ntrip.v2.rtkc`. La passerelle est un client NTRIP du caster
+        comme un autre (user-agent `NTRIP RtkcHub-ws/<version>`, GGA relayée telle quelle) ; elle
+        ne modifie pas les RTCM.
+
+        **Hub vers rover** : messages **binaires**, une trame RTCM 3 entière (préambule `0xD3`,
+        CRC24Q vérifié) par message.
+
+        **Rover vers hub** : messages **texte**, phrases GGA (`$..GGA,…*hh`, somme de contrôle
+        obligatoire, 120 caractères au plus, messages de 4 Kio au plus). Pour `NEAR` et `VBS` la
+        passerelle attend la première GGA 10 s au plus avant de se relier au caster, puis relaie
+        au plus une GGA par seconde (les autres sont ignorées). Toute autre donnée, tout message
+        binaire ferme la connexion.
+
+        **Fermeture** avec un code et une raison JSON `{"code": …, "error": …}` :
+        `1008` (`gga_required`, `invalid_message`), `1011` (`caster_unavailable`, `caster_silent`
+        après 30 s sans donnée, `caster_closed`, `caster_refused`), `4404` (`mountpoint_unknown`),
+        `4401` (`unauthorized` ; `token_revoked` si l'appareil est révoqué en cours de session,
+        contrôle toutes les 5 s). 200 sessions simultanées au plus.
+
+        Les erreurs avant la mise à niveau sont des erreurs JSON ordinaires (réponses ci-dessous).
+      parameters:
+        - name: mount
+          in: path
+          required: true
+          description: "point de montage (`NEAR`, `VBS` ou base nommée) ; 1 à 64 caractères parmi `A-Za-z0-9_.-`"
+          schema: { type: string, pattern: "^[A-Za-z0-9_.-]{1,64}$" }
+        - name: ticket
+          in: query
+          required: true
+          description: ticket de `POST /rover/ws-ticket`, consommé à l'ouverture
+          schema: { type: string }
+        - name: Sec-WebSocket-Protocol
+          in: header
+          required: false
+          description: "`ntrip.v2.rtkc`"
+          schema: { type: string, const: ntrip.v2.rtkc }
+      responses:
+        "101":
+          description: Connexion WebSocket établie (sous-protocole `ntrip.v2.rtkc`)
+        "401":
+          description: "`ticket_invalid` : ticket absent, déjà consommé ou expiré (30 s)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "404":
+          description: "`mountpoint_unknown` : nom de point de montage invalide"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        "503":
+          description: "`quota_exceeded` : passerelle saturée (200 sessions), `retryable: true`, `retry_after_s: 30`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/devices:
+    post:
+      x-statut: implémenté
+      x-niveau: application ou compte
+      tags: [flotte]
+      summary: Enregistrer un appareil (R2)
+      description: |
+        Rend **une seule fois** le jeton `rv1.<id12>.<secret32>` et les identifiants NTRIP propres
+        de l'appareil (utilisateur aléatoire `rv-…`, mot de passe que le hub ne conserve pas). Le lien
+        entre l'API et la session NTRIP se fait par ce nom d'utilisateur : une session ouverte avec
+        lui est la session de l'appareil. **Ce n'est pas une authentification** (le caster ne
+        vérifie pas encore les rovers ; voir R2, limites connues). Portées de l'appareil :
+        `session:read`, `files:request`, `privacy:erase`. Plafond d'appareils actifs : 50 par compte,
+        `max_devices` de l'application (500 par défaut). Un compte en lecture seule est refusé.
+        Avec un jeton d'application, l'appareil porte son `app_id`.
+      security:
+        - jetonApplication: []
+        - jetonCompte: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NouvelAppareil" }
+      responses:
+        "201":
+          description: Appareil créé ; secrets rendus une seule fois
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppareilCree" }
+        "400":
+          description: "`invalid_body` (JSON attendu : `{\"name\": \"…\"}`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "422":
+          description: "`too_many_devices` : plafond d'appareils actifs atteint"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+    get:
+      x-statut: implémenté
+      x-niveau: application ou compte
+      tags: [flotte]
+      summary: Lister ses appareils (R2)
+      description: |
+        Sans secret. Un jeton d'application ne voit que les appareils de l'application ; un compte
+        ses appareils (un opérateur : tous). 500 au plus, les plus récents d'abord, **révoqués
+        compris** (`revoked_at_utc`).
+      security:
+        - jetonApplication: []
+        - jetonCompte: []
+      responses:
+        "200":
+          description: Appareils
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListeAppareils" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/devices/{id}:
+    delete:
+      x-statut: implémenté
+      x-niveau: application ou compte
+      tags: [flotte]
+      summary: Révoquer un appareil (R2)
+      description: |
+        Le jeton est refusé ensuite (`401 token_revoked`). Les sessions de la passerelle de l'appareil
+        sont fermées (contrôle toutes les 5 s) ; une session NTRIP directe continue mais n'est plus
+        rattachée à l'appareil. Pour supprimer aussi ses données, voir `…/erase`.
+      security:
+        - jetonApplication: []
+        - jetonCompte: []
+      parameters:
+        - { name: id, in: path, required: true, description: identifiant de l'appareil (12 caractères), schema: { type: string } }
+      responses:
+        "200":
+          description: Appareil révoqué
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Revocation" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "404":
+          description: "`device_unknown` : inconnu, déjà révoqué ou d'un autre compte"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/devices/{id}/erase:
+    post:
+      x-statut: implémenté
+      x-niveau: appareil (lui-même), application ou compte
+      x-portee: privacy:erase
+      tags: [appareil, flotte]
+      summary: Effacer un appareil et ses données (R10)
+      description: |
+        Supprime l'appareil, ses sessions terminées, ses traces GGA, ses événements, ses travaux et
+        fichiers RINEX ; les sessions en cours sont détachées, ramenées à 0,1° et coupées (passerelle
+        comprise). Effet **immédiat**, réponse `202`. Idempotent par identifiant : une nouvelle demande
+        rend la même réponse et la même date (pour qui gérait l'appareil). `Idempotency-Key` est
+        accepté mais inutile. Un appareil ne peut effacer que lui-même (`403 forbidden`) ; une fois
+        effacé, son jeton n'existe plus (`401 token_unknown`).
+      security:
+        - jetonAppareil: []
+        - jetonApplication: []
+        - jetonCompte: []
+      parameters:
+        - { name: id, in: path, required: true, description: identifiant de l'appareil, schema: { type: string } }
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: accepté, sans effet (l'opération est idempotente par identifiant)
+          schema: { type: string, maxLength: 64 }
+      responses:
+        "202":
+          description: Appareil effacé
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Effacement" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "404":
+          description: "`device_unknown` : inconnu, ou géré par un autre compte ou une autre application"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/session:
+    get:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: session:read
+      tags: [appareil]
+      summary: Ma session vue du hub (R6)
+      description: |
+        Les sessions ouvertes **de cet appareil** (4 au plus), NTRIP ou passerelle. Ne rend jamais la
+        position du rover ni son nom NTRIP. `stale_after_s` 20 ; lecture toutes les 10 s au plus.
+        `gga.quality` est annoncée par le rover, le hub ne la vérifie pas. Aucune précision ni
+        intégrité de position n'est déduite (R8).
+      security:
+        - jetonAppareil: []
+      responses:
+        "200":
+          description: Sessions de l'appareil (liste vide s'il n'est pas connecté)
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MaSession" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/events:
+    get:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: session:read
+      tags: [appareil]
+      summary: Événements de l'appareil en lecture longue (R7)
+      description: |
+        Séquence contiguë par appareil (`seq` croissant sans trou), rétention de 7 jours, 200
+        événements au plus par réponse. La requête attend jusqu'à `wait_s` secondes (60 au plus,
+        valeur plus grande ramenée à 60) qu'un événement dépasse `after` ; sans événement, elle rend
+        `200` avec `events: []`. Reprise : repasser `last_seq` ou le dernier `seq` lu dans `after`.
+        `409 cursor_ahead` (curseur au-delà de `last_seq`, p. ex. base de données réinitialisée :
+        vérifier `hub_instance_id`) et `410 events_expired` (événements purgés : reprendre à
+        `oldest_available_seq - 1`) portent `oldest_available_seq`, `last_seq` et `hub_instance_id`
+        dans l'erreur. À la première observation d'une session, seul ce qui est déjà anormal est
+        signalé. Aucun événement ne contient la position du rover ; un événement est un constat, jamais un ordre.
+      security:
+        - jetonAppareil: []
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: dernier `seq` déjà traité (0 pour tout lire)
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: wait_s
+          in: query
+          required: false
+          description: durée maximale d'attente en secondes (ramenée à 60)
+          schema: { type: integer, minimum: 0, maximum: 60, default: 30 }
+      responses:
+        "200":
+          description: Événements après `after`
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Evenements" }
+        "400":
+          description: "`invalid_query` : `after` ou `wait_s` non entier"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "409":
+          description: "`cursor_ahead` : resynchroniser (repartir de `last_seq` après avoir vérifié `hub_instance_id`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErreurCurseur" }
+        "410":
+          description: "`events_expired` : reprendre avec `after = oldest_available_seq - 1`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErreurCurseur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/rinex:
+    post:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: files:request
+      tags: [rinex]
+      summary: Demander le RINEX d'une base sur une période (R9)
+      description: |
+        Pour le post-traitement (PPK). Bases réelles de ce caster seulement ; période de 24 h au plus,
+        dans la rétention de l'archive (`HUB_ARCHIVE_DAYS`) ; pas de 1 à 60 s ; systèmes GPS, GLO,
+        GAL, BDS, QZS. 20 demandes par 24 h et par appareil (sinon `429 quota_exceeded`,
+        `retry_after_s: 3600`). `503 rinex_unavailable` si l'archive est désactivée (la
+        fonction `rinex` est alors absente de `meta.rover.features`). Les champs inconnus du corps
+        sont refusés (`400 invalid_body`).
+
+        **Idempotence** : `Idempotency-Key` (UUID) **obligatoire**. Même clé et même corps : même
+        travail, avec `Idempotent-Replayed: true` ; même clé et corps différent : `422
+        idempotency_conflict`. Le contrôle de la clé précède celui du corps.
+      security:
+        - jetonAppareil: []
+      parameters:
+        - $ref: "#/components/parameters/CleIdempotence"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DemandeRinex" }
+            examples:
+              ppk:
+                value:
+                  mountpoint: CT01
+                  from_utc: "2026-11-02T07:30:00Z"
+                  to_utc: "2026-11-02T08:30:00Z"
+                  interval_s: 1
+                  systems: [GPS, GAL, GLO, BDS]
+                  format: rinex3
+      responses:
+        "202":
+          description: Travail accepté (ou rejoué)
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+            Idempotent-Replayed:
+              description: "`true` si la clé et le corps ont déjà été vus"
+              schema: { type: string, const: "true" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Travail" }
+        "400":
+          description: "`idempotency_key_required` (clé absente ou non UUID) ; `invalid_body` (JSON illisible, champ inconnu)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403":
+          description: "`scope_missing`, `wrong_audience`, ou `rinex_not_allowed` (le propriétaire de la base ne sert pas ses données en RINEX)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "404":
+          description: "`mountpoint_unknown` : base inconnue, archivée, ou non locale"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "410":
+          description: "`rinex_out_of_retention` : `from_utc` au-delà de la rétention de l'archive"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "422":
+          description: "`idempotency_conflict`, `invalid_format`, `invalid_time`, `invalid_period` (hors de 1 s à 24 h, ou dans le futur), `invalid_interval`, `invalid_systems`, `invalid_body` (point de montage ou systèmes vides/invalides)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        "503":
+          description: "`rinex_unavailable` : archive des bases désactivée sur ce hub ; ou `unavailable` (base de données, `retryable: true`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/rinex/{job}:
+    get:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: files:request
+      tags: [rinex]
+      summary: État d'un travail RINEX (R9)
+      description: "Suivre à la cadence `poll_after_s` (10 s). États : `queued`, `running`, `done` (couverture ≥ 99 %), `partial`, `failed` (champ `error`). Un travail interrompu par un redémarrage du hub passe en `failed` : le redemander avec une nouvelle clé."
+      security:
+        - jetonAppareil: []
+      parameters:
+        - { name: job, in: path, required: true, description: "`job_id` rendu par la demande", schema: { type: string } }
+      responses:
+        "200":
+          description: Travail
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Travail" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "404":
+          description: "`job_unknown` : travail inconnu ou d'un autre appareil"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/rinex/{job}/files:
+    get:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: files:request
+      tags: [rinex]
+      summary: Fichiers produits et reçu (R9)
+      description: |
+        Disponible quand le travail est `done` ou `partial` ; sinon `409 job_not_ready`
+        (`retryable: true`, `retry_after_s: 10`). Les `url` sont des **chemins relatifs à l'hôte** à
+        télécharger avec le même jeton d'appareil (pas de lien signé). Fichiers gardés 24 h après la
+        fin du travail (`expires_at_utc`). Le reçu donne la coordonnée de référence de la base
+        (`reference`), indispensable au calcul PPK ; le repère et l'époque ne sont pas qualifiés par
+        le hub (`frame: null`).
+      security:
+        - jetonAppareil: []
+      parameters:
+        - { name: job, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Fichiers et reçu
+          headers:
+            Api-Version: { $ref: "#/components/headers/ApiVersion" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FichiersRinex" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "404":
+          description: "`job_unknown`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "409":
+          description: "`job_not_ready` : le travail n'est pas terminé (ou a échoué)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/rinex/{job}/files/{name}:
+    get:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: files:request
+      tags: [rinex]
+      summary: Télécharger un fichier RINEX 3 (R9)
+      description: "Corps en texte ASCII (RINEX 3.04). Vérifier l'empreinte avec `receipt.sha256` ; le fichier est rendu tel qu'écrit, sans transformation."
+      security:
+        - jetonAppareil: []
+      parameters:
+        - { name: job, in: path, required: true, schema: { type: string } }
+        - name: name
+          in: path
+          required: true
+          schema: { type: string, enum: [obs.rnx, nav.rnx] }
+      responses:
+        "200":
+          description: Fichier RINEX
+          headers:
+            Content-Disposition: { schema: { type: string, examples: ['attachment; filename="<job>-obs.rnx"'] } }
+          content:
+            text/plain:
+              schema: { type: string, description: "RINEX 3.04 (observations ou navigation)" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403": { $ref: "#/components/responses/Interdit" }
+        "404":
+          description: "`job_unknown` ou `file_unknown` (nom autre que `obs.rnx` / `nav.rnx`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "410":
+          description: "`file_expired` : fichier purgé (24 h) ou absent"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        default: { $ref: "#/components/responses/Erreur" }
+  /rover/ppk:
+    post:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: files:request
+      tags: [rinex]
+      summary: Déposer le journal brut d'un rover pour un calcul PPK (R9 bis)
+      description: "Corps : le journal RTCM 3 du rover (MSM et éphémérides, 32 Mio au plus, 6 h au plus). Le hub l'apparie aux observations archivées de la base `mountpoint` et calcule, époque par époque, la position du rover par ligne de base (ambiguïtés fixées, mode cinématique). Idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed: true` ; autre corps : `422 idempotency_conflict`). 20 par jour et par appareil. Le journal décrit la trajectoire du rover : gardé 24 h avec le résultat, jamais en base de données."
+      security:
+        - jetonAppareil: []
+      parameters:
+        - { name: mountpoint, in: query, required: true, schema: { type: string }, description: "base réelle de ce caster dont le propriétaire sert ses données" }
+        - { name: q, in: query, required: false, schema: { type: number, minimum: 0, maximum: 100000, default: 1500 }, description: "densité de la marche aléatoire de position (m²/s) ; 0 : rover immobile" }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary, description: "journal RTCM 3 du rover" }
+      responses:
+        "202":
+          description: Travail accepté (ou rejoué)
+          headers:
+            Idempotent-Replayed: { schema: { type: string, enum: ["true"] }, description: "présent si la clé était déjà connue" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TravailPpk" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "403":
+          description: "`scope_missing` ou `rinex_not_allowed`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "404":
+          description: "`mountpoint_unknown`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "413":
+          description: "`log_too_large`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "422":
+          description: "`invalid_body`, `invalid_q`, `idempotency_conflict`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "429": { $ref: "#/components/responses/QuotaDepasse" }
+        "503":
+          description: "`rinex_unavailable` : archive désactivée"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+  /rover/ppk/{job}:
+    get:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: files:request
+      tags: [rinex]
+      summary: État et bilan d'un travail PPK (R9 bis)
+      description: "Suivre à la cadence `poll_after_s`. États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed` (`error`). `summary` une fois terminé : époques résolues et fixées, ligne de base, σ, `reference` (coordonnée de la base, point ARP, génération, repère)."
+      security:
+        - jetonAppareil: []
+      parameters:
+        - { name: job, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: État du travail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TravailPpk" }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "404":
+          description: "`job_unknown`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+  /rover/ppk/{job}/positions.csv:
+    get:
+      x-statut: implémenté
+      x-niveau: appareil
+      x-portee: files:request
+      tags: [rinex]
+      summary: Positions PPK du rover (R9 bis)
+      description: "CSV : `utc, unix_s, lat_deg, lon_deg, h_ell_m, x_m, y_m, z_m, status (fixed|float), sigma_e_m, sigma_n_m, sigma_u_m, n_sat, ratio` ; une ligne par époque résolue, dans le repère de la coordonnée de référence de la base. Gardé 24 h."
+      security:
+        - jetonAppareil: []
+      parameters:
+        - { name: job, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Positions
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/NonAuthentifie" }
+        "404":
+          description: "`job_unknown`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "409":
+          description: "`job_not_ready`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "410":
+          description: "`file_expired`"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+components:
+  securitySchemes:
+    jetonAppareil:
+      type: http
+      scheme: bearer
+      bearerFormat: "rv1.<id12>.<secret32>"
+      description: "jeton d'appareil (R2) ; portées `session:read`, `files:request`, `privacy:erase` ; empreinte argon2 seule côté hub ; jamais dans l'URL"
+    jetonApplication:
+      type: http
+      scheme: bearer
+      bearerFormat: "ra1.<id12>.<secret32>"
+      description: "jeton d'application de flotte (R2), émis par un opérateur ; ne sert qu'à gérer ses appareils ; refusé sur toute route d'appareil (`403 wrong_audience`) ; jamais dans l'URL"
+    jetonCompte:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "jeton d'un compte du hub (`POST /auth/login`, hors de ce document) : gère les appareils de son compte (un opérateur : tous)"
+  headers:
+    ApiVersion:
+      description: version du contrat, mineure incluse
+      schema: { type: string, examples: ["1.0"] }
+    XRequestId:
+      description: identifiant de la requête, à donner à l'opérateur en cas de problème (égal à `request_id` d'une erreur)
+      schema: { type: string }
+    RetryAfter:
+      description: secondes à attendre avant de recommencer (égal à `retry_after_s`)
+      schema: { type: integer, minimum: 1 }
+  parameters:
+    CleIdempotence:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+      description: UUID ; rejouer la même clé et le même corps rend le même travail (en-tête `Idempotent-Replayed`) ; corps différent, `422 idempotency_conflict` (R9, document 6 des stations)
+  responses:
+    Erreur:
+      description: Erreur (toujours JSON, document 5)
+      headers:
+        Api-Version: { $ref: "#/components/headers/ApiVersion" }
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erreur" }
+    NonAuthentifie:
+      description: "`token_missing`, `token_format`, `token_unknown`, `token_revoked` ou `token_in_url` (aussi `unauthorized` pour un jeton de compte)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erreur" }
+    Interdit:
+      description: "`wrong_audience` (jeton d'une autre famille), `scope_missing` (portée absente du jeton), `forbidden`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erreur" }
+    QuotaDepasse:
+      description: "`quota_exceeded` : quota par adresse, par appareil ou par application atteint ; `retryable: true`, `retry_after_s` prime sur la gigue"
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+        Api-Version: { $ref: "#/components/headers/ApiVersion" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erreur" }
+  schemas:
+    TravailPpk:
+      type: object
+      required: [job_id, state, mountpoint, positions_url, poll_after_s]
+      properties:
+        job_id: { type: string }
+        state: { enum: [queued, running, done, partial, failed] }
+        mountpoint: { type: string }
+        rover_bytes: { type: integer }
+        q: { type: number }
+        from_utc: { type: [string, "null"], format: date-time }
+        to_utc: { type: [string, "null"], format: date-time }
+        error: { type: [string, "null"] }
+        summary:
+          type: [object, "null"]
+          description: "rover_epochs, base_epochs, paired, solved, fixed, fixed_pct, baseline_km, mean_sigma_h_fixed_mm, mean_sigma_u_fixed_mm, n_sat_mean, errors, last_error, reference {point, x_m, y_m, z_m, source, generation, frame}, generator"
+        positions_url: { type: string }
+        created_at_utc: { type: string, format: date-time }
+        finished_at_utc: { type: [string, "null"], format: date-time }
+        expires_at_utc: { type: [string, "null"], format: date-time }
+        poll_after_s: { type: integer }
+    Erreur:
+      type: object
+      required: [error, code, retryable, retry_after_s, request_id]
+      description: |
+        Format du document 5. `code` est stable (logique du client), `error` est un message lisible
+        susceptible d'évoluer. `retry_after_s` est un entier de secondes quand le hub impose un délai
+        (alors aussi dans `Retry-After`), sinon `null`.
+
+        Codes vus sur les routes de rover — 400 : `invalid_query`, `invalid_body`,
+        `idempotency_key_required`, `bad_request` ; 401 : `token_missing`, `token_format`,
+        `token_unknown`, `token_revoked`, `token_in_url`, `ticket_invalid`, `unauthorized` ; 403 :
+        `wrong_audience`, `scope_missing`, `forbidden`, `rinex_not_allowed` ; 404 : `mountpoint_unknown`,
+        `device_unknown`, `job_unknown`, `file_unknown`, `not_found` (route inconnue) ; 405 :
+        `method_not_allowed` ; 409 : `cursor_ahead`, `job_not_ready` ; 410 : `events_expired`,
+        `rinex_out_of_retention`, `file_expired` ; 422 : `invalid_zone`, `zone_too_large`,
+        `too_many_devices`, `idempotency_conflict`, `invalid_format`, `invalid_time`,
+        `invalid_period`, `invalid_interval`, `invalid_systems` ; 429 : `quota_exceeded` ; 500 :
+        `internal` ; 503 : `unavailable`, `rinex_unavailable`, `quota_exceeded` (passerelle saturée).
+      properties:
+        error: { type: string, description: message lisible }
+        code: { type: string, description: code stable, examples: [quota_exceeded] }
+        retryable: { type: boolean }
+        retry_after_s: { type: [integer, "null"] }
+        request_id: { type: string }
+      additionalProperties: true
+    ErreurCurseur:
+      description: "Erreur de curseur d'événements (R7) : resynchronisation explicite"
+      allOf:
+        - $ref: "#/components/schemas/Erreur"
+        - type: object
+          required: [oldest_available_seq, last_seq, hub_instance_id]
+          properties:
+            oldest_available_seq: { type: integer }
+            last_seq: { type: integer }
+            hub_instance_id: { type: string, format: uuid }
+    Enveloppe:
+      type: object
+      required: [api_version, hub_instance_id, time_scale, observed_at_utc, stale_after_s]
+      properties:
+        api_version: { type: string, examples: ["1.0"] }
+        hub_instance_id: { type: string, format: uuid, description: change si la base de données du hub est réinitialisée }
+        time_scale: { const: UTC }
+        observed_at_utc: { type: string, format: date-time }
+        stale_after_s: { type: integer, minimum: 1, description: "durée de validité de la réponse : 60 (bases), 120 (conseil, événements), 20 (session)" }
+    Meta:
+      type: object
+      required: [api_version, supported, time_scale]
+      properties:
+        api_version: { type: string, examples: ["1.0"] }
+        server: { type: string, examples: ["rtkc-hub 0.1.0"] }
+        hub_instance_id: { type: string, format: uuid }
+        time_scale: { const: UTC }
+        supported: { type: array, items: { type: string }, examples: [["v1"]] }
+        deprecated: { type: array, items: { type: string } }
+        station_scopes: { type: array, items: { type: string }, description: propre aux stations }
+        station_routes: { type: array, items: { type: string }, description: propre aux stations }
+        idempotency_retention_s: { type: integer }
+        station_quota_per_min: { type: number, description: propre aux stations }
+        rover: { $ref: "#/components/schemas/MetaRover" }
+    MetaRover:
+      type: object
+      properties:
+        levels: { type: array, items: { enum: [public, device] } }
+        features:
+          type: array
+          description: "ce qui est en service : `bases`, `advice`, `websocket`, `devices`, `session`, `events`, et `rinex` seulement si l'archive est active"
+          items: { type: string }
+        ntrip:
+          type: object
+          properties:
+            port: { type: integer, examples: [2101] }
+            near_mountpoint: { type: string, examples: [NEAR] }
+            vbs_mountpoint: { type: [string, "null"], description: "`null` si la base virtuelle est désactivée" }
+          description: "le contrat R1 prévoit aussi `tls_port` (NTRIP sur TLS, 443) : **prévu, non implémenté**"
+        websocket:
+          type: object
+          description: "objet (le document R1 disait un booléen)"
+          properties:
+            path: { type: string, examples: ["/api/v1/rover/ntrip/{mountpoint}"] }
+            ticket: { type: string, examples: ["/api/v1/rover/ws-ticket"] }
+            subprotocol: { type: string, examples: ["ntrip.v2.rtkc"] }
+        quotas:
+          type: object
+          properties:
+            per_address_per_min: { type: number, examples: [60] }
+            per_device_per_min: { type: number, examples: [30] }
+    BaseRover:
+      type: object
+      required: [mountpoint, network, kind, approx, state, health, fresh, age_s, systems, signals, messages, reference_generation, position_verdict, served_by_near]
+      properties:
+        mountpoint: { type: string }
+        network: { type: string, description: "`local` pour une base de ce caster, sinon le nom du réseau suivi (relais)" }
+        kind:
+          enum: [real, relay, corrections]
+          description: "`real` base physique, `relay` base suivie d'un autre caster, `corrections` flux sans observations (SSR, éphémérides : jamais conseillé à un rover). `virtual` (VBS, PPP) est prévu par R3 : **prévu, non implémenté**"
+        approx:
+          type: object
+          description: position arrondie à 0,01° (≈ 1 km) ; jamais la coordonnée de la base
+          required: [lat, lon, precision_deg]
+          properties:
+            lat: { type: number }
+            lon: { type: number }
+            precision_deg: { const: 0.01 }
+        state:
+          enum: [validation, active, degraded, quarantine]
+          description: "vocabulaire du hub ; `offline` (R3) est prévu, non implémenté"
+        health:
+          enum: [good, fair, poor, unknown]
+          description: "tirée du QC : `good` score ≥ 80, `fair` ≥ 50, `poor` en dessous, `unknown` sans fenêtre QC depuis 2 min"
+        fresh: { type: boolean, description: "vrai si le caster a vu la source il y a moins de 30 s ; une base fraîche peut être fausse (R8)" }
+        age_s: { type: [number, "null"], description: "secondes depuis la dernière observation de la source vivante (0,1 s) ; `null` si jamais vue" }
+        systems: { type: array, items: { type: string }, description: "GPS, GLO, GAL, BDS, QZS, SBAS, IRN (d'après le dernier QC)", examples: [["BDS", "GAL", "GLO", "GPS"]] }
+        signals: { type: array, items: { type: string }, examples: [["E1", "L1", "L2"]] }
+        messages: { type: array, items: { type: integer }, description: types de messages RTCM vus (dernier QC), examples: [[1005, 1077, 1087]] }
+        reference_generation: { type: integer, description: change quand la coordonnée de référence de la base change }
+        position_verdict:
+          enum: [stable, moved, ambiguous, unknown]
+          description: contrôle de position du réseau ; `stable` = rien d'anormal vu, pas une preuve (R8)
+        served_by_near: { type: boolean, description: "la base peut être choisie par NEAR (exclue en quarantaine, en flux sans observations)" }
+        signal_quality: { enum: [good, degraded, unknown], description: "qualité par signal de la dernière minute analysée (seuils IGS : multitrajet, sauts de cycle, complétude) ; `unknown` sans analyse depuis 10 min" }
+        reference_frame: { enum: [ETRF2000, ITRF2020], description: "repère de la coordonnée émise par la base (le sien, sinon celui du réseau : ETRF2000 = RGF93 v2b / ETRS89) ; une position RTK du rover est dans ce repère (R5, 7/11)" }
+        reference_point: { enum: [arp, apc_l1, marker], description: "point auquel se rapporte la coordonnée émise : ARP, centre de phase L1 (bases Centipède qui annoncent ADVNULLANTENNA) ou repère au sol" }
+    ListeBases:
+      allOf:
+        - $ref: "#/components/schemas/Enveloppe"
+        - type: object
+          required: [bases, next]
+          properties:
+            bases: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/BaseRover" } }
+            next: { type: [string, "null"], description: "dernier point de montage rendu s'il en reste, à passer dans `after`" }
+    UneBase:
+      allOf:
+        - $ref: "#/components/schemas/Enveloppe"
+        - type: object
+          required: [base]
+          properties:
+            base: { $ref: "#/components/schemas/BaseRover" }
+    ConseilPoint:
+      type: object
+      required: [lat, lon]
+      additionalProperties: false
+      properties:
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lon: { type: number, minimum: -180, maximum: 180 }
+    ConseilZone:
+      type: object
+      required: [zone]
+      additionalProperties: false
+      properties:
+        zone: { $ref: "#/components/schemas/PolygoneGeoJSON" }
+    PolygoneGeoJSON:
+      type: object
+      required: [type, coordinates]
+      description: "polygone GeoJSON, sommets `[lon, lat]` ; seul l'anneau extérieur (`coordinates[0]`) est lu ; 3 à 200 sommets distincts ; 2 500 km² au plus"
+      properties:
+        type: { const: Polygon }
+        coordinates:
+          type: array
+          items:
+            type: array
+            items:
+              type: array
+              prefixItems: [{ type: number }, { type: number }]
+              minItems: 2
+    Recommandation:
+      type: object
+      required: [mountpoint, resolves_to, baseline_km, kind]
+      properties:
+        mountpoint: { type: string, description: "`NEAR`, ou la base nommée si la plus proche est écartée" }
+        resolves_to: { type: string, description: base réellement visée }
+        baseline_km: { type: number, description: "ligne de base estimée, arrondie à 0,1 km" }
+        kind: { type: string, description: "`near` pour NEAR, sinon le genre de la base (`real`, `relay`)" }
+        reference_frame: { enum: [ETRF2000, ITRF2020], description: "repère de la coordonnée émise par la base (le sien, sinon celui du réseau : ETRF2000 = RGF93 v2b / ETRS89) ; une position RTK du rover est dans ce repère (R5, 7/11)" }
+        reference_point: { enum: [arp, apc_l1, marker], description: "point auquel se rapporte la coordonnée émise : ARP, centre de phase L1 (bases Centipède qui annoncent ADVNULLANTENNA) ou repère au sol" }
+    Alternative:
+      type: object
+      required: [mountpoint, baseline_km, kind]
+      description: "une base proche (5 au plus, de la plus proche à la plus lointaine) ; ou, en dernier, la base virtuelle `{mountpoint, baseline_km: 0.0, kind: virtual, available: true}`"
+      properties:
+        mountpoint: { type: string }
+        baseline_km: { type: number }
+        kind: { type: string, examples: [real] }
+        health: { enum: [good, fair, poor, unknown] }
+        state: { type: string }
+        fresh: { type: boolean }
+        usable: { type: boolean, description: "fraîche, `active` ou `validation`, santé `good`, `fair` ou `unknown`, position non déclarée déplacée" }
+        signal_quality: { enum: [good, degraded, unknown] }
+        available: { type: boolean, description: "base virtuelle seulement" }
+        reference_frame: { enum: [ETRF2000, ITRF2020], description: "repère de la coordonnée émise par la base (le sien, sinon celui du réseau : ETRF2000 = RGF93 v2b / ETRS89) ; une position RTK du rover est dans ce repère (R5, 7/11)" }
+        reference_point: { enum: [arp, apc_l1, marker], description: "point auquel se rapporte la coordonnée émise : ARP, centre de phase L1 (bases Centipède qui annoncent ADVNULLANTENNA) ou repère au sol" }
+    Conseil:
+      allOf:
+        - $ref: "#/components/schemas/Enveloppe"
+        - type: object
+          required: [recommended, alternatives, reasons, warnings]
+          properties:
+            recommended:
+              oneOf:
+                - { $ref: "#/components/schemas/Recommandation" }
+                - { type: "null" }
+              description: "`null` si aucune base utilisable (voir `warnings`)"
+            alternatives: { type: array, items: { $ref: "#/components/schemas/Alternative" } }
+            reasons:
+              type: array
+              items: { enum: [nearest_healthy, nearest_degraded_skipped, nearest_signal_degraded_skipped, vbs_available] }
+              description: "`nearest_signal_degraded_skipped` : la base la plus proche est saine mais hors des seuils IGS par signal (multitrajet, sauts, complétude) ; une base propre à moins de 5 km de détour est nommée"
+            warnings:
+              type: array
+              items: { enum: [long_baseline, out_of_coverage, zone_split] }
+              description: "`long_baseline` au-delà de 20 km ; `out_of_coverage` si aucune base saine à moins de `ROVER_MAX_DISTANCE_KM` (50) ; `zone_split` zone demandant plusieurs bases"
+            zone:
+              type: object
+              description: "présent seulement pour une zone"
+              properties:
+                max_baseline_km: { type: [number, "null"] }
+                bases_used: { type: array, items: { type: string } }
+            zone_area_km2: { type: number, description: "aire arrondie, présent seulement pour une zone" }
+    Ticket:
+      type: object
+      required: [ticket, expires_in_s, subprotocol]
+      properties:
+        ticket: { type: string, description: "32 caractères alphanumériques ; usage unique" }
+        expires_in_s: { type: integer, examples: [30] }
+        subprotocol: { type: string, examples: ["ntrip.v2.rtkc"] }
+    NouvelAppareil:
+      type: object
+      properties:
+        name: { type: string, maxLength: 64, description: "nom lisible donné par le propriétaire (caractères de contrôle retirés, espaces rognés) ; vide par défaut" }
+    AppareilCree:
+      type: object
+      required: [id, name, scopes, token, ntrip, note]
+      properties:
+        id: { type: string, description: identifiant de l'appareil (12 caractères) }
+        name: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/PorteeAppareil" } }
+        token: { type: string, description: "`rv1.<id12>.<secret32>`, rendu une seule fois ; ne jamais le journaliser" }
+        ntrip:
+          type: object
+          properties:
+            user: { type: string, description: "nom NTRIP `rv-…`, rendu une seule fois" }
+            password: { type: string, description: "mot de passe NTRIP, non conservé par le hub" }
+            note: { type: string }
+        note: { type: string }
+    PorteeAppareil:
+      enum: ["session:read", "files:request", "privacy:erase"]
+    Appareil:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/PorteeAppareil" } }
+        app_id: { type: [string, "null"], description: "application propriétaire, `null` pour un appareil de compte" }
+        created_at_utc: { type: string, format: date-time }
+        last_used_at_utc: { type: [string, "null"], format: date-time }
+        revoked_at_utc: { type: [string, "null"], format: date-time }
+        open_sessions: { type: integer, description: sessions NTRIP ouvertes rattachées par le nom NTRIP }
+    ListeAppareils:
+      type: object
+      required: [devices]
+      properties:
+        devices: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/Appareil" } }
+    Revocation:
+      type: object
+      required: [id, revoked]
+      properties:
+        id: { type: string }
+        revoked: { const: true }
+    Effacement:
+      type: object
+      required: [id, erased, erased_at_utc]
+      properties:
+        id: { type: string }
+        erased: { const: true }
+        erased_at_utc: { type: string, format: date-time }
+    BaseDeSession:
+      type: [object, "null"]
+      description: "état maintenant de la base servie (R3) ; `null` si elle n'est pas publique"
+      properties:
+        fresh: { type: boolean }
+        age_s: { type: [number, "null"] }
+        state: { type: string }
+        health: { enum: [good, fair, poor, unknown] }
+        reference_generation: { type: integer }
+        position_verdict: { enum: [stable, moved, ambiguous, unknown] }
+    SessionRover:
+      type: object
+      properties:
+        session_id: { type: string, description: "`s-<n>`", examples: ["s-1234"] }
+        since_utc: { type: string, format: date-time }
+        transport: { enum: [ntrip, websocket] }
+        requested_mountpoint: { type: [string, "null"] }
+        served_mountpoint: { type: [string, "null"], description: "base réellement servie (sous NEAR ou VBS, celle que le caster a choisie)" }
+        served_kind: { enum: [real, relay, corrections, virtual, unknown] }
+        base: { $ref: "#/components/schemas/BaseDeSession" }
+        baseline_km: { type: [number, "null"], description: "distance entre la dernière GGA reçue et la base servie, arrondie à 0,1 km" }
+        gga:
+          type: object
+          description: "ce que le hub a lu dans les GGA du rover (la position n'est jamais rendue) ; `last_age_s`, `valid_10min`, `rejected_10min` du contrat R6 : **prévus, non implémentés**"
+          properties:
+            quality: { enum: [none, autonomous, dgnss, fixed, float, dead_reckoning, other, unknown], description: "qualité **annoncée par le rover**, non vérifiée" }
+            correction_age_s: { type: [number, "null"], description: "âge des corrections annoncé dans la GGA" }
+            count: { type: [integer, "null"] }
+            rejected: { type: [integer, "null"] }
+            fix_losses: { type: [integer, "null"] }
+        corrections:
+          type: object
+          description: "où se perd le retard des corrections (ajouté le 4/11) : l'âge annoncé dans la GGA rapporté à la latence du flux de la base mesurée par le hub ; un constat, jamais un ordre"
+          properties:
+            age_s: { type: [number, "null"], description: "âge des corrections vu par le rover (GGA)" }
+            base_latency_s: { type: [number, "null"], description: "latence du flux de la base servie, mesurée par le hub (QC des deux dernières minutes)" }
+            verdict: { enum: [ok, base, transport, unknown], description: "`ok` ≤ 3 s ; `base` : le retard est déjà dans le flux de la base (base ou amont) ; `transport` : il naît entre le caster et le rover, ou dans le rover" }
+        bytes_served: { type: integer }
+        class: { type: [string, "null"], description: "classement par le hub : `statique`, `pieton`, `agricole`, `vehicule`, `drone`, `mobile`, `position_fixe`…", examples: [pieton] }
+        flags:
+          type: array
+          description: "signalements en cours : `gga_absente`, `gga_invalides`, `gga_trop_frequente`, `saut_position`, `hors_couverture`, `reconnexions`…"
+          items: { type: string }
+    MaSession:
+      allOf:
+        - $ref: "#/components/schemas/Enveloppe"
+        - type: object
+          required: [device_id, sessions]
+          properties:
+            device_id: { type: string }
+            sessions: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/SessionRover" } }
+    Evenement:
+      type: object
+      required: [seq, at_utc, type, severity, session_id, mountpoint, message]
+      description: "les champs propres au type (`from`, `to`, `reference_generation`, `scope`) sont au même niveau que les autres"
+      properties:
+        seq: { type: integer }
+        at_utc: { type: string, format: date-time }
+        type:
+          enum: [base_degraded, base_restored, base_quarantined, base_switched, reference_changed, out_of_coverage, operator_message]
+        severity: { enum: [info, warning, critical] }
+        session_id: { type: [string, "null"], description: "`s-<n>` ; `null` pour un message de l'opérateur" }
+        mountpoint: { type: [string, "null"], description: base servie concernée }
+        message: { type: string }
+        from: { type: [string, "null"], description: "`base_switched` : base précédente" }
+        to: { type: [string, "null"], description: "`base_switched` : nouvelle base" }
+        reference_generation:
+          type: object
+          description: "`reference_changed` : les points relevés avant et après ne sont plus dans la même référence"
+          properties:
+            from: { type: integer }
+            to: { type: integer }
+        scope: { enum: [all, zone, mountpoints], description: "`operator_message` : cible du message" }
+    Evenements:
+      allOf:
+        - $ref: "#/components/schemas/Enveloppe"
+        - type: object
+          required: [device_id, oldest_available_seq, last_seq, retention_days, events]
+          properties:
+            device_id: { type: string }
+            oldest_available_seq: { type: integer, description: "premier `seq` encore disponible ; `last_seq + 1` s'il n'y en a aucun" }
+            last_seq: { type: integer }
+            retention_days: { type: integer, examples: [7] }
+            events: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/Evenement" } }
+    DemandeRinex:
+      type: object
+      required: [mountpoint, from_utc, to_utc]
+      additionalProperties: false
+      properties:
+        mountpoint: { type: string, description: base réelle de ce caster }
+        from_utc: { type: string, format: date-time }
+        to_utc: { type: string, format: date-time, description: "après `from_utc`, au plus 24 h plus tard, pas dans le futur" }
+        interval_s: { type: number, minimum: 1, maximum: 60, default: 1 }
+        systems:
+          type: array
+          items: { enum: [GPS, GLO, GAL, BDS, QZS] }
+          minItems: 1
+          default: [GPS, GAL, GLO, BDS]
+        format: { const: rinex3, default: rinex3 }
+    Travail:
+      type: object
+      required: [job_id, state, mountpoint, from_utc, to_utc, interval_s, systems, error, created_at_utc, finished_at_utc, poll_after_s]
+      properties:
+        job_id: { type: string }
+        state: { enum: [queued, running, done, partial, failed] }
+        mountpoint: { type: string }
+        from_utc: { type: string, format: date-time }
+        to_utc: { type: string, format: date-time }
+        interval_s: { type: number }
+        systems: { type: array, items: { type: string } }
+        error: { type: [string, "null"], description: "cause si `failed`" }
+        created_at_utc: { type: string, format: date-time }
+        finished_at_utc: { type: [string, "null"], format: date-time }
+        poll_after_s: { type: integer, examples: [10] }
+    Lacune:
+      type: object
+      properties:
+        from_utc: { type: string, format: date-time }
+        to_utc: { type: string, format: date-time }
+    ReferenceRecu:
+      type: object
+      description: "coordonnée diffusée par la base (1005/1006, point ARP) ; `epoch` et `antenna_height_m` du contrat R9 : **prévus, non implémentés**"
+      properties:
+        point: { const: ARP }
+        x_m: { type: [number, "null"], description: ECEF X en mètres }
+        y_m: { type: [number, "null"] }
+        z_m: { type: [number, "null"] }
+        source: { type: [string, "null"] }
+        generation: { type: integer, description: reference_generation de la base à la fin du travail }
+        frame: { type: "null", description: "toujours `null` : le hub ne qualifie pas le repère" }
+        note: { type: string }
+    Recu:
+      type: object
+      properties:
+        mountpoint: { type: string }
+        from_utc: { type: string, format: date-time }
+        to_utc: { type: string, format: date-time }
+        interval_s: { type: number }
+        systems: { type: array, items: { type: string } }
+        epochs: { type: integer }
+        expected_epochs: { type: integer }
+        coverage_pct: { type: number }
+        gaps: { type: array, items: { $ref: "#/components/schemas/Lacune" } }
+        ephemerides: { type: integer, description: messages d'éphémérides décodés }
+        reference: { $ref: "#/components/schemas/ReferenceRecu" }
+        antenna_type: { type: [string, "null"], description: "type IGS retenu par le hub (1033 réelle, sinon déclaré)" }
+        sha256:
+          type: object
+          properties:
+            obs: { type: string, description: SHA-256 hexadécimal du fichier d'observations }
+            nav: { type: string }
+        generator: { type: string, examples: ["rtkc-hub 0.1.0"] }
+    FichierRinex:
+      type: object
+      properties:
+        name: { enum: [obs.rnx, nav.rnx] }
+        url: { type: string, description: "chemin relatif à l'hôte, à appeler avec le jeton de l'appareil", examples: ["/api/v1/rover/rinex/JOB/files/obs.rnx"] }
+    FichiersRinex:
+      type: object
+      required: [job_id, state, files, receipt, expires_at_utc]
+      properties:
+        job_id: { type: string }
+        state: { enum: [done, partial] }
+        files: { type: array, items: { $ref: "#/components/schemas/FichierRinex" } }
+        receipt:
+          oneOf:
+            - { $ref: "#/components/schemas/Recu" }
+            - { type: "null" }
+        expires_at_utc: { type: [string, "null"], format: date-time, description: "fin de travail + 24 h" }

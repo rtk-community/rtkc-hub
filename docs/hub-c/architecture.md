@@ -1,0 +1,258 @@
+# Hub en C — 2. Architecture proposée et preuve d'équivalence
+
+Suite de [inventaire.md](inventaire.md). L'estimation et l'ordre des étapes sont dans
+[estimation.md](estimation.md). La preuve de faisabilité (un module réellement converti et
+comparé) est dans `c/rtkc-hub/`.
+
+## 1. Principes
+
+1. **La version Rust reste la référence** tant que la version C n'a pas prouvé, module par
+   module, qu'elle répond pareil. C'est la méthode qui a marché pour le cœur réseau (PR #266 :
+   le programme Rust sert d'« oracle », le C est comparé à lui sur les mêmes entrées).
+2. **Même base de données, mêmes migrations, inchangées.** Les deux versions peuvent tourner
+   l'une après l'autre (ou l'une à côté de l'autre) sur la même base PostgreSQL.
+3. **Même découpage en services que le Rust** : chaque conteneur du `docker-compose.yml`
+   (`backoffice`, `qc`, `transform`, `ppp`, `ssr`, `host`) peut être remplacé seul par son
+   équivalent C. On peut donc livrer par étapes, et garder en Rust ce qui n'est pas converti.
+4. **Une PR par fonction**, chacune avec ses essais et sa comparaison avec l'oracle (règle 3 de
+   `AGENTS.md`).
+
+## 2. Processus
+
+| Conteneur | Programme C | Contenu |
+|---|---|---|
+| `backoffice` | `mh-backoffice` | API HTTP (8080) et HTTPS des stations (8443), WebSocket, fichiers statiques |
+| `backoffice` (même conteneur, 2ᵉ processus) | `mh-poller` | boucles de fond : sessions et trafic (5 s), sourcetables et positions (60 s), alertes, surveillance des bases, fichiers du caster |
+| `qc`, `transform`, `host` | `mh-qc`, `mh-transform`, `mh-host` | étape 5 (utiles) |
+| `ppp`, `ssr` | restent en Rust, ou RTKLIB/MRTKLIB (voir estimation) | étape 6 |
+
+Le Rust fait tourner le poller dans le même processus que l'API ; en C on les **sépare** : un
+plantage d'une boucle de fond n'arrête pas l'API, et chaque programme reste petit. Ils se parlent
+seulement par la base : `LISTEN/NOTIFY` de PostgreSQL remplace le canal `tokio::broadcast` qui
+pousse les événements vers les navigateurs (WebSocket).
+
+### Boucle d'événements de `mh-backoffice`
+
+- **Un fil réseau** : boucle **libevent 2.1** (comme le caster d'origine) ; il accepte les
+  connexions, fait le TLS (`bufferevent_openssl`), lit les requêtes avec **llhttp** (l'analyseur
+  HTTP de Node.js, MIT, déjà fuzzé à grande échelle), gère les WebSocket. `evhttp` de libevent
+  2.1 ne sait pas passer une connexion en WebSocket : d'où llhttp et un petit routeur maison.
+- **Un groupe de fils de travail** (8 par défaut), chacun avec **sa propre connexion libpq**.
+  Une route s'exécute en entier dans un fil de travail, en code C **séquentiel et bloquant** :
+  lire la requête, interroger la base, écrire la réponse. C'est plus simple à écrire, à relire et
+  à comparer au Rust que des fonctions de rappel en cascade. La réponse revient au fil réseau par
+  une file protégée et `event_active`.
+- **Calculs lourds** (argon2 : 19 Mio et ≈ 30 ms par vérification) : dans les fils de travail,
+  avec un plafond de vérifications simultanées (comme `spawn_blocking` côté Rust).
+- **Limites** reprises du Rust (`tower-http`) : taille des en-têtes et du corps, délais, nombre de
+  connexions ; une requête qui dépasse est refusée avant d'atteindre une route.
+
+### Mémoire d'une requête
+
+Chaque requête reçoit une **arène** : toutes ses allocations (JSON lu, chaînes, résultats SQL)
+y sont prises et libérées d'un coup à la fin. On supprime ainsi la plupart des fuites et des
+« utilisation après libération », les deux défauts les plus courants d'un serveur C.
+
+## 3. PostgreSQL
+
+- **libpq**, requêtes **toujours paramétrées** (`PQexecParams`) ; aucune requête construite par
+  concaténation de chaînes (règle vérifiée par un script en CI : pas de `snprintf` vers une
+  variable passée à `PQexec`).
+- Les ≈ 790 requêtes du hub sont recopiées **mot pour mot** depuis le Rust (même SQL, mêmes
+  paramètres) : la base ne voit aucune différence, et la comparaison de l'état final est
+  directe.
+- **Migrations** : les fichiers de `crates/hub/migrations/` sont lus tels quels. Le C tient la
+  même table de suivi que sqlx (`_sqlx_migrations` : version, description, empreinte **SHA-384**
+  du fichier, succès, durée). Il refuse de démarrer si la base contient une migration qu'il ne
+  connaît pas ou dont l'empreinte diffère (comme sqlx). Rust et C peuvent ainsi alterner sur la
+  même base sans rien réappliquer.
+- Transactions : un petit utilitaire `BEGIN … COMMIT/ROLLBACK` avec nettoyage garanti (`goto`
+  unique de sortie).
+
+## 4. HTTP, TLS, client HTTP
+
+- **OpenSSL 3** pour tout le TLS : HTTPS des stations (8443) avec l'autorité de certification du
+  hub (`tls.rs` → API X509 d'OpenSSL), NTRIP chiffré, webhooks. TLS 1.2 minimum, mêmes suites
+  que rustls par défaut (TLS 1.3, ECDHE + AES-GCM ou ChaCha20-Poly1305 en 1.2). Vérification du
+  certificat **toujours** active côté client, comme dans `crates/ntrip`.
+- **libcurl** pour les appels sortants (webhook, Telegram, API d'administration du caster,
+  courriel SMTP).
+- **JSON** : jansson, avec `JSON_REJECT_DUPLICATES`. La comparaison avec l'oracle a montré que
+  serde_json et jansson ne lisent pas exactement les mêmes textes (section 7) : chaque route a
+  ses cas limites dans le banc d'équivalence.
+
+## 5. Sécurité mémoire
+
+Le C ne protège pas la mémoire tout seul ; ces règles sont la contrepartie. Elles sont déjà
+appliquées dans `c/rtkc-hub/`.
+
+**Règles d'écriture**
+- C23 (décision du 20/11/2026 ; C11 dans le premier plan), compilé avec `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wvla
+  -Wformat=2 -Werror` ; durcissement `-D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE -pie`,
+  et `-Wl,-z,relro,-z,now` pour les programmes.
+- Toute entrée est un couple **(pointeur, longueur)** : jamais de chaîne supposée terminée par un
+  zéro venant du réseau ; un octet nul au milieu est une donnée comme une autre.
+- Interdits (empoisonnés par `#pragma GCC poison` dans l'en-tête commun) : `strcpy`, `strcat`,
+  `sprintf`, `gets`, `strtok` ; `alloca` et les tableaux de taille variable sont refusés par
+  `-Walloca -Wvla`.
+- Toute taille est un `size_t` ; toute addition ou multiplication de tailles venant de l'extérieur
+  est vérifiée avant usage.
+- Une seule sortie par fonction pour libérer (`goto out`), une arène par requête.
+- Secrets effacés après usage (`OPENSSL_cleanse`), comparaisons de secrets à temps constant
+  (`CRYPTO_memcmp`).
+- Pas d'état global modifiable hors du fil réseau ; les fils ne se parlent que par des files.
+
+**Outils, dès le premier jour**
+- **AddressSanitizer + UndefinedBehaviorSanitizer** sur tous les essais et sur toute la
+  comparaison avec l'oracle (`make check`, `make compare` : le programme C comparé est celui
+  compilé avec les deux assainisseurs ; une seule erreur arrête tout).
+- **Fuzzing libFuzzer** de chaque entrée réseau : requête HTTP et routeur, corps JSON de chaque
+  famille de routes, jetons (JWT, `st1.`, cookie), sourcetable NTRIP, trames RTCM, GGA, chaînes
+  PHC, messages WebSocket. Le corpus produit par `make fuzz` (`fuzz/corpus/`, hors de Git depuis
+  l'entrée dans le dépôt final ; graines écrites à la main dans `fuzz/seeds/`) est **rejoué contre
+  l'oracle Rust** par `make compare`.
+  Le fuzzing a déjà trouvé une fuite et deux lectures hors limites dans le caster d'origine
+  (PR #210) : c'est l'outil qui rend le C acceptable.
+- Analyse statique (`scan-build` de clang, `cppcheck`) en CI.
+
+## 6. Ce que la preuve de faisabilité a montré
+
+Le module converti (`c/rtkc-hub/`, détails dans [estimation.md](estimation.md)) reprend les
+mots de passe argon2 et les jetons de session du hub. Dès la première comparaison avec le Rust (4 500 cas), on a trouvé
+**un vrai écart** (le C acceptait un jeton que le Rust refuse : `"sub": -0`, que serde_json lit
+comme un nombre à virgule) et plusieurs **comportements cachés** des bibliothèques Rust qu'il a
+fallu reproduire :
+
+- un rôle écrit `{"admin": null}` est accepté comme `"admin"` (forme d'énumération de serde) ;
+- un champ `nbf` vide (`[]` ou `{}`) est accepté, mais non vide il fait **refuser** le jeton (le
+  lecteur serde perd sa place dans le texte) ;
+- `aud` et `iss` sont lus avec une limite de 126 niveaux d'imbrication ;
+- dans une chaîne PHC, un paramètre en double (`m=8,m=16`) est permis et **le dernier gagne** ;
+- `str::trim()` de Rust retire 25 sortes de blancs Unicode, pas seulement les espaces ASCII.
+
+Aucun de ces cas n'est une faille du Rust (il faut connaître le secret pour signer un jeton),
+mais chacun aurait été un écart de comportement silencieux sans l'oracle. Leçon : **l'équivalence
+ne se relit pas, elle se mesure.**
+
+## 7. Preuve d'équivalence, module par module
+
+### Niveau 1 — fonctions pures (fait pour `mh_auth`)
+
+```
+          lignes de commande identiques (arguments en hexadécimal)
+cas ──┬──▶ oracle Rust (oracle/, appelle le VRAI code de crates/hub) ──▶ réponses ─┐
+      └──▶ programme C (compilé avec ASan + UBSan)                    ──▶ réponses ─┴─▶ comparaison
+```
+
+- L'**oracle** est un petit programme Rust, dans son propre espace de travail
+  (`c/rtkc-hub/oracle/`), qui dépend de `crates/hub` par chemin et appelle ses fonctions
+  publiques. Aucun code Rust existant n'est modifié.
+- Les **cas** viennent de trois sources : des cas limites écrits à la main (un par règle de
+  lecture), des mutations aléatoires d'entrées valides, et le **corpus du fuzzing** rejoué.
+- **Verdicts** : *identique* ; *C plus strict* (le Rust accepte, le C refuse) seulement pour des
+  familles d'entrées listées et justifiées (formes que le hub n'émet jamais) ; *ÉCART* pour tout
+  le reste, qui fait échouer la comparaison.
+
+### Niveau 2 — routes HTTP (étapes 1 à 5)
+
+Un **banc jumeau** :
+
+1. Deux bases PostgreSQL créées par **les mêmes migrations** et remplies par **le même jeu de
+   données fictif** (aucune donnée réelle, aucune donnée personnelle).
+2. Le hub Rust sur l'une, le hub C sur l'autre, avec la même configuration d'essai et la **même
+   horloge figée** (libfaketime, outil d'essai seulement, jamais livré).
+3. Un **scénario** = une suite de requêtes HTTP (connexion, jeton, appels…). Chaque requête part
+   vers les deux hubs. On compare : code de réponse, en-têtes utiles (`Content-Type`,
+   attributs de `Set-Cookie`), **corps JSON** (comparés comme données ; l'ordre des clés est
+   vérifié à part), en remplaçant les valeurs volatiles (identifiants aléatoires, jetons) par des
+   marqueurs selon des règles écrites par route.
+4. Après chaque scénario, **état des deux bases** : chaque table lue triée par clé primaire, même
+   remplacement des valeurs volatiles, différence ligne à ligne.
+
+Sources des scénarios : les essais d'intégration Rust existants (`tests/liaison_station.rs`
+emploie le vrai client de la Station : il suffit de le pointer vers le hub C), le contrat OpenAPI
+des stations (`docs/contrat-api/openapi-station-v1.yaml`, requêtes générées), des requêtes
+fuzzées, et des parcours écrits pour chaque route.
+
+### Niveau 3 — services de fond (poller, alertes, fichiers du caster)
+
+Mêmes entrées pour les deux : un **faux caster** (le hub en a déjà un, `sim_flotte/faux_caster.rs`)
+et une fausse API d'administration, un faux serveur webhook et un faux serveur SMTP qui
+enregistrent tout. Les deux versions tournent le même temps sous la même horloge ; on compare
+l'état des bases, les fichiers écrits (`sourcetable.dat`, `source.auth`, blocklist) et les
+messages envoyés.
+
+### Niveau 4 — essai réel (décision du propriétaire)
+
+« Mode ombre » : le hub C reçoit une copie des requêtes d'un hub d'essai, sur une copie de sa
+base, sans répondre à personne ; on compare les journaux. Rien sur le serveur d'essai ni la station d'essai sans accord.
+
+### Règles qui empêchent la dérive
+
+- **0 ÉCART** pour fusionner une étape ; chaque écart trouvé devient un essai permanent.
+- Tant que les deux versions existent, une PR qui modifie un module Rust **déjà converti** doit
+  modifier la version C et les cas de l'oracle **dans la même PR** ; la comparaison tourne en CI
+  et échoue sinon.
+- Les divergences permises (« C plus strict ») sont listées ici et dans `tools/compare.py` :
+
+| Famille | Rust | C | Pourquoi c'est sans risque |
+|---|---|---|---|
+| Revendications ou en-tête JWT en **tableau** au lieu d'un objet | accepte | refuse | le hub n'émet que des objets |
+| En-tête JWT avec une clé `jwk` | accepte si la clé est bien formée | refuse | le hub n'émet jamais de `jwk` |
+| Clé **inconnue** en double dans un JSON | accepte | refuse | doublons interdits par jansson |
+| UTF-8 invalide ou surrogat isolé dans une chaîne **ignorée** | accepte | refuse | jansson valide toutes les chaînes |
+| Nombre hors limites dans un champ **ignoré** (`1e400`, 30 chiffres) | accepte | refuse | jansson refuse le nombre |
+| `exp` ≥ 2⁶³ | accepte | refuse | échéance après l'an 292 milliards |
+| Imbrication > 2 048 niveaux dans un champ ignoré | accepte | refuse | limite de jansson |
+| `-0` n'importe où dans les revendications | refuse dans `sub`/`exp`/`gen`, accepte ailleurs | refuse partout | voir section 6 |
+| Variable `WG_*`/`VBS_*` en octets non UTF-8 (#286) | ignorée | lue telle quelle | écrites par l'installation, en ASCII |
+| Entier au-delà de i64 dans un instantané `stream_sky` (#286, `stats_rtcm`) | `as_u64` le lit | relu en réel, ignoré | le moteur n'écrit que de petits entiers |
+| Heure UTC d'une GGA coupant un caractère UTF-8 aux octets 2 ou 4 (#287) | panique du poller | « pas d'heure » | défaut du Rust ; le caster n'écrit que des chiffres |
+| Fenêtres du suivi d'un rover (#287) | sans borne | 4 096 éléments | borne mémoire (120 en usage normal) |
+| Jeton `ai1` révoqué par désactivation du compte (#287) | accepté 60 s (cache) | refusé aussitôt | plus strict |
+| Mot de passe généré du compte « admin » au premier démarrage | affiché sur la sortie d'erreur (journal du conteneur) | fichier privé 0600, effacé à la première connexion ; jamais dans le journal | audit de conservation, G3, décision D5 du 08/12/2026 |
+| Identifiants dans les journaux et les alertes | adresse IP entière, nom du compte, texte tapé dans le champ « identifiant » | adresse abrégée (`198.51.100.x`, `2001:db8:1234::x`), « compte n° N », « compte inconnu » ; l'adresse entière reste dans les tables affichées par le back-office | audit de conservation, G2 et M8, décision D4 du 08/12/2026 |
+| En-têtes de protection du navigateur et politique de sécurité de contenu (audit F-09) | aucun | posés sur toute réponse (`src/csp.c`) | propre au C ; corps identiques ; `make verif-csp` ; voir `docs/securite/csp-hub-c.md` |
+
+## 8. Corrections apportées pendant l'étape 0 (20/11/2026)
+
+Le plan ci-dessus a été suivi ; ces points ont changé en le réalisant (détails dans
+[suivi.md](suivi.md)) :
+
+- **Pas de llhttp** : il n'est pas empaqueté dans Ubuntu 24.04 et l'embarquer ajoute ≈ 10 000
+  lignes générées. Le hub C a sa propre lecture HTTP/1.x (`src/http.c`, ≈ 450 lignes), stricte,
+  bornée comme hyper (100 en-têtes, tête de 408 Kio), fuzzée (`fuzz_http`), et comparée à hyper
+  au banc (fins de ligne, `Transfer-Encoding` avec `Content-Length`, forme absolue, versions…).
+- **Table des routes produite depuis le Rust** (`tools/routes_rust.py` → `src/routes_table.c`,
+  vérifiée par `make routes-check`) : le hub C connaît les 270 routes dès le premier jour, avec les
+  mêmes 404/405/`allow` ; une route non convertie répond 501. Convertir une route = écrire une
+  fonction (référence « faible »).
+- **Lecture des corps JSON** : jansson ne suffit pas à reproduire les réponses 400 du Rust ; le
+  hub C reproduit serde_json + serde_path_to_error (`src/serde.c`), messages au caractère près.
+- **Réglages de session PostgreSQL de sqlx** repris à chaque connexion (`TimeZone=UTC`,
+  `DateStyle=ISO, MDY`, `extra_float_digits=2`) : sans eux, dates et réels différeraient.
+- **Migrations** : le hub C les applique lui-même comme sqlx (pas seulement la vérification) ;
+  prouvé dans les deux sens (`banc.py migrations`).
+- **Norme C23 seule** (décisions du 20/11 : d'abord C17 avec protections C23, puis C23 sans
+  compatibilité C17, gcc 14 et clang 18) : `src/compat.h`, `make normes` (voir
+  [regles-c.md](regles-c.md)).
+- **PR #278** : C23 seul (gcc 14, clang 18) ; POSIX.1-2008 (`_POSIX_C_SOURCE=200809L`) ;
+  libevent pour toute entrée/sortie réseau (clients evhttp et bufferevent, une boucle par
+  échange dans le fil de travail) ; pas de libcurl (absente de la machine, et inutile) ; JSON
+  écrit comme serde_json (`src/json.c`, réels de zmij) et non par `json_dumps` de jansson ;
+  bibliothèques Rust reproduites octet pour octet et prouvées par l'oracle : qrcode (QR code
+  SVG), lettre (courriel), sha-crypt (source.auth), serde_json.
+- **Arène par requête** : pas retenue pour l'instant ; la propriété est explicite (contexte de
+  requête libéré d'un bloc, tampons `mh_buf` bornés à erreur collante) et ASan/LSan tournent sur
+  tout le banc. À reconsidérer si les routes deviennent plus complexes.
+- **PR #283** (étape 2, suite) : `mh-poller` est un programme à part, lancé par mh-backoffice
+  (`posix_spawn`, chemin `MH_POLLER`) après la première génération des fichiers du caster, arrêté
+  par SIGTERM à la fin ; les deux programmes partagent l'état « rechargement du caster en attente »
+  par un fichier du dossier du caster, sous verrou fcntl (le Rust : un `AtomicBool` et un mutex
+  dans un seul processus). **LISTEN/NOTIFY** remplace bien le canal `tokio::broadcast` : la
+  connexion LISTEN est surveillée par la boucle libevent du fil réseau (`PQsocket`), qui écrit les
+  événements dans les WebSocket ; le poller envoie ses événements temps réel par NOTIFY. Les suites
+  détachées du chemin de réponse (`tokio::spawn` d'un futur non attendu) sont des fils comptés,
+  attendus à l'arrêt (`src/fond.c`). Envoi SMTP chiffré par `bufferevent_openssl` (STARTTLS : filtre
+  OpenSSL au-dessus de la socket). Pas de llhttp ni de code tiers pour le WebSocket : trames lues
+  par `src/ws.c` (fuzzé), comme tungstenite.

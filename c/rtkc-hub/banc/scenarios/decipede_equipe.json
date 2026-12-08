@@ -1,0 +1,325 @@
+{
+ "description": "Stations Decipede côté équipe (api/decipede.rs : network_create, network_get, seen_list, seen_delete) : jeton de réseau créé puis renouvelé (empreinte argon2, grâce bornée, journal), adresse rendue (station_base_url), caster public, stations vues et leur suppression (identifiant matériel normalisé).",
+ "env": {
+  "HUB_PUBLIC_URL": "https://hub.example.org:8443/x",
+  "HUB_PUBLIC_CASTER_PORT": "2102"
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO decipede_seen (hardware_id, first_seen_at, last_seen_at, last_ip, hits) VALUES\n ('0123456789abcdef', now() - interval '2 days', now() - interval '1 hour', '192.0.2.10', 12),\n ('fedcba9876543210', now() - interval '3 days', now() - interval '2 hours', NULL, 1),\n ('aaaaaaaaaaaaaaaa', now() - interval '1 day', now(), '192.0.2.11', 3);\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, decipede_id) VALUES ('DEC1', 'local', 'active', 'Decipede', 'FRA', '', 45.1, 4.2, 'aaaaaaaaaaaaaaaa');"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "réseau non configuré",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "sans connexion",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "opérateur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "corps illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   },
+   "corps": "["
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "grâce illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "grace_h": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "création (grâce négative bornée)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "grace_h": -5
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "réseau configuré",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "renouvellement (grâce bornée à 720 h)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "grace_h": 100000
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "renouvellement (défaut 48 h)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "après renouvellement",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/seen",
+   "nom": "stations vues (non associées)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/seen",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/decipede/seen/0123456789ABCDEF",
+   "nom": "suppression (majuscules)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/decipede/seen/%20fedcba9876543210%20",
+   "nom": "suppression (blancs)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/decipede/seen/fedcba9876543210",
+   "nom": "déjà supprimée : 0",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/decipede/seen/xyz",
+   "nom": "identifiant invalide : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/decipede/seen/%FF",
+   "nom": "UTF-8 invalide : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/decipede/seen/0123456789abcdef",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/seen",
+   "nom": "stations vues après suppressions",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  }
+ ],
+ "routes": [
+  "GET /api/v1/decipede/network",
+  "POST /api/v1/decipede/network",
+  "GET /api/v1/decipede/seen",
+  "DELETE /api/v1/decipede/seen/{id}"
+ ],
+ "json_masques": [
+  "created_at",
+  "rotated_at",
+  "previous_valid_until",
+  "first_seen_at",
+  "last_seen_at"
+ ],
+ "masques_texte": [
+  [
+   "/api/v1/decipede/[A-Za-z0-9]{32}/config\\.json",
+   "/api/v1/decipede/<jeton>/config.json"
+  ]
+ ],
+ "_masques_texte": "jeton de réseau tiré au hasard (random_token(32)), rendu une seule fois dans config_url.",
+ "colonnes_masquees": {
+  "decipede_network": {
+   "secret_hash": "prefixe_phc",
+   "previous_hash": "prefixe_phc"
+  }
+ },
+ "attente_s": 12,
+ "_attente_s": "scénario court : les deux pollers ont le temps de lever « caster:down » (deux échecs, 5 s d'écart) avant la comparaison des bases."
+}

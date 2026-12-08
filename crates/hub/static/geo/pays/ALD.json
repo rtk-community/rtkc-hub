@@ -1,0 +1,13 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[20.278,60.142],[20.222,60.15],[20.202,60.088],[20.269,60.086],[20.278,60.142]]]},"properties":{"id":"ALD-4819","nom":"Lumparland","en":"Lumparland","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[19.639,60.221],[19.513,60.184],[19.545,60.135],[19.671,60.158],[19.639,60.221]]]},"properties":{"id":"ALD-4812","nom":"Eckerö","en":"Eckerö","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[20.428,60.266],[20.38,60.27],[20.393,60.197],[20.441,60.245],[20.428,60.266]]]},"properties":{"id":"ALD-4820","nom":"Vårdö","en":"Vårdö","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[20.819,60.232],[20.853,60.266],[20.781,60.264],[20.819,60.232]]]},"properties":{"id":"ALD-4822","nom":"Kumlinge","en":"Kumlinge","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[19.91,60.101],[19.937,60.111],[19.966,60.091],[20.033,60.144],[19.944,60.186],[19.81,60.149],[19.91,60.101]]]},"properties":{"id":"ALD-4810","nom":"Jomala","en":"Jomala","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[19.966,60.091],[19.937,60.111],[19.91,60.101],[19.966,60.091]]]},"properties":{"id":"ALD-4817","nom":"Mariehamn","en":"Mariehamn","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[20.984,59.943],[20.935,59.958],[20.932,59.936],[20.984,59.943]]]},"properties":{"id":"ALD-4824","nom":"Kökar","en":"Kökar","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[20.281,59.977],[20.399,59.981],[20.339,60.02],[20.281,59.977]]]},"properties":{"id":"ALD-4814","nom":"Föglö","en":"Föglö","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[20.683,60.131],[20.654,60.151],[20.639,60.131],[20.683,60.131]]]},"properties":{"id":"ALD-4821","nom":"Sottunga","en":"Sottunga","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[20.034,60.064],[20.123,59.989],[20.225,60.005],[20.193,60.066],[20.034,60.064]]]},"properties":{"id":"ALD-4818","nom":"Lemland","en":"Lemland","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[21.089,60.48],[21.059,60.467],[21.065,60.455],[21.097,60.463],[21.089,60.48]]]},"properties":{"id":"ALD-4823","nom":"Brändö","en":"Brändö","type":""}}
+]}

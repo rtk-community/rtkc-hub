@@ -1,0 +1,36 @@
+/target/
+**/*.o
+.env
+/data/
+/backups/
+*.log
+__pycache__/
+.env.ssr
+/essais/
+# Sauvegardes PostgreSQL (données réelles) : ne jamais les engager.
+*.sql.gz
+*.dump
+*.pgdump
+*.backup
+.postgres-copy-selected
+
+# Relevés réels fournis par le propriétaire pour le banc VBS+ : jamais dans Git.
+/donnees-reelles/
+
+# Hub en C (c/rtkc-hub) : produits de compilation
+c/rtkc-hub/build/
+c/rtkc-hub/oracle/target/
+c/rtkc-hub/oracle-markdown/target/
+c/rtkc-hub/oracle-gnss/target/
+c/rtkc-hub/oracle-qc/target/
+c/rtkc-hub/oracle-transform/target/
+# Corpus produits par libFuzzer : jamais dans Git (graines écrites à la main : fuzz/seeds/).
+c/rtkc-hub/fuzz/corpus/
+# Port C de gnss-codec (c_port) : produits de compilation, oracle
+c_port/build*/
+c_port/oracle-full/target/
+
+# Captures écrites par scripts/test-hub-*.cjs (sorties d’essai, jamais versionnées).
+captures-near/
+captures-details/
+captures-vbs-carte/

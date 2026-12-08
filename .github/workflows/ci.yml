@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    # Documentation seule (.md) : rien à compiler ni à essayer.
+    paths-ignore:
+      - "**.md"
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    # L'application Android a son propre flux (android.yml) : la modifier seule ne relance pas ici
+    # le bout en bout ni les images (longues sous QEMU).
+    paths-ignore:
+      - "android/**"
+      - ".github/workflows/android.yml"
+      - "**.md"
+  workflow_dispatch:
+
+# PR en brouillon : aucune tâche (règle d'AGENTS.md, minutes d'Actions comptées) ; la CI part
+# quand la PR est marquée prête (ready_for_review).
+# Une seule exécution par PR : une nouvelle poussée annule la précédente (images arm64 longues sous QEMU).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# Jeton du flux en lecture seule : aucune tâche n'écrit dans le dépôt (le code d'une PR et ses
+# dépendances s'exécutent ici).
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Machines de GitHub : environ 14 Go libres. Les deux espaces de travail en mode débogage
+  # dépassaient ce disque (« No space left on device » au 25/11). Sans informations de débogage
+  # ni compilation incrémentale, les tests sont les mêmes (assertions de débogage gardées).
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, tests)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Machines de GitHub depuis le dépôt de l'organisation (25/11) : aucun runner auto-hébergé n'y est
+    # enregistré, et un runner local exécuterait le code de toute PR.
+    runs-on: ubuntu-24.04
+    # Garde-fou des minutes d'Actions : sans limite, une tâche bloquée tourne 6 h.
+    timeout-minutes: 60
+    steps:
+      # Place disque : outils préinstallés inutiles ici (.NET, Android, Haskell, CodeQL), environ 25 Go.
+      - name: Libérer de la place sur la machine
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Hub et rover : deux verrous, une seule tâche (les minutes ne doublent pas).
+          workspaces: |
+            .
+            espace-rover
+      - run: cargo fmt --all --check && cargo fmt --all --check --manifest-path espace-rover/Cargo.toml
+      - run: cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --locked --manifest-path espace-rover/Cargo.toml -- -D warnings
+      - run: cargo test --all --locked && cargo test --all --locked --manifest-path espace-rover/Cargo.toml
+
+  caster:
+    name: Caster C23 (copie épinglée caster/) — construction, essais unitaires, configuration du hub
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # Historique complet : l'essai de l'ancien caster du serveur d'essai (dépôt privé) le compare à
+      # une révision d'avant la mission 48 (git show), absente d'un clone à un seul commit.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Dépendances du caster C23 (comme la CI de son dépôt) : clang-18 et lld-18 pour les modules
+      # WebAssembly d'essai, git et cmake pour le moteur WAMR (téléchargé, commit et empreinte
+      # vérifiés), nats-server pour l'essai de caster-nats.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 clang-18 libclang-rt-18-dev lld-18 libssl-dev libjansson-dev libevent-dev libcrypt-dev \
+            libprotobuf-c-dev valgrind python3 cmake curl nats-server
+      # Construit hors de la copie (target/caster-c23), lit une configuration, rejoue le
+      # rechargement des écoutes, puis vérifie que la copie n'a pas bougé.
+      - run: scripts/essai-caster-c23.sh
+      # Image et configuration du hub sur le caster C23 (docker compose config, sans démon).
+      - run: scripts/essai-construction-caster.sh
+      # Essais unitaires et service réel du caster, dans la copie (dossier build/ ignoré par Git).
+      - run: make -C caster -j"$(nproc)" test
+
+  e2e:
+    name: Bout en bout (caster + PostgreSQL + hub + VBS + moteur GNSS + simulateurs)
+    # Machines de GitHub (voir la tâche rust), avec une base PostgreSQL neuve à chaque passage.
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_DB: hub
+          POSTGRES_USER: hub
+          POSTGRES_PASSWORD: hubtest
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hub" --health-interval 5s --health-timeout 5s --health-retries 20
+    needs: [rust, caster]
+    # Le flux entier dure environ une heure (9/11) : limite large, loin des 6 h par défaut.
+    timeout-minutes: 120
+    steps:
+      # Place disque : outils préinstallés inutiles ici (.NET, Android, Haskell, CodeQL), environ 25 Go.
+      - name: Libérer de la place sur la machine
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - if: runner.environment == 'github-hosted'
+        run: sudo apt-get update && sudo apt-get install -y gcc-14 libcrypt-dev libevent-dev libjansson-dev libprotobuf-c-dev libssl-dev liblapack-dev libblas-dev cmake nginx-light libnginx-mod-stream gettext-base
+      # Base vide à chaque passage (le service PostgreSQL de GitHub l'était) ; PATH des outils pip.
+      - if: runner.environment != 'github-hosted'
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          pg_isready -h 127.0.0.1 -p 5432 || { echo "PostgreSQL arrêté : sudo service postgresql start"; exit 1; }
+          psql postgres://hub:hubtest@127.0.0.1:5432/postgres -v ON_ERROR_STOP=1 \
+            -c "DROP DATABASE IF EXISTS hub WITH (FORCE)" -c "CREATE DATABASE hub OWNER hub"
+      # Relecture des RINEX par des outils indépendants : georinex, et CRX2RNX (paquet hatanaka,
+      # dépendance de georinex). Sans eux, le bloc « RINEX relu » échouait (depuis le 5/11) et
+      # masquait la suite de l'essai.
+      - if: runner.environment == 'github-hosted'
+        run: pip install --user georinex==1.16.2
+      # Mécanisme des écarts connus (scripts/ecarts-connus.txt) : jamais un contrôle sauté.
+      - run: scripts/essai-ecarts-connus.sh
+      - run: ./scripts/e2e.sh
+        env:
+          DATABASE_URL: postgres://hub:hubtest@127.0.0.1:5432/hub

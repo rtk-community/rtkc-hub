@@ -1,0 +1,20 @@
+# titre: montée en charge simple : 150 clients sur une base, 100 sourcetables à la suite
+# journaux: caster.log:trie
+connect s1
+send s1 "SOURCE motdepasse-base1 /BASE1\r\n\r\n"
+recv s1 idle=0.5
+rtcm1005 s1 48.85 2.35
+repeat 150 connect c{i}
+repeat 150 send c{i} "GET /BASE1 HTTP/1.0\r\nUser-Agent: NTRIP banc {i}\r\n\r\n"
+repeat 150 recv c{i} until="\r\n\r\n" digest
+sleep 0.5
+rtcm s1 1077 200 count=20 interval=0.02
+repeat 150 recv c{i} bytes=4120 timeout=10 digest
+repeat 75 close c{i}
+rtcm s1 1077 200 count=5 seed=3
+repeat 75 recv c{i+75} bytes=1030 timeout=10 digest
+close s1
+repeat 75 recv c{i+75} eof timeout=10 digest
+repeat 100 connect t{i}
+repeat 100 send t{i} "GET / HTTP/1.0\r\n\r\n"
+repeat 100 recv t{i} eof timeout=10 digest

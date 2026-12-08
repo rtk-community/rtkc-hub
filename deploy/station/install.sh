@@ -1,0 +1,610 @@
+#!/usr/bin/env bash
+# Installation de Station de RTK Community sur une machine Linux avec systemd (Raspberry Pi OS, Debian,
+# Ubuntu, Armbian, Fedora…), en remplacement éventuel de RTKBase. Idempotent.
+#
+#   curl -fsSLO https://github.com/rtk-community/rtkc-station/raw/main/deploy/station/install.sh
+#   less install.sh                       # le lire avant de le lancer
+#   sudo bash install.sh                  # installation neuve : assistant sur http://<machine>:8080
+#                                         # (sans --edition : question 1 Station / 2 Master)
+#   sudo bash install.sh --replace-rtkbase   # reprend la configuration de RTKBase, puis la remplace
+#   sudo bash install.sh --rollback          # revient à RTKBase (services remis comme avant)
+#   sudo bash install.sh --uninstall [--purge]
+#
+# Options :
+#   --edition station|master   édition ; sans cette option, l'installateur la demande (1 Station,
+#                              recommandée ; 2 Master : récepteur de secours, serveur TCP, fichiers
+#                              RTCM, console) ; avec --yes : Station ; une réinstallation garde
+#                              l'édition en place. Différences : manuel § 14, « Station ou Master »
+#   --version X.Y.Z            version publiée à installer (défaut : la dernière)
+#   --binary <fichier>         binaire déjà téléchargé ou construit (hors ligne)
+#   --from-source              construit depuis les sources (Rust installé par rustup si absent ;
+#                              20 à 40 min sur un Raspberry Pi)
+#   --device <chemin>          récepteur principal (défaut : /dev/serial/by-id/… retrouvé d'après
+#                              RTKBase) ; <identité>=<chemin> pour un autre récepteur du fork
+#                              multi-récepteurs (répétable)
+#   --rtcm-ready <identités>   récepteurs passés en sortie RTCM 3 par profil (main,usb_…, ou all)
+#   --listen <ip:port>         interface de la station (défaut 0.0.0.0:8080)
+#   --yes                      sans question (pour un déploiement en série)
+#   --sans-pare-feu            ne pose pas le pare-feu de la machine (posé par défaut : tout ce
+#                              qui entre est refusé sauf SSH, l'interface et les sorties locales
+#                              depuis le réseau local ; retour automatique en 2 min sans
+#                              confirmation ; « sudo rtkc-pare-feu etat » dit ce qui est ouvert)
+#   --force                    reprise même si le récepteur de RTKBase n'envoie pas encore du RTCM 3
+#
+# Ce que fait le script, sans rien télécharger d'autre que la station elle-même :
+#   1. vérifications : root, systemd, architecture, heure synchronisée ;
+#   2. binaire statique (musl) de la version publiée, empreinte SHA-256 vérifiée ;
+#   3. compte système « rtkc » (groupes dialout et systemd-journal, ce dernier en lecture des journaux), /etc/rtkc-station, /var/lib/rtkc-station ;
+#   4. service systemd durci (rtkc-station.service) ;
+#   5. avec --replace-rtkbase : configuration reprise de settings.conf, contrôlée AVANT d'arrêter
+#      RTKBase ; services RTKBase arrêtés et désactivés (pas désinstallés) ; si la station ne
+#      reçoit pas le récepteur dans les 60 s, retour automatique à RTKBase.
+set -euo pipefail
+
+REPO_URL="${RTKC_RELEASES_URL:-https://github.com/rtk-community/rtkc-station/releases}"
+SRC_URL="${RTKC_SOURCE_URL:-https://github.com/rtk-community/rtkc-station.git}"
+ETC=/etc/rtkc-station
+VAR=/var/lib/rtkc-station
+UNIT=/etc/systemd/system/rtkc-station.service
+STATE_DIR=/var/lib/rtkc-station-rtkbase
+STATE="$STATE_DIR/services.before"
+# Le fork multi-récepteurs ajoute les sorties C à F, le service des flux USB (qui tient les ports
+# série) et l'analyse en direct.
+RTKBASE_UNITS="str2str_tcp str2str_ntrip_A str2str_ntrip_B str2str_ntrip_C str2str_ntrip_D str2str_ntrip_E str2str_ntrip_F str2str_local_ntrip_caster str2str_rtcm_svr str2str_rtcm_serial str2str_file rtkbase_receiver_streams rtkbase_analysis rtkbase_raw2nmea rtkbase_gnss_web_proxy rtkbase_archive.timer rtkbase_web"
+
+say()  { printf '\033[1;36m==> %s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33m!!  %s\033[0m\n' "$*" >&2; }
+die()  { printf '\033[1;31mxx  %s\033[0m\n' "$*" >&2; exit 1; }
+
+EDITION=""; VERSION=""; BINARY=""; FROM_SOURCE=0; DEVICE=""; DEVICES=(); RTCM_READY=""; LISTEN="0.0.0.0:8080"
+YES=0; FORCE=0; ACTION=install; PURGE=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --edition) EDITION="${2:?}"; shift ;;
+    --version) VERSION="${2:?}"; shift ;;
+    --binary) BINARY="${2:?}"; shift ;;
+    --from-source) FROM_SOURCE=1 ;;
+    --device)
+      case "${2:?}" in
+        /*) DEVICE="$2" ;;
+        *=*) DEVICES+=("$2") ;;
+        *) die "--device : chemin /dev/… ou identité=chemin attendu" ;;
+      esac
+      shift ;;
+    --rtcm-ready) RTCM_READY="${2:?}"; shift ;;
+    --listen) LISTEN="${2:?}"; shift ;;
+    --yes|-y) YES=1 ;;
+    --force) FORCE=1 ;;
+    --sans-pare-feu) NO_FW=1 ;;
+    --replace-rtkbase) ACTION=replace ;;
+    --rollback) ACTION=rollback ;;
+    --uninstall) ACTION=uninstall ;;
+    --purge) PURGE=1 ;;
+    -h|--help) sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "option inconnue : $1 (--help)" ;;
+  esac
+  shift
+done
+# Réponses lues au clavier, même quand le script arrive par « curl … | sudo bash ».
+TTY="${STATION_INSTALL_TTY:-/dev/tty}"
+
+confirm() {
+  [ "$YES" = 1 ] && return 0
+  printf '%s [o/N] ' "$1"
+  read -r r <"$TTY" || return 1
+  case "$r" in o|O|oui|OUI|y|Y|yes) return 0 ;; *) return 1 ;; esac
+}
+
+# Édition : celle de --edition ; sinon celle déjà installée (réinstallation, mise à jour) ; sinon
+# la question, Station par défaut (Entrée, --yes, ou pas de clavier).
+choose_edition() {
+  [ -n "$EDITION" ] && return 0
+  if [ -f "$UNIT" ] && grep -q 'rtkc-station-master' "$UNIT"; then
+    EDITION=master; say "édition déjà installée gardée : Master (--edition station pour changer)"; return 0
+  elif [ -f "$UNIT" ]; then
+    EDITION=station; say "édition déjà installée gardée : Station (--edition master pour changer)"; return 0
+  fi
+  if [ "$YES" = 1 ]; then EDITION=station; return 0; fi
+  cat <<'MENU'
+
+Quelle édition installer ?
+  1) Station de RTK Community (recommandée) — un récepteur ou plusieurs, jusqu'à 3 casters chacun
+     (Centipède, Hub de RTK Community…), page simple. Même précision que Master.
+  2) Station de RTK Community Master — pour atelier : récepteur de secours, serveur TCP local,
+     enregistrement en fichiers, console technique ; demande un Pi 4/5 avec SSD.
+  Dans le doute : 1. On passe de l'une à l'autre plus tard sans rien perdre
+  (sudo bash install.sh --edition master).
+
+MENU
+  local r="" n=0
+  # Clavier ouvert une fois (fd 3) ; sans clavier (service, CI) : Station.
+  if ! { exec 3<"$TTY"; } 2>/dev/null; then
+    EDITION=station; say "pas de clavier : édition Station (--edition master pour l'autre)"; return 0
+  fi
+  while :; do
+    printf 'Votre choix [1] : '
+    if ! read -r r <&3; then r=1; echo; fi
+    case "${r:-1}" in
+      1|station|Station) EDITION=station; break ;;
+      2|master|Master) EDITION=master; break ;;
+    esac
+    n=$((n + 1))
+    if [ "$n" -ge 5 ]; then EDITION=station; echo "  édition Station"; break; fi
+    echo "  1 ou 2"
+  done
+  exec 3<&-
+  say "édition choisie : $([ "$EDITION" = master ] && echo "Station de RTK Community Master" || echo "Station de RTK Community")"
+}
+
+[ "$(id -u)" -eq 0 ] || die "à lancer avec sudo"
+case "$ACTION" in
+  install|replace) choose_edition ;;
+  *) EDITION="${EDITION:-station}" ;;
+esac
+case "$EDITION" in
+  station) BIN=rtkc-station ;;
+  master) BIN=rtkc-station-master ;;
+  *) die "--edition station ou master" ;;
+esac
+if ! command -v systemctl >/dev/null || [ ! -d /run/systemd/system ]; then
+  die "systemd requis (sinon : image Docker, deploy/station/conteneur/)"
+fi
+
+# Root must never operate through service-controlled ancestors. Fixed parent paths
+# are root-owned and non-writable by group/others; the service cannot replace entries.
+trusted_parent() {
+  local p="$1" mode
+  while :; do
+    [ ! -L "$p" ] && [ -d "$p" ] || die "parent non ordinaire : $p"
+    [ "$(stat -c %u -- "$p")" = 0 ] || die "parent non détenu par root : $p"
+    mode=$(stat -c %a -- "$p")
+    (( (8#$mode & 0022) == 0 )) || die "parent modifiable hors root : $p"
+    [ "$p" = / ] && break
+    p=$(dirname -- "$p")
+  done
+}
+trusted_parent /etc
+trusted_parent /var/lib
+for directory in "$ETC" "$VAR" "$STATE_DIR"; do
+  [ ! -L "$directory" ] || die "dossier lié refusé : $directory"
+  [ ! -e "$directory" ] || [ -d "$directory" ] || die "dossier non ordinaire : $directory"
+done
+if [ -d "$STATE_DIR" ]; then
+  trusted_parent "$STATE_DIR"
+fi
+install -d -m 0700 -o root -g root "$STATE_DIR"
+if [ -e "$STATE" ] || [ -L "$STATE" ]; then
+  [ ! -L "$STATE" ] && [ -f "$STATE" ] && [ "$(stat -c %h -- "$STATE")" = 1 ] \
+    && [ "$(stat -c %u -- "$STATE")" = 0 ] || die "relevé de services non sûr"
+fi
+
+# --- Retour à RTKBase -------------------------------------------------------------------------
+rollback() {
+  say "Retour à RTKBase"
+  systemctl disable --now rtkc-station 2>/dev/null || true
+  if [ -s "$STATE" ]; then
+    while read -r u; do
+      [ -n "$u" ] || continue
+      case " $RTKBASE_UNITS " in *" $u "*) ;; *) die "service inconnu dans le relevé" ;; esac
+      if systemctl enable --now "$u" 2>/dev/null; then echo "  $u relancé"; else warn "$u : relance impossible"; fi
+    done < "$STATE"
+  else
+    warn "aucun relevé des services RTKBase ($STATE) : les relancer à la main"
+  fi
+}
+if [ "$ACTION" = rollback ]; then rollback; exit 0; fi
+
+if [ "$ACTION" = uninstall ]; then
+  say "Désinstallation de Station de RTK Community"
+  systemctl disable --now rtkc-station 2>/dev/null || true
+  systemctl disable --now rtkc-station-power.path 2>/dev/null || true
+  systemctl disable --now rtkc-station-os.path 2>/dev/null || true
+  rm -f "$UNIT" /usr/local/bin/rtkc-station /usr/local/bin/rtkc-station-master /usr/local/libexec/rtkc/station-launcher.sh
+  rm -f /etc/systemd/system/rtkc-station-power.path /etc/systemd/system/rtkc-station-power.service /usr/local/libexec/rtkc/station-power.sh
+  rm -f /etc/systemd/system/rtkc-station-os.path /etc/systemd/system/rtkc-station-os.service /usr/local/libexec/rtkc/station-os.sh
+  rm -f /usr/local/libexec/rtkc/station-request.py
+  systemctl daemon-reload
+  if [ "$PURGE" = 1 ]; then
+    confirm "Effacer aussi $ETC (configuration, mots de passe) et $VAR ?" && rm -rf "$ETC" "$VAR" /var/lib/rtkc-station-os
+  else
+    echo "  configuration gardée dans $ETC (--purge pour l'effacer)"
+  fi
+  [ -s "$STATE" ] && warn "RTKBase avait été remplacé : sudo bash $0 --rollback pour le relancer"
+  exit 0
+fi
+
+command -v python3 >/dev/null || die "Python 3 requis pour lire les demandes système de Station"
+
+# --- 1. Vérifications -------------------------------------------------------------------------
+case "$(uname -m)" in
+  aarch64|arm64) TARGET=aarch64-unknown-linux-musl ;;
+  armv7l|armv7*|armhf) TARGET=armv7-unknown-linux-musleabihf ;;
+  x86_64|amd64) TARGET=x86_64-unknown-linux-musl ;;
+  *) die "architecture $(uname -m) non prévue (aarch64, armv7, x86_64) : --from-source" ;;
+esac
+# shellcheck source=/dev/null
+. /etc/os-release 2>/dev/null || true
+say "Système : ${PRETTY_NAME:-Linux}, $(uname -m) ; édition $EDITION"
+if command -v timedatectl >/dev/null; then
+  [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ] \
+    || warn "heure non synchronisée (NTP) : la latence des flux et les éphémérides en dépendent"
+fi
+
+# --- 2. Binaire -------------------------------------------------------------------------------
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+fetch() { curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$2" "$1"; }
+if [ -n "$BINARY" ]; then
+  [ -x "$BINARY" ] || die "$BINARY introuvable ou non exécutable"
+  cp "$BINARY" "$TMP/$BIN"
+elif [ "$FROM_SOURCE" = 1 ]; then
+  say "Construction depuis les sources"
+  command -v git >/dev/null || die "git requis pour --from-source"
+  if ! command -v cargo >/dev/null; then
+    confirm "Rust absent : l'installer avec rustup (https://rustup.rs) ?" || die "Rust requis"
+    curl -fsSL --proto '=https' --tlsv1.2 https://sh.rustup.rs | sh -s -- -y --profile minimal
+    # shellcheck source=/dev/null
+    . "$HOME/.cargo/env"
+  fi
+  git clone -q --depth 1 "$SRC_URL" "$TMP/src"
+  (cd "$TMP/src" && cargo build --release --locked -p rtkc-station --bin "$BIN")
+  cp "$TMP/src/target/release/$BIN" "$TMP/$BIN"
+else
+  command -v curl >/dev/null || die "curl requis (ou --binary / --from-source)"
+  if [ -z "$VERSION" ]; then
+    # Dernière version publiée : la redirection de « latest » porte le nom de l'étiquette.
+    tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO_URL/latest" | sed -n 's#.*/tag/station-v##p')"
+    VERSION="${tag:-}"
+    [ -n "$VERSION" ] || die "dernière version introuvable sur $REPO_URL : --version, --binary ou --from-source"
+  fi
+  base="$REPO_URL/download/station-v$VERSION"
+  pkg="rtkc-station-$VERSION-$TARGET.tar.gz"
+  say "Téléchargement de $pkg"
+  fetch "$base/$pkg" "$TMP/$pkg" || die "téléchargement impossible : $base/$pkg"
+  fetch "$base/SHA256SUMS" "$TMP/SHA256SUMS" || die "SHA256SUMS introuvable"
+  (cd "$TMP" && grep " $pkg\$" SHA256SUMS | sha256sum -c --quiet -) || die "empreinte SHA-256 fausse : fichier refusé"
+  tar -xzf "$TMP/$pkg" -C "$TMP"
+  cp "$TMP/rtkc-station-$VERSION-$TARGET/$BIN" "$TMP/$BIN"
+fi
+"$TMP/$BIN" --version >/dev/null || die "le binaire ne démarre pas sur cette machine"
+say "$("$TMP/$BIN" --version)"
+
+# --- 3. Compte, dossiers, binaire ---------------------------------------------------------------
+if ! id rtkc >/dev/null 2>&1; then
+  useradd --system --home-dir "$VAR" --no-create-home --shell /usr/sbin/nologin rtkc
+fi
+getent group dialout >/dev/null && usermod -aG dialout rtkc
+install -d -m 0750 -o rtkc -g rtkc "$ETC" "$VAR"
+# All operations below the service-owned directory run with service privileges.
+runuser -u rtkc -- sh -eu -c '
+  [ ! -L "$1/secrets" ] || exit 1
+  mkdir -p -- "$1/secrets"
+  chmod 0700 -- "$1/secrets"
+' sh "$ETC" || die "dossier des secrets refusé"
+install -m 0755 "$TMP/$BIN" "/usr/local/bin/$BIN"
+
+# --- 4. Reprise de RTKBase ----------------------------------------------------------------------
+find_settings() {
+  for f in /home/*/rtkbase/settings.conf /opt/rtkbase/settings.conf /usr/local/rtkbase/settings.conf /root/rtkbase/settings.conf; do
+    [ -f "$f" ] && { echo "$f"; return 0; }
+  done
+  return 1
+}
+# Chemin stable (/dev/serial/by-id/…) d'un port nommé ttyUSB0, ttyACM0…
+stable_device() {
+  local dev="/dev/${1#/dev/}" l
+  for l in /dev/serial/by-id/*; do
+    [ -e "$l" ] && [ "$(readlink -f "$l")" = "$(readlink -f "$dev")" ] && { echo "$l"; return 0; }
+  done
+  echo "$dev"
+}
+
+if [ "$ACTION" = replace ]; then
+  SETTINGS="$(find_settings)" || die "settings.conf de RTKBase introuvable"
+  say "Reprise de RTKBase : $SETTINGS"
+  enabled=""
+  for s in A B C D E F; do
+    systemctl is-enabled --quiet "str2str_ntrip_$s" 2>/dev/null && enabled="$enabled,ntrip_$(echo "$s" | tr 'A-F' 'a-f')"
+  done
+  systemctl is-enabled --quiet str2str_rtcm_svr 2>/dev/null && enabled="$enabled,rtcm_svr"
+  systemctl is-enabled --quiet str2str_file 2>/dev/null && enabled="$enabled,file"
+  systemctl is-enabled --quiet str2str_local_ntrip_caster 2>/dev/null && enabled="$enabled,local_caster"
+  if [ -z "$DEVICE" ]; then
+    com="$(sed -n "s/^com_port=['\"]\{0,1\}\([^'\"]*\)['\"]\{0,1\}\$/\1/p" "$SETTINGS" | head -1)"
+    [ -n "$com" ] && DEVICE="$(stable_device "$com")"
+  fi
+  args=(--config "$ETC/station.toml" --import-rtkbase "$SETTINGS" --enabled "${enabled#,}")
+  [ -n "$DEVICE" ] && args+=(--device "$DEVICE")
+  for d in ${DEVICES[@]+"${DEVICES[@]}"}; do args+=(--device "$d"); done
+  [ -n "$RTCM_READY" ] && args+=(--rtcm-ready "$RTCM_READY")
+  [ -f "$ETC/station.toml" ] && args+=(--replace)
+  [ "$FORCE" = 1 ] && args+=(--force)
+  # Import only with the service identity: no privileged write into service-owned paths.
+  runuser -u rtkc -- test -r "$SETTINGS" \
+    || die "source illisible par rtkc : fournir une copie privée lisible pour ce compte ; RTKBase reste en service"
+  rc=0; runuser -u rtkc -- "/usr/local/bin/$BIN" "${args[@]}" || rc=$?
+  [ "$rc" = 3 ] && die "le récepteur n'envoie pas encore du RTCM 3 : RTKBase reste en service (voir le message ci-dessus)"
+  [ "$rc" = 0 ] || die "reprise impossible : RTKBase reste en service"
+  runuser -u rtkc -- env STATION_CONFIG="$ETC/station.toml" "/usr/local/bin/$BIN" --check \
+    || die "configuration reprise invalide : RTKBase reste en service"
+  echo
+  confirm "Arrêter RTKBase (services désactivés, rien n'est désinstallé) et démarrer Station de RTK Community ?" \
+    || { warn "RTKBase reste en service ; configuration de la station prête dans $ETC"; exit 0; }
+  : > "$STATE"
+  for u in $RTKBASE_UNITS; do
+    if systemctl is-enabled --quiet "$u" 2>/dev/null || systemctl is-active --quiet "$u" 2>/dev/null; then
+      echo "$u" >> "$STATE"
+      systemctl disable --now "$u" 2>/dev/null || true
+    fi
+  done
+  say "Services RTKBase arrêtés : $(tr '\n' ' ' < "$STATE")"
+fi
+
+# --- 5. Service --------------------------------------------------------------------------------
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || echo .)"
+# Lanceur des mises à jour A/B (contrat 17) : à root, hors de portée du service ; la station ne
+# touche qu'à $VAR/bin (versions téléchargées, liens current/previous, marqueurs).
+LAUNCHER=/usr/local/libexec/rtkc/station-launcher.sh
+mkdir -p "$(dirname "$LAUNCHER")"
+if [ -f "$HERE/station-launcher.sh" ]; then
+  install -m 0755 "$HERE/station-launcher.sh" "$LAUNCHER"
+elif [ ! -x "$LAUNCHER" ]; then
+  curl -fsSL "https://github.com/rtk-community/rtkc-station/raw/main/deploy/station/station-launcher.sh" -o "$LAUNCHER" \
+    && chmod 0755 "$LAUNCHER" || warn "lanceur des mises à jour non installé (hors ligne) : le service lance le binaire directement"
+fi
+if [ -x "$LAUNCHER" ]; then EXEC="$LAUNCHER /usr/local/bin/$BIN"; else EXEC="/usr/local/bin/$BIN"; fi
+if [ -f "$HERE/rtkc-station.service" ]; then
+  sed -e "s/@BIN@/$BIN/" -e "s#^ExecStart=.*#ExecStart=$EXEC#" "$HERE/rtkc-station.service" > "$UNIT"
+else
+  # Script lancé seul (curl) : le service intégré, identique à deploy/station/rtkc-station.service.
+  cat > "$UNIT" <<EOF
+[Unit]
+Description=Station de RTK Community (base GNSS : récepteur → casters NTRIP, Hub de RTK Community)
+After=network-online.target time-sync.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=rtkc
+Group=rtkc
+SupplementaryGroups=dialout systemd-journal
+Environment=STATION_CONFIG=$ETC/station.toml
+Environment=RUST_LOG=info
+Environment=STATION_BASE_DIR=$VAR
+ExecStart=$EXEC
+Restart=always
+RestartSec=5
+WatchdogSec=120
+NotifyAccess=main
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=$ETC $VAR
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+EOF
+fi
+# Redémarrage et extinction de la machine depuis la page (Système) : la station, sans privilège
+# (NoNewPrivileges), dépose une demande dans $VAR/power ; ce service système l'exécute. Le script
+# n'accepte que « reboot » ou « poweroff » et efface la demande avant d'agir.
+# Dossier de demandes écrit par la station : jamais un lien symbolique (chown et chmod, root,
+# suivraient le lien) ; le script root ne fait qu'y lire une demande, sans suivre de lien.
+request_dir() {
+  runuser -u rtkc -- sh -eu -c '
+    umask 027
+    if [ -L "$1" ]; then rm -f -- "$1"; fi
+    mkdir -p -- "$1"
+    rm -f -- "$1/request"
+  ' sh "$1"
+}
+POWER_DIR="$VAR/power"
+mkdir -p /usr/local/libexec/rtkc
+cat > /usr/local/libexec/rtkc/station-request.py <<'EOF2'
+"""Lecture d'une demande système avec les droits de Station."""
+import os
+import stat
+import sys
+
+base, queue, *allowed = sys.argv[1:]
+try:
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parent = os.open(base, flags)
+    directory = os.open(queue, flags, dir_fd=parent)
+    # O_PATH permet de vérifier le type sans ouvrir un tube ou un périphérique.
+    path = os.open("request", os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
+    try:
+        info = os.fstat(path)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+            sys.exit(1)
+        with open(f"/proc/self/fd/{path}", "rb") as request:
+            payload = request.read(max(map(len, allowed)) + 1)
+    finally:
+        current = os.stat("request", dir_fd=directory, follow_symlinks=False)
+        if (current.st_dev, current.st_ino) == (info.st_dev, info.st_ino):
+            os.unlink("request", dir_fd=directory)
+except OSError:
+    sys.exit(1)
+
+for action in allowed:
+    if payload == action.encode("ascii"):
+        print(action)
+        sys.exit(0)
+sys.exit(1)
+EOF2
+chmod 0644 /usr/local/libexec/rtkc/station-request.py
+request_dir "$POWER_DIR"
+cat > /usr/local/libexec/rtkc/station-power.sh <<'EOF2'
+#!/bin/sh
+# Exécute une demande de la page Système de Station de RTK Community (reboot ou poweroff).
+# Le compte rtkc lit et valide les octets avant toute action privilégiée.
+set -eu
+a="$(runuser -u rtkc -- python3 -I /usr/local/libexec/rtkc/station-request.py "$1" power reboot poweroff)" || exit 0
+case "$a" in
+  reboot)   logger -t rtkc-station "redémarrage de la machine demandé depuis la page"; exec systemctl reboot ;;
+  poweroff) logger -t rtkc-station "extinction de la machine demandée depuis la page"; exec systemctl poweroff ;;
+  *)        logger -t rtkc-station "demande inconnue ignorée : $a" ;;
+esac
+EOF2
+chmod 0755 /usr/local/libexec/rtkc/station-power.sh
+cat > /etc/systemd/system/rtkc-station-power.path <<EOF2
+[Unit]
+Description=Station de RTK Community : demandes de redémarrage ou d'extinction de la machine
+[Path]
+PathExists=$POWER_DIR/request
+[Install]
+WantedBy=multi-user.target
+EOF2
+cat > /etc/systemd/system/rtkc-station-power.service <<EOF2
+[Unit]
+Description=Station de RTK Community : redémarrage ou extinction demandé depuis la page
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/rtkc/station-power.sh $VAR
+EOF2
+
+# Mise à jour du système d'exploitation depuis la page (Système) : même principe ; la station
+# dépose « refresh » (apt-get update) ou « upgrade » (update puis upgrade --with-new-pkgs : aucun
+# paquet retiré, configurations locales gardées) dans $VAR/os/request. Le service écrit son état,
+# l'avancement d'apt (APT::Status-Fd, barre de progression de la page) et le journal d'apt dans
+# un dossier à root ($OS_STATUS, lisible par le groupe rtkc), jamais dans le dossier de la
+# station : un lien posé par le compte rtkc ne peut pas détourner une écriture de root
+# (revue du 7/11, C1).
+OS_DIR="$VAR/os"
+OS_STATUS=/var/lib/rtkc-station-os
+request_dir "$OS_DIR"
+runuser -u rtkc -- rm -f -- "$OS_DIR/state" "$OS_DIR/state.tmp" "$OS_DIR/progress" "$OS_DIR/log"
+[ -L "$OS_STATUS" ] && rm -f "$OS_STATUS"
+install -d -o root -g rtkc -m 0750 "$OS_STATUS"
+cat > /usr/local/libexec/rtkc/station-os.sh <<'EOF2'
+#!/bin/bash
+# Exécute une demande de la page Système de Station de RTK Community : refresh ou upgrade (apt).
+# $1 : dossier de données de Station ; $2 : dossier d'état, à root.
+# Le compte rtkc lit et valide les octets avant toute action privilégiée.
+set -u
+D="$2"
+a="$(runuser -u rtkc -- python3 -I /usr/local/libexec/rtkc/station-request.py "$1" os refresh upgrade)" || exit 0
+case "$a" in refresh|upgrade) ;; *) logger -t rtkc-station "demande système inconnue ignorée : $a"; exit 0 ;; esac
+if [ -L "$D" ] || [ ! -d "$D" ] || [ "$(stat -c %u "$D")" != 0 ]; then
+  logger -t rtkc-station "système : dossier d'état $D absent ou pas à root, demande ignorée"; exit 1
+fi
+umask 022
+state() { printf '%s\n' "$*" > "$D/state.tmp" && mv -f "$D/state.tmp" "$D/state"; }
+: > "$D/progress"; : > "$D/log"
+state "running $a $(date +%s)"
+logger -t rtkc-station "système : $a demandé depuis la page"
+export DEBIAN_FRONTEND=noninteractive LANG=C LC_ALL=C
+APT=(apt-get -q -o APT::Status-Fd=3 -o DPkg::Lock::Timeout=600)
+echo "phase:update" >> "$D/progress"
+if ! "${APT[@]}" update 3>>"$D/progress" >>"$D/log" 2>&1; then
+  state "failed $a $(date +%s) update"; logger -t rtkc-station "système : apt-get update en échec"; exit 1
+fi
+if [ "$a" = upgrade ]; then
+  echo "phase:upgrade" >> "$D/progress"
+  if ! "${APT[@]}" -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+       upgrade --with-new-pkgs 3>>"$D/progress" >>"$D/log" 2>&1; then
+    state "failed $a $(date +%s) upgrade"; logger -t rtkc-station "système : apt-get upgrade en échec"; exit 1
+  fi
+fi
+# Redémarrage nécessaire : drapeau Debian, ou noyau plus récent de la même variante.
+rb=0
+[ -f /run/reboot-required ] && rb=1
+cur="$(uname -r)"; fl="${cur##*-}"
+new="$(ls /lib/modules 2>/dev/null | grep -- "-$fl\$" | sort -V | tail -n 1)"
+[ -n "$new" ] && [ "$new" != "$cur" ] && [ "$(printf '%s\n%s\n' "$cur" "$new" | sort -V | tail -n 1)" = "$new" ] && rb=1
+state "done $a $(date +%s) reboot=$rb"
+logger -t rtkc-station "système : $a terminé (redémarrage nécessaire : $rb)"
+EOF2
+chmod 0755 /usr/local/libexec/rtkc/station-os.sh
+cat > /etc/systemd/system/rtkc-station-os.path <<EOF2
+[Unit]
+Description=Station de RTK Community : demandes de mise à jour du système d'exploitation
+[Path]
+PathExists=$OS_DIR/request
+[Install]
+WantedBy=multi-user.target
+EOF2
+cat > /etc/systemd/system/rtkc-station-os.service <<EOF2
+[Unit]
+Description=Station de RTK Community : mise à jour du système demandée depuis la page
+After=network-online.target
+[Service]
+Type=oneshot
+TimeoutStartSec=3h
+ExecStart=/usr/local/libexec/rtkc/station-os.sh $VAR $OS_STATUS
+EOF2
+
+# Adresse de l'interface (assistant au premier démarrage, puis [api] de station.toml).
+mkdir -p "$UNIT.d"
+printf '[Service]\nEnvironment=STATION_LISTEN=%s\n' "$LISTEN" > "$UNIT.d/listen.conf"
+systemctl daemon-reload
+systemctl enable --now rtkc-station-power.path 2>/dev/null || warn "redémarrage de la machine depuis la page indisponible (rtkc-station-power.path)"
+systemctl enable --now rtkc-station-os.path 2>/dev/null || warn "mise à jour du système depuis la page indisponible (rtkc-station-os.path)"
+systemctl enable --now rtkc-station
+systemctl restart rtkc-station
+
+# --- 5 bis. Pare-feu de la machine (nftables, deploy/pare-feu) ----------------------------------
+# Généré depuis station.toml (interface, sorties locales, SNMP) et régénéré quand il change.
+if [ "${NO_FW:-0}" = 0 ] && [ "$ACTION" != rollback ] && [ "$ACTION" != uninstall ]; then
+  FW_TOOL="$HERE/../pare-feu/rtkc-pare-feu"
+  if [ ! -f "$FW_TOOL" ]; then
+    FW_TOOL="$(mktemp)"
+    fetch "https://github.com/rtk-community/rtkc-hub/raw/main/deploy/pare-feu/rtkc-pare-feu" "$FW_TOOL" || FW_TOOL=""
+  fi
+  if [ -n "$FW_TOOL" ] && command -v python3 >/dev/null 2>&1; then
+    say "Pare-feu de la machine (retour automatique en 2 min sans confirmation)"
+    if [ "${YES:-0}" != 1 ] && [ -r /dev/tty ]; then
+      python3 "$FW_TOOL" --station "$ETC/station.toml" installer < /dev/tty \
+        || warn "pare-feu non posé ; plus tard : sudo rtkc-pare-feu appliquer"
+    else
+      python3 "$FW_TOOL" --station "$ETC/station.toml" installer --sans-appliquer \
+        || warn "outil du pare-feu non installé"
+    fi
+  else
+    warn "pare-feu non posé (python3 ou l'outil manquent)"
+  fi
+fi
+
+# --- 6. Contrôle après démarrage -----------------------------------------------------------------
+port="${LISTEN##*:}"
+if [ "$ACTION" = replace ]; then
+  say "Contrôle : la station doit recevoir le récepteur dans les 60 s"
+  ok=0
+  for _ in $(seq 1 30); do
+    sleep 2
+    if curl -fsS "http://127.0.0.1:$port/api/status" 2>/dev/null | grep -q '"state":"receiving"'; then ok=1; break; fi
+  done
+  if [ "$ok" = 1 ]; then
+    say "Station de RTK Community reçoit le récepteur ; RTKBase reste installé (retour : sudo bash $0 --rollback)"
+  else
+    warn "aucune donnée du récepteur en 60 s : retour automatique à RTKBase"
+    journalctl -u rtkc-station -n 20 --no-pager || true
+    rollback
+    exit 1
+  fi
+fi
+ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+say "Station de RTK Community en service : http://${ip:-<adresse>}:$port"
+if [ ! -f "$ETC/station.toml" ]; then
+  # Code de l'assistant, repris du journal (tiré à chaque démarrage de l'assistant).
+  code=""
+  for _ in $(seq 1 10); do
+    code="$(journalctl -u rtkc-station -n 50 --no-pager 2>/dev/null | grep -oE 'code [A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}' | tail -1 | cut -d' ' -f2)"
+    [ -n "$code" ] && break
+    sleep 1
+  done
+  echo "  premier démarrage : ouvrez cette adresse dans le navigateur de votre ordinateur ou téléphone"
+  if [ -n "$code" ]; then
+    echo "  et saisissez le code de l'assistant : $code"
+  else
+    echo "  (code de l'assistant : journalctl -u rtkc-station | grep code)"
+  fi
+fi
+echo "  journal : journalctl -u rtkc-station -f"

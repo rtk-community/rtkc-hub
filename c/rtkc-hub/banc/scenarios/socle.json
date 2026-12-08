@@ -1,0 +1,215 @@
+{
+ "description": "Comportements du socle : routes inconnues, méthodes, garde du navigateur (Host, Origin), limites, requêtes mal formées.",
+ "routes": [
+  "socle"
+ ],
+ "requetes": [
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/nexiste-pas",
+   "nom": "route inconnue sous /api/v1 (JSON)"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/nexiste-pas",
+   "nom": "route inconnue hors /api/v1"
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/branding",
+   "nom": "méthode non permise sous /api/v1"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/branding",
+   "entetes": {
+    "Host": "evil.example.com"
+   },
+   "nom": "Host étranger refusé"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/branding",
+   "entetes": {
+    "Host": "hub.local:8080"
+   },
+   "nom": "Host en .local"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/branding",
+   "entetes": {
+    "Host": "[::1]:8080"
+   },
+   "nom": "Host IPv6"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/logout",
+   "entetes": {
+    "Origin": "https://evil.example.com"
+   },
+   "nom": "écriture d'une autre origine"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/logout",
+   "entetes": {
+    "Sec-Fetch-Site": "cross-site"
+   },
+   "nom": "écriture cross-site sans Origin"
+  },
+  {
+   "methode": "OPTIONS",
+   "chemin": "/api/v1/rover/bases",
+   "entetes": {
+    "Origin": "https://app.example.com"
+   },
+   "nom": "pré-vol CORS des rovers"
+  },
+  {
+   "brut": "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 999999999\r\n\r\n",
+   "nom": "corps annoncé trop gros"
+  },
+  {
+   "brut": "GET /health HTTP/1.0\r\n\r\n",
+   "nom": "HTTP/1.0 sans Host"
+  },
+  {
+   "brut": "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nBad Header: x\r\n\r\n",
+   "nom": "nom d'en-tête invalide"
+  },
+  {
+   "brut": "GET /health HTTP/9.9\r\nHost: 127.0.0.1\r\n\r\n",
+   "nom": "version inconnue"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/br%61nding",
+   "nom": "segment fixe encodé (%61) : pas décodé pour le routage"
+  },
+  {
+   "brut": "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+   "nom": "Connection: close"
+  },
+  {
+   "brut": "GET /health HTTP/1.0\r\nConnection: keep-alive\r\n\r\n",
+   "nom": "HTTP/1.0 persistante"
+  },
+  {
+   "brut": "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n0\r\n\r\n",
+   "nom": "Transfer-Encoding et Content-Length"
+  },
+  {
+   "brut": "GET http://127.0.0.1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+   "nom": "cible en forme absolue"
+  },
+  {
+   "brut": "OPTIONS * HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+   "nom": "OPTIONS *"
+  },
+  {
+   "brut": "FOO /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+   "nom": "méthode inconnue"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/",
+   "nom": "/api/v1/ seul (404 vide)"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1",
+   "nom": "/api/v1 (404 JSON)"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/health/",
+   "nom": "barre finale"
+  },
+  {
+   "methode": "GET",
+   "chemin": "//health",
+   "nom": "double barre"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/health",
+   "entetes": {
+    "Origin": "https://evil.example.com"
+   },
+   "nom": "405 hors API avec origine refusée (allow sur le 403 ?)"
+  },
+  {
+   "methode": "OPTIONS",
+   "chemin": "/api/v1/branding",
+   "nom": "OPTIONS sans origine (405 JSON + allow)"
+  },
+  {
+   "methode": "OPTIONS",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "route hors du routeur imbriqué : OPTIONS (405 sans corps + allow)"
+  },
+  {
+   "methode": "OPTIONS",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "route hors du routeur imbriqué : pré-contrôle d'une page étrangère (405 sans corps, aucun en-tête CORS)",
+   "entetes": {
+    "Origin": "https://evil.example.com",
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "x-version,content-type"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/ppk",
+   "nom": "route hors du routeur imbriqué : GET /rover/ppk (405 sans corps + allow)"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/receivers/firmwares/upload",
+   "nom": "route hors du routeur imbriqué : GET firmwares/upload (405 sans corps + allow)"
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/rover/ppk/abc",
+   "nom": "voisine du routeur imbriqué : 405 JSON"
+  },
+  {
+   "brut": "PUT /api/v1/branding HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nContent-Type: application/json\r\n\r\n2\r\n{}\r\n0\r\n\r\n",
+   "nom": "corps en morceaux (route non convertie : 501 attendu en C)"
+  },
+  {
+   "brut": "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nX: a\r\n folded\r\n\r\n",
+   "nom": "en-tête replié"
+  },
+  {
+   "brut": "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab",
+   "nom": "deux Content-Length différents"
+  },
+  {
+   "brut": "GET /health HTTP/1.1\nHost: 127.0.0.1\n\n",
+   "nom": "fins de ligne LF seules"
+  },
+  {
+   "brut": "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: gzip\r\n\r\n",
+   "nom": "Transfer-Encoding sans chunked"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/bases",
+   "entetes": {
+    "Origin": "https://app.example.com"
+   },
+   "nom": "CORS sur une route de rover non convertie",
+   "json_masques": [
+    "observed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/bulk",
+   "nom": "segment fixe /bases/bulk (POST seul) préféré à /bases/{mp} : 405"
+  }
+ ]
+}

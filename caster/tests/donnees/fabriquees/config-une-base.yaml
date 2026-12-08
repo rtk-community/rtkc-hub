@@ -1,0 +1,5 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+listen:
+  - ip: 127.0.0.1
+    port: 2194
+sourcetable_file: table-une-base.dat

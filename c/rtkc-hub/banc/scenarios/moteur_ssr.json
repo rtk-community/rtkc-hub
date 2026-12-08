@@ -1,0 +1,1038 @@
+{
+ "description": "Combinaison SSR (api/engine.rs : ssr_status, ssr_update_config, ssr_create_source, ssr_update_source, ssr_delete_source ; ssr.rs, ginan.rs) : états des sources et relevés quotidiens, identifiants présents (mot de passe, variable d'environnement, état du service), configuration (collisions de points de montage avec une base ou entre flux, mountpoint invalide, bornes, orbites de Ginan absentes/null/vides/invalides, caster non rechargé), sources (nom ou mountpoint absents, genre, auth_env, comptes réservés par SSR_RESERVED_ACCOUNTS, nom en double, Ginan en écho des orbites combinées, source inconnue, identifiant mal formé).",
+ "routes": [
+  "GET /api/v1/ssr",
+  "PATCH /api/v1/ssr",
+  "POST /api/v1/ssr/sources",
+  "PATCH /api/v1/ssr/sources/{id}",
+  "DELETE /api/v1/ssr/sources/{id}"
+ ],
+ "env": {
+  "SSR_RESERVED_ACCOUNTS": "BaseGNSS, club@euref-ip.net　 vide@",
+  "SSR_AUTH_CLUB": "club:secret",
+  "SSR_AUTH_LIBRE": "libre:x",
+  "SSR_AUTH_SANS_DEUX_POINTS": "personne",
+  "SSR_HORS_PREFIXE": "ancien:secret"
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, owner_id, ppp_enabled, ref_x, ref_y, ref_z, ref_source, ref_frame, arp_height_m, antenna_real, receiver) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, (SELECT id FROM users WHERE username = 'proprio'), true, 4451234.125, 375432.5, 4538765.25, 'manuel', NULL, 1.5, NULL, '{\"antenna\": \"TRM59800.00     SCIS\"}'),\n ('PARIS2', 'local', 'validation', 'Paris', 'FRA', 48.85, 2.35, NULL, true, NULL, NULL, NULL, NULL, 'ITRF2020', NULL, '  LEIAR20   LEIM  ', NULL),\n ('NICE3', 'local', 'active', 'Nice', 'FRA', 43.7, 7.26, (SELECT id FROM users WHERE username = 'proprio'), false, 1.0, 2.0, 3.0, 'manuel', 'rgf93 v2b', NULL, NULL, '{\"antenna\": \"ADVNULLANTENNA\"}'),\n ('VIEUX', 'local', 'archived', 'Archivée', 'FRA', 44.0, 4.0, NULL, true, NULL, NULL, NULL, NULL, 'n''importe', NULL, NULL, NULL)"
+  },
+  {
+   "sql": "INSERT INTO ssr_sources (id, name, kind, host, port, mountpoint, auth_env, weight, enabled, notes, username, password, failover_group, priority, tls) VALUES\n (1, 'cnes', 'ssr', 'ppp-wizard.example.invalid', 2101, 'SSRA00CNE0', NULL, 1.0, true, 'source principale', 'u1', 'mdp1', 'g1', 1, false),\n (2, 'bkg', 'ssr', NULL, NULL, 'SSRA00BKG0', 'SSR_AUTH_LIBRE', 0.5, true, '', NULL, NULL, NULL, 2, false),\n (3, 'ephem', 'eph', NULL, NULL, 'BCEP00BKG0', 'SSR_ABSENTE', 1.0, false, 'éphémérides', NULL, '', NULL, 1, false),\n (4, 'ginan', 'ssr', NULL, NULL, 'GINAN0', NULL, 0.0, true, '', NULL, NULL, NULL, 1, false),\n (5, 'etat', 'ssr', ' ', NULL, 'X', ' SSR_AUTH_CLUB ', 2.0, true, '', NULL, NULL, NULL, 1, false),\n (42, 'ancienne', 'ssr', NULL, NULL, 'SSRA00ANC0', 'SSR_HORS_PREFIXE', 0.0, false, 'ancienne ligne : variable hors de SSR_AUTH_ (audit P-09)', NULL, NULL, NULL, 1, false)"
+  },
+  {
+   "sql": "SELECT setval('ssr_sources_id_seq', 5)"
+  },
+  {
+   "sql": "INSERT INTO ssr_source_state (source_id, status, detail, updated_at, since, bytes, frames, messages, n_sats, auth_present, active) VALUES\n (2, 'running', NULL, '2026-11-20 10:00:00+00', '2026-11-20 09:00:00+00', 1000, 10, 20, 30, false, true),\n (5, 'down', 'refus', '2026-11-20 10:00:00+00', '2026-11-20 09:00:00+00', 0, 0, 0, NULL, NULL, false),\n (3, 'down', NULL, '2026-11-20 10:00:00+00', '2026-11-20 09:00:00+00', 0, 0, 0, NULL, true, false)"
+  },
+  {
+   "sql": "INSERT INTO ssr_source_daily (source_id, day, samples, ok_samples, rms_sum, rms_max) VALUES\n (1, (now() AT TIME ZONE 'UTC')::date, 10, 7, '{0.5,1.0,1.5,2.0}', '{0.1,0.2,0.3,0.4}'),\n (1, (now() AT TIME ZONE 'UTC')::date - 3, 0, 0, '{0,0,0,0}', '{0,0,0,0}'),\n (1, (now() AT TIME ZONE 'UTC')::date - 20, 5, 5, '{1,1,1,1}', '{1,1,1,1}'),\n (4, (now() AT TIME ZONE 'UTC')::date - 1, 3, 1, '{0.3,0.6,0.9,1.2}', '{0.2,0.4,0.6,0.8}')"
+  },
+  {
+   "sql": "DELETE FROM ssr_state; INSERT INTO ssr_state (id, status, detail, updated_at, since, n_sats) VALUES (1, 'running', NULL, '2026-11-20 10:00:00+00', '2026-11-20 08:00:00+00', 30)"
+  },
+  {
+   "sql": "DELETE FROM ginan_state; INSERT INTO ginan_state (id, status, detail, stations, written_at, updated_at) VALUES (1, 'ok', NULL, '[\"LYON1\"]', '2026-11-20 10:00:00+00', '2026-11-20 10:00:00+00')"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ssr",
+   "nom": "état : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ssr",
+   "nom": "état : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ssr",
+   "nom": "état : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : sortie invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "output_mountpoint": "a/b"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : éphémérides vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "eph_mountpoint": "  "
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : celui d'une base",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ginan_mountpoint": "LYON1"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : base archivée permise, collision de flux",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "output_mountpoint": "VIEUX",
+    "eph_mountpoint": "VIEUX"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : déjà celui d'un flux",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "eph_mountpoint": "GINAN0"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : échange de deux flux",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "eph_mountpoint": "GINAN0",
+    "ginan_mountpoint": "EPH"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : inchangé coupé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "output_mountpoint": " SSRA00RTK0 "
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : orbites invalides",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ginan_orbit_mountpoint": "a b"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : orbites invalides après flux valides",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "output_mountpoint": "NEUF1",
+    "ginan_orbit_mountpoint": "é"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : orbites type",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ginan_orbit_mountpoint": 5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : tout",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "enabled": true,
+    "output_mountpoint": "SSRA00HUB1",
+    "update_interval_s": 0.5,
+    "max_clock_dev_m": 100,
+    "max_orbit_dev_m": 0.001,
+    "min_providers": 40,
+    "phase_bias_from": "  cnes ",
+    "provider_id": -3,
+    "solution_id": 99,
+    "eph_enabled": false,
+    "eph_mountpoint": "EPH2",
+    "ginan_enabled": true,
+    "ginan_mountpoint": "GINAN1",
+    "ginan_orbit_mountpoint": " CLK93 "
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ssr",
+   "nom": "état après configuration",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : orbites null, biais vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ginan_orbit_mountpoint": null,
+    "phase_bias_from": "  ",
+    "provider_id": 70000,
+    "solution_id": -1,
+    "min_providers": 0
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : orbites vides",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ginan_orbit_mountpoint": "",
+    "update_interval_s": 61,
+    "max_clock_dev_m": 0
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : biais null (inchangé)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "phase_bias_from": null,
+    "enabled": null
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : biais octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "phase_bias_from": "a\u0000b",
+    "enabled": false
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : liste",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "[]"
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : entier trop grand",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "provider_id": 2147483648
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "configuration : retour",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "output_mountpoint": "SSRA00RTK0",
+    "ginan_orbit_mountpoint": null
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : sans nom",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "mountpoint": "Y"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : nom blanc",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": " \t",
+    "mountpoint": "Y"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : sans mountpoint",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : genre",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "kind": "SSR"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : genre coupé refusé",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "kind": " eph"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : auth_env",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "auth_env": "user:pass"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : auth_env accent",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "auth_env": "VARé"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : auth_env hors de SSR_AUTH_ (DATABASE_URL, audit P-09)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "auth_env": "DATABASE_URL"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : auth_env hors de SSR_AUTH_, variable présente (audit P-09)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "auth_env": "SSR_HORS_PREFIXE"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : auth_env préfixe seul (audit P-09)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "auth_env": "SSR_AUTH_"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : compte réservé (saisi)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "username": " basegnss ",
+    "host": "a.b"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : compte réservé par hôte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "x",
+    "mountpoint": "Y",
+    "auth_env": " SSR_AUTH_CLUB ",
+    "host": " caster.EUREF-IP.net "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : compte réservé, autre hôte",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "club-igs",
+    "mountpoint": "Y",
+    "auth_env": "SSR_AUTH_CLUB",
+    "host": "products.igs-ip.net",
+    "tls": true,
+    "port": 443,
+    "weight": -2,
+    "priority": 500,
+    "enabled": false,
+    "notes": "n",
+    "username": "  ",
+    "password": "",
+    "failover_group": " g2 "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : réservé, hôte vide (local)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "vide-hote",
+    "mountpoint": "Z",
+    "username": "vide",
+    "host": "  ",
+    "tls": true
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : nom en double",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": " cnes ",
+    "mountpoint": "Y"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : variable sans deux-points",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "sans",
+    "mountpoint": "W",
+    "auth_env": "SSR_AUTH_SANS_DEUX_POINTS",
+    "kind": "eph"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "nul",
+    "mountpoint": "W",
+    "notes": "a\u0000"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : port texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "p",
+    "mountpoint": "W",
+    "port": "2101"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ssr/sources",
+   "nom": "source : minimale",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "min",
+    "mountpoint": " M1 "
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ssr",
+   "nom": "état avec les sources",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/abc",
+   "nom": "modification : identifiant texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/99",
+   "nom": "modification : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/99",
+   "nom": "modification : inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/99",
+   "nom": "modification : genre avant 404",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "kind": "x"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/1",
+   "nom": "modification : auth_env",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "auth_env": " a-b "
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/1",
+   "nom": "modification : vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/2",
+   "nom": "modification : compte réservé via variable",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "auth_env": "SSR_AUTH_CLUB",
+    "host": "euref-ip.net"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/2",
+   "nom": "modification : désactivée, réservé permis",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "auth_env": "SSR_AUTH_CLUB",
+    "host": "euref-ip.net",
+    "enabled": false
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/2",
+   "nom": "modification : réactivation refusée",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "enabled": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/4",
+   "nom": "modification : Ginan en écho (poids > 0)",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "weight": 0.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "combinaison active",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "enabled": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/4",
+   "nom": "modification : Ginan en écho, combinaison active",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "weight": 1
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/1",
+   "nom": "modification : renommée en ginan",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "weight": 2,
+    "name": " ginan "
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/4",
+   "nom": "modification : Ginan poids 0",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "weight": 0,
+    "notes": "observatrice"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr",
+   "nom": "orbites de Ginan ailleurs",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "ginan_orbit_mountpoint": "CLK93"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/4",
+   "nom": "modification : Ginan mêlé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "weight": 1.5
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/1",
+   "nom": "modification : tout",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": " cnes2 ",
+    "kind": "eph",
+    "host": "  ",
+    "port": 2102,
+    "mountpoint": "  ",
+    "auth_env": " SSR_AUTH_LIBRE ",
+    "weight": -1,
+    "enabled": true,
+    "notes": "",
+    "username": " u2 ",
+    "password": "",
+    "failover_group": "",
+    "priority": 0,
+    "tls": true
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/3",
+   "nom": "modification : nom pris",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "name": "bkg"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/3",
+   "nom": "modification : mot de passe",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "password": " p ",
+    "username": "",
+    "host": " h.example.invalid "
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ssr/sources/3",
+   "nom": "modification : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "notes": "\u0000"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ssr",
+   "nom": "état après modifications",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/ssr/sources/2",
+   "nom": "suppression : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/ssr/sources/x",
+   "nom": "suppression : identifiant texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/ssr/sources/2",
+   "nom": "suppression",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/ssr/sources/2",
+   "nom": "suppression : déjà faite",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/ssr/sources/-1",
+   "nom": "suppression : négatif",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ssr",
+   "nom": "état final",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

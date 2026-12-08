@@ -1,0 +1,367 @@
+{
+ "description": "mh-poller : coupure des sources hors tunnel (poll_sessions, WG_ENABLE=1 : /drop une fois, alertes vpn:outside levées et résolues) et sondes VBS (vbs::track_probes : rover de contrôle reconnu par son agent, son mountpoint et sa position à moins de 20 m, gc_haversine_km du port C de gnss-codec).",
+ "routes": [],
+ "env": {
+  "WG_ENABLE": "1",
+  "WG_SUBNET": "10.88.0",
+  "VBS_ENABLE": "1",
+  "VBS_MOUNTPOINT": "VBS"
+ },
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "tables_ignorees": [
+  "rover_sessions",
+  "gga_points",
+  "traffic",
+  "sessions"
+ ],
+ "_tables_ignorees": "rover_sessions, gga_points : suivi des rovers clients non converti ; traffic, sessions : comparés par le scénario collecte (ici, instant de la collecte propre à chaque hub).",
+ "lignes_comparees": {
+  "alerts": "key LIKE 'vpn:%'",
+  "rover_flags": "false"
+ },
+ "tables_comparees": [
+  "vbs_probes"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, vpn_required) VALUES ('VPNB', 'local', 'active', true), ('VPNC', 'local', 'active', true),\n ('VPND', 'local', 'active', true), ('LIBRE', 'local', 'active', false), ('LYON1', 'local', 'active', false);\nINSERT INTO alerts (key, level, source, mountpoint, message) VALUES ('vpn:outside:VPNC', 'warning', 'vpn', 'VPNC', 'ancienne');\nINSERT INTO vbs_probes (name, lat, lon, enabled, vbs_active, served_by) VALUES ('proche-a', 45.0001, 4.0, true, NULL, NULL),\n ('proche-b', 46.0, 5.0, true, true, 'ANCIEN'), ('sans-session', 47.0, 6.0, true, false, 'GARDE'), ('arretee', 45.0, 4.0, false, NULL, NULL)"
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "source",
+      "mountpoint": "VPNB",
+      "ip": "192.0.2.50",
+      "port": 4001,
+      "received_bytes": 10,
+      "sent_bytes": 0,
+      "start": "2026-11-20T01:00:00Z",
+      "user_agent": "NTRIP RTKBase"
+     },
+     "52": {
+      "id": 52,
+      "type": "source",
+      "mountpoint": "VPNC",
+      "ip": "10.88.0.7",
+      "port": 4002,
+      "received_bytes": 10,
+      "sent_bytes": 0,
+      "start": "2026-11-20T01:00:00Z"
+     },
+     "53": {
+      "id": 53,
+      "type": "source",
+      "mountpoint": "LIBRE",
+      "ip": "192.0.2.51",
+      "port": 4003,
+      "received_bytes": 10,
+      "sent_bytes": 0,
+      "start": "2026-11-20T01:00:00Z"
+     },
+     "56": {
+      "id": 56,
+      "type": "source",
+      "mountpoint": "VPND",
+      "ip": "10.88.0.300",
+      "port": 4004,
+      "received_bytes": 1,
+      "sent_bytes": 0,
+      "start": "2026-11-20T01:00:00Z"
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "mountpoint": "VBS",
+      "ip": "127.0.0.1",
+      "port": 5001,
+      "received_bytes": 1,
+      "sent_bytes": 2,
+      "start": "2026-11-20T01:00:00Z",
+      "user_agent": "NTRIP RtkcHub-internal/1.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.0
+      },
+      "vbs": {
+       "active": true
+      }
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "mountpoint": "VBS",
+      "virtual_mountpoint": "LYON1",
+      "ip": "127.0.0.1",
+      "port": 5002,
+      "received_bytes": 1,
+      "sent_bytes": 2,
+      "start": "2026-11-20T01:00:00Z",
+      "user_agent": "NTRIP RtkcHub-internal",
+      "position": {
+       "lat": 46.0001,
+       "lon": 5.0
+      },
+      "vbs": {
+       "active": false
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "mountpoint": "VBS",
+      "ip": "127.0.0.1",
+      "port": 5003,
+      "received_bytes": 1,
+      "sent_bytes": 2,
+      "start": "2026-11-20T01:00:00Z",
+      "user_agent": "NTRIP autre",
+      "position": {
+       "lat": 47.0,
+       "lon": 6.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 8
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "52": {
+      "id": 52,
+      "type": "source",
+      "mountpoint": "VPNC",
+      "ip": "10.88.0.7",
+      "port": 4002,
+      "received_bytes": 10,
+      "sent_bytes": 0,
+      "start": "2026-11-20T01:00:00Z"
+     },
+     "53": {
+      "id": 53,
+      "type": "source",
+      "mountpoint": "LIBRE",
+      "ip": "192.0.2.51",
+      "port": 4003,
+      "received_bytes": 10,
+      "sent_bytes": 0,
+      "start": "2026-11-20T01:00:00Z"
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "mountpoint": "VBS",
+      "ip": "127.0.0.1",
+      "port": 5001,
+      "received_bytes": 1,
+      "sent_bytes": 2,
+      "start": "2026-11-20T01:00:00Z",
+      "user_agent": "NTRIP RtkcHub-internal/1.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.0
+      },
+      "vbs": {
+       "active": true
+      }
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "mountpoint": "VBS",
+      "virtual_mountpoint": "LYON1",
+      "ip": "127.0.0.1",
+      "port": 5002,
+      "received_bytes": 1,
+      "sent_bytes": 2,
+      "start": "2026-11-20T01:00:00Z",
+      "user_agent": "NTRIP RtkcHub-internal",
+      "position": {
+       "lat": 46.0001,
+       "lon": 5.0
+      },
+      "vbs": {
+       "active": false
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "mountpoint": "VBS",
+      "ip": "127.0.0.1",
+      "port": 5003,
+      "received_bytes": 1,
+      "sent_bytes": 2,
+      "start": "2026-11-20T01:00:00Z",
+      "user_agent": "NTRIP autre",
+      "position": {
+       "lat": 47.0,
+       "lon": 6.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 13
+  },
+  {
+   "sql": "DO $$ BEGIN\n IF (SELECT vbs_active FROM vbs_probes WHERE name = 'proche-a') IS NOT TRUE\n    OR (SELECT vbs_active::text || served_by FROM vbs_probes WHERE name = 'proche-b') IS DISTINCT FROM 'falseLYON1'\n    OR (SELECT vbs_active IS NULL AND served_by = 'GARDE' FROM vbs_probes WHERE name = 'sans-session') IS NOT TRUE\n    OR (SELECT vbs_active FROM vbs_probes WHERE name = 'arretee') IS NOT NULL\n    OR NOT EXISTS (SELECT 1 FROM alerts WHERE key = 'vpn:outside:VPNB' AND resolved_at IS NULL)\n    OR NOT EXISTS (SELECT 1 FROM alerts WHERE key = 'vpn:outside:VPNC' AND resolved_at IS NOT NULL)\n THEN RAISE EXCEPTION 'sondes VBS ou coupure hors tunnel non faites'; END IF; END $$"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=VPNB",
+   "nom": "alerte : source hors tunnel",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id",
+    "opened_at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=VPNC",
+   "nom": "alerte : source revenue dans le tunnel (résolue)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id",
+    "opened_at",
+    "resolved_at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=VPND",
+   "nom": "alerte : adresse hors du sous-réseau (.300)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id",
+    "opened_at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=LIBRE",
+   "nom": "pas d'alerte : base sans tunnel obligatoire",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id",
+    "opened_at"
+   ]
+  }
+ ]
+}

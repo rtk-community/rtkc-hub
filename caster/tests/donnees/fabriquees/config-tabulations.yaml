@@ -1,0 +1,16 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+# Tabulations après « clé: » ; conversion msm7_3.
+listen:
+  - ip:		127.0.0.1
+    port:		2202
+  - ip:		"::1"
+    port:		2202
+log_level:	EDEBUG
+backlog_socket:	65536
+backlog_evbuffer:	8192
+rtcm_filter:
+    - apply:	NEARX
+      pass:	[1005, 1006, 1019]
+      convert:
+        - types:	1077,1127
+          conversion:	msm7_3

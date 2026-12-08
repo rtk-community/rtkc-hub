@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Écarts connus de l'essai de bout en bout (scripts/e2e.sh, mécanisme : scripts/ecarts-connus.sh).
+# Chaque contrôle listé tourne toujours ; s'il se met à passer, l'essai échoue jusqu'au retrait de
+# sa ligne. Colonnes séparées par une tabulation : identifiant, raison.
+etat-vbs-amont	le caster C23 ne montre pas dans /net sa connexion sortante vers le service VBS (caster/docs/contrats/admin-api.md § 5) ; il n'y a pas encore de service VBS+ pour le C23 (travail suivant de la mission 48)

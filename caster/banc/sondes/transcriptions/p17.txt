@@ -1,0 +1,58 @@
+=== nmea x : démarré ; STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== nmea vide : démarré ; STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== nmea -1 : démarré ; STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n STR;NM;m;RTCM;;2;GPS;N;FRA;46;2;-1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== nmea 1x : démarré ; STR;N1X;m;RTCM;;2;GPS;N;FRA;46;2;1x;0;g;none;B;N;0;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== lat 48.85x : démarré ; STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== lat vide : arrêté ; Can't parse sourcetable line or out of memory: STR;LV;m;RTCM;;2;GPS;N;FRA;;2;0;0;g;none;B;N;0; | Can't parse line 2 in sourcetable
+=== lat 1e1 : démarré ; STR;LE;m;RTCM;;2;GPS;N;FRA;1e1;2;1;0;g;none;B;N;0;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== lat nan : démarré ; STR;LN;m;RTCM;;2;GPS;N;FRA;nan;2;1;0;g;none;B;N;0;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== lat virgule : démarré ; STR;LC;m;RTCM;;2;GPS;N;FRA;48,85;2;1;0;g;none;B;N;0;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== solution x : démarré ; STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n STR;SX;m;RTCM;;2;GPS;N;FRA;46;2;1;x;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== bitrate x : démarré ; STR;BX;m;RTCM;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;x;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== carrier x : démarré ; STR;CX;m;RTCM;;x;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== CAS court : démarré ; CAS;x\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== NET court : démarré ; NET;x\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== STR avec CR au milieu : démarré ; STR;CR;m\rx;RTCM;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== STR mountpoint espace : démarré ; STR;A B;m;RTCM;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== STR mountpoint 200 car : démarré ; STR;MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM;m;RTCM;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+=== ENDSOURCETABLE dans le fichier : démarré ; ENDSOURCETABLE\r\n STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+SIGHUP sourcetable invalide : vivant True STR;NEAR;n;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n ENDSOURCETABLE\r\n 
+SIGHUP source.auth invalide : vivant True ancienne source.auth gardée ? (b'ERROR - Bad Password\r\n', 'EOF')
+SIGHUP blocklist invalide : vivant True
+Reloading sourcetable.dat
+Reloading host.auth and source.auth
+Reloading blocklist
+Reloading configuration
+Can't parse sourcetable line or out of memory: STR;COURT
+Can't parse line 2 in sourcetable
+Reloading host.auth and source.auth
+Reloading blocklist
+Reloading configuration
+Can't parse sourcetable line or out of memory: STR;COURT
+Can't parse line 2 in sourcetable
+Reloading host.auth and source.auth
+Invalid line 1 in source.auth (2 field(s), expected 3)
+Can't read or parse source.auth
+Reloading blocklist
+Reloading configuration
+Can't parse sourcetable line or out of memory: STR;COURT
+Can't parse line 2 in sourcetable
+Reloading host.auth and source.auth
+Invalid line 1 in source.auth (2 field(s), expected 3)
+Can't read or parse source.auth
+Reloading blocklist
+Invalid line 1 in blocklist (1 field(s), expected 2)
+Can't read or parse blocklist
+Caught SIGTERM signal; exiting.
+Stopping caster
+fichiers vides : vivant True
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:24:48 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 16\r\n
+Content-Type: gnss/sourcetable\r\n
+Connection: close\r\n
+\r\n
+ENDSOURCETABLE\r\n
+

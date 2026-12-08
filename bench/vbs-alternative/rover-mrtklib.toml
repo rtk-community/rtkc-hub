@@ -1,0 +1,113 @@
+# MRTKLIB Configuration (TOML v1.0.0)
+# Converted from: rtk.conf
+
+[positioning]
+mode = "kinematic"                                                                             # (2:kinematic)
+correction = "none"                                                                            # relative RTK uses rover+base, no SSR correction (explicit)
+frequency = "l1+2"
+solution_type = "forward"
+elevation_mask = 15.0                                                                          # (deg)
+dynamics = false
+satellite_ephemeris = "brdc"
+excluded_sats = []
+# PPC-Dataset (2021-2023) predates the 2026-04 BeiDou PRN reassignment: PRN 1-18 are BDS-2
+bds2_sats = ["C01-C18"]
+systems = ["GPS", "Galileo"]
+
+[positioning.snr_mask]
+rover_enabled = false
+base_enabled = false
+L1 = [10, 10, 10, 10, 30, 30, 30, 30, 30]
+L2 = [10, 10, 10, 10, 30, 30, 30, 30, 30]
+L5 = [10, 10, 10, 10, 30, 30, 30, 30, 30]
+
+[positioning.corrections]
+satellite_antenna = false
+receiver_antenna = false
+phase_windup = "on"      # phase windup
+exclude_eclipse = true   # eclipsing satellite exclusion
+raim_fde = true          # RAIM FDE
+tidal_correction = "off"
+
+[positioning.atmosphere]
+ionosphere = "brdc"
+troposphere = "saas"
+
+[ambiguity_resolution]
+mode = "continuous"
+
+[ambiguity_resolution.thresholds]
+ratio = 3.0
+ratio1 = 0.9999
+elevation_mask = 15.0
+hold_elevation = 0.0
+
+[ambiguity_resolution.counters]
+lock_count = 0
+min_fix = 10
+max_iterations = 99
+out_count = 5
+
+[ambiguity_resolution.partial_ar]
+min_fix_sats = 4 # min sat pairs for valid fix (PAR guard)
+ar_filter = true # exclude newly-locked sats that degrade ratio
+
+[rejection]
+innovation = 30.0 # (m)
+gdop = 30.0
+
+[slip_detection]
+threshold = 0.05 # (m)
+doppler = 1.0    # Doppler slip threshold (cyc/s, 0=off)
+
+[kalman_filter]
+iterations = 1
+
+[antenna.rover]
+position_type = "single"
+type = "*"
+delta_e = 0.0
+delta_n = 0.0
+delta_u = 0.0
+
+[antenna.base]
+position_type = "rinexhead"
+type = "*"
+delta_e = 0.0
+delta_n = 0.0
+delta_u = 0.0
+
+[output]
+format = "xyz"
+header = true
+options = true
+time_system = "gpst"
+time_format = "hms"
+time_decimals = 3
+coordinate_format = "deg"
+field_separator = ""
+height_type = "ellipsoidal"
+geoid_model = "internal"
+static_solution = "all"
+nmea_interval_1 = 0.0
+nmea_interval_2 = 0.0
+solution_status = "off"
+
+[files]
+receiver_atx = ""
+satellite_atx = ""
+station_pos = ""
+geoid = ""
+dcb = ""
+temp_dir = ""
+trace = ""
+
+
+[positioning.relative]
+max_age = 30.0            # (s)
+baseline_length = 0.0
+baseline_sigma = 0.0
+time_interpolation = true
+
+[input.sbas]
+satellite = 0

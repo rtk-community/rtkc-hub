@@ -1,0 +1,1038 @@
+{
+ "description": "Appairage d'une Station (api/pairing.rs, api/pairing_auto.rs, contrat 20) : demande (HTTPS seulement, clé, engagement, récepteurs, noms, position arrondie), interrogation, révélation (aléa, code), acceptation par l'opérateur (code saisi, noms, création de bases, jetons), remise du bloc [hub], confirmation, refus, annulation par la Station, réglage et validation automatique (zone, exclusions, plafonds, nom pris), annulation d'une validation automatique, plafond de demandes par adresse.",
+ "routes": [
+  "POST /api/v1/pairing",
+  "GET /api/v1/pairing",
+  "GET /api/v1/pairing/{id}",
+  "POST /api/v1/pairing/{id}/reveal",
+  "POST /api/v1/pairing/{id}/confirm",
+  "POST /api/v1/pairing/{id}/withdraw",
+  "POST /api/v1/pairing/{id}/accept",
+  "POST /api/v1/pairing/{id}/refuse",
+  "POST /api/v1/pairing/{id}/cancel",
+  "GET /api/v1/pairing/auto",
+  "PUT /api/v1/pairing/auto"
+ ],
+ "tls": true,
+ "json_masques": [
+  "id",
+  "hub_nonce",
+  "expires_at",
+  "reveal_before",
+  "code",
+  "token_id",
+  "source_password",
+  "created_at",
+  "decided_at"
+ ],
+ "colonnes_masquees": {
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  },
+  "pairing_requests": {
+   "id": "aleatoire",
+   "hub_nonce": "aleatoire",
+   "code": "aleatoire",
+   "token": "aleatoire",
+   "token_id": "aleatoire"
+  },
+  "bases": {
+   "source_password": "aleatoire"
+  }
+ },
+ "masques_regex": {
+  "pairing_requests": {
+   "links": [
+    "^(st1\\.[A-Za-z0-9]{12}\\.[A-Za-z0-9]{32}|[A-Za-z0-9]{12})$",
+    "<aleatoire>"
+   ]
+  },
+  "alerts": {
+   "key": [
+    "^(pairing(?:-auto)?):pr1\\.[A-Za-z0-9]{12}$",
+    "\\1:<id>"
+   ]
+  }
+ },
+ "cles_json_masquees": {
+  "moderation_log": {
+   "details": [
+    "token_id",
+    "id"
+   ]
+  },
+  "alerts": {
+   "data": [
+    "id"
+   ]
+  },
+  "station_events": {
+   "data": [
+    "alert"
+   ]
+  }
+ },
+ "lignes_comparees": {
+  "alerts": "key LIKE 'pairing%'"
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lect",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lect",
+   "statut": 200,
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, source_user, source_password) VALUES ('EXIST1', 'local', 'active', 'Existante', 'FRA', '', 'EXIST1', 'motdepasse-fixe'), ('PROX1', 'proxy', 'active', 'Proxy', 'FRA', '', NULL, NULL);"
+  },
+  {
+   "cle_ed25519": {
+    "fichier": "updates/signing.key",
+    "forme": "ring"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "HTTP : 403",
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "clé illisible",
+   "json": {
+    "station_pub": "ed25519:AAAA",
+    "commit": "x"
+   },
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "engagement illisible",
+   "json": {
+    "station_pub": "${CLE_PUB:K1}",
+    "commit": "zz"
+   },
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "engagement absent",
+   "json": {
+    "station_pub": "${CLE_PUB:K1}"
+   },
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "sans Content-Type",
+   "corps": "{}",
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "récepteurs pas une liste",
+   "json": {
+    "station_pub": "${CLE_PUB:K1}",
+    "commit": "${ALEA_SHA:N1:16}",
+    "receivers": "x"
+   },
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "récepteurs mal formés",
+   "entetes": {
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"station_pub\": \"x\", \"commit\": \"y\", \"receivers\": [1, {\"a\": [}]}",
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "pipelines en trop",
+   "json": {
+    "station_pub": "${CLE_PUB:K1}",
+    "commit": "${ALEA_SHA:N1:16}",
+    "mountpoints": [
+     "A1"
+    ],
+    "pipelines": [
+     "p1",
+     "p2"
+    ]
+   },
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "pipeline invalide",
+   "json": {
+    "station_pub": "${CLE_PUB:K1}",
+    "commit": "${ALEA_SHA:N1:16}",
+    "mountpoints": [
+     "A1"
+    ],
+    "pipelines": [
+     "p 1"
+    ]
+   },
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "demande 1",
+   "json": {
+    "station_pub": "${CLE_PUB:K1}",
+    "commit": " ${ALEA_SHA:N1:16} ",
+    "name": "  Station\u0007 de Lussas ",
+    "edition": "station-édition-très-longue",
+    "version": "1.2",
+    "mountpoints": [
+     "NOUVELLE",
+     "pas valable !",
+     "B2",
+     " B3\t"
+    ],
+    "pipelines": [
+     "um980",
+     "f9p",
+     "x.y"
+    ],
+    "lat": 44.6149,
+    "lon": 4.4751,
+    "receivers": [
+     "UM980",
+     {
+      "model": "F9P"
+     },
+     {
+      "id": "x"
+     },
+     5,
+     "",
+     null,
+     "\u0001"
+    ]
+   },
+   "tls": true,
+   "capturer": {
+    "pr1": "/id"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/${pr1}",
+   "nom": "interrogation avant révélation",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "json_masques": [
+    "expires_at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/${pr1}",
+   "nom": "interrogation : autre clé",
+   "tls": true,
+   "signer": {
+    "cle": "K9"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/pr1.inconnue",
+   "nom": "interrogation : inconnue",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/reveal",
+   "nom": "révélation : aléa faux",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "corps": "{\"station_nonce\": \"${ALEA_B64:N9:16}\"}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/reveal",
+   "nom": "révélation : corps illisible",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/reveal",
+   "nom": "révélation : aléa pas en base64",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "corps": "{\"station_nonce\": \"%%\"}"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing",
+   "nom": "liste (rien de révélé)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/reveal",
+   "nom": "révélation",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "corps": "{\"station_nonce\": \"${ALEA_B64:N1:16}\"}",
+   "capturer": {
+    "code1": "/code"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/reveal",
+   "nom": "révélation rejouée",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "corps": "{\"station_nonce\": \"${ALEA_B64:N1:16}\"}"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing",
+   "nom": "liste",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing",
+   "nom": "liste : lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "code": "${code1}",
+    "mountpoint": "X"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : sans code",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "mountpoint": "X"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : code faux",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "AAAA-AAAA",
+    "mountpoint": "X"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : sans nom",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "${code1}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : trop de noms",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "${code1}",
+    "mountpoints": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : base inconnue sans création",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "${code1}",
+    "mountpoint": "INCONNUE"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : nom en double",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "${code1}",
+    "mountpoints": [
+     "EXIST1",
+     " EXIST1"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : nom invalide à créer",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "${code1}",
+    "mountpoint": "pas valable",
+    "create": true
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation : portée inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "${code1}",
+    "mountpoint": "EXIST1",
+    "scopes": [
+     "x"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/pr1.inconnue/accept",
+   "nom": "acceptation : inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": " ${code1} ",
+    "mountpoints": [
+     "EXIST1",
+     "NOUVELLE2"
+    ],
+    "create": true
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/accept",
+   "nom": "acceptation rejouée : 409",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "code": "${code1}",
+    "mountpoint": "EXIST1"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/${pr1}",
+   "nom": "interrogation : bloc [hub]",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/withdraw",
+   "nom": "annulation après acceptation",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "corps": ""
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/confirm",
+   "nom": "confirmation",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "corps": "{}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr1}/confirm",
+   "nom": "confirmation rejouée",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   },
+   "corps": "{}"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/${pr1}",
+   "nom": "interrogation après confirmation",
+   "tls": true,
+   "signer": {
+    "cle": "K1"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "demande 2",
+   "json": {
+    "station_pub": "${CLE_PUB:K2}",
+    "commit": "${ALEA_SHA:N2:16}"
+   },
+   "tls": true,
+   "capturer": {
+    "pr2": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr2}/confirm",
+   "nom": "confirmation non acceptée",
+   "tls": true,
+   "signer": {
+    "cle": "K2"
+   },
+   "corps": "{}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr2}/reveal",
+   "nom": "révélation 2",
+   "tls": true,
+   "signer": {
+    "cle": "K2"
+   },
+   "corps": "{\"station_nonce\": \"${ALEA_B64:N2:16}\"}",
+   "capturer": {
+    "code2": "/code"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr2}/refuse",
+   "nom": "refus : corps illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "corps": "x"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr2}/refuse",
+   "nom": "refus",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "reason": "  base\ninconnue  éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr2}/refuse",
+   "nom": "refus rejoué : 404",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/${pr2}",
+   "nom": "interrogation : refusée",
+   "tls": true,
+   "signer": {
+    "cle": "K2"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr2}/withdraw",
+   "nom": "annulation d'une refusée",
+   "tls": true,
+   "signer": {
+    "cle": "K2"
+   },
+   "corps": ""
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "demande 3",
+   "json": {
+    "station_pub": "${CLE_PUB:K3}",
+    "commit": "${ALEA_SHA:N3:16}",
+    "lat": 95,
+    "lon": 1
+   },
+   "tls": true,
+   "capturer": {
+    "pr3": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr3}/withdraw",
+   "nom": "annulation",
+   "tls": true,
+   "signer": {
+    "cle": "K3"
+   },
+   "corps": ""
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr3}/withdraw",
+   "nom": "annulation rejouée",
+   "tls": true,
+   "signer": {
+    "cle": "K3"
+   },
+   "corps": ""
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr3}/reveal",
+   "nom": "révélation après annulation",
+   "tls": true,
+   "signer": {
+    "cle": "K3"
+   },
+   "corps": "{\"station_nonce\": \"${ALEA_B64:N3:16}\"}"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage (défaut)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage : opérateur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "enabled": true
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage : plafond 0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "max_per_day": 0
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage : adresse 11",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "max_per_ip_per_day": 11
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage : zone hors bornes",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "zone": {
+     "lat": 95,
+     "lon": 0,
+     "radius_km": 10
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage : zone incomplète",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "zone": {
+     "lat": 45
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage : exclusions null",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "exclusions": null
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage : exclusion trop longue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "exclusions": [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ]
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage : réel",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "max_per_day": 2.0
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "enabled": true,
+    "max_per_day": 5,
+    "max_per_ip_per_day": 2,
+    "zone": {
+     "lat": 44.9,
+     "lon": 4,
+     "radius_km": 100
+    },
+    "exclusions": [
+     "  ",
+     " 198.51.100. ",
+     "ESSAI"
+    ],
+    "inconnu": 1
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/auto",
+   "nom": "réglage lu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "demande 4",
+   "json": {
+    "station_pub": "${CLE_PUB:K4}",
+    "commit": "${ALEA_SHA:N4:16}",
+    "name": "Lussas",
+    "mountpoints": [
+     "AUTO1",
+     "AUTO2"
+    ],
+    "pipelines": [
+     "a",
+     "b"
+    ],
+    "lat": 44.61,
+    "lon": 4.47
+   },
+   "tls": true,
+   "capturer": {
+    "pr4": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr4}/reveal",
+   "nom": "révélation 4 : validée",
+   "tls": true,
+   "signer": {
+    "cle": "K4"
+   },
+   "corps": "{\"station_nonce\": \"${ALEA_B64:N4:16}\"}"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing/${pr4}",
+   "nom": "interrogation 4",
+   "tls": true,
+   "signer": {
+    "cle": "K4"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr2}/cancel",
+   "nom": "annulation auto : pas automatique",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr4}/cancel",
+   "nom": "annulation auto : corps illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "corps": "{\"reason\": 5}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr4}/cancel",
+   "nom": "annulation auto",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "reason": "\u0001 doublon "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr4}/cancel",
+   "nom": "annulation auto rejouée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/pr1.inconnue/cancel",
+   "nom": "annulation auto : inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "demande 5",
+   "json": {
+    "station_pub": "${CLE_PUB:K5}",
+    "commit": "${ALEA_SHA:N5:16}",
+    "name": "Station d'ESSAI",
+    "mountpoints": [
+     "EXIST1"
+    ],
+    "lat": 48.85,
+    "lon": 2.35
+   },
+   "tls": true,
+   "capturer": {
+    "pr5": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr5}/reveal",
+   "nom": "révélation 5 : en attente",
+   "tls": true,
+   "signer": {
+    "cle": "K5"
+   },
+   "corps": "{\"station_nonce\": \"${ALEA_B64:N5:16}\"}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "demande 6",
+   "json": {
+    "station_pub": "${CLE_PUB:K6}",
+    "commit": "${ALEA_SHA:N6:16}"
+   },
+   "tls": true,
+   "capturer": {
+    "pr6": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing/${pr6}/reveal",
+   "nom": "révélation 6 : sans nom",
+   "tls": true,
+   "signer": {
+    "cle": "K6"
+   },
+   "corps": "{\"station_nonce\": \"${ALEA_B64:N6:16}\"}"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "demande 7",
+   "json": {
+    "station_pub": "${CLE_PUB:K7}",
+    "commit": "${ALEA_SHA:N7:16}"
+   },
+   "tls": true
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/pairing",
+   "nom": "demande 8 : trop de demandes par adresse",
+   "json": {
+    "station_pub": "${CLE_PUB:K8}",
+    "commit": "${ALEA_SHA:N8:16}"
+   },
+   "tls": true
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/pairing",
+   "nom": "liste finale",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  }
+ ]
+}

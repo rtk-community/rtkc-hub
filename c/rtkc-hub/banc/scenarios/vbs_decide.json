@@ -1,0 +1,640 @@
+{
+ "description": "VBS côté hub, lot C (api/vbs.rs : decide ; vbs.rs : decide, parse_decide) : requête (champs obligatoires, f64 de Rust, plage), droits, appel de vbsd (faux vbsd du banc : script qui rend une sortie au format lu par le hub) et chacune de ses erreurs (code de sortie et dernière ligne d'erreur, signal, 20 s dépassées, sortie blanche ou vide, non exécutable, absent, dossier), lecture de la sortie (UTF-8 invalide, règles, grappe, géométrie, bases et rôles, nombres extrêmes, CRLF et blancs Unicode).",
+ "routes": [
+  "GET /api/v1/vbs/decide",
+  "GET /api/v1/vbs",
+  "POST /api/v1/vbs/coverage/refresh"
+ ],
+ "env": {
+  "VBS_MOUNTPOINT": "VBS",
+  "VBSD_BIN": "{racine}/vbsd",
+  "VBS_TILES": "hex:10"
+ },
+ "_env": "VBS coupé (pas de boucle de couverture ni de fichiers réécrits) : seuls les appels des requêtes passent par vbsd, son journal est comparé.",
+ "fichiers_avant": {
+  "vbsd": {
+   "texte": "#!/bin/sh\n# Faux vbsd du banc (lot C) : rend, pour « --decide LAT LON », une décision au format que lit\n# vbs::parse_decide du hub Rust (seul modèle : la lecture du hub, jamais le code de vbsd).\n# Journalise chaque appel dans « appels » (sans les chemins, propres à chaque hub).\nd=${0%/*}\nlat=; lon=; tiles=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --decide) lat=$2; lon=$3; shift 3 ;;\n    --tiles) tiles=$2; shift 2 ;;\n    --cache|--coords) [ -f \"$2\" ] || echo \"fichier absent\" >&2; shift 2 ;;\n    *) shift ;;\n  esac\ndone\necho \"decide $lat $lon $tiles\" >> \"$d/appels\"\nif [ -f \"$d/panne\" ]; then echo \"panne demandée\" >&2; exit 4; fi\ncase \"$lat\" in\n  -10.*) echo \"première ligne\" >&2; echo \"panne simulée de vbsd\" >&2; exit 3 ;;\n  -11.*) kill -9 $$ ;;\n  -12.*) exec sleep 30 ;;\n  -13.*) printf 'tile T\\377X staid 7 centre 1 2 h 3\\n  M1 F1 R\\342\\202 master\\nR5 SERVE: \\300ok\\n'; exit 0 ;;\n  -14.*) printf '  \\n\\t\\n'; exit 0 ;;\n  -15.*) cat \"$d/sortie\"; exit 0 ;;\nesac\nn=$(awk -v a=\"$lat\" -v b=\"$lon\" 'BEGIN { printf \"%d\", int(a * 20) * 1000 + int(b * 20) }')\nt=$(awk -v a=\"$lat\" -v b=\"$lon\" 'BEGIN { printf \"H%dC%d\", int(a * 20), int(b * 20) }')\necho \"tile $t staid $n centre $lat $lon h 250 m\"\nif [ $((n % 3)) -eq 0 ]; then\n  echo \"  AAAA     ETRF2000   UNICORE UM980            master\"\n  echo \"  BBBB     ETRF2000   SEPT MOSAIC-X5           backup (2 + 1)\"\n  echo \"  CCCC     ITRF2014   TRIMBLE NETR9            GATED: too far (40 km)\"\n  echo \"cluster: master AAAA, 2 auxiliaries, longest baseline 41.2 km, inside hull\"\n  echo \"recipe: um980-l1l2\"\n  echo \"geometry: extrapolation 1.2 km, leverage 0.31, master 24.0 km\"\n  echo \"R2 SERVE: homogeneous UM980 cluster (nearest base 24.0 km)\"\nelif [ $((n % 3)) -eq 1 ]; then\n  echo \"  BBBB     ETRF2000   SEPT MOSAIC-X5           master\"\n  echo \"  AAAA     ETRF2000   UNICORE UM980            aux\"\n  echo \"cluster: master BBBB, 1 auxiliaries, longest baseline 12.5 km, outside hull\"\n  echo \"R3 SERVE: mixed cluster (nearest base 12.5 km)\"\nelse\n  echo \"R1 404: no bases in range\"\nfi\n",
+   "mode": "755"
+  },
+  "vbs/base_cache.json": "{}\n",
+  "vbs/coordinates.json": "{}\n"
+ },
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "json_masques": [
+  "dir",
+  "modified",
+  "computed_at"
+ ],
+ "_json_masques": "dir : VBS_CONFIG_DIR propre à chaque hub ; modified : date d'écriture des fichiers ; computed_at : couverture.",
+ "masques_texte": [
+  [
+   "vbsd absent : [^\"]*",
+   "vbsd absent : <chemin du hub>"
+  ]
+ ],
+ "_masques_texte": "le message « vbsd absent » contient VBSD_BIN, dans le dossier propre à chaque hub.",
+ "fichiers_compares": [
+  "appels"
+ ],
+ "attente_s": 12,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jp": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jl": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur"
+   },
+   "capturer": {
+    "jo": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lon=4",
+   "nom": "decide sans jeton",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45",
+   "nom": "decide : lon manquant",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lon=4",
+   "nom": "decide : lat manquant",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide",
+   "nom": "decide : rien",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=abc&lon=4",
+   "nom": "decide : lat illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lon=",
+   "nom": "decide : lon vide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lat=46&lon=4",
+   "nom": "decide : lat en double",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lon=4",
+   "nom": "decide : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jp}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=abc",
+   "nom": "decide : propriétaire, requête illisible d'abord",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jp}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=91&lon=4",
+   "nom": "decide : latitude hors plage",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lon=-180.5",
+   "nom": "decide : longitude hors plage",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=NaN&lon=4",
+   "nom": "decide : NaN",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=inf&lon=4",
+   "nom": "decide : infini",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=90&lon=-180",
+   "nom": "decide : bornes comprises",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jl}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45.1234565&lon=4.0000005",
+   "nom": "decide nominal (arrondi à 6 décimales)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-0.0&lon=0.05",
+   "nom": "decide : zéro négatif",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-10&lon=1",
+   "nom": "decide : vbsd sort en erreur (code 3, stderr)",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-11&lon=1",
+   "nom": "decide : vbsd tué par un signal",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-12&lon=1",
+   "nom": "decide : vbsd ne répond pas (20 s)",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "delai": 40
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-13&lon=1",
+   "nom": "decide : sortie en UTF-8 invalide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-14&lon=1",
+   "nom": "decide : sortie blanche",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "tile H0123C0456 staid 1234 centre 46.01234 3.01234 h 250 m\n  STN      ETRF2000   UNICORE UM980            master\n  AAAA     ETRF2000   SEPT MOSAIC-X5           backup (2 + 1)\n  BBBB     ITRF2014   TRIMBLE NETR9            GATED: too far (40 km) aux\n  CCCC     ETRF2000   U-BLOX ZED-F9P           aux\n  DDDD     ETRF2000   X Y                      unused\n  EEEE     ETRF2000   Z                        usable\n  FFFF     ETRF2000   W                        candidate\n  GGGG     ETRF2000   Vmaster\n   trois espaces : pas une base\n  SEUL\ncluster: master STN, 3 auxiliaries, longest baseline 41.2 km, inside hull\nrecipe: um980-l1l2-mosaic\ngeometry: extrapolation 1.2 km, leverage 0.31, master 24.0 km\nbackup: AAAA BBBB\ntest: ok\nR2 SERVE: homogeneous UM980 cluster (nearest base 24.0 km)\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : nominal complet",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "tile X1\nR1 404: no bases in range\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : 404 sans base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "R3 SERVE: tout près (nearest base 0.0 km)\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : base la plus proche à 0",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "R4 SERVE: a (nearest base 12.5 km)\nR5 404: b\nR6 404: no bases in range (nearest base 3 km)\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : deux règles, distance gardée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "tile H1 centre 1.5 staid\ntile H2 staid +12 h abc centre x 2e3\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : tuile : champs manquants ou illisibles",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "tile H3 staid 99999999999999999999 centre -0 inf h NaN\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : tuile : entiers extrêmes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "tile H4 staid -9223372036854775808 h -inf centre 1e400 -1e-400\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : tuile : staid négatif, h infini",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "  ABCD CD   REC A master\n  ZZ Z\n  Q  R  \n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : base : repère contenu dans le nom",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "cluster: master STN\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : grappe incomplète",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "cluster: master X, deux auxiliaries, longest baseline km, inside hull , extra\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : grappe : champs illisibles",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "cluster: master X, 3 aux, longest baseline 7.25 km,  inside hull  \n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : grappe : coque et blancs",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "geometry: leverage, master 3, extrapolation x, autre 4\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : géométrie partielle",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "tile H9 staid 7 centre 1 2\r\n  M1 F1 REC  aux　\r\nR7 SERVE: crlf (nearest base 5 km)\r\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : fins de ligne CRLF et blancs Unicode",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "R8 SERVE: \nR9 404: \nRX SERVE:x\nR  SERVE: espace\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : règle sans deux-points",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "bonjour\nRien\n"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : rien d'utile",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": "R2 SERVE: dernière ligne sans saut (nearest base 2 km)"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "parse_decide : sans fin de ligne",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "sortie": ""
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=-15&lon=1",
+   "nom": "decide : sortie vide",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "vbsd": {
+     "texte": "#!/bin/sh\n# Faux vbsd du banc (lot C) : rend, pour « --decide LAT LON », une décision au format que lit\n# vbs::parse_decide du hub Rust (seul modèle : la lecture du hub, jamais le code de vbsd).\n# Journalise chaque appel dans « appels » (sans les chemins, propres à chaque hub).\nd=${0%/*}\nlat=; lon=; tiles=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --decide) lat=$2; lon=$3; shift 3 ;;\n    --tiles) tiles=$2; shift 2 ;;\n    --cache|--coords) [ -f \"$2\" ] || echo \"fichier absent\" >&2; shift 2 ;;\n    *) shift ;;\n  esac\ndone\necho \"decide $lat $lon $tiles\" >> \"$d/appels\"\nif [ -f \"$d/panne\" ]; then echo \"panne demandée\" >&2; exit 4; fi\ncase \"$lat\" in\n  -10.*) echo \"première ligne\" >&2; echo \"panne simulée de vbsd\" >&2; exit 3 ;;\n  -11.*) kill -9 $$ ;;\n  -12.*) exec sleep 30 ;;\n  -13.*) printf 'tile T\\377X staid 7 centre 1 2 h 3\\n  M1 F1 R\\342\\202 master\\nR5 SERVE: \\300ok\\n'; exit 0 ;;\n  -14.*) printf '  \\n\\t\\n'; exit 0 ;;\n  -15.*) cat \"$d/sortie\"; exit 0 ;;\nesac\nn=$(awk -v a=\"$lat\" -v b=\"$lon\" 'BEGIN { printf \"%d\", int(a * 20) * 1000 + int(b * 20) }')\nt=$(awk -v a=\"$lat\" -v b=\"$lon\" 'BEGIN { printf \"H%dC%d\", int(a * 20), int(b * 20) }')\necho \"tile $t staid $n centre $lat $lon h 250 m\"\nif [ $((n % 3)) -eq 0 ]; then\n  echo \"  AAAA     ETRF2000   UNICORE UM980            master\"\n  echo \"  BBBB     ETRF2000   SEPT MOSAIC-X5           backup (2 + 1)\"\n  echo \"  CCCC     ITRF2014   TRIMBLE NETR9            GATED: too far (40 km)\"\n  echo \"cluster: master AAAA, 2 auxiliaries, longest baseline 41.2 km, inside hull\"\n  echo \"recipe: um980-l1l2\"\n  echo \"geometry: extrapolation 1.2 km, leverage 0.31, master 24.0 km\"\n  echo \"R2 SERVE: homogeneous UM980 cluster (nearest base 24.0 km)\"\nelif [ $((n % 3)) -eq 1 ]; then\n  echo \"  BBBB     ETRF2000   SEPT MOSAIC-X5           master\"\n  echo \"  AAAA     ETRF2000   UNICORE UM980            aux\"\n  echo \"cluster: master BBBB, 1 auxiliaries, longest baseline 12.5 km, outside hull\"\n  echo \"R3 SERVE: mixed cluster (nearest base 12.5 km)\"\nelse\n  echo \"R1 404: no bases in range\"\nfi\n",
+     "mode": "644"
+    }
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lon=4",
+   "nom": "decide : vbsd non exécutable",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "vbsd": null
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lon=4",
+   "nom": "decide : vbsd absent (chemin masqué)",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs",
+   "nom": "état : vbsd absent",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/coverage/refresh",
+   "nom": "recalcul : vbsd absent",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jo}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "vbsd": {
+     "dossier": true
+    }
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lon=4",
+   "nom": "decide : vbsd est un dossier",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs",
+   "nom": "état : vbsd est un dossier (présent)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

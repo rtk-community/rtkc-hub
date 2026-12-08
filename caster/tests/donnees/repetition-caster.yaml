@@ -1,0 +1,24 @@
+# Copie de bench/vrs/repetition/caster.yaml (dépôt principal, 27/11/2026)
+# Caster de la répétition du temps réel : celui du hub, sans le bloc « proxy » (aucune
+# connexion à crtk.net ni à un autre caster) et sans les écouteurs du frontal public.
+listen:
+  - port:   2101
+    ip:     0.0.0.0
+    no_adm: true
+  - port:   2103
+    ip:     0.0.0.0
+
+host_auth_file:   /etc/rtkc/host.auth
+blocklist_file:   /etc/rtkc/generated/blocklist
+source_auth_file: /etc/rtkc/generated/source.auth
+sourcetable_file: /etc/rtkc/generated/sourcetable.dat
+
+access_log: /dev/stdout
+log:        /dev/stderr
+log_level:  INFO
+
+hysteresis_m:     500.0
+backlog_socket:   114688
+backlog_evbuffer: 16384
+
+admin_user: admin

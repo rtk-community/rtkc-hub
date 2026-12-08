@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire libFuzzer pour blocklist.
+" "
+"\x09"
+"\x0A"
+"#"
+"/"
+"-1"
+"0"
+"127.0.0.1"
+"0.0.0.0/0"
+"::1"
+"::/0"
+"2001:db8::/32"
+"::ffff:127.0.0.1"
+"/128"
+"/32"

@@ -1,0 +1,72 @@
+{
+ "description": "Lecture du corps des requêtes (audit de sécurité de décembre 2026, H-01 à H-03) : écritures inhabituelles de Content-Length (zéros de tête, liste, deux en-têtes), dépôts volumineux refusés avant la lecture du corps (sans jeton, jeton faux), corps en morceaux avec extensions et remorques (un corps en morceaux mal formé est un écart connu de forme, voir docs/hub-c/suivi.md : il est essayé par tests/test_socle.c et tools/essai_corps.py). Le hub C doit répondre comme le hub Rust.",
+ "routes": [
+  "socle"
+ ],
+ "requetes": [
+  {
+   "brut": "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 00000000000000000000000000000999999999\r\n\r\n",
+   "nom": "Content-Length à zéros de tête au-delà de la limite (413 dès la tête)"
+  },
+  {
+   "brut": "POST /api/v1/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 0000000000000000000001073741824\r\n\r\n",
+   "nom": "Content-Length à zéros de tête, 1 Gio annoncé sur une route à 256 Kio (413)"
+  },
+  {
+   "brut": "POST /api/v1/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 000000000000000000000002\r\n\r\n{}",
+   "nom": "Content-Length à zéros de tête sous la limite (corps lu, refus de la route)"
+  },
+  {
+   "brut": "POST /api/v1/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 2, 2\r\n\r\n{}",
+   "nom": "Content-Length en liste « 2, 2 » (400 du protocole, comme hyper)"
+  },
+  {
+   "brut": "POST /api/v1/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 1073741824, 1073741824\r\n\r\n",
+   "nom": "Content-Length en liste au-delà de la limite (400 du protocole)"
+  },
+  {
+   "brut": "POST /api/v1/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}",
+   "nom": "deux Content-Length identiques (acceptés)"
+  },
+  {
+   "brut": "POST /api/v1/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: +2\r\n\r\n{}",
+   "nom": "Content-Length avec un signe (400 du protocole)"
+  },
+  {
+   "brut": "POST /api/v1/updates/releases/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Version: 9.9.9\r\nX-Arch: x86_64-gnu\r\nContent-Length: 5\r\n\r\nabcde",
+   "nom": "dépôt d'une version sans jeton (401 avant la lecture du corps)"
+  },
+  {
+   "brut": "POST /api/v1/updates/releases/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Version: 9.9.9\r\nX-Arch: x86_64-gnu\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nabcde\r\n0\r\n\r\n",
+   "nom": "dépôt d'une version sans jeton, corps en morceaux (401)"
+  },
+  {
+   "brut": "POST /api/v1/updates/releases/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer jeton-faux\r\nContent-Length: 5\r\n\r\nabcde",
+   "nom": "dépôt d'une version avec un jeton faux (401)"
+  },
+  {
+   "brut": "POST /api/v1/receivers/firmwares/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5\r\n\r\nabcde",
+   "nom": "dépôt d'un firmware sans jeton (401 avant la lecture du corps)"
+  },
+  {
+   "brut": "POST /api/v1/rover/ppk?mountpoint=AAAA HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5\r\n\r\nabcde",
+   "nom": "dépôt d'un journal PPK sans jeton (401 avant la lecture du corps)"
+  },
+  {
+   "brut": "POST /api/v1/rover/ppk HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer rv1.faux\r\nContent-Length: 5\r\n\r\nabcde",
+   "nom": "dépôt d'un journal PPK avec un jeton mal formé (401)"
+  },
+  {
+   "brut": "POST /api/v1/updates/releases/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 268439553\r\n\r\n",
+   "nom": "dépôt d'une version au-delà de 256 Mio + 4 Kio (413 dès la tête)"
+  },
+  {
+   "brut": "POST /api/v1/updates/releases/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n",
+   "nom": "dépôt d'une version sans corps ni jeton (401)"
+  },
+  {
+   "brut": "POST /api/v1/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n1;ext=1\r\n{\r\n1 \t;x\r\n}\r\n0\r\nRemorque: v\r\nAutre: w\r\n\r\n",
+   "nom": "corps en morceaux : extensions, blancs avant l'extension, remorques (corps lu, refus de la route)"
+  }
+ ]
+}

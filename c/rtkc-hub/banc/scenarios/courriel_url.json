@@ -1,0 +1,249 @@
+{
+ "description": "Courriel avec HUB_PUBLIC_URL (lien) et un expéditeur sans nom.",
+ "routes": [
+  "GET /api/v1/auth/forgot",
+  "POST /api/v1/auth/forgot",
+  "POST /api/v1/auth/reset"
+ ],
+ "smtp": true,
+ "env": {
+  "HUB_PUBLIC_URL": "https://hub.exemple.invalid/",
+  "SMTP_FROM": "hub-alertes@exemple.invalid"
+ },
+ "json_masques": [
+  "created_at"
+ ],
+ "courriel_masques": [
+  [
+   "#reinitialiser=[A-Za-z0-9]{40}",
+   "#reinitialiser=<jeton>"
+  ],
+  [
+   "127\\.0\\.0\\.1:\\d+",
+   "127.0.0.1:<port>"
+  ]
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "adresse de l'administrateur",
+   "statut": 200,
+   "json": {
+    "email": "admin@exemple.invalid"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte avec adresse",
+   "statut": 200,
+   "json": {
+    "username": "Lucie",
+    "password": "motdepasse-lucie",
+    "role": "viewer",
+    "email": "lucie@exemple.invalid"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte sans adresse",
+   "statut": 200,
+   "json": {
+    "username": "sansmail",
+    "password": "motdepasse-sans",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "troisième compte",
+   "statut": 200,
+   "json": {
+    "username": "bizarre",
+    "password": "motdepasse-biz",
+    "role": "viewer",
+    "email": "x@exemple.invalid"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "voies offertes : courriel",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "identifiant en majuscules : lien envoyé",
+   "statut": 200,
+   "json": {
+    "login": "  LUCIE "
+   },
+   "entetes": {
+    "Host": "198.51.100.7"
+   },
+   "capturer_courriel": {
+    "jeton_mail": "#reinitialiser=([A-Za-z0-9]+)"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/reset",
+   "nom": "lien du courriel (alerte de sécurité envoyée aux administrateurs)",
+   "statut": 200,
+   "json": {
+    "token": "${jeton_mail}",
+    "password": "nouveau-mdp-lucie"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion avec le nouveau mot de passe",
+   "statut": 200,
+   "json": {
+    "username": "Lucie",
+    "password": "nouveau-mdp-lucie"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "par l'adresse de courriel",
+   "statut": 200,
+   "json": {
+    "login": "Lucie@Exemple.Invalid"
+   },
+   "entetes": {
+    "Host": "198.51.100.7"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "compte inconnu : rien d'envoyé",
+   "statut": 200,
+   "json": {
+    "login": "personne"
+   },
+   "entetes": {
+    "Host": "198.51.100.7"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "compte sans adresse : rien d'envoyé",
+   "statut": 200,
+   "json": {
+    "login": "sansmail"
+   },
+   "entetes": {
+    "Host": "198.51.100.7"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "identifiant piège (alerte critique envoyée)",
+   "statut": 401,
+   "json": {
+    "username": "root",
+    "password": "x"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "nouvel administrateur (alerte envoyée)",
+   "statut": 200,
+   "json": {
+    "username": "admin2",
+    "password": "motdepasse-adm2",
+    "role": "admin",
+    "email": "Admin Deux <admin2@exemple.invalid>"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "nouvel administrateur : courriel à deux administrateurs",
+   "statut": 200,
+   "json": {
+    "username": "admin3",
+    "password": "motdepasse-adm3",
+    "role": "admin"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "cinquième demande",
+   "statut": 200,
+   "json": {
+    "login": "inconnu2"
+   },
+   "entetes": {
+    "Host": "198.51.100.7"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "sixième demande : encore servie (le verrou commence)",
+   "statut": 200,
+   "json": {
+    "login": "lucie"
+   },
+   "entetes": {
+    "Host": "198.51.100.7"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/forgot",
+   "nom": "septième : adresse bloquée",
+   "statut": 429,
+   "json": {
+    "login": "lucie"
+   },
+   "entetes": {
+    "Host": "198.51.100.7"
+   }
+  }
+ ]
+}

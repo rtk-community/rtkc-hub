@@ -1,0 +1,269 @@
+{
+ "description": "VBS coupé (VBS_ENABLE=0, sans VBSD_BIN) : état, bases, reload sans effet, decide refusé, import (fichiers de vbsd jamais écrits), aucune couverture.",
+ "routes": [
+  "GET /api/v1/vbs",
+  "GET /api/v1/vbs/bases",
+  "POST /api/v1/vbs/reload",
+  "GET /api/v1/vbs/decide",
+  "PUT /api/v1/vbs/coordinates",
+  "POST /api/v1/vbs/coverage/refresh"
+ ],
+ "sql_avant": [
+  "INSERT INTO benches (name) VALUES ('B1') ON CONFLICT DO NOTHING; INSERT INTO bases (mountpoint, origin, state, identifier, lat, lon, ref_x, ref_y, ref_z, receiver, last_seen_at, str_line) VALUES ('AAAA', 'local', 'active', 'Station Aaaa avec un identifiant très long qui dépasse soixante caractères sans aucun doute', 45.1, 4.2, 4500000.5, 350000.25, 4490000.75, '{\"receiver\": \" UNICORE UM980 \", \"firmware\": \" R4.10Build11833\", \"antenna\": \"TRM59800.00   NONE \"}', now() + interval '1 day', NULL), ('BBBB', 'local', 'active', 'Bbbb', 45.2, 4.3, NULL, NULL, NULL, NULL, now() - interval '1 hour', 'STR;BBBB;Bbbb;RTCM 3.2;1005(10);2;GPS+GLO;NET;FRA;45.20;4.30;0;0;NTRIP RTKBase Unicore_UM980 2.6.3 R4.10Build11833;none;B;N;9600;'), ('CCCC', 'local', 'active', 'Cccc', 45.3, 4.4, 4499000.5, 351000.25, 4491000.75, '{\"receiver\": \"\", \"firmware\": \"fw1033\", \"antenna\": \"ANT\"}', now() + interval '1 day', NULL), ('DDDD', 'remote', 'active', 'Dddd', 45.4, 4.5, 4498000.5, 352000.25, 4492000.75, NULL, NULL, NULL), ('EEEE', 'local', 'quarantine', 'Eeee', 45.5, 4.6, 4497000.5, 353000.25, 4493000.75, NULL, now() + interval '1 day', NULL), ('FFFF', 'local', 'validation', 'Ffff', 45.6, 4.7, NULL, NULL, NULL, NULL, NULL, NULL), ('HHHH', 'local', 'active', 'Hhhh', 0, 0, NULL, NULL, NULL, '\"pas un objet\"', NULL, NULL), ('IIII', 'local', 'archived', 'Iiii', 45.7, 4.8, NULL, NULL, NULL, NULL, NULL, NULL), ('JJJJ', 'proxy', 'active', 'Jjjj', 45.8, 4.9, NULL, NULL, NULL, 'null', NULL, 'STR;JJJJ;Jjjj;RTCM 3.2;1005(10);2;GPS;NET;FRA;45.80;4.90;0;0;NTRIP SEPT MOSAIC-X5 4.15.1;none;B;N;9600;'), ('KKKK', 'local', 'degraded', 'Kkkk', 45.9, 5.0, NULL, NULL, NULL, NULL, NULL, '  STR;KKKK;Kkkk;RTCM 3.2;1005(10);2;GPS;NET;FRA;45.90;5.00;0;0;Ublox_ZED-F9P  ;none  '), ('LLLL', 'local', 'active', 'Llll', 46.0, 5.1, NULL, NULL, NULL, NULL, NULL, 'STR;LLLL;Llll;RTCM 3.2;1005(10);2;GPS;NET;FRA;46.00;5.10;0;0;NTRIP RTKBase Unicore_UM982 2.6.3 ?;none;B;N;9600;'), ('MMMM', 'local', 'active', 'Mmmm', NULL, 5.2, NULL, NULL, NULL, NULL, NULL, 'STR;MMMM;court'), ('NNNN', 'local', 'active', 'Nnnn', 46.2, NULL, NULL, NULL, NULL, NULL, NULL, 'STR;NNNN;Nnnn;RTCM 3.2;1005(10);2;GPS;NET;FRA;46.2;5.3;0;0;NTRIP 123 TRIMBLE'), ('OOOO', 'local', 'active', 'Oooo', 46.3, 5.4, NULL, NULL, NULL, NULL, NULL, 'STR;OOOO;Oooo;RTCM 3.2;1005(10);2;GPS;NET;FRA;46.3;5.4;0;0;ntrip trimble_netr9 5.56,30/SEP/2 x'), ('MP+1', 'local', 'active', 'Mp', 46.4, 5.5, 4496000.5, 354000.25, 4494000.75, NULL, NULL, NULL), ('RELAI_C', 'local', 'active', 'Relai', 46.5, 5.6, 4495000.5, 355000.25, 4495000.75, NULL, NULL, NULL); UPDATE bases SET bench = 'B1' WHERE mountpoint IN ('AAAA', 'CCCC'); UPDATE bases SET vbs_excluded = true WHERE mountpoint = 'OOOO'; INSERT INTO transform_rules (name, source_mount, target_mount, rules, target_password) VALUES ('r', 'AAAA', 'RELAI_C', '{}', 'x'); INSERT INTO station_metadata (mountpoint, doc) VALUES ('CCCC', '{\"receiver\": {\"model\": \" septentrio mosaic-x5 \", \"firmware\": \" 4.14.4 \"}}'), ('JJJJ', '{\"receiver\": {\"model\": \"  \", \"firmware\": \"x\"}}'), ('LLLL', '[1, 2]'); INSERT INTO stream_qc (mountpoint, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES ('BBBB', 60, 1, 1, 0, 1, '{}', '{}', '{\"G\": [\"L1\", \"L5\", \"E1\"], \"R\": [\"L2\"]}', false, false, false, false, 90), ('BBBB', 60, 1, 1, 0, 1, '{}', '{}', '{\"G\": [\"L2\", \"L1\"]}', false, false, false, false, 90), ('KKKK', 60, 1, 1, 0, 1, '{}', '{}', '{\"G\": []}', false, false, false, false, 90), ('LLLL', 60, 1, 1, 0, 1, '{}', '{}', '{\"G\": [\"X1\", \"a b\", \"q\\\"r\"]}', false, false, false, false, 90); INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES ('AAAA', now() - interval '2 hours', 60, 1, 1, 0, 1, '{}', '{}', '{\"G\": [\"L1\"]}', false, false, false, false, 90); INSERT INTO vbs_coordinates (mountpoint, x_m, y_m, z_m, reference_frame, quality, document) VALUES ('AAAA', 4500000.25, 350000.5, 4490000.5, 'ETRF2000', 'A', 'doc0'), ('JJJJ', 4492000.125, 352000.5, 4497000.875, NULL, 'B', 'doc0'), ('KKKK', 4491000.125, 353000.5, 4498000.875, 'ITRF2014', NULL, 'doc0'), ('EEEE', 4497000.25, 353000.5, 4493000.5, NULL, NULL, 'doc0'), ('ZZZZ', 1, 2, 3, NULL, NULL, 'doc0');"
+ ],
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "json_masques": [
+  "dir",
+  "modified"
+ ],
+ "_json_masques": "dir : VBS_CONFIG_DIR propre à chaque hub.",
+ "fichiers_compares": [
+  "vbs/base_cache.json",
+  "vbs/coordinates.json"
+ ],
+ "attente_s": 12,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jp": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jl": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur"
+   },
+   "capturer": {
+    "jo": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs",
+   "nom": "état : VBS coupé, sans vbsd",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/bases",
+   "nom": "bases : VBS coupé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/reload",
+   "nom": "reload : VBS coupé (rien)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=45&lon=4",
+   "nom": "decide : VBSD_BIN absent",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/decide?lat=91&lon=4",
+   "nom": "decide : position contrôlée d'abord",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/vbs/coordinates?name=coupe",
+   "nom": "import : VBS coupé (fichiers de vbsd non écrits)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "sources": {
+     "AAAA": {
+      "x_m": 4500000.125,
+      "y_m": 350000.5,
+      "z_m": 4490000.75,
+      "reference_frame": "ETRF2000",
+      "calculation_quality": "A",
+      "autre": true
+     },
+     "BBBB": {
+      "x_m": 4499100.0,
+      "y_m": 351100,
+      "z_m": 4491100.0625
+     },
+     "NOPE": {
+      "x_m": 4500000,
+      "y_m": 350000,
+      "z_m": 4490000,
+      "calculation_quality": "C"
+     },
+     "BAD1": {
+      "x_m": "4500000",
+      "y_m": 350000,
+      "z_m": 4490000
+     },
+     "BAD2": {
+      "x_m": 1,
+      "y_m": 2,
+      "z_m": 3
+     },
+     "BAD3": {
+      "x_m": 4500000,
+      "y_m": 350000,
+      "z_m": 4490000,
+      "calculation_quality": "EXPLORATORY_GLOBAL_BASELINE"
+     },
+     "BAD4": [
+      4500000,
+      350000,
+      4490000
+     ],
+     "BAD5": {
+      "x_m": 6400000.5,
+      "y_m": 0,
+      "z_m": 0
+     },
+     "BORD": {
+      "x_m": 6400000,
+      "y_m": 0,
+      "z_m": 0,
+      "reference_frame": 5,
+      "calculation_quality": null
+     },
+     "Ça": {
+      "x_m": 0,
+      "y_m": -6300000,
+      "z_m": 0
+     },
+     "DDDD": {
+      "x_m": 4498000.25,
+      "y_m": 352000.25,
+      "z_m": 4492000.5,
+      "reference_frame": "ETRF89"
+     },
+     "a": {
+      "x_m": 4500000.0,
+      "y_m": 350000.0,
+      "z_m": 4490000.0
+     }
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/coverage/refresh",
+   "nom": "recalcul : sans vbsd",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jo}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs",
+   "nom": "état final",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Compléments de liste.txt pour la variante « oracle » du dépôt Station (exporter.sh, défaut) :
+# lus après liste.txt, mêmes règles (« ! » retire).
+#
+# build-image.sh construit l'image de la Station Rust avec deploy/docker/station.Dockerfile, qui
+# n'est pas exporté : dans la variante « oracle », la Station Rust n'est jamais livrée (décision du
+# propriétaire, 12/12/2026). La variante « racine » le garde, inchangée.
+!deploy/station/conteneur/build-image.sh

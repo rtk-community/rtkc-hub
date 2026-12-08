@@ -1,0 +1,957 @@
+/*
+ * Fichiers du caster (crates/hub/src/castercfg.rs) : sourcetable.dat, source.auth et blocklist,
+ * produits depuis la base OCTET POUR OCTET comme le Rust, réécrits seulement s'ils changent
+ * (droits 0640 dès la création, renommage atomique), puis rechargement du caster par son API
+ * d'administration. Une seule génération à la fois (verrou), rechargement dû gardé d'un appel à
+ * l'autre (vrai au démarrage).
+ *
+ * Mots de passe de source.auth : SHA-512 crypt (« $6$sel$… », 5 000 tours, algorithme de
+ * U. Drepper comme la crate sha-crypt 0.5) si CASTER_AUTH_HASH=sha512 (défaut), sel dérivé de
+ * l'entrée par SHA-256.
+ *
+ * Fichiers de vbsd (vbs::sync, VBS_ENABLE=1) : réécrits à chaque génération (vbs.c), erreur
+ * journalisée sans arrêter la génération, comme le Rust.
+ */
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <openssl/evp.h>
+#include <openssl/sha.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "castercfg.h"
+#include "http.h"
+#include "json.h"
+#include "log.h"
+#include "mapi.h"
+#include "prive.h"
+#include "text.h"
+#include "vbs.h"
+
+#include "mh_common.h"
+
+/* ------------------------------------------------------------------ fonctions pures */
+
+bool mh_valid_mountpoint(const char *m, size_t n)
+{
+	if (n == 0 || n > 100)
+		return false;
+	for (size_t i = 0; i < n; i++) {
+		char c = m[i];
+		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+		      c == '_' || c == '-' || c == '.'))
+			return false;
+	}
+	return true;
+}
+
+/* castercfg::clean : « ; », CR, LF et « : » remplacés par une espace. */
+static void clean(const char *s, size_t n, mh_buf *out)
+{
+	for (size_t i = 0; i < n; i++) {
+		char c = s[i];
+		mh_buf_putc(out, (c == ';' || c == '\r' || c == '\n' || c == ':') ? ' ' : c);
+	}
+}
+
+void mh_str_line(const char *mp, const char *identifier, const char *network, const char *country,
+		 double lat, double lon, mh_buf *out)
+{
+	mh_buf_putf(out, "STR;%s;", mp);
+	clean(identifier, strlen(identifier), out);
+	mh_buf_puts(out, ";RTCM 3.3;;2;GPS+GLO+GAL+BDS;");
+	if (!*network)
+		mh_buf_puts(out, "RTKC-HUB");
+	else
+		clean(network, strlen(network), out);
+	mh_buf_putc(out, ';');
+	if (!*country)
+		mh_buf_puts(out, "FRA");
+	else
+		clean(country, strlen(country), out);
+	/* {lat:.4} de Rust : arrondi exact au plus proche, égalité au pair, comme printf. */
+	mh_buf_putf(out, ";%.4f;%.4f;0;0;RtkcHub;none;B;N;;", lat, lon);
+}
+
+/* Découpe `line` sur « ; » : nombre de champs, positions dans f/fl (au plus max). */
+static size_t split(const char *line, size_t n, const char **f, size_t *fl, size_t max)
+{
+	size_t k = 0, a = 0;
+	for (size_t i = 0; i <= n && k < max; i++)
+		if (i == n || line[i] == ';') {
+			f[k] = line + a;
+			fl[k++] = i - a;
+			a = i + 1;
+		}
+	return k;
+}
+
+void mh_mark_ssr(const char *line, size_t n, mh_buf *out)
+{
+	const char *f[4096];
+	size_t fl[4096];
+	size_t k = split(line, n, f, fl, 4096);
+	bool has = false;
+	if (k > 3)
+		for (size_t i = 0; i + 3 <= fl[3] && !has; i++)
+			has = (f[3][i] == 'S' || f[3][i] == 's') && (f[3][i + 1] == 'S' || f[3][i + 1] == 's') &&
+			      (f[3][i + 2] == 'R' || f[3][i + 2] == 'r');
+	for (size_t i = 0; i < k; i++) {
+		if (i)
+			mh_buf_putc(out, ';');
+		if (i == 3 && !has)
+			mh_buf_puts(out, "RTCM 3 SSR");
+		else
+			mh_buf_put(out, f[i], fl[i]);
+	}
+	if (k == 4096)
+		out->failed = true;
+}
+
+void mh_mark_no_near(const char *line, size_t n, mh_buf *out)
+{
+	const char *f[4096];
+	size_t fl[4096];
+	size_t k = split(line, n, f, fl, 4096);
+	for (; k < 19; k++) {
+		f[k] = "";
+		fl[k] = 0;
+	}
+	bool has = false;
+	static const char W[] = "no-near";
+	for (size_t i = 0; i + 7 <= fl[18] && !has; i++) {
+		has = true;
+		for (size_t j = 0; j < 7 && has; j++) {
+			char c = f[18][i + j];
+			has = (c >= 'A' && c <= 'Z' ? c + 32 : c) == W[j];
+		}
+	}
+	for (size_t i = 0; i < k; i++) {
+		if (i)
+			mh_buf_putc(out, ';');
+		if (i == 18 && !has) {
+			size_t a, l;
+			mh_trim_unicode(f[18], fl[18], &a, &l);
+			if (l == 0) {
+				mh_buf_puts(out, W);
+			} else {
+				mh_buf_put(out, f[18] + a, l);
+				mh_buf_puts(out, " no-near");
+			}
+		} else {
+			mh_buf_put(out, f[i], fl[i]);
+		}
+	}
+	if (k == 4096)
+		out->failed = true;
+}
+
+typedef struct {
+	const char *s;
+	size_t n;
+} name_ref;
+
+static int name_cmp(const void *a, const void *b)
+{
+	const name_ref *x = a, *y = b;
+	if (x->n != y->n)
+		return x->n < y->n ? -1 : 1;
+	return memcmp(x->s, y->s, x->n);
+}
+
+/* castercfg::parse_set_aside puis mark_set_aside. */
+void mh_mark_set_aside(const char *table, size_t tn, const char *list, size_t ln, mh_buf *out)
+{
+	/* parse_set_aside : text.lines(), trim, ni vide ni « # », valid_mountpoint ; ensemble */
+	size_t cap = 0, k = 0;
+	name_ref *v = nullptr;
+	for (size_t a = 0; a < ln;) {
+		const char *nl = memchr(list + a, '\n', ln - a);
+		size_t e = nl ? (size_t)(nl - list) : ln;
+		size_t ta, tl;
+		mh_trim_unicode(list + a, e - a, &ta, &tl);
+		const char *t = list + a + ta;
+		if (tl && t[0] != '#' && mh_valid_mountpoint(t, tl)) {
+			if (k == cap) {
+				size_t nc = cap ? cap * 2 : 16;
+				name_ref *g = realloc(v, nc * sizeof *g);
+				if (!g) {
+					free(v);
+					out->failed = true;
+					return;
+				}
+				v = g;
+				cap = nc;
+			}
+			v[k++] = (name_ref){t, tl};
+		}
+		a = e + 1;
+	}
+	if (k == 0) { /* ensemble vide : la table telle quelle */
+		free(v);
+		mh_buf_put(out, table, tn);
+		return;
+	}
+	qsort(v, k, sizeof *v, name_cmp);
+	/* split_inclusive('\n') : chaque ligne avec sa fin */
+	for (size_t a = 0; a < tn;) {
+		const char *nl = memchr(table + a, '\n', tn - a);
+		size_t e = nl ? (size_t)(nl - table) : tn; /* corps : sans le « \n » */
+		const char *body = table + a;
+		size_t bl = e - a;
+		bool hit = false;
+		if (bl >= 4 && !memcmp(body, "STR;", 4)) {
+			const char *m = body + 4, *sc = memchr(m, ';', bl - 4);
+			name_ref key = {m, sc ? (size_t)(sc - m) : bl - 4};
+			hit = bsearch(&key, v, k, sizeof *v, name_cmp) != nullptr;
+		}
+		if (hit)
+			mh_mark_no_near(body, bl, out);
+		else
+			mh_buf_put(out, body, bl);
+		if (nl)
+			mh_buf_putc(out, '\n');
+		a = e + 1;
+	}
+	free(v);
+}
+
+/* ---- SHA-512 crypt (Drepper), comme sha_crypt::sha512_crypt_b64 ---- */
+
+static int sha512_init(EVP_MD_CTX **c)
+{
+	*c = EVP_MD_CTX_new();
+	return *c && EVP_DigestInit_ex(*c, EVP_sha512(), nullptr) == 1 ? 0 : -1;
+}
+
+static void upd(EVP_MD_CTX *c, const void *p, size_t n, bool *ok)
+{
+	*ok = *ok && EVP_DigestUpdate(c, p, n) == 1;
+}
+
+static void fin(EVP_MD_CTX *c, unsigned char out[64], bool *ok)
+{
+	unsigned int l = 0;
+	*ok = *ok && EVP_DigestFinal_ex(c, out, &l) == 1 && l == 64;
+	EVP_MD_CTX_free(c);
+}
+
+/* 0 et l'empreinte (86 caractères) dans out[87], ou -1. */
+static int sha512_crypt(const unsigned char *pw, size_t pl, const unsigned char *salt, size_t sl,
+			char out[87])
+{
+	EVP_MD_CTX *c = nullptr;
+	unsigned char a[64], b[64], dp[64], ds[64], cc[64];
+	bool ok = true;
+	if (sl > 16)
+		sl = 16;
+	/* B = H(pw ‖ salt ‖ pw) */
+	if (sha512_init(&c))
+		return -1;
+	upd(c, pw, pl, &ok);
+	upd(c, salt, sl, &ok);
+	upd(c, pw, pl, &ok);
+	fin(c, b, &ok);
+	/* A = H(pw ‖ salt ‖ B[pl] ‖ bits de pl) */
+	if (!ok || sha512_init(&c))
+		return -1;
+	upd(c, pw, pl, &ok);
+	upd(c, salt, sl, &ok);
+	size_t i;
+	for (i = pl; i > 64; i -= 64)
+		upd(c, b, 64, &ok);
+	upd(c, b, i, &ok);
+	for (i = pl; i > 0; i >>= 1)
+		upd(c, (i & 1) ? (const void *)b : (const void *)pw, (i & 1) ? 64 : pl, &ok);
+	fin(c, a, &ok);
+	/* DP = H(pw × pl), P */
+	if (!ok || sha512_init(&c))
+		return -1;
+	for (i = 0; i < pl; i++)
+		upd(c, pw, pl, &ok);
+	fin(c, dp, &ok);
+	unsigned char *p = malloc(pl ? pl : 1);
+	if (!p)
+		return -1;
+	for (i = 0; i + 64 <= pl; i += 64)
+		memcpy(p + i, dp, 64);
+	memcpy(p + i, dp, pl - i);
+	/* DS = H(salt × (16 + A[0])), S */
+	if (!ok || sha512_init(&c)) {
+		free(p);
+		return -1;
+	}
+	for (i = 0; i < 16u + a[0]; i++)
+		upd(c, salt, sl, &ok);
+	fin(c, ds, &ok);
+	unsigned char s[16];
+	memcpy(s, ds, sl);
+	memcpy(cc, a, 64);
+	for (unsigned r = 0; r < 5000 && ok; r++) {
+		if (sha512_init(&c)) {
+			ok = false;
+			break;
+		}
+		if (r & 1)
+			upd(c, p, pl, &ok);
+		else
+			upd(c, cc, 64, &ok);
+		if (r % 3)
+			upd(c, s, sl, &ok);
+		if (r % 7)
+			upd(c, p, pl, &ok);
+		if (r & 1)
+			upd(c, cc, 64, &ok);
+		else
+			upd(c, p, pl, &ok);
+		fin(c, cc, &ok);
+	}
+	mh_wipe(p, pl);
+	free(p);
+	if (!ok)
+		return -1;
+	static const char B64[] = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+	static const unsigned char ORDER[21][3] = {
+		{0, 21, 42},  {22, 43, 1},  {44, 2, 23},  {3, 24, 45},  {25, 46, 4},  {47, 5, 26},
+		{6, 27, 48},  {28, 49, 7},  {50, 8, 29},  {9, 30, 51},  {31, 52, 10}, {53, 11, 32},
+		{12, 33, 54}, {34, 55, 13}, {56, 14, 35}, {15, 36, 57}, {37, 58, 16}, {59, 17, 38},
+		{18, 39, 60}, {40, 61, 19}, {62, 20, 41}};
+	size_t o = 0;
+	for (int k = 0; k < 21; k++) {
+		uint32_t w = ((uint32_t)cc[ORDER[k][0]] << 16) | ((uint32_t)cc[ORDER[k][1]] << 8) |
+			     cc[ORDER[k][2]];
+		for (int j = 0; j < 4; j++, w >>= 6)
+			out[o++] = B64[w & 63];
+	}
+	uint32_t w = cc[63];
+	out[o++] = B64[w & 63];
+	out[o++] = B64[(w >> 6) & 63];
+	out[o] = 0;
+	mh_wipe(cc, sizeof cc);
+	mh_wipe(a, sizeof a);
+	return 0;
+}
+
+void mh_auth_secret(bool hashed, const char *key, const char *user, const char *clear, mh_buf *out)
+{
+	mh_buf c;
+	mh_buf_init(&c, 0);
+	clean(clear, strlen(clear), &c);
+	const char *cs = c.data ? c.data : "";
+	if (!hashed || (c.len >= 3 && !memcmp(cs, "$6$", 3))) {
+		mh_buf_put(out, cs, c.len);
+		goto done;
+	}
+	static const char ALPHA[] = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+	mh_buf m;
+	mh_buf_init(&m, 0);
+	mh_buf_puts(&m, "rtkc-hub source.auth");
+	mh_buf_putc(&m, 0);
+	mh_buf_puts(&m, key);
+	mh_buf_putc(&m, 0);
+	mh_buf_puts(&m, user);
+	unsigned char d[32];
+	char salt[17], h[87];
+	if (mh_buf_failed(&m) || !SHA256((const unsigned char *)m.data, m.len, d)) {
+		mh_buf_free(&m);
+		mh_buf_put(out, cs, c.len);
+		goto done;
+	}
+	mh_buf_free(&m);
+	for (int i = 0; i < 16; i++)
+		salt[i] = ALPHA[d[i] & 63];
+	salt[16] = 0;
+	if (sha512_crypt((const unsigned char *)cs, c.len, (const unsigned char *)salt, 16, h) != 0)
+		mh_buf_put(out, cs, c.len); /* comme le Rust : le clair */
+	else
+		mh_buf_putf(out, "$6$%s$%s", salt, h);
+done:
+	if (c.data)
+		mh_wipe(c.data, c.len);
+	mh_buf_free(&c);
+}
+
+/* Ipv4Addr/Ipv6Addr::from_str puis Display. 4 ou 16, ou 0 si illisible. */
+static int parse_ip(const char *s, size_t n, unsigned char ip[16])
+{
+	char t[64];
+	if (n == 0 || n >= sizeof t || memchr(s, 0, n))
+		return 0;
+	memcpy(t, s, n);
+	t[n] = 0;
+	if (inet_pton(AF_INET, t, ip) == 1)
+		return 4;
+	if (strchr(t, '%') == nullptr && inet_pton(AF_INET6, t, ip) == 1)
+		return 16;
+	return 0;
+}
+
+bool mh_normalize_prefix(const char *p, size_t n, mh_buf *out)
+{
+	size_t a, l;
+	mh_trim_unicode(p, n, &a, &l);
+	const char *s = p + a, *slash = memchr(s, '/', l);
+	size_t il = slash ? (size_t)(slash - s) : l;
+	int len = -1;
+	if (slash) { /* u8::from_str : « + » permis, chiffres seulement, ≤ 255 */
+		const char *q = slash + 1, *e = s + l;
+		if (q < e && *q == '+')
+			q++;
+		if (q == e)
+			return false;
+		unsigned v = 0;
+		for (; q < e; q++) {
+			if (*q < '0' || *q > '9' || (v = v * 10 + (unsigned)(*q - '0')) > 255)
+				return false;
+		}
+		len = (int)v;
+	} else {
+		mh_trim_unicode(p, n, &a, &il); /* p.trim() entier */
+		s = p + a;
+	}
+	unsigned char ip[16];
+	int k = parse_ip(s, il, ip);
+	if (!k)
+		return false;
+	int max = k == 4 ? 32 : 128;
+	char txt[64];
+	if (k == 4)
+		snprintf(txt, sizeof txt, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+	else
+		mh_ipv6_text(ip, txt);
+	if (len >= 0 && (len > max || len == 0))
+		return false;
+	if (len >= 0 && len < max)
+		mh_buf_putf(out, "%s/%d", txt, len);
+	else
+		mh_buf_puts(out, txt);
+	return true;
+}
+
+/* prefix_contains : l'adresse `ip` (trim) appartient-elle au préfixe (normalisé ou non) ? */
+bool mh_prefix_contains(const char *prefix, size_t pn, const char *ip, size_t in)
+{
+	mh_buf p;
+	mh_buf_init(&p, 0);
+	bool ok = false;
+	if (!mh_normalize_prefix(prefix, pn, &p) || mh_buf_failed(&p))
+		goto out;
+	const char *slash = memchr(p.data, '/', p.len);
+	size_t nl = slash ? (size_t)(slash - p.data) : p.len;
+	unsigned len = slash ? (unsigned)strtoul(slash + 1, nullptr, 10) : (memchr(p.data, ':', p.len) ? 128u : 32u);
+	unsigned char net[16], adr[16];
+	size_t a, l;
+	mh_trim_unicode(ip, in, &a, &l);
+	int kn = parse_ip(p.data, nl, net), ka = parse_ip(ip + a, l, adr);
+	if (!kn || kn != ka)
+		goto out;
+	ok = true;
+	for (unsigned bit = 0; bit < len && ok; bit++) {
+		unsigned char m = (unsigned char)(0x80u >> (bit % 8));
+		ok = (net[bit / 8] & m) == (adr[bit / 8] & m);
+	}
+out:
+	mh_buf_free(&p);
+	return ok;
+}
+
+/* ------------------------------------------------------------------ rendu depuis la base */
+
+/* tokio::fs::read_to_string : contenu UTF-8 ou nullptr. À libérer. */
+static char *read_text(const char *path, size_t *len)
+{
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return nullptr;
+	mh_buf b;
+	mh_buf_init(&b, (size_t)64 * 1024 * 1024);
+	char tmp[8192];
+	ssize_t r;
+	while ((r = read(fd, tmp, sizeof tmp)) > 0)
+		mh_buf_put(&b, tmp, (size_t)r);
+	close(fd);
+	if (r < 0 || mh_buf_failed(&b) || !mh_utf8_valid(b.data ? b.data : "", b.len)) {
+		mh_buf_free(&b);
+		return nullptr;
+	}
+	if (!b.data)
+		mh_buf_putc(&b, 0), b.len = 0;
+	return mh_buf_steal(&b, len);
+}
+
+/* str::trim_end (blancs Unicode) */
+static size_t trim_end_len(const char *s, size_t n)
+{
+	size_t a, l;
+	/* trim_unicode retire aussi le début : on ne garde que la fin retirée */
+	mh_trim_unicode(s, n, &a, &l);
+	return l == 0 ? 0 : a + l;
+}
+
+static bool cell(const PGresult *r, int i, int j, const char **v)
+{
+	if (PQgetisnull(r, i, j))
+		return false;
+	*v = PQgetvalue(r, i, j);
+	return true;
+}
+
+static int fail(char *err, size_t el, const char *what, const PGresult *r)
+{
+	snprintf(err, el, "%s : %s", what, r ? PQresultErrorMessage(r) : "base injoignable");
+	return -1;
+}
+
+int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el)
+{
+	size_t hl = 0;
+	char *header = read_text(cfg->sourcetable_header, &hl);
+	PGresult *bases = nullptr, *ssr = nullptr, *targets = nullptr, *pos = nullptr, *x = nullptr;
+	int rc = -1;
+	bases = mh_q(db,
+		     "SELECT mountpoint, identifier, country, network, lat, lon, str_line, source_user, source_password\n"
+		     "           FROM bases WHERE origin = 'local' AND state IN ('validation', 'active', 'degraded') ORDER BY mountpoint",
+		     0, nullptr, nullptr);
+	if (!mh_db_ok(bases)) {
+		fail(err, el, "bases", bases);
+		goto out;
+	}
+	ssr = mh_q(db,
+		   "SELECT q.mountpoint FROM (\n"
+		   "           SELECT DISTINCT ON (mountpoint) mountpoint, msg_counts FROM stream_qc\n"
+		   "            WHERE at > now() - interval '1 hour' ORDER BY mountpoint, at DESC) q\n"
+		   "          WHERE q.msg_counts <> '{}'::jsonb\n"
+		   "            AND NOT EXISTS (SELECT 1 FROM jsonb_object_keys(q.msg_counts) k\n"
+		   "                             WHERE k ~ '^[0-9]+$' AND (k::int BETWEEN 1001 AND 1012 OR k::int BETWEEN 1071 AND 1137))",
+		   0, nullptr, nullptr); /* erreur : ensemble vide (unwrap_or_default) */
+	targets = mh_q(db,
+		       "SELECT source_mount, target_mount, target_password, name FROM transform_rules WHERE enabled ORDER BY target_mount",
+		       0, nullptr, nullptr);
+	if (!mh_db_ok(targets)) {
+		fail(err, el, "transform_rules", targets);
+		goto out;
+	}
+	pos = mh_q(db, "SELECT mountpoint, lat, lon FROM bases", 0, nullptr, nullptr);
+	if (!mh_db_ok(pos)) {
+		fail(err, el, "positions", pos);
+		goto out;
+	}
+	mh_buf_puts(st, "# Fichier généré par le Hub de RTK Community — ne pas éditer (voir sourcetable.header)\n");
+	if (header)
+		mh_buf_put(st, header, trim_end_len(header, hl));
+	mh_buf_putc(st, '\n');
+	if (cfg->vbs_enabled && cfg->vbs_mountpoint &&
+	    mh_valid_mountpoint(cfg->vbs_mountpoint, strlen(cfg->vbs_mountpoint)))
+		mh_buf_putf(st,
+			    "STR;%s;VBS (station virtuelle);RTCM 3.3;1005(10),1033(10),1230(10),1077(1),1087(1),1097(1),1127(1);2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;46.000;2.000;1;0;RTK Community-VBS;none;B;N;;\n",
+			    cfg->vbs_mountpoint);
+	mh_buf_puts(auth, "# Fichier généré par le Hub de RTK Community — ne pas éditer\n");
+	bool h = cfg->caster_hashed_auth;
+	mh_buf_putf(auth, "%s:%s:", cfg->mapi_user, cfg->mapi_user);
+	mh_auth_secret(h, cfg->mapi_user, cfg->mapi_user, cfg->mapi_password, auth);
+	mh_buf_putc(auth, '\n');
+	for (int i = 0; i < PQntuples(bases); i++) {
+		const char *mp = PQgetvalue(bases, i, 0), *line = nullptr, *pw;
+		if (!mh_valid_mountpoint(mp, strlen(mp)))
+			continue;
+		mh_buf l;
+		mh_buf_init(&l, 0);
+		mh_buf want;
+		mh_buf_init(&want, 0);
+		mh_buf_putf(&want, "STR;%s;", mp);
+		if (cell(bases, i, 6, &line) && !mh_buf_failed(&want) && strlen(line) >= want.len &&
+		    !memcmp(line, want.data, want.len)) {
+			mh_buf_puts(&l, line);
+		} else {
+			double la = PQgetisnull(bases, i, 4) ? 0.0 : strtod(PQgetvalue(bases, i, 4), nullptr);
+			double lo = PQgetisnull(bases, i, 5) ? 0.0 : strtod(PQgetvalue(bases, i, 5), nullptr);
+			mh_str_line(mp, PQgetvalue(bases, i, 1), PQgetvalue(bases, i, 3),
+				    PQgetvalue(bases, i, 2), la, lo, &l);
+		}
+		mh_buf_free(&want);
+		bool ssr_only = false;
+		for (int k = 0; mh_db_ok(ssr) && k < PQntuples(ssr) && !ssr_only; k++)
+			ssr_only = !strcmp(PQgetvalue(ssr, k, 0), mp);
+		if (ssr_only)
+			mh_mark_ssr(l.data ? l.data : "", l.len, st);
+		else
+			mh_buf_put(st, l.data ? l.data : "", l.len);
+		mh_buf_free(&l);
+		mh_buf_putc(st, '\n');
+		if (cell(bases, i, 8, &pw)) {
+			const char *user = PQgetisnull(bases, i, 7) ? mp : PQgetvalue(bases, i, 7);
+			mh_buf cu;
+			mh_buf_init(&cu, 0);
+			clean(user, strlen(user), &cu);
+			const char *cus = cu.data ? cu.data : "";
+			mh_buf_putf(auth, "%s:%s:", mp, cus);
+			mh_auth_secret(h, mp, cus, pw, auth);
+			mh_buf_putc(auth, '\n');
+			mh_buf_free(&cu);
+		}
+	}
+	x = mh_q(db, "SELECT output_mountpoint, output_password FROM ssr_config WHERE id = 1 AND enabled", 0,
+		 nullptr, nullptr);
+	if (mh_db_ok(x) && PQntuples(x) == 1 && !PQgetisnull(x, 0, 0) && !PQgetisnull(x, 0, 1)) {
+		const char *mp = PQgetvalue(x, 0, 0);
+		if (mh_valid_mountpoint(mp, strlen(mp))) {
+			mh_buf_putf(st,
+				    "STR;%s;SSR combiné (Hub de RTK Community);IGS SSR;4076(5);0;GPS+GAL+BDS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n",
+				    mp);
+			mh_buf_putf(auth, "%s:hub:", mp);
+			mh_auth_secret(h, mp, "hub", PQgetvalue(x, 0, 1), auth);
+			mh_buf_putc(auth, '\n');
+		}
+	}
+	PQclear(x);
+	x = mh_q(db,
+		 "SELECT ginan_mountpoint, ginan_password FROM ssr_config WHERE id = 1 AND ginan_enabled AND ginan_password IS NOT NULL",
+		 0, nullptr, nullptr);
+	if (mh_db_ok(x) && PQntuples(x) == 1 && !PQgetisnull(x, 0, 0)) {
+		const char *mp = PQgetvalue(x, 0, 0);
+		if (mh_valid_mountpoint(mp, strlen(mp))) {
+			mh_buf_putf(st,
+				    "STR;%s;SSR regional Ginan (Hub de RTK Community);RTCM 3 SSR;1059(30),1060(5),1242(30),1243(5),1265(30),1267(30);0;GPS+GAL;RTKC-HUB;FRA;46.000;2.000;0;0;Ginan;none;B;N;;\n",
+				    mp);
+			if (!cfg->ginan_managed) { /* ginan_upload_auth */
+				mh_buf_putf(auth, "%s:ginan:", mp);
+				mh_auth_secret(h, mp, "ginan", PQgetvalue(x, 0, 1), auth);
+				mh_buf_putc(auth, '\n');
+			}
+		}
+	}
+	PQclear(x);
+	x = mh_q(db,
+		 "SELECT eph_mountpoint, eph_password FROM ssr_config WHERE id = 1 AND eph_enabled AND eph_password IS NOT NULL",
+		 0, nullptr, nullptr);
+	if (mh_db_ok(x) && PQntuples(x) == 1 && !PQgetisnull(x, 0, 0)) {
+		const char *mp = PQgetvalue(x, 0, 0);
+		if (mh_valid_mountpoint(mp, strlen(mp))) {
+			mh_buf_putf(st,
+				    "STR;%s;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n",
+				    mp);
+			mh_buf_putf(auth, "%s:hub:", mp);
+			mh_auth_secret(h, mp, "hub", PQgetvalue(x, 0, 1), auth);
+			mh_buf_putc(auth, '\n');
+		}
+	}
+	PQclear(x);
+	x = nullptr;
+	for (int i = 0; i < PQntuples(targets); i++) {
+		const char *src = PQgetvalue(targets, i, 0), *tm = PQgetvalue(targets, i, 1);
+		if (!mh_valid_mountpoint(tm, strlen(tm)))
+			continue;
+		double la = 0.0, lo = 0.0;
+		for (int k = 0; k < PQntuples(pos); k++)
+			if (!strcmp(PQgetvalue(pos, k, 0), src)) {
+				if (!PQgetisnull(pos, k, 1) && !PQgetisnull(pos, k, 2)) {
+					la = strtod(PQgetvalue(pos, k, 1), nullptr);
+					lo = strtod(PQgetvalue(pos, k, 2), nullptr);
+				}
+				break; /* mountpoint : clé primaire */
+			}
+		mh_buf name, l;
+		mh_buf_init(&name, 0);
+		mh_buf_init(&l, 0);
+		mh_buf_putf(&name, "%s (corrigé)", PQgetvalue(targets, i, 3));
+		mh_str_line(tm, name.data ? name.data : "", "RTKC-HUB", "FRA", la, lo, &l);
+		mh_mark_no_near(l.data ? l.data : "", l.len, st);
+		mh_buf_putc(st, '\n');
+		mh_buf_free(&name);
+		mh_buf_free(&l);
+		mh_buf_putf(auth, "%s:hub:", tm);
+		mh_auth_secret(h, tm, "hub", PQgetvalue(targets, i, 2), auth);
+		mh_buf_putc(auth, '\n');
+	}
+	/* Bases mises de côté par le service VRS : plus jamais « la plus proche » tant qu'elles le
+	 * sont. Relu à chaque rendu (tour du poller). Fichier absent ou illisible : aucune. */
+	if (cfg->vrs_set_aside_file && !mh_buf_failed(st)) {
+		size_t ll = 0;
+		char *list = read_text(cfg->vrs_set_aside_file, &ll);
+		mh_buf marked;
+		mh_buf_init(&marked, 0);
+		mh_mark_set_aside(st->data ? st->data : "", st->len, list ? list : "", list ? ll : 0, &marked);
+		free(list);
+		if (mh_buf_failed(&marked)) {
+			mh_buf_free(&marked);
+			snprintf(err, el, "mémoire");
+			goto out;
+		}
+		mh_buf_reset(st);
+		mh_buf_put(st, marked.data ? marked.data : "", marked.len);
+		mh_buf_free(&marked);
+	}
+	if (mh_buf_failed(st) || mh_buf_failed(auth)) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	rc = 0;
+out:
+	free(header);
+	PQclear(bases);
+	PQclear(ssr);
+	PQclear(targets);
+	PQclear(pos);
+	PQclear(x);
+	return rc;
+}
+
+int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, char *err, size_t el)
+{
+	size_t bl = 0;
+	char *base = read_text(cfg->blocklist_base, &bl);
+	PGresult *r = mh_q(db,
+			   "SELECT id, prefix, quota, reason FROM ip_blocks\n"
+			   "          WHERE lifted_at IS NULL AND (expires_at IS NULL OR expires_at > now()) ORDER BY id",
+			   0, nullptr, nullptr);
+	if (!mh_db_ok(r)) {
+		free(base);
+		int rc = fail(err, el, "ip_blocks", r);
+		PQclear(r);
+		return rc;
+	}
+	mh_buf_puts(out, "# Fichier généré par le Hub de RTK Community — ne pas éditer (voir blocklist de départ)\n");
+	if (base)
+		mh_buf_put(out, base, trim_end_len(base, bl));
+	else
+		mh_buf_puts(out, "127.0.0.1 -1\n::1 -1"); /* défaut, trim_end compris */
+	mh_buf_putc(out, '\n');
+	free(base);
+	if (PQntuples(r) > 0)
+		mh_buf_puts(out, "\n# Blocages et quotas posés depuis le back-office (0 = bloqué)\n");
+	for (int i = 0; i < PQntuples(r); i++) {
+		mh_buf p;
+		mh_buf_init(&p, 0);
+		const char *pre = PQgetvalue(r, i, 1);
+		if (mh_normalize_prefix(pre, strlen(pre), &p) && !mh_buf_failed(&p)) {
+			mh_buf_putf(out, "# %s : ", PQgetvalue(r, i, 0));
+			const char *reason = PQgetvalue(r, i, 3);
+			for (const char *c = reason; *c; c++)
+				mh_buf_putc(out, (*c == ';' || *c == '\r' || *c == '\n' || *c == ':' || *c == '#') ? ' ' : *c);
+			mh_buf_putf(out, "\n%s %s\n", p.data, PQgetvalue(r, i, 2));
+		}
+		mh_buf_free(&p);
+	}
+	PQclear(r);
+	if (mh_buf_failed(out)) {
+		snprintf(err, el, "mémoire");
+		return -1;
+	}
+	return 0;
+}
+
+/* write_if_changed : 1 si écrit, 0 si identique, -1 si erreur. */
+static int write_if_changed(const char *dir, const char *name, const mh_buf *content, char *err, size_t el)
+{
+	char path[4096], tmp[4200];
+	snprintf(path, sizeof path, "%s/%s", dir, name);
+	size_t ol = 0;
+	char *old = read_text(path, &ol);
+	if (old && ol == content->len && !memcmp(old, content->data, ol)) {
+		free(old);
+		return 0;
+	}
+	free(old);
+	static atomic_ulong seq;
+	unsigned long n = atomic_fetch_add(&seq, 1);
+	const char *dot = strrchr(name, '.');
+	int stem = dot ? (int)(dot - name) : (int)strlen(name);
+	snprintf(tmp, sizeof tmp, "%s/%.*s.tmp-%ld-%lu", dir, stem, name, (long)getpid(), n);
+	int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0640);
+	if (fd < 0) {
+		snprintf(err, el, "%s : %s", name, strerror(errno));
+		return -1;
+	}
+	size_t off = 0;
+	bool ok = true;
+	while (ok && off < content->len) {
+		ssize_t w = write(fd, content->data + off, content->len - off);
+		ok = w > 0;
+		off += w > 0 ? (size_t)w : 0;
+	}
+	ok = ok && fsync(fd) == 0;
+	ok = close(fd) == 0 && ok;
+	if (!ok || rename(tmp, path) != 0) {
+		snprintf(err, el, "%s : %s", name, strerror(errno));
+		unlink(tmp);
+		return -1;
+	}
+	return 1;
+}
+
+static int mkdir_p(const char *d)
+{
+	char p[4096];
+	size_t n = strlen(d);
+	if (n >= sizeof p)
+		return -1;
+	memcpy(p, d, n + 1);
+	for (size_t i = 1; i <= n; i++)
+		if (p[i] == '/' || p[i] == 0) {
+			char c = p[i];
+			p[i] = 0;
+			if (mkdir(p, 0755) != 0 && errno != EEXIST)
+				return -1;
+			p[i] = c;
+		}
+	return 0;
+}
+
+/* SYNC_LOCK et RELOAD_PENDING du Rust. Le hub C a plusieurs processus (mh-backoffice, mh-poller,
+ * mh-hubctl ; le Rust n'en a qu'un) : l'exclusion est un verrou de fil PLUS un verrou fcntl sur
+ * « sync.lock », et « rechargement en attente » est le fichier « reload-pending » (posé au
+ * démarrage de mh-backoffice comme le AtomicBool::new(true) du Rust, retiré après un rechargement
+ * réussi). Les deux sont dans le dossier privé du hub (prive.h), pas dans celui du caster qu'un
+ * autre conteneur écrit (audit de décembre 2026, P-06 et P-08). */
+static pthread_mutex_t sync_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static bool pending(const mh_config *cfg)
+{
+	char p[4200];
+	return mh_prive_chemin(cfg, "reload-pending", p, sizeof p) == 0 && mh_prive_present(p);
+}
+
+static int set_pending(const mh_config *cfg, bool on)
+{
+	char p[4200];
+	if (mh_prive_chemin(cfg, "reload-pending", p, sizeof p) != 0)
+		return -1;
+	if (!on)
+		return unlink(p) == 0 || errno == ENOENT ? 0 : -1;
+	int fd = open(p, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+	if (fd < 0)
+		return -1;
+	return close(fd);
+}
+
+int mh_caster_mark_pending(const mh_config *cfg)
+{
+	if (mkdir_p(cfg->caster_config_dir) != 0)
+		return -1;
+	return set_pending(cfg, true);
+}
+
+/* Verrou fcntl (POSIX) sur sync.lock du dossier privé, attendu 10 s au plus (une
+ * synchronisation dure moins ; le Rust n'a qu'un verrou en mémoire) : -1 si impossible ou trop
+ * long, et l'on continue sous le seul verrou de fil, comme avant (écritures par renommage). */
+#define LOCK_WAIT_MS 10000
+static int lock_dir(const mh_config *cfg)
+{
+	char p[4200];
+	if (mh_prive_chemin(cfg, "sync.lock", p, sizeof p) != 0)
+		return -1;
+	int fd = open(p, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+	if (fd < 0)
+		return -1;
+	struct flock fl = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+	for (int ms = 0; fcntl(fd, F_SETLK, &fl) != 0; ms += 20) {
+		if ((errno != EACCES && errno != EAGAIN && errno != EINTR) || ms >= LOCK_WAIT_MS) {
+			mh_warn("verrou de synchronisation du caster (%s) : %s", p,
+				ms >= LOCK_WAIT_MS ? "toujours pris après 10 s" : strerror(errno));
+			close(fd);
+			return -1;
+		}
+		struct timespec t = {0, 20 * 1000 * 1000};
+		nanosleep(&t, nullptr);
+	}
+	return fd;
+}
+
+int mh_caster_reload(const mh_config *cfg, char *err, size_t el)
+{
+	mh_buf body;
+	mh_buf_init(&body, 0);
+	int rc = mh_mapi_post_err(cfg, "reload", nullptr, &body, err, el);
+	if (rc == 0) {
+		json_t *v = mh_json_parse_serde(body.data ? body.data : "", body.len);
+		if (!v) {
+			snprintf(err, el, "invalid caster JSON response");
+			rc = -1;
+		} else {
+			mh_buf t;
+			mh_buf_init(&t, 0);
+			if (mh_json_dump(v, &t) == 0)
+				mh_info("configuration du caster régénérée et rechargée (%s)", t.data ? t.data : "");
+			mh_buf_free(&t);
+			json_decref(v);
+		}
+	}
+	mh_buf_free(&body);
+	return rc;
+}
+
+static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, size_t el)
+{
+	pthread_mutex_lock(&sync_lock);
+	int lfd = -1;
+	int rc = -1;
+	mh_buf st, auth, bl;
+	mh_buf_init(&st, 0);
+	mh_buf_init(&auth, 0);
+	mh_buf_init(&bl, 0);
+	if (mh_caster_render(db, cfg, &st, &auth, err, el) != 0)
+		goto out;
+	if (mkdir_p(cfg->caster_config_dir) != 0) {
+		snprintf(err, el, "%s", strerror(errno));
+		goto out;
+	}
+	lfd = lock_dir(cfg);
+	int a = write_if_changed(cfg->caster_config_dir, "sourcetable.dat", &st, err, el);
+	if (a < 0)
+		goto out;
+	int b = write_if_changed(cfg->caster_config_dir, "source.auth", &auth, err, el);
+	if (b < 0)
+		goto out;
+	if (mh_caster_render_blocklist(db, cfg, &bl, err, el) != 0)
+		goto out;
+	int c = write_if_changed(cfg->caster_config_dir, "blocklist", &bl, err, el);
+	if (c < 0)
+		goto out;
+	{
+		char verr[512];
+		if (mh_vbs_sync(db, cfg, verr, sizeof verr) < 0)
+			mh_warn("fichiers de vbsd : %s", verr);
+	}
+	if ((a || b || c) && set_pending(cfg, true) != 0) {
+		snprintf(err, el, ".reload-pending : %s", strerror(errno));
+		goto out;
+	}
+	rc = 0;
+	if (force || pending(cfg)) {
+		if (mh_caster_reload(cfg, err, el) != 0) {
+			rc = -1;
+			goto out;
+		}
+		if (set_pending(cfg, false) != 0)
+			mh_warn(".reload-pending non retiré : %s", strerror(errno));
+		rc = 1;
+	}
+out:
+	if (lfd >= 0)
+		close(lfd); /* lève le verrou fcntl */
+	if (auth.data)
+		mh_wipe(auth.data, auth.len);
+	mh_buf_free(&st);
+	mh_buf_free(&auth);
+	mh_buf_free(&bl);
+	pthread_mutex_unlock(&sync_lock);
+	return rc;
+}
+
+int mh_caster_sync(mh_db *db, const mh_config *cfg, char *err, size_t el)
+{
+	return sync_impl(db, cfg, false, err, el);
+}
+
+int mh_caster_sync_forced(mh_db *db, const mh_config *cfg, char *err, size_t el)
+{
+	return sync_impl(db, cfg, true, err, el);
+}

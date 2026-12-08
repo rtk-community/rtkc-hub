@@ -1,0 +1,233 @@
+{
+ "description": "VBS côté hub : suppression d'une coordonnée importée (api/vbs.rs : delete_coordinates) — droits (opérateur), base inconnue, 404, chemin encodé ou invalide, puis fichiers du caster réécrits (castercfg::sync).",
+ "routes": [
+  "DELETE /api/v1/vbs/coordinates/{mp}"
+ ],
+ "env": {
+  "VBS_ENABLE": "1",
+  "VBS_MOUNTPOINT": "VBS"
+ },
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "json_masques": [
+  "imported_at"
+ ],
+ "attente_s": 12,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jp": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jl": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur"
+   },
+   "capturer": {
+    "jo": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, lat, lon, ref_x, ref_y, ref_z, identifier, country) VALUES ('VA', 'local', 'active', 45.1, 4.2, 4500000.5, 350000.25, 4490000.75, 'Va', 'FRA'), ('VB', 'local', 'active', 45.2, 4.3, 4500100.5, 350100.25, 4490100.75, 'Vb', 'FRA'); INSERT INTO vbs_coordinates (mountpoint, x_m, y_m, z_m, reference_frame, quality, document) VALUES ('VA', 4500000.25, 350000.5, 4490000.5, 'ETRF2000', 'A', 'doc'), ('VB', 4500100.25, 350100.5, 4490100.5, NULL, NULL, 'doc'), ('INCONNUE', 1, 2, 3, NULL, NULL, 'doc'), ('a b', 1, 2, 3, NULL, NULL, '');"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coordinates",
+   "nom": "liste avant",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/VA",
+   "nom": "sans jeton",
+   "statut": 401,
+   "entetes": {}
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/VA",
+   "nom": "lecteur refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jl}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/VA",
+   "nom": "propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jp}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/VA",
+   "nom": "opérateur : VA supprimée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jo}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/VA",
+   "nom": "VA déjà supprimée",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jo}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/ABSENTE",
+   "nom": "inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/INCONNUE",
+   "nom": "coordonnée d'une base inconnue",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/a%20b",
+   "nom": "nom encodé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/%FF",
+   "nom": "UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/vbs/coordinates/x%00y",
+   "nom": "octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/coordinates/VB",
+   "nom": "méthode refusée",
+   "statut": 405,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coordinates",
+   "nom": "liste après",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

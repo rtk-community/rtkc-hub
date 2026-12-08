@@ -1,0 +1,167 @@
+{
+ "description": "Caster injoignable (port fermé) : état « up: false », rechargement 502.",
+ "routes": [
+  "GET /api/v1/caster/status",
+  "POST /api/v1/caster/reload"
+ ],
+ "env": {},
+ "json_masques": [
+  "created_at"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/caster/status",
+   "nom": "état du caster",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/caster/status",
+   "nom": "état sans compte",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/caster/reload",
+   "nom": "rechargement sans changement",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, str_line, source_user, source_password) VALUES\n ('BASE1', 'local', 'active', 'Base un; Lyon', 'FRA', 'RESEAU:A', 45.75000005, 4.85, NULL, NULL, 'mdp1'),\n ('BASE2', 'local', 'validation', 'Base deux', '', '', -12.34565, -0.00004, 'STR;BASE2;Ligne gardée;RTCM 3.2;;2;GPS;NET;FRA;1;2;0;0;X;none;B;N;;', 'utilisateur:2', '$6$deja$hache'),\n ('BASE3', 'local', 'degraded', 'Trois', 'BEL', 'N', NULL, NULL, 'STR;AUTRE;ligne étrangère', 'u3', 'mot;de:passe\\nlong'),\n ('BASE4', 'local', 'archived', 'Archivée', 'FRA', '', 1, 2, NULL, NULL, 'x'),\n ('BASE5', 'proxy', 'active', 'Proxy', 'FRA', '', 1, 2, NULL, NULL, 'x'),\n ('BASE 6', 'local', 'active', 'Nom invalide', 'FRA', '', 1, 2, NULL, NULL, 'x'),\n ('BASE7', 'local', 'quarantine', 'Quarantaine', 'FRA', '', 1, 2, NULL, NULL, 'x'),\n ('SSRSEUL', 'local', 'active', 'SSR seul', 'FRA', '', 48.1, 2.2, NULL, NULL, NULL);\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES ('SSRSEUL', now(), 60, 1, 1, 0, 1, '{\"1060\": 5, \"4076\": 2}'::jsonb, '{}'::jsonb, '{}'::jsonb, false, false, false, false, 50), ('BASE1', now(), 60, 1, 1, 0, 1, '{\"1077\": 5}'::jsonb, '{}'::jsonb, '{}'::jsonb, true, false, false, false, 50);\nINSERT INTO transform_rules (name, source_mount, target_mount, rules, target_password) VALUES\n ('Relais un', 'BASE1', 'BASE1_ETRS', '{}'::jsonb, 'relais1'), ('Relais orphelin', 'NULLEPART', 'ORPH', '{}'::jsonb, 'r2'),\n ('Relais invalide', 'BASE1', 'MAUVAIS NOM', '{}'::jsonb, 'r3');\nINSERT INTO ip_blocks (prefix, quota, reason) VALUES (' 192.0.2.7 ', 0, 'abus; # répété'), ('198.51.100.0/24', 2, 'quota'), ('2001:db8::1/128', 0, 'v6'),\n ('2001:DB8:0:0::/32', 1, 'v6 réseau'), ('pas une ip', 0, 'ignoré'), ('10.0.0.0/0', 0, 'zéro'), ('10.0.0.1/33', 0, 'trop long'), ('01.2.3.4', 0, 'zéro initial');\nINSERT INTO ip_blocks (prefix, quota, reason, lifted_at) VALUES ('203.0.113.1', 0, 'levé', now());\nUPDATE ssr_config SET enabled = true, ginan_enabled = true;"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/caster/reload",
+   "nom": "rechargement après changements en base (fichiers régénérés)",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/caster/reload",
+   "nom": "rechargement suivant",
+   "statut": 502,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte propriétaire",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion propriétaire",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/caster/status",
+   "nom": "état : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/caster/reload",
+   "nom": "rechargement : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/caster/status",
+   "nom": "état : lecteur permis",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/caster/reload",
+   "nom": "rechargement : lecteur refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/health",
+   "nom": "santé",
+   "statut": 200
+  }
+ ]
+}

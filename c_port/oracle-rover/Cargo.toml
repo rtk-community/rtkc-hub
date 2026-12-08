@@ -1,0 +1,43 @@
+# Oracle de parité du port C d'espace-rover (lot D) : projet Cargo séparé (son propre espace de
+# travail vide), hors des espaces de travail du dépôt. Il écrit sur la sortie standard le corpus
+# que le programme d'essai C (rover/tests) relit. Versions épinglées par le Cargo.lock
+# d'espace-rover, celui de l'exécutable rover en production (copié ici tel quel, puis réduit par
+# Cargo aux paquets utilisés ; aucune version changée ; `cargo build --offline --locked`).
+[package]
+name = "rover-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+# Avec `couches` (GeoPackage sur SQLite 3.54.1, rusqlite 0.41 « bundled ») : le C les porte
+# aussi (rover/tiers/sqlite, même amalgamation). rusqlite sert aussi à relire les fichiers.
+releve = { path = "../../espace-rover/releve", features = ["couches"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
+# Champ « date » des couches : la lecture de releve (`horodate::parse_date`), cas `rl_date`.
+horodate = { path = "../../crates/horodate" }
+rover-core = { path = "../../espace-rover/rover-core" }
+station-core = { path = "../../crates/station-core" }
+gnss-codec = { path = "../../crates/gnss-codec" }
+ntrip = { path = "../../crates/ntrip" }
+serde_json = "1"
+toml = "0.8"
+anyhow = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[profile.release]
+debug = false
+
+# Banc réseau : l'exécutable rtkc-rover du dépôt, tel quel (même fichier source).
+[[bin]]
+name = "rtkc-rover-ref"
+path = "../../espace-rover/rover/src/main.rs"
+
+[[bin]]
+name = "rover-oracle"
+path = "src/main.rs"

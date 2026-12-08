@@ -1,0 +1,176 @@
+b2 b'ICY 200 OK\r\n\r\n' CALME
+B1 b'ICY 200 OK\r\n\r\n' CALME
+_U b'ICY 200 OK\r\n\r\n' CALME
+A10 b'ICY 200 OK\r\n\r\n' CALME
+A9 b'ICY 200 OK\r\n\r\n' CALME
+NOSTR b'ERROR - Mount Point Taken or Invalid\r\n' EOF
+JOKER1 b'ICY 200 OK\r\n\r\n' CALME
+### sourcetable
+>>> GET / HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:43 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 478\r\n
+Content-Type: gnss/sourcetable\r\n
+Connection: close\r\n
+\r\n
+CAS;h;2101;X;Y;0;FRA;1;2;0.0.0.0;0;http://h/\r\n
+STR;A10;x;RTCM 3.3;;2;GPS;N;FRA;48.80;2.30;0;0;g;none;B;N;0;\r\n
+STR;A9;x;RTCM 3.3;;2;GPS;N;FRA;48.80;2.30;0;0;g;none;B;N;0;\r\n
+STR;B1;x;RTCM 3.3;;2;GPS;N;FRA;48.80;2.30;0;0;g;none;B;N;0;\r\n
+STR;V1;v;RTCM 3.3;;2;GPS;N;FRA;46;2;1;0;g;none;B;N;0;\r\n
+STR;V2;v;RTCM 3.3;;2;GPS;N;FRA;46;2;2;0;g;none;B;N;0;\r\n
+STR;_U;x;RTCM 3.3;;2;GPS;N;FRA;48.80;2.30;0;0;g;none;B;N;0;\r\n
+STR;b2;x;RTCM 3.3;;2;GPS;N;FRA;48.85;2.35;0;0;g;none;B;N;0;\r\n
+ENDSOURCETABLE\r\n
+
+
+net 2 source b2 wildcard False
+net 3 source B1 wildcard False
+net 4 source _U wildcard False
+net 5 source A10 wildcard False
+net 6 source A9 wildcard False
+net 8 source JOKER1 wildcard True
+net 10 adm None wildcard False
+st B1 False
+st _U False
+st b2 False
+st V1 True
+st V2 True
+st A10 False
+st A9 False
+### client JOKER1
+>>> GET /JOKER1 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:43 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+### client NOSTR
+>>> GET /NOSTR HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:44 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### client V2
+>>> GET /V2 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:44 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+  après GGA: 51 CALME
+### client V1
+>>> GET /V1 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:46 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+  après GGA: 51 CALME
+Reloading sourcetable.dat
+Reloading host.auth and source.auth
+Reloading blocklist
+Opening listener 127.0.0.1:25100
+Opening listener 127.0.0.1:25101
+127.0.0.1:51190 2 livesource b2 created RUNNING
+127.0.0.1:51198 3 livesource B1 created RUNNING
+127.0.0.1:51208 4 livesource _U created RUNNING
+127.0.0.1:51210 5 livesource A10 created RUNNING
+127.0.0.1:52546 6 livesource A9 created RUNNING
+127.0.0.1:52566 8 livesource JOKER1 created RUNNING
+127.0.0.1:52590 12 subscription done to JOKER1
+127.0.0.1:52604 14 dist_table from (48.851002, 2.351000) (null):0, closest bases b2 dist 133.42, B1 dist 6789.83
+127.0.0.1:52604 14 Switching virtual source from (null) to b2
+127.0.0.1:52604 14 subscription done to b2
+127.0.0.1:52618 15 dist_table from (48.851002, 2.351000) (null):0, closest bases b2 dist 133.42, B1 dist 6789.83
+127.0.0.1:52618 15 Switching virtual source from (null) to b2
+127.0.0.1:52618 15 subscription done to b2
+127.0.0.1:51190 2 Unregistered livesource b2 type DIRECT
+127.0.0.1:51198 3 Unregistered livesource B1 type DIRECT
+127.0.0.1:51208 4 Unregistered livesource _U type DIRECT
+127.0.0.1:51210 5 Unregistered livesource A10 type DIRECT
+127.0.0.1:52546 6 Unregistered livesource A9 type DIRECT
+127.0.0.1:52566 8 Unregistered livesource JOKER1 type DIRECT
+Caught SIGTERM signal; exiting.
+Stopping caster
+Closing listener 127.0.0.1:25100
+Closing listener 127.0.0.1:25101
+=== cle absente : arrêté code 1
+  log: 
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: sourcetable_file
+libcyaml:   ERROR: Load: Backtrace:
+libcyaml:   ERROR:   in mapping field 'admin_user' (line: 12, column: 13)
+ERROR: Missing r
+=== fichier absent : arrêté code 1
+  log: Can't open absent.dat | Reloading host.auth and source.auth | Reloading blocklist
+  sortie: 
+=== source_auth absent : arrêté code 1
+  log: Reloading sourcetable.dat | Reloading host.auth and absent.auth | Can't open absent.auth | Can't read or parse absent.auth | Reloading blocklist
+  sortie: 
+=== host_auth absent : arrêté code 1
+  log: Reloading sourcetable.dat | Reloading absent.auth and source.auth | Can't open absent.auth | Can't read or parse absent.auth | Reloading blocklist
+  sortie: 
+=== blocklist absent : arrêté code 1
+  log: Reloading sourcetable.dat | Reloading host.auth and source.auth | Reloading absent | Can't open absent | Can't read or parse absent
+  sortie: 
+=== sans source_auth_file : arrêté code 1
+  log: 
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: source_auth_file
+libcyaml:   ERROR: Load: Backtrace:
+libcyaml:   ERROR:   in mapping field 'admin_user' (line: 12, column: 13)
+ERROR: Missing r
+=== sans host_auth_file : arrêté code 1
+  log: 
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: host_auth_file
+libcyaml:   ERROR: Load: Backtrace:
+libcyaml:   ERROR:   in mapping field 'admin_user' (line: 12, column: 13)
+ERROR: Missing req
+=== sans blocklist_file : démarré
+HTTP/1.1 200 OK\r\n Server: NTRIP RTK Community Server 0.8.1\r\n Date: Fri, 27 Nov 2026 21:18:51 GMT\r\n Ntrip-Version: Ntrip/2.0\r\n Co
+  source: (b'ICY 200 OK\r\n\r\n', 'CALME')
+  log: Reloading sourcetable.dat | Reloading host.auth and source.auth | 127.0.0.1:52730 3 livesource BASE1 created RUNNING | 127.0.0.1:52730 3 Unregistered livesource BASE1 type DIRECT | Caught SIGTERM signal; exiting. | Stopping caster
+  sortie: Caught SIGTERM signal; exiting.

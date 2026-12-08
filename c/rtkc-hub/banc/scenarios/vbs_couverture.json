@@ -1,0 +1,307 @@
+{
+ "description": "Boucle VBS de mh-poller (vbs::spawn_coverage, compute_coverage) : premier passage au démarrage, recalcul sur demande (drapeau vbs_refresh des routes), quand les fichiers de vbsd changent (import, base mise en quarantaine puis fichiers réécrits par la boucle de la minute), passage interrompu par une erreur de vbsd (tuiles anciennes effacées) ; tuiles en base (vbs_coverage), appels de vbsd comparés un à un (journal du faux vbsd).",
+ "routes": [
+  "GET /api/v1/vbs/coverage",
+  "POST /api/v1/vbs/coverage/refresh",
+  "PUT /api/v1/vbs/coordinates",
+  "POST /api/v1/vbs/reload",
+  "GET /api/v1/vbs"
+ ],
+ "env": {
+  "VBS_ENABLE": "1",
+  "VBS_MOUNTPOINT": "VBS",
+  "VBSD_BIN": "{racine}/vbsd",
+  "VBS_COVERAGE_MARGIN_KM": "6",
+  "VBS_COVERAGE_STEP_KM": "4"
+ },
+ "fichiers_avant": {
+  "vbsd": {
+   "texte": "#!/bin/sh\n# Faux vbsd du banc (lot C) : rend, pour « --decide LAT LON », une décision au format que lit\n# vbs::parse_decide du hub Rust (seul modèle : la lecture du hub, jamais le code de vbsd).\n# Journalise chaque appel dans « appels » (sans les chemins, propres à chaque hub).\nd=${0%/*}\nlat=; lon=; tiles=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --decide) lat=$2; lon=$3; shift 3 ;;\n    --tiles) tiles=$2; shift 2 ;;\n    --cache|--coords) [ -f \"$2\" ] || echo \"fichier absent\" >&2; shift 2 ;;\n    *) shift ;;\n  esac\ndone\necho \"decide $lat $lon $tiles\" >> \"$d/appels\"\nif [ -f \"$d/panne\" ]; then echo \"panne demandée\" >&2; exit 4; fi\ncase \"$lat\" in\n  -10.*) echo \"première ligne\" >&2; echo \"panne simulée de vbsd\" >&2; exit 3 ;;\n  -11.*) kill -9 $$ ;;\n  -12.*) exec sleep 30 ;;\n  -13.*) printf 'tile T\\377X staid 7 centre 1 2 h 3\\n  M1 F1 R\\342\\202 master\\nR5 SERVE: \\300ok\\n'; exit 0 ;;\n  -14.*) printf '  \\n\\t\\n'; exit 0 ;;\n  -15.*) cat \"$d/sortie\"; exit 0 ;;\nesac\nn=$(awk -v a=\"$lat\" -v b=\"$lon\" 'BEGIN { printf \"%d\", int(a * 20) * 1000 + int(b * 20) }')\nt=$(awk -v a=\"$lat\" -v b=\"$lon\" 'BEGIN { printf \"H%dC%d\", int(a * 20), int(b * 20) }')\necho \"tile $t staid $n centre $lat $lon h 250 m\"\nif [ $((n % 3)) -eq 0 ]; then\n  echo \"  AAAA     ETRF2000   UNICORE UM980            master\"\n  echo \"  BBBB     ETRF2000   SEPT MOSAIC-X5           backup (2 + 1)\"\n  echo \"  CCCC     ITRF2014   TRIMBLE NETR9            GATED: too far (40 km)\"\n  echo \"cluster: master AAAA, 2 auxiliaries, longest baseline 41.2 km, inside hull\"\n  echo \"recipe: um980-l1l2\"\n  echo \"geometry: extrapolation 1.2 km, leverage 0.31, master 24.0 km\"\n  echo \"R2 SERVE: homogeneous UM980 cluster (nearest base 24.0 km)\"\nelif [ $((n % 3)) -eq 1 ]; then\n  echo \"  BBBB     ETRF2000   SEPT MOSAIC-X5           master\"\n  echo \"  AAAA     ETRF2000   UNICORE UM980            aux\"\n  echo \"cluster: master BBBB, 1 auxiliaries, longest baseline 12.5 km, outside hull\"\n  echo \"R3 SERVE: mixed cluster (nearest base 12.5 km)\"\nelse\n  echo \"R1 404: no bases in range\"\nfi\n",
+   "mode": "755"
+  }
+ },
+ "sql_avant": [
+  "INSERT INTO bases (mountpoint, origin, state, identifier, lat, lon, ref_x, ref_y, ref_z) VALUES ('AAAA', 'local', 'active', 'Aaaa', 45.1, 4.2, 4500000.5, 350000.25, 4490000.75), ('BBBB', 'local', 'active', 'Bbbb', 45.15, 4.25, 4499000.5, 351000.25, 4491000.75), ('CCCC', 'local', 'active', 'Cccc', 45.3, 4.4, NULL, NULL, NULL); INSERT INTO vbs_coordinates (mountpoint, x_m, y_m, z_m, reference_frame, quality, document) VALUES ('AAAA', 4500000.25, 350000.5, 4490000.5, 'ETRF2000', 'A', 'doc0'), ('BBBB', 4499000.25, 351000.5, 4491000.5, NULL, NULL, 'doc0');"
+ ],
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "json_masques": [
+  "dir",
+  "modified",
+  "computed_at",
+  "imported_at"
+ ],
+ "_json_masques": "dir : VBS_CONFIG_DIR propre à chaque hub ; modified, computed_at, imported_at : horodatages.",
+ "fichiers_compares": [
+  "vbs/base_cache.json",
+  "vbs/coordinates.json",
+  "appels"
+ ],
+ "masques_fichiers": [
+  [
+   "\"generated\": \"[^\"]*\"",
+   "\"generated\": \"<date>\""
+  ]
+ ],
+ "_masques_fichiers": "« generated » : date d'écriture des fichiers de vbsd par chaque hub (seconde).",
+ "attente_s": 5,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jp": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jl": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur"
+   },
+   "capturer": {
+    "jo": "/token"
+   }
+  },
+  {
+   "attendre_stable": {
+    "fichier": "appels",
+    "delai": 90,
+    "calme_s": 4
+   },
+   "nom": "premier passage au démarrage"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture au démarrage",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs",
+   "nom": "état : couverture au démarrage",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/coverage/refresh",
+   "nom": "recalcul demandé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jo}"
+   }
+  },
+  {
+   "pause_s": 32
+  },
+  {
+   "attendre_stable": {
+    "fichier": "appels",
+    "delai": 90,
+    "calme_s": 4
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture après recalcul demandé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/vbs/coordinates?name=couv",
+   "nom": "import : nouvelles coordonnées (fichiers changés)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "sources": {
+     "BBBB": {
+      "x_m": 4499100.5,
+      "y_m": 351100.5,
+      "z_m": 4491100.5
+     }
+    }
+   }
+  },
+  {
+   "pause_s": 32
+  },
+  {
+   "attendre_stable": {
+    "fichier": "appels",
+    "delai": 90,
+    "calme_s": 4
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture après import",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "panne": "1"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/vbs/reload",
+   "nom": "reload (drapeau) : passage interrompu par vbsd en panne",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jo}"
+   }
+  },
+  {
+   "pause_s": 32
+  },
+  {
+   "attendre_stable": {
+    "fichier": "appels",
+    "delai": 90,
+    "calme_s": 4
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture vidée par le passage interrompu",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "panne": null
+   }
+  },
+  {
+   "sql": "UPDATE bases SET state = 'quarantine' WHERE mountpoint = 'BBBB';"
+  },
+  {
+   "pause_s": 95
+  },
+  {
+   "attendre_stable": {
+    "fichier": "appels",
+    "delai": 90,
+    "calme_s": 4
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs/coverage",
+   "nom": "couverture après changement de fichiers par le poller",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vbs",
+   "nom": "état final",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

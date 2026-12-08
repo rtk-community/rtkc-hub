@@ -1,0 +1,11 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.491,43.965],[12.427,43.969],[12.448,43.955],[12.491,43.965]]]},"properties":{"id":"SM-09","nom":"Serravalle","en":"Serravalle","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.491,43.965],[12.448,43.955],[12.457,43.933],[12.492,43.949],[12.491,43.965]]]},"properties":{"id":"SM-03","nom":"Domagnano","en":"Domagnano","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.492,43.949],[12.457,43.933],[12.465,43.924],[12.468,43.923],[12.478,43.923],[12.483,43.929],[12.492,43.949]]]},"properties":{"id":"SM-04","nom":"Faetano","en":"Faetano","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.478,43.923],[12.468,43.923],[12.464,43.9],[12.478,43.923]]]},"properties":{"id":"SM-08","nom":"Montegiardino","en":"Montegiardino","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.464,43.9],[12.468,43.923],[12.465,43.924],[12.441,43.914],[12.435,43.904],[12.441,43.893],[12.464,43.9]]]},"properties":{"id":"SM-05","nom":"Fiorentino","en":"Fiorentino","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.441,43.893],[12.435,43.904],[12.39,43.918],[12.421,43.895],[12.441,43.893]]]},"properties":{"id":"SM-02","nom":"Chiesanuova","en":"Chiesanuova","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.39,43.918],[12.435,43.904],[12.441,43.914],[12.418,43.941],[12.386,43.925],[12.39,43.918]]]},"properties":{"id":"SM-07","nom":"Saint-Marin","en":"San Marino","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.386,43.925],[12.418,43.941],[12.417,43.964],[12.386,43.925]]]},"properties":{"id":"SM-01","nom":"Acquaviva","en":"Acquaviva","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[12.417,43.964],[12.418,43.941],[12.441,43.914],[12.465,43.924],[12.457,43.933],[12.448,43.955],[12.427,43.969],[12.417,43.964]]]},"properties":{"id":"SM-06","nom":"Borgo Maggiore","en":"Borgo Maggiore","type":""}}
+]}

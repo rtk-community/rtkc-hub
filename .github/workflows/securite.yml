@@ -1,0 +1,74 @@
+name: Sécurité
+
+# Licences, avis RustSec, secrets dans l'historique.
+# La Station sur macOS et Windows est dans securite-station.yml (à la main, chaque semaine) :
+# une minute macOS en coûte dix. openpty de hotplug.rs est déjà corrigé sur main.
+# Gitleaks tourne en local : aucun service de secrets en ligne.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: securite-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  dependances:
+    name: Licences et avis RustSec
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # Hub et rover : deux verrous. Le même deny.toml sert aux deux (et au fuzzing, plus bas).
+      - uses: EmbarkStudios/cargo-deny-action@v2.1.3
+        with:
+          command: check
+          arguments: --all-features
+      - uses: EmbarkStudios/cargo-deny-action@v2.1.3
+        with:
+          command: check
+          arguments: --all-features
+          manifest-path: espace-rover/Cargo.toml
+      # Espace de fuzzing (libfuzzer-sys, sous NCSA) : licences seulement, même deny.toml.
+      - uses: EmbarkStudios/cargo-deny-action@v2.1.3
+        with:
+          command: check
+          command-arguments: licenses
+          manifest-path: fuzz/Cargo.toml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-0.22.2
+      - name: cargo audit
+        run: |
+          if ! command -v cargo-audit >/dev/null 2>&1; then
+            cargo install cargo-audit --version 0.22.2 --locked
+          fi
+          cargo audit
+          cargo audit --file espace-rover/Cargo.lock
+
+  secrets:
+    name: Secrets dans l'historique
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Gitleaks 8.30.1
+        run: |
+          set -eu
+          version=8.30.1
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  ${archive}" | sha256sum -c
+          tar -xzf "$archive" gitleaks
+          ./gitleaks detect --source . --redact --no-banner --exit-code 1

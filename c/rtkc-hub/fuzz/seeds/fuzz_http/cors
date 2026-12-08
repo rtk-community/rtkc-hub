@@ -1,0 +1,4 @@
+OPTIONS /api/v1/rover/bases HTTP/1.1
+Host: pi.maison.lan
+Origin: https://app.example
+

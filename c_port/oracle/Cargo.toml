@@ -1,0 +1,18 @@
+# Oracle de parité du port C : projet Cargo séparé (son propre espace de travail vide), qui
+# n'entre pas dans le Cargo.toml racine. Il écrit sur la sortie standard le corpus que le
+# programme d'essai C relit (voir ../README.md).
+[package]
+name = "gnss-codec-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+gnss-codec = { path = "../../crates/gnss-codec" }
+
+[profile.release]
+# Profil release par défaut (débordements entiers repliés, comme le C du port).
+debug = false

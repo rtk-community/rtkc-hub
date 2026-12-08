@@ -1,0 +1,19 @@
+# Passages du réseau « Alsace – Vosges – Lorraine », jours de novembre 2026 (RINEX 3 pour les stations du RGP,
+# RINEX 2.11 pour les stations partenaires). Étiquette, sept bases, rovers (huit au plus).
+# Bases du réseau (8) : DRUL BRM2 WLBH DBMH BAL2 RIXH LUCE AUBU. Un passage en prend sept.
+# Les rovers sont rangés par famille, pour que les tableaux ne mélangent pas des récepteurs différents :
+#   gal-… : rovers à deux constellations (GPS et Galileo), comme le rover de la scène simulée ;
+#   gps-… : rovers dont les fichiers n'ont que le GPS (stations partenaires, RINEX 2.11) ;
+#   jk-…  : jackknife, chaque base retirée du réseau et servie comme un rover par les sept autres.
+gal-nord DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,AUBU  ENTZ,STJ9,EOST,ETOI,ERCK,THNV
+gal-sud  BRM2,WLBH,DBMH,BAL2,RIXH,LUCE,AUBU  MAKS
+gps-nord DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,AUBU  SARL,DRUS,TANZ,INSA,NACY,CHRE,DOCO,MIRE
+gps-sud  BRM2,WLBH,DBMH,BAL2,RIXH,LUCE,AUBU  MULH,NESF,GRMR,MNBL,ISLD,FOUG,VSOU
+jk-DRUL  BRM2,WLBH,DBMH,BAL2,RIXH,LUCE,AUBU  DRUL
+jk-BRM2  DRUL,WLBH,DBMH,BAL2,RIXH,LUCE,AUBU  BRM2
+jk-WLBH  DRUL,BRM2,DBMH,BAL2,RIXH,LUCE,AUBU  WLBH
+jk-DBMH  DRUL,BRM2,WLBH,BAL2,RIXH,LUCE,AUBU  DBMH
+jk-BAL2  DRUL,BRM2,WLBH,DBMH,RIXH,LUCE,AUBU  BAL2
+jk-RIXH  DRUL,BRM2,WLBH,DBMH,BAL2,LUCE,AUBU  RIXH
+jk-LUCE  DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,AUBU  LUCE
+jk-AUBU  DRUL,BRM2,WLBH,DBMH,BAL2,RIXH,LUCE  AUBU

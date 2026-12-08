@@ -1,0 +1,230 @@
+[receiver]
+kind = "serial"
+device = "/dev/ttyACM0"
+=====
+nmea = []
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+=====
+[receiver]
+kind = "mavlink"
+device = "/dev/ttyUSB0"
+system_id = 250
+=====
+[receiver]
+kind = "mavlink"
+address = "127.0.0.1:5760"
+second_gps = true
+=====
+[receiver]
+kind = "mavlink"
+device = "/dev/ttyUSB0"
+address = "127.0.0.1:5760"
+=====
+[receiver]
+kind = "mavlink"
+=====
+[receiver]
+kind = "tcp"
+address = "pas-de-port"
+=====
+[receiver]
+kind = "serial"
+device = "  "
+=====
+[receiver]
+kind = "serial"
+device = "/dev/x"
+baud = 0
+=====
+version = 2
+[receiver]
+kind = "tcp"
+address = "h:1"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip]
+host = "caster.example"
+mountpoint = "NEAR"
+user = "u"
+password_file = "secrets/ntrip"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip]
+host = "caster.example"
+mountpoint = "NEAR"
+user = "u"
+password_file = "secrets/absent"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip]
+host = "caster.example"
+mountpoint = "NEAR"
+user = "u"
+password_file = "pw-ouvert"
+send_gga = false
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip]
+host = "caster.example"
+mountpoint = "NEAR"
+password_env = "ROVER_PW_ABSENT"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip]
+host = "caster.example"
+mountpoint = "NEAR"
+password_env = "ROVER_PW"
+gga_interval_s = 600
+wait_position_s = 0
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip]
+host = "h"
+mountpoint = "A/B"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip]
+host = "h"
+mountpoint = "M"
+gga_interval_s = 0
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip_server]
+host = "caster.example"
+mountpoint = "BASE"
+version = 1
+password_file = "secrets/ntrip"
+raw = true
+tls = true
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip_server]
+host = "caster.example"
+mountpoint = "BASE"
+password_file = "secrets/ntrip"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[ntrip_server]
+host = "caster.example"
+mountpoint = "BASE"
+user = "base"
+password_file = "secrets/absent"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[api]
+listen = "0.0.0.0:8090"
+[[nmea]]
+kind = "gpsd"
+listen = "0.0.0.0:2947"
+[[nmea]]
+kind = "tcp_server"
+listen = "[::]:10110"
+max_clients = 3
+[[nmea]]
+kind = "udp"
+target = "10.0.0.255:10111"
+[[nmea]]
+kind = "tcp_client"
+address = "serveur.example:5000"
+[ntrip_local]
+listen = "0.0.0.0:2102"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[api]
+listen = "127.0.0.1:10110"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[api]
+listen = "localhost:8090"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[api]
+enabled = false
+[hub]
+url = "https://hub.example:8443/"
+token_file = "secrets/jeton"
+ca_file = "ca.pem"
+events = false
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[hub]
+url = "http://hub.example"
+token_file = "secrets/jeton"
+=====
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:5017"
+[hub]
+url = "http://127.0.0.1:8080"
+token_file = "secrets/jeton"
+=====
+nom = 1
+[receiver]
+kind = "tcp"
+address = "h:1"
+=====
+[receiver]
+kind = "tcp"
+address = "h:1"
+baud = 9600
+=====
+[receiver]
+kind = "usb"
+=====
+[receiver
+=====
+receiver = { kind = "tcp", address = "h:1", port = 3 }
+=====
+[receiver]
+kind = "tcp"
+address = "h:1"
+[[nmea]]
+kind = "udp"
+target = 5
+=====
+[receiver]
+kind = "tcp"
+address = "h:1"
+[ntrip_local]
+listen = "127.0.0.1:2102"
+mountpoint = "A-B"
+=====
+[receiver]
+kind = "tcp"
+address = "h:1"
+[ntrip_local]
+listen = "127.0.0.1:2102"
+max_clients = 0
+=====

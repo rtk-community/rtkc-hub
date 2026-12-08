@@ -1,0 +1,1 @@
+[{"diagnoses":[{"family":"signal.sys:R"}],"learning_ratio":0.5,"sats":3,"sats_24h":22},{"diagnoses":[{"family":"signal.sys:R"},{"family":"position"}]},0.15,0.01,1.0,null,0.8,3000,2,0.05,0.3,5,22,7200]

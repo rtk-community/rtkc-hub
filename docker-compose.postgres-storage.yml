@@ -1,0 +1,10 @@
+# Explicit override for an already verified PostgreSQL copy of the same major version as the db image (19).
+services:
+  db:
+    entrypoint: ["/bin/sh", "/run/rtkc-pg-entrypoint.sh"]
+    environment:
+      RTKC_PG_COPY_ROOT: ${RTKC_PG_COPY_ROOT:?set the registered copy root}
+    volumes:
+      - ./deploy/failover/postgres-compose-entrypoint.sh:/run/rtkc-pg-entrypoint.sh:ro
+      - ${RTKC_PG_SELECTION_DIR:?set the private selection directory}:/run/rtkc-pg-selection:ro
+      - ${RTKC_PG_COPY_ROOT:?set the registered copy root}:/var/lib/rtkc-pg-copies

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "hub": {
+    "enabled": false,
+    "nodes": [
+      {"id": "hub-site-a", "address": "192.0.2.10", "ca_file": "/etc/rtkc-ha/site-a-ca.pem"},
+      {"id": "hub-site-b", "address": "198.51.100.10", "ca_file": "/etc/rtkc-ha/site-b-ca.pem"}
+    ],
+    "dns": {"name": "hub.example.org", "ttl_seconds": 60, "adapter": "unconfigured", "credentials_file": "/etc/rtkc-ha/dns.secret"},
+    "fencing": {"adapter": "unconfigured", "credentials_file": "/etc/rtkc-ha/isolation.secret"},
+    "failure_seconds": 30,
+    "synchronous_replication": true
+  },
+  "ginan": {
+    "enabled": false,
+    "workers": [
+      {"id": "compute-site-c", "address": "203.0.113.20", "ca_file": "/etc/rtkc-ha/compute-c-ca.pem"},
+      {"id": "compute-site-d", "address": "203.0.113.30", "ca_file": "/etc/rtkc-ha/compute-d-ca.pem"}
+    ],
+    "failure_seconds": 30,
+    "restart_policy": "cold",
+    "publication_policy": "qualified-current-generation-only"
+  }
+}

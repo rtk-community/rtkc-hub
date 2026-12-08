@@ -1,0 +1,1059 @@
+{
+ "description": "Statistiques et exploitation (api/ops.rs : rovers_map, stats_network, stats_base, stats_export, alerts, ack_alert, stats_rtcm ; api/core.rs : metrics) : bornes des paramètres, i64 hors limites, droits, CSV, métriques Prometheus (réels écrits comme Display de Rust), analyse RTCM (champs absents ou mal typés, motifs ex aequo).",
+ "routes": [
+  "GET /api/v1/rovers/map",
+  "GET /api/v1/stats/network",
+  "GET /api/v1/stats/bases/{mp}",
+  "GET /api/v1/stats/export.csv",
+  "GET /api/v1/alerts",
+  "POST /api/v1/alerts/{id}/ack",
+  "GET /metrics",
+  "GET /api/v1/stats/rtcm"
+ ],
+ "lignes_comparees": {
+  "alerts": "key LIKE 'essai:%'"
+ },
+ "_lignes_comparees": "alerts : celles du scénario (les autres viennent des tâches de fond, comparées ailleurs).",
+ "json_masques": [
+  "acked_at"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO benches (name, description) VALUES ('banc-a', 'Banc A');\nINSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, qc_enabled, owner_id, health_score, last_qc_at, bench) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, true, (SELECT id FROM users WHERE username = 'proprio'), 87, now(), NULL),\n ('PARIS2', 'local', 'validation', 'Paris', 'FRA', 48.85, 2.35, false, NULL, NULL, NULL, NULL),\n ('PROX3', 'proxy', 'active', 'Proxy', 'BEL', 50.8, 4.3, true, NULL, 55, now() - interval '1 hour', NULL),\n ('PROX4', 'proxy', 'active', 'Proxy sans QC', 'BEL', 50.9, 4.4, false, NULL, NULL, NULL, NULL),\n ('ARCH4', 'local', 'archived', 'Archivée', 'FRA', 44.0, 3.0, true, NULL, 10, now(), NULL),\n ('Q.5-x', 'local', 'quarantine', 'Quarantaine', 'FRA', NULL, NULL, true, (SELECT id FROM users WHERE username = 'proprio'), 12, now(), 'banc-a'),\n ('mauvais nom', 'local', 'active', 'Nom invalide', 'FRA', 1, 2, true, NULL, 50, now(), NULL);\nINSERT INTO traffic (minute, mountpoint, rx_bytes, tx_bytes, clients_max)\nSELECT date_trunc('hour', now()) - make_interval(mins => g * 37), CASE g % 3 WHEN 0 THEN 'LYON1' WHEN 1 THEN 'PROX3' ELSE 'avec,virgule' END,\n       CASE WHEN g % 7 = 0 THEN 0 ELSE 1000 * g END, 500 * g, g % 9\n  FROM generate_series(1, 2000) g;\nINSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, ip, port, user_agent, started_at, last_seen_at, ended_at, sent_bytes, lat, lon, distance_km) VALUES\n (101, 'client', 'NEAR', 'LYON1', '198.51.100.7', 5001, 'NTRIP essai/1', date_trunc('hour', now()) - interval '2 hours', now(), NULL, 1000, 45.7512345, 4.8312345, 3.25),\n (102, 'client', 'LYON1', NULL, '198.51.100.8', 5002, 'NTRIP essai/2', date_trunc('hour', now()) - interval '30 minutes', now(), NULL, 2000, NULL, NULL, NULL),\n (103, 'client', 'PROX3', NULL, '203.0.113.9', 5003, NULL, date_trunc('hour', now()) - interval '3 days', now(), date_trunc('hour', now()) - interval '2 days', 3000, 50.8, 4.3, 12.5),\n (104, 'source', 'LYON1', NULL, '192.0.2.1', 4001, 'NTRIP RTKBase', date_trunc('hour', now()) - interval '5 hours', now(), NULL, 0, NULL, NULL, NULL),\n (105, 'hub', 'PROX3', NULL, '127.0.0.1', 4002, NULL, date_trunc('hour', now()) - interval '5 hours', now(), NULL, 0, NULL, NULL, NULL),\n (106, 'client', 'NEAR', 'PROX3', '198.51.100.7', 5004, 'NTRIP essai/1', date_trunc('hour', now()) - interval '20 days', now(), date_trunc('hour', now()) - interval '19 days', 10, 50.81, 4.31, 1.0);\nINSERT INTO rover_sessions (session_id, class, class_confidence, dominant_class, software, last_quality, last_nsats, time_fix_s, time_float_s)\n SELECT id, 'statique', 0.875, 'statique', 'logiciel', 4, 18, 3600, 60 FROM sessions WHERE caster_id = 101;\nINSERT INTO rover_sessions (session_id, last_quality) SELECT id, 5 FROM sessions WHERE caster_id = 102;\nINSERT INTO rover_flags (session_id, ip, code, level, message, opened_at) VALUES\n ((SELECT id FROM sessions WHERE caster_id = 101), '198.51.100.7', 'saut', 'warning', 'Saut de position', date_trunc('hour', now()) - interval '1 hour'),\n (NULL, '198.51.100.7', 'reconnexions', 'info', 'Reconnexions', date_trunc('hour', now()) - interval '1 hour'),\n (NULL, '198.51.100.9', 'distance', 'warning', 'Loin', date_trunc('hour', now()) - interval '1 hour');\nINSERT INTO rover_flags (session_id, ip, code, level, message, opened_at, closed_at) VALUES\n (NULL, '198.51.100.10', 'distance', 'warning', 'Ancien', date_trunc('hour', now()) - interval '3 hours', date_trunc('hour', now()) - interval '2 hours');\nINSERT INTO alerts (key, level, source, mountpoint, message, data, opened_at) VALUES\n ('essai:1', 'warning', 'essai', 'ESSAI', 'Première', '{\"x\": 1}', date_trunc('hour', now()) - interval '3 hours'),\n ('essai:2', 'critical', 'essai', 'ESSAI', 'Deuxième', NULL, date_trunc('hour', now()) - interval '2 hours'),\n ('essai:3', 'info', 'essai', 'LYON1', 'Base du propriétaire', NULL, date_trunc('hour', now()) - interval '1 hour');\nINSERT INTO alerts (key, level, source, mountpoint, message, opened_at, resolved_at) VALUES\n ('essai:4', 'warning', 'essai', 'ESSAI', 'Résolue', date_trunc('hour', now()) - interval '4 hours', date_trunc('hour', now()) - interval '3 hours');\nINSERT INTO service_probes (name, mountpoint, enabled, interval_s, state, last_at, last_public) VALUES\n ('lyon-centre', 'LYON1', true, 60, 'ok', now(), true),\n ('paris_2', 'PARIS2', true, 60, 'degraded', now(), false),\n ('panne', 'PROX3', true, 60, 'down', now(), NULL),\n ('vieux', 'PROX3', true, 60, 'ok', now() - interval '1 day', true),\n ('nom invalide', 'PROX3', true, 60, 'ok', now(), true),\n ('arrete', 'PROX3', false, 60, 'ok', now(), true);\nINSERT INTO service_probe_results (probe_id, at, ok, state, public_path, connect_ms, first_frame_ms, latency_ms_avg) VALUES\n ((SELECT id FROM service_probes WHERE name = 'lyon-centre'), now() - interval '2 minutes', true, 'ok', true, 99, 999, 1.5),\n ((SELECT id FROM service_probes WHERE name = 'lyon-centre'), now() - interval '1 minute', true, 'ok', true, 12, 340, 250.5),\n ((SELECT id FROM service_probes WHERE name = 'paris_2'), now(), true, 'degraded', false, NULL, 1500, 1234567.4999),\n ((SELECT id FROM service_probes WHERE name = 'panne'), now(), false, 'down', true, -1, NULL, NULL);\nINSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES\n ('LYON1', now() - interval '3 minutes', 30, '[{\"sys\": \"G\", \"prn\": 5, \"el\": 45.5, \"cnr\": {\"1C\": 44.25, \"2W\": 38}, \"slips\": 1}, {\"sys\": \"E\", \"prn\": 11, \"el\": 12, \"cnr\": {\"5Q\": 41.5, \"1C\": 40}, \"slips\": 0}, {\"sys\": \"G\", \"prn\": 9, \"el\": null, \"cnr\": {\"2L\": 30}}, {\"sys\": \"R\", \"cnr\": {}, \"slips\": 2}, {\"prn\": 7, \"el\": 95, \"cnr\": {\"1C\": 33.3}, \"slips\": 1.5}, {\"sys\": \"G\", \"el\": 8, \"cnr\": {\"1C\": \"x\", \"2W\": 20}, \"slips\": -1}, \"texte\", 5]', '{\"cadence_s\": 1.0, \"pattern\": \"1005,1077,1087\", \"types\": {\"1005\": 1, \"1077\": 30}}'),\n ('LYON1', now() - interval '1 minute', 30, '[{\"sys\": \"G\", \"prn\": 5, \"el\": 47, \"cnr\": {\"1C\": 45}, \"slips\": 2}, {\"sys\": \"G\", \"prn\": 6, \"el\": 0, \"cnr\": {\"1C\": 21}}, {\"sys\": \"G\", \"prn\": 7, \"el\": -1, \"cnr\": {\"1C\": 21}}]', '{\"cadence_s\": 0.74, \"pattern\": \"1005,1077,1087\", \"types\": {\"1005\": 1, \"1077\": 30, \"1087\": 30}}'),\n ('PROX3', now() - interval '5 minutes', 30, '[{\"sys\": \"C\", \"prn\": 20, \"el\": 70, \"cnr\": {\"2I\": 39.75, \"7I\": 36}, \"slips\": 4}, {\"sys\": \"G\", \"prn\": 2, \"el\": 5, \"cnr\": {\"1C\": 31}}, {\"sys\": \"G\", \"prn\": 3, \"el\": 15, \"cnr\": {\"1C\": 32}}]', '{\"cadence_s\": 1.5, \"pattern\": \"1006,1077\", \"types\": {\"1006\": 1, \"1042\": 1}}'),\n ('PROX4', now() - interval '5 minutes', 30, '{\"pas\": \"un tableau\"}', '{\"cadence_s\": 3, \"pattern\": \"\", \"types\": [1]}'),\n ('PARIS2', now() - interval '6 minutes', 30, '[]', '{\"cadence_s\": 7, \"pattern\": \"1006,1077\"}'),\n ('Q.5-x', now() - interval '6 minutes', 30, '[{\"sys\": \"G\", \"el\": 30, \"cnr\": {\"1C\": 30}}]', '\"texte\"'),\n ('ARCH4', now() - interval '4 minutes', 30, '[{\"sys\": \"G\", \"prn\": 1, \"el\": 30, \"cnr\": {\"1C\": 20}}]', '{\"cadence_s\": 5}'),\n ('PROX3', now() - interval '20 minutes', 30, '[{\"sys\": \"J\", \"el\": 30, \"cnr\": {\"1C\": 20}}]', '{\"cadence_s\": 50}');"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/map",
+   "nom": "carte : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/map",
+   "nom": "carte : admin",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/map",
+   "nom": "carte : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/map",
+   "nom": "carte : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network",
+   "nom": "trafic réseau ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=1",
+   "nom": "trafic réseau ?hours=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=48",
+   "nom": "trafic réseau ?hours=48",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=0",
+   "nom": "trafic réseau ?hours=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=-3",
+   "nom": "trafic réseau ?hours=-3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=100000",
+   "nom": "trafic réseau ?hours=100000",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=9223372036854775807",
+   "nom": "trafic réseau ?hours=9223372036854775807",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=9223372036854775808",
+   "nom": "trafic réseau ?hours=9223372036854775808",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=-9223372036854775809",
+   "nom": "trafic réseau ?hours=-9223372036854775809",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=1.5",
+   "nom": "trafic réseau ?hours=1.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=",
+   "nom": "trafic réseau ?hours=",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=+5",
+   "nom": "trafic réseau ?hours=+5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?days=1",
+   "nom": "trafic réseau ?days=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?days=x",
+   "nom": "trafic réseau ?days=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=2&hours=3",
+   "nom": "trafic réseau ?hours=2&hours=3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network",
+   "nom": "trafic réseau : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network?hours=x",
+   "nom": "trafic réseau : propriétaire, hours illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/network",
+   "nom": "trafic réseau : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1",
+   "nom": "statistiques de LYON1 ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1?days=1",
+   "nom": "statistiques de LYON1 ?days=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1?days=400",
+   "nom": "statistiques de LYON1 ?days=400",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1?days=0",
+   "nom": "statistiques de LYON1 ?days=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1?days=-1",
+   "nom": "statistiques de LYON1 ?days=-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1?days=2&hours=x",
+   "nom": "statistiques de LYON1 ?days=2&hours=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/PROX3",
+   "nom": "statistiques de PROX3 ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/PROX3?days=1",
+   "nom": "statistiques de PROX3 ?days=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/PROX3?days=400",
+   "nom": "statistiques de PROX3 ?days=400",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/PROX3?days=0",
+   "nom": "statistiques de PROX3 ?days=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/PROX3?days=-1",
+   "nom": "statistiques de PROX3 ?days=-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/PROX3?days=2&hours=x",
+   "nom": "statistiques de PROX3 ?days=2&hours=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/avec,virgule",
+   "nom": "statistiques de avec,virgule ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/avec,virgule?days=1",
+   "nom": "statistiques de avec,virgule ?days=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/avec,virgule?days=400",
+   "nom": "statistiques de avec,virgule ?days=400",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/avec,virgule?days=0",
+   "nom": "statistiques de avec,virgule ?days=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/avec,virgule?days=-1",
+   "nom": "statistiques de avec,virgule ?days=-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/avec,virgule?days=2&hours=x",
+   "nom": "statistiques de avec,virgule ?days=2&hours=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/INCONNU",
+   "nom": "statistiques de INCONNU ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/INCONNU?days=1",
+   "nom": "statistiques de INCONNU ?days=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/INCONNU?days=400",
+   "nom": "statistiques de INCONNU ?days=400",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/INCONNU?days=0",
+   "nom": "statistiques de INCONNU ?days=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/INCONNU?days=-1",
+   "nom": "statistiques de INCONNU ?days=-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/INCONNU?days=2&hours=x",
+   "nom": "statistiques de INCONNU ?days=2&hours=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/L%C3%A9",
+   "nom": "statistiques de L%C3%A9 ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/L%C3%A9?days=1",
+   "nom": "statistiques de L%C3%A9 ?days=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/L%C3%A9?days=400",
+   "nom": "statistiques de L%C3%A9 ?days=400",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/L%C3%A9?days=0",
+   "nom": "statistiques de L%C3%A9 ?days=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/L%C3%A9?days=-1",
+   "nom": "statistiques de L%C3%A9 ?days=-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/L%C3%A9?days=2&hours=x",
+   "nom": "statistiques de L%C3%A9 ?days=2&hours=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1",
+   "nom": "statistiques : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/Q.5-x?days=3",
+   "nom": "statistiques : propriétaire, sa base en quarantaine",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/PROX3",
+   "nom": "statistiques : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/INCONNU",
+   "nom": "statistiques : propriétaire, base inconnue",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1?days=x",
+   "nom": "statistiques : propriétaire, days illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/A%00",
+   "nom": "statistiques : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/A%00",
+   "nom": "statistiques : octet nul, propriétaire",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/%FF",
+   "nom": "statistiques : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/bases/LYON1",
+   "nom": "statistiques : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv",
+   "nom": "export CSV ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv?days=1",
+   "nom": "export CSV ?days=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv?days=2",
+   "nom": "export CSV ?days=2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv?days=365",
+   "nom": "export CSV ?days=365",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv?days=0",
+   "nom": "export CSV ?days=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv?days=x",
+   "nom": "export CSV ?days=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv?hours=x",
+   "nom": "export CSV ?hours=x",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv",
+   "nom": "export CSV : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/export.csv",
+   "nom": "export CSV : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI",
+   "nom": "alertes ?mountpoint=ESSAI",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI&open=true",
+   "nom": "alertes ?mountpoint=ESSAI&open=true",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI&open=false",
+   "nom": "alertes ?mountpoint=ESSAI&open=false",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI&limit=1",
+   "nom": "alertes ?mountpoint=ESSAI&limit=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI&limit=0",
+   "nom": "alertes ?mountpoint=ESSAI&limit=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI&limit=99999",
+   "nom": "alertes ?mountpoint=ESSAI&limit=99999",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=LYON1",
+   "nom": "alertes ?mountpoint=LYON1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?open=oui",
+   "nom": "alertes ?open=oui",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?limit=z",
+   "nom": "alertes ?limit=z",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=A%00",
+   "nom": "alertes ?mountpoint=A%00",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=&open=true",
+   "nom": "alertes ?mountpoint=&open=true",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=LYON1",
+   "nom": "alertes : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI",
+   "nom": "alertes : propriétaire, rien",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI",
+   "nom": "alertes : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts",
+   "nom": "alertes : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI&open=true",
+   "nom": "identifiants des alertes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "a_ouverte": "/1/id",
+    "a_ouverte2": "/0/id"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/${a_ouverte}/ack",
+   "nom": "acquitter : lecteur refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/${a_ouverte}/ack",
+   "nom": "acquitter : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/${a_ouverte}/ack",
+   "nom": "acquitter : opérateur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/${a_ouverte}/ack",
+   "nom": "acquitter : déjà acquittée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/${a_ouverte2}/ack",
+   "nom": "acquitter : admin",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/999999/ack",
+   "nom": "acquitter : inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/abc/ack",
+   "nom": "acquitter : identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/99999999999999999999/ack",
+   "nom": "acquitter : identifiant trop grand",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/abc/ack",
+   "nom": "acquitter : lecteur, identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/alerts/1/ack",
+   "nom": "acquitter : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts?mountpoint=ESSAI",
+   "nom": "alertes après acquittement",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "pause_jusqua_s": 8
+  },
+  {
+   "sql": "UPDATE alerts SET resolved_at = now() WHERE key LIKE 'securite:demarrage:%'"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/metrics",
+   "nom": "métriques",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/metrics",
+   "nom": "métriques avec jeton",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "sql": "DELETE FROM service_probe_results; UPDATE service_probes SET state = NULL WHERE name = 'panne'"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/metrics",
+   "nom": "métriques : rovers de contrôle sans résultat",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/rtcm",
+   "nom": "RTCM : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/rtcm",
+   "nom": "RTCM : propriétaire refusé",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/rtcm",
+   "nom": "RTCM : admin",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/rtcm",
+   "nom": "RTCM : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "sql": "DELETE FROM stream_sky"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/rtcm",
+   "nom": "RTCM : aucun instantané",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state) VALUES ('M13', 'local', 'active'); INSERT INTO stream_sky (mountpoint, window_s, sats, suite) SELECT 'M13', 30, '[]', jsonb_build_object('pattern', 'p' || (g % 15), 'cadence_s', g) FROM generate_series(1, 1) g"
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state) SELECT 'M' || g, 'local', 'active' FROM generate_series(20, 40) g; INSERT INTO stream_sky (mountpoint, window_s, sats, suite) SELECT 'M' || g, 30, '[{\"sys\": \"G\", \"el\": 1e300, \"cnr\": {\"1C\": 1e300}}]', jsonb_build_object('pattern', 'p' || (g % 15), 'cadence_s', g) FROM generate_series(20, 40) g"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/stats/rtcm",
+   "nom": "RTCM : 13 motifs et plus, ex aequo",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

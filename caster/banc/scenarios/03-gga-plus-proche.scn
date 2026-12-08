@@ -1,0 +1,87 @@
+# titre: GGA et base la plus proche (NEAR) : SSR et no-near écartés, changement de base, GGA invalides
+# journaux: access.log caster.log:trie
+connect s1
+send s1 "SOURCE motdepasse-base1 /BASE1\r\n\r\n"
+recv s1 idle=0.5
+connect s2
+send s2 "SOURCE motdepasse-base2 /BASE2\r\n\r\n"
+recv s2 idle=0.5
+connect s3
+send s3 "SOURCE motdepasse-base3 /BASE3\r\n\r\n"
+recv s3 idle=0.5
+connect s4
+send s4 "SOURCE motdepasse-ssr1 /SSR1\r\n\r\n"
+recv s4 idle=0.5
+connect s5
+send s5 "SOURCE motdepasse-nonear1 /NONEAR1\r\n\r\n"
+recv s5 idle=0.5
+rtcm1005 s1 48.85 2.35
+rtcm1005 s2 45.76 4.84
+rtcm1005 s3 43.30 5.37
+rtcm s4 1060 30 seed=4
+rtcm1005 s5 50.64 3.07
+sleep 0.3
+mark rover près de Lille : SSR1 et NONEAR1 (plus proches) écartés, BASE1 (Paris) servie
+connect r1
+send r1 "GET /NEAR HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r1 until="\r\n\r\n"
+gga r1 50.62 3.05
+sleep 0.5
+rtcm s1 1077 40 count=2 seed=11
+rtcm s2 1077 40 count=2 seed=12
+rtcm s3 1077 40 count=2 seed=13
+rtcm s4 1060 40 count=2 seed=14
+rtcm s5 1077 40 count=2 seed=15
+recv r1 idle=0.5
+mark rover près de Marseille (NTRIP 1)
+connect r2
+send r2 "GET /NEAR HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r2 until="\r\n\r\n"
+gga r2 43.31 5.36
+sleep 0.5
+rtcm s1 1077 40 count=1 seed=21
+rtcm s2 1077 40 count=1 seed=22
+rtcm s3 1077 40 count=1 seed=23
+recv r2 idle=0.5
+mark rover qui se déplace de Paris à Lyon : nouvelle base au recalcul suivant (10 s au moins)
+connect r3
+send r3 "GET /NEAR HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r3 until="\r\n\r\n"
+gga r3 48.86 2.36
+sleep 0.5
+rtcm s1 1077 40 count=1 seed=31
+rtcm s2 1077 40 count=1 seed=32
+recv r3 idle=0.5
+mark 10,5 s de trames de BASE1 (le client inactif plus de 3 s serait coupé), puis GGA à Lyon
+rtcm s1 1077 40 count=21 interval=0.5 seed=40
+rtcm s2 1077 40 count=1 seed=39
+recv r3 bytes=966 timeout=5
+gga r3 45.75 4.83
+sleep 0.5
+rtcm s1 1077 40 count=1 seed=33
+rtcm s2 1077 40 count=1 seed=34
+recv r3 idle=0.5
+mark GGA invalides : somme fausse, latitude NaN (patch 0012), ligne vide, ligne trop longue (patch 0013)
+connect r4
+send r4 "GET /NEAR HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r4 until="\r\n\r\n"
+send r4 "$GPGGA,120000.00,4851.0000000,N,00221.0000000,E,1,12,0.90,100.000,M,47.000,M,,*00\r\n"
+send r4 "$GPGGA,120000.00,nan,N,00221.0000000,E,1,12,0.90,100.000,M,47.000,M,,*1C\r\n"
+send r4 "\r\n"
+sleep 0.3
+rtcm s1 1077 40 count=1 seed=41
+recv r4 idle=0.5
+connect r5
+send r5 "GET /NEAR HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv r5 until="\r\n\r\n"
+repeat 40 send r5 "$GPGGA,0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+recv r5 eof timeout=5
+mark fin : rovers fermés avant les sources, puis une sourcetable (le caster a lu ces fermetures avant le départ des sources)
+close r1
+close r2
+close r3
+close r4
+close r5
+connect z
+send z "GET / HTTP/1.0\r\nUser-Agent: NTRIP banc\r\n\r\n"
+recv z eof timeout=5

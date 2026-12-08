@@ -1,0 +1,225 @@
+{
+ "description": "API des stations, document 10 (api/station.rs : stream_advice, advice_findings, telemetry_findings, sigqc_findings, signal_variants) : antenne générique ou différente des métadonnées, messages de référence, identifiants mêlés, anciens messages, éphémérides, biais GLONASS, cadence, datation, demi-cycles, variantes de signal (votes, égalités), qualité par signal, télémétrie (bascules, antenne, température, processeur, contrôle croisé), aucune analyse (409).",
+ "routes": [
+  "GET /api/v1/station/stream-advice"
+ ],
+ "env": {
+  "HUB_STATION_QUOTA_PER_MIN": "1000"
+ },
+ "json_masques": [
+  "token_id",
+  "created_at",
+  "expires_at",
+  "last_used_at"
+ ],
+ "colonnes_masquees": {
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  }
+ },
+ "cles_json_masquees": {
+  "moderation_log": {
+   "details": [
+    "token_id"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, qc_enabled, receiver) VALUES\n ('ALPHA', 'local', 'active', 'Alpha', 'FRA', '', 45.1, 4.2, true, '{\"antenna\": \"  trm59800.00     SCIS \"}'),\n ('EPS', 'local', 'active', 'Eps', 'FRA', '', 45.2, 4.3, true, NULL),\n ('ZETA', 'local', 'active', 'Zeta', 'FRA', '', 45.3, 4.4, true, '{\"antenna\": \"AdvNullAntenna\"}'),\n ('WW', 'local', 'active', 'Ww', 'FRA', '', 45.5, 4.6, true, '{\"antenna\": \"LEIAR25.R4 LEIT\"}'),\n ('VIDE', 'local', 'active', 'Vide', 'FRA', '', 45.4, 4.5, true, '[1]'),\n ('BETA', 'local', 'active', 'Beta', 'FRA', '', 46, 5, true, NULL),\n ('GAMMA', 'local', 'active', 'Gamma', 'FRA', '', 46, 5, true, NULL),\n ('DELTA', 'local', 'active', 'Delta', 'FRA', '', 46, 5, true, NULL);\nINSERT INTO station_metadata (mountpoint, doc) VALUES ('ALPHA', '{\"antenna\": {\"igs_type\": \" trm57971.00 \", \"radome\": \"\"}}'),\n ('WW', '{\"antenna\": {\"igs_type\": \"LEIAR25.R4\", \"radome\": \"leit\"}}'), ('ZETA', '{\"antenna\": {\"igs_type\": \"X\"}}');\nINSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES\n ('ALPHA', '2026-11-20 08:00:00+00', 60, '[{\"sat\": \"G01\"}, {\"sat\": \"R05\"}, {\"sat\": \"E11\"}, {\"sat\": \"C20\"}, {\"sat\": \"éé\"}, {\"x\": 1}, 5]', '{\"types\": {\"1004\": 10, \"1077\": 10, \"1087\": 10, \"1033\": 1, \"+1019\": 1, \"01046\": 2, \"99999\": 1, \"abc\": 1}, \"station_ids\": [1, \"2\"], \"jitter_s\": 0.34567, \"cadence_s\": 1, \"epoch_off_grid_s\": 0.03, \"epoch_grid_s\": 1, \"epoch_fraction_s\": 0.03, \"phases\": 200, \"half_cycles\": 20, \"signals\": [\"G1C\", \"G2X\", \"E5Q\", \"R1C\", \"éa\", \"G5X\", \"G1C\", 5, \"LONG\"], \"sigqc\": {\"epochs\": 30, \"mp_rms_m\": {\"G1C\": 0.5, \"E1C\": 0.1, \"R1C\": 0.7, \"C2I\": \"x\"}, \"phases\": 2000, \"slips_per_1000\": 6, \"slips\": 12, \"completeness\": 0.9, \"expected\": 120, \"observed\": 108}}'),\n ('ALPHA', '2026-11-20 07:00:00+00', 60, '[]', '{}'),\n ('EPS', '2026-11-20 08:00:00.123+00', 60, '{}', '{}'),\n ('ZETA', '2026-11-20 06:00:00+00', 60, '[{\"sat\": \"R01\"}]', '{\"types\": {\"1033\": 1, \"1005\": 1, \"1077\": 1, \"1001\": 1}, \"epoch_off_grid_s\": 0.001, \"epoch_grid_s\": 0.5, \"jitter_s\": 0.2, \"phases\": 100, \"half_cycles\": 6, \"sigqc\": {\"epochs\": 19, \"mp_rms_m\": {\"G1C\": 9}}}'),\n ('WW', date_trunc('minute', now()) - interval '3 minutes', 60, '[{\"sat\": \"R01\"}]', '{\"types\": {\"1005\": 1, \"1006\": 1, \"1012\": 1}, \"epoch_off_grid_s\": -0.0004, \"epoch_grid_s\": 1, \"phases\": 99, \"half_cycles\": 99, \"signals\": [\"G2X\"], \"sigqc\": {\"epochs\": 20, \"mp_rms_m\": {\"G1C\": 0.61}, \"phases\": 999, \"slips_per_1000\": 5.5, \"completeness\": 0.1, \"expected\": 99}}'),\n ('BETA', date_trunc('minute', now()) - interval '5 minutes', 60, '[]', '{\"signals\": [\"G1C\", \"G2L\", \"E5Q\", \"G5I\", \"G5Q\"]}'),\n ('BETA', date_trunc('minute', now()) - interval '10 minutes', 60, '[]', '{\"signals\": [\"G2W\", \"G2W\"]}'),\n ('GAMMA', date_trunc('minute', now()) - interval '5 minutes', 60, '[]', '{\"signals\": [\"G2L\", \"G1C\", \"G5I\", \"G5Q\"]}'),\n ('DELTA', date_trunc('minute', now()) - interval '5 minutes', 60, '[]', '{\"signals\": [\"G2W\", \"éa\"]}'),\n ('DELTA', date_trunc('minute', now()) - interval '2 hours', 60, '[]', '{\"signals\": [\"G2X\", \"G2X\"]}');\nINSERT INTO telemetry (mountpoint, at, data) VALUES\n ('ALPHA', now() - interval '10 minutes', '{\"receiver\": {\"switches_last_hour\": 5, \"switches\": [1, 2], \"inputs\": 2, \"health\": {\"antenna\": \"no_current\", \"antenna_seen_ok\": true, \"temperature_c\": 80, \"cpu_overload\": true, \"cpu_load_pct\": 97}, \"crosscheck\": [{\"level\": \"warn\", \"kind\": \"bands\", \"message\": \"x\"}, {\"level\": \"info\"}, {\"level\": \"warn\", \"message\": 5}, 3]}}'),\n ('ALPHA', now() - interval '20 minutes', '{}'),\n ('WW', now() - interval '5 minutes', '{\"receiver\": {\"switches_last_hour\": 3, \"health\": {\"antenna\": \"no_current\", \"temperature_c\": 90.5}}}'),\n ('EPS', now() - interval '2 hours', '{\"receiver\": {\"switches_last_hour\": 5, \"switches\": [1, 2], \"inputs\": 2, \"health\": {\"antenna\": \"no_current\", \"antenna_seen_ok\": true, \"temperature_c\": 80, \"cpu_overload\": true, \"cpu_load_pct\": 97}, \"crosscheck\": [{\"level\": \"warn\", \"kind\": \"bands\", \"message\": \"x\"}, {\"level\": \"info\"}, {\"level\": \"warn\", \"message\": 5}, 3]}}');\n"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "st_ALPHA": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/EPS/station-tokens",
+   "nom": "jeton EPS",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "st_EPS": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ZETA/station-tokens",
+   "nom": "jeton ZETA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "st_ZETA": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/WW/station-tokens",
+   "nom": "jeton WW",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "st_WW": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/VIDE/station-tokens",
+   "nom": "jeton VIDE",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "st_VIDE": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA télémétrie",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_t": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${st_ALPHA}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats EPS",
+   "entetes": {
+    "Authorization": "Bearer ${st_EPS}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats ZETA",
+   "entetes": {
+    "Authorization": "Bearer ${st_ZETA}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats WW",
+   "entetes": {
+    "Authorization": "Bearer ${st_WW}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats VIDE",
+   "entetes": {
+    "Authorization": "Bearer ${st_VIDE}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats : portée",
+   "entetes": {
+    "Authorization": "Bearer ${st_t}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats : sans jeton"
+  },
+  {
+   "sql": "UPDATE station_metadata SET doc = '[1]' WHERE mountpoint = 'ALPHA'; UPDATE bases SET receiver = '{\"antenna\": \"NONE\"}' WHERE mountpoint = 'EPS';"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats ALPHA (métadonnées en tableau)",
+   "entetes": {
+    "Authorization": "Bearer ${st_ALPHA}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/stream-advice",
+   "nom": "constats EPS (antenne NONE)",
+   "entetes": {
+    "Authorization": "Bearer ${st_EPS}"
+   }
+  },
+  {
+   "pause_jusqua_s": 27,
+   "_pause": "Fin après le 3ᵉ passage de la boucle de 10 s des deux hubs (rover_events::spawn : advice_watch à n % 6 == 3, vers 20 s) : les constats du flux enregistrés (station_advice_state, advice_changed) sont alors comparés, au lieu de dépendre de l'instant de fin."
+  }
+ ]
+}

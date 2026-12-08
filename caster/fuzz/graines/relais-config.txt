@@ -1,0 +1,5 @@
+socket: evt/prise
+name: essai
+url: tls://127.0.0.1:4222
+ca_file: ca.pem
+queue_max: 5

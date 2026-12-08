@@ -1,0 +1,17 @@
+[package]
+name = "rtkc-rover"
+description = "Rover de RTK Community pour ordinateur : récepteur en série ou TCP, corrections NTRIP, NMEA TCP et UDP pour QGIS, API locale"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rtkc-rover"
+path = "src/main.rs"
+
+[dependencies]
+rover-core = { path = "../rover-core" }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

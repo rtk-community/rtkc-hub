@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RTK Community
+#
+# Réglage de clang-tidy-18 pour make analyse (docs/analyse-statique.md). Familles demandées :
+# bugprone, cert, clang-analyzer, misc, performance, readability-misplaced-array-index (il n'y a
+# pas de famille « security » dans clang-tidy 18). Trois règles de pure forme sont retirées :
+#  - misc-include-cleaner : demande d'inclure chaque en-tête qui déclare un nom utilisé (forme) ;
+#  - bugprone-easily-swappable-parameters : deux paramètres voisins de même type (forme d'API) ;
+#  - bugprone-multi-level-implicit-pointer-conversion : demande un transtypage explicite de
+#    void * vers T ** (malloc, calloc, free d'un tableau de pointeurs) ; en C, la conversion
+#    implicite de void * est l'usage, et un transtypage masquerait une erreur de type.
+# Un vérificateur de clang-analyzer est retiré, comme dans scan-build :
+#  - clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling : signale chaque
+#    memcpy, memset, snprintf, vsnprintf, fprintf… et demande memcpy_s, snprintf_s (annexe K de
+#    C11), absentes de la glibc ; il ne vérifie aucune borne (243 relevés, tous de ce genre).
+# _POSIX_C_SOURCE est la macro de sélection de POSIX, que le programme doit définir : admise.
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  misc-*,
+  performance-*,
+  readability-misplaced-array-index,
+  -misc-include-cleaner,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+CheckOptions:
+  bugprone-reserved-identifier.AllowedIdentifiers: '_POSIX_C_SOURCE'
+  cert-dcl37-c.AllowedIdentifiers: '_POSIX_C_SOURCE'
+  cert-dcl51-cpp.AllowedIdentifiers: '_POSIX_C_SOURCE'
+WarningsAsErrors: ''

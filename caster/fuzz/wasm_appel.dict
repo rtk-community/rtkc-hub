@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire de fuzz_wasm_appel : points de montage et comptes du module d'essai, types RTCM.
+"REFUS"
+"BOUCLE"
+"PIEGE"
+"GRANDIR"
+"SORTIE"
+"refuse"
+"127.0.0.1"
+"\x3e\xd0"
+"\x4c\xe0"
+"\x3e\xe0"
+"\x3e\xf0"
+"\x3f\x00"
+"\x40\x90"

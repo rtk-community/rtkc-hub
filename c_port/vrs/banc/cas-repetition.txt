@@ -1,0 +1,95 @@
+# gnss-vrs repetition : commandes hors ligne (position, fusionner, fabrique, jumeau) et erreurs.
+rep-usage             |              | repetition
+rep-usage2            |              | repetition lune --a b
+rep-option            |              | repetition position donnees
+rep-valeur            |              | repetition position --donnees
+rep-position-rgp      |              | repetition position --donnees @J --jour 2026-304
+rep-position-bord     |              | repetition position --donnees @J/ --jour 2026-304 --reseau rgp-bord
+rep-position-epn      |              | repetition position --donnees @J --jour 2026-304 --reseau toulouse
+rep-position-simule   |              | repetition position --simule @J/simule
+rep-position-sim-atx  |              | repetition position --simule @J/simule --atx @J/igs20.atx
+rep-position-err-reseau |            | repetition position --donnees @J --jour 2026-304 --reseau lune
+rep-position-err-donnees |           | repetition position --jour 2026-304
+rep-position-err-jour |              | repetition position --donnees @J
+rep-position-err-atx  |              | repetition position --donnees @J/2026-304 --jour .
+rep-position-err-nav  |              | repetition position --donnees @J --jour nav-vide
+rep-position-err-navill |            | repetition position --donnees @J --jour nav-illisible
+rep-position-err-rgp  |              | repetition position --donnees @J --jour sans-rgp
+rep-position-epn-sans-rgp |          | repetition position --donnees @J --jour sans-rgp --reseau marseille
+rep-position-err-sinex |             | repetition position --donnees @J --jour sinex-vide
+rep-position-err-absente |           | repetition position --donnees @J --jour absente
+rep-position-err-hauteur |           | repetition position --donnees @J --jour hauteur
+rep-position-err-crx  |              | repetition position --donnees @J --jour crx-tronque
+rep-position-err-fichier |           | repetition position --donnees @J --jour sans-station
+rep-position-err-sim  |              | repetition position --simule @J/nulle-part
+rep-position-err-double |            | repetition position --simule @J/simule-double
+rep-position-err-vide |              | repetition position --simule @J/simule-vide
+rep-position-err-court |             | repetition position --simule @J/simule-court
+rep-position-err-inf  |              | repetition position --simule @J/simule-inf
+rep-position-err-satx |              | repetition position --simule @J/simule --atx @J/nulle.atx
+rep-fusionner         | f.rnx        | repetition fusionner --dossier @J/tranches --station SET100FRA --sortie f.rnx
+rep-fusionner-court   | g.rnx        | repetition fusionner --dossier @J/tranches/ --station SET1 --sortie g.rnx
+rep-fusionner-un      | h.rnx        | repetition fusionner --dossier @J/tranches --station AGDE --sortie h.rnx
+rep-fusionner-err-aucune |           | repetition fusionner --dossier @J/tranches --station MARS --sortie x.rnx
+rep-fusionner-err-dossier |          | repetition fusionner --dossier @J/nulle-part --station SET1 --sortie x.rnx
+rep-fusionner-err-fin |              | repetition fusionner --dossier @J/tranches-casse --station SET1 --sortie x.rnx
+rep-fusionner-err-crx |              | repetition fusionner --dossier @J/tranches-crx --station SET1 --sortie x.rnx
+rep-fusionner-err-sortie |           | repetition fusionner --dossier @J/tranches --station SET1
+rep-fusionner-err-ecrit |            | repetition fusionner --dossier @J/tranches --station SET1 --sortie /nulle/part/x.rnx
+rep-fusionner-err-station |          | repetition fusionner --dossier @J/tranches
+rep-fusionner-err-dossier2 |         | repetition fusionner --station SET1
+rep-fabrique-simule   | v.obs,e.csv  | repetition fabrique --simule @J/simule --cible V5 --sortie v.obs --etat e.csv --maitre V1
+rep-fabrique-plan     | p.obs        | repetition fabrique --simule @J/simule --cible V5 --sortie p.obs --methode plan --bases V1,V2,V4,V6,V8 --debut-h 9.1 --heures 0.4
+rep-fabrique-bord     | b.obs        | repetition fabrique --simule @J/simule --cible V1 --sortie b.obs
+rep-fabrique-rgp      | r.obs,r.csv  | repetition fabrique --donnees @J --jour 2026-304 --reseau rgp9 --cible PALI --sortie r.obs --etat r.csv --maitre MTP200FRA --debut-h 8 --heures 0.5
+rep-fabrique-sans-sortie |           | repetition fabrique --donnees @J --jour 2026-304 --reseau rgp9 --cible PALI --debut-h 9 --heures 0.25 --maitre AGDE
+rep-fabrique-err-cible |             | repetition fabrique --simule @J/simule
+rep-fabrique-err-absente |           | repetition fabrique --simule @J/simule --cible V0
+rep-fabrique-err-trois |             | repetition fabrique --simule @J/simule --cible V5 --bases V1,V2
+rep-fabrique-err-methode |           | repetition fabrique --simule @J/simule --cible V5 --methode spline
+rep-fabrique-err-maitre |            | repetition fabrique --simule @J/simule --cible V5 --maitre V5
+rep-fabrique-err-etat |              | repetition fabrique --simule @J/simule --cible V5 --etat e.csv
+rep-fabrique-err-heures |            | repetition fabrique --simule @J/simule --cible V5 --heures x
+rep-fabrique-err-ecrit |             | repetition fabrique --simule @J/simule --cible V5 --heures 0.01 --sortie /nulle/part/v.obs
+rep-jumeau-simule     | j.csv,t.csv,a.csv | repetition jumeau --simule @J/simule --cible V5 --journal j.csv --temoin oui --journal-temoin t.csv --alertes a.csv --bases-stable-s 600
+rep-jumeau-fichier    | j.csv        | repetition jumeau --simule @J/simule --cible V5 --journal j.csv --ephemerides fichier --mesures fichier --entete fichier --amorce 2
+rep-jumeau-verrou     |              | repetition jumeau --simule @J/simule --cible V1 --verrou fichier --ephemerides fichier --surveillance-bases non
+rep-jumeau-deplacer   | j.csv,t.csv  | repetition jumeau --simule @J/simule --cible V5 --debut-h 9 --heures 2 --journal j.csv --temoin oui --journal-temoin t.csv --deplacer V4:4200:0.4 --deplacer-plan V6:4500:0.2:-0.1 --bases-stable-s 600 --bases-calme-s 300 --temoin-retour-s 120 --bases-position-auto non
+rep-jumeau-rgp        | j.csv        | repetition jumeau --donnees @J --jour 2026-304 --reseau rgp9 --cible PALI --debut-h 8.9 --heures 0.5 --journal j.csv --liaisons-surveillance AGDE-MTP2 --stations-surveillance MICH
+rep-jumeau-site       | t.csv,s.csv  | repetition jumeau --simule @J/simule --cible V5 --debut-h 10 --heures 0.3 --temoin oui --journal-temoin t.csv --temoin-biais-site s.csv
+rep-jumeau-err-choix  |              | repetition jumeau --simule @J/simule --cible V5 --mesures trame
+rep-jumeau-err-choix2 |              | repetition jumeau --simule @J/simule --cible V5 --verrou oui
+rep-jumeau-err-dep    |              | repetition jumeau --simule @J/simule --cible V5 --deplacer V4:1
+rep-jumeau-err-plan   |              | repetition jumeau --simule @J/simule --cible V5 --deplacer-plan V4:1:2
+rep-jumeau-err-liaison |             | repetition jumeau --simule @J/simule --cible V5 --liaisons-surveillance V1-V1
+rep-jumeau-err-liaison2 |            | repetition jumeau --simule @J/simule --cible V5 --liaisons-surveillance V1
+rep-jumeau-err-journal |             | repetition jumeau --simule @J/simule --cible V5 --journal /nulle/part/j.csv
+rep-jumeau-err-etat   |              | repetition jumeau --simule @J/simule --cible V5 --etat-cadence-s 5
+rep-jumeau-err-cadence |             | repetition jumeau --simule @J/simule --cible V5 --etat-service e.json --etat-cadence-s 1
+rep-jumeau-err-alertes |             | repetition jumeau --simule @J/simule --cible V5 --temoin oui --alertes /nulle/part/a.csv
+rep-jumeau-err-stable |              | repetition jumeau --simule @J/simule --cible V5 --bases-stable-s x
+rep-jumeau-err-vitesse |             | repetition jumeau --simule @J/simule --cible V5 --vitesse 0.5
+rep-jumeau-err-amorce |              | repetition jumeau --simule @J/simule --cible V5 --amorce z
+rep-reseau-err-bases  |              | repetition reseau --caster 127.0.0.1:1 --bases V1,V2
+rep-reseau-err-caster |              | repetition reseau --bases V1,V2,V3
+rep-reseau-err-sonde  |              | repetition reseau --caster 127.0.0.1:1 --bases V1,V2,V3 --sonde 1,2
+rep-reseau-err-sonde2 |              | repetition reseau --caster 127.0.0.1:1 --bases V1,V2,V3 --sonde 1,2,x
+rep-reseau-err-atx    |              | repetition reseau --caster 127.0.0.1:1 --bases V1,V2,V3
+rep-reseau-err-atx2   |              | repetition reseau --caster 127.0.0.1:1 --bases V1,V2,V3 --atx @J/nulle.atx
+rep-reseau-err-temoin |              | repetition reseau --caster 127.0.0.1:1 --bases V1,V2,V3 --atx @J/igs20.atx --temoin V2
+rep-reseau-err-vitesse |             | repetition reseau --caster 127.0.0.1:1 --bases V1,V2,V3 --vitesse 0
+rep-reseau-err-journal |             | repetition reseau --caster 127.0.0.1:1 --bases V1,V2,V3 --atx @J/igs20.atx --journal /nulle/part/j.csv
+rep-reseau-err-cadence |             | repetition reseau --caster 127.0.0.1:1 --bases V1,V2,V3 --atx @J/igs20.atx --etat-service e.json --etat-cadence-s 99
+rep-mobile-err-cible  |              | repetition mobile --simule @J/simule --caster 127.0.0.1:1
+rep-mobile-err-caster |              | repetition mobile --simule @J/simule --cible V5
+rep-mobile-err-attente |             | repetition mobile --simule @J/simule --cible V5 --caster 127.0.0.1:1 --attente-s x
+rep-mobile-err-journal |             | repetition mobile --simule @J/simule --cible V5 --caster 127.0.0.1:1 --journal /nulle/part/m.csv
+rep-mobile-err-reprise |             | repetition mobile --simule @J/simule --cible V5 --caster 127.0.0.1:1 --reprise @J/nulle-part
+rep-rejeu-err-mdp     |              | repetition rejeu --simule @J/simule --caster 127.0.0.1:1 --mdp V1
+rep-rejeu-err-rien    |              | repetition rejeu --simule @J/simule --caster 127.0.0.1:1 --mdp V1=a
+rep-rejeu-err-coupure |              | repetition rejeu --simule @J/simule --caster 127.0.0.1:1 --coupures V1:1
+rep-rejeu-err-silence |              | repetition rejeu --simule @J/simule --caster 127.0.0.1:1 --silences V1:a:2
+rep-rejeu-err-declarer |             | repetition rejeu --simule @J/simule --caster 127.0.0.1:1 --declarer V1:1:2:3
+rep-rejeu-err-station |              | repetition rejeu --simule @J/simule --caster 127.0.0.1:1 --stations V0
+rep-rejeu-err-caster  |              | repetition rejeu --simule @J/simule --stations V1
+rep-rejeu-err-latence |              | repetition rejeu --simule @J/simule --caster 127.0.0.1:1 --latence-s x

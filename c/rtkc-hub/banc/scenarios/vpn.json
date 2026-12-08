@@ -1,0 +1,449 @@
+{
+ "description": "Tunnel WireGuard des bases (api/bases.rs : vpn_create, vpn_delete, vpn_list ; vpn.rs) : clé du serveur absente ou invalide, droits, création, remplacement de la clé, échec d'écriture du fichier des pairs (retour à l'état précédent), suppression, sous-réseau plein. Fichier des pairs comparé (clés masquées).",
+ "routes": [
+  "POST /api/v1/bases/{mp}/vpn",
+  "DELETE /api/v1/bases/{mp}/vpn",
+  "GET /api/v1/vpn"
+ ],
+ "env": {
+  "WG_ENABLE": "1",
+  "WG_ENDPOINT": "hub.exemple.invalid:51820",
+  "WG_SUBNET": "10.88.0"
+ },
+ "colonnes_masquees": {
+  "vpn_peers": {
+   "public_key": "aleatoire"
+  }
+ },
+ "masques_regex": {
+  "alerts": {
+   "key": [
+    "^(securite:(?:reinitialisation:\\d+|admin|pair-wireguard)):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "masques_texte": [
+  [
+   "[A-Za-z0-9+/]{43}=",
+   "<clé>"
+  ]
+ ],
+ "_masques_texte": "Clés WireGuard tirées au hasard par chaque hub (x25519) : masquées dans les réponses ; le reste de la configuration rendue est comparé.",
+ "fichiers_compares": [
+  "wg/peers.conf"
+ ],
+ "masques_fichiers": [
+  [
+   "PublicKey = [A-Za-z0-9+/]{43}=",
+   "PublicKey = <clé>"
+  ]
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, owner_id, vpn_required) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, (SELECT id FROM users WHERE username = 'proprio'), true),\n ('PARIS2', 'local', 'validation', 'Paris', 'FRA', 48.85, 2.35, NULL, false),\n ('NICE3', 'local', 'active', 'Nice', 'FRA', 43.7, 7.26, NULL, false)"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "créer : sans clé du serveur",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste : sans clé du serveur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "wg/server.pub": "trop courte\n"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "créer : clé du serveur invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "wg/server.pub": "  SERVEUR-cle-publique-d-essai-du-banc-44car==\n"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "créer : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "créer : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/PARIS2/vpn",
+   "nom": "créer : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/INCONNU/vpn",
+   "nom": "créer : propriétaire, base inconnue",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/INCONNU/vpn",
+   "nom": "créer : base inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/A%00/vpn",
+   "nom": "créer : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/%FF/vpn",
+   "nom": "créer : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "créer : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/PARIS2/vpn",
+   "nom": "créer : opérateur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "recréer : clé remplacée, même adresse",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "created_at"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1",
+   "nom": "base : adresse du tunnel",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "created_at",
+    "updated_at"
+   ]
+  },
+  {
+   "fichiers_hub": {
+    "wg/peers.tmp": {
+     "dossier": true
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/NICE3/vpn",
+   "nom": "créer : écriture des pairs impossible (nouveau pair retiré)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/PARIS2/vpn",
+   "nom": "recréer : écriture impossible (ancienne clé remise)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/bases/PARIS2/vpn",
+   "nom": "supprimer : écriture impossible",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "wg/peers.tmp": null
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste après échecs",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "created_at"
+   ]
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "supprimer : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "supprimer : opérateur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "supprimer : déjà supprimé",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/bases/A%00/vpn",
+   "nom": "supprimer : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/bases/%FF/vpn",
+   "nom": "supprimer : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "supprimer : sans jeton",
+   "statut": 401
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state) SELECT 'P' || g, 'local', 'active' FROM generate_series(2, 254) g; INSERT INTO vpn_peers (mountpoint, address, public_key) SELECT 'P' || g, '10.88.0.' || g, 'cle' || g FROM generate_series(2, 254) g WHERE g <> 77"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/NICE3/vpn",
+   "nom": "créer : dernière adresse libre (.77)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "créer : sous-réseau plein",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste pleine",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "created_at"
+   ]
+  }
+ ]
+}

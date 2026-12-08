@@ -1,0 +1,3 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-63.107,18.062],[-63.098,18.036],[-63.018,18.033],[-63.107,18.062]]]},"properties":{"id":"NL-SX","nom":"Saint-Martin","en":"Sint Maarten","type":""}}
+]}

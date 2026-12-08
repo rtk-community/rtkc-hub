@@ -1,0 +1,121 @@
+{
+ "_doc": "Règles communes du banc (banc.py). Chaque masque doit être justifié : un masque trop large cache un écart.",
+ "json_masques": [
+  "request_id",
+  "token",
+  "recovery_codes"
+ ],
+ "_json_masques": "request_id : random_token(26) ; token : jeton JWT (échéance à la seconde) ; recovery_codes : codes de secours tirés au hasard.",
+ "entetes_compares": [
+  "content-type",
+  "cache-control",
+  "location",
+  "www-authenticate",
+  "retry-after",
+  "allow",
+  "api-version",
+  "access-control-allow-origin",
+  "access-control-allow-methods",
+  "access-control-allow-headers",
+  "access-control-max-age",
+  "content-disposition",
+  "upgrade",
+  "connection",
+  "sec-websocket-protocol",
+  "sec-websocket-accept"
+ ],
+ "entetes_presence": [
+  "x-request-id"
+ ],
+ "_entetes": "date et content-length ne sont pas comparés (le corps l'est) ; set-cookie : nom et attributs comparés, valeur masquée.",
+ "tables_fond": [
+  "error_reports"
+ ],
+ "_tables_fond": "error_reports : journal des erreurs et avertissements de chaque hub (reports.rs ; hub C : journal.c depuis le lot C). Le hub C écrit les mêmes lignes quand les textes concordent (mêmes modules, mêmes messages), mais pas les textes des erreurs de reqwest et sqlx en chaîne ({e:#} : « error sending request: client error (Connect): tcp connect error: … », « error returned from database: … at line …: … ») : la table reste hors comparaison. alerts : comparées depuis l'étape 3d (voir lignes_comparees). Liste vérifiée par « banc.py fond ».",
+ "colonnes_masquees": {
+  "users": {
+   "password_hash": "prefixe_phc",
+   "totp_secret": "scelle_aleatoire",
+   "totp_pending": "scelle_aleatoire"
+  },
+  "user_sessions": {
+   "id": "aleatoire",
+   "token_hash": "empreinte_aleatoire"
+  },
+  "user_recovery_codes": {
+   "code_hash": "prefixe_phc"
+  },
+  "alerts": {
+   "id": "numero"
+  },
+  "_sqlx_migrations": {
+   "execution_time": "duree"
+  },
+  "hub_instance": {
+   "instance_id": "uuid_aleatoire"
+  },
+  "ssr_config": {
+   "output_password": "aleatoire",
+   "eph_password": "aleatoire",
+   "ginan_password": "aleatoire"
+  },
+  "password_resets": {
+   "token_hash": "empreinte_aleatoire"
+  },
+  "stream_qc": {
+   "station_snapshot": "instantane_horodate"
+  }
+ },
+ "lignes_comparees": {
+  "settings": "key <> 'caster:virtual'"
+ },
+ "lignes_cumulees": {
+  "traffic": {
+   "minute": "minute",
+   "par": [
+    "mountpoint"
+   ],
+   "somme": [
+    "rx_bytes",
+    "tx_bytes"
+   ],
+   "max": [
+    "clients_max"
+   ]
+  }
+ },
+ "_lignes_cumulees": "traffic : chaque hub range les octets comptés dans la ligne de la minute où SON tour de collecte tombe (toutes les 5 s, chacun à son rythme). Quand la minute change entre le tour d'un hub et le même tour de l'autre, les mêmes octets sont rangés dans deux lignes différentes : comparées une à une, elles donnaient un écart qui n'en est pas un (reproduit avec « comparer --seconde-depart 49.38 collecte »). Les lignes des minutes du scénario sont donc cumulées par mountpoint (somme de rx_bytes et tx_bytes, plus grand clients_max) : tout ce qui est compté reste comparé, seul le découpage par minute ne l'est plus. Les lignes plus anciennes, posées par les scénarios (statistiques, purge), restent comparées une à une. Contrôle : banc/essai_cumul.py et « comparer --mutation-c ».",
+ "_lignes_comparees": "alerts : toutes, alertes du démarrage « securite:demarrage:* » comprises (levées aussi par le hub C depuis la mission 17) ; depuis l'étape 3d les tâches de fond qui lèvent des alertes (surveillance, agent réseau, ordres firmware, vie privée) sont converties. settings : toutes, sauf « caster:virtual » (relevé des points de montage virtuels du caster, écrit par mh-poller du hub C seulement : fonction propre au C, décision du 02/12/2026, voir src/virtuels.h).",
+ "_colonnes_masquees": "Valeurs tirées au hasard (identifiants de session, sels argon2) ; alerts.id : la suite est consommée aussi par les alertes de fond du Rust. _sqlx_migrations.execution_time : durée d'application ; hub_instance.instance_id : UUID tiré au premier démarrage ; ssr_config.*_password : random_token(16) du premier démarrage (db::bootstrap). users.totp_secret, users.totp_pending : secret TOTP tiré par chaque hub (mfa::setup), scellé avec un nonce aléatoire. password_resets.token_hash : empreinte du jeton tiré au hasard (password::forgot). stream_qc.station_snapshot : instantané posé par un déclencheur de la base (horodatages de now()).",
+ "masques_regex": {
+  "alerts": {
+   "key": [
+    "^(securite:(?:reinitialisation:\\d+|reinitialisation-locale:\\d+|admin|admin-nouvelle-adresse:\\d+:[0-9a-f:.]+x)|watch:action:[^:]+|base:state:[^:]+:[a-z]+):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "tables_fond_demarrage": [],
+ "_tables_fond_demarrage": "Premier démarrage (banc.py demarrage) : aucune depuis l'étape 3d (base_watch est écrite par la surveillance des deux hubs).",
+ "_masques_regex": "alerts.key : les clés « securite:reinitialisation:<compte>:<seconde> » (password::reset) et « securite:admin:<milliseconde> » (securite::evenement) portent l'heure, ainsi que « securite:admin-nouvelle-adresse:<compte>:<adresse abrégée>:<milliseconde> » du hub C (écart voulu D4 : la règle banc/d4.py donne « :0 » à la clé du Rust, qui n'a pas d'instant), comme « securite:reinitialisation-locale:<compte>:<seconde> » (securite::reset_password_local, hubctl). « watch:action:<base>:<seconde> » et « base:state:<base>:<état>:<seconde> » (watch.rs) aussi.",
+ "colonnes_fond": {
+  "alerts": [
+   "notified_at",
+   "resolve_notified_at",
+   "owner_notified_at"
+  ]
+ },
+ "_colonnes_fond": "alerts.notified_at, resolve_notified_at, owner_notified_at : posées par la boucle de notification (alerts::dispatch, toutes les 10 s, convertie dans mh-poller à l'étape 3d) à l'instant du passage propre à chaque hub : nulles ou non selon que le passage a eu lieu avant la fin d'un scénario court. Les envois eux-mêmes sont comparés par le scénario surveillance (faux destinataire).",
+ "cles_json_masquees": {
+  "base_watch": {
+   "evidence": [
+    "silent_s"
+   ]
+  }
+ },
+ "_cles_json_masquees": "base_watch.evidence.silent_s : secondes depuis la dernière donnée, lues à l'instant du passage de chaque hub (watch.rs).",
+ "ecarts_voulus": {
+  "alerts": "key = 'hub:qc_stalled' AND NOT EXISTS (SELECT 1 FROM stream_qc)"
+ },
+ "_ecarts_voulus": "Écarts voulus entre le hub C et le hub Rust, déclarés ici avec leur raison ; les lignes désignées sont mises de côté dans tous les scénarios et le banc l'écrit à chaque fois. alerts, « hub:qc_stalled » TANT QUE la table stream_qc est vide : décision du propriétaire du 08/12/2026, issue #163. Quand le contrôle qualité n'a encore rien écrit, le hub Rust lève tout de suite l'alerte critique « le service QC n'écrit plus de résultats depuis 5 min » (fausse alerte sur un hub neuf) ; le hub C attend 5 minutes (src/poller.c, mh_qc_stalled). Le filtre est étroit exprès : dès que stream_qc a une ligne, cette alerte est comparée comme les autres (même règle des deux côtés : dernier résultat plus vieux que 300 s, bases surveillées et bases vivantes comptées comme le Rust)."
+}

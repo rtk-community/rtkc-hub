@@ -1,0 +1,178 @@
+# Répétition du temps réel, en local. Voir README.md et lancer.sh.
+#
+# Tout est sur un réseau Docker interne : aucun conteneur ne peut joindre l'extérieur, donc ni
+# crtk.net, ni le serveur d'essai, ni la station d'essai. Rien n'est publié sur la machine.
+#
+# Reprise après une coupure (Docker, Windows, courant) : la pile du hub revient seule
+# (`restart: unless-stopped`) ; rejeu, réseau et rovers reviennent s'ils n'avaient pas fini
+# (`restart: on-failure`) et rattrapent le point de reprise. Voir README.md.
+name: ${REP_NOM:-repetition}
+
+x-outil: &outil
+  image: debian:trixie-slim
+  environment:
+    JOUR: ${REP_JOUR:-2026-285}
+    RESEAU: ${REP_RESEAU:-rgp}
+    CIBLE: ${REP_CIBLE:?REP_CIBLE manquant}
+    DEBUT_H: ${REP_DEBUT_H:-8}
+    HEURES: ${REP_HEURES:-2}
+    COUPURES: ${REP_COUPURES:-}
+    ATTENTE_S: ${REP_ATTENTE_S:-2}
+    AMORCE: ${REP_AMORCE:-4}
+    VITESSE: ${REP_VITESSE:-1}
+    TROU_MAX_S: ${REP_TROU_MAX_S:-}
+    RATTRAPAGE: ${REP_RATTRAPAGE:-20}
+    MARGE_REPRISE_S: ${REP_MARGE_REPRISE_S:-60}
+    TEMOIN: ${REP_TEMOIN:-}
+    DEPLACER: ${REP_DEPLACER:-}
+  volumes:
+    - ${REP_BIN:?REP_BIN manquant}:/usr/local/bin/gnss-vrs:ro
+    - ${REP_DONNEES:?REP_DONNEES manquant}:/donnees:ro
+    - ${REP_SORTIE:?REP_SORTIE manquant}:/sortie
+    - partage:/partage
+  networks: [interne]
+
+services:
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: repetition-locale
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d hub"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+    networks: [interne]
+
+  caster:
+    image: ${REP_IMAGE_CASTER:-rtkc-rep/caster:main}
+    restart: unless-stopped
+    environment:
+      MAPI_USER: admin
+      MAPI_PASSWORD: repetition-mapi
+      VBS_ENABLE: "1"
+      VBS_MOUNTPOINT: VBS
+    volumes:
+      - ./caster.yaml:/etc/rtkc/caster.yaml:ro
+      - ./caster-vbs.yaml:/etc/rtkc/caster-vbs.yaml:ro
+      - ./sourcetable.header:/etc/rtkc/sourcetable.header:ro
+      - ./host.auth:/etc/rtkc/host.auth:ro
+      - ./blocklist:/etc/rtkc/blocklist:ro
+      - caster-generated:/etc/rtkc/generated
+    networks: [interne]
+
+  backoffice:
+    image: ${REP_IMAGE_HUB:-rtkc-rep/hub:main}
+    restart: unless-stopped
+    command: ["/usr/local/bin/backoffice"]
+    depends_on:
+      db: { condition: service_healthy }
+      caster: { condition: service_started }
+    environment:
+      DATABASE_URL: postgres://hub:repetition-locale@db:5432/hub
+      CASTER_HOST: caster
+      CASTER_PORT: "2101"
+      CASTER_ADM_PORT: "2103"
+      MAPI_USER: admin
+      MAPI_PASSWORD: repetition-mapi
+      CASTER_CONFIG_DIR: /etc/rtkc/generated
+      SOURCETABLE_HEADER: /etc/rtkc/sourcetable.header
+      JWT_SECRET: repetition-locale-0123456789abcdef0123456789abcdef
+      ADMIN_PASSWORD: repetition-admin
+      HUB_BIND: 0.0.0.0:8080
+      # Le « caster amont » du hub est le caster local : rien ne sort.
+      UPSTREAM_HOST: caster
+      UPSTREAM_PORT: "2101"
+      WG_ENABLE: "0"
+      VBS_ENABLE: "1"
+      VBS_MOUNTPOINT: VBS
+      VBS_CONFIG_DIR: /etc/vbs
+      HUB_UPDATES_VPN: "off"
+      RUST_LOG: info
+    tmpfs:
+      - /var/lib/hub:uid=10001,gid=10001,mode=0755
+      - /etc/vbs:uid=10001,gid=10001,mode=0755
+    volumes:
+      - ./sourcetable.header:/etc/rtkc/sourcetable.header:ro
+      - ./blocklist:/etc/rtkc/blocklist:ro
+      - caster-generated:/etc/rtkc/generated
+    networks: [interne]
+
+  # Positions des stations, lues dans les fichiers publics du jour.
+  positions:
+    <<: *outil
+    command:
+      - sh
+      - -c
+      - gnss-vrs repetition position --donnees /donnees --jour "$$JOUR" --reseau "$$RESEAU" > /partage/positions.tmp && mv /partage/positions.tmp /partage/positions
+
+  # Déclare les bases au hub, relève leurs mots de passe de source, fixe l'horloge simulée.
+  pilote:
+    image: python:3.13-slim
+    depends_on:
+      positions: { condition: service_completed_successfully }
+      backoffice: { condition: service_started }
+    environment:
+      JOUR: ${REP_JOUR:-2026-285}
+      CIBLE: ${REP_CIBLE:?REP_CIBLE manquant}
+      DEBUT_H: ${REP_DEBUT_H:-8}
+      MARGE_S: ${REP_MARGE_S:-45}
+      TEMOIN: ${REP_TEMOIN:-}
+    command: ["python", "-I", "/pilote.py"]
+    volumes:
+      - ./pilote.py:/pilote.py:ro
+      - partage:/partage
+      - ${REP_SORTIE:?REP_SORTIE manquant}:/sortie
+    networks: [interne]
+
+  rejeu:
+    <<: *outil
+    restart: on-failure
+    depends_on:
+      pilote: { condition: service_completed_successfully }
+    command:
+      - sh
+      - -c
+      - exec gnss-vrs repetition rejeu --donnees /donnees --jour "$$JOUR" --reseau "$$RESEAU" --stations "$$(cat /partage/publiees)" --caster caster:2101 --mdp "$$(cat /partage/mdp)" --debut-h "$$DEBUT_H" --heures "$$HEURES" --decalage "$$(cat /partage/decalage)" --vitesse "$$VITESSE" --depart-mur "$$(cat /partage/depart)" --coupures "$$COUPURES" --deplacer "$$DEPLACER" --reprise /partage --points /sortie --rattrapage "$$RATTRAPAGE" --marge-reprise-s "$$MARGE_REPRISE_S" --role rejeu
+
+  reseau:
+    <<: *outil
+    restart: on-failure
+    depends_on:
+      pilote: { condition: service_completed_successfully }
+    command:
+      - sh
+      - -c
+      - exec gnss-vrs repetition reseau --caster caster:2101 --bases "$$(cat /partage/bases)" --atx /donnees/igs20.atx --ecoute 0.0.0.0:2102 --ecoute-tuile 0.0.0.0:2112 --attente-s "$$ATTENTE_S" --amorce "$$AMORCE" --decalage "$$(cat /partage/decalage)" --vitesse "$$VITESSE" --depart-mur "$$(cat /partage/depart)" --sonde "$$(cat /partage/sonde)" --journal /sortie/reseau.csv $${TROU_MAX_S:+--trou-max-s $$TROU_MAX_S} $${TEMOIN:+--temoin $$TEMOIN --journal-temoin /sortie/temoin.csv --alertes /sortie/alertes.csv} --reprise /partage --points /sortie --rattrapage "$$RATTRAPAGE" --marge-reprise-s "$$MARGE_REPRISE_S" --role reseau
+
+  mobile:
+    <<: *outil
+    restart: on-failure
+    depends_on:
+      pilote: { condition: service_completed_successfully }
+    command:
+      - sh
+      - -c
+      - exec gnss-vrs repetition mobile --donnees /donnees --jour "$$JOUR" --reseau "$$RESEAU" --cible "$$CIBLE" --caster caster:2101 --mountpoint VBS --proche "$$(cat /partage/proche)" --debut-h "$$DEBUT_H" --heures "$$HEURES" --decalage "$$(cat /partage/decalage)" --vitesse "$$VITESSE" --depart-mur "$$(cat /partage/depart)" --journal /sortie/mobile.csv --bilan /sortie/bilan.json --reprise /partage --points /sortie --rattrapage "$$RATTRAPAGE" --marge-reprise-s "$$MARGE_REPRISE_S" --role mobile --service reseau:2102
+
+  # Second rover, au même endroit, servi à la tuile.
+  mobile-tuile:
+    <<: *outil
+    restart: on-failure
+    depends_on:
+      pilote: { condition: service_completed_successfully }
+    command:
+      - sh
+      - -c
+      - exec gnss-vrs repetition mobile --donnees /donnees --jour "$$JOUR" --reseau "$$RESEAU" --cible "$$CIBLE" --caster caster:2101 --mountpoint VBST --debut-h "$$DEBUT_H" --heures "$$HEURES" --decalage "$$(cat /partage/decalage)" --vitesse "$$VITESSE" --depart-mur "$$(cat /partage/depart)" --journal /sortie/mobile-tuile.csv --bilan /sortie/bilan-tuile.json --reprise /partage --points /sortie --rattrapage "$$RATTRAPAGE" --marge-reprise-s "$$MARGE_REPRISE_S" --role mobile-tuile --service reseau:2112
+
+networks:
+  interne:
+    internal: true
+
+volumes:
+  partage:
+  caster-generated:

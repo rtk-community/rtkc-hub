@@ -1,0 +1,561 @@
+{
+ "description": "Temps réel (api/core.rs : ws ; extracteur WebSocketUpgrade d'axum, tungstenite) : refus de la mise à niveau (en-têtes, méthode, HTTP/1.0), réponse 101, trames du client (ping → pong, texte et binaire ignorés, message fragmenté, erreurs de protocole qui coupent la connexion), événements des alertes (NOTIFY hub_events) filtrés pour un propriétaire, événements « live » de la collecte des sessions (mh-poller : NOTIFY ; Rust : canal interne).",
+ "routes": [
+  "GET /api/v1/ws"
+ ],
+ "json_masques": [
+  "created_at",
+  "updated_at",
+  "password"
+ ],
+ "json_fond": [
+  "last_seen_at"
+ ],
+ "lignes_comparees": {
+  "alerts": "key LIKE 'base:state:%'"
+ },
+ "masques_regex": {
+  "alerts": {
+   "key": [
+    "^(base:state:[^:]*:[a-z]+):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  },
+  "station_events": {
+   "data": [
+    "^(base:state:[^:]*:[a-z]+):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "caster": {
+  "mem": {
+   "heap": 1
+  },
+  "net": {
+   "41": {
+    "id": 41,
+    "type": "source",
+    "mountpoint": "MIEN1",
+    "ip": "192.0.2.1",
+    "received_bytes": 10,
+    "start": "2026-11-20T01:00:00Z"
+   },
+   "42": {
+    "id": 42,
+    "type": "client",
+    "mountpoint": "MIEN1",
+    "ip": "198.51.100.1",
+    "start": "2026-11-20T01:00:01Z"
+   }
+  }
+ },
+ "attente_s": 1.5,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio (owner)",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_p": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur (viewer)",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_l": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, source_user, source_password, owner_id) VALUES\n ('MIEN1', 'local', 'active', 'À moi', 'FRA', '', 'MIEN1', 'm', (SELECT id FROM users WHERE username = 'proprio')),\n ('AUTRE1', 'local', 'active', 'Autre', 'FRA', '', 'AUTRE1', 'a', NULL);\nUPDATE watch_config SET enabled = false;"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "sans compte",
+   "statut": 401,
+   "entetes": {
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "sans en-têtes de mise à niveau",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "Connection: keep-alive",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "keep-alive",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "Upgrade: h2c",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "h2c",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "Upgrade: websocket2",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket2",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "clé absente",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Version": "13"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "version 8",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "8"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "version absente",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "clé absente et version 8 (la clé d'abord)",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Version": "8"
+   }
+  },
+  {
+   "brut": "GET /api/v1/ws HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${jeton}\r\nConnection: keep-alive\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+   "nom": "deux en-têtes Connection (seul le premier compte)",
+   "statut": 400
+  },
+  {
+   "brut": "GET /api/v1/ws HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${jeton}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Version: 8\r\n\r\n",
+   "nom": "deux versions (la première compte)",
+   "statut": 101,
+   "ws_ouvrir": "e0"
+  },
+  {
+   "ws_fermer": "e0",
+   "nom": "fermeture par le client",
+   "comparer": [
+    "fermee_par_le_serveur"
+   ],
+   "attente_s": 0.2
+  },
+  {
+   "methode": "HEAD",
+   "chemin": "/api/v1/ws",
+   "nom": "HEAD",
+   "statut": 405,
+   "entetes": {
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "brut": "GET /api/v1/ws HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${jeton}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+   "nom": "HTTP/1.0",
+   "statut": 426
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ws",
+   "nom": "POST (405 du routeur)",
+   "statut": 405,
+   "entetes": {
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "ouverture : administrateur (Connection en liste, casse libre)",
+   "statut": 101,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "keep-alive, UPGRADE",
+    "Upgrade": "WebSocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   },
+   "ws_ouvrir": "admin"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "ouverture : propriétaire",
+   "statut": 101,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "autre clé, quelconque",
+    "Sec-WebSocket-Version": "13"
+   },
+   "ws_ouvrir": "proprio"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "ouverture : lecteur",
+   "statut": 101,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13",
+    "Sec-WebSocket-Protocol": "chat, superchat"
+   },
+   "ws_ouvrir": "lecteur"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "ouverture : sans erreur, à couper par une trame non masquée",
+   "statut": 101,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   },
+   "ws_ouvrir": "e1"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "ouverture : à couper par un bit réservé",
+   "statut": 101,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   },
+   "ws_ouvrir": "e2"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "ouverture : à couper par un ping trop long",
+   "statut": 101,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   },
+   "ws_ouvrir": "e3"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "ouverture : à couper par un texte non UTF-8",
+   "statut": 101,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   },
+   "ws_ouvrir": "e4"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ws",
+   "nom": "ouverture : à couper par une suite sans début",
+   "statut": 101,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Connection": "Upgrade",
+    "Upgrade": "websocket",
+    "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "Sec-WebSocket-Version": "13"
+   },
+   "ws_ouvrir": "e5"
+  },
+  {
+   "ws_envoyer": "admin",
+   "op": 9,
+   "texte": "bonjour"
+  },
+  {
+   "ws_envoyer": "admin",
+   "op": 1,
+   "texte": "texte ignoré"
+  },
+  {
+   "ws_envoyer": "admin",
+   "op": 2,
+   "hex": "00ff"
+  },
+  {
+   "ws_envoyer": "admin",
+   "op": 1,
+   "texte": "frag",
+   "fin": false
+  },
+  {
+   "ws_envoyer": "admin",
+   "op": 9,
+   "texte": "au milieu"
+  },
+  {
+   "ws_envoyer": "admin",
+   "op": 0,
+   "texte": "ment"
+  },
+  {
+   "ws_envoyer": "admin",
+   "op": 10,
+   "texte": "pong spontané"
+  },
+  {
+   "ws_envoyer": "e1",
+   "op": 1,
+   "texte": "x",
+   "masque": false
+  },
+  {
+   "ws_envoyer": "e2",
+   "op": 1,
+   "texte": "x",
+   "rsv": 64
+  },
+  {
+   "ws_envoyer": "e3",
+   "op": 9,
+   "texte": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+  },
+  {
+   "ws_envoyer": "e4",
+   "op": 1,
+   "hex": "c328"
+  },
+  {
+   "ws_envoyer": "e5",
+   "op": 0,
+   "texte": "suite"
+  },
+  {
+   "ws_fermer": "e1",
+   "nom": "trame non masquée : connexion coupée",
+   "fermeture_client": false,
+   "comparer": [
+    "fermee_par_le_serveur"
+   ],
+   "attente_s": 0.5
+  },
+  {
+   "ws_fermer": "e2",
+   "nom": "bit réservé : connexion coupée",
+   "fermeture_client": false,
+   "comparer": [
+    "fermee_par_le_serveur"
+   ],
+   "attente_s": 0.2
+  },
+  {
+   "ws_fermer": "e3",
+   "nom": "ping de 126 octets : connexion coupée",
+   "fermeture_client": false,
+   "comparer": [
+    "fermee_par_le_serveur"
+   ],
+   "attente_s": 0.2
+  },
+  {
+   "ws_fermer": "e4",
+   "nom": "texte non UTF-8 : connexion coupée",
+   "fermeture_client": false,
+   "comparer": [
+    "fermee_par_le_serveur"
+   ],
+   "attente_s": 0.2
+  },
+  {
+   "ws_fermer": "e5",
+   "nom": "suite sans début : connexion coupée",
+   "fermeture_client": false,
+   "comparer": [
+    "fermee_par_le_serveur"
+   ],
+   "attente_s": 0.2
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/MIEN1/state",
+   "nom": "événement sur la base du propriétaire",
+   "statut": 200,
+   "json": {
+    "state": "degraded"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/AUTRE1/state",
+   "nom": "événement sur une autre base",
+   "statut": 200,
+   "json": {
+    "state": "validation"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "pause_jusqua_s": 14
+  },
+  {
+   "ws_fermer": "admin",
+   "nom": "administrateur : pong, alertes, temps réel",
+   "attente_s": 1
+  },
+  {
+   "ws_fermer": "proprio",
+   "nom": "propriétaire : ses bases seulement, temps réel",
+   "attente_s": 0.2
+  },
+  {
+   "ws_fermer": "lecteur",
+   "nom": "lecteur : tout",
+   "attente_s": 0.2
+  }
+ ],
+ "colonnes_masquees": {
+  "rover_sessions": {
+   "class_seconds": "duree",
+   "time_vbs_s": "duree"
+  }
+ },
+ "_colonnes_masquees": "rover_sessions.class_seconds, time_vbs_s : écarts d'horloge entre deux tours de collecte de chaque hub."
+}

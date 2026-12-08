@@ -1,0 +1,57 @@
+{
+ "description": "mh-poller, étape 3d : boucle de 10 s du Rust (api/rover_events.rs : spawn) — surveillance des bases servies aux appareils de rover (watch_once : quarantaine, dégradée ou muette, retour à la normale, changement de base, référence mise à jour, hors couverture, sessions closes oubliées), constats du flux des stations (station::advice_watch : advice_changed, station_advice_state), avis d'échéance des jetons (notify_expiring_tokens), événements de plus de 7 jours purgés.",
+ "routes": [],
+ "sql_avant": [
+  "INSERT INTO bases (mountpoint, origin, state, network, lat, lon, last_seen_at, receiver) VALUES ('R1', 'local', 'active', '', 45.1, 4.2, now() + interval '1 day', '{\"antenna\": \"TRM59800.00 SCIS\"}'), ('R2', 'local', 'active', '', 45.2, 4.3, now() + interval '1 day', NULL), ('R3', 'local', 'active', '', 45.3, 4.4, NULL, NULL), ('SSR', 'local', 'active', '', 45.4, 4.5, now() + interval '1 day', NULL);",
+  "INSERT INTO rover_devices (id, name, token_hash, ntrip_user_hash, event_seq) VALUES ('dev1', 'un', 'x', 'h1', 3), ('dev2', 'deux', 'x', 'h2', 0), ('dev3', 'trois', 'x', 'h3', 0);",
+  "UPDATE rover_devices SET revoked_at = now() WHERE id = 'dev3';",
+  "INSERT INTO rover_events (device_id, seq, at, type, severity, message) VALUES ('dev1', 1, now() - interval '8 days', 'x', 'info', 'vieux'), ('dev1', 2, now() - interval '6 days', 'x', 'info', 'récent'), ('dev1', 3, now() - interval '1 day', 'x', 'info', 'récent');",
+  "INSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, ip, started_at, last_seen_at, distance_km, vbs_active, user_hash) VALUES (501, 'client', 'R1', NULL, '192.0.2.1', now(), now(), 10.5, false, 'h1'), (502, 'client', 'NEAR', 'R3', '192.0.2.2', now(), now(), 80.25, false, 'h2'), (503, 'client', 'R1', NULL, '192.0.2.3', now(), now(), 1, false, 'h3'), (504, 'client', 'VBS', 'R2', '192.0.2.4', now(), now(), NULL, true, 'h2'), (505, 'client', 'R1', NULL, '192.0.2.5', now(), now(), 1, false, NULL), (506, 'client', 'R2', NULL, '192.0.2.6', now(), now(), 2, false, 'h1');",
+  "INSERT INTO rover_watch (device_id, session_id, served) VALUES ('dev1', 999999, 'R1');",
+  "INSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES ('R1', now() - interval '3 minutes', 60, '[{\"sat\": \"G01\"}, {\"sat\": \"R05\"}]', '{\"types\": {\"1004\": 10, \"1077\": 10, \"1087\": 10, \"1033\": 1}, \"jitter_s\": 0.34567, \"cadence_s\": 1, \"epoch_off_grid_s\": 0.03, \"epoch_grid_s\": 1, \"epoch_fraction_s\": 0.03, \"phases\": 200, \"half_cycles\": 20, \"signals\": [\"G1C\", \"G2X\", \"E5Q\", \"R1C\", \"G5X\"], \"sigqc\": {\"epochs\": 30, \"mp_rms_m\": {\"G1C\": 0.5, \"E1C\": 0.1}, \"phases\": 2000, \"slips_per_1000\": 6, \"slips\": 12, \"completeness\": 0.9, \"expected\": 120, \"observed\": 108}}'), ('R1', now() - interval '2 hours', 60, '[]', '{}'), ('R2', now() - interval '4 minutes', 60, '[]', '{\"types\": {\"1077\": 1, \"1005\": 1}, \"signals\": [\"G1C\", \"G2L\", \"E5Q\", \"G5Q\"], \"phases\": 10, \"half_cycles\": 0}'), ('R3', now() - interval '5 minutes', 60, '[]', '{\"types\": {\"1077\": 1}, \"signals\": [\"G2L\", \"G1C\", \"G5Q\"]}'), ('SSR', now() - interval '5 minutes', 60, '[]', '{\"types\": {\"1060\": 3}}');",
+  "INSERT INTO station_advice_state (mountpoint, codes) VALUES ('R2', '{\"ancien_constat\": \"info\"}'), ('R3', '[1]');",
+  "INSERT INTO telemetry (mountpoint, at, data) VALUES ('R2', now() - interval '2 minutes', '{\"system\": {\"cpu_temp_c\": 85, \"undervoltage\": true}}');",
+  "INSERT INTO station_tokens (token_id, mountpoint, secret_hash, expires_at) VALUES ('tokexp3j0001', 'R1', 'x', date_trunc('day', now()) + interval '3 days 6 hours'), ('tokexp10j002', 'R1', 'x', now() + interval '10 days'), ('tokrevoque03', 'R2', 'x', now() + interval '2 days'), ('tokechu00004', 'R2', 'x', now() - interval '1 day');",
+  "UPDATE station_tokens SET revoked_at = now() WHERE token_id = 'tokrevoque03';"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "pause_jusqua_s": 28
+  },
+  {
+   "sql": "UPDATE bases SET state = 'quarantine' WHERE mountpoint = 'R1'; INSERT INTO station_state (mountpoint, reference_generation) VALUES ('R2', 2) ON CONFLICT (mountpoint) DO UPDATE SET reference_generation = 2;"
+  },
+  {
+   "pause_jusqua_s": 50
+  },
+  {
+   "sql": "UPDATE bases SET state = 'active' WHERE mountpoint = 'R1'; UPDATE bases SET last_seen_at = now() + interval '1 day' WHERE mountpoint = 'R3'; UPDATE sessions SET distance_km = 120 WHERE caster_id = 501;"
+  },
+  {
+   "pause_jusqua_s": 72
+  },
+  {
+   "sql": "UPDATE sessions SET mountpoint = 'R2' WHERE caster_id = 501; UPDATE bases SET state = 'degraded' WHERE mountpoint = 'R2';"
+  },
+  {
+   "pause_jusqua_s": 95
+  },
+  {
+   "sql": "DO $$ BEGIN IF (SELECT count(*) FROM rover_events WHERE at > now() - interval '1 hour') < 6 OR (SELECT count(DISTINCT type) FROM rover_events) < 7 OR EXISTS (SELECT 1 FROM rover_events WHERE device_id = 'dev1' AND seq = 1) OR (SELECT count(*) FROM station_events WHERE type = 'advice_changed') < 3 OR (SELECT count(*) FROM station_events WHERE type = 'token_rotation_due') <> 1 OR EXISTS (SELECT 1 FROM rover_watch WHERE session_id = 999999) THEN RAISE EXCEPTION 'scénario fond_rovers : événements attendus absents (% ; % ; %)', (SELECT string_agg(DISTINCT type, ',') FROM rover_events), (SELECT string_agg(type || ':' || message, ',') FROM station_events), (SELECT string_agg(seq::text, ',') FROM rover_events); END IF; END $$;"
+  }
+ ],
+ "_attente": "changements espacés de plus de 10 s : chaque hub voit chaque état."
+}

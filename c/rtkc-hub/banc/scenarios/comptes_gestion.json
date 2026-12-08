@@ -1,0 +1,1041 @@
+{
+ "description": "Gestion des comptes (api/core.rs : list_users, create_user, update_user, delete_user, my_channels, set_my_channels). Mises à jour partielles comprises (update_user sans transaction, comme le Rust).",
+ "routes": [
+  "GET /api/v1/users",
+  "POST /api/v1/users",
+  "PATCH /api/v1/users/{id}",
+  "DELETE /api/v1/users/{id}",
+  "GET /api/v1/me/channels",
+  "PATCH /api/v1/me/channels"
+ ],
+ "json_masques": [
+  "created_at"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "nom": "moi (admin)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_admin": "/id"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/users",
+   "nom": "liste (admin)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/users",
+   "nom": "liste sans compte",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "création opérateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur1",
+    "password": "motdepasse-op1",
+    "role": "operator",
+    "email": "op@exemple.invalid"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_op": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "création lecteur, mot de passe tiré",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_lec": "/id",
+    "mdp_lec": "/password"
+   },
+   "json_masques": [
+    "password"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "création propriétaire, email null",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner",
+    "email": null
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_pro": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "création admin (alerte de sécurité)",
+   "statut": 200,
+   "json": {
+    "username": "  second admin  ",
+    "password": "motdepasse-adm2",
+    "role": "admin"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_adm2": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "identifiant Unicode",
+   "statut": 200,
+   "json": {
+    "username": "Élodie　",
+    "password": "motdepasse-elo",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "rôle inconnu",
+   "statut": 400,
+   "json": {
+    "username": "x1",
+    "password": "motdepasse-x1",
+    "role": "chef"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "rôle en majuscules",
+   "statut": 400,
+   "json": {
+    "username": "x1",
+    "password": "motdepasse-x1",
+    "role": "Admin"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "identifiant blanc",
+   "statut": 400,
+   "json": {
+    "username": " \t  ",
+    "password": "motdepasse-x1",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "identifiant vide",
+   "statut": 400,
+   "json": {
+    "username": "",
+    "password": "motdepasse-x1",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "identifiant de 65 octets",
+   "statut": 400,
+   "json": {
+    "username": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "password": "motdepasse-x1",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "identifiant de 64 octets",
+   "statut": 200,
+   "json": {
+    "username": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "password": "motdepasse-x1",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "identifiant de 33 caractères, 66 octets",
+   "statut": 400,
+   "json": {
+    "username": "ééééééééééééééééééééééééééééééééé",
+    "password": "motdepasse-x1",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "mot de passe court",
+   "statut": 400,
+   "json": {
+    "username": "x2",
+    "password": "court",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "mot de passe de 9 octets",
+   "statut": 400,
+   "json": {
+    "username": "x2",
+    "password": "123456789",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "mot de passe de 5 caractères, 10 octets",
+   "statut": 200,
+   "json": {
+    "username": "x3",
+    "password": "ééééé",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "doublon",
+   "statut": 409,
+   "json": {
+    "username": "operateur1",
+    "password": "motdepasse-op1",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "doublon après trim",
+   "statut": 409,
+   "json": {
+    "username": " operateur1 ",
+    "password": "motdepasse-op1",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "octet nul dans l'identifiant",
+   "statut": 500,
+   "json": {
+    "username": "nul\u0000x",
+    "password": "motdepasse-x1",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "champ inconnu ignoré",
+   "statut": 200,
+   "json": {
+    "username": "x4",
+    "password": "motdepasse-x4",
+    "role": "viewer",
+    "autre": [
+     1,
+     2
+    ]
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "corps illisible",
+   "statut": 400,
+   "corps": "{\"username\":",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "corps vide",
+   "statut": 400,
+   "corps": "",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "rôle manquant",
+   "statut": 400,
+   "corps": "{\"username\":\"x5\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "rôle entier",
+   "statut": 400,
+   "corps": "{\"username\":\"x5\",\"role\":3}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "forme liste incomplète",
+   "statut": 400,
+   "corps": "[\"x5\",null,\"viewer\"]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "forme liste complète",
+   "statut": 200,
+   "corps": "[\"x6\",\"motdepasse-x6\",\"viewer\",null]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "mauvais type de contenu",
+   "statut": 400,
+   "corps": "{}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "text/plain"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "email entier",
+   "statut": 400,
+   "corps": "{\"username\":\"x7\",\"role\":\"viewer\",\"email\":5}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion opérateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur1",
+    "password": "motdepasse-op1"
+   },
+   "capturer": {
+    "jeton_op": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/users",
+   "nom": "liste (opérateur) refusée",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_op}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "création par un opérateur",
+   "statut": 403,
+   "json": {
+    "username": "x8",
+    "password": "motdepasse-x8",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_op}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "opérateur, corps illisible (corps lu avant le rôle)",
+   "statut": 400,
+   "corps": "nul",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_op}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_pro}",
+   "nom": "modification par un opérateur",
+   "statut": 403,
+   "json": {
+    "email": "z@z"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_op}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/${id_pro}",
+   "nom": "suppression par un opérateur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_op}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/users",
+   "nom": "liste après créations",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_pro}",
+   "nom": "rôle → admin (alerte)",
+   "statut": 200,
+   "json": {
+    "role": "admin"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_pro}",
+   "nom": "rôle → owner",
+   "statut": 200,
+   "json": {
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_pro}",
+   "nom": "rôle inconnu",
+   "statut": 400,
+   "json": {
+    "role": "patron"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_admin}",
+   "nom": "retirer son propre rôle admin",
+   "statut": 400,
+   "json": {
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_admin}",
+   "nom": "garder son rôle admin",
+   "statut": 200,
+   "json": {
+    "role": "admin"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_admin}",
+   "nom": "se désactiver",
+   "statut": 400,
+   "json": {
+    "disabled": true
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_admin}",
+   "nom": "se réactiver (permis)",
+   "statut": 200,
+   "json": {
+    "disabled": false
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "désactiver l'opérateur",
+   "statut": 200,
+   "json": {
+    "disabled": true
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/users",
+   "nom": "jeton de l'opérateur désactivé",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_op}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "réactiver, rôle, mot de passe",
+   "statut": 200,
+   "json": {
+    "disabled": false,
+    "role": "viewer",
+    "password": "nouveau-mdp-op1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "mot de passe court",
+   "statut": 400,
+   "json": {
+    "password": "123"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "rôle appliqué puis mot de passe court",
+   "statut": 400,
+   "json": {
+    "role": "operator",
+    "password": "123"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "courriel vide (gardé tel quel)",
+   "statut": 200,
+   "json": {
+    "email": ""
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "canaux",
+   "statut": 200,
+   "json": {
+    "telegram_chat_id": "  123456  ",
+    "webhook_url": " https://exemple.invalid/crochet "
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "telegram appliqué puis webhook refusé",
+   "statut": 400,
+   "json": {
+    "telegram_chat_id": "777",
+    "webhook_url": "ftp://exemple.invalid"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "canaux vidés",
+   "statut": 200,
+   "json": {
+    "telegram_chat_id": "",
+    "webhook_url": "  "
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "webhook http",
+   "statut": 200,
+   "json": {
+    "webhook_url": "http://x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "webhook « https:// » seul",
+   "statut": 200,
+   "json": {
+    "webhook_url": "https://"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "webhook majuscules refusé",
+   "statut": 400,
+   "json": {
+    "webhook_url": "HTTPS://x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "rien à changer",
+   "statut": 200,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/999999",
+   "nom": "compte inconnu, rôle (sans erreur)",
+   "statut": 200,
+   "json": {
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/999999",
+   "nom": "compte inconnu, mot de passe",
+   "statut": 404,
+   "json": {
+    "password": "motdepasse-inconnu"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/abc",
+   "nom": "identifiant illisible",
+   "statut": 400,
+   "json": {
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/99999999999999999999",
+   "nom": "identifiant trop grand",
+   "statut": 400,
+   "json": {
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/abc",
+   "nom": "identifiant illisible sans compte",
+   "statut": 401,
+   "json": {
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "disabled en texte",
+   "statut": 400,
+   "corps": "{\"disabled\":\"oui\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/${id_op}",
+   "nom": "forme liste vide",
+   "statut": 400,
+   "corps": "[]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/users/abc",
+   "nom": "chemin illisible et corps illisible",
+   "statut": 400,
+   "corps": "{",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "${mdp_lec}"
+   },
+   "capturer": {
+    "jeton_lec": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me/channels",
+   "nom": "mes canaux (lecteur)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "courriel invalide",
+   "statut": 400,
+   "json": {
+    "email": "pas-une-adresse"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "mes canaux",
+   "statut": 200,
+   "json": {
+    "email": "  lec@exemple.invalid ",
+    "telegram_chat_id": " 42 ",
+    "webhook_url": "https://exemple.invalid/l"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "courriel vidé, webhook refusé",
+   "statut": 400,
+   "json": {
+    "email": "",
+    "webhook_url": "mailto:x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me/channels",
+   "nom": "mes canaux après",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "corps vide {}",
+   "statut": 200,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "sans compte",
+   "statut": 401,
+   "json": {}
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "corps illisible",
+   "statut": 400,
+   "corps": "[",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/me/channels",
+   "nom": "courriel entier",
+   "statut": 400,
+   "corps": "{\"email\":1}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me/channels",
+   "nom": "canaux (admin)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/${id_admin}",
+   "nom": "se supprimer",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/999999",
+   "nom": "compte inconnu",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/x",
+   "nom": "identifiant illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/${id_lec}",
+   "nom": "suppression par un lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, owner_id) VALUES ('PROPRIO1', 'local', (SELECT id FROM users WHERE username = 'proprio'))"
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/${id_pro}",
+   "nom": "propriétaire d'une base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/${id_lec}",
+   "nom": "suppression du lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/users/${id_lec}",
+   "nom": "déjà supprimé",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me/channels",
+   "nom": "jeton d'un compte supprimé",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_lec}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/users",
+   "nom": "liste finale",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

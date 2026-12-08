@@ -1,0 +1,1 @@
+{"csp-report":{"document-uri":"https://hub.exemple.invalid/rover?x=1","referrer":"","violated-directive":"script-src-elem","effective-directive":"script-src-elem","original-policy":"default-src 'none'","disposition":"enforce","blocked-uri":"https://ailleurs.invalid/x.js","line-number":12,"status-code":200,"script-sample":""}}

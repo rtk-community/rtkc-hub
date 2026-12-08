@@ -1,0 +1,17 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+# Quatre clés que ce caster ne lit pas encore : quatre avertissements.
+listen:
+  - ip: 127.0.0.1
+    port: 2200
+node:
+  - host: pair-un.invalid
+    port: 2101
+    authorization: jeton-factice-essai-un
+    tls: false
+    retry_delay: 15
+syncer_auth: jeton-factice-essai-synchro
+endpoint:
+  - port: 2201
+webroots:
+  - uri: /
+    path: /srv/essai

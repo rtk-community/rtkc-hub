@@ -1,0 +1,590 @@
+{
+ "description": "« Demander à l’assistant IA » (api/agent.rs : ai_ask ; ai.rs : budget, check_budget, ask, truncate_context, cost_eur) : refus (jeton, rôle, agent, corps, question courte, mountpoint), contexte (résumé, fiche et suite RTCM de la base visée), appel à un faux serveur de l'API Messages (requêtes comparées : en-têtes, modèle, consigne, contexte), réponses correctes, erreurs HTTP, réponses illisibles, jetons hors bornes, journal et budget.",
+ "routes": [
+  "POST /api/v1/ai/ask",
+  "GET /api/v1/ai/requests",
+  "GET /api/v1/ai/budget",
+  "PATCH /api/v1/ai/budget"
+ ],
+ "env": {
+  "ANTHROPIC_API_KEY": "cle-de-banc-factice"
+ },
+ "fournisseur_ia": {
+  "reponses": [
+   {
+    "statut": 200,
+    "corps": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Diagnostic : la base LOC1 est silencieuse."
+      },
+      {
+       "type": "tool_use",
+       "id": "x",
+       "name": "y",
+       "input": {}
+      },
+      {
+       "type": "text",
+       "text": "Vérifier l'alimentation.",
+       "extra": 1
+      }
+     ],
+     "usage": {
+      "input_tokens": 1234,
+      "output_tokens": 56
+     },
+     "model": "modele-faux-1",
+     "id": "msg_1"
+    }
+   },
+   {
+    "statut": 200,
+    "corps": {
+     "content": [],
+     "usage": {}
+    }
+   },
+   {
+    "statut": 429,
+    "corps": {
+     "type": "error",
+     "error": {
+      "type": "rate_limit_error",
+      "message": "trop de requêtes, réessayez"
+     }
+    }
+   },
+   {
+    "statut": 500,
+    "corps": "<html>panne</html>"
+   },
+   {
+    "statut": 200,
+    "corps": {
+     "content": [
+      {
+       "text": "sans type"
+      }
+     ]
+    }
+   },
+   {
+    "statut": 418,
+    "corps": {
+     "error": "pas un objet"
+    }
+   },
+   {
+    "statut": 503,
+    "corps": {
+     "error": {
+      "message": 12
+     }
+    }
+   },
+   {
+    "statut": 200,
+    "corps": {
+     "content": [
+      {
+       "type": "text",
+       "text": "x"
+      }
+     ],
+     "usage": {
+      "input_tokens": -1
+     }
+    }
+   },
+   {
+    "statut": 200,
+    "corps": "{\"content\":[{\"type\":\"text\",\"text\":\"octets ÿþ invalides\"}],\"model\":\"m\"}"
+   },
+   {
+    "statut": 200,
+    "corps": {
+     "content": [
+      {
+       "type": "text",
+       "text": "éééééééééé"
+      }
+     ],
+     "usage": {
+      "input_tokens": 4294967295,
+      "output_tokens": 7
+     },
+     "model": ""
+    }
+   }
+  ]
+ },
+ "json_masques": [
+  "id",
+  "created_at",
+  "updated_at",
+  "expires_at_utc"
+ ],
+ "_json_masques": "id : numéro d'un compte IA ; created_at, updated_at, expires_at_utc : dates.",
+ "colonnes_masquees": {
+  "ai_agents": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc"
+  }
+ },
+ "masques_regex": {
+  "users": {
+   "username": [
+    "^ia-[a-z0-9]{12}$",
+    "ia-<aleatoire>"
+   ]
+  },
+  "moderation_log": {
+   "target": [
+    "^[A-Za-z0-9]{12}$",
+    "<agent>"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/agents",
+   "nom": "compte IA",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "name": "veille"
+   },
+   "capturer": {
+    "ia": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, created_at, updated_at) VALUES ('LOC1', 'local', 'active', 'Locale un', 'FRA', '', 45.1, 4.2, '2026-11-01 08:00:00.123456+00', '2026-11-01 08:00:00.123456+00');\nINSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES ('LOC1', now() - interval '2 minutes', 60, '[]', '{\"ancienne\": true}'), ('LOC1', now() - interval '1 minute', 60, '[]', '{\"rafale\": [1005, 1077, 1087], \"cadence_s\": 1.0}');",
+   "_sql": "dates de la base fixées : la fiche entre dans le contexte envoyé (et sa longueur, context_chars, en base) ; PostgreSQL écrit les microsecondes sans zéros de fin, longueur variable d'un hub à l'autre."
+  },
+  {
+   "sql": "DELETE FROM error_reports;"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "sans jeton : 401",
+   "statut": 401,
+   "entetes": {},
+   "json": {
+    "question": "Que se passe-t-il ?"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "question": "Que se passe-t-il ?"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "agent IA : hors de sa portée",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${ia}"
+   },
+   "json": {
+    "question": "Que se passe-t-il ?"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "lecteur, corps illisible : 400 avant le rôle",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "json": {
+    "question": 5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "corps sans question",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "corps qui n'est pas un objet",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": [
+    1
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "question trop courte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "  ab \u0001\u0002 "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "question de 4 octets",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "abé"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "mountpoint invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "Que se passe-t-il ?",
+    "mountpoint": "pas valide !"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "1 : réponse en trois blocs (tool_use ignoré)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "  Que se passe-t-il sur LOC1 ?\u0007\n ",
+    "mountpoint": " LOC1 "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "2 : réponse vide, modèle du budget",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "Résumé général, s'il te plaît.",
+    "mountpoint": "   "
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "3 : HTTP 429 et message",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "Base inconnue ?",
+    "mountpoint": "ABSENTE"
+   }
+  },
+  {
+   "pause_s": 0.5,
+   "_pause_s": "l'échec est consigné dans error_reports par un fil d'écriture à part (les deux hubs) ; cette ligne entre dans le résumé de la demande suivante : on la laisse arriver."
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "4 : réponse illisible (HTML)",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question numéro quatre"
+   }
+  },
+  {
+   "pause_s": 0.5,
+   "_pause_s": "l'échec est consigné dans error_reports par un fil d'écriture à part (les deux hubs) ; cette ligne entre dans le résumé de la demande suivante : on la laisse arriver."
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "5 : bloc sans type",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question numéro cinq"
+   }
+  },
+  {
+   "pause_s": 0.5,
+   "_pause_s": "l'échec est consigné dans error_reports par un fil d'écriture à part (les deux hubs) ; cette ligne entre dans le résumé de la demande suivante : on la laisse arriver."
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "6 : erreur qui n'est pas un objet (418)",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question numéro six"
+   }
+  },
+  {
+   "pause_s": 0.5,
+   "_pause_s": "l'échec est consigné dans error_reports par un fil d'écriture à part (les deux hubs) ; cette ligne entre dans le résumé de la demande suivante : on la laisse arriver."
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "7 : message d'erreur non textuel (503)",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question numéro sept"
+   }
+  },
+  {
+   "pause_s": 0.5,
+   "_pause_s": "l'échec est consigné dans error_reports par un fil d'écriture à part (les deux hubs) ; cette ligne entre dans le résumé de la demande suivante : on la laisse arriver."
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "8 : jetons négatifs",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question numéro huit"
+   }
+  },
+  {
+   "pause_s": 0.5,
+   "_pause_s": "l'échec est consigné dans error_reports par un fil d'écriture à part (les deux hubs) ; cette ligne entre dans le résumé de la demande suivante : on la laisse arriver."
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "9 : octets UTF-8 invalides remplacés",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question numéro neuf"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "10 : jetons au maximum de u32, modèle vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question numéro dix, longue éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "11 : refus, budget du mois dépassé par la réponse 10",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question numéro onze",
+    "inconnu": true
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/requests",
+   "nom": "journal des demandes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "budget après les demandes",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "plafond par requête abaissé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "per_request_max_eur": 0.01
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "refus : plafond par requête",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question refusée par le plafond"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/ai/budget",
+   "nom": "plafond relevé, budget du mois minuscule",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "per_request_max_eur": 50,
+    "monthly_eur": 0.001
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/ai/ask",
+   "nom": "refus : budget mensuel épuisé",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "question": "question refusée par le mois",
+    "mountpoint": "LOC1"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/ai/requests",
+   "nom": "journal après les refus",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  }
+ ],
+ "caster": {
+  "mem": {
+   "heap": 1
+  },
+  "net": {}
+ },
+ "_caster": "faux caster : aucune erreur de connexion au caster dans le journal du hub (error_reports, table de fond dont les textes d'erreur de reqwest ne sont pas reproduits), qui entre dans le résumé envoyé à un agent ; le journal est aussi vidé avant les demandes."
+}

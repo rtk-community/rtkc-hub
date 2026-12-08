@@ -1,0 +1,73 @@
+{
+  "label": "IGS ZIM200CHE, 2026-299, PPP-AR statique G, 24 h",
+  "reference_ecef": [
+    4331299.578,
+    567537.7158,
+    4633133.9732
+  ],
+  "thresholds": {
+    "ref_h": 0.02,
+    "ref_v": 0.04,
+    "engine_diff_3d": 0.01,
+    "fix_gap": 0.1,
+    "convergence_h": 0.1,
+    "convergence_v": 0.1,
+    "tail_s": 3600.0
+  },
+  "gnss_engine": {
+    "epochs": 2880,
+    "duration_s": 86370.0,
+    "fix_rate": 0.21840277777777778,
+    "false_fixes": 0,
+    "first_fix_s": 2880.0,
+    "convergence_s": 690.0,
+    "tail_mean_ecef": [
+      4331299.546059504,
+      567537.7136636364,
+      4633133.94279091
+    ],
+    "tail_vs_ref_enu_m": [
+      0.002031489610954571,
+      0.002531405217898755,
+      -0.044033363648029206
+    ],
+    "tail_vs_ref_h_m": 0.0032457606838184167,
+    "tail_vs_ref_v_m": 0.044033363648029206
+  },
+  "mrtklib": {
+    "epochs": 2880,
+    "duration_s": 86370.0,
+    "fix_rate": 0.21736111111111112,
+    "false_fixes": 29,
+    "first_fix_s": 3630.0,
+    "convergence_s": 780.0,
+    "tail_mean_ecef": [
+      4331299.585972727,
+      567537.7402644628,
+      4633133.989057851
+    ],
+    "tail_vs_ref_enu_m": [
+      0.023221284020116573,
+      0.0027500792860337755,
+      0.01915084326300799
+    ],
+    "tail_vs_ref_h_m": 0.023383561910504426,
+    "tail_vs_ref_v_m": 0.01915084326300799
+  },
+  "engine_diff_enu_m": [
+    -0.021189794409162004,
+    -0.0002186740681350205,
+    -0.0631842069110372
+  ],
+  "engine_diff_3d_m": 0.0666430732216589,
+  "checks": {
+    "gnss_engine_h": true,
+    "gnss_engine_v": false,
+    "mrtklib_h": false,
+    "mrtklib_v": true,
+    "engines_agree": false,
+    "gnss_engine_fixes": true,
+    "gnss_engine_no_false_fix": true
+  },
+  "pass": false
+}

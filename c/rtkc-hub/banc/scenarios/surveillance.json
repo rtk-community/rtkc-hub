@@ -1,0 +1,539 @@
+{
+ "description": "mh-poller, étape 3d : surveillance automatique (watch::run_once : diagnostic, base_watch, alertes par verdict, rétrogradation, correction de la position déclarée, retour à l'actif, changement de référence déclaré), agent réseau (fleet::tick : modes communs des stations et du hub, alertes fleet:*, note de mode commun sur les verdicts), notifications (alerts::dispatch : webhook global ; notify_owners : webhook du propriétaire), et les routes GET /fleet/agents et /agent/brief (cache de 30 s). Trois passages de la boucle de la minute (≈ 0, 60 et 120 s).",
+ "routes": [
+  "GET /api/v1/fleet/agents",
+  "GET /api/v1/agent/brief",
+  "GET /api/v1/station/fleet-context"
+ ],
+ "env": {
+  "ALERT_SILENT_AFTER_S": "600"
+ },
+ "webhook": {
+  "statut": 200
+ },
+ "tables_comparees": [
+  "base_watch"
+ ],
+ "json_masques": [
+  "error_reports_24h",
+  "observed_at_utc",
+  "token_id",
+  "expires_at",
+  "at_utc",
+  "generated_at_utc",
+  "opened_at_utc",
+  "last_seen_age_s",
+  "opened_at",
+  "last_seen_at",
+  "updated_at",
+  "created_at",
+  "acked_at",
+  "resolved_at",
+  "since"
+ ],
+ "_json_masques": "error_reports_24h : journal des avertissements du hub en base (reports.rs), propre au Rust (non converti) ; token_id : random_token d'un jeton de station ; dates et âges tirés de l'horloge de chaque hub (secondes) ; les identifiants des alertes sont comparés.",
+ "lignes_comparees": {
+  "alerts": "key NOT LIKE 'securite:demarrage:%'"
+ },
+ "masques_regex": {
+  "alerts": {
+   "key": [
+    "^((?:watch:action:[^:]+)|(?:base:state:[^:]+:[a-z]+)):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "colonnes_masquees": {
+  "users": {
+   "webhook_url": "port_du_faux_destinataire"
+  },
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  }
+ },
+ "masques_texte": [
+  [
+   "((?:watch:action:[^:\"]+)|(?:base:state:[^:\"]+:[a-z]+)):\\d+",
+   "\\1:<seconde>"
+  ]
+ ],
+ "_masques_texte": "clés d'alerte qui portent la seconde de l'action (watch.rs : watch:action, base:state).",
+ "cles_json_masquees": {
+  "base_watch": {
+   "evidence": [
+    "silent_s"
+   ]
+  },
+  "moderation_log": {
+   "details": [
+    "token_id"
+   ]
+  },
+  "station_events": {
+   "data": [
+    "alert"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jpro": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-operateur"
+   },
+   "capturer": {
+    "jop": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jlec": "/token"
+   }
+  },
+  {
+   "sql": "UPDATE users SET webhook_url = '${WEBHOOK_PROPRIO}', email = NULL WHERE username = 'proprio';"
+  },
+  {
+   "sql": "UPDATE watch_config SET auto_correct = true, correct_after_h = 0.0005;"
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, owner_id, ppp_enabled, qc_enabled, last_seen_at, ref_x, ref_y, ref_z, ref_source) VALUES\n('W_MOVED', 'local', 'active', (SELECT id FROM users WHERE username = 'proprio'), true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_CORR', 'local', 'degraded', (SELECT id FROM users WHERE username = 'proprio'), true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_NET', 'local', 'active', NULL, false, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_EQ', 'local', 'active', (SELECT id FROM users WHERE username = 'proprio'), false, true, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_SILENT', 'local', 'active', (SELECT id FROM users WHERE username = 'proprio'), false, false, now() - interval '2 hours', 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_OK', 'local', 'active', NULL, true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_UNK', 'proxy', 'active', NULL, false, true, NULL, 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_1005', 'local', 'active', (SELECT id FROM users WHERE username = 'proprio'), false, true, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_DECL', 'local', 'active', NULL, true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel'),\n('W_RESTORE', 'local', 'degraded', (SELECT id FROM users WHERE username = 'proprio'), true, false, now(), 4201234.5, 168123.25, 4780456.75, 'manuel');"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_MOVED', now() - interval '30 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '60 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '90 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '120 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '150 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '180 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '210 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '240 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '270 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_MOVED', now() - interval '300 seconds', 0.15, 0.0, 0.01, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_CORR', now() - interval '30 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '60 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '90 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '120 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '150 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '180 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '210 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '240 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '270 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_CORR', now() - interval '300 seconds', 0.15, 0.0, 0.01, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_DECL', now() - interval '30 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '60 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '90 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '120 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '150 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '180 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '210 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '240 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '270 seconds', 0.15, 0.0, 0.01, 0.01, true),\n('W_DECL', now() - interval '300 seconds', 0.15, 0.0, 0.01, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_OK', now() - interval '30 seconds', 0.001, 0.0, 0.002, 0.01, true),\n('W_OK', now() - interval '60 seconds', 0.001, 0.0, 0.002, 0.01, true),\n('W_OK', now() - interval '90 seconds', 0.001, 0.0, 0.002, 0.01, true),\n('W_OK', now() - interval '120 seconds', 0.001, 0.0, 0.002, 0.01, true),\n('W_OK', now() - interval '150 seconds', 0.001, 0.0, 0.002, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO base_ppp (mountpoint, at, de, dn, du, sigma_u, fixed) VALUES\n('W_RESTORE', now() - interval '30 seconds', 0.002, 0.0, -0.001, 0.01, true),\n('W_RESTORE', now() - interval '60 seconds', 0.002, 0.0, -0.001, 0.01, true),\n('W_RESTORE', now() - interval '90 seconds', 0.002, 0.0, -0.001, 0.01, true),\n('W_RESTORE', now() - interval '120 seconds', 0.002, 0.0, -0.001, 0.01, true),\n('W_RESTORE', now() - interval '150 seconds', 0.002, 0.0, -0.001, 0.01, true);"
+  },
+  {
+   "sql": "INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score) VALUES\n('W_EQ', now() - interval '1 minutes', 60, 1000, 1000, 50, 60, NULL, '{}', '{\"G\": 10}', '{}', false, false, false, false, NULL, 50),\n('W_EQ', now() - interval '2 minutes', 60, 1000, 1000, 50, 60, NULL, '{}', '{\"G\": 10}', '{}', false, false, false, false, NULL, 50),\n('W_EQ', now() - interval '3 minutes', 60, 1000, 1000, 50, 60, NULL, '{}', '{\"G\": 10}', '{}', false, false, false, false, NULL, 50);"
+  },
+  {
+   "sql": "INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score) VALUES\n('W_1005', now() - interval '1 minutes', 60, 1000, 0, 0, 0, NULL, '{}', '{\"G\": 10}', '{}', false, false, false, false, 0.8, 50);"
+  },
+  {
+   "sql": "INSERT INTO sessions (caster_id, kind, mountpoint, ip, started_at, last_seen_at, ended_at) SELECT 990000 + k, 'source', 'W_NET', '192.0.2.7', now() - make_interval(mins => 5 * k), now() - make_interval(mins => 5 * k - 2), now() - make_interval(mins => 5 * k - 2) FROM generate_series(1, 5) k;"
+  },
+  {
+   "sql": "INSERT INTO base_ppp_state (mountpoint, status, mean_x, mean_y, mean_z, mean_n) VALUES ('W_CORR', 'fixed', 4201234.625, 168123.125, 4780456.5, 40);"
+  },
+  {
+   "sql": "INSERT INTO base_watch (mountpoint, verdict, confidence, summary, evidence, since, updated_at, last_action, action_at, prior_state) VALUES ('W_CORR', 'moved', 0.8, 'avant', '{}', now() - interval '1 hour', now() - interval '10 minutes', 'degraded', now() - interval '1 hour', 'active'), ('W_RESTORE', 'moved', 0.8, 'avant', '{}', now() - interval '1 hour', now() - interval '10 minutes', 'degraded', now() - interval '1 hour', 'active');"
+  },
+  {
+   "sql": "INSERT INTO station_reference_declarations (mountpoint, effective_at, reason, source_generation, reference_generation_at_declaration, idem_key) VALUES ('W_DECL', date_trunc('hour', now()) - interval '1 day', 'antenne changée', 1, 1, '0b5c6c1e-7f4e-4d7a-9c39-2f1d3b9e8a10');"
+  },
+  {
+   "sql": "INSERT INTO telemetry (mountpoint, at, data) VALUES ('W_OK', now() - interval '1 minute', '{\"agents\": {\"v\": 1, \"learning_ratio\": 0.5, \"diagnoses\": [{\"class\": \"constellation\", \"family\": \"signal.sys:R\", \"level\": \"warning\", \"confidence\": 0.75}]}}'), ('W_EQ', now() - interval '2 minutes', '{\"agents\": {\"v\": 1, \"learning_ratio\": 1, \"diagnoses\": [{\"class\": \"constellation\", \"family\": \"signal.sys:R\", \"level\": \"warning\"}, {\"family\": \"materiel.temp\", \"level\": \"info\"}]}}'), ('W_NET', now() - interval '3 minutes', '{\"agents\": {\"diagnoses\": [{\"family\": \"signal.sys:R\"}]}}'), ('W_1005', now() - interval '4 minutes', '{\"agents\": {\"diagnoses\": []}, \"autre\": 1}'), ('W_MOVED', now() - interval '20 minutes', '{\"agents\": {\"diagnoses\": [{\"family\": \"signal.sys:R\"}]}}');"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/W_OK/station-tokens",
+   "nom": "jeton W_OK ['status:read']",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "scopes": [
+     "status:read"
+    ]
+   },
+   "capturer": {
+    "st_ok": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/W_MOVED/station-tokens",
+   "nom": "jeton W_MOVED ['telemetry:write']",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "scopes": [
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_tel": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/W_EQ/station-tokens",
+   "nom": "jeton W_EQ ['status:read']",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "scopes": [
+     "status:read"
+    ]
+   },
+   "capturer": {
+    "st_rev": "/token"
+   }
+  },
+  {
+   "sql": "UPDATE station_tokens SET revoked_at = now() WHERE mountpoint = 'W_EQ';"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "jeton invalide",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer x.y.z"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "méthode refusée",
+   "statut": 405,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief?x=1",
+   "nom": "résumé, requête ignorée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte, jeton révoqué",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${st_rev}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context?token=${st_ok}",
+   "nom": "contexte, jeton dans l'URL",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte, jeton humain",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte avant le 2e passage",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${st_ok}"
+   }
+  },
+  {
+   "pause_jusqua_s": 80
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé de situation (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau, opérateur (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jop}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé, lecteur (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jlec}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau refusé au propriétaire (après le 2e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jpro}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé refusé au propriétaire (après le 2e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jpro}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts",
+   "nom": "alertes (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "bases (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte du réseau, W_OK (après le 2e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${st_ok}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte, portée manquante (après le 2e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${st_tel}"
+   }
+  },
+  {
+   "pause_jusqua_s": 140
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé de situation (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau, opérateur (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jop}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé, lecteur (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jlec}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/fleet/agents",
+   "nom": "agent réseau refusé au propriétaire (après le 3e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jpro}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/agent/brief",
+   "nom": "résumé refusé au propriétaire (après le 3e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jpro}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/alerts",
+   "nom": "alertes (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "bases (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte du réseau, W_OK (après le 3e passage)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${st_ok}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/fleet-context",
+   "nom": "contexte, portée manquante (après le 3e passage)",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${st_tel}"
+   }
+  },
+  {
+   "pause_jusqua_s": 150
+  }
+ ],
+ "_cles_json_masquees_station_events": "station_events.data.alert : clé de l'alerte « base:state:<base>:<état>:<seconde> », qui porte la seconde de l'action (watch.rs) ; le message et l'état restent comparés."
+}

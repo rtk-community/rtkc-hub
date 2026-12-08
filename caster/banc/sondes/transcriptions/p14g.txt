@@ -1,0 +1,11 @@
+=== proxy sans host : arrêté code 1 | libcyaml:   ERROR: Load: Missing required mapping field: host | libcyaml:   ERROR:   in mapping field 'table_refresh_delay' (line: 16, column: 26) | libcyaml:   ERROR:   in sequence entry '1' (line: 1 | 
+=== vbs sans host : arrêté code 1 | libcyaml:   ERROR: Load: Missing required mapping field: host | libcyaml:   ERROR:   in mapping field 'vbs_mountpoint' (line: 16, column: 21) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, co | 
+=== graylog minimal host/port/uri : arrêté code 1 | libcyaml:   ERROR: Load: Missing required mapping field: authorization | libcyaml:   ERROR:   in mapping field 'uri' (line: 17, column: 10) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, colu | 
+=== rtcm_filter apply seul : arrêté code 1 | libcyaml:   ERROR: Load: Missing required mapping field: pass | libcyaml:   ERROR:   in mapping field 'apply' (line: 15, column: 12) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5)  | 
+=== convert sans types : arrêté code 1 | libcyaml:   ERROR: Load: Missing required mapping field: types | libcyaml:   ERROR:   in mapping field 'conversion' (line: 17, column: 21) | libcyaml:   ERROR:   in sequence entry '1' (line: 17, colum | 
+=== listen tls sans clés : démarré |  | Opening listener 127.0.0.1:25990 | Opening listener 127.0.0.1:25991 | Closing listener 127.0.0.1:25990 | Closing listener 127.0.0.1:25991
+=== ip invalide : démarré |  | Opening listener 127.0.0.1:25991 | Closing listener 127.0.0.1:25991
+=== ip ::0 : démarré |  | Could not create a listener for ::0:25990! | Unable to open listener ::.25990 | Opening listener 127.0.0.1:25991 | Closing listener 127.0.0.1:25991
+=== deux vbs même mountpoint : démarré |  | Opening listener 127.0.0.1:25990 | Opening listener 127.0.0.1:25991 | Closing listener 127.0.0.1:25990 | Closing listener 127.0.0.1:25991
+=== table_refresh_delay 0 : démarré |  | Opening listener 127.0.0.1:25990 | Opening listener 127.0.0.1:25991 | - 1 Error in ntripcli_eventcb: flags 32 | Closing listener 127.0.0.1:25990 | Closing listener 127.0.0.1:25991
+=== admin_user avec deux-points : démarré |  | Opening listener 127.0.0.1:25990 | Opening listener 127.0.0.1:25991 | Closing listener 127.0.0.1:25990 | Closing listener 127.0.0.1:25991

@@ -1,0 +1,16 @@
+{
+ "description": "Alertes de sécurité du démarrage (securite::verifier_demarrage, mission 17) : HUB_AUTH=off et administration publiée hors du réseau local déclaré (toutes les interfaces, adresse publique, IPv6 sans port). Chaque hub lève les mêmes alertes critiques « securite:demarrage:* » ; les adresses locales (127.0.0.1, 192.168.1.7, [::1]) n'en lèvent pas. Cas limites de la lecture de HUB_PUBLISHED_ADMIN (blancs Unicode, crochets, IPv4 dans IPv6, zéros en tête, hôte vide, adresse sans port) : mêmes cas que tests/test_socle.c (alertes_demarrage).",
+ "env": {
+  "HUB_AUTH": "off",
+  "HUB_ADMIN_NETWORKS": "127.0.0.0/8",
+  "HUB_PUBLISHED_ADMIN": " 127.0.0.1:80 ,0.0.0.0:80,,203.0.113.4:8443,[::]:80,192.168.1.7:80,[::1]:80,::1,exemple.invalid:80,  0.0.0.0:81\t ,10.1.2.3:80,172.16.0.1:80,172.31.255.255:1,169.254.1.1:80,[fd00::1]:443,[fe80::1]:80,[::ffff:192.168.0.1]:80,[[127.0.0.1]]:80,172.32.0.1:80,010.0.0.1:80,[::ffff:8.8.8.8]:80,8.8.8.8,:80,[]:80,[],192.168.1.7,[0000:0000:0000:0000:0000:ffff:192.168.255.255]:80,[00000:0000:0000:0000:0000:ffff:192.168.255.255]:80,[1.2.3.4]:80,[::]"
+ },
+ "requetes": [
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "nom": "hub démarré (les alertes sont comparées dans la table alerts, avant et après)",
+   "statut": 200
+  }
+ ]
+}

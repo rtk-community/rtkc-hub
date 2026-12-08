@@ -1,0 +1,27 @@
+# Banc 12, après rechargement : le filtre passe de NEAR4 au point de montage nommé BASE2 (msm7_3). @PORT@ remplacé par le banc
+# (127.0.0.1 seulement). Mots de passe d'essai, factices (source.auth du banc).
+listen:
+  - port:		@PORT@
+    ip:			127.0.0.1
+
+host_auth_file:		host.auth
+source_auth_file:	source.auth
+sourcetable_file:	sourcetable-near4.dat
+blocklist_file:		blocklist
+access_log:		access.log
+log:			caster.log
+log_level:		INFO
+
+ntripsrv_default_read_timeout:	3
+ntripsrv_default_write_timeout:	5
+source_read_timeout:		15
+idle_max_delay:			3
+hysteresis_m:		500.0
+admin_user:		admin
+
+rtcm_filter:
+    - apply:		BASE2
+      pass:		1005
+      convert:
+        - types:	1077,1097
+          conversion:	msm7_3

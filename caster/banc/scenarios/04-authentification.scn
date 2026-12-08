@@ -1,0 +1,49 @@
+# titre: authentification des sources (clair, crypt SHA-512), refus, mountpoint inconnu, blocklist
+# journaux: access.log caster.log:trie
+mark source NTRIP 1 : mauvais mot de passe
+connect s1
+send s1 "SOURCE mauvais /BASE1\r\nSource-Agent: NTRIP banc\r\n\r\n"
+recv s1 eof timeout=5
+mark source NTRIP 1 : mountpoint absent de source.auth
+connect s2
+send s2 "SOURCE motdepasse-base1 /INCONNU\r\n\r\n"
+recv s2 eof timeout=5
+mark source NTRIP 2 : empreinte crypt(3) SHA-512 (patch 0007), bon mot de passe
+connect s3
+send s3 "POST /BASE2 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nAuthorization: Basic YmFzZTI6bW90ZGVwYXNzZS1iYXNlMg==\r\n\r\n"
+recv s3 idle=0.5
+mark source NTRIP 2 : empreinte, mauvais mot de passe
+connect s4
+send s4 "POST /BASE2 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nAuthorization: Basic YmFzZTI6bWF1dmFpcw==\r\n\r\n"
+recv s4 eof timeout=5
+mark source NTRIP 2 : mauvais utilisateur, bon mot de passe
+connect s5
+send s5 "POST /BASE3 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nAuthorization: Basic YmFzZTE6bW90ZGVwYXNzZS1iYXNlMw==\r\n\r\n"
+recv s5 eof timeout=5
+mark source NTRIP 2 : sans Authorization, base64 invalide, schéma Digest
+connect s6
+send s6 "POST /BASE3 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n"
+recv s6 eof timeout=5
+connect s7
+send s7 "POST /BASE3 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nAuthorization: Basic !!!!\r\n\r\n"
+recv s7 eof timeout=5
+connect s8
+send s8 "POST /BASE3 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nAuthorization: Digest username=base3\r\n\r\n"
+recv s8 eof timeout=5
+mark deuxième source sur un mountpoint déjà alimenté
+connect s9
+send s9 "POST /BASE2 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nAuthorization: Basic YmFzZTI6bW90ZGVwYXNzZS1iYXNlMg==\r\n\r\n"
+recv s9 eof timeout=5
+mark client : nom d'utilisateur annoncé (patch 0005), mountpoint sans source
+connect c1
+send c1 "GET /BASE2 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nAuthorization: Basic cm92ZXI6c2VjcmV0\r\n\r\n"
+recv c1 until="\r\n\r\n"
+connect c2
+send c2 "GET /BASE3 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n"
+recv c2 eof timeout=5
+mark adresse bloquée (quota 0) : 127.0.0.9
+connect b1 from=127.0.0.9
+send b1 "GET / HTTP/1.0\r\n\r\n"
+recv b1 eof timeout=5
+close c1
+close s3

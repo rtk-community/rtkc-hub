@@ -1,0 +1,207 @@
+/*
+ * mh-backoffice : programme principal du hub C (équivalent de crates/hub/src/bin/backoffice.rs).
+ *
+ * Configuration, journal, base (groupe de connexions, migrations sqlx), serveur HTTP et HTTPS,
+ * premier démarrage (bootstrap.c), tâches de fond (programme mh-poller ; surveillance du frontal
+ * public dans un fil, frontal.c), arrêt propre. Voir docs/hub-c/suivi.md.
+ */
+/* posix_spawn_file_actions_addclosefrom_np (glibc ≥ 2.34) : P-11. */
+#define _DEFAULT_SOURCE 1
+#include <inttypes.h>
+#include <errno.h>
+#include <locale.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+
+#include "conservation.h"
+#include "app.h"
+#include "bootstrap.h"
+#include "castercfg.h"
+#include "comptes.h"
+#include "csp.h"
+#include "securite_demarrage.h"
+#include "statics.h"
+#include "db.h"
+#include "fond.h"
+#include "frontal.h"
+#include "log.h"
+#include "mapi.h"
+#include "journal.h"
+#include "migrate.h"
+#include "server.h"
+
+#include "rover_gw.h"
+#include "routes_vbs_journal.h"
+#include "routes_vbs_zones.h"
+
+#include "mh_common.h"
+
+extern char **environ;
+
+/* Une alerte du démarrage : journal (tracing::warn!) puis securite::alerte au niveau critique. */
+struct demarrage_ctx {
+	const mh_config *cfg;
+	mh_db *db;
+};
+
+static void alerte_demarrage(void *ctx, const char *cle, const char *message)
+{
+	struct demarrage_ctx *dc = ctx;
+	mh_warn("%s", message);
+	mh_securite_alerte_cfg(dc->cfg, dc->db, cle, "critical", message);
+}
+
+int main(int argc, char **argv)
+{
+	bool check_only = argc > 1 && !strcmp(argv[1], "--verifier-config");
+	/* Classes de caractères UTF-8 (towlower : to_lowercase des identifiants). */
+	if (!setlocale(LC_CTYPE, "C.UTF-8"))
+		setlocale(LC_CTYPE, "");
+	mh_log_init();
+	static mh_app app;
+	char err[512] = "";
+	if (mh_config_from_env(&app.cfg, err, sizeof err) != 0) {
+		fprintf(stderr, "Error: %s\n", err);
+		return 1;
+	}
+	app.version = MH_VERSION;
+	if (check_only) {
+		mh_info("configuration lue");
+		mh_config_free(&app.cfg);
+		return 0;
+	}
+	/* Fichiers que le Rust embarque (include_str!) : lus une fois, avant tout service. */
+	if (mh_statics_load(&app.cfg, err, sizeof err) != 0) {
+		fprintf(stderr, "Error: fichiers statiques : %s\n", err);
+		mh_config_free(&app.cfg);
+		return 1;
+	}
+	if (atexit(mh_statics_free) != 0)
+		mh_warn("atexit refusé : fichiers statiques non libérés à la sortie");
+	/* Manuel (help.rs : include_str! puis OnceLock) : lu et rendu une fois, avant tout service. */
+	if (mh_help_load(&app.cfg, err, sizeof err) != 0) {
+		fprintf(stderr, "Error: manuel (pages d'aide) : %s\n", err);
+		mh_config_free(&app.cfg);
+		return 1;
+	}
+	if (atexit(mh_help_free) != 0)
+		mh_warn("atexit refusé : pages d'aide non libérées à la sortie");
+	app.db = mh_db_pool_open(app.cfg.database_url, app.cfg.db_pool);
+	if (!app.db) {
+		mh_config_free(&app.cfg);
+		return 1;
+	}
+	/* reports::spawn_writer : erreurs et avertissements du hub en base (origine « hub »). */
+	if (mh_journal_start(app.cfg.database_url) != 0)
+		mh_warn("journal des avertissements en base non lancé");
+	/* Migrations : appliquées comme sqlx (MH_MIGRATIONS=verifier pour seulement vérifier). */
+	const char *mm = getenv("MH_MIGRATIONS");
+	bool apply = !(mm && !strcmp(mm, "verifier"));
+	if (mh_migrate(app.cfg.database_url, app.cfg.migrations_dir, apply, err, sizeof err) != 0) {
+		mh_error("%s", err);
+		mh_journal_stop();
+		mh_db_pool_close(app.db);
+		mh_config_free(&app.cfg);
+		return 1;
+	}
+	/* Premier démarrage (db::bootstrap) : le hub C démarre sur une base vide sans le Rust. */
+	mh_db *db0 = mh_db_acquire(app.db, 10000);
+	int brc = db0 ? mh_bootstrap(db0, &app.cfg, err, sizeof err) : -1;
+	if (db0)
+		mh_db_release(app.db, db0);
+	if (brc != 0) {
+		mh_error("%s", db0 ? err : "premier démarrage : base injoignable");
+		mh_journal_stop();
+		mh_db_pool_close(app.db);
+		mh_config_free(&app.cfg);
+		return 1;
+	}
+	/* Politique de sécurité de contenu : réglage du back-office s'il existe (propre au hub C). */
+	mh_csp_mode_charger(&app);
+	/* Plafond de conservation (audit de conservation, D1 ; propre au hub C) : la purge s'y tient. */
+	if (app.cfg.retention_days > MH_CONSERVATION_MAX_JOURS)
+		mh_warn("RETENTION_DAYS=%" PRId64 " au-delà du plafond de %d jours : la purge s'en tient à %d jours",
+			app.cfg.retention_days, MH_CONSERVATION_MAX_JOURS, MH_CONSERVATION_MAX_JOURS);
+	/* Passerelle WebSocket des rovers : table des noms pour mh-poller (vide au démarrage). */
+	mh_gw_init(&app.cfg);
+	/* Première génération des fichiers du caster (castercfg::sync) ; le caster peut démarrer
+	 * après nous. Rechargement en attente au démarrage (RELOAD_PENDING = true du Rust). */
+	if (mh_caster_mark_pending(&app.cfg) != 0)
+		mh_warn("rechargement en attente non posé (%s)", app.cfg.caster_config_dir);
+	db0 = mh_db_acquire(app.db, 10000);
+	if (!db0 || mh_caster_sync(db0, &app.cfg, err, sizeof err) < 0)
+		mh_warn("configuration initiale du caster différée : %s", db0 ? err : "base injoignable");
+	/* Durée du journal de vbsd (propre au hub C) : journal.conf remis d'accord avec le réglage. */
+	if (db0)
+		mh_vbsj_sync_demarrage(db0, &app.cfg);
+	/* Zones de vbsd (propre au hub C) : zones.txt remis d'accord avec le réglage. */
+	if (db0)
+		mh_vbsz_sync_demarrage(db0, &app.cfg);
+	if (db0)
+		mh_db_release(app.db, db0);
+	if (app.cfg.auth_off)
+		mh_warn("HUB_AUTH=off : MODE SANS CONNEXION (choix explicite) ; réservé à un réseau "
+			"de test isolé");
+	/* Contrôles du démarrage (securite::verifier_demarrage, backoffice.rs) : HUB_AUTH=off et
+	 * administration publiée hors du réseau local (HUB_PUBLISHED_ADMIN) lèvent chacun une alerte
+	 * critique, avec courriel aux administrateurs. */
+	db0 = mh_db_acquire(app.db, 10000);
+	if (db0) {
+		const char *pub = getenv("HUB_PUBLISHED_ADMIN");
+		struct demarrage_ctx dc = {&app.cfg, db0};
+		if (mh_securite_verifier_demarrage(app.cfg.auth_off, pub, pub ? strlen(pub) : 0,
+						   alerte_demarrage, &dc) < 0)
+			mh_error("contrôles de sécurité du démarrage interrompus : mémoire insuffisante");
+		mh_db_release(app.db, db0);
+	} else {
+		mh_error("contrôles de sécurité du démarrage impossibles : base injoignable");
+	}
+	/* Tâches de fond (poller.rs) : programme mh-poller, lancé après la première génération des
+	 * fichiers du caster comme spawn_all du Rust ; MH_POLLER donne son chemin. */
+	pid_t poller = -1;
+	const char *pp = getenv("MH_POLLER");
+	if (pp && *pp) {
+		char *pargv[] = {(char *)pp, nullptr};
+		/* mh-poller n'hérite que de l'entrée et des sorties standard (P-11). */
+		posix_spawn_file_actions_t fa;
+		bool fa_ok = posix_spawn_file_actions_init(&fa) == 0;
+		if (!fa_ok || posix_spawn_file_actions_addclosefrom_np(&fa, 3) != 0 ||
+		    posix_spawn(&poller, pp, &fa, nullptr, pargv, environ) != 0) {
+			mh_error("mh-poller non lancé (%s)", pp);
+			poller = -1;
+		}
+		if (fa_ok && posix_spawn_file_actions_destroy(&fa) != 0)
+			mh_warn("posix_spawn_file_actions_destroy");
+	} else {
+		mh_warn("MH_POLLER absent : tâches de fond (collecte des sessions, sourcetables) non lancées");
+	}
+	/* Frontal public (frontal::spawn, R12) : certificat servi sur 443 surveillé. */
+	if (mh_frontal_start(app.db) != 0)
+		mh_warn("surveillance du frontal public non lancée");
+	int rc = mh_server_run(&app);
+	mh_frontal_stop();
+	/* Travaux détachés (suites vers le caster) : finis avant de fermer le groupe. */
+	mh_fond_attendre();
+	if (poller > 0) {
+		int st = 0;
+		kill(poller, SIGTERM);
+		while (waitpid(poller, &st, 0) < 0 && errno == EINTR)
+			;
+		if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
+			mh_error("mh-poller arrêté anormalement (état %d)", st);
+			rc = rc ? rc : 1;
+		}
+	}
+	mh_journal_stop();
+	mh_db_pool_close(app.db);
+	mh_config_free(&app.cfg);
+	mh_statics_free();
+	mh_help_free();
+	mh_gw_free_all();
+	mh_info("arrêt terminé");
+	return rc == 0 ? 0 : 1;
+}

@@ -1,0 +1,2219 @@
+{
+ "description": "Suivi des rovers clients par mh-poller (rover_watch.rs : RoverWatch::observe ; rovers.rs : classement, logiciel, signalements par session) contre le faux caster : neuf instantanés de /net, chacun tenu 6,5 s au moins (plus qu'un tour de collecte de 5 s : chaque hub voit chaque instantané), le dernier posé à 70 s pour que la règle « un point GGA par minute et par session » donne un résultat net (voir _calendrier) ; véhicule, statique (indice agricole), saut de 50 km et hors couverture puis revenu, NEAR sans GGA, GGA invalides, heure UTC figée (« 12a456 » : un texte dont les octets 2 ou 4 coupent un caractère UTF-8 fait paniquer le poller Rust, voir suivi.md), servi par le VBS (indice drone), GGA sans date ni heure lisible, session disparue (signalements clos), numéro de session réutilisé (piste recommencée). Puis les routes qui lisent ces tables.",
+ "_calendrier": "Les rovers 51, 52, 53, 56 et 57 ont leur premier point GGA au premier tour de collecte (démarrage du hub) et un GGA nouveau à chaque instantané. Un point n'est écrit qu'au premier tour qui voit un GGA nouveau, et seulement si une minute au moins (horloge du tour) s'est écoulée depuis le point précédent (rover_watch.rs, poller.c). Les tours tombent toutes les 5 s depuis le démarrage : un instantané vu au 12ᵉ tour l'est 60,0 s après les premiers points, pile sur le seuil, et le point est écrit ou non selon quelques millisecondes de retard de chaque hub (écart gga_points du 13/12/2026, reproduit sous charge). Posé à 52 s, le dernier instantané tombait au 12ᵉ tour dès que le banc démarre les hubs plus de 3 s avant le début du scénario (relevé : 4,5 s sous charge). Posé à 70 s, il est vu au 15ᵉ tour au moins (75 s) : point écrit par les deux hubs. L'avant-dernier (45,5 s) est vu au 11ᵉ tour au plus (55 s, pas de point) tant que ce délai reste sous 9,5 s.",
+ "routes": [
+  "GET /api/v1/rovers/map",
+  "GET /api/v1/moderation/flags",
+  "GET /api/v1/moderation/flags/summary"
+ ],
+ "tables_ignorees": [
+  "traffic"
+ ],
+ "_tables_ignorees": "traffic : octets répartis par minute selon l'instant du tour de chaque hub (comparé par le scénario collecte).",
+ "colonnes_masquees": {
+  "rover_flags": {
+   "id": "numero"
+  },
+  "rover_sessions": {
+   "class_seconds": "duree",
+   "time_vbs_s": "duree"
+  }
+ },
+ "_colonnes_masquees": "rover_flags.id : ordre d'insertion des signalements par adresse (HashMap du Rust) ; rover_sessions.class_seconds et time_vbs_s : écarts d'horloge entre deux tours de collecte de CHAQUE hub (chacun à son rythme) ; le reste du résumé ne dépend que des GGA.",
+ "cles_json_masquees": {
+  "rover_flags": {
+   "details": [
+    "age_s"
+   ]
+  }
+ },
+ "_cles_json_masquees": "age_s (gga_absente) : maintenant − début de la session, à l'instant du tour de chaque hub.",
+ "json_masques": [
+  "updated_at",
+  "started_at",
+  "ended_at",
+  "opened_at",
+  "last_seen_at",
+  "at",
+  "duration_s",
+  "time_vbs_s",
+  "class_seconds",
+  "age_s",
+  "first_gga_at",
+  "first_fix_at",
+  "acked_at",
+  "closed_at"
+ ],
+ "caster": {
+  "mem": {
+   "heap": 1
+  },
+  "net": {
+   "51": {
+    "id": 51,
+    "type": "client",
+    "ip": "203.0.113.51",
+    "port": 6051,
+    "sent_bytes": 0,
+    "start": "2026-11-20T07:00:00Z",
+    "mountpoint": "LOC1",
+    "user_agent": "NTRIP RTKLIB/demo5",
+    "position": {
+     "lat": 45.0,
+     "lon": 4.0
+    },
+    "distance_km": 3.0,
+    "gga": {
+     "count": 1,
+     "bad_count": 0,
+     "quality": 4,
+     "nsats": 14,
+     "hdop": 0.8,
+     "alt": 200.0,
+     "diff_age": 1.0,
+     "date": "2026-11-20T08:00:00.250Z",
+     "utc": "080000.25"
+    }
+   },
+   "52": {
+    "id": 52,
+    "type": "client",
+    "ip": "203.0.113.52",
+    "port": 6052,
+    "sent_bytes": 0,
+    "start": "2026-11-20T07:00:00Z",
+    "mountpoint": "LOC1",
+    "user_agent": "NTRIP AgOpenGPS/5.8",
+    "position": {
+     "lat": 45.0,
+     "lon": 3.99999737739563
+    },
+    "distance_km": 2.0,
+    "gga": {
+     "count": 1,
+     "bad_count": 0,
+     "quality": 4,
+     "nsats": 14,
+     "hdop": 0.8,
+     "alt": 199.996,
+     "diff_age": 1.0,
+     "date": "2026-11-20T08:00:00.250Z"
+    }
+   },
+   "53": {
+    "id": 53,
+    "type": "client",
+    "ip": "203.0.113.53",
+    "port": 6053,
+    "sent_bytes": 0,
+    "start": "2026-11-20T07:00:00Z",
+    "mountpoint": "LOC2",
+    "user_agent": "SW Maps 2.0",
+    "position": {
+     "lat": 45.0,
+     "lon": 4.0
+    },
+    "distance_km": 72.0,
+    "gga": {
+     "count": 1,
+     "bad_count": 0,
+     "quality": 5,
+     "nsats": 14,
+     "hdop": 0.8,
+     "alt": 200.0,
+     "diff_age": 1.0,
+     "date": "2026-11-20T08:00:00.250Z"
+    }
+   },
+   "54": {
+    "id": 54,
+    "type": "client",
+    "ip": "203.0.113.54",
+    "port": 6054,
+    "sent_bytes": 0,
+    "start": "2020-01-01T00:00:00Z",
+    "mountpoint": "NEAR",
+    "virtual_mountpoint": "LOC1",
+    "source_virtual": true,
+    "user_agent": "NTRIP QField"
+   },
+   "55": {
+    "id": 55,
+    "type": "client",
+    "ip": "203.0.113.55",
+    "port": 6055,
+    "sent_bytes": 0,
+    "start": "2026-11-20T07:00:00Z",
+    "mountpoint": "LOC2",
+    "user_agent": "NTRIP Lefebure/1",
+    "position": {
+     "lat": 45.01,
+     "lon": 4.01
+    },
+    "gga": {
+     "count": 1,
+     "bad_count": 0,
+     "date": "2026-11-20T08:00:00.250Z",
+     "quality": 1
+    }
+   },
+   "56": {
+    "id": 56,
+    "type": "client",
+    "ip": "203.0.113.56",
+    "port": 6056,
+    "sent_bytes": 0,
+    "start": "2026-11-20T07:00:00Z",
+    "mountpoint": "LOC1",
+    "user_agent": "Truc Machin/1",
+    "position": {
+     "lat": 45.0,
+     "lon": 4.0
+    },
+    "gga": {
+     "count": 1,
+     "bad_count": 0,
+     "quality": 1,
+     "nsats": 14,
+     "hdop": 0.8,
+     "alt": null,
+     "diff_age": 1.0,
+     "date": "2026-11-20T08:00:00.250Z",
+     "utc": "101500.00"
+    }
+   },
+   "57": {
+    "id": 57,
+    "type": "client",
+    "ip": "203.0.113.57",
+    "port": 6057,
+    "sent_bytes": 0,
+    "start": "2026-11-20T07:00:00Z",
+    "mountpoint": "VBS",
+    "user_agent": "Mission Planner",
+    "position": {
+     "lat": 45.0,
+     "lon": 4.0
+    },
+    "vbs": {
+     "active": true,
+     "attached_s": 3
+    },
+    "distance_km": 1.0,
+    "gga": {
+     "count": 1,
+     "bad_count": 0,
+     "quality": 5,
+     "nsats": 9,
+     "hdop": 0.8,
+     "alt": 200.0,
+     "diff_age": 1.0,
+     "date": "2026-11-20T08:00:00.250Z"
+    }
+   },
+   "59": {
+    "id": 59,
+    "type": "client",
+    "ip": "203.0.113.59",
+    "port": 6059,
+    "sent_bytes": 0,
+    "start": "2026-11-20T07:00:00Z",
+    "mountpoint": "LOC1",
+    "user_agent": "NTRIP u-blox",
+    "position": {
+     "lat": 45.0,
+     "lon": 4.0
+    },
+    "distance_km": 80.0,
+    "gga": {
+     "count": 1,
+     "bad_count": 0,
+     "quality": 2,
+     "nsats": 14,
+     "hdop": 0.8,
+     "alt": 200.0,
+     "diff_age": 1.0,
+     "date": "2026-11-20T08:00:00.250Z"
+    }
+   },
+   "60": {
+    "id": 60,
+    "type": "client",
+    "ip": "203.0.113.60",
+    "port": 6060,
+    "sent_bytes": 0,
+    "start": "2026-11-20T07:00:00Z",
+    "mountpoint": "LOC1",
+    "user_agent": "Emlid Reach",
+    "position": {
+     "lat": 45.0,
+     "lon": 4.0
+    },
+    "gga": {
+     "count": 1,
+     "bad_count": 0,
+     "quality": 4,
+     "nsats": 14,
+     "hdop": 0.8,
+     "alt": 200.0,
+     "diff_age": 1.0,
+     "date": "2026-11-20T08:00:00.250Z"
+    }
+   },
+   "41": {
+    "id": 41,
+    "type": "source",
+    "mountpoint": "LOC1",
+    "ip": "192.0.2.1",
+    "received_bytes": 0,
+    "start": "2026-11-20T07:00:00Z"
+   }
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, source_user, source_password, qc_enabled) VALUES\n ('LOC1', 'local', 'active', 'Locale un', 'FRA', '', 45.0, 4.0, 'LOC1', 'm1', true),\n ('LOC2', 'local', 'active', 'Locale deux', 'FRA', '', 45.2, 4.3, 'LOC2', 'm2', true);\nUPDATE watch_config SET enabled = false;"
+  },
+  {
+   "pause_jusqua_s": 6.5
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "client",
+      "ip": "203.0.113.51",
+      "port": 6051,
+      "sent_bytes": 1000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP RTKLIB/demo5",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.001907825469971
+      },
+      "distance_km": 3.0,
+      "gga": {
+       "count": 2,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:10.250Z",
+       "utc": "080010.25"
+      }
+     },
+     "52": {
+      "id": 52,
+      "type": "client",
+      "ip": "203.0.113.52",
+      "port": 6052,
+      "sent_bytes": 1000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP AgOpenGPS/5.8",
+      "position": {
+       "lat": 45.0,
+       "lon": 3.9999983310699463
+      },
+      "distance_km": 2.0,
+      "gga": {
+       "count": 2,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 199.99723076923078,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:10.250Z"
+      }
+     },
+     "53": {
+      "id": 53,
+      "type": "client",
+      "ip": "203.0.113.53",
+      "port": 6053,
+      "sent_bytes": 1000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "SW Maps 2.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.0000128746032715
+      },
+      "distance_km": 72.0,
+      "gga": {
+       "count": 2,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:10.250Z"
+      }
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "ip": "203.0.113.54",
+      "port": 6054,
+      "sent_bytes": 1000,
+      "start": "2020-01-01T00:00:00Z",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "source_virtual": true,
+      "user_agent": "NTRIP QField"
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "ip": "203.0.113.55",
+      "port": 6055,
+      "sent_bytes": 1000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "NTRIP Lefebure/1",
+      "position": {
+       "lat": 45.01,
+       "lon": 4.01
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 2,
+       "date": "2026-11-20T08:00:00.250Z",
+       "quality": 1
+      }
+     },
+     "56": {
+      "id": 56,
+      "type": "client",
+      "ip": "203.0.113.56",
+      "port": 6056,
+      "sent_bytes": 1000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Truc Machin/1",
+      "position": {
+       "lat": 45.000003814697266,
+       "lon": 4.000007629394531
+      },
+      "gga": {
+       "count": 2,
+       "bad_count": 0,
+       "quality": 1,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 181.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:10.250Z",
+       "utc": "101500.00"
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "ip": "203.0.113.57",
+      "port": 6057,
+      "sent_bytes": 1000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "VBS",
+      "user_agent": "Mission Planner",
+      "position": {
+       "lat": 45.00002670288086,
+       "lon": 4.000152587890625
+      },
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 1.0,
+      "gga": {
+       "count": 2,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": null,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:10.250Z"
+      }
+     },
+     "59": {
+      "id": 59,
+      "type": "client",
+      "ip": "203.0.113.59",
+      "port": 6059,
+      "sent_bytes": 1000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP u-blox",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000025272369385
+      },
+      "distance_km": 80.0,
+      "gga": {
+       "count": 2,
+       "bad_count": 0,
+       "quality": 2,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:10.250Z"
+      }
+     },
+     "60": {
+      "id": 60,
+      "type": "client",
+      "ip": "203.0.113.60",
+      "port": 6060,
+      "sent_bytes": 1000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Emlid Reach",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000063419342041
+      },
+      "gga": {
+       "count": 2,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:10.250Z"
+      }
+     },
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "received_bytes": 100,
+      "start": "2026-11-20T07:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 13.0
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "client",
+      "ip": "203.0.113.51",
+      "port": 6051,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP RTKLIB/demo5",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.003815650939941
+      },
+      "distance_km": 3.0,
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z",
+       "utc": "080020.25"
+      }
+     },
+     "52": {
+      "id": 52,
+      "type": "client",
+      "ip": "203.0.113.52",
+      "port": 6052,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP AgOpenGPS/5.8",
+      "position": {
+       "lat": 45.0,
+       "lon": 3.9999990463256836
+      },
+      "distance_km": 2.0,
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 199.99846153846153,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z"
+      }
+     },
+     "53": {
+      "id": 53,
+      "type": "client",
+      "ip": "203.0.113.53",
+      "port": 6053,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "SW Maps 2.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000025272369385
+      },
+      "distance_km": 72.0,
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z"
+      }
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "ip": "203.0.113.54",
+      "port": 6054,
+      "sent_bytes": 2000,
+      "start": "2020-01-01T00:00:00Z",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "source_virtual": true,
+      "user_agent": "NTRIP QField"
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "ip": "203.0.113.55",
+      "port": 6055,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "NTRIP Lefebure/1",
+      "position": {
+       "lat": 45.01,
+       "lon": 4.01
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 4,
+       "date": "2026-11-20T08:00:00.250Z",
+       "quality": 1
+      }
+     },
+     "56": {
+      "id": 56,
+      "type": "client",
+      "ip": "203.0.113.56",
+      "port": 6056,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Truc Machin/1",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.0000152587890625
+      },
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 1,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 182.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z",
+       "utc": "101500.00"
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "ip": "203.0.113.57",
+      "port": 6057,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "VBS",
+      "user_agent": "Mission Planner",
+      "position": {
+       "lat": 45.00005340576172,
+       "lon": 4.00030517578125
+      },
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 1.0,
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 9,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z"
+      }
+     },
+     "58": {
+      "id": 58,
+      "type": "client",
+      "ip": "203.0.113.58",
+      "port": 6058,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "position": {
+       "lat": 45.3,
+       "lon": 4.3
+      },
+      "gga": {
+       "count": 1,
+       "quality": 4,
+       "utc": "12a456",
+       "hdop": 1e+300,
+       "diff_age": -2.5
+      }
+     },
+     "59": {
+      "id": 59,
+      "type": "client",
+      "ip": "203.0.113.59",
+      "port": 6059,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP u-blox",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000051021575928
+      },
+      "distance_km": 80.0,
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 2,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z"
+      }
+     },
+     "60": {
+      "id": 60,
+      "type": "client",
+      "ip": "203.0.113.60",
+      "port": 6060,
+      "sent_bytes": 2000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Emlid Reach",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.00012731552124
+      },
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z"
+      }
+     },
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "received_bytes": 200,
+      "start": "2026-11-20T07:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 19.5
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "client",
+      "ip": "203.0.113.51",
+      "port": 6051,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP RTKLIB/demo5",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.005723476409912
+      },
+      "distance_km": 3.0,
+      "gga": {
+       "count": 4,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:30.250Z",
+       "utc": "080030.25"
+      }
+     },
+     "52": {
+      "id": 52,
+      "type": "client",
+      "ip": "203.0.113.52",
+      "port": 6052,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP AgOpenGPS/5.8",
+      "position": {
+       "lat": 45.0,
+       "lon": 3.999999761581421
+      },
+      "distance_km": 2.0,
+      "gga": {
+       "count": 4,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 199.9996923076923,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:30.250Z"
+      }
+     },
+     "53": {
+      "id": 53,
+      "type": "client",
+      "ip": "203.0.113.53",
+      "port": 6053,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "SW Maps 2.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000038146972656
+      },
+      "distance_km": 72.0,
+      "gga": {
+       "count": 4,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:30.250Z"
+      }
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "ip": "203.0.113.54",
+      "port": 6054,
+      "sent_bytes": 3000,
+      "start": "2020-01-01T00:00:00Z",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "source_virtual": true,
+      "user_agent": "NTRIP QField"
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "ip": "203.0.113.55",
+      "port": 6055,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "NTRIP Lefebure/1",
+      "position": {
+       "lat": 45.01,
+       "lon": 4.01
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 6,
+       "date": "2026-11-20T08:00:00.250Z",
+       "quality": 1
+      }
+     },
+     "56": {
+      "id": 56,
+      "type": "client",
+      "ip": "203.0.113.56",
+      "port": 6056,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Truc Machin/1",
+      "position": {
+       "lat": 45.000003814697266,
+       "lon": 4.0
+      },
+      "gga": {
+       "count": 4,
+       "bad_count": 0,
+       "quality": 1,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 183.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:30.250Z",
+       "utc": "101500.00"
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "ip": "203.0.113.57",
+      "port": 6057,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "VBS",
+      "user_agent": "Mission Planner",
+      "position": {
+       "lat": 45.00008010864258,
+       "lon": 4.000457763671875
+      },
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 1.0,
+      "gga": {
+       "count": 4,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": null,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:30.250Z"
+      }
+     },
+     "58": {
+      "id": 58,
+      "type": "client",
+      "ip": "203.0.113.58",
+      "port": 6058,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "position": {
+       "lat": 45.3,
+       "lon": 4.3
+      },
+      "gga": {
+       "count": 1,
+       "quality": 4,
+       "utc": "12a456",
+       "hdop": 1e+300,
+       "diff_age": -2.5
+      }
+     },
+     "59": {
+      "id": 59,
+      "type": "client",
+      "ip": "203.0.113.59",
+      "port": 6059,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP u-blox",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000051021575928
+      },
+      "distance_km": 80.0,
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 2,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z"
+      }
+     },
+     "60": {
+      "id": 60,
+      "type": "client",
+      "ip": "203.0.113.60",
+      "port": 6060,
+      "sent_bytes": 3000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Emlid Reach",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000190734863281
+      },
+      "gga": {
+       "count": 4,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:30.250Z"
+      }
+     },
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "received_bytes": 300,
+      "start": "2026-11-20T07:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 26.0
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "client",
+      "ip": "203.0.113.51",
+      "port": 6051,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP RTKLIB/demo5",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.007630825042725
+      },
+      "distance_km": 3.0,
+      "gga": {
+       "count": 5,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:40.250Z",
+       "utc": "080040.25"
+      }
+     },
+     "52": {
+      "id": 52,
+      "type": "client",
+      "ip": "203.0.113.52",
+      "port": 6052,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP AgOpenGPS/5.8",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000000476837158
+      },
+      "distance_km": 2.0,
+      "gga": {
+       "count": 5,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.00092307692307,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:40.250Z"
+      }
+     },
+     "53": {
+      "id": 53,
+      "type": "client",
+      "ip": "203.0.113.53",
+      "port": 6053,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "SW Maps 2.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.635966777801514
+      },
+      "distance_km": 72.0,
+      "gga": {
+       "count": 5,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:40.250Z"
+      }
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "ip": "203.0.113.54",
+      "port": 6054,
+      "sent_bytes": 4000,
+      "start": "2020-01-01T00:00:00Z",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "source_virtual": true,
+      "user_agent": "NTRIP QField"
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "ip": "203.0.113.55",
+      "port": 6055,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "NTRIP Lefebure/1",
+      "position": {
+       "lat": 45.01,
+       "lon": 4.01
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 8,
+       "date": "2026-11-20T08:00:00.250Z",
+       "quality": 1
+      }
+     },
+     "56": {
+      "id": 56,
+      "type": "client",
+      "ip": "203.0.113.56",
+      "port": 6056,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Truc Machin/1",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000007629394531
+      },
+      "gga": {
+       "count": 5,
+       "bad_count": 0,
+       "quality": 1,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": null,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:40.250Z",
+       "utc": "101500.00"
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "ip": "203.0.113.57",
+      "port": 6057,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "VBS",
+      "user_agent": "Mission Planner",
+      "position": {
+       "lat": 45.00010681152344,
+       "lon": 4.0006103515625
+      },
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 1.0,
+      "gga": {
+       "count": 5,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 9,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:40.250Z"
+      }
+     },
+     "58": {
+      "id": 58,
+      "type": "client",
+      "ip": "203.0.113.58",
+      "port": 6058,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "position": {
+       "lat": 45.3,
+       "lon": 4.3
+      },
+      "gga": {
+       "count": 1,
+       "quality": 4,
+       "utc": "12a456",
+       "hdop": 1e+300,
+       "diff_age": -2.5
+      }
+     },
+     "59": {
+      "id": 59,
+      "type": "client",
+      "ip": "203.0.113.59",
+      "port": 6059,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP u-blox",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000051021575928
+      },
+      "distance_km": 80.0,
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 2,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z"
+      }
+     },
+     "60": {
+      "id": 60,
+      "type": "client",
+      "ip": "203.0.113.60",
+      "port": 6060,
+      "sent_bytes": 4000,
+      "start": "2026-11-20T07:30:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Emlid Reach",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000254154205322
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:40.250Z"
+      }
+     },
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "received_bytes": 400,
+      "start": "2026-11-20T07:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 32.5
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "client",
+      "ip": "203.0.113.51",
+      "port": 6051,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP RTKLIB/demo5",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.009538650512695
+      },
+      "distance_km": 3.0,
+      "gga": {
+       "count": 6,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:50.250Z",
+       "utc": "080050.25"
+      }
+     },
+     "52": {
+      "id": 52,
+      "type": "client",
+      "ip": "203.0.113.52",
+      "port": 6052,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP AgOpenGPS/5.8",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000001430511475
+      },
+      "distance_km": 2.0,
+      "gga": {
+       "count": 6,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.00215384615385,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:50.250Z"
+      }
+     },
+     "53": {
+      "id": 53,
+      "type": "client",
+      "ip": "203.0.113.53",
+      "port": 6053,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "SW Maps 2.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.635979652404785
+      },
+      "distance_km": 72.0,
+      "gga": {
+       "count": 6,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:50.250Z"
+      }
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "ip": "203.0.113.54",
+      "port": 6054,
+      "sent_bytes": 5000,
+      "start": "2020-01-01T00:00:00Z",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "source_virtual": true,
+      "user_agent": "NTRIP QField"
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "ip": "203.0.113.55",
+      "port": 6055,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "NTRIP Lefebure/1",
+      "position": {
+       "lat": 45.01,
+       "lon": 4.01
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 10,
+       "date": "2026-11-20T08:00:00.250Z",
+       "quality": 1
+      }
+     },
+     "56": {
+      "id": 56,
+      "type": "client",
+      "ip": "203.0.113.56",
+      "port": 6056,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Truc Machin/1",
+      "position": {
+       "lat": 45.000003814697266,
+       "lon": 4.0000152587890625
+      },
+      "gga": {
+       "count": 6,
+       "bad_count": 0,
+       "quality": 1,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 185.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:50.250Z",
+       "utc": "101500.00"
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "ip": "203.0.113.57",
+      "port": 6057,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "VBS",
+      "user_agent": "Mission Planner",
+      "position": {
+       "lat": 45.0001335144043,
+       "lon": 4.000762939453125
+      },
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 1.0,
+      "gga": {
+       "count": 6,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": null,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:50.250Z"
+      }
+     },
+     "58": {
+      "id": 58,
+      "type": "client",
+      "ip": "203.0.113.58",
+      "port": 6058,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "position": {
+       "lat": 45.3,
+       "lon": 4.3
+      },
+      "gga": {
+       "count": 1,
+       "quality": 4,
+       "utc": "12a456",
+       "hdop": 1e+300,
+       "diff_age": -2.5
+      }
+     },
+     "59": {
+      "id": 59,
+      "type": "client",
+      "ip": "203.0.113.59",
+      "port": 6059,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP u-blox",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000051021575928
+      },
+      "distance_km": 80.0,
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 2,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:20.250Z"
+      }
+     },
+     "60": {
+      "id": 60,
+      "type": "client",
+      "ip": "203.0.113.60",
+      "port": 6060,
+      "sent_bytes": 5000,
+      "start": "2026-11-20T07:30:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Emlid Reach",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.0003180503845215
+      },
+      "gga": {
+       "count": 2,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:00:50.250Z"
+      }
+     },
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "received_bytes": 500,
+      "start": "2026-11-20T07:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 39.0
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "client",
+      "ip": "203.0.113.51",
+      "port": 6051,
+      "sent_bytes": 6000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP RTKLIB/demo5",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.011446475982666
+      },
+      "distance_km": 3.0,
+      "gga": {
+       "count": 7,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:00.250Z",
+       "utc": "080100.25"
+      }
+     },
+     "52": {
+      "id": 52,
+      "type": "client",
+      "ip": "203.0.113.52",
+      "port": 6052,
+      "sent_bytes": 6000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP AgOpenGPS/5.8",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000002384185791
+      },
+      "distance_km": 2.0,
+      "gga": {
+       "count": 7,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.00338461538462,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:00.250Z"
+      }
+     },
+     "53": {
+      "id": 53,
+      "type": "client",
+      "ip": "203.0.113.53",
+      "port": 6053,
+      "sent_bytes": 6000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "SW Maps 2.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.635992527008057
+      },
+      "distance_km": 72.0,
+      "gga": {
+       "count": 7,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:00.250Z"
+      }
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "ip": "203.0.113.54",
+      "port": 6054,
+      "sent_bytes": 6000,
+      "start": "2020-01-01T00:00:00Z",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "source_virtual": true,
+      "user_agent": "NTRIP QField"
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "ip": "203.0.113.55",
+      "port": 6055,
+      "sent_bytes": 6000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "NTRIP Lefebure/1",
+      "position": {
+       "lat": 45.01,
+       "lon": 4.01
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 12,
+       "date": "2026-11-20T08:00:00.250Z",
+       "quality": 1
+      }
+     },
+     "56": {
+      "id": 56,
+      "type": "client",
+      "ip": "203.0.113.56",
+      "port": 6056,
+      "sent_bytes": 6000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Truc Machin/1",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.0
+      },
+      "gga": {
+       "count": 7,
+       "bad_count": 0,
+       "quality": 1,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 186.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:00.250Z",
+       "utc": "101500.00"
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "ip": "203.0.113.57",
+      "port": 6057,
+      "sent_bytes": 6000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "VBS",
+      "user_agent": "Mission Planner",
+      "position": {
+       "lat": 45.000160217285156,
+       "lon": 4.00091552734375
+      },
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 1.0,
+      "gga": {
+       "count": 7,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 9,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:00.250Z"
+      }
+     },
+     "58": {
+      "id": 58,
+      "type": "client",
+      "ip": "203.0.113.58",
+      "port": 6058,
+      "sent_bytes": 6000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "position": {
+       "lat": 45.3,
+       "lon": 4.3
+      },
+      "gga": {
+       "count": 1,
+       "quality": 4,
+       "utc": "12a456",
+       "hdop": 1e+300,
+       "diff_age": -2.5
+      }
+     },
+     "60": {
+      "id": 60,
+      "type": "client",
+      "ip": "203.0.113.60",
+      "port": 6060,
+      "sent_bytes": 6000,
+      "start": "2026-11-20T07:30:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Emlid Reach",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.0003814697265625
+      },
+      "gga": {
+       "count": 3,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:00.250Z"
+      }
+     },
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "received_bytes": 600,
+      "start": "2026-11-20T07:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 45.5
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "client",
+      "ip": "203.0.113.51",
+      "port": 6051,
+      "sent_bytes": 7000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP RTKLIB/demo5",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.013354301452637
+      },
+      "distance_km": 3.0,
+      "gga": {
+       "count": 8,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:10.250Z",
+       "utc": "080110.25"
+      }
+     },
+     "52": {
+      "id": 52,
+      "type": "client",
+      "ip": "203.0.113.52",
+      "port": 6052,
+      "sent_bytes": 7000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP AgOpenGPS/5.8",
+      "position": {
+       "lat": 45.0,
+       "lon": 3.999997854232788
+      },
+      "distance_km": 2.0,
+      "gga": {
+       "count": 8,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 199.99661538461538,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:10.250Z"
+      }
+     },
+     "53": {
+      "id": 53,
+      "type": "client",
+      "ip": "203.0.113.53",
+      "port": 6053,
+      "sent_bytes": 7000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "SW Maps 2.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.63600492477417
+      },
+      "distance_km": 12.0,
+      "gga": {
+       "count": 8,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:10.250Z"
+      }
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "ip": "203.0.113.54",
+      "port": 6054,
+      "sent_bytes": 7000,
+      "start": "2020-01-01T00:00:00Z",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "source_virtual": true,
+      "user_agent": "NTRIP QField"
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "ip": "203.0.113.55",
+      "port": 6055,
+      "sent_bytes": 7000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "NTRIP Lefebure/1",
+      "position": {
+       "lat": 45.01,
+       "lon": 4.01
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 14,
+       "date": "2026-11-20T08:00:00.250Z",
+       "quality": 1
+      }
+     },
+     "56": {
+      "id": 56,
+      "type": "client",
+      "ip": "203.0.113.56",
+      "port": 6056,
+      "sent_bytes": 7000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Truc Machin/1",
+      "position": {
+       "lat": 45.000003814697266,
+       "lon": 4.000007629394531
+      },
+      "gga": {
+       "count": 8,
+       "bad_count": 0,
+       "quality": 1,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 187.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:10.250Z",
+       "utc": "101500.00"
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "ip": "203.0.113.57",
+      "port": 6057,
+      "sent_bytes": 7000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "VBS",
+      "user_agent": "Mission Planner",
+      "position": {
+       "lat": 45.00019073486328,
+       "lon": 4.001068115234375
+      },
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 1.0,
+      "gga": {
+       "count": 8,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": null,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:10.250Z"
+      }
+     },
+     "58": {
+      "id": 58,
+      "type": "client",
+      "ip": "203.0.113.58",
+      "port": 6058,
+      "sent_bytes": 7000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "position": {
+       "lat": 45.3,
+       "lon": 4.3
+      },
+      "gga": {
+       "count": 1,
+       "quality": 4,
+       "utc": "12a456",
+       "hdop": 1e+300,
+       "diff_age": -2.5
+      }
+     },
+     "60": {
+      "id": 60,
+      "type": "client",
+      "ip": "203.0.113.60",
+      "port": 6060,
+      "sent_bytes": 7000,
+      "start": "2026-11-20T07:30:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Emlid Reach",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000445365905762
+      },
+      "gga": {
+       "count": 4,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:10.250Z"
+      }
+     },
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "received_bytes": 700,
+      "start": "2026-11-20T07:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 70.0
+  },
+  {
+   "caster_fichiers": {
+    "net": {
+     "51": {
+      "id": 51,
+      "type": "client",
+      "ip": "203.0.113.51",
+      "port": 6051,
+      "sent_bytes": 8000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP RTKLIB/demo5",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.015262126922607
+      },
+      "distance_km": 3.0,
+      "gga": {
+       "count": 9,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:20.250Z",
+       "utc": "080120.25"
+      }
+     },
+     "52": {
+      "id": 52,
+      "type": "client",
+      "ip": "203.0.113.52",
+      "port": 6052,
+      "sent_bytes": 8000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "NTRIP AgOpenGPS/5.8",
+      "position": {
+       "lat": 45.0,
+       "lon": 3.9999985694885254
+      },
+      "distance_km": 2.0,
+      "gga": {
+       "count": 9,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 199.99784615384615,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:20.250Z"
+      }
+     },
+     "53": {
+      "id": 53,
+      "type": "client",
+      "ip": "203.0.113.53",
+      "port": 6053,
+      "sent_bytes": 8000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "SW Maps 2.0",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.636017799377441
+      },
+      "distance_km": 12.0,
+      "gga": {
+       "count": 9,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:20.250Z"
+      }
+     },
+     "54": {
+      "id": 54,
+      "type": "client",
+      "ip": "203.0.113.54",
+      "port": 6054,
+      "sent_bytes": 8000,
+      "start": "2020-01-01T00:00:00Z",
+      "mountpoint": "NEAR",
+      "virtual_mountpoint": "LOC1",
+      "source_virtual": true,
+      "user_agent": "NTRIP QField"
+     },
+     "55": {
+      "id": 55,
+      "type": "client",
+      "ip": "203.0.113.55",
+      "port": 6055,
+      "sent_bytes": 8000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "user_agent": "NTRIP Lefebure/1",
+      "position": {
+       "lat": 45.01,
+       "lon": 4.01
+      },
+      "gga": {
+       "count": 1,
+       "bad_count": 16,
+       "date": "2026-11-20T08:00:00.250Z",
+       "quality": 1
+      }
+     },
+     "56": {
+      "id": 56,
+      "type": "client",
+      "ip": "203.0.113.56",
+      "port": 6056,
+      "sent_bytes": 8000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Truc Machin/1",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.0000152587890625
+      },
+      "gga": {
+       "count": 9,
+       "bad_count": 0,
+       "quality": 1,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": null,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:20.250Z",
+       "utc": "101500.00"
+      }
+     },
+     "57": {
+      "id": 57,
+      "type": "client",
+      "ip": "203.0.113.57",
+      "port": 6057,
+      "sent_bytes": 8000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "VBS",
+      "user_agent": "Mission Planner",
+      "position": {
+       "lat": 45.00021743774414,
+       "lon": 4.001221179962158
+      },
+      "vbs": {
+       "active": true,
+       "attached_s": 3
+      },
+      "distance_km": 1.0,
+      "gga": {
+       "count": 9,
+       "bad_count": 0,
+       "quality": 5,
+       "nsats": 9,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:20.250Z"
+      }
+     },
+     "58": {
+      "id": 58,
+      "type": "client",
+      "ip": "203.0.113.58",
+      "port": 6058,
+      "sent_bytes": 8000,
+      "start": "2026-11-20T07:00:00Z",
+      "mountpoint": "LOC2",
+      "position": {
+       "lat": 45.3,
+       "lon": 4.3
+      },
+      "gga": {
+       "count": 1,
+       "quality": 4,
+       "utc": "12a456",
+       "hdop": 1e+300,
+       "diff_age": -2.5
+      }
+     },
+     "60": {
+      "id": 60,
+      "type": "client",
+      "ip": "203.0.113.60",
+      "port": 6060,
+      "sent_bytes": 8000,
+      "start": "2026-11-20T07:30:00Z",
+      "mountpoint": "LOC1",
+      "user_agent": "Emlid Reach",
+      "position": {
+       "lat": 45.0,
+       "lon": 4.000508785247803
+      },
+      "gga": {
+       "count": 5,
+       "bad_count": 0,
+       "quality": 4,
+       "nsats": 14,
+       "hdop": 0.8,
+       "alt": 200.0,
+       "diff_age": 1.0,
+       "date": "2026-11-20T08:01:20.250Z"
+      }
+     },
+     "41": {
+      "id": 41,
+      "type": "source",
+      "mountpoint": "LOC1",
+      "ip": "192.0.2.1",
+      "received_bytes": 800,
+      "start": "2026-11-20T07:00:00Z"
+     }
+    }
+   }
+  },
+  {
+   "pause_jusqua_s": 93.0
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rovers/map",
+   "nom": "carte des rovers",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags",
+   "nom": "signalements",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags?all=true",
+   "nom": "tous les signalements",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/moderation/flags/summary",
+   "nom": "résumé des signalements",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

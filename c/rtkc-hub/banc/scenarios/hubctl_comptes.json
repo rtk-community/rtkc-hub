@@ -1,0 +1,385 @@
+{
+ "description": "hubctl (bin/hubctl.rs) : comptes. user add (mot de passe donné ou tiré, rôle inconnu, nom pris, arguments en trop), user passwd (securite::reset_password_local : 10 caractères comptés en caractères, compte introuvable, compte d'agent refusé, compte désactivé réactivé, sessions du navigateur déconnectées, liens « mot de passe oublié » annulés, alerte securite:reinitialisation-locale et courriel aux administrateurs), user totp-off (codes de secours effacés, journal de modération), usage. Chaque commande lancée avec le hubctl Rust et avec mh-hubctl, code, stdout et stderr comparés, puis les deux bases.",
+ "routes": [],
+ "smtp": true,
+ "_smtp": "SMTP_URL vers le faux serveur de chaque hub : l'alerte de sécurité levée par reset_password_local est envoyée aux administrateurs ayant une adresse (courriels comparés).",
+ "json_masques": [
+  "created_at",
+  "last_login_at",
+  "last_seen_at",
+  "expires_at"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "sql": "UPDATE users SET email = 'admin@exemple.invalid' WHERE username = 'admin';"
+  },
+  {
+   "commande": [
+    "user",
+    "add",
+    "alice",
+    "operator",
+    "${ALEA_SHA:mdpa:16}"
+   ],
+   "code": 0,
+   "nom": "user add : mot de passe donné"
+  },
+  {
+   "commande": [
+    "user",
+    "add",
+    "alice",
+    "operator",
+    "${ALEA_SHA:mdpa:16}"
+   ],
+   "code": 1,
+   "nom": "user add : nom déjà pris (erreur de la base, comme sqlx)"
+  },
+  {
+   "commande": [
+    "user",
+    "add",
+    "bob",
+    "chef"
+   ],
+   "code": 1,
+   "nom": "user add : rôle inconnu"
+  },
+  {
+   "commande": [
+    "user",
+    "add",
+    "carol",
+    "viewer"
+   ],
+   "code": 0,
+   "nom": "user add : mot de passe tiré (16 caractères, alphabet de random_token)",
+   "capturer_stdout": {
+    "MDP_CAROL": "mot de passe : ([A-HJ-NP-Za-km-z2-9]{16})\\n"
+   },
+   "masques": [
+    [
+     "mot de passe : [A-HJ-NP-Za-km-z2-9]{16}\\n",
+     "mot de passe : <16 caractères tirés>\n"
+    ]
+   ]
+  },
+  {
+   "commande": [
+    "user",
+    "add",
+    "dave",
+    "admin",
+    "${ALEA_SHA:mdpd:16}",
+    "en-trop"
+   ],
+   "code": 0,
+   "nom": "user add : arguments en trop ignorés"
+  },
+  {
+   "commande": [
+    "user",
+    "add",
+    "eve"
+   ],
+   "code": 2,
+   "nom": "user add sans rôle : usage"
+  },
+  {
+   "commande": [
+    "user",
+    "add",
+    "Ève",
+    "owner",
+    "${ALEA_SHA:mdpe:16}"
+   ],
+   "code": 0,
+   "nom": "user add : nom non ASCII"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion avec le mot de passe tiré (propre à chaque hub)",
+   "statut": 200,
+   "json": {
+    "username": "carol",
+    "password": "${MDP_CAROL}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion alice",
+   "statut": 200,
+   "json": {
+    "username": "alice",
+    "password": "${ALEA_SHA:mdpa:16}"
+   },
+   "capturer": {
+    "jeton_a": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "nom": "session d'alice valable",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_a}"
+   }
+  },
+  {
+   "sql": "INSERT INTO password_resets (user_id, token_hash, expires_at) SELECT id, 'empreinte-essai-alice', now() + interval '30 minutes' FROM users WHERE username = 'alice';"
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "alice",
+    "court"
+   ],
+   "code": 1,
+   "nom": "user passwd : trop court"
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "alice",
+    "ééééééééé"
+   ],
+   "code": 1,
+   "nom": "user passwd : 9 caractères (18 octets) : trop court"
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "zoe",
+    "${NOUVEAU_MDP}"
+   ],
+   "code": 1,
+   "nom": "user passwd : compte introuvable"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "nom": "session d'alice encore valable après les refus",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_a}"
+   }
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "alice",
+    "éééééééééé"
+   ],
+   "code": 0,
+   "nom": "user passwd : 10 caractères (20 octets)"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "nom": "session d'alice déconnectée",
+   "statut": 401,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_a}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "ancien mot de passe refusé",
+   "statut": 401,
+   "json": {
+    "username": "alice",
+    "password": "${ALEA_SHA:mdpa:16}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "mot de passe accentué accepté",
+   "statut": 200,
+   "json": {
+    "username": "alice",
+    "password": "éééééééééé"
+   }
+  },
+  {
+   "pause_s": 1.1,
+   "_pause_s": "Clé de l'alerte : securite:reinitialisation-locale:<compte>:<seconde>. Deux réinitialisations du même compte dans la même seconde ne lèvent qu'une alerte (un seul courriel) : la pause rend le nombre de courriels sûr des deux côtés."
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "alice",
+    "${NOUVEAU_MDP}"
+   ],
+   "code": 0,
+   "nom": "user passwd : nouveau mot de passe"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "nouveau mot de passe",
+   "statut": 200,
+   "json": {
+    "username": "alice",
+    "password": "${NOUVEAU_MDP}"
+   },
+   "capturer": {
+    "jeton_a2": "/token"
+   }
+  },
+  {
+   "sql": "UPDATE users SET disabled = true WHERE username = 'carol';"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "compte désactivé",
+   "statut": 401,
+   "json": {
+    "username": "carol",
+    "password": "${MDP_CAROL}"
+   }
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "carol",
+    "${NOUVEAU_MDP}"
+   ],
+   "code": 0,
+   "nom": "user passwd : compte désactivé réactivé"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "compte réactivé",
+   "statut": 200,
+   "json": {
+    "username": "carol",
+    "password": "${NOUVEAU_MDP}"
+   }
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "alice"
+   ],
+   "code": 2,
+   "nom": "user passwd sans mot de passe : usage"
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "alice",
+    "${NOUVEAU_MDP}",
+    "en-trop"
+   ],
+   "code": 2,
+   "nom": "user passwd : argument en trop : usage"
+  },
+  {
+   "sql": "UPDATE users SET totp_secret = NULL, totp_enabled_at = now(), mfa_until = now() + interval '1 day' WHERE username = 'alice';\nINSERT INTO user_recovery_codes (user_id, code_hash) SELECT id, '$argon2id$v=19$m=19456,t=2,p=1$c2Vs$aGFzaA' FROM users WHERE username = 'alice';\nINSERT INTO users (username, password_hash, role, kind) VALUES ('robot', '$argon2id$v=19$m=19456,t=2,p=1$c2Vs$aGFzaA', 'viewer', 'agent');"
+  },
+  {
+   "commande": [
+    "user",
+    "totp-off",
+    "alice"
+   ],
+   "code": 0,
+   "nom": "user totp-off"
+  },
+  {
+   "commande": [
+    "user",
+    "totp-off",
+    "zoe"
+   ],
+   "code": 1,
+   "nom": "user totp-off : compte introuvable"
+  },
+  {
+   "commande": [
+    "user",
+    "totp-off",
+    "robot"
+   ],
+   "code": 1,
+   "nom": "user totp-off : compte d'agent refusé"
+  },
+  {
+   "commande": [
+    "user",
+    "passwd",
+    "robot",
+    "${NOUVEAU_MDP}"
+   ],
+   "code": 1,
+   "nom": "user passwd : compte d'agent refusé"
+  },
+  {
+   "commande": [
+    "user",
+    "totp-off"
+   ],
+   "code": 2,
+   "nom": "user totp-off sans nom : usage"
+  },
+  {
+   "commande": [],
+   "code": 2,
+   "nom": "sans commande : usage"
+  },
+  {
+   "commande": [
+    "user"
+   ],
+   "code": 2,
+   "nom": "user seul : usage"
+  },
+  {
+   "commande": [
+    "USER",
+    "add",
+    "x",
+    "viewer"
+   ],
+   "code": 2,
+   "nom": "casse : usage"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/me",
+   "nom": "autre compte non touché (admin)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

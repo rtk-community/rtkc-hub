@@ -1,0 +1,19 @@
+# Configuration écrite par scripts/caster-recharge-check.py (dépôt principal), proxy=False, no_adm=False.
+listen:
+  - port: 22201
+    ip: 127.0.0.1
+    no_adm: true
+    proxy_protocol: false
+  - port: 22202
+    ip: 127.0.0.1
+    no_adm: false
+trusted_http_proxy:
+  - 127.0.0.1/32
+host_auth_file: host.auth
+source_auth_file: source.auth
+sourcetable_file: sourcetable.dat
+blocklist_file: blocklist1
+access_log: /tmp/recharge/access.log
+log: /tmp/recharge/caster.log
+log_level: INFO
+admin_user: admin

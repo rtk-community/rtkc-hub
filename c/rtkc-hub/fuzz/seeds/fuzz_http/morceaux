@@ -1,0 +1,10 @@
+PUT /api/v1/branding HTTP/1.1
+Host: hub.exemple.fr
+Origin: https://outil.exemple.fr
+Transfer-Encoding: chunked
+Content-Type: application/json
+
+10
+{"tagline":"ab"}
+0
+

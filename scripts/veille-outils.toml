@@ -1,0 +1,88 @@
+# Outils suivis par scripts/veille-outils.py (veille hebdomadaire, .github/workflows/veille-amont.yml).
+#
+# Règle du projet : toujours la dernière version publiée.
+# Pour chaque outil :
+#   depot     dépôt Git public (lu par « git ls-remote », sans rien télécharger)
+#   suivi     « tag » : dernière étiquette de version (les pré-versions sont ignorées) ;
+#             « head » : dernier commit de la branche par défaut (dépôts sans étiquettes)
+#   fichier   fichier du dépôt où la version utilisée est écrite (vide : outil de référence seulement)
+#   motif     expression régulière dont le premier groupe est la version utilisée
+#   forme     « commit » (empreinte de 40 caractères) ou « etiquette » (nom de version, ex. v4.1.4)
+#   connu     pour un outil de référence sans fichier : dernière version déjà examinée
+#             (mettez-la à jour à la main après lecture des changements)
+#   role      une phrase : pourquoi on le suit
+
+[[outil]]
+nom = "MRTKLIB"
+depot = "https://github.com/h-shiono/MRTKLIB.git"
+suivi = "tag"
+fichier = "deploy/docker/vbsd.Dockerfile"
+motif = 'ARG MRTKLIB_COMMIT=([0-9a-f]{40})'
+forme = "commit"
+role = "bibliothèque de vbsd (VBS en service) et moteur de référence du banc bench/mrtklib"
+
+[[outil]]
+nom = "vbsd (millipede-vbs-service)"
+depot = "https://github.com/philippebourcier/millipede-vbs-service.git"
+suivi = "head"
+fichier = "deploy/docker/vbsd.Dockerfile"
+motif = 'ARG VBS_COMMIT=([0-9a-f]{40})'
+forme = "commit"
+role = "service VBS (base virtuelle) de Philippe Bourcier"
+
+[[outil]]
+nom = "Ginan"
+depot = "https://github.com/GeoscienceAustralia/ginan.git"
+suivi = "tag"
+fichier = "docker-compose.yml"
+motif = 'gnssanalysis/ginan:(v[0-9][0-9A-Za-z.\-]*)'
+forme = "etiquette"
+role = "calcul SSR régional (profil ginan)"
+
+[[outil]]
+nom = "gitleaks"
+depot = "https://github.com/gitleaks/gitleaks.git"
+suivi = "tag"
+fichier = ".github/workflows/securite.yml"
+motif = 'version=([0-9][0-9.]*)'
+forme = "etiquette"
+role = "recherche de secrets dans la CI"
+
+[[outil]]
+nom = "RTKLIB (tomojitakasu)"
+depot = "https://github.com/tomojitakasu/RTKLIB.git"
+suivi = "head"
+connu = "71db0ffa0d"
+role = "référence historique (pas utilisé dans le code) : lecture des changements RTCM et moteur"
+
+[[outil]]
+nom = "RTKLIB demo5 (rtklibexplorer)"
+depot = "https://github.com/rtklibexplorer/RTKLIB.git"
+suivi = "tag"
+connu = "v2.5.1"
+role = "référence très utilisée par les rovers du réseau (pas utilisé dans le code)"
+
+[[outil]]
+nom = "Decipede"
+depot = "https://github.com/philippebourcier/decipede.git"
+suivi = "head"
+connu = "56a8b808ff"
+role = "firmware de base UM980 de Philippe Bourcier (compatibilité avec le hub)"
+
+[[outil]]
+nom = "Leaflet"
+depot = "https://github.com/Leaflet/Leaflet.git"
+suivi = "tag"
+fichier = "crates/hub/static/index.html"
+motif = "const LEAFLET = \\{ version: '([0-9][0-9.]*)'"
+forme = "etiquette"
+role = "bibliothèque de la page Carte du hub, embarquée dans crates/hub/static/vendor/leaflet (rien n'est chargé depuis un CDN)"
+
+[[outil]]
+nom = "Apache ECharts"
+depot = "https://github.com/apache/echarts.git"
+suivi = "tag"
+fichier = "crates/hub/static/index.html"
+motif = "const ECHARTS = \\{ version: '([0-9][0-9.]*)'"
+forme = "etiquette"
+role = "bibliothèque de la carte de couverture VBS du hub, embarquée dans crates/hub/static/vendor/echarts (rien n'est chargé depuis un CDN)"

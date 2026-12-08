@@ -1,0 +1,7 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-173.956,-18.567],[-174.011,-18.578],[-174.059,-18.664],[-173.963,-18.664],[-173.956,-18.567]]]},"properties":{"id":"TO-05","nom":"Vava'u","en":"Vavaʻu","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-174.915,-21.292],[-174.984,-21.398],[-174.914,-21.444],[-174.915,-21.292]]]},"properties":{"id":"TO-01","nom":"'Eua","en":"ʻEua","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-175.066,-21.124],[-175.155,-21.172],[-175.25,-21.111],[-175.365,-21.114],[-175.326,-21.174],[-175.21,-21.214],[-175.149,-21.268],[-175.066,-21.124]]]},"properties":{"id":"TO-04","nom":"Tongatapu","en":"Tongatapu","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-175.069,-19.712],[-175.097,-19.721],[-175.087,-19.788],[-175.048,-19.781],[-175.069,-19.712]]]},"properties":{"id":"TO-02","nom":"Ha'apai","en":"Haʻapai","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-175.631,-15.56],[-175.686,-15.602],[-175.639,-15.624],[-175.631,-15.56]]]},"properties":{"id":"TO-03","nom":"Niuas","en":"Niuas","type":""}}
+]}

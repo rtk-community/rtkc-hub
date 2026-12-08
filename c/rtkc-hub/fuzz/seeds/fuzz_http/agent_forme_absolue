@@ -1,0 +1,4 @@
+GET http://127.0.0.1/api/v1/moderation/journal HTTP/1.1
+Host: hub.exemple.fr
+Authorization: Bearer ai1.AAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire de fuzz/fuzz_vbs.c (réponses d'un caster VBS).
+"HTTP/1.1 "
+"HTTP/1.0 "
+"ICY "
+"200 OK"
+"404 Not Found"
+"\x0d\x0a"
+"\x0d\x0a\x0d\x0a"
+"Transfer-Encoding: chunked"
+"transfer-encoding:"
+"Ntrip-Version: Ntrip/2.0"
+"Content-Length: 0"

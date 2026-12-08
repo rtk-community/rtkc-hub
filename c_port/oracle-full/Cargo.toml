@@ -1,0 +1,26 @@
+# Oracle Rust de c_port (decode_full_json) : appelle le VRAI code de gnss-codec
+# (crates/gnss-codec, classify::decode_full_json) et la crate rtcm-rs à la version du Cargo.lock
+# racine, pour produire des trames (encodeurs de rtcm-rs et de gnss-codec). Espace de travail
+# séparé : ne touche ni le Cargo.toml racine ni la CI. Cargo.lock tiré du Cargo.lock racine.
+#
+#   CARGO_TARGET_DIR=… cargo build --offline --release
+[package]
+name = "gnss-codec-full-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+gnss-codec = { path = "../../crates/gnss-codec" }
+# Même version que le hub (Cargo.lock racine).
+serde_json = "=1.0.157"
+# Même version que gnss-codec ; fonctionnalités par défaut (test_gen : générateur de messages).
+rtcm-rs = { version = "=0.11.0", features = ["serde"] }
+rand = { version = "0.8", features = ["small_rng"] }
+
+[profile.release]
+debug = false
+codegen-units = 16

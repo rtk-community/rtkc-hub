@@ -1,0 +1,6 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[145.206,14.181],[145.131,14.147],[145.21,14.111],[145.206,14.181]]]},"properties":{"id":"MNP-4937","nom":"Rota","en":"Rota","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[145.647,15.072],[145.578,15.017],[145.606,14.928],[145.668,14.983],[145.647,15.072]]]},"properties":{"id":"MNP-4938","nom":"Tinian","en":"Tinian","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[145.788,15.267],[145.698,15.203],[145.739,15.137],[145.793,15.232],[145.788,15.267]]]},"properties":{"id":"MNP-4939","nom":"Saipan","en":"Saipan","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[145.771,18.175],[145.74,18.091],[145.836,18.128],[145.771,18.175]]]},"properties":{"id":"MNP-4940","nom":"îles Mariannes du Nord","en":"Northern Mariana Islands","type":""}}
+]}

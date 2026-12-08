@@ -1,0 +1,101 @@
+[package]
+name = "rtkc-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+gnss-codec = { path = "../crates/gnss-codec" }
+gnss-engine = { path = "../crates/gnss-engine" }
+ntrip = { path = "../crates/ntrip" }
+station-core = { path = "../crates/station-core" }
+tokio = { version = "1", features = ["rt", "net", "io-util", "time"] }
+
+# Espace de travail séparé : le fuzzing demande la chaîne nightly et reste hors de `cargo test --all`.
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "rtcm_framer"
+path = "fuzz_targets/rtcm_framer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rtcm_payload"
+path = "fuzz_targets/rtcm_payload.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rtcm_transfo"
+path = "fuzz_targets/rtcm_transfo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nmea_gga"
+path = "fuzz_targets/nmea_gga.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sourcetable_line"
+path = "fuzz_targets/sourcetable_line.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ntrip_client"
+path = "fuzz_targets/ntrip_client.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "localcaster_request"
+path = "fuzz_targets/localcaster_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ubx_converter"
+path = "fuzz_targets/ubx_converter.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sbf_converter"
+path = "fuzz_targets/sbf_converter.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rinex_texte"
+path = "fuzz_targets/rinex_texte.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "produits_texte"
+path = "fuzz_targets/produits_texte.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,5 @@
+# Blocklist de départ. Le back-office y ajoute ses blocages et écrit generated/blocklist,
+# seul fichier lu par le caster.
+# Format : IP[/préfixe] quota de connexions (-1 = illimité, 0 = bloqué)
+127.0.0.1 -1
+::1 -1

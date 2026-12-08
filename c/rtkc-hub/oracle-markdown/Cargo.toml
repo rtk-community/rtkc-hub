@@ -1,0 +1,24 @@
+# Oracle Rust du rendu Markdown du hub C (src/markdown.c) : pulldown-cmark, même version et mêmes
+# options que la page Aide du hub Rust (crates/hub/src/api/help.rs). Espace de travail séparé : ne
+# touche ni le Cargo.toml racine ni la CI. Cargo.lock tiré du Cargo.lock racine (mêmes versions).
+#
+#   CARGO_TARGET_DIR=/tmp/essai-0/aide-cargo cargo build --offline --locked --release
+[package]
+name = "hub-markdown-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+# Comme crates/hub/Cargo.toml (Cargo.lock racine : 0.12.2), sans la fonctionnalité simd.
+pulldown-cmark = { version = "=0.12.2", default-features = false, features = ["html"] }
+# Comparaison des étiquettes de liens de pulldown-cmark (Cargo.lock racine : 2.10.0) : table de
+# repliement de casse produite pour le C (src/md_tables.h).
+unicase = "=2.10.0"
+
+[profile.release]
+debug = false
+codegen-units = 16

@@ -1,0 +1,1 @@
+{"Config":{"Env":["PGDATA=/pg/main"]},"Mounts":[{"Type":"volume","Source":"/s","Destination":"/pg"}]}

@@ -1,0 +1,11 @@
+# Règles du banc figé (banc/gel/LISEZMOI.md). Même format que banc/normalisation.txt ; passées
+# à banc.py par --ecarts-voulus, à l'enregistrement (make banc-gel) comme à la comparaison
+# (make banc-attendus) : appliquées des deux côtés, après banc/normalisation.txt. Le banc figé
+# compare ce caster à ses propres transcriptions : aucune règle ne cache une différence de
+# comportement ; chacune dit pourquoi elle existe et où la valeur qu'elle remplace est vérifiée.
+#
+# En-tête User-Agent que ce caster envoie au service VBS et aux casters amont : une chaîne
+# d'identité gardée telle quelle pour la compatibilité (docs/contrats/ntrip.md), que le banc
+# figé ne recopie pas. Ses octets exacts sont vérifiés par tests/test_vbs.c et
+# tests/test_amont.c ; ici, seule la forme de la ligne est comparée.
+^User-Agent: NTRIP [A-Za-z]+ Client [0-9.]+\\r\\n	=>	User-Agent: <agent client de ce caster>\\r\\n

@@ -1,0 +1,757 @@
+{
+ "description": "Modification d'une base (api/bases.rs : update ; decipede::hardware_id, RefFrame::parse, RefPoint::parse) : droits du propriétaire et de l'opérateur, corps mal formés (valeur JSON libre « decipede » lue comme serde_json::Value, limite de récursion), validations qui annulent la transaction, clés étrangères, octets nuls, remises à vide, résolution de l'alerte VPN, puis rechargement du caster (fichiers comparés).",
+ "routes": [
+  "PATCH /api/v1/bases/{mp}"
+ ],
+ "json_masques": [
+  "created_at",
+  "updated_at",
+  "password"
+ ],
+ "lignes_comparees": {
+  "alerts": "key LIKE 'vpn:%'"
+ },
+ "_lignes_comparees": "alerts : les alertes VPN posées par le scénario (résolues par update quand vpn_required passe à false).",
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio (owner)",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_p": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur (viewer)",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_l": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper (operator)",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_o": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO benches (name, description) VALUES ('banc-a', 'Banc A');\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, source_user, source_password, owner_id, qc_enabled, bench) VALUES\n ('MIEN1', 'local', 'active', 'À moi', 'FRA', '', 45.1, 4.2, 'MIEN1', 'mdp-mien', (SELECT id FROM users WHERE username = 'proprio'), true, 'banc-a'),\n ('AUTRE1', 'local', 'active', 'Autre', 'FRA', '', 46.1, 5.2, 'AUTRE1', 'mdp-autre', NULL, false, NULL),\n ('VOISIN', 'local', 'active', 'Voisine', 'FRA', '', 46.2, 5.3, 'VOISIN', 'mdp-v', NULL, false, NULL),\n ('DIST1', 'remote', 'active', 'Distante', 'FRA', '', 47.0, 6.0, NULL, NULL, NULL, false, NULL);\nUPDATE bases SET decipede_id = '00112233aabbccdd' WHERE mountpoint = 'VOISIN';\nINSERT INTO base_positions (mountpoint, source, x, y, z, lat, lon, h, at) VALUES\n ('AUTRE1', 'rtcm1005', 4421000.1, 359000.2, 4581000.3, 46.1, 5.2, 300.5, now() - interval '2 hours'),\n ('AUTRE1', 'rtcm1005', 4421000.4, 359000.5, 4581000.6, 46.1, 5.2, 300.6, now() - interval '1 hour'),\n ('AUTRE1', 'manual', 1, 2, 3, 0, 0, 0, now());\nINSERT INTO alerts (key, level, source, mountpoint, message) VALUES ('vpn:outside:AUTRE1', 'warning', 'vpn', 'AUTRE1', 'hors tunnel'),\n ('vpn:outside:MIEN1', 'warning', 'vpn', 'MIEN1', 'hors tunnel');"
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/MIEN1",
+   "nom": "sans compte",
+   "statut": 401,
+   "json": {
+    "identifier": "x"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/MIEN1",
+   "nom": "lecteur",
+   "statut": 403,
+   "json": {
+    "identifier": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/MIEN1",
+   "nom": "lecteur, corps invalide",
+   "statut": 400,
+   "corps": "{\"lat\": \"x\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "propriétaire : base d'un autre",
+   "statut": 403,
+   "json": {
+    "identifier": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/INCONNUE",
+   "nom": "propriétaire : base inconnue",
+   "statut": 403,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/MIEN1",
+   "nom": "propriétaire : champs de base, champs d'opérateur ignorés (vpn_required false résout quand même)",
+   "statut": 200,
+   "json": {
+    "identifier": "Mien « modifié »",
+    "country": "CHE",
+    "network": "N2",
+    "lat": 45.000000000000014,
+    "lon": -4.2,
+    "qc_enabled": false,
+    "bench": "",
+    "owner_id": 0,
+    "decipede_id": "zz",
+    "arp_height_m": 500,
+    "vpn_required": false
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/MIEN1",
+   "nom": "propriétaire : sans Content-Type",
+   "statut": 400,
+   "corps": "{}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "remote_port réel",
+   "statut": 400,
+   "corps": "{\"remote_port\": 1.5}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede en double",
+   "statut": 400,
+   "corps": "{\"decipede\": {}, \"decipede\": {}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : virgule finale",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\": 1,}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : clé non texte",
+   "statut": 400,
+   "corps": "{\"decipede\": {1: 2}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : surrogat isolé",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\": \"\\ud800\"}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : nombre hors limites",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\": 1e999}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : profondeur 130",
+   "statut": 400,
+   "corps": "{\"decipede\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : profondeur 126 (pas un objet)",
+   "statut": 400,
+   "corps": "{\"decipede\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : profondeur 127",
+   "statut": 400,
+   "corps": "{\"decipede\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : objet non fermé",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\": [1, 2}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : deux-points manquant",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\" 1}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : fin du texte",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\": ",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : littéral faux",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\": nul}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "forme liste (28 champs attendus)",
+   "statut": 400,
+   "corps": "[\"x\"]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "deux-points manquant au premier niveau",
+   "statut": 400,
+   "corps": "{\"identifier\" \"x\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "virgule finale au premier niveau",
+   "statut": 400,
+   "corps": "{\"identifier\": \"x\",}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "clé non texte au premier niveau",
+   "statut": 400,
+   "corps": "{1: 2}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : clé de 600 caractères puis erreur",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": [1, nul]}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : clé avec échappements puis erreur",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\\\"b\\u00e9.c\": {\"d\": [0, {\"e\": tru}]}}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede : échappement faux dans une clé",
+   "statut": 400,
+   "corps": "{\"decipede\": {\"a\": 1, \"\\x\": 2}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1%00",
+   "nom": "chemin avec octet nul",
+   "statut": 500,
+   "corps": "{\"identifier\": \"x\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede_id invalide (annule la transaction)",
+   "statut": 400,
+   "json": {
+    "identifier": "jamais",
+    "decipede_id": "0011223344556677x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede_id déjà pris",
+   "statut": 409,
+   "json": {
+    "identifier": "jamais",
+    "decipede_id": " 00112233AABBCCDD "
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "decipede pas un objet",
+   "statut": 400,
+   "json": {
+    "decipede": [
+     1
+    ]
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "repère inconnu",
+   "statut": 400,
+   "json": {
+    "ref_frame": "NAD83"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "point de référence inconnu",
+   "statut": 400,
+   "json": {
+    "ref_point": "centre"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "antenne trop longue (41)",
+   "statut": 400,
+   "json": {
+    "antenna_real": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "hauteur d'ARP > 100",
+   "statut": 400,
+   "json": {
+    "arp_height_m": 100.000001
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "référence RTK : elle-même",
+   "statut": 400,
+   "json": {
+    "rtk_reference": " AUTRE1 "
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "référence RTK inconnue",
+   "statut": 400,
+   "json": {
+    "rtk_reference": "NULLEPART "
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "position ECEF trop courte",
+   "statut": 400,
+   "json": {
+    "ref_x": 1.0,
+    "ref_y": 2.0,
+    "ref_z": 3.0
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "banc inconnu",
+   "statut": 400,
+   "json": {
+    "bench": "nulle-part"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "propriétaire inconnu",
+   "statut": 400,
+   "json": {
+    "owner_id": 999
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "identifiant avec octet nul",
+   "statut": 500,
+   "corps": "{\"identifier\": \"\\u0000\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "jsonb avec \\u0000",
+   "statut": 500,
+   "corps": "{\"decipede\": {\"a\": \"\\u0000\"}}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "AUTRE1 intacte après les refus",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "opérateur : tous les champs",
+   "statut": 200,
+   "corps": "{\"identifier\": \"Autre 2\", \"country\": \"\", \"network\": \"R\", \"lat\": 46.5, \"lon\": 5.5, \"qc_enabled\": true, \"bench\": \"banc-a\", \"owner_id\": ${id_jeton_p}, \"remote_host\": \"h\", \"remote_port\": 2103, \"remote_user\": \"ru\", \"remote_password\": \"rp\", \"vpn_required\": false, \"vbs_excluded\": true, \"ppp_enabled\": true, \"ginan_enabled\": true, \"rtk_enabled\": true, \"decipede_id\": \" 0011223344556677 \", \"decipede\": {\"signal_group\": \"GPS+GAL\", \"tilt_alarm_deg\": 2.5, \"n\": [1, -0, 1e2, 0.1], \"z\": null, \"a\": {\"b\": true}}, \"ref_frame\": \" rgf93 v2b \", \"ref_point\": \" APC_L1 \", \"antenna_real\": \"  TRM59800.00\\u00a0  SCIS\\t\", \"arp_height_m\": 1.5, \"rtk_reference\": \" VOISIN \", \"reset_reference\": true}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "remise à vide",
+   "statut": 200,
+   "json": {
+    "bench": "",
+    "owner_id": 0,
+    "decipede_id": "   ",
+    "ref_frame": "itrf-2020",
+    "ref_point": " ",
+    "antenna_real": "   ",
+    "arp_height_m": -1,
+    "rtk_reference": "",
+    "reset_reference": false
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "position ECEF manuelle",
+   "statut": 200,
+   "json": {
+    "ref_x": 4421234.5,
+    "ref_y": 359123.25,
+    "ref_z": 4581234.0,
+    "arp_height_m": -0.0
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "ECEF incomplète ignorée, l1_pc, wgs84",
+   "statut": 200,
+   "json": {
+    "ref_x": 1.0,
+    "ref_point": "l1_pc",
+    "ref_frame": "WGS 84",
+    "arp_height_m": 100
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/VOISIN",
+   "nom": "reset sans position 1005 (référence vidée)",
+   "statut": 200,
+   "json": {
+    "reset_reference": true,
+    "decipede_id": "",
+    "decipede": {}
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/DIST1",
+   "nom": "base remote : hôte et port",
+   "statut": 200,
+   "json": {
+    "remote_host": "autre.exemple.invalid",
+    "remote_port": -1
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/INCONNUE",
+   "nom": "opérateur : base inconnue, corps vide (404 après sync)",
+   "statut": 404,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/INCONNUE",
+   "nom": "opérateur : base inconnue, champs",
+   "statut": 404,
+   "json": {
+    "identifier": "x",
+    "vpn_required": false
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/bases/AUTRE1",
+   "nom": "forme liste complète",
+   "statut": 200,
+   "corps": "[null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, \"  ADVNULLANTENNA  \", null, null, null]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "liste après modifications",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

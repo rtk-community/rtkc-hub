@@ -1,0 +1,99 @@
+{
+ "description": "Page Aide (api/help.rs : aide, help) : le manuel Markdown (docs/manuel) rendu en HTML par pulldown-cmark (ENABLE_TABLES) dans le gabarit de help.rs, sommaire compris, octet pour octet ; content-type de Html et cache-control: no-cache ; HEAD, 405 des autres méthodes, chaîne de requête ignorée, chemins voisins en 404, page publique (cookie ou jeton invalides sans effet, Origin étrangère).",
+ "routes": [
+  "GET /aide",
+  "GET /help"
+ ],
+ "requetes": [
+  {
+   "methode": "GET",
+   "chemin": "/aide",
+   "nom": "aide en français",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/help",
+   "nom": "help in English",
+   "statut": 200
+  },
+  {
+   "methode": "HEAD",
+   "chemin": "/aide",
+   "nom": "aide en HEAD",
+   "statut": 200
+  },
+  {
+   "methode": "HEAD",
+   "chemin": "/help",
+   "nom": "help en HEAD",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/aide",
+   "nom": "POST /aide : 405",
+   "statut": 405,
+   "corps": ""
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/help",
+   "nom": "DELETE /help : 405",
+   "statut": 405
+  },
+  {
+   "methode": "GET",
+   "chemin": "/aide?lang=en&x=%FF",
+   "nom": "chaîne de requête ignorée",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/aide/",
+   "nom": "barre finale : 404",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/AIDE",
+   "nom": "casse différente : 404",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/help/x",
+   "nom": "sous-chemin : 404",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/aide",
+   "nom": "cookie de session invalide : page publique",
+   "statut": 200,
+   "entetes": {
+    "Cookie": "mh_session=nimporte.quoi"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/help",
+   "nom": "jeton Bearer invalide : page publique",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer pas-un-jeton"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/help",
+   "nom": "Origin étrangère, If-None-Match, Accept-Encoding",
+   "statut": 200,
+   "entetes": {
+    "Origin": "https://ailleurs.example",
+    "If-None-Match": "\"x\"",
+    "Accept-Encoding": "gzip, br"
+   }
+  }
+ ]
+}

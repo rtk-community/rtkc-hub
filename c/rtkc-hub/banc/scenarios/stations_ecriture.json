@@ -1,0 +1,2169 @@
+{
+ "description": "API des stations, écritures (api/station.rs : write_headers, write_body, refuse_private, parse_utc, check_agents, replay_known, idempotent, telemetry, reference_change, metadata_put) : Idempotency-Key et If-Match (formes et refus), corps (taille, JSON, champs, identité, champs privés triés comme un BTreeMap), agents, dates, âge, rejeu avant les préconditions, clé réutilisée, générations, commentaire, mode SSR (Ginan d'office, journal).",
+ "routes": [
+  "POST /api/v1/station/telemetry",
+  "POST /api/v1/station/reference-change",
+  "PUT /api/v1/station/metadata"
+ ],
+ "env": {
+  "HUB_STATION_QUOTA_PER_MIN": "1000"
+ },
+ "entetes_compares": [
+  "idempotent-replayed"
+ ],
+ "masques_texte": [
+  [
+   "daté de -?[0-9]+ s",
+   "daté de <âge> s"
+  ]
+ ],
+ "_masques_texte": "âge de l'échantillon arrondi à la seconde : dépend de l'instant d'arrivée à chaque hub.",
+ "json_masques": [
+  "token_id",
+  "created_at",
+  "expires_at",
+  "last_used_at"
+ ],
+ "colonnes_masquees": {
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  }
+ },
+ "cles_json_masquees": {
+  "moderation_log": {
+   "details": [
+    "token_id"
+   ]
+  },
+  "station_idempotency": {
+   "response": [
+    "accepted_at_utc"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, qc_enabled, ginan_enabled) VALUES\n ('ALPHA', 'local', 'active', 'Alpha', 'FRA', '', 45.1, 4.2, true, false),\n ('BETA', 'local', 'archived', 'Beta', 'FRA', '', 45.2, 4.3, true, false);\nINSERT INTO station_state (mountpoint, source_generation, reference_generation) VALUES ('BETA', 2, 3) ON CONFLICT (mountpoint) DO UPDATE SET source_generation = 2, reference_generation = 3;\n"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "status:read",
+     "operations:read",
+     "telemetry:write",
+     "reference:declare",
+     "metadata:write"
+    ]
+   },
+   "capturer": {
+    "st_a": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA lecture",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "capturer": {
+    "st_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/BETA/station-tokens",
+   "nom": "jeton BETA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "telemetry:write",
+     "reference:declare",
+     "metadata:write"
+    ]
+   },
+   "capturer": {
+    "st_b": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : portée absente",
+   "entetes": {
+    "Authorization": "Bearer ${st_l}",
+    "Idempotency-Key": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : sans Idempotency-Key",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : clé illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "abc",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : clé avec blancs, sans If-Match",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "  00000001-aaaa-4bbb-8ccc-dddddddddddd\t"
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : If-Match illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"x\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : If-Match vide",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : If-Match trop grand",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "99999999999999999999"
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : If-Match signe seul",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "-"
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : If-Match +3 (412)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "+3"
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : If-Match W/W/\"\"-7\"\" (412)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "W/W/\"\"-7\"\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000001-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : corps trop grand",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "corps": "{\"a\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : JSON invalide",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "corps": "{\"a\": ",
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : JSON avec reste",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "corps": "{} x",
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : tableau",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": [
+    1
+   ],
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : corps vide",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "corps": "",
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : champ inconnu (premier trié)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "zz": 1,
+    "aa": 2,
+    "mountpoint": "ALPHA"
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : autre base",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "BETA",
+    "sample_id": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : mountpoint absent",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "host": {}
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : champ privé imbriqué",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "b": 1,
+     "Lat": 2,
+     "a": {
+      "secret": 1
+     }
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : champ privé dans un tableau",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "network": [
+     {
+      "ok": 1
+     },
+     {
+      "MyPassWord": 1
+     }
+    ]
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : champ privé imbriqué trié",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000002-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "a": {
+      "token": 1
+     },
+     "x": 1
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : pas un objet",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": [
+     1
+    ]
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : champ inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [],
+     "z": 1,
+     "b": 2
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : sans diagnoses",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "v": 1
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : diagnoses pas une liste",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": {}
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : 21 diagnostics",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {}
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : diagnostic pas un objet",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {},
+      5
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : classe vide",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "class": ""
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : classe trop longue",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "family": "ééééééééééééééééééééééééééééééééé"
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : niveau inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "level": "INFO"
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : confiance hors bornes",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "confidence": 1.5
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : confiance texte",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "confidence": "1"
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : 9 agents",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "agents": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+       ]
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : agent trop long",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "agents": [
+        "aaaaaaaaaaaaaaaaa"
+       ]
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : since_utc trop long",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "since_utc": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "agents : champ de diagnostic inconnu (trié)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000003-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "diagnoses": [
+      {
+       "zeta": 1,
+       "class": "",
+       "beta": 2
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : sans time_scale",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": null,
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : sample_id autre",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000005-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : sample_id absent",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : date sans millisecondes",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "2026-11-20T10:00:00Z",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : date avec décalage",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "2026-11-20T10:00:00.000+01:00",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : date invalide (31 février)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "2026-02-31T10:00:00.000Z",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : date de 2 h",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT_MOINS_2H}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : date dans le futur",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT_PLUS_10S}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : date ancienne",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000004-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "2001-01-01t00:00:00.500Z",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : base archivée acceptée",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}",
+    "Idempotency-Key": "00000006-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"2\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "BETA",
+    "sample_id": "00000006-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie acceptée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000007-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "W/\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "{00000007-AAAA-4BBB-8CCC-DDDDDDDDDDDD}",
+    "observed_at_utc": "${MAINTENANT_FIGE}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "v": 1,
+     "steps": 3,
+     "learning_ratio": 0.5,
+     "diagnoses": [
+      {
+       "class": "multipath",
+       "family": "signal",
+       "level": "warning",
+       "confidence": 1,
+       "agents": [
+        "a",
+        "b"
+       ],
+       "since_utc": null
+      },
+      {
+       "class": "x",
+       "level": "info",
+       "confidence": 0.0,
+       "since_utc": "2026-11-20T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie rejouée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000007-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "entetes_compares": [
+    "idempotent-replayed"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "{00000007-AAAA-4BBB-8CCC-DDDDDDDDDDDD}",
+    "observed_at_utc": "${MAINTENANT_FIGE}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "v": 1,
+     "steps": 3,
+     "learning_ratio": 0.5,
+     "diagnoses": [
+      {
+       "class": "multipath",
+       "family": "signal",
+       "level": "warning",
+       "confidence": 1,
+       "agents": [
+        "a",
+        "b"
+       ],
+       "since_utc": null
+      },
+      {
+       "class": "x",
+       "level": "info",
+       "confidence": 0.0,
+       "since_utc": "2026-11-20T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie rejouée (génération changée, rejeu d'abord)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "urn:uuid:00000007-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"9\""
+   },
+   "entetes_compares": [
+    "idempotent-replayed"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "{00000007-AAAA-4BBB-8CCC-DDDDDDDDDDDD}",
+    "observed_at_utc": "${MAINTENANT_FIGE}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    },
+    "agents": {
+     "v": 1,
+     "steps": 3,
+     "learning_ratio": 0.5,
+     "diagnoses": [
+      {
+       "class": "multipath",
+       "family": "signal",
+       "level": "warning",
+       "confidence": 1,
+       "agents": [
+        "a",
+        "b"
+       ],
+       "since_utc": null
+      },
+      {
+       "class": "x",
+       "level": "info",
+       "confidence": 0.0,
+       "since_utc": "2026-11-20T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : même clé, autre corps",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000007-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000007-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : même clé, corps invalide",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000007-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "corps": "nimporte",
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/telemetry",
+   "nom": "télémétrie : deuxième échantillon",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000008-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "sample_id": "00000008-aaaa-4bbb-8ccc-dddddddddddd",
+    "observed_at_utc": "${MAINTENANT_MOINS_59M}",
+    "time_scale": "UTC",
+    "host": {
+     "cpu": 0.5
+    }
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : même clé, autre type",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000007-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "new_survey"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : date invalide",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "demain",
+    "reason": "new_survey"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : motif inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "autre"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : motif absent",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : commentaire trop long",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "new_survey",
+    "comment": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : commentaire nombre",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "new_survey",
+    "comment": 5
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : génération attendue texte",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "new_survey",
+    "expected_reference_generation": "1"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : génération attendue réelle",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "new_survey",
+    "expected_reference_generation": 1.0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : génération attendue fausse",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "new_survey",
+    "expected_reference_generation": 4
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : champ inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000a-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "new_survey",
+    "api_version": "1.0"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence acceptée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000b-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "antenna_moved",
+    "comment": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "expected_reference_generation": 0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : null partout",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000c-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20 10:00:00.999Z",
+    "reason": "correction",
+    "comment": null,
+    "expected_reference_generation": null
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence rejouée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000b-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "antenna_moved",
+    "comment": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "expected_reference_generation": 0
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/reference-change",
+   "nom": "référence : octet nul (503)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "0000000d-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA",
+    "effective_at_utc": "2026-11-20T10:00:00.250Z",
+    "reason": "new_survey",
+    "comment": "a\u0000b"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : ssr_mode texte",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "TRM59800.00",
+     "radome": "NONE",
+     "arp_height_m": 0.1234
+    },
+    "ssr_mode": "oui"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : génération différente",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 1,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "TRM59800.00",
+     "radome": "NONE",
+     "arp_height_m": 0.1234
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : génération absente",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "ALPHA"
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : génération réelle",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0.0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "TRM59800.00",
+     "radome": "NONE",
+     "arp_height_m": 0.1234
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : type trop long",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "AAAAAAAAAAAAAAAAAAAAA"
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : type non ASCII",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "TRMé"
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : type avec tabulation",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "TRM\t1"
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : radome trop long",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "TRM",
+     "radome": "NONEE"
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : hauteur 100",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "arp_height_m": 100
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : hauteur texte",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000014-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "arp_height_m": "1"
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : antenne non objet acceptée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000015-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": [
+     1,
+     2
+    ],
+    "receiver": {
+     "type": "X"
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : champ privé",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000016-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "TRM59800.00",
+     "radome": "NONE",
+     "arp_height_m": 0.1234
+    },
+    "receiver": {
+     "Secret_Key": 1
+    }
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : mode SSR",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000017-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "",
+     "radome": "",
+     "arp_height_m": null
+    },
+    "ssr_mode": true
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : mode SSR (déjà donné)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000018-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "TRM59800.00",
+     "radome": "NONE",
+     "arp_height_m": 0.1234
+    },
+    "ssr_mode": true,
+    "signals_declared": [
+     "G1C"
+    ]
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées rejouées",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000017-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "api_version": "1.0",
+    "mountpoint": "ALPHA",
+    "generation": 0,
+    "time_scale": "UTC",
+    "antenna": {
+     "igs_type": "",
+     "radome": "",
+     "arp_height_m": null
+    },
+    "ssr_mode": true
+   }
+  },
+  {
+   "methode": "PUT",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées : base archivée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Idempotency-Key": "00000019-aaaa-4bbb-8ccc-dddddddddddd",
+    "If-Match": "\"0\""
+   },
+   "json_masques": [
+    "accepted_at_utc"
+   ],
+   "json": {
+    "mountpoint": "BETA",
+    "generation": 2,
+    "ssr_mode": true
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/00000007-aaaa-4bbb-8ccc-dddddddddddd",
+   "nom": "opération télémétrie",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc",
+    "accepted_at_utc",
+    "committed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/operations/0000000b-aaaa-4bbb-8ccc-dddddddddddd?kind=reference_change",
+   "nom": "opération référence",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc",
+    "accepted_at_utc",
+    "committed_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/metadata",
+   "nom": "métadonnées lues",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc",
+    "updated_at_utc"
+   ]
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station/events?wait_s=0",
+   "nom": "événements",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "observed_at_utc",
+    "at_utc"
+   ]
+  }
+ ]
+}

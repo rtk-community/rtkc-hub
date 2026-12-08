@@ -1,0 +1,343 @@
+{
+ "description": "Recherche du back-office (api/search.rs) : bases, flux RTCM (type de message, 1033), alertes, sessions, rapports, sourcetable, transformations, PPP et RTK, SSR, appareils et applications, comptes ; droits (propriétaire, lecteur, opérateur, administrateur) ; motif ILIKE littéral, 80 caractères, limite.",
+ "routes": [
+  "GET /api/v1/search"
+ ],
+ "json_masques": [
+  "token",
+  "id",
+  "user",
+  "password",
+  "device_id",
+  "created_at_utc"
+ ],
+ "masques_texte": [
+  [
+   "[A-Za-z0-9]{12} · révoqué\"",
+   "<id> · révoqué\""
+  ],
+  [
+   "\"subtitle\":\"[A-Za-z0-9]{12}\"",
+   "\"subtitle\":\"<id>\""
+  ]
+ ],
+ "colonnes_masquees": {
+  "rover_devices": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc",
+   "ntrip_user_hash": "aleatoire"
+  }
+ },
+ "caster": {},
+ "attente_s": 12,
+ "fin_apres_demarrage_s": 30,
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lect",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper zq",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator",
+    "email": "zq@exemple.invalid"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lect",
+   "statut": 200,
+   "json": {
+    "username": "lect",
+    "password": "motdepasse-lect"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil zq",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "engin zq"
+   }
+  },
+  {
+   "sql": "\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, receiver, owner_id) VALUES\n ('ZQALPHA', 'local', 'active', 'Zqville', 'FRA', 'zqnet', 45.1, 4.2, '{\"receiver\": \"SEPT ZQ-X5\", \"antenna\": \"ZQANT NONE\", \"firmware\": \"4.14\"}', (SELECT id FROM users WHERE username = 'proprio')),\n ('ZQBETA', 'proxy', 'degraded', '', 'FRA', '', 45.2, 4.3, NULL, NULL),\n ('ZQ_100%', 'local', 'active', 'pourcent', 'FRA', '', 45.3, 4.4, '{\"receiver\": 5}', NULL);\nINSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES\n ('ZQALPHA', now() - interval '1 minute', 10, '[]', '{\"types\": {\"1077\": {\"n\": 60, \"interval_s\": 1.5}, \"1005\": {\"n\": 6}}}'),\n ('ZQBETA', now() - interval '2 minutes', 10, '[]', '{\"types\": {\"1077\": {\"n\": -1, \"interval_s\": \"x\"}}}');\nINSERT INTO alerts (key, level, source, mountpoint, message, opened_at) VALUES ('zq:essai:1', 'warning', 'essai', 'ZQALPHA', 'alerte ZQ ouverte', now());\nINSERT INTO alerts (key, level, source, mountpoint, message, opened_at, resolved_at) VALUES ('zq:essai:2', 'critical', 'essai', NULL, 'alerte ZQ résolue', now() - interval '1 day', now());\nINSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, user_agent, ip, started_at, last_seen_at) VALUES\n (777, 'client', 'NEAR', 'ZQALPHA', 'NTRIP ZQClient/1.0', '10.9.9.9', now(), now()),\n (778, 'source', 'ZQALPHA', NULL, NULL, '10.9.9.8', now() - interval '1 hour', now());\nINSERT INTO sessions (caster_id, kind, mountpoint, user_agent, started_at, last_seen_at, ended_at) VALUES (779, 'client', 'ZQBETA', 'zqfin', now() - interval '2 hours', now(), now() - interval '1 hour');\nINSERT INTO error_reports (origin, reporter, software, version, platform, level, code, message, fingerprint, hour) VALUES\n ('station', 'ZQALPHA', 'zqstation', '1', 'x', 'error', 'E1', 'panne ZQ', 'fp1', date_trunc('hour', now())),\n ('station', 'ZQALPHA', 'zqstation', '1', 'x', 'error', 'E1', 'panne ZQ bis', 'fp1', date_trunc('hour', now()) - interval '1 hour');\nINSERT INTO transform_rules (name, source_mount, target_mount, rules, target_password, enabled) VALUES ('relais zq', 'ZQALPHA', 'ZQOUT', '{}', 'secret-zq', true);\nINSERT INTO base_ppp_state (mountpoint, status, detail) VALUES ('ZQALPHA', 'fixed', 'zq convergé');\nINSERT INTO base_rtk_links (mountpoint, reference, status, detail) VALUES ('ZQALPHA', 'ZQBETA', 'float', NULL);\nINSERT INTO ssr_sources (name, kind, host, mountpoint, tls, notes) VALUES ('ZQ SSR', 'ssr', NULL, 'SSRZQ', false, 'n'), ('autre', 'eph', 'zq.example', 'X', true, 'zq');\nINSERT INTO rover_apps (id, name, token_hash) VALUES ('ZQAPP0000001', 'appli zq', 'x');\nUPDATE rover_apps SET revoked_at = now() WHERE id = 'ZQAPP0000001';\n"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/caster/reload",
+   "nom": "fichiers du caster régénérés",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "chemin": "/api/v1/search?q=zq",
+   "nom": "sans compte",
+   "entetes": {},
+   "statut": 401
+  },
+  {
+   "chemin": "/api/v1/search",
+   "nom": "q absent",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/search?q=%20z%20",
+   "nom": "q d'un caractère",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/search?q=zq&limit=x",
+   "nom": "limit illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/search?q=zq",
+   "nom": "opérateur : zq",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=ZQ&limit=1",
+   "nom": "opérateur : ZQ, limite 1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=zqalpha&limit=0",
+   "nom": "opérateur : limite 0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=zq&limit=100",
+   "nom": "opérateur : limite 100",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=zq",
+   "nom": "administrateur : zq (comptes)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=zq",
+   "nom": "lecteur : zq",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=zq",
+   "nom": "propriétaire : zq (ses bases)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=1077",
+   "nom": "message 1077",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=%2B1005",
+   "nom": "message 1005 (sans intervalle)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=999",
+   "nom": "message hors plage",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=01",
+   "nom": "numéro de session",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=%2B2",
+   "nom": "numéro de session (signe)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=_100%25",
+   "nom": "pourcent littéral",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=%5C%5C",
+   "nom": "antiséparateur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=zqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzqzq",
+   "nom": "long (80 caractères gardés)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=%C3%A9sol",
+   "nom": "accents",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=zqout",
+   "nom": "relais",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=SSRZQ",
+   "nom": "ssr",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=engin",
+   "nom": "appareils",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/search?q=ZQNET",
+   "nom": "sourcetable : zqnet",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  }
+ ]
+}

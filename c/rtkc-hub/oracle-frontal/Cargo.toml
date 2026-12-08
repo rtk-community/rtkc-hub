@@ -1,0 +1,28 @@
+# Oracle Rust de la surveillance du frontal public (src/frontal.c) : compile le VRAI module du hub
+# (crates/hub/src/frontal.rs, inclus par #[path], sans le modifier) avec les mêmes versions de
+# rustls, x509-parser, tokio, horodate et serde_json que le hub (Cargo.lock racine). Les alertes
+# (crate::alerts) et le type PgPool (sqlx) sont des bouchons qui notent les appels : la base est
+# comparée en service par tools/compare_frontal.py. Espace de travail séparé.
+[package]
+name = "hub-frontal-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "=1.0.104"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+x509-parser = { version = "=0.18.1", features = ["verify"] }
+tokio = { version = "=1.54.1", features = ["full"] }
+horodate = { path = "../../../crates/horodate" }
+serde_json = "=1.0.157"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", features = ["fmt"] }
+sqlx = { path = "sqlx-bouchon" }
+
+[profile.release]
+debug = false
+codegen-units = 16

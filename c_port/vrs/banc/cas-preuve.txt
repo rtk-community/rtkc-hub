@@ -1,0 +1,53 @@
+# gnss-vrs preuve : réseaux du catalogue, créneaux, sonde et JSON, surveillance des bases,
+# 1 Hz, chemins d'erreur (options, catalogue, fichiers).
+preuve-rgp            | p.json,p.csv | preuve --reseau rgp --jour 2026-304 --donnees @J --json p.json --sonde p.csv
+preuve-toulouse       | t.json       | preuve --reseau toulouse --jour 2026-304 --donnees @J --json t.json
+preuve-marseille      | m.csv        | preuve --donnees @J/ --jour 2026-304 --reseau marseille --creneaux 8 --heures 1 --sonde m.csv
+preuve-bord           | b.json       | preuve --reseau rgp-bord --jour 2026-304 --donnees @J --creneaux 7.9,8.5 --heures 0.75 --json b.json
+preuve-rgp9-creneaux  | c.json       | preuve --reseau rgp9 --jour 2026-304 --donnees @J --creneaux 8,,8.25, --heures 0.5 --json c.json
+preuve-saut           | s.json,s.csv | preuve --reseau rgp9 --jour 2026-306 --donnees @J --creneaux 8,9 --heures 1 --json s.json --sonde s.csv
+preuve-saut-tard      |              | preuve --reseau rgp9 --jour 2026-306 --donnees @J --creneaux 7.9 --heures 2.9
+preuve-1hz            | h.csv,h.json | preuve --reseau rgp9 --jour 2026-307 --donnees @J --creneaux 7.85 --heures 0.1 --sonde h.csv --json h.json
+preuve-vide           | v.json       | preuve --reseau toulouse --jour 2026-304 --donnees @J --creneaux 0,16,23.5 --heures 0.5 --json v.json
+preuve-petits         | e.json       | preuve --reseau marseille --jour 2026-304 --donnees @J --creneaux 1e-5,0.000123,12.5 --heures 1e-300 --json e.json
+preuve-heures-24      |              | preuve --reseau toulouse --jour 2026-304 --donnees @J --creneaux 0 --heures 24
+preuve-epn-sans-rgp   |              | preuve --reseau toulouse --jour sans-rgp --donnees @J --creneaux 8 --heures 0.25
+preuve-jour-absolu    |              | preuve --reseau toulouse --jour @J/2026-304 --donnees @J --creneaux 8.5 --heures 0.2
+preuve-repetee        |              | preuve --reseau lune --reseau marseille --jour 2026-304 --donnees @J --heures 3 --heures 0.2 --creneaux 9
+preuve-err-vide       |              | preuve
+preuve-err-jour       |              | preuve --reseau rgp
+preuve-err-donnees    |              | preuve --reseau rgp --jour 2026-304
+preuve-err-valeur     |              | preuve --reseau rgp --jour 2026-304 --donnees @J --heures
+preuve-err-valeur2    |              | preuve --inconnue
+preuve-err-option     |              | preuve --reseau rgp --base AGDE --jour 2026-304
+preuve-err-heures     |              | preuve --heures 2h --reseau rgp
+preuve-err-heures2    |              | preuve --heures «2»
+preuve-err-heures0    |              | preuve --reseau rgp --jour 2026-304 --donnees @J --heures 0
+preuve-err-heures-nan |              | preuve --reseau rgp --jour 2026-304 --donnees @J --heures NaN
+preuve-err-heures25   |              | preuve --reseau rgp --jour 2026-304 --donnees @J --heures 24.000001
+preuve-err-creneau    |              | preuve --reseau rgp --creneaux 8,x,12
+preuve-err-creneau2   |              | preuve --creneaux 8,«9»
+preuve-err-creneaux   |              | preuve --reseau rgp --creneaux ,,
+preuve-err-creneau24  |              | preuve --reseau rgp --creneaux 8,24
+preuve-err-creneau-n  |              | preuve --reseau rgp --creneaux -0.5
+preuve-err-creneau-nan|              | preuve --reseau rgp --creneaux NaN
+preuve-err-minuit     |              | preuve --reseau rgp --jour 2026-304 --donnees @J --creneaux 8,23 --heures 1.5
+preuve-err-minuit2    |              | preuve --creneaux 22 --reseau rgp
+preuve-err-reseau     |              | preuve --reseau lune --jour 2026-304 --donnees @J
+preuve-err-reseau2    |              | preuve --reseau RGP --jour 2026-304 --donnees @J
+preuve-err-atx        |              | preuve --reseau rgp --jour . --donnees @J/2026-304
+preuve-err-nav        |              | preuve --reseau rgp --jour 2026-399 --donnees @J
+preuve-err-nav-vide   |              | preuve --reseau rgp --jour nav-vide --donnees @J
+preuve-err-navill     |              | preuve --reseau toulouse --jour nav-illisible --donnees @J
+preuve-err-sans-rgp   |              | preuve --reseau rgp9 --jour sans-rgp --donnees @J
+preuve-err-sinex      |              | preuve --reseau rgp --jour sinex-vide --donnees @J
+preuve-err-epn        |              | preuve --reseau toulouse --jour 2026-305 --donnees @J
+preuve-err-hauteur    |              | preuve --reseau rgp --jour hauteur --donnees @J
+preuve-err-set1       |              | preuve --reseau rgp9 --jour set1-faux --donnees @J
+preuve-err-absente    |              | preuve --reseau rgp --jour absente --donnees @J
+preuve-err-crx        |              | preuve --reseau rgp --jour crx-tronque --donnees @J
+preuve-err-rnx        |              | preuve --reseau rgp --jour rnx-illisible --donnees @J
+preuve-err-fichier    |              | preuve --reseau rgp --jour sans-station --donnees @J
+preuve-err-incomplet  |              | preuve --reseau rgp9 --jour 2026-305 --donnees @J
+preuve-err-json       |              | preuve --reseau toulouse --jour 2026-304 --donnees @J --creneaux 8 --heures 0.1 --json /nulle/part/x.json
+preuve-err-sonde      | j.json       | preuve --reseau toulouse --jour 2026-304 --donnees @J --creneaux 8 --heures 0.1 --sonde . --json j.json

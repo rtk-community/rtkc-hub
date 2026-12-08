@@ -1,0 +1,71 @@
+name: Images arm64
+
+# Images Docker linux/arm64 du serveur d'essai (Raspberry Pi), construites sous QEMU (une heure environ).
+# Flux séparé de ci.yml : une nouvelle poussée n'annule pas la construction en cours (une seule
+# exécution attend son tour), sinon les poussées rapprochées l'empêchaient d'aboutir.
+# Plus lancé sur la PR (décision du 5/11) ni à chaque fusion (décision du 9/11, minutes d'Actions
+# comptées) : une fois par nuit (03:23 UTC) si main a reçu un commit dans les dernières 24 h, et à
+# la main. Le serveur d'essai construit lui-même ses images (deploy/update.sh) et
+# garde l'ancienne version si la construction échoue (set -e avant « docker compose up »).
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Images Docker linux/arm64 (Raspberry Pi d'essai)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - name: main a-t-il changé depuis hier ?
+        id: neuf
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || \
+             [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -lt 90000 ]; then
+            echo "construire=oui" >> "$GITHUB_OUTPUT"
+          else
+            echo "construire=non" >> "$GITHUB_OUTPUT"
+            echo "Aucun commit sur main depuis 25 h : rien à construire." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: docker/setup-qemu-action@v4
+        if: steps.neuf.outputs.construire == 'oui'
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+        if: steps.neuf.outputs.construire == 'oui'
+      # Caster C23 de la copie épinglée caster/ (image par défaut, installations neuves).
+      - name: Caster C23 (arm64)
+        if: steps.neuf.outputs.construire == 'oui'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/docker/caster.Dockerfile
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=caster-c23
+          cache-to: type=gha,mode=max,scope=caster-c23
+      - name: Services Rust (arm64)
+        if: steps.neuf.outputs.construire == 'oui'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/docker/hub.Dockerfile
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=hub
+          cache-to: type=gha,mode=max,scope=hub
+      - name: Validation du docker-compose
+        if: steps.neuf.outputs.construire == 'oui'
+        run: |
+          cp .env.example .env
+          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=x/; s/^MAPI_PASSWORD=.*/MAPI_PASSWORD=x/; s/^JWT_SECRET=.*/JWT_SECRET=0123456789012345678901234567890123/; s/^VBS_ENABLE=.*/VBS_ENABLE=1/; s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=vbs/' .env
+          docker compose config --quiet

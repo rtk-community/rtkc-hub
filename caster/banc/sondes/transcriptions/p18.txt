@@ -1,0 +1,4 @@
+clé = admin_user                 user=boss   -> b'HTTP/1.1 401 Unauthorized'
+utilisateur = admin_user         user=boss   -> b'HTTP/1.1 401 Unauthorized'
+clé admin_user, user=champ 2     user=autre  -> b'HTTP/1.1 200 OK'
+sans admin_user dans la conf     user=admin  -> b'HTTP/1.1 200 OK'

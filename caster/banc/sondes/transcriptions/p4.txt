@@ -1,0 +1,117 @@
+=== minimal : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== clé inconnue racine : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Unexpected key: cle_inconnue | libcyaml:   ERROR:   in mapping (line: 13, column: 13) | ERROR: Invalid key on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== clé inconnue dans listen : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Unexpected key: zz | libcyaml:   ERROR:   in mapping (line: 3, column: 9) | libcyaml:   ERROR:   in sequence entry '1' (line: 2, column: 5) | libcyaml:   ERROR:   in mapping field 'listen' (line: 2, column: 3) | ERROR: Invalid key on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== sans listen : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: listen | libcyaml:   ERROR:   in mapping field 'admin_user' (line: 8, column: 13) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== listen vide : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Expecting SEQUENCE, got event: SCALAR | libcyaml:   ERROR:   in mapping field 'listen' (line: 1, column: 8) | ERROR: Invalid value on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== listen sans ip : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: ip | libcyaml:   ERROR:   in mapping field 'port' (line: 2, column: 11) | libcyaml:   ERROR:   in sequence entry '1' (line: 2, column: 5) | libcyaml:   ERROR:   in mapping field 'listen' (line: 2, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>…
+  log: 
+=== sans access_log : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: access_log | libcyaml:   ERROR:   in mapping field 'admin_user' (line: 12, column: 13) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== sans log : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: log | libcyaml:   ERROR:   in mapping field 'admin_user' (line: 12, column: 13) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== sans log_level : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: log_level | libcyaml:   ERROR:   in mapping field 'admin_user' (line: 12, column: 13) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== sans admin_user : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== log_level minuscule : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Invalid INT value: 'info' | libcyaml:   ERROR: Load: Invalid ENUM value: info | libcyaml:   ERROR:   in mapping field 'log_level' (line: 12, column: 12) | ERROR: Invalid value on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== booléen yes : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== port 0 : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:2101 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:2101 | Closing listener 127.0.0.1:25101
+=== port 70000 : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Invalid UINT value: '70000' | libcyaml:   ERROR:   in mapping field 'port' (line: 2, column: 11) | libcyaml:   ERROR:   in sequence entry '1' (line: 2, column: 5) | libcyaml:   ERROR:   in mapping field 'listen' (line: 2, column: 3) | ERROR: Invalid value on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/cas
+  log: 
+=== port guillemets : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== hysteresis négative : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== vbs sans port : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== vbs sans min/max : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== vbs sans mountpoint : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: vbs_mountpoint | libcyaml:   ERROR:   in mapping field 'vbs_max_km' (line: 18, column: 17) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'vbs' (line: 15, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration 
+  log: 
+=== vbs min>max : arrêté code 1
+  sortie: libcyaml:   ERROR: vbs: vbs_max_km (2.0) must exceed vbs_min_km (5.0)Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== proxy sans port : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: table_refresh_delay | libcyaml:   ERROR:   in mapping field 'host' (line: 15, column: 11) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'proxy' (line: 15, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration
+  log: 
+=== proxy sans host : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: table_refresh_delay | libcyaml:   ERROR:   in mapping field 'port' (line: 15, column: 11) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'proxy' (line: 15, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration
+  log: 
+=== syslog sans facility : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: facility | libcyaml:   ERROR:   in mapping field 'log_level' (line: 15, column: 16) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'syslog' (line: 15, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from
+  log: 
+=== graylog sans port : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: port | libcyaml:   ERROR:   in mapping field 'host' (line: 15, column: 11) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'graylog' (line: 15, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from /home/u
+  log: 
+=== graylog sans uri : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: uri | libcyaml:   ERROR:   in mapping field 'port' (line: 16, column: 11) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'graylog' (line: 15, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from /home/us
+  log: 
+=== rtcm_filter sans apply : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: apply | libcyaml:   ERROR:   in mapping field 'pass' (line: 15, column: 11) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'rtcm_filter' (line: 15, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from /h
+  log: 
+=== convert sans conversion : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: conversion | libcyaml:   ERROR:   in mapping field 'types' (line: 17, column: 16) | libcyaml:   ERROR:   in sequence entry '1' (line: 17, column: 9) | libcyaml:   ERROR:   in mapping field 'convert' (line: 17, column: 7) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'rtcm_filter' (
+  log: 
+=== convert msm7_5 : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Invalid INT value: 'msm7_5' | libcyaml:   ERROR: Load: Invalid ENUM value: msm7_5 | libcyaml:   ERROR:   in mapping field 'conversion' (line: 18, column: 21) | libcyaml:   ERROR:   in sequence entry '1' (line: 17, column: 9) | libcyaml:   ERROR:   in mapping field 'convert' (line: 17, column: 7) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:
+  log: 
+=== tls sans certificat : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== deux écoutes identiques : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Could not create a listener for 127.0.0.1:25100! | Unable to open listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25100
+=== queue_size : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== trusted_http_proxy préfixe : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== trusted_http_proxy invalide : arrêté code 1
+  sortie: libcyaml:   ERROR: Invalid IP prefix pas-une-ipCan't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 
+=== node : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | - 1 Starting syncer from 127.0.0.1:9 | - 1 Error in ntripcli_eventcb: flags 32 | Starting refresh callback for syncer 127.0.0.1:9 in 5 seconds | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== syncer_auth : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== webroots : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== endpoint : arrêté code 1
+  sortie: libcyaml:   ERROR: Load: Missing required mapping field: port | libcyaml:   ERROR:   in mapping field 'host' (line: 15, column: 11) | libcyaml:   ERROR:   in sequence entry '1' (line: 15, column: 5) | libcyaml:   ERROR:   in mapping field 'endpoint' (line: 15, column: 3) | ERROR: Missing required mapping field on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from /home/
+  log: 
+=== ntripcli timeouts : démarré
+  sortie: 
+  log: Opening listener 127.0.0.1:25100 | Opening listener 127.0.0.1:25101 | Closing listener 127.0.0.1:25100 | Closing listener 127.0.0.1:25101
+=== document vide : arrêté code 1
+  sortie: ERROR: empty config on <dépôt>/build/sondes/p4/caster.yaml | Can't parse configuration from <dépôt>/build/sondes/p4/caster.yaml
+  log: 

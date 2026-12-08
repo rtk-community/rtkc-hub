@@ -1,0 +1,19 @@
+# Bloc « vbs: » de la répétition : le caster aiguille les rovers du mountpoint VBS vers le
+# service de la répétition (conteneur « reseau »), au même contrat que vbsd.
+vbs:
+  - host:            reseau
+    port:            2102
+    vbs_min_km:      13
+    vbs_max_km:      60
+    hysteresis_m:    500
+    vbs_mountpoint:  VBS
+  # Même service, synthèse à la tuile de 0,05° (le contrat de « service »).
+  # « vbs_mountpoint » est écrit sur la ligne du tiret : le script de démarrage du caster
+  # remplace toute ligne « vbs_mountpoint » indentée de quatre espaces par VBS_MOUNTPOINT, ce
+  # qui donnerait deux fois le même nom.
+  - vbs_mountpoint:  VBST
+    host:            reseau
+    port:            2112
+    vbs_min_km:      13
+    vbs_max_km:      60
+    hysteresis_m:    500

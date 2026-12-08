@@ -1,0 +1,28 @@
+client lent (400.4, 'envoyé 37568064')
+client sans données (60.0, 'EOF')
+connexion muette (400.1, 'DÉLAI')
+source muette (60.0, 'EOF')
+Opening listener 127.0.0.1:25200
+Opening listener 127.0.0.1:25201
+127.0.0.1:44980 1 Connection closed (EOF)
+127.0.0.1:45016 4 livesource BASE3 created RUNNING
+127.0.0.1:45018 5 livesource BASE1 created RUNNING
+127.0.0.1:45004 3 livesource BASE2 created RUNNING
+127.0.0.1:45030 6 subscription done to BASE3
+127.0.0.1:45042 7 subscription done to BASE1
+RTCM: 1 packets sent, current one to 1 subscribers for BASE1
+RTCM: 100 packets sent, current one to 1 subscribers for BASE1
+127.0.0.1:45042 7 dropping due to backlog len 17102 (max 16384) on output for BASE1
+RTCM: 1 backlogged clients dropped from BASE1
+127.0.0.1:45016 4 ntripsrv read timeout
+127.0.0.1:45030 6 dropping due to closed source
+127.0.0.1:45016 4 Unregistered livesource BASE3 type DIRECT
+127.0.0.1:45004 3 ntripsrv read timeout
+127.0.0.1:45004 3 Unregistered livesource BASE2 type DIRECT
+127.0.0.1:44992 2 Connection closed (EOF)
+127.0.0.1:45018 5 Connection closed (EOF)
+127.0.0.1:45018 5 Unregistered livesource BASE1 type DIRECT
+Caught SIGTERM signal; exiting.
+Stopping caster
+Closing listener 127.0.0.1:25200
+Closing listener 127.0.0.1:25201

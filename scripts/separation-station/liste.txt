@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Ce qui part avec la Station C dans son dépôt propre (mission 19, voir
+# docs/publication/separation-station.md). Lu par exporter.sh.
+#
+# Une ligne = un fichier ou un dossier du dépôt, tel qu'il est dans le commit exporté.
+# « !chemin » retire un fichier d'un dossier pris juste au-dessus.
+# Les chemins gardent leur place : aucun fichier de code n'est modifié par l'export.
+
+# ---- Licence ----
+# (.gitattributes et c_port/REGLES.md propres à la Station : depot/, mission 52)
+LICENSE
+
+# ---- Station C (port C23 de crates/station-core et crates/station) ----
+c_port/include/station
+c_port/station
+c_port/station-appairage
+c_port/station-chaines
+c_port/station-cli
+c_port/station-diag
+c_port/station-majour
+c_port/station-miseenroute
+c_port/station-paquet
+c_port/station-reseau
+c_port/station-rinex
+
+# ---- Socle C partagé avec le hub et le rover (copie ; la source reste dans ce dépôt) ----
+c_port/include/c_port
+c_port/include/gnss_codec
+c_port/include/gnss_engine
+c_port/include/gc_test
+c_port/include/ge_test
+c_port/src
+# Décodage complet en JSON : servi au hub C seulement (hors de libgnss_codec.a).
+!c_port/src/gc_rtcm_full.c
+!c_port/src/gc_rtcm_tables.h
+!c_port/include/gnss_codec/gc_rtcm_full.h
+c_port/engine/src
+c_port/tests/harness.c
+
+# ---- Oracles Rust des preuves de parité de la Station (inchangés) ----
+c_port/oracle-station
+c_port/oracle-station-appairage
+c_port/oracle-station-chaines
+c_port/oracle-station-cli
+c_port/oracle-station-diag
+c_port/oracle-station-majour
+c_port/oracle-station-miseenroute
+c_port/oracle-station-reseau
+c_port/oracle-station-rinex
+# Lecteur de jetons commun, inclus par les oracles (include!).
+c_port/oracle-engine/src/tok.rs
+
+# ---- Référence Rust figée (la Station Rust, que les bancs comparent au C) ----
+crates/station-core
+crates/station
+crates/gnss-codec
+crates/gnss-engine
+crates/pairing-protocol
+crates/ntrip
+crates/horodate
+crates/charte
+# Modules partagés inclus par station-core (#[path]).
+crates/local_control.rs
+crates/storage_control.rs
+crates/storage_inventory.rs
+crates/storage_lease.rs
+# Générateur de la table des antennes IGS de l'interface (THIRD_PARTY.md).
+tools/antennes_igs.py
+# Grille RAF20 de l'IGN, lue par l'essai raf20_ecart_crete de gnss-engine (include_bytes!),
+# avec sa notice d'origine et de licence (mission 52).
+espace-rover/releve/data/raf20.bin
+espace-rover/releve/data/LISEZMOI.md
+
+# ---- Installation sur la Station (paquet, mise à jour, retour arrière) ----
+deploy/station
+
+# ---- Protocole Station ↔ hub : copie de la version du contrat (la source reste au hub) ----
+docs/contrat-api
+!docs/contrat-api/LETTRE-AGENT.md
+docs/station/INSTALLATION.md

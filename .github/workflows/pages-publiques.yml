@@ -1,0 +1,66 @@
+name: Pages publiques (cœur)
+
+# Preuves du cœur des pages publiques du hub C (c/rtkc-hub/src/publiques*.c), tant qu'il n'est
+# pas branché au hub : deux compilateurs sans avertissement, essais sous ASan et UBSan (le bilan
+# contre une base PostgreSQL jetable, sur 127.0.0.1), les mêmes sous valgrind, libFuzzer 60 s par
+# cible, mesure à 1 000 visites par seconde. Quand le cœur sera branché,
+# ces preuves passeront dans le Makefile du hub et ce flux sera retiré.
+
+on:
+  pull_request:
+    # ready_for_review : une PR sortie du brouillon lance le contrôle (sinon rien ne part).
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - 'c/rtkc-hub/src/publiques*'
+      - 'c/rtkc-hub/src/buf.*'
+      - 'c/rtkc-hub/src/compat.h'
+      - 'c/rtkc-hub/src/db.*'
+      - 'c/rtkc-hub/src/log.*'
+      - 'c/rtkc-hub/src/migrate.*'
+      - 'c/rtkc-hub/tests/test_publiques*.c'
+      - 'c/rtkc-hub/fuzz/fuzz_publiques*.c'
+      - 'c/rtkc-hub/fuzz/seeds/fuzz_publiques*/**'
+      - 'c/rtkc-hub/tools/mesure_publiques.c'
+      - 'c/rtkc-hub/tools/base_jetable.sh'
+      - 'crates/hub/migrations/**'
+      - 'c/rtkc-hub/publiques.mk'
+      - '.github/workflows/pages-publiques.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'c/rtkc-hub/src/publiques*'
+      - 'c/rtkc-hub/src/buf.*'
+      - 'c/rtkc-hub/src/db.*'
+      - 'c/rtkc-hub/src/migrate.*'
+      - 'c/rtkc-hub/publiques.mk'
+      - 'crates/hub/migrations/**'
+      - '.github/workflows/pages-publiques.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-publiques-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  coeur:
+    name: Pages publiques (normes, essais, valgrind, fuzz, mesure)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Outils
+        run: sudo apt-get update && sudo apt-get install -y gcc-14 clang-18 valgrind libjansson-dev libssl-dev libpq-dev postgresql
+      - name: Normes (gcc-14 et clang-18, -std=c23 -Werror)
+        run: make -C c/rtkc-hub -f publiques.mk normes
+      - name: Essais (ASan + UBSan)
+        run: make -C c/rtkc-hub -f publiques.mk check
+      - name: Essais sous valgrind
+        run: make -C c/rtkc-hub -f publiques.mk valgrind
+      - name: libFuzzer (60 s par cible)
+        run: make -C c/rtkc-hub -f publiques.mk fuzz
+      - name: Mesure à 1 000 visites par seconde
+        run: make -C c/rtkc-hub -f publiques.mk mesure

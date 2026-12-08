@@ -1,0 +1,275 @@
+{
+ "description": "Invitations des stations, côté équipe (api/invitations.rs : list, revoke) : pages par curseur (100 au plus, curseur de 80 octets au plus), état « expired » calculé, révocation selon l'état (émise ou expirée : révoquée et journalisée ; révoquée : rien ; réclamée ou confirmée : 409), droits.",
+ "routes": [
+  "GET /api/v1/station-invitations",
+  "DELETE /api/v1/station-invitations/{id}"
+ ],
+ "json_masques": [
+  "expires_at",
+  "revoked_at"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon) VALUES ('ST1', 'local', 'active', 'Station un', 'FRA', '', 45.1, 4.2);\nINSERT INTO station_invitation_batches (id, body_sha256, created_by) VALUES ('lot-1', repeat('a', 64), 1);\nINSERT INTO station_invitations (id, batch_id, station_id, mountpoint, secret_sha256, scopes, state, expires_at, token_id) VALUES\n ('inv-01', 'lot-1', 'sta-01', 'ST1', repeat('1', 64), '{status:read}', 'issued', now() + interval '2 days', NULL),\n ('inv-02', 'lot-1', 'sta-02', 'ST1', repeat('2', 64), '{status:read,telemetry:write}', 'issued', now() - interval '1 hour', NULL),\n ('inv-03', 'lot-1', 'sta-03', 'ST1', repeat('3', 64), '{status:read}', 'claimed', now() + interval '1 day', 'tokABC'),\n ('inv-04', 'lot-1', 'sta-04', 'ST1', repeat('4', 64), '{status:read}', 'confirmed', now() + interval '1 day', 'tokDEF'),\n ('inv-05', 'lot-1', 'sta-05', 'ST1', repeat('5', 64), '{status:read}', 'expired', now() - interval '1 day', NULL),\n ('inv-06', 'lot-1', 'sta-06', 'ST1', repeat('6', 64), '{status:read}', 'revoked', now() + interval '1 day', NULL);\nINSERT INTO station_invitations (id, batch_id, station_id, mountpoint, secret_sha256, scopes, expires_at)\n SELECT 'x-' || lpad(g::text, 3, '0'), 'lot-1', 'stx-' || g, 'ST1', md5(g::text) || md5(g::text), '{status:read}', now() + interval '3 days' FROM generate_series(1, 105) g;"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "page 1 (100)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "capturer": {
+    "apres": "/next"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations?after=${apres}",
+   "nom": "page 2",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations?limit=3",
+   "nom": "trois",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations?limit=0&after=inv-03",
+   "nom": "limite 0 (bornée à 1)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations?limit=1000&after=x-100",
+   "nom": "fin de liste (next nul)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations?after=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "nom": "curseur trop long",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations?limit=z",
+   "nom": "limite illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations",
+   "nom": "lecteur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/inv-01",
+   "nom": "opérateur : 403",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/inconnue",
+   "nom": "inconnue : 404",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/inv-01",
+   "nom": "émise : révoquée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/inv-02",
+   "nom": "émise échue : révoquée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/inv-05",
+   "nom": "expirée : révoquée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/inv-06",
+   "nom": "déjà révoquée : 200 sans journal",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/inv-03",
+   "nom": "réclamée : 409",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/inv-04",
+   "nom": "confirmée : 409",
+   "statut": 409,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/station-invitations/%FF",
+   "nom": "UTF-8 invalide : 400",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/station-invitations?limit=6",
+   "nom": "après révocations",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  }
+ ]
+}

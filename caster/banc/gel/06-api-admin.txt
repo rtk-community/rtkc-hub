@@ -1,0 +1,224 @@
+démarrage : prêt
+connect s1 : ouverte
+recv s1 :
+ICY 200 OK\r\n
+\r\n
+
+connect r1 : ouverte
+recv r1 :
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+== écoute publique : /adm refusé (no_adm)
+connect p1 : ouverte
+recv p1 : [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+== écoute interne
+connect a1 : ouverte
+recv a1 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: <n>\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{ "2": { "local": { "ip": "127.0.0.1", "port": 24100 }, "ip": "127.0.0.1", "port": <port>, "id": 2, "received_bytes": 269, "sent_bytes": 0, "type": "source", "wildcard": false, "mountpoint": "BASE1", "tcp_info": <tcp_info>, "start": "<date>" }, "3": { "local": { "ip": "127.0.0.1", "port": 24100 }, "ip": "127.0.0.1", "port": <port>, "id": 3, "received_bytes": 212, "sent_bytes": 442, "type": "client", "wildcard": false, "mountpoint": "BASE1", "user_agent": "NTRIP banc", "user": "rover", "source_virtual": false, "position": { "lat": 48.860000610351562, "lon": 2.3600001335144043 }, "gga": { "count": 1, "bad_count": 0, "date": "<date>", "utc": "120000.00", "quality": 1, "nsats": 12, "hdop": 0.89999997615814209, "alt": 100.0 }, "tcp_info": <tcp_info>, "start": "<date>" }, "5": { "local": { "ip": "127.0.0.1", "port": 24101 }, "ip": "127.0.0.1", "port": <port>, "id": 5, "received_bytes": 101, "sent_bytes": 0, "type": "adm", "wildcard": false, "tcp_info": <tcp_info>, "start": "<date>" } }
+connect a2 : ouverte
+recv a2 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: <n>\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{ "BASE1": { "types": "1004,1005,1077", "packets": 6, "bytes": 235, "last_packet": <heure>, "counts": { "1005": 1, "1077": 3, "1004": 2 }, "pos": { "x": 42015393976, "y": 1724238334, "z": 47796736995, "lat": 48.849998474121094, "lon": 2.3499999046325684, "alt": 100.00001789070666, "date": "<date>" } } }
+connect a3 : ouverte
+recv a3 : [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect a4 : ouverte
+recv a4 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: <n>\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{ "LOCAL": { "hostname": "<machine>", "serial": 1, "start_date": "<date>", "endpoints": [ ], "livesources": { "BASE1": { "mountpoint": "BASE1", "state": "RUNNING", "type": "DIRECT", "nsubscribers": 1, "npackets": 6 } } } }
+connect a5 : ouverte
+recv a5 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: <n>\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+[ { "host": "LOCAL", "port": <port>, "tls": false, "pullable": false, "priority": 90, "mountpoints": { "BASE1": { "str": "STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;", "lat": 48.849998474121094, "lon": 2.3499999046325684, "virtual": false }, "BASE2": { "str": "STR;BASE2;Lyon;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;", "lat": 45.759998321533203, "lon": 4.8400001525878906, "virtual": false }, "BASE3": { "str": "STR;BASE3;Marseille;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;43.30;5.37;0;0;Banc;none;B;N;9600;", "lat": 43.299999237060547, "lon": 5.369999885559082, "virtual": false }, "NEAR": { "str": "STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;", "lat": 46.0, "lon": 2.0, "virtual": true }, "NONEAR1": { "str": "STR;NONEAR1;Relais Lille;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;50.64;3.07;0;0;Banc;none;B;N;9600;no-near", "lat": 50.639999389648438, "lon": 3.0699999332427979, "virtual": false }, "SSR1": { "str": "STR;SSR1;SSR Lille;RTCM3 SSR;1060(5),1066(5);2;GPS;BANC;FRA;50.63;3.06;0;0;Banc;none;B;N;9600;", "lat": 50.630001068115234, "lon": 3.059999942779541, "virtual": false } } } ]
+connect a6 : ouverte
+recv a6 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: <n>\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{ }
+== erreurs : mauvais mot de passe, chemin inconnu, mauvaise méthode, ancienne interface sans compte
+connect e1 : ouverte
+recv e1 : [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e2 : ouverte
+recv e2 : [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e3 : ouverte
+recv e3 : [EOF]
+HTTP/1.1 405 Method Not Allowed\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e4 : ouverte
+recv e4 : [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+WWW-Authenticate: Basic realm="/adm"\r\n
+\r\n
+
+connect e5 : ouverte
+recv e5 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: <n>\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{ "2": { "local": { "ip": "127.0.0.1", "port": 24100 }, "ip": "127.0.0.1", "port": <port>, "id": 2, "received_bytes": 269, "sent_bytes": 0, "type": "source", "wildcard": false, "mountpoint": "BASE1", "tcp_info": <tcp_info>, "start": "<date>" }, "3": { "local": { "ip": "127.0.0.1", "port": 24100 }, "ip": "127.0.0.1", "port": <port>, "id": 3, "received_bytes": 212, "sent_bytes": 442, "type": "client", "wildcard": false, "mountpoint": "BASE1", "user_agent": "NTRIP banc", "user": "rover", "source_virtual": false, "position": { "lat": 48.860000610351562, "lon": 2.3600001335144043 }, "gga": { "count": 1, "bad_count": 0, "date": "<date>", "utc": "120000.00", "quality": 1, "nsats": 12, "hdop": 0.89999997615814209, "alt": 100.0 }, "tcp_info": <tcp_info>, "start": "<date>" }, "15": { "local": { "ip": "127.0.0.1", "port": 24101 }, "ip": "127.0.0.1", "port": <port>, "id": 15, "received_bytes": 108, "sent_bytes": 0, "type": "adm", "wildcard": false, "tcp_info": <tcp_info>, "start": "<date>" } }
+connect e6 : ouverte
+recv e6 : [EOF]
+HTTP/1.1 401 Unauthorized\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+== coupure d'un client par l'API (drop)
+connect d1 : ouverte
+recv d1 : [DÉLAI, toujours ouverte]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: <n>\r\n
+Content-Type: application/json\r\n
+Connection: close\r\n
+\r\n
+{"result": 1}\n
+
+recv r1 : [EOF]
+\xd3\x00(CP\x0e\x15\x1c#*18?FMT[bipw~\x85\x8c\x93\x9a\xa1\xa8\xaf\xb6\xbd\xc4\xcb\xd2\xd9\xe0\xe7\xee\xf5\xfc\x03\n
+\x11\xfb\x0e\xe3\xd3\x00(CQ-4;BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\xf1\xf8\xff\x06\r\x14\x1b")0\x80\x8fX\xd3\x00(CRLSZahov}\x84\x8b\x92\x99\xa0\xa7\xae\xb5\xbc\xc3\xca\xd1\xd8\xdf\xe6\xed\xf4\xfb\x02\t\x10\x17\x1e%,3:AHO\x0f\xd3\x88\xd3\x00\x1e>\xc0\x0e\x15\x1c#*18?FMT[bipw~\x85\x8c\x93\x9a\xa1\xa8\xaf\xb6\xbd\xc4\xcb\r\xeeA\xd3\x00\x1e>\xc1-4;BIPW^elsz\x81\x88\x8f\x96\x9d\xa4\xab\xb2\xb9\xc0\xc7\xce\xd5\xdc\xe3\xea\x0e\xfb\xfe
+arrêt (SIGTERM) : code 0
+journal access.log :
+<horodatage> 127.0.0.1:<port> 2 SOURCE *** /BASE1
+<horodatage> 127.0.0.1:<port> 3 GET /BASE1 HTTP/1.1
+<horodatage> 127.0.0.1:<port> 4 GET /adm/api/v1/net HTTP/1.1
+<horodatage> 127.0.0.1:<port> 5 GET /adm/api/v1/net HTTP/1.1
+<horodatage> 127.0.0.1:<port> 6 GET /adm/api/v1/rtcm HTTP/1.1
+<horodatage> 127.0.0.1:<port> 7 GET /adm/api/v1/metrics HTTP/1.1
+<horodatage> 127.0.0.1:<port> 8 GET /adm/api/v1/livesources HTTP/1.1
+<horodatage> 127.0.0.1:<port> 9 GET /adm/api/v1/sourcetables HTTP/1.1
+<horodatage> 127.0.0.1:<port> 10 GET /adm/api/v1/nodes HTTP/1.1
+<horodatage> 127.0.0.1:<port> 11 GET /adm/api/v1/net HTTP/1.1
+<horodatage> 127.0.0.1:<port> 12 GET /adm/api/v1/inconnu HTTP/1.1
+<horodatage> 127.0.0.1:<port> 13 GET /adm/api/v1/reload HTTP/1.1
+<horodatage> 127.0.0.1:<port> 14 GET /adm/net HTTP/1.1
+<horodatage> 127.0.0.1:<port> 15 GET /adm/net HTTP/1.1
+<horodatage> 127.0.0.1:<port> 16 POST /adm/api/v1/sync HTTP/1.1
+<horodatage> 127.0.0.1:<port> 17 POST /adm/api/v1/drop HTTP/1.1
+
+journal caster.log (lignes triées) :
+<horodatage> 127.0.0.1:<port> 1 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 1 New connection
+<horodatage> 127.0.0.1:<port> 10 New connection
+<horodatage> 127.0.0.1:<port> 11 New connection
+<horodatage> 127.0.0.1:<port> 12 New connection
+<horodatage> 127.0.0.1:<port> 13 New connection
+<horodatage> 127.0.0.1:<port> 14 New connection
+<horodatage> 127.0.0.1:<port> 15 New connection
+<horodatage> 127.0.0.1:<port> 16 New connection
+<horodatage> 127.0.0.1:<port> 17 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 17 New connection
+<horodatage> 127.0.0.1:<port> 2 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 2 New connection
+<horodatage> 127.0.0.1:<port> 2 Unregistered livesource BASE1 type DIRECT
+<horodatage> 127.0.0.1:<port> 2 livesource BASE1 created RUNNING
+<horodatage> 127.0.0.1:<port> 3 New connection
+<horodatage> 127.0.0.1:<port> 3 subscription done to BASE1
+<horodatage> 127.0.0.1:<port> 4 New connection
+<horodatage> 127.0.0.1:<port> 4 administration API refused on this listener
+<horodatage> 127.0.0.1:<port> 5 New connection
+<horodatage> 127.0.0.1:<port> 6 New connection
+<horodatage> 127.0.0.1:<port> 7 New connection
+<horodatage> 127.0.0.1:<port> 8 New connection
+<horodatage> 127.0.0.1:<port> 9 New connection
+<horodatage> Caught SIGTERM signal; exiting.
+<horodatage> Closing listener 127.0.0.1:24100
+<horodatage> Closing listener 127.0.0.1:24101
+<horodatage> Closing listener 127.0.0.1:24102
+<horodatage> Opening listener 127.0.0.1:24100
+<horodatage> Opening listener 127.0.0.1:24101
+<horodatage> Opening listener 127.0.0.1:24102
+<horodatage> Reloading blocklist
+<horodatage> Reloading host.auth and source.auth
+<horodatage> Reloading sourcetable.dat
+<horodatage> Stopping caster
+<horodatage> vbs: 127.0.0.1 (127.0.0.1) exempted from the connection quota
+

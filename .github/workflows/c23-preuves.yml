@@ -1,0 +1,219 @@
+name: Preuves du port C23 (bout en bout)
+
+# Les preuves de la vérification de bout en bout du port C23 (mission du 29/11/2026), rejouées par
+# la CI. Tout tourne sur la boucle locale de la machine de GitHub, dans un espace réseau privé :
+# rien ne sort, aucun secret, aucun service extérieur.
+#
+#   - « rapides » (chaque PR sortie du brouillon qui touche le hub C, le port C23 ou le hub Rust) :
+#     normes gcc-14 et clang-18, essais du hub C sous ASan et UBSan, puis les essais d'intégration du
+#     hub Rust rejoués contre le hub C (make verif-integration : chaque essai joué sur le hub Rust et
+#     sur le hub C, réponses et bases comparées) ;
+#   - « chaînes » (chaque dimanche si main a changé dans la semaine, et à la main par
+#     workflow_dispatch : décision du propriétaire du 29/11/2026) : le hub C complet avec le vrai
+#     caster, la Station C seule, la Station C et le rover C avec le hub C (appairage, télémétrie,
+#     mise à jour, passerelle), et la chaîne complète des corrections avec la station virtuelle.
+#     Ces bancs durent : ils ne partent pas à chaque PR (minutes d'Actions comptées, AGENTS.md § 3).
+#
+# PostgreSQL 19 (décision du propriétaire) vient d'apt.postgresql.org, clé vérifiée par son empreinte.
+
+on:
+  pull_request:
+    # ready_for_review : une PR sortie du brouillon lance le contrôle (sinon rien ne part).
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - 'c/rtkc-hub/**'
+      - 'c_port/**'
+      - 'crates/hub/**'
+      - 'crates/gnss-codec/**'
+      - 'crates/gnss-engine/**'
+      - 'crates/station-core/**'
+      - 'crates/station/**'
+      - '.github/workflows/c23-preuves.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'c/rtkc-hub/**'
+      - 'c_port/**'
+      - 'crates/hub/**'
+      - '.github/workflows/c23-preuves.yml'
+  # Une fois par semaine, le dimanche (02 h 41 UTC) : seulement la tâche « chaînes ».
+  # Chaque jour (03 h 17 UTC) : seulement la tâche « banc » (décision du propriétaire du 14/12/2026).
+  schedule:
+    - cron: '41 2 * * 0'
+    - cron: '17 3 * * *'
+  # À la main (onglet Actions, « Run workflow ») : les deux tâches.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: c23-preuves-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  PG_BIN: /usr/lib/postgresql/19/bin
+
+jobs:
+  rapides:
+    name: Hub C contre hub Rust (normes, essais, intégration)
+    if: >-
+      github.event_name != 'schedule'
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Outils et PostgreSQL 19
+        run: .github/scripts/c23-preuves-outils.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Hub Rust (référence)
+        run: cargo build --locked -p rtkc-hub --bin backoffice --bin hubctl
+      - name: Normes (gcc-14 et clang-18, -std=c23 -Werror)
+        run: make -C c/rtkc-hub -j"$(nproc)" normes
+      - name: Essais du hub C (ASan, UBSan)
+        run: make -C c/rtkc-hub -j"$(nproc)" check
+      - name: Essais d'intégration du hub Rust rejoués contre le hub C
+        run: make -C c/rtkc-hub verif-integration RUST="$PWD/target/debug/backoffice"
+      # Politique de sécurité de contenu (audit F-09) : en-têtes, parité des pages avec le hub Rust,
+      # puis chaque page chargée dans Chrome en mode bloquant et les tentatives d'injection refusées.
+      # playwright-core (version figée) pilote le Chrome déjà présent sur la machine : rien d'autre
+      # n'est téléchargé.
+      - name: Pilote du navigateur (playwright-core, version figée)
+        run: |
+          npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+          echo "CSP_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Politique de sécurité de contenu du hub C (en-têtes, navigateur, injections)
+        run: make -C c/rtkc-hub verif-csp RUST="$PWD/target/debug/backoffice"
+      - name: Relevés en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verif-integration
+          path: c/rtkc-hub/build/verif-integration/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  chaines:
+    name: Chaînes complètes (hub, Station, rover, station virtuelle)
+    if: (github.event_name == 'schedule' && github.event.schedule == '41 2 * * 0') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      # Le dimanche : seulement si main a changé depuis le passage précédent (7 jours). À la main : toujours.
+      - name: main a-t-il changé ?
+        id: change
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" != schedule ] || [ -n "$(git log -1 --since='7 days ago' --format=%H)" ]; then
+            echo "oui=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main n'a pas changé depuis 7 jours : rien à rejouer."
+          fi
+      - name: Libérer de la place sur la machine
+        if: steps.change.outputs.oui == '1'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Outils et PostgreSQL 19
+        if: steps.change.outputs.oui == '1'
+        run: .github/scripts/c23-preuves-outils.sh
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.change.outputs.oui == '1'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.change.outputs.oui == '1'
+      - name: Programmes Rust (référence) et caster
+        if: steps.change.outputs.oui == '1'
+        run: |
+          set -eu
+          cargo build --locked -p rtkc-hub --bins
+          cargo build --locked -p rtkc-station -p gnss-vrs
+          cargo build --locked --manifest-path espace-rover/Cargo.toml -p rtkc-rover
+          # Caster C23 de la copie épinglée caster/, construit hors de la copie (target/caster-c23).
+          scripts/caster-c23.sh
+      - name: Programmes C (ASan, UBSan)
+        if: steps.change.outputs.oui == '1'
+        run: |
+          set -eu
+          san='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all'
+          make -C c_port -j"$(nproc)" BUILD=build-station17/e2e-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined \
+            build-station17/e2e-asan/rtkc-station
+          make -C c_port -j"$(nproc)" BUILD=build-rover-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined \
+            build-rover-asan/rtkc-rover
+          make -C c_port -j"$(nproc)" build/gnss-vrs
+      - name: Hub C complet avec le vrai caster (étape 2)
+        if: steps.change.outputs.oui == '1'
+        run: make -C c/rtkc-hub verif-hub-complet RUST="$PWD/target/debug/backoffice"
+      - name: Station C seule, sans hub (étape 3)
+        if: steps.change.outputs.oui == '1'
+        run: make -C c/rtkc-hub verif-station-autonome RUST="$PWD/target/debug/backoffice"
+      - name: Station C et rover C avec le hub C (étape 3)
+        if: steps.change.outputs.oui == '1'
+        run: make -C c/rtkc-hub verif-station-chaine RUST="$PWD/target/debug/backoffice"
+      - name: Chaîne complète des corrections, station virtuelle (étape 4)
+        if: steps.change.outputs.oui == '1'
+        run: make -C c/rtkc-hub verif-chaine-corrections RUST="$PWD/target/debug/backoffice"
+      - name: Relevés en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verif-chaines
+          path: |
+            c/rtkc-hub/build/verif-hub-complet/
+            c/rtkc-hub/build/verif-station-chaine/
+            c/rtkc-hub/build/verif-chaine-corrections/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Banc des scénarios du hub C contre le hub Rust (make banc : chaque scénario joué sur les deux
+  # hubs, réponses, bases, courriels, dialogue SMTP, écritures vers le caster comparés). Ajouté le
+  # 14/12/2026 : 34 écarts dans 16 scénarios étaient sur main depuis la mise à jour de lettre
+  # (10/12/2026) sans que rien ne le signale, aucune CI ne lançant le banc. Il dure (70 min pour 133 scénarios sur
+  # une machine de 4 cœurs) : chaque jour si main a changé depuis la veille, et à la main
+  # (workflow_dispatch), jamais à chaque PR (minutes d'Actions comptées, AGENTS.md § 3).
+  banc:
+    name: Banc du hub C contre le hub Rust (tous les scénarios)
+    if: (github.event_name == 'schedule' && github.event.schedule == '17 3 * * *') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - name: main a-t-il changé ?
+        id: change
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" != schedule ] || [ -n "$(git log -1 --since='1 day ago' --format=%H)" ]; then
+            echo "oui=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main n'a pas changé depuis 1 jour : rien à rejouer."
+          fi
+      - name: Outils et PostgreSQL 19
+        if: steps.change.outputs.oui == '1'
+        run: .github/scripts/c23-preuves-outils.sh
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.change.outputs.oui == '1'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.change.outputs.oui == '1'
+      - name: Hub Rust (référence)
+        if: steps.change.outputs.oui == '1'
+        run: cargo build --locked -p rtkc-hub --bin backoffice --bin hubctl
+      - name: Banc (tous les scénarios)
+        if: steps.change.outputs.oui == '1'
+        run: |
+          set -euo pipefail
+          make -C c/rtkc-hub banc RUST="$PWD/target/debug/backoffice" \
+            SCENARIOS="--json $RUNNER_TEMP/banc.json" | tee "$RUNNER_TEMP/banc.log"
+      - name: Relevés en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: banc
+          path: |
+            ${{ runner.temp }}/banc.json
+            ${{ runner.temp }}/banc.log
+          if-no-files-found: ignore
+          retention-days: 7

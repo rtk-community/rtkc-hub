@@ -1,0 +1,3 @@
+# Identifiants envoyés aux casters amont (mots de passe factices).
+amont.invalid:relais:mdp-essai-relais
+127.0.0.1:local:mdp-essai-local

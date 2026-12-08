@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "node": "hub-site-b",
+  "policy_file": "/etc/rtkc-ha/policy.json",
+  "adapter": {
+    "executable": "/opt/rtkc-ha/administrator-adapter",
+    "sha256": "REPLACE_WITH_VERIFIED_SHA256",
+    "configuration": "/etc/rtkc-ha/deployment.secret.json",
+    "timeout_seconds": 4
+  },
+  "directories": {
+    "controller": "/var/lib/rtkc-ha/controller",
+    "dns": "/var/lib/rtkc-ha/dns",
+    "management": "/var/lib/rtkc-ha/management",
+    "report": "/var/lib/rtkc-ha/report"
+  }
+}

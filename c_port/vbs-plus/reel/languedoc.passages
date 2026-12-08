@@ -1,0 +1,19 @@
+# Passages du réseau « Languedoc » (docs/reel/protocole-2.md). Étiquette, sept bases, rovers (huit au plus).
+# Bases du réseau (8) : AGDE MTP2 HOLA PARD LACA STMR AIGL BANN. Un passage en prend sept.
+# Familles, décidées à la lecture des en-têtes des fichiers, avant tout passage :
+#   gal-… : rovers à deux constellations sur deux fréquences (SET1, AGDS, PALI : RINEX 3) ;
+#   gps-… : rovers dont les fichiers n'ont que le GPS sur deux fréquences (stations partenaires, RINEX 2.11 ;
+#           YSCN porte Galileo mais sur E1 et E5 AltBOC seulement, pas sur les deux fréquences du rover) ;
+#   jk-…  : jackknife, chaque base retirée du réseau et servie comme un rover par les sept autres.
+gal-cote  AGDE,MTP2,HOLA,PARD,LACA,STMR,AIGL  SET1,AGDS,PALI
+gps-est   AGDE,MTP2,HOLA,PARD,STMR,AIGL,BANN  MNTP,YSCN,STBX,SGIL,LESA,GAJN,AVGN,FLRC
+gps-ouest AGDE,MTP2,HOLA,PARD,LACA,AIGL,BANN  PZNA,LEZI,SAFF,SAFQ,NARB,PAYR,TRMO,PERP
+gps-nord  AGDE,MTP2,HOLA,PARD,LACA,AIGL,BANN  MEND
+jk-AGDE   MTP2,HOLA,PARD,LACA,STMR,AIGL,BANN  AGDE
+jk-MTP2   AGDE,HOLA,PARD,LACA,STMR,AIGL,BANN  MTP2
+jk-HOLA   AGDE,MTP2,PARD,LACA,STMR,AIGL,BANN  HOLA
+jk-PARD   AGDE,MTP2,HOLA,LACA,STMR,AIGL,BANN  PARD
+jk-LACA   AGDE,MTP2,HOLA,PARD,STMR,AIGL,BANN  LACA
+jk-STMR   AGDE,MTP2,HOLA,PARD,LACA,AIGL,BANN  STMR
+jk-AIGL   AGDE,MTP2,HOLA,PARD,LACA,STMR,BANN  AIGL
+jk-BANN   AGDE,MTP2,HOLA,PARD,LACA,STMR,AIGL  BANN

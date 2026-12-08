@@ -1,0 +1,12 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.254,15.333],[-61.308,15.317],[-61.357,15.254],[-61.356,15.244],[-61.346,15.212],[-61.284,15.245],[-61.254,15.333]]]},"properties":{"id":"DM-09","nom":"Saint-Patrick","en":"Saint Patrick","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.269,15.51],[-61.317,15.445],[-61.335,15.405],[-61.328,15.346],[-61.308,15.317],[-61.254,15.333],[-61.269,15.51]]]},"properties":{"id":"DM-03","nom":"Saint-David","en":"Saint David","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.449,15.633],[-61.408,15.503],[-61.406,15.494],[-61.317,15.445],[-61.269,15.51],[-61.308,15.579],[-61.385,15.588],[-61.449,15.633]]]},"properties":{"id":"DM-02","nom":"Saint-Andrew","en":"Saint Andrew","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.484,15.53],[-61.408,15.503],[-61.449,15.633],[-61.484,15.53]]]},"properties":{"id":"DM-05","nom":"Saint-John","en":"Saint John","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.455,15.466],[-61.406,15.494],[-61.408,15.503],[-61.484,15.53],[-61.455,15.466]]]},"properties":{"id":"DM-11","nom":"Saint-Peter","en":"Saint Peter","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.416,15.39],[-61.335,15.405],[-61.317,15.445],[-61.406,15.494],[-61.455,15.466],[-61.416,15.39]]]},"properties":{"id":"DM-06","nom":"Saint-Joseph","en":"Saint Joseph","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.394,15.314],[-61.328,15.346],[-61.335,15.405],[-61.416,15.39],[-61.394,15.314]]]},"properties":{"id":"DM-10","nom":"Saint-Paul","en":"Saint Paul","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.373,15.26],[-61.357,15.254],[-61.308,15.317],[-61.328,15.346],[-61.394,15.314],[-61.373,15.26]]]},"properties":{"id":"DM-04","nom":"Saint-George","en":"Saint George","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.373,15.237],[-61.356,15.244],[-61.357,15.254],[-61.373,15.26],[-61.373,15.237]]]},"properties":{"id":"DM-07","nom":"Saint-Luke","en":"Saint Luke","type":"Parish"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-61.346,15.212],[-61.356,15.244],[-61.373,15.237],[-61.346,15.212]]]},"properties":{"id":"DM-08","nom":"Saint-Mark","en":"Saint Mark","type":"Parish"}}
+]}

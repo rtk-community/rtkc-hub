@@ -1,0 +1,8 @@
+actif=oui
+facteur_docker=5
+facteur_sauvegardes=2
+reserve_mo=9000
+seuil_disque_pct=90
+conservation_jours=182
+lignes_max_empreinte=0
+tables_prevues=_sqlx_migrations

@@ -1,0 +1,2415 @@
+{
+  "moteurs": {
+    "gnss_engine_commit": "bdff4e4cc060a8f45a09dc52c4d5b41d0c295081",
+    "gnss_engine_sources_modifiees": null,
+    "mrtklib": "MRTKLIB ver.0.7.17 git f4d5a02",
+    "date_utc": "2026-11-11T05:33:51Z"
+  },
+  "seuils": {
+    "fausse_fixation_plan_m": 0.05,
+    "fausse_fixation_haut_m": 0.1
+  },
+  "reglages": {
+    "session_h": 2.0,
+    "elev": 15.0,
+    "seuil_long_km": 20.0,
+    "modes": [
+      "statique",
+      "cinematique"
+    ],
+    "systemes": [
+      "G",
+      "E",
+      "G,E"
+    ],
+    "jours": [
+      "2026-285",
+      "2026-299"
+    ]
+  },
+  "paires": {
+    "2026-285": [
+      {
+        "nom": "TLSE-TLSG",
+        "base": "TLSE00FRA",
+        "rover": "TLSG00FRA",
+        "classe_km": 1,
+        "km": 1.265543748703152,
+        "denivele_m": 1.565895919688046,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "TLSE-TLMF",
+        "base": "TLSE00FRA",
+        "rover": "TLMF00FRA",
+        "classe_km": 10,
+        "km": 8.685566209478685,
+        "denivele_m": 13.852072346955538,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "MARS-AXPV",
+        "base": "MARS00FRA",
+        "rover": "AXPV00FRA",
+        "classe_km": 30,
+        "km": 23.662672030180726,
+        "denivele_m": 167.56476640235633,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "LROC-CHIZ",
+        "base": "LROC00FRA",
+        "rover": "CHIZ00FRA",
+        "classe_km": 60,
+        "km": 62.76899738408551,
+        "denivele_m": 55.35010577086359,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "BRMF-PUYV",
+        "base": "BRMF00FRA",
+        "rover": "PUYV00FRA",
+        "classe_km": 100,
+        "km": 112.42640257745249,
+        "denivele_m": 453.48645889386535,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "MARS-GRAS",
+        "base": "MARS00FRA",
+        "rover": "GRAS00FRA",
+        "classe_km": 100,
+        "km": 137.29069117329988,
+        "denivele_m": 1257.4988858075812,
+        "calculable": true,
+        "problemes": []
+      }
+    ],
+    "2026-299": [
+      {
+        "nom": "TLSE-TLSG",
+        "base": "TLSE00FRA",
+        "rover": "TLSG00FRA",
+        "classe_km": 1,
+        "km": 1.265543748703152,
+        "denivele_m": 1.565895919688046,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "TLSE-TLMF",
+        "base": "TLSE00FRA",
+        "rover": "TLMF00FRA",
+        "classe_km": 10,
+        "km": 8.685566209478685,
+        "denivele_m": 13.852072346955538,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "MARS-AXPV",
+        "base": "MARS00FRA",
+        "rover": "AXPV00FRA",
+        "classe_km": 30,
+        "km": 23.662672030180726,
+        "denivele_m": 167.56476640235633,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "LROC-CHIZ",
+        "base": "LROC00FRA",
+        "rover": "CHIZ00FRA",
+        "classe_km": 60,
+        "km": 62.76899738408551,
+        "denivele_m": 55.35010577086359,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "BRMF-PUYV",
+        "base": "BRMF00FRA",
+        "rover": "PUYV00FRA",
+        "classe_km": 100,
+        "km": 112.42640257745249,
+        "denivele_m": 453.48645889386535,
+        "calculable": true,
+        "problemes": []
+      },
+      {
+        "nom": "MARS-GRAS",
+        "base": "MARS00FRA",
+        "rover": "GRAS00FRA",
+        "classe_km": 100,
+        "km": 137.29069117329988,
+        "denivele_m": 1257.4988858075812,
+        "calculable": true,
+        "problemes": []
+      }
+    ]
+  },
+  "erreurs": {},
+  "sessions_ecartees": {},
+  "resultats": [
+    {
+      "paire": "TLSE-TLSG",
+      "mode": "statique",
+      "systemes": "G",
+      "km": 1.265543748703152,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 5537,
+        "taux_fixation": 0.9612847222222223,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 90.0,
+        "premiere_fixation_max_s": 270.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0008382376388760274,
+          4.761498068580217e-05,
+          -0.0022049782011798937
+        ],
+        "biais_plan_m": 0.0008395889027459609,
+        "biais_haut_m": -0.0022049782011798937,
+        "dispersion_plan_m": 0.0029395719570302083,
+        "dispersion_haut_m": 0.005025566327228332,
+        "p95_plan_m": 0.006934905689292574,
+        "p95_haut_m": 0.010058026699954092,
+        "max_plan_m": 0.016173842839963037,
+        "max_haut_m": 0.021709721942849602
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5757,
+        "taux_fixation": 0.9994791666666667,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 30.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0023103322678848103,
+          0.0025189654532683774,
+          -0.0019272414505953415
+        ],
+        "biais_plan_m": 0.003418014356726626,
+        "biais_haut_m": -0.0019272414505953415,
+        "dispersion_plan_m": 0.0012780001001267312,
+        "dispersion_haut_m": 0.0017068774047757232,
+        "p95_plan_m": 0.0053570089415541896,
+        "p95_haut_m": 0.006036163769621806,
+        "max_plan_m": 0.011966708010632814,
+        "max_haut_m": 0.02622647195210351
+      }
+    },
+    {
+      "paire": "TLSE-TLSG",
+      "mode": "statique",
+      "systemes": "E",
+      "km": 1.265543748703152,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "E1C/X E5Q/X E6B E7Q/X E8Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 18,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1242,
+        "fixees": 1116,
+        "taux_fixation": 0.19375,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 525.0,
+        "premiere_fixation_max_s": 5490.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0002897181704308766,
+          -0.00048433099474186033,
+          -0.001938346951126805
+        ],
+        "biais_plan_m": 0.0005643696756076237,
+        "biais_haut_m": -0.001938346951126805,
+        "dispersion_plan_m": 0.0028675203576827763,
+        "dispersion_haut_m": 0.006037653555610425,
+        "p95_plan_m": 0.005614002131831961,
+        "p95_haut_m": 0.01876120890197643,
+        "max_plan_m": 0.012059395409683005,
+        "max_haut_m": 0.035873400415336244
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5625,
+        "fixees": 5614,
+        "taux_fixation": 0.9746527777777778,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 420.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.002315152173480117,
+          0.0025903005422677674,
+          -0.002716916544867552
+        ],
+        "biais_plan_m": 0.0034741310403671303,
+        "biais_haut_m": -0.002716916544867552,
+        "dispersion_plan_m": 0.0015009898386267304,
+        "dispersion_haut_m": 0.0017346663000277578,
+        "p95_plan_m": 0.005989294423692557,
+        "p95_haut_m": 0.008368930394553201,
+        "max_plan_m": 0.014871607249676106,
+        "max_haut_m": 0.04251221352445386
+      }
+    },
+    {
+      "paire": "TLSE-TLSG",
+      "mode": "statique",
+      "systemes": "G,E",
+      "km": 1.265543748703152,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q/X",
+        "G1C G2W G5Q/X E1C/X E5Q/X E6B E7Q/X E8Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 5507,
+        "taux_fixation": 0.9560763888888889,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 90.0,
+        "premiere_fixation_max_s": 270.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0008656391790029976,
+          4.271716524325555e-05,
+          -0.001965101139367429
+        ],
+        "biais_plan_m": 0.000866692531657798,
+        "biais_haut_m": -0.001965101139367429,
+        "dispersion_plan_m": 0.0029016677738676546,
+        "dispersion_haut_m": 0.004908767675291936,
+        "p95_plan_m": 0.006934905689292574,
+        "p95_haut_m": 0.009667021587665152,
+        "max_plan_m": 0.016173842839963037,
+        "max_haut_m": 0.021709721942849602
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5760,
+        "taux_fixation": 1.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 0.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0021455758062637483,
+          0.002455233257337954,
+          -0.0022746832427078534
+        ],
+        "biais_plan_m": 0.0032606235428768336,
+        "biais_haut_m": -0.0022746832427078534,
+        "dispersion_plan_m": 0.0010650792196755209,
+        "dispersion_haut_m": 0.001568825280863458,
+        "p95_plan_m": 0.0050796325754558416,
+        "p95_haut_m": 0.006189576702490861,
+        "max_plan_m": 0.011745636737740357,
+        "max_haut_m": 0.013927916936772023
+      }
+    },
+    {
+      "paire": "TLSE-TLMF",
+      "mode": "statique",
+      "systemes": "G",
+      "km": 8.685566209478685,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 4537,
+        "taux_fixation": 0.7876736111111111,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 120.0,
+        "premiere_fixation_max_s": 1170.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0034510587321987477,
+          -0.0010641466265785063,
+          -0.0020968727073546085
+        ],
+        "biais_plan_m": 0.0036114006169274053,
+        "biais_haut_m": -0.0020968727073546085,
+        "dispersion_plan_m": 0.004693805949543326,
+        "dispersion_haut_m": 0.013924453040214876,
+        "p95_plan_m": 0.009973712687506351,
+        "p95_haut_m": 0.02596910373404613,
+        "max_plan_m": 0.015174552598853622,
+        "max_haut_m": 0.03655369896904437
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5680,
+        "taux_fixation": 0.9861111111111112,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 30.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0023925521724008796,
+          -0.0029025190822971492,
+          0.020456241983824782
+        ],
+        "biais_plan_m": 0.003761505406185036,
+        "biais_haut_m": 0.020456241983824782,
+        "dispersion_plan_m": 0.005654053472573945,
+        "dispersion_haut_m": 0.00976400998762261,
+        "p95_plan_m": 0.0124228745794354,
+        "p95_haut_m": 0.03538222479701519,
+        "max_plan_m": 0.04218707723052156,
+        "max_haut_m": 0.04718814754714156
+      }
+    },
+    {
+      "paire": "TLSE-TLMF",
+      "mode": "statique",
+      "systemes": "E",
+      "km": 8.685566209478685,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "E1C/X E5Q/X E6C/B E7Q/X E8Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 18,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1242,
+        "fixees": 988,
+        "taux_fixation": 0.17152777777777778,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 645.0,
+        "premiere_fixation_max_s": 5490.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.004400726642009201,
+          -0.0013961040434376938,
+          -0.010213417625018638
+        ],
+        "biais_plan_m": 0.004616871394980875,
+        "biais_haut_m": -0.010213417625018638,
+        "dispersion_plan_m": 0.003646859644989656,
+        "dispersion_haut_m": 0.008798878657470985,
+        "p95_plan_m": 0.009570610197234734,
+        "p95_haut_m": 0.030582355449331022,
+        "max_plan_m": 0.012095628540835797,
+        "max_haut_m": 0.04409171150862995
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5682,
+        "fixees": 5636,
+        "taux_fixation": 0.9784722222222222,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 420.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0027036744966247852,
+          -0.0028435631955183644,
+          0.013475616230072929
+        ],
+        "biais_plan_m": 0.003923736411968304,
+        "biais_haut_m": 0.013475616230072929,
+        "dispersion_plan_m": 0.00586356750537821,
+        "dispersion_haut_m": 0.009839124672385747,
+        "p95_plan_m": 0.012438797901481767,
+        "p95_haut_m": 0.032129758956250594,
+        "max_plan_m": 0.024656930684737458,
+        "max_haut_m": 0.06001794340012384
+      }
+    },
+    {
+      "paire": "TLSE-TLMF",
+      "mode": "statique",
+      "systemes": "G,E",
+      "km": 8.685566209478685,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q/X",
+        "G1C G2W G5Q/X E1C/X E5Q/X E6C/B E7Q/X E8Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 4408,
+        "taux_fixation": 0.7652777777777777,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 120.0,
+        "premiere_fixation_max_s": 1170.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.003559312147630338,
+          -0.0008235240531536728,
+          -0.0010273086243166151
+        ],
+        "biais_plan_m": 0.0036533402292137454,
+        "biais_haut_m": -0.0010273086243166151,
+        "dispersion_plan_m": 0.004130024652055979,
+        "dispersion_haut_m": 0.013155565834410863,
+        "p95_plan_m": 0.009344471979047234,
+        "p95_haut_m": 0.022683372510150877,
+        "max_plan_m": 0.015174552598853622,
+        "max_haut_m": 0.03655369896904437
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5476,
+        "taux_fixation": 0.9506944444444444,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 0.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0026408705724300413,
+          -0.002845868110365227,
+          0.017480334347835136
+        ],
+        "biais_plan_m": 0.003882417118486977,
+        "biais_haut_m": 0.017480334347835136,
+        "dispersion_plan_m": 0.0050461538635688825,
+        "dispersion_haut_m": 0.00875888901271054,
+        "p95_plan_m": 0.012324999231282559,
+        "p95_haut_m": 0.03209316365281034,
+        "max_plan_m": 0.02066582274967598,
+        "max_haut_m": 0.04124489441527944
+      }
+    },
+    {
+      "paire": "MARS-AXPV",
+      "mode": "statique",
+      "systemes": "G",
+      "km": 23.662672030180726,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 2746,
+        "taux_fixation": 0.47673611111111114,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 165.0,
+        "premiere_fixation_max_s": 3630.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          0.0008873532367680555,
+          -0.00011211663558046824,
+          -0.0028191155190118314
+        ],
+        "biais_plan_m": 0.0008944081321055999,
+        "biais_haut_m": -0.0028191155190118314,
+        "dispersion_plan_m": 0.008505424704580336,
+        "dispersion_haut_m": 0.022816422020613993,
+        "p95_plan_m": 0.016629634194507338,
+        "p95_haut_m": 0.05239315916656514,
+        "max_plan_m": 0.027238260880522145,
+        "max_haut_m": 0.07189325407727803
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 16,
+        "sessions_premiere_fixation_fausse": 2,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 238,
+        "taux_fixation": 0.04131944444444444,
+        "fausses_fixations": 96,
+        "premiere_fixation_mediane_s": 480.0,
+        "premiere_fixation_max_s": 6900.0,
+        "taux_fausses": 0.40336134453781514,
+        "biais_enu_m": [
+          -0.0017357581161833173,
+          -0.008015652174649902,
+          -0.08299007122934594
+        ],
+        "biais_plan_m": 0.008201434997783374,
+        "biais_haut_m": -0.08299007122934594,
+        "dispersion_plan_m": 0.0030324618246473857,
+        "dispersion_haut_m": 0.05466941194847991,
+        "p95_plan_m": 0.01421237285798653,
+        "p95_haut_m": 0.22033683319448463,
+        "max_plan_m": 0.02105734846859987,
+        "max_haut_m": 0.3099257656867792
+      }
+    },
+    {
+      "paire": "MARS-AXPV",
+      "mode": "statique",
+      "systemes": "E",
+      "km": 23.662672030180726,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "E1C E5Q E6C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 19,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1243,
+        "fixees": 540,
+        "taux_fixation": 0.09375,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 270.0,
+        "premiere_fixation_max_s": 5730.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0007511305956382309,
+          0.003159457959854686,
+          -0.02814392491085056
+        ],
+        "biais_plan_m": 0.0032475177862165707,
+        "biais_haut_m": -0.02814392491085056,
+        "dispersion_plan_m": 0.005222545044604481,
+        "dispersion_haut_m": 0.0333699105856502,
+        "p95_plan_m": 0.011315489464787632,
+        "p95_haut_m": 0.06633612329595875,
+        "max_plan_m": 0.036419180228507576,
+        "max_haut_m": 0.08386711206467404
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 22,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5679,
+        "fixees": 16,
+        "taux_fixation": 0.002777777777777778,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 2595.0,
+        "premiere_fixation_max_s": 4320.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          0.002010940271316395,
+          -0.009730238917433019,
+          0.029465413347437637
+        ],
+        "biais_plan_m": 0.009935865848788928,
+        "biais_haut_m": 0.029465413347437637,
+        "dispersion_plan_m": 0.009591515188720205,
+        "dispersion_haut_m": 0.027560010336542137,
+        "p95_plan_m": 0.040424757225148,
+        "p95_haut_m": 0.07685274610841768,
+        "max_plan_m": 0.04146299500709966,
+        "max_haut_m": 0.07686570311494374
+      }
+    },
+    {
+      "paire": "MARS-AXPV",
+      "mode": "statique",
+      "systemes": "G,E",
+      "km": 23.662672030180726,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q",
+        "G1C G2W G5Q E1C E5Q E6C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 1,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 2402,
+        "taux_fixation": 0.4170138888888889,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 150.0,
+        "premiere_fixation_max_s": 3630.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          0.0009367941860141669,
+          -0.000899049954390556,
+          -0.008638402994406345
+        ],
+        "biais_plan_m": 0.0012984121716310296,
+        "biais_haut_m": -0.008638402994406345,
+        "dispersion_plan_m": 0.00841375539229595,
+        "dispersion_haut_m": 0.026524076955111154,
+        "p95_plan_m": 0.016512384228955474,
+        "p95_haut_m": 0.05612779533133433,
+        "max_plan_m": 0.027238260880522145,
+        "max_haut_m": 0.0773940957728283
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 23,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 7,
+        "taux_fixation": 0.0012152777777777778,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 720.0,
+        "premiere_fixation_max_s": 720.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0021244398264432963,
+          -0.013314940108556291,
+          -0.051912729533449414
+        ],
+        "biais_plan_m": 0.013483355467783955,
+        "biais_haut_m": -0.051912729533449414,
+        "dispersion_plan_m": 0.0025700284506082163,
+        "dispersion_haut_m": 0.014749505290781319,
+        "p95_plan_m": 0.01672630203699401,
+        "p95_haut_m": 0.0684282748069267,
+        "max_plan_m": 0.0170093534482571,
+        "max_haut_m": 0.07499536068599677
+      }
+    },
+    {
+      "paire": "LROC-CHIZ",
+      "mode": "statique",
+      "systemes": "G",
+      "km": 62.76899738408551,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2S G5Q",
+        "G1C G2W G5Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 3602,
+        "taux_fixation": 0.6253472222222223,
+        "fausses_fixations": 29,
+        "premiere_fixation_mediane_s": 225.0,
+        "premiere_fixation_max_s": 6360.0,
+        "taux_fausses": 0.008051082731815658,
+        "biais_enu_m": [
+          0.0025343899635815762,
+          -0.0008705972629495368,
+          -0.0029131712810925928
+        ],
+        "biais_plan_m": 0.002679752242607187,
+        "biais_haut_m": -0.0029131712810925928,
+        "dispersion_plan_m": 0.008627712128333801,
+        "dispersion_haut_m": 0.015724582428158176,
+        "p95_plan_m": 0.01513308805874802,
+        "p95_haut_m": 0.040985737387142486,
+        "max_plan_m": 0.03312244949330334,
+        "max_haut_m": 0.11578957130038858
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 3,
+        "sessions_premiere_fixation_fausse": 3,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 1405,
+        "taux_fixation": 0.2439236111111111,
+        "fausses_fixations": 15,
+        "premiere_fixation_mediane_s": 1470.0,
+        "premiere_fixation_max_s": 4590.0,
+        "taux_fausses": 0.010676156583629894,
+        "biais_enu_m": [
+          0.0008158607178199861,
+          -0.003959565453613142,
+          -0.0015364750677445312
+        ],
+        "biais_plan_m": 0.004042745019455022,
+        "biais_haut_m": -0.0015364750677445312,
+        "dispersion_plan_m": 0.0064044453970327365,
+        "dispersion_haut_m": 0.024969690917512066,
+        "p95_plan_m": 0.016184969224335356,
+        "p95_haut_m": 0.06856784798019097,
+        "max_plan_m": 0.04187608487368542,
+        "max_haut_m": 0.2070141953553489
+      }
+    },
+    {
+      "paire": "LROC-CHIZ",
+      "mode": "statique",
+      "systemes": "E",
+      "km": 62.76899738408551,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "E1C E5Q E7Q E8Q",
+        "E1C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 18,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1227,
+        "fixees": 517,
+        "taux_fixation": 0.08975694444444444,
+        "fausses_fixations": 4,
+        "premiere_fixation_mediane_s": 5340.0,
+        "premiere_fixation_max_s": 6330.0,
+        "taux_fausses": 0.007736943907156673,
+        "biais_enu_m": [
+          0.0003539655322555253,
+          0.0004389164412667672,
+          -0.0025646501684843557
+        ],
+        "biais_plan_m": 0.0005638610116324951,
+        "biais_haut_m": -0.0025646501684843557,
+        "dispersion_plan_m": 0.009003041895281077,
+        "dispersion_haut_m": 0.029026057023052144,
+        "p95_plan_m": 0.011820493337100179,
+        "p95_haut_m": 0.05918081466517871,
+        "max_plan_m": 0.024631621726791612,
+        "max_haut_m": 0.11434791835908277
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 22,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 1808,
+        "fixees": 4,
+        "taux_fixation": 0.0006944444444444445,
+        "fausses_fixations": 3,
+        "premiere_fixation_mediane_s": 4365.0,
+        "premiere_fixation_max_s": 6720.0,
+        "taux_fausses": 0.75,
+        "biais_enu_m": [
+          -0.007698461344988632,
+          0.005727173199692251,
+          -0.14820813099141641
+        ],
+        "biais_plan_m": 0.009595145644520324,
+        "biais_haut_m": -0.14820813099141641,
+        "dispersion_plan_m": 0.009985784793357221,
+        "dispersion_haut_m": 0.03513833538337917,
+        "p95_plan_m": 0.019985639460735522,
+        "p95_haut_m": 0.1831828401870083,
+        "max_plan_m": 0.021471500436420436,
+        "max_haut_m": 0.18801465161962821
+      }
+    },
+    {
+      "paire": "LROC-CHIZ",
+      "mode": "statique",
+      "systemes": "G,E",
+      "km": 62.76899738408551,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2S G5Q",
+        "G1C G2S G5Q E1C E5Q E7Q E8Q",
+        "G1C G2S G5Q E1C E7Q E8Q",
+        "G1C G2W G5Q",
+        "G1C G2W G5Q E1C E5Q E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 3289,
+        "taux_fixation": 0.5710069444444444,
+        "fausses_fixations": 29,
+        "premiere_fixation_mediane_s": 225.0,
+        "premiere_fixation_max_s": 6360.0,
+        "taux_fausses": 0.008817269686834904,
+        "biais_enu_m": [
+          0.0021119382018250986,
+          -0.0013397050860856352,
+          -0.002824784379476002
+        ],
+        "biais_plan_m": 0.002501018329803272,
+        "biais_haut_m": -0.002824784379476002,
+        "dispersion_plan_m": 0.00820158692398579,
+        "dispersion_haut_m": 0.015985895429103843,
+        "p95_plan_m": 0.014468032297526936,
+        "p95_haut_m": 0.04177192102639201,
+        "max_plan_m": 0.03312244949330334,
+        "max_haut_m": 0.11578957130038858
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 22,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 18,
+        "taux_fixation": 0.003125,
+        "fausses_fixations": 3,
+        "premiere_fixation_mediane_s": 300.0,
+        "premiere_fixation_max_s": 540.0,
+        "taux_fausses": 0.16666666666666666,
+        "biais_enu_m": [
+          0.0007898188348698961,
+          -0.003398352570718616,
+          -0.040850934436356526
+        ],
+        "biais_plan_m": 0.003488927340433599,
+        "biais_haut_m": -0.040850934436356526,
+        "dispersion_plan_m": 0.008449533160206033,
+        "dispersion_haut_m": 0.027913901625740496,
+        "p95_plan_m": 0.011096464916168971,
+        "p95_haut_m": 0.11443338974920685,
+        "max_plan_m": 0.011349968555777168,
+        "max_haut_m": 0.11576574658354995
+      }
+    },
+    {
+      "paire": "BRMF-PUYV",
+      "mode": "statique",
+      "systemes": "G",
+      "km": 112.42640257745249,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 3,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 3016,
+        "taux_fixation": 0.5236111111111111,
+        "fausses_fixations": 20,
+        "premiere_fixation_mediane_s": 795.0,
+        "premiere_fixation_max_s": 5580.0,
+        "taux_fausses": 0.006631299734748011,
+        "biais_enu_m": [
+          -0.00344705770017173,
+          -0.0018868240531914066,
+          0.0024973817239753804
+        ],
+        "biais_plan_m": 0.003929670698164779,
+        "biais_haut_m": 0.0024973817239753804,
+        "dispersion_plan_m": 0.008924153459398653,
+        "dispersion_haut_m": 0.02273546881205181,
+        "p95_plan_m": 0.016640822167756184,
+        "p95_haut_m": 0.07144134579727324,
+        "max_plan_m": 0.031115333992261195,
+        "max_haut_m": 0.12547181648504036
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 20,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5,
+        "taux_fixation": 0.0008680555555555555,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 4710.0,
+        "premiere_fixation_max_s": 6810.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          0.006822728927586012,
+          -0.0013392678214149793,
+          0.014760013267866731
+        ],
+        "biais_plan_m": 0.006952932353819976,
+        "biais_haut_m": 0.014760013267866731,
+        "dispersion_plan_m": 0.018693465216124652,
+        "dispersion_haut_m": 0.025696158313246193,
+        "p95_plan_m": 0.018772486976892995,
+        "p95_haut_m": 0.04423608941814222,
+        "max_plan_m": 0.01893380045870964,
+        "max_haut_m": 0.04610378673325652
+      }
+    },
+    {
+      "paire": "BRMF-PUYV",
+      "mode": "statique",
+      "systemes": "E",
+      "km": 112.42640257745249,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "E1C E5Q E6C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 19,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 1218,
+        "fixees": 720,
+        "taux_fixation": 0.125,
+        "fausses_fixations": 26,
+        "premiere_fixation_mediane_s": 450.0,
+        "premiere_fixation_max_s": 5400.0,
+        "taux_fausses": 0.03611111111111111,
+        "biais_enu_m": [
+          -0.0065247266145440005,
+          -0.005377821997931659,
+          -0.0010908727533754043
+        ],
+        "biais_plan_m": 0.008455354920757406,
+        "biais_haut_m": -0.0010908727533754043,
+        "dispersion_plan_m": 0.005264658656955698,
+        "dispersion_haut_m": 0.014789767226122113,
+        "p95_plan_m": 0.025994833165587643,
+        "p95_haut_m": 0.08489905974705717,
+        "max_plan_m": 0.02907421274163737,
+        "max_haut_m": 0.10781872218811034
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 23,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5656,
+        "fixees": 3,
+        "taux_fixation": 0.0005208333333333333,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 6810.0,
+        "premiere_fixation_max_s": 6810.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          0.009205292705403588,
+          0.010274270011083109,
+          -0.022811551168512502
+        ],
+        "biais_plan_m": 0.013794855492276758,
+        "biais_haut_m": -0.022811551168512502,
+        "dispersion_plan_m": 0.005601752089441961,
+        "dispersion_haut_m": 0.008544086939800914,
+        "p95_plan_m": 0.0166676148957492,
+        "p95_haut_m": 0.02799816808866684,
+        "max_plan_m": 0.016986810385023917,
+        "max_haut_m": 0.028574458857572878
+      }
+    },
+    {
+      "paire": "BRMF-PUYV",
+      "mode": "statique",
+      "systemes": "G,E",
+      "km": 112.42640257745249,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q",
+        "G1C G2W G5Q E1C E5Q E6C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 2731,
+        "taux_fixation": 0.47413194444444445,
+        "fausses_fixations": 4,
+        "premiere_fixation_mediane_s": 930.0,
+        "premiere_fixation_max_s": 5580.0,
+        "taux_fausses": 0.0014646649578908824,
+        "biais_enu_m": [
+          -0.0028805555405433184,
+          -0.0018959377457889925,
+          0.0017776767020128252
+        ],
+        "biais_plan_m": 0.003448504046403637,
+        "biais_haut_m": 0.0017776767020128252,
+        "dispersion_plan_m": 0.008110296435708028,
+        "dispersion_haut_m": 0.02135076762527724,
+        "p95_plan_m": 0.015165654810279997,
+        "p95_haut_m": 0.0656124572959842,
+        "max_plan_m": 0.030261938115631982,
+        "max_haut_m": 0.10643986704628507
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "MARS-GRAS",
+      "mode": "statique",
+      "systemes": "G",
+      "km": 137.29069117329988,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5X/Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 7,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 946,
+        "taux_fixation": 0.1642361111111111,
+        "fausses_fixations": 4,
+        "premiere_fixation_mediane_s": 2070.0,
+        "premiere_fixation_max_s": 6930.0,
+        "taux_fausses": 0.004228329809725159,
+        "biais_enu_m": [
+          -0.000890615715989983,
+          -0.003685211489558435,
+          -0.018570506339217335
+        ],
+        "biais_plan_m": 0.003791303216090985,
+        "biais_haut_m": -0.018570506339217335,
+        "dispersion_plan_m": 0.011435132881084437,
+        "dispersion_haut_m": 0.024737188072070006,
+        "p95_plan_m": 0.022501295734205125,
+        "p95_haut_m": 0.06672468419653345,
+        "max_plan_m": 0.12599573451247975,
+        "max_haut_m": 0.0820351812231082
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "MARS-GRAS",
+      "mode": "statique",
+      "systemes": "E",
+      "km": 137.29069117329988,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "E1X/C E5X/Q E7X/Q E8X/Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 18,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 1222,
+        "fixees": 556,
+        "taux_fixation": 0.09652777777777778,
+        "fausses_fixations": 2,
+        "premiere_fixation_mediane_s": 2670.0,
+        "premiere_fixation_max_s": 6930.0,
+        "taux_fausses": 0.0035971223021582736,
+        "biais_enu_m": [
+          0.0027447582513284974,
+          -0.002188126386396134,
+          -0.013243000005725866
+        ],
+        "biais_plan_m": 0.0035102129481099685,
+        "biais_haut_m": -0.013243000005725866,
+        "dispersion_plan_m": 0.006473820815224626,
+        "dispersion_haut_m": 0.011008990277879155,
+        "p95_plan_m": 0.016720783583597455,
+        "p95_haut_m": 0.045120294153305304,
+        "max_plan_m": 0.05425346625077429,
+        "max_haut_m": 0.12749832902762073
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 21,
+        "sessions_premiere_fixation_fausse": 2,
+        "epoques_attendues": 5760,
+        "solutions": 5641,
+        "fixees": 5,
+        "taux_fixation": 0.0008680555555555555,
+        "fausses_fixations": 4,
+        "premiere_fixation_mediane_s": 6570.0,
+        "premiere_fixation_max_s": 6660.0,
+        "taux_fausses": 0.8,
+        "biais_enu_m": [
+          0.12999385921520706,
+          0.19583315015980393,
+          0.2886006920306722
+        ],
+        "biais_plan_m": 0.23505111387775934,
+        "biais_haut_m": 0.2886006920306722,
+        "dispersion_plan_m": 0.24248346203915547,
+        "dispersion_haut_m": 0.4483220726380392,
+        "p95_plan_m": 0.4032365983109319,
+        "p95_haut_m": 0.930115093939993,
+        "max_plan_m": 0.4043037964635024,
+        "max_haut_m": 0.9341238403918015
+      }
+    },
+    {
+      "paire": "MARS-GRAS",
+      "mode": "statique",
+      "systemes": "G,E",
+      "km": 137.29069117329988,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5X/Q",
+        "G1C G2W G5X/Q E1X/C E5X/Q E7X/Q E8X/Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 7,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 880,
+        "taux_fixation": 0.1527777777777778,
+        "fausses_fixations": 4,
+        "premiere_fixation_mediane_s": 1680.0,
+        "premiere_fixation_max_s": 6900.0,
+        "taux_fausses": 0.004545454545454545,
+        "biais_enu_m": [
+          -0.002352086932001523,
+          -0.005642012347324988,
+          -0.014243871199430783
+        ],
+        "biais_plan_m": 0.006112660326164048,
+        "biais_haut_m": -0.014243871199430783,
+        "dispersion_plan_m": 0.011515399657093743,
+        "dispersion_haut_m": 0.026658764380567003,
+        "p95_plan_m": 0.02347187604355068,
+        "p95_haut_m": 0.06467667606414408,
+        "max_plan_m": 0.12599573451247975,
+        "max_haut_m": 0.0820351812231082
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "TLSE-TLSG",
+      "mode": "cinematique",
+      "systemes": "G",
+      "km": 1.265543748703152,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 5164,
+        "taux_fixation": 0.8965277777777778,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 105.0,
+        "premiere_fixation_max_s": 300.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0011372205186044732,
+          0.0006927545118177666,
+          -0.002206200011756311
+        ],
+        "biais_plan_m": 0.0013316077957037122,
+        "biais_haut_m": -0.002206200011756311,
+        "dispersion_plan_m": 0.005436251371080781,
+        "dispersion_haut_m": 0.009084752525310102,
+        "p95_plan_m": 0.010212942490449748,
+        "p95_haut_m": 0.018727986124098553,
+        "max_plan_m": 0.02059333235102581,
+        "max_haut_m": 0.0423827599383102
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5560,
+        "taux_fixation": 0.9652777777777778,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 330.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0024164143822607677,
+          0.002530572120430041,
+          -0.0014610940613616536
+        ],
+        "biais_plan_m": 0.003498978954422916,
+        "biais_haut_m": -0.0014610940613616536,
+        "dispersion_plan_m": 0.0031722479064090724,
+        "dispersion_haut_m": 0.004722485842227428,
+        "p95_plan_m": 0.008197118034112997,
+        "p95_haut_m": 0.010473270509252518,
+        "max_plan_m": 0.014871320807715516,
+        "max_haut_m": 0.023740414086252742
+      }
+    },
+    {
+      "paire": "TLSE-TLSG",
+      "mode": "cinematique",
+      "systemes": "E",
+      "km": 1.265543748703152,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "E1C/X E5Q/X E6B E7Q/X E8Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 18,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1242,
+        "fixees": 787,
+        "taux_fixation": 0.13663194444444443,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 570.0,
+        "premiere_fixation_max_s": 5820.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0009300498057141828,
+          0.0005685015518438067,
+          -0.0017183688719806163
+        ],
+        "biais_plan_m": 0.001090039749531092,
+        "biais_haut_m": -0.0017183688719806163,
+        "dispersion_plan_m": 0.004853527919831859,
+        "dispersion_haut_m": 0.008210168246042369,
+        "p95_plan_m": 0.010318918204335767,
+        "p95_haut_m": 0.017389386435895434,
+        "max_plan_m": 0.01596901399641996,
+        "max_haut_m": 0.03330875123202902
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5625,
+        "fixees": 5092,
+        "taux_fixation": 0.8840277777777777,
+        "fausses_fixations": 1,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 1110.0,
+        "taux_fausses": 0.00019638648860958367,
+        "biais_enu_m": [
+          -0.002212404425422464,
+          0.002875533258874046,
+          -0.0022751159818452816
+        ],
+        "biais_plan_m": 0.0036281434459678815,
+        "biais_haut_m": -0.0022751159818452816,
+        "dispersion_plan_m": 0.0032378664859628735,
+        "dispersion_haut_m": 0.004825677302878119,
+        "p95_plan_m": 0.00868122151388557,
+        "p95_haut_m": 0.011642849129340016,
+        "max_plan_m": 0.1676754809241415,
+        "max_haut_m": 1.5834793201151234
+      }
+    },
+    {
+      "paire": "TLSE-TLSG",
+      "mode": "cinematique",
+      "systemes": "G,E",
+      "km": 1.265543748703152,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q/X",
+        "G1C G2W G5Q/X E1C/X E5Q/X E6B E7Q/X E8Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 5226,
+        "taux_fixation": 0.9072916666666667,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 90.0,
+        "premiere_fixation_max_s": 300.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0011299987674753477,
+          0.0005591035614936894,
+          -0.001932689231141576
+        ],
+        "biais_plan_m": 0.001260751366039606,
+        "biais_haut_m": -0.001932689231141576,
+        "dispersion_plan_m": 0.0051717902899718615,
+        "dispersion_haut_m": 0.008576990149269463,
+        "p95_plan_m": 0.01000908167526046,
+        "p95_haut_m": 0.017720194595075116,
+        "max_plan_m": 0.02059333235102581,
+        "max_haut_m": 0.0423827599383102
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5760,
+        "taux_fixation": 1.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 0.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0022610918350100917,
+          0.0026374565916119953,
+          -0.0016771118065503632
+        ],
+        "biais_plan_m": 0.003474005405722171,
+        "biais_haut_m": -0.0016771118065503632,
+        "dispersion_plan_m": 0.0023789930063871263,
+        "dispersion_haut_m": 0.0035649502867296312,
+        "p95_plan_m": 0.0070398686956033565,
+        "p95_haut_m": 0.008460495260143641,
+        "max_plan_m": 0.011400172162455431,
+        "max_haut_m": 0.01878375386080057
+      }
+    },
+    {
+      "paire": "TLSE-TLMF",
+      "mode": "cinematique",
+      "systemes": "G",
+      "km": 8.685566209478685,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 3806,
+        "taux_fixation": 0.6607638888888889,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 120.0,
+        "premiere_fixation_max_s": 2610.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.003861245061319702,
+          -0.001193862422454223,
+          -0.006026291464814891
+        ],
+        "biais_plan_m": 0.004041598805833411,
+        "biais_haut_m": -0.006026291464814891,
+        "dispersion_plan_m": 0.008606907409812587,
+        "dispersion_haut_m": 0.021699235999651987,
+        "p95_plan_m": 0.01744535222509585,
+        "p95_haut_m": 0.04537044673860538,
+        "max_plan_m": 0.034565801984781125,
+        "max_haut_m": 0.07270284075059888
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5513,
+        "taux_fixation": 0.9571180555555555,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 330.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0017411882655984348,
+          -0.0028265603849750246,
+          0.020314797884126684
+        ],
+        "biais_plan_m": 0.0033198162880147216,
+        "biais_haut_m": 0.020314797884126684,
+        "dispersion_plan_m": 0.008138875999549338,
+        "dispersion_haut_m": 0.012284461970921152,
+        "p95_plan_m": 0.01700422971622941,
+        "p95_haut_m": 0.04230344729469609,
+        "max_plan_m": 0.03750604998722861,
+        "max_haut_m": 0.07240492317864952
+      }
+    },
+    {
+      "paire": "TLSE-TLMF",
+      "mode": "cinematique",
+      "systemes": "E",
+      "km": 8.685566209478685,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "E1C/X E5Q/X E6C/B E7Q/X E8Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 18,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1242,
+        "fixees": 492,
+        "taux_fixation": 0.08541666666666667,
+        "fausses_fixations": 2,
+        "premiere_fixation_mediane_s": 1515.0,
+        "premiere_fixation_max_s": 5790.0,
+        "taux_fausses": 0.0040650406504065045,
+        "biais_enu_m": [
+          -0.005730349465210387,
+          -0.001137201587856549,
+          -0.01960556953939119
+        ],
+        "biais_plan_m": 0.005842100002983552,
+        "biais_haut_m": -0.01960556953939119,
+        "dispersion_plan_m": 0.008731931912501933,
+        "dispersion_haut_m": 0.023986464136809018,
+        "p95_plan_m": 0.018147327212727,
+        "p95_haut_m": 0.07007859997757059,
+        "max_plan_m": 0.028462754885920552,
+        "max_haut_m": 0.11205046873563562
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5682,
+        "fixees": 5128,
+        "taux_fixation": 0.8902777777777777,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 1500.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0015107804471966044,
+          -0.0029622789454099266,
+          0.014339082254857815
+        ],
+        "biais_plan_m": 0.003325290079083405,
+        "biais_haut_m": 0.014339082254857815,
+        "dispersion_plan_m": 0.008308586849750348,
+        "dispersion_haut_m": 0.012418514934806744,
+        "p95_plan_m": 0.017111027195774012,
+        "p95_haut_m": 0.03892053099154426,
+        "max_plan_m": 0.034332629457324335,
+        "max_haut_m": 0.06413301098576518
+      }
+    },
+    {
+      "paire": "TLSE-TLMF",
+      "mode": "cinematique",
+      "systemes": "G,E",
+      "km": 8.685566209478685,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "courte",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q/X",
+        "G1C G2W G5Q/X E1C/X E5Q/X E6C/B E7Q/X E8Q/X"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 3792,
+        "taux_fixation": 0.6583333333333333,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 120.0,
+        "premiere_fixation_max_s": 2610.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.003881233453082605,
+          -0.0009854589114599494,
+          -0.0050878809677212065
+        ],
+        "biais_plan_m": 0.0040043853939778756,
+        "biais_haut_m": -0.0050878809677212065,
+        "dispersion_plan_m": 0.008212163891501485,
+        "dispersion_haut_m": 0.020921236419924005,
+        "p95_plan_m": 0.016957535039746917,
+        "p95_haut_m": 0.04433134452566718,
+        "max_plan_m": 0.034565801984781125,
+        "max_haut_m": 0.07270284075059888
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5649,
+        "taux_fixation": 0.9807291666666667,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 0.0,
+        "premiere_fixation_max_s": 0.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.001857138497536126,
+          -0.003046246068448588,
+          0.01741104428229123
+        ],
+        "biais_plan_m": 0.0035677133445064244,
+        "biais_haut_m": 0.01741104428229123,
+        "dispersion_plan_m": 0.007266623618037656,
+        "dispersion_haut_m": 0.011055389005148445,
+        "p95_plan_m": 0.014413337414799516,
+        "p95_haut_m": 0.037462989865943146,
+        "max_plan_m": 0.0325348976719447,
+        "max_haut_m": 0.05718063314636665
+      }
+    },
+    {
+      "paire": "MARS-AXPV",
+      "mode": "cinematique",
+      "systemes": "G",
+      "km": 23.662672030180726,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 2140,
+        "taux_fixation": 0.3715277777777778,
+        "fausses_fixations": 95,
+        "premiere_fixation_mediane_s": 405.0,
+        "premiere_fixation_max_s": 4620.0,
+        "taux_fausses": 0.04439252336448598,
+        "biais_enu_m": [
+          0.0010582605779185504,
+          -0.0006253892673546558,
+          -0.016792073713881597
+        ],
+        "biais_plan_m": 0.0012292384579482116,
+        "biais_haut_m": -0.016792073713881597,
+        "dispersion_plan_m": 0.015010256113356425,
+        "dispersion_haut_m": 0.032787509983332935,
+        "p95_plan_m": 0.024471047683392262,
+        "p95_haut_m": 0.09623678858126049,
+        "max_plan_m": 0.0406148551308137,
+        "max_haut_m": 0.22168094866287463
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 20,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 126,
+        "taux_fixation": 0.021875,
+        "fausses_fixations": 116,
+        "premiere_fixation_mediane_s": 45.0,
+        "premiere_fixation_max_s": 3600.0,
+        "taux_fausses": 0.9206349206349206,
+        "biais_enu_m": [
+          0.004379265283805301,
+          -0.005835463639708421,
+          -0.18122559234477437
+        ],
+        "biais_plan_m": 0.007295930394151343,
+        "biais_haut_m": -0.18122559234477437,
+        "dispersion_plan_m": 0.009614971685940306,
+        "dispersion_haut_m": 0.06672100576204576,
+        "p95_plan_m": 0.018529138565514018,
+        "p95_haut_m": 0.2696449799785616,
+        "max_plan_m": 0.022654910549903262,
+        "max_haut_m": 0.31904169707832747
+      }
+    },
+    {
+      "paire": "MARS-AXPV",
+      "mode": "cinematique",
+      "systemes": "E",
+      "km": 23.662672030180726,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "E1C E5Q E6C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 20,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 1243,
+        "fixees": 337,
+        "taux_fixation": 0.058506944444444445,
+        "fausses_fixations": 39,
+        "premiere_fixation_mediane_s": 1905.0,
+        "premiere_fixation_max_s": 5970.0,
+        "taux_fausses": 0.11572700296735905,
+        "biais_enu_m": [
+          0.0035615857511074873,
+          -0.0005810077039661576,
+          -0.0212875239610874
+        ],
+        "biais_plan_m": 0.0036086649906246367,
+        "biais_haut_m": -0.0212875239610874,
+        "dispersion_plan_m": 0.01810009387400792,
+        "dispersion_haut_m": 0.05843794775668613,
+        "p95_plan_m": 0.02884496846065967,
+        "p95_haut_m": 0.1313740303128172,
+        "max_plan_m": 0.03724604919628652,
+        "max_haut_m": 0.17182441693321296
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5679,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "MARS-AXPV",
+      "mode": "cinematique",
+      "systemes": "G,E",
+      "km": 23.662672030180726,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q",
+        "G1C G2W G5Q E1C E5Q E6C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 2081,
+        "taux_fixation": 0.36128472222222224,
+        "fausses_fixations": 111,
+        "premiere_fixation_mediane_s": 165.0,
+        "premiere_fixation_max_s": 6150.0,
+        "taux_fausses": 0.053339740509370494,
+        "biais_enu_m": [
+          0.0006448494638655578,
+          -0.000769297327981042,
+          -0.017305141781129484
+        ],
+        "biais_plan_m": 0.0010038173189811323,
+        "biais_haut_m": -0.017305141781129484,
+        "dispersion_plan_m": 0.014062073938258965,
+        "dispersion_haut_m": 0.03238857338339221,
+        "p95_plan_m": 0.02411625954962936,
+        "p95_haut_m": 0.1021102659226869,
+        "max_plan_m": 0.0406148551308137,
+        "max_haut_m": 0.22168094866287463
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "LROC-CHIZ",
+      "mode": "cinematique",
+      "systemes": "G",
+      "km": 62.76899738408551,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2S G5Q",
+        "G1C G2W G5Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 3723,
+        "taux_fixation": 0.6463541666666667,
+        "fausses_fixations": 10,
+        "premiere_fixation_mediane_s": 360.0,
+        "premiere_fixation_max_s": 5520.0,
+        "taux_fausses": 0.0026860059092130005,
+        "biais_enu_m": [
+          0.0027628231634662503,
+          -0.0003298617797383042,
+          -0.006102593210176158
+        ],
+        "biais_plan_m": 0.002782445080557347,
+        "biais_haut_m": -0.006102593210176158,
+        "dispersion_plan_m": 0.011551095806386611,
+        "dispersion_haut_m": 0.027483778026489013,
+        "p95_plan_m": 0.021823574992012016,
+        "p95_haut_m": 0.05765371811834814,
+        "max_plan_m": 0.04021562277308715,
+        "max_haut_m": 0.11995597661947878
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 7,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 247,
+        "taux_fixation": 0.042881944444444445,
+        "fausses_fixations": 11,
+        "premiere_fixation_mediane_s": 2250.0,
+        "premiere_fixation_max_s": 6780.0,
+        "taux_fausses": 0.044534412955465584,
+        "biais_enu_m": [
+          -0.003929511935414397,
+          -0.003435485604557361,
+          -0.02592570621942993
+        ],
+        "biais_plan_m": 0.005219542641811163,
+        "biais_haut_m": -0.02592570621942993,
+        "dispersion_plan_m": 0.008766704736694579,
+        "dispersion_haut_m": 0.02932622065029586,
+        "p95_plan_m": 0.018622069518269772,
+        "p95_haut_m": 0.09064551190391655,
+        "max_plan_m": 0.03036700151001748,
+        "max_haut_m": 0.5321865473030958
+      }
+    },
+    {
+      "paire": "LROC-CHIZ",
+      "mode": "cinematique",
+      "systemes": "E",
+      "km": 62.76899738408551,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "E1C E5Q E7Q E8Q",
+        "E1C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 22,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1227,
+        "fixees": 28,
+        "taux_fixation": 0.004861111111111111,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": 3435.0,
+        "premiere_fixation_max_s": 6570.0,
+        "taux_fausses": 0.0,
+        "biais_enu_m": [
+          -0.0017669003365655763,
+          0.00794775519513559,
+          -0.04541187888222949
+        ],
+        "biais_plan_m": 0.008141790309333711,
+        "biais_haut_m": -0.04541187888222949,
+        "dispersion_plan_m": 0.006014695187516799,
+        "dispersion_haut_m": 0.016085303215330082,
+        "p95_plan_m": 0.014064290545535913,
+        "p95_haut_m": 0.06308879041287868,
+        "max_plan_m": 0.014921062554891142,
+        "max_haut_m": 0.06637569367877627
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1808,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "LROC-CHIZ",
+      "mode": "cinematique",
+      "systemes": "G,E",
+      "km": 62.76899738408551,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2S G5Q",
+        "G1C G2S G5Q E1C E5Q E7Q E8Q",
+        "G1C G2S G5Q E1C E7Q E8Q",
+        "G1C G2W G5Q",
+        "G1C G2W G5Q E1C E5Q E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 3408,
+        "taux_fixation": 0.5916666666666667,
+        "fausses_fixations": 10,
+        "premiere_fixation_mediane_s": 240.0,
+        "premiere_fixation_max_s": 5520.0,
+        "taux_fausses": 0.0029342723004694834,
+        "biais_enu_m": [
+          0.0022380494003911115,
+          -0.001010106808578561,
+          -0.005144228427751182
+        ],
+        "biais_plan_m": 0.002455439040849473,
+        "biais_haut_m": -0.005144228427751182,
+        "dispersion_plan_m": 0.011298921280058213,
+        "dispersion_haut_m": 0.027505618367984222,
+        "p95_plan_m": 0.021707786991144548,
+        "p95_haut_m": 0.059824982544132314,
+        "max_plan_m": 0.04021562277308715,
+        "max_haut_m": 0.11995597661947878
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 22,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 5,
+        "taux_fixation": 0.0008680555555555555,
+        "fausses_fixations": 3,
+        "premiere_fixation_mediane_s": 480.0,
+        "premiere_fixation_max_s": 870.0,
+        "taux_fausses": 0.6,
+        "biais_enu_m": [
+          0.003966826090930565,
+          0.00216904707552424,
+          -0.10547223974750879
+        ],
+        "biais_plan_m": 0.004521114293128158,
+        "biais_haut_m": -0.10547223974750879,
+        "dispersion_plan_m": 0.006292377290151502,
+        "dispersion_haut_m": 0.01641981427224432,
+        "p95_plan_m": 0.007875568090526017,
+        "p95_haut_m": 0.1158843515202392,
+        "max_plan_m": 0.007939596828244012,
+        "max_haut_m": 0.1165472527464595
+      }
+    },
+    {
+      "paire": "BRMF-PUYV",
+      "mode": "cinematique",
+      "systemes": "G",
+      "km": 112.42640257745249,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 2743,
+        "taux_fixation": 0.4762152777777778,
+        "fausses_fixations": 99,
+        "premiere_fixation_mediane_s": 1560.0,
+        "premiere_fixation_max_s": 4470.0,
+        "taux_fausses": 0.03609187021509296,
+        "biais_enu_m": [
+          -0.0031731399672414147,
+          -0.0014330364181466757,
+          0.0002495681340828181
+        ],
+        "biais_plan_m": 0.003481725237212078,
+        "biais_haut_m": 0.0002495681340828181,
+        "dispersion_plan_m": 0.013320854022155996,
+        "dispersion_haut_m": 0.0349746398484378,
+        "p95_plan_m": 0.024740685169944106,
+        "p95_haut_m": 0.08118476740601398,
+        "max_plan_m": 0.049735550476218644,
+        "max_haut_m": 0.1852322289128972
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 22,
+        "sessions_premiere_fixation_fausse": 2,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 2,
+        "taux_fixation": 0.00034722222222222224,
+        "fausses_fixations": 2,
+        "premiere_fixation_mediane_s": 5985.0,
+        "premiere_fixation_max_s": 6480.0,
+        "taux_fausses": 1.0,
+        "biais_enu_m": [
+          -0.02461053003418395,
+          -0.2053542249283194,
+          0.02361369489314094
+        ],
+        "biais_plan_m": 0.20682368308410493,
+        "biais_haut_m": 0.02361369489314094,
+        "dispersion_plan_m": 0.29680807930390335,
+        "dispersion_haut_m": 0.2346446108430602,
+        "p95_plan_m": 0.3870933368386744,
+        "p95_haut_m": 0.17951794717845265,
+        "max_plan_m": 0.40695659203392454,
+        "max_haut_m": 0.18187931666776674
+      }
+    },
+    {
+      "paire": "BRMF-PUYV",
+      "mode": "cinematique",
+      "systemes": "E",
+      "km": 112.42640257745249,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "E1C E5Q E6C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 19,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1218,
+        "fixees": 433,
+        "taux_fixation": 0.07517361111111111,
+        "fausses_fixations": 6,
+        "premiere_fixation_mediane_s": 1530.0,
+        "premiere_fixation_max_s": 7170.0,
+        "taux_fausses": 0.013856812933025405,
+        "biais_enu_m": [
+          -0.00693046580954101,
+          -0.006443439332390581,
+          -0.021748718628289233
+        ],
+        "biais_plan_m": 0.009463047435547118,
+        "biais_haut_m": -0.021748718628289233,
+        "dispersion_plan_m": 0.011274360591677291,
+        "dispersion_haut_m": 0.03286699221953157,
+        "p95_plan_m": 0.026631230127757595,
+        "p95_haut_m": 0.08120633877626855,
+        "max_plan_m": 0.0505081886412239,
+        "max_haut_m": 0.1291908574038425
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5656,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "BRMF-PUYV",
+      "mode": "cinematique",
+      "systemes": "G,E",
+      "km": 112.42640257745249,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5Q",
+        "G1C G2W G5Q E1C E5Q E6C E7Q E8Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 0,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 2519,
+        "taux_fixation": 0.43732638888888886,
+        "fausses_fixations": 40,
+        "premiere_fixation_mediane_s": 1560.0,
+        "premiere_fixation_max_s": 4470.0,
+        "taux_fausses": 0.015879317189360857,
+        "biais_enu_m": [
+          -0.0024727153612733735,
+          -0.0011538347221696325,
+          0.0009228799483243025
+        ],
+        "biais_plan_m": 0.0027286729052712756,
+        "biais_haut_m": 0.0009228799483243025,
+        "dispersion_plan_m": 0.012414479453400882,
+        "dispersion_haut_m": 0.03229318015755195,
+        "p95_plan_m": 0.022673160679571785,
+        "p95_haut_m": 0.07078971196732435,
+        "max_plan_m": 0.049735550476218644,
+        "max_haut_m": 0.1342317061820048
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "MARS-GRAS",
+      "mode": "cinematique",
+      "systemes": "G",
+      "km": 137.29069117329988,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5X/Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 13,
+        "sessions_premiere_fixation_fausse": 2,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 457,
+        "taux_fixation": 0.07934027777777777,
+        "fausses_fixations": 14,
+        "premiere_fixation_mediane_s": 3630.0,
+        "premiere_fixation_max_s": 6600.0,
+        "taux_fausses": 0.030634573304157548,
+        "biais_enu_m": [
+          -0.0011146955348781227,
+          -0.001096958972943686,
+          -0.02642816213252676
+        ],
+        "biais_plan_m": 0.00156392618873107,
+        "biais_haut_m": -0.02642816213252676,
+        "dispersion_plan_m": 0.013842514949463975,
+        "dispersion_haut_m": 0.03206566452508411,
+        "p95_plan_m": 0.020188842644406707,
+        "p95_haut_m": 0.08544000590309805,
+        "max_plan_m": 0.030684135896099213,
+        "max_haut_m": 0.16327494741505566
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "MARS-GRAS",
+      "mode": "cinematique",
+      "systemes": "E",
+      "km": 137.29069117329988,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "E1X/C E5X/Q E7X/Q E8X/Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 20,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 1222,
+        "fixees": 414,
+        "taux_fixation": 0.071875,
+        "fausses_fixations": 25,
+        "premiere_fixation_mediane_s": 2010.0,
+        "premiere_fixation_max_s": 5010.0,
+        "taux_fausses": 0.06038647342995169,
+        "biais_enu_m": [
+          0.004731732263570736,
+          -0.0042626650261910265,
+          0.01035889468041935
+        ],
+        "biais_plan_m": 0.006368642189637316,
+        "biais_haut_m": 0.01035889468041935,
+        "dispersion_plan_m": 0.01414185147294247,
+        "dispersion_haut_m": 0.038876611268416364,
+        "p95_plan_m": 0.03333838545667987,
+        "p95_haut_m": 0.105335986138042,
+        "max_plan_m": 0.04614945959592808,
+        "max_haut_m": 0.16740619141710808
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5641,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    },
+    {
+      "paire": "MARS-GRAS",
+      "mode": "cinematique",
+      "systemes": "G,E",
+      "km": 137.29069117329988,
+      "jours": [
+        "2026-285",
+        "2026-299"
+      ],
+      "profil_mrtk": "longue",
+      "signaux_gnss_engine": [
+        "G1C G2W G5X/Q",
+        "G1C G2W G5X/Q E1X/C E5X/Q E7X/Q E8X/Q"
+      ],
+      "gnss_engine": {
+        "sessions": 24,
+        "sessions_sans_fixation": 12,
+        "sessions_premiere_fixation_fausse": 1,
+        "epoques_attendues": 5760,
+        "solutions": 5759,
+        "fixees": 430,
+        "taux_fixation": 0.07465277777777778,
+        "fausses_fixations": 24,
+        "premiere_fixation_mediane_s": 1620.0,
+        "premiere_fixation_max_s": 6930.0,
+        "taux_fausses": 0.05581395348837209,
+        "biais_enu_m": [
+          -0.003922708850557346,
+          -0.0043468668220972015,
+          -0.018807153085586753
+        ],
+        "biais_plan_m": 0.005855159766845851,
+        "biais_haut_m": -0.018807153085586753,
+        "dispersion_plan_m": 0.012455242804888727,
+        "dispersion_haut_m": 0.04504163111034792,
+        "p95_plan_m": 0.020541120771438815,
+        "p95_haut_m": 0.10187101044536333,
+        "max_plan_m": 0.030684135896099213,
+        "max_haut_m": 0.16327494741505566
+      },
+      "mrtklib": {
+        "sessions": 24,
+        "sessions_sans_fixation": 24,
+        "sessions_premiere_fixation_fausse": 0,
+        "epoques_attendues": 5760,
+        "solutions": 5760,
+        "fixees": 0,
+        "taux_fixation": 0.0,
+        "fausses_fixations": 0,
+        "premiere_fixation_mediane_s": null,
+        "premiere_fixation_max_s": null,
+        "taux_fausses": null
+      }
+    }
+  ]
+}

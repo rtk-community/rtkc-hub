@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * Travaux RINEX et PPK des rovers et portail RINEX : outils communs (routes_rover_rinex.c,
+ * routes_rover_ppk.c, routes_rinex_portal.c, routes_rover_events.c).
+ */
+#ifndef MH_RINEX_JOB_H
+#define MH_RINEX_JOB_H
+
+#include <jansson.h>
+
+#include "app.h"
+#include "archive.h"
+#include "compat.h"
+#include "db.h"
+
+/* rover_rinex::sys_of : « GPS », « GLO », « GAL », « BDS », « QZS ». */
+NODISCARD bool mh_rinex_sys_of(const char *name, size_t n, gc_constellation *out);
+/* rover_rinex::job_json (une ligne de rinex_jobs, SELECT *). */
+NODISCARD json_t *mh_rinex_job_json(const PGresult *r);
+/* Idempotency-Key (HeaderValue::to_str, trim, Uuid::parse_str) : forme canonique, ou faux. */
+NODISCARD bool mh_rinex_idem_key(const mh_ctx *c, char key[37]);
+/* reply(status, v, replayed) : réponse des travaux (prend `v`). */
+void mh_rinex_reply(mh_ctx *c, int status, json_t *v, bool replayed);
+
+/* std::fs::create_dir_all : 0, ou -1 (errno). */
+NODISCARD int mh_mkdir_p(const char *path);
+/* std::fs::write : 0, ou -1 et l'erreur écrite comme io::Error. */
+NODISCARD int mh_write_file(const char *path, const void *data, size_t n, char *err, size_t el);
+
+/* Tableau text[] rendu par PostgreSQL (« {a,"b c"} ») : éléments alloués. 0 ou -1. */
+NODISCARD int mh_pg_text_array_parse(const char *s, char ***out, size_t *n);
+void mh_pg_text_array_free(char **v, size_t n);
+
+/* rinex_portal : conformité d'un RINEX d'observations (gnss_engine::rinexqc::check_obs) telle
+ * que le reçu la donne : {version, conform, errors, warnings, findings (10 premiers), sats, slips}.
+ * nullptr (mémoire). */
+NODISCARD json_t *mh_rinex_conformity(const char *obs, size_t n);
+
+/* rover_rinex::produce : RINEX d'une base sur [from, to] depuis l'archive, et reçu (couverture,
+ * trous, éphémérides, coordonnée diffusée, empreintes). 0, ou -1 et le texte de l'erreur du Rust
+ * (anyhow) dans `err`. */
+NODISCARD int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, int64_t from_s, int32_t from_ns,
+			       int64_t to_s, int32_t to_ns, double interval, char *const *systems, size_t nsys,
+			       mh_arch_product *prod, json_t **receipt, char *err, size_t el);
+
+#endif

@@ -1,0 +1,14 @@
+# Réseau réel « Nord » (stations du RGP, IGN, autour de Lille). Nom, rôle.
+# Choisi avant toute mesure (docs/reel/protocole-3.md § 4.1), d'après les en-têtes des fichiers du 26/11/2026 :
+# dix stations qui enregistrent GPS, GLONASS, Galileo et BeiDou à 1 s. Un passage prend sept bases ; les rôles
+# changent d'un passage à l'autre (reel/nord-idf.passages).
+MELH base-ou-rover
+MELS base-ou-rover
+LIL2 base-ou-rover
+MELR base-ou-rover
+BVOI base-ou-rover
+BEUG base-ou-rover
+BUSI base
+AMNS base
+EQH2 base
+ATH2 base

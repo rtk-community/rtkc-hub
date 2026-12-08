@@ -1,0 +1,131 @@
+  0.00 == A : une trame toutes les 0,1 s pendant 3,5 s, un rover qui lit (BASE1)
+  4.61 A reçu : 560 octets [CALME] \xd3\x00\n
+CP\x0e\x15\x1c#*18?\xb4cJ\xd3\x00\n
+CQ-4;BIPW^\\xeeZ\xd3\x00\n
+CRLSZahov}\xcf8\xa3\xd3\x00\n
+CSkry\x80\x87\x8e\x95\x9c\xf0R}\xd3\x00\n
+CT\x8a\x91\x98\x9f\xa6\xad\xb4\xbb`7\xd7\xd3\x00\n
+CU\xa9\xb0\xb7\xbe\xc5\xcc\xd3\xda.C\xee\xd3\x00\n
+CV\xc8\xcf\xd6\xdd\xe4\xeb\xf2\xf9\xe7o&\xd3\x00\n
+CW\xe7\xee\xf5
+  4.91 == B : une trame sans abonné, puis 150 trames rapides à un rover (BASE2)
+  6.64 B reçu : 2400 octets [CALME] \xd3\x00\n
+CP\x0e\x15\x1c#*18?\xb4cJ\xd3\x00\n
+CQ-4;BIPW^\\xeeZ\xd3\x00\n
+CRLSZahov}\xcf8\xa3\xd3\x00\n
+CSkry\x80\x87\x8e\x95\x9c\xf0R}\xd3\x00\n
+CT\x8a\x91\x98\x9f\xa6\xad\xb4\xbb`7\xd7\xd3\x00\n
+CU\xa9\xb0\xb7\xbe\xc5\xcc\xd3\xda.C\xee\xd3\x00\n
+CV\xc8\xcf\xd6\xdd\xe4\xeb\xf2\xf9\xe7o&\xd3\x00\n
+CW\xe7\xee\xf5
+  6.94 == C : 3000 trames à 1 ms, un rover qui lit (BASE3)
+ 11.60 C reçu 48000 octets attendus 48000
+ 11.90 == D : texte seul (sans 0xD3) : relayé tout de suite ?
+ 13.01 D après 'abc' : 3 octets [CALME] abc
+ 13.41 D après une trame : 16 octets [CALME] \xd3\x00\n
+CQ-4;BIPW^\\xeeZ
+ 13.41 == E : trame coupée : la première moitié est-elle relayée seule ?
+ 13.81 E après 8 octets : 0 octets [CALME] 
+ 14.21 E après le reste : 26 octets [CALME] \xd3\x00\x14CRLSZahov}\x84\x8b\x92\x99\xa0\xa7\xae\xb5\xbc\xc3\x9f\xb3T
+ 14.21 == F : 0xD3 suivi de bits réservés non nuls (D3 FC 05 …)
+ 14.61 F : 11 octets [CALME] \xd3\xfc\x05xxxxxxxx
+ 15.01 F puis trame : 16 octets [CALME] \xd3\x00\n
+CSkry\x80\x87\x8e\x95\x9c\xf0R}
+ 15.01 == G : longueur 0 (D3 00 00 + CRC)
+ 15.41 G : 6 octets [CALME] \xd3\x00\x00G\xeaK
+ 15.41 == H : longueur maximale 1023
+ 15.81 H : 1029 octets [CALME] \xd3\x03\xffCT\x8a\x91\x98\x9f\xa6\xad\xb4\xbb\xc2\xc9\xd0\xd7\xde\xe5\xec\xf3\xfa\x01\x08\x0f\x16\x1d$+29@GNU\cjqx\x7f\x86\x8d\x94\x9b\xa2\xa9\xb0\xb7\xbe\xc5\xcc\xd3\xda\xe1\xe8\xef\xf6\xfd\x04\x0b\x12\x19 '.5<CJQX_fmt{\x82\x89\x90\x97\x9e\xa5\xac\xb3\xba\xc1\xc8\xcf\xd6\xdd\xe4\xeb\xf2\xf9\x00\x07\x0e\x15\x1c#*18?FMT[bipw~\x85\x8c\x93\x9a\xa1\xa8
+ 15.81 == I : CRC faux sur une trame entière
+ 16.21 I : 16 octets [CALME] \xd3\x00\n
+CU\xa9\xb0\xb7\xbe\xc5\xcc\xd3\xda.C\xef
+ 16.21 == J : texte 'xyz' puis fin de la source : le texte arrive-t-il ?
+ 16.52 J : 3 octets [EOF] xyz
+ 16.82 == K : 0xD3 au milieu d'un texte, longueur annoncée 5, puis trame
+ 17.92 K : 2 octets [CALME] ab
+ 18.32 K puis trame : 21 octets [CALME] \xd3\x00\x05cd\xd3\x00\n
+CV\xc8\xcf\xd6\xdd\xe4\xeb\xf2\xf9\xe7o&
+ 18.72 K puis trame 2 : 16 octets [CALME] \xd3\x00\n
+CW\xe7\xee\xf5\xfc\x03\n
+\x11\x18\xae}\x93
+
+22:26:21.421 127.0.0.1:51698 1 New connection
+22:26:21.421 127.0.0.1:51698 1 Connection closed (EOF)
+22:26:21.722 127.0.0.1:51708 2 New connection
+22:26:21.722 127.0.0.1:51708 2 livesource BASE1 created RUNNING
+22:26:22.023 127.0.0.1:51714 3 New connection
+22:26:22.023 127.0.0.1:51714 3 subscription done to BASE1
+22:26:22.424 RTCM: 1 packets sent, current one to 1 subscribers for BASE1
+22:26:26.336 127.0.0.1:51714 3 Connection closed (EOF)
+22:26:26.337 127.0.0.1:51708 2 Connection closed (EOF)
+22:26:26.337 127.0.0.1:51708 2 Unregistered livesource BASE1 type DIRECT
+22:26:26.637 127.0.0.1:45374 4 New connection
+22:26:26.638 127.0.0.1:45374 4 livesource BASE2 created RUNNING
+22:26:27.239 127.0.0.1:45390 5 New connection
+22:26:27.239 127.0.0.1:45390 5 subscription done to BASE2
+22:26:27.847 RTCM: 100 packets sent, current one to 1 subscribers for BASE2
+22:26:28.357 127.0.0.1:45390 5 Connection closed (EOF)
+22:26:28.357 127.0.0.1:45374 4 Connection closed (EOF)
+22:26:28.357 127.0.0.1:45374 4 Unregistered livesource BASE2 type DIRECT
+22:26:28.657 127.0.0.1:45398 6 New connection
+22:26:28.658 127.0.0.1:45398 6 livesource BASE3 created RUNNING
+22:26:28.958 127.0.0.1:45414 7 New connection
+22:26:28.959 127.0.0.1:45414 7 subscription done to BASE3
+22:26:29.359 RTCM: 1 packets sent, current one to 1 subscribers for BASE3
+22:26:29.474 RTCM: 100 packets sent, current one to 1 subscribers for BASE3
+22:26:29.586 RTCM: 200 packets sent, current one to 1 subscribers for BASE3
+22:26:29.702 RTCM: 300 packets sent, current one to 1 subscribers for BASE3
+22:26:29.812 RTCM: 400 packets sent, current one to 1 subscribers for BASE3
+22:26:29.928 RTCM: 500 packets sent, current one to 1 subscribers for BASE3
+22:26:30.041 RTCM: 600 packets sent, current one to 1 subscribers for BASE3
+22:26:30.163 RTCM: 700 packets sent, current one to 1 subscribers for BASE3
+22:26:30.275 RTCM: 800 packets sent, current one to 1 subscribers for BASE3
+22:26:30.392 RTCM: 900 packets sent, current one to 1 subscribers for BASE3
+22:26:30.502 RTCM: 1000 packets sent, current one to 1 subscribers for BASE3
+22:26:30.620 RTCM: 1100 packets sent, current one to 1 subscribers for BASE3
+22:26:30.731 RTCM: 1200 packets sent, current one to 1 subscribers for BASE3
+22:26:30.847 RTCM: 1300 packets sent, current one to 1 subscribers for BASE3
+22:26:30.960 RTCM: 1400 packets sent, current one to 1 subscribers for BASE3
+22:26:31.078 RTCM: 1500 packets sent, current one to 1 subscribers for BASE3
+22:26:31.190 RTCM: 1600 packets sent, current one to 1 subscribers for BASE3
+22:26:31.307 RTCM: 1700 packets sent, current one to 1 subscribers for BASE3
+22:26:31.418 RTCM: 1800 packets sent, current one to 1 subscribers for BASE3
+22:26:31.539 RTCM: 1900 packets sent, current one to 1 subscribers for BASE3
+22:26:31.655 RTCM: 2000 packets sent, current one to 1 subscribers for BASE3
+22:26:31.771 RTCM: 2100 packets sent, current one to 1 subscribers for BASE3
+22:26:31.882 RTCM: 2200 packets sent, current one to 1 subscribers for BASE3
+22:26:31.999 RTCM: 2300 packets sent, current one to 1 subscribers for BASE3
+22:26:32.114 RTCM: 2400 packets sent, current one to 1 subscribers for BASE3
+22:26:32.236 RTCM: 2500 packets sent, current one to 1 subscribers for BASE3
+22:26:32.356 RTCM: 2600 packets sent, current one to 1 subscribers for BASE3
+22:26:32.473 RTCM: 2700 packets sent, current one to 1 subscribers for BASE3
+22:26:32.590 RTCM: 2800 packets sent, current one to 1 subscribers for BASE3
+22:26:32.710 RTCM: 2900 packets sent, current one to 1 subscribers for BASE3
+22:26:32.824 RTCM: 3000 packets sent, current one to 1 subscribers for BASE3
+22:26:33.326 127.0.0.1:45414 7 Connection closed (EOF)
+22:26:33.326 127.0.0.1:45398 6 Connection closed (EOF)
+22:26:33.326 127.0.0.1:45398 6 Unregistered livesource BASE3 type DIRECT
+22:26:33.627 127.0.0.1:36132 8 New connection
+22:26:33.627 127.0.0.1:36132 8 livesource BASE1 created RUNNING
+22:26:33.928 127.0.0.1:36140 9 New connection
+22:26:33.928 127.0.0.1:36140 9 subscription done to BASE1
+22:26:34.329 127.0.0.1:36132 8 resending 3 bytes
+22:26:34.329 RTCM: 1 packets sent, current one to 1 subscribers for BASE1
+22:26:35.932 127.0.0.1:36132 8 RTCM: bad checksum!
+22:26:37.536 127.0.0.1:36132 8 RTCM: bad checksum!
+22:26:37.937 127.0.0.1:36132 8 resending 3 bytes
+22:26:38.237 127.0.0.1:36132 8 Connection closed (EOF)
+22:26:38.237 127.0.0.1:36140 9 dropping due to closed source
+22:26:38.237 127.0.0.1:36132 8 Unregistered livesource BASE1 type DIRECT
+22:26:38.537 127.0.0.1:36154 10 New connection
+22:26:38.537 127.0.0.1:36154 10 livesource BASE1 created RUNNING
+22:26:38.838 127.0.0.1:36158 11 New connection
+22:26:38.838 127.0.0.1:36158 11 subscription done to BASE1
+22:26:39.239 127.0.0.1:36154 10 resending 2 bytes
+22:26:39.239 RTCM: 1 packets sent, current one to 1 subscribers for BASE1
+22:26:39.640 127.0.0.1:36154 10 RTCM: bad checksum!
+22:26:39.640 127.0.0.1:36154 10 resending 10 bytes
+22:26:40.442 127.0.0.1:36154 10 Connection closed (EOF)
+22:26:40.442 127.0.0.1:36158 11 dropping due to closed source
+22:26:40.442 127.0.0.1:36154 10 Unregistered livesource BASE1 type DIRECT
+22:26:40.742 Caught SIGTERM signal; exiting.
+22:26:40.742 Stopping caster

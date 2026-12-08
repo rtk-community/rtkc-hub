@@ -1,0 +1,114 @@
+s1 (b'ICY 200 OK\r\n\r\n', 'CALME')
+### v1 : deuxième source sur BASE1
+>>> SOURCE motdepasse-base1 /BASE1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+ERROR - Mount Point Taken or Invalid\r\n
+
+
+### v1 : SOURCE sans barre
+>>> SOURCE motdepasse-base3 BASE3\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+ICY 200 OK\r\n
+\r\n
+
+
+### v1 : SOURCE avec HTTP/1.0 à la fin ?
+>>> SOURCE motdepasse-base3 /BASE3 HTTP/1.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:24:24 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### v2 POST sans Ntrip-Version
+>>> POST /BASE3 HTTP/1.1\r\n
+>>> Authorization: Basic YmFzZTM6bW90ZGVwYXNzZS1iYXNlMw==\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:24:24 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+### v2 POST HTTP/1.0
+>>> POST /SSR1 HTTP/1.0\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> Authorization: Basic c3NyMTptb3RkZXBhc3NlLXNzcjE=\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:24:25 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+### GET NEAR v2 sans GGA
+>>> GET /NEAR HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:24:25 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+### GET NEAR avec Ntrip-GGA
+>>> GET /NEAR HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> Ntrip-GGA: $GPGGA,120000.00,4851.6000000,N,00221.6000000,E,1,12,0.90,100.000,M,47.000,M,,*5E\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:24:26 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+\xd3\x00\x13>\xd0\x00\x02\x09\xc8P\x08\xb8\x00f\xc5\xc9\xfe\x0b \xe8S\xe3\xdb<\x83
+
+  données reçues après Ntrip-GGA : BASE1  16
+  net: {"local": {"ip": "127.0.0.1", "port": 26000}, "ip": "127.0.0.1", "port": 33964, "id": 10, "received_bytes": 142, "sent_bytes": 269, "type": "client", "wildcard": false, "mountpoint": "NEAR", "source_virtual": true, "virtual_mountpoint": "BASE1", "position": {"lat": 48.86000061035156, "lon": 2.3600001335144043}, "distance_km": 1.3312626953125, "gga": {"count": 1, "bad_count": 0, "date": "2026-11-27
+  net client BASE1 + GGA: {"local": {"ip": "127.0.0.1", "port": 26000}, "ip": "127.0.0.1", "port": 33972, "id": 12, "received_bytes": 132, "sent_bytes": 228, "type": "client", "wildcard": false, "mountpoint": "BASE1", "source_virtual": false, "position": {"lat": 48.0, "lon": 2.0}, "gga": {"count": 1, "bad_count": 0, "date": "2026-11-27T21:24:28.571Z", "utc": "120000.00", "quality": 1, "nsats": 12, "hdop": 0.8999999761581421, "alt": 100.0}, "tcp_info": {"rtt": 7, "rttvar": 4, "snd_mss": 32768, "rcv_mss": 536, "last_data_r
+2026-11-27 21:24:22.560 127.0.0.1:37474 2 SOURCE *** /BASE1
+2026-11-27 21:24:22.860 127.0.0.1:33894 3 SOURCE *** /BASE2
+2026-11-27 21:24:23.463 127.0.0.1:33906 4 SOURCE *** /BASE1
+2026-11-27 21:24:23.463 127.0.0.1:33916 5 SOURCE *** BASE3
+2026-11-27 21:24:24.265 127.0.0.1:33934 7 POST /BASE3 HTTP/1.1
+2026-11-27 21:24:25.066 127.0.0.1:33944 8 POST /SSR1 HTTP/1.0
+2026-11-27 21:24:25.867 127.0.0.1:33956 9 GET /NEAR HTTP/1.1
+2026-11-27 21:24:26.668 127.0.0.1:33964 10 GET /NEAR HTTP/1.1
+2026-11-27 21:24:28.170 127.0.0.1:52438 11 GET /adm/api/v1/net HTTP/1.1
+2026-11-27 21:24:28.171 127.0.0.1:33972 12 GET /BASE1 HTTP/1.1
+2026-11-27 21:24:28.872 127.0.0.1:52444 13 GET /adm/api/v1/net HTTP/1.1
+

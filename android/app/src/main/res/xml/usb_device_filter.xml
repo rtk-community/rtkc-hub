@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Récepteurs et adaptateurs pris en charge (identifiants en décimal). -->
+<resources>
+    <usb-device vendor-id="5446" />  <!-- 0x1546 u-blox (F9P en USB natif) -->
+    <usb-device vendor-id="4292" />  <!-- 0x10C4 Silicon Labs CP210x -->
+    <usb-device vendor-id="6790" />  <!-- 0x1A86 WCH CH340, CH343, CH9102 -->
+    <usb-device vendor-id="1027" />  <!-- 0x0403 FTDI -->
+    <usb-device vendor-id="12346" /> <!-- 0x303A Espressif (ESP32-S3) -->
+    <usb-device class="2" />         <!-- tout appareil CDC (classe communication) -->
+</resources>

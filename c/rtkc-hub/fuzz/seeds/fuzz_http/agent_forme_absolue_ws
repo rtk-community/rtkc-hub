@@ -1,0 +1,5 @@
+GET HTTPS://x/api/v1/ws HTTP/1.1
+Host: hub.exemple.fr
+Upgrade: websocket
+Authorization: Bearer ai1.AAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+

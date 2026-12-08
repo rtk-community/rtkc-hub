@@ -1,0 +1,1970 @@
+{
+ "description": "Séries d'une base (api/bases.rs : qc_series, sky, rtk_series, hybrid_series, network_series, positions) et monitoring : Query<f64> (grammaire et messages de f64::from_str, NaN, infinis), regroupement par tranches, droits du propriétaire, octets nuls et UTF-8 invalide dans le chemin.",
+ "routes": [
+  "GET /api/v1/bases/{mp}/qc",
+  "GET /api/v1/bases/{mp}/sky",
+  "GET /api/v1/bases/{mp}/rtk",
+  "GET /api/v1/bases/{mp}/hybrid",
+  "GET /api/v1/bases/{mp}/network",
+  "GET /api/v1/bases/{mp}/positions",
+  "GET /api/v1/monitoring"
+ ],
+ "tables_ignorees": [
+  "sessions"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, qc_enabled, owner_id, health_score) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, true, (SELECT id FROM users WHERE username = 'proprio'), 87),\n ('PARIS2', 'local', 'validation', 'Paris', 'FRA', 48.85, 2.35, false, NULL, NULL),\n ('PROX3', 'proxy', 'active', 'Proxy', 'BEL', 50.8, 4.3, true, NULL, 55),\n ('ARCH4', 'local', 'archived', 'Archivée', 'FRA', 44.0, 3.0, true, NULL, NULL),\n ('QUAR5', 'local', 'quarantine', 'Quarantaine', 'FRA', 43.0, 5.0, true, (SELECT id FROM users WHERE username = 'proprio'), 12);\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, latency_ms_max, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score)\nSELECT 'LYON1', date_trunc('hour', now()) - make_interval(secs => g * 7), 10, 1000 + g, 20 + g % 3, g % 2, 10, 120.5 + g / 3.0, 300.25 + g, '{}', jsonb_build_object('G', 8 + g % 4, 'E', 6), '[\"L1\", \"L2\"]', true, false, true, true, CASE WHEN g % 5 = 0 THEN NULL ELSE 0.001 * g END, 80 + g % 15\n  FROM generate_series(1, 200) g;\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, latency_ms_max, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score)\nSELECT 'LYON1', date_trunc('hour', now()) - make_interval(hours => g * 3), 10, 5000, 50, 0, 10, NULL, NULL, '{}', '{\"G\": 10}', '[\"L1\"]', true, false, false, false, 2.5, 60 + g\n  FROM generate_series(1, 300) g;\nINSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score)\nVALUES ('QUAR5', date_trunc('hour', now()) - interval '20 minutes', 10, 1, 1, 0, 1, '{}', '{}', '[]', false, false, false, false, 33);\nINSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES\n ('LYON1', date_trunc('hour', now()) - interval '3 minutes', 30, '[{\"sys\": \"G\", \"prn\": 5, \"el\": 45.5, \"az\": 120, \"cnr\": {\"1C\": 44.25, \"2W\": 38}, \"slips\": 1}, {\"sys\": \"E\", \"prn\": 11, \"el\": 12, \"az\": 300, \"cnr\": {\"1C\": 40, \"5Q\": 41.5}, \"slips\": 0}, {\"sys\": \"G\", \"prn\": 9, \"el\": null, \"cnr\": {\"2L\": 30}}, {\"sys\": \"R\", \"prn\": 3, \"el\": 89.9, \"cnr\": {}, \"slips\": 2}]', '{\"cadence_s\": 1.0, \"jitter_s\": 0.02, \"pattern\": \"1005,1077,1087\", \"pattern_share\": 0.9, \"types\": {\"1005\": 1, \"1077\": 30, \"1045\": 2}}'),\n ('LYON1', date_trunc('hour', now()) - interval '2 hours', 30, '[{\"sys\": \"G\", \"prn\": 5, \"el\": 40, \"cnr\": {\"1C\": 42}, \"slips\": 3}]', '{\"cadence_s\": 2.0, \"jitter_s\": 0.5}'),\n ('LYON1', date_trunc('hour', now()) - interval '3 days', 30, '[]', '{}'),\n ('PROX3', date_trunc('hour', now()) - interval '5 minutes', 30, '[{\"sys\": \"C\", \"prn\": 20, \"el\": 70, \"cnr\": {\"2I\": 39.75, \"7I\": 36}, \"slips\": 4}, {\"sys\": \"G\", \"prn\": 2, \"el\": 5, \"cnr\": {\"1C\": 31}}]', '{\"cadence_s\": 0.5, \"pattern\": \"1005,1077,1087\", \"types\": {\"1006\": 1, \"1042\": 1}}'),\n ('QUAR5', date_trunc('hour', now()) - interval '6 minutes', 30, '[{\"sys\": \"G\", \"prn\": 1, \"el\": -3, \"cnr\": {\"1C\": 20}, \"slips\": 0}]', '{\"cadence_s\": 10, \"pattern\": \"\", \"types\": []}'),\n ('ARCH4', date_trunc('hour', now()) - interval '4 minutes', 30, '[{\"sys\": \"G\", \"prn\": 1, \"el\": 30, \"cnr\": {\"1C\": 20}}]', '{\"cadence_s\": 5}');\nINSERT INTO base_rtk (mountpoint, at, reference, de, dn, du, sigma_u, n_sat, fixed)\nSELECT 'LYON1', date_trunc('hour', now()) - make_interval(mins => g * 5), CASE WHEN g % 2 = 0 THEN 'PROX3' ELSE 'PARIS2' END, 0.001 * g, -0.002 * g, 0.0005 * g, 0.01, 12 + g % 5, g % 3 <> 0\n  FROM generate_series(1, 400) g;\nINSERT INTO base_hybrid (mountpoint, at, mode, de, dn, du, sigma_h, sigma_u, score, omega_rtk)\nSELECT 'LYON1', date_trunc('hour', now()) - make_interval(mins => g * 11), CASE g % 3 WHEN 0 THEN 'fused' WHEN 1 THEN 'inconsistent' ELSE 'rtk' END, 0.01 * g, NULL, 0.003, 0.02, 0.03, 0.5 + g / 1000.0, 0.7\n  FROM generate_series(1, 300) g;\nINSERT INTO base_network_history (mountpoint, at, verdict, de, dn, du, prior_weight)\nSELECT 'LYON1', date_trunc('hour', now()) - make_interval(hours => g), CASE WHEN g % 4 = 0 THEN 'moved' ELSE 'ok' END, 0.0001 * g, 0.0002 * g * g / 100, -0.00005 * g, 1\n  FROM generate_series(1, 60) g;\nINSERT INTO base_network_history (mountpoint, at, verdict, de, dn, du, prior_weight) VALUES\n ('PARIS2', date_trunc('hour', now()) - interval '1 hour', 'ok', 0.001, 0.002, 0.003, 1), ('PARIS2', date_trunc('hour', now()) - interval '2 hours', 'ok', 0.001, 0.002, 0.003, 1);\nINSERT INTO base_positions (mountpoint, at, source, x, y, z, lat, lon, h)\nSELECT 'LYON1', date_trunc('hour', now()) - make_interval(mins => g), CASE WHEN g % 2 = 0 THEN 'rtcm1005' ELSE 'ppp' END, 4421234.5 + g / 1000.0, 359123.25, 4581234.125, 45.75 + g * 1e-9, 4.83, 200.5\n  FROM generate_series(1, 520) g;"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc",
+   "nom": "QC : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc",
+   "nom": "QC : défaut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=0.1",
+   "nom": "QC : hours=0.1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=1",
+   "nom": "QC : hours=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=6",
+   "nom": "QC : hours=6",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=6.5",
+   "nom": "QC : hours=6.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=7",
+   "nom": "QC : hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=24",
+   "nom": "QC : hours=24",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=48",
+   "nom": "QC : hours=48",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=200",
+   "nom": "QC : hours=200",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=744",
+   "nom": "QC : hours=744",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=1000",
+   "nom": "QC : hours=1000",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=0",
+   "nom": "QC : hours=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=-5",
+   "nom": "QC : hours=-5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=inf",
+   "nom": "QC : hours=inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=-inf",
+   "nom": "QC : hours=-inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=+Infinity",
+   "nom": "QC : hours=+Infinity",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=1e2",
+   "nom": "QC : hours=1e2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=.5",
+   "nom": "QC : hours=.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=5.",
+   "nom": "QC : hours=5.",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=1E-1",
+   "nom": "QC : hours=1E-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=+3",
+   "nom": "QC : hours=+3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=0x10",
+   "nom": "QC : hours=0x10",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=",
+   "nom": "QC : hours=",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=abc",
+   "nom": "QC : hours=abc",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=1e",
+   "nom": "QC : hours=1e",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=NaN",
+   "nom": "QC : hours=NaN",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=nan",
+   "nom": "QC : hours=nan",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=6&hours=7",
+   "nom": "QC : hours=6&hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=6&autre=1",
+   "nom": "QC : hours=6&autre=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc?hours=%2B2",
+   "nom": "QC : hours encodé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/qc",
+   "nom": "QC : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/QUAR5/qc?hours=48",
+   "nom": "QC : propriétaire, sa base en quarantaine",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/qc",
+   "nom": "QC : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/qc",
+   "nom": "QC : propriétaire, base inconnue",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/qc",
+   "nom": "QC : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/qc?hours=2",
+   "nom": "QC : base inconnue",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/qc",
+   "nom": "QC : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/qc",
+   "nom": "QC : octet nul, propriétaire",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/qc",
+   "nom": "QC : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/qc?hours=x",
+   "nom": "QC : UTF-8 invalide et hours illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/L%C3%A9/qc",
+   "nom": "QC : mountpoint Unicode",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky",
+   "nom": "ciel : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky",
+   "nom": "ciel : défaut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=0.1",
+   "nom": "ciel : hours=0.1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=1",
+   "nom": "ciel : hours=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=6",
+   "nom": "ciel : hours=6",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=6.5",
+   "nom": "ciel : hours=6.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=7",
+   "nom": "ciel : hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=24",
+   "nom": "ciel : hours=24",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=48",
+   "nom": "ciel : hours=48",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=200",
+   "nom": "ciel : hours=200",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=744",
+   "nom": "ciel : hours=744",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=1000",
+   "nom": "ciel : hours=1000",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=0",
+   "nom": "ciel : hours=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=-5",
+   "nom": "ciel : hours=-5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=inf",
+   "nom": "ciel : hours=inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=-inf",
+   "nom": "ciel : hours=-inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=+Infinity",
+   "nom": "ciel : hours=+Infinity",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=1e2",
+   "nom": "ciel : hours=1e2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=.5",
+   "nom": "ciel : hours=.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=5.",
+   "nom": "ciel : hours=5.",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=1E-1",
+   "nom": "ciel : hours=1E-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=+3",
+   "nom": "ciel : hours=+3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=0x10",
+   "nom": "ciel : hours=0x10",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=",
+   "nom": "ciel : hours=",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=abc",
+   "nom": "ciel : hours=abc",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=1e",
+   "nom": "ciel : hours=1e",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=NaN",
+   "nom": "ciel : hours=NaN",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=nan",
+   "nom": "ciel : hours=nan",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=6&hours=7",
+   "nom": "ciel : hours=6&hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=6&autre=1",
+   "nom": "ciel : hours=6&autre=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky?hours=%2B2",
+   "nom": "ciel : hours encodé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/sky",
+   "nom": "ciel : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/QUAR5/sky?hours=48",
+   "nom": "ciel : propriétaire, sa base en quarantaine",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/sky",
+   "nom": "ciel : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/sky",
+   "nom": "ciel : propriétaire, base inconnue",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/sky",
+   "nom": "ciel : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/sky?hours=2",
+   "nom": "ciel : base inconnue",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/sky",
+   "nom": "ciel : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/sky",
+   "nom": "ciel : octet nul, propriétaire",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/sky",
+   "nom": "ciel : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/sky?hours=x",
+   "nom": "ciel : UTF-8 invalide et hours illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/L%C3%A9/sky",
+   "nom": "ciel : mountpoint Unicode",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk",
+   "nom": "RTK : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk",
+   "nom": "RTK : défaut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=0.1",
+   "nom": "RTK : hours=0.1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=1",
+   "nom": "RTK : hours=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=6",
+   "nom": "RTK : hours=6",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=6.5",
+   "nom": "RTK : hours=6.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=7",
+   "nom": "RTK : hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=24",
+   "nom": "RTK : hours=24",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=48",
+   "nom": "RTK : hours=48",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=200",
+   "nom": "RTK : hours=200",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=744",
+   "nom": "RTK : hours=744",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=1000",
+   "nom": "RTK : hours=1000",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=0",
+   "nom": "RTK : hours=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=-5",
+   "nom": "RTK : hours=-5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=inf",
+   "nom": "RTK : hours=inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=-inf",
+   "nom": "RTK : hours=-inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=+Infinity",
+   "nom": "RTK : hours=+Infinity",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=1e2",
+   "nom": "RTK : hours=1e2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=.5",
+   "nom": "RTK : hours=.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=5.",
+   "nom": "RTK : hours=5.",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=1E-1",
+   "nom": "RTK : hours=1E-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=+3",
+   "nom": "RTK : hours=+3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=0x10",
+   "nom": "RTK : hours=0x10",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=",
+   "nom": "RTK : hours=",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=abc",
+   "nom": "RTK : hours=abc",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=1e",
+   "nom": "RTK : hours=1e",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=NaN",
+   "nom": "RTK : hours=NaN",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=nan",
+   "nom": "RTK : hours=nan",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=6&hours=7",
+   "nom": "RTK : hours=6&hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=6&autre=1",
+   "nom": "RTK : hours=6&autre=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk?hours=%2B2",
+   "nom": "RTK : hours encodé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/rtk",
+   "nom": "RTK : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/QUAR5/rtk?hours=48",
+   "nom": "RTK : propriétaire, sa base en quarantaine",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/rtk",
+   "nom": "RTK : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/rtk",
+   "nom": "RTK : propriétaire, base inconnue",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/rtk",
+   "nom": "RTK : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/rtk?hours=2",
+   "nom": "RTK : base inconnue",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/rtk",
+   "nom": "RTK : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/rtk",
+   "nom": "RTK : octet nul, propriétaire",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/rtk",
+   "nom": "RTK : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/rtk?hours=x",
+   "nom": "RTK : UTF-8 invalide et hours illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/L%C3%A9/rtk",
+   "nom": "RTK : mountpoint Unicode",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid",
+   "nom": "hybride : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid",
+   "nom": "hybride : défaut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=0.1",
+   "nom": "hybride : hours=0.1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=1",
+   "nom": "hybride : hours=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=6",
+   "nom": "hybride : hours=6",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=6.5",
+   "nom": "hybride : hours=6.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=7",
+   "nom": "hybride : hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=24",
+   "nom": "hybride : hours=24",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=48",
+   "nom": "hybride : hours=48",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=200",
+   "nom": "hybride : hours=200",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=744",
+   "nom": "hybride : hours=744",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=1000",
+   "nom": "hybride : hours=1000",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=0",
+   "nom": "hybride : hours=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=-5",
+   "nom": "hybride : hours=-5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=inf",
+   "nom": "hybride : hours=inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=-inf",
+   "nom": "hybride : hours=-inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=+Infinity",
+   "nom": "hybride : hours=+Infinity",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=1e2",
+   "nom": "hybride : hours=1e2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=.5",
+   "nom": "hybride : hours=.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=5.",
+   "nom": "hybride : hours=5.",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=1E-1",
+   "nom": "hybride : hours=1E-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=+3",
+   "nom": "hybride : hours=+3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=0x10",
+   "nom": "hybride : hours=0x10",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=",
+   "nom": "hybride : hours=",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=abc",
+   "nom": "hybride : hours=abc",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=1e",
+   "nom": "hybride : hours=1e",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=NaN",
+   "nom": "hybride : hours=NaN",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=nan",
+   "nom": "hybride : hours=nan",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=6&hours=7",
+   "nom": "hybride : hours=6&hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=6&autre=1",
+   "nom": "hybride : hours=6&autre=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid?hours=%2B2",
+   "nom": "hybride : hours encodé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/hybrid",
+   "nom": "hybride : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/QUAR5/hybrid?hours=48",
+   "nom": "hybride : propriétaire, sa base en quarantaine",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/hybrid",
+   "nom": "hybride : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/hybrid",
+   "nom": "hybride : propriétaire, base inconnue",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/hybrid",
+   "nom": "hybride : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/hybrid?hours=2",
+   "nom": "hybride : base inconnue",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/hybrid",
+   "nom": "hybride : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/hybrid",
+   "nom": "hybride : octet nul, propriétaire",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/hybrid",
+   "nom": "hybride : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/hybrid?hours=x",
+   "nom": "hybride : UTF-8 invalide et hours illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/L%C3%A9/hybrid",
+   "nom": "hybride : mountpoint Unicode",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network",
+   "nom": "réseau : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network",
+   "nom": "réseau : défaut",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=0.1",
+   "nom": "réseau : hours=0.1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=1",
+   "nom": "réseau : hours=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=6",
+   "nom": "réseau : hours=6",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=6.5",
+   "nom": "réseau : hours=6.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=7",
+   "nom": "réseau : hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=24",
+   "nom": "réseau : hours=24",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=48",
+   "nom": "réseau : hours=48",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=200",
+   "nom": "réseau : hours=200",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=744",
+   "nom": "réseau : hours=744",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=1000",
+   "nom": "réseau : hours=1000",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=0",
+   "nom": "réseau : hours=0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=-5",
+   "nom": "réseau : hours=-5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=inf",
+   "nom": "réseau : hours=inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=-inf",
+   "nom": "réseau : hours=-inf",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=+Infinity",
+   "nom": "réseau : hours=+Infinity",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=1e2",
+   "nom": "réseau : hours=1e2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=.5",
+   "nom": "réseau : hours=.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=5.",
+   "nom": "réseau : hours=5.",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=1E-1",
+   "nom": "réseau : hours=1E-1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=+3",
+   "nom": "réseau : hours=+3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=0x10",
+   "nom": "réseau : hours=0x10",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=",
+   "nom": "réseau : hours=",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=abc",
+   "nom": "réseau : hours=abc",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=1e",
+   "nom": "réseau : hours=1e",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=NaN",
+   "nom": "réseau : hours=NaN",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=nan",
+   "nom": "réseau : hours=nan",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=6&hours=7",
+   "nom": "réseau : hours=6&hours=7",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=6&autre=1",
+   "nom": "réseau : hours=6&autre=1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network?hours=%2B2",
+   "nom": "réseau : hours encodé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/network",
+   "nom": "réseau : propriétaire, sa base",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/QUAR5/network?hours=48",
+   "nom": "réseau : propriétaire, sa base en quarantaine",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/network",
+   "nom": "réseau : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/network",
+   "nom": "réseau : propriétaire, base inconnue",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/network",
+   "nom": "réseau : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/INCONNU/network?hours=2",
+   "nom": "réseau : base inconnue",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/network",
+   "nom": "réseau : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00B/network",
+   "nom": "réseau : octet nul, propriétaire",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/network",
+   "nom": "réseau : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%FF/network?hours=x",
+   "nom": "réseau : UTF-8 invalide et hours illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/L%C3%A9/network",
+   "nom": "réseau : mountpoint Unicode",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/positions",
+   "nom": "positions : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/positions",
+   "nom": "positions (500 au plus)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/LYON1/positions",
+   "nom": "positions : propriétaire",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/positions",
+   "nom": "positions : propriétaire, autre base",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/PARIS2/positions",
+   "nom": "positions : vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/A%00/positions",
+   "nom": "positions : octet nul",
+   "statut": 500,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/%C3/positions",
+   "nom": "positions : UTF-8 invalide",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/monitoring",
+   "nom": "monitoring : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/monitoring",
+   "nom": "monitoring : admin",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/monitoring",
+   "nom": "monitoring : propriétaire",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/monitoring",
+   "nom": "monitoring : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/monitoring?x=1",
+   "nom": "monitoring : requête ignorée",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "sql": "INSERT INTO stream_sky (mountpoint, at, window_s, sats, suite) VALUES ('QUAR5', date_trunc('hour', now()) - interval '1 minute', 30, '[{\"sys\": \"G\", \"el\": 3, \"cnr\": {\"1C\": 20}}, \"texte\", 5]', '{}')"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/QUAR5/sky",
+   "nom": "ciel : satellites illisibles",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/monitoring",
+   "nom": "monitoring : instantané illisible (erreur de PostgreSQL)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

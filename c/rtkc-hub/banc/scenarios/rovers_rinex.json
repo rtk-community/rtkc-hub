@@ -1,0 +1,994 @@
+{
+ "description": "Travaux RINEX des rovers (api/rover_rinex.rs : create, run_job, produce ; archive.rs : hours, read_hour, build) : extracteurs (jeton, portée), clé d'idempotence (absente, illisible, rejeu, conflit), corps (serde_json en deny_unknown_fields), format, dates, période, futur, rétention, pas, systèmes, base (inconnue, mandataire, archivée, fermée), quota, puis cinq travaux exécutés sur une archive RTCM 3 simulée (heure compressée, couverture partielle, base sans archive, décimation, systèmes) : état, reçu, fichiers RINEX comparés (date de création masquée).",
+ "routes": [
+  "POST /api/v1/rover/rinex",
+  "GET /api/v1/rover/rinex/{job}",
+  "GET /api/v1/rover/rinex/{job}/files",
+  "GET /api/v1/rover/rinex/{job}/files/{name}"
+ ],
+ "env": {
+  "HUB_ARCHIVE_DAYS": "30"
+ },
+ "json_masques": [
+  "token",
+  "id",
+  "user",
+  "password",
+  "created_at_utc",
+  "finished_at_utc",
+  "expires_at_utc",
+  "job_id",
+  "sha256",
+  "url"
+ ],
+ "_json_masques": "job_id, id : tirés au hasard ; horodatages : now() de chaque base ; sha256 : empreintes des RINEX, qui portent leur date de création (ligne PGM / RUN BY / DATE, horloge de chaque hub) ; url : contient job_id.",
+ "masques_texte": [
+  [
+   "(?m)^(.{40}).{20}(PGM / RUN BY / DATE *)$",
+   "\\1<date de création>  \\2"
+  ]
+ ],
+ "masques_entetes": [
+  [
+   "filename=\"[A-Za-z0-9]{16}-",
+   "filename=\"<job>-"
+  ]
+ ],
+ "colonnes_masquees": {
+  "rover_devices": {
+   "id": "aleatoire",
+   "token_hash": "prefixe_phc",
+   "ntrip_user_hash": "aleatoire"
+  },
+  "rinex_jobs": {
+   "id": "aleatoire",
+   "device_id": "aleatoire"
+  }
+ },
+ "cles_json_masquees": {
+  "rinex_jobs": {
+   "receipt": [
+    "sha256"
+   ]
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil engin",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "engin"
+   },
+   "capturer": {
+    "rv": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil sansportee",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "sansportee"
+   },
+   "capturer": {
+    "rvs": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/devices",
+   "nom": "appareil quota",
+   "statut": 201,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   },
+   "json": {
+    "name": "quota"
+   },
+   "capturer": {
+    "rvq": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, ref_x, ref_y, ref_z, ref_source, ref_frame, receiver) VALUES ('CT01', 'local', 'active', 'Ct01', 'FRA', '', 45.0, 3.0, 4512474.123, 236494.456, 4487348.789, 'rtcm1005', 'ITRF2020', '{\"antenna\": \"TRM57971.00     NONE\", \"receiver\": \"SEPT POLARX5\"}'), ('VIDE', 'local', 'active', 'Vide', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL), ('NOPE', 'local', 'active', 'Nope', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL), ('PROX', 'proxy', 'active', 'Prox', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL), ('ARCH', 'local', 'archived', 'Arch', 'FRA', '', 45.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL);UPDATE bases SET rinex_allowed = false WHERE mountpoint = 'NOPE';UPDATE station_state SET reference_generation = 3 WHERE mountpoint = 'CT01';INSERT INTO station_metadata (mountpoint, doc) VALUES ('CT01', '{\"receiver\": {\"model\": \"SEPT POLARX5\"}}');UPDATE rover_devices SET scopes = '{session:read}' WHERE name = 'sansportee';INSERT INTO rinex_jobs (id, device_id, idem_key, body_sha256, mountpoint, from_utc, to_utc, interval_s, systems, state) SELECT 'Q' || g, id, ('00000000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'x', 'CT01', now(), now(), 1, '{GPS}', 'failed' FROM rover_devices, generate_series(1, 20) g WHERE name = 'quota'"
+  },
+  {
+   "archive_rtcm": {
+    "base": "CT01",
+    "debut_h": -3,
+    "secondes": 7200,
+    "pas": 1,
+    "gz_apres_s": 3600,
+    "graine": 7,
+    "instants": {
+     "de": 1200,
+     "a": 2400,
+     "de2": 3000,
+     "a2": 4200.5,
+     "avant": -1800,
+     "apres": 600,
+     "loin": 87601,
+     "futur": 14520,
+     "vieux": -3456000,
+     "vieux_a": -3455400,
+     "fin": 7000,
+     "fin2": 7400
+    }
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "sans jeton",
+   "statut": 401,
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "jeton sans portée files:request",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${rvs}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "sans clé d'idempotence",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "clé illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "pas-un-uuid"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "corps illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001",
+    "Content-Type": "application/json"
+   },
+   "corps": "{"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "corps : champ inconnu",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ],
+    "x": 1
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "corps : sans mountpoint",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "corps : interval_s en texte",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": "30",
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "corps : systems null",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": null
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "corps : liste",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": [
+    1,
+    2
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "format rinex2",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ],
+    "format": "rinex2"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "from_utc illisible",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "2026-11-20 10:00",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "to_utc illisible",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "demain",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "to avant from",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${a}",
+    "to_utc": "${de}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "plus de 24 h",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${loin}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "dans le futur",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${futur}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "hors de la rétention",
+   "statut": 410,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${vieux}",
+    "to_utc": "${vieux_a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "pas de 0,5 s",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 0.5,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "pas de 61 s",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 61,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "système inconnu",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "XYZ"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "systèmes vides",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": []
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "montage illisible",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "a/b",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "base inconnue",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "INCONNUE",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "base mandataire",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "PROX",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "base archivée",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "ARCH",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "base fermée au RINEX",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "NOPE",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "quota de 20 par jour",
+   "statut": 429,
+   "entetes": {
+    "Authorization": "Bearer ${rvq}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "pause_s": 20
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "travail 1 (30 s, GPS et GAL)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   },
+   "capturer": {
+    "j1": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "travail 2 (1 s, systèmes par défaut, heure compressée)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000002"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de2}",
+    "to_utc": "${a2}"
+   },
+   "capturer": {
+    "j2": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "travail 3 (partiel : début avant l'archive)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000003"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${avant}",
+    "to_utc": "${apres}",
+    "interval_s": 7.5,
+    "systems": [
+     "GLO",
+     "BDS",
+     "GLO",
+     "QZS"
+    ],
+    "format": "rinex3"
+   },
+   "capturer": {
+    "j3": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "travail 4 (base sans archive : échec)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000004"
+   },
+   "json": {
+    "mountpoint": "VIDE",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   },
+   "capturer": {
+    "j4": "/job_id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "travail 5 (fin de l'archive, 1 s)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": " 11111111-2222-4333-8444-000000000005 "
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${fin}",
+    "to_utc": "${fin2}",
+    "interval_s": 1,
+    "systems": [
+     "GAL"
+    ]
+   },
+   "capturer": {
+    "j5": "/job_id"
+   }
+  },
+  {
+   "attendre_sql": {
+    "sql": "SELECT count(*) FROM rinex_jobs WHERE state IN ('queued', 'running')",
+    "egal": 0,
+    "delai_s": 300
+   }
+  },
+  {
+   "pause_s": 25
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "travail 1 rejoué (fini)",
+   "statut": 202,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 30,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/rover/rinex",
+   "nom": "clé réutilisée, autre corps",
+   "statut": 422,
+   "entetes": {
+    "Authorization": "Bearer ${rv}",
+    "Idempotency-Key": "11111111-2222-4333-8444-000000000001"
+   },
+   "json": {
+    "mountpoint": "CT01",
+    "from_utc": "${de}",
+    "to_utc": "${a}",
+    "interval_s": 60,
+    "systems": [
+     "GPS",
+     "GAL"
+    ]
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j1}",
+   "nom": "état j1",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j1}/files",
+   "nom": "fichiers j1",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j2}",
+   "nom": "état j2",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j2}/files",
+   "nom": "fichiers j2",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j3}",
+   "nom": "état j3",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j3}/files",
+   "nom": "fichiers j3",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j4}",
+   "nom": "état j4",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j4}/files",
+   "nom": "fichiers j4",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j5}",
+   "nom": "état j5",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j5}/files",
+   "nom": "fichiers j5",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j1}/files/obs.rnx",
+   "nom": "obs.rnx de j1",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j1}/files/nav.rnx",
+   "nom": "nav.rnx de j1",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j2}/files/obs.rnx",
+   "nom": "obs.rnx de j2",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j2}/files/nav.rnx",
+   "nom": "nav.rnx de j2",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j3}/files/obs.rnx",
+   "nom": "obs.rnx de j3",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j3}/files/nav.rnx",
+   "nom": "nav.rnx de j3",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j5}/files/obs.rnx",
+   "nom": "obs.rnx de j5",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/rover/rinex/${j5}/files/nav.rnx",
+   "nom": "nav.rnx de j5",
+   "entetes": {
+    "Authorization": "Bearer ${rv}"
+   }
+  }
+ ]
+}

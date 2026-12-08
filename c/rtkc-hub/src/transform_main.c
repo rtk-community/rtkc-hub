@@ -1,0 +1,546 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * mh-transform : relais transformateur du hub C, équivalent de crates/hub/src/bin/gnss_transform.rs.
+ * Lit un point de montage, applique ses règles trame par trame (src/transform.c) et republie le
+ * résultat comme source sous le point de montage cible. Le caster n'est jamais modifié.
+ *
+ * Même déroulement que le Rust :
+ *   - configuration, base (3 connexions, 30 tentatives), journal des erreurs en base
+ *     (émetteur « gnss-transform ») ; attente de la table transform_rules (toutes les 5 s) ;
+ *   - grille du géoïde RTCM_TRANSFO_GEOIDE lue une fois au démarrage ;
+ *   - toutes les 15 s (premier tour tout de suite) : règles actives relues ; un relais dont la
+ *     règle a changé, a disparu ou s'est arrêté est arrêté, un relais manquant est lancé (un fil
+ *     par relais, comme une tâche tokio) ;
+ *   - relais : règles relues comme serde (sinon statut « règles invalides : … » et fin), position
+ *     de référence de la base source (attente de 15 s si elle manque et qu'il en faut une),
+ *     messages de transformation (sinon statut et attente de 60 s), puis client NTRIP de la source
+ *     et source NTRIP de la cible ; à toute erreur : statut « erreur : … », alerte
+ *     « transform:<cible> », reprise après un recul tiré entre la moitié et le double… (gigue de
+ *     streams::jitter, 2 à 60 s, jamais remis à zéro, comme le Rust).
+ *
+ * Réseau par libevent (src/ntrip.c), base par libpq (src/db.c). Un relais arrêté s'interrompt
+ * dans les 200 ms (JoinHandle::abort du Rust).
+ */
+#include <errno.h>
+#include <inttypes.h>
+#include <locale.h>
+#include <openssl/rand.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "comptes.h"
+#include "config.h"
+#include "db.h"
+#include "engine.h"
+#include "journal.h"
+#include "json.h"
+#include "log.h"
+#include "ntrip.h"
+#include "sql_rust.h"
+#include "transform.h"
+
+#include "gnss_codec/gc_frame.h"
+#include "gnss_codec/gc_geo.h"
+
+#include "mh_common.h"
+
+static mh_config cfg;
+static mh_db_pool *pool;
+static ge_grille_reguliere geoid;
+static bool has_geoid;
+static _Atomic bool stop_all;
+static char agent[96];
+
+typedef struct relay {
+	int64_t id;
+	char *source, *target, *password, *rules_text;
+	json_t *rules_v; /* pour comparer les règles comme des serde_json::Value */
+	pthread_t th;
+	_Atomic bool cancel, done;
+	struct relay *next;
+} relay;
+
+static int64_t mono_ms(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* now_unix_ms de gnss-codec */
+static int64_t now_unix_ms(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_REALTIME, &t);
+	return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static bool stopped(const relay *r)
+{
+	return stop_all || (r && r->cancel);
+}
+
+/* Attente interrompue par l'arrêt du relais ; faux si arrêté. */
+static bool pause_ms(const relay *r, int64_t ms)
+{
+	int64_t end = mono_ms() + ms;
+	while (!stopped(r)) {
+		int64_t left = end - mono_ms();
+		if (left <= 0)
+			return true;
+		if (left > 200)
+			left = 200;
+		struct timespec ts = {(time_t)(left / 1000), (long)(left % 1000) * 1000000};
+		nanosleep(&ts, nullptr);
+	}
+	return false;
+}
+
+/* streams::jitter : recul × uniforme[0,5 ; 1,0], jamais moins de 2 s. */
+static int64_t jitter(int64_t backoff_ms)
+{
+	uint64_t u = 0;
+	if (RAND_bytes((unsigned char *)&u, sizeof u) != 1)
+		u = UINT64_MAX;
+	double f = 0.5 + 0.5 * ((double)u / 18446744073709551615.0);
+	int64_t d = (int64_t)((double)backoff_ms * f);
+	return d < 2000 ? 2000 : d;
+}
+
+/* status() : erreurs ignorées (let _ = …). */
+static void status(int64_t id, const char *s)
+{
+	mh_db *db = mh_db_acquire(pool, 10000);
+	if (!db)
+		return;
+	char ids[32];
+	snprintf(ids, sizeof ids, "%" PRId64, id);
+	const char *v[2] = {ids, s};
+	PQclear(mh_q(db, SQL_TRANSFORM_STATUS, 2, v, nullptr));
+	mh_db_release(pool, db);
+}
+
+__attribute__((format(printf, 2, 3))) static void statusf(int64_t id, const char *fmt, ...)
+{
+	char m[2048];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(m, sizeof m, fmt, ap);
+	va_end(ap);
+	status(id, m);
+}
+
+/* streams::endpoint_for : base distante (origin « remote » et hôte connu) ou caster du hub ;
+ * toujours en connexion interne. 0, ou -1 et « erreur interne » (ApiError d'une erreur sqlx). */
+typedef struct {
+	char host[256], user[256], password[256];
+	uint16_t port;
+	bool auth;
+} endpoint;
+
+static int endpoint_for(const char *mp, endpoint *e, char *err, size_t el)
+{
+	*e = (endpoint){0};
+	mh_db *db = mh_db_acquire(pool, 10000);
+	if (!db) {
+		snprintf(err, el, "erreur interne");
+		return -1;
+	}
+	const char *v[1] = {mp};
+	PGresult *r = mh_q(db, SQL_STREAMS_ENDPOINT, 1, v, nullptr);
+	int rc = 0;
+	if (!mh_db_ok(r)) {
+		snprintf(err, el, "erreur interne");
+		rc = -1;
+	} else if (PQntuples(r) == 1 && !strcmp(PQgetvalue(r, 0, 0), "remote") && !PQgetisnull(r, 0, 1)) {
+		snprintf(e->host, sizeof e->host, "%s", PQgetvalue(r, 0, 1));
+		/* remote_port.unwrap_or(2101) as u16 */
+		e->port = PQgetisnull(r, 0, 2) ? 2101 : (uint16_t)strtol(PQgetvalue(r, 0, 2), nullptr, 10);
+		if (!PQgetisnull(r, 0, 4)) {
+			e->auth = true;
+			snprintf(e->user, sizeof e->user, "%s", PQgetisnull(r, 0, 3) ? "" : PQgetvalue(r, 0, 3));
+			snprintf(e->password, sizeof e->password, "%s", PQgetvalue(r, 0, 4));
+		}
+	} else {
+		snprintf(e->host, sizeof e->host, "%s", cfg.caster_host);
+		e->port = cfg.caster_port;
+	}
+	PQclear(r);
+	mh_db_release(pool, db);
+	return rc;
+}
+
+/* run() : rend toujours une erreur (le Rust ne sort de sa boucle que sur erreur). */
+static void run(relay *rl, mh_transformer *t, char *err, size_t el)
+{
+	endpoint se;
+	mh_ntrip *in = nullptr, *out = nullptr;
+	gc_framer fr;
+	gc_framer_init(&fr);
+	mh_buf ob;
+	mh_buf_init(&ob, 0);
+	uint8_t *buf = malloc(16 * 1024);
+	if (!buf) {
+		snprintf(err, el, "mémoire");
+		goto done;
+	}
+	if (endpoint_for(rl->source, &se, err, el) != 0)
+		goto done;
+	mh_ntrip_ep src = {.host = se.host, .port = se.port, .user = se.auth ? se.user : nullptr,
+			   .password = se.auth ? se.password : nullptr, .agent = agent, .cancel = &rl->cancel};
+	in = mh_ntrip_connect(&src, rl->source, err, el);
+	mh_wipe(se.password, sizeof se.password);
+	if (!in)
+		goto done;
+	mh_ntrip_ep dst = {.host = cfg.caster_host, .port = cfg.caster_port, .user = "hub", .password = rl->password,
+			   .agent = agent, .cancel = &rl->cancel};
+	out = mh_ntrip_source_connect(&dst, rl->target, err, el);
+	if (!out)
+		goto done;
+	status(rl->id, "actif");
+	{
+		char key[600];
+		snprintf(key, sizeof key, "transform:%s", rl->target);
+		mh_db *db = mh_db_acquire(pool, 10000);
+		if (db) {
+			if (mh_alert_resolve(db, key)) {
+				/* alerte close */
+			}
+			mh_db_release(pool, db);
+		}
+	}
+	int64_t last_status = now_unix_ms();
+	int64_t silent = cfg.silent_after_s < 10 ? 10 : cfg.silent_after_s;
+	for (;;) {
+		size_t n = 0;
+		int r = mh_ntrip_read(in, buf, 16 * 1024, mono_ms() + silent * 1000, &n, err, el);
+		if (stopped(rl)) {
+			snprintf(err, el, "annulé");
+			goto done;
+		}
+		if (r == 2) {
+			snprintf(err, el, "source muette");
+			goto done;
+		}
+		if (r < 0)
+			goto done;
+		if (r == 0) {
+			snprintf(err, el, "fin du flux source");
+			goto done;
+		}
+		if (gc_framer_push(&fr, buf, n) != GC_OK) {
+			snprintf(err, el, "mémoire");
+			goto done;
+		}
+		int64_t now = now_unix_ms();
+		mh_buf_reset(&ob);
+		gc_frame f;
+		while (gc_framer_next_frame(&fr, &f) == GC_OK)
+			(void)mh_transformer_apply(t, f.raw, f.len, now, &ob);
+		char te[512];
+		if (mh_transformer_frames(t, now, &ob, te, sizeof te) != 0)
+			/* Paramètres hors des champs RTCM : signalé, le flux continue sans eux. */
+			mh_warn("relais %s : transformation RTCM : %s", rl->target, te);
+		if (mh_buf_failed(&ob)) {
+			snprintf(err, el, "mémoire");
+			goto done;
+		}
+		if (ob.len && mh_ntrip_source_send(out, (const uint8_t *)ob.data, ob.len, err, el) != 0)
+			goto done;
+		if (now - last_status > 60000) {
+			last_status = now;
+			statusf(rl->id,
+				"actif — %" PRIu64 " trames relayées, %" PRIu64 " filtrées, %" PRIu64 " réécrites, %" PRIu64
+				" jeux de transformation",
+				t->passed, t->dropped, t->rewritten, t->transfo_sent);
+		}
+	}
+done:
+	mh_ntrip_close(in);
+	mh_ntrip_close(out);
+	gc_framer_free(&fr);
+	mh_buf_free(&ob);
+	free(buf);
+}
+
+/* relay() du Rust. */
+static void *relay_main(void *arg)
+{
+	relay *rl = arg;
+	mh_rules rules;
+	mh_buf perr;
+	mh_buf_init(&perr, 0);
+	if (mh_rules_parse(rl->rules_text, strlen(rl->rules_text), &rules, &perr) != 0) {
+		if (!stopped(rl))
+			statusf(rl->id, "règles invalides : %.*s", (int)perr.len, perr.data ? perr.data : "");
+		mh_buf_free(&perr);
+		rl->done = true;
+		return nullptr;
+	}
+	mh_buf_free(&perr);
+	char key[600];
+	snprintf(key, sizeof key, "transform:%s", rl->target);
+	int64_t backoff = 2000;
+	while (!stopped(rl)) {
+		bool has_row = false, has_ref = false;
+		double ref[3] = {0};
+		char frame_txt[64] = "";
+		bool frame_null = true;
+		mh_db *db = mh_db_acquire(pool, 10000);
+		if (db) {
+			const char *v[1] = {rl->source};
+			PGresult *r = mh_q(db, SQL_TRANSFORM_REFERENCE, 1, v, nullptr);
+			/* .ok().flatten() : une erreur de lecture vaut « pas de ligne » */
+			if (mh_db_ok(r) && PQntuples(r) > 0) {
+				has_row = true;
+				has_ref = !PQgetisnull(r, 0, 0) && !PQgetisnull(r, 0, 1) && !PQgetisnull(r, 0, 2);
+				for (int k = 0; k < 3 && has_ref; k++)
+					ref[k] = strtod(PQgetvalue(r, 0, k), nullptr);
+				if (!PQgetisnull(r, 0, 3)) {
+					snprintf(frame_txt, sizeof frame_txt, "%s", PQgetvalue(r, 0, 3));
+					frame_null = false;
+				}
+			}
+			PQclear(r);
+			mh_db_release(pool, db);
+		}
+		bool needs_reference = rules.from_reference || rules.has_ct;
+		if (needs_reference && !has_ref) {
+			status(rl->id, "en attente : la base source n'a pas encore de position de référence");
+			if (!pause_ms(rl, 15000))
+				break;
+			continue;
+		}
+		mh_transformer t;
+		if (mh_transformer_init(&t, &rules, has_ref ? ref : nullptr) != 0) {
+			if (!pause_ms(rl, 15000))
+				break;
+			continue;
+		}
+		if (has_ref) {
+			gc_llh llh = gc_ecef_to_llh((gc_ecef){ref[0], ref[1], ref[2]});
+			/* Repère des coordonnées déclarées de la base (NULL : repère du réseau). */
+			const char *fname = mh_ppp_frame_of(has_row && !frame_null ? frame_txt : nullptr);
+			ge_ref_frame rf = GE_FRAME_ETRF2000;
+			if (ge_ref_frame_parse(fname, strlen(fname), &rf) != GC_OK)
+				rf = GE_FRAME_ETRF2000;
+			mh_transfo_base b = {.frame = rf, .lat = llh.lat, .lon = llh.lon, .geoid = has_geoid ? &geoid : nullptr};
+			char e[1024];
+			if (mh_transformer_with_transformation(&t, &b, e, sizeof e) != 0) {
+				statusf(rl->id, "transformation RTCM impossible : %s", e);
+				mh_transformer_free(&t);
+				if (!pause_ms(rl, 60000))
+					break;
+				continue;
+			}
+			double ecart;
+			if (mh_transformer_ecart(&t, &ecart))
+				mh_info("relais %s : grille du 1023, écart crête à crête de −N %.3f m (%s)", rl->target, ecart,
+					ecart > 0.02 ? "à vérifier" : "ok");
+		}
+		char err[2048] = "";
+		run(rl, &t, err, sizeof err);
+		mh_transformer_free(&t);
+		if (stopped(rl))
+			break;
+		mh_warn("relais %s : %s", rl->target, err);
+		statusf(rl->id, "erreur : %s", err);
+		db = mh_db_acquire(pool, 10000);
+		if (db) {
+			char msg[2200];
+			snprintf(msg, sizeof msg, "relais interrompu : %s", err);
+			if (mh_alert_raise_mp(db, key, "warning", "relais", rl->target, msg)) {
+				/* alerte nouvelle */
+			}
+			mh_db_release(pool, db);
+		}
+		if (!pause_ms(rl, jitter(backoff)))
+			break;
+		backoff = backoff * 2 > 60000 ? 60000 : backoff * 2;
+	}
+	mh_rules_free(&rules);
+	rl->done = true;
+	return nullptr;
+}
+
+static void relay_free(relay *r)
+{
+	if (r->password)
+		mh_wipe(r->password, strlen(r->password));
+	free(r->source);
+	free(r->target);
+	free(r->password);
+	free(r->rules_text);
+	json_decref(r->rules_v);
+	free(r);
+}
+
+static void relay_stop(relay *r)
+{
+	r->cancel = true;
+	pthread_join(r->th, nullptr);
+	relay_free(r);
+}
+
+static void on_signal(int s)
+{
+	(void)s;
+	stop_all = true;
+}
+
+/* geoid_grid() */
+static void load_geoid(void)
+{
+	const char *path = getenv("RTCM_TRANSFO_GEOIDE");
+	if (!path)
+		return;
+	ge_string e = {0};
+	if (ge_grille_charger(path, &geoid, &e) == GC_OK) {
+		has_geoid = true;
+		mh_info("grille du géoïde %s chargée", path);
+	} else {
+		mh_warn("grille du géoïde %s illisible : %.*s", path, (int)e.len, e.s ? e.s : "");
+	}
+	ge_string_free(&e);
+}
+
+static bool same_rule(const relay *r, const PGresult *res, int i)
+{
+	if (strcmp(r->source, PQgetvalue(res, i, 1)) || strcmp(r->target, PQgetvalue(res, i, 2)) ||
+	    strcmp(r->password, PQgetvalue(res, i, 4)))
+		return false;
+	const char *t = PQgetvalue(res, i, 3);
+	json_t *v = mh_json_parse_serde(t, strlen(t));
+	bool eq = v && r->rules_v && json_equal(v, r->rules_v);
+	json_decref(v);
+	return eq;
+}
+
+static relay *relay_new(const PGresult *res, int i)
+{
+	relay *r = calloc(1, sizeof *r);
+	if (!r)
+		return nullptr;
+	r->id = strtoll(PQgetvalue(res, i, 0), nullptr, 10);
+	r->source = strdup(PQgetvalue(res, i, 1));
+	r->target = strdup(PQgetvalue(res, i, 2));
+	r->rules_text = strdup(PQgetvalue(res, i, 3));
+	r->password = strdup(PQgetvalue(res, i, 4));
+	if (!r->source || !r->target || !r->rules_text || !r->password) {
+		relay_free(r);
+		return nullptr;
+	}
+	r->rules_v = mh_json_parse_serde(r->rules_text, strlen(r->rules_text));
+	return r;
+}
+
+int main(void)
+{
+	if (!setlocale(LC_CTYPE, "C.UTF-8"))
+		setlocale(LC_CTYPE, "");
+	/* Le Rust ignore SIGPIPE : une écriture vers un caster qui a fermé rend EPIPE. */
+	signal(SIGPIPE, SIG_IGN);
+	signal(SIGTERM, on_signal);
+	signal(SIGINT, on_signal);
+	mh_log_init();
+	char err[512] = "";
+	if (mh_config_from_env(&cfg, err, sizeof err) != 0) {
+		fprintf(stderr, "Error: %s\n", err);
+		return 1;
+	}
+	snprintf(agent, sizeof agent, "NTRIP RtkcHub-internal/%s", MH_VERSION);
+	pool = mh_db_pool_open(cfg.database_url, 3);
+	if (!pool) {
+		fprintf(stderr, "Error: base de données injoignable après 30 tentatives\n");
+		mh_config_free(&cfg);
+		return 1;
+	}
+	mh_journal_set_reporter("gnss-transform");
+	if (mh_journal_start(cfg.database_url) != 0)
+		mh_warn("journal des avertissements en base non lancé");
+	/* Attente de la table (migrations faites par le back-office). */
+	for (;;) {
+		mh_db *db = mh_db_acquire(pool, 10000);
+		bool ok = false;
+		if (db) {
+			PGresult *r = mh_q(db, SQL_TRANSFORM_READY, 0, nullptr, nullptr);
+			ok = mh_db_ok(r);
+			PQclear(r);
+			mh_db_release(pool, db);
+		}
+		if (ok || !pause_ms(nullptr, 5000))
+			break;
+	}
+	load_geoid();
+	relay *tasks = nullptr;
+	int64_t next = mono_ms();
+	while (!stop_all) {
+		if (!pause_ms(nullptr, next - mono_ms()))
+			break;
+		next += 15000;
+		mh_db *db = mh_db_acquire(pool, 10000);
+		PGresult *res = db ? mh_q(db, SQL_TRANSFORM_RULES, 0, nullptr, nullptr) : nullptr;
+		if (db)
+			mh_db_release(pool, db);
+		if (!mh_db_ok(res)) {
+			mh_warn("lecture des règles : %s",
+				res && PQresultErrorField(res, PG_DIAG_MESSAGE_PRIMARY)
+					? PQresultErrorField(res, PG_DIAG_MESSAGE_PRIMARY)
+					: "base injoignable");
+			PQclear(res);
+			continue;
+		}
+		int nw = PQntuples(res);
+		/* tasks.retain : garder un relais dont la règle est la même et qui tourne encore */
+		relay **pp = &tasks;
+		while (*pp) {
+			relay *r = *pp;
+			bool keep = false;
+			for (int i = 0; i < nw && !keep; i++)
+				if (strtoll(PQgetvalue(res, i, 0), nullptr, 10) == r->id)
+					keep = same_rule(r, res, i) && !r->done;
+			if (keep) {
+				pp = &r->next;
+			} else {
+				*pp = r->next;
+				relay_stop(r);
+			}
+		}
+		for (int i = 0; i < nw; i++) {
+			int64_t id = strtoll(PQgetvalue(res, i, 0), nullptr, 10);
+			bool have = false;
+			for (relay *r = tasks; r && !have; r = r->next)
+				have = r->id == id;
+			if (have)
+				continue;
+			relay *r = relay_new(res, i);
+			if (!r)
+				continue;
+			mh_info("relais %s → %s", r->source, r->target);
+			if (pthread_create(&r->th, nullptr, relay_main, r) != 0) {
+				relay_free(r);
+				continue;
+			}
+			r->next = tasks;
+			tasks = r;
+		}
+		PQclear(res);
+	}
+	while (tasks) {
+		relay *r = tasks;
+		tasks = r->next;
+		relay_stop(r);
+	}
+	if (has_geoid)
+		ge_grille_free(&geoid);
+	mh_journal_stop();
+	mh_db_pool_close(pool);
+	mh_config_free(&cfg);
+	return 0;
+}

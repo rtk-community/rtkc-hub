@@ -1,0 +1,1207 @@
+{
+ "description": "Relais transformés (api/ops.rs : list_transforms, create_transform, update_transform, delete_transform ; transform::Rules lu comme serde : deny_unknown_fields, [f64; 3], BTreeSet<u16>, BTreeMap<u16, u32>, Rules::validate) : droits, liste, suppression (sourcetable et source.auth réécrites, rechargement du caster), rechargement refusé.",
+ "routes": [
+  "GET /api/v1/transforms",
+  "POST /api/v1/transforms",
+  "PATCH /api/v1/transforms/{id}",
+  "DELETE /api/v1/transforms/{id}"
+ ],
+ "colonnes_masquees": {
+  "transform_rules": {
+   "target_password": "aleatoire"
+  }
+ },
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon) VALUES ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83);\nINSERT INTO transform_rules (name, source_mount, target_mount, rules, enabled, target_password, status, status_at, created_at) VALUES\n ('Lyon sans GLONASS', 'LYON1', 'LYON1_T', '{\"drop_types\": [1087], \"keep_types\": [], \"min_interval_s\": {\"1033\": 30}, \"position_from_reference\": false, \"rewrite_position\": null}', true, 'secret-cible-1', 'ok', date_trunc('hour', now()), date_trunc('hour', now())),\n ('Arrêté', 'LYON1', 'LYON1_U', '{}', false, 'secret-cible-2', NULL, NULL, date_trunc('hour', now()) - interval '1 day')"
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/transforms",
+   "nom": "relais : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/transforms",
+   "nom": "relais : propriétaire",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/transforms",
+   "nom": "relais : lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/transforms",
+   "nom": "relais",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "t0": "/0/id",
+    "t1": "/1/id"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/transforms/${t0}",
+   "nom": "supprimer : lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/transforms/abc",
+   "nom": "supprimer : illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/transforms/abc",
+   "nom": "supprimer : lecteur, illisible",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/transforms/0",
+   "nom": "supprimer : inconnu",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/transforms/${t0}",
+   "nom": "supprimer : opérateur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/transforms/${t0}",
+   "nom": "supprimer : déjà supprimé",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "caster_fichiers": {
+    "reload.post": "pas du JSON"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/transforms/${t1}",
+   "nom": "supprimer : rechargement refusé (réponse 200)",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "caster_fichiers": {
+    "reload.post": null
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/transforms",
+   "nom": "relais : liste vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/transforms/1",
+   "nom": "supprimer : sans jeton",
+   "statut": 401
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : sans rules",
+   "statut": 400,
+   "json": {
+    "name": "a",
+    "source_mount": "LYON1",
+    "target_mount": "X"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : champ inconnu dans rules",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "inconnu": 1
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : champ inconnu dans coordinate_transformation",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "x": 1
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : rewrite_position 2 éléments",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "rewrite_position": [
+      1,
+      2
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : rewrite_position 4 éléments",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "rewrite_position": [
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : rewrite_position texte",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "rewrite_position": "a"
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : rewrite_position élément texte",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "rewrite_position": [
+      1,
+      "a",
+      3
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : keep_types hors u16",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "keep_types": [
+      70000
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : keep_types négatif",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "keep_types": [
+      -1
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : keep_types réel",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "keep_types": [
+      1.5
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : keep_types pas une liste",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "keep_types": 5
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : min_interval_s clé non numérique",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "min_interval_s": {
+      "abc": 1
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : min_interval_s clé hors u16",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "min_interval_s": {
+      "70000": 1
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : min_interval_s clé avec blanc",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "min_interval_s": {
+      "1033 ": 1
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : min_interval_s valeur négative",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "min_interval_s": {
+      "1033": -1
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : min_interval_s valeur réelle",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "min_interval_s": {
+      "1033": 1.5
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : min_interval_s pas un objet",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "min_interval_s": [
+      1
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : position_from_reference null",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "position_from_reference": null
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : interval_s hors u32",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "interval_s": 5000000000
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : system_id hors u8",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "system_id": 256
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : height_indicator négatif",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "height_indicator": -1
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : projection nombre",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "projection": 5
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : rules en liste courte (défauts)",
+   "statut": 200,
+   "json": {
+    "name": "a",
+    "source_mount": "LYON1",
+    "target_mount": "X",
+    "rules": [
+     null,
+     false
+    ]
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json_masques": [
+    "id"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : exclusifs rewrite/référence",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "rewrite_position": [
+      4400000,
+      360000,
+      4580000
+     ],
+     "position_from_reference": true
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : position non terrestre",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "rewrite_position": [
+      1,
+      2,
+      3
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : keep et drop",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "keep_types": [
+      1005
+     ],
+     "drop_types": [
+      1006
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : interval_s 4",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "interval_s": 4
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : projection inconnue",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "projection": "cc51"
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : rotation inconnue",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "rotation_convention": "autre"
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : grille trop large",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "grid_extent_deg": 0.6
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : height_indicator 3",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "coordinate_transformation": {
+      "height_indicator": 3
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : type 1023 filtré",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "drop_types": [
+      1023
+     ],
+     "coordinate_transformation": {}
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : type 1021 hors keep",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {
+     "keep_types": [
+      1005
+     ],
+     "coordinate_transformation": {}
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : mountpoints égaux",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1",
+    "rules": {}
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : mountpoint invalide",
+   "statut": 400,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "A B",
+    "rules": {}
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : cible déjà une base",
+   "statut": 409,
+   "json": {
+    "name": "Relais",
+    "source_mount": "X1",
+    "target_mount": "LYON1",
+    "rules": {}
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : lecteur",
+   "statut": 403,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {}
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : lecteur, corps illisible",
+   "statut": 400,
+   "json": {
+    "name": 1
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : nom avec octet nul",
+   "statut": 500,
+   "json": {
+    "name": "a\u0000",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {}
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : minimal",
+   "statut": 200,
+   "json": {
+    "name": "Relais",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_V",
+    "rules": {}
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "capturer": {
+    "n1": "/id"
+   },
+   "json_masques": [
+    "id"
+   ],
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : complet",
+   "statut": 200,
+   "json": {
+    "name": "Complet « é »",
+    "source_mount": "LYON1",
+    "target_mount": "LYON1_W",
+    "enabled": false,
+    "rules": {
+     "rewrite_position": [
+      4421234.5,
+      359123,
+      4581234.125
+     ],
+     "keep_types": [
+      1230,
+      1005,
+      1005,
+      1021,
+      1023,
+      1026,
+      1077
+     ],
+     "min_interval_s": {
+      "1033": 5,
+      "1230": 10,
+      "7": 0
+     },
+     "coordinate_transformation": {
+      "interval_s": 600,
+      "projection": "CC-46",
+      "ngf_heights": true,
+      "rotation_convention": "position_vector",
+      "system_id": 255,
+      "grid_extent_deg": 0.02,
+      "height_indicator": 2,
+      "geoid_sign_reversed": true
+     }
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "n2": "/id"
+   },
+   "json_masques": [
+    "id"
+   ],
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/transforms",
+   "nom": "créer : forme liste",
+   "statut": 200,
+   "json": [
+    "Liste",
+    "LYON1",
+    "LYON1_X",
+    [
+     null,
+     true,
+     [],
+     [
+      1004
+     ],
+     {}
+    ],
+    null
+   ],
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id"
+   ],
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/${n1}",
+   "nom": "modifier : règles invalides",
+   "statut": 400,
+   "json": {
+    "rules": {
+     "keep_types": [
+      1
+     ],
+     "drop_types": [
+      2
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/${n1}",
+   "nom": "modifier : champ inconnu",
+   "statut": 400,
+   "json": {
+    "rules": {
+     "z": 1
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/${n1}",
+   "nom": "modifier : lecteur",
+   "statut": 403,
+   "json": {
+    "enabled": false
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/abc",
+   "nom": "modifier : identifiant illisible",
+   "statut": 400,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/${n1}",
+   "nom": "modifier : tout",
+   "statut": 200,
+   "json": {
+    "name": "Nouveau",
+    "enabled": false,
+    "rules": {
+     "drop_types": [
+      1087,
+      1077
+     ]
+    }
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/${n1}",
+   "nom": "modifier : rules null",
+   "statut": 200,
+   "json": {
+    "rules": null,
+    "enabled": true
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/999999",
+   "nom": "modifier : inconnu (ok sans effet)",
+   "statut": 200,
+   "json": {
+    "name": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/${n1}",
+   "nom": "modifier : nom avec octet nul",
+   "statut": 500,
+   "json": {
+    "name": "a\u0000"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "sql": "UPDATE transform_rules SET target_password = 'cible-' || target_mount"
+  },
+  {
+   "methode": "PATCH",
+   "chemin": "/api/v1/transforms/${n1}",
+   "nom": "modifier : rien (fichiers réécrits)",
+   "statut": 200,
+   "json": {},
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "attente_caster_s": 0.3
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/transforms",
+   "nom": "relais après création",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json_masques": [
+    "id",
+    "created_at"
+   ]
+  }
+ ]
+}

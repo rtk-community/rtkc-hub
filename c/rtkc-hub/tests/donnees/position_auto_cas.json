@@ -1,0 +1,2542 @@
+{
+ "_lisez_moi": "Batterie du moteur de correction automatique de la position de référence (c/rtkc-hub/src/position_auto.c). Attendus écrits par le moteur Rust, retiré après la preuve de parité au bit près (commit 3948dc24), puis figés. Format et générateur : c/rtkc-hub/tools/position_auto_cas.py. Segments : âges en heures avant maintenant (de : le plus ancien, exclu ; a : le plus récent, inclus), niveaux en millimètres est, nord, haut. Après une modification : tools/position_auto_cas.py --ecrire.",
+ "maintenant_h": 495000,
+ "cas": [
+  {
+   "nom": "stable_sans_ecart",
+   "dit": "Base immobile, 14 jours de mesures : position vérifiée.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 1
+   },
+   "attendu": {
+    "action": "rien",
+    "cause": "aucune",
+    "motif": "verifiee",
+    "palier_j": 14,
+    "n_points": 24,
+    "resume": "Position vérifiée par le hub : écart de 1 mm en plan, +0 mm en hauteur."
+   },
+   "empreinte": "525622bf4d4bfe0d"
+  },
+  {
+   "nom": "bruit_seul",
+   "dit": "Bruit ordinaire un peu fort (5 mm en plan, 10 mm en hauteur) autour de zéro : vérifiée.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     5,
+     5,
+     10
+    ],
+    "graine": 2
+   },
+   "attendu": {
+    "action": "rien",
+    "cause": "aucune",
+    "motif": "verifiee",
+    "resume": "Position vérifiée par le hub : écart de 2 mm en plan, +3 mm en hauteur."
+   },
+   "empreinte": "afee0d7808dbc726"
+  },
+  {
+   "nom": "ecart_sous_le_seuil",
+   "dit": "Écart constant de 1,5 cm en plan et 2 cm en hauteur : sous les seuils, vérifiée.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       15,
+       0,
+       20
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 3
+   },
+   "attendu": {
+    "action": "rien",
+    "cause": "aucune",
+    "motif": "verifiee",
+    "resume": "Position vérifiée par le hub : écart de 13 mm en plan, +19 mm en hauteur."
+   },
+   "empreinte": "550befe222bbaa9e"
+  },
+  {
+   "nom": "valeur_aberrante_isolee",
+   "dit": "Deux points aberrants (80 cm) dans une série immobile : ignorés.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 4,
+    "aberrants": [
+     {
+      "age": 5,
+      "mm": [
+       800,
+       0,
+       0
+      ]
+     },
+     {
+      "age": 40,
+      "mm": [
+       0,
+       -800,
+       300
+      ]
+     }
+    ]
+   },
+   "attendu": {
+    "action": "rien",
+    "cause": "aucune",
+    "motif": "verifiee",
+    "resume": "Position vérifiée par le hub : écart de 1 mm en plan, +1 mm en hauteur."
+   },
+   "empreinte": "8ed0e26aff1f313a"
+  },
+  {
+   "nom": "aberrant_dans_les_3_dernieres_heures",
+   "dit": "Un point aberrant il y a une heure : pas un changement récent.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 5,
+    "aberrants": [
+     {
+      "age": 1,
+      "mm": [
+       500,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "attendu": {
+    "action": "rien",
+    "cause": "aucune",
+    "motif": "verifiee",
+    "resume": "Position vérifiée par le hub : écart de 1 mm en plan, -1 mm en hauteur."
+   },
+   "empreinte": "4d50265d6d01116f"
+  },
+  {
+   "nom": "aller_retour_de_20h",
+   "dit": "L'antenne s'écarte de 5 cm pendant 20 heures puis revient (retour en arrière avant toute correction) : rien n'est corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 40,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 40,
+      "a": 20,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 20,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 6
+   },
+   "attendu": {
+    "action": "rien",
+    "cause": "aucune",
+    "motif": "verifiee",
+    "resume": "Position vérifiée par le hub : écart de 2 mm en plan, +1 mm en hauteur."
+   },
+   "empreinte": "38ec545d6971220e"
+  },
+  {
+   "nom": "neige_3_jours_puis_retour",
+   "dit": "Hauteur apparente de +2,5 cm pendant 3 jours (neige, givre), sous le seuil, puis retour : rien.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 110,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 110,
+      "a": 38,
+      "mm": [
+       0,
+       0,
+       25
+      ]
+     },
+     {
+      "de": 38,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 7
+   },
+   "attendu": {
+    "action": "rien",
+    "cause": "aucune",
+    "motif": "verifiee",
+    "resume": "Position vérifiée par le hub : écart de 2 mm en plan, +0 mm en hauteur."
+   },
+   "empreinte": "7bf85d209b125923"
+  },
+  {
+   "nom": "seuil_releve_par_reglage",
+   "dit": "Saut de 5 cm, mais le seuil de correction en plan est réglé à 8 cm : vérifiée.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 8
+   },
+   "reglages": {
+    "seuil_plan_m": 0.08
+   },
+   "attendu": {
+    "action": "rien",
+    "cause": "aucune",
+    "motif": "verifiee",
+    "resume": "Position vérifiée par le hub : écart de 48 mm en plan, +1 mm en hauteur."
+   },
+   "empreinte": "54dd6b957c58bc3e"
+  },
+  {
+   "nom": "aucune_mesure",
+   "dit": "Aucune mesure : on observe.",
+   "reseau": null,
+   "attendu": {
+    "action": "observer",
+    "cause": "aucune",
+    "motif": "donnees_insuffisantes",
+    "n_points": 0,
+    "resume": "En cours d'observation : aucune mesure sur les dernières 24 heures."
+   },
+   "empreinte": "af64724c8602eb6e"
+  },
+  {
+   "nom": "mesures_seulement_anciennes",
+   "dit": "Des mesures, mais aucune depuis 30 heures.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 9
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "aucune",
+    "motif": "donnees_insuffisantes",
+    "n_points": 0,
+    "resume": "En cours d'observation : aucune mesure sur les dernières 24 heures."
+   },
+   "empreinte": "89ea0ca4056e8e88"
+  },
+  {
+   "nom": "dix_points_sur_24h",
+   "dit": "Écart de 5 cm, mais 10 points seulement sur 24 heures.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 10,
+    "trous": [
+     [
+      20,
+      6
+     ]
+    ]
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "aucune",
+    "motif": "donnees_insuffisantes",
+    "n_points": 10,
+    "resume": "En cours d'observation : trou de 14 heures dans les mesures des dernières 24 heures."
+   },
+   "empreinte": "ca639b776a145e9f"
+  },
+  {
+   "nom": "trou_de_10h_apres_un_saut",
+   "dit": "Saut de 5 cm il y a 60 heures, mais un trou de 10 heures dans les dernières 24 heures : pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 60,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 60,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 11,
+    "trous": [
+     [
+      12,
+      2
+     ]
+    ]
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "donnees_insuffisantes",
+    "n_points": 14,
+    "resume": "En cours d'observation : trou de 10 heures dans les mesures des dernières 24 heures."
+   },
+   "empreinte": "0e32c3406c5afd55"
+  },
+  {
+   "nom": "bruit_fort",
+   "dit": "Mesures très dispersées (2 cm par axe) : on ne conclut pas.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     20,
+     20,
+     40
+    ],
+    "graine": 12
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "aucune",
+    "motif": "mesure_bruitee",
+    "resume": "En cours d'observation : mesures trop dispersées (3,4 cm en plan, 5,8 cm en hauteur)."
+   },
+   "empreinte": "d255a14ab763d4d8"
+  },
+  {
+   "nom": "bruit_fort_avec_ecart",
+   "dit": "Écart de 5 cm mais mesures très dispersées : pas de correction, et la cause ne peut pas être établie.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     20,
+     20,
+     40
+    ],
+    "graine": 13
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "indeterminee",
+    "motif": "mesure_bruitee",
+    "resume": "En cours d'observation : mesures trop dispersées (3,2 cm en plan, 3,4 cm en hauteur)."
+   },
+   "empreinte": "aecb79b442559a2e"
+  },
+  {
+   "nom": "saut_il_y_a_6h",
+   "dit": "Saut de 5 cm il y a 6 heures : changement récent, on observe tout de suite.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 6,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 6,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 14
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "indeterminee",
+    "motif": "changement_recent",
+    "resume": "En cours d'observation : la position vient de changer. Le hub attend des mesures stables."
+   },
+   "empreinte": "fc33cbfa0fcadd18"
+  },
+  {
+   "nom": "saut_il_y_a_15h",
+   "dit": "Saut de 5 cm il y a 15 heures : pas encore 24 heures stables.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 15,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 15,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 15
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "pas_encore_stable",
+    "resume": "En cours d'observation : écart de 4,6 cm en plan, +0,4 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 4,6 cm en plan, +0,1 cm en hauteur). Le hub attend 24 heures de mesures stables."
+   },
+   "empreinte": "ab6f7db10857d1b5"
+  },
+  {
+   "nom": "saut_5cm_stable_30h",
+   "dit": "Saut de 5 cm vers l'est, stable depuis 30 heures : corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 16
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "palier_j": 1,
+    "resume": "Correction décidée : 5,1 cm en plan, -0,4 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,1 cm en plan, -0,5 cm en hauteur)."
+   },
+   "empreinte": "b8a83c818b58e41e"
+  },
+  {
+   "nom": "saut_vertical_4cm",
+   "dit": "Saut de 4 cm en hauteur, stable depuis 30 heures : corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       40
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 17
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     0,
+     0,
+     40
+    ],
+    "tolerance_mm": 10,
+    "resume": "Correction décidée : 0,1 cm en plan, +3,8 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 0,1 cm en plan, +3,5 cm en hauteur)."
+   },
+   "empreinte": "c0b3c6deb700fcf3"
+  },
+  {
+   "nom": "saut_oblique",
+   "dit": "Saut de 3 cm au nord-est et 2 cm vers le bas : corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 50,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 50,
+      "a": 0,
+      "mm": [
+       22,
+       22,
+       -20
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 18
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     22,
+     22,
+     -20
+    ],
+    "tolerance_mm": 10,
+    "palier_j": 2,
+    "resume": "Correction décidée : 3,2 cm en plan, -2,1 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 3,2 cm en plan, -2,5 cm en hauteur)."
+   },
+   "empreinte": "cdcafb378b595f22"
+  },
+  {
+   "nom": "saut_avec_jour_de_transition",
+   "dit": "Saut il y a 36 heures : le jour d'avant est à mi-chemin, il est sauté ; corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 36,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 36,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 19
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "resume": "Correction décidée : 5,0 cm en plan, +0,1 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,1 cm en plan, -0,1 cm en hauteur)."
+   },
+   "empreinte": "ef82cf2bcf4a2e9f"
+  },
+  {
+   "nom": "saut_trou_de_6h_tolere",
+   "dit": "Saut stable, trou de 6 heures dans les dernières 24 heures : toléré, corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 60,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 60,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 20,
+    "trous": [
+     [
+      11,
+      5
+     ]
+    ]
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "n_points": 18,
+    "resume": "Correction décidée : 5,0 cm en plan, -0,5 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,0 cm en plan, -0,7 cm en hauteur)."
+   },
+   "empreinte": "4f1616a3b546be22"
+  },
+  {
+   "nom": "saut_avec_valeurs_aberrantes",
+   "dit": "Saut stable et deux points aberrants de 60 cm : corrigé à la bonne valeur.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 21,
+    "aberrants": [
+     {
+      "age": 3,
+      "mm": [
+       -600,
+       0,
+       0
+      ]
+     },
+     {
+      "age": 10,
+      "mm": [
+       0,
+       600,
+       0
+      ]
+     }
+    ]
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "resume": "Correction décidée : 4,9 cm en plan, -0,1 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 4,8 cm en plan, +0,0 cm en hauteur)."
+   },
+   "empreinte": "a27f9b4150014dc1"
+  },
+  {
+   "nom": "points_en_desordre",
+   "dit": "Mêmes mesures qu'un saut stable, données de la plus récente à la plus ancienne : même décision.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 22,
+    "desordre": true
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "resume": "Correction décidée : 4,9 cm en plan, -0,1 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,0 cm en plan, -0,2 cm en hauteur)."
+   },
+   "empreinte": "b1d3a5b21b03db6a"
+  },
+  {
+   "nom": "points_en_double",
+   "dit": "Chaque heure est donnée deux fois, une valeur fausse d'un mètre puis la bonne : la dernière donnée l'emporte.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 22,
+    "doublons": true
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "resume": "Correction décidée : 4,9 cm en plan, -0,1 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,0 cm en plan, -0,2 cm en hauteur)."
+   },
+   "empreinte": "c7ab55ad4ae8e5ba"
+  },
+  {
+   "nom": "petit_deplacement_recent",
+   "dit": "Déplacement de 2,5 cm (sous le seuil de saut) depuis 30 heures : cause non établie, on attend 3 jours.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       25,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 23
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "indeterminee",
+    "motif": "pas_encore_stable",
+    "palier_j": 1,
+    "resume": "En cours d'observation : écart de 2,7 cm en plan, +0,1 cm en hauteur. Cause non établie. Le hub attend 72 heures de mesures stables."
+   },
+   "empreinte": "0c87299e1f6fd4a2"
+  },
+  {
+   "nom": "petit_deplacement_stable_4_jours",
+   "dit": "Déplacement de 2,5 cm stable depuis 100 heures : corrigé, cause non établie.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 100,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 100,
+      "a": 0,
+      "mm": [
+       25,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 24
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "indeterminee",
+    "motif": "stable",
+    "correction_mm": [
+     25,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "palier_j": 4,
+    "resume": "Correction décidée : 2,5 cm en plan, +0,0 cm en hauteur. Cause non établie."
+   },
+   "empreinte": "5406271983c480cd"
+  },
+  {
+   "nom": "retour_en_cours",
+   "dit": "Saut il y a 40 heures, retour il y a 8 heures : changement récent, rien n'est corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 40,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 40,
+      "a": 8,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 8,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 25
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "changement_recent",
+    "resume": "En cours d'observation : la position vient de changer. Le hub attend des mesures stables."
+   },
+   "empreinte": "52ea8fb516b85429"
+  },
+  {
+   "nom": "ecart_de_depart_4cm",
+   "dit": "Écart de 4 cm depuis le premier point, 14 jours : position de départ imprécise, corrigée.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       40,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 26
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "depart",
+    "motif": "stable",
+    "correction_mm": [
+     40,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "palier_j": 14,
+    "resume": "Correction décidée : 3,9 cm en plan, +0,1 cm en hauteur. Position de départ imprécise."
+   },
+   "empreinte": "17aa82d0dd159ab2"
+  },
+  {
+   "nom": "ecart_de_depart_historique_de_30h",
+   "dit": "Base neuve, 30 heures de mesures, écart de 4 cm : on attend 48 heures.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       40,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 27
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "depart",
+    "motif": "pas_encore_stable",
+    "palier_j": 1,
+    "resume": "En cours d'observation : écart de 3,9 cm en plan, +0,2 cm en hauteur. Position de départ imprécise. Le hub attend 48 heures de mesures stables."
+   },
+   "empreinte": "f68ba9cb856e23b3"
+  },
+  {
+   "nom": "ecart_de_depart_historique_de_50h",
+   "dit": "Base neuve, 50 heures de mesures, écart de 4 cm : corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 50,
+      "a": 0,
+      "mm": [
+       40,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 28
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "depart",
+    "motif": "stable",
+    "correction_mm": [
+     40,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "palier_j": 2,
+    "resume": "Correction décidée : 3,9 cm en plan, +0,1 cm en hauteur. Position de départ imprécise."
+   },
+   "empreinte": "ee19bd22f786dbc3"
+  },
+  {
+   "nom": "depart_1m_en_mise_en_service",
+   "dit": "Base en mise en service, position de départ fausse de 1 m : corrigée (plafond de 2 m).",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       1000,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 29
+   },
+   "contexte": {
+    "mise_en_service": true
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "depart",
+    "motif": "stable",
+    "correction_mm": [
+     1000,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "resume": "Correction décidée : 99,9 cm en plan, +0,1 cm en hauteur. Position de départ imprécise."
+   },
+   "empreinte": "9945ed8ce7095d5d"
+  },
+  {
+   "nom": "depart_1m_hors_mise_en_service",
+   "dit": "Même écart de 1 m sur une base en service : trop grand, une personne doit regarder.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       1000,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 30
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "depart",
+    "motif": "plafond",
+    "resume": "En cours d'observation : écart de 100,1 cm en plan, -0,2 cm en hauteur : trop grand pour une correction automatique. À vérifier sur place."
+   },
+   "empreinte": "4760219acfcf3fe0"
+  },
+  {
+   "nom": "derive_en_cours",
+   "dit": "Dérive de 4 mm par jour depuis 14 jours (5,6 cm) : on prévient, on ne corrige pas tant que ça bouge.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ],
+      "pente_mm_j": [
+       4,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 31
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "derive",
+    "motif": "derive_en_cours",
+    "resume": "En cours d'observation : écart de 5,4 cm en plan, +0,4 cm en hauteur. Dérive lente en cours : le support ou le sol bouge. Le hub corrigera quand le mouvement sera arrêté."
+   },
+   "empreinte": "a4a09745905bff49"
+  },
+  {
+   "nom": "derive_rapide_avant_le_seuil",
+   "dit": "Dérive de 5 mm par jour, encore sous le seuil (1,5 cm) : on prévient déjà.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 72,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 72,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ],
+      "pente_mm_j": [
+       5,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 32
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "derive",
+    "motif": "derive_en_cours",
+    "resume": "En cours d'observation : écart de 1,2 cm en plan, -0,1 cm en hauteur. Dérive lente en cours : le support ou le sol bouge. Le hub corrigera quand le mouvement sera arrêté."
+   },
+   "empreinte": "d3b898ec626d0011"
+  },
+  {
+   "nom": "derive_verticale_en_cours",
+   "dit": "Tassement de 4 mm par jour en hauteur depuis 14 jours (5,6 cm) : on prévient, on ne corrige pas tant que ça bouge.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ],
+      "pente_mm_j": [
+       0,
+       0,
+       -4
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 101
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "derive",
+    "motif": "derive_en_cours",
+    "resume": "En cours d'observation : écart de 0,1 cm en plan, -5,4 cm en hauteur. Dérive lente en cours : le support ou le sol bouge. Le hub corrigera quand le mouvement sera arrêté."
+   },
+   "empreinte": "aa6960df2541b13c"
+  },
+  {
+   "nom": "derive_verticale_rapide",
+   "dit": "Tassement rapide de 8 mm par jour en hauteur depuis 6 jours : le niveau change trop vite pour tenir 3 jours, on attend.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 144,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 144,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ],
+      "pente_mm_j": [
+       0,
+       0,
+       -8
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 33
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "derive",
+    "motif": "pas_encore_stable",
+    "resume": "En cours d'observation : écart de 0,3 cm en plan, -4,7 cm en hauteur. Dérive lente : le support ou le sol bouge. Le hub attend 72 heures de mesures stables."
+   },
+   "empreinte": "b4912e8414d2ba02"
+  },
+  {
+   "nom": "derive_arretee_depuis_4_jours",
+   "dit": "Dérive de 12 mm par jour pendant 10 jours, arrêtée depuis 4 jours : corrigée.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 96,
+      "mm": [
+       0,
+       0,
+       0
+      ],
+      "pente_mm_j": [
+       12,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 96,
+      "a": 0,
+      "mm": [
+       120,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 34
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "derive",
+    "motif": "stable",
+    "correction_mm": [
+     120,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "resume": "Correction décidée : 12,0 cm en plan, +0,2 cm en hauteur. Dérive lente : le support ou le sol bouge."
+   },
+   "empreinte": "944c1fd3228715c9"
+  },
+  {
+   "nom": "derive_arretee_depuis_30h",
+   "dit": "Dérive de 8 mm par jour arrêtée depuis 30 heures seulement : les jours récents glissent encore, on attend.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ],
+      "pente_mm_j": [
+       8,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       102,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 35
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "derive",
+    "motif": "derive_en_cours",
+    "resume": "En cours d'observation : écart de 10,2 cm en plan, -0,1 cm en hauteur. Dérive lente en cours : le support ou le sol bouge. Le hub corrigera quand le mouvement sera arrêté."
+   },
+   "empreinte": "64f361938c1d84cc"
+  },
+  {
+   "nom": "meme_sens_que_la_precedente",
+   "dit": "Nouvel écart de 2,5 cm dans le même sens que la correction précédente : dérive lente, corrigée après 3 jours.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 80,
+      "a": 0,
+      "mm": [
+       25,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 36
+   },
+   "contexte": {
+    "precedent_mm": [
+     -30,
+     0,
+     0
+    ],
+    "derniere_correction_age_h": 200,
+    "corrections_90j": 1
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "derive",
+    "motif": "stable",
+    "correction_mm": [
+     25,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "palier_j": 3,
+    "resume": "Correction décidée : 2,6 cm en plan, -0,2 cm en hauteur. Dérive lente : le support ou le sol bouge."
+   },
+   "empreinte": "2086138aedfb97d6"
+  },
+  {
+   "nom": "coupure_de_2_jours_puis_ecart",
+   "dit": "Écart de 5 cm apparu pendant une coupure de 2 jours : cause non établie, corrigé après 3 jours stables.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 120,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 72,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 37
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "indeterminee",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "palier_j": 3,
+    "resume": "Correction décidée : 5,1 cm en plan, +0,0 cm en hauteur. Cause non établie."
+   },
+   "empreinte": "0cde2bbc48bdcfa3"
+  },
+  {
+   "nom": "coupure_puis_ecart_recent",
+   "dit": "Écart de 5 cm apparu pendant une coupure, 30 heures de mesures depuis : on attend.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 80,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 38
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "indeterminee",
+    "motif": "pas_encore_stable",
+    "resume": "En cours d'observation : écart de 4,9 cm en plan, +0,1 cm en hauteur. Cause non établie. Le hub attend 72 heures de mesures stables."
+   },
+   "empreinte": "663be98689250fb2"
+  },
+  {
+   "nom": "retour_apres_correction",
+   "dit": "Dix jours après une correction de 5 cm, l'antenne revient à sa place d'avant : la position d'avant est rendue exactement.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       -50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 39
+   },
+   "contexte": {
+    "precedent_mm": [
+     -50,
+     0,
+     0
+    ],
+    "derniere_correction_age_h": 240,
+    "corrections_90j": 1
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "retour",
+    "motif": "stable",
+    "correction_mm": [
+     -50,
+     0,
+     0
+    ],
+    "tolerance_mm": 0,
+    "resume": "Correction décidée : 5,0 cm en plan, +0,0 cm en hauteur. L'antenne est revenue à sa place d'avant la dernière correction."
+   },
+   "empreinte": "f5306ccfb50e4092"
+  },
+  {
+   "nom": "retour_apres_correction_trop_tot",
+   "dit": "Même retour deux jours après la correction : jamais deux corrections coup sur coup.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       -50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 40
+   },
+   "contexte": {
+    "precedent_mm": [
+     -50,
+     0,
+     0
+    ],
+    "derniere_correction_age_h": 48,
+    "corrections_90j": 1
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "retour",
+    "motif": "delai",
+    "resume": "En cours d'observation : écart de 5,1 cm en plan, -0,2 cm en hauteur. L'antenne est revenue à sa place d'avant la dernière correction. Une correction a déjà eu lieu récemment : le hub attend avant la suivante."
+   },
+   "empreinte": "fabc4167a8127da6"
+  },
+  {
+   "nom": "delai_entre_corrections",
+   "dit": "Saut stable, mais une correction a eu lieu il y a 100 heures : on attend 7 jours.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 41
+   },
+   "contexte": {
+    "precedent_mm": [
+     0,
+     -80,
+     0
+    ],
+    "derniere_correction_age_h": 100,
+    "corrections_90j": 1
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "delai",
+    "resume": "En cours d'observation : écart de 5,1 cm en plan, -0,1 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,0 cm en plan, +0,0 cm en hauteur). Une correction a déjà eu lieu récemment : le hub attend avant la suivante."
+   },
+   "empreinte": "005f81e66734b5de"
+  },
+  {
+   "nom": "delai_passe",
+   "dit": "Saut stable, dernière correction il y a 8 jours : corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 42
+   },
+   "contexte": {
+    "precedent_mm": [
+     0,
+     -80,
+     0
+    ],
+    "derniere_correction_age_h": 192,
+    "corrections_90j": 1
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "resume": "Correction décidée : 5,0 cm en plan, +0,8 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,0 cm en plan, +0,8 cm en hauteur)."
+   },
+   "empreinte": "e3ed576dab1abc8b"
+  },
+  {
+   "nom": "trop_de_corrections",
+   "dit": "Saut stable, mais déjà 2 corrections en 90 jours : le support est à vérifier.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 43
+   },
+   "contexte": {
+    "precedent_mm": [
+     0,
+     -80,
+     0
+    ],
+    "derniere_correction_age_h": 500,
+    "corrections_90j": 2
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "trop_de_corrections",
+    "resume": "En cours d'observation : écart de 5,0 cm en plan, +0,0 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 4,8 cm en plan, +0,1 cm en hauteur). Déjà 2 corrections automatiques en 90 jours : le support de l'antenne est à vérifier sur place."
+   },
+   "empreinte": "35633cd90cee71e3"
+  },
+  {
+   "nom": "plafond_45cm",
+   "dit": "Saut de 45 cm : trop grand pour une correction automatique.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       450,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 44
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "plafond",
+    "resume": "En cours d'observation : écart de 45,2 cm en plan, +0,0 cm en hauteur : trop grand pour une correction automatique. À vérifier sur place."
+   },
+   "empreinte": "0a136b92a787e802"
+  },
+  {
+   "nom": "saut_1m_en_mise_en_service",
+   "dit": "Saut de 1 m sur une base en mise en service : le plafond élargi ne vaut que pour un écart de départ.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       1000,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 45
+   },
+   "contexte": {
+    "mise_en_service": true
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "plafond",
+    "resume": "En cours d'observation : écart de 100,1 cm en plan, +0,3 cm en hauteur : trop grand pour une correction automatique. À vérifier sur place."
+   },
+   "empreinte": "d6e9d4a408c25a3f"
+  },
+  {
+   "nom": "refus_base_isolee",
+   "dit": "Saut de 5 cm stable, mais pas assez de bases voisines : pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 46
+   },
+   "contexte": {
+    "base_isolee": true
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "base_isolee",
+    "resume": "En cours d'observation : écart de 5,2 cm en plan, -0,4 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,1 cm en plan, -0,4 cm en hauteur). Pas assez de bases voisines pour corriger seul."
+   },
+   "empreinte": "20a7ff47fa37c548"
+  },
+  {
+   "nom": "refus_mode_commun",
+   "dit": "Saut de 5 cm stable, mais plusieurs bases s'écartent ensemble : pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 47
+   },
+   "contexte": {
+    "mode_commun": true
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "mode_commun",
+    "resume": "En cours d'observation : écart de 5,0 cm en plan, +0,1 cm en hauteur. Plusieurs bases s'écartent en même temps : le hub attend."
+   },
+   "empreinte": "905432adbdfff90e"
+  },
+  {
+   "nom": "refus_qualite_degradee",
+   "dit": "Saut de 5 cm stable, mais signal dégradé : pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 48
+   },
+   "contexte": {
+    "qualite_degradee": true
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "qualite_degradee",
+    "resume": "En cours d'observation : écart de 5,0 cm en plan, -0,4 cm en hauteur. Signal dégradé sur cette base : mesure douteuse."
+   },
+   "empreinte": "1120e8a892041f49"
+  },
+  {
+   "nom": "refus_antenne_changee",
+   "dit": "Saut de 5 cm stable, mais l'antenne annoncée vient de changer : pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 49
+   },
+   "contexte": {
+    "antenne_changee": true
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "antenne_changee",
+    "resume": "En cours d'observation : écart de 5,0 cm en plan, -0,4 cm en hauteur. L'antenne annoncée a changé : déclarer la nouvelle antenne avant toute correction."
+   },
+   "empreinte": "1acf6f79a9c67bb0"
+  },
+  {
+   "nom": "refus_repere_douteux",
+   "dit": "Saut de 5 cm stable, mais la position semble dans un autre repère : pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 50
+   },
+   "contexte": {
+    "repere_douteux": true
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "repere_douteux",
+    "resume": "En cours d'observation : écart de 4,9 cm en plan, +0,0 cm en hauteur. La position semble exprimée dans un autre repère : à vérifier."
+   },
+   "empreinte": "2c5ab58b3879b65d"
+  },
+  {
+   "nom": "refus_changement_declare",
+   "dit": "Saut de 5 cm stable, mais la Station a déclaré un changement : pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 51
+   },
+   "contexte": {
+    "changement_declare": true
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "changement_declare",
+    "resume": "En cours d'observation : écart de 5,0 cm en plan, +0,1 cm en hauteur. Changement de position déclaré par la Station : le hub attend sa nouvelle position."
+   },
+   "empreinte": "1808e4fa9b350615"
+  },
+  {
+   "nom": "refus_suspendu",
+   "dit": "Saut de 5 cm stable, mais corrections suspendues après une annulation : pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 52
+   },
+   "contexte": {
+    "suspendu": true
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "suspendu",
+    "resume": "En cours d'observation : écart de 4,8 cm en plan, +0,0 cm en hauteur. Corrections automatiques suspendues depuis une annulation."
+   },
+   "empreinte": "f74ea16ef75251f1"
+  },
+  {
+   "nom": "reglages_invalides",
+   "dit": "Réglages invalides (plafond négatif) : le moteur ne corrige jamais.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 53
+   },
+   "reglages": {
+    "plafond_m": -1
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "aucune",
+    "motif": "reglages_invalides",
+    "resume": "En cours d'observation : réglages de la correction automatique invalides."
+   },
+   "empreinte": "0a5444a79cb98fe8"
+  },
+  {
+   "nom": "controle_d_accord",
+   "dit": "Saut de 5 cm vu aussi par le PPP (avec son biais de 3 cm en hauteur) : corrigé.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 54
+   },
+   "controle": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       10,
+       0,
+       -30
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       60,
+       0,
+       -30
+      ]
+     }
+    ],
+    "bruit_mm": [
+     8,
+     8,
+     20
+    ],
+    "graine": 55
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "controle": "accord",
+    "resume": "Correction décidée : 5,1 cm en plan, +0,2 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,0 cm en plan, +0,2 cm en hauteur)."
+   },
+   "empreinte": "c090d81799a1fa8a"
+  },
+  {
+   "nom": "controle_en_desaccord",
+   "dit": "Le réseau voit un saut de 5 cm, le PPP ne voit rien : solution douteuse, pas de correction.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 56
+   },
+   "controle": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     8,
+     8,
+     20
+    ],
+    "graine": 57
+   },
+   "attendu": {
+    "action": "observer",
+    "cause": "saut",
+    "motif": "methodes_en_desaccord",
+    "controle": "desaccord",
+    "resume": "En cours d'observation : écart de 5,0 cm en plan, +0,2 cm en hauteur, mais le réseau et le PPP diffèrent de 4,8 cm en plan, +0,4 cm en hauteur : solution douteuse."
+   },
+   "empreinte": "62180499ac2ab3ef"
+  },
+  {
+   "nom": "controle_trop_maigre",
+   "dit": "Le PPP n'a que 8 points sur 24 heures : il ne compte pas, le réseau décide.",
+   "reseau": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 30,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "de": 30,
+      "a": 0,
+      "mm": [
+       50,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     3,
+     3,
+     8
+    ],
+    "graine": 58
+   },
+   "controle": {
+    "segments": [
+     {
+      "de": 336,
+      "a": 0,
+      "mm": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bruit_mm": [
+     8,
+     8,
+     20
+    ],
+    "graine": 59,
+    "trous": [
+     [
+      24,
+      8
+     ]
+    ]
+   },
+   "attendu": {
+    "action": "corriger",
+    "cause": "saut",
+    "motif": "stable",
+    "correction_mm": [
+     50,
+     0,
+     0
+    ],
+    "tolerance_mm": 10,
+    "controle": "absent",
+    "resume": "Correction décidée : 5,2 cm en plan, -0,3 cm en hauteur. Antenne probablement heurtée ou déplacée (saut de 5,1 cm en plan, -0,2 cm en hauteur)."
+   },
+   "empreinte": "15f5208657291b5e"
+  }
+ ]
+}

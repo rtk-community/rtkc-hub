@@ -1,0 +1,4 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-56.151,46.794],[-56.192,46.807],[-56.24,46.766],[-56.168,46.757],[-56.151,46.794]]]},"properties":{"id":"SPM-4866","nom":"Saint-Pierre-et-Miquelon","en":"Saint Pierre and Miquelon","type":"Commune"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-56.274,46.895],[-56.314,46.976],[-56.253,47.054],[-56.396,47.114],[-56.337,46.954],[-56.343,46.876],[-56.396,46.836],[-56.346,46.784],[-56.249,46.842],[-56.274,46.895]]]},"properties":{"id":"SPM-4867","nom":"Miquelon-Langlade","en":"Miquelon-Langlade","type":"Commune"}}
+]}

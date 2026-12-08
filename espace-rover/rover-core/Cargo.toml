@@ -1,0 +1,31 @@
+[package]
+name = "rover-core"
+description = "Cœur commun de Rover de RTK Community : liaison avec le récepteur, lecture NMEA, corrections NTRIP, redistribution NMEA, API locale"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gnss-codec = { path = "../../crates/gnss-codec" }
+# Coordonnées françaises de la position (Lambert-93, CC, altitude NGF).
+releve = { path = "../releve", default-features = false }
+ntrip = { path = "../../crates/ntrip" }
+# Seulement pour `backoff` (document 7) et le modèle de secret `config::Secret`.
+station-core = { path = "../../crates/station-core" }
+anyhow = { workspace = true }
+bytes = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+toml = "0.8"
+axum = { version = "0.8", features = ["ws"] }
+tokio-serial = { version = "5.4", default-features = false }
+rand = "0.8"
+# Événements du hub (R7) : HTTPS avec l'AC du hub ou les autorités publiques.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio-tungstenite = "0.29"
+futures-util = { version = "0.3", default-features = false }

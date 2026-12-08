@@ -1,0 +1,19 @@
+# Configuration fabriquée pour les essais de ce dépôt ; toutes les valeurs sont factices.
+# Journaux : syslog et Graylog.
+listen:
+  - ip: 127.0.0.1
+    port: 2203
+syslog:
+  - facility: local3
+    log_level: NOTICE
+graylog:
+  - host: 127.0.0.1
+    port: 12202
+    uri: /gelf
+    tls: off
+    log_level: WARNING
+    retry_delay: 10
+    queue_max_size: 50000
+    drainfile: '/tmp/essai-%Y%m%d.log'
+    bulk_max_size: 8000
+    authorization: "jeton-factice-essai-journaux"

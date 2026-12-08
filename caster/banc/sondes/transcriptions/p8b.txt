@@ -1,0 +1,47 @@
+=== quota 2 '127.0.0.5 2\n'
+   127.0.0.5 x3 : ouverte ouverte coupée
+   127.0.0.6 x3 : ouverte ouverte ouverte
+   log: 127.0.0.5:37995 4 over quota (3 connections, max 2), dropping
+=== préfixe /24 quota 2 '127.0.0.0/24 2\n'
+   127.0.0.5 x3 : ouverte ouverte coupée
+   127.0.0.6 x3 : ouverte ouverte coupée
+   log: 127.0.0.5:48031 4 over quota (3 connections, max 2), dropping | 127.0.0.6:45283 7 over quota (3 connections, max 2), dropping
+=== /8 1 puis .5 3 '127.0.0.0/8 1\n127.0.0.5 3\n'
+   127.0.0.5 x4 : ouverte ouverte ouverte coupée
+   127.0.0.6 x2 : ouverte coupée
+   log: 127.0.0.5:49839 5 over quota (4 connections, max 3), dropping | 127.0.0.6:51443 7 over quota (2 connections, max 1), dropping
+=== .5 3 puis /8 1 '127.0.0.5 3\n127.0.0.0/8 1\n'
+   127.0.0.5 x4 : ouverte ouverte ouverte coupée
+   127.0.0.6 x2 : ouverte coupée
+   log: 127.0.0.5:34119 5 over quota (4 connections, max 3), dropping | 127.0.0.6:50337 7 over quota (2 connections, max 1), dropping
+=== doublon 1 puis 3 '127.0.0.5 1\n127.0.0.5 3\n'
+   127.0.0.5 x4 : ouverte ouverte ouverte coupée
+   log: 127.0.0.5:43167 5 over quota (4 connections, max 3), dropping
+=== préfixe non aligné '127.0.0.5/24 1\n'
+   127.0.0.6 x2 : ouverte ouverte
+   127.0.0.5 x2 : ouverte ouverte
+   log: 
+=== /33 '127.0.0.5/33 1\n'
+   127.0.0.5 x2 : ouverte ouverte
+   log: 
+=== quota -2 '127.0.0.5 -2\n'
+   127.0.0.5 x2 : ouverte ouverte
+   log: 
+=== quota abc '127.0.0.5 abc\n'
+   127.0.0.5 x2 : ouverte ouverte
+   log: 
+=== quota 1x '127.0.0.5 1x\n'
+   127.0.0.5 x2 : ouverte coupée
+   log: 127.0.0.5:40037 3 over quota (2 connections, max 1), dropping
+=== adresse invalide puis valide 'pas-une-ip 0\n127.0.0.5 1\n'
+   127.0.0.5 x2 : ouverte coupée
+   log: 127.0.0.5:34009 3 over quota (2 connections, max 1), dropping
+=== quota énorme '127.0.0.5 99999999999\n'
+   127.0.0.5 x2 : ouverte ouverte
+   log: 
+=== 127.1 abrégé '127.1 1\n'
+   127.0.0.1 x2 : ouverte ouverte
+   log: 
+=== admin port compte aussi ? '127.0.0.5 1\n'
+   127.0.0.5 x1 : ouverte
+   log: 

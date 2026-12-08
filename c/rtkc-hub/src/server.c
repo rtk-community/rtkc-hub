@@ -1,0 +1,1238 @@
+/*
+ * Serveur : libevent 2.1 (comme le caster), OpenSSL 3, fils de travail pthreads.
+ *
+ * Fil réseau : accepte, lit la tête (http.c), applique la garde et la limite du corps (router.c),
+ * lit le corps, puis confie la requête à un fil de travail. Le fil de travail exécute la route,
+ * sérialise la réponse et la rend au fil réseau par une file protégée et event_active.
+ * Une connexion ne traite qu'une requête à la fois (les requêtes enchaînées attendent).
+ *
+ * Corps d'une requête (audit de décembre 2026, H-01 à H-03) : jamais plus que la limite de la
+ * route n'est gardé en mémoire ; un corps en morceaux est décodé au fil de l'eau (jamais relu
+ * depuis le début) ; sur une route de dépôt volumineux, le gestionnaire vérifie d'abord le compte
+ * (premier passage, sans corps) et le corps n'est lu qu'ensuite.
+ *
+ * Propriété : une connexion (struct conn) appartient au fil réseau ; un travail (struct job) au
+ * fil de travail tant qu'il est dans la file, puis de nouveau au fil réseau. Une connexion fermée
+ * pendant qu'un travail est en cours est marquée « morte » et libérée au retour du travail.
+ */
+#include "csp.h"
+#include "server.h"
+#include "tls.h"
+
+#include <arpa/inet.h>
+#include <errno.h>
+#include <event2/buffer.h>
+#include <event2/bufferevent.h>
+#include <event2/bufferevent_ssl.h>
+#include <event2/event.h>
+#include <event2/listener.h>
+#include <event2/thread.h>
+#include <netdb.h>
+#include <openssl/err.h>
+#include <openssl/pem.h>
+#include <openssl/ssl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+
+#include "garde.h"
+#include "log.h"
+#include "quotas.h"
+#include "routes.h"
+#include "db.h"
+#include "json.h"
+#include "ws.h"
+#include "rover_gw.h"
+#include "rover_ws.h"
+
+#include "mh_common.h"
+
+#define IDLE_TIMEOUT_S 300  /* connexion inactive fermée (hyper n'en a pas ; borne mémoire) */
+#define MAX_CONNS 4096      /* au-delà, les nouvelles connexions sont refusées */
+
+struct server;
+
+/* ST_RWS : passerelle WebSocket des rovers (rover_ws.c), qui a pris la connexion. */
+/* ST_WAIT : lecture longue en attente de son rappel (aucun fil de travail occupé). */
+typedef enum { ST_HEAD, ST_BODY, ST_WORK, ST_WRITE, ST_WS, ST_LINGER, ST_RWS, ST_WAIT } conn_state;
+
+struct conn {
+	struct server *srv;
+	struct bufferevent *bev;
+	mh_transport transport;
+	char peer_ip[64];
+	unsigned char peer_bin[16];
+	size_t peer_len;
+	conn_state state;
+	char *raw; /* copie de la tête (les tranches de `head` pointent dedans) */
+	mh_http_head head;
+	mh_match match;
+	mh_buf body;
+	bool keep_alive;
+	bool close_after;
+	bool linger; /* corps non lu : fermeture différée (voir write_cb) */
+	bool dead;
+	bool busy; /* un travail est en cours */
+	bool te_cl; /* Transfer-Encoding et Content-Length ensemble */
+	mh_chunked chunk; /* décodeur du corps en morceaux (ST_BODY) */
+	bool preflight_done; /* dépôt volumineux : compte déjà vérifié, le corps peut être lu */
+	/* WebSocket (ST_WS) : lecteur de trames, bases d'un propriétaire (filtre des événements) */
+	mh_ws_reader wsr;
+	bool ws_owner;
+	char **owned;
+	size_t nowned;
+	mh_rws *rws; /* ST_RWS : session (propriétaire de bev) */
+	struct conn *prev, *next;
+};
+
+struct job {
+	struct conn *c;
+	mh_buf out;
+	/* Corps prêté (mh_resp_static) envoyé par référence après `out`, sans copie (P-02). */
+	const char *ref;
+	size_t ref_len;
+	bool close;
+	bool ws; /* réponse 101 : la connexion passe en WebSocket */
+	/* Dépôt volumineux : `preflight` = passage avant la lecture du corps ; `go_on` = le
+	 * gestionnaire demande le corps (aucune réponse) ; `resumed` = second passage, avec le corps. */
+	bool preflight, go_on, resumed;
+	bool ws_owner;
+	char **owned;
+	size_t nowned;
+	mh_rws_params *rws; /* passerelle des rovers : paramètres et place réservée */
+	/* Lecture longue (mh_ctx_wait) : état du gestionnaire entre deux passages, délai du rappel
+	 * (> 0 : pas de réponse cette fois), minuterie du rappel. */
+	void *wait_state;
+	void (*wait_free)(void *);
+	double wait_s;
+	struct event *wait_ev;
+	struct server *srv;
+	struct job *next;
+};
+
+struct server {
+	mh_app *app;
+	struct event_base *base;
+	struct evconnlistener *plain, *tls;
+	SSL_CTX *ssl;
+	struct event *done_ev, *sig_term, *sig_int;
+	pthread_t *threads;
+	unsigned nthreads;
+	pthread_mutex_t mu;
+	pthread_cond_t cv;
+	struct job *queue_head, *queue_tail;
+	struct job *done_head, *done_tail;
+	bool stopping_workers;
+	bool shutting_down;
+	struct conn *conns;
+	size_t nconns;
+	size_t inflight;
+	/* Événements (alerts::CHANNEL) : connexion PostgreSQL en LISTEN, rouverte toutes les 5 s */
+	mh_db *listen_db;
+	struct event *listen_ev, *listen_retry;
+	/* Échec d'accept (descripteurs épuisés…) : écoutes suspendues 1 s, une ligne de journal
+	 * (P-12 ; libevent rappelait l'écoute sans fin, une ligne par essai). */
+	struct event *accept_pause;
+	double accept_log_at;
+	/* Renouvellement du certificat serveur (toutes les 6 h) */
+	struct event *tls_renew;
+};
+
+/* ------------------------------------------------------------------ fils de travail */
+
+static void run_job(struct server *s, struct job *j)
+{
+	struct conn *c = j->c;
+	mh_ctx ctx;
+	memset(&ctx, 0, sizeof ctx);
+	ctx.app = s->app;
+	ctx.req = &c->head;
+	ctx.body = c->body.data ? c->body.data : "";
+	ctx.body_len = c->body.len;
+	ctx.transport = c->transport;
+	memcpy(ctx.peer_ip, c->peer_ip, sizeof ctx.peer_ip);
+	memcpy(ctx.peer_bin, c->peer_bin, sizeof ctx.peer_bin);
+	ctx.peer_len = c->peer_len;
+	mh_resp_init(&ctx.resp);
+	ctx.wait_state = j->wait_state;
+	ctx.wait_free = j->wait_free;
+	ctx.body_deferred = j->preflight;
+	ctx.body_resumed = j->resumed;
+	j->wait_s = 0;
+	mh_dispatch(&ctx, &c->match);
+	if (j->preflight && ctx.body_wanted) {
+		/* Compte vérifié : pas de réponse, le fil réseau lit le corps puis rappelle la route. */
+		j->go_on = true;
+		mh_ctx_free(&ctx);
+		return;
+	}
+	if (ctx.wait_again_s > 0 && !ctx.ws_upgrade && !ctx.rws) {
+		/* Pas encore de réponse : l'état est gardé, le fil de travail est rendu. */
+		j->wait_state = ctx.wait_state;
+		j->wait_free = ctx.wait_free;
+		j->wait_s = ctx.wait_again_s;
+		mh_ctx_free(&ctx);
+		return;
+	}
+	if (j->wait_state && j->wait_free)
+		j->wait_free(j->wait_state); /* la réponse est faite : l'état d'une lecture longue ne sert plus */
+	j->wait_state = nullptr;
+	j->wait_free = nullptr;
+	if (ctx.ws_upgrade && ctx.resp.status == 101) {
+		j->ws = true;
+		j->ws_owner = ctx.ws_owner;
+		j->owned = ctx.ws_owned;
+		j->nowned = ctx.ws_nowned;
+		ctx.ws_owned = nullptr;
+		ctx.ws_nowned = 0;
+		j->rws = ctx.rws;
+		ctx.rws = nullptr;
+	} else if (ctx.rws) {
+		/* Session refusée après la réservation : place rendue. */
+		mh_gw_release_session();
+	}
+	mh_debug("%.*s %.*s -> %d", (int)c->head.method_str.n, c->head.method_str.p,
+		 (int)c->head.path.n, c->head.path.p, ctx.resp.status);
+	mh_csp_finir(&ctx.resp, atomic_load(&s->app->csp_bloquant));
+	bool ka = j->ws || (c->keep_alive && !ctx.resp.close);
+	mh_buf_init(&j->out, MH_RESP_BODY_MAX + 1024 * 1024); /* corps, ligne d'état et en-têtes (256 Kio au plus) */
+	/* « connection: close » annoncé si le client l'a demandé en HTTP/1.1 ou après TE + CL. */
+	bool announce = !ka && c->head.minor == 1 && !j->ws;
+	if (mh_resp_serialize_ref(&ctx.resp, c->head.minor, c->head.method == MH_M_HEAD, ka,
+				  ka && c->head.minor == 0 && !j->ws, announce, &j->out, &j->ref, &j->ref_len) != 0) {
+		j->ref = nullptr;
+		j->ref_len = 0;
+		mh_buf_reset(&j->out);
+		mh_buf_puts(&j->out, "HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\n"
+				     "connection: close\r\n\r\n");
+		ka = false;
+	}
+	j->close = !ka;
+	mh_ctx_free(&ctx);
+}
+
+static void *worker_main(void *arg)
+{
+	struct server *s = arg;
+	for (;;) {
+		pthread_mutex_lock(&s->mu);
+		while (!s->queue_head && !s->stopping_workers)
+			pthread_cond_wait(&s->cv, &s->mu);
+		if (!s->queue_head && s->stopping_workers) {
+			pthread_mutex_unlock(&s->mu);
+			return nullptr;
+		}
+		struct job *j = s->queue_head;
+		s->queue_head = j->next;
+		if (!s->queue_head)
+			s->queue_tail = nullptr;
+		pthread_mutex_unlock(&s->mu);
+		j->next = nullptr;
+		run_job(s, j);
+		pthread_mutex_lock(&s->mu);
+		if (s->done_tail)
+			s->done_tail->next = j;
+		else
+			s->done_head = j;
+		s->done_tail = j;
+		pthread_mutex_unlock(&s->mu);
+		event_active(s->done_ev, EV_READ, 0);
+	}
+}
+
+/* ------------------------------------------------------------------ connexions */
+
+static void conn_reset_request(struct conn *c)
+{
+	free(c->raw);
+	c->raw = nullptr;
+	memset(&c->head, 0, sizeof c->head);
+	memset(&c->match, 0, sizeof c->match);
+	mh_buf_free(&c->body);
+	mh_buf_init(&c->body, 0);
+	c->te_cl = false;
+	c->preflight_done = false;
+	mh_chunked_init(&c->chunk);
+	c->state = ST_HEAD;
+}
+
+static void conn_free(struct conn *c)
+{
+	struct server *s = c->srv;
+	if (c->rws) {
+		/* Session encore ouverte (fin du programme) : abandonnée, elle a libéré bev. */
+		mh_rws_abort(c->rws);
+		c->rws = nullptr;
+		c->bev = nullptr;
+	}
+	if (c->prev)
+		c->prev->next = c->next;
+	else
+		s->conns = c->next;
+	if (c->next)
+		c->next->prev = c->prev;
+	s->nconns--;
+	if (c->bev)
+		bufferevent_free(c->bev);
+	free(c->raw);
+	mh_buf_free(&c->body);
+	if (c->state == ST_WS)
+		mh_ws_reader_free(&c->wsr);
+	for (size_t i = 0; i < c->nowned; i++)
+		free(c->owned[i]);
+	free(c->owned);
+	free(c);
+	if (s->shutting_down && s->nconns == 0 && s->inflight == 0)
+		event_base_loopexit(s->base, nullptr);
+}
+
+static void conn_close(struct conn *c)
+{
+	if (c->busy) {
+		/* Travail en cours : libéré à son retour. */
+		c->dead = true;
+		if (c->bev) {
+			bufferevent_free(c->bev);
+			c->bev = nullptr;
+		}
+		return;
+	}
+	conn_free(c);
+}
+
+static void process(struct conn *c);
+
+/* Réponse écrite directement par le fil réseau (erreur de protocole, garde, 413).
+ * `announce` : « connection: close » écrit (erreur de protocole) ; sinon on ferme sans le dire,
+ * comme hyper quand le corps de la requête n'a pas été lu. */
+static void send_direct(struct conn *c, mh_resp *r, bool close, bool announce)
+{
+	mh_buf out;
+	mh_buf_init(&out, 0);
+	bool head_only = c->head.method == MH_M_HEAD;
+	int minor = c->raw ? c->head.minor : 1;
+	/* Erreurs de protocole, garde du navigateur, 413 : mêmes en-têtes de protection (csp.h). */
+	mh_csp_finir(r, atomic_load(&c->srv->app->csp_bloquant));
+	if (mh_resp_serialize(r, minor, head_only, !close, !close && minor == 0, announce, &out) == 0)
+		bufferevent_write(c->bev, out.data, out.len);
+	mh_buf_free(&out);
+	c->close_after = close;
+	c->linger = close && !announce;
+	c->state = ST_WRITE;
+	bufferevent_disable(c->bev, EV_READ);
+}
+
+static void send_protocol_error(struct conn *c, int status)
+{
+	mh_resp r;
+	mh_resp_init(&r);
+	r.status = status;
+	/* hyper : 400 sans corps, connexion fermée. */
+	c->head.method = MH_M_GET;
+	send_direct(c, &r, true, true);
+	mh_resp_free(&r);
+}
+
+/* `preflight` : passage d'un dépôt volumineux avant la lecture de son corps. */
+static void submit(struct conn *c, bool preflight)
+{
+	struct server *s = c->srv;
+	struct job *j = calloc(1, sizeof *j);
+	if (!j) {
+		send_protocol_error(c, 500);
+		return;
+	}
+	j->c = c;
+	j->srv = s;
+	j->preflight = preflight;
+	j->resumed = !preflight && c->preflight_done;
+	c->busy = true;
+	c->state = ST_WORK;
+	s->inflight++;
+	bufferevent_disable(c->bev, EV_READ);
+	pthread_mutex_lock(&s->mu);
+	if (s->queue_tail)
+		s->queue_tail->next = j;
+	else
+		s->queue_head = j;
+	s->queue_tail = j;
+	pthread_cond_signal(&s->cv);
+	pthread_mutex_unlock(&s->mu);
+}
+
+/* Début de la lecture du corps : « 100 Continue » si le client l'attend. */
+static void body_start(struct conn *c)
+{
+	if (c->head.expect_continue && (c->head.chunked || c->head.content_length > 0))
+		bufferevent_write(c->bev, "HTTP/1.1 100 Continue\r\n\r\n", 25);
+	c->state = ST_BODY;
+}
+
+/* 413 au format de RequestBodyLimitLayer, corps de la requête non lu. */
+static void send_too_large(struct conn *c)
+{
+	mh_resp rr;
+	mh_resp_init(&rr);
+	rr.status = 413;
+	mh_resp_header(&rr, "content-type", "text/plain; charset=utf-8");
+	mh_buf_puts(&rr.body, "length limit exceeded");
+	send_direct(c, &rr, true, false);
+	mh_resp_free(&rr);
+}
+
+static void on_head(struct conn *c)
+{
+	struct server *s = c->srv;
+	mh_route_find(&c->head, &c->match);
+	c->keep_alive = c->head.keep_alive && !s->shutting_down && !c->te_cl;
+	mh_ctx ctx;
+	memset(&ctx, 0, sizeof ctx);
+	ctx.app = s->app;
+	ctx.req = &c->head;
+	ctx.transport = c->transport;
+	memcpy(ctx.peer_ip, c->peer_ip, sizeof ctx.peer_ip);
+	memcpy(ctx.peer_bin, c->peer_bin, sizeof ctx.peer_bin);
+	ctx.peer_len = c->peer_len;
+	mh_resp_init(&ctx.resp);
+	if (mh_precheck(&ctx, &c->match)) {
+		bool body_pending = c->head.chunked || (c->head.has_length && c->head.content_length);
+		send_direct(c, &ctx.resp, !c->keep_alive || body_pending,
+			    !c->keep_alive && c->head.minor == 1);
+		mh_resp_free(&ctx.resp);
+		return;
+	}
+	mh_resp_free(&ctx.resp);
+	mh_buf_init(&c->body, c->match.max_body);
+	mh_chunked_init(&c->chunk);
+	bool body = c->head.chunked || (c->head.has_length && c->head.content_length > 0);
+	if (body && c->match.max_body > MH_BODY_LIMIT && c->match.route && c->match.route->handler) {
+		/* Dépôt volumineux (version de Station, firmware, journal PPK) : le compte d'abord. Le
+		 * Rust fait de même (extracteur AuthUser ou Device avant Bytes) ; lire 256 Mio pour un
+		 * inconnu était le défaut H-02. « 100 Continue » n'est envoyé qu'après ce contrôle. */
+		submit(c, true);
+		return;
+	}
+	body_start(c);
+}
+
+static void process(struct conn *c)
+{
+	struct evbuffer *in = bufferevent_get_input(c->bev);
+	for (;;) {
+		size_t len = evbuffer_get_length(in);
+		if (c->state == ST_HEAD) {
+			if (len == 0)
+				return;
+			size_t look = len < MH_HTTP_MAX_HEAD ? len : MH_HTTP_MAX_HEAD;
+			const char *data = (const char *)evbuffer_pullup(in, (ev_ssize_t)look);
+			if (!data)
+				return;
+			long r = mh_http_parse_head(data, look, &c->head);
+			if (r == 0) {
+				if (look >= MH_HTTP_MAX_HEAD)
+					send_protocol_error(c, 431);
+				return;
+			}
+			if (r < 0) {
+				send_protocol_error(c, (int)-r);
+				return;
+			}
+			c->raw = malloc((size_t)r + 1);
+			if (!c->raw) {
+				send_protocol_error(c, 500);
+				return;
+			}
+			memcpy(c->raw, data, (size_t)r);
+			c->raw[r] = '\0';
+			evbuffer_drain(in, (size_t)r);
+			/* Relecture sur la copie : les tranches pointent dans c->raw. */
+			if (mh_http_parse_head(c->raw, (size_t)r, &c->head) != r) {
+				send_protocol_error(c, 400);
+				return;
+			}
+			/* Transfer-Encoding avec Content-Length : lu en morceaux, connexion fermée
+			 * ensuite (comme hyper). */
+			c->te_cl = c->head.chunked && c->head.has_length;
+			if (c->te_cl) {
+				c->head.has_length = false;
+				c->head.content_length = 0;
+			}
+			on_head(c);
+			if (c->state != ST_BODY)
+				return;
+			continue;
+		}
+		if (c->state == ST_BODY) {
+			if (c->head.chunked) {
+				/* Décodage au fil de l'eau : ce qui est décodé quitte le tampon d'entrée et
+				 * n'est jamais relu (H-03). Plafond de ce qui passe sur le fil pour ce corps :
+				 * la limite de la route plus 64 Kio (tailles, extensions, remorques). */
+				size_t cap = c->match.max_body + 65536;
+				int r = 0;
+				for (;;) {
+					size_t have = evbuffer_get_length(in);
+					size_t look = have < 65536 ? have : 65536;
+					if (look == 0)
+						break;
+					const char *data = (const char *)evbuffer_pullup(in, (ev_ssize_t)look);
+					if (!data)
+						break;
+					size_t used = 0;
+					r = mh_http_chunked_feed(&c->chunk, data, look, c->match.max_body, &c->body,
+								 &used);
+					evbuffer_drain(in, used);
+					if (r != 0 || used == 0)
+						break;
+				}
+				if (r == 0) {
+					if (c->chunk.wire + evbuffer_get_length(in) >= cap)
+						send_protocol_error(c, 413);
+					return;
+				}
+				if (r < 0) {
+					if (r == -413)
+						send_too_large(c);
+					else
+						send_protocol_error(c, 400);
+					return;
+				}
+			} else if (c->head.has_length && c->head.content_length > 0) {
+				/* La limite a déjà été vérifiée sur l'en-tête (mh_precheck) ; second contrôle
+				 * ici, sur la valeur lue par http.c : jamais d'attente d'un corps plus gros que
+				 * la limite, quelle que soit l'écriture de l'en-tête (H-01). */
+				if (c->head.content_length > c->match.max_body) {
+					send_too_large(c);
+					return;
+				}
+				size_t need = (size_t)c->head.content_length;
+				if (len < need)
+					return;
+				if (mh_buf_reserve(&c->body, need) != 0) {
+					send_protocol_error(c, 413);
+					return;
+				}
+				evbuffer_remove(in, c->body.data, need);
+				c->body.len = need;
+				c->body.data[need] = '\0';
+			}
+			submit(c, false);
+			return;
+		}
+		return;
+	}
+}
+
+/* ------------------------------------------------------------------ WebSocket */
+
+/* Trames du client : un ping reçoit son pong (tungstenite l'envoie avant de lire la trame
+ * suivante) ; une trame de fermeture, une erreur de protocole ou un message trop long terminent
+ * la boucle de core::ws : connexion fermée, sans trame de fermeture en réponse (le Rust ne vide
+ * pas sa réponse avant de lâcher la connexion). */
+static void ws_process(struct conn *c)
+{
+	struct evbuffer *in = bufferevent_get_input(c->bev);
+	for (;;) {
+		size_t len = evbuffer_get_length(in);
+		if (len == 0)
+			return;
+		size_t look = len < MH_WS_MAX + 14 ? len : MH_WS_MAX + 14;
+		const unsigned char *d = evbuffer_pullup(in, (ev_ssize_t)look);
+		if (!d) {
+			conn_close(c);
+			return;
+		}
+		mh_ws_kind k;
+		unsigned char ping[125];
+		size_t pl;
+		long r = mh_ws_read(&c->wsr, d, look, &k, ping, &pl);
+		if (r < 0 || (r == 0 && look >= MH_WS_MAX + 14)) {
+			conn_close(c);
+			return;
+		}
+		if (r == 0)
+			return;
+		evbuffer_drain(in, (size_t)r);
+		if (k == MH_WS_CLOSE) {
+			conn_close(c);
+			return;
+		}
+		if (k == MH_WS_PING) {
+			mh_buf f;
+			mh_buf_init(&f, 0);
+			mh_ws_frame(10, ping, pl, &f);
+			if (mh_buf_failed(&f) || bufferevent_write(c->bev, f.data, f.len) != 0) {
+				mh_buf_free(&f);
+				conn_close(c);
+				return;
+			}
+			mh_buf_free(&f);
+		}
+	}
+}
+
+/* core::event_visible : l'équipe voit tout ; un propriétaire voit « live » et « vbs_coverage »,
+ * jamais « rover_flag », et le reste seulement pour ses bases. */
+static bool event_visible(const struct conn *c, const json_t *ev)
+{
+	if (!c->ws_owner)
+		return true;
+	if (!ev)
+		return false;
+	const json_t *t = json_object_get(ev, "type");
+	const char *ts = json_is_string(t) ? json_string_value(t) : nullptr;
+	if (ts && (!strcmp(ts, "live") || !strcmp(ts, "vbs_coverage")))
+		return true;
+	if (ts && !strcmp(ts, "rover_flag"))
+		return false;
+	const json_t *m = json_object_get(ev, "mountpoint");
+	if (!json_is_string(m))
+		return false;
+	for (size_t i = 0; i < c->nowned; i++)
+		if (strlen(c->owned[i]) == json_string_length(m) &&
+		    !memcmp(c->owned[i], json_string_value(m), json_string_length(m)))
+			return true;
+	return false;
+}
+
+/* Une notification « hub_events » : envoyée à chaque WebSocket qui peut la voir. Un client trop
+ * lent (plus de 4 Mio en attente) la perd, comme un récepteur en retard du canal broadcast. */
+static void on_event(const char *payload, void *arg)
+{
+	struct server *s = arg;
+	size_t n = strlen(payload);
+	json_t *ev = mh_json_parse_serde(payload, n);
+	mh_buf f;
+	mh_buf_init(&f, 0);
+	mh_ws_frame(1, payload, n, &f);
+	for (struct conn *c = s->conns; c && !mh_buf_failed(&f); c = c->next)
+		if (c->state == ST_WS && c->bev && event_visible(c, ev) &&
+		    evbuffer_get_length(bufferevent_get_output(c->bev)) < (size_t)4 * 1024 * 1024)
+			if (bufferevent_write(c->bev, f.data, f.len) != 0)
+				mh_debug("événement non envoyé");
+	mh_buf_free(&f);
+	json_decref(ev);
+}
+
+static void listen_open(struct server *s);
+
+static void listen_read(evutil_socket_t fd, short what, void *arg)
+{
+	(void)fd;
+	(void)what;
+	struct server *s = arg;
+	if (mh_db_notifications(s->listen_db, on_event, s) == 0)
+		return;
+	mh_warn("écoute des événements : connexion perdue");
+	event_free(s->listen_ev);
+	s->listen_ev = nullptr;
+	mh_db_close_single(s->listen_db);
+	s->listen_db = nullptr;
+	struct timeval tv = {5, 0};
+	event_add(s->listen_retry, &tv);
+}
+
+static void listen_retry(evutil_socket_t fd, short what, void *arg)
+{
+	(void)fd;
+	(void)what;
+	listen_open(arg);
+}
+
+/* Relais des événements PostgreSQL vers les WebSocket (PgListener du Rust) ; nouvel essai
+ * dans 5 s en cas d'échec. */
+static void listen_open(struct server *s)
+{
+	s->listen_db = mh_db_connect_single(s->app->cfg.database_url);
+	int fd = s->listen_db ? mh_db_socket(s->listen_db) : -1;
+	if (!s->listen_db || mh_db_listen(s->listen_db) != 0 || fd < 0 ||
+	    !(s->listen_ev = event_new(s->base, fd, EV_READ | EV_PERSIST, listen_read, s)) ||
+	    event_add(s->listen_ev, nullptr) != 0) {
+		mh_warn("écoute des événements : impossible pour l'instant");
+		if (s->listen_ev)
+			event_free(s->listen_ev);
+		s->listen_ev = nullptr;
+		if (s->listen_db)
+			mh_db_close_single(s->listen_db);
+		s->listen_db = nullptr;
+		struct timeval tv = {5, 0};
+		event_add(s->listen_retry, &tv);
+	}
+}
+
+static void read_cb(struct bufferevent *bev, void *arg)
+{
+	(void)bev;
+	struct conn *c = arg;
+	if (c->state == ST_WAIT) {
+		/* Lecture longue en attente : la lecture n'est ouverte que pour voir le client partir. Ce
+		 * qu'il envoie (requête enchaînée) reste dans le tampon ; au-delà de 64 Kio, on ferme. */
+		if (evbuffer_get_length(bufferevent_get_input(c->bev)) > 64 * 1024)
+			conn_close(c);
+		return;
+	}
+	if (c->state == ST_HEAD || c->state == ST_BODY)
+		process(c);
+	else if (c->state == ST_WS)
+		ws_process(c);
+	else if (c->state == ST_LINGER)
+		evbuffer_drain(bufferevent_get_input(c->bev), evbuffer_get_length(bufferevent_get_input(c->bev)));
+}
+
+static void write_cb(struct bufferevent *bev, void *arg)
+{
+	struct conn *c = arg;
+	if (c->state != ST_WRITE || evbuffer_get_length(bufferevent_get_output(bev)) > 0)
+		return;
+	if (c->close_after && c->linger && !c->srv->shutting_down) {
+		/* Corps de la requête non lu (413, garde) : comme hyper, la réponse part puis le reste
+		 * de la requête est lu et jeté jusqu'à la fermeture par le client (2 s au plus) ; une
+		 * fermeture immédiate ferait perdre la réponse au client (RST, en TLS surtout). */
+		c->state = ST_LINGER;
+		struct timeval two = {2, 0};
+		bufferevent_set_timeouts(c->bev, &two, nullptr);
+		bufferevent_enable(c->bev, EV_READ);
+		return;
+	}
+	if (c->close_after || c->srv->shutting_down) {
+		conn_close(c);
+		return;
+	}
+	conn_reset_request(c);
+	bufferevent_enable(c->bev, EV_READ);
+	process(c); /* requêtes déjà reçues (enchaînées) */
+}
+
+static void event_cb(struct bufferevent *bev, short what, void *arg)
+{
+	(void)bev;
+	struct conn *c = arg;
+	if (what & (BEV_EVENT_EOF | BEV_EVENT_ERROR | BEV_EVENT_TIMEOUT)) {
+		if (what & BEV_EVENT_ERROR) {
+			unsigned long e;
+			while ((e = bufferevent_get_openssl_error(c->bev)))
+				mh_debug("TLS : %s", ERR_reason_error_string(e));
+		}
+		conn_close(c);
+	}
+}
+
+/* Fin d'une session de la passerelle : elle a libéré la connexion du rover. */
+static void rws_ended(void *arg)
+{
+	struct conn *c = arg;
+	c->rws = nullptr;
+	c->bev = nullptr;
+	conn_free(c);
+}
+
+/* Travail abandonné sans réponse (lecture longue dont le client est parti). */
+static void job_drop(struct server *s, struct job *j)
+{
+	struct conn *c = j->c;
+	if (j->wait_state && j->wait_free)
+		j->wait_free(j->wait_state);
+	if (j->wait_ev)
+		event_free(j->wait_ev);
+	free(j);
+	s->inflight--;
+	c->busy = false;
+	conn_free(c);
+	if (s->shutting_down && s->nconns == 0 && s->inflight == 0)
+		event_base_loopexit(s->base, nullptr);
+}
+
+/* Rappel d'une lecture longue : le travail retourne dans la file des fils de travail, sauf si le
+ * client est parti entre-temps (le Rust abandonne alors la tâche : rien n'est plus calculé). */
+static void wait_cb(evutil_socket_t fd, short what, void *arg)
+{
+	(void)fd;
+	(void)what;
+	struct job *j = arg;
+	struct server *s = j->srv;
+	struct conn *c = j->c;
+	if (c->dead) {
+		job_drop(s, j);
+		return;
+	}
+	c->state = ST_WORK;
+	bufferevent_disable(c->bev, EV_READ);
+	j->next = nullptr;
+	pthread_mutex_lock(&s->mu);
+	if (s->queue_tail)
+		s->queue_tail->next = j;
+	else
+		s->queue_head = j;
+	s->queue_tail = j;
+	pthread_cond_signal(&s->cv);
+	pthread_mutex_unlock(&s->mu);
+}
+
+static void done_cb(evutil_socket_t fd, short what, void *arg)
+{
+	(void)fd;
+	(void)what;
+	struct server *s = arg;
+	pthread_mutex_lock(&s->mu);
+	struct job *j = s->done_head;
+	s->done_head = s->done_tail = nullptr;
+	pthread_mutex_unlock(&s->mu);
+	while (j) {
+		struct job *next = j->next;
+		struct conn *c = j->c;
+		if (j->wait_s > 0) {
+			/* Lecture longue sans réponse pour l'instant : le travail reste « en cours » (la
+			 * connexion n'est pas libérée sous lui), sans fil de travail ; rappel dans wait_s. */
+			if (c->dead) {
+				job_drop(s, j);
+			} else {
+				if (!j->wait_ev)
+					j->wait_ev = evtimer_new(s->base, wait_cb, j);
+				if (!j->wait_ev) {
+					c->dead = true;
+					bufferevent_free(c->bev);
+					c->bev = nullptr;
+					job_drop(s, j);
+				} else {
+					struct timeval tv = {(time_t)j->wait_s, (suseconds_t)((j->wait_s - (double)(time_t)j->wait_s) * 1e6)};
+					c->state = ST_WAIT;
+					bufferevent_enable(c->bev, EV_READ);
+					evtimer_add(j->wait_ev, &tv);
+				}
+			}
+			j = next;
+			continue;
+		}
+		s->inflight--;
+		c->busy = false;
+		if (c->dead) {
+			if (j->rws) {
+				mh_gw_release_session();
+				free(j->rws);
+				j->rws = nullptr;
+			}
+			conn_free(c);
+		} else if (j->go_on) {
+			/* Dépôt volumineux, compte vérifié : le corps est lu maintenant (octets déjà reçus
+			 * compris), puis la route sera rappelée avec lui. */
+			c->preflight_done = true;
+			body_start(c);
+			bufferevent_enable(c->bev, EV_READ);
+			process(c);
+		} else if (j->ws && j->rws) {
+			/* 101 envoyée : la session de la passerelle prend la connexion. */
+			bufferevent_write(c->bev, j->out.data, j->out.len);
+			c->state = ST_RWS;
+			struct bufferevent *b = c->bev;
+			mh_rws_params *p = j->rws;
+			j->rws = nullptr;
+			c->rws = mh_rws_start(s->app, s->base, b, p, rws_ended, c);
+			if (!c->rws) {
+				c->bev = nullptr;
+				conn_free(c);
+			}
+		} else if (j->ws) {
+			/* 101 envoyée : la connexion devient un WebSocket (sans délai d'inactivité, comme
+			 * le Rust) ; les octets déjà reçus sont des trames. */
+			bufferevent_write(c->bev, j->out.data, j->out.len);
+			c->state = ST_WS;
+			mh_ws_reader_init(&c->wsr);
+			c->ws_owner = j->ws_owner;
+			c->owned = j->owned;
+			c->nowned = j->nowned;
+			j->owned = nullptr;
+			j->nowned = 0;
+			bufferevent_set_timeouts(c->bev, nullptr, nullptr);
+			bufferevent_enable(c->bev, EV_READ | EV_WRITE);
+			ws_process(c);
+		} else {
+			bufferevent_write(c->bev, j->out.data, j->out.len);
+			/* Corps prêté : ajouté par référence (la mémoire vit jusqu'à l'arrêt du hub). Un
+			 * client qui ne lit pas ne fait garder que la tête, comme le Rust (P-02). */
+			if (j->ref_len &&
+			    evbuffer_add_reference(bufferevent_get_output(c->bev), j->ref, j->ref_len, nullptr, nullptr) != 0)
+				bufferevent_write(c->bev, j->ref, j->ref_len);
+			c->close_after = j->close;
+			if (j->preflight) {
+				/* Dépôt refusé avant la lecture du corps (401…) : comme hyper, un petit corps
+				 * déjà reçu en entier est jeté et la connexion reste ouverte ; sinon elle est
+				 * fermée après la réponse, sans lire le reste (rien n'est gardé en mémoire). */
+				struct evbuffer *in = bufferevent_get_input(c->bev);
+				if (!j->close && !c->head.chunked && c->head.has_length &&
+				    evbuffer_get_length(in) >= c->head.content_length) {
+					evbuffer_drain(in, (size_t)c->head.content_length);
+				} else {
+					c->close_after = true;
+					c->linger = true;
+				}
+			}
+			c->state = ST_WRITE;
+			bufferevent_enable(c->bev, EV_WRITE);
+		}
+		for (size_t i = 0; i < j->nowned; i++)
+			free(j->owned[i]);
+		free(j->owned);
+		mh_buf_free(&j->out);
+		if (j->wait_ev)
+			event_free(j->wait_ev);
+		free(j);
+		j = next;
+	}
+	if (s->shutting_down && s->nconns == 0 && s->inflight == 0)
+		event_base_loopexit(s->base, nullptr);
+}
+
+static void set_peer(struct conn *c, const struct sockaddr *sa)
+{
+	if (sa->sa_family == AF_INET) {
+		const struct sockaddr_in *a = (const struct sockaddr_in *)sa;
+		memcpy(c->peer_bin, &a->sin_addr, 4);
+		c->peer_len = 4;
+	} else if (sa->sa_family == AF_INET6) {
+		const struct sockaddr_in6 *a = (const struct sockaddr_in6 *)sa;
+		/* Gardée telle quelle, comme le ConnectInfo d'axum : sur un écouteur « [::] », un client
+		 * IPv4 est « ::ffff:a.b.c.d ». Chaque usage la ramène ou non à l'IPv4, comme le Rust
+		 * (quotas et réseau local déclaré : oui ; boucle locale de la garde du tunnel et de
+		 * l'HTTP des stations : non ; texte gardé avec une demande d'appairage : tel quel). */
+		memcpy(c->peer_bin, &a->sin6_addr, 16);
+		c->peer_len = 16;
+	}
+	if (c->peer_len == 16)
+		mh_ipv6_text(c->peer_bin, c->peer_ip);
+	else
+		inet_ntop(AF_INET, c->peer_bin, c->peer_ip, sizeof c->peer_ip);
+}
+
+static void accept_common(struct server *s, evutil_socket_t fd, struct sockaddr *sa,
+			  mh_transport tr)
+{
+	if (s->shutting_down || s->nconns >= MAX_CONNS) {
+		evutil_closesocket(fd);
+		return;
+	}
+	struct conn *c = calloc(1, sizeof *c);
+	if (!c) {
+		evutil_closesocket(fd);
+		return;
+	}
+	c->srv = s;
+	c->transport = tr;
+	set_peer(c, sa);
+	mh_buf_init(&c->body, 0);
+	if (tr == MH_TRANSPORT_TLS) {
+		SSL *ssl = SSL_new(s->ssl);
+		if (!ssl) {
+			evutil_closesocket(fd);
+			free(c);
+			return;
+		}
+		c->bev = bufferevent_openssl_socket_new(s->base, fd, ssl, BUFFEREVENT_SSL_ACCEPTING,
+							 BEV_OPT_CLOSE_ON_FREE);
+		/* échec : libevent ne libère pas `ssl` */
+		if (!c->bev)
+			SSL_free(ssl);
+	} else {
+		c->bev = bufferevent_socket_new(s->base, fd, BEV_OPT_CLOSE_ON_FREE);
+	}
+	if (!c->bev) {
+		evutil_closesocket(fd);
+		free(c);
+		return;
+	}
+	c->next = s->conns;
+	if (s->conns)
+		s->conns->prev = c;
+	s->conns = c;
+	s->nconns++;
+	struct timeval tv = {IDLE_TIMEOUT_S, 0};
+	bufferevent_set_timeouts(c->bev, &tv, &tv);
+	bufferevent_setcb(c->bev, read_cb, write_cb, event_cb, c);
+	bufferevent_enable(c->bev, EV_READ | EV_WRITE);
+}
+
+static void accept_plain(struct evconnlistener *l, evutil_socket_t fd, struct sockaddr *sa,
+			 int len, void *arg)
+{
+	(void)l;
+	(void)len;
+	accept_common(arg, fd, sa, MH_TRANSPORT_PLAIN);
+}
+
+static void accept_tls(struct evconnlistener *l, evutil_socket_t fd, struct sockaddr *sa, int len,
+		       void *arg)
+{
+	(void)l;
+	(void)len;
+	accept_common(arg, fd, sa, MH_TRANSPORT_TLS);
+}
+
+static void on_signal(evutil_socket_t sig, short what, void *arg)
+{
+	(void)what;
+	struct server *s = arg;
+	if (s->shutting_down)
+		return;
+	mh_info("arrêt demandé (signal %d)", (int)sig);
+	s->shutting_down = true;
+	if (s->plain)
+		evconnlistener_disable(s->plain);
+	if (s->tls)
+		evconnlistener_disable(s->tls);
+	/* Connexions inactives fermées ; les autres finissent leur requête. */
+	struct conn *c = s->conns;
+	while (c) {
+		struct conn *next = c->next;
+		if (c->state == ST_RWS)
+			conn_free(c); /* session abandonnée (mh_rws_abort) */
+		else if ((c->state == ST_HEAD && !c->busy &&
+			  evbuffer_get_length(bufferevent_get_input(c->bev)) == 0) ||
+			 c->state == ST_WS || c->state == ST_LINGER)
+			conn_close(c);
+		c = next;
+	}
+	if (s->nconns == 0 && s->inflight == 0)
+		event_base_loopexit(s->base, nullptr);
+}
+
+/* « hôte:port », « [v6]:port » → adresse. */
+static int resolve_bind(const char *bind, struct sockaddr_storage *ss, int *len)
+{
+	char host[256], port[16];
+	const char *colon = strrchr(bind, ':');
+	if (!colon || strlen(colon + 1) >= sizeof port)
+		return -1;
+	size_t hl = (size_t)(colon - bind);
+	if (hl >= sizeof host)
+		return -1;
+	memcpy(host, bind, hl);
+	host[hl] = '\0';
+	snprintf(port, sizeof port, "%s", colon + 1);
+	char *h = host;
+	if (h[0] == '[' && hl >= 2 && h[hl - 1] == ']') {
+		h[hl - 1] = '\0';
+		h++;
+	}
+	struct addrinfo hints = {0}, *res = nullptr;
+	hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV | AI_PASSIVE;
+	hints.ai_socktype = SOCK_STREAM;
+	if (getaddrinfo(h, port, &hints, &res) != 0 || !res)
+		return -1;
+	memcpy(ss, res->ai_addr, res->ai_addrlen);
+	*len = (int)res->ai_addrlen;
+	freeaddrinfo(res);
+	return 0;
+}
+
+/* Fin de la pause des écoutes (accept_error). */
+static void accept_resume(evutil_socket_t fd, short what, void *arg)
+{
+	(void)fd;
+	(void)what;
+	struct server *s = arg;
+	if (s->shutting_down)
+		return;
+	if (s->plain)
+		evconnlistener_enable(s->plain);
+	if (s->tls)
+		evconnlistener_enable(s->tls);
+}
+
+/* accept a échoué (EMFILE, ENFILE, ENOBUFS…) : la connexion en attente reste dans la file du
+ * noyau et l'écoute serait rappelée aussitôt, sans fin (un cœur plein, des centaines de Mo de
+ * journal). Comme hyper : une ligne de journal par seconde au plus, et une pause d'une seconde
+ * avant le prochain accept (P-12). */
+static void accept_error(struct evconnlistener *l, void *arg)
+{
+	(void)l;
+	struct server *s = arg;
+	int e = EVUTIL_SOCKET_ERROR();
+	double now = mh_now_s();
+	if (now - s->accept_log_at >= 1.0) {
+		s->accept_log_at = now;
+		mh_error("accept : %s (écoute suspendue 1 s)", evutil_socket_error_to_string(e));
+	}
+	if (s->plain)
+		evconnlistener_disable(s->plain);
+	if (s->tls)
+		evconnlistener_disable(s->tls);
+	struct timeval one = {1, 0};
+	if (!s->accept_pause || event_add(s->accept_pause, &one) != 0)
+		accept_resume(-1, 0, s);
+}
+
+static struct evconnlistener *listen_on(struct server *s, const char *bind,
+					evconnlistener_cb cb)
+{
+	struct sockaddr_storage ss;
+	int len;
+	if (resolve_bind(bind, &ss, &len) != 0) {
+		mh_error("adresse d'écoute illisible : %s", bind);
+		return nullptr;
+	}
+	struct evconnlistener *l =
+	    evconnlistener_new_bind(s->base, cb, s,
+				    LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE | LEV_OPT_CLOSE_ON_EXEC, 511,
+				    (struct sockaddr *)&ss, len);
+	/* LEV_OPT_CLOSE_ON_EXEC : écoute et connexions acceptées (accept4 SOCK_CLOEXEC) fermées dans
+	 * les programmes lancés par le hub (vbsd, smartctl, mh-poller) : P-11. */
+	if (!l)
+		mh_error("écoute impossible sur %s : %s", bind, strerror(errno));
+	else
+		evconnlistener_set_error_cb(l, accept_error);
+	return l;
+}
+
+/* Renouvellement (backoffice.rs) : toutes les 6 h, tls::ensure ; certificat réémis → rechargé
+ * (les connexions ouvertes gardent l'ancien contexte, compté par OpenSSL). */
+static void tls_renew(evutil_socket_t fd, short what, void *arg)
+{
+	(void)fd;
+	(void)what;
+	struct server *s = arg;
+	const mh_config *cfg = &s->app->cfg;
+	mh_tls_material m;
+	mh_buf err;
+	mh_buf_init(&err, 0);
+	if (mh_tls_ensure(cfg->tls_dir, cfg->tls_sans.v, cfg->tls_sans.n, &m, &err, nullptr) != 0) {
+		mh_warn("renouvellement du certificat : %s", err.data ? err.data : "");
+	} else {
+		if (m.renewed) {
+			mh_buf_reset(&err);
+			SSL_CTX *ctx = mh_tls_server_ctx(&m, &err);
+			if (ctx) {
+				SSL_CTX_free(s->ssl);
+				s->ssl = ctx;
+				mh_info("certificat serveur renouvelé et rechargé");
+			} else {
+				mh_warn("rechargement du certificat : %s", err.data ? err.data : "");
+			}
+		}
+		mh_tls_material_free(&m);
+	}
+	mh_buf_free(&err);
+}
+
+/* HTTPS de l'API des stations (document 13) : AC du hub, certificat renouvelé automatiquement.
+ * Refus de l'AC (état partiel, clé non concordante…) : le HTTPS ne démarre pas, le reste du hub
+ * oui ; jamais d'AC régénérée en silence. */
+static void tls_start(struct server *s)
+{
+	const mh_config *cfg = &s->app->cfg;
+	mh_tls_material m;
+	mh_buf err;
+	mh_buf_init(&err, 0);
+	if (mh_tls_ensure(cfg->tls_dir, cfg->tls_sans.v, cfg->tls_sans.n, &m, &err, nullptr) != 0) {
+		mh_error("%s", err.data ? err.data : "");
+		mh_buf_free(&err);
+		return;
+	}
+	s->ssl = mh_tls_server_ctx(&m, &err);
+	if (!s->ssl) {
+		mh_error("HTTPS des stations : %s", err.data ? err.data : "");
+	} else {
+		mh_buf j;
+		mh_buf_init(&j, 0);
+		for (size_t i = 0; i < m.meta.nsans; i++) {
+			if (i)
+				mh_buf_puts(&j, ", ");
+			mh_buf_put(&j, m.meta.sans[i], m.meta.sansl[i]);
+		}
+		mh_info("HTTPS des stations sur %s (%s), empreinte SHA-256 de l'AC %s", cfg->tls_bind,
+			j.data ? j.data : "", m.fp);
+		mh_buf_free(&j);
+		s->tls_renew = event_new(s->base, -1, EV_PERSIST, tls_renew, s);
+		struct timeval tv = {6 * 3600, 0};
+		if (s->tls_renew)
+			event_add(s->tls_renew, &tv);
+		s->tls = listen_on(s, cfg->tls_bind, accept_tls);
+	}
+	mh_tls_material_free(&m);
+	mh_buf_free(&err);
+}
+
+int mh_server_run(mh_app *app)
+{
+	struct server s;
+	memset(&s, 0, sizeof s);
+	s.app = app;
+	int rc = -1;
+	evthread_use_pthreads();
+	signal(SIGPIPE, SIG_IGN);
+	pthread_mutex_init(&s.mu, nullptr);
+	pthread_cond_init(&s.cv, nullptr);
+	s.base = event_base_new();
+	if (!s.base)
+		goto out;
+	s.done_ev = event_new(s.base, -1, EV_PERSIST | EV_READ, done_cb, &s);
+	s.sig_term = evsignal_new(s.base, SIGTERM, on_signal, &s);
+	s.sig_int = evsignal_new(s.base, SIGINT, on_signal, &s);
+	s.listen_retry = evtimer_new(s.base, listen_retry, &s);
+	s.accept_pause = evtimer_new(s.base, accept_resume, &s);
+	if (!s.done_ev || !s.sig_term || !s.sig_int || !s.listen_retry || !s.accept_pause)
+		goto out;
+	listen_open(&s);
+	event_add(s.done_ev, nullptr);
+	event_add(s.sig_term, nullptr);
+	event_add(s.sig_int, nullptr);
+	if (app->cfg.tls_bind)
+		tls_start(&s);
+	s.plain = listen_on(&s, app->cfg.bind, accept_plain);
+	if (!s.plain)
+		goto out;
+	mh_info("back-office (C) à l'écoute sur %s", app->cfg.bind);
+	s.nthreads = app->cfg.workers;
+	s.threads = calloc(s.nthreads, sizeof *s.threads);
+	if (!s.threads)
+		goto out;
+	for (unsigned i = 0; i < s.nthreads; i++)
+		if (pthread_create(&s.threads[i], nullptr, worker_main, &s) != 0) {
+			s.nthreads = i;
+			goto out;
+		}
+	event_base_dispatch(s.base);
+	rc = 0;
+out:
+	pthread_mutex_lock(&s.mu);
+	s.stopping_workers = true;
+	pthread_cond_broadcast(&s.cv);
+	pthread_mutex_unlock(&s.mu);
+	for (unsigned i = 0; i < s.nthreads; i++)
+		pthread_join(s.threads[i], nullptr);
+	free(s.threads);
+	while (s.conns) {
+		s.conns->busy = false;
+		conn_free(s.conns);
+	}
+	/* Travaux rendus après la sortie de boucle (aucun : on attend inflight == 0). */
+	if (s.plain)
+		evconnlistener_free(s.plain);
+	if (s.tls)
+		evconnlistener_free(s.tls);
+	if (s.tls_renew)
+		event_free(s.tls_renew);
+	if (s.ssl)
+		SSL_CTX_free(s.ssl);
+	if (s.listen_ev)
+		event_free(s.listen_ev);
+	if (s.listen_retry)
+		event_free(s.listen_retry);
+	if (s.accept_pause)
+		event_free(s.accept_pause);
+	if (s.listen_db)
+		mh_db_close_single(s.listen_db);
+	if (s.done_ev)
+		event_free(s.done_ev);
+	if (s.sig_term)
+		event_free(s.sig_term);
+	if (s.sig_int)
+		event_free(s.sig_int);
+	if (s.base)
+		event_base_free(s.base);
+	pthread_mutex_destroy(&s.mu);
+	pthread_cond_destroy(&s.cv);
+	libevent_global_shutdown();
+	return rc;
+}

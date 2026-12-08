@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Contexte de construction de l'image (Dockerfile) : ce qui sert à construire, rien d'autre.
+# Ni build/ (tout est refait dans l'image), ni .git, ni essais, ni données.
+*
+!Makefile
+!LICENSE
+!THIRD_PARTY.md
+!src/
+!proto/
+!outils/nats.sh
+!outils/wamr.sh
+!outils/wamr-compteur.patch
+!banc/wasm/sources.sh

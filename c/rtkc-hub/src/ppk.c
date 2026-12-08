@@ -1,0 +1,547 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/* Post-traitement cinématique : voir ppk.h (crates/hub/src/ppk.rs). */
+#include "ppk.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "archive.h"
+#include "chrono.h"
+#include "gnss_codec/gc_geo.h"
+#include "gnss_engine/ge_baseline.h"
+#include "gnss_engine/ge_models.h"
+#include "gnss_engine/ge_stream.h"
+
+#include "mh_common.h"
+
+/* Bornes d'un journal déposé par un rover (ppk::bornes). */
+#define MAX_RATE_HZ 20.0
+#define MAX_SPAN_H 6.0
+#define MAX_EPOCHS ((size_t)(MAX_SPAN_H * 3600.0 * MAX_RATE_HZ))
+#define MAX_FAST_INTERVALS 50
+#define PAIR_TOL_S 0.05
+#define MIN_ARC_S 10.0
+#define MIN_ARC_EPOCHS 2u
+#define MAX_VAR_CYCLES2 1.0
+
+double mh_ppk_mono_s(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+void mh_ppk_decoded_free(mh_ppk_decoded *d)
+{
+	for (size_t i = 0; i < d->n; i++)
+		ge_epoch_obs_free(&d->epochs[i]);
+	free(d->epochs);
+	ge_nav_store_free(&d->nav);
+	memset(d, 0, sizeof *d);
+}
+
+/* Prend `e`. */
+static int push(mh_ppk_decoded *d, ge_epoch_obs *e)
+{
+	if (d->n == d->cap) {
+		size_t nc = d->cap ? d->cap * 2 : 1024;
+		ge_epoch_obs *v = realloc(d->epochs, nc * sizeof *v);
+		if (!v) {
+			ge_epoch_obs_free(e);
+			return -1;
+		}
+		d->epochs = v;
+		d->cap = nc;
+	}
+	d->epochs[d->n++] = *e;
+	return 0;
+}
+
+/* accept de decode_bounded : 0 (gardée ou ignorée), -1 (mémoire), -2 (refus, texte écrit). */
+static int accept(mh_ppk_decoded *d, ge_epoch_obs *e, size_t *fast, char *err, size_t el)
+{
+	if (d->n == 0)
+		return push(d, e);
+	double dt = ge_epoch_diff(e->t, d->epochs[d->n - 1].t);
+	double min_dt = 1.0 / MAX_RATE_HZ - 1e-3;
+	if (dt <= 1e-3) {
+		ge_epoch_obs_free(e);
+		return 0;
+	}
+	int rc = 0;
+	if (dt < min_dt && ++*fast > MAX_FAST_INTERVALS) {
+		snprintf(err, el, "cadence au-delà de 20 Hz : journal refusé");
+		rc = -2;
+	} else if (ge_epoch_diff(e->t, d->epochs[0].t) > MAX_SPAN_H * 3600.0) {
+		snprintf(err, el, "journal de plus de 6 h");
+		rc = -2;
+	} else if (d->n >= MAX_EPOCHS) {
+		snprintf(err, el, "plus de %zu époques : journal refusé", MAX_EPOCHS);
+		rc = -2;
+	}
+	if (rc) {
+		ge_epoch_obs_free(e);
+		return rc;
+	}
+	return push(d, e);
+}
+
+int mh_ppk_decode_bounded(const uint8_t *bytes, size_t n, double near_unix_s, mh_ppk_decoded *out, char *err, size_t el)
+{
+	memset(out, 0, sizeof *out);
+	ge_feeder f;
+	ge_feeder_replay(&f);
+	ge_epoch now = ge_epoch_from_unix_utc(near_unix_s, nullptr);
+	size_t fast = 0;
+	int rc = 0;
+	for (size_t off = 0; off < n && rc == 0; off += 4096) {
+		size_t k = n - off < 4096 ? n - off : 4096;
+		ge_epoch_obs *got = nullptr;
+		size_t ng = 0;
+		if (ge_feeder_push(&f, bytes + off, k, now, &got, &ng) != GC_OK) {
+			rc = -1;
+			break;
+		}
+		for (size_t i = 0; i < ng; i++) {
+			if (rc != 0) {
+				ge_epoch_obs_free(&got[i]);
+				continue;
+			}
+			now = got[i].t;
+			rc = accept(out, &got[i], &fast, err, el);
+		}
+		free(got);
+	}
+	ge_epoch_obs e;
+	while (rc == 0 && ge_feeder_flush(&f, &e))
+		rc = accept(out, &e, &fast, err, el);
+	if (rc == 0) {
+		out->nav = f.nav;
+		memset(&f.nav, 0, sizeof f.nav);
+		ge_nav_store_default(&f.nav);
+	} else if (rc == -1) {
+		snprintf(err, el, "mémoire");
+	}
+	ge_feeder_free(&f);
+	if (rc != 0) {
+		for (size_t i = 0; i < out->n; i++)
+			ge_epoch_obs_free(&out->epochs[i]);
+		free(out->epochs);
+		memset(out, 0, sizeof *out);
+		ge_nav_store_default(&out->nav);
+		return -1;
+	}
+	return 0;
+}
+
+int mh_ppk_decode(const uint8_t *bytes, size_t n, double near_unix_s, mh_ppk_decoded *out)
+{
+	memset(out, 0, sizeof *out);
+	ge_feeder f;
+	ge_feeder_replay(&f);
+	ge_epoch now = ge_epoch_from_unix_utc(near_unix_s, nullptr);
+	int rc = 0;
+	for (size_t off = 0; off < n && rc == 0; off += 4096) {
+		size_t k = n - off < 4096 ? n - off : 4096;
+		ge_epoch_obs *got = nullptr;
+		size_t ng = 0;
+		if (ge_feeder_push(&f, bytes + off, k, now, &got, &ng) != GC_OK) {
+			rc = -1;
+			break;
+		}
+		for (size_t i = 0; i < ng; i++) {
+			now = got[i].t;
+			if (rc == 0 && (out->n == 0 || ge_epoch_diff(got[i].t, out->epochs[out->n - 1].t) > 1e-3))
+				rc = push(out, &got[i]);
+			else
+				ge_epoch_obs_free(&got[i]);
+		}
+		free(got);
+	}
+	ge_epoch_obs e;
+	while (rc == 0 && ge_feeder_flush(&f, &e)) {
+		if (out->n == 0 || ge_epoch_diff(e.t, out->epochs[out->n - 1].t) > 1e-3)
+			rc = push(out, &e);
+		else
+			ge_epoch_obs_free(&e);
+	}
+	out->nav = f.nav;
+	memset(&f.nav, 0, sizeof f.nav);
+	ge_nav_store_default(&f.nav);
+	ge_feeder_free(&f);
+	if (rc != 0) {
+		mh_ppk_decoded_free(out);
+		return -1;
+	}
+	return 0;
+}
+
+static int cmp_f64(const void *a, const void *b)
+{
+	double x = *(const double *)a, y = *(const double *)b;
+	/* total_cmp (pas de NaN ici : écarts > 1e-3) */
+	return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/* sampling_interval : médiane des écarts au millième ; faux s'il y a moins de deux époques. */
+static int sampling_interval(const mh_ppk_decoded *r, bool *has, double *out)
+{
+	*has = false;
+	if (r->n < 2)
+		return 0;
+	double *dt = malloc((r->n - 1) * sizeof *dt);
+	if (!dt)
+		return -1;
+	size_t k = 0;
+	for (size_t i = 1; i < r->n; i++) {
+		double d = ge_epoch_diff(r->epochs[i].t, r->epochs[i - 1].t);
+		if (d > 1e-3)
+			dt[k++] = d;
+	}
+	if (k) {
+		qsort(dt, k, sizeof *dt, cmp_f64);
+		*out = round(dt[k / 2] * 1e3) / 1e3;
+		*has = true;
+	}
+	free(dt);
+	return 0;
+}
+
+static uint32_t min_arc_epochs(bool has, double dt)
+{
+	if (!has || !(dt > 0.0))
+		return 10;
+	double v = fmin(ceil((MIN_ARC_S / dt) - 1e-6), 1e6);
+	/* `as u32` : saturation (NaN → 0) */
+	uint32_t u = isnan(v) || v <= 0 ? 0 : v >= 4294967295.0 ? UINT32_MAX : (uint32_t)v;
+	return u > MIN_ARC_EPOCHS ? u : MIN_ARC_EPOCHS;
+}
+
+void mh_ppk_summary_free(mh_ppk_summary *s)
+{
+	free(s->last_error);
+	s->last_error = nullptr;
+}
+
+static void set_error(mh_ppk_summary *s, const char *m)
+{
+	free(s->last_error);
+	s->last_error = strdup(m);
+}
+
+int mh_ppk_run(const mh_ppk_decoded *base, const mh_ppk_decoded *rover, const ge_nav_store *nav, const double base_pos[3],
+	       const mh_ppk_options *o, mh_ppk_epoch **out, size_t *nout, mh_ppk_summary *s)
+{
+	*out = nullptr;
+	*nout = 0;
+	memset(s, 0, sizeof *s);
+	ge_baseline_config bc;
+	ge_baseline_config_default(&bc);
+	if (o->q > 0.0) {
+		bc.ppp.mode.kind = GE_POS_KINEMATIC;
+		bc.ppp.mode.q = o->q;
+	} else {
+		bc.ppp.mode.kind = GE_POS_STATIC;
+	}
+	bc.ppp.rcv_antenna = nullptr;
+	bc.ref_antenna = nullptr;
+	bc.avoid_gps_l2w_a = o->avoid_gps_l2w_base;
+	bc.avoid_gps_l2w_b = false;
+	bc.ppp.arp_offset_enu[0] = bc.ppp.arp_offset_enu[1] = bc.ppp.arp_offset_enu[2] = 0.0;
+	bool has_dt;
+	double dt = 0;
+	if (sampling_interval(rover, &has_dt, &dt) != 0)
+		return -1;
+	uint32_t min_arc = min_arc_epochs(has_dt, dt);
+	if (bc.ppp.has_ar) {
+		bc.ppp.ar.min_arc_epochs = min_arc;
+		bc.ppp.ar.max_var_cycles2 = MAX_VAR_CYCLES2;
+	}
+	ge_baseline bl;
+	if (ge_baseline_new(&bl, &bc, base_pos) != GC_OK)
+		return -1;
+	s->rover_epochs = rover->n;
+	s->base_epochs = base->n;
+	s->has_interval = has_dt;
+	s->interval_s = dt;
+	s->min_arc_epochs = min_arc;
+	mh_ppk_epoch *v = rover->n ? malloc(rover->n * sizeof *v) : nullptr;
+	if (rover->n && !v) {
+		ge_baseline_free(&bl);
+		return -1;
+	}
+	double sh = 0.0, su = 0.0;
+	size_t ns = 0, i = 0;
+	int rc = 0;
+	for (size_t k = 0; k < rover->n; k++) {
+		const ge_epoch_obs *r = &rover->epochs[k];
+		if (o->deadline_mono_s > 0 && mh_ppk_mono_s() > o->deadline_mono_s) {
+			set_error(s, "durée maximale du calcul atteinte");
+			break;
+		}
+		while (i < base->n && ge_epoch_diff(r->t, base->epochs[i].t) > PAIR_TOL_S)
+			i++;
+		if (i >= base->n)
+			break;
+		const ge_epoch_obs *b = &base->epochs[i];
+		if (fabs(ge_epoch_diff(b->t, r->t)) > PAIR_TOL_S)
+			continue;
+		s->paired++;
+		ge_ppp_solution sol;
+		ge_ppp_error err;
+		memset(&sol, 0, sizeof sol);
+		int pr = ge_baseline_process_pair(&bl, b, r, nav, &sol, &err);
+		if (pr == GC_OK) {
+			s->solved++;
+			ge_geodetic g = ge_geodetic_from_ecef(sol.pos);
+			bool fixed = sol.fixed;
+			if (fixed) {
+				s->fixed++;
+				sh += sqrt(sol.sigma_enu[0] * sol.sigma_enu[0] + sol.sigma_enu[1] * sol.sigma_enu[1]);
+				su += sol.sigma_enu[2];
+			}
+			ns += sol.n_sat;
+			double t = ge_epoch_to_unix_utc(sol.t, nullptr);
+			if (!s->has_first) {
+				s->has_first = true;
+				s->first_unix = t;
+			}
+			s->has_last = true;
+			s->last_unix = t;
+			v[(*nout)++] = (mh_ppk_epoch){
+			    .t_unix = t,
+			    .lat = gc_to_degrees(g.lat),
+			    .lon = gc_to_degrees(g.lon),
+			    .h = g.h,
+			    .x = sol.pos[0],
+			    .y = sol.pos[1],
+			    .z = sol.pos[2],
+			    .fixed = fixed,
+			    .sigma_e = sol.sigma_enu[0],
+			    .sigma_n = sol.sigma_enu[1],
+			    .sigma_u = sol.sigma_enu[2],
+			    .n_sat = sol.n_sat,
+			    .ratio = sol.ratio,
+			};
+			ge_ppp_solution_free(&sol);
+		} else if (pr == GC_ERR_DOMAIN) {
+			s->errors++;
+			set_error(s, err.msg);
+		} else {
+			rc = -1;
+			break;
+		}
+	}
+	ge_baseline_free(&bl);
+	if (rc != 0) {
+		free(v);
+		*nout = 0;
+		mh_ppk_summary_free(s);
+		return -1;
+	}
+	if (s->solved > 0) {
+		s->fixed_pct = 100.0 * (double)s->fixed / (double)s->solved;
+		s->has_nsat = true;
+		s->n_sat_mean = (double)ns / (double)s->solved;
+		if (*nout) {
+			const mh_ppk_epoch *l = &v[*nout - 1];
+			double p[3] = {l->x, l->y, l->z}, d[3];
+			ge_sub(p, base_pos, d);
+			s->has_baseline = true;
+			s->baseline_km = ge_norm(d) / 1000.0;
+		}
+	}
+	if (s->fixed > 0) {
+		s->has_sigma = true;
+		s->mean_sigma_h_fixed_mm = 1000.0 * sh / (double)s->fixed;
+		s->mean_sigma_u_fixed_mm = 1000.0 * su / (double)s->fixed;
+	}
+	*out = v;
+	return 0;
+}
+
+static json_t *opt_real(bool has, double v)
+{
+	return has ? json_real(v) : json_null();
+}
+
+json_t *mh_ppk_summary_json(const mh_ppk_summary *s)
+{
+	return json_pack("{s:I, s:I, s:I, s:I, s:I, s:f, s:o, s:o, s:o, s:o, s:o, s:o, s:I, s:o, s:o, s:I}",
+			 "rover_epochs", (json_int_t)s->rover_epochs, "base_epochs", (json_int_t)s->base_epochs, "paired",
+			 (json_int_t)s->paired, "solved", (json_int_t)s->solved, "fixed", (json_int_t)s->fixed,
+			 "fixed_pct", s->fixed_pct, "first_unix", opt_real(s->has_first, s->first_unix), "last_unix",
+			 opt_real(s->has_last, s->last_unix), "baseline_km", opt_real(s->has_baseline, s->baseline_km),
+			 "mean_sigma_h_fixed_mm", opt_real(s->has_sigma, s->mean_sigma_h_fixed_mm),
+			 "mean_sigma_u_fixed_mm", opt_real(s->has_sigma, s->mean_sigma_u_fixed_mm), "n_sat_mean",
+			 opt_real(s->has_nsat, s->n_sat_mean), "errors", (json_int_t)s->errors, "last_error",
+			 s->last_error ? json_string(s->last_error) : json_null(), "interval_s",
+			 opt_real(s->has_interval, s->interval_s), "min_arc_epochs", (json_int_t)s->min_arc_epochs);
+}
+
+/* {:.N} de Rust (NaN : « NaN » ; le reste comme printf, arrondi exact au plus proche pair). */
+static void fmt(mh_buf *out, double v, int prec)
+{
+	if (isnan(v))
+		mh_buf_puts(out, "NaN");
+	else if (isinf(v))
+		mh_buf_puts(out, v > 0 ? "inf" : "-inf");
+	else
+		mh_buf_putf(out, "%.*f", prec, v);
+}
+
+void mh_ppk_csv(const mh_ppk_epoch *e, size_t n, mh_buf *out)
+{
+	mh_buf_puts(out, "utc,unix_s,lat_deg,lon_deg,h_ell_m,x_m,y_m,z_m,status,sigma_e_m,sigma_n_m,sigma_u_m,n_sat,ratio\n");
+	for (size_t i = 0; i < n; i++) {
+		/* DateTime::from_timestamp_millis(round(t·1000) as i64).to_rfc3339_opts(Millis, true) */
+		double m = round(e[i].t_unix * 1000.0);
+		int64_t ms = isnan(m) ? 0 : m >= 9.2e18 ? INT64_MAX : m <= -9.2e18 ? INT64_MIN : (int64_t)m;
+		int64_t sec = ms >= 0 ? ms / 1000 : (ms - 999) / 1000;
+		int64_t days = sec >= 0 ? sec / 86400 : (sec - 86399) / 86400;
+		int64_t y, mo, d;
+		mh_civil_from_days(days, &y, &mo, &d);
+		int64_t rem = sec - days * 86400;
+		if (y >= 0 && y <= 9999)
+			mh_buf_putf(out, "%04lld-%02lld-%02lldT%02lld:%02lld:%02lld.%03lldZ", (long long)y, (long long)mo,
+				    (long long)d, (long long)(rem / 3600), (long long)(rem / 60 % 60), (long long)(rem % 60),
+				    (long long)(ms - sec * 1000));
+		mh_buf_putc(out, ',');
+		fmt(out, e[i].t_unix, 3);
+		mh_buf_putc(out, ',');
+		fmt(out, e[i].lat, 9);
+		mh_buf_putc(out, ',');
+		fmt(out, e[i].lon, 9);
+		const double q4[4] = {e[i].h, e[i].x, e[i].y, e[i].z};
+		for (int k = 0; k < 4; k++) {
+			mh_buf_putc(out, ',');
+			fmt(out, q4[k], 4);
+		}
+		mh_buf_puts(out, e[i].fixed ? ",fixed" : ",float");
+		const double s3[3] = {e[i].sigma_e, e[i].sigma_n, e[i].sigma_u};
+		for (int k = 0; k < 3; k++) {
+			mh_buf_putc(out, ',');
+			fmt(out, s3[k], 4);
+		}
+		mh_buf_putf(out, ",%zu,", e[i].n_sat);
+		fmt(out, e[i].ratio, 2);
+		mh_buf_putc(out, '\n');
+	}
+}
+
+void mh_ppk_result_free(mh_ppk_result *r)
+{
+	mh_ppk_summary_free(&r->summary);
+	mh_buf_free(&r->csv);
+}
+
+/* DateTime::<Utc>::from_timestamp(s as i64, 0) : bornes de chrono. */
+static bool ts_ok(double s, int64_t *out)
+{
+	int64_t v = isnan(s) ? 0 : s >= 9.2e18 ? INT64_MAX : s <= -9.2e18 ? INT64_MIN : (int64_t)s;
+	*out = v;
+	return v >= -8334632851200LL && v <= 8210298412799LL;
+}
+
+int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
+{
+	memset(r, 0, sizeof *r);
+	mh_buf_init(&r->csv, 0);
+	mh_ppk_decoded rover = {0}, base = {0};
+	mh_arch_hour *files = nullptr;
+	size_t nf = 0;
+	mh_buf bb;
+	mh_buf_init(&bb, 0);
+	ge_nav_store nav;
+	bool has_nav = false;
+	mh_ppk_epoch *ep = nullptr;
+	size_t nep = 0;
+	int rc = -1;
+	ge_nav_store_default(&rover.nav);
+	ge_nav_store_default(&base.nav);
+	if (mh_ppk_decode_bounded(j->rover, j->rover_len, j->now_s, &rover, err, el) != 0)
+		goto out;
+	if (rover.n == 0) {
+		snprintf(err, el, "aucune époque d'observation (MSM) dans le journal du rover");
+		goto out;
+	}
+	double first = ge_epoch_to_unix_utc(rover.epochs[0].t, nullptr);
+	double last = ge_epoch_to_unix_utc(rover.epochs[rover.n - 1].t, nullptr);
+	if (last - first > MAX_SPAN_H * 3600.0) {
+		snprintf(err, el, "journal de plus de 6 h");
+		goto out;
+	}
+	if (!ts_ok(floor(first - 1.0), &r->from_s) || !ts_ok(ceil(last + 1.0), &r->to_s)) {
+		snprintf(err, el, "date du journal du rover hors plage");
+		goto out;
+	}
+	if (mh_archive_hours(j->archive_dir, j->mountpoint, r->from_s, r->to_s, &files, &nf) != 0) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	if (nf == 0) {
+		snprintf(err, el, "aucune donnée archivée de la base pour la période du journal");
+		goto out;
+	}
+	for (size_t i = 0; i < nf; i++) {
+		mh_buf one;
+		mh_buf_init(&one, 0);
+		if (mh_archive_read_hour(files[i].path, &one, err, el) != 0) {
+			mh_buf_free(&one);
+			goto out;
+		}
+		mh_buf_put(&bb, one.data ? one.data : "", one.len);
+		mh_buf_free(&one);
+	}
+	if (mh_buf_failed(&bb)) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	ge_nav_store_free(&base.nav);
+	if (mh_ppk_decode((const uint8_t *)(bb.data ? bb.data : ""), bb.len, first, &base) != 0) {
+		ge_nav_store_default(&base.nav);
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	if (base.n == 0) {
+		snprintf(err, el, "aucune époque d'observation de la base dans la période");
+		goto out;
+	}
+	/* let mut nav = base.nav; nav.merge(&rover.nav) */
+	nav = base.nav;
+	memset(&base.nav, 0, sizeof base.nav);
+	ge_nav_store_default(&base.nav);
+	has_nav = true;
+	if (ge_nav_store_merge(&nav, &rover.nav) != GC_OK) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	mh_ppk_options o = {.q = j->q,
+			    .avoid_gps_l2w_base = ge_l2w_unreliable(j->base_receiver, strlen(j->base_receiver)),
+			    .deadline_mono_s = j->deadline_mono_s};
+	if (mh_ppk_run(&base, &rover, &nav, j->base_pos, &o, &ep, &nep, &r->summary) != 0) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	mh_ppk_csv(ep, nep, &r->csv);
+	if (mh_buf_failed(&r->csv)) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	rc = 0;
+out:
+	free(ep);
+	if (has_nav)
+		ge_nav_store_free(&nav);
+	mh_ppk_decoded_free(&rover);
+	mh_ppk_decoded_free(&base);
+	mh_archive_hours_free(files, nf);
+	mh_buf_free(&bb);
+	if (rc != 0)
+		mh_ppk_result_free(r);
+	return rc;
+}

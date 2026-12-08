@@ -1,0 +1,54 @@
+### cnx 2 : XFF liste '127.0.0.9, 10.0.0.1' -> [EOF] HTTP/1.1 200 OK
+### cnx 3 : XFF liste '10.0.0.1, 127.0.0.9' -> [EOF] 
+### cnx 4 : XFF illisible -> [EOF] HTTP/1.1 400 Bad Request
+### cnx 5 : XFF d'un pair non fiable (127.0.0.2) -> [EOF] HTTP/1.1 200 OK
+### cnx 6 : XFF en minuscules -> [EOF] 
+### cnx 7 : XFF deux fois (10.0.0.1 puis 127.0.0.9) -> [EOF] HTTP/1.1 200 OK
+### cnx 8 : PROXY d'un pair non fiable (127.0.0.2) -> [EOF] 
+### cnx 9 : PROXY TCP6 -> [EOF] HTTP/1.1 200 OK
+### cnx 10 : PROXY TCP4 adresse bloquée 127.0.0.9 -> [EOF] 
+### cnx 11 : PROXY TCP4 trop peu de champs -> [EOF] HTTP/1.1 400 Bad Request
+### cnx 12 : PROXY TCP4 port invalide -> [EOF] HTTP/1.1 200 OK
+### cnx 13 : PROXY TCP4 puis XFF -> [EOF] HTTP/1.1 200 OK
+### cnx 14 : PROXY en minuscules -> [EOF] HTTP/1.1 400 Bad Request
+### cnx 15 : XFF 192.0.2.5 (quota 1), première -> HTTP/1.1 200 OK
+### cnx 16 : XFF 192.0.2.5, deuxième simultanée -> [EOF] 
+
+10.0.0.1:0 2 GET / HTTP/1.1
+127.0.0.2:35009 5 GET / HTTP/1.1
+10.0.0.1:0 7 GET / HTTP/1.1
+2001:db8::1.0 9 GET / HTTP/1.0
+192.0.2.10:0 12 GET / HTTP/1.0
+192.0.2.10:0 13 GET / HTTP/1.1
+192.0.2.5:0 15 GET /NEAR HTTP/1.1
+
+Opening listener 127.0.0.1:26460
+Opening listener 127.0.0.1:26461
+127.0.0.1:45136 1 New connection
+127.0.0.1:45136 1 Connection closed (EOF)
+127.0.0.1:45140 2 New connection
+127.0.0.1:45142 3 New connection
+127.0.0.9:0 3 over quota (1 connections, max 0), dropping
+127.0.0.1:45152 4 New connection
+127.0.0.2:35009 5 New connection
+127.0.0.1:45164 6 New connection
+127.0.0.9:0 6 over quota (1 connections, max 0), dropping
+127.0.0.1:45180 7 New connection
+127.0.0.2:53019 8 New connection
+127.0.0.2:53019 8 PROXY line from a peer outside trusted_http_proxy, dropping
+127.0.0.1:55350 9 New connection
+127.0.0.1:55356 10 New connection
+127.0.0.9:0 10 over quota (1 connections, max 0), dropping
+127.0.0.1:55358 11 New connection
+127.0.0.1:55368 12 New connection
+127.0.0.1:55378 13 New connection
+127.0.0.1:55388 14 New connection
+127.0.0.1:55388 14 PROXY line expected on this listener
+127.0.0.1:45192 15 New connection
+127.0.0.1:45208 16 New connection
+192.0.2.5:0 16 over quota (2 connections, max 1), dropping
+192.0.2.5:0 15 Connection closed (EOF)
+Caught SIGTERM signal; exiting.
+Stopping caster
+Closing listener 127.0.0.1:26460
+Closing listener 127.0.0.1:26461

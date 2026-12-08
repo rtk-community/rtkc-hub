@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire libFuzzer pour sourcetable.dat.
+"STR;"
+"CAS;"
+"NET;"
+";"
+";;"
+"\x0A"
+"\x0D\x0A"
+"#"
+"RTCM 3.3"
+";0;0;"
+";1;0;"
+"48.85"
+"-0.58"
+"no-near"
+"ENDSOURCETABLE"
+"STR;M;x;RTCM 3.3;;2;GPS;N;FRA;46.0;2.0;0;0;g;none;B;N;0;"

@@ -1,0 +1,4 @@
+socket: evt/prise
+name: essai
+url: tls://127.0.0.1.pem
+queue_max: 5

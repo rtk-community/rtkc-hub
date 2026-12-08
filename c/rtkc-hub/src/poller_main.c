@@ -1,0 +1,264 @@
+/*
+ * mh-poller : tâches de fond du hub C (poller::spawn_all du Rust), programme à part lancé par
+ * mh-backoffice (MH_POLLER) après la première génération des fichiers du caster. Deux fils :
+ * collecte des sessions toutes les 5 s, sourcetables et surveillance toutes les 60 s ; chacun
+ * fait son premier tour tout de suite (tokio::time::interval). Les deux programmes ne se parlent
+ * que par la base et par le dossier du caster (castercfg.c). Arrêt propre sur SIGTERM/SIGINT.
+ */
+#include <errno.h>
+#include <event2/thread.h>
+#include <locale.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "config.h"
+#include "db.h"
+#include "journal.h"
+#include "log.h"
+#include "notify.h"
+#include "poller.h"
+#include "rover_fond.h"
+#include "vbs.h"
+#include "virtuels.h"
+
+#include "mh_common.h"
+
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cv;
+static bool stop;
+
+/* Attend l'échéance (horloge monotone, ms) ; faux si l'arrêt est demandé. */
+static bool wait_until(int64_t ms)
+{
+	struct timespec ts = {.tv_sec = (time_t)(ms / 1000), .tv_nsec = (long)(ms % 1000) * 1000000};
+	pthread_mutex_lock(&mu);
+	while (!stop) {
+		int r = pthread_cond_timedwait(&cv, &mu, &ts);
+		if (r == ETIMEDOUT)
+			break;
+	}
+	bool go = !stop;
+	pthread_mutex_unlock(&mu);
+	return go;
+}
+
+static int64_t mono_ms(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static void *loop_sessions(void *arg)
+{
+	mh_poller *p = arg;
+	int64_t next = mono_ms();
+	do {
+		char err[512];
+		if (mh_poll_sessions(p, err, sizeof err) != 0)
+			mh_error("collecte des sessions : %s", err);
+		/* Points de montage virtuels (NEAR, NEAR4, VBS), même cadence : propre au hub C. */
+		mh_virt_collect(p->cfg, p->pool, &p->virt_last);
+		next += 5000;
+	} while (wait_until(next));
+	return nullptr;
+}
+
+static void *loop_minute(void *arg)
+{
+	mh_poller *p = arg;
+	int64_t next = mono_ms();
+	do {
+		char err[512];
+		if (mh_poll_tables(p, err, sizeof err) != 0)
+			mh_warn("synchronisation des sourcetables : %s", err);
+		mh_poll_minute(p);
+		next += 60000;
+	} while (wait_until(next));
+	return nullptr;
+}
+
+static void *loop_hour(void *arg)
+{
+	mh_poller *p = arg;
+	int64_t next = mono_ms();
+	do {
+		mh_poll_hour(p);
+		next += 3600000;
+	} while (wait_until(next));
+	return nullptr;
+}
+
+/* alerts::dispatch toutes les 10 s (connexion à part : un envoi lent ne retient pas les autres
+ * boucles). */
+static void *loop_notify(void *arg)
+{
+	mh_poller *p = arg;
+	int64_t next = mono_ms();
+	do {
+		mh_db *db = mh_db_acquire(p->pool, 10000);
+		if (db) {
+			char err[512];
+			if (mh_alerts_dispatch(db, p->cfg, err, sizeof err) != 0)
+				mh_warn("notifications : %s", err);
+			mh_db_release(p->pool, db);
+		}
+		next += 10000;
+	} while (wait_until(next));
+	return nullptr;
+}
+
+/* api::rover_events::spawn : boucle de 10 s (rover_fond.c). */
+static void *loop_rovers(void *arg)
+{
+	mh_poller *p = arg;
+	mh_db *db0 = mh_db_acquire(p->pool, 10000);
+	if (db0) {
+		mh_rover_start(db0);
+		mh_db_release(p->pool, db0);
+	}
+	int64_t next = mono_ms();
+	uint64_t n = 0;
+	do {
+		mh_db *db = mh_db_acquire(p->pool, 10000);
+		if (db) {
+			char err[512];
+			size_t em;
+			if (mh_rover_watch_once(db, p->cfg, &em, err, sizeof err) != 0)
+				mh_warn("événements des rovers : %s", err);
+			n++;
+			if (n % 6 == 3 && mh_advice_watch(db, err, sizeof err) != 0)
+				mh_warn("constats du flux des stations : %s", err);
+			if (n % 360 == 1)
+				mh_rover_hourly(db, p->cfg);
+			mh_db_release(p->pool, db);
+		}
+		next += 10000;
+	} while (wait_until(next));
+	return nullptr;
+}
+
+/* vbs::spawn_coverage : toutes les 30 s (premier tour tout de suite), seulement si VBS_ENABLE=1 ;
+ * couverture recalculée quand les fichiers de vbsd changent (à la date près), sur demande
+ * (drapeau vbs_refresh) et au plus tard toutes les 6 h, si VBSD_BIN est présent. */
+static void *loop_vbs(void *arg)
+{
+	mh_poller *p = arg;
+	if (!p->cfg->vbs_enabled)
+		return nullptr;
+	mh_vbs_loop l = {0};
+	int64_t next = mono_ms();
+	do {
+		mh_vbs_coverage_tick(&l, p->pool, p->cfg, mono_ms());
+		next += 30000;
+		/* tokio::time::interval (MissedTickBehavior::Burst) : un tour plus long que 30 s
+		 * rattrape les tours manqués sans attendre */
+	} while (wait_until(next));
+	mh_vbs_loop_free(&l);
+	return nullptr;
+}
+
+static void *loop_second(void *arg)
+{
+	mh_poller *p = arg;
+	int64_t next = mono_ms();
+	do {
+		mh_pairing_expire(p);
+		next += 1000;
+	} while (wait_until(next));
+	return nullptr;
+}
+
+int main(void)
+{
+	if (!setlocale(LC_CTYPE, "C.UTF-8"))
+		setlocale(LC_CTYPE, "");
+	mh_log_init();
+	static mh_config cfg;
+	char err[512] = "";
+	if (mh_config_from_env(&cfg, err, sizeof err) != 0) {
+		fprintf(stderr, "Error: %s\n", err);
+		return 1;
+	}
+	if (evthread_use_pthreads() != 0) {
+		mh_config_free(&cfg);
+		return 1;
+	}
+	pthread_condattr_t ca;
+	if (pthread_condattr_init(&ca) != 0 || pthread_condattr_setclock(&ca, CLOCK_MONOTONIC) != 0 ||
+	    pthread_cond_init(&cv, &ca) != 0) {
+		mh_config_free(&cfg);
+		return 1;
+	}
+	pthread_condattr_destroy(&ca);
+	/* Signaux bloqués dans tous les fils ; le fil principal les attend. SIGPIPE bloqué : une
+	 * écriture vers une connexion fermée rend EPIPE. */
+	sigset_t set;
+	sigemptyset(&set);
+	sigaddset(&set, SIGTERM);
+	sigaddset(&set, SIGINT);
+	sigaddset(&set, SIGPIPE);
+	if (pthread_sigmask(SIG_BLOCK, &set, nullptr) != 0) {
+		mh_config_free(&cfg);
+		return 1;
+	}
+	struct mh_db_pool *pool = mh_db_pool_open(cfg.database_url, 8);
+	if (!pool) {
+		mh_config_free(&cfg);
+		return 1;
+	}
+	/* reports::spawn_writer : le Rust fait tourner ses tâches de fond dans le back-office, sous le
+	 * même nom d'émetteur (« backoffice »). */
+	if (mh_journal_start(cfg.database_url) != 0)
+		mh_warn("journal des avertissements en base non lancé");
+	mh_poller p;
+	mh_poller_init(&p, &cfg, pool);
+	mh_info("mh-poller : collecte des sessions (5 s), sourcetables et surveillance (60 s)");
+	pthread_t a, b, e, hh, nn, rr, vv;
+	bool ta = pthread_create(&a, nullptr, loop_sessions, &p) == 0;
+	bool tb = pthread_create(&b, nullptr, loop_minute, &p) == 0;
+	bool te = pthread_create(&e, nullptr, loop_second, &p) == 0;
+	bool th = pthread_create(&hh, nullptr, loop_hour, &p) == 0;
+	bool tn = pthread_create(&nn, nullptr, loop_notify, &p) == 0;
+	bool tr = pthread_create(&rr, nullptr, loop_rovers, &p) == 0;
+	bool tv = pthread_create(&vv, nullptr, loop_vbs, &p) == 0;
+	int rc = ta && tb && te && th && tn && tr && tv ? 0 : 1;
+	if (rc == 0) {
+		sigdelset(&set, SIGPIPE);
+		int sig;
+		while (sigwait(&set, &sig) != 0)
+			;
+		mh_info("mh-poller : arrêt demandé (signal %d)", sig);
+	}
+	mh_vbs_abort();
+	pthread_mutex_lock(&mu);
+	stop = true;
+	pthread_cond_broadcast(&cv);
+	pthread_mutex_unlock(&mu);
+	if (ta)
+		pthread_join(a, nullptr);
+	if (tb)
+		pthread_join(b, nullptr);
+	if (te)
+		pthread_join(e, nullptr);
+	if (th)
+		pthread_join(hh, nullptr);
+	if (tn)
+		pthread_join(nn, nullptr);
+	if (tr)
+		pthread_join(rr, nullptr);
+	if (tv)
+		pthread_join(vv, nullptr);
+	mh_deliv_reset();
+	mh_journal_stop();
+	mh_poller_free(&p);
+	mh_db_pool_close(pool);
+	mh_config_free(&cfg);
+	pthread_cond_destroy(&cv);
+	mh_info("mh-poller : arrêt terminé");
+	return rc;
+}

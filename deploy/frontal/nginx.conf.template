@@ -1,0 +1,105 @@
+# Frontal public du Hub de RTK Community (contrat des rovers, R12) — produit par entrypoint.sh à partir de
+# ce modèle (variables ${…} remplacées au démarrage ; les variables nginx $… restent telles quelles).
+#
+#   443  : aiguillage par le nom demandé (SNI), sans déchiffrer :
+#          ${PUBLIC_API_NAME} → API des rovers et pages publiques (HTTPS terminé ici, vers le back-office) ;
+#          tout autre nom      → NTRIP en TLS (terminé ici, flux TCP brut vers le caster : NTRIP 1 et 2).
+#   80   : défis ACME (Let's Encrypt), 426 pour l'API, redirection vers HTTPS pour les pages.
+#
+# Le back-office (administration) n'est JAMAIS servi ici : seules les routes publiques des rovers le
+# sont. L'adresse du client passe par le protocole PROXY entre l'aiguillage et les terminaisons TLS,
+# puis par X-Forwarded-For (écrasé, jamais repris du client) vers le back-office, qui ne fait
+# confiance qu'à l'adresse du frontal (HUB_TRUSTED_PROXIES).
+${NGINX_LOAD_STREAM}
+worker_processes auto;
+pid ${FRONTAL_RUN_DIR}/nginx.pid;
+error_log stderr warn;
+events { worker_connections 4096; }
+
+stream {
+    map $ssl_preread_server_name $rtkc_route {
+        ${PUBLIC_API_NAME} 127.0.0.1:${INNER_API_PORT};
+        default            127.0.0.1:${INNER_NTRIP_PORT};
+    }
+    server {
+        listen ${LISTEN_HTTPS};
+        ssl_preread on;
+        proxy_protocol on;
+        proxy_pass $rtkc_route;
+        proxy_connect_timeout 5s;
+    }
+    # NTRIP en TLS : flux de longue durée (un rover envoie son GGA au moins toutes les quelques
+    # minutes ; une base pousse en continu). Le caster reçoit d'abord une ligne PROXY avec
+    # l'adresse du client (écouteur proxy_protocol du caster, patch 0010).
+    server {
+        listen 127.0.0.1:${INNER_NTRIP_PORT} ssl proxy_protocol;
+        set_real_ip_from 127.0.0.1;
+        ssl_certificate     ${CERT_FILE};
+        ssl_certificate_key ${KEY_FILE};
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_session_cache shared:ntrip:10m;
+        proxy_protocol on;
+        proxy_pass ${CASTER_UPSTREAM};
+        proxy_connect_timeout 5s;
+        proxy_timeout 1h;
+    }
+}
+
+http {
+    server_tokens off;
+    # Pas de journal d'accès : les adresses et chemins des rovers ne sont pas gardés ici (R10).
+    access_log off;
+    resolver 127.0.0.11 valid=30s ipv6=off;
+    map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+    server {
+        listen ${LISTEN_HTTP};
+        location /.well-known/acme-challenge/ { root ${ACME_ROOT}; }
+        location /api/ {
+            default_type application/json;
+            return 426 '{"error":"HTTPS obligatoire","code":"https_required","retryable":false,"retry_after_s":null,"request_id":null}';
+        }
+        location / { return 301 https://$host$request_uri; }
+    }
+
+    server {
+        listen 127.0.0.1:${INNER_API_PORT} ssl proxy_protocol;
+        server_name ${PUBLIC_API_NAME};
+        ssl_certificate     ${CERT_FILE};
+        ssl_certificate_key ${KEY_FILE};
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_session_cache shared:api:10m;
+        set_real_ip_from 127.0.0.1;
+        real_ip_header proxy_protocol;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        # Journal du rover pour le PPK : 32 Mio au plus (le back-office redit la limite).
+        client_max_body_size 33m;
+
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # API des rovers (dont la passerelle WebSocket NTRIP) : longues lectures, sans tampon.
+        location /api/v1/rover/ {
+            proxy_pass ${BACKOFFICE_UPSTREAM};
+            proxy_buffering off;
+            proxy_read_timeout 1h;
+            proxy_send_timeout 1h;
+        }
+        location = /api/v1/meta { proxy_pass ${BACKOFFICE_UPSTREAM}; }
+        # Application web du rover, aide et page « Vie privée ».
+        location ~ ^/(rover|rover-app\.js|rover-links\.js|rover\.webmanifest|rover-icon\.svg|rover-sw\.js|vie-privee|aide|help|health)$ {
+            proxy_pass ${BACKOFFICE_UPSTREAM};
+        }
+        location /i18n/ { proxy_pass ${BACKOFFICE_UPSTREAM}; }
+        location = / { return 302 /rover; }
+        # Tout le reste (administration, API des stations, métriques) : jamais public.
+        location / {
+            default_type application/json;
+            return 404 '{"error":"introuvable","code":"not_found","retryable":false,"retry_after_s":null,"request_id":null}';
+        }
+    }
+}

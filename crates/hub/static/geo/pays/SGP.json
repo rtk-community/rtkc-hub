@@ -1,0 +1,7 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[103.847,1.272],[103.806,1.325],[103.762,1.431],[103.684,1.41],[103.648,1.308],[103.847,1.272]]]},"properties":{"id":"SG-05","nom":"du Sud-Ouest","en":"South West Community Development Council","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[103.898,1.305],[103.899,1.386],[103.909,1.413],[103.881,1.427],[103.806,1.325],[103.847,1.272],[103.898,1.305]]]},"properties":{"id":"SG-01","nom":"Singapour central","en":"Central Singapore Community Development Council","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[103.966,1.39],[103.899,1.386],[103.898,1.305],[103.954,1.318],[103.966,1.39]]]},"properties":{"id":"SG-04","nom":"du Sud-Est","en":"South East Community Development Council","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[103.909,1.413],[103.899,1.386],[103.966,1.39],[103.909,1.413]]]},"properties":{"id":"SG-02","nom":"du Nord-Est","en":"North East Community Development Council","type":""}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[103.762,1.431],[103.806,1.325],[103.881,1.427],[103.805,1.449],[103.762,1.431]]]},"properties":{"id":"SG-03","nom":"Angleterre du Nord-Ouest","en":"North West","type":""}}
+]}

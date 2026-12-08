@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire de fuzz/fuzz_amont.c (réponses d'un caster amont, fichier d'identifiants).
+"HTTP/1.1 "
+"HTTP/1.0 "
+"ICY "
+"SOURCETABLE 200 OK"
+"200 OK"
+"401 Unauthorized"
+"404 Not Found"
+"\x0d\x0a"
+"\x0d\x0a\x0d\x0a"
+"Transfer-Encoding: chunked"
+"Content-Type: gnss/sourcetable"
+"Content-Type: gnss/data"
+"Server: essai"
+"\xd3\x00"
+":"
+"utilisateur:motdepasse"

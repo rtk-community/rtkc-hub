@@ -1,0 +1,256 @@
+{
+ "description": "Fichiers statiques et pages publiques (api/core.rs : index, charte, i18n, rover_page, rover_app, rover_links, rover_manifest, rover_icon, rover_sw, vendor_leaflet ; api/privacy.rs : page) : contenu octet pour octet (images comprises), types et cache-control, 404 d'un nom inconnu, 400 d'un nom en UTF-8 invalide, HEAD, 405 ; page Vie privée avec la configuration de l'opérateur (échappement HTML, blancs Unicode retirés, ROVER_TRACK_HOURS illisible → 24, RETENTION_DAYS).",
+ "routes": [
+  "GET /",
+  "GET /charte.css",
+  "GET /i18n/{name}",
+  "GET /rover",
+  "GET /rover-app.js",
+  "GET /rover-links.js",
+  "GET /rover.webmanifest",
+  "GET /rover-icon.svg",
+  "GET /rover-sw.js",
+  "GET /vendor/leaflet/{*name}",
+  "GET /vie-privee"
+ ],
+ "env": {
+  "HUB_OPERATOR_NAME": "  Réseau <Centipède> & \"amis\"  ",
+  "HUB_OPERATOR_CONTACT": " contact@exemple.org <x> ",
+  "ROVER_TRACK_HOURS": "48",
+  "RETENTION_DAYS": "15"
+ },
+ "requetes": [
+  {
+   "methode": "GET",
+   "chemin": "/",
+   "nom": "interface (index.html)",
+   "statut": 200
+  },
+  {
+   "methode": "HEAD",
+   "chemin": "/",
+   "nom": "interface en HEAD",
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/",
+   "nom": "POST / : 405",
+   "statut": 405,
+   "corps": ""
+  },
+  {
+   "methode": "GET",
+   "chemin": "/charte.css",
+   "nom": "charte",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/en.json",
+   "nom": "dictionnaire anglais",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/fr.json",
+   "nom": "dictionnaire inconnu : 404",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/EN.JSON",
+   "nom": "casse différente : 404",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/en%2Ejson",
+   "nom": "nom encodé (%2E)",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/%FF",
+   "nom": "nom en UTF-8 invalide : 400",
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/",
+   "nom": "nom vide",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/en.json/x",
+   "nom": "segment de trop",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/en.json?v=3",
+   "nom": "chaîne de requête ignorée",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/rover",
+   "nom": "application des rovers",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/rover-app.js",
+   "nom": "script des rovers",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/rover-links.js",
+   "nom": "liaisons des rovers",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/rover.webmanifest",
+   "nom": "manifeste",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/rover-icon.svg",
+   "nom": "icône",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/rover-sw.js",
+   "nom": "service worker",
+   "statut": 200
+  },
+  {
+   "methode": "HEAD",
+   "chemin": "/rover-sw.js",
+   "nom": "service worker en HEAD",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/leaflet.js",
+   "nom": "Leaflet (script)",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/leaflet.css",
+   "nom": "Leaflet (style)",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/LICENSE",
+   "nom": "Leaflet (licence)",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/images/layers.png",
+   "nom": "image layers",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/images/layers-2x.png",
+   "nom": "image layers-2x",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/images/marker-icon.png",
+   "nom": "image marker-icon",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/images/marker-icon-2x.png",
+   "nom": "image marker-icon-2x",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/images/marker-shadow.png",
+   "nom": "image marker-shadow",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/images%2Flayers.png",
+   "nom": "barre encodée (%2F)",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/images/../leaflet.js",
+   "nom": "remontée (..)",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/nope.js",
+   "nom": "fichier inconnu : 404",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/",
+   "nom": "nom vide",
+   "statut": 404
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/%FF%FE",
+   "nom": "nom en UTF-8 invalide : 400",
+   "statut": 400
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vendor/leaflet/leaflet.js?v=1.9.4",
+   "nom": "avec version",
+   "statut": 200
+  },
+  {
+   "methode": "HEAD",
+   "chemin": "/vendor/leaflet/leaflet.js",
+   "nom": "HEAD",
+   "statut": 200
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/vendor/leaflet/leaflet.js",
+   "nom": "DELETE : 405",
+   "statut": 405
+  },
+  {
+   "methode": "GET",
+   "chemin": "/vie-privee",
+   "nom": "vie privée",
+   "statut": 200
+  },
+  {
+   "methode": "HEAD",
+   "chemin": "/vie-privee",
+   "nom": "vie privée en HEAD",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/charte.css",
+   "nom": "Origin étrangère (page publique)",
+   "statut": 200,
+   "entetes": {
+    "Origin": "https://ailleurs.example"
+   }
+  }
+ ]
+}

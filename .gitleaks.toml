@@ -1,0 +1,102 @@
+# Faux secrets d'essai. On ignore la valeur, pas le fichier : un fichier de
+# production reste lu, et un nouvel essai qui réutilise la même valeur passe.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "valeurs factices de la règle generic-api-key"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+    '''^0123456789abcdef0123456789abcdef0123$''',
+    '''^0123456789abcdef0123456789abcdef$''',
+    '''^0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$''',
+    '''^st1\.fixture\.synthetic-secret$''',
+    '''^st1\.synthetic\.fixture$''',
+    '''^dGhlIHNhbXBsZSBub25jZQ==$''',
+    '''^handshake128KiB/32$''',
+    '''^charge-jwt-secret-0123456789abcdef0123456789$''',
+    '''^AbCdEfGhJkLmNpQrStUvWxYz23456789$''',
+    '''^rv1\.abcdefghijkl\.FAUX$''',
+    '''^st1\.ABCDEFGHJKLM\.0123456789abcdefghijkmnopqrstuvwx$''',
+    '''^qualif-0123456789abcdef0123456789abcdef$''',
+    '''^st1\.jeton-dans-url$''',
+    '''^e2e-jwt-secret-0123456789abcdef0123456789$''',
+    '''^securite-comptes-0123456789abcdef0123456789$''',
+    '''^587e5bbadbc6186fad0d6177eb10a6cd9d5cb934d3d5f155107592535bd20290$''',
+    '''^29daf8491eaec44418e4f898cefa17d581964943f423b023c0d47a2e475beb65$''',
+    # deploy/bascule/essais/essai-controle-bascule.sh : faux mot de passe semé dans une base fabriquée,
+    # pour vérifier que l'outil de contrôle de bascule ne le fait jamais paraître dans ses sorties.
+    '''^MOTDEPASSE-FACTICE-9431$''',
+    # c/rtkc-hub/tests/test_ssr.c (port C23 de ssr.rs) : nom d'une variable d'environnement
+    # d'essai, hors du préfixe permis, pour vérifier qu'elle est refusée. Ce n'est pas un secret.
+    '''^ESSAI_P09_HORS_PREFIXE$''',
+]
+
+[[allowlists]]
+description = "valeurs factices de la règle curl-auth-user"
+targetRules = ["curl-auth-user"]
+regexTarget = "secret"
+regexes = [
+    '''^"ginan:mauvais"$''',
+    '''^'admin:un mot de passe sûr'$''',
+    '''^admin:faux$''',
+    '''^admin:autre-faux$''',
+]
+
+[[allowlists]]
+description = "identité age factice des essais de la Station (refus d'une clé secrète donnée comme destinataire)"
+targetRules = ["age-secret-key"]
+regexTarget = "secret"
+regexes = [
+    '''^AGE-SECRET-KEY-1GQ9778VQXMMJVE8SK7J6VT8UJ4HDQAJUVSFCWCM02D8GEWQ72PVQ2Y5J33$''',
+]
+
+[[allowlists]]
+description = "identifiants C de l'amalgamation SQLite (code tiers non modifié, c_port/rover/tiers/sqlite), pris pour des clés par generic-api-key"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+    '''^column_bytes16$''',
+    '''^soft_heap_limit64$''',
+    '''^hard_heap_limit64$''',
+    '''^FTS5_AVERAGES_ROWID$''',
+]
+
+# Graines de fuzz du hub C (cible fuzz_config_env, mission 27). Aucune règle n'est désactivée et aucun
+# fichier n'est ignoré : il faut à la fois cette valeur précise ET l'un de ces deux fichiers
+# (condition « AND »). Toute autre valeur dans ces fichiers, et cette valeur ailleurs, restent signalées.
+[[allowlists]]
+description = "valeur factice de JWT_SECRET dans les deux graines de fuzz_config_env (hub C)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    # Valeur fabriquée pour le fuzz, qui dit elle-même qu'elle est factice ; elle n'ouvre rien nulle part.
+    '''^valeur-factice-de-fuzzing-0123456789abcdef$''',
+]
+paths = [
+    # Graine « minimal », ligne 1 (JWT_SECRET) : les quatre réglages obligatoires de la configuration,
+    # pour que le fuzz parte d'une configuration acceptée.
+    '''^c/rtkc-hub/fuzz/seeds/fuzz_config_env/minimal$''',
+    # Graine « large », ligne 1 (JWT_SECRET) : la même première ligne, suivie des réglages facultatifs,
+    # pour que le fuzz atteigne leurs lecteurs.
+    '''^c/rtkc-hub/fuzz/seeds/fuzz_config_env/large$''',
+]
+
+# Caster C23 (dépôt rtk-community/caster), inclus sous caster/ par l'export public (décision « deux
+# dépôts »). Ses essais d'événements écrivent des mots de passe « sentinelles » pour vérifier qu'ils
+# ne fuient jamais dans le journal : valeurs fabriquées, qui disent elles-mêmes ce qu'elles sont.
+# Il faut à la fois cette forme de valeur ET ce fichier (condition « AND »).
+[[allowlists]]
+description = "mots de passe sentinelles des essais d'événements du caster C23"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^mdp-sentinelle-[a-z]+-evt-[A-Za-z0-9]{12}$''',
+]
+paths = [
+    # « gitleaks dir » donne un chemin absolu, « gitleaks git » un chemin relatif : fin du chemin seulement.
+    '''(^|/)caster/tests/evenements\.py$''',
+]

@@ -1,0 +1,16 @@
+# Projets C23 contrôlés aussi avec le clang le plus récent (workflow c23-clang-recent.yml).
+# Un projet par ligne : « dossier cible... » (cible par défaut : all).
+# Une ligne est ajoutée par la PR qui fait entrer le projet dans main, jamais avant.
+#
+# Exemples (non actifs) :
+#   c_port all station station-reseau station-rinex station-chaines station-diag station-miseenroute station-appairage station-cli station-majour
+#   c/rtkc-hub all
+c_port all
+c_port rover
+c_port/rover-integrite all
+c_port/ppp-rtk all
+c_port/vbs-plus all
+c/rtkc-net bins
+c/rtkc-hub all
+# Caster C23 de la copie épinglée caster/ (mission 48) : normes avec gcc-14 et le clang récent (CC_CLANG).
+caster normes

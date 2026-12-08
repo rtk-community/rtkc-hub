@@ -1,0 +1,15 @@
+/build/
+/build-asan/
+/build-vg/
+/oracle/target/
+/build-normes/
+/oracle-engine/target/
+/build-fuzz/
+/oracle-vrs/target/
+build-*/
+/oracle-station/target/
+/oracle-rover/target/
+crash-*
+leak-*
+timeout-*
+oom-*

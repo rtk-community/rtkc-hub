@@ -1,0 +1,19 @@
+# Oracle du cœur réseau en C (c/rtkc-net) : projet Cargo séparé (son propre espace de
+# travail vide), hors du Cargo.toml racine. Il fait tourner NetCore (gnss-engine) sur un
+# dossier de `gnss-sim network`, exactement comme `gnss-vrs repetition fabrique --etat`, et
+# écrit l'état en pleine précision (bits des f64) pour chaque base prise comme maîtresse.
+# Versions épinglées par le Cargo.lock racine (copié).
+[package]
+name = "mnet-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+gnss-engine = { path = "../../../crates/gnss-engine" }
+
+[profile.release]
+debug = false

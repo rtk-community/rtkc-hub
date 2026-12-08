@@ -1,0 +1,6 @@
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none
+STR;BASE1;Paris;RTCM 3.3;1005(10),1077(1),1087(1),1097(1),1127(1);2;GPS+GLO+GAL+BDS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;
+STR;BASE2;Lyon;RTCM 3.3;1005(10),1077(1),1087(1),1097(1),1127(1);2;GPS+GLO+GAL+BDS;BANC;FRA;45.76;4.84;0;0;Banc;none;B;N;9600;
+STR;NEAR;Base la plus proche;RTCM 3.3;1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;
+STR;NEAR4;Base la plus proche en MSM4;RTCM 3.3;1005(10),1074(1),1084(1),1094(1),1124(1);2;GPS+GLO+GAL+BDS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;

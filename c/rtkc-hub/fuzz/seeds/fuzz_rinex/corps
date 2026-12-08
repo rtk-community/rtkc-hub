@@ -1,0 +1,1 @@
+{"mountpoint":"CT01","from_utc":"2026-11-20T10:00:00Z","to_utc":"2026-11-20T11:00:00Z","interval_s":30,"systems":["GPS","GAL"],"format":"rinex3"}

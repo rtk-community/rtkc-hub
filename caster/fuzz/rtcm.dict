@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire libFuzzer : flux RTCM 3 (fuzz_rtcm).
+"\xd3\x00\x00"
+"\xd3\x00\x13"
+"\xd3\x03\xff"
+"\xd3\xfc\x05"
+"\xd3\x00\x00\x47\xea\x4b"
+"texte avant la trame\x0d\x0a"

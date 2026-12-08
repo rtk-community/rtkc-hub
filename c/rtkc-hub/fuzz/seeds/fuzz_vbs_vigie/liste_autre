@@ -1,0 +1,6 @@
+- name: x
+  port: 9999
+vbs:
+  - host: vbsd
+    vbs_min_km: 13
+    vbs_max_km: 60

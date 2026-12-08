@@ -1,0 +1,248 @@
+/*
+ * Étape 2 : lecture des bases et des bancs (api/bases.rs : list, get_one, list_benches,
+ * get_bench ; api/core.rs : overview). Le JSON est composé par PostgreSQL (json_build_object,
+ * row_to_json, json_agg), relu comme serde_json::Value puis réécrit comme serde_json.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "comptes.h"
+#include "json.h"
+#include "query.h"
+#include "routes_bases.h"
+#include "routes.h"
+#include "sql_bases.h"
+
+#include "mh_common.h"
+
+/* Résultat d'une requête rendant une valeur JSON (query_scalar::<Value>) : réponse 200, 404
+ * si aucune ligne et `opt` (fetch_optional), sinon erreur de la base. */
+static void json_scalar(mh_ctx *c, PGresult *r, bool opt)
+{
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+	} else if (PQntuples(r) == 0 || PQgetisnull(r, 0, 0)) {
+		if (opt)
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		else
+			mh_resp_json(c, 200, json_null());
+	} else {
+		json_t *v = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
+		if (v)
+			mh_resp_json(c, 200, v);
+		else
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "JSON de la base illisible", 0);
+	}
+	PQclear(r);
+}
+
+/* Path<String> : texte décodé et sa longueur, ou nullptr et 400 « Invalid URL: Invalid UTF-8 in
+ * `nom` ». */
+const char *mh_bases_path(mh_ctx *c, const char *name, size_t *len)
+{
+	const char *v = mh_param_len(c, name, len);
+	if (v && !c->params_bad)
+		return v;
+	char m[128];
+	snprintf(m, sizeof m, "Invalid URL: Invalid UTF-8 in `%s`", name);
+	mh_resp_text(c, 400, "text/plain; charset=utf-8", m, strlen(m));
+	return nullptr;
+}
+
+/* bases::load : 0 et la valeur (à libérer), ou -1 et l'erreur écrite (404 si absente). */
+int mh_bases_load(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, json_t **out)
+{
+	*out = nullptr;
+	if (memchr(mp, 0, mpl)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "octet nul dans un texte", 0);
+		return -1;
+	}
+	const char *v[1] = {mp};
+	PGresult *r = mh_q(db, SQL_BASES_LOAD, 1, v, nullptr);
+	int rc = -1;
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+	} else if (PQntuples(r) == 0 || PQgetisnull(r, 0, 0)) {
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+	} else if (!(*out = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0)))) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "JSON de la base illisible", 0);
+	} else {
+		rc = 0;
+	}
+	PQclear(r);
+	return rc;
+}
+
+static bool staff(mh_ctx *c, const mh_user *u)
+{
+	if (u->role != MH_ROLE_OWNER)
+		return true;
+	mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
+	return false;
+}
+
+/* GET /api/v1/bases?origin&state&q&qc&bench&limit&offset */
+void mh_h_bases_list(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_qfield q[7] = {{.name = "origin", .type = MH_Q_STR}, {.name = "state", .type = MH_Q_STR},
+			  {.name = "q", .type = MH_Q_STR},      {.name = "qc", .type = MH_Q_BOOL},
+			  {.name = "bench", .type = MH_Q_STR},  {.name = "limit", .type = MH_Q_I64},
+			  {.name = "offset", .type = MH_Q_I64}};
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (mh_query(c, q, 7) != 0)
+		goto done;
+	for (int k = 0; k < 5; k++)
+		if (q[k].present && q[k].type == MH_Q_STR && memchr(q[k].s, 0, q[k].len)) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "octet nul dans un texte", 0);
+			goto done;
+		}
+	char owner[32], lim[32], off[32];
+	if (u.role == MH_ROLE_OWNER)
+		mh_i64s(u.id, owner);
+	int64_t l = q[5].present ? q[5].i : 200, o = q[6].present ? q[6].i : 0;
+	l = l < 1 ? 1 : l > 2000 ? 2000 : l;
+	o = o < 0 ? 0 : o;
+	mh_i64s(l, lim);
+	mh_i64s(o, off);
+	const char *v[8] = {q[0].present ? q[0].s : nullptr, q[1].present ? q[1].s : nullptr,
+			    q[2].present ? q[2].s : nullptr, q[3].present ? (q[3].b ? "true" : "false") : nullptr,
+			    q[4].present ? q[4].s : nullptr, u.role == MH_ROLE_OWNER ? owner : nullptr, lim, off};
+	json_scalar(c, mh_q(db, SQL_BASES_LIST, 8, v, nullptr), false);
+done:
+	mh_qfields_free(q, 7);
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* bases::check_owner : 0, ou -1 (erreur écrite). `mpl` : longueur de mp (octet nul possible :
+ * PostgreSQL refuse alors le texte, erreur interne comme sqlx). */
+int mh_bases_check_owner(mh_ctx *c, mh_db *db, const mh_user *u, const char *mp, size_t mpl)
+{
+	if (u->role >= MH_ROLE_OPERATOR)
+		return 0;
+	if (u->role == MH_ROLE_OWNER) {
+		if (memchr(mp, 0, mpl)) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "octet nul dans un texte", 0);
+			return -1;
+		}
+		const char *v[1] = {mp};
+		PGresult *r = mh_q(db, "SELECT owner_id FROM bases WHERE mountpoint = $1", 1, v, nullptr);
+		if (!mh_db_ok(r)) {
+			mh_db_error(c, r);
+			PQclear(r);
+			return -1;
+		}
+		bool mine = PQntuples(r) == 1 && !PQgetisnull(r, 0, 0) && mh_db_i64(r, 0, 0) == u->id;
+		PQclear(r);
+		if (mine)
+			return 0;
+	}
+	mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
+	return -1;
+}
+
+/* GET /api/v1/bases/{mp} */
+void mh_h_bases_get_one(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	size_t mpl;
+	const char *mp = mh_bases_path(c, "mp", &mpl);
+	if (!mp)
+		goto done;
+	if (u.role == MH_ROLE_OWNER && mh_bases_check_owner(c, db, &u, mp, mpl) != 0)
+		goto done;
+	json_t *v;
+	if (mh_bases_load(c, db, mp, mpl, &v) == 0)
+		mh_resp_json(c, 200, v);
+done:
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* GET /api/v1/benches */
+void mh_h_bases_list_benches(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (staff(c, &u))
+		json_scalar(c,
+			    mh_q(db,
+				 "SELECT COALESCE(json_agg(t ORDER BY t.name), '[]'::json) FROM (\n"
+				 "           SELECT n.name, n.description, n.created_at,\n"
+				 "                  (SELECT json_agg(b.mountpoint ORDER BY b.mountpoint) FROM bases b WHERE b.bench = n.name) AS mountpoints,\n"
+				 "                  (SELECT value FROM settings WHERE key = 'bench:' || n.name) AS comparison\n"
+				 "             FROM benches n) t",
+				 0, nullptr, nullptr),
+			    false);
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* GET /api/v1/benches/{name} */
+void mh_h_bases_get_bench(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	size_t nl;
+	const char *name = mh_bases_path(c, "name", &nl);
+	if (name && staff(c, &u)) {
+		const char *v[1] = {name};
+		if (memchr(name, 0, nl))
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "octet nul dans un texte", 0);
+		else
+			json_scalar(c, mh_q(db, SQL_BENCH_GET, 1, v, nullptr), true);
+	}
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* GET /api/v1/overview */
+void mh_h_core_overview(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) == 0) {
+		json_scalar(c,
+			    mh_q(db,
+				 "SELECT json_build_object(\n"
+				 "            'bases', (SELECT json_object_agg(origin, n) FROM (SELECT origin, count(*) n FROM bases WHERE state <> 'archived' GROUP BY origin) a),\n"
+				 "            'bases_by_state', (SELECT json_object_agg(state, n) FROM (SELECT state, count(*) n FROM bases GROUP BY state) s),\n"
+				 "            'qc_monitored', (SELECT count(*) FROM bases WHERE (qc_enabled OR origin = 'local') AND state NOT IN ('archived', 'quarantine')),\n"
+				 "            'qc_score_avg', (SELECT round(avg(health_score)) FROM bases WHERE (qc_enabled OR origin = 'local') AND last_qc_at > now() - interval '5 minutes'),\n"
+				 "            'sessions_open', (SELECT json_object_agg(kind, n) FROM (SELECT kind, count(*) n FROM sessions WHERE ended_at IS NULL GROUP BY kind) k),\n"
+				 "            'alerts_open', (SELECT json_object_agg(level, n) FROM (SELECT level, count(*) n FROM alerts WHERE resolved_at IS NULL GROUP BY level) l),\n"
+				 "            'traffic_24h', (SELECT json_build_object('rx_bytes', COALESCE(sum(rx_bytes), 0), 'tx_bytes', COALESCE(sum(tx_bytes), 0))\n"
+				 "                              FROM traffic WHERE minute > now() - interval '24 hours'),\n"
+				 "            'transforms', (SELECT count(*) FROM transform_rules WHERE enabled)\n"
+				 "         )",
+				 0, nullptr, nullptr),
+			    false);
+		mh_user_free(&u);
+	}
+	mh_db_release(c->app->db, db);
+}

@@ -1,0 +1,1 @@
+[{"host": "h", "port": 1, "mountpoints": {"A": {"str": "STR;A;b;;;;;N;FRA;0;0;0", "lat": 1, "lon": 2, "virtual": true}}}, ["h2", 2, {"B": ["s", 1, 2]}]]

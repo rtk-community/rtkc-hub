@@ -1,0 +1,112 @@
+# R9. Données de post-traitement (PPK) — RINEX de la base
+
+**Objet.** Le besoin principal de la photogrammétrie par drone et des relevés sous couvert : après
+coup, obtenir les observations de la base pour la période du vol ou du relevé, avec sa coordonnée de
+référence, pour calculer en PPK.
+
+## Points d'accès (niveau `device`, portée `files:request`)
+
+1. `POST /api/v1/rover/rinex` avec `Idempotency-Key` (UUID) :
+
+```json
+{ "mountpoint": "CT01", "from_utc": "2026-11-02T07:30:00Z", "to_utc": "2026-11-02T08:30:00Z",
+  "interval_s": 1, "systems": ["GPS", "GAL", "GLO", "BDS"], "format": "rinex3" }
+```
+
+   → `202` `{ "job_id": "…", "state": "queued", "poll_after_s": 10 }`. Même clé et même corps =
+   même travail (document 6 des stations).
+
+2. `GET /api/v1/rover/rinex/{job_id}` → `queued`, `running`, `done`, `failed`, `partial`.
+3. `GET /api/v1/rover/rinex/{job_id}/files` → liens de téléchargement temporaires (24 h) vers :
+   observations RINEX 3, navigation, et un **reçu** JSON.
+
+## Le reçu
+
+```json
+{
+  "mountpoint": "CT01", "from_utc": "…", "to_utc": "…", "interval_s": 1,
+  "coverage_pct": 99.6, "gaps": [{ "from_utc": "…", "to_utc": "…" }],
+  "reference": { "frame": "ITRF2020", "epoch": 2026.84, "generation": 3,
+                 "x_m": "…", "y_m": "…", "z_m": "…", "antenna_height_m": 0.0, "antenna_type": "…" },
+  "sha256": { "obs": "…", "nav": "…" },
+  "generator": "rtkc-hub <version>"
+}
+```
+
+La coordonnée de référence **est** donnée ici : sans elle, un calcul PPK est impossible. C'est la
+coordonnée publique que la base diffuse déjà dans sa 1005/1006 ; le repère et l'époque sont ceux du
+registre du hub. Un changement de génération pendant la période est signalé (deux entrées dans
+`reference`).
+
+## Règles
+
+- Période : 24 h au plus par demande ; les données ne remontent pas au-delà de la rétention de
+  l'opérateur (par défaut 30 jours, à décider ; volume indicatif ≈ 1 Go par base et par mois à 1 s).
+- Bases réelles seulement (pas de RINEX d'une base virtuelle dans cette version).
+- Quotas : 20 demandes par jour et par appareil (R11).
+- Le propriétaire d'une base peut refuser que ses données soient servies en RINEX (réglage par base,
+  refus = `403 rinex_not_allowed`).
+
+## Service de calcul PPK (ajouté le 4/11)
+
+L'application dépose le **journal brut du rover** (RTCM 3 tel que le récepteur l'a produit : MSM
+et éphémérides, 32 Mio au plus, 6 h au plus) et nomme la base ; le hub l'apparie aux
+observations archivées de cette base et rend, époque par époque, la position du rover par ligne
+de base (ambiguïtés fixées ; `crate::ppk`, moteur `gnss-engine::baseline` en mode cinématique).
+
+```
+POST /api/v1/rover/ppk?mountpoint=XXXX[&q=1500]      corps : le journal ; Idempotency-Key (UUID)
+→ 202 { "job_id", "state": "queued", "positions_url", "poll_after_s": 10, … }
+GET  /api/v1/rover/ppk/{job}                          état ; une fois `done` ou `partial` : `summary`
+GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_deg, h_ell_m, x_m,
+                                                      y_m, z_m, status (fixed|float), sigma_e_m,
+                                                      sigma_n_m, sigma_u_m, n_sat, ratio
+```
+
+- `q` : densité de la marche aléatoire de position (m²/s) ; `0` pour un rover immobile (levé
+  statique), défaut 1 500 (vol).
+- `summary` : époques du rover, de la base, appariées, résolues, fixées (`fixed_pct`), ligne de
+  base, σ moyens des époques fixées, `reference` (coordonnée de la base, point ARP, source,
+  génération, repère) ; les positions sont dans le repère de cette coordonnée.
+- États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed`
+  (journal sans MSM, pas d'archive sur la période, aucune époque résolue…).
+- Mêmes règles que le RINEX : bases réelles de ce caster dont le propriétaire sert ses données
+  (`403 rinex_not_allowed`), archive activée (`503 rinex_unavailable`), **20 par jour et par
+  appareil**, idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed:
+  true` ; autre corps : `422 idempotency_conflict`), `413 log_too_large`.
+- Données personnelles : le journal du rover décrit sa trajectoire ; il n'est lu que pour ce
+  calcul, gardé 24 h avec les fichiers du travail (puis effacé), jamais en base de données ; le
+  hub ne l'exploite pour rien d'autre.
+- Vérifié dans `scripts/e2e.sh` (`scripts/rover-ppk-check.py`) : rover simulé sur un cercle de
+  20 m à 120 m de la base, 90 s enregistrées, positions sur le cercle au centimètre, plus de la
+  moitié fixées.
+
+En ligne de commande : `gnss-ppp ppk --base <rtcm> --rover <rtcm> [--base-pos x,y,z] [--q …]
+[--csv …]` fait le même calcul depuis deux fichiers.
+
+## Côté hub
+
+**Implémenté le 2/11** :
+
+- **Archive** (`crates/hub/src/archive.rs`) : le contrôle qualité (`gnss-qc`), qui lit déjà chaque
+  flux, écrit les octets reçus des bases locales en fichiers horaires
+  `<HUB_ARCHIVE_DIR>/<base>/AAAAMMJJ/HH.rtcm3`, purgés au-delà de `HUB_ARCHIVE_DAYS` jours
+  (**0 par défaut : désactivée**, au choix de l'opérateur ; ≈ 145 Mo par base et par jour à 1 Hz,
+  mesuré le 6/11). Les heures closes depuis plus de deux heures sont compressées en
+  `HH.rtcm3.gz` (`HUB_ARCHIVE_GZIP=1` par défaut). Les lectures prennent les deux formes.
+- **Travaux** (`crates/hub/src/api/rover_rinex.rs`) : routes ci-dessus ; idempotence par
+  `Idempotency-Key` (même clé et même corps : même travail, `Idempotent-Replayed: true` ; corps
+  différent : `422 idempotency_conflict`) ; période de 24 h au plus, dans la rétention ; pas de 1 à
+  60 s ; systèmes GPS, GLO, GAL, BDS, QZS ; 20 demandes par jour et par appareil ; `403
+  rinex_not_allowed` si le propriétaire refuse (`bases.rinex_allowed`) ; `503 rinex_unavailable` si
+  l'archive est désactivée. Conversion par le décodeur MSM et l'écrivain RINEX 3.04 de `gnss-engine`.
+  État `done` (couverture ≥ 99 %) ou `partial` ; fichiers gardés 24 h ; travaux interrompus par un
+  redémarrage marqués en échec.
+- **Reçu** : `reference.point` = `ARP` (la coordonnée diffusée en 1005/1006) et sa génération ;
+  `frame` laissé vide : le hub ne qualifie pas le repère ni l'époque de cette coordonnée (à
+  renseigner quand le registre des références le fera). La hauteur d'antenne n'est pas appliquée
+  (règle du document 12 des stations : pas de double application) ; le type d'antenne vient des
+  métadonnées déclarées par la station.
+- Téléchargement : `GET …/files/{obs.rnx|nav.rnx}` avec le jeton de l'appareil (pas de lien signé).
+- Vérifié dans `scripts/e2e.sh` : RINEX de 2 minutes de la base servie, empreintes du reçu,
+  nombre d'époques, systèmes filtrés, idempotence.

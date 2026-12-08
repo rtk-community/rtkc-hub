@@ -1,0 +1,3 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-81.136,19.355],[-81.286,19.368],[-81.303,19.309],[-81.135,19.291],[-81.136,19.355]]]},"properties":{"id":"CYM+00?","nom":"Îles Caïmans","en":"Cayman Islands","type":""}}
+]}

@@ -1,0 +1,26 @@
+# Oracle Rust des calculs GNSS du hub C (RINEX des bases, PPK, gzip, passerelle des rovers) :
+# appelle le VRAI code du hub (crates/hub : archive, ppk, api::rover_ws, api::rinex_portal) et de
+# gnss-engine/gnss-codec, sans le modifier. Espace de travail séparé : ne touche ni le Cargo.toml
+# racine ni la CI.
+[package]
+name = "hub-gnss-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+rtkc-hub = { path = "../../../crates/hub" }
+gnss-engine = { path = "../../../crates/gnss-engine" }
+gnss-codec = { path = "../../../crates/gnss-codec" }
+ntrip = { path = "../../../crates/ntrip" }
+# Mêmes versions que le hub (Cargo.lock racine).
+serde_json = "=1.0.157"
+horodate = { path = "../../../crates/horodate" }
+flate2 = "1"
+
+[profile.release]
+debug = false
+codegen-units = 16

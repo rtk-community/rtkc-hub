@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Dictionnaire de fuzz/fuzz_relais.c (messages, configuration et identifiants de caster-nats).
+"{\x22type\x22:\x22"
+"\x22caster\x22:\x22essai\x22"
+"rover.connect"
+"config.revision"
+"socket: "
+"name: "
+"url: tls://"
+"ca_file: "
+"queue_max: "
+"credentials_file: "
+"cert_file: "
+"key_file: "
+":4222"
+"\x0a"

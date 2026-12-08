@@ -1,0 +1,11 @@
+{
+ "description": "Santé du service et page de découverte (core::health, core::well_known).",
+ "routes": ["GET /health", "GET /.well-known/rtkc-hub"],
+ "requetes": [
+  {"methode": "GET", "chemin": "/health"},
+  {"methode": "HEAD", "chemin": "/health"},
+  {"methode": "GET", "chemin": "/health?x=1"},
+  {"methode": "POST", "chemin": "/health", "nom": "méthode non permise hors /api/v1"},
+  {"methode": "GET", "chemin": "/.well-known/rtkc-hub"}
+ ]
+}

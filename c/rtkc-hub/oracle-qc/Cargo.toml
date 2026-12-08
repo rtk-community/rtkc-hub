@@ -1,0 +1,28 @@
+# Oracle Rust du contrôle qualité temps réel du hub C (src/qc.c) : appelle le VRAI code du hub
+# (crates/hub : qc::Analyzer, qc::compare_bench) et de gnss-codec, sans le modifier. Espace de
+# travail séparé : ne touche ni le Cargo.toml racine ni la CI.
+[package]
+name = "hub-qc-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+rtkc-hub = { path = "../../../crates/hub" }
+gnss-codec = { path = "../../../crates/gnss-codec" }
+horodate = { path = "../../../crates/horodate" }
+ntrip = { path = "../../../crates/ntrip" }
+# Lot D : service_probe::measure sur un faux caster local (même tokio que le hub).
+tokio = { version = "1", features = ["rt", "time", "net"] }
+# Lot C : avertissements du hub (tracing::warn!) recueillis tels quels ; mêmes versions que le hub.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+# Même version que le hub (Cargo.lock racine).
+serde_json = "=1.0.157"
+
+[profile.release]
+debug = false
+codegen-units = 16

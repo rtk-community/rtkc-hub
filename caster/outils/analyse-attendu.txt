@@ -1,0 +1,486 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RTK Community
+#
+# Relevés attendus de make analyse : tous examinés un à un, tous faux positifs ou sans
+# conséquence (raisons : docs/analyse-statique.md). Une ligne : « nombre | outil | fichier |
+# règle ». make analyse échoue sur une ligne absente d'ici (relevé nouveau, ou nombre changé),
+# et aussi sur une ligne d'ici qui ne se voit plus (à retirer : la liste reste exacte).
+1 | clang-tidy | fuzz/fuzz_config.c | cert-err33-c
+1 | clang-tidy | fuzz/fuzz_yaml.c | misc-no-recursion
+1 | clang-tidy | src/acces/bannissement.c | bugprone-sizeof-expression
+1 | clang-tidy | src/acces/sessions.c | bugprone-sizeof-expression
+1 | clang-tidy | src/commun/erreur.c | cert-err33-c
+1 | clang-tidy | src/config/config.c | bugprone-implicit-widening-of-multiplication-result
+1 | clang-tidy | src/config/yaml.c | bugprone-sizeof-expression
+1 | clang-tidy | src/evt/gelf.c | cert-err33-c
+1 | clang-tidy | src/nats/relais.c | bugprone-sizeof-expression
+1 | clang-tidy | src/net/quota.c | bugprone-sizeof-expression
+1 | clang-tidy | src/ntrip/evenements.c | cert-err33-c
+1 | clang-tidy | tests/test_chunked.c | cert-err33-c
+1 | clang-tidy | tests/test_gardes.c | cert-err33-c
+1 | clang-tidy | tests/test_metriques.c | bugprone-sizeof-expression
+1 | clang-tidy | tests/test_virtuels.c | bugprone-sizeof-expression
+1 | clang-tidy | tests/test_reponse.c | misc-misleading-bidirectional
+1 | clang-tidy | tests/test_rtcm.c | bugprone-implicit-widening-of-multiplication-result
+1 | clang-tidy | tests/test_tampon.c | bugprone-implicit-widening-of-multiplication-result
+1 | cppcheck | fuzz/fuzz_metriques.c | memleak
+1 | cppcheck | fuzz/fuzz_proxy.c | memleak
+1 | cppcheck | fuzz/fuzz_rtcm.c | memleak
+1 | cppcheck | fuzz/fuzz_virtuels.c | memleak
+1 | cppcheck | src/ntrip/connexion.c | memleak
+1 | cppcheck | src/ntrip/historique.c | memleak
+1 | cppcheck | src/table/filtre.c | returnImplicitInt
+1 | cppcheck | src/table/filtre.c | unusedStructMember
+1 | cppcheck | tests/harnais.c | nullPointerRedundantCheck
+1 | cppcheck | tests/test_chunked.c | memleak
+1 | cppcheck | tests/test_historique.c | resourceLeak
+1 | cppcheck | tests/test_rtcm.c | memleak
+1 | cppcheck | tests/test_sourcetable.c | memleak
+1 | cppcheck | tests/test_yaml.c | memleak
+1 | flawfinder | fuzz/fuzz_auth.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_blocklist.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_blocklist.c | 2 buffer memcpy
+1 | flawfinder | fuzz/fuzz_chunked.c | 1 buffer strlen
+1 | flawfinder | fuzz/fuzz_chunked.c | 2 buffer memcpy
+1 | flawfinder | fuzz/fuzz_comptes.c | 1 buffer strlen
+1 | flawfinder | fuzz/fuzz_config.c | 2 misc fopen
+1 | flawfinder | fuzz/fuzz_filtre.c | 1 buffer strlen
+1 | flawfinder | fuzz/fuzz_metriques.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_near.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_relais.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_requete.c | 1 buffer strlen
+1 | flawfinder | fuzz/fuzz_requete.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_requete.c | 2 buffer memcpy
+1 | flawfinder | fuzz/fuzz_rtcm.c | 2 buffer memcpy
+1 | flawfinder | fuzz/fuzz_sourcetable.c | 1 buffer strlen
+1 | flawfinder | fuzz/fuzz_totaux.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_virtuels.c | 1 buffer strlen
+1 | flawfinder | fuzz/fuzz_yaml.c | 1 buffer strlen
+1 | flawfinder | src/acces/auth.c | 2 buffer memcpy
+1 | flawfinder | src/acces/blocklist.h | 2 buffer char
+1 | flawfinder | src/acces/comptes.c | 1 buffer strlen
+1 | flawfinder | src/acces/sessions.c | 1 buffer strlen
+1 | flawfinder | src/acces/sessions.c | 2 buffer memcpy
+1 | flawfinder | src/acces/xcrypt.c | 2 buffer char
+1 | flawfinder | src/admin/historique.c | 2 misc open
+1 | flawfinder | src/admin/virtuels.c | 1 buffer strlen
+1 | flawfinder | src/admin/virtuels.c | 2 buffer memcpy
+1 | flawfinder | src/admin/virtuels.h | 2 buffer char
+1 | flawfinder | src/admin/metriques.c | 1 buffer strlen
+1 | flawfinder | src/admin/metriques.c | 4 format printf
+1 | flawfinder | src/admin/metriques.c | 4 format vsnprintf
+1 | flawfinder | src/commun/erreur.c | 1 buffer strlen
+1 | flawfinder | src/commun/erreur.c | 4 format printf
+1 | flawfinder | src/commun/erreur.c | 4 format vsnprintf
+1 | flawfinder | src/commun/erreur.h | 2 buffer char
+1 | flawfinder | src/commun/fichier.c | 1 buffer read
+1 | flawfinder | src/commun/fichier.c | 1 buffer strlen
+1 | flawfinder | src/commun/fichier.c | 2 misc open
+1 | flawfinder | src/commun/fichier.c | 4 format printf
+1 | flawfinder | src/commun/fichier.c | 4 format vsnprintf
+1 | flawfinder | src/commun/fichier.h | 4 format printf
+1 | flawfinder | src/commun/gga.c | 2 buffer memcpy
+1 | flawfinder | src/config/config.c | 4 format printf
+1 | flawfinder | src/config/config.c | 4 format vsnprintf
+1 | flawfinder | src/config/config.h | 4 format syslog
+1 | flawfinder | src/config/yaml.c | 1 buffer strlen
+1 | flawfinder | src/config/yaml.c | 2 buffer memcpy
+1 | flawfinder | src/evt/evt.c | 1 buffer read
+1 | flawfinder | src/evt/gelf.c | 1 buffer strlen
+1 | flawfinder | src/evt/gelf.h | 2 buffer char
+1 | flawfinder | src/evt/prise.c | 2 buffer char
+1 | flawfinder | src/evt/prise.h | 2 buffer char
+1 | flawfinder | src/evt/totaux.c | 2 buffer char
+1 | flawfinder | src/http/chunked.c | 2 buffer memcpy
+1 | flawfinder | src/http/requete.c | 2 buffer char
+5 | flawfinder | src/journal/journal.c | 2 buffer char
+3 | flawfinder | src/journal/journal.c | 2 buffer memcpy
+6 | flawfinder | src/journal/journal.c | 1 buffer strlen
+1 | flawfinder | src/journal/journal.c | 2 misc open
+1 | flawfinder | src/journal/journal.c | 4 format printf
+1 | flawfinder | src/journal/journal.c | 4 format vsnprintf
+1 | flawfinder | src/nats/caster_nats.c | 1 buffer strlen
+1 | flawfinder | src/nats/caster_nats.c | 4 format printf
+1 | flawfinder | src/nats/caster_nats.c | 4 format vsnprintf
+1 | flawfinder | src/nats/relais.c | 1 buffer read
+1 | flawfinder | src/nats/relais.c | 2 misc open
+1 | flawfinder | src/near/near.c | 2 buffer char
+1 | flawfinder | src/near/vbs.c | 1 buffer strlen
+12 | flawfinder | src/ntrip/service.c | 2 buffer char
+1 | flawfinder | src/ntrip/vbs.c | 1 buffer read
+1 | flawfinder | src/near/vbs.h | 2 buffer char
+1 | flawfinder | src/ntrip/acces.c | 2 buffer memcpy
+1 | flawfinder | src/ntrip/connexion.c | 2 buffer memcpy
+1 | flawfinder | src/ntrip/diffusion.c | 1 buffer strlen
+3 | flawfinder | src/ntrip/diffusion.c | 2 buffer memcpy
+1 | flawfinder | src/ntrip/vbs.c | 2 buffer memcpy
+1 | flawfinder | src/rtcm/decoupe.c | 2 buffer memcpy
+1 | flawfinder | src/rtcm/decoupe.h | 2 buffer char
+1 | flawfinder | src/table/filtre.c | 1 buffer strlen
+1 | flawfinder | src/table/filtre.c | 2 buffer memcpy
+1 | flawfinder | src/table/sourcetable.c | 1 buffer strlen
+1 | flawfinder | tests/charge_near.c | 1 buffer strlen
+1 | flawfinder | tests/harnais.c | 2 misc fopen
+1 | flawfinder | tests/test_adresse.c | 2 buffer memcpy
+1 | flawfinder | tests/test_bornes.c | 2 buffer memcpy
+1 | flawfinder | tests/test_config.c | 2 tmpfile mkstemp
+2 | flawfinder | tests/test_config.c | 4 format snprintf
+1 | flawfinder | tests/test_evt.c | 1 buffer read
+1 | flawfinder | tests/test_evt.c | 2 misc open
+1 | flawfinder | tests/test_evt.c | 4 race access
+1 | flawfinder | tests/test_fichiers.c | 2 buffer memcpy
+1 | flawfinder | tests/test_fichiers.c | 2 misc fopen
+1 | flawfinder | tests/test_fichiers.c | 4 format snprintf
+1 | flawfinder | tests/test_historique.c | 1 access umask
+1 | flawfinder | tests/test_journal.c | 2 buffer memcpy
+2 | flawfinder | tests/test_journal.c | 2 misc fopen
+1 | flawfinder | tests/test_relais.c | 2 misc open
+1 | flawfinder | tests/test_relais.c | 5 race chmod
+1 | flawfinder | tests/test_requete.c | 2 buffer memcpy
+1 | flawfinder | tests/test_sourcetable.c | 2 buffer memcpy
+1 | flawfinder | tests/test_tampon.c | 2 buffer memcpy
+1 | flawfinder | tests/test_virtuels.c | 1 buffer strlen
+1 | flawfinder | tests/test_yaml.c | 1 buffer strcat
+1 | flawfinder | tests/test_yaml.c | 2 buffer sprintf
+1 | fonctions | src/acces/bannissement.c | essais-seulement ban_coherente
+1 | fonctions | src/acces/blocklist.c | essais-seulement blocklist_quota_texte
+1 | fonctions | src/acces/shacrypt.c | essais-seulement shacrypt_nb_calculs
+1 | fonctions | src/admin/historique.c | essais-seulement historique_purger
+1 | fonctions | src/config/yaml.c | essais-seulement yaml_chercher
+1 | fonctions | src/near/near.c | essais-seulement near_chercher_lineaire
+1 | fonctions | src/net/quota.c | essais-seulement quotas_compte
+1 | fonctions | src/table/filtre.c | essais-seulement filtre_regle
+1 | gcc-analyzer | src/config/config.c | analyzer-malloc-leak
+1 | ruff | banc/sondes/sonde.py | F401
+1 | shellcheck | tests/binaire.sh | SC2059
+14 | flawfinder | src/config/config.c | 2 buffer char
+10 | flawfinder | tests/test_gelf.c | 2 buffer char
+10 | flawfinder | tests/test_near.c | 1 buffer strlen
+11 | clang-tidy | src/main.c | cert-err33-c
+11 | flawfinder | src/evt/evt.c | 1 buffer strlen
+13 | flawfinder | src/ntrip/connexion.c | 1 buffer strlen
+11 | flawfinder | tests/test_auth.c | 2 buffer char
+11 | flawfinder | tests/test_relais.c | 1 buffer strlen
+11 | flawfinder | tests/test_yaml.c | 1 buffer strlen
+12 | clang-tidy | tests/test_evt.c | cert-err33-c
+12 | flawfinder | src/evt/evt.h | 2 buffer char
+15 | flawfinder | src/net/adresse.c | 2 buffer memcpy
+12 | flawfinder | tests/test_yaml.c | 2 buffer char
+12 | clang-tidy | src/ntrip/service.c | cert-err33-c
+16 | clang-tidy | tests/test_yaml.c | cert-err33-c
+17 | flawfinder | tests/test_evt.c | 1 buffer strlen
+18 | flawfinder | tests/test_gelf.c | 1 buffer strlen
+20 | flawfinder | src/ntrip/connexion.c | 2 buffer char
+19 | flawfinder | tests/test_auth.c | 1 buffer strlen
+2 | clang-tidy | fuzz/fuzz_evt.c | cert-err33-c
+2 | clang-tidy | src/acces/comptes.c | performance-no-int-to-ptr
+2 | clang-tidy | src/net/adresse.c | cert-err33-c
+2 | clang-tidy | src/ntrip/reponse.c | cert-err33-c
+2 | clang-tidy | src/ntrip/service.c | bugprone-sizeof-expression
+2 | clang-tidy | tests/test_chunked.c | bugprone-not-null-terminated-result
+2 | clang-tidy | tests/test_gelf.c | cert-err33-c
+2 | clang-tidy | tests/test_sourcetable.c | cert-err33-c
+2 | clang-tidy | tests/test_yaml.c | bugprone-narrowing-conversions
+2 | clang-tidy | tests/test_yaml.c | misc-no-recursion
+2 | cppcheck | src/evt/gelf.c | returnImplicitInt
+2 | flawfinder | fuzz/fuzz_evt.c | 2 buffer memcpy
+2 | flawfinder | fuzz/fuzz_metriques.c | 1 buffer strlen
+2 | flawfinder | fuzz/fuzz_metriques.c | 2 buffer memcpy
+2 | flawfinder | fuzz/fuzz_proxy.c | 2 buffer char
+2 | flawfinder | fuzz/fuzz_proxy.c | 2 buffer memcpy
+2 | flawfinder | fuzz/fuzz_virtuels.c | 2 buffer memcpy
+2 | flawfinder | src/acces/shacrypt.c | 2 buffer memcpy
+2 | flawfinder | src/acces/shacrypt.h | 2 buffer char
+2 | flawfinder | src/acces/xcrypt.c | 1 buffer strlen
+2 | flawfinder | src/acces/xcrypt.c | 2 buffer memcpy
+2 | flawfinder | src/commun/erreur.h | 4 format printf
+2 | flawfinder | src/commun/fichier.c | 2 buffer char
+2 | flawfinder | src/commun/fichier.c | 2 buffer memcpy
+2 | flawfinder | src/commun/gga.c | 2 buffer char
+9 | flawfinder | src/config/config.c | 2 buffer memcpy
+2 | flawfinder | src/evt/prise.c | 1 buffer strlen
+2 | flawfinder | src/evt/prise.c | 2 buffer memcpy
+2 | flawfinder | src/journal/journal.h | 4 format printf
+2 | flawfinder | src/nats/caster_nats.c | 1 access umask
+2 | flawfinder | src/nats/caster_nats.c | 2 buffer memcpy
+2 | flawfinder | src/net/adresse.h | 2 buffer char
+2 | flawfinder | src/ntrip/acces.c | 2 buffer char
+2 | flawfinder | src/ntrip/evenements.c | 2 buffer memcpy
+2 | flawfinder | src/ntrip/reponse.c | 1 buffer strlen
+2 | flawfinder | src/ntrip/reponse.c | 2 buffer char
+2 | flawfinder | src/table/sourcetable.c | 2 buffer char
+2 | flawfinder | tests/charge_near.c | 2 buffer char
+2 | flawfinder | tests/test_auth.c | 2 buffer memcpy
+2 | flawfinder | tests/test_blocklist.c | 1 buffer strlen
+2 | flawfinder | tests/test_blocklist.c | 2 buffer char
+2 | flawfinder | tests/test_config.c | 2 buffer memcpy
+2 | flawfinder | tests/test_fichiers.c | 1 buffer strlen
+2 | flawfinder | tests/test_filtre.c | 1 buffer strlen
+2 | flawfinder | tests/test_gardes.c | 2 buffer char
+2 | flawfinder | tests/test_historique.c | 2 misc fopen
+2 | flawfinder | tests/test_metriques.c | 1 buffer strlen
+2 | flawfinder | tests/test_metriques.c | 2 buffer char
+2 | flawfinder | tests/test_reponse.c | 2 buffer memcpy
+2 | flawfinder | tests/test_requete.c | 1 buffer strlen
+2 | flawfinder | tests/test_requete.c | 2 buffer char
+2 | flawfinder | tests/test_rtcm.c | 2 buffer memcpy
+2 | flawfinder | tests/test_sourcetable.c | 1 buffer strlen
+2 | flawfinder | tests/test_tampon.c | 2 buffer char
+2 | flawfinder | tests/test_totaux.c | 1 buffer strlen
+2 | shellcheck | tests/binaire.sh | SC2016
+25 | flawfinder | src/admin/historique.c | 2 buffer char
+34 | flawfinder | tests/test_config.c | 1 buffer strlen
+23 | flawfinder | src/evt/evt.c | 2 buffer char
+26 | flawfinder | tests/test_evt.c | 2 buffer char
+28 | clang-tidy | tests/test_historique.c | cert-err33-c
+33 | flawfinder | src/ntrip/evenements.c | 2 buffer char
+3 | clang-tidy | src/commun/fichier.c | cert-err33-c
+3 | clang-tidy | src/evt/prise.c | cert-err33-c
+3 | clang-tidy | src/ntrip/connexion.c | cert-err33-c
+3 | clang-tidy | tests/test_filtre.c | cert-err33-c
+3 | flawfinder | fuzz/fuzz_evt.c | 2 buffer char
+3 | flawfinder | src/acces/comptes.c | 2 buffer char
+3 | flawfinder | src/acces/comptes.c | 2 buffer memcpy
+3 | flawfinder | src/admin/historique.c | 2 buffer memcpy
+3 | flawfinder | src/admin/historique.h | 2 buffer char
+3 | flawfinder | src/admin/metriques.c | 2 buffer memcpy
+3 | flawfinder | src/evt/evt.c | 2 misc open
+3 | flawfinder | src/evt/gelf.c | 2 buffer memcpy
+3 | flawfinder | src/http/chunked.h | 2 buffer char
+3 | flawfinder | src/net/adresse.c | 1 buffer strlen
+3 | flawfinder | src/ntrip/reponse.c | 2 buffer memcpy
+3 | flawfinder | src/table/sourcetable.c | 2 buffer memcpy
+3 | flawfinder | tests/prometheus.h | 1 buffer strlen
+3 | flawfinder | tests/test_chunked.c | 2 buffer char
+3 | flawfinder | tests/test_comptes.c | 1 buffer strlen
+3 | flawfinder | tests/test_config.c | 2 buffer char
+3 | flawfinder | tests/test_evt.c | 2 buffer memcpy
+3 | flawfinder | tests/test_fichiers.c | 2 buffer char
+3 | flawfinder | tests/test_vbs.c | 1 buffer strlen
+1 | flawfinder | tests/minuterie.c | 2 buffer char
+1 | flawfinder | tests/minuterie.c | 2 misc fopen
+1 | flawfinder | tests/minuterie.c | 3 buffer getenv
+2 | flawfinder | tests/minuterie.c | 2 buffer memcpy
+1 | flawfinder | tests/resolveur.c | 3 buffer getenv
+2 | flawfinder | tests/resolveur.c | 2 buffer memcpy
+3 | flawfinder | tests/test_vbs.c | 2 buffer char
+3 | flawfinder | tests/test_virtuels.c | 2 buffer char
+33 | flawfinder | tests/test_historique.c | 2 buffer char
+41 | clang-tidy | src/config/config.c | cert-err33-c
+4 | clang-tidy | src/config/yaml.c | misc-no-recursion
+4 | clang-tidy | tests/test_blocklist.c | cert-err33-c
+4 | clang-tidy | tests/test_relais.c | cert-err33-c
+4 | flawfinder | fuzz/fuzz_auth.c | 1 buffer strlen
+4 | flawfinder | src/acces/blocklist.c | 2 buffer memcpy
+4 | flawfinder | src/acces/shacrypt.c | 1 buffer strlen
+4 | flawfinder | src/http/requete.c | 1 buffer strlen
+4 | flawfinder | src/nats/caster_nats.c | 2 buffer char
+4 | flawfinder | src/nats/relais.c | 2 buffer char
+4 | flawfinder | src/nats/relais.h | 2 buffer char
+4 | flawfinder | src/ntrip/admin.c | 2 buffer char
+6 | flawfinder | src/ntrip/service.c | 2 buffer memcpy
+1 | flawfinder | src/ntrip/service.c | 1 buffer strlen
+4 | flawfinder | src/ntrip/vbs.c | 2 buffer char
+4 | flawfinder | tests/test_bannissement.c | 2 buffer char
+4 | flawfinder | tests/test_bornes.c | 1 buffer strlen
+4 | flawfinder | tests/test_chunked.c | 2 buffer memcpy
+4 | flawfinder | tests/test_evt.c | 5 race chmod
+4 | flawfinder | tests/test_totaux.c | 2 buffer char
+5 | clang-tidy | src/evt/evt.c | cert-err33-c
+5 | clang-tidy | tests/harnais.c | cert-err33-c
+5 | clang-tidy | tests/test_auth.c | cert-err33-c
+5 | flawfinder | src/acces/blocklist.c | 2 buffer char
+5 | flawfinder | src/admin/virtuels.c | 2 buffer char
+5 | flawfinder | src/evt/evt.c | 2 buffer memcpy
+5 | flawfinder | src/evt/gelf.c | 2 buffer char
+5 | flawfinder | src/http/requete.c | 2 buffer memcpy
+5 | flawfinder | src/nats/relais.c | 1 buffer strlen
+5 | flawfinder | src/nats/relais.c | 2 buffer memcpy
+6 | flawfinder | src/ntrip/evenements.c | 1 buffer strlen
+5 | flawfinder | src/ntrip/historique.c | 2 buffer char
+5 | flawfinder | tests/test_adresse.c | 2 buffer char
+5 | flawfinder | tests/prometheus.h | 2 buffer memcpy
+5 | flawfinder | tests/test_comptes.c | 2 buffer char
+5 | flawfinder | tests/test_near.c | 2 buffer char
+6 | flawfinder | tests/test_bornes.c | 2 buffer char
+6 | flawfinder | tests/test_historique.c | 1 buffer strlen
+6 | flawfinder | tests/test_journal.c | 2 buffer char
+7 | flawfinder | src/net/adresse.c | 2 buffer char
+6 | flawfinder | tests/test_relais.c | 2 buffer char
+6 | flawfinder | tests/test_reponse.c | 1 buffer strlen
+6 | flawfinder | tests/test_yaml.c | 2 buffer memcpy
+8 | clang-tidy | src/config/fichiers.c | cert-err33-c
+7 | clang-tidy | tests/test_comptes.c | cert-err33-c
+7 | clang-tidy | tests/test_fichiers.c | cert-err33-c
+8 | clang-tidy | src/admin/historique.c | cert-err33-c
+8 | flawfinder | src/admin/historique.c | 1 buffer strlen
+9 | flawfinder | src/config/config.c | 1 buffer strlen
+7 | flawfinder | src/ntrip/acces.c | 1 buffer strlen
+7 | flawfinder | tests/test_rtcm.c | 2 buffer char
+7 | flawfinder | tests/test_yaml.c | 2 buffer strcat
+8 | clang-tidy | tests/test_yaml.c | clang-analyzer-security.insecureAPI.strcpy
+8 | flawfinder | tests/prometheus.h | 2 buffer char
+14 | flawfinder | src/admin/metriques.c | 2 buffer char
+14 | flawfinder | src/ntrip/interne.h | 2 buffer char
+8 | flawfinder | tests/test_reponse.c | 2 buffer char
+9 | clang-tidy | tests/test_bannissement.c | cert-err33-c
+9 | clang-tidy | tests/test_config.c | cert-err33-c
+9 | flawfinder | src/acces/shacrypt.c | 2 buffer char
+1 | clang-tidy | src/ntrip/diffusion.c | bugprone-sizeof-expression
+1 | flawfinder | fuzz/fuzz_msm.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_msm.c | 2 buffer memcpy
+2 | flawfinder | src/ntrip/diffusion.c | 2 buffer char
+6 | flawfinder | tests/test_msm.c | 2 buffer char
+4 | flawfinder | tests/test_msm.c | 2 buffer memcpy
+1 | flawfinder | src/main.c | 2 misc open
+1 | flawfinder | tests/test_journal.c | 2 misc open
+1 | flawfinder | fuzz/fuzz_journal.c | 2 misc open
+5 | flawfinder | fuzz/fuzz_journal.c | 1 buffer strlen
+6 | flawfinder | fuzz/fuzz_journal.c | 2 buffer memcpy
+9 | flawfinder | fuzz/fuzz_journal.c | 2 buffer char
+1 | flawfinder | tests/charge_ntrip.c | 1 buffer read
+1 | flawfinder | tests/charge_ntrip.c | 2 misc open
+1 | flawfinder | tests/charge_ntrip.c | 1 buffer strlen
+2 | flawfinder | tests/charge_ntrip.c | 2 misc fopen
+12 | flawfinder | tests/charge_ntrip.c | 2 buffer char
+2 | flawfinder | tests/charge_outils.c | 1 buffer strlen
+2 | flawfinder | tests/charge_outils.c | 2 buffer memcpy
+7 | flawfinder | tests/charge_outils.c | 2 buffer char
+3 | flawfinder | tests/test_charge.c | 1 buffer strlen
+1 | flawfinder | tests/test_charge.c | 2 buffer char
+1 | clang-tidy | src/amont/amont.c | bugprone-not-null-terminated-result
+1 | clang-tidy | src/ntrip/amont.c | bugprone-sizeof-expression
+1 | clang-tidy | tests/test_amont.c | bugprone-not-null-terminated-result
+1 | cppcheck | src/ntrip/amont.c | memleak
+1 | flawfinder | src/amont/amont.c | 1 buffer read
+1 | flawfinder | src/amont/amont.c | 2 misc open
+1 | flawfinder | src/amont/amont.c | 4 format snprintf
+1 | flawfinder | src/amont/amont.h | 2 buffer char
+1 | flawfinder | src/ntrip/amont.c | 1 buffer read
+1 | flawfinder | tests/test_amont.c | 2 misc open
+11 | flawfinder | tests/test_amont.c | 2 buffer char
+12 | flawfinder | tests/test_amont.c | 1 buffer strlen
+2 | flawfinder | fuzz/fuzz_amont.c | 2 buffer char
+3 | flawfinder | fuzz/fuzz_amont.c | 1 buffer strlen
+3 | flawfinder | src/ntrip/amont.c | 2 buffer memcpy
+4 | flawfinder | tests/test_amont.c | 2 buffer memcpy
+5 | flawfinder | src/amont/amont.c | 2 buffer char
+6 | flawfinder | src/amont/amont.c | 2 buffer memcpy
+8 | flawfinder | src/amont/amont.c | 1 buffer strlen
+8 | flawfinder | src/ntrip/amont.c | 2 buffer char
+# caster-reprise (docs/analyse-statique.md § 3.23)
+1 | clang-tidy | fuzz/fuzz_reprise.c | cert-err33-c
+1 | clang-tidy | src/reprise/caster_reprise.c | clang-analyzer-unix.Malloc
+1 | clang-tidy | src/reprise/plan.c | clang-analyzer-optin.performance.Padding
+1 | clang-tidy | tests/test_reprise.c | cert-err33-c
+1 | cppcheck | src/reprise/ancien.c | memleak
+1 | cppcheck | src/reprise/rapport.c | memleak
+1 | flawfinder | fuzz/fuzz_reprise.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_reprise.c | 4 format snprintf
+1 | flawfinder | src/reprise/ancien.c | 4 format snprintf
+1 | flawfinder | src/reprise/ancien.h | 2 buffer char
+1 | flawfinder | src/reprise/caster_reprise.c | 4 format printf
+1 | flawfinder | src/reprise/caster_reprise.c | 4 format vfprintf
+1 | flawfinder | src/reprise/plan.c | 2 buffer memcpy
+1 | flawfinder | src/reprise/rapport.c | 1 buffer strlen
+1 | flawfinder | src/reprise/rapport.c | 2 buffer char
+1 | flawfinder | src/reprise/rapport.c | 2 buffer memcpy
+1 | flawfinder | src/reprise/rapport.c | 4 format vsnprintf
+1 | flawfinder | src/reprise/rapport.h | 4 format printf
+1 | flawfinder | tests/test_reprise.c | 2 buffer char
+11 | flawfinder | src/reprise/caster_reprise.c | 2 buffer char
+12 | clang-tidy | src/reprise/ancien.c | cert-err33-c
+14 | flawfinder | src/reprise/ancien.c | 2 buffer char
+2 | flawfinder | src/reprise/plan.c | 1 buffer strlen
+23 | flawfinder | tests/test_reprise.c | 1 buffer strlen
+29 | clang-tidy | src/reprise/caster_reprise.c | cert-err33-c
+6 | flawfinder | fuzz/fuzz_reprise.c | 1 buffer strlen
+3 | flawfinder | src/reprise/ancien.c | 1 buffer strlen
+4 | clang-tidy | src/reprise/plan.c | misc-no-recursion
+4 | clang-tidy | src/reprise/rapport.c | cert-err33-c
+4 | flawfinder | src/reprise/caster_reprise.c | 2 misc open
+4 | flawfinder | src/reprise/plan.c | 2 buffer char
+5 | flawfinder | src/reprise/caster_reprise.c | 2 buffer memcpy
+6 | clang-tidy | src/reprise/ancien.c | bugprone-sizeof-expression
+7 | flawfinder | src/reprise/caster_reprise.c | 1 buffer strlen
+1 | flawfinder | src/reprise/caster_reprise.c | 3 buffer getenv
+7 | clang-tidy | src/reprise/plan.c | cert-err33-c
+7 | flawfinder | src/reprise/ancien.c | 2 buffer memcpy
+1 | clang-tidy | tests/test_api.c | bugprone-not-null-terminated-result
+1 | cppcheck | fuzz/fuzz_api.c | memleak
+1 | cppcheck | src/ntrip/api.c | memleak
+2 | cppcheck | tests/test_api.c | memleak
+2 | flawfinder | src/acces/auth.c | 1 buffer strlen
+12 | flawfinder | src/admin/api.c | 2 buffer char
+5 | flawfinder | src/admin/api.c | 2 buffer memcpy
+4 | flawfinder | src/admin/api.c | 1 buffer strlen
+3 | flawfinder | src/admin/api.h | 2 buffer char
+6 | flawfinder | src/ntrip/api.c | 2 buffer char
+6 | flawfinder | src/ntrip/api.c | 1 buffer strlen
+2 | flawfinder | fuzz/fuzz_api.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_api.c | 2 buffer memcpy
+4 | flawfinder | fuzz/fuzz_api.c | 1 buffer strlen
+5 | flawfinder | tests/test_api.c | 2 buffer char
+2 | flawfinder | tests/test_api.c | 2 buffer memcpy
+11 | flawfinder | tests/test_api.c | 1 buffer strlen
+2 | flawfinder | src/stats/clickhouse.c | 2 buffer memcpy
+4 | flawfinder | src/stats/lot.c | 4 format snprintf
+15 | flawfinder | tests/test_clickhouse.c | 2 buffer char
+5 | flawfinder | fuzz/fuzz_clickhouse.c | 1 buffer strlen
+2 | flawfinder | fuzz/fuzz_clickhouse.c | 2 buffer memcpy
+7 | flawfinder | src/stats/lot.c | 2 buffer char
+3 | flawfinder | src/stats/lot.h | 2 buffer char
+5 | flawfinder | tests/test_clickhouse.c | 1 buffer strlen
+2 | flawfinder | tests/test_clickhouse.c | 2 buffer memcpy
+6 | flawfinder | src/stats/lot.c | 1 buffer strlen
+9 | flawfinder | src/stats/clickhouse.c | 1 buffer strlen
+9 | flawfinder | fuzz/fuzz_clickhouse.c | 2 buffer char
+16 | flawfinder | src/stats/clickhouse.c | 2 buffer char
+9 | flawfinder | src/stats/lot.c | 2 buffer memcpy
+2 | cppcheck | src/config/config.c | unusedStructMember
+3 | flawfinder | src/config/schema.c | 2 buffer char
+2 | clang-tidy | tests/test_schema.c | misc-no-recursion
+21 | flawfinder | tests/test_schema.c | 2 buffer char
+9 | flawfinder | tests/test_schema.c | 1 buffer strlen
+4 | flawfinder | src/net/tls.c | 2 buffer char
+19 | flawfinder | tests/test_tls.c | 2 buffer char
+1 | flawfinder | tests/test_tls.c | 2 buffer memcpy
+2 | flawfinder | tests/test_tls.c | 1 buffer strlen
+3 | flawfinder | tests/test_tls.c | 2 misc fopen
+2 | flawfinder | tests/test_tls.c | 5 race chmod
+# API d'administration en Protobuf (docs/analyse-statique.md § 3.34).
+1 | cppcheck | fuzz/fuzz_api_pb.c | missingInclude
+1 | cppcheck | src/api/pb.c | missingInclude
+1 | cppcheck | tests/test_api_pb.c | missingInclude
+1 | flawfinder | src/api/etat.c | 1 buffer read
+2 | flawfinder | src/api/etat.h | 2 buffer char
+1 | flawfinder | src/api/pb.h | 2 buffer char
+1 | flawfinder | src/ntrip/api_pb.c | 2 buffer char
+1 | flawfinder | tests/test_api_pb.c | 4 race access
+2 | flawfinder | fuzz/fuzz_api_pb.c | 1 buffer strlen
+2 | flawfinder | src/api/etat.c | 2 buffer memcpy
+4 | flawfinder | src/api/pb.c | 2 buffer char
+5 | flawfinder | tests/test_api_pb.c | 1 buffer strlen
+2 | flawfinder | tests/test_api_pb.c | 5 race chmod
+3 | flawfinder | src/api/etat.c | 2 misc open
+3 | flawfinder | tests/test_api_pb.c | 2 misc open
+4 | flawfinder | src/api/etat.c | 1 buffer strlen
+5 | flawfinder | src/api/etat.c | 2 buffer char
+5 | flawfinder | src/api/pb.c | 2 buffer memcpy
+10 | flawfinder | tests/test_api_pb.c | 2 buffer char
+1 | cppcheck | src/ntrip/diffusion.c | variableScope
+1 | cppcheck | src/ntrip/wasm.c | memleak
+1 | flawfinder | fuzz/fuzz_wasm_appel.c | 2 buffer char
+1 | flawfinder | fuzz/fuzz_wasm_appel.c | 2 buffer memcpy
+1 | flawfinder | fuzz/fuzz_wasm_appel.c | 2 misc fopen
+1 | flawfinder | fuzz/fuzz_wasm_appel.c | 3 buffer getenv
+1 | flawfinder | fuzz/fuzz_wasm_charger.c | 2 buffer memcpy
+1 | flawfinder | tests/test_wasm.c | 2 buffer char
+1 | flawfinder | tests/test_wasm.c | 3 buffer getenv
+4 | flawfinder | src/wasm/moteur.c | 2 buffer char
+3 | flawfinder | tests/test_wasm.c | 1 buffer strlen
+7 | flawfinder | src/ntrip/wasm.c | 1 buffer strlen
+9 | flawfinder | src/wasm/moteur.c | 2 buffer memcpy
+8 | flawfinder | src/ntrip/wasm.c | 2 buffer char
+1 | flawfinder | src/wasm/moteur.c | 1 buffer strlen
+1 | fonctions | src/wasm/moteur.c | essais-seulement wasm_moteur_memoire

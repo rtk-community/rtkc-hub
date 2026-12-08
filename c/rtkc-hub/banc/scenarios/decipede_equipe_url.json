@@ -1,0 +1,113 @@
+{
+ "description": "Stations Decipede côté équipe (api/decipede.rs : network_create, network_get, seen_list, seen_delete) : jeton de réseau créé puis renouvelé (empreinte argon2, grâce bornée, journal), adresse rendue (station_base_url), caster public, stations vues et leur suppression (identifiant matériel normalisé).",
+ "env": {
+  "HUB_DECIPEDE_URL": " https://dec.example.org:9443/// ",
+  "HUB_PUBLIC_CASTER_HOST": "ntrip.example.org"
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "réseau non configuré",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "création",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {}
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "réseau configuré",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "decipede/firmware.json": "{}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "manifeste du firmware présent",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "fichiers_hub": {
+    "decipede/firmware.json": null
+   }
+  },
+  {
+   "fichiers_hub": {
+    "decipede/firmware.json": {
+     "dossier": true
+    }
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/decipede/network",
+   "nom": "firmware.json est un dossier",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ],
+ "routes": [
+  "GET /api/v1/decipede/network",
+  "POST /api/v1/decipede/network",
+  "GET /api/v1/decipede/seen",
+  "DELETE /api/v1/decipede/seen/{id}"
+ ],
+ "json_masques": [
+  "created_at",
+  "rotated_at",
+  "previous_valid_until",
+  "first_seen_at",
+  "last_seen_at"
+ ],
+ "masques_texte": [
+  [
+   "/api/v1/decipede/[A-Za-z0-9]{32}/config\\.json",
+   "/api/v1/decipede/<jeton>/config.json"
+  ]
+ ],
+ "_masques_texte": "jeton de réseau tiré au hasard (random_token(32)), rendu une seule fois dans config_url.",
+ "colonnes_masquees": {
+  "decipede_network": {
+   "secret_hash": "prefixe_phc",
+   "previous_hash": "prefixe_phc"
+  }
+ },
+ "attente_s": 12,
+ "_attente_s": "scénario court : les deux pollers ont le temps de lever « caster:down » (deux échecs, 5 s d'écart) avant la comparaison des bases."
+}

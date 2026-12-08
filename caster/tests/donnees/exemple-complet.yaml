@@ -1,0 +1,78 @@
+#
+# Exemple complet écrit pour ce dépôt : toutes les clés connues, dans le style du fichier
+# d'exemple amont (tabulations après « clé: », blocs indentés de 2, 4, 6, 8, 10).
+# Toutes les valeurs sont factices.
+#
+listen:
+  - port:		2101
+    ip:			127.0.0.1
+  - port:		2101
+    ip:			::1
+    queue_size:		4096
+  - port:		2443
+    ip:			::0
+    tls:		true
+    tls_full_certificate_chain:	fullchain.pem
+    tls_private_key:		privkey.pem
+    no_adm:		true
+
+proxy:
+  - table_refresh_delay:	600
+    host:			maincaster.example
+    port:			2101
+    filter_file:		sourcetable-filter.json
+
+vbs:
+  - host:			vbscaster.lan
+    port:			2102
+    vbs_min_km:		13
+    vbs_max_km:		60
+    hysteresis_m:		500
+    vbs_mountpoint:		VBS
+
+syslog:
+  - facility:	local0
+    log_level:	DEBUG
+
+graylog:
+  - host:			graylog.example
+    port:			7777
+    uri:			'/gelf'
+    tls:			true
+    log_level:			INFO
+    #
+    # Délai de reconnexion (s)
+    retry_delay:		30
+    queue_max_size:		1000000
+    drainfile:			'/tmp/%Y%m%d-%H%M%S.log'
+    bulk_max_size:		62000
+    authorization:		'jeton-factice-pour-essai'
+
+trusted_http_proxy:	[ "127.0.0.1", "::1", 10.0.0.0/8 ]
+trusted_http_ip_header:	"X-Forwarded-For"
+
+host_auth_file:		/usr/local/etc/rtkc/host.auth
+blocklist_file:	blocklist
+source_auth_file:	/usr/local/etc/rtkc/source.auth
+sourcetable_file:	/usr/local/etc/rtkc/sourcetable.dat
+access_log:		/var/log/rtkc/access.log
+log:			/var/log/rtkc/caster.log
+log_level:		INFO
+hysteresis_m:		500.0
+
+rtcm_filter:
+    - apply:		NEAR4
+      pass:		1005,1006,1008,1019,1020,1032,1033,1042,1046,1074,1084,1094,1124,1230
+      convert:
+        - types:	1077,1087,1097,1107,1117,1127
+          conversion:	msm7_4
+
+backlog_socket: 114688
+backlog_evbuffer: 16384
+ntripsrv_default_read_timeout:	3
+ntripsrv_default_write_timeout:	5
+source_read_timeout:		15
+idle_max_delay:			3
+http_content_length_max:	200
+http_header_max_size:		512
+admin_user:	admin

@@ -1,0 +1,237 @@
+{
+ "description": "Firmwares des récepteurs, fonction fermée (HUB_RECEIVER_FIRMWARE absent) : dépôt et ordres refusés (feature_disabled), station servie 204, fichier refusé, rapport permis.",
+ "routes": [
+  "POST /api/v1/receivers/firmwares/upload",
+  "GET /api/v1/receivers/firmwares",
+  "POST /api/v1/receivers/updates",
+  "GET /api/v1/station/receiver-update",
+  "GET /api/v1/station/receiver-update/{id}/file",
+  "POST /api/v1/station/receiver-update/{id}/report",
+  "DELETE /api/v1/receivers/firmwares/{id}",
+  "POST /api/v1/receivers/updates/{id}/cancel"
+ ],
+ "env": {
+  "HUB_STATION_QUOTA_PER_MIN": "1000"
+ },
+ "json_masques": [
+  "token_id",
+  "created_at",
+  "expires_at",
+  "last_used_at"
+ ],
+ "cles_json_masquees": {
+  "moderation_log": {
+   "details": [
+    "token_id"
+   ]
+  }
+ },
+ "colonnes_masquees": {
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lect",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lect"
+   },
+   "capturer": {
+    "jeton_v": "/token"
+   }
+  },
+  {
+   "cle_ed25519": {
+    "fichier": "updates/signing.key"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/receivers/firmwares/upload",
+   "nom": "dépôt : fonction fermée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Brand": "Septentrio",
+    "X-Product": "mosaic-X5",
+    "X-Version": "4.15.0",
+    "X-File-Name": "mosaic-x5-4.15.0.SUF"
+   },
+   "corps_hex": "73756666",
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/receivers/firmwares/upload",
+   "nom": "dépôt : fonction fermée (opérateur)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "X-Brand": "Septentrio",
+    "X-Product": "mosaic-X5",
+    "X-Version": "4.15.0",
+    "X-File-Name": "mosaic-x5-4.15.0.SUF"
+   },
+   "corps_hex": "73756666",
+   "statut": 403
+  },
+  {
+   "chemin": "/api/v1/receivers/firmwares",
+   "nom": "liste (fermée)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/receivers/updates",
+   "nom": "ordre : fonction fermée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "firmware_id": 1,
+    "mountpoints": [
+     "ALPHA"
+    ]
+   },
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/receivers/updates",
+   "nom": "ordre : corps illisible (avant la porte)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "firmware_id": "x"
+   },
+   "statut": 400
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, qc_enabled, ginan_enabled) VALUES ('ALPHA', 'local', 'active', 'Alpha', 'FRA', 'N1', 45.1, 4.2, true, false); INSERT INTO receiver_firmwares (brand, product, version, file_name, size, sha256, manifest, signature) VALUES ('septentrio', 'mosaic-X5', '1', 'a.suf', 1, 'aa', '{}', 'x'); INSERT INTO receiver_updates (firmware_id, mountpoint, not_before, not_after) VALUES (1, 'ALPHA', now(), now() + interval '1 day');"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "receiver:update"
+    ]
+   },
+   "capturer": {
+    "st_a": "/token"
+   }
+  },
+  {
+   "chemin": "/api/v1/station/receiver-update",
+   "nom": "station : fonction fermée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "statut": 204
+  },
+  {
+   "chemin": "/api/v1/station/receiver-update/1/file",
+   "nom": "fichier : fonction fermée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/receiver-update/1/report",
+   "nom": "rapport : fonction fermée (permis)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {
+    "state": "running"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/receivers/firmwares/1",
+   "nom": "retrait : ordre en cours",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 409
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/receivers/updates/1/cancel",
+   "nom": "annulation : en cours d'exécution",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 409
+  }
+ ]
+}

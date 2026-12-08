@@ -1,0 +1,25 @@
+name: MAVLink SITL
+
+# Lancement manuel seulement. Une pull request, même prête, ne construit pas ArduCopter.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sitl:
+    name: ArduCopter épinglé et fragments RTCM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Fragments de 180 octets
+        run: cargo test --manifest-path espace-rover/Cargo.toml -p rover-core --locked fragments_rtcm
+      - name: Code source ArduCopter 4.6.2
+        run: |
+          set -eu
+          git clone --depth 1 --branch Copter-4.6.2 https://github.com/ArduPilot/ardupilot.git /tmp/ardupilot
+          git -C /tmp/ardupilot rev-parse HEAD
+          test -f /tmp/ardupilot/Tools/autotest/sim_vehicle.py

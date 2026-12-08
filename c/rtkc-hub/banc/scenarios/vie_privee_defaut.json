@@ -1,0 +1,33 @@
+{
+ "description": "Fichiers statiques et pages publiques (api/core.rs : index, charte, i18n, rover_page, rover_app, rover_links, rover_manifest, rover_icon, rover_sw, vendor_leaflet ; api/privacy.rs : page) : contenu octet pour octet (images comprises), types et cache-control, 404 d'un nom inconnu, 400 d'un nom en UTF-8 invalide, HEAD, 405 ; page Vie privée avec la configuration de l'opérateur (échappement HTML, blancs Unicode retirés, ROVER_TRACK_HOURS illisible → 24, RETENTION_DAYS).",
+ "routes": [
+  "GET /",
+  "GET /charte.css",
+  "GET /i18n/{name}",
+  "GET /rover",
+  "GET /rover-app.js",
+  "GET /rover-links.js",
+  "GET /rover.webmanifest",
+  "GET /rover-icon.svg",
+  "GET /rover-sw.js",
+  "GET /vendor/leaflet/{*name}",
+  "GET /vie-privee"
+ ],
+ "env": {},
+ "requetes": [
+  {
+   "methode": "GET",
+   "chemin": "/vie-privee",
+   "nom": "vie privée",
+   "statut": 200
+  },
+  {
+   "methode": "GET",
+   "chemin": "/i18n/en.json",
+   "nom": "dictionnaire",
+   "statut": 200
+  }
+ ],
+ "attente_s": 12,
+ "_attente_s": "scénario court : les deux pollers ont le temps de lever « caster:down » (deux échecs, 5 s d'écart) avant la comparaison des bases."
+}

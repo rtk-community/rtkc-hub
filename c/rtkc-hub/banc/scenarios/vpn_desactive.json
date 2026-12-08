@@ -1,0 +1,192 @@
+{
+ "description": "Tunnel WireGuard désactivé (WG_ENABLE absent, sans WG_ENDPOINT, sous-réseau par défaut) : création refusée, liste, suppression d'un pair resté en base.",
+ "routes": [
+  "POST /api/v1/bases/{mp}/vpn",
+  "DELETE /api/v1/bases/{mp}/vpn",
+  "GET /api/v1/vpn"
+ ],
+ "env": {
+  "WG_ENABLE": null
+ },
+ "colonnes_masquees": {
+  "vpn_peers": {
+   "public_key": "aleatoire"
+  }
+ },
+ "masques_regex": {
+  "alerts": {
+   "key": [
+    "^(securite:(?:reinitialisation:\\d+|admin|pair-wireguard)):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "masques_texte": [
+  [
+   "[A-Za-z0-9+/]{43}=",
+   "<clé>"
+  ]
+ ],
+ "_masques_texte": "Clés WireGuard tirées au hasard par chaque hub (x25519) : masquées dans les réponses ; le reste de la configuration rendue est comparé.",
+ "fichiers_compares": [
+  "wg/peers.conf"
+ ],
+ "masques_fichiers": [
+  [
+   "PublicKey = [A-Za-z0-9+/]{43}=",
+   "PublicKey = <clé>"
+  ]
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte owner",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte viewer",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte operator",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-pro"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lec"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion operateur",
+   "statut": 200,
+   "json": {
+    "username": "operateur",
+    "password": "motdepasse-ope"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, lat, lon, owner_id, vpn_required) VALUES\n ('LYON1', 'local', 'active', 'Lyon', 'FRA', 45.75, 4.83, (SELECT id FROM users WHERE username = 'proprio'), true),\n ('PARIS2', 'local', 'validation', 'Paris', 'FRA', 48.85, 2.35, NULL, false),\n ('NICE3', 'local', 'active', 'Nice', 'FRA', 43.7, 7.26, NULL, false)"
+  },
+  {
+   "fichiers_hub": {
+    "wg/server.pub": "SERVEUR-cle-publique-d-essai-du-banc-44car=="
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "créer : VPN désactivé",
+   "statut": 400,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "créer : désactivé, lecteur",
+   "statut": 403,
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste : VPN désactivé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "sql": "INSERT INTO vpn_peers (mountpoint, address, public_key) VALUES ('LYON1', '10.9.9.2', 'cle-ancienne')"
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/bases/LYON1/vpn",
+   "nom": "supprimer : désactivé",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/vpn",
+   "nom": "liste vide",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

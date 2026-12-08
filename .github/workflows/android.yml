@@ -1,0 +1,142 @@
+name: Android
+
+# Application Android de Rover de RTK Community (jalon 3) : cœur Rust (cargo-ndk) puis APK (Gradle).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "android/**"
+      - "espace-rover/rover-android/**"
+      - "espace-rover/rover-core/**"
+      - "espace-rover/releve/**"
+      - "crates/station-core/**"
+      - "crates/ntrip/**"
+      - "crates/gnss-codec/**"
+      - "Cargo.lock"
+      - "espace-rover/Cargo.toml"
+      - "espace-rover/Cargo.lock"
+      - ".github/workflows/android.yml"
+  push:
+    branches: [main]
+    # Sur main aussi, seulement si l'application ou ses crates ont changé.
+    paths:
+      - "android/**"
+      - "espace-rover/rover-android/**"
+      - "espace-rover/rover-core/**"
+      - "espace-rover/releve/**"
+      - "crates/station-core/**"
+      - "crates/ntrip/**"
+      - "crates/gnss-codec/**"
+      - "Cargo.lock"
+      - "espace-rover/Cargo.toml"
+      - "espace-rover/Cargo.lock"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: Application Android (APK de débogage)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+          workspaces: espace-rover
+      - name: cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Cœur du rover (librover_android.so, trois architectures)
+        # NDK préinstallé sur l'image du runner (variable d'environnement de la machine).
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "NDK : $ANDROID_NDK_HOME"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 24 \
+            -o android/app/src/main/jniLibs build --release --locked \
+            --manifest-path espace-rover/Cargo.toml -p rover-android
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Cache Gradle par le fournisseur libre (basic). Le défaut v6 est le
+      # fournisseur propriétaire gradle-actions-caching. Le graphe de
+      # dépendances, composant commercial, reste désactivé.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.0"
+          cache-provider: basic
+          dependency-graph: "disabled"
+      # Maven Central redirige parfois kotlin-compiler-embeddable vers GitHub
+      # Releases, qui répond 504. On retente seulement ce genre de panne
+      # (trois essais, 60 s puis 120 s). Une compilation ou un essai unitaire
+      # en échec s'arrête tout de suite.
+      - name: APK et essais sur la JVM
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          journal="${RUNNER_TEMP:-/tmp}/gradle-assemble-debug.log"
+          code=1
+          for essai in 1 2 3; do
+            if [ "$essai" -eq 2 ]; then
+              echo "Panne de téléchargement : nouvel essai dans 60 s (2/3)."
+              sleep 60
+            elif [ "$essai" -eq 3 ]; then
+              echo "Panne de téléchargement : nouvel essai dans 120 s (3/3)."
+              sleep 120
+            fi
+            set +e
+            set +o pipefail
+            gradle --no-daemon --console=plain assembleDebug testDebugUnitTest 2>&1 | tee "$journal"
+            code=${PIPESTATUS[0]}
+            set -o pipefail
+            set -e
+            if [ "$code" -eq 0 ]; then
+              exit 0
+            fi
+            if grep -E -q 'Compilation error|Compilation failed|There were failing tests|e: file:' "$journal"; then
+              echo "Erreur de compilation ou d'essai : aucun nouvel essai."
+              exit "$code"
+            fi
+            if ! grep -E -q -i 'Gateway Time-?out|status code 50[234]|status code 429|HTTP response code: 50[234]|Too Many Requests|SocketTimeoutException|ConnectException|UnknownHostException|NoHttpResponseException|SSLHandshakeException|Connection reset|Read timed out|Connection timed out|connect timed out|Temporary failure in name resolution|unexpected end of stream|Premature EOF' "$journal"; then
+              echo "Échec Gradle sans panne de téléchargement : aucun nouvel essai."
+              exit "$code"
+            fi
+          done
+          echo "Gradle a échoué après 3 essais (code ${code})."
+          exit "$code"
+      - name: Contenu de l'APK
+        run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -E "lib/.*\.so|classes.dex"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rtkc-rover-apk-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          # L'APK s'installe depuis la pré-version « rover-android-dev » ; l'artefact n'est qu'une copie.
+          # À 30 jours, 172 copies occupaient 2,15 Go du stockage des Actions.
+          retention-days: 3
+      # Pré-version « rover-android-dev » : l'APK s'installe directement depuis le téléphone
+      # (page Releases du dépôt), sans passer par les artefacts zippés des Actions.
+      - name: Pré-version de développement (APK)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk rtkc-rover-debug.apk
+          notes="APK de débogage construit depuis ${SHA::7} (branche ${BRANCH}) le $(date -u '+%Y-%m-%d %H:%M UTC'). Installer : autoriser les sources inconnues, ouvrir le fichier."
+          gh release view rover-android-dev >/dev/null 2>&1 || \
+            gh release create rover-android-dev --prerelease --target "$BRANCH" \
+              --title "Rover de RTK Community Android (développement)" --notes "$notes"
+          gh release edit rover-android-dev --notes "$notes"
+          gh release upload rover-android-dev rtkc-rover-debug.apk --clobber

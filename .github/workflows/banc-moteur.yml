@@ -1,0 +1,132 @@
+name: Banc moteur GNSS
+
+# Hebdomadaire, plus un lancement manuel. Pas de pull_request : un échec
+# ici ne bloque pas les autres PR. Le job de banc s'arrête si un contrôle
+# bloquant de compare.py échoue (fausse fixation, écart à la référence
+# ou entre les moteurs). Il ne peut pas écrire dans le dépôt : seul le
+# petit job suivant ouvre la PR brouillon.
+on:
+  schedule:
+    - cron: "0 22 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un seul banc à la fois. Le suivant attend, il n'annule pas celui en cours.
+concurrency:
+  group: banc-moteur
+  cancel-in-progress: false
+
+jobs:
+  banc:
+    name: GEONET puis trois stations IGS
+    runs-on: ubuntu-24.04
+    # 9 cas, environ 1 min chacun sur un PC. Marge pour les téléchargements.
+    timeout-minutes: 30
+    outputs:
+      jour: ${{ steps.quand.outputs.jour }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Essais des scripts, sans moteur
+        run: python3 -m unittest discover -s bench/mrtklib -p "test_*.py" -v
+      - name: Image
+        run: docker build -f bench/mrtklib/Dockerfile -t rtkc-banc-mrtklib .
+      - name: Jour d'il y a quinze jours
+        id: quand
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import datetime
+          jour = datetime.date.today() - datetime.timedelta(days=15)
+          print("year=%d" % jour.year)
+          print("doy=%s" % jour.strftime("%j"))
+          print("jour=%s" % jour.isoformat())
+          print("semaine=%s" % jour.strftime("%G-W%V"))
+          PY
+      - name: GEONET 3034, hors ligne
+        run: |
+          mkdir -p resultats
+          docker run --rm -v "$PWD/resultats:/resultats" rtkc-banc-mrtklib \
+            jeux/geonet-3034.sh /resultats/geonet-3034
+      - name: Trois stations IGS, GPS, Galileo, puis les deux
+        shell: bash
+        run: |
+          set -euo pipefail
+          annee="${{ steps.quand.outputs.year }}"
+          doy="${{ steps.quand.outputs.doy }}"
+          for station in ZIM200CHE WTZR00DEU BRUX00BEL; do
+            for systemes in G E G,E; do
+              dossier="igs-${station}-${systemes//,/-}"
+              docker run --rm \
+                -e SYSTEMS="$systemes" \
+                -e WORK="/resultats/${dossier}" \
+                -v "$PWD/resultats:/resultats" \
+                rtkc-banc-mrtklib \
+                jeux/igs.sh "$station" "$annee" "$doy" 24
+              python3 bench/mrtklib/historique.py \
+                docs/validation/historique.csv \
+                "resultats/${dossier}/resultat.json" \
+                "${{ steps.quand.outputs.semaine }}" \
+                "${{ steps.quand.outputs.jour }}" \
+                "$station" "$systemes" "ci"
+            done
+          done
+      - name: Résumé
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "# Banc moteur"
+            echo
+            echo "Jour IGS : ${{ steps.quand.outputs.jour }}."
+            echo
+            find resultats -name resultat.md | sort | while IFS= read -r fichier; do
+              echo "## ${fichier}"
+              echo
+              cat "$fichier"
+              echo
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: banc-moteur-${{ steps.quand.outputs.jour }}
+          path: |
+            resultats
+            docs/validation/historique.csv
+          if-no-files-found: warn
+
+  historique:
+    name: PR brouillon de l'historique
+    needs: banc
+    if: success()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: banc-moteur-${{ needs.banc.outputs.jour }}
+      - name: PR brouillon pour l'historique
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add docs/validation/historique.csv
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "historique du banc moteur ${{ needs.banc.outputs.jour }}"
+          branche="travail/banc-historique-${{ github.run_id }}"
+          git push origin "HEAD:${branche}"
+          gh pr create --draft --base main --head "$branche" \
+            --title "historique du banc moteur ${{ needs.banc.outputs.jour }}" \
+            --body "Lignes ajoutées par le banc hebdomadaire. Rien n'est poussé sur main. Les chiffres viennent des resultat.json de cette exécution."

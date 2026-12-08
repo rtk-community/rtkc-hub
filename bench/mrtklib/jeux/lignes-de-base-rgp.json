@@ -1,0 +1,28 @@
+{
+  "titre": "Banc lignes de base et réseau : stations publiques du RGP autour de Nîmes, Montpellier et Marseille (chantier C-4)",
+  "avertissement": "Coordonnées de référence : solution quotidienne de l'IGN (DCAL, SINEX), calculée avec igs14.atx alors que le banc applique igs20.atx (quelques millimètres en hauteur entre deux types d'antennes différents). L'IGN n'a pas publié la solution du jour 2026-299 : seul le jour 2026-285 a une référence ; pour la fermeture des triangles (D2, coeur.py reel), donner celle du 285 avec --snx. Stations choisies le 11/11/2026 parmi celles dont le RGP publie les fichiers (AVGN, GAJN, SGIL, LESA, MNTP… ne le sont pas).",
+  "jours": ["2026-285", "2026-299"],
+  "paires": [
+    {"nom": "AGDE-SET1", "base": "AGDE00FRA", "rover": "SET100FRA", "classe_km": 10, "km_approx": 22, "lieu": "Agde → Sète"},
+    {"nom": "MTP2-SET1", "base": "MTP200FRA", "rover": "SET100FRA", "classe_km": 30, "km_approx": 30, "lieu": "Montpellier → Sète"},
+    {"nom": "STMR-PALI", "base": "STMR00FRA", "rover": "PALI00FRA", "classe_km": 30, "km_approx": 32, "lieu": "Saintes-Maries → Camargue est"},
+    {"nom": "MARS-EXL2", "base": "MARS00FRA", "rover": "EXL200FRA", "classe_km": 30, "km_approx": 24, "lieu": "Marseille → Est de Marseille"},
+    {"nom": "AXPV-EXL2", "base": "AXPV00FRA", "rover": "EXL200FRA", "classe_km": 60, "km_approx": 42, "lieu": "Aix → Est de Marseille"},
+    {"nom": "AXPV-PALI", "base": "AXPV00FRA", "rover": "PALI00FRA", "classe_km": 60, "km_approx": 44, "lieu": "Aix → Camargue est"},
+    {"nom": "MARS-PALI", "base": "MARS00FRA", "rover": "PALI00FRA", "classe_km": 60, "km_approx": 45, "lieu": "Marseille → Camargue est"},
+    {"nom": "AGDE-MTP2", "base": "AGDE00FRA", "rover": "MTP200FRA", "classe_km": 60, "km_approx": 50, "lieu": "Agde → Montpellier"},
+    {"nom": "MTP2-STMR", "base": "MTP200FRA", "rover": "STMR00FRA", "classe_km": 60, "km_approx": 50, "lieu": "Montpellier → Saintes-Maries"},
+    {"nom": "AXPV-MICH", "base": "AXPV00FRA", "rover": "MICH00FRA", "classe_km": 60, "km_approx": 57, "lieu": "Aix → Saint-Michel-l'Observatoire (+400 m)"},
+    {"nom": "SET1-STMR", "base": "SET100FRA", "rover": "STMR00FRA", "classe_km": 60, "km_approx": 58, "lieu": "Sète → Saintes-Maries"}
+  ],
+  "remplacantes": [],
+  "reperes": {
+    "SET100FRA": {"decalage_m": -0.5, "source": "en-tête RINEX de SET100FRA (ANTENNA: DELTA H/E/N = 0,5000 m) ; SINEX DCAL de l'IGN : excentricité nulle, le point publié est l'antenne ; constaté le 11/11/2026 : −0,50 m en hauteur pour les deux moteurs"}
+  },
+  "sources": {
+    "obs": ["https://igs.bkg.bund.de/root_ftp/EUREF/obs/{aaaa}/{jjj}/{station}_R_{aaaa}{jjj}0000_01D_30S_MO.crx.gz", "https://igs.bkg.bund.de/root_ftp/IGS/obs/{aaaa}/{jjj}/{station}_R_{aaaa}{jjj}0000_01D_30S_MO.crx.gz", "https://rgpdata.ign.fr/pub/data_v3/{aaaa}/{jjj}/data_30/{station}_R_{aaaa}{jjj}0000_01D_30S_MO.crx.gz", "ftp://rgpdata.ign.fr/pub/data_v3/{aaaa}/{jjj}/data_30/{station}_R_{aaaa}{jjj}0000_01D_30S_MO.crx.gz"],
+    "nav": ["https://igs.bkg.bund.de/root_ftp/IGS/BRDC/{aaaa}/{jjj}/BRDC00WRD_S_{aaaa}{jjj}0000_01D_MN.rnx.gz", "https://igs.bkg.bund.de/root_ftp/IGS/BRDC/{aaaa}/{jjj}/BRDC00WRD_R_{aaaa}{jjj}0000_01D_MN.rnx.gz", "https://igs.bkg.bund.de/root_ftp/IGS/BRDC/{aaaa}/{jjj}/BRDC00IGS_R_{aaaa}{jjj}0000_01D_MN.rnx.gz"],
+    "atx": ["https://files.igs.org/pub/station/general/igs20.atx"],
+    "snx": [["https://rgpdata.ign.fr/pub/products/solution/daily_rapid/{aaaa}/{jjj}/DCAL_{aa}{jjj}0.SNX.gz"]]
+  }
+}

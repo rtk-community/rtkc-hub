@@ -1,0 +1,61 @@
+# titre: API d'administration (patch 0009 : écoute interne seulement), JSON, Prometheus, erreurs
+# journaux: access.log caster.log:trie
+connect s1
+send s1 "SOURCE motdepasse-base1 /BASE1\r\n\r\n"
+recv s1 idle=0.5
+rtcm1005 s1 48.85 2.35
+rtcm s1 1077 40 count=3
+rtcm s1 1004 30 count=2
+connect r1
+send r1 "GET /BASE1 HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP banc\r\nAuthorization: Basic cm92ZXI6c2VjcmV0\r\n\r\n"
+recv r1 until="\r\n\r\n"
+gga r1 48.86 2.36
+sleep 0.5
+mark écoute publique : /adm refusé (no_adm)
+connect p1
+send p1 "GET /adm/api/v1/net?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv p1 eof timeout=5
+mark écoute interne
+connect a1 port=adm
+send a1 "GET /adm/api/v1/net?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv a1 eof timeout=5
+connect a2 port=adm
+send a2 "GET /adm/api/v1/rtcm?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv a2 eof timeout=5
+connect a3 port=adm
+send a3 "GET /adm/api/v1/metrics?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv a3 eof timeout=5
+connect a4 port=adm
+send a4 "GET /adm/api/v1/livesources?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv a4 eof timeout=5
+connect a5 port=adm
+send a5 "GET /adm/api/v1/sourcetables?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv a5 eof timeout=5
+connect a6 port=adm
+send a6 "GET /adm/api/v1/nodes?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv a6 eof timeout=5
+mark erreurs : mauvais mot de passe, chemin inconnu, mauvaise méthode, ancienne interface sans compte
+connect e1 port=adm
+send e1 "GET /adm/api/v1/net?user=admin&password=faux HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv e1 eof timeout=5
+connect e2 port=adm
+send e2 "GET /adm/api/v1/inconnu?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv e2 eof timeout=5
+connect e3 port=adm
+send e3 "GET /adm/api/v1/reload?user=admin&password=adminpw-banc HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv e3 eof timeout=5
+connect e4 port=adm
+send e4 "GET /adm/net HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+recv e4 eof timeout=5
+connect e5 port=adm
+send e5 "GET /adm/net HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Basic YWRtaW46YWRtaW5wdy1iYW5j\r\nConnection: close\r\n\r\n"
+recv e5 eof timeout=5
+connect e6 port=adm
+send e6 "POST /adm/api/v1/sync HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+recv e6 eof timeout=5
+mark coupure d'un client par l'API (drop)
+connect d1 port=adm
+send d1 "POST /adm/api/v1/drop HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 37\r\nConnection: close\r\n\r\nuser=admin&password=adminpw-banc&id=3"
+recv d1 eof timeout=5
+recv r1 eof timeout=5
+close s1

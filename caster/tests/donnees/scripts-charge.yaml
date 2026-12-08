@@ -1,0 +1,13 @@
+# Configuration écrite par scripts/charge-caster.sh (dépôt principal), variables remplacées.
+listen:
+  - port: 12201
+    ip: 127.0.0.1
+    queue_size: 4096
+host_auth_file: /tmp/charge/host.auth
+blocklist_file: /tmp/charge/gen/blocklist
+source_auth_file: /tmp/charge/gen/source.auth
+sourcetable_file: /tmp/charge/gen/sourcetable.dat
+access_log: /tmp/charge/access.log
+log: /tmp/charge/caster.log
+log_level: INFO
+admin_user: admin

@@ -1,0 +1,1897 @@
+{
+ "description": "Mises à jour des stations (api/updates.rs, contrat 17) : dépôt d'une version (en-têtes, ELF, doublon, signature Ed25519 vérifiée), liste, manifeste signé (JSON indenté), binaire, retrait, plans par lots (corps à #[serde(flatten)], dates de chrono, lots, aléa par station, candidates), liste, détail, annulation, reprise, effectif, côté station (entrée, binaire et reprise Range, rapports et rejeu), changement de clé de publication.",
+ "routes": [
+  "GET /api/v1/updates/releases",
+  "POST /api/v1/updates/releases/upload",
+  "GET /api/v1/updates/releases/{id}/signed.json",
+  "GET /api/v1/updates/releases/{id}/binary",
+  "DELETE /api/v1/updates/releases/{id}",
+  "POST /api/v1/updates/rollouts",
+  "GET /api/v1/updates/rollouts",
+  "GET /api/v1/updates/rollouts/{id}",
+  "POST /api/v1/updates/rollouts/{id}/cancel",
+  "POST /api/v1/updates/rollouts/{id}/resume",
+  "GET /api/v1/updates/fleet",
+  "POST /api/v1/updates/signing-key/rotate",
+  "GET /api/v1/station/update",
+  "GET /api/v1/station/update/{id}/binary",
+  "POST /api/v1/station/update/{id}/report"
+ ],
+ "env": {
+  "HUB_STATION_QUOTA_PER_MIN": "1000"
+ },
+ "masques_texte": [
+  [
+   "\"published_at_utc\": ?\"[0-9T:Z-]+\"",
+   "\"published_at_utc\":\"<instant>\""
+  ],
+  [
+   "ed25519:[A-Za-z0-9+/]{86}==",
+   "ed25519:<signature>"
+  ],
+  [
+   "\"key_changed_at\":\"[0-9T:Z-]+\"",
+   "\"key_changed_at\":\"<instant>\""
+  ]
+ ],
+ "_masques_texte": "published_at_utc : instant de la publication à la seconde (les deux hubs peuvent tomber sur deux secondes) ; la signature du manifeste en dépend : vérifiée par openssl (verifier_signature) à chaque dépôt, et l'algorithme comparé à ring par tools/compare_updates.py. key_changed_at : instant du changement de clé.",
+ "json_masques": [
+  "token_id",
+  "created_at",
+  "expires_at",
+  "last_used_at",
+  "published_at",
+  "updated_at",
+  "served_at",
+  "reported_at"
+ ],
+ "cles_json_masquees": {
+  "moderation_log": {
+   "details": [
+    "token_id"
+   ]
+  }
+ },
+ "colonnes_masquees": {
+  "station_tokens": {
+   "token_id": "aleatoire",
+   "secret_hash": "prefixe_phc"
+  },
+  "update_key_rotations": {
+   "new_key": "cle_aleatoire",
+   "old_key": "cle_aleatoire",
+   "statement": "declaration_aleatoire",
+   "signature_old": "signature_aleatoire",
+   "signature_new": "signature_aleatoire"
+  }
+ },
+ "masques_regex": {
+  "update_releases": {
+   "manifest": [
+    "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$",
+    "<instant>"
+   ],
+   "signature": [
+    "^ed25519:.*$",
+    "ed25519:<signature>"
+   ]
+  },
+  "receiver_firmwares": {
+   "signature": [
+    "^ed25519:.*$",
+    "ed25519:<signature>"
+   ]
+  },
+  "station_events": {
+   "data": [
+    "^(ed25519:).*$|^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$",
+    "<aleatoire>"
+   ]
+  },
+  "moderation_log": {
+   "details": [
+    "^ed25519:.*$",
+    "<cle>"
+   ]
+  },
+  "alerts": {
+   "key": [
+    "^(securite:(?:reinitialisation:\\d+|admin|version-station)):\\d+$",
+    "\\1:<horodatage>"
+   ]
+  }
+ },
+ "_masques": "update_key_rotations : nouvelle clé tirée au hasard par chaque hub (déclaration et signatures avec) ; signatures re-signées par cette clé ; station_events.data et moderation_log.details : déclaration de changement de clé (clés, signatures, instant) ; alerts.key : securite::evenement horodaté à la milliseconde.",
+ "fichiers_compares": [
+  "updates/station/1.2.3/aarch64-musl/rtkc-station",
+  "updates/station/1.2.4-rc1/aarch64-musl/rtkc-station",
+  "updates/master/2.0.0/x86_64-musl/rtkc-station",
+  "updates/station/1.3.0/armv7-musl/rtkc-station"
+ ],
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lect",
+    "role": "viewer"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lect"
+   },
+   "capturer": {
+    "jeton_v": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, qc_enabled, ginan_enabled) VALUES ('ALPHA', 'local', 'active', 'Alpha', 'FRA', 'N1', 45.1, 4.2, true, false), ('BRAVO', 'local', 'degraded', 'Bravo', 'FRA', 'N1', 45.2, 4.3, true, false), ('CHARLIE', 'local', 'archived', 'Charlie', 'FRA', 'N2', 45.3, 4.4, true, false), ('DELTA', 'local', 'active', 'Delta', 'FRA', 'N2', 45.4, 4.5, true, false), ('ECHO', 'local', 'active', 'Echo', 'FRA', 'N2', 45.5, 4.6, true, false); INSERT INTO station_versions (mountpoint, edition, arch, version, source) VALUES ('DELTA', 'master', 'x86_64-musl', '0.9.0', 'metadata'), ('ECHO', 'station', 'aarch64-musl', '0.9.1', 'metadata'), ('CHARLIE', 'station', 'aarch64-musl', '0.8.0', 'metadata');"
+  },
+  {
+   "cle_ed25519": {
+    "fichier": "updates/signing.key"
+   }
+  },
+  {
+   "chemin": "/api/v1/updates/releases",
+   "nom": "liste : lecteur refusé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_v}"
+   },
+   "statut": 403
+  },
+  {
+   "chemin": "/api/v1/updates/releases",
+   "nom": "liste : sans compte",
+   "statut": 401
+  },
+  {
+   "chemin": "/api/v1/updates/releases",
+   "nom": "liste vide (clé lue)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : opérateur refusé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "X-Version": "1.2.3",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : version absente",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : version 1.2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : version v1.2.3",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "v1.2.3",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : version trop longue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.3-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : édition inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.3",
+    "X-Edition": "rover",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : architecture absente",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.3"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : architecture inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.3",
+    "X-Arch": "riscv64"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : corps vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.3",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": "",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : pas un ELF",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.3",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c",
+    "taille": 3
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : pas un ELF (long)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.3",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "00454c46",
+    "taille": 100
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : nominal (blancs autour des en-têtes, notes)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "  1.2.3 ",
+    "X-Arch": "aarch64-musl\t",
+    "X-Notes": " première version  "
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 200,
+   "verifier_signature": [
+    {
+     "cle": "/signing_key",
+     "message": "/manifest",
+     "signature": "/signature"
+    }
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : déjà publiée",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.3",
+    "X-Arch": "aarch64-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 409
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : seconde version",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.2.4-rc1",
+    "X-Arch": "aarch64-musl",
+    "X-Edition": "station"
+   },
+   "corps_hex": {
+    "hex": "7f454c4601",
+    "taille": 5000
+   },
+   "statut": 200,
+   "verifier_signature": [
+    {
+     "cle": "/signing_key",
+     "message": "/manifest",
+     "signature": "/signature"
+    }
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt : édition master",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "2.0.0",
+    "X-Arch": "x86_64-musl",
+    "X-Edition": "master"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/releases",
+   "nom": "liste (3 versions)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/releases/1/signed.json",
+   "nom": "manifeste signé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/releases/1/signed.json",
+   "nom": "manifeste signé : lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_v}"
+   },
+   "statut": 403
+  },
+  {
+   "chemin": "/api/v1/updates/releases/99/signed.json",
+   "nom": "manifeste signé : inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/updates/releases/abc/signed.json",
+   "nom": "manifeste signé : id illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 400
+  },
+  {
+   "chemin": "/api/v1/updates/releases/2/binary",
+   "nom": "binaire",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/releases/99/binary",
+   "nom": "binaire : inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/updates/fleet",
+   "nom": "effectif",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/fleet",
+   "nom": "effectif : lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_v}"
+   },
+   "statut": 403
+  },
+  {
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plans : vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : lecteur refusé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_v}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "all": true
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z"
+     }
+    ]
+   },
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : sans Content-Type",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "corps": "{}",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : corps vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : liste",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "[1]",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : release_id absent",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "select": {},
+    "batches": []
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : select absent",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "batches": []
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : batches absent",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {}
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : batches pas une liste",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": 5
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : batches null",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": null
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : at_utc null",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "at_utc": null
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : at_utc illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "at_utc": "demain"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : at_utc hors plage",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "at_utc": "2031-02-30T10:00:00Z"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : at_utc entier",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "at_utc": 5
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : lot sans at_utc",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "share": 0.5
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : lot en liste vide",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     []
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : lot pas un objet",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     "x"
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : share texte",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z",
+      "share": "x"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : min négatif",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z",
+      "min": -1
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : min réel",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z",
+      "min": 1.5
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : mountpoints pas des textes",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z",
+      "mountpoints": [
+       1
+      ]
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : window_min réel",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [],
+    "window_min": 1.5
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : jitter_min texte",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {},
+    "batches": [],
+    "jitter_min": "x"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : batches en double",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"release_id\": 1, \"select\": {}, \"batches\": [], \"batches\": []}",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : release_id en double",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"release_id\": 1, \"release_id\": 2, \"select\": {}, \"batches\": []}",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : release_id texte",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": "1",
+    "select": {},
+    "batches": []
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : select pas un objet",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": 5,
+    "batches": []
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : select.all texte",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "all": "oui"
+    },
+    "batches": []
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : select en liste",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": [
+     [
+      "ALPHA"
+     ],
+     null,
+     false
+    ],
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z"
+     }
+    ]
+   },
+   "statut": 200,
+   "capturer": {
+    "ro0": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : JSON tronqué",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{\"release_id\": 1, \"select\": {}, \"batches\": [",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : version inconnue",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 99,
+    "select": {
+     "all": true
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : aucune station",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "mountpoints": [
+      "ZULU"
+     ]
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : aucun lot",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "all": true
+    },
+    "batches": []
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : window_min 0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "all": true
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z"
+     }
+    ],
+    "window_min": 0
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : jitter_min 1441",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "all": true
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z"
+     }
+    ],
+    "jitter_min": 1441
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : lots dans le désordre",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "all": true
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-02T10:00:00Z",
+      "share": 0.5
+     },
+     {
+      "at_utc": "2031-01-01T10:00:00Z"
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : share 0",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "all": true
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z",
+      "share": 0
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : share 1.5",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "select": {
+     "all": true
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00Z",
+      "share": 1.5
+     }
+    ]
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : nominal (deux lots, nom vide, champs inconnus)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 1,
+    "name": "   ",
+    "select": {
+     "all": true,
+     "inconnu": 1
+    },
+    "batches": [
+     {
+      "at_utc": "2031-01-01T10:00:00.123456789+02:00",
+      "share": 0.3,
+      "min": 1,
+      "x": 2
+     },
+     {
+      "at_utc": "2031-01-02 10:00:00Z",
+      "share": 1
+     }
+    ],
+    "window_min": 60,
+    "jitter_min": 30,
+    "autre": [
+     1,
+     2
+    ]
+   },
+   "statut": 200,
+   "capturer": {
+    "ro1": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : réseau N2 (master exclu)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 2,
+    "name": "réseau N2 « ok »",
+    "select": {
+     "network": "N2"
+    },
+    "batches": [
+     {
+      "at_utc": "2031-03-01T10:00:00Z",
+      "mountpoints": [
+       "ECHO",
+       "DELTA",
+       "ZULU"
+      ]
+     }
+    ],
+    "max_failures": 5000
+   },
+   "statut": 200,
+   "capturer": {
+    "ro2": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plan : master",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "release_id": 3,
+    "select": {
+     "mountpoints": [
+      "DELTA",
+      "ALPHA"
+     ]
+    },
+    "batches": [
+     {
+      "at_utc": "2031-03-01T10:00:00Z"
+     }
+    ],
+    "max_failures": -3
+   },
+   "statut": 200,
+   "capturer": {
+    "ro3": "/id"
+   }
+  },
+  {
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plans (liste)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/rollouts/${ro1}",
+   "nom": "plan 1",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/rollouts/999",
+   "nom": "plan inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/updates/rollouts/${ro1}",
+   "nom": "plan : lecteur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_v}"
+   },
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts/${ro0}/cancel",
+   "nom": "annulation",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts/${ro0}/cancel",
+   "nom": "annulation : déjà annulé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 409
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts/999/cancel",
+   "nom": "annulation : inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 409
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts/${ro2}/resume",
+   "nom": "reprise : pas en pause",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 409
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts/x/resume",
+   "nom": "reprise : id illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/updates/releases/1",
+   "nom": "retrait : plan en cours",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 409
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/updates/releases/1",
+   "nom": "retrait : opérateur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 403
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/updates/releases/99",
+   "nom": "retrait : inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "statut": 404
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "status:read",
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_a": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/ALPHA/station-tokens",
+   "nom": "jeton ALPHA télémétrie seule",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_t": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/BRAVO/station-tokens",
+   "nom": "jeton BRAVO",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "status:read",
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_b": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases/DELTA/station-tokens",
+   "nom": "jeton DELTA",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {
+    "scopes": [
+     "status:read",
+     "telemetry:write"
+    ]
+   },
+   "capturer": {
+    "st_d": "/token"
+   }
+  },
+  {
+   "chemin": "/api/v1/station/update",
+   "nom": "station : sans jeton",
+   "statut": 401
+  },
+  {
+   "chemin": "/api/v1/station/update",
+   "nom": "station : portée absente",
+   "entetes": {
+    "Authorization": "Bearer ${st_t}"
+   },
+   "statut": 403
+  },
+  {
+   "chemin": "/api/v1/station/update",
+   "nom": "station ALPHA : entrée planifiée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "statut": 200,
+   "capturer": {
+    "upd_a": "/update_id"
+   }
+  },
+  {
+   "chemin": "/api/v1/station/update",
+   "nom": "station ALPHA : relue",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/station/update",
+   "nom": "station DELTA : master",
+   "entetes": {
+    "Authorization": "Bearer ${st_d}"
+   },
+   "statut": 200,
+   "capturer": {
+    "upd_d": "/update_id"
+   }
+  },
+  {
+   "chemin": "/api/v1/station/update/${upd_a}/binary",
+   "nom": "binaire station",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "statut": 200,
+   "entetes_compares": [
+    "etag",
+    "accept-ranges",
+    "content-range"
+   ]
+  },
+  {
+   "chemin": "/api/v1/station/update/${upd_a}/binary",
+   "nom": "binaire station : reprise",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Range": "bytes=250-"
+   },
+   "statut": 206
+  },
+  {
+   "chemin": "/api/v1/station/update/${upd_a}/binary",
+   "nom": "binaire station : plage au-delà",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Range": "bytes=300-"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/station/update/${upd_a}/binary",
+   "nom": "binaire station : plage 0",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Range": "bytes=0-10"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/station/update/${upd_a}/binary",
+   "nom": "binaire station : plage +5",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Range": "bytes=+5-"
+   },
+   "statut": 206
+  },
+  {
+   "chemin": "/api/v1/station/update/${upd_a}/binary",
+   "nom": "binaire station : plage illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Range": "octets=5-"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/station/update/${upd_a}/binary",
+   "nom": "binaire station : autre station",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/station/update/9999/binary",
+   "nom": "binaire station : inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "statut": 404
+  },
+  {
+   "chemin": "/api/v1/station/update/abc/binary",
+   "nom": "binaire station : id illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : sans corps",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "statut": 415
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : JSON illisible",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}",
+    "Content-Type": "application/json"
+   },
+   "corps": "{",
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : state absent",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {},
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : state inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {
+    "state": "done"
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : durée texte",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {
+    "state": "applied",
+    "duration_s": "x"
+   },
+   "statut": 422
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/9999/report",
+   "nom": "rapport : inconnu",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {
+    "state": "applied"
+   },
+   "statut": 404
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : portée",
+   "entetes": {
+    "Authorization": "Bearer ${st_b}"
+   },
+   "json": {
+    "state": "applied"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : downloading",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {
+    "state": "downloading"
+   },
+   "statut": 202
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : failed (raison longue)",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {
+    "state": "failed",
+    "reason": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "duration_s": 12.5,
+    "stream_gap_s": 3
+   },
+   "statut": 202
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : failed rejoué",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {
+    "state": "failed"
+   },
+   "statut": 202
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_a}/report",
+   "nom": "rapport : confirmed après failed",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json": {
+    "state": "confirmed"
+   },
+   "statut": 409
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_d}/report",
+   "nom": "rapport DELTA : confirmed (version)",
+   "entetes": {
+    "Authorization": "Bearer ${st_d}"
+   },
+   "json": {
+    "state": "confirmed",
+    "version": "2.0.0-x",
+    "duration_s": 30
+   },
+   "statut": 202
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/station/update/${upd_d}/report",
+   "nom": "rapport DELTA : confirmed rejoué",
+   "entetes": {
+    "Authorization": "Bearer ${st_d}"
+   },
+   "json": {
+    "state": "confirmed"
+   },
+   "statut": 202
+  },
+  {
+   "chemin": "/api/v1/station/update",
+   "nom": "station DELTA : plus rien",
+   "entetes": {
+    "Authorization": "Bearer ${st_d}"
+   },
+   "statut": 204
+  },
+  {
+   "chemin": "/api/v1/updates/rollouts",
+   "nom": "plans après rapports",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/rollouts/${ro2}",
+   "nom": "plan 2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/rollouts/${ro3}",
+   "nom": "plan 3 (fini)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "chemin": "/api/v1/updates/fleet",
+   "nom": "effectif après confirmation",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "sql": "UPDATE update_rollouts SET state = 'paused', failures = 3 WHERE name LIKE 'réseau N2%'"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts/${ro2}/resume",
+   "nom": "reprise",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "DELETE",
+   "chemin": "/api/v1/updates/releases/3",
+   "nom": "retrait : plan terminé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/rollouts/${ro2}/cancel",
+   "nom": "annulation plan 2",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/signing-key/rotate",
+   "nom": "changement de clé : opérateur",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "json": {},
+   "statut": 403
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/signing-key/rotate",
+   "nom": "changement de clé : corps illisible",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "force": "oui"
+   },
+   "statut": 400
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/signing-key/rotate",
+   "nom": "changement de clé : sans force",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "reason": "essai"
+   },
+   "statut": 409
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/signing-key/rotate",
+   "nom": "changement de clé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "reason": "  clé exposée  ",
+    "force": true
+   },
+   "statut": 200,
+   "json_masques": [
+    "new_key",
+    "signature_old",
+    "signature_new"
+   ],
+   "verifier_signature": [
+    {
+     "cle": "/old_key",
+     "message": "/rotation/statement",
+     "signature": "/rotation/signature_old"
+    },
+    {
+     "cle": "/new_key",
+     "message": "/rotation/statement",
+     "signature": "/rotation/signature_new"
+    }
+   ]
+  },
+  {
+   "chemin": "/api/v1/updates/releases",
+   "nom": "liste après changement de clé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "statut": 200,
+   "json_masques": [
+    "signing_key",
+    "new_key",
+    "old_key",
+    "signature_old",
+    "signature_new"
+   ]
+  },
+  {
+   "chemin": "/api/v1/station/update",
+   "nom": "station ALPHA : version re-signée",
+   "entetes": {
+    "Authorization": "Bearer ${st_a}"
+   },
+   "json_masques": [
+    "signature"
+   ]
+  },
+  {
+   "pause_s": 1.2
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/signing-key/rotate",
+   "nom": "second changement de clé (sans motif)",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "json": {
+    "force": true
+   },
+   "statut": 200,
+   "json_masques": [
+    "new_key",
+    "old_key",
+    "signature_old",
+    "signature_new"
+   ]
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/updates/releases/upload",
+   "nom": "dépôt après changement de clé",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "X-Version": "1.3.0",
+    "X-Arch": "armv7-musl"
+   },
+   "corps_hex": {
+    "hex": "7f454c46020101",
+    "taille": 300
+   },
+   "statut": 200,
+   "json_masques": [
+    "signing_key",
+    "signature"
+   ],
+   "verifier_signature": [
+    {
+     "cle": "/signing_key",
+     "message": "/manifest",
+     "signature": "/signature"
+    }
+   ]
+  }
+ ]
+}

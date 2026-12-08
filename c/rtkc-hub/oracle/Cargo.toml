@@ -1,0 +1,27 @@
+# Oracle Rust de la preuve d'équivalence : appelle le VRAI code du hub (crates/hub), sans le modifier.
+# Espace de travail séparé : ne touche ni le Cargo.toml racine ni la CI.
+[package]
+name = "hub-auth-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+rtkc-hub = { path = "../../../crates/hub" }
+# Même version que le hub (Cargo.lock racine) : écriture JSON des réponses.
+serde_json = "=1.0.157"
+# Le crate du hub (horodate, formats de chrono) : dates lues et écrites par serde (étape 3c).
+horodate = { path = "../../../crates/horodate" }
+# Même version que le hub : clé Ed25519 tirée d'une graine donnée (signatures comparées).
+ring = "=0.17.14"
+# uuid du hub (même version que oracle/Cargo.lock) : messages de Uuid::parse_str.
+uuid = "1"
+# Même version et même construction que alerts::send_mail du hub (Cargo.lock racine : 0.11.26).
+lettre = { version = "=0.11.26", default-features = false, features = ["builder"] }
+
+[profile.release]
+debug = false
+codegen-units = 16

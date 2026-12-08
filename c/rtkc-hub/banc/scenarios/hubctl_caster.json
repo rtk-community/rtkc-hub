@@ -1,0 +1,214 @@
+{
+ "description": "hubctl caster-sync (castercfg::sync dans un processus neuf, puis Mapi::reload s'il n'a rien rechargé), check (comptes en base, sessions du caster ou son erreur), purge (db::purge, RETENTION_DAYS de la commande), migrate, base injoignable et configuration incomplète. Faux caster de chaque hub : requêtes POST et fichiers du caster comparés.",
+ "routes": [],
+ "caster": {
+  "net": {
+   "1": {
+    "id": 1,
+    "type": "source",
+    "ip": "192.0.2.1",
+    "port": 2101,
+    "mountpoint": "P1"
+   },
+   "2": {
+    "id": 2,
+    "type": "client",
+    "ip": "192.0.2.2",
+    "port": 3000,
+    "mountpoint": "P1"
+   }
+  },
+  "mem": {
+   "heap": 1
+  },
+  "reload.post": {
+   "result": 0
+  }
+ },
+ "requetes": [
+  {
+   "sql": "INSERT INTO bases (mountpoint, origin, state, identifier, country, network, lat, lon, source_user, source_password) VALUES ('P1', 'local', 'active', 'Base un', 'FRA', 'R', 45.1, 4.2, 'P1', 'mdp-p1'), ('P2', 'local', 'active', 'Base deux', 'FRA', 'R', 45.2, 4.3, 'P2', 'mdp-p2');"
+  },
+  {
+   "commande": [
+    "caster-sync"
+   ],
+   "code": 0,
+   "nom": "caster-sync : fichiers régénérés, rechargement demandé au caster (POST comparés)"
+  },
+  {
+   "commande": [
+    "caster-sync"
+   ],
+   "code": 0,
+   "nom": "caster-sync sans changement : rechargé quand même (RELOAD_PENDING vrai au démarrage d'un processus)"
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 0,
+   "nom": "check : base et caster"
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 0,
+   "nom": "check : mauvais mot de passe de l'API du caster (HTTP 401)",
+   "env": {
+    "MAPI_PASSWORD": "faux"
+   }
+  },
+  {
+   "caster_fichiers": {
+    "net": null
+   }
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 0,
+   "nom": "check : /net absent (HTTP 404)"
+  },
+  {
+   "caster_fichiers": {
+    "reload.post": null
+   }
+  },
+  {
+   "sql": "INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES ('P1', now() - interval '31 days', 60, 1, 1, 0, 1, '{}', '{}', '{}', false, false, false, false, 1), ('P1', now() - interval '29 days', 60, 1, 1, 0, 1, '{}', '{}', '{}', false, false, false, false, 2);\nINSERT INTO telemetry (mountpoint, at, data) VALUES ('P1', now() - interval '31 days', '{\"a\": 1}'), ('P1', now() - interval '1 day', '{\"a\": 2}');\nINSERT INTO host_metrics (at, cpu_pct) VALUES (now() - interval '31 days', 1), (now() - interval '11 days', 2);\nINSERT INTO alerts (key, level, source, message, opened_at, resolved_at) VALUES ('hubctl:vieille', 'info', 'essai', 'a', now() - interval '200 days', now() - interval '121 days');\nINSERT INTO station_idempotency (mountpoint, idem_key, kind, body_sha256, created_at) VALUES ('P1', '33333333-3333-4333-8333-333333333333', 'telemetry', 'cc', now() - interval '8 days');"
+  },
+  {
+   "commande": [
+    "purge"
+   ],
+   "code": 0,
+   "nom": "purge : lignes au-delà de la rétention (30 jours ; 120 pour les alertes closes)"
+  },
+  {
+   "sql": "INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES ('P1', now() - interval '31 days', 60, 1, 1, 0, 1, '{}', '{}', '{}', false, false, false, false, 1), ('P1', now() - interval '29 days', 60, 1, 1, 0, 1, '{}', '{}', '{}', false, false, false, false, 2);\nINSERT INTO telemetry (mountpoint, at, data) VALUES ('P1', now() - interval '31 days', '{\"a\": 1}'), ('P1', now() - interval '1 day', '{\"a\": 2}');\nINSERT INTO host_metrics (at, cpu_pct) VALUES (now() - interval '31 days', 1), (now() - interval '11 days', 2);\nINSERT INTO alerts (key, level, source, message, opened_at, resolved_at) VALUES ('hubctl:vieille', 'info', 'essai', 'a', now() - interval '200 days', now() - interval '121 days');\nINSERT INTO station_idempotency (mountpoint, idem_key, kind, body_sha256, created_at) VALUES ('P1', '33333333-3333-4333-8333-333333333333', 'telemetry', 'cc', now() - interval '8 days');"
+  },
+  {
+   "commande": [
+    "purge"
+   ],
+   "code": 0,
+   "nom": "purge : RETENTION_DAYS=10",
+   "env": {
+    "RETENTION_DAYS": "10"
+   }
+  },
+  {
+   "sql": "INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, score) VALUES ('P1', now() - interval '31 days', 60, 1, 1, 0, 1, '{}', '{}', '{}', false, false, false, false, 1), ('P1', now() - interval '29 days', 60, 1, 1, 0, 1, '{}', '{}', '{}', false, false, false, false, 2);\nINSERT INTO telemetry (mountpoint, at, data) VALUES ('P1', now() - interval '31 days', '{\"a\": 1}'), ('P1', now() - interval '1 day', '{\"a\": 2}');\nINSERT INTO host_metrics (at, cpu_pct) VALUES (now() - interval '31 days', 1), (now() - interval '11 days', 2);\nINSERT INTO alerts (key, level, source, message, opened_at, resolved_at) VALUES ('hubctl:vieille', 'info', 'essai', 'a', now() - interval '200 days', now() - interval '121 days');\nINSERT INTO station_idempotency (mountpoint, idem_key, kind, body_sha256, created_at) VALUES ('P1', '33333333-3333-4333-8333-333333333333', 'telemetry', 'cc', now() - interval '8 days');"
+  },
+  {
+   "commande": [
+    "purge"
+   ],
+   "code": 1,
+   "nom": "purge : RETENTION_DAYS=0 (traces et clés purgées, le reste refusé)",
+   "env": {
+    "RETENTION_DAYS": "0"
+   }
+  },
+  {
+   "commande": [
+    "purge"
+   ],
+   "code": 1,
+   "nom": "purge : RETENTION_DAYS illisible (configuration)",
+   "env": {
+    "RETENTION_DAYS": "x"
+   }
+  },
+  {
+   "commande": [
+    "purge"
+   ],
+   "code": 1,
+   "nom": "configuration : RETENTION_DAYS trop petit pour i64",
+   "env": {
+    "RETENTION_DAYS": "-99999999999999999999"
+   }
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 1,
+   "nom": "configuration : CASTER_PORT au-delà de u16",
+   "env": {
+    "CASTER_PORT": "70000"
+   }
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 1,
+   "nom": "configuration : un seul signe admis",
+   "env": {
+    "ROVER_MAX_RECONNECTS_10MIN": "+-5"
+   }
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 1,
+   "nom": "configuration : réel illisible",
+   "env": {
+    "ALERT_POSITION_M": "0,05"
+   }
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 1,
+   "nom": "configuration : usize négatif",
+   "env": {
+    "ROVER_MAX_SESSIONS_PER_IP": "-1"
+   }
+  },
+  {
+   "commande": [
+    "purge",
+    "x"
+   ],
+   "code": 2,
+   "nom": "purge avec argument : usage"
+  },
+  {
+   "commande": [
+    "migrate"
+   ],
+   "code": 0,
+   "nom": "migrate : base déjà à jour"
+  },
+  {
+   "commande": [
+    "migrate"
+   ],
+   "code": 1,
+   "nom": "migrate : base injoignable (mot de passe faux) : 30 tentatives",
+   "env": {
+    "DATABASE_URL": "postgres://hub:faux@127.0.0.1:1/x"
+   },
+   "delai": 600,
+   "_delai": "db::connect : 30 tentatives (1 s doublée jusqu'à 10 s), environ 4 min 30"
+  },
+  {
+   "commande": [
+    "check"
+   ],
+   "code": 1,
+   "nom": "configuration incomplète (JWT_SECRET absent)",
+   "env": {
+    "JWT_SECRET": null
+   }
+  }
+ ]
+}

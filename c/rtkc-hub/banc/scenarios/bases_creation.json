@@ -1,0 +1,932 @@
+{
+ "description": "Création des bases et des bancs (api/bases.rs : create, create_bench ; engine::mountpoint_taken) avec le faux caster : droits, corps mal formés (réels, i32, i64, listes de textes), noms pris, clés étrangères, octets nuls, puis cas nominaux ; mots de passe de source tirés au hasard vérifiés en base et dans source.auth (SHA-512 crypt recalculé), fichiers du caster comparés octet pour octet.",
+ "routes": [
+  "POST /api/v1/bases",
+  "POST /api/v1/benches"
+ ],
+ "json_masques": [
+  "created_at",
+  "updated_at",
+  "password"
+ ],
+ "_json_masques": "password : mot de passe de source tiré au hasard par chaque hub (random_token(16)) ; vérifié par « secrets ».",
+ "secrets": [
+  "mdp_neuf1",
+  "mdp_neuf2",
+  "mdp_neuf3",
+  "mdp_neuf4",
+  "mdp_liste1",
+  "mdp_oper1"
+ ],
+ "caster": {
+  "mem": {
+   "heap": 1
+  }
+ },
+ "requetes": [
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion admin",
+   "statut": 200,
+   "json": {
+    "username": "admin",
+    "password": "${ADMIN_PASSWORD}"
+   },
+   "capturer": {
+    "jeton": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte proprio (owner)",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio",
+    "role": "owner"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_p": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte lecteur (viewer)",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur",
+    "role": "viewer"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_l": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/users",
+   "nom": "compte oper (operator)",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper",
+    "role": "operator"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "id_jeton_o": "/id"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion proprio",
+   "statut": 200,
+   "json": {
+    "username": "proprio",
+    "password": "motdepasse-proprio"
+   },
+   "capturer": {
+    "jeton_p": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion lecteur",
+   "statut": 200,
+   "json": {
+    "username": "lecteur",
+    "password": "motdepasse-lecteur"
+   },
+   "capturer": {
+    "jeton_l": "/token"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/auth/login",
+   "nom": "connexion oper",
+   "statut": 200,
+   "json": {
+    "username": "oper",
+    "password": "motdepasse-oper"
+   },
+   "capturer": {
+    "jeton_o": "/token"
+   }
+  },
+  {
+   "sql": "INSERT INTO benches (name, description) VALUES ('banc-a', 'Banc A');\nINSERT INTO bases (mountpoint, origin, state, identifier, country, network, source_user, source_password) VALUES\n ('EXIST1', 'local', 'active', 'Existante', 'FRA', '', 'EXIST1', 'mdp-exist'),\n ('ARCHV', 'local', 'archived', 'Archivée', 'FRA', '', 'ARCHV', 'x');\nUPDATE ssr_config SET output_mountpoint = ' SSRSORTIE ', eph_mountpoint = 'EPH', ginan_mountpoint = 'GINAN0';"
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "sans compte",
+   "statut": 401,
+   "json": {
+    "mountpoint": "X1"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "lecteur : corps valide",
+   "statut": 403,
+   "json": {
+    "mountpoint": "X1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "lecteur : corps invalide (le corps passe avant le rôle)",
+   "statut": 400,
+   "corps": "{\"mountpoint\": 5}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "propriétaire",
+   "statut": 403,
+   "json": {
+    "mountpoint": "X1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_p}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "opérateur : sans Content-Type",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "mountpoint manquant",
+   "statut": 400,
+   "corps": "{}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "lat en texte",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"lat\": \"45\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "lat booléen",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"lat\": true}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "lat hors limites",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"lat\": 1e400}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "lat -0 et entier long",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"lat\": -0, \"lon\": 123456789012345678901234567890, \"owner_id\": 1.5}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "remote_port au-delà de i32",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"remote_port\": 2147483648}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "remote_port en dessous de i32",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"remote_port\": -2147483649}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "remote_port réel",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"remote_port\": 80.0}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "remote_port -0",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"remote_port\": -0}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "owner_id au-delà de i64",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"owner_id\": 9223372036854775808}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "qc_enabled en texte",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"qc_enabled\": \"oui\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "forme liste trop courte",
+   "statut": 400,
+   "corps": "[\"X1\", \"local\"]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "forme liste : type faux au rang 5",
+   "statut": 400,
+   "corps": "[\"X1\", null, null, null, null, \"x\"]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "tableau en trop",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\"} []",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "champ en double",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"lat\": 1, \"lat\": 2}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "mountpoint invalide (espace)",
+   "statut": 400,
+   "json": {
+    "mountpoint": "MAUVAIS NOM"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "mountpoint vide",
+   "statut": 400,
+   "json": {
+    "mountpoint": ""
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "mountpoint de 101 caractères",
+   "statut": 400,
+   "json": {
+    "mountpoint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "mountpoint avec deux-points",
+   "statut": 400,
+   "json": {
+    "mountpoint": "A:B"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "origin proxy",
+   "statut": 400,
+   "json": {
+    "mountpoint": "X1",
+    "origin": "proxy"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "origin remote sans hôte",
+   "statut": 400,
+   "json": {
+    "mountpoint": "X1",
+    "origin": "remote"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "origin remote, hôte null",
+   "statut": 400,
+   "json": {
+    "mountpoint": "X1",
+    "origin": "remote",
+    "remote_host": null
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "état inconnu",
+   "statut": 400,
+   "json": {
+    "mountpoint": "X1",
+    "state": "actif"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "état avec octet nul",
+   "statut": 400,
+   "corps": "{\"mountpoint\": \"X1\", \"state\": \"active\\u0000\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "déjà pris par une base",
+   "statut": 409,
+   "json": {
+    "mountpoint": "EXIST1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "déjà pris par la sortie SSR (blancs retirés)",
+   "statut": 409,
+   "json": {
+    "mountpoint": "SSRSORTIE"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "déjà pris par Ginan",
+   "statut": 409,
+   "json": {
+    "mountpoint": "GINAN0"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "nom d'une base archivée (clé primaire)",
+   "statut": 409,
+   "json": {
+    "mountpoint": "ARCHV"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "banc inconnu",
+   "statut": 400,
+   "json": {
+    "mountpoint": "X1",
+    "bench": "nulle-part"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "propriétaire inconnu",
+   "statut": 400,
+   "json": {
+    "mountpoint": "X1",
+    "owner_id": 999
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "identifiant avec octet nul",
+   "statut": 500,
+   "corps": "{\"mountpoint\": \"X1\", \"identifier\": \"a\\u0000b\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "pays avec octet nul (base remote)",
+   "statut": 500,
+   "corps": "{\"mountpoint\": \"X1\", \"origin\": \"remote\", \"remote_host\": \"h\", \"country\": \"\\u0000\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/X1",
+   "nom": "X1 absente après les refus",
+   "statut": 404,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "base locale minimale",
+   "statut": 200,
+   "json": {
+    "mountpoint": "NEUF1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "mdp_neuf1": "/source_credentials/password"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "base locale complète",
+   "statut": 200,
+   "corps": "{\"mountpoint\": \"NEUF-2.b_c\", \"identifier\": \"Lyon « centre »; test\", \"country\": \"BEL\", \"network\": \"RESEAU:A\", \"lat\": 45.123456789012345, \"lon\": -0.000001, \"owner_id\": ${id_jeton_p}, \"bench\": \"banc-a\", \"qc_enabled\": false, \"state\": \"validation\", \"ref_x\": 4421234.5678, \"ref_y\": 359123.25, \"ref_z\": 4581234.125, \"inconnu\": [1, {\"a\": null}]}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   },
+   "capturer": {
+    "mdp_neuf2": "/source_credentials/password"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "base locale, réels limites et entiers",
+   "statut": 200,
+   "corps": "{\"mountpoint\": \"NEUF3\", \"lat\": 45, \"lon\": 1E-7, \"ref_x\": 1.7976931348623157e308, \"ref_y\": 5e-324, \"remote_port\": -2147483648, \"state\": \"quarantine\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   },
+   "capturer": {
+    "mdp_neuf3": "/source_credentials/password"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "base locale, référence incomplète (pas « declared »)",
+   "statut": 200,
+   "json": {
+    "mountpoint": "NEUF4",
+    "ref_x": 1.0,
+    "ref_y": 2.0,
+    "state": "degraded",
+    "qc_enabled": null
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   },
+   "capturer": {
+    "mdp_neuf4": "/source_credentials/password"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "base remote",
+   "statut": 200,
+   "json": {
+    "mountpoint": "DIST1",
+    "origin": "remote",
+    "remote_host": "amont.exemple.invalid",
+    "remote_port": 2102,
+    "remote_user": "u",
+    "remote_password": "p:w",
+    "identifier": "Distante",
+    "network": ""
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "base remote, état archivé",
+   "statut": 200,
+   "json": {
+    "mountpoint": "DIST2",
+    "origin": "remote",
+    "remote_host": "",
+    "state": "archived"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "forme liste complète (18 champs)",
+   "statut": 200,
+   "corps": "[\"LISTE1\", \"local\", \"Par liste\", null, null, 1.5, 2.5, null, null, true, \"active\", null, null, null, null, null, null, null]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   },
+   "capturer": {
+    "mdp_liste1": "/source_credentials/password"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "opérateur crée une base",
+   "statut": 200,
+   "json": {
+    "mountpoint": "OPER1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   },
+   "capturer": {
+    "mdp_oper1": "/source_credentials/password"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/bases",
+   "nom": "recréation refusée",
+   "statut": 409,
+   "json": {
+    "mountpoint": "NEUF1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases/NEUF-2.b_c",
+   "nom": "lecture de la base complète",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/bases",
+   "nom": "liste après créations",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : sans compte",
+   "statut": 401,
+   "json": {
+    "name": "b1"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : lecteur",
+   "statut": 403,
+   "json": {
+    "name": "b1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : lecteur, corps invalide",
+   "statut": 400,
+   "corps": "{\"name\": 1}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton_l}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : nom invalide",
+   "statut": 400,
+   "json": {
+    "name": "mauvais nom"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : nom manquant",
+   "statut": 400,
+   "json": {
+    "description": "x"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : mountpoints pas une liste",
+   "statut": 400,
+   "corps": "{\"name\": \"b1\", \"mountpoints\": \"NEUF1\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : élément pas un texte",
+   "statut": 400,
+   "corps": "{\"name\": \"b1\", \"mountpoints\": [\"NEUF1\", 2]}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : virgule finale dans la liste",
+   "statut": 400,
+   "corps": "{\"name\": \"b1\", \"mountpoints\": [\"NEUF1\",]}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : liste non fermée",
+   "statut": 400,
+   "corps": "{\"name\": \"b1\", \"mountpoints\": [\"NEUF1\"",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : liste sans virgule",
+   "statut": 400,
+   "corps": "{\"name\": \"b1\", \"mountpoints\": [\"NEUF1\" \"NEUF3\"]}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : description avec octet nul",
+   "statut": 500,
+   "corps": "{\"name\": \"b0\", \"description\": \"\\u0000\"}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : élément avec octet nul",
+   "statut": 500,
+   "corps": "{\"name\": \"b0n\", \"mountpoints\": [\"a\\u0000\"]}",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc nominal avec membres",
+   "statut": 200,
+   "json": {
+    "name": "b1",
+    "description": "Banc « un »",
+    "mountpoints": [
+     "NEUF1",
+     "NEUF3",
+     "INCONNUE",
+     "a\"b\\c",
+     ""
+    ]
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc existant : description changée, sans membres",
+   "statut": 200,
+   "json": {
+    "name": "b1"
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton_o}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : liste vide",
+   "statut": 200,
+   "json": {
+    "name": "b2",
+    "mountpoints": []
+   },
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/benches",
+   "nom": "banc : forme liste",
+   "statut": 200,
+   "corps": "[\"b3\", null, [\"OPER1\"]]",
+   "entetes": {
+    "Authorization": "Bearer ${jeton}",
+    "Content-Type": "application/json"
+   }
+  },
+  {
+   "methode": "GET",
+   "chemin": "/api/v1/benches",
+   "nom": "bancs après créations",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  },
+  {
+   "methode": "POST",
+   "chemin": "/api/v1/caster/reload",
+   "nom": "rechargement final",
+   "statut": 200,
+   "entetes": {
+    "Authorization": "Bearer ${jeton}"
+   }
+  }
+ ]
+}

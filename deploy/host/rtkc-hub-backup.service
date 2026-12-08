@@ -1,0 +1,9 @@
+[Unit]
+Description=Hub de RTK Community - sauvegarde chiffrée (base, configuration, clés) locale et distante
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+Environment=HUB_DIR=/opt/rtkc-hub
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/bin/bash ${HUB_DIR}/deploy/host/rtkc-hub-backup.sh

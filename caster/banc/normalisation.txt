@@ -1,0 +1,37 @@
+# Normalisation des transcriptions avant comparaison. Une règle par ligne :
+#   motif<TAB>=><TAB>remplacement
+# (expressions régulières Python, mode multiligne, appliquées dans l'ordre aux deux côtés).
+# Chaque règle retire une valeur qui change d'un passage à l'autre du MÊME binaire (heure,
+# port éphémère choisi par le noyau) : voir README.md, « calibrage A contre A ».
+#
+# Horodatage en tête des lignes de journal (rtkc : AAAA-MM-JJ HH:MM:SS.mmm).
+^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} 	=>	<horodatage> 
+# En-tête HTTP Date.
+Date: [A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT	=>	Date: <date>
+# Ports éphémères des connexions du banc (les ports d'écoute du banc, 24100-24104, restent).
+127\.0\.0\.(\d+):(?!2410[0-4]\b)\d{2,5}\b	=>	127.0.0.\1:<port>
+# Port éphémère dans le JSON de l'API (/api/v1/net) ; les ports d'écoute du banc restent.
+"port": (?!2410[0-4]\b)\d+	=>	"port": <port>
+# Mesures TCP du noyau (tcp_info : rtt, fenêtres) : propres à chaque passage.
+"tcp_info": \{[^}]*\}	=>	"tcp_info": <tcp_info>
+# Heures absolues dans l'API : secondes Unix et dates ISO 8601.
+"(last_packet|last_sec|start)": \d+(\.\d+)?	=>	"\1": <heure>
+"(start_date|date|last_update|start)": "\d{4}-\d{2}-\d{2}T[^"]*"	=>	"\1": "<date>"
+# Nom de la machine dans l'API (/api/v1/livesources, /nodes…) : celui de la machine qui joue le
+# banc, donc différent entre l'enregistrement de banc/oracle/ et la CI. Le banc ne vérifie donc
+# pas que ce nom est le bon : c'est à un essai du caster de le faire (étape 7).
+"hostname": "[^"]*"	=>	"hostname": "<machine>"
+# Durées mesurées et âges en secondes (journaux).
+duration \d+(\.\d+)? ms	=>	duration <durée> ms
+last_send: \d+ seconds ago	=>	last_send: <n> seconds ago
+# Adresses mémoire (pointeurs imprimés par le journal).
+0x[0-9a-f]{6,16}	=>	<adresse>
+# Longueur des corps JSON et Prometheus : ils contiennent les valeurs normalisées ci-dessus
+# (ports, heures) dont le nombre de chiffres varie ; le corps lui-même reste comparé.
+Content-Length: \d+(\\r\\n\nContent-Type: (?:application/json|text/plain; version=0\.0\.4))	=>	Content-Length: <n>\1
+# Métriques Prometheus qui dépendent de l'heure.
+^(caster_uptime_seconds|caster_rtcm_last_packet_age_seconds\{[^}]*\}) \d+	=>	\1 <n>
+# Mode multi-fils (-t N) : identifiant du fil (pthread_t) en tête des lignes de journal.
+^(<horodatage> )\[\d+\] 	=>	\1[fil] 
+# Mode multi-fils : libérations différées regroupées selon l'instant ; ligne retirée.
+^<horodatage> (\[fil\] )?ntrip_deferred_run did \d+ ntrip_free\n	=>	

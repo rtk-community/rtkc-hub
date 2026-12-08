@@ -1,0 +1,232 @@
+démarrage : prêt
+connect e1 : ouverte
+recv e1 : [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e2 : ouverte
+recv e2 : [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e3 : ouverte
+recv e3 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+connect e4 : ouverte
+recv e4 : [EOF]
+HTTP/1.1 501 Not Implemented\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e5 : ouverte
+recv e5 : [EOF]
+HTTP/1.1 431 Request Header Fields Too Large\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e6 : ouverte
+recv e6 : [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e7 : ouverte
+recv e7 : [EOF]
+HTTP/1.1 413 Content Too Large\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e8 : ouverte
+recv e8 : [EOF]
+HTTP/1.1 413 Content Too Large\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e9 : ouverte
+recv e9 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+connect e10 : ouverte
+recv e10 : [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e11 : ouverte
+recv e11 : [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e12 : ouverte
+recv e12 : [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect e13 : ouverte
+recv e13 : [EOF]
+
+== connexion muette : coupée au délai de lecture (3 s)
+connect e14 : ouverte
+recv e14 : [EOF]
+
+== écoute derrière frontal : ligne PROXY v1 (patch 0010)
+connect x1 : ouverte
+recv x1 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+connect x2 : ouverte
+recv x2 : [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+connect x3 : ouverte
+recv x3 : [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 293\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+connect x4 : ouverte
+recv x4 : [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP rtk-community-caster/0.1.0\r\n
+Date: <date>\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+== X-Forwarded-For d'un mandataire de confiance (127.0.0.1) : adresse bloquée
+connect x5 : ouverte
+recv x5 : [EOF]
+
+arrêt (SIGTERM) : code 0
+journal access.log :
+<horodatage> 127.0.0.1:<port> 4 GET / HTTP/9.9
+<horodatage> 127.0.0.1:<port> 5 BREW /pot HTTP/1.1
+<horodatage> 127.0.0.1:<port> 10 GET / HTTP/0.9
+<horodatage> 127.0.0.1:<port> 12 GET /../../etc/passwd HTTP/1.1
+<horodatage> 192.0.2.10:0 16 GET / HTTP/1.0
+<horodatage> 127.0.0.1:<port> 18 GET / HTTP/1.1
+
+journal caster.log (lignes triées) :
+<horodatage> 127.0.0.1:<port> 1 Connection closed (EOF)
+<horodatage> 127.0.0.1:<port> 1 New connection
+<horodatage> 127.0.0.1:<port> 10 New connection
+<horodatage> 127.0.0.1:<port> 11 New connection
+<horodatage> 127.0.0.1:<port> 12 New connection
+<horodatage> 127.0.0.1:<port> 13 New connection
+<horodatage> 127.0.0.1:<port> 14 New connection
+<horodatage> 127.0.0.1:<port> 14 ntripsrv read timeout
+<horodatage> 127.0.0.1:<port> 15 New connection
+<horodatage> 127.0.0.1:<port> 15 ntripsrv read timeout
+<horodatage> 127.0.0.1:<port> 16 New connection
+<horodatage> 127.0.0.1:<port> 17 New connection
+<horodatage> 127.0.0.1:<port> 17 PROXY line expected on this listener
+<horodatage> 127.0.0.1:<port> 18 New connection
+<horodatage> 127.0.0.1:<port> 19 New connection
+<horodatage> 127.0.0.1:<port> 2 New connection
+<horodatage> 127.0.0.1:<port> 2 bad request (400): empty request line
+<horodatage> 127.0.0.1:<port> 20 New connection
+<horodatage> 127.0.0.1:<port> 3 New connection
+<horodatage> 127.0.0.1:<port> 4 New connection
+<horodatage> 127.0.0.1:<port> 5 New connection
+<horodatage> 127.0.0.1:<port> 6 New connection
+<horodatage> 127.0.0.1:<port> 7 New connection
+<horodatage> 127.0.0.1:<port> 8 Content-Length 999999: exceeds max configured value 200
+<horodatage> 127.0.0.1:<port> 8 New connection
+<horodatage> 127.0.0.1:<port> 9 Content-Length -1: exceeds max configured value 200
+<horodatage> 127.0.0.1:<port> 9 New connection
+<horodatage> 127.0.0.9:0 20 over quota (1 connections, max 0), dropping
+<horodatage> Caught SIGTERM signal; exiting.
+<horodatage> Closing listener 127.0.0.1:24100
+<horodatage> Closing listener 127.0.0.1:24101
+<horodatage> Closing listener 127.0.0.1:24102
+<horodatage> Opening listener 127.0.0.1:24100
+<horodatage> Opening listener 127.0.0.1:24101
+<horodatage> Opening listener 127.0.0.1:24102
+<horodatage> Reloading blocklist
+<horodatage> Reloading host.auth and source.auth
+<horodatage> Reloading sourcetable.dat
+<horodatage> Stopping caster
+<horodatage> vbs: 127.0.0.1 (127.0.0.1) exempted from the connection quota
+

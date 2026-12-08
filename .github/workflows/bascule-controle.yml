@@ -1,0 +1,63 @@
+# Outil de contrôle de la bascule du hub (deploy/bascule/controle-bascule.sh) : essais sur des données
+# fabriquées, sur la boucle locale de la machine de GitHub seulement. Grappe PostgreSQL 19 jetable,
+# aucun secret, aucun service extérieur, aucune machine réelle.
+#
+# Les réglages côté hub C (src/bascule.c, routes /api/v1/bascule/controle) sont essayés par
+# c23-preuves.yml (make check) et par fuzz.yml.
+name: Contrôle de bascule (outil)
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - 'deploy/bascule/**'
+      - 'crates/hub/migrations/**'
+      - 'crates/hub/static/index.html'
+      - 'docs/manuel/**'
+      - 'c/rtkc-hub/src/bascule.*'
+      - 'scripts/test-hub-bascule-ui.cjs'
+      - 'scripts/test-hub-page-tabs.cjs'
+      - '.github/scripts/c23-preuves-outils.sh'
+      - '.github/workflows/bascule-controle.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'deploy/bascule/**'
+      - 'crates/hub/migrations/**'
+      - '.github/workflows/bascule-controle.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bascule-controle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  PG_BIN: /usr/lib/postgresql/19/bin
+
+jobs:
+  essais:
+    name: Outil en lecture seule (données fabriquées, PostgreSQL 19)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Outils et PostgreSQL 19
+        run: .github/scripts/c23-preuves-outils.sh
+      - name: shellcheck (sh POSIX)
+        # L'outil : aucune remarque, même de simple note. Le script d'essai : aucun avertissement
+        # (ses « condition && ok || rate » sont voulus : ok et rate ne peuvent pas échouer).
+        run: |
+          shellcheck -s sh deploy/bascule/controle-bascule.sh
+          shellcheck -s sh -S warning deploy/bascule/essais/essai-controle-bascule.sh
+      - name: Essais avec dash
+        run: dash deploy/bascule/essais/essai-controle-bascule.sh
+      - name: Essais avec bash en mode POSIX
+        run: bash --posix deploy/bascule/essais/essai-controle-bascule.sh
+      - name: Onglet du back-office (réglages, choix recommandés, aide)
+        run: |
+          node scripts/test-hub-bascule-ui.cjs
+          node scripts/test-hub-page-tabs.cjs

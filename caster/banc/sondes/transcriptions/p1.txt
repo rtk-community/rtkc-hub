@@ -1,0 +1,386 @@
+(b'ICY 200 OK\r\n\r\n', 'CALME')
+### v1 UA NTRIP HTTP/1.1 sans Ntrip-Version
+>>> GET / HTTP/1.1\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:28 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### UA ntrip minuscule HTTP/1.0
+>>> GET / HTTP/1.0\r\n
+>>> User-Agent: ntrip x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:28 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### UA NTRIPClient
+>>> GET / HTTP/1.0\r\n
+>>> User-Agent: NTRIPClient\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:28 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### UA NTRIP + Ntrip-Version 2 HTTP/1.0
+>>> GET / HTTP/1.0\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:28 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: gnss/sourcetable\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### pas d'UA, Ntrip-Version 1.0
+>>> GET / HTTP/1.0\r\n
+>>> Ntrip-Version: Ntrip/1.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:28 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### GET /BASE1 HTTP/1.1 UA NTRIP sans version
+>>> GET /BASE1 HTTP/1.1\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+ICY 200 OK\r\n
+\r\n
+
+
+### GET /INCONNU HTTP/1.0 sans UA
+>>> GET /INCONNU HTTP/1.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:29 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### GET /INCONNU HTTP/1.1 sans version UA NTRIP
+>>> GET /INCONNU HTTP/1.1\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:29 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### HEAD /
+>>> HEAD / HTTP/1.1\r\n
+>>> Host: x\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 501 Not Implemented\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:29 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### GET /BASE1 HTTP/1.1 Ntrip-Version 2 Connection keep-alive
+>>> GET /BASE1 HTTP/1.1\r\n
+>>> Host: x\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> Connection: keep-alive\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:29 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+### GET /?x=1
+>>> GET /?x=1 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:30 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: gnss/sourcetable\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### GET /BASE1?x=1
+>>> GET /BASE1?x=1 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+HTTP/1.1 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:30 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+Content-Type: gnss/data\r\n
+Cache-Control: no-store, no-cache, max-age=0\r\n
+Pragma: no-cache\r\n
+\r\n
+
+
+### GET /base1 casse
+>>> GET /base1 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 404 Not Found\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:30 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### GET BASE1 sans barre
+>>> GET BASE1 HTTP/1.1\r\n
+>>> Ntrip-Version: Ntrip/2.0\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:30 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### LF seuls
+>>> GET / HTTP/1.0\n
+>>> User-Agent: NTRIP x\n
+>>> \n
+>>> 
+<<< [EOF]
+SOURCETABLE 200 OK\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:30 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Content-Length: 394\r\n
+Content-Type: text/plain\r\n
+Connection: close\r\n
+\r\n
+CAS;banc.invalid;2101;Banc;Banc;0;FRA;48.85;2.35;0.0.0.0;0;http://banc.invalid/\r\n
+NET;BANC;Banc;B;N;http://banc.invalid;http://banc.invalid;banc@banc.invalid;none\r\n
+STR;BASE1;Paris;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;48.85;2.35;0;0;Banc;none;B;N;9600;\r\n
+STR;NEAR;Base la plus proche;RTCM 3.3;1004(1),1005(10),1077(1);2;GPS;BANC;FRA;46.00;2.00;1;0;Banc;none;B;N;9600;\r\n
+ENDSOURCETABLE\r\n
+
+
+### OPTIONS
+>>> OPTIONS / HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 501 Not Implemented\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:30 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### PUT
+>>> PUT /BASE1 HTTP/1.1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 501 Not Implemented\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:30 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### SOURCE sans espace mot de passe
+>>> SOURCE /BASE1\r\n
+>>> \r\n
+>>> 
+<<< [EOF]
+HTTP/1.1 400 Bad Request\r\n
+Server: NTRIP RTK Community Server 0.8.1\r\n
+Date: Fri, 27 Nov 2026 21:18:30 GMT\r\n
+Ntrip-Version: Ntrip/2.0\r\n
+Connection: close\r\n
+\r\n
+
+
+### GET /BASE1 v1 avec Authorization
+>>> GET /BASE1 HTTP/1.0\r\n
+>>> User-Agent: NTRIP x\r\n
+>>> Authorization: Basic eDp5\r\n
+>>> \r\n
+>>> 
+<<< [CALME]
+ICY 200 OK\r\n
+\r\n
+
+
+2026-11-27 21:18:27.628 127.0.0.1:55440 2 SOURCE *** /BASE1
+2026-11-27 21:18:28.430 127.0.0.1:55448 3 GET / HTTP/1.1
+2026-11-27 21:18:28.430 127.0.0.1:55456 4 GET / HTTP/1.0
+2026-11-27 21:18:28.430 127.0.0.1:55460 5 GET / HTTP/1.0
+2026-11-27 21:18:28.431 127.0.0.1:55462 6 GET / HTTP/1.0
+2026-11-27 21:18:28.431 127.0.0.1:55474 7 GET / HTTP/1.0
+2026-11-27 21:18:28.431 127.0.0.1:55484 8 GET /BASE1 HTTP/1.1
+2026-11-27 21:18:29.232 127.0.0.1:55496 9 GET /INCONNU HTTP/1.0
+2026-11-27 21:18:29.232 127.0.0.1:55502 10 GET /INCONNU HTTP/1.1
+2026-11-27 21:18:29.232 127.0.0.1:55508 11 HEAD / HTTP/1.1
+2026-11-27 21:18:29.233 127.0.0.1:55524 12 GET /BASE1 HTTP/1.1
+2026-11-27 21:18:30.034 127.0.0.1:55538 13 GET / HTTP/1.1
+2026-11-27 21:18:30.035 127.0.0.1:55554 14 GET /BASE1 HTTP/1.1
+2026-11-27 21:18:30.836 127.0.0.1:55564 15 GET /base1 HTTP/1.1
+2026-11-27 21:18:30.836 127.0.0.1:55566 16 GET BASE1 HTTP/1.1
+2026-11-27 21:18:30.836 127.0.0.1:55580 17 GET / HTTP/1.0
+2026-11-27 21:18:30.837 127.0.0.1:55582 18 OPTIONS / HTTP/1.1
+2026-11-27 21:18:30.837 127.0.0.1:55590 19 PUT /BASE1 HTTP/1.1
+2026-11-27 21:18:30.837 127.0.0.1:55602 20 SOURCE *** HTTP/0.9
+2026-11-27 21:18:30.837 127.0.0.1:55616 21 GET /BASE1 HTTP/1.0
+
+2026-11-27 21:18:27.289 Reloading sourcetable.dat
+2026-11-27 21:18:27.289 Reloading host.auth and source.auth
+2026-11-27 21:18:27.289 Reloading blocklist
+2026-11-27 21:18:27.289 Opening listener 127.0.0.1:25100
+2026-11-27 21:18:27.289 Opening listener 127.0.0.1:25101
+2026-11-27 21:18:27.328 127.0.0.1:55438 1 New connection
+2026-11-27 21:18:27.328 127.0.0.1:55438 1 Connection closed (EOF)
+2026-11-27 21:18:27.628 127.0.0.1:55440 2 New connection
+2026-11-27 21:18:27.628 127.0.0.1:55440 2 livesource BASE1 created RUNNING
+2026-11-27 21:18:28.429 127.0.0.1:55448 3 New connection
+2026-11-27 21:18:28.430 127.0.0.1:55456 4 New connection
+2026-11-27 21:18:28.430 127.0.0.1:55460 5 New connection
+2026-11-27 21:18:28.431 127.0.0.1:55462 6 New connection
+2026-11-27 21:18:28.431 127.0.0.1:55474 7 New connection
+2026-11-27 21:18:28.431 127.0.0.1:55484 8 New connection
+2026-11-27 21:18:28.431 127.0.0.1:55484 8 subscription done to BASE1
+2026-11-27 21:18:29.232 127.0.0.1:55484 8 Connection closed (EOF)
+2026-11-27 21:18:29.232 127.0.0.1:55496 9 New connection
+2026-11-27 21:18:29.232 127.0.0.1:55502 10 New connection
+2026-11-27 21:18:29.232 127.0.0.1:55508 11 New connection
+2026-11-27 21:18:29.233 127.0.0.1:55524 12 New connection
+2026-11-27 21:18:29.233 127.0.0.1:55524 12 subscription done to BASE1
+2026-11-27 21:18:30.034 127.0.0.1:55524 12 Connection closed (EOF)
+2026-11-27 21:18:30.034 127.0.0.1:55538 13 New connection
+2026-11-27 21:18:30.035 127.0.0.1:55554 14 New connection
+2026-11-27 21:18:30.035 127.0.0.1:55554 14 subscription done to BASE1
+2026-11-27 21:18:30.836 127.0.0.1:55554 14 Connection closed (EOF)
+2026-11-27 21:18:30.836 127.0.0.1:55564 15 New connection
+2026-11-27 21:18:30.836 127.0.0.1:55566 16 New connection
+2026-11-27 21:18:30.836 127.0.0.1:55580 17 New connection
+2026-11-27 21:18:30.837 127.0.0.1:55582 18 New connection
+2026-11-27 21:18:30.837 127.0.0.1:55590 19 New connection
+2026-11-27 21:18:30.837 127.0.0.1:55602 20 New connection
+2026-11-27 21:18:30.837 127.0.0.1:55616 21 New connection
+2026-11-27 21:18:30.837 127.0.0.1:55616 21 subscription done to BASE1
+2026-11-27 21:18:31.638 127.0.0.1:55616 21 Connection closed (EOF)
+2026-11-27 21:18:31.639 127.0.0.1:55440 2 Connection closed (EOF)
+2026-11-27 21:18:31.639 127.0.0.1:55440 2 Unregistered livesource BASE1 type DIRECT
+2026-11-27 21:18:31.639 Caught SIGTERM signal; exiting.
+2026-11-27 21:18:31.639 Stopping caster
+2026-11-27 21:18:31.639 Closing listener 127.0.0.1:25100
+2026-11-27 21:18:31.639 Closing listener 127.0.0.1:25101
+

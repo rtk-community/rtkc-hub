@@ -1,0 +1,4 @@
+{"type":"FeatureCollection", "features": [
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[96.863,-12.182],[96.848,-12.187],[96.836,-12.182],[96.835,-12.161],[96.828,-12.127],[96.822,-12.127],[96.823,-12.151],[96.831,-12.18],[96.845,-12.198],[96.863,-12.182]]]},"properties":{"id":"IOA-1928","nom":"îles Cocos","en":"Cocos","type":"Province"}},
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[105.704,-10.431],[105.628,-10.509],[105.698,-10.529],[105.704,-10.431]]]},"properties":{"id":"IOA-2652","nom":"île Christmas","en":"Christmas Island","type":""}}
+]}

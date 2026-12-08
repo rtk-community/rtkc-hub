@@ -1,0 +1,13 @@
+# Dictionnaire libFuzzer pour l'API Protobuf (requêtes et fichier d'état).
+kw1="\x0a\x00"
+kw2="\x12\x09\x0a\x05BASE1\x10\x01"
+kw3="\x1a"
+kw4="\x22\x02\x08"
+kw5="caster-api-etat-1\x0a"
+kw6="quarantaine "
+kw7="arret "
+kw8="\x10\x01"
+kw9="revision_hub "
+kw10="modifie_localement\x0a"
+kw11="\x18\x07"
+kw12="caster-api-etat-1\x0arevision_hub 7\x0a"

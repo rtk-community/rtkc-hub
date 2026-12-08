@@ -1,0 +1,22 @@
+[package]
+name = "rover-android"
+description = "Pont JNI de Rover de RTK Community pour Android : rover-core dans l'application, liaison avec le récepteur fournie par la plateforme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# cdylib : librover_android.so chargée par l'application ; rlib : essais sur l'ordinateur.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rover-core = { path = "../rover-core" }
+releve = { path = "../releve" }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+jni = { version = "0.21", default-features = false }
+
+[dev-dependencies]
+gnss-codec = { path = "../../crates/gnss-codec" }
+tempfile = "3"
