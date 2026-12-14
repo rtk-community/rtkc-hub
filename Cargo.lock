@@ -1845,80 +1845,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
-name = "rtkc-hub"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "argon2",
- "axum",
- "axum-server",
- "base64 0.22.1",
- "bytes",
- "flate2",
- "futures",
- "gnss-codec",
- "gnss-engine",
- "horodate",
- "jsonwebtoken",
- "lettre",
- "libc",
- "rtkc-pairing",
- "ntrip",
- "pem 4.0.0",
- "pulldown-cmark",
- "qrcode",
- "rand 0.8.8",
- "rand_distr",
- "rcgen",
- "reqwest",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "sha-crypt",
- "sqlx",
- "station-core",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "toml 1.2.3+spec-1.1.0",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "urlencoding",
- "uuid",
- "x25519-dalek",
- "x509-parser",
-]
-
-[[package]]
-name = "rtkc-pairing"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "ring",
-]
-
-[[package]]
-name = "rtkc-station"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "gnss-codec",
- "horodate",
- "qrcode",
- "serde_json",
- "station-core",
- "tempfile",
- "tokio",
- "tokio-serial",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2578,9 +2504,9 @@ checksum = "60a357793950651c4ed0f3f52338f53b2f809f32d83a07f72909fa13e4c6c1e3"
 
 [[package]]
 name = "rcgen"
-version = "0.14.10"
+version = "0.14.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
 dependencies = [
  "pem 4.0.0",
  "ring",
@@ -2680,6 +2606,80 @@ dependencies = [
  "rand 0.8.8",
  "serde",
  "tinyvec",
+]
+
+[[package]]
+name = "rtkc-hub"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "axum-server",
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "futures",
+ "gnss-codec",
+ "gnss-engine",
+ "horodate",
+ "jsonwebtoken",
+ "lettre",
+ "libc",
+ "ntrip",
+ "pem 4.0.0",
+ "pulldown-cmark",
+ "qrcode",
+ "rand 0.8.8",
+ "rand_distr",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rtkc-pairing",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha-crypt",
+ "sqlx",
+ "station-core",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "urlencoding",
+ "uuid",
+ "x25519-dalek",
+ "x509-parser",
+]
+
+[[package]]
+name = "rtkc-pairing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "ring",
+]
+
+[[package]]
+name = "rtkc-station"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gnss-codec",
+ "horodate",
+ "qrcode",
+ "serde_json",
+ "station-core",
+ "tempfile",
+ "tokio",
+ "tokio-serial",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -3338,12 +3338,12 @@ dependencies = [
  "horodate",
  "lettre",
  "libc",
- "rtkc-pairing",
  "ntrip",
  "qrcode",
  "rand 0.8.8",
  "reqwest",
  "ring",
+ "rtkc-pairing",
  "rustls",
  "semver",
  "serde",
