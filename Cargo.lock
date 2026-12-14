@@ -142,7 +142,7 @@ dependencies = [
  "base64ct",
  "blake2",
  "cpufeatures 0.2.17",
- "password-hash",
+ "password-hash 0.5.0",
 ]
 
 [[package]]
@@ -1829,6 +1829,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcf"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2044bdbade272ded4a1529324f4f30ca7b0c5b496541f2a9095bbd1c9d03cb06"
+dependencies = [
+ "base64ct",
+]
+
+[[package]]
 name = "md-5"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1843,80 +1852,6 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-
-[[package]]
-name = "rtkc-hub"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "argon2",
- "axum",
- "axum-server",
- "base64 0.22.1",
- "bytes",
- "flate2",
- "futures",
- "gnss-codec",
- "gnss-engine",
- "horodate",
- "jsonwebtoken",
- "lettre",
- "libc",
- "rtkc-pairing",
- "ntrip",
- "pem 4.0.0",
- "pulldown-cmark",
- "qrcode",
- "rand 0.8.8",
- "rand_distr",
- "rcgen",
- "reqwest",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "sha-crypt",
- "sqlx",
- "station-core",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "toml 1.2.3+spec-1.1.0",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "urlencoding",
- "uuid",
- "x25519-dalek",
- "x509-parser",
-]
-
-[[package]]
-name = "rtkc-pairing"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "ring",
-]
-
-[[package]]
-name = "rtkc-station"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "gnss-codec",
- "horodate",
- "qrcode",
- "serde_json",
- "station-core",
- "tempfile",
- "tokio",
- "tokio-serial",
- "tracing",
- "tracing-subscriber",
-]
 
 [[package]]
 name = "mime"
@@ -2206,6 +2141,12 @@ dependencies = [
  "rand_core 0.6.4",
  "subtle",
 ]
+
+[[package]]
+name = "password-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 
 [[package]]
 name = "paste"
@@ -2683,6 +2624,80 @@ dependencies = [
 ]
 
 [[package]]
+name = "rtkc-hub"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "axum-server",
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "futures",
+ "gnss-codec",
+ "gnss-engine",
+ "horodate",
+ "jsonwebtoken",
+ "lettre",
+ "libc",
+ "ntrip",
+ "pem 4.0.0",
+ "pulldown-cmark",
+ "qrcode",
+ "rand 0.8.8",
+ "rand_distr",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rtkc-pairing",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha-crypt",
+ "sqlx",
+ "station-core",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "urlencoding",
+ "uuid",
+ "x25519-dalek",
+ "x509-parser",
+]
+
+[[package]]
+name = "rtkc-pairing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "ring",
+]
+
+[[package]]
+name = "rtkc-station"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gnss-codec",
+ "horodate",
+ "qrcode",
+ "serde_json",
+ "station-core",
+ "tempfile",
+ "tokio",
+ "tokio-serial",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "rust-embed"
 version = "8.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2984,14 +2999,15 @@ dependencies = [
 
 [[package]]
 name = "sha-crypt"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88e79009728d8311d42d754f2f319a975f9e38f156fd5e422d2451486c78b286"
+checksum = "32ee31e0190f9dc366d26b032ac36a99328532f40a237a79385a20d2d7f29810"
 dependencies = [
  "base64ct",
- "rand 0.8.8",
- "sha2 0.10.9",
- "subtle",
+ "ctutils",
+ "mcf",
+ "password-hash 0.6.1",
+ "sha2 0.11.1",
 ]
 
 [[package]]
@@ -3338,12 +3354,12 @@ dependencies = [
  "horodate",
  "lettre",
  "libc",
- "rtkc-pairing",
  "ntrip",
  "qrcode",
  "rand 0.8.8",
  "reqwest",
  "ring",
+ "rtkc-pairing",
  "rustls",
  "semver",
  "serde",
