@@ -13,5 +13,5 @@ thiserror = { workspace = true }
 rtcm-rs = { version = "0.11", features = ["serde"] }
 nalgebra = "0.33"
 rand = "0.8"
-rand_distr = "0.4"
+rand_distr = "0.6"
 
