@@ -1131,6 +1131,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "glam"
+version = "0.30.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "19fc433e8437a212d1b6f1e68c7824af3aed907da60afa994e7f542d18d12aa9"
+
+[[package]]
+name = "glam"
+version = "0.31.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "556f6b2ea90b8d15a74e0e7bb41671c9bdf38cd9f78c284d750b9ce58a2b5be7"
+
+[[package]]
+name = "glam"
+version = "0.32.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f70749695b063ecbf6b62949ccccde2e733ec3ecbbd71d467dca4e5c6c97cca0"
+
+[[package]]
+name = "glam"
+version = "0.33.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
+
+[[package]]
 name = "gnss-codec"
 version = "0.1.0"
 dependencies = [
@@ -1845,80 +1869,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
-name = "rtkc-hub"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "argon2",
- "axum",
- "axum-server",
- "base64 0.22.1",
- "bytes",
- "flate2",
- "futures",
- "gnss-codec",
- "gnss-engine",
- "horodate",
- "jsonwebtoken",
- "lettre",
- "libc",
- "rtkc-pairing",
- "ntrip",
- "pem 4.0.0",
- "pulldown-cmark",
- "qrcode",
- "rand 0.8.8",
- "rand_distr",
- "rcgen",
- "reqwest",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "sha-crypt",
- "sqlx",
- "station-core",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "toml 1.2.3+spec-1.1.0",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "urlencoding",
- "uuid",
- "x25519-dalek",
- "x509-parser",
-]
-
-[[package]]
-name = "rtkc-pairing"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "ring",
-]
-
-[[package]]
-name = "rtkc-station"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "gnss-codec",
- "horodate",
- "qrcode",
- "serde_json",
- "station-core",
- "tempfile",
- "tokio",
- "tokio-serial",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1989,11 +1939,15 @@ dependencies = [
 
 [[package]]
 name = "nalgebra"
-version = "0.33.3"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d43ddcacf343185dfd6de2ee786d9e8b1c2301622afab66b6c73baf9882abfd"
+checksum = "adc43a60c217b0c6ff46e47f26911015ad8d2e5a8be1af668c67e370d99a4346"
 dependencies = [
  "approx",
+ "glam 0.30.10",
+ "glam 0.31.1",
+ "glam 0.32.1",
+ "glam 0.33.12",
  "matrixmultiply",
  "nalgebra-macros",
  "num-complex",
@@ -2005,9 +1959,9 @@ dependencies = [
 
 [[package]]
 name = "nalgebra-macros"
-version = "0.2.2"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "254a5372af8fc138e36684761d3c0cdb758a4410e938babcff1c860ce14ddbfc"
+checksum = "973e7178a678cfd059ccec50887658d482ce16b0aa9da3888ddeab5cd5eb4889"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2206,12 +2160,6 @@ dependencies = [
  "rand_core 0.6.4",
  "subtle",
 ]
-
-[[package]]
-name = "paste"
-version = "1.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "pbkdf2"
@@ -2683,6 +2631,80 @@ dependencies = [
 ]
 
 [[package]]
+name = "rtkc-hub"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "axum-server",
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "futures",
+ "gnss-codec",
+ "gnss-engine",
+ "horodate",
+ "jsonwebtoken",
+ "lettre",
+ "libc",
+ "ntrip",
+ "pem 4.0.0",
+ "pulldown-cmark",
+ "qrcode",
+ "rand 0.8.8",
+ "rand_distr",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rtkc-pairing",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha-crypt",
+ "sqlx",
+ "station-core",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "urlencoding",
+ "uuid",
+ "x25519-dalek",
+ "x509-parser",
+]
+
+[[package]]
+name = "rtkc-pairing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "ring",
+]
+
+[[package]]
+name = "rtkc-station"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gnss-codec",
+ "horodate",
+ "qrcode",
+ "serde_json",
+ "station-core",
+ "tempfile",
+ "tokio",
+ "tokio-serial",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "rust-embed"
 version = "8.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2810,15 +2832,6 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
-
-[[package]]
-name = "safe_arch"
-version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96b02de82ddbe1b636e6170c21be622223aea188ef2e139be0a5b219ec215323"
-dependencies = [
- "bytemuck",
-]
 
 [[package]]
 name = "salsa20"
@@ -3075,14 +3088,13 @@ dependencies = [
 
 [[package]]
 name = "simba"
-version = "0.9.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c99284beb21666094ba2b75bbceda012e610f5479dfcc2d6e2426f53197ffd95"
+checksum = "f1a7200d82ff1c7b4235efd12f11e2537a402c91cf83a5cb97ce80eef787fde7"
 dependencies = [
  "approx",
  "num-complex",
  "num-traits",
- "paste",
  "wide",
 ]
 
@@ -3338,12 +3350,12 @@ dependencies = [
  "horodate",
  "lettre",
  "libc",
- "rtkc-pairing",
  "ntrip",
  "qrcode",
  "rand 0.8.8",
  "reqwest",
  "ring",
+ "rtkc-pairing",
  "rustls",
  "semver",
  "serde",
@@ -4129,12 +4141,11 @@ checksum = "626c4bac6755d76ffc12cb01b2eac751db1996b9e0041de9aa02c8c211ddc82c"
 
 [[package]]
 name = "wide"
-version = "0.7.33"
+version = "1.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03"
+checksum = "bbd369bff78f02972ae98b7c4f78e737b626266f55d779fb1e40e91babb72a09"
 dependencies = [
  "bytemuck",
- "safe_arch",
 ]
 
 [[package]]
