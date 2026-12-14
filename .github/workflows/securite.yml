@@ -26,17 +26,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Hub et rover : deux verrous. Le même deny.toml sert aux deux (et au fuzzing, plus bas).
-      - uses: EmbarkStudios/cargo-deny-action@v2.1.3
+      - uses: EmbarkStudios/cargo-deny-action@v2.1.5
         with:
           command: check
           arguments: --all-features
-      - uses: EmbarkStudios/cargo-deny-action@v2.1.3
+      - uses: EmbarkStudios/cargo-deny-action@v2.1.5
         with:
           command: check
           arguments: --all-features
           manifest-path: espace-rover/Cargo.toml
       # Espace de fuzzing (libfuzzer-sys, sous NCSA) : licences seulement, même deny.toml.
-      - uses: EmbarkStudios/cargo-deny-action@v2.1.3
+      - uses: EmbarkStudios/cargo-deny-action@v2.1.5
         with:
           command: check
           command-arguments: licenses
