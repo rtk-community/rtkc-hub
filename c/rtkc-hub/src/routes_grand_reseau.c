@@ -863,8 +863,8 @@ static void rovers_vue(mh_ctx *c)
 		}
 		if (eb) {
 			double kc = fmax(cos((b[1] + b[3]) / 2 * 3.14159265358979323846 / 180.0), 0.2);
-			pas = (b[2] - b[0]) / COLONNES;
-			pasf = fd ? fmin(pas, (fb[2] - fb[0]) / COLONNES) : pas;
+			pas = (b[2] - b[0]) / (double)COLONNES;
+			pasf = fd ? fmin(pas, (fb[2] - fb[0]) / (double)COLONNES) : pas;
 			pasf = fmax(pasf, 1e-4);
 			size_t nm = 0;
 			for (int essai = 0; essai < 8; essai++) {
