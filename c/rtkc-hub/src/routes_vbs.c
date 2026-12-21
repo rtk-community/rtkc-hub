@@ -23,6 +23,7 @@
 #include "sql_rust.h"
 #include "text.h"
 #include "vbs.h"
+#include "vbs_runtime.h"
 #include "chrono.h"
 #include <time.h>
 
@@ -402,13 +403,20 @@ void mh_h_vbs_status(mh_ctx *c)
 	json_t *b = json_pack("{s:I, s:I, s:I, s:I, s:O}", "total", (json_int_t)views.n, "included",
 			      (json_int_t)included, "trusted", (json_int_t)trusted, "live", (json_int_t)live, "families",
 			      fam);
-	json_t *r = json_pack("{s:b, s:s, s:s, s:s, s:I, s:b, s:o, s:o, s:O, s:O, s:O}", "enabled", mh_vbs_actif(db, cfg),
+	/* Interrupteur de Vigie (ou VBS_ENABLE comme valeur de départ) : le même pour « enabled » et
+	 * pour l'état observé du moteur. */
+	bool actif = mh_vbs_actif(db, cfg), bin_ok = mh_vbs_bin_ok(cfg);
+	json_t *r = json_pack("{s:b, s:s, s:s, s:s, s:I, s:b, s:o, s:o, s:O, s:O, s:O}", "enabled", actif,
 			      "mountpoint", mp, "tiles", cfg->vbs_tiles ? cfg->vbs_tiles : "hex", "frame",
 			      cfg->vbs_frame ? cfg->vbs_frame : "ETRF2000", "live_after_s", (json_int_t)cfg->vbs_live_after_s,
-			      "decide_available", mh_vbs_bin_ok(cfg), "files", files, "bases", b, "sessions", sessions,
+			      "decide_available", bin_ok, "files", files, "bases", b, "sessions", sessions,
 			      "coverage", coverage, "probes", probes);
-	if (!r)
+	/* État observé du moteur (vbs_runtime.c) : rapport facultatif de vbsd, jamais supposé. */
+	if (!r || json_object_set_new(r, "runtime", mh_vbs_runtime(actif, bin_ok, cfg->vbsd_bin, dir,
+								  (double)time(nullptr))) != 0) {
+		json_decref(r);
 		goto mem;
+	}
 	mh_resp_json(c, 200, r);
 	goto done;
 mem:

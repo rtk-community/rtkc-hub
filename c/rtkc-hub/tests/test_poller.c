@@ -355,6 +355,23 @@ static void vbs(void)
 	CHECK(mh_vbs_parse_decide(out, strlen(out), &d) == 0 && !strcmp(d.tile, "H0123C0456") && d.has_staid &&
 	      d.staid == 1234 && d.has_h && d.h == 250 && d.served && !strcmp(d.rule, "R2") && d.has_nearest &&
 	      d.nearest_km == 24.0 && d.has_naux && d.naux == 3 && d.inside_hull && json_array_size(d.bases) == 1);
+	/* vbsd sans ligne « distances: » : champs à null, jamais une valeur inventée. */
+	json_t *dj = mh_vbs_decision_json(&d);
+	CHECK(dj && !d.has_distances && json_is_null(json_object_get(dj, "rover_base_km")) &&
+	      json_is_null(json_object_get(dj, "rover_virtual_km")) && json_is_null(json_object_get(dj, "selected_family")));
+	json_decref(dj);
+	mh_vbs_decision_free(&d);
+	/* vbsd qui donne la ligne « distances: » : lue telle quelle. */
+	const char *out2 = "tile H0123C0456 staid 1234 centre 46.01234 3.01234 h 250 m\n"
+			   "distances: 30.5 31.0 4.25 12.0 UM980\n"
+			   "R2 SERVE: homogeneous UM980 cluster (nearest base 30.5 km)\n";
+	CHECK(mh_vbs_parse_decide(out2, strlen(out2), &d) == 0 && d.has_distances && d.rover_base_km == 30.5 &&
+	      d.rover_family_km == 31.0 && d.rover_virtual_km == 4.25 && d.cluster_radius_km == 12.0 &&
+	      !strcmp(d.selected_family, "UM980"));
+	dj = mh_vbs_decision_json(&d);
+	CHECK(dj && json_real_value(json_object_get(dj, "rover_virtual_km")) == 4.25 &&
+	      !strcmp(json_string_value(json_object_get(dj, "selected_family")), "UM980"));
+	json_decref(dj);
 	mh_vbs_decision_free(&d);
 	char code[96];
 	CHECK(mh_journal_code("src/vbs.c", code, sizeof code) && !strcmp(code, "rtkc_hub::vbs"));
