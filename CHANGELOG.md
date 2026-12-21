@@ -62,6 +62,12 @@ seront prouvés.
   de casters. Ils seront éteints par défaut.
 - Côté caster : le secours automatique entre deux serveurs (aujourd'hui éteint, en attente de
   décisions) et quelques compléments au TLS.
+- Hub C23, page VBS de Vigie : l'état du service est observé et non plus supposé. La pastille ne
+  dit plus « Allumé » parce que l'interrupteur est allumé : elle montre séparément le programme
+  `vbsd` installé, les fichiers de référence écrits, `vbsd` connecté au caster, l'âge du rapport du
+  moteur et une qualité des positions « non vérifiée ». Ce que le hub lit en plus du moteur est
+  facultatif ; sans lui, Vigie écrit « non disponible avec ce moteur ». Bases témoins exclues du
+  calcul (`VBS_WITNESSES`, vide par défaut). Voir `docs/integration-vbs-rtkc.md`.
 
 ### Limites connues
 

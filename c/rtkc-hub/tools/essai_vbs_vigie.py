@@ -5,6 +5,11 @@
 
 Le hub C (assainisseurs) démarre sur une base vide jetable, sur 127.0.0.1. On vérifie :
 
+  0. état observé du moteur (GET /api/v1/vbs, clé « runtime », src/vbs_runtime.c), avec un faux vbsd
+     écrit ici : sans rapport du moteur, « unknown » ; références publiées avec leurs empreintes
+     (reference-manifest.json) ; rapport factice lu, sans position recopiée ; rapport retiré,
+     de nouveau « unknown » sans aucune valeur inventée ; base témoin (VBS_WITNESSES) écartée du
+     calcul, nom voisin non écarté ;
   1. éteint par défaut : réglage éteint (valeur par défaut) ;
   2. droits : personnel pour lire, administrateur pour régler ; corps refusé, rien d'écrit ;
   3. allumé (journal de modération et journal du hub) ;
@@ -17,11 +22,13 @@ Le hub C (assainisseurs) démarre sur une base vide jetable, sur 127.0.0.1. On v
 Code de sortie : 0 si tout passe. Rien ne sort de la machine ; les mots de passe sont factices.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -43,12 +50,52 @@ def verifier(cond, quoi, detail=''):
 def jouer(binaire, base_url, racine):
     socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vbsv')
     q = lambda sql: socle.psql(base_url, 'essai_vbsv', sql)  # noqa: E731
+    moteur = racine / "vbsd"
+    moteur.write_text("#!/bin/sh\nexit 2\n")
+    moteur.chmod(0o700)
     h = socle.Hub(binaire, base_url, 'essai_vbsv', racine / 'hub',
-                  {'ADMIN_PASSWORD': ADMIN, 'VBS_ENABLE': '1', 'VBS_MOUNTPOINT': 'VBS'})
+                  {'ADMIN_PASSWORD': ADMIN, 'VBS_ENABLE': '1', 'VBS_MOUNTPOINT': 'VBS', 'VBSD_BIN': str(moteur),
+                   'VBS_WITNESSES': 'TEM1'})
     try:
         verifier(h.attendre(), 'le hub démarre')
         st, js = requete(h.port, 'POST', '/api/v1/auth/login', {'username': 'admin', 'password': ADMIN})
         admin = js['token'] if js else ''
+        route = "/api/v1/vbs"
+        st, js = requete(h.port, "GET", route)
+        verifier(st == 401, "état moteur protégé")
+        st, js = requete(h.port, "GET", route, jeton=admin)
+        verifier(st == 200 and js["runtime"]["state"] == "unknown", "binaire sans télémétrie")
+        st, js = requete(h.port, "POST", route + "/reload", jeton=admin)
+        verifier(st == 200, "publication des références", str(js))
+        dossier = racine / "hub" / "vbs"
+        sha = lambda data: hashlib.sha256(data).hexdigest()
+        a, b = [sha((dossier / nom).read_bytes()) for nom in ("base_cache.json", "coordinates.json")]
+        generation = sha((a + b).encode())
+        manifeste = json.loads((dossier / "reference-manifest.json").read_text())
+        verifier(manifeste == dict(schema_version=1, cache_sha256=a, coordinates_sha256=b, generation=generation),
+                 "empreintes du cache et des coordonnées")
+        modes = dict(synthesizing=0, passthrough=1, degraded=0)
+        rapport = dict(schema_version=1, generated_at=time.time(), reference_generation=generation,
+                       limits=dict(clients=256, tiles=64, feeds=256), usage=dict(clients=1, tiles=1, feeds=5),
+                       modes=modes, clients_by_mode=modes, lat=42, rejected_stale_epochs=3, max_observation_age_s=3,
+                       inside_hull_required=True, capabilities=dict(zones=False, live_gnss_age=True, reference_reload=True))
+        (racine / "runtime.json").write_text(json.dumps(rapport))
+        st, js = requete(h.port, "GET", route, jeton=admin)
+        verifier(st == 200 and js["runtime"]["state"] == "passthrough" and "lat" not in js["runtime"],
+                 "relais observé sans position")
+        (racine / "runtime.json").unlink()
+        st, js = requete(h.port, "GET", route, jeton=admin)
+        verifier(st == 200 and js["runtime"] == {"state": "unknown", "position_quality": "unverified"},
+                 "vbsd sans rapport : état inconnu, rien d'inventé", str(js.get("runtime") if js else js))
+        # Base témoin (VBS_WITNESSES) : écartée du calcul avec son motif ; une autre base ne l'est pas.
+        q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon) VALUES"
+          " ('TEM1', 'local', 'active', 'FRA', 44.1, 4.8), ('TEM10', 'local', 'active', 'FRA', 44.2, 4.9)")
+        st, js = requete(h.port, "GET", route + "/bases", jeton=admin)
+        motifs = {b.get("mountpoint"): b.get("excluded_because") or [] for b in (js if isinstance(js, list) else [])
+                  if isinstance(b, dict)}
+        temoin = "station témoin exclue du calcul VBS"
+        verifier(st == 200 and temoin in motifs.get("TEM1", []) and temoin not in motifs.get("TEM10", [""]),
+                 "base témoin écartée, nom voisin non écarté", str(motifs))
         jetons = {}
         for nom, role in (('essai-operateur', 'operator'), ('essai-lecteur', 'viewer')):
             st, _ = requete(h.port, 'POST', '/api/v1/users', {'username': nom, 'password': MDP, 'role': role},

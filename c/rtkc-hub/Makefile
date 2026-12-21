@@ -132,7 +132,7 @@ GNSS_LIB_SAN = $(B)/libgnss-san.a
 GNSS_LIB_FUZZ = $(B)/libgnss-fuzz.a
 HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c \
            src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
-           src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
+           src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
            src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
@@ -278,7 +278,7 @@ $(B)/%.o: src/%.c $(HUB_HDR) | $(B)
 $(B)/libmhauth.a: $(B)/auth.o $(B)/b64.o
 	ar rcs $@ $^
 
-CLI_SRC = src/vbs.c src/fleet.c src/watch.c src/chrono.c src/updates.c src/reports.c src/rovers.c src/query.c ../../c_port/src/gc_geo.c src/qr.c src/mfa.c src/buf.c src/text.c src/mail.c src/log.c src/http.c src/json.c \
+CLI_SRC = src/vbs.c src/vbs_runtime.c src/fleet.c src/watch.c src/chrono.c src/updates.c src/reports.c src/rovers.c src/query.c ../../c_port/src/gc_geo.c src/qr.c src/mfa.c src/buf.c src/text.c src/mail.c src/log.c src/http.c src/json.c \
           src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/mapi.c src/db.c src/prive.c src/resp.c src/garde.c src/config.c
 # Comptes des rovers (propres au hub C) : après CLI_SRC, dont ses essais dépendent.
 include rovers_comptes.mk
@@ -323,7 +323,7 @@ $(GNSS_LIB_FUZZ): $(patsubst $(CPORT_DIR)/%.c,$(B)/gnss-fuzz/%.o,$(GNSS_SRC))
 # mh-poller : tâches de fond (poller.rs), lancé par mh-backoffice (MH_POLLER).
 POLLER_SRC = $(SRC) src/buf.c src/http.c src/garde.c src/config.c src/log.c src/text.c src/resp.c src/json.c \
              src/db.c src/mapi.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/prive.c src/comptes.c src/quotas.c src/mail.c src/serde.c src/chrono.c src/reports.c \
-             src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/advice.c src/rover_gw.c $(CPORT_SRC)
+             src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/advice.c src/rover_gw.c $(CPORT_SRC)
 POLLER_SRC += $(wildcard src/collecte_*.c)
 # Interrupteurs des contrôles automatiques des rovers (propre au hub C, migration 0159).
 POLLER_SRC += src/rover_controles.c
@@ -1172,12 +1172,29 @@ essai-journaux-d4: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 # décisions de vbsd), sous assainisseurs et sous valgrind, puis de bout en bout avec un faux vbsd
 # écrit d'après la fiche d'interface (jamais le vrai) : éteint = 403 et aucun appel de vbsd ;
 # allumé = cellules de la couverture et des rovers ; éteindre vide le cache, journalisé.
-# (ALL_C += tests/test_vbs_vigie.c : après la définition d'ALL_C, plus bas.)
+# (ALL_C += tests/test_vbs_vigie.c tests/test_vbs_runtime.c : après la définition d'ALL_C, plus bas.)
 .PHONY: vbs-vigie-unitaire vbs-vigie-valgrind essai-vbs-vigie
 check: vbs-vigie-unitaire essai-vbs-vigie
 valgrind: vbs-vigie-valgrind
 check: rovers-comptes-check
 valgrind: rovers-comptes-valgrind
+# État observé du moteur VBS (vbs_runtime.c) : lecture du rapport facultatif de vbsd (absent, illisible,
+# périmé, en attente de références, modes), empreintes des références publiées, sous assainisseurs et
+# sous valgrind ; rendu de la carte « État observé » de Vigie en français et en anglais (Node), avec un
+# vbsd qui ne donne aucun rapport et avec un vbsd qui le donne.
+.PHONY: test-vbs-runtime test-vbs-runtime-valgrind
+check: test-vbs-runtime
+valgrind: test-vbs-runtime-valgrind
+$(B)/test-vbs-runtime-san: tests/test_vbs_runtime.c src/vbs_runtime.c src/vbs_runtime.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< src/vbs_runtime.c -ljansson -lcrypto -lm -o $@
+$(B)/test-vbs-runtime-vg: tests/test_vbs_runtime.c src/vbs_runtime.c src/vbs_runtime.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) $< src/vbs_runtime.c -ljansson -lcrypto -lm -o $@
+test-vbs-runtime: $(B)/test-vbs-runtime-san
+	$<
+	node tests/test_vbs_runtime.cjs
+test-vbs-runtime-valgrind: $(B)/test-vbs-runtime-vg
+	$(VG) $<
+
 $(B)/test-vbs-vigie-san: tests/test_vbs_vigie.c $(VBSV_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_vbs_vigie.c $(VBSV_SRC) -ljansson -lpthread -lm -o $@
 $(B)/test-vbs-vigie-vg: tests/test_vbs_vigie.c $(VBSV_SRC) $(HUB_HDR) | $(B)
@@ -1530,7 +1547,7 @@ ALL_C = $(HUB_SRC) $(CORE_SRC) $(POLLER_SRC) $(QC_CLI_SRC) $(CPORT_SRC) src/poll
         tools/md_cli.c tests/test_markdown.c $(MCP_SRC) tests/test_mcp.c $(wildcard fuzz/*.c) $(VIGIE_C)
 ALL_C += $(wildcard tests/test_donnees_*.c)
 ALL_C += tests/test_host_detail.c
-ALL_C += tests/test_vbs_vigie.c
+ALL_C += tests/test_vbs_vigie.c tests/test_vbs_runtime.c
 ALL_C += tests/test_demo.c
 ALL_C += tests/test_demo_vbs.c
 ALL_C += tests/test_demo_calculs.c

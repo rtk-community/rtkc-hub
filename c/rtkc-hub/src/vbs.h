@@ -113,6 +113,9 @@ typedef struct {
 	bool has_staid, has_clat, has_clon, has_h, served, has_nearest, has_naux, has_longest, has_hull,
 	    inside_hull, has_extra, has_leverage, has_master_km;
 	int64_t staid, naux;
+	bool has_distances;
+	char selected_family[16];
+	double rover_base_km, rover_family_km, rover_virtual_km, cluster_radius_km;
 	double centre_lat, centre_lon, h, nearest_km, longest_km, extrapolation_km, leverage, master_km;
 	char *master, *recipe, *backup, *test; /* nullptr : None */
 	json_t *bases;			       /* tableau de {mp, frame, rec, role} */

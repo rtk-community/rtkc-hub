@@ -18,6 +18,11 @@
 // sondes, bases retenues, rovers servis, décision inventée (GET /api/v1/demo/vbs/decide). Tout est
 // marqué « fictif » ; vbsd n'est jamais appelé, rien n'est écrit ; « Recalculer » et l'interrupteur sont
 // désactivés (l'interrupteur réel ne peut pas être actionné sur le VBS fictif).
+// État observé (carte « État du service ») : jamais déduit de l'interrupteur seul. On montre séparément
+// ce que le hub constate : programme vbsd installé, interrupteur, fichiers de référence écrits, vbsd
+// connecté au caster (flux de bases qu'il tire), rapport du moteur (GET /api/v1/vbs, clé « runtime »,
+// vbs_runtime.c) et qualité des positions, toujours « non vérifiée » ici. Un vbsd qui ne donne pas de
+// rapport (ou pas tel champ) : « non disponible avec ce moteur », jamais une valeur inventée.
 /* global Vigie, VR */
 (function () {
   "use strict";
@@ -40,7 +45,27 @@
       casterAttente: " Le caster n’a pas encore rechargé sa configuration : le hub réessaie tout seul.",
       echec: "Le changement n’a pas été fait : ",
       manuel: "En savoir plus dans le manuel", inconnu: "L’état du VBS n’a pas pu être lu.",
-      allume: "Allumé sur ce hub", etat: "État du service", pm: "Point de montage", tuiles: "Tuiles", repere: "Repère",
+
+      allumeReg: "Allumé (réglage)",
+      obsT: "État observé", obsInst: "Programme vbsd installé", obsInter: "Interrupteur", obsAllume: "allumé",
+      obsFic: "Fichiers de référence écrits par le hub", obsFicOui: "oui", obsFicNon: "non : synchronisation pas faite ou en échec",
+      obsConn: "vbsd connecté au caster", obsConnOui: "oui, flux de bases tirés : ", obsConnNon: "non : aucun flux de base tiré",
+      obsRapport: "Rapport du moteur", obsAge: "reçu il y a ", obsQual: "Qualité des positions", obsQualX: "non vérifiée",
+      nd: "non disponible avec ce moteur", ndPas: "non disponible avec ce moteur (ou pas encore écrit)",
+      pAbsent: "Programme vbsd absent", pFic: "Fichiers de vbsd non écrits", pMuet: "vbsd ne tire aucun flux", pConn: "vbsd connecté au caster",
+      etats: { invalid: "Rapport du moteur illisible", stale: "Rapport du moteur périmé", configuration_pending: "Références en attente d’application",
+        ready: "Prêt, aucun rover", synthesizing: "Synthèse active", passthrough: "Relais d’une base physique", mixed: "Synthèse et relais", degraded: "Service dégradé" },
+      modesT: "Connexions par mode", mSynth: "Synthèse virtuelle", mRelais: "Relais d’une base physique", mDeg: "Sans observations fraîches",
+      capT: "Capacité du moteur", cConn: "Connexions", cTuiles: "Tuiles", cFlux: "Flux de bases",
+      refT: "Références", refDem: "Demandées par le hub", refApp: "Appliquées par le moteur", zones: "Zones personnalisées", oui: "oui", non: "non",
+      gnssT: "Contrôles GNSS", ageMax: "Âge maximal admis des observations", rejets: "Époques rejetées (trop vieilles)", enveloppe: "Centre dans l’enveloppe des bases", exige: "exigé", facultatif: "facultatif",
+      chargeT: "Charge du moteur", proc: "Processus en service", prechauffe: "Tuiles en préchauffage", liaisons: "Liaisons réseau", attente: "Octets en attente",
+      refusCap: "Refus faute de capacité", boucle: "Boucle la plus longue", obsT2: "Dernières observations", gps3: "Flux GPS à trois bandes", gpsInc: "Flux GPS incomplets",
+      ageEntree: "Âge maximal à la réception", alignement: "Attente d’alignement", ageSortie: "Âge à la sortie (dernière synthèse)", nlIf: "Voie étroite (IF)", nlBloque: "bloquée par le seuil",
+      fixT: "Fixation des ambiguïtés", fixX: "Essais / ambiguïtés fixées / refus au test du ratio, sessions en cours.",
+      distT: "Distances", dBase: "Rover → base fiable la plus proche", dFam: "Rover → famille retenue", dVirt: "Rover → centre virtuel", dRayon: "Rayon de la grappe", famille: "Famille retenue",
+      simul: "Simulation sur les fichiers du moteur : elle ne mesure pas la précision.",
+      etat: "État du service", pm: "Point de montage", tuiles: "Tuiles", repere: "Repère",
       decide: "Programme vbsd", decideOk: "présent", decideNon: "absent", bases: "Bases du VBS",
       total: "Bases connues", incluses: "Retenues", fiables: "Fiables", direct: "En direct", rovers: "Rovers",
       roversVbs: "Rovers servis par le VBS", roversPm: "Rovers sur le point de montage", flux: "Flux des bases vers vbsd",
@@ -95,7 +120,27 @@
       casterAttente: " The caster has not reloaded its configuration yet: the hub retries on its own.",
       echec: "The change was not made: ",
       manuel: "Read more in the manual", inconnu: "The VBS state could not be read.",
-      allume: "On on this hub", etat: "Service state", pm: "Mountpoint", tuiles: "Tiles", repere: "Frame",
+
+      allumeReg: "On (setting)",
+      obsT: "Observed state", obsInst: "vbsd program installed", obsInter: "Switch", obsAllume: "on",
+      obsFic: "Reference files written by the hub", obsFicOui: "yes", obsFicNon: "no: sync not done or failed",
+      obsConn: "vbsd connected to the caster", obsConnOui: "yes, base feeds pulled: ", obsConnNon: "no: no base feed pulled",
+      obsRapport: "Engine report", obsAge: "received ", obsQual: "Position quality", obsQualX: "not verified",
+      nd: "not available with this engine", ndPas: "not available with this engine (or not written yet)",
+      pAbsent: "vbsd program missing", pFic: "vbsd files not written", pMuet: "vbsd pulls no feed", pConn: "vbsd connected to the caster",
+      etats: { invalid: "Unreadable engine report", stale: "Stale engine report", configuration_pending: "References waiting to be applied",
+        ready: "Ready, no rover", synthesizing: "Synthesis active", passthrough: "Relaying a physical base", mixed: "Synthesis and relay", degraded: "Degraded service" },
+      modesT: "Connections by mode", mSynth: "Virtual synthesis", mRelais: "Relaying a physical base", mDeg: "No fresh observations",
+      capT: "Engine capacity", cConn: "Connections", cTuiles: "Tiles", cFlux: "Base feeds",
+      refT: "References", refDem: "Requested by the hub", refApp: "Applied by the engine", zones: "Custom zones", oui: "yes", non: "no",
+      gnssT: "GNSS checks", ageMax: "Maximum accepted observation age", rejets: "Rejected epochs (too old)", enveloppe: "Centre inside the hull of the bases", exige: "required", facultatif: "optional",
+      chargeT: "Engine load", proc: "Workers running", prechauffe: "Warming tiles", liaisons: "Network links", attente: "Bytes pending",
+      refusCap: "Capacity rejections", boucle: "Longest loop", obsT2: "Latest observations", gps3: "Three-band GPS feeds", gpsInc: "Incomplete GPS feeds",
+      ageEntree: "Maximum age on arrival", alignement: "Alignment wait", ageSortie: "Output age (last synthesis)", nlIf: "Narrow lane (IF)", nlBloque: "blocked by the threshold",
+      fixT: "Ambiguity resolution", fixX: "Attempts / ambiguities fixed / ratio test failures, current sessions.",
+      distT: "Distances", dBase: "Rover → nearest trusted base", dFam: "Rover → selected family", dVirt: "Rover → virtual centre", dRayon: "Cluster radius", famille: "Selected family",
+      simul: "Simulation on the engine files: it does not measure accuracy.",
+      etat: "Service state", pm: "Mountpoint", tuiles: "Tiles", repere: "Frame",
       decide: "vbsd program", decideOk: "present", decideNon: "missing", bases: "VBS bases",
       total: "Known bases", incluses: "Kept", fiables: "Trusted", direct: "Live", rovers: "Rovers",
       roversVbs: "Rovers served by the VBS", roversPm: "Rovers on the mountpoint", flux: "Base feeds to vbsd",
@@ -146,7 +191,7 @@
   function interrupteur(t, d) {
     var r = d.reg, mk = r && r.marker;
     var prog = !mk ? "—" : mk.active ? t.demande : mk.present ? t.repos : t.inconnuM;
-    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter, VR.point("ok", t.allume)) + msg() +
+    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter, VR.point("ok", t.allumeReg)) + msg() +
       (r ? kv(t.reglage, r.origin === "reglage" ? t.regVigie : t.regDepart) + kv(t.programme, prog) : "") +
       '<p style="margin:14px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2);max-width:62ch">' + (admin(d) ? t.interX : t.interLecteur) + "</p>" +
       (admin(d) ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(t.eteindre, { icone: "coupe", attrs: ' data-vbs="eteindre"' }) + "</div>" : "") +
@@ -290,7 +335,7 @@
     });
   }
   function cle(couleur, bord, texte, n, lg, forme) {
-    var f = forme === "rond" ? "border-radius:50%;" : forme === "losange" ? "transform:rotate(45deg) scale(serveur d’essai);" : "border-radius:3px;";
+    var f = forme === "rond" ? "border-radius:50%;" : forme === "losange" ? "transform:rotate(45deg) scale(.8);" : "border-radius:3px;";
     return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink)"><span aria-hidden="true" style="flex:none;width:14px;height:14px;' + f +
       "background:" + couleur + ";border:1.5px solid " + bord + '"></span>' + texte + (n === null ? "" : ' <b style="' + VR.MONO + ';font-weight:600">' + VR.nombre(n, lg) + "</b>") + "</span>";
   }
@@ -345,7 +390,7 @@
       kv(t.centre, num(x.centre_lat) !== null && num(x.centre_lon) !== null ? VR.nombre(num(x.centre_lat), lg, 5) + " · " + VR.nombre(num(x.centre_lon), lg, 5) + (num(x.h) !== null ? " · h " + VR.nombre(num(x.h), lg, 1) + " m" : "") : "—") +
       kv(t.baseProche, proche) +
       (x.master ? kv(t.grappe, t.maitre + " " + VR.esc(x.master) + ", " + (num(x.naux) === null ? "—" : x.naux) + " " + t.aux + ", " + t.ligneMax + " " + km(x.longest_km, lg) + (env ? ", " + env : "")) : "") +
-      (x.recipe ? kv(t.recette, VR.esc(x.recipe)) : "") + (x.backup ? kv(t.secours, VR.esc(x.backup)) : "");
+      (x.recipe ? kv(t.recette, VR.esc(x.recipe)) : "") + (x.backup ? kv(t.secours, VR.esc(x.backup)) : "") + (fx ? "" : distances(lg, t, x));
     if (bases.length) {
       var th = function (s) { return '<th style="text-align:left;padding:8px 10px 8px 0;font-size:12.5px;color:var(--mut);font-weight:500">' + s + "</th>"; };
       var td = function (s) { return '<td style="padding:8px 10px 8px 0;border-top:1px solid var(--line);font-size:13.5px">' + s + "</td>"; };
@@ -364,23 +409,97 @@
     return '<div class="g"><section class="p c12" data-vbs="decision">' + VR.tete("vbs", t.decT + (fx ? Vigie.fictif(lg) : ""), VR.esc(fx ? t.fxDecSous : t.decSous)) +
       '<form data-vbs="decider"' + (fx ? ' data-fictif-vbs' : "") + ' style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">' + champ("lat", t.lat, "44.23") + champ("lon", t.lon, "4.81") +
       VR.bouton(fx ? t.fxDemander : t.demander, { primaire: true, icone: "fleche", attrs: ' data-vbs="demander"' }).replace('type="button"', 'type="submit"') + "</form>" +
+      '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.simul + "</p>" +
       (messageDec ? VR.message(messageDec.sorte, messageDec.texte) : "") +
       (decision0 ? decisionHtml(lg, t, decision0, fx) : '<p style="margin:12px 0 0;font-size:13.5px;color:var(--ink2)">' + t.decAide + "</p>") + "</section></div>";
+  }
+  // ---- État observé : chaque fait vu par le hub, séparément ; aucun n'est déduit de l'interrupteur.
+  function ficOk(v) { var f = v.files || {}; return !!((f.base_cache || {}).present && (f.coordinates || {}).present); }
+  // Rapport du moteur exploitable : un état autre que « pas de rapport » (unknown) ou « éteint ».
+  function rapport(v) {
+    var r = v.runtime;
+    return r && typeof r.state === "string" && ["unknown", "disabled", "missing_binary"].indexOf(r.state) < 0 ? r : null;
+  }
+  function pastille(t, v) {
+    var r = rapport(v), feeds = num((v.sessions || {}).vbsd_feeds);
+    if (!v.decide_available) { return VR.point("err", t.pAbsent); }
+    if (!ficOk(v)) { return VR.point("err", t.pFic); }
+    if (r) {
+      var nom = Object.prototype.hasOwnProperty.call(t.etats, r.state) ? t.etats[r.state] : t.etats.invalid;
+      var c = r.state === "synthesizing" || r.state === "ready" ? "ok" : ["invalid", "stale", "degraded"].indexOf(r.state) >= 0 || !t.etats[r.state] ? "err" : "warn";
+      return VR.point(c, nom);
+    }
+    return feeds ? VR.point("ok", t.pConn) : VR.point("warn", t.pMuet);
+  }
+  function observe(lg, t, v) {
+    var r = rapport(v), feeds = num((v.sessions || {}).vbsd_feeds), age = r && num(r.age_s);
+    return '<section class="p c6" data-vbs="observe">' + VR.tete("caster", t.obsT, "") +
+      kv(t.obsInst, v.decide_available ? t.oui : t.non) + kv(t.obsInter, t.obsAllume) +
+      kv(t.obsFic, ficOk(v) ? t.obsFicOui : t.obsFicNon) +
+      kv(t.obsConn, feeds ? t.obsConnOui + VR.nombre(feeds, lg) : t.obsConnNon) +
+      kv(t.obsRapport, r ? (r.state === "stale" || r.state === "invalid" ? t.etats[r.state] : age !== null ? t.obsAge + VR.nombre(age, lg, 0) + " s" : t.nd) : t.ndPas) +
+      kv(t.obsQual, t.obsQualX) + "</section>";
+  }
+  // Valeur d'un champ facultatif du rapport : le nombre, ou « non disponible avec ce moteur ».
+  function nd(t, x, lg, unite) { return typeof x === "number" && isFinite(x) ? VR.nombre(x, lg) + (unite || "") : t.nd; }
+  function oui(t, x) { return x === true ? t.oui : x === false ? t.non : t.nd; }
+  function moteur(lg, t, r) {
+    if (!r || !r.usage || !r.limits || !r.clients_by_mode) { return ""; }
+    var m = r.clients_by_mode, x = r.metrics || {};
+    var ratio = function (k) { return nd(t, r.usage[k], lg) + " / " + nd(t, r.limits[k], lg); };
+    var ref = function (id) { return typeof id === "string" && id ? '<span title="' + VR.esc(id) + '">' + VR.esc(id.slice(0, 12)) + "</span>" : t.nd; };
+    var somme = ["rejected_clients", "rejected_tiles", "rejected_feeds"].every(function (k) { return typeof x[k] === "number"; }) ?
+      x.rejected_clients + x.rejected_tiles + x.rejected_feeds : null;
+    var h = '<section class="p c6" data-vbs="modes">' + VR.tete("vbs", t.modesT, "") +
+        kv(t.mSynth, nd(t, m.synthesizing, lg)) + kv(t.mRelais, nd(t, m.passthrough, lg)) + kv(t.mDeg, nd(t, m.degraded, lg)) + kv(t.obsQual, t.obsQualX) + "</section>" +
+      '<section class="p c6" data-vbs="capacite">' + VR.tete("vbs", t.capT, "") +
+        kv(t.cConn, ratio("clients")) + kv(t.cTuiles, ratio("tiles")) + kv(t.cFlux, ratio("feeds")) + "</section>" +
+      '<section class="p c6" data-vbs="references">' + VR.tete("vbs", t.refT, "") +
+        kv(t.refDem, ref(r.requested_generation)) + kv(t.refApp, ref(r.reference_generation)) + kv(t.zones, oui(t, (r.capabilities || {}).zones)) + "</section>" +
+      '<section class="p c6" data-vbs="gnss">' + VR.tete("vbs", t.gnssT, "") +
+        kv(t.ageMax, nd(t, r.max_observation_age_s, lg, " s")) + kv(t.rejets, nd(t, r.rejected_stale_epochs, lg)) +
+        kv(t.enveloppe, r.inside_hull_required === true ? t.exige : r.inside_hull_required === false ? t.facultatif : t.nd) + "</section>" +
+      '<section class="p c6" data-vbs="charge">' + VR.tete("vbs", t.chargeT, "") +
+        kv(t.proc, nd(t, x.healthy_workers, lg) + " / " + nd(t, x.workers, lg)) + kv(t.prechauffe, nd(t, x.warming_tiles, lg)) +
+        kv(t.liaisons, nd(t, x.links, lg)) + kv(t.attente, nd(t, x.pending_bytes, lg)) + kv(t.refusCap, nd(t, somme, lg)) +
+        kv(t.boucle, nd(t, x.max_loop_ms, lg, " ms")) + "</section>" +
+      '<section class="p c6" data-vbs="observations">' + VR.tete("vbs", t.obsT2, "") +
+        kv(t.gps3, nd(t, x.gps_three_bands, lg)) + kv(t.gpsInc, nd(t, x.gps_incomplete, lg)) +
+        kv(t.ageEntree, nd(t, x.input_age_s, lg, " s")) + kv(t.alignement, nd(t, x.alignment_wait_s, lg, " s")) +
+        kv(t.ageSortie, r.modes && r.modes.synthesizing ? nd(t, x.output_age_s, lg, " s") : "—") +
+        kv(t.nlIf, r.narrow_lane === "blocked_by_default_floor" ? t.nlBloque : t.nd) + "</section>";
+    if (typeof x.ewl_attempts === "number") {
+      h += '<section class="p c12" data-vbs="fixation">' + VR.tete("vbs", t.fixT, "") +
+        '<p style="margin:0 0 6px;font-size:13.5px;color:var(--ink2)">' + t.fixX + "</p>" +
+        ["ewl", "wl", "nl"].map(function (k) {
+          return kv(k.toUpperCase(), [nd(t, x[k + "_attempts"], lg), nd(t, x[k + "_fixed"], lg), nd(t, x[k + "_ratio_fail"], lg)].join(" / "));
+        }).join("") + "</section>";
+    }
+    return h;
+  }
+  // Distances de la décision : données par un vbsd qui les fournit (ligne « distances: »), sinon dit.
+  function distances(lg, t, x) {
+    var cles = ["rover_base_km", "rover_family_km", "rover_virtual_km", "cluster_radius_km"];
+    if (!cles.some(function (k) { return num(x[k]) !== null; })) { return kv(t.distT, t.nd); }
+    var kmn = function (k) { return num(x[k]) === null ? t.nd : km(x[k], lg); };
+    return (x.selected_family ? kv(t.famille, VR.esc(x.selected_family)) : "") + kv(t.dBase, kmn("rover_base_km")) + kv(t.dFam, kmn("rover_family_km")) +
+      kv(t.dVirt, kmn("rover_virtual_km")) + kv(t.dRayon, kmn("cluster_radius_km"));
   }
   // VBS allumé : chiffres réels de GET /api/v1/vbs.
   function allume(lg, t, v, d) {
     var b = v.bases || {}, s = v.sessions || {}, f = v.files || {};
     var fic = function (x) { return x && x.present ? t.present : t.absent; };
     return VR.ph(t.titre, t.phrase, "") + '<div class="g">' +
-      '<section class="p c6">' + VR.tete("caster", t.etat, VR.point("ok", t.allume)) +
+      '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat, pastille(t, v)) +
         kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) +
         kv(t.decide, v.decide_available ? t.decideOk : t.decideNon) + "</section>" +
+      observe(lg, t, v) +
       '<section class="p c6">' + VR.tete("caster", t.bases, "") + kv(t.total, n(b.total, lg)) + kv(t.incluses, n(b.included, lg)) +
         kv(t.fiables, n(b.trusted, lg)) + kv(t.direct, n(b.live, lg)) + "</section>" +
       '<section class="p c6">' + VR.tete("caster", t.rovers, "") + kv(t.roversVbs, n(s.rovers_vbs, lg)) + kv(t.roversPm, n(s.rovers_on_mountpoint, lg)) +
         kv(t.flux, n(s.vbsd_feeds, lg)) + "</section>" +
       '<section class="p c6">' + VR.tete("caster", t.fichiers, VR.esc(f.dir || "")) + kv("base_cache.json", fic(f.base_cache)) +
-        kv("coordinates.json", fic(f.coordinates)) + "</section></div>" +
+        kv("coordinates.json", fic(f.coordinates)) + "</section>" + moteur(lg, t, v.runtime) + "</div>" +
       "<!-- vigie:ajouts -->" + couverture(lg, t, v, d) + decision(lg, t) + interrupteur(t, d);
   }
   // ---- VBS fictif du mode démonstration (GET /api/v1/demo/vbs) : tout est marqué « fictif », les deux
