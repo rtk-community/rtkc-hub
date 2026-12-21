@@ -106,9 +106,12 @@ class EcartsC(unittest.TestCase):
         # étroitement : une autre règle, ou une règle réglée par un compte, resterait un écart.
         self.assertEqual(banc.ecart_c_sql_avant(self.rg, 'c'),
                          ["INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
-                          "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)"])
+                          "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)",
+                          "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')"])
         cond = self.rg['ecarts_voulus']['base_rules']
         self.assertEqual(cond, "code IN ('muette', 'deplacee') AND updated_by IS NULL")
+        # Minimum du serveur de l'adoption PPP (propre au C) : sa seule clé est déclarée dans settings.
+        self.assertIn("key = 'ppp:adoption_min_n'", self.rg['ecarts_voulus']['settings'])
 
     def test_requetes_du_fichier_existent(self):
         # Chaque requête déclarée existe, une fois, dans chacun de ses scénarios ; aucun scénario inconnu.
