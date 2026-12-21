@@ -94,15 +94,11 @@
     dx *= 1.25; dy *= 1.25;
     return [Math.max(cx - dx / 2, -180), Math.max(cy - dy / 2, -85), Math.min(cx + dx / 2, 180), Math.min(cy + dy / 2, 85)];
   }
-  function projection(b, W) {
-    var latm = (b[1] + b[3]) / 2, c = Math.max(Math.cos(latm * Math.PI / 180), 0.2);
-    var lon0 = b[0], lon1 = b[2], lat0 = b[3], lat1 = b[1];
-    var kx = W / (lon1 - lon0), ky = kx / c, H = (lat0 - lat1) * ky;
-    if (H > W * 1.1) { var nl = (lat0 - lat1) / c / 1.1, m = (lon0 + lon1) / 2; lon0 = m - nl / 2; lon1 = m + nl / 2; kx = W / (lon1 - lon0); ky = kx / c; H = (lat0 - lat1) * ky; }
-    if (H < W * 0.5) { var nh = W * 0.5 / ky, mm = (lat0 + lat1) / 2; lat0 = mm + nh / 2; lat1 = mm - nh / 2; H = W * 0.5; }
-    return { W: W, H: Math.round(H), b: [lon0, lat1, lon1, lat0], X: function (lon) { return (lon - lon0) * kx; }, Y: function (lat) { return (lat0 - lat) * ky; },
-      lon: function (x) { return lon0 + x / kx; }, lat: function (y) { return lat0 - y / ky; } };
-  }
+  // Projection de Mercator (fond-carte.js), celle des fonds de carte en ligne : la carte peut se poser sur
+  // le fond OpenFreeMap (réglage allumé). Hauteur entre 0,5 et 1,1 fois la largeur.
+  // Noms des bases : écrits par la coquille (data-etiq) au zoom voulu, ou d'office sur une carte sans zoom
+  // qui montre une petite zone (8° de large au plus).
+  function projection(b, W) { return VigieFond.projection(b, W, 0.5, 1.1); }
   function coupe(fb, b) { return fb && !(fb[2] < b[0] || fb[0] > b[2] || fb[3] < b[1] || fb[1] > b[3]); }
   function trace(g, P) {
     var polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
@@ -120,10 +116,11 @@
     return d.join("");
   }
   function carte(rows, bases, b, D, lg, regions) {
-    var W = D ? 1000 : 600, k = D ? 1 : 1.5, P = projection(b, W), H = P.H;
+    var W = D ? 1000 : 600, k = D ? 1 : 1.5, P = projection(b, W), H = P.H, reel = VigieFond.actif();
     var o = ['<svg role="img" aria-label="' + L(lg, "Carte des rovers par type et par milieu, terre, mer et air ; positions arrondies par le hub", "Map of rovers by type and setting, land, sea and air; positions rounded by the hub") +
-      '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">', '<rect width="' + W + '" height="' + H + '" rx="10" fill="color-mix(in srgb,var(--B) 8%,transparent)"/>'];
-    var m = VR.geo.monde;
+      '"' + P.geo + (P.b[2] - P.b[0] <= 8 ? ' data-etiq-zoom="1"' : "") + ' viewBox="0 0 ' + W + " " + H + '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block">', '<rect width="' + W + '" height="' + H + '" rx="10" fill="' + (reel ? "none" : "color-mix(in srgb,var(--B) 8%,transparent)") + '"/>'];
+    var m = reel ? null : VR.geo.monde;
+    if (reel) { regions = null; }
     if (m) {
       m.features.forEach(function (f) {
         if (!f.geometry || !coupe(f.b, P.b)) { return; }
@@ -141,8 +138,9 @@
     bases.forEach(function (x) {
       if (x.lon < P.b[0] || x.lon > P.b[2] || x.lat < P.b[1] || x.lat > P.b[3]) { return; }
       var p = x.p, t = esc(p.mountpoint || "") + (p.state ? " · " + esc(p.state) : "") + (typeof p.score === "number" ? L(lg, " · score ", " · score ") + Math.round(p.score) : "") + (p.demo === true ? L(lg, " · fictif", " · demo") : "");
-      o.push('<circle cx="' + f1(P.X(x.lon)) + '" cy="' + f1(P.Y(x.lat)) + '" r="' + f1(2.6 * k) + '" fill="none" stroke-opacity=".7" stroke-width="1.1" style="stroke:var(--ink2)"><title>' + L(lg, "Base ", "Base ") + t + "</title></circle>");
+      o.push('<circle cx="' + f1(P.X(x.lon)) + '" cy="' + f1(P.Y(x.lat)) + '" r="' + f1(2.6 * k) + '"' + (x.p.mountpoint ? ' data-etiq="' + esc(x.p.mountpoint) + '"' : "") + ' fill="none" stroke-opacity=".7" stroke-width="1.1" style="stroke:var(--ink2)"><title>' + L(lg, "Base ", "Base ") + t + "</title></circle>");
     });
+
     var s = 6.4 * k;
     rows.forEach(function (r) {
       if (!r.pos) { return; }
@@ -157,7 +155,7 @@
       o.push(g.replace(/\/>$/, "><title>" + t + "</title></" + (g.match(/^<(\w+)/) || ["", "path"])[1] + ">"));
     });
     o.push("</svg>");
-    return o.join("");
+    return '<div style="position:relative">' + VigieFond.place() + o.join("") + "</div>";
   }
   function checklist(items) {
     return items.map(function (x) {
@@ -169,6 +167,7 @@
 
   // ---- grand réseau : carte en mailles, comptes du hub
   function fond(o, P, regions) {
+    if (VigieFond.actif()) { return; }
     var m = VR.geo.monde;
     if (m) {
       m.features.forEach(function (f) {
@@ -193,12 +192,13 @@
     var W = D ? 1000 : 600, k = D ? 1 : 1.5, P = projection(b, W), H = P.H;
     st.P = P;
     var o = ['<svg role="img" aria-label="' + L(lg, "Carte des rovers, regroupés en pastilles qui les comptent ; zoomer les sépare", "Map of rovers, grouped into counting dots; zooming separates them") +
-      '" data-zoom="rovers|' + esc(st.zone.join(",")) + "|" + W + '" data-amas="' + k + '" data-amas-quoi="rovers" data-rv-grand viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">',
-      '<rect width="' + W + '" height="' + H + '" rx="10" fill="color-mix(in srgb,var(--B) 8%,transparent)"/>'];
+      '" data-zoom="rovers|' + esc(st.zone.join(",")) + "|" + W + '" data-amas="' + k + '" data-amas-quoi="rovers" data-rv-grand' + P.geo + ' data-etiq-zoom="' + VigieFond.zoomNoms(P).toFixed(2) + '" viewBox="0 0 ' + W + " " + H +
+      '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block">',
+      '<rect width="' + W + '" height="' + H + '" rx="10" fill="' + (VigieFond.actif() ? "none" : "color-mix(in srgb,var(--B) 8%,transparent)") + '"/>'];
     fond(o, P, regions);
     bases.forEach(function (x) {
       if (x.lon < P.b[0] || x.lon > P.b[2] || x.lat < P.b[1] || x.lat > P.b[3]) { return; }
-      o.push('<circle cx="' + f1(P.X(x.lon)) + '" cy="' + f1(P.Y(x.lat)) + '" r="' + f1(2.6 * k) + '" fill="none" stroke-opacity=".7" stroke-width="1.1" style="stroke:var(--ink2)"><title>' + L(lg, "Base ", "Base ") + esc(x.p.mountpoint || "") + "</title></circle>");
+      o.push('<circle cx="' + f1(P.X(x.lon)) + '" cy="' + f1(P.Y(x.lat)) + '" r="' + f1(2.6 * k) + '"' + (x.p.mountpoint ? ' data-etiq="' + esc(x.p.mountpoint) + '"' : "") + ' fill="none" stroke-opacity=".7" stroke-width="1.1" style="stroke:var(--ink2)"><title>' + L(lg, "Base ", "Base ") + esc(x.p.mountpoint || "") + "</title></circle>");
     });
     var s = 6.4 * k;
     (g.mailles || []).forEach(function (m) {
@@ -217,7 +217,7 @@
         Vigie.rond(cx, cy, m[2], 0, R, k) + "</g>");
     });
     o.push("</svg>");
-    return '<div data-zoom-cadre style="position:relative">' + o.join("") + Vigie.zoomBoutons(lg) + "</div>";
+    return '<div data-zoom-cadre style="position:relative">' + VigieFond.place() + o.join("") + Vigie.zoomBoutons(lg) + "</div>";
   }
   function contenuGrand(lg, d) {
     var g = d.grand, D = VR.bureau(), mv = g.mouvement || {}, mouvOn = !!(mv.enabled || mv.demo);

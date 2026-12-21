@@ -366,8 +366,9 @@ var Vigie = (function () {
     // Carte ou graphique redessiné sur place : seuls ses éléments changés le sont (repères déplacés,
     // colonnes) ; les pastilles de regroupement sont refaites et le zoom remis (vigie:rendu).
     if (x.nodeName === "svg") {
-      var src = y.outerHTML, couche = x.querySelector(":scope > g[data-amas-couche]");
+      var src = y.outerHTML, couche = x.querySelector(":scope > g[data-amas-couche]"), cn = x.querySelector(":scope > g[data-etiq-couche]");
       if (couche) { x.removeChild(couche); }
+      if (cn) { x.removeChild(cn); }
       accorderAttributs(x, y);
       accorder(x, y);
       x.vigieSrc = src; x.vigieNeuve = true; x.vigiePose = Date.now();
@@ -427,6 +428,8 @@ var Vigie = (function () {
   function pareilNoeud(x, y) {
     if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { return false; }
     if (x.nodeName === "svg") { return x.vigieSrc === y.outerHTML; }
+    // Fond de carte (fond-carte.js) : la carte MapLibre posée dedans est gardée telle quelle.
+    if (x.nodeType === 1 && x.hasAttribute("data-fond-reel") && y.hasAttribute("data-fond-reel")) { return true; }
     if (x.isEqualNode(y)) { return true; }
     // Sous-arbre qui contient une carte (zoomée, regroupée) ou un volet : comparé à ce qui a été écrit.
     if (x.nodeType !== 1 || (x.nodeName !== "DETAILS" && !x.querySelector("svg, details"))) { return false; }
@@ -824,6 +827,45 @@ var Vigie = (function () {
       }
       if (libre) { places.push(e); } else { et.style.visibility = "hidden"; }
     });
+    noms(svg, places, ronds);
+  }
+  // ---- Noms des repères (fond-carte.js) : un repère qui porte data-etiq (le nom d'une base) le voit écrit à
+  // côté de lui, dans une couche à part (g[data-etiq-couche], hors du repère : son clic et sa boîte restent
+  // les mêmes), sur une carte qui le demande (data-etiq-zoom : à partir de ce zoom), à 14 px à l'écran,
+  // seulement s'il est vu (pas compté dans une pastille) et là où son nom ne chevauche ni un autre nom, ni
+  // une étiquette, ni un rond ou une pastille. Rien n'est écrit tant que le zoom n'y est pas : le DOM d'une
+  // grande carte reste petit.
+  var NOMS_MAX = 400, NOM_PX = 14;
+  function noms(svg, places, ronds) {
+    var ez = Number(svg.getAttribute("data-etiq-zoom")) || 0, couche = svg.querySelector(":scope > g[data-etiq-couche]");
+    var l = ez > 0 ? svg.querySelectorAll("[data-etiq]") : [];
+    var r = svg.getBoundingClientRect(), v = vb(svg), b = svg.hasAttribute("data-zoom") ? base(svg) : v;
+    var o = [];
+    if (l.length && r.width && b[2] / v[2] >= ez - 1e-6) {
+      var px = r.width / v[2], ech = r.width / b[2], pris = (places || []).slice(), autour = ronds || [], n = 0;
+      for (var i = 0; i < l.length && n < NOMS_MAX; i++) {
+        var el = l[i];
+        if (el.style.visibility === "hidden") { continue; }
+        var ax = Number(el.getAttribute("data-amas-x") || el.getAttribute("cx")), ay = Number(el.getAttribute("data-amas-y") || el.getAttribute("cy"));
+        if (!(ax >= v[0] && ax <= v[0] + v[2] && ay >= v[1] && ay <= v[1] + v[3])) { continue; }
+        var rr = el.hasAttribute("data-amas-r") ? Number(el.getAttribute("data-amas-r")) * ech : Number(el.getAttribute("r") || 3) * px;
+        var nom = el.getAttribute("data-etiq"), sx = r.left + (ax - v[0]) * px, sy = r.top + (ay - v[1]) * px;
+        var e = { left: sx + rr + 4, right: sx + rr + 6 + nom.length * NOM_PX * 0.64, top: sy - NOM_PX * 0.62, bottom: sy + NOM_PX * 0.62 };
+        if (e.right > r.right || e.top < r.top || e.bottom > r.bottom) { continue; }
+        if (pris.some(function (q) { return e.left < q.right && q.left < e.right && e.top < q.bottom && q.top < e.bottom; })) { continue; }
+        if (autour.some(function (c) {
+          var dx = Math.max(e.left - c.x, 0, c.x - e.right), dy = Math.max(e.top - c.y, 0, c.y - e.bottom);
+          return dx * dx + dy * dy < c.r * c.r;
+        })) { continue; }
+        pris.push(e); n++;
+        o.push('<text x="' + f1(ax + (rr + 5) / px) + '" y="' + f1(ay + NOM_PX * 0.35 / px) + '" font-size="' + f1(NOM_PX / px) + '" stroke-width="' + f1(3 / px) +
+          '" font-family="IBM Plex Sans" font-weight="600" stroke-linejoin="round" paint-order="stroke" style="fill:var(--ink);stroke:var(--p);pointer-events:none">' + esc(nom) + "</text>");
+      }
+    }
+    if (!o.length) { if (couche) { couche.remove(); } return; }
+    if (!couche) { svg.insertAdjacentHTML("beforeend", "<g data-etiq-couche></g>"); couche = svg.lastElementChild; } else if (couche !== svg.lastElementChild) { svg.appendChild(couche); }
+    var h = o.join("");
+    if (couche.vigieNoms !== h) { couche.innerHTML = h; couche.vigieNoms = h; }
   }
   function fermerListe() { document.querySelectorAll("[data-amas-liste]").forEach(function (x) { x.remove(); }); }
   function ouvrirAmas(svg, el) {
@@ -994,9 +1036,11 @@ var Vigie = (function () {
       var z = ZOOM[svg.getAttribute("data-zoom")];
       if (z) { appliquerZoom(svg, z); } else { svg.style.touchAction = "pan-x pan-y"; amas(svg); }
     });
+    // Cartes sans zoom qui portent des noms (carte des rovers d'un petit réseau).
+    document.querySelectorAll("svg[data-etiq-zoom]:not([data-zoom])").forEach(function (svg) { noms(svg, [], []); });
   });
 
   // Vigie.relire() : relecture périodique tout de suite ; Vigie.rafraichir() : relecture demandée (essais).
-  return { rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
+  return { rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, rendre: function () { rendre(); }, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
     fictif: fictif, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
 })();

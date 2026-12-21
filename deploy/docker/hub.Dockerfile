@@ -38,14 +38,16 @@ RUN rm -rf c/rtkc-hub/build \
 
 FROM debian:trixie-slim
 # liblapack3/libblas3 : pour lancer « vbsd --decide » (binaire déposé par le conteneur vbsd).
+# /var/lib/hub/fond-carte : cache du fond de carte OpenFreeMap de Vigie (MH_FOND_CARTE_DIR ; réglage éteint par défaut).
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata liblapack3 libblas3 \
       libevent-2.1-7t64 libevent-core-2.1-7t64 libevent-openssl-2.1-7t64 libevent-pthreads-2.1-7t64 \
       libssl3t64 libpq5 \
       libjansson4 libargon2-1 zlib1g \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home /nonexistent --shell /usr/sbin/nologin rtkc \
-    && mkdir -p /etc/rtkc/generated /etc/vbs /var/lib/hub/ginan \
-    && chown rtkc /etc/rtkc/generated /etc/vbs /var/lib/hub/ginan
+    && mkdir -p /etc/rtkc/generated /etc/vbs /var/lib/hub/ginan /var/lib/hub/fond-carte \
+    && chown rtkc /etc/rtkc/generated /etc/vbs /var/lib/hub/ginan /var/lib/hub/fond-carte \
+    && chmod 700 /var/lib/hub/fond-carte
 COPY --from=construction /out/ /usr/local/bin/
 # Données du hub (tant que le hub Rust existe, migrations et ancienne interface restent dans
 # crates/hub ; elles passent dans c/rtkc-hub à l'étape 4 de la sortie du Rust).

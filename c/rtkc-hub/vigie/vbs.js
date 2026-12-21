@@ -203,17 +203,19 @@
     la0 -= mla; la1 += mla; lo0 -= mlo; lo1 += mlo;
     if (lo1 - lo0 < 0.5) { var mx = (lo0 + lo1) / 2; lo0 = mx - 0.25; lo1 = mx + 0.25; }
     if (la1 - la0 < 0.5) { var my = (la0 + la1) / 2; la0 = my - 0.25; la1 = my + 0.25; }
-    var kx = Math.max(Math.cos(somme / tuiles.length * Math.PI / 180), 0.2);
-    var W = VR.tel() ? 600 : 1000, pad = 16, sc = (W - 2 * pad) / ((lo1 - lo0) * kx);
+    // Projection de Mercator (fond-carte.js), celle des fonds de carte en ligne : la carte peut se poser sur
+    // le fond OpenFreeMap (réglage allumé). R : unités du dessin par radian.
+    var M = VigieFond.mercator, rad = Math.PI / 180, cosm = Math.max(Math.cos(somme / tuiles.length * rad), 0.2);
+    var W = VR.tel() ? 600 : 1000, pad = 16, sc = (W - 2 * pad) / ((lo1 - lo0) * rad), hm = M(la1) - M(la0);
     // Carte haute si l'emprise l'est (jusqu'à 0,8 × la largeur, 1 × sur téléphone) : moins de marge vide.
-    var H = Math.round(Math.min(Math.max((la1 - la0) * sc + 2 * pad, 260), W * (VR.tel() ? 1 : 0.8)));
-    sc = Math.min(sc, (H - 2 * pad) / (la1 - la0));
-    var ox = (W - (lo1 - lo0) * kx * sc) / 2, oy = (H - (la1 - la0) * sc) / 2;
-    var P = { X: function (lon) { return ox + (lon - lo0) * kx * sc; }, Y: function (lat) { return oy + (la1 - lat) * sc; } };
-    var b = [lo0 - (ox / (kx * sc)), la0 - (oy / sc), lo1 + (ox / (kx * sc)), la1 + (oy / sc)];
+    var H = Math.round(Math.min(Math.max(hm * sc + 2 * pad, 260), W * (VR.tel() ? 1 : 0.8)));
+    sc = Math.min(sc, (H - 2 * pad) / hm);
+    var ox = (W - (lo1 - lo0) * rad * sc) / 2, oy = (H - hm * sc) / 2, m0 = M(la1) + oy / sc;
+    var P = { X: function (lon) { return ox + (lon - lo0) * rad * sc; }, Y: function (lat) { return oy + (M(la1) - M(lat)) * sc; } };
+    var b = [lo0 - ox / (rad * sc), VigieFond.mercatorInverse(M(la0) - oy / sc), lo1 + ox / (rad * sc), VigieFond.mercatorInverse(m0)];
     var dans = function (p) { return p.lat >= b[1] && p.lat <= b[3] && p.lon >= b[0] && p.lon <= b[2]; };
     // Rayon circonscrit d'une tuile : 15 km de côté pour le carré, hexagone de même surface (≈ 15/√2 km).
-    var r = Math.max(1.5, (carre ? 7.5 * Math.SQRT2 : 15 / Math.SQRT2) / 111.32 * sc);
+    var r = Math.max(1.5, (carre ? 7.5 * Math.SQRT2 : 15 / Math.SQRT2) / 6371 / cosm * sc);
     // Tuiles en vrai hexagone (ou carré) dès qu'elles font plus d'un point : le zoom les agrandit.
     var forme = function (cx, cy) {
       if (r < 1.2) { return '<circle cx="' + f1(cx) + '" cy="' + f1(cy) + '" r="' + f1(r) + '"'; }
@@ -225,11 +227,12 @@
     var fin = r < 1.2 ? "circle" : carre ? "rect" : "polygon";
     // data-zoom : zoom de la coquille (coquille.js : boutons, molette, pincement, glisser) par le seul
     // viewBox, sans redessiner les tuiles ; gardé d'un rendu à l'autre tant que le cadre (la clé) ne change pas.
-    var o = ['<div data-zoom-cadre data-vbs="cadre" style="position:relative">',
+    var reel = VigieFond.actif();
+    var o = ['<div data-zoom-cadre data-vbs="cadre" style="position:relative">' + VigieFond.place(),
       '<svg role="img" aria-label="' + VR.esc(t.couvAria) + '" data-zoom="vbs|' + [lo0, la1, sc, W, H].map(function (z) { return z.toFixed(4); }).join(",") +
-      '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block;cursor:pointer" data-vbs="carte">',
-      '<rect data-vbs="mer" width="' + W + '" height="' + H + '" rx="10" style="fill:color-mix(in srgb,var(--G) 9%,var(--p))"/>'];
-    (monde || []).forEach(function (f) {
+      '" data-geo="' + b[0].toFixed(6) + "," + m0.toFixed(9) + "," + sc.toFixed(6) + '" viewBox="0 0 ' + W + " " + H + '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block;cursor:pointer" data-vbs="carte">',
+      '<rect data-vbs="mer" width="' + W + '" height="' + H + '" rx="10" style="fill:' + (reel ? "none" : "color-mix(in srgb,var(--G) 9%,var(--p))") + '"/>'];
+    (reel ? [] : monde || []).forEach(function (f) {
       var g = f && f.geometry;
       if (!g) { return; }
       var fb = boite(g);

@@ -108,7 +108,11 @@ void mh_h_c_seul_etat_accord_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_etat_page(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_etat_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_etat_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_fond_carte(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_fond_carte_reglage_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_fond_carte_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_geo(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vendor_maplibre(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_host_outage(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_invitations_accepter(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_invitations_creer(mh_ctx *c) __attribute__((weak));
@@ -967,5 +971,11 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/bases/{mp}/survey-requests", mh_h_c_seul_bases_demandes_moyenne, 0, "c_seul::bases_demandes_moyenne"},
 	{"POST", "/api/v1/survey-requests/{id}/accept", mh_h_c_seul_demandes_moyenne_accepter, 0, "c_seul::demandes_moyenne_accepter"},
 	{"POST", "/api/v1/survey-requests/{id}/refuse", mh_h_c_seul_demandes_moyenne_refuser, 0, "c_seul::demandes_moyenne_refuser"},
+	/* Fond de carte OpenFreeMap des cartes de Vigie (src/routes_fond_carte.c, réglage « vigie:fond_carte »,
+	 * éteint par défaut) : le hub sert le style, les tuiles et les polices depuis son cache. */
+	{"GET", "/api/v1/fond-carte/settings", mh_h_c_seul_fond_carte_reglage_lire, 0, "c_seul::fond_carte_reglage_lire"},
+	{"PUT", "/api/v1/fond-carte/settings", mh_h_c_seul_fond_carte_reglage_regler, 0, "c_seul::fond_carte_reglage_regler"},
+	{"GET", "/carte-fond/{*name}", mh_h_c_seul_fond_carte, 0, "c_seul::fond_carte"},
+	{"GET", "/vendor/maplibre/{*name}", mh_h_c_seul_vendor_maplibre, 0, "c_seul::vendor_maplibre"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };

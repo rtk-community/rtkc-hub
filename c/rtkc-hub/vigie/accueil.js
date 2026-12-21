@@ -332,10 +332,11 @@
   // n'est essayé que pour les points de sa boîte (avant : tous les anneaux du cadre pour chaque point,
   // plus d'une seconde de calcul à chaque rendu d'une carte zoomée).
   var pointsZones = {};
-  function pointsZone(b, W, H) {
-    var cle = [b.w, b.e, b.s, b.n, W, H].join(",");
+  // Projection de Mercator (fond-carte.js) : points à pas constant sur la carte.
+  function pointsZone(P) {
+    var cle = P.geo + "," + P.H;
     if (pointsZones[cle] !== undefined) { return pointsZones[cle]; }
-    var o = [], pas = (b.e - b.w) / 110, anneaux = [];
+    var W = P.W, H = P.H, b = { w: P.b[0], s: P.b[1], e: P.b[2], n: P.b[3] }, o = [], pas = W / 110, anneaux = [];
     (geo.formes || []).forEach(function (f) {
       if (f.bb[2] < b.w || f.bb[0] > b.e || f.bb[3] < b.s || f.bb[1] > b.n) { return; }
       f.anneaux.forEach(function (a) {
@@ -343,12 +344,14 @@
         if (!(a.bb[2] < b.w || a.bb[0] > b.e || a.bb[3] < b.s || a.bb[1] > b.n)) { anneaux.push(a); }
       });
     });
-    for (var lat = b.n - pas / 2; lat > b.s; lat -= pas) {
-      for (var lon = b.w + pas / 2; lon < b.e; lon += pas) {
+    for (var y = pas / 2; y < H; y += pas) {
+      var lat = P.lat(y);
+      for (var x = pas / 2; x < W; x += pas) {
+        var lon = P.lon(x);
         for (var i = 0; i < anneaux.length; i++) {
           var a = anneaux[i];
           if (lon >= a.bb[0] && lon <= a.bb[2] && lat >= a.bb[1] && lat <= a.bb[3] && dedans(a, lon, lat)) {
-            o.push('<circle cx="' + fixe((lon - b.w) / (b.e - b.w) * W, 1) + '" cy="' + fixe((b.n - lat) / (b.n - b.s) * H, 1) + '" r="' + fixe(pas / (b.e - b.w) * W * 0.3, 2) + '"/>');
+            o.push('<circle cx="' + fixe(x, 1) + '" cy="' + fixe(y, 1) + '" r="' + fixe(pas * 0.3, 2) + '"/>');
             break;
           }
         }
@@ -614,15 +617,18 @@
   function carteZone(lg, bases, niveau, nom, tel) {
     var t = T[lg], b = cadre(bases);
     if (!b) { return vide(lg, "inconnu", t.vide.carteInconnu); }
-    var W = 1000, H = Math.round(W * (b.n - b.s) / (b.e - b.w)), k = tel ? 1.6 : 1;
-    var X = function (lon) { return (lon - b.w) / (b.e - b.w) * W; }, Y = function (lat) { return (b.n - lat) / (b.n - b.s) * H; };
-    var o = ['<svg role="img" aria-label="' + esc(t.carteZoomAria(nom)) + '" data-amas="' + k + '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block"><rect width="' + W + '" height="' + H + '" rx="10" style="fill:var(--p2)"/>'];
-    o.push('<g fill="var(--ink2)" opacity=".28">' + pointsZone(b, W, H) + "</g>");
+    // Projection de Mercator (fond-carte.js) : la carte peut se poser sur le fond OpenFreeMap (réglage
+    // allumé) ; hauteur entre 0,5 et 0,8 fois la largeur.
+    var P = VigieFond.projection([b.w, b.s, b.e, b.n], 1000, 0.5, 0.8), W = P.W, H = P.H, k = tel ? 1.6 : 1, reel = VigieFond.actif();
+    var X = P.X, Y = P.Y;
+    var o = ['<svg role="img" aria-label="' + esc(t.carteZoomAria(nom)) + '" data-amas="' + k + '"' + P.geo + (niveau === 3 ? ' data-etiq-zoom="' + VigieFond.zoomNoms(P).toFixed(2) + '"' : "") + ' viewBox="0 0 ' + W + " " + H +
+      '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block"><rect width="' + W + '" height="' + H + '" rx="10" style="fill:' + (reel ? "none" : "var(--p2)") + '"/>'];
+    if (!reel) { o.push('<g fill="var(--ink2)" opacity=".28">' + pointsZone(P) + "</g>"); }
     if (niveau === 3) {
       bases.forEach(function (x) {
         if (x.lat === null || x.lon === null || !presDuPays(x)) { return; }
         var cx = X(x.lon), cy = Y(x.lat), nom = esc(x.mp + (x.nom ? " · " + x.nom : "")), titre = "<title>" + nom + "</title>";
-        var at = ' class="mk" data-base="' + esc(x.mp) + '"' + amasDe(cx, cy, 6 * k, 1, x.live === false ? 1 : 0, nom) + ' style="cursor:pointer">' + titre;
+        var at = ' class="mk" data-base="' + esc(x.mp) + '" data-etiq="' + esc(x.mp) + '"' + amasDe(cx, cy, 6 * k, 1, x.live === false ? 1 : 0, nom) + ' style="cursor:pointer">' + titre;
         if (x.live === false) {
           o.push("<g" + at + '<rect x="' + fixe(cx - 5 * k, 1) + '" y="' + fixe(cy - 5 * k, 1) + '" width="' + fixe(10 * k, 1) + '" height="' + fixe(10 * k, 1) + '" class="he" stroke-width="1.5" style="fill:var(--err);stroke:var(--bg)"/></g>');
         } else if (x.etat === "validation") {
@@ -681,7 +687,7 @@
     var svg = niv === 0 ? carteMonde(lg, m, tel) : niv === 1 ? carteZone(lg, ch.basesC, 1, noms[1], tel) : carteZone(lg, ch.basesP, niv, noms[2], tel);
     // Molette, pincement, glisser et boutons de zoom (coquille.js) ; zoom gardé par niveau et zone.
     if (svg.indexOf("<svg") === 0) {
-      svg = '<div data-zoom-cadre style="position:relative">' + svg.replace("<svg ", '<svg data-zoom="accueil|' + niv + "|" + esc(noms[niv === 0 ? 0 : niv === 1 ? 1 : 2]) + "|" + (tel ? 1 : 0) + '" ') +
+      svg = '<div data-zoom-cadre style="position:relative">' + (niv === 0 ? "" : VigieFond.place()) + svg.replace("<svg ", '<svg data-zoom="accueil|' + niv + "|" + esc(noms[niv === 0 ? 0 : niv === 1 ? 1 : 2]) + "|" + (tel ? 1 : 0) + '" ') +
         Vigie.zoomBoutons(lg) + "</div>";
     }
     // Rovers connectés par zone (clients du caster sur les bases de chaque continent).

@@ -387,12 +387,12 @@
   }
   // Contours des pays projetés : gardés tant que le cadre et la zone ne changent pas (un filtre, un tri,
   // une base choisie ou une relecture ne les recalculent pas).
-  var FOND = { cle: null, pays: null, svg: "" };
-  function fond(d, c, W, H, kx, ky) {
-    var cle = [c.join(","), W, H, kx, ky, JSON.stringify(st.zone)].join("|");
-    if (FOND.cle === cle && FOND.pays === d.pays) { return FOND.svg; }
-    var lon0 = c[0], lat0 = c[3], o = [];
-    var X = function (lon) { return ((lon - lon0) * kx).toFixed(1); }, Y = function (lat) { return ((lat0 - lat) * ky).toFixed(1); };
+  var FOND = { cle: null, pays: null, svg: "", fins: 0 };
+  function fond(d, P) {
+    var c = P.b, cle = [P.geo, P.W, P.H, JSON.stringify(st.zone)].join("|");
+    if (FOND.cle === cle && FOND.pays === d.pays && FOND.fins === FINS.n) { return FOND.svg; }
+    var o = [];
+    var X = function (lon) { return P.X(lon).toFixed(1); }, Y = function (lat) { return P.Y(lat).toFixed(1); };
     Object.keys(d.pays).forEach(function (id) {
       var dans = paysEnZone(d, id);
       morceaux(d.pays[id]).forEach(function (m) {
@@ -402,22 +402,55 @@
         o.push('<path d="' + dd + '" vector-effect="non-scaling-stroke" stroke-opacity="' + (dans ? ".5" : ".25") + '" stroke-width="1.4" stroke-linejoin="round" style="fill:' + (dans ? "var(--p2)" : "color-mix(in srgb,var(--p2) 45%,var(--p))") + ';stroke:var(--ink2)"/>');
       });
     });
-    FOND.cle = cle; FOND.pays = d.pays; FOND.svg = o.join("");
+    // Régions du pays de la zone et départements français, en traits fins (fichiers du hub, /geo/).
+    fins(P).forEach(function (f) {
+      morceaux(f.f).forEach(function (m) {
+        var bb = m.bb;
+        if (bb[2] < c[0] || bb[0] > c[2] || bb[3] < c[1] || bb[1] > c[3]) { return; }
+        var dd = m.p.map(function (anneau) { return "M" + anneau.map(function (q) { return X(q[0]) + " " + Y(q[1]); }).join("L") + "Z"; }).join("");
+        o.push('<path d="' + dd + '" fill="none" vector-effect="non-scaling-stroke" stroke-opacity="' + (f.dep ? ".22" : ".38") + '" stroke-width="' + (f.dep ? "0.7" : "1") + '" stroke-linejoin="round"' + (f.dep ? ' stroke-dasharray="3 2"' : "") + ' style="stroke:var(--ink2);pointer-events:none"/>');
+      });
+    });
+    FOND.cle = cle; FOND.pays = d.pays; FOND.fins = FINS.n; FOND.svg = o.join("");
     return FOND.svg;
+  }
+  // Contours fins (sans contact extérieur) : régions (geo/pays/<ISO3>.json) du pays de la zone, et
+  // départements français (geo/fr/<région>.json) de la zone ; lus une fois par visite, la carte est
+  // redessinée quand ils arrivent.
+  var FINS = { n: 0, lus: {}, f: {} };
+  function lireFin(chemin) {
+    if (FINS.lus[chemin]) { return FINS.f[chemin] || null; }
+    FINS.lus[chemin] = true;
+    fetch("/geo/" + chemin, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (j && Array.isArray(j.features)) { FINS.f[chemin] = j.features; FINS.n++; rendre(); }
+    }, function () { return null; });
+    return null;
+  }
+  function fins(P) {
+    var o = [];
+    if (!st.zone || !st.zone.pays || !/^[A-Z]{3}$/.test(st.zone.pays)) { return o; }
+    var regs = lireFin("pays/" + st.zone.pays + ".json") || [];
+    regs.forEach(function (f) { o.push({ f: f, dep: false }); });
+    if (st.zone.pays === "FRA" && st.zone.region && /^[0-9]{2}$/.test(st.zone.region)) {
+      (lireFin("fr/" + st.zone.region + ".json") || []).forEach(function (g) { o.push({ f: g, dep: true }); });
+    }
+    return o;
   }
   function carte(d, bases, lg, t, cad) {
     var telephone = VB.tel(), W = telephone ? 600 : 1000, k = telephone ? 1.5 : 1;
-    var c = cad.c, lon0 = c[0], lat0 = c[3];
-    var kx = W / (c[2] - c[0]), ky = kx / Math.max(0.2, Math.cos((c[1] + c[3]) / 2 * Math.PI / 180));
-    var H = Math.round((c[3] - c[1]) * ky);
-    if (H > W * 1.6) { ky = ky * W * 1.6 / H; H = Math.round(W * 1.6); }
+    // Projection de Mercator (fond-carte.js), celle des fonds de carte en ligne : la carte peut se poser
+    // sur le fond OpenFreeMap. Une zone plus haute que 1,6 fois sa largeur est élargie en longitude.
+    var P = VigieFond.projection(cad.c, W, 0, 1.6), c = P.b, H = P.H, reel = VigieFond.actif();
+    var PX = function (b) { return P.X(b.lon); }, PY = function (b) { return P.Y(b.lat); };
     // data-zoom : molette, pincement, glisser et boutons (coquille.js, Vigie.zoom) ; la clé change avec
     // le cadre, et le zoom gardé d'un rendu à l'autre repart du cadre entier quand la zone change.
     var o = ['<svg role="img" aria-label="' + esc(t.carteAria(nomZone(d, lg), bases.length)) + '" data-zoom="bases|' + c.map(function (v) { return v.toFixed(3); }).join(",") + "|" + W +
-      '" data-amas="' + k + '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">',
+      '" data-amas="' + k + '"' + P.geo + ' data-etiq-zoom="' + VigieFond.zoomNoms(P).toFixed(2) + '" viewBox="0 0 ' + W + " " + H + '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block">',
       // Mer d'une teinte à part et terres de la zone plus claires que la carte : en sombre comme en clair,
       // le fond se voit même quand la zone (une région) remplit tout le cadre sans frontière visible.
-      '<rect width="' + W + '" height="' + H + '" rx="10" stroke-width="1" style="fill:color-mix(in srgb,var(--G) 9%,var(--p));stroke:var(--line)"/>', fond(d, c, W, H, kx, ky)];
+      // Sur le fond OpenFreeMap (réglage allumé), seul le cadre reste : la carte se voit dessous.
+      reel ? '<rect width="' + W + '" height="' + H + '" rx="10" stroke-width="1" style="fill:none;stroke:var(--line)"/>'
+        : '<rect width="' + W + '" height="' + H + '" rx="10" stroke-width="1" style="fill:color-mix(in srgb,var(--G) 9%,var(--p));stroke:var(--line)"/>' + fond(d, P)];
     var pts = bases.filter(function (b) { return b.lat !== null && b.lon !== null && cad.dedans(b); });
     // Taille des repères selon la densité : la place moyenne de chaque base sur la carte (demi-côté de 6 au
     // plus, 2,5 au moins) ; un pays plein de bases n'est plus un seul paquet de carrés.
@@ -432,7 +465,7 @@
       var vus = [], cases = {}, pas = CASE_PX * vue[2] / W;
       var seule = null; // la base choisie reste toujours seule
       pts.forEach(function (b) {
-        var x = (b.lon - lon0) * kx, y = (lat0 - b.lat) * ky;
+        var x = PX(b), y = PY(b);
         if (b.mp === st.choisie) { seule = b; return; }
         if (dans(x, y)) { vus.push(b); return; }
         var q = pas * 4, kc = "h" + Math.floor(x / q) + ":" + Math.floor(y / q);
@@ -440,7 +473,7 @@
       });
       if (vus.length > VUE_MAX) {
         vus.forEach(function (b) {
-          var x = (b.lon - lon0) * kx, y = (lat0 - b.lat) * ky, kc = Math.floor(x / pas) + ":" + Math.floor(y / pas);
+          var x = PX(b), y = PY(b), kc = Math.floor(x / pas) + ":" + Math.floor(y / pas);
           (cases[kc] = cases[kc] || []).push([b, x, y]);
         });
         vus = [];
@@ -458,11 +491,12 @@
       pts = seule ? vus.concat([seule]) : vus;
     }
     pts.forEach(function (b) {
-      var x = (b.lon - lon0) * kx, y = (lat0 - b.lat) * ky;
+      var x = PX(b), y = PY(b);
       // data-amas : regroupement de la coquille (repères proches réunis en une pastille, séparés au zoom) ;
-      // la base choisie reste toujours seule (data-amas-seul).
+      // la base choisie reste toujours seule (data-amas-seul). data-etiq : son nom, écrit par la coquille à
+      // partir du zoom voulu (data-etiq-zoom) et là où il ne chevauche rien (la base choisie a déjà le sien).
       var a = ' data-mp="' + esc(b.mp) + '" data-amas-x="' + x.toFixed(1) + '" data-amas-y="' + y.toFixed(1) + '" data-amas-r="' + (6 * lk).toFixed(1) + '" data-amas-mu="' + (b.etat === "muet" || b.etat === "quar" ? 1 : 0) +
-        '" data-amas-nom="' + esc(b.mp + (b.lieu && b.lieu !== b.mp ? " · " + b.lieu : "")) + '"' + (b.mp === st.choisie ? " data-amas-seul" : "") + ' tabindex="0" role="button" aria-label="' + esc(b.mp + " · " + t.etats[b.etat]) + '" style="cursor:pointer;';
+        '" data-amas-nom="' + esc(b.mp + (b.lieu && b.lieu !== b.mp ? " · " + b.lieu : "")) + '"' + (b.mp === st.choisie ? " data-amas-seul" : ' data-etiq="' + esc(b.mp) + '"') + ' tabindex="0" role="button" aria-label="' + esc(b.mp + " · " + t.etats[b.etat]) + '" style="cursor:pointer;';
       var mer = b.situation === "offshore" || b.situation === "mobile";
       var trait = mer ? "var(--B)" : "var(--bg)", ep = mer ? (2.4 * k * Math.max(e, 0.6)).toFixed(1) : null, tir = b.situation === "mobile" ? ' stroke-dasharray="3 2"' : "";
       var et = function (v) { return ep || Math.max(1, v * e).toFixed(1); };
@@ -485,7 +519,7 @@
         ";color:var(--ink);background:color-mix(in srgb,var(--p) 85%,transparent);padding:2px 7px;border-radius:6px;pointer-events:none;white-space:nowrap\">" + esc(choisie[2]) + "</span>";
     }
     o.push("</svg>");
-    return '<div data-zoom-cadre style="position:relative">' + o.join("") + etiquette + Vigie.zoomBoutons(lg) + "</div>";
+    return '<div data-zoom-cadre style="position:relative">' + VigieFond.place() + o.join("") + etiquette + Vigie.zoomBoutons(lg) + "</div>";
   }
   function legende(bases, t, hors, lg) {
     var n = {};
