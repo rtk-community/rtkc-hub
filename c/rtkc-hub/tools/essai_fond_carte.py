@@ -327,8 +327,9 @@ def jouer(binaire, base_url, racine):
     for f in sorted(vigie.iterdir()):
         if f.suffix not in ('.html', '.js', '.css'):
             continue
-        for m in re.finditer(r'(?:https?:)?//[a-z0-9.-]+\.[a-z]{2,}', f.read_text(errors='replace')):
-            if 'www.w3.org' in m.group(0) or 'www.opengis.net' in m.group(0):
+        for m in re.finditer(r'(?:https?:)?//([a-z0-9.-]+\.[a-z]{2,})', f.read_text(errors='replace')):
+            # Hôte comparé en entier : « www.w3.org.exemple.com » n'est pas un espace de noms XML.
+            if m.group(1) in ('www.w3.org', 'www.opengis.net'):
                 continue
             externes.append(f'{f.name}: {m.group(0)}')
     verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML)', '; '.join(externes[:8]))
