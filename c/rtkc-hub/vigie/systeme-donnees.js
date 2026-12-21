@@ -10,7 +10,8 @@
 // les mêmes éléments (rangées .reg, interrupteurs, champs .fd, barre d'enregistrement) :
 //   /api/v1/vbs/journal/settings, /stats/corrections-age/settings, /rover-messages/settings,
 //   /rovers/motion/settings, /rovers/agl/settings, /vbs/vigie/settings, /meteo/sinex-tro/settings,
-//   /meteo/epn/settings, /meteo/iono/settings, /altimetry/settings.
+//   /meteo/epn/settings, /meteo/iono/settings, /altimetry/settings, /fond-carte/settings (fond de carte
+//   OpenFreeMap des cartes de Vigie, par le cache du hub).
 // Une route absente (404) cache sa rangée : la page vit aussi avec un hub qui ne les a pas.
 /* global Vigie, Systeme */
 (function () {
@@ -41,6 +42,8 @@
       vbsjAide: function (p, m) { return p + " jours proposés, " + m + " au plus ; ce qui dépasse est effacé dans les 30 s."; },
       agec: "Âge des corrections vu par les rovers", agecX: function (h, j) { return "Médiane de chaque heure, par base et pour le VBS, d’après les GGA des rovers. " + h + " heure(s) gardée(s), " + j + " jours au plus ; couper efface cet historique."; },
       rmsg: "Retrait des messages aux rovers", rmsgX: function (j) { return "Garde chaque message envoyé aux rovers et les appareils qui l’ont reçu, pour pouvoir le retirer. Gardé " + j + " jours au plus ; couper efface tout."; },
+      carteT: "Cartes", carteD: "fond des cartes de Vigie", fond: "Fond de carte OpenFreeMap",
+      fondX: "Routes, villes et relief sous les cartes de Vigie. Allumé, le hub contactera tiles.openfreemap.org pour télécharger les morceaux de carte, puis les gardera en cache sur son disque (30 jours) ; le navigateur ne contacte que le hub. Données © contributeurs OpenStreetMap, carte OpenFreeMap et OpenMapTiles. Éteint, les cartes gardent leur fond dessiné par le hub, sans aucun contact extérieur.",
       rmv: "Deviner le type des rovers", rmvX: "Vitesse, cap, altitude, terre ou mer et type deviné des rovers en cours, calculés à la lecture ; rien n’est gardé.",
       agl: "Hauteur des rovers au-dessus du sol", aglX: function (t) { return "Altitude GGA moins le relief SRTM, à une dizaine de mètres près ; demande « Deviner le type des rovers ». " + t; },
       tuiles: function (n) { return n + " tuile(s) installée(s)."; }, sansTuiles: "Aucun dossier de tuiles sur la machine (MH_SRTM_DIR).", tuilesIll: "Dossier des tuiles illisible.",
@@ -98,6 +101,8 @@
       vbsjAide: function (p, m) { return p + " days suggested, " + m + " at most; anything older is erased within 30 s."; },
       agec: "Correction age seen by rovers", agecX: function (h, j) { return "Hourly median, per base and for the VBS, from rover GGA. " + h + " hour(s) kept, " + j + " days at most; turning off erases this history."; },
       rmsg: "Withdrawing rover messages", rmsgX: function (j) { return "Keeps each message sent to rovers and the devices that received it, so it can be withdrawn. Kept " + j + " days at most; turning off erases everything."; },
+      carteT: "Maps", carteD: "background of the Vigie maps", fond: "OpenFreeMap background map",
+      fondX: "Roads, towns and terrain under the Vigie maps. When on, the hub will contact tiles.openfreemap.org to download map pieces, then keep them in a cache on its disk (30 days); the browser only contacts the hub. Data © OpenStreetMap contributors, map by OpenFreeMap and OpenMapTiles. When off, the maps keep the background drawn by the hub, with no outside contact.",
       rmv: "Guess rover type", rmvX: "Speed, heading, altitude, land or sea and guessed type of current rovers, computed when read; nothing is kept.",
       agl: "Rover height above ground", aglX: function (t) { return "GGA altitude minus SRTM terrain, within about ten metres; needs “Guess rover type”. " + t; },
       tuiles: function (n) { return n + " tile(s) installed."; }, sansTuiles: "No tile folder on the machine (MH_SRTM_DIR).", tuilesIll: "Tile folder unreadable.",
@@ -210,6 +215,7 @@
     simple("rovers", "agec", "/api/v1/stats/corrections-age/settings", d.agec, x.agec, d.agec && x.agecX(d.agec.hours_kept, d.agec.retention_days), true);
     simple("rovers", "rmsg", "/api/v1/rover-messages/settings", d.rmsg, x.rmsg, d.rmsg && x.rmsgX(d.rmsg.retention_days), true);
     simple("rovers", "rmv", "/api/v1/rovers/motion/settings", d.rmv, x.rmv, x.rmvX + x.perso, false);
+    simple("carte", "fond", "/api/v1/fond-carte/settings", d.fond, x.fond, x.fondX, false);
     if (d.agl) {
       var t = d.agl.dir_configured ? (d.agl.tiles === null || d.agl.tiles === undefined ? x.tuilesIll : x.tuiles(d.agl.tiles)) : x.sansTuiles;
       simple("rovers", "agl", "/api/v1/rovers/agl/settings", d.agl, x.agl, Vigie.esc(x.aglX(t)) + " " + Vigie.esc(alti(d.agl.credit || "", lg)), false);
@@ -383,7 +389,7 @@
       // Réglages ajoutés (rovers, météo, altimétrie) et durées appliquées : partie ajoutée, après
       // les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2). La barre
       // « Enregistrer » enregistre aussi leurs interrupteurs.
-      S.ajouts(groupe("rovers", "c6", "personne", x.rovers, x.roversD) + groupe("meteo", "c6", "pouls", x.meteo, x.meteoD) + groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + mouvement + durees +
+      S.ajouts(groupe("rovers", "c6", "personne", x.rovers, x.roversD) + groupe("meteo", "c6", "pouls", x.meteo, x.meteoD) + groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + groupe("carte", "c12", "oeil", x.carteT, x.carteD) + mouvement + durees +
         groupe("demo", "c12", "oeil", x.demoT, x.demoD));
   }
 
@@ -392,11 +398,12 @@
     return api("/api/v1/me").then(function (me) {
       return Promise.all([E("/api/v1/bases-settings"), E("/api/v1/collectes"), E("/api/v1/conservation"), E("/api/v1/vbs/journal/settings"), E("/api/v1/stats/corrections-age/settings"),
         E("/api/v1/rover-messages/settings"), E("/api/v1/rovers/motion/settings"), E("/api/v1/rovers/agl/settings"), E("/api/v1/vbs/vigie/settings"), E("/api/v1/meteo/sinex-tro/settings"),
-        E("/api/v1/meteo/epn/settings"), E("/api/v1/meteo/iono/settings"), E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions"), E("/api/v1/demo/settings")]).then(function (r) {
+        E("/api/v1/meteo/epn/settings"), E("/api/v1/meteo/iono/settings"), E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions"), E("/api/v1/demo/settings"),
+        E("/api/v1/fond-carte/settings")]).then(function (r) {
         // Une erreur autre que 404 laisse la rangée de côté (rien d'inventé) ; elle est dite dans la barre.
         var ok = function (o) { return o && !o.erreur ? o : null; };
         return { me: me, basesSettings: ok(r[0]), collectes: ok(r[1]), conservation: ok(r[2]), vbsj: ok(r[3]), agec: ok(r[4]), rmsg: ok(r[5]), rmv: ok(r[6]), agl: ok(r[7]),
-          vbsv: ok(r[8]), tro: ok(r[9]), epn: ok(r[10]), iono: ok(r[11]), alti: ok(r[12]), posb: ok(r[13]), demo: ok(r[14]) };
+          vbsv: ok(r[8]), tro: ok(r[9]), epn: ok(r[10]), iono: ok(r[11]), alti: ok(r[12]), posb: ok(r[13]), demo: ok(r[14]), fond: ok(r[15]) };
       });
     });
   }

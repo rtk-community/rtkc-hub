@@ -407,6 +407,13 @@ void mh_h_c_seul_vendor_echarts(mh_ctx *c)
 	carte(c, MH_CARTE_ECHARTS);
 }
 
+/* GET /vendor/maplibre/{*name} : MapLibre GL JS, fond de carte OpenFreeMap des cartes de Vigie
+ * (fond_carte.h), hub C SEULEMENT. Même règle que vendor_echarts. */
+void mh_h_c_seul_vendor_maplibre(mh_ctx *c)
+{
+	carte(c, MH_CARTE_MAPLIBRE);
+}
+
 void mh_h_c_seul_geo(mh_ctx *c)
 {
 	carte(c, MH_CARTE_GEO);

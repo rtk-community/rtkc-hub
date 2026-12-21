@@ -25,7 +25,7 @@ typedef struct {
 	size_t n;
 } groupe;
 
-static groupe groupes[2];
+static groupe groupes[MH_CARTE_NGROUPES];
 static atomic_ulong generation;
 
 static const struct {
@@ -37,6 +37,16 @@ static const struct {
 	{"NOTICE", "text/plain; charset=utf-8"},
 	{"LICENSE-d3", "text/plain; charset=utf-8"},
 	{"LICENSE-zrender", "text/plain; charset=utf-8"},
+};
+
+static const struct {
+	const char *name;
+	const char *mime;
+} MAPLIBRE[] = {
+	{"maplibre-gl.mjs", "text/javascript; charset=utf-8"},
+	{"maplibre-gl-worker.mjs", "text/javascript; charset=utf-8"},
+	{"maplibre-gl.css", "text/css; charset=utf-8"},
+	{"LICENSE.txt", "text/plain; charset=utf-8"},
 };
 
 static bool exists(const char *path)
@@ -192,6 +202,22 @@ int mh_carte_load(const char *dir, char *err, size_t el)
 	} else {
 		mh_warn("carte VBS : %s absent, ECharts non servi (la page garde l'ancienne carte)", path);
 	}
+	w = snprintf(path, sizeof path, "%s/vendor/maplibre/maplibre-gl.mjs", dir);
+	if (w < 0 || (size_t)w >= sizeof path) {
+		snprintf(err, el, "chemin de fichier statique trop long");
+		mh_carte_free();
+		return -1;
+	}
+	if (exists(path)) {
+		for (size_t i = 0; i < sizeof MAPLIBRE / sizeof MAPLIBRE[0]; i++)
+			if (ajouter(&groupes[MH_CARTE_MAPLIBRE], dir, "vendor/maplibre/", MAPLIBRE[i].name, MAPLIBRE[i].mime,
+				    CARTE_FILE_MAX, err, el) != 0) {
+				mh_carte_free();
+				return -1;
+			}
+	} else {
+		mh_warn("fond de carte : %s absent, MapLibre non servi (les cartes de Vigie gardent leur fond)", path);
+	}
 	w = snprintf(path, sizeof path, "%s/geo/index.json", dir);
 	if (w < 0 || (size_t)w >= sizeof path) {
 		snprintf(err, el, "chemin de fichier statique trop long");
@@ -212,7 +238,7 @@ int mh_carte_load(const char *dir, char *err, size_t el)
 void mh_carte_free(void)
 {
 	atomic_fetch_add(&generation, 1);
-	for (size_t k = 0; k < 2; k++) {
+	for (size_t k = 0; k < MH_CARTE_NGROUPES; k++) {
 		for (size_t i = 0; i < groupes[k].n; i++) {
 			free(groupes[k].f[i].name);
 			free(groupes[k].f[i].data);
@@ -225,7 +251,7 @@ void mh_carte_free(void)
 
 const mh_carte_file *mh_carte_find(mh_carte_groupe g, const char *name, size_t n)
 {
-	if ((unsigned)g > MH_CARTE_GEO || !name)
+	if ((unsigned)g >= MH_CARTE_NGROUPES || !name)
 		return nullptr;
 	for (size_t i = 0; i < groupes[g].n; i++) {
 		const mh_carte_file *f = &groupes[g].f[i];
@@ -242,5 +268,5 @@ unsigned long mh_carte_generation(void)
 
 size_t mh_carte_count(mh_carte_groupe g)
 {
-	return (unsigned)g > MH_CARTE_GEO ? 0 : groupes[g].n;
+	return (unsigned)g >= MH_CARTE_NGROUPES ? 0 : groupes[g].n;
 }

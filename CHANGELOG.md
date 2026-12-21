@@ -50,6 +50,12 @@ seront prouvés.
 
 - Le hub réécrit en C23. Il existe déjà en partie dans `c/`, mais n'est pas encore installé à la
   place du hub Rust.
+- Hub C, cartes de Vigie (Bases, Accueil, Rovers, VBS) : le nom des bases s'écrit quand on zoome,
+  sans chevauchement ; la carte des bases dessine aussi les régions du pays et, pour une région
+  française, ses départements (fichiers déjà livrés, aucun contact extérieur). Nouveau réglage
+  « Fond de carte OpenFreeMap » (Système › Données, administrateur, **éteint par défaut**) : allumé,
+  un vrai fond de carte (routes, villes, relief) s'affiche sous les repères ; c'est le hub qui le
+  lit chez OpenFreeMap et le garde en cache 30 jours, le navigateur ne contacte que le hub.
 - Une rubrique « Adresses et sources » dans le back-office pour choisir où le hub cherche les
   mises à jour des Stations.
 - Les profils de réseau : un petit fichier, à importer, qui décrit comment se relier à un réseau

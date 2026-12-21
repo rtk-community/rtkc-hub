@@ -97,3 +97,12 @@ fichier = "crates/hub/static/index.html"
 motif = "const ECHARTS = \\{ version: '([0-9][0-9.]*)'"
 forme = "etiquette"
 role = "bibliothèque de la carte de couverture VBS du hub, embarquée dans crates/hub/static/vendor/echarts (rien n'est chargé depuis un CDN)"
+
+[[outil]]
+nom = "MapLibre GL JS"
+depot = "https://github.com/maplibre/maplibre-gl-js.git"
+suivi = "tag"
+fichier = "c/rtkc-hub/vigie/fond-carte.js"
+motif = 'var MAPLIBRE_VERSION = "([0-9][0-9.]*)";'
+forme = "etiquette"
+role = "fond de carte OpenFreeMap des cartes de Vigie (réglage éteint par défaut), embarqué dans crates/hub/static/vendor/maplibre (rien n'est chargé depuis un CDN)"

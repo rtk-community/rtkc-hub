@@ -17,7 +17,9 @@
 
 #include "compat.h"
 
-typedef enum { MH_CARTE_ECHARTS, MH_CARTE_GEO } mh_carte_groupe;
+/* MH_CARTE_MAPLIBRE : MapLibre GL JS (vendor/maplibre/), fond de carte OpenFreeMap des cartes de
+ * Vigie (fond_carte.h) ; liste fermée de ses quatre fichiers, comme ECharts. */
+typedef enum { MH_CARTE_ECHARTS, MH_CARTE_GEO, MH_CARTE_MAPLIBRE, MH_CARTE_NGROUPES } mh_carte_groupe;
 
 typedef struct {
 	char *name;       /* nom sous le groupe (« echarts.min.js », « pays/FRA.json ») */
