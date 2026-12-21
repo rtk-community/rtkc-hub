@@ -112,6 +112,8 @@ var Vigie = (function () {
     o = o || {};
     var init = { method: o.methode || "GET", credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } };
     if (o.corps !== undefined) { init.headers["content-type"] = "application/json"; init.body = JSON.stringify(o.corps); }
+    // En-têtes en plus (ex. Idempotency-Key de l'adoption PPP) ; jamais un identifiant.
+    Object.keys(o.entetes || {}).forEach(function (k) { init.headers[k] = String(o.entetes[k]); });
     if (!o.lecture && init.method !== "GET" && init.method !== "HEAD") { return ecriture(function () { return appeler(chemin, init); }); }
     return appeler(chemin, init);
   }
