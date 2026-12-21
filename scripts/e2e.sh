@@ -889,6 +889,11 @@ if python3 -c "import json; d=json.load(open('$W/ppp-sim0.json')); exit(0 if d['
     api /ppp/bases/SIM0 | json '(d["mean_n"] or 0) >= 40' | has True && break
     sleep 5
   done
+  # Hub C : minimum de solutions exigé par le serveur (60 par défaut, que min_n ne peut pas abaisser,
+  # docs/hub-c/adoption-ppp.md) ramené par l'administrateur au seuil de cet essai.
+  if [ "$E2E_HUB" = c ]; then
+    api /ppp/adoption/settings -X PUT -H 'content-type: application/json' -d '{"min_n": 20}' | json 'd["min_n"]' | has '^20$' || fail "réglage du minimum d'adoption PPP"
+  fi
   api "/ppp/bases/SIM0/adopt?min_n=20" -X POST | json 'd["adopted"]' | has True || fail "adoption de la référence PPP : $(api /ppp/bases/SIM0 | json 'd["mean_n"]') solutions moyennées"
   api /bases/SIM0 > "$W/sim0.json"
   python3 - "$W/sim0.json" "$W/world-truth.json" <<'EOF2' || fail "référence adoptée : $(cut -c1-300 "$W/sim0.json")"

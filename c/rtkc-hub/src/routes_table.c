@@ -58,6 +58,9 @@ void mh_h_branding_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ppp_adoption(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ppp_adoption_reglage_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ppp_adoption_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_altimetrie_lire(mh_ctx *c) __attribute__((weak));
@@ -773,6 +776,11 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/stats/retention", mh_h_c_seul_stats_conservation_regler, 0, "c_seul::stats_conservation_regler"},
 	/* Historique des envois des notifications d'alerte (« Prévenu par » de la page Vigie « Alertes ») et
 	 * sa durée gardée, 1 à 182 jours (90 par défaut) : src/routes_alertes_envois.c. */
+	/* Adoption PPP d'une position de référence : fiches et état de la diffusion, minimum de
+	 * solutions du serveur (src/routes_adoption.c, docs/hub-c/adoption-ppp.md). */
+	{"GET", "/api/v1/ppp/bases/{mp}/adoption", mh_h_c_seul_ppp_adoption, 0, "c_seul::ppp_adoption"},
+	{"GET", "/api/v1/ppp/adoption/settings", mh_h_c_seul_ppp_adoption_reglage_lire, 0, "c_seul::ppp_adoption_reglage_lire"},
+	{"PUT", "/api/v1/ppp/adoption/settings", mh_h_c_seul_ppp_adoption_reglage_regler, 0, "c_seul::ppp_adoption_reglage_regler"},
 	{"GET", "/api/v1/alert-deliveries", mh_h_c_seul_alertes_envois, 0, "c_seul::alertes_envois"},
 	{"GET", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_lire, 0, "c_seul::alertes_envois_reglage_lire"},
 	{"PUT", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_regler, 0, "c_seul::alertes_envois_reglage_regler"},

@@ -190,6 +190,8 @@ VBSJ_SRC = src/vbs_journal.c
 HUB_SRC += src/vbs_journal.c src/routes_vbs_journal.c
 # Interrupteur du VBS (propre au hub C ; réglage en base, VBS_ENABLE comme valeur de départ).
 HUB_SRC += src/routes_vbs_actif.c
+# Adoption PPP d'une position de référence (propre au hub C, migration 0182) : src/routes_adoption.c.
+HUB_SRC += src/routes_adoption.c
 # Mode démonstration (bases et rovers fictifs dans Vigie, allumé par défaut) : src/demo.h.
 DEMO_SRC = src/demo.c ../../c_port/src/gc_geo.c
 HUB_SRC += src/demo.c src/routes_demo.c src/routes_grand_reseau.c
@@ -327,12 +329,34 @@ POLLER_SRC = $(SRC) src/buf.c src/http.c src/garde.c src/config.c src/log.c src/
 POLLER_SRC += $(wildcard src/collecte_*.c)
 # Interrupteurs des contrôles automatiques des rovers (propre au hub C, migration 0159).
 POLLER_SRC += src/rover_controles.c
+# Contrôle de la diffusion des positions de référence adoptées (propre au hub C, migration 0182) :
+# lecture des relais par le client NTRIP (ntrip.c) et décodage des 1005 (libgnss) ; dans mh-poller
+# seulement (POLLER_SRC sert aussi à d'autres programmes).
+POLLER_SEUL_SRC = src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c
+# Partie pure (lecture de la 1005 d'un flux, tolérance) : essai sous ASan/UBSan et valgrind.
+.PHONY: adoption-unitaire adoption-valgrind
+$(B)/test-adoption-san: tests/test_adoption.c src/adoption_pur.c src/adoption_diffusion.h $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_adoption.c src/adoption_pur.c $(GNSS_LIB_SAN) -lm -o $@
+$(B)/test-adoption-vg: tests/test_adoption.c src/adoption_pur.c src/adoption_diffusion.h $(GNSS_LIB) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_adoption.c src/adoption_pur.c $(GNSS_LIB) -lm -o $@
+adoption-unitaire: $(B)/test-adoption-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-adoption-san
+adoption-valgrind: $(B)/test-adoption-vg
+	$(VG) $(B)/test-adoption-vg
+check: adoption-unitaire
+valgrind: adoption-valgrind
+# De bout en bout (critères gelés de docs/hub-c/adoption-ppp-criteres.md) : hub, tâches de fond,
+# relais et faux casters sur 127.0.0.1, base PostgreSQL jetable.
+.PHONY: essai-adoption-ppp
+essai-adoption-ppp: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-transform-san $(B)/faux-caster
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_adoption_ppp.py --c $(B)/mh-backoffice-san \
+		--poller $(B)/mh-poller-san --transform $(B)/mh-transform-san --faux-caster $(B)/faux-caster
 $(B)/gc_%.o: ../../c_port/src/gc_%.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) -c $< -o $@
-$(B)/mh-poller: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(POLLER_SRC)))
+$(B)/mh-poller: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(POLLER_SRC) $(POLLER_SEUL_SRC))) $(GNSS_LIB)
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ $(HUB_LIBS) -o $@
-$(B)/mh-poller-san: $(POLLER_SRC) $(HUB_HDR) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(POLLER_SRC) $(HUB_LIBS) -o $@
+$(B)/mh-poller-san: $(POLLER_SRC) $(POLLER_SEUL_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(POLLER_SRC) $(POLLER_SEUL_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -o $@
 
 # AC du hub et certificat 8443 (tls.c, tls.rs) : outil de comparaison avec l'oracle (oracle-tls).
 TLS_SRC = src/tls.c src/pem.c src/b64.c src/serde.c src/chrono.c src/reports.c src/text.c src/json.c src/http.c src/buf.c src/log.c
@@ -629,6 +653,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-position-auto-san $(PA_CAS_JSON)
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_premier_mdp.py --c $(B)/mh-backoffice-san
 	$(MAKE) essai-journaux-d4
+	$(MAKE) essai-adoption-ppp
 	$(MAKE) essai-conservation
 	$(MAKE) essai-conservation-paris
 	$(MAKE) essai-alertes-envois
@@ -1542,6 +1567,8 @@ ALL_C += src/routes_vigie.c tests/test_vigie_fichiers.c ../../c_port/vigie/embar
 ALL_C += tools/rovers_carte_gen.c tests/test_rovers_carte.c
 # Cache et compression des fichiers Vigie (vigie_entetes.c), pays et régions en mémoire (bases_lieux.c).
 ALL_C += src/vigie_entetes.c tests/test_vigie_entetes.c fuzz/fuzz_vigie_entetes.c
+# Contrôle de la diffusion des adoptions (mh-poller seulement) et son essai.
+ALL_C += src/adoption_diffusion.c src/adoption_pur.c tests/test_adoption.c
 NORMES_CC ?= gcc-14 clang-18
 normes: $(B)/gen/rovers_stats_carte.h
 	@set -e; for cc in $(NORMES_CC); do \

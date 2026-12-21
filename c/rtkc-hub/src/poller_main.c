@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "adoption_diffusion.h"
 #include "config.h"
 #include "db.h"
 #include "journal.h"
@@ -30,6 +31,8 @@
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv;
 static bool stop;
+/* Arrêt vu par les lectures de flux du contrôle des adoptions (attentes de 200 ms au plus). */
+static _Atomic bool arret_adoption;
 
 /* Attend l'échéance (horloge monotone, ms) ; faux si l'arrêt est demandé. */
 static bool wait_until(int64_t ms)
@@ -170,6 +173,23 @@ static void *loop_vbs(void *arg)
 	return nullptr;
 }
 
+/* Contrôle de la diffusion des positions de référence adoptées (propre au hub C,
+ * adoption_diffusion.h) : toutes les 5 s, fil à part (une lecture de relais dure jusqu'à 15 s). */
+static void *loop_adoption(void *arg)
+{
+	mh_poller *p = arg;
+	char agent[96];
+	snprintf(agent, sizeof agent, "NTRIP RtkcHub-internal/%s", MH_VERSION);
+	int64_t next = mono_ms();
+	do {
+		mh_adoption_controler(p->pool, p->cfg, agent, &arret_adoption);
+		next += 5000;
+		if (next < mono_ms())
+			next = mono_ms();
+	} while (wait_until(next));
+	return nullptr;
+}
+
 static void *loop_second(void *arg)
 {
 	mh_poller *p = arg;
@@ -226,7 +246,7 @@ int main(void)
 	mh_poller p;
 	mh_poller_init(&p, &cfg, pool);
 	mh_info("mh-poller : collecte des sessions (5 s), sourcetables et surveillance (60 s)");
-	pthread_t a, b, e, hh, nn, rr, vv;
+	pthread_t a, b, e, hh, nn, rr, vv, ad;
 	bool ta = pthread_create(&a, nullptr, loop_sessions, &p) == 0;
 	bool tb = pthread_create(&b, nullptr, loop_minute, &p) == 0;
 	bool te = pthread_create(&e, nullptr, loop_second, &p) == 0;
@@ -234,7 +254,8 @@ int main(void)
 	bool tn = pthread_create(&nn, nullptr, loop_notify, &p) == 0;
 	bool tr = pthread_create(&rr, nullptr, loop_rovers, &p) == 0;
 	bool tv = pthread_create(&vv, nullptr, loop_vbs, &p) == 0;
-	int rc = ta && tb && te && th && tn && tr && tv ? 0 : 1;
+	bool tad = pthread_create(&ad, nullptr, loop_adoption, &p) == 0;
+	int rc = ta && tb && te && th && tn && tr && tv && tad ? 0 : 1;
 	if (rc == 0) {
 		sigdelset(&set, SIGPIPE);
 		int sig;
@@ -243,6 +264,7 @@ int main(void)
 		mh_info("mh-poller : arrêt demandé (signal %d)", sig);
 	}
 	mh_vbs_abort();
+	arret_adoption = true;
 	pthread_mutex_lock(&mu);
 	stop = true;
 	pthread_cond_broadcast(&cv);
@@ -261,6 +283,8 @@ int main(void)
 		pthread_join(rr, nullptr);
 	if (tv)
 		pthread_join(vv, nullptr);
+	if (tad)
+		pthread_join(ad, nullptr);
 	mh_deliv_reset();
 	mh_journal_stop();
 	mh_poller_free(&p);
