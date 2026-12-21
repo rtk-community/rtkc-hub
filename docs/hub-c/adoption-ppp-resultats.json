@@ -1,0 +1,259 @@
+{
+ "role_super": "f",
+ "S0b": {
+  "min_n_1": 400,
+  "min_n_0": 400,
+  "min_n_200": 400,
+  "message": "pas assez de solutions fixées moyennées (minimum 60) pour BASE1"
+ },
+ "S0_reponse": {
+  "adopted": true,
+  "ecef": [
+   4627851.1,
+   119639.95,
+   4372993.08
+  ],
+  "n": 120,
+  "etat_texte": "enregistrée, diffusion en attente",
+  "rejeu": false,
+  "deja_en_vigueur": false,
+  "sourcetable": {
+   "ok": true
+  },
+  "etat": "diffusion_en_attente",
+  "statut": 200,
+  "ms": 70
+ },
+ "S7_1005_R1_apres_s": 5.7,
+ "S0_verifiee_apres_s": 3.0,
+ "S0_fiche": {
+  "ancienne": {
+   "ecef": [
+    4627851,
+    119640,
+    4372993
+   ],
+   "source": "declared"
+  },
+  "auteur": {
+   "id": 1,
+   "nom": "admin"
+  },
+  "controle_a": "2026-12-21T19:18:56.695262+00:00",
+  "detail": null,
+  "ecef": [
+   4627851.1,
+   119639.95,
+   4372993.08
+  ],
+  "enregistree_a": "2026-12-21T19:18:47.927402+00:00",
+  "epoque": "2026-12-21T19:18:45.074963+00:00",
+  "etat": "diffusee_verifiee",
+  "generation": 1,
+  "id": 1,
+  "min_n": 60,
+  "mountpoint": "BASE1",
+  "n": 120,
+  "point": "arp",
+  "relais": [
+   {
+    "cible": "BASE1_T",
+    "etat": "verifiee",
+    "lu": [
+     4627851.100000001,
+     119639.95,
+     4372993.08
+    ]
+   }
+  ],
+  "repere": "ETRF2000",
+  "request_id": "essai-s0",
+  "source": "ppp",
+  "sourcetable": null,
+  "verifiee_a": "2026-12-21T19:18:56.695262+00:00"
+ },
+ "S6": {
+  "statuts": [
+   200,
+   200,
+   200
+  ],
+  "ids": [
+   2,
+   2,
+   2
+  ],
+  "rejeu": [
+   false,
+   true,
+   true
+  ],
+  "historique": 1,
+  "generations": [
+   2,
+   3
+  ]
+ },
+ "S6_sans_cle": {
+  "statut": 200,
+  "deja_en_vigueur": true
+ },
+ "S1": {
+  "statut": 500,
+  "avant": {
+   "ref": [
+    4627851.0,
+    119640.0,
+    4372993.0
+   ],
+   "ref_source": "declared",
+   "historique_ppp": 0,
+   "adoptions": 2,
+   "generation": 4
+  },
+  "apres": {
+   "ref": [
+    4627851.0,
+    119640.0,
+    4372993.0
+   ],
+   "ref_source": "declared",
+   "historique_ppp": 0,
+   "adoptions": 2,
+   "generation": 4
+  }
+ },
+ "S1b": {
+  "statut": 500,
+  "apres": {
+   "ref": [
+    4627851.0,
+    119640.0,
+    4372993.0
+   ],
+   "ref_source": "declared",
+   "historique_ppp": 0,
+   "adoptions": 2,
+   "generation": 4
+  }
+ },
+ "S1c": {
+  "statut": 500,
+  "apres": {
+   "ref": [
+    4627851.0,
+    119640.0,
+    4372993.0
+   ],
+   "ref_source": "declared",
+   "historique_ppp": 0,
+   "adoptions": 2,
+   "generation": 4
+  }
+ },
+ "S2": {
+  "statut": 200,
+  "etat": "diffusion_en_attente",
+  "sourcetable": {
+   "erreur": "sourcetable.dat : Not a directory",
+   "ok": false
+  }
+ },
+ "S3_pendant_la_panne": {
+  "etat": "diffusion_en_attente",
+  "detail": "flux BASE1_T illisible : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+  "controle_a": "2026-12-21T19:19:21.544314+00:00",
+  "relais": [
+   {
+    "cause": "flux BASE1_T illisible : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+    "cible": "BASE1_T",
+    "etat": "illisible"
+   }
+  ]
+ },
+ "S3_verifiee_apres_relance_s": 5.0,
+ "S4a": {
+  "B": {
+   "statut": 409,
+   "ms": 2007,
+   "erreur": "une autre écriture de la référence de cette base est en cours : relisez puis réessayez"
+  },
+  "A": {
+   "statut": 200,
+   "ms": 5070,
+   "erreur": null
+  },
+  "apres": {
+   "ref": [
+    4627851.1,
+    119639.95,
+    4372993.08
+   ],
+   "ref_source": "ppp",
+   "historique_ppp": 1,
+   "adoptions": 5,
+   "generation": 9
+  }
+ },
+ "S4b": {
+  "B": {
+   "statut": 409,
+   "ms": 999,
+   "erreur": "la référence de cette base a changé (génération 11 en vigueur, 10 attendue) : relisez puis réessayez"
+  },
+  "A": {
+   "statut": 200,
+   "ms": 3051,
+   "erreur": null
+  },
+  "apres": {
+   "ref": [
+    4627851.1,
+    119639.95,
+    4372993.08
+   ],
+   "ref_source": "ppp",
+   "historique_ppp": 1,
+   "adoptions": 6,
+   "generation": 11
+  }
+ },
+ "S5a_apres_arret": {
+  "reponse": 0,
+  "etat": {
+   "ref": [
+    4627851.0,
+    119640.0,
+    4372993.0
+   ],
+   "ref_source": "declared",
+   "historique_ppp": 0,
+   "adoptions": 6,
+   "generation": 12
+  },
+  "fiches_cle": 0
+ },
+ "S5a_verifiee_apres_redemarrage_s": 5.1,
+ "S5b_apres_arret": {
+  "reponse": 0,
+  "etat": {
+   "ref": [
+    4627851.1,
+    119639.95,
+    4372993.08
+   ],
+   "ref_source": "ppp",
+   "historique_ppp": 1,
+   "adoptions": 8,
+   "generation": 15
+  },
+  "fiche": "8"
+ },
+ "S5b_verifiee_apres_redemarrage_s": 5.1,
+ "arret": {
+  "poller": 0,
+  "transform": 0,
+  "hub": 0
+ },
+ "echecs": []
+}

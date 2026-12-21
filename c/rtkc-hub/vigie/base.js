@@ -110,7 +110,7 @@
       ecefFaux: "Position ECEF invalide : saisissez X, Y et Z en mètres, à une distance du centre de la Terre comprise entre 6 300 et 6 400 km.",
       proprio: "Propriétaire et accès", proprioDroite: "", proprietaire: "Propriétaire", aucun: "Aucun", origine: "Origine", origines: { local: "Locale (la station se connecte au hub)", remote: "Distante (le hub lit un autre caster)" },
       hote: "Caster distant", vpn: "Adresse VPN", aucune: "aucune", lectureSeule: "Votre compte voit ces réglages sans pouvoir les changer.",
-      autres: "Autres données", autresDroite: "levé, troposphère, RINEX",
+      autres: "Autres données", autresDroite: "levé, adoption PPP, troposphère, RINEX",
       levT: "Levé absolu", levX: "PPP statique avec les produits IGS précis, calculé par le hub : la coordonnée reste dans ce hub.",
       levEtat: { recording: "enregistrement", waiting_products: "en attente des produits IGS", computing: "calcul", done: "calculé", failed: "échec", cancelled: "annulé" },
       levAucun: "Aucun levé.", levDuree: "Durée du levé", levLancer: "Lancer un levé absolu", levAnnuler: "Annuler le levé", levLance: function (h) { return "Levé absolu lancé (" + h + " h d’enregistrement)."; },
@@ -118,6 +118,12 @@
       levPoint: { l1_pc: "centre de phase L1", arp: "ARP (point de référence de l’antenne)", marker: "repère au sol" }, levAdopter: "Adopter",
       levAdopterQ: function (p) { return "Adopter le " + p + " comme position de référence de la base ? Elle sera diffusée en 1005 et servira au contrôle."; },
       levAdopte: "Position de référence adoptée.", levHisto: function (n) { return n + " levé" + (n > 1 ? "s" : "") + " au total"; },
+      adT: "Adoption de la moyenne PPP", adX: "La moyenne des solutions PPP fixées de la base devient sa position de référence. L’état dit si la nouvelle position a été relue sur le flux des relais, pas seulement enregistrée.",
+      adEtat: { diffusion_en_attente: "enregistrée, diffusion en attente (pas encore relue sur le flux)", diffusee_verifiee: "diffusée et vérifiée sur le flux des relais", aucun_relais: "enregistrée ; aucun relais ne diffuse cette référence, rien à relire", remplacee: "remplacée depuis par une autre position" },
+      adAucune: "Aucune adoption PPP.", adDerniere: "Dernière adoption", adN: function (id) { return "Adoption n° " + id; }, adSolutions: function (n, m) { return n + " solutions moyennées (minimum " + m + ")"; },
+      adControle: "Dernier contrôle", adVerifiee: "Vérifiée le", adCause: "Cause", adSourcetable: "Sourcetable non mise à jour", adPar: "Par", adMin: function (m) { return "Minimum exigé par le hub : " + m + " solutions."; },
+      adAdopter: "Adopter la moyenne PPP", adAdopterQ: function (mp) { return "Adopter la moyenne PPP comme position de référence de " + mp + " ? Elle sera diffusée en 1005."; },
+      adEnregistree: "Adoption enregistrée : diffusion en attente de vérification.", adDeja: "Cette moyenne est déjà la référence en vigueur : rien de changé.",
       troT: "Délais troposphériques (SINEX-TRO)", troOff: "Export éteint (réglage de l’administrateur : Système › Données).", troRien: "Aucune solution PPP ces 7 derniers jours.",
       troJour: "Jour (UTC)", troEpoques: "Époques", telecharger: "Télécharger", troSite: function (s) { return "Site " + s + " : retard zénithal total, un fichier par jour UTC."; },
       rnxT: "Données RINEX", rnxX: "Observations et navigation tirées de l’archive du flux de la base.", rnxDebut: "Début (UTC)", rnxHeures: "Durée (heures)", rnxPreparer: "Préparer",
@@ -231,7 +237,7 @@
       ecefFaux: "Invalid ECEF position: enter X, Y and Z in metres, at a distance from the Earth's centre between 6,300 and 6,400 km.",
       proprio: "Owner and access", proprioDroite: "", proprietaire: "Owner", aucun: "None", origine: "Origin", origines: { local: "Local (the station connects to the hub)", remote: "Remote (the hub reads another caster)" },
       hote: "Remote caster", vpn: "VPN address", aucune: "none", lectureSeule: "Your account sees these settings without being able to change them.",
-      autres: "Other data", autresDroite: "survey, troposphere, RINEX",
+      autres: "Other data", autresDroite: "survey, PPP adoption, troposphere, RINEX",
       levT: "Absolute survey", levX: "Static PPP with precise IGS products, computed by the hub: the coordinate stays in this hub.",
       levEtat: { recording: "recording", waiting_products: "waiting for IGS products", computing: "computing", done: "computed", failed: "failed", cancelled: "cancelled" },
       levAucun: "No survey.", levDuree: "Survey length", levLancer: "Start an absolute survey", levAnnuler: "Cancel the survey", levLance: function (h) { return "Absolute survey started (" + h + " h of recording)."; },
@@ -239,6 +245,12 @@
       levPoint: { l1_pc: "L1 phase centre", arp: "ARP (antenna reference point)", marker: "ground marker" }, levAdopter: "Adopt",
       levAdopterQ: function (p) { return "Adopt the " + p + " as the reference position of the base? It will be broadcast in 1005 and used for checks."; },
       levAdopte: "Reference position adopted.", levHisto: function (n) { return n + " survey" + (n > 1 ? "s" : "") + " in all"; },
+      adT: "Adoption of the PPP mean", adX: "The mean of the base's fixed PPP solutions becomes its reference position. The state says whether the new position was read back on the relay streams, not only saved.",
+      adEtat: { diffusion_en_attente: "saved, broadcast pending (not yet read back on the stream)", diffusee_verifiee: "broadcast and verified on the relay streams", aucun_relais: "saved; no relay broadcasts this reference, nothing to read back", remplacee: "since replaced by another position" },
+      adAucune: "No PPP adoption.", adDerniere: "Last adoption", adN: function (id) { return "Adoption no. " + id; }, adSolutions: function (n, m) { return n + " averaged solutions (minimum " + m + ")"; },
+      adControle: "Last check", adVerifiee: "Verified on", adCause: "Cause", adSourcetable: "Sourcetable not updated", adPar: "By", adMin: function (m) { return "Minimum required by the hub: " + m + " solutions."; },
+      adAdopter: "Adopt the PPP mean", adAdopterQ: function (mp) { return "Adopt the PPP mean as the reference position of " + mp + "? It will be broadcast in 1005."; },
+      adEnregistree: "Adoption saved: broadcast awaiting verification.", adDeja: "This mean is already the reference in force: nothing changed.",
       troT: "Tropospheric delays (SINEX-TRO)", troOff: "Export off (administrator setting: System › Data).", troRien: "No PPP solution in the last 7 days.",
       troJour: "Day (UTC)", troEpoques: "Epochs", telecharger: "Download", troSite: function (s) { return "Site " + s + ": zenith total delay, one file per UTC day."; },
       rnxT: "RINEX data", rnxX: "Observations and navigation taken from the archive of the base stream.", rnxDebut: "Start (UTC)", rnxHeures: "Length (hours)", rnxPreparer: "Prepare",
@@ -740,6 +752,7 @@
       }
       c += list.length ? VB.kv(t.historique, esc(t.levHisto(list.length))) : p(t.levAucun);
     }
+    c += carteAdoption(A, t, staff, l, sous, p);
     c += sous(t.troT);
     if (A && A.tro) {
       if (!A.tro.enabled) { c += p(t.troOff); }
@@ -765,13 +778,53 @@
       '</a><a href="ginan.html#ppp-bases" style="color:var(--ink)">' + t.voirPpp + "</a></p>";
     return VB.card("list", t.autres, t.autresDroite, c, "c12");
   }
+  // Adoption de la moyenne PPP (route propre au hub C) : état honnête de la dernière adoption,
+  // « enregistrée, diffusion en attente » tant que le hub n'a pas relu la nouvelle 1005 sur le flux
+  // de chaque relais (docs/hub-c/adoption-ppp.md).
+  function utc(iso) {
+    var d = iso ? new Date(iso) : null;
+    return d && !isNaN(d.getTime()) ? d.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—";
+  }
+  function carteAdoption(A, t, staff, l, sous, p) {
+    var c = sous(t.adT) + p(t.adX);
+    if (!A) { return c + p("…"); }
+    if (!A.adop) { return c + VB.msg("mut", t.illisible); }
+    var list = A.adop.adoptions || [], f = list[0];
+    if (!f) { c += p(t.adAucune); }
+    else {
+      var ok = f.etat === "diffusee_verifiee" || f.etat === "aucun_relais";
+      c += VB.kv(esc(t.adDerniere), esc(t.adN(f.id) + " · " + utc(f.enregistree_a))) +
+        VB.msg(ok ? "ok" : f.etat === "remplacee" ? "mut" : "warn", esc(t.adEtat[f.etat] || f.etat)) +
+        VB.kv("ECEF", esc((f.ecef || []).map(function (v) { return VB.nb(v, 3, l); }).join(" "))) +
+        VB.kv(esc(t.adSolutions(f.n, f.min_n)), esc(f.auteur ? t.adPar + " " + f.auteur.nom : ""));
+      if (f.etat === "diffusee_verifiee") { c += VB.kv(t.adVerifiee, esc(utc(f.verifiee_a))); }
+      else if (f.controle_a) { c += VB.kv(t.adControle, esc(utc(f.controle_a))); }
+      if (f.etat === "diffusion_en_attente" && f.detail) { c += VB.kv(t.adCause, esc(f.detail)); }
+      if (f.sourcetable) { c += VB.kv(t.adSourcetable, esc(f.sourcetable)); }
+    }
+    if (staff) {
+      c += p(esc(t.adMin(A.adop.min_n_serveur))) + '<div style="margin:6px 0 10px">' + VB.btn(t.adAdopter, "check", false, " data-ad-adopter") + "</div>";
+    }
+    return c;
+  }
   function lireAutres(d) {
-    var e = encodeURIComponent(d.mp), api = CTX.outils.api, A = { mp: d.mp, lev: null, tro: null, rnx: null };
+    var e = encodeURIComponent(d.mp), api = CTX.outils.api, A = { mp: d.mp, lev: null, tro: null, rnx: null, adop: null };
     var l = function (ch) { return api(ch).catch(function () { return null; }); };
     CTX.aut = A;
-    return Promise.all([l("/api/v1/bases/" + e + "/surveys"), l("/api/v1/bases/" + e + "/tropo")]).then(function (r) {
-      A.lev = r[0]; A.tro = r[1]; rendre();
+    return Promise.all([l("/api/v1/bases/" + e + "/surveys"), l("/api/v1/bases/" + e + "/tropo"), l("/api/v1/ppp/bases/" + e + "/adoption")]).then(function (r) {
+      A.lev = r[0]; A.tro = r[1]; A.adop = r[2]; rendre();
     });
+  }
+  // Clé d'idempotence tirée une fois par génération affichée : un double clic ou un nouvel essai après
+  // une coupure rejoue la même demande (même adoption) ; la génération attendue refuse (409) une
+  // adoption faite entre-temps par un autre.
+  function cleAdoption(A) {
+    if (!A.cle || A.cleGen !== A.adop.generation) {
+      A.cleGen = A.adop.generation;
+      A.cle = window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID()
+        : "vigie-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+    }
+    return A.cle;
   }
   function fichier(chemin, nom) {
     return fetch(chemin, { credentials: "same-origin", cache: "no-store" }).then(function (r) {
@@ -800,6 +853,14 @@
         var id = b.getAttribute("data-lev-annuler");
         if (!window.confirm(t.levAnnulerQ(id))) { return; }
         api("/api/v1/surveys/" + encodeURIComponent(id) + "/cancel", { methode: "POST" }).then(function () { VB.annonce("ok", t.levAnnule); lireAutres(d); }, refus);
+      });
+    }
+    if ((b = q("[data-ad-adopter]"))) {
+      b.addEventListener("click", function () {
+        var A = CTX.aut;
+        if (!A || !A.adop || A.mp !== d.mp || !window.confirm(t.adAdopterQ(d.mp))) { return; }
+        api("/api/v1/ppp/bases/" + e + "/adopt?expected_generation=" + encodeURIComponent(String(A.adop.generation)), { methode: "POST", entetes: { "Idempotency-Key": cleAdoption(A) } })
+          .then(function (r) { VB.annonce("ok", r && r.deja_en_vigueur ? t.adDeja : t.adEnregistree); A.cle = null; lireAutres(d); }, function (x) { refus(x); lireAutres(d); });
       });
     }
     main.querySelectorAll("[data-lev-adopter]").forEach(function (x) {

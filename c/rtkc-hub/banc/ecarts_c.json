@@ -11,6 +11,11 @@
     "ou": "starts_with(key, 'pages_publiques.cumul.') AND value ? 'annee' AND value ? 'mois' AND value ? 'volume_octets'",
     "raison": "cumuls mensuels de la page publique Bilan (« pages_publiques.cumul.AAAA-MM »), fonction propre au hub C (src/publiques_bilan.c), tenus par mh-poller même page éteinte ; le Rust n'a pas de pages publiques Vigie. Filtre étroit : seules les clés de ce préfixe dont la valeur a la forme d'un cumul (annee, mois, volume_octets) sont mises de côté. Déclaré d'abord dans regles.json par travail/vigie-publiques (16/12/2026) ; déplacé ici à la réunion du hub (regles.json entre dans la somme de la référence du Rust)",
     "commit": "affad21e4"
+   },
+   {
+    "ou": "key = 'ppp:adoption_min_n'",
+    "raison": "minimum de solutions PPP moyennées exigé par le serveur pour adopter une position (réglage propre au hub C, 60 par défaut, que le client ne peut pas abaisser) : posé à 1 dans la base du C par « sql_avant_c » pour que le banc compare ce que les deux hubs ont en commun ; le minimum lui-même est essayé par tools/essai_adoption_ppp.py (S0b)",
+    "commit": "b0c5650"
    }
   ],
   "alert_deliveries": {
@@ -27,6 +32,16 @@
    "ou": "code IN ('muette', 'deplacee') AND updated_by IS NULL",
    "raison": "lignes posées par sql_avant_c dans la base du C seulement (règle « muette » éteinte, règle « déplacée » allumée pour le banc) ; table propre au C, que le Rust ne lit ni n'écrit",
    "commit": "da2e61ab1"
+  },
+  "base_reference_adoptions": {
+   "ou": "true",
+   "raison": "fiches d'adoption de la référence d'une base (migration 0182, table du hub C seulement) : auteur, ancienne et nouvelle valeur, repère, point, époque, n, minimum appliqué, génération, état de la diffusion vérifiée sur le flux des relais ; le hub Rust ne l'écrit ni ne la lit",
+   "commit": "b0c5650"
+  },
+  "_sqlx_migrations": {
+   "ou": "version = 182 AND description = 'adoptions reference'",
+   "raison": "migration 0182 (table base_reference_adoptions des fiches d'adoption PPP, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+   "commit": "b0c5650"
   }
  },
  "champs": [
@@ -432,6 +447,25 @@
    ],
    "raison": "même écart que dans branding : sous-titre du hub vide par défaut côté C (DEFAULT_TAGLINE \"\", src/routes_core.c) ; le Rust rend « le serveur Ntrip de Centipède RTK » dans `default` et `tagline`. Tout le reste de la réponse est comparé tel quel",
    "decision": "recette de l'interface Vigie du 17/12/2026 (travail/vigie-hub-recette-corrections, CHANGELOG : « sous-titre du hub vide par défaut »)"
+  },
+  {
+   "scenarios": [
+    "moteur_ppp"
+   ],
+   "requetes": [
+    "adoption : min_n bornée à 1",
+    "adoption : LYON1"
+   ],
+   "rust": {
+    "statut": 200,
+    "contient": "\"adopted\": true"
+   },
+   "c": {
+    "statut": 200,
+    "contient": "\"etat\": \""
+   },
+   "raison": "adoption PPP réussie : le hub C rend en plus la fiche d'adoption (numéro, état « enregistrée, diffusion en attente » ou « aucun relais », génération, sourcetable), rejeu et déjà en vigueur ; la référence et l'historique sont écrits dans une seule transaction (comparés tels quels dans bases et base_positions)",
+   "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md"
   }
  ],
  "sql_avant_c": [
@@ -446,6 +480,12 @@
    "raison": "la règle « muette 30 min » des bases (PROPRE au hub C, éteinte par défaut depuis le 18/12/2026 ; la ligne est posée explicitement pour que le banc ne dépende pas du défaut) fait passer « dégradée » une base active silencieuse depuis 30 min, avec alertes, évènements et notifications que le Rust n'a pas ; elle est éteinte dans la base du C avant son démarrage pour que le banc compare ce que les deux hubs ont en commun (constaté à la réunion du 17/12/2026 : surveillance, surveillance_vbs, vbs_coupe, vbs_routes). La règle elle-même est essayée à part : tools/essai_bases_regles.py",
    "decision": "décision D7 du propriétaire du 16/12/2026 (« coder le manque », règles automatiques des bases, page Vigie Bases › Modération ; migration 0164, src/poller.c regle_muette_etat)",
    "commit": "da2e61ab1"
+  },
+  {
+   "sql": "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')",
+   "raison": "minimum du serveur pour l'adoption PPP (propre au hub C, 60 par défaut) ramené à 1 dans la base du C, pour que l'adoption « min_n bornée à 1 » du scénario moteur_ppp se compare au Rust, qui n'a pas ce minimum ; la ligne posée est déclarée dans « tables » (settings)",
+   "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md",
+   "commit": "b0c5650"
   }
  ]
 }

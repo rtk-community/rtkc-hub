@@ -21,6 +21,13 @@
  *
  * Réseau par libevent (src/ntrip.c), base par libpq (src/db.c). Un relais arrêté s'interrompt
  * dans les 200 ms (JoinHandle::abort du Rust).
+ *
+ * ÉCART VOULU avec le Rust (docs/hub-c/adoption-ppp.md) : le Rust lit la position de référence une
+ * fois, au lancement du relais, et ne prend une nouvelle référence (adoption PPP, saisie) qu'à la
+ * reconnexion de la source. Ici, un relais qui en a besoin relit la référence toutes les
+ * REF_RELECTURE_MS pendant qu'il tourne et applique la nouvelle sans couper ni la source ni la
+ * publication (même compteurs) ; si elle ne s'applique pas (transformation RTCM impossible),
+ * l'ancienne reste diffusée et l'échec est journalisé.
  */
 #include <errno.h>
 #include <inttypes.h>
@@ -183,8 +190,99 @@ static int endpoint_for(const char *mp, endpoint *e, char *err, size_t el)
 	return rc;
 }
 
+/* Position de référence de la base source (SQL_TRANSFORM_REFERENCE) ; une erreur de lecture vaut
+ * « pas de ligne » (.ok().flatten() du Rust). */
+typedef struct {
+	bool has_row, has_ref, frame_null;
+	double ref[3];
+	char frame[64];
+} reference;
+
+static void read_reference(const char *mp, reference *o)
+{
+	*o = (reference){.frame_null = true};
+	mh_db *db = mh_db_acquire(pool, 10000);
+	if (!db)
+		return;
+	const char *v[1] = {mp};
+	PGresult *r = mh_q(db, SQL_TRANSFORM_REFERENCE, 1, v, nullptr);
+	if (mh_db_ok(r) && PQntuples(r) > 0) {
+		o->has_row = true;
+		o->has_ref = !PQgetisnull(r, 0, 0) && !PQgetisnull(r, 0, 1) && !PQgetisnull(r, 0, 2);
+		for (int k = 0; k < 3 && o->has_ref; k++)
+			o->ref[k] = strtod(PQgetvalue(r, 0, k), nullptr);
+		if (!PQgetisnull(r, 0, 3)) {
+			snprintf(o->frame, sizeof o->frame, "%s", PQgetvalue(r, 0, 3));
+			o->frame_null = false;
+		}
+	}
+	PQclear(r);
+	mh_db_release(pool, db);
+}
+
+/* Transformer des règles pour cette référence : 0 ; -1 (init impossible) ; -2 et le message dans
+ * e (transformation RTCM impossible). */
+static int build_transformer(relay *rl, const mh_rules *rules, const reference *rf, mh_transformer *t, char *e,
+			     size_t el)
+{
+	if (mh_transformer_init(t, rules, rf->has_ref ? rf->ref : nullptr) != 0)
+		return -1;
+	if (rf->has_ref) {
+		gc_llh llh = gc_ecef_to_llh((gc_ecef){rf->ref[0], rf->ref[1], rf->ref[2]});
+		/* Repère des coordonnées déclarées de la base (NULL : repère du réseau). */
+		const char *fname = mh_ppp_frame_of(rf->has_row && !rf->frame_null ? rf->frame : nullptr);
+		ge_ref_frame frm = GE_FRAME_ETRF2000;
+		if (ge_ref_frame_parse(fname, strlen(fname), &frm) != GC_OK)
+			frm = GE_FRAME_ETRF2000;
+		mh_transfo_base b = {.frame = frm, .lat = llh.lat, .lon = llh.lon, .geoid = has_geoid ? &geoid : nullptr};
+		if (mh_transformer_with_transformation(t, &b, e, el) != 0) {
+			mh_transformer_free(t);
+			return -2;
+		}
+		double ecart;
+		if (mh_transformer_ecart(t, &ecart))
+			mh_info("relais %s : grille du 1023, écart crête à crête de −N %.3f m (%s)", rl->target, ecart,
+				ecart > 0.02 ? "à vérifier" : "ok");
+	}
+	return 0;
+}
+
+/* Relecture de la référence pendant que le relais tourne (écart voulu, voir l'en-tête). */
+enum { REF_RELECTURE_MS = 5000 };
+
+static void follow_reference(relay *rl, const mh_rules *rules, mh_transformer *t, reference *used)
+{
+	reference nw;
+	read_reference(rl->source, &nw);
+	if (!nw.has_ref)
+		return; /* référence retirée : la position en service reste (comme avant la relecture) */
+	bool same = used->has_ref && !memcmp(nw.ref, used->ref, sizeof nw.ref) && nw.frame_null == used->frame_null &&
+		    (nw.frame_null || !strcmp(nw.frame, used->frame));
+	if (same)
+		return;
+	mh_transformer t2;
+	char e[1024] = "";
+	int rc = build_transformer(rl, rules, &nw, &t2, e, sizeof e);
+	if (rc != 0) {
+		mh_warn("relais %s : nouvelle position de référence (%.4f, %.4f, %.4f) non appliquée : %s ; "
+			"l'ancienne reste diffusée",
+			rl->target, nw.ref[0], nw.ref[1], nw.ref[2], rc == -2 ? e : "mémoire");
+		*used = nw; /* pas de nouvel essai à chaque tour pour la même valeur */
+		return;
+	}
+	t2.passed = t->passed;
+	t2.dropped = t->dropped;
+	t2.rewritten = t->rewritten;
+	t2.transfo_sent = t->transfo_sent;
+	mh_transformer_free(t);
+	*t = t2;
+	*used = nw;
+	mh_info("relais %s : nouvelle position de référence appliquée sans coupure (%.4f, %.4f, %.4f)", rl->target,
+		nw.ref[0], nw.ref[1], nw.ref[2]);
+}
+
 /* run() : rend toujours une erreur (le Rust ne sort de sa boucle que sur erreur). */
-static void run(relay *rl, mh_transformer *t, char *err, size_t el)
+static void run(relay *rl, const mh_rules *rules, reference *used, mh_transformer *t, char *err, size_t el)
 {
 	endpoint se;
 	mh_ntrip *in = nullptr, *out = nullptr;
@@ -224,7 +322,13 @@ static void run(relay *rl, mh_transformer *t, char *err, size_t el)
 	}
 	int64_t last_status = now_unix_ms();
 	int64_t silent = cfg.silent_after_s < 10 ? 10 : cfg.silent_after_s;
+	bool follow = rules->from_reference || rules->has_ct;
+	int64_t next_ref = mono_ms() + REF_RELECTURE_MS;
 	for (;;) {
+		if (follow && mono_ms() >= next_ref) {
+			next_ref = mono_ms() + REF_RELECTURE_MS;
+			follow_reference(rl, rules, t, used);
+		}
 		size_t n = 0;
 		int r = mh_ntrip_read(in, buf, 16 * 1024, mono_ms() + silent * 1000, &n, err, el);
 		if (stopped(rl)) {
@@ -295,70 +399,37 @@ static void *relay_main(void *arg)
 	snprintf(key, sizeof key, "transform:%s", rl->target);
 	int64_t backoff = 2000;
 	while (!stopped(rl)) {
-		bool has_row = false, has_ref = false;
-		double ref[3] = {0};
-		char frame_txt[64] = "";
-		bool frame_null = true;
-		mh_db *db = mh_db_acquire(pool, 10000);
-		if (db) {
-			const char *v[1] = {rl->source};
-			PGresult *r = mh_q(db, SQL_TRANSFORM_REFERENCE, 1, v, nullptr);
-			/* .ok().flatten() : une erreur de lecture vaut « pas de ligne » */
-			if (mh_db_ok(r) && PQntuples(r) > 0) {
-				has_row = true;
-				has_ref = !PQgetisnull(r, 0, 0) && !PQgetisnull(r, 0, 1) && !PQgetisnull(r, 0, 2);
-				for (int k = 0; k < 3 && has_ref; k++)
-					ref[k] = strtod(PQgetvalue(r, 0, k), nullptr);
-				if (!PQgetisnull(r, 0, 3)) {
-					snprintf(frame_txt, sizeof frame_txt, "%s", PQgetvalue(r, 0, 3));
-					frame_null = false;
-				}
-			}
-			PQclear(r);
-			mh_db_release(pool, db);
-		}
+		reference rf;
+		read_reference(rl->source, &rf);
 		bool needs_reference = rules.from_reference || rules.has_ct;
-		if (needs_reference && !has_ref) {
+		if (needs_reference && !rf.has_ref) {
 			status(rl->id, "en attente : la base source n'a pas encore de position de référence");
 			if (!pause_ms(rl, 15000))
 				break;
 			continue;
 		}
 		mh_transformer t;
-		if (mh_transformer_init(&t, &rules, has_ref ? ref : nullptr) != 0) {
+		char e[1024];
+		int brc = build_transformer(rl, &rules, &rf, &t, e, sizeof e);
+		if (brc == -1) {
 			if (!pause_ms(rl, 15000))
 				break;
 			continue;
 		}
-		if (has_ref) {
-			gc_llh llh = gc_ecef_to_llh((gc_ecef){ref[0], ref[1], ref[2]});
-			/* Repère des coordonnées déclarées de la base (NULL : repère du réseau). */
-			const char *fname = mh_ppp_frame_of(has_row && !frame_null ? frame_txt : nullptr);
-			ge_ref_frame rf = GE_FRAME_ETRF2000;
-			if (ge_ref_frame_parse(fname, strlen(fname), &rf) != GC_OK)
-				rf = GE_FRAME_ETRF2000;
-			mh_transfo_base b = {.frame = rf, .lat = llh.lat, .lon = llh.lon, .geoid = has_geoid ? &geoid : nullptr};
-			char e[1024];
-			if (mh_transformer_with_transformation(&t, &b, e, sizeof e) != 0) {
-				statusf(rl->id, "transformation RTCM impossible : %s", e);
-				mh_transformer_free(&t);
-				if (!pause_ms(rl, 60000))
-					break;
-				continue;
-			}
-			double ecart;
-			if (mh_transformer_ecart(&t, &ecart))
-				mh_info("relais %s : grille du 1023, écart crête à crête de −N %.3f m (%s)", rl->target, ecart,
-					ecart > 0.02 ? "à vérifier" : "ok");
+		if (brc == -2) {
+			statusf(rl->id, "transformation RTCM impossible : %s", e);
+			if (!pause_ms(rl, 60000))
+				break;
+			continue;
 		}
 		char err[2048] = "";
-		run(rl, &t, err, sizeof err);
+		run(rl, &rules, &rf, &t, err, sizeof err);
 		mh_transformer_free(&t);
 		if (stopped(rl))
 			break;
 		mh_warn("relais %s : %s", rl->target, err);
 		statusf(rl->id, "erreur : %s", err);
-		db = mh_db_acquire(pool, 10000);
+		mh_db *db = mh_db_acquire(pool, 10000);
 		if (db) {
 			char msg[2200];
 			snprintf(msg, sizeof msg, "relais interrompu : %s", err);
