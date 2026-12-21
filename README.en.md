@@ -71,8 +71,8 @@ shows the back-office address and the `admin` password **only once**. Rented ser
 
 ## Contributing
 
-Issues are welcome (French or English); before proposing code, open an issue to discuss it. One
-topic per pull request, with a test for each fix or feature; C23 code must build without warnings with gcc-14 and clang-18. Never put
+Issues are welcome (French or English). Outside pull requests are not accepted yet: please
+report the problem or idea in an issue instead. Never put
 a password, key or token in an issue. No guaranteed support: the software is provided as is,
 without warranty.
 

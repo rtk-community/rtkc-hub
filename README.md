@@ -109,10 +109,8 @@ dépôt : il est téléchargé chez l'IGS. Citation recommandée par l'IGS :
 - **Questions et problèmes** : les issues du dépôt. Donnez la version (`git log -1`), ce que vous
   avez fait, ce que vous avez vu et ce que vous attendiez. Ne mettez jamais de mot de passe, de
   clé ou de jeton dans une issue.
-- **Propositions de code** : ouvrez d'abord une issue pour en parler. Une demande de fusion
-  (pull request) ne porte qu'un sujet, avec un essai pour chaque correction ou fonction. Le code C23 doit compiler sans avertissement avec gcc-14 et
-  clang-18 (`-std=c23 -Wall -Wextra -Wpedantic -Werror`) ; la CI du dépôt
-  ([`.github/workflows/`](.github/workflows/)) lance les mêmes contrôles.
+- **Propositions de code** : le projet n'accepte pas encore de demandes de fusion (pull requests)
+  extérieures. Signalez plutôt le problème ou l'idée dans une issue.
 - **Pas de support garanti.** Le logiciel est fourni tel quel, sans garantie, dans les termes de
   la licence. Un caster mal réglé peut envoyer de mauvaises corrections : vérifiez vos réglages
   avant la mise en service.
