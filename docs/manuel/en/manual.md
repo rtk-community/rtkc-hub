@@ -39,17 +39,18 @@ installation.
 <a id="overview"></a>
 ## 1. Overview
 
-RTKC Hub is the hub of the **Centipède** collaborative network of GNSS bases, built around a free
-NTRIP caster (see the [acknowledgements](#acknowledgements)). It brings together:
+RTKC Hub is for running a network of GNSS RTK bases on your own server, around an NTRIP caster
+written by the project (see the [acknowledgements](#acknowledgements)). It brings together:
 
-- the **caster** (a C fork of the original free caster): it receives the streams from the bases and serves
-  them to rovers, including the virtual base `NEAR` (the base closest to the position sent) and the
-  virtual station `VBS`;
+- the **caster** (written in C23 by the project, `caster/` folder of the repository): it receives
+  the streams from the bases and serves them to rovers. The virtual base `NEAR` (the base closest
+  to the position sent) and the virtual station `VBS` are still being built there;
 - the **back-office**: API, web interface, alerts, sessions, statistics, caster configuration.
-  The one installed by `deploy/install.sh` is still the **Rust** program. Its rewrite in C (the
-  "C hub") serves the same interface but is only under test for now. A few pages only work with
-  the C hub: the caster's virtual mountpoints and maintenance windows (with the Rust hub they say
-  "Disponible avec le hub C"), and the new VBS coverage map (the Rust hub keeps the old one);
+  The one installed by `deploy/install.sh` is the **C hub** (C23 programs of `c/rtkc-hub`, built by
+  `deploy/docker/hub.Dockerfile`). The former **Rust** program (`crates/hub`) is no longer
+  installed: it stays in the repository as the comparison reference during the migration. The
+  "Disponible avec le hub C" notes left in a few pages of this manual concern an older
+  installation still running the Rust hub;
 - the **quality control** service `gnss-qc`: latency, satellites, bands, messages, position, health
   score, sky and message sequence of every monitored base;
 - the **GNSS engine**: real-time PPP-AR of the bases, combination of SSR streams, RTK baseline
@@ -92,7 +93,7 @@ secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), buil
 
 | Service | Port | Role |
 | --- | --- | --- |
-| caster | 2101/tcp | NTRIP v1/v2, `NEAR`, `VBS` |
+| caster | 2101/tcp | NTRIP v1/v2; `NEAR` and `VBS` being built |
 | backoffice | 80/tcp, 8443/tcp | interface, API, `/health`, `/metrics`; HTTPS for the station API |
 | WireGuard | 51820/udp | tunnel from the bases to the caster (10.88.0.1) |
 | qc, transform, ppp, ssr, db, backup, host | — | internal services |
@@ -110,7 +111,7 @@ Database backup, code retrieval, rebuild, migrations, restart.
 ### Firewall
 
 Installed by the installer (hub and Station) unless `--sans-pare-feu`. **Everything incoming is
-refused except what the service needs; everything outgoing stays allowed** (crtk.net, updates, NTP,
+refused except what the service needs; everything outgoing stays allowed** (upstream casters, updates, NTP,
 DNS). The rules (nftables, one commented file: `/etc/rtkc/pare-feu.nft`; the old folder is still read while the new one does not exist) are generated from the
 real configuration (`.env`, `station.toml`) and regenerated when it changes.
 
@@ -1896,7 +1897,7 @@ recorded but nothing reads it.
   configuration, as an absolute path: the folder where the bench reads the `fenetres.jsonl` file,
   `/var/lib/rtkc/maintenance` on the hub machine (old folder accepted) (if the hub runs in a container, that folder
   must be mounted into it). Without this setting, the tab says the windows are off on this hub.
-  With the Rust hub, the tab only says "available with the C hub". In both cases it gives the
+  With the former Rust hub, the tab only says "available with the C hub". In both cases it gives the
   command below.
 - On the hub machine, the script writes the same file (folder can be changed with
   `RTKC_MAINTENANCE_DIR`, old name accepted):
@@ -1966,7 +1967,7 @@ to load, where data may be sent. This is the **Content Security Policy** (CSP). 
 to slip a script into a hub page, the browser would refuse it, because that script is not on the
 list.
 
-The Rust hub in service sets no policy: there the tab shows "Disponible avec le hub C".
+The former Rust hub sets no policy: there the tab shows "Disponible avec le hub C".
 
 **Where:** **System › Server** menu, **Sécurité** tab. All staff can see the tab; only an
 administrator can change the mode.
@@ -2014,7 +2015,7 @@ address, an account or a rover position. The ceiling can only be **lowered**. Th
 and the page security policy report have their own settings, with the same 182-day ceiling. Kept
 apart, for now: the Station sessions, which are not purged yet.
 
-The Rust hub currently in service keeps some of this data without limit: the tab shows
+The former Rust hub keeps some of this data without limit: the tab shows
 "Available with the C hub" there.
 
 **Where:** menu **System › Server**, tab **Retention**. All staff can see the tab; only an
@@ -2076,7 +2077,6 @@ The hub records who notified whom and when, not the text; this is purged with th
 
 RTKC Hub and RTKC Station build on free software projects, which we thank:
 
-- **Millipede caster**, the original free NTRIP caster from which the hub's caster derives;
 - **RTKBase**, whose ergonomics (a simple web interface, one settings page) inspire the Station, and
   whose settings the Station can take over;
 - **Ginan** (Geoscience Australia), for PPP and SSR products;
