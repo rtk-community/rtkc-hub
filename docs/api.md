@@ -92,6 +92,7 @@ Moteur GNSS ([moteur.md](moteur.md)) :
 | `GET /ppp/bases/{mp}` | viewer | dernier état : statut, position, écarts E/N/U à la référence, écarts-types, satellites, fixation, moyenne des solutions fixées, flux |
 | `GET /ppp/bases/{mp}/history?hours=` | viewer | historique des solutions |
 | `POST /ppp/bases/{mp}/adopt?min_n=` | operator | adopte la moyenne des solutions fixées comme référence (`ref_source = ppp`) |
+| `GET /ppp/bases/{mp}/adoption`, `GET`/`PUT /ppp/adoption/settings` | viewer, admin pour `PUT` | hub C seulement : fiches d'adoption (état de la diffusion vérifiée) et minimum de solutions du serveur ; l'adoption y accepte `expected_generation` et l'en-tête `Idempotency-Key` (`docs/hub-c/adoption-ppp.md`) |
 | `PATCH /bases/{mp}` `{"ppp_enabled": true}` | operator | active le suivi PPP d'une base |
 | `PATCH /bases/{mp}` `{"ginan_enabled": true}` | operator | donne la base à Ginan (mode réseau) ; `ginan_id` (4 caractères) est attribué au premier passage de `gnss-ssr` et ne change plus ; la base est écartée sans antenne réelle ni position de référence (raison dans `GET /ssr` → `ginan.skipped`) |
 | `PATCH /bases/{mp}` `{"reset_reference": true}` | operator | revient à la position déclarée par la station (dernière 1005 enregistrée, vide s'il n'y en a pas) |

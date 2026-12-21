@@ -56,6 +56,12 @@ seront prouvés.
   de casters. Ils seront éteints par défaut.
 - Côté caster : le secours automatique entre deux serveurs (aujourd'hui éteint, en attente de
   décisions) et quelques compléments au TLS.
+- Hub C : adoption de la moyenne PPP comme position de référence d'une base rendue fiable. Tout
+  est écrit d'un seul coup ou rien ; la réponse dit « enregistrée, diffusion en attente » et le hub
+  ne dit « diffusée et vérifiée » qu'après avoir relu la nouvelle position sur le flux des relais ;
+  demandes répétées et simultanées sans doublon ; minimum de solutions fixé par l'administrateur
+  (60 par défaut) ; le relais diffuse la nouvelle position sans coupure. Détails :
+  `docs/hub-c/adoption-ppp.md`.
 
 ### Limites connues
 
