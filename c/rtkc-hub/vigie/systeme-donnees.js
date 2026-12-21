@@ -33,6 +33,10 @@
       couperQ: "Couper ces réglages ?", couperTxt: function (l) { return "Couper efface ce qu’ils ont gardé : " + l + ". Rien ne peut être annulé."; }, couper: "Couper et enregistrer",
       illisible: "Le réglage enregistré est illisible : il reste coupé.",
       rovers: "Calculs sur les rovers", roversD: "positions des rovers, calculées à la lecture",
+      demoT: "Mode démonstration", demoD: "bases et rovers fictifs, jamais gardés ni envoyés", demo: "Montrer des bases et des rovers fictifs",
+      demoX: "Tant que le hub n’a aucune vraie base ni aucun caster public, Vigie montre une douzaine de bases et une vingtaine de rovers inventés, marqués « fictif », pour voir à quoi ressemble un vrai réseau. Ils ne vont jamais dans la sourcetable, le caster ni un export, et rien n’est écrit en base. Le mode s’éteint tout seul à la première vraie base.",
+      demoEtat: function (a, r) { return a ? " En ce moment : il montre les objets fictifs." : " En ce moment : il ne montre rien" + ({ vraie_base: " (une vraie base existe)", caster_public: " (un caster public est configuré)", environnement: " (coupé par la variable MH_MODE_DEMO)" }[r] || "") + "."; },
+      demoDefaut: "Allumé par défaut",
       vbsj: "Journal de vbsd", vbsjX: "Le journal de la station virtuelle (VBS) contient la position des rovers.", vbsjL: "Durée du journal (jours)",
       vbsjAide: function (p, m) { return p + " jours proposés, " + m + " au plus ; ce qui dépasse est effacé dans les 30 s."; },
       agec: "Âge des corrections vu par les rovers", agecX: function (h, j) { return "Médiane de chaque heure, par base et pour le VBS, d’après les GGA des rovers. " + h + " heure(s) gardée(s), " + j + " jours au plus ; couper efface cet historique."; },
@@ -86,6 +90,10 @@
       couperQ: "Turn these settings off?", couperTxt: function (l) { return "Turning off erases what they kept: " + l + ". This cannot be undone."; }, couper: "Turn off and save",
       illisible: "The saved setting is unreadable: it stays off.",
       rovers: "Rover calculations", roversD: "rover positions, computed when read",
+      demoT: "Demo mode", demoD: "made-up bases and rovers, never kept or sent", demo: "Show made-up bases and rovers",
+      demoX: "As long as the hub has no real base and no public caster, Vigie shows a dozen made-up bases and about twenty made-up rovers, marked “demo”, to show what a real network looks like. They never go into the sourcetable, the caster or an export, and nothing is written to the database. The mode turns itself off at the first real base.",
+      demoEtat: function (a, r) { return a ? " Right now: it shows the made-up objects." : " Right now: it shows nothing" + ({ vraie_base: " (a real base exists)", caster_public: " (a public caster is set up)", environnement: " (turned off by the MH_MODE_DEMO variable)" }[r] || "") + "."; },
+      demoDefaut: "On by default",
       vbsj: "vbsd log", vbsjX: "The log of the virtual station (VBS) holds the position of rovers.", vbsjL: "Log period (days)",
       vbsjAide: function (p, m) { return p + " days suggested, " + m + " at most; anything older is erased within 30 s."; },
       agec: "Correction age seen by rovers", agecX: function (h, j) { return "Hourly median, per base and for the VBS, from rover GGA. " + h + " hour(s) kept, " + j + " days at most; turning off erases this history."; },
@@ -194,6 +202,11 @@
         champs: [{ id: "sd-vbsj", libelle: x.vbsjL, hub: vj.days, aide: x.vbsjAide(vj.proposed_days, vj.max_days), entier: [1, vj.max_days] }],
         corps: function () { return { enabled: val("vbsj", vj.enabled), days: Number(S.brouillon("sd-vbsj", vj.days)) }; } });
     }
+    // Mode démonstration : allumé par défaut (seule exception de la page, décision du propriétaire du 21/12/2026).
+    if (d.demo) {
+      r.push({ groupe: "demo", route: "/api/v1/demo/settings", cle: "demo", titre: x.demo, texte: x.demoX + x.demoEtat(d.demo.active, d.demo.reason), hub: d.demo.enabled,
+        ill: false, etq: x.demoDefaut, corps: function () { return { enabled: val("demo", d.demo.enabled) }; } });
+    }
     simple("rovers", "agec", "/api/v1/stats/corrections-age/settings", d.agec, x.agec, d.agec && x.agecX(d.agec.hours_kept, d.agec.retention_days), true);
     simple("rovers", "rmsg", "/api/v1/rover-messages/settings", d.rmsg, x.rmsg, d.rmsg && x.rmsgX(d.rmsg.retention_days), true);
     simple("rovers", "rmv", "/api/v1/rovers/motion/settings", d.rmv, x.rmv, x.rmvX + x.perso, false);
@@ -288,7 +301,7 @@
   function rangee(o, x, ok) {
     return '<div class="reg">' + bascule(o, x, ok) + '<div style="flex:1 1 auto;min-width:0"><div class="rgt">' + o.titre + '</div><div class="rgx">' + o.texte +
       (o.ill ? " " + x.illisible : "") + "</div>" + (o.champs ? '<div class="fg" style="margin-top:12px;max-width:' + (o.champs.length > 1 ? "640px" : "320px") + '">' +
-      o.champs.map(function (c) { return champHtml(c, x, ok); }).join("") + "</div>" : "") + '</div><span class="etq" style="flex:none">' + x.parDefaut + "</span></div>";
+      o.champs.map(function (c) { return champHtml(c, x, ok); }).join("") + "</div>" : "") + '</div><span class="etq" style="flex:none">' + (o.etq || x.parDefaut) + "</span></div>";
   }
   function champDuree(d) {
     var c = d.conservation;
@@ -318,7 +331,8 @@
     var x = T[lg], esc = Vigie.esc, ok = admin(d);
     S.debut();
     var rs = reglages(d, x, lg);
-    var allumes = rs.filter(function (o) { return !!o.hub; }).length;
+    // Le mode démonstration ne garde rien : il ne compte pas parmi les données gardées.
+    var allumes = rs.filter(function (o) { return !!o.hub && o.groupe !== "demo"; }).length;
     var principal = rs.filter(function (o) { return o.groupe === "principal"; }).map(function (o) { return rangee(o, x, ok); }).join("");
     var c = d.conservation;
     if (c) {
@@ -369,7 +383,8 @@
       // Réglages ajoutés (rovers, météo, altimétrie) et durées appliquées : partie ajoutée, après
       // les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2). La barre
       // « Enregistrer » enregistre aussi leurs interrupteurs.
-      S.ajouts(groupe("rovers", "c6", "personne", x.rovers, x.roversD) + groupe("meteo", "c6", "pouls", x.meteo, x.meteoD) + groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + mouvement + durees);
+      S.ajouts(groupe("rovers", "c6", "personne", x.rovers, x.roversD) + groupe("meteo", "c6", "pouls", x.meteo, x.meteoD) + groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + mouvement + durees +
+        groupe("demo", "c12", "oeil", x.demoT, x.demoD));
   }
 
   function charger(api) {
@@ -377,11 +392,11 @@
     return api("/api/v1/me").then(function (me) {
       return Promise.all([E("/api/v1/bases-settings"), E("/api/v1/collectes"), E("/api/v1/conservation"), E("/api/v1/vbs/journal/settings"), E("/api/v1/stats/corrections-age/settings"),
         E("/api/v1/rover-messages/settings"), E("/api/v1/rovers/motion/settings"), E("/api/v1/rovers/agl/settings"), E("/api/v1/vbs/vigie/settings"), E("/api/v1/meteo/sinex-tro/settings"),
-        E("/api/v1/meteo/epn/settings"), E("/api/v1/meteo/iono/settings"), E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions")]).then(function (r) {
+        E("/api/v1/meteo/epn/settings"), E("/api/v1/meteo/iono/settings"), E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions"), E("/api/v1/demo/settings")]).then(function (r) {
         // Une erreur autre que 404 laisse la rangée de côté (rien d'inventé) ; elle est dite dans la barre.
         var ok = function (o) { return o && !o.erreur ? o : null; };
         return { me: me, basesSettings: ok(r[0]), collectes: ok(r[1]), conservation: ok(r[2]), vbsj: ok(r[3]), agec: ok(r[4]), rmsg: ok(r[5]), rmv: ok(r[6]), agl: ok(r[7]),
-          vbsv: ok(r[8]), tro: ok(r[9]), epn: ok(r[10]), iono: ok(r[11]), alti: ok(r[12]), posb: ok(r[13]) };
+          vbsv: ok(r[8]), tro: ok(r[9]), epn: ok(r[10]), iono: ok(r[11]), alti: ok(r[12]), posb: ok(r[13]), demo: ok(r[14]) };
       });
     });
   }

@@ -18,6 +18,7 @@
 #include "publiques_bilan.h"
 #include "publiques_recepteurs.h"
 #include "routes_publiques.h"
+#include "vbs.h"
 
 #include "mh_common.h"
 
@@ -234,7 +235,7 @@ static int donnees_etat(mh_db *db, const mh_config *cfg, mh_pub_donnees *d, mh_p
 	/* Inscription des bases et application Rover : servies par ce hub, qui vient de lire la base
 	 * pour écrire cette page. */
 	s[n++] = (mh_pub_service){.nom_fr = "Inscription des bases", .nom_en = "Base registration", .etat = MH_PUB_S_OK};
-	if (cfg->vbs_enabled && !service_vbs(db, &s[n++], lot))
+	if (mh_vbs_actif(db, cfg) && !service_vbs(db, &s[n++], lot))
 		return -1;
 	s[n++] = (mh_pub_service){.nom_fr = "Application Rover", .nom_en = "Rover app", .etat = MH_PUB_S_OK};
 	if (cfg->smtp_url != nullptr && cfg->smtp_url[0] != 0 && !service_courriels(db, &s[n++], lot))

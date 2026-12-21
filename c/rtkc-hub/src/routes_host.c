@@ -277,6 +277,23 @@ static char *json_text(const json_t *v)
 	return mh_buf_steal(&b, nullptr);
 }
 
+/* Propre au hub C (incident du 20/12/2026 : une demande annulée dans Vigie avait été exécutée par
+ * l'hôte, faute d'annulation transmise). Une demande d'action vaut 10 minutes : passé ce délai elle
+ * est retirée et l'hôte la refuse (not_after) ; il faut la redemander. Son état est renvoyé à
+ * chaque relevé (« demande ») à l'agent qui le sait lire (« demande_v »: 1 dans son relevé), pour
+ * qu'il retire le fichier de l'hôte dès l'annulation ; un autre relevé reçoit la réponse du Rust. */
+#define SQL_C_HOST_EXPIRE_COURT \
+	"UPDATE host_state SET request = NULL, request_sent_at = NULL WHERE id = 1 AND request IS NOT NULL" \
+	" AND (requested_at IS NULL OR requested_at < now() - interval '10 minutes')"
+#define SQL_C_HOST_DEMANDE \
+	"SELECT json_build_object('action', request," \
+	" 'id', to_char(requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')," \
+	" 'requested_at', to_char(requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')," \
+	" 'not_after', to_char((requested_at + interval '10 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')," \
+	" 'requested_by', requested_by)::text FROM host_state WHERE id = 1 AND request IS NOT NULL AND requested_at IS NOT NULL"
+#define SQL_C_HOST_CANCEL \
+	"UPDATE host_state h SET request = NULL, request_sent_at = NULL" \
+	" FROM (SELECT request AS ancienne FROM host_state WHERE id = 1 FOR UPDATE) o WHERE h.id = 1 RETURNING o.ancienne"
 static bool exec_ok(mh_ctx *c, PGresult *r)
 {
 	if (mh_db_ok(r)) {
@@ -347,7 +364,8 @@ void mh_h_host_report(mh_ctx *c)
 			goto fail;
 	}
 	if (!exec_ok(c, mh_q(db, SQL_HOST_REPORT_TOUCH, 0, nullptr, nullptr)) ||
-	    !exec_ok(c, mh_q(db, SQL_HOST_REPORT_EXPIRE, 0, nullptr, nullptr)))
+	    !exec_ok(c, mh_q(db, SQL_HOST_REPORT_EXPIRE, 0, nullptr, nullptr)) ||
+	    !exec_ok(c, mh_q(db, SQL_C_HOST_EXPIRE_COURT, 0, nullptr, nullptr)))
 		goto out;
 	mh_planif_livrer(c, db); /* propre au C : actions planifiées (routes_planif.c), désactivé par défaut */
 	PGresult *r = mh_q(db, SQL_HOST_REPORT_PENDING, 0, nullptr, nullptr);
@@ -359,8 +377,28 @@ void mh_h_host_report(mh_ctx *c)
 				  ? json_stringn(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0))
 				  : json_null();
 	PQclear(r);
+	json_t *demande = nullptr;
+	if (json_integer_value(at(b, "demande_v")) == 1) {
+		r = mh_q(db, SQL_C_HOST_DEMANDE, 0, nullptr, nullptr);
+		if (!mh_db_ok(r)) {
+			json_decref(pending);
+			exec_ok(c, r);
+			goto out;
+		}
+		demande = PQntuples(r) > 0 && !PQgetisnull(r, 0, 0)
+				  ? mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0))
+				  : json_null();
+		PQclear(r);
+		if (!demande)
+			demande = json_null();
+	}
 	check_alerts(db, b);
-	mh_resp_json(c, 200, json_pack("{s:b, s:o}", "ok", 1, "request", pending ? pending : json_null()));
+	json_t *rep = json_pack("{s:b, s:o}", "ok", 1, "request", pending ? pending : json_null());
+	if (rep && demande)
+		json_object_set_new(rep, "demande", demande);
+	else
+		json_decref(demande);
+	mh_resp_json(c, 200, rep);
 	goto out;
 fail:
 	if (c->resp.status == 0 || c->resp.status == 200)
@@ -522,7 +560,8 @@ void mh_h_host_request(mh_ctx *c)
 	static const unsigned t[2] = {MH_OID_TEXT, MH_OID_TEXT};
 	if (!exec_ok(c, mh_qt(db, SQL_HOST_REQUEST, 2, v, nullptr, t)))
 		goto done;
-	mh_warn("demande d'action serveur (%s)", f[0].s);
+	/* Auteur : numéro du compte au journal (jamais son nom) ; son nom reste dans requested_by. */
+	mh_warn("demande d'action serveur (%s) par le compte n°%" PRId64, f[0].s, u.id);
 	mh_resp_json(c, 200,
 		     json_pack("{s:b, s:s, s:s}", "ok", 1, "action", f[0].s, "note",
 			       "transmise à l'agent au prochain relevé (≤ 30 s), exécutée par l'hôte au prochain passage du minuteur (≤ 5 min)"));
@@ -542,8 +581,22 @@ void mh_h_host_cancel_request(mh_ctx *c)
 	mh_user u;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_require(c, &u, MH_ROLE_ADMIN) && exec_ok(c, mh_q(db, SQL_HOST_CANCEL, 0, nullptr, nullptr)))
-		mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));
+	if (mh_require(c, &u, MH_ROLE_ADMIN)) {
+		/* L'agent retire la demande du dossier de l'hôte à son prochain relevé (≤ 30 s). */
+		PGresult *r = mh_q(db, SQL_C_HOST_CANCEL, 0, nullptr, nullptr);
+		if (mh_db_ok(r)) {
+			bool avait = PQntuples(r) > 0 && !PQgetisnull(r, 0, 0);
+			char ancienne[32] = "";
+			if (avait)
+				snprintf(ancienne, sizeof ancienne, "%s", PQgetvalue(r, 0, 0));
+			PQclear(r);
+			if (avait)
+				mh_warn("demande d'action serveur (%s) annulée par le compte n°%" PRId64, ancienne, u.id);
+			mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));
+		} else {
+			exec_ok(c, r);
+		}
+	}
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);

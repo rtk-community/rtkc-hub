@@ -47,8 +47,54 @@ NODISCARD int mh_vbs_bases(mh_db *db, const mh_config *cfg, mh_vbs_views *out, c
 NODISCARD json_t *mh_vbs_views_json(const mh_vbs_views *v);
 
 /* vbs::sync : 1 si un fichier a été réécrit, 0 sinon (ou VBS coupé), -1 et le message de
- * l'erreur (texte de l'io::Error de Rust : « File exists (os error 17) »…). */
+ * l'erreur (texte de l'io::Error de Rust : « File exists (os error 17) »…).
+ * Propre au hub C : écrit aussi le marqueur « actif.conf » (« actif=1 » ou « actif=0 ») que lit le
+ * conteneur de vbsd pour démarrer ou arrêter vbsd ; VBS éteint, il n'est écrit que si le dossier
+ * existe (un hub sans VBS n'écrit rien ailleurs). Le marqueur ne compte pas dans le code rendu. */
 NODISCARD int mh_vbs_sync(mh_db *db, const mh_config *cfg, char *err, size_t el);
+
+/*
+ * Interrupteur du VBS (propre au hub C ; Réseau › VBS de Vigie, PUT /api/v1/vbs/settings).
+ * Réglage en base, table settings, clé MH_VBSA_CLE, valeur {"enabled": bool}. Sans réglage (ou
+ * réglage illisible), la valeur de départ est celle de VBS_ENABLE (cfg->vbs_enabled) : un hub où
+ * VBS_ENABLE=1 reste allumé, un hub neuf est éteint. Une fois réglé dans Vigie, la base prime.
+ */
+#define MH_VBSA_CLE "vbs:actif"
+/* Nom du marqueur écrit dans le dossier des fichiers de vbsd (VBS_CONFIG_DIR). */
+#define MH_VBSA_MARQUEUR "actif.conf"
+/* Délai du cache : un changement est vu par chaque programme (back-office, mh-poller, mh-qc) au
+ * plus tard après ce délai, sans redémarrage. */
+#define MH_VBSA_CACHE_MS 10000
+/* Lit le réglage enregistré : 1 et *enabled ; 0 sans réglage ; -3 réglage illisible ; -2 base en
+ * échec. */
+NODISCARD int mh_vbs_reglage_lire(mh_db *db, bool *enabled);
+/* Lecture d'une valeur jsonb {"enabled": bool} (fonction pure) : vrai si elle est lisible. */
+NODISCARD bool mh_vbs_reglage_texte(const char *s, size_t n, bool *enabled);
+/* VBS allumé, pour ce programme : réglage en base relu au plus toutes les MH_VBSA_CACHE_MS ms
+ * (db peut être nullptr : dernière valeur lue, ou VBS_ENABLE si rien n'a encore été lu). */
+NODISCARD bool mh_vbs_actif(mh_db *db, const mh_config *cfg);
+/* Même chose, avec une connexion empruntée au réservoir seulement si le cache est périmé. */
+NODISCARD bool mh_vbs_actif_pool(struct mh_db_pool *pool, const mh_config *cfg);
+/* Oublie la valeur gardée (après un changement du réglage dans ce programme). */
+void mh_vbs_actif_oublier(void);
+
+/*
+ * Bloc « vbs: » du caster (propre au hub C). deploy/caster/entrypoint.sh termine le caster.yaml
+ * effectif (dossier CASTER_CONFIG_DIR) par ces deux balises ; le hub écrit entre elles le bloc
+ * (fragment deploy/caster/caster-vbs.yaml) quand le VBS est allumé, et rien quand il est éteint,
+ * puis recharge le caster (castercfg.c). Ainsi, VBS éteint, le caster n'essaie jamais vbsd.
+ */
+#define MH_VBS_BLOC_DEBUT "# début : bloc VBS géré par le hub"
+#define MH_VBS_BLOC_FIN "# fin : bloc VBS géré par le hub"
+/* Chemin du fragment, lu par le back-office (variable CASTER_VBS_YAML, essais seulement). */
+#define MH_VBS_BLOC_FRAGMENT "/etc/rtkc/caster-vbs.yaml"
+/* Fonction pure : réécrit dans `out` le caster.yaml `yaml` avec, entre les balises, le fragment
+ * `frag` (nullptr : bloc vide), sa ligne « vbs_mountpoint: » portant `mountpoint` (comme le sed de
+ * l'entrypoint). 0 : `out` rempli ; 1 : balises absentes, en double ou dans le désordre (rien
+ * n'est rempli : le fichier reste tel quel) ; -1 : fragment ou point de montage refusé (balise
+ * dans le fragment, point de montage hors [A-Za-z0-9_.-], 1 à 100 caractères), ou mémoire. */
+NODISCARD int mh_vbs_bloc_caster(const char *yaml, size_t n, const char *frag, size_t fn, const char *mountpoint,
+				 mh_buf *out);
 
 /* vbs::import_coordinates : 0 et (appliquées, inconnues, refusées) ; -1 et le message (celui
  * d'anyhow, rendu en 400 par la route). `unknown` et `refused` : tableaux JSON de textes. */

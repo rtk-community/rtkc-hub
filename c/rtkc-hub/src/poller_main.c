@@ -142,18 +142,26 @@ static void *loop_rovers(void *arg)
 	return nullptr;
 }
 
-/* vbs::spawn_coverage : toutes les 30 s (premier tour tout de suite), seulement si VBS_ENABLE=1 ;
- * couverture recalculée quand les fichiers de vbsd changent (à la date près), sur demande
- * (drapeau vbs_refresh) et au plus tard toutes les 6 h, si VBSD_BIN est présent. */
+/* vbs::spawn_coverage : toutes les 30 s (premier tour tout de suite), seulement si le VBS est
+ * allumé ; couverture recalculée quand les fichiers de vbsd changent (à la date près), sur demande
+ * (drapeau vbs_refresh) et au plus tard toutes les 6 h, si VBSD_BIN est présent.
+ * Propre au hub C : l'interrupteur de Vigie est relu à chaque tour (cache de 10 s), la boucle tourne
+ * donc toujours ; éteint, elle ne fait rien ; rallumé, la couverture repart de zéro (premier tour). */
 static void *loop_vbs(void *arg)
 {
 	mh_poller *p = arg;
-	if (!p->cfg->vbs_enabled)
-		return nullptr;
 	mh_vbs_loop l = {0};
+	bool avant = false;
 	int64_t next = mono_ms();
 	do {
-		mh_vbs_coverage_tick(&l, p->pool, p->cfg, mono_ms());
+		bool actif = mh_vbs_actif_pool(p->pool, p->cfg);
+		if (actif && !avant) {
+			mh_vbs_loop_free(&l);
+			l = (mh_vbs_loop){0};
+		}
+		avant = actif;
+		if (actif)
+			(void)mh_vbs_coverage_tick(&l, p->pool, p->cfg, mono_ms());
 		next += 30000;
 		/* tokio::time::interval (MissedTickBehavior::Burst) : un tour plus long que 30 s
 		 * rattrape les tours manqués sans attendre */

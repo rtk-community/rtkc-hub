@@ -55,6 +55,9 @@ static void alerte_demarrage(void *ctx, const char *cle, const char *message)
 	mh_securite_alerte_cfg(dc->cfg, dc->db, cle, "critical", message);
 }
 
+/* Mode démonstration (src/routes_demo.c) : taille du jeu fictif, lue au démarrage. */
+void mh_demo_demarrer(void) __attribute__((weak));
+
 int main(int argc, char **argv)
 {
 	bool check_only = argc > 1 && !strcmp(argv[1], "--verifier-config");
@@ -128,6 +131,9 @@ int main(int argc, char **argv)
 			app.cfg.retention_days, MH_CONSERVATION_MAX_JOURS, MH_CONSERVATION_MAX_JOURS);
 	/* Passerelle WebSocket des rovers : table des noms pour mh-poller (vide au démarrage). */
 	mh_gw_init(&app.cfg);
+	/* Mode démonstration : taille du jeu fictif (banc de charge, MH_MODE_DEMO_TAILLE). */
+	if (mh_demo_demarrer)
+		mh_demo_demarrer();
 	/* Première génération des fichiers du caster (castercfg::sync) ; le caster peut démarrer
 	 * après nous. Rechargement en attente au démarrage (RELOAD_PENDING = true du Rust). */
 	if (mh_caster_mark_pending(&app.cfg) != 0)

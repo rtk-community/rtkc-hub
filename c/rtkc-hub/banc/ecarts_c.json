@@ -18,6 +18,11 @@
    "raison": "historique des envois d'alerte (« Prévenu par » de la page Alertes), table du hub C seulement : migration 0154, le hub Rust ne l'écrit ni ne la lit (décision du propriétaire du 16/12/2026)",
    "commit": "936312784"
   },
+  "gga_cases": {
+   "ou": "true",
+   "raison": "cases de 0,1° des positions GGA par session (carte de densité de rovers/stats, docs/hub-c/densite-rapide.md), table de la migration 0181, tenue par des déclencheurs sur gga_points ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas la table",
+   "commit": "cefffffdd"
+  },
   "base_rules": {
    "ou": "code IN ('muette', 'deplacee') AND updated_by IS NULL",
    "raison": "lignes posées par sql_avant_c dans la base du C seulement (règle « muette » éteinte, règle « déplacée » allumée pour le banc) ; table propre au C, que le Rust ne lit ni n'écrit",

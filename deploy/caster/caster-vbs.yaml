@@ -1,4 +1,5 @@
-# Bloc « vbs: » ajouté à caster.yaml par l'entrypoint quand VBS_ENABLE=1 (section « vbs » du contrat
+# Bloc « vbs: » ajouté à caster.yaml par l'entrypoint quand VBS_ENABLE=1, puis écrit ou retiré par
+# le back-office quand on allume ou éteint le VBS dans Vigie (Réseau › VBS) (section « vbs » du contrat
 # du caster, caster/docs/contrats/caster-yaml.md ; l'ancien caster lit le même bloc).
 # Un rover sur le mountpoint VBS dont la base la plus proche est entre vbs_min_km et vbs_max_km
 # est aiguillé vers vbsd (service « vbsd » de docker-compose), qui répond 404 là où ses règles

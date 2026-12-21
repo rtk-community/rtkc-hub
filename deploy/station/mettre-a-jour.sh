@@ -50,6 +50,15 @@ LAUNCHER=/usr/local/libexec/rtkc/station-launcher.sh
 UNIT=/etc/systemd/system/rtkc-station.service
 
 command -v systemctl >/dev/null || die "systemd requis"
+# Copie publiée (rtkc-station) sur une Station d'avant le renommage (unités, compte et dossiers à
+# l'ancien préfixe, nom protégé de la marque, tools/marque/proteges.tsv) : la mise à jour ne la
+# reprend pas ; install.sh le fait (configuration, données et compte gardés, ancienne Station
+# remise en cas d'échec). Rien n'a changé à ce point.
+RTKC_ANCIEN_PREFIXE=millipede
+A_UNIT="/etc/systemd/system/$RTKC_ANCIEN_PREFIXE-station.service"
+if [ "$A_UNIT" != "$UNIT" ] && [ -f "$A_UNIT" ] && [ ! -L "$A_UNIT" ]; then
+  die "Station d'avant le renommage ($(basename "$A_UNIT")) : elle se reprend avec install.sh, depuis ce dossier : sudo bash install.sh --binary ./rtkc-station"
+fi
 systemctl cat rtkc-station >/dev/null 2>&1 \
   || die "aucune Station de RTK Community installée ici : nouvelle installation avec sudo bash install.sh"
 

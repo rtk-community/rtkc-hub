@@ -15,6 +15,7 @@
 #include "outils_routes.h"
 #include "query.h"
 #include "routes_bases.h"
+#include "rovers_carte_sql.h"
 #include "rovers_stats_carte.h"
 #include "sql_rust.h"
 #include "text.h"
@@ -115,20 +116,29 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* GET /api/v1/rovers/stats?days&mountpoint */
+/* GET /api/v1/rovers/stats?days&mountpoint ; part=summary|heatmap propre au hub C (rovers_carte_sql.h :
+ * lecture en deux temps ; sans effet avec hours ou max_km), absent : réponse du Rust. */
 void mh_h_rovers_stats(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
 	mh_user u;
-	mh_qfield q[2] = {{.name = "days", .type = MH_Q_I64}, {.name = "mountpoint", .type = MH_Q_STR}};
+	mh_qfield q[3] = {{.name = "days", .type = MH_Q_I64}, {.name = "mountpoint", .type = MH_Q_STR},
+			  {.name = "part", .type = MH_Q_STR}};
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_query(c, q, 2) != 0)
+	if (mh_query(c, q, 3) != 0)
 		goto done;
 	if (q[1].present && mh_nul_500(c, q[1].s, q[1].len))
 		goto done;
+	/* 0 : tout (Rust) ; 1 : sans la carte ; 2 : la carte seule. Une autre valeur est ignorée, comme le
+	 * Rust ignore le paramètre. */
+	int part = 0;
+	if (q[2].present && q[2].len == 7 && !memcmp(q[2].s, "summary", 7))
+		part = 1;
+	else if (q[2].present && q[2].len == 7 && !memcmp(q[2].s, "heatmap", 7))
+		part = 2;
 	mh_fixe_params fx; /* hours, max_km : propres au hub C (donnees_fixe.h) */
 	if (mh_fixe_params_lire(c, &fx) != 0)
 		goto done;
@@ -162,9 +172,14 @@ void mh_h_rovers_stats(mh_ctx *c)
 	const char *v[2] = {d, q[1].present ? q[1].s : nullptr};
 	static const unsigned t[2] = {MH_OID_INT4, MH_OID_TEXT};
 	/* Requête du Rust, carte de chaleur récrite (même résultat, plus vite) : rovers_carte_sql.h. */
-	mh_json_reply(c, mh_qa(db, SQL_ROVERS_STATS_CARTE, 2, v, nullptr, t));
+	if (part == 1)
+		mh_json_reply(c, mh_qt(db, SQL_ROVERS_STATS_RESUME, 2, v, nullptr, t));
+	else if (part == 2)
+		mh_json_reply(c, mh_qt(db, MH_SQL_ROVERS_CARTE_SEULE, 2, v, nullptr, t));
+	else
+		mh_json_reply(c, mh_qa(db, SQL_ROVERS_STATS_CARTE, 2, v, nullptr, t));
 done:
-	mh_qfields_free(q, 2);
+	mh_qfields_free(q, 3);
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);

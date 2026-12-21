@@ -8,7 +8,9 @@
   2. la carte de chaleur de rovers/stats?hours=&max_km= (SQL_FIXE_C, src/donnees_fixe.c) contre
      l'ancienne forme (figée ci-dessous, celle de main avant la récriture) ;
   3. GET /api/v1/stats/availability (SQL_DISPO, src/donnees_dispo.c) contre l'ancienne forme
-     (figée ci-dessous).
+     (figée ci-dessous) ;
+  4. la lecture en deux temps de rovers/stats (part=summary, part=heatmap, propres au hub C) : le
+     résumé et la carte seule redonnent la réponse entière.
 
 Les deux requêtes de chaque paire tournent dans la même transaction (même now()) sur une base
 jetable semée de points GGA pile sur les limites de case (x,x5 en décimal), à un écart de
@@ -278,6 +280,19 @@ def jouer(args, base_url, racine):
                 js = json.loads(json.dumps(js), parse_float=Decimal)
             ok = st == 200 and js is not None and all(js.get(k) == ref.get(k) for k in (champs or ref.keys()))
             verifier(ok, f'{chemin} : même réponse que l\'ancienne requête')
+        # 5. Lecture en deux temps (part=summary, part=heatmap, propres au hub C) : le résumé est la réponse
+        # entière sans la carte (null), la carte seule est celle de la réponse entière.
+        for qs in ['days=7', 'days=30', 'days=7&mountpoint=B1']:
+            st0, tout = servi('/api/v1/rovers/stats?' + qs)
+            st1, resume = servi('/api/v1/rovers/stats?' + qs + '&part=summary')
+            st2, carte_seule = servi('/api/v1/rovers/stats?' + qs + '&part=heatmap')
+            ok = st0 == st1 == st2 == 200 and tout and resume and carte_seule
+            ok = ok and resume.get('heatmap') is None and {k: v for k, v in resume.items() if k != 'heatmap'} == {k: v for k, v in tout.items() if k != 'heatmap'}
+            ok = ok and carte_seule == {'days': tout['days'], 'mountpoint': tout['mountpoint'], 'heatmap': tout['heatmap']}
+            verifier(bool(ok), f'rovers/stats?{qs} : part=summary et part=heatmap redonnent la réponse entière')
+        st3, autre = servi('/api/v1/rovers/stats?days=7&part=autre')
+        st0, tout = servi('/api/v1/rovers/stats?days=7')
+        verifier(st3 == 200 and autre == tout, 'rovers/stats : une autre valeur de part est ignorée (réponse entière, comme le Rust)')
     finally:
         code = h.arreter()
     verifier(code == 0, 'le hub s\'arrête proprement')

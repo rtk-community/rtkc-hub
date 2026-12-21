@@ -13,6 +13,12 @@
 // génération de Ginan, PPP des bases, contrôle par les voisines, combinaison SSR.
 // « Ce que Ginan publie » : messages et cadences que le hub demande à Ginan dans la configuration
 // qu'il lui écrit (src/ginan.c) ; ce que Ginan publie vraiment n'est pas relu ici.
+// Mode démonstration (hub sans vraie base ni caster public) : un Ginan FICTIF « en marche » et des
+// calculs PPP fictifs (GET /api/v1/demo/ginan, routes_demo_calculs.c) remplacent la vue : bases données
+// et écartées, PPP des bases (précision, ambiguïtés, résidus), convergence sur 2 h, écart à la position
+// déclarée. Tout est marqué « fictif » ; ni /api/v1/ssr, ni /api/v1/ppp, ni /api/v1/bases, ni
+// /api/v1/host/resources ne sont lus ; Ginan n'est jamais appelé ; tous les boutons et champs sont
+// désactivés. La page revient au vrai Ginan dès que le mode s'éteint.
 /* global Vigie, VR, VC */
 (function () {
   "use strict";
@@ -92,7 +98,18 @@
         ginan: "Réglages de Ginan enregistrés.", ppp: "Réglages PPP enregistrés ; gnss-ppp les applique à sa prochaine lecture.", ssr: "Configuration SSR enregistrée.",
         itv: "Cadence : 1 à 60 s.", log: "Historique : 5 à 3 600 s.", warn: "Seuil d’alerte : 0,001 à 10 m.", km: "Rayon : 1 à 500 km.", n: "Voisines : un entier de 1 à 6.",
         tol: "Écarts tolérés : 0,01 à 10 m.", min: "Fournisseurs minimum : un entier de 1 à 16.", ids: "Provider ID : 0 à 65535 ; solution ID : 0 à 15.", orbMp: "Choisissez le flux SSR des orbites dans « Réglages de Ginan »." },
-      melerQ: "Mêler Ginan à la combinaison (poids 1) ? Ses corrections entrent dans le flux servi aux rovers. Ne le faire qu’après plusieurs jours d’écarts faibles."
+      melerQ: "Mêler Ginan à la combinaison (poids 1) ? Ses corrections entrent dans le flux servi aux rovers. Ne le faire qu’après plusieurs jours d’écarts faibles.",
+      // mode démonstration
+      fxPhrase: "Démonstration : un Ginan fictif et des calculs PPP fictifs sur les bases fictives, pour montrer à quoi ressemble cette page.",
+      fxT: "Ginan et PPP fictifs (mode démonstration)", fxPastille: "En marche (fictif)",
+      fxP1: "Tout ce qui suit est inventé : état de Ginan, bases données et écartées, solutions PPP, convergence, écarts. Ginan n’est pas appelé, aucun flux réel n’est lu, rien n’est téléchargé et rien n’est écrit (ni configuration, ni caster, ni sourcetable). Les boutons et les champs sont désactivés : ils ne s’appliquent pas aux calculs fictifs.",
+      fxReelX: "Le mode démonstration s’éteint tout seul à la première vraie base ; la page montre alors le vrai Ginan.",
+      fxConv: "Convergence PPP des bases", fxConvDroite: "écart horizontal, 2 heures",
+      fxConvAria: "Écart horizontal de la position PPP à la position déclarée, sur 2 heures, échelle logarithmique",
+      fxConvNote: "Échelle logarithmique. Chaque calcul part de zéro : quelques décimètres au début, puis la précision s’améliore ; une fois les ambiguïtés fixées (trait épais), l’écart reste sous le centimètre. Les calculs fictifs reprennent périodiquement, pour montrer la convergence. Ligne pointillée : seuil d’alerte.",
+      fxComp: "Position PPP et position déclarée", fxCompCols: ["Base", "Statut", "Position déclarée", "Position PPP", "Écart horizontal", "Écart vertical", "Ambiguïtés", "Résidus code · phase", "Calcul depuis"],
+      fxAmb: function (a, b, r) { return a + " / " + b + " fixées · ratio " + r; }, fxAmbFlot: function (b) { return b + " estimées, flottantes"; }, fxFluxAbsent: "flux absent", fxSansRef: "sans référence",
+      fxCompNote: "Écart de la position calculée en PPP à la position déclarée de la base ; au-delà du seuil d’alerte (5 cm), la valeur est en rouge : ici DEMO05 a une hauteur déclarée fausse de 7 cm (fictif)."
     },
     en: {
       titre: "GNSS processing",
@@ -166,7 +183,17 @@
         ginan: "Ginan settings saved.", ppp: "PPP settings saved; gnss-ppp applies them at its next read.", ssr: "SSR configuration saved.",
         itv: "Rate: 1 to 60 s.", log: "History: 5 to 3,600 s.", warn: "Alert threshold: 0.001 to 10 m.", km: "Radius: 1 to 500 km.", n: "Neighbours: an integer from 1 to 6.",
         tol: "Tolerated offsets: 0.01 to 10 m.", min: "Minimum providers: an integer from 1 to 16.", ids: "Provider ID: 0 to 65535; solution ID: 0 to 15.", orbMp: "Choose the SSR orbit stream in “Ginan settings”." },
-      melerQ: "Mix Ginan into the combination (weight 1)? Its corrections enter the stream served to rovers. Only do it after several days of low offsets."
+      melerQ: "Mix Ginan into the combination (weight 1)? Its corrections enter the stream served to rovers. Only do it after several days of low offsets.",
+      fxPhrase: "Demo: a made-up Ginan and made-up PPP computations on the demo bases, to show what this page looks like.",
+      fxT: "Made-up Ginan and PPP (demo mode)", fxPastille: "Running (made-up)",
+      fxP1: "Everything below is made up: Ginan state, given and excluded bases, PPP solutions, convergence, offsets. Ginan is not called, no real stream is read, nothing is downloaded and nothing is written (no configuration, no caster, no sourcetable). Buttons and fields are disabled: they do not apply to made-up computations.",
+      fxReelX: "The demo mode turns itself off at the first real base; the page then shows the real Ginan.",
+      fxConv: "Base PPP convergence", fxConvDroite: "horizontal offset, 2 hours",
+      fxConvAria: "Horizontal offset of the PPP position from the declared position, over 2 hours, logarithmic scale",
+      fxConvNote: "Logarithmic scale. Each computation starts from scratch: a few decimetres at first, then the precision improves; once the ambiguities are fixed (thick line), the offset stays under a centimetre. The made-up computations restart periodically, to show the convergence. Dotted line: alert threshold.",
+      fxComp: "PPP position and declared position", fxCompCols: ["Base", "Status", "Declared position", "PPP position", "Horizontal offset", "Vertical offset", "Ambiguities", "Code · phase residuals", "Computing since"],
+      fxAmb: function (a, b, r) { return a + " / " + b + " fixed · ratio " + r; }, fxAmbFlot: function (b) { return b + " estimated, float"; }, fxFluxAbsent: "stream missing", fxSansRef: "no reference",
+      fxCompNote: "Offset of the PPP position from the base's declared position; beyond the alert threshold (5 cm), the value is red: here DEMO05 has a declared height wrong by 7 cm (made-up)."
     }
   };
   var message = null, orbChoix = null, place = false;
@@ -388,22 +415,92 @@
       '<section class="p c7" id="ssr-combinaison">' + VR.tete("reglages", t.combi) + VC.note(t.combiP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + "</section>";
   }
 
+  // ---- mode démonstration : convergence et comparaison à la position déclarée (GET /api/v1/demo/ginan)
+  var SERIES = [["G", "", 0], ["warn", "6 4", 1], ["E", "2 4", 2], ["ink2", "1 3", 3], ["ok", "8 3", 4], ["err", "3 3", 5], ["B", "10 3 2 3", 6]];
+  var Y_MIN = 0.001, Y_MAX = 2;
+  function yLog(v) { var l = Math.log10(Math.max(Y_MIN, Math.min(Y_MAX, v))); return 170 - (l - Math.log10(Y_MIN)) / (Math.log10(Y_MAX) - Math.log10(Y_MIN)) * 160; }
+  function convergence(lg, t, x) {
+    var l = (Array.isArray(x.convergence) ? x.convergence : []).filter(function (c) { return Array.isArray(c.points) && c.points.length; });
+    if (!l.length) { return ""; }
+    var debut = Infinity, fin = -Infinity;
+    l.forEach(function (c) { c.points.forEach(function (p) { var a = new Date(p.at).getTime(); debut = Math.min(debut, a); fin = Math.max(fin, a); }); });
+    var duree = Math.max(1, fin - debut), leg = "", traits = "";
+    var seuil = Number(x.ppp && x.ppp.settings && x.ppp.settings.offset_warn_m) || 0.05;
+    l.forEach(function (c, i) {
+      var st = SERIES[i % SERIES.length], flot = "", fixe = "", precF = null, precX = null;
+      c.points.forEach(function (p) {
+        var a = new Date(p.at).getTime(), px = ((a - debut) / duree * 1000).toFixed(1), py = yLog(Number(p.dh) || 0).toFixed(1);
+        // Reprise du calcul (écart qui remonte d'un coup) : nouveau tracé.
+        var neuf = precX !== null && Number(p.sigma_h) > precX * 3;
+        flot += (flot && !neuf ? " L" : (flot ? " M" : "M")) + px + " " + py;
+        if (p.fixed) { fixe += (precF === null || neuf || a - precF > 90000 ? (fixe ? " M" : "M") : " L") + px + " " + py; precF = a; }
+        precX = Number(p.sigma_h);
+      });
+      leg += '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="' +
+        st[1] + '" style="stroke:var(--' + st[0] + ')"/></svg>' + esc(c.mountpoint) + "</span>";
+      traits += '<path data-calculs="trait-convergence" d="' + flot + '" fill="none" stroke-width="1.6" stroke-dasharray="' + st[1] + '" vector-effect="non-scaling-stroke" style="stroke:var(--' + st[0] + ')"/>' +
+        (fixe ? '<path d="' + fixe + '" fill="none" stroke-width="3.2" stroke-dasharray="' + st[1] + '" vector-effect="non-scaling-stroke" style="stroke:var(--' + st[0] + ')"/>' : "");
+    });
+    var grille = [1, 0.1, 0.01, 0.001].map(function (v) { return '<path d="M0 ' + yLog(v).toFixed(1) + 'H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; }).join("") +
+      '<path d="M0 ' + yLog(seuil).toFixed(1) + 'H1000" stroke-dasharray="2 5" stroke-width="1.5" vector-effect="non-scaling-stroke" style="stroke:var(--err)"/>';
+    var etiq = [[1, "1 m"], [0.1, "10 cm"], [0.01, "1 cm"], [0.001, "1 mm"]].map(function (e) {
+      return '<span style="position:absolute;right:0;top:' + (yLog(e[0]) / 180 * 100).toFixed(1) + '%;transform:translateY(-50%)">' + e[1] + "</span>";
+    }).join("");
+    var axe = [0, 1, 2, 3, 4].map(function (k) { return "<span>" + VR.moment(new Date(debut + k * duree / 4).toISOString(), lg) + "</span>"; }).join("");
+    return '<section class="p c12" id="gn-convergence" data-calculs="convergence">' + VR.tete("courbe", t.fxConv, t.fxConvDroite) +
+      '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px">' + leg + "</div>" +
+      '<div style="display:flex;gap:8px"><div style="position:relative;' + VR.MONO + ';font-size:11px;color:var(--mut);min-width:40px;height:180px">' + etiq + "</div>" +
+      '<div style="flex:1;min-width:0"><svg role="img" aria-label="' + t.fxConvAria + '" viewBox="0 0 1000 180" preserveAspectRatio="none" class="draw" style="width:100%;height:180px;display:block">' + grille + traits +
+      '</svg></div></div><div style="display:flex;justify-content:space-between;' + VR.MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 48px">' + axe + "</div>" +
+      VC.note(t.fxConvNote, { ligne: "1.5" }) + "</section>";
+  }
+  function comparaison(lg, t, x) {
+    var l = Array.isArray(x.convergence) ? x.convergence : [], warn = Number(x.ppp && x.ppp.settings && x.ppp.settings.offset_warn_m) || 0.05;
+    if (!l.length) { return ""; }
+    var pos = function (p) { return p ? n(p.lat, lg, 6) + " · " + n(p.lon, lg, 6) + "<br>h " + n(p.h, lg, 3) + " m" : "—"; };
+    var ecart = function (v) { return typeof v === "number" ? '<span style="' + (Math.abs(v) > warn ? "color:var(--errt);font-weight:600" : "") + '">' + off(v, lg) + "</span>" : "—"; };
+    var statut = function (c) { var k = c.status === "fixed" ? "ok" : c.status === "down" ? "err" : "warn"; return VR.point(k, t.pStatut[c.status] || esc(c.status)); };
+    var amb = function (c) { return c.status === "down" ? "—" : c.fixed ? t.fxAmb(n(c.amb_fixed, lg), n(c.amb_total, lg), n(c.ratio, lg, 1)) : t.fxAmbFlot(n(c.amb_total, lg)); };
+    var res = function (c) { return typeof c.rms_code === "number" ? off(c.rms_code, lg) + " · " + off(c.rms_phase, lg) : "—"; };
+    var ec = function (c, k) { return c.status === "down" ? t.fxFluxAbsent : !c.has_reference ? t.fxSansRef : ecart(c[k]); };
+    var corps = VR.tel() ? l.map(function (c) {
+      return VR.ligneTel(esc(c.mountpoint), statut(c), ec(c, "dh") + " · " + ec(c, "du") + " · " + amb(c));
+    }).join("") : tableau(t.fxCompCols, l.map(function (c) {
+      return '<tr data-calculs="comparaison"><td style="white-space:normal"><span class="m">' + esc(c.mountpoint) + "</span><br>" + VR.petitMut(esc(c.lieu)) + "</td><td>" + statut(c) + '</td><td class="m">' +
+        pos(c.declared) + '</td><td class="m">' + pos(c.ppp) + '</td><td class="m">' + ec(c, "dh") + '</td><td class="m">' + ec(c, "du") + '</td><td style="white-space:normal">' + amb(c) +
+        '</td><td class="m">' + res(c) + "</td><td>" + (c.status === "down" ? "—" : VR.moment(c.started_at, lg)) + "</td></tr>";
+    }), 1100);
+    return '<section class="p c12" id="gn-comparaison" data-calculs="comparaison">' + VR.tete("base", t.fxComp, n(l.length, lg)) + corps + VC.note(t.fxCompNote, { ligne: "1.5" }) + "</section>";
+  }
+
   Vigie.page({
-    onglet: "caster.html", sous: "ssr.html",
+    onglet: "caster.html", sous: "ssr.html", demo: true,
     titre: { fr: "Calculs GNSS", en: "GNSS processing" },
     intervalle: 10000,
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
-      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ppp"), VR.lire(api, "/api/v1/bases?limit=2000"),
-        VR.lire(api, "/api/v1/host/resources"), VR.lireVbs(api)]).then(function (r) {
-        return { me: r[0], ssr: r[1], ppp: r[2], bases: r[3] && Array.isArray(r[3].items) ? r[3].items : null, res: r[4], vbs: r[5] };
+      // Mode démonstration montré : Ginan et PPP fictifs, et rien du vrai Ginan n'est lu.
+      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/ginan"), VR.lireVbs(api)]).then(function (r0) {
+        var x = r0[1];
+        if (VC.demoActif(x)) { return { me: r0[0], ssr: x.ssr, ppp: x.ppp, bases: Array.isArray(x.bases) ? x.bases : null, res: x.resources, vbs: r0[2], demoGinan: x }; }
+        return Promise.all([VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ppp"), VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources")]).then(function (r) {
+          return { me: r0[0], ssr: r[0], ppp: r[1], bases: r[2] && Array.isArray(r[2].items) ? r[2].items : null, res: r[3], vbs: r0[2] };
+        });
       });
     },
     contenu: function (lg, d) {
-      var t = TXT[lg], op = VC.operateur(d.me);
-      var haut = VR.ph(t.titre, t.phrase, VR.bouton(t.notes, { icone: ICO_NOTES, attrs: ' id="gn-notes"' })) + (message ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
+      var t = TXT[lg], op = VC.operateur(d.me), fx = !!d.demoGinan;
+      var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, VR.bouton(t.notes, { icone: ICO_NOTES, attrs: ' id="gn-notes"' })) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
       var ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + pppBases(lg, t, d, op) + voisines(lg, t, d, op) + combinaison(lg, t, d, op);
+      if (fx) {
+        // Ginan et PPP fictifs : la même vue, marquée « fictif », commandes désactivées ; convergence et
+        // comparaison à la position déclarée en plus, avant le PPP des bases.
+        var avis = VC.avisFictif(lg, t.fxT, t.fxPastille, t.fxP1, '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p>");
+        ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + convergence(lg, t, d.demoGinan) + comparaison(lg, t, d.demoGinan) + pppBases(lg, t, d, op) + voisines(lg, t, d, op) + combinaison(lg, t, d, op);
+        return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) +
+          publie(lg, t, d) + ecartees(lg, t, d) + pride(t) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
+      }
       return haut + '<div class="g">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) + publie(lg, t, d) + ecartees(lg, t, d) + pride(t) + "</div>" +
         '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>";
     },
@@ -433,7 +530,8 @@
       if (location.hash && !place) { var cible = $(location.hash.slice(1)); if (cible) { place = true; setTimeout(function () { cible.scrollIntoView({ block: "start" }); }, 0); } }
       b = $("gn-voir");
       if (b) { b.addEventListener("click", function () { var c = $("gn-ecartees"); if (c) { c.scrollIntoView({ block: "start" }); var a = c.querySelector("a"); if (a) { a.focus(); } } }); }
-      if (!d.ssr) { return; }
+      // Ginan fictif : aucune commande d'écriture branchée (boutons et champs déjà désactivés).
+      if (!d.ssr || d.demoGinan) { return; }
       var src = VC.sourceGinan(d.ssr);
       b = $("gn-meler");
       if (b && src) {

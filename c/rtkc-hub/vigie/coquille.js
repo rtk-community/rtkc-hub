@@ -3,10 +3,13 @@
 // les sous-onglets et le bandeau « le hub ne répond plus » (gabarits.js, produit par
 // tools/vigie_gabarits.py), remplis avec les données du hub : nom du hub (réglable),
 // sous-titre du hub, nombre de bases, heure de l'appareil, alertes ouvertes, compte connecté. Chaque
-// page donne ses données et son contenu (Vigie.page) ; la coquille les relit à intervalle régulier.
+// page donne ses données et son contenu (Vigie.page) ; la coquille les relit à intervalle régulier et ne
+// redessine que ce qui a changé (rendu partiel, docs/hub-c/rendu-partiel.md).
 //
 // Règle (décision D6 du 16/12/2026) : le gabarit donne le design, les données sont celles du hub.
-// Aucune valeur fictive n'est écrite ici.
+// Aucune valeur fictive n'est écrite ici. Mode démonstration (décision du propriétaire du 21/12/2026) :
+// les bases et rovers fictifs viennent du hub (champ « demo »: true) ; la coquille n'écrit que le
+// bandeau qui le dit, en tête de chaque page, tant que le hub en montre (/api/v1/demo/settings).
 //
 // Le contenu n'est écrit que dans le bloc de la langue affichée (un seul élément par identifiant) ;
 // au changement de langue (menu « Affichage »), il passe dans l'autre bloc.
@@ -56,8 +59,10 @@ var Vigie = (function () {
       bases: function (n) { return nombre(n, "fr") + (n > 1 ? " bases" : " base"); },
       recu: function (h, min) { return "à " + h + (min < 1 ? " (il y a moins d’une minute)" : " (il y a " + min + " min)"); },
       lu: function (s) { return "mis à jour " + (s < 5 ? "à l’instant" : "il y a " + (s < 60 ? s + " s" : Math.floor(s / 60) + " min")); },
-      luAide: function (n) { return "Données de la page relues toutes les " + n + " (seulement quand l’onglet est affiché) ; la page n’est redessinée que si elles ont changé."; },
-      monCompte: "Mon compte", sortir: "Se déconnecter", fermer: "Fermer"
+      luAide: function (n) { return "Données de la page relues toutes les " + n + " (seulement quand l’onglet est affiché) ; seules les parties qui ont changé sont redessinées (graphiques et cartes au plus une fois par minute)."; },
+      monCompte: "Mon compte", sortir: "Se déconnecter", fermer: "Fermer",
+      demo: "Mode démonstration : bases et rovers fictifs. Il s’éteint tout seul à la première vraie base.", eteindre: "Éteindre", fictif: "fictif",
+      fictifAide: "Objet fictif du mode démonstration : il n’existe pas et ne se modifie pas."
     },
     en: {
       compte: function (n, r) { return "Account: " + n + " (" + r + ")"; },
@@ -65,8 +70,10 @@ var Vigie = (function () {
       bases: function (n) { return nombre(n, "en") + (n === 1 ? " base" : " bases"); },
       recu: function (h, min) { return "at " + h + (min < 1 ? " (less than a minute ago)" : " (" + min + " min ago)"); },
       lu: function (s) { return "updated " + (s < 5 ? "just now" : (s < 60 ? s + " s" : Math.floor(s / 60) + " min") + " ago"); },
-      luAide: function (n) { return "Page data re-read every " + n + " (only while the tab is shown); the page is redrawn only when it has changed."; },
-      monCompte: "My account", sortir: "Sign out", fermer: "Close"
+      luAide: function (n) { return "Page data re-read every " + n + " (only while the tab is shown); only the parts that changed are redrawn (charts and maps at most once a minute)."; },
+      monCompte: "My account", sortir: "Sign out", fermer: "Close",
+      demo: "Demo mode: made-up bases and rovers. It turns itself off at the first real base.", eteindre: "Turn off", fictif: "demo",
+      fictifAide: "Made-up object of the demo mode: it does not exist and cannot be changed."
     }
   };
 
@@ -94,7 +101,7 @@ var Vigie = (function () {
 
   // ---- appels au hub
   var etat = { me: null, nom: "RTKC Hub", reseau: "", bases: null, alertes: 0, critiques: 0, donnees: null,
-    recu: null, muet: false, def: null, minuterie: 0, compteOuvert: false };
+    recu: null, muet: false, def: null, minuterie: 0, compteOuvert: false, demo: null };
   function Muet(statut) { this.statut = statut; }
   function sessionFinie() {
     try { if (etat.me && etat.me.username) { sessionStorage.setItem("rtkc.compte", etat.me.username); } } catch (e) { /* rien */ }
@@ -191,46 +198,124 @@ var Vigie = (function () {
     return remplir(t.injoignable, { RECU: esc(TXT[lg].recu(h, min)), ESSAI: esc(t.essai) }) + remplir(t.perime, { HEURE_RECU: h });
   }
 
+  // Bandeau du mode démonstration (discret, juste avant le contenu) ; « Éteindre » pour l'administrateur
+  // seulement. Il est posé hors de <main> : les pages relient leurs boutons de <main> par leur place.
+  function bandeauDemo(lg) {
+    if (!etat.demo || etat.demo.active !== true) { return ""; }
+    var x = TXT[lg], admin = etat.me && etat.me.role === "admin";
+    return '<div class="main wrap" style="padding-bottom:0"><div data-demo-bandeau role="status" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0;padding:8px 14px;border-radius:10px;' +
+      'font-size:13.5px;line-height:1.4;color:var(--ink2);border:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)">' +
+      "<span>" + esc(x.demo) + "</span>" + (admin ? '<button type="button" data-demo-eteindre style="flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)">' + esc(x.eteindre) + "</button>" : "") + "</div></div>";
+  }
+  // Étiquette « fictif » des objets du mode démonstration (pages : Vigie.fictif(lg)).
+  function fictif(lg) {
+    var x = TXT[lg === "en" ? "en" : "fr"];
+    return ' <span class="etq" data-fictif title="' + esc(x.fictifAide) + '" style="font-size:11px;padding:1px 7px;border:1px dashed var(--mut);border-radius:8px;color:var(--mut);white-space:nowrap">' + esc(x.fictif) + "</span>";
+  }
+
   function blocVisible() {
     var b = document.querySelectorAll("[data-lang]");
     for (var i = 0; i < b.length; i++) { if (!b[i].hidden) { return b[i]; } }
     return null;
   }
   var outils = { esc: esc, nombre: nombre, api: api, langue: langue, horloge: horloge, heureMinute: heureMinute,
-    rafraichir: function () { charger(); }, rendre: function () { rendre(); } };
+    rafraichir: function () { charger(); }, rendre: function () { rendre(); }, volet: volet };
 
-  var rendus = { faits: 0, sautes: 0 }; // compteurs lus par les essais (Vigie.rendus)
-  function rendre() {
+  // Compteurs lus par les essais (Vigie.rendus) : rendus faits, relectures sans rendu (rien de changé),
+  // relectures dont le rendu attend (saisie ou dialogue en cours),
+  // nœuds remplacés par le dernier rendu et en tout.
+  var rendus = { faits: 0, sautes: 0, reportes: 0, remplaces: 0, total: 0 };
+  // Rendu partiel, pour toutes les pages (plainte du propriétaire du 21/12/2026 : « un rafraîchissement de
+  // la page entière alors que ça sert à rien ») : le balisage neuf est accordé à la page affichée, bloc par
+  // bloc ; ce qui n'a pas changé n'est pas touché (défilement, focus, saisie, volets ouverts, survol et zoom
+  // des cartes gardés). Une relecture périodique dont le balisage est le même ne touche rien du tout, pas
+  // même les branchements de la page. Seul le premier rendu écrit tout.
+  function rendre(periodique) {
     var d = etat.def, lg = langue(), vis = blocVisible();
     if (!d || !vis) { return; }
-    var actif = document.activeElement && document.activeElement.id, pareil = false;
+    var actif = document.activeElement && document.activeElement.id, pareil = false, n0 = rendus.total;
     document.querySelectorAll("[data-lang] > .app").forEach(function (app) {
-      if (app.parentNode !== vis) { app.innerHTML = ""; app.vigieHtml = null; return; }
+      if (app.parentNode !== vis) { if (app.firstChild) { app.innerHTML = ""; } app.vigieHtml = null; return; }
+      VOLETS = {}; voletN = 0;
       var contenu = etat.donnees ? d.contenu(lg, etat.donnees, outils) : "";
       var html = entete(lg) + onglets(lg, d.onglet) + G[lg].menu + "\n" +
         sousOnglets(lg, d.onglet, d.sous, d.eteints ? d.eteints(etat.donnees) : null) +
-        '<main class="main wrap">\n' + (etat.muet ? bandeau(lg) + contenu + "</div>" : contenu) + "\n</main>";
-      // Rendu partiel (pages qui le demandent, Vigie.page({ partiel: true })) : rien n'est touché si rien n'a
-      // changé ; sinon seuls les éléments changés sont remplacés (pas de clignotement, ni d'animation
-      // d'entrée rejouée, défilement, saisie et focus gardés). Ces pages se branchent avec des propriétés
-      // on… (un nouveau branchement remplace l'ancien).
-      if (d.partiel && app.vigieHtml === html) { pareil = true; return; }
-      if (d.partiel && app.firstChild) { remplacer(app, html); } else { app.innerHTML = html; }
-      app.vigieHtml = d.partiel ? html : null;
+        bandeauDemo(lg) + '<main class="main wrap">\n' + (etat.muet ? bandeau(lg) + contenu + "</div>" : contenu) + "\n</main>";
+      // Relecture périodique au même balisage : rien n'est touché. Les pages en rendu partiel d'origine
+      // (accueil, bases : Vigie.page({ partiel: true })) sautent aussi un rendu demandé au même balisage.
+      if (app.vigieHtml === html && (periodique === true || d.partiel)) { pareil = true; return; }
+      accord.periodique = periodique === true; accord.differe = false;
+      // Rendu demandé pendant un clic (zoom d'une carte) : les repères sur le chemin de ce clic sont refaits,
+      // pas transformés sur place, pour que le clic, qui remonte encore, n'atteigne pas l'action de la vue suivante.
+      var evt = window.event;
+      accord.chemin = evt && evt.eventPhase > 0 && evt.composedPath ? evt.composedPath() : [];
+      if (app.firstChild) { remplacer(app, html); if (!accord.periodique) { remettreChoix(app); } } else { app.innerHTML = html; marquerSvg(app); }
+      // Un graphique gardé pour plus tard : la relecture suivante refera la comparaison.
+      app.vigieHtml = accord.differe ? null : html;
+      accord.chemin = [];
     });
     if (pareil) { rendus.sautes++; return; }
     rendus.faits++;
+    rendus.remplaces = rendus.total - n0;
     document.title = etat.nom + " — " + (d.titre[lg] || d.titre.fr);
+    remplirVolets(vis);
     brancher(vis, lg);
-    if (d.brancher && etat.donnees) { d.brancher(vis.querySelector("main"), etat.donnees, outils); }
+    if (d.brancher && etat.donnees) { brancherPage(vis.querySelector("main"), function (m) { d.brancher(m, etat.donnees, outils); }); }
     var el = actif && vis.querySelector("#" + CSS.escape(actif));
-    if (el) { el.focus(); }
+    if (el && el !== document.activeElement) { el.focus({ preventScroll: true }); }
     document.dispatchEvent(new CustomEvent("vigie:rendu"));
   }
 
+  // Branchements de la page sur une page gardée d'un rendu à l'autre : les écouteurs posés par le
+  // branchement précédent sur les éléments du contenu (hors dialogues) sont retirés avant le nouveau, comme
+  // si le contenu était neuf (sinon un bouton gardé aurait deux écouteurs, le second avec d'anciennes données).
+  var ECOUTES = [];
+  function brancherPage(main, faire) {
+    ECOUTES.forEach(function (e) { e[0].removeEventListener(e[1], e[2], e[3]); });
+    ECOUTES = [];
+    if (!main) { return; }
+    var proto = EventTarget.prototype, orig = proto.addEventListener;
+    proto.addEventListener = function (type, f, o) {
+      if (this && this.nodeType === 1 && main.contains(this) && !this.closest("dialog, [role=dialog], [role=alertdialog]")) { ECOUTES.push([this, type, f, o]); }
+      return orig.call(this, type, f, o);
+    };
+    try { faire(main); } finally { proto.addEventListener = orig; }
+  }
+
+  // ---- Volets « Voir les données » construits seulement à l'ouverture (Vigie.volet) : le contenu d'un
+  // volet fermé n'est pas écrit dans la page (des centaines de lignes de tableau en moins à l'ouverture) ;
+  // il l'est à l'ouverture du volet, et réécrit seulement si ses données changent.
+  var VOLETS = {}, voletN = 0;
+  function signature(t) {
+    var h = 2166136261;
+    for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36) + "." + t.length;
+  }
+  function volet(resume, corps, style) {
+    var k = String(voletN++), sig = signature(corps);
+    VOLETS[k] = corps;
+    return '<details data-volet="' + k + '" data-volet-sig="' + sig + '"' + (style ? ' style="' + style + '"' : "") + ">" + resume + "<div data-volet-corps></div></details>";
+  }
+  function remplirVolet(d) {
+    var c = d.querySelector(":scope > [data-volet-corps]"), sig = d.getAttribute("data-volet-sig");
+    if (!c) { return; }
+    if (!d.open) { if (c.vigieSig && c.vigieSig !== sig) { c.textContent = ""; c.vigieSig = null; } return; }
+    if (c.vigieSig === sig) { return; }
+    var html = VOLETS[d.getAttribute("data-volet")];
+    if (html === undefined) { return; }
+    c.innerHTML = html; c.vigieSig = sig; marquerSvg(c);
+  }
+  function remplirVolets(vis) { vis.querySelectorAll("details[data-volet]").forEach(remplirVolet); }
+  document.addEventListener("toggle", function (ev) {
+    var d = ev.target;
+    if (d && d.nodeName === "DETAILS" && d.hasAttribute("data-volet")) { remplirVolet(d); if (d.open) { document.dispatchEvent(new CustomEvent("vigie:volet", { detail: d })); } }
+  }, true);
+
   // Remplacement partiel : l'arbre affiché est accordé au nouveau balisage, nœud par nœud ; un nœud égal
-  // est gardé tel quel, un nœud d'un autre genre est remplacé, une liste d'enfants de longueur différente
-  // est remplacée en entier.
+  // est gardé tel quel, un nœud d'un autre genre est remplacé ; quand le nombre d'enfants change, les
+  // enfants pareils du début et de la fin sont gardés et seul le milieu est remplacé. Une carte ou un
+  // graphique (svg) est un bloc : gardé s'il est dessiné pareil (zoom, regroupements gardés), sinon
+  // remplacé entier. Un volet garde son état ouvert ou fermé ; son contenu (Vigie.volet) est à part.
   function remplacer(vieux, html) {
     var t = document.createElement("template"), reste = [], foc = document.activeElement;
     t.innerHTML = html;
@@ -240,32 +325,119 @@ var Vigie = (function () {
     }
     accorder(vieux, t.content);
     reste.forEach(function (x) { vieux.appendChild(x); });
-    if (foc && foc !== document.activeElement && vieux.contains(foc)) { foc.focus(); }
+    if (foc && foc !== document.activeElement && vieux.contains(foc)) { foc.focus({ preventScroll: true }); }
+  }
+  var GRAPHE_MS = 60000, accord = { periodique: false, differe: false, chemin: [] };
+  function taille(n) { return n.nodeType === 1 ? 1 + n.getElementsByTagName("*").length : 0; }
+  function marquerSvg(racine) {
+    var l = racine.nodeName === "svg" ? [racine] : racine.querySelectorAll("svg");
+    for (var i = 0; i < l.length; i++) { if (l[i].vigieSrc === undefined) { l[i].vigieSrc = l[i].outerHTML; l[i].vigieNeuve = true; l[i].vigiePose = Date.now(); } }
+  }
+  function mettre(a, y, x) {
+    if (x) { rendus.total += taille(x); a.replaceChild(y, x); } else { a.appendChild(y); }
+    if (y.nodeType === 1) { marquerSvg(y); }
   }
   function accorder(a, b) {
-    var an = Array.prototype.slice.call(a.childNodes), bn = Array.prototype.slice.call(b.childNodes), j;
-    if (an.length !== bn.length) { a.replaceChildren.apply(a, bn); return; }
-    for (var i = 0; i < an.length; i++) {
-      var x = an[i], y = bn[i];
-      if (x.isEqualNode(y)) { continue; }
-      if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { a.replaceChild(y, x); continue; }
-      if (x.nodeType !== 1) { x.nodeValue = y.nodeValue; continue; }
-      for (j = x.attributes.length - 1; j >= 0; j--) { if (!y.hasAttribute(x.attributes[j].name)) { x.removeAttribute(x.attributes[j].name); } }
-      for (j = 0; j < y.attributes.length; j++) {
-        var at = y.attributes[j];
-        if (x.getAttribute(at.name) !== at.value) { if (at.namespaceURI) { x.setAttributeNS(at.namespaceURI, at.name, at.value); } else { x.setAttribute(at.name, at.value); } }
-      }
-      if (x.nodeName === "INPUT") {
-        if (x.type === "checkbox" || x.type === "radio") { x.checked = y.hasAttribute("checked"); } else if (x !== document.activeElement) { x.value = y.getAttribute("value") || ""; }
-      }
+    var an = Array.prototype.slice.call(a.childNodes), bn = Array.prototype.slice.call(b.childNodes), i;
+    if (an.length === bn.length) {
+      for (i = 0; i < an.length; i++) { accorderNoeud(a, an[i], bn[i]); }
+      return;
+    }
+    // Nombre d'enfants changé : les enfants du même genre au début et à la fin sont accordés un à un (une
+    // ligne ajoutée ne réécrit pas les autres, un champ en cours de saisie reste le même), le milieu remplacé.
+    var genre = function (x, y) { return x.nodeType === y.nodeType && x.nodeName === y.nodeName && (x.nodeType !== 1 || x.id === y.id); };
+    var d0 = 0, f0 = 0;
+    while (d0 < an.length && d0 < bn.length && genre(an[d0], bn[d0])) { d0++; }
+    while (f0 < an.length - d0 && f0 < bn.length - d0 && genre(an[an.length - 1 - f0], bn[bn.length - 1 - f0])) { f0++; }
+    var apres = f0 ? an[an.length - f0] : null;
+    for (i = d0; i < an.length - f0; i++) { rendus.total += taille(an[i]); a.removeChild(an[i]); }
+    for (i = d0; i < bn.length - f0; i++) { a.insertBefore(bn[i], apres); if (bn[i].nodeType === 1) { marquerSvg(bn[i]); } }
+    for (i = 0; i < d0; i++) { accorderNoeud(a, an[i], bn[i]); }
+    for (i = 1; i <= f0; i++) { accorderNoeud(a, an[an.length - i], bn[bn.length - i]); }
+  }
+  function accorderNoeud(a, x, y) {
+    var j;
+    if (pareilNoeud(x, y)) { return; }
+    // Graphique ou carte redessiné au plus une fois par minute par les relectures périodiques (les chiffres
+    // et les tableaux suivent chaque relecture) ; un rendu demandé (clic, zoom, enregistrement) le redessine.
+    if (x.nodeName === "svg" && y.nodeName === "svg" && accord.periodique && Date.now() - (x.vigiePose || 0) < GRAPHE_MS) { accord.differe = true; return; }
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { mettre(a, y, x); return; }
+    if (x.nodeName !== "svg" && x.ownerSVGElement && accord.chemin.indexOf(x) >= 0) { mettre(a, y, x); return; }
+    // Carte ou graphique redessiné sur place : seuls ses éléments changés le sont (repères déplacés,
+    // colonnes) ; les pastilles de regroupement sont refaites et le zoom remis (vigie:rendu).
+    if (x.nodeName === "svg") {
+      var src = y.outerHTML, couche = x.querySelector(":scope > g[data-amas-couche]");
+      if (couche) { x.removeChild(couche); }
+      accorderAttributs(x, y);
       accorder(x, y);
-      if (x.nodeName === "SELECT") {
-        var k = 0;
-        for (j = 0; j < x.options.length; j++) { if (x.options[j].hasAttribute("selected")) { k = j; } }
-        x.selectedIndex = k;
-      }
+      x.vigieSrc = src; x.vigieNeuve = true; x.vigiePose = Date.now();
+      return;
+    }
+    if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) { x.nodeValue = y.nodeValue; } return; }
+    accorderAttributs(x, y);
+    if (x.nodeName === "INPUT") {
+      if (x.type === "checkbox" || x.type === "radio") { x.checked = y.hasAttribute("checked"); } else if (x !== document.activeElement && x.value !== (y.getAttribute("value") || "")) { x.value = y.getAttribute("value") || ""; }
+    }
+    if (x.hasAttribute("data-volet-corps")) { return; }
+    accorder(x, y);
+    if (x.nodeName === "SELECT") {
+      var k = 0;
+      for (j = 0; j < x.options.length; j++) { if (x.options[j].hasAttribute("selected")) { k = j; } }
+      if (x.selectedIndex !== k) { x.selectedIndex = k; }
+    }
+    if (x.nodeName === "TEXTAREA" && x !== document.activeElement && x.value !== x.defaultValue) { x.value = x.defaultValue; }
+  }
+  // Rendu demandé (après un clic, un refus, un enregistrement) : les cases, boutons radio et listes gardés
+  // reprennent le choix écrit par la page (un choix refusé revient) ; le texte tapé, lui, reste.
+  function remettreChoix(app) {
+    app.querySelectorAll("main input[type=checkbox], main input[type=radio]").forEach(function (x) {
+      var c = x.hasAttribute("checked");
+      if (x.checked !== c) { x.checked = c; }
+    });
+    app.querySelectorAll("main select").forEach(function (x) {
+      var k = 0, j;
+      for (j = 0; j < x.options.length; j++) { if (x.options[j].hasAttribute("selected")) { k = j; } }
+      if (x.selectedIndex !== k) { x.selectedIndex = k; }
+    });
+  }
+  function accorderAttributs(x, y) {
+    var j;
+    for (j = x.attributes.length - 1; j >= 0; j--) {
+      var nom = x.attributes[j].name;
+      if (!y.hasAttribute(nom) && !(nom === "open" && x.nodeName === "DETAILS")) { x.removeAttribute(nom); }
+    }
+    for (j = 0; j < y.attributes.length; j++) {
+      var at = y.attributes[j];
+      if (at.name === "open" && x.nodeName === "DETAILS") { continue; }
+      if (x.getAttribute(at.name) !== at.value) { if (at.namespaceURI) { x.setAttributeNS(at.namespaceURI, at.name, at.value); } else { x.setAttribute(at.name, at.value); } }
     }
   }
+  // Nœud affiché pareil au nœud neuf : égal, ou carte (svg) dessinée pareil, ou volet au même contenu
+  // (ouvert ou fermé : c'est le choix du lecteur).
+  function attrsPareils(x, y) {
+    var v = x.nodeName === "DETAILS", nx = x.attributes.length - (v && x.hasAttribute("open") ? 1 : 0), ny = y.attributes.length - (v && y.hasAttribute("open") ? 1 : 0);
+    if (nx !== ny) { return false; }
+    for (var j = 0; j < y.attributes.length; j++) {
+      var at = y.attributes[j];
+      if (v && at.name === "open") { continue; }
+      if (x.getAttribute(at.name) !== at.value) { return false; }
+    }
+    return true;
+  }
+  function pareilNoeud(x, y) {
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { return false; }
+    if (x.nodeName === "svg") { return x.vigieSrc === y.outerHTML; }
+    if (x.isEqualNode(y)) { return true; }
+    // Sous-arbre qui contient une carte (zoomée, regroupée) ou un volet : comparé à ce qui a été écrit.
+    if (x.nodeType !== 1 || (x.nodeName !== "DETAILS" && !x.querySelector("svg, details"))) { return false; }
+    if (!attrsPareils(x, y)) { return false; }
+    if (x.hasAttribute("data-volet-corps")) { return true; }
+    var xc = x.childNodes, yc = y.childNodes;
+    if (xc.length !== yc.length) { return false; }
+    for (var i = 0; i < xc.length; i++) { if (!pareilNoeud(xc[i], yc[i])) { return false; } }
+    return true;
+  }
+
 
   // Bouton des alertes, compte, « Réessayer ».
   function brancher(vis, lg) {
@@ -276,6 +448,16 @@ var Vigie = (function () {
     }
     var reessayer = vis.querySelector(".offbar button");
     if (reessayer) { reessayer.onclick = function () { charger(); }; }
+    var demo = vis.querySelector("[data-demo-eteindre]");
+    if (demo) {
+      demo.onclick = function () {
+        demo.disabled = true;
+        api("/api/v1/demo/settings", { methode: "PUT", corps: { enabled: false } }).then(function () { charger(); }, function (e) {
+          demo.disabled = false;
+          console.error("Vigie : mode démonstration non éteint :", e && e.message ? e.message : e);
+        });
+      };
+    }
   }
 
   // Panneau du compte (ajout : fait avec le panneau « Affichage »), écrit seulement quand il
@@ -367,7 +549,21 @@ var Vigie = (function () {
   // Appels de la relecture d'une page (d.charger) : toujours des lectures, même en POST (ex. état des
   // disques, POST /api/v1/host/storage {command: status}) ; sinon la relecture se rendrait elle-même
   // périmée et repartirait sans fin.
-  function apiLecture(chemin, o) { return api(chemin, Object.assign({}, o || {}, { lecture: true })); }
+  // Mode démonstration : seules les pages qui le demandent (Vigie.page({ demo: true }) : accueil, bases,
+  // fiche de base, rovers, carte, sessions, statistiques) reçoivent les objets fictifs ; ailleurs (listes de
+  // choix, modération, caster…) ils sont retirés des réponses, pour qu'aucune action ne vise un objet fictif.
+  function sansFictif(j) {
+    var garder = function (x) { return !(x && typeof x === "object" && x.demo === true); };
+    if (Array.isArray(j)) { return j.filter(garder); }
+    if (j && typeof j === "object") {
+      Object.keys(j).forEach(function (k) { if (Array.isArray(j[k])) { j[k] = j[k].filter(garder); } });
+    }
+    return j;
+  }
+  function apiLecture(chemin, o) {
+    var p = api(chemin, Object.assign({}, o || {}, { lecture: true }));
+    return etat.def && etat.def.demo === true ? p : p.then(sansFictif);
+  }
   // Réponse d'une relecture : vrai si elle peut s'appliquer.
   function aJour(moi) {
     if (moi !== generation) { return false; }
@@ -385,7 +581,7 @@ var Vigie = (function () {
     if (document.hidden && etat.donnees) { etat.enAttente = true; return Promise.resolve(); }
     var d = etat.def, moi = ++generation;
     enVol = true;
-    return Promise.all([lire("/api/v1/branding/name"), lire("/api/v1/branding"), lire("/api/v1/overview?unacked=true"), d.charger(apiLecture, outils)])
+    return Promise.all([lire("/api/v1/branding/name"), lire("/api/v1/branding"), lire("/api/v1/overview?unacked=true"), d.charger(apiLecture, outils), lire("/api/v1/demo/settings")])
       .then(function (r) {
         if (!aJour(moi)) { return; }
         if (r[0] && typeof r[0].name === "string") { etat.nom = r[0].name; }
@@ -404,13 +600,14 @@ var Vigie = (function () {
         try { sig = JSON.stringify(r); } catch (e) { sig = null; }
         var pareil = periodique === true && sig !== null && sig === etat.sig && !etat.muet && etat.donnees !== null;
         etat.sig = sig; etat.lu = Date.now();
+        etat.demo = r[4] && typeof r[4] === "object" ? r[4] : null;
         etat.donnees = r[3]; etat.recu = new Date(); etat.muet = false;
         if (pareil) { rendus.sautes++; tic(); if (d.intervalle) { etat.minuterie = setTimeout(relire, d.intervalle); } return; }
         // Relecture périodique pendant qu'on écrit ou qu'un dialogue est ouvert : les données sont
         // gardées, le rendu attend la relecture suivante (sinon la saisie et le dialogue seraient effacés).
         // Le rendu attendu est gardé pour la relecture suivante (signature oubliée : elle rendra la page).
-        if (occupe() || (periodique === true && brouillon(blocVisible()))) { etat.sig = null; etat.minuterie = setTimeout(relire, Math.min(d.intervalle || RELANCE_MS, RELANCE_MS)); return; }
-        rendre();
+        if (occupe() || (periodique === true && brouillon(blocVisible()))) { rendus.reportes++; etat.sig = null; etat.minuterie = setTimeout(relire, Math.min(d.intervalle || RELANCE_MS, RELANCE_MS)); return; }
+        rendre(periodique === true);
         if (d.intervalle) { etat.minuterie = setTimeout(relire, d.intervalle); }
       }, function (e) {
         if (!aJour(moi)) { return; }
@@ -458,12 +655,19 @@ var Vigie = (function () {
     if (lu && etat.lu) { var x = luTexte(langue()); if (lu.textContent !== x) { lu.textContent = x; } }
   }
 
-  // ---- Zoom des cartes (svg[data-zoom], dans un cadre [data-zoom-cadre]) : Ctrl + molette et pincement
-  // autour du pointeur, glisser pour déplacer une fois zoomée, boutons « + », « − » et « recadrer »
-  // (zoomBoutons, au clavier aussi). La molette seule fait défiler la page ; Ctrl + molette hors d'une carte
-  // zoome la page comme d'habitude. Les repères (classe « mk ») gardent leur taille à l'écran
+  // ---- Zoom des cartes (svg[data-zoom], dans un cadre [data-zoom-cadre]) : molette (avec ou sans Ctrl)
+  // et pincement autour du pointeur, glisser pour déplacer une fois zoomée, boutons « + », « − » et
+  // « recadrer » (zoomBoutons, au clavier aussi). Décision du propriétaire du 21/12/2026 : la molette seule
+  // zoome la carte sous le pointeur. Garde-fou : carte entièrement dézoomée, la molette vers le bas (sans
+  // Ctrl) n'est pas retenue et la page défile, pour ne jamais piéger le défilement. Hors d'une carte, la
+  // molette fait défiler la page et Ctrl + molette zoome la page comme d'habitude. Au doigt, un seul doigt
+  // fait défiler la page tant que la carte n'est pas zoomée (touch-action), le pincement zoome. Les repères (classe « mk ») gardent leur taille à l'écran
   // (appliquerZoom). Le zoom d'une carte est gardé d'un rendu à l'autre tant que sa clé (data-zoom) est la même.
   var ZOOM = {}, BASE = new WeakMap(), ZOOM_MAX = 40;
+  function cadreEcrit(svg) {
+    var m = /^<svg[^>]*\sviewBox="([^"]*)"/.exec(svg.vigieSrc);
+    return m ? m[1].split(/[\s,]+/).map(Number) : vb(svg);
+  }
   function vb(svg) { return svg.getAttribute("viewBox").split(/[\s,]+/).map(Number); }
   function base(svg) { if (!BASE.has(svg)) { BASE.set(svg, vb(svg)); } return BASE.get(svg); }
   function appliquerZoom(svg, v) {
@@ -473,8 +677,17 @@ var Vigie = (function () {
     svg.setAttribute("viewBox", n.map(function (z) { return +z.toFixed(2); }).join(" "));
     // Les repères (classe mk) gardent leur taille à l'écran : réduits d'autant que la carte est
     // agrandie. Écrit ici plutôt que dans hub.css, dont le bloc final n'admet que des règles cursor.
+    // Un repère qui donne son point d'ancrage (data-amas-x, data-amas-y) est réduit autour de ce point :
+    // son étiquette ne le déplace plus (avant : centre de la boîte entière, étiquette comprise).
     var k = (w / b[2]).toFixed(4);
     svg.querySelectorAll(".mk").forEach(function (m) {
+      var ax = m.getAttribute("data-amas-x"), ay = m.getAttribute("data-amas-y");
+      if (ax !== null && ay !== null) {
+        m.style.transform = plein ? "" : "translate(" + ax + "px," + ay + "px) scale(" + k + ") translate(" + (-ax) + "px," + (-ay) + "px)";
+        m.style.transformBox = plein ? "" : "view-box";
+        m.style.transformOrigin = plein ? "" : "0 0";
+        return;
+      }
       m.style.transform = plein ? "" : "scale(" + k + ")";
       m.style.transformBox = plein ? "" : "fill-box";
       m.style.transformOrigin = plein ? "" : "center";
@@ -489,6 +702,9 @@ var Vigie = (function () {
         el.style.visibility = px < 0 || px > 1 || py < 0 || py > 1 ? "hidden" : "";
       });
     }
+    amas(svg);
+    // Une page peut relire des données plus fines pour la partie vue (carte des rovers d'un grand réseau).
+    svg.dispatchEvent(new CustomEvent("vigie:zoom", { bubbles: true, detail: { vb: n, base: b, plein: plein } }));
   }
   // Zoom d'un facteur f autour du point (cx, cy) de l'écran (le centre de la carte sans point).
   function zoomer(svg, f, cx, cy) {
@@ -497,6 +713,204 @@ var Vigie = (function () {
     var fx = cx === undefined ? 0.5 : (cx - r.left) / r.width, fy = cy === undefined ? 0.5 : (cy - r.top) / r.height;
     var w = Math.min(base(svg)[2], Math.max(base(svg)[2] / ZOOM_MAX, v[2] / f)), h = w * v[3] / v[2];
     appliquerZoom(svg, [v[0] + fx * v[2] - fx * w, v[1] + fy * v[3] - fy * h, w, h]);
+  }
+  // ---- Regroupement des repères (carte peu chargée) : sur une carte svg[data-zoom][data-amas], les repères
+  // qui se toucheraient à l'écran (classe « mk », data-amas-x/y : leur point, data-amas-r : leur rayon,
+  // data-amas-n : leurs bases, data-amas-mu : leurs muettes) sont remplacés par une pastille qui les compte,
+  // recalculée à chaque zoom et à chaque rendu. Un clic sur une pastille zoome sur ses repères ; s'ils sont
+  // au même endroit (le zoom ne les séparerait pas), une petite liste laisse choisir. Aucune animation.
+  // Les étiquettes (data-amas-etiq) ne sont écrites que là où elles ne chevauchent rien.
+  function rayon(n) { return Math.min(30, 10 + 2.2 * Math.log2(Math.max(1, n))); }
+  function f1(v) { return +v.toFixed(2); }
+  // Rond d'un groupe : anneau vert, arc rouge pour la part des muettes, nombre au centre (u : unités de la
+  // carte par pixel de dessin, 1 sans zoom).
+  function rond(cx, cy, n, mu, R, u, cls) {
+    var o = ['<circle' + (cls ? ' class="' + cls + '"' : "") + ' cx="' + f1(cx) + '" cy="' + f1(cy) + '" r="' + f1(R) + '" stroke-width="' + f1(3 * u) + '" style="fill:var(--p);stroke:var(--ok)' + (cls ? ";" : "") + '"/>'];
+    if (mu) {
+      var f = Math.max(mu / n, 0.08), sw = ' fill="none" stroke-width="' + f1(5 * u) + '" style="stroke:var(--err)"/>';
+      if (f >= 0.999) {
+        o.push('<path d="M' + f1(cx - R) + " " + f1(cy) + "a" + f1(R) + " " + f1(R) + " 0 1 0 " + f1(2 * R) + " 0a" + f1(R) + " " + f1(R) + " 0 1 0 " + f1(-2 * R) + ' 0"' + sw);
+      } else {
+        var a0 = -Math.PI / 2, a1 = a0 + f * 2 * Math.PI;
+        o.push('<path d="M' + f1(cx + R * Math.cos(a0)) + " " + f1(cy + R * Math.sin(a0)) + "A" + f1(R) + " " + f1(R) + " 0 " + (f > 0.5 ? 1 : 0) + " 1 " + f1(cx + R * Math.cos(a1)) + " " + f1(cy + R * Math.sin(a1)) + '"' + sw);
+      }
+    }
+    var fs = (n < 100 ? 14 : 12) * u;
+    o.push('<text x="' + f1(cx) + '" y="' + f1(cy + fs * 0.36) + '" text-anchor="middle" font-family="IBM Plex Mono" font-weight="600" font-size="' + f1(fs) + '" style="fill:var(--ink);pointer-events:none">' + n + "</text>");
+    return o.join("");
+  }
+  var AMAS = new WeakMap(), ECART = 22;
+  function amas(svg) {
+    if (!svg.hasAttribute("data-amas")) { return; }
+    var r = svg.getBoundingClientRect(), v = vb(svg), b = base(svg);
+    if (!r.width || !r.height) { return; }
+    var kp = Number(svg.getAttribute("data-amas")) || 1, px = r.width / v[2], ech = r.width / b[2];
+    var els = svg.querySelectorAll(".mk[data-amas-x]"), it = [];
+    els.forEach(function (el) {
+      var x = Number(el.getAttribute("data-amas-x")), y = Number(el.getAttribute("data-amas-y"));
+      it.push({ el: el, x: x, y: y, sx: (x - v[0]) * px, sy: (y - v[1]) * px, r: (Number(el.getAttribute("data-amas-r")) || 6) * ech,
+        n: Number(el.getAttribute("data-amas-n")) || 1, mu: Number(el.getAttribute("data-amas-mu")) || 0, seul: el.hasAttribute("data-amas-seul") });
+    });
+    // Groupes : chaque repère rejoint le premier groupe qu'il toucherait, les plus gros d'abord ; puis les
+    // groupes qui se touchent encore sont réunis, jusqu'à ce qu'aucun ne touche un autre.
+    var gs = [];
+    var R = function (g) { return g.m.length > 1 ? rayon(g.n) * kp * ech : g.m[0].r; };
+    var centre = function (g) {
+      var sx = 0, sy = 0;
+      g.m.forEach(function (q) { sx += q.sx; sy += q.sy; });
+      g.sx = sx / g.m.length; g.sy = sy / g.m.length;
+    };
+    // Écart minimal entre deux repères vus : 22 px (carte aérée, chaque repère facile à viser).
+    var touche = function (a, c) { return Math.hypot(a.sx - c.sx, a.sy - c.sy) < R(a) + R(c) + ECART; };
+    it.slice().sort(function (a, c) { return c.n - a.n; }).forEach(function (q) {
+      if (q.seul) { return; }
+      var g = { m: [q], n: q.n, mu: q.mu, sx: q.sx, sy: q.sy };
+      gs.push(g);
+    });
+    for (var tour = 0; tour < 8; tour++) {
+      var cell = 2 * rayon(it.reduce(function (s, q) { return s + q.n; }, 0)) * kp * ech + ECART, grille = {}, fusion = false;
+      gs.forEach(function (g) { if (g.mort) { return; } var c = Math.floor(g.sx / cell) + "," + Math.floor(g.sy / cell); (grille[c] = grille[c] || []).push(g); });
+      gs.forEach(function (g) {
+        if (g.mort) { return; }
+        var cx = Math.floor(g.sx / cell), cy = Math.floor(g.sy / cell);
+        for (var i = -1; i <= 1; i++) {
+          for (var j = -1; j <= 1; j++) {
+            (grille[(cx + i) + "," + (cy + j)] || []).forEach(function (h) {
+              if (h === g || h.mort || g.mort || !touche(g, h)) { return; }
+              g.m = g.m.concat(h.m); g.n += h.n; g.mu += h.mu; h.mort = true; fusion = true;
+              centre(g);
+            });
+          }
+        }
+      });
+      gs = gs.filter(function (g) { return !g.mort; });
+      if (!fusion) { break; }
+    }
+    // Repères seuls visibles, repères groupés cachés (gardés pour la liste et le clic).
+    var seuls = new Set();
+    gs.forEach(function (g) { if (g.m.length === 1) { seuls.add(g.m[0]); } });
+    it.forEach(function (q) {
+      var vis = q.seul || seuls.has(q) ? "" : "hidden";
+      if (q.el.style.visibility !== vis) { q.el.style.visibility = vis; }
+    });
+    var couche = svg.querySelector("g[data-amas-couche]");
+    if (!couche) { svg.insertAdjacentHTML("beforeend", "<g data-amas-couche></g>"); couche = svg.lastElementChild; } else if (couche !== svg.lastElementChild) { svg.appendChild(couche); }
+    var u = kp * v[2] / b[2], lg = langue(), o = [], liste = [], quoi = svg.getAttribute("data-amas-quoi");
+    gs.forEach(function (g) {
+      if (g.m.length < 2) { return; }
+      liste.push(g);
+      var cx = v[0] + g.sx / px, cy = v[1] + g.sy / px, nom = quoi === "rovers" ? (lg === "en" ? g.n + " rovers here: zoom in" : g.n + " rovers ici : zoomer") : lg === "en" ? g.n + " bases here: zoom in" : g.n + " bases ici : zoomer";
+      o.push('<g class="amas" data-amas-i="' + (liste.length - 1) + '" data-amas-n="' + g.n + '" role="button" tabindex="0" aria-label="' + nom + '" style="cursor:pointer"><title>' + nom + "</title>" +
+        rond(cx, cy, g.n, g.mu, rayon(g.n) * u, u, "amas-c") + "</g>");
+    });
+    couche.innerHTML = o.join("");
+    AMAS.set(svg, liste);
+    // Étiquettes : écrites si elles ne chevauchent ni une autre étiquette, ni un rond ou une pastille.
+    var ronds = gs.map(function (g) { return { x: g.sx + r.left, y: g.sy + r.top, r: R(g), g: g }; });
+    var places = [];
+    gs.filter(function (g) { return g.m.length === 1; }).sort(function (a, c) { return c.n - a.n; }).forEach(function (g) {
+      var et = g.m[0].el.querySelector("[data-amas-etiq]");
+      if (!et) { return; }
+      et.style.visibility = "";
+      var e = et.getBoundingClientRect(), libre = e.width > 0;
+      if (libre && (e.left < r.left || e.right > r.right || e.top < r.top || e.bottom > r.bottom)) { libre = false; }
+      if (libre) { libre = !places.some(function (q) { return e.left < q.right && q.left < e.right && e.top < q.bottom && q.top < e.bottom; }); }
+      if (libre) {
+        libre = !ronds.some(function (c) {
+          if (c.g === g) { return false; }
+          var dx = Math.max(e.left - c.x, 0, c.x - e.right), dy = Math.max(e.top - c.y, 0, c.y - e.bottom);
+          return dx * dx + dy * dy < c.r * c.r;
+        });
+      }
+      if (libre) { places.push(e); } else { et.style.visibility = "hidden"; }
+    });
+  }
+  function fermerListe() { document.querySelectorAll("[data-amas-liste]").forEach(function (x) { x.remove(); }); }
+  function ouvrirAmas(svg, el) {
+    var g = (AMAS.get(svg) || [])[Number(el.getAttribute("data-amas-i"))];
+    if (!g) { return; }
+    fermerListe();
+    var v = vb(svg), b = base(svg), r = svg.getBoundingClientRect();
+    var xs = g.m.map(function (q) { return q.x; }), ys = g.m.map(function (q) { return q.y; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    var wmin = b[2] / ZOOM_MAX, ecart = Math.max(x1 - x0, (y1 - y0) * b[2] / b[3]);
+    // Au zoom le plus fort, les repères seraient-ils séparés ? Sinon, une liste.
+    var rq = Math.max.apply(null, g.m.map(function (q) { return q.r; }));
+    // Une case déjà regroupée par la page (data-cellule, grand réseau) se sépare toujours au zoom.
+    var cellule = g.m.some(function (q) { return q.el.hasAttribute("data-cellule"); });
+    var separables = v[2] > wmin * 1.01 && (cellule || ecart * r.width / wmin > 2 * rq + ECART);
+    if (separables) {
+      // Zoom de 2,5 à 4 fois par clic : assez pour séparer, sans perdre où l'on est.
+      var w = Math.max(wmin, v[2] / 4, Math.min(v[2] / 2.5, ecart * 3)), h = w * b[3] / b[2];
+      appliquerZoom(svg, [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h]);
+      return;
+    }
+    var lg = langue(), cadre = svg.closest("[data-zoom-cadre]"), e = el.getBoundingClientRect(), c = cadre.getBoundingClientRect();
+    var d = document.createElement("div");
+    d.setAttribute("data-amas-liste", "");
+    d.setAttribute("role", "dialog");
+    var rv = svg.getAttribute("data-amas-quoi") === "rovers";
+    d.setAttribute("aria-label", rv ? (lg === "en" ? "Rovers at this place" : "Rovers à cet endroit") : lg === "en" ? "Bases at this place" : "Bases à cet endroit");
+    d.style.cssText = "position:absolute;z-index:5;max-height:260px;overflow:auto;min-width:180px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--p);box-shadow:0 6px 20px rgba(0,0,0,.18);" +
+      "left:" + Math.max(0, Math.min(c.width - 200, e.right - c.left + 6)) + "px;top:" + Math.max(0, e.top - c.top) + "px";
+    var t = '<div style="font-size:12.5px;color:var(--mut);margin:0 4px 6px">' + (rv ? (lg === "en" ? g.n + " rovers at the same place" : g.n + " rovers au même endroit") : lg === "en" ? g.n + " bases at the same place" : g.n + " bases au même endroit") + "</div>";
+    g.m.forEach(function (q, i) {
+      var nom = q.el.getAttribute("data-amas-nom") || q.el.getAttribute("data-base") || q.el.getAttribute("data-mp") || q.el.getAttribute("data-groupe") || "";
+      t += '<button type="button" data-amas-choix="' + i + '" style="display:block;width:100%;text-align:left;min-height:36px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink);font:500 13px IBM Plex Mono;cursor:pointer">' + esc(nom) + "</button>";
+    });
+    d.innerHTML = t;
+    d.vigieAmas = g;
+    cadre.appendChild(d);
+    var p = d.querySelector("button");
+    if (p) { p.focus(); }
+  }
+  // Pastilles et liste : au clic et au clavier (Entrée, Espace ; Échap ferme la liste).
+  document.addEventListener("click", function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target : null;
+    if (!t) { return; }
+    var choix = t.closest("[data-amas-choix]");
+    if (choix) {
+      var l = choix.closest("[data-amas-liste]"), q = l && l.vigieAmas && l.vigieAmas.m[Number(choix.getAttribute("data-amas-choix"))];
+      ev.stopPropagation(); ev.preventDefault();
+      fermerListe();
+      if (q) { q.el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); }
+      return;
+    }
+    if (!t.closest("[data-amas-liste]")) { fermerListe(); }
+    var a = t.closest("g.amas"), svg = a && a.closest("svg[data-zoom]");
+    if (a && svg) { ev.stopPropagation(); ev.preventDefault(); ouvrirAmas(svg, a); }
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") { fermerListe(); return; }
+    var a = ev.target && ev.target.closest ? ev.target.closest("g.amas") : null, svg = a && a.closest("svg[data-zoom]");
+    if (a && svg && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); ev.stopPropagation(); ouvrirAmas(svg, a); }
+  });
+  var amasAttente = 0;
+  window.addEventListener("resize", function () {
+    clearTimeout(amasAttente);
+    amasAttente = setTimeout(function () { document.querySelectorAll("svg[data-zoom][data-amas]").forEach(amas); }, 150);
+  });
+  // Bases d'un grand réseau (GET /api/v1/bases-compact, propre au hub C) : toutes les bases en colonnes,
+  // remises dans la forme de /bases, /bases-live et /bases-extras (les champs que lisent Accueil et Bases).
+  function basesCompactes(doc) {
+    var c = {}, mots = doc.mots || [], lieux = doc.lieux || [], t = Number(doc.maintenant) * 1000;
+    (doc.champs || []).forEach(function (n, i) { c[n] = i; });
+    // -1 : absent (colonnes d'indices et d'entiers).
+    var A = function (x) { return x === -1 || x === undefined ? null : x; };
+    var mot = function (i) { return A(i) === null ? null : mots[i]; };
+    var lieu = function (i) { return A(i) === null || !lieux[i] ? null : { id: lieux[i][0], name: lieux[i][1] }; };
+    var bases = [], live = [], extras = [];
+    (doc.lignes || []).forEach(function (r) {
+      var mp = r[c.mountpoint], vu = A(r[c.last_seen_s]), at = typeof vu === "number" ? new Date(t - vu * 1000).toISOString() : null, demo = r[c.demo] === 1;
+      bases.push({ mountpoint: mp, identifier: r[c.identifier], state: mot(r[c.state]), origin: mot(r[c.origin]), lat: r[c.lat], lon: r[c.lon], clients_now: r[c.clients_now],
+        qc_enabled: r[c.qc_enabled] === 1, owner_id: A(r[c.owner_id]), country: mot(r[c.country]), last_seen_at: at, demo: demo });
+      live.push({ mountpoint: mp, live: A(r[c.live]) === null ? null : r[c.live] === 1, silent_s: A(r[c.silent_s]), last_seen_at: at, demo: demo });
+      extras.push({ mountpoint: mp, situation: mot(r[c.situation]), ellipsoidal_height_m: r[c.ellipsoidal_height_m], orthometric_height_m: r[c.orthometric_height_m],
+        country: lieu(r[c.pays]), region: lieu(r[c.region]), demo: demo });
+    });
+    return { bases: { items: bases, total: bases.length },
+      live: { items: live, bases_total: doc.bases_total, bases_live: doc.bases_live, bases_silent: doc.bases_silent, caster_up: doc.caster_up, demo: doc.demo },
+      extras: { items: extras } };
   }
   function zoomBoutons(lg) {
     var x = lg === "en" ? ["Zoom in", "Zoom out", "Reset the map"] : ["Zoomer", "Dézoomer", "Recadrer la carte"];
@@ -510,11 +924,16 @@ var Vigie = (function () {
   function carteDe(ev) { return ev.target && ev.target.closest ? ev.target.closest("svg[data-zoom]") : null; }
   var doigts = {}, geste = null, glisse = false;
   document.addEventListener("wheel", function (ev) {
-    if (!ev.ctrlKey) { return; }
     var svg = carteDe(ev);
     if (!svg) { return; }
+    // Pas de mouvement vertical (défilement horizontal) : rien à zoomer, la page garde la main.
+    if (!ev.deltaY && !ev.ctrlKey) { return; }
+    // Garde-fou : déjà au zoom minimal et on dézoome encore, la page défile.
+    if (!ev.ctrlKey && ev.deltaY > 0 && vb(svg)[2] >= base(svg)[2] - 1e-6) { return; }
     ev.preventDefault();
-    zoomer(svg, Math.exp(-ev.deltaY * 0.0025), ev.clientX, ev.clientY);
+    // deltaMode : 0 pixels, 1 lignes (Firefox), 2 pages.
+    var dy = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? window.innerHeight : 1);
+    zoomer(svg, Math.exp(-Math.max(-300, Math.min(300, dy)) * 0.0025), ev.clientX, ev.clientY);
   }, { passive: false });
   document.addEventListener("pointerdown", function (ev) {
     var svg = carteDe(ev);
@@ -564,11 +983,20 @@ var Vigie = (function () {
   // Après chaque rendu : le viewBox écrit par la page est le cadre entier ; le zoom gardé y est remis.
   document.addEventListener("vigie:rendu", function () {
     document.querySelectorAll("svg[data-zoom]").forEach(function (svg) {
-      BASE.set(svg, vb(svg));
+      // Carte gardée telle quelle par le rendu partiel : rien à refaire (zoom et regroupements en place).
+      // (Sauf des étiquettes posées sur la carte, [data-zoom-x], que le rendu a pu remettre à leur place écrite.)
+      var cadre = svg.closest("[data-zoom-cadre]");
+      if (svg.vigieNeuve === false && !(cadre && cadre.querySelector("[data-zoom-x]"))) { return; }
+      svg.vigieNeuve = false;
+      // Carte neuve : son cadre entier est son viewBox. Carte accordée sur place : son cadre est celui écrit
+      // par la page (le viewBox affiché peut être le zoom).
+      BASE.set(svg, svg.vigieSrc ? cadreEcrit(svg) : vb(svg));
       var z = ZOOM[svg.getAttribute("data-zoom")];
-      if (z) { appliquerZoom(svg, z); } else { svg.style.touchAction = "pan-x pan-y"; }
+      if (z) { appliquerZoom(svg, z); } else { svg.style.touchAction = "pan-x pan-y"; amas(svg); }
     });
   });
 
-  return { rendus: rendus, zoomBoutons: zoomBoutons, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; } };
+  // Vigie.relire() : relecture périodique tout de suite ; Vigie.rafraichir() : relecture demandée (essais).
+  return { rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
+    fictif: fictif, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
 })();

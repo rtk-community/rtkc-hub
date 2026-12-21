@@ -5,6 +5,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
 #include <poll.h>
 #include <stdio.h>
@@ -954,4 +955,94 @@ json_t *mh_ha_inventory(const mh_ha_paths *p)
 	return json_pack("{s:o, s:o, s:o, s:o, s:I, s:o, s:o, s:s, s:s}", "hostname", host, "os", os, "kernel", kernel,
 			 "model", model, "cpus", (json_int_t)ncpu, "mem_total_bytes", mem, "docker", docker_version(p),
 			 "hub_version", MH_VERSION, "arch", arch);
+}
+
+/* ------------------------------------------------------------------ demande d'action (propre au C) */
+
+static bool demande_retirer(const char *state, const char *nom)
+{
+	char *f = mh_hf_join(state, nom);
+	bool fait = f && unlink(f) == 0;
+	free(f);
+	return fait;
+}
+
+static bool demande_mot(const json_t *v, size_t max, const char *permis)
+{
+	if (!json_is_string(v))
+		return false;
+	const char *s = json_string_value(v);
+	size_t n = json_string_length(v);
+	if (n == 0 || n > max || strlen(s) != n)
+		return false;
+	for (size_t i = 0; i < n; i++)
+		if (!strchr(permis, s[i]))
+			return false;
+	return true;
+}
+
+int mh_ha_demande(const char *state, const json_t *demande, char *dernier, size_t n)
+{
+	static const char DATE[] = "0123456789-:.TZ";
+	if (!state || !dernier || n == 0)
+		return -1;
+	if (!json_is_object(demande)) {
+		bool a = demande_retirer(state, "request.json");
+		bool b = demande_retirer(state, "request");
+		return demande && !json_is_null(demande) ? -1 : (a || b) ? 2 : 0;
+	}
+	const json_t *action = json_object_get(demande, "action"), *id = json_object_get(demande, "id");
+	const char *act = json_string_value(action);
+	bool connue = act && (!strcmp(act, "upgrade") || !strcmp(act, "prune") || !strcmp(act, "hub-update") ||
+			      !strcmp(act, "reboot"));
+	const json_t *qui = json_object_get(demande, "requested_by");
+	if (!connue || !demande_mot(id, 40, DATE) || !demande_mot(json_object_get(demande, "requested_at"), 40, DATE) ||
+	    !demande_mot(json_object_get(demande, "not_after"), 40, DATE) ||
+	    (qui && !json_is_null(qui) && (!json_is_string(qui) || json_string_length(qui) > 128))) {
+		/* Illisible : rien n'est exécuté sur la foi d'un ancien fichier. */
+		demande_retirer(state, "request.json");
+		demande_retirer(state, "request");
+		return -1;
+	}
+	demande_retirer(state, "request");
+	if (!strcmp(dernier, json_string_value(id)))
+		return 0;
+	json_t *copie = json_pack("{s:s, s:O, s:O, s:O, s:O}", "action", act, "id", id, "requested_at",
+				  json_object_get(demande, "requested_at"), "not_after", json_object_get(demande, "not_after"),
+				  "requested_by", qui && json_is_string(qui) ? qui : json_null());
+	char *texte = copie ? json_dumps(copie, JSON_COMPACT | JSON_SORT_KEYS) : nullptr;
+	json_decref(copie);
+	char *tmp = mh_hf_join(state, ".request.json.tmp");
+	char *fin = mh_hf_join(state, "request.json");
+	int rc = -1;
+	if (texte && tmp && fin) {
+		unlink(tmp);
+		int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+		if (fd >= 0) {
+			size_t len = strlen(texte), off = 0;
+			bool ok = true;
+			while (ok && off < len) {
+				ssize_t k = write(fd, texte + off, len - off);
+				if (k < 0 && errno == EINTR)
+					continue;
+				ok = k > 0;
+				if (ok)
+					off += (size_t)k;
+			}
+			ok = ok && fsync(fd) == 0;
+			ok = close(fd) == 0 && ok;
+			if (ok && rename(tmp, fin) == 0) {
+				snprintf(dernier, n, "%s", json_string_value(id));
+				rc = 1;
+			} else {
+				unlink(tmp);
+			}
+		}
+	}
+	if (rc != 1)
+		demande_retirer(state, "request.json"); /* jamais une demande périmée à la place */
+	free(texte);
+	free(tmp);
+	free(fin);
+	return rc;
 }

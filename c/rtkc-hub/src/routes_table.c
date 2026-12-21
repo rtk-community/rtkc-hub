@@ -217,8 +217,18 @@ void mh_h_c_seul_stats_rovers_distinct(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_stats_rtcm_counts(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_users_last_seen(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_users_remind(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_actif_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_actif_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_journal_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_journal_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_demo_reglage_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_demo_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rovers_parcourir(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_bases_compactes(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_demo_vbs(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_demo_vbs_decide(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_demo_ssr(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_demo_ginan(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_vigie_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_vigie_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_zones_reglage_lire(mh_ctx *c) __attribute__((weak));
@@ -784,9 +794,23 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/dns/repartition/groups/{id}/revert", mh_h_c_seul_dns_repartition_retour, 0, "c_seul::dns_repartition_retour"},
 	{"POST", "/api/v1/dns/repartition/groups/{id}/resume", mh_h_c_seul_dns_repartition_reprise, 0, "c_seul::dns_repartition_reprise"},
 	{"GET", "/api/v1/dns/repartition/journal", mh_h_c_seul_dns_repartition_journal, 0, "c_seul::dns_repartition_journal"},
+	/* src/routes_vbs_actif.c : interrupteur du VBS (Vigie, Réseau › VBS ; marqueur actif.conf lu par le conteneur de vbsd). */
+	{"GET", "/api/v1/vbs/settings", mh_h_c_seul_vbs_actif_lire, 0, "c_seul::vbs_actif_lire"},
+	{"PUT", "/api/v1/vbs/settings", mh_h_c_seul_vbs_actif_regler, 0, "c_seul::vbs_actif_regler"},
 	/* src/routes_vbs_journal.c : durée du journal de vbsd (journal.conf lu par son conteneur). */
 	{"GET", "/api/v1/vbs/journal/settings", mh_h_c_seul_vbs_journal_reglage_lire, 0, "c_seul::vbs_journal_reglage_lire"},
 	{"PUT", "/api/v1/vbs/journal/settings", mh_h_c_seul_vbs_journal_reglage_regler, 0, "c_seul::vbs_journal_reglage_regler"},
+	{"GET", "/api/v1/demo/settings", mh_h_c_seul_demo_reglage_lire, 0, "c_seul::demo_reglage_lire"},
+	{"PUT", "/api/v1/demo/settings", mh_h_c_seul_demo_reglage_regler, 0, "c_seul::demo_reglage_regler"},
+	/* src/routes_grand_reseau.c : vues « grand réseau » de Vigie (tri, comptes et mailles faits par le hub). */
+	{"GET", "/api/v1/rovers/browse", mh_h_c_seul_rovers_parcourir, 0, "c_seul::rovers_parcourir"},
+	{"GET", "/api/v1/bases-compact", mh_h_c_seul_bases_compactes, 0, "c_seul::bases_compactes"},
+	/* src/routes_demo_vbs.c : VBS fictif du mode démonstration (Réseau › VBS), sans vbsd. */
+	{"GET", "/api/v1/demo/vbs", mh_h_c_seul_demo_vbs, 0, "c_seul::demo_vbs"},
+	{"GET", "/api/v1/demo/vbs/decide", mh_h_c_seul_demo_vbs_decide, 0, "c_seul::demo_vbs_decide"},
+	/* src/routes_demo_calculs.c : SSR, Ginan et PPP fictifs du mode démonstration (Calculs GNSS), sans Ginan. */
+	{"GET", "/api/v1/demo/ssr", mh_h_c_seul_demo_ssr, 0, "c_seul::demo_ssr"},
+	{"GET", "/api/v1/demo/ginan", mh_h_c_seul_demo_ginan, 0, "c_seul::demo_ginan"},
 	/* src/routes_vbs_zones.c : forme et surface des tuiles de vbsd par zone (zones.txt, --zones). */
 	{"GET", "/api/v1/vbs/zones/settings", mh_h_c_seul_vbs_zones_reglage_lire, 0, "c_seul::vbs_zones_reglage_lire"},
 	{"PUT", "/api/v1/vbs/zones/settings", mh_h_c_seul_vbs_zones_reglage_regler, 0, "c_seul::vbs_zones_reglage_regler"},

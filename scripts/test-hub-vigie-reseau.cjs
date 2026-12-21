@@ -8,6 +8,8 @@
 // supprimées depuis la page, avec relecture par l'API. Le banc n'a pas de caster : les sessions
 // ouvertes et la coupure d'une session sont simulées (réponses du hub remplacées, et dit comme tel) ;
 // « Régénérer et recharger » et l'inspecteur RTCM doivent alors dire l'échec du hub.
+// VBS : sans vbsd au banc, la couverture, les sondes, les bases de la carte et les décisions de vbsd
+// sont simulées (réponses du hub remplacées) ; VIGIE_CAPTURES : capture de la vue (deviceScaleFactor 2).
 // Usage : node scripts/test-hub-vigie-reseau.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE_ADMIN
 'use strict';
 let chromium;
@@ -90,6 +92,242 @@ function ok(cond, quoi) {
   async function ouvrir(p, chemin) {
     await p.goto(HUB + '/vigie/' + chemin, { waitUntil: 'networkidle' });
     await p.waitForFunction(() => { const m = document.querySelector('[data-lang]:not([hidden]) main h1'); return m && m.textContent.length > 0; });
+  }
+  // Réseau › VBS, vue détaillée : carte de couverture, résumé, légende, « Recalculer », décision pour une position.
+  const FAUSSE_COUV = {
+    computed_at: new Date(Date.now() - 5 * 60000).toISOString(),
+    tiles: [
+      { tile: 'H+0001+0001', clat: 44.20, clon: 4.80, h: 120, staid: 101, served: true, rule: 'R2', reason: 'homogeneous cluster', nearest_km: 14.2, family: 'mosaic', master: 'BASEA', naux: 3, longest_km: 38.5, inside_hull: true },
+      { tile: 'H+0001+0002', clat: 44.20, clon: 5.05, h: 140, staid: 102, served: true, rule: 'R4', reason: 'mixed cluster', nearest_km: 18.0, family: 'other', master: 'BASEA', naux: 2, longest_km: 41.0, inside_hull: true },
+      { tile: 'H+0002+0001', clat: 44.40, clon: 4.92, h: 90, staid: 103, served: true, rule: 'R2', reason: 'homogeneous cluster', nearest_km: 21.4, family: 'um980', master: 'BASEB', naux: 4, longest_km: 45.2, inside_hull: true },
+      { tile: 'H+0002+0002', clat: 44.00, clon: 4.67, h: 80, staid: 104, served: false, rule: 'R1', reason: 'nearest base 4.1 km: direct RTK', nearest_km: 4.1, family: null, master: null, naux: null, longest_km: null, inside_hull: null },
+      { tile: 'H+0003+0001', clat: 44.00, clon: 5.17, h: 300, staid: 105, served: false, rule: 'R0', reason: 'density too low', nearest_km: 62.0, family: null, master: null, naux: null, longest_km: null, inside_hull: null },
+      { tile: 'H+0003+0002', clat: 44.60, clon: 5.30, h: 600, staid: 106, served: false, rule: 'R0', reason: 'no bases within 80 km', nearest_km: 0, family: null, master: null, naux: null, longest_km: null, inside_hull: null },
+    ],
+  };
+  const FAUSSES_SONDES = [
+    { id: 1, name: 'sonde-nord', lat: 44.30, lon: 4.98, alt: 150, enabled: true, state: 'synthesised' },
+    { id: 2, name: 'sonde-eteinte', lat: 44.15, lon: 4.75, alt: 100, enabled: false, state: 'disabled' },
+  ];
+  // Bases (GET /api/v1/rovers/map, GeoJSON) : deux dans l'emprise des tuiles, une loin (hors de la carte).
+  const base = (mp, lon, lat) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { kind: 'base', mountpoint: mp } });
+  const FAUSSES_BASES = { type: 'FeatureCollection', features: [base('BASEA', 4.82, 44.12), base('BASEB', 4.62, 44.47), base('LOIN', -1.5, 47.2),
+    { type: 'Feature', geometry: { type: 'Point', coordinates: [4.9, 44.3] }, properties: { kind: 'rover' } }] };
+  const FAUSSE_DECISION = { tile: 'H+0001+0001', staid: 101, centre_lat: 44.2, centre_lon: 4.8, h: 120, rule: 'R2', served: true, reason: 'homogeneous cluster',
+    nearest_km: 14.2, bases: [{ mp: 'BASEA', frame: 'ETRF2000', rec: 'SEPT MOSAIC-X5', role: 'MASTER' }, { mp: 'BASEB', frame: 'ETRF2000', rec: 'SEPT MOSAIC-X5', role: 'AUX' }],
+    master: 'BASEA', naux: 1, longest_km: 38.5, inside_hull: true, recipe: null, extrapolation_km: null, leverage: null, master_km: 14.2, backup: null, test: null, raw: 'tile H+0001+0001 R2 served' };
+  const json = (corps, statut) => (q) => q.fulfill({ status: statut || 200, contentType: 'application/json', body: JSON.stringify(corps) });
+  async function simulerVbs(p) {
+    await p.route('**/api/v1/vbs/coverage', json(FAUSSE_COUV));
+    await p.route('**/api/v1/vbs/probes', json(FAUSSES_SONDES));
+    await p.route('**/api/v1/rovers/map', json(FAUSSES_BASES));
+  }
+  // Un des messages de la page (la vue VBS en a plusieurs : couverture, décision, interrupteur).
+  async function messageVbs(p, motif) {
+    await p.waitForFunction((src) => Array.from(document.querySelectorAll('[data-lang]:not([hidden]) main .msg')).some((m) => new RegExp(src).test(m.textContent.trim())),
+      motif.source, { timeout: 20000 });
+    return p.evaluate((src) => Array.from(document.querySelectorAll('[data-lang]:not([hidden]) main .msg')).map((m) => m.textContent.trim()).find((x) => new RegExp(src).test(x)), motif.source);
+  }
+  async function vbsDetail(p) {
+    // Sans vbsd (banc) : aucune couverture, la raison est dite ; « Recalculer » dit l'échec du hub.
+    await ouvrir(p, 'vbs.html');
+    const couv = main(p).locator('section[data-vbs="couverture"]');
+    ok(/Aucune couverture calculée/.test(await couv.textContent()) && /vbsd n’est pas disponible dans ce conteneur/.test(await couv.textContent()),
+      'vbs : sans vbsd, « aucune couverture calculée » et pourquoi');
+    eq(await main(p).locator('svg[data-vbs="carte"]').count(), 0, 'vbs : pas de carte sans couverture');
+    await main(p).locator('button[data-vbs="recalculer"]').click();
+    let mv = await messageVbs(p, /^Le calcul n’a pas été demandé/);
+    ok(mv.length > 30, 'vbs : « Recalculer » sans vbsd : échec du hub dit (' + mv + ')');
+    // Couverture, sondes et bases simulées.
+    await simulerVbs(p);
+    let refresh = 0;
+    await p.route('**/api/v1/vbs/coverage/refresh', (q) => { refresh++; return json({ scheduled: true })(q); });
+    await ouvrir(p, 'vbs.html');
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"]'));
+    const carte = main(p).locator('svg[data-vbs="carte"]');
+    eq([await carte.locator('[data-classe="vbs"]').count(), await carte.locator('[data-classe="near"]').count(), await carte.locator('[data-classe="hors"]').count()], [3, 2, 1],
+      'vbs : tuiles colorées selon la décision (3 station virtuelle, 2 base la plus proche, 1 hors couverture)');
+    eq(await carte.locator('[data-vbs="sonde"]').count(), 1, 'vbs : sonde active en losange (la sonde éteinte n\'est pas dessinée)');
+    ok(await carte.locator('path[fill-rule]').count() > 0, 'vbs : fond du monde servi par le hub (/geo/monde.json) sous les tuiles');
+    // Fond lisible même à l'intérieur des terres : mer et terres de teintes distinctes, et distinctes du
+    // fond de la carte (avant : terres de la couleur de la carte, mer presque transparente).
+    const teintes = await p.evaluate(() => {
+      const m = document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"]');
+      const f = (sel) => { const e = m.querySelector(sel); return e ? getComputedStyle(e).fill : null; };
+      return { mer: f('rect[data-vbs="mer"]'), terre: f('path[data-vbs="terre"]'), carte: getComputedStyle(m.closest('section')).backgroundColor };
+    });
+    ok(teintes.mer && teintes.terre && teintes.mer !== teintes.terre && teintes.terre !== teintes.carte && teintes.mer !== teintes.carte,
+      'vbs : mer, terres et fond de la carte de teintes distinctes (' + JSON.stringify(teintes) + ')');
+    // Pas de grand vide entre les cartes du haut et « Couverture » : l'écart est celui de la grille.
+    const ecart = await p.evaluate(() => {
+      const c = document.querySelector('[data-lang]:not([hidden]) main section[data-vbs="couverture"]');
+      const g = c.closest('.g').previousElementSibling;
+      return Math.round(c.getBoundingClientRect().top - g.getBoundingClientRect().bottom);
+    });
+    ok(ecart >= 0 && ecart <= 24, 'vbs : écart entre les cartes du haut et « Couverture » (' + ecart + ' px)');
+    // Sans mode démonstration : rien de fictif sur la page VBS réelle.
+    ok(await main(p).locator('[data-vbs="fictif"], [data-fictif]').count() === 0 && !(await api(p, 'GET', '/api/v1/demo/vbs')).j.active,
+      'vbs : sans mode démonstration, aucun VBS fictif');
+    eq(await carte.locator('[data-vbs="base"] title').allTextContents(), ['Base BASEA', 'Base BASEB'], 'vbs : bases en repère (celles de l\'emprise seulement, pas les rovers)');
+    const t0 = await carte.locator('[data-classe="near"] title').first().textContent();
+    ok(/H\+0002\+0002 · refusée \(R1, déjà couvert : le RTK direct gagne\)/.test(t0) && /base la plus proche 4,1 km/.test(t0), 'vbs : infobulle d\'une tuile (règle, motif, base la plus proche)');
+    const resume = await main(p).locator('[data-vbs="resume"]').textContent();
+    ok(/Tuiles calculées6/.test(resume) && /Station virtuelle3 50 %/.test(resume) && /Base la plus proche2 33 %/.test(resume) && /Hors couverture1 17 %/.test(resume) && /Sondes actives1/.test(resume),
+      'vbs : résumé chiffré (tuiles, parts par décision, sondes)');
+    const leg = await main(p).locator('[data-vbs="legende"]').textContent();
+    ok(/Station virtuelle 3/.test(leg) && /Base la plus proche 2/.test(leg) && /Hors couverture 1/.test(leg) && /Base/.test(leg) && /Sonde/.test(leg), 'vbs : légende (classes comptées, base, sonde)');
+    ok(/calculée /.test(await couv.locator('h2 + span').textContent()), 'vbs : heure du calcul');
+    // Zoom de la carte de couverture (viewBox seul, tuiles non redessinées) : cadrage de départ sur les
+    // tuiles, « + », glisser, molette seule et Ctrl + molette, « Tout voir », zoom gardé quand la page est
+    // redessinée ; au zoom minimal, la molette vers le bas fait défiler la page.
+    const vbVbs = () => carte.getAttribute('viewBox').then((v) => v.split(/[\s,]+/).map(Number));
+    const vb0 = await vbVbs();
+    const cadrage = await p.evaluate(() => {
+      const s = document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"]'), r = s.getBoundingClientRect();
+      const t = Array.from(s.querySelectorAll('[data-classe]')).map((e) => e.getBoundingClientRect());
+      const g = Math.min(...t.map((x) => x.left)), d = Math.max(...t.map((x) => x.right)), h = Math.min(...t.map((x) => x.top)), b = Math.max(...t.map((x) => x.bottom));
+      return { dedans: g >= r.left && d <= r.right && h >= r.top && b <= r.bottom, part: Math.max((d - g) / r.width, (b - h) / r.height), hauteur: r.height / r.width };
+    });
+    ok(vb0[0] === 0 && vb0[1] === 0 && cadrage.dedans && cadrage.part > 0.85, 'vbs : cadrage de départ sur l\'emprise des tuiles (' + JSON.stringify(cadrage) + ')');
+    const premiere = carte.locator('[data-classe="vbs"]').first();
+    const tuile0 = await premiere.evaluate((e) => e.outerHTML);
+    await main(p).locator('[data-zoom-action="plus"]').click();
+    const vb1 = await vbVbs();
+    ok(vb1[2] < vb0[2] / 1.5 && vb1[3] < vb0[3] / 1.5, 'vbs : « + » rapproche la carte (viewBox ' + vb0.join(' ') + ' → ' + vb1.map((z) => z.toFixed(1)).join(' ') + ')');
+    ok(await premiere.evaluate((e) => e.outerHTML) === tuile0, 'vbs : zoom par le viewBox, tuiles non redessinées');
+    ok(/scale\(0\.6/.test(await carte.locator('g[data-vbs="nom"]').first().getAttribute('transform')), 'vbs : noms des bases à taille constante à l\'écran après zoom');
+    // Glisser déplace la carte zoomée, et ne remplit pas la position (pas un clic).
+    await carte.scrollIntoViewIfNeeded();
+    const bx = await carte.boundingBox();
+    await p.mouse.move(bx.x + bx.width * 0.5, bx.y + bx.height * 0.5);
+    await p.mouse.down();
+    await p.mouse.move(bx.x + bx.width * 0.5 + 60, bx.y + bx.height * 0.5 + 30, { steps: 6 });
+    await p.mouse.up();
+    const vb2 = await vbVbs();
+    ok(vb2[0] < vb1[0] && vb2[2] === vb1[2], 'vbs : glisser déplace la carte zoomée (x ' + vb1[0].toFixed(1) + ' → ' + vb2[0].toFixed(1) + ')');
+    eq(await main(p).locator('form[data-vbs="decider"] input[name="lat"]').inputValue(), '', 'vbs : un glissé ne remplit pas la position');
+    // Molette seule (décision du 21/12/2026), puis Ctrl + molette : zoom autour du pointeur, événement
+    // retenu (la page ne défile pas), sans nouveau rendu de la page.
+    await p.evaluate(() => {
+      window.__rendusVbs = 0; document.addEventListener('vigie:rendu', () => { window.__rendusVbs++; });
+      window.__wheelVbs = []; window.addEventListener('wheel', (e) => window.__wheelVbs.push(e.defaultPrevented));
+    });
+    const yVbs = await p.evaluate(() => window.scrollY), tuileH = await premiere.elementHandle();
+    await p.mouse.wheel(0, -300);
+    await p.waitForTimeout(100);
+    const vb2b = await vbVbs();
+    const wVbs = await p.evaluate(() => window.__wheelVbs);
+    ok(vb2b[2] < vb2[2] && wVbs.length > 0 && wVbs.every(Boolean) && (await p.evaluate(() => window.scrollY)) === yVbs,
+      'vbs : la molette seule rapproche la carte sans faire défiler la page (largeur ' + vb2[2].toFixed(1) + ' → ' + vb2b[2].toFixed(1) + ')');
+    await p.keyboard.down('Control');
+    await p.mouse.wheel(0, -300);
+    await p.keyboard.up('Control');
+    await p.waitForTimeout(100);
+    const vb3 = await vbVbs();
+    ok(vb3[2] < vb2b[2], 'vbs : Ctrl + molette rapproche la carte (largeur ' + vb2b[2].toFixed(1) + ' → ' + vb3[2].toFixed(1) + ')');
+    ok(await p.evaluate(() => window.__rendusVbs) === 0 && await tuileH.evaluate((e) => e.isConnected), 'vbs : zoom à la molette sans nouveau rendu de la page (tuile gardée)');
+    // Redessin de la page (« Recalculer » ci-dessous redessine la page) : le zoom est gardé.
+    await main(p).locator('button[data-vbs="recalculer"]').click();
+    mv = await messageVbs(p, /^Calcul demandé/);
+    ok(refresh === 1 && /tâche de fond/.test(mv), 'vbs : « Recalculer » (opérateur ou administrateur) : POST /api/v1/vbs/coverage/refresh, message');
+    eq((await vbVbs()).join(' '), vb3.join(' '), 'vbs : zoom gardé quand la page est redessinée');
+    // « Tout voir » : retour au cadrage de départ ; puis « + » pour cliquer une tuile sur la carte zoomée.
+    await main(p).locator('[data-vbs="tout-voir"]').click();
+    eq((await vbVbs()).join(' '), vb0.join(' '), 'vbs : « Tout voir » revient au cadrage de départ');
+    // Garde-fou : carte entièrement dézoomée, la molette vers le bas n'est pas retenue, la page défile.
+    // Le centre de la carte est d'abord amené dans la fenêtre : le rendu partiel garde le défilement de la
+    // page quand elle est redessinée (« Recalculer »), et la carte, plus haute que la fenêtre, pouvait
+    // avoir son centre au-dessus d'elle (pointeur hors de la page : aucune molette reçue par la carte).
+    {
+      await carte.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      const bxm = await carte.boundingBox();
+      const vh = await p.evaluate(() => window.innerHeight);
+      ok(bxm.y + bxm.height * 0.5 > 0 && bxm.y + bxm.height * 0.5 < vh, 'vbs : centre de la carte dans la fenêtre avant la molette du garde-fou');
+      await p.mouse.move(bxm.x + bxm.width * 0.5, bxm.y + bxm.height * 0.5);
+      await p.evaluate(() => { window.__wheelVbs = []; });
+      const ym = await p.evaluate(() => window.scrollY);
+      await p.mouse.wheel(0, 200);
+      await p.waitForTimeout(150);
+      const wm = await p.evaluate(() => window.__wheelVbs), ym2 = await p.evaluate(() => window.scrollY);
+      ok((await vbVbs()).join(' ') === vb0.join(' ') && wm.length > 0 && wm.every((x) => !x) && ym2 > ym,
+        'vbs : au zoom minimal, la molette vers le bas fait défiler la page (scrollY ' + ym + ' → ' + ym2 + ')');
+      await p.evaluate((y) => window.scrollTo(0, y), ym);
+    }
+    await main(p).locator('[data-zoom-action="plus"]').click();
+    const vb4 = await vbVbs();
+    const visible = await p.evaluate(() => {
+      const s = document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"]'), r = s.getBoundingClientRect();
+      const e = s.querySelector('[data-classe="vbs"]').getBoundingClientRect(), x = e.left + e.width / 2, y = e.top + e.height / 2;
+      return x > r.left && x < r.right && y > r.top && y < r.bottom;
+    });
+    ok(vb4[2] < vb0[2] && visible, 'vbs : tuile H+0001+0001 visible sur la carte zoomée');
+    // Survol (infobulle) et clic sur une tuile après zoom : la position de l'outil « Décision » est remplie.
+    ok(/H\+0001\+0001 · servie/.test(await carte.locator('[data-classe="vbs"] title').first().textContent()), 'vbs : infobulle d\'une tuile après zoom');
+    await carte.locator('[data-classe="vbs"]').first().click();
+    mv = await messageVbs(p, /^Position remplie depuis la tuile H\+0001\+0001/);
+    const dec = main(p).locator('form[data-vbs="decider"]');
+    eq([await dec.locator('input[name="lat"]').inputValue(), await dec.locator('input[name="lon"]').inputValue()], ['44.2', '4.8'], 'vbs : clic sur une tuile → position remplie');
+    // Décision : réponse simulée de vbsd --decide (le banc n'a pas vbsd), position transmise au hub.
+    let demande = null;
+    await p.route('**/api/v1/vbs/decide?*', (q) => { demande = new URL(q.request().url()).searchParams; return json(FAUSSE_DECISION)(q); });
+    await dec.locator('button[type="submit"]').click();
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main [data-vbs="reponse"]'));
+    const rep = await main(p).locator('[data-vbs="reponse"]').textContent();
+    ok(demande && demande.get('lat') === '44.2' && demande.get('lon') === '4.8', 'vbs : décision demandée au hub pour la position saisie');
+    ok(/servie par vbsd \(station virtuelle\)/.test(rep) && /R2 · grappe homogène/.test(rep) && /H\+0001\+0001 \(station n° 101\)/.test(rep) && /maître BASEA/.test(rep),
+      'vbs : décision affichée (servie, règle, tuile, grappe)');
+    eq(await main(p).locator('[data-vbs="reponse"] tbody tr').count(), 2, 'vbs : bases de la grappe en tableau');
+    eq((await vbVbs()).join(' '), vb4.join(' '), 'vbs : zoom gardé après le clic et la décision (deux redessins de la page)');
+    // Position invalide : refusée dans la page, rien n'est demandé.
+    demande = null;
+    await dec.locator('input[name="lat"]').fill('95');
+    await dec.locator('button[type="submit"]').click();
+    mv = await messageVbs(p, /^Position invalide/);
+    ok(demande === null, 'vbs : position invalide refusée sans appel du hub');
+    // Vraie route du hub, sans vbsd : l'échec est dit.
+    await p.unroute('**/api/v1/vbs/decide?*');
+    await dec.locator('input[name="lat"]').fill('44.25');
+    await dec.locator('input[name="lon"]').fill('4.9');
+    await dec.locator('button[type="submit"]').click();
+    mv = await messageVbs(p, /^vbsd n’a pas répondu/);
+    ok(true, 'vbs : décision sans vbsd : échec du hub dit (' + mv + ')');
+    // Lecteur (rôle simulé) : la carte, mais pas « Recalculer ».
+    const moi = (await api(p, 'GET', '/api/v1/me')).j;
+    await p.route('**/api/v1/me', json(Object.assign({}, moi, { role: 'viewer' })));
+    await ouvrir(p, 'vbs.html');
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"]'));
+    ok(await main(p).locator('button[data-vbs="recalculer"]').count() === 0 && /Seuls un opérateur ou un administrateur/.test(await couv.textContent()), 'vbs : lecteur : pas de « Recalculer »');
+    await p.unroute('**/api/v1/me');
+    // Anglais.
+    await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
+    await ouvrir(p, 'vbs.html');
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"]'));
+    const en = await main(p).locator('[data-vbs="legende"]').textContent();
+    ok(/Virtual station 3/.test(en) && /Nearest base 2/.test(en) && /Out of coverage 1/.test(en) && /Decision for a position/.test(await main(p).textContent()), 'vbs : vue détaillée en anglais');
+    await p.evaluate(() => localStorage.setItem('rtkc.lang', 'fr'));
+    // Capture (VIGIE_CAPTURES) : la vue avec les données simulées, deviceScaleFactor 2.
+    if (process.env.VIGIE_CAPTURES) {
+      const c2 = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'fr-FR' });
+      await c2.route('**/*', (r) => (new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort()));
+      const p2 = await page(c2);
+      await connecter(p2, 'admin', a.mdp);
+      await simulerVbs(p2);
+      await p2.route('**/api/v1/vbs/decide?*', json(FAUSSE_DECISION));
+      await ouvrir(p2, 'vbs.html');
+      await p2.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"]'));
+      const f2 = main(p2).locator('form[data-vbs="decider"]');
+      await f2.locator('input[name="lat"]').fill('44.2');
+      await f2.locator('input[name="lon"]').fill('4.8');
+      await f2.locator('button[type="submit"]').click();
+      await p2.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main [data-vbs="reponse"]'));
+      await p2.screenshot({ path: require('path').join(process.env.VIGIE_CAPTURES, 'vbs-couverture.png'), fullPage: true });
+      await c2.close();
+    }
+    await p.unroute('**/api/v1/vbs/coverage/refresh');
+    await p.unroute('**/api/v1/vbs/coverage');
+    await p.unroute('**/api/v1/vbs/probes');
+    await p.unroute('**/api/v1/rovers/map');
+    await ouvrir(p, 'vbs.html');
   }
   // Attend que le message de la page contienne le motif ; rend son texte.
   async function message(p, motif) {
@@ -209,9 +447,45 @@ function ok(cond, quoi) {
     // 3. VBS éteint : page « fonction éteinte » avec le moyen de l'allumer.
     eq(await main(p).locator('h1').textContent(), 'VBS (station virtuelle)', 'vbs : carte du flux → page VBS');
     eq(await main(p).locator('.offcard h2').textContent(), 'Cette fonction est éteinte sur ce hub.', 'vbs : fonction éteinte');
-    ok(/VBS_ENABLE=1/.test(await main(p).locator('.offcard').textContent()), 'vbs : dit comment l\'allumer (VBS_ENABLE=1)');
+    // Interrupteur propre au hub C : plus de VBS_ENABLE à écrire sur le serveur, un bouton pour l'administrateur.
+    let tv = await main(p).locator('.offcard').textContent();
+    ok(/cliquez sur « Allumer le VBS »/.test(tv) && /sans redémarrage/.test(tv) && !/VBS_ENABLE/.test(tv), 'vbs : dit comment l\'allumer (bouton, sans redémarrage, sans variable du serveur)');
+    eq(await main(p).locator('.offcard button[data-vbs="allumer"]').textContent(), 'Allumer le VBS', 'vbs : bouton « Allumer le VBS » (administrateur)');
     eq(await vis(p).locator('.subs a.on').getAttribute('href'), 'vbs.html', 'vbs : sous-onglet actif, au cadenas');
-    await main(p).locator('.offcard button').click();
+    // 3 bis. Allumer : refus à la confirmation (rien d'envoyé), puis accord ; message dans la carte, relecture du hub.
+    let nd = p.dialogues.length;
+    p.reponse = false;
+    await main(p).locator('.offcard button[data-vbs="allumer"]').click();
+    ok(p.dialogues.length === nd + 1 && /^Allumer le VBS \?/.test(p.dialogues[nd]) && /journalisé/.test(p.dialogues[nd]), 'vbs : « Allumer » demande confirmation (changement journalisé)');
+    eq((await api(p, 'GET', '/api/v1/vbs')).j.enabled, false, 'vbs : refusé à la confirmation, VBS toujours éteint dans le hub');
+    p.reponse = true;
+    await main(p).locator('.offcard button[data-vbs="allumer"]').click();
+    let mv = await message(p, /^VBS allumé/);
+    ok(/10 s au plus/.test(mv) && /réessaie tout seul/.test(mv), 'vbs : allumé, message (caster absent du banc : rechargement retenté, dit)');
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main [data-vbs="interrupteur"] .msg'));
+    eq(await main(p).locator('.offcard').count(), 0, 'vbs : page « allumé » relue du hub');
+    eq(await main(p).locator('[data-vbs="interrupteur"] .msg').count(), 1, 'vbs : message dans la carte de l\'interrupteur');
+    eq((await api(p, 'GET', '/api/v1/vbs')).j.enabled, true, 'vbs : allumé dans le hub (GET /api/v1/vbs)');
+    let rv = (await api(p, 'GET', '/api/v1/vbs/settings')).j;
+    ok(rv.enabled === true && rv.origin === 'reglage' && rv.marker && rv.marker.active === true, 'vbs : réglage de Vigie enregistré, vbsd demandé (marqueur)');
+    tv = await main(p).locator('[data-vbs="interrupteur"]').textContent();
+    ok(/Allumé sur ce hub/.test(tv) && /réglé dans Vigie/.test(tv) && /demandé/.test(tv), 'vbs : interrupteur (allumé, réglé dans Vigie, vbsd demandé)');
+    eq(await vis(p).locator('.subs a[href="vbs.html"] svg rect').count(), 0, 'vbs : sous-onglet sans cadenas une fois allumé');
+
+    // Vue détaillée (VBS allumé). Le banc n'a pas vbsd : sans couverture calculée, la page le dit ; puis
+    // couverture, sondes, bases et décision simulées (réponses du hub remplacées, et dit comme tel).
+    await vbsDetail(p);
+    // Éteindre : confirmation, retour à l'état « fonction éteinte », message dans la carte.
+    nd = p.dialogues.length;
+    await main(p).locator('button[data-vbs="eteindre"]').click();
+    ok(p.dialogues.length === nd + 1 && /^Éteindre le VBS \?/.test(p.dialogues[nd]), 'vbs : « Éteindre » demande confirmation');
+    mv = await message(p, /^VBS éteint/);
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main .offcard .msg'));
+    eq(await main(p).locator('.offcard .msg').count(), 1, 'vbs : éteint, message dans la carte « fonction éteinte »');
+    eq((await api(p, 'GET', '/api/v1/vbs')).j.enabled, false, 'vbs : éteint dans le hub (GET /api/v1/vbs)');
+    rv = (await api(p, 'GET', '/api/v1/vbs/settings')).j;
+    ok(rv.enabled === false && rv.origin === 'reglage' && rv.marker && rv.marker.active === false, 'vbs : éteint dans Vigie, vbsd au repos (marqueur)');
+    await main(p).locator('.offcard button[data-vbs="manuel"]').click();
     // Manuel des opérateurs à /manuel (propre au hub C) : il reste là quand la page publique Aide est éteinte.
     await p.waitForURL(/\/manuel$/);
     ok(/id="securite-des-pages"/.test(await p.content()) && !/est éteinte sur ce hub/.test(await p.content()), 'vbs : « En savoir plus dans le manuel » ouvre le manuel des opérateurs (/manuel)');
@@ -592,6 +866,9 @@ function ok(cond, quoi) {
     ctx = await contexte();
     p = await page(ctx);
     await connecter(p, 'essai-reseau-lecteur', 'MotDePasseLecteurFactice-03');
+    await ouvrir(p, 'vbs.html');
+    ok(await main(p).locator('button[data-vbs="allumer"]').count() === 0 && /lecture seule/.test(await main(p).locator('.offcard').textContent()), 'lecteur : VBS en lecture seule, sans « Allumer le VBS »');
+    eq((await api(p, 'PUT', '/api/v1/vbs/settings', { enabled: true })).s, 403, 'lecteur : allumer le VBS refusé (403)');
     await ouvrir(p, 'transformations.html');
     ok(await main(p).locator('.ph button').count() === 0, 'lecteur : pas de « Nouvelle transformation »');
     await ouvrir(p, 'caster.html');
@@ -617,6 +894,7 @@ function ok(cond, quoi) {
     eq(await main(p).locator('section.p.c12 > span > button').count(), 2, 'opérateur : « Régénérer » et « Recharger sans couper »');
     ok(await main(p).locator('.ph a[href="#"]').count() === 0 && await main(p).locator('fieldset.fs input[type=radio]:not([disabled])').count() === 0, 'opérateur : réglages non modifiables');
     eq((await api(p, 'PUT', '/api/v1/caster/settings', { wrong_passwords: 'never' })).s, 403, 'opérateur : PUT des réglages refusé (403)');
+    eq((await api(p, 'PUT', '/api/v1/vbs/settings', { enabled: true })).s, 403, 'opérateur : allumer le VBS refusé (403, administrateur seulement)');
     eq((await api(p, 'POST', '/api/v1/caster/hot-reload')).s, 502, 'opérateur : rechargement permis, caster injoignable (502)');
     await ctx.close();
   } finally {

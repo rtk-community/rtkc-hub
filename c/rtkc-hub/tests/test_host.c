@@ -575,6 +575,62 @@ static void canonicalisation(void)
 	rmtree(d);
 }
 
+/* Incident du 20/12/2026 : une demande annulée dans Vigie restait dans le dossier de l'hôte et
+ * était exécutée. Le fichier suit l'état renvoyé par le hub, annulation comprise. */
+static bool existe(const char *dir, const char *f)
+{
+	char p[1024];
+	snprintf(p, sizeof p, "%s/%s", dir, f);
+	struct stat st;
+	return lstat(p, &st) == 0;
+}
+
+static void demande_annulee_retiree_du_dossier_de_l_hote(void)
+{
+	char d[600];
+	snprintf(d, sizeof d, "%s/demande", root);
+	mkdir(d, 0700);
+	char dernier[48] = "";
+	json_t *dm = json_pack("{s:s, s:s, s:s, s:s, s:s}", "action", "upgrade", "id", "2026-12-20T12:01:43.123456Z",
+			       "requested_at", "2026-12-20T12:01:43Z", "not_after", "2026-12-20T12:11:43Z", "requested_by", "admin");
+	char leg[700];
+	snprintf(leg, sizeof leg, "%s/request", d);
+	put(leg, "upgrade\n");
+	CHECK(mh_ha_demande(d, dm, dernier, sizeof dernier) == 1);
+	CHECK(existe(d, "request.json") && !existe(d, "request"));
+	json_t *lu = mh_ha_read_json(d, "request.json");
+	CHECK(lu && !strcmp(json_string_value(json_object_get(lu, "action")), "upgrade") &&
+	      !strcmp(json_string_value(json_object_get(lu, "id")), "2026-12-20T12:01:43.123456Z") &&
+	      !strcmp(json_string_value(json_object_get(lu, "not_after")), "2026-12-20T12:11:43Z"));
+	json_decref(lu);
+	/* Même demande au relevé suivant : pas réécrite (l'hôte l'a peut-être déjà prise). */
+	char f[700];
+	snprintf(f, sizeof f, "%s/request.json", d);
+	unlink(f);
+	CHECK(mh_ha_demande(d, dm, dernier, sizeof dernier) == 0);
+	CHECK(!existe(d, "request.json"));
+	/* Nouvelle demande (autre identifiant), puis annulée au hub : retirée. */
+	json_object_set_new(dm, "id", json_string("2026-12-20T12:03:00.000001Z"));
+	CHECK(mh_ha_demande(d, dm, dernier, sizeof dernier) == 1 && existe(d, "request.json"));
+	put(leg, "upgrade\n");
+	CHECK(mh_ha_demande(d, json_null(), dernier, sizeof dernier) == 2);
+	CHECK(!existe(d, "request.json") && !existe(d, "request"));
+	CHECK(mh_ha_demande(d, json_null(), dernier, sizeof dernier) == 0);
+	/* Illisible : rien écrit, l'ancienne demande retirée. */
+	json_object_set_new(dm, "id", json_string("2026-12-20T12:04:00Z"));
+	CHECK(mh_ha_demande(d, dm, dernier, sizeof dernier) == 1);
+	json_object_set_new(dm, "action", json_string("rm -rf /"));
+	json_object_set_new(dm, "id", json_string("2026-12-20T12:05:00Z"));
+	CHECK(mh_ha_demande(d, dm, dernier, sizeof dernier) == -1 && !existe(d, "request.json"));
+	json_object_set_new(dm, "action", json_string("reboot"));
+	json_object_set_new(dm, "id", json_string("../../etc/passwd"));
+	CHECK(mh_ha_demande(d, dm, dernier, sizeof dernier) == -1 && !existe(d, "request.json"));
+	json_t *chaine = json_string("upgrade");
+	CHECK(mh_ha_demande(d, chaine, dernier, sizeof dernier) == -1);
+	json_decref(chaine);
+	json_decref(dm);
+}
+
 int main(void)
 {
 	const char *t = getenv("TMPDIR");
@@ -594,6 +650,7 @@ int main(void)
 	dechunk_et_chemins();
 	smartctl_en_lecture_seule();
 	canonicalisation();
+	demande_annulee_retiree_du_dossier_de_l_hote();
 	rmtree(root);
 	printf("test_host : %d vérifications, %d échec(s)\n", checks, failures);
 	return failures ? 1 : 0;

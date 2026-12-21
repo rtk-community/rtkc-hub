@@ -184,12 +184,17 @@ caster_yaml_effectif() {
     !saute { print }' "$depot"
 }
 # Configuration effective : caster.yaml, plus le bloc VBS quand le service vbsd est activé.
+# Le bloc est entre deux balises : le back-office le réécrit (ou le vide) quand on allume ou éteint
+# le VBS dans Vigie (Réseau › VBS), puis recharge le caster, sans le redémarrer
+# (c/rtkc-hub/src/castercfg.c, caster_yaml_vbs). VBS_ENABLE ne donne que l'état au démarrage.
 {
   caster_yaml_effectif
+  echo
+  echo '# début : bloc VBS géré par le hub'
   if [ "${VBS_ENABLE:-0}" = "1" ] && [ -s /etc/rtkc/caster-vbs.yaml ]; then
-    echo
     sed -e "s/^\(    vbs_mountpoint: *\).*/\1${VBS_MOUNTPOINT:-VBS}/" /etc/rtkc/caster-vbs.yaml
   fi
+  echo '# fin : bloc VBS géré par le hub'
 } > "$GEN/caster.yaml"
 # Le fichier monté porte l'adresse historique. On ne réécrit que cette ligne, et seulement
 # si le réseau vu n'est pas celui d'origine : un trusted_http_proxy modifié à la main est laissé.

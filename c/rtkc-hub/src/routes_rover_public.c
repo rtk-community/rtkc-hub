@@ -20,6 +20,7 @@
 #include "rover.h"
 #include "sql_rust.h"
 #include "text.h"
+#include "vbs.h"
 
 #include "mh_common.h"
 
@@ -260,7 +261,7 @@ static bool check_point(mh_ctx *c, double lat, double lon)
 static int vbs_available(mh_ctx *c, mh_db *db, double lat, double lon)
 {
 	const mh_config *cfg = &c->app->cfg;
-	if (!cfg->vbs_enabled)
+	if (!mh_vbs_actif(db, cfg))
 		return 0;
 	char la[40], lo[40];
 	mh_f64s(lat, la);

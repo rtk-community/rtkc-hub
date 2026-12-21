@@ -18,7 +18,10 @@ audit scripts/audit-vigie-systeme.cjs), « DNS dynamique » (scripts/test-hub-vi
 propre action dans les pages du groupe Système et des appairages, hub muet compris (scripts/test-hub-vigie-boutons.cjs),
 les pages publiques (scripts/test-hub-vigie-publiques.cjs : éteintes par défaut, réglage de
 l'administrateur journalisé, français et anglais, ordinateur et téléphone ; puis la charge du verrou
-par tools/essai_verrou_publiques.py)
+par tools/essai_verrou_publiques.py), le mode démonstration (scripts/test-hub-vigie-demo.cjs : seul
+groupe où il est allumé ; partout ailleurs MH_MODE_DEMO=0), le grand réseau (mode démonstration à
+2 500 bases et 20 000 rovers : scripts/test-hub-vigie-grand-reseau.cjs), le rendu partiel
+(scripts/test-hub-vigie-rendu-partiel.cjs : relectures sans nœud touché, un bloc changé à la fois)
 et « Connexion » dans Chromium (scripts/test-hub-vigie-connexion.cjs),
 politique de sécurité en mode bloquant ; chaque groupe dans son propre hub, sur une base neuve (comme
 dans sa branche) ; puis les audits des groupes contre un second hub (Réseau : avec sa collecte et un faux
@@ -403,6 +406,48 @@ def groupe_rovers(base_url):
         code = node('test-hub-vigie-rovers.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
         verifier(code == 0, f'onglet « Rovers » dans Chromium (code {code})')
     return etapes
+
+
+def groupe_demo(binaire, base_url, racine):
+    """Mode démonstration (décision du propriétaire du 21/12/2026) : seul groupe où il est allumé
+    (MH_MODE_DEMO=1 ; les autres l'éteignent, socle.Hub). Hub neuf, sans base ni caster public :
+    bandeau, objets fictifs marqués, tri des rovers, rien de fictif dans les fichiers du caster,
+    « Éteindre » journalisé, disparition à la première vraie base (scripts/test-hub-vigie-demo.cjs).
+    Puis, dans la base : rien de fictif n'y a été écrit, et l'extinction est au journal de modération."""
+    caster = racine / 'hub-demo' / 'caster'
+
+    def etapes(h, base):
+        code = node('test-hub-vigie-demo.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP, '--caster', str(caster))
+        verifier(code == 0, f'mode démonstration dans Chromium (code {code})')
+        lignes = socle.psql(base_url, base, "SELECT details->>'enabled', details->>'previous_enabled' FROM moderation_log"
+                                            " WHERE action = 'demo_mode_settings' AND target = 'demo:mode' ORDER BY id")
+        verifier(lignes.split('\n') == ['false|true', 'true|false'],
+                 f'journal de modération : « Éteindre » puis le rallumage, une ligne chacun ({lignes!r})')
+        n = socle.psql(base_url, base, "SELECT (SELECT count(*) FROM bases WHERE mountpoint LIKE 'DEMO%')"
+                                       " + (SELECT count(*) FROM sessions WHERE caster_id >= 9000000000000000"
+                                       "    OR user_agent LIKE '%Démo%')")
+        verifier(n == '0', f'aucune base ni session fictive écrite en base ({n})')
+    hub_groupe(binaire, base_url, racine, 'demo', {'MH_MODE_DEMO': '1'}, etapes)
+
+
+def groupe_grand_reseau(binaire, base_url, racine):
+    """Grand réseau (docs/hub-c/banc-demo-charge.md) : mode démonstration à 2 500 bases et 20 000 rovers,
+    au-delà du seuil de 2 000 où Vigie lit les vues du hub (GET /rovers/browse, GET /bases-compact) ;
+    comptes exacts, pages, pastilles, cartes bornées (scripts/test-hub-vigie-grand-reseau.cjs)."""
+    def etapes(h, base):
+        code = node('test-hub-vigie-grand-reseau.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
+        verifier(code == 0, f'grand réseau dans Chromium (code {code})')
+    hub_groupe(binaire, base_url, racine, 'grand_reseau', {'MH_MODE_DEMO': '1', 'MH_MODE_DEMO_TAILLE': '2500,20000'}, etapes)
+
+
+def groupe_rendu_partiel(binaire, base_url, racine):
+    """Rendu partiel (docs/hub-c/rendu-partiel.md) : mode démonstration à la taille normale ; une relecture
+    sans changement ne touche aucun nœud, un changement ne remplace que son bloc, défilement, focus, saisie
+    et volets gardés, volets des Statistiques écrits à l'ouverture (scripts/test-hub-vigie-rendu-partiel.cjs)."""
+    def etapes(h, base):
+        code = node('test-hub-vigie-rendu-partiel.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
+        verifier(code == 0, f'rendu partiel dans Chromium (code {code})')
+    hub_groupe(binaire, base_url, racine, 'rendu_partiel', {'MH_MODE_DEMO': '1'}, etapes)
 
 
 def groupe_alertes(base_url):
@@ -940,6 +985,9 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
     hub_groupe(binaire, base_url, racine, 'signal', {}, groupe_signal(base_url))
     hub_groupe(binaire, base_url, racine, 'moderation_bases', {}, groupe_bases_moderation(base_url))
     hub_groupe(binaire, base_url, racine, 'rovers', {}, groupe_rovers(base_url))
+    groupe_demo(binaire, base_url, racine)
+    groupe_grand_reseau(binaire, base_url, racine)
+    groupe_rendu_partiel(binaire, base_url, racine)
     hub_groupe(binaire, base_url, racine, 'alertes', {}, groupe_alertes(base_url))
     groupe_systeme(binaire, base_url, racine)
     hub_groupe(binaire, base_url, racine, 'dns', {}, groupe_dns(base_url))
@@ -1102,6 +1150,12 @@ def main():
     ap.add_argument('--seul-comptes-jetons', action='store_true',
                     help='développement : seulement les pages « Comptes NTRIP » et « Accès des Stations » ; '
                          'jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-demo', action='store_true',
+                    help='développement : seulement le groupe « mode démonstration » ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-grand-reseau', action='store_true',
+                    help='développement : seulement le groupe « grand réseau » ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-rendu-partiel', action='store_true',
+                    help='développement : seulement le groupe « rendu partiel » ; jamais à la place de l\'essai complet')
     ap.add_argument('--captures', help='développement : dossier des captures des pages remises')
     ap.add_argument('--seul-boutons', action='store_true',
                     help='développement : seulement l\'essai des boutons reliés (S.relier) ; jamais à la place de l\'essai complet')
@@ -1121,6 +1175,21 @@ def main():
             hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'comptes_jetons', env_comptes_jetons(), groupe_comptes_jetons(base_url))
             echecs = ECHECS + socle.ECHECS
             print(f'pages « Comptes NTRIP » et « Accès des Stations » seules : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_demo:
+            groupe_demo(Path(a.c).resolve(), base_url, Path(d))
+            echecs = ECHECS + socle.ECHECS
+            print(f'mode démonstration seul : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_grand_reseau:
+            groupe_grand_reseau(Path(a.c).resolve(), base_url, Path(d))
+            echecs = ECHECS + socle.ECHECS
+            print(f'grand réseau seul : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_rendu_partiel:
+            groupe_rendu_partiel(Path(a.c).resolve(), base_url, Path(d))
+            echecs = ECHECS + socle.ECHECS
+            print(f'rendu partiel seul : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
         if a.seul_boutons:
             groupe_boutons(Path(a.c).resolve(), base_url, Path(d))

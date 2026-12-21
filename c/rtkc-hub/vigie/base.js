@@ -12,13 +12,13 @@
   var esc = VB.esc, MONO = VB.MONO;
   var MP_RE = /^[A-Za-z0-9_.-]{1,100}$/;
   var SIT = ["roof", "ground_mast", "pylon", "coast", "mountain", "offshore", "mobile"];
-  var ONGLETS = ["qualite", "historique", "maj", "recepteurs", "acces"];
+  var ONGLETS = ["qualite", "acces", "historique", "maj", "recepteurs"];
   var DROITS = { admin: 3, operator: 2 };
 
   var T = {
     fr: {
       bases: "Bases", fil: "Fil d’Ariane", parties: "Parties de la fiche",
-      onglets: ["Qualité", "Historique", "Mises à jour", "Récepteurs", "Accès et droits"],
+      onglets: ["Qualité", "Réglages et accès", "Historique", "Mises à jour", "Récepteurs"],
       inconnueT: "Base inconnue", inconnueX: function (mp) { return "Aucune base « " + mp + " » sur ce hub. Elle a peut-être été archivée ou renommée."; },
       aucuneT: "Aucune base choisie", aucuneX: "Choisissez une base dans la liste ou sur la carte.", retour: "Revenir à la liste",
       phrase: function (mp, n, proprio, depuis) {
@@ -139,7 +139,7 @@
     },
     en: {
       bases: "Bases", fil: "Breadcrumb", parties: "Parts of the record",
-      onglets: ["Quality", "History", "Updates", "Receivers", "Access and rights"],
+      onglets: ["Quality", "Settings and access", "History", "Updates", "Receivers"],
       inconnueT: "Unknown base", inconnueX: function (mp) { return "No base “" + mp + "” on this hub. It may have been archived or renamed."; },
       aucuneT: "No base chosen", aucuneX: "Choose a base in the list or on the map.", retour: "Back to the list",
       phrase: function (mp, n, proprio, depuis) {
@@ -303,7 +303,7 @@
       if (!b) { return { mp: mp, inconnue: true, me: me }; }
       var staff = DROITS[me.role] >= 2;
       return Promise.all([lire(api, "/api/v1/bases/" + e + "/receivers"), lire(api, "/api/v1/bases/" + e + "/events?limit=100"),
-        lire(api, "/api/v1/stats/bases/" + e + "?days=30"), lire(api, "/api/v1/bases-live"), lire(api, "/api/v1/bases-extras"),
+        lire(api, "/api/v1/stats/bases/" + e + "?days=30"), lire(api, "/api/v1/bases-live?mountpoints=" + e), lire(api, "/api/v1/bases-extras?mountpoints=" + e),
         lire(api, "/api/v1/bases/" + e + "/receiver"), staff ? lire(api, "/api/v1/updates/releases") : null,
         me.role === "admin" ? lire(api, "/api/v1/users") : null,
         me.role !== "owner" ? lire(api, "/api/v1/sessions?active=true&kind=source&mountpoint=" + e) : null,
@@ -316,7 +316,9 @@
           // du groupe sont lus à leur propre adresse (sans réponse : rien n'est affirmé pour eux).
           var autres = rc.filter(function (x) { return x.mountpoint !== mp; });
           return Promise.all(rc.map(function (x) { return lire(api, "/api/v1/bases/" + encodeURIComponent(x.mountpoint) + "/sky?hours=24"); })
-            .concat(autres.map(function (x) { return lire(api, "/api/v1/bases/" + encodeURIComponent(x.mountpoint) + "/receiver"); }))).then(function (tout) {
+            .concat(autres.map(function (x) { return lire(api, "/api/v1/bases/" + encodeURIComponent(x.mountpoint) + "/receiver"); }))
+            // État en direct des autres récepteurs du groupe : lu pour eux seuls (un grand réseau en compte des milliers).
+            .concat(autres.length ? [lire(api, "/api/v1/bases-live?mountpoints=" + autres.map(function (x) { return encodeURIComponent(x.mountpoint); }).join(","))] : [])).then(function (tout) {
             var ciels = tout.slice(0, rc.length), rx = r[5] || {}, ordres = Array.isArray(rx.orders) ? rx.orders.slice() : [], sansOrdres = r[5] ? [] : [mp];
             autres.forEach(function (x, i) {
               var y = tout[rc.length + i];
@@ -325,6 +327,8 @@
             rx = Object.assign({}, rx, { orders: ordres });
             var live = {}, ext = null;
             ((r[3] && r[3].items) || []).forEach(function (x) { live[x.mountpoint] = x; });
+            var lv2 = autres.length ? tout[rc.length + autres.length] : null;
+            ((lv2 && lv2.items) || []).forEach(function (x) { live[x.mountpoint] = x; });
             ((r[4] && r[4].items) || []).forEach(function (x) { if (x.mountpoint === mp) { ext = x; } });
             var noms = {};
             (Array.isArray(r[7]) ? r[7] : []).forEach(function (u) { noms[u.id] = u.username; });
@@ -347,7 +351,7 @@
       return VB.on(function () { st.onglet = ONGLETS[i]; history.replaceState(null, "", "#" + encodeURIComponent(d.mp) + (i ? "/" + ONGLETS[i] : "")); rendre(); }) +
         '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:' + (on ? 600 : 500) +
         ";color:var(--" + (on ? "ink" : "mut") + ");border-bottom:2px solid " + (on ? "var(--ink)" : "transparent") + '">' + x +
-        (i === 2 && n ? '<span style="font:600 11.5px ' + MONO + ';padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)">' + n + "</span>" : "") + "</a>";
+        (ONGLETS[i] === "maj" && n ? '<span style="font:600 11.5px ' + MONO + ';padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)">' + n + "</span>" : "") + "</a>";
     }).join("") + "</nav>";
   }
   function kpi(lib, val, unite, sous) {
@@ -937,7 +941,7 @@
     var actions = VB.chipc(e[0], esc(e[1])) + (staff ? VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
       (b.state !== "archived" ? VB.on(pause) + VB.btn(b.state === "quarantine" ? (reprise(d) === "validation" ? t.revalider : t.reprendre) : t.pause, b.state === "quarantine" ? "check" : "pause") : "") : "");
     var tete = VB.fil([[t.bases, "", "bases.html"]].concat(pays ? [[esc(pays), "", "bases.html"]] : []).concat([[esc(d.mp), null]]), t.fil) +
-      VB.ph(esc(b.identifier || d.mp), esc(t.phrase(d.mp, Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + ptabs(t, d);
+      VB.ph(esc(b.identifier || d.mp) + (b.demo === true ? Vigie.fictif(l) : ""), esc(t.phrase(d.mp, Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + ptabs(t, d);
     var g;
     if (st.onglet === "historique") {
       g = VB.card("clock", t.historique, t.tous((d.ev.events || []).length), (d.ev.journal_enabled === false && staff ? VB.msg("mut", t.journalCoupe) : "") + evenements(d, t, 100), "c12");
@@ -1089,6 +1093,12 @@
     CTX.main = main; CTX.d = d; CTX.outils = outils;
     VB.brancherReg(main);
     if (!d.b) { return; }
+    // Base fictive du mode démonstration : aucune écriture possible (boutons et champs désactivés ;
+    // les onglets sont des liens et restent utilisables).
+    if (d.b.demo === true) {
+      main.querySelectorAll("button, input, select, textarea").forEach(function (el) { el.disabled = true; });
+      return;
+    }
     T[lg()].flags.forEach(function (f) {
       var el = main.querySelector("#rg-" + f[0]);
       if (!el) { return; }
@@ -1114,7 +1124,7 @@
   }
   lireOnglet();
 
-  Vigie.page({
+  Vigie.page({ demo: true,
     onglet: "bases.html", sous: "bases.html", titre: { fr: "Base", en: "Base" }, intervalle: 30000,
     charger: charger, contenu: contenu, brancher: brancher
   });

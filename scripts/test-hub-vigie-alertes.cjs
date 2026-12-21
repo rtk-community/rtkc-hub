@@ -256,6 +256,8 @@ function ok(cond, quoi) {
     ok(await vis().locator('#st-heures svg[role=img] rect').count() >= 1, 'histogramme des heures de début : dessiné');
     eq(rs.j.heatmap.length, 1, 'densité : une maille de 0,1° vue par 3 sessions dans le hub');
     const dens = vis().locator('#st-densite');
+    // Carte de chaleur lue après le reste de la page (rovers/stats?part=heatmap) : attendue avant d'être comptée.
+    await dens.locator('svg[role=img]').waitFor();
     eq(await dens.locator('svg[role=img] rect').count(), 1, 'grille de densité : une maille dessinée');
     ok(/1 mailles/.test(await dens.locator('svg[role=img]').getAttribute('aria-label')), 'grille de densité : nom accessible');
     await dens.locator('summary').click();

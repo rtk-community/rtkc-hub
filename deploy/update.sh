@@ -30,16 +30,18 @@ verify_storage_overrides
 mkdir -p backups
 # Une seule mise à jour à la fois : le bouton du back-office (minuteur hôte, root) et un lancement
 # à la main pouvaient se croiser (deux « git merge » et deux constructions en même temps).
-if command -v flock >/dev/null 2>&1; then
+# Suite relancée (RTKC_MAJ_SUITE, plus bas) : le verrou est déjà tenu par le descripteur 9 hérité.
+SUITE=${RTKC_MAJ_SUITE:-}
+if [ -z "$SUITE" ] && command -v flock >/dev/null 2>&1; then
   exec 9> backups/.maj.verrou
   flock -n 9 || { echo "Mise à jour refusée : une autre mise à jour est en cours." >&2; exit 1; }
 fi
-echo "==> Sauvegarde préalable de la base"
+[ -n "$SUITE" ] || echo "==> Sauvegarde préalable de la base"
 # Écrite sous un nom provisoire, puis vérifiée (fin de pg_dump présente) : une copie tronquée ne
 # garde pas un nom de copie valide, que la sauvegarde chiffrée de la nuit (la plus récente des
 # backups/hub-*.sql.gz) aurait emportée à la place de la base.
-AVANT="backups/hub-avant-maj-$(date +%Y%m%d-%H%M).sql.gz"
-AVANT_REV="$(git rev-parse HEAD)"
+AVANT="${RTKC_MAJ_AVANT:-backups/hub-avant-maj-$(date +%Y%m%d-%H%M).sql.gz}"
+AVANT_REV="${RTKC_MAJ_AVANT_REV:-$(git rev-parse HEAD)}"
 # En cas d'échec après ce point, dire d'où l'on vient : la version et la copie de la base d'avant.
 fin() {
   local code=$?
@@ -51,6 +53,11 @@ fin() {
   maintenance_fin "$code"
 }
 trap fin EXIT
+if [ -n "$SUITE" ]; then
+  # Même maintenance que la première partie (même processus après exec) : elle sera close une fois.
+  MAINTENANCE_DEBUT=${RTKC_MAJ_MAINT_DEBUT:-}
+  MAINTENANCE_MOTIF=${RTKC_MAJ_MAINT_MOTIF:-}
+else
 maintenance_debut "mise à jour du hub (update.sh)"
 (
   umask 077
@@ -67,6 +74,18 @@ if [ -n "${SUDO_USER:-}" ] && [ "$(stat -c %U .git)" = "$SUDO_USER" ]; then
 else
   git fetch origin "$BRANCH"
   git merge --ff-only "origin/$BRANCH"
+fi
+# Ce script a pu changer avec la version récupérée. Bash lit le fichier au fur et à mesure et git le
+# remplace par un nouveau fichier : sans relance, c'est l'ancienne version qui ferait la suite et
+# sauterait les étapes nouvelles (20/12/2026 sur le serveur d’essai : data/caster-conf non préparé). La suite est
+# donc relancée depuis la nouvelle version, sans refaire la copie de la base ni la récupération.
+if ! git diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maintenance.sh; then
+  echo "==> update.sh a changé avec cette version : la suite est faite par la nouvelle version"
+  export RTKC_MAJ_SUITE=1 RTKC_MAJ_AVANT="$AVANT" RTKC_MAJ_AVANT_REV="$AVANT_REV" \
+    RTKC_MAJ_MAINT_DEBUT="$MAINTENANCE_DEBUT" RTKC_MAJ_MAINT_MOTIF="$MAINTENANCE_MOTIF"
+  trap - EXIT
+  exec bash deploy/update.sh "$BRANCH"
+fi
 fi
 # Nouveautés d'installation appliquées à chaud (idempotent) : agent serveur et minuteur hôte.
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }

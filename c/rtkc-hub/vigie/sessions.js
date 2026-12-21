@@ -43,6 +43,8 @@
   };
   var filtre = "toutes";
   var affiches = [];
+  // Au-delà de PAGE sessions ouvertes (grand réseau), le tableau se lit par pages de PAGE lignes.
+  var PAGE = 100, debut = 0;
   var PUCES = ["toutes", "rovers", "sources", "internes"];
   var message = null;
 
@@ -62,7 +64,7 @@
   function adresse(s, t) { return genre(s) === "internes" ? t.local : (s.ip || "—"); }
   function pm(s) { return genre(s) === "sources" ? "—" : (s.mountpoint || "—"); }
 
-  Vigie.page({
+  Vigie.page({ demo: true,
     onglet: "caster.html", sous: "sessions.html",
     titre: { fr: "Sessions", en: "Sessions" },
     intervalle: 10000,
@@ -89,9 +91,17 @@
       var puces = '<div style="display:flex;gap:8px;flex-wrap:wrap">' + ["toutes", "rovers", "sources", "internes"].map(function (k) {
         return VR.puce(t.puces[k], esc(VR.nombre(n[k], lg)), filtre === k);
       }).join("") + "</div>";
-      var rangs = liste.filter(function (s) { return filtre === "toutes" || genre(s) === filtre; });
+      var tous = liste.filter(function (s) { return filtre === "toutes" || genre(s) === filtre; });
+      if (debut >= tous.length) { debut = Math.max(0, (Math.ceil(tous.length / PAGE) - 1) * PAGE); }
+      var rangs = tous.length > PAGE ? tous.slice(debut, debut + PAGE) : tous;
       var op = d.me && (d.me.role === "admin" || d.me.role === "operator");
       affiches = rangs;
+      var L = function (f, e) { return lg === "fr" ? f : e; };
+      var pages = tous.length > PAGE ? '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">' +
+        (debut > 0 ? VR.bouton(L("Précédentes", "Previous"), { attrs: ' data-ss="prec"' }) : "") +
+        (debut + rangs.length < tous.length ? VR.bouton(L("Suivantes", "Next"), { attrs: ' data-ss="suiv"' }) : "") +
+        '<span style="font-size:13px;color:var(--mut)">' + L("Lignes ", "Rows ") + esc(VR.nombre(debut + 1, lg)) + L(" à ", " to ") + esc(VR.nombre(debut + rangs.length, lg)) +
+        L(" sur ", " of ") + esc(VR.nombre(tous.length, lg)) + "</span></div>" : "";
       var corps;
       if (!d.ouvertes) {
         corps = VR.inconnu(lg, t.inconnu);
@@ -99,21 +109,22 @@
         corps = VR.vide("vide", VR.VIDE_TXT[lg].rien, filtre === "toutes" ? t.vide : t.videFiltre);
       } else if (tel) {
         corps = rangs.map(function (s) {
-          return VR.ligneTel(esc(nom(s)), VR.petitMut(t.genre[genre(s)]), esc(pm(s)) + " · " + VR.duree(s.duration_s, lg) + " · " + esc(VR.octets(volume(s), lg)));
+          return VR.ligneTel(esc(nom(s)) + (s.demo === true ? Vigie.fictif(lg) : ""), VR.petitMut(t.genre[genre(s)]), esc(pm(s)) + " · " + VR.duree(s.duration_s, lg) + " · " + esc(VR.octets(volume(s), lg)));
         }).join("");
       } else {
         corps = '<div class="tbl"><table style="min-width:820px"><thead><tr>' + t.cols.map(function (c) { return "<th>" + c + "</th>"; }).join("") +
           "</tr></thead><tbody>" + rangs.map(function (s) {
             var g = genre(s);
-            return "<tr><td>" + t.genre[g] + '</td><td class="m">' + esc(nom(s)) + '</td><td class="m">' + esc(pm(s)) + '</td><td class="m">' +
+            // Session fictive (mode démonstration) : étiquette, et « Couper » désactivé.
+            return "<tr><td>" + t.genre[g] + '</td><td class="m">' + esc(nom(s)) + (s.demo === true ? Vigie.fictif(lg) : "") + '</td><td class="m">' + esc(pm(s)) + '</td><td class="m">' +
               esc(adresse(s, t)) + '</td><td class="m">' + VR.duree(s.duration_s, lg) + '</td><td class="m">' + esc(VR.octets(volume(s), lg)) + "</td><td>" +
-              (op && g !== "internes" && /^\d+$/.test(String(s.caster_id)) ? VR.bouton(t.couper) : "") + "</td></tr>";
+              (op && g !== "internes" && /^\d+$/.test(String(s.caster_id)) ? VR.bouton(t.couper, s.demo === true ? { attrs: " disabled" } : null) : "") + "</td></tr>";
           }).join("") + "</tbody></table></div>";
       }
       var total = n[filtre];
       var html = VR.ph(t.titre, t.phrase, "") + puces + (message ? VR.message(message.sorte, message.texte) : "") +
-        '<div class="g"><section class="p c12">' + VR.tete("caster", t.ouvertes, d.ouvertes ? t.sur(esc(VR.nombre(rangs.length, lg)), esc(VR.nombre(Math.max(total, rangs.length), lg))) : null) +
-        corps + "</section>";
+        '<div class="g"><section class="p c12">' + VR.tete("caster", t.ouvertes, d.ouvertes ? t.sur(esc(VR.nombre(tous.length, lg)), esc(VR.nombre(Math.max(total, tous.length), lg))) : null) +
+        corps + pages + "</section>";
       var h = d.historique.filter(function (s) { return filtre === "toutes" || genre(s) === filtre; });
       if (h.length) {
         html += '<section class="p c12">' + VR.tete("horloge", t.historique, esc(VR.nombre(h.length, lg))) + (tel ? h.map(function (s) {
@@ -132,12 +143,15 @@
       var t = TXT[o.langue()];
       // Liaison par la place des éléments : aucun attribut ajouté au balisage de base.
       main.querySelectorAll(":scope > div:not(.ph):not(.g) > a").forEach(function (a, i) {
-        a.addEventListener("click", function (ev) { ev.preventDefault(); filtre = PUCES[i]; message = null; o.rendre(); });
+        a.addEventListener("click", function (ev) { ev.preventDefault(); filtre = PUCES[i]; debut = 0; message = null; o.rendre(); });
+      });
+      main.querySelectorAll("[data-ss]").forEach(function (b) {
+        b.addEventListener("click", function () { debut = b.getAttribute("data-ss") === "prec" ? Math.max(0, debut - PAGE) : debut + PAGE; o.rendre(); });
       });
       VR.brancherReessayer(main, o);
       main.querySelectorAll(".g > section:first-child tbody tr").forEach(function (tr, i) {
         var b = tr.querySelector("button"), s = affiches[i];
-        if (!b || !s) { return; }
+        if (!b || !s || s.demo === true) { return; }
         b.addEventListener("click", function () {
           var id = String(s.caster_id);
           var quoi = s ? t.genre[genre(s)] + " " + nom(s) + (s.ip ? " (" + s.ip + ")" : "") : "n° " + id;

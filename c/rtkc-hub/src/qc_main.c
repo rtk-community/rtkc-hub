@@ -64,6 +64,7 @@
 #include "gnss_codec/gc_eph.h"
 #include "gnss_codec/gc_frame.h"
 #include "gnss_codec/gc_geo.h"
+#include "vbs.h"
 
 #include "mh_common.h"
 
@@ -1628,9 +1629,11 @@ static void sync_targets(target **tasks, const PGresult *res)
 	pthread_mutex_unlock(&snaps_mu);
 }
 
-static void sync_probes(probe **tasks)
+/* Sondes du VBS. VBS éteint (interrupteur de Vigie, propre au hub C) : aucune sonde voulue, celles
+ * qui tournent s'arrêtent. */
+static void sync_probes(probe **tasks, bool actif)
 {
-	PGresult *res = Q(SQL_QC_VBS_PROBES, 0, nullptr);
+	PGresult *res = actif ? Q(SQL_QC_VBS_PROBES, 0, nullptr) : nullptr;
 	int nw = mh_db_ok(res) ? PQntuples(res) : 0; /* unwrap_or_default */
 	probe **pp = tasks;
 	while (*pp) {
@@ -1840,8 +1843,10 @@ int main(void)
 		}
 		sync_targets(&tasks, res);
 		PQclear(res);
-		if (cfg.vbs_enabled)
-			sync_probes(&ptasks);
+		/* Interrupteur du VBS relu à chaque tour (cache de 10 s) : allumé ou éteint sans redémarrage. */
+		bool vbs = mh_vbs_actif_pool(pool, &cfg);
+		if (vbs || ptasks)
+			sync_probes(&ptasks, vbs);
 		(void)sync_service(&stasks);
 	}
 	while (tasks) {
