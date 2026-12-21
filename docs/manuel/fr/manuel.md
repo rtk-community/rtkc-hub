@@ -39,18 +39,18 @@ installation.
 <a id="presentation"></a>
 ## 1. Présentation
 
-RTKC Hub est le hub du réseau collaboratif de bases GNSS **Centipède**, bâti autour d'un caster
-NTRIP libre (voir les [remerciements](#remerciements)). Il réunit :
+RTKC Hub sert à faire tourner un réseau de bases GNSS RTK sur un serveur à soi, autour d'un
+caster NTRIP écrit par le projet (voir les [remerciements](#remerciements)). Il réunit :
 
-- le **caster** (fork en C du caster libre d'origine) : il reçoit les flux des bases et les sert aux
-  rovers, y compris la base virtuelle `NEAR` (base la plus proche de la position envoyée) et la
-  station virtuelle `VBS` ;
+- le **caster** (écrit en C23 par le projet, dossier `caster/` du dépôt) : il reçoit les flux des
+  bases et les sert aux rovers. La base virtuelle `NEAR` (base la plus proche de la position
+  envoyée) et la station virtuelle `VBS` y sont en cours de construction ;
 - le **back-office** : API, interface web, alertes, sessions, statistiques, configuration du
-  caster. Celui qu'installe `deploy/install.sh` est encore le programme **Rust**. Sa réécriture en C
-  (le « hub C ») sert la même interface mais n'est pour l'instant qu'en essai. Quelques pages ne
-  marchent qu'avec le hub C : les points virtuels du caster et les fenêtres de maintenance (avec le
-  hub Rust, elles disent « Disponible avec le hub C »), et la nouvelle carte de couverture du VBS
-  (le hub Rust garde l'ancienne) ;
+  caster. Celui qu'installe `deploy/install.sh` est le **hub C** (programmes en C23 de
+  `c/rtkc-hub`, construits par `deploy/docker/hub.Dockerfile`). L'ancien programme **Rust**
+  (`crates/hub`) n'est plus installé : il reste dans le dépôt comme référence de comparaison
+  pendant la migration. Les mentions « Disponible avec le hub C » qui restent dans quelques pages
+  de ce manuel concernent une ancienne installation qui tournerait encore avec le hub Rust ;
 - le **contrôle qualité** `gnss-qc` : latence, satellites, bandes, messages, position, score santé,
   ciel et suite des messages de chaque base suivie ;
 - le **moteur GNSS** : PPP-AR temps réel des bases, combinaison de flux SSR, contrôle par lignes de
@@ -93,7 +93,7 @@ back-office et le mot de passe `admin`.
 
 | Service | Port | Rôle |
 | --- | --- | --- |
-| caster | 2101/tcp | NTRIP v1/v2, `NEAR`, `VBS` |
+| caster | 2101/tcp | NTRIP v1/v2 ; `NEAR` et `VBS` en construction |
 | backoffice | 80/tcp, 8443/tcp | interface, API, `/health`, `/metrics` ; HTTPS de l'API des stations |
 | WireGuard | 51820/udp | tunnel des bases vers le caster (10.88.0.1) |
 | qc, transform, ppp, ssr, db, backup, host | — | services internes |
@@ -111,7 +111,7 @@ Les commandes `docker compose` se lancent **depuis le dossier du hub**.
 ### Pare-feu
 
 Posé par l'installation (hub et Station), sauf `--sans-pare-feu`. **Tout ce qui entre est refusé,
-sauf ce dont le service a besoin ; tout ce qui sort reste permis** (crtk.net, mises à jour, NTP,
+sauf ce dont le service a besoin ; tout ce qui sort reste permis** (casters amont, mises à jour, NTP,
 DNS). Les règles (nftables, un seul fichier commenté : `/etc/rtkc/pare-feu.nft`, l'ancien dossier reste lu tant que le nouveau n'existe pas) sont générées
 depuis la configuration réelle (`.env`, `station.toml`) et régénérées quand elle change.
 
@@ -1971,7 +1971,7 @@ mais rien ne la lit.
   `MH_MAINTENANCE_DIR` dans la configuration du hub C, avec un chemin absolu : le dossier où le banc
   lit le fichier `fenetres.jsonl`, `/var/lib/rtkc/maintenance` sur la machine du hub (ancien dossier accepté) (si le hub
   tourne dans un conteneur, ce dossier doit y être monté). Sans ce réglage, l'onglet dit « Éteintes
-  sur ce hub ». Avec le hub Rust, l'onglet dit seulement « Disponible avec le hub C ». Dans les deux
+  sur ce hub ». Avec l'ancien hub Rust, l'onglet dit seulement « Disponible avec le hub C ». Dans les deux
   cas, il donne la commande ci-dessous.
 - Sur la machine du hub, le script écrit le même fichier (dossier changeable par
   `RTKC_MAINTENANCE_DIR`, ancien nom accepté) :
@@ -2028,7 +2028,7 @@ ces preuves.
 
 **Où le régler.** Dans le back-office du **hub C** : menu **Système › Serveur**, onglet **Contrôle de
 bascule** (lecture pour l'équipe, changement pour un administrateur). L'onglet est fermé par défaut : il
-s'ouvre avec `MH_BASCULE_DIR` (chemin absolu du dossier des réglages et des relevés). Le hub Rust actuel
+s'ouvre avec `MH_BASCULE_DIR` (chemin absolu du dossier des réglages et des relevés). L'ancien hub Rust
 n'a pas cet onglet (la page le dit) ; le fichier `reglages.conf` du dossier peut alors s'écrire à la
 main, une ligne `clé=valeur` par réglage. La page ne lance aucune commande : elle règle, montre les
 relevés enregistrés et donne les commandes à taper sur la machine du hub.
@@ -2072,7 +2072,7 @@ quelles images charger, à qui envoyer des données. C'est la **politique de sé
 (en anglais *Content Security Policy*, CSP). Si quelqu'un parvenait à glisser un script dans une
 page du hub, le navigateur le refuserait, parce que ce script n'est pas dans la liste.
 
-Le hub Rust en service ne pose aucune politique : l'onglet y affiche « Disponible avec le hub C ».
+L'ancien hub Rust ne pose aucune politique : l'onglet y affiche « Disponible avec le hub C ».
 
 **Où :** menu **Système › Serveur**, onglet **Sécurité**. Tout le personnel voit l'onglet ; seul un
 administrateur change le mode.
@@ -2121,7 +2121,7 @@ une position de rover. Ce plafond ne peut que **baisser**. Le contrôle de bascu
 la politique de sécurité des pages ont leurs propres réglages, avec le même plafond de 182 jours.
 Reste à part, pour l'instant : les sessions de la Station, qui ne sont pas encore purgées.
 
-Le hub Rust en service garde certaines de ces données sans limite : l'onglet y affiche
+L'ancien hub Rust garde certaines de ces données sans limite : l'onglet y affiche
 « Disponible avec le hub C ».
 
 **Où :** menu **Système › Serveur**, onglet **Conservation**. Tout le personnel voit l'onglet ; seul
@@ -2184,7 +2184,6 @@ texte ; c'est purgé avec la durée choisie (182 jours au plus). La décocher **
 
 RTKC Hub et RTKC Station s'appuient sur des projets libres, que nous remercions :
 
-- **Millipede caster**, le caster NTRIP libre d'origine dont dérive le caster du hub ;
 - **RTKBase**, dont l'ergonomie (une interface web simple, une page de réglages) inspire la Station,
   et dont la Station sait reprendre les réglages ;
 - **Ginan** (Geoscience Australia), pour les produits PPP et SSR ;
