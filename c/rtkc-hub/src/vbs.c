@@ -35,6 +35,8 @@
 #include "sql_rust.h"
 #include "text.h"
 #include "vbs.h"
+#include "vbs_runtime.h"
+#include <sys/file.h>
 
 #include "mh_common.h"
 
@@ -558,6 +560,16 @@ int mh_vbs_bases(mh_db *db, const mh_config *cfg, mh_vbs_views *out, char *err, 
 				mh_buf_free(&el_);
 			}
 		}
+		/* Une station témoin reste disponible pour la mesure indépendante, jamais pour la synthèse. */
+		const char *list = getenv("VBS_WITNESSES");
+		while (list && *list) {
+			size_t size = strcspn(list, ",");
+			if (strlen(mp) == size && !memcmp(list, mp, size)) {
+				json_array_append_new(why, json_string("station témoin exclue du calcul VBS"));
+				break;
+			}
+			list = list[size] ? list + size + 1 : nullptr;
+		}
 		v->included = json_array_size(why) == 0 && v->has_xyz;
 		v->rec = bufdup(&rec);
 		v->fw = bufdup(&fw);
@@ -969,9 +981,9 @@ int mh_vbs_sync(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	mh_buf cache, coords;
 	mh_buf_init(&cache, 0);
 	mh_buf_init(&coords, 0);
-	int rc = -1;
-	if (render(db, cfg, &cache, &coords, err, el) != 0)
-		goto out;
+	int rc = -1, lock = -1;
+	mh_buf manifest;
+	mh_buf_init(&manifest, 0);
 	const char *dir = cfg->vbs_config_dir ? cfg->vbs_config_dir : "/etc/vbs";
 	char d[4200];
 	snprintf(d, sizeof d, "%s", dir);
@@ -983,20 +995,53 @@ int mh_vbs_sync(mh_db *db, const mh_config *cfg, char *err, size_t el)
 		io_err(e, err, el);
 		goto out;
 	}
+	/* Sérialiser aussi le rendu pour éviter qu'un ancien rendu écrase le suivant. */
+	lock = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (lock < 0 || flock(lock, LOCK_EX) != 0) {
+		io_err(errno, err, el);
+		goto out;
+	}
+	if (render(db, cfg, &cache, &coords, err, el) != 0)
+		goto out;
 	int a = write_if_changed(dir, "base_cache.json", &cache, err, el);
 	if (a < 0)
 		goto out;
 	int b = write_if_changed(dir, "coordinates.json", &coords, err, el);
 	if (b < 0)
 		goto out;
+	/* La date de génération du cache peut avoir été conservée. Empreinter les octets publiés. */
+	char path[4200], text[512];
+	mh_buf_free(&cache);
+	mh_buf_free(&coords);
+	mh_buf_init(&cache, 0);
+	mh_buf_init(&coords, 0);
+	if ((size_t)snprintf(path, sizeof path, "%s/base_cache.json", dir) >= sizeof path ||
+	    read_text(path, &cache) != 0 ||
+	    (size_t)snprintf(path, sizeof path, "%s/coordinates.json", dir) >= sizeof path ||
+	    read_text(path, &coords) != 0 ||
+	    mh_vbs_manifest(cache.data, cache.len, coords.data, coords.len, text) < 0) {
+		snprintf(err, el, "impossible de contrôler la paire de fichiers VBS");
+		goto out;
+	}
+	mh_buf_puts(&manifest, text);
+	if (mh_buf_failed(&manifest)) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	int published = write_if_changed(dir, "reference-manifest.json", &manifest, err, el);
+	if (published < 0)
+		goto out;
 	if (a || b)
 		mh_info("fichiers de vbsd régénérés (cache : %s, coordonnées : %s)", a ? "true" : "false",
 			b ? "true" : "false");
-	/* Marqueur après les deux fichiers : le conteneur démarre vbsd quand tout est là. */
+	/* Marqueur après les fichiers : le conteneur démarre vbsd quand tout est là. */
 	if (marquer(dir, true, err, el) < 0)
 		goto out;
-	rc = a || b ? 1 : 0;
+	rc = a || b || published ? 1 : 0;
 out:
+	if (lock >= 0)
+		close(lock);
+	mh_buf_free(&manifest);
 	mh_buf_free(&cache);
 	mh_buf_free(&coords);
 	return rc;
@@ -1376,6 +1421,14 @@ int mh_vbs_parse_decide(const char *out, size_t n, mh_vbs_decision *d)
 				mh_trim_unicode(parts[3].p, parts[3].n, &a, &tl);
 				d->inside_hull = tl == 11 && !memcmp(parts[3].p + a, "inside hull", 11);
 			}
+		} else if (starts(l, ll, "distances: ")) {
+			word fields[5];
+			if (split_ws(l + 11, ll - 11, fields, 5) == 5 && num(fields[0], &d->rover_base_km) &&
+			    num(fields[1], &d->rover_family_km) && num(fields[2], &d->rover_virtual_km) &&
+			    num(fields[3], &d->cluster_radius_km) && fields[4].n < sizeof d->selected_family) {
+				d->has_distances = true;
+				snprintf(d->selected_family, sizeof d->selected_family, "%.*s", (int)fields[4].n, fields[4].p);
+			}
 		} else if (starts(l, ll, "recipe: ")) {
 			set_str(&d->recipe, l + 8, ll - 8);
 		} else if (starts(l, ll, "geometry: ")) {
@@ -1444,7 +1497,7 @@ json_t *mh_vbs_decision_json(const mh_vbs_decision *d)
 {
 #define OPT_F(h, v) ((h) ? jf64(v) : json_null())
 	return json_pack("{s:s, s:o, s:o, s:o, s:o, s:s, s:b, s:s, s:o, s:O, s:o, s:o, s:o, s:o, s:o, s:o, s:o, s:o, "
-			 "s:o, s:o, s:s}",
+			 "s:o, s:o, s:s, s:o, s:o, s:o, s:o, s:o}",
 			 "tile", d->tile, "staid", d->has_staid ? json_integer((json_int_t)d->staid) : json_null(),
 			 "centre_lat", OPT_F(d->has_clat, d->centre_lat), "centre_lon", OPT_F(d->has_clon, d->centre_lon),
 			 "h", OPT_F(d->has_h, d->h), "rule", d->rule, "served", d->served, "reason", d->reason,
@@ -1454,14 +1507,19 @@ json_t *mh_vbs_decision_json(const mh_vbs_decision *d)
 			 d->has_hull ? json_boolean(d->inside_hull) : json_null(), "recipe", jstr_or_null(d->recipe),
 			 "extrapolation_km", OPT_F(d->has_extra, d->extrapolation_km), "leverage",
 			 OPT_F(d->has_leverage, d->leverage), "master_km", OPT_F(d->has_master_km, d->master_km), "backup",
-			 jstr_or_null(d->backup), "test", jstr_or_null(d->test), "raw", d->raw);
+			 jstr_or_null(d->backup), "test", jstr_or_null(d->test), "raw", d->raw,
+			 "rover_base_km", OPT_F(d->has_distances && d->rover_base_km >= 0, d->rover_base_km),
+			 "rover_family_km", OPT_F(d->has_distances && d->rover_family_km >= 0, d->rover_family_km),
+			 "rover_virtual_km", OPT_F(d->has_distances, d->rover_virtual_km),
+			 "cluster_radius_km", OPT_F(d->has_distances && d->cluster_radius_km >= 0, d->cluster_radius_km),
+			 "selected_family", d->has_distances && d->served ? json_string(d->selected_family) : json_null());
 #undef OPT_F
 }
 
 bool mh_vbs_bin_ok(const mh_config *cfg)
 {
 	struct stat st;
-	return cfg->vbsd_bin && stat(cfg->vbsd_bin, &st) == 0;
+	return cfg->vbsd_bin && stat(cfg->vbsd_bin, &st) == 0 && S_ISREG(st.st_mode) && access(cfg->vbsd_bin, X_OK) == 0;
 }
 
 /* String::from_utf8_lossy (U+FFFD par sous-suite invalide maximale). */
@@ -1667,15 +1725,39 @@ int mh_vbs_decide(const mh_config *cfg, double lat, double lon, mh_vbs_decision 
 		return -1;
 	}
 	struct stat st;
-	if (stat(cfg->vbsd_bin, &st) != 0) {
+	if (!mh_vbs_bin_ok(cfg)) {
 		snprintf(err, el, "vbsd absent : %s", cfg->vbsd_bin);
 		return -1;
 	}
 	const char *dir = cfg->vbs_config_dir ? cfg->vbs_config_dir : "/etc/vbs";
-	char cache[4200], coords[4200];
-	snprintf(cache, sizeof cache, "%s/base_cache.json", dir);
-	snprintf(coords, sizeof coords, "%s/coordinates.json", dir);
+	/* Le superviseur publie le lien après acquittement. Résoudre sa cible une seule
+	 * fois pour garder les deux fichiers et la politique de la même génération. */
+	const char *slash = strrchr(cfg->vbsd_bin, '/');
+	int dl = slash ? (int)(slash - cfg->vbsd_bin) : 1;
+	const char *root = slash ? cfg->vbsd_bin : ".";
+	char link[4200], target[96], applied[4200], cache[4200], coords[4200], flag[4200];
+	bool hull = false;
+	if ((size_t)snprintf(link, sizeof link, "%.*s/applied", dl, root) >= sizeof link)
+		goto bad_pair;
+	ssize_t len = readlink(link, target, sizeof target - 1);
+	if (len >= 0) {
+		target[len] = 0;
+		if (len != 68 || strncmp(target, "ref-", 4) || strspn(target + 4, "0123456789abcdef") != 64 ||
+		    (size_t)snprintf(applied, sizeof applied, "%.*s/%s", dl, root, target) >= sizeof applied ||
+		    (size_t)snprintf(flag, sizeof flag, "%s/inside-hull", applied) >= sizeof flag)
+			goto bad_pair;
+		dir = applied;
+		hull = stat(flag, &st) == 0;
+	} else if (errno != ENOENT ||
+		   (size_t)snprintf(flag, sizeof flag, "%.*s/supervised", dl, root) >= sizeof flag ||
+		   stat(flag, &st) == 0) {
+		goto bad_pair;
+	}
+	if ((size_t)snprintf(cache, sizeof cache, "%s/base_cache.json", dir) >= sizeof cache ||
+	    (size_t)snprintf(coords, sizeof coords, "%s/coordinates.json", dir) >= sizeof coords)
+		goto bad_pair;
 	if (stat(cache, &st) != 0 || stat(coords, &st) != 0) {
+bad_pair:
 		snprintf(err, el, "fichiers de vbsd non encore générés");
 		return -1;
 	}
@@ -1687,7 +1769,9 @@ int mh_vbs_decide(const mh_config *cfg, double lat, double lon, mh_vbs_decision 
 	/* Propre au hub C : zones de vbsd en service (copie faite par son conteneur au démarrage, à
 	 * côté du binaire ; vbs_zones.h) : le même fichier que le service, sinon la tuile diffère. */
 	char zones[4200];
-	if (mh_vbs_zones_en_service(cfg, zones, sizeof zones)) {
+	if (hull)
+		argv[10] = "--require-inside-hull";
+	if (len < 0 && mh_vbs_zones_en_service(cfg, zones, sizeof zones)) {
 		argv[7] = "--zones";
 		argv[8] = zones;
 		argv[9] = "--decide";
@@ -2025,6 +2109,20 @@ bool mh_vbs_coverage_tick(mh_vbs_loop *l, struct mh_db_pool *pool, const mh_conf
 	mh_buf_putc(&sig, 0);
 	mh_buf_free(&a);
 	mh_buf_free(&b);
+	/* Réessayer après acquittement même si les fichiers demandés ne bougent plus. */
+	if (cfg->vbsd_bin) {
+		const char *slash = strrchr(cfg->vbsd_bin, '/');
+		char link[4200], target[96];
+		if ((size_t)snprintf(link, sizeof link, "%.*s/applied", slash ? (int)(slash - cfg->vbsd_bin) : 1,
+				     slash ? cfg->vbsd_bin : ".") < sizeof link) {
+			ssize_t n = readlink(link, target, sizeof target);
+			if (n > 0) {
+				if (sig.len) sig.len--;
+				mh_buf_put(&sig, target, (size_t)n);
+				mh_buf_putc(&sig, 0);
+			}
+		}
+	}
 	bool asked = mh_vbs_refresh_take(cfg);
 	bool stale = !l->ran || now_ms - l->last_run_ms > (int64_t)6 * 3600 * 1000;
 	bool same = !mh_buf_failed(&sig) && l->last_sig && !strcmp(l->last_sig, sig.data);

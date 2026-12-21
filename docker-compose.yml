@@ -85,6 +85,8 @@ x-hub-env: &hub-env
   VBS_ENABLE: ${VBS_ENABLE:-0}
   VBS_MOUNTPOINT: ${VBS_MOUNTPOINT:-VBS}
   VBS_CONFIG_DIR: /etc/vbs
+  # Bases témoins exclues du calcul du VBS (noms exacts séparés par des virgules ; vide par défaut).
+  VBS_WITNESSES: ${VBS_WITNESSES:-}
   VBSD_BIN: /var/lib/vbs/bin/vbsd
   VBS_FRAME: ${VBS_FRAME:-ETRF2000}
   VBS_TILES: ${VBS_TILES:-hex}
