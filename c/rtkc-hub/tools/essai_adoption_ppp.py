@@ -24,6 +24,7 @@ machine ; mots de passe factices ; aucune donnée réelle.
 import argparse
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -761,6 +762,8 @@ def main():
     if a.sortie:
         Path(a.sortie).write_text(json.dumps(RES, ensure_ascii=False, indent=1) + '\n')
     print(f'{len(ECHECS)} échec(s)')
+    if not a.racine and not ECHECS:
+        shutil.rmtree(racine, ignore_errors=True)  # gardé en cas d'échec, pour les journaux
     return 1 if ECHECS else 0
 
 
