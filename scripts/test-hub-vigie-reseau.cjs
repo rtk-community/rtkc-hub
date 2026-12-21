@@ -469,7 +469,7 @@ function ok(cond, quoi) {
     let rv = (await api(p, 'GET', '/api/v1/vbs/settings')).j;
     ok(rv.enabled === true && rv.origin === 'reglage' && rv.marker && rv.marker.active === true, 'vbs : réglage de Vigie enregistré, vbsd demandé (marqueur)');
     tv = await main(p).locator('[data-vbs="interrupteur"]').textContent();
-    ok(/Allumé sur ce hub/.test(tv) && /réglé dans Vigie/.test(tv) && /demandé/.test(tv), 'vbs : interrupteur (allumé, réglé dans Vigie, vbsd demandé)');
+    ok(/Allumé \(réglage\)/.test(tv) && /réglé dans Vigie/.test(tv) && /demandé/.test(tv), 'vbs : interrupteur (allumé, réglé dans Vigie, vbsd demandé)');
     eq(await vis(p).locator('.subs a[href="vbs.html"] svg rect').count(), 0, 'vbs : sous-onglet sans cadenas une fois allumé');
 
     // Vue détaillée (VBS allumé). Le banc n'a pas vbsd : sans couverture calculée, la page le dit ; puis
