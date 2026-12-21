@@ -70,8 +70,6 @@ button:hover{filter:brightness(1.12)}
 @keyframes draw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 .grow{transform-origin:left center;animation:grow .8s cubic-bezier(.2,.7,.2,1) both}
 @keyframes grow{from{transform:scaleX(0)}}
-.ping{transform-box:fill-box;transform-origin:center;opacity:0;pointer-events:none;animation:ping 2.8s ease-out infinite}
-@keyframes ping{0%{opacity:.9;transform:scale(.6)}70%,100%{opacity:0;transform:scale(2.6)}}
 .app a,.app button,.app .tbl tr{transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease,filter .15s ease}
 .app button:active{transform:scale(.97)}
 .app .tbl tbody tr:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
@@ -79,7 +77,7 @@ button:hover{filter:brightness(1.12)}
 @keyframes drop{from{opacity:0;transform:translateY(-14px)}}
 .stale{animation:grey .9s ease-out both}
 @keyframes grey{from{filter:grayscale(0)}}
-.stale .kpi,.stale .ping{animation:none}
+.stale .kpi{animation:none}
 .app.still::before,.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){.app::before,.app *,.app *::before,.app *::after{animation:none!important;transition:none!important}}
 .stalebar{margin:0;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;border:1px dashed var(--ink2);color:var(--ink2);font-size:13.5px}

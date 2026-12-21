@@ -3,7 +3,8 @@
 // (ssr.html) et « Ginan, SSR régional » (ginan.html). Composants (balisage exact) : onglets de la
 // page, pastille d'état, rangée de chiffres, ligne « clé : valeur », constat, choix à cocher, mot
 // d'état ; et les règles de lecture des réponses du hub (GET /api/v1/ssr, GET /api/v1/ppp).
-// Aucune donnée ici : chaque page remplit ces composants avec les réponses du hub.
+// Aucune donnée ici : chaque page remplit ces composants avec les réponses du hub. Mode démonstration :
+// marquage « fictif » et désactivation des commandes de la partie fictive d'une page.
 /* global Vigie, VR */
 var VC = (function () {
   "use strict";
@@ -22,11 +23,13 @@ var VC = (function () {
   var TXT = {
     fr: {
       onglets: ["Sources SSR", "Ginan, SSR régional", "PPP des bases", "Contrôle par les voisines"], ongletsAria: "Parties des calculs GNSS",
-      il: function (t) { return "il y a " + t; }, jamais: "jamais", recommande: "Recommandé"
+      il: function (t) { return "il y a " + t; }, jamais: "jamais", recommande: "Recommandé",
+      fxBouton: "Ne s’applique pas aux calculs fictifs du mode démonstration."
     },
     en: {
       onglets: ["SSR sources", "Ginan, regional SSR", "Base PPP", "Check by neighbours"], ongletsAria: "Parts of GNSS processing",
-      il: function (t) { return t + " ago"; }, jamais: "never", recommande: "Recommended"
+      il: function (t) { return t + " ago"; }, jamais: "never", recommande: "Recommended",
+      fxBouton: "Does not apply to the demo mode's made-up computations."
     }
   };
 
@@ -133,6 +136,24 @@ var VC = (function () {
     return v === null || v === undefined ? "combined" : v === "" ? "none" : "mp";
   }
 
+  // ---- mode démonstration (GET /api/v1/demo/ssr, /api/v1/demo/ginan : calculs fictifs du hub)
+  // Réponse d'une route fictive : vraie si le mode se montre (sinon {"active": false}, ou null).
+  function demoActif(x) { return !!(x && x.active === true && x.demo === true); }
+  // Partie fictive d'une page : chaque titre de panneau marqué « fictif », chaque bouton, case et
+  // champ désactivé (rien ne peut agir sur un objet fictif, ni sur le vrai SSR ou le vrai Ginan).
+  function fictif(html, lg) {
+    var tag = Vigie.fictif(lg), titre = esc(TXT[lg].fxBouton);
+    return html.replace(/<\/h2>/g, tag + "</h2>")
+      .replace(/<button type="button"(?![^>]*\bdisabled\b)/g, '<button type="button" disabled aria-disabled="true" data-fictif-bouton title="' + titre + '"')
+      .replace(/cursor:pointer;/g, "cursor:not-allowed;opacity:.5;")
+      .replace(/<input(?![^>]*\bdisabled\b)/g, "<input disabled").replace(/<select(?![^>]*\bdisabled\b)/g, "<select disabled");
+  }
+  // Carte « … fictif (mode démonstration) » en tête de page, bordure pointillée.
+  function avisFictif(lg, titre, pastilleTxt, texte, apres) {
+    return '<section class="p c12" data-calculs="fictif" style="border-style:dashed">' + VR.tete("courbe", titre + Vigie.fictif(lg), pastille("ok", pastilleTxt)) +
+      '<p style="margin:0;font-size:14px;line-height:1.55;color:var(--ink2);max-width:90ch">' + texte + "</p>" + (apres || "") + "</section>";
+  }
+
   // Lecture tolérante : null si la route ne répond pas (404, droits), l'erreur « hub muet » remonte.
   function lire(api, chemin) { return VR.lire(api, chemin); }
 
@@ -140,6 +161,6 @@ var VC = (function () {
     TXT: TXT, MP_RE: MP_RE, SEUILS: SEUILS, JOUR_MIN: JOUR_MIN, JOURS_MELER: JOURS_MELER,
     onglets: onglets, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
     cm: cm, secondes: secondes, ilya: ilya, jour: jour, operateur: operateur, jourBon: jourBon, affilee: affilee, aujourdhui: aujourdhui,
-    sourceGinan: sourceGinan, modeOrbites: modeOrbites, lire: lire
+    sourceGinan: sourceGinan, modeOrbites: modeOrbites, lire: lire, demoActif: demoActif, fictif: fictif, avisFictif: avisFictif
   };
 })();

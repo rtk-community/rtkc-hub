@@ -1,8 +1,11 @@
 """Publish a host report atomically without opening its destination for writing."""
+import datetime
+import json
 import os
 import secrets
 import stat
 import sys
+import time
 
 
 def publish(directory, name, payload):
@@ -32,31 +35,175 @@ def publish(directory, name, payload):
         os.close(fd)
 
 
-def take_request(directory):
-    """Claim one request before reading it, so a later request is left alone."""
-    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+ACTIONS = {"upgrade", "prune", "hub-update", "reboot"}
+# Ancien fichier « request » (action seule, sans date ni annulation) : accepté seulement s'il est
+# récent (un passage du minuteur et la transmission de l'agent).
+LEGACY_MAX_AGE_S = 6 * 60
+# Une demande datée ne vaut jamais plus de 30 min, même si le hub dit plus.
+MAX_VALIDITY_S = 30 * 60
+MAX_CLOCK_SKEW_S = 5 * 60
+INSTALLED = "agent-installed"
+DONE = "request-done"
+
+
+def _log(message):
+    print("rtkc-hub-host : " + message, file=sys.stderr)
+
+
+def _utc(text):
+    if not isinstance(text, str) or len(text) > 40 or not text.endswith("Z"):
+        raise ValueError("date")
+    value = datetime.datetime.fromisoformat(text[:-1])
+    return value.replace(tzinfo=datetime.timezone.utc).timestamp()
+
+
+def _read_small(fd, name, limit):
+    """Contents of a regular file of the state directory, never through a link."""
+    handle = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd)
+    with os.fdopen(handle, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            return None, info
+        raw = stream.read(limit + 1)
+    return (raw if len(raw) <= limit else None), info
+
+
+def _installed_at(fd):
+    try:
+        raw, _ = _read_small(fd, INSTALLED, 64)
+        return _utc(raw.decode("ascii").strip()) if raw else None
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+
+
+def _last_done(fd):
+    try:
+        raw, _ = _read_small(fd, DONE, 64)
+        return raw.decode("ascii").strip() if raw else ""
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def _claim(fd, name):
     claimed = ".host-request-" + secrets.token_hex(16)
     try:
-        try:
-            os.rename("request", claimed, src_dir_fd=fd, dst_dir_fd=fd)
-        except FileNotFoundError:
+        os.rename(name, claimed, src_dir_fd=fd, dst_dir_fd=fd)
+    except FileNotFoundError:
+        return None
+    return claimed
+
+
+def _dated_request(fd, now, installed):
+    """request.json written by the hub C agent: action, id, requested_at, not_after, requested_by.
+    Refused when expired, older than this agent's first run (a request pending before the
+    installation needs a new confirmation), from the future, or already executed (same id)."""
+    claimed = _claim(fd, "request.json")
+    if claimed is None:
+        return ""
+    try:
+        raw, _ = _read_small(fd, claimed, 4096)
+        if raw is None:
+            _log("demande refusée : fichier request.json invalide")
             return ""
         try:
-            request = os.open(claimed, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd)
-            with os.fdopen(request, "rb") as stream:
-                info = os.fstat(stream.fileno())
-                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                    return ""
-                raw = stream.read(129)
-            if len(raw) > 128:
+            req = json.loads(raw.decode("utf-8"))
+            action, ident, by = req["action"], req["id"], req.get("requested_by")
+            asked, not_after = _utc(req["requested_at"]), _utc(req["not_after"])
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+            _log("demande refusée : request.json illisible")
+            return ""
+        if action not in ACTIONS or not isinstance(ident, str) or not 0 < len(ident) <= 40 \
+                or any(c not in "0123456789-:.TZ" for c in ident):
+            _log("demande refusée : action ou identifiant inconnu")
+            return ""
+        who = by if isinstance(by, str) else "?"
+        who = "".join(c for c in who if c.isprintable())[:64]
+        tag = "%s (demandée le %s par %s)" % (action, req["requested_at"], who)
+        if ident == _last_done(fd):
+            _log("demande refusée, déjà exécutée : " + tag)
+            return ""
+        if now > not_after or now > asked + MAX_VALIDITY_S:
+            _log("demande refusée, expirée : " + tag + " ; à redemander dans Vigie")
+            return ""
+        if asked > now + MAX_CLOCK_SKEW_S:
+            _log("demande refusée, datée dans le futur : " + tag)
+            return ""
+        if installed is not None and asked <= installed:
+            _log("demande refusée, antérieure à l'installation de cet agent : " + tag + " ; à redemander dans Vigie")
+            return ""
+        # Noté exécuté avant d'agir : jamais deux fois, même après un arrêt brutal.
+        publish_done(fd, ident)
+        _log("demande acceptée : " + tag)
+        return action
+    finally:
+        os.unlink(claimed, dir_fd=fd)
+
+
+def publish_done(fd, ident):
+    temporary = ".host-done-" + secrets.token_hex(16)
+    out = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fd)
+    with os.fdopen(out, "w") as stream:
+        stream.write(ident + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, DONE, src_dir_fd=fd, dst_dir_fd=fd)
+    os.fsync(fd)
+
+
+def take_request(directory, now=None):
+    """Claim one request before reading it, so a later request is left alone. The dated
+    request.json (hub C) comes first; the old undated « request » is accepted only when recent."""
+    now = time.time() if now is None else now
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        installed = _installed_at(fd)
+        action = _dated_request(fd, now, installed)
+        if action:
+            # Un ancien fichier en même temps : jamais exécuté après coup.
+            claimed = _claim(fd, "request")
+            if claimed:
+                os.unlink(claimed, dir_fd=fd)
+            return action
+        claimed = _claim(fd, "request")
+        if claimed is None:
+            return ""
+        try:
+            raw, info = _read_small(fd, claimed, 128)
+            if raw is None:
                 return ""
             try:
                 value = raw.decode("ascii").strip()
             except UnicodeDecodeError:
                 return ""
-            return value if value in {"upgrade", "prune", "hub-update", "reboot"} else ""
+            if value not in ACTIONS:
+                return ""
+            if now - info.st_mtime > LEGACY_MAX_AGE_S or info.st_mtime > now + MAX_CLOCK_SKEW_S:
+                _log("demande %s refusée : ancien fichier sans date, trop vieux ; à redemander" % value)
+                return ""
+            if installed is not None and info.st_mtime < installed + 1:
+                _log("demande %s refusée : antérieure à l'installation de cet agent ; à redemander" % value)
+                return ""
+            _log("demande acceptée (ancien format, sans auteur) : " + value)
+            return value
         finally:
             os.unlink(claimed, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
+def mark_installed(directory, now=None):
+    """First run of this agent: its date, before which no pending request is executed."""
+    now = time.time() if now is None else now
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            out = os.open(INSTALLED, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+        except FileExistsError:
+            return False
+        stamp = datetime.datetime.fromtimestamp(int(now), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with os.fdopen(out, "w") as stream:
+            stream.write(stamp + "\n")
+        return True
     finally:
         os.close(fd)
 
@@ -82,5 +229,7 @@ def hub_notes(log_text, limit=20):
 if __name__ == "__main__":
     if sys.argv[2] == "--take-request":
         print(take_request(sys.argv[1]))
+    elif sys.argv[2] == "--mark-installed":
+        mark_installed(sys.argv[1])
     else:
         publish(sys.argv[1], sys.argv[2], sys.stdin.buffer.read())

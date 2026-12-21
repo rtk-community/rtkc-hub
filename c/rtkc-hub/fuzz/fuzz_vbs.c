@@ -6,7 +6,10 @@
  *   1 : champ « generator » d'une ligne STR (receiver_from_generator) et famille ;
  *   2 : corps de PUT /vbs/coordinates relu comme serde_json (Body<Value>), puis chaque entrée de
  *       « sources » contrôlée comme vbs::import_coordinates ;
- *   3 : grille de couverture (coverage_grid) sur des points tirés de l'entrée.
+ *   3 : grille de couverture (coverage_grid) sur des points tirés de l'entrée ;
+ *   4 : bloc « vbs: » du caster.yaml (mh_vbs_bloc_caster) : caster.yaml et fragment séparés par
+ *       l'octet 0xFF ; réécrire deux fois donne le même fichier, vider puis remettre aussi, et le
+ *       texte hors des balises n'est jamais touché.
  */
 #include <math.h>
 #include <stdint.h>
@@ -22,11 +25,21 @@
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
+/* Première position de `aig` dans h[0..hn) (octets quelconques), ou SIZE_MAX. */
+static size_t trouve(const char *h, size_t hn, const char *aig)
+{
+	size_t an = strlen(aig);
+	for (size_t i = 0; h && an <= hn && i <= hn - an; i++)
+		if (memcmp(h + i, aig, an) == 0)
+			return i;
+	return SIZE_MAX;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
 	if (size < 1)
 		return 0;
-	int mode = data[0] % 4;
+	int mode = data[0] % 5;
 	const char *s = (const char *)data + 1;
 	size_t n = size - 1;
 	if (mode == 0) {
@@ -105,6 +118,35 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 					abort();
 			free(g);
 		}
+	}
+	if (mode == 4) {
+		const char *sep = memchr(s, 0xFF, n);
+		size_t yl = sep ? (size_t)(sep - s) : n;
+		const char *f = sep ? sep + 1 : nullptr;
+		size_t fl = sep ? n - yl - 1 : 0;
+		mh_buf a, b, c;
+		mh_buf_init(&a, 0);
+		mh_buf_init(&b, 0);
+		mh_buf_init(&c, 0);
+		int r = mh_vbs_bloc_caster(s, yl, f, fl, "VBS", &a);
+		if (r == 0) {
+			/* Texte avant la balise de début et après celle de fin inchangé. */
+			size_t d = trouve(a.data, a.len, MH_VBS_BLOC_DEBUT "\n");
+			if (d == SIZE_MAX || d > yl || memcmp(a.data, s, d) != 0)
+				abort();
+			if (mh_vbs_bloc_caster(a.data, a.len, f, fl, "VBS", &b) != 0 || b.len != a.len ||
+			    memcmp(a.data, b.data, a.len) != 0)
+				abort();
+			if (mh_vbs_bloc_caster(a.data, a.len, nullptr, 0, "VBS", &b) != 0 ||
+			    mh_vbs_bloc_caster(b.data, b.len, f, fl, "VBS", &c) != 0 || c.len != a.len ||
+			    memcmp(a.data, c.data, a.len) != 0)
+				abort();
+		} else if (r == 1 && a.len != 0) {
+			abort(); /* balises refusées : rien n'est rempli */
+		}
+		mh_buf_free(&a);
+		mh_buf_free(&b);
+		mh_buf_free(&c);
 	}
 	return 0;
 }

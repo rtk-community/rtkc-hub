@@ -169,7 +169,7 @@ function ok(cond, quoi) {
     await attendreTexte('Essai Vigie un');
     eq(await main().locator('h1').innerText(), 'Essai Vigie un', 'fiche : nom du lieu en titre');
     ok(/Base VGB1, 1 récepteur, sans propriétaire\./.test(await main().innerText()), 'fiche : phrase de présentation tirée du hub');
-    for (const o of ['Qualité', 'Historique', 'Mises à jour', 'Récepteurs', 'Accès et droits']) ok(await lien(o).count() === 1, `fiche : partie « ${o} »`);
+    for (const o of ['Qualité', 'Réglages et accès', 'Historique', 'Mises à jour', 'Récepteurs']) ok(await lien(o).count() === 1, `fiche : partie « ${o} »`);
     ok(/Aucun trafic noté|Disponibilité/.test(await main().innerText()), 'fiche : disponibilité (ou état vide)');
 
     // Situation de l'antenne
@@ -227,8 +227,8 @@ function ok(cond, quoi) {
     await attendreTexte('Mettre en pause');
     eq((await api('GET', '/api/v1/bases/VGB1')).j.state, 'active', 'reprise : base active, relue par l\'API');
 
-    // Accès et droits
-    await lien('Accès et droits').click();
+    // Réglages et accès (deuxième partie, comme l'onglet « Réglages » de l'ancien back-office)
+    await lien('Réglages et accès').click();
     await p.waitForSelector('#rg-vbs_excluded');
     await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => p.check('#rg-vbs_excluded'));
     eq((await api('GET', '/api/v1/bases/VGB1')).j.vbs_excluded, true, 'réglages : exclusion du VBS, relue par l\'API');
@@ -409,7 +409,7 @@ function ok(cond, quoi) {
     await attendreTexte('Essai Vigie renommé');
     await vis().locator('button.dispb').click();
     await vis().locator('[data-act="en"]').click();
-    await attendreTexte('Access and rights');
+    await attendreTexte('Settings and access');
     ok(/Quality/.test(await main().innerText()), 'anglais : fiche traduite');
     await ctx.close();
   } finally {

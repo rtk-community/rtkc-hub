@@ -17,6 +17,11 @@
 // ailleurs ; il refuse de se connecter avec un compte réservé à une autre machine
 // (SSR_RESERVED_ACCOUNTS, état « reserved » écrit par gnss-ssr). Le panneau nomme ces sources, ou dit
 // qu'il n'y en a aucune.
+// Mode démonstration (hub sans vraie base ni caster public) : un SSR FICTIF (GET /api/v1/demo/ssr,
+// routes_demo_calculs.c) remplace la vue : sources, état du combiné, écarts sur 24 h, flux (format,
+// messages, débit, âge, satellites par constellation) et alertes (trou, retard) inventés. Tout est marqué
+// « fictif » ; ni /api/v1/ssr ni /api/v1/ssr/history ne sont lus ; tous les boutons et champs sont
+// désactivés (rien n'agit sur le vrai SSR). La page revient au vrai SSR dès que le mode s'éteint.
 /* global Vigie, VR, VC */
 (function () {
   "use strict";
@@ -85,7 +90,17 @@
         nom: "Nom requis.", mp: "Point de montage requis (sans espace).", env: "Nom de variable attendu : « SSR_AUTH_ » suivi de lettres, chiffres, « _ » (jamais l’identifiant lui-même).",
         port: "Port invalide (1 à 65535).", poids: "Poids : un nombre positif ou nul.", prio: "Priorité : entier de 1 à 99.", tls: "TLS : seulement pour un caster externe (hôte renseigné)." },
       melerQ: function (n) { return "Mêler la source « " + n + " » à la combinaison (poids 1) ? Ses corrections entrent dans le flux servi aux rovers. Ne le faire qu’après plusieurs jours d’écarts faibles."; },
-      supprimerQ: function (n) { return "Supprimer la source « " + n + " » ? gnss-ssr cesse de la lire ; son état est effacé."; }
+      supprimerQ: function (n) { return "Supprimer la source « " + n + " » ? gnss-ssr cesse de la lire ; son état est effacé."; },
+      // mode démonstration
+      fxPhrase: "Démonstration : des corrections SSR fictives, pour montrer à quoi ressemble cette page quand le hub combine plusieurs fournisseurs.",
+      fxT: "SSR fictif (mode démonstration)", fxPastille: "En marche (fictif)",
+      fxP1: "Tout ce qui suit est inventé : sources, flux, écarts, alertes. Aucun flux réel n’est lu, rien n’est téléchargé (IGS, BKG, CNES…) et rien n’est écrit (ni configuration, ni caster, ni sourcetable). Les boutons et les champs sont désactivés : ils ne s’appliquent pas aux sources fictives.",
+      fxReelX: "Le mode démonstration s’éteint tout seul à la première vraie base ; la page montre alors le vrai SSR.",
+      fxFlux: "Flux SSR reçus", fxFluxCols: ["Source", "Point de montage", "Format et messages", "Débit", "Âge orbite · horloge", "Satellites G · E · R · C", "État"],
+      fxEtat: { up: "reçu", silent: "silencieux" }, fxBits: function (v) { return v + " bit/s"; }, fxSats: function (n) { return n + " sat."; },
+      fxAlertes: "Alertes des dernières 24 h", fxAlerteCols: ["Début", "Fin", "Source", "Alerte"], fxEnCours: "en cours", fxAucune: "Aucune alerte sur 24 heures.",
+      fxGenre: { gap: "trou", late: "retard" },
+      fxTexte: { gap: function (m) { return "aucune donnée pendant " + m + " min ; le combiné garde les autres fournisseurs"; }, late: "horloges âgées de plus de 15 s, rejetées par le combiné" }
     },
     en: {
       titre: "GNSS processing",
@@ -148,7 +163,16 @@
         nom: "Name required.", mp: "Mountpoint required (no space).", env: "Expected variable name: “SSR_AUTH_” followed by letters, digits, “_” (never the credentials themselves).",
         port: "Invalid port (1 to 65535).", poids: "Weight: a positive number or zero.", prio: "Priority: an integer from 1 to 99.", tls: "TLS: only for an external caster (host given)." },
       melerQ: function (n) { return "Mix the source “" + n + "” into the combination (weight 1)? Its corrections enter the stream served to rovers. Only do it after several days of low offsets."; },
-      supprimerQ: function (n) { return "Delete the source “" + n + "”? gnss-ssr stops reading it; its status is erased."; }
+      supprimerQ: function (n) { return "Delete the source “" + n + "”? gnss-ssr stops reading it; its status is erased."; },
+      fxPhrase: "Demo: made-up SSR corrections, to show what this page looks like when the hub combines several providers.",
+      fxT: "Made-up SSR (demo mode)", fxPastille: "Running (made-up)",
+      fxP1: "Everything below is made up: sources, streams, offsets, alerts. No real stream is read, nothing is downloaded (IGS, BKG, CNES…) and nothing is written (no configuration, no caster, no sourcetable). Buttons and fields are disabled: they do not apply to made-up sources.",
+      fxReelX: "The demo mode turns itself off at the first real base; the page then shows the real SSR.",
+      fxFlux: "SSR streams received", fxFluxCols: ["Source", "Mountpoint", "Format and messages", "Rate", "Orbit · clock age", "Satellites G · E · R · C", "Status"],
+      fxEtat: { up: "received", silent: "silent" }, fxBits: function (v) { return v + " bit/s"; }, fxSats: function (n) { return n + " sat."; },
+      fxAlertes: "Alerts over the last 24 hours", fxAlerteCols: ["Start", "End", "Source", "Alert"], fxEnCours: "ongoing", fxAucune: "No alert over 24 hours.",
+      fxGenre: { gap: "gap", late: "late" },
+      fxTexte: { gap: function (m) { return "no data for " + m + " min; the combination keeps the other providers"; }, late: "clocks older than 15 s, rejected by the combination" }
     }
   };
   // Choix en cours : source modifiée (id), "nouvelle" (ajout) ; brouillon du formulaire ; sourcetable lue ; message.
@@ -364,13 +388,53 @@
     return '<section class="p c12" id="ssr-form">' + VR.tete("reglages", x ? f.edit(Vigie.esc(x.name)) : f.nouv) + champs + coches + aide + boutons + st + dl + "</section>";
   }
 
+  // ---- mode démonstration : flux et alertes inventés (GET /api/v1/demo/ssr : streams, alerts)
+  function fluxFictifs(lg, t, x) {
+    var l = Array.isArray(x.streams) ? x.streams.filter(function (f) { return f.kind === "ssr"; }) : [];
+    var sec = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
+    var sats = function (f) { var s = f.sats_by_system || {}; return ["G", "E", "R", "C"].map(function (k) { return VR.nombre(Number(s[k]) || 0, lg); }).join(" · "); };
+    var etat = function (f) { return VR.point(f.status === "up" ? "ok" : "err", t.fxEtat[f.status] || Vigie.esc(f.status)); };
+    var msgs = function (f) { return Vigie.esc(f.format || "") + "<br>" + VR.petitMut((f.messages || []).map(Vigie.esc).join("<br>")); };
+    var corps = VR.tel() ? l.map(function (f) {
+      return VR.ligneTel(Vigie.esc(f.mountpoint), etat(f), Vigie.esc(f.name) + " · " + Vigie.esc(f.format || "") + " · " + t.fxBits(VR.nombre(Number(f.bitrate_bps) || 0, lg)) + "<br>" +
+        sec(f.age_orbit_s) + " · " + sec(f.age_clock_s) + " · G E R C " + sats(f));
+    }).join("") : '<div class="tbl"><table style="min-width:1040px"><thead><tr>' + t.fxFluxCols.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      l.map(function (f) {
+        return '<tr data-calculs="flux"><td style="white-space:normal">' + Vigie.esc(f.name) + '</td><td class="m">' + Vigie.esc(f.mountpoint) + '</td><td style="white-space:normal">' + msgs(f) +
+          '</td><td class="m">' + t.fxBits(VR.nombre(Number(f.bitrate_bps) || 0, lg)) + '</td><td class="m">' + sec(f.age_orbit_s) + " · " + sec(f.age_clock_s) + '</td><td class="m">' + sats(f) +
+          "</td><td>" + etat(f) + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+    return '<section class="p c12" data-calculs="flux">' + VR.tete("caster", t.fxFlux, VR.nombre(l.length, lg)) + corps + "</section>";
+  }
+  function alertesFictives(lg, t, x) {
+    var l = Array.isArray(x.alerts) ? x.alerts : [];
+    var txt = function (a) {
+      var min = Math.round(((a.to ? new Date(a.to).getTime() : Date.now()) - new Date(a.from).getTime()) / 60000);
+      return '<b style="font-weight:600">' + (t.fxGenre[a.kind] || Vigie.esc(a.kind)) + "</b> · " + (a.kind === "gap" ? t.fxTexte.gap(Math.max(0, min)) : t.fxTexte.late);
+    };
+    var fin = function (a) { return a.ongoing ? VR.point("err", t.fxEnCours) : VR.moment(a.to, lg); };
+    var corps = !l.length ? VC.note(t.fxAucune, { marge: "0" }) : VR.tel() ? l.map(function (a) {
+      return VR.ligneTel(Vigie.esc(a.mountpoint), fin(a), VR.moment(a.from, lg) + " · " + txt(a));
+    }).join("") : '<div class="tbl" style="max-height:340px;overflow-y:auto"><table style="min-width:720px"><thead><tr>' + t.fxAlerteCols.map(function (c) { return "<th>" + c + "</th>"; }).join("") +
+      "</tr></thead><tbody>" + l.map(function (a) {
+        return '<tr data-calculs="alerte" data-genre="' + Vigie.esc(a.kind) + '"><td class="m">' + VR.moment(a.from, lg) + "</td><td>" + fin(a) + '</td><td class="m">' + Vigie.esc(a.mountpoint) +
+          '</td><td style="white-space:normal">' + txt(a) + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+    return '<section class="p c12" data-calculs="alertes">' + VR.tete("alerte", t.fxAlertes, VR.nombre(l.length, lg)) + corps + "</section>";
+  }
+
   Vigie.page({
-    onglet: "caster.html", sous: "ssr.html",
+    onglet: "caster.html", sous: "ssr.html", demo: true,
     titre: { fr: "Calculs GNSS", en: "GNSS processing" },
     intervalle: 10000,
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
-      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), VR.lireVbs(api)]).then(function (r) {
+      // Mode démonstration montré : le SSR fictif, et rien du vrai SSR n'est lu.
+      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/ssr"), VR.lireVbs(api)]).then(function (r0) {
+        if (VC.demoActif(r0[1])) { return { me: r0[0], ssr: r0[1].ssr, hist: r0[1].history, vbs: r0[2], mps: null, demoSsr: r0[1] }; }
+        return Promise.all([r0[0], VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), r0[2]]);
+      }).then(function (r) {
+        if (!Array.isArray(r)) { return r; }
         var d = { me: r[0], ssr: r[1], hist: r[2], vbs: r[3], mps: null };
         if (!VC.operateur(d.me)) { return d; }
         return VR.lire(api, "/api/v1/bases?limit=2000").then(function (b) {
@@ -380,9 +444,10 @@
       });
     },
     contenu: function (lg, d) {
-      var t = TXT[lg], op = VC.operateur(d.me), tel = VR.tel();
+      var t = TXT[lg], op = VC.operateur(d.me), tel = VR.tel(), fx = !!d.demoSsr;
       var actionsTete = op ? VR.bouton(t.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-lire-st"' }) + VR.bouton(t.ajouter, { primaire: true, icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
-      var haut = VR.ph(t.titre, t.phrase, actionsTete) + (message ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
+      if (fx) { actionsTete = VC.fictif(actionsTete, lg); }
+      var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, actionsTete) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
       var cfg = d.ssr.config || {}, l = d.ssr.sources || [], c = d.ssr.state, cons = d.ssr.consumers || {};
       var ssrL = l.filter(function (x) { return x.kind === "ssr"; });
@@ -416,13 +481,20 @@
       var sources = '<section class="p c12">' + VR.tete("caster", t.sources, VR.nombre(l.length, lg)) + corps + "</section>";
       var graphe = '<section class="p c7">' + VR.tete("courbe", t.courbe, t.courbeDroite) + courbe(lg, t, d) + "</section>";
       var ajouts = detail(lg, t, d, op) + (op ? formulaire(lg, t, d) : "");
+      if (fx) {
+        // SSR fictif : la même vue, marquée « fictif », commandes désactivées ; flux et alertes en plus.
+        var avis = VC.avisFictif(lg, t.fxT, t.fxPastille, t.fxP1, '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p>");
+        return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat + sources + graphe + comptes(lg, t, d, op) +
+          fluxFictifs(lg, t, d.demoSsr) + alertesFictives(lg, t, d.demoSsr) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
+      }
       return haut + '<div class="g">' + etat + sources + graphe + comptes(lg, t, d, op) + "</div>" +
         (ajouts ? '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>" : "");
     },
     brancher: function (main, d, o) {
       VR.suivre(o);
       VR.brancherReessayer(main, o);
-      if (!d.ssr) { return; }
+      // SSR fictif : aucune commande branchée (boutons et champs déjà désactivés).
+      if (!d.ssr || d.demoSsr) { return; }
       var lg = o.langue(), t = TXT[lg], l = d.ssr.sources || [];
       var $ = function (id) { return main.ownerDocument.getElementById(id); };
       var dire = function (sorte, texte) { message = { sorte: sorte, texte: texte }; o.rendre(); };

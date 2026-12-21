@@ -589,7 +589,7 @@ static bool ostr_eq(mh_ostr a, const char *b)
 /* vbs::track_probes : état VBS des rovers de contrôle d'après leur session du caster. */
 static int track_probes(mh_poller *p, mh_db *db, const mh_cnet *net, char *err, size_t el)
 {
-	if (!p->cfg->vbs_enabled)
+	if (!mh_vbs_actif(db, p->cfg))
 		return 0;
 	PGresult *r = mh_q(db, SQL_VBS_PROBES, 0, nullptr, nullptr);
 	if (!mh_db_ok(r)) {

@@ -398,6 +398,9 @@ def env_hub(st, db, port, racine):
         'MH_MANUEL_DIR': str(ICI.parent.parent.parent / 'docs' / 'manuel'),
         'ASAN_OPTIONS': 'detect_leaks=1:abort_on_error=1',
         'UBSAN_OPTIONS': 'print_stacktrace=1:halt_on_error=1',
+        # Propre au hub C : mode démonstration (bases et rovers fictifs) éteint, sans quoi le hub C
+        # répondrait autrement que le Rust sur un hub vide.
+        'MH_MODE_DEMO': '0',
     }
     for cle, nom in [('CASTER_CONFIG_DIR', 'caster'), ('HUB_ARCHIVE_DIR', 'archive'),
                      ('HUB_DECIPEDE_DIR', 'decipede'), ('HUB_UPDATES_DIR', 'updates'),

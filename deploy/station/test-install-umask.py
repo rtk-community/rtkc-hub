@@ -31,7 +31,10 @@ BIN=rtkc-station
 ETC="$R/etc/rtkc-station"
 VAR="$R/var/lib/rtkc-station"
 UNIT="$R/etc/systemd/system/rtkc-station.service"
+OS_STATUS="$R/var/lib/rtkc-station-os"
 LISTEN=0.0.0.0:8080
+# Ancien préfixe des unités (nom protégé de la marque, gardé tel quel dans la copie publiée).
+RTKC_ANCIEN_PREFIXE=millipede
 warn() { echo "attention : $*" >&2; }
 say() { :; }
 runuser() { [ "$1" = -u ] && [ "$3" = -- ] || exit 99; shift 3; "$@"; }

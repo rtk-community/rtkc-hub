@@ -451,7 +451,8 @@ var VR = (function () {
   // liste : GET /api/v1/rovers ; mouv : GET /api/v1/rovers/motion (réglage allumé) ou null.
   function reunir(liste, mouv) {
     var m = {};
-    ((mouv && mouv.enabled && mouv.rovers) || []).forEach(function (x) { m[x.session_id] = x; });
+    // Rangées fictives du mode démonstration (demo: true) : prises même quand le calcul est coupé.
+    ((mouv && mouv.rovers) || []).forEach(function (x) { if (mouv.enabled || x.demo === true) { m[x.session_id] = x; } });
     return (liste || []).map(function (s) {
       var x = m[s.session_id] || null;
       var pos = typeof s.lat === "number" && typeof s.lon === "number";
@@ -463,9 +464,62 @@ var VR = (function () {
         cap: x && typeof x.heading_deg === "number" ? x.heading_deg : null,
         milieu: x ? x.medium : (pos ? "inconnu" : "inconnu"),
         kind: x ? x.kind : "inconnu", label: x ? x.kind_label : "Inconnu", mer: x && x.sea ? x.sea : null,
-        q: typeof s.quality === "number" ? s.quality : null, zone: pos ? zone(s.lat, s.lon) : null
+        q: typeof s.quality === "number" ? s.quality : null, zone: pos ? zone(s.lat, s.lon) : null, demo: s.demo === true
       };
     });
+  }
+  // ---- grand réseau (GET /api/v1/rovers/browse, propre au hub C) : au-delà de quelques milliers de
+  // rovers, le hub trie, compte et regroupe lui-même ; la page ne reçoit qu'une page de lignes, les
+  // comptes et les mailles de la carte. Sous le seuil (ou sur un hub qui ne connaît pas la route),
+  // les pages gardent leur chemin d'origine, inchangé.
+  function zoneGrand(z) {
+    if (!z || !z.pays) { return null; }
+    return { cont: z.cont || "", pays: { id: z.pays.id, nom: z.pays.nom || z.pays.id, en: z.pays.en || z.pays.nom || z.pays.id },
+      region: z.region ? { id: z.region.id, nom: z.region.nom || z.region.id, en: z.region.en || z.region.nom || z.region.id } : null };
+  }
+  // Lignes {s, m, zone} du hub : mêmes rangées que reunir (zone donnée par le hub, à 1 km près).
+  function reunirGrand(lignes) {
+    return (lignes || []).map(function (l) {
+      var s = l.s || {}, x = l.m || null;
+      var pos = typeof s.lat === "number" && typeof s.lon === "number";
+      var v = x && typeof x.speed_kmh === "number" ? x.speed_kmh : (typeof s.speed_ms === "number" ? s.speed_ms * 3.6 : null);
+      return {
+        id: s.session_id, s: s, m: x, pos: pos, lat: pos ? s.lat : null, lon: pos ? s.lon : null,
+        nom: s.software || s.user_agent || "", vitesse: v,
+        alt: x && typeof x.alt_m === "number" ? x.alt_m : null, sol: x && typeof x.agl_m === "number" ? x.agl_m : null,
+        cap: x && typeof x.heading_deg === "number" ? x.heading_deg : null,
+        milieu: x ? x.medium : "inconnu", kind: x ? x.kind : "inconnu", label: x ? x.kind_label : "Inconnu", mer: x && x.sea ? x.sea : null,
+        q: typeof s.quality === "number" ? s.quality : null, zone: pos ? zoneGrand(l.zone) : null, demo: s.demo === true
+      };
+    });
+  }
+  // Types comptés par le hub ([[type, libellé, n]…]) : dans l'ordre de typesPresents, et leurs comptes.
+  function typesGrand(liste) {
+    var ct = {};
+    var rows = (liste || []).map(function (t) { ct[t[0]] = t[2]; return { kind: t[0], label: t[1] }; });
+    return { types: typesPresents(rows), ct: ct };
+  }
+  // Fil d'Ariane de la zone choisie, d'après les noms donnés par le hub.
+  function filZoneGrand(f, fil, lg) {
+    var parts = [[L(lg, "Monde", "World"), f[0] ? "" : null]], chemins = [];
+    if (f[0]) { chemins.push(["", "", ""]); parts.push([esc(nomCont(f[0], lg)), f[1] ? "" : null]); if (f[1]) { chemins.push([f[0], "", ""]); } }
+    if (f[1]) { parts.push([esc(fil && fil.pays ? nomLieu(fil.pays, lg) : f[1]), f[2] ? "" : null]); if (f[2]) { chemins.push([f[0], f[1], ""]); } }
+    if (f[2]) { parts.push([esc(fil && fil.region ? nomLieu(fil.region, lg) : f[2]), null]); }
+    return { html: crumb(parts, lg), chemins: chemins };
+  }
+  // Sous-zones comptées par le hub ([[chemin], nom, en, n]…), rangées comme sousZones.
+  function sousGrand(f, sous, lg) {
+    return (sous || []).map(function (z) {
+      var t = !f[0] ? nomCont(z[0][0], lg) : L(lg, z[1], z[2]);
+      return [z[0], t, z[3]];
+    }).sort(function (a, b) { return b[2] - a[2] || a[1].localeCompare(b[1]); });
+  }
+  // Fond d'un pays (régions), sans point à localiser.
+  function chargerPays(id) {
+    if (!/^[A-Z]{3}$/.test(id || "")) { return Promise.resolve(null); }
+    if (geo.pays[id] !== undefined) { return Promise.resolve(geo.pays[id]); }
+    if (!geo.attente[id]) { geo.attente[id] = lireGeo("pays/" + id + ".json").then(function (fc) { geo.pays[id] = preparer(fc); }); }
+    return geo.attente[id];
   }
   // Solution de la GGA (champ 6) : texte et nuance de la pastille.
   function solution(q, lg) {
@@ -619,7 +673,8 @@ var VR = (function () {
     champ: champ, vide: vide, videVide: videVide, videInconnu: videInconnu, videDesactive: videDesactive, videReserve: videReserve, refuse: refuse, reglages: reglages,
     MILIEU: MILIEU, glyph: glyph, gicon: gicon, tword: tword, legende: legende, libelle: libelle, f1: f1,
     chargerZones: chargerZones, zone: zone, nomCont: nomCont, nomLieu: nomLieu, texteZone: texteZone, dansZone: dansZone, filZone: filZone, sousZones: sousZones, zoneSelect: zoneSelect, choix: choix,
-    geo: geo, reunir: reunir, solution: solution, rangSolution: rangSolution, compte: compte, typesPresents: typesPresents,
+    geo: geo, reunir: reunir, reunirGrand: reunirGrand, typesGrand: typesGrand, filZoneGrand: filZoneGrand, sousGrand: sousGrand, chargerPays: chargerPays,
+    solution: solution, rangSolution: rangSolution, compte: compte, typesPresents: typesPresents,
     // Protocole de comparaison, version 2 : ce qui suit ce commentaire dans main est la partie ajoutée
     // (fonctions ajoutées), placée après tous les panneaux de base.
     // Enfant direct de main, après la grille des panneaux de base : une seconde grille .g.

@@ -22,12 +22,31 @@
 #include "compat.h"
 
 #ifndef MH_LIEUX_MAX
-#define MH_LIEUX_MAX 16384 /* réduit par l'essai (tests/test_bases_lieux.c) */
+#define MH_LIEUX_MAX 32768 /* réduit par l'essai (tests/test_bases_lieux.c) ; 20 000 bases du banc de charge */
 #endif
 
 /* Pays, région, département de (lat, lon) : objets {id, name} neufs (à libérer) ou null JSON
  * (nul si la mémoire manque) ; rid[16] : id de la région (vide si aucune ou id trop long). */
 void mh_lieux_localiser(double lat, double lon, json_t **pays, json_t **reg, json_t **dep, char rid[16]);
+
+/* Zone d'un rover pour Vigie (continent, pays, région ; même recherche que zone() de
+ * vigie/rovers-commun.js), calculée au centre de sa maille de 0,01° (un kilomètre environ) et gardée :
+ * au plus MH_ZONES_MAX mailles (tout est oublié au-delà). Nul : en mer (aucun pays), position
+ * illisible, ou mémoire. La zone rendue est partagée et vit jusqu'au prochain rechargement des fonds
+ * (mh_lieux_vider ou mh_carte_generation qui change) : ne pas la libérer. Pour la vue « grand réseau »
+ * des rovers (routes_grand_reseau.c, propre au hub C). */
+#ifndef MH_ZONES_MAX
+#define MH_ZONES_MAX 262144
+#endif
+typedef struct {
+	char cont[32];  /* « Europe »… (vide si le fond n'en donne pas) */
+	char pays[8];   /* « FRA » */
+	char *pays_nom, *pays_en;
+	bool a_region;
+	char region[24];
+	char *reg_nom, *reg_en;
+} mh_zone;
+const mh_zone *mh_lieux_zone(double lat, double lon);
 
 /* Oublie tout (fonds analysés, positions) : à l'arrêt, après mh_carte_free. */
 void mh_lieux_vider(void);

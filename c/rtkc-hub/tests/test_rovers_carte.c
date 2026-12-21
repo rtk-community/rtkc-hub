@@ -76,19 +76,50 @@ int main(void)
 		/* Une seule carte, une seule fin de liste des drapeaux. */
 		CHECK(strstr(h1 + 1, "'heatmap'") == nullptr && strstr(f1 + 1, "'flags'") == nullptr);
 		/* Entre les deux : la carte récrite, puis le séparateur du Rust. */
-		const char attendu[] = "'heatmap', " MH_CARTE_SQL(
+		const char attendu[] = "'heatmap', " MH_CARTE_CASES_SQL(
 			"SELECT s.id FROM sessions s JOIN rover_sessions r ON r.session_id = s.id WHERE s.kind = "
 			"'client' AND s.started_at > now() - make_interval(days => $1) AND ($2::text IS NULL OR "
-			"s.mountpoint = $2 OR s.virtual_mountpoint = $2)",
-			"");
+			"s.mountpoint = $2 OR s.virtual_mountpoint = $2)");
 		CHECK(strncmp(h1, attendu, sizeof attendu - 1) == 0);
 		CHECK(strspn(h1 + sizeof attendu - 1, ", \n") == (size_t)(f1 - h1) - (sizeof attendu - 1));
-		/* Plus de count(DISTINCT … session_id) ni de CTE rs dans la carte. */
+		/* Plus de count(DISTINCT … session_id) ni de CTE rs dans la carte, ni de lecture des points :
+		 * la carte compte les lignes de gga_cases (migration 0181). */
 		char *carte = strndup(h1, (size_t)(f1 - h1));
 		CHECK(carte && !strstr(carte, "count(DISTINCT") && !strstr(carte, "FROM rs"));
+		CHECK(carte && !strstr(carte, "gga_points") && strstr(carte, "FROM gga_cases g"));
 		free(carte);
 	}
 	free(r);
+
+	/* 2 bis. Lecture en deux temps (part=summary, part=heatmap) : sans la carte, le texte du Rust à la
+	 * seule carte près (remplacée par NULL::json) ; la carte seule, exactement l'expression servie. */
+	char *res = mh_rovers_carte_resume(SQL_ROVERS_STATS);
+	CHECK(res != nullptr);
+	if (res) {
+		CHECK(strcmp(res, SQL_ROVERS_STATS_RESUME) == 0);
+		const char *h2 = strstr(res, "'heatmap'"), *f2 = strstr(res, "'flags'");
+		CHECK(h0 && f0 && h2 && f2);
+		if (h0 && f0 && h2 && f2) {
+			CHECK(h2 - res == h0 - SQL_ROVERS_STATS && memcmp(res, SQL_ROVERS_STATS, (size_t)(h2 - res)) == 0);
+			CHECK(strcmp(f2, f0) == 0);
+			CHECK(strncmp(h2, "'heatmap', NULL::json", 21) == 0 && strspn(h2 + 21, ", \n") == (size_t)(f2 - h2) - 21);
+		}
+		CHECK(!strstr(res, "gga_points"));
+	}
+	free(res);
+	{
+		const char *cs = SQL_ROVERS_STATS_CARTE, *hc = strstr(cs, "'heatmap', "), *fc = strstr(cs, "'flags'");
+		const char *hs = strstr(MH_SQL_ROVERS_CARTE_SEULE, "'heatmap', ");
+		CHECK(hc && fc && hs);
+		if (hc && fc && hs) {
+			/* Même expression que dans la requête servie, jusqu'à la fin de la carte. */
+			size_t n = strlen(MH_SQL_ROVERS_CARTE_SEULE) - (size_t)(hs - MH_SQL_ROVERS_CARTE_SEULE) - 1;
+			CHECK(strncmp(hs, hc, n) == 0 && MH_SQL_ROVERS_CARTE_SEULE[strlen(MH_SQL_ROVERS_CARTE_SEULE) - 1] == ')');
+			CHECK(strspn(hc + n, ", \n") == (size_t)(fc - hc) - n);
+		}
+		CHECK(strncmp(MH_SQL_ROVERS_CARTE_SEULE, "SELECT json_build_object('days', $1, 'mountpoint', $2::text, 'heatmap', ", 72) == 0);
+	}
+	CHECK(mh_rovers_carte_resume(nullptr) == nullptr);
 
 	/* 3. Le remplacement est insensible aux blancs (retours à la ligne, tabulations)… */
 	char *t = changer("GROUP BY 1, 2\n", "GROUP BY 1,\t2  \n\n ");

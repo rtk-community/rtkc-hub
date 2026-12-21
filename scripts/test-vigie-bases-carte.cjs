@@ -11,8 +11,10 @@
 //   3. lenteur : un filtre ne refait pas la carte ni ne rejoue l'entrée des panneaux (éléments gardés) ;
 //   4. relecture : données inchangées = aucun rendu ; onglet caché = aucune requête ; « mis à jour il y a » ;
 //   5. lisibilité : aucun texte de la page sous 13 px (valeurs : 14 px), contraste 4,5:1 au moins ;
-//   6. zoom : Ctrl + molette zoome la carte (viewBox) et pas la page ; molette seule : la page défile ;
-//      boutons « + » et « recadrer » ; les repères gardent leur taille à l'écran ;
+//   6. zoom : la molette seule zoome la carte (décision du 21/12/2026), Ctrl + molette aussi, jamais la
+//      page, sans nouveau rendu ; carte entièrement dézoomée, la molette vers le bas fait défiler la page ;
+//      hors de la carte, la molette fait défiler la page ; boutons « + » et « recadrer » ; les repères
+//      gardent leur taille à l'écran ;
 //   7. Accueil : la carte zoomée sur la France est cadrée sur la métropole (outre-mer dit sous la carte).
 // Usage : node scripts/test-vigie-bases-carte.cjs <dossier vigie> <dossier gen/vigie (pages.js)>
 //         [--captures <dossier> [--prefixe avant|apres]] (captures PNG, deviceScaleFactor 2)
@@ -191,7 +193,11 @@ const MAIN = '[data-lang]:not([hidden]) main';
     const vb = () => p.evaluate((m) => document.querySelector(`${m} svg[role=img]`).getAttribute('viewBox'), MAIN);
     const repere = () => p.evaluate((m) => document.querySelector(`${m} svg[role=img] [tabindex]`).getBoundingClientRect().width, MAIN);
     const vb0 = await vb(), taille0 = await repere(), y0 = await p.evaluate(() => window.scrollY);
-    await p.evaluate(() => { window.__wheel = []; window.addEventListener('wheel', (e) => window.__wheel.push(e.defaultPrevented)); });
+    await p.evaluate((m) => {
+      window.__wheel = []; window.addEventListener('wheel', (e) => window.__wheel.push(e.defaultPrevented));
+      window.__rendus = 0; document.addEventListener('vigie:rendu', () => { window.__rendus++; });
+      window.__svgZoom = document.querySelector(`${m} svg[role=img]`);
+    }, MAIN);
     await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
     await p.keyboard.down('Control');
     await p.mouse.wheel(0, -400);
@@ -202,17 +208,30 @@ const MAIN = '[data-lang]:not([hidden]) main';
     ok(vb1 !== vb0 && Number(vb1.split(' ')[2]) < Number(vb0.split(' ')[2]), `zoom : Ctrl + molette zoome la carte (viewBox ${vb0} → ${vb1})`);
     ok(w.length > 0 && w.every(Boolean), 'zoom : Ctrl + molette sur la carte ne zoome pas la page (événement retenu)');
     ok(Math.abs(taille1 - taille0) / taille0 < 0.2, `zoom : les repères gardent leur taille à l'écran (${taille0.toFixed(1)} → ${taille1.toFixed(1)} px)`);
-    await p.mouse.wheel(0, 300);
+    // Règle du 21/12/2026 (remplace « la molette seule ne change pas la carte, elle fait défiler la page ») :
+    // la molette seule zoome la carte sous le pointeur, l'événement est retenu, la page ne défile pas.
+    await p.evaluate(() => { window.__wheel = []; });
+    const y1 = await p.evaluate(() => window.scrollY);
+    await p.mouse.wheel(0, -300);
     await p.waitForTimeout(200);
-    ok((await vb()) === vb1, 'zoom : la molette seule ne change pas la carte');
-    ok((await p.evaluate(() => window.scrollY)) > y0, 'zoom : la molette seule fait défiler la page');
+    const vb1b = await vb(), wSeule = await p.evaluate(() => window.__wheel);
+    ok(Number(vb1b.split(' ')[2]) < Number(vb1.split(' ')[2]), `zoom : la molette seule zoome la carte (viewBox ${vb1} → ${vb1b})`);
+    ok(wSeule.length > 0 && wSeule.every(Boolean) && (await p.evaluate(() => window.scrollY)) === y1, 'zoom : la molette seule sur la carte ne fait pas défiler la page (événement retenu)');
+    await p.evaluate(() => { window.__wheel = []; });
+    await p.mouse.wheel(0, 150);
+    await p.waitForTimeout(200);
+    const vb1c = await vb();
+    ok(Number(vb1c.split(' ')[2]) > Number(vb1b.split(' ')[2]) && (await p.evaluate(() => window.__wheel)).every(Boolean) && (await p.evaluate(() => window.scrollY)) === y1,
+      `zoom : carte zoomée, la molette vers le bas dézoome sans faire défiler la page (${vb1b} → ${vb1c})`);
+    const sansRendu = await p.evaluate((m) => ({ rendus: window.__rendus, meme: document.querySelector(`${m} svg[role=img]`) === window.__svgZoom }), MAIN);
+    ok(sansRendu.rendus === 0 && sansRendu.meme, `zoom : aucun nouveau rendu de la page (${sansRendu.rendus} rendu, même élément SVG : ${sansRendu.meme})`);
     // Glisser déplace la carte zoomée, sans choisir de base.
     const bb2 = await (await p.$(`${MAIN} svg[role=img]`)).boundingBox();
     const choisie0 = await p.evaluate((m) => document.querySelector(`${m} [data-zoom-x]`) && document.querySelector(`${m} [data-zoom-x]`).textContent, MAIN);
     await p.mouse.move(bb2.x + bb2.width / 2, bb2.y + bb2.height / 2);
     await p.mouse.down(); await p.mouse.move(bb2.x + bb2.width / 2 + 120, bb2.y + bb2.height / 2 + 40, { steps: 6 }); await p.mouse.up();
     const vb2 = await vb();
-    ok(vb2 !== vb1 && Number(vb2.split(' ')[0]) < Number(vb1.split(' ')[0]), `zoom : glisser déplace la carte (${vb1} → ${vb2})`);
+    ok(vb2 !== vb1c && Number(vb2.split(' ')[0]) < Number(vb1c.split(' ')[0]), `zoom : glisser déplace la carte (${vb1c} → ${vb2})`);
     ok((await p.evaluate((m) => document.querySelector(`${m} [data-zoom-x]`) && document.querySelector(`${m} [data-zoom-x]`).textContent, MAIN)) === choisie0, 'zoom : un glissé ne choisit pas de base');
     await p.evaluate((m) => document.querySelector(`${m} [data-zoom-action="recadrer"]`).click(), MAIN);
     ok((await vb()) === vb0, 'zoom : « Recadrer la carte » remet le cadre entier');
@@ -220,6 +239,22 @@ const MAIN = '[data-lang]:not([hidden]) main';
     await p.keyboard.press('Enter');
     ok((await vb()) !== vb0, 'zoom : « Zoomer » au clavier (Entrée)');
     await p.evaluate((m) => document.querySelector(`${m} [data-zoom-action="recadrer"]`).click(), MAIN);
+    // Garde-fou : carte entièrement dézoomée, la molette vers le bas n'est pas retenue, la page défile.
+    const bb3 = await (await p.$(`${MAIN} svg[role=img]`)).boundingBox();
+    await p.mouse.move(bb3.x + bb3.width / 2, bb3.y + bb3.height / 2);
+    await p.evaluate(() => { window.__wheel = []; });
+    const y2 = await p.evaluate(() => window.scrollY);
+    await p.mouse.wheel(0, 300);
+    await p.waitForTimeout(200);
+    const wMin = await p.evaluate(() => window.__wheel), y3 = await p.evaluate(() => window.scrollY);
+    ok((await vb()) === vb0 && wMin.length > 0 && wMin.every((x) => !x) && y3 > y2,
+      `zoom : au zoom minimal, la molette vers le bas fait défiler la page (scrollY ${y2} → ${y3}, carte inchangée)`);
+    // Hors de la carte, la molette fait défiler la page.
+    await p.mouse.move(5, 500);
+    const y4 = await p.evaluate(() => window.scrollY);
+    await p.mouse.wheel(0, -200);
+    await p.waitForTimeout(200);
+    ok((await p.evaluate(() => window.scrollY)) < y4 && (await vb()) === vb0, 'zoom : hors de la carte, la molette fait défiler la page');
 
     } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
     try {
@@ -243,8 +278,24 @@ const MAIN = '[data-lang]:not([hidden]) main';
     ok(horsEurope.includes(`Dont ${outremer.length} hors de la carte`), `zones-retour-europe : l'outre-mer dit hors de la carte (${horsEurope})`);
     await cliquer(p, 'fil', 'Monde');
     attendu(await etatZone(p), 'Monde', srv.bases.length, continents, 'zones-retour-monde');
-    const marquesMonde = await p.evaluate((m) => document.querySelectorAll(`${m} svg[role=img] [tabindex]`).length, MAIN);
-    ok(marquesMonde === srv.bases.length, `zones-retour-monde : toutes les bases sur la carte (${marquesMonde})`);
+    // Toutes les bases ont leur repère ; chacune se voit, seule ou comptée dans une pastille (regroupement).
+    // Au-delà de 1 500 bases placées (CARTE_MAX de bases.js, grand réseau), la page réunit d'abord des bases
+    // en cases (g[data-cellule], data-amas-n : leurs bases) : une base y est alors comptée par sa case, et
+    // une case se voit seule ou comptée dans une pastille, comme un repère. Le faux hub en a 1 502 : chaque
+    // base doit être comptée exactement une fois, par son repère ou par sa case.
+    const marquesMonde = await p.evaluate((m) => {
+      const svg = document.querySelector(`${m} svg[data-zoom]`), mk = [...svg.querySelectorAll('[data-mp]')];
+      const cases = [...svg.querySelectorAll('g[data-cellule]')], nCase = (g) => Number(g.getAttribute('data-amas-n'));
+      const vu = (x) => getComputedStyle(x).visibility !== 'hidden';
+      const seules = mk.filter(vu).length, casesVues = cases.filter(vu).reduce((s, g) => s + nCase(g), 0);
+      const pastilles = [...svg.querySelectorAll('g.amas')].reduce((s, g) => s + Number(g.getAttribute('data-amas-n')), 0);
+      const dansCases = cases.reduce((s, g) => s + nCase(g), 0);
+      return { n: mk.length + dansCases, reperes: mk.length, nbCases: cases.length, dansCases, vues: seules + casesVues + pastilles, seules, casesVues,
+        nbPastilles: svg.querySelectorAll('g.amas').length };
+    }, MAIN);
+    ok(marquesMonde.n === srv.bases.length && marquesMonde.vues === srv.bases.length,
+      `zones-retour-monde : toutes les bases sur la carte (${marquesMonde.reperes} repères + ${marquesMonde.dansCases} bases en ${marquesMonde.nbCases} cases = ${marquesMonde.n} ; ` +
+      `${marquesMonde.seules} seules + ${marquesMonde.casesVues} en cases seules + ${marquesMonde.nbPastilles} pastilles = ${marquesMonde.vues})`);
     if (captures) { await p.waitForTimeout(1200); await p.screenshot({ path: path.join(captures, prefixe + '-bases-monde-page.png'), fullPage: true }); }
 
     // Anglais (langue choisie dans « Affichage », gardée sur l'appareil) : le même texte « hors de la carte ».
@@ -315,7 +366,8 @@ const MAIN = '[data-lang]:not([hidden]) main';
     ok(Object.keys(acPos.pos).length > 0 && dehors === 0, `accueil-cadre : ${Object.keys(acPos.pos).length} groupes sur la carte, ${dehors} hors du cadre`);
     // Étiquettes des groupes (texte de 13) : aucune ne chevauche une autre (avant : quatre régions l'une sur l'autre).
     const chev = await a.evaluate((m) => {
-      const r = [...document.querySelectorAll(`${m} svg[role=img] text[font-size="13"]`)].map((x) => x.getBoundingClientRect());
+      // Étiquettes écrites (une étiquette cachée parce qu'elle chevaucherait n'est pas écrite).
+      const r = [...document.querySelectorAll(`${m} svg[role=img] text[font-size="13"]`)].filter((x) => getComputedStyle(x).visibility !== 'hidden').map((x) => x.getBoundingClientRect());
       let n = 0;
       for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right && r[j].left < r[i].right && r[i].top < r[j].bottom && r[j].top < r[i].bottom) n++;
       return { n, t: r.length };
@@ -361,16 +413,116 @@ const MAIN = '[data-lang]:not([hidden]) main';
     // « Bases une à une », puis une base : un clic ouvre sa fiche.
     const une = await a.evaluateHandle((m) => [...document.querySelectorAll(`${m} section.p nav a`)].find((x) => /une à une|one by one/.test(x.textContent)) || null, MAIN);
     if (une.asElement()) { await clicSur(une.asElement()); await a.waitForTimeout(600); }
-    const b0 = await a.$(`${MAIN} svg[role=img] [data-base]`);
+    // Bases proches réunies en pastilles : un clic sur une pastille zoome dessus, jusqu'à voir une base seule.
+    let b0 = null;
+    for (let i = 0; i < 12 && !b0; i++) {
+      b0 = await a.evaluateHandle((m) => [...document.querySelectorAll(`${m} svg[role=img] [data-base]`)].find((x) => getComputedStyle(x).visibility !== 'hidden') || null, MAIN);
+      b0 = b0.asElement();
+      if (!b0) { const pa = await a.$(`${MAIN} svg[role=img] g.amas`); if (!pa) break; await clicSur(pa); await a.waitForTimeout(150); }
+    }
     if (b0) { await clicSur(b0); await a.waitForTimeout(800); }
     const u = await a.evaluate(() => location.pathname + location.hash);
     ok(!!b0 && /base\.html#/.test(u), `accueil-clic : base de la carte → ${u}`);
     await a.close();
   } catch (e) {
     ok(false, `essai interrompu : ${e.message}`);
+  }
+  // ---------------------------------------------------------------- 9. Cartes sobres (retour du propriétaire, 21/12)
+  // « l'animation est dérangeante, elle se déplace, la carte est trop petite, on ne peut pas isoler une base
+  // pour cliquer » ; « trop chargé » ; fond invisible en sombre sur une région. Faux hub avec trois bases
+  // au même endroit (Budapest).
+  const srv2 = await faux.demarrer(dir, gen, { memePlace: true });
+  try {
+    const ouvrir2 = async (page, sombre) => {
+      const q = await nav.newPage({ viewport: { width: 1440, height: 1000 } });
+      q.on('pageerror', (e) => ok(false, `erreur JavaScript : ${e.message}`));
+      if (sombre) await q.addInitScript(() => localStorage.setItem('rtkc.theme', 'dark'));
+      await q.goto(`${srv2.url}/vigie/${page}`);
+      await q.waitForSelector(`${MAIN} svg[data-zoom]`);
+      await q.waitForTimeout(300);
+      return q;
+    };
+    // Repères vus (seuls ou pastilles) : aucun ne chevauche un autre, aucune animation sur la carte.
+    const vus = (q) => q.evaluate((m) => {
+      const svg = document.querySelector(`${m} svg[data-zoom]`);
+      const els = [...svg.querySelectorAll('.mk[data-amas-x], g.amas')].filter((x) => getComputedStyle(x).visibility !== 'hidden' && !x.closest('[style*="visibility: hidden"]'));
+      const c = els.map((x) => { const r = (x.matches('g.amas') ? x.querySelector('circle') : x.querySelector('circle, rect, path') || x).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, Math.min(r.width, r.height) / 2]; });
+      let chev = 0;
+      for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) if (Math.hypot(c[i][0] - c[j][0], c[i][1] - c[j][1]) < c[i][2] + c[j][2] - 0.5) chev++;
+      return { n: els.length, pastilles: svg.querySelectorAll('g.amas').length, chev, anim: svg.getAnimations({ subtree: true }).length, ping: svg.querySelectorAll('.ping').length,
+        largeur: svg.getBoundingClientRect().width, vb: svg.getAttribute('viewBox') };
+    }, MAIN);
+    const q = await ouvrir2('bases.html', true);
+    let v = await vus(q);
+    ok(v.anim === 0 && v.ping === 0, `sobre : aucune animation sur la carte des bases (${v.anim} animation(s), ${v.ping} anneau(x))`);
+    ok(v.chev === 0, `sobre : France, aucun repère n'en chevauche un autre (${v.chev} chevauchement(s))`);
+    ok(v.pastilles > 0 && v.n < 763, `sobre : France, 763 bases montrées en ${v.n} repères dont ${v.pastilles} pastilles`);
+    // Fond visible en sombre : la mer et les terres de la zone ne sont pas de la couleur de la carte.
+    const fondSombre = await q.evaluate((m) => {
+      const svg = document.querySelector(`${m} svg[data-zoom]`), carte = svg.closest('section.p');
+      const terre = [...svg.querySelectorAll('path[vector-effect]')].map((x) => getComputedStyle(x).fill);
+      return { mer: getComputedStyle(svg.querySelector('rect')).fill, carte: getComputedStyle(carte).backgroundColor, terre: terre[0] || '', dark: !document.querySelector('.app.light') };
+    }, MAIN);
+    ok(fondSombre.dark && fondSombre.mer !== fondSombre.carte && fondSombre.terre && fondSombre.terre !== fondSombre.carte && fondSombre.terre !== fondSombre.mer,
+      `sobre : fond de carte visible en sombre (mer ${fondSombre.mer}, terre ${fondSombre.terre}, carte ${fondSombre.carte})`);
+    // Un clic sur une pastille zoome sur ses bases ; le regroupement suit le zoom.
+    const pa = await q.$(`${MAIN} svg[data-zoom] g.amas`);
+    const avant = v.vb;
+    if (pa) { await pa.scrollIntoViewIfNeeded(); const bx = await pa.boundingBox(); await q.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2); await q.waitForTimeout(200); }
+    v = await vus(q);
+    ok(!!pa && v.vb !== avant && Number(v.vb.split(' ')[2]) < Number(avant.split(' ')[2]), `sobre : clic sur une pastille → zoom (${avant} → ${v.vb})`);
+    ok(v.chev === 0, `sobre : après le zoom, aucun chevauchement (${v.chev})`);
+    // Trois bases au même endroit : le zoom ne les sépare pas, une liste laisse choisir.
+    await cliquer(q, 'fil', 'Europe');
+    await cliquer(q, 'zone', 'Hongrie');
+    await q.waitForTimeout(300);
+    let liste = null;
+    for (let i = 0; i < 15 && !liste; i++) {
+      liste = await q.evaluate((m) => { const l = document.querySelector(`${m} [data-amas-liste]`); return l ? [...l.querySelectorAll('button')].map((x) => x.textContent.trim()) : null; }, MAIN);
+      if (liste) break;
+      const cible = await q.evaluateHandle((m) => {
+        const svg = document.querySelector(`${m} svg[data-zoom]`), b = svg.querySelector('[data-mp="HUN9001"]'), r = svg.getBoundingClientRect(), v = svg.viewBox.baseVal;
+        const x = r.left + (Number(b.getAttribute('data-amas-x')) - v.x) / v.width * r.width, y = r.top + (Number(b.getAttribute('data-amas-y')) - v.y) / v.height * r.height;
+        let best = null, d = Infinity;
+        svg.querySelectorAll('g.amas').forEach((g) => { const c = g.querySelector('circle').getBoundingClientRect(), e = Math.hypot(c.left + c.width / 2 - x, c.top + c.height / 2 - y); if (e < d) { d = e; best = g; } });
+        return best;
+      }, MAIN);
+      if (!cible.asElement()) break;
+      await cible.asElement().scrollIntoViewIfNeeded();
+      const bx = await cible.asElement().boundingBox();
+      await q.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2);
+      await q.waitForTimeout(150);
+    }
+    ok(!!liste && ['HUN9001', 'HUN9002', 'HUN9003'].every((mp) => liste.includes(mp)), `sobre : trois bases au même endroit → liste de choix (${liste ? liste.join(', ') : 'aucune'})`);
+    if (liste) {
+      const bouton = await q.evaluateHandle((m) => [...document.querySelectorAll(`${m} [data-amas-liste] button`)].find((x) => x.textContent.trim() === 'HUN9002'), MAIN);
+      await bouton.asElement().scrollIntoViewIfNeeded();
+      const bx = await bouton.asElement().boundingBox();
+      await q.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2);
+      await q.waitForTimeout(300);
+    }
+    const choisie = await q.evaluate((m) => { const s = [...document.querySelectorAll(`${m} section.p`)].find((x) => /Base choisie/.test((x.querySelector('h2') || {}).textContent || '')); return s ? s.textContent : ''; }, MAIN);
+    ok(/HUN9002/.test(choisie), 'sobre : choix dans la liste → la base est choisie (HUN9002)');
+    await q.close();
+    // Accueil : ronds de taille bornée (30 au plus), aucune animation, aucun chevauchement à l'échelle d'un pays.
+    const a = await ouvrir2('accueil.html');
+    const monde = await a.evaluate((m) => {
+      const svg = document.querySelector(`${m} svg[data-zoom]`);
+      return Math.max(...[...svg.querySelectorAll('g.mk circle')].map((c) => Number(c.getAttribute('r'))));
+    }, MAIN);
+    ok(monde <= 30, `sobre : Accueil, rond le plus grand du monde ${monde} (30 au plus, 1 259 bases en Europe)`);
+    await a.evaluate((m) => { [...document.querySelectorAll(`${m} section.p nav a`)].find((x) => /une à une/.test(x.textContent)).click(); }, MAIN);
+    await a.waitForTimeout(400);
+    v = await vus(a);
+    ok(v.anim === 0 && v.ping === 0, `sobre : Accueil, aucune animation sur la carte (${v.anim}, ${v.ping})`);
+    ok(v.chev === 0 && v.pastilles > 0, `sobre : Accueil, bases une à une sans chevauchement (${v.n} repères, ${v.pastilles} pastilles, ${v.chev} chevauchement(s))`);
+    await a.close();
+  } catch (e) {
+    ok(false, `essai interrompu : ${e.message}`);
   } finally {
     await nav.close();
     await srv.fermer();
+    await srv2.fermer();
   }
   console.log(`${n - echecs}/${n} vérifications passées`);
   process.exit(echecs ? 1 : 0);

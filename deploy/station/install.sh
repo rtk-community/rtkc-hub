@@ -33,6 +33,13 @@
 #                              depuis le réseau local ; retour automatique en 2 min sans
 #                              confirmation ; « sudo rtkc-pare-feu etat » dit ce qui est ouvert)
 #   --force                    reprise même si le récepteur de RTKBase n'envoie pas encore du RTCM 3
+#   --sans-reprise             copie renommée seulement : une Station d'avant le renommage trouvée
+#                              ici n'est PAS reprise (ni arrêtée, ni renommée, ni touchée) ;
+#                              installation neuve à côté, configuration déjà posée par la voie A
+#                              (c_port/station-paquet/voie-a/voie-a.sh installer-neuf, qui l'a
+#                              arrêtée et désactivée avant). Refus, sans rien changer, si
+#                              l'ancienne est encore active ou activée, ou si un nom de la nouvelle
+#                              unité est un alias de l'ancienne
 #   --antennes-igs [oui|non]   liste des antennes de l'IGS : téléchargement du fichier d'antennes
 #                              (igs20.atx) par la Station ; sans cette option, l'installateur le
 #                              demande (défaut : non, aucun contact extérieur) ; avec --yes : non.
@@ -66,6 +73,9 @@ VAR=/var/lib/rtkc-station
 UNIT=/etc/systemd/system/rtkc-station.service
 STATE_DIR=/var/lib/rtkc-station-rtkbase
 STATE="$STATE_DIR/services.before"
+OS_STATUS=/var/lib/rtkc-station-os
+COMPTE=rtkc
+LIBEXEC=/usr/local/libexec/rtkc
 # Le fork multi-récepteurs ajoute les sorties C à F, le service des flux USB (qui tient les ports
 # série) et l'analyse en direct.
 RTKBASE_UNITS="str2str_tcp str2str_ntrip_A str2str_ntrip_B str2str_ntrip_C str2str_ntrip_D str2str_ntrip_E str2str_ntrip_F str2str_local_ntrip_caster str2str_rtcm_svr str2str_rtcm_serial str2str_file rtkbase_receiver_streams rtkbase_analysis rtkbase_raw2nmea rtkbase_gnss_web_proxy rtkbase_archive.timer rtkbase_web"
@@ -75,7 +85,7 @@ warn() { printf '\033[1;33m!!  %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[1;31mxx  %s\033[0m\n' "$*" >&2; exit 1; }
 
 EDITION=""; VERSION=""; BINARY=""; FROM_SOURCE=0; DEVICE=""; DEVICES=(); RTCM_READY=""; LISTEN="0.0.0.0:8080"
-YES=0; FORCE=0; ACTION=install; PURGE=0; ANT_IGS=""; ANT_ADRESSE=""
+YES=0; FORCE=0; ACTION=install; PURGE=0; ANT_IGS=""; ANT_ADRESSE=""; LISTEN_DONNE=0; SANS_REPRISE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --edition) EDITION="${2:?}"; shift ;;
@@ -90,9 +100,10 @@ while [ $# -gt 0 ]; do
       esac
       shift ;;
     --rtcm-ready) RTCM_READY="${2:?}"; shift ;;
-    --listen) LISTEN="${2:?}"; shift ;;
+    --listen) LISTEN="${2:?}"; LISTEN_DONNE=1; shift ;;
     --yes|-y) YES=1 ;;
     --force) FORCE=1 ;;
+    --sans-reprise) SANS_REPRISE=1 ;;
     --antennes-igs)
       case "${2:-}" in
         oui|non) ANT_IGS="$2"; shift ;;
@@ -118,6 +129,310 @@ confirm() {
   read -r r <"$TTY" || return 1
   case "$r" in o|O|oui|OUI|y|Y|yes) return 0 ;; *) return 1 ;; esac
 }
+
+# --- 0. Reprise d'une Station d'avant le renommage ---------------------------------------------
+# Copie publiée (rtkc-station, tools/marque) lancée sur une Station d'avant le renommage : son
+# service, son compte et ses dossiers portent encore l'ancien préfixe. Sans reprise, la copie
+# installait une Station neuve à côté (assistant, configuration vide) et laissait l'ancienne en
+# service : deux programmes sur le même récepteur et le même port, l'ancienne activée au démarrage.
+# RTKC_ANCIEN_PREFIXE est un nom protégé de la marque (tools/marque/proteges.tsv), gardé tel quel
+# dans la copie ; les anciens noms se construisent avec lui, jamais écrits en entier (la marque les
+# rendrait égaux aux nouveaux). Dans le dépôt, anciens et nouveaux noms sont les mêmes : rien à
+# reprendre (ancienne_station_presente est toujours faux).
+# Reprise : unités sauvegardées (fichiers et liens), arrêtées et désactivées ; dossiers renommés
+# (ni copie ni effacement) ; compte et groupe renommés (même numéro : chaque fichier garde son
+# propriétaire) ; chemins des anciens dossiers réécrits dans les .toml de la configuration
+# (originaux sauvegardés). Tant que la nouvelle Station ne répond pas, toute sortie du script remet
+# l'ancienne en service, telle qu'elle était. Sauvegarde : $VAR-reprise/<date>.
+RTKC_ANCIEN_PREFIXE=millipede
+A_ETC="/etc/$RTKC_ANCIEN_PREFIXE-station"
+A_VAR="/var/lib/$RTKC_ANCIEN_PREFIXE-station"
+A_STATE_DIR="/var/lib/$RTKC_ANCIEN_PREFIXE-station-rtkbase"
+A_OS_STATUS="/var/lib/$RTKC_ANCIEN_PREFIXE-station-os"
+A_LIBEXEC="/usr/local/libexec/$RTKC_ANCIEN_PREFIXE"
+A_COMPTE="$RTKC_ANCIEN_PREFIXE"
+SYSTEMD_DIR=/etc/systemd/system
+A_UNIT="$SYSTEMD_DIR/$RTKC_ANCIEN_PREFIXE-station.service"
+REPRISE=0       # 1 : reprise commencée, nouvelle Station pas encore confirmée
+SAUV=""
+R_DEPLACES=()   # « ancien:nouveau » de chaque dossier renommé
+R_ACTIVES=()    # unités actives avant la reprise
+R_COMPTE=0      # 1 : compte renommé ; 2 : compte et groupe renommés
+
+ancienne_station_presente() {
+  [ "$A_ETC" != "$ETC" ] || return 1
+  if [ -f "$A_UNIT" ] && [ ! -L "$A_UNIT" ]; then return 0; fi
+  [ -d "$A_ETC" ] || [ -d "$A_VAR" ]
+}
+
+# Montages dans un dossier ou au-dessous : en cours, dans /etc/fstab, ou dans une unité .mount.
+ancienne_station_montages() {
+  local p=$1 f
+  awk -v p="$p" '$2 == p || index($2, p "/") == 1 { print $2 }' /proc/self/mounts 2>/dev/null || true
+  if [ -f /etc/fstab ]; then
+    awk -v p="$p" '!/^[[:space:]]*#/ && ($2 == p || index($2, p "/") == 1) { print "fstab " $2 }' /etc/fstab || true
+  fi
+  for f in "$SYSTEMD_DIR"/*.mount; do
+    if [ -f "$f" ] && grep -qE "^Where=$p(/|\$)" "$f"; then echo "$(basename -- "$f")"; fi
+  done
+}
+
+ancienne_station_paires() {
+  printf '%s\n' "$A_ETC:$ETC" "$A_VAR:$VAR" "$A_STATE_DIR:$STATE_DIR" "$A_OS_STATUS:$OS_STATUS"
+}
+
+# Avant tout changement : la reprise est possible, l'édition et l'adresse de l'interface de
+# l'ancienne Station sont gardées. Un refus ici ne change rien.
+ancienne_station_controler() {
+  local a n f
+  ancienne_station_presente || return 0
+  if [ "${SANS_REPRISE:-0}" = 1 ]; then
+    # Voie A : l'ancienne Station reste telle quelle (retour par son retour-arriere.sh) ; elle
+    # doit déjà être arrêtée et désactivée (deux programmes sur les mêmes récepteurs sinon), et
+    # aucune nouvelle unité ne doit être un alias d'une ancienne (elle serait écrite au travers).
+    if systemctl is-active --quiet "$(basename -- "$A_UNIT")" 2>/dev/null \
+       || systemctl is-enabled --quiet "$(basename -- "$A_UNIT")" 2>/dev/null; then
+      die "--sans-reprise : l'ancienne Station ($(basename -- "$A_UNIT")) est encore active ou activée ; rien n'a changé"
+    fi
+    for f in "$SYSTEMD_DIR"/rtkc-station*; do
+      if [ -L "$f" ] && case "$(readlink -- "$f")" in *"$RTKC_ANCIEN_PREFIXE-station"*) true ;; *) false ;; esac; then
+        die "--sans-reprise : $f est un alias de l'ancienne Station ; rien n'a changé (à régler à la main)"
+      fi
+    done
+    say "--sans-reprise : Station d'avant le renommage laissée telle quelle ($A_ETC, $A_VAR, compte $A_COMPTE) ; installation neuve à côté"
+    return 0
+  fi
+  say "Station d'avant le renommage trouvée ($A_ETC, $A_VAR, $(basename -- "$A_UNIT")) : elle sera reprise"
+  while IFS= read -r a; do
+    n=${a#*:}; a=${a%%:*}
+    if [ ! -e "$a" ] && [ ! -L "$a" ]; then continue; fi
+    if [ -L "$a" ] || [ ! -d "$a" ]; then die "reprise impossible : $a n'est pas un dossier ordinaire ; rien n'a changé"; fi
+    # Renommage sur place seulement : pas de disque monté dans l'ancien dossier ni prévu au
+    # démarrage (fstab, unité .mount : au démarrage suivant, le montage viserait un dossier qui
+    # n'existe plus), et même disque que le nouveau (sinon mv copierait tout).
+    if [ -n "$(ancienne_station_montages "$a")" ]; then
+      die "reprise impossible : un disque est monté (ou prévu au démarrage) dans $a : $(ancienne_station_montages "$a" | tr '\n' ' '); rien n'a changé (à régler à la main)"
+    fi
+    if [ "$(stat -c %d -- "$a")" != "$(stat -c %d -- "$(dirname -- "$n")")" ]; then
+      die "reprise impossible : $a et $(dirname -- "$n") ne sont pas sur le même disque ; rien n'a changé"
+    fi
+    if [ -e "$n" ] || [ -L "$n" ]; then
+      if [ -L "$n" ] || [ ! -d "$n" ] || [ -n "$(ls -A -- "$n")" ]; then
+        die "reprise impossible : $a et $n existent tous les deux ; rien n'a changé (à régler à la main)"
+      fi
+    fi
+  done < <(ancienne_station_paires)
+  getent passwd "$A_COMPTE" >/dev/null || die "reprise impossible : compte $A_COMPTE absent ; rien n'a changé"
+  if getent passwd "$COMPTE" >/dev/null || getent group "$COMPTE" >/dev/null; then
+    die "reprise impossible : le compte $A_COMPTE et le compte ou groupe $COMPTE existent tous les deux ; rien n'a changé"
+  fi
+  if [ -z "$EDITION" ] && [ -f "$A_UNIT" ]; then
+    if grep -q -- "$RTKC_ANCIEN_PREFIXE-station-master" "$A_UNIT"; then EDITION=master; else EDITION=station; fi
+    say "édition de l'ancienne Station gardée : $EDITION"
+  fi
+  if [ "$LISTEN_DONNE" = 0 ] && [ -f "$A_UNIT.d/listen.conf" ]; then
+    a="$(sed -n 's/^Environment=STATION_LISTEN=//p' "$A_UNIT.d/listen.conf" | head -n 1)"
+    if [ -n "$a" ]; then LISTEN="$a"; say "adresse de l'interface de l'ancienne Station gardée : $LISTEN"; fi
+  fi
+  confirm "Reprendre l'ancienne Station (arrêtée, puis configuration, données et compte renommés ; remise en service automatique en cas d'échec) ?" \
+    || die "reprise refusée : rien n'a changé"
+}
+
+# Après le programme téléchargé et vérifié : l'ancienne Station est arrêtée et reprise.
+ancienne_station_reprendre() {
+  local a n f u
+  ancienne_station_presente || return 0
+  [ "${SANS_REPRISE:-0}" = 0 ] || return 0
+  SAUV="$VAR-reprise/$(date +%Y%m%d-%H%M%S)"
+  install -d -m 0700 -o root -g root "$VAR-reprise" "$SAUV" "$SAUV/systemd" "$SAUV/config"
+  REPRISE=1
+  trap 'ancienne_station_sortie' EXIT
+  say "Reprise de l'ancienne Station (sauvegarde : $SAUV)"
+  # Unités de l'ancienne Station et du même rôle : copie exacte (fichiers, alias, dossiers .d),
+  # liens d'activation et unités actives relevés.
+  for f in "$SYSTEMD_DIR/$RTKC_ANCIEN_PREFIXE-station"* "$SYSTEMD_DIR"/rtkc-station*; do
+    if [ ! -e "$f" ] && [ ! -L "$f" ]; then continue; fi
+    cp -a -- "$f" "$SAUV/systemd/"
+    u=$(basename -- "$f")
+    if [ -L "$f" ] || [ -d "$f" ]; then continue; fi
+    if systemctl is-active --quiet "$u" 2>/dev/null; then R_ACTIVES+=("$u"); fi
+  done
+  : > "$SAUV/systemd-liens"
+  for f in "$SYSTEMD_DIR"/*.wants/"$RTKC_ANCIEN_PREFIXE-station"* "$SYSTEMD_DIR"/*.wants/rtkc-station*; do
+    if [ -L "$f" ]; then printf '%s %s\n' "${f#"$SYSTEMD_DIR"/}" "$(readlink -- "$f")" >> "$SAUV/systemd-liens"; fi
+  done
+  if [ -L /usr/local/bin/rtkc-station ]; then cp -a -- /usr/local/bin/rtkc-station "$SAUV/lien-rtkc-station"; fi
+  for f in "$SYSTEMD_DIR/$RTKC_ANCIEN_PREFIXE-station"* "$SYSTEMD_DIR"/rtkc-station*; do
+    case "$f" in *.service|*.path) ;; *) continue ;; esac
+    if [ -f "$f" ] && [ ! -L "$f" ]; then systemctl disable --now "$(basename -- "$f")" >/dev/null 2>&1 || true; fi
+  done
+  if systemctl is-active --quiet "$(basename -- "$A_UNIT")" 2>/dev/null; then
+    die "l'ancienne Station ne s'arrête pas"
+  fi
+  # Alias et liens d'activation restants (l'alias du nouveau nom vers l'ancienne unité ferait
+  # écrire la nouvelle unité dans l'ancien fichier).
+  for f in "$SYSTEMD_DIR/$RTKC_ANCIEN_PREFIXE-station"* "$SYSTEMD_DIR"/rtkc-station* \
+           "$SYSTEMD_DIR"/*.wants/"$RTKC_ANCIEN_PREFIXE-station"* "$SYSTEMD_DIR"/*.wants/rtkc-station*; do
+    if [ -L "$f" ]; then rm -f -- "$f"; fi
+  done
+  systemctl daemon-reload
+  while IFS= read -r a; do
+    n=${a#*:}; a=${a%%:*}
+    [ -d "$a" ] || continue
+    if [ -d "$n" ]; then rmdir -- "$n"; fi
+    mv -T -- "$a" "$n"
+    R_DEPLACES+=("$a:$n")
+    echo "  $a → $n"
+  done < <(ancienne_station_paires)
+  usermod -l "$COMPTE" "$A_COMPTE"
+  R_COMPTE=1
+  if getent group "$A_COMPTE" >/dev/null; then groupmod -n "$COMPTE" "$A_COMPTE"; R_COMPTE=2; fi
+  usermod -d "$VAR" "$COMPTE"
+  echo "  compte $A_COMPTE → $COMPTE"
+  # Chemins des anciens dossiers dans la configuration (enregistrements, copies…) : réécrits par
+  # le compte du service, jamais par root dans un dossier qu'il ne tient pas.
+  local expr=()
+  for a in "${R_DEPLACES[@]}"; do expr+=(-e "s#${a%%:*}([/\"'[:space:]]|\$)#${a#*:}\\1#g"); done
+  if [ -d "$ETC" ] && [ "${#expr[@]}" -gt 0 ]; then
+    for f in "$ETC"/*.toml; do
+      if [ -L "$f" ] || [ ! -f "$f" ]; then continue; fi
+      runuser -u "$COMPTE" -- cat -- "$f" > "$SAUV/config/.lu"
+      sed -E "${expr[@]}" "$SAUV/config/.lu" > "$SAUV/config/.nouveau"
+      if cmp -s "$SAUV/config/.lu" "$SAUV/config/.nouveau"; then continue; fi
+      mv -f -- "$SAUV/config/.lu" "$SAUV/config/$(basename -- "$f")"
+      ancienne_station_ecrire "$f" < "$SAUV/config/.nouveau"
+      echo "  chemins réécrits : $f (original : $SAUV/config/$(basename -- "$f"))"
+    done
+    rm -f -- "$SAUV/config/.lu" "$SAUV/config/.nouveau"
+  fi
+}
+
+# Remplace un fichier de la configuration par l'entrée standard, sous le compte du service, avec
+# les mêmes droits.
+ancienne_station_ecrire() {
+  runuser -u "$COMPTE" -- sh -eu -c '
+    t="$1.reprise.$$"
+    m=$(stat -c %a -- "$1")
+    umask 077
+    cat > "$t"
+    chmod "$m" -- "$t"
+    mv -f -- "$t" "$1"
+  ' sh "$1"
+}
+
+ancienne_station_sortie() {
+  local rc=$?
+  set +e
+  if [ "$REPRISE" = 1 ]; then ancienne_station_remettre; fi
+  [ -z "${TMP:-}" ] || rm -rf -- "$TMP"
+  exit "$rc"
+}
+
+# Échec ou sortie avant que la nouvelle Station réponde : l'ancienne est remise telle qu'elle était.
+ancienne_station_remettre() {
+  local i a n f l c u
+  REPRISE=0
+  warn "reprise interrompue : remise en service de l'ancienne Station (sauvegarde gardée : $SAUV)"
+  for u in "$(basename -- "$UNIT")" rtkc-station-power.path rtkc-station-os.path rtkc-station-power.service rtkc-station-os.service; do
+    systemctl disable --now "$u" >/dev/null 2>&1
+  done
+  for f in "$SAUV/config"/*.toml; do
+    [ -f "$f" ] || continue
+    ancienne_station_ecrire "$ETC/$(basename -- "$f")" < "$f" || warn "configuration non remise : $f"
+  done
+  if [ "$R_COMPTE" != 0 ]; then
+    usermod -d "$A_VAR" "$COMPTE"
+    if [ "$R_COMPTE" = 2 ]; then groupmod -n "$A_COMPTE" "$COMPTE" || warn "groupe $COMPTE non renommé"; fi
+    usermod -l "$A_COMPTE" "$COMPTE" || warn "compte $COMPTE non renommé en $A_COMPTE"
+  fi
+  for ((i = ${#R_DEPLACES[@]} - 1; i >= 0; i--)); do
+    a=${R_DEPLACES[i]}; n=${a#*:}; a=${a%%:*}
+    if [ -d "$n" ] && [ ! -e "$a" ]; then mv -T -- "$n" "$a" || warn "dossier non remis : $n → $a"; fi
+  done
+  for f in "$SYSTEMD_DIR/$RTKC_ANCIEN_PREFIXE-station"* "$SYSTEMD_DIR"/rtkc-station* \
+           "$SYSTEMD_DIR"/*.wants/"$RTKC_ANCIEN_PREFIXE-station"* "$SYSTEMD_DIR"/*.wants/rtkc-station*; do
+    if [ -e "$f" ] || [ -L "$f" ]; then rm -rf -- "$f"; fi
+  done
+  for f in "$SAUV/systemd"/* "$SAUV/systemd"/.[!.]*; do
+    if [ -e "$f" ] || [ -L "$f" ]; then cp -a -- "$f" "$SYSTEMD_DIR/"; fi
+  done
+  while read -r l c; do
+    [ -n "$l" ] || continue
+    mkdir -p -- "$SYSTEMD_DIR/$(dirname -- "$l")"
+    ln -sfn -- "$c" "$SYSTEMD_DIR/$l"
+  done < "$SAUV/systemd-liens"
+  if [ -L "$SAUV/lien-rtkc-station" ]; then
+    rm -f /usr/local/bin/rtkc-station
+    cp -a -- "$SAUV/lien-rtkc-station" /usr/local/bin/rtkc-station
+  fi
+  systemctl daemon-reload
+  for u in "${R_ACTIVES[@]}"; do
+    systemctl start "$u" || warn "$u : remise en route impossible"
+  done
+  if systemctl is-active --quiet "$(basename -- "$A_UNIT")"; then
+    warn "ancienne Station remise en service ($(basename -- "$A_UNIT"))"
+  else
+    warn "ancienne Station PAS en service : sudo systemctl start $(basename -- "$A_UNIT") ; sauvegarde : $SAUV"
+  fi
+}
+
+# Port de l'interface : [api] listen de station.toml, sinon l'adresse donnée au service.
+ancienne_station_port() {
+  local l=""
+  if [ -f "$ETC/station.toml" ]; then
+    l="$(runuser -u "$COMPTE" -- awk '/^\[/ { a = ($0 == "[api]") }
+      a && /^[[:space:]]*listen[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*"/, ""); sub(/".*$/, ""); print; exit }' \
+      "$ETC/station.toml" 2>/dev/null || true)"
+  fi
+  l="${l:-$LISTEN}"
+  l="${l##*:}"
+  printf '%s\n' "${l:-8080}"
+}
+
+# Nouvelle Station démarrée : elle doit répondre (150 s au plus, attente de l'heure comprise),
+# sinon l'ancienne est remise. Puis les anciens fichiers (unités, programmes, scripts) passent
+# dans la sauvegarde.
+ancienne_station_terminer() {
+  local ok=0 port f
+  [ "$REPRISE" = 1 ] || return 0
+  port="$(ancienne_station_port)"
+  say "Contrôle : la Station reprise doit répondre sur le port $port"
+  for _ in $(seq 1 75); do
+    sleep 2
+    systemctl is-active --quiet "$(basename -- "$UNIT")" || continue
+    # Sans curl (programme donné par --binary) : service actif depuis 20 s.
+    if ! command -v curl >/dev/null; then
+      sleep 20
+      if systemctl is-active --quiet "$(basename -- "$UNIT")"; then ok=1; fi
+      break
+    fi
+    if curl -fsS -m 3 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then ok=1; break; fi
+  done
+  if [ "$ok" != 1 ]; then
+    journalctl -u "$(basename -- "$UNIT")" -n 20 --no-pager || true
+    die "la Station reprise ne répond pas sur le port $port"
+  fi
+  REPRISE=0
+  trap '[ -z "${TMP:-}" ] || rm -rf -- "$TMP"' EXIT
+  for f in "$SYSTEMD_DIR/$RTKC_ANCIEN_PREFIXE-station"*; do
+    if [ -e "$f" ] || [ -L "$f" ]; then rm -rf -- "$f"; fi
+  done
+  install -d -m 0700 "$SAUV/bin" "$SAUV/libexec"
+  for f in "/usr/local/bin/$RTKC_ANCIEN_PREFIXE-station"*; do
+    if [ -e "$f" ] || [ -L "$f" ]; then mv -f -- "$f" "$SAUV/bin/"; fi
+  done
+  if [ "$A_LIBEXEC" != "$LIBEXEC" ] && [ -d "$A_LIBEXEC" ]; then
+    for f in "$A_LIBEXEC"/station-*; do
+      if [ -e "$f" ] || [ -L "$f" ]; then mv -f -- "$f" "$SAUV/libexec/"; fi
+    done
+    rmdir -- "$A_LIBEXEC" 2>/dev/null || true
+  fi
+  systemctl daemon-reload
+  say "Ancienne Station reprise : elle répond sous son nouveau nom ($(basename -- "$UNIT"))"
+  echo "  anciens fichiers (unités, programmes, configuration d'origine) : $SAUV"
+  echo "  journal d'avant la reprise : journalctl -u $(basename -- "$A_UNIT")"
+}
+# --- fin de la reprise -------------------------------------------------------------------------
 
 # Liste des antennes de l'IGS : adresse par défaut et contrôle de --antennes-adresse (voir antennes_igs).
 ANT_DEFAUT=https://files.igs.org/pub/station/general/igs20.atx
@@ -176,6 +491,13 @@ MENU
 }
 
 [ "$(id -u)" -eq 0 ] || die "à lancer avec sudo"
+case "$ACTION" in
+  install|replace) ancienne_station_controler ;;
+  *)
+    if ancienne_station_presente; then
+      die "Station d'avant le renommage ($A_ETC) : --rollback et --uninstall se font après sa reprise (sudo bash $0), ou avec l'install.sh de son ancienne version"
+    fi ;;
+esac
 case "$ACTION" in
   install|replace) choose_edition ;;
   *) EDITION="${EDITION:-station}" ;;
@@ -324,6 +646,7 @@ else
 fi
 "$TMP/$BIN" --version >/dev/null || die "le binaire ne démarre pas sur cette machine"
 say "$("$TMP/$BIN" --version)"
+ancienne_station_reprendre
 
 # --- 3. Compte, dossiers, binaire ---------------------------------------------------------------
 if ! id rtkc >/dev/null 2>&1; then
@@ -473,6 +796,8 @@ elif [ ! -x "$LAUNCHER" ]; then
     && chmod 0755 "$LAUNCHER" || warn "lanceur des mises à jour non installé (hors ligne) : le service lance le binaire directement"
 fi
 if [ -x "$LAUNCHER" ]; then EXEC="$LAUNCHER /usr/local/bin/$BIN"; else EXEC="/usr/local/bin/$BIN"; fi
+# Jamais d'écriture à travers un lien (alias laissé par une ancienne unité).
+if [ -L "$UNIT" ]; then rm -f -- "$UNIT"; fi
 if [ -f "$HERE/rtkc-station.service" ]; then
   sed -e "s/@BIN@/$BIN/" -e "s#^ExecStart=.*#ExecStart=$EXEC#" "$HERE/rtkc-station.service" > "$UNIT"
   chmod 0644 "$UNIT"
@@ -583,21 +908,24 @@ esac
 EOF2
 chmod 0755 /usr/local/libexec/rtkc/station-power.sh
 # Unités sous leur nom rtkc (renommage rtkc, docs/renommage-rtkc.md), avec Alias= de l'ancien nom
-# rtkc-station-* : une unité d'avant (fichier ordinaire) est d'abord désactivée et retirée,
-# sinon l'alias ne pourrait pas être posé. L'activation pose le lien de l'ancien nom, que la
-# Station reconnaît aussi.
+# (même rôle, préfixe RTKC_ANCIEN_PREFIXE) : une unité d'avant (fichier ordinaire) est d'abord
+# désactivée et retirée, sinon l'alias ne pourrait pas être posé. L'activation pose le lien de
+# l'ancien nom, que la Station reconnaît aussi. Copie publiée : l'ancien nom reste l'ancien (préfixe
+# protégé) ; la ligne Alias=, que la marque rend égale au nouveau nom, est retirée.
 poser_unite() {
-  local nouveau=$1 ancien=$2
-  if [ "$ancien" != "$nouveau" ] && [ -f "/etc/systemd/system/$ancien" ] && [ ! -L "/etc/systemd/system/$ancien" ]; then
+  local nouveau=$1 ancien="$RTKC_ANCIEN_PREFIXE-${1#rtkc-}"
+  # --sans-reprise (voie A) : l'unité de l'ancienne Station reste telle quelle (désactivée par la
+  # voie A, réactivée par son retour-arriere.sh) ; seule la nouvelle est posée.
+  if [ "$ancien" != "$nouveau" ] && [ "${SANS_REPRISE:-0}" = 0 ] \
+     && [ -f "/etc/systemd/system/$ancien" ] && [ ! -L "/etc/systemd/system/$ancien" ]; then
     systemctl disable --now "$ancien" >/dev/null 2>&1 || true
     rm -f "/etc/systemd/system/$ancien"
   fi
-  cat > "/etc/systemd/system/$nouveau"
+  if [ -L "/etc/systemd/system/$nouveau" ]; then rm -f "/etc/systemd/system/$nouveau"; fi
+  awk -v soi="Alias=$nouveau" '$0 != soi' > "/etc/systemd/system/$nouveau"
   chmod 0644 "/etc/systemd/system/$nouveau"
-  # Paquet renommé : ancien et nouveau noms confondus, pas d'alias de soi-même.
-  [ "$ancien" != "$nouveau" ] || sed -i "/^Alias=$nouveau\$/d" "/etc/systemd/system/$nouveau"
 }
-poser_unite rtkc-station-power.path rtkc-station-power.path <<EOF2
+poser_unite rtkc-station-power.path <<EOF2
 [Unit]
 Description=RTKC Station : demandes de redémarrage ou d'extinction de la machine
 [Path]
@@ -606,7 +934,7 @@ PathExists=$POWER_DIR/request
 WantedBy=multi-user.target
 Alias=rtkc-station-power.path
 EOF2
-poser_unite rtkc-station-power.service rtkc-station-power.service <<EOF2
+poser_unite rtkc-station-power.service <<EOF2
 [Unit]
 Description=RTKC Station : redémarrage ou extinction demandé depuis la page
 [Service]
@@ -624,7 +952,6 @@ EOF2
 # station : un lien posé par le compte rtkc ne peut pas détourner une écriture de root
 # (revue du 7/11, C1).
 OS_DIR="$VAR/os"
-OS_STATUS=/var/lib/rtkc-station-os
 request_dir "$OS_DIR"
 runuser -u rtkc -- rm -f -- "$OS_DIR/state" "$OS_DIR/state.tmp" "$OS_DIR/progress" "$OS_DIR/log"
 [ -L "$OS_STATUS" ] && rm -f "$OS_STATUS"
@@ -669,7 +996,7 @@ state "done $a $(date +%s) reboot=$rb"
 logger -t rtkc-station "système : $a terminé (redémarrage nécessaire : $rb)"
 EOF2
 chmod 0755 /usr/local/libexec/rtkc/station-os.sh
-poser_unite rtkc-station-os.path rtkc-station-os.path <<EOF2
+poser_unite rtkc-station-os.path <<EOF2
 [Unit]
 Description=RTKC Station : demandes de mise à jour du système d'exploitation
 [Path]
@@ -678,7 +1005,7 @@ PathExists=$OS_DIR/request
 WantedBy=multi-user.target
 Alias=rtkc-station-os.path
 EOF2
-poser_unite rtkc-station-os.service rtkc-station-os.service <<EOF2
+poser_unite rtkc-station-os.service <<EOF2
 [Unit]
 Description=RTKC Station : mise à jour du système demandée depuis la page
 After=network-online.target
@@ -700,6 +1027,7 @@ systemctl enable --now rtkc-station-power.path 2>/dev/null || warn "redémarrage
 systemctl enable --now rtkc-station-os.path 2>/dev/null || warn "mise à jour du système depuis la page indisponible (rtkc-station-os.path)"
 systemctl enable --now rtkc-station
 systemctl restart rtkc-station
+ancienne_station_terminer
 
 # --- 5 bis. Pare-feu de la machine (nftables, deploy/pare-feu) ----------------------------------
 # Généré depuis station.toml (interface, sorties locales, SNMP) et régénéré quand il change.

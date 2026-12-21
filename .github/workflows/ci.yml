@@ -116,6 +116,9 @@ jobs:
       # Ports d'écoute réglés depuis le hub : fusion du bloc balisé par l'entrypoint, data/caster-conf
       # préparé par install.sh et update.sh, même fichier côté hub et côté caster (docker compose config).
       - run: deploy/caster/test-conf-hub.sh
+      # update.sh qui se met à jour lui-même : la suite est faite par la nouvelle version (dépôt jetable,
+      # docker et root remplacés par des doublures).
+      - run: deploy/test-update-relance.sh
       # Essais unitaires et service réel du caster, dans la copie (dossier build/ ignoré par Git).
       - run: make -C caster -j"$(nproc)" test
 

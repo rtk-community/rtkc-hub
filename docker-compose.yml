@@ -80,7 +80,8 @@ x-hub-env: &hub-env
   WG_DIR: /var/lib/hub/wireguard
   WG_ENDPOINT: ${WG_ENDPOINT:-}
   WG_SUBNET: ${WG_SUBNET:-10.88.0}
-  # VBS (station virtuelle, service vbsd ; COMPOSE_PROFILES=vbs et VBS_ENABLE=1 dans .env)
+  # VBS (station virtuelle, service vbsd) : allumé et éteint dans Vigie (Réseau › VBS) ; VBS_ENABLE
+  # n'est que la valeur de départ tant que rien n'y a été réglé.
   VBS_ENABLE: ${VBS_ENABLE:-0}
   VBS_MOUNTPOINT: ${VBS_MOUNTPOINT:-VBS}
   VBS_CONFIG_DIR: /etc/vbs
@@ -438,7 +439,10 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # VBS : station virtuelle (millipede-vbs-service + MRTKLIB). Activé par COMPOSE_PROFILES=vbs.
+  # VBS : station virtuelle (millipede-vbs-service + MRTKLIB). Toujours lancé, mais au repos tant
+  # que le VBS est éteint : le back-office écrit /etc/vbs/actif.conf (« actif=0 » ou « actif=1 »)
+  # quand on l'allume ou l'éteint dans Vigie (Réseau › VBS), et l'entrypoint démarre ou arrête vbsd
+  # (deploy/vbsd/entrypoint.sh). L'ancien profil « vbs » (COMPOSE_PROFILES=vbs) n'a plus d'effet.
   # Pas de port publié : seul le caster s'y connecte (réseau Docker interne).
   vbsd:
     security_opt: ["no-new-privileges:true"]
@@ -446,6 +450,7 @@ services:
       context: .
       dockerfile: deploy/docker/vbsd.Dockerfile
     image: rtkc-hub/vbsd:local
+    # Copie publiée : vbsd n'est pas fourni ici ; profil « vbs » pour qu'il ne soit ni construit ni lancé.
     profiles: [vbs]
     environment:
       VBS_CASTER: caster:2101

@@ -26,6 +26,7 @@
 #include "station.h"
 #include "tls.h"
 #include "text.h"
+#include "vbs.h"
 
 #include "mh_common.h"
 
@@ -130,7 +131,7 @@ static json_t *merge(json_t *env, json_t *m)
 /* ------------------------------------------------------------------ document 1 */
 
 /* rover::meta_entry */
-static json_t *rover_meta(const mh_config *cfg)
+static json_t *rover_meta(mh_db *db, const mh_config *cfg)
 {
 	json_t *f = json_pack("[s, s, s, s, s, s]", "bases", "advice", "websocket", "devices", "session", "events");
 	if (f && cfg->archive_days > 0 && json_array_append_new(f, json_string("rinex")) != 0) {
@@ -139,7 +140,7 @@ static json_t *rover_meta(const mh_config *cfg)
 	}
 	return json_pack("{s:[s, s], s:o, s:{s:i, s:s, s:o}, s:{s:s, s:s, s:s}, s:{s:f, s:f}}", "levels", "public",
 			 "device", "features", f, "ntrip", "port", 2101, "near_mountpoint", "NEAR", "vbs_mountpoint",
-			 cfg->vbs_enabled ? json_string(cfg->vbs_mountpoint) : json_null(), "websocket", "path",
+			 mh_vbs_actif(db, cfg) ? json_string(cfg->vbs_mountpoint) : json_null(), "websocket", "path",
 			 "/api/v1/rover/ntrip/{mountpoint}", "ticket", "/api/v1/rover/ws-ticket", "subprotocol",
 			 "ntrip.v2.rtkc", "quotas", "per_address_per_min", 60.0, "per_device_per_min", 30.0);
 }
@@ -163,7 +164,7 @@ void mh_h_station_meta(mh_ctx *c)
 		"operations:read", "receiver:update", "station_routes", "status", "generations", "position-check",
 		"position-check/history", "stream-advice", "events", "metadata", "telemetry", "reference-change", "update",
 		"receiver-update", "idempotency_retention_s", 86400, "station_quota_per_min", c->app->cfg.station_quota_per_min,
-		"rover", rover_meta(&c->app->cfg), "update_signing_key", key ? json_string(key) : json_null(),
+		"rover", rover_meta(db, &c->app->cfg), "update_signing_key", key ? json_string(key) : json_null(),
 		"update_key_rotations", mh_updates_key_rotations(db), "station_features", "ssr_mode");
 	free(key);
 	reply(c, v);

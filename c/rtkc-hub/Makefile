@@ -177,10 +177,86 @@ valgrind: rovers-carte-valgrind
 essai-rovers-carte: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_rovers_carte.py --c $(B)/mh-backoffice-san
 check: essai-rovers-carte
+# Carte de densité sur gga_cases (migration 0181, docs/hub-c/densite-rapide.md) : même texte JSON que
+# l'ancien calcul sur les points et que le Rust, après migration d'une base remplie, purges,
+# effacements, modifications, écritures concurrentes et vidage ; base générée (tools/base_densite.sql).
+.PHONY: essai-densite
+essai-densite: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_densite.py --c $(B)/mh-backoffice-san
+check: essai-densite
 # Durée du journal de vbsd (propre au hub C ; journal.conf lu par le conteneur de vbsd). Bloc à
 # part, pour ne pas toucher aux listes communes ; le reste est en fin de fichier.
 VBSJ_SRC = src/vbs_journal.c
 HUB_SRC += src/vbs_journal.c src/routes_vbs_journal.c
+# Interrupteur du VBS (propre au hub C ; réglage en base, VBS_ENABLE comme valeur de départ).
+HUB_SRC += src/routes_vbs_actif.c
+# Mode démonstration (bases et rovers fictifs dans Vigie, allumé par défaut) : src/demo.h.
+DEMO_SRC = src/demo.c ../../c_port/src/gc_geo.c
+HUB_SRC += src/demo.c src/routes_demo.c src/routes_grand_reseau.c
+# Essai unitaire de la partie pure (tests/test_demo.c), sous ASan/UBSan et sous valgrind.
+.PHONY: demo-unitaire
+$(B)/test-demo-san: tests/test_demo.c $(DEMO_SRC) src/demo.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_demo.c $(DEMO_SRC) -ljansson -lm -o $@
+$(B)/test-demo-vg: tests/test_demo.c $(DEMO_SRC) src/demo.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g tests/test_demo.c $(DEMO_SRC) -ljansson -lm -o $@
+demo-unitaire: $(B)/test-demo-san $(B)/test-demo-vg
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-demo-san
+	@if command -v valgrind >/dev/null; then valgrind -q --leak-check=full --error-exitcode=1 $(B)/test-demo-vg; \
+	  else echo "demo-unitaire : valgrind absent, essai valgrind sauté"; fi
+check: demo-unitaire
+# Banc de charge du mode démonstration (docs/hub-c/banc-demo-charge.md) : une mesure, pas un essai
+# (hors de check). Hub optimisé, base jetable, 127.0.0.1 ; résultats dans BANC_SORTIE.
+TAILLES ?= 12,20 10000,100000
+BANC_SORTIE ?= $(B)/banc-demo-charge
+BANC_DSF ?= 1
+.PHONY: banc-demo-charge
+banc-demo-charge: $(B)/mh-backoffice
+	tools/base_jetable.sh $(PYTHON) -I tools/banc_demo_charge.py --c $(B)/mh-backoffice --tailles "$(TAILLES)" \
+	  --sortie $(BANC_SORTIE) --dsf $(BANC_DSF) $(if $(BANC_CAPTURES),--captures $(BANC_CAPTURES))
+# Banc du rendu partiel de Vigie (docs/hub-c/rendu-partiel.md) : une mesure, pas un essai (hors de check).
+BANC_RENDU_SORTIE ?= $(B)/banc-rendu-partiel
+BANC_DUREE ?= 180
+.PHONY: banc-rendu-partiel
+banc-rendu-partiel: $(B)/mh-backoffice
+	tools/base_jetable.sh $(PYTHON) -I tools/banc_rendu_partiel.py --c $(B)/mh-backoffice --tailles "$(or $(TAILLES_RENDU),12,20 2500,20000)" \
+	  --sortie $(BANC_RENDU_SORTIE) --duree $(BANC_DUREE) $(if $(BANC_PAGES),--pages $(BANC_PAGES))
+# Banc de la carte de densité (docs/hub-c/densite-rapide.md) : une mesure, pas un essai (hors de
+# check). AVANT : dépôt construit au commit d'avant (sans la migration 0181).
+BANC_DENSITE_SORTIE ?= $(B)/banc-densite
+.PHONY: banc-densite
+banc-densite: $(B)/mh-backoffice
+	@test -n "$(AVANT)" || { echo "banc-densite : AVANT=/chemin/du/depot-avant (docs/hub-c/densite-rapide.md)" >&2; exit 2; }
+	tools/base_jetable.sh $(PYTHON) -I tools/banc_densite.py --avant $(AVANT) --apres $(B)/mh-backoffice \
+	  --sortie $(BANC_DENSITE_SORTIE)
+# VBS fictif du mode démonstration (src/demo_vbs.h) : partie pure, essai tests/test_demo_vbs.c (ASan/UBSan
+# et valgrind), qui vérifie aussi que le code du VBS fictif n'ouvre aucun fichier et n'appelle pas vbsd.
+DEMO_VBS_SRC = src/demo_vbs.c $(DEMO_SRC)
+HUB_SRC += src/demo_vbs.c src/routes_demo_vbs.c
+.PHONY: demo-vbs-unitaire
+$(B)/test-demo-vbs-san: tests/test_demo_vbs.c $(DEMO_VBS_SRC) src/demo.h src/demo_vbs.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_demo_vbs.c $(DEMO_VBS_SRC) -ljansson -lm -o $@
+$(B)/test-demo-vbs-vg: tests/test_demo_vbs.c $(DEMO_VBS_SRC) src/demo.h src/demo_vbs.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g tests/test_demo_vbs.c $(DEMO_VBS_SRC) -ljansson -lm -o $@
+demo-vbs-unitaire: $(B)/test-demo-vbs-san $(B)/test-demo-vbs-vg
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-demo-vbs-san src
+	@if command -v valgrind >/dev/null; then valgrind -q --leak-check=full --error-exitcode=1 $(B)/test-demo-vbs-vg src; \
+	  else echo "demo-vbs-unitaire : valgrind absent, essai valgrind sauté"; fi
+check: demo-vbs-unitaire
+# SSR, Ginan et PPP fictifs du mode démonstration (src/demo_calculs.h) : partie pure, essai
+# tests/test_demo_calculs.c (ASan/UBSan et valgrind), qui vérifie aussi que ce code n'ouvre aucun fichier,
+# n'appelle ni Ginan ni gnss-ssr et n'écrit rien. Aucune entrée extérieure lue (seule l'heure) : pas de fuzz.
+DEMO_CALC_SRC = src/demo_calculs.c $(DEMO_SRC)
+HUB_SRC += src/demo_calculs.c src/routes_demo_calculs.c
+.PHONY: demo-calculs-unitaire
+$(B)/test-demo-calculs-san: tests/test_demo_calculs.c $(DEMO_CALC_SRC) src/demo.h src/demo_calculs.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_demo_calculs.c $(DEMO_CALC_SRC) -ljansson -lm -o $@
+$(B)/test-demo-calculs-vg: tests/test_demo_calculs.c $(DEMO_CALC_SRC) src/demo.h src/demo_calculs.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g tests/test_demo_calculs.c $(DEMO_CALC_SRC) -ljansson -lm -o $@
+demo-calculs-unitaire: $(B)/test-demo-calculs-san $(B)/test-demo-calculs-vg
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-demo-calculs-san src
+	@if command -v valgrind >/dev/null; then valgrind -q --leak-check=full --error-exitcode=1 $(B)/test-demo-calculs-vg src; \
+	  else echo "demo-calculs-unitaire : valgrind absent, essai valgrind sauté"; fi
+check: demo-calculs-unitaire
 # Zones de vbsd (propre au hub C ; zones.txt lu par vbsd --zones au démarrage). Le reste en fin de fichier.
 VBSZ_SRC = src/vbs_zones.c
 HUB_SRC += src/vbs_zones.c src/routes_vbs_zones.c
@@ -1455,6 +1531,9 @@ ALL_C = $(HUB_SRC) $(CORE_SRC) $(POLLER_SRC) $(QC_CLI_SRC) $(CPORT_SRC) src/poll
 ALL_C += $(wildcard tests/test_donnees_*.c)
 ALL_C += tests/test_host_detail.c
 ALL_C += tests/test_vbs_vigie.c
+ALL_C += tests/test_demo.c
+ALL_C += tests/test_demo_vbs.c
+ALL_C += tests/test_demo_calculs.c
 ALL_C += $(RC_C)
 ALL_C += tests/test_rover_donnees.c fuzz/fuzz_rover_donnees.c
 # Interface Vigie (vigie.mk) : route, essai et outil d'intégration.
@@ -1605,3 +1684,20 @@ endif
 $(CIBLES_COMPARE_RUST): private SHELL := $(CURDIR)/tools/sans_oracle.sh
 $(CIBLES_COMPARE_RUST): private .SHELLFLAGS = exiger $@ - -c
 endif
+
+# Interrupteur du VBS (propre au hub C ; éteint par défaut, VBS_ENABLE comme valeur de départ) :
+# essai du conteneur (entrypoint.sh avec un faux vbsd : éteint, allumé, éteint à nouveau, sans
+# marqueur, vbsd qui s'arrête seul) ; de bout en bout : réglage, journal, sourcetable, marqueur
+# actif.conf, cache relu en 10 s au plus, compatibilité VBS_ENABLE=1.
+.PHONY: essai-vbs-actif
+check: essai-vbs-actif
+essai-vbs-actif: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_actif.py --c $(B)/mh-backoffice-san
+# Bloc « vbs: » du caster suivi par l'interrupteur (propre au hub C) : vrai caster C23 (CASTER, comme
+# essai-comptes-rovers), vrai entrypoint du conteneur du caster, faux vbsd. VBS éteint : aucun essai
+# de vbsd, même d'un rover NEAR dans la fenêtre ; allumé : bloc écrit et caster rechargé sans
+# redémarrage ; mh-poller remet le bloc après un redémarrage du caster.
+.PHONY: essai-vbs-caster
+essai-vbs-caster: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_caster.py --c $(B)/mh-backoffice-san \
+	  --poller $(B)/mh-poller-san --caster $(CASTER)

@@ -2,8 +2,13 @@
 # Côté hôte, toutes les 5 min (systemd timer rtkc-hub-host.timer, ancien nom rtkc-hub-host.timer, root) :
 #  - écrit data/host/updates.json : paquets à mettre à jour, redémarrage requis, bridage (vcgencmd),
 #    versions Docker et du dépôt du hub ;
-#  - exécute la demande déposée par l'agent hub-host dans data/host/request :
+#  - exécute la demande déposée par l'agent hub-host dans data/host/request.json (datée, annulable :
+#    l'agent la retire dès qu'elle est annulée dans Vigie) ou, ancien format, data/host/request :
 #    upgrade (apt-get upgrade), prune (nettoyage Docker), reboot ; résultat dans action-result.json.
+#    Refusée (et notée au journal, avec l'auteur) si expirée, déjà exécutée, ou antérieure au premier
+#    passage de ce script (data/host/agent-installed) : une demande restée d'avant l'installation
+#    n'est jamais exécutée sans être redemandée.
+#  - un « apt update » tapé à la main ne déclenche rien : seul un fichier de demande fait agir.
 # L'agent conteneurisé ne fait que lire /proc, /sys et la socket Docker ; seul ce script agit.
 set -u
 HUB_DIR="${HUB_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
@@ -87,6 +92,7 @@ PY
   fi
 }
 
+python3 "$HUB_DIR/deploy/host/write-host-report.py" "$D" --mark-installed || exit 1
 run_request
 python3 "$HUB_DIR/deploy/host/storage-smart.py" "$D" || true
 report

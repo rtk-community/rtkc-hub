@@ -21,6 +21,7 @@
 #include "rover_gw.h"
 #include "rover_ws.h"
 #include "station.h"
+#include "vbs.h"
 #include "ws.h"
 
 #include "mh_common.h"
@@ -138,7 +139,7 @@ void mh_h_rover_ws_ws_ntrip(mh_ctx *c)
 	p->mount[ml] = '\0';
 	const mh_config *cfg = &c->app->cfg;
 	p->needs_gga = !strcmp(p->mount, "NEAR") ||
-		       (cfg->vbs_enabled && cfg->vbs_mountpoint && !strcmp(p->mount, cfg->vbs_mountpoint));
+		       (cfg->vbs_mountpoint && mh_vbs_actif_pool(c->app->db, cfg) && !strcmp(p->mount, cfg->vbs_mountpoint));
 	memcpy(p->device, dev, sizeof p->device);
 	char acc[29];
 	mh_ws_accept(key->p, key->n, acc);

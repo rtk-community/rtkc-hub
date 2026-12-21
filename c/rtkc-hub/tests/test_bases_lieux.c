@@ -142,6 +142,13 @@ static size_t non_nuls(int k)
 	return n;
 }
 
+/* Allocateur de jansson qui refuse tout (essai 5). */
+static void *refuser(size_t n)
+{
+	(void)n;
+	return nullptr;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 2) {
@@ -169,6 +176,17 @@ int main(int argc, char **argv)
 			ajouter(la, lo);
 	for (double la = 41.2; la <= 51.2; la += 0.37)
 		for (double lo = -5.1; lo <= 9.6; lo += 0.53)
+			ajouter(la, lo);
+	/* Grilles fines le long de frontières et de côtes (Jura et Alpes suisses, Belgique, Manche) : les
+	 * contours copiés en tableaux de doubles (bases_lieux.c) donnent le même pays, région, département. */
+	for (double la = 45.8; la <= 47.8; la += 0.023)
+		for (double lo = 5.8; lo <= 8.2; lo += 0.029)
+			ajouter(la, lo);
+	for (double la = 49.4; la <= 51.6; la += 0.05)
+		for (double lo = 2.0; lo <= 6.5; lo += 0.07)
+			ajouter(la, lo);
+	for (double la = 48.3; la <= 49.9; la += 0.031)
+		for (double lo = -2.0; lo <= 0.5; lo += 0.043)
 			ajouter(la, lo);
 	ajouter(NAN, 2.0);
 	ajouter(45.0, INFINITY);
@@ -215,6 +233,17 @@ int main(int argc, char **argv)
 	mh_lieux_vider();
 	CHECK(mh_lieux_compte() == 0);
 	CHECK(pareil(0));
+
+	/* 5. Mémoire qui manque pendant la lecture d'un fond (allocations de jansson refusées) : rien n'est
+	 * gardé, et l'appel suivant, mémoire revenue, trouve de nouveau le pays (avant : réponse vide gardée). */
+	mh_lieux_vider();
+	json_set_alloc_funcs(refuser, free);
+	mh_lieux_localiser(48.8566, 2.3522, &p, &g, &d, rid);
+	json_set_alloc_funcs(malloc, free);
+	CHECK(p == nullptr && g == nullptr && d == nullptr && rid[0] == 0);
+	CHECK(mh_lieux_compte() == 0);
+	CHECK(pareil(0));
+	CHECK(!json_is_null(pts[0].v[0]));
 	mh_lieux_vider();
 	mh_carte_free();
 	for (size_t i = 0; i < npts; i++)

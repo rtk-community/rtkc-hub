@@ -465,9 +465,13 @@ docker compose exec ppp gnss-ppp post --rtcm <file> --near <unix time> --sp3 …
 ## 10. Virtual station (VBS)
 
 The `VBS` mountpoint serves each rover a virtual station computed by `vbsd`
-(a free VBS service) from the neighbouring bases. Activation: `VBS_ENABLE=1` and
-`COMPOSE_PROFILES=vbs`, then import the coordinates document in the **VBS** tab. Probes,
-coverage and per-position decision are displayed there.
+(a free VBS service) from the neighbouring bases. Activation: an administrator clicks
+**Turn the VBS on** in Vigie (**Network › VBS**), without restarting the server (**Turn the VBS
+off** does the opposite; every change is logged). `VBS_ENABLE=1` is only the starting value, as
+long as nothing has been set in Vigie. While the VBS is off, the caster never contacts `vbsd`: the
+hub removes the `vbs:` block from its configuration and reloads it (and puts it back when turned on).
+Then import the coordinates document in the **VBS** tab.
+Probes, coverage and per-position decision are displayed there.
 
 ---
 

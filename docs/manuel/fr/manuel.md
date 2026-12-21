@@ -467,9 +467,12 @@ docker compose exec ppp gnss-ppp post --rtcm <fichier> --near <date unix> --sp3 
 ## 10. Station virtuelle (VBS)
 
 Le point de montage `VBS` sert à chaque rover une station virtuelle calculée par `vbsd`
-(service VBS libre) d'après les bases voisines. Activation : `VBS_ENABLE=1` et
-`COMPOSE_PROFILES=vbs`, puis importer le document de coordonnées dans l'onglet **VBS**. Sondes,
-couverture et décision par position y sont affichées.
+(service VBS libre) d'après les bases voisines. Activation : un administrateur clique sur
+**Allumer le VBS** dans Vigie (**Réseau › VBS**), sans redémarrer le serveur (le bouton
+**Éteindre le VBS** fait l'inverse ; chaque changement est journalisé). `VBS_ENABLE=1` ne sert
+plus que de valeur de départ, tant que rien n'a été réglé dans Vigie. VBS éteint, le caster ne
+contacte jamais `vbsd` : le hub retire le bloc `vbs:` de sa configuration et le recharge (il le remet
+quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **VBS**. Sondes, couverture et décision par position y sont affichées.
 
 ---
 

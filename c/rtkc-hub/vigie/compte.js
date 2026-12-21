@@ -534,6 +534,8 @@
         b.disabled = true;
         api("/api/v1/me/password", { methode: "POST", corps: { current: cur.value, new: nv.value } }).then(function () {
           dire("mdp", true, T.fr.mdpOk, T.en.mdpOk);
+          // Mots de passe effacés des champs (le rendu partiel garde le texte tapé des champs inchangés).
+          cur.value = ""; nv.value = ""; en.value = "";
           return relire();
         }, function (e) {
           b.disabled = false;

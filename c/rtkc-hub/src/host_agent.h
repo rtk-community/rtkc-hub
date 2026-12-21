@@ -63,6 +63,18 @@ NODISCARD int mh_ha_docker_stats(const mh_ha_paths *p, json_t **containers, mh_s
 				 size_t *nplaces);
 void mh_ha_places_free(mh_storage_place *pl, size_t n);
 
+/* Demande d'action de l'hôte (propre au hub C, incident du 20/12/2026 : une demande annulée dans
+ * Vigie avait été exécutée). Le hub renvoie à chaque relevé l'état de la demande (« demande » :
+ * objet {action, id, requested_at, not_after, requested_by} tant qu'elle est en attente, null
+ * sinon). L'agent tient le fichier `request.json` du dossier d'état à cet état :
+ *   - null : `request.json` et l'ancien `request` sont retirés (annulation, expiration) ;
+ *   - objet : écrit une seule fois par identifiant (`dernier`, n octets), de façon atomique ;
+ *     l'ancien fichier `request` (sans date, non annulable) est retiré.
+ * Le script de l'hôte (deploy/host/write-host-report.py) refuse une demande expirée, d'avant son
+ * installation ou déjà exécutée. Retour : 0 rien à faire, 1 écrite, 2 retirée, -1 demande
+ * illisible ou erreur d'écriture (rien d'écrit ; une demande déjà écrite est retirée). */
+NODISCARD int mh_ha_demande(const char *state, const json_t *demande, char *dernier, size_t n);
+
 /* json!(f64) : null si non fini. */
 NODISCARD json_t *mh_ha_real(double v);
 

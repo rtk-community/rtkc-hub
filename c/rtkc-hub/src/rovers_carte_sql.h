@@ -28,6 +28,16 @@
  *      des lignes triées par les clés du GROUP BY, ses cases sortent donc par (lat, lon) croissants
  *      (ordre de numeric) : la version récrite le dit (`ORDER BY c.lat, c.lon`).
  *
+ * Depuis le 21/12/2026 (docs/hub-c/densite-rapide.md), la carte servie par rovers/stats (sans
+ * `hours`) ne relit plus les points : elle compte les lignes de gga_cases (migration 0181), une par
+ * (session, case de 0,1°) qui a au moins un point dans gga_points, la case étant calculée par la base
+ * à l'écriture du point avec l'expression même du Rust (round(x::numeric, 1)) et la ligne retirée avec
+ * le dernier point (déclencheurs sur gga_points). Compter ces lignes pour les sessions de rs, c'est
+ * compter les sessions distinctes de chaque case : même résultat, au bit près (essai-densite), en
+ * lisant des dizaines de milliers de lignes au lieu de millions. Le calcul sur les points
+ * (MH_CARTE_SQL, ci-dessous) reste celui de la carte limitée à `hours` (donnees_fixe.c : il faut
+ * l'heure de chaque point) et l'oracle des essais.
+ *
  * Le reste de la requête est le texte du Rust, tel quel : à la construction, tools/rovers_carte_gen.c
  * remplace le seul morceau de la carte dans SQL_ROVERS_STATS, après contrôle (aux blancs près) que
  * ce morceau et la définition de rs sont bien ceux attendus, et écrit la requête obtenue dans
@@ -60,9 +70,34 @@
 	" FROM gga_points g WHERE g.session_id IN (" SESSIONS ")" FILTRE ") k) d"                                     \
 	" GROUP BY 1, 2 HAVING count(*) >= 3) c), '[]'::json)"
 
+/* Carte de chaleur servie par rovers/stats (valeur du champ `heatmap`), sur gga_cases : SESSIONS est la
+ * requête des identifiants de session retenus. Ordre des cases : (lat, lon) croissants, comme
+ * MH_CARTE_SQL. */
+#define MH_CARTE_CASES_SQL(SESSIONS)                                                                                  \
+	"COALESCE((SELECT json_agg(c ORDER BY c.lat, c.lon) FROM ("                                                  \
+	" SELECT g.lat, g.lon, count(*) AS sessions FROM gga_cases g"                                                 \
+	" WHERE g.session_id IN (" SESSIONS ") GROUP BY 1, 2 HAVING count(*) >= 3) c), '[]'::json)"
+
+/* Sessions de rs (api/rovers.rs : stats), blancs ramenés à une espace. */
+#define MH_RS_SESSIONS                                                                                                \
+	"SELECT s.id FROM sessions s JOIN rover_sessions r ON r.session_id = s.id WHERE s.kind = 'client' AND "     \
+	"s.started_at > now() - make_interval(days => $1) AND ($2::text IS NULL OR s.mountpoint = $2 OR "            \
+	"s.virtual_mountpoint = $2)"
+
 /* Copie de `sql` (texte de SQL_ROVERS_STATS) où le morceau `heatmap` du Rust est remplacé par la
  * version récrite ; à libérer par free. Nul si le morceau ou la définition de rs ne sont pas ceux
  * attendus (aux blancs près, chacun exactement une fois) ou si la mémoire manque. */
 NODISCARD char *mh_rovers_carte_remplacer(const char *sql);
+
+/* Lecture en deux temps (propre au hub C, paramètre facultatif `part` de GET /api/v1/rovers/stats ;
+ * sans lui, la réponse est celle du Rust) : la carte de chaleur coûte presque tout le temps de la
+ * requête (6,6 s sur 7 pour un mois de 60 000 sessions et 1,5 million de points GGA, mesuré le
+ * 21/12/2026), la page Statistiques lit donc d'abord le reste, puis la carte.
+ *   - part=summary : même requête, carte non calculée (`'heatmap', NULL::json`, champ null) ;
+ *     mh_rovers_carte_resume, mêmes contrôles que mh_rovers_carte_remplacer ;
+ *   - part=heatmap : la carte seule, même calcul que la requête servie, avec `days` et `mountpoint`. */
+NODISCARD char *mh_rovers_carte_resume(const char *sql);
+#define MH_SQL_ROVERS_CARTE_SEULE                                                                                     \
+	"SELECT json_build_object('days', $1, 'mountpoint', $2::text, 'heatmap', " MH_CARTE_CASES_SQL(MH_RS_SESSIONS) ")"
 
 #endif

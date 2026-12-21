@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /* Pays, région et département d'une position, gardés en mémoire (bases_lieux.h). */
+#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -28,7 +29,31 @@ typedef struct entree {
 typedef struct {
 	char *nom;
 	json_t *fc; /* nul : fond absent ou illisible */
+	/* Boîte (lon0, lat0, lon1, lat1) de chaque entité, pour ne tester que les contours qui peuvent
+	 * contenir le point (même résultat que mh_geo_trouver, sans parcourir tous les contours). Entité
+	 * sans boîte lisible : boîte infinie (toujours testée). Nul si la mémoire manque (tout testé). */
+	double (*bb)[4];
+	size_t nf;
+	struct ent_plate *ep; /* contours de chaque entité en tableaux de doubles (nul : mémoire) */
 } fond_lu;
+
+/* Contours d'une entité copiés en tableaux de doubles : même calcul que mh_geo_contient (bases_region.c),
+ * sans relire le JSON à chaque point. Une entité dont un contour serait illisible n'est pas copiée
+ * (plate = faux) : elle passe alors par mh_geo_contient, qui dit lui-même ce qu'il en fait. */
+typedef struct {
+	size_t n;     /* points (0 : anneau de moins de 3 points, qui ne compte pas) */
+	double *xy;   /* x0, y0, x1, y1… */
+	double y0, y1; /* latitudes extrêmes : hors de [y0, y1[, aucun côté n'est traversé */
+} anneau_plat;
+typedef struct {
+	size_t na;
+	anneau_plat *a;
+} poly_plat;
+typedef struct ent_plate {
+	bool plate;
+	size_t np;
+	poly_plat *p;
+} ent_plate;
 
 enum { SEAUX = 4096 };
 
@@ -39,6 +64,9 @@ static fond_lu *fonds;
 static size_t nfonds;
 static unsigned long gen_vue;
 static bool gen_connue;
+
+static void oublier_zones(void);
+static void liberer_plates(fond_lu *f);
 
 static void oublier_positions(void)
 {
@@ -61,29 +89,216 @@ static void oublier_tout(void)
 	oublier_positions();
 	for (size_t i = 0; i < nfonds; i++) {
 		free(fonds[i].nom);
+		liberer_plates(&fonds[i]);
+		free(fonds[i].bb);
 		json_decref(fonds[i].fc);
 	}
 	free(fonds);
 	fonds = nullptr;
 	nfonds = 0;
+	oublier_zones();
 }
 
-/* Fond `nom` analysé (lu une fois), ou nul. Sous le verrou. */
-static const json_t *fond(const char *nom)
+/* Agrandit la boîte b aux coordonnées de c (tableaux imbriqués de [lon, lat]) ; faux si illisible. */
+static bool etendre(const json_t *c, double b[4], int prof)
 {
+	if (!json_is_array(c) || prof > 4)
+		return false;
+	if (json_array_size(c) >= 2 && json_is_number(json_array_get(c, 0))) {
+		double x = json_number_value(json_array_get(c, 0)), y = json_number_value(json_array_get(c, 1));
+		if (!json_is_number(json_array_get(c, 1)) || !isfinite(x) || !isfinite(y))
+			return false;
+		b[0] = fmin(b[0], x), b[1] = fmin(b[1], y), b[2] = fmax(b[2], x), b[3] = fmax(b[3], y);
+		return true;
+	}
+	for (size_t i = 0; i < json_array_size(c); i++)
+		if (!etendre(json_array_get(c, i), b, prof + 1))
+			return false;
+	return true;
+}
+
+static void liberer_plate(ent_plate *e)
+{
+	for (size_t i = 0; i < e->np; i++) {
+		for (size_t j = 0; j < e->p[i].na; j++)
+			free(e->p[i].a[j].xy);
+		free(e->p[i].a);
+	}
+	free(e->p);
+	*e = (ent_plate){0};
+}
+
+static void liberer_plates(fond_lu *f)
+{
+	if (f->ep)
+		for (size_t i = 0; i < f->nf; i++)
+			liberer_plate(&f->ep[i]);
+	free(f->ep);
+	f->ep = nullptr;
+}
+
+/* Polygone (tableau d'anneaux) copié dans q ; faux s'il est illisible (ou mémoire). */
+static bool copier_poly(const json_t *pg, poly_plat *q)
+{
+	if (!json_is_array(pg))
+		return false;
+	size_t na = json_array_size(pg);
+	q->a = na ? calloc(na, sizeof *q->a) : nullptr;
+	if (na && !q->a)
+		return false;
+	q->na = na;
+	for (size_t i = 0; i < na; i++) {
+		const json_t *a = json_array_get(pg, i);
+		if (!json_is_array(a))
+			return false;
+		size_t n = json_array_size(a);
+		if (n < 3)
+			continue;
+		anneau_plat *r = &q->a[i];
+		r->xy = malloc(2 * n * sizeof *r->xy);
+		if (!r->xy)
+			return false;
+		r->n = n, r->y0 = INFINITY, r->y1 = -INFINITY;
+		for (size_t k = 0; k < n; k++) {
+			const json_t *pt = json_array_get(a, k);
+			const json_t *jx = json_array_get(pt, 0), *jy = json_array_get(pt, 1);
+			if (!json_is_number(jx) || !json_is_number(jy))
+				return false;
+			double x = json_number_value(jx), y = json_number_value(jy);
+			if (!isfinite(x) || !isfinite(y))
+				return false;
+			r->xy[2 * k] = x, r->xy[2 * k + 1] = y;
+			r->y0 = fmin(r->y0, y), r->y1 = fmax(r->y1, y);
+		}
+	}
+	return true;
+}
+
+static void aplatir(const json_t *g, ent_plate *e)
+{
+	*e = (ent_plate){0};
+	const char *t = json_string_value(json_object_get(g, "type"));
+	const json_t *c = json_object_get(g, "coordinates");
+	if (!json_is_object(g) || !t || !json_is_array(c) || (strcmp(t, "Polygon") && strcmp(t, "MultiPolygon")))
+		return;
+	bool multi = !strcmp(t, "MultiPolygon");
+	size_t np = multi ? json_array_size(c) : 1;
+	e->p = np ? calloc(np, sizeof *e->p) : nullptr;
+	if (np && !e->p)
+		return;
+	e->np = np;
+	for (size_t i = 0; i < np; i++)
+		if (!copier_poly(multi ? json_array_get(c, i) : c, &e->p[i])) {
+			liberer_plate(e);
+			return;
+		}
+	e->plate = true;
+}
+
+/* Même parcours que anneau() de bases_region.c (mêmes opérations, même ordre). */
+static bool dans_anneau(const anneau_plat *r, double x, double y)
+{
+	if (r->n < 3 || y < r->y0 || y >= r->y1)
+		return false;
+	bool dedans = false;
+	double px = r->xy[2 * (r->n - 1)], py = r->xy[2 * (r->n - 1) + 1];
+	for (size_t i = 0; i < r->n; i++) {
+		double qx = r->xy[2 * i], qy = r->xy[2 * i + 1];
+		if (((py > y) != (qy > y)) && x < (qx - px) * (y - py) / (qy - py) + px)
+			dedans = !dedans;
+		px = qx, py = qy;
+	}
+	return dedans;
+}
+
+static bool dans_plate(const ent_plate *e, double x, double y)
+{
+	for (size_t i = 0; i < e->np; i++) {
+		bool d = false;
+		for (size_t j = 0; j < e->p[i].na; j++)
+			if (dans_anneau(&e->p[i].a[j], x, y))
+				d = !d;
+		if (d)
+			return true;
+	}
+	return false;
+}
+
+static void boites(fond_lu *f)
+{
+	const json_t *fs = json_object_get(f->fc, "features");
+	size_t n = json_array_size(fs);
+	f->bb = n ? calloc(n, sizeof *f->bb) : nullptr;
+	if (!f->bb)
+		return;
+	f->nf = n;
+	for (size_t i = 0; i < n; i++) {
+		double *b = f->bb[i];
+		b[0] = b[1] = INFINITY, b[2] = b[3] = -INFINITY;
+		const json_t *g = json_object_get(json_array_get(fs, i), "geometry");
+		if (!etendre(json_object_get(g, "coordinates"), b, 0) || b[0] > b[2])
+			b[0] = b[1] = -INFINITY, b[2] = b[3] = INFINITY;
+	}
+	f->ep = calloc(n, sizeof *f->ep);
+	if (f->ep)
+		for (size_t i = 0; i < n; i++)
+			aplatir(json_object_get(json_array_get(fs, i), "geometry"), &f->ep[i]);
+}
+
+/* Même résultat que mh_geo_trouver(f->fc, lon, lat). */
+static const json_t *trouver(const fond_lu *f, double lon, double lat)
+{
+	if (!f || !f->fc)
+		return nullptr;
+	if (!f->bb)
+		return mh_geo_trouver(f->fc, lon, lat);
+	const json_t *fs = json_object_get(f->fc, "features");
+	for (size_t i = 0; i < f->nf && i < json_array_size(fs); i++) {
+		const double *b = f->bb[i];
+		if (!(lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]))
+			continue;
+		const json_t *e = json_array_get(fs, i);
+		const json_t *pr = json_object_get(e, "properties");
+		if (!json_is_object(pr))
+			continue;
+		bool d = f->ep && f->ep[i].plate && isfinite(lon) && isfinite(lat)
+				 ? dans_plate(&f->ep[i], lon, lat)
+				 : mh_geo_contient(json_object_get(e, "geometry"), lon, lat);
+		if (d)
+			return pr;
+	}
+	return nullptr;
+}
+
+/* Fond `nom` analysé (lu une fois), ou nul s'il est absent. Sous le verrou. *manque est vrai si la
+ * mémoire a manqué : rien n'est alors gardé, pour que l'échec ne devienne pas durable (un fond
+ * présent mais non analysé est relu à la demande suivante). Les boîtes et les polygones aplatis
+ * sont facultatifs : s'ils manquent, trouver() revient à mh_geo_trouver(), même résultat. */
+static const fond_lu *fond(const char *nom, bool *manque)
+{
+	*manque = false;
 	for (size_t i = 0; i < nfonds; i++)
 		if (!strcmp(fonds[i].nom, nom))
-			return fonds[i].fc;
-	fond_lu *t = realloc(fonds, (nfonds + 1) * sizeof *t);
-	if (!t)
-		return nullptr;
-	fonds = t;
-	char *n = strdup(nom);
-	if (!n)
-		return nullptr;
+			return &fonds[i];
 	const mh_carte_file *cf = mh_carte_find(MH_CARTE_GEO, nom, strlen(nom));
-	fonds[nfonds++] = (fond_lu){.nom = n, .fc = cf ? mh_geo_lire(cf->data, cf->len) : nullptr};
-	return fonds[nfonds - 1].fc;
+	json_t *fc = cf ? mh_geo_lire(cf->data, cf->len) : nullptr;
+	if (cf && !fc) {
+		*manque = true;
+		return nullptr;
+	}
+	fond_lu *t = realloc(fonds, (nfonds + 1) * sizeof *t);
+	char *n = t ? strdup(nom) : nullptr;
+	if (t)
+		fonds = t;
+	if (!n) {
+		json_decref(fc);
+		*manque = true;
+		return nullptr;
+	}
+	fonds[nfonds++] = (fond_lu){.nom = n, .fc = fc};
+	if (fc)
+		boites(&fonds[nfonds - 1]);
+	return &fonds[nfonds - 1];
 }
 
 /* Niveau du fond `nom` qui contient le point ; id[16] comme avant (vide si rien ou trop long).
@@ -92,8 +307,11 @@ static bool lieu(const char *nom, double lon, double lat, niveau *v, char id[16]
 {
 	id[0] = 0;
 	*v = (niveau){0};
-	const json_t *fc = fond(nom);
-	const json_t *p = fc ? mh_geo_trouver(fc, lon, lat) : nullptr;
+	bool manque;
+	const fond_lu *f = fond(nom, &manque);
+	if (manque)
+		return false;
+	const json_t *p = trouver(f, lon, lat);
 	const char *i = p ? json_string_value(json_object_get(p, "id")) : nullptr;
 	if (!i)
 		return true;
@@ -203,4 +421,175 @@ size_t mh_lieux_compte(void)
 	size_t n = compte;
 	pthread_mutex_unlock(&mu);
 	return n;
+}
+
+/* ------------------------------------------------------------------ zone d'un rover */
+
+typedef struct zone_in {
+	struct zone_in *suiv;
+	mh_zone z;
+} zone_in;
+
+typedef struct cellule {
+	struct cellule *suiv;
+	int32_t la, lo;
+	const mh_zone *z; /* nul : en mer (aucun pays) */
+} cellule;
+
+enum { ZSEAUX = 65536 };
+
+static cellule *zseaux[ZSEAUX];
+static size_t zcompte;
+static zone_in *zones;
+
+static void oublier_cellules(void)
+{
+	for (size_t i = 0; i < ZSEAUX; i++) {
+		for (cellule *c = zseaux[i], *s; c; c = s) {
+			s = c->suiv;
+			free(c);
+		}
+		zseaux[i] = nullptr;
+	}
+	zcompte = 0;
+}
+
+static void oublier_zones(void)
+{
+	oublier_cellules();
+	for (zone_in *z = zones, *s; z; z = s) {
+		s = z->suiv;
+		free(z->z.pays_nom);
+		free(z->z.pays_en);
+		free(z->z.reg_nom);
+		free(z->z.reg_en);
+		free(z);
+	}
+	zones = nullptr;
+}
+
+static const char *texte(const json_t *o, const char *k)
+{
+	return json_string_value(json_object_get(o, k));
+}
+
+static bool copier(char *d, size_t n, const char *s)
+{
+	if (!s || strlen(s) >= n)
+		return false;
+	memcpy(d, s, strlen(s) + 1);
+	return true;
+}
+
+/* Zone gardée identique à z (mêmes pays et région), ou une nouvelle (nul : mémoire). Sous le verrou. */
+static const mh_zone *interner(const char *cont, const char *pid, const char *pn, const char *pe, const char *rid,
+			       const char *rn, const char *re)
+{
+	for (zone_in *z = zones; z; z = z->suiv)
+		if (!strcmp(z->z.pays, pid) && z->z.a_region == (rid != nullptr) && (!rid || !strcmp(z->z.region, rid)))
+			return &z->z;
+	zone_in *n = calloc(1, sizeof *n);
+	if (!n)
+		return nullptr;
+	bool ok = copier(n->z.cont, sizeof n->z.cont, cont) && copier(n->z.pays, sizeof n->z.pays, pid);
+	n->z.pays_nom = strdup(pn);
+	n->z.pays_en = strdup(pe);
+	ok = ok && n->z.pays_nom && n->z.pays_en;
+	if (ok && rid) {
+		n->z.a_region = true;
+		n->z.reg_nom = strdup(rn);
+		n->z.reg_en = strdup(re);
+		ok = copier(n->z.region, sizeof n->z.region, rid) && n->z.reg_nom && n->z.reg_en;
+	}
+	if (!ok) {
+		free(n->z.pays_nom);
+		free(n->z.pays_en);
+		free(n->z.reg_nom);
+		free(n->z.reg_en);
+		free(n);
+		return nullptr;
+	}
+	n->suiv = zones;
+	zones = n;
+	return &n->z;
+}
+
+/* Même recherche que la zone de Vigie (rovers-commun.js, zone()) : pays du fond du monde, région du
+ * fond du pays, Belgique ramenée à ses deux régions. Faux si la mémoire manque. Sous le verrou. */
+static bool calculer_zone(double lat, double lon, const mh_zone **out)
+{
+	*out = nullptr;
+	bool manque;
+	const fond_lu *fm = fond("monde.json", &manque);
+	if (manque)
+		return false;
+	const json_t *p = trouver(fm, lon, lat);
+	const char *pid = p ? texte(p, "id") : nullptr;
+	if (!pid || strlen(pid) >= sizeof(((mh_zone *)0)->pays))
+		return true;
+	const char *pn = texte(p, "nom") ? texte(p, "nom") : pid;
+	const char *pe = texte(p, "en") ? texte(p, "en") : pn;
+	const char *cont = texte(p, "cont") ? texte(p, "cont") : "";
+	if (strlen(cont) >= sizeof(((mh_zone *)0)->cont))
+		cont = "";
+	char nom[64];
+	const json_t *r = nullptr;
+	bool trois = strlen(pid) == 3 && pid[0] >= 'A' && pid[0] <= 'Z' && pid[1] >= 'A' && pid[1] <= 'Z' && pid[2] >= 'A' &&
+		     pid[2] <= 'Z';
+	/* Copies : fond() peut déplacer les fonds déjà lus (les textes de p restent valides, le fond aussi). */
+	if (trois) {
+		snprintf(nom, sizeof nom, "pays/%s.json", pid);
+		if (mh_carte_geo_name_ok(nom)) {
+			const fond_lu *fp = fond(nom, &manque);
+			if (manque)
+				return false;
+			r = trouver(fp, lon, lat);
+		}
+	}
+	const char *rid = r ? texte(r, "id") : nullptr, *rn = nullptr, *re = nullptr;
+	if (rid) {
+		rn = texte(r, "nom") ? texte(r, "nom") : rid;
+		re = texte(r, "en") ? texte(r, "en") : rn;
+		if (!strcmp(pid, "BEL") && !strncmp(rid, "BE-", 3) && (rid[3] == 'W' || rid[3] == 'V')) {
+			bool w = rid[3] == 'W';
+			rid = w ? "BE-WAL" : "BE-VLG", rn = w ? "Wallonie" : "Flandre", re = w ? "Wallonia" : "Flanders";
+		}
+		if (strlen(rid) >= sizeof(((mh_zone *)0)->region))
+			rid = nullptr;
+	}
+	*out = interner(cont, pid, pn, pe, rid, rn, re);
+	return *out != nullptr;
+}
+
+const mh_zone *mh_lieux_zone(double lat, double lon)
+{
+	if (!isfinite(lat) || !isfinite(lon) || fabs(lat) > 90.0 || fabs(lon) > 180.0)
+		return nullptr;
+	int32_t la = (int32_t)lround(lat * 100.0), lo = (int32_t)lround(lon * 100.0);
+	uint64_t h = ((uint64_t)(uint32_t)la * 0x9E3779B97F4A7C15u) ^ ((uint64_t)(uint32_t)lo * 0xC2B2AE3D27D4EB4Fu);
+	size_t k = (size_t)((h ^ (h >> 31)) % ZSEAUX);
+	const mh_zone *z = nullptr;
+	pthread_mutex_lock(&mu);
+	unsigned long g = mh_carte_generation();
+	if (!gen_connue || g != gen_vue) {
+		oublier_tout();
+		gen_vue = g, gen_connue = true;
+	}
+	cellule *c = zseaux[k];
+	while (c && (c->la != la || c->lo != lo))
+		c = c->suiv;
+	if (c) {
+		z = c->z;
+	} else {
+		if (zcompte >= MH_ZONES_MAX)
+			oublier_cellules();
+		/* Centre de la maille : même zone pour tous les rovers d'une maille, quel que soit l'ordre. */
+		if (calculer_zone((double)la / 100.0, (double)lo / 100.0, &z) && (c = malloc(sizeof *c))) {
+			*c = (cellule){.suiv = zseaux[k], .la = la, .lo = lo, .z = z};
+			zseaux[k] = c;
+			zcompte++;
+		}
+	}
+	pthread_mutex_unlock(&mu);
+	return z;
 }

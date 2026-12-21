@@ -16,7 +16,8 @@
 //       GET /api/v1/me (rôle).
 // Sous les panneaux de base, les fonctions ajoutées à la page Statistiques
 // (écart voulu, décision du propriétaire du 16/12/2026) : trafic par heure, points de
-// montage les plus servis, sessions et répartition des rovers (GET /api/v1/rovers/stats :
+// montage les plus servis, sessions et répartition des rovers (GET /api/v1/rovers/stats, lu en deux
+// temps : ?part=summary puis ?part=heatmap, propres au hub C, la carte de chaleur coûtant presque tout :
 // histogrammes de distance et d'heure, grille de densité en mailles de 0,1° vues par au moins
 // 3 sessions, déjà agrégée par le hub ; bases en repère d'après GET /api/v1/rovers/map, dont les
 // rovers ne sont jamais lus), ligne VBS (GET /api/v1/vbs/stats).
@@ -28,8 +29,10 @@
   "use strict";
   // jours : période choisie (null : 30 jours, ou la plus longue si le hub garde moins) ; saisie :
   // champ du réglage, gardé d'un rendu à l'autre ; msg : [genre, texte] après un enregistrement.
-  var st = { jours: null, saisie: null, saisieEnvois: null, msg: null, msgEnvois: null };
+  var st = { jours: null, saisie: null, saisieEnvois: null, msg: null, msgEnvois: null, pageTrafic: 0 };
+  var LIGNES_PAGE = 100; // tableau du trafic heure par heure, par pages
   var MAX_HUB = 182, HEURES_RESEAU = 24 * 90; // /stats/network s'arrête à 90 jours (hub Rust)
+  var MAILLES_MAX = 1200, LIGNES_MAX = 200; // grille de densité d’un grand réseau (voir densite)
   // Périodes proposées, bornées par la durée gardée : [heures, jours, libellé fr, libellé en].
   function periodes(garde) {
     var l = [[24, 1, "24 heures", "24 hours"], [168, 7, "7 jours", "7 days"], [720, 30, "30 jours", "30 days"]].filter(function (p) { return p[1] <= garde; });
@@ -70,7 +73,10 @@
       collectes: { disponibilite: "historiques de disponibilité", rtcm: "comptage des messages RTCM", rovers_distincts: "rovers différents" },
       trafic: "Trafic", parHeure: "par heure", parTranche: function (n) { return "par tranche de " + n + " h"; }, parJour: "par jour",
       parJours: function (n) { return "par tranche de " + n + " jours"; }, envoye: "Envoyé aux clients", recu: "Reçu des sources",
-      ariaTrafic: function (p) { return "Trafic envoyé et reçu sur " + p; }, voirDonnees: "Voir les données",
+      ariaTrafic: function (p) { return "Trafic envoyé et reçu sur " + p; }, chaleurT: "Carte de densité en cours de lecture", chaleurAttente: "Le hub calcule la densité des positions ; elle s’affichera ici dans un instant.",
+      inconnuChaleur: "La densité des positions n’a pas pu être lue. La valeur n’est pas zéro : elle n’est pas connue.",
+      voirDonnees: "Voir les données", plusRecentes: "Plus récentes", plusAnciennes: "Plus anciennes",
+      lignesDe: function (a, b, n) { return "Lignes " + a + " à " + b + " sur " + n; },
       colHeure: "Heure", colJour: "Jour", colEnvoye: "Envoyé", colRecu: "Reçu", colSessions: "Sessions", colIps: "Adresses IP distinctes",
       videTrafic: "Le trafic apparaîtra ici dès qu’un client aura reçu des corrections.",
       inconnuTrafic: "Le trafic n’a pas pu être lu. La valeur n’est pas zéro : elle n’est pas connue.",
@@ -93,7 +99,10 @@
       heureDebut: "Sessions par heure de début", heureMeta: "heure UTC", ariaHeureDebut: "Sessions par heure de début, en temps universel",
       densite: "Densité des positions", densiteMeta: "mailles de 0,1° vues par au moins 3 sessions",
       ariaDensite: function (n, b) { return "Densité des positions des rovers : " + n + " mailles de 0,1°, " + b + " bases en repère"; },
-      legDensite: "Teinte plus foncée : plus de sessions ; cercle : base.", voirMailles: "Voir les mailles", colLat: "Latitude", colLon: "Longitude",
+      legDensite: "Teinte plus foncée : plus de sessions ; cercle : base.", voirMailles: "Voir les mailles",
+      regroupe: function (p) { return "Grand réseau : mailles regroupées par " + p + "° pour rester lisibles."; },
+      premieres: function (a, b) { return "Les " + a + " mailles les plus vues, sur " + b + "."; },
+      basesTrop: function (n) { return n + " bases : trop nombreuses pour servir de repère, elles ne sont pas dessinées."; }, colLat: "Latitude", colLon: "Longitude",
       videDensite: "Aucune maille n’a été vue par au moins 3 sessions sur la période : rien à montrer sans risquer de désigner une personne.",
       vbs: function (v, lg) {
         return Number(v.sessions) ? "VBS : " + VA.nb(Number(v.sessions), lg) + " session" + (v.sessions > 1 ? "s" : "") + " sur le point de montage " + VA.esc(v.mountpoint || "VBS") +
@@ -138,7 +147,10 @@
       collectes: { disponibilite: "availability history", rtcm: "RTCM message count", rovers_distincts: "distinct rovers" },
       trafic: "Traffic", parHeure: "per hour", parTranche: function (n) { return "per " + n + " h"; }, parJour: "per day",
       parJours: function (n) { return "per " + n + " days"; }, envoye: "Sent to clients", recu: "Received from sources",
-      ariaTrafic: function (p) { return "Traffic sent and received over " + p; }, voirDonnees: "Show the data",
+      ariaTrafic: function (p) { return "Traffic sent and received over " + p; }, chaleurT: "Density map being read", chaleurAttente: "The hub is computing the position density; it will show here in a moment.",
+      inconnuChaleur: "The position density could not be read. The value is not zero: it is unknown.",
+      voirDonnees: "Show the data", plusRecentes: "More recent", plusAnciennes: "Older",
+      lignesDe: function (a, b, n) { return "Rows " + a + " to " + b + " of " + n; },
       colHeure: "Hour", colJour: "Day", colEnvoye: "Sent", colRecu: "Received", colSessions: "Sessions", colIps: "Distinct IP addresses",
       videTrafic: "Traffic will appear here as soon as a client has received corrections.",
       inconnuTrafic: "The traffic could not be read. The value is not zero: it is not known.",
@@ -161,7 +173,10 @@
       heureDebut: "Sessions by start hour", heureMeta: "UTC hour", ariaHeureDebut: "Sessions by start hour, in universal time",
       densite: "Position density", densiteMeta: "0.1° cells seen by at least 3 sessions",
       ariaDensite: function (n, b) { return "Rover position density: " + n + " cells of 0.1°, " + b + " bases as landmarks"; },
-      legDensite: "Darker shade: more sessions; circle: base.", voirMailles: "Show the cells", colLat: "Latitude", colLon: "Longitude",
+      legDensite: "Darker shade: more sessions; circle: base.", voirMailles: "Show the cells",
+      regroupe: function (p) { return "Large network: cells grouped by " + p + "° to stay readable."; },
+      premieres: function (a, b) { return "The " + a + " most seen cells, out of " + b + "."; },
+      basesTrop: function (n) { return n + " bases: too many to serve as landmarks, they are not drawn."; }, colLat: "Latitude", colLon: "Longitude",
       videDensite: "No cell was seen by at least 3 sessions over the period: nothing to show without the risk of pointing at someone.",
       vbs: function (v, lg) {
         return Number(v.sessions) ? "VBS: " + VA.nb(Number(v.sessions), lg) + " session" + (v.sessions > 1 ? "s" : "") + " on the " + VA.esc(v.mountpoint || "VBS") +
@@ -223,7 +238,8 @@
       reseau: "/api/v1/stats/network?hours=" + Math.min(h, HEURES_RESEAU),
       pics: j === 1 ? "/api/v1/stats/network/concurrent?hours=24" : "/api/v1/stats/network/peaks?days=" + j,
       rtcm: "/api/v1/stats/rtcm/counts?hours=" + h,
-      rovers: "/api/v1/rovers/stats?days=" + j,
+      // Lecture en deux temps (propre au hub C) : tout sauf la carte de chaleur d'abord, la carte ensuite.
+      rovers: "/api/v1/rovers/stats?days=" + j + "&part=summary", chaleur: "/api/v1/rovers/stats?days=" + j + "&part=heatmap",
       vbs: "/api/v1/vbs/stats?days=" + j
     };
   }
@@ -394,8 +410,10 @@
     }).join("") + "</div>";
   }
   function octetsTexte(v, lg) { var o = VA.octets(v, lg); return o[0] + (o[1] ? " " + o[1] : ""); }
+  // Volet « Voir les données » : son contenu n'est écrit qu'à son ouverture (Vigie.volet), pas à
+  // l'ouverture de la page (plainte du propriétaire du 21/12/2026 : ouverture trop longue).
   function details(resume, corps) {
-    return '<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13.5px;color:var(--ink2)">' + resume + '</summary><div style="margin-top:8px">' + corps + "</div></details>";
+    return Vigie.volet('<summary style="cursor:pointer;font-size:13.5px;color:var(--ink2)">' + resume + "</summary>", '<div style="margin-top:8px">' + corps + "</div>", "margin-top:12px");
   }
   function duree(s, lg) {
     if (typeof s !== "number") { return "—"; }
@@ -460,7 +478,13 @@
         octetsTexte(x.rx, lg) + "</td>" + (jour ? "" : '<td class="m">' + VA.nb(x.cl, lg) + '</td><td class="m">' + VA.nb(x.ips, lg) + "</td>") + "</tr>";
     });
     var tetes = jour ? [t.colJour, t.colEnvoye, t.colRecu] : [t.colHeure, t.colEnvoye, t.colRecu, t.colSessions, t.colIps];
-    return VA.carte("box", t.trafic, meta, graphe + details(t.voirDonnees, '<div style="max-height:320px;overflow:auto">' + VA.tableau(tetes, lignes, 460) + "</div>"), "c12", ' id="st-trafic"');
+    // Par pages de LIGNES_PAGE lignes (les plus récentes d'abord), « Précédentes » et « Suivantes ».
+    var pages = Math.max(1, Math.ceil(lignes.length / LIGNES_PAGE)), pg = Math.min(st.pageTrafic, pages - 1);
+    var nav = pages > 1 ? '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">' +
+      VA.bouton(t.plusRecentes, { attrs: ' data-st-trafic="' + (pg - 1) + '"' + (pg === 0 ? " disabled" : "") }) +
+      VA.bouton(t.plusAnciennes, { attrs: ' data-st-trafic="' + (pg + 1) + '"' + (pg >= pages - 1 ? " disabled" : "") }) +
+      '<span style="font-size:13px;color:var(--mut)">' + t.lignesDe(VA.nb(pg * LIGNES_PAGE + 1, lg), VA.nb(Math.min(lignes.length, (pg + 1) * LIGNES_PAGE), lg), VA.nb(lignes.length, lg)) + "</span></div>" : "";
+    return VA.carte("box", t.trafic, meta, graphe + details(t.voirDonnees, '<div style="max-height:320px;overflow:auto">' + VA.tableau(tetes, lignes.slice(pg * LIGNES_PAGE, (pg + 1) * LIGNES_PAGE), 460) + "</div>" + nav), "c12", ' id="st-trafic"');
   }
   function carteTop(lg, t, d, p) {
     var top, total;
@@ -542,8 +566,20 @@
       details(t.voirDonnees, VA.tableau([t.colHeure, t.colSessions], heures.filter(function (x) { return hr[x]; }).map(function (x) {
         return '<tr><td class="m">' + x + " h – " + (x + 1) + ' h</td><td class="m">' + VA.nb(hr[x], lg) + "</td></tr>";
       }), 200)), "c6", ' id="st-heures"');
-    h += VA.carte("check", t.densite, t.densiteMeta, densite(lg, t, r.heatmap || [], d.carte), "c12", ' id="st-densite"');
+    var hm = chaleur(d);
+    h += VA.carte("check", t.densite, t.densiteMeta, hm === undefined ? VA.etat("vide", t.chaleurT, t.chaleurAttente) :
+      hm === null ? inconnu(t, t.inconnuChaleur, st.chaleur && st.chaleur.donnee, lg) : densite(lg, t, hm, d.carte), "c12", ' id="st-densite"');
     return h;
+  }
+  // Carte de chaleur des rovers : dans le résumé (hub qui ignore part=summary, mode démonstration), ou
+  // lue après lui (st.chaleur) ; undefined : pas encore là ; null : illisible.
+  function chaleur(d) {
+    var r = d.rovers;
+    if (r && Array.isArray(r.heatmap)) { return r.heatmap; }
+    var c = st.chaleur;
+    if (!c || c.cle !== d.cleChaleur) { return undefined; }
+    if (c.donnee === undefined) { return undefined; }
+    return !VA.enErreur(c.donnee) && c.donnee && Array.isArray(c.donnee.heatmap) ? c.donnee.heatmap : null;
   }
   // Grille de densité : mailles de 0,1° du hub (vues par au moins 3 sessions), projection
   // équirectangulaire, bases en repère (positions publiques de la table des sources).
@@ -552,19 +588,35 @@
       return { lat: Number(c.lat), lon: Number(c.lon), n: Number(c.sessions) || 0 };
     }).filter(function (c) { return isFinite(c.lat) && isFinite(c.lon) && c.n > 0; });
     if (!cs.length) { return VA.etat("vide", t.videT, t.videDensite); }
+    // Grand réseau : au-delà de MAILLES_MAX mailles, regroupées par 0,2°, 0,4°… (sessions additionnées),
+    // et le tableau ne garde que les LIGNES_MAX mailles les plus vues.
+    var pas = 0.1, notes = [];
+    while (cs.length > MAILLES_MAX && pas < 6) {
+      pas *= 2;
+      var g = {};
+      cs.forEach(function (c) {
+        var i = Math.floor((c.lat + 90) / pas), j = Math.floor((c.lon + 180) / pas), k = i + ":" + j;
+        if (!g[k]) { g[k] = { lat: -90 + (i + 0.5) * pas, lon: -180 + (j + 0.5) * pas, n: 0 }; }
+        g[k].n += c.n;
+      });
+      cs = Object.keys(g).map(function (k) { return g[k]; });
+    }
+    if (pas > 0.1) { notes.push(t.regroupe(VA.nb(pas, lg, 1))); }
     var lat0 = cs.reduce(function (a, c) { return a + c.lat; }, 0) / cs.length, kx = Math.cos(lat0 * Math.PI / 180);
     var nMax = Math.max.apply(null, cs.map(function (c) { return c.n; }));
     var lons = cs.map(function (c) { return c.lon; }), lats = cs.map(function (c) { return c.lat; });
-    var lonMin = Math.min.apply(null, lons) - 0.1, lonMax = Math.max.apply(null, lons) + 0.1, latMin = Math.min.apply(null, lats) - 0.1, latMax = Math.max.apply(null, lats) + 0.1, m;
+    var lonMin = Math.min.apply(null, lons) - pas, lonMax = Math.max.apply(null, lons) + pas, latMin = Math.min.apply(null, lats) - pas, latMax = Math.max.apply(null, lats) + pas, m;
     if (lonMax - lonMin < 1) { m = (lonMin + lonMax) / 2; lonMin = m - 0.5; lonMax = m + 0.5; }
     if (latMax - latMin < 1) { m = (latMin + latMax) / 2; latMin = m - 0.5; latMax = m + 0.5; }
     var W = 1000, pad = 30, sc = (W - 2 * pad) / ((lonMax - lonMin) * kx), H = Math.round(Math.min(560, (latMax - latMin) * sc + 2 * pad));
     sc = Math.min(sc, (H - 2 * pad) / (latMax - latMin));
     var ox = pad + (W - 2 * pad - (lonMax - lonMin) * kx * sc) / 2, oy = pad + (H - 2 * pad - (latMax - latMin) * sc) / 2;
     var X = function (lon) { return ox + (lon - lonMin) * kx * sc; }, Y = function (lat) { return oy + (latMax - lat) * sc; }, f1 = function (n) { return n.toFixed(1); };
-    var cw = Math.max(2, 0.1 * kx * sc - 2), ch = Math.max(2, 0.1 * sc - 2);
+    var cw = Math.max(2, pas * kx * sc - 2), ch = Math.max(2, pas * sc - 2);
     var bases = [];
-    if (!VA.enErreur(carte) && carte) {
+    if (!VA.enErreur(carte) && carte && carte.truncated) {
+      notes.push(t.basesTrop(VA.nb(carte.bases_total, lg)));
+    } else if (!VA.enErreur(carte) && carte) {
       (carte.features || []).forEach(function (f) {
         var p = f.properties || {}, c = f.geometry && f.geometry.coordinates;
         if (p.kind !== "base" || !c) { return; }
@@ -574,7 +626,7 @@
     }
     var o = '<svg role="img" aria-label="' + VA.esc(t.ariaDensite(cs.length, bases.length)) + '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block;border-radius:10px;background:var(--p2)">';
     cs.forEach(function (c) {
-      o += '<rect x="' + f1(X(c.lon - 0.05) + 1) + '" y="' + f1(Y(c.lat + 0.05) + 1) + '" width="' + f1(cw) + '" height="' + f1(ch) + '" rx="2" style="fill:var(--E)" fill-opacity="' +
+      o += '<rect x="' + f1(X(c.lon - pas / 2) + 1) + '" y="' + f1(Y(c.lat + pas / 2) + 1) + '" width="' + f1(cw) + '" height="' + f1(ch) + '" rx="2" style="fill:var(--E)" fill-opacity="' +
         (0.25 + 0.75 * Math.sqrt(c.n / nMax)).toFixed(2) + '"><title>' + VA.esc(t.session(c.n, lg) + " · " + VA.nb(c.lat, lg, 1) + "° · " + VA.nb(c.lon, lg, 1) + "°") + "</title></rect>";
     });
     bases.forEach(function (b) {
@@ -583,7 +635,8 @@
     });
     o += "</svg>";
     var tri = cs.slice().sort(function (a, b) { return b.n - a.n; });
-    return o + VA.note(t.legDensite) + details(t.voirMailles, '<div style="max-height:320px;overflow:auto">' + VA.tableau([t.colLat, t.colLon, t.colSessions], tri.map(function (c) {
+    if (tri.length > LIGNES_MAX) { notes.push(t.premieres(VA.nb(LIGNES_MAX, lg), VA.nb(tri.length, lg))); tri = tri.slice(0, LIGNES_MAX); }
+    return o + VA.note(t.legDensite) + notes.map(function (x) { return VA.note(x); }).join("") + details(t.voirMailles, '<div style="max-height:320px;overflow:auto">' + VA.tableau([t.colLat, t.colLon, t.colSessions], tri.map(function (c) {
       return '<tr><td class="m">' + VA.nb(c.lat, lg, 1) + '°</td><td class="m">' + VA.nb(c.lon, lg, 1) + '°</td><td class="m">' + VA.nb(c.n, lg) + "</td></tr>";
     }), 300) + "</div>");
   }
@@ -643,33 +696,65 @@
       cartesRepartition(lg, t, d) + carteGarde(lg, t, d) + "</div>";
   }
 
-  Vigie.page({
+  Vigie.page({ demo: true,
     onglet: "statistiques.html", sous: "statistiques.html", titre: { fr: "Statistiques", en: "Statistics" }, intervalle: 300000,
+    // Lectures en parallèle : la période (30 jours d'office) ne dépend de la durée gardée que si le hub
+    // garde moins ; les séries sont lues tout de suite pour la période attendue, et relues seulement si la
+    // durée gardée en donne une autre (avant : trois lectures l'une après l'autre).
     charger: function (api) {
-      return Promise.all([VA.lire(api, "/api/v1/stats/retention"), VA.lire(api, "/api/v1/me"), VA.lire(api, "/api/v1/alert-deliveries/settings")]).then(function (r0) {
-        var d = { garde: r0[0], me: VA.enErreur(r0[1]) ? null : r0[1], envoisReglage: r0[2] }, p = periode(d), c = chemins(p);
+      var lireSeries = function (p) {
+        var c = chemins(p);
         return Promise.all([VA.lire(api, c.dispo), VA.lire(api, c.distincts), p[0] > HEURES_RESEAU ? Promise.resolve(null) : VA.lire(api, c.reseau), VA.lire(api, c.pics),
-          VA.lire(api, c.rtcm), VA.lire(api, c.rovers), VA.lire(api, c.vbs), p[0] > HEURES_RESEAU ? lireCsv(p[1]) : Promise.resolve(null)]).then(function (r) {
+          VA.lire(api, c.rtcm), VA.lire(api, c.rovers), VA.lire(api, c.vbs), p[0] > HEURES_RESEAU ? lireCsv(p[1]) : Promise.resolve(null)]);
+      };
+      var attendue = periode({ garde: st.garde }), series = lireSeries(attendue);
+      // Bases en repère de la densité (au-delà de 300, le hub C ne les envoie pas : « truncated »).
+      var carte = VA.lire(api, "/api/v1/rovers/map?kind=base&max=300");
+      return Promise.all([VA.lire(api, "/api/v1/stats/retention"), VA.lire(api, "/api/v1/me"), VA.lire(api, "/api/v1/alert-deliveries/settings")]).then(function (r0) {
+        var d = { garde: r0[0], me: VA.enErreur(r0[1]) ? null : r0[1], envoisReglage: r0[2] }, p = periode(d);
+        st.garde = r0[0];
+        return Promise.all([p[0] === attendue[0] && p[1] === attendue[1] ? series : lireSeries(p), carte]).then(function (rr) {
+          var r = rr[0];
           d.dispo = r[0]; d.distincts = r[1]; d.reseau = r[2]; d.pics = r[3]; d.rtcm = r[4]; d.rovers = r[5]; d.vbs = r[6]; d.csv = r[7];
           // Un propriétaire ne lit les rovers que base par base (le hub répond 400 sans « mountpoint ») :
           // cette page montre tout le réseau, la donnée lui est donc réservée, pas inconnue.
           if (d.me && d.me.role === "owner") {
             [d.rovers, d.vbs].forEach(function (x) { if (VA.enErreur(x) && x && x.statut === 400) { x.statut = 403; } });
           }
-          var hm = !VA.enErreur(d.rovers) && d.rovers && (d.rovers.heatmap || []).length;
-          return (hm ? VA.lire(api, "/api/v1/rovers/map") : Promise.resolve(null)).then(function (m) { d.carte = m; return d; });
+          d.carte = rr[1];
+          // Carte de chaleur : lue après le reste (la page s'affiche sans l'attendre), puis la page est
+          // redessinée (seul son bloc change). Relue à chaque relecture de la page.
+          d.cleChaleur = chemins(p).chaleur;
+          if (!VA.enErreur(d.rovers) && d.rovers && !Array.isArray(d.rovers.heatmap)) {
+            var cle = d.cleChaleur, garde = st.chaleur && st.chaleur.cle === cle ? st.chaleur.donnee : undefined;
+            st.chaleur = { cle: cle, donnee: garde };
+            VA.lire(api, cle).then(function (x) {
+              if (!st.chaleur || st.chaleur.cle !== cle) { return; }
+              st.chaleur.donnee = x;
+              if (st.rendre) { st.rendre(); }
+            });
+          }
+          return d;
         });
       });
     },
     contenu: function (lg, d) { return contenu(lg, d); },
     brancher: function (main, d, outils) {
       var t = T[outils.langue()], toutes = periodes(gardeDe(d));
+      st.rendre = outils.rendre;
       VA.reessayer(main, outils);
       main.querySelectorAll(".ph + div > a").forEach(function (a, i) {
         a.addEventListener("click", function (ev) {
           ev.preventDefault();
-          if (periode(d)[1] !== toutes[i][1]) { st.jours = toutes[i][1]; st.msg = null; outils.rafraichir(); }
+          if (periode(d)[1] !== toutes[i][1]) { st.jours = toutes[i][1]; st.msg = null; st.pageTrafic = 0; outils.rafraichir(); }
         });
+      });
+      // Pages du tableau du trafic (écrit à l'ouverture de son volet) : un seul écouteur, sur le contenu.
+      main.addEventListener("click", function (ev) {
+        var b2 = ev.target && ev.target.closest ? ev.target.closest("[data-st-trafic]") : null;
+        if (!b2 || b2.disabled) { return; }
+        st.pageTrafic = Math.max(0, Number(b2.getAttribute("data-st-trafic")) || 0);
+        outils.rendre();
       });
       var b = main.querySelector(".ph button");
       if (b) {

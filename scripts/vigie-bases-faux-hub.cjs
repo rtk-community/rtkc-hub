@@ -56,6 +56,10 @@ function fabriquer() {
 // comme sur un vrai hub).
 function demarrer(dirVigie, dirGen, options = {}) {
   const bases = fabriquer();
+  // options.memePlace : trois bases de plus au même endroit (Budapest), pour la liste de choix de la carte.
+  if (options.memePlace) {
+    for (let i = 1; i <= 3; i++) bases.push({ mp: `HUN900${i}`, pays: { id: 'HUN', name: 'Hongrie' }, region: { id: 'HU-BU', name: 'Budapest' }, lat: 47.4979, lon: 19.0402, silent: 7200 });
+  }
   const horloge = options.horloge || (() => 0);
   const API = {
     '/api/v1/me': () => ({ id: 1, username: 'essai', role: 'admin', auth: 'session' }),

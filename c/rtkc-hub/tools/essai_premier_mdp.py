@@ -126,6 +126,9 @@ class Hub:
             'MH_MANUEL_DIR': str(DEPOT / 'docs' / 'manuel'),
             'ASAN_OPTIONS': 'detect_leaks=1:abort_on_error=1',
             'UBSAN_OPTIONS': 'print_stacktrace=1:halt_on_error=1',
+            # Mode démonstration (allumé par défaut dans un vrai hub) : éteint pour les essais, qui
+            # supposent un hub vide ; l'essai du mode démo le rallume par extra {'MH_MODE_DEMO': '1'}.
+            'MH_MODE_DEMO': '0',
         }
         for cle, nom in [('CASTER_CONFIG_DIR', 'caster'), ('HUB_ARCHIVE_DIR', 'archive'),
                          ('HUB_DECIPEDE_DIR', 'decipede'), ('HUB_UPDATES_DIR', 'updates'),

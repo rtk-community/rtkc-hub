@@ -11,6 +11,7 @@
 #include <inttypes.h>
 #include <math.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdatomic.h>
@@ -842,10 +843,129 @@ static int create_dir_all(char *p, size_t n)
 	return rc;
 }
 
+/* ------------------------------------------------------------------ interrupteur (propre au hub C) */
+
+bool mh_vbs_reglage_texte(const char *s, size_t n, bool *enabled)
+{
+	json_error_t je;
+	json_t *v = s ? json_loadb(s, n, 0, &je) : nullptr;
+	const json_t *e = json_is_object(v) ? json_object_get(v, "enabled") : nullptr;
+	bool ok = json_is_boolean(e);
+	if (ok)
+		*enabled = json_is_true(e);
+	json_decref(v);
+	return ok;
+}
+
+int mh_vbs_reglage_lire(mh_db *db, bool *enabled)
+{
+	const char *v[1] = {MH_VBSA_CLE};
+	PGresult *q = mh_q(db, "SELECT value::text FROM settings WHERE key = $1", 1, v, nullptr);
+	int out = -2;
+	if (mh_db_ok(q)) {
+		out = 0;
+		if (PQntuples(q) > 0 && !PQgetisnull(q, 0, 0)) {
+			const char *s = PQgetvalue(q, 0, 0);
+			out = mh_vbs_reglage_texte(s, strlen(s), enabled) ? 1 : -3;
+		}
+	}
+	PQclear(q);
+	return out;
+}
+
+/* Cache du programme : valeur, date de la dernière lecture réussie (horloge monotone). */
+static pthread_mutex_t actif_mu = PTHREAD_MUTEX_INITIALIZER;
+static bool actif_lu, actif_val;
+static int64_t actif_quand;
+
+static int64_t actif_ms(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* Valeur gardée encore fraîche : vrai et *v. */
+static bool actif_frais(bool *v)
+{
+	pthread_mutex_lock(&actif_mu);
+	bool f = actif_lu && actif_ms() - actif_quand < MH_VBSA_CACHE_MS;
+	*v = actif_val;
+	pthread_mutex_unlock(&actif_mu);
+	return f;
+}
+
+static bool actif_garde(const mh_config *cfg)
+{
+	pthread_mutex_lock(&actif_mu);
+	bool v = actif_lu ? actif_val : cfg->vbs_enabled;
+	pthread_mutex_unlock(&actif_mu);
+	return v;
+}
+
+bool mh_vbs_actif(mh_db *db, const mh_config *cfg)
+{
+	bool v;
+	if (actif_frais(&v))
+		return v;
+	if (!db)
+		return actif_garde(cfg);
+	bool lu = false;
+	int m = mh_vbs_reglage_lire(db, &lu);
+	if (m == -2) /* base en échec : dernière valeur connue, relue au prochain appel */
+		return actif_garde(cfg);
+	v = m == 1 ? lu : cfg->vbs_enabled;
+	pthread_mutex_lock(&actif_mu);
+	bool avant = actif_lu ? actif_val : cfg->vbs_enabled;
+	actif_lu = true;
+	actif_val = v;
+	actif_quand = actif_ms();
+	pthread_mutex_unlock(&actif_mu);
+	if (avant != v)
+		mh_info("VBS %s (réglage %s)", v ? "allumé" : "éteint", m == 1 ? "de Vigie" : "VBS_ENABLE de départ");
+	return v;
+}
+
+bool mh_vbs_actif_pool(struct mh_db_pool *pool, const mh_config *cfg)
+{
+	bool v;
+	if (actif_frais(&v))
+		return v;
+	mh_db *db = pool ? mh_db_acquire(pool, 2000) : nullptr;
+	v = mh_vbs_actif(db, cfg);
+	if (db)
+		mh_db_release(pool, db);
+	return v;
+}
+
+void mh_vbs_actif_oublier(void)
+{
+	pthread_mutex_lock(&actif_mu);
+	actif_quand = actif_ms() - MH_VBSA_CACHE_MS;
+	pthread_mutex_unlock(&actif_mu);
+}
+
+/* Marqueur « actif.conf » du conteneur de vbsd : 1 réécrit, 0 inchangé (ou dossier absent, VBS
+ * éteint), -1 et le message. */
+static int marquer(const char *dir, bool actif, char *err, size_t el)
+{
+	struct stat st;
+	if (!actif && stat(dir, &st) != 0 && errno == ENOENT)
+		return 0;
+	mh_buf m;
+	mh_buf_init(&m, 0);
+	mh_buf_puts(&m, actif ? "actif=1\n" : "actif=0\n");
+	int r = write_if_changed(dir, MH_VBSA_MARQUEUR, &m, err, el);
+	mh_buf_free(&m);
+	if (r > 0)
+		mh_info("vbsd %s : %s/%s écrit", actif ? "demandé" : "mis au repos", dir, MH_VBSA_MARQUEUR);
+	return r;
+}
+
 int mh_vbs_sync(mh_db *db, const mh_config *cfg, char *err, size_t el)
 {
-	if (!cfg->vbs_enabled)
-		return 0;
+	if (!mh_vbs_actif(db, cfg))
+		return marquer(cfg->vbs_config_dir ? cfg->vbs_config_dir : "/etc/vbs", false, err, el) < 0 ? -1 : 0;
 	mh_buf cache, coords;
 	mh_buf_init(&cache, 0);
 	mh_buf_init(&coords, 0);
@@ -872,6 +992,9 @@ int mh_vbs_sync(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	if (a || b)
 		mh_info("fichiers de vbsd régénérés (cache : %s, coordonnées : %s)", a ? "true" : "false",
 			b ? "true" : "false");
+	/* Marqueur après les deux fichiers : le conteneur démarre vbsd quand tout est là. */
+	if (marquer(dir, true, err, el) < 0)
+		goto out;
 	rc = a || b ? 1 : 0;
 out:
 	mh_buf_free(&cache);
@@ -1927,4 +2050,75 @@ bool mh_vbs_coverage_tick(mh_vbs_loop *l, struct mh_db_pool *pool, const mh_conf
 		mh_warn("couverture VBS : %s", err);
 	mh_db_release(pool, db);
 	return true;
+}
+
+/* ------------------------------------------------------------------ bloc « vbs: » du caster */
+
+static bool ligne_est(const char *l, size_t n, const char *texte)
+{
+	size_t t = strlen(texte);
+	return n == t && memcmp(l, texte, t) == 0;
+}
+
+static bool montage_bloc_ok(const char *m)
+{
+	size_t n = m ? strlen(m) : 0;
+	if (n < 1 || n > 100)
+		return false;
+	for (size_t i = 0; i < n; i++) {
+		char c = m[i];
+		if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' ||
+		      c == '-'))
+			return false;
+	}
+	return true;
+}
+
+int mh_vbs_bloc_caster(const char *yaml, size_t n, const char *frag, size_t fn, const char *mountpoint, mh_buf *out)
+{
+	/* Balises : une fois chacune, début avant fin, lignes entières (comme balises_ok de
+	 * deploy/caster/entrypoint.sh pour les ports). */
+	size_t nd = 0, nf = 0, apres_debut = 0, avant_fin = 0;
+	for (size_t i = 0; i < n;) {
+		const char *nl = memchr(yaml + i, '\n', n - i);
+		size_t fin = nl ? (size_t)(nl - yaml) : n;
+		if (ligne_est(yaml + i, fin - i, MH_VBS_BLOC_DEBUT)) {
+			nd++;
+			apres_debut = nl ? fin + 1 : n;
+		} else if (ligne_est(yaml + i, fin - i, MH_VBS_BLOC_FIN)) {
+			nf++;
+			avant_fin = i;
+		}
+		i = nl ? fin + 1 : n;
+	}
+	if (nd != 1 || nf != 1 || apres_debut > avant_fin)
+		return 1;
+	if (frag && (!montage_bloc_ok(mountpoint) || memchr(frag, 0, fn)))
+		return -1;
+	mh_buf_reset(out);
+	mh_buf_put(out, yaml, apres_debut);
+	static const char cle[] = "    vbs_mountpoint:";
+	for (size_t i = 0; frag && i < fn;) {
+		const char *nl = memchr(frag + i, '\n', fn - i);
+		size_t fin = nl ? (size_t)(nl - frag) : fn;
+		const char *l = frag + i;
+		size_t ll = fin - i;
+		if (ligne_est(l, ll, MH_VBS_BLOC_DEBUT) || ligne_est(l, ll, MH_VBS_BLOC_FIN)) {
+			mh_buf_reset(out);
+			return -1;
+		}
+		if (ll >= sizeof cle - 1 && memcmp(l, cle, sizeof cle - 1) == 0) {
+			size_t k = sizeof cle - 1;
+			while (k < ll && l[k] == ' ')
+				k++;
+			mh_buf_put(out, l, k);
+			mh_buf_puts(out, mountpoint);
+		} else {
+			mh_buf_put(out, l, ll);
+		}
+		mh_buf_putc(out, '\n');
+		i = nl ? fin + 1 : fn;
+	}
+	mh_buf_put(out, yaml + avant_fin, n - avant_fin);
+	return mh_buf_failed(out) ? -1 : 0;
 }

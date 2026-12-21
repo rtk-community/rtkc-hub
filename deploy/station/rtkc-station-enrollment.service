@@ -1,6 +1,7 @@
 # Optional initial provisioning profile. Not installed/enabled by default.
 # Replace @BIN@ with rtkc-station (or the name of an older Station program).
-# Renamed from rtkc-station-enrollment.service (Alias keeps the old name).
+# Renamed with the rtkc prefix: the Alias= line below keeps the previous name. The published
+# copy has no such line (it would name the unit itself).
 [Unit]
 Description=RTKC Station initial private invitation enrollment
 After=network-online.target time-sync.target
@@ -30,4 +31,3 @@ RestrictNamespaces=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]
-Alias=rtkc-station-enrollment.service

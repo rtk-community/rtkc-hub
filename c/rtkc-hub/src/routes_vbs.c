@@ -402,7 +402,7 @@ void mh_h_vbs_status(mh_ctx *c)
 	json_t *b = json_pack("{s:I, s:I, s:I, s:I, s:O}", "total", (json_int_t)views.n, "included",
 			      (json_int_t)included, "trusted", (json_int_t)trusted, "live", (json_int_t)live, "families",
 			      fam);
-	json_t *r = json_pack("{s:b, s:s, s:s, s:s, s:I, s:b, s:o, s:o, s:O, s:O, s:O}", "enabled", cfg->vbs_enabled,
+	json_t *r = json_pack("{s:b, s:s, s:s, s:s, s:I, s:b, s:o, s:o, s:O, s:O, s:O}", "enabled", mh_vbs_actif(db, cfg),
 			      "mountpoint", mp, "tiles", cfg->vbs_tiles ? cfg->vbs_tiles : "hex", "frame",
 			      cfg->vbs_frame ? cfg->vbs_frame : "ETRF2000", "live_after_s", (json_int_t)cfg->vbs_live_after_s,
 			      "decide_available", mh_vbs_bin_ok(cfg), "files", files, "bases", b, "sessions", sessions,

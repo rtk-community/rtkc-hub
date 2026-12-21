@@ -10,8 +10,10 @@
  * U. Drepper comme la crate sha-crypt 0.5) si CASTER_AUTH_HASH=sha512 (défaut), sel dérivé de
  * l'entrée par SHA-256.
  *
- * Fichiers de vbsd (vbs::sync, VBS_ENABLE=1) : réécrits à chaque génération (vbs.c), erreur
- * journalisée sans arrêter la génération, comme le Rust.
+ * Fichiers de vbsd (vbs::sync, VBS allumé) : réécrits à chaque génération (vbs.c), erreur
+ * journalisée sans arrêter la génération, comme le Rust. Propre au hub C : bloc « vbs: » du
+ * caster.yaml effectif écrit ou retiré selon l'interrupteur du VBS (caster_yaml_vbs), puis caster
+ * rechargé.
  */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -557,7 +559,7 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 	if (header)
 		mh_buf_put(st, header, trim_end_len(header, hl));
 	mh_buf_putc(st, '\n');
-	if (cfg->vbs_enabled && cfg->vbs_mountpoint &&
+	if (mh_vbs_actif(db, cfg) && cfg->vbs_mountpoint &&
 	    mh_valid_mountpoint(cfg->vbs_mountpoint, strlen(cfg->vbs_mountpoint)))
 		mh_buf_putf(st,
 			    "STR;%s;VBS (station virtuelle);RTCM 3.3;1005(10),1033(10),1230(10),1077(1),1087(1),1097(1),1127(1);2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;46.000;2.000;1;0;RTK Community-VBS;none;B;N;;\n",
@@ -919,6 +921,83 @@ void mh_caster_note_reload(mh_db *db)
 	PQclear(r);
 }
 
+/* Bloc « vbs: » du caster.yaml effectif (propre au hub C, vbs.h) : présent si le VBS est allumé
+ * (réglage de Vigie, mh_vbs_actif), vide s'il est éteint, pour que le caster n'essaie jamais vbsd
+ * quand celui-ci est au repos. 1 si caster.yaml a été réécrit (le caster doit être rechargé), 0
+ * sinon. Rien n'arrête la génération : fichier absent (rien à faire), sans balises (caster pas
+ * encore redémarré avec le nouvel entrypoint), fragment illisible, erreur d'écriture : averti une
+ * fois, fichier laissé. */
+static atomic_bool bloc_vbs_averti;
+
+static void bloc_vbs_avertir(const char *quoi, const char *detail)
+{
+	if (!atomic_exchange(&bloc_vbs_averti, true))
+		mh_warn("bloc VBS du caster non géré (%s%s%s) : le caster garde celui de son démarrage", quoi,
+			detail ? " : " : "", detail ? detail : "");
+}
+
+static int caster_yaml_vbs(const mh_config *cfg, bool actif)
+{
+	char path[4096];
+	snprintf(path, sizeof path, "%s/caster.yaml", cfg->caster_config_dir);
+	size_t yl = 0, fl = 0;
+	errno = 0;
+	char *yaml = read_text(path, &yl);
+	if (!yaml) {
+		/* Absent : caster qui ne partage pas ce dossier (autre installation, essais) ; rien à
+		 * faire, sans bruit. Présent mais illisible : averti une fois. */
+		if (errno != ENOENT)
+			bloc_vbs_avertir("caster.yaml illisible", path);
+		return 0;
+	}
+	char *frag = nullptr;
+	if (actif) {
+		const char *fp = getenv("CASTER_VBS_YAML");
+		if (!fp || !*fp)
+			fp = MH_VBS_BLOC_FRAGMENT;
+		frag = read_text(fp, &fl);
+		if (!frag) {
+			bloc_vbs_avertir("fragment illisible", fp);
+			free(yaml);
+			return 0;
+		}
+	}
+	int w = 0;
+	mh_buf nv;
+	mh_buf_init(&nv, 0);
+	int r = mh_vbs_bloc_caster(yaml, yl, frag, fl, cfg->vbs_mountpoint, &nv);
+	if (r == 1) {
+		bloc_vbs_avertir("balises absentes ou en double", path);
+	} else if (r < 0) {
+		bloc_vbs_avertir("fragment ou point de montage VBS refusé", cfg->vbs_mountpoint);
+	} else if (nv.len != yl || memcmp(nv.data, yaml, yl) != 0) {
+		/* Relu juste avant d'écrire : si l'entrypoint du caster vient de le réécrire (caster qui
+		 * redémarre), on ne remplace pas sa version ; le passage suivant (une minute) reprend. */
+		size_t l2 = 0;
+		char *encore = read_text(path, &l2);
+		bool pareil = encore && l2 == yl && memcmp(encore, yaml, yl) == 0;
+		free(encore);
+		char werr[512] = "";
+		if (pareil) {
+			w = write_if_changed(cfg->caster_config_dir, "caster.yaml", &nv, werr, sizeof werr);
+			if (w < 0) {
+				mh_warn("bloc VBS du caster : %s", werr);
+				w = 0;
+			} else if (w > 0) {
+				mh_info("bloc VBS du caster %s (VBS %s dans Vigie)", actif ? "ajouté" : "retiré",
+					actif ? "allumé" : "éteint");
+				atomic_store(&bloc_vbs_averti, false);
+			}
+		}
+	} else {
+		atomic_store(&bloc_vbs_averti, false);
+	}
+	mh_buf_free(&nv);
+	free(frag);
+	free(yaml);
+	return w;
+}
+
 static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, size_t el)
 {
 	pthread_mutex_lock(&sync_lock);
@@ -963,7 +1042,8 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		if (mh_vbs_sync(db, cfg, verr, sizeof verr) < 0)
 			mh_warn("fichiers de vbsd : %s", verr);
 	}
-	if ((a || b || c || d) && set_pending(cfg, true) != 0) {
+	int e = caster_yaml_vbs(cfg, mh_vbs_actif(db, cfg));
+	if ((a || b || c || d || e) && set_pending(cfg, true) != 0) {
 		snprintf(err, el, ".reload-pending : %s", strerror(errno));
 		goto out;
 	}

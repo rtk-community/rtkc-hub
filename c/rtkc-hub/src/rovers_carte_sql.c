@@ -6,12 +6,6 @@
 
 #include "rovers_carte_sql.h"
 
-/* Sessions de rs (api/rovers.rs : stats), blancs ramenés à une espace. */
-#define RS_SESSIONS                                                                                                   \
-	"SELECT s.id FROM sessions s JOIN rover_sessions r ON r.session_id = s.id WHERE s.kind = 'client' AND "     \
-	"s.started_at > now() - make_interval(days => $1) AND ($2::text IS NULL OR s.mountpoint = $2 OR "            \
-	"s.virtual_mountpoint = $2)"
-
 /* Fin de la définition de rs dans la requête du Rust : mêmes tables, mêmes conditions que
  * RS_SESSIONS. */
 static const char RS_FIN[] = "FROM sessions s JOIN rover_sessions r ON r.session_id = s.id WHERE s.kind = 'client' "
@@ -24,7 +18,10 @@ static const char ANCIEN[] =
 	"1) AS lon, count(DISTINCT g.session_id) AS sessions FROM gga_points g WHERE g.session_id IN (SELECT id FROM rs) "
 	"GROUP BY 1, 2 HAVING count(DISTINCT g.session_id) >= 3) c), '[]'::json)";
 
-static const char NOUVEAU[] = "'heatmap', " MH_CARTE_SQL(RS_SESSIONS, "");
+static const char NOUVEAU[] = "'heatmap', " MH_CARTE_CASES_SQL(MH_RS_SESSIONS);
+
+/* Carte non calculée (part=summary). */
+static const char RESUME[] = "'heatmap', NULL::json";
 
 static bool blanc(char c)
 {
@@ -84,7 +81,8 @@ static bool entre(const char *d, const char *f, const char *m)
 	return false;
 }
 
-char *mh_rovers_carte_remplacer(const char *sql)
+/* Copie de sql où le morceau de la carte du Rust est remplacé par nouveau (n octets). */
+static char *remplacer_par(const char *sql, const char *nouveau, size_t n)
 {
 	size_t lg, lr;
 	if (!sql || strncmp(sql, "WITH rs AS (", 12) != 0)
@@ -97,11 +95,21 @@ char *mh_rovers_carte_remplacer(const char *sql)
 	if (!trouve)
 		return nullptr;
 	size_t avant = (size_t)(trouve - sql), apres = strlen(trouve + lg);
-	char *r = malloc(avant + sizeof NOUVEAU - 1 + apres + 1);
+	char *r = malloc(avant + n + apres + 1);
 	if (!r)
 		return nullptr;
 	memcpy(r, sql, avant);
-	memcpy(r + avant, NOUVEAU, sizeof NOUVEAU - 1);
-	memcpy(r + avant + sizeof NOUVEAU - 1, trouve + lg, apres + 1);
+	memcpy(r + avant, nouveau, n);
+	memcpy(r + avant + n, trouve + lg, apres + 1);
 	return r;
+}
+
+char *mh_rovers_carte_remplacer(const char *sql)
+{
+	return remplacer_par(sql, NOUVEAU, sizeof NOUVEAU - 1);
+}
+
+char *mh_rovers_carte_resume(const char *sql)
+{
+	return remplacer_par(sql, RESUME, sizeof RESUME - 1);
 }

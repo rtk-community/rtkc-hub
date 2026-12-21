@@ -526,6 +526,7 @@ int main(void)
 	mh_ha_prev prev = {0};
 	/* Instant::now() - 3600 s : premier tour avec l'inventaire */
 	double last_inventory = mono() - 3600.0;
+	char demande_ecrite[48] = ""; /* identifiant de la dernière demande écrite pour l'hôte */
 	size_t rn = 0;
 	char *rootn = mh_hf_norm(p.root, &rn);
 	bool native = rootn && !strcmp(rootn, "/");
@@ -584,6 +585,8 @@ int main(void)
 		/* propre au hub C : état NTP de l'horloge du serveur */
 		json_object_set_new(data, "clock", mh_horloge_lire());
 		json_object_set_new(report, "data", data);
+		/* propre au hub C : l'agent sait suivre l'état de la demande (annulation comprise) */
+		json_object_set_new(report, "demande_v", json_integer(1));
 		bool fresh = result_fresh(p.state);
 		if (mono() - last_inventory >= 600.0 || fresh) {
 			json_t *inv = mh_ha_inventory(&p);
@@ -612,8 +615,23 @@ int main(void)
 			json_t *v = mh_utf8_valid(body.data ? body.data : "", body.len)
 					    ? mh_json_parse_serde(body.data ? body.data : "", body.len)
 					    : nullptr;
+			json_t *dm = v ? json_object_get(v, "demande") : nullptr;
 			json_t *rq = v ? json_object_get(v, "request") : nullptr;
-			if (rq && json_is_string(rq)) {
+			if (dm) {
+				/* Hub qui dit l'état de la demande à chaque relevé : request.json suit cet état
+				 * (annulation comprise) ; l'ancien champ « request » est ignoré. */
+				int dr = mh_ha_demande(p.state, dm, demande_ecrite, sizeof demande_ecrite);
+				const char *da = json_string_value(json_object_get(dm, "action"));
+				const char *di = json_string_value(json_object_get(dm, "id"));
+				if (dr == 1) {
+					mh_info("demande %s (%s) transmise à l'hôte", da ? da : "?", di ? di : "?");
+					last_inventory = mono() - 600.0 + 60.0;
+				} else if (dr == 2) {
+					mh_warn("demande d'action retirée du dossier de l'hôte : annulée ou expirée au hub");
+				} else if (dr < 0) {
+					mh_warn("demande d'action illisible ou non écrite : rien transmis à l'hôte");
+				}
+			} else if (rq && json_is_string(rq)) {
 				const char *req = json_string_value(rq);
 				size_t rl = json_string_length(rq);
 				char *f = mh_hf_join(p.state, "request");

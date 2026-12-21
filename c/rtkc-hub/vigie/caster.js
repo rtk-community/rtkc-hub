@@ -426,7 +426,9 @@
   }
   function retourHtml(cle) {
     var r = etatPage.retours[cle];
-    return '<div class="cs-retour" data-retour="' + VR.esc(cle) + '" role="status" aria-live="polite">' + (r ? messageCarte(r.sorte, r.texte) : "") + "</div>";
+    // Marge de défilement : la réponse montrée par scrollIntoView ne touche pas le bord de l'écran (le rendu
+    // partiel garde la page à sa place, au demi-pixel près).
+    return '<div class="cs-retour" data-retour="' + VR.esc(cle) + '" role="status" aria-live="polite" style="scroll-margin:12px">' + (r ? messageCarte(r.sorte, r.texte) : "") + "</div>";
   }
   // Un réglage de l'API (castreg.h) au balisage de base (« fieldset.fs », options à choix). Chaque choix
   // réagit au clic (brancher) : permis, il s'enregistre ; éteint, la carte dit pourquoi et quoi faire.
