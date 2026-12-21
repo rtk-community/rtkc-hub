@@ -57,7 +57,7 @@ h = draw({ runtime: r });
 assert.match(etat(h), /^\[warn\] Relais d’une base physique/);
 assert.match(T(h), /4 \/ 256/);
 assert.match(T(h), /reçu il y a 2 s/);
-assert.doesNotMatch(h, /<script>/);
+assert.doesNotMatch(h, /<script/i);
 assert.match(T(h), /Zones personnalisées non disponible avec ce moteur/);
 assert.match(T(h), /Âge maximal admis des observations non disponible avec ce moteur/);
 assert.match(T(h), /Processus en service non disponible avec ce moteur \/ non disponible avec ce moteur/);
