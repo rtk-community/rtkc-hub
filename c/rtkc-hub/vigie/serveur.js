@@ -379,7 +379,7 @@
     var on = o.value === 1, t = lg === "en" ? o.title_en : o.title_fr;
     return '<span role="' + (ok ? "switch" : "img") + '" data-cle="' + Vigie.esc(o.key) + '"' + (ok ? ' tabindex="0" aria-checked="' + on + '"' : "") +
       ' aria-label="' + Vigie.esc(t) + x.deuxPoints + (on ? x.allumee : x.eteinte) +
-      '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:var(--' + (on ? "ink" : "line") + ')' +
+      '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:var(--' + (on ? "ok" : "line") + ')' +
       '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:var(--" + (on ? "bg" : "mut") + ')"></span></span>';
   }
   function publiques(d, lg, x) {

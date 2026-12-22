@@ -208,20 +208,40 @@ function lotInvitations(id, nb, debut) {
     await main(p).getByRole('button', { name: 'Enregistrer' }).click();
     ok(await attendreTexte(p, 'Zone : latitude, longitude et rayon, ou les trois vides.'), 'zone incomplète : refusée par la page');
     eq((await api(p, 'GET', '/api/v1/pairing/auto')).j.policy.zone, null, 'zone incomplète : rien enregistré (API)');
-    await p.selectOption('#pa-on', '1');
     await p.fill('#pa-max', '5');
     await p.fill('#pa-ip', '2');
     await p.fill('#pa-lon', '-1.6');
     await p.fill('#pa-r', '100');
     await p.fill('#pa-excl', '203.0.113.\nferme');
     await main(p).getByRole('button', { name: 'Enregistrer' }).click();
-    ok(await attendreTexte(p, 'Validation automatique active.'), 'réglage : message');
+    ok(await attendreTexte(p, 'Limites enregistrées.'), 'réglage : message');
+    eq((await api(p, 'GET', '/api/v1/pairing/auto')).j.policy.enabled, false, 'réglage : enregistrer les limites n\'allume rien (API)');
+    // Interrupteur : un clic ouvre la confirmation ; « Annuler » ne change rien ; « Allumer » agit tout de suite.
+    const inter = main(p).getByRole('switch', { name: /^Validation automatique/ });
+    eq([await inter.getAttribute('aria-checked'), await inter.getAttribute('aria-label')], ['false', 'Validation automatique : coupé'], 'interrupteur : coupé');
+    await inter.click();
+    ok(/au plus 5 par jour/.test(await dlg(p).textContent()), 'interrupteur : la confirmation dit la limite');
+    await dlg(p).getByRole('button', { name: 'Annuler' }).click();
+    eq((await api(p, 'GET', '/api/v1/pairing/auto')).j.policy.enabled, false, 'interrupteur : annulé, rien ne change (API)');
+    await inter.focus();
+    await p.keyboard.press('Space');
+    await dlg(p).getByRole('button', { name: 'Allumer' }).click();
+    ok(await attendreTexte(p, 'Validation automatique active.'), 'interrupteur au clavier : allumé, message');
     const pol = (await api(p, 'GET', '/api/v1/pairing/auto')).j.policy;
     eq([pol.enabled, pol.max_per_day, pol.max_per_ip_per_day, pol.zone, pol.exclusions], [true, 5, 2, { lat: 48.1, lon: -1.6, radius_km: 100 }, ['203.0.113.', 'ferme']], 'réglage : relu par l\'API');
     const auto = main(p).locator('.g').first().locator('section.p.c12', { has: p.locator('h2', { hasText: /^Validation automatique$/ }) });
     eq(await auto.locator('h2 + span').textContent(), 'active', 'panneau de la maquette : « active »');
     ok((await auto.textContent()).includes('100 km autour de 48,1°, -1,6°') && (await auto.textContent()).includes('au plus 5 bases par jour et 2 par adresse'), 'panneau de la maquette : critères réels');
-    eq(await auto.locator('[role=img]').getAttribute('aria-label'), 'Validation automatique : activé', 'interrupteur : activé');
+    eq([await inter.getAttribute('aria-label'), await inter.getAttribute('aria-checked')], ['Validation automatique : activé', 'true'], 'interrupteur : activé');
+    ok(/var\(--ok\)/.test(await inter.getAttribute('style')), 'interrupteur allumé : vert');
+    // Couper est immédiat et garde les limites ; puis rallumé pour la suite.
+    await inter.click();
+    ok(await attendreTexte(p, 'Validation automatique désactivée.'), 'interrupteur : coupé en un clic');
+    const pol2 = (await api(p, 'GET', '/api/v1/pairing/auto')).j.policy;
+    eq([pol2.enabled, pol2.max_per_day, pol2.max_per_ip_per_day, pol2.zone, pol2.exclusions], [false, 5, 2, { lat: 48.1, lon: -1.6, radius_km: 100 }, ['203.0.113.', 'ferme']], 'interrupteur : coupé, limites gardées (API)');
+    await inter.click();
+    await dlg(p).getByRole('button', { name: 'Allumer' }).click();
+    ok(await attendreTexte(p, 'Validation automatique active.'), 'interrupteur : rallumé');
 
     // 8. Invitations du parc : lot invalide, import (101 invitations, deux pages), révocation.
     const fichiers = [{ name: 'batch-a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(lotInvitations('a', 100, 0))) },
@@ -277,7 +297,7 @@ function lotInvitations(id, nb, debut) {
     await p.keyboard.press('Escape');
     await main(p).locator('.ph h1', { hasText: 'Pairings' }).waitFor();
     eq(await main(p).locator('nav a').nth(2).textContent(), 'Decisions of the last 24 h', 'anglais : parties traduites');
-    ok((await main(p).textContent()).includes('Automatic approval setting'), 'anglais : réglage traduit');
+    ok((await main(p).textContent()).includes('Automatic approval limits'), 'anglais : réglage traduit');
     ok((await p.locator('[data-lang="fr"] .app').innerHTML()) === '', 'anglais : bloc français vidé');
     await vis(p).locator('.dispb').click();
     await vis(p).locator('[data-act=fr]').click();

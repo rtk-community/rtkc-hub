@@ -14,7 +14,7 @@
 var VigieFond = (function () {
   "use strict";
   var MAPLIBRE_VERSION = "6.23.0";
-  var etat = { lu: false, actif: false, echec: false, ml: null, styles: {}, cartes: [] };
+  var etat = { lu: false, actif: false, echec: false, raison: "", ml: null, styles: {}, cartes: [] };
 
   // ---- projection de Mercator (celle des tuiles : x proportionnel à la longitude, y = ln tan(π/4 + φ/2))
   var LAT_MAX = 85.05;
@@ -57,9 +57,55 @@ var VigieFond = (function () {
   function lireJson(u) {
     return fetch(u, { credentials: "same-origin" }).then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status + " " + u); } return r.json(); });
   }
+  // Couleurs du thème sombre : le style « dark » d'OpenFreeMap est presque noir sur noir. Terre, mer, forêts,
+  // routes et noms reçoivent ici des couleurs distinctes, dans les tons de Vigie. Une couche absente du
+  // style (changement chez le fournisseur) est laissée comme elle est.
+  var SOMBRE = [
+    [/^background$/, { "background-color": "#2a3442" }],
+    [/^water$/, { "fill-color": "#17405f" }],
+    [/^waterway$/, { "line-color": "#2b6088" }],
+    [/^landcover_(ice_shelf|glacier)$/, { "fill-color": "#55657a" }],
+    [/^landuse_residential$/, { "fill-color": "#364253", "fill-opacity": 0.8 }],
+    [/^(landcover_wood|landuse_park)$/, { "fill-color": "#29493c" }],
+    [/^building$/, { "fill-color": "#3b485a", "fill-outline-color": "#4a596e" }],
+    [/^(aeroway-area|road_area_pier)$/, { "fill-color": "#364253" }],
+    [/^(aeroway-taxiway|aeroway-runway|aeroway-runway-casing|road_pier)$/, { "line-color": "#5b6a80" }],
+    [/^(highway_path|highway_minor)$/, { "line-color": "#53627a" }],
+    [/^highway_(major|motorway)_casing$/, { "line-color": "#1d2633" }],
+    [/^highway_major_(inner|subtle)$/, { "line-color": "#7587a1" }],
+    [/^highway_motorway_(inner|subtle)$/, { "line-color": "#8f7c58" }],
+    [/^railway(_transit|_minor)?$/, { "line-color": "#66758b" }],
+    [/^railway(_transit|_minor)?_dashline$/, { "line-color": "#2a3442" }],
+    [/^boundary_state$/, { "line-color": "#7c8ba3" }],
+    [/^boundary_country/, { "line-color": "#b9c5d6" }],
+    [/^water_name$/, { "text-color": "#a9cdea", "text-halo-color": "#12304a" }],
+    [/^highway_name_/, { "text-color": "#cbd5e3", "text-halo-color": "#1a222e" }],
+    [/^place_(country|city)/, { "text-color": "#ffffff", "text-halo-color": "#1a222e", "text-halo-width": 1.6, "text-halo-blur": 0 }],
+    [/^place_/, { "text-color": "#d3dce8", "text-halo-color": "#1a222e", "text-halo-width": 1.4, "text-halo-blur": 0 }]
+  ];
+  function eclaircir(s) {
+    (s.layers || []).forEach(function (c) {
+      var r = SOMBRE.filter(function (x) { return x[0].test(c.id); })[0];
+      if (r) { c.paint = Object.assign({}, c.paint, r[1]); }
+    });
+  }
+  // Noms des lieux en français dans la page française : le style demande le nom anglais (« name_en »), les
+  // tuiles portent aussi « name:fr ». Sans nom français, l'ordre du fournisseur reste.
+  function enFrancais(v) {
+    if (!Array.isArray(v)) { return v; }
+    // Pays au nom écrit aussi dans une autre écriture (« Russia / Россия ») : le nom français d'abord.
+    if (v[0] === "case" && JSON.stringify(v[1]) === '["has","name:nonlatin"]') { return ["coalesce", ["get", "name:fr"], v]; }
+    if (v[0] === "coalesce" && JSON.stringify(v[1]) === '["get","name_en"]') { return ["coalesce", ["get", "name:fr"]].concat(v.slice(1)); }
+    return v.map(enFrancais);
+  }
+  // Un style par thème et par langue (« dark fr », « liberty en »…).
+  function voulu(el) { return theme(el) + (document.documentElement.lang === "en" ? " en" : " fr"); }
   function style(nom) {
     if (etat.styles[nom]) { return etat.styles[nom]; }
-    etat.styles[nom] = lireJson("/carte-fond/styles/" + nom).then(function (s) {
+    var fond = nom.split(" ")[0];
+    etat.styles[nom] = lireJson("/carte-fond/styles/" + fond).then(function (s) {
+      if (fond === "dark") { eclaircir(s); }
+      if (/ fr$/.test(nom)) { (s.layers || []).forEach(function (c) { if (c.layout && c.layout["text-field"]) { c.layout["text-field"] = enFrancais(c.layout["text-field"]); } }); }
       var attente = [];
       if (typeof s.sprite === "string") { s.sprite = absolu(s.sprite); }
       if (typeof s.glyphs === "string") { s.glyphs = absolu(s.glyphs); }
@@ -85,16 +131,44 @@ var VigieFond = (function () {
   function webgl() {
     try { var c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; }
   }
+  // Fond allumé mais impossible à montrer : la raison est écrite sous la carte, pas seulement dans la
+  // console du navigateur ; la page garde le fond qu'elle dessine elle-même.
+  function echouer(e) {
+    etat.echec = true; etat.actif = false;
+    etat.raison = e === "webgl" ? "webgl" : String(e && e.message ? e.message : e);
+    if (Vigie.rendre) { Vigie.rendre(); }
+    direEchec();
+  }
+  function direEchec() {
+    if (!etat.echec) { return; }
+    var en = document.documentElement.lang === "en";
+    var texte = etat.raison === "webgl"
+      ? (en ? "Background map on, but this browser cannot draw it (WebGL is off or missing)." : "Fond de carte allumé, mais ce navigateur ne peut pas le dessiner (WebGL coupé ou absent).")
+      : (en ? "Background map on, but the hub could not supply it: " : "Fond de carte allumé, mais le hub n’a pas pu le fournir : ") + etat.raison;
+    document.querySelectorAll("[data-zoom-cadre]").forEach(function (cadre) {
+      var suivant = cadre.nextElementSibling;
+      if (!cadre.querySelector("svg[data-geo]")) { return; }
+      if (!suivant || !suivant.hasAttribute("data-fond-echec")) {
+        suivant = document.createElement("p");
+        suivant.setAttribute("data-fond-echec", "");
+        suivant.setAttribute("role", "status");
+        suivant.style.cssText = "margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--warnt)";
+        cadre.insertAdjacentElement("afterend", suivant);
+      }
+      if (suivant.textContent !== texte) { suivant.textContent = texte; }
+    });
+  }
   function demarrer() {
     fetch("/api/v1/fond-carte/settings", { credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         etat.lu = true;
-        if (!j || j.enabled !== true || !webgl()) { return null; }
+        if (!j || j.enabled !== true) { return null; }
+        if (!webgl()) { echouer("webgl"); return null; }
         var css = document.createElement("link");
         css.rel = "stylesheet"; css.href = "/vendor/maplibre/maplibre-gl.css?v=" + MAPLIBRE_VERSION;
         document.head.appendChild(css);
-        return Promise.all([import("/vendor/maplibre/maplibre-gl.mjs?v=" + MAPLIBRE_VERSION), style(theme(document.querySelector(".app:not(:empty)")))]).then(function (r) {
+        return Promise.all([import("/vendor/maplibre/maplibre-gl.mjs?v=" + MAPLIBRE_VERSION), style(voulu(document.querySelector(".app:not(:empty)")))]).then(function (r) {
           etat.ml = r[0];
           etat.actif = true;
           if (Vigie.rendre) { Vigie.rendre(); }
@@ -102,8 +176,8 @@ var VigieFond = (function () {
         });
       })
       .catch(function (e) {
-        etat.echec = true; etat.actif = false;
         console.error("Vigie : fond de carte OpenFreeMap indisponible, la carte garde son fond :", e && e.message ? e.message : e);
+        echouer(e);
       });
   }
 
@@ -111,7 +185,7 @@ var VigieFond = (function () {
   var ATTRIBUTION = "© OpenFreeMap · © OpenMapTiles · Données © contributeurs OpenStreetMap";
   var ATTRIBUTION_EN = "© OpenFreeMap · © OpenMapTiles · Data © OpenStreetMap contributors";
   function creer(div) {
-    var nom = theme(div);
+    var nom = voulu(div);
     div.vigieTheme = nom;
     div.vigieCarte = "attente";
     style(nom).then(function (s) {
@@ -121,9 +195,8 @@ var VigieFond = (function () {
         carte = new etat.ml.Map({ container: div, style: s, interactive: false, attributionControl: false, fadeDuration: 0, renderWorldCopies: false,
           minZoom: -2, maxZoom: 22, center: [0, 0], zoom: 0, trackResize: false });
       } catch (e) {
-        etat.echec = true; etat.actif = false;
         console.error("Vigie : fond de carte impossible (WebGL ?) :", e && e.message ? e.message : e);
-        if (Vigie.rendre) { Vigie.rendre(); }
+        echouer("webgl");
         return;
       }
       div.vigieCarte = carte;
@@ -137,9 +210,8 @@ var VigieFond = (function () {
       carte.on("load", function () { div.setAttribute("data-fond-pret", ""); });
       caler1(div);
     }, function (e) {
-      etat.echec = true; etat.actif = false;
       console.error("Vigie : style du fond de carte illisible :", e && e.message ? e.message : e);
-      if (Vigie.rendre) { Vigie.rendre(); }
+      echouer(e);
     });
   }
   // Recale la carte d'un cadre sur la partie vue du SVG : même centre, même échelle.
@@ -159,7 +231,7 @@ var VigieFond = (function () {
     var zoom = Math.log2(kx * s * 360 / 512);
     var lon = g[0] + (v[0] + v[2] / 2) / kx, lat = invM(g[1] - (v[1] + v[3] / 2) / g[2]);
     carte.jumpTo({ center: [lon, lat], zoom: zoom });
-    var nom = theme(div);
+    var nom = voulu(div);
     if (nom !== div.vigieTheme) {
       div.vigieTheme = nom;
       style(nom).then(function (st) { carte.setStyle(st); });
@@ -176,7 +248,7 @@ var VigieFond = (function () {
       if (!div.vigieCarte) { creer(div); } else { caler1(div); }
     });
   }
-  document.addEventListener("vigie:rendu", caler);
+  document.addEventListener("vigie:rendu", function () { caler(); direEchec(); });
   document.addEventListener("vigie:zoom", function (ev) {
     var cadre = ev.target && ev.target.closest ? ev.target.closest("[data-zoom-cadre]") : null, div = cadre && cadre.querySelector(":scope > [data-fond-reel]");
     if (div && div.vigieCarte) { caler1(div); }

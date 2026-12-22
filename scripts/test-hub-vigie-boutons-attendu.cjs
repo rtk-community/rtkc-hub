@@ -47,6 +47,8 @@ module.exports = {
     'Refuser#3': { dlg: /Refuser « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/refuse$/ },
     'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ },
     'Enregistrer': { req: /^PUT \/api\/v1\/pairing\/auto$/, msg: INTERCEPTEE },
+    'Validation automatique : coupé': { dlg: /^Allumer la validation automatique \?$/, req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === true },
+    'Validation automatique : activé': { req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === false, msg: INTERCEPTEE },
     'Importer les lots': { msg: /Choisissez au moins un fichier de lot/ },
     // Pages du journal des décisions : simple relecture (GET), rien d'écrit.
     'Première page': { rien: true },

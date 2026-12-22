@@ -365,6 +365,21 @@ function ok(cond, quoi) {
       'vbs : infobulle d\'une tuile dont les bases sont muette et archivée');
     ok(/Hors couverture : trop loin de toute base active/.test(titres) && /base active la plus proche 30 km \(portée 28 km\)/.test(titres), 'vbs : infobulle d\'une tuile trop loin (distance, portée)');
     ok(/plus de 28 km de toute base active/.test(couvL) && await main(p).locator('[data-vbs="mer-note"]').count() === 1, 'vbs : aide de la carte (portée, mer)');
+    // Plus aucune base du calcul n'est active : ni ses tuiles ni ses bases sur la carte, sauf à la demande.
+    await p.unroute('**/api/v1/vbs/coverage/assessment');
+    await p.route('**/api/v1/vbs/coverage/assessment', json({ ...FAUSSE_LECTURE, bases: FAUSSE_LECTURE.bases.map((x) => (x.state === 'active' ? { ...x, state: 'archived' } : x)) }));
+    await ouvrir(p, 'vbs.html');
+    const voirAncien = main(p).locator('[data-vbs="voir-ancien"]');
+    await voirAncien.waitFor();
+    eq([await carte.count(), await carte.locator('[data-classe]').count(), await carte.locator('[data-vbs="base-calcul"]').count(), await main(p).locator('[data-vbs="resume"]').count()], [1, 0, 0, 0],
+      'vbs : calcul sans base active : carte sans ses tuiles, ses bases ni ses comptes');
+    ok(/Couverture à recalculer : aucune des \d+ bases de ce calcul n’est active/.test(await main(p).locator('[data-vbs="calcul-perdu"]').textContent()), 'vbs : calcul sans base active : dit au-dessus de la carte');
+    const pays = await carte.evaluate((s) => { const g = s.getAttribute('data-geo').split(',').map(Number), w = Number(s.getAttribute('viewBox').split(' ')[2]); return [g[0], g[0] + w / g[2] * 180 / Math.PI]; });
+    ok(pays[0] < -4.5 && pays[1] > 9 && pays[1] - pays[0] < 30, 'vbs : carte de la France entière, Corse comprise (' + pays.map((x) => x.toFixed(1)).join('° à ') + '°)');
+    ok((await carte.locator('[data-vbs="base"] title').allTextContents()).includes('Base LOIN'), 'vbs : bases actuelles du hub dessinées');
+    await voirAncien.click();
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) main svg[data-vbs="carte"] [data-ancien="1"]').length === 6);
+    ok(await carte.locator('[data-vbs="base-calcul"]').count() === 3 && /Cacher l’ancien calcul/.test(await voirAncien.textContent()), 'vbs : « Montrer l\'ancien calcul » : tuiles et bases revenues');
     // Capture (VIGIE_CAPTURES) de cette vue.
     if (process.env.VIGIE_CAPTURES) {
       const c3 = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'fr-FR' });

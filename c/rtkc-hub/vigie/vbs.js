@@ -96,6 +96,8 @@
       videCalcul: "Le calcul se lance en tâche de fond quand les fichiers changent, ou avec « Recalculer ».",
       aideCarte: "Survolez une tuile pour lire la décision de vbsd ; cliquez une tuile, une base ou une sonde pour remplir la position ci-dessous. Zoom : boutons « + » et « − », molette ou pincement ; glisser pour se déplacer ; « Tout voir » pour revenir à toute la couverture.",
       toutVoir: "Tout voir",
+      perdu: function (n) { return "Couverture à recalculer : " + (n > 1 ? "aucune des " + n + " bases de ce calcul n’est active aujourd’hui" : "la seule base de ce calcul n’est pas active aujourd’hui") + ". La carte montre seulement les bases actuelles du hub."; },
+      montrerAncien: "Montrer l’ancien calcul", cacherAncien: "Cacher l’ancien calcul",
       fond: "Fond de carte servi par le hub (Natural Earth, domaine public), sans adresse extérieure. Frontières indicatives.",
       servie: "servie", refusee: "refusée", centre: "centre", baseProche: "base la plus proche", maitre: "maître", aux: "auxiliaire(s)", ligneMax: "ligne de base max",
       horsEnv: "hors de l’enveloppe des bases", dansEnv: "dans l’enveloppe des bases",
@@ -186,6 +188,8 @@
       videCalcul: "The computation runs in the background when the files change, or with “Recompute”.",
       aideCarte: "Hover a tile to read the vbsd decision; click a tile, a base or a probe to fill in the position below. Zoom: “+” and “−” buttons, mouse wheel or pinch; drag to move; “Show all” to go back to the whole coverage.",
       toutVoir: "Show all",
+      perdu: function (n) { return "Coverage needs recomputing: " + (n > 1 ? "none of the " + n + " bases in this computation is active today" : "the only base in this computation is not active today") + ". The map shows only the hub’s current bases."; },
+      montrerAncien: "Show the old computation", cacherAncien: "Hide the old computation",
       fond: "Base map served by the hub (Natural Earth, public domain), with no outside address. Borders are indicative.",
       servie: "served", refusee: "refused", centre: "centre", baseProche: "nearest base", maitre: "master", aux: "auxiliary base(s)", ligneMax: "longest baseline",
       horsEnv: "outside the hull of the bases", dansEnv: "inside the hull of the bases",
@@ -286,13 +290,43 @@
     });
     return d.join("");
   }
+  // Pays (fond du monde) qui contient ce point : boîte de son plus grand morceau et des îles à moins de 2,5°
+  // (la Corse pour la France) ; null en mer, sans fond, ou pour un pays de plus de 25° de large.
+  function boitePays(lon, lat) {
+    var bte = function (a) { return a.reduce(function (q, c) { return [Math.min(q[0], c[0]), Math.min(q[1], c[1]), Math.max(q[2], c[0]), Math.max(q[3], c[1])]; }, [180, 90, -180, -90]); };
+    var dedans = function (a) {
+      var r = false;
+      for (var i = 0, j = a.length - 1; i < a.length; j = i++) {
+        if ((a[i][1] > lat) !== (a[j][1] > lat) && lon < (a[j][0] - a[i][0]) * (lat - a[i][1]) / (a[j][1] - a[i][1]) + a[i][0]) { r = !r; }
+      }
+      return r;
+    };
+    for (var k = 0; k < (monde || []).length; k++) {
+      var g = monde[k] && monde[k].geometry;
+      var polys = !g ? [] : g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+      var an = polys.map(function (p) { return p[0]; });
+      if (!an.some(dedans)) { continue; }
+      var bs = an.map(bte).sort(function (x, y) { return (y[2] - y[0]) * (y[3] - y[1]) - (x[2] - x[0]) * (x[3] - x[1]); }), m = bs[0].slice();
+      bs.slice(1).forEach(function (q) {
+        if (q[0] < bs[0][2] + 2.5 && q[2] > bs[0][0] - 2.5 && q[1] < bs[0][3] + 2.5 && q[3] > bs[0][1] - 2.5) {
+          m = [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[2]), Math.max(m[3], q[3])];
+        }
+      });
+      return m[2] - m[0] <= 25 ? m : null;
+    }
+    return null;
+  }
   // Tuiles, bases et sondes : chaînes SVG (pas de createElementNS), une infobulle <title> par élément.
   // data-pos="lat lon libellé" : un clic remplit la position de l'outil « Décision ».
-  function carte(lg, t, tuiles, bases, sondes, carre, ancien, calcul, portee) {
+  function carte(lg, t, tuiles, bases, sondes, carre, ancien, calcul, portee, masque) {
     var la0 = 90, la1 = -90, lo0 = 180, lo1 = -180, somme = 0, etatBase = {};
     (calcul || []).forEach(function (b) { etatBase[b.mp] = b.state; });
     tuiles.forEach(function (x) { la0 = Math.min(la0, x.lat); la1 = Math.max(la1, x.lat); lo0 = Math.min(lo0, x.lon); lo1 = Math.max(lo1, x.lon); somme += x.lat; });
-    // Cadrage de départ (« Tout voir ») : l'emprise des tuiles calculées, petite marge (4 %, et au moins le
+    // Le pays où se trouve le calcul est montré en entier dès que les tuiles en couvrent un quart en largeur
+    // (ou quand elles ne sont pas dessinées) ; une petite couverture locale garde le cadre serré sur elle.
+    var py = boitePays((lo0 + lo1) / 2, (la0 + la1) / 2);
+    if (py && (masque || lo1 - lo0 >= (py[2] - py[0]) / 4)) { lo0 = Math.min(lo0, py[0]); la0 = Math.min(la0, py[1]); lo1 = Math.max(lo1, py[2]); la1 = Math.max(la1, py[3]); }
+    // Cadrage de départ (« Tout voir ») : l'emprise des tuiles calculées et ce pays, petite marge (4 %, et au moins le
     // rayon d'une tuile, pour la voir entière), 0,5° au moins de côté.
     var rDeg = (carre ? 7.5 * Math.SQRT2 : 15 / Math.SQRT2) / 111.32 + 0.02;
     var mla = Math.max(rDeg, (la1 - la0) * 0.04), mlo = Math.max(rDeg / Math.max(Math.cos(somme / tuiles.length * Math.PI / 180), 0.2), (lo1 - lo0) * 0.04);
@@ -336,7 +370,7 @@
       var d = trace(g, P);
       if (d) { o.push('<path data-vbs="terre" d="' + d + '" fill-rule="evenodd" stroke-opacity=".5" stroke-width="1.2" vector-effect="non-scaling-stroke" style="fill:var(--p2);stroke:var(--ink2)"/>'); }
     });
-    tuiles.forEach(function (x) {
+    (masque ? [] : tuiles).forEach(function (x) {
       var c = statut(x), ti = [(x.tile || "?") + " · " + (x.served ? t.servie : t.refusee) + " (" + (x.rule || "?") + (t.regles[x.rule] ? ", " + t.regles[x.rule] : "") + ")", x.reason || "",
         t.baseProche + " " + (sansBase(x) ? "—" : km(x.nearest_km, lg)) + (x.served && x.master ? " · " + t.maitre + " " + x.master + ", " + (num(x.naux) === null ? "—" : x.naux) + " " + t.aux + ", " + t.ligneMax + " " + km(x.longest_km, lg) : ""),
         t.centre + " " + VR.nombre(x.lat, lg, 4) + " · " + VR.nombre(x.lon, lg, 4)].filter(Boolean).join("\n");
@@ -360,7 +394,7 @@
     // Bases qui ont servi au calcul (lecture du hub), avec leur état actuel ; une base muette, en
     // quarantaine ou archivée se voit (tiretée, rouge ou grise et barrée), une base sans position ne
     // se dessine pas (elle est comptée dans la légende).
-    (calcul || []).filter(function (x) { return num(x.lat) !== null && num(x.lon) !== null && dans({ lat: num(x.lat), lon: num(x.lon) }); }).forEach(function (x) {
+    (masque ? [] : calcul || []).filter(function (x) { return num(x.lat) !== null && num(x.lon) !== null && dans({ lat: num(x.lat), lon: num(x.lon) }); }).forEach(function (x) {
       var X = P.X(num(x.lon)), Y = P.Y(num(x.lat)), st = STYLE_BASE[x.state] || STYLE_BASE.silent;
       o.push('<circle class="mk" data-vbs="base-calcul" data-etat="' + VR.esc(x.state) + '" data-pos="' + num(x.lat) + " " + num(x.lon) + " " + VR.esc(t.laBase + x.mp) + '" cx="' + f1(X) + '" cy="' + f1(Y) +
         '" r="5.5" stroke-width="2"' + (st.tirets ? ' stroke-dasharray="2.5 2"' : "") + ' style="fill:' + st.fond + ";stroke:" + st.bord + '"><title>' +
@@ -369,7 +403,7 @@
           '" stroke-width="1.6" style="stroke:var(--ink2);pointer-events:none"/>' : ""));
       nom(X, Y, x.mp, 8);
     });
-    bases.filter(function (x) { return dans(x) && !etatBase[x.mp]; }).forEach(function (x) {
+    bases.filter(function (x) { return dans(x) && (masque || !etatBase[x.mp]); }).forEach(function (x) {
       var X = P.X(x.lon), Y = P.Y(x.lat);
       o.push('<circle class="mk" data-vbs="base" data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laBase + x.mp) + '" cx="' + f1(X) + '" cy="' + f1(Y) + '" r="4.5" stroke-width="1.8" style="fill:var(--p);stroke:var(--ink)"><title>' +
         VR.esc(t.cBase + " " + x.mp) + "</title></circle>");
@@ -411,6 +445,7 @@
     return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink)"><span aria-hidden="true"' + (rd ? ' data-opacite="' + rd.fo + '"' : "") + ' style="flex:none;width:14px;height:14px;' + f +
       "background:" + fond + ";border:1.5px solid " + trait + '"></span>' + texte + (n === null ? "" : ' <b style="' + VR.MONO + ';font-weight:600">' + VR.nombre(n, lg) + "</b>") + "</span>";
   }
+  var voirAncien = false; // calcul sans base active : montré seulement à la demande
   var messageCouv = null, messageDec = null, decision0 = null, pos = { lat: "", lon: "" };
   function role(d) { return d.me && d.me.role; }
   // Bandeaux de la carte : calcul périmé, vbsd absent ou éteint (ancien calcul), vbsd pas vu en marche.
@@ -452,7 +487,14 @@
       h += VR.vide("horloge", t.vide0, pourquoi);
     } else {
       var pc = function (k) { return " <span style=\"color:var(--mut);font-size:13px\">" + VR.nombre(100 * n[k] / tuiles.length, lg) + " %</span>"; };
-      h += '<div data-vbs="resume" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px">' +
+      // Calcul dont plus aucune base n'est active : ses tuiles et ses bases ne disent rien du service
+      // d'aujourd'hui ; elles ne sont dessinées que si on le demande.
+      var perdu = calcul.length > 0 && nb.active === 0, masque = perdu && !voirAncien;
+      if (perdu) {
+        h += '<div data-vbs="calcul-perdu" style="display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;margin:0 0 14px"><p style="margin:0;flex:1 1 320px;font-size:14px;line-height:1.55;color:var(--ink2)">' +
+          t.perdu(calcul.length) + "</p>" + VR.bouton(voirAncien ? t.cacherAncien : t.montrerAncien, { attrs: ' data-vbs="voir-ancien" aria-pressed="' + voirAncien + '"' }) + "</div>";
+      }
+      h += masque ? "" : '<div data-vbs="resume" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px">' +
         [[t.tuilesN, VR.nombre(tuiles.length, lg)], [t.cVbs, VR.nombre(n.vbs, lg) + pc("vbs")], [t.cNear, VR.nombre(n.near, lg) + pc("near")], [t.cHors, VR.nombre(n.hors, lg) + pc("hors")],
           [t.sondesN, VR.nombre(sondes.length, lg)]].map(function (x) {
           return '<div style="background:var(--p2);border-radius:10px;padding:10px 12px"><div style="font-size:12.5px;color:var(--mut)">' + x[0] + '</div><div style="' + VR.MONO + ';font-size:20px;font-weight:600">' + x[1] + "</div></div>";
@@ -468,7 +510,8 @@
           ["active", "silent", "quarantine", "archived", "unknown"].filter(function (k) { return k === "active" || nb[k]; }).map(function (k) {
             return cle(STYLE_BASE[k].fond, STYLE_BASE[k].bord, t.baseCalcul + " " + t.etatsBase[k], nb[k], lg, "rond");
           }).join("") + (sansPos ? '<span style="font-size:13px;color:var(--mut)">' + t.sansPos(sansPos) + "</span>" : "") + "</div>" : "") +
-        carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien, calcul, ev ? num(ev.max_km) : null) +
+        "";
+      h += carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien, calcul, ev ? num(ev.max_km) : null, masque) +
         '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2);line-height:1.5">' + t.aideCarte + " " + t.cVbs + " : " + t.cVbsX + ". " + t.cNear + " : " + t.cNearX + ". " + t.cHors + " : " + (ev && num(ev.max_km) !== null ? t.cHorsPortee(km(num(ev.max_km), lg)) : t.cHorsX) + ".</p>" +
         (ev ? '<p data-vbs="mer-note" style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + (ev.sea_mask ? t.merOui : t.merNon) + "</p>" : "") +
         // Mention du fond dessiné par le hub seulement quand il est affiché : sur le fond OpenFreeMap, l'attribution de la carte suffit.
@@ -694,6 +737,8 @@
     brancher: function (main, d, o) {
       VR.suivre(o);
       VR.brancherReessayer(main, o);
+      var va = main.querySelector('[data-vbs="voir-ancien"]');
+      if (va) { va.addEventListener("click", function () { voirAncien = !voirAncien; o.rendre(); }); }
       var t = TXT[o.langue()];
       var b = main.querySelector('button[data-vbs="manuel"]');
       if (b) { b.addEventListener("click", function () { location.assign("/manuel"); }); }

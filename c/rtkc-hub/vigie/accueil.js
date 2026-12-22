@@ -386,7 +386,7 @@
   }
 
   // ------------------------------------------------------------------ état de la page
-  var vueCarte = { niveau: 0, cont: null, pays: null }; // 0 monde, 1 continent, 2 pays, 3 bases une à une
+  var vueCarte = { niveau: null, cont: null, pays: null }; // 0 monde, 1 continent, 2 pays, 3 bases une à une ; null : choisi par la page (vueDepart)
   var ouvert = null;     // continent ouvert dans la liste (null : le plus grand)
   var recherche = "";
   var muet = false;      // dernière lecture sans réponse du hub (bandeau de la coquille)
@@ -574,13 +574,15 @@
   }
   function carteMonde(lg, m, tel) {
     var t = T[lg], s = 1000 / 360, k = tel ? 1.6 : 1, o = [];
-    o.push('<svg role="img" aria-label="' + t.carteAria + '" data-amas="' + k + '" viewBox="0 0 1000 367" style="width:100%;height:auto;display:block"><rect width="1000" height="367" rx="10" style="fill:var(--p2)"/>');
-    o.push('<g fill="var(--ink2)" opacity=".28">' + pointsDuMonde(tel) + "</g>");
+    // Fond OpenFreeMap allumé : même vue du monde, en Mercator, posée sur le vrai fond.
+    var P = VigieFond.actif() ? VigieFond.projection([-180, -56, 180, 76], 1000) : null, H = P ? P.H : 367;
+    o.push('<svg role="img" aria-label="' + t.carteAria + '" data-amas="' + k + '"' + (P ? P.geo : "") + ' viewBox="0 0 1000 ' + H + '" style="' + (P ? VigieFond.surFond() : "") + 'width:100%;height:auto;display:block"><rect width="1000" height="' + H + '" rx="10" style="fill:' + (P ? "none" : "var(--p2)") + '"/>');
+    if (!P) { o.push('<g fill="var(--ink2)" opacity=".28">' + pointsDuMonde(tel) + "</g>"); }
     parCont(m.liste).forEach(function (g) {
       if (g.cle >= CONT.length) { return; }
       var c = CONT[g.cle], pos = tel && c[0] === "Africa" ? [20, -2] : c[3];
       A.cercles.push(g.cle);
-      var cx = (pos[0] + 180) * s, cy = (76 - pos[1]) * s;
+      var cx = P ? P.X(pos[0]) : (pos[0] + 180) * s, cy = P ? P.Y(pos[1]) : (76 - pos[1]) * s;
       o.push('<g class="mk"' + amasDe(cx, cy, Vigie.rayon(g.n) * k, g.n, g.mu) + ">" + rond(cx, cy, g.n, g.mu, k, tel ? "" : esc(t.etiquette(nomCont(g.cle, lg), g.mu)), c[0] === "Europe" ? "start" : "middle") + "</g>");
     });
     o.push("</svg>");
@@ -627,9 +629,29 @@
     dl = Math.max(dl, da / 0.6);
     return { w: cl - dl / 2, e: cl + dl / 2, s: ca - da / 2, n: ca + da / 2 };
   }
+  // Vue d'un pays : le pays entier (sa partie principale), agrandi si une base en dépasse ; les très grands
+  // pays (plus de 25° de large) gardent le cadre serré sur leurs bases.
+  var PAYS_LARGE = 25;
+  function cadrePays(bases) {
+    var p = bases.length ? principale(bases[0].cc) : null;
+    if (!p || p[2] - p[0] > PAYS_LARGE) { return cadre(bases); }
+    var o = { w: p[0] - 0.4, s: p[1] - 0.3, e: p[2] + 0.4, n: p[3] + 0.3 };
+    bases.filter(function (b) { return b.lat !== null && b.lon !== null && presDuPays(b); }).forEach(function (b) {
+      o.w = Math.min(o.w, b.lon - 0.4); o.e = Math.max(o.e, b.lon + 0.4); o.s = Math.min(o.s, b.lat - 0.3); o.n = Math.max(o.n, b.lat + 0.3);
+    });
+    return o;
+  }
+  // Vue de départ : le monde ; si toutes les bases sont dans un seul pays, ce pays (bases une à une
+  // jusqu'à 60, par région au-delà). Dès que l'utilisateur choisit une vue, la sienne est gardée.
+  function vueDepart(m) {
+    var cc = m.liste.length ? m.liste[0].cc : null;
+    if (!cc || !principale(cc) || !m.liste.every(function (b) { return b.cc === cc && b.lat !== null && b.lon !== null; })) { return 0; }
+    return m.liste.length <= 60 ? 3 : 2;
+  }
   function carteZone(lg, bases, niveau, nom, tel) {
     var t = T[lg], b = cadre(bases);
     if (!b) { return vide(lg, "inconnu", t.vide.carteInconnu); }
+    if (niveau >= 2) { b = cadrePays(bases); }
     // Projection de Mercator (fond-carte.js) : la carte peut se poser sur le fond OpenFreeMap (réglage
     // allumé) ; hauteur entre 0,5 et 0,8 fois la largeur.
     var P = VigieFond.projection([b.w, b.s, b.e, b.n], 1000, 0.5, 0.8), W = P.W, H = P.H, k = tel ? 1.6 : 1, reel = VigieFond.actif();
@@ -685,7 +707,7 @@
     return { cont: c, pays: p, basesC: dansC, basesP: dansC.filter(function (b) { return (b.cc || "") === p; }) };
   }
   function carte(lg, m, tel) {
-    var t = T[lg], ch = chemin(m), niv = ch.cont === null ? 0 : vueCarte.niveau;
+    var t = T[lg], ch = chemin(m), niv = ch.cont === null ? 0 : vueCarte.niveau === null ? vueDepart(m) : vueCarte.niveau;
     if (!m.liste.length) { return card(I.pin, t.carte, t.vue(t.monde), vide(lg, "rien", t.vide.carte), "c8"); }
     var noms = [t.monde, ch.cont !== null ? nomCont(ch.cont, lg) : "", ch.pays !== null && ch.basesP.length ? nomPays(ch.basesP[0], lg) : "", t.uneAUne];
     var miettes = [];
@@ -700,7 +722,7 @@
     var svg = niv === 0 ? carteMonde(lg, m, tel) : niv === 1 ? carteZone(lg, ch.basesC, 1, noms[1], tel) : carteZone(lg, ch.basesP, niv, noms[2], tel);
     // Molette, pincement, glisser et boutons de zoom (coquille.js) ; zoom gardé par niveau et zone.
     if (svg.indexOf("<svg") === 0) {
-      svg = '<div data-zoom-cadre style="position:relative">' + (niv === 0 ? "" : VigieFond.place()) + svg.replace("<svg ", '<svg data-zoom="accueil|' + niv + "|" + esc(noms[niv === 0 ? 0 : niv === 1 ? 1 : 2]) + "|" + (tel ? 1 : 0) + '" ') +
+      svg = '<div data-zoom-cadre style="position:relative">' + (niv === 0 && !VigieFond.actif() ? "" : VigieFond.place()) + svg.replace("<svg ", '<svg data-zoom="accueil|' + niv + "|" + esc(noms[niv === 0 ? 0 : niv === 1 ? 1 : 2]) + "|" + (tel ? 1 : 0) + '" ') +
         Vigie.zoomBoutons(lg) + "</div>";
     }
     // Rovers connectés par zone (clients du caster sur les bases de chaque continent).

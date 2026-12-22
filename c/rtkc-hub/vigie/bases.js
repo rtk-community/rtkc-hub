@@ -384,7 +384,8 @@
   }
   // Cadre de la carte. Pays (ou continent) : la partie principale du pays (de chacun de ses pays), élargie
   // seulement aux bases proches d'elle ; les bases plus loin (outre-mer) ne sont pas dessinées et sont
-  // comptées sous la carte. Monde ou région : toutes les bases de la zone.
+  // comptées sous la carte. Région : toutes les bases de la zone. Monde : le monde entier, même si toutes les
+  // bases tiennent dans un seul pays (la carte « Monde » montrait alors une seule région).
   function cadre(d, bases) {
     var b = [180, 90, -180, -90], fond = null, hors = 0;
     if (st.zone && !st.zone.region) {
@@ -396,6 +397,7 @@
       });
     }
     if (fond) { b = fond.slice(); }
+    if (!st.zone) { return { c: [-180, -56, 180, 78], hors: 0, dedans: function () { return true; } }; }
     var dedans = function (x) { return !fond || pres([x.lon, x.lat, x.lon, x.lat], fond); };
     bases.forEach(function (x) {
       if (x.lat === null || x.lon === null) { return; }
@@ -580,8 +582,22 @@
       if (pays) { niveaux.push([esc(nomPays(d, pays, lg)), { cont: cont, pays: pays, region: null }]); }
       if (st.zone.region) { niveaux.push([esc(nomRegion(d, st.zone.region)), null]); }
     }
+    // Niveaux plus bas quand il n'y a pas de choix à faire (un seul continent, un seul pays) : le fil les garde,
+    // « Monde › Europe › France » reste entier et chaque nom se clique.
+    var ici = niveaux.length - 1, seul = function (f, de) {
+      var k = {};
+      d.items.forEach(function (b) { if (de(b) && f(b)) { k[f(b)] = 1; } });
+      var l = Object.keys(k);
+      return l.length === 1 ? l[0] : null;
+    };
+    if (!st.zone || !st.zone.pays) {
+      var c1 = st.zone ? st.zone.cont : seul(function (b) { return b.cont; }, function () { return true; });
+      if (c1 && !st.zone) { niveaux.push([esc(nomCont(c1, lg)), { cont: c1 }]); }
+      var p1 = c1 ? seul(function (b) { return b.pays ? b.pays.id : ""; }, function (b) { return b.cont === c1; }) : null;
+      if (p1) { niveaux.push([esc(nomPays(d, p1, lg)), { cont: c1, pays: p1, region: null }]); }
+    }
     var zone = "", parts = niveaux.map(function (n, i) {
-      if (i === niveaux.length - 1) { return [n[0], null]; }
+      if (i === ici) { return ["<b>" + n[0] + "</b>", null]; }
       zone += VB.on(aller(n[1]));
       return [n[0], ""];
     });

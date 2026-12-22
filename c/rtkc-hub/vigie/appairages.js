@@ -69,7 +69,9 @@
       dlgAnnuler: function (n) { return "Annuler la validation automatique de « " + n + " »"; },
       annulerX: "Son accès au hub est révoqué, la base créée pour elle est archivée, et la Station affiche « refusée : validation automatique annulée par l’administrateur ».",
       annule: "Validation annulée : accès révoqué.",
-      reglage: "Réglage de la validation automatique", etat: "Validation automatique des nouvelles bases", on: "Active", off: "Désactivée",
+      reglage: "Limites de la validation automatique", limitesOk: "Limites enregistrées.",
+      allumerQ: "Allumer la validation automatique ?", allumer: "Allumer",
+      allumerX: function (p) { return "Une nouvelle base qui remplit tous les critères sera acceptée sans attendre personne, au plus " + nb(p.max_per_day) + " par jour" + (p.zone ? "" : ", où qu’elle soit (aucune zone réglée)") + ". Vous pourrez annuler chaque validation."; },
       maxJour: "Bases validées automatiquement par jour, au plus", maxIp: "Depuis une même adresse IP, par jour, au plus",
       zLat: "Zone autorisée : latitude du centre (°, vide : partout)", zLon: "Longitude du centre (°)", zR: "Rayon (km)",
       excl: "Exclusions, une par ligne : début d’adresse IP (203.0.113.), morceau du nom de la Station, ou nom de base",
@@ -132,7 +134,9 @@
       dlgAnnuler: function (n) { return "Cancel the automatic approval of “" + n + "”"; },
       annulerX: "Its access to the hub is revoked, the base created for it is archived, and the Station shows “refused: automatic approval cancelled by the administrator”.",
       annule: "Approval cancelled: access revoked.",
-      reglage: "Automatic approval setting", etat: "Automatic approval of new bases", on: "On", off: "Off",
+      reglage: "Automatic approval limits", limitesOk: "Limits saved.",
+      allumerQ: "Turn automatic approval on?", allumer: "Turn on",
+      allumerX: function (p) { return "A new base that meets every criterion will be accepted without waiting for anyone, at most " + nbEn(p.max_per_day) + " per day" + (p.zone ? "" : ", wherever it is (no area set)") + ". You can cancel each approval."; },
       maxJour: "Bases approved automatically per day, at most", maxIp: "From one IP address, per day, at most",
       zLat: "Allowed area: latitude of the centre (°, empty: anywhere)", zLon: "Longitude of the centre (°)", zR: "Radius (km)",
       excl: "Exclusions, one per line: start of an IP address (203.0.113.), part of the Station name, or base name",
@@ -174,10 +178,6 @@
     return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--warn) 33%,transparent);' +
       'background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warnt);font-size:12.500px;font-weight:600;white-space:nowrap">' + S.ico("attention", 14, "var(--warn)", 2) + x.enAttente + "</span>";
   }
-  function interrupteur(on, aria) {
-    return '<span role="img" aria-label="' + esc(aria) + '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:' + (on ? "var(--ink)" : "var(--line)") +
-      '"><span style="position:absolute;top:3px;left:' + (on ? "19px" : "3px") + ';width:16px;height:16px;border-radius:50%;background:' + (on ? "var(--bg)" : "var(--mut)") + '"></span></span>';
-  }
   function proposees(r) {
     var pipes = r.pipelines || [], prop = r.proposed || [];
     return pipes.length > 1 ? prop.slice(0, pipes.length) : prop.slice(0, 1);
@@ -207,9 +207,9 @@
       return S.vide(lg, "c12", "reglages", x.auto, "inconnu", x.autoInconnu);
     }
     var p = a.policy || {}, on = !!p.enabled;
-    return S.panneau("c12", "reglages", x.auto, on ? x.active : x.desactivee,
+    return S.panneau("c12", "reglages", x.auto, on ? x.active : x.desactivee, S.annonce("bascule") +
       '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + x.autoTexte(p) + "</p>" +
-      '<div style="display:flex;align-items:center;gap:12px">' + interrupteur(on, x.interrupteur(on)) + '<span style="font-size:14px">' +
+      '<div style="display:flex;align-items:center;gap:12px">' + S.interrupteur(on, x.interrupteur(on), a.can_edit ? { act: "basculerAuto", donnee: a } : null) + '<span style="font-size:14px">' +
       (on ? x.autoOn(a.auto_today || 0) : x.autoOff) + "</span></div>");
   }
 
@@ -253,7 +253,6 @@
     var excl = (p.exclusions || []).join("\n");
     return S.panneau("c12", "reglages", x.reglage, p.enabled ? x.active : x.desactivee, S.annonce("auto") + texte(x.autoJournal) +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">' +
-      S.champ("pa-on", x.etat, v("pa-on", p.enabled ? "1" : "0"), { choix: [["1", x.on], ["0", x.off]], valeurs: true, etat: m("pa-on", p.enabled ? "1" : "0"), attrs: dis }) +
       champ("pa-max", x.maxJour, num(p.max_per_day), ' type="number" min="1" max="50"') + champ("pa-ip", x.maxIp, num(p.max_per_ip_per_day), ' type="number" min="1" max="10"') +
       champ("pa-lat", x.zLat, num(z.lat), ' inputmode="decimal"') + champ("pa-lon", x.zLon, num(z.lon), ' inputmode="decimal"') +
       champ("pa-r", x.zR, num(z.radius_km), ' type="number" min="1" max="5000"') + "</div>" +
@@ -391,16 +390,28 @@
           return api("/api/v1/pairing/" + encodeURIComponent(r.id) + "/cancel", { methode: "POST", corps: {} }).then(function () { S.annoncer("decisions", "ok", x.annule); });
         }, b);
       },
+      // Interrupteur : agit tout de suite avec les limites déjà enregistrées ; allumer demande confirmation,
+      // car des bases seront ensuite acceptées sans personne.
+      basculerAuto: function (b, a) {
+        var p = a.policy || {}, on = !p.enabled;
+        var envoyer = function () {
+          return api("/api/v1/pairing/auto", { methode: "PUT", corps: { enabled: on, max_per_day: p.max_per_day, max_per_ip_per_day: p.max_per_ip_per_day, zone: p.zone || null, exclusions: p.exclusions || [] } })
+            .then(function () { fini("bascule", "ok", on ? x.autoActive : x.autoCoupee); });
+        };
+        if (on) { S.confirmer(x.allumerQ, x.allumerX(p), x.allumer, { plein: true }, envoyer, b); return; }
+        b.disabled = true;
+        envoyer().catch(function (e) { fini("bascule", "err", erreur(e)); });
+      },
       enregistrerAuto: function (b) {
         var val = function (id) { var el = main.querySelector("#" + id); return el ? String(el.value).trim() : ""; };
         var zs = [val("pa-lat"), val("pa-lon"), val("pa-r")], zone = zs.some(Boolean) ? { lat: Number(zs[0].replace(",", ".")), lon: Number(zs[1].replace(",", ".")), radius_km: Number(zs[2].replace(",", ".")) } : null;
         if (zone && !(zs.every(Boolean) && [zone.lat, zone.lon, zone.radius_km].every(isFinite))) { fini("auto", "err", x.zoneMal); return; }
-        var corps = { enabled: val("pa-on") === "1", max_per_day: Number(val("pa-max")) || 3, max_per_ip_per_day: Number(val("pa-ip")) || 1, zone: zone,
+        var corps = { enabled: !!(d.auto.policy || {}).enabled, max_per_day: Number(val("pa-max")) || 3, max_per_ip_per_day: Number(val("pa-ip")) || 1, zone: zone,
           exclusions: val("pa-excl").split("\n").map(function (s) { return s.trim(); }).filter(Boolean) };
         b.disabled = true;
         api("/api/v1/pairing/auto", { methode: "PUT", corps: corps }).then(function () {
-          S.oublier(["pa-on", "pa-max", "pa-ip", "pa-lat", "pa-lon", "pa-r", "pa-excl"]);
-          fini("auto", "ok", corps.enabled ? x.autoActive : x.autoCoupee);
+          S.oublier(["pa-max", "pa-ip", "pa-lat", "pa-lon", "pa-r", "pa-excl"]);
+          fini("auto", "ok", x.limitesOk);
         }, function (e) { b.disabled = false; fini("auto", "err", erreur(e)); });
       },
       revoquer: function (b, i) {

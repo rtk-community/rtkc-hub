@@ -151,7 +151,7 @@
     var regles = REGLES.map(function (r, i) {
       var t = L(lg, r[1], r[2]);
       return '<div style="display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--line)"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + t +
-        '</span><span style="font-size:12.5px;color:var(--mut)">' + L(lg, r[3], r[4]) + "</span></span>" + VR.interrupteur(st.regles[i].on, t, lg) + "</div>";
+        '</span><span style="font-size:12.5px;color:var(--mut)">' + L(lg, r[3], r[4]) + "</span></span>" + VR.interrupteur(st.regles[i].on, t, lg, op && d.controles ? ' data-md="regle" data-i="' + i + '"' : "") + "</div>";
     }).join("");
     corps.push(VR.card("check", L(lg, "Règles automatiques", "Automatic rules"), VR.newBadge(lg), regles, "c6"));
     // Adresses bloquées ou limitées.
@@ -313,7 +313,7 @@
           return;
         }
         if (a === "regle") {
-          var rg = st.regles[main.querySelector("#md-regle").selectedIndex - 1];
+          var rg = idx !== null ? st.regles[idx] : st.regles[main.querySelector("#md-regle").selectedIndex - 1];
           if (!rg) { st.message = VR.msg("warn", L(lg, "Choisissez d’abord la règle.", "Choose the rule first.")); o.rendre(); return; }
           var nom = nomRegle(rg.code, lg);
           VR.confirmer(rg.on ? L(lg, "Couper la règle « " + nom + " » ?", "Turn off the rule “" + nom + "”?") : L(lg, "Rallumer la règle « " + nom + " » ?", "Turn the rule “" + nom + "” back on?"),

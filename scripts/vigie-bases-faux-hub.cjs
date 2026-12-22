@@ -55,7 +55,8 @@ function fabriquer() {
 // options.horloge() : secondes écoulées (les bases muettes le restent un peu plus à chaque lecture,
 // comme sur un vrai hub).
 function demarrer(dirVigie, dirGen, options = {}) {
-  const bases = fabriquer();
+  // options.unPays : deux bases seulement, au même endroit d'un seul pays (petit réseau).
+  const bases = options.unPays ? fabriquer().filter((b) => b.region.id === 'FR-IDF').slice(0, 2).map((b) => ({ ...b, lat: 48.6, lon: 2.9 })) : fabriquer();
   // options.memePlace : trois bases de plus au même endroit (Budapest), pour la liste de choix de la carte.
   if (options.memePlace) {
     for (let i = 1; i <= 3; i++) bases.push({ mp: `HUN900${i}`, pays: { id: 'HUN', name: 'Hongrie' }, region: { id: 'HU-BU', name: 'Budapest' }, lat: 47.4979, lon: 19.0402, silent: 7200 });

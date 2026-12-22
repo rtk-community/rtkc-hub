@@ -296,16 +296,16 @@ function ok(cond, quoi) {
     ok(pend.length === 0 && JSON.stringify(rej).includes('Proposition à refuser'), 'comptes : « Refuser » relu au hub (proposition refusée)');
 
     // ================= Données =================
-    // Chaque interrupteur allumé par la page, enregistré, puis relu dans la page rechargée (qui lit
+    // Chaque interrupteur allumé d'un clic, puis relu dans la page rechargée (qui lit
     // chaque route de réglage du hub) ; puis tout coupé (confirmation), relu de même.
     await aller(p, 'systeme-donnees.html');
     const coupes = await M(p).getByRole('switch', { name: / : coupé$/ }).evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
-    for (const nom of coupes) { await M(p).getByRole('switch', { name: nom, exact: true }).click(); }
-    // Sans adresse, la page refuse d'allumer l'EPN et l'indice Kp (le champ est marqué, rien n'est envoyé).
+    // Sans adresse, la page refuse d'allumer l'EPN et l'indice Kp (dit à côté de l'interrupteur, rien n'est envoyé).
     const envoisAvant = envois.length;
-    await bouton(M(p).locator('.save'), 'Enregistrer').click();
-    await p.waitForTimeout(500);
-    ok(await M(p).locator('.fd.bad').count() === 2 && envois.length === envoisAvant, 'données : EPN et Kp sans adresse refusés dans la page, rien envoyé');
+    for (const nom of ['Contrôle EPN des délais troposphériques : coupé', 'Indice Kp de la NOAA : coupé']) {
+      await M(p).getByRole('switch', { name: nom, exact: true }).click();
+      ok((await M(p).locator('.reg .msg').allTextContents()).some((t) => /n’a pas changé/.test(t)) && envois.length === envoisAvant, 'données : ' + nom + ' : refusé sans adresse dans la page, rien envoyé');
+    }
     // Champs demandés par ces réglages (adresses sur 127.0.0.1, port fermé : aucune sortie réelle).
     await p.fill('#sd-tro', 'AUD');
     await p.fill('#sd-epn', 'http://127.0.0.1:9/epn/{WWWW}/{DOY}.tro');
@@ -313,26 +313,30 @@ function ok(cond, quoi) {
     const envoisDonnees = [];
     const ecoute = (r) => { if (r.request().method() === 'PUT') envoisDonnees.push(new URL(r.url()).pathname + ' ' + r.status()); };
     p.on('response', ecoute);
-    await bouton(M(p).locator('.save'), 'Enregistrer').click();
-    await p.waitForTimeout(2500);
+    for (const nom of coupes) {
+      await M(p).getByRole('switch', { name: nom, exact: true }).click();
+      await M(p).getByRole('switch', { name: nom.replace(/coupé$/, 'activé'), exact: true }).waitFor({ timeout: 20000 }).catch(() => null);
+    }
     p.off('response', ecoute);
     const msgDonnees = (await M(p).locator('.msg').allTextContents()).join(' | ') + ' ; champs refusés : ' +
       (await M(p).locator('.fd.bad').evaluateAll((e) => e.map((x) => x.textContent.trim().replace(/\s+/g, ' ')))).join(' | ') + ' ; focus : ' + await p.evaluate(() => document.activeElement && document.activeElement.id);
     await aller(p, 'systeme-donnees.html');
     const restent = await M(p).getByRole('switch', { name: / : coupé$/ }).evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
     console.log('      données : envois ' + envoisDonnees.join(', ') + (restent.length ? ' ; restent coupés : ' + restent.join(', ') + ' ; message : ' + msgDonnees : ''));
-    ok(coupes.length >= 15 && envoisDonnees.every((e) => / 200$/.test(e)), 'données : ' + coupes.length + ' interrupteurs envoyés au hub, chaque route répond 200 (' + envoisDonnees.length + ' routes)');
+    ok(coupes.length >= 15 && envoisDonnees.length === coupes.length && envoisDonnees.every((e) => / 200$/.test(e)), 'données : ' + coupes.length + ' interrupteurs envoyés au hub, chaque route répond 200 (' + envoisDonnees.length + ' routes)');
     eq(restent, [], 'données : chaque interrupteur allumé est relu allumé dans la page rechargée');
     const bs = (await api(p, 'GET', '/api/v1/bases-settings')).j;
     const vj = (await api(p, 'GET', '/api/v1/vbs/journal/settings')).j;
     const kp = (await api(p, 'GET', '/api/v1/meteo/iono/settings')).j;
     ok(bs.journal === true && JSON.stringify(vj).includes('true') && JSON.stringify(kp).includes('true'), 'données : relu aux routes (journal des bases, journal de vbsd, ionosphère)');
     const allumes = await M(p).getByRole('switch', { name: / : activé$/ }).evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
-    for (const nom of allumes) { await M(p).getByRole('switch', { name: nom, exact: true }).click(); }
-    await bouton(M(p).locator('.save'), 'Enregistrer').click();
-    ok(await dlg(p).count() === 1, 'données : tout couper demande confirmation');
-    await bouton(dlg(p), 'Couper et enregistrer').click();
-    await p.waitForTimeout(2500);
+    let confirmes = 0;
+    for (const nom of allumes) {
+      await M(p).getByRole('switch', { name: nom, exact: true }).click();
+      if (await dlg(p).count()) { confirmes++; await bouton(dlg(p), 'Couper et effacer').click(); }
+      await M(p).getByRole('switch', { name: nom.replace(/activé$/, 'coupé'), exact: true }).waitFor({ timeout: 20000 }).catch(() => null);
+    }
+    ok(confirmes >= 10, 'données : couper ce qui efface des données demande confirmation (' + confirmes + ' sur ' + allumes.length + ')');
     await aller(p, 'systeme-donnees.html');
     eq(await M(p).getByRole('switch', { name: / : activé$/ }).count(), 0, 'données : chaque interrupteur coupé est relu coupé');
 

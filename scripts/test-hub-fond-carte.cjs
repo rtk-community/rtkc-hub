@@ -159,8 +159,26 @@ const MAIN = '[data-lang]:not([hidden]) main';
     }
 
     // ------------------------------------------------------------ 2. allumé
-    let r = await api('PUT', '/api/v1/fond-carte/settings', { enabled: true });
-    ok(r.s === 200 && r.j.enabled === true, 'réglage allumé par l\'administrateur', JSON.stringify(r.j));
+    // Par la page : un clic suffit, et le choix tient après un changement de page.
+    p = await ouvrir('systeme-donnees.html');
+    const inter = p.locator(MAIN).getByRole('switch', { name: /^Fond de carte OpenFreeMap/ });
+    await inter.click();
+    await p.locator(MAIN).getByRole('switch', { name: 'Fond de carte OpenFreeMap : activé' }).waitFor({ timeout: 15000 }).catch(() => null);
+    const dit = await p.locator(MAIN).locator('.reg .msg').allTextContents();
+    ok(dit.length === 1 && /Fond de carte OpenFreeMap : allumé\./.test(dit[0]) && !/n’arrive pas/.test(dit[0]), 'un clic allume le fond, la page le dit', dit.join(' | '));
+    await p.goto(HUB + '/vigie/accueil.html', { waitUntil: 'networkidle' });
+    await p.goto(HUB + '/vigie/systeme-donnees.html', { waitUntil: 'networkidle' });
+    ok(await inter.getAttribute('aria-checked') === 'true', 'toujours allumé après un changement de page');
+    await p.close();
+    let r = await api('GET', '/api/v1/fond-carte/settings');
+    ok(r.s === 200 && r.j.enabled === true, 'réglage allumé dans le hub', JSON.stringify(r.j));
+    // Fournisseur injoignable (réponse 502 simulée dans le navigateur) : la raison est écrite sous la carte.
+    await ctx.route('**/carte-fond/styles/**', (x) => x.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"essai"}' }));
+    p = await ouvrir('bases.html');
+    const raison = await p.waitForSelector(`${MAIN} [data-fond-echec]`, { timeout: 15000 }).then((x) => x.textContent()).catch(() => '');
+    ok(/le hub n’a pas pu le fournir : HTTP 502/.test(raison) && await p.$(`${MAIN} svg[data-geo]`) !== null, 'fond impossible : raison écrite sous la carte, carte du hub gardée', raison);
+    await p.close();
+    await ctx.unroute('**/carte-fond/styles/**');
     for (const clair of [false, true]) {
       const nom = clair ? 'clair' : 'sombre';
       p = await ouvrir('bases.html', { clair });
@@ -200,6 +218,11 @@ const MAIN = '[data-lang]:not([hidden]) main';
     const accueil = await p.waitForSelector(`${MAIN} [data-fond-reel][data-fond-pret]`, { timeout: 30000 }).then(() => true).catch(() => false);
     ok(accueil, 'Accueil, carte zoomée sur un pays : fond OpenFreeMap posé');
     await capture(p, 'apres-accueil-pays', cadre);
+    await p.close();
+    // Vue du monde : même fond sous les groupes de bases.
+    p = await ouvrir('accueil.html');
+    await p.evaluate((m) => { [...document.querySelectorAll(`${m} section.p nav a`)].find((x) => x.textContent.trim() === 'Monde').click(); }, MAIN);
+    ok(await p.waitForSelector(`${MAIN} [data-fond-reel][data-fond-pret]`, { timeout: 30000 }).then(() => true).catch(() => false), 'Accueil, vue du monde : fond OpenFreeMap posé');
     await p.close();
     for (const page of ['rovers-carte.html', 'vbs.html']) {
       p = await ouvrir(page);
