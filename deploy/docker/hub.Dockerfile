@@ -42,7 +42,7 @@ RUN rm -rf c/rtkc-hub/build \
 # debian:trixie-slim (Debian 13), même empreinte que la construction.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 # liblapack3/libblas3 : pour lancer « vbsd --decide » (binaire déposé par le conteneur vbsd).
-# /var/lib/hub/fond-carte : cache du fond de carte OpenFreeMap de Vigie (MH_FOND_CARTE_DIR ; réglage éteint par défaut).
+# /var/lib/hub/fond-carte : cache du fond de carte OpenFreeMap de Vigie (MH_FOND_CARTE_DIR ; réglage allumé d'origine).
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata liblapack3 libblas3 \
       libevent-2.1-7t64 libevent-core-2.1-7t64 libevent-openssl-2.1-7t64 libevent-pthreads-2.1-7t64 \
       libssl3t64 libpq5 \

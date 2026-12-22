@@ -245,7 +245,8 @@
   // quand elle est là, sinon la décision de vbsd telle quelle.
   var STATUT = { vbs: "vbs", near: "near", out: "hors" };
   function statut(x) { return x.st || classe(x); }
-  var COUL = { vbs: "var(--ok)", near: "var(--warn)", hors: "var(--line)" };
+  // --tvbs et --tnear (hub.css) : vert et orange des pastilles en thème sombre, adoucis en thème clair.
+  var COUL = { vbs: "var(--tvbs)", near: "var(--tnear)", hors: "var(--line)" };
   // Rendu d'une tuile selon le fond : sur le dessin du hub (Natural Earth), tuiles franches ; sur le fond
   // OpenFreeMap (réglage allumé), voile plus léger pour garder lisibles rues, villes et côtes, et
   // « hors couverture » en gris moyen (le gris clair des traits disparaîtrait sur le fond clair). Bord

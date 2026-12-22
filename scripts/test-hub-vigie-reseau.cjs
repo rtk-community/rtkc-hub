@@ -448,6 +448,7 @@ function ok(cond, quoi) {
     await sw.click();
     await z('ligne').waitFor();
     eq([await z('ou').inputValue(), await z('nom').inputValue(), (await lireZ()).zones.length], ['FRA', 'FRANCE', 0], 'zones : allumer sans zone propose la France, sans rien enregistrer');
+    await sec.locator('[data-zone="trace"]', { hasText: 'Suit le tracé du pays, avec 10 km de marge' }).waitFor();
     ok(/≈ 16,1 km de large/.test(await z('taille').textContent()), 'zones : largeur d\'un hexagone de 225 km² (' + await z('taille').textContent() + ')');
     await sec.locator('button[data-forme="square"]').click();
     await sec.locator('button[data-forme="square"][aria-pressed="true"]').waitFor();
@@ -466,8 +467,10 @@ function ok(cond, quoi) {
     await z('enregistrer').click();
     await messageVbs(p, /^Zones enregistrées/);
     let r1 = await lireZ();
-    ok(r1.enabled && r1.zones.length === 1 && r1.zones[0].name === 'FRANCE' && r1.zones[0].shape === 'square' && r1.zones[0].area_km2 === 400 &&
-      r1.zones[0].box[0] < 41.33 && r1.zones[0].box[1] < -5.15 && r1.zones[0].box[2] > 51.09 && r1.zones[0].box[3] > 9.56 && r1.zones[0].box[3] - r1.zones[0].box[1] < 16, 'zones : France entière, Ouessant et Corse comprises, carrés de 400 km², enregistrés et allumés (' + JSON.stringify(r1.zones) + ')');
+    const poly = r1.zones[0].polygon || [];
+    ok(r1.enabled && r1.zones.length === 1 && r1.zones[0].name === 'FRANCE' && r1.zones[0].shape === 'square' && r1.zones[0].area_km2 === 400 && !r1.zones[0].box && poly.length > 50 && poly.length <= 256, 'zones : France enregistrée par son tracé (' + poly.length + ' points)');
+    const dedans = (lat, lon) => { let q = false; for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) { if ((poly[i][0] > lat) !== (poly[k][0] > lat) && lon < (poly[k][1] - poly[i][1]) * (lat - poly[i][0]) / (poly[k][0] - poly[i][0]) + poly[i][1]) { q = !q; } } return q; };
+    eq([dedans(48.85, 2.35), dedans(48.46, -5.1), dedans(42.1, 9.1), dedans(45.07, 7.69), dedans(50.85, 4.35), dedans(41.39, 2.17)], [true, true, true, false, false, false], 'zones : Paris, Ouessant et la Corse dedans ; Turin, Bruxelles et Barcelone dehors');
     await sec.locator('[role="switch"][aria-checked="true"]').waitFor();
     // Éteindre, changer de page, revenir : immédiat, zones gardées ; rallumer d'un clic.
     await sw.click();
@@ -475,6 +478,7 @@ function ok(cond, quoi) {
     await ouvrir(p, 'flux.html');
     await ouvrir(p, 'vbs.html');
     await sec.locator('[role="switch"][aria-checked="false"]').waitFor();
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main [data-zone="ou"]').value === 'FRA');
     r1 = await lireZ();
     eq([r1.enabled, r1.zones.length, await z('ou').inputValue()], [false, 1, 'FRA'], 'zones : éteint au clic, zone gardée et reconnue comme la France');
     await sw.click();

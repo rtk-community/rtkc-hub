@@ -17,7 +17,7 @@ const VR = {
 // Fond de carte (vigie/fond-carte.js, toujours chargé avant vbs.js) : sans fond réel ici.
 const VigieFond = { mercator: (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), mercatorInverse: (m) => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI,
   actif: () => false, place: () => "", surFond: () => "" };
-vm.runInNewContext(["vbs-zones.js", "vbs.js"].map((f) => fs.readFileSync(__dirname + "/../vigie/" + f, "utf8")).join("\n"), {
+vm.runInNewContext(["vbs-trace.js", "vbs-zones.js", "vbs.js"].map((f) => fs.readFileSync(__dirname + "/../vigie/" + f, "utf8")).join("\n"), {
   Vigie: { page: (p) => { page = p; }, fictif: () => " (fictif)", zoomBoutons: () => "" }, VR, VigieFond
 });
 // Pastille de la carte « État du service » (section data-vbs="etat").

@@ -136,6 +136,51 @@ vigie-coquille-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-coquille.cjs vigie $(B)/gen/vigie
 check: vigie-coquille-check
 
+.PHONY: vigie-chargement-check
+vigie-chargement-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-ergonomie-chargement.cjs vigie $(B)/gen/vigie
+check: vigie-chargement-check
+
+.PHONY: vigie-fonctions-check
+vigie-fonctions-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-ergonomie-fonctions.cjs vigie $(B)/gen/vigie
+check: vigie-fonctions-check
+
+.PHONY: vigie-mobile-check
+vigie-mobile-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-ergonomie-mobile.cjs vigie $(B)/gen/vigie
+check: vigie-mobile-check
+
+.PHONY: vigie-reprise-check
+vigie-reprise-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-boutons-reprise.cjs vigie $(B)/gen/vigie
+check: vigie-reprise-check
+
+.PHONY: vigie-statistiques-check
+vigie-statistiques-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-statistiques-chargement.cjs vigie $(B)/gen/vigie
+check: vigie-statistiques-check
+
+.PHONY: vigie-pics-check
+vigie-pics-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-statistiques-pics.cjs vigie $(B)/gen/vigie
+check: vigie-pics-check
+
+.PHONY: vigie-courbes-check
+vigie-courbes-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-accueil-courbes.cjs vigie $(B)/gen/vigie
+check: vigie-courbes-check
+
+.PHONY: vigie-cartes-check
+vigie-cartes-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-temps-cartes.cjs controle
+check: vigie-cartes-check
+
+.PHONY: vigie-interrupteurs-check
+vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie
+check: vigie-interrupteurs-check
+
 # Relectures en vol en même temps (coquille.js, charger()) : une relecture partie avant un
 # enregistrement et qui répond après la suivante est ignorée (réponses retenues puis libérées), Chromium.
 .PHONY: vigie-relectures-check

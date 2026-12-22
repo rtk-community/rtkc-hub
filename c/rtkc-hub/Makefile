@@ -1768,6 +1768,14 @@ fuzz: $(B)/fuzz_vbs_zones
 $(B)/fuzz_vbs_zones: fuzz/fuzz_vbs_zones.c $(VBSZ_SRC) $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(VBSZ_SRC) -ljansson -lm -o $@
+# Tracé de chaque pays pour une zone (vigie/vbs-trace.js), relu par le contrôle C du hub.
+.PHONY: test-vbs-trace
+check: test-vbs-trace
+$(B)/relire-zones-san: tests/relire_zones.c $(VBSZ_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/relire_zones.c $(VBSZ_SRC) -ljansson -lm -o $@
+test-vbs-trace: $(B)/relire-zones-san
+	node tests/test_vbs_trace.cjs --zones $(B)/traces-pays.txt
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/relire-zones-san $(B)/traces-pays.txt
 $(B)/test-vbs-zones-san: tests/test_vbs_zones.c $(VBSZ_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_vbs_zones.c $(VBSZ_SRC) -ljansson -lm -o $@
 $(B)/test-vbs-zones-vg: tests/test_vbs_zones.c $(VBSZ_SRC) $(HUB_HDR) | $(B)

@@ -4,7 +4,8 @@
 //   PUT /api/v1/vbs/zones/settings   {enabled, zones} (administrateur)
 // vbsd ne lit les zones qu'à son démarrage : la page dit ce qui est enregistré et ce qui est vraiment
 // appliqué, jamais « appliqué » sur la seule foi de l'interrupteur. Hors des zones : la grille unique.
-/* global VR, VigieFond */
+// Un pays est envoyé au hub comme un polygone : son tracé élargi, calculé par vbs-trace.js.
+/* global VR, VigieFond, VigieVbsTrace */
 var VigieVbsZones = (function () {
   "use strict";
   var TXT = {
@@ -20,7 +21,8 @@ var VigieVbsZones = (function () {
       illisible: "Le réglage enregistré est illisible : il reste éteint. Enregistrer de nouvelles zones le remplace.",
       inconnu: "Le réglage des tuiles n’a pas pu être lu.", lecteur: "Seul un administrateur peut changer ce réglage.",
       aucune: "Aucune zone : la grille habituelle est utilisée partout.",
-      nom: "Nom", forme: "Forme", hexa: "Hexagones", carre: "Carrés", surface: "Surface d’une tuile (km²)", ou: "Où", rect: "Rectangle (coordonnées)", contour: "Contour enregistré",
+      nom: "Nom", forme: "Forme", hexa: "Hexagones", carre: "Carrés", surface: "Surface d’une tuile (km²)", ou: "Où", rect: "Rectangle (coordonnées)", contour: "Contour enregistré", tracePays: function (km) { return "Suit le tracé du pays, avec " + km + " km de marge autour pour garder les côtes et les îles proches."; },
+      traceEnCours: "Calcul du tracé du pays…", traceEchec: "Le tracé de ce pays n’a pas pu être calculé : un rectangle l’entoure.", traceRect: "Rectangle autour du pays.", suivre: "Suivre le tracé du pays",
       cote: function (x) { return "≈ " + x + " km de côté"; }, large: function (x) { return "≈ " + x + " km de large"; },
       sud: "Sud", ouest: "Ouest", nord: "Nord", est: "Est", cadre: "Prendre le cadre de la carte", points: function (n) { return n + " points, gardés tels quels"; },
       ajouter: "Ajouter une zone", retirer: "Retirer", monter: "Monter", enregistrer: "Enregistrer", activer: "Enregistrer et activer", annuler: "Annuler les changements",
@@ -45,7 +47,8 @@ var VigieVbsZones = (function () {
       illisible: "The saved setting cannot be read: it stays off. Saving new zones replaces it.",
       inconnu: "The tile setting could not be read.", lecteur: "Only an administrator can change this setting.",
       aucune: "No zone: the usual grid is used everywhere.",
-      nom: "Name", forme: "Shape", hexa: "Hexagons", carre: "Squares", surface: "Tile area (km²)", ou: "Where", rect: "Rectangle (coordinates)", contour: "Saved outline",
+      nom: "Name", forme: "Shape", hexa: "Hexagons", carre: "Squares", surface: "Tile area (km²)", ou: "Where", rect: "Rectangle (coordinates)", contour: "Saved outline", tracePays: function (km) { return "Follows the country outline, with a " + km + " km margin to keep coasts and nearby islands."; },
+      traceEnCours: "Working out the country outline…", traceEchec: "The outline of this country could not be worked out: a rectangle surrounds it.", traceRect: "Rectangle around the country.", suivre: "Follow the country outline",
       cote: function (x) { return "≈ " + x + " km per side"; }, large: function (x) { return "≈ " + x + " km wide"; },
       sud: "South", ouest: "West", nord: "North", est: "East", cadre: "Use the map frame", points: function (n) { return n + " points, kept as they are"; },
       ajouter: "Add a zone", retirer: "Remove", monter: "Move up", enregistrer: "Save", activer: "Save and turn on", annuler: "Discard changes",
@@ -82,8 +85,38 @@ var VigieVbsZones = (function () {
     }
     return pays.liste;
   }
-  function paysDe(box) {
-    return box ? pays.liste.filter(function (p) { return p.box.every(function (v, i) { return Math.abs(v - Number(box[i])) < 1e-6; }); })[0] || null : null;
+  // Tracés déjà demandés : {pays: {fini, trace: {points, marge} ou null, promesse}}, gardés pendant la visite.
+  var traces = {};
+  function traceDe(p) {
+    if (!traces[p.id]) {
+      var x = traces[p.id] = { fini: false, trace: null };
+      x.promesse = fetch("/geo/pays/" + encodeURIComponent(p.id) + ".json", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { return j ? VigieVbsTrace.tracerPays(j, [p.box[1], p.box[0], p.box[3], p.box[2]]) : null; })
+        .then(null, function (e) { console.error("Vigie : tracé de pays", p.id, e); return null; })
+        .then(function (v) { x.fini = true; x.trace = v; return v; });
+    }
+    return traces[p.id].promesse;
+  }
+  // Pays d'une zone : son tracé, ou son rectangle ; null pour une zone libre.
+  function paysDe(z) {
+    var proche = function (a, b, tol) { return Math.abs(Number(a) - Number(b)) < tol; };
+    return pays.liste.filter(function (p) {
+      var x = traces[p.id] && traces[p.id].trace;
+      if (z.polygon) { return !!x && x.points.length === z.polygon.length && x.points.every(function (c, i) { return proche(c[0], z.polygon[i][0], 0.002) && proche(c[1], z.polygon[i][1], 0.002); }); }
+      return !!z.box && p.box.every(function (v, i) { return proche(v, z.box[i], 1e-6); });
+    })[0] || null;
+  }
+  // Contour enregistré : le hub ne garde pas le nom du pays. Les pays de même étendue (trois au plus) sont
+  // retracés et comparés ; fini() si l'un d'eux est le bon.
+  function reconnaitre(zones, fini) {
+    zones.forEach(function (z) {
+      if (!z.polygon || paysDe(z)) { return; }
+      var b = [90, 180, -90, -180];
+      z.polygon.forEach(function (c) { b = [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])]; });
+      pays.liste.map(function (p) { return { p: p, e: Math.max.apply(null, p.box.map(function (v, i) { return Math.abs(v - b[i]); })) }; })
+        .filter(function (k) { return k.e < 1 && !traces[k.p.id]; }).sort(function (x, y) { return x.e - y.e; }).slice(0, 3)
+        .forEach(function (k) { traceDe(k.p).then(function () { var q = paysDe(z); if (q && q.id === k.p.id) { fini(); } }); });
+    });
   }
   // Nom de zone proposé : lettres sans accent, chiffres et « _ », 16 au plus, pas encore pris.
   function nomLibre(texte, zones) {
@@ -114,9 +147,9 @@ var VigieVbsZones = (function () {
     return '<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink2);min-width:0;' + (style || "") + '">' + texte + champ + "</label>";
   }
   function ligne(lg, t, z, i, L) {
-    var p = paysDe(z.box), ou = z.polygon ? "contour" : p && !z.libre ? p.id : "rect", b = z.box || ["", "", "", ""];
+    var p = z.libre ? null : paysDe(z), ou = p ? p.id : z.polygon ? "contour" : "rect", b = z.box || ["", "", "", ""];
     var att = ' data-i="' + i + '" autocomplete="off"', nomZ = t.zone + " " + (i + 1);
-    var op = (z.polygon ? '<option value="contour" selected>' + t.contour + "</option>" : "") + '<option value="rect"' + (ou === "rect" ? " selected" : "") + ">" + t.rect + "</option>" +
+    var op = (ou === "contour" ? '<option value="contour" selected>' + t.contour + "</option>" : "") + '<option value="rect"' + (ou === "rect" ? " selected" : "") + ">" + t.rect + "</option>" +
       pays.liste.slice().sort(function (x, y) { return x[lg].localeCompare(y[lg], lg); }).map(function (x) { return '<option value="' + VR.esc(x.id) + '"' + (ou === x.id ? " selected" : "") + ">" + VR.esc(x[lg]) + "</option>"; }).join("");
     var forme = function (v, texte) {
       return '<button type="button" data-zone="forme" data-i="' + i + '" data-forme="' + v + '" aria-pressed="' + (z.shape === v) + '" style="padding:0 14px">' + glyphe(v === "square") + texte + "</button>";
@@ -131,13 +164,19 @@ var VigieVbsZones = (function () {
       '<div role="group" aria-label="' + t.forme + ", " + nomZ + '" style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink2)">' + t.forme + '<div class="seg">' + forme("hex", t.hexa) + forme("square", t.carre) + "</div></div>" +
       etiquette(t.surface, '<input type="number" data-zone="surface"' + att + ' min="' + L.area_km2_min + '" max="' + L.area_km2_max + '" step="1" value="' + VR.esc(String(z.area_km2)) + '" style="' + CHAMP + VR.MONO + ';width:130px">' +
         '<span data-zone="taille" style="font-size:12.5px;color:var(--mut)">' + taille(t, z, lg) + "</span>") + "</div>" +
-      (z.polygon ? '<p style="margin:12px 0 0;font-size:13px;color:var(--mut)">' + t.points(z.polygon.length) + "</p>" :
-        ou === "rect" ? '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">' + coord + VR.bouton(t.cadre, { attrs: ' data-zone="cadre" data-i="' + i + '"' }) + "</div>" : "") +
+      (ou !== "rect" ? suiviTrace(t, z, p, i) :
+        '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">' + coord + VR.bouton(t.cadre, { attrs: ' data-zone="cadre" data-i="' + i + '"' }) + "</div>" ) +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + VR.bouton(t.retirer, { attrs: ' data-zone="retirer" data-i="' + i + '" aria-label="' + t.retirer + ", " + nomZ + '"' }) +
       (i ? VR.bouton(t.monter, { attrs: ' data-zone="monter" data-i="' + i + '" aria-label="' + t.monter + ", " + nomZ + '"' }) : "") + "</div></fieldset>";
   }
+  // Ce que suit une zone de pays : son tracé, ou un rectangle et pourquoi.
+  function suiviTrace(t, z, p, i) {
+    var x = p && traces[p.id], dit = !p ? t.points(z.polygon.length) : z.polygon ? t.tracePays(x.trace.marge) : !x ? t.traceRect : x.fini && !x.trace ? t.traceEchec : t.traceEnCours;
+    return '<p data-zone="trace" role="status" style="margin:12px 0 0;font-size:13px;color:var(--mut)">' + dit + "</p>" +
+      (p && !z.polygon && (!x || x.trace) ? '<div style="margin-top:10px">' + VR.bouton(t.suivre, { attrs: ' data-zone="suivre" data-i="' + i + '"' }) + "</div>" : "");
+  }
   function lecture(lg, t, z) {
-    var p = paysDe(z.box), ou = p ? VR.esc(p[lg]) : z.polygon ? t.points(z.polygon.length) : z.box.map(function (v) { return VR.nombre(v, lg, 2); }).join(" · ");
+    var p = paysDe(z), ou = p ? VR.esc(p[lg]) : z.polygon ? t.points(z.polygon.length) : z.box.map(function (v) { return VR.nombre(v, lg, 2); }).join(" · ");
     return '<div data-zone="lecture" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line);font-size:14px"><span><b>' + VR.esc(z.name) + "</b> · " + ou + "</span><span>" +
       (z.shape === "square" ? t.carre : t.hexa) + ", " + VR.nombre(z.area_km2, lg) + " km² (" + taille(t, z, lg) + ")</span></div>";
   }
@@ -213,15 +252,27 @@ var VigieVbsZones = (function () {
         o.rendre();
       });
     };
+    // Rectangle du pays remplacé par son tracé dès qu'il est prêt, si la zone n'a pas changé entre-temps.
+    var suivrePays = function (z, p) {
+      traceDe(p).then(function (x) {
+        if (!brouillon || brouillon.indexOf(z) < 0 || z.libre || z.polygon || paysDe(z) !== p) { return; }
+        if (x) { delete z.box; z.polygon = copie(x.points); }
+        dessiner();
+      });
+    };
+    reconnaitre(r.zones, function () { o.rendre(); });
     var enregistrer = function () {
+      var attente = zones().map(function (z) { var q = !z.polygon && !z.libre && paysDe(z), x = q && traces[q.id]; return x && !x.fini ? x.promesse : null; }).filter(Boolean);
+      if (attente.length) { Promise.all(attente).then(function () { setTimeout(enregistrer, 0); }); return; }
       var p = pret(t, zones(), r.limits);
       if (p.erreur) { message = { sorte: "err", texte: p.erreur }; o.rendre(); return; }
       envoyer({ enabled: p.zones.length > 0, zones: p.zones }, p.zones.length ? t.okOn : t.okVide, true);
     };
     var ajouter = function () {
-      var zs = zones(), pris = zs.map(function (z) { var p = paysDe(z.box); return p && p.id; });
+      var zs = zones(), pris = zs.map(function (z) { var p = paysDe(z); return p && p.id; });
       var p = ici && pays.liste.filter(function (x) { return x.id === ici && pris.indexOf(x.id) < 0; })[0];
       zs.push({ name: nomLibre(p ? p[lg] : t.zone, zs), shape: "hex", area_km2: 225, box: p ? p.box.slice() : ["", "", "", ""] });
+      if (p) { suivrePays(zs[zs.length - 1], p); }
     };
     var actions = {
       inter: function () {
@@ -237,6 +288,7 @@ var VigieVbsZones = (function () {
       monter: function (i) { var z = zones(), x = z.splice(i, 1)[0]; z.splice(i - 1, 0, x); dessiner(); },
       forme: function (i, b) { zones()[i].shape = b.getAttribute("data-forme"); dessiner(); },
       cadre: function (i) { var c = cadreCarte(main); if (c) { zones()[i].box = c; zones()[i].libre = true; } dessiner(); },
+      suivre: function (i) { var z = zones()[i], p = paysDe(z); if (p) { suivrePays(z, p); } o.rendre(); },
       annuler: function () { brouillon = null; message = null; o.rendre(); },
       enregistrer: enregistrer
     };
@@ -265,12 +317,13 @@ var VigieVbsZones = (function () {
       z.libre = true;
     });
     champ("ou", function (z, c) {
-      var zs = zones(), avant = paysDe(z.box), p = pays.liste.filter(function (x) { return x.id === c.value; })[0];
+      var zs = zones(), avant = paysDe(z), p = pays.liste.filter(function (x) { return x.id === c.value; })[0];
       if (c.value === "contour") { return; }
       delete z.polygon;
       if (!p) { z.box = z.box || ["", "", "", ""]; z.libre = true; return; }
       z.box = p.box.slice();
       delete z.libre;
+      suivrePays(z, p);
       // Nom proposé par la page : il suit le pays ; un nom écrit à la main est gardé.
       if (/^ZONE(_\d+)?$/.test(z.name) || z.name === "" || (avant && nomLibre(avant[lg], []) === z.name.replace(/_\d+$/, ""))) { z.name = nomLibre(p[lg], zs.filter(function (y) { return y !== z; })); }
     });

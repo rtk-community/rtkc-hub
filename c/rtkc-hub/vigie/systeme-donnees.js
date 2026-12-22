@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Interface Vigie du hub C, page « Système › Données » : données et réglages du hub (tous éteints par défaut,
+// Interface Vigie du hub C, page « Système › Données » : données et réglages du hub (éteints par défaut, sauf le
+// mode démonstration et le fond de carte ;
 // RGPD : rien n'est gardé ni envoyé sans l'accord de l'administrateur) :
 //   GET/PUT /api/v1/bases-settings (journal des bases, prévenir le propriétaire),
 //   GET /api/v1/collectes et PUT /api/v1/collectes/{nom} (historiques des statistiques),
@@ -228,7 +229,7 @@
         champs: [{ id: "sd-vbsj", libelle: x.vbsjL, hub: vj.days, aide: x.vbsjAide(vj.proposed_days, vj.max_days), entier: [1, vj.max_days] }],
         corps: function () { return { enabled: val("vbsj", vj.enabled), days: Number(S.brouillon("sd-vbsj", vj.days)) }; } });
     }
-    // Mode démonstration : allumé par défaut (seule exception de la page, décision du propriétaire du 21/12/2026).
+    // Mode démonstration : allumé par défaut, comme le fond de carte (les deux exceptions de la page).
     if (d.demo) {
       r.push({ groupe: "demo", route: "/api/v1/demo/settings", cle: "demo", titre: x.demo, texte: x.demoX + x.demoEtat(d.demo.active, d.demo.reason), hub: d.demo.enabled,
         ill: false, etq: x.demoDefaut, corps: function () { return { enabled: val("demo", d.demo.enabled) }; } });
@@ -251,7 +252,7 @@
     simple("rovers", "rmv", "/api/v1/rovers/motion/settings", d.rmv, x.rmv, x.rmvX + x.perso, false);
     simple("carte", "fond", "/api/v1/fond-carte/settings", d.fond, x.fond, x.fondX, false);
     var rf = r[r.length - 1];
-    if (rf && rf.cle === "fond") { rf.controle = function (api) { return verifierFond(api, x); }; }
+    if (rf && rf.cle === "fond") { rf.controle = function (api) { return verifierFond(api, x); }; if (d.fond.default_enabled) { rf.etq = x.demoDefaut; } }
     if (d.agl) {
       var t = d.agl.dir_configured ? (d.agl.tiles === null || d.agl.tiles === undefined ? x.tuilesIll : x.tuiles(d.agl.tiles)) : x.sansTuiles;
       simple("rovers", "agl", "/api/v1/rovers/agl/settings", d.agl, x.agl, Vigie.esc(x.aglX(t)) + " " + Vigie.esc(alti(d.agl.credit || "", lg)), false);

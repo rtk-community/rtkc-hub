@@ -129,6 +129,8 @@ class Hub:
             # Mode démonstration (allumé par défaut dans un vrai hub) : éteint pour les essais, qui
             # supposent un hub vide ; l'essai du mode démo le rallume par extra {'MH_MODE_DEMO': '1'}.
             'MH_MODE_DEMO': '0',
+            # Fond de carte éteint : aucun essai ne contacte OpenFreeMap (essai_fond_carte.py a un faux amont).
+            'MH_FOND_CARTE_DEFAUT': '0',
         }
         for cle, nom in [('CASTER_CONFIG_DIR', 'caster'), ('HUB_ARCHIVE_DIR', 'archive'),
                          ('HUB_DECIPEDE_DIR', 'decipede'), ('HUB_UPDATES_DIR', 'updates'),

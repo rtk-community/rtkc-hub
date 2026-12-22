@@ -4,7 +4,7 @@
 // aucune violation, aucune erreur de script. Toute requête du navigateur vers un autre hôte que le hub
 // est notée (et coupée) : il ne doit y en avoir aucune, réglage éteint comme allumé.
 // Vérifie :
-//   - réglage éteint par défaut : Bases, Accueil, Rovers › Carte et VBS sans fond OpenFreeMap, ni
+//   - réglage éteint : Bases, Accueil, Rovers › Carte et VBS sans fond OpenFreeMap, ni
 //     MapLibre ni /carte-fond/ demandés ; la carte des bases dessine les régions du pays ;
 //   - noms des bases : aucun au cadre entier, écrits au zoom, sans chevauchement, à 13 px au moins ;
 //     cliquer un repère choisit toujours sa base ;
@@ -102,9 +102,9 @@ const MAIN = '[data-lang]:not([hidden]) main';
     for (let i = 0; i < fois; i++) { await p.mouse.wheel(0, -240); await p.waitForTimeout(150); }
   };
   try {
-    // ------------------------------------------------------------ 1. éteint par défaut
+    // ------------------------------------------------------------ 1. éteint
     const reg = await api('GET', '/api/v1/fond-carte/settings');
-    ok(reg.s === 200 && reg.j.enabled === false && reg.j.default_enabled === false, 'réglage éteint par défaut', JSON.stringify(reg.j));
+    ok(reg.s === 200 && reg.j.enabled === false && reg.j.default_enabled === false, 'réglage éteint (MH_FOND_CARTE_DEFAUT=0)', JSON.stringify(reg.j));
     let p = await ouvrir('bases.html');
     await p.waitForSelector(carte);
     ok(await p.$(`${MAIN} [data-fond-reel]`) === null, 'Bases, éteint : pas de fond OpenFreeMap');

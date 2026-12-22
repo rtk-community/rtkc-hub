@@ -1168,7 +1168,9 @@
     // Base fictive du mode démonstration : aucune écriture possible (boutons et champs désactivés ;
     // les onglets sont des liens et restent utilisables).
     if (d.b.demo === true) {
-      main.querySelectorAll("button, input, select, textarea").forEach(function (el) { el.disabled = true; });
+      main.querySelectorAll("button, input, select, textarea").forEach(function (el) {
+        if (!el.closest(".offbar")) { el.disabled = true; }
+      });
       return;
     }
     T[lg()].flags.forEach(function (f) {

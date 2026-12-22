@@ -402,6 +402,7 @@ def env_hub(st, db, port, racine):
         # Propre au hub C : mode démonstration (bases et rovers fictifs) éteint, sans quoi le hub C
         # répondrait autrement que le Rust sur un hub vide.
         'MH_MODE_DEMO': '0',
+        'MH_FOND_CARTE_DEFAUT': '0',
         # Traces des rovers : 24 h, le défaut du Rust, posé pour les deux hubs (le hub C n'en garde
         # aucune par défaut, src/conservation.h) ; un scénario qui donne sa valeur la remplace.
         'ROVER_TRACK_HOURS': '24',

@@ -151,9 +151,127 @@ var Vigie = (function () {
     var en_plus = (SOUS_AJOUTES[onglet] || {})[lg] || [];
     return s.liens.concat(en_plus).filter(function (l) { return permise(l[0]); });
   }
+  // Le menu lit la même liste que la navigation. La recherche d'une fiche
+  // produit uniquement des liens locaux et ne télécharge aucun annuaire.
+  function fonctions(bouton, lg) {
+    var fr = lg === "fr", role = etat.me.role, equipe = role === "admin" || role === "operator";
+    var dlg = document.createElement("dialog"), titre = bouton.textContent;
+    var aide = fr ? "Fonction, point de montage ou numéro de rover" : "Function, mountpoint or rover ID";
+    dlg.className = "index-fonctions";
+    dlg.setAttribute("aria-label", titre);
+    dlg.innerHTML = '<div class="index-barre"><input type="search" autofocus autocomplete="off" placeholder="' +
+      (fr ? "Rechercher…" : "Search…") + '" aria-label="' + aide + '"><button type="button">' + TXT[lg].fermer +
+      '</button></div><p>' + aide + '</p><div class="index-groupes"></div><div class="index-fiches"></div>' +
+      '<p role="status" hidden>' + (fr ? "Aucun résultat" : "No results") + '</p>';
+    var champ = dlg.querySelector("input"), fiches = dlg.querySelector(".index-fiches"), groupes = dlg.querySelector(".index-groupes");
+    function section(nom, items) {
+      var liens = items.filter(function (l) { return FAITES[l[0].split("#")[0]]; }).map(function (l) {
+        return '<a href="' + esc(l[0]) + '">' + esc(l[1]) + '</a>';
+      });
+      return liens.length ? '<section><h2>' + esc(nom) + '</h2>' + liens.join("") + '</section>' : "";
+    }
+    groupes.innerHTML = G[lg].onglets.map(function (g) {
+      var items = liensPermis(lg, g[0]).map(function (l) {
+        return l[0] === "transformations.html" ? [l[0], l[1] + " RTCM"] : l;
+      });
+      if (equipe && g[0] === "bases.html") { items.push(["bases.html#relier", fr ? "Relier une base" : "Connect a base"]); }
+      if (equipe && g[0] === "caster.html") { items.push(["transformations.html#nouvelle", fr ? "Nouvelle transformation RTCM" : "New RTCM transformation"]); }
+      if (role === "admin" && g[0] === "rovers.html") { items.push(["rovers-comptes.html#nouveau", fr ? "Nouveau compte NTRIP" : "New NTRIP account"]); }
+      if (g[0] === "serveur.html") { items.push(["compte.html", TXT[lg].monCompte]); }
+      return section(g[1], items);
+    }).join("");
+    if (permise("caster.html")) {
+      var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
+        ["ginan.html", fr ? "Ginan · SSR régional" : "Ginan · Regional SSR"],
+        ["ginan.html#pride", "PRIDE PPP-AR"],
+        ["ginan.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
+        ["ginan.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
+        ["ginan.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
+      if (equipe) {
+        calculs.push(["ssr.html#ssr-form", fr ? "Ajouter une source SSR" : "Add an SSR source"],
+          ["ginan.html#gn-reglages", fr ? "Réglages Ginan" : "Ginan settings"]);
+      }
+      var vbs = [["vbs.html#couverture", fr ? "Couverture VBS" : "VBS coverage"],
+        ["vbs.html#zones", fr ? "Taille et forme des tuiles VBS" : "VBS tile size and shape"],
+        ["vbs.html#decision", fr ? "Décision VBS" : "VBS decision"]];
+      if (equipe) {
+        vbs.push(["vbs-plus.html#vbsp-status", fr ? "État VBS+" : "VBS+ status"],
+          ["vbs-plus.html#vbsp-map", fr ? "Carte VBS+" : "VBS+ map"],
+          ["vbs-plus.html#vbsp-events", fr ? "Journal VBS+" : "VBS+ log"],
+          ["vbs-plus.html#vbsp-settings", fr ? "Réglages VBS+" : "VBS+ settings"]);
+      }
+      groupes.insertAdjacentHTML("beforeend", section("Caster NTRIP", [
+        ["caster.html#acces", fr ? "Accès et sécurité" : "Access and security"],
+        ["caster.html#ports", fr ? "Ports et chiffrement" : "Ports and encryption"],
+        ["caster.html#sourcetable", "Sourcetable · RTCM"], ["caster.html#limites", fr ? "Limites" : "Limits"],
+        ["caster.html#journal", fr ? "Journal" : "Log"],
+        ["transformations.html#tr-json", fr ? "Règles RTCM en JSON" : "RTCM rules in JSON"]
+      ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs));
+    }
+    function cle(s) { return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    champ.addEventListener("input", function () {
+      var terme = champ.value.trim(), mots = cle(terme).split(/\s+/);
+      groupes.querySelectorAll("section").forEach(function (s) {
+        var prefixe = s.querySelector("h2").textContent;
+        s.querySelectorAll("a").forEach(function (a) {
+          var texte = cle(prefixe + " " + a.textContent);
+          a.hidden = !mots.every(function (m) { return texte.includes(m); });
+        });
+        s.hidden = !s.querySelector("a:not([hidden])");
+      });
+      var liens = [];
+      if (/^[A-Za-z0-9_.-]{1,100}$/.test(terme) && terme !== "." && terme !== "..") {
+        var base = "base.html#" + encodeURIComponent(terme) + "/";
+        liens = [[base + "qualite", fr ? "Qualité" : "Quality"], [base + "acces", fr ? "Accès" : "Access"],
+          [base + "historique", fr ? "Historique" : "History"], [base + "recepteurs", fr ? "Récepteurs" : "Receivers"],
+          [base + "maj", fr ? "Mises à jour" : "Updates"]];
+        if (equipe) { liens.push(["acces-stations.html#" + terme, fr ? "Accès de la Station" : "Station access"]); }
+      }
+      fiches.innerHTML = (/^\d{1,18}$/.test(terme) && permise("rovers.html") ?
+        section("Rover", [["rovers.html#" + terme, "Rover " + terme]]) : "") +
+        section((fr ? "Ouvrir la base " : "Open base ") + terme, liens);
+      dlg.querySelector("[role=status]").hidden = !!(fiches.firstChild || groupes.querySelector("section:not([hidden])"));
+      dlg.scrollTop = 0;
+    });
+    dlg.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") { ev.preventDefault(); dlg.close(); }
+    });
+    dlg.addEventListener("click", function (ev) {
+      var a = ev.target.closest("a");
+      if (a || ev.target.closest("button")) { dlg.close(); }
+      if (a && a.href === location.href && a.hash) {
+        ev.preventDefault();
+        window.dispatchEvent(new Event("hashchange"));
+      }
+    });
+    dlg.addEventListener("close", function () { dlg.remove(); });
+    bouton.closest(".app").appendChild(dlg);
+    dlg.showModal();
+  }
+
+  // Les panneaux sont créés après les réponses du Hub. Positionner la vue
+  // une seule fois, sans déplacer le lecteur lors des mises à jour suivantes.
+  var viser = location.hash;
+  function atteindre() {
+    var id = viser.slice(1), vis = blocVisible(), main = vis && vis.querySelector("main");
+    if (!main || !id || !etat.donnees) { return; }
+    viser = "";
+    if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
+    if (!/^(?:pride|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
+    if (!cible) { return; }
+    var details = cible.closest("details");
+    if (details) { details.open = true; cible = details.querySelector("summary"); }
+    if (cible.tagName === "SECTION") { cible.tabIndex = -1; }
+    cible.focus({ preventScroll: true });
+    cible.scrollIntoView({ block: "start" });
+  }
+  window.addEventListener("hashchange", function () { viser = location.hash; atteindre(); });
+
   function onglets(lg, actif) {
     var t = G[lg];
-    return '<nav class="tabs" aria-label="' + t.onglets_aria + '">' + t.onglets.filter(function (o) {
+    var index = etat.me ? '<button type="button" class="fonctions" aria-haspopup="dialog">' + (lg === "fr" ? "Fonctions" : "Functions") + '</button>' : "";
+    return '<nav class="tabs" aria-label="' + t.onglets_aria + '">' + index + t.onglets.filter(function (o) {
       return liensPermis(lg, o[0]).length > 0;
     }).map(function (o) {
       var on = o[0] === actif, l = liensPermis(lg, o[0]);
@@ -266,6 +384,7 @@ var Vigie = (function () {
     var el = actif && vis.querySelector("#" + CSS.escape(actif));
     if (el && el !== document.activeElement) { el.focus({ preventScroll: true }); }
     document.dispatchEvent(new CustomEvent("vigie:rendu"));
+    if (viser) { atteindre(); }
   }
 
   // Branchements de la page sur une page gardée d'un rendu à l'autre : les écouteurs posés par le
@@ -446,6 +565,8 @@ var Vigie = (function () {
 
   // Bouton des alertes, compte, « Réessayer ».
   function brancher(vis, lg) {
+    var index = vis.querySelector(".tabs .fonctions");
+    if (index) { index.onclick = function () { fonctions(index, lg); }; }
     var boutons = vis.querySelectorAll(".bar > div:last-child > button");
     if (boutons[1]) { boutons[1].onclick = function () { location.assign("alertes.html"); }; }
     if (boutons[2]) {
@@ -565,14 +686,23 @@ var Vigie = (function () {
     }
     return j;
   }
-  // Lectures de la coquille à l'ouverture de la page (compte, nom, bandeau, réglages de la
-  // démonstration ; voir page() et charger()) : la page qui relit la même adresse pendant cette
-  // première lecture reçoit la même réponse (une copie) au lieu d'une seconde requête.
-  var partage = null;
+  // Le partage se limite à une seule lecture de la page. Une copie permet notamment
+  // de filtrer les données fictives sans modifier la réponse utilisée par la navigation.
   function copie(j) { return j && typeof j === "object" ? JSON.parse(JSON.stringify(j)) : j; }
-  function apiLecture(chemin, o) {
-    var p = !o && partage && partage[chemin] ? partage[chemin].then(copie) : api(chemin, Object.assign({}, o || {}, { lecture: true }));
+  function apiLecture(partage, chemin, o) {
+    var p = !o && partage[chemin] ? partage[chemin].then(copie) : api(chemin, Object.assign({}, o || {}, { lecture: true }));
     return etat.def && etat.def.demo === true ? p : p.then(sansFictif);
+  }
+  // En cas d'attente, seuls les liens autorisés sont disponibles. Aucun compteur
+  // provisoire, aucune action sur le hub avant l'arrivée des données de la page.
+  function navigationInitiale(moi, demo) {
+    var vis = blocVisible(), app = vis && vis.querySelector(".app");
+    if (moi !== generation || !enVol || !etat.me || !app || app.firstChild) { return; }
+    var lg = langue(), fr = lg === "fr";
+    var prefixe = demo && demo.active ? (fr ? "Démonstration" : "Demo") : "RTKC Hub";
+    app.innerHTML = '<header class="top" data-attente><div class="wrap"><div class="bar" role="status">' +
+      prefixe + (fr ? " · Chargement…" : " · Loading…") + "</div>\n" + onglets(lg, etat.def.onglet) + "</div></header>";
+    brancher(vis, lg);
   }
   // Réponse d'une relecture : vrai si elle peut s'appliquer.
   function aJour(moi) {
@@ -594,20 +724,33 @@ var Vigie = (function () {
     if (document.hidden && etat.donnees) { etat.enAttente = true; return Promise.resolve(); }
     var d = etat.def, moi = ++generation;
     enVol = true;
-    if (moiP) { moiP = moiP.then(function (me) {
-      etat.me = me;
-      // Liens du menu réservés à un rôle (menus-ajoutes.js) : connus avant le premier rendu.
-      if (typeof VigieMenus !== "undefined" && VigieMenus) { VigieMenus.reseau(me); }
-      return me;
-    }); }
-    // À l'ouverture, ces lectures sont partagées avec la page (apiLecture), lancées avant elle.
+    var partage = Object.create(null);
+    if (moiP) {
+      partage["/api/v1/me"] = moiP;
+      moiP = moiP.catch(function (e) { throw new CompteIllisible(e); }).then(function (me) {
+        etat.me = me;
+        // Liens du menu réservés à un rôle (menus-ajoutes.js) : connus avant le premier rendu.
+        if (typeof VigieMenus !== "undefined" && VigieMenus) { VigieMenus.reseau(me); }
+        return me;
+      });
+    }
+    // À chaque lecture, lancer les requêtes communes avant celles de la page.
     var lc = function (chemin) {
       var p = api(chemin);
-      if (moiP && partage) { partage[chemin] = p; }
+      partage[chemin] = p;
       return p.catch(function (e) { if (e instanceof Muet) { throw e; } return null; });
     };
     var nom = lc("/api/v1/branding/name"), bandeau = lc("/api/v1/branding"), resume = lc("/api/v1/overview?unacked=true"), demo = lc("/api/v1/demo/settings");
-    return Promise.all([nom, bandeau, resume, d.charger(apiLecture, outils), demo, moiP])
+    // Le paramètre unacked ajoute uniquement le champ alerts_unacked au même bilan.
+    partage["/api/v1/overview"] = partage["/api/v1/overview?unacked=true"];
+    if (moiP) {
+      // Ne pas faire clignoter une barre provisoire si tout est déjà arrivé.
+      var delai = new Promise(function (fin) { setTimeout(fin, 80); });
+      Promise.all([moiP, demo, delai]).then(function (r) { navigationInitiale(moi, r[1]); }, function () { /* traité ci-dessous */ });
+    }
+    function lirePage(chemin, o) { return apiLecture(partage, chemin, o); }
+    return Promise.all([nom, bandeau, resume, d.charger(lirePage, outils), demo, moiP])
+      .finally(function () { partage = Object.create(null); })
       .then(function (r) {
         if (!aJour(moi)) { return; }
         r.pop();
@@ -633,6 +776,9 @@ var Vigie = (function () {
         // Relecture périodique pendant qu'on écrit ou qu'un dialogue est ouvert : les données sont
         // gardées, le rendu attend la relecture suivante (sinon la saisie et le dialogue seraient effacés).
         // Le rendu attendu est gardé pour la relecture suivante (signature oubliée : elle rendra la page).
+        // Si l'index a été ouvert pendant le chargement, le fermer rend la page
+        // aussitôt avec les données reçues, sans relancer les lectures.
+        if (moiP && attendreIndex(moi)) { return; }
         if (occupe() || (periodique === true && brouillon(blocVisible()))) { rendus.reportes++; etat.sig = null; etat.minuterie = setTimeout(relire, Math.min(d.intervalle || RELANCE_MS, RELANCE_MS)); return; }
         rendre(periodique === true);
         if (d.intervalle) { etat.minuterie = setTimeout(relire, d.intervalle); }
@@ -643,6 +789,18 @@ var Vigie = (function () {
         return echec(moi, e);
       });
   }
+  function attendreIndex(moi, erreur) {
+    var vis = blocVisible(), dlg = vis && vis.querySelector("[data-attente] ~ dialog.index-fonctions[open]");
+    if (!dlg) { return false; }
+    rendus.reportes++;
+    dlg.addEventListener("close", function () {
+      if (moi !== generation) { return; }
+      rendre();
+      if (erreur) { etat.minuterie = setTimeout(charger, RELANCE_MS); }
+      else if (etat.def.intervalle) { etat.minuterie = setTimeout(relire, etat.def.intervalle); }
+    }, { once: true });
+    return true;
+  }
   function echec(moi, e) {
     if (!aJour(moi)) { return; }
     // Compte illisible à l'ouverture : rien n'est dessiné ; hub muet, nouvel essai.
@@ -652,6 +810,7 @@ var Vigie = (function () {
     }
     if (!(e instanceof Muet)) { throw e; }
     etat.muet = !!etat.donnees;
+    if (attendreIndex(moi, true)) { return; }
     rendre();
     etat.minuterie = setTimeout(charger, RELANCE_MS);
   }
@@ -661,9 +820,7 @@ var Vigie = (function () {
     etat.def = def;
     // Compte et données de la page lus ensemble (voir charger) ; hub muet dès l'ouverture : rien à
     // montrer, nouvel essai.
-    var lu = partage = { "/api/v1/me": api("/api/v1/me") };
-    var fini = function () { if (partage === lu) { partage = null; } };
-    charger(false, lu["/api/v1/me"].catch(function (e) { throw new CompteIllisible(e); })).then(fini, function (e) { fini(); throw e; });
+    charger(false, api("/api/v1/me"));
     // Changement de langue : seul l'attribut « hidden » des deux blocs est suivi (pas celui du panneau
     // « Affichage », que affichage.js règle après chaque rendu).
     var dernier = null;
