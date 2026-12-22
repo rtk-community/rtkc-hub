@@ -132,3 +132,45 @@ int mh_db_positions_bases_purger(mh_db *db, int32_t jours, uint64_t *n, char *er
 			     1, v, nullptr, t),
 		       n, err, el);
 }
+
+int mh_db_traces_rovers(mh_db *db, int32_t *heures, mh_traces_origine *origine, bool *illisible, char *err, size_t el)
+{
+	*heures = 0;
+	*origine = MH_TRACES_DEFAUT;
+	*illisible = false;
+	const char *v[1] = {MH_TRACES_CLE};
+	PGresult *r = mh_q(db, "SELECT value::text FROM settings WHERE key = $1", 1, v, nullptr);
+	if (!mh_db_ok(r)) {
+		snprintf(err, el, "%s", r ? PQresultErrorMessage(r) : "base injoignable");
+		PQclear(r);
+		return -1;
+	}
+	bool present = PQntuples(r) > 0 && !PQgetisnull(r, 0, 0), lisible = false;
+	int32_t reglage = 0;
+	if (present) {
+		const char *s = PQgetvalue(r, 0, 0);
+		lisible = mh_traces_reglage_lire(s, strlen(s), &reglage);
+	}
+	PQclear(r);
+	bool env_lue = false, env_illisible = false;
+	int32_t env = mh_traces_env(getenv(MH_TRACES_ENV), &env_lue, &env_illisible);
+	*heures = mh_traces_resoudre(present, lisible, reglage, env_lue, env, origine);
+	*illisible = present ? !lisible : env_illisible;
+	return 0;
+}
+
+int mh_db_traces_rovers_purger(mh_db *db, int32_t heures, uint64_t *n, char *err, size_t el)
+{
+	if (!mh_traces_heures_valides(heures)) {
+		snprintf(err, el, "traces des rovers : %d heures hors de 0 à %d", (int)heures, MH_TRACES_MAX_HEURES);
+		return -1;
+	}
+	if (heures == 0)
+		return compter(mh_q(db, "DELETE FROM gga_points", 0, nullptr, nullptr), n, err, el);
+	char h[16];
+	snprintf(h, sizeof h, "%" PRId32, heures);
+	const char *v[1] = {h};
+	static const unsigned t[1] = {23};
+	return compter(mh_qt(db, "DELETE FROM gga_points WHERE at < now() - make_interval(hours => $1)", 1, v, nullptr, t),
+		       n, err, el);
+}

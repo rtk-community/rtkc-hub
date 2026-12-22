@@ -482,6 +482,8 @@ void mh_h_vbs_rovers(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_stats(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_status(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_update_probe(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_traces_rovers_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_traces_rovers_regler(mh_ctx *c) __attribute__((weak));
 
 const mh_route mh_routes[] = {
 	{"POST", "/api/v1/auth/login", mh_h_core_login, 0, "core::login"},
@@ -1008,5 +1010,8 @@ const mh_route mh_routes[] = {
 	 * non enregistrées et absence après 7 jours par défaut). */
 	{"GET", "/api/v1/bases-absentes", mh_h_c_seul_bases_absentes, 0, "c_seul::bases_absentes"},
 	{"PUT", "/api/v1/bases-absentes/settings", mh_h_c_seul_bases_absentes_regler, 0, "c_seul::bases_absentes_regler"},
+	/* src/routes_traces_rovers.c : traces des rovers (gga_points), aucune gardée par défaut. */
+	{"GET", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_lire, 0, "c_seul::traces_rovers_lire"},
+	{"PUT", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_regler, 0, "c_seul::traces_rovers_regler"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };

@@ -195,8 +195,80 @@ static void series(void)
 		CHECK(!mh_conservation_series_lire(mauvais[i], strlen(mauvais[i]), &j) && j == -7);
 }
 
+/* Traces des rovers (conservation.h) : 0 accepté (aucune trace gardée), et c'est le défaut ; le
+ * réglage l'emporte sur ROVER_TRACK_HOURS ; tout ce qui est illisible vaut 0, le plus strict. */
+static bool lit_traces(const char *s, int32_t *h)
+{
+	return mh_traces_reglage_lire(s, strlen(s), h);
+}
+
+#define ENV(s, attendu, lue_, ill_)                                                                \
+	do {                                                                                       \
+		bool l_ = !(lue_), i_ = !(ill_);                                                   \
+		int32_t h_ = mh_traces_env((s), &l_, &i_);                                         \
+		CHECK(h_ == (attendu) && l_ == (lue_) && i_ == (ill_));                            \
+	} while (0)
+
+#define RESOUDRE(pr, li, reg, el, ev, attendu, orig)                                                \
+	do {                                                                                       \
+		mh_traces_origine o_ = (mh_traces_origine)99;                                      \
+		CHECK(mh_traces_resoudre((pr), (li), (reg), (el), (ev), &o_) == (attendu) && o_ == (orig)); \
+	} while (0)
+
+static void traces(void)
+{
+	CHECK(MH_TRACES_MAX_HEURES == 8784);
+	CHECK(MH_TRACES_PROPOSEES_HEURES == 24);
+	CHECK(strcmp(MH_TRACES_CLE, "rovers:traces") == 0);
+	CHECK(mh_traces_heures_valides(0) && mh_traces_heures_valides(1) && mh_traces_heures_valides(8784));
+	CHECK(!mh_traces_heures_valides(-1) && !mh_traces_heures_valides(8785) && !mh_traces_heures_valides(INT64_MIN));
+	/* réglage du back-office : {"heures": N}, 0 compris */
+	int32_t h = -7;
+	CHECK(lit_traces("{\"heures\": 0}", &h) && h == 0);
+	CHECK(lit_traces("{\"heures\":1}", &h) && h == 1);
+	CHECK(lit_traces("{\"heures\": 24}", &h) && h == 24);
+	CHECK(lit_traces("{\"heures\": 8784}", &h) && h == 8784);
+	h = -7;
+	const char *mauvais[] = {"{\"heures\": 8785}", "{\"heures\": -1}", "{\"heures\": \"24\"}", "{\"heures\": 24.0}",
+				 "{\"heures\": null}", "{\"heures\": true}", "{}", "[]", "24", "", "{\"heures\": 24",
+				 "{\"hours\": 24}", "{\"jours\": 1}", "{\"heures\": 1, \"heures\": 2}", "null",
+				 "{\"heures\": 99999999999999999999}"};
+	for (size_t i = 0; i < sizeof mauvais / sizeof *mauvais; i++)
+		CHECK(!lit_traces(mauvais[i], &h) && h == -7);
+	CHECK(!mh_traces_reglage_lire("{\"heures\": 2\0}", 15, &h) && h == -7);
+	/* ROVER_TRACK_HOURS : absente ou vide → 0 (défaut) ; 0 accepté ; illisible → 0 */
+	ENV(nullptr, 0, false, false);
+	ENV("", 0, false, false);
+	ENV("0", 0, true, false);
+	ENV("00", 0, true, false);
+	ENV("24", 24, true, false);
+	ENV("+12", 12, true, false);
+	ENV("8784", 8784, true, false);
+	ENV("8785", 8784, true, false);
+	ENV("99999999999999999999999", 8784, true, false);
+	ENV("-5", 0, true, true);
+	ENV("-0", 0, true, true);
+	ENV("+", 0, true, true);
+	ENV(" 12", 0, true, true);
+	ENV("12 ", 0, true, true);
+	ENV("x", 0, true, true);
+	ENV("1e3", 0, true, true);
+	ENV("2.5", 0, true, true);
+	/* précédence : réglage, puis variable, puis 0 */
+	RESOUDRE(false, false, 0, false, 0, 0, MH_TRACES_DEFAUT);
+	RESOUDRE(false, false, 0, true, 48, 48, MH_TRACES_ENVIRONNEMENT);
+	RESOUDRE(false, false, 0, true, 0, 0, MH_TRACES_ENVIRONNEMENT);
+	RESOUDRE(true, true, 0, true, 48, 0, MH_TRACES_REGLAGE);
+	RESOUDRE(true, true, 12, true, 48, 12, MH_TRACES_REGLAGE);
+	RESOUDRE(true, true, 12, false, 0, 12, MH_TRACES_REGLAGE);
+	RESOUDRE(true, false, 12, true, 48, 0, MH_TRACES_REGLAGE); /* réglage illisible : 0, pas la variable */
+	RESOUDRE(true, true, 9000, false, 0, 0, MH_TRACES_REGLAGE); /* hors bornes : 0 */
+	RESOUDRE(false, false, 0, true, -3, 0, MH_TRACES_ENVIRONNEMENT);
+}
+
 int main(void)
 {
+	traces();
 	positions_bases();
 	series();
 	durees();

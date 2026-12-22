@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Ajouts propres au hub C, voulus et datés, que le hub Rust n'a pas. Ce fichier est À PART de regles.json : il ne décrit que le hub C, n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Côté C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py).",
+ "_lisez_moi": "Ajouts propres au hub C, voulus et datés, que le hub Rust n'a pas. Ce fichier est À PART de regles.json : il ne décrit que le hub C, n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Côté C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite.",
  "tables": {
   "settings": [
    {
@@ -556,6 +556,23 @@
    "dernier": "dernier_score",
    "raison": "score d'une base muette (correctif, docs/hub-c/score-base-muette.md, src/score_base.c) : le Rust rendait le dernier score écrit par gnss-qc quel que soit son âge ; le hub C rend null quand la base n'a reçu aucune donnée depuis 5 minutes ou plus (« muette ») ou que le score n'a pas été recalculé depuis 5 minutes (« ancien »), et ajoute à chaque base score_etat, et au besoin silence_s, derniere_donnee, dernier_score et dernier_score_at. Le banc retire ces clés et remet dernier_score à la place du score (corps et texte) : le reste est comparé. Même correctif, sans déclaration ici faute de forme : qc_score_avg de GET /api/v1/overview ne compte plus une base sans donnée depuis 5 minutes (le Rust la comptait si gnss-qc écrivait encore des fenêtres vides ; la référence figée n'a aucun cas où les deux diffèrent)",
    "commit": "c072680"
+  }
+ ],
+ "lignes_rust": [
+  {
+   "table": "gga_points",
+   "scenarios": [
+    "fond_purge_invalide"
+   ],
+   "egal": {
+    "session_id": 9004,
+    "lat": 45.1,
+    "lon": 4.5,
+    "mountpoint": "P1"
+   },
+   "raison": "ROVER_TRACK_HOURS illisible (« x ») : le Rust revient à son défaut de 24 h et garde le point d'une heure ; le hub C revient à SON défaut, aucune trace gardée (src/conservation.h, RGPD par défaut), et efface tous les points. Les autres scénarios ont ROVER_TRACK_HOURS=24 posé pour les deux hubs (banc.py, env_hub) ou leur propre valeur lisible, et restent comparés",
+   "decision": "règle du projet « données personnelles : rien de gardé par défaut » (10/11/2026) ; audit RGPD de décembre 2026 : ROVER_TRACK_HOURS=0 accepté, et 0 par défaut",
+   "commit": "branche claude/traces-rovers-interrupteur"
   }
  ]
 }

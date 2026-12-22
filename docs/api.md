@@ -54,7 +54,7 @@ Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 | `GET /sessions?active&kind&mountpoint` | viewer | sessions (hors appels admin ; `hub` = abonnements internes) |
 | `DELETE /sessions/{caster_id}` | operator | coupe une session dans le caster |
 | `GET /rovers` | viewer | rovers connectés : classe d'usage, logiciel, fix (qualité, satellites, HDOP, âge), base servie, distance, vitesse, % fixe, TTFF, signalements ouverts |
-| `GET /rovers/{id}` | viewer | une session : résumé, temps par qualité et par classe, trace 24 h (≈10 m), signalements |
+| `GET /rovers/{id}` | viewer | une session : résumé, temps par qualité et par classe, trace (≈10 m) si les traces des rovers sont gardées (réglage de Vigie, aucune par défaut), signalements |
 | `POST /rovers/{id}/drop` | operator | coupe la session (`{"reason"}`), journalisé |
 | `GET /rovers/stats?days&mountpoint` | viewer (owner : une de ses bases) | sessions, heures, % fixe, TTFF médian, par classe, logiciel, base, distance, heure ; carte de densité (mailles de 0,1° vues par ≥ 3 sessions) ; hub C seul : `hours` (1 à 24 : sessions actives dans les H dernières heures, durées et temps par qualité ramenés à la part passée dans la fenêtre, `days` null) et `max_km` (sessions de distance connue et inférieure, signalements par adresse exclus), champs `window_hours` et `max_km` en plus ; sans ces deux paramètres, réponse identique au Rust |
 | `GET /rovers/map` | viewer | GeoJSON : rovers connectés (≈100 m), bases |

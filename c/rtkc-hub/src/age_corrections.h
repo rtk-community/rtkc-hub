@@ -3,7 +3,8 @@
 /*
  * Âge des corrections lu dans les GGA des rovers, PROPRE AU HUB C (fiche d'une base, page VBS).
  *
- * Le hub garde déjà, une journée (ROVER_TRACK_HOURS), un point GGA par minute et par session avec
+ * Quand les traces des rovers sont gardées (conservation.h : réglage « rovers:traces » ou
+ * ROVER_TRACK_HOURS, aucune par défaut), le hub garde un point GGA par minute et par session avec
  * l'âge des corrections (gga_points.diff_age, champ 13 de la phrase GGA). Réglage du back-office
  * « Âge des corrections vu par les rovers » (table `settings`, clé « bases:age_corrections »,
  * {"enabled": bool}), ÉTEINT PAR DÉFAUT. Allumé :

@@ -1336,7 +1336,10 @@ static void page_vie_privee(mh_buf *b, mh_pub_langue l, const mh_pub_donnees *d)
 	mh_pubv_tableau(b, LG(l, "Ce que le hub garde, et combien de temps", "What the hub keeps, and for how long"), tetes, 2,
 			320);
 	mh_buf_putf(b, "<tr><td>%s</td><td>", LG(l, "Trace des positions d’une session", "Position trace of a session"));
-	if (v != nullptr && v->trace_h != 0) {
+	if (v != nullptr && v->trace_aucune) {
+		mh_buf_puts(b, LG(l, "aucune trace gardée : la position sert en direct, puis la session n’en garde qu’un arrondi à 0,1°",
+				  "no trace kept: the position is used live, then the session keeps only a value rounded to 0.1°"));
+	} else if (v != nullptr && v->trace_h != 0) {
 		duree(b, l, v->trace_h, true);
 		mh_buf_puts(b, LG(l, ", puis effacée", ", then erased"));
 	} else {

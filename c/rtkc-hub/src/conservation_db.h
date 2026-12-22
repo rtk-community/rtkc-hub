@@ -37,4 +37,14 @@ NODISCARD int mh_db_positions_bases_purger(mh_db *db, int32_t jours, uint64_t *n
  * illisible ou hors de 7..182 : 0 et *illisible vrai. 0, ou -1 si la base refuse (err). */
 NODISCARD int mh_db_conservation_series(mh_db *db, int32_t *jours, bool *illisible, char *err, size_t el);
 
+/* Traces des rovers (conservation.h) : durée en vigueur en heures (0 : aucune trace gardée), son
+ * origine, et *illisible si le réglage ou la variable ROVER_TRACK_HOURS est illisible (durée 0).
+ * 0, ou -1 si la base refuse (err). */
+NODISCARD int mh_db_traces_rovers(mh_db *db, int32_t *heures, mh_traces_origine *origine, bool *illisible, char *err,
+				  size_t el);
+
+/* Efface les points GGA des rovers plus vieux que `heures` heures ; tous si `heures` vaut 0.
+ * Lignes effacées ajoutées à *n. 0, ou -1. */
+NODISCARD int mh_db_traces_rovers_purger(mh_db *db, int32_t heures, uint64_t *n, char *err, size_t el);
+
 #endif

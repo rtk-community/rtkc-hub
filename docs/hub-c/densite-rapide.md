@@ -28,8 +28,9 @@ de chaque point).
 
 RGPD : `gga_cases` ne garde rien de plus précis ni plus longtemps que `gga_points` : une case de 0,1°
 (comme les positions arrondies des sessions closes) et un nombre de points ; la ligne part dans la
-même transaction que le dernier point de sa session dans sa case (purge horaire à
-`ROVER_TRACK_HOURS`, effacement d'un appareil).
+même transaction que le dernier point de sa session dans sa case (purge horaire à la durée des
+traces des rovers, réglage « Traces des rovers » de Vigie ou `ROVER_TRACK_HOURS`, aucune trace par
+défaut ; coupure du réglage ; effacement d'un appareil).
 
 ## 2. Base de mesure
 

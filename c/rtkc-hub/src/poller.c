@@ -27,6 +27,7 @@
 #include "collecte.h"
 #include "garde.h"
 #include "comptes.h"
+#include "conservation_db.h"
 #include "json.h"
 #include "log.h"
 #include "mapi.h"
@@ -975,9 +976,19 @@ static int rv_observe(mh_poller *p, mh_db *db, const mh_cnet_session *s, int64_t
 	if (has_speed && speed < MH_RV_JUMP_SPEED_MS)
 		w->track.max_speed_ms = fmax(w->track.max_speed_ms, speed);
 
-	/* point GGA enrichi : un par minute et par session au plus */
-	if (new_sample && now_ms - w->last_point_ms >= 60000) {
+	/* point GGA enrichi : un par minute et par session au plus, et seulement si l'administrateur garde
+	 * les traces des rovers (conservation.h : aucune par défaut, rien n'est écrit) */
+	bool point = new_sample && now_ms - w->last_point_ms >= 60000;
+	if (point) {
 		w->last_point_ms = now_ms;
+		int32_t traces_h;
+		mh_traces_origine traces_o;
+		bool traces_ill;
+		if (mh_db_traces_rovers(db, &traces_h, &traces_o, &traces_ill, err, el) != 0)
+			return -1;
+		point = traces_h > 0;
+	}
+	if (point) {
 		char ids[32], lat[40], lon[40], alt[40], q[32], ns[32], hd[40], da[40], sp[40];
 		i64s(sid, ids);
 		f64s(smp.lat, lat);

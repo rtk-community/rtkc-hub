@@ -52,8 +52,11 @@ Source : `caster/docs/extensions/acces.md` § 1, `docs/manuel/fr/manuel.md` § 7
 
 - Les positions des rovers sont **arrondies** dans les listes et la carte (100 m), 10 m dans le
   détail (équipe seulement).
-- Les traces de position (phrases GGA) sont effacées au bout de 24 heures
-  (`ROVER_TRACK_HOURS`).
+- Par défaut, **aucune trace de position** (phrases GGA) n'est gardée : la position sert en
+  direct, puis la session n'en garde qu'un arrondi à 0,1°. L'administrateur peut en garder (de 1 à
+  8784 heures) avec le réglage « Traces des rovers » de Vigie (Système › Données) ; il doit alors
+  l'indiquer dans sa politique de confidentialité. Couper le réglage efface aussitôt les traces
+  gardées. Sans réglage, la variable `ROVER_TRACK_HOURS` de la machine est lue (0 par défaut).
 - Pour un appareil, le hub garde une **empreinte** de son nom NTRIP, pas son mot de passe NTRIP.
 - Une page publique `/vie-privee` explique ce qui est gardé ; le nom et le contact du
   responsable s'y règlent dans `.env` (`HUB_OPERATOR_NAME`, `HUB_OPERATOR_CONTACT`).
