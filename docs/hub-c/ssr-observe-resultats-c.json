@@ -1,0 +1,440 @@
+{
+ "C1": {
+  "connexions_en_90_s": 0,
+  "lignes": "0",
+  "observation": {
+   "enabled": false,
+   "observation": null
+  }
+ },
+ "C1_extinction": {
+  "connexions_apres_extinction": 0,
+  "lignes_45_s_apres": "0"
+ },
+ "C2": {
+  "delai_s": 45.8,
+  "observation": {
+   "cause": null,
+   "check_age_s": 0.9,
+   "checked_at": "2026-12-22T06:37:51.50222+00:00",
+   "divergence": {
+    "active": false,
+    "cause": null,
+    "code": null,
+    "since": null
+   },
+   "observed": {
+    "ages": {
+     "constellations": {
+      "E": {
+       "clock": {
+        "max_s": 5.5,
+        "median_s": 5.5,
+        "n": 8,
+        "p95_s": 5.5
+       },
+       "orbit": {
+        "max_s": 5.5,
+        "median_s": 5.5,
+        "n": 8,
+        "p95_s": 5.5
+       },
+       "satellites": 8,
+       "usable": 8
+      },
+      "G": {
+       "clock": {
+        "max_s": 5.5,
+        "median_s": 5.5,
+        "n": 10,
+        "p95_s": 5.5
+       },
+       "orbit": {
+        "max_s": 5.5,
+        "median_s": 5.5,
+        "n": 10,
+        "p95_s": 5.5
+       },
+       "satellites": 10,
+       "usable": 10
+      }
+     },
+     "thresholds": {
+      "clock_s": 60.0,
+      "orbit_s": 120.0
+     },
+     "total": {
+      "clock": {
+       "max_s": 5.5,
+       "median_s": 5.5,
+       "n": 18,
+       "p95_s": 5.5
+      },
+      "orbit": {
+       "max_s": 5.5,
+       "median_s": 5.5,
+       "n": 18,
+       "p95_s": 5.5
+      },
+      "satellites": 18,
+      "usable": 18
+     }
+    },
+    "bytes": 1611,
+    "messages": {
+     "1057": 3,
+     "1058": 3,
+     "1240": 3,
+     "1241": 3
+    },
+    "newest_clock_s": 5.5,
+    "newest_orbit_s": 5.5,
+    "ssr_messages": 12
+   },
+   "requested": {
+    "config_status": null,
+    "ginan_enabled": true,
+    "mountpoint": "GINAN0",
+    "source_live": false,
+    "ssr_enabled": false,
+    "stations": 0
+   },
+   "state": "publie"
+  }
+ },
+ "C3": {
+  "premier": {
+   "cause": "point de montage GINAN0 illisible sur le caster du hub : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+   "check_age_s": 1.0,
+   "checked_at": "2026-12-22T06:38:06.518972+00:00",
+   "divergence": {
+    "active": true,
+    "cause": "Ginan demandé, mais son flux est absent : point de montage GINAN0 illisible sur le caster du hub : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+    "code": "demande_absent",
+    "since": "2026-12-22T06:38:06.518972+00:00"
+   },
+   "observed": {
+    "ages": {
+     "constellations": {},
+     "thresholds": {
+      "clock_s": 60.0,
+      "orbit_s": 120.0
+     },
+     "total": {
+      "clock": {
+       "max_s": null,
+       "median_s": null,
+       "n": 0,
+       "p95_s": null
+      },
+      "orbit": {
+       "max_s": null,
+       "median_s": null,
+       "n": 0,
+       "p95_s": null
+      },
+      "satellites": 0,
+      "usable": 0
+     }
+    },
+    "bytes": 0,
+    "messages": {},
+    "newest_clock_s": null,
+    "newest_orbit_s": null,
+    "ssr_messages": 0
+   },
+   "requested": {
+    "config_status": null,
+    "ginan_enabled": true,
+    "mountpoint": "GINAN0",
+    "source_live": false,
+    "ssr_enabled": false,
+    "stations": 0
+   },
+   "state": "absent"
+  },
+  "second": {
+   "cause": "point de montage GINAN0 illisible sur le caster du hub : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+   "check_age_s": 0.1,
+   "checked_at": "2026-12-22T06:38:36.505201+00:00",
+   "divergence": {
+    "active": true,
+    "cause": "Ginan demandé, mais son flux est absent : point de montage GINAN0 illisible sur le caster du hub : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+    "code": "demande_absent",
+    "since": "2026-12-22T06:38:06.518972+00:00"
+   },
+   "observed": {
+    "ages": {
+     "constellations": {},
+     "thresholds": {
+      "clock_s": 60.0,
+      "orbit_s": 120.0
+     },
+     "total": {
+      "clock": {
+       "max_s": null,
+       "median_s": null,
+       "n": 0,
+       "p95_s": null
+      },
+      "orbit": {
+       "max_s": null,
+       "median_s": null,
+       "n": 0,
+       "p95_s": null
+      },
+      "satellites": 0,
+      "usable": 0
+     }
+    },
+    "bytes": 0,
+    "messages": {},
+    "newest_clock_s": null,
+    "newest_orbit_s": null,
+    "ssr_messages": 0
+   },
+   "requested": {
+    "config_status": null,
+    "ginan_enabled": true,
+    "mountpoint": "GINAN0",
+    "source_live": false,
+    "ssr_enabled": false,
+    "stations": 0
+   },
+   "state": "absent"
+  }
+ },
+ "C4": {
+  "delai_s": 30.1,
+  "observation": {
+   "cause": "aucun satellite exploitable sur 12 messages SSR : orbite la plus récente 205.5 s, horloge la plus récente 205.5 s (seuils 120 s et 60 s)",
+   "check_age_s": 0.3,
+   "checked_at": "2026-12-22T06:39:51.499465+00:00",
+   "divergence": {
+    "active": true,
+    "cause": "Ginan demandé, mais ses corrections sont périmées : aucun satellite exploitable sur 12 messages SSR : orbite la plus récente 205.5 s, horloge la plus récente 205.5 s (seuils 120 s et 60 s)",
+    "code": "demande_perime",
+    "since": "2026-12-22T06:39:51.499465+00:00"
+   },
+   "observed": {
+    "ages": {
+     "constellations": {
+      "E": {
+       "clock": {
+        "max_s": 205.5,
+        "median_s": 205.5,
+        "n": 8,
+        "p95_s": 205.5
+       },
+       "orbit": {
+        "max_s": 205.5,
+        "median_s": 205.5,
+        "n": 8,
+        "p95_s": 205.5
+       },
+       "satellites": 8,
+       "usable": 0
+      },
+      "G": {
+       "clock": {
+        "max_s": 205.5,
+        "median_s": 205.5,
+        "n": 10,
+        "p95_s": 205.5
+       },
+       "orbit": {
+        "max_s": 205.5,
+        "median_s": 205.5,
+        "n": 10,
+        "p95_s": 205.5
+       },
+       "satellites": 10,
+       "usable": 0
+      }
+     },
+     "thresholds": {
+      "clock_s": 60.0,
+      "orbit_s": 120.0
+     },
+     "total": {
+      "clock": {
+       "max_s": 205.5,
+       "median_s": 205.5,
+       "n": 18,
+       "p95_s": 205.5
+      },
+      "orbit": {
+       "max_s": 205.5,
+       "median_s": 205.5,
+       "n": 18,
+       "p95_s": 205.5
+      },
+      "satellites": 18,
+      "usable": 0
+     }
+    },
+    "bytes": 1611,
+    "messages": {
+     "1057": 3,
+     "1058": 3,
+     "1240": 3,
+     "1241": 3
+    },
+    "newest_clock_s": 205.5,
+    "newest_orbit_s": 205.5,
+    "ssr_messages": 12
+   },
+   "requested": {
+    "config_status": null,
+    "ginan_enabled": true,
+    "mountpoint": "GINAN0",
+    "source_live": false,
+    "ssr_enabled": false,
+    "stations": 0
+   },
+   "state": "perime"
+  }
+ },
+ "C5": {
+  "cause": null,
+  "check_age_s": 0.5,
+  "checked_at": "2026-12-22T06:40:21.499523+00:00",
+  "divergence": {
+   "active": true,
+   "cause": "flux publié alors que Ginan est désactivé",
+   "code": "non_demande_publie",
+   "since": "2026-12-22T06:40:21.499523+00:00"
+  },
+  "observed": {
+   "ages": {
+    "constellations": {
+     "E": {
+      "clock": {
+       "max_s": 5.5,
+       "median_s": 5.5,
+       "n": 8,
+       "p95_s": 5.5
+      },
+      "orbit": {
+       "max_s": 5.5,
+       "median_s": 5.5,
+       "n": 8,
+       "p95_s": 5.5
+      },
+      "satellites": 8,
+      "usable": 8
+     },
+     "G": {
+      "clock": {
+       "max_s": 5.5,
+       "median_s": 5.5,
+       "n": 10,
+       "p95_s": 5.5
+      },
+      "orbit": {
+       "max_s": 5.5,
+       "median_s": 5.5,
+       "n": 10,
+       "p95_s": 5.5
+      },
+      "satellites": 10,
+      "usable": 10
+     }
+    },
+    "thresholds": {
+     "clock_s": 60.0,
+     "orbit_s": 120.0
+    },
+    "total": {
+     "clock": {
+      "max_s": 5.5,
+      "median_s": 5.5,
+      "n": 18,
+      "p95_s": 5.5
+     },
+     "orbit": {
+      "max_s": 5.5,
+      "median_s": 5.5,
+      "n": 18,
+      "p95_s": 5.5
+     },
+     "satellites": 18,
+     "usable": 18
+    }
+   },
+   "bytes": 1611,
+   "messages": {
+    "1057": 3,
+    "1058": 3,
+    "1240": 3,
+    "1241": 3
+   },
+   "newest_clock_s": 5.5,
+   "newest_orbit_s": 5.5,
+   "ssr_messages": 12
+  },
+  "requested": {
+   "config_status": null,
+   "ginan_enabled": false,
+   "mountpoint": "GINAN0",
+   "source_live": false,
+   "ssr_enabled": false,
+   "stations": 0
+  },
+  "state": "publie"
+ },
+ "C6": {
+  "cause": "point de montage GINAN0 illisible sur le caster du hub : mountpoint inconnu ou inactif : le caster a renvoyé sa sourcetable",
+  "check_age_s": 0.5,
+  "checked_at": "2026-12-22T06:40:36.509257+00:00",
+  "divergence": {
+   "active": false,
+   "cause": null,
+   "code": null,
+   "since": null
+  },
+  "observed": {
+   "ages": {
+    "constellations": {},
+    "thresholds": {
+     "clock_s": 60.0,
+     "orbit_s": 120.0
+    },
+    "total": {
+     "clock": {
+      "max_s": null,
+      "median_s": null,
+      "n": 0,
+      "p95_s": null
+     },
+     "orbit": {
+      "max_s": null,
+      "median_s": null,
+      "n": 0,
+      "p95_s": null
+     },
+     "satellites": 0,
+     "usable": 0
+    }
+   },
+   "bytes": 0,
+   "messages": {},
+   "newest_clock_s": null,
+   "newest_orbit_s": null,
+   "ssr_messages": 0
+  },
+  "requested": {
+   "config_status": null,
+   "ginan_enabled": false,
+   "mountpoint": "GINAN0",
+   "source_live": false,
+   "ssr_enabled": false,
+   "stations": 0
+  },
+  "state": "absent"
+ },
+ "C7_durees_s": [
+  15.0
+ ],
+ "echecs": []
+}

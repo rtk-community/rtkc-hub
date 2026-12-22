@@ -163,3 +163,24 @@ même sans qu'aucun paquet ne parte.
   le dit.
 - `make check-sans-sortie` : `make check` entier sous la garde (relevé dans
   `build/sans-sortie.json`).
+
+## Passe unique (critères gelés dans `ssr-observe-criteres.md`)
+
+Une seule passe, le 22/12/2026, sur cette branche : `make -k -j16 check EXIGER_RUST=1` entier,
+lancé sous la garde (`tools/sans_sortie.py`). Résultats bruts, non retouchés :
+`ssr-observe-resultats-d.json` (âges SSR), `ssr-observe-resultats-c.json` (Ginan observé),
+`ssr-observe-sans-sortie-branche.json` (relevé de la garde).
+
+- `make check` : code 0, aucun « ÉCHEC » dans le journal ; garde : aucun paquet extérieur,
+  aucun nom DNS, aucun CONNECT.
+- D1 : 34 contrôles, 0 échec (ASan/UBSan et valgrind). D3 : vu 8 s après le départ ; GPS 8
+  exploitables sur 12, âge d'horloge max 80,5 s ; Galileo 6 sur 6.
+- C1 : 0 connexion en 90 s, réglage éteint. C2 : « publie » 45,8 s après l'allumage (seuil
+  120 s), 18 exploitables, correction la plus récente 5,5 s, messages 1057, 1058, 1240, 1241.
+  C4 : « périmé » 30,1 s après l'arrêt (seuil 150 s). C7 : lecture de 15,0 s.
+  Unitaire : 21 contrôles, 0 échec (ASan/UBSan et valgrind).
+- D4 et C8 : `test-hub-vigie-calculs`, 190 vérifications, OK.
+- E1 : non atteint tel qu'écrit (aucun essai fautif trouvé, voir plus haut) ; E2 : atteint, mais
+  mesuré par la garde (espace de noms réseau) et non par un relevé `strace` des appels
+  `connect`/`sendto` (inutilisable ici : LSan refuse ptrace, et les sorties passent par un
+  mandataire en 127.0.0.1) ; E3 : atteint (`essai_sans_sortie`, 8 contrôles).

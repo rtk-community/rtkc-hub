@@ -45,10 +45,10 @@ check: ssr-ages-unitaire essai-ssr-ages ginan-observe-unitaire essai-ginan-obser
 valgrind: ssr-ages-valgrind ginan-observe-valgrind
 essai-ssr-ages: $(B)/mh-backoffice-san $(B)/mh-ssr-san $(B)/ssr-fabrique
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_ssr_ages.py --c $(B)/mh-backoffice-san --ssr $(B)/mh-ssr-san \
-	  --fabrique $(B)/ssr-fabrique
+	  --fabrique $(B)/ssr-fabrique --sortie $(B)/resultats-ssr-ages.json
 essai-ginan-observe: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/ssr-fabrique
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_ginan_observe.py --c $(B)/mh-backoffice-san \
-	  --poller $(B)/mh-poller-san --fabrique $(B)/ssr-fabrique
+	  --poller $(B)/mh-poller-san --fabrique $(B)/ssr-fabrique --sortie $(B)/resultats-ginan-observe.json
 # La garde elle-même (E3). Sans unshare, nft ou droits (ni root ni sudo sans mot de passe), l'essai
 # le dit et échoue : rien n'est sauté en silence.
 essai-sans-sortie:
