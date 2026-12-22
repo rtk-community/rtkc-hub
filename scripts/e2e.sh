@@ -149,6 +149,8 @@ export WG_ENABLE=1 WG_DIR="$W/wg" WG_ENDPOINT=192.0.2.8:51820
 PORT_T=18443
 export HUB_TLS_BIND=127.0.0.1:$PORT_T HUB_TLS_DIR="$W/tls" HUB_TLS_SANS=127.0.0.1
 export BLOCKLIST_BASE="$W/blocklist" ROVER_MAX_SESSIONS_PER_IP=5
+# Traces des rovers : éteintes par défaut (RGPD) ; allumées ici pour exercer le détail d'un rover (trace + session).
+export ROVER_TRACK_HOURS=24
 export HUB_ARCHIVE_DIR="$W/archive" HUB_ARCHIVE_DAYS=2
 export HUB_UPDATES_DIR="$W/updates"
 export HUB_RECEIVER_FIRMWARE=on  # fermé par défaut ; le bloc du contrat 18 l'exerce
