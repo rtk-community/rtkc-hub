@@ -24,6 +24,7 @@
 #include "mapi.h"
 #include "routes.h"
 #include "bases_validation.h"
+#include "bases_absentes.h"
 #include "routes_bases_regles.h"
 #include "routes_bases.h"
 #include "sql_bases.h"
@@ -983,6 +984,17 @@ void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, 
 	if (mh_db_commit(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT refusé", 0);
 		return;
+	}
+	/* Base archivée (propre au hub C, bases_absentes.h) : ses alertes ouvertes sont closes tout de
+	 * suite, avec la raison « base archivée » (mh-poller fait de même à la minute pour un archivage
+	 * fait hors du hub). */
+	if (!strcmp(state, "archived")) {
+		PGresult *fa = mh_q(db, MH_BA_SQL_FERMER_ALERTES, 1, uv, nullptr);
+		if (!mh_db_ok(fa))
+			mh_warn("alertes de la base archivée %s : %s", mp, fa ? PQresultErrorMessage(fa) : "base");
+		else if (PQntuples(fa) > 0)
+			mh_info("base %s archivée : %d alerte(s) ouverte(s) closes", mp, PQntuples(fa));
+		PQclear(fa);
 	}
 	struct followup *fu = calloc(1, sizeof *fu);
 	if (fu && (fu->mp = strndup(mp, mpl))) {

@@ -57,6 +57,8 @@
         return " " + n + (n > 1 ? " bases sont muettes" : " base est muette") + (l ? (n > 1 ? ", dont " + l + " depuis plus de 7 heures" : ", depuis plus de 7 heures") : "");
       },
       valider: function (n) { return n ? " ; " + n + (n > 1 ? " attendent votre validation." : " attend votre validation.") : "."; },
+      absentes: function (n) { return n + (n > 1 ? " entrées absentes de la table des sources" : " entrée absente de la table des sources") + ", hors des comptes."; },
+      voirAbsentes: "Les voir",
       voirMuettes: function (n) { return n > 1 ? "Voir les " + n + " bases muettes" : "Voir la base muette"; },
       aValider: function (n) { return n + (n > 1 ? " bases à valider" : " base à valider"); },
       basesActives: "Bases actives", sur: function (t) { return "sur " + t; },
@@ -130,6 +132,8 @@
         return " " + n + (n > 1 ? " bases are silent" : " base is silent") + (l ? (n > 1 ? ", " + l + " of them for more than 7 hours" : ", for more than 7 hours") : "");
       },
       valider: function (n) { return n ? "; " + n + (n > 1 ? " are waiting for your approval." : " is waiting for your approval.") : "."; },
+      absentes: function (n) { return n + (n > 1 ? " entries missing from the source table" : " entry missing from the source table") + ", left out of the counts."; },
+      voirAbsentes: "See them",
       voirMuettes: function (n) { return n > 1 ? "See the " + n + " silent bases" : "See the silent base"; },
       aValider: function (n) { return n + (n > 1 ? " bases to approve" : " base to approve"); },
       basesActives: "Active bases", sur: function (t) { return "out of " + t; },
@@ -430,10 +434,13 @@
     var live = {}, ext = {}, cause = {};
     var lv = d.live.ok && d.live.v ? d.live.v : null;
     ((lv && lv.items) || []).forEach(function (x) { live[x.mountpoint] = x; });
+    // Bases proxy absentes de la table des sources : ni dans les comptes, ni sur la carte, ni par zone.
+    var abs = {};
+    ((lv && lv.absentes_mp) || []).forEach(function (mp) { abs[mp] = true; });
     ((d.extras.ok && d.extras.v && d.extras.v.items) || []).forEach(function (x) { ext[x.mountpoint] = x; });
     ((d.alertes.ok && Array.isArray(d.alertes.v) && d.alertes.v) || []).forEach(function (a) { if (a.mountpoint && !cause[a.mountpoint]) { cause[a.mountpoint] = { t: a.message, c: a.msg_code, p: a.params }; } });
     ((d.veille.ok && Array.isArray(d.veille.v) && d.veille.v) || []).forEach(function (w) { if (w.summary && w.verdict && w.verdict !== "ok") { cause[w.mountpoint] = { t: w.summary, c: w.summary_code, p: w.summary_params }; } });
-    var liste = ((d.bases.ok && d.bases.v && d.bases.v.items) || []).filter(function (b) { return b.state !== "archived"; }).map(function (b) {
+    var liste = ((d.bases.ok && d.bases.v && d.bases.v.items) || []).filter(function (b) { return b.state !== "archived" && !abs[b.mountpoint]; }).map(function (b) {
       var x = ext[b.mountpoint] || {}, l = live[b.mountpoint] || {};
       var cc = (x.country && x.country.id) || (typeof b.country === "string" && b.country.length === 3 ? b.country.toUpperCase() : null);
       var g = cc && geo.pays ? geo.pays[cc] : null;
@@ -491,6 +498,12 @@
         '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + t.rovers(nb(rovers, lg)) + t.muettes(lv.bases_silent, longues) + t.valider(valid) + "</p>" +
         (lv.bases_silent || valid ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, "var(--warn)", "", A.hero, "#muettes") : "") +
           (valid ? bouton(t.aValider(valid), "", "", "", A.hero, "bases-moderation.html") : "") + "</div>" : "");
+    }
+    // Entrées absentes de la table des sources (propre au hub C) : dites à part, hors des comptes.
+    var nAbs = lv && typeof lv.absentes === "number" ? lv.absentes : 0;
+    if (nAbs > 0) {
+      gauche += '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--mut)">' + t.absentes(nb(nAbs, lg)) +
+        ' <a href="bases.html#absentes" style="color:var(--ink2);text-decoration:underline;text-underline-offset:3px">' + t.voirAbsentes + "</a></p>";
     }
     gauche = '<div class="c7" style="display:flex;flex-direction:column;gap:14px;min-width:0">' + gauche + "</div>";
     // Chiffres clés

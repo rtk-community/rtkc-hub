@@ -989,7 +989,7 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 	int64_t seuil = q[0].present ? q[0].i : SEUIL_DEFAUT;
 	mh_qfields_free(q, 1);
 	int st = 0;
-	json_t *items = json_array(), *live = nullptr, *ext = nullptr, *doc = nullptr;
+	json_t *items = json_array(), *live = nullptr, *ext = nullptr, *doc = nullptr, *pa = nullptr;
 	if (!items) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		return;
@@ -1024,15 +1024,19 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 	int64_t t = (int64_t)time(nullptr);
 	size_t nd = demo ? (size_t)mh_demo_nb_bases() : 0, nv = 0, i;
 	json_t *x;
-	json_array_foreach(items, i, x)
-	{
-		const char *e = str(x, "state");
-		nv += !(e && !strcmp(e, "archived"));
-	}
 	json_t *pl = json_object(), *pe = json_object(), *mots = json_array(), *imots = json_object(), *lieux = json_array(),
 	       *ilieux = json_object(), *rows = json_array();
-	if (!pl || !pe || !mots || !imots || !lieux || !ilieux || !rows)
+	/* Bases proxy absentes de la table des sources (bases_absentes.h) : hors des lignes et des
+	 * comptes, comme dans /bases-live ; leur nombre est rendu à part (« absentes »). */
+	pa = json_object();
+	if (!pl || !pe || !mots || !imots || !lieux || !ilieux || !rows || !pa)
 		goto panne;
+	json_array_foreach(json_object_get(live, "absentes_mp"), i, x) if (json_is_string(x) && json_object_set_new(pa, json_string_value(x), json_true()) != 0) goto panne;
+	json_array_foreach(items, i, x)
+	{
+		const char *e = str(x, "state"), *mp = str(x, "mountpoint");
+		nv += !(e && !strcmp(e, "archived")) && !(mp && json_object_get(pa, mp));
+	}
 	if ((int64_t)(nv + nd) <= seuil) {
 		doc = json_pack("{s:b, s:I, s:I}", "grand", 0, "total", (json_int_t)(nv + nd), "seuil", (json_int_t)seuil);
 		goto fin;
@@ -1042,7 +1046,7 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 	json_array_foreach(items, i, x)
 	{
 		const char *mp = str(x, "mountpoint"), *e = str(x, "state");
-		if (!mp || (e && !strcmp(e, "archived")))
+		if (!mp || (e && !strcmp(e, "archived")) || json_object_get(pa, mp))
 			continue;
 		const json_t *l = json_object_get(pl, mp), *xe = json_object_get(pe, mp);
 		const json_t *lv = json_object_get(l, "live"), *ow = json_object_get(x, "owner_id");
@@ -1093,7 +1097,7 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 			"champs", "mountpoint", "identifier", "state", "origin", "lat", "lon", "clients_now", "qc_enabled", "owner_id",
 			"country", "live", "silent_s", "last_seen_s", "situation", "ellipsoidal_height_m", "orthometric_height_m",
 			"pays", "region", "demo", "mots", mots, "lieux", lieux, "lignes", rows);
-	if (!doc)
+	if (!doc || json_object_set_new(doc, "absentes", json_integer((json_int_t)json_object_size(pa))) != 0)
 		goto panne;
 fin:
 	mh_resp_json(c, 200, doc);
@@ -1103,6 +1107,7 @@ panne:
 	json_decref(doc);
 	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 sortie:
+	json_decref(pa);
 	json_decref(items);
 	json_decref(live);
 	json_decref(ext);

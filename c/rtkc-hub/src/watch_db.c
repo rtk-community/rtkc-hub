@@ -12,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "bases_absentes.h"
 #include "bases_validation.h"
 #include "alertes_envois_db.h"
 #include "chrono.h"
@@ -510,6 +511,23 @@ void mh_watch_changes_free(mh_watch_change *v, size_t n)
 	free(v);
 }
 
+/* Vrai si `mp` est dans la liste triée (COLLATE "C") des bases absentes de la table des sources. */
+static bool absente(const PGresult *ab, const char *mp)
+{
+	int lo = 0, hi = PQntuples(ab);
+	while (lo < hi) {
+		int m = lo + (hi - lo) / 2;
+		int c = strcmp(PQgetvalue(ab, m, 0), mp);
+		if (c == 0)
+			return true;
+		if (c < 0)
+			lo = m + 1;
+		else
+			hi = m;
+	}
+	return false;
+}
+
 int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *common, mh_watch_change **out,
 		      size_t *nout, char *err, size_t el)
 {
@@ -539,12 +557,25 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 	PGresult *r = mh_qa(db, SQL_WATCH_RUN_ONCE, 2, v, nullptr, T);
 	if (!mh_db_ok(r))
 		return dberr(r, err, el);
+	/* Bases proxy absentes de la table des sources (migration 0183, bases_absentes.h, propre au hub
+	 * C) : plus suivies par la surveillance (ni diagnostic, ni alerte, ni changement d'état). Liste
+	 * triée octet par octet (COLLATE "C"), cherchée par bsearch. */
+	PGresult *ab = mh_q(db,
+			    "SELECT mountpoint FROM base_sourcetable_presence WHERE absent_since IS NOT NULL\n"
+			    " ORDER BY mountpoint COLLATE \"C\"",
+			    0, nullptr, nullptr);
+	if (!mh_db_ok(ab)) {
+		PQclear(r);
+		return dberr(ab, err, el);
+	}
 	mh_watch_change *ch = nullptr;
 	size_t nch = 0;
 	int rc = 0;
 	for (int i = 0; i < PQntuples(r); i++) {
 		/* colonnes : voir watch::BaseRow (ordre du SELECT) */
 		const char *mp = PQgetvalue(r, i, 0), *state = PQgetvalue(r, i, 1), *origin = PQgetvalue(r, i, 2);
+		if (absente(ab, mp))
+			continue;
 		const char *owner_id = PQgetisnull(r, i, 3) ? nullptr : PQgetvalue(r, i, 3);
 		mh_optf silent_s = optf(r, i, 4);
 		int64_t reconnects = mh_db_i64(r, i, 5);
@@ -623,6 +654,7 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 		}
 	}
 	PQclear(r);
+	PQclear(ab);
 	if (rc != 0) {
 		mh_watch_changes_free(ch, nch);
 		return -1;
