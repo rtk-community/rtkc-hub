@@ -487,7 +487,10 @@
       var dureeTouchee = du && S.modifie(du.id, du.hub);
       var posTouchee = cp && S.modifie(cp.id, cp.hub);
       if (!routes.length && !dureeTouchee && !posTouchee) { return; }
-      var coupes = rs.filter(function (o) { return o.efface && o.hub && !val(o.cle, o.hub); }).map(function (o) { return o.titre.replace(/<[^>]*>/g, ""); });
+      // Nom d'un réglage en texte seul pour la confirmation (échappé ensuite par Vigie.esc) : balises
+      // retirées, puis tout chevron restant, pour qu'aucun fragment de balise ne subsiste.
+      var sansBalises = function (h) { return String(h).replace(/<[^>]*>/g, "").replace(/[<>]/g, ""); };
+      var coupes = rs.filter(function (o) { return o.efface && o.hub && !val(o.cle, o.hub); }).map(function (o) { return sansBalises(o.titre); });
       var aller = function () {
         b.disabled = true;
         var efface = 0;
@@ -508,7 +511,7 @@
           outils.rafraichir();
         });
       };
-      var reduits = rs.filter(function (o) { return o.reduit && o.reduit(); }).map(function (o) { return o.titre.replace(/<[^>]*>/g, ""); });
+      var reduits = rs.filter(function (o) { return o.reduit && o.reduit(); }).map(function (o) { return sansBalises(o.titre); });
       if (coupes.length) {
         S.confirmer(x.couperQ, Vigie.esc(x.couperTxt(coupes.concat(reduits).join(", "))), x.couper, { danger: true }, function () { aller(); return true; }, b);
       } else if (reduits.length) {
