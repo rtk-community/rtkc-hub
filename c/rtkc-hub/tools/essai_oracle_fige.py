@@ -3,13 +3,16 @@
 """Essai de tools/oracle_fige.py avec un faux oracle (aucun Rust) : `make oracle-fige-check`.
 
 1. enregistrement puis rejeu dans un autre dossier temporaire : mêmes réponses (chemins remis au
-   nouveau dossier), même fichier écrit, mêmes erreurs, même code ;
+   nouveau dossier, y compris dans un mot hexadécimal qui porte « chemin : message »), même
+   fichier écrit, mêmes erreurs, même code ;
 2. fichier d'entrée changé : « absent », code 97 ;
 3. ligne en plus : « absent », code 97 ;
 4. enregistrement changé sans son LISEZ-MOI : « abîmée », code 96 ;
 5. enregistrement changé et LISEZ-MOI réécrit : la réponse changée est rejouée telle quelle
    (c'est la comparaison au C qui la verra) ;
-6. arguments jamais enregistrés : « absent », code 97.
+6. arguments jamais enregistrés : « absent », code 97 ;
+7. lignes gardées par leur empreinte (ORACLE_FIGE_EMPREINTES=1) : aucune ligne reçue en clair dans
+   l'enregistrement ; rejeu identique ; une ligne changée : « absent », code 97.
 """
 import gzip
 import json
@@ -32,6 +35,9 @@ for l in sys.stdin:
         p = bytes.fromhex(w[1]).decode()
         open(p, 'w').write(w[2])
         print('ok ' + w[1], flush=True)
+    elif w[0] == 'erreur':
+        m = bytes.fromhex(w[1]).decode() + ' : No such file or directory (os error 2) 100%'
+        print('err ' + m.encode().hex(), flush=True)
     elif w[0] == 'lire':
         print('lu ' + open(w[1]).read().strip() + ' ' + w[1], flush=True)
     else:
@@ -41,12 +47,17 @@ sys.exit(3)
 '''
 
 
-def session(jeu, t, vrai=None, entree_x='x', plus=False, args=('arg1',)):
+def session(jeu, t, vrai=None, entree_x='x', plus=False, args=('arg1',), empreintes=False, autre=False):
     (t / 'in.txt').write_text(entree_x + '\n')
     hx = str(t / 'sortie.txt').encode().hex()
-    lignes = f'a 1\nlire {t}/in.txt\nwrite {hx} bonjour\n' + ('b 2\n' if plus else '')
+    absente = str(t / 'absente.txt').encode().hex()
+    lignes = (f'a {2 if autre else 1}\nlire {t}/in.txt\nwrite {hx} bonjour\nerreur {absente}\n'
+              + ('b 2\n' if plus else ''))
     env = dict(os.environ, ORACLE_FIGE=str(jeu))
     env.pop('ORACLE_FIGE_VRAI', None)
+    env.pop('ORACLE_FIGE_EMPREINTES', None)
+    if empreintes:
+        env['ORACLE_FIGE_EMPREINTES'] = '1'
     if vrai:
         env['ORACLE_FIGE_VRAI'] = str(vrai)
     r = subprocess.run([sys.executable, '-I', str(FIGE)] + list(args) + [str(t)], input=lignes.encode(),
@@ -100,7 +111,22 @@ def main():
             r = session(jeu, Path(t5))
         cas('5. changé et LISEZ-MOI réécrit : réponse changée rejouée', r[0] == 3 and 'echo a 9' in r[1]
             and r[1] != ref[1])
-    print(f'essai-oracle-fige : 7 cas, {echecs} échec(s)')
+        # 7. Lignes reçues gardées par leur empreinte.
+        jeu7 = d / 'ref7' / 'cible'
+        with tempfile.TemporaryDirectory() as t1:
+            ref7 = session(jeu7, Path(t1), vrai=faux, empreintes=True)
+        reference_rust.lisez_moi(d / 'ref7', 'essai', '0' * 40, note='essai')
+        s7 = json.loads(gzip.decompress(next(jeu7.glob('*.json.gz')).read_bytes()))
+        cas('7a. empreintes : aucune ligne reçue en clair, réponses entières',
+            s7.get('entrees') == 'sha256' and all(x[0].startswith('sha256:') for x in s7['segments'][1:])
+            and 'echo a 1' in ''.join(x[1] for x in s7['segments']))
+        with tempfile.TemporaryDirectory() as t2:
+            r = session(jeu7, Path(t2))
+        cas('7b. empreintes : rejeu ailleurs identique', r == ref7)
+        with tempfile.TemporaryDirectory() as t3:
+            r = session(jeu7, Path(t3), autre=True)
+        cas('7c. empreintes : ligne changée : absent (97)', r[0] == 97 and 'absent' in r[2])
+    print(f'essai-oracle-fige : 10 cas, {echecs} échec(s)')
     return 1 if echecs else 0
 
 
