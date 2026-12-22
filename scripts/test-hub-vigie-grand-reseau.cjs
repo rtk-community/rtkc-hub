@@ -58,11 +58,22 @@ function lu(re, t) { const m = new RegExp(re).exec(t); return m ? nombre(m[1]) :
     return { s: r.status(), j: await r.json().catch(() => null) };
   }
   const urls = [];
+  // Réponses de la carte des rovers reçues par la page : le nombre de rovers fictifs du mode
+  // démonstration suit l'heure, une relecture après le rendu peut différer de ce qui est affiché.
+  const cartes = [];
   async function ouvrir(page) {
     const p = await ctx.newPage();
     p.on('console', (m) => { if (/Content Security Policy|Refused to/.test(m.text())) violations.push(page + ' : ' + m.text()); });
     p.on('pageerror', (e) => violations.push(page + ' : erreur de script : ' + e.message));
     p.on('request', (q) => { const u = new URL(q.url()); if (u.pathname.startsWith('/api/')) urls.push(u.pathname + u.search); });
+    if (page === 'rovers-carte.html') {
+      p.on('response', (r) => {
+        const u = new URL(r.url());
+        if (u.origin === HUB && u.pathname === '/api/v1/rovers/browse' && u.searchParams.get('vue') === 'carte') {
+          cartes.push(r);
+        }
+      });
+    }
     await p.goto(HUB + '/vigie/' + page, { waitUntil: 'networkidle' });
     await p.locator('[data-lang]:not([hidden]) main').waitFor();
     return p;
@@ -123,9 +134,26 @@ function lu(re, t) { const m = new RegExp(re).exec(t); return m ? nombre(m[1]) :
   await p.waitForTimeout(300);
   const uc = urls.filter((u) => /\/rovers\/browse\?.*vue=carte/.test(u)).pop();
   ok(!!uc, 'Rovers › Carte : la carte est lue par GET /rovers/browse?vue=carte', uc);
-  const rc = await api(uc);
-  const attendu = rc.j.mailles.reduce((x, m) => x + (Array.isArray(m) ? m[2] : 1), 0);
+  // Les rovers simulés se déplacent. Une seconde requête peut déjà couvrir
+  // un autre ensemble de rovers. Compter strictement la réponse qui a servi
+  // au rendu, puis contrôler la nouvelle lecture de l'API séparément.
+  const recu = cartes.at(-1);
+  ok(recu && recu.status() === 200, 'Rovers › Carte : réponse de la carte reçue par la page', cartes.length);
+  const adresse = new URL(recu.url());
+  assert.strictEqual(adresse.pathname + adresse.search, uc);
+  const somme = (j) => {
+    assert(Array.isArray(j.mailles) && j.mailles.length > 0, 'liste non vide des mailles');
+    return j.mailles.reduce((x, m) => {
+      const n = Array.isArray(m) ? m[2] : 1;
+      assert(Number.isSafeInteger(n) && n > 0, 'effectif de maille entier et positif');
+      return x + n;
+    }, 0);
+  };
+  const attendu = somme(await recu.json());
   const cr = await carte(svgR);
+  ok(cartes.at(-1) === recu, 'Rovers › Carte : aucune nouvelle réponse de la carte pendant le comptage', cartes.length);
+  const rc = await api(uc);
+  ok(rc.s === 200 && somme(rc.j) > 0, 'Rovers › Carte : seconde lecture des mailles valide');
   ok(cr.total === attendu && attendu > 0, 'Rovers › Carte : les repères totalisent les rovers des mailles du hub', cr.total + ' / ' + attendu);
   ok(cr.pastilles > 0, 'Rovers › Carte : rovers proches réunis en pastilles', cr.pastilles);
   ok(cr.elements <= 3000, 'Rovers › Carte : au plus 3 000 éléments', cr.elements);

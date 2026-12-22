@@ -114,6 +114,10 @@ seront prouvés.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
+- Hub C, essai Vigie du grand réseau (`make essai-vigie-ui`) : la carte des rovers est comparée
+  à la réponse même que la page a reçue du hub, et non à une relecture faite après coup. Le
+  nombre de rovers fictifs du mode démonstration suit l'heure : la relecture pouvait différer
+  d'un rover et l'essai échouait environ une fois sur deux. L'égalité reste exigée au rover près.
 
 ### Limites connues
 
