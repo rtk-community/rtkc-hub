@@ -38,11 +38,23 @@
    "raison": "fiches d'adoption de la référence d'une base (migration 0182, table du hub C seulement) : auteur, ancienne et nouvelle valeur, repère, point, époque, n, minimum appliqué, génération, état de la diffusion vérifiée sur le flux des relais ; le hub Rust ne l'écrit ni ne la lit",
    "commit": "b0c5650"
   },
-  "_sqlx_migrations": {
-   "ou": "version = 182 AND description = 'adoptions reference'",
-   "raison": "migration 0182 (table base_reference_adoptions des fiches d'adoption PPP, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
-   "commit": "b0c5650"
-  }
+  "ssr_source_ages": {
+   "ou": "true",
+   "raison": "âges des corrections SSR par constellation et par source (migration 0183, table du hub C seulement, docs/hub-c/ssr-observe.md) : écrite par mh-ssr seulement quand l'administrateur allume le réglage « ssr:ages_detail » (éteint par défaut, donc vide dans le banc) ; le hub Rust ne l'écrit ni ne la lit",
+   "commit": "db6be6c"
+  },
+  "_sqlx_migrations": [
+   {
+    "ou": "version = 182 AND description = 'adoptions reference'",
+    "raison": "migration 0182 (table base_reference_adoptions des fiches d'adoption PPP, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "b0c5650"
+   },
+   {
+    "ou": "version = 183 AND description = 'ssr ages'",
+    "raison": "migration 0183 (table ssr_source_ages des âges SSR par constellation, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "db6be6c"
+   }
+  ]
  },
  "champs": [
   {

@@ -192,6 +192,9 @@ HUB_SRC += src/vbs_journal.c src/routes_vbs_journal.c
 HUB_SRC += src/routes_vbs_actif.c
 # Adoption PPP d'une position de référence (propre au hub C, migration 0182) : src/routes_adoption.c.
 HUB_SRC += src/routes_adoption.c
+# Âges des corrections SSR par constellation (propre au hub C, migration 0183, éteint par défaut) :
+# routes et partie pure (src/ssr_ages.c, aussi dans mh-ssr : mk/ssr.mk). Règles : mk/ssr_obs.mk.
+HUB_SRC += src/routes_ssr_obs.c src/ssr_ages.c
 # Mode démonstration (bases et rovers fictifs dans Vigie, allumé par défaut) : src/demo.h.
 DEMO_SRC = src/demo.c ../../c_port/src/gc_geo.c
 HUB_SRC += src/demo.c src/routes_demo.c src/routes_grand_reseau.c

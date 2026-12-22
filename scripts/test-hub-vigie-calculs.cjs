@@ -307,6 +307,25 @@ function fauxCaster() {
     ok(t.includes('3 jour(s) d’écarts faibles d’affilée · 3 sur 5 jour(s) relevé(s) · prête à mêler'), '[détail] ESSAI-OBS : série de jours et « prête à mêler » (' + t.slice(-120) + ')');
     ok(t.includes('RMS R 1,8 · A 3,0 · C 2,5 · horloge 2,0 cm') && t.includes('écarts faibles'), '[détail] ESSAI-OBS : RMS courant sous les seuils (5 / 10 / 10 / 10 cm) : « écarts faibles »');
     eq((await texte(detail(p, 'ESSAI-EPH'))).includes('61 éphémérides'), true, '[détail] ESSAI-EPH : éphémérides reçues');
+    // Âges par constellation (GET /api/v1/ssr/ages, propre au hub C ; critère D4 de docs/hub-c/ssr-observe-criteres.md).
+    // Éteint par défaut : seul l'âge le plus récent, nommé comme tel, avec la mise en garde.
+    t = await texte(detail(p, 'ESSAI-A'));
+    ok(t.includes('âge de la correction la plus récente : orbite 3 s · horloge 2 s') && !t.includes('exploitables'), '[âges] éteint : âge de la correction la plus récente seulement (' + t.slice(0, 80) + ')');
+    ok(/Âges par constellation : éteints .*peut cacher des satellites périmés/.test(await texte(p.locator('#ssr-detail'))), '[âges] éteint : la note le dit');
+    await p.click('#ssr-ages-basculer');
+    await message(p, /Âges par constellation allumés/);
+    ok((await api(p, 'GET', '/api/v1/ssr/ages/settings')).j.enabled === true, '[« Allumer les âges par constellation »] réglage allumé dans le hub');
+    const AGES_A = { thresholds: { orbit_s: 120, clock_s: 60 }, total: { satellites: 18, usable: 14, orbit: { n: 18, median_s: 1.5, p95_s: 101.2, max_s: 101.2 }, clock: { n: 18, median_s: 1.2, p95_s: 81.2, max_s: 81.2 } },
+      constellations: { G: { satellites: 12, usable: 8, orbit: { n: 12, median_s: 1.5, p95_s: 101.2, max_s: 101.2 }, clock: { n: 12, median_s: 1.2, p95_s: 81.2, max_s: 81.2 } },
+        E: { satellites: 6, usable: 6, orbit: { n: 6, median_s: 1.5, p95_s: 1.5, max_s: 1.5 }, clock: { n: 6, median_s: 1.2, p95_s: 1.2, max_s: 1.2 } } } };
+    sql(`INSERT INTO ssr_source_ages (source_id, ages, updated_at) VALUES (${A.id}, '${JSON.stringify(AGES_A)}', now())`);
+    await ouvrir(p, 'ssr.html');
+    t = await texte(detail(p, 'ESSAI-A'));
+    ok(t.includes('satellites exploitables 14 sur 18') && t.includes('G 8/12 · horloge méd. 1,2 s · p95 81,2 s · max 81,2 s') &&
+      t.includes('E 6/6 · horloge méd. 1,2 s · p95 1,2 s · max 1,2 s') && t.indexOf('G 8/12') < t.indexOf('E 6/6') && t.includes('exploitable : orbite ≤ 120 s et horloge ≤ 60 s') && t.includes('âge de la correction la plus récente'),
+    '[âges] allumé : 14 sur 18, G 8 sur 12 avec médiane, p95 et max, seuils, et l\'âge le plus récent garde son nom, GPS avant Galileo (' + t.slice(0, 160) + ')');
+    ok((await texte(detail(p, 'ESSAI-B'))).includes('pas encore relevés'), '[âges] source sans relevé : « pas encore relevés »');
+    ok(/Âges par constellation : allumés/.test(await texte(p.locator('#ssr-detail'))), '[âges] allumé : la note le dit');
     // Mêler : refus de confirmation, puis accord.
     p.reponse = false;
     await detail(p, 'ESSAI-OBS').locator('button[data-ssr="meler"]').click();
@@ -544,6 +563,13 @@ function fauxCaster() {
     await ouvrir(p, 'ssr.html');
     ok(/^Combination published/.test(await texte(main(p).locator('section.p.c12').first())), '[anglais] bandeau');
     ok(/SSR sources/.test(await texte(main(p))) && /Source details/.test(await texte(main(p))) && /Reserved account|Source accounts/.test(await texte(main(p))), '[anglais] panneaux');
+    t = await texte(detail(p, 'ESSAI-A'));
+    ok(t.includes('usable satellites 14 of 18') && t.includes('G 8/12 · clock med. 1.2 s · p95 81.2 s · max 81.2 s') && t.includes('newest correction age: orbit'),
+      '[âges : anglais] 14 of 18, G 8/12, médiane, p95, max, âge le plus récent nommé (' + t.slice(0, 120) + ')');
+    await p.click('#ssr-ages-basculer');
+    await message(p, /Ages per constellation turned off/);
+    ok((await api(p, 'GET', '/api/v1/ssr/ages/settings')).j.enabled === false && sql('SELECT count(*) FROM ssr_source_ages') === '0', '[« Turn off ages per constellation »] éteint, relevés effacés');
+    ok(!(await texte(detail(p, 'ESSAI-A'))).includes('usable satellites'), '[âges : anglais] éteint : plus de détail par constellation');
     await ouvrir(p, 'ginan.html');
     ok(/^Ginan running/.test(await texte(main(p).locator('section.p.c12').first())) && /Ready to mix\?/.test(await texte(main(p))) && /Excluded bases/.test(await texte(main(p))) &&
       /Base PPP/.test(await texte(main(p))), '[ginan : anglais] bandeau et panneaux');
