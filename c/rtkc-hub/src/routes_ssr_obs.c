@@ -8,6 +8,10 @@
  *                                   (table ssr_source_ages, écrite par mh-ssr, src/ssr_ages.h)
  *   GET /api/v1/ssr/ages/settings   personnel : réglage en vigueur (éteint par défaut)
  *   PUT /api/v1/ssr/ages/settings   administrateur : {enabled} ; éteindre efface les âges gardés
+ *   GET /api/v1/ssr/ginan/observation            personnel : Ginan demandé et observé (table
+ *                                   ginan_observation, écrite par mh-poller, src/ginan_observe.h)
+ *   GET /api/v1/ssr/ginan/observation/settings   personnel : réglage (éteint par défaut)
+ *   PUT /api/v1/ssr/ginan/observation/settings   administrateur : {enabled} ; éteindre efface
  *
  * Allumer ou éteindre est journalisé (journal du hub, sans compte ; journal de modération, avec le
  * compte). Réglage éteint : rien n'est écrit, GET /api/v1/ssr est celui du Rust.
@@ -19,6 +23,7 @@
 
 #include "comptes.h"
 #include "db.h"
+#include "ginan_observe.h"
 #include "json.h"
 #include "log.h"
 #include "outils_routes.h"
@@ -91,12 +96,14 @@ static void repondre_reglage(mh_ctx *c, int m)
 }
 
 /* Réglages de l'observation : un par fonction, chacun avec son effacement (requête littérale). */
-typedef enum { OBS_AGES } obs_fonction;
+typedef enum { OBS_AGES, OBS_GINAN } obs_fonction;
 static const struct {
 	const char *cle, *nom, *corps, *on, *off;
 } OBS[] = {
 	[OBS_AGES] = {MH_SSR_AGES_CLE, "âges des corrections SSR par constellation", "SsrAgesSettings", "ssr_ages_on",
 		      "ssr_ages_off"},
+	[OBS_GINAN] = {MH_GINAN_OBS_CLE, "Ginan observé (lecture de son flux sur le caster du hub)", "GinanObservationSettings",
+		       "ginan_observation_on", "ginan_observation_off"},
 };
 
 static PGresult *effacer(mh_db *db, obs_fonction f)
@@ -104,6 +111,8 @@ static PGresult *effacer(mh_db *db, obs_fonction f)
 	switch (f) {
 	case OBS_AGES:
 		return mh_q(db, "DELETE FROM ssr_source_ages", 0, nullptr, nullptr);
+	case OBS_GINAN:
+		return mh_q(db, "DELETE FROM ginan_observation", 0, nullptr, nullptr);
 	}
 	return nullptr;
 }
@@ -211,6 +220,58 @@ void mh_h_c_seul_ssr_ages(mh_ctx *c)
 		src = json_array();
 	}
 	json_t *doc = json_pack("{s:b,s:o}", "enabled", m == 1, "sources", src);
+	if (doc)
+		mh_resp_json(c, 200, doc);
+	else
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+out:
+	mh_user_free(&u);
+	mh_db_release(c->app->db, db);
+}
+
+/* GET /api/v1/ssr/ginan/observation/settings */
+void mh_h_c_seul_ginan_observation_reglage_lire(mh_ctx *c)
+{
+	reglage_lire(c, OBS_GINAN);
+}
+
+/* PUT /api/v1/ssr/ginan/observation/settings : {enabled} ; éteindre vide ginan_observation. */
+void mh_h_c_seul_ginan_observation_reglage_regler(mh_ctx *c)
+{
+	reglage_regler(c, OBS_GINAN);
+}
+
+/* GET /api/v1/ssr/ginan/observation : {enabled, observation} ; observation nulle si le réglage est
+ * éteint ou si aucun contrôle n'a encore eu lieu, sinon {checked_at, check_age_s, state, cause,
+ * requested, observed, divergence: {active, code, cause, since}}. `requested` est ce que le hub
+ * demandait à Ginan au moment du contrôle ; `observed` ce qu'il a lu sur le flux. */
+void mh_h_c_seul_ginan_observation(mh_ctx *c)
+{
+	mh_user u;
+	mh_db *db = entree(c, &u, false);
+	if (!db)
+		return;
+	int m = etat_reglage(db, MH_GINAN_OBS_CLE);
+	json_t *obs = nullptr;
+	if (m == -2) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto out;
+	}
+	if (m == 1) {
+		obs = mh_json_cell(
+			c, mh_q(db,
+				"SELECT COALESCE((SELECT json_build_object('checked_at', verifie_at, 'check_age_s',\n"
+				"  round(extract(epoch FROM now() - verifie_at)::numeric, 1), 'state', etat, 'cause', cause,\n"
+				"  'requested', demande, 'observed', observe, 'divergence', json_build_object('active', divergence,\n"
+				"  'code', divergence_code, 'cause', divergence_cause, 'since', divergence_depuis))\n"
+				"  FROM ginan_observation WHERE id = 1), 'null'::json)",
+				0, nullptr, nullptr));
+		if (!obs)
+			goto out;
+	} else {
+		obs = json_null();
+	}
+	json_t *doc = json_pack("{s:b,s:o}", "enabled", m == 1, "observation", obs);
 	if (doc)
 		mh_resp_json(c, 200, doc);
 	else

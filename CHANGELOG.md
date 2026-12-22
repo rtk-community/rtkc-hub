@@ -80,6 +80,12 @@ seront prouvés.
   constellation, dans l'API (`GET /api/v1/ssr/ages`) et dans Vigie. L'ancien chiffre s'appelle
   désormais « âge de la correction la plus récente » : il pouvait cacher des satellites périmés.
   Éteindre efface les relevés. Voir `docs/hub-c/ssr-observe.md`.
+- Hub C, Ginan : nouveau réglage « lecture du flux de Ginan » (administrateur, **éteint par
+  défaut** ; éteint, le hub ne s'y connecte pas). Allumé, le hub lit toutes les 30 s, comme un
+  client, le flux que Ginan publie sur le caster du hub (15 s au plus, compte de service) : état
+  observé (publie, périmé, muet, absent), satellites exploitables, âge de la correction la plus
+  récente, types de messages. La page Ginan de Vigie montre séparément « Demandé » et « Observé »,
+  et dit quand ils divergent, avec la cause et l'heure du début. Voir `docs/hub-c/ssr-observe.md`.
 
 ### Limites connues
 

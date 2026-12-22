@@ -334,8 +334,9 @@ POLLER_SRC += $(wildcard src/collecte_*.c)
 POLLER_SRC += src/rover_controles.c
 # Contrôle de la diffusion des positions de référence adoptées (propre au hub C, migration 0182) :
 # lecture des relais par le client NTRIP (ntrip.c) et décodage des 1005 (libgnss) ; dans mh-poller
-# seulement (POLLER_SRC sert aussi à d'autres programmes).
-POLLER_SEUL_SRC = src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c
+# seulement (POLLER_SRC sert aussi à d'autres programmes). Ginan observé (propre au hub C, migration
+# 0184, mk/ssr_obs.mk) : lecture du flux de Ginan sur le caster du hub, réglage éteint par défaut.
+POLLER_SEUL_SRC = src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
 # Partie pure (lecture de la 1005 d'un flux, tolérance) : essai sous ASan/UBSan et valgrind.
 .PHONY: adoption-unitaire adoption-valgrind
 $(B)/test-adoption-san: tests/test_adoption.c src/adoption_pur.c src/adoption_diffusion.h $(GNSS_LIB_SAN) | $(B)

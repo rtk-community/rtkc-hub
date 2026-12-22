@@ -55,3 +55,64 @@ DELETE FROM _sqlx_migrations WHERE version = 183;`
   base jetable et un faux caster local (`tools/faux_ntrip_ssr.py`) qui sert des trames fabriquées
   par `build/ssr-fabrique` (codec du dépôt). Tout sur 127.0.0.1.
 - D4 : `scripts/test-hub-vigie-calculs.cjs` (groupe « Calculs GNSS » de `tools/essai_vigie_ui.py`).
+
+## C. Ginan : demandé et observé
+
+### Le problème
+
+Le hub demande à Ginan de publier un flux SSR sur un point de montage de son caster
+(`ssr_config.ginan_enabled`, `ginan_mountpoint`). Jusqu'ici, il ne regardait que deux choses : la
+configuration qu'il avait écrite pour Ginan (`ginan_state.status`) et la présence d'une session de
+source sur le caster (`stream.live`). Personne ne lisait ce flux : un Ginan qui publie des
+corrections périmées, ou un flux vide, passait pour « en marche ».
+
+### Ce qui change
+
+- Nouveau réglage `ginan:observation` (table `settings`), **éteint par défaut**, réglé par
+  l'administrateur : `GET`/`PUT /api/v1/ssr/ginan/observation/settings`, journalisé comme le
+  précédent (`ginan_observation_on`, `ginan_observation_off`). Éteint, mh-poller ne se connecte pas
+  au flux ; éteindre efface le dernier contrôle.
+- Allumé, mh-poller (fil à part, toutes les 30 s) lit le point de montage de Ginan **comme un
+  client** : client NTRIP du hub, sur le caster du hub seulement (`CASTER_HOST`/`CASTER_PORT`),
+  avec le compte de service, 15 s au plus, connexion comprise. Il décode les messages SSR avec le
+  codec du dépôt et les range dans un magasin de corrections qui garde aussi les corrections âgées
+  (pour les voir) ; l'exploitation est jugée ensuite avec les seuils du moteur (120 s, 60 s).
+- État observé : `absent` (point de montage non servi ou injoignable : la cause est le message du
+  client NTRIP), `muet` (aucun message SSR en 15 s), `perime` (des messages SSR, aucun satellite
+  exploitable : la cause dit l'âge des corrections les plus récentes), `publie`. Avec : octets,
+  messages par type, âges par constellation (même forme qu'au point D), âges de l'orbite et de
+  l'horloge les plus récentes.
+- Divergence entre demandé et observé : Ginan demandé et flux pas `publie` ; ou Ginan non demandé
+  et flux présent (« flux publié alors que Ginan est désactivé »). Ginan non demandé et rien de
+  publié : pas de divergence. La date `depuis` est celle du premier contrôle où la divergence est
+  apparue ; elle est gardée tant que la même divergence dure, effacée quand elle cesse.
+- Journal de mh-poller : chaque changement d'état ou de divergence, avec sa cause (pas à chaque
+  contrôle).
+- `GET /api/v1/ssr/ginan/observation` rend le dernier contrôle (table `ginan_observation`,
+  migration 0184). `GET /api/v1/ssr` ne change pas.
+- Vigie, page Ginan (français et anglais) : nouveau panneau « Ginan : demandé et observé » dans les
+  ajouts de la page, avec « Demandé » (configuration du hub, en direct), « Observé » (dernier
+  contrôle), l'âge du contrôle, la divergence avec sa cause et son heure de début, ou « Demandé et
+  observé concordent ». Lecture éteinte : « non observé (lecture éteinte) », rien d'inventé. Le
+  bandeau existant (« Ginan en marche »…) et ses libellés ne changent pas : il continue de dire ce
+  que dit la configuration écrite.
+
+### Fichiers
+
+`c/rtkc-hub/src/ginan_observe.c` (lecture et écriture, mh-poller), `src/ginan_observe_pur.c`
+(état, divergence, causes ; sans base ni réseau), `src/poller_main.c` (fil), `src/routes_ssr_obs.c`
+(routes), `vigie/ginan.js`, `crates/hub/migrations/0184_ginan_observation.sql`. Écart voulu
+déclaré au banc : `c/rtkc-hub/banc/ecarts_c.json` (table `ginan_observation`, ligne 184 de
+`_sqlx_migrations`).
+
+Retour arrière : `DROP TABLE ginan_observation; DELETE FROM settings WHERE key =
+'ginan:observation'; DELETE FROM _sqlx_migrations WHERE version = 184;`
+
+### Essais
+
+- `make ginan-observe-unitaire` et `make ginan-observe-valgrind` : `tests/test_ginan_observe.c`.
+- `make essai-ginan-observe` (C1 à C7, C9) : `tools/essai_ginan_observe.py`, hub C et mh-poller
+  sous ASan contre une base jetable et un faux caster local qui sert, ou ne sert pas, le point de
+  montage de Ginan (trames fabriquées par `build/ssr-fabrique`). Aucun Ginan réel.
+- C8 : `scripts/test-hub-vigie-calculs.cjs` (contrôles écrits par psql, comme mh-poller les
+  écrirait, et dits comme tels).

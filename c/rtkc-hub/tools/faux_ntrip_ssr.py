@@ -10,6 +10,7 @@ Un point inconnu (ou retiré) reçoit une sourcetable vide, comme un caster. Les
 sortie combinée de mh-ssr) sont acceptées et jetées. Chaque requête est comptée, avec son
 en-tête Authorization (pour vérifier le compte utilisé), jamais journalisée ailleurs.
 """
+import select
 import socket
 import subprocess
 import threading
@@ -23,6 +24,7 @@ class FauxNtripSsr:
         self.lock = threading.Lock()
         self.points = {}        # point -> {'frais': [spec], 'une_fois': [spec]}
         self.gets = []          # (instant, point, autorisation)
+        self.durees = []        # (point, début, fin) des lectures servies, fin : fermeture vue
         self.arret = False
         self.conns = []
         self.s = socket.socket()
@@ -93,6 +95,7 @@ class FauxNtripSsr:
                 c.sendall(b'SOURCETABLE 200 OK\r\nContent-Type: text/plain\r\n\r\nENDSOURCETABLE\r\n')
                 c.close()
                 return
+            debut = time.time()
             c.sendall(b'ICY 200 OK\r\n\r\n')
             c.sendall(self.trames(p['une_fois']))
             while not self.arret:
@@ -101,7 +104,12 @@ class FauxNtripSsr:
                 if p is None:
                     break
                 c.sendall(self.trames(p['frais']))
-                time.sleep(self.cadence)
+                # Attente de la cadence, interrompue si le client ferme (fin de sa lecture).
+                prets, _, _ = select.select([c], [], [], self.cadence)
+                if prets and not c.recv(4096):
+                    break
+            with self.lock:
+                self.durees.append((point, debut, time.time()))
             c.close()
         except OSError:
             pass
