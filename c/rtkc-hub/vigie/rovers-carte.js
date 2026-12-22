@@ -137,7 +137,9 @@
     }
     bases.forEach(function (x) {
       if (x.lon < P.b[0] || x.lon > P.b[2] || x.lat < P.b[1] || x.lat > P.b[3]) { return; }
-      var p = x.p, t = esc(p.mountpoint || "") + (p.state ? " · " + esc(p.state) : "") + (typeof p.score === "number" ? L(lg, " · score ", " · score ") + Math.round(p.score) : "") + (p.demo === true ? L(lg, " · fictif", " · demo") : "");
+      var p = x.p, t = esc(p.mountpoint || "") + (p.state ? " · " + esc(p.state) : "") + (p.score_etat === "muette" ? L(lg, " · muette, score sans objet", " · silent, score not applicable")
+        : p.score_etat === "ancien" ? L(lg, " · score sans objet", " · score not applicable")
+        : typeof p.score === "number" ? L(lg, " · score ", " · score ") + Math.round(p.score) : "") + (p.demo === true ? L(lg, " · fictif", " · demo") : "");
       o.push('<circle cx="' + f1(P.X(x.lon)) + '" cy="' + f1(P.Y(x.lat)) + '" r="' + f1(2.6 * k) + '"' + (x.p.mountpoint ? ' data-etiq="' + esc(x.p.mountpoint) + '"' : "") + ' fill="none" stroke-opacity=".7" stroke-width="1.1" style="stroke:var(--ink2)"><title>' + L(lg, "Base ", "Base ") + t + "</title></circle>");
     });
 
