@@ -89,6 +89,14 @@ seront prouvés.
 - Hub C, essais : une garde qui lance un essai (ou `make check` entier) sans aucun accès au
   réseau et le fait échouer s'il essaie de joindre une autre machine (`make check-sans-sortie`).
   Passée sur `make check` entier : aucune tentative de sortie.
+- Hub C, sortie du Rust : inventaire de ce qui dépend encore du hub Rust, avec les temps mesurés
+  sur la CI (`docs/hub-c/sortie-du-rust.md`), et une garde dans `make check`
+  (`make sans-rust-check`) qui prouve que les étapes de la tâche « Hub C contre hub Rust »
+  (normes, essais, politique de sécurité de contenu) ne lancent plus aucun programme Rust : leurs
+  comparaisons lisent les résultats figés du Rust. Deux comparaisons au bit près qui ne tournaient
+  qu'à la main avec le Rust sont figées et entrent dans `make check`, avec les mêmes cas :
+  le relais transformateur (`make compare-transform-fige`, 40 000 cas) et les calculs GNSS
+  (`make compare-gnss-fige`, 45 380 cas).
 
 ### Limites connues
 
