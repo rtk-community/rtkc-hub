@@ -1,0 +1,89 @@
+{
+ "_lisez_moi": "Plafonds de tools/essai_vigie_vitesse.py (make essai-vigie-vitesse), relevés sur la mesure « après » (docs/hub-c/vigie-vitesse/apres.json, version 1b4d924) : requêtes au serveur = le plus grand nombre vu sur les 6 tours (stable d'un tour à l'autre) ; octets reçus = le plus grand vu, plus 15 % (données horodatées). Aucun temps : il dépend de la machine. Les requêtes en série ne sont pas plafonnées : c'est une borne haute tirée des heures de début et de fin, qui varie avec la charge de la machine. Un plafond se relève seulement avec une raison écrite dans le commit (page qui lit une donnée de plus, voulu).",
+ "pages": {
+  "accueil.html": {
+   "requetes": 23,
+   "octets": 277490
+  },
+  "bases.html": {
+   "requetes": 14,
+   "octets": 257529
+  },
+  "rovers.html": {
+   "requetes": 10,
+   "octets": 21824
+  },
+  "alertes.html": {
+   "requetes": 11,
+   "octets": 271768
+  },
+  "statistiques.html": {
+   "requetes": 17,
+   "octets": 56514
+  },
+  "caster.html": {
+   "requetes": 14,
+   "octets": 9058
+  },
+  "flux.html": {
+   "requetes": 10,
+   "octets": 6561
+  },
+  "sessions.html": {
+   "requetes": 10,
+   "octets": 32056
+  },
+  "transformations.html": {
+   "requetes": 9,
+   "octets": 251913
+  },
+  "vbs.html": {
+   "requetes": 10,
+   "octets": 5623
+  },
+  "ssr.html": {
+   "requetes": 11,
+   "octets": 253786
+  },
+  "serveur.html": {
+   "requetes": 14,
+   "octets": 10978
+  },
+  "secours.html": {
+   "requetes": 8,
+   "octets": 5032
+  },
+  "mises-a-jour.html": {
+   "requetes": 12,
+   "octets": 7585
+  },
+  "casters-publics.html": {
+   "requetes": 8,
+   "octets": 3875
+  },
+  "ressources.html": {
+   "requetes": 8,
+   "octets": 6181
+  },
+  "disques.html": {
+   "requetes": 8,
+   "octets": 6179
+  },
+  "textes-legaux.html": {
+   "requetes": 9,
+   "octets": 7962
+  },
+  "comptes.html": {
+   "requetes": 16,
+   "octets": 168944
+  },
+  "systeme-donnees.html": {
+   "requetes": 21,
+   "octets": 14049
+  },
+  "dns-repartition.html": {
+   "requetes": 9,
+   "octets": 6150
+  }
+ }
+}

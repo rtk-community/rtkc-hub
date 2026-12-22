@@ -155,3 +155,11 @@ BANC_VITESSE_SORTIE ?= $(B)/banc-vigie-vitesse.json
 .PHONY: banc-vigie-vitesse
 banc-vigie-vitesse: $(B)/mh-backoffice
 	tools/base_jetable.sh $(PYTHON) -I tools/banc_vigie_vitesse.py --c $(B)/mh-backoffice --sortie $(BANC_VITESSE_SORTIE)
+
+# Garde-fou de la vitesse des pages (sans seuil de temps) : requêtes et octets reçus de
+# chaque page au plus ceux de tests/vigie-vitesse/plafonds.json, JSON de l'API compressé, réponse
+# courte de bases-compact sous le seuil ; même jeu de données que le banc, Chromium sans ralentissement.
+.PHONY: essai-vigie-vitesse
+essai-vigie-vitesse: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vigie_vitesse.py --c $(B)/mh-backoffice-san
+check: essai-vigie-vitesse
