@@ -15,7 +15,7 @@
 #                        base PostgreSQL jetable (tools/base_jetable.sh) ; heure figée
 #                        (tools/heure_figee.c)
 #   make fuzz-ssr        libFuzzer (flux reçu d'une source, cartes de délais obliques en base)
-SSR_LIB_SRC = src/ssr.c src/ssr_db.c src/ssr_service.c src/antex.c src/ntrip.c
+SSR_LIB_SRC = src/ssr.c src/ssr_db.c src/ssr_service.c src/antex.c src/ntrip.c src/ssr_ages.c
 GINAN_SYNC_SRC += tools/mh_ssr_cli.c
 GINAN_SYNC_SRC += $(SSR_LIB_SRC)
 SSR_MAIN_SRC = $(filter-out src/poller_main.c,$(POLLER_SRC)) src/ssr_main.c $(SSR_LIB_SRC) src/ginan.c src/ginan_db.c \
