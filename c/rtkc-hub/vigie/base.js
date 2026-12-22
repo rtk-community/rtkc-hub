@@ -379,6 +379,17 @@
       texte + '</span><span style="font-size:12px;color:var(--mut)">' + qui + "</span></div></div>";
   }
 
+  // ---- qualité du flux : jamais un score « actuel » pour une base muette (VB.scoreSansObjet) ;
+  // muette selon le hub (5 minutes sans donnée) ou selon le caster (état affiché en tête de fiche).
+  function kpiQualite(d, b, qc, t, l) {
+    var lv = d.live[b.mountpoint];
+    var so = VB.scoreSansObjet(b, l, lv && lv.live === false ? { silence_s: lv.silent_s, derniere_donnee: lv.last_seen_at || b.last_seen_at } : null);
+    if (so) {
+      return kpi(t.qualiteFlux, '<span data-score="sans-objet">' + so.court + "</span>", "", so.detail + (so.dernier ? "<br>" + so.dernier : ""));
+    }
+    return kpi(t.qualiteFlux, qc === null ? "—" : VB.nb(qc, 0, l), "/ 100", qc === null ? t.sansDonnee : t.scoreSous);
+  }
+
   // ---- état de diffusion de la base
   function etatBase(d) {
     var b = d.b, t = T[lg()], l = d.live[b.mountpoint];
@@ -1024,7 +1035,7 @@
         kpi(t.signal, cn !== null ? VB.nb(Math.round(cn), 0, l) : "—", "dB-Hz",
           moi && num(moi.satellites) !== null ? esc(t.satSuivis(moi.satellites)) : t.sansDonnee) +
         kpi(t.rovers, VB.nb(Number(b.clients_now) || 0, 0, l), t.maintenant, picJ && picJ.clients ? esc(t.pic(picJ.clients, VB.quand(picJ.jour.toISOString(), l))) : t.sansDonnee) +
-        kpi(t.qualiteFlux, qc === null ? "—" : VB.nb(qc, 0, l), "/ 100", qc === null ? t.sansDonnee : t.scoreSous) +
+        kpiQualite(d, b, qc, t, l) +
         kpi(t.latence, lat === null ? "—" : VB.nb(lat / 1000, 1, l), "s", lat === null ? t.sansDonnee : t.latenceSous) + "</div></section>";
       var pire = lgn.reduce(function (m, x) { return !m || x.pct < m.pct ? x : m; }, null);
       var dispo = js.length && d.stats && d.stats.daily && d.stats.daily.length ? batons(js, t) + '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
