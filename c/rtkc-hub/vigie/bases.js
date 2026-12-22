@@ -969,6 +969,9 @@
     // Relue chaque minute (« diffuse » ou « muette » change à la minute), seulement quand l'onglet est
     // affiché ; rendu partiel : seul ce qui a changé est remplacé, rien si rien n'a changé.
     onglet: "bases.html", sous: "bases.html", titre: { fr: "Bases", en: "Bases" }, intervalle: 60000, partiel: true,
+    destination: function (id, main, d, outils) {
+      if (id === "relier" && d.me && (d.me.role === "admin" || d.me.role === "operator")) { relier(main, outils); }
+    },
     charger: charger, contenu: contenu, brancher: brancher
   });
 })();

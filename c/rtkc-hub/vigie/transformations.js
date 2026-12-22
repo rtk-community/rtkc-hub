@@ -8,9 +8,8 @@
 //   DELETE /api/v1/transforms/{id}   « Supprimer », proposé pour une transformation arrêtée (opérateur) ;
 //   GET    /api/v1/bases?limit=2000  points de montage proposés pour la source.
 // Fonctions reprises (#/relais) : liste, état, création, activation, modification
-// du nom et des règles, suppression. Les interrupteurs gardent la balise, les classes et le style ; pour un opérateur, ils sont annoncés comme interrupteurs (rôle « switch », aria-checked,
-// tabindex="0" ; décision du propriétaire du 16/12/2026, quatrième amendement du protocole de
-// comparaison, écart C1 listé) et se manient à la souris et au clavier (Tab, Espace, Entrée).
+// du nom et des règles, suppression. Pour un opérateur, les interrupteurs (rôle « switch »,
+// aria-checked, tabindex="0") se manient à la souris et au clavier (Tab, Espace, Entrée).
 // transformation, « Règles (JSON) » pour les règles que les interrupteurs ne disent pas, « Supprimer »,
 // et sur le téléphone, dont la liste de pas de boutons, le choix de la transformation
 // à modifier et « Arrêter »/« Démarrer ».
@@ -112,16 +111,15 @@
     if (Array.isArray(r.keep_types) && !r.keep_types.length) { delete r.keep_types; }
     return r;
   }
-  // Interrupteur (span, nom « libellé : état », même style) ; pour un opérateur, rôle
+  // Interrupteur (span, nom « libellé : état ») ; pour un opérateur, rôle
   // « switch », aria-checked et tabindex="0" (quatrième amendement), sinon rôle « img »
   // (rien à manier). État dans data-on.
   function interrupteur(id, libelle, on, t, op) {
     var etat = on ? "true" : "false";
-    return '<div style="display:flex;align-items:center;gap:12px"><span id="' + id + '" role="' + (op ? "switch" : "img") + '" data-on="' + etat + '"' +
+    return '<div style="display:flex;align-items:center;gap:12px"><span class="interrupteur" id="' + id + '" role="' + (op ? "switch" : "img") + '" data-on="' + etat + '"' +
       (op ? ' aria-checked="' + etat + '" tabindex="0"' : "") +
       ' aria-label="' + libelle + " : " + (on ? t.active : t.coupe) +
-      '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:var(--' + (on ? "ink" : "line") +
-      ')"><span style="position:absolute;top:3px;left:' + (on ? "19" : "3") + "px;width:16px;height:16px;border-radius:50%;background:var(--" + (on ? "bg" : "mut") + ')"></span></span><span style="font-size:14px">' + libelle + "</span></div>";
+      '"><span></span></span><span style="font-size:14px">' + libelle + "</span></div>";
   }
   function editeur(lg, t, d, x, op) {
     var esc = VR.esc, nouv = !x;
@@ -167,6 +165,13 @@
   Vigie.page({
     onglet: "caster.html", sous: "transformations.html",
     titre: { fr: "Transformations", en: "Transformations" },
+    destination: function (id, main, d, o) {
+      if (id !== "nouvelle" || !d.me || (d.me.role !== "admin" && d.me.role !== "operator")) { return; }
+      // Ne pas effacer une saisie si le raccourci est pris depuis cette même page.
+      if (!brouillon) { choix = "nouvelle"; message = null; o.rendre(); }
+      var source = main.querySelector("#f443187");
+      if (source) { source.focus(); }
+    },
     intervalle: 15000,
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {

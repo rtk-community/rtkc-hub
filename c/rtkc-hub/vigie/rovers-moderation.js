@@ -69,8 +69,10 @@
   // État des contrôles : {code: allumé} ; null si la lecture a échoué.
   function controles(r) {
     if (!r || !Array.isArray(r.controls)) { return null; }
-    var m = {};
-    r.controls.forEach(function (c) { if (c && typeof c.code === "string") { m[c.code] = c.enabled !== false; } });
+    var m = Object.create(null);
+    r.controls.forEach(function (c) {
+      if (c && typeof c.code === "string" && typeof c.enabled === "boolean") { m[c.code] = c.enabled; }
+    });
     return m;
   }
 
@@ -146,12 +148,18 @@
       }
       corps.push(VR.card("warn", L(lg, "Signalements", "Reports"), String(vus.length), corpsS, "c12"));
     }
-    // Règles automatiques : les contrôles du hub et leur interrupteur (allumé sans réglage lisible).
-    st.regles = REGLES.map(function (r) { return { code: r[0], on: !d.controles || d.controles[r[0]] !== false }; });
-    var regles = REGLES.map(function (r, i) {
-      var t = L(lg, r[1], r[2]);
+    // Le hub fournit déjà les valeurs par défaut. Seuls les contrôles effectivement
+    // lus figurent dans la liste des actions, dans le même ordre que sur la page.
+    st.regles = [];
+    var regles = REGLES.map(function (r) {
+      var t = L(lg, r[1], r[2]), on = d.controles && d.controles[r[0]];
+      var etat = '<span data-regle-inconnue="' + r[0] + '">' + L(lg, "État inconnu", "Unknown state") + "</span>";
+      if (typeof on === "boolean") {
+        st.regles.push({ code: r[0], on: on });
+        etat = VR.interrupteur(on, t, lg, op ? ' data-md="regle" data-i="' + (st.regles.length - 1) + '"' : "");
+      }
       return '<div style="display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--line)"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + t +
-        '</span><span style="font-size:12.5px;color:var(--mut)">' + L(lg, r[3], r[4]) + "</span></span>" + VR.interrupteur(st.regles[i].on, t, lg, op && d.controles ? ' data-md="regle" data-i="' + i + '"' : "") + "</div>";
+        '</span><span style="font-size:12.5px;color:var(--mut)">' + L(lg, r[3], r[4]) + "</span></span>" + etat + "</div>";
     }).join("");
     corps.push(VR.card("check", L(lg, "Règles automatiques", "Automatic rules"), VR.newBadge(lg), regles, "c6"));
     // Adresses bloquées ou limitées.
@@ -210,12 +218,14 @@
         ligneAction("md-lever", L(lg, "Lever un blocage", "Lift a block"), [L(lg, "Choisir un blocage…", "Choose a block…")].concat(st.aLever.map(function (b) {
           return esc(b.prefix) + (b.reason ? " · " + esc(b.reason) : ""); })), L(lg, "Lever", "Lift"), "lever") +
         '<div>' + VR.btn(L(lg, "Bloquer des adresses", "Block addresses"), "lock", false, ' data-md="bloquer-libre"') + "</div>";
-      if (d.controles) {
+      if (st.regles.length) {
         autres += ligneAction("md-regle", L(lg, "Couper ou rallumer une règle automatique", "Turn an automatic rule off or back on"), [L(lg, "Choisir une règle…", "Choose a rule…")].concat(st.regles.map(function (x) {
           return nomRegle(x.code, lg) + " · " + (x.on ? L(lg, "activée", "on") : L(lg, "coupée", "off")); })), L(lg, "Couper ou rallumer", "Turn off or on"), "regle");
       }
     }
-    if (!d.controles && !d.refuse) { autres += VR.note(L(lg, "L’état des règles automatiques n’a pas pu être lu : chacune est montrée activée, son réglage par défaut.", "The state of the automatic rules could not be read: each is shown on, its default setting.")); }
+    if (st.regles.length < REGLES.length && !d.refuse) {
+      autres += VR.note(L(lg, "Les règles dont l’état est inconnu ne peuvent pas être modifiées.", "Rules with an unknown state cannot be changed."));
+    }
     var plus = VR.card("sliders", L(lg, "Autres actions", "Other actions"), "", '<div class="fg">' + autres + "</div>" +
       VR.note(L(lg, "Une règle coupée ne signale plus rien et ses signalements ouverts sont fermés ; c’est inscrit au journal. Aucune règle ne coupe un rover toute seule : c’est vous qui coupez, limitez ou bloquez.", "A rule turned off flags nothing more and its open reports are closed; this is written to the log. No rule cuts a rover on its own: you cut, limit or block.")), "c12");
     return head + VR.recent(st) + '<div class="g">' + corps.join("") + "</div>" + VR.ajouts(plus);

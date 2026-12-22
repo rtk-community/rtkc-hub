@@ -57,7 +57,7 @@
       },
       depQuar: "→ quarantaine, en attente d’un administrateur", depDeg: "→ dégradée (quarantaine automatique éteinte)",
       depRien: "→ signalée seulement (actions automatiques éteintes)", depEteinte: "surveillance automatique éteinte : rien n’est mesuré",
-      active: "activé", coupee: "coupé",
+      active: "activé", coupee: "coupé", regleInconnue: "État inconnu",
       historique: "Historique", derniers: "derniers changements", sansHist: "Aucun changement d’état enregistré.",
       raisons: { silent: "muette 30 min", moved: "position déplacée", restored: "revenue", corrected: "position corrigée", archive: "", manual: "" },
       // dialogues
@@ -136,7 +136,7 @@
       },
       depQuar: "→ quarantine, waiting for an administrator", depDeg: "→ degraded (automatic quarantine turned off)",
       depRien: "→ only flagged (automatic actions turned off)", depEteinte: "automatic monitoring turned off: nothing is measured",
-      active: "on", coupee: "off",
+      active: "on", coupee: "off", regleInconnue: "Unknown state",
       historique: "History", derniers: "latest changes", sansHist: "No status change recorded.",
       raisons: { silent: "silent 30 min", moved: "position moved", restored: "came back", corrected: "position corrected", archive: "", manual: "" },
       annuler: "Cancel", confirmer: "Confirm",
@@ -353,16 +353,22 @@
   }
   // Avec attrs (opérateur) : un vrai bouton (role=switch : clic, Espace, Entrée) ; sinon une image de l'état.
   function interrupteur(on, label, t, attrs) {
-    var nom = label + (lg() === "en" ? ": " : " : ") + (on ? t.active : t.coupee);
+    if (typeof on !== "boolean") { return '<span data-regle-inconnue>' + t.regleInconnue + "</span>"; }
+    var nom = esc(label) + (lg() === "en" ? ": " : " : ") + (on ? t.active : t.coupee);
     var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;" + "background:" + (on ? "var(--ok)" : "var(--line)");
     var rond = '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
     return attrs ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + nom + '"' + attrs + ' style="' + st + ";border:0;padding:0;cursor:pointer" + rond + "</button>"
       : '<span role="img" aria-label="' + nom + '" style="' + st + rond + "</span>";
   }
   function etatRegles(d) {
+    // Le hub applique déjà les valeurs par défaut avant de renvoyer toutes les règles.
+    // Une réponse absente ou partielle ne permet pas de déduire leur état.
     var on = {};
-    CODES.forEach(function (c) { on[c] = true; });
-    ((d.regles && d.regles.rules) || []).forEach(function (r) { if (on[r.code] !== undefined) { on[r.code] = r.enabled !== false; } });
+    if (d.regles && Array.isArray(d.regles.rules)) {
+      d.regles.rules.forEach(function (r) {
+        if (r && CODES.indexOf(r.code) !== -1 && typeof r.enabled === "boolean") { on[r.code] = r.enabled; }
+      });
+    }
     return on;
   }
   function texteRegle(code, d, t, l) {
@@ -421,14 +427,15 @@
   }
   function reglesClavier(t, d, l, op) {
     var on = etatRegles(d);
+    var disponibles = CODES.filter(function (c) { return typeof on[c] === "boolean"; });
     var x = '<p style="margin:0 0 12px;font-size:13.5px;color:var(--mut)">' + t.reglesX + "</p>";
-    if (op && d.regles) {
-      x += VB.champ("bm-regle", t.regleChoix, { options: CODES.map(function (c) { return [c, texteRegle(c, d, t, l)[0] + " — " + (on[c] ? t.active : t.coupee)]; }), valeur: st.regle }) +
+    if (op && disponibles.length) {
+      x += VB.champ("bm-regle", t.regleChoix, { options: disponibles.map(function (c) { return [c, texteRegle(c, d, t, l)[0] + " — " + (on[c] ? t.active : t.coupee)]; }), valeur: st.regle }) +
         '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + VB.btn(t.regleBtn, "power", false, ' id="bm-regle-btn"') + "</div>";
     } else if (!op) {
       x += VB.msg("mut", t.lecteur);
     } else {
-      x += VB.msg("err", esc(t.regleErr + (d.reglesErr || "")));
+      x += VB.msg("err", esc(t.regleErr + (d.reglesErr || t.regleInconnue)));
     }
     return '<section class="p c6">' + VB.tete("power", t.regles, "") + x + "</section>";
   }
@@ -559,7 +566,9 @@
     confirmer(t.archiverT(mp), t.archiverX, t.archiver, function () { return changerEtat(mp, "archived"); });
   }
   function basculerRegle(code) {
-    var t = T[lg()], d = CTX.d, on = etatRegles(d)[code], nom = texteRegle(code, d, t, lg())[0];
+    var t = T[lg()], d = CTX.d, on = etatRegles(d)[code];
+    if (!operateur(d.me) || typeof on !== "boolean") { return; }
+    var nom = texteRegle(code, d, t, lg())[0];
     confirmer(t.regleT(on, nom), t.regleX(on), on ? t.couper : t.rallumer, function () {
       return CTX.outils.api("/api/v1/moderation/base-rules/" + encodeURIComponent(code), { methode: "PUT", corps: { enabled: !on } }).then(function (r) {
         return T[lg()].regleOk(r && r.enabled !== false, nom);

@@ -296,6 +296,17 @@
   var etatPage = { action: "signal", onglet: null, message: null, inspection: null, inspMp: "", inspS: 5, inspFull: false, rendus: [],
     retours: {}, voir: null, pubBrouillon: null, attente: null };
 
+  var ongletRendre;
+  window.addEventListener("hashchange", function () {
+    var cle = location.hash.slice(1);
+    if (!ongletRendre || ONGLETS.indexOf(cle) < 0) { return; }
+    etatPage.onglet = cle;
+    etatPage.message = null;
+    etatPage.retours = {};
+    ongletRendre();
+    var lien = document.querySelector('[data-lang]:not([hidden]) main nav a[aria-current="page"]');
+    if (lien) { lien.focus(); }
+  });
   function onglet() {
     if (!etatPage.onglet) { var h = location.hash.replace(/^#/, ""); etatPage.onglet = ONGLETS.indexOf(h) >= 0 ? h : "ports"; }
     return etatPage.onglet;
@@ -655,6 +666,7 @@
       return VR.ph(t.titre, t.phrase, actions) + msg + bande + nav + '<div class="g">' + contenuOnglet(lg, t, d, o) + droite + "</div>";
     },
     brancher: function (main, d, o) {
+      ongletRendre = o.rendre;
       VR.suivre(o);
       VR.brancherReessayer(main, o);
       var lg = o.langue(), t = TXT[lg];
