@@ -104,6 +104,12 @@ seront prouvés.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
+- Hub C : alerte « sauvegardes seulement sur ce serveur » (`host:backup:offsite`, toujours
+  allumée), dans la page Alertes de Vigie et l'API des alertes, quand aucune copie des sauvegardes
+  n'est faite hors de la machine du hub, ou quand la dernière a plus de 72 h (seuil réglable,
+  `BACKUP_OFFSITE_MAX_HOURS` dans `data/backup/backup.conf`). Le message dit quoi faire. Le script
+  de sauvegarde chiffrée note la date de la dernière copie hors machine réussie et accepte un
+  dossier de copie déclaré sur une autre machine (`BACKUP_DIR_OFFSITE=1`).
 
 ### Limites connues
 
