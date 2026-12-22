@@ -146,3 +146,11 @@ check: vigie-relectures-check
 vigie-bases-carte-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-bases-carte.cjs vigie $(B)/gen/vigie
 check: vigie-bases-carte-check
+
+# Banc de vitesse du changement de page (docs/hub-c/vigie-vitesse-criteres.md) : une mesure, pas un
+# essai (hors de check). Base jetable remplie par tools/base_vigie_vitesse.sql, hub optimisé, Chromium
+# ralenti 4 ×. Résultat brut dans $(BANC_VITESSE_SORTIE).
+BANC_VITESSE_SORTIE ?= $(B)/banc-vigie-vitesse.json
+.PHONY: banc-vigie-vitesse
+banc-vigie-vitesse: $(B)/mh-backoffice
+	tools/base_jetable.sh $(PYTHON) -I tools/banc_vigie_vitesse.py --c $(B)/mh-backoffice --sortie $(BANC_VITESSE_SORTIE)
