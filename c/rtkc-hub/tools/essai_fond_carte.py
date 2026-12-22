@@ -61,8 +61,10 @@ STYLE = {
     'sources': {'openmaptiles': {'type': 'vector', 'url': 'https://tiles.openfreemap.org/planet'},
                 'ne2_shaded': {'type': 'raster', 'maxzoom': 6, 'tileSize': 256,
                                'tiles': ['https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png']}},
-    # Un fond uni : MapLibre dessine la carte sans tuile (essai dans Chromium, rien ne sort de la machine).
-    'layers': [{'id': 'fond', 'type': 'background', 'paint': {'background-color': '#d8e4cc'}}],
+    # Un fond uni, et une couche qui lit la source vectorielle : le worker de MapLibre demande alors des
+    # tuiles au hub (404 sauf une, factice) ; rien ne sort de la machine.
+    'layers': [{'id': 'fond', 'type': 'background', 'paint': {'background-color': '#d8e4cc'}},
+               {'id': 'eau', 'type': 'fill', 'source': 'openmaptiles', 'source-layer': 'water', 'paint': {'fill-color': '#9cc0e0'}}],
 }
 TILEJSON = {'tilejson': '3.0.0', 'maxzoom': 14,
             'tiles': [f'https://tiles.openfreemap.org/planet/{VERSION}/{{z}}/{{x}}/{{y}}.pbf']}
@@ -169,7 +171,9 @@ def jouer(binaire, base_url, racine):
     amont = Amont()
     cache = racine / 'cache'
     h = socle.Hub(binaire, base_url, 'essai_fond', racine / 'hub',
-                  {'ADMIN_PASSWORD': ADMIN, 'MH_FOND_CARTE_DIR': str(cache), 'MH_MODE_DEMO': '1',
+                  # Politique de sécurité en mode bloquant (comme le dit test-hub-fond-carte.cjs) : un refus
+                  # empêche alors vraiment le chargement, au lieu d'un simple rapport.
+                  {'ADMIN_PASSWORD': ADMIN, 'MH_FOND_CARTE_DIR': str(cache), 'MH_MODE_DEMO': '1', 'MH_CSP_MODE': 'bloquant',
                    'MH_FOND_CARTE_AMONT_ESSAI': f'http://127.0.0.1:{amont.port}'})
     try:
         verifier(h.attendre(), 'le hub démarre')
@@ -298,6 +302,15 @@ def jouer(binaire, base_url, racine):
             st, hd, corps = brut(h.port, f'/vendor/maplibre/{nom}')
             verifier(st == 200 and corps == (dossier / nom).read_bytes() and hd.get('content-type', '').startswith(mime),
                      f'/vendor/maplibre/{nom} : octet pour octet ({mime})', f'{st} {hd.get("content-type")}')
+        # Le worker de MapLibre prend la politique de sa propre réponse : il doit pouvoir lire les tuiles
+        # sur le hub (connect-src 'self'), et rien d'autre ; les autres fichiers gardent la politique par défaut.
+        politique = lambda hd: hd.get('content-security-policy') or hd.get('content-security-policy-report-only') or ''
+        _, hd, _ = brut(h.port, '/vendor/maplibre/maplibre-gl-worker.mjs')
+        pw = politique(hd)
+        verifier("connect-src 'self'" in pw and pw.startswith("default-src 'none'") and 'http' not in pw and "'unsafe" not in pw,
+                 'worker de MapLibre : lecture des tuiles sur le hub seulement', pw)
+        _, hd, _ = brut(h.port, '/vendor/maplibre/maplibre-gl.mjs')
+        verifier('connect-src' not in politique(hd), 'maplibre-gl.mjs : politique par défaut des fichiers', politique(hd))
         for nom in ('README.md', '..%2fecharts%2fecharts.min.js', 'maplibre-gl.js', 'maplibre-gl.mjs.map'):
             st, _, _ = brut(h.port, f'/vendor/maplibre/{nom}')
             verifier(st == 404, f'/vendor/maplibre/{nom} : 404', f'{st}')
@@ -306,12 +319,17 @@ def jouer(binaire, base_url, racine):
                  'maplibre-gl.mjs : empreinte de la version 6.23.0 livrée', sha)
 
         print('== 6 bis. dans Chromium (mode démonstration ; scripts/test-hub-fond-carte.cjs)')
+        pbf0 = {c for c in amont.chemins if c.endswith('.pbf') and c.startswith('/planet/')}
         q("DELETE FROM settings WHERE key = 'vigie:fond_carte'")
         if shutil.which('node'):
             r = subprocess.run(['node', str(ICI.parent.parent / 'scripts' / 'test-hub-fond-carte.cjs'), '--hub',
                                 f'http://127.0.0.1:{h.port}', '--mdp', ADMIN], cwd=ICI.parent.parent, timeout=900,
                                env={**os.environ, 'TZ': 'UTC'})
             verifier(r.returncode == 0, f'Vigie dans Chromium : éteint par défaut, noms au zoom, fond allumé (code {r.returncode})')
+            # Tuiles vectorielles demandées par le worker de MapLibre (le navigateur, par le hub) : sans elles,
+            # le fond reste vide (politique du worker, routes_static.c).
+            pbf = {c for c in amont.chemins if c.endswith('.pbf') and c.startswith('/planet/')} - pbf0
+            verifier(len(pbf) > 0, f'Chromium : tuiles vectorielles du fond lues par le hub ({len(pbf)})', repr(sorted(pbf)[:3]))
         else:
             verifier(False, 'node absent : essai dans Chromium impossible')
         verifier(all(p.startswith(('/styles/', '/planet', '/sprites/', '/fonts/', '/natural_earth/')) for p in amont.chemins),

@@ -104,6 +104,9 @@ seront prouvés.
 - Hub C, essais : une garde qui lance un essai (ou `make check` entier) sans aucun accès au
   réseau et le fait échouer s'il essaie de joindre une autre machine (`make check-sans-sortie`).
   Passée sur `make check` entier : aucune tentative de sortie.
+- Hub C, fond de carte OpenFreeMap : le worker de MapLibre reçoit sa propre politique de sécurité
+  (lecture sur le hub seulement). Avec la politique en mode bloquant, il ne pouvait lire aucune tuile
+  et le fond restait vide sur toutes les cartes de Vigie.
 
 ### Limites connues
 
