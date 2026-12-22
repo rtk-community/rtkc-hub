@@ -8,7 +8,8 @@ Le hub C (assainisseurs) démarre sur une base vide jetable, sur 127.0.0.1, en m
 serveur local (MH_FOND_CARTE_AMONT_ESSAI, accepté seulement sur 127.0.0.1) qui compte ses requêtes :
 rien ne sort de la machine. On vérifie :
 
-  1. éteint par défaut : réglage éteint, /carte-fond/… répond 404 sans aucune requête vers l'amont ;
+  0. d'origine : allumé sans aucun réglage écrit, style servi ; éteindre arrête tout et se journalise ;
+  1. MH_FOND_CARTE_DEFAUT=0 (essais, installation fermée) : réglage éteint, /carte-fond/… répond 404 sans aucune requête vers l'amont ;
   2. droits : compte connecté pour lire, administrateur pour changer ; corps refusé ; sans compte 401 ;
   3. allumé (journal de modération) : style réécrit (plus aucune adresse de tiles.openfreemap.org),
      TileJSON, tuile, polices (espaces encodées), servis puis repris du cache sans requête ;
@@ -16,7 +17,7 @@ rien ne sort de la machine. On vérifie :
      réponse trop grosse : 502 ; 404 de l'amont : 404 ; fichiers du cache privés (0600) ;
   5. éteindre : de nouveau 404 sans requête (même pour ce qui est en cache), journalisé ;
   6. MapLibre servi par le hub (/vendor/maplibre/…, octet pour octet), noms refusés ; puis, dans
-     Chromium, en mode démonstration (scripts/test-hub-fond-carte.cjs) : éteint par défaut, aucune
+     Chromium, en mode démonstration (scripts/test-hub-fond-carte.cjs) : éteint d'abord, aucune
      requête du navigateur hors du hub, noms des bases au zoom, fond MapLibre allumé puis éteint ;
   7. pages de Vigie : aucune adresse extérieure (hors espaces de noms XML), fond-carte.js chargé par
      les quatre pages de carte ;
@@ -165,7 +166,45 @@ def brut(port, chemin, jeton=None):
     return (int(m.group(1)) if m else 0), h, corps
 
 
+def origine(binaire, base_url, racine):
+    """Hub neuf sans MH_FOND_CARTE_DEFAUT : fond allumé sans réglage écrit, puis éteint par l'administrateur."""
+    print("== 0. allumé d'origine")
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_fond_origine')
+    q = lambda sql: socle.psql(base_url, 'essai_fond_origine', sql)  # noqa: E731
+    amont = Amont()
+    h = socle.Hub(binaire, base_url, 'essai_fond_origine', racine / 'hub-origine',
+                  {'ADMIN_PASSWORD': ADMIN, 'MH_FOND_CARTE_DIR': str(racine / 'cache-origine'), 'MH_FOND_CARTE_DEFAUT': '',
+                   'MH_FOND_CARTE_AMONT_ESSAI': f'http://127.0.0.1:{amont.port}'})
+    try:
+        verifier(h.attendre(), 'le hub démarre')
+        _, js = requete(h.port, 'POST', '/api/v1/auth/login', {'username': 'admin', 'password': ADMIN})
+        admin = js['token'] if js else ''
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js == {'enabled': True, 'origin': 'defaut', 'default_enabled': True,
+                                      'setting_unreadable': False, 'host': 'tiles.openfreemap.org'},
+                 "réglage : allumé d'origine", json.dumps(js))
+        verifier(amont.chemins == [], "allumé : aucune requête tant qu'aucune carte n'est ouverte", repr(amont.chemins))
+        st, _, _ = brut(h.port, '/carte-fond/styles/liberty', admin)
+        verifier(st == 200 and len(amont.chemins) == 1, "d'origine : style servi", f'{st}')
+        st, js = requete(h.port, 'PUT', R, {'enabled': True}, jeton=admin)
+        verifier(st == 200 and q("SELECT count(*) FROM moderation_log WHERE action LIKE 'fond_carte%'") == '0',
+                 "confirmer l'état d'origine : aucun changement journalisé", f'{st}')
+        q("DELETE FROM settings WHERE key = 'vigie:fond_carte'")
+        st, js = requete(h.port, 'PUT', R, {'enabled': False}, jeton=admin)
+        verifier(st == 200 and js['enabled'] is False and js['origin'] == 'reglage' and js['default_enabled'] is True,
+                 "éteint par l'administrateur", json.dumps(js))
+        verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'fond_carte_off'") == '1', 'extinction journalisée')
+        n0 = len(amont.chemins)
+        st, _, _ = brut(h.port, '/carte-fond/styles/liberty', admin)
+        verifier(st == 404 and len(amont.chemins) == n0, 'éteint : 404 sans requête', f'{st}')
+    finally:
+        rc = h.arreter()
+        amont.fermer()
+    verifier(rc == 0, 'arrêt propre', f'code {rc}')
+
+
 def jouer(binaire, base_url, racine):
+    origine(binaire, base_url, racine)
     socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_fond')
     q = lambda sql: socle.psql(base_url, 'essai_fond', sql)  # noqa: E731
     amont = Amont()
@@ -188,7 +227,7 @@ def jouer(binaire, base_url, racine):
             jetons[role] = js['token'] if js else ''
         op, lect = jetons['operator'], jetons['viewer']
 
-        print('== 1. éteint par défaut')
+        print('== 1. éteint par MH_FOND_CARTE_DEFAUT=0')
         st, js = requete(h.port, 'GET', R, jeton=lect)
         verifier(st == 200 and js == {'enabled': False, 'origin': 'defaut', 'default_enabled': False,
                                       'setting_unreadable': False, 'host': 'tiles.openfreemap.org'},
@@ -325,7 +364,7 @@ def jouer(binaire, base_url, racine):
             r = subprocess.run(['node', str(ICI.parent.parent / 'scripts' / 'test-hub-fond-carte.cjs'), '--hub',
                                 f'http://127.0.0.1:{h.port}', '--mdp', ADMIN], cwd=ICI.parent.parent, timeout=900,
                                env={**os.environ, 'TZ': 'UTC'})
-            verifier(r.returncode == 0, f'Vigie dans Chromium : éteint par défaut, noms au zoom, fond allumé (code {r.returncode})')
+            verifier(r.returncode == 0, f'Vigie dans Chromium : éteint d\'abord, noms au zoom, fond allumé (code {r.returncode})')
             # Tuiles vectorielles demandées par le worker de MapLibre (le navigateur, par le hub) : sans elles,
             # le fond reste vide (politique du worker, routes_static.c).
             pbf = {c for c in amont.chemins if c.endswith('.pbf') and c.startswith('/planet/')} - pbf0

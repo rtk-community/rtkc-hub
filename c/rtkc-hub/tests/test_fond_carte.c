@@ -5,7 +5,7 @@
  * ce qui n'a pas la forme exacte d'une demande des styles est refusé, sans requête), un seul hôte
  * dans les adresses demandées, réécriture des adresses du style, cache sur disque (frais, périmé
  * mais rendu quand l'amont est muet, plafond de taille avec effacement des plus vieux), corps trop
- * gros refusé, réglage éteint par défaut. L'amont est remplacé par une fonction de l'essai : rien ne
+ * gros refusé, réglage lu ou absent. L'amont est remplacé par une fonction de l'essai : rien ne
  * sort de la machine. Le reste (droits, réglage dans la base, 404 sans requête quand c'est éteint)
  * est essayé de bout en bout par tools/essai_fond_carte.py.
  */

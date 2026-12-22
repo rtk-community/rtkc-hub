@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Interface Vigie du hub C : projection des cartes (Mercator, la même que les fonds de carte en ligne)
 // et fond de carte OpenFreeMap sous les cartes en SVG (Bases › Liste et carte, Accueil, Rovers › Carte,
-// Réseau › VBS). Réglage de l'administrateur, éteint par défaut (Système › Données) :
+// Réseau › VBS). Réglage de l'administrateur, allumé d'origine (Système › Données) :
 //   GET /api/v1/fond-carte/settings      réglage (le hub C seulement ; 404 ailleurs : rien ne change)
 //   GET /vendor/maplibre/…               MapLibre GL JS 6.23.0 (BSD-3-Clause), servi par le hub
 //   GET /carte-fond/…                    style, tuiles, polices et pictogrammes, par le cache du hub

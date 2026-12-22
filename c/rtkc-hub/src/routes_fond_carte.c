@@ -2,7 +2,8 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Fond de carte OpenFreeMap des cartes de Vigie, PROPRE AU HUB C (voir fond_carte.h ; ROUTES_C_SEUL
- * de tools/routes_rust.py, le hub Rust répond 404). Réglage éteint par défaut, dans Système › Données.
+ * de tools/routes_rust.py, le hub Rust répond 404). Réglage allumé d'origine, dans Système › Données ;
+ * MH_FOND_CARTE_DEFAUT=0 : éteint tant que l'administrateur n'a rien réglé.
  *
  *   GET /api/v1/fond-carte/settings  tout compte connecté : {enabled, origin, default_enabled,
  *                                    setting_unreadable, host}
@@ -31,7 +32,14 @@
 
 #include "mh_common.h"
 
-/* 1 allumé, 0 éteint (réglage écrit), -1 jamais réglé (éteint), -3 illisible (éteint), -2 erreur. */
+/* État sans réglage écrit : allumé, sauf si l'exploitant a mis MH_FOND_CARTE_DEFAUT=0. */
+static bool origine(void)
+{
+	const char *v = getenv("MH_FOND_CARTE_DEFAUT");
+	return !(v && !strcmp(v, "0"));
+}
+
+/* 1 allumé, 0 éteint (réglage écrit), -1 jamais réglé (voir origine()), -3 illisible (éteint), -2 erreur. */
 static int etat(mh_db *db)
 {
 	const char *v[1] = {MH_FOND_CLE};
@@ -48,6 +56,8 @@ static int etat(mh_db *db)
 	PQclear(r);
 	return out;
 }
+
+static bool allume(int m) { return m == 1 || (m == -1 && origine()); }
 
 static bool journal(mh_db *db, const mh_user *u, const char *action, const char *details)
 {
@@ -85,8 +95,8 @@ static void repondre(mh_ctx *c, int m)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		return;
 	}
-	json_t *doc = json_pack("{s:b, s:s, s:b, s:b, s:s}", "enabled", m == 1, "origin", m >= 0 ? "reglage" : "defaut",
-				"default_enabled", 0, "setting_unreadable", m == -3, "host", "tiles.openfreemap.org");
+	json_t *doc = json_pack("{s:b, s:s, s:b, s:b, s:s}", "enabled", allume(m), "origin", m >= 0 ? "reglage" : "defaut",
+				"default_enabled", origine(), "setting_unreadable", m == -3, "host", "tiles.openfreemap.org");
 	if (doc)
 		mh_resp_json(c, 200, doc);
 	else
@@ -129,14 +139,14 @@ void mh_h_c_seul_fond_carte_reglage_regler(mh_ctx *c)
 			   2, v, nullptr);
 	bool ok = mh_db_ok(r);
 	PQclear(r);
-	if (ok && (avant == 1) != on)
+	if (ok && allume(avant) != on)
 		ok = journal(db, &u, on ? "fond_carte_on" : "fond_carte_off", on ? "{\"enabled\": true}" : "{\"enabled\": false}");
 	if (!ok || mh_db_commit(db) != 0) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto done;
 	}
-	if ((avant == 1) != on)
+	if (allume(avant) != on)
 		mh_info("fond de carte OpenFreeMap : réglage %s dans Vigie%s", on ? "allumé" : "éteint",
 			on ? " (le hub contactera tiles.openfreemap.org)" : "");
 	repondre(c, etat(db));
@@ -162,7 +172,7 @@ void mh_h_c_seul_fond_carte(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		return;
 	}
-	if (m != 1) {
+	if (!allume(m)) {
 		c->resp.status = 404;
 		return;
 	}

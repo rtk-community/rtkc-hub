@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Fond de carte OpenFreeMap des cartes de Vigie, PROPRE AU HUB C (réglage éteint par défaut,
+ * Fond de carte OpenFreeMap des cartes de Vigie, PROPRE AU HUB C (réglage allumé d'origine,
  * Système › Données, administrateur). Le navigateur ne contacte jamais un tiers : le style, le
  * TileJSON, les tuiles vectorielles, l'ombrage du relief, les polices (glyphes) et les pictogrammes
  * passent par le hub (GET /carte-fond/{*name}), qui les demande à tiles.openfreemap.org et les garde
@@ -14,6 +14,7 @@
  * aucune redirection suivie (meteo_http.h).
  *
  * Réglages de l'exploitant (variables d'environnement, lues une fois) :
+ *   MH_FOND_CARTE_DEFAUT  « 0 » : éteint tant que l'administrateur n'a rien réglé ;
  *   MH_FOND_CARTE_DIR   dossier du cache (chemin absolu) ; défaut /var/lib/hub/fond-carte ; dossier
  *                       absent ou non inscriptible : pas de cache (chaque demande va à l'amont) ;
  *   MH_FOND_CARTE_MO    plafond du cache en mégaoctets (1 à 65 536 ; défaut 512) ;
