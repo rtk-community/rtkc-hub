@@ -13,6 +13,10 @@
  *   ?live=true|false   seulement les bases qui diffusent, ou seulement les muettes
  *   ?origin=…          comme /api/v1/bases
  *
+ * Bases proxy absentes de la table des sources (migration 0183, bases_absentes.h) : hors de
+ * `bases_total`, `bases_live`, `bases_silent` et `items` ; comptées à part dans `absentes`, avec
+ * leurs codes dans `absentes_mp` (liste complète : GET /api/v1/bases-absentes).
+ *
  * Caster injoignable : `caster_up` faux, `bases_live`, `bases_silent` et chaque `live` à null (on
  * ne sait pas) ; un filtre `live` ne rend alors aucune base. Rien n'est deviné d'un seuil sur
  * `last_seen_at`.
@@ -20,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bases_absentes.h"
 #include "bases_live.h"
 #include "comptes.h"
 #include "db.h"
@@ -77,12 +82,15 @@ void mh_h_c_seul_bases_live(mh_ctx *c)
 	static const unsigned t[4] = {MH_OID_TEXT_ARRAY, MH_OID_INT8, MH_OID_BOOL, MH_OID_TEXT};
 	mh_json_reply(
 	    c, mh_qt(db,
-		     "WITH b AS (SELECT mountpoint, origin, state, last_seen_at,\n"
+		     "WITH t AS (SELECT mountpoint, origin, state, last_seen_at, " MH_BA_SQL_ABSENTE("bases") " AS absente,\n"
 		     "                  CASE WHEN $1::text[] IS NULL THEN NULL ELSE mountpoint = ANY($1) END AS live\n"
 		     "             FROM bases WHERE state <> 'archived' AND ($2::bigint IS NULL OR owner_id = $2)\n"
-		     "              AND ($4::text IS NULL OR origin = $4))\n"
+		     "              AND ($4::text IS NULL OR origin = $4)),\n"
+		     "     b AS (SELECT * FROM t WHERE NOT absente)\n"
 		     "SELECT json_build_object(\n"
 		     "  'caster_up', $1::text[] IS NOT NULL,\n"
+		     "  'absentes', (SELECT count(*) FROM t WHERE absente),\n"
+		     "  'absentes_mp', COALESCE((SELECT json_agg(mountpoint ORDER BY mountpoint) FROM t WHERE absente), '[]'::json),\n"
 		     "  'bases_total', (SELECT count(*) FROM b),\n"
 		     "  'bases_live', CASE WHEN $1::text[] IS NULL THEN NULL ELSE (SELECT count(*) FROM b WHERE live) END,\n"
 		     "  'bases_silent', CASE WHEN $1::text[] IS NULL THEN NULL ELSE (SELECT count(*) FROM b WHERE NOT live) END,\n"

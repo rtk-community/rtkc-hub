@@ -50,6 +50,12 @@ seront prouvés.
 
 - Le hub réécrit en C23. Il existe déjà en partie dans `c/`, mais n'est pas encore installé à la
   place du hub Rust.
+- Hub C : les entrées qu'un caster amont relaie dans la table des sources ne deviennent plus des
+  bases du réseau (réglage pour l'ancien comportement, **éteint par défaut**). Une base relayée
+  absente de la table des sources depuis plus de 7 jours (durée réglable) sort des comptes, des
+  alertes, de la disponibilité et de la carte, sans rien supprimer ; la page Bases la liste à part
+  (archiver, rétablir) et l'accueil dit leur nombre à part. Les alertes d'une base archivée se
+  ferment d'elles-mêmes, avec leur raison. Détails : `docs/hub-c/bases-absentes.md`.
 - Hub C, cartes de Vigie (Bases, Accueil, Rovers, VBS) : le nom des bases s'écrit quand on zoome,
   sans chevauchement ; la carte des bases dessine aussi les régions du pays et, pour une région
   française, ses départements (fichiers déjà livrés, aucun contact extérieur). Nouveau réglage
