@@ -193,7 +193,7 @@ HUB_SRC += src/routes_vbs_actif.c
 # Adoption PPP d'une position de référence (propre au hub C, migration 0182) : src/routes_adoption.c.
 HUB_SRC += src/routes_adoption.c
 # Mode démonstration (bases et rovers fictifs dans Vigie, allumé par défaut) : src/demo.h.
-DEMO_SRC = src/demo.c ../../c_port/src/gc_geo.c
+DEMO_SRC = src/demo.c src/score_base.c ../../c_port/src/gc_geo.c
 HUB_SRC += src/demo.c src/routes_demo.c src/routes_grand_reseau.c
 # Essai unitaire de la partie pure (tests/test_demo.c), sous ASan/UBSan et sous valgrind.
 .PHONY: demo-unitaire

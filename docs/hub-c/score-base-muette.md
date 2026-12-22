@@ -79,7 +79,9 @@ nombre ou `null`, `null` était déjà possible) ; seuls s'ajoutent `score_etat`
 champs ci-dessus.
 
 Routes annotées : `/api/v1/monitoring`, `/api/v1/bases`, `/api/v1/bases/{mp}`,
-`/api/v1/rovers/map`, `/api/v1/agent/brief`. Moyenne `qc_score_avg` de `/api/v1/overview` : une
+`/api/v1/rovers/map`, `/api/v1/agent/brief`. Le mode démonstration (bases fictives, `src/demo.c`)
+suit la même règle : sa base muette (DEMO08) rend `health_score` / `score` null avec les mêmes
+champs, et la moyenne fictive de l'Accueil ne la compte plus. Moyenne `qc_score_avg` de `/api/v1/overview` : une
 base sans donnée depuis 5 minutes n'y compte plus (même si `mh-qc` écrit encore des fenêtres
 vides pour elle). Il n'y a pas de compte de « bonnes bases » dans le hub : rien d'autre à exclure.
 
@@ -116,4 +118,6 @@ même déclaration.
 - `make essai-score-base` : hub C (assainisseurs) sur une base jetable ; une base qui diffuse, se
   tait (3 h 12 min) puis revient, sur les cinq routes ; moyenne du réseau ; puis Vigie dans Chromium
   en français et en anglais (`scripts/test-hub-vigie-score-muette.cjs`).
+- `make demo-unitaire` : base muette du mode démonstration et moyenne sans elle
+  (`tests/test_demo.c`).
 - `python3 -I banc/essai_ecarts_c.py` (dans `make banc-controle`) : la déclaration du banc.

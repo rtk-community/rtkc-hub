@@ -61,6 +61,9 @@ const char *mh_score_etat_nom(mh_score_etat e);
  * rien n'est changé (0). 0, ou -1 (mémoire).
  */
 NODISCARD int mh_score_annoter(json_t *o, const char *cle, const json_t *releve);
+/* Même annotation quand les âges sont déjà connus (mode démonstration : bases fictives, absentes de
+ * la table bases) : `e` sans a_score (lu dans `o`), `vu` et `qc` les dates (texte, ou null). */
+NODISCARD int mh_score_annoter_ages(json_t *o, const char *cle, mh_score_entree e, const json_t *vu, const json_t *qc);
 /* Chaque objet du tableau `a` (les autres valeurs sont laissées). 0, ou -1 (mémoire). */
 NODISCARD int mh_score_annoter_tableau(json_t *a, const char *cle, const json_t *releve);
 /* Carte des rovers (GeoJSON) : les « properties » des points « kind » = « base », clé « score ». */

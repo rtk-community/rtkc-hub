@@ -42,10 +42,9 @@ static bool age(const json_t *info, const char *cle, int64_t *out)
 	return true;
 }
 
-/* Copie de la valeur `cle` du relevé (null si absente ou d'un autre type que texte). */
-static json_t *texte_ou_null(const json_t *info, const char *cle)
+/* Copie d'une date (null si absente ou d'un autre type que texte). */
+static json_t *texte_ou_null(const json_t *v)
 {
-	const json_t *v = json_object_get(info, cle);
 	return json_is_string(v) ? json_deep_copy(v) : json_null();
 }
 
@@ -63,22 +62,34 @@ int mh_score_annoter(json_t *o, const char *cle, const json_t *releve)
 	const json_t *info = mp ? json_object_get(releve, mp) : nullptr;
 	if (!json_is_object(info))
 		return 0;
-	json_t *score = json_object_get(o, cle);
-	mh_score_entree e = {.a_score = score && !json_is_null(score)};
+	mh_score_entree e = {0};
 	e.vu = age(info, "silence_s", &e.silence_s);
 	e.qc = age(info, "qc_age_s", &e.qc_age_s);
+	return mh_score_annoter_ages(o, cle, e, json_object_get(info, "vu"), json_object_get(info, "qc"));
+}
+
+int mh_score_annoter_ages(json_t *o, const char *cle, mh_score_entree e, const json_t *vu, const json_t *qc)
+{
+	if (!json_is_object(o))
+		return 0;
+	json_t *score = json_object_get(o, cle);
+	e.a_score = score && !json_is_null(score);
+	if (e.silence_s < 0)
+		e.silence_s = 0;
+	if (e.qc_age_s < 0)
+		e.qc_age_s = 0;
 	mh_score_etat etat = mh_score_regle(&e);
 	if (poser(o, "score_etat", json_string(mh_score_etat_nom(etat))) != 0)
 		return -1;
 	if (etat != MH_SCORE_MUETTE && etat != MH_SCORE_ANCIEN)
 		return 0;
 	/* Dernier score connu, à part ; le score rendu n'est plus un nombre. */
-	if (poser(o, "dernier_score", json_deep_copy(score)) != 0 || poser(o, "dernier_score_at", texte_ou_null(info, "qc")) != 0 ||
+	if (poser(o, "dernier_score", json_deep_copy(score)) != 0 || poser(o, "dernier_score_at", texte_ou_null(qc)) != 0 ||
 	    poser(o, cle, json_null()) != 0)
 		return -1;
 	if (etat == MH_SCORE_MUETTE &&
 	    (poser(o, "silence_s", e.vu ? json_integer((json_int_t)e.silence_s) : json_null()) != 0 ||
-	     poser(o, "derniere_donnee", texte_ou_null(info, "vu")) != 0))
+	     poser(o, "derniere_donnee", texte_ou_null(vu)) != 0))
 		return -1;
 	return 0;
 }
