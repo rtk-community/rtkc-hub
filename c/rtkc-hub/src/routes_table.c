@@ -236,6 +236,7 @@ void mh_h_c_seul_demo_vbs(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_demo_vbs_decide(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_demo_ssr(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_demo_ginan(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_couverture_lecture(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_vigie_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_vigie_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_zones_reglage_lire(mh_ctx *c) __attribute__((weak));
@@ -757,6 +758,7 @@ const mh_route mh_routes[] = {
 	/* Rovers simultanés (pages Vigie), calculés de la table traffic : donnees_simultanes.c. */
 	{"GET", "/api/v1/stats/network/concurrent", mh_h_c_seul_stats_concurrent, 0, "c_seul::stats_concurrent"},
 	{"GET", "/api/v1/stats/network/peaks", mh_h_c_seul_stats_peaks, 0, "c_seul::stats_peaks"},
+	{"GET", "/api/v1/vbs/coverage/assessment", mh_h_c_seul_vbs_couverture_lecture, 0, "c_seul::vbs_couverture_lecture"},
 	{"GET", "/api/v1/vbs/vigie/settings", mh_h_c_seul_vbs_vigie_reglage_lire, 0, "c_seul::vbs_vigie_reglage_lire"},
 	{"PUT", "/api/v1/vbs/vigie/settings", mh_h_c_seul_vbs_vigie_reglage_regler, 0, "c_seul::vbs_vigie_reglage_regler"},
 	{"GET", "/api/v1/maintenance/windows", mh_h_c_seul_maintenance_list, 0, "c_seul::maintenance_list"},

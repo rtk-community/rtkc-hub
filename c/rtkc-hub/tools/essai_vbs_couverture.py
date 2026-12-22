@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
+"""Lecture honnête de la carte de couverture VBS (GET /api/v1/vbs/coverage/assessment, src/vbs_couverture.c,
+propre au hub C), de bout en bout : le hub C (assainisseurs) sur une base vide jetable, sur 127.0.0.1.
+
+Les tuiles sont écrites en base comme les écrirait la boucle de couverture de mh-poller (aucun vbsd
+réel ici : un faux programme qui n'est jamais appelé). On vérifie :
+
+  1. âge : un calcul de 29 jours est périmé et montré comme ancien calcul ; refait à l'instant, il ne
+     l'est plus ; le seuil suit VBS_COVERAGE_STALE_H ; une valeur hors bornes empêche le démarrage ;
+     vbsd absent : ancien calcul même récent ; droits (sans compte : 401) ; la route Rust
+     GET /api/v1/vbs/coverage est inchangée (mêmes clés).
+
+  tools/base_jetable.sh python3 -I tools/essai_vbs_couverture.py --c build/mh-backoffice-san
+
+Code de sortie : 0 si tout passe. Rien ne sort de la machine ; les mots de passe sont factices.
+"""
+import argparse
+import json
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import essai_premier_mdp as socle  # noqa: E402  (Hub, psql, base jetable)
+from essai_journaux_d4 import requete  # noqa: E402
+
+ADMIN = 'MotDePasseAdminFactice-0001'
+ECHECS = []
+R = '/api/v1/vbs/coverage/assessment'
+
+
+def verifier(cond, quoi, detail=''):
+    print(('ok    ' if cond else 'ÉCHEC ') + quoi + (f' : {detail}' if detail and not cond else ''))
+    if not cond:
+        ECHECS.append(quoi)
+
+
+def tuile(nom, lat, lon, servie, raison, proche, maitre=None, grappe=None, il_y_a='0 s'):
+    """Ligne de vbs_coverage telle que l'écrit la boucle de couverture (vbs.c, compute)."""
+    g = json.dumps(grappe or []).replace("'", "''")
+    m = 'NULL' if maitre is None else f"'{maitre}'"
+    return (f"('{nom}', {lat}, {lon}, {str(servie).lower()}, '{raison[:2]}', '{raison}', {proche}, {m}, '{g}'::jsonb,"
+            f" now() - interval '{il_y_a}')")
+
+
+def ecrire_tuiles(q, lignes):
+    q('DELETE FROM vbs_coverage')
+    q('INSERT INTO vbs_coverage (tile, clat, clon, served, rule, reason, nearest_km, master, cluster, computed_at)'
+      ' VALUES ' + ', '.join(lignes))
+
+
+def statuts(js):
+    return {t['tile']: (t['status'], t.get('why')) for t in js.get('tiles', [])}
+
+
+def lancer(binaire, base_url, racine, db, extra):
+    racine.mkdir(parents=True, exist_ok=True)
+    moteur = racine / 'vbsd'
+    moteur.write_text('#!/bin/sh\necho "faux vbsd : jamais appelé par cet essai" >&2\nexit 2\n')
+    moteur.chmod(0o700)
+    env = {'ADMIN_PASSWORD': ADMIN, 'VBS_ENABLE': '1', 'VBS_MOUNTPOINT': 'VBS', 'VBSD_BIN': str(moteur)}
+    env.update(extra)
+    return socle.Hub(binaire, base_url, db, racine / 'hub', env), moteur
+
+
+def jouer(binaire, base_url, racine):
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vbsc')
+    q = lambda sql: socle.psql(base_url, 'essai_vbsc', sql)  # noqa: E731
+    h, moteur = lancer(binaire, base_url, racine, 'essai_vbsc', {})
+    try:
+        verifier(h.attendre(), 'le hub démarre')
+        st, js = requete(h.port, 'POST', '/api/v1/auth/login', {'username': 'admin', 'password': ADMIN})
+        admin = js['token'] if js else ''
+        st, _ = requete(h.port, 'GET', R)
+        verifier(st == 401, 'sans compte : 401', f'{st}')
+
+        print('== 1. âge du calcul et état de vbsd')
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js['computed_at'] is None and js['age_s'] is None and js['stale'] is False
+                 and js['tiles'] == [], 'aucun calcul : ni date ni âge, rien de périmé', json.dumps(js))
+        vieux = [tuile('A', 45.0, 4.0, True, 'R2 SERVE: homogeneous', 5.0, 'B1',
+                       [{'mp': 'B1', 'role': 'master'}], il_y_a='29 days'),
+                 tuile('B', 45.1, 4.1, False, 'R1 404: already covered', 3.0, il_y_a='29 days'),
+                 tuile('C', 46.0, 5.0, False, 'R1 404: no bases in range', 0, il_y_a='29 days')]
+        ecrire_tuiles(q, vieux)
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js['stale'] is True and js['historical'] is True and js['stale_after_s'] == 43200
+                 and 29 * 86400 - 60 < js['age_s'] < 29 * 86400 + 60, 'calcul de 29 jours : périmé (seuil 12 h)',
+                 json.dumps({k: js.get(k) for k in ('stale', 'historical', 'age_s', 'stale_after_s')}))
+        verifier(js['engine'] == 'not_observed', 'faux vbsd sans flux ni rapport : « pas vu en marche »', js['engine'])
+        verifier(statuts(js) == {'A': ('vbs', None), 'B': ('near', None), 'C': ('out', None)},
+                 'statuts de vbsd gardés', json.dumps(statuts(js)))
+        st, cov = requete(h.port, 'GET', '/api/v1/vbs/coverage', jeton=admin)
+        verifier(st == 200 and set(cov) == {'computed_at', 'tiles'} and len(cov['tiles']) == 3
+                 and set(cov['tiles'][0]) == {'tile', 'clat', 'clon', 'h', 'staid', 'served', 'rule', 'reason',
+                                              'nearest_km', 'family', 'master', 'naux', 'longest_km', 'inside_hull'},
+                 'route Rust /api/v1/vbs/coverage inchangée', json.dumps(cov)[:300])
+        q("UPDATE vbs_coverage SET computed_at = now()")
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js['stale'] is False and js['historical'] is False and js['age_s'] < 60,
+                 'refait à l\'instant : ni périmé ni ancien', json.dumps(js)[:300])
+        moteur.unlink()
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js['engine'] == 'missing' and js['historical'] is True and js['stale'] is False,
+                 'vbsd absent : ancien calcul même récent', json.dumps(js)[:300])
+    finally:
+        rc = h.arreter()
+    verifier(rc == 0, 'arrêt propre', f'code {rc}')
+    socle.ECHECS.clear()
+    socle.sans_rapport_assainisseur(h.texte(), 'journal du hub')
+    ECHECS.extend(socle.ECHECS)
+
+    # Seuil réglable : 2 h ; un calcul de 3 h est alors périmé.
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vbsc2')
+    q2 = lambda sql: socle.psql(base_url, 'essai_vbsc2', sql)  # noqa: E731
+    h, _ = lancer(binaire, base_url, racine / 'b', 'essai_vbsc2', {'VBS_COVERAGE_STALE_H': '2'})
+    try:
+        verifier(h.attendre(), 'le hub démarre (VBS_COVERAGE_STALE_H=2)')
+        st, js = requete(h.port, 'POST', '/api/v1/auth/login', {'username': 'admin', 'password': ADMIN})
+        admin = js['token'] if js else ''
+        ecrire_tuiles(q2, [tuile('A', 45.0, 4.0, False, 'R1 404: already covered', 3.0, il_y_a='3 hours')])
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js['stale_after_s'] == 7200 and js['stale'] is True,
+                 'VBS_COVERAGE_STALE_H=2 : calcul de 3 h périmé', json.dumps(js)[:300])
+    finally:
+        rc = h.arreter()
+    verifier(rc == 0, 'arrêt propre (seuil réglé)', f'code {rc}')
+    for mauvais in ('0', '-3', '9000', 'douze'):
+        h, _ = lancer(binaire, base_url, racine / f'c{mauvais}', 'essai_vbsc2', {'VBS_COVERAGE_STALE_H': mauvais})
+        demarre = h.attendre()
+        rc = h.arreter()
+        nomme = mauvais == 'douze' or 'VBS_COVERAGE_STALE_H' in h.texte()
+        verifier(not demarre and nomme, f'VBS_COVERAGE_STALE_H={mauvais} : démarrage refusé',
+                 f'démarré={demarre} code={rc}')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--c', required=True, help='mh-backoffice (compilé avec les assainisseurs)')
+    args = ap.parse_args()
+    base_url = os.environ.get('MH_PUB_DB_URL')
+    if not base_url:
+        sys.exit('MH_PUB_DB_URL absent : lancer sous tools/base_jetable.sh')
+    racine = Path(tempfile.mkdtemp(prefix='essai-vbs-couverture-'))
+    os.chmod(racine, 0o755)
+    try:
+        jouer(Path(args.c).resolve(), base_url, racine)
+    finally:
+        if ECHECS:
+            print('dossier de travail gardé :', racine)
+        else:
+            shutil.rmtree(racine, ignore_errors=True)
+    print(f'essai_vbs_couverture : {len(ECHECS)} échec(s)')
+    return 1 if ECHECS else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

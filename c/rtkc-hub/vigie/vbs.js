@@ -73,7 +73,12 @@
       couv: "Couverture", couvAria: "Carte de couverture du VBS : une tuile par décision de vbsd, bases en cercle, sondes en losange",
       cVbs: "Station virtuelle", cNear: "Base la plus proche", cHors: "Hors couverture", cBase: "Base", cSonde: "Sonde",
       cVbsX: "vbsd sert une base virtuelle", cNearX: "vbsd refuse : le caster sert la base la plus proche (NEAR)", cHorsX: "aucune base autour",
-      tuilesN: "Tuiles calculées", sondesN: "Sondes actives", basesN: "Bases sur la carte", calculee: "calculée ",
+      tuilesN: "Tuiles calculées", sondesN: "Sondes actives", basesN: "Bases sur la carte", calculee: "calculée ", ilya: function (d) { return "il y a " + d; },
+      ancienT: "Ancien calcul : pas l’état actuel du service.",
+      bAbsent: function (q) { return "vbsd est absent de ce conteneur : cette carte est un ancien calcul (" + q + "), elle ne décrit pas le service actuel."; },
+      bEteint: function (q) { return "Le VBS est éteint : cette carte est un ancien calcul (" + q + "), elle ne décrit pas le service actuel."; },
+      bMuet: "vbsd n’est pas vu en marche (aucun flux de base tiré, aucun rapport du moteur) : la carte dit ce que vbsd déciderait, pas ce qu’il sert en ce moment.",
+      bPerime: function (a, s) { return "Calcul périmé : il date de " + a + ", au-delà de " + s + " (VBS_COVERAGE_STALE_H). Le hub ne le refait plus : vérifiez vbsd, puis « Recalculer »."; },
       recalculer: "Recalculer", recalculOk: "Calcul demandé : vbsd décide chaque tuile en tâche de fond (quelques minutes pour un réseau national). La carte se met à jour toute seule.",
       recalculEchec: "Le calcul n’a pas été demandé : ", recalculLecteur: "Seuls un opérateur ou un administrateur peuvent relancer le calcul.",
       vide0: "Aucune couverture calculée", videDecide: "vbsd n’est pas disponible dans ce conteneur (VBSD_BIN).",
@@ -148,7 +153,12 @@
       couv: "Coverage", couvAria: "VBS coverage map: one tile per vbsd decision, bases as circles, probes as diamonds",
       cVbs: "Virtual station", cNear: "Nearest base", cHors: "Out of coverage", cBase: "Base", cSonde: "Probe",
       cVbsX: "vbsd serves a virtual base", cNearX: "vbsd refuses: the caster serves the nearest base (NEAR)", cHorsX: "no base around",
-      tuilesN: "Tiles computed", sondesN: "Active probes", basesN: "Bases on the map", calculee: "computed ",
+      tuilesN: "Tiles computed", sondesN: "Active probes", basesN: "Bases on the map", calculee: "computed ", ilya: function (d) { return d + " ago"; },
+      ancienT: "Old computation: not the current state of the service.",
+      bAbsent: function (q) { return "vbsd is missing from this container: this map is an old computation (" + q + "), it does not describe the current service."; },
+      bEteint: function (q) { return "The VBS is off: this map is an old computation (" + q + "), it does not describe the current service."; },
+      bMuet: "vbsd is not seen running (no base feed pulled, no engine report): the map tells what vbsd would decide, not what it serves right now.",
+      bPerime: function (a, s) { return "Stale computation: it is " + a + " old, beyond " + s + " (VBS_COVERAGE_STALE_H). The hub no longer redoes it: check vbsd, then “Recompute”."; },
       recalculer: "Recompute", recalculOk: "Computation requested: vbsd decides each tile in the background (a few minutes for a national network). The map updates on its own.",
       recalculEchec: "The computation was not requested: ", recalculLecteur: "Only an operator or an administrator can restart the computation.",
       vide0: "No coverage computed", videDecide: "vbsd is not available in this container (VBSD_BIN).",
@@ -204,6 +214,10 @@
   function num(x) { var v = typeof x === "number" ? x : typeof x === "string" && x !== "" ? Number(x) : NaN; return isFinite(v) ? v : null; }
   function sansBase(x) { return num(x.nearest_km) === 0 && /no bases/.test(x.reason || ""); }
   function classe(x) { return x.served ? "vbs" : sansBase(x) ? "hors" : "near"; }
+  // Statut affiché : celui de la lecture du hub (GET /api/v1/vbs/coverage/assessment, vbs_couverture.c)
+  // quand elle est là, sinon la décision de vbsd telle quelle.
+  var STATUT = { vbs: "vbs", near: "near", out: "hors" };
+  function statut(x) { return x.st || classe(x); }
   var COUL = { vbs: "var(--ok)", near: "var(--warn)", hors: "var(--line)" };
   function km(x, lg) { var v = num(x); return v === null ? "—" : VR.nombre(v, lg, v < 10 ? 1 : 0) + " km"; }
   // Fond du monde (contours simplifiés servis par le hub), lu une fois par visite, hors des données de
@@ -238,7 +252,7 @@
   }
   // Tuiles, bases et sondes : chaînes SVG (pas de createElementNS), une infobulle <title> par élément.
   // data-pos="lat lon libellé" : un clic remplit la position de l'outil « Décision ».
-  function carte(lg, t, tuiles, bases, sondes, carre) {
+  function carte(lg, t, tuiles, bases, sondes, carre, ancien) {
     var la0 = 90, la1 = -90, lo0 = 180, lo1 = -180, somme = 0;
     tuiles.forEach(function (x) { la0 = Math.min(la0, x.lat); la1 = Math.max(la1, x.lat); lo0 = Math.min(lo0, x.lon); lo1 = Math.max(lo1, x.lon); somme += x.lat; });
     // Cadrage de départ (« Tout voir ») : l'emprise des tuiles calculées, petite marge (4 %, et au moins le
@@ -286,10 +300,11 @@
       if (d) { o.push('<path data-vbs="terre" d="' + d + '" fill-rule="evenodd" stroke-opacity=".5" stroke-width="1.2" vector-effect="non-scaling-stroke" style="fill:var(--p2);stroke:var(--ink2)"/>'); }
     });
     tuiles.forEach(function (x) {
-      var c = classe(x), ti = [(x.tile || "?") + " · " + (x.served ? t.servie : t.refusee) + " (" + (x.rule || "?") + (t.regles[x.rule] ? ", " + t.regles[x.rule] : "") + ")", x.reason || "",
+      var c = statut(x), ti = [(x.tile || "?") + " · " + (x.served ? t.servie : t.refusee) + " (" + (x.rule || "?") + (t.regles[x.rule] ? ", " + t.regles[x.rule] : "") + ")", x.reason || "",
         t.baseProche + " " + (sansBase(x) ? "—" : km(x.nearest_km, lg)) + (x.served && x.master ? " · " + t.maitre + " " + x.master + ", " + (num(x.naux) === null ? "—" : x.naux) + " " + t.aux + ", " + t.ligneMax + " " + km(x.longest_km, lg) : ""),
         t.centre + " " + VR.nombre(x.lat, lg, 4) + " · " + VR.nombre(x.lon, lg, 4)].filter(Boolean).join("\n");
-      o.push(forme(P.X(x.lon), P.Y(x.lat)) + ' data-classe="' + c + '" data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laTuile + (x.tile || "")) + '" fill-opacity=".72" stroke-width=".6" vector-effect="non-scaling-stroke" style="fill:' + COUL[c] +
+      if (ancien) { ti = t.ancienT + "\n" + ti; }
+      o.push(forme(P.X(x.lon), P.Y(x.lat)) + ' data-classe="' + c + '"' + (ancien ? ' data-ancien="1"' : "") + ' data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laTuile + (x.tile || "")) + '" fill-opacity="' + (ancien ? ".3" : ".72") + '" stroke-width=".6" vector-effect="non-scaling-stroke" style="fill:' + COUL[c] +
         ";stroke:" + (c === "hors" ? "var(--ink2)" : "var(--p)") + '"><title>' + VR.esc(ti) + "</title></" + fin + ">");
     });
     // Repères (classe mk : la coquille leur garde leur taille à l'écran quand on zoome) ; leurs noms sont
@@ -341,6 +356,16 @@
   }
   var messageCouv = null, messageDec = null, decision0 = null, pos = { lat: "", lon: "" };
   function role(d) { return d.me && d.me.role; }
+  // Bandeaux de la carte : calcul périmé, vbsd absent ou éteint (ancien calcul), vbsd pas vu en marche.
+  function bandeaux(lg, t, ev, cv) {
+    if (!ev) { return ""; }
+    var quand = VR.moment(ev.computed_at || cv.computed_at, lg), h = "";
+    if (ev.engine === "missing") { h += '<div data-vbs="moteur-absent">' + VR.message("err", t.bAbsent(quand)) + "</div>"; }
+    else if (ev.engine === "disabled") { h += '<div data-vbs="moteur-eteint">' + VR.message("warn", t.bEteint(quand)) + "</div>"; }
+    else if (ev.engine === "not_observed") { h += '<div data-vbs="moteur-muet">' + VR.message("warn", t.bMuet) + "</div>"; }
+    if (ev.stale) { h += '<div data-vbs="perime">' + VR.message("warn", t.bPerime(VR.duree(ev.age_s, lg), VR.duree(ev.stale_after_s, lg))) + "</div>"; }
+    return h;
+  }
   function couverture(lg, t, v, d, fx) {
     var cv = d.cov, tuiles = ((cv && cv.tiles) || []).map(function (x) {
       var o = {};
@@ -348,12 +373,19 @@
       o.lat = num(x.clat); o.lon = num(x.clon);
       return o;
     }).filter(function (x) { return x.lat !== null && x.lon !== null; });
+    // Lecture du hub : statut de chaque tuile (par son nom), âge du calcul, état de vbsd.
+    var ev = !fx && d.eval && Array.isArray(d.eval.tiles) ? d.eval : null, parTuile = {};
+    if (ev) { ev.tiles.forEach(function (e) { if (e && typeof e.tile === "string") { parTuile[e.tile] = e; } }); }
+    tuiles.forEach(function (x) { var e = parTuile[x.tile]; if (e && STATUT[e.status]) { x.st = STATUT[e.status]; x.why = e.why || null; } });
+    var ancien = !!(ev && ev.historical);
     var sondes = (d.sondes || []).filter(function (x) { return x.enabled && num(x.lat) !== null && num(x.lon) !== null; }).map(function (x) { return { lat: num(x.lat), lon: num(x.lon), name: String(x.name || x.id) }; });
     var n = { vbs: 0, near: 0, hors: 0 };
-    tuiles.forEach(function (x) { n[classe(x)]++; });
+    tuiles.forEach(function (x) { n[statut(x)]++; });
     var op = role(d) === "operator" || role(d) === "admin";
-    var droite = tuiles.length ? VR.nombre(tuiles.length, lg) + " · " + t.calculee + VR.moment(cv.computed_at, lg) : "";
-    var h = '<div class="g"><section class="p c12" data-vbs="couverture">' + VR.tete("vbs", t.couv + (fx ? Vigie.fictif(lg) : ""), droite) + (messageCouv && !fx ? VR.message(messageCouv.sorte, messageCouv.texte) : "");
+    var age = ev && typeof ev.age_s === "number" ? ev.age_s : null;
+    var droite = tuiles.length ? VR.nombre(tuiles.length, lg) + " · " + t.calculee + VR.moment(cv.computed_at, lg) + (age !== null ? " (" + t.ilya(VR.duree(age, lg)) + ")" : "") : "";
+    var h = '<div class="g"><section class="p c12" data-vbs="couverture">' + VR.tete("vbs", t.couv + (fx ? Vigie.fictif(lg) : ""), droite) + (messageCouv && !fx ? VR.message(messageCouv.sorte, messageCouv.texte) : "") +
+      (tuiles.length ? bandeaux(lg, t, ev, cv) : "");
     if (!tuiles.length) {
       var f = v.files || {}, pourquoi = !v.decide_available ? t.videDecide : !((f.base_cache || {}).present && (f.coordinates || {}).present) ? t.videFichiers :
         !num((v.bases || {}).trusted) ? t.videConf : t.videCalcul;
@@ -368,7 +400,7 @@
         '<div data-vbs="legende" style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 12px">' +
         cle(COUL.vbs, "var(--p)", t.cVbs, n.vbs, lg) + cle(COUL.near, "var(--p)", t.cNear, n.near, lg) + cle(COUL.hors, "var(--ink2)", t.cHors, n.hors, lg) +
         cle("var(--p)", "var(--ink)", t.cBase, null, lg, "rond") + cle("var(--E)", "var(--p)", t.cSonde, null, lg, "losange") + "</div>" +
-        carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square") +
+        carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien) +
         '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2);line-height:1.5">' + t.aideCarte + " " + t.cVbs + " : " + t.cVbsX + ". " + t.cNear + " : " + t.cNearX + ". " + t.cHors + " : " + t.cHorsX + ".</p>" +
         '<p style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + t.fond + "</p>";
     }
@@ -565,8 +597,10 @@
         couvFictive = null;
         if (!d.vbs || !d.vbs.enabled) { return d; }
         // VBS allumé : la vue détaillée (couverture, sondes, bases ; le fond du monde une fois).
-        return Promise.all([VR.lire(api, "/api/v1/vbs/coverage"), VR.lire(api, "/api/v1/vbs/probes"), VR.lire(api, "/api/v1/rovers/map"), chargerMonde()]).then(function (x) {
+        return Promise.all([VR.lire(api, "/api/v1/vbs/coverage"), VR.lire(api, "/api/v1/vbs/probes"), VR.lire(api, "/api/v1/rovers/map"), chargerMonde(),
+          VR.lire(api, "/api/v1/vbs/coverage/assessment")]).then(function (x) {
           d.cov = x[0];
+          d.eval = x[4] && typeof x[4] === "object" ? x[4] : null;
           d.sondes = Array.isArray(x[1]) ? x[1] : [];
           d.bases = (x[2] && Array.isArray(x[2].features) ? x[2].features : []).filter(function (f) {
             return f && f.properties && f.properties.kind === "base" && f.geometry && Array.isArray(f.geometry.coordinates);

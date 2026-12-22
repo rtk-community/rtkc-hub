@@ -74,6 +74,10 @@ seront prouvés.
   moteur et une qualité des positions « non vérifiée ». Ce que le hub lit en plus du moteur est
   facultatif ; sans lui, Vigie écrit « non disponible avec ce moteur ». Bases témoins exclues du
   calcul (`VBS_WITNESSES`, vide par défaut). Voir `docs/integration-vbs-rtkc.md`.
+- Hub C23, carte de couverture VBS de Vigie : la date et l'âge du calcul sont affichés ; au-delà de
+  `VBS_COVERAGE_STALE_H` heures (12 par défaut), un bandeau dit « calcul périmé ». Quand `vbsd` est
+  absent ou le VBS éteint, la carte le dit et montre ses tuiles comme un ancien calcul, pas comme le
+  service actuel (`GET /api/v1/vbs/coverage/assessment`, propre au hub C).
 
 ### Limites connues
 

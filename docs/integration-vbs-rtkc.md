@@ -75,6 +75,26 @@ et zones en service.
 - Les écritures de ces fichiers sont sérialisées (verrou sur le dossier), pour qu'un ancien rendu
   n'écrase pas le suivant.
 
+## Carte de couverture : ce que le hub en dit (`GET /api/v1/vbs/coverage/assessment`)
+
+Les tuiles de la carte sont la décision de `vbsd --decide` au moment du calcul (table
+`vbs_coverage`, route `GET /api/v1/vbs/coverage`, inchangée). Le hub C ajoute une lecture, propre
+à lui (personnel seulement), que Vigie applique à la carte sans rien réécrire en base :
+
+- **Âge du calcul** : date (`computed_at`) et âge (`age_s`). Au-delà de `VBS_COVERAGE_STALE_H`
+  heures (**12 par défaut**), le calcul est « périmé » (`stale`) et Vigie l'écrit en bandeau. Raison
+  du défaut : mh-poller refait le calcul au moins toutes les 6 h quand `vbsd` est là, plus tôt si
+  les fichiers changent ; deux tours manqués veulent dire que le calcul ne se refait plus. Réglage
+  accepté : plus de 0 et 8 760 h au plus, sinon le hub refuse de démarrer.
+- **État de `vbsd`** (`engine`) : `disabled` (VBS éteint), `missing` (programme absent),
+  `not_observed` (programme présent, mais ni flux de base tiré du caster ni rapport frais du moteur :
+  le hub ne le voit pas en marche, sans pouvoir dire qu'il est arrêté) ou `running`. Éteint ou absent,
+  ou calcul périmé, la carte est un **ancien calcul** (`historical`) : bandeau, tuiles pâlies, et
+  « Ancien calcul » dans l'infobulle de chaque tuile.
+- **Statut de chaque tuile** : `status` (`vbs` station virtuelle, `near` base la plus proche, `out`
+  hors couverture), avec `engine_status` (la décision de `vbsd` telle quelle) et `why` (raison d'un
+  écart, `null` sinon).
+
 ## Bases témoins (`VBS_WITNESSES`)
 
 Liste de points de montage (noms exacts, séparés par des virgules, sans espaces), vide par défaut.
@@ -87,6 +107,9 @@ Une base témoin reste visible dans le hub, mais elle est exclue des fichiers du
 make -C c/rtkc-hub test-vbs-runtime            # lecture du rapport, empreintes, rendu Vigie FR/EN
 make -C c/rtkc-hub test-vbs-runtime-valgrind
 make -C c/rtkc-hub essai-vbs-vigie             # de bout en bout, faux vbsd, base jetable
+make -C c/rtkc-hub test-vbs-couverture         # lecture de la carte de couverture, rendu Vigie FR/EN
+make -C c/rtkc-hub test-vbs-couverture-valgrind
+make -C c/rtkc-hub essai-vbs-couverture        # de bout en bout, tuiles écrites en base, base jetable
 ```
 
 Ces essais n'utilisent jamais un vrai moteur : ils vérifient ce que le hub lit, écrit et affiche.

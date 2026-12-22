@@ -132,7 +132,7 @@ GNSS_LIB_SAN = $(B)/libgnss-san.a
 GNSS_LIB_FUZZ = $(B)/libgnss-fuzz.a
 HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c \
            src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
-           src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
+           src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/vbs_couverture.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
            src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
@@ -1197,7 +1197,7 @@ essai-journaux-d4: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 # décisions de vbsd), sous assainisseurs et sous valgrind, puis de bout en bout avec un faux vbsd
 # écrit d'après la fiche d'interface (jamais le vrai) : éteint = 403 et aucun appel de vbsd ;
 # allumé = cellules de la couverture et des rovers ; éteindre vide le cache, journalisé.
-# (ALL_C += tests/test_vbs_vigie.c tests/test_vbs_runtime.c : après la définition d'ALL_C, plus bas.)
+# (ALL_C += tests/test_vbs_vigie.c tests/test_vbs_runtime.c tests/test_vbs_couverture.c : après la définition d'ALL_C, plus bas.)
 .PHONY: vbs-vigie-unitaire vbs-vigie-valgrind essai-vbs-vigie
 check: vbs-vigie-unitaire essai-vbs-vigie
 valgrind: vbs-vigie-valgrind
@@ -1218,6 +1218,27 @@ test-vbs-runtime: $(B)/test-vbs-runtime-san
 	$<
 	node tests/test_vbs_runtime.cjs
 test-vbs-runtime-valgrind: $(B)/test-vbs-runtime-vg
+	$(VG) $<
+
+# Lecture honnête de la carte de couverture VBS (vbs_couverture.c, propre au hub C) : âge du calcul,
+# état de vbsd, statut de chaque tuile ; sous assainisseurs et sous valgrind.
+VBSC_SRC = src/vbs_couverture.c
+.PHONY: test-vbs-couverture test-vbs-couverture-valgrind
+check: test-vbs-couverture
+valgrind: test-vbs-couverture-valgrind
+$(B)/test-vbs-couverture-san: tests/test_vbs_couverture.c $(VBSC_SRC) src/vbs_couverture.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< $(VBSC_SRC) -ljansson -lm -o $@
+$(B)/test-vbs-couverture-vg: tests/test_vbs_couverture.c $(VBSC_SRC) src/vbs_couverture.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) $< $(VBSC_SRC) -ljansson -lm -o $@
+test-vbs-couverture: $(B)/test-vbs-couverture-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $<
+	node tests/test_vbs_couverture.cjs
+# De bout en bout (hub C sous assainisseurs, base jetable, 127.0.0.1) : GET /api/v1/vbs/coverage/assessment.
+.PHONY: essai-vbs-couverture
+check: essai-vbs-couverture
+essai-vbs-couverture: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_couverture.py --c $(B)/mh-backoffice-san
+test-vbs-couverture-valgrind: $(B)/test-vbs-couverture-vg
 	$(VG) $<
 
 $(B)/test-vbs-vigie-san: tests/test_vbs_vigie.c $(VBSV_SRC) $(HUB_HDR) | $(B)

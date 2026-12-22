@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Vigie, Réseau › VBS : carte de couverture lue avec la lecture du hub (GET /api/v1/vbs/coverage/assessment,
+// src/vbs_couverture.c), sans navigateur (Node, vm), en français et en anglais. Un calcul périmé, un vbsd
+// absent ou éteint sont dits au-dessus de la carte ; le statut affiché d'une tuile est celui du hub.
+"use strict";
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+let page;
+const join = (...a) => a.filter((x) => typeof x === "string").join(" ");
+const VR = {
+  point: (c, t) => "[" + c + "] " + t, tete: (i, titre, droite) => "<h2>" + titre + "</h2><b>" + droite + "</b>", ph: join, vide: join,
+  message: (s, t) => "[" + s + "] " + t, inconnu: join, nombre: (x) => String(x), esc: (s) => String(s).replaceAll("<", "&lt;").replaceAll('"', "&quot;"),
+  bouton: join, eteinte: (d) => d.phrases.join(" "), moment: (x) => "@" + x, tel: () => false, MONO: "",
+  duree: (s) => (s >= 86400 ? Math.floor(s / 86400) + " j" : Math.floor(s / 3600) + " h")
+};
+const VigieFond = { mercator: (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), mercatorInverse: (m) => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI,
+  actif: () => false, place: () => "", surFond: () => "" };
+vm.runInNewContext(fs.readFileSync(__dirname + "/../vigie/vbs.js", "utf8"), {
+  Vigie: { page: (p) => { page = p; }, fictif: () => " (fictif)", zoomBoutons: () => "" }, VR, VigieFond
+});
+const vbs = { enabled: true, decide_available: true, mountpoint: "VBS", tiles: "hex", frame: "ETRF2000",
+  files: { base_cache: { present: true }, coordinates: { present: true } }, bases: {}, sessions: { vbsd_feeds: 1 }, runtime: { state: "unknown" } };
+const T = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const cov = { computed_at: "2026-11-23T08:00:00+00:00", tiles: [
+  { tile: "A", clat: 45.0, clon: 4.0, served: true, rule: "R2", reason: "R2 SERVE", nearest_km: 5, master: "B1", naux: 1, longest_km: 9 },
+  { tile: "B", clat: 45.1, clon: 4.1, served: false, rule: "R1", reason: "R1 404: already covered", nearest_km: 3 },
+  { tile: "C", clat: 46.0, clon: 5.0, served: false, rule: "R1", reason: "R1 404: no bases in range", nearest_km: 0 }] };
+const draw = (ev, lg = "fr") => page.contenu(lg, { vbs, reg: null, me: { role: "admin" }, cov, eval: ev, sondes: [], bases: [] });
+const classes = (h) => [...h.matchAll(/data-classe="(\w+)"/g)].map((m) => m[1]).join(",");
+
+// 0. Sans lecture du hub (hub plus ancien, route absente) : la décision de vbsd telle quelle, aucun bandeau.
+let h = draw(null);
+assert.equal(classes(h), "vbs,near,hors");
+assert.doesNotMatch(h, /data-vbs="(perime|moteur-absent|moteur-eteint|moteur-muet)"/);
+
+// 1. Âge : date et âge dans l'en-tête ; bandeau « calcul périmé » au-delà du seuil.
+const ev = (o) => Object.assign({ computed_at: cov.computed_at, age_s: 600, stale_after_s: 43200, stale: false, engine: "running", historical: false,
+  tiles: [{ tile: "A", status: "vbs" }, { tile: "B", status: "near" }, { tile: "C", status: "out" }] }, o);
+h = draw(ev());
+assert.match(T(h), /calculée @2026-11-23T08:00:00\+00:00 \(il y a 0 h\)/);
+assert.doesNotMatch(h, /data-vbs="perime"/);
+assert.doesNotMatch(h, /data-ancien/);
+h = draw(ev({ age_s: 2505600, stale: true, historical: true }));
+assert.match(T(h), /\(il y a 29 j\)/);
+assert.match(h, /data-vbs="perime"/);
+assert.match(T(h), /\[warn\] Calcul périmé : il date de 29 j, au-delà de 12 h \(VBS_COVERAGE_STALE_H\)/);
+assert.equal((h.match(/data-ancien="1"/g) || []).length, 3, "tuiles d'un ancien calcul marquées");
+assert.match(h, /<title>Ancien calcul : pas l’état actuel du service\./);
+assert.match(T(draw(ev({ age_s: 2505600, stale: true, historical: true }), "en")), /Stale computation: it is 29 j old, beyond 12 h/);
+
+// 2. vbsd absent, éteint, pas vu en marche : dit au-dessus de la carte.
+h = draw(ev({ engine: "missing", historical: true }));
+assert.match(T(h), /\[err\] vbsd est absent de ce conteneur : cette carte est un ancien calcul \(@2026-11-23T08:00:00\+00:00\)/);
+assert.match(h, /data-ancien="1"/);
+h = draw(ev({ engine: "disabled", historical: true }));
+assert.match(T(h), /\[warn\] Le VBS est éteint : cette carte est un ancien calcul/);
+h = draw(ev({ engine: "not_observed" }));
+assert.match(T(h), /vbsd n’est pas vu en marche/);
+assert.doesNotMatch(h, /data-ancien/);
+assert.match(T(draw(ev({ engine: "missing", historical: true }), "en")), /vbsd is missing from this container/);
+
+// 3. Statut d'une tuile : celui du hub, par le nom de la tuile (ordre indifférent).
+h = draw(ev({ tiles: [{ tile: "C", status: "out" }, { tile: "A", status: "near", why: "bases_silent" }, { tile: "B", status: "near" }] }));
+assert.equal(classes(h), "near,near,hors");
+assert.match(T(h), /Station virtuelle 0/);
+// Statut inconnu ou tuile absente de la lecture : la décision de vbsd.
+h = draw(ev({ tiles: [{ tile: "A", status: "???" }] }));
+assert.equal(classes(h), "vbs,near,hors");
+
+console.log("test_vbs_couverture.cjs : ok");

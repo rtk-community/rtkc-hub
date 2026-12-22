@@ -92,6 +92,9 @@ typedef struct {
 	double vbs_coverage_step_km;
 	double vbs_coverage_margin_km;
 	char *vbs_tiles;
+	/* Propre au hub C : âge (heures) au-delà duquel la carte de couverture se dit périmée
+	 * (VBS_COVERAGE_STALE_H, 12 par défaut ; vbs_couverture.h). */
+	double vbs_coverage_stale_h;
 	/* VRS_BASES_ECARTEES : liste des bases mises de côté publiée par le service VRS (marquées
 	 * « no-near » dans la table du caster) ; nullptr : rien n'est lu. */
 	char *vrs_set_aside_file;

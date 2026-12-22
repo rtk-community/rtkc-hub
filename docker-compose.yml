@@ -90,6 +90,8 @@ x-hub-env: &hub-env
   VBSD_BIN: /var/lib/vbs/bin/vbsd
   VBS_FRAME: ${VBS_FRAME:-ETRF2000}
   VBS_TILES: ${VBS_TILES:-hex}
+  # Carte de couverture VBS : âge (heures) au-delà duquel le calcul est dit périmé (hub C).
+  VBS_COVERAGE_STALE_H: ${VBS_COVERAGE_STALE_H:-12}
   # Moteur GNSS : constellations du PPP sur les bases ; fichier ANTEX (igs20.atx) déposé dans ./data/antex.
   PPP_SYSTEMS: ${PPP_SYSTEMS:-G,E}
   PPP_ANTEX: /var/lib/hub/antex/igs20.atx
