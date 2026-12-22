@@ -14,7 +14,8 @@ Même jeu de données que le banc (tools/base_vigie_vitesse.sql : 50 bases activ
      octets) ; les requêtes en série, qui dépendent de la charge de la machine, ne sont pas
      plafonnées ;
   2. réponses JSON de l'API compressées (gzip) quand le client l'accepte, identiques une fois
-     décompressées, et telles quelles sinon ;
+     décompressées à une réponse sans gzip prise juste avant ou juste après (certaines valeurs
+     suivent l'horloge), et telles quelles sinon ;
   3. GET /api/v1/bases-compact sous le seuil (réponse courte, sans lire la liste) : même total que
      le chemin complet (seuil=0, une ligne par base), pour l'administrateur et pour un propriétaire.
 
@@ -67,14 +68,26 @@ def brut(port, chemin, jeton, gz):
 
 def compression(port, jeton):
     for chemin in ['/api/v1/bases?limit=2000', '/api/v1/stats/network?hours=720', '/api/v1/alerts?limit=500']:
-        s1, e1, c1 = brut(port, chemin, jeton, False)
-        s2, e2, c2 = brut(port, chemin, jeton, True)
-        verifier(s1 == 200 and 'content-encoding' not in e1, f'{chemin} sans gzip annoncé : JSON tel quel ({len(c1)} octets)')
-        d = gzip.decompress(c2) if e2.get('content-encoding') == 'gzip' else b''
+        # Certaines valeurs suivent l'horloge (silence_s de /bases avance d'une seconde entre deux
+        # requêtes) : la réponse gzip est encadrée par deux réponses sans gzip et doit être, une fois
+        # décompressée, exactement égale à l'une d'elles (prise dans la même seconde ; le jeu de
+        # données pose last_seen_at à la seconde près, toutes les bases changent donc ensemble).
+        # Sinon, la seconde a tourné pendant les deux : on recommence, au plus 20 fois.
+        for essai in range(1, 21):
+            s1, e1, c1 = brut(port, chemin, jeton, False)
+            s2, e2, c2 = brut(port, chemin, jeton, True)
+            s3, e3, c3 = brut(port, chemin, jeton, False)
+            d = gzip.decompress(c2) if e2.get('content-encoding') == 'gzip' else b''
+            meme = json.loads(d or b'null') in (json.loads(c1), json.loads(c3))
+            if meme:
+                break
+        verifier(s1 == 200 and s3 == 200 and 'content-encoding' not in e1 and 'content-encoding' not in e3,
+                 f'{chemin} sans gzip annoncé : JSON tel quel ({len(c1)} octets)')
         verifier(s2 == 200 and e2.get('content-encoding') == 'gzip' and 'accept-encoding' in e2.get('vary', '').lower(),
                  f'{chemin} avec gzip : compressé, « vary: accept-encoding » ({len(c2)} octets)')
-        verifier(json.loads(d or b'null') == json.loads(c1) and len(c2) * 3 < len(c1),
-                 f'{chemin} : même JSON une fois décompressé, au moins 3 fois plus petit')
+        verifier(meme and len(c2) * 3 < len(c1),
+                 f'{chemin} : même JSON une fois décompressé qu\'une réponse sans gzip prise juste avant ou'
+                 f' juste après (essai {essai}), au moins 3 fois plus petit')
     s, e, c = brut(port, '/api/v1/me', jeton, True)
     verifier(s == 200 and 'content-encoding' not in e, '/api/v1/me (petite réponse) : jamais compressée')
 

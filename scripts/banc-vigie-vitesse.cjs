@@ -56,7 +56,11 @@ function mediane(v) {
   const a = args();
   const HUB = a.hub.replace(/\/$/, '');
   const ORIGINE = new URL(HUB).origin;
-  const nav = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1'] });
+  // Même recherche du navigateur que les autres essais Chromium : CSP_CHROME (posé par la CI) sinon celui de Playwright.
+  const RESOLUTION = '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1';
+  const nav = await chromium.launch(process.env.CSP_CHROME
+    ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox', RESOLUTION] }
+    : { args: [RESOLUTION] });
   const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, locale: 'fr-FR' });
   const cx = await ctx.request.post(HUB + '/api/v1/auth/login', { data: { username: 'admin', password: a.mdp } });
   if (!cx.ok()) { throw new Error('connexion refusée (' + cx.status() + ')'); }

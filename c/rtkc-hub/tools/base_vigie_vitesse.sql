@@ -27,8 +27,11 @@ SELECT mp, 'local', st, 'Base fictive ' || mp, 'FRA', 'Essai', la, lo,
   FROM (SELECT i, CASE WHEN i <= 50 THEN 'VV' || lpad(i::text, 3, '0') ELSE 'VA' || lpad((i - 50)::text, 4, '0') END AS mp,
                CASE WHEN i <= 50 THEN 'active' ELSE 'archived' END AS st,
                43.0 + random() * 6 AS la, -1.5 + random() * 8.5 AS lo,
-               CASE WHEN i <= 50 THEN now() - random() * interval '50 seconds'
-                    ELSE now() - interval '30 days' - random() * interval '370 days' END AS vu
+               -- À la seconde près : silence_s (secondes entières depuis last_seen_at) avance alors
+               -- en même temps pour toutes les bases, ce qui permet à tools/essai_vigie_vitesse.py de
+               -- comparer exactement deux réponses de /bases prises dans la même seconde.
+               date_trunc('second', CASE WHEN i <= 50 THEN now() - random() * interval '50 seconds'
+                    ELSE now() - interval '30 days' - random() * interval '370 days' END) AS vu
           FROM generate_series(1, 1550) i) b;
 
 INSERT INTO base_watch (mountpoint, verdict, confidence, summary, updated_at)
