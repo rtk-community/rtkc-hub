@@ -17,6 +17,7 @@ const pages = fs.readdirSync(dir).filter(n => n.endsWith('.html') && !['connexio
 // notamment au compte administrateur et aux données facultatives absentes (404).
 const base = { mountpoint: 'ESSAI', identifier: 'Essai', state: 'active', origin: 'local', clients_now: 0 };
 const donnees = {
+  '/api/v1/branding/name': { name: 'Hub de démonstration' },
   '/api/v1/bases': { items: [base] },
   '/api/v1/bases/ESSAI': base,
   '/api/v1/bases-live': { caster_up: true, items: [] },
@@ -82,8 +83,13 @@ async function verifier(nav, origine, width, theme) {
       await p.goto(origine + '/vigie/' + nom + (nom === 'base.html' ? '#ESSAI' : ''));
       try {
         await app.locator('.tabs').waitFor();
+        await app.locator('main').waitFor();
         await p.evaluate(() => document.fonts.ready);
         assert.equal(await app.evaluate(e => e.classList.contains('light')), theme === 'light');
+        const barre = app.locator('.bar').first();
+        const taille = await barre.evaluate(e => e.getBoundingClientRect().height);
+        assert(taille <= 105, 'nom du Hub comprimé, barre de ' + taille + ' px');
+        await verifierLargeur(barre.locator('button, [data-lu]'));
         assert.equal(await app.locator('.tabs a').count(), 7, 'sept rubriques');
         if (nom !== 'compte.html') assert(await app.locator('.subs a').count(), 'sous-rubriques');
         await verifierLargeur(app.locator('.tabs, .tabs a, .tabs button.fonctions, .subs, .subs a'));
