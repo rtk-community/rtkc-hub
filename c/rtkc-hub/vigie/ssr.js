@@ -66,7 +66,16 @@
         varKo: function (v) { return "variable " + v + " absente"; }, var: function (v) { return "variable " + v; } },
       recu: function (h, m, o) { return "reçu " + h + " · " + m + " messages · " + o; },
       contenu: function (st) { return st.n_sats + " satellites · orbites " + st.n_orbit + " · horloges " + st.n_clock + " · biais code " + st.n_code_bias + " · phase " + st.n_phase_bias; },
-      contenuEph: function (n) { return n + " éphémérides"; }, ages: function (o, h) { return "âge orbite " + o + " · horloge " + h; },
+      contenuEph: function (n) { return n + " éphémérides"; }, ages: function (o, h) { return "âge de la correction la plus récente : orbite " + o + " · horloge " + h; },
+      // Âges par constellation (GET /api/v1/ssr/ages, propre au hub C, éteint par défaut).
+      exploit: function (u, n) { return "satellites exploitables " + u + " sur " + n; },
+      parCons: function (c, u, n, med, p95, max) { return c + " " + u + "/" + n + " · horloge méd. " + med + " · p95 " + p95 + " · max " + max; },
+      agesSeuils: function (o, h) { return "exploitable : orbite ≤ " + o + " s et horloge ≤ " + h + " s"; },
+      agesAttente: "âges par constellation : pas encore relevés", agesVieux: function (s) { return "relevé il y a " + s + " s"; },
+      agesEteint: "Âges par constellation : éteints (réglage de l’administrateur). Seul l’âge de la correction la plus récente est montré, il peut cacher des satellites périmés.",
+      agesAllume: "Âges par constellation : allumés (relevés par le service SSR toutes les 10 s).",
+      agesOn: "Allumer les âges par constellation", agesOff: "Éteindre les âges par constellation",
+      agesMsg: { on: "Âges par constellation allumés.", off: "Âges par constellation éteints ; les relevés gardés sont effacés." },
       ids: function (p, s) { return "fournisseur " + p + " · solution " + s; }, retard: function (a, b) { return "en retard : " + a + " périmés · " + b + " remplacés par plus récent"; },
       crs: function (r, v) { return "repère annoncé " + r + " · " + v; }, crsOk: "attendu (IGS20 ≈ ITRF2020)", crsDiff: "différent : le hub suppose IGS20 (ITRF2020), vérifier le fournisseur",
       crsInc: "inconnu : le hub suppose IGS20 (ITRF2020), vérifier le fournisseur", ephSsr: function (n) { return n + " satellites SSR"; }, ephN: function (n) { return "éph. " + n; },
@@ -139,7 +148,15 @@
         varKo: function (v) { return "variable " + v + " missing"; }, var: function (v) { return "variable " + v; } },
       recu: function (h, m, o) { return "received " + h + " · " + m + " messages · " + o; },
       contenu: function (st) { return st.n_sats + " satellites · orbits " + st.n_orbit + " · clocks " + st.n_clock + " · code biases " + st.n_code_bias + " · phase " + st.n_phase_bias; },
-      contenuEph: function (n) { return n + " ephemerides"; }, ages: function (o, h) { return "orbit age " + o + " · clock " + h; },
+      contenuEph: function (n) { return n + " ephemerides"; }, ages: function (o, h) { return "newest correction age: orbit " + o + " · clock " + h; },
+      exploit: function (u, n) { return "usable satellites " + u + " of " + n; },
+      parCons: function (c, u, n, med, p95, max) { return c + " " + u + "/" + n + " · clock med. " + med + " · p95 " + p95 + " · max " + max; },
+      agesSeuils: function (o, h) { return "usable: orbit ≤ " + o + " s and clock ≤ " + h + " s"; },
+      agesAttente: "ages per constellation: not recorded yet", agesVieux: function (s) { return "recorded " + s + " s ago"; },
+      agesEteint: "Ages per constellation: off (administrator setting). Only the newest correction age is shown; it can hide stale satellites.",
+      agesAllume: "Ages per constellation: on (recorded by the SSR service every 10 s).",
+      agesOn: "Turn on ages per constellation", agesOff: "Turn off ages per constellation",
+      agesMsg: { on: "Ages per constellation turned on.", off: "Ages per constellation turned off; recorded values are erased." },
       ids: function (p, s) { return "provider " + p + " · solution " + s; }, retard: function (a, b) { return "late: " + a + " stale · " + b + " replaced by newer"; },
       crs: function (r, v) { return "announced frame " + r + " · " + v; }, crsOk: "expected (IGS20 ≈ ITRF2020)", crsDiff: "different: the hub assumes IGS20 (ITRF2020), check the provider",
       crsInc: "unknown: the hub assumes IGS20 (ITRF2020), check the provider", ephSsr: function (n) { return n + " SSR satellites"; }, ephN: function (n) { return "eph. " + n; },
@@ -178,6 +195,8 @@
   // Choix en cours : source modifiée (id), "nouvelle" (ajout) ; brouillon du formulaire ; sourcetable lue ; message.
   var choix = "nouvelle", brouillon = null, sourcetable = null, message = null;
 
+  // Âges par constellation de la dernière lecture (null : route absente ou mode démonstration).
+  var AGES = null;
   function ancien(iso) { var s = VC.secondes(iso); return s !== null && s > 300; }
   function etatSource(x, t) {
     var st = x.state;
@@ -286,6 +305,25 @@
     if (x.auth_present === false) { return t.auth.varKo(Vigie.esc(v)); }
     return t.auth.var(Vigie.esc(v));
   }
+  function agesTxt(x, t, lg) {
+    if (!AGES || !AGES.enabled || x.kind !== "ssr") { return ""; }
+    var a = (AGES.sources || []).find(function (y) { return y.source_id === x.id; });
+    if (!a || !a.ages || !a.ages.total) { return "<br>" + VR.petitMut(t.agesAttente); }
+    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg, 1) + " s" : "—"; }, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
+    var tot = a.ages.total, cons = a.ages.constellations || {};
+    // Ordre des constellations du codec (GPS, GLONASS, Galileo, BeiDou, QZSS, SBAS, NavIC) : le JSONB du hub trie ses clés.
+    var ordre = ["G", "R", "E", "C", "J", "S", "I"], cles = Object.keys(cons).sort(function (u, v) {
+      var iu = ordre.indexOf(u), iv = ordre.indexOf(v);
+      return (iu < 0 ? 99 : iu) - (iv < 0 ? 99 : iv) || (u < v ? -1 : u > v ? 1 : 0);
+    });
+    var o = "<br>" + t.exploit(n(tot.usable), n(tot.satellites)) + cles.map(function (k) {
+      var g = cons[k], h = g.clock || {};
+      return "<br>" + t.parCons(Vigie.esc(k), n(g.usable), n(g.satellites), s(h.median_s), s(h.p95_s), s(h.max_s));
+    }).join("");
+    if (a.ages.thresholds) { o += "<br>" + VR.petitMut(t.agesSeuils(VR.nombre(a.ages.thresholds.orbit_s, lg), VR.nombre(a.ages.thresholds.clock_s, lg))); }
+    if (Number(a.record_age_s) > 30) { o += "<br>" + VR.petitMut(t.agesVieux(n(Math.round(a.record_age_s)))); }
+    return o;
+  }
   function contenuTxt(x, t, lg) {
     var st = x.state, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
     if (!st || !x.enabled) { return "—"; }
@@ -294,6 +332,7 @@
       (Number(st.n_eph) ? " · " + t.ephN(n(st.n_eph)) : "");
     var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
     if (typeof st.age_orbit_s === "number" || typeof st.age_clock_s === "number") { o += "<br>" + t.ages(s(st.age_orbit_s), s(st.age_clock_s)); }
+    o += agesTxt(x, t, lg);
     if (typeof st.provider_id === "number" || typeof st.solution_id === "number") { o += "<br>" + t.ids(Vigie.esc(String(st.provider_id === undefined || st.provider_id === null ? "—" : st.provider_id)), Vigie.esc(String(st.solution_id === undefined || st.solution_id === null ? "—" : st.solution_id))); }
     if (st.crs_announced) { o += "<br>" + t.crs(Vigie.esc(st.crs_announced), st.crs_check === "ok" ? t.crsOk : st.crs_check === "different" ? t.crsDiff : t.crsInc); }
     if (Number(st.stale_rejected) || Number(st.older_ignored)) { o += "<br>" + t.retard(n(st.stale_rejected), n(st.older_ignored)); }
@@ -340,7 +379,8 @@
         return '<tr><td style="white-space:normal">' + nom(x) + '</td><td style="white-space:normal">' + authTxt(x, t) + '</td><td style="white-space:normal">' + recu(x) +
           '</td><td style="white-space:normal">' + contenuTxt(x, t, lg) + '</td><td style="white-space:normal">' + comparaisonTxt(x, t, lg) + "</td>" + (op ? "<td>" + actions(x, t) + "</td>" : "") + "</tr>";
       }).join("") + "</tbody></table></div>";
-    return '<section class="p c12" id="ssr-detail">' + VR.tete("caster", t.detail, VR.nombre(l.length, lg)) + corps + (op ? "" : VC.note(t.lecture)) + "</section>";
+    var ages = AGES ? VC.note((AGES.enabled ? t.agesAllume : t.agesEteint) + (d.me && d.me.role === "admin" ? " " + VR.bouton(AGES.enabled ? t.agesOff : t.agesOn, { attrs: ' id="ssr-ages-basculer"' }) : "")) : "";
+    return '<section class="p c12" id="ssr-detail">' + VR.tete("caster", t.detail, VR.nombre(l.length, lg)) + corps + ages + (op ? "" : VC.note(t.lecture)) + "</section>";
   }
   function champ(id, libelle, valeur, o) {
     o = o || {};
@@ -432,10 +472,10 @@
       // Mode démonstration montré : le SSR fictif, et rien du vrai SSR n'est lu.
       return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/ssr"), VR.lireVbs(api)]).then(function (r0) {
         if (VC.demoActif(r0[1])) { return { me: r0[0], ssr: r0[1].ssr, hist: r0[1].history, vbs: r0[2], mps: null, demoSsr: r0[1] }; }
-        return Promise.all([r0[0], VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), r0[2]]);
+        return Promise.all([r0[0], VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), r0[2], VR.lire(api, "/api/v1/ssr/ages")]);
       }).then(function (r) {
         if (!Array.isArray(r)) { return r; }
-        var d = { me: r[0], ssr: r[1], hist: r[2], vbs: r[3], mps: null };
+        var d = { me: r[0], ssr: r[1], hist: r[2], vbs: r[3], mps: null, ages: r[4] && typeof r[4].enabled === "boolean" ? r[4] : null };
         if (!VC.operateur(d.me)) { return d; }
         return VR.lire(api, "/api/v1/bases?limit=2000").then(function (b) {
           d.mps = b && Array.isArray(b.items) ? b.items.map(function (x) { return x.mountpoint; }) : null;
@@ -445,6 +485,7 @@
     },
     contenu: function (lg, d) {
       var t = TXT[lg], op = VC.operateur(d.me), tel = VR.tel(), fx = !!d.demoSsr;
+      AGES = fx ? null : d.ages || null;
       var actionsTete = op ? VR.bouton(t.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-lire-st"' }) + VR.bouton(t.ajouter, { primaire: true, icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
       if (fx) { actionsTete = VC.fictif(actionsTete, lg); }
       var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, actionsTete) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
@@ -515,6 +556,17 @@
       if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }); }
       b = $("ssr-lire-st");
       if (b) { b.addEventListener("click", function () { allerForm("ssr-f-hote"); }); }
+      // Âges par constellation (administrateur) : allumer ou éteindre, puis relire la page.
+      b = $("ssr-ages-basculer");
+      if (b && AGES) {
+        var bg = b, on = !AGES.enabled;
+        bg.addEventListener("click", function () {
+          bg.disabled = true;
+          o.api("/api/v1/ssr/ages/settings", { methode: "PUT", corps: { enabled: on } }).then(function () {
+            message = { sorte: "ok", texte: on ? t.agesMsg.on : t.agesMsg.off }; o.rafraichir();
+          }, function (e) { bg.disabled = false; echec(e); });
+        });
+      }
       // Panneau des comptes : saisir un autre compte (formulaire de la source, sur l'identifiant), désactiver.
       b = $("ssr-autre-compte");
       if (b) { var ba = b; ba.addEventListener("click", function () { choix = Number(ba.getAttribute("data-id")); brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-user"); }); }

@@ -1,0 +1,88 @@
+{
+ "D2_eteint": {
+  "lignes": "0",
+  "reponse": {
+   "enabled": false,
+   "sources": []
+  }
+ },
+ "D2_extinction": {
+  "apres": "0",
+  "apres_12_s": "0",
+  "avant": "1"
+ },
+ "D2_reglage_defaut": {
+  "default_enabled": false,
+  "enabled": false,
+  "origin": "defaut",
+  "setting_unreadable": false
+ },
+ "D3": {
+  "age_clock_s_minimum": 5.523000001907349,
+  "delai_s": 8.0,
+  "source": {
+   "ages": {
+    "constellations": {
+     "E": {
+      "clock": {
+       "max_s": 5.5,
+       "median_s": 5.5,
+       "n": 6,
+       "p95_s": 5.5
+      },
+      "orbit": {
+       "max_s": 5.5,
+       "median_s": 5.5,
+       "n": 6,
+       "p95_s": 5.5
+      },
+      "satellites": 6,
+      "usable": 6
+     },
+     "G": {
+      "clock": {
+       "max_s": 80.5,
+       "median_s": 5.5,
+       "n": 12,
+       "p95_s": 80.5
+      },
+      "orbit": {
+       "max_s": 130.5,
+       "median_s": 5.5,
+       "n": 12,
+       "p95_s": 130.5
+      },
+      "satellites": 12,
+      "usable": 8
+     }
+    },
+    "thresholds": {
+     "clock_s": 60.0,
+     "orbit_s": 120.0
+    },
+    "total": {
+     "clock": {
+      "max_s": 80.5,
+      "median_s": 5.5,
+      "n": 18,
+      "p95_s": 80.5
+     },
+     "orbit": {
+      "max_s": 130.5,
+      "median_s": 5.5,
+      "n": 18,
+      "p95_s": 130.5
+     },
+     "satellites": 18,
+     "usable": 14
+    }
+   },
+   "mountpoint": "SRC1",
+   "name": "S1",
+   "record_age_s": 0.5,
+   "source_id": 1,
+   "updated_at": "2026-12-22T06:38:11.525124+00:00"
+  }
+ },
+ "echecs": []
+}

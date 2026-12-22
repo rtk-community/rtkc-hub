@@ -74,6 +74,21 @@ seront prouvés.
   moteur et une qualité des positions « non vérifiée ». Ce que le hub lit en plus du moteur est
   facultatif ; sans lui, Vigie écrit « non disponible avec ce moteur ». Bases témoins exclues du
   calcul (`VBS_WITNESSES`, vide par défaut). Voir `docs/integration-vbs-rtkc.md`.
+- Hub C, corrections SSR : nouveau réglage « âges par constellation » (administrateur, **éteint
+  par défaut**). Allumé, le service SSR donne pour chaque source le nombre de satellites
+  exploitables (orbite et horloge assez récentes) et les âges médian, p95 et maximum par
+  constellation, dans l'API (`GET /api/v1/ssr/ages`) et dans Vigie. L'ancien chiffre s'appelle
+  désormais « âge de la correction la plus récente » : il pouvait cacher des satellites périmés.
+  Éteindre efface les relevés. Voir `docs/hub-c/ssr-observe.md`.
+- Hub C, Ginan : nouveau réglage « lecture du flux de Ginan » (administrateur, **éteint par
+  défaut** ; éteint, le hub ne s'y connecte pas). Allumé, le hub lit toutes les 30 s, comme un
+  client, le flux que Ginan publie sur le caster du hub (15 s au plus, compte de service) : état
+  observé (publie, périmé, muet, absent), satellites exploitables, âge de la correction la plus
+  récente, types de messages. La page Ginan de Vigie montre séparément « Demandé » et « Observé »,
+  et dit quand ils divergent, avec la cause et l'heure du début. Voir `docs/hub-c/ssr-observe.md`.
+- Hub C, essais : une garde qui lance un essai (ou `make check` entier) sans aucun accès au
+  réseau et le fait échouer s'il essaie de joindre une autre machine (`make check-sans-sortie`).
+  Passée sur `make check` entier : aucune tentative de sortie.
 - Hub C23, vitesse des pages de Vigie (correctif, sans réglage) : les réponses JSON de l'API sont
   compressées (gzip) quand le navigateur l'accepte ; les statistiques du réseau lisent des cumuls du
   trafic par minute et par heure tenus par la base (migration 0186) au lieu de chaque ligne ; le

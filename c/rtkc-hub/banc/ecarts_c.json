@@ -38,6 +38,16 @@
    "raison": "fiches d'adoption de la référence d'une base (migration 0182, table du hub C seulement) : auteur, ancienne et nouvelle valeur, repère, point, époque, n, minimum appliqué, génération, état de la diffusion vérifiée sur le flux des relais ; le hub Rust ne l'écrit ni ne la lit",
    "commit": "b0c5650"
   },
+  "ssr_source_ages": {
+   "ou": "true",
+   "raison": "âges des corrections SSR par constellation et par source (migration 0183, table du hub C seulement, docs/hub-c/ssr-observe.md) : écrite par mh-ssr seulement quand l'administrateur allume le réglage « ssr:ages_detail » (éteint par défaut, donc vide dans le banc) ; le hub Rust ne l'écrit ni ne la lit",
+   "commit": "db6be6c"
+  },
+  "ginan_observation": {
+   "ou": "true",
+   "raison": "Ginan observé (migration 0184, table du hub C seulement, docs/hub-c/ssr-observe.md) : dernier contrôle du flux de Ginan lu par mh-poller sur le caster du hub, écrit seulement quand l'administrateur allume le réglage « ginan:observation » (éteint par défaut, donc vide dans le banc) ; le hub Rust ne l'écrit ni ne la lit",
+   "commit": "db6be6c"
+  },
   "traffic_minutes": {
    "ou": "true",
    "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
@@ -53,6 +63,16 @@
     "ou": "version = 182 AND description = 'adoptions reference'",
     "raison": "migration 0182 (table base_reference_adoptions des fiches d'adoption PPP, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "b0c5650"
+   },
+   {
+    "ou": "version = 183 AND description = 'ssr ages'",
+    "raison": "migration 0183 (table ssr_source_ages des âges SSR par constellation, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "db6be6c"
+   },
+   {
+    "ou": "version = 184 AND description = 'ginan observation'",
+    "raison": "migration 0184 (table ginan_observation de Ginan observé, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "db6be6c"
    },
    {
     "ou": "version = 186 AND description = 'trafic cumuls'",
