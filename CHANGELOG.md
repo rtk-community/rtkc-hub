@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## À venir
+
+- Vigie, Réseau. Catalogue des moteurs de correction par usage, disponibilité de NEAR sans rover, supervision et réglages de VBS+ sur publications locales. VBS+ reste éteint par défaut.
+
 ## 1.0 — première publication
 
 C'est la première version publique du Hub de RTK Community et de son caster NTRIP.

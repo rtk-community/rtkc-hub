@@ -248,6 +248,12 @@ void mh_h_c_seul_vbs_zones_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_zones_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vendor_echarts(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vigie(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_engines(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_engine_recommend(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_engine_mounts(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_plus_status(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_plus_settings(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_plus_update(mh_ctx *c) __attribute__((weak));
 void mh_h_core_caster_reload(mh_ctx *c) __attribute__((weak));
 void mh_h_core_caster_status(mh_ctx *c) __attribute__((weak));
 void mh_h_core_change_password(mh_ctx *c) __attribute__((weak));
@@ -1001,5 +1007,12 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/fond-carte/settings", mh_h_c_seul_fond_carte_reglage_regler, 0, "c_seul::fond_carte_reglage_regler"},
 	{"GET", "/carte-fond/{*name}", mh_h_c_seul_fond_carte, 0, "c_seul::fond_carte"},
 	{"GET", "/vendor/maplibre/{*name}", mh_h_c_seul_vendor_maplibre, 0, "c_seul::vendor_maplibre"},
+	/* Contrat des moteurs et publications locales de VBS+. */
+	{"GET", "/api/v1/engines", mh_h_c_seul_engines, 0, "c_seul::engines"},
+	{"PUT", "/api/v1/engines/recommendations", mh_h_c_seul_engine_recommend, 0, "c_seul::engine_recommend"},
+	{"GET", "/api/v1/engines/mountpoints", mh_h_c_seul_engine_mounts, 0, "c_seul::engine_mounts"},
+	{"GET", "/api/v1/vbs-plus/status", mh_h_c_seul_vbs_plus_status, 0, "c_seul::vbs_plus_status"},
+	{"GET", "/api/v1/vbs-plus/settings", mh_h_c_seul_vbs_plus_settings, 0, "c_seul::vbs_plus_settings"},
+	{"PUT", "/api/v1/vbs-plus/settings", mh_h_c_seul_vbs_plus_update, 0, "c_seul::vbs_plus_update"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };
