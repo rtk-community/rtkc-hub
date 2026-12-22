@@ -1,0 +1,13 @@
+{
+ "commande": [
+  "make",
+  "-k",
+  "-j16",
+  "check",
+  "EXIGER_RUST=1"
+ ],
+ "code": 2,
+ "paquets_sortants": [],
+ "noms_dns_demandes": [],
+ "mandataire_connect": []
+}
