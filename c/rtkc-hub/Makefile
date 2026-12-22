@@ -1222,7 +1222,7 @@ test-vbs-runtime-valgrind: $(B)/test-vbs-runtime-vg
 
 # Lecture honnête de la carte de couverture VBS (vbs_couverture.c, propre au hub C) : âge du calcul,
 # état de vbsd, statut de chaque tuile ; sous assainisseurs et sous valgrind.
-VBSC_SRC = src/vbs_couverture.c
+VBSC_SRC = src/vbs_couverture.c ../../c_port/src/gc_geo.c
 .PHONY: test-vbs-couverture test-vbs-couverture-valgrind
 check: test-vbs-couverture
 valgrind: test-vbs-couverture-valgrind

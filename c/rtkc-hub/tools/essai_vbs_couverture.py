@@ -10,7 +10,10 @@ réel ici : un faux programme qui n'est jamais appelé). On vérifie :
   1. âge : un calcul de 29 jours est périmé et montré comme ancien calcul ; refait à l'instant, il ne
      l'est plus ; le seuil suit VBS_COVERAGE_STALE_H ; une valeur hors bornes empêche le démarrage ;
      vbsd absent : ancien calcul même récent ; droits (sans compte : 401) ; la route Rust
-     GET /api/v1/vbs/coverage est inchangée (mêmes clés).
+     GET /api/v1/vbs/coverage est inchangée (mêmes clés) ;
+  2. bases du calcul : état lu dans la table des bases (active, muette depuis plus de VBS_LIVE_AFTER_S,
+     archivée, disparue) ; une station virtuelle dont aucune base du calcul n'est active n'est plus
+     couverte ; une base qui redevient active la rend à nouveau.
 
   tools/base_jetable.sh python3 -I tools/essai_vbs_couverture.py --c build/mh-backoffice-san
 
@@ -86,6 +89,8 @@ def jouer(binaire, base_url, racine):
                        [{'mp': 'B1', 'role': 'master'}], il_y_a='29 days'),
                  tuile('B', 45.1, 4.1, False, 'R1 404: already covered', 3.0, il_y_a='29 days'),
                  tuile('C', 46.0, 5.0, False, 'R1 404: no bases in range', 0, il_y_a='29 days')]
+        q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, last_seen_at) VALUES"
+          " ('B1', 'local', 'active', 'FRA', 45.02, 4.02, now())")
         ecrire_tuiles(q, vieux)
         st, js = requete(h.port, 'GET', R, jeton=admin)
         verifier(st == 200 and js['stale'] is True and js['historical'] is True and js['stale_after_s'] == 43200
@@ -103,6 +108,33 @@ def jouer(binaire, base_url, racine):
         st, js = requete(h.port, 'GET', R, jeton=admin)
         verifier(st == 200 and js['stale'] is False and js['historical'] is False and js['age_s'] < 60,
                  'refait à l\'instant : ni périmé ni ancien', json.dumps(js)[:300])
+
+        print('== 2. bases du calcul')
+        q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, last_seen_at) VALUES"
+          " ('ACT', 'local', 'active', 'FRA', 45.01, 4.01, now() - interval '5 seconds'),"
+          " ('MUE', 'local', 'active', 'FRA', 45.11, 4.11, now() - interval '2 hours'),"
+          " ('ARC', 'local', 'archived', 'FRA', 45.21, 4.21, now() - interval '5 seconds')")
+        ecrire_tuiles(q, [
+            tuile('V1', 45.0, 4.0, True, 'R2 SERVE: homogeneous', 2.0, 'ACT',
+                  [{'mp': 'ACT', 'role': 'master'}, {'mp': 'MUE', 'role': 'aux'}]),
+            tuile('V2', 45.1, 4.1, True, 'R2 SERVE: homogeneous', 2.0, 'MUE',
+                  [{'mp': 'MUE', 'role': 'master'}, {'mp': 'ARC', 'role': 'aux'}, {'mp': 'PARTIE', 'role': 'aux'}]),
+            tuile('N1', 45.2, 4.2, False, 'R1 404: already covered', 2.0)])
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and statuts(js) == {'V1': ('vbs', None), 'V2': ('near', 'bases_inactive'), 'N1': ('near', None)},
+                 'grappe muette et archivée : plus couverte ; grappe avec une base active : gardée',
+                 json.dumps(statuts(js)))
+        etats = {b['mp']: (b['state'], b['tiles']) for b in js.get('bases', [])}
+        verifier(etats == {'ACT': ('active', 1), 'MUE': ('silent', 2), 'ARC': ('archived', 1), 'PARTIE': ('unknown', 1)},
+                 'bases du calcul et leur état', json.dumps(etats))
+        pos = {b['mp']: (b['lat'], b['lon']) for b in js.get('bases', [])}
+        verifier(pos.get('ARC') == (45.21, 4.21) and pos.get('PARTIE') == (None, None),
+                 'position de la table ; aucune position inventée pour une base disparue', json.dumps(pos))
+        q("UPDATE bases SET last_seen_at = now() WHERE mountpoint = 'MUE'")
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and statuts(js).get('V2') == ('vbs', None), 'base revenue : station virtuelle rendue',
+                 json.dumps(statuts(js)))
+
         moteur.unlink()
         st, js = requete(h.port, 'GET', R, jeton=admin)
         verifier(st == 200 and js['engine'] == 'missing' and js['historical'] is True and js['stale'] is False,

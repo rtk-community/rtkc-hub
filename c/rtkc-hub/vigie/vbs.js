@@ -75,6 +75,10 @@
       cVbsX: "vbsd sert une base virtuelle", cNearX: "vbsd refuse : le caster sert la base la plus proche (NEAR)", cHorsX: "aucune base autour",
       tuilesN: "Tuiles calculées", sondesN: "Sondes actives", basesN: "Bases sur la carte", calculee: "calculée ", ilya: function (d) { return "il y a " + d; },
       ancienT: "Ancien calcul : pas l’état actuel du service.",
+      basesCalcul: "Bases du calcul :", baseCalcul: "Base du calcul,", aServi: function (n) { return "a servi au calcul de " + n + " tuile" + (n > 1 ? "s" : ""); },
+      etatsBase: { active: "active", silent: "muette", quarantine: "en quarantaine", archived: "archivée", unknown: "inconnue (plus dans la table des bases)" },
+      sansPos: function (n) { return n + " base" + (n > 1 ? "s" : "") + " du calcul sans position connue : pas dessinée" + (n > 1 ? "s" : "") + "."; },
+      pourquoi: { bases_inactive: "Plus couverte par le VBS : aucune base de son calcul n’est active (muettes, en quarantaine ou archivées)." },
       bAbsent: function (q) { return "vbsd est absent de ce conteneur : cette carte est un ancien calcul (" + q + "), elle ne décrit pas le service actuel."; },
       bEteint: function (q) { return "Le VBS est éteint : cette carte est un ancien calcul (" + q + "), elle ne décrit pas le service actuel."; },
       bMuet: "vbsd n’est pas vu en marche (aucun flux de base tiré, aucun rapport du moteur) : la carte dit ce que vbsd déciderait, pas ce qu’il sert en ce moment.",
@@ -155,6 +159,10 @@
       cVbsX: "vbsd serves a virtual base", cNearX: "vbsd refuses: the caster serves the nearest base (NEAR)", cHorsX: "no base around",
       tuilesN: "Tiles computed", sondesN: "Active probes", basesN: "Bases on the map", calculee: "computed ", ilya: function (d) { return d + " ago"; },
       ancienT: "Old computation: not the current state of the service.",
+      basesCalcul: "Bases of the computation:", baseCalcul: "Base of the computation,", aServi: function (n) { return "used for " + n + " tile" + (n > 1 ? "s" : ""); },
+      etatsBase: { active: "active", silent: "silent", quarantine: "in quarantine", archived: "archived", unknown: "unknown (no longer in the bases table)" },
+      sansPos: function (n) { return n + " base" + (n > 1 ? "s" : "") + " of the computation with no known position: not drawn."; },
+      pourquoi: { bases_inactive: "No longer covered by the VBS: none of the bases of its computation is active (silent, in quarantine or archived)." },
       bAbsent: function (q) { return "vbsd is missing from this container: this map is an old computation (" + q + "), it does not describe the current service."; },
       bEteint: function (q) { return "The VBS is off: this map is an old computation (" + q + "), it does not describe the current service."; },
       bMuet: "vbsd is not seen running (no base feed pulled, no engine report): the map tells what vbsd would decide, not what it serves right now.",
@@ -219,6 +227,9 @@
   var STATUT = { vbs: "vbs", near: "near", out: "hors" };
   function statut(x) { return x.st || classe(x); }
   var COUL = { vbs: "var(--ok)", near: "var(--warn)", hors: "var(--line)" };
+  // Bases du calcul, selon leur état actuel (lecture du hub).
+  var STYLE_BASE = { active: { fond: "var(--ok)", bord: "var(--ink)" }, silent: { fond: "var(--warn)", bord: "var(--ink)", tirets: true },
+    quarantine: { fond: "var(--err)", bord: "var(--ink)", tirets: true }, archived: { fond: "var(--line)", bord: "var(--ink2)" }, unknown: { fond: "var(--line)", bord: "var(--ink2)", tirets: true } };
   function km(x, lg) { var v = num(x); return v === null ? "—" : VR.nombre(v, lg, v < 10 ? 1 : 0) + " km"; }
   // Fond du monde (contours simplifiés servis par le hub), lu une fois par visite, hors des données de
   // la page (la coquille compare les données d'une relecture à l'autre).
@@ -252,8 +263,9 @@
   }
   // Tuiles, bases et sondes : chaînes SVG (pas de createElementNS), une infobulle <title> par élément.
   // data-pos="lat lon libellé" : un clic remplit la position de l'outil « Décision ».
-  function carte(lg, t, tuiles, bases, sondes, carre, ancien) {
-    var la0 = 90, la1 = -90, lo0 = 180, lo1 = -180, somme = 0;
+  function carte(lg, t, tuiles, bases, sondes, carre, ancien, calcul) {
+    var la0 = 90, la1 = -90, lo0 = 180, lo1 = -180, somme = 0, etatBase = {};
+    (calcul || []).forEach(function (b) { etatBase[b.mp] = b.state; });
     tuiles.forEach(function (x) { la0 = Math.min(la0, x.lat); la1 = Math.max(la1, x.lat); lo0 = Math.min(lo0, x.lon); lo1 = Math.max(lo1, x.lon); somme += x.lat; });
     // Cadrage de départ (« Tout voir ») : l'emprise des tuiles calculées, petite marge (4 %, et au moins le
     // rayon d'une tuile, pour la voir entière), 0,5° au moins de côté.
@@ -303,6 +315,8 @@
       var c = statut(x), ti = [(x.tile || "?") + " · " + (x.served ? t.servie : t.refusee) + " (" + (x.rule || "?") + (t.regles[x.rule] ? ", " + t.regles[x.rule] : "") + ")", x.reason || "",
         t.baseProche + " " + (sansBase(x) ? "—" : km(x.nearest_km, lg)) + (x.served && x.master ? " · " + t.maitre + " " + x.master + ", " + (num(x.naux) === null ? "—" : x.naux) + " " + t.aux + ", " + t.ligneMax + " " + km(x.longest_km, lg) : ""),
         t.centre + " " + VR.nombre(x.lat, lg, 4) + " · " + VR.nombre(x.lon, lg, 4)].filter(Boolean).join("\n");
+      if (x.why && t.pourquoi[x.why]) { ti = t.pourquoi[x.why] + "\n" + ti; }
+      if (x.used && x.used.length) { ti += "\n" + t.basesCalcul + " " + x.used.map(function (m) { var e = etatBase[m]; return m + (e && e !== "active" ? " (" + t.etatsBase[e] + ")" : ""); }).join(", "); }
       if (ancien) { ti = t.ancienT + "\n" + ti; }
       o.push(forme(P.X(x.lon), P.Y(x.lat)) + ' data-classe="' + c + '"' + (ancien ? ' data-ancien="1"' : "") + ' data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laTuile + (x.tile || "")) + '" fill-opacity="' + (ancien ? ".3" : ".72") + '" stroke-width=".6" vector-effect="non-scaling-stroke" style="fill:' + COUL[c] +
         ";stroke:" + (c === "hors" ? "var(--ink2)" : "var(--p)") + '"><title>' + VR.esc(ti) + "</title></" + fin + ">");
@@ -316,7 +330,19 @@
         '<rect x="' + dx + '" y="-8.5" width="' + f1(texte.length * 6.6 + 8) + '" height="16" rx="4" fill-opacity=".9" stroke-width="1" style="fill:var(--p);stroke:var(--line)"/>' +
         '<text x="' + (dx + 4) + '" y="3.8" font-size="11" style="fill:var(--ink);' + VR.MONO + '">' + VR.esc(texte) + "</text></g>");
     };
-    bases.filter(dans).forEach(function (x) {
+    // Bases qui ont servi au calcul (lecture du hub), avec leur état actuel ; une base muette, en
+    // quarantaine ou archivée se voit (tiretée, rouge ou grise et barrée), une base sans position ne
+    // se dessine pas (elle est comptée dans la légende).
+    (calcul || []).filter(function (x) { return num(x.lat) !== null && num(x.lon) !== null && dans({ lat: num(x.lat), lon: num(x.lon) }); }).forEach(function (x) {
+      var X = P.X(num(x.lon)), Y = P.Y(num(x.lat)), st = STYLE_BASE[x.state] || STYLE_BASE.silent;
+      o.push('<circle class="mk" data-vbs="base-calcul" data-etat="' + VR.esc(x.state) + '" data-pos="' + num(x.lat) + " " + num(x.lon) + " " + VR.esc(t.laBase + x.mp) + '" cx="' + f1(X) + '" cy="' + f1(Y) +
+        '" r="5.5" stroke-width="2"' + (st.tirets ? ' stroke-dasharray="2.5 2"' : "") + ' style="fill:' + st.fond + ";stroke:" + st.bord + '"><title>' +
+        VR.esc(t.cBase + " " + x.mp + " · " + t.aServi(x.tiles) + " · " + t.etatsBase[x.state]) + "</title></circle>" +
+        (x.state === "archived" ? '<path class="mk" data-vbs="base-barre" d="M' + f1(X - 4) + " " + f1(Y - 4) + "L" + f1(X + 4) + " " + f1(Y + 4) + "M" + f1(X + 4) + " " + f1(Y - 4) + "L" + f1(X - 4) + " " + f1(Y + 4) +
+          '" stroke-width="1.6" style="stroke:var(--ink2);pointer-events:none"/>' : ""));
+      nom(X, Y, x.mp, 8);
+    });
+    bases.filter(function (x) { return dans(x) && !etatBase[x.mp]; }).forEach(function (x) {
       var X = P.X(x.lon), Y = P.Y(x.lat);
       o.push('<circle class="mk" data-vbs="base" data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laBase + x.mp) + '" cx="' + f1(X) + '" cy="' + f1(Y) + '" r="4.5" stroke-width="1.8" style="fill:var(--p);stroke:var(--ink)"><title>' +
         VR.esc(t.cBase + " " + x.mp) + "</title></circle>");
@@ -376,7 +402,10 @@
     // Lecture du hub : statut de chaque tuile (par son nom), âge du calcul, état de vbsd.
     var ev = !fx && d.eval && Array.isArray(d.eval.tiles) ? d.eval : null, parTuile = {};
     if (ev) { ev.tiles.forEach(function (e) { if (e && typeof e.tile === "string") { parTuile[e.tile] = e; } }); }
-    tuiles.forEach(function (x) { var e = parTuile[x.tile]; if (e && STATUT[e.status]) { x.st = STATUT[e.status]; x.why = e.why || null; } });
+    tuiles.forEach(function (x) { var e = parTuile[x.tile]; if (e && STATUT[e.status]) { x.st = STATUT[e.status]; x.why = e.why || null; x.used = Array.isArray(e.used) ? e.used : null; } });
+    var calcul = ev && Array.isArray(ev.bases) ? ev.bases.filter(function (b) { return b && typeof b.mp === "string" && t.etatsBase[b.state]; }) : [];
+    var nb = { active: 0, silent: 0, quarantine: 0, archived: 0, unknown: 0 }, sansPos = 0;
+    calcul.forEach(function (b) { nb[b.state]++; if (num(b.lat) === null || num(b.lon) === null) { sansPos++; } });
     var ancien = !!(ev && ev.historical);
     var sondes = (d.sondes || []).filter(function (x) { return x.enabled && num(x.lat) !== null && num(x.lon) !== null; }).map(function (x) { return { lat: num(x.lat), lon: num(x.lon), name: String(x.name || x.id) }; });
     var n = { vbs: 0, near: 0, hors: 0 };
@@ -400,7 +429,11 @@
         '<div data-vbs="legende" style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 12px">' +
         cle(COUL.vbs, "var(--p)", t.cVbs, n.vbs, lg) + cle(COUL.near, "var(--p)", t.cNear, n.near, lg) + cle(COUL.hors, "var(--ink2)", t.cHors, n.hors, lg) +
         cle("var(--p)", "var(--ink)", t.cBase, null, lg, "rond") + cle("var(--E)", "var(--p)", t.cSonde, null, lg, "losange") + "</div>" +
-        carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien) +
+        (calcul.length ? '<div data-vbs="legende-bases" style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 12px">' +
+          ["active", "silent", "quarantine", "archived", "unknown"].filter(function (k) { return k === "active" || nb[k]; }).map(function (k) {
+            return cle(STYLE_BASE[k].fond, STYLE_BASE[k].bord, t.baseCalcul + " " + t.etatsBase[k], nb[k], lg, "rond");
+          }).join("") + (sansPos ? '<span style="font-size:13px;color:var(--mut)">' + t.sansPos(sansPos) + "</span>" : "") + "</div>" : "") +
+        carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien, calcul) +
         '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2);line-height:1.5">' + t.aideCarte + " " + t.cVbs + " : " + t.cVbsX + ". " + t.cNear + " : " + t.cNearX + ". " + t.cHors + " : " + t.cHorsX + ".</p>" +
         '<p style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + t.fond + "</p>";
     }

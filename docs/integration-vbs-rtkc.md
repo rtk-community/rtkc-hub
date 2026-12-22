@@ -91,6 +91,16 @@ Les tuiles de la carte sont la décision de `vbsd --decide` au moment du calcul 
   le hub ne le voit pas en marche, sans pouvoir dire qu'il est arrêté) ou `running`. Éteint ou absent,
   ou calcul périmé, la carte est un **ancien calcul** (`historical`) : bandeau, tuiles pâlies, et
   « Ancien calcul » dans l'infobulle de chaque tuile.
+- **Bases du calcul** (`bases`) : chaque base de rôle `master` ou `aux` dans la grappe d'au moins
+  une tuile (à défaut, son maître), avec sa position (coordonnées de `vbsd` d'abord, sinon celles de
+  la table des bases ; `null` si inconnue, jamais inventée), le nombre de tuiles servies et son état
+  **actuel** : `active`, `silent` (aucune donnée depuis `VBS_LIVE_AFTER_S` secondes, 180 par défaut,
+  le même seuil que celui des bases « en direct » du VBS), `quarantine`, `archived`, ou `unknown`
+  (plus dans la table). Vigie les dessine sur la carte : active en vert, muette tiretée orange, en
+  quarantaine tiretée rouge, archivée grise et barrée ; une base sans position est comptée dans la
+  légende. Une tuile « station virtuelle » dont **aucune** base du calcul n'est active n'est plus
+  couverte par le VBS : statut `near`, raison `bases_inactive` (les bases de chaque tuile sont dans
+  `used`).
 - **Statut de chaque tuile** : `status` (`vbs` station virtuelle, `near` base la plus proche, `out`
   hors couverture), avec `engine_status` (la décision de `vbsd` telle quelle) et `why` (raison d'un
   écart, `null` sinon).

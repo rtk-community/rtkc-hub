@@ -45,7 +45,8 @@ static const json_t *tuile(const json_t *r, const char *id)
 
 static mh_vbsc_ctx ctx(void)
 {
-	return (mh_vbsc_ctx){.enabled = true, .bin_ok = true, .runtime_state = "ready", .stale_after_s = 12 * 3600.0};
+	return (mh_vbsc_ctx){
+		.enabled = true, .bin_ok = true, .runtime_state = "ready", .stale_after_s = 12 * 3600.0, .live_after_s = 180};
 }
 
 /* Trois tuiles telles que vbsd les décide : servie, refusée, sans base. */
@@ -55,7 +56,9 @@ static mh_vbsc_ctx ctx(void)
 	"{\"tile\":\"B\",\"clat\":45.1,\"clon\":4.1,\"served\":false,\"reason\":\"R1 404: already covered\","          \
 	"\"nearest_km\":3.0,\"master\":null,\"cluster\":[]},"                                                         \
 	"{\"tile\":\"C\",\"clat\":46.0,\"clon\":5.0,\"served\":false,\"reason\":\"R1 404: no bases in range\","        \
-	"\"nearest_km\":0,\"master\":null,\"cluster\":[]}]"
+	"\"nearest_km\":0,\"master\":null,\"cluster\":[]}],"                                                 \
+	"\"bases\":[{\"mountpoint\":\"B1\",\"state\":\"active\",\"lat\":45.0,\"lon\":4.05,\"silent_s\":2},"        \
+	"{\"mountpoint\":\"B2\",\"state\":\"active\",\"lat\":45.05,\"lon\":3.95,\"silent_s\":3}]"
 
 static void age_et_moteur(void)
 {
@@ -154,9 +157,87 @@ static void age_et_moteur(void)
 	json_decref(d);
 }
 
+static const json_t *base_de(const json_t *r, const char *mp)
+{
+	size_t i;
+	const json_t *b;
+	json_array_foreach(json_object_get(r, "bases"), i, b)
+	if (!strcmp(s(b, "mp"), mp))
+		return b;
+	return nullptr;
+}
+
+/* Bases du calcul : dessinées avec leur état ; une station virtuelle sans base active n'est plus couverte. */
+static void bases_du_calcul(void)
+{
+	mh_vbsc_ctx x = ctx();
+	json_t *d = doc(
+		"{\"computed_at\":\"t\",\"age_s\":60,\"vbsd_feeds\":1,\"tiles\":["
+		/* V1 : maître actif, auxiliaire muet : reste station virtuelle. */
+		"{\"tile\":\"V1\",\"clat\":45,\"clon\":4,\"served\":true,\"reason\":\"R2\",\"nearest_km\":4,\"master\":\"ACT\","
+		"\"cluster\":[{\"mp\":\"ACT\",\"role\":\"master\"},{\"mp\":\"MUE\",\"role\":\"aux\"},"
+		"{\"mp\":\"LOIN\",\"role\":\"GATED: too far (40 km)\"}]},"
+		/* V2 : maître muet, auxiliaire archivé : plus couverte. */
+		"{\"tile\":\"V2\",\"clat\":45.2,\"clon\":4.2,\"served\":true,\"reason\":\"R2\",\"nearest_km\":4,\"master\":\"MUE\","
+		"\"cluster\":[{\"mp\":\"MUE\",\"role\":\"master\"},{\"mp\":\"ARC\",\"role\":\"aux\"}]},"
+		/* V3 : grappe vide, maître disparu de la table : plus couverte, base « inconnue ». */
+		"{\"tile\":\"V3\",\"clat\":45.4,\"clon\":4.4,\"served\":true,\"reason\":\"R2\",\"nearest_km\":4,\"master\":\"PARTIE\","
+		"\"cluster\":null},"
+		/* V4 : maître en quarantaine, auxiliaire actif par les coordonnées de vbsd. */
+		"{\"tile\":\"V4\",\"clat\":45.6,\"clon\":4.6,\"served\":true,\"reason\":\"R2\",\"nearest_km\":4,\"master\":\"QUA\","
+		"\"cluster\":[{\"mp\":\"QUA\",\"role\":\"master\"},{\"mp\":\"XYZ\",\"role\":\"aux\"}]},"
+		/* N1 : refusée par vbsd, bases muettes : reste « near » (pas de raison ajoutée). */
+		"{\"tile\":\"N1\",\"clat\":45.8,\"clon\":4.8,\"served\":false,\"reason\":\"R1 404\",\"nearest_km\":4,\"master\":null,"
+		"\"cluster\":[{\"mp\":\"MUE\",\"role\":\"candidate\"}]}],"
+		"\"bases\":["
+		"{\"mountpoint\":\"ACT\",\"state\":\"active\",\"lat\":45.01,\"lon\":4.01,\"silent_s\":1.5},"
+		"{\"mountpoint\":\"MUE\",\"state\":\"active\",\"lat\":45.1,\"lon\":4.1,\"silent_s\":181},"
+		"{\"mountpoint\":\"ARC\",\"state\":\"archived\",\"lat\":45.3,\"lon\":4.3,\"silent_s\":5},"
+		"{\"mountpoint\":\"QUA\",\"state\":\"quarantine\",\"lat\":45.5,\"lon\":4.5,\"silent_s\":5},"
+		"{\"mountpoint\":\"XYZ\",\"state\":\"active\",\"lat\":null,\"lon\":null,\"x_m\":4506586.25,\"y_m\":315131.21,"
+		"\"z_m\":4487348.41,\"silent_s\":0},"
+		"{\"mountpoint\":\"JAMAIS\",\"state\":\"active\",\"lat\":44,\"lon\":3,\"silent_s\":null},"
+		"{\"mountpoint\":\"LOIN\",\"state\":\"active\",\"lat\":44.5,\"lon\":3.5,\"silent_s\":1}]}");
+	json_t *r = mh_vbsc_evaluer(d, &x);
+	assert(r);
+	ok(!strcmp(s(tuile(r, "V1"), "status"), "vbs") && json_is_null(json_object_get(tuile(r, "V1"), "why")),
+	   "maître actif, auxiliaire muet : station virtuelle gardée");
+	ok(json_array_size(json_object_get(tuile(r, "V1"), "used")) == 2, "bases du calcul : maître et auxiliaire (pas la base écartée)");
+	ok(!strcmp(s(tuile(r, "V2"), "status"), "near") && !strcmp(s(tuile(r, "V2"), "why"), "bases_inactive") &&
+		   !strcmp(s(tuile(r, "V2"), "engine_status"), "vbs"),
+	   "maître muet, auxiliaire archivé : plus couverte (near, bases_inactive), décision de vbsd gardée à côté");
+	ok(!strcmp(s(tuile(r, "V3"), "status"), "near") && !strcmp(s(tuile(r, "V3"), "why"), "bases_inactive"),
+	   "maître disparu de la table : plus couverte");
+	ok(!strcmp(s(tuile(r, "V4"), "status"), "vbs"), "auxiliaire actif : station virtuelle gardée");
+	ok(!strcmp(s(tuile(r, "N1"), "status"), "near") && json_is_null(json_object_get(tuile(r, "N1"), "why")) &&
+		   !json_object_get(tuile(r, "N1"), "used"),
+	   "tuile refusée : rien d'ajouté (aucune base du calcul)");
+	ok(!strcmp(s(base_de(r, "ACT"), "state"), "active") && !strcmp(s(base_de(r, "MUE"), "state"), "silent") &&
+		   !strcmp(s(base_de(r, "ARC"), "state"), "archived") && !strcmp(s(base_de(r, "QUA"), "state"), "quarantine") &&
+		   !strcmp(s(base_de(r, "PARTIE"), "state"), "unknown"),
+	   "état de chaque base du calcul (active, muette, archivée, quarantaine, inconnue)");
+	ok(json_integer_value(json_object_get(base_de(r, "MUE"), "tiles")) == 2 &&
+		   json_integer_value(json_object_get(base_de(r, "PARTIE"), "tiles")) == 1,
+	   "nombre de tuiles servies par base");
+	ok(!base_de(r, "JAMAIS") && !base_de(r, "LOIN"), "bases qui n'ont servi à aucune tuile : pas dans la liste");
+	ok(json_is_null(json_object_get(base_de(r, "PARTIE"), "lat")), "base inconnue : pas de position inventée");
+	double la = json_real_value(json_object_get(base_de(r, "XYZ"), "lat")), lo = json_real_value(json_object_get(base_de(r, "XYZ"), "lon"));
+	ok(fabs(la - 45.0) < 0.01 && fabs(lo - 4.0) < 0.01, "position tirée des coordonnées de vbsd (ECEF)");
+	ok(json_real_value(json_object_get(base_de(r, "ARC"), "lat")) == 45.3, "base archivée : position de la table");
+	json_decref(r);
+	/* Muette : seuil VBS_LIVE_AFTER_S compris. */
+	x.live_after_s = 181;
+	r = mh_vbsc_evaluer(d, &x);
+	ok(r && !strcmp(s(base_de(r, "MUE"), "state"), "active") && !strcmp(s(tuile(r, "V2"), "status"), "vbs"),
+	   "dernière donnée à 181 s, seuil 181 s : active, tuile servie");
+	json_decref(r);
+	json_decref(d);
+}
+
 int main(void)
 {
 	age_et_moteur();
+	bases_du_calcul();
 	printf("%s : %d échec(s)\n", echecs ? "ÉCHEC" : "ok", echecs);
 	return echecs ? 1 : 0;
 }

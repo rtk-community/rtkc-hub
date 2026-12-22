@@ -12,7 +12,12 @@
  *     manqués veulent dire que le calcul ne se refait plus) ;
  *   - l'état de vbsd vu par le hub : éteint (interrupteur), programme absent, pas vu en marche
  *     (aucun flux tiré, aucun rapport frais du moteur) ou en marche ; éteint ou absent, le calcul
- *     est montré comme un ancien calcul (« historical »), pas comme le service actuel.
+ *     est montré comme un ancien calcul (« historical »), pas comme le service actuel ;
+ *   - les bases qui ont servi au calcul (rôle « master » ou « aux » dans la grappe d'au moins une
+ *     tuile) et leur état actuel : active, muette (aucune donnée depuis VBS_LIVE_AFTER_S), en
+ *     quarantaine, archivée, ou inconnue (plus dans la table des bases). Une tuile « station
+ *     virtuelle » dont aucune base du calcul n'est active n'est plus couverte par le VBS : le caster
+ *     servirait la base la plus proche (« near », raison « bases_inactive »).
  *
  * Statut de chaque tuile : « vbs » (station virtuelle), « near » (le caster sert la base la plus
  * proche) ou « out » (hors couverture). « engine_status » garde la décision de vbsd telle quelle.
@@ -32,14 +37,20 @@ typedef struct {
 	bool bin_ok;		   /* programme vbsd présent (mh_vbs_bin_ok) */
 	const char *runtime_state; /* « state » de mh_vbs_runtime, nullptr si inconnu */
 	double stale_after_s;	   /* âge au-delà duquel le calcul est périmé */
+	double live_after_s;	   /* VBS_LIVE_AFTER_S : base muette au-delà */
 } mh_vbsc_ctx;
 
 /*
  * `doc` : objet lu en base, {"computed_at": texte|null, "age_s": réel|null, "vbsd_feeds": entier,
- * "tiles": [{tile, clat, clon, served, reason, nearest_km, master, cluster}]}.
+ * "tiles": [{tile, clat, clon, served, reason, nearest_km, master, cluster}],
+ * "bases": [{mountpoint, state, lat, lon, x_m, y_m, z_m, silent_s}]} (silent_s : secondes depuis
+ * la dernière donnée, null si jamais vue ; x_m… : coordonnées de vbsd, prioritaires sur lat, lon).
  * Rend un nouvel objet (nullptr : mémoire) :
  *   {"computed_at", "age_s", "stale_after_s", "stale", "engine", "historical",
- *    "tiles": [{tile, status, engine_status, why}], "counts": {vbs, near, out}}
+ *    "bases": [{mp, lat, lon, state, tiles}],
+ *    "tiles": [{tile, status, engine_status, why, used}], "counts": {vbs, near, out}}
+ * « used » : bases du calcul de la tuile (absent si aucune) ; « tiles » d'une base : nombre de
+ * tuiles qu'elle a servies.
  * « engine » : "disabled", "missing", "not_observed" ou "running".
  */
 NODISCARD json_t *mh_vbsc_evaluer(const json_t *doc, const mh_vbsc_ctx *x);

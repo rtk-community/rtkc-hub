@@ -68,4 +68,31 @@ assert.match(T(h), /Station virtuelle 0/);
 h = draw(ev({ tiles: [{ tile: "A", status: "???" }] }));
 assert.equal(classes(h), "vbs,near,hors");
 
+// 4. Bases du calcul : dessinées avec leur état ; une tuile qui n'a plus de base active le dit.
+h = draw(ev({
+  tiles: [{ tile: "A", status: "near", engine_status: "vbs", why: "bases_inactive", used: ["MUE", "ARC"] }, { tile: "B", status: "near" }, { tile: "C", status: "out" }],
+  bases: [{ mp: "MUE", lat: 45.02, lon: 4.02, state: "silent", tiles: 1 }, { mp: "ARC", lat: 45.05, lon: 4.05, state: "archived", tiles: 1 },
+    { mp: "ACT", lat: 45.08, lon: 4.08, state: "active", tiles: 3 }, { mp: "PARTIE", lat: null, lon: null, state: "unknown", tiles: 2 }] }));
+const etats = [...h.matchAll(/data-vbs="base-calcul" data-etat="(\w+)"/g)].map((m) => m[1]).join(",");
+assert.equal(etats, "silent,archived,active", "bases du calcul dessinées, sauf celle sans position");
+assert.match(h, /stroke-dasharray="2.5 2"/, "base muette tiretée");
+assert.equal((h.match(/data-vbs="base-barre"/g) || []).length, 1, "base archivée barrée");
+assert.match(h, /<title>Base MUE · a servi au calcul de 1 tuile · muette<\/title>/);
+assert.match(h, /<title>Base ACT · a servi au calcul de 3 tuiles · active<\/title>/);
+const leg = T((/data-vbs="legende-bases"[^]*?<\/div>/.exec(h) || [""])[0]);
+assert.match(leg, /Base du calcul, active 1/);
+assert.match(leg, /Base du calcul, muette 1/);
+assert.match(leg, /Base du calcul, archivée 1/);
+assert.match(leg, /Base du calcul, inconnue \(plus dans la table des bases\) 1/);
+assert.match(leg, /1 base du calcul sans position connue : pas dessinée\./);
+assert.doesNotMatch(leg, /quarantaine/, "état absent : pas dans la légende");
+assert.match(h, /Plus couverte par le VBS : aucune base de son calcul n’est active/);
+assert.match(h, /Bases du calcul : MUE \(muette\), ARC \(archivée\)/);
+// Une base du calcul qui est aussi sur la carte des rovers n'est dessinée qu'une fois.
+h = page.contenu("fr", { vbs, reg: null, me: { role: "admin" }, cov, sondes: [], bases: [{ mp: "ACT", lat: 45.08, lon: 4.08 }, { mp: "AUTRE", lat: 45.09, lon: 4.09 }],
+  eval: ev({ bases: [{ mp: "ACT", lat: 45.08, lon: 4.08, state: "active", tiles: 3 }] }) });
+assert.equal((h.match(/data-vbs="base-calcul"/g) || []).length, 1);
+assert.equal((h.match(/data-vbs="base"/g) || []).length, 1, "l'autre base reste un repère simple");
+assert.match(T(draw(ev({ bases: [{ mp: "MUE", lat: 45.02, lon: 4.02, state: "silent", tiles: 1 }] }), "en")), /Base of the computation, silent 1/);
+
 console.log("test_vbs_couverture.cjs : ok");

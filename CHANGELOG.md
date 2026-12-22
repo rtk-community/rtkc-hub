@@ -78,6 +78,9 @@ seront prouvés.
   `VBS_COVERAGE_STALE_H` heures (12 par défaut), un bandeau dit « calcul périmé ». Quand `vbsd` est
   absent ou le VBS éteint, la carte le dit et montre ses tuiles comme un ancien calcul, pas comme le
   service actuel (`GET /api/v1/vbs/coverage/assessment`, propre au hub C).
+- Hub C23, carte de couverture VBS : les bases qui ont servi au calcul sont dessinées avec leur état
+  actuel (active, muette, en quarantaine, archivée) ; une tuile « station virtuelle » dont aucune
+  base du calcul n'est encore active n'est plus montrée couverte.
 
 ### Limites connues
 

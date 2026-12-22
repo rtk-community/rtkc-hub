@@ -441,7 +441,11 @@ out:
 	"  'age_s', (SELECT extract(epoch FROM now() - max(computed_at))::float8 FROM vbs_coverage),\n" \
 	"  'vbsd_feeds', (SELECT count(*) FROM sessions WHERE ended_at IS NULL AND kind = 'vbsd'),\n" \
 	"  'tiles', COALESCE((SELECT json_agg(t ORDER BY t.tile) FROM (\n" \
-	"      SELECT tile, clat, clon, served, reason, nearest_km, master, cluster FROM vbs_coverage) t), '[]'::json))"
+	"      SELECT tile, clat, clon, served, reason, nearest_km, master, cluster FROM vbs_coverage) t), '[]'::json),\n" \
+	"  'bases', COALESCE((SELECT json_agg(b ORDER BY b.mountpoint) FROM (\n" \
+	"      SELECT b.mountpoint, b.state, b.lat, b.lon, c.x_m, c.y_m, c.z_m,\n" \
+	"             extract(epoch FROM now() - b.last_seen_at)::float8 AS silent_s\n" \
+	"        FROM bases b LEFT JOIN vbs_coordinates c ON c.mountpoint = b.mountpoint) b), '[]'::json))"
 
 /* GET /api/v1/vbs/coverage/assessment : âge du calcul, état de vbsd et statut de chaque tuile. */
 void mh_h_c_seul_vbs_couverture_lecture(mh_ctx *c)
@@ -462,7 +466,8 @@ void mh_h_c_seul_vbs_couverture_lecture(mh_ctx *c)
 			mh_vbsc_ctx x = {.enabled = actif,
 					 .bin_ok = bin_ok,
 					 .runtime_state = json_string_value(json_object_get(rt, "state")),
-					 .stale_after_s = cfg->vbs_coverage_stale_h * 3600.0};
+					 .stale_after_s = cfg->vbs_coverage_stale_h * 3600.0,
+					 .live_after_s = (double)cfg->vbs_live_after_s};
 			json_t *r = mh_vbsc_evaluer(doc, &x);
 			json_decref(rt);
 			json_decref(doc);
