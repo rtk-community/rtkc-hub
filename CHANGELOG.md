@@ -163,6 +163,12 @@ seront prouvés.
   à la réponse même que la page a reçue du hub, et non à une relecture faite après coup. Le
   nombre de rovers fictifs du mode démonstration suit l'heure : la relecture pouvait différer
   d'un rover et l'essai échouait environ une fois sur deux. L'égalité reste exigée au rover près.
+- Sauvegarde chiffrée du hub : l'archive contient aussi `data/caster-conf/` (ports du caster
+  choisis dans Vigie) ; avant, un hub restauré repartait sur le port 2101 et une Station réglée
+  sur 443 ne trouvait plus le caster. Un essai sauvegarde, efface et restaure le hub, puis vérifie
+  qu'une Station simulée revient avec ses seuls anciens identifiants (jeton, autorité épinglée,
+  clé de publication, port du caster) et qu'aucun secret n'est écrit en clair. La documentation
+  dit ce que contient l'archive et qu'elle se garde comme un secret.
 
 ### Limites connues
 
