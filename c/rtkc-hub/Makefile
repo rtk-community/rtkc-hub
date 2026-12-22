@@ -75,6 +75,15 @@ version-check:
 reference-rust-check:
 	$(PYTHON) -I tools/reference_rust.py verifier
 	$(PYTHON) -I tools/essai_reference_rust.py
+# Les étapes de la tâche « Hub C contre hub Rust » (normes, check EXIGER_RUST=1, verif-csp) ne
+# lancent aucun programme Rust, aucun oracle, aucun cargo : les comparaisons au Rust y lisent les
+# références figées (docs/hub-c/sortie-du-rust.md, étape 1 bis). Contre-épreuve : 8 façons de rappeler
+# le Rust, chacune relevée.
+.PHONY: sans-rust-check
+check: sans-rust-check
+sans-rust-check:
+	$(PYTHON) -I tools/sans_rust_check.py
+	$(PYTHON) -I tools/essai_sans_rust_check.py
 sauter_rust = echo "$(1) : SAUTÉ, hub Rust absent ($(RUST_HUB_DIR)) : pas de comparaison au Rust (dernier état comparé : $(INSTANTANE))"; \
 	if [ -n "$(EXIGER_RUST)" ]; then echo "$(1) : EXIGER_RUST=1 : le hub Rust est exigé, échec"; exit 1; fi
 exiger_rust = if [ -z "$(HUB_RUST_PRESENT)" ]; then \
@@ -1143,6 +1152,30 @@ oracle-transform:
 
 compare-transform: $(B)/mh-transform-cli
 	$(PYTHON) -I tools/compare_transform.py --oracle $(TR_ORACLE) --c $(B)/mh-transform-cli --n $(TR_CAS)
+# Oracle du relais figé (docs/hub-c/sortie-du-rust.md) : compare-transform-figer (Rust présent) fait
+# passer compare-transform par tools/oracle_fige.py, qui enregistre chaque échange avec
+# hub-transform-oracle dans $(REF_RUST)/oracle-transform ; compare-transform-fige (make check) rejoue
+# les mêmes cas (TR_CAS, même graine) contre ces enregistrements, sans le Rust : une ligne qui n'est
+# pas celle de l'enregistrement fait échouer la comparaison. compare_transform.py lance l'oracle
+# avec un environnement vide : un petit lanceur (build/) lui donne le dossier des enregistrements.
+TR_FIGE = $(abspath $(REF_RUST))/oracle-transform
+DIESE := \#
+lanceur_fige = printf '%s\nexec env ORACLE_FIGE=%s ORACLE_FIGE_NOM=$(2) %s %s -I %s "$$@"\n' '$(DIESE)!/bin/sh' '$(1)' \
+	'$(if $(3),ORACLE_FIGE_VRAI=$(3))' "$$(command -v $(PYTHON))" '$(CURDIR)/tools/oracle_fige.py' > $(4) && chmod +x $(4)
+.PHONY: compare-transform-fige compare-transform-figer
+check: compare-transform-fige
+compare-transform-fige: $(B)/mh-transform-cli
+	@$(call lanceur_fige,$(TR_FIGE)/compare-transform,hub-transform-oracle,,$(B)/oracle-transform-fige)
+	$(PYTHON) -I tools/compare_transform.py --oracle $(B)/oracle-transform-fige --c $(B)/mh-transform-cli --n $(TR_CAS)
+compare-transform-figer: $(B)/mh-transform-cli
+	@$(call exiger_rust,$@)
+	$(MAKE) oracle-transform
+	rm -rf $(TR_FIGE)
+	@$(call lanceur_fige,$(TR_FIGE)/compare-transform,hub-transform-oracle,$(abspath $(TR_ORACLE)) ORACLE_FIGE_EMPREINTES=1,$(B)/oracle-transform-figer)
+	$(PYTHON) -I tools/compare_transform.py --oracle $(B)/oracle-transform-figer --c $(B)/mh-transform-cli --n $(TR_CAS)
+	$(PYTHON) -I tools/reference_rust.py lisez-moi $(TR_FIGE) \
+	  --commande "make -C c/rtkc-hub compare-transform-figer" --commit "$$(git rev-parse HEAD)" \
+	  --note "Échanges de compare-transform (TR_CAS=$(TR_CAS), graine 2026 de tools/compare_transform.py) avec hub-transform-oracle (oracle-transform/), lignes reçues gardées par leur empreinte SHA-256 (ORACLE_FIGE_EMPREINTES), réponses entières ; rejoués par tools/oracle_fige.py (make compare-transform-fige)."
 
 # Relais en service contre gnss-transform (RUST_TRANSFORM=binaire Rust), banc préparé (banc.py preparer).
 RUST_TRANSFORM ?= $(or $(CARGO_TARGET_DIR),../../target)/debug/gnss-transform
@@ -1160,6 +1193,24 @@ oracle-gnss:
 
 compare-gnss: $(B)/mh-gnss
 	$(PYTHON) -I tools/compare_gnss.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss
+# Oracle GNSS figé pour compare-gnss (même mécanisme que compare-transform-fige) : RINEX, gzip,
+# Hatanaka, GGA, PPK, moteur, fichiers produits ; ce que l'oracle écrit dans le dossier de sortie est
+# enregistré avec sa réponse et réécrit au rejeu, puis comparé au C par compare_gnss.py.
+GNSS_FIGE = $(abspath $(REF_RUST))/oracle-gnss-compare
+.PHONY: compare-gnss-fige compare-gnss-figer
+check: compare-gnss-fige
+compare-gnss-fige: $(B)/mh-gnss
+	@$(call lanceur_fige,$(GNSS_FIGE)/compare-gnss,hub-gnss-oracle,,$(B)/oracle-gnss-fige)
+	$(PYTHON) -I tools/compare_gnss.py --oracle $(B)/oracle-gnss-fige --c $(B)/mh-gnss
+compare-gnss-figer: $(B)/mh-gnss
+	@$(call exiger_rust,$@)
+	$(MAKE) oracle-gnss
+	rm -rf $(GNSS_FIGE)
+	@$(call lanceur_fige,$(GNSS_FIGE)/compare-gnss,hub-gnss-oracle,$(abspath $(ORACLE_GNSS)) ORACLE_FIGE_EMPREINTES=1,$(B)/oracle-gnss-figer)
+	$(PYTHON) -I tools/compare_gnss.py --oracle $(B)/oracle-gnss-figer --c $(B)/mh-gnss
+	$(PYTHON) -I tools/reference_rust.py lisez-moi $(GNSS_FIGE) \
+	  --commande "make -C c/rtkc-hub compare-gnss-figer" --commit "$$(git rev-parse HEAD)" \
+	  --note "Échanges de compare-gnss (graine 20261120, 20000 GGA, 20000 tirages du moteur de tools/compare_gnss.py) avec hub-gnss-oracle (oracle-gnss/) et ce qu'il écrit, lignes reçues gardées par leur empreinte SHA-256 (ORACLE_FIGE_EMPREINTES), réponses entières ; rejoués par tools/oracle_fige.py (make compare-gnss-fige)."
 
 # Contrôle du banc lui-même, sans hub ni base : la comparaison de la table traffic (cumul des
 # minutes du scénario) ne voit pas d'écart dans un simple changement de minute, et en voit

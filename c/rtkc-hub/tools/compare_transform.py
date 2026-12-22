@@ -192,7 +192,7 @@ def regles():
 
 class Prog:
     def __init__(self, argv):
-        self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8',
                                   env={'ASAN_OPTIONS': 'detect_leaks=1', 'LANG': 'C.UTF-8'})
 
     def ask(self, line):
@@ -223,11 +223,11 @@ def grilles(d):
             lat = 52.0 - 0.2 * i
             lon = -6.0 + 0.2 * j
             lignes.append(f'{lat:.1f} {lon:.1f} {45 + 0.3 * (lat - 46) + 0.1 * (lon - 2):.4f}')
-    (d / 'france.txt').write_text('# grille synthétique (aucune valeur réelle)\n' + '\n'.join(lignes) + '\n')
+    (d / 'france.txt').write_text('# grille synthétique (aucune valeur réelle)\n' + '\n'.join(lignes) + '\n', encoding='utf-8')
     out['france'] = d / 'france.txt'
-    (d / 'petite.txt').write_text('47.0 4.0 48.0\n47.0 4.2 48.1\n46.8 4.0 48.2\n46.8 4.2 48.3\n')
+    (d / 'petite.txt').write_text('47.0 4.0 48.0\n47.0 4.2 48.1\n46.8 4.0 48.2\n46.8 4.2 48.3\n', encoding='utf-8')
     out['petite'] = d / 'petite.txt'
-    (d / 'illisible.txt').write_text('47.0 4.0\n')
+    (d / 'illisible.txt').write_text('47.0 4.0\n', encoding='utf-8')
     out['illisible'] = d / 'illisible.txt'
     out['absente'] = d / 'absente.txt'
     return out

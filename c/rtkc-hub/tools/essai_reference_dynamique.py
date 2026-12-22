@@ -129,9 +129,9 @@ def banc_falsifier(d):
     f.write_bytes(gzip.compress(json.dumps(v, ensure_ascii=False, indent=0).encode('utf-8'), mtime=0))
 
 
-def hub_mutant(w):
-    """Copie du dépôt (liens vers tout sauf c/rtkc-hub, copié sans build/) avec les MUTATIONS
-    ci-dessus ; construit build/mh-backoffice-san et mh-poller-san."""
+def hub_mutant(w, mutations=MUTATIONS):
+    """Copie du dépôt (liens vers tout sauf c/rtkc-hub, copié sans build/) avec les `mutations`
+    (défaut : les MUTATIONS ci-dessus) ; construit build/mh-backoffice-san et mh-poller-san."""
     r = w / 'depot'
     (r / 'c').mkdir(parents=True)
     for x in RACINE.iterdir():
@@ -142,7 +142,7 @@ def hub_mutant(w):
             (r / 'c' / x.name).symlink_to(x)
     m = r / 'c' / 'rtkc-hub'
     shutil.copytree(HUB, m, ignore=shutil.ignore_patterns('build', 'build-*', '__pycache__'), symlinks=True)
-    for nom, avant, apres in MUTATIONS:
+    for nom, avant, apres in mutations:
         src = m / 'src' / nom
         t = src.read_text()
         if t.count(avant) != 1:
@@ -177,7 +177,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix='essai-ref-dyn-', dir='/var/tmp') as t:
         w = Path(t)
         if a.banc_seul:
-            cas_banc(w, c, hub_mutant(w), sortie, cas)
+            # Le banc ne lit que la première (message des 429, cas 10) : les autres visent les
+            # preuves en service (cas 4 à 6) et ne doivent pas l'empêcher de tourner.
+            cas_banc(w, c, hub_mutant(w, MUTATIONS[:1]), sortie, cas)
             print(f'essai-reference-dynamique (banc) : 5 cas, {len(echecs)} échec(s) (journaux : {sortie})')
             return 1 if echecs else 0
         code, out = pilote(REF, c, sortie / '1-temoin.txt')

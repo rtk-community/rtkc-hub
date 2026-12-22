@@ -7,6 +7,10 @@ le Makefile (ORACLE_GNSS=tools/oracle_fige.py), jamais lancé à la main :
 
     ORACLE_FIGE=DOSSIER ORACLE_FIGE_VRAI=…/hub-gnss-oracle   enregistre (le Rust présent)
     ORACLE_FIGE=DOSSIER                                       rejoue (sans le Rust)
+    ORACLE_FIGE_NOM=hub-transform-oracle                      nom de l'oracle (défaut hub-gnss-oracle)
+    ORACLE_FIGE_EMPREINTES=1 (avec ORACLE_FIGE_VRAI)          lignes reçues gardées par leur empreinte
+                                                              SHA-256 (gros échanges : réponses
+                                                              entières, entrées reconnues pareil)
 
 Un appel = une session : arguments, puis lignes reçues sur l'entrée standard, chacune suivie de ce
 que l'oracle a écrit avant la ligne suivante, puis la fin (sortie restante, erreurs, code). Les
@@ -85,7 +89,14 @@ class Chemins:
                     mots.append(mot)
                     continue
                 n = self._texte(d, cites, empreinte)
-                mots.append(mot if n == d else 'hx:' + n)
+                if n == d:
+                    mots.append(mot)
+                elif ' ' in n or '%' in n:
+                    # Texte décodé avec des espaces (« chemin : message ») : « hxe: », espaces et %
+                    # échappés, pour rester un seul mot au rejeu.
+                    mots.append('hxe:' + n.replace('%', '%25').replace(' ', '%20'))
+                else:
+                    mots.append('hx:' + n)
             else:
                 mots.append(self._texte(mot, cites, empreinte))
         return ' '.join(mots), cites
@@ -97,7 +108,10 @@ class Chemins:
             return self.racines[k] if k < len(self.racines) else m.group(0)
         mots = []
         for mot in t.split(' '):
-            if mot.startswith('hx:'):
+            if mot.startswith('hxe:'):
+                x = re.sub(r'<tmp(\d+)>', rac, mot[4:]).replace('%20', ' ').replace('%25', '%')
+                mots.append(x.encode().hex())
+            elif mot.startswith('hx:'):
                 mots.append(re.sub(r'<tmp(\d+)>', rac, mot[3:]).encode().hex())
             else:
                 mots.append(re.sub(r'<tmp(\d+)>', rac, mot))
@@ -168,6 +182,10 @@ def appliquer(eff, ch):
             os.chmod(p, mode)
 
 
+def empreinte(n):
+    return 'sha256:' + hashlib.sha256(n.encode('utf-8', 'surrogateescape')).hexdigest()
+
+
 def cle(argv0, args):
     return hashlib.sha256(json.dumps([argv0, args]).encode()).hexdigest()[:20]
 
@@ -225,6 +243,12 @@ def enregistrer(dossier, vrai, argv0, args):
     sys.stderr.buffer.write(erreurs[0])
     s = {'argv0': argv0, 'args': nargs, 'segments': segments, 'fin': fin,
          'erreurs': base64.b64encode(erreurs[0]).decode(), 'code': code}
+    if os.environ.get('ORACLE_FIGE_EMPREINTES'):
+        # Ligne reçue remplacée par son empreinte (la réponse reste entière) : même reconnaissance
+        # au rejeu, sans garder les entrées, qu'on régénère à l'identique.
+        s['entrees'] = 'sha256'
+        for seg in segments[1:]:
+            seg[0] = empreinte(seg[0])
     k = cle(argv0, nargs)
     os.makedirs(dossier, exist_ok=True)
     corps = gzip.compress(json.dumps(s, ensure_ascii=False, sort_keys=True).encode(), mtime=0)
@@ -271,7 +295,8 @@ def rejouer(dossier, argv0, args):
     for ligne in iter(sys.stdin.buffer.readline, b''):
         rang += 1
         n, _ = normaliser_ligne(ch, b2s(ligne), True)
-        candidats = [c for c in candidats if rang < len(c['segments']) and c['segments'][rang][0] == n]
+        candidats = [c for c in candidats if rang < len(c['segments'])
+                     and c['segments'][rang][0] == (empreinte(n) if c.get('entrees') == 'sha256' else n)]
         if not candidats:
             return absent(f'ligne {rang} jamais enregistrée : {n[:200]}')
         seg = candidats[0]['segments'][rang]
@@ -304,7 +329,8 @@ def main():
         return 2
     argv0 = os.path.basename(sys.argv[0])
     if argv0 == 'oracle_fige.py':
-        argv0 = 'hub-gnss-oracle'
+        # ORACLE_FIGE_NOM : nom de l'oracle enregistré (défaut, celui des premiers gels).
+        argv0 = os.environ.get('ORACLE_FIGE_NOM') or 'hub-gnss-oracle'
     vrai = os.environ.get('ORACLE_FIGE_VRAI')
     if vrai:
         return enregistrer(dossier, vrai, argv0, sys.argv[1:])

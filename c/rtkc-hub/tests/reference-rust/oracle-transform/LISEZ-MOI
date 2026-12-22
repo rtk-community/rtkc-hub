@@ -1,0 +1,15 @@
+# Référence figée du hub Rust : oracle-transform
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `make -C c/rtkc-hub compare-transform-figer`
+- Commit du Rust : `63799c7ed3095fda44beebb0f6f4ea1b3fa70dbd`
+- Date : 2026-12-22
+
+Échanges de compare-transform (TR_CAS=40000, graine 2026 de tools/compare_transform.py) avec hub-transform-oracle (oracle-transform/), lignes reçues gardées par leur empreinte SHA-256 (ORACLE_FIGE_EMPREINTES), réponses entières ; rejoués par tools/oracle_fige.py (make compare-transform-fige).
+
+## Sommes SHA-256
+
+c241f4f8d2982871ce0594944aa6d498369c79f9396b692ade47164454454276  compare-transform/0712e44aa9ced35dcb48-c241f4f8d298.json.gz

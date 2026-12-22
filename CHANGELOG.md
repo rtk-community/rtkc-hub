@@ -136,6 +136,16 @@ seront prouvés.
   compte de l'utilisateur est lu en même temps que les données de la page ; un petit réseau
   n'attend plus la liste entière des bases pour savoir qu'il est petit. Mêmes données affichées.
   Mesure avant et après : `docs/hub-c/vigie-vitesse-criteres.md`.
+- Hub C, sortie du Rust : inventaire de ce qui dépend encore du hub Rust, avec les temps mesurés
+  sur la CI (`docs/hub-c/sortie-du-rust.md`), et une garde dans `make check`
+  (`make sans-rust-check`) qui prouve que les étapes de la tâche « Hub C contre hub Rust »
+  (normes, essais, politique de sécurité de contenu) ne lancent plus aucun programme Rust : leurs
+  comparaisons lisent les résultats figés du Rust. Deux comparaisons au bit près qui ne tournaient
+  qu'à la main avec le Rust sont figées et entrent dans `make check`, avec les mêmes cas :
+  le relais transformateur (`make compare-transform-fige`, 40 000 cas) et les calculs GNSS
+  (`make compare-gnss-fige`, 45 380 cas). Les fichiers gzip abîmés de `compare-gnss` ont les mêmes
+  octets quelle que soit la version de Python (avec Python 3.12, celui d'Ubuntu 24.04, l'en-tête
+  différait et la comparaison figée s'arrêtait).
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
