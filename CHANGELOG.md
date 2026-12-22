@@ -109,6 +109,9 @@ seront prouvés.
 - Hub C, essais : une garde qui lance un essai (ou `make check` entier) sans aucun accès au
   réseau et le fait échouer s'il essaie de joindre une autre machine (`make check-sans-sortie`).
   Passée sur `make check` entier : aucune tentative de sortie.
+- Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
+  immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
+  l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
 
 ### Limites connues
 
