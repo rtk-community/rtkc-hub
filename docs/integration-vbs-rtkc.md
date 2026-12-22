@@ -143,6 +143,7 @@ make -C c/rtkc-hub essai-vbs-vigie             # de bout en bout, faux vbsd, bas
 make -C c/rtkc-hub test-vbs-couverture         # lecture de la carte de couverture, rendu Vigie FR/EN
 make -C c/rtkc-hub test-vbs-couverture-valgrind
 make -C c/rtkc-hub essai-vbs-couverture        # de bout en bout, tuiles écrites en base, base jetable
+make -C c/rtkc-hub essai-vbs-decide            # vbsd --decide : fichiers et options (applied, supervised, inside-hull), faux vbsd
 ```
 
 Ces essais n'utilisent jamais un vrai moteur : ils vérifient ce que le hub lit, écrit et affiche.

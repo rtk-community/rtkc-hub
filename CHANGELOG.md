@@ -86,6 +86,9 @@ seront prouvés.
   la distance à la base active la plus proche.
 - Hub C23, carte de couverture VBS : plus de station virtuelle proposée en pleine mer, d'après les
   fonds de carte déjà livrés avec le hub (Natural Earth) ; près des côtes, rien ne change.
+- Hub C23, essai `make essai-vbs-decide` : vérifie de bout en bout les fichiers et options que le
+  hub passe à `vbsd --decide` (génération appliquée, marque « inside-hull », superviseur sans
+  génération, lien invalide) ; aucun changement de comportement.
 
 ### Limites connues
 

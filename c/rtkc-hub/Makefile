@@ -1238,6 +1238,11 @@ test-vbs-couverture: $(B)/test-vbs-couverture-san
 check: essai-vbs-couverture
 essai-vbs-couverture: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_couverture.py --c $(B)/mh-backoffice-san
+# Décision de vbsd pour une position : fichiers et options passés (applied, supervised, inside-hull).
+.PHONY: essai-vbs-decide
+check: essai-vbs-decide
+essai-vbs-decide: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_decide.py --c $(B)/mh-backoffice-san
 test-vbs-couverture-valgrind: $(B)/test-vbs-couverture-vg
 	$(VG) $<
 
