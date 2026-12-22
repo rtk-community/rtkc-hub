@@ -37,10 +37,13 @@ VIGIE_DEPS = $(addprefix vigie/,$(VIGIE_HTML) $(VIGIE_JS) $(VIGIE_CSS)) vigie $(
 
 # Pages faites, pour les liens de la coquille (coquille.js) : une page pas encore faite ouvre
 # l'ancienne interface. Récrit quand une page est ajoutée ou retirée (date du dossier vigie/).
-$(B)/gen/vigie/pages.js: vigie vigie.mk
+# Toutes les pages Réseau chargent pages.js après gabarits.js. Embarquer les
+# ajouts ici préserve les gabarits et le HTML des pages existantes.
+$(B)/gen/vigie/pages.js: vigie vigie.mk vigie/menus-ajoutes.js
 	@mkdir -p $(B)/gen/vigie
 	printf '%s\n' '// SPDX-License-Identifier: AGPL-3.0-or-later' '// Écrit par vigie.mk : pages Vigie intégrées au programme.' \
 	  'var VIGIE_PAGES = [$(subst $(eval) ,$(comma),$(foreach f,$(VIGIE_HTML),"$(f)"))];' > $@.tmp
+	cat vigie/menus-ajoutes.js >> $@.tmp
 	mv $@.tmp $@
 
 # Outil de construction (compilé avec les mêmes exigences que le hub).
