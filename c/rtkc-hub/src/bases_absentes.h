@@ -22,6 +22,12 @@
  *                   (MH_BA_SQL_FERMER_ALERTES). Faux : elles restent ouvertes, comme dans le hub
  *                   Rust (le banc le règle ainsi pour comparer ce que les deux hubs ont en commun).
  *
+ * Une base absente sort des comptes « bases du réseau » (GET /api/v1/bases-live, Accueil), de la
+ * disponibilité, des alertes (ses alertes ouvertes sont closes à son passage ; la surveillance et la
+ * règle « muette » ne la suivent plus) et de la carte ; elle reste dans `bases` (rien n'est supprimé
+ * automatiquement), visible dans GET /api/v1/bases-absentes. Elle revient d'elle-même si elle
+ * réapparaît dans la table des sources.
+ *
  * Lecture pure (essayée par tests/test_bases_absentes.c, fuzzée par fuzz/fuzz_bases_absentes.c).
  */
 #ifndef MH_BASES_ABSENTES_H
@@ -69,6 +75,12 @@ static inline int64_t mh_ba_decalage(const char *s)
 		return 0;
 	return (int64_t)v;
 }
+
+/* Condition SQL « la base `a`.mountpoint est absente de la table des sources » (littéral, à
+ * concaténer dans une requête ; `a` est l'alias de la table qui porte la colonne mountpoint). */
+#define MH_BA_SQL_ABSENTE(a)                                                                       \
+	"EXISTS (SELECT 1 FROM base_sourcetable_presence ba_ WHERE ba_.mountpoint = " a ".mountpoint" \
+	" AND ba_.absent_since IS NOT NULL)"
 
 /* Réglage lu en SQL (mh-poller, sans jansson côté requête) : colonnes relayees (bool), jours (int). */
 #define MH_BA_SQL_REGLAGE                                                                          \

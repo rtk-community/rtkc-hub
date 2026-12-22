@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bases_absentes.h"
 #include "collecte.h"
 #include "donnees_dispo.h"
 #include "outils_routes.h"
@@ -40,7 +41,8 @@
 	"                          bool_or(x.up_polls > 0) AS actif"                                                  \
 	"                     FROM base_activity_15min x"                                                             \
 	"                    WHERE x.slot > now() - make_interval(secs => $1)"                                        \
-	"                      AND ($3::text IS NULL OR x.mountpoint = $3) GROUP BY 1, 2) y"                          \
+	"                      AND ($3::text IS NULL OR x.mountpoint = $3)"                                         \
+	"                      AND ($3::text IS NOT NULL OR NOT " MH_BA_SQL_ABSENTE("x") ") GROUP BY 1, 2) y"     \
 	"             LEFT JOIN bases b ON b.mountpoint = y.mountpoint"                                               \
 	"            WHERE ($4::text IS NULL OR b.country = $4))"                                                     \
 	" SELECT json_build_object("                                                                                  \

@@ -19,7 +19,7 @@
    },
    {
     "ou": "key = 'bases:table_sources'",
-    "raison": "réglage des entrées relayées (propre au hub C, src/bases_absentes.h) : posé par « sql_avant_c » dans la base du C seulement",
+    "raison": "réglage des entrées relayées et de la durée d'absence (propre au hub C, docs/hub-c/bases-absentes.md) : posé par « sql_avant_c » dans la base du C seulement",
     "commit": "A_REMPLIR"
    }
   ],
@@ -43,10 +43,22 @@
    "raison": "fiches d'adoption de la référence d'une base (migration 0182, table du hub C seulement) : auteur, ancienne et nouvelle valeur, repère, point, époque, n, minimum appliqué, génération, état de la diffusion vérifiée sur le flux des relais ; le hub Rust ne l'écrit ni ne la lit",
    "commit": "b0c5650"
   },
-  "_sqlx_migrations": {
-   "ou": "version = 182 AND description = 'adoptions reference'",
-   "raison": "migration 0182 (table base_reference_adoptions des fiches d'adoption PPP, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
-   "commit": "b0c5650"
+  "_sqlx_migrations": [
+   {
+    "ou": "version = 182 AND description = 'adoptions reference'",
+    "raison": "migration 0182 (table base_reference_adoptions des fiches d'adoption PPP, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "b0c5650"
+   },
+   {
+    "ou": "version = 185 AND description = 'bases absentes'",
+    "raison": "migration 0185 (table base_sourcetable_presence des bases absentes de la table des sources, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "B_REMPLIR"
+   }
+  ],
+  "base_sourcetable_presence": {
+   "ou": "true",
+   "raison": "présence des bases proxy dans la table des sources du caster (migration 0185, table du hub C seulement) : dernière présence et date d'absence, tenues par mh-poller ; le hub Rust ne l'écrit ni ne la lit",
+   "commit": "B_REMPLIR"
   }
  },
  "champs": [
@@ -495,7 +507,7 @@
   {
    "sql": "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true}')",
    "raison": "les entrées relayées d'un caster amont (tables de /sourcetables autres que LOCAL) ne deviennent plus des bases « proxy » par défaut dans le hub C (propre au C, src/poller.c) ; l'ancien comportement, celui du Rust, est rallumé dans la base du C avant son démarrage pour que le banc compare ce que les deux hubs ont en commun (scénario collecte : PROX1, PROX2, VIRT…). Le réglage lui-même et son défaut sont essayés à part : tools/essai_bases_absentes.py ; la ligne posée est déclarée dans « tables » (settings)",
-   "decision": "demande du propriétaire du 22/12/2026 (bases relayées restées actives après la bascule) : nouveauté éteinte par défaut, ancien comportement sur réglage (src/bases_absentes.h)",
+   "decision": "demande du propriétaire du 22/12/2026 (bases relayées restées actives après la bascule) : nouveauté éteinte par défaut, ancien comportement sur réglage (docs/hub-c/bases-absentes.md)",
    "commit": "A_REMPLIR"
   }
  ]

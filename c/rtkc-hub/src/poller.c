@@ -1694,6 +1694,108 @@ int mh_record_position(mh_db *db, const char *mp, const char *source, double x, 
 	return 0;
 }
 
+/* Présence des bases proxy dans la table des sources du caster local (migration 0185,
+ * bases_absentes.h, PROPRE AU HUB C), après un relevé réussi de /sourcetables :
+ *   1. une base proxy de retour dans la table (toutes tables confondues) n'est plus absente ;
+ *   2. chaque base proxy listée est notée vue maintenant ; une base proxy sans relevé prend pour
+ *      dernière présence connue la dernière écriture de sa ligne (updated_at) ;
+ *   3. une base proxy ni listée ni vue comme source vivante depuis `jours` jours devient absente.
+ *      Rien n'est supprimé.
+ * L'instant de comparaison est l'heure de la base, avancée de MH_ESSAI_DECALAGE_HORLOGE_S (essais
+ * seulement, 0 sans la variable). 0, ou -1 et l'erreur. */
+static int presence_relever(mh_db *db, const mh_sourcetables *st, int jours, char *err, size_t el)
+{
+	char **nv = st->n ? calloc(st->n, sizeof *nv) : nullptr;
+	size_t *nl = st->n ? calloc(st->n, sizeof *nl) : nullptr;
+	size_t n = 0;
+	if (st->n && (!nv || !nl)) {
+		free(nv);
+		free(nl);
+		snprintf(err, el, "mémoire");
+		return -1;
+	}
+	for (size_t i = 0; i < st->n; i++) {
+		if (!st->v[i].name.p || memchr(st->v[i].name.p, 0, st->v[i].name.n))
+			continue;
+		nv[n] = (char *)st->v[i].name.p;
+		nl[n++] = st->v[i].name.n;
+	}
+	mh_buf arr;
+	mh_buf_init(&arr, 0);
+	if (n)
+		mh_pg_text_array(nv, nl, n, &arr);
+	else
+		mh_buf_puts(&arr, "{}");
+	free(nv);
+	free(nl);
+	if (mh_buf_failed(&arr)) {
+		mh_buf_free(&arr);
+		snprintf(err, el, "mémoire");
+		return -1;
+	}
+	char dec[32], js[16];
+	snprintf(dec, sizeof dec, "%" PRId64, mh_ba_decalage(getenv("MH_ESSAI_DECALAGE_HORLOGE_S")));
+	snprintf(js, sizeof js, "%d", jours);
+	const char *v[2] = {arr.data, dec};
+	static const unsigned t2[2] = {MH_OID_TEXT_ARRAY, MH_OID_TEXT};
+	int rc = -1;
+	PGresult *r = mh_qt(db,
+			    "UPDATE base_sourcetable_presence SET absent_since = NULL\n"
+			    " WHERE absent_since IS NOT NULL AND mountpoint = ANY($1::text[])\n"
+			    " RETURNING mountpoint",
+			    1, v, nullptr, t2);
+	if (!mh_db_ok(r)) {
+		dberr(r, "bases de retour dans la table des sources", err, el);
+		goto out;
+	}
+	for (int i = 0; i < PQntuples(r); i++)
+		mh_info("table des sources : %s de retour, n'est plus absente", PQgetvalue(r, i, 0));
+	PQclear(r);
+	r = mh_qt(db,
+		  "INSERT INTO base_sourcetable_presence (mountpoint, listed_at)\n"
+		  "SELECT b.mountpoint, now() + make_interval(secs => $2::float8) FROM bases b\n"
+		  " WHERE b.origin = 'proxy' AND b.mountpoint = ANY($1::text[])\n"
+		  "ON CONFLICT (mountpoint) DO UPDATE SET listed_at = EXCLUDED.listed_at",
+		  2, v, nullptr, t2);
+	if (!mh_db_ok(r)) {
+		dberr(r, "présence dans la table des sources", err, el);
+		goto out;
+	}
+	PQclear(r);
+	const char *v1[1] = {dec};
+	r = mh_q(db,
+		 "INSERT INTO base_sourcetable_presence (mountpoint, listed_at)\n"
+		 "SELECT mountpoint, LEAST(updated_at, now() + make_interval(secs => $1::float8)) FROM bases\n"
+		 " WHERE origin = 'proxy' ON CONFLICT (mountpoint) DO NOTHING",
+		 1, v1, nullptr);
+	if (!mh_db_ok(r)) {
+		dberr(r, "première présence des bases proxy", err, el);
+		goto out;
+	}
+	PQclear(r);
+	const char *va[2] = {dec, js};
+	r = mh_q(db,
+		 "WITH t AS (SELECT now() + make_interval(secs => $1::float8) AS m, make_interval(days => $2::int) AS d)\n"
+		 "UPDATE base_sourcetable_presence a SET absent_since = t.m FROM bases b, t\n"
+		 " WHERE b.mountpoint = a.mountpoint AND b.origin = 'proxy' AND a.absent_since IS NULL\n"
+		 "   AND a.listed_at < t.m - t.d AND (b.last_seen_at IS NULL OR b.last_seen_at < t.m - t.d)\n"
+		 " RETURNING a.mountpoint",
+		 2, va, nullptr);
+	if (!mh_db_ok(r)) {
+		dberr(r, "bases absentes de la table des sources", err, el);
+		goto out;
+	}
+	int na = PQntuples(r);
+	PQclear(r);
+	if (na > 0)
+		mh_info("table des sources : %d base(s) proxy absente(s) depuis plus de %d jour(s), hors des comptes", na,
+			jours);
+	rc = 0;
+out:
+	mh_buf_free(&arr);
+	return rc;
+}
+
 int mh_poll_tables(mh_poller *p, char *err, size_t el)
 {
 	mh_sourcetables st;
@@ -1713,6 +1815,7 @@ int mh_poll_tables(mh_poller *p, char *err, size_t el)
 	 * relayée d'un caster amont n'est PAS enregistrée comme base du réseau (écart voulu avec le Rust,
 	 * banc/ecarts_c.json). */
 	bool relayees = false;
+	int jours = MH_BA_JOURS_DEFAUT;
 	{
 		PGresult *rg = mh_q(db, MH_BA_SQL_REGLAGE, 0, nullptr, nullptr);
 		if (!mh_db_ok(rg) || PQntuples(rg) != 1) {
@@ -1720,6 +1823,7 @@ int mh_poll_tables(mh_poller *p, char *err, size_t el)
 			goto out;
 		}
 		relayees = mh_db_bool(rg, 0, 0);
+		jours = (int)mh_db_i64(rg, 0, 1);
 		PQclear(rg);
 	}
 	/* entrées des tables distantes, triées par nom (tri stable), doublons retirés (la première) */
@@ -1807,6 +1911,9 @@ int mh_poll_tables(mh_poller *p, char *err, size_t el)
 		}
 		PQclear(r);
 	}
+	/* Présence des bases proxy dans la table des sources (après leur écriture éventuelle). */
+	if (presence_relever(db, &st, jours, err, el) != 0)
+		goto out;
 	/* positions 1005/1006 vues par le caster */
 	mh_db_release(p->pool, db);
 	db = nullptr;
@@ -2086,7 +2193,7 @@ static void regle_muette(mh_poller *p, mh_db *db, const mh_common_mode *common)
 		s = mh_q(db,
 			 "WITH suivies AS (SELECT mountpoint, last_seen_at < now() - interval '30 minutes' AS muette\n"
 			 "                   FROM bases WHERE state = 'active' AND (origin = 'local' OR qc_enabled)\n"
-			 "                    AND last_seen_at IS NOT NULL)\n"
+			 "                    AND last_seen_at IS NOT NULL AND NOT " MH_BA_SQL_ABSENTE("bases") ")\n"
 			 "SELECT mountpoint FROM suivies WHERE muette\n"
 			 "   AND EXISTS (SELECT 1 FROM base_rules WHERE code = 'muette' AND enabled)\n"
 			 "   AND (SELECT count(*) FILTER (WHERE muette) * 2 <= count(*) OR count(*) FILTER (WHERE muette) < 3 FROM suivies)\n"

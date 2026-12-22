@@ -88,6 +88,7 @@ int main(void)
 	CHECK(strstr(MH_BA_SQL_REGLAGE, "WHERE j BETWEEN 1 AND 365), 7)") != nullptr);
 	CHECK(MH_BA_JOURS_MIN == 1 && MH_BA_JOURS_MAX == 365 && MH_BA_JOURS_DEFAUT == 7);
 	CHECK(strstr(MH_BA_SQL_REGLAGE, "'object'), false)") != nullptr);
+	CHECK(strstr(MH_BA_SQL_ABSENTE("b"), "ba_.mountpoint = b.mountpoint") != nullptr);
 	printf("test_bases_absentes : %d contrôles, %d échecs\n", checks, failures);
 	return failures ? 1 : 0;
 }
