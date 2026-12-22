@@ -17,7 +17,7 @@ const VR = {
 const VigieFond = { mercator: (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), mercatorInverse: (m) => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI,
   actif: () => fondReel, place: () => "", surFond: () => "" };
 let fondReel = false;
-vm.runInNewContext(["vbs-zones.js", "vbs.js"].map((f) => fs.readFileSync(__dirname + "/../vigie/" + f, "utf8")).join("\n"), {
+vm.runInNewContext(["vbs-trace.js", "vbs-zones.js", "vbs.js"].map((f) => fs.readFileSync(__dirname + "/../vigie/" + f, "utf8")).join("\n"), {
   Vigie: { page: (p) => { page = p; }, fictif: () => " (fictif)", zoomBoutons: () => "" }, VR, VigieFond
 });
 const vbs = { enabled: true, decide_available: true, mountpoint: "VBS", tiles: "hex", frame: "ETRF2000",
