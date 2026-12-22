@@ -17,12 +17,18 @@ le poller fait son premier tour tout de suite ; l'horloge d'essai du poller
      enregistrées, toutes présentes ; « 53 bases » ; des alertes ouvertes sur R001 à R005 ;
   3. relais coupé (table des sources : les 3 locales seulement) : rien d'absent tout de suite ; à
      J+8 avec une durée réglée à 10 jours : toujours rien ; durée remise à 7 jours : les 50 deviennent
-     absentes, elles sortent de « bases du réseau »
+     absentes, leurs alertes sont closes avec leur raison, elles sortent de « bases du réseau »
      (bases-live : 3 bases, 50 absentes), de la disponibilité et de la surveillance ; rien n'est
      supprimé ; GET /api/v1/bases-absentes les liste avec leur dernière présence ;
   4. archivage d'un clic (DELETE) puis rétablissement (POST …/state) d'une absente ; elle reste
      dans la liste des absentes ;
-  5. retour : R002 réapparaît dans la table des sources → n'est plus absente, comptée de nouveau.
+  5. retour : R002 réapparaît dans la table des sources → n'est plus absente, comptée de nouveau ;
+  6. alertes d'une base archivée : réglage « fermer_alertes » coupé (comportement du Rust) puis
+     rallumé ; par l'application (LOC3, alerte « base:silent » ouverte) → close
+     tout de suite avec la raison « base archivée », compteurs à jour ; par du SQL direct (LOC2,
+     alerte ouverte) → close au tour suivant du poller ; LOC3 remise en service → la surveillance
+     reprend (nouvelle alerte « base:silent:LOC3 »).
+
 Lancé par « make essai-bases-absentes » sous tools/base_jetable.sh. Rien ne sort de la machine.
 """
 import argparse
@@ -144,7 +150,8 @@ def jouer(args, base_url, racine):
         verifier(st == 200 and js.get('bases_total') == 3 and js.get('absentes') == 0 and js.get('absentes_mp') == [],
                  f'bases-live : 3 bases, 0 absente ({st}, {js and {k: js.get(k) for k in ("bases_total", "absentes")}})')
         st, js = requete(e.h.port, 'GET', '/api/v1/bases-absentes', jeton=lect)
-        verifier(st == 200 and js == {'reglage': {'relayees': False, 'absence_jours': 7, 'origine': 'defaut', 'illisible': False},
+        verifier(st == 200 and js == {'reglage': {'relayees': False, 'absence_jours': 7, 'fermer_alertes': True, 'origine': 'defaut',
+                                                  'illisible': False},
                                       'total': 0, 'items': []}, f'bases-absentes : réglage par défaut, liste vide ({st}, {js})')
         st, _ = requete(e.h.port, 'GET', '/api/v1/bases-absentes')
         verifier(st == 401, f'liste sans compte : 401 ({st})')
@@ -155,14 +162,14 @@ def jouer(args, base_url, racine):
             st, _ = requete(e.h.port, 'PUT', R, {'relayees': True}, jeton=j)
             verifier(st == 403, f'réglage par un {qui} : 403 ({st})')
         for corps in ({'absence_jours': 0}, {'absence_jours': 366}, {'absence_jours': 'sept'}, {'relayees': 'oui'},
-                      {'autre': 1}, {'absence_jours': 2.5}, [1]):
+                      {'fermer_alertes': 1}, {'autre': 1}, {'absence_jours': 2.5}, [1]):
             st, _ = requete(e.h.port, 'PUT', R, corps, jeton=admin)
             verifier(st in (400, 422), f'corps {corps} refusé ({st})')
         verifier(q("SELECT count(*) FROM settings WHERE key = 'bases:table_sources'") == '0', 'aucun réglage écrit par les refus')
 
         print('== 2. ancien comportement allumé : entrées relayées enregistrées')
         st, js = requete(e.h.port, 'PUT', R, {'relayees': True}, jeton=admin)
-        verifier(st == 200 and js == {'relayees': True, 'absence_jours': 7, 'origine': 'reglage', 'illisible': False},
+        verifier(st == 200 and js == {'relayees': True, 'absence_jours': 7, 'fermer_alertes': True, 'origine': 'reglage', 'illisible': False},
                  f'réglage allumé ({st}, {js})')
         verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'bases_table_sources'"
                    " AND details->'apres'->>'relayees' = 'true'") == '1', 'réglage noté au journal de modération')
@@ -174,6 +181,8 @@ def jouer(args, base_url, racine):
         verifier(v == '50', f'50 présences notées, aucune absente ({v})')
         verifier(q("SELECT count(*) FROM bases WHERE origin = 'proxy' AND mountpoint LIKE 'LOC%'") == '0',
                  'les entrées de la table LOCAL ne deviennent jamais des bases proxy')
+        q("INSERT INTO alerts (key, level, source, mountpoint, message) SELECT 'essai:' || mountpoint, 'warning', 'essai',"
+          " mountpoint, 'alerte d''essai' FROM bases WHERE mountpoint IN ('R001', 'R002', 'R003', 'R004', 'R005')")
         st, js = requete(e.h.port, 'GET', '/api/v1/bases-live', jeton=admin)
         verifier(st == 200 and js.get('bases_total') == 53 and js.get('absentes') == 0, f'bases-live : 53 bases ({js and js.get("bases_total")})')
 
@@ -189,6 +198,7 @@ def jouer(args, base_url, racine):
                  'J+8, durée 10 jours : aucune absente')
         st, js = requete(e.h.port, 'PUT', R, {'absence_jours': 7}, jeton=admin)
         verifier(st == 200 and js.get('absence_jours') == 7, 'durée remise à 7 jours')
+        ouvertes_avant = q("SELECT count(*) FROM alerts WHERE resolved_at IS NULL")
         e.hub(8 * JOUR)
         v = attendre_lignes(q, "SELECT count(*) FROM base_sourcetable_presence WHERE absent_since IS NOT NULL",
                             lambda v: v == '50', delai=60)
@@ -196,6 +206,12 @@ def jouer(args, base_url, racine):
         verifier(q("SELECT count(*) FROM bases WHERE origin = 'proxy'") == '50'
                  and q("SELECT count(*) FROM bases WHERE origin = 'proxy' AND state = 'active'") == '50',
                  'rien n\'est supprimé ni archivé automatiquement')
+        v = attendre_lignes(q, "SELECT count(*) FROM alerts WHERE key LIKE 'essai:R%' AND resolved_at IS NULL",
+                            lambda v: v == '0', delai=30)
+        verifier(v == '0', f'alertes des absentes closes ({v} ouvertes)')
+        verifier(q("SELECT count(*) FROM alerts WHERE key LIKE 'essai:R%' AND data->'fermeture'->>'raison'"
+                   " = 'base absente de la table des sources'") == '5', 'raison de la fermeture notée')
+        print(f'      (alertes ouvertes avant : {ouvertes_avant}, après : {q("SELECT count(*) FROM alerts WHERE resolved_at IS NULL")})')
         st, js = requete(e.h.port, 'GET', '/api/v1/bases-live', jeton=admin)
         verifier(st == 200 and js.get('bases_total') == 3 and js.get('absentes') == 50 and len(js.get('absentes_mp') or []) == 50
                  and not any(str(i.get('mountpoint')).startswith('R') for i in js.get('items') or [])
@@ -245,6 +261,65 @@ def jouer(args, base_url, racine):
         st, js = requete(e.h.port, 'GET', '/api/v1/bases-live', jeton=admin)
         verifier(js.get('bases_total') == 4 and js.get('absentes') == 49, f'bases-live : 4 bases, 49 absentes ({js.get("bases_total")})')
         verifier('de retour' in e.h.texte(), 'retour journalisé par le poller')
+
+        print('== 6. alertes d\'une base archivée')
+        v = attendre_lignes(q, "SELECT count(*) FROM alerts WHERE key = 'base:silent:LOC3' AND resolved_at IS NULL",
+                            lambda v: v == '1', delai=60)
+        verifier(v == '1', 'LOC3 (locale muette) : alerte « base:silent » ouverte')
+        q("INSERT INTO alerts (key, level, source, mountpoint, message) VALUES"
+          " ('essai:LOC3', 'warning', 'essai', 'LOC3', 'alerte d''essai'),"
+          " ('essai:LOC2', 'critical', 'essai', 'LOC2', 'alerte d''essai')")
+        # Réglage « fermer_alertes » coupé (comportement du hub Rust, celui du banc) : l'archivage
+        # laisse les alertes ouvertes ; rallumé (défaut), le tour suivant du poller les ferme.
+        q("INSERT INTO bases (mountpoint, origin, state) VALUES ('LOC9', 'local', 'active')")
+        q("INSERT INTO alerts (key, level, source, mountpoint, message) VALUES"
+          " ('essai:LOC9', 'warning', 'essai', 'LOC9', 'alerte d''essai')")
+        st, js = requete(e.h.port, 'PUT', R, {'fermer_alertes': False}, jeton=admin)
+        verifier(st == 200 and js.get('fermer_alertes') is False and js.get('relayees') is True, f'fermeture des alertes coupée ({js})')
+        st, _ = requete(e.h.port, 'DELETE', '/api/v1/bases/LOC9', jeton=admin)
+        verifier(st == 200 and q("SELECT count(*) FROM alerts WHERE key = 'essai:LOC9' AND resolved_at IS NULL") == '1',
+                 'réglage coupé : LOC9 archivée, son alerte reste ouverte (comme le Rust)')
+        st, js = requete(e.h.port, 'PUT', R, {'fermer_alertes': True}, jeton=admin)
+        verifier(st == 200 and js.get('fermer_alertes') is True, 'fermeture des alertes rallumée')
+        verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'bases_table_sources'"
+                   " AND details->'apres'->>'fermer_alertes' = 'false'") == '1', 'coupure notée au journal de modération')
+        e.hub()
+        v = attendre_lignes(q, "SELECT count(*) FROM alerts WHERE key = 'essai:LOC9' AND resolved_at IS NULL",
+                            lambda v: v == '0', delai=60)
+        verifier(v == '0' and q("SELECT data->'fermeture'->>'raison' FROM alerts WHERE key = 'essai:LOC9'") == 'base archivée',
+                 'réglage rallumé : alerte de LOC9 close au tour du poller, raison notée')
+        v = attendre_lignes(q, "SELECT count(*) FROM alerts WHERE key = 'base:silent:LOC3' AND resolved_at IS NULL",
+                            lambda v: v == '1', delai=60)
+        st, ov = requete(e.h.port, 'GET', '/api/v1/overview', jeton=admin)
+        avant = sum((ov or {}).get('alerts_open', {}).values()) if st == 200 else -1
+        st, js = requete(e.h.port, 'DELETE', '/api/v1/bases/LOC3', jeton=oper)
+        verifier(st == 200 and js.get('state') == 'archived', f'LOC3 archivée par l\'application ({st})')
+        verifier(q("SELECT count(*) FROM alerts WHERE mountpoint = 'LOC3' AND resolved_at IS NULL") == '0',
+                 'LOC3 : plus aucune alerte ouverte, tout de suite')
+        verifier(q("SELECT count(*) FROM alerts WHERE key IN ('base:silent:LOC3', 'essai:LOC3')"
+                   " AND resolved_at IS NOT NULL AND data->'fermeture'->>'raison' = 'base archivée'") == '2',
+                 'fermeture datée, raison « base archivée »')
+        st, ov = requete(e.h.port, 'GET', '/api/v1/overview', jeton=admin)
+        apres = sum((ov or {}).get('alerts_open', {}).values())
+        verifier(apres == avant - 2, f'compteur des alertes ouvertes à jour ({avant} → {apres})')
+        st, al = requete(e.h.port, 'GET', '/api/v1/alerts?open=true&limit=200', jeton=admin)
+        verifier(st == 200 and not any(a.get('mountpoint') == 'LOC3' for a in al or []), 'cloche : aucune alerte de LOC3')
+        q("BEGIN; SELECT set_config('hub.actor', 'operator', true), set_config('hub.reason', 'essai SQL', true);"
+          " UPDATE bases SET state = 'archived', updated_at = now() WHERE mountpoint = 'LOC2'; COMMIT;")
+        verifier(q("SELECT data->>'by' FROM station_events WHERE mountpoint = 'LOC2' AND type = 'state_changed'"
+                   " ORDER BY seq DESC LIMIT 1") == 'operator', 'archivage SQL direct vu par le déclencheur (station_on_base_update)')
+        e.hub()
+        v = attendre_lignes(q, "SELECT count(*) FROM alerts WHERE mountpoint = 'LOC2' AND resolved_at IS NULL",
+                            lambda v: v == '0', delai=60)
+        verifier(v == '0' and q("SELECT data->'fermeture'->>'raison' FROM alerts WHERE key = 'essai:LOC2'") == 'base archivée',
+                 f'LOC2 archivée par du SQL direct : alerte close par le poller, raison notée ({v})')
+        st, js = requete(e.h.port, 'POST', '/api/v1/bases/LOC3/state', {'state': 'active'}, jeton=oper)
+        verifier(st == 200 and js.get('state') == 'active', f'LOC3 remise en service ({st})')
+        e.hub()
+        v = attendre_lignes(q, "SELECT count(*) FROM alerts WHERE key = 'base:silent:LOC3' AND resolved_at IS NULL",
+                            lambda v: v == '1', delai=60)
+        verifier(v == '1', 'LOC3 remise en service : la surveillance reprend (alerte « base:silent » rouverte)')
+        q("UPDATE bases SET state = 'active' WHERE mountpoint = 'LOC2'")
 
     finally:
         if e.h:

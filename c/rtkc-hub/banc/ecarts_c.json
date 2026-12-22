@@ -19,7 +19,7 @@
    },
    {
     "ou": "key = 'bases:table_sources'",
-    "raison": "réglage des entrées relayées et de la durée d'absence (propre au hub C, docs/hub-c/bases-absentes.md) : posé par « sql_avant_c » dans la base du C seulement",
+    "raison": "réglage des entrées relayées, de la durée d'absence et de la fermeture des alertes des bases archivées ou absentes (propre au hub C, docs/hub-c/bases-absentes.md) : posé par « sql_avant_c » dans la base du C seulement",
     "commit": "A_REMPLIR"
    }
   ],
@@ -505,9 +505,9 @@
    "commit": "b0c5650"
   },
   {
-   "sql": "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true}')",
-   "raison": "les entrées relayées d'un caster amont (tables de /sourcetables autres que LOCAL) ne deviennent plus des bases « proxy » par défaut dans le hub C (propre au C, src/poller.c) ; l'ancien comportement, celui du Rust, est rallumé dans la base du C avant son démarrage pour que le banc compare ce que les deux hubs ont en commun (scénario collecte : PROX1, PROX2, VIRT…). Le réglage lui-même et son défaut sont essayés à part : tools/essai_bases_absentes.py ; la ligne posée est déclarée dans « tables » (settings)",
-   "decision": "demande du propriétaire du 22/12/2026 (bases relayées restées actives après la bascule) : nouveauté éteinte par défaut, ancien comportement sur réglage (docs/hub-c/bases-absentes.md)",
+   "sql": "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')",
+   "raison": "deux fonctions propres au hub C (src/poller.c, docs/hub-c/bases-absentes.md) changeraient ce que les scénarios comparent : les entrées relayées d'un caster amont (tables de /sourcetables autres que LOCAL) ne deviennent plus des bases « proxy » par défaut, et les alertes ouvertes d'une base archivée sont closes (scénario bases_etat : ARCH1 et son alerte « hors tunnel »). L'ancien comportement, celui du Rust, est rallumé dans la base du C avant son démarrage (relayées enregistrées, alertes laissées ouvertes) pour que le banc compare ce que les deux hubs ont en commun. Les deux fonctions et leurs défauts sont essayés à part : tools/essai_bases_absentes.py ; la ligne posée est déclarée dans « tables » (settings)",
+   "decision": "demande du propriétaire du 22/12/2026 (bases relayées restées actives après la bascule ; alertes restées ouvertes après l'archivage) : entrées relayées éteintes par défaut, alertes des bases archivées closes par défaut, ancien comportement sur réglage (docs/hub-c/bases-absentes.md)",
    "commit": "A_REMPLIR"
   }
  ]

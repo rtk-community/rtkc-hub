@@ -7,13 +7,14 @@
  *
  *   GET /api/v1/bases-absentes            tout compte connecté (un propriétaire ne voit que ses
  *       bases ; les bases proxy n'ont pas de propriétaire) :
- *       reglage  {relayees, absence_jours, origine: "reglage"|"defaut", illisible}
+ *       reglage  {relayees, absence_jours, fermer_alertes, origine: "reglage"|"defaut", illisible}
  *       total    nombre d'entrées absentes (archivées comprises)
  *       items    [{mountpoint, identifier, country, network, state, lat, lon, listed_at,
  *                  absent_since, last_seen_at}] par code ; listed_at : dernière présence connue
  *                  dans la table des sources. Archiver : DELETE /api/v1/bases/{mp} ; rétablir :
  *                  POST /api/v1/bases/{mp}/state {"state": "active"} (routes existantes).
- *   PUT /api/v1/bases-absentes/settings   administrateur : {relayees?: bool, absence_jours?: 1..365}
+ *   PUT /api/v1/bases-absentes/settings   administrateur : {relayees?: bool, absence_jours?: 1..365,
+ *       fermer_alertes?: bool}
  *       (champ absent : inchangé) ; noté au journal de modération (« bases_table_sources ») ;
  *       rend le réglage comme GET.
  *
@@ -53,8 +54,9 @@ static int reglage(mh_db *db, mh_ba_reglage *out)
 
 static json_t *reglage_json(const mh_ba_reglage *g, int m)
 {
-	return json_pack("{s:b, s:i, s:s, s:b}", "relayees", g->relayees, "absence_jours", g->jours, "origine",
-			 m == 1 ? "reglage" : "defaut", "illisible", m == -3);
+	return json_pack("{s:b, s:i, s:b, s:s, s:b}", "relayees", g->relayees, "absence_jours", g->jours,
+			 "fermer_alertes", g->fermer_alertes, "origine", m == 1 ? "reglage" : "defaut", "illisible",
+			 m == -3);
 }
 
 /* GET /api/v1/bases-absentes */
@@ -107,16 +109,17 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* PUT /api/v1/bases-absentes/settings : {relayees?, absence_jours?} */
+/* PUT /api/v1/bases-absentes/settings : {relayees?, absence_jours?, fermer_alertes?} */
 void mh_h_c_seul_bases_absentes_regler(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
 	mh_user u;
-	enum { RE, AJ, NF };
+	enum { RE, AJ, FA, NF };
 	mh_field f[NF] = {[RE] = {.name = "relayees", .type = MH_T_OPT_BOOL},
-			  [AJ] = {.name = "absence_jours", .type = MH_T_OPT_I64}};
+			  [AJ] = {.name = "absence_jours", .type = MH_T_OPT_I64},
+			  [FA] = {.name = "fermer_alertes", .type = MH_T_OPT_BOOL}};
 	bool lu = false;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
@@ -140,11 +143,14 @@ void mh_h_c_seul_bases_absentes_regler(mh_ctx *c)
 		g.relayees = f[RE].b;
 	if (f[AJ].present)
 		g.jours = (int)f[AJ].i;
+	if (f[FA].present)
+		g.fermer_alertes = f[FA].b;
 	char js[16], id[32];
 	snprintf(js, sizeof js, "%d", g.jours);
 	mh_i64s(u.id, id);
-	json_t *det = json_pack("{s:{s:b, s:i}, s:{s:b, s:i}}", "avant", "relayees", avant.relayees, "absence_jours",
-				avant.jours, "apres", "relayees", g.relayees, "absence_jours", g.jours);
+	json_t *det = json_pack("{s:{s:b, s:i, s:b}, s:{s:b, s:i, s:b}}", "avant", "relayees", avant.relayees,
+				"absence_jours", avant.jours, "fermer_alertes", avant.fermer_alertes, "apres", "relayees",
+				g.relayees, "absence_jours", g.jours, "fermer_alertes", g.fermer_alertes);
 	char *dets = det ? json_dumps(det, JSON_COMPACT | JSON_SORT_KEYS) : nullptr;
 	json_decref(det);
 	if (!dets || mh_db_begin(db) != 0) {
@@ -152,12 +158,13 @@ void mh_h_c_seul_bases_absentes_regler(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto done;
 	}
-	const char *v[3] = {MH_BA_CLE, g.relayees ? "true" : "false", js};
+	const char *v[4] = {MH_BA_CLE, g.relayees ? "true" : "false", js, g.fermer_alertes ? "true" : "false"};
 	PGresult *r = mh_q(db,
 			   "INSERT INTO settings (key, value, updated_at)\n"
-			   "VALUES ($1, jsonb_build_object('relayees', $2::boolean, 'absence_jours', $3::int), now())\n"
+			   "VALUES ($1, jsonb_build_object('relayees', $2::boolean, 'absence_jours', $3::int,"
+			   " 'fermer_alertes', $4::boolean), now())\n"
 			   "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
-			   3, v, nullptr);
+			   4, v, nullptr);
 	bool ok = mh_db_ok(r);
 	PQclear(r);
 	if (ok) {
@@ -173,8 +180,10 @@ void mh_h_c_seul_bases_absentes_regler(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto done;
 	}
-	mh_info("bases de la table des sources : entrées relayées %s, absence après %d jour(s)",
-		g.relayees ? "enregistrées comme bases" : "non enregistrées", g.jours);
+	mh_info("bases de la table des sources : entrées relayées %s, absence après %d jour(s), alertes des bases"
+		" archivées ou absentes %s",
+		g.relayees ? "enregistrées comme bases" : "non enregistrées", g.jours,
+		g.fermer_alertes ? "closes" : "laissées ouvertes");
 	m = reglage(db, &g);
 	json_t *doc = m == -2 ? nullptr : reglage_json(&g, m);
 	if (doc)

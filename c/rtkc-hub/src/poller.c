@@ -1694,13 +1694,35 @@ int mh_record_position(mh_db *db, const char *mp, const char *source, double x, 
 	return 0;
 }
 
+/* Alertes ouvertes des bases archivées ou absentes de la table des sources (bases_absentes.h,
+ * PROPRE AU HUB C) : closes, avec leur raison. Couvre l'archivage par du SQL direct (aucun appel au
+ * hub) à la minute suivante. Nombre d'alertes closes, ou -1. */
+static int fermer_alertes_hors_suivi(mh_db *db)
+{
+	const char *v[1] = {nullptr};
+	PGresult *r = mh_q(db, MH_BA_SQL_FERMER_ALERTES, 1, v, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_warn("alertes des bases archivées ou absentes : %s", r ? PQresultErrorMessage(r) : "base");
+		PQclear(r);
+		return -1;
+	}
+	int n = PQntuples(r);
+	for (int i = 0; i < n && i < 5; i++)
+		mh_info("[alerte résolue] %s (base %s hors suivi : archivée ou absente)", PQgetvalue(r, i, 0),
+			PQgetvalue(r, i, 1));
+	if (n > 5)
+		mh_info("alertes des bases archivées ou absentes : %d closes", n);
+	PQclear(r);
+	return n;
+}
+
 /* Présence des bases proxy dans la table des sources du caster local (migration 0185,
  * bases_absentes.h, PROPRE AU HUB C), après un relevé réussi de /sourcetables :
  *   1. une base proxy de retour dans la table (toutes tables confondues) n'est plus absente ;
  *   2. chaque base proxy listée est notée vue maintenant ; une base proxy sans relevé prend pour
  *      dernière présence connue la dernière écriture de sa ligne (updated_at) ;
- *   3. une base proxy ni listée ni vue comme source vivante depuis `jours` jours devient absente.
- *      Rien n'est supprimé.
+ *   3. une base proxy ni listée ni vue comme source vivante depuis `jours` jours devient absente :
+ *      ses alertes ouvertes sont closes (elle sort des alertes). Rien n'est supprimé.
  * L'instant de comparaison est l'heure de la base, avancée de MH_ESSAI_DECALAGE_HORLOGE_S (essais
  * seulement, 0 sans la variable). 0, ou -1 et l'erreur. */
 static int presence_relever(mh_db *db, const mh_sourcetables *st, int jours, char *err, size_t el)
@@ -1787,9 +1809,15 @@ static int presence_relever(mh_db *db, const mh_sourcetables *st, int jours, cha
 	}
 	int na = PQntuples(r);
 	PQclear(r);
-	if (na > 0)
+	if (na > 0) {
 		mh_info("table des sources : %d base(s) proxy absente(s) depuis plus de %d jour(s), hors des comptes", na,
 			jours);
+		/* Alertes ouvertes des bases absentes : closes (la surveillance ne les suit plus). */
+		if (fermer_alertes_hors_suivi(db) < 0) {
+			snprintf(err, el, "alertes des bases absentes : fermeture refusée");
+			goto out;
+		}
+	}
 	rc = 0;
 out:
 	mh_buf_free(&arr);
@@ -2252,6 +2280,7 @@ void mh_poll_minute(mh_poller *p)
 	mh_watch_changes_free(ch, nch);
 	regle_muette(p, db, &common);
 	mh_common_mode_free(&common);
+	(void)fermer_alertes_hors_suivi(db);
 	if (mh_receivers_check_stalled(db, err, sizeof err) != 0)
 		mh_warn("ordres firmware sans suite : %s", err);
 	mh_check_hub_services(p, db);

@@ -108,13 +108,14 @@ class EcartsC(unittest.TestCase):
                          ["INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
                           "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)",
                           "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')",
-                          "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true}')"])
+                          "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')"])
         cond = self.rg['ecarts_voulus']['base_rules']
         self.assertEqual(cond, "code IN ('muette', 'deplacee') AND updated_by IS NULL")
         # Minimum du serveur de l'adoption PPP (propre au C) : sa seule clé est déclarée dans settings.
         self.assertIn("key = 'ppp:adoption_min_n'", self.rg['ecarts_voulus']['settings'])
-        # Entrées relayées d'un caster amont (propre au C, éteintes par défaut) : rallumées pour le
-        # banc, seule leur clé est déclarée dans settings.
+        # Entrées relayées d'un caster amont (propre au C, éteintes par défaut) rallumées et fermeture
+        # des alertes des bases archivées (propre au C, allumée par défaut) éteinte pour le banc ;
+        # seule leur clé est déclarée dans settings.
         self.assertIn("key = 'bases:table_sources'", self.rg['ecarts_voulus']['settings'])
 
     def test_requetes_du_fichier_existent(self):

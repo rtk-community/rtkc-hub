@@ -94,4 +94,28 @@ static inline int64_t mh_ba_decalage(const char *s)
 	"                                   AND jsonb_typeof(value) = 'object') x"                          \
 	"                  WHERE j BETWEEN 1 AND 365), 7)"
 
+/* Fermeture des alertes ouvertes des bases qui ne sont plus suivies : base archivée (par Vigie,
+ * l'API ou du SQL direct) ou base proxy absente de la table des sources. Fermeture datée
+ * (resolved_at) avec sa raison dans data.fermeture.raison (« base archivée » ou « base absente de la
+ * table des sources ») quand data est un objet ou vide. $1 : une seule base, ou NULL pour toutes.
+ * Une base remise en service est de nouveau suivie : ses alertes se rouvrent selon les règles
+ * habituelles. Rien n'est clos si le réglage dit « fermer_alertes » faux. Rend la clé et la base de
+ * chaque alerte close. */
+#define MH_BA_SQL_FERMER_ALERTES                                                                   \
+	"UPDATE alerts a SET resolved_at = now(),"                                                 \
+	"       data = CASE WHEN a.data IS NULL OR jsonb_typeof(a.data) = 'object'"               \
+	"                   THEN COALESCE(a.data, '{}'::jsonb) || jsonb_build_object('fermeture',"  \
+	"                        jsonb_build_object('raison', CASE WHEN b.state = 'archived' THEN 'base archivée'" \
+	"                                                          ELSE 'base absente de la table des sources' END))" \
+	"                   ELSE a.data END"                                                       \
+	"  FROM bases b"                                                                            \
+	" WHERE a.resolved_at IS NULL AND a.mountpoint = b.mountpoint"                             \
+	"   AND ($1::text IS NULL OR b.mountpoint = $1::text)"                                     \
+	"   AND (b.state = 'archived' OR " MH_BA_SQL_ABSENTE("b") ")"                              \
+	"   AND COALESCE((SELECT CASE WHEN jsonb_typeof(s.value->'fermer_alertes') = 'boolean'"     \
+	"                             THEN (s.value->'fermer_alertes')::boolean END"                \
+	"                   FROM settings s WHERE s.key = '" MH_BA_CLE "'"                          \
+	"                    AND jsonb_typeof(s.value) = 'object'), true)"                          \
+	" RETURNING a.key, a.mountpoint"
+
 #endif
