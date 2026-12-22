@@ -162,11 +162,14 @@ def essais(args, st, racine):
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes',
                     '-keyout', str(tls_caster / 'privkey.pem'), '-out', str(tls_caster / 'fullchain.pem'),
                     '-days', '30', '-subj', '/CN=essai'], check=True, capture_output=True, timeout=60)
-    db_password = 'mdp-base-' + secrets.token_hex(12)
-    dotenv = {'DB_PASSWORD': db_password, 'JWT_SECRET': st['jwt_secret'], 'MAPI_PASSWORD': st['mapi_password'],
-              'HOST_AGENT_TOKEN': 'jeton-agent-' + secrets.token_hex(12)}
-    (hub_dir / '.env').write_text(''.join(f'{k}={v}\n' for k, v in dotenv.items()))
-    (hub_dir / '.env').chmod(0o600)
+    # .env tiré comme deploy/install.sh le fait (openssl rand, fichier en 0600), puis relu comme
+    # docker compose le lit : les secrets d'essai ne passent jamais par une écriture Python.
+    subprocess.run(['bash', '-c', 'umask 077; g() { openssl rand -hex "$1"; }; '
+                    'printf "DB_PASSWORD=%s\\nJWT_SECRET=%s\\nMAPI_PASSWORD=%s\\nHOST_AGENT_TOKEN=%s\\n" '
+                    '"$(g 16)" "$(g 32)" "$(g 16)" "$(g 20)" > .env'],
+                   cwd=hub_dir, check=True, capture_output=True, timeout=60)
+    dotenv = lire_env(hub_dir / '.env')
+    assert sorted(dotenv) == ['DB_PASSWORD', 'HOST_AGENT_TOKEN', 'JWT_SECRET', 'MAPI_PASSWORD'], sorted(dotenv)
     # Clé age du propriétaire (d'essai) : la publique va sur le hub, la privée reste à part.
     cle = racine / 'proprietaire' / 'cle.txt'
     cle.parent.mkdir()
@@ -176,7 +179,7 @@ def essais(args, st, racine):
     (hub_dir / 'data' / 'backup' / 'backup.conf').write_text(f'BACKUP_DIR={racine / "cle-usb"}\nBACKUP_KEEP=2\n')
 
     port, port_tls = banc.port_libre(), banc.port_libre()
-    secrets_vus = [db_password, st['jwt_secret'], st['mapi_password'], dotenv['HOST_AGENT_TOKEN'],
+    secrets_vus = [dotenv['DB_PASSWORD'], dotenv['JWT_SECRET'], dotenv['MAPI_PASSWORD'], dotenv['HOST_AGENT_TOKEN'],
                    st['admin_password']]
 
     print('1. Hub A : base, Station appairée, clé de publication, caster sur 443')
