@@ -100,8 +100,11 @@ class Installation:
         self.dir = racine / 'installation'
         (self.dir / 'data' / 'backup').mkdir(parents=True)
         (self.dir / 'backups').mkdir()
-        self.db_password = 'mdp-base-' + secrets.token_hex(12)
-        (self.dir / '.env').write_text(f'DB_PASSWORD={self.db_password}\n')
+        # Témoin tiré au hasard, écrit dans le .env factice : l'essai vérifie qu'il ne
+        # ressort jamais en clair (journaux, état). Ce n'est le mot de passe d'aucune base.
+        self.temoin_env = 'temoin-' + secrets.token_hex(12)
+        (self.dir / '.env').write_text(f'DB_PASSWORD={self.temoin_env}\n')
+        (self.dir / '.env').chmod(0o600)
         self.depot = racine / 'depot-distant'
         self.depot.mkdir()
         self.rclone = racine / 'bin' / 'rclone'
@@ -160,7 +163,7 @@ def essais(args, st, racine):
     env['HOST_AGENT_TOKEN'] = JETON
     hub = banc.Hub('c-hors-machine', Path(args.c).resolve(), env, port, racine)
     inst = Installation(racine)
-    secrets_vus = [st['admin_password'], JETON, inst.db_password]
+    secrets_vus = [st['admin_password'], JETON, inst.temoin_env]
     messages = []
     try:
         hub.attendre(120)
