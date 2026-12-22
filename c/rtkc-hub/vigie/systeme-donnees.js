@@ -326,13 +326,13 @@
       attrs: (err ? ' aria-invalid="true"' : "") + (ok && !c.fige ? "" : " disabled"), choix: c.choix, valeurs: !!c.choix });
   }
   // Interrupteur (role=img) ; actionnable pour un administrateur : role=switch,
-  // aria-checked et tabindex seulement, même balise, classes et style (quatrième amendement du protocole).
+  // aria-checked et tabindex seulement pour les commandes, les autres indiquent l’état.
   function bascule(o, x, ok) {
     var on = val(o.cle, o.hub);
     // data-sw : clé du réglage, lue puis retirée par brancher (liaison par identifiant, jamais par position).
-    return '<span role="' + (ok ? "switch" : "img") + '"' + (ok ? ' tabindex="0" aria-checked="' + on + '" data-sw="' + Vigie.esc(o.cle) + '"' : "") + ' aria-label="' + o.titre + x.deuxPoints + (on ? x.active : x.coupe) +
-      '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:var(--' + (on ? "ink" : "line") + ')' +
-      '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:var(--" + (on ? "bg" : "mut") + ')"></span></span>';
+    return '<span class="interrupteur" data-on="' + on + '" role="' + (ok ? "switch" : "img") + '"' +
+      (ok ? ' tabindex="0" aria-checked="' + on + '" data-sw="' + Vigie.esc(o.cle) + '"' : "") +
+      ' aria-label="' + o.titre + x.deuxPoints + (on ? x.active : x.coupe) + '"><span></span></span>';
   }
   function rangee(o, x, ok) {
     return '<div class="reg">' + bascule(o, x, ok) + '<div style="flex:1 1 auto;min-width:0"><div class="rgt">' + o.titre + '</div><div class="rgx">' + o.texte +

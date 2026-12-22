@@ -175,8 +175,7 @@
       'background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warnt);font-size:12.500px;font-weight:600;white-space:nowrap">' + S.ico("attention", 14, "var(--warn)", 2) + x.enAttente + "</span>";
   }
   function interrupteur(on, aria) {
-    return '<span role="img" aria-label="' + esc(aria) + '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:' + (on ? "var(--ink)" : "var(--line)") +
-      '"><span style="position:absolute;top:3px;left:' + (on ? "19px" : "3px") + ';width:16px;height:16px;border-radius:50%;background:' + (on ? "var(--bg)" : "var(--mut)") + '"></span></span>';
+    return '<span class="interrupteur" data-on="' + on + '" role="img" aria-label="' + esc(aria) + '"><span></span></span>';
   }
   function proposees(r) {
     var pipes = r.pipelines || [], prop = r.proposed || [];

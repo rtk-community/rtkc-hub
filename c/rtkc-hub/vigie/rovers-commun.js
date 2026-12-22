@@ -212,8 +212,8 @@ var VR = (function () {
       '<span style="color:' + { ok: "var(--okt)", warn: "var(--warnt)", err: "var(--errt)", mut: "var(--mut)" }[kind] + ';display:flex;padding-top:1px">' + ico(icn, 18, 1.9, col) + '</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;line-height:1.5;color:var(--ink)">' + txt + "</span>" + w + "</div></div>";
   }
   function interrupteur(on, label, lg) {
-    return '<span role="img" aria-label="' + label + L(lg, " : ", ": ") + (on ? L(lg, "activé", "on") : L(lg, "coupé", "off")) + '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;' +
-      "background:" + (on ? "var(--ink)" : "var(--line)") + '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span></span>';
+    return '<span class="interrupteur" data-on="' + on + '" role="img" aria-label="' + esc(label) + L(lg, " : ", ": ") +
+      (on ? L(lg, "activé", "on") : L(lg, "coupé", "off")) + '"><span></span></span>';
   }
   function bars(rows) {
     var mx = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));

@@ -57,7 +57,7 @@
       },
       depQuar: "→ quarantaine, en attente d’un administrateur", depDeg: "→ dégradée (quarantaine automatique éteinte)",
       depRien: "→ signalée seulement (actions automatiques éteintes)", depEteinte: "surveillance automatique éteinte : rien n’est mesuré",
-      active: "activé", coupee: "coupé",
+      active: "activé", coupee: "coupé", regleInconnue: "État inconnu",
       historique: "Historique", derniers: "derniers changements", sansHist: "Aucun changement d’état enregistré.",
       raisons: { silent: "muette 30 min", moved: "position déplacée", restored: "revenue", corrected: "position corrigée", archive: "", manual: "" },
       // dialogues
@@ -136,7 +136,7 @@
       },
       depQuar: "→ quarantine, waiting for an administrator", depDeg: "→ degraded (automatic quarantine turned off)",
       depRien: "→ only flagged (automatic actions turned off)", depEteinte: "automatic monitoring turned off: nothing is measured",
-      active: "on", coupee: "off",
+      active: "on", coupee: "off", regleInconnue: "Unknown state",
       historique: "History", derniers: "latest changes", sansHist: "No status change recorded.",
       raisons: { silent: "silent 30 min", moved: "position moved", restored: "came back", corrected: "position corrected", archive: "", manual: "" },
       annuler: "Cancel", confirmer: "Confirm",
@@ -351,14 +351,21 @@
     }
     return VB.card("warn", t.aTraiter, VB.nb(vus.length, 0, l), corps, "c12");
   }
-  function interrupteur(on, label, t) {
-    return '<span role="img" aria-label="' + label + (lg() === "en" ? ": " : " : ") + (on ? t.active : t.coupee) + '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;' +
-      "background:" + (on ? "var(--ink)" : "var(--line)") + '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span></span>';
+  function interrupteur(code, on, label, t, op) {
+    if (typeof on !== "boolean") { return '<span data-regle-inconnue="' + code + '">' + t.regleInconnue + "</span>"; }
+    var nom = esc(label) + (lg() === "en" ? ": " : " : ") + (on ? t.active : t.coupee);
+    var etat = '<span class="interrupteur" role="img" data-on="' + on + '" aria-label="' + nom + '"><span></span></span>';
+    return op ? '<button type="button" aria-haspopup="dialog" data-regle-base="' + code + '" aria-label="' + nom + '">' + etat + "</button>" : etat;
   }
   function etatRegles(d) {
+    // Le hub applique déjà les valeurs par défaut avant de renvoyer toutes les règles.
+    // Une réponse absente ou partielle ne permet pas de déduire leur état.
     var on = {};
-    CODES.forEach(function (c) { on[c] = true; });
-    ((d.regles && d.regles.rules) || []).forEach(function (r) { if (on[r.code] !== undefined) { on[r.code] = r.enabled !== false; } });
+    if (d.regles && Array.isArray(d.regles.rules)) {
+      d.regles.rules.forEach(function (r) {
+        if (r && CODES.indexOf(r.code) !== -1 && typeof r.enabled === "boolean") { on[r.code] = r.enabled; }
+      });
+    }
     return on;
   }
   function texteRegle(code, d, t, l) {
@@ -370,12 +377,12 @@
     return [titre, sous];
   }
   function regles(t, d, l) {
-    var on = etatRegles(d);
+    var on = etatRegles(d), op = operateur(d.me);
     var corps = d.regles ? "" : VB.msg("err", esc(t.regleErr + (d.reglesErr || "")));
     corps += CODES.map(function (c) {
       var r = texteRegle(c, d, t, l);
       return '<div style="display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--line)"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + r[0] +
-        '</span><span style="font-size:12.5px;color:var(--mut)">' + r[1] + "</span></span>" + interrupteur(on[c], r[0], t) + "</div>";
+        '</span><span style="font-size:12.5px;color:var(--mut)">' + r[1] + "</span></span>" + interrupteur(c, on[c], r[0], t, op) + "</div>";
     }).join("");
     return VB.card("check", t.regles, VB.nouveau(l), corps, "c6");
   }
@@ -417,14 +424,15 @@
   }
   function reglesClavier(t, d, l, op) {
     var on = etatRegles(d);
+    var disponibles = CODES.filter(function (c) { return typeof on[c] === "boolean"; });
     var x = '<p style="margin:0 0 12px;font-size:13.5px;color:var(--mut)">' + t.reglesX + "</p>";
-    if (op && d.regles) {
-      x += VB.champ("bm-regle", t.regleChoix, { options: CODES.map(function (c) { return [c, texteRegle(c, d, t, l)[0] + " — " + (on[c] ? t.active : t.coupee)]; }), valeur: st.regle }) +
+    if (op && disponibles.length) {
+      x += VB.champ("bm-regle", t.regleChoix, { options: disponibles.map(function (c) { return [c, texteRegle(c, d, t, l)[0] + " — " + (on[c] ? t.active : t.coupee)]; }), valeur: st.regle }) +
         '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + VB.btn(t.regleBtn, "power", false, ' id="bm-regle-btn"') + "</div>";
     } else if (!op) {
       x += VB.msg("mut", t.lecteur);
     } else {
-      x += VB.msg("err", esc(t.regleErr + (d.reglesErr || "")));
+      x += VB.msg("err", esc(t.regleErr + (d.reglesErr || t.regleInconnue)));
     }
     return '<section class="p c6">' + VB.tete("power", t.regles, "") + x + "</section>";
   }
@@ -555,7 +563,9 @@
     confirmer(t.archiverT(mp), t.archiverX, t.archiver, function () { return changerEtat(mp, "archived"); });
   }
   function basculerRegle(code) {
-    var t = T[lg()], d = CTX.d, on = etatRegles(d)[code], nom = texteRegle(code, d, t, lg())[0];
+    var t = T[lg()], d = CTX.d, on = etatRegles(d)[code];
+    if (!operateur(d.me) || typeof on !== "boolean") { return; }
+    var nom = texteRegle(code, d, t, lg())[0];
     confirmer(t.regleT(on, nom), t.regleX(on), on ? t.couper : t.rallumer, function () {
       return CTX.outils.api("/api/v1/moderation/base-rules/" + encodeURIComponent(code), { methode: "PUT", corps: { enabled: !on } }).then(function (r) {
         return T[lg()].regleOk(r && r.enabled !== false, nom);
@@ -574,10 +584,10 @@
     CTX.main = main; CTX.d = d; CTX.outils = outils;
     VB.brancherReg(main);
     var op = operateur(d.me);
-    // Interrupteurs (role="img") : un clic ouvre la même confirmation que le choix au clavier.
+    // La liste peut être incomplète. Le bouton porte toujours le code exact de sa règle.
     if (op && d.regles) {
-      main.querySelectorAll('section span[role="img"]').forEach(function (s, i) {
-        if (CODES[i]) { s.addEventListener("click", function () { basculerRegle(CODES[i]); }); }
+      main.querySelectorAll("button[data-regle-base]").forEach(function (b) {
+        b.addEventListener("click", function () { basculerRegle(b.getAttribute("data-regle-base")); });
       });
     }
     var z = main.querySelector("#bm-zone");

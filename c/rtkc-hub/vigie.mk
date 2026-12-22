@@ -136,6 +136,11 @@ vigie-coquille-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-coquille.cjs vigie $(B)/gen/vigie
 check: vigie-coquille-check
 
+.PHONY: vigie-interrupteurs-check
+vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie
+check: vigie-interrupteurs-check
+
 # Relectures en vol en même temps (coquille.js, charger()) : une relecture partie avant un
 # enregistrement et qui répond après la suivante est ignorée (réponses retenues puis libérées), Chromium.
 .PHONY: vigie-relectures-check
