@@ -15,7 +15,8 @@ const VR = {
   duree: (s) => (s >= 86400 ? Math.floor(s / 86400) + " j" : Math.floor(s / 3600) + " h")
 };
 const VigieFond = { mercator: (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), mercatorInverse: (m) => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI,
-  actif: () => false, place: () => "", surFond: () => "" };
+  actif: () => fondReel, place: () => "", surFond: () => "" };
+let fondReel = false;
 vm.runInNewContext(fs.readFileSync(__dirname + "/../vigie/vbs.js", "utf8"), {
   Vigie: { page: (p) => { page = p; }, fictif: () => " (fictif)", zoomBoutons: () => "" }, VR, VigieFond
 });
@@ -113,5 +114,35 @@ assert.match(h, /Centre de la tuile en mer : pas de station virtuelle proposée/
 assert.match(T(h), /Mer : d’après les fonds de carte du hub \(Natural Earth\)/);
 assert.match(T(draw(ev({ sea_mask: false }))), /Mer : fond de carte absent, les tuiles en mer ne sont pas repérées\./);
 assert.doesNotMatch(draw(null), /data-vbs="mer-note"/, "sans lecture du hub : rien de dit sur la mer");
+
+// 7. Rendu des tuiles selon le fond, légende identique au rendu.
+const opac = (html) => {
+  const t = {}, l = {};
+  for (const m of html.matchAll(/data-classe="(\w+)"[^>]*?fill-opacity="([\d.]+)" stroke-opacity="([\d.]+)"/g)) t[m[1]] = [Number(m[2]), Number(m[3])];
+  for (const m of html.matchAll(/data-classe-cle="(\w+)" data-opacite="([\d.]+)"/g)) l[m[1]] = Number(m[2]);
+  return { t, l };
+};
+const trois = ev({ tiles: [{ tile: "A", status: "vbs" }, { tile: "B", status: "near" }, { tile: "C", status: "out" }] });
+for (const [reelX, ancienX, attendu] of [[false, false, { vbs: 0.72, near: 0.72, hors: 0.5 }], [false, true, { vbs: 0.3, near: 0.3, hors: 0.22 }],
+  [true, false, { vbs: 0.45, near: 0.45, hors: 0.3 }], [true, true, { vbs: 0.2, near: 0.2, hors: 0.14 }]]) {
+  fondReel = reelX;
+  const o = opac(draw(ancienX ? Object.assign({}, trois, { historical: true }) : trois));
+  const quoi = (reelX ? "fond réel" : "dessin du hub") + (ancienX ? ", ancien calcul" : "");
+  assert.deepEqual(Object.fromEntries(Object.entries(o.t).map(([k, v]) => [k, v[0]])), attendu, "opacité des tuiles : " + quoi);
+  assert.deepEqual(o.l, attendu, "légende = rendu : " + quoi);
+  if (reelX) {
+    for (const k of Object.keys(o.t)) assert.ok(o.t[k][1] > o.t[k][0] && o.t[k][1] <= 1, "bord un peu plus marqué que le remplissage : " + quoi);
+  }
+}
+fondReel = true;
+let hr = draw(trois);
+assert.match(hr, /data-classe="hors"[^>]*style="fill:var\(--mut\);stroke:var\(--ink2\)"/, "fond réel : hors couverture en gris moyen");
+assert.match(hr, /data-classe="vbs"[^>]*stroke-width="\.5"[^>]*style="fill:var\(--ok\);stroke:var\(--ok\)"/, "fond réel : bord fin de la couleur de la tuile");
+assert.match(hr, /data-classe-cle="hors"[^>]*background:color-mix\(in srgb,var\(--mut\) 30%,transparent\)/, "légende : même couleur et opacité");
+assert.match(hr, /data-vbs="tout-voir" style="position:absolute;left:10px;top:10px/, "fond réel : « Tout voir » en haut, loin de l'attribution");
+fondReel = false;
+hr = draw(trois);
+assert.match(hr, /data-vbs="tout-voir" style="position:absolute;left:10px;bottom:10px/, "dessin du hub : « Tout voir » en bas");
+assert.match(hr, /data-classe="vbs"[^>]*style="fill:var\(--ok\);stroke:var\(--p\)"/, "dessin du hub : tuiles séparées par un trait du fond");
 
 console.log("test_vbs_couverture.cjs : ok");

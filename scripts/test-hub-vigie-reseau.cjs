@@ -166,6 +166,14 @@ function ok(cond, quoi) {
     const carte = main(p).locator('svg[data-vbs="carte"]');
     eq([await carte.locator('[data-classe="vbs"]').count(), await carte.locator('[data-classe="near"]').count(), await carte.locator('[data-classe="hors"]').count()], [3, 2, 1],
       'vbs : tuiles colorées selon la décision (3 station virtuelle, 2 base la plus proche, 1 hors couverture)');
+    const opF = await p.evaluate(() => {
+      const m = document.querySelector('[data-lang]:not([hidden]) main'), t = {}, l = {};
+      m.querySelectorAll('svg[data-vbs="carte"] [data-classe]').forEach((e) => { t[e.getAttribute('data-classe')] = e.getAttribute('fill-opacity'); });
+      m.querySelectorAll('[data-classe-cle]').forEach((e) => { l[e.getAttribute('data-classe-cle')] = e.getAttribute('data-opacite'); });
+      return { t, l };
+    });
+    ok(Object.keys(opF.t).length === 3 && Object.entries(opF.t).every(([k, v]) => opF.l[k] === v) && opF.t.vbs === '0.72' && opF.t.hors === '0.5',
+      'vbs : sans fond réel, tuiles franches (0,72 ; hors couverture 0,5) et légende identique (' + JSON.stringify(opF) + ')');
     eq(await carte.locator('[data-vbs="sonde"]').count(), 1, 'vbs : sonde active en losange (la sonde éteinte n\'est pas dessinée)');
     ok(await carte.locator('path[fill-rule]').count() > 0, 'vbs : fond du monde servi par le hub (/geo/monde.json) sous les tuiles');
     // Fond lisible même à l'intérieur des terres : mer et terres de teintes distinctes, et distinctes du
@@ -337,6 +345,15 @@ function ok(cond, quoi) {
     eq([await carte.locator('[data-classe="vbs"]').count(), await carte.locator('[data-classe="near"]').count(), await carte.locator('[data-classe="hors"]').count()], [1, 2, 3],
       'vbs : statuts de la lecture du hub (1 station virtuelle, 2 base la plus proche, 3 hors couverture)');
     eq(await carte.locator('[data-ancien="1"]').count(), 6, 'vbs : tuiles d\'un ancien calcul pâlies');
+    const opacites = async () => p.evaluate(() => {
+      const m = document.querySelector('[data-lang]:not([hidden]) main'), t = {}, l = {};
+      m.querySelectorAll('svg[data-vbs="carte"] [data-classe]').forEach((e) => { t[e.getAttribute('data-classe')] = e.getAttribute('fill-opacity'); });
+      m.querySelectorAll('[data-classe-cle]').forEach((e) => { l[e.getAttribute('data-classe-cle')] = e.getAttribute('data-opacite'); });
+      return { t, l };
+    });
+    const opA = await opacites();
+    eq([opA.t.vbs, opA.t.near, opA.t.hors].join(' '), '0.3 0.3 0.22', 'vbs : ancien calcul, sans fond réel : tuiles pâlies (0,3 ; hors couverture 0,22)');
+    eq([opA.l.vbs, opA.l.near, opA.l.hors].join(' '), [opA.t.vbs, opA.t.near, opA.t.hors].join(' '), 'vbs : légende aux mêmes opacités que les tuiles (ancien calcul)');
     eq(await carte.locator('[data-vbs="base-calcul"]').evaluateAll((l) => l.map((e) => e.getAttribute('data-etat')).join(',')), 'active,silent,archived',
       'vbs : bases du calcul dessinées avec leur état (la base sans position ne l\'est pas)');
     eq(await carte.locator('[data-vbs="base-barre"]').count(), 1, 'vbs : base archivée barrée');

@@ -206,6 +206,20 @@ const MAIN = '[data-lang]:not([hidden]) main';
       const pose = await p.waitForSelector(`${MAIN} [data-fond-reel][data-fond-pret]`, { timeout: 30000 }).then(() => true).catch(() => false);
       const geo = await p.evaluate((m) => { const d = document.querySelector(`${m} [data-fond-reel]`); return !!(d && d.parentNode.querySelector('svg[data-geo]')); }, MAIN);
       ok(pose && geo, `${page}, allumé : fond OpenFreeMap posé sous la carte`);
+      if (page === 'vbs.html') {
+        // Tuiles de la couverture : voile léger sur le fond réel (rues, villes, côtes lisibles dessous) ; la
+        // légende porte exactement les mêmes opacités.
+        const r = await p.evaluate((m) => {
+          const t = {}, l = {};
+          document.querySelectorAll(`${m} svg[data-vbs="carte"] [data-classe]`).forEach((e) => { t[e.getAttribute('data-classe')] = e.getAttribute('fill-opacity'); });
+          document.querySelectorAll(`${m} [data-classe-cle]`).forEach((e) => { l[e.getAttribute('data-classe-cle')] = e.getAttribute('data-opacite'); });
+          const tv = document.querySelector(`${m} [data-vbs="tout-voir"]`);
+          return { t, l, toutVoir: tv ? tv.style.top : null };
+        }, MAIN);
+        const n = Object.keys(r.t).length;
+        ok(n > 0 && Object.entries(r.t).every(([k, v]) => Number(v) <= 0.45 && r.l[k] === v), `vbs.html, allumé : tuiles en voile léger, légende identique (${JSON.stringify(r)})`);
+        ok(r.toutVoir === '10px', 'vbs.html, allumé : « Tout voir » en haut, hors de l\'attribution');
+      }
       await capture(p, 'apres-' + page.replace('.html', ''), `${MAIN} [data-fond-reel]`);
       await p.close();
     }

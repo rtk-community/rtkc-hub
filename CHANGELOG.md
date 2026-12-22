@@ -107,6 +107,9 @@ seront prouvés.
 - Hub C, fond de carte OpenFreeMap : le worker de MapLibre reçoit sa propre politique de sécurité
   (lecture sur le hub seulement). Avec la politique en mode bloquant, il ne pouvait lire aucune tuile
   et le fond restait vide sur toutes les cartes de Vigie.
+- Hub C23, carte de couverture VBS : sur le fond OpenFreeMap, tuiles en voile léger (rues, villes et
+  côtes lisibles dessous), bord fin de la couleur de la tuile, « hors couverture » en gris moyen ;
+  ancien calcul plus pâle encore ; légende aux mêmes couleurs et opacités que la carte.
 
 ### Limites connues
 

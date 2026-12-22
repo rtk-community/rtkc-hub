@@ -239,6 +239,19 @@
   var STATUT = { vbs: "vbs", near: "near", out: "hors" };
   function statut(x) { return x.st || classe(x); }
   var COUL = { vbs: "var(--ok)", near: "var(--warn)", hors: "var(--line)" };
+  // Rendu d'une tuile selon le fond : sur le dessin du hub (Natural Earth), tuiles franches ; sur le fond
+  // OpenFreeMap (réglage allumé), voile plus léger pour garder lisibles rues, villes et côtes, et
+  // « hors couverture » en gris moyen (le gris clair des traits disparaîtrait sur le fond clair). Bord
+  // fin de la couleur de la tuile, un peu plus marqué que le remplissage. Ancien calcul : plus pâle
+  // encore. La légende prend les mêmes valeurs (rendu()).
+  var OPAC = {
+    dessin: { vbs: 0.72, near: 0.72, hors: 0.5 }, dessinAncien: { vbs: 0.3, near: 0.3, hors: 0.22 },
+    reel: { vbs: 0.45, near: 0.45, hors: 0.3 }, reelAncien: { vbs: 0.2, near: 0.2, hors: 0.14 }
+  };
+  function rendu(c, reel, ancien) {
+    var o = OPAC[(reel ? "reel" : "dessin") + (ancien ? "Ancien" : "")][c], fill = reel && c === "hors" ? "var(--mut)" : COUL[c];
+    return { fill: fill, fo: o, stroke: c === "hors" ? "var(--ink2)" : fill, so: reel ? Math.min(1, Math.round((o + 0.3) * 100) / 100) : 0.9 };
+  }
   // Bases du calcul, selon leur état actuel (lecture du hub).
   var STYLE_BASE = { active: { fond: "var(--ok)", bord: "var(--ink)" }, silent: { fond: "var(--warn)", bord: "var(--ink)", tirets: true },
     quarantine: { fond: "var(--err)", bord: "var(--ink)", tirets: true }, archived: { fond: "var(--line)", bord: "var(--ink2)" }, unknown: { fond: "var(--line)", bord: "var(--ink2)", tirets: true } };
@@ -331,8 +344,9 @@
       if (portee !== null && (x.akm !== null || x.why === "no_active_base")) { ti += "\n" + t.baseActive + " " + (x.akm === null ? "—" : km(x.akm, lg)) + " (" + t.portee + " " + km(portee, lg) + ")"; }
       if (x.used && x.used.length) { ti += "\n" + t.basesCalcul + " " + x.used.map(function (m) { var e = etatBase[m]; return m + (e && e !== "active" ? " (" + t.etatsBase[e] + ")" : ""); }).join(", "); }
       if (ancien) { ti = t.ancienT + "\n" + ti; }
-      o.push(forme(P.X(x.lon), P.Y(x.lat)) + ' data-classe="' + c + '"' + (ancien ? ' data-ancien="1"' : "") + ' data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laTuile + (x.tile || "")) + '" fill-opacity="' + (ancien ? ".3" : ".72") + '" stroke-width=".6" vector-effect="non-scaling-stroke" style="fill:' + COUL[c] +
-        ";stroke:" + (c === "hors" ? "var(--ink2)" : "var(--p)") + '"><title>' + VR.esc(ti) + "</title></" + fin + ">");
+      var rd = rendu(c, reel, ancien);
+      o.push(forme(P.X(x.lon), P.Y(x.lat)) + ' data-classe="' + c + '"' + (ancien ? ' data-ancien="1"' : "") + ' data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laTuile + (x.tile || "")) + '" fill-opacity="' + rd.fo + '" stroke-opacity="' + rd.so + '" stroke-width="' + (reel ? ".5" : ".6") + '" vector-effect="non-scaling-stroke" style="fill:' + rd.fill +
+        ";stroke:" + (reel ? rd.stroke : c === "hors" ? "var(--ink2)" : "var(--p)") + '"><title>' + VR.esc(ti) + "</title></" + fin + ">");
     });
     // Repères (classe mk : la coquille leur garde leur taille à l'écran quand on zoome) ; leurs noms sont
     // dessinés après toutes les tuiles, sur une plaque de la couleur de la carte (lisibles en clair et en
@@ -368,8 +382,9 @@
       nom(X, Y, x.name, 8);
     });
     o.push(noms.join(""), "</svg>",
-      // « Tout voir » en toutes lettres (le bouton à quatre coins de la coquille fait de même).
-      '<span role="button" tabindex="0" data-zoom-action="recadrer" data-vbs="tout-voir" style="position:absolute;left:10px;bottom:10px;padding:6px 12px;border-radius:10px;' +
+      // « Tout voir » en toutes lettres (le bouton à quatre coins de la coquille fait de même) ; en haut à
+      // gauche sur le fond réel, dont l'attribution occupe le bas (elle le chevauchait sur téléphone).
+      '<span role="button" tabindex="0" data-zoom-action="recadrer" data-vbs="tout-voir" style="position:absolute;left:10px;' + (reel ? "top" : "bottom") + ':10px;padding:6px 12px;border-radius:10px;' +
         'border:1px solid var(--line);background:var(--p);color:var(--ink);font-size:13px;cursor:pointer">' + t.toutVoir + "</span>",
       Vigie.zoomBoutons(lg), "</div>");
     return o.join("");
@@ -388,10 +403,13 @@
       if (gene) { g.setAttribute("visibility", "hidden"); } else { g.removeAttribute("visibility"); poses.push(b); }
     });
   }
-  function cle(couleur, bord, texte, n, lg, forme) {
+  function cle(couleur, bord, texte, n, lg, forme, rd) {
     var f = forme === "rond" ? "border-radius:50%;" : forme === "losange" ? "transform:rotate(45deg) scale(.8);" : "border-radius:3px;";
-    return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink)"><span aria-hidden="true" style="flex:none;width:14px;height:14px;' + f +
-      "background:" + couleur + ";border:1.5px solid " + bord + '"></span>' + texte + (n === null ? "" : ' <b style="' + VR.MONO + ';font-weight:600">' + VR.nombre(n, lg) + "</b>") + "</span>";
+    // rd : rendu d'une classe de tuile (mêmes couleur, opacité et bord que sur la carte).
+    var fond = rd ? "color-mix(in srgb," + rd.fill + " " + Math.round(rd.fo * 100) + "%,transparent)" : couleur;
+    var trait = rd ? "color-mix(in srgb," + rd.stroke + " " + Math.round(rd.so * 100) + "%,transparent)" : bord;
+    return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink)"><span aria-hidden="true"' + (rd ? ' data-opacite="' + rd.fo + '"' : "") + ' style="flex:none;width:14px;height:14px;' + f +
+      "background:" + fond + ";border:1.5px solid " + trait + '"></span>' + texte + (n === null ? "" : ' <b style="' + VR.MONO + ';font-weight:600">' + VR.nombre(n, lg) + "</b>") + "</span>";
   }
   var messageCouv = null, messageDec = null, decision0 = null, pos = { lat: "", lon: "" };
   function role(d) { return d.me && d.me.role; }
@@ -419,7 +437,7 @@
     var calcul = ev && Array.isArray(ev.bases) ? ev.bases.filter(function (b) { return b && typeof b.mp === "string" && t.etatsBase[b.state]; }) : [];
     var nb = { active: 0, silent: 0, quarantine: 0, archived: 0, unknown: 0 }, sansPos = 0;
     calcul.forEach(function (b) { nb[b.state]++; if (num(b.lat) === null || num(b.lon) === null) { sansPos++; } });
-    var ancien = !!(ev && ev.historical);
+    var ancien = !!(ev && ev.historical), reel = VigieFond.actif();
     var sondes = (d.sondes || []).filter(function (x) { return x.enabled && num(x.lat) !== null && num(x.lon) !== null; }).map(function (x) { return { lat: num(x.lat), lon: num(x.lon), name: String(x.name || x.id) }; });
     var n = { vbs: 0, near: 0, hors: 0 };
     tuiles.forEach(function (x) { n[statut(x)]++; });
@@ -440,7 +458,11 @@
           return '<div style="background:var(--p2);border-radius:10px;padding:10px 12px"><div style="font-size:12.5px;color:var(--mut)">' + x[0] + '</div><div style="' + VR.MONO + ';font-size:20px;font-weight:600">' + x[1] + "</div></div>";
         }).join("") + "</div>" +
         '<div data-vbs="legende" style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 12px">' +
-        cle(COUL.vbs, "var(--p)", t.cVbs, n.vbs, lg) + cle(COUL.near, "var(--p)", t.cNear, n.near, lg) + cle(COUL.hors, "var(--ink2)", t.cHors, n.hors, lg) +
+        ["vbs", "near", "hors"].map(function (k) {
+          var rd = rendu(k, reel, ancien);
+          if (!reel) { rd.stroke = k === "hors" ? "var(--ink2)" : "var(--p)"; }
+          return cle(null, null, k === "vbs" ? t.cVbs : k === "near" ? t.cNear : t.cHors, n[k], lg, null, rd).replace('<span aria-hidden="true"', '<span aria-hidden="true" data-classe-cle="' + k + '"');
+        }).join("") +
         cle("var(--p)", "var(--ink)", t.cBase, null, lg, "rond") + cle("var(--E)", "var(--p)", t.cSonde, null, lg, "losange") + "</div>" +
         (calcul.length ? '<div data-vbs="legende-bases" style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 12px">' +
           ["active", "silent", "quarantine", "archived", "unknown"].filter(function (k) { return k === "active" || nb[k]; }).map(function (k) {
