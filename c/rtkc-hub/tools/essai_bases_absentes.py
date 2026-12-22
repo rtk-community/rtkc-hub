@@ -27,7 +27,8 @@ le poller fait son premier tour tout de suite ; l'horloge d'essai du poller
      rallumé ; par l'application (LOC3, alerte « base:silent » ouverte) → close
      tout de suite avec la raison « base archivée », compteurs à jour ; par du SQL direct (LOC2,
      alerte ouverte) → close au tour suivant du poller ; LOC3 remise en service → la surveillance
-     reprend (nouvelle alerte « base:silent:LOC3 »).
+     reprend (nouvelle alerte « base:silent:LOC3 ») ;
+  7. Vigie (Chromium, français et anglais) : scripts/test-hub-vigie-bases-absentes.cjs.
 
 Lancé par « make essai-bases-absentes » sous tools/base_jetable.sh. Rien ne sort de la machine.
 """
@@ -321,6 +322,14 @@ def jouer(args, base_url, racine):
         verifier(v == '1', 'LOC3 remise en service : la surveillance reprend (alerte « base:silent » rouverte)')
         q("UPDATE bases SET state = 'active' WHERE mountpoint = 'LOC2'")
 
+        print('== 7. Vigie (Chromium, français et anglais)')
+        nav = os.environ.get('CSP_CHROME') or shutil.which('google-chrome') or ''
+        env = dict(os.environ, CSP_CHROME=nav) if nav else dict(os.environ)
+        r = subprocess.run(['node', str(DEPOT / 'scripts' / 'test-hub-vigie-bases-absentes.cjs'), '--hub',
+                            f'http://127.0.0.1:{e.h.port}', '--mdp', ADMIN], env=env, timeout=300)
+        verifier(r.returncode == 0, f'Vigie : Accueil et Bases, français et anglais (code {r.returncode})')
+        st, js = requete(e.h.port, 'GET', '/api/v1/bases-absentes', jeton=admin)
+        verifier(js and js.get('total') == 49, 'après Vigie : toujours 49 absentes, rien supprimé')
     finally:
         if e.h:
             e.arreter()
