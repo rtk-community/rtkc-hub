@@ -110,6 +110,10 @@ seront prouvés.
   `BACKUP_OFFSITE_MAX_HOURS` dans `data/backup/backup.conf`). Le message dit quoi faire. Le script
   de sauvegarde chiffrée note la date de la dernière copie hors machine réussie et accepte un
   dossier de copie déclaré sur une autre machine (`BACKUP_DIR_OFFSITE=1`).
+- Hub C, essai Vigie du grand réseau (`make essai-vigie-ui`) : la carte des rovers est comparée
+  à la réponse même que la page a reçue du hub, et non à une relecture faite après coup. Le
+  nombre de rovers fictifs du mode démonstration suit l'heure : la relecture pouvait différer
+  d'un rover et l'essai échouait environ une fois sur deux. L'égalité reste exigée au rover près.
 
 ### Limites connues
 
