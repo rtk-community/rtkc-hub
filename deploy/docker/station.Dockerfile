@@ -6,7 +6,10 @@
 # Depuis la sortie du Rust (étape 2, c_port/docs/station-sortie-du-rust.md), l'image ne contient plus
 # la Station Rust. Programme lié à la glibc de Debian (« -gnu », comme l'ancien programme de
 # l'image : les versions que le hub installe dans le volume restent du même genre).
-FROM debian:trixie-slim AS build
+# Image de base épinglée par empreinte (index multi-architecture), relevée le 22/12/2026 ;
+# version lisible : debian:trixie-slim (Debian 13 « trixie »).
+# Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS build
 RUN apt-get update && apt-get install -y --no-install-recommends gcc-14 make python3 pkg-config \
       libevent-dev libssl-dev zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -37,7 +40,8 @@ RUN make -s -C c_port -j"$(nproc)" CC=gcc-14 BUILD=/build /build/rtkc-station \
  && cp /build/rtkc-station /out/rtkc-station-master \
  && cmp /out/rtkc-station /out/rtkc-station-master
 
-FROM debian:trixie-slim AS runtime
+# debian:trixie-slim (Debian 13), même empreinte que la construction.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runtime
 # Bibliothèques que lie la Station C (c_port/station-reseau/bibliotheques-c.tsv).
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata \
       libevent-2.1-7t64 libevent-extra-2.1-7t64 libevent-openssl-2.1-7t64 libssl3t64 zlib1g \

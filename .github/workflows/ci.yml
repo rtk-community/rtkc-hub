@@ -59,11 +59,14 @@ jobs:
       - run: git fetch --no-tags --depth=1 origin main && python3 -I scripts/migrations-figees.py FETCH_HEAD
       # Numéros des produits (fichiers VERSION, tools/paquet/versions.py) : forme MAJEUR.MINEUR.CORRECTIF,
       # jamais en recul par rapport à main, rubrique du journal pour toute montée ; puis les essais des
-      # outils de paquet (relève, journal de publication, entrée du canal).
+      # outils de paquet (relève, journal de publication, entrée du canal, fichier d'empreintes) ;
+      # images de base des Dockerfile épinglées par empreinte (docs/images-epinglees.md).
       - run: |
           python3 -I tools/paquet/versions.py controle FETCH_HEAD
           python3 -I tools/paquet/versions.py --essai
           python3 -I tools/paquet/journal-publication.py --essai
+          python3 -I tools/images_epinglees.py --essai
+          python3 -I tools/images_epinglees.py controle
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

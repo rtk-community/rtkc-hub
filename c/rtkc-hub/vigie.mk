@@ -37,10 +37,13 @@ VIGIE_DEPS = $(addprefix vigie/,$(VIGIE_HTML) $(VIGIE_JS) $(VIGIE_CSS)) vigie $(
 
 # Pages faites, pour les liens de la coquille (coquille.js) : une page pas encore faite ouvre
 # l'ancienne interface. Récrit quand une page est ajoutée ou retirée (date du dossier vigie/).
-$(B)/gen/vigie/pages.js: vigie vigie.mk
+# Toutes les pages Réseau chargent pages.js après gabarits.js. Embarquer les
+# ajouts ici préserve les gabarits et le HTML des pages existantes.
+$(B)/gen/vigie/pages.js: vigie vigie.mk vigie/menus-ajoutes.js
 	@mkdir -p $(B)/gen/vigie
 	printf '%s\n' '// SPDX-License-Identifier: AGPL-3.0-or-later' '// Écrit par vigie.mk : pages Vigie intégrées au programme.' \
 	  'var VIGIE_PAGES = [$(subst $(eval) ,$(comma),$(foreach f,$(VIGIE_HTML),"$(f)"))];' > $@.tmp
+	cat vigie/menus-ajoutes.js >> $@.tmp
 	mv $@.tmp $@
 
 # Outil de construction (compilé avec les mêmes exigences que le hub).
@@ -56,9 +59,10 @@ $(B)/gen/vigie_fichiers.c: $(B)/embarquer $(VIGIE_DEPS) vigie.mk
 $(B)/gen/vigie_fichiers.o: $(B)/gen/vigie_fichiers.c src/vigie.h
 	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) -include src/vigie.h -c $< -o $@
 
-# Route et table : liées au seul serveur (mh-backoffice et sa version aux assainisseurs).
-VIGIE_UI_SRC = src/routes_vigie.c src/vigie_entetes.c $(B)/gen/vigie_fichiers.c
-VIGIE_UI_OBJ = $(B)/routes_vigie.o $(B)/vigie_entetes.o $(B)/gen/vigie_fichiers.o
+# Route et table : liées au seul serveur (mh-backoffice et sa version aux assainisseurs) ; vigie_entetes.c
+# est lié à tout le hub (HUB_SRC, Makefile), la compression des réponses de l'API s'en sert aussi.
+VIGIE_UI_SRC = src/routes_vigie.c $(B)/gen/vigie_fichiers.c
+VIGIE_UI_OBJ = $(B)/routes_vigie.o $(B)/gen/vigie_fichiers.o
 
 # En-têtes de cache et de compression (vigie_entetes.c, venus du client) : essai et fuzz.
 $(B)/test-vigie-entetes-san: tests/test_vigie_entetes.c src/vigie_entetes.c src/vigie_entetes.h | $(B)
@@ -146,3 +150,19 @@ check: vigie-relectures-check
 vigie-bases-carte-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-bases-carte.cjs vigie $(B)/gen/vigie
 check: vigie-bases-carte-check
+
+# Banc de vitesse du changement de page (docs/hub-c/vigie-vitesse-criteres.md) : une mesure, pas un
+# essai (hors de check). Base jetable remplie par tools/base_vigie_vitesse.sql, hub optimisé, Chromium
+# ralenti 4 ×. Résultat brut dans $(BANC_VITESSE_SORTIE).
+BANC_VITESSE_SORTIE ?= $(B)/banc-vigie-vitesse.json
+.PHONY: banc-vigie-vitesse
+banc-vigie-vitesse: $(B)/mh-backoffice
+	tools/base_jetable.sh $(PYTHON) -I tools/banc_vigie_vitesse.py --c $(B)/mh-backoffice --sortie $(BANC_VITESSE_SORTIE)
+
+# Garde-fou de la vitesse des pages (sans seuil de temps) : requêtes et octets reçus de
+# chaque page au plus ceux de tests/vigie-vitesse/plafonds.json, JSON de l'API compressé, réponse
+# courte de bases-compact sous le seuil ; même jeu de données que le banc, Chromium sans ralentissement.
+.PHONY: essai-vigie-vitesse
+essai-vigie-vitesse: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vigie_vitesse.py --c $(B)/mh-backoffice-san
+check: essai-vigie-vitesse

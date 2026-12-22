@@ -4,8 +4,11 @@
 # conteneur « backup »).
 #
 # Contenu : dernière copie de la base (backups/hub-*.sql.gz), .env, data/tls, clé de signature
-# des versions (data/updates/signing.key*), data/wireguard, data/decipede (hors firmwares),
-# docker-compose.override.yml s'il existe. Archive tar.gz chiffrée par age vers les clés
+# des versions (data/updates/signing.key*), data/wireguard, data/caster-conf (ports du caster
+# choisis dans Vigie), data/decipede (hors firmwares), docker-compose.override.yml s'il existe.
+# Avec cette archive, un hub remis à neuf reprend ses Stations appairées sans rien changer chez
+# elles (tools/essai_sauvegarde_restauration.py). Elle contient des secrets (.env, clés) : seul le
+# chiffrement age la protège, la clé privée du propriétaire se garde comme un secret. Archive tar.gz chiffrée par age vers les clés
 # publiques du propriétaire (data/backup/recipients.txt) : le hub ne détient jamais la clé qui
 # déchiffre, une archive volée ne révèle ni mot de passe ni clé.
 #
@@ -13,7 +16,15 @@
 #   BACKUP_DIR=/media/usb/rtkc-hub   copie locale (défaut : backups/chiffrees)
 #   BACKUP_REMOTE=nom:chemin              dépôt rclone (configuré par « rclone config »)
 #   BACKUP_KEEP=14                        archives gardées de chaque côté
+#   BACKUP_DIR_OFFSITE=1                  BACKUP_DIR est sur une autre machine (partage réseau
+#                                         monté) : la copie locale compte comme copie hors machine
+#   BACKUP_OFFSITE_MAX_HOURS=72           âge maximal de la dernière copie hors machine avant
+#                                         l'alerte du hub (1 à 8760 heures)
 # Sans recipients.txt : rien n'est fait (état « non configurée »).
+# État (data/host/backup.json, lu par l'agent du serveur) : en plus du résultat, offsite_configured
+# (une copie hors machine est réglée), offsite_at_utc (dernière copie hors machine réussie, gardée
+# d'une nuit à l'autre) et offsite_max_hours. Le hub en tire l'alerte « sauvegardes seulement sur
+# ce serveur » (host:backup:offsite) ; une clé USB branchée sur le serveur ne compte pas.
 # Relecture : age -d -i clé.txt rtkc-hub-….tar.gz.age | tar xz
 set -uo pipefail
 HUB_DIR="${HUB_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
@@ -26,16 +37,34 @@ umask 077
 
 conf() { [ -f "$CONF" ] && grep -E "^$1=" "$CONF" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# Copie hors machine : réglée (dépôt rclone, ou BACKUP_DIR déclaré sur une autre machine) ;
+# OFFSITE_OK=1 quand cette passe l'a faite. Seuil de l'alerte du hub : BACKUP_OFFSITE_MAX_HOURS.
+OFFSITE_CONF=0; OFFSITE_OK=0
+if [ -n "$(conf BACKUP_REMOTE)" ] || [ "$(conf BACKUP_DIR_OFFSITE)" = 1 ]; then OFFSITE_CONF=1; fi
+OFFSITE_MAX="$(conf BACKUP_OFFSITE_MAX_HOURS)"; OFFSITE_MAX="${OFFSITE_MAX:-72}"
 status() { # ok configured file size local remote error
-  python3 - "$STATUS" "$@" <<'PY'
-import json, sys, datetime
-f, ok, configured, name, size, local, remote, error = sys.argv[1:9]
+  python3 - "$STATUS" "$OFFSITE_CONF" "$OFFSITE_OK" "$OFFSITE_MAX" "$@" <<'PY'
+import json, os, sys, datetime
+f, off_conf, off_ok, off_max, ok, configured, name, size, local, remote, error = sys.argv[1:12]
+now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+# Dernière copie hors machine réussie : celle de cette passe, sinon celle gardée par la précédente.
+try:
+    before = json.load(open(f)).get("offsite_at_utc")
+except (OSError, ValueError, AttributeError):
+    before = None
+try:
+    off_max = int(off_max) if 1 <= int(off_max) <= 8760 else 72
+except ValueError:
+    off_max = 72
 json.dump({
-    "at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "at_utc": now,
     "configured": configured == "1", "ok": ok == "1", "file": name or None,
     "size": int(size or 0), "local": local == "1", "remote": remote == "1", "error": error or None,
+    "offsite_configured": off_conf == "1",
+    "offsite_at_utc": now if off_ok == "1" else (before if isinstance(before, str) else None),
+    "offsite_max_hours": off_max,
 }, open(f + ".tmp", "w"))
-import os; os.replace(f + ".tmp", f)
+os.replace(f + ".tmp", f)
 PY
 }
 fail() { echo "ÉCHEC : $*" >&2; status 0 1 "${NAME:-}" 0 0 0 "$*"; exit 1; }
@@ -51,6 +80,8 @@ REMOTE="$(conf BACKUP_REMOTE)"
 KEEP="$(conf BACKUP_KEEP)"; KEEP="${KEEP:-14}"
 case "$KEEP" in ''|*[!0-9]*) fail "BACKUP_KEEP : nombre attendu" ;; esac
 [ "$KEEP" -ge 1 ] || fail "BACKUP_KEEP : 1 au moins"
+case "$OFFSITE_MAX" in ''|*[!0-9]*) fail "BACKUP_OFFSITE_MAX_HOURS : nombre d'heures attendu (1 à 8760)" ;; esac
+if [ "$OFFSITE_MAX" -lt 1 ] || [ "$OFFSITE_MAX" -gt 8760 ]; then fail "BACKUP_OFFSITE_MAX_HOURS : 1 à 8760 heures"; fi
 # Dépôt « nom:chemin » seulement : les identifiants restent dans rclone.conf.
 if [ -n "$REMOTE" ] && ! [[ "$REMOTE" =~ ^[A-Za-z0-9_.\ -]+:[^,]*$ ]] || [[ "$REMOTE" == -* ]]; then
   fail "BACKUP_REMOTE : « nom:chemin » attendu, sans paramètre ni identifiant"
@@ -74,7 +105,10 @@ LIST="$(mktemp)"; trap 'rm -f "$LIST"' EXIT
 {
   echo "$DUMP"
   for f in .env docker-compose.override.yml; do [ -f "$f" ] && echo "$f"; done
-  for d in data/tls data/wireguard; do [ -d "$d" ] && find "$d" -type f -size -4M; done
+  # data/caster-conf : ports d'écoute du caster choisis dans Vigie (bloc balisé de caster.yaml).
+  # Sans lui, une installation neuve repart sur 2101 et une Station réglée pour pousser sur 443 ne
+  # trouve plus le caster (essai de sauvegarde et restauration).
+  for d in data/tls data/wireguard data/caster-conf; do [ -d "$d" ] && find "$d" -type f -size -4M; done
   # Clé privée WireGuard du serveur (hors de data/, posée par install.sh) : sans elle, une
   # restauration sur un autre serveur décroche toutes les stations du tunnel (audit du 8/11).
   [ -f /etc/wireguard/hub-server.key ] && echo /etc/wireguard/hub-server.key
@@ -91,6 +125,8 @@ NAME="rtkc-hub-${HOST:-hub}-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.age"
 OUT="$DIR/$NAME"
 tar -czf - --files-from="$LIST" | age -R "$RECIP" -o "$OUT.part" || { rm -f "$OUT.part"; fail "archive ou chiffrement"; }
 mv "$OUT.part" "$OUT"
+# Archive écrite dans un BACKUP_DIR déclaré sur une autre machine : copie hors machine faite.
+if [ "$(conf BACKUP_DIR_OFFSITE)" = 1 ]; then OFFSITE_OK=1; fi
 SIZE=$(stat -c %s "$OUT")
 COUNT=$(wc -l < "$LIST")
 ours() { grep -E "^rtkc-hub-${HOST:-hub}-[0-9]{8}T[0-9]{6}Z\.tar\.gz\.age$" | sort; }
@@ -103,9 +139,11 @@ if [ -n "$REMOTE" ]; then
   BASE="${REMOTE%/}"
   timeout 1800 "$RCLONE" copyto "$OUT" "$BASE/$NAME" || fail "envoi vers $BASE"
   R=1
+  OFFSITE_OK=1
   "$RCLONE" lsf --files-only "$BASE" 2>/dev/null | ours | head -n -"$KEEP" | while read -r old; do
     "$RCLONE" deletefile "$BASE/$old" || true
   done
 fi
+[ "$OFFSITE_CONF" = 1 ] || echo "attention : aucune copie hors de ce serveur (BACKUP_REMOTE ou BACKUP_DIR_OFFSITE=1) ; le hub lève une alerte" >&2
 echo "sauvegarde chiffrée : $OUT ($COUNT fichiers, $SIZE octets)${REMOTE:+, envoyée vers $REMOTE}"
 status 1 1 "$NAME" "$SIZE" 1 "$R" ""

@@ -401,6 +401,9 @@ def env_hub(st, db, port, racine):
         # Propre au hub C : mode démonstration (bases et rovers fictifs) éteint, sans quoi le hub C
         # répondrait autrement que le Rust sur un hub vide.
         'MH_MODE_DEMO': '0',
+        # Traces des rovers : 24 h, le défaut du Rust, posé pour les deux hubs (le hub C n'en garde
+        # aucune par défaut, src/conservation.h) ; un scénario qui donne sa valeur la remplace.
+        'ROVER_TRACK_HOURS': '24',
     }
     for cle, nom in [('CASTER_CONFIG_DIR', 'caster'), ('HUB_ARCHIVE_DIR', 'archive'),
                      ('HUB_DECIPEDE_DIR', 'decipede'), ('HUB_UPDATES_DIR', 'updates'),
@@ -1699,6 +1702,8 @@ def regles():
     rg['ecarts_c_requetes_tous'] = ec.get('requetes', [])
     # Réglages propres au C posés dans SA base avant son démarrage (ecart_c_sql_avant).
     rg['ecarts_c_sql_avant'] = ec.get('sql_avant_c', [])
+    # Lignes que le Rust garde et que le C, voulu, efface, limitées aux scénarios nommés.
+    rg['ecarts_c_lignes_rust_tous'] = ec.get('lignes_rust', [])
     return rg
 
 
@@ -1719,6 +1724,7 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_journaux'] = {t: e for t, e in rg.get('ecarts_c_journaux_tous', {}).items()
                                if nom in e.get('scenarios', ())}
     rg['ecarts_c_requetes'] = [e for e in rg.get('ecarts_c_requetes_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_lignes_rust'] = [e for e in rg.get('ecarts_c_lignes_rust_tous', ()) if nom in e.get('scenarios', ())]
     return rg
 
 
@@ -1741,7 +1747,7 @@ def ecarts_c_scenarios_inconnus(rg):
     banc/scenarios (déclaration qui ne servirait jamais)."""
     noms = {f.stem for f in SCENARIOS.glob('*.json')}
     entrees = list(rg.get('ecarts_c_reponses_tous', ())) + list(rg.get('ecarts_c_journaux_tous', {}).values()) \
-        + list(rg.get('ecarts_c_requetes_tous', ()))
+        + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ()))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
             for e in entrees for s in e.get('scenarios', ()) if s not in noms]
 
@@ -2538,6 +2544,38 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False):
             rows.append(json.dumps(r, sort_keys=True, ensure_ascii=False))
         res[t] = sorted(rows)
     return res
+
+
+def ecart_c_lignes_rust(rg, base):
+    """Lignes que le Rust garde et que le hub C efface, voulu (ecarts_c.json, rubrique « lignes_rust »,
+    limitée aux scénarios nommés) : retirées du relevé du Rust (base vivante ou référence figée), et
+    dites ; une entrée qui ne retire rien est dite aussi (déclaration périmée ?). `base` : {table:
+    [ligne JSON]} ; chaque entrée donne `table` et `egal` ({colonne: valeur}, toutes égales)."""
+    if not isinstance(base, dict):
+        return base
+    out = dict(base)
+    for e in rg.get('ecarts_c_lignes_rust', ()):
+        t = e['table']
+        garde, retirees = [], 0
+        for l in out.get(t, []):
+            try:
+                x = json.loads(l)
+            except (TypeError, ValueError):
+                garde.append(l)
+                continue
+            if isinstance(x, dict) and all(x.get(k) == v for k, v in e['egal'].items()):
+                retirees += 1
+            else:
+                garde.append(l)
+        if retirees:
+            print(f'  écart voulu déclaré, table {t} : {retirees} ligne(s) du Rust mise(s) de côté, '
+                  f'effacée(s) par le hub C (lignes_rust de ecarts_c.json, {e["commit"]})')
+        else:
+            print(f'  ÉCART déclaration sans effet, table {t} : aucune ligne du Rust {json.dumps(e["egal"])} '
+                  f'(lignes_rust de ecarts_c.json, {e["commit"]})')
+        if t in out:
+            out[t] = garde
+    return out
 
 
 def comparer_bases(a, b):
@@ -3893,7 +3931,10 @@ def un_scenario(st, args, n, f, rg):
         apres = [bases_masquees(J, instantane(st, h.db, rg, ignorees, secrets_de(scen, variables[k]), rust=h.rust,
                                               cons=h.purge))
                  for k, h in enumerate(hubs)]
-        rapport['ecarts'] += comparer_bases(*J.paire('bases:apres', apres))
+        ref_apres, c_apres = J.paire('bases:apres', apres)
+        if any(not h.rust for h in hubs) and J.mode != 'enregistrer':
+            ref_apres = ecart_c_lignes_rust(rg, ref_apres)
+        rapport['ecarts'] += comparer_bases(ref_apres, c_apres)
         rapport['ecarts'] += [f'référence figée : relevé « {c} » jamais rejoué' for c in J.non_rejoues()]
         if J.mode == 'enregistrer':
             rapport['releves'] = J.obs

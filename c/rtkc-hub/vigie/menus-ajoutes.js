@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Interface Vigie du hub C : sous-onglets ajoutés aux menus :
 //   Rovers › Comptes NTRIP (rovers-comptes.html) ;
-//   Bases › Accès des Stations (acces-stations.html), jetons qui relient une Station au hub.
+//   Bases › Accès des Stations (acces-stations.html), jetons qui relient une Station au hub ;
+//   Réseau › Moteurs de correction et VBS+ (exploitation uniquement pour ce dernier).
 // La coquille lit les sous-onglets dans VIGIE_GABARITS à chaque rendu (gabarits.js, produit par
-// tools/vigie_gabarits.py, ne se modifie pas à la main) : ce fichier, chargé après gabarits.js par les
-// pages des groupes Rovers et Bases, y ajoute ces deux liens, une seule fois chacun (rien si la coquille
-// les a déjà, par exemple dans sa liste SOUS_AJOUTES). Les droits restent ceux de la coquille : un
-// propriétaire de bases ne voit pas ces pages.
+// tools/vigie_gabarits.py, ne se modifie pas à la main). vigie.mk intègre les ajouts à pages.js.
+// Les pages Rovers et Bases ont aussi une balise pour ce fichier. Ne rien installer deux fois.
 /* global VIGIE_GABARITS */
-(function () {
+var VigieMenus = (function () {
   "use strict";
+  if (typeof VigieMenus !== "undefined") { return VigieMenus; }
   var AJOUTS = {
     "rovers.html": { fr: [["rovers-comptes.html", "Comptes NTRIP"]], en: [["rovers-comptes.html", "NTRIP accounts"]] },
     "bases.html": { fr: [["acces-stations.html", "Accès des Stations"]], en: [["acces-stations.html", "Station access"]] }
@@ -24,4 +24,22 @@
       });
     });
   });
+  function reseau(me) {
+    var permis = me && (me.role === "admin" || me.role === "operator");
+    ["fr", "en"].forEach(function (lg) {
+      var g = VIGIE_GABARITS[lg], s = g && g.sous && g.sous["caster.html"];
+      if (!s || !Array.isArray(s.liens)) { return; }
+      var liens = s.liens.filter(function (l) { return l[0] !== "moteurs.html" && l[0] !== "vbs-plus.html"; });
+      var i = liens.findIndex(function (l) { return l[0] === "vbs.html"; });
+      if (i < 0) { return; }
+      liens.splice(i, 0, ["moteurs.html", lg === "en" ? "Correction engines" : "Moteurs de correction"]);
+      if (permis) { liens.splice(i + 2, 0, ["vbs-plus.html", "VBS+"]); }
+      s.liens = liens;
+    });
+    return permis;
+  }
+  reseau(null);
+  // La coquille donne le compte qu'elle a déjà lu, avant le premier rendu (coquille.js, charger) :
+  // aucune requête de plus, et le menu est complet dès le premier dessin.
+  return {reseau:reseau};
 })();

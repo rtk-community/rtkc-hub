@@ -316,6 +316,88 @@ static void backup_advice(json_t *v, const json_t *b, int64_t now_ns)
 	mh_buf_free(&m);
 }
 
+/* Seuil de la copie hors machine : offsite_max_hours entier de 1 à 8 760 (un an), sinon le défaut. */
+static int64_t hors_machine_heures(const json_t *b)
+{
+	const json_t *v = at(b, "offsite_max_hours");
+	if (json_is_integer(v) && json_integer_value(v) >= 1 && json_integer_value(v) <= 8760)
+		return (int64_t)json_integer_value(v);
+	return MH_HORS_MACHINE_HEURES;
+}
+
+static const char RISQUE[] =
+	" Un disque qui lâche, un vol ou un incendie emporterait le hub et ses sauvegardes en même temps"
+	" (une clé USB branchée sur ce serveur ne compte pas : elle part avec lui). Que faire : ";
+static const char REGLER[] =
+	"régler une copie hors de ce serveur dans data/backup/backup.conf : BACKUP_REMOTE (dépôt rclone :"
+	" stockage en ligne, autre serveur) ou BACKUP_DIR vers le disque d'une autre machine avec"
+	" BACKUP_DIR_OFFSITE=1, puis lancer « sudo systemctl start rtkc-hub-backup » (docs/exploitation.md,"
+	" « Sauvegarde chiffrée »).";
+
+int mh_host_hors_machine(const json_t *inventory, int64_t now_ns, mh_buf *msg)
+{
+	if (!json_is_object(inventory) || !json_object_get(inventory, "backup"))
+		return MH_HORS_MACHINE_INCONNU;
+	const json_t *b = json_object_get(inventory, "backup");
+	if (!json_is_object(b)) {
+		mh_buf_puts(msg, "Les sauvegardes du hub n'existent que sur ce serveur : la sauvegarde chiffrée de la"
+				 " nuit n'a jamais tourné (minuteur rtkc-hub-backup.timer absent ou jamais lancé).");
+		mh_buf_puts(msg, RISQUE);
+		mh_buf_puts(msg, "installer le minuteur (sudo ./deploy/update.sh), déposer la clé publique age du"
+				 " propriétaire dans data/backup/recipients.txt, puis ");
+		mh_buf_puts(msg, REGLER);
+		return MH_HORS_MACHINE_ALERTE;
+	}
+	if (!json_is_true(at(b, "configured"))) {
+		mh_buf_puts(msg, "Les sauvegardes du hub n'existent que sur ce serveur : la sauvegarde chiffrée n'est pas"
+				 " configurée.");
+		mh_buf_puts(msg, RISQUE);
+		mh_buf_puts(msg, "déposer la clé publique age du propriétaire dans data/backup/recipients.txt, puis ");
+		mh_buf_puts(msg, REGLER);
+		return MH_HORS_MACHINE_ALERTE;
+	}
+	/* Dernière copie hors machine réussie : offsite_at_utc ; à défaut (script d'avant ce champ),
+	 * la dernière sauvegarde si elle a réussi et a été envoyée au dépôt distant. */
+	const char *a = as_str(at(b, "offsite_at_utc"));
+	if (!a && json_is_true(at(b, "ok")) && json_is_true(at(b, "remote")))
+		a = as_str(at(b, "at_utc"));
+	int64_t as = 0;
+	int32_t an = 0;
+	bool date = a && mh_rfc3339_strict(a, strlen(a), &as, &an);
+	bool reglee = json_is_true(at(b, "offsite_configured")) || json_is_true(at(b, "remote")) || date;
+	if (!reglee) {
+		mh_buf_puts(msg, "Les sauvegardes chiffrées du hub restent sur ce serveur : aucune copie hors machine"
+				 " n'est réglée.");
+		mh_buf_puts(msg, RISQUE);
+		mh_buf_puts(msg, REGLER);
+		return MH_HORS_MACHINE_ALERTE;
+	}
+	if (!date) {
+		mh_buf_puts(msg, "Aucune copie hors machine des sauvegardes n'a encore réussi : elles n'existent que sur"
+				 " ce serveur.");
+		mh_buf_puts(msg, RISQUE);
+		mh_buf_puts(msg, "lire « journalctl -u rtkc-hub-backup » (dépôt rclone joignable ? disque de l'autre"
+				 " machine monté ?), corriger, puis lancer « sudo systemctl start rtkc-hub-backup ».");
+		return MH_HORS_MACHINE_ALERTE;
+	}
+	int64_t h = hors_machine_heures(b);
+	int64_t ds = mh_since_secs(now_ns, as, an);
+	if (ds > h * 3600 || (ds == h * 3600 && mh_since_nanos(now_ns, as, an) > 0)) {
+		char d[64];
+		dmy_hm(as, d);
+		mh_buf_putf(msg,
+			    "La dernière copie hors machine des sauvegardes date du %s, il y a plus de %" PRId64
+			    " h : depuis, elles n'existent que sur ce serveur.",
+			    d, h);
+		mh_buf_puts(msg, RISQUE);
+		mh_buf_puts(msg, "lire « journalctl -u rtkc-hub-backup » (dépôt rclone joignable ? disque de l'autre"
+				 " machine monté ?), corriger, puis lancer « sudo systemctl start rtkc-hub-backup ». Seuil"
+				 " réglable : BACKUP_OFFSITE_MAX_HOURS dans data/backup/backup.conf.");
+		return MH_HORS_MACHINE_ALERTE;
+	}
+	return MH_HORS_MACHINE_OK;
+}
+
 json_t *mh_host_suggest(const json_t *last, const json_t *state, bool avg_row, const double avg[5], const bool has[5],
 			const json_t *db, int64_t retention, int64_t now_ns)
 {

@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## À venir
+
+- Vigie, Réseau. Catalogue des moteurs de correction par usage, disponibilité de NEAR sans rover, supervision et réglages de VBS+ sur publications locales. VBS+ reste éteint par défaut.
+
 ## 1.0 — première publication
 
 C'est la première version publique du Hub de RTK Community et de son caster NTRIP.
@@ -80,6 +84,32 @@ seront prouvés.
   moteur et une qualité des positions « non vérifiée ». Ce que le hub lit en plus du moteur est
   facultatif ; sans lui, Vigie écrit « non disponible avec ce moteur ». Bases témoins exclues du
   calcul (`VBS_WITNESSES`, vide par défaut). Voir `docs/integration-vbs-rtkc.md`.
+- Hub C, traces des rovers (vie privée) : par défaut, le hub ne garde **plus aucune trace** des
+  positions des rovers (avant : 24 heures) ; la position sert en direct, puis la session n'en
+  garde qu'un arrondi à 0,1°. Nouveau réglage « Traces des rovers » (Système › Données,
+  administrateur) pour en garder de 1 à 8784 heures, journalisé ; le couper ou raccourcir la durée
+  efface aussitôt ce qui dépasse. `ROVER_TRACK_HOURS=0` est accepté et vaut « aucune trace ».
+  **À savoir** : sans trace gardée, le détail d'une session, la carte de densité et l'âge des
+  corrections n'ont plus de points ; pour retrouver l'ancien comportement, allumer le réglage à
+  24 heures (et le dire dans la politique de confidentialité).
+- Hub, effacement des traces des rovers : la purge automatique et l'effacement des données d'un
+  rover, lancés en même temps, pouvaient se bloquer l'un l'autre ; la base annulait alors l'un des
+  deux. Le second attend maintenant la fin du premier (migration 0187).
+- Hub C23, carte de couverture VBS de Vigie : la date et l'âge du calcul sont affichés ; au-delà de
+  `VBS_COVERAGE_STALE_H` heures (12 par défaut), un bandeau dit « calcul périmé ». Quand `vbsd` est
+  absent ou le VBS éteint, la carte le dit et montre ses tuiles comme un ancien calcul, pas comme le
+  service actuel (`GET /api/v1/vbs/coverage/assessment`, propre au hub C).
+- Hub C23, carte de couverture VBS : les bases qui ont servi au calcul sont dessinées avec leur état
+  actuel (active, muette, en quarantaine, archivée) ; une tuile « station virtuelle » dont aucune
+  base du calcul n'est encore active n'est plus montrée couverte.
+- Hub C23, carte de couverture VBS : une tuile à plus de `VBS_COVERAGE_MAX_KM` (28 km par défaut,
+  portée du moteur en base simple) de toute base active est « hors couverture » ; l'infobulle donne
+  la distance à la base active la plus proche.
+- Hub C23, carte de couverture VBS : plus de station virtuelle proposée en pleine mer, d'après les
+  fonds de carte déjà livrés avec le hub (Natural Earth) ; près des côtes, rien ne change.
+- Hub C23, essai `make essai-vbs-decide` : vérifie de bout en bout les fichiers et options que le
+  hub passe à `vbsd --decide` (génération appliquée, marque « inside-hull », superviseur sans
+  génération, lien invalide) ; aucun changement de comportement.
 - Hub C23, correctif : une base muette (aucune donnée depuis 5 minutes) n'affiche plus son ancien
   score de qualité comme s'il était actuel. Partout dans Vigie (Signal des bases, fiche de la base,
   Modération, Carte) son score devient « sans objet », avec « muette depuis … », la date de la
@@ -101,6 +131,28 @@ seront prouvés.
 - Hub C, essais : une garde qui lance un essai (ou `make check` entier) sans aucun accès au
   réseau et le fait échouer s'il essaie de joindre une autre machine (`make check-sans-sortie`).
   Passée sur `make check` entier : aucune tentative de sortie.
+- Hub C, fond de carte OpenFreeMap : le worker de MapLibre reçoit sa propre politique de sécurité
+  (lecture sur le hub seulement). Avec la politique en mode bloquant, il ne pouvait lire aucune tuile
+  et le fond restait vide sur toutes les cartes de Vigie.
+- Hub C23, carte de couverture VBS : sur le fond OpenFreeMap, tuiles en voile léger (rues, villes et
+  côtes lisibles dessous), bord fin de la couleur de la tuile, « hors couverture » en gris moyen ;
+  ancien calcul plus pâle encore ; légende aux mêmes couleurs et opacités que la carte.
+- Hub C23, vitesse des pages de Vigie (correctif, sans réglage) : les réponses JSON de l'API sont
+  compressées (gzip) quand le navigateur l'accepte ; les statistiques du réseau lisent des cumuls du
+  trafic par minute et par heure tenus par la base (migration 0186) au lieu de chaque ligne ; le
+  compte de l'utilisateur est lu en même temps que les données de la page ; un petit réseau
+  n'attend plus la liste entière des bases pour savoir qu'il est petit. Mêmes données affichées.
+  Mesure avant et après : `docs/hub-c/vigie-vitesse-criteres.md`.
+- Hub C, sortie du Rust : inventaire de ce qui dépend encore du hub Rust, avec les temps mesurés
+  sur la CI (`docs/hub-c/sortie-du-rust.md`), et une garde dans `make check`
+  (`make sans-rust-check`) qui prouve que les étapes de la tâche « Hub C contre hub Rust »
+  (normes, essais, politique de sécurité de contenu) ne lancent plus aucun programme Rust : leurs
+  comparaisons lisent les résultats figés du Rust. Deux comparaisons au bit près qui ne tournaient
+  qu'à la main avec le Rust sont figées et entrent dans `make check`, avec les mêmes cas :
+  le relais transformateur (`make compare-transform-fige`, 40 000 cas) et les calculs GNSS
+  (`make compare-gnss-fige`, 45 380 cas). Les fichiers gzip abîmés de `compare-gnss` ont les mêmes
+  octets quelle que soit la version de Python (avec Python 3.12, celui d'Ubuntu 24.04, l'en-tête
+  différait et la comparaison figée s'arrêtait).
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
@@ -108,6 +160,35 @@ seront prouvés.
   aussi quand la machine est à l'heure de Paris. Ses requêtes calculent les dates en UTC, comme
   le hub ; avant, les jours semés avant un changement d'heure glissaient d'une heure (13 ou 15
   lignes au lieu de 14) et l'essai échouait. Le hub n'est pas changé.
+- Hub C : alerte « sauvegardes seulement sur ce serveur » (`host:backup:offsite`, toujours
+  allumée), dans la page Alertes de Vigie et l'API des alertes, quand aucune copie des sauvegardes
+  n'est faite hors de la machine du hub, ou quand la dernière a plus de 72 h (seuil réglable,
+  `BACKUP_OFFSITE_MAX_HOURS` dans `data/backup/backup.conf`). Le message dit quoi faire. Le script
+  de sauvegarde chiffrée note la date de la dernière copie hors machine réussie et accepte un
+  dossier de copie déclaré sur une autre machine (`BACKUP_DIR_OFFSITE=1`).
+- Hub C, essai Vigie du grand réseau (`make essai-vigie-ui`) : la carte des rovers est comparée
+  à la réponse même que la page a reçue du hub, et non à une relecture faite après coup. Le
+  nombre de rovers fictifs du mode démonstration suit l'heure : la relecture pouvait différer
+  d'un rover et l'essai échouait environ une fois sur deux. L'égalité reste exigée au rover près.
+- Sauvegarde chiffrée du hub : l'archive contient aussi `data/caster-conf/` (ports du caster
+  choisis dans Vigie) ; avant, un hub restauré repartait sur le port 2101 et une Station réglée
+  sur 443 ne trouvait plus le caster. Un essai sauvegarde, efface et restaure le hub, puis vérifie
+  qu'une Station simulée revient avec ses seuls anciens identifiants (jeton, autorité épinglée,
+  clé de publication, port du caster) et qu'aucun secret n'est écrit en clair. La documentation
+  dit ce que contient l'archive et qu'elle se garde comme un secret.
+- Exercice de restauration : il vérifie que l'image essayée est celle du hub C et l'écrit dans
+  son résultat ; la page de restauration dit que ses chiffres datent encore du hub Rust et ce
+  qu'il faut pour rejouer l'exercice.
+- Hub C, « Demander à l'assistant » (page Agents IA) : un avertissement dit, en français et en
+  anglais, à quel fournisseur extérieur partent les données et lesquelles ; le bouton « Voir ce qui
+  sera envoyé » montre la requête exacte sans rien envoyer. Correctif RGPD : avant chaque envoi, les
+  adresses IP, courriels, propriétaires, identifiants matériels et coordonnées précises sont retirés
+  du résumé et de la question, et les positions arrondies à 0,1°. L'assistant reste éteint tant
+  qu'aucune clé n'est réglée. Détails : `docs/hub-c/assistant-ia.md`.
+- Images Docker : les images de base des Dockerfile (Debian, nginx, Ubuntu, Rust) sont épinglées
+  par empreinte, la version restant écrite à côté ; un contrôle de la CI refuse une image de base
+  non épinglée. La publication d'une version produit un fichier d'empreintes SHA-256 de chaque
+  artefact publié (`SHA256SUMS`, vérifiable par `sha256sum -c`). Détails : `docs/images-epinglees.md`.
 
 ### Limites connues
 

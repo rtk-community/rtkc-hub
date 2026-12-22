@@ -7,6 +7,7 @@ de publication après chaque déploiement de nouvelle mise à jour ») et entré
     python3 -I tools/paquet/journal-publication.py canal hub|station X.Y.Z --cible CIBLE \\
             --adresse https://…/paquet.tar.gz (--paquet FICHIER | --sha256 HEX --taille OCTETS) \\
             --journal-adresse https://…/notes.md [--manifeste FICHIER] [--date AAAA-MM-JJ]
+    python3 -I tools/paquet/journal-publication.py empreintes FICHIER… [--sortie SHA256SUMS]
     python3 -I tools/paquet/journal-publication.py --essai
 
 « notes » écrit sur la sortie standard, en français simple, le texte des notes de version
@@ -19,6 +20,13 @@ les deux, va dans les deux ; --tout garde toutes les lignes.
 
 « canal » écrit l'entrée du fichier de flux (format 1, docs/exploitation/canal-mises-a-jour.md),
 à ajouter au fichier canal.txt publié avec le paquet. Rien n'est publié par cet outil.
+
+« empreintes » écrit le fichier d'empreintes SHA-256 de TOUS les artefacts publiés avec une version
+(paquets, notes, canal.txt, manifestes…), au format de « sha256sum » : une ligne
+« <64 chiffres hexadécimaux>  <nom du fichier> » par artefact, triée par nom ; il se publie à côté
+d'eux (nom conseillé : SHA256SUMS) et se vérifie par « sha256sum -c SHA256SUMS ». Sans --sortie, le
+texte va sur la sortie standard. Refusé : liste vide, fichier absent ou vide, deux artefacts de même
+nom, nom avec espace ou retour à la ligne, fichier de sortie parmi les artefacts.
 """
 import base64
 import hashlib
@@ -194,6 +202,35 @@ def canal(produit, version, cible, adresse, journal_adresse, date, sha256=None, 
     return "\n".join(out) + "\n"
 
 
+def empreintes(fichiers, sortie=None):
+    """Texte du fichier d'empreintes (format sha256sum) des artefacts `fichiers`."""
+    if not fichiers:
+        raise Refus("empreintes : au moins un artefact attendu")
+    vus, lignes = {}, []
+    for f in fichiers:
+        p = Path(f)
+        nom = p.name
+        if not nom or any(c in nom for c in " \t\r\n\\") or any(ord(c) < 0x20 for c in nom):
+            raise Refus(f"empreintes : nom « {nom!r} » refusé (espace, retour à la ligne ou caractère de contrôle)")
+        if nom in vus:
+            raise Refus(f"empreintes : deux artefacts nommés « {nom} » ({vus[nom]}, {f})")
+        if sortie is not None and p.resolve() == Path(sortie).resolve():
+            raise Refus(f"empreintes : le fichier de sortie « {sortie} » ne peut pas être un artefact")
+        if not p.is_file():
+            raise Refus(f"empreintes : « {f} » absent")
+        h = hashlib.sha256()
+        taille = 0
+        with p.open("rb") as e:
+            for bloc in iter(lambda: e.read(1 << 20), b""):
+                h.update(bloc)
+                taille += len(bloc)
+        if taille == 0:
+            raise Refus(f"empreintes : « {f} » est vide")
+        vus[nom] = f
+        lignes.append((nom, h.hexdigest()))
+    return "".join(f"{x}  {n}\n" for n, x in sorted(lignes))
+
+
 # ---------------------------------------------------------------------------------------- essais
 
 JOURNAL_ESSAI = """# Journal
@@ -265,6 +302,38 @@ def _essais():
                 verifie(False, f"{k}={v} accepté")
             except Refus:
                 ok += 1
+    with tempfile.TemporaryDirectory() as d:
+        a, b = Path(d) / "hub-1.0.1.tar.gz", Path(d) / "canal.txt"
+        a.write_bytes(b"paquet")
+        b.write_bytes(b"paquet hub 1.0.1 source\nfin\n")
+        e = empreintes([str(b), str(a)])
+        verifie(e == f"{hashlib.sha256(b'paquet hub 1.0.1 source' + bytes([10]) + b'fin' + bytes([10])).hexdigest()}  canal.txt\n"
+                f"{hashlib.sha256(b'paquet').hexdigest()}  hub-1.0.1.tar.gz\n", e)
+        # même texte que sha256sum, et « sha256sum -c » le relit (si l'outil est là)
+        import shutil
+        import subprocess
+        if shutil.which("sha256sum"):
+            r = subprocess.run(["sha256sum", "canal.txt", "hub-1.0.1.tar.gz"], cwd=d, capture_output=True, text=True)
+            verifie(r.stdout == e, r.stdout)
+            (Path(d) / "SHA256SUMS").write_text(e)
+            verifie(subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=d).returncode == 0, "sha256sum -c")
+            a.write_bytes(b"paquet modifie")
+            verifie(subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=d, capture_output=True).returncode != 0,
+                    "sha256sum -c accepte un artefact modifié")
+        (Path(d) / "x").mkdir()
+        c = Path(d) / "x" / "canal.txt"
+        c.write_bytes(b"autre")
+        v = Path(d) / "vide"
+        v.write_bytes(b"")
+        s = Path(d) / "a b"
+        s.write_bytes(b"x")
+        for fichiers, sortie in (([], None), ([str(b), str(c)], None), ([str(Path(d) / "absent")], None), ([str(v)], None),
+                                 ([str(s)], None), ([str(a)], str(a))):
+            try:
+                empreintes(fichiers, sortie)
+                verifie(False, f"{fichiers} accepté")
+            except Refus:
+                ok += 1
     print(f"journal-publication.py : {ok} vérifications, toutes bonnes")
 
 
@@ -285,6 +354,15 @@ def main(argv):
         return defaut
 
     try:
+        if len(args) >= 2 and args[0] == "empreintes":
+            sortie = opt("--sortie")
+            texte = empreintes(args[1:], sortie)
+            if sortie is None:
+                sys.stdout.write(texte)
+            else:
+                Path(sortie).write_text(texte, encoding="ascii")
+                print(f"{sortie} : {texte.count(chr(10))} artefact(s)", file=sys.stderr)
+            return 0
         if len(args) >= 3 and args[0] == "notes" and args[1] in NOMS:
             tout = "--tout" in args
             args = [a for a in args if a != "--tout"]

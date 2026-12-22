@@ -7,6 +7,9 @@
  * une valeur acceptée est toujours de 1 à 182 ; quelle que soit l'entrée, aucune durée calculée ne
  * dépasse 182 jours (jamais 183) ni le réglage accepté. Même entrée lue comme réglage des positions
  * journalières des bases (« conservation:positions_bases ») : acceptée seulement de 120 à 3 650 jours.
+ * Même entrée lue comme réglage des traces des rovers (« rovers:traces ») : acceptée seulement de 0 à
+ * 8 784 heures ; puis comme ROVER_TRACK_HOURS (texte jusqu'au premier octet nul) : jamais négative ni
+ * au-delà de 8 784, 0 si elle est illisible.
  */
 #include <stdint.h>
 #include <stdlib.h>
@@ -54,6 +57,29 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	int64_t re = mh_conservation_r(r, rs1 ? s1 : 0);
 	if (rs1 ? re != s1 : re != r)
 		abort();
+	/* Traces des rovers. */
+	int32_t t1 = -1, t2 = -1;
+	bool rt1 = mh_traces_reglage_lire(txt, size, &t1), rt2 = mh_traces_reglage_lire(txt, size, &t2);
+	if (rt1 != rt2 || t1 != t2 || (rt1 ? !mh_traces_heures_valides(t1) : t1 != -1) ||
+	    (size > MH_CONSERVATION_REGLAGE_MAX && rt1))
+		abort();
+	char *z = malloc(size + 1);
+	if (!z) {
+		free(txt);
+		return 0;
+	}
+	if (size)
+		memcpy(z, data, size);
+	z[size] = '\0';
+	bool lue, ill;
+	int32_t e = mh_traces_env(z, &lue, &ill);
+	if (e < 0 || e > MH_TRACES_MAX_HEURES || (ill && (e != 0 || !lue)) || (!lue && (e != 0 || z[0] != '\0')))
+		abort();
+	mh_traces_origine o;
+	int32_t v = mh_traces_resoudre(size > 0, rt1, rt1 ? t1 : 0, lue, e, &o);
+	if (v < 0 || v > MH_TRACES_MAX_HEURES || (size > 0 ? o != MH_TRACES_REGLAGE || v != (rt1 ? t1 : 0) : false))
+		abort();
+	free(z);
 	free(txt);
 	return 0;
 }

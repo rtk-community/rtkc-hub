@@ -29,6 +29,7 @@
 #include <time.h>
 
 #include "bases_lieux.h"
+#include "comptes.h"
 #include "demo.h"
 #include "json.h"
 #include "query.h"
@@ -981,6 +982,38 @@ static json_t *age(const char *s, int64_t t)
 	return json_integer((json_int_t)(t - e));
 }
 
+/* Nombre de vraies bases non archivées que /bases rendrait à ce compte (toutes ; les siennes pour un
+ * propriétaire), sans les lire : 0, ou -1 et la réponse écrite (refus du compte, erreur de la base),
+ * comme /bases l'aurait écrite. Sert à répondre « grand: false » sans lire la liste entière (un petit
+ * réseau, le cas courant : vitesse de l'accueil, docs/hub-c/vigie-vitesse-criteres.md). */
+static int compter_reelles(mh_ctx *c, int64_t *n)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return -1;
+	mh_user u;
+	int rc = -1;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	char owner[32];
+	if (u.role == MH_ROLE_OWNER)
+		mh_i64s(u.id, owner);
+	const char *v[1] = {u.role == MH_ROLE_OWNER ? owner : nullptr};
+	PGresult *r = mh_q(db, "SELECT count(*) FROM bases WHERE state IS DISTINCT FROM 'archived' AND ($1::bigint IS NULL OR owner_id = $1)", 1, v,
+			   nullptr);
+	if (mh_db_ok(r) && PQntuples(r) == 1) {
+		*n = mh_db_i64(r, 0, 0);
+		rc = 0;
+	} else {
+		mh_db_error(c, r);
+	}
+	PQclear(r);
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+	return rc;
+}
+
 void mh_h_c_seul_bases_compactes(mh_ctx *c)
 {
 	mh_qfield q[1] = {{.name = "seuil", .type = MH_Q_I64}};
@@ -988,6 +1021,20 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 		return;
 	int64_t seuil = q[0].present ? q[0].i : SEUIL_DEFAUT;
 	mh_qfields_free(q, 1);
+	/* Sous le seuil : la réponse ne dit que le total (vraies bases non archivées et bases fictives),
+	 * le même que la liste entière aurait donné. */
+	int64_t reelles = 0;
+	if (compter_reelles(c, &reelles) != 0)
+		return;
+	int64_t fictives = mh_demo_actif(c) ? (int64_t)mh_demo_nb_bases() : 0;
+	if (reelles + fictives <= seuil) {
+		json_t *petit = json_pack("{s:b, s:I, s:I}", "grand", 0, "total", (json_int_t)(reelles + fictives), "seuil", (json_int_t)seuil);
+		if (petit)
+			mh_resp_json(c, 200, petit);
+		else
+			mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		return;
+	}
 	int st = 0;
 	json_t *items = json_array(), *live = nullptr, *ext = nullptr, *doc = nullptr, *pa = nullptr;
 	if (!items) {

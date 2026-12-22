@@ -25,9 +25,11 @@ import os
 import random
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 T0 = 1793433600  # 2026-10-31T08:00:00Z
@@ -39,7 +41,7 @@ def hx(s):
 
 class Prog:
     def __init__(self, argv):
-        self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8',
                                   env=dict(os.environ, ASAN_OPTIONS='detect_leaks=1'))
 
     def ask(self, line):
@@ -60,6 +62,20 @@ def pgm_masque(t):
     return re.sub(r'^(.{40}).{20}(PGM / RUN BY / DATE *)$', r'\1<date de création>  \2', t, flags=re.M)
 
 
+def gz_fixe(data):
+    """Membre gzip aux octets fixés, quelle que soit la version de Python : en-tête écrit ici
+    (mtime 0, XFL 2, OS 255), flux deflate brut de zlib au niveau 9, CRC-32 et taille.
+
+    gzip.compress(mtime=0) n'écrit pas le même octet OS selon Python (3 jusqu'à 3.12, 255 depuis
+    3.13) : les fichiers abîmés tirés de ce membre changeaient d'empreinte, et l'oracle figé
+    (tools/oracle_fige.py) ne retrouvait plus ses enregistrements. Ces octets sont ceux de
+    gzip.compress(data, mtime=0) de Python 3.13, avec lequel le jeu figé a été enregistré.
+    """
+    z = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return (b'\x1f\x8b\x08\x00' + struct.pack('<L', 0) + b'\x02\xff' + z.compress(data) + z.flush()
+            + struct.pack('<LL', zlib.crc32(data), len(data) & 0xFFFFFFFF))
+
+
 def donnees(mh, d):
     """Archive simulée : bases à 1 s, à 30 s, compressée, abîmée ; journaux de rovers."""
     a = d / 'archive'
@@ -76,7 +92,7 @@ def donnees(mh, d):
     j = a / 'BAD' / '20261031'
     j.mkdir(parents=True)
     brut = (a / 'B30' / '20261031' / '08.rtcm3').read_bytes()
-    g = gzip.compress(brut, mtime=0)
+    g = gz_fixe(brut)
     (j / '08.rtcm3.gz').write_bytes(g[: len(g) // 2])                       # tronqué
     (j / '09.rtcm3.gz').write_bytes(b'\x1f\x8c' + g[2:])                    # magie fausse
     crc = bytearray(g)
@@ -95,7 +111,7 @@ def donnees(mh, d):
     b = io.BytesIO()
     with gzip.GzipFile(filename='heure.rtcm3', mode='wb', fileobj=b, mtime=12345) as z:
         z.write(brut[:5000])
-    (j / '15.rtcm3.gz').write_bytes(b.getvalue() + gzip.compress(b'second', mtime=0))  # FNAME, 2 membres
+    (j / '15.rtcm3.gz').write_bytes(b.getvalue() + gz_fixe(b'second'))  # FNAME, 2 membres
     (j / '16.rtcm3').write_bytes(b'\xd3\x00\x13' + bytes(300))               # parasites
     (j / '17.rtcm3.gz').write_bytes(g + b'reste')                            # données après le membre
     (j / '18.rtcm3.gz').write_bytes(b'\x1f\x8b\x09' + g[3:])                # méthode inconnue
@@ -198,7 +214,7 @@ def cas_fichiers(d, da):
                 'mixte': ''.join(rnd.choice(['RINEX ', 'G01 ', '  1234.567', '\n', 'é']) for _ in range(40000)),
                 'long': ''.join(chr(rnd.randint(32, 40)) for _ in range(300000))}
     for nom, v in exemples.items():
-        (t / nom).write_text(v)
+        (t / nom).write_text(v, encoding='utf-8')
         out.append(f'gz {t / nom} {{sortie}}/gz-{nom}')
     return out
 
@@ -376,8 +392,8 @@ def main():
             if fam == 'rinex' and ra.startswith('ok'):
                 k = ligne.split('/sortie')[1]
                 for ext in ('obs', 'nav'):
-                    fa = (da / f'sortie{k}.{ext}').read_text()
-                    fc = (dc / f'sortie{k}.{ext}').read_text()
+                    fa = (da / f'sortie{k}.{ext}').read_text(encoding='utf-8')
+                    fc = (dc / f'sortie{k}.{ext}').read_text(encoding='utf-8')
                     if pgm_masque(fa) != pgm_masque(fc):
                         e.append(f'fichier {ext} différent')
             if ligne.startswith(('gz ', 'crx ')) and ra.startswith('ok'):

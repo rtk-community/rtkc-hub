@@ -52,7 +52,8 @@ x-hub-env: &hub-env
   ROVER_MAX_DISTANCE_KM: ${ROVER_MAX_DISTANCE_KM:-50}
   ROVER_MAX_SESSIONS_PER_IP: ${ROVER_MAX_SESSIONS_PER_IP:-10}
   ROVER_MAX_RECONNECTS_10MIN: ${ROVER_MAX_RECONNECTS_10MIN:-30}
-  ROVER_TRACK_HOURS: ${ROVER_TRACK_HOURS:-24}
+  # Traces des rovers (points GGA) : 0 = aucune gardée (défaut, RGPD) ; le réglage de Vigie l'emporte.
+  ROVER_TRACK_HOURS: ${ROVER_TRACK_HOURS:-0}
   HUB_TRUSTED_PROXIES: ${HUB_TRUSTED_PROXIES:-}
   HUB_OPERATOR_NAME: ${HUB_OPERATOR_NAME:-}
   HUB_OPERATOR_CONTACT: ${HUB_OPERATOR_CONTACT:-}
@@ -90,6 +91,10 @@ x-hub-env: &hub-env
   VBSD_BIN: /var/lib/vbs/bin/vbsd
   VBS_FRAME: ${VBS_FRAME:-ETRF2000}
   VBS_TILES: ${VBS_TILES:-hex}
+  # Carte de couverture VBS : âge (heures) au-delà duquel le calcul est dit périmé (hub C).
+  VBS_COVERAGE_STALE_H: ${VBS_COVERAGE_STALE_H:-12}
+  # Portée (km) au-delà de toute base active : tuile « hors couverture » (hub C).
+  VBS_COVERAGE_MAX_KM: ${VBS_COVERAGE_MAX_KM:-28}
   # Moteur GNSS : constellations du PPP sur les bases ; fichier ANTEX (igs20.atx) déposé dans ./data/antex.
   PPP_SYSTEMS: ${PPP_SYSTEMS:-G,E}
   PPP_ANTEX: /var/lib/hub/antex/igs20.atx

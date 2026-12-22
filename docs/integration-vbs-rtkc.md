@@ -75,6 +75,59 @@ et zones en service.
 - Les écritures de ces fichiers sont sérialisées (verrou sur le dossier), pour qu'un ancien rendu
   n'écrase pas le suivant.
 
+## Carte de couverture : ce que le hub en dit (`GET /api/v1/vbs/coverage/assessment`)
+
+Les tuiles de la carte sont la décision de `vbsd --decide` au moment du calcul (table
+`vbs_coverage`, route `GET /api/v1/vbs/coverage`, inchangée). Le hub C ajoute une lecture, propre
+à lui (personnel seulement), que Vigie applique à la carte sans rien réécrire en base :
+
+- **Âge du calcul** : date (`computed_at`) et âge (`age_s`). Au-delà de `VBS_COVERAGE_STALE_H`
+  heures (**12 par défaut**), le calcul est « périmé » (`stale`) et Vigie l'écrit en bandeau. Raison
+  du défaut : mh-poller refait le calcul au moins toutes les 6 h quand `vbsd` est là, plus tôt si
+  les fichiers changent ; deux tours manqués veulent dire que le calcul ne se refait plus. Réglage
+  accepté : plus de 0 et 8 760 h au plus, sinon le hub refuse de démarrer.
+- **État de `vbsd`** (`engine`) : `disabled` (VBS éteint), `missing` (programme absent),
+  `not_observed` (programme présent, mais ni flux de base tiré du caster ni rapport frais du moteur :
+  le hub ne le voit pas en marche, sans pouvoir dire qu'il est arrêté) ou `running`. Éteint ou absent,
+  ou calcul périmé, la carte est un **ancien calcul** (`historical`) : bandeau, tuiles pâlies, et
+  « Ancien calcul » dans l'infobulle de chaque tuile.
+- **Bases du calcul** (`bases`) : chaque base de rôle `master` ou `aux` dans la grappe d'au moins
+  une tuile (à défaut, son maître), avec sa position (coordonnées de `vbsd` d'abord, sinon celles de
+  la table des bases ; `null` si inconnue, jamais inventée), le nombre de tuiles servies et son état
+  **actuel** : `active`, `silent` (aucune donnée depuis `VBS_LIVE_AFTER_S` secondes, 180 par défaut,
+  le même seuil que celui des bases « en direct » du VBS), `quarantine`, `archived`, ou `unknown`
+  (plus dans la table). Vigie les dessine sur la carte : active en vert, muette tiretée orange, en
+  quarantaine tiretée rouge, archivée grise et barrée ; une base sans position est comptée dans la
+  légende. Une tuile « station virtuelle » dont **aucune** base du calcul n'est active n'est plus
+  couverte par le VBS : statut `near`, raison `bases_inactive` (les bases de chaque tuile sont dans
+  `used`).
+- **Portée** (`max_km`) : une tuile dont le centre est à plus de `VBS_COVERAGE_MAX_KM` km
+  (**28 par défaut**) de **toute** base active de position connue est hors couverture (`out`,
+  raison `too_far` ; `no_active_base` s'il n'y a plus aucune base active). Chaque tuile porte
+  `active_km`, la distance de son centre à la base active la plus proche (toutes les bases actives
+  de la table, pas seulement celles du calcul). Origine du défaut : 28 km est la portée du moteur en
+  base simple donnée par le propriétaire pour cette carte ; aucune autre valeur de cette portée
+  n'existe dans les fichiers du hub. Ne pas confondre avec `vbs_max_km: 60` du caster
+  (`deploy/caster/caster-vbs.yaml`, aiguillage des rovers vers `vbsd`) ni avec
+  `ROVER_MAX_DISTANCE_KM` (50, conseil d'une base à un rover). Réglage accepté : plus de 0 et
+  500 km au plus, sinon le hub refuse de démarrer. Avant, les décisions de `vbsd` étaient montrées
+  sans aucune limite de distance : une tuile très loin de toute base pouvait rester « station
+  virtuelle ».
+- **Mer** (`sea_mask`) : le dépôt a déjà des fonds de carte (Natural Earth, domaine public :
+  `monde.json` simplifié à 12 km puis `pays/<pays>.json` à 3 km près des côtes, embarqués dans le
+  hub ; ceux qui servent au milieu des rovers et à la règle « mer » des bases). Une tuile « station
+  virtuelle » dont le **centre** tombe en mer à plus de 4 km d'une côte (la marge du fond) ne propose
+  plus de station virtuelle : statut `near`, raison `sea` (le caster servirait la base la plus
+  proche). Près d'une côte, le milieu est incertain et rien ne change ; sans fond de carte,
+  `sea_mask` vaut `false` et rien ne change non plus. Aucun téléchargement : seuls les fichiers déjà
+  livrés servent. Limite : c'est le centre de la tuile qui compte ; une tuile côtière dont le centre
+  est en mer peut couvrir un bout de terre.
+- **Ordre des règles** : décision « hors couverture » de `vbsd` gardée ; puis portée (`too_far`,
+  `no_active_base`) ; puis mer (`sea`) ; puis bases du calcul (`bases_inactive`).
+- **Statut de chaque tuile** : `status` (`vbs` station virtuelle, `near` base la plus proche, `out`
+  hors couverture), avec `engine_status` (la décision de `vbsd` telle quelle) et `why` (raison d'un
+  écart, `null` sinon).
+
 ## Bases témoins (`VBS_WITNESSES`)
 
 Liste de points de montage (noms exacts, séparés par des virgules, sans espaces), vide par défaut.
@@ -87,6 +140,10 @@ Une base témoin reste visible dans le hub, mais elle est exclue des fichiers du
 make -C c/rtkc-hub test-vbs-runtime            # lecture du rapport, empreintes, rendu Vigie FR/EN
 make -C c/rtkc-hub test-vbs-runtime-valgrind
 make -C c/rtkc-hub essai-vbs-vigie             # de bout en bout, faux vbsd, base jetable
+make -C c/rtkc-hub test-vbs-couverture         # lecture de la carte de couverture, rendu Vigie FR/EN
+make -C c/rtkc-hub test-vbs-couverture-valgrind
+make -C c/rtkc-hub essai-vbs-couverture        # de bout en bout, tuiles écrites en base, base jetable
+make -C c/rtkc-hub essai-vbs-decide            # vbsd --decide : fichiers et options (applied, supervised, inside-hull), faux vbsd
 ```
 
 Ces essais n'utilisent jamais un vrai moteur : ils vérifient ce que le hub lit, écrit et affiche.

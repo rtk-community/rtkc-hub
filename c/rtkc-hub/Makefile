@@ -75,6 +75,15 @@ version-check:
 reference-rust-check:
 	$(PYTHON) -I tools/reference_rust.py verifier
 	$(PYTHON) -I tools/essai_reference_rust.py
+# Les étapes de la tâche « Hub C contre hub Rust » (normes, check EXIGER_RUST=1, verif-csp) ne
+# lancent aucun programme Rust, aucun oracle, aucun cargo : les comparaisons au Rust y lisent les
+# références figées (docs/hub-c/sortie-du-rust.md, étape 1 bis). Contre-épreuve : 8 façons de rappeler
+# le Rust, chacune relevée.
+.PHONY: sans-rust-check
+check: sans-rust-check
+sans-rust-check:
+	$(PYTHON) -I tools/sans_rust_check.py
+	$(PYTHON) -I tools/essai_sans_rust_check.py
 sauter_rust = echo "$(1) : SAUTÉ, hub Rust absent ($(RUST_HUB_DIR)) : pas de comparaison au Rust (dernier état comparé : $(INSTANTANE))"; \
 	if [ -n "$(EXIGER_RUST)" ]; then echo "$(1) : EXIGER_RUST=1 : le hub Rust est exigé, échec"; exit 1; fi
 exiger_rust = if [ -z "$(HUB_RUST_PRESENT)" ]; then \
@@ -132,7 +141,7 @@ GNSS_LIB_SAN = $(B)/libgnss-san.a
 GNSS_LIB_FUZZ = $(B)/libgnss-fuzz.a
 HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c \
            src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
-           src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
+           src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/vbs_couverture.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
            src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
@@ -142,13 +151,20 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/rover_messages.c src/routes_rover_messages.c \
            src/age_corrections.c src/routes_age_corrections.c \
            src/main.c
+# Compression gzip des réponses JSON de l'API (propre au hub C, api_gzip.h) ; elle lit Accept-Encoding
+# comme les fichiers de Vigie (vigie_entetes.c, lié ici à tout le hub plutôt qu'à la seule interface).
+HUB_SRC += src/api_gzip.c src/vigie_entetes.c
 # Données des pages Vigie (propres au hub C) : routes src/donnees_*.c, collectes src/collecte_*.c.
 HUB_SRC += $(wildcard src/donnees_*.c src/collecte_*.c)
 # Vigie du VBS (propre au hub C ; réglage éteint par défaut). Bloc à part, pour ne pas toucher
 # aux listes communes.
 VBSV_SRC = src/vbs_vigie.c
 HUB_SRC += src/vbs_vigie.c src/routes_vbs_vigie.c
+# Traces des rovers (propre au hub C ; aucune gardée par défaut, conservation.h).
+HUB_SRC += src/routes_traces_rovers.c
 HUB_HDR  = $(HDR) $(wildcard src/*.h) $(B)/gen/rovers_stats_carte.h
+HUB_SRC += src/moteurs.c src/moteurs_reglages.c src/moteurs_controle.c src/vbs_plus_read.c src/routes_moteurs.c
+HUB_HDR += include/moteurs.h include/moteurs_controle.h include/vbs_plus_read.h
 B       = build
 # Requête de GET /api/v1/rovers/stats : celle du Rust (src/sql_rust.h) avec la carte de chaleur
 # récrite (src/rovers_carte_sql.h), en tableau constant écrit à la construction ; la construction
@@ -184,6 +200,26 @@ check: essai-rovers-carte
 essai-densite: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_densite.py --c $(B)/mh-backoffice-san
 check: essai-densite
+# Cumuls du trafic (migration 0186, docs/hub-c/vigie-vitesse-criteres.md) : stats/network, concurrent
+# et peaks du réseau, même texte JSON que les requêtes d'avant (et que le Rust) après migration d'une
+# base remplie, relèves, purges, modifications, écritures concurrentes et vidage.
+.PHONY: essai-trafic-cumuls
+essai-trafic-cumuls: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_trafic_cumuls.py --c $(B)/mh-backoffice-san
+check: essai-trafic-cumuls
+# Compression gzip des réponses JSON de l'API (api_gzip.h) : aller-retour exact et conditions.
+API_GZIP_TEST_SRC = src/api_gzip.c src/vigie_entetes.c src/resp.c src/buf.c src/b64.c src/log.c src/json.c src/http.c src/auth.c
+.PHONY: api-gzip-check api-gzip-valgrind
+$(B)/test-api-gzip-san: tests/test_api_gzip.c $(API_GZIP_TEST_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_api_gzip.c $(API_GZIP_TEST_SRC) -ljansson -lcrypto -largon2 -lz -lm -lpthread -o $@
+$(B)/test-api-gzip-vg: tests/test_api_gzip.c $(API_GZIP_TEST_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_api_gzip.c $(API_GZIP_TEST_SRC) -ljansson -lcrypto -largon2 -lz -lm -lpthread -o $@
+api-gzip-check: $(B)/test-api-gzip-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-api-gzip-san
+api-gzip-valgrind: $(B)/test-api-gzip-vg
+	$(VG) $(B)/test-api-gzip-vg
+check: api-gzip-check
+valgrind: api-gzip-valgrind
 # Durée du journal de vbsd (propre au hub C ; journal.conf lu par le conteneur de vbsd). Bloc à
 # part, pour ne pas toucher aux listes communes ; le reste est en fin de fichier.
 VBSJ_SRC = src/vbs_journal.c
@@ -270,7 +306,7 @@ include bases_vigie.mk
 # Interface Vigie (propre au hub C) : fichiers intégrés au programme, GET /vigie/{*name}.
 include vigie.mk
 
-.PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet verif-station-autonome verif-station-chaine verif-chaine-corrections oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
+.PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet verif-station-autonome verif-station-chaine verif-chaine-corrections oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-traces-rovers essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
 
 all: $(B)/mh-backoffice $(B)/mh-mcp $(B)/mh-poller $(B)/mh-transform $(B)/mh-hubctl $(B)/mh-qc $(B)/mh-host $(B)/mh-auth-cli $(B)/libmhauth.a
 
@@ -667,6 +703,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 	$(MAKE) essai-moderation-caster
 	$(MAKE) essai-rover-donnees
 	$(MAKE) essai-age-corrections
+	$(MAKE) essai-traces-rovers
 	$(MAKE) essai-positions-bases
 	$(MAKE) test-donnees essai-donnees
 
@@ -1117,6 +1154,30 @@ oracle-transform:
 
 compare-transform: $(B)/mh-transform-cli
 	$(PYTHON) -I tools/compare_transform.py --oracle $(TR_ORACLE) --c $(B)/mh-transform-cli --n $(TR_CAS)
+# Oracle du relais figé (docs/hub-c/sortie-du-rust.md) : compare-transform-figer (Rust présent) fait
+# passer compare-transform par tools/oracle_fige.py, qui enregistre chaque échange avec
+# hub-transform-oracle dans $(REF_RUST)/oracle-transform ; compare-transform-fige (make check) rejoue
+# les mêmes cas (TR_CAS, même graine) contre ces enregistrements, sans le Rust : une ligne qui n'est
+# pas celle de l'enregistrement fait échouer la comparaison. compare_transform.py lance l'oracle
+# avec un environnement vide : un petit lanceur (build/) lui donne le dossier des enregistrements.
+TR_FIGE = $(abspath $(REF_RUST))/oracle-transform
+DIESE := \#
+lanceur_fige = printf '%s\nexec env ORACLE_FIGE=%s ORACLE_FIGE_NOM=$(2) %s %s -I %s "$$@"\n' '$(DIESE)!/bin/sh' '$(1)' \
+	'$(if $(3),ORACLE_FIGE_VRAI=$(3))' "$$(command -v $(PYTHON))" '$(CURDIR)/tools/oracle_fige.py' > $(4) && chmod +x $(4)
+.PHONY: compare-transform-fige compare-transform-figer
+check: compare-transform-fige
+compare-transform-fige: $(B)/mh-transform-cli
+	@$(call lanceur_fige,$(TR_FIGE)/compare-transform,hub-transform-oracle,,$(B)/oracle-transform-fige)
+	$(PYTHON) -I tools/compare_transform.py --oracle $(B)/oracle-transform-fige --c $(B)/mh-transform-cli --n $(TR_CAS)
+compare-transform-figer: $(B)/mh-transform-cli
+	@$(call exiger_rust,$@)
+	$(MAKE) oracle-transform
+	rm -rf $(TR_FIGE)
+	@$(call lanceur_fige,$(TR_FIGE)/compare-transform,hub-transform-oracle,$(abspath $(TR_ORACLE)) ORACLE_FIGE_EMPREINTES=1,$(B)/oracle-transform-figer)
+	$(PYTHON) -I tools/compare_transform.py --oracle $(B)/oracle-transform-figer --c $(B)/mh-transform-cli --n $(TR_CAS)
+	$(PYTHON) -I tools/reference_rust.py lisez-moi $(TR_FIGE) \
+	  --commande "make -C c/rtkc-hub compare-transform-figer" --commit "$$(git rev-parse HEAD)" \
+	  --note "Échanges de compare-transform (TR_CAS=$(TR_CAS), graine 2026 de tools/compare_transform.py) avec hub-transform-oracle (oracle-transform/), lignes reçues gardées par leur empreinte SHA-256 (ORACLE_FIGE_EMPREINTES), réponses entières ; rejoués par tools/oracle_fige.py (make compare-transform-fige)."
 
 # Relais en service contre gnss-transform (RUST_TRANSFORM=binaire Rust), banc préparé (banc.py preparer).
 RUST_TRANSFORM ?= $(or $(CARGO_TARGET_DIR),../../target)/debug/gnss-transform
@@ -1134,6 +1195,24 @@ oracle-gnss:
 
 compare-gnss: $(B)/mh-gnss
 	$(PYTHON) -I tools/compare_gnss.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss
+# Oracle GNSS figé pour compare-gnss (même mécanisme que compare-transform-fige) : RINEX, gzip,
+# Hatanaka, GGA, PPK, moteur, fichiers produits ; ce que l'oracle écrit dans le dossier de sortie est
+# enregistré avec sa réponse et réécrit au rejeu, puis comparé au C par compare_gnss.py.
+GNSS_FIGE = $(abspath $(REF_RUST))/oracle-gnss-compare
+.PHONY: compare-gnss-fige compare-gnss-figer
+check: compare-gnss-fige
+compare-gnss-fige: $(B)/mh-gnss
+	@$(call lanceur_fige,$(GNSS_FIGE)/compare-gnss,hub-gnss-oracle,,$(B)/oracle-gnss-fige)
+	$(PYTHON) -I tools/compare_gnss.py --oracle $(B)/oracle-gnss-fige --c $(B)/mh-gnss
+compare-gnss-figer: $(B)/mh-gnss
+	@$(call exiger_rust,$@)
+	$(MAKE) oracle-gnss
+	rm -rf $(GNSS_FIGE)
+	@$(call lanceur_fige,$(GNSS_FIGE)/compare-gnss,hub-gnss-oracle,$(abspath $(ORACLE_GNSS)) ORACLE_FIGE_EMPREINTES=1,$(B)/oracle-gnss-figer)
+	$(PYTHON) -I tools/compare_gnss.py --oracle $(B)/oracle-gnss-figer --c $(B)/mh-gnss
+	$(PYTHON) -I tools/reference_rust.py lisez-moi $(GNSS_FIGE) \
+	  --commande "make -C c/rtkc-hub compare-gnss-figer" --commit "$$(git rev-parse HEAD)" \
+	  --note "Échanges de compare-gnss (graine 20261120, 20000 GGA, 20000 tirages du moteur de tools/compare_gnss.py) avec hub-gnss-oracle (oracle-gnss/) et ce qu'il écrit, lignes reçues gardées par leur empreinte SHA-256 (ORACLE_FIGE_EMPREINTES), réponses entières ; rejoués par tools/oracle_fige.py (make compare-gnss-fige)."
 
 # Contrôle du banc lui-même, sans hub ni base : la comparaison de la table traffic (cumul des
 # minutes du scénario) ne voit pas d'écart dans un simple changement de minute, et en voit
@@ -1201,7 +1280,7 @@ essai-journaux-d4: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 # décisions de vbsd), sous assainisseurs et sous valgrind, puis de bout en bout avec un faux vbsd
 # écrit d'après la fiche d'interface (jamais le vrai) : éteint = 403 et aucun appel de vbsd ;
 # allumé = cellules de la couverture et des rovers ; éteindre vide le cache, journalisé.
-# (ALL_C += tests/test_vbs_vigie.c tests/test_vbs_runtime.c : après la définition d'ALL_C, plus bas.)
+# (ALL_C += tests/test_vbs_vigie.c tests/test_vbs_runtime.c tests/test_vbs_couverture.c : après la définition d'ALL_C, plus bas.)
 .PHONY: vbs-vigie-unitaire vbs-vigie-valgrind essai-vbs-vigie
 check: vbs-vigie-unitaire essai-vbs-vigie
 valgrind: vbs-vigie-valgrind
@@ -1222,6 +1301,32 @@ test-vbs-runtime: $(B)/test-vbs-runtime-san
 	$<
 	node tests/test_vbs_runtime.cjs
 test-vbs-runtime-valgrind: $(B)/test-vbs-runtime-vg
+	$(VG) $<
+
+# Lecture honnête de la carte de couverture VBS (vbs_couverture.c, propre au hub C) : âge du calcul,
+# état de vbsd, statut de chaque tuile ; sous assainisseurs et sous valgrind.
+VBSC_SRC = src/vbs_couverture.c ../../c_port/src/gc_geo.c
+.PHONY: test-vbs-couverture test-vbs-couverture-valgrind
+check: test-vbs-couverture
+valgrind: test-vbs-couverture-valgrind
+$(B)/test-vbs-couverture-san: tests/test_vbs_couverture.c $(VBSC_SRC) src/vbs_couverture.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< $(VBSC_SRC) -ljansson -lm -o $@
+$(B)/test-vbs-couverture-vg: tests/test_vbs_couverture.c $(VBSC_SRC) src/vbs_couverture.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) $< $(VBSC_SRC) -ljansson -lm -o $@
+test-vbs-couverture: $(B)/test-vbs-couverture-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $<
+	node tests/test_vbs_couverture.cjs
+# De bout en bout (hub C sous assainisseurs, base jetable, 127.0.0.1) : GET /api/v1/vbs/coverage/assessment.
+.PHONY: essai-vbs-couverture
+check: essai-vbs-couverture
+essai-vbs-couverture: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_couverture.py --c $(B)/mh-backoffice-san
+# Décision de vbsd pour une position : fichiers et options passés (applied, supervised, inside-hull).
+.PHONY: essai-vbs-decide
+check: essai-vbs-decide
+essai-vbs-decide: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_decide.py --c $(B)/mh-backoffice-san
+test-vbs-couverture-valgrind: $(B)/test-vbs-couverture-vg
 	$(VG) $<
 
 $(B)/test-vbs-vigie-san: tests/test_vbs_vigie.c $(VBSV_SRC) $(HUB_HDR) | $(B)
@@ -1310,6 +1415,12 @@ essai-retrait-messages: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 # vide l'historique.
 essai-age-corrections: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_age_corrections.py --c $(B)/mh-backoffice-san --hubctl $(B)/mh-hubctl-san
+
+# Traces des rovers (propre au hub C ; aucune gardée par défaut) : le hub C, son mh-poller et un faux
+# caster sur une base jetable ; coupé = aucun point GGA écrit ; allumé = points, durée raccourcie ou
+# coupure = effacement immédiat et journal ; ROVER_TRACK_HOURS=0 accepté ; page Vigie FR et EN.
+essai-traces-rovers: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/faux-caster
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_traces_rovers.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --hubctl $(B)/mh-hubctl-san
 
 # Essais de sécurité de la lecture du corps des requêtes (audit de décembre 2026, H-01 à H-03) :
 # limite du corps, dépôt volumineux refusé avant sa lecture, corps en morceaux décodé au fil de
@@ -1582,6 +1693,7 @@ ALL_C += tests/test_demo_vbs.c
 ALL_C += tests/test_demo_calculs.c
 ALL_C += $(RC_C)
 ALL_C += tests/test_rover_donnees.c fuzz/fuzz_rover_donnees.c
+ALL_C += tests/test_api_gzip.c
 # Interface Vigie (vigie.mk) : route, essai et outil d'intégration.
 ALL_C += src/routes_vigie.c tests/test_vigie_fichiers.c ../../c_port/vigie/embarquer.c
 # Carte de chaleur de rovers/stats récrite (rovers_carte_sql.h) : outil de construction et essai.

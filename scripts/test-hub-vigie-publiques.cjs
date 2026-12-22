@@ -675,8 +675,10 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       eq(lu.mentions.trim(), 'Mentions légales' + 'Non disponibles : l’administrateur ne les a pas encore publiées.', 'mentions légales non publiées : dit');
       ok(lu.lienMentions, 'pied : lien « Mentions légales » vers l’ancre #mentions');
       const cons = (await api(p, 'GET', '/api/v1/conservation')).j;
-      eq(lu.lignes, [['Trace des positions d’une session', '24 h, puis effacée'], ['Journal des connexions', `${cons.series_days} jours`],
-        ['Compte et adresse de courriel', 'tant que le compte existe']], 'durées de conservation : celles du hub (ROVER_TRACK_HOURS par défaut, GET /api/v1/conservation)');
+      // Traces des rovers éteintes d'origine (réglage de Vigie, désactivé par défaut) : aucune trace dite.
+      eq(lu.lignes, [['Trace des positions d’une session', 'aucune trace gardée : la position sert en direct, puis la session n’en garde qu’un arrondi à 0,1°'],
+        ['Journal des connexions', `${cons.series_days} jours`],
+        ['Compte et adresse de courriel', 'tant que le compte existe']], 'durées de conservation : celles du hub (traces éteintes par défaut, GET /api/v1/conservation)');
       // Toutes les cases, puis publication des mentions en français seulement.
       const CASES = { organisation: 'Association Essai Public', forme_juridique: 'association', siege: '1 rue de l’Essai, Nantes',
         identification: 'aucun', responsable: 'Camille Essai, présidente', contact: 'bureau@reseau-essai.test', hebergeur: 'Hébergeur Essai, Nantes',

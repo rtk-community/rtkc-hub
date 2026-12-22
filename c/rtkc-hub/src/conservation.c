@@ -86,3 +86,66 @@ bool mh_conservation_series_lire(const char *txt, size_t n, int32_t *jours)
 	*jours = j;
 	return true;
 }
+
+bool mh_traces_heures_valides(int64_t h)
+{
+	return h >= 0 && h <= MH_TRACES_MAX_HEURES;
+}
+
+bool mh_traces_reglage_lire(const char *txt, size_t n, int32_t *heures)
+{
+	if (!txt || n == 0 || n > MH_CONSERVATION_REGLAGE_MAX || memchr(txt, '\0', n))
+		return false;
+	json_error_t e;
+	json_t *v = json_loadb(txt, n, JSON_REJECT_DUPLICATES, &e);
+	bool ok = false;
+	if (json_is_object(v)) {
+		json_t *h = json_object_get(v, "heures");
+		if (json_is_integer(h) && mh_traces_heures_valides((int64_t)json_integer_value(h))) {
+			*heures = (int32_t)json_integer_value(h);
+			ok = true;
+		}
+	}
+	json_decref(v);
+	return ok;
+}
+
+int32_t mh_traces_env(const char *s, bool *lue, bool *illisible)
+{
+	*lue = false;
+	*illisible = false;
+	if (s == nullptr || *s == '\0')
+		return 0;
+	*lue = true;
+	if (*s == '+')
+		s++;
+	if (*s == '\0') {
+		*illisible = true;
+		return 0;
+	}
+	int64_t v = 0;
+	for (; *s != '\0'; s++) {
+		if (*s < '0' || *s > '9') {
+			*illisible = true;
+			return 0;
+		}
+		if (v <= MH_TRACES_MAX_HEURES)
+			v = v * 10 + (*s - '0');
+	}
+	return v > MH_TRACES_MAX_HEURES ? MH_TRACES_MAX_HEURES : (int32_t)v;
+}
+
+int32_t mh_traces_resoudre(bool reglage_present, bool reglage_lisible, int32_t reglage, bool env_lue, int32_t env,
+			   mh_traces_origine *origine)
+{
+	if (reglage_present) {
+		*origine = MH_TRACES_REGLAGE;
+		return reglage_lisible && mh_traces_heures_valides(reglage) ? reglage : 0;
+	}
+	if (env_lue) {
+		*origine = MH_TRACES_ENVIRONNEMENT;
+		return mh_traces_heures_valides(env) ? env : 0;
+	}
+	*origine = MH_TRACES_DEFAUT;
+	return 0;
+}

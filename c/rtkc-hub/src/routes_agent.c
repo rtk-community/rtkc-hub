@@ -6,6 +6,13 @@
  * brief et fleet_agents : agent réseau (fleet.c). Non converti ici :
  * ai_ask (appel à l'API d'fournisseur d’IA).
  *
+ * Écart voulu (correctif RGPD par défaut, propre au hub C, docs/hub-c/assistant-ia.md) : avant
+ * l'envoi au fournisseur d'IA, le contexte est protégé (ai_contexte.c : adresses IP, courriels,
+ * propriétaire, identifiants matériels et coordonnées précises retirés, positions arrondies à 0,1°)
+ * et la question aussi ; le Rust envoyait la fiche complète de la base. Quand il n'y a rien à
+ * retirer, l'envoi est le même octet pour octet (banc : ia_demander). POST /api/v1/ai/apercu (C
+ * seul) montre à l'opérateur exactement ce qui partirait, sans rien envoyer ni journaliser.
+ *
  * Écart voulu : le Rust garde 60 s en mémoire un jeton déjà vérifié (cache par processus) ; le C
  * vérifie l'empreinte argon2 à chaque requête. Même réponse, sauf un compte d'agent désactivé ou
  * échu PENDANT ces 60 s (le Rust l'accepte encore, le C le refuse aussitôt).
@@ -20,6 +27,7 @@
 #include <event2/http.h>
 
 #include "ai.h"
+#include "ai_contexte.h"
 #include "castercfg.h"
 #include "fleet.h"
 #include "json.h"
@@ -1365,6 +1373,85 @@ static void ai_url_display(const char *url, mh_buf *out)
 	evhttp_uri_free(u);
 }
 
+/* Corps de la requête à l'API Messages (ai::ask) : l'objet JSON, ou nullptr si la mémoire manque. */
+static json_t *ai_corps(const char *model, const char *context, size_t cl, const char *question, size_t ql)
+{
+	mh_buf content;
+	mh_buf_init(&content, 0);
+	mh_buf_puts(&content, "Résumé de situation du hub (JSON) :\n\n");
+	mh_buf_put(&content, context, cl);
+	mh_buf_puts(&content, "\n\nQuestion de l'opérateur : ");
+	mh_buf_put(&content, question, ql);
+	json_t *req = nullptr;
+	if (!mh_buf_failed(&content))
+		req = json_pack("{s:s, s:i, s:s, s:[{s:s, s:s%}]}", "model", model, "max_tokens", (int)AI_MAX_OUTPUT_TOKENS,
+				"system", AI_SYSTEM_PROMPT, "messages", "role", "user", "content",
+				content.data ? content.data : "", content.len);
+	mh_buf_free(&content);
+	return req;
+}
+
+/* Adresse de l'API Messages : format!("{}/v1/messages", api_url.trim_end_matches('/')), terminée par 0. */
+static void ai_adresse(const mh_config *cfg, mh_buf *url)
+{
+	size_t ul = strlen(cfg->anthropic_api_url);
+	while (ul > 0 && cfg->anthropic_api_url[ul - 1] == '/')
+		ul--;
+	mh_buf_put(url, cfg->anthropic_api_url, ul);
+	mh_buf_puts(url, "/v1/messages");
+	mh_buf_putc(url, 0);
+}
+
+/* Contexte joint à la question (résumé, fiche et suite RTCM de la base visée), protégé
+ * (ai_contexte.h) puis tronqué : 0, ou -1 et l'erreur écrite. `ret` peut être nul. */
+static int ai_contexte(mh_ctx *c, mh_db *db, const char *mp, mh_buf *context, mh_ai_retraits *ret)
+{
+	json_t *ctx = brief_value(c, db);
+	if (!ctx)
+		return -1;
+	if (mp) {
+		const char *v[1] = {mp};
+		/* if let Ok(base) = bases::load(..) : toute erreur ignorée */
+		PGresult *r = mh_q(db, SQL_BASES_LOAD, 1, v, nullptr);
+		if (mh_db_ok(r) && PQntuples(r) > 0 && !PQgetisnull(r, 0, 0)) {
+			json_t *base = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
+			if (base)
+				json_object_set_new(ctx, "base", base);
+		}
+		PQclear(r);
+		r = mh_q(db, SQL_AI_SKY, 1, v, nullptr);
+		if (!mh_db_ok(r)) {
+			mh_db_error(c, r);
+			PQclear(r);
+			json_decref(ctx);
+			return -1;
+		}
+		if (PQntuples(r) > 0) {
+			json_t *s = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
+			if (s)
+				json_object_set_new(ctx, "base_stream_suite", s);
+		}
+		PQclear(r);
+	}
+	/* rien de personnel ne part : vidé, arrondi ou remplacé avant tout envoi */
+	if (mh_ai_contexte_proteger(ctx, ret) != 0) {
+		json_decref(ctx);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		return -1;
+	}
+	if (mh_json_dump(ctx, context) != 0) {
+		mh_buf_free(context);
+		mh_buf_init(context, 0); /* serde_json::to_string(..).unwrap_or_default() */
+	}
+	json_decref(ctx);
+	ai_truncate(context);
+	if (mh_buf_failed(context)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		return -1;
+	}
+	return 0;
+}
+
 /* ai::ask : 0 et la réponse, ou -1 et le message de l'erreur (anyhow, to_string). */
 static int ai_ask_call(const mh_config *cfg, const char *model, const char *context, size_t cl, const char *question,
 		       size_t ql, mh_ai_answer *a, mh_buf *err)
@@ -1375,29 +1462,14 @@ static int ai_ask_call(const mh_config *cfg, const char *model, const char *cont
 		return -1;
 	}
 	int rc = -1;
-	mh_buf content, body, url, resp;
-	mh_buf_init(&content, 0);
+	mh_buf body, url, resp;
 	mh_buf_init(&body, 0);
 	mh_buf_init(&url, 0);
 	mh_buf_init(&resp, AI_MAX_RESPONSE);
-	json_t *req = nullptr;
-	mh_buf_puts(&content, "Résumé de situation du hub (JSON) :\n\n");
-	mh_buf_put(&content, context, cl);
-	mh_buf_puts(&content, "\n\nQuestion de l'opérateur : ");
-	mh_buf_put(&content, question, ql);
-	if (mh_buf_failed(&content))
-		goto mem;
-	req = json_pack("{s:s, s:i, s:s, s:[{s:s, s:s%}]}", "model", model, "max_tokens", (int)AI_MAX_OUTPUT_TOKENS,
-			"system", AI_SYSTEM_PROMPT, "messages", "role", "user", "content", content.data, content.len);
+	json_t *req = ai_corps(model, context, cl, question, ql);
 	if (!req || mh_json_dump(req, &body) != 0)
 		goto mem;
-	/* format!("{}/v1/messages", api_url.trim_end_matches('/')) */
-	size_t ul = strlen(cfg->anthropic_api_url);
-	while (ul > 0 && cfg->anthropic_api_url[ul - 1] == '/')
-		ul--;
-	mh_buf_put(&url, cfg->anthropic_api_url, ul);
-	mh_buf_puts(&url, "/v1/messages");
-	mh_buf_putc(&url, 0);
+	ai_adresse(cfg, &url);
 	char ua[64];
 	snprintf(ua, sizeof ua, "RtkcHub/%s", MH_VERSION);
 	const char *hdrs[] = {"x-api-key", cfg->anthropic_api_key, "anthropic-version", "2023-06-01", "User-Agent", ua};
@@ -1425,7 +1497,6 @@ mem:
 	mh_buf_puts(err, "mémoire");
 out:
 	json_decref(req);
-	mh_buf_free(&content);
 	mh_buf_free(&body);
 	mh_buf_free(&url);
 	mh_buf_free(&resp);
@@ -1440,8 +1511,8 @@ void mh_h_agent_ai_ask(mh_ctx *c)
 		return;
 	mh_user u;
 	mh_field f[2] = {{.name = "question", .type = MH_T_STR}, {.name = "mountpoint", .type = MH_T_OPT_STR}};
-	char *question = nullptr, *mp = nullptr;
-	json_t *ctx = nullptr;
+	char *question = nullptr, *mp = nullptr, *qenv = nullptr;
+	size_t qel = 0;
 	ai_budget_t bud = {0};
 	mh_buf context, err;
 	mh_buf_init(&context, 0);
@@ -1474,37 +1545,10 @@ void mh_h_agent_ai_ask(mh_ctx *c)
 			}
 		}
 	}
-	if (!(ctx = brief_value(c, db)))
+	if (ai_contexte(c, db, mp, &context, nullptr) != 0)
 		goto done;
-	if (mp) {
-		const char *v[1] = {mp};
-		/* if let Ok(base) = bases::load(..) : toute erreur ignorée */
-		PGresult *r = mh_q(db, SQL_BASES_LOAD, 1, v, nullptr);
-		if (mh_db_ok(r) && PQntuples(r) > 0 && !PQgetisnull(r, 0, 0)) {
-			json_t *base = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
-			if (base)
-				json_object_set_new(ctx, "base", base);
-		}
-		PQclear(r);
-		r = mh_q(db, SQL_AI_SKY, 1, v, nullptr);
-		if (!mh_db_ok(r)) {
-			mh_db_error(c, r);
-			PQclear(r);
-			goto done;
-		}
-		if (PQntuples(r) > 0) {
-			json_t *s = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
-			if (s)
-				json_object_set_new(ctx, "base_stream_suite", s);
-		}
-		PQclear(r);
-	}
-	if (mh_json_dump(ctx, &context) != 0) {
-		mh_buf_free(&context);
-		mh_buf_init(&context, 0); /* serde_json::to_string(..).unwrap_or_default() */
-	}
-	ai_truncate(&context);
-	if (mh_buf_failed(&context)) {
+	/* la question envoyée est protégée elle aussi ; le journal garde celle qui a été tapée */
+	if (!(qenv = mh_ai_texte_proteger(question, ql, &qel, nullptr))) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
 	}
@@ -1519,7 +1563,7 @@ void mh_h_agent_ai_ask(mh_ctx *c)
 	snprintf(uid, sizeof uid, "%" PRId64, u.id);
 	snprintf(cc, sizeof cc, "%d", (int)(int32_t)(uint32_t)context.len); /* context.len() as i32 */
 	static const unsigned types[6] = {MH_OID_INT8, MH_OID_TEXT, MH_OID_TEXT, MH_OID_TEXT, MH_OID_INT4, MH_OID_TEXT};
-	if (ai_check_budget(cfg, &bud, context.len + ql, &worst, refus, sizeof refus) != 0) {
+	if (ai_check_budget(cfg, &bud, context.len + qel, &worst, refus, sizeof refus) != 0) {
 		const char *v[6] = {uid, mp, question, bud.model, cc, refus};
 		PGresult *r = mh_qt(db, SQL_AI_REFUSED, 6, v, nullptr, types);
 		if (!mh_db_ok(r))
@@ -1543,7 +1587,7 @@ void mh_h_agent_ai_ask(mh_ctx *c)
 	int64_t idn = mh_db_i64(r, 0, 0);
 	PQclear(r);
 	mh_ai_answer a;
-	if (ai_ask_call(cfg, bud.model, context.data ? context.data : "", context.len, question, ql, &a, &err) == 0) {
+	if (ai_ask_call(cfg, bud.model, context.data ? context.data : "", context.len, qenv, qel, &a, &err) == 0) {
 		double cost = ai_cost(cfg, a.in, a.out);
 		char it[16], ot[16], co[40];
 		snprintf(it, sizeof it, "%d", (int)(int32_t)a.in);
@@ -1589,11 +1633,118 @@ done:
 	mh_user_free(&u);
 out:
 	free(question);
+	free(qenv);
 	free(mp);
 	free(bud.model);
-	json_decref(ctx);
 	mh_buf_free(&context);
 	mh_buf_free(&err);
+	mh_fields_free(f, 2);
+	mh_db_release(c->app->db, db);
+}
+
+/* ---------------------------------------------------------------- aperçu avant envoi (C seul) */
+
+/* POST /api/v1/ai/apercu (opérateur) : ce qui partirait chez le fournisseur d'IA pour cette
+ * question et cette base, exactement (corps de la requête à l'API Messages, contexte protégé), sans
+ * rien envoyer ni journaliser. Même corps que POST /api/v1/ai/ask ; « question » facultative. Le
+ * résumé est relu à chaque appel : l'heure (generated_at_utc) et les états peuvent avoir bougé
+ * au moment de l'envoi. */
+void mh_h_c_seul_ai_apercu(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f[2] = {{.name = "question", .type = MH_T_OPT_STR}, {.name = "mountpoint", .type = MH_T_OPT_STR}};
+	char *question = nullptr, *mp = nullptr, *qenv = nullptr;
+	size_t ql = 0, qel = 0;
+	ai_budget_t bud = {0};
+	json_t *corps = nullptr;
+	mh_ai_retraits ret = {0};
+	mh_buf context, url;
+	mh_buf_init(&context, 0);
+	mh_buf_init(&url, 0);
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (mh_body(c, "ApercuBody", f, 2) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
+		goto done;
+	if (!(question = f[0].present ? clean(f[0].s, f[0].len, 2000, &ql) : strdup(""))) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		goto done;
+	}
+	if (f[1].present) {
+		size_t a, mpl = 0;
+		mh_trim_unicode(f[1].s, f[1].len, &a, &mpl);
+		if (mpl > 0) {
+			if (!(mp = strndup(f[1].s + a, mpl))) {
+				mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+				goto done;
+			}
+			if (!mh_valid_mountpoint(mp, mpl)) {
+				mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mountpoint invalide", 0);
+				goto done;
+			}
+		}
+	}
+	if (ai_contexte(c, db, mp, &context, &ret) != 0)
+		goto done;
+	if (!(qenv = mh_ai_texte_proteger(question, ql, &qel, &ret))) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		goto done;
+	}
+	char berr[512];
+	if (ai_budget_read(db, &bud, berr, sizeof berr) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, berr, 0);
+		goto done;
+	}
+	const mh_config *cfg = &c->app->cfg;
+	if (!(corps = ai_corps(bud.model, context.data ? context.data : "", context.len, qenv, qel)))
+		goto mem;
+	mh_buf aff;
+	mh_buf_init(&aff, 0);
+	ai_adresse(cfg, &url);
+	if (!mh_buf_failed(&url))
+		ai_url_display(url.data, &aff);
+	mh_buf_putc(&aff, 0);
+	if (mh_buf_failed(&url) || mh_buf_failed(&aff)) {
+		mh_buf_free(&aff);
+		goto mem;
+	}
+	char ua[64];
+	snprintf(ua, sizeof ua, "RtkcHub/%s", MH_VERSION);
+	json_t *champs = json_array();
+	for (size_t i = 0; champs && MH_AI_CHAMPS_RETIRES[i]; i++)
+		if (json_array_append_new(champs, json_string(MH_AI_CHAMPS_RETIRES[i])) != 0) {
+			json_decref(champs);
+			champs = nullptr;
+		}
+	json_t *v = champs ? json_pack("{s:s, s:s, s:b, s:s, s:{s:s, s:s, s:s}, s:O, s:I, s:I, s:{s:I, s:I, s:I, s:I}, s:o, s:f}",
+				       "fournisseur", "Anthropic (API Messages)", "adresse", aff.data, "configure",
+				       cfg->anthropic_api_key != nullptr, "modele", bud.model, "entetes", "x-api-key",
+				       "(clé du serveur, jamais montrée)", "anthropic-version", "2023-06-01", "user-agent", ua,
+				       "corps", corps, "contexte_caracteres", (json_int_t)context.len, "question_caracteres",
+				       (json_int_t)qel, "retraits", "champs_vides", (json_int_t)ret.champs_vides,
+				       "positions_arrondies", (json_int_t)ret.positions_arrondies, "adresses_ip",
+				       (json_int_t)ret.adresses_ip, "courriels", (json_int_t)ret.courriels, "champs_retires",
+				       champs, "arrondi_position_deg", 1.0 / MH_AI_DIXIEMES)
+			     : nullptr;
+	mh_buf_free(&aff);
+	if (!v)
+		goto mem;
+	mh_resp_json(c, 200, v);
+	goto done;
+mem:
+	mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+done:
+	mh_user_free(&u);
+out:
+	json_decref(corps);
+	free(question);
+	free(qenv);
+	free(mp);
+	free(bud.model);
+	mh_buf_free(&context);
+	mh_buf_free(&url);
 	mh_fields_free(f, 2);
 	mh_db_release(c->app->db, db);
 }

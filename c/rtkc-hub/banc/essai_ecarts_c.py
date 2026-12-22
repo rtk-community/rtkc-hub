@@ -124,6 +124,28 @@ class EcartsC(unittest.TestCase):
         # seule leur clé est déclarée dans settings.
         self.assertIn("key = 'bases:table_sources'", self.rg['ecarts_voulus']['settings'])
 
+    def test_lignes_rust_limitees_au_scenario(self):
+        # Lignes du Rust que le C efface, voulu : documentées, rangées par scénario, jamais ailleurs.
+        ec = json.loads(banc.ECARTS_C.read_text())
+        for e in ec.get('lignes_rust', []):
+            self.assertTrue(e.get('table') and e.get('scenarios') and e.get('egal') and e.get('raison')
+                            and e.get('decision') and e.get('commit'), e)
+        rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'fond_purge_invalide')
+        self.assertEqual([e['table'] for e in rg['ecarts_c_lignes_rust']], ['gga_points'])
+        for autre in ('fond_purge', 'rovers', 'caster'):
+            rg2 = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), autre)
+            self.assertEqual(rg2['ecarts_c_lignes_rust'], [], autre)
+        # Seules les lignes égales sur toutes les colonnes déclarées sont retirées, de la seule table nommée.
+        l = lambda **x: json.dumps(x, sort_keys=True)  # noqa: E731
+        base = {'gga_points': [l(session_id=9004, lat=45.1, lon=4.5, mountpoint='P1', id=3),
+                               l(session_id=9005, lat=45.1, lon=4.5, mountpoint='P1', id=4)],
+                'sessions': [l(session_id=9004, lat=45.1, lon=4.5, mountpoint='P1')]}
+        out = banc.ecart_c_lignes_rust(rg, base)
+        self.assertEqual(len(out['gga_points']), 1)
+        self.assertIn('9005', out['gga_points'][0])
+        self.assertEqual(out['sessions'], base['sessions'])
+        self.assertEqual(banc.ecart_c_lignes_rust({}, base), base)
+
     def test_requetes_du_fichier_existent(self):
         # Chaque requête déclarée existe, une fois, dans chacun de ses scénarios ; aucun scénario inconnu.
         self.assertEqual(banc.ecarts_c_scenarios_inconnus(self.rg), [])

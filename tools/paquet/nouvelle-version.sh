@@ -7,7 +7,8 @@
 #   tools/paquet/nouvelle-version.sh hub 1.0.1 station 1.0.3 [--date AAAA-MM-JJ] [--essai]
 #
 # --essai : montre la rubrique qui serait écrite, sans rien changer. Rien n'est commité ni publié :
-# relire, commiter, puis tools/paquet/journal-publication.py (notes de version et entrée du canal).
+# relire, commiter, puis tools/paquet/journal-publication.py (notes de version, entrée du canal et
+# fichier d'empreintes SHA-256 de chaque artefact publié : « empreintes »).
 # Détails et contrôle : tools/paquet/versions.py.
 set -euo pipefail
 exec python3 -I "$(cd "$(dirname "$0")" && pwd)/versions.py" nouvelle "$@"
