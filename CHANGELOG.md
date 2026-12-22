@@ -80,6 +80,12 @@ seront prouvés.
   moteur et une qualité des positions « non vérifiée ». Ce que le hub lit en plus du moteur est
   facultatif ; sans lui, Vigie écrit « non disponible avec ce moteur ». Bases témoins exclues du
   calcul (`VBS_WITNESSES`, vide par défaut). Voir `docs/integration-vbs-rtkc.md`.
+- Hub C23, correctif : une base muette (aucune donnée depuis 5 minutes) n'affiche plus son ancien
+  score de qualité comme s'il était actuel. Partout dans Vigie (Signal des bases, fiche de la base,
+  Modération, Carte) son score devient « sans objet », avec « muette depuis … », la date de la
+  dernière donnée et, à part, « dernier score connu N, au JJ/MM HH:MM ». L'API rend `score` null
+  avec `score_etat`, la durée du silence et le dernier score ; la moyenne du réseau ne compte plus
+  les bases muettes. Voir `docs/hub-c/score-base-muette.md`.
 - Hub C, corrections SSR : nouveau réglage « âges par constellation » (administrateur, **éteint
   par défaut**). Allumé, le service SSR donne pour chaque source le nombre de satellites
   exploitables (orbite et horloge assez récentes) et les âges médian, p95 et maximum par
@@ -101,6 +107,9 @@ seront prouvés.
   compte de l'utilisateur est lu en même temps que les données de la page ; un petit réseau
   n'attend plus la liste entière des bases pour savoir qu'il est petit. Mêmes données affichées.
   Mesure avant et après : `docs/hub-c/vigie-vitesse-criteres.md`.
+- Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
+  immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
+  l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
 
 ### Limites connues
 

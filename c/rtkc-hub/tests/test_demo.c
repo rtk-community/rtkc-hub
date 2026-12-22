@@ -262,6 +262,36 @@ static void essai_json(void)
 	CHECK(json_integer_value(json_object_get(json_object_get(doc, "sessions_open"), "client")) == MH_DEMO_NB_ROVERS);
 	CHECK(json_integer_value(json_object_get(json_object_get(doc, "bases_by_state"), "degraded")) == 1);
 	CHECK(json_is_true(json_object_get(doc, "demo")));
+	if (mh_demo_nb_bases() == MH_DEMO_NB_BASES) {
+		/* Moyenne sans la base muette (DEMO08, 41) : (94+91+89+58+93+90+92+88+90+91+87) / 11 = 88. */
+		CHECK(json_integer_value(json_object_get(doc, "qc_score_avg")) == 88);
+	}
+	json_decref(doc);
+
+	/* Score d'une base muette (DEMO08, muette depuis 3 h) : « sans objet », comme une vraie. */
+	o = nullptr;
+	CHECK(mh_demo_base_une(&o, 7, T0) == 0 && o);
+	CHECK(o && json_is_null(json_object_get(o, "health_score")));
+	CHECK(o && !strcmp(json_string_value(json_object_get(o, "score_etat")), "muette"));
+	CHECK(o && json_integer_value(json_object_get(o, "dernier_score")) == 41);
+	CHECK(o && json_integer_value(json_object_get(o, "silence_s")) == 10800);
+	CHECK(o && json_equal(json_object_get(o, "derniere_donnee"), json_object_get(o, "last_seen_at")));
+	CHECK(o && json_equal(json_object_get(o, "dernier_score_at"), json_object_get(o, "last_qc_at")));
+	json_decref(o);
+	o = nullptr;
+	CHECK(mh_demo_base_une(&o, 2, T0) == 0 && o);
+	CHECK(o && json_integer_value(json_object_get(o, "health_score")) == 89);
+	CHECK(o && !strcmp(json_string_value(json_object_get(o, "score_etat")), "actuel"));
+	CHECK(o && !json_object_get(o, "dernier_score"));
+	json_decref(o);
+	doc = json_pack("{s:s, s:[]}", "type", "FeatureCollection", "features");
+	CHECK(doc && mh_demo_carte(doc, T0, false) == 0);
+	json_array_foreach(json_object_get(doc, "features"), i, x) {
+		json_t *p = json_object_get(x, "properties");
+		bool muette = !strcmp(json_string_value(json_object_get(p, "mountpoint")), "DEMO08");
+		CHECK(!strcmp(json_string_value(json_object_get(p, "score_etat")), muette ? "muette" : "actuel"));
+		CHECK(muette ? json_is_null(json_object_get(p, "score")) : json_is_integer(json_object_get(p, "score")));
+	}
 	json_decref(doc);
 }
 

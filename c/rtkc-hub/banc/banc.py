@@ -1689,6 +1689,8 @@ def regles():
         for e in (es if isinstance(es, list) else [es]):
             voulus[t] = f'({voulus[t]}) OR ({e["ou"]})' if t in voulus else e['ou']
     rg['ecarts_c_champs'] = ec.get('champs', [])
+    # Score d'une base muette : champs ajoutés par le C dans chaque base, score rendu null (ecart_c_scores).
+    rg['ecarts_c_scores'] = ec.get('scores', [])
     # Réponses entières et lignes de journal propres au C, limitées aux scénarios nommés
     # (regles_scenario les retient pour le scénario joué).
     rg['ecarts_c_reponses_tous'] = ec.get('reponses', [])
@@ -1930,6 +1932,84 @@ def ecart_c_champs(rep, req, rg):
                 else:
                     rep['texte'] = neuf
             dits.append(f'{e["pointeur"]} ({e["commit"]})')
+    return dits
+
+
+def _objets_score(v, marque, sortie):
+    """Objets portant la clé `marque`, dans l'ordre où serde les écrit (clés triées, tableaux dans
+    l'ordre)."""
+    if isinstance(v, dict):
+        if marque in v:
+            sortie.append(v)
+        for k in sorted(v):
+            _objets_score(v[k], marque, sortie)
+    elif isinstance(v, list):
+        for x in v:
+            _objets_score(x, marque, sortie)
+    return sortie
+
+
+def _json_court(v):
+    """Valeur simple écrite comme serde_json (entier, texte, null, booléen)."""
+    return json.dumps(v, ensure_ascii=False, separators=(',', ':'))
+
+
+def ecart_c_scores(rep, req, rg):
+    """Réponse du hub C : score d'une base muette (ecarts_c.json, `scores`). Dans chaque objet qui
+    porte la marque déclarée (« score_etat »), les clés ajoutées par le C sont retirées et, si le C a
+    mis le score de côté (« dernier_score »), le score rendu (« health_score » ou « score ») reprend
+    cette valeur : la réponse redevient celle du Rust, qui rendait le dernier score tel quel. Le texte
+    (comparé octet pour octet quand rien n'est masqué) est corrigé de la même façon, objet par objet
+    et clé par clé dans l'ordre d'écriture ; s'il ne se corrige pas, il est retiré et l'écart « absent
+    du C » le dira. Rend la liste des déclarations appliquées."""
+    dits = []
+    corps = rep.get('corps')
+    if not isinstance(corps, (dict, list)):
+        return dits
+    for e in rg.get('ecarts_c_scores', ()):
+        if req.get('methode', 'GET') != e['methode'] or not any(re.search(c, req.get('chemin', '')) for c in e['chemins']):
+            continue
+        objets = _objets_score(corps, e['marque'], [])
+        if not objets:
+            continue
+        texte = rep.get('texte')
+        curseur = 0
+        for o in objets:
+            cle_score = next((k for k in e['scores'] if k in o), None)
+            restaure = e['dernier'] in o and cle_score is not None
+            # Changements de cet objet, dans l'ordre des clés (celui du texte).
+            changements = [(k, 'retirer') for k in e['ajoutees'] if k in o]
+            if restaure:
+                changements.append((cle_score, 'restaurer'))
+            for k, quoi in sorted(changements):
+                if texte is None:
+                    break
+                motif = json.dumps(k) + ':' + _json_court(o[k])
+                i = texte.find(motif, curseur)
+                if i < 0:
+                    texte = None
+                    break
+                if quoi == 'restaurer':
+                    neuf = json.dumps(k) + ':' + _json_court(o[e['dernier']])
+                    texte = texte[:i] + neuf + texte[i + len(motif):]
+                    curseur = i + len(neuf)
+                elif texte[i + len(motif):i + len(motif) + 1] == ',':
+                    texte = texte[:i] + texte[i + len(motif) + 1:]
+                    curseur = i
+                elif i > 0 and texte[i - 1] == ',':
+                    texte = texte[:i - 1] + texte[i + len(motif):]
+                    curseur = i - 1
+                else:
+                    texte = None
+            if restaure:
+                o[cle_score] = o[e['dernier']]
+            for k in e['ajoutees']:
+                o.pop(k, None)
+        if texte is None:
+            rep.pop('texte', None)
+        else:
+            rep['texte'] = texte
+        dits.append(f'{len(objets)} objet(s) ({e["commit"]})')
     return dits
 
 
@@ -3571,6 +3651,8 @@ def un_scenario(st, args, n, f, rg):
                 if not h.rust:
                     for d in ecart_c_champs(reps[-1], req, rg):
                         print(f'  écart voulu déclaré, requête {i + 1} : champ {d} propre au C mis de côté (ecarts_c.json)')
+                    for d in ecart_c_scores(reps[-1], req, rg):
+                        print(f'  écart voulu déclaré, requête {i + 1} : score des bases muettes, {d} (ecarts_c.json)')
                     for d in ecart_c_journal(st, h.db, reps[-1], req, rg):
                         print(f'  écart voulu déclaré, requête {i + 1} : journal {d} (ecarts_c.json)')
                 if h.rust:

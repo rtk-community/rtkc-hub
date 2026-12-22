@@ -16,6 +16,7 @@
 #include "outils_routes.h"
 #include "query.h"
 #include "routes_bases.h"
+#include "score_base.h"
 #include "sql_rust.h"
 
 #include "transform.h"
@@ -31,8 +32,12 @@ void mh_h_ops_rovers_map(mh_ctx *c)
 	mh_user u;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_staff(c, &u))
-		mh_json_reply(c, mh_q(db, SQL_ROVERS_MAP, 0, nullptr, nullptr));
+	if (mh_staff(c, &u)) {
+		/* Score d'une base muette : null, avec son état (score_base.h, propre au hub C). */
+		json_t *v = mh_json_cell(c, mh_q(db, SQL_ROVERS_MAP, 0, nullptr, nullptr));
+		if (v)
+			mh_score_repondre(c, db, v, MH_SCORE_CARTE, nullptr);
+	}
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);

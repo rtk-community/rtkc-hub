@@ -433,7 +433,10 @@
     if (!vus.length) { return ""; }
     var lignes = vus.map(function (x) {
       var b = x.b, al = d.alertes.filter(function (a) { return a.mountpoint === b.mountpoint && String(a.key || "").indexOf("base:state:") !== 0; });
-      var score = b.qc_enabled || num(b.health_score) !== null ? (num(b.health_score) === null ? "—" : VB.nb(num(b.health_score), 0, l)) : t.qcInactif;
+      // Base muette (règle du hub, 5 minutes sans donnée) : « sans objet », jamais un score actuel.
+      var so = VB.scoreSansObjet(b, l, null);
+      var score = so ? '<span data-score="sans-objet">' + so.court + '</span><div style="font-family:inherit;font-size:12px;color:var(--mut);white-space:normal">' + so.detail + (so.dernier ? " · " + so.dernier : "") + "</div>"
+        : b.qc_enabled || num(b.health_score) !== null ? (num(b.health_score) === null ? "—" : VB.nb(num(b.health_score), 0, l)) : t.qcInactif;
       return '<tr><td class="m"><a href="base.html#' + encodeURIComponent(b.mountpoint) + '">' + esc(b.mountpoint) + '</a></td><td class="m">' + score + '</td><td style="white-space:normal">' +
         (al.slice(0, 3).map(function (a) { return esc(a.message); }).join("<br>") + (al.length > 3 ? "<br>" + t.deplus(al.length - 3) : "") || "—") + "</td><td>" + VB.quand(b.last_seen_at, l, true) + "</td></tr>";
     });
