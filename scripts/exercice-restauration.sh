@@ -201,6 +201,15 @@ if [ "$CONSTRUIRE" = 1 ]; then
     || { tail -n 30 "$R/construction.log" >&2; echo "construction des images en échec" >&2; exit 2; }
   duree "construction des images (hors temps de restauration)" "$(depuis "$t")"
 fi
+# Hub essayé : l'image du back-office doit être celle du hub C (deploy/docker/hub.Dockerfile, programmes
+# de c/rtkc-hub ; mh-poller n'existe que dans le hub C). Une image d'un autre hub arrête l'exercice :
+# ses chiffres ne vaudraient pas pour le hub installé.
+if docker run --rm --entrypoint /bin/sh "$IMG" -c 'test -x /usr/local/bin/mh-poller && test -d /usr/share/rtkc-hub/migrations' >/dev/null 2>&1; then
+  HUB_ESSAYE="hub C (c/rtkc-hub, version $(cat "$ROOT/c/rtkc-hub/VERSION" 2>/dev/null || echo '?'))"
+  ok "image $IMG : $HUB_ESSAYE"
+else
+  echo "l'image $IMG n'est pas celle du hub C (mh-poller absent) : arrêt" >&2; exit 2
+fi
 t=$(maintenant)
 # shellcheck disable=SC2086
 dc up -d --no-build $SERVICES > "$R/demarrage-a.log" 2>&1 || { tail -n 20 "$R/demarrage-a.log" >&2; exit 2; }
@@ -562,6 +571,7 @@ titre "Résultat"
   echo "# Exercice de restauration du $(date -u +%Y-%m-%dT%H:%MZ)"
   echo
   echo "- Commit : $(git -C "$ROOT" rev-parse --short HEAD) ; machine : $(nproc) cœurs, $(awk '/MemTotal/ { printf "%.0f Go", $2 / 1048576 }' /proc/meminfo) ; Docker $(docker version --format '{{.Server.Version}}')"
+  echo "- Hub essayé : $HUB_ESSAYE"
   echo "- Données : $COMPTES comptes, $BASES bases, $JOURS jours d'historique, $STATIONS Stations simulées"
   echo "- Base : $TAILLE_BASE ; sauvegarde : $TAILLE_SAUV"
   [ ! -f "$R/ecarts-machine.txt" ] || sed 's/^/- Écart dû à la machine : /' "$R/ecarts-machine.txt"

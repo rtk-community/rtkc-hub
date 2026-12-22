@@ -169,6 +169,9 @@ seront prouvés.
   qu'une Station simulée revient avec ses seuls anciens identifiants (jeton, autorité épinglée,
   clé de publication, port du caster) et qu'aucun secret n'est écrit en clair. La documentation
   dit ce que contient l'archive et qu'elle se garde comme un secret.
+- Exercice de restauration : il vérifie que l'image essayée est celle du hub C et l'écrit dans
+  son résultat ; la page de restauration dit que ses chiffres datent encore du hub Rust et ce
+  qu'il faut pour rejouer l'exercice.
 
 ### Limites connues
 
