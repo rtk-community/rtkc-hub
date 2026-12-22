@@ -307,6 +307,25 @@ function fauxCaster() {
     ok(t.includes('3 jour(s) d’écarts faibles d’affilée · 3 sur 5 jour(s) relevé(s) · prête à mêler'), '[détail] ESSAI-OBS : série de jours et « prête à mêler » (' + t.slice(-120) + ')');
     ok(t.includes('RMS R 1,8 · A 3,0 · C 2,5 · horloge 2,0 cm') && t.includes('écarts faibles'), '[détail] ESSAI-OBS : RMS courant sous les seuils (5 / 10 / 10 / 10 cm) : « écarts faibles »');
     eq((await texte(detail(p, 'ESSAI-EPH'))).includes('61 éphémérides'), true, '[détail] ESSAI-EPH : éphémérides reçues');
+    // Âges par constellation (GET /api/v1/ssr/ages, propre au hub C ; critère D4 de docs/hub-c/ssr-observe-criteres.md).
+    // Éteint par défaut : seul l'âge le plus récent, nommé comme tel, avec la mise en garde.
+    t = await texte(detail(p, 'ESSAI-A'));
+    ok(t.includes('âge de la correction la plus récente : orbite 3 s · horloge 2 s') && !t.includes('exploitables'), '[âges] éteint : âge de la correction la plus récente seulement (' + t.slice(0, 80) + ')');
+    ok(/Âges par constellation : éteints .*peut cacher des satellites périmés/.test(await texte(p.locator('#ssr-detail'))), '[âges] éteint : la note le dit');
+    await p.click('#ssr-ages-basculer');
+    await message(p, /Âges par constellation allumés/);
+    ok((await api(p, 'GET', '/api/v1/ssr/ages/settings')).j.enabled === true, '[« Allumer les âges par constellation »] réglage allumé dans le hub');
+    const AGES_A = { thresholds: { orbit_s: 120, clock_s: 60 }, total: { satellites: 18, usable: 14, orbit: { n: 18, median_s: 1.5, p95_s: 101.2, max_s: 101.2 }, clock: { n: 18, median_s: 1.2, p95_s: 81.2, max_s: 81.2 } },
+      constellations: { G: { satellites: 12, usable: 8, orbit: { n: 12, median_s: 1.5, p95_s: 101.2, max_s: 101.2 }, clock: { n: 12, median_s: 1.2, p95_s: 81.2, max_s: 81.2 } },
+        E: { satellites: 6, usable: 6, orbit: { n: 6, median_s: 1.5, p95_s: 1.5, max_s: 1.5 }, clock: { n: 6, median_s: 1.2, p95_s: 1.2, max_s: 1.2 } } } };
+    sql(`INSERT INTO ssr_source_ages (source_id, ages, updated_at) VALUES (${A.id}, '${JSON.stringify(AGES_A)}', now())`);
+    await ouvrir(p, 'ssr.html');
+    t = await texte(detail(p, 'ESSAI-A'));
+    ok(t.includes('satellites exploitables 14 sur 18') && t.includes('G 8/12 · horloge méd. 1,2 s · p95 81,2 s · max 81,2 s') &&
+      t.includes('E 6/6 · horloge méd. 1,2 s · p95 1,2 s · max 1,2 s') && t.indexOf('G 8/12') < t.indexOf('E 6/6') && t.includes('exploitable : orbite ≤ 120 s et horloge ≤ 60 s') && t.includes('âge de la correction la plus récente'),
+    '[âges] allumé : 14 sur 18, G 8 sur 12 avec médiane, p95 et max, seuils, et l\'âge le plus récent garde son nom, GPS avant Galileo (' + t.slice(0, 160) + ')');
+    ok((await texte(detail(p, 'ESSAI-B'))).includes('pas encore relevés'), '[âges] source sans relevé : « pas encore relevés »');
+    ok(/Âges par constellation : allumés/.test(await texte(p.locator('#ssr-detail'))), '[âges] allumé : la note le dit');
     // Mêler : refus de confirmation, puis accord.
     p.reponse = false;
     await detail(p, 'ESSAI-OBS').locator('button[data-ssr="meler"]').click();
@@ -474,6 +493,36 @@ function fauxCaster() {
     ok(/Orbites et horloges toutes les 5 s/.test(t) && /Biais de code toutes les 30 s/.test(t) && /Biais de phase toutes les 30 s/.test(t) && /non demandée à Ginan par le hub/.test(t),
       '[ginan : ce que Ginan publie] cadences de la configuration écrite par le hub (src/ginan.c)');
     ok(/Le hub ne le lance pas/.test(await texte(panneau(p, 'Et PRIDE PPP-AR ?'))), '[ginan : PRIDE] texte vrai : non installé, non lancé');
+    // Ginan demandé et observé (GET /api/v1/ssr/ginan/observation, propre au hub C ; critère C8 de
+    // docs/hub-c/ssr-observe-criteres.md). Le bandeau ci-dessus garde ses libellés.
+    const obsG = () => texte(p.locator('#gn-observe'));
+    t = await obsG();
+    ok(/Demandé Ginan allumé, flux attendu sur GINANESS0/.test(t) && /Observé non observé \(lecture éteinte\)/.test(t) && !/Divergence|concordent/.test(t),
+      '[ginan : demandé et observé] lecture éteinte : demandé montré, « non observé (lecture éteinte) », rien d\'inventé (' + t.slice(0, 160) + ')');
+    await p.click('#gn-obs-basculer');
+    await message(p, /Lecture du flux de Ginan allumée/);
+    ok((await api(p, 'GET', '/api/v1/ssr/ginan/observation/settings')).j.enabled === true, '[« Allumer la lecture du flux de Ginan »] réglage allumé dans le hub');
+    ok(/Observé pas encore contrôlé/.test(await obsG()), '[ginan : observé] allumé, aucun contrôle encore : « pas encore contrôlé »');
+    // Contrôle écrit par mh-poller (posé par psql, comme il l'écrirait) : flux absent, divergence datée.
+    sql(`INSERT INTO ginan_observation (id, verifie_at, etat, cause, demande, observe, divergence, divergence_code, divergence_cause, divergence_depuis)
+      VALUES (1, now() - interval '4 s', 'absent', 'point de montage GINANESS0 illisible sur le caster du hub : sourcetable', '{"ginan_enabled": true, "mountpoint": "GINANESS0"}',
+      '{"bytes": 0, "ssr_messages": 0, "messages": {}, "ages": null, "newest_orbit_s": null, "newest_clock_s": null}', true, 'demande_absent',
+      'Ginan demandé, mais son flux est absent : point de montage GINANESS0 illisible sur le caster du hub : sourcetable', now() - interval '3 min')`);
+    await ouvrir(p, 'ginan.html');
+    t = await obsG();
+    ok(/Observé absent point de montage GINANESS0 illisible/.test(t) && /Contrôle il y a \d+,\d s/.test(t) &&
+      /Divergence entre demandé et observé depuis \d\d:\d\d : Ginan demandé, mais son flux est absent : point de montage GINANESS0 illisible/.test(t),
+    '[ginan : divergence] absent, cause du client, divergence datée (' + t.slice(0, 260) + ')');
+    ok(/^Ginan en marche/.test(await etatG()), '[ginan : bandeau] inchangé : il dit toujours ce que dit la configuration écrite (« Ginan en marche »)');
+    sql(`UPDATE ginan_observation SET etat = 'publie', cause = NULL, divergence = false, divergence_code = NULL, divergence_cause = NULL, divergence_depuis = NULL,
+      observe = '{"bytes": 4096, "ssr_messages": 12, "messages": {"1057": 3, "1058": 3, "1240": 3, "1241": 3}, "ages": {"thresholds": {"orbit_s": 120, "clock_s": 60}, "total": {"satellites": 18, "usable": 18, "orbit": {"n": 18, "median_s": 3, "p95_s": 4, "max_s": 4}, "clock": {"n": 18, "median_s": 3, "p95_s": 4, "max_s": 4}}, "constellations": {}}, "newest_orbit_s": 2.5, "newest_clock_s": 2.5}'
+      WHERE id = 1`);
+    await ouvrir(p, 'ginan.html');
+    t = await obsG();
+    ok(/Observé publie · 18 satellites exploitables sur 18 · correction la plus récente il y a 2,5 s/.test(t) && /Demandé et observé concordent/.test(t) && !/Divergence/.test(t),
+      '[ginan : observé] publie, exploitables, âge de la correction la plus récente, « concordent » (' + t.slice(0, 200) + ')');
+    sql(`UPDATE ginan_observation SET etat = 'absent', cause = 'point de montage GINANESS0 illisible sur le caster du hub : sourcetable', divergence = true, divergence_code = 'demande_absent',
+      divergence_cause = 'Ginan demandé, mais son flux est absent : point de montage GINANESS0 illisible sur le caster du hub : sourcetable', divergence_depuis = now() - interval '3 min' WHERE id = 1`);
     // Notes de mise en route : manuel du hub.
     await p.click('#gn-notes');
     await p.waitForURL(/\/manuel#moteur$/);
@@ -544,9 +593,24 @@ function fauxCaster() {
     await ouvrir(p, 'ssr.html');
     ok(/^Combination published/.test(await texte(main(p).locator('section.p.c12').first())), '[anglais] bandeau');
     ok(/SSR sources/.test(await texte(main(p))) && /Source details/.test(await texte(main(p))) && /Reserved account|Source accounts/.test(await texte(main(p))), '[anglais] panneaux');
+    t = await texte(detail(p, 'ESSAI-A'));
+    ok(t.includes('usable satellites 14 of 18') && t.includes('G 8/12 · clock med. 1.2 s · p95 81.2 s · max 81.2 s') && t.includes('newest correction age: orbit'),
+      '[âges : anglais] 14 of 18, G 8/12, médiane, p95, max, âge le plus récent nommé (' + t.slice(0, 120) + ')');
+    await p.click('#ssr-ages-basculer');
+    await message(p, /Ages per constellation turned off/);
+    ok((await api(p, 'GET', '/api/v1/ssr/ages/settings')).j.enabled === false && sql('SELECT count(*) FROM ssr_source_ages') === '0', '[« Turn off ages per constellation »] éteint, relevés effacés');
+    ok(!(await texte(detail(p, 'ESSAI-A'))).includes('usable satellites'), '[âges : anglais] éteint : plus de détail par constellation');
     await ouvrir(p, 'ginan.html');
     ok(/^Ginan running/.test(await texte(main(p).locator('section.p.c12').first())) && /Ready to mix\?/.test(await texte(main(p))) && /Excluded bases/.test(await texte(main(p))) &&
       /Base PPP/.test(await texte(main(p))), '[ginan : anglais] bandeau et panneaux');
+    t = await texte(p.locator('#gn-observe'));
+    ok(/Requested Ginan on, stream expected on GINANESS0/.test(t) && /Observed absent/.test(t) && /Requested and observed differ since \d\d:\d\d: Ginan requested, but its stream is absent/.test(t),
+      '[ginan : anglais] demandé, observé, divergence datée et sa cause (' + t.slice(0, 220) + ')');
+    await p.click('#gn-obs-basculer');
+    await message(p, /Reading Ginan's stream turned off/);
+    ok((await api(p, 'GET', '/api/v1/ssr/ginan/observation/settings')).j.enabled === false && sql('SELECT count(*) FROM ginan_observation') === '0',
+      '[« Turn off reading Ginan\'s stream »] éteint, contrôle effacé');
+    ok(/Observed not observed \(reading off\)/.test(await texte(p.locator('#gn-observe'))), '[ginan : anglais] éteint : « not observed (reading off) »');
     await p.evaluate(() => localStorage.setItem('rtkc.lang', 'fr'));
     await ctx.close();
     ctx = await contexte(390);

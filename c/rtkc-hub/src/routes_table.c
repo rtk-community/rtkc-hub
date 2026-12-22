@@ -61,6 +61,12 @@ void mh_h_c_seul_alertes_envois(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ssr_ages(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ssr_ages_reglage_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ssr_ages_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ginan_observation(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ginan_observation_reglage_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ginan_observation_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_altimetrie_lire(mh_ctx *c) __attribute__((weak));
@@ -901,6 +907,16 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/stats/rtcm/counts", mh_h_c_seul_stats_rtcm_counts, 0, "c_seul::stats_rtcm_counts"},
 	/* Historique des écarts des sources SSR (page SSR) : donnees_ssr.c. */
 	{"GET", "/api/v1/ssr/history", mh_h_c_seul_ssr_history, 0, "c_seul::ssr_history"},
+	/* Âges des corrections SSR par constellation et par source, éteint par défaut (src/routes_ssr_obs.c,
+	 * docs/hub-c/ssr-observe.md). */
+	{"GET", "/api/v1/ssr/ages", mh_h_c_seul_ssr_ages, 0, "c_seul::ssr_ages"},
+	{"GET", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_lire, 0, "c_seul::ssr_ages_reglage_lire"},
+	{"PUT", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_regler, 0, "c_seul::ssr_ages_reglage_regler"},
+	/* Ginan demandé et observé (lecture de son flux sur le caster du hub, éteinte par défaut ;
+	 * routes_ssr_obs.c, ginan_observe.h). */
+	{"GET", "/api/v1/ssr/ginan/observation", mh_h_c_seul_ginan_observation, 0, "c_seul::ginan_observation"},
+	{"GET", "/api/v1/ssr/ginan/observation/settings", mh_h_c_seul_ginan_observation_reglage_lire, 0, "c_seul::ginan_observation_reglage_lire"},
+	{"PUT", "/api/v1/ssr/ginan/observation/settings", mh_h_c_seul_ginan_observation_reglage_regler, 0, "c_seul::ginan_observation_reglage_regler"},
 	/* Météo GNSS : surveillance de l'ionosphère, ROTI des bases et indice Kp (src/routes_iono.c, éteint par défaut). */
 	{"GET", "/api/v1/meteo/iono/settings", mh_h_c_seul_meteo_iono_reglage_lire, 0, "c_seul::meteo_iono_reglage_lire"},
 	{"PUT", "/api/v1/meteo/iono/settings", mh_h_c_seul_meteo_iono_reglage_regler, 0, "c_seul::meteo_iono_reglage_regler"},
