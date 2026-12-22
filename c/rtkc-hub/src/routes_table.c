@@ -75,6 +75,7 @@ void mh_h_c_seul_bascule_get(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bascule_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_absentes(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_absentes_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_apercu(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_demandes_moyenne(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_events(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_extras(mh_ctx *c) __attribute__((weak));
@@ -1015,5 +1016,8 @@ const mh_route mh_routes[] = {
 	/* src/routes_traces_rovers.c : traces des rovers (gga_points), aucune gardée par défaut. */
 	{"GET", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_lire, 0, "c_seul::traces_rovers_lire"},
 	{"PUT", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_regler, 0, "c_seul::traces_rovers_regler"},
+	/* Aperçu de ce qui partirait chez le fournisseur d'IA, sans rien envoyer (src/routes_agent.c,
+	 * src/ai_contexte.c ; docs/hub-c/assistant-ia.md). */
+	{"POST", "/api/v1/ai/apercu", mh_h_c_seul_ai_apercu, 0, "c_seul::ai_apercu"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };

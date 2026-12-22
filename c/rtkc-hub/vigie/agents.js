@@ -8,13 +8,15 @@
 // Partie ajoutée : la fenêtre « Relire les propositions » (propositions, approuver, refuser)
 // ouverte par le lien ; « Demander à l’assistant » (GET /api/v1/ai/budget, /ai/requests,
 // POST /ai/ask, PATCH /ai/budget), affiché seulement quand une clé d'API est réglée sur le serveur ou
-// que des demandes existent ; « Diagnostics des Stations », affiché seulement quand une Station en
+// que des demandes existent, avec l'avertissement « ce qui part chez le fournisseur extérieur » et
+// le bouton « Voir ce qui sera envoyé » (POST /api/v1/ai/apercu, propre au hub C : rien n'est
+// envoyé ; docs/hub-c/assistant-ia.md) ; « Diagnostics des Stations », affiché seulement quand une Station en
 // rend. Faits avec les panneaux, champs, boutons et tableaux, dans la partie ajoutée,
 // après les panneaux de base (<!-- vigie:ajouts -->).
 /* global Vigie, VA */
 (function () {
   "use strict";
-  var st = { filtre: "pending", msg: null, saisie: {}, budgetOuvert: false };
+  var st = { filtre: "pending", msg: null, saisie: {}, budgetOuvert: false, apercu: null };
   function saisie(id, v) { return Object.prototype.hasOwnProperty.call(st.saisie, id) ? st.saisie[id] : v; }
 
   var T = {
@@ -42,7 +44,17 @@
       echec: function (m) { return "Refusé par le hub : " + m; },
       // Assistant (modèle de langue appelé par le hub)
       assistant: "Demander à l’assistant", assistantMeta: "dernier recours, avis seulement",
-      assistantIntro: "La question part à l’assistant (service de modèle de langue réglé sur le serveur) avec le résumé de situation du hub, sans trace de rover ni identifiant. La réponse est un avis, journalisé avec son coût. Rien n’est appliqué.",
+      assistantIntro: "La question part à l’assistant (service de modèle de langue extérieur, réglé sur le serveur) avec le résumé de situation du hub. La réponse est un avis, journalisé avec son coût. Rien n’est appliqué.",
+      avertTitre: "Avant d’envoyer : ce qui part chez un fournisseur extérieur",
+      avertFournisseur: "Fournisseur : Anthropic (API Messages), à l’adresse réglée sur le serveur (ANTHROPIC_API_URL). Les données quittent ce hub.",
+      avertPart: "Partent : votre question ; le résumé de situation du hub (noms et états des bases, scores, alertes ouvertes, rapports d’erreur des dernières 24 h, nombre de sessions, état du SSR et des agents internes) ; pour la base indiquée, sa fiche technique et sa suite de messages RTCM.",
+      avertRetire: "Retirés avant l’envoi : adresses IP, courriels, propriétaires, identifiants matériels et coordonnées précises. Les positions sont arrondies à 0,1° (environ 10 km). Aucune trace de rover ne part.",
+      avertQuestion: "N’écrivez rien de personnel dans la question.",
+      apercu: "Voir ce qui sera envoyé", apercuTitre: "Ce qui partirait (rien n’est envoyé)",
+      apercuAdresse: "Adresse", apercuModele: "Modèle", apercuEntetes: "En-têtes",
+      apercuRetraits: function (n, ch, ip, co, po) { return n + " caractères de contexte · retirés avant l’envoi : " + ch + " champ(s) vidé(s), " + ip + " adresse(s) IP, " + co + " courriel(s), " + po + " position(s) arrondie(s)."; },
+      apercuConsigne: "Consigne donnée à l’assistant", apercuMessage: "Message envoyé (résumé de situation et question)", apercuCorps: "Corps complet de la requête (JSON)",
+      apercuNote: "Le résumé est relu au moment de l’envoi : l’heure et les états peuvent avoir changé entre-temps.", apercuFermer: "Fermer l’aperçu",
       cle: "Clé d’API sur le serveur", cleOui: "réglée", cleNon: "absente (ANTHROPIC_API_KEY)", modele: "Modèle",
       mois: "Ce mois", moisV: function (a, b, n) { return a + " € sur " + b + " € · " + n + " demande" + (n === "1" || n === "0" ? "" : "s"); },
       parDemande: "Au plus par demande", question: "Question (le résumé de situation est joint)", base: "Base concernée (facultatif)",
@@ -77,7 +89,17 @@
       traitee: "Proposal handled.", echecAction: function (m) { return "Action failed: " + m; }, refusee: "Proposal refused.",
       echec: function (m) { return "Refused by the hub: " + m; },
       assistant: "Ask the assistant", assistantMeta: "last resort, advice only",
-      assistantIntro: "The question goes to the assistant (language model service set on the server) with the hub’s situation summary, without rover tracks or identifiers. The answer is advice, logged with its cost. Nothing is applied.",
+      assistantIntro: "The question goes to the assistant (an outside language model service, set on the server) with the hub’s situation summary. The answer is advice, logged with its cost. Nothing is applied.",
+      avertTitre: "Before sending: what goes to an outside provider",
+      avertFournisseur: "Provider: Anthropic (Messages API), at the address set on the server (ANTHROPIC_API_URL). The data leaves this hub.",
+      avertPart: "Sent: your question; the hub’s situation summary (base names and states, scores, open alerts, error reports of the last 24 h, session counts, SSR and internal agents status); for the base given, its technical record and its RTCM message suite.",
+      avertRetire: "Removed before sending: IP addresses, e-mail addresses, owners, hardware identifiers and precise coordinates. Positions are rounded to 0.1° (about 10 km). No rover track is sent.",
+      avertQuestion: "Do not write anything personal in the question.",
+      apercu: "Show what will be sent", apercuTitre: "What would be sent (nothing is sent)",
+      apercuAdresse: "Address", apercuModele: "Model", apercuEntetes: "Headers",
+      apercuRetraits: function (n, ch, ip, co, po) { return n + " characters of context · removed before sending: " + ch + " field(s) emptied, " + ip + " IP address(es), " + co + " e-mail address(es), " + po + " position(s) rounded."; },
+      apercuConsigne: "Instructions given to the assistant", apercuMessage: "Message sent (situation summary and question)", apercuCorps: "Full request body (JSON)",
+      apercuNote: "The summary is read again when sending: the time and states may have changed in between.", apercuFermer: "Close the preview",
       cle: "API key on the server", cleOui: "set", cleNon: "missing (ANTHROPIC_API_KEY)", modele: "Model",
       mois: "This month", moisV: function (a, b, n) { return a + " € of " + b + " € · " + n + " request" + (n === "1" ? "" : "s"); },
       parDemande: "At most per request", question: "Question (the situation summary is attached)", base: "Base concerned (optional)",
@@ -165,12 +187,35 @@
     return VA.carte("chip", t.comptes, actifs === null ? "—" : VA.nb(actifs, lg), corps, "c5");
   }
 
+  // Ce qui part chez le fournisseur extérieur (toujours affiché avec l'assistant).
+  function avertissement(t) {
+    var c = "var(--warn)";
+    return '<div id="ag-avertissement" role="note" style="margin:0 0 12px;padding:12px 14px;border-radius:12px;font-size:13.5px;line-height:1.5;border:1px solid color-mix(in srgb,' +
+      c + " 45%,transparent);background:color-mix(in srgb," + c + ' 10%,transparent);color:var(--ink)"><b>' + VA.esc(t.avertTitre) + '</b><ul style="margin:6px 0 0;padding-left:18px">' +
+      [t.avertFournisseur, t.avertPart, t.avertRetire, t.avertQuestion].map(function (x) { return "<li>" + VA.esc(x) + "</li>"; }).join("") + "</ul></div>";
+  }
+
+  // Aperçu exact de l'envoi (POST /api/v1/ai/apercu).
+  function apercu(lg, t, a) {
+    var esc = VA.esc, r = a.retraits || {}, c = a.corps || {}, m = (c.messages && c.messages[0]) || {};
+    var pre = function (x) { return '<pre style="margin:6px 0 0;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;font-size:12px;font-family:' + VA.MONO + '">' + esc(x) + "</pre>"; };
+    var ent = a.entetes || {};
+    return '<div id="ag-apercu-contenu" style="margin-top:14px;padding-top:10px;border-top:1px solid var(--line)"><h3 style="margin:0 0 6px;font-size:15px">' + esc(t.apercuTitre) + "</h3>" +
+      VA.cv(t.apercuAdresse, esc(a.fournisseur) + " · " + esc(a.adresse)) + VA.cv(t.apercuModele, esc(a.modele)) +
+      VA.cv(t.apercuEntetes, Object.keys(ent).map(function (k) { return esc(k + ": " + ent[k]); }).join("<br>")) +
+      VA.note(esc(t.apercuRetraits(VA.nb(Number(a.contexte_caracteres) || 0, lg), r.champs_vides || 0, r.adresses_ip || 0, r.courriels || 0, r.positions_arrondies || 0))) +
+      '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13.5px">' + esc(t.apercuConsigne) + "</summary>" + pre(c.system || "") + "</details>" +
+      '<details open style="margin-top:10px"><summary style="cursor:pointer;font-size:13.5px">' + esc(t.apercuMessage) + "</summary>" + pre(m.content || "") + "</details>" +
+      '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13.5px">' + esc(t.apercuCorps) + "</summary>" + pre(JSON.stringify(c, null, 2)) + "</details>" +
+      VA.note(esc(t.apercuNote)) + '<div style="margin-top:10px">' + VA.bouton(t.apercuFermer, { attrs: ' id="ag-apercu-fermer"' }) + "</div></div>";
+  }
+
   function carteAssistant(lg, t, d) {
     var b = d.budget, r = d.demandes, esc = VA.esc;
     var reqs = !VA.enErreur(r) && r ? (r.requests || []) : [];
     if (VA.enErreur(b) || !b || (!b.configured && !reqs.length)) { return ""; }
     var euros = function (v) { return VA.nb(Number(v) || 0, lg, 2); };
-    var corps = VA.para(t.assistantIntro) +
+    var corps = VA.para(t.assistantIntro) + avertissement(t) +
       VA.cv(t.cle, b.configured ? t.cleOui : t.cleNon, b.configured ? "var(--okt)" : "var(--warnt)") +
       VA.cv(t.modele, esc(b.budget && b.budget.model)) +
       VA.cv(t.mois, t.moisV(euros(b.spent_month_eur), euros(b.budget && b.budget.monthly_eur), VA.nb(Number(b.requests_month) || 0, lg))) +
@@ -178,8 +223,12 @@
     if (operateur(d.me) && b.configured) {
       corps += '<div class="fg" style="margin-top:14px">' + VA.champ(t.question, saisie("ag-question", ""), { id: "ag-question", zone: true, max: 2000 }) +
         VA.champ(t.base, saisie("ag-base", ""), { id: "ag-base", max: 100 }) + '</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' +
-        VA.bouton(t.demander, { plein: true, icone: "arrow", attrs: ' id="ag-demander"' }) + "</div>";
+        VA.bouton(t.demander, { plein: true, icone: "arrow", attrs: ' id="ag-demander"' }) +
+        VA.bouton(t.apercu, { attrs: ' id="ag-apercu"' }) + "</div>";
+    } else if (operateur(d.me)) {
+      corps += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VA.bouton(t.apercu, { attrs: ' id="ag-apercu"' }) + "</div>";
     }
+    corps += '<div id="ag-apercu-zone" aria-live="polite">' + (st.apercu ? apercu(lg, t, st.apercu) : "") + "</div>";
     if (admin(d.me)) {
       corps += '<details' + (st.budgetOuvert ? " open" : "") + ' style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;font-size:14px">' + t.budget + '</summary><div class="fg fg3" style="margin-top:12px">' +
         VA.champ(t.budgetMois, saisie("ag-mois", b.budget && b.budget.monthly_eur), { id: "ag-mois", type: "number", min: 0, maxv: 10000, pas: "any" }) +
@@ -315,7 +364,7 @@
           if (q.length < 5) { zone.innerHTML = VA.message("warn", t.courte); return; }
           dem.disabled = true;
           outils.api("/api/v1/ai/ask", { methode: "POST", corps: { question: q, mountpoint: mp || null } }).then(function (r) {
-            delete st.saisie["ag-question"]; delete st.saisie["ag-base"];
+            delete st.saisie["ag-question"]; delete st.saisie["ag-base"]; st.apercu = null;
             st.msg = ["ok", t.reponse(VA.nb(Number(r && r.cost_eur) || 0, outils.langue(), 3))];
             outils.rafraichir();
           }, function (e) {
@@ -324,6 +373,34 @@
           });
         });
       }
+      var ap = main.querySelector("#ag-apercu");
+      if (ap) {
+        ap.addEventListener("click", function () {
+          var q = main.querySelector("#ag-question"), b = main.querySelector("#ag-base");
+          var corps = { question: q ? q.value.trim() : "", mountpoint: b && b.value.trim() ? b.value.trim() : null };
+          ap.disabled = true;
+          outils.api("/api/v1/ai/apercu", { methode: "POST", corps: corps }).then(function (r) {
+            ap.disabled = false;
+            st.apercu = r;
+            var z = main.querySelector("#ag-apercu-zone");
+            if (z) { z.innerHTML = apercu(outils.langue(), t, r); brancherFermer(); }
+          }, function (e) {
+            ap.disabled = false;
+            if (!(e instanceof Vigie.Muet)) { zone.innerHTML = VA.message("err", t.echec(e.message)); }
+          });
+        });
+      }
+      var brancherFermer = function () {
+        var f = main.querySelector("#ag-apercu-fermer");
+        if (f) {
+          f.addEventListener("click", function () {
+            st.apercu = null;
+            var z = main.querySelector("#ag-apercu-zone");
+            if (z) { z.innerHTML = ""; }
+          });
+        }
+      };
+      brancherFermer();
       var bud = main.querySelector("#ag-budget");
       if (bud) {
         bud.addEventListener("click", function () {
