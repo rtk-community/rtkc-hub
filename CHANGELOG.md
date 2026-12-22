@@ -104,6 +104,9 @@ seront prouvés.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
+- Exercice de restauration : il vérifie que l'image essayée est celle du hub C et l'écrit dans
+  son résultat ; la page de restauration dit que ses chiffres datent encore du hub Rust et ce
+  qu'il faut pour rejouer l'exercice.
 
 ### Limites connues
 
