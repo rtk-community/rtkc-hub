@@ -47,10 +47,10 @@ static bool domaine(unsigned char c)
 }
 
 /* Courriel commençant en s[i] : longueur, ou 0. */
-static size_t courriel(const char *s, size_t n, size_t i)
+static size_t courriel(const char *s, size_t n, size_t i, bool libre)
 {
 	const unsigned char *u = (const unsigned char *)s;
-	if (i > 0 && local(u[i - 1]))
+	if (!libre && i > 0 && local(u[i - 1]))
 		return 0;
 	size_t j = i;
 	while (j < n && local(u[j]))
@@ -68,10 +68,10 @@ static size_t courriel(const char *s, size_t n, size_t i)
 }
 
 /* Adresse IPv4 commençant en s[i] : longueur, ou 0. */
-static size_t ipv4(const char *s, size_t n, size_t i)
+static size_t ipv4(const char *s, size_t n, size_t i, bool libre)
 {
 	const unsigned char *u = (const unsigned char *)s;
-	if (i > 0 && (alnum(u[i - 1]) || u[i - 1] == '.'))
+	if (!libre && i > 0 && (alnum(u[i - 1]) || u[i - 1] == '.'))
 		return 0;
 	size_t j = i;
 	for (int g = 0; g < 4; g++) {
@@ -95,10 +95,10 @@ static size_t ipv4(const char *s, size_t n, size_t i)
 /* Adresse IPv6 (ou adresse matérielle « aa:bb:… ») commençant en s[i] : longueur, ou 0. Au moins
  * deux « : », des groupes de 4 chiffres hexadécimaux au plus, et « :: » ou une lettre a-f : une
  * heure « 12:34:56 » ou un chemin « hub::erreur » ne sont pas pris. */
-static size_t ipv6(const char *s, size_t n, size_t i)
+static size_t ipv6(const char *s, size_t n, size_t i, bool libre)
 {
 	const unsigned char *u = (const unsigned char *)s;
-	if (i > 0 && (alnum(u[i - 1]) || u[i - 1] == ':' || u[i - 1] == '_'))
+	if (!libre && i > 0 && (alnum(u[i - 1]) || u[i - 1] == ':' || u[i - 1] == '_'))
 		return 0;
 	size_t j = i, colons = 0, groupe = 0, chiffres = 0;
 	bool lettre = false, double_colon = false;
@@ -126,7 +126,8 @@ static size_t ipv6(const char *s, size_t n, size_t i)
 	return j - i;
 }
 
-char *mh_ai_texte_proteger(const char *s, size_t n, size_t *out_len, mh_ai_retraits *r)
+/* Une passe : chaque adresse ou courriel du texte remplacé. */
+static char *passe(const char *s, size_t n, size_t *out_len, mh_ai_retraits *r)
 {
 	/* Chaque remplacement est au plus de 14 octets ; un motif en fait au moins 3 (« a@b.c » : 5,
 	 * IPv4 : 7, IPv6 : 4) : la sortie fait au plus 5 fois l'entrée. */
@@ -137,19 +138,23 @@ char *mh_ai_texte_proteger(const char *s, size_t n, size_t *out_len, mh_ai_retra
 	if (!o)
 		return nullptr;
 	size_t k = 0;
+	/* juste après un remplacement, le caractère précédent n'est plus une borne : le texte rendu se
+	 * relit alors à l'identique (protéger deux fois ne change rien) */
+	bool libre = false;
 	for (size_t i = 0; i < n;) {
 		size_t l;
-		if ((l = ipv4(s, n, i)) > 0) {
+		bool remplace = true;
+		if ((l = ipv4(s, n, i, libre)) > 0) {
 			memcpy(o + k, IP, sizeof IP - 1);
 			k += sizeof IP - 1;
 			if (r)
 				r->adresses_ip++;
-		} else if ((l = courriel(s, n, i)) > 0) {
+		} else if ((l = courriel(s, n, i, libre)) > 0) {
 			memcpy(o + k, COURRIEL, sizeof COURRIEL - 1);
 			k += sizeof COURRIEL - 1;
 			if (r)
 				r->courriels++;
-		} else if ((l = ipv6(s, n, i)) > 0) {
+		} else if ((l = ipv6(s, n, i, libre)) > 0) {
 			memcpy(o + k, IP, sizeof IP - 1);
 			k += sizeof IP - 1;
 			if (r)
@@ -157,11 +162,39 @@ char *mh_ai_texte_proteger(const char *s, size_t n, size_t *out_len, mh_ai_retra
 		} else {
 			o[k++] = s[i];
 			l = 1;
+			remplace = false;
 		}
+		libre = remplace;
 		i += l;
 	}
 	o[k] = 0;
-	if (out_len)
+	*out_len = k;
+	return o;
+}
+
+/* Les passes se répètent jusqu'à ce que plus rien ne change : un remplacement peut faire d'un
+ * voisin collé une adresse bien bornée (« u@aa::u@5.l »). Les textes de remplacement ne sont
+ * jamais pris eux-mêmes ; chaque passe qui change quelque chose en retire donc au moins 3 octets
+ * d'origine, et la répétition s'arrête. */
+char *mh_ai_texte_proteger(const char *s, size_t n, size_t *out_len, mh_ai_retraits *r)
+{
+	size_t k = 0;
+	char *o = passe(s, n, &k, r);
+	while (o) {
+		size_t k2 = 0;
+		char *o2 = passe(o, k, &k2, r);
+		if (!o2) {
+			free(o);
+			return nullptr;
+		}
+		bool pareil = k2 == k && memcmp(o, o2, k) == 0;
+		free(o);
+		o = o2;
+		k = k2;
+		if (pareil)
+			break;
+	}
+	if (o && out_len)
 		*out_len = k;
 	return o;
 }

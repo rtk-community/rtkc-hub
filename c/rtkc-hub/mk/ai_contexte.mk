@@ -30,3 +30,9 @@ valgrind-ai-contexte: $(B)/test-ai-contexte-vg
 # Agents IA dans Chromium (scripts/test-hub-vigie-ia-apercu.cjs), en français et en anglais.
 essai-ia-apercu: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_ia_apercu.py --c $(B)/mh-backoffice-san
+# Fuzz : textes et arbres JSON quelconques (fuzz/fuzz_ai_contexte.c).
+ALL_C += fuzz/fuzz_ai_contexte.c
+FUZZ_TARGETS += fuzz_ai_contexte
+$(B)/fuzz_ai_contexte: fuzz/fuzz_ai_contexte.c $(AI_CONTEXTE_SRC) src/ai_contexte.h | $(B)
+	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
+	  -fno-sanitize-recover=all $< $(AI_CONTEXTE_SRC) -ljansson -lm -o $@

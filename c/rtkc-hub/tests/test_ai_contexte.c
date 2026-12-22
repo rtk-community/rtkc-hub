@@ -71,6 +71,12 @@ static void textes(void)
 	texte_egal("<a@b.co>", "<[courriel]>");
 	texte_egal("pas un courriel : a@b, @x.fr, x@.fr", "pas un courriel : a@b, @x.fr, x@.fr");
 	/* accents et texte vide intacts */
+	/* adresse collée à un remplacement : prise elle aussi, et une seconde protection ne change rien
+	 * (cas trouvé par fuzz/fuzz_ai_contexte.c) */
+	texte_egal("\"\a:1n@.1n@o.aa:aa::", "\"\a:1n@[courriel][adresse IP]");
+	texte_egal("[courriel]:aa::", "[courriel][adresse IP]");
+	texte_egal("1.2.3.4:ab::1", "[adresse IP][adresse IP]");
+	texte_egal("u@aa::u@5.l", "u@[adresse IP][courriel]");
 	texte_egal("éàü — « »", "éàü — « »");
 	texte_egal("", "");
 	/* comptes */

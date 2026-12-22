@@ -58,3 +58,7 @@ et les états peuvent avoir changé entre-temps.
 - `make essai-ia-apercu` : de bout en bout sur une base jetable, faux fournisseur local ; l'aperçu,
   puis l'envoi (le fournisseur reçoit exactement l'aperçu, sans donnée personnelle), puis la page
   dans Chromium en français et en anglais (`scripts/test-hub-vigie-ia-apercu.cjs`).
+- `fuzz/fuzz_ai_contexte.c` (`make fuzz`) : textes et arbres JSON quelconques ; jamais de
+  plantage ni de fuite, une seconde protection ne change plus rien, aucun champ retiré ne reste.
+  Le repérage se répète jusqu'à ce que plus rien ne change : un remplacement peut faire d'un voisin
+  collé une adresse bien bornée (cas trouvés par le fuzz, gardés dans `tests/test_ai_contexte.c`).
