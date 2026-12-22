@@ -246,9 +246,11 @@ graine).
 5. Puis seulement retirer `crates/hub`, les oracles qui en dépendent et les cibles `-rust`,
    `-figer`, `-temoin`.
 
-## Changement proposé pour la CI (pas encore fait)
+## Changement de la CI
 
-Dans la tâche « Hub C contre hub Rust » de `.github/workflows/c23-preuves.yml` : retirer les
+**Étape 2 (fait)** : la tâche « Hub C contre hub Rust » ne construit plus le hub Rust.
+
+Dans la tâche « Hub C contre hub Rust » de `.github/workflows/c23-preuves.yml` : on a retiré les
 étapes `dtolnay/rust-toolchain`, `Swatinem/rust-cache` et « Hub Rust (référence) », `EXIGER_RUST=1`
 de `make check`, et `RUST="$PWD/target/debug/backoffice"` de `make verif-csp`. Gain mesuré : 41 à
 47 s par passage (environ 1,4 %), dont il faut retrancher le temps des deux comparaisons figées
@@ -256,7 +258,7 @@ ajoutées à `make check` si on les y garde (1 min 53 s et 1 min 40 s ici, en s�
 `make sans-rust-check`, dans `make check`, garantit qu'aucune étape n'avait besoin du Rust. Les essais `crates/hub/**` du déclencheur `paths` restent tant que
 `crates/hub` existe.
 
-Dans la tâche « Chaînes complètes » : `cargo build -p rtkc-hub --bins` n'est plus lu
+Pas encore fait : dans la tâche « Chaînes complètes », `cargo build -p rtkc-hub --bins` n'est plus lu
 (`verif-hub-complet` relit la pile Rust figée ; `verif-station-chaine` ne prend le hub Rust qu'avec
 `HUB_RUST_CHAINE=1`) ; il peut partir. Les programmes Rust de la Station, du rover et de
 `gnss-vrs` restent (autres produits, voir `c_port/docs/station-sortie-du-rust.md`). Gain non
