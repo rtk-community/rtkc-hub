@@ -9,6 +9,7 @@
 // bouton « Recalculer » (opérateur et administrateur, POST /api/v1/vbs/coverage/refresh) et outil
 // « Décision pour une position » (GET /api/v1/vbs/decide, vbsd --decide). Données : GET
 // /api/v1/vbs/coverage, /api/v1/vbs/probes, /api/v1/rovers/map (bases).
+// Taille et forme des tuiles par zone : vbs-zones.js (GET et PUT /api/v1/vbs/zones/settings).
 // Interrupteur propre au hub C : GET et PUT /api/v1/vbs/settings {enabled} (routes_vbs_actif.c) ;
 // le hub régénère la sourcetable et le marqueur de vbsd, sans redémarrage. Avant, il fallait écrire
 // VBS_ENABLE=1 dans la configuration du serveur et redémarrer ; VBS_ENABLE n'est plus que la valeur
@@ -23,11 +24,12 @@
 // connecté au caster (flux de bases qu'il tire), rapport du moteur (GET /api/v1/vbs, clé « runtime »,
 // vbs_runtime.c) et qualité des positions, toujours « non vérifiée » ici. Un vbsd qui ne donne pas de
 // rapport (ou pas tel champ) : « non disponible avec ce moteur », jamais une valeur inventée.
-/* global Vigie, VR */
+/* global Vigie, VR, VigieFond, VigieVbsZones */
 (function () {
   "use strict";
   var TXT = {
     fr: {
+      vMonde: "Monde", vCalcul: "Couverture", vAria: "Vue de la carte",
       titre: "VBS (station virtuelle)", phrase: "Une base virtuelle calculée près de chaque rover, à partir des bases voisines.",
       pastille: "Éteinte sur ce hub", h2: "Cette fonction est éteinte sur ce hub.",
       p1: "Les bases virtuelles sont calculées par le service vbsd, qui reste au repos tant que le VBS est éteint.",
@@ -120,6 +122,7 @@
       fxDemander: "Demander (fictif)", fxServi: "servie : station virtuelle (fictive)", fxRefuse: "refusée : le caster servirait la base la plus proche (fictif)", fxDecEchec: "La décision fictive n’a pas été donnée : ", fxReponse: "Décision fictive"
     },
     en: {
+      vMonde: "World", vCalcul: "Coverage", vAria: "Map view",
       titre: "VBS (virtual station)", phrase: "A virtual base computed near each rover, from the neighbouring bases.",
       pastille: "Off on this hub", h2: "This feature is off on this hub.",
       p1: "Virtual bases are computed by the vbsd service, which stays idle while the VBS is off.",
@@ -290,10 +293,26 @@
     });
     return d.join("");
   }
-  // Pays (fond du monde) qui contient ce point : boîte de son plus grand morceau et des îles à moins de 2,5°
-  // (la Corse pour la France) ; null en mer, sans fond, ou pour un pays de plus de 25° de large.
-  function boitePays(lon, lat) {
+  function anneaux(f) {
+    var g = f && f.geometry, polys = !g ? [] : g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    return polys.map(function (p) { return p[0]; });
+  }
+  // Boîte d'un pays (fond du monde) : son plus grand morceau et les îles à moins de 2,5° (la Corse pour la
+  // France) ; null pour un pays de plus de 25° de large.
+  function boitePays(f) {
     var bte = function (a) { return a.reduce(function (q, c) { return [Math.min(q[0], c[0]), Math.min(q[1], c[1]), Math.max(q[2], c[0]), Math.max(q[3], c[1])]; }, [180, 90, -180, -90]); };
+    var bs = anneaux(f).map(bte).sort(function (x, y) { return (y[2] - y[0]) * (y[3] - y[1]) - (x[2] - x[0]) * (x[3] - x[1]); });
+    if (!bs.length) { return null; }
+    var m = bs[0].slice();
+    bs.slice(1).forEach(function (q) {
+      if (q[0] < bs[0][2] + 2.5 && q[2] > bs[0][0] - 2.5 && q[1] < bs[0][3] + 2.5 && q[3] > bs[0][1] - 2.5) {
+        m = [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[2]), Math.max(m[3], q[3])];
+      }
+    });
+    return m[2] - m[0] <= 25 ? m : null;
+  }
+  // Pays (fond du monde) qui contient ce point ; null en mer ou sans fond.
+  function paysA(lon, lat) {
     var dedans = function (a) {
       var r = false;
       for (var i = 0, j = a.length - 1; i < a.length; j = i++) {
@@ -301,35 +320,31 @@
       }
       return r;
     };
-    for (var k = 0; k < (monde || []).length; k++) {
-      var g = monde[k] && monde[k].geometry;
-      var polys = !g ? [] : g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
-      var an = polys.map(function (p) { return p[0]; });
-      if (!an.some(dedans)) { continue; }
-      var bs = an.map(bte).sort(function (x, y) { return (y[2] - y[0]) * (y[3] - y[1]) - (x[2] - x[0]) * (x[3] - x[1]); }), m = bs[0].slice();
-      bs.slice(1).forEach(function (q) {
-        if (q[0] < bs[0][2] + 2.5 && q[2] > bs[0][0] - 2.5 && q[1] < bs[0][3] + 2.5 && q[3] > bs[0][1] - 2.5) {
-          m = [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[2]), Math.max(m[3], q[3])];
-        }
-      });
-      return m[2] - m[0] <= 25 ? m : null;
-    }
-    return null;
+    return (monde || []).filter(function (f) { return anneaux(f).some(dedans); })[0] || null;
   }
   // Tuiles, bases et sondes : chaînes SVG (pas de createElementNS), une infobulle <title> par élément.
   // data-pos="lat lon libellé" : un clic remplit la position de l'outil « Décision ».
-  function carte(lg, t, tuiles, bases, sondes, carre, ancien, calcul, portee, masque) {
+  function carte(lg, t, tuiles, bases, sondes, carre, ancien, calcul, portee, masque, contours) {
     var la0 = 90, la1 = -90, lo0 = 180, lo1 = -180, somme = 0, etatBase = {};
     (calcul || []).forEach(function (b) { etatBase[b.mp] = b.state; });
     tuiles.forEach(function (x) { la0 = Math.min(la0, x.lat); la1 = Math.max(la1, x.lat); lo0 = Math.min(lo0, x.lon); lo1 = Math.max(lo1, x.lon); somme += x.lat; });
+    // Rayon circonscrit d'une tuile, en km : sa surface et sa forme (tuile de zone, d'après son nom), sinon la
+    // grille unique : 15 km de côté pour le carré, hexagone de rayon 15/√2 km.
+    var geo = function (x) {
+      var z = VigieVbsZones.tuile(x.tile);
+      return !z ? { carre: carre, km: carre ? 7.5 * Math.SQRT2 : 15 / Math.SQRT2 } : { carre: z.carre, km: z.carre ? Math.sqrt(z.km2 / 2) : Math.sqrt(2 * z.km2 / (3 * Math.sqrt(3))) };
+    };
+    var kmMax = tuiles.reduce(function (m, x) { return Math.max(m, geo(x).km); }, 0);
     // Le pays où se trouve le calcul est montré en entier dès que les tuiles en couvrent un quart en largeur
     // (ou quand elles ne sont pas dessinées) ; une petite couverture locale garde le cadre serré sur elle.
-    var py = boitePays((lo0 + lo1) / 2, (la0 + la1) / 2);
+    var py = boitePays(paysA((lo0 + lo1) / 2, (la0 + la1) / 2));
     if (py && (masque || lo1 - lo0 >= (py[2] - py[0]) / 4)) { lo0 = Math.min(lo0, py[0]); la0 = Math.min(la0, py[1]); lo1 = Math.max(lo1, py[2]); la1 = Math.max(la1, py[3]); }
     // Cadrage de départ (« Tout voir ») : l'emprise des tuiles calculées et ce pays, petite marge (4 %, et au moins le
     // rayon d'une tuile, pour la voir entière), 0,5° au moins de côté.
-    var rDeg = (carre ? 7.5 * Math.SQRT2 : 15 / Math.SQRT2) / 111.32 + 0.02;
+    var rDeg = kmMax / 111.32 + 0.02;
     var mla = Math.max(rDeg, (la1 - la0) * 0.04), mlo = Math.max(rDeg / Math.max(Math.cos(somme / tuiles.length * Math.PI / 180), 0.2), (lo1 - lo0) * 0.04);
+    // Vue choisie au-dessus de la carte : le monde ou l'Europe, sans marge.
+    if (CADRES[niveau]) { lo0 = CADRES[niveau][0]; la0 = CADRES[niveau][1]; lo1 = CADRES[niveau][2]; la1 = CADRES[niveau][3]; mla = mlo = 0; }
     la0 -= mla; la1 += mla; lo0 -= mlo; lo1 += mlo;
     if (lo1 - lo0 < 0.5) { var mx = (lo0 + lo1) / 2; lo0 = mx - 0.25; lo1 = mx + 0.25; }
     if (la1 - la0 < 0.5) { var my = (la0 + la1) / 2; la0 = my - 0.25; la1 = my + 0.25; }
@@ -344,17 +359,14 @@
     var P = { X: function (lon) { return ox + (lon - lo0) * rad * sc; }, Y: function (lat) { return oy + (M(la1) - M(lat)) * sc; } };
     var b = [lo0 - ox / (rad * sc), VigieFond.mercatorInverse(M(la0) - oy / sc), lo1 + ox / (rad * sc), VigieFond.mercatorInverse(m0)];
     var dans = function (p) { return p.lat >= b[1] && p.lat <= b[3] && p.lon >= b[0] && p.lon <= b[2]; };
-    // Rayon circonscrit d'une tuile : 15 km de côté pour le carré, hexagone de même surface (≈ 15/√2 km).
-    var r = Math.max(1.5, (carre ? 7.5 * Math.SQRT2 : 15 / Math.SQRT2) / 6371 / cosm * sc);
-    // Tuiles en vrai hexagone (ou carré) dès qu'elles font plus d'un point : le zoom les agrandit.
-    var forme = function (cx, cy) {
-      if (r < 1.2) { return '<circle cx="' + f1(cx) + '" cy="' + f1(cy) + '" r="' + f1(r) + '"'; }
-      if (carre) { var c = r / Math.SQRT2; return '<rect x="' + f1(cx - c) + '" y="' + f1(cy - c) + '" width="' + f1(2 * c) + '" height="' + f1(2 * c) + '"'; }
+    // Tuiles en vrai hexagone (ou carré), à leur taille : le zoom les agrandit.
+    var forme = function (cx, cy, q) {
+      var r = Math.max(1.5, q.km / 6371 / cosm * sc);
+      if (q.carre) { var c = r / Math.SQRT2; return '<rect x="' + f1(cx - c) + '" y="' + f1(cy - c) + '" width="' + f1(2 * c) + '" height="' + f1(2 * c) + '"'; }
       var pts = [];
       for (var k = 0; k < 6; k++) { var a = Math.PI / 6 + k * Math.PI / 3; pts.push(f1(cx + r * Math.cos(a)) + "," + f1(cy + r * Math.sin(a))); }
       return '<polygon points="' + pts.join(" ") + '"';
     };
-    var fin = r < 1.2 ? "circle" : carre ? "rect" : "polygon";
     // data-zoom : zoom de la coquille (coquille.js : boutons, molette, pincement, glisser) par le seul
     // viewBox, sans redessiner les tuiles ; gardé d'un rendu à l'autre tant que le cadre (la clé) ne change pas.
     var reel = VigieFond.actif();
@@ -379,8 +391,14 @@
       if (x.used && x.used.length) { ti += "\n" + t.basesCalcul + " " + x.used.map(function (m) { var e = etatBase[m]; return m + (e && e !== "active" ? " (" + t.etatsBase[e] + ")" : ""); }).join(", "); }
       if (ancien) { ti = t.ancienT + "\n" + ti; }
       var rd = rendu(c, reel, ancien);
-      o.push(forme(P.X(x.lon), P.Y(x.lat)) + ' data-classe="' + c + '"' + (ancien ? ' data-ancien="1"' : "") + ' data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laTuile + (x.tile || "")) + '" fill-opacity="' + rd.fo + '" stroke-opacity="' + rd.so + '" stroke-width="' + (reel ? ".5" : ".6") + '" vector-effect="non-scaling-stroke" style="fill:' + rd.fill +
-        ";stroke:" + (reel ? rd.stroke : c === "hors" ? "var(--ink2)" : "var(--p)") + '"><title>' + VR.esc(ti) + "</title></" + fin + ">");
+      var q = geo(x);
+      o.push(forme(P.X(x.lon), P.Y(x.lat), q) + ' data-classe="' + c + '"' + (ancien ? ' data-ancien="1"' : "") + ' data-pos="' + x.lat + " " + x.lon + " " + VR.esc(t.laTuile + (x.tile || "")) + '" fill-opacity="' + rd.fo + '" stroke-opacity="' + rd.so + '" stroke-width="' + (reel ? ".5" : ".6") + '" vector-effect="non-scaling-stroke" style="fill:' + rd.fill +
+        ";stroke:" + (reel ? rd.stroke : c === "hors" ? "var(--ink2)" : "var(--p)") + '"><title>' + VR.esc(ti) + "</title></" + (q.carre ? "rect" : "polygon") + ">");
+    });
+    // Zones de tuiles réglées plus bas dans la page (brouillon compris) : leur contour, sans gêner les clics.
+    (contours || []).forEach(function (z) {
+      o.push('<path data-vbs="zone" data-nom="' + VR.esc(z.nom) + '" d="M' + z.points.map(function (c) { return f1(P.X(c[1])) + " " + f1(P.Y(c[0])); }).join("L") +
+        'Z" stroke-width="2" stroke-dasharray="7 5" vector-effect="non-scaling-stroke" style="fill:none;stroke:var(--E);pointer-events:none"/>');
     });
     // Repères (classe mk : la coquille leur garde leur taille à l'écran quand on zoome) ; leurs noms sont
     // dessinés après toutes les tuiles, sur une plaque de la couleur de la carte (lisibles en clair et en
@@ -444,6 +462,20 @@
     var trait = rd ? "color-mix(in srgb," + rd.stroke + " " + Math.round(rd.so * 100) + "%,transparent)" : bord;
     return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink)"><span aria-hidden="true"' + (rd ? ' data-opacite="' + rd.fo + '"' : "") + ' style="flex:none;width:14px;height:14px;' + f +
       "background:" + fond + ";border:1.5px solid " + trait + '"></span>' + texte + (n === null ? "" : ' <b style="' + VR.MONO + ';font-weight:600">' + VR.nombre(n, lg) + "</b>") + "</span>";
+  }
+  // Vues larges de la carte [ouest, sud, est, nord] ; « » : le pays ou l'emprise des tuiles (vue d'ouverture).
+  var CADRES = { europe: [-12, 34.5, 42, 71.5], monde: [-180, -57, 180, 78] }, niveau = "";
+  // Boutons « Monde », « Europe » (calcul fait en Europe) et le pays du calcul, au-dessus de la carte.
+  function vues(lg, t, tuiles) {
+    var lo = tuiles.map(function (x) { return x.lon; }), la = tuiles.map(function (x) { return x.lat; });
+    var mi = function (a) { return (a.reduce(function (q, x) { return Math.min(q, x); }, Infinity) + a.reduce(function (q, x) { return Math.max(q, x); }, -Infinity)) / 2; };
+    var x = mi(lo), y = mi(la), f = paysA(x, y), p = f && f.properties, e = CADRES.europe;
+    var eu = p ? p.cont === "Europe" : x > e[0] && x < e[2] && y > e[1] && y < e[3];
+    if (!eu && niveau === "europe") { niveau = ""; }
+    var liste = [["monde", t.vMonde]].concat(eu ? [["europe", "Europe"]] : [], [["", p ? VR.esc((lg === "en" ? p.en : p.nom) || p.id) : t.vCalcul]]);
+    return '<div role="group" aria-label="' + t.vAria + '" class="seg" style="display:inline-flex;margin:0 0 12px;max-width:100%">' + liste.map(function (v) {
+      return '<button type="button" data-vbs="vue" data-vue="' + v[0] + '" aria-pressed="' + (niveau === v[0]) + '" style="padding:0 16px">' + v[1] + "</button>";
+    }).join("") + "</div>";
   }
   var voirAncien = false; // calcul sans base active : montré seulement à la demande
   var messageCouv = null, messageDec = null, decision0 = null, pos = { lat: "", lon: "" };
@@ -511,7 +543,7 @@
             return cle(STYLE_BASE[k].fond, STYLE_BASE[k].bord, t.baseCalcul + " " + t.etatsBase[k], nb[k], lg, "rond");
           }).join("") + (sansPos ? '<span style="font-size:13px;color:var(--mut)">' + t.sansPos(sansPos) + "</span>" : "") + "</div>" : "") +
         "";
-      h += carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien, calcul, ev ? num(ev.max_km) : null, masque) +
+      h += vues(lg, t, tuiles) + carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien, calcul, ev ? num(ev.max_km) : null, masque, fx ? [] : VigieVbsZones.contours(d.zones)) +
         '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2);line-height:1.5">' + t.aideCarte + " " + t.cVbs + " : " + t.cVbsX + ". " + t.cNear + " : " + t.cNearX + ". " + t.cHors + " : " + (ev && num(ev.max_km) !== null ? t.cHorsPortee(km(num(ev.max_km), lg)) : t.cHorsX) + ".</p>" +
         (ev ? '<p data-vbs="mer-note" style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + (ev.sea_mask ? t.merOui : t.merNon) + "</p>" : "") +
         // Mention du fond dessiné par le hub seulement quand il est affiché : sur le fond OpenFreeMap, l'attribution de la carte suffit.
@@ -645,7 +677,7 @@
         kv(t.flux, n(s.vbsd_feeds, lg)) + "</section>" +
       '<section class="p c6">' + VR.tete("caster", t.fichiers, VR.esc(f.dir || "")) + kv("base_cache.json", fic(f.base_cache)) +
         kv("coordinates.json", fic(f.coordinates)) + "</section>" + moteur(lg, t, v.runtime) + "</div>" +
-      "<!-- vigie:ajouts -->" + couverture(lg, t, v, d) + decision(lg, t) + interrupteur(t, d);
+      "<!-- vigie:ajouts -->" + couverture(lg, t, v, d) + VigieVbsZones.panneau(lg, d.zones, admin(d), monde, boitePays) + decision(lg, t) + interrupteur(t, d);
   }
   // ---- VBS fictif du mode démonstration (GET /api/v1/demo/vbs) : tout est marqué « fictif », les deux
   // boutons qui agiraient sur le VBS (« Recalculer », interrupteur) sont désactivés.
@@ -711,8 +743,9 @@
         if (!d.vbs || !d.vbs.enabled) { return d; }
         // VBS allumé : la vue détaillée (couverture, sondes, bases ; le fond du monde une fois).
         return Promise.all([VR.lire(api, "/api/v1/vbs/coverage"), VR.lire(api, "/api/v1/vbs/probes"), VR.lire(api, "/api/v1/rovers/map"), chargerMonde(),
-          VR.lire(api, "/api/v1/vbs/coverage/assessment")]).then(function (x) {
+          VR.lire(api, "/api/v1/vbs/coverage/assessment"), VR.lire(api, "/api/v1/vbs/zones/settings")]).then(function (x) {
           d.cov = x[0];
+          d.zones = x[5] && typeof x[5] === "object" ? x[5] : null;
           d.eval = x[4] && typeof x[4] === "object" ? x[4] : null;
           d.sondes = Array.isArray(x[1]) ? x[1] : [];
           d.bases = (x[2] && Array.isArray(x[2].features) ? x[2].features : []).filter(function (f) {
@@ -739,6 +772,14 @@
       VR.brancherReessayer(main, o);
       var va = main.querySelector('[data-vbs="voir-ancien"]');
       if (va) { va.addEventListener("click", function () { voirAncien = !voirAncien; o.rendre(); }); }
+      main.querySelectorAll('button[data-vbs="vue"]').forEach(function (v) {
+        v.addEventListener("click", function () { niveau = v.getAttribute("data-vue"); o.rendre(); });
+      });
+      if (!d.demoVbs && d.zones) {
+        var tz = (d.cov && Array.isArray(d.cov.tiles) ? d.cov.tiles : []).filter(function (x) { return num(x.clat) !== null && num(x.clon) !== null; });
+        var ap = d.bases || [], c0 = tz.length ? [num(tz[0].clon), num(tz[0].clat)] : ap.length ? [ap[0].lon, ap[0].lat] : null, fz = c0 && paysA(c0[0], c0[1]);
+        VigieVbsZones.brancher(main, d.zones, o, fz && fz.properties ? fz.properties.id : null);
+      }
       var t = TXT[o.langue()];
       var b = main.querySelector('button[data-vbs="manuel"]');
       if (b) { b.addEventListener("click", function () { location.assign("/manuel"); }); }

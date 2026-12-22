@@ -8,6 +8,7 @@
 - Vigie, cartes. Fond OpenFreeMap plus lisible en thème sombre, noms de lieux en français, présent aussi sur la vue du monde de l'accueil. Si le fond ne peut pas s'afficher, la raison est écrite sous la carte.
 - Vigie, Accueil. Quand toutes les bases sont dans un seul pays, la carte s'ouvre sur ce pays entier.
 - Vigie, Réseau › VBS. La carte montre le pays entier, sauf pour une petite couverture locale. Un ancien calcul dont plus aucune base n'est active n'est dessiné qu'à la demande.
+- Vigie, Réseau › VBS. Nouvelle carte « Taille et forme des tuiles » : hexagones ou carrés, de 25 à 2 500 km², par pays ou par rectangle. Éteint par défaut. La page dit si vbsd a vraiment appliqué le réglage, ce qui demande son redémarrage. La carte de couverture a des vues « Monde » et « Europe », montre le contour des zones et dessine leurs tuiles à leur vraie taille.
 - Vigie, Bases › Banc. Une base que le hub ne lit plus n'apparaît plus avec ses anciennes mesures ; elle est nommée à part et peut être retirée du banc.
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
 

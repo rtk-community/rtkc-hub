@@ -420,6 +420,131 @@ function ok(cond, quoi) {
     await p.unroute('**/api/v1/rovers/map');
     await ouvrir(p, 'vbs.html');
   }
+  // Taille et forme des tuiles par zone, contre le vrai hub (réglage enregistré et relu par l'API), et vues
+  // de la carte. VBS allumé ; couverture simulée. Le banc n'a pas vbsd : l'application réelle est inconnue.
+  async function vbsZones(p) {
+    const CHEMIN = '/api/v1/vbs/zones/settings', lireZ = async () => (await api(p, 'GET', CHEMIN)).j;
+    const sec = main(p).locator('[data-vbs="zones"]'), carte = main(p).locator('svg[data-vbs="carte"]'), sw = sec.locator('[role="switch"]');
+    const z = (n) => sec.locator('[data-zone="' + n + '"]');
+    await simulerVbs(p);
+    await ouvrir(p, 'vbs.html');
+    await sec.waitFor();
+    eq([(await lireZ()).enabled, await sw.getAttribute('aria-checked'), await z('ligne').count(), await z('enregistrer').count()], [false, 'false', 0, 0], 'zones : éteint par défaut, aucune zone, rien à enregistrer');
+    // Vues de la carte : pays du calcul, Europe, Monde.
+    const largeur = () => carte.evaluate((s) => { const g = s.getAttribute('data-geo').split(',').map(Number), w = Number(s.getAttribute('viewBox').split(' ')[2]); return w / g[2] * 180 / Math.PI; });
+    const vues = main(p).locator('button[data-vbs="vue"]'), l0 = await largeur();
+    eq(await vues.allTextContents(), ['Monde', 'Europe', 'France'], 'vbs : vues Monde, Europe et pays du calcul');
+    await vues.nth(0).click();
+    await main(p).locator('button[data-vue="monde"][aria-pressed="true"]').waitFor();
+    const lm = await largeur();
+    await vues.nth(1).click();
+    await main(p).locator('button[data-vue="europe"][aria-pressed="true"]').waitFor();
+    const le = await largeur();
+    ok(lm >= 359 && le >= 54 && le < 120 && l0 < 5, 'vbs : largeur vue du monde, de l\'Europe et du calcul (' + [lm, le, l0].map((x) => x.toFixed(1)).join('°, ') + '°)');
+    eq(await carte.locator('[data-classe]').count(), 6, 'vbs : tuiles gardées sur la vue de l\'Europe');
+    await vues.nth(2).click();
+    await main(p).locator('button[data-vue=""][aria-pressed="true"]').waitFor();
+    // Interrupteur sans zone : une zone est proposée (le pays du calcul), rien n'est envoyé.
+    await sw.click();
+    await z('ligne').waitFor();
+    eq([await z('ou').inputValue(), await z('nom').inputValue(), (await lireZ()).zones.length], ['FRA', 'FRANCE', 0], 'zones : allumer sans zone propose la France, sans rien enregistrer');
+    ok(/≈ 16,1 km de large/.test(await z('taille').textContent()), 'zones : largeur d\'un hexagone de 225 km² (' + await z('taille').textContent() + ')');
+    await sec.locator('button[data-forme="square"]').click();
+    await sec.locator('button[data-forme="square"][aria-pressed="true"]').waitFor();
+    ok(/≈ 15,0 km de côté/.test(await z('taille').textContent()), 'zones : côté d\'un carré de 225 km²');
+    ok(await carte.locator('[data-vbs="zone"][data-nom="FRANCE"]').count() === 1, 'zones : contour de la zone sur la carte');
+    // Surface hors bornes : refusée par la page, la saisie est gardée.
+    await z('surface').fill('10');
+    ok(/≈ 3,2 km/.test(await z('taille').textContent()), 'zones : taille recalculée pendant la frappe');
+    await z('surface').press('Tab');
+    await z('enregistrer').click();
+    await messageVbs(p, /la surface doit être un nombre entier de 25 à 2500 km²/);
+    eq([(await lireZ()).zones.length, await z('surface').inputValue()], [0, '10'], 'zones : surface hors bornes refusée, rien d\'enregistré');
+    await z('surface').fill('400');
+    await z('surface').press('Tab');
+    eq(await z('enregistrer').textContent(), 'Enregistrer et activer', 'zones : le bouton dit qu\'il active');
+    await z('enregistrer').click();
+    await messageVbs(p, /^Zones enregistrées/);
+    let r1 = await lireZ();
+    ok(r1.enabled && r1.zones.length === 1 && r1.zones[0].name === 'FRANCE' && r1.zones[0].shape === 'square' && r1.zones[0].area_km2 === 400 &&
+      r1.zones[0].box[0] < 41.33 && r1.zones[0].box[1] < -5.15 && r1.zones[0].box[2] > 51.09 && r1.zones[0].box[3] > 9.56 && r1.zones[0].box[3] - r1.zones[0].box[1] < 16, 'zones : France entière, Ouessant et Corse comprises, carrés de 400 km², enregistrés et allumés (' + JSON.stringify(r1.zones) + ')');
+    await sec.locator('[role="switch"][aria-checked="true"]').waitFor();
+    // Éteindre, changer de page, revenir : immédiat, zones gardées ; rallumer d'un clic.
+    await sw.click();
+    await messageVbs(p, /^Tuiles par zone éteintes/);
+    await ouvrir(p, 'flux.html');
+    await ouvrir(p, 'vbs.html');
+    await sec.locator('[role="switch"][aria-checked="false"]').waitFor();
+    r1 = await lireZ();
+    eq([r1.enabled, r1.zones.length, await z('ou').inputValue()], [false, 1, 'FRA'], 'zones : éteint au clic, zone gardée et reconnue comme la France');
+    await sw.click();
+    await sec.locator('[role="switch"][aria-checked="true"]').waitFor();
+    ok((await lireZ()).enabled, 'zones : rallumé au clic');
+    // Deuxième zone : rectangle pris sur le cadre de la carte, puis placé devant la France.
+    await z('ajouter').click();
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) main [data-zone="ligne"]').length === 2);
+    const l2 = z('ligne').nth(1);
+    await l2.locator('[data-zone="cadre"]').click();
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main [data-zone="coord"]').value !== '');
+    const c2 = (await l2.locator('[data-zone="coord"]').evaluateAll((l) => l.map((e) => Number(e.value))));
+    ok(c2[0] > 43 && c2[0] < 44.1 && c2[2] > 44.5 && c2[2] < 46 && c2[1] < 4.7 && c2[3] > 5.3, 'zones : rectangle pris sur le cadre de la carte (' + c2.join(' ') + ')');
+    await l2.locator('[data-zone="nom"]').fill('FRANCE');
+    await l2.locator('[data-zone="nom"]').press('Tab');
+    await z('enregistrer').click();
+    await messageVbs(p, /Deux zones s’appellent « FRANCE »/);
+    await z('ligne').nth(1).locator('[data-zone="nom"]').fill('SUD_EST');
+    await z('ligne').nth(1).locator('[data-zone="nom"]').press('Tab');
+    await z('ligne').nth(1).locator('[data-zone="monter"]').click();
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main [data-zone="nom"]').value === 'SUD_EST');
+    await z('enregistrer').click();
+    await messageVbs(p, /^Zones enregistrées/);
+    r1 = await lireZ();
+    eq([r1.zones.map((x) => x.name).join(), r1.zones[0].box.join(' ')], ['SUD_EST,FRANCE', c2.join(' ')], 'zones : rectangle enregistré, placé en premier');
+    await p.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) main [data-zone="enregistrer"]'));
+    if (process.env.VIGIE_CAPTURES) { await sec.screenshot({ path: require('path').join(process.env.VIGIE_CAPTURES, 'vbs-zones.png') }); }
+    // Tuiles de zone dessinées à leur forme et à leur taille ; un changement non enregistré se rend.
+    const tz = { ...FAUSSE_COUV, tiles: FAUSSE_COUV.tiles.concat([{ ...FAUSSE_COUV.tiles[0], tile: 'SUD_EST-T900-0001C0002', clat: 44.3, clon: 4.9 }]) };
+    await p.route('**/api/v1/vbs/coverage', json(tz));
+    // États dits par le conteneur de vbsd (simulés) : à appliquer, appliqué, refusé.
+    const service = (besoin, state, ligne) => json({ ...r1, restart_needed: besoin, in_service: { present: !besoin, matches_setting: !besoin, container: { state, vbsd_line: ligne || null } } });
+    const voir = async (corps) => { await p.route('**' + CHEMIN, corps); await ouvrir(p, 'vbs.html'); await sec.waitFor(); return sec.textContent(); };
+    let tx = await voir(service(true, 'none'));
+    ok(/Pas encore appliqué/.test(tx) && /docker compose restart vbsd/.test(tx) && !/Appliqué par vbsd/.test(tx), 'zones : enregistré mais pas appliqué, dit avec la commande');
+    tx = await voir(service(false, 'applied'));
+    ok(/Appliqué par vbsd/.test(tx) && !/restart vbsd/.test(tx), 'zones : « Appliqué par vbsd » seulement quand le conteneur le dit');
+    tx = await voir(service(true, 'refused', 'line 1: <b>bad</b>'));
+    ok(/Refusé par vbsd/.test(tx) && /line 1: <b>bad<\/b>/.test(tx), 'zones : refus de vbsd montré tel quel, sans balise interprétée');
+    const rects = await carte.locator('rect[data-classe]').count(), hexas = await carte.locator('polygon[data-classe]').count();
+    eq([rects, hexas], [1, 6], 'vbs : tuile de zone carrée parmi les hexagones de la grille');
+    const tailles = await carte.evaluate((s) => [s.querySelector('rect[data-classe]').getBBox().width, s.querySelector('polygon[data-classe]').getBBox().width]);
+    ok(Math.abs(tailles[0] / tailles[1] - 30 / (15 / Math.SQRT2 * Math.sqrt(3))) < 0.02, 'vbs : tuile de 900 km² à sa taille (' + tailles.map((x) => x.toFixed(1)).join(' et ') + ')');
+    await p.unroute('**' + CHEMIN);
+    // Lecteur : zones lisibles, aucune commande.
+    await p.route('**/api/v1/me', async (q) => { const rep = await q.fetch(); await q.fulfill({ response: rep, json: { ...(await rep.json()), role: 'viewer' } }); });
+    await ouvrir(p, 'vbs.html');
+    await sec.waitFor();
+    eq([await sec.locator('button, input, select').count(), await z('lecture').count()], [0, 2], 'zones : lecteur : les deux zones, aucune commande');
+    await p.unroute('**/api/v1/me');
+    // Anglais, puis tout retirer : éteint et vide.
+    await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
+    await ouvrir(p, 'vbs.html');
+    await sec.waitFor();
+    ok(/Tile size and shape/.test(await sec.textContent()) && !/Taille|Enregistr|Retirer/.test(await sec.textContent()), 'zones : carte en anglais');
+    await p.evaluate(() => localStorage.setItem('rtkc.lang', 'fr'));
+    await ouvrir(p, 'vbs.html');
+    await sec.waitFor();
+    await z('retirer').first().click();
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) main [data-zone="ligne"]').length === 1);
+    await z('retirer').first().click();
+    await z('aucune').waitFor();
+    await z('enregistrer').click();
+    await messageVbs(p, /^Zones retirées/);
+    r1 = await lireZ();
+    eq([r1.enabled, r1.zones.length], [false, 0], 'zones : tout retiré, réglage éteint');
+    for (const u of ['coverage', 'probes']) { await p.unroute('**/api/v1/vbs/' + u); }
+    await p.unroute('**/api/v1/rovers/map');
+    await ouvrir(p, 'vbs.html');
+  }
   // Attend que le message de la page contienne le motif ; rend son texte.
   async function message(p, motif) {
     await p.waitForFunction((src) => {
@@ -566,6 +691,7 @@ function ok(cond, quoi) {
     // Vue détaillée (VBS allumé). Le banc n'a pas vbsd : sans couverture calculée, la page le dit ; puis
     // couverture, sondes, bases et décision simulées (réponses du hub remplacées, et dit comme tel).
     await vbsDetail(p);
+    await vbsZones(p);
     // Éteindre : confirmation, retour à l'état « fonction éteinte », message dans la carte.
     nd = p.dialogues.length;
     await main(p).locator('button[data-vbs="eteindre"]').click();
