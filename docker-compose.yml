@@ -92,6 +92,8 @@ x-hub-env: &hub-env
   VBS_TILES: ${VBS_TILES:-hex}
   # Carte de couverture VBS : âge (heures) au-delà duquel le calcul est dit périmé (hub C).
   VBS_COVERAGE_STALE_H: ${VBS_COVERAGE_STALE_H:-12}
+  # Portée (km) au-delà de toute base active : tuile « hors couverture » (hub C).
+  VBS_COVERAGE_MAX_KM: ${VBS_COVERAGE_MAX_KM:-28}
   # Moteur GNSS : constellations du PPP sur les bases ; fichier ANTEX (igs20.atx) déposé dans ./data/antex.
   PPP_SYSTEMS: ${PPP_SYSTEMS:-G,E}
   PPP_ANTEX: /var/lib/hub/antex/igs20.atx

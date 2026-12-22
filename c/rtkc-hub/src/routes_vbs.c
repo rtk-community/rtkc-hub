@@ -467,7 +467,8 @@ void mh_h_c_seul_vbs_couverture_lecture(mh_ctx *c)
 					 .bin_ok = bin_ok,
 					 .runtime_state = json_string_value(json_object_get(rt, "state")),
 					 .stale_after_s = cfg->vbs_coverage_stale_h * 3600.0,
-					 .live_after_s = (double)cfg->vbs_live_after_s};
+					 .live_after_s = (double)cfg->vbs_live_after_s,
+					 .max_km = cfg->vbs_coverage_max_km};
 			json_t *r = mh_vbsc_evaluer(doc, &x);
 			json_decref(rt);
 			json_decref(doc);

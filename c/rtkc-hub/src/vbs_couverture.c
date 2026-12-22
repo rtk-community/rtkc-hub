@@ -176,6 +176,21 @@ static json_t *bases_json(const base *v, size_t n)
 	return a;
 }
 
+/* Distance (km) du point à la base active de position connue la plus proche ; INFINITY si aucune. */
+static double proche_active(const base *v, size_t n, double lat, double lon)
+{
+	double best = INFINITY;
+	for (size_t i = 0; i < n; i++) {
+		if (!v[i].pos || strcmp(v[i].etat, "active"))
+			continue;
+		/* Écart en latitude seul : borne basse de la distance (un degré ≥ 110 km). */
+		if (fabs(v[i].lat - lat) * 110.0 > best)
+			continue;
+		best = fmin(best, gc_haversine_km(lat, lon, v[i].lat, v[i].lon));
+	}
+	return best;
+}
+
 /* ------------------------------------------------------------------ lecture */
 
 json_t *mh_vbsc_evaluer(const json_t *doc, const mh_vbsc_ctx *x)
@@ -199,7 +214,8 @@ json_t *mh_vbsc_evaluer(const json_t *doc, const mh_vbsc_ctx *x)
 	    json_object_set_new(out, "age_s", a ? json_real(round(age)) : json_null()) ||
 	    json_object_set_new(out, "stale_after_s", json_real(x->stale_after_s)) ||
 	    json_object_set_new(out, "stale", json_boolean(stale)) || json_object_set_new(out, "engine", json_string(eng)) ||
-	    json_object_set_new(out, "historical", json_boolean(hist)))
+	    json_object_set_new(out, "historical", json_boolean(hist)) ||
+	    json_object_set_new(out, "max_km", json_real(x->max_km)))
 		goto mem;
 	const json_t *in = json_object_get(doc, "tiles");
 	size_t i;
@@ -228,11 +244,24 @@ json_t *mh_vbsc_evaluer(const json_t *doc, const mh_vbsc_ctx *x)
 				goto mem;
 			}
 		}
-		if (!strcmp(em, "vbs") && json_array_size(u) && !une_active) {
+		/* Portée : centre de la tuile à plus de max_km de toute base active (décision de vbsd
+		 * « hors couverture » gardée telle quelle). */
+		double la, lo, dk = INFINITY;
+		bool centre = nombre(json_object_get(t, "clat"), &la) && nombre(json_object_get(t, "clon"), &lo);
+		if (centre)
+			dk = proche_active(bv, nb, la, lo);
+		if (strcmp(em, "out") && centre && !isfinite(dk)) {
+			st = "out";
+			why = "no_active_base";
+		} else if (strcmp(em, "out") && centre && dk > x->max_km) {
+			st = "out";
+			why = "too_far";
+		} else if (!strcmp(em, "vbs") && json_array_size(u) && !une_active) {
 			st = "near";
 			why = "bases_inactive";
 		}
-		json_t *e = json_pack("{s:s?,s:s,s:s,s:s?}", "tile", id, "status", st, "engine_status", em, "why", why);
+		json_t *e = json_pack("{s:s?,s:s,s:s,s:s?,s:o}", "tile", id, "status", st, "engine_status", em, "why", why,
+				      "active_km", isfinite(dk) ? json_real(round(dk * 10.0) / 10.0) : json_null());
 		if (!e || (json_array_size(u) && json_object_set(e, "used", u))) {
 			json_decref(e);
 			json_decref(u);

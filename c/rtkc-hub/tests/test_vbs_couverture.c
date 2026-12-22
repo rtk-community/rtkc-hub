@@ -46,7 +46,12 @@ static const json_t *tuile(const json_t *r, const char *id)
 static mh_vbsc_ctx ctx(void)
 {
 	return (mh_vbsc_ctx){
-		.enabled = true, .bin_ok = true, .runtime_state = "ready", .stale_after_s = 12 * 3600.0, .live_after_s = 180};
+		.enabled = true,
+		.bin_ok = true,
+		.runtime_state = "ready",
+		.stale_after_s = MH_VBSC_PERIME_H * 3600.0,
+		.live_after_s = 180,
+		.max_km = MH_VBSC_PORTEE_KM};
 }
 
 /* Trois tuiles telles que vbsd les décide : servie, refusée, sans base. */
@@ -171,6 +176,7 @@ static const json_t *base_de(const json_t *r, const char *mp)
 static void bases_du_calcul(void)
 {
 	mh_vbsc_ctx x = ctx();
+	x.max_km = 1000; /* portée essayée à part (portee) */
 	json_t *d = doc(
 		"{\"computed_at\":\"t\",\"age_s\":60,\"vbsd_feeds\":1,\"tiles\":["
 		/* V1 : maître actif, auxiliaire muet : reste station virtuelle. */
@@ -234,10 +240,75 @@ static void bases_du_calcul(void)
 	json_decref(d);
 }
 
+/* Portée : au-delà de max_km de toute base active, hors couverture (cas réel : aucune tuile hors
+ * couverture, même très loin de toute base). */
+static void portee(void)
+{
+	mh_vbsc_ctx x = ctx();
+	/* Une base active en (45, 4) ; 1° de latitude ≈ 111,2 km. */
+	json_t *d = doc(
+		"{\"computed_at\":\"t\",\"age_s\":60,\"vbsd_feeds\":1,\"tiles\":["
+		"{\"tile\":\"P\",\"clat\":45.2,\"clon\":4,\"served\":true,\"reason\":\"R2\",\"nearest_km\":22,\"master\":\"ACT\","
+		"\"cluster\":[{\"mp\":\"ACT\",\"role\":\"master\"},{\"mp\":\"ARC\",\"role\":\"aux\"}]},"
+		"{\"tile\":\"L\",\"clat\":45.3,\"clon\":4,\"served\":true,\"reason\":\"R2\",\"nearest_km\":33,\"master\":\"ACT\","
+		"\"cluster\":[{\"mp\":\"ACT\",\"role\":\"master\"}]},"
+		"{\"tile\":\"NL\",\"clat\":46,\"clon\":4,\"served\":false,\"reason\":\"R1 404\",\"nearest_km\":111},"
+		"{\"tile\":\"NB\",\"clat\":46,\"clon\":5,\"served\":false,\"reason\":\"R1 404: no bases in range\",\"nearest_km\":0},"
+		"{\"tile\":\"MUET\",\"clat\":44.0,\"clon\":3.0,\"served\":true,\"reason\":\"R2\",\"nearest_km\":1,\"master\":\"ARC\","
+		"\"cluster\":[{\"mp\":\"ARC\",\"role\":\"master\"}]},"
+		"{\"tile\":\"SANS\",\"served\":true,\"reason\":\"R2\"}],"
+		"\"bases\":[{\"mountpoint\":\"ACT\",\"state\":\"active\",\"lat\":45,\"lon\":4,\"silent_s\":1},"
+		"{\"mountpoint\":\"ARC\",\"state\":\"archived\",\"lat\":44.0,\"lon\":3.0,\"silent_s\":1},"
+		"{\"mountpoint\":\"MUE\",\"state\":\"active\",\"lat\":44.01,\"lon\":3.0,\"silent_s\":999}]}");
+	json_t *r = mh_vbsc_evaluer(d, &x);
+	assert(r);
+	ok(json_real_value(json_object_get(r, "max_km")) == 28.0, "portée rendue (28 km par défaut)");
+	ok(!strcmp(s(tuile(r, "P"), "status"), "vbs") &&
+		   fabs(json_real_value(json_object_get(tuile(r, "P"), "active_km")) - 22.2) < 0.15,
+	   "22 km d'une base active : station virtuelle gardée, distance rendue");
+	ok(!strcmp(s(tuile(r, "L"), "status"), "out") && !strcmp(s(tuile(r, "L"), "why"), "too_far") &&
+		   !strcmp(s(tuile(r, "L"), "engine_status"), "vbs"),
+	   "33 km : hors couverture (too_far), décision de vbsd gardée à côté");
+	ok(!strcmp(s(tuile(r, "NL"), "status"), "out") && !strcmp(s(tuile(r, "NL"), "why"), "too_far"),
+	   "tuile refusée à 111 km : hors couverture aussi");
+	ok(!strcmp(s(tuile(r, "NB"), "status"), "out") && json_is_null(json_object_get(tuile(r, "NB"), "why")),
+	   "« no bases » de vbsd : hors couverture, sans raison ajoutée");
+	ok(!strcmp(s(tuile(r, "MUET"), "status"), "out") && !strcmp(s(tuile(r, "MUET"), "why"), "too_far"),
+	   "sous une base archivée et une base muette, loin de toute base active : hors couverture");
+	ok(!strcmp(s(tuile(r, "SANS"), "status"), "vbs") && json_is_null(json_object_get(tuile(r, "SANS"), "active_km")),
+	   "tuile sans centre ni grappe : décision de vbsd gardée, pas de distance inventée");
+	ok(json_integer_value(json_object_get(json_object_get(r, "counts"), "out")) == 4, "4 tuiles hors couverture");
+	json_decref(r);
+	/* Portée réglée à 35 km : la tuile à 33 km redevient station virtuelle. */
+	x.max_km = 35;
+	r = mh_vbsc_evaluer(d, &x);
+	ok(r && !strcmp(s(tuile(r, "L"), "status"), "vbs"), "portée 35 km : tuile à 33 km servie");
+	json_decref(r);
+	/* Seuil exact : 22,24 km pour 0,2° ; portée 22,2 km : dehors ; 22,3 km : dedans. */
+	x.max_km = 22.2;
+	r = mh_vbsc_evaluer(d, &x);
+	ok(r && !strcmp(s(tuile(r, "P"), "status"), "out"), "portée juste en dessous de la distance : dehors");
+	json_decref(r);
+	x.max_km = 22.3;
+	r = mh_vbsc_evaluer(d, &x);
+	ok(r && !strcmp(s(tuile(r, "P"), "status"), "vbs"), "portée juste au-dessus : dedans");
+	json_decref(r);
+	/* Plus aucune base active : tout ce que vbsd servait est hors couverture (no_active_base). */
+	json_object_set_new(json_array_get(json_object_get(d, "bases"), 0), "state", json_string("archived"));
+	x = ctx();
+	r = mh_vbsc_evaluer(d, &x);
+	ok(r && !strcmp(s(tuile(r, "P"), "status"), "out") && !strcmp(s(tuile(r, "P"), "why"), "no_active_base") &&
+		   json_is_null(json_object_get(tuile(r, "P"), "active_km")),
+	   "aucune base active : hors couverture (no_active_base)");
+	json_decref(r);
+	json_decref(d);
+}
+
 int main(void)
 {
 	age_et_moteur();
 	bases_du_calcul();
+	portee();
 	printf("%s : %d échec(s)\n", echecs ? "ÉCHEC" : "ok", echecs);
 	return echecs ? 1 : 0;
 }

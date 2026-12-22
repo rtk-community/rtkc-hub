@@ -81,6 +81,9 @@ seront prouvés.
 - Hub C23, carte de couverture VBS : les bases qui ont servi au calcul sont dessinées avec leur état
   actuel (active, muette, en quarantaine, archivée) ; une tuile « station virtuelle » dont aucune
   base du calcul n'est encore active n'est plus montrée couverte.
+- Hub C23, carte de couverture VBS : une tuile à plus de `VBS_COVERAGE_MAX_KM` (28 km par défaut,
+  portée du moteur en base simple) de toute base active est « hors couverture » ; l'infobulle donne
+  la distance à la base active la plus proche.
 
 ### Limites connues
 

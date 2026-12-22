@@ -95,4 +95,15 @@ assert.equal((h.match(/data-vbs="base-calcul"/g) || []).length, 1);
 assert.equal((h.match(/data-vbs="base"/g) || []).length, 1, "l'autre base reste un repère simple");
 assert.match(T(draw(ev({ bases: [{ mp: "MUE", lat: 45.02, lon: 4.02, state: "silent", tiles: 1 }] }), "en")), /Base of the computation, silent 1/);
 
+// 5. Portée : une tuile trop loin de toute base active est hors couverture, la distance est dite.
+h = draw(ev({ max_km: 28, tiles: [{ tile: "A", status: "out", engine_status: "vbs", why: "too_far", active_km: 41.3 }, { tile: "B", status: "near", active_km: 12.4 },
+  { tile: "C", status: "out", why: "no_active_base", active_km: null }] }));
+assert.equal(classes(h), "hors,near,hors");
+assert.match(h, /Hors couverture : trop loin de toute base active\.\nH?/);
+assert.match(h, /base active la plus proche 41(\.3)? km \(portée 28 km\)/);
+assert.match(h, /base active la plus proche 12(\.4)? km \(portée 28 km\)/);
+assert.match(h, /Hors couverture : aucune base active de position connue\.[^]*base active la plus proche — \(portée 28 km\)/);
+assert.match(T(h), /Hors couverture : aucune base autour, ou plus de 28 km de toute base active \(VBS_COVERAGE_MAX_KM\)\./);
+assert.match(T(draw(ev({ max_km: 28 }), "en")), /more than 28 km from any active base/);
+
 console.log("test_vbs_couverture.cjs : ok");

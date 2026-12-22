@@ -13,7 +13,9 @@ réel ici : un faux programme qui n'est jamais appelé). On vérifie :
      GET /api/v1/vbs/coverage est inchangée (mêmes clés) ;
   2. bases du calcul : état lu dans la table des bases (active, muette depuis plus de VBS_LIVE_AFTER_S,
      archivée, disparue) ; une station virtuelle dont aucune base du calcul n'est active n'est plus
-     couverte ; une base qui redevient active la rend à nouveau.
+     couverte ; une base qui redevient active la rend à nouveau ;
+  3. portée : une tuile à plus de VBS_COVERAGE_MAX_KM (28 km par défaut) de toute base active est hors
+     couverture, avec sa distance ; réglée à 50 km, elle redevient couverte ; hors bornes, refus de démarrer.
 
   tools/base_jetable.sh python3 -I tools/essai_vbs_couverture.py --c build/mh-backoffice-san
 
@@ -135,6 +137,21 @@ def jouer(binaire, base_url, racine):
         verifier(st == 200 and statuts(js).get('V2') == ('vbs', None), 'base revenue : station virtuelle rendue',
                  json.dumps(statuts(js)))
 
+        print('== 3. portée')
+        # ACT seule active, en (45,01 ; 4,01) : 0,3° plus au nord ≈ 33 km, 0,15° ≈ 17 km.
+        q("UPDATE bases SET state = 'archived' WHERE mountpoint IN ('MUE', 'B1')")
+        ecrire_tuiles(q, [
+            tuile('PRES', 45.16, 4.01, True, 'R2 SERVE: homogeneous', 15.0, 'ACT', [{'mp': 'ACT', 'role': 'master'}]),
+            tuile('LOIN', 45.31, 4.01, True, 'R2 SERVE: homogeneous', 32.0, 'ACT', [{'mp': 'ACT', 'role': 'master'}]),
+            tuile('LARGE', 47.0, 6.0, False, 'R1 404: already covered', 260.0)])
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js['max_km'] == 28 and statuts(js) == {
+            'PRES': ('vbs', None), 'LOIN': ('out', 'too_far'), 'LARGE': ('out', 'too_far')},
+            'portée 28 km : à 33 km et à 256 km hors couverture, à 17 km servie', json.dumps(statuts(js)))
+        km = {t['tile']: t['active_km'] for t in js.get('tiles', [])}
+        verifier(abs(km.get('PRES', 0) - 16.7) < 0.5 and abs(km.get('LOIN', 0) - 33.4) < 0.5,
+                 'distance à la base active la plus proche rendue', json.dumps(km))
+
         moteur.unlink()
         st, js = requete(h.port, 'GET', R, jeton=admin)
         verifier(st == 200 and js['engine'] == 'missing' and js['historical'] is True and js['stale'] is False,
@@ -149,7 +166,7 @@ def jouer(binaire, base_url, racine):
     # Seuil réglable : 2 h ; un calcul de 3 h est alors périmé.
     socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vbsc2')
     q2 = lambda sql: socle.psql(base_url, 'essai_vbsc2', sql)  # noqa: E731
-    h, _ = lancer(binaire, base_url, racine / 'b', 'essai_vbsc2', {'VBS_COVERAGE_STALE_H': '2'})
+    h, _ = lancer(binaire, base_url, racine / 'b', 'essai_vbsc2', {'VBS_COVERAGE_STALE_H': '2', 'VBS_COVERAGE_MAX_KM': '50'})
     try:
         verifier(h.attendre(), 'le hub démarre (VBS_COVERAGE_STALE_H=2)')
         st, js = requete(h.port, 'POST', '/api/v1/auth/login', {'username': 'admin', 'password': ADMIN})
@@ -158,16 +175,23 @@ def jouer(binaire, base_url, racine):
         st, js = requete(h.port, 'GET', R, jeton=admin)
         verifier(st == 200 and js['stale_after_s'] == 7200 and js['stale'] is True,
                  'VBS_COVERAGE_STALE_H=2 : calcul de 3 h périmé', json.dumps(js)[:300])
+        q2("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, last_seen_at) VALUES"
+           " ('ACT', 'local', 'active', 'FRA', 45.01, 4.01, now())")
+        ecrire_tuiles(q2, [tuile('LOIN', 45.31, 4.01, True, 'R2 SERVE', 32.0, 'ACT', [{'mp': 'ACT', 'role': 'master'}])])
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js['max_km'] == 50 and statuts(js) == {'LOIN': ('vbs', None)},
+                 'VBS_COVERAGE_MAX_KM=50 : tuile à 33 km servie', json.dumps(js)[:300])
     finally:
         rc = h.arreter()
     verifier(rc == 0, 'arrêt propre (seuil réglé)', f'code {rc}')
-    for mauvais in ('0', '-3', '9000', 'douze'):
-        h, _ = lancer(binaire, base_url, racine / f'c{mauvais}', 'essai_vbsc2', {'VBS_COVERAGE_STALE_H': mauvais})
+    for var, mauvais in (('VBS_COVERAGE_STALE_H', '0'), ('VBS_COVERAGE_STALE_H', '-3'), ('VBS_COVERAGE_STALE_H', '9000'),
+                         ('VBS_COVERAGE_STALE_H', 'douze'), ('VBS_COVERAGE_MAX_KM', '0'), ('VBS_COVERAGE_MAX_KM', '501'),
+                         ('VBS_COVERAGE_MAX_KM', 'nan')):
+        h, _ = lancer(binaire, base_url, racine / f'c{var}{mauvais}', 'essai_vbsc2', {var: mauvais})
         demarre = h.attendre()
         rc = h.arreter()
-        nomme = mauvais == 'douze' or 'VBS_COVERAGE_STALE_H' in h.texte()
-        verifier(not demarre and nomme, f'VBS_COVERAGE_STALE_H={mauvais} : démarrage refusé',
-                 f'démarré={demarre} code={rc}')
+        nomme = mauvais == 'douze' or var in h.texte()
+        verifier(not demarre and nomme, f'{var}={mauvais} : démarrage refusé', f'démarré={demarre} code={rc}')
 
 
 def main():

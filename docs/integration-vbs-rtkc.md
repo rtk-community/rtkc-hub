@@ -101,6 +101,18 @@ Les tuiles de la carte sont la décision de `vbsd --decide` au moment du calcul 
   légende. Une tuile « station virtuelle » dont **aucune** base du calcul n'est active n'est plus
   couverte par le VBS : statut `near`, raison `bases_inactive` (les bases de chaque tuile sont dans
   `used`).
+- **Portée** (`max_km`) : une tuile dont le centre est à plus de `VBS_COVERAGE_MAX_KM` km
+  (**28 par défaut**) de **toute** base active de position connue est hors couverture (`out`,
+  raison `too_far` ; `no_active_base` s'il n'y a plus aucune base active). Chaque tuile porte
+  `active_km`, la distance de son centre à la base active la plus proche (toutes les bases actives
+  de la table, pas seulement celles du calcul). Origine du défaut : 28 km est la portée du moteur en
+  base simple donnée par le propriétaire pour cette carte ; aucune autre valeur de cette portée
+  n'existe dans les fichiers du hub. Ne pas confondre avec `vbs_max_km: 60` du caster
+  (`deploy/caster/caster-vbs.yaml`, aiguillage des rovers vers `vbsd`) ni avec
+  `ROVER_MAX_DISTANCE_KM` (50, conseil d'une base à un rover). Réglage accepté : plus de 0 et
+  500 km au plus, sinon le hub refuse de démarrer. Avant, les décisions de `vbsd` étaient montrées
+  sans aucune limite de distance : une tuile très loin de toute base pouvait rester « station
+  virtuelle ».
 - **Statut de chaque tuile** : `status` (`vbs` station virtuelle, `near` base la plus proche, `out`
   hors couverture), avec `engine_status` (la décision de `vbsd` telle quelle) et `why` (raison d'un
   écart, `null` sinon).
