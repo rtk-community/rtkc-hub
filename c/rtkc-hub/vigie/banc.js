@@ -10,6 +10,7 @@
 //     constellation, C/N0 moyen, sauts de cycle de la minute, flux suivi ou non) ;
 //   GET /api/v1/bases/{mp}/qc?hours=1 : latence et satellites de la dernière heure ;
 //   GET /api/v1/bases?limit=2000 (opérateur ou administrateur) : points de montage proposés ;
+//   PATCH /api/v1/bases/{mp} : retirer du banc une base que le hub ne lit plus ;
 //   POST /api/v1/benches : créer un banc ou mettre à jour sa description, rattacher des bases.
 // Fonctions ajoutées (crates/hub/static/index.html, viewBenches, benchCard,
 // benchCompare, bench-new) : après <!-- vigie:ajouts -->, avec les
@@ -31,6 +32,10 @@
   var T = {
     fr: {
       titre: "Banc", desc: "Plusieurs récepteurs sur une même antenne, comparés côte à côte : flux, satellites, signal, sauts de cycle, latence et écart de position.",
+      arretes: function (n) { return n > 1 ? "Bases du banc que le hub ne lit plus :" : "Base du banc que le hub ne lit plus :"; },
+      arretesX: "Leurs anciennes mesures ne sont pas montrées. Pour les relire, cochez « Suivi (QC, ciel, flux) » dans leur fiche.",
+      retirer: function (mp) { return "Retirer " + mp + " du banc"; }, retiree: function (mp) { return mp + " n’est plus dans le banc. Ses réglages n’ont pas changé."; },
+      aucunSuivi: "Aucune base du banc n’est lue", aucunSuiviX: "Le contrôle qualité est coupé pour toutes les bases de ce banc : il n’y a rien à comparer.",
       recepteurs: function (n) { return n === 0 ? "aucun récepteur" : n + (n > 1 ? " récepteurs, une antenne" : " récepteur, une antenne"); },
       th: ["Base", "Récepteur", "Satellites", "C/N0", "Sauts / h", "Latence", "Écart de position", "Score"],
       enAttente: "en attente de mesure", sat: "sat.", ecart: "écart",
@@ -70,6 +75,10 @@
     },
     en: {
       titre: "Bench", desc: "Several receivers on one antenna, compared side by side: stream, satellites, signal, cycle slips, latency and position offset.",
+      arretes: function (n) { return n > 1 ? "Bench bases the hub no longer reads:" : "Bench base the hub no longer reads:"; },
+      arretesX: "Their old measurements are not shown. To read them again, tick “Monitoring (QC, sky, stream)” on their page.",
+      retirer: function (mp) { return "Remove " + mp + " from the bench"; }, retiree: function (mp) { return mp + " is no longer in the bench. Its settings have not changed."; },
+      aucunSuivi: "No base of the bench is read", aucunSuiviX: "Quality control is off for every base of this bench: there is nothing to compare.",
       recepteurs: function (n) { return n === 0 ? "no receiver" : n + (n === 1 ? " receiver, one antenna" : " receivers, one antenna"); },
       th: ["Base", "Receiver", "Satellites", "C/N0", "Slips / h", "Latency", "Position offset", "Score"],
       enAttente: "awaiting measurement", sat: "sat.", ecart: "offset",
@@ -140,15 +149,30 @@
       });
   }
 
-  // Membres d'un banc : ceux de la dernière comparaison, puis ceux rattachés depuis (sans mesure),
-  // comme le fait la carte d'un banc.
+  // Membres d'un banc : ceux de la dernière comparaison encore rattachés, puis ceux rattachés depuis (sans
+  // mesure). La comparaison gardée en base peut citer une base détachée depuis : elle n'est plus montrée.
   function membres(n) {
     var c = n.comparison && typeof n.comparison === "object" ? n.comparison : null;
-    var ms = c && Array.isArray(c.members) ? c.members.slice() : [];
+    var rattaches = n.mountpoints || [];
+    var ms = c && Array.isArray(c.members) ? c.members.filter(function (m) { return rattaches.indexOf(m.mountpoint) >= 0; }) : [];
     (n.mountpoints || []).forEach(function (mp) {
       if (!ms.some(function (m) { return m.mountpoint === mp; })) { ms.push({ mountpoint: mp, pending: true }); }
     });
     return ms;
+  }
+  // Ce que le hub lit en ce moment : GET /api/v1/monitoring donne « followed » et laisse de côté les bases
+  // archivées. Suivi illisible : tous les membres sont gardés (rien n'est déduit d'une lecture en échec).
+  function presents(n, d) { return membres(n).filter(function (m) { return !d.monLu || !!d.mon[m.mountpoint]; }); }
+  function suivis(n, d) { return presents(n, d).filter(function (m) { return !d.monLu || d.mon[m.mountpoint].followed; }); }
+  function arretes(n, d) { return presents(n, d).filter(function (m) { return d.monLu && !d.mon[m.mountpoint].followed; }); }
+  // Bases du banc que le hub ne lit plus : nommées, sans aucune ancienne mesure, avec le chemin pour agir.
+  function listeArretes(n, d, x) {
+    var a = arretes(n, d);
+    return a.length ? '<p data-banc-arretes style="margin:14px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2)">' + x.arretes(a.length) + " " + a.map(function (m) {
+      return '<a href="base.html#' + encodeURIComponent(m.mountpoint) + '" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + esc(m.mountpoint) + "</a>";
+    }).join(", ") + ". " + x.arretesX + "</p>" + (peutEcrire(d.me) ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + a.map(function (m) {
+      return VB.btn(esc(x.retirer(m.mountpoint)), "", false, ' data-banc-retirer="' + esc(m.mountpoint) + '"');
+    }).join("") + "</div>" : "") : "";
   }
   function aPos(m) { return !m.pending && num(m.east_m) !== null; }
   function d3(m) { return aPos(m) ? Math.hypot(num(m.east_m), num(m.north_m) || 0, num(m.up_m) || 0) : null; }
@@ -169,21 +193,22 @@
   // ---- panneaux de base
   function entete(x) { return VB.ph(x.titre, x.desc, ""); }
   function tableauBanc(n, d, x, l) {
-    var ms = membres(n), cm = function (v) { return v === null ? "—" : VB.nb(v * 100, 1, l) + " cm"; };
-    if (!ms.length) { return VB.vide("vide", x.sansMembre, x.sansMembreX); }
+    var ms = suivis(n, d), cm = function (v) { return v === null ? "—" : VB.nb(v * 100, 1, l) + " cm"; };
+    if (!presents(n, d).length) { return VB.vide("vide", x.sansMembre, x.sansMembreX); }
+    if (!ms.length) { return VB.vide("vide", x.aucunSuivi, x.aucunSuiviX) + listeArretes(n, d, x); }
     if (VB.tel()) {
       return ms.map(function (m) {
         var s = satsDe(d, m), c = cnrDe(d, m);
         var dessous = m.pending ? x.enAttente : [s === null ? "—" : VB.nb(s, 0, l) + " " + x.sat, c === null ? "—" : VB.nb(c, 0, l) + " dB-Hz", x.ecart + " " + cm(d3(m))].join(" · ");
         return VB.ligneTel('<span style="font-family:' + MONO + '">' + esc(m.mountpoint) + "</span> " + esc(m.pending ? "" : m.receiver || "—"), score(m), dessous);
-      }).join("");
+      }).join("") + listeArretes(n, d, x);
     }
     return VB.tableau(x.th, ms.map(function (m) {
       var s = satsDe(d, m), c = cnrDe(d, m), sl = slipsHeure(n, m), lat = derniereLatence(d.qc[m.mountpoint]);
       return '<tr><td class="m">' + esc(m.mountpoint) + "</td><td>" + (m.pending ? x.enAttente : esc(m.receiver || "—")) + '</td><td class="m">' + (s === null ? "—" : VB.nb(s, 0, l)) +
         '</td><td class="m">' + (c === null ? "—" : VB.nb(c, 0, l)) + '</td><td class="m">' + (sl === null ? "—" : VB.nb(sl, 0, l)) + '</td><td class="m">' +
         (lat === null ? "—" : VB.nb(lat / 1000, 2, l) + " s") + '</td><td class="m">' + cm(d3(m)) + "</td><td>" + score(m) + "</td></tr>";
-    }), 820);
+    }), 820) + listeArretes(n, d, x);
   }
   // Marques : rond, losange, carré ; triangle pour un quatrième récepteur.
   function marque(j, x, y, legende) {
@@ -200,8 +225,8 @@
     if (k === 2) { return '<rect x="' + (x - 8.55).toFixed(1) + '" y="' + (y - 8.55).toFixed(1) + '" width="17.1" height="17.1" rx="1" stroke-width="1.5" style="' + f + '"/>'; }
     return '<path d="M' + xs + " " + (y - 10.4).toFixed(1) + 'l9.9 17.2l-19.8 0z" stroke-width="1.5" style="' + f + '"/>';
   }
-  function cible(n, x, l) {
-    var ms = membres(n).slice(0, 4), pts = ms.filter(aPos), r = ecartMax(n);
+  function cible(n, d, x, l) {
+    var ms = suivis(n, d).slice(0, 4), pts = ms.filter(aPos), r = ecartMax(n);
     var droite = r === null ? "" : x.cercle(VB.nb(r * 100, 0, l) + " cm");
     var corps;
     if (r === null) {
@@ -230,7 +255,7 @@
     return '<section class="p c5">' + VB.tete("pin", x.cible, droite) + corps + "</section>";
   }
   function barresSats(n, d, x) {
-    var ms = membres(n).slice(0, 4), corps;
+    var ms = suivis(n, d).slice(0, 4), corps;
     var lignes = [];
     SYS.forEach(function (s) {
       ms.forEach(function (m) {
@@ -257,9 +282,9 @@
   }
 
   // ---- partie ajoutée : état, règle et résultats de chaque banc (reprise), courbes, formulaire
-  function etatBanc(n, x, l) {
+  function etatBanc(n, d, x, l) {
     var c = n.comparison && typeof n.comparison === "object" ? n.comparison : null, r = ecartMax(n);
-    var ms = membres(n), avec = ms.filter(aPos);
+    var ms = suivis(n, d), avec = ms.filter(aPos);
     var sp = c ? num(c.max_arp_spread_m) : null, alarme = sp !== null && r !== null && sp > r;
     var etat = !c ? VB.chipc("mut", x.pasComp) : !avec.length ? VB.chipc("mut", x.sansPos1005) : sp === null ? VB.chipc("mut", x.unePos)
       : VB.chipc(alarme ? "err" : r === null ? "mut" : "ok", alarme ? x.auDela : r === null ? x.inconnue : x.dansRegle);
@@ -276,7 +301,7 @@
     return VB.card("check", esc(x.etatT(n.name)), "", corps, "c12", ' data-banc="' + esc(n.name) + '"');
   }
   function detailBanc(n, d, x, l) {
-    var ms = membres(n), r = ecartMax(n);
+    var ms = suivis(n, d), r = ecartMax(n);
     if (!ms.length) { return ""; }
     var mm = function (v) { return v === null ? "—" : VB.nb(v * 1000, 1, l); };
     var lignes = ms.map(function (m) {
@@ -293,7 +318,7 @@
   }
   // Courbe d'une heure, une ligne par récepteur (SVG fait ici, couleurs de la feuille de style).
   function courbe(n, d, x, l, champ, aria) {
-    var ms = membres(n).slice(0, 4), W = VB.tel() ? 320 : 600, H = 180, g = 44, dr = 10, h = 10, b = 22;
+    var ms = suivis(n, d).slice(0, 4), W = VB.tel() ? 320 : 600, H = 180, g = 44, dr = 10, h = 10, b = 22;
     var series = ms.map(function (m) {
       var q = d.qc[m.mountpoint];
       return ((q && q.points) || []).map(function (p) {
@@ -346,14 +371,14 @@
       g = '<section class="p c12">' + VB.tete("antenna", x.titre, x.recepteurs(0)) + VB.vide("vide", x.aucun, x.aucunX) + "</section>";
     } else {
       g = d.bancs.map(function (n) {
-        return '<section class="p c12">' + VB.tete("antenna", esc(n.name), x.recepteurs(membres(n).length)) + tableauBanc(n, d, x, l) + "</section>" +
-          cible(n, x, l) + barresSats(n, d, x);
+        return '<section class="p c12">' + VB.tete("antenna", esc(n.name), x.recepteurs(suivis(n, d).length)) + tableauBanc(n, d, x, l) + "</section>" +
+          cible(n, d, x, l) + barresSats(n, d, x);
       }).join("");
     }
     var ajouts = d.bancs.map(function (n) {
       var det = detailBanc(n, d, x, l);
-      return etatBanc(n, x, l) + (det ? VB.card("list", esc(n.name), x.recepteurs(membres(n).length), det, "c12") : "") +
-        (membres(n).length ? VB.card("clock", esc(x.latT(n.name)), "", courbe(n, d, x, l, "lat", x.latAria), "c6") +
+      return etatBanc(n, d, x, l) + (det ? VB.card("list", esc(n.name), x.recepteurs(suivis(n, d).length), det, "c12") : "") +
+        (suivis(n, d).length ? VB.card("clock", esc(x.latT(n.name)), "", courbe(n, d, x, l, "lat", x.latAria), "c6") +
           VB.card("flux", esc(x.satT(n.name)), "", courbe(n, d, x, l, "sats", x.satAria), "c6") : "");
     }).join("") + formulaire(d, x);
     return entete(x) + '<div class="g">' + g + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>";
@@ -365,6 +390,16 @@
     ["bc-nom", "bc-desc", "bc-mps"].forEach(function (id, i) {
       var el = main.querySelector("#" + id);
       if (el) { el.addEventListener("input", function () { form[["nom", "desc", "mps"][i]] = el.value; }); }
+    });
+    main.querySelectorAll("[data-banc-retirer]").forEach(function (r) {
+      var mp = r.getAttribute("data-banc-retirer");
+      r.addEventListener("click", function () {
+        r.disabled = true;
+        outils.api("/api/v1/bases/" + encodeURIComponent(mp), { methode: "PATCH", corps: { bench: "" } }).then(function () {
+          VB.annonce("ok", x.retiree(mp));
+          outils.rafraichir();
+        }, function (e) { r.disabled = false; VB.annonce("err", VB.refus(e, lg())); });
+      });
     });
     var b = main.querySelector("[data-banc-enregistrer]");
     if (!b) { return; }
