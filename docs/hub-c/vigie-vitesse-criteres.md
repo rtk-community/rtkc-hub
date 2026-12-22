@@ -147,4 +147,101 @@ les réponses de l'API sans paramètre nouveau restent celles du hub Rust (parit
 
 ## 6. Résultats
 
-(Ajoutés après la mesure, dans un autre commit.)
+Mesure « avant » : `docs/hub-c/vigie-vitesse/avant.json` (version `ea0e805` : `acef5ee` plus les
+outils du banc, même code du hub). Mesure « après » : `docs/hub-c/vigie-vitesse/apres.json`
+(version `1b4d924`), une seule passe. Résumés : `avant.md`, `apres.md` ; comparaison complète (toutes
+les routes) : `comparaison.md`, écrite par `tools/banc_vigie_vitesse.py --comparer`.
+
+### 6.1 Pages (médianes et pires cas sur 5 tours, ralenti 4 ×)
+
+| Page | Médiane avant (ms) | Médiane après (ms) | Pire avant (ms) | Pire après (ms) | Requêtes avant → après | Octets avant → après | En série avant → après | Seuils manqués |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Accueil | 764 | 988 | 841 | 1354 | 24 → 23 | 1965867 → 241276 | 5 → 6 | S2, S5, S8 |
+| Bases | 819 | 1519 | 968 | 1879 | 15 → 14 | 1881555 → 223938 | 4 → 5 | S2, S5, S8 |
+| Rovers | 336 | 716 | 364 | 1085 | 11 → 10 | 105956 → 18933 | 5 → 5 | S2, S5, S8 |
+| Alertes | 380 | 743 | 450 | 1040 | 12 → 11 | 1965028 → 236320 | 4 → 4 | S2, S5 |
+| Statistiques | 1109 | 1005 | 1380 | 1619 | 18 → 17 | 311678 → 49124 | 4 → 4 | S1, S5 |
+| Réseau › Caster | 271 | 347 | 452 | 432 | 15 → 14 | 13341 → 7876 | 8 → 5 | S8 |
+| Réseau › Flux | 173 | 311 | 331 | 421 | 10 → 10 | 5705 → 5705 | 5 → 6 | S2, S5, S8 |
+| Réseau › Sessions | 254 | 418 | 385 | 766 | 11 → 10 | 129319 → 27859 | 3 → 3 | S2, S5 |
+| Réseau › Transformations | 398 | 835 | 611 | 913 | 10 → 9 | 1825729 → 219054 | 3 → 5 | S2, S5, S8 |
+| Réseau › VBS | 123 | 331 | 247 | 382 | 11 → 10 | 5255 → 4889 | 5 → 4 | S2, S5 |
+| Réseau › Calculs GNSS | 391 | 874 | 547 | 1078 | 12 → 11 | 1827358 → 220682 | 5 → 6 | S2, S5, S8 |
+| Système › Serveur | 169 | 350 | 380 | 652 | 17 → 14 | 18258 → 9545 | 5 → 3 | S2, S5 |
+| Système › Secours | 111 | 501 | 173 | 560 | 9 → 8 | 5531 → 4375 | 3 → 4 | S2, S5, S8 |
+| Système › Mises à jour | 164 | 245 | 306 | 520 | 13 → 12 | 11678 → 6594 | 5 → 5 | S2, S5, S8 |
+| Système › Casters publics | 94 | 322 | 196 | 773 | 9 → 8 | 3735 → 3369 | 4 → 4 | S2, S5 |
+| Système › Ressources | 176 | 427 | 195 | 508 | 9 → 8 | 10457 → 5373 | 4 → 3 | S2, S5 |
+| Système › Déplacement SSD | 133 | 360 | 169 | 386 | 9 → 8 | 10456 → 5372 | 5 → 5 | S2, S5, S8 |
+| Système › Textes légaux | 116 | 368 | 296 | 536 | 10 → 9 | 14619 → 6923 | 5 → 4 | S2, S5 |
+| Système › Comptes | 340 | 851 | 413 | 972 | 17 → 16 | 1184637 → 146907 | 7 → 6 | S2, S5, S8 |
+| Système › Données | 235 | 638 | 388 | 796 | 23 → 21 | 17688 → 12216 | 4 → 5 | S2, S5, S8 |
+| Système › DNS dynamique | 125 | 469 | 295 | 587 | 10 → 9 | 7511 → 5347 | 4 → 5 | S2, S5, S8 |
+
+S3 : somme des médianes 6681 ms avant, 12618 ms après (189 %) : manqué.
+
+### 6.2 Routes (attente du serveur ; routes à 50 ms ou plus avant, et seuils manqués)
+
+| Route | Attente médiane avant (ms) | Après (ms) | Pire avant (ms) | Pire après (ms) | Seuil |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `/api/v1/stats/network?hours=720` | 772.5 | 147.6 | 893.4 | 181.2 | S9 tenu |
+| `/api/v1/stats/network/peaks?days=30` | 676.9 | 123.1 | 919.8 | 187.9 | S9 tenu |
+| `/api/v1/rovers/stats?days=30&part=summary` | 298.1 | 275.0 | 399.6 | 305.3 | S9 manqué |
+| `/api/v1/stats/availability?days=30` | 245.7 | 162.2 | 277.9 | 219.0 | S9 manqué |
+| `/api/v1/bases-compact` | 241.2 | 8.6 | 343.7 | 22.0 | S9 tenu |
+| `/api/v1/bases?limit=2000` | 155.9 | 281.2 | 221.0 | 352.0 | S9 manqué |
+| `/api/v1/stats/rtcm/counts?hours=720` | 131.7 | 103.2 | 185.6 | 117.5 | S9 manqué |
+| `/api/v1/stats/rovers/distinct?days=30` | 126.6 | 99.9 | 148.9 | 136.9 | S9 tenu |
+| `/api/v1/rovers/stats?hours=1` | 125.0 | 119.0 | 251.2 | 253.0 | S9 manqué |
+| `/api/v1/bases?limit=1000` | 106.2 | 187.4 | 165.5 | 250.0 | S9 manqué |
+| `/api/v1/stats/network?hours=24` | 105.5 | 25.4 | 122.3 | 31.5 | S9 tenu |
+| `/api/v1/stats/network/concurrent?hours=24` | 86.4 | 20.1 | 105.2 | 36.1 | S10 tenu |
+| `/api/v1/rovers/stats?days=30&part=heatmap` | 66.2 | 120.2 | 100.8 | 182.9 | S10 manqué |
+| `/api/v1/sessions?active=false&limit=100` | 54.5 | 75.1 | 74.4 | 81.5 | S10 manqué |
+| `/api/v1/rovers/browse?vue=liste&zone=%2C%2C&tri=0&limit=100&offset=0` | 17.7 | 25.6 | 25.1 | 34.0 | S10 manqué |
+
+### 6.3 Verdict
+
+**Les seuils de temps des pages ne sont pas tenus** : S1 manqué (Statistiques 1 109 → 1 005 ms,
+91 % au lieu de 70 %), S2 manqué sur 19 pages, S5 sur 20 pages, S3 manqué (somme des médianes
+189 % de l'avant), S8 manqué sur 13 pages. S4 est tenu (toutes les médianes sous 2 000 ms). S6 et S7 sont
+tenus sur toutes les pages : une à trois requêtes de moins par page, 5 à 8 fois moins d'octets sur
+les pages qui lisent la liste des bases (Accueil 1,97 Mo → 0,24 Mo, Alertes 1,97 Mo → 0,24 Mo,
+Comptes 1,18 Mo → 0,15 Mo). S9 est tenu pour les routes corrigées (stats/network?hours=720
+772 → 148 ms, peaks 677 → 123 ms, bases-compact 241 → 9 ms, stats/network?hours=24 106 → 25 ms)
+et, de justesse, pour rovers/distinct (127 → 100 ms, route non touchée) ; il est manqué pour six
+routes non touchées, et S10 pour trois autres (voir 6.2).
+
+### 6.4 Ce que la mesure permet de dire, et ce qu'elle ne permet pas
+
+- **La machine de mesure était nettement plus lente pendant la passe « après »** : la boucle de
+  calibrage du navigateur (même calcul, mesuré à chaque clic) prend 291 ms en médiane pendant les
+  tours après, contre 178 ms avant (sans ralenti : 96 ms contre 65 ms) ; charge moyenne 11 à 13
+  sur 4 cœurs pendant toute la passe. Le temps d'une page est fait surtout de travail du navigateur
+  (lecture des scripts, rendu), qui suit ce calibrage : sur les pages légères (Système), l'écart
+  avant/après vient d'abord du délai entre la fin du HTML et la première requête de l'API (calcul
+  du navigateur), pas des requêtes. Le protocole ne prévoit pas de corriger par le calibrage : les
+  seuils sont donc **manqués**, et la mesure ne prouve **ni un gain ni une perte** de temps de page.
+- **Diagnostic hors protocole** (pas une mesure du protocole, ne remplace pas la passe « après ») :
+  l'ancien hub (`1f5cc63`) et le nouveau (`1b4d924`) lancés côte à côte, même jeu de données,
+  4 parcours de chaque alternés (`docs/hub-c/vigie-vitesse/diagnostic-ab/`). Somme des médianes :
+  11 028 ms avant, 10 496 ms après (95 %) ; Accueil 1 362 → 1 037 ms, Statistiques 1 622 →
+  1 004 ms, Alertes 611 → 452 ms ; des pages légères plus lentes (Système › Données 351 → 529 ms,
+  Comptes 413 → 602 ms) avec des écarts du même ordre d'un parcours à l'autre pour une même version
+  (Secours : de 97 à 729 ms). Sur cette machine partagée, le bruit est plus grand que l'effet sur
+  les pages légères.
+- **Ce qui est sûr, sans dépendre de la machine** : octets reçus divisés par 5 à 8 sur les pages qui
+  lisent la liste des bases ; une à trois requêtes de moins par page ; le compte n'est plus lu
+  avant les données ; attente du serveur divisée par 4 à 5 sur les routes du trafic et par 28
+  sur bases-compact. Sur un vrai réseau (Raspberry Pi derrière une box, téléphone), 1,7 Mo de moins à
+  chaque ouverture d'Accueil ou d'Alertes compte bien plus qu'en local (§ 5).
+- **Coût de la compression** : la liste des bases (1,8 Mo) est compressée par le hub au niveau le
+  plus rapide de zlib : 10 à 20 ms de plus sur cette machine (attente de `bases?limit=2000` 205 →
+  225 ms dans le diagnostic), davantage sur un Raspberry Pi ; en local, ce coût n'est pas regagné
+  par le transfert.
+- Routes lentes restantes, non touchées : `rovers/stats` (résumé, 275 ms, requête du Rust gardée
+  telle quelle), `stats/availability?days=30` (162 ms, fichier d'un autre chantier),
+  `bases?limit=2000` (liste entière avec les 1 500 bases archivées, que les pages filtrent ensuite).
+
+Garde-fou ajouté (sans seuil de temps) : `make essai-vigie-vitesse` (requêtes et octets de chaque
+page au plus ceux de `c/rtkc-hub/tests/vigie-vitesse/plafonds.json`, compression, bases-compact).
