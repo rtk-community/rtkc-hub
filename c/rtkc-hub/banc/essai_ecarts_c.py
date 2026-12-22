@@ -12,7 +12,11 @@ Sans hub ni base de données. Vérifie que la mise de côté est étroite :
     que dans le scénario déclaré, si le Rust rend 502 caster_unavailable ET le C 200 avec
     caster_pending true ; toute autre paire reste comparée ;
   - le journal de modération : seules les entrées du C notées en base comme mises de côté sont
-    retirées des lectures, les numéros suivants ramenés d'autant ; ailleurs, rien ne change.
+    retirées des lectures, les numéros suivants ramenés d'autant ; ailleurs, rien ne change ;
+  - le score d'une base muette (« scores ») : les clés ajoutées par le C sont retirées et le score
+    mis de côté reprend sa place, dans le corps et dans le texte comparé octet pour octet, sur les
+    routes déclarées seulement ; un objet sans la marque, une autre route ou une autre méthode ne
+    changent pas ; un texte qui ne se corrige pas est retiré (l'écart le dira).
 
     python3 -I banc/essai_ecarts_c.py        (aussi : make banc-controle)
 """
@@ -90,6 +94,8 @@ class EcartsC(unittest.TestCase):
             self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('requetes'), e)
         for e in ec.get('sql_avant_c', []):
             self.assertTrue(e.get('sql') and e.get('raison') and e.get('decision') and e.get('commit'), e)
+        for e in ec.get('scores', []):
+            self.assertTrue(e.get('raison') and e.get('commit') and e.get('chemins') and e.get('ajoutees'), e)
 
     def test_sql_avant_c_pour_le_c_seulement(self):
         # Réglage propre au C posé dans la base du C seulement ; jamais pour le Rust (témoin, gel).
@@ -287,6 +293,89 @@ class Requetes(unittest.TestCase):
         v = rg['ecarts_voulus']['settings']
         self.assertIn("key = 'a'", v)
         self.assertIn("key = 'b'", v)
+
+
+def serde(v):
+    """Texte compact à clés triées, comme mh_json_dump (serde_json)."""
+    return json.dumps(v, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+
+
+class Scores(unittest.TestCase):
+    MON = {'methode': 'GET', 'chemin': '/api/v1/monitoring'}
+
+    def setUp(self):
+        self.rg = banc.regles()
+        self.assertTrue(self.rg['ecarts_c_scores'], 'déclaration « scores » absente de ecarts_c.json')
+
+    @staticmethod
+    def paire():
+        rust = [{'at': '2026-12-18T00:57:00+00:00', 'by_sys': {'G': 2}, 'followed': True, 'health_score': 87, 'mountpoint': 'LYON1'},
+                {'at': None, 'by_sys': None, 'followed': True, 'health_score': 91, 'mountpoint': 'PARIS2'},
+                {'at': None, 'by_sys': None, 'followed': False, 'health_score': None, 'mountpoint': 'PROX3'}]
+        c = json.loads(json.dumps(rust))
+        c[0].update(health_score=None, score_etat='muette', dernier_score=87, dernier_score_at='2026-12-18T00:57:00+00:00',
+                    silence_s=11520, derniere_donnee='2026-12-18T00:57:10+00:00')
+        c[1].update(score_etat='actuel')
+        c[2].update(score_etat='sans_score')
+        return rust, c
+
+    def test_retour_au_rust_corps_et_texte(self):
+        rust, c = self.paire()
+        r = {'statut': 200, 'entetes': {}, 'corps': c, 'texte': serde(c)}
+        self.assertEqual(len(banc.ecart_c_scores(r, self.MON, self.rg)), 1)
+        self.assertEqual(r['corps'], rust)
+        self.assertEqual(r['texte'], serde(rust))
+
+    def test_autres_routes_et_methodes(self):
+        for req in ({'methode': 'POST', 'chemin': '/api/v1/monitoring'}, {'methode': 'GET', 'chemin': '/api/v1/alerts'},
+                    {'methode': 'GET', 'chemin': '/api/v1/bases/LYON1/sky'}):
+            _, c = self.paire()
+            r = {'statut': 200, 'entetes': {}, 'corps': c, 'texte': serde(c)}
+            self.assertEqual(banc.ecart_c_scores(r, req, self.rg), [], req)
+            self.assertEqual(r['corps'][0]['score_etat'], 'muette')
+
+    def test_routes_declarees(self):
+        _, c = self.paire()
+        for ch in ('/api/v1/monitoring?x=1', '/api/v1/bases', '/api/v1/bases?q=lyon', '/api/v1/bases/LYON1',
+                   '/api/v1/rovers/map', '/api/v1/agent/brief'):
+            r = {'statut': 200, 'entetes': {}, 'corps': json.loads(json.dumps(c))}
+            self.assertEqual(len(banc.ecart_c_scores(r, {'methode': 'GET', 'chemin': ch}, self.rg)), 1, ch)
+
+    def test_carte_et_objet(self):
+        rust = {'features': [{'properties': {'kind': 'base', 'mountpoint': 'LYON1', 'score': 87}, 'type': 'Feature'},
+                             {'properties': {'kind': 'rover', 'mountpoint': 'LYON1'}, 'type': 'Feature'}], 'type': 'FeatureCollection'}
+        c = json.loads(json.dumps(rust))
+        c['features'][0]['properties'].update(score=None, score_etat='muette', dernier_score=87, dernier_score_at=None,
+                                              silence_s=None, derniere_donnee=None)
+        r = {'statut': 200, 'entetes': {}, 'corps': c, 'texte': serde(c)}
+        banc.ecart_c_scores(r, {'methode': 'GET', 'chemin': '/api/v1/rovers/map'}, self.rg)
+        self.assertEqual((r['corps'], r['texte']), (rust, serde(rust)))
+        rust = {'health_score': 100, 'identifier': 'Lyon', 'mountpoint': 'LYON1'}
+        c = dict(rust, health_score=None, score_etat='ancien', dernier_score=100, dernier_score_at='2026-12-18T00:00:00+00:00')
+        r = {'statut': 200, 'entetes': {}, 'corps': c}
+        banc.ecart_c_scores(r, {'methode': 'GET', 'chemin': '/api/v1/bases/LYON1'}, self.rg)
+        self.assertEqual(r['corps'], rust)
+
+    def test_sans_marque_rien_ne_change(self):
+        rust, _ = self.paire()
+        r = {'statut': 200, 'entetes': {}, 'corps': json.loads(json.dumps(rust)), 'texte': serde(rust)}
+        self.assertEqual(banc.ecart_c_scores(r, self.MON, self.rg), [])
+        self.assertEqual((r['corps'], r['texte']), (rust, serde(rust)))
+
+    def test_texte_d_une_autre_forme_retire(self):
+        _, c = self.paire()
+        r = {'statut': 200, 'entetes': {}, 'corps': c, 'texte': json.dumps(c, indent=1)}
+        banc.ecart_c_scores(r, self.MON, self.rg)
+        self.assertNotIn('texte', r)
+
+    def test_dernier_score_faux_reste_un_ecart(self):
+        # Le C ne peut pas changer le chiffre : il est remis tel qu'il l'a mis de côté, et comparé.
+        rust, c = self.paire()
+        c[0]['dernier_score'] = 12
+        r = {'statut': 200, 'entetes': {}, 'corps': c, 'texte': serde(c)}
+        banc.ecart_c_scores(r, self.MON, self.rg)
+        self.assertNotEqual(r['corps'], rust)
+        self.assertNotEqual(r['texte'], serde(rust))
 
 
 if __name__ == '__main__':
