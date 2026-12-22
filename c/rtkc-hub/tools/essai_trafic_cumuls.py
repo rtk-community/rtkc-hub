@@ -50,9 +50,9 @@ ECHECS = []
 HEURES = ['1', '2', '5', '24', '49', '72', '2160']
 SIMULT = [['1', '1'], ['24', '5'], ['24', '1'], ['72', '60'], ['2160', '60']]
 JOURS = ['1', '2', '3', '7', '90']
-MINUTES = ("SELECT minute, sum(rx_bytes)::bigint, sum(tx_bytes)::bigint, sum(clients_max)::bigint, count(*)"
+MINUTES = ("SELECT minute, sum(rx_bytes), sum(tx_bytes), sum(clients_max)::bigint, count(*)"
            " FROM traffic GROUP BY 1")
-PAR_HEURE = ("SELECT date_trunc('hour', minute, 'UTC'), mountpoint, sum(tx_bytes)::bigint, max(clients_max),"
+PAR_HEURE = ("SELECT date_trunc('hour', minute, 'UTC'), mountpoint, sum(tx_bytes), max(clients_max),"
              " count(*) FROM traffic GROUP BY 1, 2")
 RELEVE = ("INSERT INTO traffic (minute, mountpoint, rx_bytes, tx_bytes, clients_max) VALUES {}"
           " ON CONFLICT (minute, mountpoint) DO UPDATE SET rx_bytes = traffic.rx_bytes + EXCLUDED.rx_bytes,"
@@ -231,6 +231,23 @@ def jouer(args, base_url, racine):
         psql_long(base_url, "UPDATE traffic SET rx_bytes = rx_bytes + 1 WHERE extract(minute FROM minute)::int % 7 = 0 AND"
                   " mountpoint IN ('TC06', 'TC07') AND random() < 0.3")
         controler(base_url, req, 'modifications (plus grand qui baisse, lignes déplacées d\'heure)')
+        # Octets proches de la limite d'un BIGINT sur deux points de montage à la même minute : l'écriture
+        # du trafic ne doit pas échouer (sommes des cumuls en NUMERIC, comme sum() sur traffic). Valeurs
+        # différentes : deux ex æquo n'ont pas d'ordre garanti dans top_mountpoints (Rust comme C).
+        grand = 9223372036854775807
+        psql_long(base_url, "INSERT INTO traffic (minute, mountpoint, rx_bytes, tx_bytes) VALUES"
+                  f" (date_trunc('minute', now()) - interval '3 hours', 'GRAND1', {grand}, {grand}),"
+                  f" (date_trunc('minute', now()) - interval '3 hours', 'GRAND2', {grand - 1}, {grand - 1})")
+        mn = "date_trunc('minute', now()) - interval '3 hours'"
+        r = psql_long(base_url, f"SELECT (SELECT tx_bytes FROM traffic_minutes WHERE minute = {mn}) ="
+                      f" (SELECT sum(tx_bytes) FROM traffic WHERE minute = {mn}) AND"
+                      f" (SELECT tx_bytes FROM traffic_minutes WHERE minute = {mn}) >= {2 * grand - 1}")
+        verifier(r == 't', 'octets au-delà d\'un BIGINT : écriture acceptée, cumul égal à sum()')
+        controler(base_url, req, 'octets au-delà d\'un BIGINT')
+        # Retirées ensuite : au-delà d'un BIGINT, le texte JSON servi par le hub (lu par jansson) ne peut
+        # plus égaler celui de la base, avant comme après les cumuls ; ce n'est pas l'objet de cet essai.
+        psql_long(base_url, "DELETE FROM traffic WHERE mountpoint IN ('GRAND1', 'GRAND2')")
+        controler(base_url, req, 'retrait des octets au-delà d\'un BIGINT')
         erreurs = concurrence(base_url, racine)
         verifier(not erreurs, 'écritures concurrentes sans erreur ni interblocage' + (' : ' + erreurs[0] if erreurs else ''))
         controler(base_url, req, 'écritures concurrentes')

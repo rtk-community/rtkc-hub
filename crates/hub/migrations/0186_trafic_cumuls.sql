@@ -8,6 +8,9 @@
 --   - traffic_heures : une ligne par heure UTC et par point de montage (octets envoyés, plus grand
 --     clients_max) ; l'heure entamée au début d'une fenêtre est relue dans `traffic`.
 -- `lignes` : nombre de lignes de `traffic` résumées (une ligne de cumul vit tant qu'il en reste une).
+-- Les sommes d'octets sont en NUMERIC, comme sum() sur `traffic` : plusieurs lignes proches de la
+-- limite d'un BIGINT ne doivent jamais faire échouer l'écriture du trafic (dépassement), et le
+-- résultat reste celui de sum() au bit près.
 --
 -- Tenues à jour par la base elle-même (déclencheurs ci-dessous), quel que soit le programme qui écrit
 -- `traffic` (relève du hub C, hub Rust, essais) : chaque ajout, suppression (purge à la durée de
@@ -16,8 +19,8 @@
 -- lignes qu'elles résument.
 CREATE TABLE traffic_minutes (
     minute      TIMESTAMPTZ PRIMARY KEY,
-    rx_bytes    BIGINT NOT NULL,
-    tx_bytes    BIGINT NOT NULL,
+    rx_bytes    NUMERIC NOT NULL,
+    tx_bytes    NUMERIC NOT NULL,
     clients     BIGINT NOT NULL,
     lignes      BIGINT NOT NULL
 );
@@ -25,7 +28,7 @@ CREATE TABLE traffic_minutes (
 CREATE TABLE traffic_heures (
     heure       TIMESTAMPTZ NOT NULL,
     mountpoint  TEXT NOT NULL,
-    tx_bytes    BIGINT NOT NULL,
+    tx_bytes    NUMERIC NOT NULL,
     clients_max INTEGER NOT NULL,
     lignes      BIGINT NOT NULL,
     PRIMARY KEY (heure, mountpoint)
