@@ -38,6 +38,9 @@ button:hover{filter:brightness(1.12)}
 .app.cb{--ok:#56B4E9;--warn:#F0E442;--err:#FF7A45;--G:#A9C1FF;--E:#E08FC4;--R:#E8E4D0;--B:#2CC1A0}
 .app.light{--bg:#EEF1F5;--p:#FFFFFF;--p2:#F3F5F8;--line:#D3DAE3;--ink:#0E1620;--ink2:#3B4858;--mut:#5A6777;--onacc:#FFFFFF;--hatch:rgba(255,255,255,.65);--ok:#15803D;--warn:#B45309;--err:#C62828;--G:#2563EB;--E:#8B3FD9;--R:#7A6630;--B:#0E7490;--okt:#126030;--warnt:#8A4205;--errt:#A81F1F;--Gt:#1D4ED8;--Et:var(--E)}
 .app.light.cb{--ok:#0072B2;--warn:#946C00;--err:#B33100;--G:#4363C9;--E:#B4418E;--R:#6B6250;--B:#0B7F69;--okt:#00527F;--warnt:#6A4D00;--errt:#932800;--Gt:#3350B0;--Et:#972E76}
+/* Tuiles du VBS (vbs.js) : en thème clair, sur tout un pays, les couleurs vives des pastilles éblouissent. */
+.app{--tvbs:var(--ok);--tnear:var(--warn)}
+.app.light{--tvbs:color-mix(in srgb,var(--ok) 50%,var(--mut));--tnear:color-mix(in srgb,var(--warn) 50%,var(--mut))}
 
 /* Hachures du mode daltonien : !important, car la couleur de la zone est posée en style en ligne
    (background:…), qui remettrait l'image de fond à rien. Sombre : rayures foncées sur les couleurs vives ;

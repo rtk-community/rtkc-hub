@@ -10,6 +10,7 @@
 - Vigie, Réseau › VBS. La carte montre le pays entier, sauf pour une petite couverture locale. Un ancien calcul dont plus aucune base n'est active n'est dessiné qu'à la demande.
 - Vigie, Réseau › VBS. Nouvelle carte « Taille et forme des tuiles » : hexagones ou carrés, de 25 à 2 500 km², par pays ou par rectangle. Éteint par défaut. La page dit si vbsd a vraiment appliqué le réglage, ce qui demande son redémarrage. La carte de couverture a des vues « Monde » et « Europe », montre le contour des zones et dessine leurs tuiles à leur vraie taille.
 - Vigie, Réseau › VBS. Une zone « pays » suit le tracé du pays, îles proches comprises, avec 10 km de marge (20 km pour cinq pays aux côtes très découpées), au lieu d'un rectangle. Un étroit couloir en mer relie les îles, car vbsd n'accepte qu'un seul contour par zone. Les Fidji gardent un rectangle.
+- Vigie, Réseau › VBS. Couleurs des tuiles adoucies en thème clair ; la légende suit.
 - Vigie, Bases › Banc. Une base que le hub ne lit plus n'apparaît plus avec ses anciennes mesures ; elle est nommée à part et peut être retirée du banc.
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
 
