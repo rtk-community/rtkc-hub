@@ -20,7 +20,15 @@
   var SIT = ["roof", "ground_mast", "pylon", "coast", "mountain", "offshore", "mobile"];
   var T = {
     fr: {
-      titre: "Bases", exporter: "Exporter la liste", relier: "Relier une base", filtrer: "Filtrer et trier", zone: "Zone", monde: "Monde",
+      titre: "Bases",
+      // Entrées absentes de la table des sources (GET /api/v1/bases-absentes, propre au hub C).
+      absTitre: "Absentes de la table des sources", absDroite: function (n) { return n + (n > 1 ? " entrées" : " entrée"); },
+      absIntro: function (j) { return "Bases d’un caster amont, relayées autrefois, que la table des sources ne contient plus depuis plus de " + j + (j > 1 ? " jours" : " jour") + ". Elles ne comptent plus parmi les bases du réseau, ni dans les alertes, la disponibilité et la carte. Rien n’est supprimé : vous pouvez les archiver, et les rétablir."; },
+      absVide: "Aucune entrée absente : toutes les bases relayées sont encore dans la table des sources.", absCols: ["Base", "Lieu", "Pays", "Dernière présence", "Absente depuis", "État", "Action"],
+      archiver: "Archiver", retablir: "Rétablir", archivee: "archivée", absente: "absente", absArchivee: function (mp) { return "Base " + mp + " archivée."; },
+      absRetablie: function (mp) { return "Base " + mp + " rétablie."; }, absEchec: function (m) { return "Action refusée : " + m; },
+      absRelayees: "Les entrées relayées d’un caster amont sont enregistrées comme bases (ancien comportement, réglage allumé).",
+      exporter: "Exporter la liste", relier: "Relier une base", filtrer: "Filtrer et trier", zone: "Zone", monde: "Monde",
       fil: "Fil d’Ariane", etat: "État", toutes: "Toutes", diffusent: "Diffusent", muettes: "Muettes", avalider: "À valider", quarantaine: "Quarantaine",
       inconnus: "État inconnu", situation: "Situation", nonRens: "Non renseignée", altitude: "Altitude", de: "de", a: "à", altMin: "Altitude minimum",
       altMax: "Altitude maximum", trier: "Trier par", recherche: "Recherche", rechercheAide: "Point de montage ou lieu", origine: "Origine", qc: "Contrôle qualité",
@@ -88,7 +96,14 @@
       exportNom: "bases.csv", exportTetes: ["point_de_montage", "lieu", "etat", "situation", "altitude_m", "rovers", "signal_dbhz", "pays", "region", "mouvement", "comparaison", "vitesse_mm_an", "ecart_mm_an"]
     },
     en: {
-      titre: "Bases", exporter: "Export the list", relier: "Link a base", filtrer: "Filter and sort", zone: "Zone", monde: "World",
+      titre: "Bases",
+      absTitre: "Missing from the source table", absDroite: function (n) { return n + (n === 1 ? " entry" : " entries"); },
+      absIntro: function (j) { return "Bases of an upstream caster, once relayed, that the source table has not listed for more than " + j + (j === 1 ? " day" : " days") + ". They no longer count among the network’s bases, nor in alerts, availability and the map. Nothing is deleted: you can archive them, and restore them."; },
+      absVide: "No missing entry: every relayed base is still in the source table.", absCols: ["Base", "Place", "Country", "Last listed", "Missing since", "Status", "Action"],
+      archiver: "Archive", retablir: "Restore", archivee: "archived", absente: "missing", absArchivee: function (mp) { return "Base " + mp + " archived."; },
+      absRetablie: function (mp) { return "Base " + mp + " restored."; }, absEchec: function (m) { return "Action refused: " + m; },
+      absRelayees: "Entries relayed from an upstream caster are recorded as bases (former behaviour, setting on).",
+      exporter: "Export the list", relier: "Link a base", filtrer: "Filter and sort", zone: "Zone", monde: "World",
       fil: "Breadcrumb", etat: "Status", toutes: "All", diffusent: "Broadcasting", muettes: "Silent", avalider: "To approve", quarantaine: "Quarantine",
       inconnus: "Unknown status", situation: "Setting", nonRens: "Not entered", altitude: "Altitude", de: "from", a: "to", altMin: "Minimum altitude",
       altMax: "Maximum altitude", trier: "Sort by", recherche: "Search", rechercheAide: "Mountpoint or place", origine: "Origin", qc: "Quality check",
@@ -191,7 +206,8 @@
   function charger(api) {
     var B = chargerBases(api), de = function (i) { return B.then(function (r) { return r[i]; }); };
     return Promise.all([de(0), de(1), de(2),
-      lire(api, "/api/v1/monitoring"), lire(api, "/api/v1/users"), lire(api, "/api/v1/me"), chargerMonde(), lire(api, "/api/v1/bases-motion")])
+      lire(api, "/api/v1/monitoring"), lire(api, "/api/v1/users"), lire(api, "/api/v1/me"), chargerMonde(), lire(api, "/api/v1/bases-motion"),
+      lire(api, "/api/v1/bases-absentes")])
       .then(function (r) {
         var live = {}, ext = {}, mon = {}, noms = {}, mvs = {};
         ((r[7] && r[7].items) || []).forEach(function (x) { mvs[x.mountpoint] = x; });
@@ -201,7 +217,10 @@
         (Array.isArray(r[4]) ? r[4] : []).forEach(function (u) { noms[u.id] = u.username; });
         var pays = {};
         r[6].features.forEach(function (f) { if (f.properties) { pays[f.properties.id] = f; } });
-        var items = ((r[0] && r[0].items) || []).filter(function (b) { return b.state !== "archived"; }).map(function (b) {
+        // Bases proxy absentes de la table des sources : hors de la liste, de la carte et des comptes.
+        var abs = {};
+        ((r[1] && r[1].absentes_mp) || []).forEach(function (mp) { abs[mp] = true; });
+        var items = ((r[0] && r[0].items) || []).filter(function (b) { return b.state !== "archived" && !abs[b.mountpoint]; }).map(function (b) {
           var l = live[b.mountpoint], e = ext[b.mountpoint] || {}, m = mon[b.mountpoint] || {};
           var et = b.state === "validation" ? "valid" : b.state === "quarantine" ? "quar" : !l || l.live === null || l.live === undefined ? "inconnu" : l.live ? "live" : "muet";
           var alt = typeof e.orthometric_height_m === "number" ? e.orthometric_height_m : typeof e.ellipsoidal_height_m === "number" ? e.ellipsoidal_height_m : null;
@@ -214,7 +233,8 @@
         });
         // Continent de chaque base : celui de son pays dans le fond de carte (zone « Monde › continent »).
         items.forEach(function (b) { var f = b.pays && pays[b.pays.id]; b.cont = f && f.properties && f.properties.cont ? f.properties.cont : null; });
-        return { items: items, total: items.length, pays: pays, me: r[5] || {}, casterUp: r[1] ? r[1].caster_up : null, mvLu: !!r[7], mvSeuils: r[7] ? r[7].thresholds : null };
+        return { items: items, total: items.length, pays: pays, me: r[5] || {}, casterUp: r[1] ? r[1].caster_up : null, mvLu: !!r[7], mvSeuils: r[7] ? r[7].thresholds : null,
+          absentes: r[8] && Array.isArray(r[8].items) ? r[8] : null };
       });
   }
 
@@ -741,7 +761,50 @@
       '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + f[0] +
       VB.card("pin", t.carte(esc(zn)), esc(t.positions(zb.filter(function (b) { return b.lat !== null && b.lon !== null; }).length)), carte(d, zb, lg, t, cad) + legende(zb, t, cad.hors, lg), "c7") +
       cote(d, zb, lg, t) + liste(d, l, lg, t, gestion) + altitude(d, zb, lg, t) + mouvement(d, zb, lg, t) + "</div>" +
-      '<!-- vigie:ajouts --><div class="g">' + f[1]() + (gestion ? groupe(l, lg, t) : "") + "</div>";
+      '<!-- vigie:ajouts --><div class="g">' + f[1]() + (gestion ? groupe(l, lg, t) : "") + "</div>" +
+      absentes(d, lg, t, gestion);
+  }
+
+  // ---- entrées absentes de la table des sources (propre au hub C) : liste, archiver, rétablir.
+  function absentes(d, lg, t, gestion) {
+    var a = d.absentes;
+    if (!a || (!a.items.length && !(a.reglage && a.reglage.relayees))) { return ""; }
+    var j = a.reglage && typeof a.reglage.absence_jours === "number" ? a.reglage.absence_jours : 7;
+    var l = a.items, debut = Math.min(st.absDebut || 0, Math.max(0, l.length - 1)), page = l.slice(debut, debut + 25);
+    var corps = '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + esc(t.absIntro(j)) + "</p>" +
+      (a.reglage && a.reglage.relayees ? VB.msg("warn", esc(t.absRelayees)) : "");
+    var action = function (b) {
+      if (!gestion) { return "—"; }
+      var arch = b.state === "archived";
+      return VB.on(function () { changerAbsente(b.mountpoint, arch); }) + VB.btn(arch ? t.retablir : t.archiver, "", false, ' aria-label="' + esc((arch ? t.retablir : t.archiver) + " " + b.mountpoint) + '"');
+    };
+    if (!l.length) {
+      corps += '<p style="margin:0;font-size:14px;color:var(--ink2)">' + esc(t.absVide) + "</p>";
+    } else {
+      corps += VB.tableau(t.absCols, page.map(function (b) {
+        return '<tr><td class="m">' + esc(b.mountpoint) + "</td><td>" + esc(b.identifier || "—") + '</td><td class="m">' + esc(b.country || "—") + "</td><td>" +
+          esc(VB.quand(b.listed_at, lg, true)) + "</td><td>" + esc(VB.quand(b.absent_since, lg, true)) + "</td><td>" +
+          VB.pill(b.state === "archived" ? "mut" : "warn", b.state === "archived" ? t.archivee : t.absente) + "</td><td>" + action(b) + "</td></tr>";
+      }), 820);
+      if (l.length > 25) {
+        var fin = Math.min(l.length, debut + 25);
+        var aller = function (n) { return function () { st.absDebut = Math.max(0, debut + n * 25); rendre(); }; };
+        corps += VB.pager(t.pages(debut + 1, fin, l.length),
+          VB.on(aller(-1)) + VB.btn(t.precedentes, "", false, debut <= 0 ? " disabled" : ""),
+          VB.on(aller(1)) + VB.btn(t.suivantes, "arrow", false, fin >= l.length ? " disabled" : ""));
+      }
+    }
+    return '<div class="g" id="absentes">' + VB.card("clock", t.absTitre, esc(t.absDroite(l.length)), corps, "c12") + "</div>";
+  }
+  // Archiver : DELETE /api/v1/bases/{mp} ; rétablir : POST /api/v1/bases/{mp}/state {"state": "active"}.
+  function changerAbsente(mp, archivee) {
+    var t = T[lg()], o = CTX.outils;
+    if (!o) { return; }
+    var chemin = "/api/v1/bases/" + encodeURIComponent(mp);
+    (archivee ? o.api(chemin + "/state", { methode: "POST", corps: { state: "active" } }) : o.api(chemin, { methode: "DELETE" })).then(function () {
+      VB.annonce("ok", archivee ? t.absRetablie(mp) : t.absArchivee(mp));
+      if (o.rafraichir) { o.rafraichir(); } else { rendre(); }
+    }, function (e) { VB.annonce("err", t.absEchec(VB.refus(e, lg()))); });
   }
 
   // ---- actions

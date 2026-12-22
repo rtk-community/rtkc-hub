@@ -979,7 +979,7 @@ var Vigie = (function () {
         country: lieu(r[c.pays]), region: lieu(r[c.region]), demo: demo });
     });
     return { bases: { items: bases, total: bases.length },
-      live: { items: live, bases_total: doc.bases_total, bases_live: doc.bases_live, bases_silent: doc.bases_silent, caster_up: doc.caster_up, demo: doc.demo },
+      live: { items: live, bases_total: doc.bases_total, bases_live: doc.bases_live, bases_silent: doc.bases_silent, caster_up: doc.caster_up, demo: doc.demo, absentes: doc.absentes },
       extras: { items: extras } };
   }
   function zoomBoutons(lg) {
