@@ -104,6 +104,12 @@ seront prouvés.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
+- Sauvegarde chiffrée du hub : l'archive contient aussi `data/caster-conf/` (ports du caster
+  choisis dans Vigie) ; avant, un hub restauré repartait sur le port 2101 et une Station réglée
+  sur 443 ne trouvait plus le caster. Un essai sauvegarde, efface et restaure le hub, puis vérifie
+  qu'une Station simulée revient avec ses seuls anciens identifiants (jeton, autorité épinglée,
+  clé de publication, port du caster) et qu'aucun secret n'est écrit en clair. La documentation
+  dit ce que contient l'archive et qu'elle se garde comme un secret.
 
 ### Limites connues
 

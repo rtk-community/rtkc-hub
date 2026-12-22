@@ -4,8 +4,11 @@
 # conteneur « backup »).
 #
 # Contenu : dernière copie de la base (backups/hub-*.sql.gz), .env, data/tls, clé de signature
-# des versions (data/updates/signing.key*), data/wireguard, data/decipede (hors firmwares),
-# docker-compose.override.yml s'il existe. Archive tar.gz chiffrée par age vers les clés
+# des versions (data/updates/signing.key*), data/wireguard, data/caster-conf (ports du caster
+# choisis dans Vigie), data/decipede (hors firmwares), docker-compose.override.yml s'il existe.
+# Avec cette archive, un hub remis à neuf reprend ses Stations appairées sans rien changer chez
+# elles (tools/essai_sauvegarde_restauration.py). Elle contient des secrets (.env, clés) : seul le
+# chiffrement age la protège, la clé privée du propriétaire se garde comme un secret. Archive tar.gz chiffrée par age vers les clés
 # publiques du propriétaire (data/backup/recipients.txt) : le hub ne détient jamais la clé qui
 # déchiffre, une archive volée ne révèle ni mot de passe ni clé.
 #
@@ -74,7 +77,10 @@ LIST="$(mktemp)"; trap 'rm -f "$LIST"' EXIT
 {
   echo "$DUMP"
   for f in .env docker-compose.override.yml; do [ -f "$f" ] && echo "$f"; done
-  for d in data/tls data/wireguard; do [ -d "$d" ] && find "$d" -type f -size -4M; done
+  # data/caster-conf : ports d'écoute du caster choisis dans Vigie (bloc balisé de caster.yaml).
+  # Sans lui, une installation neuve repart sur 2101 et une Station réglée pour pousser sur 443 ne
+  # trouve plus le caster (essai de sauvegarde et restauration).
+  for d in data/tls data/wireguard data/caster-conf; do [ -d "$d" ] && find "$d" -type f -size -4M; done
   # Clé privée WireGuard du serveur (hors de data/, posée par install.sh) : sans elle, une
   # restauration sur un autre serveur décroche toutes les stations du tunnel (audit du 8/11).
   [ -f /etc/wireguard/hub-server.key ] && echo /etc/wireguard/hub-server.key
