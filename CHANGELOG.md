@@ -92,6 +92,9 @@ seront prouvés.
   **À savoir** : sans trace gardée, le détail d'une session, la carte de densité et l'âge des
   corrections n'ont plus de points ; pour retrouver l'ancien comportement, allumer le réglage à
   24 heures (et le dire dans la politique de confidentialité).
+- Hub, effacement des traces des rovers : la purge automatique et l'effacement des données d'un
+  rover, lancés en même temps, pouvaient se bloquer l'un l'autre ; la base annulait alors l'un des
+  deux. Le second attend maintenant la fin du premier (migration 0187).
 - Hub C23, carte de couverture VBS de Vigie : la date et l'âge du calcul sont affichés ; au-delà de
   `VBS_COVERAGE_STALE_H` heures (12 par défaut), un bandeau dit « calcul périmé ». Quand `vbsd` est
   absent ou le VBS éteint, la carte le dit et montre ses tuiles comme un ancien calcul, pas comme le
