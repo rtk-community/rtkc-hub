@@ -38,11 +38,28 @@
    "raison": "fiches d'adoption de la référence d'une base (migration 0182, table du hub C seulement) : auteur, ancienne et nouvelle valeur, repère, point, époque, n, minimum appliqué, génération, état de la diffusion vérifiée sur le flux des relais ; le hub Rust ne l'écrit ni ne la lit",
    "commit": "b0c5650"
   },
-  "_sqlx_migrations": {
-   "ou": "version = 182 AND description = 'adoptions reference'",
-   "raison": "migration 0182 (table base_reference_adoptions des fiches d'adoption PPP, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
-   "commit": "b0c5650"
-  }
+  "traffic_minutes": {
+   "ou": "true",
+   "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
+   "commit": "f90d0c1"
+  },
+  "traffic_heures": {
+   "ou": "true",
+   "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
+   "commit": "f90d0c1"
+  },
+  "_sqlx_migrations": [
+   {
+    "ou": "version = 182 AND description = 'adoptions reference'",
+    "raison": "migration 0182 (table base_reference_adoptions des fiches d'adoption PPP, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "b0c5650"
+   },
+   {
+    "ou": "version = 186 AND description = 'trafic cumuls'",
+    "raison": "migration 0186 (cumuls du trafic, tables traffic_minutes et traffic_heures, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "f90d0c1"
+   }
+  ]
  },
  "champs": [
   {
