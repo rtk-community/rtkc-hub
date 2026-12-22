@@ -53,6 +53,16 @@
    "raison": "Ginan observé (migration 0184, table du hub C seulement, docs/hub-c/ssr-observe.md) : dernier contrôle du flux de Ginan lu par mh-poller sur le caster du hub, écrit seulement quand l'administrateur allume le réglage « ginan:observation » (éteint par défaut, donc vide dans le banc) ; le hub Rust ne l'écrit ni ne la lit",
    "commit": "db6be6c"
   },
+  "traffic_minutes": {
+   "ou": "true",
+   "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
+   "commit": "f90d0c1"
+  },
+  "traffic_heures": {
+   "ou": "true",
+   "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
+   "commit": "f90d0c1"
+  },
   "_sqlx_migrations": [
    {
     "ou": "version = 182 AND description = 'adoptions reference'",
@@ -73,6 +83,11 @@
     "ou": "version = 185 AND description = 'bases absentes'",
     "raison": "migration 0185 (table base_sourcetable_presence des bases absentes de la table des sources, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "59d44e1"
+    },
+    {
+    "ou": "version = 186 AND description = 'trafic cumuls'",
+    "raison": "migration 0186 (cumuls du trafic, tables traffic_minutes et traffic_heures, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "f90d0c1"
    }
   ],
   "base_sourcetable_presence": {

@@ -130,6 +130,12 @@ seront prouvés.
 - Hub C23, carte de couverture VBS : sur le fond OpenFreeMap, tuiles en voile léger (rues, villes et
   côtes lisibles dessous), bord fin de la couleur de la tuile, « hors couverture » en gris moyen ;
   ancien calcul plus pâle encore ; légende aux mêmes couleurs et opacités que la carte.
+- Hub C23, vitesse des pages de Vigie (correctif, sans réglage) : les réponses JSON de l'API sont
+  compressées (gzip) quand le navigateur l'accepte ; les statistiques du réseau lisent des cumuls du
+  trafic par minute et par heure tenus par la base (migration 0186) au lieu de chaque ligne ; le
+  compte de l'utilisateur est lu en même temps que les données de la page ; un petit réseau
+  n'attend plus la liste entière des bases pour savoir qu'il est petit. Mêmes données affichées.
+  Mesure avant et après : `docs/hub-c/vigie-vitesse-criteres.md`.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
