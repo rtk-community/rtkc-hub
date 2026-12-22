@@ -13,7 +13,10 @@
 # « make -C c/rtkc-hub essai-image » relit les COPY ci-dessous et démarre le hub avec eux.
 #
 #   docker build -f deploy/docker/hub.Dockerfile -t rtkc-hub/hub:local .
-FROM debian:trixie-slim AS construction
+# Image de base épinglée par empreinte (index multi-architecture), relevée le 22/12/2026 ;
+# version lisible : debian:trixie-slim (Debian 13 « trixie »).
+# Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS construction
 RUN apt-get update && apt-get install -y --no-install-recommends gcc-14 libc6-dev make \
       libevent-dev libssl-dev libpq-dev libjansson-dev libargon2-dev zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -36,7 +39,8 @@ RUN rm -rf c/rtkc-hub/build \
  && cp mh-hubctl /out/hubctl && cp mh-host /out/hub-host \
  && cp mh-mcp /out/rtkc-mcp && { [ -e /out/rtkc-mcp ] || ln -s rtkc-mcp /out/rtkc-mcp; }
 
-FROM debian:trixie-slim
+# debian:trixie-slim (Debian 13), même empreinte que la construction.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 # liblapack3/libblas3 : pour lancer « vbsd --decide » (binaire déposé par le conteneur vbsd).
 # /var/lib/hub/fond-carte : cache du fond de carte OpenFreeMap de Vigie (MH_FOND_CARTE_DIR ; réglage éteint par défaut).
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata liblapack3 libblas3 \

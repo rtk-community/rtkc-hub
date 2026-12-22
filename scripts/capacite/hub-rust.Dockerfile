@@ -7,7 +7,10 @@
 # Image d'essai seulement : elle n'est pas un mode de livraison.
 #
 #   docker build -f scripts/capacite/hub-rust.Dockerfile -t rtkc-hub/hub-rust:local .
-FROM rust:1-slim-trixie AS build
+# Image de base épinglée par empreinte (index multi-architecture), relevée le 22/12/2026 ;
+# version lisible : rust:1-slim-trixie (Rust 1.x sur Debian 13).
+# Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
+FROM rust:1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
@@ -25,7 +28,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && mkdir -p /out \
  && cp target/release/backoffice target/release/gnss-qc target/release/gnss-transform target/release/gnss-ppp target/release/gnss-ssr target/release/gnss-sim target/release/hubctl target/release/hub-host target/release/rtkc-mcp /out/
 
-FROM debian:trixie-slim
+# debian:trixie-slim (Debian 13), relevée le 22/12/2026.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 # liblapack3/libblas3 : pour lancer « vbsd --decide » (binaire déposé par le conteneur vbsd).
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata liblapack3 libblas3 \
     && rm -rf /var/lib/apt/lists/* \

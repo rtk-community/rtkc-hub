@@ -178,6 +178,10 @@ seront prouvés.
   adresses IP, courriels, propriétaires, identifiants matériels et coordonnées précises sont retirés
   du résumé et de la question, et les positions arrondies à 0,1°. L'assistant reste éteint tant
   qu'aucune clé n'est réglée. Détails : `docs/hub-c/assistant-ia.md`.
+- Images Docker : les images de base des Dockerfile (Debian, nginx, Ubuntu, Rust) sont épinglées
+  par empreinte, la version restant écrite à côté ; un contrôle de la CI refuse une image de base
+  non épinglée. La publication d'une version produit un fichier d'empreintes SHA-256 de chaque
+  artefact publié (`SHA256SUMS`, vérifiable par `sha256sum -c`). Détails : `docs/images-epinglees.md`.
 
 ### Limites connues
 
