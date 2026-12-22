@@ -71,10 +71,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Outils et PostgreSQL 19
         run: .github/scripts/c23-preuves-outils.sh
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Hub Rust (référence)
-        run: cargo build --locked -p rtkc-hub --bin backoffice --bin hubctl
+      # Plus de hub Rust à construire (sortie du Rust, étape 2, docs/hub-c/sortie-du-rust.md) : les
+      # comparaisons au Rust de cette tâche lisent les références figées, et la garde
+      # « make sans-rust-check » (dans make check) échoue si une étape rappelle un programme Rust.
       # Avant les essais : l'outil de comparaison Vigie et la coquille Vigie (make check) pilotent aussi Chrome.
       - name: Pilote du navigateur (playwright-core, version figée)
         run: |
@@ -84,15 +83,13 @@ jobs:
       - name: Normes (gcc-14 et clang-18, -std=c23 -Werror)
         run: make -C c/rtkc-hub -j"$(nproc)" normes
       - name: Essais du hub C (ASan, UBSan)
-        # EXIGER_RUST=1 : tant que crates/hub existe, les comparaisons au Rust de make check ne sont
-        # jamais sautées (sortie du Rust, docs/hub-c/sortie-du-rust.md).
-        run: make -C c/rtkc-hub -j"$(nproc)" check EXIGER_RUST=1
+        run: make -C c/rtkc-hub -j"$(nproc)" check
       # Politique de sécurité de contenu (audit F-09) : en-têtes, parité des pages avec le hub Rust,
       # puis chaque page chargée dans Chrome en mode bloquant et les tentatives d'injection refusées.
       # playwright-core (version figée) pilote le Chrome déjà présent sur la machine : rien d'autre
       # n'est téléchargé.
       - name: Politique de sécurité de contenu du hub C (en-têtes, navigateur, injections)
-        run: make -C c/rtkc-hub verif-csp RUST="$PWD/target/debug/backoffice"
+        run: make -C c/rtkc-hub verif-csp
       - name: Relevés en cas d'échec
         if: failure()
         uses: actions/upload-artifact@v7

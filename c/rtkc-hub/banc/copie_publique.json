@@ -1,0 +1,98 @@
+{
+ "_lisez_moi": "Référence figée du hub Rust (tests/reference-rust/banc, relevée le 18/12/2026) publiée sous le nouveau nom du hub : la publication a réécrit les textes en clair des relevés, mais pas ce qui en dérive sans les contenir en clair. Chaque rubrique rend comparable un de ces relevés, au rejeu contre la référence figée seulement (banc.py rejouer), et le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Ce fichier n'entre pas dans la somme de la référence figée (comme ecarts_c.json). Une rubrique se retire quand la référence est refigée avec le Rust sous le nouveau nom. Code : banc/copie_publique.py ; essais : banc/essai_copie_publique.py. L'ancien nom n'est écrit qu'en base64, comme dans la référence elle-même.",
+ "courriels": {
+  "ancien_b64": "TWlsbGlww6hkZSBIdWI=",
+  "nouveau": "Hub de RTK Community",
+  "raison": "les en-têtes From et Subject des courriels de la référence sont codés en base64 (RFC 2047) avec l'ancien nom, et les longueurs des lignes du corps codé (quoted-printable) ont été calculées sur le texte à l'ancien nom, alors que le corps décodé a été réécrit. La référence est recodée avec le nouveau nom par le même codage que src/mail.c (lettre), après avoir vérifié qu'il redonne la référence telle quelle sous l'ancien nom ; tout le reste du courriel (destinataire, autres en-têtes, corps décodé) est comparé octet pour octet. Un courriel qui ne passe pas cette vérification reste tel quel, et l'écart reste."
+ },
+ "source_auth": {
+  "prefixe_reference_b64": "bWlsbGlwZWRlLWh1YiBzb3VyY2UuYXV0aA==",
+  "prefixe_c": "rtkc-hub source.auth",
+  "raison": "le sel des empreintes de source.auth est tiré de SHA-256(préfixe, clé, utilisateur) ; la publication a changé le préfixe dans src/castercfg.c (nom technique du hub). Chaque sel est vérifié avec le préfixe de son côté, puis remplacé par « <sel dérivé> » ; l'empreinte qui suit est déjà masquée par le banc. Un sel qui ne vient pas de son préfixe reste un écart."
+ },
+ "manuel": {
+  "scenarios": {
+   "aide": [
+    "aide en français",
+    "help in English",
+    "chaîne de requête ignorée",
+    "cookie de session invalide : page publique",
+    "jeton Bearer invalide : page publique",
+    "Origin étrangère, If-None-Match, Accept-Encoding"
+   ]
+  },
+  "raison": "le texte du manuel (docs/manuel) a été revu à la publication : le sommaire et le texte de la page (contenu de <nav> et de <main>) ne sont pas comparés ; l'en-tête HTTP, le <head>, la bannière, les scripts et le reste de la page le sont octet pour octet. Les autres requêtes du scénario (405, 404, HEAD) restent comparées entières."
+ },
+ "longueurs_texte": {
+  "scenarios": [
+   "ia_demander"
+  ],
+  "champs": [
+   {
+    "table": "ai_requests",
+    "champ": "context_chars"
+   },
+   {
+    "table": null,
+    "champ": "context_chars"
+   }
+  ],
+  "raison": "context_chars est la longueur du contexte envoyé au fournisseur d'IA au moment du relevé ; la publication a réécrit le texte de ce contexte dans la référence (noms, mots), pas ce nombre. Ce contexte lui-même est comparé octet pour octet dans les appels au fournisseur d'IA du même scénario."
+ },
+ "ordre_egalites": {
+  "scenarios": [
+   "ia_demander"
+  ],
+  "cle": "error_reports_24h",
+  "compte": "count_24h",
+  "raison": "les rapports d'erreur du contexte envoyé au fournisseur d'IA sont rangés par nombre décroissant seulement (même requête SQL dans les deux hubs, ORDER BY 5 DESC) : à nombre égal, leur ordre dépend du regroupement de leurs textes par la base, et la publication a changé ces textes (nom technique du hub, nom du fournisseur). À nombre égal, ils sont remis des deux côtés dans l'ordre de leur texte ; leur contenu et leur nombre restent comparés."
+ },
+ "rinex": {
+  "renommages": [
+   {
+    "ancien_b64": "TWlsbGlww6hkZSBIdWI=",
+    "nouveau": "Hub de RTK Community"
+   },
+   {
+    "ancien_b64": "bWlsbGlwZWRlLWh1Yg==",
+    "nouveau": "rtkc-hub"
+   }
+  ],
+  "marques": [
+   "RINEX VERSION / TYPE",
+   "CRINEX VERS"
+  ],
+  "etiquettes": {
+   "PGM / RUN BY / DATE": [
+    20,
+    20,
+    20
+   ],
+   "OBSERVER / AGENCY": [
+    20,
+    40
+   ],
+   "CRINEX PROG / DATE": [
+    20,
+    20,
+    20
+   ]
+  },
+  "raison": "dans les fichiers RINEX de la référence, la publication a remplacé le nom du programme et du hub sans garder les colonnes fixes des en-têtes (étiquette en colonne 61). Chaque ligne déclarée est remise en colonnes : les noms d'avant la publication y sont d'abord remis, la ligne doit alors avoir exactement ses 60 colonnes de données, puis chaque champ prend le nouveau nom à sa largeur. Une ligne qui ne passe pas cette vérification reste telle quelle (l'écart reste). Le reste du fichier est comparé octet pour octet."
+ },
+ "octets_fichiers": {
+  "methode": "GET",
+  "chemin": "^/api/v1/vbs$",
+  "renommages": [
+   {
+    "ancien_b64": "bWlsbGlwZWRlLWh1Yg==",
+    "nouveau": "rtkc-hub"
+   }
+  ],
+  "fichiers": {
+   "base_cache": "vbs/base_cache.json",
+   "coordinates": "vbs/coordinates.json"
+  },
+  "raison": "GET /api/v1/vbs rend la taille des fichiers écrits pour vbsd ; ces fichiers portent le nom du programme qui les a écrits (« generator », « generated_by »). La publication a réécrit ce nom dans leur contenu relevé, pas dans leur taille. La taille de la référence est ramenée de la différence de longueur des deux noms, fois le nombre de fois où le nom est dans le contenu relevé du même fichier ; ce contenu est lui-même comparé octet pour octet (fichiers des hubs)."
+ }
+}

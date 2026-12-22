@@ -9,7 +9,10 @@ qui donne la commande exacte, le commit du Rust, la date et la somme SHA-256 de 
       écrit (ou réécrit) le LISEZ-MOI du jeu, sommes comprises
   reference_rust.py verifier [DOSSIER…]
       chaque fichier d'un jeu a la somme écrite dans son LISEZ-MOI, et aucun fichier n'est en plus
-      ou en moins (défaut : tous les jeux de tests/reference-rust)
+      ou en moins (défaut : tous les jeux de tests/reference-rust) ; ce que tests/reference-rust/LISEZ-MOI
+      déclare absent de cette copie est listé, et ne doit pas être là
+  reference_rust.py exiger CIBLE CHEMIN
+      échec clair (« jeu figé absent de cette copie ») si CHEMIN, un jeu ou un fichier figé, manque
 
 Les pilotes chargent un jeu par `charger(dossier)`, qui refait cette vérification : une référence
 abîmée ou changée sans son LISEZ-MOI arrête la preuve au lieu de la fausser.
@@ -24,6 +27,43 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 RACINE_REF = ICI.parent / 'tests' / 'reference-rust'
 DEBUT_SOMMES = '## Sommes SHA-256'
+
+
+LISEZ_MOI_COPIE = RACINE_REF / 'LISEZ-MOI'
+DEBUT_ABSENTS = '## Absents de cette copie'
+
+
+def absents_declares(lm=None):
+    """{chemin relatif à tests/reference-rust : raison} des jeux ou fichiers figés que cette copie
+    n'a pas (section « Absents de cette copie » de tests/reference-rust/LISEZ-MOI, lignes
+    « - `chemin` : raison »)."""
+    lm = Path(lm or LISEZ_MOI_COPIE)
+    if not lm.exists():
+        return {}
+    t = lm.read_text(encoding='utf-8')
+    if DEBUT_ABSENTS not in t:
+        return {}
+    out = {}
+    for l in t.split(DEBUT_ABSENTS, 1)[1].split('\n## ', 1)[0].splitlines():
+        m = l.strip()
+        if m.startswith('- `') and '`' in m[3:]:
+            chemin, _, reste = m[3:].partition('`')
+            out[chemin] = reste.lstrip(' :').strip()
+    return out
+
+
+def exiger(cible, chemin):
+    """Arrête la preuve `cible`, clairement, si le jeu ou le fichier figé `chemin` manque."""
+    p = Path(chemin)
+    if p.exists():
+        return
+    try:
+        rel = str(p.resolve().relative_to(RACINE_REF.resolve()))
+    except ValueError:
+        rel = str(p)
+    raison = absents_declares().get(rel)
+    raise SystemExit(f'{cible} : jeu figé absent de cette copie ({rel}'
+                     f'{" : " + raison if raison else ", absence non déclarée"} ; voir tests/reference-rust/LISEZ-MOI)')
 
 
 def somme(f):
@@ -112,17 +152,31 @@ def main():
     p.add_argument('--note', default='')
     p = sp.add_parser('verifier')
     p.add_argument('dossiers', nargs='*')
+    p = sp.add_parser('exiger')
+    p.add_argument('cible')
+    p.add_argument('chemin')
     a = ap.parse_args()
     if a.cmd == 'lisez-moi':
         lisez_moi(a.dossier, a.commande, a.commit, a.date, a.note)
+        return 0
+    if a.cmd == 'exiger':
+        exiger(a.cible, a.chemin)
         return 0
     ds = [Path(x) for x in a.dossiers] or sorted(x for x in RACINE_REF.iterdir() if x.is_dir())
     defauts, n = [], 0
     for d in ds:
         defauts += verifier_jeu(d)
         n += len(fichiers(d))
+    absents = absents_declares()
+    if not a.dossiers:
+        for chemin in absents:
+            if (RACINE_REF / chemin).exists():
+                defauts.append(f'{chemin} : déclaré absent de cette copie (LISEZ-MOI) mais présent')
     for x in defauts:
         print(f'ÉCHEC {x}')
+    if absents and not a.dossiers:
+        print(f'reference-rust-check : absents de cette copie (tests/reference-rust/LISEZ-MOI) : '
+              f'{", ".join(absents)}')
     print(f'reference-rust-check : {len(ds)} jeux, {n} fichiers, {len(defauts)} défaut(s)')
     return 1 if defauts else 0
 

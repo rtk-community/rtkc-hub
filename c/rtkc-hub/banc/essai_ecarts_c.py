@@ -16,7 +16,13 @@ Sans hub ni base de données. Vérifie que la mise de côté est étroite :
   - le score d'une base muette (« scores ») : les clés ajoutées par le C sont retirées et le score
     mis de côté reprend sa place, dans le corps et dans le texte comparé octet pour octet, sur les
     routes déclarées seulement ; un objet sans la marque, une autre route ou une autre méthode ne
-    changent pas ; un texte qui ne se corrige pas est retiré (l'écart le dira).
+    changent pas ; un texte qui ne se corrige pas est retiré (l'écart le dira) ; les mêmes ajouts
+    sont retirés du contexte envoyé au fournisseur d'IA (« contexte_ia »), le reste y reste comparé ;
+  - après le gel de la référence : l'empreinte d'une migration changée n'est reprise que si elle
+    vaut exactement celle déclarée (« empreintes_migrations »), les colonnes retirées par le C sont
+    remises à null (« colonnes_retirees ») et une valeur non nulle de la référence reste un écart ;
+  - un élément propre au C dans une liste (« elements ») et une valeur voulue autre (« valeurs »)
+    ne sont mis de côté que sur la route, la requête et les valeurs déclarées.
 
     python3 -I banc/essai_ecarts_c.py        (aussi : make banc-controle)
 """
@@ -96,6 +102,10 @@ class EcartsC(unittest.TestCase):
             self.assertTrue(e.get('sql') and e.get('raison') and e.get('decision') and e.get('commit'), e)
         for e in ec.get('scores', []):
             self.assertTrue(e.get('raison') and e.get('commit') and e.get('chemins') and e.get('ajoutees'), e)
+        for k in ('empreintes_migrations', 'colonnes_retirees', 'contexte_ia', 'elements', 'valeurs'):
+            self.assertTrue(ec.get(k), k)
+            for e in ec[k]:
+                self.assertTrue(e.get('raison') and e.get('commit'), e)
 
     def test_sql_avant_c_pour_le_c_seulement(self):
         # Réglage propre au C posé dans la base du C seulement ; jamais pour le Rust (témoin, gel).
@@ -403,6 +413,134 @@ class Scores(unittest.TestCase):
         banc.ecart_c_scores(r, self.MON, self.rg)
         self.assertNotEqual(r['corps'], rust)
         self.assertNotEqual(r['texte'], serde(rust))
+
+
+def ligne_mig(version, description, checksum):
+    return json.dumps({'checksum': checksum, 'description': description, 'execution_time': '<duree>',
+                       'installed_on': '<horodatage>', 'success': True, 'version': version},
+                      sort_keys=True, ensure_ascii=False)
+
+
+class ApresLeGel(unittest.TestCase):
+    """Migration changée et colonnes retirées après le gel de la référence (bases_rejouees)."""
+
+    def setUp(self):
+        self.rg = banc.regles()
+        e = self.rg['ecarts_c_empreintes'][0]
+        self.v, self.rust, self.c = e['version'], '\\x' + e['rust'], '\\x' + e['c']
+        self.aj_ref, self.aj = banc.bases_rejouees(self.rg, {'nom': 'courriel'})
+
+    def test_empreinte_declaree_remplacee(self):
+        ref = {'_sqlx_migrations': [ligne_mig(self.v, 'bases regles', self.rust)]}
+        v = {'_sqlx_migrations': [ligne_mig(self.v, 'bases regles', self.c)]}
+        self.assertEqual(banc.comparer_bases(self.aj_ref(ref), self.aj(ref, v)), [])
+
+    def test_autre_empreinte_reste_un_ecart(self):
+        ref = {'_sqlx_migrations': [ligne_mig(self.v, 'bases regles', self.rust)]}
+        for autre in ('\\x' + '0' * 96, self.c[:-1] + '0'):
+            v = {'_sqlx_migrations': [ligne_mig(self.v, 'bases regles', autre)]}
+            self.assertTrue(banc.comparer_bases(self.aj_ref(ref), self.aj(ref, v)), autre)
+        # même empreinte, autre version : pas remplacée
+        v = {'_sqlx_migrations': [ligne_mig(self.v + 1, 'bases regles', self.c)]}
+        self.assertTrue(banc.comparer_bases(self.aj_ref(ref), self.aj(ref, v)))
+
+    def test_lignes_de_la_reference_remises_dans_l_ordre(self):
+        # La publication a réécrit des textes de la référence sans la retrier.
+        a, b = ligne_mig(1, 'b', '\\x01'), ligne_mig(2, 'a', '\\x02')
+        ref = {'_sqlx_migrations': [b, a] if b > a else [a, b]}
+        ref['_sqlx_migrations'].reverse()
+        self.assertEqual(self.aj_ref(ref)['_sqlx_migrations'], sorted(ref['_sqlx_migrations']))
+
+    def test_colonnes_retirees_remises_a_null(self):
+        ligne = {'id': 1, 'device_key': 'k'}
+        ref = {'rover_devices': [json.dumps(dict(ligne, kind_declared=None, kind_declared_at=None), sort_keys=True)]}
+        v = {'rover_devices': [json.dumps(ligne, sort_keys=True)]}
+        self.assertEqual(banc.comparer_bases(self.aj_ref(ref), self.aj(ref, v)), [])
+        # une valeur non nulle dans la référence reste un écart
+        ref2 = {'rover_devices': [json.dumps(dict(ligne, kind_declared='rtk', kind_declared_at=None), sort_keys=True)]}
+        self.assertTrue(banc.comparer_bases(self.aj_ref(ref2), self.aj(ref2, v)))
+        # une autre table n'est pas touchée
+        v2 = {'rovers': [json.dumps(ligne, sort_keys=True)]}
+        ref3 = {'rovers': [json.dumps(dict(ligne, kind_declared=None), sort_keys=True)]}
+        self.assertTrue(banc.comparer_bases(self.aj_ref(ref3), self.aj(ref3, v2)))
+
+    def test_migrations_posterieures_declarees(self):
+        conds = [x['ou'] for x in json.loads(banc.ECARTS_C.read_text())['tables']['_sqlx_migrations']]
+        for v in (161, 165, 181, 182, 183, 184, 185):
+            self.assertTrue(any(c.startswith(f'version = {v} AND') for c in conds), v)
+        self.assertFalse(any(c.startswith('version = 164 AND') for c in conds))
+
+
+class ContexteIA(unittest.TestCase):
+    """Contexte envoyé au fournisseur d'IA : ajouts du score des bases muettes retirés (contexte_ia)."""
+
+    def setUp(self):
+        self.rg = banc.regles()
+        self.e = self.rg['ecarts_c_contexte_ia'][0]
+
+    def appel(self, base):
+        ctx = {'alerts_open': [], 'bases': [base], 'z': 1}
+        return [{'corps': {'messages': [{'role': 'user', 'content': 'Résumé de situation du hub (JSON) :\n\n'
+                                         + serde(ctx) + "\n\nQuestion de l'opérateur : x"}]}}]
+
+    def test_ajouts_retires_texte_compris(self):
+        rust = self.appel({'health_score': None, 'mountpoint': 'A', 'state': 'active'})
+        c = self.appel({'health_score': None, 'mountpoint': 'A', 'score_etat': 'sans_score', 'state': 'active'})
+        self.assertTrue(banc.contexte_ia_c(c, self.rg))
+        self.assertEqual(c, rust)
+
+    def test_sans_ajout_rien(self):
+        rust = self.appel({'health_score': None, 'mountpoint': 'A', 'state': 'active'})
+        c = json.loads(json.dumps(rust))
+        self.assertEqual(banc.contexte_ia_c(c, self.rg), [])
+        self.assertEqual(c, rust)
+
+    def test_autre_contenu_reste_compare(self):
+        rust = self.appel({'health_score': None, 'mountpoint': 'A', 'state': 'active'})
+        c = self.appel({'health_score': None, 'mountpoint': 'B', 'score_etat': 'sans_score', 'state': 'active'})
+        banc.contexte_ia_c(c, self.rg)
+        self.assertNotEqual(c, rust)
+
+
+class ElementsEtValeurs(unittest.TestCase):
+    STATUS = {'methode': 'GET', 'chemin': '/api/v1/station/status'}
+
+    def setUp(self):
+        self.rg = banc.regles()
+
+    def test_element_retire_corps_et_texte(self):
+        c = {'features': ['agents', 'fleet_context', 'osnma'], 'x': 1}
+        r = {'statut': 200, 'corps': json.loads(json.dumps(c)), 'texte': serde(c)}
+        self.assertEqual(len(banc.ecart_c_elements(r, self.STATUS, self.rg)), 1)
+        rust = {'features': ['agents', 'fleet_context'], 'x': 1}
+        self.assertEqual((r['corps'], r['texte']), (rust, serde(rust)))
+        r = {'statut': 200, 'corps': json.loads(json.dumps(c))}
+        self.assertTrue(banc.ecart_c_elements(r, {'methode': 'GET', 'chemin': '/api/v1/streams/A/health'}, self.rg))
+
+    def test_element_ailleurs_garde(self):
+        for req in ({'methode': 'POST', 'chemin': '/api/v1/station/status'},
+                    {'methode': 'GET', 'chemin': '/api/v1/stations'}):
+            r = {'statut': 200, 'corps': {'features': ['agents', 'osnma']}}
+            self.assertEqual(banc.ecart_c_elements(r, req, self.rg), [], req)
+            self.assertIn('osnma', r['corps']['features'])
+        r = {'statut': 200, 'corps': {'features': ['agents', 'autre']}}
+        self.assertEqual(banc.ecart_c_elements(r, self.STATUS, self.rg), [])
+
+    def test_valeur_declaree_des_deux_cotes(self):
+        scen = {'nom': 'vbs_decide'}
+        req = {'nom': 'état : vbsd est un dossier (présent)'}
+        a = {'statut': 200, 'corps': {'decide_available': True, 'k': 1}}
+        b = {'statut': 200, 'corps': {'decide_available': False, 'k': 1},
+             'texte': serde({'decide_available': False, 'k': 1})}
+        b2, dits = banc.ecart_c_valeurs(a, b, req, scen, self.rg)
+        self.assertTrue(dits)
+        self.assertEqual(b2['corps'], a['corps'])
+        self.assertEqual(b2['texte'], serde(a['corps']))
+        # Rust autre que déclaré, autre requête, autre scénario : rien
+        for a2, req2, sc2 in (({'statut': 200, 'corps': {'decide_available': False, 'k': 1}}, req, scen),
+                              (a, {'nom': 'état : vbsd absent'}, scen), (a, req, {'nom': 'vbs_routes'})):
+            b3, dits = banc.ecart_c_valeurs(a2, b, req2, sc2, self.rg)
+            self.assertEqual((b3, dits), (b, []))
 
 
 if __name__ == '__main__':

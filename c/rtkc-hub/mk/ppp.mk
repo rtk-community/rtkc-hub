@@ -31,6 +31,7 @@ valgrind: valgrind-ppp
 # Sortie du Rust (étape 7) : côté Rust figé (tools/rust_fige.py : réponses, tables de sa base).
 valgrind-ppp: $(B)/test-ppp-vg $(B)/mh-service-vg $(B)/mh-hubctl-san
 	$(VG) $(B)/test-ppp-vg
+	@$(if $(RUST_FIGE_ENREGISTRER),,$(PYTHON) -I tools/reference_rust.py exiger $@ $(REF_RUST)/oracle-effets/$@.json.gz)
 	tools/base_jetable.sh $(PYTHON) -I tools/compare_ppp.py --oracle $(ORACLE_GNSS) --c $(B)/mh-service-vg \
 	  --cas 300 --scenarios 30 --valgrind --gel $@ --hubctl $(B)/mh-hubctl-san
 compare-ppp: $(B)/mh-service-san

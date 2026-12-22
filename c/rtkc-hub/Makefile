@@ -1222,7 +1222,9 @@ banc-controle:
 	$(PYTHON) -I banc/essai_d4.py
 	$(PYTHON) -I banc/essai_conservation_banc.py
 	$(PYTHON) -I banc/essai_port_ferme.py
+	$(PYTHON) -I banc/essai_attendre_pause.py
 	$(PYTHON) -I banc/essai_ecarts_c.py
+	$(PYTHON) -I banc/essai_copie_publique.py
 
 # Faux contrôleur local (une connexion par fil, arrêt qui termine ses fils : appels perdus de
 # l'étape 5) et horloge du passage (libfaketime). Demande libfaketime, comme le banc figé.
@@ -1480,6 +1482,7 @@ essai-fichiers-partages: $(B)/mh-backoffice
 VI_DEPS = $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/mh-outil $(B)/mh-gnss
 .PHONY: verif-integration-rust verif-integration-figer
 verif-integration: $(VI_DEPS)
+	@$(PYTHON) -I tools/reference_rust.py exiger $@ $(REF_RUST)/verif-integration
 	$(PYTHON) -I tools/verif_integration.py rejouer --reference $(REF_RUST)/verif-integration --c $(B)/mh-backoffice-san $(if $(TABLEAU),--tableau $(TABLEAU)) $(ESSAIS)
 verif-integration-rust:
 	@$(call exiger_rust,verif-integration-rust)
