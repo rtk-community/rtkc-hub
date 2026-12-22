@@ -15,6 +15,7 @@
  * fil de travail tant qu'il est dans la file, puis de nouveau au fil réseau. Une connexion fermée
  * pendant qu'un travail est en cours est marquée « morte » et libérée au retour du travail.
  */
+#include "api_gzip.h"
 #include "csp.h"
 #include "server.h"
 #include "tls.h"
@@ -197,6 +198,7 @@ static void run_job(struct server *s, struct job *j)
 	}
 	mh_debug("%.*s %.*s -> %d", (int)c->head.method_str.n, c->head.method_str.p,
 		 (int)c->head.path.n, c->head.path.p, ctx.resp.status);
+	mh_api_gzip(&ctx); /* JSON de l'API compressé si le client l'accepte (api_gzip.h) */
 	mh_csp_finir(&ctx.resp, atomic_load(&s->app->csp_bloquant));
 	bool ka = j->ws || (c->keep_alive && !ctx.resp.close);
 	mh_buf_init(&j->out, MH_RESP_BODY_MAX + 1024 * 1024); /* corps, ligne d'état et en-têtes (256 Kio au plus) */

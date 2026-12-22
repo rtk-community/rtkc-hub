@@ -74,6 +74,12 @@ seront prouvés.
   moteur et une qualité des positions « non vérifiée ». Ce que le hub lit en plus du moteur est
   facultatif ; sans lui, Vigie écrit « non disponible avec ce moteur ». Bases témoins exclues du
   calcul (`VBS_WITNESSES`, vide par défaut). Voir `docs/integration-vbs-rtkc.md`.
+- Hub C23, vitesse des pages de Vigie (correctif, sans réglage) : les réponses JSON de l'API sont
+  compressées (gzip) quand le navigateur l'accepte ; les statistiques du réseau lisent des cumuls du
+  trafic par minute et par heure tenus par la base (migration 0186) au lieu de chaque ligne ; le
+  compte de l'utilisateur est lu en même temps que les données de la page ; un petit réseau
+  n'attend plus la liste entière des bases pour savoir qu'il est petit. Mêmes données affichées.
+  Mesure avant et après : `docs/hub-c/vigie-vitesse-criteres.md`.
 
 ### Limites connues
 

@@ -142,6 +142,9 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/rover_messages.c src/routes_rover_messages.c \
            src/age_corrections.c src/routes_age_corrections.c \
            src/main.c
+# Compression gzip des réponses JSON de l'API (propre au hub C, api_gzip.h) ; elle lit Accept-Encoding
+# comme les fichiers de Vigie (vigie_entetes.c, lié ici à tout le hub plutôt qu'à la seule interface).
+HUB_SRC += src/api_gzip.c src/vigie_entetes.c
 # Données des pages Vigie (propres au hub C) : routes src/donnees_*.c, collectes src/collecte_*.c.
 HUB_SRC += $(wildcard src/donnees_*.c src/collecte_*.c)
 # Vigie du VBS (propre au hub C ; réglage éteint par défaut). Bloc à part, pour ne pas toucher
@@ -184,6 +187,26 @@ check: essai-rovers-carte
 essai-densite: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_densite.py --c $(B)/mh-backoffice-san
 check: essai-densite
+# Cumuls du trafic (migration 0186, docs/hub-c/vigie-vitesse-criteres.md) : stats/network, concurrent
+# et peaks du réseau, même texte JSON que les requêtes d'avant (et que le Rust) après migration d'une
+# base remplie, relèves, purges, modifications, écritures concurrentes et vidage.
+.PHONY: essai-trafic-cumuls
+essai-trafic-cumuls: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_trafic_cumuls.py --c $(B)/mh-backoffice-san
+check: essai-trafic-cumuls
+# Compression gzip des réponses JSON de l'API (api_gzip.h) : aller-retour exact et conditions.
+API_GZIP_TEST_SRC = src/api_gzip.c src/vigie_entetes.c src/resp.c src/buf.c src/b64.c src/log.c src/json.c src/http.c src/auth.c
+.PHONY: api-gzip-check api-gzip-valgrind
+$(B)/test-api-gzip-san: tests/test_api_gzip.c $(API_GZIP_TEST_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_api_gzip.c $(API_GZIP_TEST_SRC) -ljansson -lcrypto -largon2 -lz -lm -lpthread -o $@
+$(B)/test-api-gzip-vg: tests/test_api_gzip.c $(API_GZIP_TEST_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_api_gzip.c $(API_GZIP_TEST_SRC) -ljansson -lcrypto -largon2 -lz -lm -lpthread -o $@
+api-gzip-check: $(B)/test-api-gzip-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-api-gzip-san
+api-gzip-valgrind: $(B)/test-api-gzip-vg
+	$(VG) $(B)/test-api-gzip-vg
+check: api-gzip-check
+valgrind: api-gzip-valgrind
 # Durée du journal de vbsd (propre au hub C ; journal.conf lu par le conteneur de vbsd). Bloc à
 # part, pour ne pas toucher aux listes communes ; le reste est en fin de fichier.
 VBSJ_SRC = src/vbs_journal.c
@@ -1578,6 +1601,7 @@ ALL_C += tests/test_demo_vbs.c
 ALL_C += tests/test_demo_calculs.c
 ALL_C += $(RC_C)
 ALL_C += tests/test_rover_donnees.c fuzz/fuzz_rover_donnees.c
+ALL_C += tests/test_api_gzip.c
 # Interface Vigie (vigie.mk) : route, essai et outil d'intégration.
 ALL_C += src/routes_vigie.c tests/test_vigie_fichiers.c ../../c_port/vigie/embarquer.c
 # Carte de chaleur de rovers/stats récrite (rovers_carte_sql.h) : outil de construction et essai.

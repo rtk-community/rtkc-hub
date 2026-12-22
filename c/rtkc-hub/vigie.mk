@@ -56,9 +56,10 @@ $(B)/gen/vigie_fichiers.c: $(B)/embarquer $(VIGIE_DEPS) vigie.mk
 $(B)/gen/vigie_fichiers.o: $(B)/gen/vigie_fichiers.c src/vigie.h
 	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) -include src/vigie.h -c $< -o $@
 
-# Route et table : liées au seul serveur (mh-backoffice et sa version aux assainisseurs).
-VIGIE_UI_SRC = src/routes_vigie.c src/vigie_entetes.c $(B)/gen/vigie_fichiers.c
-VIGIE_UI_OBJ = $(B)/routes_vigie.o $(B)/vigie_entetes.o $(B)/gen/vigie_fichiers.o
+# Route et table : liées au seul serveur (mh-backoffice et sa version aux assainisseurs) ; vigie_entetes.c
+# est lié à tout le hub (HUB_SRC, Makefile), la compression des réponses de l'API s'en sert aussi.
+VIGIE_UI_SRC = src/routes_vigie.c $(B)/gen/vigie_fichiers.c
+VIGIE_UI_OBJ = $(B)/routes_vigie.o $(B)/gen/vigie_fichiers.o
 
 # En-têtes de cache et de compression (vigie_entetes.c, venus du client) : essai et fuzz.
 $(B)/test-vigie-entetes-san: tests/test_vigie_entetes.c src/vigie_entetes.c src/vigie_entetes.h | $(B)
