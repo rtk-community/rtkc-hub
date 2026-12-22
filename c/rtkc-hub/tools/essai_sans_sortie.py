@@ -78,6 +78,17 @@ def main():
     verifier(out.startswith('refuse') and float(out.split()[-1]) < 2, f'198.51.100.1 : refus immédiat, sans attente ({out})')
     verifier(rc == 3 and any(x.startswith('198.51.100.1 tcp 80') for x in rel.get('paquets_sortants', [])),
              f'198.51.100.1 : tentative relevée, code 3 ({rc} {rel.get("paquets_sortants")})')
+    # Seul serveur DNS en 127.0.0.0/8 (systemd-resolved, ex. machines de la CI) : la source ne doit pas être
+    # 0.0.0.0, sinon le refus se perd et la connexion attend son délai.
+    with tempfile.TemporaryDirectory() as d:
+        rv = os.path.join(d, 'resolv.conf')
+        with open(rv, 'w', encoding='utf-8') as f:
+            f.write('nameserver 127.0.0.53\n')
+        rc, out, rel = lancer(ENFANT_EXT, dict(os.environ, SANS_SORTIE_RESOLV=rv))
+    verifier(out.startswith('refuse') and float(out.split()[-1]) < 2,
+             f'198.51.100.1, DNS en 127.0.0.53 seulement : refus immédiat, sans attente ({out})')
+    verifier(rc == 3 and any(x.startswith('198.51.100.1 tcp 80') for x in rel.get('paquets_sortants', [])),
+             f'198.51.100.1, DNS en 127.0.0.53 seulement : tentative relevée, code 3 ({rc} {rel.get("paquets_sortants")})')
     rc, out, rel = lancer(ENFANT_LOCAL)
     verifier(out == 'local bonjour', f'127.0.0.1 : connexion acceptée ({out})')
     verifier(rc == 0 and not rel.get('paquets_sortants') and not rel.get('noms_dns_demandes'), f'127.0.0.1 : rien de relevé, code 0 ({rc} {rel})')

@@ -50,6 +50,12 @@ seront prouvés.
 
 - Le hub réécrit en C23. Il existe déjà en partie dans `c/`, mais n'est pas encore installé à la
   place du hub Rust.
+- Hub C : les entrées qu'un caster amont relaie dans la table des sources ne deviennent plus des
+  bases du réseau (réglage pour l'ancien comportement, **éteint par défaut**). Une base relayée
+  absente de la table des sources depuis plus de 7 jours (durée réglable) sort des comptes, des
+  alertes, de la disponibilité et de la carte, sans rien supprimer ; la page Bases la liste à part
+  (archiver, rétablir) et l'accueil dit leur nombre à part. Les alertes d'une base archivée se
+  ferment d'elles-mêmes, avec leur raison. Détails : `docs/hub-c/bases-absentes.md`.
 - Hub C, cartes de Vigie (Bases, Accueil, Rovers, VBS) : le nom des bases s'écrit quand on zoome,
   sans chevauchement ; la carte des bases dessine aussi les régions du pays et, pour une région
   française, ses départements (fichiers déjà livrés, aucun contact extérieur). Nouveau réglage
@@ -89,6 +95,12 @@ seront prouvés.
 - Hub C23, essai `make essai-vbs-decide` : vérifie de bout en bout les fichiers et options que le
   hub passe à `vbsd --decide` (génération appliquée, marque « inside-hull », superviseur sans
   génération, lien invalide) ; aucun changement de comportement.
+- Hub C23, correctif : une base muette (aucune donnée depuis 5 minutes) n'affiche plus son ancien
+  score de qualité comme s'il était actuel. Partout dans Vigie (Signal des bases, fiche de la base,
+  Modération, Carte) son score devient « sans objet », avec « muette depuis … », la date de la
+  dernière donnée et, à part, « dernier score connu N, au JJ/MM HH:MM ». L'API rend `score` null
+  avec `score_etat`, la durée du silence et le dernier score ; la moyenne du réseau ne compte plus
+  les bases muettes. Voir `docs/hub-c/score-base-muette.md`.
 - Hub C, corrections SSR : nouveau réglage « âges par constellation » (administrateur, **éteint
   par défaut**). Allumé, le service SSR donne pour chaque source le nombre de satellites
   exploitables (orbite et horloge assez récentes) et les âges médian, p95 et maximum par
@@ -110,6 +122,9 @@ seront prouvés.
 - Hub C23, carte de couverture VBS : sur le fond OpenFreeMap, tuiles en voile léger (rues, villes et
   côtes lisibles dessous), bord fin de la couleur de la tuile, « hors couverture » en gris moyen ;
   ancien calcul plus pâle encore ; légende aux mêmes couleurs et opacités que la carte.
+- Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
+  immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
+  l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
 
 ### Limites connues
 
