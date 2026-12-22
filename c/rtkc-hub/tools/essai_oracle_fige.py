@@ -12,17 +12,35 @@
    (c'est la comparaison au C qui la verra) ;
 6. arguments jamais enregistrés : « absent », code 97 ;
 7. lignes gardées par leur empreinte (ORACLE_FIGE_EMPREINTES=1) : aucune ligne reçue en clair dans
-   l'enregistrement ; rejeu identique ; une ligne changée : « absent », code 97.
+   l'enregistrement ; rejeu identique ; une ligne changée : « absent », code 97 ;
+8. fichiers gzip abîmés de compare_gnss.py (gz_fixe) : mêmes octets que ceux du jeu figé (ceux de
+   gzip.compress de Python 3.13 avec zlib 1.3), avec ce Python et avec chaque autre Python 3 du
+   système : gzip.compress(mtime=0) de Python 3.12 en écrivait d'autres (octet OS), et l'oracle figé
+   ne retrouvait plus ses enregistrements.
 """
+import glob
 import gzip
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
+# gz_fixe(b'second') et empreinte de gz_fixe(VECTEUR) : octets de gzip.compress(…, mtime=0) de
+# Python 3.13 (zlib 1.3), ceux du jeu figé de compare-gnss.
+GZ_SECOND = '1f8b08000000000002ff2b4e4dcecf4b010069111fb606000000'
+GZ_VECTEUR = '709067dfde909fa17284f12d72f079ad0c514682e8b84b103ae94ee87e2770b0'
+GZ_CALCUL = (
+    'import sys, random, hashlib\n'
+    'sys.path.insert(0, sys.argv[1])\n'
+    'from compare_gnss import gz_fixe\n'
+    'r = random.Random(20261222)\n'
+    'v = bytes(r.getrandbits(8) if i % 7 else 0 for i in range(200000))\n'
+    'print(gz_fixe(b"second").hex(), hashlib.sha256(gz_fixe(v)).hexdigest())\n')
 FIGE = ICI / 'oracle_fige.py'
 sys.path.insert(0, str(ICI))
 import reference_rust  # noqa: E402
@@ -126,7 +144,21 @@ def main():
         with tempfile.TemporaryDirectory() as t3:
             r = session(jeu7, Path(t3), autre=True)
         cas('7c. empreintes : ligne changée : absent (97)', r[0] == 97 and 'absent' in r[2])
-    print(f'essai-oracle-fige : 10 cas, {echecs} échec(s)')
+    # 8. Octets des fichiers gzip abîmés de compare_gnss.py, quel que soit le Python.
+    attendu = f'{GZ_SECOND} {GZ_VECTEUR}'
+    pythons = [sys.executable] + sorted({os.path.realpath(p) for p in glob.glob('/usr/bin/python3.[0-9]*')
+                                         if re.fullmatch(r'python3\.\d+', os.path.basename(p))}
+                                        - {os.path.realpath(sys.executable)})
+    vus = {}
+    for p in pythons:
+        r = subprocess.run([p, '-I', '-c', GZ_CALCUL, str(ICI)], capture_output=True, text=True, timeout=120)
+        vus[os.path.basename(p)] = r.stdout.strip() if r.returncode == 0 else 'erreur : ' + r.stderr[-200:]
+    cas(f'8. gz_fixe : octets du jeu figé avec {len(vus)} Python ({", ".join(sorted(vus))})',
+        all(v == attendu for v in vus.values()))
+    for p, v in vus.items():
+        if v != attendu:
+            print(f'   {p} : {v}')
+    print(f'essai-oracle-fige : 11 cas, {echecs} échec(s)')
     return 1 if echecs else 0
 
 

@@ -78,7 +78,7 @@ vérifié par `tools/reference_rust.py`.
 | `pages-check` | gabarits des pages HTML du Rust (`src/pages_rust.h`) | `pages-rust` | 18 gabarits | 18 | 0,1 s |
 | `mcp-tools-check` | table des outils MCP (`src/mcp_tools.h`) | `mcp-tools` | 18 outils | 18 | 0,2 s |
 | `routes-check` | routes du routeur Rust dans la table C, même ordre | `routes` | 270 | 270 (et 197 propres au C) | 0,5 s |
-| `rust-fige-check`, `oracle-fige-check` | essais des outils de rejeu du Rust figé (`tools/rust_fige.py`, `tools/oracle_fige.py`) | — | — | 2 et 10 cas | 0,2 et 0,6 s |
+| `rust-fige-check`, `oracle-fige-check` | essais des outils de rejeu du Rust figé (`tools/rust_fige.py`, `tools/oracle_fige.py`) | — | — | 2 et 11 cas | 0,2 et 1,5 s |
 | `compare-transform-fige` (nouveau) | relais transformateur au bit près : règles, flux RTCM, transformations, grilles | `oracle-transform` (15,9 Mo) | 40 000 cas + 10 fixes, 0 écart (`compare-transform`, 3 min 19 s) | 40 000 cas + 10 fixes, 0 écart | 1 min 53 s |
 | `compare-gnss-fige` (nouveau) | calculs GNSS au bit près : RINEX, gzip, Hatanaka, GGA, PPK, moteur, fichiers écrits | `oracle-gnss-compare` (11,3 Mo) | 45 380 cas, 0 écart (`compare-gnss`, 1 min 50 s) | 45 380 cas, 0 écart | 1 min 40 s |
 | `banc-controle` | essais des outils du banc (aucune comparaison au Rust) | — | — | — | — |
@@ -190,6 +190,29 @@ posé à la place de l'oracle par un petit lanceur que le Makefile écrit dans `
   absent) perdait ses espaces au rejeu ; il est maintenant gardé en un seul mot (`hxe:`), avec un
   cas de plus dans `make oracle-fige-check` (l'ancien code y échoue). Les enregistrements déjà figés
   n'ont aucun mot de ce genre : ils se relisent comme avant.
+- **Entrées indépendantes de la version de Python** : l'oracle figé reconnaît un fichier d'entrée
+  par l'empreinte SHA-256 de ses octets. Les fichiers gzip abîmés de `compare-gnss`
+  (`archive/BAD/…`, tronqué, CRC faux…) étaient tirés de `gzip.compress(…, mtime=0)`, qui n'écrit
+  pas le même octet « système » dans l'en-tête selon Python : 3 jusqu'à 3.12 (Python d'Ubuntu
+  24.04, celui de la CI), 255 depuis 3.13 (celui de l'enregistrement). Sur la CI, le premier
+  fichier lu (`08.rtcm3.gz`) n'était donc pas celui de l'enregistrement, et la comparaison
+  s'arrêtait (« absent », ligne 63) : échec franc, pas de réussite muette. Correctif : ces membres
+  gzip sont écrits par `gz_fixe` (`tools/compare_gnss.py`) : en-tête fixé ici (heure 0, XFL 2,
+  système 255), flux deflate de zlib au niveau 9, CRC et taille, soit exactement les octets de
+  Python 3.13. L'empreinte reste celle des octets bruts (une empreinte du contenu décompressé ne
+  dirait rien des fichiers abîmés, qui sont justement là pour leurs octets) : la comparaison reste
+  exacte, **aucune clé enregistrée ne change** et rien n'est à réenregistrer. Vérifié : les
+  33 fichiers d'entrée de `compare-gnss` sont identiques au bit près avec Python 3.11, 3.12, 3.13
+  (zlib 1.3) et 3.14 (zlib 1.3.2 embarqué), et sous une autre date système (libfaketime,
+  2019 et 2031) ; `make compare-gnss-fige` passe avec Python 3.11, 3.12 et 3.13 (45 380 cas,
+  0 écart). `make oracle-fige-check` y gagne un cas (8) : octets de `gz_fixe` avec chaque Python 3
+  du système (l'ancien code y échoue avec 3.11 et 3.12). Les fichiers texte écrits pour les deux
+  comparaisons et les échanges avec l'oracle sont maintenant en UTF-8 explicite (avant : encodage
+  de la machine, UTF-8 partout ici et sur la CI). `compare-transform` n'écrit aucun fichier
+  compressé : ses entrées (texte, graines fixes) ne dépendent ni de Python ni de zlib. Reste une
+  limite connue : une autre mise en œuvre de deflate que zlib (zlib-ng, par exemple) donnerait
+  d'autres octets, donc un arrêt franc « absent » ; les archives de `mh-gnss archive` (zlib du
+  système, `gzopen`) sont dans le même cas.
 
 Nombre de cas, avant et après :
 

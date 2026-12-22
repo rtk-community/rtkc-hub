@@ -108,7 +108,9 @@ seront prouvés.
   comparaisons lisent les résultats figés du Rust. Deux comparaisons au bit près qui ne tournaient
   qu'à la main avec le Rust sont figées et entrent dans `make check`, avec les mêmes cas :
   le relais transformateur (`make compare-transform-fige`, 40 000 cas) et les calculs GNSS
-  (`make compare-gnss-fige`, 45 380 cas).
+  (`make compare-gnss-fige`, 45 380 cas). Les fichiers gzip abîmés de `compare-gnss` ont les mêmes
+  octets quelle que soit la version de Python (avec Python 3.12, celui d'Ubuntu 24.04, l'en-tête
+  différait et la comparaison figée s'arrêtait).
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
