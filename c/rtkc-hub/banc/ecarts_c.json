@@ -20,7 +20,7 @@
    {
     "ou": "key = 'bases:table_sources'",
     "raison": "réglage des entrées relayées, de la durée d'absence et de la fermeture des alertes des bases archivées ou absentes (propre au hub C, docs/hub-c/bases-absentes.md) : posé par « sql_avant_c » dans la base du C seulement",
-    "commit": "A_REMPLIR"
+    "commit": "e7432ea, 875ddec"
    }
   ],
   "alert_deliveries": {
@@ -52,13 +52,13 @@
    {
     "ou": "version = 185 AND description = 'bases absentes'",
     "raison": "migration 0185 (table base_sourcetable_presence des bases absentes de la table des sources, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
-    "commit": "B_REMPLIR"
+    "commit": "59d44e1"
    }
   ],
   "base_sourcetable_presence": {
    "ou": "true",
    "raison": "présence des bases proxy dans la table des sources du caster (migration 0185, table du hub C seulement) : dernière présence et date d'absence, tenues par mh-poller ; le hub Rust ne l'écrit ni ne la lit",
-   "commit": "B_REMPLIR"
+   "commit": "59d44e1"
   }
  },
  "champs": [
@@ -508,7 +508,7 @@
    "sql": "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')",
    "raison": "deux fonctions propres au hub C (src/poller.c, docs/hub-c/bases-absentes.md) changeraient ce que les scénarios comparent : les entrées relayées d'un caster amont (tables de /sourcetables autres que LOCAL) ne deviennent plus des bases « proxy » par défaut, et les alertes ouvertes d'une base archivée sont closes (scénario bases_etat : ARCH1 et son alerte « hors tunnel »). L'ancien comportement, celui du Rust, est rallumé dans la base du C avant son démarrage (relayées enregistrées, alertes laissées ouvertes) pour que le banc compare ce que les deux hubs ont en commun. Les deux fonctions et leurs défauts sont essayés à part : tools/essai_bases_absentes.py ; la ligne posée est déclarée dans « tables » (settings)",
    "decision": "demande du propriétaire du 22/12/2026 (bases relayées restées actives après la bascule ; alertes restées ouvertes après l'archivage) : entrées relayées éteintes par défaut, alertes des bases archivées closes par défaut, ancien comportement sur réglage (docs/hub-c/bases-absentes.md)",
-   "commit": "A_REMPLIR"
+   "commit": "e7432ea, 875ddec"
   }
  ]
 }
