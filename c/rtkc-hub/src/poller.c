@@ -18,6 +18,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "bases_absentes.h"
 #include "castercfg.h"
 #include "rovers_comptes_db.h"
 #include "castreg_muette.h"
@@ -1708,6 +1709,19 @@ int mh_poll_tables(mh_poller *p, char *err, size_t el)
 		snprintf(err, el, "base injoignable");
 		goto out;
 	}
+	/* Réglage « bases:table_sources » (bases_absentes.h, propre au hub C) : sans réglage, une entrée
+	 * relayée d'un caster amont n'est PAS enregistrée comme base du réseau (écart voulu avec le Rust,
+	 * banc/ecarts_c.json). */
+	bool relayees = false;
+	{
+		PGresult *rg = mh_q(db, MH_BA_SQL_REGLAGE, 0, nullptr, nullptr);
+		if (!mh_db_ok(rg) || PQntuples(rg) != 1) {
+			dberr(rg, "réglage des bases relayées", err, el);
+			goto out;
+		}
+		relayees = mh_db_bool(rg, 0, 0);
+		PQclear(rg);
+	}
 	/* entrées des tables distantes, triées par nom (tri stable), doublons retirés (la première) */
 	size_t ne = 0;
 	mh_st_entry **e = st.n ? calloc(st.n, sizeof *e) : nullptr;
@@ -1774,7 +1788,7 @@ int mh_poll_tables(mh_poller *p, char *err, size_t el)
 			snprintf(err, el, "mémoire");
 			goto out;
 		}
-	if (nm) {
+	if (nm && relayees) {
 		if (nul) {
 			snprintf(err, el, "sourcetables : octet nul dans un texte");
 			goto out;
