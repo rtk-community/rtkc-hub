@@ -104,6 +104,10 @@ seront prouvés.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
+- Images Docker : les images de base des Dockerfile (Debian, nginx, Ubuntu, Rust) sont épinglées
+  par empreinte, la version restant écrite à côté ; un contrôle de la CI refuse une image de base
+  non épinglée. La publication d'une version produit un fichier d'empreintes SHA-256 de chaque
+  artefact publié (`SHA256SUMS`, vérifiable par `sha256sum -c`). Détails : `docs/images-epinglees.md`.
 
 ### Limites connues
 

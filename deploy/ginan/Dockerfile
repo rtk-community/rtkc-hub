@@ -11,7 +11,10 @@
 # Sur un Pi 5 (4 cœurs, 8 Go) : 1 à 2 h, -j2 (≈ 2 Go de RAM par processus de compilation).
 # Non essayée dans la session d’un agent (pas de Docker) : la construction se vérifie elle-même
 # (bibliothèques résolues par ldd, « pea -Y 1 » qui charge l'exécutable).
-ARG BASE=ubuntu:24.04
+# Image de base épinglée par empreinte (index multi-architecture), relevée le 22/12/2026 ;
+# version lisible : ubuntu:24.04 (Ubuntu 24.04 LTS « noble »).
+# Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
+ARG BASE=ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 FROM ${BASE} AS build
 ARG GINAN_REF=v4.1.4
 ARG MONGOCXX_REF=r3.10.1
