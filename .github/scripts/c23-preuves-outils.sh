@@ -7,7 +7,7 @@ set -euo pipefail
 sudo apt-get update -q
 sudo apt-get install -y -q gcc-14 clang-18 valgrind curl gnupg python3-cryptography \
   libevent-dev libjansson-dev libargon2-dev libssl-dev libpq-dev zlib1g-dev libcyaml-dev libjson-c-dev libcrypt-dev \
-  libprotobuf-c-dev cmake libfaketime
+  libprotobuf-c-dev cmake libfaketime age
 
 empreinte=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
 curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
