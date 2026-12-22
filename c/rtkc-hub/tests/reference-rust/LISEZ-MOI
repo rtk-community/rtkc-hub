@@ -1,0 +1,21 @@
+# Références figées du hub Rust : cette copie
+
+Chaque dossier est un jeu figé du hub Rust, avec son propre LISEZ-MOI (commande, commit du Rust,
+date, somme SHA-256 de chaque fichier). `make reference-rust-check` vérifie toutes les sommes, et
+que rien de ce qui est déclaré absent ci-dessous n'est là.
+
+Cette copie publique n'a pas tous les jeux du dépôt de travail : ceux de la liste ci-dessous ont été
+laissés de côté à la publication. Ce sont des relevés du hub Rust ; ils ne se refont pas sans lui
+(il faudrait reconstruire le hub Rust et refaire le gel, décision du propriétaire). Les cibles qui en
+ont besoin échouent avec le message « jeu figé absent de cette copie », jamais en silence :
+
+- `make verif-integration` (et le contrôle complet de `make essai-reference-dynamique`, cas 1 à 6) ;
+- `make valgrind-ppp` : l'essai C sous valgrind tourne, puis la comparaison au Rust échoue ;
+- `make valgrind-ginan` : l'essai C sous valgrind tourne, puis la comparaison au Rust échoue ;
+- donc `make valgrind`, qui contient les deux.
+
+## Absents de cette copie
+
+- `verif-integration` : jeu entier (côté Rust de make verif-integration, figé par make verif-integration-figer)
+- `oracle-effets/valgrind-ppp.json.gz` : fichier du jeu oracle-effets (côté Rust de make valgrind-ppp), exclu à la publication
+- `oracle-gnss/valgrind-ginan` : échanges avec l'oracle GNSS de make valgrind-ginan, exclus à la publication

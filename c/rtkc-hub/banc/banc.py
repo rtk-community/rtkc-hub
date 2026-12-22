@@ -84,6 +84,7 @@ sys.path.insert(1, str(ICI.parent / 'tools'))
 import donnees_hub  # noqa: E402  (migrations et fichiers servis : crates/hub, puis c/rtkc-hub)
 import d4  # noqa: E402  (écart voulu D4 : identifiants dans les alertes, réécriture stricte du côté Rust)
 import conservation  # noqa: E402  (écart voulu : purge à 182 jours du hub C, côté Rust seulement)
+import copie_publique  # noqa: E402  (référence figée publiée sous le nouveau nom : copie_publique.json)
 
 
 # ----------------------------------------------------------------------------- outils
@@ -1689,6 +1690,9 @@ def regles():
         for e in (es if isinstance(es, list) else [es]):
             voulus[t] = f'({voulus[t]}) OR ({e["ou"]})' if t in voulus else e['ou']
     rg['ecarts_c_champs'] = ec.get('champs', [])
+    # Éléments ajoutés par le C à une liste, et valeurs voulues autres (ecart_c_elements, ecart_c_valeurs).
+    rg['ecarts_c_elements'] = ec.get('elements', [])
+    rg['ecarts_c_valeurs'] = ec.get('valeurs', [])
     # Score d'une base muette : champs ajoutés par le C dans chaque base, score rendu null (ecart_c_scores).
     rg['ecarts_c_scores'] = ec.get('scores', [])
     # Réponses entières et lignes de journal propres au C, limitées aux scénarios nommés
@@ -1699,7 +1703,123 @@ def regles():
     rg['ecarts_c_requetes_tous'] = ec.get('requetes', [])
     # Réglages propres au C posés dans SA base avant son démarrage (ecart_c_sql_avant).
     rg['ecarts_c_sql_avant'] = ec.get('sql_avant_c', [])
+    # Migrations changées ou colonnes retirées après le gel de la référence (bases_rejouees).
+    rg['ecarts_c_empreintes'] = ec.get('empreintes_migrations', [])
+    rg['ecarts_c_colonnes'] = ec.get('colonnes_retirees', [])
+    # Contexte envoyé au fournisseur d'IA : mêmes ajouts que la réponse déclarée (contexte_ia_c).
+    rg['ecarts_c_contexte_ia'] = ec.get('contexte_ia', [])
+    # Référence figée publiée sous le nouveau nom (copie_publique.py) : au rejeu seulement.
+    rg['copie_publique'] = copie_publique.charger()
     return rg
+
+
+def dire_copie(rubrique, dits):
+    for d in dits:
+        print(f'  copie publique (copie_publique.json, {rubrique}) : {d}')
+
+
+def bases_rejouees(rg, scen):
+    """Rejeu contre la référence figée : (ajuster_ref, ajuster) des relevés des bases.
+
+    - empreintes_migrations (ecarts_c.json) : une migration changée après le gel garde, dans le relevé
+      du hub rejoué, l'empreinte de la référence SI ET SEULEMENT SI elle a exactement l'empreinte
+      déclarée ; toute autre empreinte reste un écart ;
+    - colonnes_retirees (ecarts_c.json) : colonne retirée par une migration propre au C après le gel ;
+      ajoutée au relevé du hub rejoué avec la valeur déclarée (null), que la référence doit porter ;
+    - longueurs_texte (copie_publique.json) : nombre dérivé d'un texte que la publication a réécrit
+      dans la référence, mis de côté des deux côtés dans le scénario déclaré."""
+    champs = [(t, c) for t, c in copie_publique.champs_non_compares(rg.get('copie_publique'), scen.get('nom', ''))
+              if t]
+
+    tables_c = {'_sqlx_migrations'} | {e['table'] for e in rg.get('ecarts_c_colonnes', ())} | {t for t, _ in champs}
+
+    def lignes(rel, fonction, quelles):
+        # Seules les tables touchées par une déclaration sont relues et réécrites.
+        if not isinstance(rel, dict):
+            return rel
+        out = dict(rel)
+        for t, rows in rel.items():
+            if t in quelles and isinstance(rows, list):
+                out[t] = sorted(fonction(t, rows))
+        return out
+
+    def masquer(t, rows):
+        out = []
+        for l in rows:
+            r = json.loads(l)
+            for t2, c in champs:
+                if t2 == t and isinstance(r.get(c), (int, float)) and not isinstance(r.get(c), bool):
+                    r[c] = copie_publique.NON_COMPARE
+            out.append(json.dumps(r, sort_keys=True, ensure_ascii=False))
+        return out
+
+    def ajuster_ref(r):
+        # Tables relues des deux côtés, remises dans l'ordre du relevé (lignes triées) : la
+        # publication a réécrit des textes de la référence sans la retrier.
+        r2 = lignes(r, masquer, tables_c)
+        n = sum(1 for t, rows in (r2 or {}).items() if isinstance(rows, list) for l in rows
+                if copie_publique.NON_COMPARE in l)
+        if n:
+            dire_copie('longueurs_texte', [f'{n} valeur(s) {", ".join(f"{t}.{c}" for t, c in champs)} de la référence '
+                                           'non comparée(s) (texte réécrit à la publication)'])
+        return r2
+
+    def ajuster(r, v):
+        def c_side(t, rows):
+            out = []
+            for l in masquer(t, rows):
+                x = json.loads(l)
+                if t == '_sqlx_migrations':
+                    for e in rg.get('ecarts_c_empreintes', ()):
+                        if x.get('version') == e['version'] and x.get('checksum') == '\\x' + e['c']:
+                            x['checksum'] = '\\x' + e['rust']
+                            print(f'  écart voulu déclaré, migration {e["version"]} : empreinte du C '
+                                  f'{e["c"][:12]}… remplacée par celle de la référence {e["rust"][:12]}… '
+                                  f'(empreintes_migrations de ecarts_c.json, {e["commit"]})')
+                for e in rg.get('ecarts_c_colonnes', ()):
+                    if e['table'] == t:
+                        for c in e['colonnes']:
+                            if c not in x:
+                                x[c] = e.get('valeur')
+                out.append(json.dumps(x, sort_keys=True, ensure_ascii=False))
+            return out
+        v2 = lignes(v, c_side, tables_c)
+        for e in rg.get('ecarts_c_colonnes', ()):
+            n = len((v2 or {}).get(e['table'], ()))
+            if n:
+                print(f'  écart voulu déclaré, table {e["table"]} : colonnes {", ".join(e["colonnes"])} retirées par le C, '
+                      f'remises à {json.dumps(e.get("valeur"))} sur {n} ligne(s) (colonnes_retirees de ecarts_c.json, '
+                      f'{e["commit"]})')
+        return v2
+    return ajuster_ref, ajuster
+
+
+def contexte_ia_c(appels, rg):
+    """Appels du hub C au fournisseur d'IA : dans le contexte (JSON du résumé de situation, dans le
+    premier message), les ajouts déclarés pour la réponse qui le porte (rubrique « scores » de
+    ecarts_c.json, chemin donné par « contexte_ia ») sont retirés comme dans la réponse, texte compris.
+    Un contexte qui ne se corrige pas reste tel quel (l'écart le dira). Rend les déclarations dites."""
+    dits = []
+    for e in rg.get('ecarts_c_contexte_ia', ()):
+        req = {'methode': 'GET', 'chemin': e['chemin']}
+        n = 0
+        for a in appels if isinstance(appels, list) else ():
+            try:
+                m = a['corps']['messages'][0]
+                tete, json_txt = m['content'].split(e['debut'], 1)
+                json_txt, queue = json_txt.split(e['fin'], 1)
+                obj = json.loads(json_txt)
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+                continue
+            rep = {'corps': obj, 'texte': json_txt}
+            if not ecart_c_scores(rep, req, rg) or rep.get('texte') is None:
+                continue
+            m['content'] = tete + e['debut'] + rep['texte'] + e['fin'] + queue
+            n += 1
+        if n:
+            dits.append(f'{n} contexte(s) envoyé(s) au fournisseur d\'IA : ajouts de « {e["chemin"]} » retirés '
+                        f'(contexte_ia de ecarts_c.json, {e["commit"]})')
+    return dits
 
 
 def ecart_c_sql_avant(rg, cote):
@@ -1933,6 +2053,63 @@ def ecart_c_champs(rep, req, rg):
                     rep['texte'] = neuf
             dits.append(f'{e["pointeur"]} ({e["commit"]})')
     return dits
+
+
+def ecart_c_elements(rep, req, rg):
+    """Réponse du hub C : retire d'une liste (pointeur à un seul niveau sous /corps) l'élément déclaré
+    dans ecarts_c.json (`elements` : même méthode, chemin et valeur), une fois, et dit lequel. Le texte
+    (comparé octet pour octet) perd le même élément ; s'il n'y est pas sous cette forme, il est retiré
+    et l'écart « absent du C » le dira."""
+    dits = []
+    corps = rep.get('corps')
+    if not isinstance(corps, dict):
+        return dits
+    for e in rg.get('ecarts_c_elements', ()):
+        if req.get('methode', 'GET') != e['methode'] or not re.search(e['chemin'], req.get('chemin', '')):
+            continue
+        k = e['pointeur'].strip('/')
+        liste = corps.get(k)
+        if not isinstance(liste, list) or e['valeur'] not in liste:
+            continue
+        avant = json.dumps(liste, ensure_ascii=False, separators=(',', ':'))
+        liste.remove(e['valeur'])
+        if 'texte' in rep:
+            apres = json.dumps(liste, ensure_ascii=False, separators=(',', ':'))
+            motif = json.dumps(k) + ':' + avant
+            if rep['texte'].count(motif) == 1:
+                rep['texte'] = rep['texte'].replace(motif, json.dumps(k) + ':' + apres)
+            else:
+                rep.pop('texte')
+        dits.append(f'{e["pointeur"]} : élément {json.dumps(e["valeur"], ensure_ascii=False)} ({e["commit"]})')
+    return dits
+
+
+def ecart_c_valeurs(a, b, req, scen, rg):
+    """Paire (Rust, C) d'une requête nommée dont une valeur diffère, voulu (ecarts_c.json, `valeurs`) :
+    si le Rust rend exactement la valeur déclarée « rust » ET le C exactement la valeur « c » au même
+    pointeur (un seul niveau sous /corps), le C reprend la valeur du Rust (texte compris) ; tout le reste
+    de la réponse reste comparé. Rend (b, dits)."""
+    dits = []
+    for e in rg.get('ecarts_c_valeurs', ()):
+        if scen.get('nom') not in e['scenarios'] or req.get('nom') not in e['requetes']:
+            continue
+        k = e['pointeur'].strip('/')
+        ca, cb = a.get('corps'), b.get('corps')
+        if not (isinstance(ca, dict) and isinstance(cb, dict) and k in ca and k in cb
+                and ca[k] == e['rust'] and cb[k] == e['c']):
+            continue
+        b = json.loads(json.dumps(b))
+        b['corps'][k] = e['rust']
+        if 'texte' in b:
+            de = json.dumps(k) + ':' + json.dumps(e['c'], ensure_ascii=False, separators=(',', ':'))
+            vers = json.dumps(k) + ':' + json.dumps(e['rust'], ensure_ascii=False, separators=(',', ':'))
+            if b['texte'].count(de) == 1:
+                b['texte'] = b['texte'].replace(de, vers)
+            else:
+                b.pop('texte')
+        dits.append(f'{e["pointeur"]} : {json.dumps(e["c"], ensure_ascii=False)} chez le C au lieu de '
+                    f'{json.dumps(e["rust"], ensure_ascii=False)} ({e["commit"]})')
+    return b, dits
 
 
 def _objets_score(v, marque, sortie):
@@ -3028,9 +3205,11 @@ class Juge:
             return x
         return m(v)
 
-    def paire(self, cle, vals, ajuster=None):
+    def paire(self, cle, vals, ajuster=None, ajuster_ref=None):
         """(référence, relevé) au point `cle`. `vals` : un relevé par hub lancé. `ajuster(ref, v)`
-        (rejeu) : rend le relevé comparable à la référence (écart voulu appliqué au Rust)."""
+        (rejeu) : rend le relevé comparable à la référence (écart voulu appliqué au Rust).
+        `ajuster_ref(ref)` (rejeu) : référence rendue comparable (copie publique : copie_publique.py),
+        sur une copie ; la référence figée elle-même ne change pas."""
         if self.mode == 'paire':
             return vals[0], vals[1]
         for src in self.sources:
@@ -3046,6 +3225,8 @@ class Juge:
         if cle not in self.ref:
             return '<absent de la référence figée>', v
         r = self.ref[cle]
+        if ajuster_ref:
+            r = ajuster_ref(json.loads(json.dumps(r)))
         if ajuster:
             v = ajuster(r, v)
         return r, v
@@ -3253,7 +3434,9 @@ def un_scenario(st, args, n, f, rg):
         avant = [bases_masquees(J, instantane(st, h.db, rg, ignorees, rust=h.rust, cons=h.purge)) for h in hubs]
         # Données posées avant le démarrage (sql_avant) : les tâches de fond de chaque hub y
         # travaillent dès le démarrage, à quelques instants d'écart ; seule la fin est comparée.
-        pre = [] if scen.get('sql_avant') else comparer_bases(*J.paire('bases:avant', avant))
+        aj_ref, aj = bases_rejouees(rg, scen)
+        pre = [] if scen.get('sql_avant') else comparer_bases(*J.paire('bases:avant', avant, ajuster=aj,
+                                                                        ajuster_ref=aj_ref))
         if pre:
             rapport['ecarts'] += ['avant le scénario : ' + e for e in pre]
         communs = variables_scenario(st)
@@ -3651,6 +3834,8 @@ def un_scenario(st, args, n, f, rg):
                 if not h.rust:
                     for d in ecart_c_champs(reps[-1], req, rg):
                         print(f'  écart voulu déclaré, requête {i + 1} : champ {d} propre au C mis de côté (ecarts_c.json)')
+                    for d in ecart_c_elements(reps[-1], req, rg):
+                        print(f'  écart voulu déclaré, requête {i + 1} : liste {d} propre au C mis de côté (ecarts_c.json)')
                     for d in ecart_c_scores(reps[-1], req, rg):
                         print(f'  écart voulu déclaré, requête {i + 1} : score des bases muettes, {d} (ecarts_c.json)')
                     for d in ecart_c_journal(st, h.db, reps[-1], req, rg):
@@ -3743,6 +3928,10 @@ def un_scenario(st, args, n, f, rg):
                           f'(Rust {a["statut"]}, C {b["statut"]} ; reponses de ecarts_c.json, {commit})')
                     a, b = ma, mb
             pre_e = []
+            if not hubs[-1].rust:
+                b, dits = ecart_c_valeurs(a, b, req, scen, rg)
+                for d in dits:
+                    print(f'  écart voulu déclaré, requête {i + 1} : valeur {d} (valeurs de ecarts_c.json)')
             if voulu_c:
                 ecarts_c_servis.add(nom_requete_c(req, i))
                 if 'c' in voulu_c:
@@ -3750,6 +3939,38 @@ def un_scenario(st, args, n, f, rg):
                     pre_e = ecart_c_verifier(voulu_c['rust'], a, 'Rust') + ecart_c_verifier(voulu_c['c'], b, 'C')
                 elif voulu_c.get('remplacements'):
                     a, pre_e = ecart_c_remplacer(voulu_c, a)
+            if J.mode == 'rejouer':
+                cp = rg.get('copie_publique')
+                for rubrique, ajuster_a in (
+                        ('rinex', lambda x: copie_publique.reponse_rinex(x, cp)),
+                        ('octets_fichiers', lambda x: copie_publique.octets_fichiers(
+                            x, J.ref.get('fichiers_hubs'), cp, req.get('methode', 'GET'), req.get('chemin')))):
+                    a, dits = ajuster_a(a)
+                    if dits and 'texte' not in a:
+                        # texte de la référence retiré avec le corps refait : celui du C aussi (le corps
+                        # reste comparé valeur par valeur)
+                        b = dict(b)
+                        b.pop('texte', None)
+                    dire_copie(rubrique, [f'requête {i + 1} : {d}' for d in dits])
+                if copie_publique.requete_manuel(cp, scen.get('nom', ''), req.get('nom')):
+                    ma, mb = copie_publique.manuel(a.get('corps')), copie_publique.manuel(b.get('corps'))
+                    if ma is not None and mb is not None:
+                        a, b = dict(a, corps=ma), dict(b, corps=mb)
+                        dire_copie('manuel', [f'requête {i + 1} : sommaire et texte du manuel mis de côté des deux '
+                                              'côtés, reste de la page comparé'])
+                    else:
+                        pre_e.append('copie publique, manuel : page sans un seul <nav> et un seul <main> '
+                                     '(déclaration à revoir)')
+                for t_c, champ in copie_publique.champs_non_compares(cp, scen.get('nom', '')):
+                    if t_c is None:
+                        ca, na = copie_publique.masquer_champ(a.get('corps'), champ)
+                        cb, nb = copie_publique.masquer_champ(b.get('corps'), champ)
+                        if na or nb:
+                            a, b = dict(a, corps=ca), dict(b, corps=cb)
+                            a.pop('texte', None)
+                            b.pop('texte', None)
+                            dire_copie('longueurs_texte', [f'requête {i + 1} : {na} valeur(s) « {champ} » de la '
+                                                           f'référence et {nb} du hub rejoué non comparées'])
             e = pre_e + (ecarts(a, b) if not (voulu_c and 'c' in voulu_c) else [])
             # `statut` : code attendu de la RÉFÉRENCE (Rust). Sert à vérifier le scénario lui-même :
             # deux hubs d'accord sur une erreur imprévue ne prouvent rien.
@@ -3810,7 +4031,14 @@ def un_scenario(st, args, n, f, rg):
                     time.sleep(0.1)
             ms = [[courriel_normalise(m, scen) for m in h.smtp.messages] for h in hubs]
             courriels_d4(st, hubs, ms)
-            ms = J.paire('courriels', ms, ajuster=courriels_rejoues if J.seul else marquer_d4)
+            masques_c = [x[1] for x in scen.get('courriel_masques', [])]
+
+            def courriels_ref(r):
+                r2, dits = copie_publique.courriels(r, rg.get('copie_publique'), masques_c)
+                dire_copie('courriels', dits)
+                return r2
+            ms = J.paire('courriels', ms, ajuster=courriels_rejoues if J.seul else marquer_d4,
+                         ajuster_ref=courriels_ref)
             if J.seul:
                 ms = [trier_courriels(x) for x in ms]
             rapport['courriels'] = len(ms[0])
@@ -3839,6 +4067,15 @@ def un_scenario(st, args, n, f, rg):
             # Appels à l'API Messages : comparés un à un, dans l'ordre (les demandes sont faites
             # l'une après l'autre).
             ax, ay = J.paire('fournisseur_ia', [list(h.fournisseur_ia.recus) for h in hubs])
+            if not hubs[-1].rust:
+                for d in contexte_ia_c(ay, rg):
+                    print(f'  écart voulu déclaré : {d}')
+            if J.mode == 'rejouer':
+                ax, nx = copie_publique.appels_ia(ax, rg.get('copie_publique'), scen.get('nom', ''))
+                ay, ny = copie_publique.appels_ia(ay, rg.get('copie_publique'), scen.get('nom', ''))
+                if nx or ny:
+                    dire_copie('ordre_egalites', [f'rapports d\'erreur à nombre égal remis dans l\'ordre de leur texte '
+                                                  f'({nx} contexte(s) de la référence, {ny} du hub rejoué)'])
             rapport['fournisseur_ia'] = len(ax)
             rapport['ecarts'] += [f'appels au fournisseur d’IA : {e}' for e in ecarts(ax, ay)]
             if len(ax) != len(ay):
@@ -3865,6 +4102,18 @@ def un_scenario(st, args, n, f, rg):
             fx, fy = J.paire('caster_fichiers', [fichiers_caster(h.caster, {**secrets_de(scen, variables[k]),
                                                                            **getattr(h, 'secrets_internes', {})})
                                                  for k, h in enumerate(hubs)])
+            if J.mode == 'rejouer':
+                tires = []
+                for t_m, cols in scen.get('colonnes_masquees', {}).items():
+                    for col in cols:
+                        try:
+                            brut = psql(st, hubs[-1].db, f'SELECT coalesce(json_agg("{col}"), \'[]\')::text '
+                                                         f'FROM "{t_m}"').strip()
+                            tires += [x for x in json.loads(brut or '[]') if isinstance(x, str)]
+                        except (RuntimeError, ValueError):
+                            pass
+                fx, dits = copie_publique.fichiers_caster(fx, rg.get('copie_publique'), scen, tires)
+                dire_copie('source_auth', dits)
             rapport['ecarts'] += [f'fichiers du caster : {e}' for e in ecarts(fx, fy)]
             if scen.get('ntrip'):
                 # Requêtes NTRIP de la passerelle, GGA relayées et fermetures, dans l'ordre.
@@ -3893,7 +4142,8 @@ def un_scenario(st, args, n, f, rg):
         apres = [bases_masquees(J, instantane(st, h.db, rg, ignorees, secrets_de(scen, variables[k]), rust=h.rust,
                                               cons=h.purge))
                  for k, h in enumerate(hubs)]
-        rapport['ecarts'] += comparer_bases(*J.paire('bases:apres', apres))
+        aj_ref, aj = bases_rejouees(rg, scen)
+        rapport['ecarts'] += comparer_bases(*J.paire('bases:apres', apres, ajuster=aj, ajuster_ref=aj_ref))
         rapport['ecarts'] += [f'référence figée : relevé « {c} » jamais rejoué' for c in J.non_rejoues()]
         if J.mode == 'enregistrer':
             rapport['releves'] = J.obs

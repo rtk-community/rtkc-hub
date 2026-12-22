@@ -1725,7 +1725,9 @@ int mh_vbs_decide(const mh_config *cfg, double lat, double lon, mh_vbs_decision 
 		return -1;
 	}
 	struct stat st;
-	if (!mh_vbs_bin_ok(cfg)) {
+	/* « absent » seulement si le chemin n'existe pas : un vbsd présent mais pas exécutable (ou un
+	 * dossier) est lancé comme par le Rust, et l'échec dit pourquoi (Permission denied). */
+	if (stat(cfg->vbsd_bin, &st) != 0) {
 		snprintf(err, el, "vbsd absent : %s", cfg->vbsd_bin);
 		return -1;
 	}

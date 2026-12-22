@@ -49,6 +49,7 @@ check-ginan: $(B)/test-ginan-san
 valgrind: valgrind-ginan
 valgrind-ginan: $(B)/test-ginan-vg $(B)/mh-gnss-vg
 	$(VG) $(B)/test-ginan-vg
+	@$(if $(ORACLE_FIGE_VRAI),,$(PYTHON) -I tools/reference_rust.py exiger $@ $(REF_RUST)/oracle-gnss/$@)
 	$(PYTHON) -I tools/compare_ginan.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss-vg --cas 1000 --valgrind
 compare-ginan: $(B)/mh-gnss
 	$(PYTHON) -I tools/compare_ginan.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss --cas $(GINAN_CAS)

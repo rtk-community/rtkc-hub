@@ -52,9 +52,12 @@ controle() { # nom, condition (code de retour)
 diff -r -q "$DEPOT/crates/hub/migrations" "$DEST/c/rtkc-hub/migrations" >/dev/null; controle "migrations copiées octet pour octet" $?
 
 H="$DEST/c/rtkc-hub"
+# Autant de jeux figés dans la copie que dans le dépôt (tests/reference-rust/<jeu>/) ; ceux que la
+# copie publique n'a pas sont déclarés dans tests/reference-rust/LISEZ-MOI (« Absents de cette copie »).
+JEUX=$(find "$DEPOT/c/rtkc-hub/tests/reference-rust" -mindepth 1 -maxdepth 1 -type d | wc -l)
 sortie=$(make -s -C "$H" reference-rust-check sql-rust-check routes-check pages-check mcp-tools-check 2>&1); r=$?
 [ "$r" -eq 0 ]; controle "comparaisons statiques au Rust : vertes sans le Rust (références figées)" $?
-for c in "reference-rust-check : 10 jeux" "sql-rust-check : 587 requêtes identiques à celles du Rust (référence figée)" \
+for c in "reference-rust-check : $JEUX jeux" "sql-rust-check : 587 requêtes identiques à celles du Rust (référence figée)" \
 	"pages-check : gabarits identiques à ceux du Rust (référence figée)" \
 	"mcp-tools-check : table des outils identique à celle du Rust figée" "routes-check : 270 routes du routeur Rust"; do
 	grep -qF "$c" <<<"$sortie"; controle "« $c »" $?
@@ -64,6 +67,12 @@ for c in verif-hub-complet-rust verif-integration-rust verif-csp-rust banc-rust 
 	sortie=$(make -s -C "$H" $c 2>&1) && r=0 || r=$?
 	[ "$r" -ne 0 ] && grep -q "$c : impossible, hub Rust absent" <<<"$sortie"; controle "$c : échec clair" $?
 done
+# Jeux figés absents de cette copie : les cibles qui en ont besoin échouent clairement.
+if grep -q '^- `verif-integration`' "$H/tests/reference-rust/LISEZ-MOI" 2>/dev/null; then
+	sortie=$(make -s -C "$H" verif-integration 2>&1) && r=0 || r=$?
+	[ "$r" -ne 0 ] && grep -q "verif-integration : jeu figé absent de cette copie" <<<"$sortie"
+	controle "verif-integration : échec clair, jeu figé absent de cette copie" $?
+fi
 sortie=$(make -s -C "$H" oracle 2>&1) && r=0 || r=$?
 [ "$r" -ne 0 ] && grep -q "impossible, hub Rust absent" <<<"$sortie"; controle "oracle : échec clair" $?
 # Comparaison à l'oracle GNSS : échec clair. Dans make valgrind, plus rien n'est sauté (étape 7) :
@@ -91,9 +100,16 @@ for c in "${CIBLES[@]}"; do
 		grep -a "\*\*\*" "$DEST/make-$c.log" | head -n 20 || true
 	fi
 done
-# make valgrind : plus aucune cible sautée (étape 7).
+# make valgrind : plus aucune cible sautée (étape 7). Une cible dont le jeu figé manque à cette
+# copie (tests/reference-rust/LISEZ-MOI) échoue clairement, après son essai C sous valgrind.
 if [ -f "$DEST/make-valgrind.log" ]; then
 	! grep -q "SAUTÉ" "$DEST/make-valgrind.log"; controle "make valgrind : aucune comparaison sautée" $?
+	for c in valgrind-ppp valgrind-ginan; do
+		if grep -q "^- \`oracle-[a-z]*/$c" "$H/tests/reference-rust/LISEZ-MOI" 2>/dev/null; then
+			grep -q "$c : jeu figé absent de cette copie" "$DEST/make-valgrind.log"
+			controle "make valgrind : $c, échec clair (jeu figé absent de cette copie)" $?
+		fi
+	done
 fi
 echo "essai_sans_rust : $echecs échec(s)"
 [ "$echecs" -eq 0 ]

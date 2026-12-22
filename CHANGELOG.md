@@ -104,6 +104,13 @@ seront prouvés.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
+- Hub C, banc contre les relevés figés du hub Rust : de nouveau comparable dans la copie publique.
+  Chaque différence due à la publication (ancien nom codé dans les courriels, sels de `source.auth`,
+  en-têtes RINEX, texte du manuel…) ou voulue après le gel (migrations, score des bases muettes,
+  OSNMA, VBS) est déclarée et dite à chaque passage ; un message VBS redevient celui du Rust
+  (« Permission denied » pour un `vbsd` présent mais pas exécutable). Les jeux figés absents de la
+  copie sont listés dans `tests/reference-rust/LISEZ-MOI` et les cibles qui en ont besoin échouent
+  clairement.
 
 ### Limites connues
 
