@@ -4,7 +4,9 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { chromium } = require("playwright");
+// Playwright complet, ou « playwright-core » seul avec le Chrome de la machine (CSP_CHROME : CI).
+let chromium;
+try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require("playwright-core")); }
 const { execFileSync } = require("node:child_process");
 const [phase, port, input, output, psql, pgPort, db, conflit] = process.argv.slice(2);
 assert(["avant", "avertissement", "apres"].includes(phase) && /^\d+$/.test(port));
@@ -132,7 +134,7 @@ async function vbs(page,theme) {
 }
 
 async function jouer() {
-  const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM || undefined,args:[
+  const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM || process.env.CSP_CHROME || undefined,args:[
     "--disable-background-networking", "--disable-component-update", "--disable-sync",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"
   ]});
