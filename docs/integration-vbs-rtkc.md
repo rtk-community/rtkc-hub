@@ -113,6 +113,17 @@ Les tuiles de la carte sont la décision de `vbsd --decide` au moment du calcul 
   500 km au plus, sinon le hub refuse de démarrer. Avant, les décisions de `vbsd` étaient montrées
   sans aucune limite de distance : une tuile très loin de toute base pouvait rester « station
   virtuelle ».
+- **Mer** (`sea_mask`) : le dépôt a déjà des fonds de carte (Natural Earth, domaine public :
+  `monde.json` simplifié à 12 km puis `pays/<pays>.json` à 3 km près des côtes, embarqués dans le
+  hub ; ceux qui servent au milieu des rovers et à la règle « mer » des bases). Une tuile « station
+  virtuelle » dont le **centre** tombe en mer à plus de 4 km d'une côte (la marge du fond) ne propose
+  plus de station virtuelle : statut `near`, raison `sea` (le caster servirait la base la plus
+  proche). Près d'une côte, le milieu est incertain et rien ne change ; sans fond de carte,
+  `sea_mask` vaut `false` et rien ne change non plus. Aucun téléchargement : seuls les fichiers déjà
+  livrés servent. Limite : c'est le centre de la tuile qui compte ; une tuile côtière dont le centre
+  est en mer peut couvrir un bout de terre.
+- **Ordre des règles** : décision « hors couverture » de `vbsd` gardée ; puis portée (`too_far`,
+  `no_active_base`) ; puis mer (`sea`) ; puis bases du calcul (`bases_inactive`).
 - **Statut de chaque tuile** : `status` (`vbs` station virtuelle, `near` base la plus proche, `out`
   hors couverture), avec `engine_status` (la décision de `vbsd` telle quelle) et `why` (raison d'un
   écart, `null` sinon).

@@ -208,6 +208,7 @@ json_t *mh_vbsc_evaluer(const json_t *doc, const mh_vbsc_ctx *x)
 	if (a && age < 0)
 		age = 0;
 	const char *eng = moteur(doc, x);
+	bool masque = x->mer != nullptr;
 	bool stale = a && age > x->stale_after_s;
 	bool hist = a && (stale || !strcmp(eng, "disabled") || !strcmp(eng, "missing"));
 	if (json_object_set_new(out, "computed_at", json_is_string(ca) ? json_string(json_string_value(ca)) : json_null()) ||
@@ -256,7 +257,16 @@ json_t *mh_vbsc_evaluer(const json_t *doc, const mh_vbsc_ctx *x)
 		} else if (strcmp(em, "out") && centre && dk > x->max_km) {
 			st = "out";
 			why = "too_far";
-		} else if (!strcmp(em, "vbs") && json_array_size(u) && !une_active) {
+		} else if (!strcmp(em, "vbs") && centre && masque) {
+			int milieu = x->mer(la, lo, x->arg);
+			if (milieu < 0)
+				masque = false;
+			else if (milieu > 0) {
+				st = "near";
+				why = "sea";
+			}
+		}
+		if (!why && !strcmp(em, "vbs") && json_array_size(u) && !une_active) {
 			st = "near";
 			why = "bases_inactive";
 		}
@@ -287,11 +297,13 @@ json_t *mh_vbsc_evaluer(const json_t *doc, const mh_vbsc_ctx *x)
 		}
 	}
 	/* json_object_set_new libère la valeur même en cas d'échec. */
+	/* Fond de carte absent pour une tuile au moins : le masque n'a pas servi partout. */
+	int r3 = json_object_set_new(out, "sea_mask", json_boolean(masque));
 	int r0 = json_object_set_new(out, "bases", bj);
 	int r1 = json_object_set_new(out, "tiles", tiles);
 	int r2 = json_object_set_new(out, "counts", counts);
 	tiles = counts = nullptr;
-	if (r0 || r1 || r2)
+	if (r0 || r1 || r2 || r3)
 		goto mem;
 	json_decref(inconnues);
 	free(bv);

@@ -18,6 +18,7 @@
 #include "log.h"
 #include "outils_routes.h"
 #include "routes_bases.h"
+#include "routes_bases_regles.h"
 #include "query.h"
 #include "routes.h"
 #include "sql_rust.h"
@@ -468,7 +469,8 @@ void mh_h_c_seul_vbs_couverture_lecture(mh_ctx *c)
 					 .runtime_state = json_string_value(json_object_get(rt, "state")),
 					 .stale_after_s = cfg->vbs_coverage_stale_h * 3600.0,
 					 .live_after_s = (double)cfg->vbs_live_after_s,
-					 .max_km = cfg->vbs_coverage_max_km};
+					 .max_km = cfg->vbs_coverage_max_km,
+					 .mer = mh_point_mer_ou_sans_fond};
 			json_t *r = mh_vbsc_evaluer(doc, &x);
 			json_decref(rt);
 			json_decref(doc);

@@ -152,6 +152,19 @@ def jouer(binaire, base_url, racine):
         verifier(abs(km.get('PRES', 0) - 16.7) < 0.5 and abs(km.get('LOIN', 0) - 33.4) < 0.5,
                  'distance à la base active la plus proche rendue', json.dumps(km))
 
+        print('== 4. mer (fonds de carte du hub)')
+        q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, last_seen_at) VALUES"
+          " ('MTP', 'local', 'active', 'FRA', 43.53, 3.93, now())")
+        grappe = [{'mp': 'MTP', 'role': 'master'}]
+        ecrire_tuiles(q, [
+            tuile('GOLFE', 43.33, 3.95, True, 'R2 SERVE', 22.0, 'MTP', grappe),
+            tuile('TERRE', 43.65, 3.85, True, 'R2 SERVE', 5.0, 'MTP', grappe),
+            tuile('COTE', 43.40, 3.70, True, 'R2 SERVE', 25.0, 'MTP', grappe)])
+        st, js = requete(h.port, 'GET', R, jeton=admin)
+        verifier(st == 200 and js['sea_mask'] is True and statuts(js) == {
+            'GOLFE': ('near', 'sea'), 'TERRE': ('vbs', None), 'COTE': ('vbs', None)},
+            'golfe du Lion : plus de station virtuelle ; terre et côte gardées', json.dumps(statuts(js)))
+
         moteur.unlink()
         st, js = requete(h.port, 'GET', R, jeton=admin)
         verifier(st == 200 and js['engine'] == 'missing' and js['historical'] is True and js['stale'] is False,

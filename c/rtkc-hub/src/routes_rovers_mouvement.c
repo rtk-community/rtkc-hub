@@ -208,6 +208,19 @@ bool mh_point_en_mer(double lat, double lon)
 	return milieu_sol(lat, lon, &marge, &source) == MH_MILIEU_MER;
 }
 
+/* Milieu au sol d'un point, pour la carte de couverture VBS (vbs_couverture.h) : 1 en mer, 0 terre
+ * ou côte incertaine, -1 sans fond de carte. `arg` inutilisé. */
+int mh_point_mer_ou_sans_fond(double lat, double lon, void *arg)
+{
+	(void)arg;
+	double marge;
+	const char *source;
+	mh_milieu m = milieu_sol(lat, lon, &marge, &source);
+	if (m == MH_MILIEU_INCONNU && !strcmp(source, "aucune"))
+		return -1;
+	return m == MH_MILIEU_MER ? 1 : 0;
+}
+
 /* ------------------------------------------------------------------ hauteur au-dessus du sol */
 
 /* ------------------------------------------------------------------ calcul d'un rover */

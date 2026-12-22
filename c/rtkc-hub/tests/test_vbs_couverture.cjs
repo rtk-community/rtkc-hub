@@ -106,4 +106,12 @@ assert.match(h, /Hors couverture : aucune base active de position connue\.[^]*ba
 assert.match(T(h), /Hors couverture : aucune base autour, ou plus de 28 km de toute base active \(VBS_COVERAGE_MAX_KM\)\./);
 assert.match(T(draw(ev({ max_km: 28 }), "en")), /more than 28 km from any active base/);
 
+// 6. Mer : une station virtuelle en mer n'est plus proposée ; la note dit si le fond de carte a servi.
+h = draw(ev({ sea_mask: true, tiles: [{ tile: "A", status: "near", engine_status: "vbs", why: "sea" }, { tile: "B", status: "near" }, { tile: "C", status: "out" }] }));
+assert.equal(classes(h), "near,near,hors");
+assert.match(h, /Centre de la tuile en mer : pas de station virtuelle proposée/);
+assert.match(T(h), /Mer : d’après les fonds de carte du hub \(Natural Earth\)/);
+assert.match(T(draw(ev({ sea_mask: false }))), /Mer : fond de carte absent, les tuiles en mer ne sont pas repérées\./);
+assert.doesNotMatch(draw(null), /data-vbs="mer-note"/, "sans lecture du hub : rien de dit sur la mer");
+
 console.log("test_vbs_couverture.cjs : ok");

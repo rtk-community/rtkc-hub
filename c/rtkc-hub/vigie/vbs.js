@@ -79,7 +79,10 @@
       etatsBase: { active: "active", silent: "muette", quarantine: "en quarantaine", archived: "archivée", unknown: "inconnue (plus dans la table des bases)" },
       sansPos: function (n) { return n + " base" + (n > 1 ? "s" : "") + " du calcul sans position connue : pas dessinée" + (n > 1 ? "s" : "") + "."; },
       pourquoi: { bases_inactive: "Plus couverte par le VBS : aucune base de son calcul n’est active (muettes, en quarantaine ou archivées).",
-        too_far: "Hors couverture : trop loin de toute base active.", no_active_base: "Hors couverture : aucune base active de position connue." },
+        too_far: "Hors couverture : trop loin de toute base active.", no_active_base: "Hors couverture : aucune base active de position connue.",
+        sea: "Centre de la tuile en mer : pas de station virtuelle proposée, le caster sert la base la plus proche." },
+      merOui: "Mer : d’après les fonds de carte du hub (Natural Earth), aucune station virtuelle n’est proposée pour une tuile dont le centre tombe en mer à plus de 4 km d’une côte.",
+      merNon: "Mer : fond de carte absent, les tuiles en mer ne sont pas repérées.",
       baseActive: "base active la plus proche", portee: "portée",
       cHorsPortee: function (p) { return "aucune base autour, ou plus de " + p + " de toute base active (VBS_COVERAGE_MAX_KM)"; },
       bAbsent: function (q) { return "vbsd est absent de ce conteneur : cette carte est un ancien calcul (" + q + "), elle ne décrit pas le service actuel."; },
@@ -166,7 +169,10 @@
       etatsBase: { active: "active", silent: "silent", quarantine: "in quarantine", archived: "archived", unknown: "unknown (no longer in the bases table)" },
       sansPos: function (n) { return n + " base" + (n > 1 ? "s" : "") + " of the computation with no known position: not drawn."; },
       pourquoi: { bases_inactive: "No longer covered by the VBS: none of the bases of its computation is active (silent, in quarantine or archived).",
-        too_far: "Out of coverage: too far from any active base.", no_active_base: "Out of coverage: no active base with a known position." },
+        too_far: "Out of coverage: too far from any active base.", no_active_base: "Out of coverage: no active base with a known position.",
+        sea: "Tile centre at sea: no virtual station offered, the caster serves the nearest base." },
+      merOui: "Sea: from the hub’s map backgrounds (Natural Earth), no virtual station is offered for a tile whose centre falls at sea more than 4 km from a coast.",
+      merNon: "Sea: no map background, tiles at sea are not detected.",
       baseActive: "nearest active base", portee: "range",
       cHorsPortee: function (p) { return "no base around, or more than " + p + " from any active base (VBS_COVERAGE_MAX_KM)"; },
       bAbsent: function (q) { return "vbsd is missing from this container: this map is an old computation (" + q + "), it does not describe the current service."; },
@@ -442,6 +448,7 @@
           }).join("") + (sansPos ? '<span style="font-size:13px;color:var(--mut)">' + t.sansPos(sansPos) + "</span>" : "") + "</div>" : "") +
         carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien, calcul, ev ? num(ev.max_km) : null) +
         '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2);line-height:1.5">' + t.aideCarte + " " + t.cVbs + " : " + t.cVbsX + ". " + t.cNear + " : " + t.cNearX + ". " + t.cHors + " : " + (ev && num(ev.max_km) !== null ? t.cHorsPortee(km(num(ev.max_km), lg)) : t.cHorsX) + ".</p>" +
+        (ev ? '<p data-vbs="mer-note" style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + (ev.sea_mask ? t.merOui : t.merNon) + "</p>" : "") +
         '<p style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + t.fond + "</p>";
     }
     // VBS fictif : « Recalculer » désactivé (rien à recalculer, vbsd n'est pas appelé).

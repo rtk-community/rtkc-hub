@@ -21,7 +21,12 @@
  *   - la portée : une tuile dont le centre est à plus de VBS_COVERAGE_MAX_KM (28 km par défaut :
  *     portée du moteur en base simple, docs/integration-vbs-rtkc.md) de toute base active est hors
  *     couverture (« out », raison « too_far » ; « no_active_base » s'il n'y a aucune base active
- *     de position connue). Les décisions de vbsd ne portaient aucune limite de distance.
+ *     de position connue). Les décisions de vbsd ne portaient aucune limite de distance ;
+ *   - la mer : avec les fonds de carte déjà livrés par le hub (Natural Earth monde.json et
+ *     pays/<pays>.json, ceux du milieu des rovers, rover_type.h), une tuile « station virtuelle »
+ *     dont le centre tombe en mer (à plus de 4 km d'une côte : la marge du fond) ne propose plus de
+ *     station virtuelle (« near », raison « sea »). Près d'une côte, ou sans fond de carte, rien ne
+ *     change ; « sea_mask » dit si le fond a servi.
  *
  * Statut de chaque tuile : « vbs » (station virtuelle), « near » (le caster sert la base la plus
  * proche) ou « out » (hors couverture). « engine_status » garde la décision de vbsd telle quelle.
@@ -45,6 +50,10 @@ typedef struct {
 	double stale_after_s;	   /* âge au-delà duquel le calcul est périmé */
 	double live_after_s;	   /* VBS_LIVE_AFTER_S : base muette au-delà */
 	double max_km;		   /* VBS_COVERAGE_MAX_KM : portée au-delà de toute base active */
+	/* Milieu au sol d'un point : 1 en mer, 0 terre ou côte incertaine, -1 sans fond de carte ;
+	 * nullptr : pas de masque. */
+	int (*mer)(double lat, double lon, void *arg);
+	void *arg;
 } mh_vbsc_ctx;
 
 /*
@@ -53,7 +62,7 @@ typedef struct {
  * "bases": [{mountpoint, state, lat, lon, x_m, y_m, z_m, silent_s}]} (silent_s : secondes depuis
  * la dernière donnée, null si jamais vue ; x_m… : coordonnées de vbsd, prioritaires sur lat, lon).
  * Rend un nouvel objet (nullptr : mémoire) :
- *   {"computed_at", "age_s", "stale_after_s", "stale", "engine", "historical", "max_km",
+ *   {"computed_at", "age_s", "stale_after_s", "stale", "engine", "historical", "max_km", "sea_mask",
  *    "bases": [{mp, lat, lon, state, tiles}],
  *    "tiles": [{tile, status, engine_status, why, used, active_km}], "counts": {vbs, near, out}}
  * « used » : bases du calcul de la tuile (absent si aucune) ; « tiles » d'une base : nombre de

@@ -304,11 +304,73 @@ static void portee(void)
 	json_decref(d);
 }
 
+/* Faux fond de carte : mer au sud de 43° N ; « sans fond » à l'ouest de 0°. */
+static int faux_fond(double lat, double lon, void *arg)
+{
+	int *appels = arg;
+	(*appels)++;
+	if (lon < 0)
+		return -1;
+	return lat < 43.0 ? 1 : 0;
+}
+
+/* Mer : pas de station virtuelle proposée en mer (cas réel : des tuiles en pleine mer). */
+static void mer(void)
+{
+	mh_vbsc_ctx x = ctx();
+	int appels = 0;
+	x.max_km = 1000;
+	json_t *d = doc(
+		"{\"computed_at\":\"t\",\"age_s\":60,\"vbsd_feeds\":1,\"tiles\":["
+		"{\"tile\":\"TERRE\",\"clat\":43.5,\"clon\":4,\"served\":true,\"reason\":\"R2\",\"nearest_km\":5,\"master\":\"ACT\","
+		"\"cluster\":[{\"mp\":\"ACT\",\"role\":\"master\"}]},"
+		"{\"tile\":\"MER\",\"clat\":42.8,\"clon\":4,\"served\":true,\"reason\":\"R2\",\"nearest_km\":8,\"master\":\"ACT\","
+		"\"cluster\":[{\"mp\":\"ACT\",\"role\":\"master\"}]},"
+		"{\"tile\":\"MERN\",\"clat\":42.7,\"clon\":4,\"served\":false,\"reason\":\"R1 404\",\"nearest_km\":9}],"
+		"\"bases\":[{\"mountpoint\":\"ACT\",\"state\":\"active\",\"lat\":43.2,\"lon\":4,\"silent_s\":1}]}");
+	json_t *r = mh_vbsc_evaluer(d, &x);
+	ok(r && json_is_false(json_object_get(r, "sea_mask")) && !strcmp(s(tuile(r, "MER"), "status"), "vbs"),
+	   "sans masque : rien ne change, « sea_mask » faux");
+	json_decref(r);
+	x.mer = faux_fond;
+	x.arg = &appels;
+	r = mh_vbsc_evaluer(d, &x);
+	assert(r);
+	ok(json_is_true(json_object_get(r, "sea_mask")), "masque servi : « sea_mask » vrai");
+	ok(!strcmp(s(tuile(r, "TERRE"), "status"), "vbs"), "station virtuelle sur terre gardée");
+	ok(!strcmp(s(tuile(r, "MER"), "status"), "near") && !strcmp(s(tuile(r, "MER"), "why"), "sea") &&
+		   !strcmp(s(tuile(r, "MER"), "engine_status"), "vbs"),
+	   "station virtuelle en mer : plus proposée (near, sea)");
+	ok(!strcmp(s(tuile(r, "MERN"), "status"), "near") && json_is_null(json_object_get(tuile(r, "MERN"), "why")),
+	   "tuile refusée en mer : inchangée");
+	ok(appels == 2, "fond consulté pour les seules stations virtuelles");
+	json_decref(r);
+	/* Trop loin ET en mer : la portée passe d'abord (hors couverture). */
+	x.max_km = 28;
+	json_object_set_new(json_array_get(json_object_get(d, "tiles"), 1), "clat", json_real(42.0));
+	r = mh_vbsc_evaluer(d, &x);
+	ok(r && !strcmp(s(tuile(r, "MER"), "status"), "out") && !strcmp(s(tuile(r, "MER"), "why"), "too_far"),
+	   "en mer et trop loin : hors couverture (too_far)");
+	json_decref(r);
+	json_decref(d);
+	/* Fond de carte absent pour une tuile : masque dit non servi, tuile gardée. */
+	d = doc("{\"computed_at\":\"t\",\"age_s\":60,\"tiles\":["
+		"{\"tile\":\"OUEST\",\"clat\":42.5,\"clon\":-1,\"served\":true,\"reason\":\"R2\",\"master\":\"ACT\","
+		"\"cluster\":[{\"mp\":\"ACT\",\"role\":\"master\"}]}],"
+		"\"bases\":[{\"mountpoint\":\"ACT\",\"state\":\"active\",\"lat\":42.5,\"lon\":-1.1,\"silent_s\":1}]}");
+	r = mh_vbsc_evaluer(d, &x);
+	ok(r && json_is_false(json_object_get(r, "sea_mask")) && !strcmp(s(tuile(r, "OUEST"), "status"), "vbs"),
+	   "fond absent : « sea_mask » faux, station gardée");
+	json_decref(r);
+	json_decref(d);
+}
+
 int main(void)
 {
 	age_et_moteur();
 	bases_du_calcul();
 	portee();
+	mer();
 	printf("%s : %d échec(s)\n", echecs ? "ÉCHEC" : "ok", echecs);
 	return echecs ? 1 : 0;
 }

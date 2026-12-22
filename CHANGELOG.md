@@ -84,6 +84,8 @@ seront prouvés.
 - Hub C23, carte de couverture VBS : une tuile à plus de `VBS_COVERAGE_MAX_KM` (28 km par défaut,
   portée du moteur en base simple) de toute base active est « hors couverture » ; l'infobulle donne
   la distance à la base active la plus proche.
+- Hub C23, carte de couverture VBS : plus de station virtuelle proposée en pleine mer, d'après les
+  fonds de carte déjà livrés avec le hub (Natural Earth) ; près des côtes, rien ne change.
 
 ### Limites connues
 
