@@ -1,0 +1,15 @@
+# Référence figée du hub Rust : oracle-gnss-compare
+
+Produite une dernière fois par le hub Rust avant son retrait du dépôt (décision du propriétaire
+du 16/12/2026 : « fige les résultats du Rust et supprime-le » ; docs/hub-c/sortie-du-rust.md).
+Entrées synthétiques seulement (aucune donnée réelle).
+
+- Commande : `make -C c/rtkc-hub compare-gnss-figer`
+- Commit du Rust : `63799c7ed3095fda44beebb0f6f4ea1b3fa70dbd`
+- Date : 2026-12-22
+
+Échanges de compare-gnss (graine 20261120, 20000 GGA, 20000 tirages du moteur de tools/compare_gnss.py) avec hub-gnss-oracle (oracle-gnss/) et ce qu'il écrit, lignes reçues gardées par leur empreinte SHA-256 (ORACLE_FIGE_EMPREINTES), réponses entières ; rejoués par tools/oracle_fige.py (make compare-gnss-fige).
+
+## Sommes SHA-256
+
+58a9f3ed6e9997af75df2d2007e16234763a038a0ff548fe7cbb3a68603b2a14  compare-gnss/a8d68cd83944a4167ed3-58a9f3ed6e99.json.gz

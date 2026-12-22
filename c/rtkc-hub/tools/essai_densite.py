@@ -142,6 +142,34 @@ def concurrence(base_url, racine):
     return erreurs
 
 
+def suppressions_croisees(base_url):
+    """Purge par l'âge et effacement des données de rovers, en même temps, sur les mêmes points rangés
+    en ordre inverse des sessions : sans la migration 0187, interblocage à chaque passage."""
+    ids = '(SELECT id FROM sessions WHERE caster_id < 0 ORDER BY id OFFSET 20 LIMIT 200)'
+    u = urllib.parse.urlsplit(base_url)
+    erreurs = []
+
+    def supprimer(sql):
+        r = subprocess.run([str(socle.pg_bin() / 'psql'), '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-h', u.hostname, '-p', str(u.port),
+                            '-U', u.username, '-d', DB, '-c', sql], capture_output=True, timeout=120)
+        if r.returncode != 0:
+            erreurs.append(r.stderr.decode(errors='replace')[:400])
+
+    for _ in range(3):
+        psql_long(base_url, "INSERT INTO gga_points (session_id, at, lat, lon) SELECT s.id, now() - interval '40 days', 45, 2"
+                  f" FROM {ids} s, generate_series(1, 150) g ORDER BY s.id DESC, g")
+        psql_long(base_url, "ANALYZE gga_points")
+        fils = [threading.Thread(target=supprimer, args=(sql,)) for sql in (
+            "DELETE FROM gga_points WHERE at < now() - make_interval(hours => 720)",
+            "SET enable_seqscan = off; SET enable_bitmapscan = off;"
+            f" DELETE FROM gga_points WHERE session_id IN {ids}")]
+        for t in fils:
+            t.start()
+        for t in fils:
+            t.join()
+    return erreurs
+
+
 def jouer(args, base_url, racine):
     req = Requetes(args.cc)
     verifier('gga_cases' in req.nouvelle and 'gga_points' not in req.nouvelle, 'carte seule lue dans gga_cases')
@@ -172,6 +200,9 @@ def jouer(args, base_url, racine):
         psql_long(base_url, "INSERT INTO gga_points (session_id, at, lat, lon) SELECT session_id, at, lat + 0.1, lon"
                   " FROM gga_points WHERE id % 4 = 0 UNION ALL SELECT session_id, at, lat, lon FROM gga_points WHERE id % 6 = 0")
         controler(base_url, req, 'ajouts en lot (cases nouvelles et déjà là)')
+        erreurs = suppressions_croisees(base_url)
+        verifier(not erreurs, 'purge et effacement simultanés sans interblocage (0187)' + (' : ' + erreurs[0] if erreurs else ''))
+        controler(base_url, req, 'purge et effacement simultanés')
         erreurs = concurrence(base_url, racine)
         verifier(not erreurs, 'écritures concurrentes sans erreur ni interblocage' + (' : ' + erreurs[0] if erreurs else ''))
         controler(base_url, req, 'écritures concurrentes')

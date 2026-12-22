@@ -429,29 +429,20 @@ static int donnees_aide(mh_db *db, const mh_config *cfg, mh_pub_donnees *d, mh_p
 
 /* ------------------------------------------------------------------ /vie-privee */
 
-/* ROVER_TRACK_HOURS, lu comme watch_db.c (track_hours puis clamp_track) : entier, 24 s'il est
- * absent ou illisible, ramené de 1 à 8 784 heures. */
-static unsigned trace_heures(void)
+/* Traces des rovers en vigueur (conservation_db.h, comme la purge) : *heures (0 : non lue, si la base
+ * refuse) et *aucune (vrai : aucune trace gardée). */
+static void traces(mh_db *db, unsigned *heures, bool *aucune)
 {
-	const char *s = getenv("ROVER_TRACK_HOURS");
-	if (s == nullptr)
-		return 24;
-	bool neg = *s == '-';
-	if (*s == '+' || *s == '-')
-		s++;
-	if (*s == 0)
-		return 24;
-	int64_t v = 0;
-	for (; *s != 0; s++) {
-		if (*s < '0' || *s > '9')
-			return 24;
-		v = v * 10 + (*s - '0');
-		if (v > (int64_t)INT32_MAX + 1)
-			return 24;
-	}
-	if (neg)
-		return 1;
-	return v < 1 ? 1 : v > 24 * 366 ? 24 * 366 : (unsigned)v;
+	int32_t h;
+	mh_traces_origine o;
+	bool ill;
+	char err[200];
+	*heures = 0;
+	*aucune = false;
+	if (mh_db_traces_rovers(db, &h, &o, &ill, err, sizeof err) != 0)
+		return;
+	*aucune = h == 0;
+	*heures = (unsigned)h;
 }
 
 /* Mentions légales publiées dans la langue (clé « legal:text:mentions:fr|en » de routes_legal.c),
@@ -497,7 +488,7 @@ static const char *mentions_html(mh_db *db, mh_pub_langue l, mh_publiques_lot *l
 }
 
 /* Responsable du traitement (cases organisation, contact, dpo des mentions légales), mentions
- * légales publiées, durées de conservation en vigueur (conservation_db.h, ROVER_TRACK_HOURS). */
+ * légales publiées, durées de conservation en vigueur (conservation_db.h, traces des rovers comprises). */
 static int donnees_vie_privee(mh_db *db, const mh_config *cfg, const mh_pub_requete *q, mh_pub_donnees *d,
 			      mh_publiques_lot *lot)
 {
@@ -534,7 +525,7 @@ static int donnees_vie_privee(mh_db *db, const mh_config *cfg, const mh_pub_requ
 	if (mh_db_conservation(db, cfg->retention_days, &cons, &reglage, &illisible, err, sizeof err) != 0)
 		return -1;
 	v->journal_j = cons.series > 0 ? (unsigned)cons.series : 0;
-	v->trace_h = trace_heures();
+	traces(db, &v->trace_h, &v->trace_aucune);
 	d->vie_privee = v;
 	return 0;
 }
@@ -574,7 +565,7 @@ int mh_publiques_donnees(mh_db *db, const mh_config *cfg, const mh_pub_requete *
 	case MH_PUB_VIE_PRIVEE:
 		return donnees_vie_privee(db, cfg, q, d, lot);
 	case MH_PUB_ROVER: /* durée de la trace, et l'interrupteur de l'espace libre-service des comptes */
-		d->rover_trace_h = trace_heures();
+		traces(db, &d->rover_trace_h, &d->rover_trace_aucune);
 		return rover_libre_service(db, d);
 	default:
 		/* Les autres pages apportent leurs données dans leur propre branche. */

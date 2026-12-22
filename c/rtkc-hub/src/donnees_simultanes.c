@@ -14,6 +14,9 @@
  *                        de la tranche),
  *    peak       : {at, clients} sur la fenêtre (la première minute du plus haut), ou null,
  *    peak_today : {at, clients} depuis 0 h UTC, quelle que soit la fenêtre, ou null}
+ * Sur tout le réseau (sans point de montage), les sommes par minute sont lues dans traffic_minutes
+ * (migration 0186), même résultat.
+ *
  * GET /api/v1/stats/network/peaks :
  *   {days, mountpoint, peaks : [{day, rovers_max, at}] par jour UTC, du plus ancien au plus récent ;
  *    jour sans ligne absent}
@@ -56,6 +59,31 @@
 	"   FROM (SELECT DISTINCT ON (d) to_char(minute AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS d, minute, clients"      \
 	"           FROM m ORDER BY d, clients DESC, minute) x"
 
+/* Même chose sur tout le réseau (sans point de montage), lu dans les cumuls par minute
+ * (traffic_minutes, migration 0186, tenus par la base) au lieu de chaque ligne de traffic : même
+ * résultat, au bit près (clients = somme des clients_max de la minute). */
+#define SIMULT_CUMULS(fenetre) "SELECT minute, clients FROM traffic_minutes WHERE " fenetre
+#define SQL_SIMULT_RESEAU                                                                                             \
+	"WITH m AS (" SIMULT_CUMULS("minute > now() - make_interval(hours => $1)") "),"                                \
+	" j AS (" SIMULT_CUMULS("minute >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'") ")"      \
+	" SELECT json_build_object("                                                                                  \
+	"  'clients_by_minute', COALESCE((SELECT json_agg(json_build_object('at', " SIMULT_AT("p.at") ","             \
+	"        'clients', p.clients) ORDER BY p.at) FROM ("                                                         \
+	"      SELECT to_timestamp(floor(extract(epoch FROM minute)::float8 / ($2 * 60)) * ($2 * 60)) AS at,"         \
+	"             max(clients) AS clients FROM m GROUP BY 1) p), '[]'::json),"                                    \
+	"  'peak', (SELECT json_build_object('at', " SIMULT_AT("minute") ", 'clients', clients)"                      \
+	"             FROM m ORDER BY clients DESC, minute LIMIT 1),"                                                 \
+	"  'peak_today', (SELECT json_build_object('at', " SIMULT_AT("minute") ", 'clients', clients)"                \
+	"             FROM j ORDER BY clients DESC, minute LIMIT 1))"
+
+#define SQL_PICS_RESEAU                                                                                               \
+	"WITH m AS (" SIMULT_CUMULS("minute >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"        \
+	"                            - make_interval(days => $1 - 1)") ")"                                            \
+	" SELECT COALESCE(json_agg(json_build_object('day', d, 'rovers_max', clients, 'at', " SIMULT_AT("minute") ")" \
+	"        ORDER BY d), '[]'::json)"                                                                            \
+	"   FROM (SELECT DISTINCT ON (d) to_char(minute AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS d, minute, clients"      \
+	"           FROM m ORDER BY d, clients DESC, minute) x"
+
 /* Droits communs : personnel, ou propriétaire de la base demandée. 0, ou -1 et la réponse écrite. */
 static int droits(mh_ctx *c, mh_db *db, mh_user *u, const mh_simult_params *p)
 {
@@ -87,7 +115,8 @@ static void repondre(mh_ctx *c, bool par_jour)
 	if (par_jour) {
 		const char *v[2] = {a, p.mountpoint};
 		static const unsigned t[2] = {MH_OID_INT4, MH_OID_TEXT};
-		if (!(doc = mh_json_cell(c, mh_qt(db, SQL_PICS, 2, v, nullptr, t)))) {
+		PGresult *r = p.mountpoint ? mh_qt(db, SQL_PICS, 2, v, nullptr, t) : mh_qt(db, SQL_PICS_RESEAU, 1, v, nullptr, t);
+		if (!(doc = mh_json_cell(c, r))) {
 			json_decref(mp);
 			goto done;
 		}
@@ -95,7 +124,8 @@ static void repondre(mh_ctx *c, bool par_jour)
 	} else {
 		const char *v[3] = {a, b, p.mountpoint};
 		static const unsigned t[3] = {MH_OID_INT4, MH_OID_INT8, MH_OID_TEXT};
-		if (!(doc = mh_json_cell(c, mh_qt(db, SQL_SIMULT, 3, v, nullptr, t)))) {
+		PGresult *r = p.mountpoint ? mh_qt(db, SQL_SIMULT, 3, v, nullptr, t) : mh_qt(db, SQL_SIMULT_RESEAU, 2, v, nullptr, t);
+		if (!(doc = mh_json_cell(c, r))) {
 			json_decref(mp);
 			goto done;
 		}

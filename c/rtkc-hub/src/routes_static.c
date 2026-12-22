@@ -407,11 +407,27 @@ void mh_h_c_seul_vendor_echarts(mh_ctx *c)
 	carte(c, MH_CARTE_ECHARTS);
 }
 
+/* Politique du worker de MapLibre. Un worker prend la politique de sécurité de la réponse qui le
+ * sert, pas celle de la page : avec la politique par défaut des fichiers (default-src 'none'), il ne
+ * pouvait lire aucune tuile vectorielle (/carte-fond/…, connect-src) et le fond restait vide. Ici :
+ * lire sur le hub seulement (tuiles, polices), ses propres morceaux de script, images du hub
+ * décodées en mémoire (data:, blob:), rien d'autre. */
+#define CSP_WORKER_MAPLIBRE                                                                                   \
+	"default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors " \
+	"'none'; base-uri 'none'; form-action 'none'"
+
 /* GET /vendor/maplibre/{*name} : MapLibre GL JS, fond de carte OpenFreeMap des cartes de Vigie
- * (fond_carte.h), hub C SEULEMENT. Même règle que vendor_echarts. */
+ * (fond_carte.h), hub C SEULEMENT. Même règle que vendor_echarts ; le worker a sa politique. */
 void mh_h_c_seul_vendor_maplibre(mh_ctx *c)
 {
 	carte(c, MH_CARTE_MAPLIBRE);
+	if (c->resp.status != 200)
+		return;
+	size_t n;
+	const char *name = mh_bases_path(c, "name", &n);
+	static const char worker[] = "maplibre-gl-worker.mjs";
+	if (name && n == sizeof worker - 1 && !memcmp(name, worker, n))
+		mh_csp_page_entete(c, CSP_WORKER_MAPLIBRE);
 }
 
 void mh_h_c_seul_geo(mh_ctx *c)

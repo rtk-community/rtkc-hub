@@ -9,7 +9,8 @@
 // ouvertes et la coupure d'une session sont simulées (réponses du hub remplacées, et dit comme tel) ;
 // « Régénérer et recharger » et l'inspecteur RTCM doivent alors dire l'échec du hub.
 // VBS : sans vbsd au banc, la couverture, les sondes, les bases de la carte et les décisions de vbsd
-// sont simulées (réponses du hub remplacées) ; VIGIE_CAPTURES : capture de la vue (deviceScaleFactor 2).
+// sont simulées (réponses du hub remplacées), ainsi que la lecture du hub (âge, vbsd absent, bases du calcul,
+// portée, mer) ; VIGIE_CAPTURES : capture de la vue (deviceScaleFactor 2).
 // Usage : node scripts/test-hub-vigie-reseau.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE_ADMIN
 'use strict';
 let chromium;
@@ -116,6 +117,24 @@ function ok(cond, quoi) {
   const FAUSSE_DECISION = { tile: 'H+0001+0001', staid: 101, centre_lat: 44.2, centre_lon: 4.8, h: 120, rule: 'R2', served: true, reason: 'homogeneous cluster',
     nearest_km: 14.2, bases: [{ mp: 'BASEA', frame: 'ETRF2000', rec: 'SEPT MOSAIC-X5', role: 'MASTER' }, { mp: 'BASEB', frame: 'ETRF2000', rec: 'SEPT MOSAIC-X5', role: 'AUX' }],
     master: 'BASEA', naux: 1, longest_km: 38.5, inside_hull: true, recipe: null, extrapolation_km: null, leverage: null, master_km: 14.2, backup: null, test: null, raw: 'tile H+0001+0001 R2 served' };
+  // Lecture du hub (GET /api/v1/vbs/coverage/assessment) simulée : calcul de 29 jours, vbsd absent,
+  // une tuile trop loin, une tuile dont les bases du calcul sont muette et archivée.
+  const FAUSSE_LECTURE = {
+    computed_at: new Date(Date.now() - 29 * 86400000).toISOString(), age_s: 29 * 86400, stale_after_s: 43200, stale: true, engine: 'missing', vbsd_feeds: 0,
+    historical: true, max_km: 28, sea_mask: true,
+    bases: [{ mp: 'BASEA', lat: 44.12, lon: 4.82, state: 'active', tiles: 1 }, { mp: 'BASEB', lat: 44.47, lon: 4.62, state: 'silent', tiles: 2 },
+      { mp: 'ARC', lat: 44.35, lon: 5.2, state: 'archived', tiles: 1 }, { mp: 'PARTIE', lat: null, lon: null, state: 'unknown', tiles: 1 }],
+    tiles: [
+      { tile: 'H+0001+0001', status: 'vbs', engine_status: 'vbs', why: null, used: ['BASEA', 'BASEB'], active_km: 9.1 },
+      { tile: 'H+0001+0002', status: 'out', engine_status: 'vbs', why: 'too_far', used: ['PARTIE'], active_km: 30.2 },
+      { tile: 'H+0002+0001', status: 'near', engine_status: 'vbs', why: 'bases_inactive', used: ['BASEB', 'ARC'], active_km: 27.9 },
+      { tile: 'H+0002+0002', status: 'near', engine_status: 'near', why: null, active_km: 10.0 },
+      { tile: 'H+0003+0001', status: 'out', engine_status: 'near', why: 'too_far', active_km: 30.4 },
+      { tile: 'H+0003+0002', status: 'out', engine_status: 'out', why: null, active_km: 49.0 },
+    ],
+    counts: { vbs: 1, near: 2, out: 3 },
+  };
+  const COUV_ANCIENNE = Object.assign({}, FAUSSE_COUV, { computed_at: FAUSSE_LECTURE.computed_at });
   const json = (corps, statut) => (q) => q.fulfill({ status: statut || 200, contentType: 'application/json', body: JSON.stringify(corps) });
   async function simulerVbs(p) {
     await p.route('**/api/v1/vbs/coverage', json(FAUSSE_COUV));
@@ -147,6 +166,14 @@ function ok(cond, quoi) {
     const carte = main(p).locator('svg[data-vbs="carte"]');
     eq([await carte.locator('[data-classe="vbs"]').count(), await carte.locator('[data-classe="near"]').count(), await carte.locator('[data-classe="hors"]').count()], [3, 2, 1],
       'vbs : tuiles colorées selon la décision (3 station virtuelle, 2 base la plus proche, 1 hors couverture)');
+    const opF = await p.evaluate(() => {
+      const m = document.querySelector('[data-lang]:not([hidden]) main'), t = {}, l = {};
+      m.querySelectorAll('svg[data-vbs="carte"] [data-classe]').forEach((e) => { t[e.getAttribute('data-classe')] = e.getAttribute('fill-opacity'); });
+      m.querySelectorAll('[data-classe-cle]').forEach((e) => { l[e.getAttribute('data-classe-cle')] = e.getAttribute('data-opacite'); });
+      return { t, l };
+    });
+    ok(Object.keys(opF.t).length === 3 && Object.entries(opF.t).every(([k, v]) => opF.l[k] === v) && opF.t.vbs === '0.72' && opF.t.hors === '0.5',
+      'vbs : sans fond réel, tuiles franches (0,72 ; hors couverture 0,5) et légende identique (' + JSON.stringify(opF) + ')');
     eq(await carte.locator('[data-vbs="sonde"]').count(), 1, 'vbs : sonde active en losange (la sonde éteinte n\'est pas dessinée)');
     ok(await carte.locator('path[fill-rule]').count() > 0, 'vbs : fond du monde servi par le hub (/geo/monde.json) sous les tuiles');
     // Fond lisible même à l'intérieur des terres : mer et terres de teintes distinctes, et distinctes du
@@ -305,6 +332,55 @@ function ok(cond, quoi) {
     const en = await main(p).locator('[data-vbs="legende"]').textContent();
     ok(/Virtual station 3/.test(en) && /Nearest base 2/.test(en) && /Out of coverage 1/.test(en) && /Decision for a position/.test(await main(p).textContent()), 'vbs : vue détaillée en anglais');
     await p.evaluate(() => localStorage.setItem('rtkc.lang', 'fr'));
+    // Lecture du hub simulée : âge du calcul, vbsd absent, bases du calcul, portée, mer.
+    await p.route('**/api/v1/vbs/coverage/assessment', json(FAUSSE_LECTURE));
+    const ancienne = json(COUV_ANCIENNE);
+    await p.route('**/api/v1/vbs/coverage', ancienne);
+    await ouvrir(p, 'vbs.html');
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"] [data-vbs="base-calcul"]'));
+    const couvL = await couv.textContent();
+    ok(await main(p).locator('[data-vbs="moteur-absent"]').count() === 1 && /vbsd/.test(await main(p).locator('[data-vbs="moteur-absent"]').textContent()),
+      'vbs : vbsd absent : bandeau d\'erreur, l\'ancien calcul n\'est pas montré comme actuel');
+    ok(await main(p).locator('[data-vbs="perime"]').count() === 1 && /il y a 29/.test(couvL), 'vbs : calcul de 29 jours : âge affiché et bandeau « calcul périmé »');
+    eq([await carte.locator('[data-classe="vbs"]').count(), await carte.locator('[data-classe="near"]').count(), await carte.locator('[data-classe="hors"]').count()], [1, 2, 3],
+      'vbs : statuts de la lecture du hub (1 station virtuelle, 2 base la plus proche, 3 hors couverture)');
+    eq(await carte.locator('[data-ancien="1"]').count(), 6, 'vbs : tuiles d\'un ancien calcul pâlies');
+    const opacites = async () => p.evaluate(() => {
+      const m = document.querySelector('[data-lang]:not([hidden]) main'), t = {}, l = {};
+      m.querySelectorAll('svg[data-vbs="carte"] [data-classe]').forEach((e) => { t[e.getAttribute('data-classe')] = e.getAttribute('fill-opacity'); });
+      m.querySelectorAll('[data-classe-cle]').forEach((e) => { l[e.getAttribute('data-classe-cle')] = e.getAttribute('data-opacite'); });
+      return { t, l };
+    });
+    const opA = await opacites();
+    eq([opA.t.vbs, opA.t.near, opA.t.hors].join(' '), '0.3 0.3 0.22', 'vbs : ancien calcul, sans fond réel : tuiles pâlies (0,3 ; hors couverture 0,22)');
+    eq([opA.l.vbs, opA.l.near, opA.l.hors].join(' '), [opA.t.vbs, opA.t.near, opA.t.hors].join(' '), 'vbs : légende aux mêmes opacités que les tuiles (ancien calcul)');
+    eq(await carte.locator('[data-vbs="base-calcul"]').evaluateAll((l) => l.map((e) => e.getAttribute('data-etat')).join(',')), 'active,silent,archived',
+      'vbs : bases du calcul dessinées avec leur état (la base sans position ne l\'est pas)');
+    eq(await carte.locator('[data-vbs="base-barre"]').count(), 1, 'vbs : base archivée barrée');
+    eq(await carte.locator('[data-vbs="base"]').count(), 0, 'vbs : une base du calcul n\'est pas dessinée deux fois');
+    const legB = await main(p).locator('[data-vbs="legende-bases"]').textContent();
+    ok(/active 1/.test(legB) && /muette 1/.test(legB) && /archivée 1/.test(legB) && /inconnue/.test(legB) && /sans position/.test(legB), 'vbs : légende des bases du calcul (' + legB + ')');
+    const titres = (await carte.locator('[data-classe] title').allTextContents()).join('\n');
+    ok(/Plus couverte par le VBS : aucune base de son calcul n’est active/.test(titres) && /Bases du calcul : BASEB \(muette\), ARC \(archivée\)/.test(titres),
+      'vbs : infobulle d\'une tuile dont les bases sont muette et archivée');
+    ok(/Hors couverture : trop loin de toute base active/.test(titres) && /base active la plus proche 30 km \(portée 28 km\)/.test(titres), 'vbs : infobulle d\'une tuile trop loin (distance, portée)');
+    ok(/plus de 28 km de toute base active/.test(couvL) && await main(p).locator('[data-vbs="mer-note"]').count() === 1, 'vbs : aide de la carte (portée, mer)');
+    // Capture (VIGIE_CAPTURES) de cette vue.
+    if (process.env.VIGIE_CAPTURES) {
+      const c3 = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'fr-FR' });
+      await c3.route('**/*', (r) => (new URL(r.request().url()).hostname === '127.0.0.1' ? r.continue() : r.abort()));
+      const p3 = await page(c3);
+      await connecter(p3, 'admin', a.mdp);
+      await simulerVbs(p3);
+      await p3.route('**/api/v1/vbs/coverage/assessment', json(FAUSSE_LECTURE));
+    await p3.route('**/api/v1/vbs/coverage', json(COUV_ANCIENNE));
+      await ouvrir(p3, 'vbs.html');
+      await p3.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main svg[data-vbs="carte"] [data-vbs="base-calcul"]'));
+      await main(p3).locator('section[data-vbs="couverture"]').screenshot({ path: require('path').join(process.env.VIGIE_CAPTURES, 'vbs-couverture-lecture.png') });
+      await c3.close();
+    }
+    await p.unroute('**/api/v1/vbs/coverage/assessment');
+    await p.unroute('**/api/v1/vbs/coverage', ancienne);
     // Capture (VIGIE_CAPTURES) : la vue avec les données simulées, deviceScaleFactor 2.
     if (process.env.VIGIE_CAPTURES) {
       const c2 = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'fr-FR' });

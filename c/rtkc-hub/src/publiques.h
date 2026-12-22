@@ -176,7 +176,8 @@ typedef struct {
 	/* Mentions légales publiées dans la langue de la page, déjà rendues en HTML et vérifiées
 	 * (legal.h, mh_legal_html_refus) ; nul : pas publiées. */
 	const char *mentions_html;
-	unsigned trace_h; /* trace des positions d'une session (ROVER_TRACK_HOURS), en heures */
+	unsigned trace_h; /* trace des positions d'une session (traces des rovers), en heures ; 0 : non lue */
+	bool trace_aucune; /* vrai : aucune trace gardée (réglage à 0, conservation.h) ; trace_h est ignoré */
 	unsigned journal_j; /* journal des connexions (conservation des séries), en jours ; 0 : non purgé */
 } mh_pub_vie_privee;
 
@@ -204,9 +205,10 @@ typedef struct {
 	size_t n_annees;
 	const mh_pub_aide *aide; /* /aide ; nul : rien de réglé */
 	const mh_pub_vie_privee *vie_privee; /* /vie-privee ; nul : rien de lu */
-	/* /rover : durée de la trace des positions d'une session gardée par le hub (ROVER_TRACK_HOURS),
+	/* /rover : durée de la trace des positions d'une session gardée par le hub (conservation.h),
 	 * en heures, dite à côté des corrections ; 0 : non lue (la page le dit). */
 	unsigned rover_trace_h;
+	bool rover_trace_aucune; /* vrai : aucune trace gardée (réglage à 0) ; rover_trace_h est ignoré */
 	/* /rover : vrai si l'espace libre-service des comptes NTRIP est éteint (réglage de
 	 * l'administrateur « rovers:comptes:libre_service », éteint par défaut) : « Voir mon compte » et
 	 * « Changer le mot de passe » sont alors désactivés, avec la raison. Faux (valeur nulle) : allumés. */

@@ -304,6 +304,12 @@ def main():
     base_url = os.environ.get('MH_PUB_DB_URL')
     if not base_url:
         sys.exit('MH_PUB_DB_URL absent : lancer sous tools/base_jetable.sh')
+    # Les requêtes de l'essai (psql) tournent en UTC, comme celles du hub (db.c : SET TimeZone TO
+    # 'UTC') : sinon, sous TZ=Europe/Paris, la base jetable prend l'heure de Paris et « minuit UTC
+    # - d jours » glisse d'une heure au changement d'heure (jours semés de 13 ou 15 lignes au lieu
+    # de 14, coupure des 30 jours décalée d'une heure). La base garde son fuseau : seul le calcul
+    # des dates de l'essai change, les vérifications restent les mêmes.
+    os.environ['PGTZ'] = 'UTC'
     racine = Path(tempfile.mkdtemp(prefix='essai-positions-bases-'))
     try:
         jouer(Path(args.c).resolve(), Path(args.hubctl).resolve(), base_url, racine)

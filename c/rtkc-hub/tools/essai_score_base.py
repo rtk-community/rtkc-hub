@@ -236,6 +236,9 @@ def jouer(binaire, base_url, racine):
         verifier(b1.get('identifier') == 'Essai MUET1' and b1.get('qc_enabled') is True, 'fiche MUET1 : autres champs inchangés')
         attendu_actuel(un(h, admin, 'VIVE'), 'health_score', 91, 'fiche VIVE')
         verifier(q("SELECT health_score FROM bases WHERE mountpoint = 'MUET1'") == '83', 'en base : score de MUET1 inchangé (lecture seule)')
+        # MUET2 n'est plus reposée toutes les 2 s : sa date de dernière donnée, lue ici, reste celle que la page
+        # affiche (sans cela, elle glissait d'une minute entre la lecture et l'affichage, une fois sur trente environ).
+        vie.taire('MUET2')
         code = node('test-hub-vigie-score-muette.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN, '--phase', 'muette',
                     '--vu1', jjmm(q, 'MUET1', 'last_seen_at'), '--qc1', jjmm(q, 'MUET1', 'last_qc_at'),
                     '--vu2', jjmm(q, 'MUET2', 'last_seen_at'), '--qc2', jjmm(q, 'MUET2', 'last_qc_at'), '--moyenne', '96')

@@ -15,7 +15,7 @@
 // au changement de langue (menu « Affichage »), il passe dans l'autre bloc.
 // Session : sans session, la page de connexion ; session finie pendant la visite, la page de
 // connexion avec « #expiree » et l'identifiant gardé le temps de l'onglet (sessionStorage).
-/* global VIGIE_GABARITS, VIGIE_PAGES */
+/* global VIGIE_GABARITS, VIGIE_PAGES, VigieMenus */
 var Vigie = (function () {
   "use strict";
   var G = VIGIE_GABARITS;
@@ -565,8 +565,13 @@ var Vigie = (function () {
     }
     return j;
   }
+  // Lectures de la coquille à l'ouverture de la page (compte, nom, bandeau, réglages de la
+  // démonstration ; voir page() et charger()) : la page qui relit la même adresse pendant cette
+  // première lecture reçoit la même réponse (une copie) au lieu d'une seconde requête.
+  var partage = null;
+  function copie(j) { return j && typeof j === "object" ? JSON.parse(JSON.stringify(j)) : j; }
   function apiLecture(chemin, o) {
-    var p = api(chemin, Object.assign({}, o || {}, { lecture: true }));
+    var p = !o && partage && partage[chemin] ? partage[chemin].then(copie) : api(chemin, Object.assign({}, o || {}, { lecture: true }));
     return etat.def && etat.def.demo === true ? p : p.then(sansFictif);
   }
   // Réponse d'une relecture : vrai si elle peut s'appliquer.
@@ -580,15 +585,32 @@ var Vigie = (function () {
   // changé ou quand une saisie est en cours. Une relecture demandée (ouverture, rafraichir() après un
   // enregistrement, « Réessayer ») rend toujours la page : son message (« enregistré ») doit paraître.
   function relire() { charger(true); }
-  function charger(periodique) {
+  // moiP (ouverture seulement) : lecture du compte (/api/v1/me) partie en même temps que les données de
+  // la page, au lieu d'avant elles (une attente en série de moins à chaque changement de page) ; la page
+  // n'est dessinée qu'avec le compte, comme avant.
+  function charger(periodique, moiP) {
     clearTimeout(etat.minuterie);
     // Onglet caché : aucune relecture (rien à montrer) ; elle repart dès que l'onglet est de nouveau affiché.
     if (document.hidden && etat.donnees) { etat.enAttente = true; return Promise.resolve(); }
     var d = etat.def, moi = ++generation;
     enVol = true;
-    return Promise.all([lire("/api/v1/branding/name"), lire("/api/v1/branding"), lire("/api/v1/overview?unacked=true"), d.charger(apiLecture, outils), lire("/api/v1/demo/settings")])
+    if (moiP) { moiP = moiP.then(function (me) {
+      etat.me = me;
+      // Liens du menu réservés à un rôle (menus-ajoutes.js) : connus avant le premier rendu.
+      if (typeof VigieMenus !== "undefined" && VigieMenus) { VigieMenus.reseau(me); }
+      return me;
+    }); }
+    // À l'ouverture, ces lectures sont partagées avec la page (apiLecture), lancées avant elle.
+    var lc = function (chemin) {
+      var p = api(chemin);
+      if (moiP && partage) { partage[chemin] = p; }
+      return p.catch(function (e) { if (e instanceof Muet) { throw e; } return null; });
+    };
+    var nom = lc("/api/v1/branding/name"), bandeau = lc("/api/v1/branding"), resume = lc("/api/v1/overview?unacked=true"), demo = lc("/api/v1/demo/settings");
+    return Promise.all([nom, bandeau, resume, d.charger(apiLecture, outils), demo, moiP])
       .then(function (r) {
         if (!aJour(moi)) { return; }
+        r.pop();
         if (r[0] && typeof r[0].name === "string") { etat.nom = r[0].name; }
         if (r[1] && typeof r[1].tagline === "string") { etat.reseau = r[1].tagline; }
         if (r[2]) {
@@ -615,24 +637,33 @@ var Vigie = (function () {
         rendre(periodique === true);
         if (d.intervalle) { etat.minuterie = setTimeout(relire, d.intervalle); }
       }, function (e) {
-        if (!aJour(moi)) { return; }
-        if (!(e instanceof Muet)) { throw e; }
-        etat.muet = !!etat.donnees;
-        rendre();
-        etat.minuterie = setTimeout(charger, RELANCE_MS);
+        // À l'ouverture, une erreur des données attend le compte : la page est dessinée avec lui, comme
+        // avant ; un compte illisible l'emporte (rien n'est dessiné, comme avant).
+        if (moiP && !(e instanceof CompteIllisible)) { return moiP.then(function () { return echec(moi, e); }, function (f) { return echec(moi, f); }); }
+        return echec(moi, e);
       });
   }
+  function echec(moi, e) {
+    if (!aJour(moi)) { return; }
+    // Compte illisible à l'ouverture : rien n'est dessiné ; hub muet, nouvel essai.
+    if (e instanceof CompteIllisible) {
+      if (e.cause instanceof Muet) { setTimeout(function () { page(etat.def); }, RELANCE_MS); return; }
+      throw e.cause;
+    }
+    if (!(e instanceof Muet)) { throw e; }
+    etat.muet = !!etat.donnees;
+    rendre();
+    etat.minuterie = setTimeout(charger, RELANCE_MS);
+  }
 
+  function CompteIllisible(cause) { this.cause = cause; }
   function page(def) {
     etat.def = def;
-    api("/api/v1/me").then(function (me) {
-      etat.me = me;
-      return charger();
-    }, function (e) {
-      // Hub muet dès l'ouverture : rien à montrer, nouvel essai.
-      if (e instanceof Muet) { setTimeout(function () { page(def); }, RELANCE_MS); return; }
-      throw e;
-    });
+    // Compte et données de la page lus ensemble (voir charger) ; hub muet dès l'ouverture : rien à
+    // montrer, nouvel essai.
+    var lu = partage = { "/api/v1/me": api("/api/v1/me") };
+    var fini = function () { if (partage === lu) { partage = null; } };
+    charger(false, lu["/api/v1/me"].catch(function (e) { throw new CompteIllisible(e); })).then(fini, function (e) { fini(); throw e; });
     // Changement de langue : seul l'attribut « hidden » des deux blocs est suivi (pas celui du panneau
     // « Affichage », que affichage.js règle après chaque rendu).
     var dernier = null;

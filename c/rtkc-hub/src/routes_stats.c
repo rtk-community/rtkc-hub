@@ -58,6 +58,36 @@ static int64_t clampi(int64_t v, int64_t lo, int64_t hi)
 	return v < lo ? lo : v > hi ? hi : v;
 }
 
+/* Requête de stats_network (api/ops.rs, SQL_STATS_NETWORK), récrite pour le hub C sur les cumuls du
+ * trafic (migration 0186, tenus par la base) : même résultat, au bit près, sans relire chaque ligne
+ * de traffic (une par minute et par point de montage).
+ *   - traffic : sommes par minute (traffic_minutes), regroupées par heure comme avant ;
+ *   - top_mountpoints : heures UTC entières de la fenêtre dans traffic_heures, et l'heure entamée au
+ *     début de la fenêtre relue dans traffic (minutes après le début, avant l'heure entière suivante).
+ * Les sessions sont lues comme dans le Rust. Deux points de montage à égalité d'octets envoyés gardent
+ * un ordre non garanti, dans le Rust comme ici (ORDER BY sum(tx_bytes) seul) : l'ordre de deux ex
+ * æquo peut différer entre les deux hubs. */
+#define TRAFIC_DEBUT "now() - make_interval(hours => $1)"
+#define TRAFIC_HEURE_PLEINE "date_trunc('hour', " TRAFIC_DEBUT ", 'UTC') + interval '1 hour'"
+#define SQL_STATS_NETWORK_CUMULS                                                                                      \
+	"SELECT json_build_object(\n"                                                                                 \
+	"           'hours', $1,\n"                                                                                   \
+	"           'traffic', COALESCE((SELECT json_agg(t ORDER BY t.hour) FROM (\n"                                 \
+	"               SELECT date_trunc('hour', minute) AS hour, sum(rx_bytes) AS rx_bytes, sum(tx_bytes) AS tx_bytes\n" \
+	"                 FROM traffic_minutes WHERE minute > " TRAFIC_DEBUT " GROUP BY 1) t), '[]'::json),\n"         \
+	"           'sessions', COALESCE((SELECT json_agg(s ORDER BY s.hour) FROM (\n"                                \
+	"               SELECT date_trunc('hour', started_at) AS hour, count(*) FILTER (WHERE kind = 'client') AS clients,\n" \
+	"                      count(DISTINCT ip) FILTER (WHERE kind = 'client') AS distinct_ips\n"                   \
+	"                 FROM sessions WHERE started_at > now() - make_interval(hours => $1) GROUP BY 1) s), '[]'::json),\n" \
+	"           'top_mountpoints', COALESCE((SELECT json_agg(m) FROM (\n"                                         \
+	"               SELECT mountpoint, sum(tx_bytes) AS tx_bytes, max(clients_max) AS clients_max\n"              \
+	"                 FROM (SELECT mountpoint, tx_bytes, clients_max FROM traffic_heures\n"                       \
+	"                        WHERE heure >= " TRAFIC_HEURE_PLEINE "\n"                                             \
+	"                       UNION ALL\n"                                                                          \
+	"                       SELECT mountpoint, tx_bytes, clients_max FROM traffic\n"                              \
+	"                        WHERE minute > " TRAFIC_DEBUT " AND minute < " TRAFIC_HEURE_PLEINE ") f\n"           \
+	"                GROUP BY mountpoint ORDER BY sum(tx_bytes) DESC LIMIT 20) m), '[]'::json))"
+
 /* GET /api/v1/stats/network?hours */
 void mh_h_ops_stats_network(mh_ctx *c)
 {
@@ -73,7 +103,7 @@ void mh_h_ops_stats_network(mh_ctx *c)
 		mh_i64s(clampi(q[0].present ? q[0].i : 24, 1, 24 * 90), h);
 		const char *v[1] = {h};
 		static const unsigned t[1] = {MH_OID_INT4};
-		mh_json_reply(c, mh_qt(db, SQL_STATS_NETWORK, 1, v, nullptr, t));
+		mh_json_reply(c, mh_qt(db, SQL_STATS_NETWORK_CUMULS, 1, v, nullptr, t));
 	}
 	mh_user_free(&u);
 out:

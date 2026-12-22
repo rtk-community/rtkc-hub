@@ -234,6 +234,16 @@ static void check_alerts(mh_db *db, const json_t *b)
 	if (json_is_boolean(v = at(b, "throttled")))
 		alert_set(db, json_is_true(v), "host:throttled", "critical",
 			  "Raspberry Pi bridé : sous-tension ou limitation thermique (vcgencmd get_throttled)");
+	/* Propre au hub C : sauvegardes seulement sur ce serveur (aucune copie hors machine, ou trop
+	 * ancienne). Alerte de sécurité, toujours allumée ; évaluée à chaque inventaire (10 min). */
+	{
+		mh_buf hm;
+		mh_buf_init(&hm, 0);
+		int e = mh_host_hors_machine(at(b, "inventory"), now_ns(), &hm);
+		if (e != MH_HORS_MACHINE_INCONNU && !mh_buf_failed(&hm))
+			alert_set(db, e == MH_HORS_MACHINE_ALERTE, MH_HORS_MACHINE_CLE, "warning", hm.data ? hm.data : "");
+		mh_buf_free(&hm);
+	}
 	const json_t *cs = at(at(b, "data"), "containers");
 	for (size_t i = 0; json_is_array(cs) && i < json_array_size(cs); i++) {
 		const json_t *c = json_array_get(cs, i);

@@ -18,11 +18,13 @@
 #include "log.h"
 #include "outils_routes.h"
 #include "routes_bases.h"
+#include "routes_bases_regles.h"
 #include "query.h"
 #include "routes.h"
 #include "sql_rust.h"
 #include "text.h"
 #include "vbs.h"
+#include "vbs_couverture.h"
 #include "vbs_runtime.h"
 #include "chrono.h"
 #include <time.h>
@@ -429,6 +431,57 @@ out:
 	json_decref(probes);
 	json_decref(fam);
 	mh_vbs_views_free(&views);
+	mh_db_release(c->app->db, db);
+}
+
+/* Propre au hub C (vbs_couverture.h) : ce que lit la lecture honnête de la carte. Requête fixe ;
+ * aucune position de rover. */
+#define SQL_VBSC_LECTURE \
+	"SELECT json_build_object(\n" \
+	"  'computed_at', (SELECT max(computed_at) FROM vbs_coverage),\n" \
+	"  'age_s', (SELECT extract(epoch FROM now() - max(computed_at))::float8 FROM vbs_coverage),\n" \
+	"  'vbsd_feeds', (SELECT count(*) FROM sessions WHERE ended_at IS NULL AND kind = 'vbsd'),\n" \
+	"  'tiles', COALESCE((SELECT json_agg(t ORDER BY t.tile) FROM (\n" \
+	"      SELECT tile, clat, clon, served, reason, nearest_km, master, cluster FROM vbs_coverage) t), '[]'::json),\n" \
+	"  'bases', COALESCE((SELECT json_agg(b ORDER BY b.mountpoint) FROM (\n" \
+	"      SELECT b.mountpoint, b.state, b.lat, b.lon, c.x_m, c.y_m, c.z_m,\n" \
+	"             extract(epoch FROM now() - b.last_seen_at)::float8 AS silent_s\n" \
+	"        FROM bases b LEFT JOIN vbs_coordinates c ON c.mountpoint = b.mountpoint) b), '[]'::json))"
+
+/* GET /api/v1/vbs/coverage/assessment : âge du calcul, état de vbsd et statut de chaque tuile. */
+void mh_h_c_seul_vbs_couverture_lecture(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (mh_staff(c, &u)) {
+		json_t *doc = mh_json_cell(c, mh_q(db, SQL_VBSC_LECTURE, 0, nullptr, nullptr));
+		if (doc) {
+			const mh_config *cfg = &c->app->cfg;
+			const char *dir = cfg->vbs_config_dir ? cfg->vbs_config_dir : "/etc/vbs";
+			bool actif = mh_vbs_actif(db, cfg), bin_ok = mh_vbs_bin_ok(cfg);
+			json_t *rt = mh_vbs_runtime(actif, bin_ok, cfg->vbsd_bin, dir, (double)time(nullptr));
+			mh_vbsc_ctx x = {.enabled = actif,
+					 .bin_ok = bin_ok,
+					 .runtime_state = json_string_value(json_object_get(rt, "state")),
+					 .stale_after_s = cfg->vbs_coverage_stale_h * 3600.0,
+					 .live_after_s = (double)cfg->vbs_live_after_s,
+					 .max_km = cfg->vbs_coverage_max_km,
+					 .mer = mh_point_mer_ou_sans_fond};
+			json_t *r = mh_vbsc_evaluer(doc, &x);
+			json_decref(rt);
+			json_decref(doc);
+			if (r)
+				mh_resp_json(c, 200, r);
+			else
+				mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		}
+	}
+	mh_user_free(&u);
+out:
 	mh_db_release(c->app->db, db);
 }
 

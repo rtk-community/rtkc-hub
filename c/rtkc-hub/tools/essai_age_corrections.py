@@ -61,6 +61,9 @@ def jouer(binaire, hubctl, base_url, racine):
     def purge():
         e = dict(h.env_hubctl)
         e['RETENTION_DAYS'] = '30'
+        # Le relevé horaire lit les points GGA gardés : les traces des rovers (aucune par défaut,
+        # conservation.h) sont gardées 24 h pour cet essai, comme avant ce changement de défaut.
+        e['ROVER_TRACK_HOURS'] = '24'
         res = subprocess.run([str(hubctl), 'purge'], env=e, capture_output=True, timeout=120,
                              stdin=subprocess.DEVNULL)
         return res.returncode, (res.stdout + res.stderr).decode(errors='replace')[:300]

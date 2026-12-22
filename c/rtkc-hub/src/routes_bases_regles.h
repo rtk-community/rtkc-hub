@@ -21,6 +21,9 @@ NODISCARD json_t *mh_bases_mouvement_copie(mh_db *db, mh_buf *err);
 /* Vrai si le point tombe en mer d'après les fonds de carte du hub (milieu au sol des rovers,
  * routes_rovers_mouvement.c) ; inconnu (côte incertaine, fonds absents) : faux. */
 NODISCARD bool mh_point_en_mer(double lat, double lon);
+/* Même lecture, pour la carte de couverture VBS (vbs_couverture.h) : 1 en mer, 0 terre ou côte
+ * incertaine, -1 sans fond de carte (`arg` inutilisé). */
+NODISCARD int mh_point_mer_ou_sans_fond(double lat, double lon, void *arg);
 
 /* Règle « mer » (bases_regles.h) au moment de valider la base `mp` (n octets) : texte du refus si
  * la règle est allumée, la base en mer et sans situation « en mer » ni « mobile » déclarée ; nul

@@ -75,6 +75,7 @@ void mh_h_c_seul_bascule_get(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bascule_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_absentes(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_absentes_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_apercu(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_demandes_moyenne(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_events(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_extras(mh_ctx *c) __attribute__((weak));
@@ -244,12 +245,19 @@ void mh_h_c_seul_demo_vbs(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_demo_vbs_decide(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_demo_ssr(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_demo_ginan(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_couverture_lecture(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_vigie_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_vigie_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_zones_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_zones_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vendor_echarts(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vigie(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_engines(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_engine_recommend(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_engine_mounts(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_plus_status(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_plus_settings(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_vbs_plus_update(mh_ctx *c) __attribute__((weak));
 void mh_h_core_caster_reload(mh_ctx *c) __attribute__((weak));
 void mh_h_core_caster_status(mh_ctx *c) __attribute__((weak));
 void mh_h_core_change_password(mh_ctx *c) __attribute__((weak));
@@ -482,6 +490,8 @@ void mh_h_vbs_rovers(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_stats(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_status(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_update_probe(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_traces_rovers_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_traces_rovers_regler(mh_ctx *c) __attribute__((weak));
 
 const mh_route mh_routes[] = {
 	{"POST", "/api/v1/auth/login", mh_h_core_login, 0, "core::login"},
@@ -765,6 +775,7 @@ const mh_route mh_routes[] = {
 	/* Rovers simultanés (pages Vigie), calculés de la table traffic : donnees_simultanes.c. */
 	{"GET", "/api/v1/stats/network/concurrent", mh_h_c_seul_stats_concurrent, 0, "c_seul::stats_concurrent"},
 	{"GET", "/api/v1/stats/network/peaks", mh_h_c_seul_stats_peaks, 0, "c_seul::stats_peaks"},
+	{"GET", "/api/v1/vbs/coverage/assessment", mh_h_c_seul_vbs_couverture_lecture, 0, "c_seul::vbs_couverture_lecture"},
 	{"GET", "/api/v1/vbs/vigie/settings", mh_h_c_seul_vbs_vigie_reglage_lire, 0, "c_seul::vbs_vigie_reglage_lire"},
 	{"PUT", "/api/v1/vbs/vigie/settings", mh_h_c_seul_vbs_vigie_reglage_regler, 0, "c_seul::vbs_vigie_reglage_regler"},
 	{"GET", "/api/v1/maintenance/windows", mh_h_c_seul_maintenance_list, 0, "c_seul::maintenance_list"},
@@ -1003,10 +1014,23 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/fond-carte/settings", mh_h_c_seul_fond_carte_reglage_regler, 0, "c_seul::fond_carte_reglage_regler"},
 	{"GET", "/carte-fond/{*name}", mh_h_c_seul_fond_carte, 0, "c_seul::fond_carte"},
 	{"GET", "/vendor/maplibre/{*name}", mh_h_c_seul_vendor_maplibre, 0, "c_seul::vendor_maplibre"},
+	/* Contrat des moteurs et publications locales de VBS+. */
+	{"GET", "/api/v1/engines", mh_h_c_seul_engines, 0, "c_seul::engines"},
+	{"PUT", "/api/v1/engines/recommendations", mh_h_c_seul_engine_recommend, 0, "c_seul::engine_recommend"},
+	{"GET", "/api/v1/engines/mountpoints", mh_h_c_seul_engine_mounts, 0, "c_seul::engine_mounts"},
+	{"GET", "/api/v1/vbs-plus/status", mh_h_c_seul_vbs_plus_status, 0, "c_seul::vbs_plus_status"},
+	{"GET", "/api/v1/vbs-plus/settings", mh_h_c_seul_vbs_plus_settings, 0, "c_seul::vbs_plus_settings"},
+	{"PUT", "/api/v1/vbs-plus/settings", mh_h_c_seul_vbs_plus_update, 0, "c_seul::vbs_plus_update"},
 	/* Bases proxy absentes de la table des sources (src/routes_bases_absentes.c, table
 	 * base_sourcetable_presence, migration 0183 ; réglage « bases:table_sources », entrées relayées
 	 * non enregistrées et absence après 7 jours par défaut). */
 	{"GET", "/api/v1/bases-absentes", mh_h_c_seul_bases_absentes, 0, "c_seul::bases_absentes"},
 	{"PUT", "/api/v1/bases-absentes/settings", mh_h_c_seul_bases_absentes_regler, 0, "c_seul::bases_absentes_regler"},
+	/* src/routes_traces_rovers.c : traces des rovers (gga_points), aucune gardée par défaut. */
+	{"GET", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_lire, 0, "c_seul::traces_rovers_lire"},
+	{"PUT", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_regler, 0, "c_seul::traces_rovers_regler"},
+	/* Aperçu de ce qui partirait chez le fournisseur d'IA, sans rien envoyer (src/routes_agent.c,
+	 * src/ai_contexte.c ; docs/hub-c/assistant-ia.md). */
+	{"POST", "/api/v1/ai/apercu", mh_h_c_seul_ai_apercu, 0, "c_seul::ai_apercu"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };
