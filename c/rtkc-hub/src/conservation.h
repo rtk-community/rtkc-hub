@@ -32,6 +32,17 @@
  * moins : la plus courte période de plusieurs jours des statistiques (pics de chaque jour,
  * disponibilité) ; en dessous, une fausse manœuvre effacerait d'un coup tout l'historique. Pour
  * garder moins longtemps les données à identifiant, c'est le plafond ci-dessus (1 jour au moins).
+ *
+ * Traces des rovers (table gga_points : un point GGA par minute et par session, avec la position
+ * fine du rover) : règle du projet (RGPD par défaut, AGENTS.md § 5) : la position d'un rover sert en
+ * direct, puis la session n'en garde qu'un arrondi à 0,1° ; toute conservation plus longue est un
+ * réglage de l'administrateur, désactivé par défaut. Durée en heures, de 0 à 8 784 (un an) :
+ *   0 (DÉFAUT) : aucune trace gardée ; mh-poller n'écrit aucun point et la purge efface ceux qui
+ *     restent (détail d'une session, carte de densité et âge des corrections restent vides) ;
+ *   N : chaque point est gardé N heures (le hub Rust : ROVER_TRACK_HOURS, 24 par défaut, 1 au moins).
+ * Source : le réglage du back-office (clé « rovers:traces », {"heures": N}) s'il existe ; sinon la
+ * variable ROVER_TRACK_HOURS ; sinon 0. Valeur illisible (réglage ou variable) : 0, le plus strict.
+ * Passer à une durée plus courte, ou à 0, efface tout de suite ce qui dépasse (routes_traces_rovers.c).
  */
 #ifndef MH_CONSERVATION_H
 #define MH_CONSERVATION_H
@@ -54,6 +65,15 @@ enum {
 enum { MH_POSITIONS_BASES_MIN_JOURS = 120, MH_POSITIONS_BASES_MAX_JOURS = 3650, MH_POSITIONS_BASES_DEFAUT_JOURS = 1095 };
 
 #define MH_POSITIONS_BASES_CLE "conservation:positions_bases"
+
+/* Traces des rovers (voir plus haut). */
+enum { MH_TRACES_MAX_HEURES = 24 * 366, MH_TRACES_PROPOSEES_HEURES = 24 };
+
+#define MH_TRACES_CLE "rovers:traces"
+#define MH_TRACES_ENV "ROVER_TRACK_HOURS"
+
+/* Origine de la durée des traces en vigueur. */
+typedef enum { MH_TRACES_DEFAUT, MH_TRACES_ENVIRONNEMENT, MH_TRACES_REGLAGE } mh_traces_origine;
 
 typedef struct {
 	int32_t plafond; /* réglage du back-office, ou 182 */
@@ -91,5 +111,23 @@ bool mh_positions_bases_jours_valides(int64_t j);
 /* Valeur de la clé « conservation:positions_bases » (au plus MH_CONSERVATION_REGLAGE_MAX octets) :
  * {"jours": N}, N entier de 120 à 3 650. Faux sinon (*jours inchangé). */
 NODISCARD bool mh_positions_bases_reglage_lire(const char *txt, size_t n, int32_t *jours);
+
+/* Traces des rovers : vrai si 0 ≤ h ≤ 8 784. */
+bool mh_traces_heures_valides(int64_t h);
+
+/* Valeur de la clé « rovers:traces » (au plus MH_CONSERVATION_REGLAGE_MAX octets) : {"heures": N},
+ * N entier de 0 à 8 784. Faux sinon (*heures inchangé). */
+NODISCARD bool mh_traces_reglage_lire(const char *txt, size_t n, int32_t *heures);
+
+/* ROVER_TRACK_HOURS (`s`, nul si la variable est absente) : absente ou vide → 0 (*lue faux) ;
+ * chiffres décimaux, précédés au plus d'un « + » (lecture du hub Rust) → la valeur, ramenée à
+ * 8 784 au plus (*lue vrai) ; autre chose (signe « - », blancs, lettres…) → 0, *lue vrai et
+ * *illisible vrai. Jamais de valeur négative. */
+int32_t mh_traces_env(const char *s, bool *lue, bool *illisible);
+
+/* Durée en vigueur : le réglage s'il est présent (`reglage_present` ; illisible → 0), sinon la
+ * variable si elle est donnée, sinon 0. `*origine` dit d'où elle vient. */
+int32_t mh_traces_resoudre(bool reglage_present, bool reglage_lisible, int32_t reglage, bool env_lue, int32_t env,
+			   mh_traces_origine *origine);
 
 #endif

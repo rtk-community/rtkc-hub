@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Ajouts propres au hub C, voulus et datés, que le hub Rust n'a pas. Ce fichier est À PART de regles.json : il ne décrit que le hub C, n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Côté C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py).",
+ "_lisez_moi": "Ajouts propres au hub C, voulus et datés, que le hub Rust n'a pas. Ce fichier est À PART de regles.json : il ne décrit que le hub C, n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Côté C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite.",
  "tables": {
   "settings": [
    {
@@ -486,6 +486,23 @@
    "raison": "minimum du serveur pour l'adoption PPP (propre au hub C, 60 par défaut) ramené à 1 dans la base du C, pour que l'adoption « min_n bornée à 1 » du scénario moteur_ppp se compare au Rust, qui n'a pas ce minimum ; la ligne posée est déclarée dans « tables » (settings)",
    "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md",
    "commit": "b0c5650"
+  }
+ ],
+ "lignes_rust": [
+  {
+   "table": "gga_points",
+   "scenarios": [
+    "fond_purge_invalide"
+   ],
+   "egal": {
+    "session_id": 9004,
+    "lat": 45.1,
+    "lon": 4.5,
+    "mountpoint": "P1"
+   },
+   "raison": "ROVER_TRACK_HOURS illisible (« x ») : le Rust revient à son défaut de 24 h et garde le point d'une heure ; le hub C revient à SON défaut, aucune trace gardée (src/conservation.h, RGPD par défaut), et efface tous les points. Les autres scénarios ont ROVER_TRACK_HOURS=24 posé pour les deux hubs (banc.py, env_hub) ou leur propre valeur lisible, et restent comparés",
+   "decision": "règle du projet « données personnelles : rien de gardé par défaut » (10/11/2026) ; audit RGPD de décembre 2026 : ROVER_TRACK_HOURS=0 accepté, et 0 par défaut",
+   "commit": "branche claude/traces-rovers-interrupteur"
   }
  ]
 }

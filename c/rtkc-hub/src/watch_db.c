@@ -704,36 +704,9 @@ bool mh_retention_interval_days(int64_t days, int64_t factor, int32_t *out)
 	return true;
 }
 
-/* std::env::var("ROVER_TRACK_HOURS").parse::<i32>() ou 24 */
-static int32_t track_hours(void)
-{
-	const char *s = getenv("ROVER_TRACK_HOURS");
-	if (!s || !mh_utf8_valid(s, strlen(s)))
-		return 24;
-	bool neg = *s == '-';
-	if (*s == '+' || *s == '-')
-		s++;
-	if (!*s)
-		return 24;
-	int64_t v = 0;
-	for (; *s; s++) {
-		if (*s < '0' || *s > '9')
-			return 24;
-		v = v * 10 + (*s - '0');
-		if (v > (int64_t)INT32_MAX + 1)
-			return 24;
-	}
-	if (neg)
-		v = -v;
-	if (v > INT32_MAX || v < INT32_MIN)
-		return 24;
-	return (int32_t)v;
-}
-
-static int32_t clamp_track(int32_t h)
-{
-	return h < 1 ? 1 : h > 24 * 366 ? 24 * 366 : h;
-}
+/* Traces des rovers (gga_points) : durée en vigueur lue par mh_db_traces_rovers (conservation.h :
+ * réglage du back-office, sinon ROVER_TRACK_HOURS, sinon 0 = aucune trace gardée). Écart voulu avec
+ * le hub Rust (24 h par défaut, 1 h au moins) : banc/ecarts_c.json. */
 
 /* QC_DETAIL_DAYS (propre au hub C, issue #148) : nombre de jours pendant lesquels le contrôle
  * qualité est gardé fenêtre par fenêtre ; au-delà, une seule ligne par base et par heure.
@@ -882,7 +855,14 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 {
 	*n = 0;
 	char th[16], d1[16], d4[16], dp[16];
-	snprintf(th, sizeof th, "%" PRId32, clamp_track(track_hours()));
+	int32_t traces_h;
+	mh_traces_origine traces_o;
+	bool traces_ill;
+	if (mh_db_traces_rovers(db, &traces_h, &traces_o, &traces_ill, err, el) != 0)
+		return -1;
+	if (traces_ill)
+		mh_warn("traces des rovers : réglage ou ROVER_TRACK_HOURS illisible, aucune trace gardée");
+	snprintf(th, sizeof th, "%" PRId32, traces_h);
 	static const unsigned I4[1] = {23};
 	const char *vt[1] = {th};
 	/* Hub C seul (age_corrections.h) : avant que les points GGA ne partent, médiane de l'âge des
@@ -892,8 +872,7 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 	if (!mh_db_ok(ra))
 		mh_warn("âge des corrections : relevé horaire refusé par la base");
 	PQclear(ra);
-	if (count_rows(mh_qt(db, "DELETE FROM gga_points WHERE at < now() - make_interval(hours => $1)", 1, vt, nullptr, I4),
-		       n, err, el) != 0)
+	if (mh_db_traces_rovers_purger(db, traces_h, n, err, el) != 0)
 		return -1;
 	if (count_rows(mh_q(db, "DELETE FROM station_idempotency WHERE created_at < now() - interval '7 days'", 0, nullptr,
 			    nullptr),
@@ -1039,9 +1018,13 @@ int mh_privacy_check(mh_db *db, int64_t retention_days, mh_buf *out, char *err, 
 		mh_buf_putf(out, "RETENTION_DAYS=%" PRId64 " invalide (au moins 1 jour) : purge suspendue", retention_days);
 		return 0;
 	}
-	int32_t track_h = track_hours();
+	int32_t track_h;
+	mh_traces_origine track_o;
+	bool track_ill;
+	if (mh_db_traces_rovers(db, &track_h, &track_o, &track_ill, err, el) != 0)
+		return -1;
 	char th[16], d1[16];
-	snprintf(th, sizeof th, "%" PRId32, clamp_track(track_h));
+	snprintf(th, sizeof th, "%" PRId32, track_h);
 	snprintf(d1, sizeof d1, "%" PRId32, days);
 	const char *v[2] = {th, d1};
 	static const unsigned T[2] = {23, 23};

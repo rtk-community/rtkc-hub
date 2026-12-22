@@ -228,13 +228,19 @@ void mh_pub_rover_ajouts(mh_buf *b, mh_pub_langue l, const mh_pub_donnees *d)
 	bouton(b, "rv-ma-position", L(l, "Ma position (navigateur)", "My position (browser)"));
 	mh_buf_puts(b, "</div>" NOTEA " id=\"rv-conseil\"></p>" NOTEA " id=\"rv-octets\"></p>" NOTEA " id=\"rv-trace\">");
 	/* Ce que deviennent les positions envoyées (RGPD) : la GGA part vers le caster du hub, qui garde la
-	 * trace d'une session ROVER_TRACK_HOURS heures (même durée que la page Vie privée). */
+	 * trace d'une session le temps réglé par l'administrateur, aucune par défaut (conservation.h ; même
+	 * durée que la page Vie privée). */
 	mh_buf_puts(b, L(l, "Pendant les corrections, la position du récepteur (phrase GGA) est envoyée au caster du hub pour "
 			    "choisir ou calculer la base. ",
 			 "While corrections run, the receiver position (GGA sentence) is sent to the hub’s caster to choose or "
 			 "compute the base. "));
 	unsigned h = d != nullptr ? d->rover_trace_h : 0;
-	if (h != 0 && l == MH_PUB_EN)
+	if (d != nullptr && d->rover_trace_aucune)
+		mh_buf_puts(b, L(l, "Le hub ne garde aucune trace des positions : elles servent en direct, puis la session n’en garde "
+				    "qu’un arrondi à 0,1°.",
+				 "The hub keeps no position trace: positions are used live, then the session keeps only a value "
+				 "rounded to 0.1°."));
+	else if (h != 0 && l == MH_PUB_EN)
 		mh_buf_putf(b, "The position trace of a session is kept for %u h, then erased.", h);
 	else if (h != 0)
 		mh_buf_putf(b, "La trace des positions d’une session est gardée %u h, puis effacée.", h);

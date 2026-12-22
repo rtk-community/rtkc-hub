@@ -1251,6 +1251,18 @@ static void vie_privee_vigie(void)
 	CHECK(contient(b.data, b.len, "Association &lt;Essai&gt;, contact not available (not yet written in the legal notice). Data protection officer: M. Dupont.</p>"));
 	CHECK(contient(b.data, b.len, "<td>8,784 h, then erased</td>") && contient(b.data, b.len, "<td>1 day</td>"));
 	CHECK(contient(b.data, b.len, "their address is not published yet."));
+	/* aucune trace gardée (réglage par défaut des traces des rovers) : dit, en anglais puis en français */
+	v.trace_aucune = true;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "<td>no trace kept: the position is used live, then the session keeps only a value rounded to 0.1°</td>"));
+	CHECK(!contient(b.data, b.len, "8,784 h"));
+	q.langue = MH_PUB_FR;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "<tr><td>Trace des positions d’une session</td><td>aucune trace gardée : la position sert en direct, puis la session n’en garde qu’un arrondi à 0,1°</td></tr>"));
+	v.trace_aucune = false;
+	q.langue = MH_PUB_EN;
 	/* durée des séries non purgée (RETENTION_DAYS < 1) : dite */
 	v.journal_j = 0;
 	mh_buf_reset(&b);
@@ -1304,6 +1316,18 @@ static void rover_vigie(void)
 	CHECK(contient(b.data, b.len, "<h1>Réseau &lt;Bocage&gt; Rover</h1>") && contient(b.data, b.len, "<html lang=\"en\">"));
 	CHECK(contient(b.data, b.len, "The position trace of a session is kept for 24 h, then erased."));
 	CHECK(contient(b.data, b.len, "Get corrections") && !contient(b.data, b.len, "RTK Community"));
+	/* aucune trace gardée (défaut des traces des rovers) : dit, en anglais puis en français */
+	d.rover_trace_aucune = true;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "The hub keeps no position trace: positions are used live, then the session keeps only a value rounded to 0.1°."));
+	CHECK(!contient(b.data, b.len, "kept for 24 h"));
+	q.langue = MH_PUB_FR;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "Le hub ne garde aucune trace des positions : elles servent en direct, puis la session n’en garde qu’un arrondi à 0,1°."));
+	d.rover_trace_aucune = false;
+	q.langue = MH_PUB_EN;
 	/* nom par défaut du hub : « RTKC Rover », jamais « RTKC Hub Rover » */
 	d.nom_reseau = "RTKC Hub";
 	mh_buf_reset(&b);

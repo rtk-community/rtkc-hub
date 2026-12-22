@@ -474,6 +474,8 @@ void mh_h_vbs_rovers(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_stats(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_status(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_update_probe(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_traces_rovers_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_traces_rovers_regler(mh_ctx *c) __attribute__((weak));
 
 const mh_route mh_routes[] = {
 	{"POST", "/api/v1/auth/login", mh_h_core_login, 0, "core::login"},
@@ -985,5 +987,8 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/fond-carte/settings", mh_h_c_seul_fond_carte_reglage_regler, 0, "c_seul::fond_carte_reglage_regler"},
 	{"GET", "/carte-fond/{*name}", mh_h_c_seul_fond_carte, 0, "c_seul::fond_carte"},
 	{"GET", "/vendor/maplibre/{*name}", mh_h_c_seul_vendor_maplibre, 0, "c_seul::vendor_maplibre"},
+	/* src/routes_traces_rovers.c : traces des rovers (gga_points), aucune gardée par défaut. */
+	{"GET", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_lire, 0, "c_seul::traces_rovers_lire"},
+	{"PUT", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_regler, 0, "c_seul::traces_rovers_regler"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };

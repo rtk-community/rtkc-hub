@@ -148,6 +148,8 @@ HUB_SRC += $(wildcard src/donnees_*.c src/collecte_*.c)
 # aux listes communes.
 VBSV_SRC = src/vbs_vigie.c
 HUB_SRC += src/vbs_vigie.c src/routes_vbs_vigie.c
+# Traces des rovers (propre au hub C ; aucune gardée par défaut, conservation.h).
+HUB_SRC += src/routes_traces_rovers.c
 HUB_HDR  = $(HDR) $(wildcard src/*.h) $(B)/gen/rovers_stats_carte.h
 B       = build
 # Requête de GET /api/v1/rovers/stats : celle du Rust (src/sql_rust.h) avec la carte de chaleur
@@ -267,7 +269,7 @@ include bases_vigie.mk
 # Interface Vigie (propre au hub C) : fichiers intégrés au programme, GET /vigie/{*name}.
 include vigie.mk
 
-.PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet verif-station-autonome verif-station-chaine verif-chaine-corrections oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
+.PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet verif-station-autonome verif-station-chaine verif-chaine-corrections oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-traces-rovers essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
 
 all: $(B)/mh-backoffice $(B)/mh-mcp $(B)/mh-poller $(B)/mh-transform $(B)/mh-hubctl $(B)/mh-qc $(B)/mh-host $(B)/mh-auth-cli $(B)/libmhauth.a
 
@@ -663,6 +665,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 	$(MAKE) essai-moderation-caster
 	$(MAKE) essai-rover-donnees
 	$(MAKE) essai-age-corrections
+	$(MAKE) essai-traces-rovers
 	$(MAKE) essai-positions-bases
 	$(MAKE) test-donnees essai-donnees
 
@@ -1306,6 +1309,12 @@ essai-retrait-messages: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 # vide l'historique.
 essai-age-corrections: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_age_corrections.py --c $(B)/mh-backoffice-san --hubctl $(B)/mh-hubctl-san
+
+# Traces des rovers (propre au hub C ; aucune gardée par défaut) : le hub C, son mh-poller et un faux
+# caster sur une base jetable ; coupé = aucun point GGA écrit ; allumé = points, durée raccourcie ou
+# coupure = effacement immédiat et journal ; ROVER_TRACK_HOURS=0 accepté ; page Vigie FR et EN.
+essai-traces-rovers: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/faux-caster
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_traces_rovers.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --hubctl $(B)/mh-hubctl-san
 
 # Essais de sécurité de la lecture du corps des requêtes (audit de décembre 2026, H-01 à H-03) :
 # limite du corps, dépôt volumineux refusé avant sa lecture, corps en morceaux décodé au fil de

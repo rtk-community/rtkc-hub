@@ -12,7 +12,7 @@ personnelle au sens du RGPD. Le contrat fixe ce que le hub en garde, en montre e
 
 | Donnée | Conservation |
 | --- | --- |
-| GGA reçues (trace de la session) | **corrigé le 2/11** : le hub gardait une trace des GGA (`gga_points`) pendant la rétention générale (30 jours), contrairement à ce que disait ce document. Elle est désormais **effacée au bout de 24 h** (`ROVER_TRACK_HOURS`), le temps de la modération par l'équipe (détail d'une session, positions arrondies à ≈ 10 m) ; la carte de densité ne couvre donc plus que 24 h |
+| GGA reçues (trace de la session) | **aucune trace gardée par défaut** (décembre 2026) : la position sert en direct (NEAR, VBS), puis la session n'en garde qu'un arrondi à 0,1°. Garder une trace (`gga_points`, un point par minute, pour le détail d'une session réservé à l'équipe, la carte de densité et l'âge des corrections) est un **réglage de l'administrateur**, « Traces des rovers » dans Vigie (Système › Données), de 1 à 8784 h (24 h proposées), journalisé ; à défaut de réglage, `ROVER_TRACK_HOURS` de la machine (0 ou absente : aucune). Le couper ou raccourcir la durée efface aussitôt ce qui dépasse. L'administrateur qui l'allume l'indique dans sa politique de confidentialité ; la page « Vie privée » du hub affiche la durée en vigueur. *Historique : le 2/11, la trace était gardée 24 h (auparavant 30 jours).* |
 | Dernière position d'une session | une seule, remplacée à chaque GGA, le temps de la session (modération) ; **arrondie à 0,1° (≈ 10 km) à la fin de la session** (implémenté le 2/11, y compris pour les sessions déjà terminées) |
 | Position dans les listes de l'équipe | arrondie à ≈ 100 m (≈ 10 m dans le détail d'une session, réservé à l'équipe) — déjà en place |
 | Carte de densité | mailles de 0,1° vues par au moins 3 sessions — déjà en place |
@@ -47,8 +47,8 @@ NTRIP gardé seulement par son empreinte. **Ajoutés le 2/11** :
 
 - **Rétention des sessions de rover** : 30 jours (`RETENTION_DAYS`) ; celles des sources restent
   gardées 4 fois plus longtemps (historique d'exploitation).
-- **Vérification automatique**, après chaque purge horaire : aucune GGA au-delà de
-  `ROVER_TRACK_HOURS` + 2 h, aucune session de rover terminée avec une position plus fine que 0,1°,
+- **Vérification automatique**, après chaque purge horaire : aucune GGA au-delà de la durée des
+  traces des rovers (réglage de Vigie, sinon `ROVER_TRACK_HOURS`, 0 par défaut) + 2 h, aucune session de rover terminée avec une position plus fine que 0,1°,
   aucune au-delà de la rétention ; sinon alerte `privacy:rovers` à l'opérateur (levée d'elle-même
   quand tout rentre dans l'ordre). Même contrôle dans `scripts/e2e.sh`.
 - **Effacement** : `POST /api/v1/rover/devices/{id}/erase`, par l'appareil lui-même (portée

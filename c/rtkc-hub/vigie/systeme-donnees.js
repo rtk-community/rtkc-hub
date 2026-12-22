@@ -11,7 +11,8 @@
 //   /api/v1/vbs/journal/settings, /stats/corrections-age/settings, /rover-messages/settings,
 //   /rovers/motion/settings, /rovers/agl/settings, /vbs/vigie/settings, /meteo/sinex-tro/settings,
 //   /meteo/epn/settings, /meteo/iono/settings, /altimetry/settings, /fond-carte/settings (fond de carte
-//   OpenFreeMap des cartes de Vigie, par le cache du hub).
+//   OpenFreeMap des cartes de Vigie, par le cache du hub), /rovers/tracks/settings (traces des rovers,
+//   aucune gardée par défaut ; durée en heures, 1 à 8784 ; couper efface les points gardés).
 // Une route absente (404) cache sa rangée : la page vit aussi avec un hub qui ne les a pas.
 /* global Vigie, Systeme */
 (function () {
@@ -27,11 +28,13 @@
       duree: "Durée de conservation", dureeX: "Plafond de tout ce qui porte un identifiant : adresses de connexion, journal des bases, alertes, historiques. Au-delà, c’est effacé au passage de la purge, chaque heure.",
       dureeL: "Durée (jours)", entre: function (m) { return "Entre 1 et " + m + " jours."; }, auPlus: function (m) { return m + " jours au plus"; },
       trop: function (v, m) { return v + " jours, c’est trop : " + m + " jours au plus."; }, pasNombre: function (m) { return "Un nombre entier de jours, entre 1 et " + m + "."; },
+      tropH: function (v, m) { return v + " heures, c’est trop : " + m + " heures au plus."; }, pasNombreH: function (m) { return "Un nombre entier d’heures, entre 1 et " + m + "."; },
       neChangePas: "Ce qui ne change pas", ncp: ["La diffusion aux rovers", "Les enregistrements bruts (leur durée est dans Système › Déplacement SSD)", "Les alertes en cours, toujours affichées", "Les dernières 24 heures, toujours affichées"],
       aucun: "Aucun changement.", changements: function (n) { return n + (n > 1 ? " changements à enregistrer." : " changement à enregistrer."); },
       enregistrer: "Enregistrer", enregistre: "Réglages enregistrés.", efface: function (n) { return " " + n + " ligne(s) effacée(s)."; },
       seulAdmin: "Seul un administrateur peut changer ces réglages.",
       couperQ: "Couper ces réglages ?", couperTxt: function (l) { return "Couper efface ce qu’ils ont gardé : " + l + ". Rien ne peut être annulé."; }, couper: "Couper et enregistrer",
+      reduireQ: "Raccourcir la durée ?", reduireTxt: function (l) { return "Raccourcir efface tout de suite ce qui dépasse la nouvelle durée : " + l + ". Rien ne peut être annulé."; }, reduire: "Raccourcir et enregistrer",
       illisible: "Le réglage enregistré est illisible : il reste coupé.",
       rovers: "Calculs sur les rovers", roversD: "positions des rovers, calculées à la lecture",
       demoT: "Mode démonstration", demoD: "bases et rovers fictifs, jamais gardés ni envoyés", demo: "Montrer des bases et des rovers fictifs",
@@ -42,6 +45,11 @@
       vbsjAide: function (p, m) { return p + " jours proposés, " + m + " au plus ; ce qui dépasse est effacé dans les 30 s."; },
       agec: "Âge des corrections vu par les rovers", agecX: function (h, j) { return "Médiane de chaque heure, par base et pour le VBS, d’après les GGA des rovers. " + h + " heure(s) gardée(s), " + j + " jours au plus ; couper efface cet historique."; },
       rmsg: "Retrait des messages aux rovers", rmsgX: function (j) { return "Garde chaque message envoyé aux rovers et les appareils qui l’ont reçu, pour pouvoir le retirer. Gardé " + j + " jours au plus ; couper efface tout."; },
+      traces: "Traces des rovers", tracesX: "Garde un point par minute de la position de chaque rover connecté, pour le détail d’une session, la carte de densité et l’âge des corrections. Coupé, la position ne sert qu’en direct et la session n’en garde qu’un arrondi à 0,1°. Couper ou raccourcir efface tout de suite les points qui dépassent.",
+      tracesL: "Durée de la trace (heures)", tracesAide: function (p, m) { return p + " heures proposées, " + m + " au plus (un an)."; },
+      tracesGarde: function (n) { return n ? " " + n + (n > 1 ? " points gardés." : " point gardé.") : " Aucun point gardé."; },
+      tracesEnv: function (h) { return " Réglé sur la machine (ROVER_TRACK_HOURS = " + h + ") ; ce qui est enregistré ici l’emporte."; },
+      agecTraces: " Demande « Traces des rovers » : sans trace gardée, rien n’est mesuré.",
       carteT: "Cartes", carteD: "fond des cartes de Vigie", fond: "Fond de carte OpenFreeMap",
       fondX: "Routes, villes et relief sous les cartes de Vigie. Allumé, le hub contactera tiles.openfreemap.org pour télécharger les morceaux de carte, puis les gardera en cache sur son disque (30 jours) ; le navigateur ne contacte que le hub. Données © contributeurs OpenStreetMap, carte OpenFreeMap et OpenMapTiles. Éteint, les cartes gardent leur fond dessiné par le hub, sans aucun contact extérieur.",
       rmv: "Deviner le type des rovers", rmvX: "Vitesse, cap, altitude, terre ou mer et type deviné des rovers en cours, calculés à la lecture ; rien n’est gardé.",
@@ -86,11 +94,13 @@
       duree: "Retention period", dureeX: "Ceiling for everything that carries an identifier: sign-in addresses, base log, alerts, history. Beyond that, it is erased by the purge, every hour.",
       dureeL: "Period (days)", entre: function (m) { return "Between 1 and " + m + " days."; }, auPlus: function (m) { return m + " days at most"; },
       trop: function (v, m) { return v + " days is too long: " + m + " days at most."; }, pasNombre: function (m) { return "A whole number of days, between 1 and " + m + "."; },
+      tropH: function (v, m) { return v + " hours is too long: " + m + " hours at most."; }, pasNombreH: function (m) { return "A whole number of hours, between 1 and " + m + "."; },
       neChangePas: "What does not change", ncp: ["Broadcasting to rovers", "Raw recordings (their retention is in System › SSD move)", "Ongoing alerts, always shown", "The last 24 hours, always shown"],
       aucun: "No change.", changements: function (n) { return n + (n > 1 ? " changes to save." : " change to save."); },
       enregistrer: "Save", enregistre: "Settings saved.", efface: function (n) { return " " + n + " row(s) erased."; },
       seulAdmin: "Only an administrator can change these settings.",
       couperQ: "Turn these settings off?", couperTxt: function (l) { return "Turning off erases what they kept: " + l + ". This cannot be undone."; }, couper: "Turn off and save",
+      reduireQ: "Shorten the period?", reduireTxt: function (l) { return "Shortening erases at once what is older than the new period: " + l + ". This cannot be undone."; }, reduire: "Shorten and save",
       illisible: "The saved setting is unreadable: it stays off.",
       rovers: "Rover calculations", roversD: "rover positions, computed when read",
       demoT: "Demo mode", demoD: "made-up bases and rovers, never kept or sent", demo: "Show made-up bases and rovers",
@@ -101,6 +111,11 @@
       vbsjAide: function (p, m) { return p + " days suggested, " + m + " at most; anything older is erased within 30 s."; },
       agec: "Correction age seen by rovers", agecX: function (h, j) { return "Hourly median, per base and for the VBS, from rover GGA. " + h + " hour(s) kept, " + j + " days at most; turning off erases this history."; },
       rmsg: "Withdrawing rover messages", rmsgX: function (j) { return "Keeps each message sent to rovers and the devices that received it, so it can be withdrawn. Kept " + j + " days at most; turning off erases everything."; },
+      traces: "Rover tracks", tracesX: "Keeps one point a minute of the position of each connected rover, for session details, the density map and the correction age. When off, the position is only used live and the session keeps only a value rounded to 0.1°. Turning off or shortening erases the points beyond it at once.",
+      tracesL: "Track period (hours)", tracesAide: function (p, m) { return p + " hours suggested, " + m + " at most (one year)."; },
+      tracesGarde: function (n) { return n ? " " + n + (n > 1 ? " points kept." : " point kept.") : " No point kept."; },
+      tracesEnv: function (h) { return " Set on the machine (ROVER_TRACK_HOURS = " + h + "); what is saved here takes precedence."; },
+      agecTraces: " Needs “Rover tracks”: with no track kept, nothing is measured.",
       carteT: "Maps", carteD: "background of the Vigie maps", fond: "OpenFreeMap background map",
       fondX: "Roads, towns and terrain under the Vigie maps. When on, the hub will contact tiles.openfreemap.org to download map pieces, then keep them in a cache on its disk (30 days); the browser only contacts the hub. Data © OpenStreetMap contributors, map by OpenFreeMap and OpenMapTiles. When off, the maps keep the background drawn by the hub, with no outside contact.",
       rmv: "Guess rover type", rmvX: "Speed, heading, altitude, land or sea and guessed type of current rovers, computed when read; nothing is kept.",
@@ -212,7 +227,20 @@
       r.push({ groupe: "demo", route: "/api/v1/demo/settings", cle: "demo", titre: x.demo, texte: x.demoX + x.demoEtat(d.demo.active, d.demo.reason), hub: d.demo.enabled,
         ill: false, etq: x.demoDefaut, corps: function () { return { enabled: val("demo", d.demo.enabled) }; } });
     }
-    simple("rovers", "agec", "/api/v1/stats/corrections-age/settings", d.agec, x.agec, d.agec && x.agecX(d.agec.hours_kept, d.agec.retention_days), true);
+    // Traces des rovers (aucune gardée par défaut) : interrupteur et durée en heures ; coupé, le hub
+    // enregistre 0 et efface les points gardés.
+    var tr = d.traces;
+    if (tr) {
+      var trH = tr.enabled ? tr.hours : tr.proposed_hours;
+      r.push({ groupe: "rovers", route: "/api/v1/rovers/tracks/settings", cle: "traces", titre: x.traces,
+        texte: x.tracesX + (tr.origin === "environnement" && tr.environment_hours !== null && tr.environment_hours !== undefined ? x.tracesEnv(tr.environment_hours) : "") +
+          x.tracesGarde(tr.points_kept) + x.perso, hub: tr.enabled, efface: true, ill: tr.setting_unreadable,
+        champs: [{ id: "sd-traces", libelle: x.tracesL, hub: trH, aide: x.tracesAide(tr.proposed_hours, tr.max_hours), entier: [1, tr.max_hours], heures: true, fige: !val("traces", tr.enabled) }],
+        corps: function () { return val("traces", tr.enabled) ? { enabled: true, hours: Number(S.brouillon("sd-traces", trH)) } : { enabled: false }; },
+        // Durée raccourcie alors que des traces sont gardées : ce qui dépasse est effacé, confirmation d'abord.
+        reduit: function () { return tr.enabled && val("traces", tr.enabled) && Number(S.brouillon("sd-traces", trH)) < tr.hours; } });
+    }
+    simple("rovers", "agec", "/api/v1/stats/corrections-age/settings", d.agec, x.agec, d.agec && x.agecX(d.agec.hours_kept, d.agec.retention_days) + (tr && !tr.enabled ? x.agecTraces : ""), true);
     simple("rovers", "rmsg", "/api/v1/rover-messages/settings", d.rmsg, x.rmsg, d.rmsg && x.rmsgX(d.rmsg.retention_days), true);
     simple("rovers", "rmv", "/api/v1/rovers/motion/settings", d.rmv, x.rmv, x.rmvX + x.perso, false);
     simple("carte", "fond", "/api/v1/fond-carte/settings", d.fond, x.fond, x.fondX, false);
@@ -278,10 +306,12 @@
   function erreurChamp(c, v, x) {
     var s = String(v).trim();
     if (c.entier) {
-      if (!/^\d+$/.test(s)) { return x.pasNombre(c.entier[1]); }
+      // Unité du champ : jours, ou heures (traces des rovers).
+      var pas = c.heures ? x.pasNombreH : x.pasNombre, trop = c.heures ? x.tropH : x.trop;
+      if (!/^\d+$/.test(s)) { return pas(c.entier[1]); }
       var n = Number(s);
-      if (n > c.entier[1]) { return x.trop(n, c.entier[1]); }
-      return n < c.entier[0] ? x.pasNombre(c.entier[1]) : null;
+      if (n > c.entier[1]) { return trop(n, c.entier[1]); }
+      return n < c.entier[0] ? pas(c.entier[1]) : null;
     }
     if (c.entierSeul) { return /^\d+$/.test(s) ? null : x.posbEntier; }
     if (c.nombre) { var m = Number(s); return s === "" || !isFinite(m) || m < c.nombre[0] || m > c.nombre[1] ? c.bad : null; }
@@ -399,11 +429,11 @@
       return Promise.all([E("/api/v1/bases-settings"), E("/api/v1/collectes"), E("/api/v1/conservation"), E("/api/v1/vbs/journal/settings"), E("/api/v1/stats/corrections-age/settings"),
         E("/api/v1/rover-messages/settings"), E("/api/v1/rovers/motion/settings"), E("/api/v1/rovers/agl/settings"), E("/api/v1/vbs/vigie/settings"), E("/api/v1/meteo/sinex-tro/settings"),
         E("/api/v1/meteo/epn/settings"), E("/api/v1/meteo/iono/settings"), E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions"), E("/api/v1/demo/settings"),
-        E("/api/v1/fond-carte/settings")]).then(function (r) {
+        E("/api/v1/fond-carte/settings"), E("/api/v1/rovers/tracks/settings")]).then(function (r) {
         // Une erreur autre que 404 laisse la rangée de côté (rien d'inventé) ; elle est dite dans la barre.
         var ok = function (o) { return o && !o.erreur ? o : null; };
         return { me: me, basesSettings: ok(r[0]), collectes: ok(r[1]), conservation: ok(r[2]), vbsj: ok(r[3]), agec: ok(r[4]), rmsg: ok(r[5]), rmv: ok(r[6]), agl: ok(r[7]),
-          vbsv: ok(r[8]), tro: ok(r[9]), epn: ok(r[10]), iono: ok(r[11]), alti: ok(r[12]), posb: ok(r[13]), demo: ok(r[14]), fond: ok(r[15]) };
+          vbsv: ok(r[8]), tro: ok(r[9]), epn: ok(r[10]), iono: ok(r[11]), alti: ok(r[12]), posb: ok(r[13]), demo: ok(r[14]), fond: ok(r[15]), traces: ok(r[16]) };
       });
     });
   }
@@ -478,8 +508,11 @@
           outils.rafraichir();
         });
       };
+      var reduits = rs.filter(function (o) { return o.reduit && o.reduit(); }).map(function (o) { return o.titre.replace(/<[^>]*>/g, ""); });
       if (coupes.length) {
-        S.confirmer(x.couperQ, Vigie.esc(x.couperTxt(coupes.join(", "))), x.couper, { danger: true }, function () { aller(); return true; }, b);
+        S.confirmer(x.couperQ, Vigie.esc(x.couperTxt(coupes.concat(reduits).join(", "))), x.couper, { danger: true }, function () { aller(); return true; }, b);
+      } else if (reduits.length) {
+        S.confirmer(x.reduireQ, Vigie.esc(x.reduireTxt(reduits.join(", "))), x.reduire, { danger: true }, function () { aller(); return true; }, b);
       } else {
         aller();
       }

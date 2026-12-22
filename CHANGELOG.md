@@ -74,6 +74,14 @@ seront prouvés.
   moteur et une qualité des positions « non vérifiée ». Ce que le hub lit en plus du moteur est
   facultatif ; sans lui, Vigie écrit « non disponible avec ce moteur ». Bases témoins exclues du
   calcul (`VBS_WITNESSES`, vide par défaut). Voir `docs/integration-vbs-rtkc.md`.
+- Hub C, traces des rovers (vie privée) : par défaut, le hub ne garde **plus aucune trace** des
+  positions des rovers (avant : 24 heures) ; la position sert en direct, puis la session n'en
+  garde qu'un arrondi à 0,1°. Nouveau réglage « Traces des rovers » (Système › Données,
+  administrateur) pour en garder de 1 à 8784 heures, journalisé ; le couper ou raccourcir la durée
+  efface aussitôt ce qui dépasse. `ROVER_TRACK_HOURS=0` est accepté et vaut « aucune trace ».
+  **À savoir** : sans trace gardée, le détail d'une session, la carte de densité et l'âge des
+  corrections n'ont plus de points ; pour retrouver l'ancien comportement, allumer le réglage à
+  24 heures (et le dire dans la politique de confidentialité).
 
 ### Limites connues
 
