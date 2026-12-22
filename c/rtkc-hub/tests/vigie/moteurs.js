@@ -115,6 +115,9 @@ async function navigation(lg, role, file="caster.html") {
   const app={parentNode:block,innerHTML:"",querySelectorAll:()=>[]};
   const handlers=[],ajouts=[];
   let comptes=0,liberer;
+  // La coquille lit le compte et le partage avec la page qui le demande à l'ouverture : une seule
+  // requête pour les pages qui chargent le compte, une de plus pour le menu des autres pages Réseau.
+  const lectures=reseau && !chargeCompte?2:1;
   const attente=new Promise(resolve=>{liberer=resolve;});
   const doc={documentElement:{lang:lg},
     addEventListener(type,fn,opts) { if (type==="vigie:rendu" && opts && opts.once) handlers.push(fn); },
@@ -152,7 +155,7 @@ async function navigation(lg, role, file="caster.html") {
   },contenu:()=>""});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(run.Vigie.rendus.faits,1);
-  assert.equal(comptes,reseau?2:1);
+  assert.equal(comptes,lectures);
   if (!chargeCompte) assert.doesNotMatch(app.innerHTML,/href="vbs-plus\.html"/);
   // La réponse tardive n'entraîne aucun rendu du formulaire. Seul un lien neuf apparaît.
   liberer();
@@ -161,7 +164,7 @@ async function navigation(lg, role, file="caster.html") {
   assert.deepEqual(ajouts,reseau && !chargeCompte && autorise?[{tag:"a",href:"vbs-plus.html",className:"",textContent:"VBS+"}]:[]);
   if (chargeCompte && autorise) assert.match(app.innerHTML,/href="vbs-plus\.html"/);
   run.Vigie.rendre();
-  assert.equal(comptes,reseau?2:1);
+  assert.equal(comptes,lectures);
   if (!reseau) {
     assert.doesNotMatch(app.innerHTML,/href="(moteurs|vbs-plus)\.html"/);
     const attendu=file==="bases.html"?/href="acces-stations\.html"/g:/href="rovers-comptes\.html"/g;
