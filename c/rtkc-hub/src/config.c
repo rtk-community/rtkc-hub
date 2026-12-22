@@ -631,6 +631,18 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 	TRY(get_f64("VBS_COVERAGE_STEP_KM", "9", &c->vbs_coverage_step_km, err, n));
 	TRY(get_f64("VBS_COVERAGE_MARGIN_KM", "70", &c->vbs_coverage_margin_km, err, n));
 	c->vbs_tiles = var_or("VBS_TILES", "hex");
+	/* Propre au hub C (vbs_couverture.h) : âge d'un calcul de couverture périmé, en heures. */
+	TRY(get_f64("VBS_COVERAGE_STALE_H", "12", &c->vbs_coverage_stale_h, err, n));
+	if (!(c->vbs_coverage_stale_h > 0.0 && c->vbs_coverage_stale_h <= 8760.0)) {
+		fail(err, n, "VBS_COVERAGE_STALE_H : plus de 0 et 8760 heures au plus");
+		goto bad;
+	}
+	/* Portée de la carte de couverture (km) : au-delà de toute base active, hors couverture. */
+	TRY(get_f64("VBS_COVERAGE_MAX_KM", "28", &c->vbs_coverage_max_km, err, n));
+	if (!(c->vbs_coverage_max_km > 0.0 && c->vbs_coverage_max_km <= 500.0)) {
+		fail(err, n, "VBS_COVERAGE_MAX_KM : plus de 0 et 500 km au plus");
+		goto bad;
+	}
 	c->vrs_set_aside_file = sdup(var("VRS_BASES_ECARTEES"));
 	/* Réglages propres au hub C. */
 	{

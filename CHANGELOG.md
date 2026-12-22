@@ -88,6 +88,21 @@ seront prouvés.
   **À savoir** : sans trace gardée, le détail d'une session, la carte de densité et l'âge des
   corrections n'ont plus de points ; pour retrouver l'ancien comportement, allumer le réglage à
   24 heures (et le dire dans la politique de confidentialité).
+- Hub C23, carte de couverture VBS de Vigie : la date et l'âge du calcul sont affichés ; au-delà de
+  `VBS_COVERAGE_STALE_H` heures (12 par défaut), un bandeau dit « calcul périmé ». Quand `vbsd` est
+  absent ou le VBS éteint, la carte le dit et montre ses tuiles comme un ancien calcul, pas comme le
+  service actuel (`GET /api/v1/vbs/coverage/assessment`, propre au hub C).
+- Hub C23, carte de couverture VBS : les bases qui ont servi au calcul sont dessinées avec leur état
+  actuel (active, muette, en quarantaine, archivée) ; une tuile « station virtuelle » dont aucune
+  base du calcul n'est encore active n'est plus montrée couverte.
+- Hub C23, carte de couverture VBS : une tuile à plus de `VBS_COVERAGE_MAX_KM` (28 km par défaut,
+  portée du moteur en base simple) de toute base active est « hors couverture » ; l'infobulle donne
+  la distance à la base active la plus proche.
+- Hub C23, carte de couverture VBS : plus de station virtuelle proposée en pleine mer, d'après les
+  fonds de carte déjà livrés avec le hub (Natural Earth) ; près des côtes, rien ne change.
+- Hub C23, essai `make essai-vbs-decide` : vérifie de bout en bout les fichiers et options que le
+  hub passe à `vbsd --decide` (génération appliquée, marque « inside-hull », superviseur sans
+  génération, lien invalide) ; aucun changement de comportement.
 - Hub C23, correctif : une base muette (aucune donnée depuis 5 minutes) n'affiche plus son ancien
   score de qualité comme s'il était actuel. Partout dans Vigie (Signal des bases, fiche de la base,
   Modération, Carte) son score devient « sans objet », avec « muette depuis … », la date de la
@@ -109,6 +124,12 @@ seront prouvés.
 - Hub C, essais : une garde qui lance un essai (ou `make check` entier) sans aucun accès au
   réseau et le fait échouer s'il essaie de joindre une autre machine (`make check-sans-sortie`).
   Passée sur `make check` entier : aucune tentative de sortie.
+- Hub C, fond de carte OpenFreeMap : le worker de MapLibre reçoit sa propre politique de sécurité
+  (lecture sur le hub seulement). Avec la politique en mode bloquant, il ne pouvait lire aucune tuile
+  et le fond restait vide sur toutes les cartes de Vigie.
+- Hub C23, carte de couverture VBS : sur le fond OpenFreeMap, tuiles en voile léger (rues, villes et
+  côtes lisibles dessous), bord fin de la couleur de la tuile, « hors couverture » en gris moyen ;
+  ancien calcul plus pâle encore ; légende aux mêmes couleurs et opacités que la carte.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.

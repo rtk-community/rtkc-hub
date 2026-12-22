@@ -14,8 +14,11 @@ const VR = {
   nombre: (x) => String(x), esc: (s) => String(s).replaceAll("<", "&lt;"), bouton: join, eteinte: (d) => d.phrases.join(" "),
   moment: String, tel: () => false, MONO: ""
 };
+// Fond de carte (vigie/fond-carte.js, toujours chargé avant vbs.js) : sans fond réel ici.
+const VigieFond = { mercator: (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), mercatorInverse: (m) => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI,
+  actif: () => false, place: () => "", surFond: () => "" };
 vm.runInNewContext(fs.readFileSync(__dirname + "/../vigie/vbs.js", "utf8"), {
-  Vigie: { page: (p) => { page = p; }, fictif: () => " (fictif)", zoomBoutons: () => "" }, VR
+  Vigie: { page: (p) => { page = p; }, fictif: () => " (fictif)", zoomBoutons: () => "" }, VR, VigieFond
 });
 // Pastille de la carte « État du service » (section data-vbs="etat").
 const etat = (html) => (/data-vbs="etat"><h2>[^<]*<\/h2><b>([^<]*)<\/b>/.exec(html) || [])[1] || "";
