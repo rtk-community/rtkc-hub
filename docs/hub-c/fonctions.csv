@@ -1,0 +1,68 @@
+﻿ID;Rubrique;Fonction;Destination;Parcours de référence hors index;Clics de référence;Clics via Fonctions, hors saisie;Disponibilité
+H001;Accueil;Vue d'ensemble;accueil.html;Accueil;1;2;Selon les droits du compte
+H002;Bases;Liste et carte;bases.html;Bases;1;2;Selon les droits du compte
+H003;Bases;Signal des bases;signal.html;Bases › Signal des bases;2;2;Selon les droits du compte
+H004;Bases;Modération;bases-moderation.html;Bases › Modération;2;2;Selon les droits du compte
+H005;Bases;Appairages;appairages.html;Bases › Appairages;2;2;Selon les droits du compte
+H006;Bases;Banc;banc.html;Bases › Banc;2;2;Selon les droits du compte
+H007;Bases;Decipede;decipede.html;Bases › Decipede;2;2;Selon les droits du compte
+H008;Rovers;Connectés;rovers.html;Rovers;1;2;Selon les droits du compte
+H009;Rovers;Carte;rovers-carte.html;Rovers › Carte;2;2;Selon les droits du compte
+H010;Rovers;Modération;rovers-moderation.html;Rovers › Modération;2;2;Selon les droits du compte
+H011;Rovers;Appareils et applications;appareils.html;Rovers › Appareils et applications;2;2;Selon les droits du compte
+H012;Alertes;Alertes;alertes.html;Alertes;1;2;Selon les droits du compte
+H013;Alertes;Rapports;rapports.html;Alertes › Rapports;2;2;Selon les droits du compte
+H014;Alertes;Agents IA;agents.html;Alertes › Agents IA;2;2;Selon les droits du compte
+H015;Statistiques;Statistiques;statistiques.html;Statistiques;1;2;Selon les droits du compte
+H016;Réseau;Caster;caster.html;Réseau;1;2;Selon les droits du compte
+H017;Réseau;Flux de corrections;flux.html;Réseau › Flux de corrections;2;2;Selon les droits du compte
+H018;Réseau;Sessions;sessions.html;Réseau › Sessions;2;2;Selon les droits du compte
+H019;Réseau;Transformations;transformations.html;Réseau › Transformations;2;2;Selon les droits du compte
+H020;Réseau;VBS;vbs.html;Réseau › VBS;2;2;Selon les droits du compte
+H021;Réseau;Calculs GNSS;ssr.html;Réseau › Calculs GNSS;2;2;Selon les droits du compte
+H022;Système;Serveur;serveur.html;Système;1;2;Selon les droits du compte
+H023;Système;Secours;secours.html;Système › Secours;2;2;Selon les droits du compte
+H024;Système;Mises à jour;mises-a-jour.html;Système › Mises à jour;2;2;Selon les droits du compte
+H025;Système;Casters publics;casters-publics.html;Système › Casters publics;2;2;Selon les droits du compte
+H026;Système;Ressources;ressources.html;Système › Ressources;2;2;Selon les droits du compte
+H027;Système;Déplacement SSD;disques.html;Système › Déplacement SSD;2;2;Selon les droits du compte
+H028;Système;Textes légaux;textes-legaux.html;Système › Textes légaux;2;2;Selon les droits du compte
+H029;Système;Comptes et droits;comptes.html;Système › Comptes et droits;2;2;Selon les droits du compte
+H030;Système;Données;systeme-donnees.html;Système › Données;2;2;Selon les droits du compte
+H031;Bases;Accès des Stations;acces-stations.html;Bases › Accès des Stations;2;2;Selon les droits du compte
+H032;Rovers;Comptes NTRIP;rovers-comptes.html;Rovers › Comptes NTRIP;2;2;Selon les droits du compte
+H033;Réseau;Moteurs de correction;moteurs.html;Réseau › Moteurs de correction;2;2;Selon les droits du compte
+H034;Réseau;VBS+;vbs-plus.html;Réseau › VBS+;2;2;Opérateur ou administrateur
+H035;Système;DNS dynamique;dns-repartition.html;Système › DNS dynamique;2;2;Selon les droits du compte
+H036;Compte;Mon compte;compte.html;Compte › Mon compte;2;2;Selon les droits du compte
+H037;Réseau;Ginan;ginan.html;Réseau › Calculs GNSS › Ginan;3;2;Selon les droits du compte
+H038;Bases;Fiche de base;base.html#{mp}/qualite;Bases › Fiche;2;2;Saisir le point de montage dans Fonctions. La base doit être accessible.
+H039;Bases;Accès;base.html#{mp}/acces;Bases › Fiche › Accès;3;2;Point de montage à saisir, contenu selon les droits
+H040;Bases;Historique;base.html#{mp}/historique;Bases › Fiche › Historique;3;2;Point de montage à saisir, contenu selon les droits
+H041;Bases;Mises à jour;base.html#{mp}/maj;Bases › Fiche › Mises à jour;3;2;Point de montage à saisir, contenu selon les droits
+H042;Bases;Récepteurs;base.html#{mp}/recepteurs;Bases › Fiche › Récepteurs;3;2;Point de montage à saisir, contenu selon les droits
+H043;Bases;Relier une base;bases.html#relier;Bases › Relier une base;2;2;Opérateur ou administrateur, formulaire uniquement
+H044;Bases;Accès de la Station;acces-stations.html#{mp};Bases › Accès des Stations › Choix;3;2;Point de montage à saisir, opérateur ou administrateur
+H045;Rovers;Fiche de rover;rovers.html#{id};Rovers › Fiche;2;2;Numéro de connexion à saisir
+H046;Rovers;Nouveau compte NTRIP;rovers-comptes.html#nouveau;Rovers › Comptes NTRIP › Nouveau compte;3;2;Administrateur, formulaire uniquement
+H047;Caster;Accès et sécurité;caster.html#acces;Réseau › Accès et sécurité;2;2;Selon les droits du compte
+H048;Caster;Ports et chiffrement;caster.html#ports;Réseau;1;2;Selon les droits du compte
+H049;Caster;Sourcetable et RTCM;caster.html#sourcetable;Réseau › Sourcetable et RTCM;2;2;Selon les droits du compte
+H050;Caster;Limites;caster.html#limites;Réseau › Limites;2;2;Selon les droits du compte
+H051;Caster;Journal;caster.html#journal;Réseau › Journal;2;2;Selon les droits du compte
+H052;Calculs GNSS;Contrôle par les voisines;ginan.html#ppp-voisines;Réseau › Calculs GNSS › Contrôle par les voisines;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
+H053;Calculs GNSS;PPP des bases;ginan.html#ppp-bases;Réseau › Calculs GNSS › PPP des bases;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
+H054;Calculs GNSS;Réglages Ginan;ginan.html#gn-reglages;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
+H055;Calculs GNSS;Combinaison SSR;ginan.html#ssr-combinaison;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
+H056;Calculs GNSS;PRIDE PPP-AR;ginan.html#pride;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
+H057;Calculs GNSS;Sources SSR;ssr.html#ssr-detail;Réseau › Calculs GNSS;2;2;Formulaire réservé aux opérateurs et administrateurs
+H058;Calculs GNSS;Ajouter une source SSR;ssr.html#ssr-form;Réseau › Calculs GNSS;2;2;Formulaire réservé aux opérateurs et administrateurs
+H059;Réseau;Couverture VBS;vbs.html#couverture;Réseau › VBS;2;2;VBS actif, aucune activation automatique
+H060;Réseau;Décision VBS;vbs.html#decision;Réseau › VBS;2;2;VBS actif, aucune activation automatique
+H061;Réseau;Carte VBS+;vbs-plus.html#vbsp-map;Réseau › VBS+;2;2;Capacité proposée par le moteur, opérateur ou administrateur
+H062;Réseau;Journal VBS+;vbs-plus.html#vbsp-events;Réseau › VBS+;2;2;Capacité proposée par le moteur, opérateur ou administrateur
+H063;Réseau;Réglages VBS+;vbs-plus.html#vbsp-settings;Réseau › VBS+;2;2;Capacité proposée par le moteur, opérateur ou administrateur
+H064;Réseau;État VBS+;vbs-plus.html#vbsp-status;Réseau › VBS+;2;2;Capacité proposée par le moteur, opérateur ou administrateur
+H065;Réseau;Règles RTCM en JSON;transformations.html#tr-json;Réseau › Transformations › Règles RTCM en JSON;3;2;Édition réservée aux opérateurs et administrateurs
+H066;Réseau;Nouvelle transformation RTCM;transformations.html#nouvelle;Réseau › Transformations › Nouvelle transformation RTCM;3;2;Édition réservée aux opérateurs et administrateurs
+H067;Réseau;Taille et forme des tuiles VBS;vbs.html#zones;Réseau › VBS;2;2;VBS actif hors démonstration, modification réservée aux administrateurs

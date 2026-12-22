@@ -151,9 +151,127 @@ var Vigie = (function () {
     var en_plus = (SOUS_AJOUTES[onglet] || {})[lg] || [];
     return s.liens.concat(en_plus).filter(function (l) { return permise(l[0]); });
   }
+  // Le menu lit la même liste que la navigation. La recherche d'une fiche
+  // produit uniquement des liens locaux et ne télécharge aucun annuaire.
+  function fonctions(bouton, lg) {
+    var fr = lg === "fr", role = etat.me.role, equipe = role === "admin" || role === "operator";
+    var dlg = document.createElement("dialog"), titre = bouton.textContent;
+    var aide = fr ? "Fonction, point de montage ou numéro de rover" : "Function, mountpoint or rover ID";
+    dlg.className = "index-fonctions";
+    dlg.setAttribute("aria-label", titre);
+    dlg.innerHTML = '<div class="index-barre"><input type="search" autofocus autocomplete="off" placeholder="' +
+      (fr ? "Rechercher…" : "Search…") + '" aria-label="' + aide + '"><button type="button">' + TXT[lg].fermer +
+      '</button></div><p>' + aide + '</p><div class="index-groupes"></div><div class="index-fiches"></div>' +
+      '<p role="status" hidden>' + (fr ? "Aucun résultat" : "No results") + '</p>';
+    var champ = dlg.querySelector("input"), fiches = dlg.querySelector(".index-fiches"), groupes = dlg.querySelector(".index-groupes");
+    function section(nom, items) {
+      var liens = items.filter(function (l) { return FAITES[l[0].split("#")[0]]; }).map(function (l) {
+        return '<a href="' + esc(l[0]) + '">' + esc(l[1]) + '</a>';
+      });
+      return liens.length ? '<section><h2>' + esc(nom) + '</h2>' + liens.join("") + '</section>' : "";
+    }
+    groupes.innerHTML = G[lg].onglets.map(function (g) {
+      var items = liensPermis(lg, g[0]).map(function (l) {
+        return l[0] === "transformations.html" ? [l[0], l[1] + " RTCM"] : l;
+      });
+      if (equipe && g[0] === "bases.html") { items.push(["bases.html#relier", fr ? "Relier une base" : "Connect a base"]); }
+      if (equipe && g[0] === "caster.html") { items.push(["transformations.html#nouvelle", fr ? "Nouvelle transformation RTCM" : "New RTCM transformation"]); }
+      if (role === "admin" && g[0] === "rovers.html") { items.push(["rovers-comptes.html#nouveau", fr ? "Nouveau compte NTRIP" : "New NTRIP account"]); }
+      if (g[0] === "serveur.html") { items.push(["compte.html", TXT[lg].monCompte]); }
+      return section(g[1], items);
+    }).join("");
+    if (permise("caster.html")) {
+      var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
+        ["ginan.html", fr ? "Ginan · SSR régional" : "Ginan · Regional SSR"],
+        ["ginan.html#pride", "PRIDE PPP-AR"],
+        ["ginan.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
+        ["ginan.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
+        ["ginan.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
+      if (equipe) {
+        calculs.push(["ssr.html#ssr-form", fr ? "Ajouter une source SSR" : "Add an SSR source"],
+          ["ginan.html#gn-reglages", fr ? "Réglages Ginan" : "Ginan settings"]);
+      }
+      var vbs = [["vbs.html#couverture", fr ? "Couverture VBS" : "VBS coverage"],
+        ["vbs.html#zones", fr ? "Taille et forme des tuiles VBS" : "VBS tile size and shape"],
+        ["vbs.html#decision", fr ? "Décision VBS" : "VBS decision"]];
+      if (equipe) {
+        vbs.push(["vbs-plus.html#vbsp-status", fr ? "État VBS+" : "VBS+ status"],
+          ["vbs-plus.html#vbsp-map", fr ? "Carte VBS+" : "VBS+ map"],
+          ["vbs-plus.html#vbsp-events", fr ? "Journal VBS+" : "VBS+ log"],
+          ["vbs-plus.html#vbsp-settings", fr ? "Réglages VBS+" : "VBS+ settings"]);
+      }
+      groupes.insertAdjacentHTML("beforeend", section("Caster NTRIP", [
+        ["caster.html#acces", fr ? "Accès et sécurité" : "Access and security"],
+        ["caster.html#ports", fr ? "Ports et chiffrement" : "Ports and encryption"],
+        ["caster.html#sourcetable", "Sourcetable · RTCM"], ["caster.html#limites", fr ? "Limites" : "Limits"],
+        ["caster.html#journal", fr ? "Journal" : "Log"],
+        ["transformations.html#tr-json", fr ? "Règles RTCM en JSON" : "RTCM rules in JSON"]
+      ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs));
+    }
+    function cle(s) { return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    champ.addEventListener("input", function () {
+      var terme = champ.value.trim(), mots = cle(terme).split(/\s+/);
+      groupes.querySelectorAll("section").forEach(function (s) {
+        var prefixe = s.querySelector("h2").textContent;
+        s.querySelectorAll("a").forEach(function (a) {
+          var texte = cle(prefixe + " " + a.textContent);
+          a.hidden = !mots.every(function (m) { return texte.includes(m); });
+        });
+        s.hidden = !s.querySelector("a:not([hidden])");
+      });
+      var liens = [];
+      if (/^[A-Za-z0-9_.-]{1,100}$/.test(terme) && terme !== "." && terme !== "..") {
+        var base = "base.html#" + encodeURIComponent(terme) + "/";
+        liens = [[base + "qualite", fr ? "Qualité" : "Quality"], [base + "acces", fr ? "Accès" : "Access"],
+          [base + "historique", fr ? "Historique" : "History"], [base + "recepteurs", fr ? "Récepteurs" : "Receivers"],
+          [base + "maj", fr ? "Mises à jour" : "Updates"]];
+        if (equipe) { liens.push(["acces-stations.html#" + terme, fr ? "Accès de la Station" : "Station access"]); }
+      }
+      fiches.innerHTML = (/^\d{1,18}$/.test(terme) && permise("rovers.html") ?
+        section("Rover", [["rovers.html#" + terme, "Rover " + terme]]) : "") +
+        section((fr ? "Ouvrir la base " : "Open base ") + terme, liens);
+      dlg.querySelector("[role=status]").hidden = !!(fiches.firstChild || groupes.querySelector("section:not([hidden])"));
+      dlg.scrollTop = 0;
+    });
+    dlg.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") { ev.preventDefault(); dlg.close(); }
+    });
+    dlg.addEventListener("click", function (ev) {
+      var a = ev.target.closest("a");
+      if (a || ev.target.closest("button")) { dlg.close(); }
+      if (a && a.href === location.href && a.hash) {
+        ev.preventDefault();
+        window.dispatchEvent(new Event("hashchange"));
+      }
+    });
+    dlg.addEventListener("close", function () { dlg.remove(); });
+    bouton.closest(".app").appendChild(dlg);
+    dlg.showModal();
+  }
+
+  // Les panneaux sont créés après les réponses du Hub. Positionner la vue
+  // une seule fois, sans déplacer le lecteur lors des mises à jour suivantes.
+  var viser = location.hash;
+  function atteindre() {
+    var id = viser.slice(1), vis = blocVisible(), main = vis && vis.querySelector("main");
+    if (!main || !id || !etat.donnees) { return; }
+    viser = "";
+    if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
+    if (!/^(?:pride|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
+    if (!cible) { return; }
+    var details = cible.closest("details");
+    if (details) { details.open = true; cible = details.querySelector("summary"); }
+    if (cible.tagName === "SECTION") { cible.tabIndex = -1; }
+    cible.focus({ preventScroll: true });
+    cible.scrollIntoView({ block: "start" });
+  }
+  window.addEventListener("hashchange", function () { viser = location.hash; atteindre(); });
+
   function onglets(lg, actif) {
     var t = G[lg];
-    return '<nav class="tabs" aria-label="' + t.onglets_aria + '">' + t.onglets.filter(function (o) {
+    var index = etat.me ? '<button type="button" class="fonctions" aria-haspopup="dialog">' + (lg === "fr" ? "Fonctions" : "Functions") + '</button>' : "";
+    return '<nav class="tabs" aria-label="' + t.onglets_aria + '">' + index + t.onglets.filter(function (o) {
       return liensPermis(lg, o[0]).length > 0;
     }).map(function (o) {
       var on = o[0] === actif, l = liensPermis(lg, o[0]);
@@ -266,6 +384,7 @@ var Vigie = (function () {
     var el = actif && vis.querySelector("#" + CSS.escape(actif));
     if (el && el !== document.activeElement) { el.focus({ preventScroll: true }); }
     document.dispatchEvent(new CustomEvent("vigie:rendu"));
+    if (viser) { atteindre(); }
   }
 
   // Branchements de la page sur une page gardée d'un rendu à l'autre : les écouteurs posés par le
@@ -446,6 +565,8 @@ var Vigie = (function () {
 
   // Bouton des alertes, compte, « Réessayer ».
   function brancher(vis, lg) {
+    var index = vis.querySelector(".tabs .fonctions");
+    if (index) { index.onclick = function () { fonctions(index, lg); }; }
     var boutons = vis.querySelectorAll(".bar > div:last-child > button");
     if (boutons[1]) { boutons[1].onclick = function () { location.assign("alertes.html"); }; }
     if (boutons[2]) {

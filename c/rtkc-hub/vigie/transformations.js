@@ -165,6 +165,13 @@
   Vigie.page({
     onglet: "caster.html", sous: "transformations.html",
     titre: { fr: "Transformations", en: "Transformations" },
+    destination: function (id, main, d, o) {
+      if (id !== "nouvelle" || !d.me || (d.me.role !== "admin" && d.me.role !== "operator")) { return; }
+      // Ne pas effacer une saisie si le raccourci est pris depuis cette même page.
+      if (!brouillon) { choix = "nouvelle"; message = null; o.rendre(); }
+      var source = main.querySelector("#f443187");
+      if (source) { source.focus(); }
+    },
     intervalle: 15000,
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {

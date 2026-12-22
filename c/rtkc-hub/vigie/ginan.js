@@ -342,7 +342,7 @@
       (nb ? '<div style="margin-top:12px">' + VR.bouton(t.voir(nb), { icone: "fleche", attrs: ' id="gn-voir"' }) + "</div>" : "") + "</section>";
   }
   function pride(t) {
-    return '<section class="p c12">' + VR.tete(ICO_OEIL, t.pride, t.prideDroite) + '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--ink2)">' + t.prideP + "</p></section>";
+    return '<section class="p c12" id="pride">' + VR.tete(ICO_OEIL, t.pride, t.prideDroite) + '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--ink2)">' + t.prideP + "</p></section>";
   }
 
   // ---- partie ajoutée

@@ -480,6 +480,9 @@
 
   Vigie.page({
     onglet: "rovers.html", sous: "rovers-comptes.html", titre: { fr: "Comptes NTRIP", en: "NTRIP accounts" }, intervalle: 30000,
+    destination: function (id, main, d, o) {
+      if (id === "nouveau" && admin() && d.liste) { nouveau(o, o.langue()); }
+    },
     charger: VR.dernierSeul(charger), contenu: function (lg, d) { return contenu(lg, d); }, brancher: brancher
   });
 })();
