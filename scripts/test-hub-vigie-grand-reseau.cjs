@@ -58,11 +58,19 @@ function lu(re, t) { const m = new RegExp(re).exec(t); return m ? nombre(m[1]) :
     return { s: r.status(), j: await r.json().catch(() => null) };
   }
   const urls = [];
+  // Réponses de l'API reçues par la page, dans l'ordre d'arrivée : le nombre de rovers fictifs dépend
+  // de l'heure (mode démonstration), une relecture après le rendu pourrait donc différer de ce que la
+  // page a affiché ; on compare au contenu même que la page a reçu.
+  const reponses = [];
   async function ouvrir(page) {
     const p = await ctx.newPage();
     p.on('console', (m) => { if (/Content Security Policy|Refused to/.test(m.text())) violations.push(page + ' : ' + m.text()); });
     p.on('pageerror', (e) => violations.push(page + ' : erreur de script : ' + e.message));
     p.on('request', (q) => { const u = new URL(q.url()); if (u.pathname.startsWith('/api/')) urls.push(u.pathname + u.search); });
+    p.on('response', (rp) => {
+      const u = new URL(rp.url());
+      if (u.pathname.startsWith('/api/')) reponses.push({ url: u.pathname + u.search, s: rp.status(), j: rp.json().catch(() => null) });
+    });
     await p.goto(HUB + '/vigie/' + page, { waitUntil: 'networkidle' });
     await p.locator('[data-lang]:not([hidden]) main').waitFor();
     return p;
@@ -117,15 +125,21 @@ function lu(re, t) { const m = new RegExp(re).exec(t); return m ? nombre(m[1]) :
 
   // ---- Rovers › Carte : mailles puis pastilles, aucun rover perdu.
   urls.length = 0;
+  reponses.length = 0;
   p = await ouvrir('rovers-carte.html');
   const svgR = main(p).locator('svg[data-rv-grand]');
   await svgR.waitFor();
   await p.waitForTimeout(300);
   const uc = urls.filter((u) => /\/rovers\/browse\?.*vue=carte/.test(u)).pop();
   ok(!!uc, 'Rovers › Carte : la carte est lue par GET /rovers/browse?vue=carte', uc);
-  const rc = await api(uc);
-  const attendu = rc.j.mailles.reduce((x, m) => x + (Array.isArray(m) ? m[2] : 1), 0);
+  // La réponse que la page a rendue : la dernière reçue pour cette adresse avant la lecture de la
+  // carte, et aucune autre arrivée pendant cette lecture (la page relit toutes les 30 s).
+  const lues = reponses.filter((x) => x.url === uc);
   const cr = await carte(svgR);
+  ok(lues.length >= 1 && lues[lues.length - 1].s === 200, 'Rovers › Carte : réponse du hub reçue par la page', lues.length);
+  ok(reponses.filter((x) => x.url === uc).length === lues.length, 'Rovers › Carte : aucune relecture pendant la lecture de la carte');
+  const rj = await lues[lues.length - 1].j;
+  const attendu = rj.mailles.reduce((x, m) => x + (Array.isArray(m) ? m[2] : 1), 0);
   ok(cr.total === attendu && attendu > 0, 'Rovers › Carte : les repères totalisent les rovers des mailles du hub', cr.total + ' / ' + attendu);
   ok(cr.pastilles > 0, 'Rovers › Carte : rovers proches réunis en pastilles', cr.pastilles);
   ok(cr.elements <= 3000, 'Rovers › Carte : au plus 3 000 éléments', cr.elements);
