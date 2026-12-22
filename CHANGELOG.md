@@ -104,6 +104,10 @@ seront prouvés.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
+- Hub C, essai des positions journalières des bases (`make essai-positions-bases`) : il passe
+  aussi quand la machine est à l'heure de Paris. Ses requêtes calculent les dates en UTC, comme
+  le hub ; avant, les jours semés avant un changement d'heure glissaient d'une heure (13 ou 15
+  lignes au lieu de 14) et l'essai échouait. Le hub n'est pas changé.
 
 ### Limites connues
 
