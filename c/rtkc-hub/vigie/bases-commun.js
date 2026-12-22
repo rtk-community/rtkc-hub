@@ -417,7 +417,10 @@ var VB = (function () {
   function reg() { REG = []; }
   function on(f) { REG.push(f || null); return ""; }
   function brancherReg(main) {
-    var els = main.querySelectorAll('a[href="#"],button');
+    // Le bouton Réessayer du bandeau appartient à la coquille. Lors d'une panne, le
+    // compter ici décalerait toutes les actions (Réessayer exporterait les bases).
+    var contenu = main.querySelector(":scope > .stale") || main;
+    var els = contenu.querySelectorAll('a[href="#"],button');
     // Propriété onclick : un nouveau branchement remplace l'ancien (rendu partiel de la coquille, où les
     // éléments inchangés sont gardés d'un rendu à l'autre).
     for (var i = 0; i < els.length; i++) {

@@ -29,7 +29,7 @@
   "use strict";
   // jours : période choisie (null : 30 jours, ou la plus longue si le hub garde moins) ; saisie :
   // champ du réglage, gardé d'un rendu à l'autre ; msg : [genre, texte] après un enregistrement.
-  var st = { jours: null, saisie: null, saisieEnvois: null, msg: null, msgEnvois: null, pageTrafic: 0 };
+  var st = { jours: null, saisie: null, saisieEnvois: null, msg: null, msgEnvois: null, pageTrafic: 0, lecture: 0 };
   var LIGNES_PAGE = 100; // tableau du trafic heure par heure, par pages
   var MAX_HUB = 182, HEURES_RESEAU = 24 * 90; // /stats/network s'arrête à 90 jours (hub Rust)
   var MAILLES_MAX = 1200, LIGNES_MAX = 200; // grille de densité d’un grand réseau (voir densite)
@@ -57,12 +57,16 @@
       titre: "Statistiques", intro: "Trafic, disponibilité, rovers et flux du réseau, sur la période choisie.", exporter: "Exporter en CSV",
       dispo: "Disponibilité du réseau", rovers: "Rovers différents", heures: "Heures de corrections servies", sorties: "Données sorties",
       carteRovers: "Rovers", picJour: "pic de chaque jour", picHeure: "pic de chaque heure",
-      legJour: "Rovers par jour, au plus fort", legHeure: "Rovers par heure, au plus fort",
+      maximum: "sur une minute", heuresMesurees: "heures avec relevé", joursMesures: "jours avec relevé",
+      lacune: "La courbe s’interrompt en l’absence de relevé.", absent: "Sans relevé", detailPics: "Voir les pics et leurs horaires",
+      fenetre: "Chaque ligne couvre 60 minutes à partir de l’heure de début.", incomplet: "La journée en cours est incomplète.",
+      debutUtc: "Début UTC", jourUtc: "Jour UTC", pic: "Pic", heureUtc: "Heure UTC",
+      calculPic: "Le Hub additionne les maxima par point de montage sur une même minute. Le tableau donne la première minute du pic.",
       ariaJour: function (p) { return "Rovers au plus fort de chaque jour sur " + p; }, ariaHeure: function (p) { return "Rovers au plus fort de chaque heure sur " + p; },
       pays: "Disponibilité par pays", sansPays: "Pays non renseigné", rtcm: "Messages RTCM du réseau", part: "part du débit",
       position: "Position et antenne", ephem: "Éphémérides", message: "Message",
       videT: "Rien encore enregistré",
-      videRovers: "Le nombre de rovers au plus fort de chaque jour apparaîtra ici après le premier jour complet.",
+      videRovers: "Aucun relevé de rovers sur cette période.",
       videPays: "La disponibilité de chaque pays apparaîtra ici après le premier jour complet.",
       videRtcm: "Les messages envoyés par les bases apparaîtront ici dès que la première base suivie sera reliée au hub.",
       eteintT: function (n) { return "Désactivé : " + n; }, eteint: "Rien n’est enregistré tant que ce réglage est coupé.", activer: "Activer dans Système › Données",
@@ -97,6 +101,7 @@
       colPertes: "Pertes du fix", videBase: "Aucune base servie sur la période.",
       distance: "Distance à la base servie", distanceMeta: "sessions par tranche, en km", ariaDistance: "Sessions par distance à la base servie",
       heureDebut: "Sessions par heure de début", heureMeta: "heure UTC", ariaHeureDebut: "Sessions par heure de début, en temps universel",
+      reperesIndisponibles: "Les positions des bases sont indisponibles. La carte montre uniquement la densité des rovers.",
       densite: "Densité des positions", densiteMeta: "mailles de 0,1° vues par au moins 3 sessions",
       ariaDensite: function (n, b) { return "Densité des positions des rovers : " + n + " mailles de 0,1°, " + b + " bases en repère"; },
       legDensite: "Teinte plus foncée : plus de sessions ; cercle : base.", voirMailles: "Voir les mailles",
@@ -131,12 +136,16 @@
       titre: "Statistics", intro: "Traffic, availability, rovers and network streams, over the chosen period.", exporter: "Export as CSV",
       dispo: "Network availability", rovers: "Distinct rovers", heures: "Hours of corrections served", sorties: "Data out",
       carteRovers: "Rovers", picJour: "daily peak", picHeure: "hourly peak",
-      legJour: "Rovers per day, at peak", legHeure: "Rovers per hour, at peak",
+      maximum: "in one minute", heuresMesurees: "hours with readings", joursMesures: "days with readings",
+      lacune: "Gaps in the line indicate missing readings.", absent: "No reading", detailPics: "View peaks and times",
+      fenetre: "Each row covers 60 minutes from its start time.", incomplet: "The current day is incomplete.",
+      debutUtc: "UTC start", jourUtc: "UTC day", pic: "Peak", heureUtc: "UTC time",
+      calculPic: "The Hub adds the mountpoint maxima for the same minute. The table shows the first minute at peak.",
       ariaJour: function (p) { return "Daily peak rovers over " + p; }, ariaHeure: function (p) { return "Hourly peak rovers over " + p; },
       pays: "Availability by country", sansPays: "Country not set", rtcm: "Network RTCM messages", part: "share of throughput",
       position: "Position and antenna", ephem: "Ephemerides", message: "Message",
       videT: "Nothing recorded yet",
-      videRovers: "The peak number of rovers each day will appear here after the first full day.",
+      videRovers: "No rover readings for this period.",
       videPays: "The availability of each country will appear here after the first full day.",
       videRtcm: "The messages sent by the bases will appear here as soon as the first followed base is linked to the hub.",
       eteintT: function (n) { return "Turned off: " + n; }, eteint: "Nothing is recorded while this setting is off.", activer: "Turn on in System › Data",
@@ -171,6 +180,7 @@
       colPertes: "Fix losses", videBase: "No base served over the period.",
       distance: "Distance to the served base", distanceMeta: "sessions per band, in km", ariaDistance: "Sessions by distance to the served base",
       heureDebut: "Sessions by start hour", heureMeta: "UTC hour", ariaHeureDebut: "Sessions by start hour, in universal time",
+      reperesIndisponibles: "Base positions are unavailable. The map shows rover density only.",
       densite: "Position density", densiteMeta: "0.1° cells seen by at least 3 sessions",
       ariaDensite: function (n, b) { return "Rover position density: " + n + " cells of 0.1°, " + b + " bases as landmarks"; },
       legDensite: "Darker shade: more sessions; circle: base.", voirMailles: "Show the cells",
@@ -273,58 +283,90 @@
     var pas = [1, 2, 3, 5, 10].map(function (m) { return m * k; }).filter(function (x) { return x >= demi; })[0];
     return 2 * pas;
   }
-  // Courbe : points [valeur ou null], 5 dates sous l'axe.
-  function courbe(points, etiquettes, legende, aria, lg) {
-    var W = 1000, H = 190, n = points.length;
-    var mx = Math.max.apply(null, points.map(function (v) { return v === null ? 0 : v; }));
-    var hi = haut(mx);
+  // Le serveur donne, pour chaque minute UTC, la somme des maxima par point
+  // de montage. Un trou n'indique ni un arrêt du Hub ni un nombre nul de rovers.
+  function courbe(s, t, lib, lg) {
+    var W = 1000, H = 166, points = s.pts, n = points.length, pic = s.pic;
+    var hi = haut(pic.n), fr = lg === "fr";
     var X = function (i) { return n > 1 ? i / (n - 1) * W : W / 2; }, Y = function (v) { return H - 10 - v / hi * (H - 20); };
-    var o = '<svg role="img" aria-label="' + VA.esc(aria) + '" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" class="draw" style="width:100%;height:' + H + 'px;display:block">';
+    var horaire = pic.at ? pic.at.slice(0, 10) + " · " + pic.at.slice(11, 16) + " UTC" : pic.date + " UTC";
+    var compte = s.nb + " / " + n + " " + (s.heure ? t.heuresMesurees : t.joursMesures);
+    var titre = (s.heure ? t.ariaHeure(lib) : t.ariaJour(lib)) + ". " + VA.nb(pic.n, lg) + " " + t.maximum + ", " + horaire + ". " + compte;
+    var o = '<svg role="img" aria-label="' + VA.esc(titre) + '" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" class="draw" style="width:100%;height:' + H + 'px;display:block;overflow:visible">';
     [0, 0.5, 1].forEach(function (f) { o += '<path d="M0 ' + (10 + f * (H - 20)).toFixed(1) + "H" + W + '" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; });
-    var d = [], debut = true;
-    points.forEach(function (v, i) {
-      if (v === null) { debut = true; return; }
-      d.push((debut ? "M" : "L") + X(i).toFixed(1) + " " + Y(v).toFixed(1));
-      debut = false;
+    var d = [], marques = "";
+    points.forEach(function (p, i) {
+      if (p.n === null) { return; }
+      var xy = X(i).toFixed(1) + " " + Y(p.n).toFixed(1);
+      var debut = !i || points[i - 1].n === null, fin = i === n - 1 || points[i + 1].n === null;
+      d.push((debut ? "M" : "L") + xy);
+      // Une mesure seule n'a pas de segment. Un trait rond, de diamètre
+      // constant quelle que soit la largeur, la garde visible sur téléphone.
+      if ((debut && fin) || p === pic) {
+        marques += '<path d="M' + xy + 'h0.01" stroke-linecap="round" stroke-width="' + (p === pic ? 9 : 6) +
+          '" vector-effect="non-scaling-stroke" style="stroke:var(--E)"' + (debut && fin ? " data-pic-isole" : "") + '><title>' +
+          p.date + " UTC · " + VA.nb(p.n, lg) + "</title></path>";
+      }
     });
-    o += '<path d="' + d.join(" ") + '" fill="none" stroke-width="2.2" stroke-dasharray="" vector-effect="non-scaling-stroke" style="stroke:var(--E)"/></svg>';
-    var leg = '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="" style="stroke:var(--E)"/></svg>' + legende + "</span>";
+    o += '<path d="' + d.join(" ") + '" fill="none" stroke-width="2.2" vector-effect="non-scaling-stroke" style="stroke:var(--E)"/>' + marques + "</svg>";
     var yl = [hi, hi / 2, 0].map(function (y) { return "<span>" + VA.nb(y, lg) + "</span>"; }).join("");
-    return '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px">' + leg + "</div>" +
-      '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + VA.MONO +
-      ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right">' + yl + '</div><div style="flex:1;min-width:0">' + o + "</div></div>" +
-      '<div style="display:flex;justify-content:space-between;font-family:' + VA.MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 30px">' +
-      etiquettes.map(function (l) { return "<span>" + l + "</span>"; }).join("") + "</div>";
+    var reperes = n < 9 ? [0, Math.round((n - 1) / 3), Math.round((n - 1) * 2 / 3), n - 1] : cinq(n);
+    var graduations = reperes.filter(function (i, k, a) { return a.indexOf(i) === k; }).map(function (i) {
+      var date = points[i].date;
+      var libelle = s.heure ? date.slice(11, 16) : fr ? date.slice(8, 10) + "/" + date.slice(5, 7) : date.slice(5, 10);
+      return '<span style="position:absolute;left:' + (i * 100 / (n - 1)).toFixed(2) + '%;transform:translateX(' +
+        (i === 0 ? 0 : i === n - 1 ? -100 : -50) + '%)">' + libelle + "</span>";
+    }).join("");
+    var lignes = points.slice().reverse().map(function (p) {
+      var date = s.heure ? p.date.replace(" ", "<br>") : p.date;
+      return '<tr><td class="m">' + date + '</td><td class="m">' + (p.n === null ? t.absent : VA.nb(p.n, lg)) +
+        '</td><td class="m">' + (p.at ? p.at.slice(11, 16) : "—") + "</td></tr>";
+    });
+    return '<div style="display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;margin-bottom:8px">' +
+      '<strong style="font:600 24px ' + VA.MONO + ';color:var(--Et)">' + VA.nb(pic.n, lg) + '</strong><span style="font-size:14px">' +
+      t.maximum + '</span><span style="color:var(--ink2);font-size:13px">' + horaire + '</span></div>' +
+      '<div style="display:flex;gap:8px"><div style="height:' + H + 'px;display:flex;flex-direction:column;justify-content:space-between;font-family:' + VA.MONO +
+      ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right">' + yl + '</div><div style="flex:1;min-width:0">' + o +
+      '<div style="position:relative;height:18px;font-family:' + VA.MONO + ';font-size:11px;color:var(--mut);margin-top:4px">' + graduations + "</div></div></div>" +
+      VA.note(compte + ". " + (s.nb < n ? t.lacune : "")) +
+      details(t.detailPics, VA.para(t.calculPic + " " + (s.heure ? t.fenetre : t.incomplet)) + VA.tableau([s.heure ? t.debutUtc : t.jourUtc, t.pic, t.heureUtc], lignes, 300));
   }
   function cinq(n) { return [0, 1, 2, 3, 4].map(function (k) { return Math.floor(k * (n - 1) / 4); }); }
-  function jourUTC(s) { var p = String(s).split("-"); return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); }
 
   function serieRovers(lg, t, d, p) {
     var x = d.pics;
     if (VA.enErreur(x)) { return { etat: VA.etatIllisible(x, lg, t.inconnuT, t.inconnuRovers, { href: "statistiques.html", texte: t.reessayer, attrs: " data-reessayer" }) }; }
-    var pts = [], dates = [];
-    if (p[1] === 1) {
-      var parHeure = {};
-      (x.clients_by_minute || []).forEach(function (m) {
-        var a = VA.date(m.at);
-        if (!a) { return; }
-        var k = Math.floor(a.getTime() / 3600000);
-        parHeure[k] = Math.max(parHeure[k] || 0, Number(m.clients) || 0);
-      });
-      var maintenant = Math.floor(Date.now() / 3600000);
-      for (var h = maintenant - 23; h <= maintenant; h++) { pts.push(Object.prototype.hasOwnProperty.call(parHeure, h) ? parHeure[h] : null); dates.push(VA.hm(new Date(h * 3600000))); }
-    } else {
-      var parJour = {};
-      (x.peaks || []).forEach(function (q) { parJour[q.day] = Number(q.rovers_max) || 0; });
-      var auj = new Date(), u = Date.UTC(auj.getUTCFullYear(), auj.getUTCMonth(), auj.getUTCDate());
-      for (var i = p[1] - 1; i >= 0; i--) {
-        var j = new Date(u - i * 86400000).toISOString().slice(0, 10);
-        pts.push(Object.prototype.hasOwnProperty.call(parJour, j) ? parJour[j] : null);
-        dates.push(VA.jourCourt(jourUTC(j), lg));
-      }
+    var heure = p[1] === 1, pts = [], pic = null, nb = 0;
+    // Le Hub renvoie les dernières 1 440 minutes. Découper cette fenêtre
+    // en 24 tranches de 60 minutes évite de perdre la première heure partielle.
+    var pas = heure ? 3600000 : 86400000, fin = d.minutePic * 60000;
+    var debut = heure ? fin - 1439 * 60000 : Math.floor(fin / pas) * pas - (p[1] - 1) * pas;
+    for (var i = 0; i < (heure ? 24 : p[1]); i++) {
+      pts.push({ date: new Date(debut + i * pas).toISOString().slice(0, heure ? 16 : 10).replace("T", " "), n: null, at: null });
     }
-    if (!pts.some(function (v) { return v !== null; })) { return { etat: VA.etat("vide", t.videT, t.videRovers) }; }
-    return { pts: pts, etiquettes: cinq(pts.length).map(function (k) { return dates[k]; }) };
+    var valeurs = heure ? x.clients_by_minute : x.peaks;
+    (Array.isArray(valeurs) ? valeurs : []).forEach(function (m) {
+      if (!m) { return; }
+      var n = heure ? m.clients : m.rovers_max;
+      if (!Number.isSafeInteger(n) || n < 0) { return; }
+      var at = typeof m.at === "string" ? VA.date(m.at) : null;
+      var instant = heure ? at && at.getTime() : Date.parse(m.day);
+      if (!Number.isFinite(instant) || instant < debut || instant > fin) { return; }
+      var point = pts[Math.floor((instant - debut) / pas)];
+      if (!heure && m.day !== point.date) { return; }
+      var iso = at && at.toISOString();
+      if (!heure && (!iso || iso.slice(0, 10) !== point.date)) { iso = null; }
+      if (point.n === null || n > point.n || (n === point.n && iso && (!point.at || iso < point.at))) {
+        point.n = n; point.at = iso;
+      }
+    });
+    pts.forEach(function (point) {
+      if (point.n === null) { return; }
+      nb++;
+      if (!pic || point.n > pic.n) { pic = point; }
+    });
+    if (!pic) { return { etat: VA.etat("vide", t.videT, t.videRovers) }; }
+    return { pts: pts, heure: heure, pic: pic, nb: nb };
   }
 
   function lienActiver(t) { return { href: "systeme-donnees.html", texte: t.activer, icone: "arrow" }; }
@@ -568,18 +610,14 @@
       }), 200)), "c6", ' id="st-heures"');
     var hm = chaleur(d);
     h += VA.carte("check", t.densite, t.densiteMeta, hm === undefined ? VA.etat("vide", t.chaleurT, t.chaleurAttente) :
-      hm === null ? inconnu(t, t.inconnuChaleur, st.chaleur && st.chaleur.donnee, lg) : densite(lg, t, hm, d.carte), "c12", ' id="st-densite"');
+      hm === null ? inconnu(t, t.inconnuChaleur, d.densite.donnee, lg) : densite(lg, t, hm, d.densite.carte), "c12", ' id="st-densite"');
     return h;
   }
-  // Carte de chaleur des rovers : dans le résumé (hub qui ignore part=summary, mode démonstration), ou
-  // lue après lui (st.chaleur) ; undefined : pas encore là ; null : illisible.
+  // Grille et repères sont affichés ensemble. undefined : pas encore là ; null : illisible.
   function chaleur(d) {
-    var r = d.rovers;
-    if (r && Array.isArray(r.heatmap)) { return r.heatmap; }
-    var c = st.chaleur;
-    if (!c || c.cle !== d.cleChaleur) { return undefined; }
-    if (c.donnee === undefined) { return undefined; }
-    return !VA.enErreur(c.donnee) && c.donnee && Array.isArray(c.donnee.heatmap) ? c.donnee.heatmap : null;
+    if (!d.densite) { return undefined; }
+    var x = d.densite.donnee;
+    return !VA.enErreur(x) && Array.isArray(x.heatmap) ? x.heatmap : null;
   }
   // Grille de densité : mailles de 0,1° du hub (vues par au moins 3 sessions), projection
   // équirectangulaire, bases en repère (positions publiques de la table des sources).
@@ -614,9 +652,10 @@
     var X = function (lon) { return ox + (lon - lonMin) * kx * sc; }, Y = function (lat) { return oy + (latMax - lat) * sc; }, f1 = function (n) { return n.toFixed(1); };
     var cw = Math.max(2, pas * kx * sc - 2), ch = Math.max(2, pas * sc - 2);
     var bases = [];
-    if (!VA.enErreur(carte) && carte && carte.truncated) {
+    if (VA.enErreur(carte)) { notes.push(t.reperesIndisponibles); }
+    else if (carte.truncated) {
       notes.push(t.basesTrop(VA.nb(carte.bases_total, lg)));
-    } else if (!VA.enErreur(carte) && carte) {
+    } else {
       (carte.features || []).forEach(function (f) {
         var p = f.properties || {}, c = f.geometry && f.geometry.coordinates;
         if (p.kind !== "base" || !c) { return; }
@@ -688,7 +727,7 @@
       VA.chiffre(t.heures, hs === null ? "—" : VA.nb(hs, lg, hs >= 100 ? 0 : 1), hs === null ? "" : "h", hs === null ? sous(r) : lib) +
       VA.chiffre(t.sorties, o[0], o[1], tx === null ? sous(srcTx) : lib) + "</div></section>";
     var s2 = serieRovers(lg, t, d, p), parHeure = p[1] === 1;
-    var corpsR = s2.etat || courbe(s2.pts, s2.etiquettes, parHeure ? t.legHeure : t.legJour, parHeure ? t.ariaHeure(lib) : t.ariaJour(lib), lg);
+    var corpsR = s2.etat || courbe(s2, t, lib, lg);
     var c1 = VA.carte("user", t.carteRovers, parHeure ? t.picHeure : t.picJour, corpsR, "c7");
     // des fonctions ajoutées (accord du propriétaire) et les réglages des durées gardées.
     return h + '<div class="g">' + k + c1 + cartePays(lg, t, d, p) + carteRtcm(lg, t, d) + "</div>" +
@@ -702,40 +741,70 @@
     // garde moins ; les séries sont lues tout de suite pour la période attendue, et relues seulement si la
     // durée gardée en donne une autre (avant : trois lectures l'une après l'autre).
     charger: function (api) {
-      var lireSeries = function (p) {
-        var c = chemins(p);
-        return Promise.all([VA.lire(api, c.dispo), VA.lire(api, c.distincts), p[0] > HEURES_RESEAU ? Promise.resolve(null) : VA.lire(api, c.reseau), VA.lire(api, c.pics),
-          VA.lire(api, c.rtcm), VA.lire(api, c.rovers), VA.lire(api, c.vbs), p[0] > HEURES_RESEAU ? lireCsv(p[1]) : Promise.resolve(null)]);
-      };
-      var attendue = periode({ garde: st.garde }), series = lireSeries(attendue);
-      // Bases en repère de la densité (au-delà de 300, le hub C ne les envoie pas : « truncated »).
-      var carte = VA.lire(api, "/api/v1/rovers/map?kind=base&max=300");
-      return Promise.all([VA.lire(api, "/api/v1/stats/retention"), VA.lire(api, "/api/v1/me"), VA.lire(api, "/api/v1/alert-deliveries/settings")]).then(function (r0) {
-        var d = { garde: r0[0], me: VA.enErreur(r0[1]) ? null : r0[1], envoisReglage: r0[2] }, p = periode(d);
-        st.garde = r0[0];
-        return Promise.all([p[0] === attendue[0] && p[1] === attendue[1] ? series : lireSeries(p), carte]).then(function (rr) {
-          var r = rr[0];
-          d.dispo = r[0]; d.distincts = r[1]; d.reseau = r[2]; d.pics = r[3]; d.rtcm = r[4]; d.rovers = r[5]; d.vbs = r[6]; d.csv = r[7];
-          // Un propriétaire ne lit les rovers que base par base (le hub répond 400 sans « mountpoint ») :
-          // cette page montre tout le réseau, la donnée lui est donc réservée, pas inconnue.
-          if (d.me && d.me.role === "owner") {
-            [d.rovers, d.vbs].forEach(function (x) { if (VA.enErreur(x) && x && x.statut === 400) { x.statut = 403; } });
-          }
-          d.carte = rr[1];
-          // Carte de chaleur : lue après le reste (la page s'affiche sans l'attendre), puis la page est
-          // redessinée (seul son bloc change). Relue à chaque relecture de la page.
-          d.cleChaleur = chemins(p).chaleur;
-          if (!VA.enErreur(d.rovers) && d.rovers && !Array.isArray(d.rovers.heatmap)) {
-            var cle = d.cleChaleur, garde = st.chaleur && st.chaleur.cle === cle ? st.chaleur.donnee : undefined;
-            st.chaleur = { cle: cle, donnee: garde };
-            VA.lire(api, cle).then(function (x) {
-              if (!st.chaleur || st.chaleur.cle !== cle) { return; }
-              st.chaleur.donnee = x;
-              if (st.rendre) { st.rendre(); }
-            });
-          }
-          return d;
+      var numero = ++st.lecture;
+      function lireSeries(p) {
+        var c = chemins(p), resume = VA.lire(api, c.rovers);
+        // Figer la fenêtre dès la réponse des pics. Une carte tardive ou un changement
+        // de langue ne doit pas déplacer les graduations. Au jour, seule la date compte.
+        var minutePic;
+        var pics = VA.lire(api, c.pics).then(function (x) {
+          var pas = p[1] === 1 ? 1 : 1440;
+          minutePic = Math.floor(Date.now() / (pas * 60000)) * pas;
+          return x;
         });
+        var toutes = Promise.all([VA.lire(api, c.dispo), VA.lire(api, c.distincts), p[0] > HEURES_RESEAU ? null : VA.lire(api, c.reseau), pics,
+          VA.lire(api, c.rtcm), resume, VA.lire(api, c.vbs), p[0] > HEURES_RESEAU ? lireCsv(p[1]) : null]);
+        // Une période présumée peut être abandonnée. Seule la période retenue
+        // doit transmettre son éventuelle erreur à la page.
+        return { resume: resume, resultat: toutes.then(function (r) { return { lignes: r, minutePic: minutePic }; }, function (e) { return { erreur: e }; }) };
+      }
+      var attendue = periode({ garde: st.garde }), series = lireSeries(attendue);
+      // Seule la densité a besoin des repères. Une panne de cette lecture
+      // facultative ne doit pas faire disparaître les graphiques du réseau.
+      var carte = VA.lire(api, "/api/v1/rovers/map?kind=base&max=300").catch(function () { return null; });
+      var d = {}, seriesPretes = false;
+      var choix = Promise.all([VA.lire(api, "/api/v1/stats/retention"), VA.lire(api, "/api/v1/me")]).then(function (r0) {
+        d.garde = r0[0]; d.me = VA.enErreur(r0[1]) ? null : r0[1];
+        var p = periode(d);
+        if (numero === st.lecture) { st.garde = d.garde; }
+        if (p[0] !== attendue[0] || p[1] !== attendue[1]) { series = lireSeries(p); }
+        // La grille dépend uniquement de la période confirmée et du résumé.
+        // On peut la lire pendant le calcul du trafic ou la lecture des repères.
+        series.resume.then(function (r) {
+          if (numero !== st.lecture || VA.enErreur(r) || !Number(r.sessions)) { return; }
+          var cle = chemins(p).chaleur;
+          var precedent = st.densite;
+          if (precedent && precedent.cle === cle && d.me && precedent.compte === d.me.id && precedent.role === d.me.role) {
+            d.densite = precedent;
+          }
+          var grille = Array.isArray(r.heatmap) ? Promise.resolve({ heatmap: r.heatmap }) :
+            VA.lire(api, cle).catch(function () { return null; });
+          Promise.all([carte, grille]).then(function (image) {
+            // Le délai de réponse peut dépasser un changement de période
+            // ou une seconde lecture de la même période.
+            if (numero !== st.lecture) { return; }
+            d.densite = { cle: cle, compte: d.me && d.me.id, role: d.me && d.me.role, carte: image[0], donnee: image[1] };
+            if (seriesPretes) {
+              st.densite = d.densite;
+              if (st.rendre) { st.rendre(); }
+            }
+          });
+        }, function () { /* l'erreur est portée par le résultat des séries */ });
+        return series.resultat;
+      });
+      return Promise.all([choix, VA.lire(api, "/api/v1/alert-deliveries/settings")]).then(function (rr) {
+        if (rr[0].erreur) { throw rr[0].erreur; }
+        var r = rr[0].lignes;
+        d.minutePic = rr[0].minutePic;
+        d.envoisReglage = rr[1];
+        d.dispo = r[0]; d.distincts = r[1]; d.reseau = r[2]; d.pics = r[3]; d.rtcm = r[4]; d.rovers = r[5]; d.vbs = r[6]; d.csv = r[7];
+        // Un propriétaire ne lit les rovers que base par base (le hub répond 400 sans « mountpoint ») :
+        // cette page montre tout le réseau, la donnée lui est donc réservée, pas inconnue.
+        if (d.me && d.me.role === "owner") {
+          [d.rovers, d.vbs].forEach(function (x) { if (VA.enErreur(x) && x && x.statut === 400) { x.statut = 403; } });
+        }
+        if (numero === st.lecture) { seriesPretes = true; st.densite = d.densite; }
+        return d;
       });
     },
     contenu: function (lg, d) { return contenu(lg, d); },

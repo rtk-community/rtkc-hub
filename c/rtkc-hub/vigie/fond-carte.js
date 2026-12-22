@@ -136,7 +136,7 @@ var VigieFond = (function () {
   function echouer(e) {
     etat.echec = true; etat.actif = false;
     etat.raison = e === "webgl" ? "webgl" : String(e && e.message ? e.message : e);
-    if (Vigie.rendre) { Vigie.rendre(); }
+    if (Vigie.rendre && document.querySelector("[data-lang]:not([hidden]) main")) { Vigie.rendre(); }
     direEchec();
   }
   function direEchec() {
@@ -168,10 +168,12 @@ var VigieFond = (function () {
         var css = document.createElement("link");
         css.rel = "stylesheet"; css.href = "/vendor/maplibre/maplibre-gl.css?v=" + MAPLIBRE_VERSION;
         document.head.appendChild(css);
-        return Promise.all([import("/vendor/maplibre/maplibre-gl.mjs?v=" + MAPLIBRE_VERSION), style(voulu(document.querySelector(".app:not(:empty)")))]).then(function (r) {
+        return Promise.all([import("/vendor/maplibre/maplibre-gl.mjs?v=" + MAPLIBRE_VERSION), style(voulu(document.querySelector("[data-lang]:not([hidden]) > .app")))]).then(function (r) {
           etat.ml = r[0];
           etat.actif = true;
-          if (Vigie.rendre) { Vigie.rendre(); }
+          // Le premier rendu utilisera le fond si les données arrivent après le style.
+          // Inutile de dessiner une page vide pendant le chargement du compte.
+          if (Vigie.rendre && document.querySelector("[data-lang]:not([hidden]) main")) { Vigie.rendre(); }
           caler();
         });
       })

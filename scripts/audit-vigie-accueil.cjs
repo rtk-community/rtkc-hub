@@ -234,7 +234,11 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
   ok(t.includes(`Maintenant ${clients} Pic ${simult.peak.clients} à ${hm(new Date(simult.peak.at))} Sessions ouvertes aujourd’hui ${jour}`), `rovers : maintenant ${clients}, pic ${simult.peak.clients}, ${jour} sessions aujourd'hui (/overview, /stats/network/concurrent, /stats/network)`);
   const d = await carte('Rovers connectés').locator('svg[role="img"] path[fill="none"]').getAttribute('d');
   const ys = d.split(/[ML]/).filter(Boolean).map((x) => Number(x.trim().split(' ')[1]));
-  ok(new Set(ys).size >= 3, 'rovers : la courbe suit le trafic à la minute (' + new Set(ys).size + ' hauteurs différentes)');
+  // Autant de hauteurs que de valeurs relevées. Une minute sans relevé n'est pas un zéro : la courbe s'interrompt.
+  const releves = simult.clients_by_minute, valeurs = new Set(releves.map((x) => Number(x.clients)));
+  ok(valeurs.size >= 2 && new Set(ys).size === valeurs.size, `rovers : la courbe suit le trafic à la minute (${new Set(ys).size} hauteurs pour ${valeurs.size} valeurs relevées)`);
+  const ruptures = releves.map((x) => new Date(x.at).getTime()).sort((a, b) => a - b).filter((x, i, a) => !i || x - a[i - 1] >= 600000).length;
+  eq((d.match(/M/g) || []).length, ruptures, 'rovers : un tracé séparé après chaque absence de relevé');
 
   // 8. Caster : état, sessions, ports, sourcetable, refus.
   t = await texte(carte('Caster'));

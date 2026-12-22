@@ -12,6 +12,9 @@
 - Vigie, Système › Données. Chaque interrupteur s'applique dès le clic. Couper un réglage demande une confirmation quand cela efface des données. « Enregistrer » ne sert plus qu'aux durées et aux adresses, et reste visible en bas de l'écran.
 - Vigie. Les interrupteurs de la validation automatique des appairages et des règles de modération sont de vrais interrupteurs, au clic et au clavier, verts quand ils sont allumés.
 - Vigie, cartes. Fond OpenFreeMap plus lisible en thème sombre, noms de lieux en français, présent aussi sur la vue du monde de l'accueil. Si le fond ne peut pas s'afficher, la raison est écrite sous la carte.
+- Vigie. Pendant une panne, « Réessayer » ne déclenche plus l'action d'un autre bouton des pages Bases, Base, Signal et Modération.
+- Vigie, Accueil et Statistiques. Les courbes laissent un blanc quand un relevé manque, au lieu d'afficher zéro. Le pic, son heure et le détail des valeurs sont donnés dans Statistiques.
+- Vigie, cartes et Statistiques. Les lectures se font en parallèle, le dessin arrive plus tôt sur une liaison lente.
 - Vigie, cartes. Le fond OpenFreeMap est allumé d'origine. Le hub contacte tiles.openfreemap.org quand une carte est ouverte, y compris après la mise à jour d'un hub où ce réglage n'a jamais été touché. Il s'éteint dans Système › Données ; un choix déjà enregistré est gardé.
 - Vigie, Accueil. Quand toutes les bases sont dans un seul pays, la carte s'ouvre sur ce pays entier.
 - Vigie, Réseau › VBS. La carte montre le pays entier, sauf pour une petite couverture locale. Un ancien calcul dont plus aucune base n'est active n'est dessiné qu'à la demande.

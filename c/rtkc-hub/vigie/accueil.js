@@ -865,31 +865,57 @@
     var c = [1, 2, 2.5, 5, 10].map(function (x) { return x * p; }).filter(function (x) { return x >= max; });
     return c[0];
   }
+  // Chaque rupture démarre un nouveau tracé. Un point sans voisin reste visible.
+  function tracer(pts, debut, X, Y, couleur, motif) {
+    var trait = [], points = [];
+    pts.forEach(function (p, i) {
+      var seul = !i || debut(p, pts[i - 1]);
+      var x = fixe(X(p), 1), y = fixe(Y(p), 1);
+      trait.push((seul ? "M" : "L") + x + " " + y);
+      if (seul && (i === pts.length - 1 || debut(pts[i + 1], p))) {
+        points.push('<path data-isole d="M' + x + ' ' + y + 'h0" stroke-linecap="round" stroke-width="6" vector-effect="non-scaling-stroke" style="stroke:' + couleur + '"/>');
+      }
+    });
+    return '<path d="' + trait.join(" ") + '" fill="none" stroke-width="2.2" stroke-dasharray="' + motif +
+      '" vector-effect="non-scaling-stroke" style="stroke:' + couleur + '"/>' + points.join("");
+  }
   function rovers(lg, d) {
     var t = T[lg], sm = d.simult.ok && d.simult.v ? d.simult.v : null;
     if (!sm) { return card(I.user, t.roversTitre, t.h24, vide(lg, "inconnu", t.vide.roversInconnu, "reessayer"), "c6"); }
-    var pts = (sm.clients_by_minute || []).map(function (p) { return { t: date(p.at), v: num(p.clients) }; }).filter(function (p) { return p.t && p.v !== null; });
+    // La route omet les minutes sans relevé. Seul un zéro fourni compte comme zéro.
+    var fin = Math.floor(Date.now() / 60000) * 60000, deb = fin - 864e5;
+    var v = new Array(288).fill(null), pts = [];
+    (sm.clients_by_minute || []).forEach(function (p) {
+      var at = p && date(p.at), x = p && p.clients;
+      if (!at || !Number.isSafeInteger(x) || x < 0 || at.getTime() <= deb || at.getTime() > fin) { return; }
+      var i = Math.ceil((at.getTime() - deb) / 3e5) - 1;
+      if (v[i] === null || x > v[i]) { v[i] = x; }
+    });
+    v.forEach(function (x, i) { if (x !== null) { pts.push({ i: i, v: x }); } });
     if (!pts.length) { return card(I.user, t.roversTitre, t.h24, vide(lg, "rien", t.vide.rovers), "c6"); }
-    // 288 tranches de 5 min ; la plus haute valeur de chaque tranche, 0 sans relevé.
-    var fin = Math.ceil(Date.now() / 3e5) * 3e5, deb = fin - 288 * 3e5, v = [];
-    for (var i = 0; i < 288; i++) { v.push(0); }
-    pts.forEach(function (p) { var i = Math.floor((p.t.getTime() - deb) / 3e5); if (i >= 0 && i < 288) { v[i] = Math.max(v[i], p.v); } });
-    var hi = joli(Math.max.apply(null, v)), H = 170;
-    var d0 = v.map(function (x, i) { return (i ? "L" : "M") + fixe(i / 287 * 1000, 1) + " " + fixe(H - 10 - x / hi * (H - 20), 1); }).join(" ");
+    var hi = joli(Math.max.apply(null, pts.map(function (p) { return p.v; }))), H = 170;
+    var trace = tracer(pts, function (p, avant) { return p.i !== avant.i + 1; },
+      function (p) { return (p.i + 0.5) / 288 * 1000; },
+      function (p) { return H - 10 - p.v / hi * (H - 20); }, "var(--E)", "");
     var svg = '<svg role="img" aria-label="' + t.courbeAria + '" viewBox="0 0 1000 170" preserveAspectRatio="none" class="draw" style="width:100%;height:170px;display:block">' +
       [0, 0.5, 1].map(function (f) { return '<path d="M0 ' + fixe(10 + f * (H - 20), 1) + 'H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; }).join("") +
-      '<path d="' + d0 + '" fill="none" stroke-width="2.2" stroke-dasharray="" vector-effect="non-scaling-stroke" style="stroke:var(--E)"/></svg>';
+      trace + "</svg>";
     var lab = [0, 1, 2, 3].map(function (k) { var x = new Date(deb + k * 6 * 36e5); return (k === 0 && jours(x) === 1 ? t.hier : "") + hm(x); }).concat([hm(new Date())]);
     var ov = d.ov.ok && d.ov.v ? d.ov.v : null, so = ov && ov.sessions_open ? ov.sessions_open : {};
     var rs = d.reseau.ok && d.reseau.v ? d.reseau.v : null, minuit = new Date(); minuit.setHours(0, 0, 0, 0);
     var jour = rs ? (rs.sessions || []).reduce(function (s, x) { var h = date(x.hour); return s + (h && h >= minuit ? Number(x.clients) || 0 : 0); }, 0) : null;
     var stat = function (k, x) { return '<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12.5px;color:var(--mut)">' + k + '</span><span style="font-family:' + MONO + ';font-size:17px;font-weight:500">' + x + "</span></div>"; };
-    var corps = '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px"><span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="" style="stroke:var(--E)"/></svg>' + t.serie + "</span></div>" +
+    var corps = '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px"><span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="" style="stroke:var(--E)"/></svg>' +
+      (lg === "en" ? "5-minute peaks" : "Pics par tranche de 5 min") + '</span><span style="font-size:13px;color:var(--ink2)">' +
+      pts.length + (lg === "en" ? " / 288 intervals with readings" : " / 288 tranches renseignées") + "</span></div>" +
       '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right">' +
       [hi, hi / 2, 0].map(function (y) { return "<span>" + nb(y, lg, y % 1 ? 1 : 0) + "</span>"; }).join("") + '</div><div style="flex:1;min-width:0">' + svg + "</div></div>" +
       '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 30px">' + lab.map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>" +
       '<div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:14px">' + stat(t.maint, ov ? nb(num(so.client) || 0, lg) : "—") +
       stat(t.pic, sm.peak ? nb(sm.peak.clients, lg) + t.a + hm(new Date(sm.peak.at)) : "—") + stat(t.sessionsJour, jour === null ? "—" : nb(jour, lg)) + "</div>";
+    corps += '<p style="font-size:13px;line-height:1.45;color:var(--mut);margin:12px 0 0">' +
+      (lg === "en" ? "Peak of the summed minute maxima per mountpoint. Gaps mean no readings." :
+        "Pic de la somme des maxima par point de montage, relevés chaque minute. Les blancs indiquent une absence de relevé.") + "</p>";
     return card(I.user, t.roversTitre, t.h24, corps, "c6");
   }
 
@@ -964,8 +990,10 @@
     var pts = mesures.filter(function (m) { return m.t >= deb; });
     if (!pts.length) { return '<p style="margin:0;font-size:13.5px;color:var(--mut)">' + t.attenteDirect + "</p>"; }
     var hi = joli(Math.max.apply(null, pts.map(function (m) { return Math.max(m.e, m.s); })));
-    var trace = function (k) {
-      return pts.map(function (m, i) { return (i ? "L" : "M") + fixe((m.t - deb) / 6e5 * 1000, 1) + " " + fixe(H - 8 - m[k] / hi * (H - 16), 1); }).join(" ");
+    var trace = function (k, couleur, motif) {
+      return tracer(pts, function (p, avant) { return p.rupture || p.t - avant.t >= 10000; },
+        function (p) { return (p.t - deb) / 6e5 * 1000; },
+        function (p) { return H - 8 - p[k] / hi * (H - 16); }, couleur, motif);
     };
     var serie = function (nom, coul, tirets) {
       return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="' + tirets + '" style="stroke:' + coul + '"/></svg>' + nom + "</span>";
@@ -975,9 +1003,11 @@
       [hi, 0].map(function (y) { return "<span>" + debit(y, lg) + "</span>"; }).join("") + '</div><div style="flex:1;min-width:0">' +
       '<svg role="img" aria-label="' + t.courbeDebit + '" viewBox="0 0 1000 ' + H + '" preserveAspectRatio="none" style="width:100%;height:' + H + 'px;display:block">' +
       [0, 1].map(function (f) { return '<path d="M0 ' + fixe(8 + f * (H - 16), 1) + 'H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; }).join("") +
-      '<path d="' + trace("e") + '" fill="none" stroke-width="2.2" vector-effect="non-scaling-stroke" style="stroke:var(--G)"/>' +
-      '<path d="' + trace("s") + '" fill="none" stroke-width="2.2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" style="stroke:var(--E)"/></svg></div></div>' +
-      '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 72px"><span>' + hm(new Date(deb)) + "</span><span>" + hm(new Date(fin)) + "</span></div>";
+      trace("e", "var(--G)", "") + trace("s", "var(--E)", "6 4") + "</svg></div></div>" +
+      '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 72px"><span>' + hm(new Date(deb)) + "</span><span>" + hm(new Date(fin)) + "</span></div>" +
+      '<p style="font-size:13px;line-height:1.4;color:var(--mut);margin:10px 0 0">' +
+      (lg === "en" ? "Last reading at " : "Dernier relevé à ") + hms(new Date(pts[pts.length - 1].t)) +
+      (lg === "en" ? " · Gaps indicate missing readings." : " · Un blanc signale une absence de relevé.") + "</p>";
   }
   function corpsDirect(lg) {
     var t = T[lg], up = direct && direct.caster_up;
@@ -1124,7 +1154,7 @@
     var dd = vis.querySelector("[data-direct]");
     if (dd) { dd.innerHTML = corpsDirect(lg); }
   }
-  var ws = null, wsEssais = 0;
+  var ws = null, wsEssais = 0, interrompu = false, dernierDirect = null;
   function enDirect() {
     try {
       var u = new URL("/api/v1/ws", location.href);
@@ -1136,14 +1166,29 @@
       var ev = null;
       try { ev = JSON.parse(m.data); } catch (e) { return; }
       if (ev && ev.type === "live") {
-        direct = ev;
         var now = Date.now(), e = num(ev.kbps_in), so = num(ev.kbps_out);
-        if (ev.caster_up && e !== null && so !== null) { mesures.push({ t: now, e: e, s: so }); }
+        var instant = date(ev.at), t = instant ? instant.getTime() : now;
+        // Les chiffres et la courbe doivent décrire le même échantillon.
+        if (instant && dernierDirect !== null && t <= dernierDirect) { return; }
+        dernierDirect = instant ? t : null;
+        // Horloge du navigateur écartée de celle du hub : heure de réception, sinon la fenêtre de
+        // 10 minutes (heure du navigateur) serait vide ou décalée.
+        if (Math.abs(now - t) > 60000) { t = now; }
+        direct = ev;
+        var dernier = mesures[mesures.length - 1];
+        // Le hub publie un échantillon de 5 s. Ignorer les doublons et les
+        // mesures hors ordre. Un ancien serveur peut omettre l'horodatage.
+        if (ev.caster_up && e !== null && so !== null && e >= 0 && so >= 0) {
+          if (!dernier || t > dernier.t) {
+            mesures.push({ t: t, e: e, s: so, rupture: interrompu });
+            interrompu = false;
+          }
+        } else { interrompu = true; }
         mesures = mesures.filter(function (x) { return x.t >= now - 6e5; });
         ecrireDirect();
       }
     };
-    ws.onclose = function () { direct = null; ecrireDirect(); wsEssais++; setTimeout(enDirect, Math.min(30000, 1000 * Math.pow(2, Math.min(wsEssais, 5)))); };
+    ws.onclose = function () { direct = null; dernierDirect = null; interrompu = true; ecrireDirect(); wsEssais++; setTimeout(enDirect, Math.min(30000, 1000 * Math.pow(2, Math.min(wsEssais, 5)))); };
   }
   // Passage ordinateur ↔ téléphone : la page est réécrite une fois la largeur posée (150 ms), et
   // seulement si la mise en page change vraiment (un aller-retour de largeur ne réécrit rien).
