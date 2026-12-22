@@ -18,6 +18,7 @@
 #include "json.h"
 #include "log.h"
 #include "ppp.h"
+#include "ssr_ages.h"
 #include "text.h"
 #include "gnss_codec/gc_crs.h"
 #include "gnss_codec/gc_frame.h"
@@ -442,10 +443,63 @@ void mh_ssr_refresh_stats(mh_ssr_task *t, ge_epoch now)
 	pthread_mutex_unlock(&t->mu_feeder);
 }
 
+/* Âges des corrections par constellation (PROPRE AU HUB C, docs/hub-c/ssr-observe.md) : réglage
+ * « ssr:ages_detail » allumé (éteint par défaut, ou illisible : rien d'écrit). */
+static bool ages_allumes(const mh_ssr_ctx *ctx)
+{
+	mh_db *db = db_get(ctx);
+	if (!db)
+		return false;
+	const char *v[1] = {MH_SSR_AGES_CLE};
+	PGresult *r = mh_q(db, "SELECT value::text FROM settings WHERE key = $1", 1, v, nullptr);
+	bool on = false;
+	if (mh_db_ok(r) && PQntuples(r) == 1 && !PQgetisnull(r, 0, 0) &&
+	    !mh_ssr_ages_reglage_lire(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0), &on))
+		on = false;
+	PQclear(r);
+	mh_db_release(ctx->pool, db);
+	return on;
+}
+
+/* Âges de la source `t` écrits dans ssr_source_ages, seulement si le réglage est toujours allumé
+ * au moment de l'écriture (l'extinction efface la table : rien n'y revient ensuite). */
+static void ages_ecrire(const mh_ssr_ctx *ctx, mh_ssr_task *t, ge_epoch now)
+{
+	pthread_mutex_lock(&t->mu_feeder);
+	const ge_ssr_store *ss = &t->feeder.ssr;
+	json_t *d = mh_ssr_ages_json(ss, now, ss->opts.max_age_orbit_s, ss->opts.max_age_clock_s);
+	pthread_mutex_unlock(&t->mu_feeder);
+	char *txt = d ? json_dumps(d, JSON_COMPACT) : nullptr;
+	json_decref(d);
+	if (!txt) {
+		mh_warn("âges de la source %s : mémoire", t->src.name);
+		return;
+	}
+	char id[24];
+	snprintf(id, sizeof id, "%" PRId64, t->src.id);
+	mh_db *db = db_get(ctx);
+	if (db) {
+		const char *v[3] = {id, txt, MH_SSR_AGES_CLE};
+		PGresult *r = mh_q(db,
+				   "INSERT INTO ssr_source_ages (source_id, ages, updated_at)\n"
+				   "SELECT $1::bigint, $2::jsonb, now()\n"
+				   " WHERE EXISTS (SELECT 1 FROM settings WHERE key = $3 AND value->'enabled' = 'true'::jsonb)\n"
+				   "   AND EXISTS (SELECT 1 FROM ssr_sources WHERE id = $1::bigint)\n"
+				   "ON CONFLICT (source_id) DO UPDATE SET ages = EXCLUDED.ages, updated_at = now()",
+				   3, v, nullptr);
+		if (!mh_db_ok(r))
+			mh_warn("âges de la source %s : %s", t->src.name, PQresultErrorMessage(r));
+		PQclear(r);
+		mh_db_release(ctx->pool, db);
+	}
+	free(txt);
+}
+
 void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms)
 {
 	ge_epoch now = epoch_now(now_ms);
 	int64_t silent_ms = (ctx->cfg->silent_after_s > 30 ? ctx->cfg->silent_after_s : 30) * 1000;
+	bool ages = tasks && ages_allumes(ctx);
 	for (mh_ssr_task *t = tasks; t; t = t->next) {
 		mh_ssr_refresh_stats(t, now);
 		char status[16];
@@ -464,6 +518,8 @@ void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms
 			mh_buf_free(&err);
 			mh_db_release(ctx->pool, db);
 		}
+		if (ages && t->src.kind && !strcmp(t->src.kind, "ssr"))
+			ages_ecrire(ctx, t, now);
 		mh_ssr_stats_free(&st);
 	}
 }

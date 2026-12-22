@@ -16,6 +16,7 @@
 #include <time.h>
 
 #include "adoption_diffusion.h"
+#include "ginan_observe.h"
 #include "config.h"
 #include "db.h"
 #include "journal.h"
@@ -31,7 +32,8 @@
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv;
 static bool stop;
-/* Arrêt vu par les lectures de flux du contrôle des adoptions (attentes de 200 ms au plus). */
+/* Arrêt vu par les lectures de flux du contrôle des adoptions et de Ginan observé (attentes de
+ * 200 ms au plus). */
 static _Atomic bool arret_adoption;
 
 /* Attend l'échéance (horloge monotone, ms) ; faux si l'arrêt est demandé. */
@@ -190,6 +192,23 @@ static void *loop_adoption(void *arg)
 	return nullptr;
 }
 
+/* Ginan observé (propre au hub C, ginan_observe.h) : toutes les 30 s, fil à part (une lecture du
+ * flux dure jusqu'à 15 s) ; réglage éteint par défaut, aucune connexion tant qu'il l'est. */
+static void *loop_ginan(void *arg)
+{
+	mh_poller *p = arg;
+	char agent[96];
+	snprintf(agent, sizeof agent, "NTRIP RtkcHub-internal/%s", MH_VERSION);
+	int64_t next = mono_ms();
+	do {
+		mh_ginan_observer(p->pool, p->cfg, agent, &arret_adoption);
+		next += MH_GINAN_OBS_PERIODE_MS;
+		if (next < mono_ms())
+			next = mono_ms();
+	} while (wait_until(next));
+	return nullptr;
+}
+
 static void *loop_second(void *arg)
 {
 	mh_poller *p = arg;
@@ -246,7 +265,7 @@ int main(void)
 	mh_poller p;
 	mh_poller_init(&p, &cfg, pool);
 	mh_info("mh-poller : collecte des sessions (5 s), sourcetables et surveillance (60 s)");
-	pthread_t a, b, e, hh, nn, rr, vv, ad;
+	pthread_t a, b, e, hh, nn, rr, vv, ad, gi;
 	bool ta = pthread_create(&a, nullptr, loop_sessions, &p) == 0;
 	bool tb = pthread_create(&b, nullptr, loop_minute, &p) == 0;
 	bool te = pthread_create(&e, nullptr, loop_second, &p) == 0;
@@ -255,7 +274,8 @@ int main(void)
 	bool tr = pthread_create(&rr, nullptr, loop_rovers, &p) == 0;
 	bool tv = pthread_create(&vv, nullptr, loop_vbs, &p) == 0;
 	bool tad = pthread_create(&ad, nullptr, loop_adoption, &p) == 0;
-	int rc = ta && tb && te && th && tn && tr && tv && tad ? 0 : 1;
+	bool tgi = pthread_create(&gi, nullptr, loop_ginan, &p) == 0;
+	int rc = ta && tb && te && th && tn && tr && tv && tad && tgi ? 0 : 1;
 	if (rc == 0) {
 		sigdelset(&set, SIGPIPE);
 		int sig;
@@ -285,6 +305,8 @@ int main(void)
 		pthread_join(vv, nullptr);
 	if (tad)
 		pthread_join(ad, nullptr);
+	if (tgi)
+		pthread_join(gi, nullptr);
 	mh_deliv_reset();
 	mh_journal_stop();
 	mh_poller_free(&p);
