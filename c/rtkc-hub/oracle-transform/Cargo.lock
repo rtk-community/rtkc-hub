@@ -1181,16 +1181,17 @@ dependencies = [
 
 [[package]]
 name = "jsonwebtoken"
-version = "9.3.1"
+version = "10.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a87cc7a48537badeae96744432de36f4be2b4a34a05a5ef32e9dd8a1c169dde"
+checksum = "0529410abe238729a60b108898784df8984c87f6054c9c4fcacc47e4803c1ce1"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.2.17",
  "js-sys",
  "pem 3.0.6",
- "ring",
  "serde",
  "serde_json",
+ "signature",
  "simple_asn1",
 ]
 
@@ -1316,61 +1317,6 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-
-[[package]]
-name = "rtkc-hub"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "argon2",
- "axum",
- "axum-server",
- "base64 0.22.1",
- "bytes",
- "flate2",
- "futures",
- "gnss-codec",
- "gnss-engine",
- "horodate",
- "jsonwebtoken",
- "lettre",
- "libc",
- "rtkc-pairing",
- "ntrip",
- "pem 4.0.0",
- "pulldown-cmark",
- "qrcode",
- "rand 0.8.8",
- "rand_distr",
- "rcgen",
- "reqwest",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "sha-crypt",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "toml",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "urlencoding",
- "uuid",
- "x25519-dalek",
- "x509-parser",
-]
-
-[[package]]
-name = "rtkc-pairing"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "ring",
-]
 
 [[package]]
 name = "mime"
@@ -1977,6 +1923,61 @@ dependencies = [
 ]
 
 [[package]]
+name = "rtkc-hub"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "axum-server",
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "futures",
+ "gnss-codec",
+ "gnss-engine",
+ "horodate",
+ "jsonwebtoken",
+ "lettre",
+ "libc",
+ "ntrip",
+ "pem 4.0.0",
+ "pulldown-cmark",
+ "qrcode",
+ "rand 0.8.8",
+ "rand_distr",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rtkc-pairing",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha-crypt",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "toml",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "urlencoding",
+ "uuid",
+ "x25519-dalek",
+ "x509-parser",
+]
+
+[[package]]
+name = "rtkc-pairing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "ring",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2232,6 +2233,15 @@ checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
 dependencies = [
  "errno",
  "libc",
+]
+
+[[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+dependencies = [
+ "rand_core 0.6.4",
 ]
 
 [[package]]
