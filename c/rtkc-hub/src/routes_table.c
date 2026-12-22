@@ -73,6 +73,8 @@ void mh_h_c_seul_altimetrie_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_altimetrie_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bascule_get(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bascule_put(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_bases_absentes(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_bases_absentes_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_demandes_moyenne(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_events(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_extras(mh_ctx *c) __attribute__((weak));
@@ -1014,5 +1016,10 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/vbs-plus/status", mh_h_c_seul_vbs_plus_status, 0, "c_seul::vbs_plus_status"},
 	{"GET", "/api/v1/vbs-plus/settings", mh_h_c_seul_vbs_plus_settings, 0, "c_seul::vbs_plus_settings"},
 	{"PUT", "/api/v1/vbs-plus/settings", mh_h_c_seul_vbs_plus_update, 0, "c_seul::vbs_plus_update"},
+	/* Bases proxy absentes de la table des sources (src/routes_bases_absentes.c, table
+	 * base_sourcetable_presence, migration 0183 ; réglage « bases:table_sources », entrées relayées
+	 * non enregistrées et absence après 7 jours par défaut). */
+	{"GET", "/api/v1/bases-absentes", mh_h_c_seul_bases_absentes, 0, "c_seul::bases_absentes"},
+	{"PUT", "/api/v1/bases-absentes/settings", mh_h_c_seul_bases_absentes_regler, 0, "c_seul::bases_absentes_regler"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };

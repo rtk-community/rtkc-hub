@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bases_absentes.h"
 #include "collecte.h"
 
 #include "mh_common.h"
@@ -229,7 +230,7 @@ int mh_collecte_dispo_relever(mh_db *db, char *const *sources, const size_t *len
 			    "        CASE WHEN b.mountpoint = ANY($1::text[]) THEN 1 ELSE 0 END"
 			    "   FROM bases b, (SELECT 1 FROM settings WHERE key = 'collecte:disponibilite'"
 			    "                     AND value->>'actif' = 'true' FOR SHARE) s"
-			    "  WHERE b.state IN ('active', 'degraded')"
+			    "  WHERE b.state IN ('active', 'degraded') AND NOT " MH_BA_SQL_ABSENTE("b")
 			    " ON CONFLICT (slot, mountpoint) DO UPDATE SET polls = base_activity_15min.polls + 1,"
 			    "    up_polls = base_activity_15min.up_polls + EXCLUDED.up_polls",
 			    1, v, nullptr, t);
