@@ -116,3 +116,50 @@ Retour arrière : `DROP TABLE ginan_observation; DELETE FROM settings WHERE key 
   montage de Ginan (trames fabriquées par `build/ssr-fabrique`). Aucun Ginan réel.
 - C8 : `scripts/test-hub-vigie-calculs.cjs` (contrôles écrits par psql, comme mh-poller les
   écrirait, et dits comme tels).
+
+## E. Essais sans sortie réseau
+
+### Ce qui a été cherché
+
+L'audit signalait qu'un essai de `make check` contactait igs.bkg.bund.de et rgpdata.ign.fr
+(téléchargement des produits IGS de `src/survey.c`, qui ne se fait pas quand `SURVEY_DOWNLOAD=0`).
+
+- Lecture du code : tout programme du hub lancé par les essais de `make check` reçoit
+  `SURVEY_DOWNLOAD=0` (`tools/essai_premier_mdp.py` pour `socle.Hub`, `banc/banc.py` `env_hub`,
+  `tools/compare_survey.py`, `tools/compare_gnss_ppp_live.py`, `scripts/e2e.sh`), ou ne cherche
+  pas de produits (`tools/essai_ppp_blq.sh` donne ses fichiers de navigation à `mh-ppp post`).
+  `mh-survey-cli` et l'oracle Rust réécrivent toutes les adresses de produits vers un miroir
+  local (`http://127.0.0.1:18573/`). Les seuls appels à `mh_survey_find_products` sont dans
+  `mh-ppp` (`survey`, et `survey_process` du service `live`).
+- Mesure : `make -k check EXIGER_RUST=1` entier, sur `main` avant ces correctifs, sous la garde
+  ci-dessous : **aucun** nom DNS demandé, **aucun** paquet vers une adresse extérieure, **aucun**
+  CONNECT au mandataire (relevé brut : `docs/hub-c/ssr-observe-sans-sortie-main.json`, listes vides ; code 2 de `make` : un seul essai en échec, le groupe « grand réseau » de `essai-vigie-ui`, 11 879 rovers comptés sur 11 880, sans lien avec le réseau). Aucun essai de `make check`
+  ne tente donc de télécharger quoi que ce soit dans cet état du dépôt : l'essai fautif n'a pas
+  été retrouvé, et aucun essai n'a été changé pour ce point.
+- Constat à part : une première passe sous `strace` (avec le réseau ouvert de la machine de
+  travail) a vu Chrome (Google Chrome de marque, lancé par les essais Vigie avec
+  `CSP_CHROME=/usr/bin/google-chrome`) demander `accounts.google.com` et `redirector.gvt1.com` au
+  mandataire de l'environnement. Ce n'est pas le hub ni `survey.c`. Sous la garde, Chrome se voit
+  hors ligne et n'essaie rien. Non corrigé ici.
+
+### La garde : `tools/sans_sortie.py`
+
+`tools/sans_sortie.py -- COMMANDE` lance la commande dans un espace de noms réseau neuf
+(`unshare -n` ; root ou `sudo -n`) où seule la boucle locale existe, et relève toute tentative de
+sortie :
+- chaque paquet vers une adresse hors 127.0.0.0/8 et ::1 (pare-feu nftables de cet espace de
+  noms seulement : la connexion est refusée tout de suite, sans attente, et notée) ;
+- chaque nom demandé aux serveurs DNS de `/etc/resolv.conf` (un faux serveur local répond
+  « refusé » et note le nom) ;
+- chaque CONNECT envoyé au mandataire HTTP(S) de l'environnement s'il est sur la boucle locale
+  (un faux mandataire répond 403 et note l'hôte).
+La commande échoue (code 3) si elle a tenté une sortie, même si elle a réussi par ailleurs. Rien
+n'est changé hors de l'espace de noms. Sans IPv6 dans le noyau, une connexion IPv6 échoue d'elle-
+même sans qu'aucun paquet ne parte.
+
+- `make essai-sans-sortie` (dans `make check`) : 198.51.100.1 refusée tout de suite et relevée ;
+  127.0.0.1 acceptée et non relevée ; un nom DNS relevé ; une requête par le mandataire relevée.
+  Il faut `unshare`, `ip`, `nft` et root ou `sudo` sans mot de passe ; sans eux l'essai échoue et
+  le dit.
+- `make check-sans-sortie` : `make check` entier sous la garde (relevé dans
+  `build/sans-sortie.json`).

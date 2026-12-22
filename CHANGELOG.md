@@ -86,6 +86,9 @@ seront prouvés.
   observé (publie, périmé, muet, absent), satellites exploitables, âge de la correction la plus
   récente, types de messages. La page Ginan de Vigie montre séparément « Demandé » et « Observé »,
   et dit quand ils divergent, avec la cause et l'heure du début. Voir `docs/hub-c/ssr-observe.md`.
+- Hub C, essais : une garde qui lance un essai (ou `make check` entier) sans aucun accès au
+  réseau et le fait échouer s'il essaie de joindre une autre machine (`make check-sans-sortie`).
+  Passée sur `make check` entier : aucune tentative de sortie.
 
 ### Limites connues
 

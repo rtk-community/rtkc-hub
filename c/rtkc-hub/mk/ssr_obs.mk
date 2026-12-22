@@ -12,6 +12,8 @@
 #   src/ginan_observe_pur.c  sa partie pure (état, divergence)
 #   make ginan-observe-unitaire / ginan-observe-valgrind   partie pure (C2 à C6 pour la logique)
 #   make essai-ginan-observe de bout en bout (C1 à C7, C9) : mh-poller, hub C, faux caster, 127.0.0.1
+#   make essai-sans-sortie   la garde tools/sans_sortie.py (E3) ; make check-sans-sortie : make check
+#                            entier sous la garde (E2 ; root ou sudo sans mot de passe)
 ALL_C += src/ssr_ages.c src/routes_ssr_obs.c tests/test_ssr_ages.c tools/ssr_fabrique.c \
          src/ginan_observe.c src/ginan_observe_pur.c tests/test_ginan_observe.c
 
@@ -30,7 +32,7 @@ $(B)/test-ginan-observe-vg: tests/test_ginan_observe.c src/ginan_observe_pur.c s
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_ginan_observe.c src/ginan_observe_pur.c ../../c_port/src/gc_geo.c $(GNSS_LIB) -lm -o $@
 
 .PHONY: ssr-ages-unitaire ssr-ages-valgrind essai-ssr-ages ginan-observe-unitaire ginan-observe-valgrind \
-	essai-ginan-observe
+	essai-ginan-observe essai-sans-sortie check-sans-sortie
 ssr-ages-unitaire: $(B)/test-ssr-ages-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ssr-ages-san
 ssr-ages-valgrind: $(B)/test-ssr-ages-vg
@@ -39,7 +41,7 @@ ginan-observe-unitaire: $(B)/test-ginan-observe-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ginan-observe-san
 ginan-observe-valgrind: $(B)/test-ginan-observe-vg
 	$(VG) $(B)/test-ginan-observe-vg
-check: ssr-ages-unitaire essai-ssr-ages ginan-observe-unitaire essai-ginan-observe
+check: ssr-ages-unitaire essai-ssr-ages ginan-observe-unitaire essai-ginan-observe essai-sans-sortie
 valgrind: ssr-ages-valgrind ginan-observe-valgrind
 essai-ssr-ages: $(B)/mh-backoffice-san $(B)/mh-ssr-san $(B)/ssr-fabrique
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_ssr_ages.py --c $(B)/mh-backoffice-san --ssr $(B)/mh-ssr-san \
@@ -47,3 +49,10 @@ essai-ssr-ages: $(B)/mh-backoffice-san $(B)/mh-ssr-san $(B)/ssr-fabrique
 essai-ginan-observe: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/ssr-fabrique
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_ginan_observe.py --c $(B)/mh-backoffice-san \
 	  --poller $(B)/mh-poller-san --fabrique $(B)/ssr-fabrique
+# La garde elle-même (E3). Sans unshare, nft ou droits (ni root ni sudo sans mot de passe), l'essai
+# le dit et échoue : rien n'est sauté en silence.
+essai-sans-sortie:
+	$(PYTHON) -I tools/essai_sans_sortie.py
+# make check entier sous la garde (E2) : échoue si un essai tente de sortir de la machine.
+check-sans-sortie:
+	$(PYTHON) -I tools/sans_sortie.py --journal $(B)/sans-sortie.json -- $(MAKE) check
