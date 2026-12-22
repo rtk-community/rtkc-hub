@@ -471,7 +471,8 @@
         carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien, calcul, ev ? num(ev.max_km) : null) +
         '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2);line-height:1.5">' + t.aideCarte + " " + t.cVbs + " : " + t.cVbsX + ". " + t.cNear + " : " + t.cNearX + ". " + t.cHors + " : " + (ev && num(ev.max_km) !== null ? t.cHorsPortee(km(num(ev.max_km), lg)) : t.cHorsX) + ".</p>" +
         (ev ? '<p data-vbs="mer-note" style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + (ev.sea_mask ? t.merOui : t.merNon) + "</p>" : "") +
-        '<p style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + t.fond + "</p>";
+        // Mention du fond dessiné par le hub seulement quand il est affiché : sur le fond OpenFreeMap, l'attribution de la carte suffit.
+        (reel ? "" : '<p data-vbs="fond-note" style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + t.fond + "</p>");
     }
     // VBS fictif : « Recalculer » désactivé (rien à recalculer, vbsd n'est pas appelé).
     h += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px">' +
