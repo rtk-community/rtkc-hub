@@ -36,7 +36,8 @@ TABLE = 'sans_sortie'
 def serveurs_dns():
     out = []
     try:
-        for l in open('/etc/resolv.conf', encoding='utf-8', errors='replace'):
+        # SANS_SORTIE_RESOLV : autre fichier resolv.conf, pour l'essai seulement (tools/essai_sans_sortie.py).
+        for l in open(os.environ.get('SANS_SORTIE_RESOLV') or '/etc/resolv.conf', encoding='utf-8', errors='replace'):
             m = re.match(r'\s*nameserver\s+(\S+)', l)
             if m:
                 out.append(m.group(1))
@@ -143,7 +144,11 @@ def sh(*cmd, entree=None):
 def dedans(journal, commande):
     dns = serveurs_dns()
     sh('ip', 'link', 'set', 'lo', 'up')
-    sh('ip', 'route', 'add', 'default', 'dev', 'lo')
+    # Adresse source fixe (plage de documentation 192.0.2.0/24) : sans elle, si les seuls serveurs DNS sont
+    # en 127.0.0.0/8 (ex. 127.0.0.53), le noyau choisit 0.0.0.0 comme source, le refus renvoyé à
+    # 0.0.0.0 n'est pas local et se perd, et la connexion attend son délai au lieu d'être refusée.
+    sh('ip', 'addr', 'add', '192.0.2.254/32', 'dev', 'lo')
+    sh('ip', 'route', 'add', 'default', 'dev', 'lo', 'src', '192.0.2.254')
     # IPv6 : route par défaut posée si le noyau a IPv6 ; sinon une connexion IPv6 échoue d'elle-même
     # (réseau injoignable) sans qu'aucun paquet ne parte : il n'y a rien à relever.
     subprocess.run(['ip', '-6', 'route', 'add', 'default', 'dev', 'lo'], capture_output=True)
