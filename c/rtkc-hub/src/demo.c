@@ -12,6 +12,7 @@
 #include <time.h>
 
 #include "demo.h"
+#include "score_base.h"
 #include "gnss_codec/gc_geo.h"
 
 /* clang-format off */
@@ -635,7 +636,10 @@ static json_t *base_objet(int i, int64_t t)
 		 poser(o, "decipede", json_null()) | poser(o, "decipede_served", json_null()) |
 		 poser(o, "vpn_address", json_null()) | poser(o, "clients_now", json_integer(mh_demo_clients(i))) |
 		 poser(o, "demo", json_true());
-	if (rc != 0) {
+	/* Score d'une base muette : même règle que pour les vraies bases (score_base.h). */
+	mh_score_entree e = {.vu = true, .silence_s = b->silence_s, .qc = true, .qc_age_s = posmod(t, 60) + 60};
+	if (rc != 0 ||
+	    mh_score_annoter_ages(o, "health_score", e, json_object_get(o, "last_seen_at"), json_object_get(o, "last_qc_at")) != 0) {
 		json_decref(o);
 		return nullptr;
 	}
@@ -791,13 +795,17 @@ int mh_demo_overview(json_t *doc, int64_t t)
 {
 	if (!json_is_object(doc))
 		return -1;
-	json_int_t actives = 0, degradees = 0, score = 0;
+	json_int_t actives = 0, degradees = 0, score = 0, notees = 0;
 	for (int i = 0; i < nb_b; i++) {
 		if (!strcmp(BASE(i)->etat, "degraded"))
 			degradees++;
 		else
 			actives++;
-		score += BASE(i)->score;
+		/* Moyenne du réseau : sans les bases muettes, comme pour les vraies (score_base.h). */
+		if (BASE(i)->silence_s < MH_SCORE_MUETTE_S) {
+			score += BASE(i)->score;
+			notees++;
+		}
 	}
 	if (compter(doc, "bases", "local", nb_b) || compter(doc, "bases_by_state", "active", actives) ||
 	    compter(doc, "bases_by_state", "degraded", degradees) ||
@@ -807,8 +815,8 @@ int mh_demo_overview(json_t *doc, int64_t t)
 	json_int_t q0 = json_is_integer(qm) ? json_integer_value(qm) : 0;
 	if (poser(doc, "qc_monitored", json_integer(q0 + nb_b)))
 		return -1;
-	if (json_is_null(json_object_get(doc, "qc_score_avg")) &&
-	    poser(doc, "qc_score_avg", json_integer((score + nb_b / 2) / nb_b)))
+	if (notees > 0 && json_is_null(json_object_get(doc, "qc_score_avg")) &&
+	    poser(doc, "qc_score_avg", json_integer((score + notees / 2) / notees)))
 		return -1;
 	/* Trafic des 24 dernières heures : celui des statistiques fictives (mh_demo_reseau). */
 	json_t *tr = json_object_get(doc, "traffic_24h");
@@ -996,6 +1004,16 @@ int mh_demo_carte(json_t *doc, int64_t t, bool rovers)
 				      "geometry", "type", "Point", "coordinates", b->lon, b->lat, "properties", "kind", "base",
 				      "mountpoint", b->mp, "origin", "local", "state", b->etat, "score", b->score, "bench",
 				      "demo", true);
+		/* Score d'une base muette : même règle que pour les vraies bases (score_base.h). */
+		mh_score_entree e = {.vu = true, .silence_s = b->silence_s, .qc = true, .qc_age_s = posmod(t, 60) + 60};
+		json_t *vu = quand(b->silence_s ? t - b->silence_s : t), *qc = quand(t - posmod(t, 60) - 60);
+		int rs = o ? mh_score_annoter_ages(json_object_get(o, "properties"), "score", e, vu, qc) : 0;
+		json_decref(vu);
+		json_decref(qc);
+		if (rs != 0) {
+			json_decref(o);
+			return -1;
+		}
 		if (ajouter(f, o) != 0)
 			return -1;
 	}

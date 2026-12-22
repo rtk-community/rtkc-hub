@@ -530,5 +530,32 @@
    "decision": "demande du propriétaire du 22/12/2026 (bases relayées restées actives après la bascule ; alertes restées ouvertes après l'archivage) : entrées relayées éteintes par défaut, alertes des bases archivées closes par défaut, ancien comportement sur réglage (docs/hub-c/bases-absentes.md)",
    "commit": "e7432ea, 875ddec"
   }
+ ],
+ "scores": [
+  {
+   "methode": "GET",
+   "chemins": [
+    "^/api/v1/monitoring(\\?|$)",
+    "^/api/v1/bases(\\?|$)",
+    "^/api/v1/bases/[^/?]+(\\?|$)",
+    "^/api/v1/rovers/map(\\?|$)",
+    "^/api/v1/agent/brief(\\?|$)"
+   ],
+   "marque": "score_etat",
+   "ajoutees": [
+    "score_etat",
+    "silence_s",
+    "derniere_donnee",
+    "dernier_score",
+    "dernier_score_at"
+   ],
+   "scores": [
+    "health_score",
+    "score"
+   ],
+   "dernier": "dernier_score",
+   "raison": "score d'une base muette (correctif, docs/hub-c/score-base-muette.md, src/score_base.c) : le Rust rendait le dernier score écrit par gnss-qc quel que soit son âge ; le hub C rend null quand la base n'a reçu aucune donnée depuis 5 minutes ou plus (« muette ») ou que le score n'a pas été recalculé depuis 5 minutes (« ancien »), et ajoute à chaque base score_etat, et au besoin silence_s, derniere_donnee, dernier_score et dernier_score_at. Le banc retire ces clés et remet dernier_score à la place du score (corps et texte) : le reste est comparé. Même correctif, sans déclaration ici faute de forme : qc_score_avg de GET /api/v1/overview ne compte plus une base sans donnée depuis 5 minutes (le Rust la comptait si gnss-qc écrivait encore des fenêtres vides ; la référence figée n'a aucun cas où les deux diffèrent)",
+   "commit": "c072680"
+  }
  ]
 }

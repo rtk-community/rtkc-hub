@@ -12,7 +12,9 @@
 #include "json.h"
 #include "query.h"
 #include "routes_bases.h"
+#include "outils_routes.h"
 #include "routes.h"
+#include "score_base.h"
 #include "sql_bases.h"
 
 #include "mh_common.h"
@@ -114,7 +116,10 @@ void mh_h_bases_list(mh_ctx *c)
 	const char *v[8] = {q[0].present ? q[0].s : nullptr, q[1].present ? q[1].s : nullptr,
 			    q[2].present ? q[2].s : nullptr, q[3].present ? (q[3].b ? "true" : "false") : nullptr,
 			    q[4].present ? q[4].s : nullptr, u.role == MH_ROLE_OWNER ? owner : nullptr, lim, off};
-	json_scalar(c, mh_q(db, SQL_BASES_LIST, 8, v, nullptr), false);
+	/* Score d'une base muette : null, avec son état (score_base.h, propre au hub C). */
+	json_t *lv = mh_json_cell(c, mh_q(db, SQL_BASES_LIST, 8, v, nullptr));
+	if (lv)
+		mh_score_repondre(c, db, lv, MH_SCORE_ITEMS, nullptr);
 done:
 	mh_qfields_free(q, 7);
 	mh_user_free(&u);
@@ -166,7 +171,7 @@ void mh_h_bases_get_one(mh_ctx *c)
 		goto done;
 	json_t *v;
 	if (mh_bases_load(c, db, mp, mpl, &v) == 0)
-		mh_resp_json(c, 200, v);
+		mh_score_repondre(c, db, v, MH_SCORE_OBJET, mp);
 done:
 	mh_user_free(&u);
 out:
@@ -256,13 +261,16 @@ out:
 
 /* GET /api/v1/overview. Propre au hub C : avec ?unacked=true, la réponse ajoute « alerts_unacked »
  * (alertes ouvertes pas encore acquittées, par niveau), le compteur « en cours » de l'en-tête Vigie ;
- * sans ce paramètre, la réponse est celle du hub Rust. */
+ * sans ce paramètre, la réponse est celle du hub Rust. Écart voulu : « qc_score_avg » ne compte pas
+ * les bases muettes (aucune donnée depuis 5 minutes, score_base.h) ; le Rust gardait leur dernier
+ * score. */
 #define SQL_OVERVIEW(EN_PLUS)                                                                                         \
 	"SELECT json_build_object(\n"                                                                                 \
 	"            'bases', (SELECT json_object_agg(origin, n) FROM (SELECT origin, count(*) n FROM bases WHERE state <> 'archived' GROUP BY origin) a),\n" \
 	"            'bases_by_state', (SELECT json_object_agg(state, n) FROM (SELECT state, count(*) n FROM bases GROUP BY state) s),\n" \
 	"            'qc_monitored', (SELECT count(*) FROM bases WHERE (qc_enabled OR origin = 'local') AND state NOT IN ('archived', 'quarantine')),\n" \
-	"            'qc_score_avg', (SELECT round(avg(health_score)) FROM bases WHERE (qc_enabled OR origin = 'local') AND last_qc_at > now() - interval '5 minutes'),\n" \
+	"            'qc_score_avg', (SELECT round(avg(health_score)) FROM bases WHERE (qc_enabled OR origin = 'local') AND last_qc_at > now() - interval '5 minutes'\n" \
+	"                                AND last_seen_at > now() - interval '5 minutes'),\n" \
 	"            'sessions_open', (SELECT json_object_agg(kind, n) FROM (SELECT kind, count(*) n FROM sessions WHERE ended_at IS NULL GROUP BY kind) k),\n" \
 	"            'alerts_open', (SELECT json_object_agg(level, n) FROM (SELECT level, count(*) n FROM alerts WHERE resolved_at IS NULL GROUP BY level) l),\n" \
 	"            'traffic_24h', (SELECT json_build_object('rx_bytes', COALESCE(sum(rx_bytes), 0), 'tx_bytes', COALESCE(sum(tx_bytes), 0))\n" \
