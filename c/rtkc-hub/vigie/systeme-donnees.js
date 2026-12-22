@@ -454,10 +454,17 @@
     });
   }
 
+  // Champs d'un réglage dont l'interrupteur vient d'être cliqué : figés jusqu'à la relecture de la page. Une
+  // durée tapée entre-temps serait effacée par cette relecture.
+  var figes = [];
+  function figer(main) { figes.forEach(function (id) { var c = main.querySelector("#" + id); if (c) { c.disabled = enCours; } }); }
+
   function brancher(main, d, outils) {
     var lg = outils.langue(), x = T[lg], api = outils.api;
     S.suivre(main, outils);
     if (!admin(d)) { return; }
+    figer(main);
+    if (!enCours) { figes = []; }
     var rs = reglages(d, x, lg);
     var sw = main.querySelectorAll('[role="switch"]'), parCle = {};
     sw.forEach(function (el) {
@@ -511,6 +518,8 @@
       var envoyer = function () {
         enCours = true;
         el.setAttribute("aria-busy", "true");
+        figes = champs.map(function (c) { return c.id; });
+        figer(main);
         return api(o.route, { methode: "PUT", corps: corps }).then(function (r) {
           S.oublier(champs.map(function (c) { return c.id; }));
           var efface = (r && r.erased) || 0, dit = x.bascule(titre, voulu) + (efface ? x.efface(efface) : "");
