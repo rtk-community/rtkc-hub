@@ -136,6 +136,11 @@ vigie-coquille-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-coquille.cjs vigie $(B)/gen/vigie
 check: vigie-coquille-check
 
+.PHONY: vigie-chargement-check
+vigie-chargement-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-ergonomie-chargement.cjs vigie $(B)/gen/vigie
+check: vigie-chargement-check
+
 .PHONY: vigie-fonctions-check
 vigie-fonctions-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-fonctions.cjs vigie $(B)/gen/vigie

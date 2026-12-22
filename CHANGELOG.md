@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Vigie. Les rubriques apparaissent dès que le compte et le mode de démonstration sont connus si les données tardent. Le bilan est lu une seule fois par actualisation. Sur l’accueil, les offres destinées aux propriétaires sont lues en parallèle des statistiques.
+
 - Vigie. L’index Fonctions donne accès aux rubriques autorisées, aux calculs GNSS et aux fiches par identifiant. Les onglets passent à la ligne sur téléphone.
 
 - Vigie. Les interrupteurs actifs passent au vert, ou au bleu avec la palette pour daltoniens. Les règles de modération illisibles sont signalées sans proposer de les activer ou désactiver.

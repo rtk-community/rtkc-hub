@@ -413,19 +413,20 @@
   function charger(api) {
     var L = function (c) { return lire(api, c); }, B = chargerBases(L);
     var de = function (i) { return B.then(function (r) { return r[i]; }); };
+    // Les offres ne dépendent que du compte. Les lire pendant le chargement
+    // des statistiques, uniquement pour le propriétaire des bases concernées.
+    var offres = L("/api/v1/me").then(function (r) {
+      return r.ok && r.v && r.v.role === "owner" ? L("/api/v1/update-offers?state=pending") : null;
+    });
     return Promise.all([L("/api/v1/overview"), de(0), de(1), de(2),
       L("/api/v1/alerts?open=true&limit=200&codes=1"), L("/api/v1/watch/bases?codes=1"), L("/api/v1/pairing"), L("/api/v1/stats/network/concurrent?hours=24"),
       L("/api/v1/stats/network?hours=24"), L("/api/v1/rovers/stats?hours=1"), L("/api/v1/stats/availability?hours=24"),
-      L("/api/v1/caster/settings"), L("/api/v1/host"), L("/api/v1/host/redundancy"), L("/api/v1/maintenance/windows"), chargerGeo(), L("/api/v1/me")])
+      L("/api/v1/caster/settings"), L("/api/v1/host"), L("/api/v1/host/redundancy"), L("/api/v1/maintenance/windows"), chargerGeo(), offres])
       .then(function (r) {
-        // Propriétaire de bases : les mises à jour qu'on lui propose et qui attendent sa réponse
-        // (GET /api/v1/update-offers?state=pending, propre au hub C ; ses bases seulement).
-        var me = r[16] && r[16].ok ? r[16].v : null;
-        return (me && me.role === "owner" ? L("/api/v1/update-offers?state=pending") : Promise.resolve(null)).then(function (of) {
-          muet = false; recu = new Date();
-          return { ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], veille: r[5], appairage: r[6], simult: r[7], reseau: r[8],
-            fixe: r[9], dispo: r[10], caster: r[11], hote: r[12], secours: r[13], maint: r[14], offres: of && of.ok && of.v && Array.isArray(of.v.offers) ? of.v.offers : null };
-        });
+        var of = r[16];
+        muet = false; recu = new Date();
+        return { ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], veille: r[5], appairage: r[6], simult: r[7], reseau: r[8],
+          fixe: r[9], dispo: r[10], caster: r[11], hote: r[12], secours: r[13], maint: r[14], offres: of && of.ok && of.v && Array.isArray(of.v.offers) ? of.v.offers : null };
       }).catch(function (e) { if (e instanceof Vigie.Muet) { muet = true; } throw e; });
   }
 
