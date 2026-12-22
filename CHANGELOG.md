@@ -104,6 +104,12 @@ seront prouvés.
 - Garde « sans sortie » des essais (`tools/sans_sortie.py`) : un refus de connexion est de nouveau
   immédiat quand le seul serveur DNS de la machine est en 127.0.0.0/8 (adresse source fixe dans
   l'espace de noms) ; avant, la connexion attendait 20 s et l'essai échouait sur certaines machines de la CI.
+- Hub C, « Demander à l'assistant » (page Agents IA) : un avertissement dit, en français et en
+  anglais, à quel fournisseur extérieur partent les données et lesquelles ; le bouton « Voir ce qui
+  sera envoyé » montre la requête exacte sans rien envoyer. Correctif RGPD : avant chaque envoi, les
+  adresses IP, courriels, propriétaires, identifiants matériels et coordonnées précises sont retirés
+  du résumé et de la question, et les positions arrondies à 0,1°. L'assistant reste éteint tant
+  qu'aucune clé n'est réglée. Détails : `docs/hub-c/assistant-ia.md`.
 
 ### Limites connues
 

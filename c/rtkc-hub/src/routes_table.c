@@ -75,6 +75,7 @@ void mh_h_c_seul_bascule_get(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bascule_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_absentes(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_absentes_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_apercu(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_demandes_moyenne(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_events(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_extras(mh_ctx *c) __attribute__((weak));
@@ -1008,5 +1009,8 @@ const mh_route mh_routes[] = {
 	 * non enregistrées et absence après 7 jours par défaut). */
 	{"GET", "/api/v1/bases-absentes", mh_h_c_seul_bases_absentes, 0, "c_seul::bases_absentes"},
 	{"PUT", "/api/v1/bases-absentes/settings", mh_h_c_seul_bases_absentes_regler, 0, "c_seul::bases_absentes_regler"},
+	/* Aperçu de ce qui partirait chez le fournisseur d'IA, sans rien envoyer (src/routes_agent.c,
+	 * src/ai_contexte.c ; docs/hub-c/assistant-ia.md). */
+	{"POST", "/api/v1/ai/apercu", mh_h_c_seul_ai_apercu, 0, "c_seul::ai_apercu"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };
