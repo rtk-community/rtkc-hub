@@ -3,7 +3,7 @@
 /*
  * Fuzzing des entrées de l'hôte : rapport du contrôleur de redondance (fichier d'état lu comme
  * serde_json::from_slice::<Report>), relevé de l'agent (constats de stockage, suggestions),
- * dates RFC 3339 strictes (sauvegarde, relevé). La sortie doit rester du JSON lisible.
+ * dates RFC 3339 strictes (sauvegarde, relevé), sauvegardes seulement sur ce serveur (propre au C). La sortie doit rester du JSON lisible.
  */
 #include <stdint.h>
 #include <stdlib.h>
@@ -11,6 +11,7 @@
 
 #include "host.h"
 #include "json.h"
+#include "http.h"
 #include "local_ctl.h"
 
 #include "mh_common.h"
@@ -40,6 +41,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		if (!json_is_array(g) || json_array_size(g) == 0)
 			abort();
 		json_decref(g);
+		/* Propre au C : sauvegardes seulement sur ce serveur (inventaire de l'agent). */
+		mh_buf m;
+		mh_buf_init(&m, 0);
+		int e = mh_host_hors_machine(json_object_get(b, "inventory"), (int64_t)1800000000 * 1000000000, &m);
+		if (e < MH_HORS_MACHINE_INCONNU || e > MH_HORS_MACHINE_ALERTE ||
+		    (e == MH_HORS_MACHINE_ALERTE && !mh_buf_failed(&m) && (!m.data || !mh_utf8_valid(m.data, m.len))))
+			abort();
+		mh_buf_free(&m);
 		json_decref(b);
 	}
 	int64_t sec;

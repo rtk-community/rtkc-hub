@@ -94,7 +94,14 @@
    "ou": "true",
    "raison": "présence des bases proxy dans la table des sources du caster (migration 0185, table du hub C seulement) : dernière présence et date d'absence, tenues par mh-poller ; le hub Rust ne l'écrit ni ne la lit",
    "commit": "59d44e1"
-  }
+  },
+  "alerts": [
+   {
+    "ou": "key = 'host:backup:offsite'",
+    "raison": "alerte de sécurité propre au hub C, toujours allumée : sauvegardes seulement sur ce serveur (aucune copie hors machine réglée, ou dernière copie hors machine plus vieille que le seuil), levée au relevé de l'agent du serveur à partir de l'état de deploy/host/rtkc-hub-backup.sh ; le Rust ne l'a pas (docs/exploitation.md, « Sauvegarde chiffrée » ; tools/essai_sauvegarde_hors_machine.py)",
+    "commit": "d29d30d11"
+   }
+  ]
  },
  "champs": [
   {

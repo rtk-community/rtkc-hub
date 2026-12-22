@@ -153,6 +153,12 @@ seront prouvés.
   aussi quand la machine est à l'heure de Paris. Ses requêtes calculent les dates en UTC, comme
   le hub ; avant, les jours semés avant un changement d'heure glissaient d'une heure (13 ou 15
   lignes au lieu de 14) et l'essai échouait. Le hub n'est pas changé.
+- Hub C : alerte « sauvegardes seulement sur ce serveur » (`host:backup:offsite`, toujours
+  allumée), dans la page Alertes de Vigie et l'API des alertes, quand aucune copie des sauvegardes
+  n'est faite hors de la machine du hub, ou quand la dernière a plus de 72 h (seuil réglable,
+  `BACKUP_OFFSITE_MAX_HOURS` dans `data/backup/backup.conf`). Le message dit quoi faire. Le script
+  de sauvegarde chiffrée note la date de la dernière copie hors machine réussie et accepte un
+  dossier de copie déclaré sur une autre machine (`BACKUP_DIR_OFFSITE=1`).
 - Hub C, essai Vigie du grand réseau (`make essai-vigie-ui`) : la carte des rovers est comparée
   à la réponse même que la page a reçue du hub, et non à une relecture faite après coup. Le
   nombre de rovers fictifs du mode démonstration suit l'heure : la relecture pouvait différer
