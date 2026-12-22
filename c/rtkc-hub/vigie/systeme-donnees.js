@@ -30,10 +30,12 @@
       trop: function (v, m) { return v + " jours, c’est trop : " + m + " jours au plus."; }, pasNombre: function (m) { return "Un nombre entier de jours, entre 1 et " + m + "."; },
       tropH: function (v, m) { return v + " heures, c’est trop : " + m + " heures au plus."; }, pasNombreH: function (m) { return "Un nombre entier d’heures, entre 1 et " + m + "."; },
       neChangePas: "Ce qui ne change pas", ncp: ["La diffusion aux rovers", "Les enregistrements bruts (leur durée est dans Système › Déplacement SSD)", "Les alertes en cours, toujours affichées", "Les dernières 24 heures, toujours affichées"],
-      aucun: "Aucun changement.", changements: function (n) { return n + (n > 1 ? " changements à enregistrer." : " changement à enregistrer."); },
+      aucun: "Les interrupteurs s’appliquent dès le clic. Aucune durée ni adresse à enregistrer.", changements: function (n) { return n + (n > 1 ? " changements à enregistrer." : " changement à enregistrer."); },
       enregistrer: "Enregistrer", enregistre: "Réglages enregistrés.", efface: function (n) { return " " + n + " ligne(s) effacée(s)."; },
       seulAdmin: "Seul un administrateur peut changer ces réglages.",
-      couperQ: "Couper ces réglages ?", couperTxt: function (l) { return "Couper efface ce qu’ils ont gardé : " + l + ". Rien ne peut être annulé."; }, couper: "Couper et enregistrer",
+      couperQ: "Couper ce réglage ?", couperTxt: function (l) { return "Couper efface ce qu’il a gardé : " + l + ". Rien ne peut être annulé."; }, couper: "Couper et effacer",
+      bascule: function (n, on) { return n + (on ? " : allumé." : " : coupé."); }, champAvant: function (n, c, e) { return n + " n’a pas changé. Corrigez d’abord « " + c + " » : " + e; },
+      fondInjoignable: function (e) { return "Mais le hub n’arrive pas à lire la carte chez tiles.openfreemap.org (" + e + "). Vérifiez l’accès du serveur à Internet."; },
       reduireQ: "Raccourcir la durée ?", reduireTxt: function (l) { return "Raccourcir efface tout de suite ce qui dépasse la nouvelle durée : " + l + ". Rien ne peut être annulé."; }, reduire: "Raccourcir et enregistrer",
       illisible: "Le réglage enregistré est illisible : il reste coupé.",
       rovers: "Calculs sur les rovers", roversD: "positions des rovers, calculées à la lecture",
@@ -96,10 +98,12 @@
       trop: function (v, m) { return v + " days is too long: " + m + " days at most."; }, pasNombre: function (m) { return "A whole number of days, between 1 and " + m + "."; },
       tropH: function (v, m) { return v + " hours is too long: " + m + " hours at most."; }, pasNombreH: function (m) { return "A whole number of hours, between 1 and " + m + "."; },
       neChangePas: "What does not change", ncp: ["Broadcasting to rovers", "Raw recordings (their retention is in System › SSD move)", "Ongoing alerts, always shown", "The last 24 hours, always shown"],
-      aucun: "No change.", changements: function (n) { return n + (n > 1 ? " changes to save." : " change to save."); },
+      aucun: "Switches apply as soon as you click. No duration or address to save.", changements: function (n) { return n + (n > 1 ? " changes to save." : " change to save."); },
       enregistrer: "Save", enregistre: "Settings saved.", efface: function (n) { return " " + n + " row(s) erased."; },
       seulAdmin: "Only an administrator can change these settings.",
-      couperQ: "Turn these settings off?", couperTxt: function (l) { return "Turning off erases what they kept: " + l + ". This cannot be undone."; }, couper: "Turn off and save",
+      couperQ: "Turn this setting off?", couperTxt: function (l) { return "Turning it off erases what it kept: " + l + ". This cannot be undone."; }, couper: "Turn off and erase",
+      bascule: function (n, on) { return n + (on ? ": on." : ": off."); }, champAvant: function (n, c, e) { return n + " has not changed. First correct “" + c + "”: " + e; },
+      fondInjoignable: function (e) { return "But the hub cannot read the map from tiles.openfreemap.org (" + e + "). Check that the server can reach the Internet."; },
       reduireQ: "Shorten the period?", reduireTxt: function (l) { return "Shortening erases at once what is older than the new period: " + l + ". This cannot be undone."; }, reduire: "Shorten and save",
       illisible: "The saved setting is unreadable: it stays off.",
       rovers: "Rover calculations", roversD: "rover positions, computed when read",
@@ -160,7 +164,6 @@
     ssr_ecarts: ["SSR source differences per minute", "for each SSR source compared with the combined one and each minute: radial, along-track, cross-track and clock differences (no personal data)"]
   };
 
-  // Brouillons des interrupteurs (clé → valeur), gardés entre deux relectures du hub.
   // Textes des modèles d'altitude écrits en français par le hub (src/geoide.c, src/relief.c,
   // src/routes_rovers_mouvement.c) : traduits ici pour la page anglaise (décision du propriétaire :
   // les messages du hub sont traduits). Ce qui n'est pas dans la liste reste tel quel.
@@ -188,8 +191,11 @@
     if (m) { return "NGA – " + m[1] + ", public domain (PROJ-data grid " + m[2] + ")"; }
     return s;
   }
+  // Un interrupteur agit dès le clic (rien à enregistrer ensuite). « bascules » ne porte la valeur voulue
+  // (clé → vrai ou faux) que le temps de vérifier les champs et de fabriquer la requête.
   var bascules = {};
   var focusApres = null;
+  var enCours = false;
 
   function val(cle, hub) { return Object.prototype.hasOwnProperty.call(bascules, cle) && bascules[cle] !== !!hub ? bascules[cle] : !!hub; }
   function admin(d) { return d.me && d.me.role === "admin"; }
@@ -235,7 +241,7 @@
       r.push({ groupe: "rovers", route: "/api/v1/rovers/tracks/settings", cle: "traces", titre: x.traces,
         texte: x.tracesX + (tr.origin === "environnement" && tr.environment_hours !== null && tr.environment_hours !== undefined ? x.tracesEnv(tr.environment_hours) : "") +
           x.tracesGarde(tr.points_kept) + x.perso, hub: tr.enabled, efface: true, ill: tr.setting_unreadable,
-        champs: [{ id: "sd-traces", libelle: x.tracesL, hub: trH, aide: x.tracesAide(tr.proposed_hours, tr.max_hours), entier: [1, tr.max_hours], heures: true, fige: !val("traces", tr.enabled) }],
+        champs: [{ id: "sd-traces", libelle: x.tracesL, hub: trH, aide: x.tracesAide(tr.proposed_hours, tr.max_hours), entier: [1, tr.max_hours], heures: true, sansEffetCoupe: true }],
         corps: function () { return val("traces", tr.enabled) ? { enabled: true, hours: Number(S.brouillon("sd-traces", trH)) } : { enabled: false }; },
         // Durée raccourcie alors que des traces sont gardées : ce qui dépasse est effacé, confirmation d'abord.
         reduit: function () { return tr.enabled && val("traces", tr.enabled) && Number(S.brouillon("sd-traces", trH)) < tr.hours; } });
@@ -244,6 +250,8 @@
     simple("rovers", "rmsg", "/api/v1/rover-messages/settings", d.rmsg, x.rmsg, d.rmsg && x.rmsgX(d.rmsg.retention_days), true);
     simple("rovers", "rmv", "/api/v1/rovers/motion/settings", d.rmv, x.rmv, x.rmvX + x.perso, false);
     simple("carte", "fond", "/api/v1/fond-carte/settings", d.fond, x.fond, x.fondX, false);
+    var rf = r[r.length - 1];
+    if (rf && rf.cle === "fond") { rf.controle = function (api) { return verifierFond(api, x); }; }
     if (d.agl) {
       var t = d.agl.dir_configured ? (d.agl.tiles === null || d.agl.tiles === undefined ? x.tuilesIll : x.tuiles(d.agl.tiles)) : x.sansTuiles;
       simple("rovers", "agl", "/api/v1/rovers/agl/settings", d.agl, x.agl, Vigie.esc(x.aglX(t)) + " " + Vigie.esc(alti(d.agl.credit || "", lg)), false);
@@ -331,12 +339,12 @@
     var on = val(o.cle, o.hub);
     // data-sw : clé du réglage, lue puis retirée par brancher (liaison par identifiant, jamais par position).
     return '<span role="' + (ok ? "switch" : "img") + '"' + (ok ? ' tabindex="0" aria-checked="' + on + '" data-sw="' + Vigie.esc(o.cle) + '"' : "") + ' aria-label="' + o.titre + x.deuxPoints + (on ? x.active : x.coupe) +
-      '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:var(--' + (on ? "ink" : "line") + ')' +
+      '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:var(--' + (on ? "ok" : "line") + ')' +
       '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:var(--" + (on ? "bg" : "mut") + ')"></span></span>';
   }
   function rangee(o, x, ok) {
     return '<div class="reg">' + bascule(o, x, ok) + '<div style="flex:1 1 auto;min-width:0"><div class="rgt">' + o.titre + '</div><div class="rgx">' + o.texte +
-      (o.ill ? " " + x.illisible : "") + "</div>" + (o.champs ? '<div class="fg" style="margin-top:12px;max-width:' + (o.champs.length > 1 ? "640px" : "320px") + '">' +
+      (o.ill ? " " + x.illisible : "") + "</div>" + S.annonce("sw." + o.cle) + (o.champs ? '<div class="fg" style="margin-top:12px;max-width:' + (o.champs.length > 1 ? "640px" : "320px") + '">' +
       o.champs.map(function (c) { return champHtml(c, x, ok); }).join("") + "</div>" : "") + '</div><span class="etq" style="flex:none">' + (o.etq || x.parDefaut) + "</span></div>";
   }
   function champDuree(d) {
@@ -350,11 +358,18 @@
     var p = d.posb;
     return p ? { id: "sd-posb", hub: p.days, entierSeul: true, aide: x.posbAide(p.min_days, p.max_days, p.default_days) } : null;
   }
+  // Champ modifié et à enregistrer. « sansEffetCoupe » : réglage coupé, le hub ne garde pas ce champ ; la
+  // valeur tapée sert quand on allume l'interrupteur, elle n'est donc pas comptée.
+  function champCompte(o, c) { return !!S.modifie(c.id, c.hub) && !(c.sansEffetCoupe && !o.hub); }
+  // Fond de carte allumé : le hub joint-il OpenFreeMap ? Sinon la raison est dite ici, pas seulement
+  // dans la console du navigateur.
+  function verifierFond(api, x) {
+    return api("/carte-fond/styles/dark").then(function () { return null; }, function (e) { return x.fondInjoignable(e && e.message ? e.message : String(e)); });
+  }
   function changements(d, rs) {
     var n = 0;
     rs.forEach(function (o) {
-      if (val(o.cle, o.hub) !== !!o.hub) { n += 1; }
-      (o.champs || []).forEach(function (c) { if (S.modifie(c.id, c.hub)) { n += 1; } });
+      (o.champs || []).forEach(function (c) { if (champCompte(o, c)) { n += 1; } });
     });
     var du = champDuree(d);
     if (du && S.modifie(du.id, du.hub)) { n += 1; }
@@ -414,13 +429,14 @@
     return S.enTete(x.titre, x.desc, "") + '<div class="g">' +
       '<section class="p c8">' + S.tete("disque", x.gardees, allumes ? x.allumes(allumes) : x.rien) + principal + (ok ? "" : S.message("warn", x.seulAdmin)) + "</section>" +
       S.panneau("c4", "oeil", x.neChangePas, null, '<ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.75;color:var(--ink2)">' + x.ncp.map(function (l) { return "<li>" + l + "</li>"; }).join("") + "</ul>") +
-      "</div>" + (ok ? '<div class="save"><span style="flex:1 1 auto;font-size:14px;color:var(--ink2)">' + (n ? x.changements(n) : x.aucun) + "</span>" +
-        S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "enregistrer" }) + "</div>" + S.annonce("donnees") : "") +
+      "</div>" +
       // Réglages ajoutés (rovers, météo, altimétrie) et durées appliquées : partie ajoutée, après
-      // les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2). La barre
-      // « Enregistrer » enregistre aussi leurs interrupteurs.
+      // les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
       S.ajouts(groupe("rovers", "c6", "personne", x.rovers, x.roversD) + groupe("meteo", "c6", "pouls", x.meteo, x.meteoD) + groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + groupe("carte", "c12", "oeil", x.carteT, x.carteD) + mouvement + durees +
-        groupe("demo", "c12", "oeil", x.demoT, x.demoD));
+        groupe("demo", "c12", "oeil", x.demoT, x.demoD)) +
+      // Barre en dernier : collée au bas de l'écran, elle reste visible d'un bout à l'autre de la page.
+      (ok ? '<div class="save" style="margin-top:22px"><span style="flex:1 1 auto;font-size:14px;color:var(--ink2)">' + (n ? x.changements(n) : x.aucun) + "</span>" +
+        S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "enregistrer" }) + "</div>" + S.annonce("donnees") : "");
   }
 
   function charger(api) {
@@ -438,10 +454,17 @@
     });
   }
 
+  // Champs d'un réglage dont l'interrupteur vient d'être cliqué : figés jusqu'à la relecture de la page. Une
+  // durée tapée entre-temps serait effacée par cette relecture.
+  var figes = [];
+  function figer(main) { figes.forEach(function (id) { var c = main.querySelector("#" + id); if (c) { c.disabled = enCours; } }); }
+
   function brancher(main, d, outils) {
     var lg = outils.langue(), x = T[lg], api = outils.api;
     S.suivre(main, outils);
     if (!admin(d)) { return; }
+    figer(main);
+    if (!enCours) { figes = []; }
     var rs = reglages(d, x, lg);
     var sw = main.querySelectorAll('[role="switch"]'), parCle = {};
     sw.forEach(function (el) {
@@ -450,7 +473,7 @@
       el.removeAttribute("data-sw");
       var o = rs.filter(function (k) { return k.cle === cle; })[0];
       if (!o) { console.error("Vigie : interrupteur sans réglage connu, non relié :", cle); return; }
-      var basculer = function () { bascules[o.cle] = !val(o.cle, o.hub); focusApres = o.cle; outils.rendre(); };
+      var basculer = function () { appliquer(o, el); };
       el.addEventListener("click", basculer);
       el.addEventListener("keydown", function (ev) { if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); basculer(); } });
     });
@@ -475,13 +498,56 @@
     });
     main.addEventListener("change", function () { if (barre) { var n = changements(d, rs); barre.textContent = n ? x.changements(n) : x.aucun; } });
 
+    // Clic sur un interrupteur : la requête part tout de suite ; couper ce qui efface des données demande
+    // d'abord confirmation. Refusé ou annulé : l'interrupteur garde la valeur du hub.
+    function appliquer(o, el) {
+      if (enCours || S.dialogueOuvert()) { return; }
+      var voulu = !o.hub, meme = rs.filter(function (k) { return k.route === o.route; }), champs = [];
+      meme.forEach(function (k) { champs = champs.concat(k.champs || []); });
+      bascules[o.cle] = voulu;
+      var faux = champs.filter(function (c) { return erreurChamp(c, S.brouillon(c.id, c.hub), x); })[0];
+      var erreur = faux ? erreurChamp(faux, S.brouillon(faux.id, faux.hub), x) : null, corps = faux ? null : o.corps();
+      bascules = {};
+      focusApres = o.cle;
+      var titre = new DOMParser().parseFromString(String(o.titre), "text/html").body.textContent || "";
+      if (faux) {
+        S.annoncer("sw." + o.cle, "err", x.champAvant(titre, faux.libelle, erreur));
+        outils.rendre();
+        return;
+      }
+      var envoyer = function () {
+        enCours = true;
+        el.setAttribute("aria-busy", "true");
+        figes = champs.map(function (c) { return c.id; });
+        figer(main);
+        return api(o.route, { methode: "PUT", corps: corps }).then(function (r) {
+          S.oublier(champs.map(function (c) { return c.id; }));
+          var efface = (r && r.erased) || 0, dit = x.bascule(titre, voulu) + (efface ? x.efface(efface) : "");
+          return (voulu && o.controle ? o.controle(api) : Promise.resolve(null)).then(function (alerte) {
+            enCours = false;
+            S.annoncer("sw." + o.cle, alerte ? "warn" : "ok", dit + (alerte ? " " + alerte : ""));
+            outils.rafraichir();
+          });
+        }).catch(function (e) {
+          enCours = false;
+          S.annoncer("sw." + o.cle, "err", e && e.message ? e.message : String(e));
+          outils.rafraichir();
+        });
+      };
+      if (o.efface && !voulu) {
+        S.confirmer(x.couperQ, Vigie.esc(x.couperTxt(titre)), x.couper, { danger: true }, envoyer, el);
+      } else {
+        envoyer();
+      }
+    }
+
     function enregistrer(b) {
       var faux = tous.filter(function (c) { return erreurChamp(c, S.brouillon(c.id, c.hub), x); });
       if (faux.length) { var el = main.querySelector("#" + faux[0].id); if (el) { el.focus(); } return; }
       // Une requête par route touchée, dans l'ordre de la page.
       var routes = [], vues = {};
       rs.forEach(function (o) {
-        var touche = val(o.cle, o.hub) !== !!o.hub || (o.champs || []).some(function (c) { return S.modifie(c.id, c.hub); });
+        var touche = (o.champs || []).some(function (c) { return champCompte(o, c); });
         if (touche && !vues[o.route]) { vues[o.route] = true; routes.push(o); }
       });
       var dureeTouchee = du && S.modifie(du.id, du.hub);
@@ -490,7 +556,6 @@
       // Nom d'un réglage en texte seul pour la confirmation (échappé ensuite par Vigie.esc) : le HTML du titre
       // est lu par DOMParser, qui n'exécute rien et ne charge rien, et seul son texte est gardé.
       var sansBalises = function (h) { return new DOMParser().parseFromString(String(h), "text/html").body.textContent || ""; };
-      var coupes = rs.filter(function (o) { return o.efface && o.hub && !val(o.cle, o.hub); }).map(function (o) { return sansBalises(o.titre); });
       var aller = function () {
         b.disabled = true;
         var efface = 0;
@@ -501,7 +566,6 @@
         // Positions journalières des bases : le hub dit lui-même pourquoi il refuse (400, message montré).
         if (posTouchee) { suite = suite.then(function () { return api("/api/v1/conservation/base-positions", { methode: "PUT", corps: { days: Number(S.brouillon(cp.id, cp.hub)) } }); }); }
         return suite.then(function () {
-          bascules = {};
           S.oublier(tous.map(function (c) { return c.id; }));
           S.annoncer("donnees", "ok", x.enregistre + (efface ? x.efface(efface) : ""));
           outils.rafraichir();
@@ -512,9 +576,7 @@
         });
       };
       var reduits = rs.filter(function (o) { return o.reduit && o.reduit(); }).map(function (o) { return sansBalises(o.titre); });
-      if (coupes.length) {
-        S.confirmer(x.couperQ, Vigie.esc(x.couperTxt(coupes.concat(reduits).join(", "))), x.couper, { danger: true }, function () { aller(); return true; }, b);
-      } else if (reduits.length) {
+      if (reduits.length) {
         S.confirmer(x.reduireQ, Vigie.esc(x.reduireTxt(reduits.join(", "))), x.reduire, { danger: true }, function () { aller(); return true; }, b);
       } else {
         aller();

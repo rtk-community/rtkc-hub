@@ -21,11 +21,14 @@ justes, mal écrites ou incomplètes ; aide (commande absente, arguments manquan
 
 Sortie du Rust (étape 6) : avec --gel, le côté Rust de chaque cas (code, sorties, fichiers écrits)
 vient du gel (tools/rust_fige.py) : enregistré avec l'oracle (RUST_FIGE_ENREGISTRER=1), rejoué
-sans lui ; le C est comparé de la même façon, au bit près.
+sans lui ; le C est comparé de la même façon, au bit près. Le relevé date d'avant le changement de
+nom du logiciel : les champs d'en-tête du C qui portent ce nom y sont ramenés (NOMS), et eux seuls.
 """
 import argparse
+import base64
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +39,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rust_fige import Gel, cle_de, forme, taille  # noqa: E402
 
 GRAINE = 20261217
+
+# Champs d'en-tête qui portent le nom du logiciel : (début de ligne, nom écrit par le C, nom du relevé,
+# largeur du champ, fin de ligne). L'ancien nom n'est écrit qu'en base64, comme dans banc/copie_publique.py.
+B = base64.b64decode
+PGM = rb'(?=.*PGM / RUN BY / DATE *$)'
+NOMS = [(re.compile(rb'^(' + avant + rb')' + re.escape(c.ljust(n)) + suite, re.M), r.ljust(n))
+        for avant, c, r, n, suite in (
+    (b'', b'rtkc-hub', B('bWlsbGlwZWRlLWh1Yg=='), 20, PGM),
+    (b'', b'rtkc-hub 0.1.0', B('bWlsbGlwZWRlLWh1YiAwLjEuMA=='), 20, PGM),
+    (b'.{20}', b'Hub de RTK Community', B('TWlsbGlwZWRlIEh1Yg=='), 20, PGM),
+    (b'.{20}', b'Hub de RTK Community', B('TWlsbGlwZWRlIEh1Yg=='), 40, rb'(?=OBSERVER / AGENCY *$)'),
+    (b'.{20}', b'RTKC GNSS-SIM', B('TUlMTElQRURFIEdOU1MtU0lN'), 20, rb'(?=.{20}REC # / TYPE / VERS *$)'),
+    (rb'/\* ', b'Hub de RTK Community', B('TWlsbGlwZWRlIEh1Yg=='), 0, b''))]  # SP3 : sans remplissage
+
+
+def nom_du_releve(fichiers):
+    """Fichiers du C, nom du logiciel des en-têtes RINEX et SP3 ramené à celui du relevé figé."""
+    r = {}
+    for n, v in fichiers.items():
+        for motif, nom in NOMS:
+            v = motif.sub(lambda m, nom=nom: m[1] + nom, v, count=1)
+        r[n] = v
+    return r
+
+
+def essai():
+    """Seuls les champs prévus changent."""
+    pgm = b'20261031 000000 GPS PGM / RUN BY / DATE'
+    t = b'x\n' + b'rtkc-hub'.ljust(40) + pgm + b'\nsuite rtkc-hub\n'
+    assert nom_du_releve({'a': t})['a'] == b'x\n' + B('bWlsbGlwZWRlLWh1Yg==').ljust(40) + pgm + b'\nsuite rtkc-hub\n'
+    for v in (b'autre'.ljust(40) + pgm, b'rtkc-hub'.ljust(60) + b'COMMENT', b'rtkc-hub', b'<dossier>',
+              b'rtkc-hub 9.9.9'.ljust(40) + pgm, b'Hub de RTK Community'.ljust(60) + b'OBSERVER / AGENCY'):
+        assert nom_du_releve({'a': v})['a'] == v, v
 
 
 class Banc:
@@ -81,8 +117,9 @@ class Banc:
         rust = lambda: un(0, [str(self.racine / 'gnss-sim')])  # noqa: E731
         if self.gel:
             # Côté Rust figé (sortie du Rust, étape 6) ; le C mis sous la même forme.
+            c = un(1, self.vg + [self.c])
             res = [self.gel.rust(cle_de(self.cas, args, prep.__name__ if prep else None), rust),
-                   forme(un(1, self.vg + [self.c]))]
+                   forme((*c[:3], nom_du_releve(c[3])))]
         else:
             res = [rust(), un(1, self.vg + [self.c])]
         (ro, so, eo, fo), (rc, sc, ec, fc) = res
@@ -270,6 +307,7 @@ def cout_raisonnable(args):
 
 
 def main():
+    essai()
     ap = argparse.ArgumentParser()
     ap.add_argument('--oracle', required=True)
     ap.add_argument('--c', required=True)

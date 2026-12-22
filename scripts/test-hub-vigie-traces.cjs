@@ -90,22 +90,22 @@ function ok(cond, quoi) {
     const sw = V().getByRole('switch', { name: 'Traces des rovers : coupé' });
     eq(await sw.getAttribute('aria-checked'), 'false', 'interrupteur coupé');
     eq(await p.inputValue('#sd-traces'), '24', 'champ : 24 heures proposées');
-    ok(await V().locator('#sd-traces').isDisabled(), 'champ figé tant que c’est coupé');
+    ok(await V().locator('#sd-traces').isEnabled(), 'champ libre : la durée se choisit avant d’allumer');
     eq(await V().locator('#sd-tracesh').textContent(), '24 heures proposées, 8784 au plus (un an).', 'aide du champ');
 
     // Allumer à 6 h.
-    await sw.click();
-    ok(await V().locator('#sd-traces').isEnabled(), 'champ libre une fois allumé');
     await p.fill('#sd-traces', '9000');
     eq(await V().locator('#sd-tracesh').textContent(), '9000 heures, c’est trop : 8784 heures au plus.', 'durée trop longue refusée dans la page');
     await p.fill('#sd-traces', '2.5');
     eq(await V().locator('#sd-tracesh').textContent(), 'Un nombre entier d’heures, entre 1 et 8784.', 'nombre non entier refusé dans la page');
-    await bouton(V().locator('.save'), 'Enregistrer').click();
+    await sw.click();
     await p.waitForTimeout(300);
     eq((await api('GET', R)).j.enabled, false, 'rien envoyé tant que la durée est refusée');
+    ok((await sec.textContent()).includes('Traces des rovers n’a pas changé. Corrigez d’abord'), 'refus dit à côté de l’interrupteur');
+    eq(await sw.getAttribute('aria-checked'), 'false', 'interrupteur resté coupé');
     await p.fill('#sd-traces', '6');
-    const r1 = await enregistrerPuis(bouton(V().locator('.save'), 'Enregistrer'));
-    eq(r1.status(), 200, 'allumage enregistré (200)');
+    const r1 = await enregistrerPuis(sw);
+    eq(r1.status(), 200, 'allumage immédiat (200)');
     let h = (await api('GET', R)).j;
     ok(h.enabled === true && h.hours === 6 && h.origin === 'reglage' && h.points_kept === 3, 'hub : allumé à 6 h, points gardés');
     await aller();
@@ -123,9 +123,8 @@ function ok(cond, quoi) {
     // Couper : confirmation, puis tout est effacé et le nombre de lignes effacées est dit.
     await aller();
     await V().getByRole('switch', { name: 'Traces des rovers : activé' }).click();
-    await bouton(V().locator('.save'), 'Enregistrer').click();
-    ok((await dlg().textContent()).includes('Couper efface ce qu’ils ont gardé : Traces des rovers.'), 'couper demande confirmation');
-    const r2 = await enregistrerPuis(bouton(dlg(), 'Couper et enregistrer'));
+    ok((await dlg().textContent()).includes('Couper efface ce qu’il a gardé : Traces des rovers.'), 'couper demande confirmation');
+    const r2 = await enregistrerPuis(bouton(dlg(), 'Couper et effacer'));
     eq((await r2.json()).erased, 3, 'couper : 3 points effacés (réponse du hub)');
     h = (await api('GET', R)).j;
     ok(h.enabled === false && h.hours === 0 && h.points_kept === 0, 'hub : coupé, plus aucun point');
@@ -140,18 +139,31 @@ function ok(cond, quoi) {
     ok(ten.includes('Needs “Rover tracks”: with no track kept, nothing is measured.'), 'anglais : âge des corrections');
     eq(await V().getByRole('switch', { name: 'Rover tracks: off' }).getAttribute('aria-checked'), 'false', 'anglais : interrupteur coupé');
     eq(await V().locator('#sd-tracesh').textContent(), '24 hours suggested, 8784 at most (one year).', 'anglais : aide du champ');
+    // Allumage lent (réponse retenue) : le champ est figé, aucune durée tapée ne peut se perdre.
+    let laisser;
+    const retenue = new Promise((r) => { laisser = r; });
+    const lent = async (q) => { if (q.request().method() === 'PUT') { await retenue; } await q.continue(); };
+    await p.route('**' + R, lent);
     await V().getByRole('switch', { name: 'Rover tracks: off' }).click();
+    ok(await V().locator('#sd-traces').isDisabled(), 'anglais : champ figé pendant l’enregistrement');
+    laisser();
+    await V().getByRole('switch', { name: 'Rover tracks: on' }).waitFor();
+    await p.unroute('**' + R, lent);
+    h = (await api('GET', R)).j;
+    ok(h.enabled === true && h.hours === 24, 'anglais : allumé au clic, à la durée proposée');
+    ok(await V().locator('#sd-traces').isEnabled(), 'anglais : champ libre après l’enregistrement');
     await p.fill('#sd-traces', '9999');
     eq(await V().locator('#sd-tracesh').textContent(), '9999 hours is too long: 8784 hours at most.', 'anglais : durée trop longue');
     await p.fill('#sd-traces', '12');
-    await enregistrerPuis(bouton(V().locator('.save'), 'Save'));
+    await bouton(V().locator('.save'), 'Save').click();
+    ok((await dlg().textContent()).includes('Shortening erases at once what is older than the new period: Rover tracks.'), 'anglais : raccourcir demande confirmation');
+    await enregistrerPuis(bouton(dlg(), 'Shorten and save'));
     h = (await api('GET', R)).j;
-    ok(h.enabled === true && h.hours === 12, 'anglais : allumé à 12 h, relu au hub');
+    ok(h.enabled === true && h.hours === 12, 'anglais : passé à 12 h, relu au hub');
     await aller();
     await V().getByRole('switch', { name: 'Rover tracks: on' }).click();
-    await bouton(V().locator('.save'), 'Save').click();
-    ok((await dlg().textContent()).includes('Turning off erases what they kept: Rover tracks.'), 'anglais : couper demande confirmation');
-    await enregistrerPuis(bouton(dlg(), 'Turn off and save'));
+    ok((await dlg().textContent()).includes('Turning it off erases what it kept: Rover tracks.'), 'anglais : couper demande confirmation');
+    await enregistrerPuis(bouton(dlg(), 'Turn off and erase'));
     h = (await api('GET', R)).j;
     ok(h.enabled === false && h.hours === 0, 'anglais : coupé, relu au hub');
     await p.evaluate(() => localStorage.setItem('rtkc.lang', 'fr'));

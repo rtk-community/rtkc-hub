@@ -241,6 +241,27 @@ const MEMBRES = ['BNC1', 'BNC2', 'BNC3'];
     ok(/Règle\s+inconnue/.test(sansRegle) && /Cadence\s+inconnue/.test(sansRegle) && /État\s+inconnue/.test(sansRegle), 'A24 règle absente : « Règle inconnue » dans la cible, règle, cadence et état « inconnue »');
     await p.unrouteAll();
 
+    // ---- A25 : base dont le suivi est coupé, puis retirée du banc ; base archivée. Aucune ancienne mesure n'est
+    // montrée comme si elle était en direct (la comparaison et le ciel gardés en base les citent encore).
+    sql("UPDATE bases SET origin = 'proxy', qc_enabled = false WHERE mountpoint = 'BNC2'");
+    await recharger('Base du banc que le hub ne lit plus');
+    const premier = main().locator('section.p.c12').first();
+    eq(await premier.locator('tbody tr td:first-child').allInnerTexts(), ['BNC1', 'BNC3'], 'A25 suivi coupé : BNC2 sort du tableau');
+    ok(/2 récepteurs, une antenne/.test(await premier.innerText()), 'A25 suivi coupé : deux récepteurs comptés');
+    eq(await main().locator('section.p.c5 svg[role=img]').getAttribute('aria-label'), 'Positions des 2 récepteurs, cercle de 5 cm', 'A25 suivi coupé : plus dans la cible');
+    ok(!/BNC2/.test(await main().locator('section.p.c7').innerText()), 'A25 suivi coupé : ses anciens satellites ne sont plus montrés');
+    eq(await premier.locator('[data-banc-arretes] a').allInnerTexts(), ['BNC2'], 'A25 suivi coupé : base nommée à part');
+    await premier.getByRole('button', { name: 'Retirer BNC2 du banc' }).click();
+    await annonce(/BNC2 n’est plus dans le banc/);
+    const b2 = (await api('GET', '/api/v1/bases/BNC2')).j;
+    ok(!b2.bench && b2.qc_enabled === false && b2.state !== 'archived', 'A25 « Retirer » : sortie du banc, rien d\'autre changé (API)');
+    await p.waitForFunction(() => !/BNC2/.test(document.querySelector('[data-lang]:not([hidden]) main .g').innerText), null, { timeout: 15000 });
+    ok(true, 'A25 « Retirer » : BNC2 n\'est plus sur la page');
+    eq((await api('DELETE', '/api/v1/bases/BNC3')).s, 200, 'A25 BNC3 archivée par l\'API');
+    await recharger('Septentrio essai');
+    ok(!/BNC3/.test(await main().locator('.g').first().innerText()), 'A25 base archivée : absente de la page');
+    sql(`UPDATE bases SET origin = 'local', qc_enabled = true, bench = '${BANC}', state = 'validation' WHERE mountpoint IN ('BNC2', 'BNC3')`);
+
     // ---- A19 : anglais.
     await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
     await p.goto(HUB + '/vigie/banc.html', { waitUntil: 'networkidle' });

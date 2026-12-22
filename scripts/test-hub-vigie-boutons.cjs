@@ -40,6 +40,7 @@ const PAGES = ['mises-a-jour.html', 'serveur.html', 'appairages.html', 'casters-
 
 // Action attendue pour chaque bouton : scripts/test-hub-vigie-boutons-attendu.cjs.
 const ATTENDU = require('./test-hub-vigie-boutons-attendu.cjs');
+const INTERCEPTEE = /écriture interceptée par l'essai/;
 
 (async () => {
   const a = args();
@@ -217,7 +218,11 @@ const ATTENDU = require('./test-hub-vigie-boutons-attendu.cjs');
   }
 
   muet = false;
-  // Interrupteurs de Système › Données : un clic ne change que lui, et rien ne s'enregistre sans « Enregistrer ».
+  // Interrupteurs de Système › Données : un clic envoie tout de suite UN réglage, le sien, avec la valeur
+  // contraire ; ceux qui demandent une adresse encore vide n'envoient rien et le disent. Écriture interceptée
+  // (refusée) : aucun interrupteur ne montre une valeur que le hub n'a pas.
+  const SANS_ADRESSE = /^(Contrôle EPN des délais troposphériques|Indice Kp de la NOAA) /;
+  const envoyes = new Set();
   await ouvrir('systeme-donnees.html', false);
   const sw = V().locator('main [role="switch"]');
   const nsw = await sw.count();
@@ -232,9 +237,16 @@ const ATTENDU = require('./test-hub-vigie-boutons-attendu.cjs');
     await p.waitForTimeout(200);
     const e1 = await etats();
     const changes = e0.map((v, k) => (v.split('=').pop() !== e1[k].split('=').pop() ? k : -1)).filter((k) => k >= 0);
+    const msg = (await V().locator('main .reg .msg').allTextContents()).join(' | ');
     intercepter = false;
-    ok(changes.length === 1 && changes[0] === i && ecrits.length === 0,
-      'données : clic sur l\'interrupteur ' + i + ' (' + e0[i] + ') : lui seul change (' + changes.join(',') + '), rien d\'enregistré (' + ecrits.map(decrire).join(', ') + ')');
+    if (SANS_ADRESSE.test(e0[i])) {
+      ok(ecrits.length === 0 && changes.length === 0 && /n’a pas changé/.test(msg), 'données : interrupteur ' + i + ' (' + e0[i] + ') sans adresse : rien envoyé, dit (' + msg + ')');
+      continue;
+    }
+    const ec = ecrits[0] || { corps: {} }, cle = ec.chemin + ' ' + JSON.stringify(ec.corps);
+    ok(ecrits.length === 1 && ec.m === 'PUT' && changes.length === 0 && INTERCEPTEE.test(msg) && !envoyes.has(cle),
+      'données : clic sur l\'interrupteur ' + i + ' (' + e0[i] + ') : son réglage seul est envoyé tout de suite (' + ecrits.map(decrire).join(', ') + '), refus dit, valeur du hub gardée (' + changes.join(',') + ' ; ' + msg + ')');
+    envoyes.add(cle);
   }
   ok(erreurs.length === 0, 'aucune erreur de script (' + erreurs.slice(0, 5).join(' | ') + ')');
   await nav.close();

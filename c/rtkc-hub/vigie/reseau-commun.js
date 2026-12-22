@@ -136,7 +136,7 @@ var VR = (function () {
   function message(sorte, texte) {
     var c = sorte === "err" ? "err" : sorte === "ok" ? "ok" : "warn";
     var ic = sorte === "err" ? '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.800V8.2z"/><path d="m9 9 6 6M15 9l-6 6"/>' : sorte === "ok" ? I.coche : I.horloge;
-    return '<div class="msg" role="' + (sorte === "err" ? "alert" : "status") + '" style="border:1px solid color-mix(in srgb,var(--' + c +
+    return '<div class="msg" role="' + (sorte === "err" ? "alert" : "status") + '" style="display:flex;gap:10px;align-items:flex-start;margin:12px 0;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45;border:1px solid color-mix(in srgb,var(--' + c +
       ') 45%,transparent);background:color-mix(in srgb,var(--' + c + ') 10%,transparent);color:var(--ink)">' +
       ico(ic, { taille: 18, trait: "2", couleur: "var(--" + c + ")" }) + "<span>" + esc(texte) + "</span></div>";
   }

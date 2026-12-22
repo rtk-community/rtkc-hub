@@ -351,9 +351,13 @@
     }
     return VB.card("warn", t.aTraiter, VB.nb(vus.length, 0, l), corps, "c12");
   }
-  function interrupteur(on, label, t) {
-    return '<span role="img" aria-label="' + label + (lg() === "en" ? ": " : " : ") + (on ? t.active : t.coupee) + '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;' +
-      "background:" + (on ? "var(--ink)" : "var(--line)") + '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span></span>';
+  // Avec attrs (opérateur) : un vrai bouton (role=switch : clic, Espace, Entrée) ; sinon une image de l'état.
+  function interrupteur(on, label, t, attrs) {
+    var nom = label + (lg() === "en" ? ": " : " : ") + (on ? t.active : t.coupee);
+    var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;" + "background:" + (on ? "var(--ok)" : "var(--line)");
+    var rond = '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
+    return attrs ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + nom + '"' + attrs + ' style="' + st + ";border:0;padding:0;cursor:pointer" + rond + "</button>"
+      : '<span role="img" aria-label="' + nom + '" style="' + st + rond + "</span>";
   }
   function etatRegles(d) {
     var on = {};
@@ -369,13 +373,13 @@
     var sous = !d.watch ? t.indisponible : c.enabled === false ? t.depEteinte : q ? t.depQuar : c.auto_degrade ? t.depDeg : t.depRien;
     return [titre, sous];
   }
-  function regles(t, d, l) {
+  function regles(t, d, l, op) {
     var on = etatRegles(d);
     var corps = d.regles ? "" : VB.msg("err", esc(t.regleErr + (d.reglesErr || "")));
     corps += CODES.map(function (c) {
       var r = texteRegle(c, d, t, l);
       return '<div style="display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--line)"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + r[0] +
-        '</span><span style="font-size:12.5px;color:var(--mut)">' + r[1] + "</span></span>" + interrupteur(on[c], r[0], t) + "</div>";
+        '</span><span style="font-size:12.5px;color:var(--mut)">' + r[1] + "</span></span>" + interrupteur(on[c], r[0], t, op && d.regles ? ' data-bm-regle="' + c + '"' : "") + "</div>";
     }).join("");
     return VB.card("check", t.regles, VB.nouveau(l), corps, "c6");
   }
@@ -521,7 +525,7 @@
       return VB.ph(t.titre, t.phrase, "") + '<div class="g"><section class="p c12">' + VB.vide("eteint", t.reserveT, t.reserveX, VB.actionVide("bases.html", "antenna", t.reserveLien)) + "</section></div>";
     }
     var todo = aTraiter(d, t, l);
-    return VB.ph(t.titre, t.phrase, "") + '<div class="g">' + cycle(t, d, l) + filtrer(t, d, todo) + liste(t, d, l, todo, op) + regles(t, d, l) + historique(t, d, l) + "</div>" +
+    return VB.ph(t.titre, t.phrase, "") + '<div class="g">' + cycle(t, d, l) + filtrer(t, d, todo) + liste(t, d, l, todo, op) + regles(t, d, l, op) + historique(t, d, l) + "</div>" +
       "<!-- vigie:ajouts -->" + '<div class="g">' + choix(t, d, op) + reglesClavier(t, d, l, op) + detail(t, d, l, todo) + surveillance(t, d, l, op) + anomalies(t, d, l) +
       lignesBase(t, d, l, op) + tousChangements(t, d, l) + "</div>";
   }
@@ -574,10 +578,12 @@
     CTX.main = main; CTX.d = d; CTX.outils = outils;
     VB.brancherReg(main);
     var op = operateur(d.me);
-    // Interrupteurs (role="img") : un clic ouvre la même confirmation que le choix au clavier.
+    // Interrupteurs : un clic ouvre la même confirmation que le choix dans la liste.
     if (op && d.regles) {
-      main.querySelectorAll('section span[role="img"]').forEach(function (s, i) {
-        if (CODES[i]) { s.addEventListener("click", function () { basculerRegle(CODES[i]); }); }
+      main.querySelectorAll("[data-bm-regle]").forEach(function (s) {
+        var code = s.getAttribute("data-bm-regle");
+        s.removeAttribute("data-bm-regle");
+        s.addEventListener("click", function () { basculerRegle(code); });
       });
     }
     var z = main.querySelector("#bm-zone");

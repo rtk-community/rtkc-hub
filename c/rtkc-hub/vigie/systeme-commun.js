@@ -55,6 +55,15 @@ var Systeme = (function () {
     var id = o.horsPage ? "" : ' data-vr="' + rendu + ":" + marque(o) + '"';
     return '<button type="button" style="' + st + '"' + (o.attrs || "") + id + ">" + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>";
   }
+  // Interrupteur : vert quand c'est allumé. Avec o.act, un vrai bouton (role=switch : clic, Espace, Entrée) relié
+  // comme les autres ; sans action (droits insuffisants), une image qui montre seulement l'état.
+  function interrupteur(on, aria, o) {
+    var actif = !!(o && o.act);
+    var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:" + (on ? "var(--ok)" : "var(--line)");
+    var rond = '<span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
+    return actif ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(aria) + '" style="' + st + ';border:0;padding:0;cursor:pointer" data-vr="' + rendu + ":" + marque(o) + '">' + rond + "</button>"
+      : '<span role="img" aria-label="' + esc(aria) + '" style="' + st + '">' + rond + "</span>";
+  }
   // Bouton icône (.ib) des tableaux, avec son nom pour les lecteurs d'écran.
   function boutonIcone(nom, icone, act, donnee) {
     var id = ' data-vr="' + rendu + ":" + marque({ act: act, donnee: donnee }) + '"';
@@ -331,6 +340,6 @@ var Systeme = (function () {
 
   return { MONO: MONO, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
     suggestion: suggestion, rangee: rangee, champ: champ, vide: vide, message: message, etat: etat, dialogue: dialogue, confirmer: confirmer,
-    fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, oublier: oublier,
+    interrupteur: interrupteur, fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, oublier: oublier,
     nb: nb, octets: octets, partSur: partSur, jourMois: jourMois, hm: hm, quand: quand, dateHeure: dateHeure, lire: lire, lireEtat: lireEtat };
 })();

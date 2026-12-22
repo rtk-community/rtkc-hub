@@ -211,9 +211,13 @@ var VR = (function () {
     return '<div style="display:flex;gap:14px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-family:' + MONO + ';font-size:12.5px;color:var(--mut);flex:0 0 52px;padding-top:2px">' + t + "</span>" +
       '<span style="color:' + { ok: "var(--okt)", warn: "var(--warnt)", err: "var(--errt)", mut: "var(--mut)" }[kind] + ';display:flex;padding-top:1px">' + ico(icn, 18, 1.9, col) + '</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;line-height:1.5;color:var(--ink)">' + txt + "</span>" + w + "</div></div>";
   }
-  function interrupteur(on, label, lg) {
-    return '<span role="img" aria-label="' + label + L(lg, " : ", ": ") + (on ? L(lg, "activé", "on") : L(lg, "coupé", "off")) + '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;' +
-      "background:" + (on ? "var(--ink)" : "var(--line)") + '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span></span>';
+  // Avec attrs (droit d'agir) : un vrai bouton (role=switch), relié par VR.lier ; sinon une image de l'état.
+  function interrupteur(on, label, lg, attrs) {
+    var nom = label + L(lg, " : ", ": ") + (on ? L(lg, "activé", "on") : L(lg, "coupé", "off"));
+    var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;" + "background:" + (on ? "var(--ok)" : "var(--line)");
+    var rond = '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
+    return attrs ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + nom + '"' + attrs + ' style="' + st + ";border:0;padding:0;cursor:pointer" + rond + "</button>"
+      : '<span role="img" aria-label="' + nom + '" style="' + st + rond + "</span>";
   }
   function bars(rows) {
     var mx = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));

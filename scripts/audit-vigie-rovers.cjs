@@ -457,7 +457,7 @@ const propre = (s) => s.replace(/\s+/g, ' ').trim();
     await p.keyboard.press('Escape');
     // Règles automatiques : interrupteurs = GET /moderation/controls ; couper puis rallumer une règle.
     await aller('rovers-moderation.html');
-    const etatRegles = async () => (await main().locator('section', { hasText: 'Règles automatiques' }).first().locator('[role=img]').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label'))));
+    const etatRegles = async () => (await main().locator('section', { hasText: 'Règles automatiques' }).first().locator('button[role=switch]').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label'))));
     let ctl = (await api('GET', '/api/v1/moderation/controls')).j.controls;
     let vus = await etatRegles();
     ok(ctl.length === 8 && vus.length === 8 && ctl.every((c, i) => vus[i].endsWith(c.enabled ? ': activé' : ': coupé')) && ctl.every((c) => c.enabled), 'regles-auto : 8 interrupteurs, ceux de l\'API (tous activés par défaut)', vus.join(' | '));
@@ -469,8 +469,8 @@ const propre = (s) => s.replace(/\s+/g, ' ').trim();
     vus = await etatRegles();
     ok(ctl.find((c) => c.code === 'reconnexions').enabled === false && ctl.filter((c) => !c.enabled).length === 1, 'regles-couper (API : reconnexions seule coupée)');
     eq(vus[7], 'Reconnexions en boucle : coupé', 'regles-couper : interrupteur « coupé » sur la page');
-    await choisir('#md-regle', /Reconnexions en boucle · coupée/);
-    await main().getByRole('button', { name: 'Couper ou rallumer' }).click();
+    // Rallumée par son interrupteur (un clic, même confirmation).
+    await main().getByRole('switch', { name: 'Reconnexions en boucle : coupé' }).click();
     await dlg().getByRole('button', { name: 'Rallumer', exact: true }).click();
     await attendre(/Règle rallumée : Reconnexions en boucle/);
     ok((await api('GET', '/api/v1/moderation/controls')).j.controls.every((c) => c.enabled), 'regles-rallumer (API : tout allumé)');

@@ -374,22 +374,25 @@ function ok(cond, quoi) {
     // ---------- Données ----------
     await aller(p, 'systeme-donnees.html');
     const barre = V(p).locator('.save > span');
-    eq(await barre.textContent(), 'Aucun changement.', 'données : barre « Aucun changement. »');
+    eq(await barre.textContent(), 'Les interrupteurs s’appliquent dès le clic. Aucune durée ni adresse à enregistrer.', 'données : la barre dit comment on enregistre');
     const journal = V(p).getByRole('switch', { name: 'Journal des bases : coupé' });
     eq(await journal.getAttribute('aria-checked'), 'false', 'données : journal des bases coupé par défaut');
-    await journal.click();
-    eq(await barre.textContent(), '1 changement à enregistrer.', 'données : changement compté');
+    await cliquerPuis(p, journal, 'PUT', /\/bases-settings$/);
     const sw = V(p).getByRole('switch', { name: 'Journal des bases : activé' });
+    await sw.waitFor();
     ok(await sw.evaluate((e) => e === document.activeElement), 'données : interrupteur gardé sous le curseur');
-    await cliquerPuis(p, bouton(V(p).locator('.save'), 'Enregistrer'), 'PUT', /\/bases-settings$/);
-    eq((await api(p, 'GET', '/api/v1/bases-settings')).j.journal, true, 'données : journal des bases allumé, relu au hub');
+    eq((await api(p, 'GET', '/api/v1/bases-settings')).j.journal, true, 'données : journal des bases allumé en un clic, relu au hub');
+    // Changer de page et revenir : le choix est gardé (il était perdu sans « Enregistrer »).
+    await aller(p, 'bases.html');
+    await aller(p, 'systeme-donnees.html');
+    eq(await sw.getAttribute('aria-checked'), 'true', 'données : choix gardé après un changement de page');
     // Couper efface : confirmation d'abord.
     await V(p).getByRole('switch', { name: 'Journal des bases : activé' }).press('Space');
-    eq(await V(p).getByRole('switch', { name: /^Journal des bases/ }).getAttribute('aria-checked'), 'false', 'données : interrupteur au clavier (espace)');
-    eq(await barre.textContent(), '1 changement à enregistrer.', 'données : coupure comptée');
-    await bouton(V(p).locator('.save'), 'Enregistrer').click();
-    ok((await dlg(p).textContent()).includes('Journal des bases'), 'données : couper demande confirmation');
-    await cliquerPuis(p, bouton(dlg(p), 'Couper et enregistrer'), 'PUT', /\/bases-settings$/);
+    ok((await dlg(p).textContent()).includes('Journal des bases'), 'données : au clavier (espace), couper demande confirmation');
+    await bouton(dlg(p), 'Annuler').click();
+    ok((await api(p, 'GET', '/api/v1/bases-settings')).j.journal === true && await sw.getAttribute('aria-checked') === 'true', 'données : coupure annulée, rien ne change');
+    await sw.press('Space');
+    await cliquerPuis(p, bouton(dlg(p), 'Couper et effacer'), 'PUT', /\/bases-settings$/);
     eq((await api(p, 'GET', '/api/v1/bases-settings')).j.journal, false, 'données : journal coupé, relu au hub');
     // Durée de conservation : valeur trop grande refusée, puis 90 jours.
     const joursAvant = (await api(p, 'GET', '/api/v1/conservation')).j.days;
@@ -406,11 +409,10 @@ function ok(cond, quoi) {
     eq(await p.inputValue('#f990657'), String(cible), 'données : durée relue dans la page');
     // Une collecte et un réglage de l'ancien onglet Météo GNSS.
     const col = (await api(p, 'GET', '/api/v1/collectes')).j.collectes[0];
-    await V(p).getByRole('switch', { name: col.title + ' : coupé' }).click();
+    await cliquerPuis(p, V(p).getByRole('switch', { name: col.title + ' : coupé' }), 'PUT', /\/collectes\/[^/]+$/);
     await p.fill('#sd-tro', 'ESS');
-    await V(p).getByRole('switch', { name: 'Délais troposphériques (SINEX-TRO) : coupé' }).click();
-    eq(await V(p).locator('.save > span').textContent(), '3 changements à enregistrer.', 'données : trois changements comptés');
-    await cliquerPuis(p, bouton(V(p).locator('.save'), 'Enregistrer'), 'PUT', /sinex-tro\/settings$/);
+    eq(await V(p).locator('.save > span').textContent(), '1 changement à enregistrer.', 'données : champ modifié compté');
+    await cliquerPuis(p, V(p).getByRole('switch', { name: 'Délais troposphériques (SINEX-TRO) : coupé' }), 'PUT', /sinex-tro\/settings$/);
     ok((await api(p, 'GET', '/api/v1/collectes')).j.collectes.find((c) => c.name === col.name).enabled, 'données : collecte allumée, relue au hub');
     const tro = (await api(p, 'GET', '/api/v1/meteo/sinex-tro/settings')).j;
     ok(tro.enabled && tro.agency === 'ESS', 'données : export SINEX-TRO enregistré, relu au hub');

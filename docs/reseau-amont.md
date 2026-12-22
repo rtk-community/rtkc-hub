@@ -44,7 +44,8 @@ BENCH_MOUNTS_HIDDEN=BASE1,BASE2
 
 `BENCH_MOUNTS_HIDDEN` liste les points de montage lus sur le caster amont ;
 `BENCH_MOUNTS_DECLARED` ceux déjà proposés par votre propre caster. Ces bases sont créées au
-premier démarrage du hub (`docker compose up -d backoffice`). Laissez ces lignes vides si vous n'avez
+premier démarrage du hub (`docker compose up -d backoffice`). Ensuite, elles se règlent dans Vigie : une
+base coupée ou sortie du banc le reste après un redémarrage. Laissez ces lignes vides si vous n'avez
 pas de banc d'essai : le hub n'ouvre alors aucune connexion amont.
 
 ## 3. Revenir à une installation sans amont

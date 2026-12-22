@@ -11,13 +11,13 @@ const join = (...a) => a.filter((x) => typeof x === "string").join(" ");
 const VR = {
   point: (c, t) => "[" + c + "] " + t, tete: (i, titre, droite) => "<h2>" + titre + "</h2><b>" + droite + "</b>", ph: join, vide: join,
   message: (s, t) => "[" + s + "] " + t, inconnu: join, nombre: (x) => String(x), esc: (s) => String(s).replaceAll("<", "&lt;").replaceAll('"', "&quot;"),
-  bouton: join, eteinte: (d) => d.phrases.join(" "), moment: (x) => "@" + x, tel: () => false, MONO: "",
+  bouton: (t, o) => "<button" + ((o && o.attrs) || "") + ">" + t + "</button>", eteinte: (d) => d.phrases.join(" "), moment: (x) => "@" + x, tel: () => false, MONO: "",
   duree: (s) => (s >= 86400 ? Math.floor(s / 86400) + " j" : Math.floor(s / 3600) + " h")
 };
 const VigieFond = { mercator: (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), mercatorInverse: (m) => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI,
   actif: () => fondReel, place: () => "", surFond: () => "" };
 let fondReel = false;
-vm.runInNewContext(fs.readFileSync(__dirname + "/../vigie/vbs.js", "utf8"), {
+vm.runInNewContext(["vbs-zones.js", "vbs.js"].map((f) => fs.readFileSync(__dirname + "/../vigie/" + f, "utf8")).join("\n"), {
   Vigie: { page: (p) => { page = p; }, fictif: () => " (fictif)", zoomBoutons: () => "" }, VR, VigieFond
 });
 const vbs = { enabled: true, decide_available: true, mountpoint: "VBS", tiles: "hex", frame: "ETRF2000",
@@ -94,7 +94,18 @@ h = page.contenu("fr", { vbs, reg: null, me: { role: "admin" }, cov, sondes: [],
   eval: ev({ bases: [{ mp: "ACT", lat: 45.08, lon: 4.08, state: "active", tiles: 3 }] }) });
 assert.equal((h.match(/data-vbs="base-calcul"/g) || []).length, 1);
 assert.equal((h.match(/data-vbs="base"/g) || []).length, 1, "l'autre base reste un repère simple");
-assert.match(T(draw(ev({ bases: [{ mp: "MUE", lat: 45.02, lon: 4.02, state: "silent", tiles: 1 }] }), "en")), /Base of the computation, silent 1/);
+const MUE = { mp: "MUE", lat: 45.02, lon: 4.02, state: "silent", tiles: 1 };
+assert.match(T(draw(ev({ bases: [MUE, { mp: "ACT", lat: 45.08, lon: 4.08, state: "active", tiles: 3 }] }), "en")), /Base of the computation, silent 1/);
+// Plus aucune base du calcul n'est active : ni tuile, ni base, ni compte ; c'est dit, avec un bouton pour les montrer.
+for (const [lg, motif] of [["fr", /Couverture à recalculer : la seule base/], ["en", /Coverage needs recomputing: the only base/]]) {
+  h = draw(ev({ bases: [MUE] }), lg);
+  assert.match(h, /data-vbs="calcul-perdu"/);
+  assert.match(h, /data-vbs="voir-ancien" aria-pressed="false"/);
+  assert.match(T(h), motif);
+  assert.match(h, /data-vbs="carte"/, "la carte reste, vide");
+  assert.doesNotMatch(h, /data-classe=|data-vbs="(base-calcul|resume|legende|legende-bases)"/);
+}
+assert.doesNotMatch(draw(ev({ bases: [] })), /data-vbs="calcul-perdu"/, "bases du calcul inconnues : rien de caché");
 
 // 5. Portée : une tuile trop loin de toute base active est hors couverture, la distance est dite.
 h = draw(ev({ max_km: 28, tiles: [{ tile: "A", status: "out", engine_status: "vbs", why: "too_far", active_km: 41.3 }, { tile: "B", status: "near", active_km: 12.4 },

@@ -117,7 +117,7 @@ const fr = (v, d) => {
     eq(await liste.locator('tbody tr').nth(4).locator('button').first().getAttribute('title'), 'Déjà active : rien à rétablir.', 'À traiter : « Rétablir » éteint, raison dite');
     // Règles automatiques.
     const rg = main().locator('.g > section').nth(3);
-    eq(await rg.locator('span[role=img]').evaluateAll((x) => x.map((e) => e.getAttribute('aria-label'))),
+    eq(await rg.locator('button[role=switch]').evaluateAll((x) => x.map((e) => e.getAttribute('aria-label'))),
       ['Muette 30 min : activé', 'Position déplacée de plus de ' + fr(watch.config.move_warn_m * 100, 0) + ' cm : activé',
         'Bouge autrement plus de 5 mm/an, mesuré sur 120 jours : activé', 'Altitude annoncée et mesurée à plus de 50 m d’écart : activé',
         'Base mobile (navire) : activé', 'Base en mer non déclarée : activé'], 'règles : six interrupteurs allumés, seuil réel de la surveillance (API /watch)');
@@ -178,13 +178,13 @@ const fr = (v, d) => {
     eq((await api('GET', '/api/v1/bases/BMR1')).j.state, 'archived', 'archiver : BMR1 archivée, relue par l\'API');
 
     // Interrupteur « Muette 30 min » à la souris, puis rallumé au clavier.
-    await rg.locator('span[role=img]').first().click();
+    await rg.locator('button[role=switch]').first().click();
     await voile().waitFor();
     eq(await voile().locator('h2').innerText(), 'Couper la règle « Muette 30 min » ?', 'interrupteur : confirmation demandée');
     await voile().getByRole('button', { name: 'Couper' }).click();
     await fermeVoile();
     eq((await api('GET', '/api/v1/moderation/base-rules')).j.rules.find((r) => r.code === 'muette').enabled, false, 'interrupteur : règle « muette » coupée, relue par l\'API');
-    await p.waitForFunction(() => !!document.querySelector('[data-lang]:not([hidden]) main span[role=img][aria-label="Muette 30 min : coupé"]'), null, { timeout: 15000 });
+    await p.waitForFunction(() => !!document.querySelector('[data-lang]:not([hidden]) main button[role=switch][aria-checked="false"][aria-label="Muette 30 min : coupé"]'), null, { timeout: 15000 });
     ok(true, 'interrupteur : affiché coupé');
     await p.selectOption('#bm-regle', 'muette');
     await p.click('#bm-regle-btn');

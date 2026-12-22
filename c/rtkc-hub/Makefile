@@ -692,6 +692,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 	$(PYTHON) -I tools/position_auto_cas.py --verifier
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-position-auto-san $(PA_CAS_JSON)
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_premier_mdp.py --c $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_banc_redemarrage.py --c $(B)/mh-backoffice-san
 	$(MAKE) essai-journaux-d4
 	$(MAKE) essai-adoption-ppp
 	$(MAKE) essai-conservation
@@ -1264,6 +1265,11 @@ banc-figer: $(BANC_DEPS)
 # première connexion réussie de « admin ».
 essai-premier-mdp: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_premier_mdp.py --c $(B)/mh-backoffice-san
+
+# Banc du .env (BENCH_*) : un redémarrage garde les bases coupées ou sorties du banc dans Vigie.
+.PHONY: essai-banc-redemarrage
+essai-banc-redemarrage: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_banc_redemarrage.py --c $(B)/mh-backoffice-san
 
 # Nom par défaut du flux SSR combiné (migration 0163) : nom neutre sur une installation neuve, valeur
 # gardée telle quelle sur une installation déjà en service (ancien défaut ou valeur réglée), hub C

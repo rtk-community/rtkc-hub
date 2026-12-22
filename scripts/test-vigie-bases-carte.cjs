@@ -519,7 +519,35 @@ const MAIN = '[data-lang]:not([hidden]) main';
     await a.close();
   } catch (e) {
     ok(false, `essai interrompu : ${e.message}`);
+  }
+  // ---------------------------------------------------------------- petit réseau : toutes les bases dans un seul pays
+  const srv3 = await faux.demarrer(dir, gen, { unPays: true });
+  try {
+    const u = await nav.newPage({ viewport: { width: 1440, height: 1000 } });
+    u.on('pageerror', (e) => ok(false, `erreur JavaScript : ${e.message}`));
+    await u.goto(`${srv3.url}/vigie/bases.html`);
+    await attendreCarte(u);
+    const geo = () => u.evaluate((m) => { // longitudes du bord gauche et du bord droit de la carte
+      const s = document.querySelector(`${m} svg[data-geo]`), g = s.getAttribute('data-geo').split(',').map(Number), w = Number(s.getAttribute('viewBox').split(' ')[2]);
+      return [g[0], g[0] + w / g[2] * 180 / Math.PI];
+    }, MAIN);
+    for (const [nom, o, e] of [['Monde', -179, 179], ['Europe', -5, 8], ['France', -5, 8]]) {
+      await cliquer(u, 'fil', nom).catch(() => {});
+      if (nom === 'France') await cliquer(u, 'fil', 'Europe').catch(() => {}).then(() => cliquer(u, 'fil', 'France'));
+      const g = await geo(), ici = await u.evaluate((m) => document.querySelector(`${m} nav [aria-current=page]`).textContent, MAIN);
+      ok(await fil(u) === 'Monde › Europe › France' && ici === nom, `un seul pays, zone ${nom} : le fil reste « Monde › Europe › France » (${await fil(u)}, ici ${ici})`);
+      ok(g[0] <= o && g[1] >= e, `un seul pays, zone ${nom} : la carte va de ${g[0].toFixed(1)}° à ${g[1].toFixed(1)}° de longitude`);
+    }
+    await u.goto(`${srv3.url}/vigie/accueil.html`);
+    await attendreCarte(u);
+    await u.waitForFunction((m) => document.querySelector(`${m} svg[data-geo]`), MAIN, { timeout: 10000 });
+    const g = await geo(), niveau = await u.evaluate((m) => document.querySelector(`${m} section.p nav [aria-current=true]`).textContent.trim(), MAIN);
+    ok(g[0] <= -4.5 && g[1] >= 8 && /une à une/.test(niveau), `un seul pays, Accueil : ouvert sur la France entière (${g.map((x) => x.toFixed(1)).join('° à ')}°, ${niveau})`);
+    await u.close();
+  } catch (e) {
+    ok(false, `essai interrompu : ${e.message}`);
   } finally {
+    await srv3.fermer();
     await nav.close();
     await srv.fermer();
     await srv2.fermer();

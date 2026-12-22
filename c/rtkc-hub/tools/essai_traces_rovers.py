@@ -260,7 +260,7 @@ def jouer(args, base_url, racine):
             verifier(r.returncode == 0, f'page Vigie dans Chromium, FR et EN (code {r.returncode})')
         verifier(points(q) == 0 and q('SELECT count(*) FROM gga_cases') == '0', 'après la page : plus rien en base')
         j = q("SELECT string_agg(action, ',' ORDER BY id) FROM moderation_log WHERE target = 'rovers:traces' AND at > now() - interval '10 minutes'")
-        verifier(j.endswith('rover_tracks_on,rover_tracks_on,rover_tracks_off,rover_tracks_on,rover_tracks_off'),
+        verifier(j.endswith('rover_tracks_on,rover_tracks_on,rover_tracks_off,rover_tracks_on,rover_tracks_on,rover_tracks_off'),
                  'journal : chaque réglage de la page noté', j)
     finally:
         if h2 is not None:

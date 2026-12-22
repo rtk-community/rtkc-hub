@@ -86,29 +86,36 @@ int mh_bootstrap(mh_db *db, const mh_config *cfg, char *err, size_t errlen)
 
 	if (cfg->bench_name) {
 		const char *bv[2] = {cfg->bench_name, "Récepteurs sur une même antenne (base de référence nulle)"};
-		if (step(mh_q(db, "INSERT INTO benches (name, description) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING",
-			      2, bv, nullptr),
-			 "banc", err, errlen))
+		PGresult *rb = mh_q(db, "INSERT INTO benches (name, description) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING",
+				    2, bv, nullptr);
+		/* Écart voulu avec le hub Rust : BENCH_* ne sert qu'à créer. Banc déjà là = les choix faits depuis
+		 * dans Vigie (contrôle qualité coupé, base sortie du banc) restent ; le Rust les annulait à chaque
+		 * démarrage et relisait une base que l'administrateur avait coupée. Une base encore inconnue est
+		 * toujours créée. */
+		bool nouveau = mh_db_ok(rb) && !strcmp(PQcmdTuples(rb), "1");
+		if (step(rb, "banc", err, errlen))
 			return -1;
 		for (size_t i = 0; i < cfg->bench_mounts_declared.n; i++) {
-			const char *mv[2] = {cfg->bench_mounts_declared.v[i], cfg->bench_name};
+			const char *mv[3] = {cfg->bench_mounts_declared.v[i], cfg->bench_name, nouveau ? "true" : "false"};
 			if (step(mh_q(db,
 				      "INSERT INTO bases (mountpoint, origin, bench, qc_enabled) VALUES ($1, 'proxy', $2, true)\n"
-				      "                 ON CONFLICT (mountpoint) DO UPDATE SET bench = EXCLUDED.bench, qc_enabled = true",
-				      2, mv, nullptr),
+				      "                 ON CONFLICT (mountpoint) DO UPDATE SET bench = EXCLUDED.bench, qc_enabled = true\n"
+				      "                 WHERE $3::bool",
+				      3, mv, nullptr),
 				 "banc", err, errlen))
 				return -1;
 		}
 		char port[16];
 		snprintf(port, sizeof port, "%u", (unsigned)cfg->upstream_port);
 		for (size_t i = 0; i < cfg->bench_mounts_hidden.n; i++) {
-			const char *mv[4] = {cfg->bench_mounts_hidden.v[i], cfg->bench_name,
-					     cfg->upstream_host, port};
+			const char *mv[5] = {cfg->bench_mounts_hidden.v[i], cfg->bench_name, cfg->upstream_host, port,
+					     nouveau ? "true" : "false"};
 			if (step(mh_q(db,
 				      "INSERT INTO bases (mountpoint, origin, bench, qc_enabled, remote_host, remote_port)\n"
 				      "                 VALUES ($1, 'remote', $2, true, $3, $4)\n"
-				      "                 ON CONFLICT (mountpoint) DO UPDATE SET bench = EXCLUDED.bench, qc_enabled = true",
-				      4, mv, nullptr),
+				      "                 ON CONFLICT (mountpoint) DO UPDATE SET bench = EXCLUDED.bench, qc_enabled = true\n"
+				      "                 WHERE $5::bool",
+				      5, mv, nullptr),
 				 "banc", err, errlen))
 				return -1;
 		}
