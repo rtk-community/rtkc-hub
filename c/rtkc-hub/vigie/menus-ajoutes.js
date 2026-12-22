@@ -6,7 +6,7 @@
 // La coquille lit les sous-onglets dans VIGIE_GABARITS à chaque rendu (gabarits.js, produit par
 // tools/vigie_gabarits.py, ne se modifie pas à la main). vigie.mk intègre les ajouts à pages.js.
 // Les pages Rovers et Bases ont aussi une balise pour ce fichier. Ne rien installer deux fois.
-/* global VIGIE_GABARITS, Vigie */
+/* global VIGIE_GABARITS */
 var VigieMenus = (function () {
   "use strict";
   if (typeof VigieMenus !== "undefined") { return VigieMenus; }
@@ -24,9 +24,7 @@ var VigieMenus = (function () {
       });
     });
   });
-  var connu = false;
   function reseau(me) {
-    connu = !!me;
     var permis = me && (me.role === "admin" || me.role === "operator");
     ["fr", "en"].forEach(function (lg) {
       var g = VIGIE_GABARITS[lg], s = g && g.sous && g.sous["caster.html"];
@@ -41,25 +39,7 @@ var VigieMenus = (function () {
     return permis;
   }
   reseau(null);
-  // Les deux nouvelles pages fournissent déjà leur compte. La coquille ne l'expose pas
-  // aux menus des autres pages. Sur celles du Réseau, demander le rôle au premier rendu.
-  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-    document.addEventListener("vigie:rendu", function () {
-      if (connu || typeof document.querySelector !== "function" ||
-          !document.querySelector('.tabs a[href="caster.html"][aria-current="page"]')) { return; }
-      Vigie.api("/api/v1/me").then(function (me) {
-        if (!reseau(me)) { return; }
-        // Le prochain rendu lira le gabarit mis à jour. Pour le menu déjà affiché,
-        // ajouter seulement le lien, sans réinitialiser les choix en cours dans la page.
-        var vbs = document.querySelector('.subs a[href="vbs.html"]');
-        if (!vbs || document.querySelector('.subs a[href="vbs-plus.html"]')) { return; }
-        var lien = document.createElement("a");
-        lien.href = "vbs-plus.html";
-        lien.className = "";
-        lien.textContent = "VBS+";
-        vbs.after(lien);
-      }, function () { /* Garder le menu sans le lien réservé. */ });
-    }, {once:true});
-  }
+  // La coquille donne le compte qu'elle a déjà lu, avant le premier rendu (coquille.js, charger) :
+  // aucune requête de plus, et le menu est complet dès le premier dessin.
   return {reseau:reseau};
 })();

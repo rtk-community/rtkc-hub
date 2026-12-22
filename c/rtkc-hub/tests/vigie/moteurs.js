@@ -114,11 +114,7 @@ async function navigation(lg, role, file="caster.html") {
   const block={hidden:false,querySelectorAll:()=>[],querySelector:()=>null};
   const app={parentNode:block,innerHTML:"",querySelectorAll:()=>[]};
   const handlers=[],ajouts=[];
-  let comptes=0,liberer;
-  // La coquille lit le compte et le partage avec la page qui le demande à l'ouverture : une seule
-  // requête pour les pages qui chargent le compte, une de plus pour le menu des autres pages Réseau.
-  const lectures=reseau && !chargeCompte?2:1;
-  const attente=new Promise(resolve=>{liberer=resolve;});
+  let comptes=0;
   const doc={documentElement:{lang:lg},
     addEventListener(type,fn,opts) { if (type==="vigie:rendu" && opts && opts.once) handlers.push(fn); },
     dispatchEvent(evt) { if (evt.type==="vigie:rendu") handlers.splice(0).forEach(fn=>fn()); },
@@ -135,7 +131,7 @@ async function navigation(lg, role, file="caster.html") {
     document:doc,window:{addEventListener() {}},location:{hash:""},clearTimeout,setInterval:()=>0,
     MutationObserver:class {observe() {}}, CustomEvent:class {constructor(type) {this.type=type;}},
     fetch:async url=>{
-      if (url==="/api/v1/me" && ++comptes>1 && !chargeCompte) await attente;
+      if (url==="/api/v1/me") comptes++;
       return {ok:true,status:200,text:async()=>JSON.stringify(url==="/api/v1/me"?{role,username:"test"}:{})};
     }
   });
@@ -148,23 +144,18 @@ async function navigation(lg, role, file="caster.html") {
     const script=(src==="pages"?"menus-ajoutes":src)+".js";
     vm.runInContext(fs.readFileSync(path.join(root,script),"utf8"),run,{filename:script});
   }
-  assert.equal(handlers.length,1);
   run.Vigie.page({onglet:reseau?"caster.html":file,sous:file,titre:{fr:"Test",en:"Test"},charger:async api=>{
     if (chargeCompte) run.VigieMenus.reseau(await api("/api/v1/me"));
     return {};
   },contenu:()=>""});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(run.Vigie.rendus.faits,1);
-  assert.equal(comptes,lectures);
-  if (!chargeCompte) assert.doesNotMatch(app.innerHTML,/href="vbs-plus\.html"/);
-  // La réponse tardive n'entraîne aucun rendu du formulaire. Seul un lien neuf apparaît.
-  liberer();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(run.Vigie.rendus.faits,1);
-  assert.deepEqual(ajouts,reseau && !chargeCompte && autorise?[{tag:"a",href:"vbs-plus.html",className:"",textContent:"VBS+"}]:[]);
-  if (chargeCompte && autorise) assert.match(app.innerHTML,/href="vbs-plus\.html"/);
+  assert.equal(comptes,1);
+  // Le menu est juste dès le premier rendu, selon le rôle, sans lien ajouté après coup.
+  assert.equal(/href="vbs-plus\.html"/.test(app.innerHTML),reseau && autorise);
+  assert.deepEqual(ajouts,[]);
   run.Vigie.rendre();
-  assert.equal(comptes,lectures);
+  assert.equal(comptes,1);
   if (!reseau) {
     assert.doesNotMatch(app.innerHTML,/href="(moteurs|vbs-plus)\.html"/);
     const attendu=file==="bases.html"?/href="acces-stations\.html"/g:/href="rovers-comptes\.html"/g;

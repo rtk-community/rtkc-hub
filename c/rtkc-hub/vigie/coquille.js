@@ -15,7 +15,7 @@
 // au changement de langue (menu « Affichage »), il passe dans l'autre bloc.
 // Session : sans session, la page de connexion ; session finie pendant la visite, la page de
 // connexion avec « #expiree » et l'identifiant gardé le temps de l'onglet (sessionStorage).
-/* global VIGIE_GABARITS, VIGIE_PAGES */
+/* global VIGIE_GABARITS, VIGIE_PAGES, VigieMenus */
 var Vigie = (function () {
   "use strict";
   var G = VIGIE_GABARITS;
@@ -594,7 +594,12 @@ var Vigie = (function () {
     if (document.hidden && etat.donnees) { etat.enAttente = true; return Promise.resolve(); }
     var d = etat.def, moi = ++generation;
     enVol = true;
-    if (moiP) { moiP = moiP.then(function (me) { etat.me = me; return me; }); }
+    if (moiP) { moiP = moiP.then(function (me) {
+      etat.me = me;
+      // Liens du menu réservés à un rôle (menus-ajoutes.js) : connus avant le premier rendu.
+      if (typeof VigieMenus !== "undefined" && VigieMenus) { VigieMenus.reseau(me); }
+      return me;
+    }); }
     // À l'ouverture, ces lectures sont partagées avec la page (apiLecture), lancées avant elle.
     var lc = function (chemin) {
       var p = api(chemin);
