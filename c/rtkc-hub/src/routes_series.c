@@ -12,6 +12,7 @@
 #include "outils_routes.h"
 #include "query.h"
 #include "routes_bases.h"
+#include "score_base.h"
 #include "sql_rust.h"
 #include "text.h"
 
@@ -250,7 +251,10 @@ void mh_h_bases_monitoring(mh_ctx *c)
 	mh_i64s(u.id, owner);
 	const char *v[1] = {u.role == MH_ROLE_OWNER ? owner : nullptr};
 	static const unsigned t[1] = {MH_OID_INT8};
-	mh_json_reply(c, mh_qt(db, SQL_MONITORING, 1, v, nullptr, t));
+	/* Score d'une base muette : null, avec son état (score_base.h, propre au hub C). */
+	json_t *mv = mh_json_cell(c, mh_qt(db, SQL_MONITORING, 1, v, nullptr, t));
+	if (mv)
+		mh_score_repondre(c, db, mv, MH_SCORE_TABLEAU, nullptr);
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);

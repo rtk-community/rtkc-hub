@@ -272,6 +272,45 @@ var VB = (function () {
     var j = lg === "en" ? MOIS.en[d.getMonth()] + " " + d.getDate() : d.getDate() + " " + MOIS.fr[d.getMonth()];
     return j + (d.getFullYear() !== n.getFullYear() ? " " + d.getFullYear() : "") + (avecHeure ? " " + hm(d) : "");
   }
+  // « 22/12 14:05 » (JJ/MM HH:MM, heure locale), ou null.
+  function jjmm(iso) {
+    if (!iso) { return null; }
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) { return null; }
+    return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + " " + hm(d);
+  }
+  // Score d'une base muette (règle du hub, docs/hub-c/score-base-muette.md) : jamais un nombre
+  // « actuel » pour une base muette. `b` : la base telle que le hub la rend (score_etat, silence_s,
+  // derniere_donnee, dernier_score, dernier_score_at) ; `page` (facultatif) : la page affiche la base
+  // muette par sa propre source ({ silence_s: … } ; le caster ou la dernière minute analysée), même si
+  // le hub n'a pas encore vu passer les 5 minutes. Rend null si le score est actuel, sinon
+  // { court, detail, dernier } (textes sûrs, déjà échappés ; dernier : null sans date connue).
+  var SCORE_T = {
+    fr: { court: "sans objet", depuis: function (d) { return "muette depuis " + d; }, jamais: "muette, aucune donnée reçue", muette: "muette",
+      ancien: "score plus recalculé", donnee: function (q) { return "dernière donnée le " + q; },
+      dernier: function (n, q) { return "dernier score connu " + n + ", au " + q; } },
+    en: { court: "not applicable", depuis: function (d) { return "silent for " + d; }, jamais: "silent, no data ever received", muette: "silent",
+      ancien: "score no longer updated", donnee: function (q) { return "last data on " + q; },
+      dernier: function (n, q) { return "last known score " + n + ", on " + q; } }
+  };
+  function scoreSansObjet(b, lg, page) {
+    var t = SCORE_T[lg === "en" ? "en" : "fr"], etat = b && b.score_etat;
+    if (etat !== "muette" && etat !== "ancien" && !page) { return null; }
+    var parts = [];
+    if (etat === "ancien" && !page) {
+      parts.push(t.ancien);
+    } else {
+      var s = etat === "muette" ? b.silence_s : page && typeof page.silence_s === "number" ? page.silence_s : null;
+      var vu = etat === "muette" ? b.derniere_donnee : page ? page.derniere_donnee : null;
+      parts.push(typeof s === "number" ? t.depuis(duree(s, lg)) : etat === "muette" && !vu ? t.jamais : t.muette);
+      if (jjmm(vu)) { parts.push(t.donnee(jjmm(vu))); }
+    }
+    // Dernier score connu : celui que le hub a mis de côté, sinon (la page seule la dit muette) le
+    // score rendu, daté par son dernier calcul quand la réponse le donne.
+    var n = typeof b.dernier_score === "number" ? b.dernier_score : page && typeof b.health_score === "number" ? b.health_score : null;
+    var q = jjmm(b.dernier_score_at || (page && typeof b.dernier_score !== "number" ? b.last_qc_at : null));
+    return { court: esc(t.court), detail: esc(parts.join(" · ")), dernier: n !== null && q ? esc(t.dernier(nb(n, 0, lg), q)) : null };
+  }
   // Message d'erreur du hub, sans le détail technique.
   function refus(e, lg) {
     if (e instanceof Vigie.Muet) {
@@ -389,6 +428,6 @@ var VB = (function () {
   return { reg: reg, on: on, brancherReg: brancherReg, MONO: MONO, resultat: resultat, prevenir: prevenir, DISP: DISP, I: I, ico: ico, esc: esc, nb: nb, tel: tel, suivreLargeur: suivreLargeur, btn: btn, lienBtn: lienBtn, ph: ph,
     tete: tete, card: card, nouveau: nouveau, frow: frow, puces: puces, fil: fil, sel: sel, pill: pill, chipc: chipc, kv: kv, barres: barres,
     tableau: tableau, ligneTel: ligneTel, pager: pager, vide: vide, actionVide: actionVide, msg: msg, champ: champ, caseACocher: caseACocher,
-    dialogue: dialogue, fermerDialogue: fermerDialogue, dialogueOuvert: dialogueOuvert, annonce: annonce, duree: duree, quand: quand, hm: hm,
+    dialogue: dialogue, fermerDialogue: fermerDialogue, dialogueOuvert: dialogueOuvert, annonce: annonce, duree: duree, quand: quand, hm: hm, jjmm: jjmm, scoreSansObjet: scoreSansObjet,
     refus: refus, telecharger: telecharger, COUL: COUL };
 })();

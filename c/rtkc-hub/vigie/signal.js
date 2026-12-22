@@ -265,6 +265,24 @@
     return s ? VB.nb(s, 0, l) + t.parMin : "0";
   }
   function pct(v, l) { return v === null ? "—" : VB.nb(v * 100, 0, l) + " %"; }
+  // Score d'une base muette : « sans objet », jamais un nombre actuel (VB.scoreSansObjet). La page
+  // la dit muette quand sa dernière minute analysée a 5 minutes ou plus (verdict), le hub aussi.
+  function scoreMuet(b, vd, l) {
+    var page = vd[0] === "muette" && num(b.health_score) !== null
+      ? { silence_s: b.at ? Math.max(0, (Date.now() - Date.parse(b.at)) / 1000) : null, derniere_donnee: b.at } : null;
+    return VB.scoreSansObjet(b, l, page);
+  }
+  function scoreCellule(b, vd, l) {
+    var so = scoreMuet(b, vd, l), sc = num(b.health_score);
+    if (!so) { return sc === null ? "—" : VB.nb(sc, 0, l); }
+    return '<span data-score="sans-objet" style="color:var(--mut)">' + so.court + '</span><div style="font-family:inherit;font-size:12px;color:var(--mut);white-space:normal;min-width:12em">' +
+      so.detail + (so.dernier ? " · " + so.dernier : "") + "</div>";
+  }
+  function scoreTel(b, vd, l) {
+    var so = scoreMuet(b, vd, l), sc = num(b.health_score);
+    if (!so) { return sc === null ? "—" : VB.nb(sc, 0, l); }
+    return so.court + " (" + so.detail + (so.dernier ? " · " + so.dernier : "") + ")";
+  }
   function liste(t, d, l) {
     var v = visibles(d.liste);
     CTX.lignes = v.map(function (b) { return b.mountpoint; });
@@ -274,14 +292,14 @@
       corps = v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg);
         return VB.ligneTel('<span style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</span>", VB.pill(vd[1], t.verdicts[vd[0]]),
-          t.sat + " " + satsSys(b) + " · C/N0 " + (cn === null ? "—" : VB.nb(cn, 0, l)) + " · " + t.score + " " + (num(b.health_score) === null ? "—" : VB.nb(num(b.health_score), 0, l)));
+          t.sat + " " + satsSys(b) + " · C/N0 " + (cn === null ? "—" : VB.nb(cn, 0, l)) + " · " + t.score + " " + scoreTel(b, vd, l));
       }).join("");
     } else {
       corps = VB.tableau(t.tetes, v.map(function (b) {
-        var vd = verdict(b), cn = num(b.cnr_avg), sc = num(b.health_score), ps = num(b.pattern_share);
+        var vd = verdict(b), cn = num(b.cnr_avg), ps = num(b.pattern_share);
         return '<tr><td class="m">' + VB.esc(b.mountpoint) + "</td><td>" + VB.pill(vd[1], t.verdicts[vd[0]]) + '</td><td class="m">' + satsSys(b) +
           '</td><td class="m">' + (cn === null ? "—" : VB.nb(cn, 0, l)) + '</td><td class="m">' + pertes(b, t, l) + '</td><td class="m">' + cadence(b, t, l) +
-          '</td><td class="m">' + (b.at ? pct(ps, l) : "—") + '</td><td class="m">' + (sc === null ? "—" : VB.nb(sc, 0, l)) + "</td></tr>";
+          '</td><td class="m">' + (b.at ? pct(ps, l) : "—") + '</td><td class="m">' + scoreCellule(b, vd, l) + "</td></tr>";
       }), 900);
     }
     return carte("antenna", titre, t.basesN(v.length, VB.nb(v.length, 0, l)), corps, "c12");

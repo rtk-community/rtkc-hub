@@ -16,6 +16,11 @@
     "ou": "key = 'ppp:adoption_min_n'",
     "raison": "minimum de solutions PPP moyennées exigé par le serveur pour adopter une position (réglage propre au hub C, 60 par défaut, que le client ne peut pas abaisser) : posé à 1 dans la base du C par « sql_avant_c » pour que le banc compare ce que les deux hubs ont en commun ; le minimum lui-même est essayé par tools/essai_adoption_ppp.py (S0b)",
     "commit": "b0c5650"
+   },
+   {
+    "ou": "key = 'bases:table_sources'",
+    "raison": "réglage des entrées relayées, de la durée d'absence et de la fermeture des alertes des bases archivées ou absentes (propre au hub C, docs/hub-c/bases-absentes.md) : posé par « sql_avant_c » dans la base du C seulement",
+    "commit": "e7432ea, 875ddec"
    }
   ],
   "alert_deliveries": {
@@ -63,8 +68,18 @@
     "ou": "version = 184 AND description = 'ginan observation'",
     "raison": "migration 0184 (table ginan_observation de Ginan observé, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "db6be6c"
+   },
+   {
+    "ou": "version = 185 AND description = 'bases absentes'",
+    "raison": "migration 0185 (table base_sourcetable_presence des bases absentes de la table des sources, hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "59d44e1"
    }
-  ]
+  ],
+  "base_sourcetable_presence": {
+   "ou": "true",
+   "raison": "présence des bases proxy dans la table des sources du caster (migration 0185, table du hub C seulement) : dernière présence et date d'absence, tenues par mh-poller ; le hub Rust ne l'écrit ni ne la lit",
+   "commit": "59d44e1"
+  }
  },
  "champs": [
   {
@@ -508,6 +523,39 @@
    "raison": "minimum du serveur pour l'adoption PPP (propre au hub C, 60 par défaut) ramené à 1 dans la base du C, pour que l'adoption « min_n bornée à 1 » du scénario moteur_ppp se compare au Rust, qui n'a pas ce minimum ; la ligne posée est déclarée dans « tables » (settings)",
    "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md",
    "commit": "b0c5650"
+  },
+  {
+   "sql": "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')",
+   "raison": "deux fonctions propres au hub C (src/poller.c, docs/hub-c/bases-absentes.md) changeraient ce que les scénarios comparent : les entrées relayées d'un caster amont (tables de /sourcetables autres que LOCAL) ne deviennent plus des bases « proxy » par défaut, et les alertes ouvertes d'une base archivée sont closes (scénario bases_etat : ARCH1 et son alerte « hors tunnel »). L'ancien comportement, celui du Rust, est rallumé dans la base du C avant son démarrage (relayées enregistrées, alertes laissées ouvertes) pour que le banc compare ce que les deux hubs ont en commun. Les deux fonctions et leurs défauts sont essayés à part : tools/essai_bases_absentes.py ; la ligne posée est déclarée dans « tables » (settings)",
+   "decision": "demande du propriétaire du 22/12/2026 (bases relayées restées actives après la bascule ; alertes restées ouvertes après l'archivage) : entrées relayées éteintes par défaut, alertes des bases archivées closes par défaut, ancien comportement sur réglage (docs/hub-c/bases-absentes.md)",
+   "commit": "e7432ea, 875ddec"
+  }
+ ],
+ "scores": [
+  {
+   "methode": "GET",
+   "chemins": [
+    "^/api/v1/monitoring(\\?|$)",
+    "^/api/v1/bases(\\?|$)",
+    "^/api/v1/bases/[^/?]+(\\?|$)",
+    "^/api/v1/rovers/map(\\?|$)",
+    "^/api/v1/agent/brief(\\?|$)"
+   ],
+   "marque": "score_etat",
+   "ajoutees": [
+    "score_etat",
+    "silence_s",
+    "derniere_donnee",
+    "dernier_score",
+    "dernier_score_at"
+   ],
+   "scores": [
+    "health_score",
+    "score"
+   ],
+   "dernier": "dernier_score",
+   "raison": "score d'une base muette (correctif, docs/hub-c/score-base-muette.md, src/score_base.c) : le Rust rendait le dernier score écrit par gnss-qc quel que soit son âge ; le hub C rend null quand la base n'a reçu aucune donnée depuis 5 minutes ou plus (« muette ») ou que le score n'a pas été recalculé depuis 5 minutes (« ancien »), et ajoute à chaque base score_etat, et au besoin silence_s, derniere_donnee, dernier_score et dernier_score_at. Le banc retire ces clés et remet dernier_score à la place du score (corps et texte) : le reste est comparé. Même correctif, sans déclaration ici faute de forme : qc_score_avg de GET /api/v1/overview ne compte plus une base sans donnée depuis 5 minutes (le Rust la comptait si gnss-qc écrivait encore des fenêtres vides ; la référence figée n'a aucun cas où les deux diffèrent)",
+   "commit": "c072680"
   }
  ]
 }

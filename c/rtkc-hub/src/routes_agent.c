@@ -31,6 +31,7 @@
 #include "quotas.h"
 #include "routes.h"
 #include "routes_bases.h"
+#include "score_base.h"
 #include "sql_bases.h"
 #include "sql_rust.h"
 #include "station.h"
@@ -1058,6 +1059,18 @@ static json_t *brief_value(mh_ctx *c, mh_db *db)
 		if (!b || json_array_append_new(bases, b) != 0)
 			goto mem;
 	}
+	PQclear(r);
+	/* Score d'une base muette : null, avec son état (score_base.h, propre au hub C). */
+	static const unsigned t_releve[1] = {MH_OID_TEXT};
+	const char *p_releve[1] = {nullptr};
+	r = mh_qt(db, MH_SCORE_RELEVE_SQL, 1, p_releve, nullptr, t_releve);
+	if (!mh_db_ok(r) || PQntuples(r) != 1)
+		goto dberr;
+	json_t *releve = cell_jsonb(r, 0, 0);
+	int rc_releve = mh_score_annoter_tableau(bases, "health_score", releve);
+	json_decref(releve);
+	if (rc_releve != 0)
+		goto mem;
 	PQclear(r);
 	r = mh_q(db,
 		 "SELECT id, key, level, source, mountpoint, message, opened_at, acked_at IS NOT NULL AS acked\n"
