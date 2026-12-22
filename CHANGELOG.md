@@ -108,6 +108,10 @@ seront prouvés.
   aussi quand la machine est à l'heure de Paris. Ses requêtes calculent les dates en UTC, comme
   le hub ; avant, les jours semés avant un changement d'heure glissaient d'une heure (13 ou 15
   lignes au lieu de 14) et l'essai échouait. Le hub n'est pas changé.
+- Hub C, essai Vigie du grand réseau (`make essai-vigie-ui`) : la carte des rovers est comparée
+  à la réponse même que la page a reçue du hub, et non à une relecture faite après coup. Le
+  nombre de rovers fictifs du mode démonstration suit l'heure : la relecture pouvait différer
+  d'un rover et l'essai échouait environ une fois sur deux. L'égalité reste exigée au rover près.
 
 ### Limites connues
 
