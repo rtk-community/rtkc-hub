@@ -75,6 +75,15 @@ version-check:
 reference-rust-check:
 	$(PYTHON) -I tools/reference_rust.py verifier
 	$(PYTHON) -I tools/essai_reference_rust.py
+# Les étapes de la tâche « Hub C contre hub Rust » (normes, check EXIGER_RUST=1, verif-csp) ne
+# lancent aucun programme Rust, aucun oracle, aucun cargo : les comparaisons au Rust y lisent les
+# références figées (docs/hub-c/sortie-du-rust.md, étape 1 bis). Contre-épreuve : 8 façons de rappeler
+# le Rust, chacune relevée.
+.PHONY: sans-rust-check
+check: sans-rust-check
+sans-rust-check:
+	$(PYTHON) -I tools/sans_rust_check.py
+	$(PYTHON) -I tools/essai_sans_rust_check.py
 sauter_rust = echo "$(1) : SAUTÉ, hub Rust absent ($(RUST_HUB_DIR)) : pas de comparaison au Rust (dernier état comparé : $(INSTANTANE))"; \
 	if [ -n "$(EXIGER_RUST)" ]; then echo "$(1) : EXIGER_RUST=1 : le hub Rust est exigé, échec"; exit 1; fi
 exiger_rust = if [ -z "$(HUB_RUST_PRESENT)" ]; then \
