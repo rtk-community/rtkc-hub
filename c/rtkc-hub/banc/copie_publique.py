@@ -562,12 +562,12 @@ def source_auth_reference(texte, ancien, nouveau, mdps):
     """source.auth de la référence refait avec le préfixe du hub rejoué. Chaque ligne dont le sel vient
     de l'ancien préfixe prend le sel du nouveau ; son empreinte est recalculée avec le mot de passe
     retrouvé parmi `mdps` (celui qui redonne exactement l'empreinte de la référence), ou reste
-    « <secret:…> » si le banc l'a déjà vérifiée et masquée. Rend (texte, lignes refaites, lignes
-    laissées telles quelles)."""
+    « <secret:…> » si le banc l'a déjà vérifiée et masquée. Rend (texte, lignes refaites, numéros
+    des lignes laissées telles quelles : rien du fichier ne passe dans le journal)."""
     if not isinstance(texte, str):
         return texte, 0, []
     n, laissees, out = 0, [], []
-    for l in texte.split('\n'):
+    for num, l in enumerate(texte.split('\n'), 1):
         m = LIGNE_AUTH.fullmatch(l)
         if m and sel(ancien, m.group(1), m.group(2)) == m.group(3):
             sel_n = sel(nouveau, m.group(1), m.group(2))
@@ -578,7 +578,7 @@ def source_auth_reference(texte, ancien, nouveau, mdps):
                 mdp = next((x for x in map(nettoyer, mdps)
                             if crypt_sha512(x, m.group(3)) == f'$6${m.group(3)}${m.group(4)}'), None)
                 if mdp is None:
-                    laissees.append(f'{m.group(1)}:{m.group(2)}')
+                    laissees.append(num)
                 else:
                     l = f'{m.group(1)}:{m.group(2)}:' + crypt_sha512(mdp, sel_n)
                     n += 1
@@ -601,7 +601,7 @@ def fichiers_caster(ref, regles_, scen, tires=()):
         dits.append(f'source.auth de la référence : {n} ligne(s) refaite(s) avec le sel du préfixe du hub rejoué '
                     '(sel de la référence et mot de passe vérifiés)')
     for x in laissees:
-        dits.append(f'source.auth de la référence : mot de passe de {x} introuvable, ligne laissée telle quelle')
+        dits.append(f'source.auth de la référence : mot de passe de la ligne {x} introuvable, ligne laissée telle quelle')
     return dict(ref, **{'source.auth': txt}), dits
 
 

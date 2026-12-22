@@ -116,7 +116,7 @@ class SourceAuth(unittest.TestCase):
         # mot de passe introuvable : ligne laissée, l'écart reste
         neuf, n, laissees = cp.source_auth_reference(ref, ancien, nouveau, ['autre'])
         self.assertNotEqual(neuf, c)
-        self.assertEqual(laissees, ['BASE1:BASE1'])
+        self.assertEqual(laissees, [2])
         # sel qui ne vient pas de l'ancien préfixe : ligne laissée
         faux = ref.replace(s_old, 'A' * 16)
         self.assertEqual(cp.source_auth_reference(faux, ancien, nouveau, ['mdp1'])[1], 1)
