@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright-core');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
 const faux = require('./vigie-bases-faux-hub.cjs');
 const statique = require('./hub-statique.cjs');
 const { setTimeout: attendre } = require('node:timers/promises');
