@@ -6,11 +6,15 @@
 //   --phase allumer  réglage éteint : interrupteur gris, bloc des bases « ne peut pas juger »
 //                    absent ; un clic demande confirmation ; confirmé, le réglage est allumé (relu
 //                    par l'API) et l'interrupteur change de couleur ; un lecteur n'a pas le bouton ;
+//                    un opérateur non plus, avec la mention « réservé à l'administrateur » ;
 //   --phase allume   après un passage de la surveillance : bloc « Bases que le hub ne peut pas
-//                    juger » (SANSP et PEU2, avec la raison), absentes des anomalies ; en anglais.
+//                    juger » (SANSP et PEU2, avec la raison), absentes des anomalies ; en anglais,
+//                    raisons traduites ; sur l'accueil, « ne peut pas juger » n'est pas donné pour
+//                    cause d'une base muette.
 //
 // Usage : node scripts/test-hub-vigie-surveillance-incertaine.cjs --hub http://127.0.0.1:PORT
-//           --mdp MOT_DE_PASSE_ADMIN --lecteur NOM --mdp-lecteur MOT_DE_PASSE --phase allumer|allume
+//           --mdp MOT_DE_PASSE_ADMIN --lecteur NOM --mdp-lecteur MOT_DE_PASSE [--operateur NOM, même mot de passe que le lecteur]
+//           --phase allumer|allume
 'use strict';
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
@@ -41,9 +45,15 @@ function ok(cond, quoi) {
 }
 const T = {
   fr: { regle: 'Dire « ne peut pas juger » au lieu de « conforme » quand les positions ne suffisent pas', coupe: ' : coupé', active: ' : activé',
-    bloc: 'Bases que le hub ne peut pas juger', anomalies: 'Anomalies détectées', verdict: 'ne peut pas juger 2' },
+    bloc: 'Bases que le hub ne peut pas juger', anomalies: 'Anomalies détectées', verdict: 'ne peut pas juger 2',
+    admin: 'Ce réglage est réservé à l’administrateur.',
+    sansp: 'ne peut pas juger : flux régulier, mais aucune position assez précise n\'a été calculée (PPP, RTK ou réseau)',
+    peu: 'ne peut pas juger : 2 solution(s) PPP seulement, il en faut 3 au moins (écart 5.000 m (horizontal) / -1.250 m (vertical))' },
   en: { regle: 'Say “cannot judge” instead of “compliant” when positions are not enough', coupe: ': off', active: ': on',
-    bloc: 'Bases the hub cannot judge', anomalies: 'Detected anomalies', verdict: 'cannot judge 2' }
+    bloc: 'Bases the hub cannot judge', anomalies: 'Detected anomalies', verdict: 'cannot judge 2',
+    admin: 'This setting is reserved for the administrator.',
+    sansp: 'cannot judge: steady stream, but no position accurate enough has been computed (PPP, RTK or network)',
+    peu: 'cannot judge: only 2 PPP solution(s), at least 3 needed (offset 5.000 m (horizontal) / -1.250 m (vertical))' }
 };
 
 (async () => {
@@ -83,6 +93,7 @@ const T = {
       eq(await bouton.count(), 1, 'administrateur : un interrupteur « ne peut pas juger » dans la surveillance automatique');
       eq(await bouton.getAttribute('role'), 'switch', 'c\'est un interrupteur (role=switch)');
       eq(await bouton.getAttribute('aria-checked'), 'false', 'éteint par défaut');
+      eq(await A.main().locator('#bw-incertain-admin').count(), 0, 'administrateur : pas de mention « réservé à l\'administrateur »');
       eq(await bouton.getAttribute('aria-label'), T.fr.regle + T.fr.coupe, 'nom lu par un lecteur d\'écran : « … : coupé »');
       const gris = await fond(bouton);
       // Couleur « allumé » du thème : celle de la variable --ok, lue là où l'interrupteur est posé.
@@ -117,7 +128,20 @@ const T = {
       await L.ouvrir();
       eq(await L.main().locator('#bw-incertain').count(), 0, 'lecteur : pas d\'interrupteur à actionner');
       eq(await L.main().locator('span[role=img][aria-label="' + T.fr.regle + T.fr.active + '"]').count(), 1, 'lecteur : état « activé » montré');
+      eq((await L.main().locator('#bw-incertain-admin').innerText()).trim(), T.fr.admin, 'lecteur : mention « réservé à l\'administrateur »');
       await L.ctx.close();
+      // Opérateur : il règle le reste de la surveillance, pas ce réglage ; la page le lui dit.
+      if (a.operateur) {
+        for (const lg of ['fr', 'en']) {
+          const O = await session(a.operateur, a['mdp-lecteur'], lg);
+          await O.ouvrir();
+          eq(await O.main().locator('#bw-enregistrer').count(), 1, `opérateur (${lg}) : il peut régler le reste de la surveillance`);
+          eq(await O.main().locator('#bw-incertain').count(), 0, `opérateur (${lg}) : pas d'interrupteur à actionner`);
+          eq(await O.main().locator('span[role=img][aria-label="' + T[lg].regle + T[lg].active + '"]').count(), 1, `opérateur (${lg}) : état « activé » montré`);
+          eq((await O.main().locator('#bw-incertain-admin').innerText()).trim(), T[lg].admin, `opérateur (${lg}) : mention « ${T[lg].admin} »`);
+          await O.ctx.close();
+        }
+      }
     } else {
       for (const lg of ['fr', 'en']) {
         const A = await session('admin', a.mdp, lg);
@@ -130,13 +154,36 @@ const T = {
         eq(await bloc.locator('tbody tr').count(), 2, `${lg} : une ligne par base`);
         const txt = await bloc.innerText();
         ok(txt.includes('SANSP') && txt.includes('PEU2'), `${lg} : SANSP et PEU2 nommées`);
-        ok(txt.includes('ne peut pas juger : flux régulier, mais aucune position assez précise n\'a été calculée (PPP, RTK ou réseau)'), `${lg} : raison de SANSP`);
-        ok(txt.includes('ne peut pas juger : 2 solution(s) PPP seulement, il en faut 3 au moins (écart 5.000 m (horizontal) / -1.250 m (vertical))'), `${lg} : raison de PEU2`);
+        ok(txt.includes(T[lg].sansp), `${lg} : raison de SANSP dans la langue affichée (« ${T[lg].sansp} »)`);
+        ok(txt.includes(T[lg].peu), `${lg} : raison de PEU2 dans la langue affichée (« ${T[lg].peu} »)`);
+        if (lg === 'en') ok(!txt.includes('ne peut pas juger'), 'en : aucune raison restée en français');
         const ano = A.main().locator('section', { hasText: T[lg].anomalies });
         eq(await ano.locator('tbody tr').count(), wb.filter((w) => w.verdict !== 'ok' && w.verdict !== 'uncertain').length, `${lg} : anomalies sans les « ne peut pas juger »`);
         ok(!(await ano.innerText()).includes('SANSP') && !(await ano.innerText()).includes('PEU2'), `${lg} : SANSP et PEU2 absentes des anomalies`);
         ok((await A.main().innerText()).includes(T[lg].verdict), `${lg} : compteur « ${T[lg].verdict} » dans l'en-tête de la surveillance`);
         eq(await A.main().locator('#bw-incertain').getAttribute('aria-label'), T[lg].regle + T[lg].active, `${lg} : interrupteur affiché allumé`);
+        if (lg === 'fr') {
+          // Accueil : « ne peut pas juger » n'est pas une cause de silence (comme « conforme »),
+          // alors qu'une anomalie (DEPL5, antenne déplacée) reste donnée pour cause.
+          // Le faux caster n'a aucune session : pour que la carte « Bases muettes » liste les bases, la
+          // réponse de /api/v1/bases-live (la vraie, du hub) est relue en chemin et chaque base y est
+          // dite muette depuis 2 min (moins que les 10 min de « hors ligne » de la surveillance).
+          await A.ctx.route('**/api/v1/bases-live*', async (r) => {
+            const rep = await r.fetch();
+            const j = await rep.json();
+            (j.items || []).forEach((x) => { x.live = false; x.silent_s = 120; });
+            j.caster_up = true; j.bases_live = 0; j.bases_silent = (j.items || []).length; j.bases_total = (j.items || []).length;
+            await r.fulfill({ response: rep, json: j });
+          });
+          await A.p.goto(HUB + '/vigie/accueil.html', { waitUntil: 'networkidle' });
+          const mu = A.main().locator('section.p').filter({ has: A.p.locator('h2', { hasText: 'Bases muettes' }) }).first();
+          await mu.waitFor({ timeout: 20000 });
+          await A.p.waitForFunction(() => { const m = document.querySelector('[data-lang]:not([hidden]) main'); return m && m.innerText.includes('DEPL5'); }, null, { timeout: 20000 });
+          const tm = (await mu.innerText()).replace(/\s+/g, ' ');
+          ok(tm.includes('SANSP') && tm.includes('PEU2') && tm.includes('DEPL5'), 'accueil : SANSP, PEU2 et DEPL5 dans « Bases muettes » (« ' + tm.slice(0, 600) + ' »)');
+          ok(!tm.includes('ne peut pas juger'), 'accueil : « ne peut pas juger » n\'est pas donné pour cause d\'une base muette');
+          ok(tm.includes('antenne déplacée'), 'accueil : une anomalie (antenne déplacée) reste donnée pour cause');
+        }
         await A.ctx.close();
       }
     }

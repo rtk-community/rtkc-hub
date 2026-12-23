@@ -30,8 +30,14 @@ Un « conforme » qui tombe dans l'un des quatre cas devient **« ne peut pas ju
 
 - `ne peut pas juger : flux régulier, mais aucune position assez précise n'a été calculée (PPP, RTK ou réseau)`
 - `ne peut pas juger : 2 solution(s) PPP seulement, il en faut 3 au moins (écart 5.000 m (horizontal) / -1.250 m (vertical))`
-- `ne peut pas juger : écart réseau 0.080 m (horizontal) / +0.010 m (vertical) au-delà du seuil, mais pour 60 % des solutions seulement (il en faut 80 %)`
+- `ne peut pas juger : écart PPP 0.080 m (horizontal) / +0.010 m (vertical) au-delà du seuil, mais pour 60 % des solutions seulement (il en faut 80 %)`
 - `ne peut pas juger : écart PPP 0.030 m (horizontal) / +0.020 m (vertical) sous le seuil, mais 90 % des solutions au-delà`
+
+Quand la position vient de l'ajustement du réseau de lignes de base, il n'y a pas de pourcentage :
+le contrôle du réseau dit seulement « déplacée » ou non. Les deux dernières raisons s'écrivent alors :
+
+- `ne peut pas juger : écart réseau 0.080 m (horizontal) / +0.010 m (vertical) au-delà du seuil, mais le contrôle du réseau ne dit pas que l'antenne a bougé`
+- `ne peut pas juger : écart réseau 0.030 m (horizontal) / -0.020 m (vertical) sous le seuil, alors que le contrôle du réseau dit que l'antenne a bougé`
 
 Rien d'autre ne change :
 
@@ -40,7 +46,12 @@ Rien d'autre ne change :
 - « ne peut pas juger » ne lève aucune alerte, ne prévient personne et ne change l'état d'aucune
   base. Une base rétrogradée par la surveillance n'est rétablie que sur un « conforme » : elle
   n'est donc pas rétablie sur un « ne peut pas juger » ;
-- les alertes ouvertes par un diagnostic précédent se ferment, comme pour « conforme ».
+- une alerte « antenne déplacée » déjà ouverte **reste ouverte, telle quelle** : le hub ne sait
+  plus dire si l'antenne est revenue, il ne ferme donc pas l'alerte de lui-même. Elle se ferme au
+  premier « conforme » ; en attendant, elle peut être marquée « prise en compte » dans la page
+  Alertes ;
+- les autres alertes de la surveillance (accès internet, équipement, hors ligne) se ferment comme
+  pour « conforme » : le flux est mesuré, et il est régulier.
 
 **Aucun seuil nouveau.** Les deux nombres employés (3 solutions, 80 % des solutions) sont ceux que
 la règle « antenne déplacée » emploie déjà, et le seuil d'écart est le « seuil d'avertissement » de
@@ -49,7 +60,8 @@ la surveillance, déjà réglable dans la page.
 ## 3. Le réglage
 
 Clé `surveillance:incertitude` de la table `settings`, valeur `{"enabled": true}` ou
-`{"enabled": false}`. Absente ou illisible : éteint.
+`{"enabled": false}`. Absente ou illisible : éteint. Une valeur illisible est écrite une fois au
+journal de la surveillance (« réglage … illisible ») et signalée par `setting_unreadable`.
 
 - `GET /api/v1/watch/uncertainty` (équipe du réseau) : `{enabled, origin, default_enabled,
   setting_unreadable, min_solutions, min_share}` ;
@@ -57,7 +69,8 @@ Clé `surveillance:incertitude` de la table `settings`, valeur `{"enabled": true
   au journal de modération (`watch_uncertainty_on`, `watch_uncertainty_off`) et au journal du hub ;
 - Vigie, « Bases › Modération », bloc « Surveillance automatique » : un interrupteur, vert une fois
   allumé. Les bases concernées sont dans le bloc « Bases que le hub ne peut pas juger », avec la
-  raison ; elles ne sont plus comptées dans « Anomalies détectées ».
+  raison ; elles ne sont plus comptées dans « Anomalies détectées ». Seul l'administrateur change
+  ce réglage : pour les autres comptes, la page montre son état et le dit.
 
 Le réglage est lu à chaque passage de la surveillance : le diagnostic de
 chaque base suit au passage suivant, à l'allumage comme à l'extinction.
@@ -71,7 +84,8 @@ Voulu et déclaré dans `c/rtkc-hub/banc/ecarts_c.json` (rubrique `tables` : la 
 les lignes `base_watch` de verdict `uncertain`). Réglage éteint, `mh_diagnose_c` rend exactement ce
 que rend le diagnostic commun avec le Rust (`mh_diagnose`, qui n'est pas modifié) : même verdict,
 même confiance, même texte, octet pour octet (`tests/test_watch_incertain.c`, 2 166 jeux
-d'indices). Le banc compare donc les deux hubs comme avant.
+d'indices). Le banc compare donc les deux hubs comme avant. La page « Bases › Modération » affiche
+les diagnostics dans la langue choisie (français ou anglais).
 
 ## 5. Limites connues
 
@@ -81,7 +95,13 @@ d'indices). Le banc compare donc les deux hubs comme avant.
   activé partout.
 - La dispersion des solutions (écart-type, étalement) n'est pas regardée : il faudrait un seuil
   chiffré qui n'existe pas dans le code.
-- Dans la page « Bases › Modération », la raison est affichée telle que le hub l'écrit, en
-  français. L'accueil la traduit (codes `surv.incertain_*` de `vigie/messages.js`).
+- Une alerte « antenne déplacée » gardée ouverte ne se ferme pas toute seule tant que le hub ne
+  peut pas juger. Cas à connaître : une base sans calcul de position, dont l'alerte venait de la
+  position déclarée (message RTCM 1005), puis dont la position déclarée est corrigée : l'alerte
+  reste ouverte tant qu'aucune position n'est calculée pour cette base. Pour la fermer : activer
+  un calcul de position pour la base, ou éteindre le réglage (le diagnostic redevient « conforme »
+  au passage suivant).
+- Sur l'accueil, « ne peut pas juger » n'est pas donné pour cause d'une base muette : la cause
+  affichée reste le message de son alerte, comme pour « conforme ».
 - Un changement d'antenne non déclaré (même support, autre modèle) n'est pas détecté par ce
   réglage.

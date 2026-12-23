@@ -189,12 +189,12 @@ int main(void)
 	CHECK(MH_WI_SOLUTIONS_MIN == 3 && MH_WI_PART_MIN == 0.8);
 
 	/* 4. Médiane au-delà du seuil d'alerte (5 cm), mais moins de 80 % des solutions au-delà. */
-	e = avec_position("réseau", 12, 0.080, 0.010, 0.6);
+	e = avec_position("ppp", 12, 0.080, 0.010, 0.6);
 	CHECK(diag(&e, false, &conf, t, sizeof t) == MH_V_OK);
-	CHECK(!strcmp(t, "stable : écart réseau 0.080 m (horizontal) / +0.010 m (vertical)"));
+	CHECK(!strcmp(t, "stable : écart PPP 0.080 m (horizontal) / +0.010 m (vertical)"));
 	CHECK(diag(&e, true, &conf, t, sizeof t) == MH_V_UNCERTAIN);
 	CHECK(conf == 0.0);
-	CHECK(!strcmp(t, "ne peut pas juger : écart réseau 0.080 m (horizontal) / +0.010 m (vertical) au-delà du seuil, "
+	CHECK(!strcmp(t, "ne peut pas juger : écart PPP 0.080 m (horizontal) / +0.010 m (vertical) au-delà du seuil, "
 			 "mais pour 60 % des solutions seulement (il en faut 80 %)"));
 	e.ppp_off_ratio = f(0.8); /* borne : 80 % atteints, c'est la règle « antenne déplacée » */
 	CHECK(diag(&e, true, &conf, t, sizeof t) == MH_V_MOVED);
@@ -212,6 +212,38 @@ int main(void)
 			 "90 % des solutions au-delà"));
 	e.ppp_off_ratio = f(0.79);
 	CHECK(diag(&e, true, &conf, t, sizeof t) == MH_V_OK);
+
+	/* 5 bis. Source « réseau » : la « part » n'est pas une part de solutions, c'est 1 si le contrôle
+	 *        du réseau dit « déplacée », 0 sinon (watch_db.c). La raison ne donne aucun pourcentage. */
+	e = avec_position("réseau", 12, 0.080, 0.010, 0.0);
+	CHECK(diag(&e, false, &conf, t, sizeof t) == MH_V_OK);
+	CHECK(!strcmp(t, "stable : écart réseau 0.080 m (horizontal) / +0.010 m (vertical)"));
+	CHECK(diag(&e, true, &conf, t, sizeof t) == MH_V_UNCERTAIN);
+	CHECK(conf == 0.0);
+	CHECK(!strcmp(t, "ne peut pas juger : écart réseau 0.080 m (horizontal) / +0.010 m (vertical) au-delà du seuil, "
+			 "mais le contrôle du réseau ne dit pas que l'antenne a bougé"));
+	e = avec_position("réseau", 12, 0.030, -0.020, 1.0);
+	CHECK(diag(&e, false, &conf, t, sizeof t) == MH_V_OK);
+	CHECK(diag(&e, true, &conf, t, sizeof t) == MH_V_UNCERTAIN);
+	CHECK(conf == 0.0);
+	CHECK(!strcmp(t, "ne peut pas juger : écart réseau 0.030 m (horizontal) / -0.020 m (vertical) sous le seuil, "
+			 "alors que le contrôle du réseau dit que l'antenne a bougé"));
+	e = avec_position("réseau", 12, 0.080, 0.010, 1.0); /* les deux d'accord : déplacée */
+	CHECK(diag(&e, true, &conf, t, sizeof t) == MH_V_MOVED);
+	e = avec_position("réseau", 12, 0.004, 0.009, 0.0); /* les deux d'accord : stable */
+	CHECK(diag(&e, true, &conf, t, sizeof t) == MH_V_OK);
+	for (size_t i = 0; i < n; i++) /* sur toute la grille : jamais de « % » pour la source « réseau » */
+		if (!strcmp(g[i].pos_source, "réseau") && diag(&g[i], true, &conf, t, sizeof t) == MH_V_UNCERTAIN)
+			CHECK(!strchr(t, '%') && !strstr(t, "solutions"));
+
+	/* 5 ter. Alertes : « ne peut pas juger » garde l'alerte « antenne déplacée » ouverte, et elle
+	 *        seule ; tout autre verdict (dont « ok », donc réglage éteint) ne garde rien. */
+	static const mh_verdict TOUS[7] = {MH_V_OK,	MH_V_MOVED,   MH_V_NETWORK,  MH_V_EQUIPMENT,
+					   MH_V_SILENT, MH_V_UNKNOWN, MH_V_UNCERTAIN};
+	for (size_t i = 0; i < 7; i++)
+		for (size_t j = 0; j < 7; j++)
+			CHECK(mh_watch_alerte_gardee(TOUS[i], TOUS[j]) ==
+			      (TOUS[i] == MH_V_UNCERTAIN && TOUS[j] == MH_V_MOVED));
 
 	/* 6. Les anomalies passent avant : une base muette sans position reste « silent ». */
 	e = regulier();

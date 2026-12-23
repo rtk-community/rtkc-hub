@@ -24,7 +24,14 @@ un faux caster (tools/faux_caster.c) sans aucune session. Quatre bases locales a
   4. éteint de nouveau : verdict, confiance et résumé des quatre bases redeviennent exactement
      ceux de l'étape 2 ;
   5. réglage illisible en base : éteint, et signalé (setting_unreadable) ;
-  6. journal de modération : un allumage, une extinction, avec le compte.
+  6. journal de modération : un allumage, une extinction, avec le compte ;
+  7. alerte « antenne déplacée » : réglage allumé, DEPL5 n'a plus que 2 solutions, le verdict devient
+     « uncertain » et l'alerte ouverte RESTE ouverte, telle quelle ; réglage éteint, mêmes indices :
+     « ok » et l'alerte se ferme (comportement d'aujourd'hui) ;
+  8. le réglage illisible de l'étape 5 a été écrit une fois au journal du poller, pas à chaque passage.
+
+La page est aussi ouverte par un opérateur (mention « réservé à l'administrateur ») et en anglais
+(raisons traduites) ; l'accueil ne donne pas « ne peut pas juger » pour cause d'une base muette.
 
 Lancé par « make essai-watch-incertain » sous tools/base_jetable.sh. Rien ne sort de la machine.
 """
@@ -152,7 +159,8 @@ def jouer(args, base_url, racine):
         verifier(q("SELECT count(*) FROM base_watch WHERE verdict = 'uncertain'") == '0', 'éteint : aucun « uncertain »')
 
         print('== 3. allumé par l\'administrateur, dans la page (Chromium)')
-        page = ('--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN, '--lecteur', 'lecteur.wi', '--mdp-lecteur', MDP)
+        page = ('--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN, '--lecteur', 'lecteur.wi', '--mdp-lecteur', MDP,
+                '--operateur', 'equipe.wi')
         c = node(*page, '--phase', 'allumer')
         verifier(c == 0, f'page « Bases › Modération » : interrupteur éteint, confirmation, allumé, couleur (code {c})')
         st, js = requete(h.port, 'GET', REGLAGE, jeton=lect)
@@ -211,6 +219,33 @@ def jouer(args, base_url, racine):
                    " ',' ORDER BY id) FROM moderation_log WHERE action LIKE 'watch_uncertainty%'")
                  == 'watch_uncertainty_on|admin|surveillance:incertitude,watch_uncertainty_off|admin|surveillance:incertitude',
                  'un allumage et une extinction, avec le compte')
+
+        print('== 7. alerte « antenne déplacée » ouverte : gardée par « ne peut pas juger », fermée par « ok »')
+        alerte = ("SELECT coalesce(string_agg((resolved_at IS NULL)::text || '|' || message, ';'), '') FROM alerts"
+                  " WHERE key = 'watch:moved:DEPL5'")
+        q("UPDATE settings SET value = '{\"enabled\": true}' WHERE key = 'surveillance:incertitude'")
+        attendre_etat(lambda v: lignes(v).get('SANSP', [''])[0] == 'uncertain')
+        a0 = q(alerte)
+        verifier(a0.startswith('true|antenne déplacée'), f'DEPL5 « moved » : alerte « antenne déplacée » ouverte ({a0!r})')
+        q("DELETE FROM base_ppp WHERE mountpoint = 'DEPL5' AND id NOT IN"
+          " (SELECT id FROM base_ppp WHERE mountpoint = 'DEPL5' ORDER BY id LIMIT 2)")
+        v7 = attendre_etat(lambda v: lignes(v).get('DEPL5', [''])[0] == 'uncertain')
+        e7 = lignes(v7).get('DEPL5')
+        verifier(e7 == ['uncertain', '0', 'ne peut pas juger : 2 solution(s) PPP seulement, il en faut 3 au moins '
+                        '(écart 0.500 m (horizontal) / +0.020 m (vertical))'],
+                 f'DEPL5 avec 2 solutions, réglage allumé : ne peut pas juger ({e7})')
+        q("UPDATE base_watch SET updated_at = now() - interval '1 hour' WHERE mountpoint = 'DEPL5'")
+        frais()
+        attendre_lignes(q, "SELECT count(*) FROM base_watch WHERE mountpoint = 'DEPL5' AND verdict = 'uncertain'"
+                        " AND updated_at > now() - interval '10 minutes'", lambda v: v == '1', 200)
+        verifier(q(alerte) == a0, f'« ne peut pas juger » : l\'alerte reste ouverte, telle quelle ({q(alerte)!r})')
+        verifier(q("SELECT count(*) FROM alerts WHERE mountpoint IN ('SANSP', 'PEU2') AND key LIKE 'watch:%'") == '0',
+                 '« ne peut pas juger » n\'ouvre toujours aucune alerte')
+        q("UPDATE settings SET value = '{\"enabled\": false}' WHERE key = 'surveillance:incertitude'")
+        v7 = attendre_etat(lambda v: lignes(v).get('DEPL5', [''])[0] == 'ok')
+        verifier(lignes(v7).get('DEPL5') == ['ok', '0.9', 'stable : écart PPP 0.500 m (horizontal) / +0.020 m (vertical)'],
+                 f'mêmes indices, réglage éteint : « ok » comme aujourd\'hui ({lignes(v7).get("DEPL5")})')
+        verifier(q(alerte).startswith('false|'), f'réglage éteint : l\'alerte se ferme, comme aujourd\'hui ({q(alerte)!r})')
     finally:
         code = h.arreter()
         fc.send_signal(signal.SIGTERM)
@@ -221,6 +256,9 @@ def jouer(args, base_url, racine):
         log_fc.close()
     verifier(code == 0, f'arrêt propre du hub (code {code})')
     journal = h.texte()
+    print('== 8. réglage illisible : écrit au journal du poller, une seule fois')
+    n_ill = journal.count('réglage « surveillance:incertitude » illisible')
+    verifier(n_ill == 1, f'journal : une ligne « réglage illisible » pour plusieurs passages ({n_ill})')
     socle.ECHECS.clear()
     socle.sans_rapport_assainisseur(journal, 'journal du hub et du poller')
     ECHECS.extend(socle.ECHECS)

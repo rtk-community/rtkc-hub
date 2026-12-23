@@ -68,6 +68,9 @@ mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double si
  *                        solutions au-delà : ni « déplacée » ni « stable »
  *   MH_WI_DISPERSE       l'inverse : écart médian sous le seuil, mais 80 % des solutions ou plus
  *                        au-delà (les unes à l'horizontale, les autres à la verticale)
+ * Source « réseau » (ajustement du réseau) : il y a toujours 3 solutions au moins, et la « part »
+ * vaut 1 si le contrôle du réseau dit « déplacée », 0 sinon. Les deux derniers cas se lisent donc
+ * « écart au-delà du seuil, mais le contrôle du réseau ne dit pas déplacée », et l'inverse.
  *
  * Réglage : clé MH_WATCH_INCERTAIN_CLE de `settings`, {"enabled": bool} ; absent ou illisible :
  * éteint (sortie de mh_diagnose_c identique, octet pour octet, à celle de mh_diagnose).
@@ -93,6 +96,13 @@ NODISCARD mh_watch_incertitude mh_watch_incertitude_de(const mh_evidence *e, con
  * `incertain` faux : exactement mh_diagnose. */
 mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
 			 double *confidence, mh_buf *summary);
+
+/* Alertes de la surveillance quand le verdict est « ne peut pas juger » : vrai si l'alerte ouverte du
+ * genre `alerte` doit rester telle quelle (ni fermée, ni rouverte, ni réécrite). C'est le cas de
+ * « antenne déplacée » seulement : le hub ne sait plus dire si l'antenne est revenue, il ne ferme
+ * donc pas l'alerte de lui-même. Les autres (accès internet, équipement, hors ligne) se ferment
+ * comme avec « ok » : le flux est mesuré, et il est régulier. Tout autre verdict : faux. */
+NODISCARD bool mh_watch_alerte_gardee(mh_verdict verdict, mh_verdict alerte);
 
 /* Lecture du réglage (valeur JSON de settings) : faux si illisible, et *actif vaut alors faux. */
 NODISCARD bool mh_watch_incertain_lire(const char *txt, size_t n, bool *actif);

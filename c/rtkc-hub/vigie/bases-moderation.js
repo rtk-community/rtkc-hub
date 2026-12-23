@@ -12,7 +12,8 @@
 //   PUT /api/v1/moderation/base-rules/{code}  couper ou rallumer une règle (opérateur et plus) ;
 //   POST /api/v1/bases/{mp}/state, DELETE /api/v1/bases/{mp}  rétablir, changer l'état, archiver ;
 //   PATCH /api/v1/watch, POST /api/v1/network/adopt  réglages de la surveillance, références ;
-//   GET, PUT /api/v1/watch/uncertainty  réglage « ne peut pas juger » (éteint par défaut ; PUT : administrateur).
+//   GET, PUT /api/v1/watch/uncertainty  réglage « ne peut pas juger » (éteint par défaut ; PUT : administrateur) ;
+//   /api/v1/watch/bases est lu avec ?codes=1 : code et paramètres des diagnostics, traduits par messages.js.
 // Fonctions ajoutées (#/bases/moderation), après
 // <!-- vigie:ajouts --> : choix de la zone et changement d'état au clavier (actives, dégrader,
 // quarantaine), règle à couper ou rallumer au clavier, détail des bases à traiter (score santé,
@@ -92,7 +93,7 @@
       incertConfT: function (on) { return on ? "Couper « ne peut pas juger » ?" : "Activer « ne peut pas juger » ?"; },
       incertConfX: function (on) { return on ? "Ces bases seront de nouveau dites « conformes ». Le diagnostic suit au prochain passage de la surveillance. C’est inscrit au journal." : "Une base sans assez de positions ne sera plus dite « conforme ». Le diagnostic suit au prochain passage de la surveillance. C’est inscrit au journal."; },
       incertOk: function (on) { return on ? "« Ne peut pas juger » activé." : "« Ne peut pas juger » coupé."; },
-      incertActiver: "Activer",
+      incertActiver: "Activer", incertAdmin: "Ce réglage est réservé à l’administrateur.",
       incertaines: "Bases que le hub ne peut pas juger", incertainesT: ["Base", "Raison", "Depuis", "Propriétaire"],
       anomalies: "Anomalies détectées", anomaliesT: ["Base", "Diagnostic", "Cause probable", "Depuis", "Action automatique", "Propriétaire"],
       confiance: function (p) { return "confiance " + p + " %"; }, aucunProprio: "aucun", sansAnomalie: function (n) { return "Aucune anomalie détectée" + (n ? " sur " + n + (n > 1 ? " bases surveillées" : " base surveillée") : "") + "."; },
@@ -176,7 +177,7 @@
       incertConfT: function (on) { return on ? "Turn off “cannot judge”?" : "Turn on “cannot judge”?"; },
       incertConfX: function (on) { return on ? "These bases will be reported “compliant” again. The diagnosis follows at the next monitoring pass. This is written to the log." : "A base without enough positions will no longer be reported “compliant”. The diagnosis follows at the next monitoring pass. This is written to the log."; },
       incertOk: function (on) { return on ? "“Cannot judge” turned on." : "“Cannot judge” turned off."; },
-      incertActiver: "Turn on",
+      incertActiver: "Turn on", incertAdmin: "This setting is reserved for the administrator.",
       incertaines: "Bases the hub cannot judge", incertainesT: ["Base", "Reason", "Since", "Owner"],
       anomalies: "Detected anomalies", anomaliesT: ["Base", "Diagnosis", "Probable cause", "Since", "Automatic action", "Owner"],
       confiance: function (p) { return "confidence " + p + " %"; }, aucunProprio: "none", sansAnomalie: function (n) { return "No anomaly detected" + (n ? " on " + n + (n === 1 ? " monitored base" : " monitored bases") : "") + "."; },
@@ -226,7 +227,7 @@
   }
   function chargerTout(api, me) {
     return Promise.all([Promise.resolve(me), api("/api/v1/bases?limit=2000"), lire(api, "/api/v1/bases-extras"),
-      lire(api, "/api/v1/alerts?open=true&limit=2000"), lire(api, "/api/v1/watch"), lire(api, "/api/v1/watch/bases"),
+      lire(api, "/api/v1/alerts?open=true&limit=2000"), lire(api, "/api/v1/watch"), lire(api, "/api/v1/watch/bases?codes=1"),
       lire(api, "/api/v1/network"), lire(api, "/api/v1/moderation/base-rules"), lire(api, "/api/v1/watch/uncertainty")]).then(function (r) {
       var extras = {};
       ((r[2] && r[2].items) || []).forEach(function (e) { extras[e.mountpoint] = e; });
@@ -488,7 +489,8 @@
     var inc = d.incert || {}, incOn = typeof inc.enabled === "boolean" ? inc.enabled : undefined;
     var admin = !!d.me && d.me.role === "admin";
     x += '<div style="display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 0;margin-top:12px;border-top:1px solid var(--line)"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + t.incertT +
-      '</span><span style="font-size:12.5px;color:var(--mut)">' + t.incertX(num(inc.min_solutions) === null ? 3 : num(inc.min_solutions), VB.nb((num(inc.min_share) === null ? 0.8 : num(inc.min_share)) * 100, 0, l)) + "</span></span>" +
+      '</span><span style="font-size:12.5px;color:var(--mut)">' + t.incertX(num(inc.min_solutions) === null ? 3 : num(inc.min_solutions), VB.nb((num(inc.min_share) === null ? 0.8 : num(inc.min_share)) * 100, 0, l)) + "</span>" +
+      (admin ? "" : '<span id="bw-incertain-admin" style="font-size:12.5px;color:var(--mut)">' + t.incertAdmin + "</span>") + "</span>" +
       interrupteur(incOn, t.incertT, t, admin && incOn !== undefined ? ' id="bw-incertain"' : "") + "</div>";
     var cnt = (d.watch && d.watch.counts) || {};
     var droite = Object.keys(t.verdicts).filter(function (k) { return num(cnt[k]) > 0; }).map(function (k) { return t.verdicts[k] + " " + VB.nb(num(cnt[k]), 0, l); }).join(" · ");
@@ -506,12 +508,18 @@
     if (num(e.silent_s) !== null) { r.push((lg() === "en" ? "last data " : "dernière donnée ") + VB.duree(num(e.silent_s), l)); }
     return r.length ? '<span style="display:block;font-size:12.5px;color:var(--mut)">' + t.indices + " : " + esc(r.join(" · ")) + "</span>" : "";
   }
+  // Diagnostic dans la langue affichée : code et paramètres joints par le hub (?codes=1), traduits
+  // par vigie/messages.js ; sans code, code inconnu ou catalogue absent : le texte du hub.
+  function raison(w, l) {
+    var M = window.VigieMessages, x = w.summary || "";
+    return M && w.summary_code ? M.texte(x, w.summary_code, w.summary_params, l) : x;
+  }
   function anomalies(t, d, l) {
     var a = d.watchListe.filter(function (w) { return w.verdict !== "ok" && w.verdict !== "uncertain"; });
     var corps = a.length ? VB.tableau(t.anomaliesT, a.map(function (w) {
       var act = w.last_action ? (t.actions[w.last_action] || esc(w.last_action)) + ", " + VB.quand(w.action_at, l) : "—";
       return '<tr><td class="m">' + esc(w.mountpoint) + "<br>" + (t.etatsMin[w.state] || esc(w.state)) + "</td><td>" + (t.verdicts[w.verdict] || esc(w.verdict)) + "<br>" + t.confiance(Math.round((num(w.confidence) || 0) * 100)) +
-        '</td><td style="white-space:normal">' + esc(w.summary || "") + indices(w.evidence, t, l) + "</td><td>" + VB.quand(w.since, l, true) + "</td><td>" + act + "</td><td>" + (w.owner ? esc(w.owner) : t.aucunProprio) + "</td></tr>";
+        '</td><td style="white-space:normal">' + esc(raison(w, l)) + indices(w.evidence, t, l) + "</td><td>" + VB.quand(w.since, l, true) + "</td><td>" + act + "</td><td>" + (w.owner ? esc(w.owner) : t.aucunProprio) + "</td></tr>";
     }), 960) : '<p style="margin:0;font-size:13.5px;color:var(--mut)">' + t.sansAnomalie(d.watchListe.length) + "</p>";
     return '<section class="p c12">' + VB.tete("warn", t.anomalies, VB.nb(a.length, 0, l)) + corps + "</section>";
   }
@@ -520,7 +528,7 @@
     var a = d.watchListe.filter(function (w) { return w.verdict === "uncertain"; });
     if (!a.length) { return ""; }
     return '<section class="p c12">' + VB.tete("eye", t.incertaines, VB.nb(a.length, 0, l)) + VB.tableau(t.incertainesT, a.map(function (w) {
-      return '<tr><td class="m">' + esc(w.mountpoint) + "<br>" + (t.etatsMin[w.state] || esc(w.state)) + '</td><td style="white-space:normal">' + esc(w.summary || "") + indices(w.evidence, t, l) + "</td><td>" + VB.quand(w.since, l, true) +
+      return '<tr><td class="m">' + esc(w.mountpoint) + "<br>" + (t.etatsMin[w.state] || esc(w.state)) + '</td><td style="white-space:normal">' + esc(raison(w, l)) + indices(w.evidence, t, l) + "</td><td>" + VB.quand(w.since, l, true) +
         "</td><td>" + (w.owner ? esc(w.owner) : t.aucunProprio) + "</td></tr>";
     }), 720) + "</section>";
   }

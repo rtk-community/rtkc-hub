@@ -220,6 +220,9 @@ mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double 
 	if (w == MH_WI_JUGE)
 		return v;
 	double dh = unwrap0(e->ppp_dh_med), du = unwrap0(e->ppp_du_med);
+	/* Source « réseau » : ppp_off_ratio n'est pas une part de solutions, mais 1 si le contrôle du
+	 * réseau dit « déplacée » et 0 sinon (watch_db.c). La raison ne parle donc pas de pourcentage. */
+	bool reseau = !strcmp(e->pos_source, "réseau");
 	mh_buf_reset(b);
 	*conf = 0.0;
 	switch (w) {
@@ -240,6 +243,11 @@ mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double 
 		mh_rs_fixed(b, dh, 3, false);
 		mh_buf_puts(b, " m (horizontal) / ");
 		mh_rs_fixed(b, du, 3, true);
+		if (reseau) {
+			mh_buf_puts(b, " m (vertical) au-delà du seuil, mais le contrôle du réseau ne dit pas que "
+				       "l'antenne a bougé");
+			break;
+		}
 		mh_buf_puts(b, " m (vertical) au-delà du seuil, mais pour ");
 		mh_rs_fixed(b, unwrap0(e->ppp_off_ratio) * 100.0, 0, false);
 		mh_buf_puts(b, " % des solutions seulement (il en faut ");
@@ -251,6 +259,11 @@ mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double 
 		mh_rs_fixed(b, dh, 3, false);
 		mh_buf_puts(b, " m (horizontal) / ");
 		mh_rs_fixed(b, du, 3, true);
+		if (reseau) {
+			mh_buf_puts(b, " m (vertical) sous le seuil, alors que le contrôle du réseau dit que "
+				       "l'antenne a bougé");
+			break;
+		}
 		mh_buf_puts(b, " m (vertical) sous le seuil, mais ");
 		mh_rs_fixed(b, unwrap0(e->ppp_off_ratio) * 100.0, 0, false);
 		mh_buf_puts(b, " % des solutions au-delà");
@@ -259,6 +272,11 @@ mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double 
 		break;
 	}
 	return MH_V_UNCERTAIN;
+}
+
+bool mh_watch_alerte_gardee(mh_verdict verdict, mh_verdict alerte)
+{
+	return verdict == MH_V_UNCERTAIN && alerte == MH_V_MOVED;
 }
 
 bool mh_watch_incertain_lire(const char *txt, size_t n, bool *actif)
