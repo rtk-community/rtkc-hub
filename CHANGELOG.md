@@ -3,6 +3,7 @@
 ## À venir
 
 - Réseau. Prévisualisation des catalogues, collecte HTTPS sur demande et partage local d’un flux de base fixe.
+- Réseau. Outil `mh-sites` : reprise locale du catalogue des bases fixes d’un autre site (photo, delta, péremption, retrait local), sans liaison réelle entre sites.
 
 - Hub. Le dernier relevé du serveur se lit par un index : l'accueil, la page Serveur et la page Ressources ne relisent plus tous les relevés gardés à chaque affichage.
 
