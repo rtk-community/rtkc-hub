@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Neuf opérations VBS du Hub C, avec et sans activation explicite, sur bases jetables."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import tempfile
+from threading import Barrier
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import essai_premier_mdp as socle  # noqa: E402
+from essai_journaux_d4 import requete  # noqa: E402
+
+
+def verifier(ok, titre):
+    print(('ok    ' if ok else 'ÉCHEC ') + titre)
+    if not ok:
+        raise AssertionError(titre)
+
+
+def exercice(binaire, racine, mode):
+    base = os.environ['MH_PUB_DB_URL']
+    db = 'vbs_admin_' + mode
+    socle.psql(base, 'postgres', 'CREATE DATABASE ' + db)
+    mdp = secrets.token_hex(18) + 'Az!'
+    env = {'ADMIN_PASSWORD': mdp, 'MH_MODE_DEMO': '0'}
+    if mode != 'absent':
+        env['VBS_ADMIN'] = mode
+    h = socle.Hub(binaire, base, db, racine / db, env)
+
+    def appel(verbe, cle, code, objet=None, jeton=None):
+        st, js = requete(h.port, verbe, '/api/v1/' + cle, objet, jeton=jeton)
+        verifier(st == code, f'{mode} · {verbe} {cle} → {st} (attendu {code})')
+        return js
+
+    def navigateur():
+        script = Path(__file__).resolve().parents[3] / 'scripts/test-hub-vbs-administration.cjs'
+        subprocess.run(['node', str(script), f'http://127.0.0.1:{h.port}', mode],
+                       env=dict(os.environ, ESSAI_VBS_MDP=mdp), check=True)
+
+    def connexion(nom):
+        return appel('POST', 'auth/login', 200, {'username': nom, 'password': mdp})['token']
+
+    doc = {'sources': {
+        'REF1': {'x_m': 6378137, 'y_m': 0, 'z_m': 0, 'reference_frame': 'ETRF2000', 'calculation_quality': 'FINAL'},
+        'REF2': {'x_m': 0, 'y_m': 0, 'z_m': 0}}}
+    sonde = {'name': 'controle', 'lat': 46.5, 'lon': 2.5, 'alt': 90}
+    operations = [('GET', 'bases', None), ('GET', 'coordinates', None), ('PUT', 'coordinates', doc),
+                  ('DELETE', 'coordinates/REF1', None), ('POST', 'reload', None), ('POST', 'probes', sonde),
+                  ('PATCH', 'probes/1', {'enabled': False}), ('DELETE', 'probes/1', None), ('GET', 'rovers', None)]
+    try:
+        verifier(h.attendre(), 'démarrage du Hub')
+        admin = connexion('admin')
+        etat = appel('GET', 'vbs/settings', 200, jeton=admin)
+        verifier(etat.get('administration') is (mode == '1'), 'capacité annoncée')
+        verifier(etat['enabled'] is False, 'le moteur reste éteint')
+        appel('GET', 'vbs/probes', 200, jeton=admin)
+        if mode != '1':
+            for methode, chemin, donnees in operations:
+                appel(methode, 'vbs/' + chemin, 404, donnees, admin)
+            verifier(socle.psql(base, db, 'SELECT (SELECT count(*) FROM vbs_probes) + '
+                                          '(SELECT count(*) FROM vbs_coordinates)') == '0', 'aucune écriture')
+            if mode == 'absent':
+                navigateur()
+            return
+        for nom, role in [('essai-op', 'operator'), ('essai-lecture', 'viewer')]:
+            appel('POST', 'users', 200, {'username': nom, 'password': mdp, 'role': role}, admin)
+        op, lecteur = connexion('essai-op'), connexion('essai-lecture')
+        for methode, chemin, donnees in operations:
+            appel(methode, 'vbs/' + chemin, 401, donnees)
+            if methode != 'GET':
+                appel(methode, 'vbs/' + chemin, 403, donnees, lecteur)
+        verifier(appel('GET', 'vbs/bases', 200, jeton=lecteur) == [], '1 · bases éligibles')
+        r = appel('PUT', 'vbs/coordinates?name=preuve', 200, doc, op)
+        verifier(r['applied'] == 1 and r['unknown_mountpoints'] == ['REF1'] and r['refused'] == ['REF2'],
+                 '2 · import partiel et base inconnue')
+        refs = appel('GET', 'vbs/coordinates', 200, jeton=lecteur)
+        verifier(len(refs) == 1 and refs[0]['mountpoint'] == 'REF1' and refs[0]['document'] == 'preuve'
+                 and not any(k in refs[0] for k in ('x_m', 'y_m', 'z_m')), '3 · métadonnées sans coordonnées')
+        verifier(appel('DELETE', 'vbs/coordinates/REF1', 200, jeton=op)['deleted'] and
+                 not appel('GET', 'vbs/coordinates', 200, jeton=admin), '4 · suppression de la référence')
+        resultat = appel('POST', 'vbs/reload', 200, jeton=op)
+        verifier(isinstance(resultat['regenerated'], bool), '5 · régénération sans allumer le moteur')
+        cible = 'vbs/probes/' + str(appel('POST', 'vbs/probes', 200, sonde, op)['id'])
+        sondes = lambda: appel('GET', 'vbs/probes', 200, jeton=lecteur)  # noqa: E731
+        verifier(sondes()[0]['name'] == sonde['name'] and sondes()[0]['enabled'], '6 · création d’une sonde')
+        for active in (False, True):
+            appel('PATCH', cible, 200, {'enabled': active}, op)
+            verifier(sondes()[0]['enabled'] is active, '7 · suspension et reprise')
+        verifier(appel('DELETE', cible, 200, jeton=op)['deleted'] and not sondes(), '8 · suppression de la sonde')
+        verifier(appel('GET', 'vbs/rovers', 200, jeton=lecteur) == [], '9 · sessions VBS')
+        verifier(not appel('GET', 'vbs/settings', 200, jeton=admin)['enabled'], 'aucune mise en marche implicite')
+        navigateur()
+
+        # Le navigateur a exercé les listes vides. Vérifier aussi les champs réellement
+        # transmis par le Hub sur une session avec position, adresse et mesures de FIX.
+        socle.psql(base, db,
+                   "INSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, vbs_active,"
+                   " ip, user_agent, started_at, last_seen_at, lat, lon, distance_km)"
+                   " VALUES (9202, 'client', 'VBS', 'VIRT1', true, '198.51.100.22', 'essai-rover',"
+                   " now() - interval '1 minute', now(), 46.5, 2.5, 4.2);"
+                   " INSERT INTO rover_sessions (session_id, software, ttff_s, time_fix_s, time_float_s,"
+                   " time_dgnss_s, time_single_s, fix_losses, gga_count)"
+                   " SELECT id, 'essai-logiciel', 12.5, 40, 10, 0, 0, 1, 50 FROM sessions WHERE caster_id = 9202")
+        public, = appel('GET', 'vbs/rovers', 200, jeton=lecteur)
+        verifier(set(public) == {'session_id', 'vbs_active', 'virtual_mountpoint', 'duration_s',
+                                 'ttff_s', 'fix_losses', 'fix_pct'} and public['vbs_active'] is True
+                 and public['virtual_mountpoint'] == 'VIRT1' and public['duration_s'] >= 60
+                 and (public['ttff_s'], public['fix_losses'], public['fix_pct']) == (12.5, 1, 80),
+                 'lecteur · seulement les sept indicateurs, sans adresse ni position')
+        for jeton in (op, admin):
+            complet, = appel('GET', 'vbs/rovers', 200, jeton=jeton)
+            verifier(complet['session_id'] == public['session_id'] and complet['ip'] == '198.51.100.22'
+                     and complet['user_agent'] == 'essai-rover' and complet['software'] == 'essai-logiciel'
+                     and (complet['lat'], complet['lon'], complet['distance_km']) == (46.5, 2.5, 4.2),
+                     'opérateur et administrateur · détails de session conservés')
+
+        # Une reprise consomme une place au même titre qu'une création.
+        ids = [appel('POST', 'vbs/probes', 200, dict(sonde, name=f'essai{i}'), op)['id'] for i in range(8)]
+        premiere, deuxieme = ('vbs/probes/' + str(i) for i in ids[:2])
+        appel('PATCH', premiere, 200, {'enabled': False}, op)
+        appel('POST', 'vbs/probes', 200, dict(sonde, name='remplacement'), op)
+        appel('PATCH', premiere, 400, {'enabled': True}, op)
+        appel('POST', 'vbs/probes', 400, dict(sonde, name='de_trop'), op)
+        appel('PATCH', deuxieme, 200, {'enabled': True}, op)
+        appel('PATCH', 'vbs/probes/999999', 404, {'enabled': True}, op)
+        verifier([s['id'] for s in sondes() if not s['enabled']] == [ids[0]],
+                 'à huit actives, la reprise est refusée et la sonde reste suspendue')
+        appel('PATCH', deuxieme, 200, {'enabled': False}, op)
+        depart = Barrier(2, timeout=10)
+
+        def concourir(methode, chemin, donnees):
+            depart.wait()
+            return requete(h.port, methode, '/api/v1/' + chemin, donnees, jeton=op)[0]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reprise = pool.submit(concourir, 'PATCH', premiere, {'enabled': True})
+            creation = pool.submit(concourir, 'POST', 'vbs/probes', dict(sonde, name='derniere'))
+            verifier(sorted((reprise.result(), creation.result())) == [200, 400]
+                     and sum(s['enabled'] for s in sondes()) == 8,
+                     'création et reprise concurrentes · une seule obtient la dernière place')
+    finally:
+        rc = h.arreter()
+        verifier(rc == 0, 'arrêt propre')
+        socle.sans_rapport_assainisseur(h.texte(), 'journal du Hub')
+        verifier(not socle.ECHECS, 'assainisseurs')
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--c', required=True)
+    args = ap.parse_args()
+    with tempfile.TemporaryDirectory() as dossier:
+        for cas in ('absent', '0', 'invalide', '1'):
+            exercice(Path(args.c).resolve(), Path(dossier), cas)

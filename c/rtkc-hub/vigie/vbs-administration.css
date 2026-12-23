@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.va-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+dialog.va { width:min(660px,94vw); max-height:88dvh; padding:16px; border:1px solid var(--line); border-radius:16px; color:var(--ink); background:var(--bg); overflow-wrap:anywhere; }
+dialog.va::backdrop { background:rgba(5,20,35,.55) }
+.va h2 { font-size:1.15rem; margin:0 auto 0 0 }
+.va .va-actions[hidden] { display:none }
+.va fieldset { border:0; margin:0; padding:0; min-width:0 }
+.va label { display:grid; gap:4px; font-size:.9rem; margin:8px 0; min-width:0; max-width:100% }
+.va input,.va button { min-height:44px; padding:8px 12px; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:10px; font:inherit; max-width:100%; min-width:0; box-sizing:border-box }
+.va button { cursor:pointer; margin:4px 5px 4px 0 }
+.va button:disabled { opacity:.55; cursor:default }
+.va button[type=submit],.va [data-action=importer] { background:var(--ink); color:var(--bg) }
+.va :focus-visible { outline:2px solid currentColor; outline-offset:2px }
+.va article, .va form { border-top:1px solid var(--line); padding:12px 0 }
+.va p { margin:8px 0; font-size:.92rem; line-height:1.45 }
+.va input[type=file] { width:100% }
+.va .va-actions label { flex:1 1 200px }
