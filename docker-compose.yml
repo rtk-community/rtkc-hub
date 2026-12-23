@@ -447,10 +447,10 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # VBS : station virtuelle (millipede-vbs-service + MRTKLIB). Toujours lancé, mais au repos tant
-  # que le VBS est éteint : le back-office écrit /etc/vbs/actif.conf (« actif=0 » ou « actif=1 »)
-  # quand on l'allume ou l'éteint dans Vigie (Réseau › VBS), et l'entrypoint démarre ou arrête vbsd
-  # (deploy/vbsd/entrypoint.sh). L'ancien profil « vbs » (COMPOSE_PROFILES=vbs) n'a plus d'effet.
+  # VBS (station virtuelle). Le profil « vbs » nécessite une intégration externe du moteur
+  # et de son lanceur. Vigie écrit /etc/vbs/actif.conf (« actif=0 » ou « actif=1 »).
+  # Le lanceur doit appliquer ce réglage et gérer la conservation du journal
+  # comme décrit dans deploy/vbsd/README.md, même lorsque le moteur est au repos.
   # Pas de port publié : seul le caster s'y connecte (réseau Docker interne).
   vbsd:
     security_opt: ["no-new-privileges:true"]
@@ -478,8 +478,8 @@ services:
       caster: { condition: service_started }
       backoffice: { condition: service_started }
     restart: unless-stopped
-    # Journal Docker du conteneur : plus rien de vbsd (ses lignes vont dans /var/log/vbsd), seulement
-    # les messages du lanceur (attente des fichiers, durée en vigueur, fichiers effacés). Petit et
+    # Journal Docker du conteneur : réserver aux seuls messages du lanceur, sans lignes du
+    # moteur (attente des fichiers, durée en vigueur, nombre de fichiers effacés). Petit et
     # sans copie tournante, pour ne garder aucune copie plus longue que le réglage.
     logging:
       driver: json-file
