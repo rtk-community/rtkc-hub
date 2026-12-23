@@ -325,12 +325,13 @@ journal de `vbsd`, s'il est activé. Détails :
   l'essai des zones n'ont pas été vérifiées avec lui.
 - **L'arrêt du conteneur** (« Éteindre », point 3) n'est pas essayé.
 - **Le repli quand `vbsd` ne répond pas du tout** (conteneur arrêté ou absent alors que le VBS
-  est allumé). Le dépôt décrit seulement le cas où `vbsd` répond « 404 ». Le point de montage
-  `NEAR` est lui-même noté « en construction » dans le [`README.md`](../../README.md).
+  est allumé). Le dépôt décrit seulement le cas où `vbsd` répond « 404 » : le caster sert
+  alors au rover la base la plus proche, comme le fait `NEAR`.
 - **La précision, la tenue en charge et les pertes de position fixée.** Les essais du hub
   emploient un faux moteur : ils vérifient ce que le hub lit, écrit et affiche, rien de plus.
 - **Les chiffres de mémoire et de processeur** sont des estimations, pas des mesures.
-- **Le vrai matériel.** Seule l'installation du hub a été essayée sur un Raspberry Pi ARM64.
+- **Le vrai matériel.** Seule l'installation du hub a été essayée sur un Raspberry Pi ARM64, avec
+  une version antérieure à la première version candidate ; le VBS n'y a pas été essayé.
 
 ## Pour aller plus loin
 

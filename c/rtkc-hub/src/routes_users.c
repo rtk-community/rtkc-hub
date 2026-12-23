@@ -18,6 +18,8 @@
 
 #include "mh_common.h"
 
+#define INT8OID 20u
+
 /* Une chaîne liée à une requête ne peut pas contenir d'octet nul : PostgreSQL refuse le texte
  * (22021) et sqlx rend une erreur interne. Même réponse ici, au même moment. */
 static bool sql_text_ok(mh_ctx *c, const char *s, size_t n)
@@ -402,19 +404,72 @@ void mh_h_core_my_channels(mh_ctx *c)
 	mh_db_release(c->app->db, db);
 }
 
-/* PATCH /api/v1/me/channels {telegram_chat_id?, webhook_url?, email?} */
+/* Changer SON courriel : 0 si l'adresse demandée est déjà celle du compte (rien à faire), 1 si
+ * elle a été changée, -1 (erreur écrite). Le courriel reçoit le lien de « mot de passe oublié » :
+ * sans cette vérification, une session volée suffisait à prendre le compte. Le mot de passe actuel
+ * est donc exigé dès que l'adresse change (pas quand elle est renvoyée telle quelle), et le
+ * changement est noté dans le journal de modération, sans l'adresse. */
+static int changer_mon_courriel(mh_ctx *c, mh_db *db, const mh_user *u, const char *e, const mh_field *mdp)
+{
+	char ids[32];
+	mh_i64s(u->id, ids);
+	const char *v[2] = {ids, e};
+	PGresult *r = mh_q(db, "SELECT COALESCE(email, '') = $2 FROM users WHERE id = $1", 2, v, nullptr);
+	if (!mh_db_ok(r) || PQntuples(r) == 0) {
+		if (mh_db_ok(r))
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		else
+			mh_db_error(c, r);
+		PQclear(r);
+		return -1;
+	}
+	bool pareil = mh_db_bool(r, 0, 0);
+	PQclear(r);
+	if (pareil)
+		return 0;
+	if (!mdp->present || mdp->len == 0) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
+			     "mot de passe actuel requis pour changer l'adresse de courriel", 0);
+		return -1;
+	}
+	if (u->agent) {
+		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
+		return -1;
+	}
+	if (!sql_text_ok(c, mdp->s, mdp->len) || mh_check_password(c, db, u->id, mdp->s, mdp->len) != 0)
+		return -1;
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN", 0);
+		return -1;
+	}
+	const char *lv[2] = {ids, ids};
+	if (mh_tx_step(c, db, mh_q(db, "UPDATE users SET email = NULLIF($2, '') WHERE id = $1", 2, v, nullptr)) ||
+	    mh_tx_step(c, db, mh_qt(db, "INSERT INTO moderation_log (actor, action, target, details) VALUES ($1, 'email_changed', $2, '{}'::jsonb)",
+				 2, lv, nullptr, ((const unsigned[]){INT8OID, 0}))))
+		return -1;
+	if (mh_db_commit(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT", 0);
+		return -1;
+	}
+	mh_warn("compte n° %lld : adresse de courriel changée (mot de passe vérifié)", (long long)u->id);
+	return 1;
+}
+
+/* PATCH /api/v1/me/channels {telegram_chat_id?, webhook_url?, email?, current_password?}
+ * « current_password » (propre au hub C) : exigé seulement si « email » change l'adresse du compte. */
 void mh_h_core_set_my_channels(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
 	mh_user u;
-	mh_field f[3] = {{.name = "telegram_chat_id", .type = MH_T_OPT_STR},
+	mh_field f[4] = {{.name = "telegram_chat_id", .type = MH_T_OPT_STR},
 			 {.name = "webhook_url", .type = MH_T_OPT_STR},
-			 {.name = "email", .type = MH_T_OPT_STR}};
+			 {.name = "email", .type = MH_T_OPT_STR},
+			 {.name = "current_password", .type = MH_T_OPT_STR, .dflt = true}};
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_body(c, "MyChannels", f, 3) != 0)
+	if (mh_body(c, "MyChannels", f, 4) != 0)
 		goto done;
 	if (u.id == 0) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mode développement : pas de compte", 0);
@@ -434,20 +489,16 @@ void mh_h_core_set_my_channels(mh_ctx *c)
 			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 			goto done;
 		}
-		char ids[32];
-		mh_i64s(u.id, ids);
-		const char *v[2] = {ids, e};
-		int rc = exec_update(c, mh_q(db, "UPDATE users SET email = NULLIF($2, '') WHERE id = $1", 2, v,
-					     nullptr));
+		int rc = changer_mon_courriel(c, db, &u, e, &f[3]);
 		free(e);
-		if (rc)
+		if (rc < 0)
 			goto done;
 	}
 	if (set_channels(c, db, u.id, &f[0], &f[1]) != 0)
 		goto done;
 	channels(c, db, &u);
 done:
-	mh_fields_free(f, 3);
+	mh_fields_free(f, 4); /* efface aussi le mot de passe reçu */
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);

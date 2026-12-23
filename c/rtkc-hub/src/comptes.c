@@ -427,9 +427,10 @@ void mh_clear_cookie(mh_ctx *c, bool https)
 }
 
 int mh_session_create(mh_db *db, int64_t user_id, const char *ip, const char *agent,
-		      size_t agent_len, char token[49])
+		      size_t agent_len, char token[49], char sid[17])
 {
-	char id[17], uid[32], th[65];
+	char *id = sid;
+	char uid[32], th[65];
 	if (mh_random_token(id, 16) != 0 || mh_random_token(token, 48) != 0)
 		return -1;
 	snprintf(uid, sizeof uid, "%lld", (long long)user_id);
@@ -478,6 +479,28 @@ long mh_session_revoke_token(mh_db *db, const char *token)
 	long n = mh_db_ok(r) ? atol(PQcmdTuples(r)) : -1;
 	PQclear(r);
 	return n;
+}
+
+long mh_session_revoke_sid(mh_db *db, const char *sid, int64_t user_id)
+{
+	char uid[32];
+	snprintf(uid, sizeof uid, "%lld", (long long)user_id);
+	const char *v[2] = {sid, uid};
+	PGresult *r = mh_q(db,
+			   "UPDATE user_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+			   2, v, nullptr);
+	long n = mh_db_ok(r) ? atol(PQcmdTuples(r)) : -1;
+	PQclear(r);
+	return n;
+}
+
+bool mh_bearer_claims(const mh_ctx *c, mh_claims *out)
+{
+	const mh_slice *h = mh_header_str(c, "authorization");
+	const char *s = c->app->cfg.jwt_secret;
+	if (!h || h->n < 7 || memcmp(h->p, "Bearer ", 7) != 0 || !s)
+		return false;
+	return mh_jwt_check(s, strlen(s), h->p + 7, h->n - 7, (uint64_t)time(nullptr), out);
 }
 
 long mh_session_revoke_all(mh_db *db, int64_t user_id)
@@ -690,15 +713,20 @@ int mh_auth_user(mh_ctx *c, mh_db *db, mh_user *u)
 		goto out;
 	}
 	mh_role role = cl.role;
-	if (cl.has_gen) {
-		/* auth::session_current */
+	if (cl.has_gen || cl.sid[0]) {
+		/* auth::session_current ; en plus (propre au hub C) : un jeton lié à une session
+		 * (champ « sid ») ne vaut plus dès que cette session est révoquée (« Se déconnecter »,
+		 * appareil fermé depuis « Mon compte »). */
 		char sub[32];
 		snprintf(sub, sizeof sub, "%lld", (long long)cl.sub);
-		const char *v[1] = {sub};
-		PGresult *r = mh_q(db, "SELECT role, disabled, session_gen FROM users WHERE id = $1", 1,
-				   v, nullptr);
+		const char *v[2] = {sub, cl.sid};
+		PGresult *r = mh_q(db,
+				   "SELECT role, disabled, session_gen,\n"
+				   "       ($2 = '' OR EXISTS (SELECT 1 FROM user_sessions s WHERE s.id = $2 AND s.user_id = users.id AND s.revoked_at IS NULL))\n"
+				   "  FROM users WHERE id = $1",
+				   2, v, nullptr);
 		bool ok = mh_db_ok(r) && PQntuples(r) == 1 && !mh_db_bool(r, 0, 1) &&
-			  mh_db_i64(r, 0, 2) == cl.gen;
+			  (!cl.has_gen || mh_db_i64(r, 0, 2) == cl.gen) && mh_db_bool(r, 0, 3);
 		if (ok)
 			role = mh_role_parse(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
 		PQclear(r);

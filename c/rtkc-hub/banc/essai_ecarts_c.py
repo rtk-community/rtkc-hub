@@ -94,12 +94,15 @@ class EcartsC(unittest.TestCase):
     def test_entrees_documentees(self):
         ec = json.loads(banc.ECARTS_C.read_text())
         tables = [x for v in ec['tables'].values() for x in (v if isinstance(v, list) else [v])]
-        for e in tables + ec['champs'] + ec['reponses'] + list(ec['journaux'].values()):
+        for e in tables + ec['champs'] + ec['reponses'] + banc.entrees_journaux_c(ec['journaux']):
             self.assertTrue(e.get('raison') and e.get('commit'), e)
         for e in ec.get('requetes', []):
             self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('requetes'), e)
         for e in ec.get('sql_avant_c', []):
             self.assertTrue(e.get('sql') and e.get('raison') and e.get('decision') and e.get('commit'), e)
+        for e in ec.get('corps_c', []):
+            self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('requetes')
+                            and isinstance(e.get('json'), dict) and e['json'], e)
         for e in ec.get('scores', []):
             self.assertTrue(e.get('raison') and e.get('commit') and e.get('chemins') and e.get('ajoutees'), e)
         for k in ('empreintes_migrations', 'colonnes_retirees', 'contexte_ia', 'elements', 'valeurs'):
@@ -164,6 +167,11 @@ class EcartsC(unittest.TestCase):
                 scen = json.loads((banc.SCENARIOS / f'{s}.json').read_text())
                 rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), s)
                 self.assertEqual(banc.ecart_c_requetes_controle(scen, rg), [], (s, e['requetes']))
+        for e in self.rg['ecarts_c_corps_tous']:
+            for s in e['scenarios']:
+                scen = json.loads((banc.SCENARIOS / f'{s}.json').read_text())
+                rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), s)
+                self.assertEqual(banc.ecart_c_corps_controle(scen, rg), [], (s, e['requetes']))
 
 
 BLOC = {'methode': 'POST', 'chemin': '/api/v1/moderation/blocks'}
@@ -198,6 +206,21 @@ class ReponsesEtJournal(unittest.TestCase):
         rg = banc.ecarts_c_du_scenario(banc.regles(), 'caster')
         self.assertIsNone(banc.ecart_c_reponse(RUST_502, c_200(), BLOC, rg)[2])
         self.assertEqual(rg['ecarts_c_journaux'], {})
+
+    def test_journaux_en_liste_par_scenario(self):
+        # Une table peut avoir plusieurs entrées (liste), chacune limitée à ses scénarios.
+        rov = banc.ecarts_c_du_scenario(banc.regles(), 'rovers')['ecarts_c_journaux']['moderation_log']
+        self.assertEqual(rov['ou'], "details ? 'caster_pending'")
+        cou = banc.ecarts_c_du_scenario(banc.regles(), 'courriel')['ecarts_c_journaux']['moderation_log']
+        self.assertEqual(cou['ou'], "action = 'email_changed'")
+        a = {'scenarios': ['s', 't'], 'ou': 'a', 'id': 'id', 'lecture': {}, 'commit': '1'}
+        b = {'scenarios': ['s'], 'ou': 'b', 'id': 'id', 'lecture': {}, 'commit': '2'}
+        self.assertEqual(banc.journal_c_du_scenario([a, b], 's')['ou'], '(a) OR (b)')
+        self.assertEqual(banc.journal_c_du_scenario([a, b], 's')['commit'], '1, 2')
+        self.assertIs(banc.journal_c_du_scenario([a, b], 't'), a)
+        self.assertIs(banc.journal_c_du_scenario(a, 't'), a)
+        self.assertIsNone(banc.journal_c_du_scenario([a, b], 'u'))
+        self.assertEqual(len(banc.ecarts_c_scenarios_inconnus({'ecarts_c_journaux_tous': {'x': [a, b]}})), 3)
 
     def test_journal_entrees_retirees_et_renumerotees(self):
         ancien = banc.psql
@@ -315,6 +338,44 @@ class Requetes(unittest.TestCase):
     def test_scenario_inconnu(self):
         rg = {'ecarts_c_requetes_tous': [dict(self.E_REMPL, scenarios=['nexiste_pas'])]}
         self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(rg)), 1)
+
+    # Rubrique « corps_c » : champs ajoutés au corps JSON envoyé au hub C seulement.
+    E_CORPS = {'scenarios': ['s'], 'requetes': ['canaux'], 'json': {'current_password': '${mdp}'},
+               'raison': 'r', 'decision': 'd'}
+
+    def test_corps_c_ajoute_sans_toucher_au_scenario(self):
+        rg = {'ecarts_c_corps': [self.E_CORPS]}
+        req = {'nom': 'canaux', 'methode': 'PATCH', 'chemin': '/api/v1/me/channels', 'json': {'email': 'a@b.invalid'}}
+        self.assertIs(banc.ecart_c_corps(req, 0, rg), self.E_CORPS)
+        self.assertIsNone(banc.ecart_c_corps({'nom': 'autre'}, 0, rg))
+        self.assertIsNone(banc.ecart_c_corps(req, 0, {}))
+        pour_c = banc.requete_corps_c(req, self.E_CORPS)
+        self.assertEqual(pour_c['json'], {'email': 'a@b.invalid', 'current_password': '${mdp}'})
+        self.assertEqual(req['json'], {'email': 'a@b.invalid'})  # la requête du Rust n'a pas changé
+        # Octets envoyés : le champ est dans le corps du C, la variable remplacée ; rien chez le Rust.
+        c = banc.construire(pour_c, {'mdp': 'secret-du-passage'}, 1)
+        r = banc.construire(req, {'mdp': 'secret-du-passage'}, 1)
+        self.assertIn(b'"current_password": "secret-du-passage"', c)
+        self.assertNotIn(b'current_password', r)
+        self.assertNotIn(b'secret-du-passage', r)
+        # Ce qui est dit à chaque passage ne contient jamais la valeur du passage.
+        self.assertIn('${mdp}', banc.ecart_c_corps_dire(self.E_CORPS))
+
+    def test_corps_c_controle_des_declarations(self):
+        scen = {'nom': 's', 'requetes': [{'nom': 'canaux', 'json': {'email': 'a'}}, {'nom': 'lire'},
+                                         {'nom': 'brut', 'corps': '['}]}
+        rg = lambda *e: {'ecarts_c_corps': list(e)}  # noqa: E731
+        self.assertEqual(banc.ecart_c_corps_controle(scen, rg(self.E_CORPS)), [])
+        # requête absente, sans corps JSON, corps texte, champ déjà présent, rien à ajouter, nommée deux fois
+        for e in (dict(self.E_CORPS, requetes=['absente']), dict(self.E_CORPS, requetes=['lire']),
+                  dict(self.E_CORPS, requetes=['brut']), dict(self.E_CORPS, json={'email': 'b'}),
+                  dict(self.E_CORPS, json={}), {k: v for k, v in self.E_CORPS.items() if k != 'json'}):
+            self.assertTrue(banc.ecart_c_corps_controle(scen, rg(e)), e)
+        self.assertTrue(banc.ecart_c_corps_controle(scen, rg(self.E_CORPS, self.E_CORPS)))
+        double = {'nom': 's', 'requetes': [{'nom': 'canaux', 'json': {}}, {'nom': 'canaux', 'json': {}}]}
+        self.assertTrue(banc.ecart_c_corps_controle(double, rg(self.E_CORPS)))
+        inconnu = {'ecarts_c_corps_tous': [dict(self.E_CORPS, scenarios=['nexiste_pas'])]}
+        self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(inconnu)), 1)
 
     def test_tables_en_liste(self):
         ancien = banc.ECARTS_C

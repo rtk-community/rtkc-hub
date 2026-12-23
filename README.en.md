@@ -20,28 +20,51 @@ The base station software lives in its own repository:
 Everything runs in Docker (`docker-compose.yml`). The hub itself is written in **C23**
 ([`c/rtkc-hub`](c/rtkc-hub)): this is the version that `deploy/install.sh` builds and installs.
 The former Rust version (`crates/`) is no longer installed; it stays in the repository as the
-**comparison reference** during the migration.
+**comparison reference** during the migration: the parts taken over from Rust are compared with
+frozen records of its answers. Features added since (demo mode, map background, rover accounts)
+do not exist in Rust and have their own tests.
 
 | Function | State |
 | --- | --- |
-| NTRIP caster, versions 1 and 2, written in C23 by the project ([`caster/README.md`](caster/README.md), in French), port 2101 | in service |
-| Back-office and **Vigie** web interface: bases, Station pairing and updates, rovers and sessions, accounts (roles, two-factor authentication), alerts (webhook, Telegram), statistics, Prometheus metrics | in service |
+| NTRIP caster, versions 1 and 2, written in C23 by the project ([`caster/README.md`](caster/README.md), in French), port 2101 | in service; rover access is open until a rover account is created |
+| Back-office and **Vigie** web interface: bases, Station pairing and updates, rovers and sessions, accounts (roles, two-factor authentication), alerts (webhook, Telegram), statistics, Prometheus metrics | in service; Station pairing is replayed by the tests only once a week |
 | Stream quality control (10-second windows: latency, satellites, messages, position offset, health score) | in service |
 | Transforming relay (reference position rewrite, message filtering, republished stream) | in service |
-| Backups: nightly database copy at 02:30 (kept 14 days); encrypted archive (`age`) at 03:15, to be configured; restore with `deploy/restore.sh` | in service |
+| Backups: nightly database copy at 02:30 (kept 14 days); encrypted archive (`age`) at 03:15, to be configured; restore with `deploy/restore.sh` | in service; the 02:30 copy and the `deploy/restore.sh` script have not been replayed with the C hub yet |
 | Demo mode: made-up bases and rovers shown in Vigie while there is no real base and no public caster; never written to the database or sent to the caster | on by default, turns itself off at the first real base |
-| PPP of the bases; SSR combination; regional SSR with Ginan (Compose profile `ginan`) | experimental |
-| VBS (virtual base station): settings in Vigie; computed by the external `vbsd` service by Philippe Bourcier, **published in its own repository** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)), not in this one; the `deploy/docker/vbsd.Dockerfile` recipe downloads and builds it on request (Compose profile `vbs`) | experimental, off by default |
-| `NEAR` (nearest base) in the caster | being built |
-| Failover between two machines ([`deploy/failover/README.md`](deploy/failover/README.md)) | in development, not ready to deploy |
-| RTK Community Rover (`espace-rover/`, `android/`) | in development |
+| PPP of the bases; SSR combination; regional SSR with Ginan (Compose profile `ginan`) | experimental, off by default; the Ginan engine itself is not run by any test in this repository |
+| VBS (virtual base station): settings in Vigie; computed by the external `vbsd` service by Philippe Bourcier, **published in its own repository** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)), not in this one; the `deploy/docker/vbsd.Dockerfile` recipe downloads and builds it on request (Compose profile `vbs`) | experimental, off by default; the `vbsd` engine itself is not run by any test in this repository |
+| `NEAR` (nearest base): a rover that sends its position receives the stream of a base chosen by the caster | in service, published by default in the sourcetable; choosing between several bases and switching base while the rover moves are only tested on demand |
 
-New features ship turned off by default. A new installation connects to **no outside caster**.
+New features ship turned off by default, with three exceptions: demo mode, the Vigie map
+background and the VBS administration operations. A new installation connects to **no outside
+caster**; the caster relay is off by default.
+
+This does not mean "no outside connection". By default, when a user opens a map, the hub
+downloads the map background from `tiles.openfreemap.org`; this can be turned off in Vigie
+(System › Data). Other features connect outside when you use or configure them (for example the
+IGS and CODE products of a survey, Telegram, Open-Meteo). The machine's system also fetches the
+time and its security updates. The full list of outside connections is not checked by any test.
+
+**Not in this release.** Two work items are in the repository but are not shipped; nothing of
+them is turned on:
+
+- **Failover between two machines** ([`deploy/failover/README.md`](deploy/failover/README.md), in
+  French): the decision rules are written and tested with stand-ins. Vigie already has the
+  System › Standby page, which only prepares and reads: it starts no failover. There is no
+  installer, no test on two machines, no test with a real DNS.
+- **RTK Community Rover** (`espace-rover/`, `android/`): in development, not tested on a phone.
+  The hub already contains the `/rover` page (rover web app), off by default: it answers "404"
+  until it is turned on in Vigie.
 
 ## Quick install
 
-There is no published release yet: install from the repository, on a small ARM64 server (for
-example a Raspberry Pi 5) running a minimal **Debian 13**:
+Published releases are on the repository's "Releases" page. First release candidate:
+`1.0.0-rc.1`, for testing. Each release is signed: verify it before installing (see
+[`docs/publication.md`](docs/publication.md), section 5, in French). You can also install from
+the repository, which gives the current `main` branch, not a published release and not signed.
+The target machine is a small ARM64 server (for example a Raspberry Pi 5) running a minimal
+**Debian 13**:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
@@ -51,17 +74,26 @@ sudo ./deploy/install.sh            # options: sudo ./deploy/install.sh --help
 
 The script installs Docker, time synchronisation, security updates and WireGuard, sets up a
 firewall (`--sans-pare-feu` to skip it), creates the secrets in `.env`, builds the images on the
-machine (15 to 30 minutes the first time on a Raspberry Pi) and starts everything. At the end it
-shows the back-office address and the `admin` password **only once**. Rented server (x86 VPS):
-`--vps`, see [`docs/deploiement-vps.md`](docs/deploiement-vps.md) (in French). Updates:
-`sudo ./deploy/update.sh`.
+machine (15 to 30 minutes the first time on a Raspberry Pi, according to the script; not
+measured) and starts everything. It asks for the `admin` password; if you give none, it creates
+one and shows it **only once**, at the end, with the back-office address. The firewall removes
+itself after 2 minutes unless you confirm it from a new SSH session; without a terminal it is
+installed but not applied.
+
+Automated tests only check that the stack starts in Docker, with a `.env` file prepared the way
+the script does it, on an x86 machine and without WireGuard. The full script (packages,
+WireGuard, firewall) on Debian 13 or on a Raspberry Pi, and the `--vps` option, are not replayed
+by any automated test.
+
+Rented server (x86 VPS): `--vps`, see [`docs/deploiement-vps.md`](docs/deploiement-vps.md) (in
+French). Updates: `sudo ./deploy/update.sh`.
 
 ## Documentation
 
 - User manual in English: [`docs/manuel/en/manual.md`](docs/manuel/en/manual.md).
 - Operation, backups and restore (in French): [`docs/exploitation.md`](docs/exploitation.md),
   [`docs/exploitation/restauration.md`](docs/exploitation/restauration.md).
-- Release notes (in French): [`CHANGELOG.md`](CHANGELOG.md).
+- Release notes (in French): [`docs/notes-de-version/1.0.0-rc.1.md`](docs/notes-de-version/1.0.0-rc.1.md); full change log: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 

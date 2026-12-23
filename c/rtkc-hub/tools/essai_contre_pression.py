@@ -5,11 +5,10 @@
 qui ne lit pas.
 
 Lance un hub seul sur une copie de la base modèle du banc (boucle locale), puis ouvre N connexions
-sans compte qui demandent la page d'accueil (`GET /`, plus de 500 Kio) et ne lisent jamais la
-réponse. Avant la correction, le hub C gardait une copie entière de la page pour chaque
-connexion (300 connexions : environ 300 Mio) ; elle est maintenant prêtée, sans copie, comme le
-Rust sert ses pages incluses dans le programme. Vérifie aussi que la page arrive toujours entière
-et identique (GET), et que HEAD donne la même longueur sans corps.
+sans compte qui demandent la même ressource statique et ne lisent jamais la réponse.
+Le Hub C redirige l'accueil vers Vigie. On vérifie cette redirection, puis on demande le fichier
+ECharts servi par mh_resp_static. Le Hub Rust continue de servir sa page d'origine.
+L'essai vérifie la mémoire, le contenu avant et après la charge, HEAD et TLS.
 
   essai_contre_pression.py [--c build/mh-backoffice] [--rust ../../target/debug/backoffice] [-n 300]
 
@@ -29,9 +28,13 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI.parent / 'banc'))
+sys.path.insert(1, str(ICI))
 import banc  # noqa: E402
+import donnees_hub  # noqa: E402
 
 MIO = 1024 * 1024
+# Taille de la page historique avant la redirection vers Vigie. Environ 54 Mio pour 300 clients.
+TAILLE_HISTORIQUE = 756_996
 echecs = []
 passes = 0
 
@@ -52,8 +55,8 @@ def rss_mio(pid):
     return 0.0
 
 
-def requete(port, methode, tls=False):
-    """Réponse entière (tête, corps) à `methode /`, connexion fermée ensuite. En TLS, le
+def requete(port, methode, chemin, tls=False):
+    """Réponse entière (tête, corps) à `methode chemin`, connexion fermée ensuite. En TLS, le
     certificat (AC du hub, créée au démarrage) n'est pas vérifié : seule la page compte ici."""
     s = socket.create_connection(('127.0.0.1', port), timeout=10)
     if tls:
@@ -61,7 +64,7 @@ def requete(port, methode, tls=False):
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         s = ctx.wrap_socket(s)
-    s.sendall(f'{methode} / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n'.encode())
+    s.sendall(f'{methode} {chemin} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n'.encode())
     rep = b''
     while True:
         x = s.recv(1 << 16)
@@ -98,9 +101,22 @@ def essai(nom, binaire, n, juger_memoire):
         hub.attendre()
         pid = hub.p.pid
         print(f'hub {nom} ({binaire}), {n} connexions qui ne lisent pas')
-        tete, page = requete(port, 'GET')
+        chemin = '/'
+        if nom == 'c':
+            for methode in ('GET', 'HEAD'):
+                entete, corps = requete(port, methode, '/')
+                lignes = entete.lower().split(b'\r\n')
+                verifier(f'{nom} : {methode} / mène à Vigie sans cache',
+                         entete.startswith(b'HTTP/1.1 302 ') and not corps
+                         and b'location: /vigie/accueil.html' in lignes
+                         and b'cache-control: no-store' in lignes, repr(lignes[0]))
+            chemin = '/vendor/echarts/echarts.min.js'
+        tete, page = requete(port, 'GET', chemin)
+        if nom == 'c':
+            attendu = donnees_hub.statique() / chemin.lstrip('/')
+            verifier(f'{nom} : contenu livré identique au dépôt', page == attendu.read_bytes(), chemin)
         taille = len(page)
-        verifier(f'{nom} : page d\'accueil', tete.startswith(b'HTTP/1.1 200') and taille == longueur(tete)
+        verifier(f'{nom} : GET {chemin}', tete.startswith(b'HTTP/1.1 200') and taille == longueur(tete)
                  and taille > 100 * 1024, f'{taille} octets, content-length {longueur(tete)}')
         time.sleep(0.5)
         avant = rss_mio(pid)
@@ -110,15 +126,16 @@ def essai(nom, binaire, n, juger_memoire):
             s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
             s.settimeout(10)
             s.connect(('127.0.0.1', port))
-            s.sendall(b'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n')
+            s.sendall(f'GET {chemin} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'.encode())
             socks.append(s)
         time.sleep(3)
         apres = rss_mio(pid)
         delta = apres - avant
         # Une copie par connexion ferait au moins n × taille ; on exige moins du quart.
-        seuil = n * taille / MIO / 4
+        # Garder le plafond de la page historique même si la ressource est plus volumineuse.
+        seuil = n * min(taille, TAILLE_HISTORIQUE) / MIO / 4
         if juger_memoire:
-            verifier(f'{nom} : mémoire avec {n} connexions qui ne lisent pas', delta < seuil,
+            verifier(f'{nom} : hausse mémoire pour {n} lecteurs bloqués sur {chemin} sous {seuil:.2f} Mio', delta < seuil,
                      f'{delta:+.1f} Mio (seuil {seuil:.0f} Mio ; une copie par connexion : '
                      f'{n * taille / MIO:.0f} Mio), mémoire totale {apres:.0f} Mio')
         else:
@@ -127,13 +144,13 @@ def essai(nom, binaire, n, juger_memoire):
             s.close()
         socks = []
         time.sleep(1)
-        tete2, page2 = requete(port, 'GET')
-        verifier(f'{nom} : page identique après', page2 == page, f'{len(page2)} octets')
-        tete3, corps3 = requete(port, 'HEAD')
+        tete2, page2 = requete(port, 'GET', chemin)
+        verifier(f'{nom} : page identique après', tete2.startswith(b'HTTP/1.1 200') and page2 == page, f'{len(page2)} octets')
+        tete3, corps3 = requete(port, 'HEAD', chemin)
         verifier(f'{nom} : HEAD', tete3.startswith(b'HTTP/1.1 200') and longueur(tete3) == taille and not corps3,
                  f'content-length {longueur(tete3)}, {len(corps3)} octets de corps')
         try:
-            tete4, page4 = requete(port_tls, 'GET', tls=True)
+            tete4, page4 = requete(port_tls, 'GET', chemin, tls=True)
         except OSError as e:
             tete4, page4 = repr(e).encode(), b''
         verifier(f'{nom} : page identique en TLS', tete4.startswith(b'HTTP/1.1 200') and page4 == page,

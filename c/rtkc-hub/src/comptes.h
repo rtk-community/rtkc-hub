@@ -52,11 +52,17 @@ void mh_user_free(mh_user *u);
 NODISCARD bool mh_cookie_token(const mh_ctx *c, char out[129]);
 void mh_set_cookie(mh_ctx *c, const char *token, bool https);
 void mh_clear_cookie(mh_ctx *c, bool https);
-/* sessions::create : 0 et le jeton (48 caractères) dans token, ou -1 (erreur base). */
+/* sessions::create : 0, le jeton (48 caractères) dans token et le numéro de la session
+ * (user_sessions.id, 16 caractères) dans sid, ou -1 (erreur base). */
 NODISCARD int mh_session_create(mh_db *db, int64_t user_id, const char *ip, const char *agent,
-				size_t agent_len, char token[49]);
+				size_t agent_len, char token[49], char sid[17]);
 /* sessions::revoke_* : nombre de sessions révoquées, -1 si la base refuse. */
 NODISCARD long mh_session_revoke_token(mh_db *db, const char *token);
+/* Révoque la session `sid` du compte `user_id` (celle d'un jeton JWT : champ « sid »). */
+NODISCARD long mh_session_revoke_sid(mh_db *db, const char *sid, int64_t user_id);
+/* Jeton JWT de l'en-tête « Authorization: Bearer … » de la requête, signature vérifiée : vrai et
+ * `out` rempli (à libérer : mh_claims_free). Ne dit rien de la session ni du compte. */
+NODISCARD bool mh_bearer_claims(const mh_ctx *c, mh_claims *out);
 NODISCARD long mh_session_revoke_all(mh_db *db, int64_t user_id);
 void mh_sha256_hex(const char *s, size_t n, char out[65]);
 

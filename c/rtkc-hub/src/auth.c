@@ -501,11 +501,32 @@ static bool hs256_b64(const char *secret, size_t slen, const char *msg, size_t m
 	return true;
 }
 
+/* Numéro de session acceptable dans un jeton : 1 à MH_JWT_SID_MAX lettres ou chiffres ASCII. */
+static bool sid_ok(const char *s, size_t n)
+{
+	if (n == 0 || n > MH_JWT_SID_MAX)
+		return false;
+	for (size_t i = 0; i < n; i++)
+		if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= '0' && s[i] <= '9')))
+			return false;
+	return true;
+}
+
 char *mh_jwt_issue(const char *secret, size_t secret_len, int64_t sub, const char *name,
 		   size_t name_len, mh_role role, uint64_t exp, bool has_gen, int64_t gen)
 {
+	return mh_jwt_issue_sid(secret, secret_len, sub, name, name_len, role, exp, has_gen, gen, nullptr);
+}
+
+char *mh_jwt_issue_sid(const char *secret, size_t secret_len, int64_t sub, const char *name,
+		       size_t name_len, mh_role role, uint64_t exp, bool has_gen, int64_t gen, const char *sid)
+{
 	const char *rs = mh_role_str(role);
 	if (!rs)
+		return nullptr;
+	if (sid && !*sid)
+		sid = nullptr;
+	if (sid && !sid_ok(sid, strlen(sid)))
 		return nullptr;
 	/* Ordre des champs de la structure Rust Claims : sub, name, role, exp, gen (si présent). */
 	buf claims = {0}, tok = {0};
@@ -524,6 +545,12 @@ char *mh_jwt_issue(const char *secret, size_t secret_len, int64_t sub, const cha
 		puts_(&claims, ",\"gen\":");
 		snprintf(num, sizeof num, "%lld", (long long)gen);
 		puts_(&claims, num);
+	}
+	if (sid) {
+		/* Propre au hub C : session du jeton (lettres et chiffres seulement, rien à échapper). */
+		puts_(&claims, ",\"sid\":\"");
+		puts_(&claims, sid);
+		puts_(&claims, "\"");
 	}
 	puts_(&claims, "}");
 	/* Header::default() de jsonwebtoken, sérialisé : {"typ":"JWT","alg":"HS256"} */
@@ -742,6 +769,13 @@ static bool claims_ok(const unsigned char *d, size_t n, uint64_t now, mh_claims 
 	out->exp = e;
 	out->has_gen = gen && !json_is_null(gen);
 	out->gen = out->has_gen ? (int64_t)json_integer_value(gen) : 0;
+	/* « sid » : champ propre au hub C, que le Rust ignore. Mal formé, il est ignoré de même. */
+	const json_t *sid = json_object_get(c, "sid");
+	out->sid[0] = '\0';
+	if (json_is_string(sid) && sid_ok(json_string_value(sid), json_string_length(sid))) {
+		memcpy(out->sid, json_string_value(sid), json_string_length(sid));
+		out->sid[json_string_length(sid)] = '\0';
+	}
 	ok = true;
 out:
 	json_decref(c);

@@ -837,12 +837,13 @@ static void new_admin_address(mh_ctx *c, mh_db *db, int64_t id, const char *ip)
 	}
 }
 
-/* Nouveau jeton de session JWT (12 h). */
-static char *session_jwt(mh_ctx *c, int64_t id, const char *name, size_t nl, mh_role role, int64_t gen)
+/* Nouveau jeton de session JWT (12 h), lié à la session `sid` : il tombe avec elle. */
+static char *session_jwt(mh_ctx *c, int64_t id, const char *name, size_t nl, mh_role role, int64_t gen,
+			 const char *sid)
 {
 	const char *s = c->app->cfg.jwt_secret;
-	return mh_jwt_issue(s, strlen(s), id, name, nl, role, (uint64_t)time(nullptr) + 12 * 3600, true,
-			    gen);
+	return mh_jwt_issue_sid(s, strlen(s), id, name, nl, role, (uint64_t)time(nullptr) + 12 * 3600, true,
+				gen, sid);
 }
 
 /* POST /api/v1/auth/login {username, password, totp?} */
@@ -976,16 +977,16 @@ void mh_h_core_login(mh_ctx *c)
 	}
 	if (role == MH_ROLE_ADMIN)
 		new_admin_address(c, db, id, ip);
-	char *token = session_jwt(c, id, f[0].s, f[0].len, role, gen);
-	if (!token) {
-		mh_api_error(c, MH_E_INTERNAL, nullptr, "jeton", 0);
+	const mh_slice *ua = mh_header_str(c, "user-agent");
+	char session[49], sid[17];
+	if (mh_session_create(db, id, ip, ua ? ua->p : "", ua ? ua->n : 0, session, sid) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "session", 0);
 		goto fin;
 	}
-	const mh_slice *ua = mh_header_str(c, "user-agent");
-	char session[49];
-	if (mh_session_create(db, id, ip, ua ? ua->p : "", ua ? ua->n : 0, session) != 0) {
-		free(token);
-		mh_api_error(c, MH_E_INTERNAL, nullptr, "session", 0);
+	char *token = session_jwt(c, id, f[0].s, f[0].len, role, gen, sid);
+	if (!token) {
+		mh_wipe(session, sizeof session);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "jeton", 0);
 		goto fin;
 	}
 	mh_resp_json(c, 200,
@@ -1021,18 +1022,34 @@ void mh_h_core_logout(mh_ctx *c)
 		return;
 	long n = 0;
 	char tok[129];
-	if (mh_cookie_token(c, tok)) {
+	/* Session du jeton présenté (« Authorization: Bearer », champ « sid ») : révoquée elle aussi,
+	 * sinon le jeton resterait bon jusqu'à son échéance après « Se déconnecter ». Le jeton rendu à
+	 * la connexion porte la session du cookie : révoquer l'une fait tomber l'autre. */
+	mh_claims cl;
+	bool jeton = mh_bearer_claims(c, &cl);
+	bool cookie = mh_cookie_token(c, tok);
+	if (cookie || (jeton && cl.sid[0])) {
 		mh_db *db = mh_db_or_500(c);
-		if (!db)
+		if (!db) {
+			if (jeton)
+				mh_claims_free(&cl);
+			mh_wipe(tok, sizeof tok);
 			return;
-		n = mh_session_revoke_token(db, tok);
+		}
+		long a = cookie ? mh_session_revoke_token(db, tok) : 0;
+		long b = jeton && cl.sid[0] ? mh_session_revoke_sid(db, cl.sid, cl.sub) : 0;
 		mh_db_release(c->app->db, db);
 		mh_wipe(tok, sizeof tok);
-		if (n < 0) {
+		if (a < 0 || b < 0) {
+			if (jeton)
+				mh_claims_free(&cl);
 			mh_api_error(c, MH_E_INTERNAL, nullptr, "révocation", 0);
 			return;
 		}
+		n = a + b;
 	}
+	if (jeton)
+		mh_claims_free(&cl);
 	mh_resp_json(c, 200, json_pack("{s:b, s:I}", "ok", 1, "revoked", (json_int_t)n));
 	mh_clear_cookie(c, mh_https(c));
 	mh_no_store(c);
@@ -1247,27 +1264,29 @@ void mh_h_core_change_password(mh_ctx *c)
 	if (gen < 0)
 		goto done;
 	mh_warn("compte n° %lld : mot de passe changé, autres sessions déconnectées", (long long)u.id);
-	char *token = session_jwt(c, u.id, u.name, u.name_len, u.role, gen);
+	/* Nouvelle session pour cet appareil : son cookie n'est posé que s'il en avait un, mais le
+	 * nouveau jeton y est toujours lié (champ « sid »), pour que « Se déconnecter » le fasse tomber. */
+	char ip[64];
+	mh_client_ip_text(c, ip);
+	const mh_slice *ua = mh_header_str(c, "user-agent");
+	char session[49], sid[17];
+	if (mh_session_create(db, u.id, ip, ua ? ua->p : "", ua ? ua->n : 0, session, sid) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "session", 0);
+		goto done;
+	}
+	char *token = session_jwt(c, u.id, u.name, u.name_len, u.role, gen, sid);
 	if (!token) {
+		mh_wipe(session, sizeof session);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "jeton", 0);
 		goto done;
 	}
 	char tok[129];
 	if (mh_cookie_token(c, tok)) {
-		char ip[64];
-		mh_client_ip_text(c, ip);
-		const mh_slice *ua = mh_header_str(c, "user-agent");
-		char session[49];
-		if (mh_session_create(db, u.id, ip, ua ? ua->p : "", ua ? ua->n : 0, session) != 0) {
-			free(token);
-			mh_api_error(c, MH_E_INTERNAL, nullptr, "session", 0);
-			goto done;
-		}
 		mh_set_cookie(c, session, mh_https(c));
 		mh_no_store(c);
-		mh_wipe(session, sizeof session);
 		mh_wipe(tok, sizeof tok);
 	}
+	mh_wipe(session, sizeof session);
 	mh_resp_json(c, 200, json_pack("{s:b, s:s, s:b}", "ok", 1, "token", token, "sessions_revoked", 1));
 	free(token);
 done:

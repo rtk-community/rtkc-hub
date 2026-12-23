@@ -516,8 +516,10 @@ api /ppp -X PATCH -H 'content-type: application/json' -d '{"rtk_neighbours":2}' 
 api /ppp -X PATCH -H 'content-type: application/json' -d '{"ppp_interval_s":1,"ppp_log_interval_s":5,"ppp_offset_warn_m":0.05,"atmo_enabled":true}' | json 'd["ssr_mountpoint"] if d["atmo"] else "non"' | has SSRA00RTK0 || fail "réglages PPP"
 "$HB/gnss-ssr" > "$W/ssr.log" 2>&1 & PIDS+=($!)
 PPP_SYSTEMS=G,E,C "$HB/gnss-ppp" live > "$W/ppp.log" 2>&1 & PIDS+=($!)
+# Le simulateur n'annonce son repère (RTCM 1300) qu'une émission sur six, soit toutes les 30 s :
+# on l'attend ici aussi, sinon le contrôle du repère plus bas peut passer avant la première annonce.
 for _ in $(seq 1 40); do
-  api /ssr | json 'd["state"]["status"] == "publishing" and d["state"]["n_sats"] >= 8 and d["state"]["n_providers"] >= 2 and any(s["name"] == "eph" and (s["state"] or {}).get("n_eph", 0) > 0 for s in d["sources"])' | has True && break
+  api /ssr | json 'd["state"]["status"] == "publishing" and d["state"]["n_sats"] >= 8 and d["state"]["n_providers"] >= 2 and any(s["name"] == "eph" and (s["state"] or {}).get("n_eph", 0) > 0 for s in d["sources"]) and any(s["name"] == "sim0" and (s["state"] or {}).get("crs_announced") for s in d["sources"])' | has True && break
   sleep 3
 done
 api /ssr > "$W/ssr-status.json"

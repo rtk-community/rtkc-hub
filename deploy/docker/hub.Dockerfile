@@ -5,11 +5,9 @@
 # Sortie du Rust du hub, étape 2 (docs/hub-c/sortie-du-rust.md) : l'image ne contient plus que le
 # hub C. Les programmes gardent les noms des anciens programmes Rust (/usr/local/bin/backoffice,
 # gnss-qc…) : docker-compose.yml, deploy/ et les scripts de l'hôte ne changent pas de commande.
-# Le serveur MCP est posé sous son nouveau nom rtkc-mcp ; rtkc-mcp en est un lien (ancien nom
-# accepté, renommage rtkc).
-# Les données lues à l'exécution (migrations, ancienne interface, charte, polices, manuel) sont
-# sous /usr/share/rtkc-hub (renommage rtkc ; le hub C relit encore /usr/share/rtkc-hub s'il est
-# seul présent), chemins par défaut du hub C (src/config.c) ; l'essai
+# Le serveur MCP est installé une seule fois dans /usr/local/bin/rtkc-mcp.
+# Le hub lit les migrations, l'ancienne interface, la charte, les polices et le manuel
+# dans /usr/share/rtkc-hub par défaut (src/config.c). L'essai
 # « make -C c/rtkc-hub essai-image » relit les COPY ci-dessous et démarre le hub avec eux.
 #
 #   docker build -f deploy/docker/hub.Dockerfile -t rtkc-hub/hub:local .
@@ -37,7 +35,7 @@ RUN rm -rf c/rtkc-hub/build \
  && cp mh-qc /out/gnss-qc && cp mh-transform /out/gnss-transform \
  && cp mh-ppp /out/gnss-ppp && cp mh-ssr /out/gnss-ssr && cp mh-gnss-sim /out/gnss-sim \
  && cp mh-hubctl /out/hubctl && cp mh-host /out/hub-host \
- && cp mh-mcp /out/rtkc-mcp && { [ -e /out/rtkc-mcp ] || ln -s rtkc-mcp /out/rtkc-mcp; }
+ && cp mh-mcp /out/rtkc-mcp
 
 # debian:trixie-slim (Debian 13), même empreinte que la construction.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
