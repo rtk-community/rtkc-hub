@@ -590,9 +590,10 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 			break;
 		}
 		if (r == 1) {
+			int64_t arrival = mono_ms();
 			int64_t now = now_unix_ms();
 			(void)mh_qc_push(a, buf, n, now);
-			mh_sky_push(sky, buf, n, now);
+			mh_sky_push_at(sky, buf, n, now, arrival);
 			if (gc_framer_push(&ef, buf, n) == GC_OK) {
 				gc_frame f;
 				while (gc_framer_next_frame(&ef, &f) == GC_OK)
@@ -617,7 +618,7 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 				mh_sky_set_station(sky, p);
 			}
 			mh_sky_window w;
-			if (mh_sky_close_window(sky, now_unix_ms(), &w) == 0) {
+			if (mh_sky_close_window(sky, mono_ms(), &w) == 0) {
 				if (w.n)
 					check_duplicate(t->mp, t->bench, w.s, w.n);
 				int rc = 0;
