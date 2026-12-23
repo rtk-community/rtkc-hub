@@ -210,6 +210,13 @@ function ok(cond, quoi) {
     const flotte = li.accounts.find((x) => x.username === 'flotte.essai');
     ok(flotte && flotte.all_mounts === true, 'créer (2) : relu au hub (toutes les bases)');
     eq(li.summary.total, 2, 'créer : deux comptes au hub');
+    const pageComptes = await api(p, 'GET', '/api/v1/rover-accounts?limit=1&offset=1');
+    eq([pageComptes.s, pageComptes.j.matched, pageComptes.j.accounts.map(a => a.id)], [200, 2, [compte.id]],
+      'la deuxième page conserve le total des comptes');
+    const filtreComptes = await api(p, 'GET', '/api/v1/rover-accounts?limit=1&offset=0&state=active&q=FLOT');
+    eq([filtreComptes.s, filtreComptes.j.matched, filtreComptes.j.summary.total, filtreComptes.j.accounts.map(a => a.id)],
+      [200, 1, 2, [flotte.id]], 'le filtre et la pagination préservent les totaux du réseau');
+    eq((await api(p, 'GET', '/api/v1/rover-accounts?limit=abc')).s, 400, 'taille de page illisible refusée');
 
     // Recherche et filtre d'état : la liste seule change.
     await p.fill('#rc-q', 'geometre');
@@ -468,6 +475,35 @@ function ok(cond, quoi) {
     for (const [u, role] of [['lecteur.comptes', 'viewer'], ['operateur.comptes', 'operator']]) {
       eq((await api(pa, 'POST', '/api/v1/users', { username: u, password: 'Essai-' + role + '-comptes-2026', role })).s, 200, `compte ${u} (${role}) créé par l'API`);
     }
+    // Un autre administrateur modifie les bases entre deux lectures de la même recherche.
+    eq((await api(pa, 'POST', '/api/v1/users', { username: 'proprio.pages', password: 'Essai-pages-comptes-2026', role: 'owner' })).s, 200,
+      'pagination : propriétaire créé');
+    for (let i = 1; i <= 21; i++) {
+      const mp = 'PAGN' + String(i).padStart(2, '0');
+      assert.strictEqual((await api(pa, 'POST', '/api/v1/bases', { mountpoint: mp, origin: 'local', identifier: 'EssaiPagination' })).s, 200, mp);
+    }
+    await aller(pa, 'rovers-comptes.html');
+    const aide = main(pa).locator('#rc-reserves-aide');
+    await aide.locator('summary').click();
+    await aide.locator('input').fill('EssaiPagination');
+    await aide.locator('[data-ajouter="PAGN20"]').waitFor();
+    sql("UPDATE bases SET identifier = 'Autre' WHERE mountpoint IN ('PAGN01', 'PAGN02')");
+    await bouton(aide, 'Suivante').click();
+    await aide.locator('[data-ajouter="PAGN21"]').waitFor();
+    eq([await aide.locator('[data-ajouter]').count(), await aide.locator('input').inputValue(), await pa.inputValue('#rc-reserves')],
+      [19, 'EssaiPagination', 'ESC1, ESC2'], 'recherche NTRIP : de 21 à 19 bases, retour à la première page sans perdre le filtre ni les réservations');
+
+    sql("UPDATE bases SET owner_id = (SELECT id FROM users WHERE username = 'proprio.pages') WHERE mountpoint BETWEEN 'PAGN01' AND 'PAGN11'");
+    await aller(pa, 'comptes.html');
+    const volet = main(pa).locator('[data-bases-de]').filter({ hasText: '11 bases' });
+    await volet.locator('summary').click();
+    sql("UPDATE bases SET owner_id = NULL WHERE mountpoint = 'PAGN01'");
+    await volet.locator('[data-suite]').click();
+    const actuel = main(pa).locator('[data-bases-de]').filter({ hasText: 'PAGN11' });
+    await actuel.locator('[role=status]').waitFor();
+    eq([await actuel.locator('summary').textContent(), await actuel.locator('[data-suite]').isDisabled(),
+      (await actuel.locator('[role=status]').textContent()).includes('PAGN01')], ['10 bases', true, false],
+      'propriétaire : de 11 à 10 bases, première page relue sans la base réattribuée');
     await ca.close();
     for (const [u, role] of [['lecteur.comptes', 'viewer'], ['operateur.comptes', 'operator']]) {
       const cx = await contexte();

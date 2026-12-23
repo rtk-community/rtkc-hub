@@ -331,6 +331,9 @@ static json_t *ajouter(mh_ctx *c, mh_demo_route k, const char *corps, size_t n, 
 	size_t nq = 0;
 	switch (k) {
 	case R_BASES: {
+		/* Les droits ne portent que sur les bases réelles. */
+		if (json_object_get(doc, "rights"))
+			break;
 		q[0] = (mh_qfield){.name = "origin", .type = MH_Q_STR};
 		q[1] = (mh_qfield){.name = "state", .type = MH_Q_STR};
 		q[2] = (mh_qfield){.name = "q", .type = MH_Q_STR};
