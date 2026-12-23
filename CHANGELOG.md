@@ -9,6 +9,7 @@
 - Image du hub. Le serveur MCP est installé une seule fois, sous le nom `rtkc-mcp` ; la recette ne crée plus de lien du programme vers lui-même.
 
 - Essais. L'essai du chargement de la fiche d'une base (`make vigie-base-chargement-check`) ne juge plus un temps écoulé : les lectures sont retenues puis rendues sur commande, et l'essai vérifie leur ordre, la page étant au repos (en-tête et onglets après une seule vague, fiche complète en deux vagues, six premières lectures suffisantes en HTTP/1.1, aucune lecture en double, aucun affichage ni lecture remis à plus tard par un minuteur). Son résultat ne dépend plus de la charge de la machine ; une fiche qui lirait en série ou en trois vagues échoue toujours. Le calcul des scripts à l'ouverture reste limité, en temps processeur de la page (200 ms, pour 11 à 37 ms mesurés) et non plus en temps écoulé.
+- Essais. L'essai des pages « Calculs GNSS » de Vigie ne dépend plus de l'heure à laquelle il tourne : il échouait entre minuit et 0 h 47 (heure de Paris), quand la page écrit avec raison « depuis hier 23:29 ». Il relit maintenant l'instant en base et exige l'heure exacte affichée, avec « hier » quand c'est la veille, en français et en anglais (compte réservé d'une source SSR, divergence Ginan).
 
 - Essais. La durée des traitements Ginan est mesurée avec une horloge qui ne recule pas, l'essai des clients lents est rétabli, et l'essai des interrupteurs de Vigie vérifie le message de refus affiché après un clic.
 
