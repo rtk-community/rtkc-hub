@@ -116,7 +116,7 @@ function fauxServeur() {
     eq((await V(p).locator('main h1').first().textContent()).trim(), 'Météo et ionosphère', 'page : titre');
     eq(await V(p).locator('#mt-etat').innerText(), 'Météo et ionosphère : coupé', 'hub neuf : le bandeau dit « coupé »');
     let t = await texte(p);
-    ok(t.includes('Le hub ne contacte aucun service météo. Rien ne sort.') && t.includes('Ce que vous verriez en allumant :') && t.includes('Une base n’est interrogée que si son propriétaire a donné son accord.'),
+    ok(t.includes('Le hub ne contacte aucun service météo. Rien ne sort.') && t.includes('Ce que vous pouvez allumer aujourd’hui :') && t.includes('À venir, pas encore dans cette version :') && t.includes('Une base n’est interrogée que si son propriétaire a donné son accord.'),
       'hub neuf : la page dit ce que la fonction apporterait, et la règle de l\'accord');
     eq(await V(p).locator('.subs a').evaluateAll((as) => as.map((x) => x.getAttribute('href')).filter((h) => h === 'meteo.html').length), 1, 'menu Réseau : la sous-rubrique « Météo et ionosphère » est là, fonction éteinte');
     eq(await V(p).locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => b.getAttribute('data-ms') + '=' + b.getAttribute('aria-checked'))),
@@ -209,6 +209,14 @@ function fauxServeur() {
     await basculer(p, 'epn', 'false', 'Éteindre');
     await basculer(p, 'roti', 'false', 'Éteindre');
     eq(await lus(p), { source: false, modules: ['open-meteo'], roti: false, kp: true, tro: false, epn: false }, 'tout éteint depuis la page : éteint dans le hub (le réglage du Kp est gardé, il suit l\'ionosphère)');
+    // Rallumer la mesure de l'ionosphère avec un Kp resté réglé : la page demande, et « Sans l'indice Kp »
+    // allume la mesure seule dans le hub.
+    const autresAvant = fs_.etat.autres.length;
+    await basculer(p, 'roti', 'true', 'Sans l’indice Kp');
+    eq(await lus(p), { source: false, modules: ['open-meteo'], roti: true, kp: false, tro: false, epn: false }, 'rallumer le ROTI « sans l\'indice Kp » : mesure allumée, Kp éteint dans le hub');
+    await aller(p);
+    eq(fs_.etat.autres.length, autresAvant, 'rallumer le ROTI « sans l\'indice Kp » : le hub ne retélécharge pas l\'indice');
+    await basculer(p, 'roti', 'false', 'Éteindre');
     await aller(p);
     eq(await V(p).locator('#mt-etat').innerText(), 'Météo et ionosphère : coupé', 'page rouverte : le bandeau dit « coupé »');
     eq(await inter(p, 'kp').getAttribute('data-on'), 'false', 'page rouverte : l\'indice Kp est montré coupé');

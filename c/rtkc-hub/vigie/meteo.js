@@ -3,8 +3,9 @@
 // panneaux ont en commun (interrupteurs, champs, volets, barre « Enregistrer »). Un fichier par panneau :
 // meteo-source.js (Open-Meteo), meteo-iono.js (ionosphère), meteo-tropo.js (troposphère).
 // Tout est éteint d'origine. La page ne fait que des lectures à l'ouverture ; un interrupteur envoie un
-// seul PUT, au clic ; « Enregistrer » ne sert qu'aux champs. Aucune requête ne sort du hub, aucune ne lit
-// les rovers. Aucune couleur en dur : seulement les couleurs de la feuille de style.
+// seul PUT, au clic ; « Enregistrer » ne sert qu'aux champs. Aucune requête de la page ne sort du hub,
+// aucune ne lit les rovers. Une seule lecture peut faire agir le hub : celle de l'indice Kp, faite
+// seulement quand il est allumé (le hub télécharge alors son fichier, au plus toutes les 15 minutes). Aucune couleur en dur : seulement les couleurs de la feuille de style.
 /* global Vigie, VR, Systeme, VigieMeteoSource, VigieMeteoIono, VigieMeteoTropo */
 (function () {
   "use strict";
@@ -17,10 +18,13 @@
       active: "activé", coupe: "coupé", deuxPoints: " : ",
       origine: "Éteint d’origine",
       rien: "Le hub ne contacte aucun service météo. Rien ne sort.",
-      verriez: "Ce que vous verriez en allumant :",
-      apports: ["un avis quand la neige, le vent ou l’orage menacent une antenne ;",
-        "l’agitation de l’ionosphère mesurée par vos propres bases, et l’indice Kp ;",
-        "la météo du modèle pour chaque base dont le propriétaire est d’accord."],
+      verriez: "Ce que vous pouvez allumer aujourd’hui :",
+      apports: ["l’indice Kp, affiché sur cette page ;",
+        "l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base ;",
+        "un essai d’Open-Meteo sur un lieu public, avec la valeur reçue."],
+      aVenir: "À venir, pas encore dans cette version :",
+      futurs: ["un avis quand la neige, le vent ou l’orage menacent une antenne ;",
+        "l’affichage de l’agitation de l’ionosphère mesurée par vos propres bases (ROTI), de la comparaison avec l’EPN et de la météo du modèle pour chaque base dont le propriétaire est d’accord. Ces parties se règlent déjà ici."],
       accord: "Une base n’est interrogée que si son propriétaire a donné son accord.",
       allumer: "Pour allumer : un interrupteur par partie, juste dessous.",
       seulAdmin: "Seul un administrateur peut changer ces réglages.",
@@ -41,10 +45,13 @@
       active: "on", coupe: "off", deuxPoints: ": ",
       origine: "Off by default",
       rien: "The hub contacts no weather service. Nothing goes out.",
-      verriez: "What you would see once on:",
-      apports: ["a notice when snow, wind or storms threaten an antenna;",
-        "ionosphere activity measured by your own bases, and the Kp index;",
-        "model weather for each base whose owner agrees."],
+      verriez: "What you can turn on today:",
+      apports: ["the Kp index, shown on this page;",
+        "the tropospheric delay export (SINEX-TRO), to download from each base’s page;",
+        "an Open-Meteo try on a public place, with the value received."],
+      aVenir: "Coming later, not in this version yet:",
+      futurs: ["a notice when snow, wind or storms threaten an antenna;",
+        "the display of ionosphere activity measured by your own bases (ROTI), of the EPN comparison and of model weather for each base whose owner agrees. These parts can already be set here."],
       accord: "A base is queried only if its owner has given consent.",
       allumer: "To turn on: one switch per part, just below.",
       seulAdmin: "Only an administrator can change these settings.",
@@ -138,8 +145,12 @@
     var droits = admin(d) ? "" : p(esc(x.seulAdmin));
     if (!ps.length) { return '<section class="p c12" data-mt="bandeau" data-etat="absent">' + tete(false, esc(x.origine)) + p(esc(x.absent), true) + "</section>"; }
     if (!n) {
-      return '<section class="p c12" data-mt="bandeau" data-etat="coupe">' + tete(false, esc(x.origine)) + p(esc(x.rien), true) + p(esc(x.verriez)) +
-        '<ul style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.7;color:var(--ink2);max-width:80ch">' + x.apports.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ul>" +
+      // Ce que la page promet, elle le tient : ce qui n'est pas encore livré est rangé sous « À venir ».
+      var liste = function (ls, quoi) {
+        return '<ul data-mt-liste="' + quoi + '" style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.7;color:var(--ink2);max-width:80ch">' + ls.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ul>";
+      };
+      return '<section class="p c12" data-mt="bandeau" data-etat="coupe">' + tete(false, esc(x.origine)) + p(esc(x.rien), true) + p(esc(x.verriez)) + liste(x.apports, "aujourdhui") +
+        p(esc(x.aVenir)) + liste(x.futurs, "a-venir") +
         p(esc(x.accord), true) + (admin(d) ? p(esc(x.allumer)) : droits) + "</section>";
     }
     var puces = ps.map(function (q) {
@@ -292,11 +303,19 @@
           outils.rendre();
           return;
         }
-        var envoyer = function () {
-          return ctx.ecrire("sw." + b.cle, b.route, "PUT", b.corps(voulu), voulu ? (b.champs || []).map(function (c) { return c.id; }) : [], x.bascule(b.titre, voulu));
+        var envoyer = function (corps) {
+          return ctx.ecrire("sw." + b.cle, b.route, "PUT", corps || b.corps(voulu), voulu ? (b.champs || []).map(function (c) { return c.id; }) : [], x.bascule(b.titre, voulu));
         };
+        // Dans une fenêtre : elle se ferme toujours après l'envoi ; un refus du hub est dit dans la page.
+        var puisFermer = function (corps) { return function () { return envoyer(corps).then(function () { return true; }); }; };
         var q = b.confirmer ? b.confirmer(voulu) : null;
-        if (q) { S.confirmer(esc(q.titre), q.texte, esc(q.bouton), voulu ? { plein: true } : { danger: true }, envoyer, el); } else { envoyer(); }
+        if (q && q.autre) {
+          // Deux façons d'allumer : la personne choisit, rien ne part avant son choix.
+          var fen = S.dialogue(esc(q.titre), "<p>" + q.texte + "</p>", [[x.annuler, null, null], [esc(q.autre.bouton), null, puisFermer(q.autre.corps)],
+            [esc(q.bouton), { plein: true }, puisFermer()]], el);
+          var non = fen && fen.querySelector(".pied button");
+          if (non) { non.focus(); }
+        } else if (q) { S.confirmer(esc(q.titre), q.texte, esc(q.bouton), voulu ? { plein: true } : { danger: true }, puisFermer(), el); } else { envoyer(); }
       });
     });
 

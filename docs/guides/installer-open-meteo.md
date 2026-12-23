@@ -75,7 +75,8 @@ Tout se fait à l'écran, avec un compte **administrateur**. Un opérateur ou un
 et l'état, sans pouvoir rien changer.
 
 1. **Ouvrez Vigie, rubrique Réseau › Météo et ionosphère.** Sur un hub neuf, le bandeau du haut
-   dit **« Météo et ionosphère : coupé »** et rappelle ce que la fonction apporterait. Le panneau
+   dit **« Météo et ionosphère : coupé »**, puis ce qui peut être allumé aujourd'hui et ce qui
+   viendra plus tard. Le panneau
    **Open-Meteo** est juste dessous, avec son interrupteur, coupé.
 
 2. **Donnez l'adresse du service.** Dans le panneau Open-Meteo, ouvrez **« Avancé (adresse,

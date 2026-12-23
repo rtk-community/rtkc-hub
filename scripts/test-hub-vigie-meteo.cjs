@@ -48,6 +48,7 @@ function hubNeuf(o) {
     tro: { enabled: false, agency: 'MLP', default_agency: 'MLP', setting_unreadable: false },
     epn: { enabled: false, url: '', setting_unreadable: false, placeholders: ['{YYYY}', '{DOY}', '{SITE}'] },
     ecritures: [], lectures: [], sorties: [],
+    refuser: null,         // texte d'un refus forcé de toute écriture (400)
   };
   const module = (id, nom) => ({ id, name: nom, license: 'x', kind: 'analyse', address_help: 'x', active: h.src.enabled && h.src.active_modules[0] === id,
     settings: { url: id === 'open-meteo' ? h.src.url : 'https://exemple.invalid/{lat}/{lon}', key_file: '', key_name: '', key_mode: 'none', key_field: '', key_prefix: '',
@@ -84,6 +85,7 @@ function hubNeuf(o) {
     }
     h.ecritures.push({ methode, chemin: p, corps });
     if (h.role !== 'admin') return { status: 403, json: { error: 'réservé à un administrateur', code: 'forbidden' } };
+    if (h.refuser) return refus(h.refuser);
     if (methode === 'PUT' && p === R.src) {
       if (corps.resume_module) { h.etat = null; return { json: reglages() }; }
       const m = (corps.modules || {})['open-meteo'] || {};
@@ -167,12 +169,24 @@ function hubNeuf(o) {
       eq(await s.bloc.locator('#mt-etat').innerText(), 'Météo et ionosphère : coupé', 'hub neuf : le bandeau dit « Météo et ionosphère : coupé »');
       eq(await s.bandeau.getAttribute('data-etat'), 'coupe', 'hub neuf : bandeau à l\'état coupé');
       const t = await s.texte();
-      for (const phrase of ['Éteint d’origine', 'Le hub ne contacte aucun service météo. Rien ne sort.', 'Ce que vous verriez en allumant :',
-        'un avis quand la neige, le vent ou l’orage menacent une antenne', 'l’agitation de l’ionosphère mesurée par vos propres bases, et l’indice Kp',
-        'la météo du modèle pour chaque base dont le propriétaire est d’accord', 'Une base n’est interrogée que si son propriétaire a donné son accord.',
+      for (const phrase of ['Éteint d’origine', 'Le hub ne contacte aucun service météo. Rien ne sort.', 'Ce que vous pouvez allumer aujourd’hui :',
+        'l’indice Kp, affiché sur cette page', 'l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base',
+        'un essai d’Open-Meteo sur un lieu public, avec la valeur reçue', 'À venir, pas encore dans cette version :',
+        'Une base n’est interrogée que si son propriétaire a donné son accord.',
         'Ce que le temps et l’ionosphère changent pour vos bases. Rien ne remplace vos mesures GNSS.']) {
         ok(t.includes(phrase), 'page éteinte : « ' + phrase + ' »');
       }
+      // Le bandeau ne promet que ce que la page tient : ce que ce lot ne montre pas encore (avis d'antenne,
+      // mesures ROTI, résultat EPN, météo par base) est sous « À venir », jamais dans la liste du jour.
+      const jour = (await s.bandeau.locator('[data-mt-liste="aujourdhui"]').innerText()).replace(/\s+/g, ' ');
+      const futur = (await s.bandeau.locator('[data-mt-liste="a-venir"]').innerText()).replace(/\s+/g, ' ');
+      for (const mot of ['neige', 'orage', 'avis', 'ROTI', 'EPN', 'météo du modèle', 'chaque base dont']) {
+        ok(!jour.includes(mot), 'page éteinte : « ' + mot + ' » n\'est pas promis pour aujourd\'hui');
+      }
+      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne', 'ROTI', 'comparaison avec l’EPN', 'la météo du modèle pour chaque base dont le propriétaire est d’accord']) {
+        ok(futur.includes(mot), 'page éteinte : « ' + mot + ' » est annoncé « à venir »');
+      }
+      ok(!/Ce que vous verriez en allumant/.test(t), 'page éteinte : plus de promesse générale « ce que vous verriez en allumant »');
       eq(await s.bandeau.locator('.interrupteur, [role=switch], button').count(), 0, 'le bandeau n\'a aucun interrupteur ni bouton (l\'interrupteur d\'ensemble n\'est pas dans ce lot)');
       const cles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-ms'), b.getAttribute('aria-checked'), b.getAttribute('data-on'), b.getAttribute('aria-label')]));
       eq(cles, [['source', 'false', 'false', 'Open-Meteo : coupé'], ['roti', 'false', 'false', 'Agitation de l’ionosphère (ROTI) : coupé'], ['kp', 'false', 'false', 'Indice Kp : coupé'],
@@ -292,12 +306,59 @@ function hubNeuf(o) {
       await s.bloc.locator('[data-partie="roti"] .interrupteur[data-on="false"]').waitFor();
       eq(h.ecritures, [{ methode: 'PUT', chemin: R.iono, corps: { enabled: false, elevation_mask_deg: 15, kp_enabled: true, kp_url: 'http://127.0.0.1:9/kp.json' } }], 'éteindre l\'ionosphère : un seul PUT');
       eq(await s.inter('kp').getAttribute('data-on'), 'false', 'ionosphère éteinte : l\'indice Kp est montré coupé (il en dépend)');
-      ok((await s.bloc.locator('[data-mt-kp="attente"]').innerText()).includes('en attente de la mesure de l’ionosphère'), 'ionosphère éteinte, Kp réglé : la page le dit');
+      ok((await s.bloc.locator('[data-mt-kp="attente"]').innerText()).includes('Réglé : il reprendra avec la mesure de l’ionosphère, si vous le choisissez en l’allumant.'), 'ionosphère éteinte, Kp réglé : la page le dit');
       h.ecritures.length = 0;
       await s.inter('kp').click();
       await s.bloc.locator('[data-partie="kp"] .msg').waitFor();
       ok((await s.bloc.locator('[data-partie="kp"]').innerText()).includes('allumez-la d’abord'), 'Kp sans l\'ionosphère : la page dit quoi allumer d\'abord');
       eq(h.ecritures, [], 'Kp sans l\'ionosphère : aucune écriture');
+
+      // Rallumer le ROTI alors qu'un indice Kp est resté réglé : cela ferait reprendre un téléchargement.
+      // La page le dit avant, n'envoie rien sans choix, et laisse allumer sans le Kp.
+      h.lectures.length = 0;
+      await s.inter('roti').click();
+      await dlg.waitFor();
+      const tr = (await dlg.innerText()).replace(/\s+/g, ' ');
+      ok(tr.includes('Allumer la mesure de l’ionosphère ?') && tr.includes('L’indice Kp est déjà réglé sur ce hub.') && tr.includes('le hub téléchargera de nouveau son fichier') &&
+        tr.includes('Aucune position n’est envoyée.') && tr.includes('le hub ne contacte aucun service'), 'rallumer le ROTI, Kp resté réglé : la fenêtre dit que le Kp reprendrait, et ce qui sortirait');
+      eq(await dlg.locator('.pied button').evaluateAll((bs) => bs.map((b) => b.textContent.trim())), ['Annuler', 'Sans l’indice Kp', 'Avec l’indice Kp'], 'rallumer le ROTI, Kp resté réglé : trois choix');
+      eq(await s.page.evaluate(() => document.activeElement && document.activeElement.textContent.trim()), 'Annuler', 'rallumer le ROTI : la fenêtre s\'ouvre sur « Annuler »');
+      eq(h.ecritures, [], 'rallumer le ROTI, Kp resté réglé : rien n\'est envoyé avant le choix');
+      await dlg.getByRole('button', { name: 'Annuler', exact: true }).click();
+      await dlg.waitFor({ state: 'detached' });
+      eq(h.ecritures, [], 'rallumer le ROTI puis annuler : aucune écriture');
+      eq(await s.inter('roti').getAttribute('data-on'), 'false', 'rallumer le ROTI puis annuler : il reste coupé');
+      await s.inter('roti').click();
+      await confirmer(s, 'Sans l’indice Kp');
+      await s.bloc.locator('[data-partie="roti"] .interrupteur[data-on="true"]').waitFor();
+      eq(h.ecritures, [{ methode: 'PUT', chemin: R.iono, corps: { enabled: true, elevation_mask_deg: 15, kp_enabled: false, kp_url: 'http://127.0.0.1:9/kp.json' } }],
+        'rallumer le ROTI « sans l\'indice Kp » : un seul PUT, Kp éteint, son adresse gardée');
+      eq(await s.inter('kp').getAttribute('data-on'), 'false', 'rallumer le ROTI « sans l\'indice Kp » : le Kp reste coupé');
+      await s.page.evaluate(() => window.Vigie.relire());
+      await s.page.waitForTimeout(300);
+      ok(!h.lectures.includes(R.kp), 'rallumer le ROTI « sans l\'indice Kp » : la page ne lit pas l\'indice (aucun téléchargement déclenché)');
+      // Même départ, autre choix : « Avec l'indice Kp ».
+      h.iono.enabled = false; h.iono.kp_enabled = true;
+      await s.page.evaluate(() => window.Vigie.rafraichir());
+      await s.bloc.locator('[data-mt-kp="attente"]').waitFor();
+      h.ecritures.length = 0; h.lectures.length = 0;
+      await s.inter('roti').click();
+      await confirmer(s, 'Avec l’indice Kp');
+      await s.bloc.locator('[data-partie="kp"] .interrupteur[data-on="true"]').waitFor();
+      eq(h.ecritures, [{ methode: 'PUT', chemin: R.iono, corps: { enabled: true, elevation_mask_deg: 15, kp_enabled: true, kp_url: 'http://127.0.0.1:9/kp.json' } }],
+        'rallumer le ROTI « avec l\'indice Kp » : un seul PUT, Kp allumé');
+      ok(h.lectures.includes(R.kp), 'rallumer le ROTI « avec l\'indice Kp » : l\'indice est lu, après le choix seulement');
+
+      // Refus du hub depuis une fenêtre : elle se ferme, la page dit le refus, l'état montré reste le vrai.
+      h.ecritures.length = 0; h.refuser = 'refus d\'essai du faux hub';
+      await s.inter('roti').click();
+      await confirmer(s, 'Éteindre');
+      await dlg.waitFor({ state: 'detached' });
+      await s.bloc.locator('[data-partie="roti"] .msg').waitFor();
+      ok((await s.bloc.locator('[data-partie="roti"]').innerText()).includes('Le hub a refusé : refus d’essai du faux hub') || (await s.bloc.locator('[data-partie="roti"]').innerText()).includes('Le hub a refusé : refus d\'essai du faux hub'),
+        'refus du hub après une fenêtre : la fenêtre se ferme et la page dit le refus');
+      eq(await s.inter('roti').getAttribute('data-on'), 'true', 'refus du hub : l\'interrupteur montre l\'état vrai (toujours allumé)');
+      h.refuser = null;
       await s.fermer();
     }
 
@@ -425,6 +486,22 @@ function hubNeuf(o) {
       await source.getByRole('button', { name: 'Essayer', exact: true }).click();
       await s.bloc.locator('[data-mt-essai="sansAccord"]').waitFor();
       ok((await s.bloc.locator('[data-mt-essai]').innerText()).includes('Ce lieu est dans la case d’une base sans accord : essai refusé.'), 'essai dans la case d\'une base sans accord : la page dit le refus');
+      // Le refus n'est pas reconnu à un mot du message : un autre texte donne la même phrase tant que la
+      // source est allumée (le hub ne refuse alors que pour l'accord).
+      h.essai = { status: 409, json: { error: 'refus, autre formulation', code: 'conflict' } };
+      await source.getByRole('button', { name: 'Essayer', exact: true }).click();
+      await s.page.waitForTimeout(400);
+      eq(await s.bloc.locator('[data-mt-essai]').getAttribute('data-mt-essai'), 'sansAccord', 'essai refusé (409), message écrit autrement : toujours la phrase de l\'accord');
+      ok(!(await s.texte()).includes('autre formulation'), 'essai refusé : le texte du refus du hub n\'est pas montré tel quel');
+      // Source éteinte entre-temps (par une autre personne) : le hub refuse aussi par 409. La page relit le
+      // hub, montre « coupé » et ne parle pas d'accord.
+      h.src.enabled = false;
+      h.essai = { status: 409, json: { error: 'essai refusé : allumez les sources météo et choisissez ce module, avec son adresse', code: 'conflict' } };
+      await source.getByRole('button', { name: 'Essayer', exact: true }).click();
+      await s.bloc.locator('[data-partie="source"] .interrupteur[data-on="false"]').waitFor();
+      eq(await s.bloc.locator('[data-mt-essai]').count(), 0, 'essai refusé parce que la source a été éteinte ailleurs : pas de résultat d\'essai affiché');
+      ok(!(await s.texte()).includes('base sans accord'), 'source éteinte ailleurs : la page ne parle pas d\'accord');
+      ok((await s.bloc.locator('[data-mt="open-meteo"] [data-mt-resume]').innerText()).includes('coupé'), 'source éteinte ailleurs : le panneau dit « coupé »');
       eq(h.sorties, [], 'essai : aucune requête ne sort du hub (les deux liens de la mention ne sont pas suivis)');
       await s.fermer();
     }
@@ -515,7 +592,6 @@ function hubNeuf(o) {
         Object.assign(h.tro, { enabled: true });
         const s = await ouvrir(h, { theme: pal[0], daltonien: pal[1], largeur, hauteur: largeur === 390 ? 844 : 900 });
         const quoi = (pal[0] === 'dark' ? 'sombre' : 'clair') + (pal[1] ? ' daltonien' : '') + ', ' + largeur + ' px';
-        if (largeur === 390) await s.bloc.locator('details[data-mv="troposphere"]').evaluate((d) => { d.open = true; });
         const c = await s.page.evaluate(() => {
           const lire = (cle) => { const e = document.querySelector('[data-lang]:not([hidden]) [data-partie="' + cle + '"] .interrupteur'); const st = getComputedStyle(e); return [st.backgroundColor, st.boxShadow + '|' + st.outlineStyle]; };
           const lum = (rgb) => { const m = rgb.match(/[\d.]+/g).map(Number).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
@@ -528,9 +604,19 @@ function hubNeuf(o) {
         ok(c.contraste >= 3, quoi + ' : l\'interrupteur allumé se détache du panneau (contraste ' + c.contraste.toFixed(1) + ')');
         ok(c.deborde <= 0, quoi + ' : la page ne déborde pas en largeur');
         if (largeur === 390) {
-          eq(await s.bloc.locator('details[data-mv="open-meteo"]').evaluate((d) => d.open), true, quoi + ' : le premier volet (Open-Meteo) est ouvert d\'origine');
-          const cible = await s.inter('source').evaluate((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
-          ok(cible[0] >= 38 && cible[1] >= 22, quoi + ' : interrupteur à sa taille (' + cible.join(' × ') + ')');
+          eq(await s.bloc.locator('section[data-mt] > details').evaluateAll((ds) => ds.map((d) => d.getAttribute('data-mv') + '=' + d.open)),
+            ['open-meteo=true', 'ionosphere=true', 'troposphere=true'], quoi + ' : les trois volets sont ouverts d\'origine, sans rien toucher');
+          // Les cinq interrupteurs se voient sans rien ouvrir, et chacun a une zone de toucher d'au moins
+          // 44 × 44 px : un doigt posé 10 px au-dessus, au-dessous ou sur le bord l'atteint encore.
+          const cibles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => {
+            b.scrollIntoView({ block: 'center' });
+            const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            const touche = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === b || b.contains(e)); };
+            return { cle: b.getAttribute('data-ms'), vu: r.width >= 38 && r.height >= 22 && r.top >= 0 && r.bottom <= window.innerHeight,
+              zone: touche(cx, cy) && touche(cx, cy - 21) && touche(cx, cy + 21) && touche(cx - 21, cy) && touche(cx + 21, cy) && touche(cx - 21, cy - 21) && touche(cx + 21, cy + 21) };
+          }));
+          eq(cibles.map((c) => c.cle + (c.vu ? '' : ' caché')), ['source', 'roti', 'kp', 'sinex-tro', 'epn'], quoi + ' : les cinq interrupteurs sont visibles sans rien ouvrir');
+          eq(cibles.filter((c) => !c.zone).map((c) => c.cle), [], quoi + ' : chaque interrupteur a une zone de toucher d\'au moins 44 × 44 px');
         }
         eq(h.sorties, [], quoi + ' : aucune requête ne sort du hub');
         await s.fermer();
@@ -593,6 +679,15 @@ function hubNeuf(o) {
         await s.page.evaluate(() => window.Vigie.rafraichir());
         await s.bloc.locator('[data-mt-etat="limite"]').waitFor();
         await photo(s, path.join(CAPTURES, 'meteo-pause-' + largeur + '.png'));
+        await s.fermer();
+        // Fenêtre « rallumer la mesure de l'ionosphère » quand un indice Kp est resté réglé.
+        const h3 = hubNeuf();
+        Object.assign(h3.iono, { enabled: false, kp_enabled: true, kp_url: 'http://127.0.0.1:9/kp.json' });
+        s = await ouvrir(h3, { largeur, hauteur: largeur === 390 ? 844 : 900, dpr: 2 });
+        await s.inter('roti').click();
+        await s.bloc.locator('.dlg').waitFor();
+        await s.page.waitForTimeout(500);
+        await s.page.screenshot({ path: path.join(CAPTURES, 'meteo-rallumer-roti-' + largeur + '.png') });
         await s.fermer();
       }
       const h = hubNeuf(), s = await ouvrir(h, { theme: 'light', dpr: 2 });

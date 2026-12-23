@@ -16,8 +16,9 @@ base et le rendre utile :
 **Les quatre sont éteints par défaut.**
 
 **Où les trouver à l'écran.** Dans Vigie, rubrique **Réseau › Météo et ionosphère**. La rubrique est
-toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »
-et ce que la fonction apporterait. Chaque partie a **son interrupteur**, qui passe au vert une fois
+toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »,
+ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes,
+l'affichage des mesures de l'ionosphère, du contrôle EPN et de la météo de chaque base). Chaque partie a **son interrupteur**, qui passe au vert une fois
 allumé : Open-Meteo, l'agitation de l'ionosphère (ROTI), l'indice Kp, l'export SINEX-TRO et la
 comparaison avec l'EPN. Le bandeau compte les parties allumées (« 2 parties sur 4 » ; le Kp compte
 avec l'ionosphère). Seul un **administrateur** peut changer ces réglages ; un opérateur ou un
@@ -73,7 +74,8 @@ Source : `CHANGELOG.md` (météo GNSS 2/3), `AGENTS.md` § 4 ter.
 
 **ROTI.** Pour chaque base, le hub calcule toutes les 5 minutes un indice de l'agitation de
 l'ionosphère, à partir des mesures sur deux fréquences du flux de la base. Il garde **24 heures**
-de valeurs par base et les montre dans la **fiche de la base**, partie **Santé et qualité**.
+de valeurs par base. Vigie ne les affiche pas encore (c'est à venir) : elles se lisent par l'API,
+`GET /api/v1/bases/{mp}/iono`.
 
 **Kp.** L'indice public de la NOAA (agence américaine) peut s'y ajouter. Le hub n'a **aucune
 adresse par défaut** : l'administrateur la donne. Le hub le relit au plus tous les quarts d'heure
@@ -81,7 +83,10 @@ et ne montre que l'échelle « G » publiée par la NOAA.
 
 **L'allumer :** **Réseau › Météo et ionosphère**, panneau « Ionosphère », ou **Système › Données ›
 Météo GNSS** (inscrit au journal). L'indice Kp suit la mesure de l'ionosphère : il ne marche que si
-elle est allumée, et la page le dit.
+elle est allumée, et la page le dit. Éteindre la mesure garde le réglage du Kp. Quand on la rallume
+alors qu'un indice Kp est resté réglé, la page demande : « Avec l'indice Kp » (le hub téléchargera
+de nouveau son fichier) ou « Sans l'indice Kp » (rien ne sort du hub). Rien n'est envoyé avant ce
+choix.
 
 **L'éteindre efface tout.** Aucun seuil n'est inventé, et rien de personnel n'est gardé.
 

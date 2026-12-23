@@ -19,7 +19,11 @@ var VigieMeteoIono = (function () {
       kpX: "Activité géomagnétique de la planète : un fichier public, le même pour tous. Aucune position n’est envoyée.",
       kpSansRoti: "L’indice Kp suit la mesure de l’ionosphère : allumez-la d’abord.",
       kpPasPret: "L’indice Kp n’est pas prêt : donnez d’abord son adresse (Avancé).",
-      kpAttente: "Réglé, en attente de la mesure de l’ionosphère.",
+      kpAttente: "Réglé : il reprendra avec la mesure de l’ionosphère, si vous le choisissez en l’allumant.",
+      allumerQ: "Allumer la mesure de l’ionosphère ?",
+      allumerX: ["L’indice Kp est déjà réglé sur ce hub. Avec lui, le hub téléchargera de nouveau son fichier à l’adresse réglée (Avancé). Aucune position n’est envoyée.",
+        "Sans lui, seule la mesure par vos propres bases est allumée : le hub ne contacte aucun service."],
+      avecKp: "Avec l’indice Kp", sansKp: "Sans l’indice Kp",
       kpValeur: function (v, a) { return "Kp " + v + (a ? " (relevé " + a + ")" : ""); },
       kpNonRecu: "Indice Kp non reçu.",
       rien: "Open-Meteo ne donne rien sur l’ionosphère.",
@@ -41,7 +45,11 @@ var VigieMeteoIono = (function () {
       kpX: "Geomagnetic activity of the planet: a public file, the same for everyone. No position is sent.",
       kpSansRoti: "The Kp index follows the ionosphere measurement: turn that on first.",
       kpPasPret: "The Kp index is not ready: give its address first (Advanced).",
-      kpAttente: "Set, waiting for the ionosphere measurement.",
+      kpAttente: "Set: it resumes with the ionosphere measurement, if you choose so when turning it on.",
+      allumerQ: "Turn the ionosphere measurement on?",
+      allumerX: ["The Kp index is already set on this hub. With it, the hub will download its file again from the set address (Advanced). No position is sent.",
+        "Without it, only the measurement by your own bases is on: the hub contacts no service."],
+      avecKp: "With the Kp index", sansKp: "Without the Kp index",
       kpValeur: function (v, a) { return "Kp " + v + (a ? " (read " + a + ")" : ""); },
       kpNonRecu: "Kp index not received.",
       rien: "Open-Meteo gives nothing about the ionosphere.",
@@ -79,8 +87,13 @@ var VigieMeteoIono = (function () {
     return [
       { cle: "roti", titre: x.roti, on: !!i.enabled, fige: fige, route: ROUTE, champs: cs,
         corps: function (voulu) { return corps(lg, d, M, { enabled: voulu }); },
+        // Rallumer la mesure rallumerait aussi un indice Kp resté réglé, donc un téléchargement : la page le
+        // dit avant, et laisse choisir. Sans Kp réglé, un clic suffit (rien ne sort du hub).
         confirmer: function (voulu) {
-          return voulu ? null : { titre: x.eteindreQ, texte: x.eteindreX.map(function (p) { return esc(p); }).join("</p><p>"), bouton: x.eteindre };
+          if (!voulu) { return { titre: x.eteindreQ, texte: x.eteindreX.map(function (p) { return esc(p); }).join("</p><p>"), bouton: x.eteindre }; }
+          if (!i.kp_enabled || !String(corps(lg, d, M, {}).kp_url)) { return null; }
+          return { titre: x.allumerQ, texte: x.allumerX.map(function (p) { return esc(p); }).join("</p><p>"), bouton: x.avecKp,
+            autre: { bouton: x.sansKp, corps: corps(lg, d, M, { enabled: true, kp_enabled: false }) } };
         } },
       { cle: "kp", titre: x.kp, on: !!i.enabled && !!i.kp_enabled, fige: fige, route: ROUTE, champs: cs,
         corps: function (voulu) { return corps(lg, d, M, { kp_enabled: voulu }); },

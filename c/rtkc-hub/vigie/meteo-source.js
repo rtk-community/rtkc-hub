@@ -61,7 +61,6 @@ var VigieMeteoSource = (function () {
         erreur: "L’essai n’a pas abouti : erreur du hub.",
         rejet_source: "Open-Meteo refuse la demande : modèle, variable ou position.",
         sansAccord: "Ce lieu est dans la case d’une base sans accord : essai refusé.",
-        refuse: "Essai refusé : la source doit être allumée, avec son adresse.",
         inconnu: "L’essai n’a pas abouti."
       },
       analyse: "Dernière analyse", pression: "pression", temperature: "température", humidite: "humidité", nonFourni: "non fourni par ce modèle",
@@ -132,7 +131,6 @@ var VigieMeteoSource = (function () {
         erreur: "The try did not complete: hub error.",
         rejet_source: "Open-Meteo refuses the request: model, variable or position.",
         sansAccord: "This place is in the cell of a base without consent: try refused.",
-        refuse: "Try refused: the source must be on, with its address.",
         inconnu: "The try did not complete."
       },
       analyse: "Latest analysis", pression: "pressure", temperature: "temperature", humidite: "humidity", nonFourni: "not provided by this model",
@@ -344,7 +342,10 @@ var VigieMeteoSource = (function () {
             essai = { lieu: l[0], rep: rep, code: rep && typeof rep.result === "string" ? rep.result : "inconnu" };
           }, function (e) {
             if (e instanceof Vigie.Muet) { essai = { lieu: l[0], code: "erreur" }; return; }
-            essai = { lieu: l[0], code: e && e.statut === 409 ? (/accord/.test(e.message || "") ? "sansAccord" : "refuse") : "inconnu" };
+            // Le hub refuse (409) dans deux cas : la source n'est plus allumée, ou la case contient une base
+            // sans accord. La page ne lit pas le texte du refus : elle relit l'état du hub. Si la source
+            // n'est plus allumée, le rendu efface ce résultat et montre « coupé » ; sinon c'est l'accord.
+            essai = { lieu: l[0], code: e && e.statut === 409 ? "sansAccord" : "inconnu" };
           }).then(function () { essaiEnCours = false; ctx.relire(); });
         }
       };
