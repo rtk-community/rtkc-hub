@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Essais de mh_ecrire_atomique (src/prive.c) : l'écriture d'un seul coup des fichiers d'état du hub
- * (fichiers du VBS, pairs du tunnel, configuration du caster). Compilé avec AddressSanitizer et
+ * (fichiers du VBS, pairs du tunnel). Compilé avec AddressSanitizer et
  * UndefinedBehaviorSanitizer. Tout se passe dans un dossier temporaire, effacé à la fin.
  */
 #include <dirent.h>

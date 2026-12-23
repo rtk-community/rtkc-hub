@@ -13,7 +13,7 @@
 - Sécurité du hub, compte. Changer l'adresse de courriel de son compte (« Mon compte », « Mes notifications », et les fenêtres de notifications des pages Alertes et Comptes) demande maintenant le mot de passe actuel : c'est à cette adresse qu'arrive le lien de « mot de passe oublié ». Le changement est noté au journal. Un administrateur peut toujours changer l'adresse d'un autre compte.
 - Sécurité du hub, déconnexion. « Se déconnecter » ferme la session et rend aussi inutilisable le jeton reçu à la connexion ; avant, ce jeton restait bon jusqu'à 12 heures. Fermer un appareil depuis « Mon compte » fait de même. Les autres appareils restent connectés.
 - Sécurité du hub, double vérification. Vérifié et verrouillé par un essai : la remplacer demande le mot de passe, la retirer demande le mot de passe et un code. Rien à changer dans le programme.
-- Hub, fichiers d'état. Les fichiers du VBS, des pairs du tunnel WireGuard et de la configuration du caster sont écrits d'un seul coup (fichier temporaire au nom tiré au hasard, puis renommage) : une coupure ou un disque plein ne laisse plus un fichier à moitié écrit.
+- Hub, fichiers d'état. Les fichiers du VBS et des pairs du tunnel WireGuard sont écrits d'un seul coup (fichier temporaire au nom tiré au hasard, puis renommage) : une coupure ou un disque plein ne laisse plus un fichier à moitié écrit. La configuration du caster était déjà écrite ainsi ; elle n'est pas modifiée.
 
 - Hub. Le dernier relevé du serveur se lit par un index : l'accueil, la page Serveur et la page Ressources ne relisent plus tous les relevés gardés à chaque affichage.
 
