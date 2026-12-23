@@ -376,21 +376,27 @@ def sans_taille_gzip(etat):
     return etat
 
 
+# Un compteur d'octets peut avoir exactement la valeur du port de l'API.
+# Dans une chaîne, ne remplacer que l'adresse du banc ou une ligne de réglages.
+_PORT_LOCAL = re.compile(r'(?m)(127\.0\.0\.1:|\[::1\]:|localhost:|^[ \t]*(?:\w+_)?port[ \t]*=[ \t]*)([0-9]+)\b')
+
+
 def roles(v, ports):
-    """Chaque Station a ses ports : remplacés par leur rôle dans ce qui est comparé."""
-    par_port = sorted(ports.items(), key=lambda x: -x[1])
-    if isinstance(v, dict):
-        return {k: roles(x, ports) for k, x in v.items()}
-    if isinstance(v, list):
-        return [roles(x, ports) for x in v]
-    if isinstance(v, int) and not isinstance(v, bool):
-        for role, port in par_port:
-            if v == port:
-                return f'<port {role}>'
-    if isinstance(v, str):
-        for role, port in par_port:
-            v = v.replace(str(port), f'<port {role}>')
-    return v
+    """Identifier les ports locaux sans jamais transformer les mesures de la Station."""
+    noms = {str(port): f'<port {role}>' for role, port in ports.items()}
+
+    def remplacer(x, cle=''):
+        if isinstance(x, dict):
+            return {k: remplacer(y, k) for k, y in x.items()}
+        if isinstance(x, list):
+            return [remplacer(y) for y in x]
+        if (cle == 'port' or cle.endswith('_port')) and type(x) in (str, int):
+            return noms.get(str(x), x)
+        if isinstance(x, str):
+            return _PORT_LOCAL.sub(lambda m: m[1] + noms.get(m[2], m[2]), x)
+        return x
+
+    return remplacer(v)
 
 
 class Station:
@@ -457,6 +463,11 @@ def refus_nmea(binaire, dossier):
     p = subprocess.run([str(binaire), '--check', '--config', str(dossier / 'station.toml')], cwd=dossier, capture_output=True,
                        timeout=60, env={'PATH': '/usr/bin:/bin', 'HOME': str(dossier), 'RUST_LOG': 'warn'})
     return p.returncode, (p.stdout + p.stderr).decode(errors='replace')
+
+
+def echecs_comparaison(bilan):
+    """Une comparaison peut signaler plusieurs champs différents."""
+    return sum(1 for _, cote, _, ok in bilan if cote == 'rust/c' and not ok)
 
 
 def autonome(args):
@@ -627,6 +638,8 @@ def autonome(args):
         print(f'ÉCART {x}')
     (sortie / 'ecarts.txt').write_text('\n'.join(ecarts) + '\n')
     n_ok = sum(1 for b in bilan if b[3])
+    print(f'Échecs : {echecs_comparaison(bilan)} comparaison(s) entre les passages, '
+          f'{len(defauts)} contrôle(s) propre(s) à un passage')
     titre = 'Station autonome, Station C seule' if args.station_c_seule else 'Station autonome'
     print(f'TOTAL ({titre}) : {len(bilan)} contrôles, {n_ok} réussis ; flux de {len(envoye)} octets par variante ; '
           f'{len(ecarts)} écart(s) {"entre les deux passages C" if args.station_c_seule else "Rust / C"}, {len(defauts)} défaut(s)')

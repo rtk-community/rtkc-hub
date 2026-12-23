@@ -428,6 +428,7 @@ def main():
     import verif_integration as vi
     import verif_station as vs
     cadre.entrer_espace(__file__)
+    libelles = json.loads(banc.ECARTS_C.read_text(encoding='utf-8'))['station_chaine']['hub_not_found']
 
     class RecepteurRover(vs.Ecoute):
         """Faux récepteur du rover : une position NMEA (RMC et GGA, solution fixe) par seconde ;
@@ -712,8 +713,12 @@ def main():
             p.personne.bind(('127.0.0.1', 0))
             p.ports['personne'] = p.personne.getsockname()[1]
             r = page(p, '/api/pairing/start', {'url': f'127.0.0.1:{p.ports["personne"]}', 'pipeline': 'base'}, delai=60)
-            verifier(p, r[0] != 200 and 'aucun Hub de RTK Community ne répond' in json.dumps(r[1], ensure_ascii=False),
-                     'adresse où rien n\'écoute : « aucun Hub de RTK Community ne répond »', r)
+            # Écart déclaré de nom du produit. Le relevé conserve le refus intégral.
+            variante = 'c' if args.station_c_seule or (p.cote == 'c' and not args.temoin) else 'rust'
+            attendu = f'aucun {libelles[variante]} ne répond à « 127.0.0.1:{p.ports["personne"]} »'
+            verifier(p, r[0] == 502 and isinstance(r[1], dict) and r[1].get('code') == 'hub_not_found'
+                     and str(r[1].get('error', '')).startswith(attendu),
+                     'adresse sans écoute : erreur explicite du Hub et adresse saisie', r)
             note(p, 'adresse où rien n\'écoute', r)
         vhc.tous(piles, annulation)
 
@@ -924,13 +929,32 @@ def main():
             liaisons = [etat.get('hub')] + list(etat.get('hubs') or [])
             return all(isinstance(h, dict) and 'status' in (h.get('resources') or []) for h in liaisons)
 
+        # Le contrôle qualité publie aussi les éphémérides du simulateur. La
+        # collecte des sessions peut survenir juste avant ou après cette connexion.
+        # Exiger sa présence dans chaque pile avant de comparer la liste complète.
+        def ephemerides_visibles(p):
+            r = p.e.http(p.h, 'GET', '/api/v1/sessions', jeton=p.jwt, relever=False)
+            return r.statut == 200 and isinstance(r.j, list) and any(
+                isinstance(s, dict) and s.get('kind') == 'source' and s.get('mountpoint') == 'EPH'
+                and s.get('ended_at') is None for s in r.j)
+
         it_suite = iter(suite)
         for morceau in flux:
             for p in piles:
                 p.rx.envoyer(morceau)
             time.sleep(1.0)
         attente = 0
-        while not all(analyse_lue(p) for p in piles):
+        dernier = None
+        while True:
+            # Relever les deux piles, même quand la première n’est pas encore prête.
+            etats = [(analyse_lue(p), ephemerides_visibles(p)) for p in piles]
+            if etats != dernier:
+                print(f'Attente avant sessions, morceau {attente} : ' + ', '.join(
+                    f'{p.cote} analyse={int(analyse)} EPH={int(eph)}'
+                    for p, (analyse, eph) in zip(piles, etats)), flush=True)
+                dernier = etats
+            if all(analyse and eph for analyse, eph in etats):
+                break
             morceau = next(it_suite, None)
             if morceau is None:
                 break
@@ -941,6 +965,7 @@ def main():
         for p in piles:
             verifier(p, analyse_lue(p), 'la Station a lu la première analyse du contrôle qualité du hub avant le relevé '
                      '« flux en cours »', f'après {attente} morceaux de la suite')
+            verifier(p, ephemerides_visibles(p), 'la source EPH du simulateur figure dans les sessions actives')
             p.e.note('morceaux de la suite poussés en attendant la première analyse du contrôle qualité', attente > 0)
         morceau = next(it_suite, None)
         if morceau is not None:
@@ -1050,6 +1075,20 @@ def main():
         #    de la Station lui-même (sans ses symboles, pour tenir sous la taille permise), annoncé
         #    sous un numéro plus grand : ce qui est vérifié est le chemin complet, du dépôt sur le hub
         #    à la confirmation par la Station relancée.
+        # Partir des versions en service. Les deux piles doivent recevoir la même
+        # offre, strictement plus récente, même après un changement de distribution.
+        versions = []
+        for p in piles:
+            code, etat = vs.http(p.ports['api'], 'GET', '/api/status')
+            version = etat.get('version') if isinstance(etat, dict) else None
+            m = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:[-+].+)?', str(version))
+            if code != 200 or not m:
+                raise RuntimeError(f'numéro de version de la Station illisible ({code}, {version!r})')
+            p.version_initiale = version
+            versions.append(tuple(map(int, m.groups())))
+        majeur, mineur, correctif = max(versions)
+        version_proposee = f'{majeur}.{mineur}.{correctif + 1}'
+
         def publier(p):
             e, h, d = p.e, p.h, p.station.d
             (d / 'installe').mkdir()
@@ -1061,7 +1100,7 @@ def main():
                        masques=('created_at', 'updated_at', 'last_qc', 'last_seen_at', 'last_qc_at', 'clients_now'))
             verifier(p, r.statut == 200, 'la base est mise en service par l\'opérateur', (r.statut, r.j))
             r = e.http(h, 'POST', '/api/v1/updates/releases/upload', jeton=p.jwt, corps=binaire, delai=180,
-                       entetes={'X-Version': '0.1.1', 'X-Edition': 'station', 'X-Arch': 'x86_64-gnu', 'X-Notes': 'essai de la chaine'},
+                       entetes={'X-Version': version_proposee, 'X-Edition': 'station', 'X-Arch': 'x86_64-gnu', 'X-Notes': 'essai de la chaine'},
                        masques=('size', 'sha256', 'signature', 'signing_key', 'published_at_utc', 'hub_instance_id'))
             p.version = r.g('id')
             toml = (d / 'station.toml').read_text()
@@ -1084,15 +1123,53 @@ def main():
             verifier(p, attendre_http(p.ports['api']), 'la Station lancée par son lanceur répond', p.station.texte()[-400:])
         vhc.tous(piles, publier)
 
+        def accord_station(p):
+            # La Station C attend par défaut le bouton « Installer ». Exercer la
+            # page locale sans modifier la politique des mises à jour suivantes.
+            chemin = '/api/vigie/maj'
+            offre = None
+            limite = time.monotonic() + 60
+            while time.monotonic() < limite:
+                code, vue = vs.http(p.ports['api'], 'GET', chemin, auth=True)
+                offre = vue.get('offer') if code == 200 and isinstance(vue, dict) else None
+                if offre is not None:
+                    break
+                time.sleep(0.5)
+            ident = offre.get('update_id') if isinstance(offre, dict) else None
+            if type(ident) is not int or ident <= 0 or offre.get('version') != version_proposee:
+                verifier(p, False, 'la Station présente la version proposée par le hub', offre)
+                return
+            # Ici le lanceur vient de démarrer sur le binaire installé. L’offre
+            # seule ne doit ni arrêter ce processus ni faire basculer le disque.
+            code, etat = vs.http(p.ports['api'], 'GET', '/api/status')
+            version = etat.get('version') if isinstance(etat, dict) else None
+            b = p.station.d / 'bin'
+            presents = [nom for nom in ('current', 'pending.json', version_proposee)
+                        if os.path.lexists(b / nom)]
+            fin = p.station.proc.poll()
+            avant = code == 200 and version == p.version_initiale and fin is None and not presents
+            verifier(p, avant, 'avant « Installer », la Station tourne encore sans version installée par le hub',
+                     (code, version, fin, presents))
+            if not avant:
+                return
+            code, vue = page(p, chemin, {'action': 'installer', 'update_id': ident})
+            prefs = vue.get('prefs') if isinstance(vue, dict) else None
+            accord = prefs.get('maj_accord') if isinstance(prefs, dict) else None
+            verifier(p, code == 200 and accord == {'update_id': ident, 'version': version_proposee, 'creneau': None},
+                     'accord immédiat de la Station pour cette offre', (code, accord))
+
         def bascule(p):
             d = p.station.d
-            fin = p.station.attendre_fin(240)
+            limite = time.monotonic() + 240
+            if args.station_c_seule or (p.cote == 'c' and not args.temoin):
+                accord_station(p)
+            fin = p.station.attendre_fin(max(0, limite - time.monotonic()))
             verifier(p, fin == 75, 'la Station télécharge, installe et sort avec le code 75 (relance après mise à jour)',
                      (fin, p.station.texte()[-500:]))
             b = d / 'bin'
             lien = lambda x: os.readlink(b / x) if (b / x).is_symlink() else None
-            nouveau = b / '0.1.1' / 'rtkc-station'
-            verifier(p, lien('current') == '0.1.1' and nouveau.is_file()
+            nouveau = b / version_proposee / 'rtkc-station'
+            verifier(p, lien('current') == version_proposee and nouveau.is_file()
                      and hashlib.sha256(nouveau.read_bytes()).hexdigest() == p.sha and os.access(nouveau, os.X_OK),
                      'nouvelle version installée (empreinte de la version publiée) et désignée comme version courante',
                      (lien('current'), sorted(x.name for x in b.iterdir()) if b.is_dir() else None))
@@ -1100,7 +1177,7 @@ def main():
                 attente = json.loads((b / 'pending.json').read_text())
             except (OSError, ValueError) as x:
                 attente = str(x)
-            verifier(p, isinstance(attente, dict) and attente.get('version') == '0.1.1' and attente.get('sha256') == p.sha,
+            verifier(p, isinstance(attente, dict) and attente.get('version') == version_proposee and attente.get('sha256') == p.sha,
                      'marqueur de mise à jour à confirmer écrit pour le lanceur', attente)
             p.e.note('mise à jour : dossier des versions après la bascule',
                      {'current': lien('current'), 'previous': re.sub(r'system-.*', 'system-<identifiant>', lien('previous') or ''),

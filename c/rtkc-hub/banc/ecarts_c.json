@@ -779,6 +779,14 @@
    "commit": "b3f4e88"
   }
  ],
+ "station_chaine": {
+  "hub_not_found": {
+   "rust": "Hub de RTK Community",
+   "c": "RTKC Hub",
+   "raison": "Le refus de POST /api/pairing/start est produit par la Station. Seul le nom du produit change. verif_station_chaine.py vérifie le libellé propre à chaque Station, le code 502, le motif et l’adresse, puis compare les réponses complètes sans masquer cet écart.",
+   "commit": "677ab28"
+  }
+ },
  "lignes_rust": [
   {
    "table": "gga_points",
