@@ -226,6 +226,18 @@ api-gzip-valgrind: $(B)/test-api-gzip-vg
 	$(VG) $(B)/test-api-gzip-vg
 check: api-gzip-check
 valgrind: api-gzip-valgrind
+
+.PHONY: essai-vbs-supervision
+check: essai-vbs-supervision
+essai-vbs-supervision: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/purge.sh ../../deploy/vbsd/supervision.sh ../../deploy/vbsd/essai-supervision.sh
+	sh ../../deploy/vbsd/essai-supervision.sh
+
+# Lanceur du conteneur vbsd (deploy/vbsd/entrypoint.sh) avec un faux moteur : ni Docker ni réseau.
+.PHONY: essai-vbs-lanceur
+check: essai-vbs-lanceur
+essai-vbs-lanceur: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/supervision.sh ../../deploy/vbsd/entrypoint.sh ../../deploy/vbsd/essai-lanceur.sh
+	sh ../../deploy/vbsd/essai-lanceur.sh
+
 # Durée du journal de vbsd (propre au hub C ; journal.conf lu par le conteneur de vbsd). Bloc à
 # part, pour ne pas toucher aux listes communes ; le reste est en fin de fichier.
 VBSJ_SRC = src/vbs_journal.c
@@ -311,6 +323,11 @@ HUB_SRC += src/vbs_zones.c src/routes_vbs_zones.c
 include bases_vigie.mk
 # Interface Vigie (propre au hub C) : fichiers intégrés au programme, GET /vigie/{*name}.
 include vigie.mk
+
+.PHONY: essai-inspection-rtcm
+check: essai-inspection-rtcm
+essai-inspection-rtcm: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_inspection_rtcm.py --c $(B)/mh-backoffice-san
 
 .PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet verif-station-autonome verif-station-chaine verif-chaine-corrections oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-traces-rovers essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
 
@@ -1202,6 +1219,19 @@ oracle-gnss:
 
 compare-gnss: $(B)/mh-gnss
 	$(PYTHON) -I tools/compare_gnss.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss
+.PHONY: essai-qualite-gnss
+check: essai-qualite-gnss
+essai-qualite-gnss:
+	cd tools/qualite_gnss && $(PYTHON) -B test_analyse_gnss.py
+
+# Témoin de transport RTCM (../../scripts/temoin_rtcm) : comparaison de deux captures, sans
+# réseau ni caster. reception.py, decoupage.py et ../../scripts/essai-transport-local.py
+# demandent un caster construit et se lancent à la main (README du dossier).
+.PHONY: essai-temoin-rtcm
+check: essai-temoin-rtcm
+essai-temoin-rtcm:
+	cd ../../scripts/temoin_rtcm && $(PYTHON) -B test_temoin.py
+
 # Oracle GNSS figé pour compare-gnss (même mécanisme que compare-transform-fige) : RINEX, gzip,
 # Hatanaka, GGA, PPK, moteur, fichiers produits ; ce que l'oracle écrit dans le dossier de sortie est
 # enregistré avec sa réponse et réécrit au rejeu, puis comparé au C par compare_gnss.py.
@@ -1388,7 +1418,11 @@ essai-rovers-mouvement: $(B)/mh-backoffice-san
 # purge au plafond de conservation.
 # Blocages d'adresses quand le caster ne répond pas (routes_rovers.c) : action enregistrée toujours
 # journalisée, réponse « caster_pending » ; sous assainisseurs, puis le hub sous valgrind.
-.PHONY: essai-moderation-caster essai-moderation-caster-vg
+.PHONY: essai-moderation-caster essai-moderation-caster-vg essai-publication-caster
+check: essai-publication-caster
+essai-publication-caster: $(B)/mh-backoffice-san $(B)/faux-caster
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_publication_caster.py --c $(B)/mh-backoffice-san
+
 essai-moderation-caster: $(B)/mh-backoffice-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_moderation_caster.py --c $(B)/mh-backoffice-san
 valgrind: essai-moderation-caster-vg
@@ -1715,6 +1749,53 @@ ALL_C += src/routes_vigie.c tests/test_vigie_fichiers.c ../../c_port/vigie/embar
 ALL_C += tools/rovers_carte_gen.c tests/test_rovers_carte.c
 # Cache et compression des fichiers Vigie (vigie_entetes.c), pays et régions en mémoire (bases_lieux.c).
 ALL_C += src/vigie_entetes.c tests/test_vigie_entetes.c fuzz/fuzz_vigie_entetes.c
+# Aperçu de catalogues fournis localement. Seules les fonctions pures sont liées à cet outil.
+ALL_C += tools/mh_amonts.c tools/mh_amonts_table.c tools/mh_amonts_collecte.c
+AMONTS_TABLE_SRC = tools/mh_amonts_table.c src/sourcetable.c src/text.c src/castercfg.c src/http.c
+AMONTS_SRC = tools/mh_amonts.c $(AMONTS_TABLE_SRC)
+AMONTS_HDR = tools/mh_amonts_table.h $(HUB_HDR)
+AMONTS_COLLECTE_SRC = tools/mh_amonts_collecte.c $(AMONTS_TABLE_SRC) src/meteo_http.c src/buf.c
+AMONTS_LIBS = -levent_openssl -levent -lssl -lcrypto
+AMONTS_FLAGS = -ffunction-sections -fdata-sections -Wl,--gc-sections
+$(B)/mh-amonts: $(AMONTS_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $(AMONTS_FLAGS) $(AMONTS_SRC) -lcrypto $(LDHARDEN) -o $@
+$(B)/mh-amonts-san: $(AMONTS_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(AMONTS_FLAGS) $(AMONTS_SRC) -lcrypto -o $@
+$(B)/mh-amonts-collecte: $(AMONTS_COLLECTE_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $(AMONTS_FLAGS) $(AMONTS_COLLECTE_SRC) $(AMONTS_LIBS) $(LDHARDEN) -o $@
+$(B)/mh-amonts-collecte-san: $(AMONTS_COLLECTE_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(AMONTS_FLAGS) $(AMONTS_COLLECTE_SRC) $(AMONTS_LIBS) -o $@
+.PHONY: essai-amonts essai-amonts-collecte
+check: essai-amonts essai-amonts-collecte
+essai-amonts-collecte: $(B)/mh-amonts-collecte-san $(B)/mh-amonts-san
+	$(PYTHON) -I tests/essai_amonts_collecte.py $(B)/mh-amonts-collecte-san $(B)/mh-amonts-san
+essai-amonts: $(B)/mh-amonts-san
+	$(PYTHON) -I tests/essai_amonts.py $(B)/mh-amonts-san
+
+# Relais de point fixe, sur demande uniquement.
+ALL_C += tools/mh_relais.c
+RELAIS_SRC = tools/mh_relais.c src/ntrip.c src/buf.c src/http.c src/text.c src/b64.c src/castercfg.c
+$(B)/mh-relais: $(RELAIS_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $(AMONTS_FLAGS) $(RELAIS_SRC) $(AMONTS_LIBS) $(LDHARDEN) -o $@
+$(B)/mh-relais-san: $(RELAIS_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(AMONTS_FLAGS) $(RELAIS_SRC) $(AMONTS_LIBS) -o $@
+.PHONY: essai-relais
+check: essai-relais
+essai-relais: $(B)/mh-relais-san
+	$(PYTHON) -I tests/essai_relais.py $(B)/mh-relais-san
+
+# Réplication locale des catalogues.
+ALL_C += tools/mh_sites.c
+SITES_SRC = tools/mh_sites.c $(AMONTS_TABLE_SRC)
+$(B)/mh-sites: $(SITES_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $(AMONTS_FLAGS) $(SITES_SRC) -ljansson -lcrypto $(LDHARDEN) -o $@
+$(B)/mh-sites-san: $(SITES_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(AMONTS_FLAGS) $(SITES_SRC) -ljansson -lcrypto -o $@
+.PHONY: essai-sites
+check: essai-sites
+essai-sites: $(B)/mh-sites-san
+	$(PYTHON) -I tests/essai_sites.py $(B)/mh-sites-san
+
 # Contrôle de la diffusion des adoptions (mh-poller seulement) et son essai.
 ALL_C += src/adoption_diffusion.c src/adoption_pur.c tests/test_adoption.c
 NORMES_CC ?= gcc-14 clang-18
@@ -1732,16 +1813,27 @@ normes: $(B)/gen/rovers_stats_carte.h
 	  done; \
 	  echo "normes : $$cc -std=$(STD) : $(words $(GNSS_SRC)) fichiers de c_port (options de c_port), 0 avertissement"; \
 	done
+# Adaptateur facultatif d'export local, hors de la diffusion des corrections.
+ALL_C += tools/mh_export_journal.c
+$(B)/mh-export-journal: tools/mh_export_journal.c | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $< $(LDHARDEN) -levent -ljansson -o $@
+$(B)/mh-export-journal-san: tools/mh_export_journal.c | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< -levent -ljansson -o $@
+.PHONY: essai-export-journal
+check: essai-export-journal
+essai-export-journal: $(B)/mh-export-journal-san
+	$(PYTHON) -I tests/essai_export_journal.py --c $(B)/mh-export-journal-san
+
 
 clean:
 	rm -rf $(B)
 
 # Durée du journal de vbsd (propre au hub C) : essais unitaires (réglage, journal.conf lu comme
 # deploy/vbsd/journal.sh, écriture atomique, noms et dates des fichiers), sous assainisseurs et
-# sous valgrind ; essai du conteneur (journal.sh et entrypoint.sh avec un faux vbsd) ; de bout en
+# sous valgrind ; lecture et purge du journal sans lancer le moteur externe ; de bout en
 # bout : le hub écrit journal.conf, la purge du conteneur le lit et efface ce qui dépasse.
 .PHONY: vbs-journal-unitaire vbs-journal-valgrind essai-vbs-journal essai-journal-conteneur
-check: vbs-journal-unitaire
+check: vbs-journal-unitaire essai-journal-conteneur essai-vbs-journal
 valgrind: vbs-journal-valgrind
 FUZZ_TARGETS += fuzz_vbs_journal
 fuzz: $(B)/fuzz_vbs_journal
@@ -1756,9 +1848,10 @@ vbs-journal-unitaire: $(B)/test-vbs-journal-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-vbs-journal-san
 vbs-journal-valgrind: $(B)/test-vbs-journal-vg
 	$(VG) $(B)/test-vbs-journal-vg
-essai-journal-conteneur:
+essai-journal-conteneur: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/essai-journal.sh
+	sh ../../deploy/vbsd/essai-journal.sh
 	node ../../scripts/test-hub-vbs-journal-ui.cjs
-essai-vbs-journal: $(B)/mh-backoffice-san
+essai-vbs-journal: $(B)/mh-backoffice-san ../../deploy/vbsd/journal.sh
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_journal.py --c $(B)/mh-backoffice-san
 ALL_C += tests/test_vbs_journal.c
 
@@ -1872,8 +1965,10 @@ endif
 # essai du conteneur (entrypoint.sh avec un faux vbsd : éteint, allumé, éteint à nouveau, sans
 # marqueur, vbsd qui s'arrête seul) ; de bout en bout : réglage, journal, sourcetable, marqueur
 # actif.conf, cache relu en 10 s au plus, compatibilité VBS_ENABLE=1.
-.PHONY: essai-vbs-actif
-check: essai-vbs-actif
+.PHONY: essai-vbs-actif essai-vbs-administration
+check: essai-vbs-actif essai-vbs-administration
+essai-vbs-administration: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_administration.py --c $(B)/mh-backoffice-san
 essai-vbs-actif: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_actif.py --c $(B)/mh-backoffice-san
 # Bloc « vbs: » du caster suivi par l'interrupteur (propre au hub C) : vrai caster C23 (CASTER, comme

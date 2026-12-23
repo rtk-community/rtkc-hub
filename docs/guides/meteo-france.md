@@ -52,7 +52,9 @@ au plus par défaut). Ces seuils sont des **valeurs de départ non mesurées** :
 2. Écrire la clé **seule sur une ligne** dans un fichier **hors du dépôt**, lisible par le seul compte
    du hub (par exemple `/etc/rtkc/secrets/meteofrance.cle`, droits 600). Le hub n'écrit jamais la
    clé ailleurs, ni dans le journal, ni dans la base : seul le **chemin** du fichier est gardé.
-3. Dans **Système › Serveur › Sources météo**, module **Météo-France** : mode de clé **en-tête**,
+3. Dans les réglages des sources météo (par l'API du hub, comme dans
+   [Installer Open-Meteo](installer-open-meteo.md) : Vigie n'a pas encore de carte pour ce réglage),
+   module **Météo-France** : mode de clé **en-tête**,
    champ **`apikey`**, sans préfixe, et le chemin du fichier.
 4. Adresse (non vérifiée à l'usage réel, à confirmer au premier appel) :
    `https://public-api.meteofrance.fr/public/DPPaquetObs/v2/paquet/stations/infrahoraire-6m?date={date6}&format=json`

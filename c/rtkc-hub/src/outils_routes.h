@@ -8,6 +8,9 @@
 #include "comptes.h"
 #include "text.h"
 
+/* Précondition des commandes VBS depuis Vigie (routes_demo.c). */
+NODISCARD bool mh_vbs_exploitation(mh_ctx *c, mh_db *db, const mh_user *u);
+
 /* OID des types que sqlx annonce pour ses paramètres (bool, i64, i32, &str, f64, Value). */
 #define MH_OID_BOOL 16u
 #define MH_OID_INT8 20u

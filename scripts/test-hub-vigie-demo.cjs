@@ -205,6 +205,8 @@ function decroissant(l) {
     await fo.locator('input[name="lat"]').fill('0');
     await fo.locator('input[name="lon"]').fill('0');
     await fo.locator('button[type="submit"]').click();
+    // La réponse précédente disparaît dès l’envoi. Attendre la nouvelle avant de lire son texte.
+    await main(p).locator('[data-vbs="reponse"]').filter({ hasText: 'Aucune base candidate' }).waitFor();
     await p.waitForFunction(() => /Aucune base candidate/.test(document.querySelector('[data-lang]:not([hidden]) main [data-vbs="reponse"]').textContent));
     ok(/refusée/.test(await main(p).locator('[data-vbs="reponse"]').innerText()), 'VBS : décision fictive hors couverture');
     // Aucune vraie route du VBS demandée par la page (vbsd, recalcul, interrupteur).
@@ -508,6 +510,24 @@ function decroissant(l) {
 
   // ---- Réseau › VBS : VBS fictif.
   await vbsFictif();
+
+  // Une page d’exploitation restée ouverte ne doit plus enregistrer en démonstration.
+  for (const [methode, chemin, data] of [
+    ['PUT', 'settings', { enabled: true }],
+    ['PUT', 'zones/settings', { enabled: false, zones: [] }],
+    ['POST', 'probes', { name: 'temoin', lat: 45, lon: 2 }],
+    ['PATCH', 'probes/1', { enabled: false }],
+    ['DELETE', 'probes/1'],
+    ['PUT', 'coordinates', { sources: {} }],
+    ['DELETE', 'coordinates/ESSAI'],
+    ['POST', 'reload'],
+    ['POST', 'coverage/refresh']
+  ]) {
+    const rep = await ctx.request.fetch(HUB + '/api/v1/vbs/' + chemin, {
+      method: methode, data, headers: { 'X-Vigie-VBS': 'exploitation' }
+    });
+    ok(rep.status() === 409, 'démonstration, écriture Vigie refusée pour ' + methode + ' ' + chemin, rep.status());
+  }
   // ---- Réseau › Calculs GNSS : SSR, Ginan et PPP fictifs.
   await calculsFictifs();
 

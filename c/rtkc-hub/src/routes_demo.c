@@ -331,6 +331,9 @@ static json_t *ajouter(mh_ctx *c, mh_demo_route k, const char *corps, size_t n, 
 	size_t nq = 0;
 	switch (k) {
 	case R_BASES: {
+		/* Les droits ne portent que sur les bases réelles. */
+		if (json_object_get(doc, "rights"))
+			break;
 		q[0] = (mh_qfield){.name = "origin", .type = MH_Q_STR};
 		q[1] = (mh_qfield){.name = "state", .type = MH_Q_STR};
 		q[2] = (mh_qfield){.name = "q", .type = MH_Q_STR};
@@ -563,4 +566,22 @@ int mh_demo_montre(mh_db *db, const mh_user *u)
 	if (situation(db, &s) != 0)
 		return -2;
 	return raison(&s, u->role) == nullptr ? 1 : 0;
+}
+
+/* Vigie précise qu’une action a été demandée depuis la vue d’exploitation. Le mode
+ * peut changer entre le rendu et le clic (autre onglet, autre administrateur).
+ * La condition est supplémentaire aux contrôles de droits usuels. Les outils qui
+ * administrent explicitement le VBS hors de Vigie gardent le contrat de l’API. */
+bool mh_vbs_exploitation(mh_ctx *c, mh_db *db, const mh_user *u)
+{
+	if (!mh_header_str(c, "x-vigie-vbs"))
+		return true;
+	int m = mh_demo_montre(db, u);
+	if (m == 0)
+		return true;
+	if (m < 0)
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+	else
+		mh_api_error(c, MH_E_CONFLICT, nullptr, "Démonstration active. Actualisez la page VBS.", 0);
+	return false;
 }

@@ -114,7 +114,12 @@ var Vigie = (function () {
     if (o.corps !== undefined) { init.headers["content-type"] = "application/json"; init.body = JSON.stringify(o.corps); }
     // En-têtes en plus (ex. Idempotency-Key de l'adoption PPP) ; jamais un identifiant.
     Object.keys(o.entetes || {}).forEach(function (k) { init.headers[k] = String(o.entetes[k]); });
-    if (!o.lecture && init.method !== "GET" && init.method !== "HEAD") { return ecriture(function () { return appeler(chemin, init); }); }
+    if (!o.lecture && init.method !== "GET" && init.method !== "HEAD") {
+      if (etat.def && etat.def.sous === "vbs.html" && chemin.indexOf("/api/v1/vbs/") === 0) {
+        init.headers["X-Vigie-VBS"] = "exploitation";
+      }
+      return ecriture(function () { return appeler(chemin, init); });
+    }
     return appeler(chemin, init);
   }
   function appeler(chemin, init) {
@@ -245,6 +250,19 @@ var Vigie = (function () {
       }
     });
     dlg.addEventListener("close", function () { dlg.remove(); });
+    // Le réglage est vérifié à l’ouverture du menu uniquement, sans ralentir la page.
+    if (permise("caster.html") && (equipe || role === "viewer") && etat.demo && etat.demo.active === false) {
+      lire("/api/v1/vbs/settings").then(function (r) {
+        if (!dlg.open || !r || r.administration !== true || !etat.demo || etat.demo.active !== false) { return; }
+        groupes.insertAdjacentHTML("beforeend", section(fr ? "Administration VBS" : "VBS administration", [
+          ["vbs.html#vbs-bases", fr ? "Bases retenues et écartées du VBS" : "Included and excluded VBS bases"],
+          ["vbs.html#vbs-coordinates", fr ? "Références et coordonnées VBS" : "VBS references and coordinates"],
+          ["vbs.html#vbs-probes", fr ? "Sondes VBS" : "VBS probes"],
+          ["vbs.html#vbs-rovers", fr ? "Rovers VBS" : "VBS rovers"]
+        ]));
+        if (champ.value) { champ.dispatchEvent(new Event("input")); }
+      }).catch(function () { /* la navigation existante reste disponible */ });
+    }
     bouton.closest(".app").appendChild(dlg);
     dlg.showModal();
   }

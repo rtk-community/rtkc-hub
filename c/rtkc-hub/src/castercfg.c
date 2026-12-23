@@ -2,7 +2,8 @@
  * Fichiers du caster (crates/hub/src/castercfg.rs) : sourcetable.dat, source.auth et blocklist,
  * (et rover.auth, comptes des rovers propres au hub C : rovers_comptes_db.h)
  * produits depuis la base OCTET POUR OCTET comme le Rust, réécrits seulement s'ils changent
- * (droits 0640 dès la création, renommage atomique), puis rechargement du caster par son API
+ * (droits 0640 dès la création, préparation des quatre avant tout remplacement, retour arrière
+ * en cas d'erreur de renommage, restes d'un arrêt brutal retirés), puis rechargement du caster par son API
  * d'administration. Une seule génération à la fois (verrou), rechargement dû gardé d'un appel à
  * l'autre (vrai au démarrage).
  *
@@ -16,6 +17,7 @@
  * rechargé.
  */
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <openssl/evp.h>
@@ -759,27 +761,6 @@ int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, cha
 	return 0;
 }
 
-/* write_if_changed : 1 si écrit, 0 si identique, -1 si erreur. */
-static int write_if_changed(const char *dir, const char *name, const mh_buf *content, char *err, size_t el)
-{
-	char path[4096];
-	snprintf(path, sizeof path, "%s/%s", dir, name);
-	size_t ol = 0;
-	char *old = read_text(path, &ol);
-	if (old && ol == content->len && !memcmp(old, content->data, ol)) {
-		free(old);
-		return 0;
-	}
-	free(old);
-	/* D'un seul coup : fichier temporaire au nom tiré au hasard, créé sans suivre de lien, fsync,
-	 * renommage (prive.h). */
-	if (mh_ecrire_atomique(path, content->data ? content->data : "", content->len, 0640) != 0) {
-		snprintf(err, el, "%s : %s", name, strerror(errno));
-		return -1;
-	}
-	return 1;
-}
-
 static int mkdir_p(const char *d)
 {
 	char p[4096];
@@ -812,17 +793,42 @@ static bool pending(const mh_config *cfg)
 	return mh_prive_chemin(cfg, "reload-pending", p, sizeof p) == 0 && mh_prive_present(p);
 }
 
-static int set_pending(const mh_config *cfg, bool on)
+static int set_marker(const mh_config *cfg, const char *name, bool on)
 {
 	char p[4200];
-	if (mh_prive_chemin(cfg, "reload-pending", p, sizeof p) != 0)
+	if (mh_prive_chemin(cfg, name, p, sizeof p) != 0)
 		return -1;
 	if (!on)
 		return unlink(p) == 0 || errno == ENOENT ? 0 : -1;
-	int fd = open(p, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+	int fd = open(p, O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
 	if (fd < 0)
 		return -1;
+	struct stat st;
+	if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
+		close(fd);
+		errno = EINVAL;
+		return -1;
+	}
 	return close(fd);
+}
+
+static int set_pending(const mh_config *cfg, bool on)
+{
+	return set_marker(cfg, "reload-pending", on);
+}
+
+/* Une interruption entre deux renommages est distincte d'un simple refus du caster.
+ * Un marqueur illisible ou anormal interdit aussi tout rechargement direct. */
+#define INCOMPLETE "publication-incomplete"
+NODISCARD static int incomplete(const mh_config *cfg)
+{
+	char p[4200];
+	struct stat st;
+	if (mh_prive_chemin(cfg, INCOMPLETE, p, sizeof p) != 0)
+		return -1;
+	if (lstat(p, &st) != 0)
+		return errno == ENOENT ? 0 : -1;
+	return S_ISREG(st.st_mode) && st.st_uid == geteuid() ? 1 : -1;
 }
 
 int mh_caster_mark_pending(const mh_config *cfg)
@@ -832,9 +838,271 @@ int mh_caster_mark_pending(const mh_config *cfg)
 	return set_pending(cfg, true);
 }
 
-/* Verrou fcntl (POSIX) sur sync.lock du dossier privé, attendu 10 s au plus (une
- * synchronisation dure moins ; le Rust n'a qu'un verrou en mémoire) : -1 si impossible ou trop
- * long, et l'on continue sous le seul verrou de fil, comme avant (écritures par renommage). */
+/* Tous les noms sont fixes et relatifs au dossier partagé. Le lien de secours conserve
+ * l'ancien fichier et ses droits sans recopier son contenu ni retirer son nom en service. */
+typedef struct {
+	const char *name;
+	const mh_buf *content;
+	char tmp[80], backup[80];
+	bool staged, saved, published;
+} caster_file;
+
+#define RESTE_TMP ".tmp-"
+#define RESTE_SECOURS ".avant-"
+#define NOMS_ESSAIS 1000
+
+/* Compare par morceaux, sans garder une autre copie de tous les comptes en mémoire. */
+NODISCARD static int same_content(int dir, const caster_file *f)
+{
+	int fd = openat(dir, f->name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+	if (fd < 0)
+		return -1;
+	char buf[8192];
+	size_t off = 0;
+	int rc = 0;
+	for (;;) {
+		ssize_t n = read(fd, buf, sizeof buf);
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0) {
+			rc = n < 0 ? -1 : (off == f->content->len);
+			break;
+		}
+		if ((size_t)n > f->content->len - off || memcmp(buf, f->content->data + off, (size_t)n))
+			break;
+		off += (size_t)n;
+	}
+	close(fd);
+	mh_wipe(buf, sizeof buf);
+	return rc;
+}
+
+/* 1 si prêt à publier, 0 si identique, -1 si erreur. Le nettoyage est commun à tout le lot. */
+NODISCARD static int stage_file(int dir, caster_file *f)
+{
+	struct stat st;
+	bool exists = fstatat(dir, f->name, &st, AT_SYMLINK_NOFOLLOW) == 0;
+	if (!exists && errno != ENOENT)
+		return -1;
+	if (exists) {
+		if (!S_ISREG(st.st_mode)) {
+			errno = EINVAL;
+			return -1;
+		}
+		int same = same_content(dir, f);
+		if (same != 0)
+			return same < 0 ? -1 : 0;
+	}
+	/* Un nom déjà pris (secours conservé d'un passage précédent) n'arrête pas le lot :
+	 * le numéro suivant est essayé, sans jamais ouvrir ni remplacer l'entrée existante. */
+	static atomic_ulong seq;
+	int fd = -1;
+	for (int essais = 0; fd < 0; essais++) {
+		snprintf(f->tmp, sizeof f->tmp, RESTE_TMP "%ld-%lu", (long)getpid(), atomic_fetch_add(&seq, 1));
+		fd = openat(dir, f->tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0640);
+		if (fd < 0 && (errno != EEXIST || essais >= NOMS_ESSAIS))
+			return -1;
+	}
+	f->staged = true;
+	size_t off = 0;
+	while (off < f->content->len) {
+		ssize_t w = write(fd, f->content->data + off, f->content->len - off);
+		if (w < 0 && errno == EINTR)
+			continue;
+		if (w <= 0) {
+			int e = w == 0 ? EIO : errno;
+			close(fd);
+			errno = e;
+			return -1;
+		}
+		off += (size_t)w;
+	}
+	int synced = fsync(fd);
+	if (close(fd) != 0 || synced != 0)
+		return -1;
+	if (exists) {
+		for (int essais = 0;; essais++) {
+			snprintf(f->backup, sizeof f->backup, RESTE_SECOURS "%ld-%lu", (long)getpid(),
+				 atomic_fetch_add(&seq, 1));
+			if (linkat(dir, f->name, dir, f->backup, 0) == 0)
+				break;
+			if (errno != EEXIST || essais >= NOMS_ESSAIS)
+				return -1;
+		}
+		f->saved = true;
+	}
+	return 1;
+}
+
+/* Vrai seulement pour « <préfixe><chiffres>-<chiffres> », sans rien avant ni après. */
+static bool nom_de_reste(const char *nom, const char *prefixe)
+{
+	size_t n = strlen(prefixe);
+	if (strncmp(nom, prefixe, n) != 0)
+		return false;
+	const char *p = nom + n;
+	for (int partie = 0; partie < 2; partie++) {
+		if (*p < '0' || *p > '9')
+			return false;
+		while (*p >= '0' && *p <= '9')
+			p++;
+		if (partie == 0 && *p++ != '-')
+			return false;
+	}
+	return *p == 0;
+}
+
+/* Un ancien caster.yaml porte la balise du bloc VBS : le Hub ne le réécrit qu'avec elle.
+ * Illisible ou trop gros : compté comme tel, pour ne jamais retirer à tort. */
+static bool reste_de_caster_yaml(int dir, const char *nom)
+{
+	enum { MAXI = 1 << 20 };
+	bool oui = true;
+	char *t = malloc(MAXI);
+	int fd = openat(dir, nom, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+	size_t n = 0;
+	while (t && fd >= 0) {
+		ssize_t r = read(fd, t + n, MAXI - n);
+		if (r < 0 && errno == EINTR)
+			continue;
+		if (r < 0 || (r > 0 && n + (size_t)r == MAXI))
+			break;
+		if (r == 0) {
+			static const char balise[] = MH_VBS_BLOC_DEBUT;
+			oui = false;
+			for (size_t i = 0; !oui && i < n;) {
+				const char *nl = memchr(t + i, '\n', n - i);
+				size_t fin = nl ? (size_t)(nl - t) : n;
+				oui = fin - i == sizeof balise - 1 && memcmp(t + i, balise, fin - i) == 0;
+				i = nl ? fin + 1 : n;
+			}
+			break;
+		}
+		n += (size_t)r;
+	}
+	if (fd >= 0)
+		close(fd);
+	if (t)
+		mh_wipe(t, MAXI);
+	free(t);
+	return oui;
+}
+
+/* Restes d'un arrêt brutal, retirés sous les deux verrous (aucun autre publieur n'est alors
+ * dans le dossier). Seuls des fichiers ordinaires au nom exact « .tmp-<n>-<n> » ou
+ * « .avant-<n>-<n> » sont touchés. Un temporaire n'a jamais été en service. Un secours peut
+ * être la génération précédente : il n'est retiré (secours = true) qu'après une publication
+ * complète réussie, quand les quatre fichiers sont vérifiés. Si caster.yaml manque, un secours
+ * qui en porte la balise en est peut-être le seul exemplaire : il reste, et le journal le dit.
+ * Un reste non retiré n'arrête rien : stage_file prend un autre numéro. */
+static void retirer_restes(int dir, bool secours)
+{
+	int fd = openat(dir, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	DIR *d = fd >= 0 ? fdopendir(fd) : nullptr;
+	if (!d) {
+		mh_warn("restes de publication du caster non examinés : %s", strerror(errno));
+		if (fd >= 0)
+			close(fd);
+		return;
+	}
+	struct stat st;
+	bool yaml = fstatat(dir, "caster.yaml", &st, AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT;
+	for (struct dirent *e; (e = readdir(d));) {
+		if (!nom_de_reste(e->d_name, secours ? RESTE_SECOURS : RESTE_TMP))
+			continue;
+		if (fstatat(dir, e->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(st.st_mode))
+			continue;
+		if (secours && !yaml && reste_de_caster_yaml(dir, e->d_name)) {
+			mh_warn("caster.yaml absent : le secours %s, qui en est peut-être le seul exemplaire, est conservé",
+				e->d_name);
+			continue;
+		}
+		if (unlinkat(dir, e->d_name, 0) != 0)
+			mh_warn("reste de publication %s non retiré : %s", e->d_name, strerror(errno));
+		else
+			mh_info("reste de publication %s retiré", e->d_name);
+	}
+	closedir(d);
+}
+
+/* Sous les deux verrous. Le renommage est atomique par fichier. En cas d'arrêt brutal,
+ * le prochain passage recalcule le lot avant d'honorer le rechargement en attente. */
+NODISCARD static int publish(const mh_config *cfg, caster_file *files, size_t count, bool full, char *err, size_t el)
+{
+	int recovery = full ? incomplete(cfg) : 0;
+	if (recovery < 0) {
+		snprintf(err, el, "marqueur de publication du caster illisible");
+		return -1;
+	}
+	int dir = open(cfg->caster_config_dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (dir < 0) {
+		snprintf(err, el, "dossier du caster : %s", strerror(errno));
+		return -1;
+	}
+	int rc = -1;
+	bool changed = false;
+	retirer_restes(dir, false);
+	for (size_t i = 0; i < count; i++) {
+		int r = stage_file(dir, &files[i]);
+		if (r < 0) {
+			snprintf(err, el, "%s : %s", files[i].name, strerror(errno));
+			goto out;
+		}
+		changed |= r > 0;
+	}
+	if ((changed || recovery) && set_pending(cfg, true) != 0) {
+		snprintf(err, el, "reload-pending : %s", strerror(errno));
+		goto out;
+	}
+	if (full && changed && set_marker(cfg, INCOMPLETE, true) != 0) {
+		snprintf(err, el, INCOMPLETE " : %s", strerror(errno));
+		goto out;
+	}
+	for (size_t i = 0; i < count; i++) {
+		caster_file *f = &files[i];
+		if (!f->staged)
+			continue;
+		if (renameat(dir, f->tmp, dir, f->name) != 0) {
+			snprintf(err, el, "%s : %s", f->name, strerror(errno));
+			goto out;
+		}
+		f->published = true;
+	}
+	if ((changed || recovery) && fsync(dir) != 0) {
+		snprintf(err, el, "dossier du caster : %s", strerror(errno));
+		goto out;
+	}
+	/* Même si les quatre fichiers sont déjà à jour après un arrêt, seule leur
+	 * vérification complète permet de lever l'interdiction de rechargement. */
+	if (full && (changed || recovery) && set_marker(cfg, INCOMPLETE, false) != 0) {
+		snprintf(err, el, INCOMPLETE " : %s", strerror(errno));
+		goto out;
+	}
+	rc = changed ? 1 : 0;
+out:
+	for (size_t i = count; i > 0; i--) {
+		caster_file *f = &files[i - 1];
+		if (rc < 0 && f->published) {
+			int r = f->saved ? renameat(dir, f->backup, dir, f->name) : unlinkat(dir, f->name, 0);
+			if (r != 0) {
+				mh_error("restauration de %s impossible : %s", f->name, strerror(errno));
+				snprintf(err, el, "restauration de %s impossible", f->name);
+			}
+			continue; /* conserver le secours si la restauration elle-même a échoué */
+		}
+		if (f->saved && unlinkat(dir, f->backup, 0) != 0)
+			mh_warn("secours de %s non retiré : %s", f->name, strerror(errno));
+		if (f->staged && !f->published && unlinkat(dir, f->tmp, 0) != 0)
+			mh_warn("temporaire de %s non retiré : %s", f->name, strerror(errno));
+	}
+	if (full && rc >= 0)
+		retirer_restes(dir, true);
+	close(dir);
+	return rc;
+}
+
+/* Verrou fcntl (POSIX) sur sync.lock du dossier privé, attendu 10 s au plus. Sans lui,
+ * deux processus pourraient publier des générations différentes en même temps. */
 #define LOCK_WAIT_MS 10000
 static int lock_dir(const mh_config *cfg)
 {
@@ -858,35 +1126,62 @@ static int lock_dir(const mh_config *cfg)
 	return fd;
 }
 
-int mh_caster_reload(const mh_config *cfg, char *err, size_t el)
+NODISCARD static int reload_locked(const mh_config *cfg, char *err, size_t el)
 {
+	if (incomplete(cfg) != 0) {
+		snprintf(err, el, "publication du caster à vérifier : régénérer les quatre fichiers avant de recharger");
+		return -1;
+	}
+	if (set_pending(cfg, true) != 0) {
+		snprintf(err, el, "reload-pending : %s", strerror(errno));
+		return -1;
+	}
 	mh_buf body;
 	mh_buf_init(&body, 0);
 	int rc = mh_mapi_post_err(cfg, "reload", nullptr, &body, err, el);
 	if (rc == 0) {
 		json_t *v = mh_json_parse_serde(body.data ? body.data : "", body.len);
-		if (!v) {
+		/* Le caster peut refuser la configuration avec HTTP 200 et result = -1.
+		 * Les anciennes réponses sans champ result restent acceptées. */
+		json_t *result = json_object_get(v, "result");
+		if (!json_is_object(v) || (result && !json_is_integer(result))) {
 			snprintf(err, el, "invalid caster JSON response");
 			rc = -1;
+		} else if (result && json_integer_value(result) < 0) {
+			snprintf(err, el, "rechargement refusé par le caster");
+			rc = -1;
 		} else {
-			mh_buf t;
-			mh_buf_init(&t, 0);
-			if (mh_json_dump(v, &t) == 0)
-				mh_info("configuration du caster régénérée et rechargée (%s)", t.data ? t.data : "");
-			mh_buf_free(&t);
-			json_decref(v);
+			mh_info("configuration du caster régénérée et rechargée");
+			if (set_pending(cfg, false) != 0)
+				mh_warn("reload-pending non retiré : %s", strerror(errno));
 		}
+		json_decref(v);
 	}
 	mh_buf_free(&body);
 	return rc;
 }
 
-/* rover.auth régénéré au dernier passage (comptes des rovers, propres au hub C). */
-static atomic_bool rover_auth_ok = true;
+/* La demande manuelle sans régénération attend aussi la fin de la publication. */
+int mh_caster_reload(const mh_config *cfg, char *err, size_t el)
+{
+	pthread_mutex_lock(&sync_lock);
+	int fd = lock_dir(cfg), rc = -1;
+	if (fd < 0)
+		snprintf(err, el, "verrou de synchronisation du caster indisponible");
+	else {
+		rc = reload_locked(cfg, err, el);
+		close(fd);
+	}
+	pthread_mutex_unlock(&sync_lock);
+	return rc;
+}
+
+/* La réponse à la requête ne doit pas dépendre du passage d'un autre fil entre-temps. */
+static thread_local bool rover_auth_ok = true;
 
 bool mh_caster_rover_auth_ok(void)
 {
-	return atomic_load(&rover_auth_ok);
+	return rover_auth_ok;
 }
 
 void mh_caster_note_reload(mh_db *db)
@@ -961,7 +1256,8 @@ static int caster_yaml_vbs(const mh_config *cfg, bool actif)
 		free(encore);
 		char werr[512] = "";
 		if (pareil) {
-			w = write_if_changed(cfg->caster_config_dir, "caster.yaml", &nv, werr, sizeof werr);
+			caster_file f = {.name = "caster.yaml", .content = &nv};
+			w = publish(cfg, &f, 1, false, werr, sizeof werr);
 			if (w < 0) {
 				mh_warn("bloc VBS du caster : %s", werr);
 				w = 0;
@@ -983,64 +1279,81 @@ static int caster_yaml_vbs(const mh_config *cfg, bool actif)
 static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, size_t el)
 {
 	pthread_mutex_lock(&sync_lock);
-	int lfd = -1;
+	int lfd = lock_dir(cfg);
 	int rc = -1;
+	rover_auth_ok = false;
+	bool tx = false;
 	mh_buf st, auth, bl, rauth;
 	mh_buf_init(&st, 0);
 	mh_buf_init(&auth, 0);
 	mh_buf_init(&bl, 0);
 	mh_buf_init(&rauth, 0);
+	if (lfd < 0) {
+		snprintf(err, el, "verrou de synchronisation du caster indisponible");
+		goto out;
+	}
+	/* Le même instantané pour la table, les droits et les blocages. Ne jamais valider
+	 * une transaction de l'appelant, ni publier ses changements non validés. */
+	if (PQtransactionStatus(mh_db_conn(db)) != PQTRANS_IDLE || mh_db_begin(db) != 0) {
+		snprintf(err, el, "lecture de la configuration du caster impossible");
+		goto out;
+	}
+	tx = true;
+	PGresult *r = mh_q(db, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY", 0, nullptr, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	if (!ok) {
+		snprintf(err, el, "lecture cohérente de la configuration du caster impossible");
+		goto out;
+	}
 	if (mh_caster_render(db, cfg, &st, &auth, err, el) != 0)
 		goto out;
 	/* Comptes des rovers (propres au hub C, rovers_comptes_db.h) : rover.auth, lu par le caster
 	 * C23 si caster.yaml le nomme (rover_auth_file) ; bases réservées marquées « no-near ». Sans
 	 * compte ni base réservée : « public:* », accès ouvert comme avant, sourcetable inchangée. */
-	char rerr[256] = "";
-	bool rok = mh_rc_fichiers(db, cfg->ntrip_service_password, &st, &rauth, rerr, sizeof rerr) == 0;
-	if (!rok) /* les trois autres fichiers sont écrits quand même ; l'ancien rover.auth reste */
-		mh_warn("rover.auth non régénéré, l'ancien reste en service : %s", rerr);
-	atomic_store(&rover_auth_ok, rok);
+	if (mh_rc_fichiers(db, cfg->ntrip_service_password, &st, &rauth, err, el) != 0)
+		goto out;
+	if (mh_buf_failed(&st)) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
+	if (mh_caster_render_blocklist(db, cfg, &bl, err, el) != 0)
+		goto out;
+	if (mh_db_commit(db) != 0) {
+		snprintf(err, el, "fin de lecture de la configuration du caster impossible");
+		goto out;
+	}
+	tx = false;
 	if (mkdir_p(cfg->caster_config_dir) != 0) {
 		snprintf(err, el, "%s", strerror(errno));
 		goto out;
 	}
-	lfd = lock_dir(cfg);
-	int a = write_if_changed(cfg->caster_config_dir, "sourcetable.dat", &st, err, el);
-	if (a < 0)
+	caster_file files[] = {{.name = "sourcetable.dat", .content = &st},
+			       {.name = "source.auth", .content = &auth},
+			       {.name = "blocklist", .content = &bl},
+			       {.name = "rover.auth", .content = &rauth}};
+	int changed = publish(cfg, files, sizeof files / sizeof files[0], true, err, el);
+	if (changed < 0)
 		goto out;
-	int b = write_if_changed(cfg->caster_config_dir, "source.auth", &auth, err, el);
-	if (b < 0)
-		goto out;
-	if (mh_caster_render_blocklist(db, cfg, &bl, err, el) != 0)
-		goto out;
-	int c = write_if_changed(cfg->caster_config_dir, "blocklist", &bl, err, el);
-	if (c < 0)
-		goto out;
-	int d = rok ? write_if_changed(cfg->caster_config_dir, "rover.auth", &rauth, err, el) : 0;
-	if (d < 0)
-		goto out;
+	rover_auth_ok = true;
+	rc = 0;
 	{
 		char verr[512];
 		if (mh_vbs_sync(db, cfg, verr, sizeof verr) < 0)
 			mh_warn("fichiers de vbsd : %s", verr);
 	}
-	int e = caster_yaml_vbs(cfg, mh_vbs_actif(db, cfg));
-	if ((a || b || c || d || e) && set_pending(cfg, true) != 0) {
-		snprintf(err, el, ".reload-pending : %s", strerror(errno));
-		goto out;
-	}
-	rc = 0;
-	if (force || pending(cfg)) {
-		if (mh_caster_reload(cfg, err, el) != 0) {
+	int yaml = caster_yaml_vbs(cfg, mh_vbs_actif(db, cfg));
+	if (force || changed || yaml || pending(cfg)) {
+		if (reload_locked(cfg, err, el) != 0) {
 			rc = -1;
 			goto out;
 		}
-		if (set_pending(cfg, false) != 0)
-			mh_warn(".reload-pending non retiré : %s", strerror(errno));
 		mh_caster_note_reload(db);
 		rc = 1;
 	}
 out:
+	if (tx)
+		mh_db_rollback(db);
 	if (lfd >= 0)
 		close(lfd); /* lève le verrou fcntl */
 	if (auth.data)

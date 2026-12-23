@@ -89,7 +89,8 @@ static mh_db *entree(mh_ctx *c, mh_user *u, bool admin)
 		mh_db_release(c->app->db, db);
 		return nullptr;
 	}
-	if (!(admin ? mh_require(c, u, MH_ROLE_ADMIN) : mh_staff(c, u))) {
+	if (!(admin ? mh_require(c, u, MH_ROLE_ADMIN) : mh_staff(c, u)) ||
+	    (admin && !mh_vbs_exploitation(c, db, u))) {
 		mh_user_free(u);
 		mh_db_release(c->app->db, db);
 		return nullptr;

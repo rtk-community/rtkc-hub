@@ -147,6 +147,162 @@ function ok(cond, quoi) {
       motif.source, { timeout: 20000 });
     return p.evaluate((src) => Array.from(document.querySelectorAll('[data-lang]:not([hidden]) main .msg')).map((m) => m.textContent.trim()).find((x) => new RegExp(src).test(x)), motif.source);
   }
+  // Réponses retardées à volonté. La page partage la session du banc, jamais ses écritures.
+  async function vbsContexte(source, langue, largeur) {
+    const p = await page(source.context()), en = langue === 'en';
+    const langueInitiale = await source.evaluate(() => localStorage.getItem('rtkc.lang'));
+    await p.setViewportSize({ width: largeur, height: 900 });
+    await p.addInitScript(l => localStorage.setItem('rtkc.lang', l), langue);
+    const chemin = '/api/v1/vbs/zones/settings';
+    const reg = (await api(source, 'GET', chemin)).j;
+    const statut = (await api(source, 'GET', '/api/v1/vbs')).j;
+    const zone = { name: 'ESSAI', shape: 'hex', area_km2: 225, box: [41, 1, 42, 2] };
+    const envois = [], lectures = [], interdites = [];
+    let demo = true, panne = 'demo', zones = { ...reg, zones: [zone], enabled: false };
+    let attenteDecision, attenteTrace, attenteEnvoi, capacites;
+    const bloquer = () => {
+      let finir;
+      const attente = new Promise((resolve) => { finir = resolve; });
+      return { attente, finir };
+    };
+    const m = main(p), v = (k) => m.locator('[data-vbs="' + k + '"]'), z = (k) => v('zones').locator('[data-zone="' + k + '"]');
+    const relire = () => p.evaluate(() => Vigie.rafraichir());
+    await p.route('**/api/v1/**', async (q) => {
+      const r = q.request(), k = new URL(r.url()).pathname;
+      if (r.method() !== 'GET') {
+        if (k === chemin && r.method() === 'PUT') {
+          envois.push(r.postDataJSON());
+          if (attenteEnvoi) await attenteEnvoi.attente;
+          zones = { ...zones, ...r.postDataJSON() };
+          return json(zones)(q);
+        }
+        interdites.push(k);
+        return json({}, 403)(q);
+      }
+      lectures.push(k);
+      if (k === '/api/v1/demo/settings') return panne === 'mode' ? json({}, 500)(q) : json({ enabled: demo, active: demo })(q);
+      if (k === '/api/v1/demo/vbs') return panne === 'demo' ? json({}, 500)(q) : json(demo ?
+        { active: true, demo: true, status: statut, coverage: FAUSSE_COUV, bases: [], probes: [], rovers: [] } : { active: false })(q);
+      if (k === '/api/v1/demo/vbs/decide') {
+        if (attenteDecision) await attenteDecision.attente;
+        return json({ ...FAUSSE_DECISION, master: 'SIMULE', demo: true })(q);
+      }
+      if (k === '/api/v1/vbs' && capacites) return json({ ...statut, runtime: {
+        usage: {}, limits: {}, clients_by_mode: {}, capabilities: capacites
+      } })(q);
+      if (k === chemin) return json(zones)(q);
+      if (k === '/api/v1/vbs/coverage') return panne === 'couverture' ? json({}, 500)(q) : json(FAUSSE_COUV)(q);
+      if (k === '/api/v1/vbs/coverage/assessment') return json({}, 500)(q);
+      if (k === '/api/v1/vbs/probes') return json(FAUSSES_SONDES)(q);
+      if (k === '/api/v1/rovers/map') {
+        const fictive = base('FICTIVE', 4.77, 44.12);
+        fictive.properties.demo = true;
+        return json({ ...FAUSSES_BASES, features: [...FAUSSES_BASES.features, fictive] })(q);
+      }
+      return q.continue();
+    });
+    try {
+      await ouvrir(p, 'vbs.html');
+      eq([await p.locator('html').getAttribute('lang'), await p.evaluate(() => innerWidth)], [langue, largeur],
+        'vbs : scénario de changement de contexte ' + langue + ' à ' + largeur + ' px');
+      eq([await vis(p).locator('[data-demo-bandeau]').count(), await v('eteindre').count(), await v('zones').count(),
+        lectures.includes('/api/v1/vbs/coverage')], [1, 0, 0, false], 'vbs : panne en démonstration, aucun accès aux réglages ni à la couverture du service');
+      panne = 'mode';
+      await relire();
+      eq(await m.locator('[data-vbs="allumer"], [data-vbs="eteindre"], [data-vbs="zones"]').count(), 0, 'vbs : mode inconnu, aucune commande');
+      panne = '';
+      await relire();
+      const lat = v('decider').locator('[name="lat"]');
+      await lat.fill('44.2');
+      await v('decider').locator('[name="lon"]').fill('4.8');
+      await v('demander').click();
+      await v('reponse').filter({ hasText: 'SIMULE' }).waitFor();
+      demo = false;
+      await relire();
+      eq([await v('reponse').count(), await lat.inputValue()], [0, ''], 'vbs : ni position ni décision fictive après retour au service');
+      demo = true;
+      await relire();
+      await lat.fill('44.2');
+      await v('decider').locator('[name="lon"]').fill('4.8');
+      attenteDecision = bloquer();
+      const depart = p.waitForRequest('**/api/v1/demo/vbs/decide?*'), retour = p.waitForResponse('**/api/v1/demo/vbs/decide?*');
+      await v('demander').click();
+      await depart;
+      demo = false;
+      panne = 'couverture';
+      await relire();
+      attenteDecision.finir();
+      await (await retour).finished();
+      await relire();
+      eq(await v('reponse').count(), 0, 'vbs : réponse tardive de démonstration ignorée');
+      const erreur = await v('couverture').innerText();
+      ok((en ? /Unable to read coverage/ : /Impossible de lire la couverture/).test(erreur) &&
+        !(en ? /No coverage computed/ : /Aucune couverture calculée/).test(erreur), 'vbs : lecture en échec distincte du calcul vide');
+      panne = '';
+      await relire();
+      ok((en ? /Assessment unavailable/ : /Évaluation indisponible/).test(await v('couverture').innerText()), 'vbs : absence d’évaluation signalée sur la carte');
+      eq(await v('carte').locator('[data-vbs="base"] title').allTextContents(), ['Base BASEA', 'Base BASEB'],
+        'vbs : base fictive ignorée même si le contexte change en cours de lecture');
+      capacites = { zones: false, reference_reload: false, live_gnss_age: true };
+      await relire();
+      const limite = en ? /does not support custom zones/ : /ne prend pas en charge les zones/;
+      ok(limite.test(await v('zones').innerText()) &&
+        (en ? /Reference reload.*no/ : /Rechargement.*non/).test((await v('references').innerText()).replace(/\s+/g, ' ')) &&
+        (en ? /Live GNSS age.*yes/ : /Âge GNSS en direct.*oui/).test((await v('gnss').innerText()).replace(/\s+/g, ' ')),
+      'vbs : limites du moteur observé visibles, sans inventer de capacité');
+      capacites = undefined;
+      await relire();
+      eq([limite.test(await v('zones').innerText()), envois.length], [false, 0],
+        'vbs : sans rapport, aucun refus inventé ni envoi automatique');
+      const mutations = await v('carte').evaluate(async (svg) => {
+        const nom = svg.querySelector('g[data-vbs="nom"]');
+        let nb = 0;
+        const obs = new MutationObserver((r) => { nb += r.length; });
+        obs.observe(nom, { attributes: true, attributeFilter: ['transform'] });
+        for (let i = 0; i < 10; i++) Vigie.rendre();
+        await new Promise(requestAnimationFrame);
+        nb = 0;
+        svg.setAttribute('viewBox', svg.getAttribute('viewBox'));
+        await new Promise(requestAnimationFrame);
+        obs.disconnect();
+        return { nb, garde: nom.isConnected };
+      });
+      ok(mutations.garde && mutations.nb <= 1, 'vbs : un seul placement des noms après dix rendus');
+      const choix = v('carte').locator('[data-pos][tabindex="0"]');
+      eq(await choix.count(), 1, 'vbs : un seul arrêt de tabulation pour les points de la carte');
+      await choix.press('ArrowRight');
+      await p.keyboard.press('Enter');
+      eq([await lat.inputValue(), await v('decider').locator('[name="lon"]').inputValue()], ['44.2', '5.05'], 'vbs : deuxième tuile au clavier');
+      attenteTrace = bloquer();
+      await p.route('**/geo/pays/FRA.json', async (q) => { await attenteTrace.attente; await q.continue(); });
+      const trace = p.waitForRequest('**/geo/pays/FRA.json'), traceRetour = p.waitForResponse('**/geo/pays/FRA.json');
+      await z('ajouter').click();
+      await trace;
+      await z('enregistrer').click();
+      await z('annuler').click();
+      attenteTrace.finir();
+      await (await traceRetour).finished();
+      await relire();
+      eq([await z('ligne').count(), envois.length], [1, 0], 'zones : annuler pendant le tracé du pays ne déclenche jamais une sauvegarde');
+      attenteEnvoi = bloquer();
+      const ecriture = p.waitForRequest((q) => q.method() === 'PUT' && q.url().endsWith(chemin));
+      await z('surface').fill('400');
+      await z('surface').press('Tab');
+      await z('enregistrer').click();
+      await ecriture;
+      await p.evaluate(() => Vigie.rendre());
+      ok(!await z('surface').isEditable() && await z('ou').isDisabled(), 'zones : formulaire figé pendant l’envoi même après rendu');
+      attenteEnvoi.finir();
+      await messageVbs(p, en ? /^Zones saved/ : /^Zones enregistrées/);
+      eq([envois.length, envois[0].zones[0].area_km2, await z('surface').inputValue(), await z('surface').isEditable()],
+        [1, 400, '400', true], 'zones : une seule version envoyée et relue');
+      eq(interdites, [], 'vbs : aucune autre écriture');
+    } finally {
+      for (const a of [attenteDecision, attenteTrace, attenteEnvoi]) if (a) a.finir();
+      await p.close();
+      await source.evaluate(l => l === null ? localStorage.removeItem('rtkc.lang') : localStorage.setItem('rtkc.lang', l), langueInitiale);
+    }
+  }
   async function vbsDetail(p) {
     // Sans vbsd (banc) : aucune couverture, la raison est dite ; « Recalculer » dit l'échec du hub.
     await ouvrir(p, 'vbs.html');
@@ -696,6 +852,9 @@ function ok(cond, quoi) {
     // couverture, sondes, bases et décision simulées (réponses du hub remplacées, et dit comme tel).
     await vbsDetail(p);
     await vbsZones(p);
+    for (const langue of ['fr', 'en']) {
+      for (const largeur of [1440, 390]) await vbsContexte(p, langue, largeur);
+    }
     // Éteindre : confirmation, retour à l'état « fonction éteinte », message dans la carte.
     nd = p.dialogues.length;
     await main(p).locator('button[data-vbs="eteindre"]').click();
@@ -953,6 +1112,33 @@ function ok(cond, quoi) {
     await p.locator('#cs-ecouter').click();
     ok(/injoignable/.test(await message(p, /injoignable|Trames/)), 'caster : inspecteur, réponse du hub (caster injoignable)');
     ok(await main(p).locator('details summary').count() >= 1, 'caster : détails techniques');
+    // La sonde du Hub constate uniquement ce qu’elle a lu sur son abonnement.
+    const preuves = main(p).locator('[data-inspection]');
+    const essaiTrace = async (nom, trames, fin = 'timeout') => {
+      const chemin = '**/api/v1/rtcm/inspect/' + nom + '?*';
+      await p.route(chemin, json({ mountpoint: nom, frames: trames, elapsed_ms: 1000, stop: fin,
+        bytes: trames.reduce((s, f) => s + f.len, 0), seconds: 1, crc_errors: 1 }));
+      await p.fill('#cs-mp', nom);
+      const demande = p.waitForRequest(chemin);
+      await p.locator('#cs-ecouter').click();
+      eq(new URL((await demande).url()).searchParams.get('timing'), 'true', 'caster : demande d’une observation datée');
+      await preuves.filter({ hasText: nom }).waitFor();
+      await p.unroute(chemin);
+      return preuves.innerText();
+    };
+    const obs = await essaiTrace('SONDE6', [
+      { type: 1006, family: 'station', len: 27, received_ms: 800 },
+      { type: 1077, family: 'msm', len: 28, received_ms: 910, msm: { level: 7 } },
+      { type: 1094, family: 'msm', len: 12, received_ms: 911 }
+    ]);
+    ok(/1006.*200 ms/.test(obs) && /MSM7/.test(obs) && !/MSM4|1005 manquante/.test(obs),
+      'caster : 1006 seule, âge depuis la réception et seuls les en-têtes MSM décodés');
+    const vide = await essaiTrace('SONDE0', [], 'eof');
+    ok(/fin du flux/.test(vide) && /non observée/.test(vide) && !/exclue|non produite/.test(vide),
+      'caster : une fin de flux ne prouve ni exclusion ni absence à la source');
+    const tronquee = await essaiTrace('SONDEC', [{ type: 1005, family: 'station', len: 26, received_ms: 2 }], 'limit');
+    ok(/longueur incorrecte/.test(tronquee) && /plafond/.test(tronquee),
+      'caster : longueur de référence incorrecte et limite d’écoute visibles');
     // Journal : les changements faits ci-dessus, du plus récent au plus ancien, avec leur auteur.
     await onglets.nth(4).click();
     await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav a[aria-current]').textContent));

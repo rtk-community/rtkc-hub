@@ -26,6 +26,8 @@
       personne: "Personne", role: "Rôle", bases: "Bases", dv: "Double vérification", derniere: "Dernière venue",
       roleL: { admin: "Administrateur", operator: "Opérateur", owner: "Propriétaire", viewer: "Lecteur" },
       toutes: "toutes", toutesSansPos: "toutes, sans positions", aucune: "aucune", desactive: "désactivé",
+      basesAttente: "Chargement des bases…", basesErreur: "Bases indisponibles. Rechargez la page pour réessayer.",
+      filtreBases: "Filtrer les bases de ", precedente: "Précédente", suivante: "Suivante", reglerNombre: function (n) { return "régler " + n + " bases"; },
       activee: "activée", nonActivee: "non activée", modifier: function (n) { return "Modifier " + n; },
       rappel: function (n, quoi) { return " n’a pas activé la double vérification, alors que ce compte peut " + quoi + "."; },
       regler1: function (b) { return "régler la base " + b; }, reglerN: function (b) { return "régler les bases " + b; }, reglerTout: "régler tout le réseau",
@@ -86,6 +88,8 @@
       personne: "Person", role: "Role", bases: "Bases", dv: "Two-step verification", derniere: "Last seen",
       roleL: { admin: "Administrator", operator: "Operator", owner: "Owner", viewer: "Reader" },
       toutes: "all", toutesSansPos: "all, without positions", aucune: "none", desactive: "disabled",
+      basesAttente: "Loading bases…", basesErreur: "Bases unavailable. Reload the page to try again.",
+      filtreBases: "Filter bases for ", precedente: "Previous", suivante: "Next", reglerNombre: function (n) { return "configure " + n + " bases"; },
       activee: "enabled", nonActivee: "not enabled", modifier: function (n) { return "Edit " + n; },
       rappel: function (n, quoi) { return " has not enabled two-step verification, although this account can " + quoi + "."; },
       regler1: function (b) { return "configure base " + b; }, reglerN: function (b) { return "configure bases " + b; }, reglerTout: "configure the whole network",
@@ -145,11 +149,92 @@
   function admin(d) { return d.me && d.me.role === "admin"; }
   function genre(ua) { return /Mobi|Android|iPhone|iPad/.test(ua || "") ? "telephone" : "ordinateur"; }
 
+  // Le hub donne un total et les dix premiers noms, archives comprises.
+  // Une réponse incomplète ne suffit pas pour annoncer les droits ou proposer un rappel.
+  var TAILLE_PAGE = 10;
+  function pageValide(total, noms, debut) {
+    return Number.isSafeInteger(total) && total >= 0 && Array.isArray(noms) &&
+      noms.length === Math.max(0, Math.min(TAILLE_PAGE, total - debut)) && new Set(noms).size === noms.length &&
+      noms.every(function (nom) { return typeof nom === "string" && nom; });
+  }
+  function lireProprietaires(users) {
+    return Vigie.api("/api/v1/bases?rights=owners").then(function (r) {
+      if (!r || r.rights !== "owners" || !Array.isArray(r.owners)) { return null; }
+      var parId = Object.create(null);
+      for (var i = 0; i < r.owners.length; i++) {
+        var b = r.owners[i];
+        if (!b || !Number.isSafeInteger(b.owner_id) || parId[b.owner_id] || !pageValide(b.total, b.items, 0)) { return null; }
+        parId[b.owner_id] = b;
+      }
+      return users.every(function (u) { return u.role !== "owner" || parId[u.id]; }) ? parId : null;
+    }).catch(function () { return null; });
+  }
   function basesDe(d, u, x) {
     if (u.role === "viewer") { return x.toutesSansPos; }
     if (u.role !== "owner") { return x.toutes; }
-    var l = ((d.bases && d.bases.items) || []).filter(function (b) { return b.owner_id === u.id; }).map(function (b) { return b.mountpoint; });
-    return l.length ? Vigie.esc(l.join(", ")) : x.aucune;
+    if (!d.bases) { return '<span role="status">' + (d.bases === null ? x.basesErreur : x.basesAttente) + "</span>"; }
+    var droits = d.bases[u.id], l = droits.items;
+    if (droits.total <= TAILLE_PAGE) {
+      return l.length ? '<span style="white-space:normal;overflow-wrap:anywhere">' + Vigie.esc(l.join(", ")) + "</span>" : x.aucune;
+    }
+    return '<details data-bases-de="' + Vigie.esc(u.id) + '" style="white-space:normal;overflow-wrap:anywhere;min-width:12em">' +
+      '<summary style="cursor:pointer;line-height:44px">' + droits.total + ' bases</summary>' +
+      '<input type="search" autocomplete="off" aria-label="' + Vigie.esc(x.filtreBases + u.username) + '" placeholder="' + x.bases +
+      '" style="width:100%;height:44px;padding:0 10px;color:var(--ink);background:var(--p2);border:1px solid var(--line);border-radius:10px">' +
+      '<p role="status"></p>' + S.rangee(S.bouton(x.precedente, { horsPage: true, attrs: " data-prec" }) +
+        S.bouton(x.suivante, { horsPage: true, attrs: " data-suite" })) + "</details>";
+  }
+  function brancherProprietaires(main, d, x) {
+    main.querySelectorAll("[data-bases-de]").forEach(function (volet) {
+      var id = Number(volet.dataset.basesDe), apercu = d.bases[id], q = volet.querySelector("input");
+      var prec = volet.querySelector("[data-prec]"), suite = volet.querySelector("[data-suite]"), etat = volet.querySelector("p");
+      var debutPage = 0, minuterie;
+      function afficher(debut, total, noms) {
+        var fin = debut + noms.length;
+        etat.textContent = total ? (debut + 1) + "–" + fin + " / " + total + " · " + noms.join(", ") : x.aucune;
+        prec.disabled = !debut;
+        suite.disabled = fin >= total;
+        debutPage = debut;
+      }
+      function chercher(debut, delai, relire) {
+        clearTimeout(minuterie);
+        // La coquille peut garder le volet entre deux rendus de la page.
+        var numero = volet.lecture = (volet.lecture || 0) + 1, terme = q.value.trim();
+        if (!terme && !debut && !relire) { afficher(0, apercu.total, apercu.items); return; }
+        function valable() { return numero === volet.lecture && volet.isConnected && volet.open; }
+        function echec() {
+          if (!valable()) { return; }
+          etat.textContent = x.basesErreur;
+          debutPage = debut;
+          prec.disabled = !debut;
+        }
+        prec.disabled = suite.disabled = true;
+        etat.textContent = x.basesAttente;
+        minuterie = setTimeout(function () {
+          if (!valable()) { return; }
+          Vigie.api("/api/v1/bases?rights=owner&owner_id=" + id + "&q=" + encodeURIComponent(terme) +
+            "&limit=" + TAILLE_PAGE + "&offset=" + debut).then(function (r) {
+            if (!valable()) { return; }
+            if (!r || r.rights !== "owner" || !Array.isArray(r.items) ||
+                r.items.some(function (b) { return !b || b.demo === true || b.owner_id !== id; })) { echec(); return; }
+            var noms = r.items.map(function (b) { return b.mountpoint; });
+            if (!pageValide(r.total, noms, debut)) { echec(); return; }
+            // Une réattribution peut avoir supprimé la page et périmé l’aperçu.
+            if (debut && !noms.length) { chercher(0, 0, true); return; }
+            if (!terme && !debut) {
+              apercu = { total: r.total, items: noms };
+              volet.querySelector("summary").textContent = r.total + (r.total === 1 ? " base" : " bases");
+            }
+            afficher(debut, r.total, noms);
+          }, echec);
+        }, delai);
+      }
+      q.addEventListener("input", function () { chercher(0, 250); });
+      prec.addEventListener("click", function () { chercher(debutPage - TAILLE_PAGE, 0); });
+      suite.addEventListener("click", function () { chercher(debutPage + TAILLE_PAGE, 0); });
+      volet.addEventListener("toggle", function () { if (!volet.open) { q.value = ""; chercher(0, 0); } });
+      chercher(0, 0);
+    });
   }
   function personnes(d, lg, x) {
     var esc = Vigie.esc, us = d.users || [];
@@ -172,7 +257,7 @@
     if (telephone()) {
       corps = us.map(function (u) {
         return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-weight:600">' + esc(u.username) +
-          '</span><span style="font-size:13px;color:var(--ink2)">' + role(u) + " · " + basesDe(d, u, x) + '</span><span style="display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mut)">' +
+          '</span><div style="font-size:13px;color:var(--ink2)">' + role(u) + " · " + basesDe(d, u, x) + '</div><span style="display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mut)">' +
           dv(u) + " · " + venue(u) + "</span></div>";
       }).join("") + attente.map(function (v) {
         return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-weight:600">' + esc(v.username) +
@@ -194,8 +279,9 @@
     // Rappel : premier compte actif qui peut régler quelque chose sans double vérification.
     var r = us.filter(function (u) { return !u.totp && !u.disabled && u.role !== "viewer" && (!d.me || u.id !== d.me.id); })[0];
     if (r && admin(d)) {
-      var bs = ((d.bases && d.bases.items) || []).filter(function (b) { return b.owner_id === r.id; }).map(function (b) { return b.mountpoint; });
-      var quoi = r.role !== "owner" ? x.reglerTout : bs.length > 1 ? x.reglerN(bs.join(", ")) : bs.length ? x.regler1(bs[0]) : null;
+      var droits = d.bases && d.bases[r.id], bs = droits ? droits.items : [];
+      var quoi = r.role !== "owner" ? x.reglerTout : droits && droits.total > TAILLE_PAGE ? x.reglerNombre(droits.total) :
+        bs.length > 1 ? x.reglerN(bs.join(", ")) : bs.length ? x.regler1(bs[0]) : null;
       if (quoi) {
         corps += '<div style="margin-top:14px;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent);font-size:13.5px;line-height:1.5;color:var(--ink2)" class="hw"><div style="display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap"><span style="flex:1 1 300px"><b style="color:var(--ink)">' +
           esc(r.username) + "</b>" + esc(x.rappel(r.username, quoi)) + "</span>" + S.bouton(x.rappeler, { act: "rappeler", donnee: r }) + "</div></div>";
@@ -311,14 +397,20 @@
       S.ajouts(modifierTel(d, lg, x) + votreAjouts(d, lg, x) + iaAjouts(d, lg, x) + invitations(d, lg, x));
   }
 
+  var ouverte = false;
   function charger(api) {
     var L = function (c) { return S.lire(api, c); };
     return api("/api/v1/me").then(function (me) {
       var staff = me.role === "admin" || me.role === "operator";
-      return Promise.all([me.role === "admin" ? L("/api/v1/users") : null, me.role === "admin" ? L("/api/v1/bases?limit=1000") : null, L("/api/v1/roles"), L("/api/v1/auth/totp"),
+      return Promise.all([me.role === "admin" ? L("/api/v1/users") : null, L("/api/v1/roles"), L("/api/v1/auth/totp"),
         L("/api/v1/me/sessions"), me.role === "admin" ? L("/api/v1/agents") : null, staff ? L("/api/v1/agent/proposals?status=pending") : null, L("/api/v1/me/channels"),
         me.role === "admin" ? L("/api/v1/account-invitations") : null, me.role === "admin" ? L("/api/v1/users/last-seen") : null]).then(function (r) {
-        return { me: me, users: r[0], bases: r[1], roles: r[2], totp: r[3], sessions: r[4], agents: r[5], propositions: r[6], canaux: r[7], invitations: r[8], venues: r[9] };
+        var d = { me: me, users: r[0], roles: r[1], totp: r[2], sessions: r[3], agents: r[4], propositions: r[5], canaux: r[6], invitations: r[7], venues: r[8] };
+        if (!admin(d) || !(d.users || []).some(function (u) { return u.role === "owner"; })) { return d; }
+        // À l’ouverture, montrer les personnes tout de suite. Les relectures périodiques
+        // incluent ensuite les droits dans la comparaison de la coquille.
+        if (!ouverte) { d.attente = lireProprietaires(d.users); return d; }
+        return lireProprietaires(d.users).then(function (bases) { d.bases = bases; return d; });
       });
     });
   }
@@ -337,6 +429,12 @@
     var lg = outils.langue(), x = T[lg], api = outils.api, esc = Vigie.esc;
     rendreLa = outils.rendre;
     S.suivre(main, outils);
+    brancherProprietaires(main, d, x);
+    ouverte = true;
+    if (d.attente) {
+      d.attente.then(function (bases) { d.bases = bases; outils.rendre(); });
+      delete d.attente;
+    }
     var apres = function (cle, sorte, texte) { S.annoncer(cle, sorte, texte); return outils.rafraichir(); };
     var lire = function (v, id) { var el = v.querySelector("#" + id); return el ? el.value : ""; };
     var secret = function (titre, lignes, txt) {

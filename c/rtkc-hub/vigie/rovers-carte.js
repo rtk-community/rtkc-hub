@@ -5,7 +5,7 @@
 // mètres) ; rien n'est gardé par la page. Données du hub :
 //   GET /api/v1/rovers           sessions en cours et leur position arrondie
 //   GET /api/v1/rovers/motion    milieu, type deviné, vitesse, cap, altitude (réglage éteint par défaut)
-//   GET /api/v1/rovers/map       bases (et rovers) en GeoJSON
+//   GET /api/v1/rovers/map?kind=base   bases en GeoJSON
 // Vue « rovers/carte » (sans Leaflet ni tuiles OpenStreetMap) : bases et rovers sur
 // la carte, infobulle de chaque point (ici : <title> du symbole), relecture toutes les 30 s.
 (function () {
@@ -17,6 +17,20 @@
     return api(chemin).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return { erreur: e }; });
   }
   function nombre(s) { var v = parseFloat(String(s).replace(",", ".").replace(/\s/g, "")); return isFinite(v) ? v : null; }
+  // Les rovers sont déjà connus. Sur un ancien hub qui ignore kind=base, écarter
+  // les autres points avant de les confier au dessin et au rendu partiel.
+  function basesCarte(m) {
+    var bases = [];
+    if (m && Array.isArray(m.features)) {
+      m.features.forEach(function (f) {
+        var c = f && f.geometry && f.geometry.coordinates, p = f && f.properties;
+        if (!p || p.kind !== "base" || !Array.isArray(c)) { return; }
+        var lon = Number(c[0]), lat = Number(c[1]);
+        if (isFinite(lon) && isFinite(lat)) { bases.push({ lon: lon, lat: lat, p: p }); }
+      });
+    }
+    return bases;
+  }
 
   // Grand réseau (GET /api/v1/rovers/browse?vue=carte, propre au hub C) : le hub regroupe les rovers par
   // mailles (plus fines dans la partie zoomée, « fin ») ; la coquille les réunit en pastilles comme sur la
@@ -45,24 +59,16 @@
       if (!st.zone) { st.zone = (g.zone || ["", "", ""]).slice(); }
       return Promise.all([VR.chargerZones([]), VR.chargerPays(st.zone[1]), lire(api, "/api/v1/rovers/map?kind=base&max=1500")]).then(function (r) {
         var m = r[2] && !r[2].erreur ? r[2] : null;
-        var fc = m && Array.isArray(m.features) ? m.features : [];
-        var bases = fc.filter(function (f) { return f && f.properties && f.geometry && Array.isArray(f.geometry.coordinates); }).map(function (f) {
-          return { lon: Number(f.geometry.coordinates[0]), lat: Number(f.geometry.coordinates[1]), p: f.properties };
-        }).filter(function (b) { return isFinite(b.lat) && isFinite(b.lon); });
-        return { grand: g, liste: null, mouv: mv, bases: bases, basesTrop: m && m.truncated ? m.bases_total : 0 };
+        return { grand: g, liste: null, mouv: mv, bases: basesCarte(m), basesTrop: m && m.truncated ? m.bases_total : 0 };
       });
     });
   }
   function chargerTout(api) {
-    return Promise.all([lire(api, "/api/v1/rovers"), lire(api, "/api/v1/rovers/motion"), lire(api, "/api/v1/rovers/map")]).then(function (r) {
+    return Promise.all([lire(api, "/api/v1/rovers"), lire(api, "/api/v1/rovers/motion"), lire(api, "/api/v1/rovers/map?kind=base")]).then(function (r) {
       var liste = Array.isArray(r[0]) ? r[0] : null;
       var pts = (liste || []).filter(function (s) { return typeof s.lat === "number" && typeof s.lon === "number"; }).map(function (s) { return [s.lat, s.lon]; });
       return VR.chargerZones(pts).then(function () {
-        var fc = r[2] && Array.isArray(r[2].features) ? r[2].features : [];
-        var bases = fc.filter(function (f) { return f && f.properties && f.properties.kind === "base" && f.geometry && Array.isArray(f.geometry.coordinates); }).map(function (f) {
-          return { lon: Number(f.geometry.coordinates[0]), lat: Number(f.geometry.coordinates[1]), p: f.properties };
-        }).filter(function (b) { return isFinite(b.lat) && isFinite(b.lon); });
-        return { liste: liste, refuse: VR.refuse(r[0] && r[0].erreur), mouv: r[1] && !r[1].erreur ? r[1] : null, bases: bases };
+        return { liste: liste, refuse: VR.refuse(r[0] && r[0].erreur), mouv: r[1] && !r[1].erreur ? r[1] : null, bases: basesCarte(r[2]) };
       });
     });
   }
@@ -119,22 +125,7 @@
     var W = D ? 1000 : 600, k = D ? 1 : 1.5, P = projection(b, W), H = P.H, reel = VigieFond.actif();
     var o = ['<svg role="img" aria-label="' + L(lg, "Carte des rovers par type et par milieu, terre, mer et air ; positions arrondies par le hub", "Map of rovers by type and setting, land, sea and air; positions rounded by the hub") +
       '"' + P.geo + (P.b[2] - P.b[0] <= 8 ? ' data-etiq-zoom="1"' : "") + ' viewBox="0 0 ' + W + " " + H + '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block">', '<rect width="' + W + '" height="' + H + '" rx="10" fill="' + (reel ? "none" : "color-mix(in srgb,var(--B) 8%,transparent)") + '"/>'];
-    var m = reel ? null : VR.geo.monde;
-    if (reel) { regions = null; }
-    if (m) {
-      m.features.forEach(function (f) {
-        if (!f.geometry || !coupe(f.b, P.b)) { return; }
-        var d = trace(f.geometry, P);
-        if (d) { o.push('<path d="' + d + '" fill-rule="evenodd" stroke-opacity=".5" stroke-width="1.4" style="fill:var(--p);stroke:var(--ink2)"/>'); }
-      });
-    }
-    if (regions) {
-      regions.features.forEach(function (f) {
-        if (!f.geometry || !coupe(f.b, P.b)) { return; }
-        var d = trace(f.geometry, P);
-        if (d) { o.push('<path d="' + d + '" fill="none" stroke-opacity=".3" stroke-width="hub" style="stroke:var(--ink2)"/>'); }
-      });
-    }
+    fond(o, P, regions);
     bases.forEach(function (x) {
       if (x.lon < P.b[0] || x.lon > P.b[2] || x.lat < P.b[1] || x.lat > P.b[3]) { return; }
       var p = x.p, t = esc(p.mountpoint || "") + (p.state ? " · " + esc(p.state) : "") + (p.score_etat === "muette" ? L(lg, " · muette, score sans objet", " · silent, score not applicable")
@@ -167,10 +158,17 @@
   }
   var TITRE = 'style="font-size:13px;font-weight:600;color:var(--ink2);margin:14px 0 ';
 
-  // ---- grand réseau : carte en mailles, comptes du hub
+  // Les contours ne dépendent ni des positions ni des filtres. Garder uniquement
+  // le dernier cadre. Les données géographiques sont chargées une fois par page.
+  var contours = null;
   function fond(o, P, regions) {
     if (VigieFond.actif()) { return; }
-    var m = VR.geo.monde;
+    var m = VR.geo.monde, cadre = P.W + "|" + P.b.join(",");
+    if (contours && contours.cadre === cadre && contours.monde === m && contours.regions === regions) {
+      o.push(contours.html);
+      return;
+    }
+    var debut = o.length;
     if (m) {
       m.features.forEach(function (f) {
         if (!f.geometry || !coupe(f.b, P.b)) { return; }
@@ -182,18 +180,25 @@
       regions.features.forEach(function (f) {
         if (!f.geometry || !coupe(f.b, P.b)) { return; }
         var d = trace(f.geometry, P);
-        if (d) { o.push('<path d="' + d + '" fill="none" stroke-opacity=".3" stroke-width="hub" style="stroke:var(--ink2)"/>'); }
+        if (d) { o.push('<path d="' + d + '" fill="none" stroke-opacity=".3" stroke-width="1" style="stroke:var(--ink2)"/>'); }
       });
     }
+    contours = { cadre: cadre, monde: m, regions: regions, html: o.slice(debut).join("") };
   }
+  // ---- grand réseau : carte en mailles, comptes du hub
   function titreRover(r, lg) {
     return esc(r.nom || L(lg, "session n° ", "session no. ") + r.id) + " · " + esc(VR.libelle(r.kind, r.label, lg)) + " · " + VR.solution(r.q, lg)[1] + (r.served ? " · " + esc(r.served) : "") +
       (typeof r.dist === "number" ? " · " + VR.nb(r.dist, lg, 1) + " km" : "") + (r.demo ? L(lg, " · fictif", " · demo") : "");
   }
+  // Une seule carte en mémoire, avec comparaison exacte des données du dessin.
+  // Une variation des compteurs hors carte ne refait ni projection ni symboles.
+  var dessin = null;
   function carteGrand(g, bases, b, D, lg, regions) {
+    var cle = JSON.stringify([b, D, lg, st.zone, st.col, VigieFond.actif(), g.mailles, bases]);
+    if (dessin && dessin.cle === cle && dessin.monde === VR.geo.monde && dessin.regions === regions) { return dessin.html; }
     var W = D ? 1000 : 600, k = D ? 1 : 1.5, P = projection(b, W), H = P.H;
     st.P = P;
-    var o = ['<svg role="img" aria-label="' + L(lg, "Carte des rovers, regroupés en pastilles qui les comptent ; zoomer les sépare", "Map of rovers, grouped into counting dots; zooming separates them") +
+    var o = ['<svg role="group" aria-label="' + L(lg, "Carte des rovers, regroupés en pastilles qui les comptent ; zoomer les sépare", "Map of rovers, grouped into counting dots; zooming separates them") +
       '" data-zoom="rovers|' + esc(st.zone.join(",")) + "|" + W + '" data-amas="' + k + '" data-amas-quoi="rovers" data-rv-grand' + P.geo + ' data-etiq-zoom="' + VigieFond.zoomNoms(P).toFixed(2) + '" viewBox="0 0 ' + W + " " + H +
       '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block">',
       '<rect width="' + W + '" height="' + H + '" rx="10" fill="' + (VigieFond.actif() ? "none" : "color-mix(in srgb,var(--B) 8%,transparent)") + '"/>'];
@@ -219,7 +224,9 @@
         Vigie.rond(cx, cy, m[2], 0, R, k) + "</g>");
     });
     o.push("</svg>");
-    return '<div data-zoom-cadre style="position:relative">' + VigieFond.place() + o.join("") + Vigie.zoomBoutons(lg) + "</div>";
+    dessin = { cle: cle, monde: VR.geo.monde, regions: regions,
+      html: '<div data-zoom-cadre style="position:relative">' + VigieFond.place() + o.join("") + Vigie.zoomBoutons(lg) + "</div>" };
+    return dessin.html;
   }
   function contenuGrand(lg, d) {
     var g = d.grand, D = VR.bureau(), mv = g.mouvement || {}, mouvOn = !!(mv.enabled || mv.demo);
@@ -284,6 +291,7 @@
 
   function contenu(lg, d) {
     st.grand = !!d.grand;
+    if (!d.grand || !d.grand.emprise) { dessin = null; st.P = null; st.fin = null; clearTimeout(attenteZoom); }
     if (d.grand) { return contenuGrand(lg, d); }
     // Mode démonstration : rangées fictives calculées par le hub même quand le réglage est coupé.
     var D = VR.bureau(), mouvOn = !!(d.mouv && (d.mouv.enabled || d.mouv.demo));
@@ -376,7 +384,7 @@
   // Un réglage change : grand réseau, le hub relit (mailles du nouveau choix) ; sinon, nouveau rendu.
   function relire(o, zoneChangee) {
     if (!st.grand) { o.rendre(); return; }
-    if (zoneChangee) { st.fin = null; }
+    if (zoneChangee) { clearTimeout(attenteZoom); st.fin = null; }
     o.rafraichir();
   }
   // Zoom de la carte en mailles : la partie vue est relue plus finement (une fois le geste fini).
@@ -390,15 +398,22 @@
     if (proche(fin, st.fin)) { return; }
     attenteZoom = setTimeout(function () { st.fin = fin; oZoom.rafraichir(); }, 350);
   });
+  // Deux écouteurs pour la page, y compris les mailles ajoutées après un zoom.
+  // Au clavier, ancrer le zoom sur la pastille qui a le focus.
+  function zoomCellule(ev) {
+    if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") { return; }
+    var cellule = ev.target.closest && ev.target.closest("svg[data-rv-grand] g[data-cellule]");
+    if (!cellule) { return; }
+    ev.preventDefault();
+    if (ev.repeat) { return; }
+    var r = cellule.getBoundingClientRect();
+    Vigie.zoomer(cellule.ownerSVGElement, 3, r.left + r.width / 2, r.top + r.height / 2);
+  }
+  document.addEventListener("click", zoomCellule);
+  document.addEventListener("keydown", zoomCellule);
   function brancher(main, d, o) {
     VR.surFermeture(o.rendre);
     oZoom = o;
-    main.querySelectorAll("g[data-cellule]").forEach(function (gc) {
-      var svg = gc.closest("svg");
-      var z = function (ev) { ev.preventDefault(); Vigie.zoomer(svg, 3, ev.clientX || undefined, ev.clientY || undefined); };
-      gc.addEventListener("click", z);
-      gc.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { z(ev); } });
-    });
     var nav = main.querySelector("nav[aria-label]");
     if (nav) { nav.querySelectorAll("a").forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); st.zone = st.chemins[i].slice(); relire(o, true); }); }); }
     var zs = main.querySelector("#zone-sous");
@@ -421,7 +436,7 @@
   }
 
   Vigie.page({ demo: true,
-    onglet: "rovers.html", sous: "rovers-carte.html", titre: { fr: "Carte des rovers", en: "Rover map" }, intervalle: 30000,
+    onglet: "rovers.html", sous: "rovers-carte.html", titre: { fr: "Carte des rovers", en: "Rover map" }, intervalle: 30000, partiel: true,
     charger: VR.dernierSeul(charger), contenu: function (lg, d) { return contenu(lg, d); }, brancher: brancher
   });
 })();

@@ -622,6 +622,9 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 	{
 		const char *v = var("VBS_ENABLE");
 		c->vbs_enabled = v && !strcmp(v, "1");
+		v = var("VBS_ADMIN");
+		/* Ouvert d'origine : seul VBS_ADMIN=0 ferme les neuf opérations. */
+		c->vbs_admin = !(v && !strcmp(v, "0"));
 	}
 	c->vbs_mountpoint = var_or("VBS_MOUNTPOINT", "VBS");
 	c->vbs_config_dir = var_or("VBS_CONFIG_DIR", "/etc/vbs");

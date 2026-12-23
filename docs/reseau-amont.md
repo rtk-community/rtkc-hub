@@ -7,35 +7,32 @@ réseau existant (par exemple un réseau communautaire de bases RTK). Respectez 
 conditions d'usage de ce réseau : citation de la source, usage permis des données, nombre de
 connexions.
 
-Dans les exemples, `caster.exemple.org` est un hôte fictif : remplacez-le par l'adresse du
-caster amont que vous avez le droit d'utiliser.
+## 1. Relayer un point de montage pour les rovers
 
-## 1. Proposer les bases du réseau amont aux rovers (caster en mode proxy)
+**La section `proxy` est lue et vérifiée, mais reste sans effet.** Le caster ne fusionne
+pas les tables de sources et n'ouvre aucun flux à la demande avec cette section.
+Une configuration qui la contient peut réussir `--check`. Avant une migration, contrôlez
+le fichier hors ligne avec `caster -c FICHIER --check-migration`. Une liste `proxy` non vide
+bloque ce contrôle. Voir le [guide de migration du Hub](../tools/migration-caster/README.md).
 
-Dans `deploy/caster/caster.yaml`, décommentez la section `proxy` et donnez l'hôte amont :
+Pour relayer un flux précis, ajoutez une entrée `relay` dans `deploy/caster/caster.yaml`
+en dehors du bloc géré par le hub. Indiquez l'hôte autorisé dans `host`, le port dans
+`port`, le point de montage distant dans `mountpoint` et un nom local unique dans
+`local_mountpoint`. Chaque relais ouvre sa propre connexion sans attendre de rover.
 
-```yaml
-proxy:
-  - table_refresh_delay: 600
-    host:                caster.exemple.org
-    port:                2101
-```
-
-Si le caster amont demande un compte, ajoutez une ligne `hôte:utilisateur:mot_de_passe` dans
-`deploy/caster/host.auth`, par exemple `caster.exemple.org:utilisateur:motdepasse`. Ce fichier
-reste sur votre machine : ne le publiez jamais avec un vrai mot de passe.
-
-Puis redémarrez le caster : `docker compose up -d caster`. La table des sources du caster
-fusionne alors vos bases et celles du réseau amont ; un flux amont n'est ouvert que lorsqu'un
-rover le demande.
+Si le flux demande des identifiants, utilisez `credentials_file` et rendez le fichier
+accessible au caster dans le conteneur. Le relais ne consulte pas `host.auth` pour ce compte.
+Consultez le [guide des relais](../caster/docs/extensions/relais-amont.md) avant de
+recharger le caster.
 
 ## 2. Suivre des bases du réseau amont dans le hub (banc d'essai)
 
-Le hub peut suivre la qualité de quelques bases lues directement sur le caster amont. Dans
-`.env` :
+Le hub peut suivre directement la qualité de quelques bases, indépendamment de `relay`.
+Dans `.env`, renseignez `UPSTREAM_HOST` avec l'hôte autorisé et adaptez le port et les
+points de montage à votre banc.
 
 ```sh
-UPSTREAM_HOST=caster.exemple.org
+UPSTREAM_HOST=
 UPSTREAM_PORT=2101
 BENCH_NAME=BANC
 BENCH_MOUNTS_DECLARED=
@@ -50,5 +47,5 @@ pas de banc d'essai : le hub n'ouvre alors aucune connexion amont.
 
 ## 3. Revenir à une installation sans amont
 
-Recommentez la section `proxy`, videz `UPSTREAM_HOST` et les lignes `BENCH_*`, puis redémarrez
-(`docker compose up -d`).
+Retirez les relais de `relay` et rechargez le caster. Désactivez les bases du banc dans
+Vigie et videz `UPSTREAM_HOST` et les lignes `BENCH_*` avant de redémarrer le hub.

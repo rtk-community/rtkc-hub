@@ -84,6 +84,7 @@ typedef struct {
 	int64_t rover_max_reconnects;
 	/* VBS */
 	bool vbs_enabled;
+	bool vbs_admin; /* Neuf opérations d’administration, ouvertes d’origine ; VBS_ADMIN=0 les ferme. */
 	char *vbs_mountpoint;
 	char *vbs_config_dir;
 	char *vbsd_bin;

@@ -1,0 +1,84 @@
+diff --git a/tests/binaire.sh b/tests/binaire.sh
+index ca775da..78852ad 100755
+--- a/tests/binaire.sh
++++ b/tests/binaire.sh
+@@ -150,0 +151,61 @@ done
++# Contrôle strict hors ligne. Le chemin du YAML, les clés libres et toutes les valeurs
++# potentiellement sensibles contiennent une sentinelle. Vérifier les deux sorties ensemble.
++migration() {
++	printf '%b' "$E$3" > "$banc/SECRET.yaml"
++	code_migration=$1
++	motif_migration=$2
++	shift 3
++	attendu "$code_migration" "$motif_migration" "$@" "$BIN" -c "$banc/SECRET.yaml" --check-migration
++	pas_de_secret
++}
++# Sans fichier, aucun numéro de ligne ni chemin ne doit apparaître.
++message_absent="configuration illisible ou invalide, migration bloquée"
++attendu 1 "$message_absent" "$@" "$BIN" -c "$banc/SECRET-absent.yaml" --check-migration
++pas_de_secret
++essais=$((essais + 1))
++if ! printf '%s\n' "$message_absent" | cmp -s - "$sortie"; then
++	echecs=$((echecs + 1))
++	echo "ÉCHEC : diagnostic inattendu pour un fichier de migration absent"
++fi
++migration 0 "listen — active" '' "$@"
++migration 0 "metrics — active" 'metrics: Yes\nadmin_user: SECRET\n' "$@"
++migration 0 "metrics — désactivée" 'metrics: "oFF"\n' "$@"
++migration 0 "ban_failures — désactivée" 'ban_failures: 0\n' "$@"
++migration 0 "listen.proxy_protocol — active" '    proxy_protocol: on\n' "$@"
++migration 0 "listen.tls_private_key — désactivée" '    tls_private_key: SECRET\n    tls: no\n' "$@"
++migration 0 "listen.tls_private_key — active" '    tls_private_key: SECRET\n    tls_full_certificate_chain: SECRET\n    tls: on\n' "$@"
++migration 0 "source_auth_file — active" 'source_auth_file: SECRET-absent\n' "$@"
++migration 0 "relay — active" 'relay:\n  - host: SECRET\n    port: 1\n    mountpoint: SECRET\n    local_mountpoint: SECRET\n    credentials_file: SECRET-absent\n' "$@"
++migration 0 "proxy — désactivée" 'proxy: []\nsyslog:\ngraylog: []\n' "$@"
++migration 1 "proxy — sans effet" 'proxy:\n  - host: SECRET\n    port: 1\n    table_refresh_delay: 2\n    filter_file: SECRET-absent\n' "$@"
++migration 1 "syslog — sans effet" 'syslog:\n  - facility: daemon\n' "$@"
++migration 1 "graylog — sans effet" 'graylog:\n  - host: SECRET\n    port: 1\n    authorization: SECRET\n' "$@"
++migration 1 "ligne 3 : clé inconnue" 'SECRET: SECRET\n' "$@"
++migration 1 "ligne 3 : clé inconnue" '    SECRET: SECRET\n' "$@"
++migration 1 "ligne 3 : clé inconnue" 'listen.tls: false\n' "$@"
++migration 1 "ligne 8 : clé inconnue" 'rtcm_filter:\n  - apply: SECRET\n    convert:\n      - types: 1077\n        conversion: msm7_4\n        SECRET: SECRET\n' "$@"
++for cle in node endpoint syncer_auth webroots; do
++	migration 1 "$cle — à convertir" "$cle: SECRET\n" "$@"
++done
++migration 1 "configuration illisible ou invalide" '    port: SECRET\n' "$@"
++migration 1 "configuration illisible ou invalide" 'SECRET: 1\nSECRET: 2\n' "$@"
++
++# La limite des avertissements ordinaires ne doit pas tronquer le bilan de migration.
++inconnues=''
++i=0
++while [ "$i" -lt 70 ]; do
++	inconnues="${inconnues}SECRET$i: SECRET\n"
++	i=$((i + 1))
++done
++migration 1 "ligne 72 : clé inconnue" "$inconnues" "$@"
++attendu 1 "migration bloquée" "$@" "$BIN" --check-migration --yaml-seul -c "$banc/SECRET.yaml"
++pas_de_secret
++attendu 2 "exclut" "$@" "$BIN" --check-migration --resume -c "$banc/SECRET.yaml"
++pas_de_secret
++attendu 2 "exclut" "$@" "$BIN" --check-migration --check -c "$banc/SECRET.yaml"
++pas_de_secret
++# La lecture ordinaire garde sa tolérance des clés inconnues et des fonctions sans effet.
++printf '%b' "${E}syslog:\n  - facility: daemon\noption_libre: 1\n" > "$secret"
++attendu 0 "configuration valide" "$@" "$BIN" --check --yaml-seul -c "$secret"
++attendu 0 "clé inconnue" "$@" "$BIN" --check -c "$secret"
++
+diff --git a/tests/reprise.py b/tests/reprise.py
+index 7142487..1d92952 100644
+--- a/tests/reprise.py
++++ b/tests/reprise.py
+@@ -245,0 +246,2 @@ def essai_propre(base):
++    verifie("Une copie de configuration ne garantit pas sa prise en compte" in out and "--check-migration" in out,
++            "le verdict de copie appelle le contrôle des fonctions")
+@@ -267,0 +270,4 @@ def essai_propre(base):
++    for fonction in ("proxy", "graylog"):
++        verifie(any(l.startswith(f"[REMARQUE] fonction « {fonction} »") and "sans effet" in l
++                    and "--check-migration" in l for l in rapport.splitlines()),
++                f"{fonction} signalée sans effet même en cas de copie conforme")
+diff --git a/tests/test_reprise.c b/tests/test_reprise.c
+index 8a638e7..d8f7a43 100644
+--- a/tests/test_reprise.c
++++ b/tests/test_reprise.c
+@@ -393,0 +394 @@ static void essai_plan(void)
++	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);

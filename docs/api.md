@@ -81,7 +81,10 @@ Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 | `POST /register` | public | inscription libre-service (voir propositions un agent) |
 | `POST /ingest/telemetry` | jeton de base | télémétrie (voir propositions un agent) |
 
-| `GET /vbs` · `/vbs/bases` · `/vbs/coordinates` · `/vbs/decide` · `/vbs/coverage` · `/vbs/probes` · `/vbs/rovers` · `/vbs/stats` | viewer / operator | station virtuelle : voir vbs.md |
+| `GET /vbs` · `/vbs/decide` · `/vbs/coverage` · `/vbs/probes` · `/vbs/stats` | viewer / operator | station virtuelle, état et suivi |
+| `GET /vbs/bases` · `/vbs/coordinates` · `/vbs/rovers` | viewer | ouvert d’origine, fermé par [VBS_ADMIN=0](hub-c/administration-vbs.md), sessions limitées pour le lecteur |
+| `PUT /vbs/coordinates` · `DELETE /vbs/coordinates/{mp}` · `POST /vbs/reload` | operator | sauf VBS_ADMIN=0, références et régénération |
+| `POST /vbs/probes` · `PATCH /vbs/probes/{id}` · `DELETE /vbs/probes/{id}` | operator | sauf VBS_ADMIN=0, gestion des sondes |
 
 Moteur GNSS ([moteur.md](moteur.md)) :
 

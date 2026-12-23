@@ -6,7 +6,8 @@
  *
  *   GET    /api/v1/rover-accounts        équipe : comptes (sans empreinte), bases réservées,
  *                                        réglage « tout réservé », totaux ; ?q=… (morceau de
- *                                        l'identifiant), ?state=active|suspended|expired
+ *                                        l'identifiant), ?state=active|suspended|expired,
+ *                                        ?limit=1..100&offset=… et nombre filtré « matched »
  *   POST   /api/v1/rover-accounts        administrateur : {username, password?, max_sessions?,
  *                                        all_mounts?, mounts?, expires_at?} → 201 ; sans
  *                                        password, un mot de passe est tiré et rendu UNE fois
@@ -172,8 +173,9 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 	mh_db *db = entree(c, false, &acteur);
 	if (!db)
 		return;
-	enum { Q, ETAT, NQ };
-	mh_qfield q[NQ] = {[Q] = {.name = "q", .type = MH_Q_STR}, [ETAT] = {.name = "state", .type = MH_Q_STR}};
+	enum { Q, ETAT, LIMITE, DEBUT, NQ };
+	mh_qfield q[NQ] = {[Q] = {.name = "q", .type = MH_Q_STR}, [ETAT] = {.name = "state", .type = MH_Q_STR},
+			  [LIMITE] = {.name = "limit", .type = MH_Q_I64}, [DEBUT] = {.name = "offset", .type = MH_Q_I64}};
 	if (mh_query(c, q, NQ) != 0)
 		goto out_q;
 	if ((q[Q].present && mh_nul_500(c, q[Q].s, q[Q].len)) || (q[ETAT].present && mh_nul_500(c, q[ETAT].s, q[ETAT].len)))
@@ -187,13 +189,21 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto out_q;
 	}
-	const char *v[3] = {q[Q].present ? q[Q].s : nullptr, q[ETAT].present ? q[ETAT].s : nullptr, tout ? "true" : "false"};
+	/* Sans pagination explicite, conserver la liste complète pour les clients existants. */
+	char lim[32], off[32];
+	int64_t l = q[LIMITE].present ? q[LIMITE].i : 50, o = q[DEBUT].present ? q[DEBUT].i : 0;
+	mh_i64s(l < 1 ? 1 : l > 100 ? 100 : l, lim);
+	mh_i64s(o < 0 ? 0 : o, off);
+	const char *v[] = {q[Q].present ? q[Q].s : nullptr, q[ETAT].present ? q[ETAT].s : nullptr,
+			   tout ? "true" : "false", q[LIMITE].present || q[DEBUT].present ? lim : nullptr, off};
 	mh_json_reply(c, mh_q(db,
 			      "WITH t AS (" RC_VUE "),\n"
 			      "     f AS (SELECT * FROM t WHERE ($1::text IS NULL OR strpos(lower(username), lower($1)) > 0)\n"
-			      "                             AND ($2::text IS NULL OR state = $2))\n"
+			      "                             AND ($2::text IS NULL OR state = $2)),\n"
+			      "     page AS (SELECT * FROM f ORDER BY username COLLATE \"C\" LIMIT $4 OFFSET $5)\n"
 			      "SELECT json_build_object(\n"
-			      "  'accounts', COALESCE((SELECT json_agg(f ORDER BY f.username COLLATE \"C\") FROM f), '[]'::json),\n"
+			      "  'accounts', COALESCE((SELECT json_agg(p ORDER BY p.username COLLATE \"C\") FROM page p), '[]'::json),\n"
+			      "  'matched', (SELECT count(*) FROM f),\n"
 			      "  'reserve_all', $3::bool,\n"
 			      "  'reserved', COALESCE((SELECT json_agg(mountpoint ORDER BY mountpoint COLLATE \"C\")\n"
 			      "                          FROM rover_reserved_mounts), '[]'::json),\n"
@@ -201,7 +211,7 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 			      "                 'active', count(*) FILTER (WHERE state = 'active'),\n"
 			      "                 'suspended', count(*) FILTER (WHERE state = 'suspended'),\n"
 			      "                 'expired', count(*) FILTER (WHERE state = 'expired')) FROM t))",
-			      3, v, nullptr));
+			      5, v, nullptr));
 out_q:
 	mh_qfields_free(q, NQ);
 	mh_db_release(c->app->db, db);
