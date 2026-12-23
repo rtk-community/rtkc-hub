@@ -84,14 +84,16 @@ static void sleep_ms(int64_t ms)
 	}
 }
 
-/* tokio::time::interval(1 s) : premier tour immédiat, puis toutes les secondes depuis le départ. */
+/* Premier tour immédiat, puis une époque par seconde depuis le départ. Le Rust relit
+ * l'heure système à chaque tour, même pendant un rattrapage. Pour source, world,
+ * f9p et mosaic, le C ne suit plus ses changements une fois le flux démarré.
+ * Un réveil tardif restitue ainsi les époques attendues dans leur ordre. */
 typedef struct {
 	int64_t next;
 	int64_t utc_ms;
 } tick_t;
 
-/* Une époque par tour du simulateur à 1 Hz, y compris au rattrapage d'un réveil tardif.
- * L'UTC fixe l'origine du flux. L'horloge monotone règle toujours les attentes. */
+/* L'UTC fixe l'origine du flux. L'horloge monotone règle les attentes. */
 static void tick_init(tick_t *t)
 {
 	t->next = mono_ms();
