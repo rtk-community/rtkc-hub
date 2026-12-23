@@ -20,6 +20,8 @@ BANDES = ("L1", "L2", "L5", "L6", "E1", "E5a", "E5b", "E5", "E6", "B1", "B1C",
 GEOMETRIES = ("ouverte", "partiellement_masquee", "masquee", "mixte")
 HEURE_MS = 3_600_000
 MIN_TRACES = 6
+SEUIL_FIX_M = 0.10  # Erreur d'un FIX comptée à part au-delà (strictement), en H comme en V.
+DECIMALE = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?")
 
 
 class ErreurDonnees(ValueError):
@@ -116,6 +118,8 @@ def lire_plan(chemin):
 
 
 def position(cellules):
+    # float() seul accepterait « 1_5 », « 1e3 », « nan » et les espaces autour du nombre.
+    exiger(all(DECIMALE.fullmatch(c) for c in cellules), "Position invalide.")
     try:
         point = tuple(map(float, cellules))
     except ValueError:
@@ -168,12 +172,44 @@ def distribution(valeurs):
         bas = int(x)
         return valeurs[bas] + (x - bas) * (valeurs[math.ceil(x)] - valeurs[bas])
 
-    return {"n": len(valeurs), "p50": quantile(0.50), "p95": quantile(0.95)}
+    return {"n": len(valeurs), "p50": quantile(0.50), "p95": quantile(0.95),
+            "max": valeurs[-1] if valeurs else None}
 
 
-def statistiques(traces, mode, prevues):
+class Erreurs:
+    """Erreurs d'une composante, avec le compte de celles qui dépassent le seuil.
+
+    Un épisode est une suite d'époques consécutives d'une même trace, toutes retenues et
+    toutes au-delà du seuil. Toute autre époque le termine, comme la fin de la trace.
+    """
+
+    def __init__(self, seuil):
+        self.seuil, self.valeurs = seuil, []
+        self.hors_seuil = self.episodes = 0
+        self.ouvert = False
+
+    def ajouter(self, valeur):
+        self.valeurs.append(valeur)
+        if valeur > self.seuil:
+            self.hors_seuil += 1
+            self.episodes += not self.ouvert
+            self.ouvert = True
+        else:
+            self.ouvert = False
+
+    def couper(self):
+        self.ouvert = False
+
+    def bilan(self):
+        return {**distribution(self.valeurs), "au_dela_du_seuil": self.hors_seuil,
+                "episodes_au_dela_du_seuil": self.episodes}
+
+
+def statistiques(traces, mode, prevues, seuil):
     trous = fix = pertes = absents = sans_fix = fin_sans_fix = 0
-    temps, h, v, h_communs, v_communs = [], [], [], [], []
+    temps = []
+    h, v, h_communs, v_communs = (Erreurs(seuil) for _ in range(4))
+    toutes = (h, v, h_communs, v_communs)
     for trace in traces:
         serie = trace.rejeux.get(mode)
         if serie is None:
@@ -188,6 +224,8 @@ def statistiques(traces, mode, prevues):
                 trous += point is None
                 pertes += precedent
                 precedent = False
+                for erreurs in toutes:
+                    erreurs.couper()
                 continue
             precedent = True
             fix += 1
@@ -195,12 +233,21 @@ def statistiques(traces, mode, prevues):
                 premier = i * trace.plan["pas_ms"] / 1000
             ref = trace.references[i]
             if ref is None:
+                for erreurs in toutes:
+                    erreurs.couper()
                 continue
-            h.append(math.hypot(point[0] - ref[0], point[1] - ref[1]))
-            v.append(abs(point[2] - ref[2]))
+            erreur_h = math.hypot(point[0] - ref[0], point[1] - ref[1])
+            erreur_v = abs(point[2] - ref[2])
+            h.ajouter(erreur_h)
+            v.ajouter(erreur_v)
             if len(trace.rejeux) == len(MODES) and all(s[i] for s in trace.rejeux.values()):
-                h_communs.append(h[-1])
-                v_communs.append(v[-1])
+                h_communs.ajouter(erreur_h)
+                v_communs.ajouter(erreur_v)
+            else:
+                h_communs.couper()
+                v_communs.couper()
+        for erreurs in toutes:
+            erreurs.couper()
         fin_sans_fix += not precedent
         if premier is None:
             sans_fix += 1
@@ -215,13 +262,13 @@ def statistiques(traces, mode, prevues):
         "echecs_sans_fix": sans_fix,
         "traces_sans_fix_final": fin_sans_fix,
         "temps_premier_fix_s": distribution(temps),
-        "fix_sans_temoin": fix - len(h),
-        "erreurs_fix_m": {"h": distribution(h), "v": distribution(v)},
-        "erreurs_fix_communs_m": {"h": distribution(h_communs), "v": distribution(v_communs)},
+        "fix_sans_temoin": fix - len(h.valeurs),
+        "erreurs_fix_m": {"h": h.bilan(), "v": v.bilan()},
+        "erreurs_fix_communs_m": {"h": h_communs.bilan(), "v": v_communs.bilan()},
     }
 
 
-def resumer(traces):
+def resumer(traces, seuil):
     prevues = sum(len(t.references) for t in traces)
     triples = [t for t in traces if len(t.rejeux) == len(MODES)]
     appariees = completes = 0
@@ -236,11 +283,13 @@ def resumer(traces):
         "epoques_prevues_par_mode": prevues,
         "epoques_appariees_avec_temoin": appariees,
         "epoques_sans_temoin": sum(t.references.count(None) for t in traces),
-        "modes": {mode: statistiques(traces, mode, prevues) for mode in MODES},
+        "modes": {mode: statistiques(traces, mode, prevues, seuil) for mode in MODES},
     }
 
 
-def analyser(dossier):
+def analyser(dossier, seuil=SEUIL_FIX_M):
+    exiger(type(seuil) in (float, int) and math.isfinite(seuil) and 0 <= seuil <= 50_000_000,
+           "Seuil invalide.")
     traces = lire_plan(dossier / "plan.json")
     lire_csv(dossier / "temoins.csv", traces, True)
     lire_csv(dossier / "solutions.csv", traces, False)
@@ -250,11 +299,12 @@ def analyser(dossier):
         groupes[trace.groupe].append(trace)
     strates = {}
     for distance in DISTANCES:
-        bilan = resumer(distances[distance])
+        bilan = resumer(distances[distance], seuil)
         bilan["traces_completes_manquantes"] = max(0, MIN_TRACES - bilan["traces_completes"])
         bilan["minimum_atteint"] = bilan["traces_completes"] >= MIN_TRACES
         strates[distance] = bilan
     return {
+        "seuil_fix_m": seuil,
         "minimum_par_distance": MIN_TRACES,
         "minimum_atteint_partout": all(s["minimum_atteint"] for s in strates.values()),
         "toutes_traces_completes": all(s["traces_prevues"] == s["traces_completes"]
@@ -262,7 +312,7 @@ def analyser(dossier):
         "par_distance": strates,
         "par_configuration": [
             {"distance": d, "materiel": m, "bandes": b, "geometrie": g,
-             **resumer(groupes[(d, m, b, g)])}
+             **resumer(groupes[(d, m, b, g)], seuil)}
             for d, m, b, g in sorted(groupes)
         ],
     }
@@ -271,9 +321,12 @@ def analyser(dossier):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dossier", type=Path, help="Dossier du plan et des deux CSV")
+    parser.add_argument("--seuil-fix-m", type=float, default=SEUIL_FIX_M, metavar="METRES",
+                        help="Erreur d'un FIX, horizontale ou verticale, comptée à part "
+                             "au-delà de cette valeur (défaut : %(default)s m)")
     args = parser.parse_args()
     try:
-        rapport = analyser(args.dossier)
+        rapport = analyser(args.dossier, args.seuil_fix_m)
     except ErreurDonnees as erreur:
         print(f"Analyse refusée. {erreur}", file=sys.stderr)
         return 2

@@ -22,7 +22,7 @@ SOL = "trace,mode,t_ms,etat,e_m,n_m,u_m".split(",")
 
 class CasGNSS(unittest.TestCase):
     def setUp(self):
-        provisoire = tempfile.TemporaryDirectory(dir=Path(__file__).parent)
+        provisoire = tempfile.TemporaryDirectory(prefix="qualite-gnss-")
         self.addCleanup(provisoire.cleanup)
         self.dossier = Path(provisoire.name)
         self.plan = {"traces": [], "rejeux": []}
@@ -76,8 +76,10 @@ class CasGNSS(unittest.TestCase):
         self.assertEqual(direct["fix_sans_temoin"], 1)
         self.assertEqual(direct["temps_premier_fix_s"]["p50"], 0)
         self.assertEqual(strate["modes"]["NEAR"]["temps_premier_fix_s"]["p50"], PAS / 1000)
-        self.assertEqual(direct["erreurs_fix_m"]["h"], {"n": 2, "p50": 2.5, "p95": 4.75})
-        self.assertEqual(direct["erreurs_fix_m"]["v"], {"n": 2, "p50": 2, "p95": 2.9})
+        self.assertEqual(direct["erreurs_fix_m"]["h"], {"n": 2, "p50": 2.5, "p95": 4.75, "max": 5, "au_dela_du_seuil": 1,
+                          "episodes_au_dela_du_seuil": 1})
+        self.assertEqual(direct["erreurs_fix_m"]["v"], {"n": 2, "p50": 2, "p95": 2.9, "max": 3, "au_dela_du_seuil": 2,
+                          "episodes_au_dela_du_seuil": 2})
         self.assertEqual(direct["erreurs_fix_communs_m"]["h"]["p95"], 0)
         for mode in strate["modes"].values():
             self.assertEqual(mode["erreurs_fix_communs_m"]["v"]["n"], 1)
@@ -182,6 +184,107 @@ class CasGNSS(unittest.TestCase):
             with self.assertRaisesRegex(gnss.ErreurDonnees, "dupliquée"):
                 self.analyser()
             lignes.pop()
+
+    def test_aucun_fichier_dans_les_sources(self):
+        sources = Path(__file__).resolve().parent
+        avant = sorted(p.name for p in sources.iterdir() if p.name != "__pycache__")
+        self.ajouter()
+        self.analyser()
+        self.assertNotIn(sources, (self.dossier.resolve(), *self.dossier.resolve().parents))
+        self.assertEqual(sorted(p.name for p in sources.iterdir() if p.name != "__pycache__"), avant)
+
+    def test_positions_ecrites_autrement_qu_en_decimales(self):
+        self.ajouter()
+        for invalide in ("1_5", "1e3", "1E3", " 1.5", "1.5 ", "1,5", ".5", "5.", "0x10", "1.5.2",
+                         "--1", "+-1", "+", "-", "１.５", "1\u00a05", "Infinity", "NaN"):
+            for ligne, indice in ((self.ref[1], 3), (self.ref[1], 5), (self.sol[1], 4), (self.sol[1], 6)):
+                with self.subTest(invalide=invalide, indice=indice):
+                    avant = ligne[indice]
+                    ligne[indice] = invalide
+                    with self.assertRaisesRegex(gnss.ErreurDonnees, "Position invalide"):
+                        self.analyser()
+                    ligne[indice] = avant
+        for valide, valeur in (("+12.5", 12.5), ("-12.50", -12.5), ("0012", 12.0), ("-0", 0.0)):
+            with self.subTest(valide=valide):
+                self.assertEqual(gnss.position([valide] * 3), (valeur,) * 3)
+        self.ref[1][3:] = ["+129805.1875", "203119.2500", "0040859.125"]
+        self.assertEqual(self.premier()["modes"]["direct"]["erreurs_fix_m"]["h"]["max"], 0)
+
+    def test_un_mauvais_cas_rare_reste_visible(self):
+        """Quelques FIX faux d'un seul tenant, invisibles au p95, apparaissent quand même."""
+        pas = 36_000  # Cent cases.
+        cle = self.ajouter()
+        self.plan["traces"][0]["pas_ms"] = pas
+        temoin = self.plan["traces"][0]["temoin"]
+        self.ref = [REF] + [[cle, temoin, k * pas, *ORIGINE] for k in range(100)]
+        self.sol = [SOL]
+        faux = {"direct": (), "NEAR": (), "VBS": (10, 11, 12, 40)}
+        for mode in gnss.MODES:
+            for k in range(100):
+                e, n, u = ORIGINE
+                if k in faux[mode]:
+                    e, u = e + 1.5, u - 0.75
+                self.sol.append([cle, mode, k * pas, "FIX", e, n, u])
+        s = self.premier()
+        self.assertEqual(self.analyser()["seuil_fix_m"], gnss.SEUIL_FIX_M)
+        for mode in ("direct", "NEAR"):
+            for bloc in ("erreurs_fix_m", "erreurs_fix_communs_m"):
+                self.assertEqual(s["modes"][mode][bloc]["h"],
+                                 {"n": 100, "p50": 0, "p95": 0, "max": 0, "au_dela_du_seuil": 0,
+                                  "episodes_au_dela_du_seuil": 0})
+        for bloc in ("erreurs_fix_m", "erreurs_fix_communs_m"):
+            vbs = s["modes"]["VBS"][bloc]
+            self.assertEqual(vbs["h"], {"n": 100, "p50": 0, "p95": 0, "max": 1.5,
+                                        "au_dela_du_seuil": 4, "episodes_au_dela_du_seuil": 2})
+            self.assertEqual(vbs["v"], {"n": 100, "p50": 0, "p95": 0, "max": 0.75,
+                                        "au_dela_du_seuil": 4, "episodes_au_dela_du_seuil": 2})
+        # Une époque sans FIX, sans témoin ou hors des époques communes termine l'épisode.
+        self.sol[1 + 200 + 11][3:] = ["FLOAT", "", "", ""]
+        vbs = self.premier()["modes"]["VBS"]
+        self.assertEqual((vbs["erreurs_fix_m"]["h"]["au_dela_du_seuil"],
+                          vbs["erreurs_fix_m"]["h"]["episodes_au_dela_du_seuil"]), (3, 3))
+        self.sol[1 + 200 + 11][3:] = ["FIX", ORIGINE[0] + 1.5, ORIGINE[1], ORIGINE[2]]
+        retire = self.ref.pop(1 + 11)
+        vbs = self.premier()["modes"]["VBS"]
+        self.assertEqual((vbs["fix_sans_temoin"], vbs["erreurs_fix_m"]["h"]["au_dela_du_seuil"],
+                          vbs["erreurs_fix_m"]["h"]["episodes_au_dela_du_seuil"]), (1, 3, 3))
+        self.ref.insert(1 + 11, retire)
+        self.sol[1 + 11][3:] = ["AUTRE", "", "", ""]  # Mode direct : l'époque 11 n'est plus commune.
+        vbs = self.premier()["modes"]["VBS"]
+        self.assertEqual(vbs["erreurs_fix_m"]["h"]["episodes_au_dela_du_seuil"], 2)
+        self.assertEqual((vbs["erreurs_fix_communs_m"]["h"]["n"],
+                          vbs["erreurs_fix_communs_m"]["h"]["au_dela_du_seuil"],
+                          vbs["erreurs_fix_communs_m"]["h"]["episodes_au_dela_du_seuil"]), (99, 3, 3))
+
+    def test_seuil_strict_reglable_et_refuse_s_il_est_invalide(self):
+        self.ajouter()
+        self.sol[1][-3:] = [ORIGINE[0] + 0.5, ORIGINE[1], ORIGINE[2] + 0.25]
+        self.sauver()
+        for seuil, attendu_h, attendu_v in ((0.5, 0, 0), (0.25, 1, 0), (0.2, 1, 1), (0, 1, 1), (1, 0, 0)):
+            with self.subTest(seuil=seuil):
+                rapport = gnss.analyser(self.dossier, seuil)
+                erreurs = rapport["par_distance"][gnss.DISTANCES[0]]["modes"]["direct"]["erreurs_fix_m"]
+                self.assertEqual(rapport["seuil_fix_m"], seuil)
+                self.assertEqual((erreurs["h"]["au_dela_du_seuil"], erreurs["v"]["au_dela_du_seuil"]),
+                                 (attendu_h, attendu_v))
+                self.assertEqual((erreurs["h"]["max"], erreurs["v"]["max"]), (0.5, 0.25))
+        for invalide in (-0.01, float("nan"), float("inf"), "0.1", None, True):
+            with self.subTest(invalide=invalide):
+                with self.assertRaisesRegex(gnss.ErreurDonnees, "Seuil invalide"):
+                    gnss.analyser(self.dossier, invalide)
+        for arguments, code, seuil in ((["--seuil-fix-m", "0.25"], 0, 0.25), ([], 0, gnss.SEUIL_FIX_M),
+                                       (["--seuil-fix-m", "-1"], 2, None),
+                                       (["--seuil-fix-m", "nan"], 2, None)):
+            with self.subTest(arguments=arguments):
+                sortie, erreurs = io.StringIO(), io.StringIO()
+                with patch.object(sys, "argv", ["analyse_gnss.py", *arguments, str(self.dossier)]), \
+                        redirect_stdout(sortie), redirect_stderr(erreurs):
+                    self.assertEqual(gnss.main(), code)
+                if code == 0:
+                    self.assertEqual(json.loads(sortie.getvalue())["seuil_fix_m"], seuil)
+                else:
+                    self.assertEqual(sortie.getvalue(), "")
+                    self.assertIn("Seuil invalide", erreurs.getvalue())
 
     def test_sortie_sans_identifiants_ni_coordonnees(self):
         self.ajouter()

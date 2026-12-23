@@ -9,13 +9,16 @@ Depuis ce dossier, avec Python 3.9 ou plus récent et sa bibliothèque standard,
 ```powershell
 python -B test_analyse_gnss.py
 python -B analyse_gnss.py "C:\chemin\vers\campagne"
+python -B analyse_gnss.py --seuil-fix-m 0.05 "C:\chemin\vers\campagne"
 ```
 
-Le rapport JSON est écrit sur la sortie standard. Le code de sortie 0 indique une analyse exécutée, même si la couverture est incomplète. Le code 2 signale un refus, avec un diagnostic sur la sortie d’erreur. Les tests utilisent uniquement des cas arithmétiques artificiels dans un répertoire temporaire.
+L’option `--seuil-fix-m` fixe, en mètres, l’erreur au-delà de laquelle un FIX est compté à part. Sa valeur par défaut est 0,10 m. Elle s’applique séparément à l’erreur horizontale et à l’erreur verticale. Le seuil est fini, positif ou nul, et la comparaison est stricte. Choisir le seuil avant de lire les résultats et le noter avec la campagne. Le rapport le rappelle dans `seuil_fix_m`.
+
+Le rapport JSON est écrit sur la sortie standard. Le code de sortie 0 indique une analyse exécutée, même si la couverture est incomplète. Le code 2 signale un refus, avec un diagnostic sur la sortie d’erreur. Les tests utilisent uniquement des cas arithmétiques artificiels dans le répertoire temporaire du système. Ils n’écrivent rien dans ce dossier.
 
 ## Préparation des trois fichiers
 
-Utiliser UTF-8 et des décimales avec un point. Conserver les fichiers bruts dans un dossier privé. Inscrire au plan **toutes les traces prévues**, même sans résultat. Chaque trace décrit une heure sur la grille commune allant de 0 inclus à 3 600 000 ms exclus. Le pas est constant sur une trace. L’origine temporelle est le début du rejeu, avant le premier FIX. Préparer les trois modes avec la même origine, les mêmes observations et les mêmes réglages du solveur.
+Utiliser UTF-8 et des décimales avec un point. Une coordonnée s’écrit avec des chiffres, un point décimal facultatif suivi d’au moins un chiffre, et un signe `+` ou `-` facultatif en tête, par exemple `12`, `-0.25` ou `+129805.1875`. Les tirets bas, les exposants, les espaces, la virgule et les écritures `.5` ou `5.` sont refusés. Conserver les fichiers bruts dans un dossier privé. Inscrire au plan **toutes les traces prévues**, même sans résultat. Chaque trace décrit une heure sur la grille commune allant de 0 inclus à 3 600 000 ms exclus. Le pas est constant sur une trace. L’origine temporelle est le début du rejeu, avant le premier FIX. Préparer les trois modes avec la même origine, les mêmes observations et les mêmes réglages du solveur.
 
 ### `plan.json`
 
@@ -67,4 +70,6 @@ Pour les solutions, renseigner les trois coordonnées uniquement pour `FIX`. Pou
 - `taux_fix` est une fraction de 0 à 1. Son dénominateur est la somme des époques prévues, y compris les trous et les rejeux absents. Une cadence plus élevée donne davantage de poids à une trace. Une interruption après FIX compte pour une perte, y compris lors d’un trou. Le début de chaque trace remet cet état à zéro.
 - `temps_premier_fix_s` porte sur les traces ayant obtenu un FIX. `echecs_sans_fix` conserve les échecs au terme de l’heure, y compris les rejeux absents que dénombre aussi `rejeux_absents`. `traces_sans_fix_final` inclut également les traces ayant perdu le FIX avant la fin. Aucun délai fictif n’est attribué.
 - `erreurs_fix_m` utilise les FIX avec témoin de chaque mode. `erreurs_fix_communs_m` retient exactement les mêmes époques avec témoin et FIX dans **les trois modes**. Cette sélection peut écarter les périodes difficiles. Lire ces distributions avec les taux, les pertes et les effectifs. L’erreur H vaut la norme des écarts est et nord. L’erreur V vaut la valeur absolue de l’écart vertical.
-- Les distributions donnent `n`, `p50` et `p95` par interpolation linéaire au rang `(n − 1) × p`, compté depuis zéro. Une statistique sans observations vaut `null`. Les agrégats ne contiennent ni coordonnées, ni identifiants, ni empreintes. Ils ne classent pas les modes.
+- Les distributions donnent `n`, `p50` et `p95` par interpolation linéaire au rang `(n − 1) × p`, compté depuis zéro, ainsi que `max`, la plus grande valeur observée. Une statistique sans observations vaut `null`.
+- Un quantile peut cacher un mauvais cas rare. Les erreurs en FIX donnent donc aussi `au_dela_du_seuil`, le nombre d’époques dont l’erreur dépasse strictement `seuil_fix_m`, et `episodes_au_dela_du_seuil`. Un épisode est une suite d’époques consécutives d’une même trace, toutes retenues dans la distribution et toutes au-delà du seuil. Une époque sous le seuil, sans FIX, sans témoin, manquante ou hors des époques communes termine l’épisode. Ces comptes décrivent les écarts au témoin. Ils ne désignent pas à eux seuls une fausse fixation, dont la cause reste à établir sur les journaux.
+- Les agrégats ne contiennent ni coordonnées, ni identifiants, ni empreintes. Ils ne classent pas les modes.
