@@ -16,6 +16,8 @@ Pour deux captures locales brutes de la même fenêtre sans en-tête, sur un poi
 ## Unités numérotées
 
 ```sh
+python3 -B scripts/essai-transport-local.py --caster "$CASTER_HUB"
+python3 -B scripts/essai-transport-local.py --caster "$CASTER_HUB" --palier
 python3 -B scripts/essai-transport-local.py --caster "$CASTER_HUB" --encadree
 python3 -B scripts/essai-transport-local.py --caster "$CASTER_HUB" --encadree --palier
 python3 -B scripts/essai-transport-local.py --caster "$CASTER_HUB" --encadree --incident-journal "$EXPORT_JOURNAL"
@@ -23,4 +25,18 @@ python3 -B scripts/essai-transport-local.py --caster "$CASTER_HUB" --encadree --
 
 Le test court dure quatre secondes utiles sur vingt lecteurs. L’option `--palier` ajoute la qualification directe de l’instrument, puis 200 lecteurs, une minute de chauffe, cinq minutes utiles et dix secondes de vidange. Avec `--incident-journal`, préciser le chemin local de `mh-export-journal`. Cette série distincte mesure 90 secondes utiles dont 60 d’indisponibilité du collecteur local. Elle vérifie aussi la reprise des événements. Le p99 est calculé par rang supérieur. La charge CPU est celle du générateur pendant la fenêtre utile et exclut le service.
 
-Sans `--encadree`, l’essai court injecte un motif brut contenant l’octet D3. Ce scénario peut échouer si des unités restent incomplètes à échéance. L’option `--motif-sans-d3` remplace uniquement cet octet du motif fixe par D2 dans un essai court distinct. Conserver les deux résultats. Un retour non nul signale une divergence ou un budget dépassé.
+## Contrôle du découpage
+
+Le motif brut contient volontairement la suite D3 D4 D5. La mention RAW dans le catalogue est descriptive. Pour transporter des octets opaques, le banc inscrit ses vingt points fictifs dans `raw_mountpoints`. La série `--encadree` et les deux témoins conservent le découpage RTCM ordinaire.
+
+Le mode brut ne décode et ne transforme aucune trame. Ne pas l’appliquer aux corrections qui doivent être filtrées. Le banc n’emploie ni filtre, ni conversion, ni NEAR. Les réglages de déploiement ne sont jamais modifiés.
+
+```sh
+python3 -B scripts/temoin_rtcm/decoupage.py --caster "$CASTER_HUB"
+python3 -B scripts/essai-transport-local.py --caster "$CASTER_HUB" --temoin-decoupage
+python3 -B scripts/essai-transport-local.py --caster "$CASTER_HUB" --motif-sans-d3
+```
+
+Le premier diagnostic vérifie les octets à la réception. Sans déclaration brute, le découpeur attend une trame candidate de 219 octets à partir de l’offset 228. Il livre d’abord 228 octets sur 250. Au bout d’une seconde, le diagnostic envoie les 197 octets complémentaires, puis vérifie la restitution des 447 octets dans l’ordre. En brut, les 250 premiers octets doivent déjà être arrivés avant la suite. Cette expérience indépendante n’ajoute aucun octet au banc de charge.
+
+Le deuxième appel est un témoin négatif. Le résultat attendu est un code de sortie 1 et 300 unités complètes sur 320 avant l’échéance. Le dernier appel conserve la même configuration et remplace uniquement D3 par D2 dans le motif fixe. Les 320 unités sont alors attendues. Garder les deux résultats avec leurs codes de sortie.

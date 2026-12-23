@@ -50,16 +50,20 @@ def trame(source, numero, encadree):
     return bloc + crc.to_bytes(3, 'big')
 
 
-def config(d, port):
-    lignes, droits = [], []
+def config(d, port, *, brut=False):
+    lignes, droits, points = [], [], []
     mdp = secrets.token_hex(18)
     for i in range(1, 21):
         mp = f'TEST{i:02}'
+        points.append(mp)
         lignes.append(f'STR;{mp};Transport;RAW;;2;GPS;TEST;FRA;46;2;0;0;essai;none;N;N;8000;')
         droits.append(f'{mp}:{mp}:{mdp}')
     for fichier, contenu in [('sources', droits), ('table', lignes), ('hotes', ['# vide']),
                              ('acces', [ADRESSE + ' -1'])]:
         (d / fichier).write_text('\n'.join(contenu) + '\n', encoding='ascii')
+    # Le format STR est descriptif. Seuls ces points fictifs dédiés, sans aucun
+    # filtre, doivent contourner le découpage RTCM pendant le scénario opaque.
+    declaration = 'raw_mountpoints: [' + ', '.join(points) + ']\n' if brut else ''
     (d / 'essai.yaml').write_text(f"""listen:
   - port: {port}
     ip: {ADRESSE}
@@ -72,7 +76,7 @@ access_log: acces.log
 log: service.log
 log_level: INFO
 admin_user: admin
-""", encoding='ascii')
+{declaration}""", encoding='ascii')
     return mdp
 
 
@@ -84,7 +88,7 @@ async def attendre(ns):
         await asyncio.sleep(t / 1e9)
 
 
-async def essai(d, chemin, mode, encadree, journal_test=None):
+async def essai(d, chemin, mode, encadree, journal_test=None, *, temoin=False):
     direct = mode == 'direct'
     court = mode == 'court'
     nombre = 20 if court else 200
@@ -188,7 +192,8 @@ async def essai(d, chemin, mode, encadree, journal_test=None):
             with socket.socket() as sonde:
                 sonde.bind((ADRESSE, 0))
                 port = sonde.getsockname()[1]
-            mdp = config(d, port)
+            bilan['brut_declare'] = not (encadree or temoin)
+            mdp = config(d, port, brut=bilan['brut_declare'])
             bilan['binaire_sha256'] = hashlib.sha256(chemin.read_bytes()).hexdigest()
             with (d / 'sortie').open('wb') as journal:
                 service = subprocess.Popen([str(chemin), '-c', 'essai.yaml'], cwd=d, stdout=journal,
@@ -279,7 +284,11 @@ if __name__ == '__main__':
     ap.add_argument('--palier', action='store_true', help='qualifier le générateur puis essayer 200 rovers')
     ap.add_argument('--incident-journal', type=Path, help='chemin de mh-export-journal pour le scénario de panne')
     ap.add_argument('--motif-sans-d3', action='store_true', help='isoler le rôle du préambule dans le motif brut')
+    ap.add_argument('--temoin-decoupage', action='store_true',
+                    help='rejouer le motif brut sans déclaration, en conservant le verdict de livraison')
     opt = ap.parse_args()
+    if opt.temoin_decoupage and (opt.encadree or opt.palier or opt.incident_journal):
+        ap.error("Le témoin sans déclaration est réservé à l’essai court du motif brut")
     if opt.motif_sans_d3:
         if opt.encadree or opt.palier or opt.incident_journal:
             ap.error("Le motif de contrôle concerne uniquement l’essai court brut")
@@ -289,7 +298,8 @@ if __name__ == '__main__':
     for etape in (['court', 'direct', 'incident'] if opt.incident_journal else ['court', 'direct', 'palier'] if opt.palier else ['court']):
         with tempfile.TemporaryDirectory() as temporaire:
             resultat = asyncio.run(essai(Path(temporaire), opt.caster.resolve(), etape, opt.encadree,
-                                         opt.incident_journal.resolve() if etape == 'incident' else None))
+                                         opt.incident_journal.resolve() if etape == 'incident' else None,
+                                         temoin=opt.temoin_decoupage or opt.motif_sans_d3))
         if opt.motif_sans_d3:
             resultat['motif_sans_d3'] = True
         print(json.dumps(resultat, sort_keys=True), flush=True)
