@@ -39,7 +39,7 @@ def exercice(binaire, racine, mode):
 
     def navigateur():
         script = Path(__file__).resolve().parents[3] / 'scripts/test-hub-vbs-administration.cjs'
-        subprocess.run(['node', str(script), f'http://127.0.0.1:{h.port}', mode],
+        subprocess.run(['node', str(script), f'http://127.0.0.1:{h.port}', '0' if mode == '0' else '1'],
                        env=dict(os.environ, ESSAI_VBS_MDP=mdp), check=True)
 
     def connexion(nom):
@@ -56,16 +56,15 @@ def exercice(binaire, racine, mode):
         verifier(h.attendre(), 'démarrage du Hub')
         admin = connexion('admin')
         etat = appel('GET', 'vbs/settings', 200, jeton=admin)
-        verifier(etat.get('administration') is (mode == '1'), 'capacité annoncée')
+        verifier(etat.get('administration') is (mode != '0'), 'capacité annoncée')
         verifier(etat['enabled'] is False, 'le moteur reste éteint')
         appel('GET', 'vbs/probes', 200, jeton=admin)
-        if mode != '1':
+        if mode == '0':
             for methode, chemin, donnees in operations:
                 appel(methode, 'vbs/' + chemin, 404, donnees, admin)
             verifier(socle.psql(base, db, 'SELECT (SELECT count(*) FROM vbs_probes) + '
                                           '(SELECT count(*) FROM vbs_coordinates)') == '0', 'aucune écriture')
-            if mode == 'absent':
-                navigateur()
+            navigateur()
             return
         for nom, role in [('essai-op', 'operator'), ('essai-lecture', 'viewer')]:
             appel('POST', 'users', 200, {'username': nom, 'password': mdp, 'role': role}, admin)

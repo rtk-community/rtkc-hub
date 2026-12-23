@@ -30,7 +30,7 @@
 
 - Vigie. Les interrupteurs actifs passent au vert, ou au bleu avec la palette pour daltoniens. Les règles de modération illisibles sont signalées sans proposer de les activer ou désactiver.
 
-- Vigie, VBS. Les neuf opérations d’administration nécessitent désormais `VBS_ADMIN=1`. Les changements de contexte entre démonstration et exploitation empêchent les écritures depuis un écran périmé.
+- Vigie, VBS. Les neuf opérations d’administration restent ouvertes d’origine ; le nouveau réglage `VBS_ADMIN=0` les ferme. Les changements de contexte entre démonstration et exploitation empêchent les écritures depuis un écran périmé.
 
 - Vigie, Réseau. Catalogue des moteurs de correction par usage, disponibilité de NEAR sans rover, supervision et réglages de VBS+ sur publications locales. VBS+ reste éteint par défaut.
 - Vigie, Système › Données. Chaque interrupteur s'applique dès le clic. Couper un réglage demande une confirmation quand cela efface des données. « Enregistrer » ne sert plus qu'aux durées et aux adresses, et reste visible en bas de l'écran.

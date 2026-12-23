@@ -85,7 +85,7 @@ x-hub-env: &hub-env
   # VBS (station virtuelle, service vbsd) : allumé et éteint dans Vigie (Réseau › VBS) ; VBS_ENABLE
   # n'est que la valeur de départ tant que rien n'y a été réglé.
   VBS_ENABLE: ${VBS_ENABLE:-0}
-  VBS_ADMIN: ${VBS_ADMIN:-0}
+  VBS_ADMIN: ${VBS_ADMIN:-1}
   VBS_MOUNTPOINT: ${VBS_MOUNTPOINT:-VBS}
   VBS_CONFIG_DIR: /etc/vbs
   # Bases témoins exclues du calcul du VBS (noms exacts séparés par des virgules ; vide par défaut).

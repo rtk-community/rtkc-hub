@@ -70,7 +70,8 @@ out:
 }
 
 /* VBS_ADMIN est indépendant de l’interrupteur du moteur. Une installation
- * peut préparer les références à froid. Chaque route conserve ses droits. */
+ * peut préparer les références à froid. Chaque route conserve ses droits.
+ * Ouvert d’origine ; VBS_ADMIN=0 ferme les neuf opérations (404). */
 NODISCARD static bool administration(mh_ctx *c)
 {
 	if (c->app->cfg.vbs_admin)
