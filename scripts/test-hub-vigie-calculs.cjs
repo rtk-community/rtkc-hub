@@ -563,6 +563,27 @@ function fauxCaster() {
     await message(p, /Réglages PPP enregistrés/);
     pp = (await api(p, 'GET', '/api/v1/ppp')).j.settings;
     ok(pp.rtk_neighbours === 3 && pp.rtk_max_km === 80, '[voisines] rayon et nombre de voisines dans le hub');
+    // Une requête groupée ne doit laisser aucun réglage partiel, même si le dernier champ échoue.
+    const horodatage = () => sql('SELECT updated_at FROM ssr_config WHERE id = 1');
+    const avantRefus = horodatage();
+    const modifier = (n) => api(p, 'PATCH', '/api/v1/ppp', { ppp_interval_s: 12, rtk_max_km: 60, rtk_neighbours: n });
+    eq((await modifier(7)).s, 400, '[ppp] le serveur refuse sept voisines');
+    eq((await api(p, 'GET', '/api/v1/ppp')).j.settings, pp, '[ppp] réglages intacts après refus du dernier champ');
+    eq(horodatage(), avantRefus, '[ppp] horodatage intact après refus du dernier champ');
+    // La base jetable refuse la dernière écriture malgré des champs valides.
+    sql('ALTER TABLE ssr_config ADD CONSTRAINT essai_ppp_refus CHECK (rtk_neighbours <> 4)');
+    try {
+      eq((await modifier(4)).s, 500, '[ppp] erreur de base signalée');
+      eq((await api(p, 'GET', '/api/v1/ppp')).j.settings, pp, '[ppp] réglages intacts après erreur de base');
+      eq(horodatage(), avantRefus, '[ppp] horodatage intact après erreur de base');
+    } finally {
+      sql('ALTER TABLE ssr_config DROP CONSTRAINT essai_ppp_refus');
+    }
+    eq((await modifier(4)).s, 200, '[ppp] enregistrement groupé après erreur');
+    eq((await api(p, 'GET', '/api/v1/ppp')).j.settings, { ...pp, interval_s: 12, rtk_max_km: 60, rtk_neighbours: 4 },
+      '[ppp] cadence, rayon et nombre de voisines enregistrés ensemble');
+    eq((await api(p, 'PATCH', '/api/v1/ppp', { ppp_interval_s: pp.interval_s, rtk_max_km: pp.rtk_max_km, rtk_neighbours: pp.rtk_neighbours })).s,
+      200, '[ppp] réglages du scénario rétablis');
     // Combinaison SSR (partie ajoutée).
     sql(`UPDATE ssr_state SET updated_at = now(), sats = '[{"sat":"G01","n":2,"spread_orbit":0.012,"spread_clock":0.009,"iode":45}]',
       atmo = '{"n_stations":3,"vtec_tecu":12.4,"sigma_tecu":0.31,"grad_lat_tecu_deg":0.12,"grad_lon_tecu_deg":-0.05,"zwd_m":0.142,"lat0":45.1,"lon0":5.7,"stations":["GIN1","GIN2","GIN3"],"station_bias":[]}' WHERE id = 1`);

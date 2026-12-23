@@ -193,7 +193,7 @@ out:
 
 /* POST /api/v1/ppp/bases/{mp}/adopt : src/routes_adoption.c (écart voulu avec le Rust). */
 
-/* Mise à jour d'une colonne de ssr_config (sans transaction, comme le Rust) : 0, ou -1 et 500. */
+/* Vérifier une écriture et signaler toute erreur. L’appelant gère une éventuelle transaction. */
 static int cfg_step(mh_ctx *c, PGresult *r)
 {
 	if (mh_db_ok(r)) {
@@ -237,8 +237,9 @@ void mh_h_engine_ppp_update_settings(mh_ctx *c)
 		goto done;
 	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto fields;
+	size_t a = 0;
 	if (f[PS_MP].present) {
-		size_t a, l;
+		size_t l;
 		mh_trim_unicode(f[PS_MP].s, f[PS_MP].len, &a, &l);
 		if (l && !mh_valid_mountpoint(f[PS_MP].s + a, l)) {
 			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mountpoint SSR invalide", 0);
@@ -247,10 +248,25 @@ void mh_h_engine_ppp_update_settings(mh_ctx *c)
 		if (mh_nul_500(c, f[PS_MP].s + a, l))
 			goto fields;
 		f[PS_MP].s[a + l] = '\0';
+	}
+	if (f[PS_RTK_KM].present && !(f[PS_RTK_KM].d >= 1.0 && f[PS_RTK_KM].d <= 500.0)) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "rtk_max_km : entre 1 et 500 km", 0);
+		goto fields;
+	}
+	if (f[PS_RTK_N].present && (f[PS_RTK_N].i < 1 || f[PS_RTK_N].i > 6)) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "rtk_neighbours : entre 1 et 6", 0);
+		goto fields;
+	}
+	/* Une seule demande peut modifier le calcul PPP et le contrôle par voisines. */
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto fields;
+	}
+	if (f[PS_MP].present) {
 		const char *v[1] = {f[PS_MP].s + a};
 		static const unsigned t[1] = {MH_OID_TEXT};
 		if (cfg_step(c, mh_qt(db, SQL_ENG_PPP_SET_MOUNTPOINT, 1, v, nullptr, t)) != 0)
-			goto fields;
+			goto annuler;
 	}
 	static const unsigned tf[1] = {MH_OID_FLOAT8}, tb[1] = {MH_OID_BOOL}, ti[1] = {MH_OID_INT4};
 	char s[40];
@@ -259,13 +275,13 @@ void mh_h_engine_ppp_update_settings(mh_ctx *c)
 	if (f[F].present) {                                                                            \
 		mh_f64s(clampf(f[F].d, (LO), (HI)), s);                                                \
 		if (cfg_step(c, mh_qt(db, SQL, 1, v, nullptr, tf)) != 0)                               \
-			goto fields;                                                                   \
+			goto annuler;                                                                  \
 	}
 #define PSET_B(F, SQL)                                                                                 \
 	if (f[F].present) {                                                                            \
 		snprintf(s, sizeof s, "%s", f[F].b ? "true" : "false");                               \
 		if (cfg_step(c, mh_qt(db, SQL, 1, v, nullptr, tb)) != 0)                               \
-			goto fields;                                                                   \
+			goto annuler;                                                                  \
 	}
 	PSET_F(PS_INT, SQL_ENG_PPP_SET_INTERVAL, 1.0, 60.0)
 	PSET_F(PS_LOG, SQL_ENG_PPP_SET_LOG_INTERVAL, 5.0, 3600.0)
@@ -273,27 +289,26 @@ void mh_h_engine_ppp_update_settings(mh_ctx *c)
 	PSET_B(PS_AR, SQL_ENG_PPP_SET_AR)
 	PSET_B(PS_ATMO, SQL_ENG_PPP_SET_ATMO)
 	PSET_B(PS_IONO, SQL_ENG_PPP_SET_IONO)
-	if (f[PS_RTK_KM].present) {
-		if (!(f[PS_RTK_KM].d >= 1.0 && f[PS_RTK_KM].d <= 500.0)) {
-			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "rtk_max_km : entre 1 et 500 km", 0);
-			goto fields;
-		}
-		PSET_F(PS_RTK_KM, SQL_ENG_PPP_SET_RTK_MAX_KM, 1.0, 500.0)
-	}
+	PSET_F(PS_RTK_KM, SQL_ENG_PPP_SET_RTK_MAX_KM, 1.0, 500.0)
 	if (f[PS_RTK_N].present) {
-		if (f[PS_RTK_N].i < 1 || f[PS_RTK_N].i > 6) {
-			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "rtk_neighbours : entre 1 et 6", 0);
-			goto fields;
-		}
 		snprintf(s, sizeof s, "%" PRId64, f[PS_RTK_N].i);
 		if (cfg_step(c, mh_qt(db, SQL_ENG_PPP_SET_RTK_NEIGHBOURS, 1, v, nullptr, ti)) != 0)
-			goto fields;
+			goto annuler;
 	}
 #undef PSET_F
 #undef PSET_B
 	json_t *o = ppp_settings(c, db);
-	if (o)
-		mh_resp_json(c, 200, o);
+	if (!o)
+		goto annuler;
+	if (mh_db_commit(db) != 0) {
+		json_decref(o);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto annuler;
+	}
+	mh_resp_json(c, 200, o);
+	goto fields;
+annuler:
+	mh_db_rollback(db);
 fields:
 	mh_fields_free(f, PS_N);
 done:
