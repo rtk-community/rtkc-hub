@@ -6,6 +6,7 @@
     python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1   # une étiquette : contrôles complets
     python3 -I tools/version_publication.py refs/heads/main        # autre chose : essai à blanc
     python3 -I tools/version_publication.py refs/tags/v1.0.0 --numero-main 1.0.0
+    python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.2 --etiquettes etiquettes.txt
     python3 -I tools/version_publication.py --essai                # essais de ce script
 
 Règles :
@@ -23,6 +24,9 @@ Règles :
   version ;
 - avec --numero-main : refus si le numéro de l'étiquette est antérieur à celui de la branche main
   (on ne publie pas, après coup, une version d'un numéro déjà dépassé) ;
+- avec --etiquettes <fichier> (la sortie de « git ls-remote --tags origin », les étiquettes du
+  dépôt) : refus d'une version candidate « vX.Y.Z-rc.N » quand l'étiquette définitive « vX.Y.Z »
+  existe déjà (on ne publie pas une candidate d'une version déjà sortie) ;
 - toute autre référence (branche, lancement à la main hors étiquette) donne un essai à blanc :
   archive « X.Y.Z-essai », rien n'est créé sur GitHub.
 
@@ -34,8 +38,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-ETIQUETTE = re.compile(r"v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(-rc\.[1-9]\d*)?")
-NUMERO = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)")
+# « [0-9] » et non « \d » : « \d » accepte aussi les chiffres d'autres écritures (Unicode).
+ETIQUETTE = re.compile(r"v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(-rc\.[1-9][0-9]*)?")
+NUMERO = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
+LIGNE_ETIQUETTE = re.compile(r"[0-9a-f]{40,64}\trefs/tags/([^\s^]+)(\^\{\})?")
 PREFIXE = "refs/tags/"
 FICHIER = "c/rtkc-hub/VERSION"
 
@@ -58,7 +64,20 @@ def rang(n):
     return tuple(int(x) for x in n.split("."))
 
 
-def decider(racine, ref, numero_main=None):
+def etiquettes_du_depot(texte):
+    """Noms des étiquettes d'une sortie de « git ls-remote --tags » ; toute autre ligne est un refus."""
+    noms = set()
+    for ligne in texte.split("\n"):
+        if not ligne:
+            continue
+        m = LIGNE_ETIQUETTE.fullmatch(ligne)
+        if not m:
+            raise Refus(f"liste des étiquettes illisible : ligne « {ligne[:80]} »")
+        noms.add(m.group(1))
+    return noms
+
+
+def decider(racine, ref, numero_main=None, etiquettes=None):
     """Rend (etiquette, version, candidate, publier) ou lève Refus."""
     n = numero(racine)
     if numero_main is not None and not NUMERO.fullmatch(numero_main):
@@ -75,6 +94,9 @@ def decider(racine, ref, numero_main=None):
     if numero_main is not None and rang(n) < rang(numero_main):
         raise Refus(f"étiquette « {etiquette} » : version antérieure à celle de la branche main ({numero_main}) ; "
                     "on ne publie pas un numéro déjà dépassé")
+    if etiquettes is not None and m.group(2) is not None and f"v{n}" in etiquettes:
+        raise Refus(f"étiquette « {etiquette} » : la version définitive v{n} existe déjà ; "
+                    "on ne publie pas une version candidate d'une version déjà sortie")
     version = etiquette[1:]
     notes = racine / "docs/notes-de-version" / f"{version}.md"
     if not notes.is_file() or not notes.read_text(encoding="utf-8").strip():
@@ -158,6 +180,10 @@ def essai():
         "version antérieure à main (9 avant 10)": ("refs/tags/v1.9.0", {"numero_": "1.9.0", "notes": ("1.9.0",), "journal": "1.9.0\n"}, "1.10.0", "antérieure"),
         "numéro de main mal formé": ("refs/tags/v1.0.0", {}, "1.0", "numéro de main invalide"),
         "numéro de main mal formé, essai à blanc": ("refs/heads/main", {}, "v1.0.0", "numéro de main invalide"),
+        "chiffre d'une autre écriture (candidate)": ("refs/tags/v1.0.0-rc.1\u0662", {"notes": ("1.0.0-rc.1\u0662",), "journal": "1.0.0-rc.1\u0662\n"}, None, "refusée"),
+        "chiffre d'une autre écriture (numéro)": ("refs/tags/v1.0.\u0660", {}, None, "refusée"),
+        "VERSION avec un chiffre d'une autre écriture": ("refs/heads/main", {"numero_": "1.0.1\u0662"}, None, "invalide"),
+        "numéro de main avec un chiffre d'une autre écriture": ("refs/tags/v1.0.0", {}, "1.0.\u0661", "numéro de main invalide"),
     }
     for nom, (ref, reglages, numero_main, attendu) in refus.items():
         vus += 1
@@ -179,6 +205,31 @@ def essai():
             except Refus as e:
                 print(f"essai 1.10.0 contre main {numero_main} : accepté attendu, obtenu refus : {e}")
                 fautes += 1
+    # Étiquettes du dépôt : une candidate est refusée quand la version définitive existe déjà.
+    h = "0123456789abcdef0123456789abcdef01234567"
+    sorties = f"{h}\trefs/tags/v1.0.0-rc.1\n{h}\trefs/tags/v1.0.0\n{h}\trefs/tags/v1.0.0^{{}}\n"
+    avant = f"{h}\trefs/tags/v1.0.0-rc.1\n{h}\trefs/tags/v0.9.0\n{h}\trefs/tags/v1.0.00\n{h}\trefs/tags/hub-v1.0.0\n"
+    for nom, ref, liste, attendu in (
+            ("candidate après la définitive", "refs/tags/v1.0.0-rc.3", sorties, "existe déjà"),
+            ("candidate déjà posée, après la définitive", "refs/tags/v1.0.0-rc.1", sorties, "existe déjà"),
+            ("définitive relancée", "refs/tags/v1.0.0", sorties, None),
+            ("candidate avant la définitive", "refs/tags/v1.0.0-rc.9", avant, None),
+            ("aucune étiquette", "refs/tags/v1.0.0-rc.1", "", None),
+            ("essai à blanc", "refs/heads/main", sorties, None),
+            ("liste illisible", "refs/tags/v1.0.0-rc.1", "fatal: erreur\n", "illisible"),
+            ("liste illisible (nom avec espace)", "refs/tags/v1.0.0-rc.1", f"{h}\trefs/tags/v1.0.0 x\n", "illisible"),
+            ("liste illisible (branche)", "refs/tags/v1.0.0-rc.1", f"{h}\trefs/heads/main\n", "illisible")):
+        vus += 1
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                decider(depot(tmp, notes=toutes, journal="".join(f"## {v}\n\n" for v in toutes)), ref, None,
+                        etiquettes_du_depot(liste))
+                vu = None
+            except Refus as e:
+                vu = str(e)
+        if (vu is None) != (attendu is None) or (attendu is not None and attendu not in vu):
+            print(f"essai {nom} : attendu {attendu!r}, obtenu {vu!r}")
+            fautes += 1
     print(f"essai de version_publication : {vus} cas, " + ("ok" if not fautes else f"{fautes} cas faux"))
     return 0 if not fautes else 1
 
@@ -187,15 +238,28 @@ def main():
     args = sys.argv[1:]
     if args == ["--essai"]:
         return essai()
-    numero_main = None
-    if len(args) == 3 and args[1] == "--numero-main":
-        numero_main = args[2]
-        args = args[:1]
-    if len(args) != 1 or args[0].startswith("--"):
-        print("usage : version_publication.py <référence Git> [--numero-main X.Y.Z] | --essai", file=sys.stderr)
+    numero_main, liste = None, None
+    reste = args[1:]
+    while len(reste) >= 2 and reste[0] in ("--numero-main", "--etiquettes"):
+        if reste[0] == "--numero-main" and numero_main is None:
+            numero_main = reste[1]
+        elif reste[0] == "--etiquettes" and liste is None:
+            liste = reste[1]
+        else:
+            break
+        reste = reste[2:]
+    if not args or reste or args[0].startswith("--"):
+        print("usage : version_publication.py <référence Git> [--numero-main X.Y.Z] [--etiquettes <fichier>] | --essai",
+              file=sys.stderr)
         return 2
     try:
-        etiquette, version, candidate, publier = decider(Path(__file__).resolve().parents[1], args[0], numero_main)
+        etiquettes = None
+        if liste is not None:
+            try:
+                etiquettes = etiquettes_du_depot(Path(liste).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                raise Refus(f"liste des étiquettes illisible : {e}") from e
+        etiquette, version, candidate, publier = decider(Path(__file__).resolve().parents[1], args[0], numero_main, etiquettes)
     except Refus as e:
         print(f"REFUS : {e}", file=sys.stderr)
         return 1

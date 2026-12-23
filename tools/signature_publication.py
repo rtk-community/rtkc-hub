@@ -71,7 +71,7 @@ BLOC_DEBUT = "# --- signature de publication : début"
 BLOC_FIN = "# --- signature de publication : fin ---\n"
 LIGNE_CLE = re.compile(r'(?m)^CLE_PUBLICATION="([^"\n]*)"$')
 LIGNE_MINIMALE = re.compile(r'(?m)^VERSION_MINIMALE="([^"\n]*)"$')
-VERSION = re.compile(r"(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?:-rc\.([1-9]\d{0,8}))?")
+VERSION = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-rc\.([1-9][0-9]{0,8}))?")
 NUMERO_DEPOT = "c/rtkc-hub/VERSION"
 PAGE = "docs/publication.md"
 # Variables et fonctions du bloc : écrites une fois, dans le bloc, nulle part ailleurs.
@@ -560,7 +560,7 @@ def essai():
             attendre("version minimale différente dans un script", "diffère d'un script à l'autre")
             poser([texte_pub] * 3, texte_pub, minimales=("1.0.0", "1.0.0", ""))
             attendre("version minimale absente d'un script", "diffère d'un script à l'autre")
-            for fausse in ("1.0", "1.0.0-rc1", "v1.0.0", "1.0.0-rc.0", "01.0.0"):
+            for fausse in ("1.0", "1.0.0-rc1", "v1.0.0", "1.0.0-rc.0", "01.0.0", "0.9.\u0669", "1.0.0-rc.1\u0662"):
                 poser([texte_pub] * 3, texte_pub, minimales=(fausse,) * 3)
                 attendre(f"version minimale mal formée ({fausse})", "mal formée")
             poser([texte_pub] * 3, texte_pub, minimales=("1.0.1",) * 3)
