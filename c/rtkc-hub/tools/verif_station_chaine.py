@@ -428,6 +428,7 @@ def main():
     import verif_integration as vi
     import verif_station as vs
     cadre.entrer_espace(__file__)
+    libelles = json.loads(banc.ECARTS_C.read_text(encoding='utf-8'))['station_chaine']['hub_not_found']
 
     class RecepteurRover(vs.Ecoute):
         """Faux récepteur du rover : une position NMEA (RMC et GGA, solution fixe) par seconde ;
@@ -712,14 +713,12 @@ def main():
             p.personne.bind(('127.0.0.1', 0))
             p.ports['personne'] = p.personne.getsockname()[1]
             r = page(p, '/api/pairing/start', {'url': f'127.0.0.1:{p.ports["personne"]}', 'pipeline': 'base'}, delai=60)
-            if args.station_c_seule or (p.cote == 'c' and not args.temoin):
-                attendu = f'aucun RTKC Hub ne répond à « 127.0.0.1:{p.ports["personne"]} »'
-                verifier(p, r[0] == 502 and isinstance(r[1], dict) and r[1].get('code') == 'hub_not_found'
-                         and str(r[1].get('error', '')).startswith(attendu),
-                         'adresse sans écoute : erreur explicite du Hub et adresse saisie', r)
-            else:
-                verifier(p, r[0] != 200 and 'aucun Hub de RTK Community ne répond' in json.dumps(r[1], ensure_ascii=False),
-                         'adresse où rien n\'écoute : « aucun Hub de RTK Community ne répond »', r)
+            # Écart déclaré de nom du produit. Le relevé conserve le refus intégral.
+            variante = 'c' if args.station_c_seule or (p.cote == 'c' and not args.temoin) else 'rust'
+            attendu = f'aucun {libelles[variante]} ne répond à « 127.0.0.1:{p.ports["personne"]} »'
+            verifier(p, r[0] == 502 and isinstance(r[1], dict) and r[1].get('code') == 'hub_not_found'
+                     and str(r[1].get('error', '')).startswith(attendu),
+                     'adresse sans écoute : erreur explicite du Hub et adresse saisie', r)
             note(p, 'adresse où rien n\'écoute', r)
         vhc.tous(piles, annulation)
 
@@ -945,7 +944,17 @@ def main():
                 p.rx.envoyer(morceau)
             time.sleep(1.0)
         attente = 0
-        while not all(analyse_lue(p) and ephemerides_visibles(p) for p in piles):
+        dernier = None
+        while True:
+            # Relever les deux piles, même quand la première n’est pas encore prête.
+            etats = [(analyse_lue(p), ephemerides_visibles(p)) for p in piles]
+            if etats != dernier:
+                print(f'Attente avant sessions, morceau {attente} : ' + ', '.join(
+                    f'{p.cote} analyse={int(analyse)} EPH={int(eph)}'
+                    for p, (analyse, eph) in zip(piles, etats)), flush=True)
+                dernier = etats
+            if all(analyse and eph for analyse, eph in etats):
+                break
             morceau = next(it_suite, None)
             if morceau is None:
                 break
@@ -1075,6 +1084,7 @@ def main():
             m = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:[-+].+)?', str(version))
             if code != 200 or not m:
                 raise RuntimeError(f'numéro de version de la Station illisible ({code}, {version!r})')
+            p.version_initiale = version
             versions.append(tuple(map(int, m.groups())))
         majeur, mineur, correctif = max(versions)
         version_proposee = f'{majeur}.{mineur}.{correctif + 1}'
@@ -1128,6 +1138,19 @@ def main():
             ident = offre.get('update_id') if isinstance(offre, dict) else None
             if type(ident) is not int or ident <= 0 or offre.get('version') != version_proposee:
                 verifier(p, False, 'la Station présente la version proposée par le hub', offre)
+                return
+            # Ici le lanceur vient de démarrer sur le binaire installé. L’offre
+            # seule ne doit ni arrêter ce processus ni faire basculer le disque.
+            code, etat = vs.http(p.ports['api'], 'GET', '/api/status')
+            version = etat.get('version') if isinstance(etat, dict) else None
+            b = p.station.d / 'bin'
+            presents = [nom for nom in ('current', 'pending.json', version_proposee)
+                        if os.path.lexists(b / nom)]
+            fin = p.station.proc.poll()
+            avant = code == 200 and version == p.version_initiale and fin is None and not presents
+            verifier(p, avant, 'avant « Installer », la Station tourne encore sans version installée par le hub',
+                     (code, version, fin, presents))
+            if not avant:
                 return
             code, vue = page(p, chemin, {'action': 'installer', 'update_id': ident})
             prefs = vue.get('prefs') if isinstance(vue, dict) else None
