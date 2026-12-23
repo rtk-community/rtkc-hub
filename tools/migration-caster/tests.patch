@@ -1,8 +1,8 @@
 diff --git a/tests/binaire.sh b/tests/binaire.sh
-index ca775da..e190446 100755
+index ca775da..78852ad 100755
 --- a/tests/binaire.sh
 +++ b/tests/binaire.sh
-@@ -150,0 +151,52 @@ done
+@@ -150,0 +151,61 @@ done
 +# Contrôle strict hors ligne. Le chemin du YAML, les clés libres et toutes les valeurs
 +# potentiellement sensibles contiennent une sentinelle. Vérifier les deux sorties ensemble.
 +migration() {
@@ -13,6 +13,15 @@ index ca775da..e190446 100755
 +	attendu "$code_migration" "$motif_migration" "$@" "$BIN" -c "$banc/SECRET.yaml" --check-migration
 +	pas_de_secret
 +}
++# Sans fichier, aucun numéro de ligne ni chemin ne doit apparaître.
++message_absent="configuration illisible ou invalide, migration bloquée"
++attendu 1 "$message_absent" "$@" "$BIN" -c "$banc/SECRET-absent.yaml" --check-migration
++pas_de_secret
++essais=$((essais + 1))
++if ! printf '%s\n' "$message_absent" | cmp -s - "$sortie"; then
++	echecs=$((echecs + 1))
++	echo "ÉCHEC : diagnostic inattendu pour un fichier de migration absent"
++fi
 +migration 0 "listen — active" '' "$@"
 +migration 0 "metrics — active" 'metrics: Yes\nadmin_user: SECRET\n' "$@"
 +migration 0 "metrics — désactivée" 'metrics: "oFF"\n' "$@"
