@@ -232,13 +232,14 @@ Les commandes se lancent dans le dossier du dépôt (celui qui contient `docker-
 
    Le modèle d'origine, `ecmwf_ifs025`, est le modèle mondial du centre européen ECMWF. Sa
    maille est d'environ 25 km et il donne une valeur toutes les 3 heures : c'est plus grossier
-   qu'un modèle régional. Pour la pression, la température et l'humidité d'une case, cela
-   suffit ; ce n'est pas une mesure faite à la base.
+   qu'un modèle régional. Ce que cette maille change pour la pression, la température et
+   l'humidité d'une case n'a pas été mesuré. Ce n'est pas une mesure faite à la base.
 
    **N'ajoutez pas un modèle de Météo-France.** Ce hub n'en propose aucun, ni en ligne ni sur
    le serveur local. Si votre serveur local était déjà installé avec un tel modèle, retirez-le
    de `OPEN_METEO_MODELS` et mettez `models=ecmwf_ifs025` dans l'adresse réglée dans le hub
-   (étape 6) : le détail est dans
+   (étape 6), au moment de la mise à jour : d'origine, le hub ne signale pas une adresse restée
+   sur l'ancien modèle. Le détail est dans
    [`docs/exploitation/meteo-serveur-local.md`](../exploitation/meteo-serveur-local.md), § 3.
 
 3. **Démarrez** :

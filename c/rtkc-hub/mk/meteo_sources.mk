@@ -48,8 +48,9 @@ essai-meteo-sources: $(B)/mh-backoffice-san
 
 # Serveur météo local (profil Docker « meteo ») : contrôle de texte, sans réseau ni programme lancé.
 # Aucun modèle de Météo-France dans docker-compose.yml, .env.example, les deux guides et l'essai
-# manuel ; modèle téléchargé d'origine : ecmwf_ifs025. Le contrôle se vérifie lui-même sur des copies
-# fautives (--auto-essai).
+# manuel ; modèle téléchargé d'origine : ecmwf_ifs025 ; les guides disent ce qui n'est pas mesuré
+# (maille) ni signalé (adresse restée sur l'ancien modèle), sans note interne. Le contrôle se vérifie
+# lui-même sur des copies fautives (--auto-essai).
 .PHONY: meteo-serveur-local-check
 check: meteo-serveur-local-check
 meteo-serveur-local-check:

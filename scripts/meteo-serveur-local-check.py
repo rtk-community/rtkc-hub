@@ -15,7 +15,12 @@ Règle contrôlée : le serveur local ne télécharge et ne propose aucun modèl
      vise le serveur local demande `models=ecmwf_ifs025` ;
   4. les deux guides portent la phrase « N'ajoutez pas un modèle de Météo-France. » ;
   5. l'essai manuel contre un vrai serveur local (`essai_meteo_serveur_local.py`) ne prend plus
-     un modèle de Météo-France d'origine.
+     un modèle de Météo-France d'origine ;
+  6. les deux guides disent que l'effet de la maille plus grossière n'a pas été mesuré (ils ne
+     l'affirment pas suffisante) ;
+  7. la page d'exploitation dit qu'une adresse restée sur l'ancien modèle n'est pas signalée
+     d'origine par le hub ;
+  8. les deux guides ne portent pas de note interne (« décision du propriétaire »).
 
 `--auto-essai` : le contrôle se vérifie lui-même sur des copies fautives (il doit les refuser).
 """
@@ -34,6 +39,12 @@ COMPOSE = 'docker-compose.yml'
 ENV = '.env.example'
 GUIDES = ('docs/guides/installer-open-meteo.md', 'docs/exploitation/meteo-serveur-local.md')
 ESSAI = 'c/rtkc-hub/tools/essai_meteo_serveur_local.py'
+# Phrases cherchées sans tenir compte des retours à la ligne ni des retraits du texte.
+MAILLE = ("Ce que cette maille change pour la pression, la température et l'humidité d'une case "
+          "n'a pas été mesuré.")
+MAILLE_AFFIRMEE = re.compile(r"\b(?:elle|cela) suffit\b", re.I)
+SANS_SIGNAL = "Le hub ne signale pas d'origine une adresse restée sur l'ancien modèle."
+NOTE_INTERNE = re.compile(r'd[ée]cision du propri[ée]taire|par le propri[ée]taire avant', re.I)
 # Une adresse d'exemple du serveur local : hôte du réseau Docker, ou la machine elle-même.
 ADRESSE_LOCALE = re.compile(r'http://(?:open-meteo|127\.0\.0\.1):8080/v1/forecast\?[^\s"\'`|)]*')
 
@@ -72,6 +83,15 @@ def controler(racine):
         sans_interdit(nom, texte)
         if PHRASE not in texte:
             defauts.append(f'{nom} : phrase absente « {PHRASE} »')
+        plat = ' '.join(texte.split())
+        if MAILLE not in plat:
+            defauts.append(f'{nom} : phrase absente « {MAILLE} »')
+        if MAILLE_AFFIRMEE.search(plat):
+            defauts.append(f'{nom} : affirme que la maille suffit, sans mesure')
+        if nom == GUIDES[1] and SANS_SIGNAL not in plat:
+            defauts.append(f'{nom} : phrase absente « {SANS_SIGNAL} »')
+        if NOTE_INTERNE.search(plat):
+            defauts.append(f'{nom} : note interne (décision ou action du propriétaire du projet)')
         adresses += [(nom, a) for a in ADRESSE_LOCALE.findall(texte)]
     complets = 0
     for nom, a in adresses:
@@ -109,6 +129,14 @@ def auto_essai(racine):
         ('phrase retirée de la page d\'exploitation', GUIDES[1], PHRASE, ''),
         ('essai manuel revenu à un modèle de Météo-France', ESSAI,
          "default='" + MODELE + "'", "default='meteofrance_arome_france0025'"),
+        ('maille dite suffisante dans le guide', GUIDES[0], "n'a pas été mesuré. Ce n'est pas une mesure",
+         "n'a pas été mesuré. Cela suffit ; ce n'est pas une mesure"),
+        ('phrase « non mesuré » retirée de la page d\'exploitation', GUIDES[1], "d'une case n'a pas été mesuré.",
+         "d'une case."),
+        ('silence du hub non dit dans la page d\'exploitation', GUIDES[1], "Le hub ne signale pas d'origine",
+         "Le hub signale"),
+        ('note interne revenue dans la page d\'exploitation', GUIDES[1], 'Le hub s\'installe toujours',
+         'Décision du propriétaire du 18/12/2026 : le hub s\'installe toujours'),
     ]
     manques = 0
     for quoi, nom, avant, apres in fautes:
