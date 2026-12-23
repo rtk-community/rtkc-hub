@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
 """Mesure des lectures Ginan quand l'heure civile avance ou recule en cours d'essai."""
 import importlib.util
 import pathlib
@@ -57,11 +58,12 @@ def lecture(duree, decalage):
     return round(f - d, 1)
 
 
+cas = ((15, 0), (15, 1.8), (15, -1.8), (16.1, 0), (16.1, -1.8), (16.1, 1.8))
 echecs = 0
-for duree, correction in ((15, 0), (15, 1.8), (15, -1.8), (16.1, 0), (16.1, -1.8), (16.1, 1.8)):
+for duree, correction in cas:
     mesure = lecture(duree, correction)
-    ok = mesure == duree and (mesure <= 16) == (duree <= 16)
+    ok = mesure == duree
     echecs += not ok
     print('OK' if ok else 'ECHEC', 'durée', duree, 'ajustement civil', correction, 'lecture', mesure)
-print(6, 'cas,', echecs, 'échecs')
+print(len(cas), 'cas,', echecs, 'échecs')
 sys.exit(int(bool(echecs)))
