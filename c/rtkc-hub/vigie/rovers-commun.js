@@ -117,7 +117,7 @@ var VR = (function () {
   function card(icone, titre, meta, corps, cls, attrs) {
     return '<section class="p ' + (cls || "") + '"' + (attrs || "") + ">" + panelHead(icone, titre, meta) + corps + "</section>";
   }
-  var BTN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;";
+  var BTN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;";
   // Bouton : `attrs` ajoute les attributs propres à la vraie page (data-…, disabled).
   function btn(texte, icone, plein, attrs) {
     var st = plein ? "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)" : "background:transparent;color:var(--ink);border:1px solid var(--line)";
@@ -182,7 +182,7 @@ var VR = (function () {
   // Liste déroulante : opts = [[valeur, texte]] ; la valeur ne s'écrit pas (option sans attribut,) : l'ordre des options porte le choix.
   function sel(idn, label, opts, choisi) {
     return '<label for="' + idn + '" style="position:absolute;left:-9999px">' + label + '</label><select id="' + idn +
-      '" style="height:44px;min-width:220px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px \'IBM Plex Sans\',sans-serif">' +
+      '" style="height:44px;min-width:220px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
       opts.map(function (o, i) { return "<option" + (i === choisi && i ? " selected" : "") + ">" + o + "</option>"; }).join("") + "</select>";
   }
   function pill(kind, texte, wrap) {

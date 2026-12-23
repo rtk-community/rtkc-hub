@@ -13,7 +13,7 @@
   var T = {
     fr: {
       titre: "Ressources", desc: "Ce que la machine du hub peut donner, ce que chaque service consomme, et le budget réservé à Ginan. Une valeur inconnue est écrite « inconnue », jamais 0.",
-      memoire: "Mémoire par service", surTotal: function (t) { return "% de " + t; }, inconnue: "inconnue", inconnu: "inconnu",
+      chargement: "Chargement…", memoire: "Mémoire par service", surTotal: function (t) { return "% de " + t; }, inconnue: "inconnue", inconnu: "inconnu",
       noms: { caster: "Caster", backoffice: "Back-office", "back-office": "Back-office", db: "Base de données", postgres: "Base de données", qc: "Contrôle qualité (gnss-qc)", "gnss-qc": "Contrôle qualité (gnss-qc)",
         ppp: "PPP des bases", "gnss-ppp": "PPP des bases", ginan: "Ginan", vbs: "Service VBS", vbsd: "Service VBS", host: "Agent de la machine" },
       budget: "Budget de Ginan", souhaite: "souhaité", applique: "appliqué", coeurs: "Cœurs", memoireL: "Mémoire",
@@ -33,7 +33,7 @@
     },
     en: {
       titre: "Resources", desc: "What the hub machine can provide, what each service uses, and the budget reserved for Ginan. An unknown value is written “unknown”, never 0.",
-      memoire: "Memory per service", surTotal: function (t) { return "% of " + t; }, inconnue: "unknown", inconnu: "unknown",
+      chargement: "Loading…", memoire: "Memory per service", surTotal: function (t) { return "% of " + t; }, inconnue: "unknown", inconnu: "unknown",
       noms: { caster: "Caster", backoffice: "Back-office", "back-office": "Back-office", db: "Database", postgres: "Database", qc: "Quality control (gnss-qc)", "gnss-qc": "Quality control (gnss-qc)",
         ppp: "Base PPP", "gnss-ppp": "Base PPP", ginan: "Ginan", vbs: "VBS service", vbsd: "VBS service", host: "Machine agent" },
       budget: "Ginan budget", souhaite: "wanted", applique: "applied", coeurs: "Cores", memoireL: "Memory",
@@ -62,6 +62,14 @@
   function contenu(lg, d) {
     var x = T[lg], esc = Vigie.esc, r = d.res || {}, o = r.observation || {}, cap = o.capacity || {};
     S.debut();
+    // Ressources pas encore lues (ouverture de la page) : le titre et les deux panneaux sont là, et disent
+    // qu'ils chargent ; aucune valeur n'est écrite, ni 0 ni « inconnue ».
+    if (!d.lu.res) {
+      var att = '<p data-attente role="status" style="margin:0;font-size:14px;line-height:1.5;color:var(--mut)">' + x.chargement + "</p>";
+      return S.enTete(x.titre, x.desc, "") + '<div class="g"><section class="p c7">' + S.tete("puce", x.memoire, "") + att + '</section><section class="p c5">' + S.tete("reglages", x.budget, "") + att + "</section></div>";
+    }
+    // Capacité absente du relevé : la mémoire totale vient de l'inventaire (/api/v1/host), lu à part.
+    var enAttente = !d.lu.host, inconnue = enAttente ? "…" : x.inconnue;
     var total = cap.memory_bytes || (d.host && d.host.state && d.host.state.inventory && d.host.state.inventory.mem_total_bytes) || null;
     var ncpu = (cap.online_cpu_ids || []).length || (d.host && d.host.state && d.host.state.inventory && d.host.state.inventory.cpus) || null;
     var svcs = (o.services || []).slice();
@@ -72,10 +80,10 @@
       return '<div style="display:flex;align-items:center;gap:12px;padding:7px 0"><span style="flex:0 0 38%;font-size:13.5px;color:var(--ink2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
         esc(nom) + '</span><span aria-hidden="true" style="flex:1;height:8px;border-radius:4px;background:var(--line)"><span class="grow" style="display:block;height:8px;border-radius:4px;width:' +
         (v === null || !max ? 0 : Math.round(v / max * 100)) + "%;background:var(--" + (ginan ? "E" : "G") + ')"></span></span><span style="font-family:' + S.MONO + ';font-size:13px;min-width:56px;text-align:right">' +
-        (v === null ? x.inconnue : nbFr(Math.round(v), lg) + " %") + "</span></div>";
+        (v === null ? (s.mem_bytes !== null && s.mem_bytes !== undefined ? inconnue : x.inconnue) : nbFr(Math.round(v), lg) + " %") + "</span></div>";
     }).join("");
     // États sans donnée (systeme-etats-vides.html) : pas de relevé (vide), relevé sans mémoire (inconnu).
-    var memoire = svcs.length ? '<section class="p c7">' + S.tete("puce", x.memoire, total ? x.surTotal(S.octets(total, lg)) : x.inconnue) + barres + "</section>"
+    var memoire = svcs.length ? '<section class="p c7">' + S.tete("puce", x.memoire, total ? x.surTotal(S.octets(total, lg)) : inconnue) + barres + "</section>"
       : d.res && !r.observation ? S.vide(lg, "c7", "puce", x.memoire, "vide", x.memVide) : S.vide(lg, "c7", "puce", x.memoire, "inconnu", x.memInconnue);
     var p = r.policy || {}, want = p.desired || {}, ok = admin(d), app = r.application;
     var cpus = S.brouillon(ID_C, want.cpus ? x.coeursVal(nbFr(want.cpus, lg), ncpu) : ""), mem = S.brouillon(ID_M, want.memory_mib ? x.goVal(nbFr(Math.round(want.memory_mib * MIO / GO * 10) / 10, lg)) : "");
@@ -98,12 +106,40 @@
     return S.enTete(x.titre, x.desc, "") + '<div class="g">' + memoire + budget + "</div>" + S.ajouts(tableau);
   }
 
-  function charger(api) {
-    return Promise.all([api("/api/v1/me"), S.lire(api, "/api/v1/host/resources"), S.lire(api, "/api/v1/host")]).then(function (r) { return { me: r[0], res: r[1], host: r[2] }; });
+  // Ouverture : la page est dessinée dès que le compte est lu (titre, panneaux « Chargement… ») ; les
+  // ressources remplissent les panneaux à leur arrivée (leur route interroge le contrôleur de maintenance
+  // et peut tarder). L'inventaire (/api/v1/host, lourd pour la base de données) n'est lu que si le relevé
+  // ne donne pas la capacité de la machine. Une relecture (toutes les 30 s, ou après un enregistrement)
+  // attend ses lectures avant de remplacer la page affichée : aucun panneau ne repasse par « Chargement… ».
+  var affichee = null, derniere = null, tard = 0;
+  function arrive(d, outils) {
+    if (affichee !== d || tard) { return; }
+    tard = setTimeout(function () { tard = 0; if (affichee === d) { outils.rendre(); } }, 0);
+  }
+  function charger(api, outils) {
+    var d = { me: null, res: null, host: null, lu: {} }, relecture = !!affichee;
+    derniere = d;
+    var moi = api("/api/v1/me").then(function (me) { d.me = me; return d; });
+    var res = S.lire(api, "/api/v1/host/resources").then(function (r) {
+      d.res = r; d.lu.res = true;
+      var cap = r && r.observation && r.observation.capacity;
+      if (cap && cap.memory_bytes && (cap.online_cpu_ids || []).length) { d.lu.host = true; return null; }
+      arrive(d, outils);
+      return S.lire(api, "/api/v1/host").then(function (h) { d.host = h; d.lu.host = true; });
+    }).then(function () { arrive(d, outils); });
+    if (relecture) { return Promise.all([moi, res]).then(function () { return d; }); }
+    // Hub muet pendant la lecture tardive : la relecture demandée prend le chemin ordinaire de la coquille
+    // (bandeau « Le hub ne répond pas », « Réessayer »).
+    res.catch(function (e) {
+      if (!(e instanceof Vigie.Muet)) { throw e; }
+      if (derniere === d) { outils.rafraichir(); }
+    });
+    return moi;
   }
 
   function brancher(main, d, outils) {
     var lg = outils.langue(), x = T[lg], api = outils.api;
+    affichee = d;
     S.suivre(main, outils);
     var r = d.res || {}, p = r.policy || {}, o = r.observation || {}, cap = o.capacity || {};
     var ncpu = (cap.online_cpu_ids || []).length || null;

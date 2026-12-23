@@ -199,6 +199,12 @@ check: essai-rovers-carte
 .PHONY: essai-densite
 essai-densite: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_densite.py --c $(B)/mh-backoffice-san
+
+# Dernier relevé du serveur lu par un index (migration 0188), pas en lisant toute la table.
+.PHONY: essai-host-metrics-index
+essai-host-metrics-index:
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_host_metrics_index.py
+check: essai-host-metrics-index
 check: essai-densite
 # Cumuls du trafic (migration 0186, docs/hub-c/vigie-vitesse-criteres.md) : stats/network, concurrent
 # et peaks du réseau, même texte JSON que les requêtes d'avant (et que le Rust) après migration d'une

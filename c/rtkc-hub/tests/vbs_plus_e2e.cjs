@@ -517,6 +517,7 @@ async function testCandidat(browser) {
     assert.equal(eteint.enabled,false);
     await verifierClient(viewer,false);
     log("VBSP masqué pour le client dès la demande d’arrêt");
+    await conseilSuspendu(page,eteint);
   } finally { clearInterval(timer); }
 }
 
@@ -751,6 +752,41 @@ async function confirmer(page,accepter) {
     log("confirmation distincte de la dérogation — " + (accepter?"acceptée":"annulée"));
     return reponse;
   } finally { page.off("dialog",repondre); }
+}
+
+async function conseilSuspendu(page,eteint) {
+  await page.goto("/vigie/moteurs.html");
+  const choix = ctrl(page,"#engine-recommend-rtk_network");
+  const sauver = ctrl(page,"#engine-recommend-save-rtk_network");
+  assert.equal(await choix.inputValue(),"vbs-plus","conseil conservé après arrêt");
+  assert.match(await choix.locator("option:checked").innerText(),/VBS\+.*indisponible/i);
+  assert.equal(await choix.locator("option:checked").evaluate(o=>o.disabled && o.matches(":disabled")),true);
+  assert.match(await ctrl(page,'[data-usage="rtk_network"]').innerText(),/Conseil mémorisé, indisponible/);
+  const taille = page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  await page.setViewportSize(taille);
+  assert.equal(await sauver.isDisabled(),true);
+  assert.equal(await ctrl(page,"[data-engine=vbs-plus] [data-recommended=true]").count(),0);
+  const d = await requete(page,api+"engines");
+  assert.equal(d.recommendations.rtk_network,"vbs-plus");
+  assert.equal(d.recommendation_revision,1);
+
+  await choix.selectOption("");
+  assert.equal(await sauver.isEnabled(),true);
+  assert.equal((await requete(page,api+"engines")).recommendations.rtk_network,"vbs-plus");
+  const [reponse] = await Promise.all([
+    page.waitForResponse(r=>r.url()===local+conseils && r.request().method()==="PUT"),
+    sauver.click()
+  ]);
+  assert.equal(reponse.status(),200);
+  assert.deepEqual(reponse.request().postDataJSON(),{usage:"rtk_network",id:null,revision:1});
+  const apres = await requete(page,api+"engines");
+  assert.equal(apres.recommendations.rtk_network,null);
+  assert.equal(apres.recommendations.rtk_near,d.recommendations.rtk_near);
+  assert.equal(apres.recommendation_revision,2);
+  assert.deepEqual(await config(page),eteint);
+  log("conseil mémorisé après arrêt, effacement explicite sans effet sur les autres usages");
 }
 
 async function recommander(page,viewer,allume) {

@@ -206,7 +206,7 @@ var VigieFond = (function () {
       var a = document.createElement("span");
       a.setAttribute("data-fond-attribution", "");
       a.textContent = document.documentElement.lang === "en" ? ATTRIBUTION_EN : ATTRIBUTION;
-      a.style.cssText = "position:absolute;right:6px;bottom:6px;z-index:2;max-width:calc(100% - 12px);padding:2px 7px;border-radius:6px;font:500 13px 'IBM Plex Sans',sans-serif;" +
+      a.style.cssText = "position:absolute;right:6px;bottom:6px;z-index:2;max-width:calc(100% - 12px);padding:2px 7px;border-radius:6px;font:500 13px Verdana,Geneva,'DejaVu Sans',sans-serif;" +
         "color:var(--ink2);background:color-mix(in srgb,var(--p) 80%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none";
       div.appendChild(a);
       carte.on("load", function () { div.setAttribute("data-fond-pret", ""); });

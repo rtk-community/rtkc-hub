@@ -201,7 +201,7 @@
     t = t || 18;
     return '<svg aria-hidden="true" width="' + t + '" height="' + t + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none">' + ICONES[n] + "</svg>";
   }
-  var BOUTON = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;";
+  var BOUTON = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;";
   var PRINCIPAL = BOUTON + "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)";
   var SECOND = BOUTON + "background:transparent;color:var(--ink);border:1px solid var(--line)";
   function bouton(texte, attrs, principal) {

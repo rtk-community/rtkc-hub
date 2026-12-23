@@ -33,6 +33,7 @@
       votre: "Votre compte", codes: "Codes de secours", codesN: function (n) { return n + " sur 10 restants"; },
       ordinateur: "ordinateur", telephone: "téléphone", changerMdp: "Changer le mot de passe", deconnecterAutres: "Déconnecter les autres appareils",
       gererDv: "Double vérification…", autresDeconnectes: "Les autres appareils sont déconnectés.",
+      aucunAutre: "Aucun autre appareil connecté.", listeIndisponible: "Liste des appareils indisponible.",
       monCompte: "Ouvrir « Mon compte »", monCompteX: "Tout votre compte sur une page : mot de passe, double vérification, appareils connectés et notifications.",
       permet: "Ce que permet chaque rôle", droit: "Droit", oui: "oui", non: "non", sesBases: "ses bases",
       aRelire: function (n) { return n ? n + (n > 1 ? " propositions à relire" : " proposition à relire") : "aucune proposition à relire"; },
@@ -92,6 +93,7 @@
       votre: "Your account", codes: "Recovery codes", codesN: function (n) { return n + " of 10 left"; },
       ordinateur: "computer", telephone: "phone", changerMdp: "Change password", deconnecterAutres: "Sign out other devices",
       gererDv: "Two-step verification…", autresDeconnectes: "Other devices are signed out.",
+      aucunAutre: "No other devices signed in.", listeIndisponible: "Device list unavailable.",
       monCompte: "Open “My account”", monCompteX: "Your whole account on one page: password, two-step verification, signed-in devices and notifications.",
       permet: "What each role allows", droit: "Right", oui: "yes", non: "no", sesBases: "own bases",
       aRelire: function (n) { return n ? n + (n > 1 ? " proposals to review" : " proposal to review") : "no proposal to review"; },
@@ -219,16 +221,25 @@
     }).join("");
     return S.panneau("c12", "personne", x.invitations, S.nb(l.length, lg), c);
   }
+  function listeSessions(d) {
+    var ss = d.sessions && d.sessions.sessions;
+    return Array.isArray(ss) && ss.every(function (s) {
+      return s && typeof s.current === "boolean" && (typeof s.id === "string" && s.id.length > 0 || Number.isSafeInteger(s.id));
+    }) ? ss : null;
+  }
   function votre(d, lg, x) {
-    var esc = Vigie.esc, t = d.totp || {}, ss = (d.sessions && d.sessions.sessions) || [];
+    var esc = Vigie.esc, t = d.totp || {}, liste = listeSessions(d), ss = liste || [];
+    var raison = !liste ? x.listeIndisponible : ss.some(function (s) { return !s.current; }) ? "" : x.aucunAutre;
     var genres = [];
     ss.forEach(function (s) { var g = genre(s.user_agent); if (genres.indexOf(g) < 0) { genres.push(g); } });
     genres.sort();
     var c = S.cle(x.dv, t.enabled ? x.activee : x.nonActivee, t.enabled ? "var(--okt)" : "var(--warnt)") +
       S.cle(x.codes, t.enabled ? x.codesN(t.recovery_left || 0) : "—") +
-      S.cle(x.appareils, ss.length + (genres.length ? " · " + genres.map(function (g) { return x[g]; }).join(", ") : ""));
+      S.cle(x.appareils, !liste ? "—" : ss.length + (genres.length ? " · " + genres.map(function (g) { return x[g]; }).join(", ") : ""));
     return '<section class="p c4">' + S.tete("oeil", x.votre, d.me ? esc(d.me.username) : "") + c +
-      S.rangee(S.bouton(x.changerMdp, { act: "mdp" }) + S.bouton(x.deconnecterAutres, { act: "autres" })) +
+      S.rangee(S.bouton(x.changerMdp, { act: "mdp" }) + S.bouton(x.deconnecterAutres, { act: "autres",
+        attrs: raison ? ' disabled aria-describedby="cpt-autres-etat"' : "" })) +
+      (raison ? '<p id="cpt-autres-etat" style="color:var(--mut);font-size:14px">' + raison + "</p>" : "") +
       S.annonce("votre") + "</section>";
   }
   // Téléphone : pas de bouton dans les fiches des personnes ; un compte (ou une
@@ -342,8 +353,8 @@
       });
     });
     function sessions(retour) {
-      var ss = (d.sessions && d.sessions.sessions) || [];
-      var corps = ss.map(function (s, i) {
+      var liste = listeSessions(d), ss = liste || [];
+      var corps = !liste ? x.listeIndisponible : ss.map(function (s, i) {
         return '<div style="display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)"><div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' +
           x[genre(s.user_agent)] + (s.current ? " · " + x.cetAppareil : "") + '</span><span style="font-size:12.5px;color:var(--mut)">' + esc(s.ip || "") + " · " + esc(x.vu(S.quand(s.last_seen, lg))) + "</span></div>" +
           (s.current ? "" : '<button type="button" class="ib" aria-label="' + esc(x.deconnecter) + '" data-i="' + i + '">' + S.ico("croix", 16, null, 1.7) + "</button>") + "</div>";
@@ -448,12 +459,13 @@
         }]], b);
       },
       autres: function (b) {
+        var autres = (listeSessions(d) || []).filter(function (s) { return !s.current; });
+        if (!autres.length || b.disabled) { return; }
         b.disabled = true;
         // POST /me/sessions/revoke-all fermerait aussi cet appareil : on ferme les autres une à une.
-        var autres = ((d.sessions && d.sessions.sessions) || []).filter(function (s) { return !s.current; });
         Promise.all(autres.map(function (s) { return api("/api/v1/me/sessions/" + encodeURIComponent(s.id), { methode: "DELETE" }); }))
           .then(function () { apres("votre", "ok", x.autresDeconnectes); },
-          function (e) { S.annoncer("votre", "err", e.message); outils.rendre(); });
+          function (e) { b.disabled = false; S.annoncer("votre", "err", e.message); outils.rendre(); });
       },
       dv: function (b) {
         var t = d.totp || {};

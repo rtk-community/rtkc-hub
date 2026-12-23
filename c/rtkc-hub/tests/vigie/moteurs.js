@@ -204,6 +204,11 @@ async function controles(lg) {
     rec.value=id; save.onclick();
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual({...m.recommendationWrites.at(-1)},{usage:"rtk_network",id:id||null,revision:1});
+    assert.equal(save.disabled,true,"conseil déjà enregistré pendant la relecture du catalogue");
+    const nb=m.recommendationWrites.length;
+    save.onclick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(m.recommendationWrites.length,nb,"aucun second envoi du même conseil");
   }
   assert.equal(m.writes.length,0);
   assert.equal(m.prompts.length,0);

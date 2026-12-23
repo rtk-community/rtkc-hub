@@ -17,12 +17,12 @@
 
   var T = {
     fr: {
-      bases: "Bases", fil: "Fil d’Ariane", parties: "Parties de la fiche",
+      bases: "Bases", fil: "Fil d’Ariane", parties: "Parties de la fiche", chargement: "Chargement…",
       onglets: ["Qualité", "Réglages et accès", "Historique", "Mises à jour", "Récepteurs"],
       inconnueT: "Base inconnue", inconnueX: function (mp) { return "Aucune base « " + mp + " » sur ce hub. Elle a peut-être été archivée ou renommée."; },
       aucuneT: "Aucune base choisie", aucuneX: "Choisissez une base dans la liste ou sur la carte.", retour: "Revenir à la liste",
       phrase: function (mp, n, proprio, depuis) {
-        return "Base " + mp + ", " + n + " récepteur" + (n > 1 ? "s" : "") + (proprio === null ? ", sans propriétaire" : proprio ? ", propriétaire " + proprio : "") +
+        return "Base " + mp + (n === null ? "" : ", " + n + " récepteur" + (n > 1 ? "s" : "")) + (proprio === null ? ", sans propriétaire" : proprio ? ", propriétaire " + proprio : "") +
           "." + (depuis ? " Reliée au hub depuis le " + depuis + "." : "");
       },
       diffuseDepuis: function (d) { return "Diffuse depuis " + d; }, diffuse: "Diffuse", muetteDepuis: function (d) { return "Muette depuis " + d; }, muette: "Muette",
@@ -144,12 +144,12 @@
         sans_reference: "ni voisines ni plaque connue", imprecis: "mesure trop imprécise" }
     },
     en: {
-      bases: "Bases", fil: "Breadcrumb", parties: "Parts of the record",
+      bases: "Bases", fil: "Breadcrumb", parties: "Parts of the record", chargement: "Loading…",
       onglets: ["Quality", "Settings and access", "History", "Updates", "Receivers"],
       inconnueT: "Unknown base", inconnueX: function (mp) { return "No base “" + mp + "” on this hub. It may have been archived or renamed."; },
       aucuneT: "No base chosen", aucuneX: "Choose a base in the list or on the map.", retour: "Back to the list",
       phrase: function (mp, n, proprio, depuis) {
-        return "Base " + mp + ", " + n + " receiver" + (n > 1 ? "s" : "") + (proprio === null ? ", no owner" : proprio ? ", owner " + proprio : "") +
+        return "Base " + mp + (n === null ? "" : ", " + n + " receiver" + (n > 1 ? "s" : "")) + (proprio === null ? ", no owner" : proprio ? ", owner " + proprio : "") +
           "." + (depuis ? " Linked to the hub since " + depuis + "." : "");
       },
       diffuseDepuis: function (d) { return "Broadcasting for " + d; }, diffuse: "Broadcasting", muetteDepuis: function (d) { return "Silent for " + d; }, muette: "Silent",
@@ -275,7 +275,7 @@
 
   // ---- état de la page
   var CTX = { main: null, outils: null, d: null };
-  var st = { onglet: "qualite" };
+  var st = { onglet: "qualite", voulu: {} };
   function lg() { return document.documentElement.lang === "en" ? "en" : "fr"; }
   function mpDemande() {
     var h = decodeURIComponent((location.hash || "").replace(/^#/, ""));
@@ -306,63 +306,162 @@
   }
 
   // ---- données
-  function charger(api) {
+  // La fiche est dessinée dès que le compte et la base sont lus ;
+  // le reste est lu par lots, tous partis en même temps, et chaque bloc se remplit à
+  // l'arrivée de son lot (d.lu[lot]). Un bloc dont le lot n'est pas arrivé dit « Chargement… » : ni
+  // zéro, ni « inconnu », ni alerte. Les lots qui ne servent qu'à certains onglets ne sont lus qu'à
+  // l'ouverture de ces onglets (st.voulu), puis relus avec les autres tant que la page reste ouverte.
+  //   toujours : rc (récepteurs), ev (évènements), live, ext (pays, situation), rx (version et ordres de
+  //     la station), rel (versions publiées), users (noms), sessions, offres ;
+  //   onglet Qualité : stats (30 jours), ciels (signal de 24 h de chaque récepteur), mv (mouvement),
+  //     demandes (nouvelle moyenne) ;
+  //   onglets Qualité, Mises à jour, Récepteurs : autres (ordres et état des autres récepteurs du groupe).
+  // Une relecture (périodique, ou après un enregistrement) attend tous ses lots avant de remplacer la
+  // fiche affichée : aucun bloc ne repasse par « Chargement… ».
+  function vouloir() {
+    if (st.onglet === "qualite") { st.voulu.qualite = true; }
+    if (st.onglet === "qualite" || st.onglet === "maj" || st.onglet === "recepteurs") { st.voulu.groupe = true; }
+  }
+  function neuve(mp) {
+    var d = { mp: mp, b: null, me: {}, rc: [], ev: { events: [] }, stats: null, live: {}, casterUp: null, ext: {}, geoid: false, rx: { orders: [] }, sansOrdres: [],
+      rel: [], users: null, noms: {}, sessions: [], ciels: [], mvLu: false, mvSeuils: null, mv: null, offres: [], demandes: [], lu: {} };
+    // Suivi des lectures : hors des données comparées d'une relecture à l'autre (non énumérable).
+    Object.defineProperty(d, "suivi", { value: { parti: {}, p: [], moi: false, live: null, rx: null, autres: null } });
+    return d;
+  }
+  // Vrai tant qu'un des lots nommés n'est pas arrivé.
+  function manque(d) {
+    for (var i = 1; i < arguments.length; i++) { if (!d.lu[arguments[i]]) { return true; } }
+    return false;
+  }
+  function attente(t) { return '<p data-attente role="status" style="margin:0;font-size:14px;line-height:1.5;color:var(--mut)">' + t.chargement + "</p>"; }
+  function autresRcv(d) { return d.rc.filter(function (x) { return x.mountpoint !== d.mp; }); }
+  // État en direct et ordres : assemblés de la base et des autres récepteurs du groupe, à chaque arrivée.
+  function assembler(d) {
+    var S = d.suivi, autres = autresRcv(d), tout = d.lu.autres && S.autres ? S.autres : [];
+    var rx = S.rx || {}, ordres = Array.isArray(rx.orders) ? rx.orders.slice() : [], sansOrdres = S.rx ? [] : [d.mp];
+    // Ordres de mise à jour : …/receiver ne rend que ceux de sa base ; ceux des autres récepteurs
+    // du groupe sont lus à leur propre adresse (sans réponse : rien n'est affirmé pour eux).
+    autres.forEach(function (x, i) {
+      var y = tout[i];
+      if (y && Array.isArray(y.orders)) { ordres = ordres.concat(y.orders); } else { sansOrdres.push(x.mountpoint); }
+    });
+    d.rx = Object.assign({}, rx, { orders: ordres }); d.sansOrdres = sansOrdres;
+    var live = {}, lv2 = autres.length ? tout[autres.length] : null;
+    ((S.live && S.live.items) || []).forEach(function (x) { live[x.mountpoint] = x; });
+    ((lv2 && lv2.items) || []).forEach(function (x) { live[x.mountpoint] = x; });
+    d.live = live; d.casterUp = S.live ? S.live.caster_up : null;
+  }
+  // Lance les lots voulus qui ne sont pas encore partis (sans effet pour les autres) : à l'ouverture, à
+  // l'arrivée du compte et des récepteurs (lots qui en dépendent), au changement d'onglet.
+  function lancer(api, d) {
+    var S = d.suivi, e = encodeURIComponent(d.mp), B = "/api/v1/bases/" + e, role = d.me.role;
+    // quoi : une adresse, une liste d'adresses, ou null (rien à lire pour ce compte).
+    function lot(k, quoi, poser) {
+      if (S.parti[k]) { return; }
+      S.parti[k] = true;
+      var p = (Array.isArray(quoi) ? Promise.all(quoi.map(function (c) { return lire(api, c); })) : quoi ? lire(api, quoi) : Promise.resolve(null)).then(function (r) {
+        poser(r); d.lu[k] = true; assembler(d); lancer(api, d); arrive(d);
+      });
+      // L'échec (hub muet) est traité par qui attend la fin des lots (finir) : pas de rejet sans suite ici.
+      p.catch(function () { /* voir finir() */ });
+      S.p.push(p);
+    }
+    vouloir();
+    lot("rc", B + "/receivers", function (r) { d.rc = r && Array.isArray(r.receivers) ? r.receivers : []; });
+    lot("ev", B + "/events?limit=100", function (r) { d.ev = r || { events: [] }; });
+    lot("live", "/api/v1/bases-live?mountpoints=" + e, function (r) { S.live = r; });
+    lot("ext", "/api/v1/bases-extras?mountpoints=" + e, function (r) {
+      var ext = null;
+      ((r && r.items) || []).forEach(function (x) { if (x.mountpoint === d.mp) { ext = x; } });
+      d.ext = ext || {}; d.geoid = r ? r.geoid_enabled : false;
+    });
+    lot("rx", B + "/receiver", function (r) { S.rx = r; });
+    if (st.voulu.qualite) {
+      lot("stats", "/api/v1/stats/bases/" + e + "?days=30", function (r) { d.stats = r; });
+      lot("mv", "/api/v1/bases-motion?mountpoint=" + e, function (r) {
+        d.mvLu = !!r; d.mvSeuils = r ? r.thresholds : null;
+        d.mv = r && Array.isArray(r.items) ? r.items.filter(function (x) { return x.mountpoint === d.mp; })[0] || null : null;
+      });
+    }
+    if (S.moi) {
+      var staff = DROITS[role] >= 2, suit = staff || role === "owner";
+      lot("rel", staff ? "/api/v1/updates/releases" : null, function (r) { d.rel = r && Array.isArray(r.releases) ? r.releases : []; });
+      lot("users", role === "admin" ? "/api/v1/users" : null, function (r) {
+        d.users = Array.isArray(r) ? r : null; d.noms = {};
+        (d.users || []).forEach(function (u) { d.noms[u.id] = u.username; });
+      });
+      lot("sessions", role !== "owner" ? "/api/v1/sessions?active=true&kind=source&mountpoint=" + e : null, function (r) { d.sessions = Array.isArray(r) ? r : []; });
+      lot("offres", suit ? B + "/update-offers" : null, function (r) { d.offres = r && Array.isArray(r.offers) ? r.offers : []; });
+      if (st.voulu.qualite) { lot("demandes", suit ? B + "/survey-requests" : null, function (r) { d.demandes = r && Array.isArray(r.requests) ? r.requests : []; }); }
+    }
+    if (d.lu.rc) {
+      var autres = autresRcv(d), adr = function (x) { return "/api/v1/bases/" + encodeURIComponent(x.mountpoint); };
+      if (st.voulu.qualite) { lot("ciels", d.rc.map(function (x) { return adr(x) + "/sky?hours=24"; }), function (r) { d.ciels = r; }); }
+      // État en direct des autres récepteurs du groupe : lu pour eux seuls (un grand réseau en compte des milliers).
+      if (st.voulu.groupe) {
+        lot("autres", autres.map(function (x) { return adr(x) + "/receiver"; })
+          .concat(autres.length ? ["/api/v1/bases-live?mountpoints=" + autres.map(function (x) { return encodeURIComponent(x.mountpoint); }).join(",")] : []), function (r) { S.autres = r; });
+      }
+    }
+  }
+  // Fin de tous les lots partis, y compris ceux qu'une arrivée a lancés ; rejet si le hub est muet.
+  function finir(d) {
+    var n = d.suivi.p.length;
+    return Promise.all(d.suivi.p).then(function () { return d.suivi.p.length === n ? d : finir(d); });
+  }
+  // Lots arrivés après le premier affichage : la fiche affichée est complétée (un seul rendu pour les
+  // arrivées d'un même instant ; un dialogue ouvert n'est pas dérangé).
+  var tard = 0;
+  function arrive(d) {
+    if (CTX.d !== d || !CTX.outils || tard) { return; }
+    tard = setTimeout(function attendre() {
+      if (VB.dialogueOuvert()) { tard = setTimeout(attendre, 300); return; }
+      tard = 0;
+      if (CTX.d === d) { rendre(); }
+    }, 0);
+  }
+  // Hub muet pendant des lots tardifs : la relecture demandée prend le chemin ordinaire de la coquille
+  // (bandeau « Le hub ne répond pas », « Réessayer », nouvel essai).
+  var derniere = null;
+  function suivre(d, outils) {
+    finir(d).catch(function (x) {
+      if (!(x instanceof Vigie.Muet)) { throw x; }
+      if (derniere === d) { outils.rafraichir(); }
+    });
+  }
+  function charger(api, outils) {
     var mp = mpDemande();
     if (!mp || !MP_RE.test(mp)) { return Promise.resolve({ mp: mp, aucune: !mp, inconnue: !!mp }); }
-    var e = encodeURIComponent(mp);
-    return Promise.all([api("/api/v1/me"), api("/api/v1/bases/" + e).catch(function (x) { if (x && x.statut === 404) { return null; } throw x; })]).then(function (r0) {
-      var me = r0[0] || {}, b = r0[1];
-      if (!b) { return { mp: mp, inconnue: true, me: me }; }
-      var staff = DROITS[me.role] >= 2;
-      return Promise.all([lire(api, "/api/v1/bases/" + e + "/receivers"), lire(api, "/api/v1/bases/" + e + "/events?limit=100"),
-        lire(api, "/api/v1/stats/bases/" + e + "?days=30"), lire(api, "/api/v1/bases-live?mountpoints=" + e), lire(api, "/api/v1/bases-extras?mountpoints=" + e),
-        lire(api, "/api/v1/bases/" + e + "/receiver"), staff ? lire(api, "/api/v1/updates/releases") : null,
-        me.role === "admin" ? lire(api, "/api/v1/users") : null,
-        me.role !== "owner" ? lire(api, "/api/v1/sessions?active=true&kind=source&mountpoint=" + e) : null,
-        lire(api, "/api/v1/bases-motion?mountpoint=" + e),
-        DROITS[me.role] >= 2 || me.role === "owner" ? lire(api, "/api/v1/bases/" + e + "/update-offers") : null,
-        DROITS[me.role] >= 2 || me.role === "owner" ? lire(api, "/api/v1/bases/" + e + "/survey-requests") : null])
-        .then(function (r) {
-          var rc = r[0] && Array.isArray(r[0].receivers) ? r[0].receivers : [];
-          // Ordres de mise à jour : …/receiver ne rend que ceux de sa base ; ceux des autres récepteurs
-          // du groupe sont lus à leur propre adresse (sans réponse : rien n'est affirmé pour eux).
-          var autres = rc.filter(function (x) { return x.mountpoint !== mp; });
-          return Promise.all(rc.map(function (x) { return lire(api, "/api/v1/bases/" + encodeURIComponent(x.mountpoint) + "/sky?hours=24"); })
-            .concat(autres.map(function (x) { return lire(api, "/api/v1/bases/" + encodeURIComponent(x.mountpoint) + "/receiver"); }))
-            // État en direct des autres récepteurs du groupe : lu pour eux seuls (un grand réseau en compte des milliers).
-            .concat(autres.length ? [lire(api, "/api/v1/bases-live?mountpoints=" + autres.map(function (x) { return encodeURIComponent(x.mountpoint); }).join(","))] : [])).then(function (tout) {
-            var ciels = tout.slice(0, rc.length), rx = r[5] || {}, ordres = Array.isArray(rx.orders) ? rx.orders.slice() : [], sansOrdres = r[5] ? [] : [mp];
-            autres.forEach(function (x, i) {
-              var y = tout[rc.length + i];
-              if (y && Array.isArray(y.orders)) { ordres = ordres.concat(y.orders); } else { sansOrdres.push(x.mountpoint); }
-            });
-            rx = Object.assign({}, rx, { orders: ordres });
-            var live = {}, ext = null;
-            ((r[3] && r[3].items) || []).forEach(function (x) { live[x.mountpoint] = x; });
-            var lv2 = autres.length ? tout[rc.length + autres.length] : null;
-            ((lv2 && lv2.items) || []).forEach(function (x) { live[x.mountpoint] = x; });
-            ((r[4] && r[4].items) || []).forEach(function (x) { if (x.mountpoint === mp) { ext = x; } });
-            var noms = {};
-            (Array.isArray(r[7]) ? r[7] : []).forEach(function (u) { noms[u.id] = u.username; });
-            return { mp: mp, b: b, me: me, rc: rc, ev: r[1] || { events: [] }, stats: r[2], live: live, casterUp: r[3] ? r[3].caster_up : null,
-              ext: ext || {}, geoid: r[4] ? r[4].geoid_enabled : false, rx: rx, sansOrdres: sansOrdres, rel: r[6] && Array.isArray(r[6].releases) ? r[6].releases : [], users: Array.isArray(r[7]) ? r[7] : null, noms: noms,
-              sessions: Array.isArray(r[8]) ? r[8] : [], ciels: ciels,
-              mvLu: !!r[9], mvSeuils: r[9] ? r[9].thresholds : null, mv: r[9] && Array.isArray(r[9].items) ? r[9].items.filter(function (x) { return x.mountpoint === mp; })[0] || null : null,
-              offres: r[10] && Array.isArray(r[10].offers) ? r[10].offers : [],
-              demandes: r[11] && Array.isArray(r[11].requests) ? r[11].requests : [] };
-          });
-        });
+    var e = encodeURIComponent(mp), d = neuve(mp);
+    // Fiche de cette base déjà affichée : c'est une relecture, elle attend tous ses lots.
+    var relecture = !!(CTX.d && CTX.d.b && CTX.d.mp === mp);
+    derniere = d;
+    var moi = api("/api/v1/me").then(function (me) { d.me = me || {}; d.suivi.moi = true; lancer(api, d); return d.me; });
+    var base = api("/api/v1/bases/" + e).catch(function (x) { if (x && x.statut === 404) { return null; } throw x; });
+    // Lots qui ne dépendent pas du compte : partis en même temps que la base, sans l'attendre.
+    lancer(api, d);
+    var tete = Promise.all([moi, base]).then(function (r) {
+      if (!r[1]) { return { mp: mp, inconnue: true, me: d.me }; }
+      d.b = r[1];
+      return d;
     });
+    if (relecture) { return tete.then(function (x) { return x.b ? finir(d) : x; }); }
+    suivre(d, outils);
+    return tete;
   }
 
   // ---- morceaux absents de bases-commun.js
+  // Onglets de la fiche : pastilles
+  // de 44 px, texte à la couleur d'encre en gras ; l'onglet affiché est plein (encre sur fond), les
+  // autres cerclés. Mêmes couleurs que le reste de Vigie : lisibles en clair, en sombre et pour les daltoniens.
   function ptabs(t, d) {
     var n = majProposees(d).length || (offreEnAttente(d) ? 1 : 0);
-    return '<nav aria-label="' + t.parties + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' + t.onglets.map(function (x, i) {
+    return '<nav aria-label="' + t.parties + '" style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:12px;border-bottom:2px solid var(--line)">' + t.onglets.map(function (x, i) {
       var on = ONGLETS[i] === st.onglet;
       return VB.on(function () { st.onglet = ONGLETS[i]; history.replaceState(null, "", "#" + encodeURIComponent(d.mp) + (i ? "/" + ONGLETS[i] : "")); rendre(); }) +
-        '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:' + (on ? 600 : 500) +
-        ";color:var(--" + (on ? "ink" : "mut") + ");border-bottom:2px solid " + (on ? "var(--ink)" : "transparent") + '">' + x +
+        '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;font-size:15px;font-weight:' + (on ? 700 : 600) +
+        ";color:var(--" + (on ? "bg" : "ink") + ");background:var(--" + (on ? "ink" : "p") + ");border:2px solid var(--" + (on ? "ink" : "mut") + ')">' + x +
         (ONGLETS[i] === "maj" && n ? '<span style="font:600 11.5px ' + MONO + ';padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)">' + n + "</span>" : "") + "</a>";
     }).join("") + "</nav>";
   }
@@ -382,6 +481,7 @@
   // ---- qualité du flux : jamais un score « actuel » pour une base muette (VB.scoreSansObjet) ;
   // muette selon le hub (5 minutes sans donnée) ou selon le caster (état affiché en tête de fiche).
   function kpiQualite(d, b, qc, t, l) {
+    if (manque(d, "live", "stats")) { return kpi(t.qualiteFlux, "…", "", t.chargement); }
     var lv = d.live[b.mountpoint];
     var so = VB.scoreSansObjet(b, l, lv && lv.live === false ? { silence_s: lv.silent_s, derniere_donnee: lv.last_seen_at || b.last_seen_at } : null);
     if (so) {
@@ -396,6 +496,7 @@
     if (b.state === "archived") { return ["mut", t.archivee]; }
     if (b.state === "validation") { return ["warn", t.aValider]; }
     if (b.state === "quarantine") { return ["err", t.quarantaine]; }
+    if (manque(d, "live")) { return ["mut", t.chargement]; }
     if (!l || l.live === null || l.live === undefined) { return ["mut", t.etatInconnu]; }
     if (!l.live) { return ["err", typeof l.silent_s === "number" ? t.muetteDepuis(VB.duree(l.silent_s, lg())) : t.muette]; }
     if (b.state === "degraded") { return ["warn", t.degradee]; }
@@ -410,6 +511,7 @@
     var t = T[lg()], l = d.live[x.mountpoint];
     if (x.state === "validation") { return VB.pill("warn", t.aValider); }
     if (x.state === "quarantine" || x.state === "archived") { return VB.pill("err", t.etats[x.state]); }
+    if (manque(d, x.mountpoint === d.mp ? "live" : "autres")) { return VB.pill("mut", t.chargement); }
     if (!l || l.live === null || l.live === undefined) { return VB.pill("mut", t.etatInconnu); }
     return l.live ? VB.pill("ok", t.diffuse) : VB.pill("err", t.muette);
   }
@@ -503,6 +605,7 @@
   // et la plus récente.
   function offreEnAttente(d) { return (d.offres || []).filter(function (o) { return o.state === "pending"; })[0] || null; }
   function carteMaj(d, t, cls) {
+    if (manque(d, "rx", "rel", "offres", "rc", "autres")) { return VB.card("down", t.maj, "", attente(t), cls); }
     var s = d.rx && d.rx.station ? d.rx.station : {}, staff = DROITS[d.me.role] >= 2, l = lg();
     var att = offreEnAttente(d), proprio = !staff && att && d.b.owner_id === d.me.id;
     // Le propriétaire ne lit pas les versions publiées : la version proposée vient de la proposition.
@@ -602,6 +705,7 @@
 
   // ---- historique (…/events)
   function evenements(d, t, n) {
+    if (manque(d, "ev")) { return attente(t); }
     var ev = (d.ev.events || []).slice(0, n);
     if (!ev.length) { return VB.vide("vide", t.histVideT, t.histVideX); }
     return ev.map(function (e) {
@@ -613,6 +717,7 @@
   // ---- position de référence et situation
   function hauteurTexte(h) { return VB.nb(Number(h), 4, lg()).replace(/([,.]\d*?)0+$/, "$1").replace(/[,.]$/, ""); }
   function cartePosition(d, t, cls) {
+    if (manque(d, "ext", "ev")) { return VB.card("pin", t.position, "", attente(t), cls); }
     var b = d.b, x = d.ext, rv = d.ev.reference_validation, l = lg();
     var aRef = num(b.ref_x) !== null && num(b.ref_y) !== null && num(b.ref_z) !== null;
     var lignes = "";
@@ -668,7 +773,9 @@
       return (x.firmware || "—") + (p ? " → " + p.version : "");
     };
     var corps;
-    if (!d.rc.length) {
+    if (manque(d, "rc")) {
+      return VB.card("antenna", t.recepteurs, "", attente(t), cls);
+    } else if (!d.rc.length) {
       corps = VB.vide("vide", t.rcvVideT, t.rcvVideX);
     } else if (VB.tel()) {
       corps = d.rc.map(function (x) {
@@ -686,6 +793,7 @@
     return VB.card("antenna", t.recepteurs, t.places(d.rc.length), corps, cls);
   }
   function carteOrdres(d, t, cls) {
+    if (manque(d, "rx", "rc", "autres")) { return VB.card("antenna", t.ordres, "", attente(t), cls); }
     var o = d.rx && Array.isArray(d.rx.orders) ? d.rx.orders : [];
     var corps = !o.length ? VB.vide("vide", t.ordresVideT, t.ordresVideX) : VB.tableau(t.tetesOrdres, o.map(function (x) {
       return '<tr><td class="m">' + esc(x.mountpoint) + "</td><td>" + esc((x.brand || "") + " " + (x.product || "") + " " + (x.version || "")) + "</td><td>" + esc(t.ordreEtats[x.state] || x.state) +
@@ -724,7 +832,7 @@
   function carteProprio(d, t) {
     var b = d.b, admin = d.me.role === "admin";
     var nom = b.owner_id === null || b.owner_id === undefined ? t.aucun : d.noms[b.owner_id] || "n° " + b.owner_id;
-    var corps = admin && d.users ? '<div class="fg">' + VB.champ("rg-proprio", t.proprietaire, { options: [["0", t.aucun]].concat(d.users.map(function (u) { return [String(u.id), esc(u.username)]; })),
+    var corps = admin && manque(d, "users") ? attente(t) : admin && d.users ? '<div class="fg">' + VB.champ("rg-proprio", t.proprietaire, { options: [["0", t.aucun]].concat(d.users.map(function (u) { return [String(u.id), esc(u.username)]; })),
       valeur: b.owner_id === null || b.owner_id === undefined ? "0" : String(b.owner_id) }) + '</div><div style="margin:12px 0">' + VB.on(enregistrerProprio) + VB.btn(t.enregistrer, "check", true) + "</div>"
       : VB.kv(t.proprietaire, esc(nom));
     corps += VB.kv(t.origine, esc(t.origines[b.origin] || b.origin)) + (b.origin === "remote" ? VB.kv(t.hote, esc((b.remote_host || "—") + (b.remote_port ? ":" + b.remote_port : ""))) : "") +
@@ -1008,15 +1116,17 @@
     }
     var b = d.b, staff = DROITS[d.me.role] >= 2;
     var pays = d.ext.country ? d.ext.country.name : null;
+    // Nom du propriétaire, nombre de récepteurs : tus tant qu'ils ne sont pas lus (jamais « 1 récepteur » d'office).
     var proprio = b.owner_id === null || b.owner_id === undefined ? null : d.noms[b.owner_id] || "";
     var e = etatBase(d);
     var actions = VB.chipc(e[0], esc(e[1])) + (staff ? VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
-      (b.state !== "archived" ? VB.on(pause) + VB.btn(b.state === "quarantine" ? (reprise(d) === "validation" ? t.revalider : t.reprendre) : t.pause, b.state === "quarantine" ? "check" : "pause") : "") : "");
+      // Base en pause : le bouton dépend de l'état d'avant la pause (évènements), il attend leur lecture.
+      (b.state !== "archived" && !(b.state === "quarantine" && manque(d, "ev")) ? VB.on(pause) + VB.btn(b.state === "quarantine" ? (reprise(d) === "validation" ? t.revalider : t.reprendre) : t.pause, b.state === "quarantine" ? "check" : "pause") : "") : "");
     var tete = VB.fil([[t.bases, "", "bases.html"]].concat(pays ? [[esc(pays), "", "bases.html"]] : []).concat([[esc(d.mp), null]]), t.fil) +
-      VB.ph(esc(b.identifier || d.mp) + (b.demo === true ? Vigie.fictif(l) : ""), esc(t.phrase(d.mp, Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + ptabs(t, d);
+      VB.ph(esc(b.identifier || d.mp) + (b.demo === true ? Vigie.fictif(l) : ""), esc(t.phrase(d.mp, manque(d, "rc") ? null : Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + ptabs(t, d);
     var g;
     if (st.onglet === "historique") {
-      g = VB.card("clock", t.historique, t.tous((d.ev.events || []).length), (d.ev.journal_enabled === false && staff ? VB.msg("mut", t.journalCoupe) : "") + evenements(d, t, 100), "c12");
+      g = VB.card("clock", t.historique, manque(d, "ev") ? "" : t.tous((d.ev.events || []).length), (d.ev.journal_enabled === false && staff ? VB.msg("mut", t.journalCoupe) : "") + evenements(d, t, 100), "c12");
     } else if (st.onglet === "maj") {
       g = carteMaj(d, t, "c5") + carteOrdres(d, t, "c7");
     } else if (st.onglet === "recepteurs") {
@@ -1031,18 +1141,19 @@
       var picJ = js.reduce(function (m, x) { return !m || x.clients > m.clients ? x : m; }, null);
       var qc = d.stats ? num(d.stats.qc_avg) : null, lat = b.last_qc ? num(b.last_qc.latency_ms_avg) : null;
       var kpis = '<section class="p c12"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">' +
-        kpi(t.dispo, moy === null || !d.stats ? "—" : VB.nb(moy, 2, l), "%", moy === null || !d.stats ? t.sansDonnee : esc(t.dispoSous(js.length, lgn.length))) +
-        kpi(t.signal, cn !== null ? VB.nb(Math.round(cn), 0, l) : "—", "dB-Hz",
-          moi && num(moi.satellites) !== null ? esc(t.satSuivis(moi.satellites)) : t.sansDonnee) +
-        kpi(t.rovers, VB.nb(Number(b.clients_now) || 0, 0, l), t.maintenant, picJ && picJ.clients ? esc(t.pic(picJ.clients, VB.quand(picJ.jour.toISOString(), l))) : t.sansDonnee) +
+        (manque(d, "stats") ? kpi(t.dispo, "…", "", t.chargement)
+          : kpi(t.dispo, moy === null || !d.stats ? "—" : VB.nb(moy, 2, l), "%", moy === null || !d.stats ? t.sansDonnee : esc(t.dispoSous(js.length, lgn.length)))) +
+        (manque(d, "rc") ? kpi(t.signal, "…", "", t.chargement) : kpi(t.signal, cn !== null ? VB.nb(Math.round(cn), 0, l) : "—", "dB-Hz",
+          moi && num(moi.satellites) !== null ? esc(t.satSuivis(moi.satellites)) : t.sansDonnee)) +
+        kpi(t.rovers, VB.nb(Number(b.clients_now) || 0, 0, l), t.maintenant, manque(d, "stats") ? t.chargement : picJ && picJ.clients ? esc(t.pic(picJ.clients, VB.quand(picJ.jour.toISOString(), l))) : t.sansDonnee) +
         kpiQualite(d, b, qc, t, l) +
         kpi(t.latence, lat === null ? "—" : VB.nb(lat / 1000, 1, l), "s", lat === null ? t.sansDonnee : t.latenceSous) + "</div></section>";
       var pire = lgn.reduce(function (m, x) { return !m || x.pct < m.pct ? x : m; }, null);
-      var dispo = js.length && d.stats && d.stats.daily && d.stats.daily.length ? batons(js, t) + '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
+      var dispo = manque(d, "stats") ? attente(t) : js.length && d.stats && d.stats.daily && d.stats.daily.length ? batons(js, t) + '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
         jourCourt(js[0].jour, l) + "</span><span>" + jourCourt(js[js.length - 1].jour, l) + '</span></div><p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">' +
         esc(pire ? t.pireJour(dateLongue(pire.jour.toISOString(), l).replace(/ \d{4}$/, "").replace(/, \d{4}$/, ""), sansDonnees(pire.manque)) : t.toutJour) + "</p>"
         : VB.vide("vide", t.dispoVideT, t.dispoVideX);
-      g = kpis + VB.card("clock", t.dispoT, t.unBaton, dispo, "c6") + VB.card("flux", t.signalT, t.signalDroite, courbes(d, t), "c6") +
+      g = kpis + VB.card("clock", t.dispoT, t.unBaton, dispo, "c6") + VB.card("flux", t.signalT, t.signalDroite, manque(d, "rc", "ciels") ? attente(t) : courbes(d, t), "c6") +
         carteRecepteurs(d, t, "c7") + carteMaj(d, t, "c5") + VB.card("clock", t.historique, t.derniers, evenements(d, t, 6), "c7") + cartePosition(d, t, "c5");
     }
     return tete + '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
@@ -1094,7 +1205,8 @@
     }
   };
   function carteDemande(d, l) {
-    var q = (d.demandes || [])[0];
+    // Carte montrée seulement s'il y a une demande : rien tant que la lecture n'est pas arrivée.
+    var q = manque(d, "demandes") ? null : (d.demandes || [])[0];
     if (!q) { return ""; }
     var x = TDM[l], staff = DROITS[d.me.role] >= 2, att = q.state === "pending";
     var lignes = VB.kv(x.motif, esc(x.motifs[q.reason] || q.reason), att ? "var(--warnt)" : null) +
@@ -1128,6 +1240,7 @@
 
   // ---- mouvement de la base (/api/v1/bases-motion, protocole docs/hub-c/mouvement-bases-protocole.md)
   function carteMouvement(d, t, l) {
+    if (manque(d, "mv")) { return VB.card("eye", t.mvT, t.mvDroite, attente(t), "c12"); }
     if (!d.mvLu) { return VB.card("eye", t.mvT, t.mvDroite, VB.vide("inconnu", t.inconnu || t.mvK, t.mvInj), "c12"); }
     var m = d.mv || { status: "non_mesure", reason: "aucune_position", days: 0 }, s = d.mvSeuils || { min_span_days: 120, min_days: 60, deviation_floor_mm_yr: 5 };
     var cm = function (mm) { return VB.nb(mm / 10, 1, l); }, mmf = function (v) { return VB.nb(v, 1, l); };
@@ -1165,6 +1278,10 @@
     CTX.main = main; CTX.d = d; CTX.outils = outils;
     VB.brancherReg(main);
     if (!d.b) { return; }
+    // Onglet ouvert pour la première fois : ses lots partent maintenant (ceux déjà lus ne sont pas relus).
+    var partis = d.suivi.p.length;
+    lancer(outils.api, d);
+    if (d.suivi.p.length !== partis) { suivre(d, outils); }
     // Base fictive du mode démonstration : aucune écriture possible (boutons et champs désactivés ;
     // les onglets sont des liens et restent utilisables).
     if (d.b.demo === true) {
