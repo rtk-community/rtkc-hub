@@ -568,6 +568,14 @@ class DureeSurveillance(unittest.TestCase):
         return {'mountpoint': 'W_SILENT', 'verdict': 'silent', 'evidence': {'silent_s': duree},
                 'summary': f'station hors ligne depuis {annonce} h : {cause}'}
 
+    def test_duree_seulement_pour_le_scenario_declare(self):
+        rg = banc.regles()
+        for nom, attendu in [('surveillance_vbs', True), ('surveillance', False), ('autre', False)]:
+            self.assertIs(banc.regles_scenario(rg, {'nom': nom})['duree_surveillance'], attendu)
+        rg['ecart_duree_surveillance']['scenarios'] = ['inconnu_xyz']
+        self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(rg)), 1)
+        self.assertFalse(banc.regles_scenario(rg, {'nom': 'surveillance_vbs'})['duree_surveillance'])
+
     def test_arrondi_au_passage_reel_puis_a_la_date_du_premier_constat(self):
         for duree, texte in ((7379.5, '2.0'), (7383.5, '2.1')):
             r = self.ligne(duree, texte)
@@ -643,12 +651,13 @@ class ContratsMetier(unittest.TestCase):
 
     def test_patch_ppp_refuses_y_compris_sans_droit(self):
         reqs = json.loads((banc.SCENARIOS / 'moteur_ppp.json').read_text())['requetes']
-        refus = [r['statut'] for r in reqs if banc.refus_reglage_ppp('moteur_ppp', r)]
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'moteur_ppp')
+        refus = [r['statut'] for r in reqs if banc.refus_reglage_ppp(rg, r)]
         self.assertEqual(sorted(refus), [400] * 10 + [401, 403])
         for statut in (400, 401, 403):
             r = dict(methode='PATCH', chemin='/api/v1/ppp', statut=statut)
-            self.assertFalse(banc.refus_reglage_ppp('moteur_ppp', dict(r, methode='GET')))
-            self.assertFalse(banc.refus_reglage_ppp('autre', r))
+            self.assertFalse(banc.refus_reglage_ppp(rg, dict(r, methode='GET')))
+            self.assertFalse(banc.refus_reglage_ppp(banc.ecarts_c_du_scenario(banc.regles(), 'autre'), r))
 
     def test_vbs_brut_y_compris_duree_masquee(self):
         avant, apres = [[2, 3600], [1, 7200]], [[2, 3601], [1, 7201]]

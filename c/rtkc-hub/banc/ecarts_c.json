@@ -623,7 +623,7 @@
    ],
    "contrat": "vbs_lecteur",
    "raison": "les deux sessions restent dans le même ordre et les sept indicateurs restent identiques. Le lecteur ne reçoit aucun détail supplémentaire",
-   "decision": "accès aux détails des sessions réservé aux opérateurs et administrateurs (423a8ae)"
+   "decision": "Confidentialité des sessions VBS pour le rôle lecteur, docs/hub-c/administration-vbs.md, rubrique Rovers, PR n° 48 intégrée au lot n° 60 (423a8ae)."
   },
   {
    "scenarios": [
@@ -638,9 +638,13 @@
    ],
    "contrat": "ppp_atomique",
    "raison": "deux refus de réglages PPP ne doivent laisser aucune écriture partielle. Vérifier la dernière valeur valide dans chaque réponse et en base",
-   "decision": "enregistrement atomique des réglages PPP et des paramètres des bases voisines (922cdb9)"
+   "decision": "Transaction commune aux réglages PPP et aux paramètres des bases voisines, PR n° 44, rubrique Ce qui change, reprise explicitement par la PR n° 47 fusionnée (922cdb9)."
   }
  ],
+ "duree_surveillance": {
+  "scenarios": ["surveillance_vbs"],
+  "raison": "Le scénario attend 35 s puis au moins 4 s de calme après la seconde 150, au-delà du quatrième passage à 180 s. Le libellé W_SILENT peut passer de 2.0 h à 2.1 h. Contrôler son âge puis comparer le libellé à la première constatation. Le scénario surveillance se termine à 150 s."
+ },
  "sql_avant_c": [
   {
    "sql": "INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",

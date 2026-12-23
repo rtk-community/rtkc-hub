@@ -1730,6 +1730,7 @@ def regles():
     rg['ecarts_c_journaux_tous'] = ec.get('journaux', {})
     # Requêtes nommées d'un scénario que le hub C traite autrement, voulu (ecart_c_requete).
     rg['ecarts_c_requetes_tous'] = ec.get('requetes', [])
+    rg['ecart_duree_surveillance'] = ec.get('duree_surveillance', {})
     # Réglages propres au C posés dans SA base avant son démarrage (ecart_c_sql_avant).
     rg['ecarts_c_sql_avant'] = ec.get('sql_avant_c', [])
     # Migrations changées ou colonnes retirées après le gel de la référence (bases_rejouees).
@@ -1891,11 +1892,12 @@ def ecarts_c_du_scenario(rg, nom):
 
 
 def ecarts_c_scenarios_inconnus(rg):
-    """Écarts : entrée de ecarts_c.json (reponses, journaux, requetes) qui nomme un scénario absent de
+    """Écarts : entrée de ecarts_c.json qui nomme un scénario absent de
     banc/scenarios (déclaration qui ne servirait jamais)."""
     noms = {f.stem for f in SCENARIOS.glob('*.json')}
     entrees = list(rg.get('ecarts_c_reponses_tous', ())) + list(rg.get('ecarts_c_journaux_tous', {}).values()) \
         + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ()))
+    entrees.append(rg.get('ecart_duree_surveillance', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
             for e in entrees for s in e.get('scenarios', ()) if s not in noms]
 
@@ -1990,8 +1992,12 @@ def ecart_c_verifier(attendu, rep, cote):
     return out
 
 
-def refus_reglage_ppp(scenario, req):
-    return (scenario == 'moteur_ppp' and req.get('methode') == 'PATCH'
+def contrat_ppp(rg):
+    return any(e.get('contrat') == 'ppp_atomique' for e in rg.get('ecarts_c_requetes', ()))
+
+
+def refus_reglage_ppp(rg, req):
+    return (contrat_ppp(rg) and req.get('methode') == 'PATCH'
             and req.get('chemin') == '/api/v1/ppp' and req.get('statut') in (400, 401, 403))
 
 
@@ -2086,8 +2092,8 @@ def ecart_c_contrat(e, req, a):
 
 
 def ecart_c_base_ppp(rg, ref):
-    """Seules les deux valeurs encore différentes à la fin de moteur_ppp sont attendues en base."""
-    if not any(e.get('contrat') == 'ppp_atomique' for e in rg.get('ecarts_c_requetes', ())):
+    """Les deux dernières valeurs PPP valides sont attendues en base après les refus."""
+    if not contrat_ppp(rg):
         return ref, []
     lignes = ref.get('ssr_config', ())
     if len(lignes) != 1:
@@ -2798,15 +2804,18 @@ def duree_surveillance(r, premier, dernier):
     age = r['evidence']['silent_s']
     if (type(age) not in (int, float) or not 7200 <= age <= dernier < 86400
             or not 7200 <= premier <= dernier or (dernier > premier and age <= premier)):
-        raise ValueError('surveillance_vbs : durée de silence incompatible avec les dates de la base')
+        raise ValueError('W_SILENT : durée de silence incompatible avec les dates de la base')
 
     def prefixe(secondes):
         return f'station hors ligne depuis {secondes / 3600:.1f} h : '
 
     actuel = prefixe(age)
     if not r['summary'].startswith(actuel):
-        raise ValueError('surveillance_vbs : durée affichée incompatible avec silent_s')
-    r['summary'] = prefixe(premier) + r['summary'][len(actuel):]
+        raise ValueError('W_SILENT : durée affichée incompatible avec silent_s')
+    initial = prefixe(premier)
+    if initial != actuel:
+        print(f'  W_SILENT : durée vérifiée à {age:.3f} s, libellé ramené de {age/3600:.1f} à {premier/3600:.1f} h')
+    r['summary'] = initial + r['summary'][len(actuel):]
 
 
 def controler_migrations(st, db, rg, defauts):
@@ -2895,7 +2904,7 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defau
                     except (KeyError, TypeError, ValueError, AttributeError) as err:
                         if defauts is None:
                             raise
-                        defauts.append(f'surveillance_vbs : durée de silence incohérente ({type(err).__name__})')
+                        defauts.append(f'W_SILENT : durée de silence incohérente ({type(err).__name__})')
         if cons and bruts:
             bruts = conservation.lignes(t, bruts, horloge.datetime.now(horloge.timezone.utc))
         if rust and t in ('alerts', 'station_events') and bruts:
@@ -3108,6 +3117,8 @@ def attendre_debut_totp(scen):
     """
     marge = scen.get('totp_marge_s')
     if marge is None and any(req_utilise_totp(r) for r in scen['requetes']):
+        # La comparaison finale conserve le numéro exact du pas de 30 s. Un
+        # démarrage trop tardif avait déplacé mfa_setup_url sur le pas suivant.
         marge = 25
     if marge:
         eviter_frontiere_totp(float(marge))
@@ -3336,7 +3347,7 @@ def regles_scenario(rg, scen):
     `lignes_comparees`, `masques_regex`, `colonnes_masquees`, `colonnes_fond`,
     `cles_json_masquees` (par table : {colonne jsonb: [clés dont la valeur est masquée]})."""
     rg = ecarts_c_du_scenario(json.loads(json.dumps(rg)), scen.get('nom', ''))
-    rg['duree_surveillance'] = scen.get('nom') == 'surveillance_vbs'
+    rg['duree_surveillance'] = scen.get('nom') in rg.get('ecart_duree_surveillance', {}).get('scenarios', ())
     for cle in ('lignes_comparees', 'lignes_cumulees', 'masques_regex', 'colonnes_masquees', 'colonnes_fond',
                 'cles_json_masquees'):
         for t, v in scen.get(cle, {}).items():
@@ -4065,7 +4076,7 @@ def un_scenario(st, args, n, f, rg):
                 lecteur_vbs = not h.rust and voulu_c and voulu_c.get('contrat') == 'vbs_lecteur'
                 if lecteur_vbs:
                     avant_vbs = durees_vbs(st, h.db)
-                refus_ppp = not h.rust and refus_reglage_ppp(scen['nom'], req)
+                refus_ppp = not h.rust and refus_reglage_ppp(rg, req)
                 if refus_ppp:
                     sql_ppp = 'SELECT row_to_json(s) FROM ssr_config s'
                     avant_ppp = psql(st, h.db, sql_ppp)
