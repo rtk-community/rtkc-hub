@@ -1394,7 +1394,11 @@ essai-rovers-mouvement: $(B)/mh-backoffice-san
 # purge au plafond de conservation.
 # Blocages d'adresses quand le caster ne répond pas (routes_rovers.c) : action enregistrée toujours
 # journalisée, réponse « caster_pending » ; sous assainisseurs, puis le hub sous valgrind.
-.PHONY: essai-moderation-caster essai-moderation-caster-vg
+.PHONY: essai-moderation-caster essai-moderation-caster-vg essai-publication-caster
+check: essai-publication-caster
+essai-publication-caster: $(B)/mh-backoffice-san $(B)/faux-caster
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_publication_caster.py --c $(B)/mh-backoffice-san
+
 essai-moderation-caster: $(B)/mh-backoffice-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_moderation_caster.py --c $(B)/mh-backoffice-san
 valgrind: essai-moderation-caster-vg

@@ -72,6 +72,7 @@
       roles: { standby: "Secours", active: "Principal", blocked: "Bloqué", promoting: "Promotion en cours", joining: "Réintégration en cours", unconfigured: "Non configurée" },
       phases: { idle: "Au repos", preparing: "Préparation", converging: "Convergence à froid", publishing: "Publication déclarée", blocked: "Bloqué", unconfigured: "Non configurée" },
       site: "Site observé", roleHub: "Rôle du hub", genHub: "Génération du hub", retardRep: "Retard de réplication", etatCalcul: "État du calcul", calculateur: "Calculateur", genCalcul: "Génération du calcul",
+      controleMuet: "Le hub ne répond pas. Aucune commande envoyée.",
       controleLocal: "Contrôle local de bascule…", controleIndispo: "Contrôleur local indisponible ; aucune commande envoyée.",
       controleTxt: "Le contrôleur vérifiera l’isolation, la réplication et les droits de bascule. Aucune preuve ne peut être remplacée depuis cette page. Après une réponse incertaine, consulter l’état ; ne pas répéter la commande.",
       promouvoir: "Demander la promotion", reintegrer: "Demander la réintégration",
@@ -164,6 +165,7 @@
       roles: { standby: "Standby", active: "Primary", blocked: "Blocked", promoting: "Promotion under way", joining: "Rejoining", unconfigured: "Not configured" },
       phases: { idle: "Idle", preparing: "Preparing", converging: "Cold convergence", publishing: "Publication declared", blocked: "Blocked", unconfigured: "Not configured" },
       site: "Observed site", roleHub: "Hub role", genHub: "Hub generation", retardRep: "Replication lag", etatCalcul: "Computation state", calculateur: "Worker", genCalcul: "Computation generation",
+      controleMuet: "The hub is not responding. No command was sent.",
       controleLocal: "Local failover control…", controleIndispo: "Local controller unavailable; no command sent.",
       controleTxt: "The controller will check isolation, replication and failover rights. No proof can be replaced from this page. After an uncertain answer, check the state; do not repeat the command.",
       promouvoir: "Request promotion", reintegrer: "Request rejoining",
@@ -613,7 +615,11 @@
         };
         S.dialogue(x.controleLocal.replace("…", ""), "<p>" + Vigie.esc((x.roles[s.role] || s.role) + " · " + x.genHub + " " + s.generation) + "</p><p>" + x.controleTxt + "</p><p>" + x.confirmerCmd + "</p>",
           [[x.fermer, null, null], [x.reintegrer, null, cmd("rejoin")], [x.promouvoir, { danger: true }, cmd("promote")]], b);
-      }, function (e) { b.disabled = false; echec("redondance")(e); });
+      }, function (e) {
+        b.disabled = false;
+        S.annoncer("redondance", "err", e && e.message ? e.message : x.controleMuet);
+        outils.rendre();
+      });
     });
     sur("fenetre", function (b) {
       var v = function (id) { return main.querySelector("#" + id).value; };
