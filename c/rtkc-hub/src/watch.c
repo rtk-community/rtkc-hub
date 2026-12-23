@@ -22,6 +22,7 @@ const char *mh_verdict_str(mh_verdict v)
 	case MH_V_EQUIPMENT: return "equipment";
 	case MH_V_SILENT: return "silent";
 	case MH_V_UNKNOWN: return "unknown";
+	case MH_V_UNCERTAIN: return "uncertain";
 	}
 	return "unknown";
 }
@@ -186,6 +187,110 @@ mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double si
 		mh_buf_puts(b, "flux régulier, pas de signe de déplacement");
 	}
 	return MH_V_OK;
+}
+
+/* ---- « Ne peut pas juger », PROPRE AU HUB C (voir watch.h) ---- */
+
+mh_watch_incertitude mh_watch_incertitude_de(const mh_evidence *e, const mh_watch_config *c)
+{
+	if (e->ppp_n <= 0)
+		return MH_WI_SANS_POSITION;
+	if (e->ppp_n < MH_WI_SOLUTIONS_MIN)
+		return MH_WI_PEU_SOLUTIONS;
+	double dh = unwrap0(e->ppp_dh_med), du = unwrap0(e->ppp_du_med), off = unwrap0(e->ppp_off_ratio);
+	/* Écart médian au-delà du seuil d'alerte, mais trop peu de solutions au-delà pour la règle
+	 * « antenne déplacée » : ni déplacée, ni stable. */
+	bool mediane_hors = dh > c->move_warn_m || fabs(du) > c->move_warn_m;
+	if (mediane_hors && off < MH_WI_PART_MIN)
+		return MH_WI_PARTAGE;
+	/* L'inverse : écart médian sous le seuil, alors que la part de solutions au-delà suffirait à la
+	 * règle « antenne déplacée » (les unes hors seuil à l'horizontale, les autres à la verticale). */
+	if (!mediane_hors && off >= MH_WI_PART_MIN)
+		return MH_WI_DISPERSE;
+	return MH_WI_JUGE;
+}
+
+mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
+			 double *conf, mh_buf *b)
+{
+	mh_verdict v = mh_diagnose(e, c, silent_after_s, conf, b);
+	if (!incertain || v != MH_V_OK)
+		return v;
+	mh_watch_incertitude w = mh_watch_incertitude_de(e, c);
+	if (w == MH_WI_JUGE)
+		return v;
+	double dh = unwrap0(e->ppp_dh_med), du = unwrap0(e->ppp_du_med);
+	/* Source « réseau » : ppp_off_ratio n'est pas une part de solutions, mais 1 si le contrôle du
+	 * réseau dit « déplacée » et 0 sinon (watch_db.c). La raison ne parle donc pas de pourcentage. */
+	bool reseau = !strcmp(e->pos_source, "réseau");
+	mh_buf_reset(b);
+	*conf = 0.0;
+	switch (w) {
+	case MH_WI_SANS_POSITION:
+		mh_buf_puts(b, "ne peut pas juger : flux régulier, mais aucune position assez précise n'a été calculée "
+			       "(PPP, RTK ou réseau)");
+		break;
+	case MH_WI_PEU_SOLUTIONS:
+		mh_buf_putf(b, "ne peut pas juger : %" PRId64 " solution(s) %s seulement, il en faut %d au moins (écart ",
+			    e->ppp_n, source_short(e->pos_source), (int)MH_WI_SOLUTIONS_MIN);
+		mh_rs_fixed(b, dh, 3, false);
+		mh_buf_puts(b, " m (horizontal) / ");
+		mh_rs_fixed(b, du, 3, true);
+		mh_buf_puts(b, " m (vertical))");
+		break;
+	case MH_WI_PARTAGE:
+		mh_buf_putf(b, "ne peut pas juger : écart %s ", source_short(e->pos_source));
+		mh_rs_fixed(b, dh, 3, false);
+		mh_buf_puts(b, " m (horizontal) / ");
+		mh_rs_fixed(b, du, 3, true);
+		if (reseau) {
+			mh_buf_puts(b, " m (vertical) au-delà du seuil, mais le contrôle du réseau ne dit pas que "
+				       "l'antenne a bougé");
+			break;
+		}
+		mh_buf_puts(b, " m (vertical) au-delà du seuil, mais pour ");
+		mh_rs_fixed(b, unwrap0(e->ppp_off_ratio) * 100.0, 0, false);
+		mh_buf_puts(b, " % des solutions seulement (il en faut ");
+		mh_rs_fixed(b, MH_WI_PART_MIN * 100.0, 0, false);
+		mh_buf_puts(b, " %)");
+		break;
+	case MH_WI_DISPERSE:
+		mh_buf_putf(b, "ne peut pas juger : écart %s ", source_short(e->pos_source));
+		mh_rs_fixed(b, dh, 3, false);
+		mh_buf_puts(b, " m (horizontal) / ");
+		mh_rs_fixed(b, du, 3, true);
+		if (reseau) {
+			mh_buf_puts(b, " m (vertical) sous le seuil, alors que le contrôle du réseau dit que "
+				       "l'antenne a bougé");
+			break;
+		}
+		mh_buf_puts(b, " m (vertical) sous le seuil, mais ");
+		mh_rs_fixed(b, unwrap0(e->ppp_off_ratio) * 100.0, 0, false);
+		mh_buf_puts(b, " % des solutions au-delà");
+		break;
+	case MH_WI_JUGE:
+		break;
+	}
+	return MH_V_UNCERTAIN;
+}
+
+bool mh_watch_alerte_gardee(mh_verdict verdict, mh_verdict alerte)
+{
+	return verdict == MH_V_UNCERTAIN && alerte == MH_V_MOVED;
+}
+
+bool mh_watch_incertain_lire(const char *txt, size_t n, bool *actif)
+{
+	*actif = false;
+	if (!txt || n == 0 || n > 256 || memchr(txt, '\0', n))
+		return false;
+	json_t *v = json_loadb(txt, n, JSON_REJECT_DUPLICATES, nullptr);
+	const json_t *a = json_object_get(v, "enabled");
+	bool ok = json_is_boolean(a);
+	if (ok)
+		*actif = json_is_true(a);
+	json_decref(v);
+	return ok;
 }
 
 /* ---- Evidence en JSON (serde_json::to_value : clés triées) ---- */
