@@ -555,7 +555,7 @@ changement d'état, message à une station, interrupteur du moteur, acquittement
 approuve ou les refuse dans **Agents IA** ; rien n'est appliqué sans lui. Portées et quotas
 par agent ; résumé de situation `GET /api/v1/agent/brief`.
 
-**Serveur MCP** : `rtkc-mcp` (binaire du hub, ancien nom accepté) expose le hub comme un jeu d'outils à un agent
+**Serveur MCP** : `rtkc-mcp` (binaire du hub) expose le hub comme un jeu d'outils à un agent
 (clients MCP, agent local) : `brief`, `bases`, `base`, `qc`, `sky`, `rtk`,
 `network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `reports`, `search`,
 `help`, `proposals`, et la seule écriture `propose`. Il parle MCP (JSON-RPC sur l'entrée et la
