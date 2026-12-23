@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -102,16 +103,36 @@ bool mh_prive_present(const char *chemin)
 	return lstat(chemin, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == geteuid();
 }
 
-int mh_prive_ecrire(const char *chemin, const void *p, size_t n)
+/* Écriture par fichier temporaire puis renommage (voir prive.h). `sync` : fsync avant de renommer. */
+static int ecrire(const char *chemin, const void *p, size_t n, mode_t mode, bool sync)
 {
 	char tmp[4200];
-	int k = snprintf(tmp, sizeof tmp, "%s.%ld.tmp", chemin, (long)getpid());
-	if (k <= 0 || (size_t)k >= sizeof tmp) {
-		errno = ENAMETOOLONG;
-		return -1;
+	const char *base = strrchr(chemin, '/');
+	base = base ? base + 1 : chemin;
+	int fd = -1;
+	/* Nom tiré au hasard, dans le même dossier (le renommage ne change pas de disque) ; caché
+	 * (point en tête) pour qu'un programme qui lit le dossier ne le prenne pas pour un vrai fichier. */
+	for (int essai = 0; essai < 4 && fd < 0; essai++) {
+		unsigned char al[8];
+		size_t pris = 0;
+		while (pris < sizeof al) {
+			ssize_t g = getrandom(al + pris, sizeof al - pris, 0);
+			if (g < 0 && errno == EINTR)
+				continue;
+			if (g <= 0)
+				return -1;
+			pris += (size_t)g;
+		}
+		int k = snprintf(tmp, sizeof tmp, "%.*s.%s.%02x%02x%02x%02x%02x%02x%02x%02x.tmp", (int)(base - chemin),
+				 chemin, base, al[0], al[1], al[2], al[3], al[4], al[5], al[6], al[7]);
+		if (k <= 0 || (size_t)k >= sizeof tmp) {
+			errno = ENAMETOOLONG;
+			return -1;
+		}
+		fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode);
+		if (fd < 0 && errno != EEXIST)
+			return -1;
 	}
-	(void)unlink(tmp);
-	int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
 	if (fd < 0)
 		return -1;
 	const char *c = p;
@@ -124,8 +145,12 @@ int mh_prive_ecrire(const char *chemin, const void *p, size_t n)
 		if (ok) {
 			c += w;
 			n -= (size_t)w;
+		} else if (w == 0) {
+			errno = EIO;
 		}
 	}
+	if (ok && sync && fsync(fd) != 0)
+		ok = false;
 	int e = errno;
 	if (close(fd) != 0 && ok) {
 		ok = false;
@@ -138,4 +163,16 @@ int mh_prive_ecrire(const char *chemin, const void *p, size_t n)
 		return -1;
 	}
 	return 0;
+}
+
+int mh_prive_ecrire(const char *chemin, const void *p, size_t n)
+{
+	/* Fichiers d'échange entre les programmes du hub, réécrits souvent et refaits au besoin :
+	 * pas de fsync (comme avant). */
+	return ecrire(chemin, p, n, 0600, false);
+}
+
+int mh_ecrire_atomique(const char *chemin, const void *p, size_t n, unsigned mode)
+{
+	return ecrire(chemin, p, n, (mode_t)mode, true);
 }

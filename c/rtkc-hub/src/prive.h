@@ -38,4 +38,14 @@ NODISCARD bool mh_prive_present(const char *chemin);
  * renommage. 0, ou -1 (errno). */
 NODISCARD int mh_prive_ecrire(const char *chemin, const void *p, size_t n);
 
+/* Écriture d'un fichier d'état d'un seul coup, pour tout dossier (pas seulement le dossier privé) :
+ * le contenu va dans un fichier temporaire du même dossier, au nom tiré au hasard, créé en
+ * exclusivité sans suivre de lien (O_EXCL | O_NOFOLLOW) avec les droits `mode` (rognés par le
+ * masque du processus, comme une création ordinaire), puis il est mis sur le disque (fsync) et
+ * posé sous son nom par un renommage. Une coupure ou un disque plein ne laisse donc jamais un
+ * fichier à moitié écrit sous le vrai nom, et un lien posé d'avance sous un nom temporaire connu
+ * ne fait plus écrire ailleurs. Si `chemin` est lui-même un lien, il est remplacé, pas suivi.
+ * 0, ou -1 (errno ; le fichier temporaire est retiré). */
+NODISCARD int mh_ecrire_atomique(const char *chemin, const void *p, size_t n, unsigned mode);
+
 #endif

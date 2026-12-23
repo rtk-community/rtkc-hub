@@ -1150,6 +1150,8 @@ def main():
     ap.add_argument('--seul-comptes-jetons', action='store_true',
                     help='développement : seulement les pages « Comptes NTRIP » et « Accès des Stations » ; '
                          'jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-compte', action='store_true',
+                    help='développement : seulement la page « Mon compte » ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-demo', action='store_true',
                     help='développement : seulement le groupe « mode démonstration » ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-grand-reseau', action='store_true',
@@ -1175,6 +1177,11 @@ def main():
             hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'comptes_jetons', env_comptes_jetons(), groupe_comptes_jetons(base_url))
             echecs = ECHECS + socle.ECHECS
             print(f'pages « Comptes NTRIP » et « Accès des Stations » seules : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_compte:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'compte', {}, groupe_compte)
+            echecs = ECHECS + socle.ECHECS
+            print(f'page « Mon compte » seule : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
         if a.seul_demo:
             groupe_demo(Path(a.c).resolve(), base_url, Path(d))

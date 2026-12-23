@@ -510,7 +510,9 @@ Roles: **admin** (everything, accounts), **operator** (bases, relays, sessions, 
 **owner** (own bases), **viewer** (read-only). Passwords: argon2. Browser: the session stays
 open until "Sign out" (protected cookie, at most one year without activity); "My account" →
 "Signed-in devices" lists devices, closes one or signs them all out. Scripts: 12 h token returned
-by `POST /api/v1/auth/login` (`Authorization` header).
+by `POST /api/v1/auth/login` (`Authorization` header). "Sign out" (`POST /api/v1/auth/logout`,
+with the cookie or with the token) closes the session and makes the token of that login invalid;
+other devices stay signed in.
 
 **Two-factor authentication** (Accounts tab, each user for their own account): "Activer", password,
 QR code to scan with an authenticator app (Aegis, FreeOTP, Google Authenticator, 1Password…; the
@@ -535,7 +537,10 @@ machine, always: `docker compose exec backoffice hubctl reset-password <account>
 a generated password shown once); all sessions of the account are signed out and the action is
 logged. By email, if SMTP is set: "Forgot your password?" on the login page; single-use link, valid
 30 minutes, sent to the account address; same answer whether the account exists or not. Station:
-`sudo rtkc-station --reset-password`, or the link sent to the alert email.
+`sudo rtkc-station --reset-password`, or the link sent to the alert email. Because this link goes
+to the account address, **changing your own email address** ("My account", "My notifications")
+asks for your **current password**; an administrator can still change it for another account
+(**System › Accounts**).
 
 **Security alerts** (source `securite`): burst of failed logins, trap username tried,
 administrator from a never-seen address, Station release published, WireGuard peer, administrator

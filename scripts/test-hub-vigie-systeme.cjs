@@ -259,9 +259,46 @@ function ok(cond, quoi) {
     ok((await api(p, 'GET', '/api/v1/agents')).j.agents.every((g) => g.revoked_at_utc), 'comptes : compte IA révoqué');
     // Mes notifications.
     await bouton(V(p).locator('main'), 'Mes notifications…').click();
+    eq(await p.locator('input[type=password]').count(), 0, 'comptes : notifications, aucun champ de mot de passe à l’ouverture');
     await p.fill('#nt-wh', 'https://exemple.invalid/alertes');
-    await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'PATCH', /\/me\/channels$/);
+    await p.fill('#nt-tg', '4242');
+    eq(await p.locator('input[type=password]').count(), 0, 'comptes : Telegram et webhook changés, toujours aucun champ de mot de passe');
+    const rCanaux = await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'PATCH', /\/me\/channels$/);
+    ok(rCanaux.status() === 200 && !('current_password' in rCanaux.request().postDataJSON()), 'comptes : Telegram et webhook enregistrés sans mot de passe (' + rCanaux.status() + ')');
     eq((await api(p, 'GET', '/api/v1/me/channels')).j.webhook_url, 'https://exemple.invalid/alertes', 'comptes : canal de notification enregistré');
+    // Courriel changé : le mot de passe actuel est demandé dans la fenêtre, seulement dans ce cas.
+    const canauxMoi = async () => { const j = (await api(p, 'GET', '/api/v1/me/channels')).j; return [j.email, j.telegram_chat_id]; };
+    await bouton(V(p).locator('main'), 'Mes notifications…').click();
+    await p.fill('#nt-mail', 'admin@exemple.invalid');
+    await dlg(p).locator('#nt-mdp').waitFor();
+    eq(await dlg(p).locator('#nt-mdp').evaluate((e) => [e.type, e.autocomplete, e.labels.length, e.labels[0].textContent, !!document.getElementById(e.getAttribute('aria-describedby'))].join('|')),
+      'password|current-password|1|Mot de passe actuel|true', 'comptes : courriel changé, champ « Mot de passe actuel » (étiquette liée, aide reliée)');
+    await p.fill('#nt-mail', '');
+    eq(await dlg(p).locator('#nt-mdp').count(), 0, 'comptes : courriel remis comme avant, le champ de mot de passe disparaît');
+    await p.fill('#nt-mail', 'admin@exemple.invalid');
+    await p.fill('#nt-tg', '4343');
+    await bouton(dlg(p), 'Enregistrer').click();
+    await dlg(p).locator('.msg', { hasText: 'Entrez votre mot de passe actuel' }).waitFor();
+    eq(await canauxMoi(), [null, '4242'], 'comptes : mot de passe vide, demandé dans la fenêtre, rien de changé');
+    await p.fill('#nt-mdp', 'mauvais-mot-de-passe-1');
+    const rFaux = await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'PATCH', /\/me\/channels$/);
+    await dlg(p).locator('.msg', { hasText: 'Mot de passe incorrect.' }).waitFor();
+    eq([rFaux.status(), ...(await canauxMoi())], [400, null, '4242'], 'comptes : mauvais mot de passe refusé par le hub, rien de changé');
+    ok(await dlg(p).count() === 1 && await dlg(p).locator('#nt-mdp').inputValue() === '', 'comptes : mauvais mot de passe, la fenêtre reste ouverte et le champ est vidé');
+    const sansMdp = await api(p, 'PATCH', '/api/v1/me/channels', { email: 'voleur@exemple.invalid' });
+    eq([sansMdp.s, ...(await canauxMoi())], [400, null, '4242'], 'comptes : le hub refuse le courriel sans mot de passe (session seule)');
+    await p.fill('#nt-mdp', a.mdp);
+    const rBon = await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'PATCH', /\/me\/channels$/);
+    eq([rBon.status(), ...(await canauxMoi())], [200, 'admin@exemple.invalid', '4343'], 'comptes : courriel enregistré avec le bon mot de passe');
+    ok(await dlg(p).count() === 0 && await p.locator('input[type=password]').count() === 0 && !(await p.content()).includes(a.mdp), 'comptes : fenêtre fermée, plus de champ ni de mot de passe dans la page');
+    // Retirer le courriel le change aussi : mot de passe demandé (et le compte retrouve son état d'avant).
+    await bouton(V(p).locator('main'), 'Mes notifications…').click();
+    eq(await p.locator('input[type=password]').count(), 0, 'comptes : courriel déjà enregistré, aucun mot de passe redemandé');
+    await p.fill('#nt-mail', '');
+    await p.fill('#nt-tg', '');
+    await p.fill('#nt-mdp', a.mdp);
+    await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'PATCH', /\/me\/channels$/);
+    eq(await canauxMoi(), [null, null], 'comptes : courriel retiré avec le mot de passe');
     // Invitation par lien (hub C) : jeton montré une fois, la personne choisit son mot de passe.
     await bouton(V(p).locator('main'), 'Inviter une personne').click();
     await p.fill('#cpt-id', 'noe');

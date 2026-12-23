@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "b64.h"
+#include "prive.h"
 #include "sql_rust.h"
 #include "http.h"
 #include "text.h"
@@ -189,9 +190,8 @@ int mh_vpn_write_peers(mh_db *db, const mh_vpn *v, char *err, size_t el)
 			    PQgetvalue(r, i, 2), PQgetvalue(r, i, 1));
 	PQclear(r);
 	int rc = -1;
-	char path[600], tmp[600];
+	char path[600];
 	snprintf(path, sizeof path, "%s/peers.conf", v->dir);
-	snprintf(tmp, sizeof tmp, "%s/peers.tmp", v->dir);
 	if (mh_buf_failed(&o)) {
 		snprintf(err, el, "mémoire");
 		goto out;
@@ -200,23 +200,8 @@ int mh_vpn_write_peers(mh_db *db, const mh_vpn *v, char *err, size_t el)
 		ioerr(err, el);
 		goto out;
 	}
-	int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	if (fd < 0) {
-		ioerr(err, el);
-		goto out;
-	}
-	size_t off = 0;
-	while (off < o.len) {
-		ssize_t w = write(fd, o.data + off, o.len - off);
-		if (w < 0) {
-			ioerr(err, el);
-			close(fd);
-			goto out;
-		}
-		off += (size_t)w;
-	}
-	close(fd);
-	if (rename(tmp, path) != 0) {
+	/* D'un seul coup : fichier temporaire au nom tiré au hasard, fsync, renommage (prive.h). */
+	if (mh_ecrire_atomique(path, o.data ? o.data : "", o.len, 0666) != 0) {
 		ioerr(err, el);
 		goto out;
 	}

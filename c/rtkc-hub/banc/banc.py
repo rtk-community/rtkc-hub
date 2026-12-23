@@ -1705,6 +1705,8 @@ def regles():
     rg['ecarts_c_journaux_tous'] = ec.get('journaux', {})
     # Requêtes nommées d'un scénario que le hub C traite autrement, voulu (ecart_c_requete).
     rg['ecarts_c_requetes_tous'] = ec.get('requetes', [])
+    # Champs ajoutés au corps JSON d'une requête nommée, pour le hub C seulement (ecart_c_corps).
+    rg['ecarts_c_corps_tous'] = ec.get('corps_c', [])
     # Réglages propres au C posés dans SA base avant son démarrage (ecart_c_sql_avant).
     rg['ecarts_c_sql_avant'] = ec.get('sql_avant_c', [])
     # Migrations changées ou colonnes retirées après le gel de la référence (bases_rejouees).
@@ -1839,12 +1841,28 @@ def ecart_c_sql_avant(rg, cote):
     return [e['sql'] for e in (rg or {}).get('ecarts_c_sql_avant', ())]
 
 
+def entrees_journaux_c(journaux):
+    """Toutes les entrées `journaux` de ecarts_c.json : une par table, ou une liste par table (chacune
+    avec ses scénarios, sa raison et son commit)."""
+    return [e for es in journaux.values() for e in (es if isinstance(es, list) else [es])]
+
+
+def journal_c_du_scenario(es, nom):
+    """Entrée `journaux` d'une table pour le scénario `nom`, ou None. Plusieurs entrées valent pour le
+    même scénario : leurs lignes sont réunies (« ou » de chacune), numéro et lecture de la première."""
+    es = [e for e in (es if isinstance(es, list) else [es]) if nom in e.get('scenarios', ())]
+    if len(es) <= 1:
+        return es[0] if es else None
+    return dict(es[0], ou=' OR '.join(f'({e["ou"]})' for e in es), commit=', '.join(e['commit'] for e in es))
+
+
 def ecarts_c_du_scenario(rg, nom):
     """Entrées `reponses` et `journaux` de ecarts_c.json qui valent pour le scénario `nom`."""
     rg['ecarts_c_reponses'] = [e for e in rg.get('ecarts_c_reponses_tous', ()) if nom in e.get('scenarios', ())]
-    rg['ecarts_c_journaux'] = {t: e for t, e in rg.get('ecarts_c_journaux_tous', {}).items()
-                               if nom in e.get('scenarios', ())}
+    rg['ecarts_c_journaux'] = {t: e for t, e in ((t, journal_c_du_scenario(es, nom))
+                                                 for t, es in rg.get('ecarts_c_journaux_tous', {}).items()) if e}
     rg['ecarts_c_requetes'] = [e for e in rg.get('ecarts_c_requetes_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_corps'] = [e for e in rg.get('ecarts_c_corps_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_rust'] = [e for e in rg.get('ecarts_c_lignes_rust_tous', ()) if nom in e.get('scenarios', ())]
     return rg
 
@@ -1867,8 +1885,9 @@ def ecarts_c_scenarios_inconnus(rg):
     """Écarts : entrée de ecarts_c.json (reponses, journaux, requetes) qui nomme un scénario absent de
     banc/scenarios (déclaration qui ne servirait jamais)."""
     noms = {f.stem for f in SCENARIOS.glob('*.json')}
-    entrees = list(rg.get('ecarts_c_reponses_tous', ())) + list(rg.get('ecarts_c_journaux_tous', {}).values()) \
-        + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ()))
+    entrees = list(rg.get('ecarts_c_reponses_tous', ())) + entrees_journaux_c(rg.get('ecarts_c_journaux_tous', {})) \
+        + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ())) \
+        + list(rg.get('ecarts_c_corps_tous', ()))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
             for e in entrees for s in e.get('scenarios', ()) if s not in noms]
 
@@ -1901,6 +1920,70 @@ def ecart_c_requetes_controle(scen, rg):
         if ('c' in e) != ('rust' in e):
             out.append(f'ecarts_c.json, requetes : « c » et « rust » vont ensemble ({e["requetes"]})')
     return out
+
+
+# ---- Corps propre au hub C (ecarts_c.json, rubrique « corps_c ») ----
+# Le hub C exige parfois un champ que le Rust n'a pas (exemple : « current_password » pour changer
+# SON courriel). Le scénario figé ne le donne pas : sans lui, le C refuserait la requête et toute la
+# suite du scénario divergerait (adresse jamais enregistrée, courriels jamais envoyés), la comparaison
+# perdrait sa valeur. Chaque entrée nomme ses scénarios et ses requêtes (champ « nom »), sa raison et
+# sa décision, et donne « json » : les champs AJOUTÉS au corps JSON envoyé au hub C, et à lui seul
+# (${...} remplacés comme dans le scénario, avec les variables du hub C). La réponse est ensuite
+# comparée à celle du Rust comme une autre : rien n'est mis de côté. Jamais appliquée quand c'est le
+# Rust qui joue. Refusé (écart) : requête absente ou en double, requête sans corps « json » objet,
+# champ déjà présent dans le scénario (on ajoute, on ne remplace jamais), requête nommée par deux
+# entrées, entrée qui n'a pas servi pendant le scénario.
+
+
+def ecart_c_corps(req, i, rg):
+    """Entrée « corps_c » de ecarts_c.json pour la requête de rang `i` du scénario joué, ou None."""
+    for e in rg.get('ecarts_c_corps', ()):
+        if nom_requete_c(req, i) in e['requetes']:
+            return e
+    return None
+
+
+def ecart_c_corps_controle(scen, rg):
+    """Entrées « corps_c » du scénario : chaque requête nommée existe une seule fois, a un corps
+    « json » objet, et aucun champ ajouté n'y est déjà. Rend les écarts (déclaration fausse)."""
+    reqs = scen.get('requetes', [])
+    noms = [nom_requete_c(r, i) for i, r in enumerate(reqs)]
+    out, vus = [], set()
+    for e in rg.get('ecarts_c_corps', ()):
+        ajout = e.get('json')
+        if not isinstance(ajout, dict) or not ajout:
+            out.append(f'ecarts_c.json, corps_c : entrée sans champ « json » à ajouter ({e["requetes"]})')
+            ajout = {}
+        for n in e['requetes']:
+            if n in vus:
+                out.append(f'ecarts_c.json, corps_c : « {n} » nommée par deux entrées (scénario {scen.get("nom")})')
+            vus.add(n)
+            if noms.count(n) != 1:
+                out.append(f'ecarts_c.json, corps_c : « {n} » trouvée {noms.count(n)} fois dans le scénario '
+                           f'{scen.get("nom")} (une fois attendue)')
+                continue
+            corps = reqs[noms.index(n)].get('json')
+            if not isinstance(corps, dict):
+                out.append(f'ecarts_c.json, corps_c : « {n} » n\'a pas de corps « json » objet dans le scénario '
+                           f'{scen.get("nom")} (rien à compléter)')
+                continue
+            for k in ajout:
+                if k in corps:
+                    out.append(f'ecarts_c.json, corps_c : « {n} » a déjà le champ « {k} » dans le scénario '
+                               f'{scen.get("nom")} (on ajoute, on ne remplace pas)')
+    return out
+
+
+def requete_corps_c(req, e):
+    """La requête telle qu'elle part au hub C : son corps JSON, plus les champs de l'entrée « corps_c »."""
+    return dict(req, json={**req['json'], **e['json']})
+
+
+def ecart_c_corps_dire(e):
+    """Phrase dite à chaque passage pour une entrée « corps_c » (noms des champs et valeurs telles
+    qu'elles sont déclarées, « ${...} » non remplacé : jamais un secret du passage)."""
+    champs = ', '.join(f'{k} = {json.dumps(v, ensure_ascii=False)}' for k, v in e['json'].items())
+    return f'champ(s) ajouté(s) au corps envoyé au C seulement : {champs} ({e["decision"]}) : {e["raison"]}'
 
 
 def _remplacer_partout(v, de, vers):
@@ -3465,8 +3548,12 @@ def un_scenario(st, args, n, f, rg):
     # jamais appliquées quand c'est le Rust qui joue ; une requête déclarée qui n'a pas servi est un écart.
     ecarts_c_actifs = not hubs[-1].rust
     ecarts_c_servis = set()
+    corps_c_servis = set()
     if ecarts_c_actifs:
         rapport['ecarts'] += ecart_c_requetes_controle(scen, rg)
+        rapport['ecarts'] += ecart_c_corps_controle(scen, rg)
+        for e in rg.get('ecarts_c_corps', ()):
+            print(f'  écart voulu déclaré (ecarts_c.json, corps_c : {", ".join(e["requetes"])}) : {ecart_c_corps_dire(e)}')
         for e in rg.get('ecarts_c_requetes', ()):
             print(f'  écart voulu déclaré (ecarts_c.json, requetes : {", ".join(e["requetes"])}) : {ecart_c_dire(e)}')
         for e in rg.get('ecarts_c_sql_avant', ()):
@@ -3842,12 +3929,21 @@ def un_scenario(st, args, n, f, rg):
             t_envoi = int(time.time())
             avant_caster = []
             voulu_c = ecart_c_requete(req, i, rg) if ecarts_c_actifs else None
+            corps_c = ecart_c_corps(req, i, rg) if ecarts_c_actifs else None
+            if corps_c and not isinstance(req.get('json'), dict):
+                corps_c = None  # déclaration fausse, déjà dite par ecart_c_corps_controle
             for k, h in enumerate(hubs):
                 if voulu_c and 'chemin_c' in voulu_c and not h.rust:
                     # Même requête, envoyée au hub C à l'adresse déclarée (ecarts_c.json).
                     req_h = dict(req, chemin=voulu_c['chemin_c'])
                 else:
                     req_h = req
+                if corps_c and not h.rust:
+                    # Champs que seul le hub C exige, ajoutés à SON corps (ecarts_c.json, corps_c).
+                    req_h = requete_corps_c(req_h, corps_c)
+                    corps_c_servis.add(nom_requete_c(req, i))
+                    print(f'  écart voulu déclaré, requête {i + 1} : champ(s) {", ".join(corps_c["json"])} '
+                          f'ajouté(s) au corps envoyé au C (corps_c de ecarts_c.json)')
                 avant_caster.append(len(ecritures_caster(h.caster)) if getattr(h, 'caster', None) else 0)
                 avant_ntrip = len(h.ntrip.recus) if getattr(h, 'ntrip', None) else 0
                 avant_ctl = {k: len(x.recus) for k, x in getattr(h, 'controles', {}).items()}
@@ -4071,6 +4167,11 @@ def un_scenario(st, args, n, f, rg):
                 for n_c in e_c['requetes']:
                     if n_c not in ecarts_c_servis:
                         rapport['ecarts'].append(f'ecarts_c.json, requetes : la déclaration de « {n_c} » n\'a pas '
+                                                 f'servi (requête jamais jouée) : déclaration en trop ou périmée')
+            for e_c in rg.get('ecarts_c_corps', ()):
+                for n_c in e_c['requetes']:
+                    if n_c not in corps_c_servis:
+                        rapport['ecarts'].append(f'ecarts_c.json, corps_c : la déclaration de « {n_c} » n\'a pas '
                                                  f'servi (requête jamais jouée) : déclaration en trop ou périmée')
         time.sleep(scen.get('attente_s', 0.3))
         if scen.get('fin_apres_demarrage_s'):

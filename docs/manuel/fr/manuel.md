@@ -512,6 +512,8 @@ Rôles : **admin** (tout, comptes), **opérateur** (bases, relais, sessions, ale
 session reste ouverte jusqu'à « Se déconnecter » (cookie protégé, un an au plus sans activité) ;
 « Mon compte » → « Appareils connectés » liste les appareils, en ferme un ou les déconnecte tous.
 Scripts : jeton de 12 h rendu par `POST /api/v1/auth/login` (en-tête `Authorization`).
+« Se déconnecter » (`POST /api/v1/auth/logout`, avec le cookie ou avec le jeton) ferme la session
+et fait tomber le jeton de cette connexion ; les autres appareils restent connectés.
 
 **Double authentification** (onglet Comptes, chacun pour son compte) : « Activer », mot de passe,
 QR code à scanner avec une application d'authentification (Aegis, FreeOTP, Google Authenticator,
@@ -538,7 +540,9 @@ ou mot de passe généré et affiché une fois) ; toutes les sessions du compte 
 l'action est journalisée. Par courriel, si le SMTP est réglé : « Mot de passe oublié ? » sur la page
 de connexion ; lien à usage unique, valable 30 minutes, envoyé à l'adresse du compte ; même réponse
 que le compte existe ou non. Station : `sudo rtkc-station --reset-password`, ou le lien envoyé
-au courriel des alertes.
+au courriel des alertes. Comme ce lien arrive à l'adresse du compte, **changer son adresse de
+courriel** (« Mon compte », « Mes notifications ») demande le **mot de passe actuel** ; un
+administrateur peut toujours la changer pour un autre compte (**Système › Comptes**).
 
 **Alertes de sécurité** (source `securite`) : rafale d'échecs de connexion, identifiant piège
 essayé, administrateur depuis une adresse jamais vue, version de Station publiée, pair WireGuard,
