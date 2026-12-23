@@ -21,10 +21,12 @@ les deux, va dans les deux ; --tout garde toutes les lignes.
 « canal » écrit l'entrée du fichier de flux (format 1, docs/exploitation/canal-mises-a-jour.md),
 à ajouter au fichier canal.txt publié avec le paquet. Rien n'est publié par cet outil.
 
-« empreintes » écrit le fichier d'empreintes SHA-256 de TOUS les artefacts publiés avec une version
+« empreintes » écrit un fichier d'empreintes SHA-256 pour la liste de fichiers qu'on lui donne
 (paquets, notes, canal.txt, manifestes…), au format de « sha256sum » : une ligne
-« <64 chiffres hexadécimaux>  <nom du fichier> » par artefact, triée par nom ; il se publie à côté
-d'eux (nom conseillé : SHA256SUMS) et se vérifie par « sha256sum -c SHA256SUMS ». Sans --sortie, le
+« <64 chiffres hexadécimaux>  <nom du fichier> » par fichier, triée par nom ; il se vérifie par
+« sha256sum -c ». Ce n'est PAS le SHA256SUMS d'une version du hub : celui-là est écrit et signé par
+le flux de publication (.github/workflows/publication.yml, docs/publication.md), pour l'archive
+des sources seulement. Cet outil ne signe rien. Sans --sortie, le
 texte va sur la sortie standard. Refusé : liste vide, fichier absent ou vide, deux artefacts de même
 nom, nom avec espace ou retour à la ligne, fichier de sortie parmi les artefacts.
 """
