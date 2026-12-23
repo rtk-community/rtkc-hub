@@ -31,12 +31,9 @@ listen:
 #    tls_private_key:            /etc/rtkc/tls/privkey.pem
 # fin : géré par le hub
 
-# Caster amont, facultatif et désactivé par défaut : bases d'un réseau amont proposées aux rovers
-# (sourcetable fusionnée, flux à la demande). Voir docs/reseau-amont.md. Hôte fictif :
-#proxy:
-#  - table_refresh_delay: 600
-#    host:                caster.exemple.org
-#    port:                2101
+# La section « proxy » est lue mais sans effet. Elle ne fusionne pas les tables de sources
+# et n'ouvre aucun flux à la demande. Pour un point de montage précis, utiliser « relay »
+# avec une entrée par flux. Aucun relais par défaut. Voir docs/reseau-amont.md.
 
 # Seul frontal de confiance : <préfixe>.2 du réseau Docker « frontal » (docker-compose.yml).
 # Défaut historique 172.31.254.2/32. Au démarrage, l'entrypoint réécrit cette ligne dans
