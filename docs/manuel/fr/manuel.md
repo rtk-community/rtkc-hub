@@ -44,7 +44,7 @@ caster NTRIP écrit par le projet (voir les [remerciements](#remerciements)). Il
 
 - le **caster** (écrit en C23 par le projet, dossier `caster/` du dépôt) : il reçoit les flux des
   bases et les sert aux rovers. La base virtuelle `NEAR` (base la plus proche de la position
-  envoyée) et la station virtuelle `VBS` y sont en cours de construction ;
+  envoyée) est en service ; la station virtuelle `VBS` est expérimentale, éteinte par défaut ;
 - le **back-office** : API, interface web, alertes, sessions, statistiques, configuration du
   caster. Celui qu'installe `deploy/install.sh` est le **hub C** (programmes en C23 de
   `c/rtkc-hub`, construits par `deploy/docker/hub.Dockerfile`). L'ancien programme **Rust**
@@ -93,7 +93,7 @@ back-office et le mot de passe `admin`.
 
 | Service | Port | Rôle |
 | --- | --- | --- |
-| caster | 2101/tcp | NTRIP v1/v2 ; `NEAR` et `VBS` en construction |
+| caster | 2101/tcp | NTRIP v1/v2 ; `NEAR` en service ; `VBS` expérimental, éteint par défaut |
 | backoffice | 80/tcp, 8443/tcp | interface, API, `/health`, `/metrics` ; HTTPS de l'API des stations |
 | WireGuard | 51820/udp | tunnel des bases vers le caster (10.88.0.1) |
 | qc, transform, ppp, ssr, db, backup, host | — | services internes |
@@ -1661,6 +1661,11 @@ Détail : `docs/contrat-api/` et `openapi-station-v1.yaml`.
 <a id="api-rovers"></a>
 ## 16. API des rovers et des développeurs
 
+**Le rover n'est pas dans cette version.** Le rover de RTK Community (application web `/rover`,
+application Android, programme pour ordinateur et pour drones) est en développement, sans essai
+sur un téléphone. La page `/rover` est éteinte d'origine : elle répond « 404 » tant qu'on ne
+l'allume pas dans Vigie. Ce qui suit décrit ce que contient le dépôt, pas une fonction livrée.
+
 **Rovers (R1 à R12)** : `/api/v1/rover/…` ; accès anonyme, appareil (`rv1.…` avec identifiants NTRIP
 propres) ou application (`ra1.…`). Carte publique des bases (R3), **base conseillée** pour un
 point (R4), passerelle WebSocket des corrections (R5), « ma session vue du hub » (R6), événements
@@ -1710,7 +1715,7 @@ MAVProxy) : les corrections du caster partent au pilote automatique (ArduPilot, 
 caster pour NEAR et les bases virtuelles, sorties NMEA, API locale, événements du hub). Le
 programme n'envoie jamais de commande de vol : un battement de cœur et une demande de cadence,
 rien d'autre. Exemple dans `espace-rover/rover/rover.example.toml`. Les essais avec un vrai pilote (ou
-le SITL d'ArduPilot) sont à faire par le propriétaire ; en attendant, un faux pilote en mémoire
+le SITL d'ArduPilot) n'ont pas été faits ; en attendant, un faux pilote en mémoire
 vérifie l'échange dans les essais du cœur.
 
 ---
