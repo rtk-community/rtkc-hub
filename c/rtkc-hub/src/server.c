@@ -88,6 +88,8 @@ struct conn {
 	size_t nowned;
 	mh_rws *rws; /* ST_RWS : session (propriétaire de bev) */
 	struct conn *prev, *next;
+	size_t head_vu;	   /* octets de tête déjà examinés, sans requête complète ni erreur */
+	size_t head_blanc; /* dont les lignes vides de début, passées une fois pour toutes */
 };
 
 struct job {
@@ -433,12 +435,17 @@ static void process(struct conn *c)
 			const char *data = (const char *)evbuffer_pullup(in, (ev_ssize_t)look);
 			if (!data)
 				return;
+			/* Une tête envoyée par petits bouts n'est analysée qu'à chaque ligne finie
+			 * (http.c) : avant, chaque bout faisait relire toute la tête. */
+			if (look < MH_HTTP_MAX_HEAD && !mh_http_head_a_analyser(data, look, &c->head_vu, &c->head_blanc))
+				return;
 			long r = mh_http_parse_head(data, look, &c->head);
 			if (r == 0) {
 				if (look >= MH_HTTP_MAX_HEAD)
 					send_protocol_error(c, 431);
 				return;
 			}
+			c->head_vu = c->head_blanc = 0;
 			if (r < 0) {
 				send_protocol_error(c, (int)-r);
 				return;

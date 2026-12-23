@@ -4,6 +4,7 @@
 #include "rover_gw.h"
 
 #include <errno.h>
+#include <openssl/crypto.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -79,7 +80,7 @@ bool mh_gw_consume_ticket(const char *id, size_t n, char dev[13])
 	bool ok = false;
 	pthread_mutex_lock(&tmu);
 	for (size_t i = 0; i < nt; i++) {
-		if (strlen(tickets[i].id) != n || memcmp(tickets[i].id, id, n) != 0)
+		if (strlen(tickets[i].id) != n || CRYPTO_memcmp(tickets[i].id, id, n) != 0)
 			continue;
 		ok = tickets[i].exp > mono_s();
 		memcpy(dev, tickets[i].dev, 13);

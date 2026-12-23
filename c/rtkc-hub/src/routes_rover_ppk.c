@@ -380,6 +380,7 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 	}
 	snprintf(f, sizeof f, "%s/rover.rtcm3", dir);
 	if (mh_write_file(f, c->body, c->body_len, err, sizeof err) != 0) {
+		remove_job_dir(dir);
 		mh_station_error(c, 500, "io", err, -1);
 		goto out;
 	}
@@ -391,6 +392,8 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 				       MH_OID_TEXT, MH_OID_INT8, MH_OID_FLOAT8};
 	r = mh_qt(db, SQL_PPK_INSERT, 7, vi, nullptr, ti);
 	if (!mh_db_ok(r)) {
+		/* Sans ligne en base, la purge ne retrouverait jamais ce journal de rover. */
+		remove_job_dir(dir);
 		mh_station_unavailable(c, r);
 		r = nullptr;
 		goto out;

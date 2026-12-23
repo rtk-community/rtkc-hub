@@ -17,6 +17,10 @@ on:
   workflow_dispatch:
 
 # Une nouvelle poussée annule l'exécution précédente, comme la CI principale.
+# Le jeton ne sert qu'à lire le dépôt.
+permissions:
+  contents: read
+
 concurrency:
   group: bascule-python-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -37,6 +41,10 @@ jobs:
       # Deux essais hubctl restent sautés tant que HUBCTL_TEST_BINARY n'est pas posé.
       - name: Essais
         run: python3 -m unittest discover -s deploy/failover -v
+
+      # Outils de l'hôte (comptes rendus, unités, pairs WireGuard) : dossiers temporaires seulement.
+      - name: Essais des outils de l'hôte
+        run: python3 -m unittest discover -s deploy/host -p 'test_*.py' -v
 
       - name: Garde PostgreSQL après arrêt de Compose
         run: bash tests/local/probe-update-storage-guard.sh

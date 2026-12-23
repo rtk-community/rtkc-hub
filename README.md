@@ -41,7 +41,7 @@ contre elle sur les mêmes entrées.
 | **Mode démonstration** : tant qu'il n'y a aucune vraie base ni aucun caster public, Vigie montre une douzaine de bases et une vingtaine de rovers fictifs, marqués comme tels, jamais écrits en base ni envoyés au caster ; il s'éteint de lui-même à la première vraie base, ou dans la page « Données » de Vigie | `backoffice` | allumé par défaut |
 | **PPP des bases** : position calculée comparée à la position déclarée | `ppp` | expérimental, au repos tant qu'aucune base n'est suivie |
 | **SSR** : combinaison de flux SSR ; SSR régional par Ginan (profil Compose `ginan`) | `ssr`, `ginan` | expérimental |
-| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › VBS) ; le calcul est fait par le service externe `vbsd`, **qui n'est pas fourni dans ce dépôt** (service Compose sous le profil `vbs`) | `vbsd` | expérimental, éteint par défaut |
+| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci (service Compose sous le profil `vbs`) | `vbsd` | expérimental, éteint par défaut |
 | **Base la plus proche** (`NEAR`) dans le caster | `caster` | en construction |
 | **Bascule entre deux machines** ([`deploy/failover/README.md`](deploy/failover/README.md)) et outil de contrôle avant bascule, en lecture seule ([`deploy/bascule/README.md`](deploy/bascule/README.md)) | — | en développement, pas prêt pour un déploiement |
 | **Rover de RTK Community** : programme et application Android (`espace-rover/`, `android/`) | — | en développement |

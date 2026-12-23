@@ -231,6 +231,44 @@ static void heures_closes_compressees(void)
 	CHECK(rmrf(at("CT01")) == 0);
 }
 
+/* Une heure de plus de 16 Mio (plusieurs constellations à 1 Hz, tous signaux) : elle était lue
+ * dans un tampon plafonné à 16 Mio, donc jamais compressée, et illisible une fois compressée. */
+static void grosse_heure(void)
+{
+	int64_t now = 1793614800; /* 2026-11-02 10:20:00 UTC */
+	size_t dn = (size_t)20 * 1024 * 1024 + 123;
+	uint8_t *data = malloc(dn);
+	CHECK(data != nullptr);
+	if (!data)
+		return;
+	uint32_t x = 2463534242u;
+	for (size_t i = 0; i < dn; i++) { /* peu compressible : suite pseudo-aléatoire fixe */
+		x ^= x << 13;
+		x ^= x >> 17;
+		x ^= x << 5;
+		data[i] = (uint8_t)(x >> 8);
+	}
+	CHECK(mkdir(at("GROS"), 0777) == 0 && mkdir(at("GROS/20261102"), 0777) == 0);
+	FILE *f = fopen(at("GROS/20261102/05.rtcm3"), "wb");
+	CHECK(f && fwrite(data, 1, dn, f) == dn);
+	if (f)
+		fclose(f);
+	size_t n = 0;
+	uint64_t saved = 0;
+	nwarn = 0;
+	CHECK(mh_archive_compress_closed(tmpd, now, &n, &saved, on_warn, nullptr) == 0);
+	CHECK(n == 1 && nwarn == 0);
+	CHECK(!exists(at("GROS/20261102/05.rtcm3")) && exists(at("GROS/20261102/05.rtcm3.gz")));
+	char err[256] = "";
+	mh_buf b;
+	mh_buf_init(&b, MH_ARCHIVE_HOUR_MAX); /* le plafond des lecteurs : export et PPK */
+	CHECK(mh_archive_read_hour(at("GROS/20261102/05.rtcm3.gz"), &b, err, sizeof err) == 0);
+	CHECK(b.len == dn && !memcmp(b.data, data, dn));
+	mh_buf_free(&b);
+	free(data);
+	CHECK(rmrf(at("GROS")) == 0);
+}
+
 int main(void)
 {
 	dedoublonnage_et_rediffusion();
@@ -242,6 +280,7 @@ int main(void)
 	}
 	chemins_et_purge();
 	heures_closes_compressees();
+	grosse_heure();
 	(void)rmdir(tmpd);
 	printf("test_archive : %d vérifications, %d échec(s)\n", checks, failures);
 	return failures ? 1 : 0;

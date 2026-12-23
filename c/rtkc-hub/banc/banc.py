@@ -2974,6 +2974,8 @@ def lancer_paire(st, args, n, scen, rg=None):
                 # ${WEBHOOK_PROPRIO} (étape sql) : son adresse /proprio (webhook d'un propriétaire).
                 crochet = FauxWebhook(scen['webhook'])
                 extra['ALERT_WEBHOOK_URL'] = crochet.url('/global')
+                # Le faux destinataire écoute sur 127.0.0.1 : le webhook d'un compte y est permis.
+                extra['ALERT_WEBHOOK_PRIVE'] = '1'
             fournisseur_ia = None
             if scen.get('fournisseur_ia'):
                 # « Demander à l’assistant IA » : ANTHROPIC_API_URL vers le faux serveur de CE hub.

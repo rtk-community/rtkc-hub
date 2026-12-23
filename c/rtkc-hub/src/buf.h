@@ -29,6 +29,10 @@ typedef struct {
  * réponses ; ici le plafond est le double du plus gros fichier accepté. */
 #define MH_RESP_BODY_MAX ((size_t)512 * 1024 * 1024)
 
+/* Une heure d'archive RTCM d'une base : 16 Mio ne suffisent pas à une base à haute cadence
+ * (10 Hz, toutes constellations). Au-delà de ce plafond le fichier est refusé. */
+#define MH_ARCHIVE_HOUR_MAX ((size_t)256 * 1024 * 1024)
+
 void mh_buf_init(mh_buf *b, size_t max);
 /* Place pour `extra` octets de plus : 0, ou -1 (et `failed`) si impossible. */
 NODISCARD int mh_buf_reserve(mh_buf *b, size_t extra);

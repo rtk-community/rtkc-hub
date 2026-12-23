@@ -44,27 +44,33 @@ if [ -n "$(conf BACKUP_REMOTE)" ] || [ "$(conf BACKUP_DIR_OFFSITE)" = 1 ]; then 
 OFFSITE_MAX="$(conf BACKUP_OFFSITE_MAX_HOURS)"; OFFSITE_MAX="${OFFSITE_MAX:-72}"
 status() { # ok configured file size local remote error
   python3 - "$STATUS" "$OFFSITE_CONF" "$OFFSITE_OK" "$OFFSITE_MAX" "$@" <<'PY'
-import json, os, sys, datetime
+import json, os, secrets, sys, datetime
 f, off_conf, off_ok, off_max, ok, configured, name, size, local, remote, error = sys.argv[1:12]
 now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 # Dernière copie hors machine réussie : celle de cette passe, sinon celle gardée par la précédente.
+# Le dossier appartient à l'agent du serveur (sans privilèges) et ce script tourne en root :
+# rien n'est lu ni écrit à travers un lien symbolique posé là.
 try:
-    before = json.load(open(f)).get("offsite_at_utc")
+    with os.fdopen(os.open(f, os.O_RDONLY | os.O_NOFOLLOW)) as ancien:
+        before = json.load(ancien).get("offsite_at_utc")
 except (OSError, ValueError, AttributeError):
     before = None
 try:
     off_max = int(off_max) if 1 <= int(off_max) <= 8760 else 72
 except ValueError:
     off_max = 72
-json.dump({
+etat = {
     "at_utc": now,
     "configured": configured == "1", "ok": ok == "1", "file": name or None,
     "size": int(size or 0), "local": local == "1", "remote": remote == "1", "error": error or None,
     "offsite_configured": off_conf == "1",
     "offsite_at_utc": now if off_ok == "1" else (before if isinstance(before, str) else None),
     "offsite_max_hours": off_max,
-}, open(f + ".tmp", "w"))
-os.replace(f + ".tmp", f)
+}
+tmp = f + "." + secrets.token_hex(8) + ".tmp"
+with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w") as sortie:
+    json.dump(etat, sortie)
+os.replace(tmp, f)
 PY
 }
 fail() { echo "ÉCHEC : $*" >&2; status 0 1 "${NAME:-}" 0 0 0 "$*"; exit 1; }
