@@ -226,6 +226,12 @@ api-gzip-valgrind: $(B)/test-api-gzip-vg
 	$(VG) $(B)/test-api-gzip-vg
 check: api-gzip-check
 valgrind: api-gzip-valgrind
+
+.PHONY: essai-vbs-supervision
+check: essai-vbs-supervision
+essai-vbs-supervision: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/purge.sh ../../deploy/vbsd/supervision.sh ../../deploy/vbsd/essai-supervision.sh
+	sh ../../deploy/vbsd/essai-supervision.sh
+
 # Durée du journal de vbsd (propre au hub C ; journal.conf lu par le conteneur de vbsd). Bloc à
 # part, pour ne pas toucher aux listes communes ; le reste est en fin de fichier.
 VBSJ_SRC = src/vbs_journal.c
@@ -1738,10 +1744,10 @@ clean:
 
 # Durée du journal de vbsd (propre au hub C) : essais unitaires (réglage, journal.conf lu comme
 # deploy/vbsd/journal.sh, écriture atomique, noms et dates des fichiers), sous assainisseurs et
-# sous valgrind ; essai du conteneur (journal.sh et entrypoint.sh avec un faux vbsd) ; de bout en
+# sous valgrind ; lecture et purge du journal sans lancer le moteur externe ; de bout en
 # bout : le hub écrit journal.conf, la purge du conteneur le lit et efface ce qui dépasse.
 .PHONY: vbs-journal-unitaire vbs-journal-valgrind essai-vbs-journal essai-journal-conteneur
-check: vbs-journal-unitaire
+check: vbs-journal-unitaire essai-journal-conteneur essai-vbs-journal
 valgrind: vbs-journal-valgrind
 FUZZ_TARGETS += fuzz_vbs_journal
 fuzz: $(B)/fuzz_vbs_journal
@@ -1756,9 +1762,10 @@ vbs-journal-unitaire: $(B)/test-vbs-journal-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-vbs-journal-san
 vbs-journal-valgrind: $(B)/test-vbs-journal-vg
 	$(VG) $(B)/test-vbs-journal-vg
-essai-journal-conteneur:
+essai-journal-conteneur: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/essai-journal.sh
+	sh ../../deploy/vbsd/essai-journal.sh
 	node ../../scripts/test-hub-vbs-journal-ui.cjs
-essai-vbs-journal: $(B)/mh-backoffice-san
+essai-vbs-journal: $(B)/mh-backoffice-san ../../deploy/vbsd/journal.sh
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_journal.py --c $(B)/mh-backoffice-san
 ALL_C += tests/test_vbs_journal.c
 
