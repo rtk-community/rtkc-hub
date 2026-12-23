@@ -727,6 +727,7 @@ mh_meteo_decision mh_meteo_peut_appeler(mh_meteo_etat *e, const mh_meteo_limites
 	int64_t d = 0;
 	mh_meteo_decision r = MH_METEO_PEUT;
 	roule_jour(e, now);
+	(void)mh_meteo_limite_borner(e, now); /* une pause ne dépasse jamais 24 h à partir de maintenant */
 	int64_t pas = (60 + (int64_t)l->par_min - 1) / (int64_t)l->par_min;
 	if (e->suspendue) {
 		r = MH_METEO_SUSPENDUE;
@@ -735,14 +736,10 @@ mh_meteo_decision mh_meteo_peut_appeler(mh_meteo_etat *e, const mh_meteo_limites
 		d = mh_meteo_remise_a_zero_s(now);
 	} else if (mh_meteo_limite_active(e, l->hote, now)) {
 		r = MH_METEO_LIMITE;
-		d = e->limite_jusqu - now;
-		if (d > 86400)
-			d = 86400; /* horloge reculée : jamais d'attente sans fin */
+		d = e->limite_jusqu - now; /* 86 400 au plus : bornée juste au-dessus */
 	} else if (now < e->attente_jusqu) {
 		r = MH_METEO_ATTENTE_ECHEC;
-		d = e->attente_jusqu - now;
-		if (d > 86400)
-			d = 86400; /* horloge reculée : jamais d'attente sans fin */
+		d = e->attente_jusqu - now; /* 86 400 au plus : bornée juste au-dessus */
 	} else if (e->dernier_appel && (now < e->dernier_appel || now - e->dernier_appel < pas)) {
 		r = MH_METEO_ATTENTE_DEBIT;
 		d = now < e->dernier_appel ? pas : pas - (now - e->dernier_appel);
@@ -785,6 +782,30 @@ bool mh_meteo_limite_active(const mh_meteo_etat *e, const char *hote, int64_t no
 	return e->limite_jusqu > 0 && now < e->limite_jusqu && meme_hote(hote, e->limite_hote);
 }
 
+bool mh_meteo_limite_borner(mh_meteo_etat *e, int64_t now)
+{
+	bool change = false;
+	/* aucune attente légitime ne dépasse 24 h : une échéance plus lointaine est fausse (horloge en avance au
+	 * moment de l'échec, état abîmé) et ne doit pas durer */
+	if (e->attente_jusqu > now && e->attente_jusqu - now > 86400) {
+		e->attente_jusqu = now + 86400;
+		change = true;
+	}
+	if (e->limite_jusqu <= 0)
+		return change;
+	if (now >= e->limite_jusqu) {
+		/* pause finie : retirée, l'état reprend la forme d'un état sans pause */
+		e->limite_jusqu = 0;
+		e->limite_hote[0] = 0;
+		return true;
+	}
+	if (e->limite_jusqu - now > 86400) {
+		e->limite_jusqu = now + 86400;
+		return true;
+	}
+	return change;
+}
+
 void mh_meteo_etat_garder_compteurs(mh_meteo_etat *e)
 {
 	mh_meteo_etat g = {.jour = e->jour, .appels_jour = e->appels_jour, .refus_jour = e->refus_jour,
@@ -808,21 +829,66 @@ bool mh_meteo_url_hote(const char *url, char *out, size_t n)
 	const char *p = url ? strstr(url, "://") : nullptr;
 	if (!p || n == 0)
 		return false;
+	/* port d'origine du schéma : « https://h/ » et « https://h:443/ » sont le même serveur */
+	size_t ls = (size_t)(p - url);
+	unsigned port;
+	char sch[6] = "";
+	for (size_t i = 0; i < ls && ls < sizeof sch; i++)
+		sch[i] = url[i] >= 'A' && url[i] <= 'Z' ? (char)(url[i] - 'A' + 'a') : url[i];
+	if (!strcmp(sch, "https"))
+		port = 443;
+	else if (!strcmp(sch, "http"))
+		port = 80;
+	else
+		return false;
 	p += 3;
 	size_t k = 0;
 	while (p[k] && p[k] != '/' && p[k] != '?' && p[k] != '#')
 		k++;
-	if (k == 0 || k >= n || k > MH_METEO_HOTE_MAX)
-		return false;
 	for (size_t i = 0; i < k; i++) {
 		char c = p[i];
-		if (c <= ' ' || c >= 0x7f || c == '@' || c == '{' || c == '}') {
-			out[0] = 0; /* identifiants ou accolade dans l'hôte : refusés ailleurs, jamais gardés ici */
-			return false;
-		}
-		out[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+		if (c <= ' ' || c >= 0x7f || c == '@' || c == '{' || c == '}')
+			return false; /* identifiants ou accolade dans l'hôte : refusés ailleurs, jamais gardés ici */
 	}
-	out[k] = 0;
+	/* nom et port : « nom », « nom:port », « [adresse IPv6] », « [adresse IPv6]:port » */
+	size_t h = k; /* longueur du nom */
+	if (k > 0 && p[0] == '[') {
+		const char *f = memchr(p, ']', k);
+		if (!f)
+			return false;
+		h = (size_t)(f - p) + 1;
+		if (h < k && p[h] != ':')
+			return false;
+	} else {
+		const char *dp = memchr(p, ':', k);
+		if (dp)
+			h = (size_t)(dp - p);
+	}
+	if (h < k) {
+		/* « :port » en chiffres seulement (« : » seul : port d'origine), sans zéros de tête gardés */
+		size_t nc = k - h - 1;
+		if (nc > 0) {
+			port = 0;
+			for (size_t i = h + 1; i < k; i++) {
+				if (p[i] < '0' || p[i] > '9')
+					return false;
+				port = port * 10 + (unsigned)(p[i] - '0');
+				if (port > 65535)
+					return false;
+			}
+			if (port == 0)
+				return false;
+		}
+	}
+	if (h > 0 && p[h - 1] == '.')
+		h--; /* point final du nom complet : même serveur */
+	char fin[16];
+	int lf = snprintf(fin, sizeof fin, ":%u", port);
+	if (h == 0 || lf < 0 || (size_t)lf >= sizeof fin || h + (size_t)lf >= n || h + (size_t)lf > MH_METEO_HOTE_MAX)
+		return false;
+	for (size_t i = 0; i < h; i++)
+		out[i] = p[i] >= 'A' && p[i] <= 'Z' ? (char)(p[i] - 'A' + 'a') : p[i];
+	memcpy(out + h, fin, (size_t)lf + 1);
 	return true;
 }
 
@@ -893,8 +959,17 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 				e->refus_jour++;
 			motif(e, "limite de la source atteinte (429)");
 			/* pause demandée par la source : gardée à part, avec l'hôte qui l'a demandée */
-			e->limite_jusqu = now + echec(e, now, retry_after);
-			snprintf(e->limite_hote, sizeof e->limite_hote, "%s", hote && strlen(hote) <= MH_METEO_HOTE_MAX ? hote : "");
+			int64_t jusqu = now + echec(e, now, retry_after);
+			const char *hn = hote && strlen(hote) <= MH_METEO_HOTE_MAX ? hote : "";
+			if (e->limite_jusqu > now && strcmp(e->limite_hote, hn) != 0) {
+				/* une seule place : la pause encore en cours d'un AUTRE hôte n'est pas oubliée. On garde
+				 * la plus longue des deux, pour tout hôte (trop prudent plutôt que pas assez). */
+				if (e->limite_jusqu > jusqu)
+					jusqu = e->limite_jusqu;
+				hn = "";
+			}
+			e->limite_jusqu = jusqu;
+			snprintf(e->limite_hote, sizeof e->limite_hote, "%s", hn);
 		} else {
 			(void)echec(e, now, -1);
 		}

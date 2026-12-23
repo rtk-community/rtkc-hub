@@ -399,7 +399,7 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 | `reason` : « position de la base inconnue » | la base n'a pas de position | renseignez la position de la base |
 | `reason` : « adresse du module non réglée » | `url` est vide | forme A, étape 3 |
 | `reason` : « valeur plus vieille que l'âge maximal » | la dernière valeur a plus de 3 heures | regardez l'état du module |
-| `reason` : « aucune valeur reçue » | l'appel n'a pas été fait (débit d'un appel par minute, quota, attente après une panne) ou il a échoué | attendez une minute et relancez ; regardez `last_error` et `next_call_in_s` dans l'état du module |
+| `reason` : « aucune valeur reçue » | l'appel n'a pas été fait (débit d'un appel par minute, quota, pause demandée par le service après un 429, attente après une panne) ou il a échoué | attendez une minute et relancez ; regardez `last_error` et `next_call_in_s` dans l'état du module |
 | Une commande répond 401 | le jeton a expiré (12 heures) | forme A, étapes 1 et 2 |
 | Une commande répond 403 | le compte n'a pas le rôle qu'il faut (un propriétaire ne peut ni régler, ni essayer, ni lire les valeurs) | employez le jeton de l'administrateur |
 | L'enregistrement est refusé | adresse sans `{lat}` et `{lon}`, clé dans l'adresse, ou allumage sans adresse | corrigez l'adresse |

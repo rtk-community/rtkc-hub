@@ -145,7 +145,14 @@ jamais rangée en base** : l'administration dit seulement « clé lisible » ou 
   et `limit_until` donne la fin de la pause. « Reprendre » lève une suspension (401, 403), jamais
   une pause 429. La pause appartient au serveur qui l'a demandée (nom et port de l'adresse) : si
   l'adresse passe à un autre serveur, par exemple un serveur local, elle ne le retient pas ; si
-  l'adresse revient au premier, la pause est retrouvée.
+  l'adresse revient au premier, la pause est retrouvée. Le même serveur écrit autrement est
+  reconnu : majuscules, port d'origine écrit ou non (`:443` en https, `:80` en http), point final
+  du nom. **Limite** : deux noms différents d'une même machine (son nom et son adresse IP, un
+  alias) sont pris pour deux serveurs. Si un second serveur demande lui aussi une pause pendant
+  la première, le hub garde la plus longue des deux, pour toute adresse.
+- **Une pause finit toujours d'elle-même, en 24 heures au plus.** Si son échéance est fausse (heure
+  de la machine en avance au moment du 429, état abîmé), le hub la ramène à 24 heures à partir de
+  l'heure courante. L'attente après une panne est bornée de la même façon.
 - **Aucune valeur inventée** : réponse absente, illisible ou hors bornes (pression de 300 à 1100
   hPa, température de −90 à 60 °C, humidité de 0 à 100 %) = rejetée en entier, et la page montre « — ».
   Une valeur plus vieille que l'**âge maximal** (3 h par défaut) n'est jamais montrée. Un saut de

@@ -31,7 +31,10 @@ premier appel réel. Vérifie :
   - clé d'API facultative : sans clé, aucun en-tête ni paramètre de clé ; avec clé, selon le mode réglé
     (en-tête ou paramètre) ; clé illisible = rien n'est envoyé ; la clé n'apparaît JAMAIS dans une réponse
     de l'API, le journal du hub, le journal de modération, les réglages en base ;
-  - extinction : valeurs et états effacés, réglages gardés ; réglage illisible : tout reste éteint ;
+  - extinction : valeurs effacées, réglages gardés, état de chaque module réduit à son compteur du jour, sa
+    pause demandée par la source (429) et sa suspension ; réglage illisible : tout reste éteint ;
+  - pause 429 : gardée à l'extinction, au réglage et à la reprise ; rattachée à l'hôte (même serveur écrit
+    autrement compris) ; jamais plus de 24 h ; l'essai manuel respecte l'accord par base ;
   - conservation : les lignes plus vieilles que la durée réglée sont purgées.
 
   tools/base_jetable.sh python3 -I tools/essai_meteo_sources.py --c build/mh-backoffice-san
@@ -1122,6 +1125,17 @@ def essais(args, st, racine):
             verifier('retour au premier hôte : sa pause est retrouvée (pas de levée par un aller-retour), zéro appel',
                      v['result'] == 'attente' and len(faux.requetes) == avant and o['state'] == 'limite'
                      and o.get('limit_until') == limite and o['calls_today'] == 5, f'{message(v)} {message(o)}')
+            # le MÊME serveur écrit autrement (point final du nom, zéro de tête du port) : la pause tient
+            for quoi, autre in (('point final', f'127.0.0.1.:{faux.port}'), ('zéro de tête du port', f'127.0.0.1:0{faux.port}'),
+                                ('les deux', f'127.0.0.1.:00{faux.port}')):
+                sr, vr = regler({'modules': module_om(url=om_url.replace(f'127.0.0.1:{faux.port}', autre))})
+                s, v = essai()
+                o = etat_affiche()
+                verifier(f'même serveur écrit autrement ({quoi}) : réglage accepté, pause gardée, zéro appel',
+                         sr == 200 and v['result'] == 'attente' and len(faux.requetes) == avant
+                         and len(faux2.requetes) == 1 and o['state'] == 'limite' and o.get('limit_until') == limite
+                         and o['calls_today'] == 5, f'{sr} {message(vr)} {message(v)} {message(o)}')
+            regler({'modules': module_om()})
             verifier('en tout : aucune requête au faux serveur depuis le 429', len(faux.requetes) == avant,
                      str(len(faux.requetes) - avant))
 
@@ -1163,6 +1177,58 @@ def essais(args, st, racine):
                      v['result'] == 'echec' and 25100 <= v['retry_in_s'] <= 25200 and v2['result'] == 'attente'
                      and 25000 <= v2['retry_in_s'] <= 25200 and len(faux.requetes) == avant,
                      f'{message(v)} {message(v2)}')
+            # … et au-delà de 24 h cet en-tête compte pour 24 h, comme un Retry-After (avant : ignoré, 60 s)
+            psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
+            faux.reponse = (429, b'{"error":true}', {'X-RateLimit-Remaining': '0.0', 'X-RateLimit-Limit': '10000.0',
+                                                     'X-RateLimit-Reset': str(int(time.time()) + 30 * 3600)}, 0)
+            s, v = essai()
+            t429 = int(time.time())
+            o = etat_affiche()
+            verifier('429 sans Retry-After, remise à zéro annoncée dans 30 h : pause de 24 h',
+                     v['result'] == 'echec' and 86300 <= v['retry_in_s'] <= 86400 and o['state'] == 'limite'
+                     and abs((o.get('limit_until') or 0) - (t429 + 86400)) <= 5, f'{message(v)} {message(o)}')
+
+            # une pause ne dure jamais plus de 24 h : échéance fausse (horloge en avance au moment du 429, état
+            # abîmé). « Reprendre » et l'extinction ne la lèvent pas : elle est donc ramenée à 24 h ET rangée
+            faux.reponse = (200, corps_om()[0], {}, 0)
+            avant = len(faux.requetes)
+            for quoi, geste in (('un passage', lambda: essai()), ('l\'extinction', lambda: regler({'enabled': False}))):
+                e = etat_om()
+                e['limite_jusqu'] = int(time.time()) + 400 * 86400
+                e['attente_jusqu'] = e['limite_jusqu']
+                psql(pg, f"UPDATE settings SET value = '{json.dumps(e)}'::jsonb WHERE key = 'meteo:sources:etat:open-meteo'")
+                t = int(time.time())
+                r = geste()
+                e2 = etat_om() or {}
+                verifier(f'échéance à 400 jours : ramenée à 24 h et rangée par {quoi}, zéro appel',
+                         abs(e2.get('limite_jusqu', 0) - (t + 86400)) <= 5 and len(faux.requetes) == avant
+                         and e2.get('appels_jour') == e['appels_jour'], f'{message(r[1])} {message(e2)}')
+            regler({'enabled': True})
+            s, v = essai()
+            o = etat_affiche()
+            verifier('échéance ramenée à 24 h : affichée telle quelle après extinction et allumage, zéro appel',
+                     v['result'] == 'attente' and 86000 <= v['retry_in_s'] <= 86400 and o['state'] == 'limite'
+                     and abs((o.get('limit_until') or 0) - (int(time.time()) + 86400)) <= 30
+                     and len(faux.requetes) == avant, f'{message(v)} {message(o)}')
+            # pause FINIE : retirée de l'état gardé (qui reprend sa forme d'avant, sans champ nouveau)
+            e = etat_om()
+            e['limite_jusqu'] = int(time.time()) - 10
+            e['attente_jusqu'] = 0
+            psql(pg, f"UPDATE settings SET value = '{json.dumps(e)}'::jsonb WHERE key = 'meteo:sources:etat:open-meteo'")
+            regler({'enabled': False})
+            e2 = etat_om() or {}
+            verifier('pause finie : retirée de l\'état gardé à l\'extinction (aucun champ nouveau), compteur gardé',
+                     'limite_jusqu' not in e2 and 'limite_hote' not in e2 and reduit(e2)
+                     and e2.get('appels_jour') == e['appels_jour'], message(e2))
+            regler({'enabled': True})
+            e['limite_jusqu'] = int(time.time()) - 10
+            psql(pg, f"UPDATE settings SET value = '{json.dumps(e)}'::jsonb WHERE key = 'meteo:sources:etat:open-meteo'")
+            s, v = essai()
+            e2 = etat_om() or {}
+            verifier('pause finie : appel permis, et l\'état rangé n\'a plus le champ', v['result'] == 'ok'
+                     and len(faux.requetes) == avant + 1 and 'limite_jusqu' not in e2
+                     and e2.get('appels_jour') == e['appels_jour'] + 1, f'{message(v)} {message(e2)}')
+
             # une suspension (401) et une pause : la reprise lève la suspension seule
             psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
             faux.reponse = (429, b'{"error":true}', {'Retry-After': '7200'}, 0)

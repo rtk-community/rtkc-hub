@@ -216,6 +216,7 @@ static bool etats_reduire(mh_db *db)
 		}
 		json_decref(j);
 		mh_meteo_etat_garder_compteurs(&e);
+		(void)mh_meteo_limite_borner(&e, (int64_t)time(nullptr)); /* pause finie retirée, jamais plus de 24 h */
 		json_t *n = mh_meteo_etat_vers_json(&e);
 		char *txt = n ? json_dumps(n, JSON_COMPACT) : nullptr;
 		json_decref(n);
@@ -437,6 +438,12 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		snprintf(s->motif, sizeof s->motif, er < 0 ? "base de données en échec" : "état du module illisible : reprise nécessaire");
 		goto fin;
 	}
+	/* pause finie ou à l'échéance fausse (plus de 24 h) : rangée tout de suite, sinon la borne de 24 h
+	 * repartirait de zéro à chaque passage et la pause ne finirait jamais */
+	if (mh_meteo_limite_borner(&e, now) && !etat_ecrire(db, mod->id, &e)) {
+		snprintf(s->motif, sizeof s->motif, "base de données en échec");
+		goto fin;
+	}
 	char hote[MH_METEO_HOTE_MAX + 1];
 	mh_meteo_limites lim = limites_de(g, rang, hote);
 	if (m->exec_lire && mod->exec_adresse && mod->exec_analyser && mh_meteo_exec_due(&e, now, g->refresh_s) &&
@@ -566,8 +573,12 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 	if (s->res != APP_OK)
 		s->obs = (mh_meteo_obs){0}; /* jamais de valeur d'une réponse refusée */
 	int64_t fin_req = (int64_t)time(nullptr);
-	if (status == 429 && retry < 0 && qt.a_reset && qt.reset > fin_req && qt.reset - fin_req <= 86400)
-		retry = (int)(qt.reset - fin_req); /* pas de Retry-After : l'en-tête Reset dit quand on peut revenir (24 h au plus) */
+	if (status == 429 && retry < 0 && qt.a_reset && qt.reset > fin_req) {
+		/* pas de Retry-After : l'en-tête Reset dit quand on peut revenir ; au-delà de 24 h il compte pour
+		 * 24 h, comme un Retry-After (l'ignorer ferait revenir le hub au bout de 60 s) */
+		int64_t dr = qt.reset - fin_req;
+		retry = dr > 86400 ? 86400 : (int)dr;
+	}
 	mh_meteo_note_issue_h(&e, fin_req, issue, status, retry, hote);
 	mh_meteo_note_quota(&e, fin_req, &qt);
 	if (!etat_ecrire(db, mod->id, &e))

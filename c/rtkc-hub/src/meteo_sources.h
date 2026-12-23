@@ -81,8 +81,11 @@ NODISCARD bool mh_meteo_gabarit_partage(const char *g);
 #define MH_METEO_DATE6_RETARD_S 720 /* retard de publication SUPPOSÉ, non vérifié */
 #define MH_METEO_PARTAGE_S 360      /* durée de vie de la réponse partagée (un cycle de 6 minutes) */
 
-/* « hôte[:port] » d'une adresse ou d'un gabarit http(s), en minuscules : sert à rattacher une pause à
- * l'hôte qui l'a demandée. Faux (et `out` vide) si l'adresse n'a pas d'hôte lisible. */
+/* « hôte:port » d'une adresse ou d'un gabarit http(s), sous une forme unique : sert à rattacher une pause à
+ * l'hôte qui l'a demandée. Nom en minuscules, point final retiré, port toujours écrit (443 en https, 80 en
+ * http quand l'adresse n'en donne pas) : « https://h/ », « https://H.:443/ » et « https://h:0443/ » rendent
+ * le même texte. Deux NOMS différents d'une même machine (adresse IP, alias) ne sont pas reconnus. Faux (et
+ * `out` vide) si l'adresse n'a pas d'hôte lisible. */
 #define MH_METEO_HOTE_MAX 255
 NODISCARD bool mh_meteo_url_hote(const char *url, char *out, size_t n);
 
@@ -242,9 +245,11 @@ typedef struct {
 	int64_t attente_s;       /* dernière attente d'échec (doublée : 60 s à 3 600 s) */
 	/* Pause DEMANDÉE PAR LA SOURCE (réponse 429) : pas d'appel à cet hôte avant cet instant. Elle survit à
 	 * l'extinction, au changement de réglage et à « Reprendre » ; elle ne vaut que pour l'hôte qui l'a
-	 * demandée (un autre hôte n'est pas retenu ; revenir au premier la retrouve). 0 : aucune. */
+	 * demandée (un autre hôte n'est pas retenu ; revenir au premier la retrouve). Jamais plus de 24 h
+	 * devant l'heure courante (mh_meteo_limite_borner). Une seule place : si un autre hôte demande une pause
+	 * pendant la première, la plus longue des deux est gardée, pour tout hôte. 0 : aucune. */
 	int64_t limite_jusqu;
-	char limite_hote[MH_METEO_HOTE_MAX + 1]; /* « hôte[:port] » en minuscules ; vide : tout hôte */
+	char limite_hote[MH_METEO_HOTE_MAX + 1]; /* « hôte:port » (mh_meteo_url_hote) ; vide : tout hôte */
 	uint32_t echecs;         /* échecs consécutifs */
 	bool suspendue;          /* premier refus (401, 403) : arrêt jusqu'à une action de l'administrateur */
 	int64_t derniere_ok;     /* dernière réponse lue avec une valeur ; 0 : jamais */
@@ -313,6 +318,11 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 			   const char *hote);
 /* La pause demandée par la source vaut-elle à l'instant `now` pour cet hôte (nul : tout hôte) ? */
 NODISCARD bool mh_meteo_limite_active(const mh_meteo_etat *e, const char *hote, int64_t now);
+/* Range la pause demandée par la source : finie, elle est retirée (l'état reprend sa forme sans pause) ;
+ * à plus de 24 h de `now` (horloge en avance au moment du 429, état abîmé), elle est ramenée à `now` + 24 h,
+ * et l'attente de panne (`attente_jusqu`) de même. Vrai si l'état a changé : à ranger alors, sinon la borne repartirait de zéro à chaque lecture. Appelée
+ * aussi par mh_meteo_peut_appeler. */
+bool mh_meteo_limite_borner(mh_meteo_etat *e, int64_t now);
 /* Extinction, changement de module ou de grille : ne garde que le compteur du jour (jour, appels, refus),
  * la pause demandée par la source et la suspension ; tout le reste revient à zéro. */
 void mh_meteo_etat_garder_compteurs(mh_meteo_etat *e);
