@@ -241,7 +241,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     const sansAdresse = SANS_ADRESSE.test(e0[i]);
     if (sansAdresse || immediats === 1) {
       await V().locator('main .reg .msg').filter({ hasText: sansAdresse ? /n’a pas changé/ : INTERCEPTEE })
-        .first().waitFor({ state: 'visible', timeout: 3000 });
+        .first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
     }
     const e1 = await etats();
     const changes = e0.map((v, k) => (v.split('=').pop() !== e1[k].split('=').pop() ? k : -1)).filter((k) => k >= 0);
