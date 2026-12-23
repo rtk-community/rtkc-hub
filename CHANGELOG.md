@@ -12,6 +12,8 @@
 
 - Vigie. Les onglets de la fiche d’une base (Qualité, Réglages et accès, Historique, Mises à jour, Récepteurs) sont bien visibles : l’onglet affiché est plein, les autres cerclés. Le texte courant est en Verdana ; les titres et les chiffres gardent leur police. Le bouton « Fonctions » de la barre principale s’appelle « Index ».
 
+- Vigie, caster. L’inspecteur précise la durée réelle, la dernière réception des références et les niveaux MSM observés.
+
 - Vigie. L’arrêt d’une transformation demande confirmation. Les boutons de déconnexion et d’enregistrement indiquent quand ils sont disponibles. La lecture de la sourcetable se distingue de l’accès au formulaire. Le graphique du trafic conserve les heures partielles et distingue les mesures absentes des zéros.
 
 - Caster. Le Hub vérifie les quatre fichiers avant rechargement et signale une publication interrompue.

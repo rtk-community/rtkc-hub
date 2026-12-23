@@ -1112,6 +1112,33 @@ function ok(cond, quoi) {
     await p.locator('#cs-ecouter').click();
     ok(/injoignable/.test(await message(p, /injoignable|Trames/)), 'caster : inspecteur, réponse du hub (caster injoignable)');
     ok(await main(p).locator('details summary').count() >= 1, 'caster : détails techniques');
+    // La sonde du Hub constate uniquement ce qu’elle a lu sur son abonnement.
+    const preuves = main(p).locator('[data-inspection]');
+    const essaiTrace = async (nom, trames, fin = 'timeout') => {
+      const chemin = '**/api/v1/rtcm/inspect/' + nom + '?*';
+      await p.route(chemin, json({ mountpoint: nom, frames: trames, elapsed_ms: 1000, stop: fin,
+        bytes: trames.reduce((s, f) => s + f.len, 0), seconds: 1, crc_errors: 1 }));
+      await p.fill('#cs-mp', nom);
+      const demande = p.waitForRequest(chemin);
+      await p.locator('#cs-ecouter').click();
+      eq(new URL((await demande).url()).searchParams.get('timing'), 'true', 'caster : demande d’une observation datée');
+      await preuves.filter({ hasText: nom }).waitFor();
+      await p.unroute(chemin);
+      return preuves.innerText();
+    };
+    const obs = await essaiTrace('SONDE6', [
+      { type: 1006, family: 'station', len: 27, received_ms: 800 },
+      { type: 1077, family: 'msm', len: 28, received_ms: 910, msm: { level: 7 } },
+      { type: 1094, family: 'msm', len: 12, received_ms: 911 }
+    ]);
+    ok(/1006.*200 ms/.test(obs) && /MSM7/.test(obs) && !/MSM4|1005 manquante/.test(obs),
+      'caster : 1006 seule, âge depuis la réception et seuls les en-têtes MSM décodés');
+    const vide = await essaiTrace('SONDE0', [], 'eof');
+    ok(/fin du flux/.test(vide) && /non observée/.test(vide) && !/exclue|non produite/.test(vide),
+      'caster : une fin de flux ne prouve ni exclusion ni absence à la source');
+    const tronquee = await essaiTrace('SONDEC', [{ type: 1005, family: 'station', len: 26, received_ms: 2 }], 'limit');
+    ok(/longueur incorrecte/.test(tronquee) && /plafond/.test(tronquee),
+      'caster : longueur de référence incorrecte et limite d’écoute visibles');
     // Journal : les changements faits ci-dessus, du plus récent au plus ancien, avec leur auteur.
     await onglets.nth(4).click();
     await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav a[aria-current]').textContent));
