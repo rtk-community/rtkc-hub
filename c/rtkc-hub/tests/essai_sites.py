@@ -128,6 +128,69 @@ def scenario(racine):
     assert appel(d, 'EST', 'NORD', 'table', ttl=60) == point('B') + '\n' + fin
 
 
+AVANCE_MAX_S = 2
+
+
+def avance(racine):
+    """Horloge de l'origine en avance : admise jusqu'à AVANCE_MAX_S, refusée une seconde plus loin.
+
+    L'outil lit l'heure après l'essai. Un passage n'est retenu que si la seconde n'a pas changé
+    entre-temps, sinon il est rejoué dans un dossier neuf.
+    """
+    for tentative in range(50):
+        d = racine / f'avance-{tentative}'
+        d.mkdir(mode=0o700)
+
+        def lancer(commande, evenement=None, ttl=300):
+            p = subprocess.run([OUTIL, d, 'EST', 'NORD', str(ttl), commande],
+                               input=json.dumps(evenement).encode(), capture_output=True, timeout=5)
+            assert not p.stderr, p.stderr[:200]
+            return p.returncode, p.stdout.decode()
+
+        def evt(seq, decalage, points, t='photo'):
+            return dict(origine='NORD', sequence=seq, collecte=date + decalage, type=t, points=points)
+
+        while time.time() % 1 > 0.2:
+            time.sleep(0.01)
+        date = int(time.time())
+        # Bord refusé, en premier : état encore vide, rien n'est écrit, la lacune n'est pas notée.
+        trop = lancer('recevoir', evt(1, AVANCE_MAX_S + 1, {'A': point('A')}))
+        vide = lancer('table')
+        # Bord admis : la table est servie tout de suite, l'âge affiché vaut zéro.
+        juste = lancer('recevoir', evt(1, AVANCE_MAX_S, {'A': point('A')}))
+        table = lancer('table')
+        statut = lancer('statut')
+        # La tolérance ne s'ajoute pas du côté des dates anciennes.
+        delta_trop = lancer('recevoir', evt(2, AVANCE_MAX_S + 1, {'B': point('B')}, 'delta'))
+        table_ttl = lancer('table', ttl=1)
+        if int(time.time()) != date:
+            continue
+        assert trop == (1, '') and vide == (3, ''), (trop, vide)
+        assert juste == (0, ''), juste
+        assert table == (0, point('A') + '\nENDSOURCETABLE\n'), table
+        etat = json.loads(statut[1])
+        assert statut[0] == 0 and etat['age'] == 0 and etat['manque'] == 0 and etat['sequence'] == 1, statut
+        assert delta_trop == (1, ''), delta_trop
+        assert json.loads(lancer('statut')[1])['manque'] == 0
+        assert table_ttl == (0, point('A') + '\nENDSOURCETABLE\n'), table_ttl
+        # Une origine à l'heure : le delta suivant porte une date au moins égale et passe.
+        assert lancer('recevoir', evt(2, AVANCE_MAX_S, {'B': point('B')}, 'delta')) == (0, '')
+        # Bord ancien inchangé : âge égal à la durée admis, une seconde de plus refusé.
+        d2 = racine / f'age-{tentative}'
+        d2.mkdir(mode=0o700)
+        d = d2
+        date = int(time.time())
+        vieux = lancer('recevoir', evt(1, -61, {}), ttl=60)
+        limite = lancer('recevoir', evt(1, -60, {}), ttl=60)
+        if int(time.time()) != date:
+            continue
+        assert vieux == (1, '') and limite == (0, ''), (vieux, limite)
+        return
+    raise AssertionError('horloge instable, bords non vérifiés')
+
+
 with tempfile.TemporaryDirectory() as dossier:
     scenario(Path(dossier))
-print('mh-sites — trois sites, perte, reprise, retraits, rejoués, péremption et refus vérifiés')
+    avance(Path(dossier))
+print('mh-sites — trois sites, perte, reprise, retraits, rejoués, péremption, refus '
+      'et avance d\'horloge aux deux bords vérifiés')

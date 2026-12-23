@@ -14,7 +14,10 @@
 
 #include "mh_amonts_table.h"
 
-enum { MAX_JSON = 2 * FICHIER_MAX, MAX_TTL = 86400 };
+/* AVANCE_MAX_S : la date de collecte vient de l'horloge de l'origine, en secondes entières.
+ * Une avance d'au plus deux secondes sur l'horloge locale (une pour l'arrondi, une pour l'écart
+ * entre deux horloges réglées) est admise. Au-delà, l'événement est refusé. */
+enum { MAX_JSON = 2 * FICHIER_MAX, MAX_TTL = 86400, AVANCE_MAX_S = 2 };
 
 static bool identifiant(const char *s)
 {
@@ -155,7 +158,7 @@ static int appliquer(json_t *etat, json_t *evt, json_int_t maintenant, long ttl)
 	if (!evt || !egal(evt, "origine", json_string_value(json_object_get(etat, "origine"))) ||
 	    json_object_size(evt) != 5 || json_unpack(evt, "{s:s,s:I,s:I,s:o}", "type", &type, "sequence", &seq,
 						"collecte", &date, "points", &nouveau) ||
-	    seq <= 0 || date <= 0 || date > maintenant || maintenant - date > ttl)
+	    seq <= 0 || date <= 0 || date - maintenant > AVANCE_MAX_S || maintenant - date > ttl)
 		return 1;
 	bool photo = !strcmp(type, "photo");
 	if ((!photo && strcmp(type, "delta")) || !catalogue(nouveau, !photo))
@@ -207,7 +210,8 @@ static int commande(int dir, json_t *doc, const char *action, long ttl, json_t *
 			return 1;
 		bool ok = !json_object_del(etat, "points") && chiffre(etat, "effectif",
 				(json_int_t)json_object_size(json_object_get(doc, "points"))) &&
-			chiffre(etat, "age", date && maintenant >= date ? maintenant - date : -1) &&
+			chiffre(etat, "age", !date || date - maintenant > AVANCE_MAX_S ? -1 :
+						maintenant > date ? maintenant - date : 0) &&
 			!json_dumpf(etat, stdout, JSON_COMPACT) && putchar('\n') != EOF && !fflush(stdout);
 		json_decref(etat);
 		return ok ? 0 : 1;
@@ -216,7 +220,7 @@ static int commande(int dir, json_t *doc, const char *action, long ttl, json_t *
 		return 1;
 	if (json_is_true(json_object_get(doc, "retire")))
 		return 4;
-	if (!date || date > maintenant || maintenant - date > ttl ||
+	if (!date || date - maintenant > AVANCE_MAX_S || maintenant - date > ttl ||
 	    json_integer_value(json_object_get(doc, "manque")))
 		return 3;
 	const char *cle;
