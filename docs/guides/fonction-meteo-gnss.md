@@ -153,6 +153,12 @@ jamais rangée en base** : l'administration dit seulement « clé lisible » ou 
 - **Une pause finit toujours d'elle-même, en 24 heures au plus.** Si son échéance est fausse (heure
   de la machine en avance au moment du 429, état abîmé), le hub la ramène à 24 heures à partir de
   l'heure courante. L'attente après une panne est bornée de la même façon.
+- **État `illisible`.** Si l'état gardé d'un module ne se relit pas (abîmé, ou écrit par une autre
+  version du hub), le hub n'appelle plus : il n'a plus de compteur fiable. Éteindre puis rallumer
+  ne le répare pas. « Reprendre » (champ `resume_module` du réglage), ou un changement d'un
+  réglage du module, le remet en service : le compteur du jour et la pause sont gardés quand ils
+  sont encore lisibles, sinon le compteur repart de zéro. La page d'administration ne montre pas
+  encore « Reprendre » dans ce cas : passez par l'API.
 - **Aucune valeur inventée** : réponse absente, illisible ou hors bornes (pression de 300 à 1100
   hPa, température de −90 à 60 °C, humidité de 0 à 100 %) = rejetée en entier, et la page montre « — ».
   Une valeur plus vieille que l'**âge maximal** (3 h par défaut) n'est jamais montrée. Un saut de

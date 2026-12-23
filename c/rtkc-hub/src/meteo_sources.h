@@ -344,5 +344,10 @@ int64_t mh_meteo_remise_a_zero_s(int64_t now);
 /* Forme gardée en base (un réglage par module) et lecture stricte (faux : tout remis à zéro). */
 NODISCARD json_t *mh_meteo_etat_vers_json(const mh_meteo_etat *e);
 NODISCARD bool mh_meteo_etat_de_json(const json_t *j, mh_meteo_etat *e);
+/* État ILLISIBLE par la lecture stricte (abîmé, ou écrit par une autre version) : ce qui peut encore être
+ * sauvé avant une reprise. Rend le compteur du jour (jour, appels, refus) et la pause demandée par la source
+ * quand ces champs-là sont lisibles ; tout le reste à zéro. Faux (tout à zéro) si le compteur du jour lui-même
+ * est illisible. */
+NODISCARD bool mh_meteo_etat_sauver_compteurs(const json_t *j, mh_meteo_etat *e);
 
 #endif

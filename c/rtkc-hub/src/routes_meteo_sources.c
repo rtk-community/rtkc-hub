@@ -167,6 +167,29 @@ static int etat_lire(mh_db *db, const char *id, mh_meteo_etat *e)
 	return rc;
 }
 
+/* État d'un module au moment d'une reprise : comme etat_lire, mais d'un état illisible on sauve ce qui peut
+ * l'être (compteur du jour, pause demandée par la source) au lieu de tout remettre à zéro. */
+static int etat_lire_reprise(mh_db *db, const char *id, mh_meteo_etat *e)
+{
+	int rc = etat_lire(db, id, e);
+	if (rc != 1)
+		return rc;
+	char cle[80];
+	snprintf(cle, sizeof cle, CLE_ETAT "%s", id);
+	const char *v[1] = {cle};
+	PGresult *r = mh_q(db, "SELECT value::text FROM settings WHERE key = $1", 1, v, nullptr);
+	if (!mh_db_ok(r)) {
+		PQclear(r);
+		return -1;
+	}
+	json_t *j = PQntuples(r) == 1 && !PQgetisnull(r, 0, 0) ? json_loads(PQgetvalue(r, 0, 0), 0, nullptr) : nullptr;
+	PQclear(r);
+	if (!mh_meteo_etat_sauver_compteurs(j, e))
+		*e = (mh_meteo_etat){0};
+	json_decref(j);
+	return 1;
+}
+
 static bool etat_ecrire(mh_db *db, const char *id, const mh_meteo_etat *e)
 {
 	json_t *j = mh_meteo_etat_vers_json(e);
@@ -201,7 +224,8 @@ static mh_meteo_limites limites_de(const mh_meteo_reglage *g, int rang, char hot
  * compteur du jour, la pause demandée par sa source et sa suspension (jamais effacés : éteindre puis
  * rallumer ne doit pas faire oublier ce qui a déjà été envoyé aujourd'hui ni ce que la source a demandé).
  * Chaque état reste sous la clé de SON module (jamais un compteur d'une source rattaché à une autre). Un
- * état illisible reste tel quel : aucun appel sans compteur fiable, jusqu'à « Reprendre ». */
+ * état illisible reste tel quel : aucun appel sans compteur fiable, jusqu'à « Reprendre » (ou un changement
+ * d'un réglage du module), qui sauve le compteur du jour et la pause quand ils sont encore lisibles. */
 static bool etats_reduire(mh_db *db)
 {
 	const char *v[1] = {CLE_ETAT};
@@ -948,7 +972,7 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 		/* levée de l'arrêt : le compteur du jour et la pause demandée par la source sont gardés, seules
 		 * l'attente de panne et la suspension tombent */
 		mh_meteo_etat e;
-		if (etat_lire(db, g.module, &e) >= 0) {
+		if (etat_lire_reprise(db, g.module, &e) >= 0) {
 			mh_meteo_etat_reprendre(&e);
 			if (reglage_module_change) {
 				/* adresse, modèle ou lecture de l'exécution changés : l'exécution se relit au prochain appel */
@@ -967,7 +991,7 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 		ok = journaliser(db, u.id, "meteo_sources_reprise", "sources", det);
 		if (ok && rep != ra) {
 			mh_meteo_etat e;
-			if (etat_lire(db, mh_meteo_registre(&nn)[rep]->id, &e) >= 0) {
+			if (etat_lire_reprise(db, mh_meteo_registre(&nn)[rep]->id, &e) >= 0) {
 				mh_meteo_etat_reprendre(&e);
 				ok = etat_ecrire(db, mh_meteo_registre(&nn)[rep]->id, &e);
 			}

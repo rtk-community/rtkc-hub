@@ -736,6 +736,27 @@ static void pause_source(void)
 	      lu.limite_hote[0] == 0 && lu.attente_jusqu == 1797210000);
 	json_decref(js);
 
+	/* état illisible (abîmé, ou écrit par une autre version) : avant une reprise, on sauve le compteur du jour
+	 * et la pause quand ils sont lisibles ; le reste revient à zéro */
+	js = mh_meteo_etat_vers_json(&e);
+	CHECK(js && json_object_set_new(js, "champ_d_une_autre_version", json_true()) == 0 &&
+	      json_object_set_new(js, "echecs", json_string("abîmé")) == 0 && !mh_meteo_etat_de_json(js, &lu) &&
+	      lu.appels_jour == 0);
+	CHECK(js && mh_meteo_etat_sauver_compteurs(js, &lu) && lu.jour == e.jour && lu.appels_jour == 8 && lu.refus_jour == 1 &&
+	      lu.limite_jusqu == N + 25988 && !strcmp(lu.limite_hote, A) && lu.echecs == 0 && lu.attente_jusqu == 0 &&
+	      !lu.suspendue && lu.rl_restant == -1);
+	/* pause lisible mais hôte abîmé : gardée pour tout hôte ; refus illisibles : zéro */
+	CHECK(js && json_object_set_new(js, "limite_hote", json_integer(3)) == 0 &&
+	      json_object_set_new(js, "refus_jour", json_string("x")) == 0 && mh_meteo_etat_sauver_compteurs(js, &lu) &&
+	      lu.appels_jour == 8 && lu.refus_jour == 0 && lu.limite_jusqu == N + 25988 && lu.limite_hote[0] == 0);
+	/* compteur du jour lui-même illisible : rien à sauver, tout à zéro */
+	CHECK(js && json_object_set_new(js, "appels_jour", json_integer(-1)) == 0 && !mh_meteo_etat_sauver_compteurs(js, &lu) &&
+	      lu.jour == 0 && lu.appels_jour == 0 && lu.limite_jusqu == 0);
+	json_decref(js);
+	js = json_loads("[1, 2]", 0, nullptr);
+	CHECK(js && !mh_meteo_etat_sauver_compteurs(js, &lu) && !mh_meteo_etat_sauver_compteurs(nullptr, &lu));
+	json_decref(js);
+
 	/* hôte d'une adresse ou d'un gabarit : « hôte:port » sous une forme unique (minuscules, point final retiré,
 	 * port toujours écrit) : écrire autrement l'adresse du même serveur ne fait pas tomber la pause */
 	char hh[MH_METEO_HOTE_MAX + 1], h2[MH_METEO_HOTE_MAX + 1];

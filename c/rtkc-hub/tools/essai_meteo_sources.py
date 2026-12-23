@@ -1229,6 +1229,44 @@ def essais(args, st, racine):
                      and len(faux.requetes) == avant + 1 and 'limite_jusqu' not in e2
                      and e2.get('appels_jour') == e['appels_jour'] + 1, f'{message(v)} {message(e2)}')
 
+            # état ILLISIBLE (abîmé, ou écrit par une autre version) pendant une pause : il reste tel quel à
+            # l'extinction, aucun appel ; « Reprendre » sauve le compteur du jour et la pause encore lisibles
+            jour = int(time.time()) // 86400
+            fin_pause = int(time.time()) + 7200
+            abime = {'jour': jour, 'appels_jour': 6, 'refus_jour': 1, 'limite_jusqu': fin_pause,
+                     'limite_hote': f'127.0.0.1:{faux.port}', 'champ_d_une_autre_version': True}
+            brut = json.dumps(abime)
+            psql(pg, f"UPDATE settings SET value = '{brut}'::jsonb WHERE key = 'meteo:sources:etat:open-meteo'")
+            avant = len(faux.requetes)
+            regler({'enabled': False})
+            s, v = regler({'enabled': True})
+            o = etat_affiche()
+            s, v = essai()
+            verifier('état illisible, extinction, allumage : gardé tel quel, toujours « illisible », zéro appel',
+                     etat_om() == abime and o['state'] == 'illisible' and v['result'] == 'erreur'
+                     and 'illisible' in v['message'] and len(faux.requetes) == avant, f'{message(o)} {message(v)}')
+            reprendre()
+            s, v = essai()
+            o = etat_affiche()
+            verifier('reprise d\'un état illisible : compteur du jour sauvé (6 appels, 1 refus), pause sauvée, zéro appel',
+                     o['state'] == 'limite' and o['calls_today'] == 6 and o['refusals_today'] == 1
+                     and o.get('limit_until') == fin_pause and v['result'] == 'attente'
+                     and len(faux.requetes) == avant, f'{message(o)} {message(v)}')
+            del abime['limite_jusqu'], abime['limite_hote']
+            psql(pg, f"UPDATE settings SET value = '{json.dumps(abime)}'::jsonb WHERE key = 'meteo:sources:etat:open-meteo'")
+            reprendre()
+            s, v = essai()
+            o = etat_affiche()
+            verifier('reprise d\'un état illisible sans pause : appel permis, compteur continué (7)',
+                     v['result'] == 'ok' and len(faux.requetes) == avant + 1 and o['calls_today'] == 7
+                     and o['refusals_today'] == 1, f'{message(v)} {message(o)}')
+            psql(pg, "UPDATE settings SET value = '{\"jour\": \"x\"}'::jsonb WHERE key = 'meteo:sources:etat:open-meteo'")
+            reprendre()
+            s, v = essai()
+            o = etat_affiche()
+            verifier('reprise d\'un état dont le compteur lui-même est illisible : repart de zéro, appel permis (1)',
+                     v['result'] == 'ok' and len(faux.requetes) == avant + 2 and o['calls_today'] == 1, f'{message(v)} {message(o)}')
+
             # une suspension (401) et une pause : la reprise lève la suspension seule
             psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
             faux.reponse = (429, b'{"error":true}', {'Retry-After': '7200'}, 0)

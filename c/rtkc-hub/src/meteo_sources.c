@@ -1166,3 +1166,25 @@ bool mh_meteo_etat_de_json(const json_t *j, mh_meteo_etat *e)
 	}
 	return true;
 }
+
+bool mh_meteo_etat_sauver_compteurs(const json_t *j, mh_meteo_etat *e)
+{
+	*e = (mh_meteo_etat){.rl_restant = -1};
+	int64_t jour, appels, refus, lj;
+	if (!json_is_object(j) || !lire_i64(j, "jour", 0, INT32_MAX, &jour) ||
+	    !lire_i64(j, "appels_jour", 0, UINT32_MAX, &appels))
+		return false;
+	e->jour = jour;
+	e->appels_jour = (uint32_t)appels;
+	if (lire_i64(j, "refus_jour", 0, UINT32_MAX, &refus))
+		e->refus_jour = (uint32_t)refus;
+	const json_t *lh = json_object_get(j, "limite_hote");
+	if (lire_i64(j, "limite_jusqu", 1, INT64_MAX / 2, &lj)) {
+		/* hôte illisible : la pause vaut pour tout hôte (trop prudent plutôt que pas assez) */
+		bool hok = json_is_string(lh) && json_string_length(lh) <= MH_METEO_HOTE_MAX &&
+			   strlen(json_string_value(lh)) == json_string_length(lh);
+		e->limite_jusqu = lj;
+		snprintf(e->limite_hote, sizeof e->limite_hote, "%s", hok ? json_string_value(lh) : "");
+	}
+	return true;
+}
