@@ -20,7 +20,9 @@ Règle contrôlée : le serveur local ne télécharge et ne propose aucun modèl
      l'affirment pas suffisante) ;
   7. la page d'exploitation dit qu'une adresse restée sur l'ancien modèle n'est pas signalée
      d'origine par le hub ;
-  8. les deux guides ne portent pas de note interne (« décision du propriétaire »).
+  8. les deux guides ne portent pas de note interne (« décision du propriétaire ») ;
+  9. la page d'exploitation nomme la page de Vigie où Open-Meteo se règle (« Réseau › Météo et
+     ionosphère ») et ne dit plus que Vigie n'a pas de carte pour ce réglage.
 
 `--auto-essai` : le contrôle se vérifie lui-même sur des copies fautives (il doit les refuser).
 """
@@ -45,6 +47,8 @@ MAILLE = ("Ce que cette maille change pour la pression, la température et l'hum
 MAILLE_AFFIRMEE = re.compile(r"\b(?:elle|cela) suffit\b", re.I)
 SANS_SIGNAL = "Le hub ne signale pas d'origine une adresse restée sur l'ancien modèle."
 NOTE_INTERNE = re.compile(r'd[ée]cision du propri[ée]taire|par le propri[ée]taire avant', re.I)
+PAGE_VIGIE = 'Réseau › Météo et ionosphère'
+SANS_CARTE = re.compile(r"n'a pas encore de carte pour ce réglage", re.I)
 # Une adresse d'exemple du serveur local : hôte du réseau Docker, ou la machine elle-même.
 ADRESSE_LOCALE = re.compile(r'http://(?:open-meteo|127\.0\.0\.1):8080/v1/forecast\?[^\s"\'`|)]*')
 
@@ -90,6 +94,10 @@ def controler(racine):
             defauts.append(f'{nom} : affirme que la maille suffit, sans mesure')
         if nom == GUIDES[1] and SANS_SIGNAL not in plat:
             defauts.append(f'{nom} : phrase absente « {SANS_SIGNAL} »')
+        if nom == GUIDES[1] and PAGE_VIGIE not in plat:
+            defauts.append(f'{nom} : ne nomme pas la page de Vigie « {PAGE_VIGIE} »')
+        if nom == GUIDES[1] and SANS_CARTE.search(plat):
+            defauts.append(f'{nom} : dit que Vigie n\'a pas de carte pour ce réglage (la page « {PAGE_VIGIE} » existe)')
         if NOTE_INTERNE.search(plat):
             defauts.append(f'{nom} : note interne (décision ou action du propriétaire du projet)')
         adresses += [(nom, a) for a in ADRESSE_LOCALE.findall(texte)]
@@ -137,6 +145,9 @@ def auto_essai(racine):
          "Le hub signale"),
         ('note interne revenue dans la page d\'exploitation', GUIDES[1], 'Le hub s\'installe toujours',
          'Décision du propriétaire du 18/12/2026 : le hub s\'installe toujours'),
+        ('page de Vigie non nommée dans la page d\'exploitation', GUIDES[1], PAGE_VIGIE, 'Système › Données'),
+        ('page d\'exploitation qui dit de nouveau que Vigie n\'a pas de carte', GUIDES[1],
+         'Vigie a une page pour Open-Meteo', "L'écran Vigie n'a pas encore de carte pour ce réglage"),
     ]
     manques = 0
     for quoi, nom, avant, apres in fautes:
