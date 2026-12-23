@@ -49,8 +49,9 @@ valgrind-profil-agricole: $(B)/test-profil-agricole-vg
 GNSS_SIM_NET_CAS ?= 400
 .PHONY: check-gnss-sim-net valgrind-gnss-sim-net compare-gnss-sim-net fuzz-gnss-sim-net
 check: check-gnss-sim-net
-check-gnss-sim-net: $(B)/test-gnss-sim-net-san
+check-gnss-sim-net: $(B)/test-gnss-sim-net-san $(B)/mh-gnss-sim-san $(B)/horloge_pas.so
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-gnss-sim-net-san
+	$(PYTHON) -I tools/essai_retard_gnss.py $(B)/mh-gnss-sim-san $(B)/horloge_pas.so
 valgrind: valgrind-gnss-sim-net
 # Sortie du Rust (étape 7) : côté Rust figé (tools/rust_fige.py ; préfixes de longueur fixe, voir
 # compare_gnss_sim_net.py), deux gels : valgrind-gnss-sim-net et valgrind-caster-factice.
