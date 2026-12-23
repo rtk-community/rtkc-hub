@@ -33,6 +33,8 @@ import banc  # noqa: E402
 import donnees_hub  # noqa: E402
 
 MIO = 1024 * 1024
+# Taille de la page historique avant la redirection vers Vigie. Environ 54 Mio pour 300 clients.
+TAILLE_HISTORIQUE = 756_996
 echecs = []
 passes = 0
 
@@ -54,7 +56,7 @@ def rss_mio(pid):
 
 
 def requete(port, methode, chemin, tls=False):
-    """Réponse entière (tête, corps) à `methode /`, connexion fermée ensuite. En TLS, le
+    """Réponse entière (tête, corps) à `methode chemin`, connexion fermée ensuite. En TLS, le
     certificat (AC du hub, créée au démarrage) n'est pas vérifié : seule la page compte ici."""
     s = socket.create_connection(('127.0.0.1', port), timeout=10)
     if tls:
@@ -131,10 +133,9 @@ def essai(nom, binaire, n, juger_memoire):
         delta = apres - avant
         # Une copie par connexion ferait au moins n × taille ; on exige moins du quart.
         # Garder le plafond de la page historique même si la ressource est plus volumineuse.
-        historique = (donnees_hub.statique() / 'index.html').stat().st_size
-        seuil = n * min(taille, historique) / MIO / 4
+        seuil = n * min(taille, TAILLE_HISTORIQUE) / MIO / 4
         if juger_memoire:
-            verifier(f'{nom} : mémoire avec {n} connexions qui ne lisent pas', delta < seuil,
+            verifier(f'{nom} : hausse mémoire pour {n} lecteurs bloqués sur {chemin} sous {seuil:.2f} Mio', delta < seuil,
                      f'{delta:+.1f} Mio (seuil {seuil:.0f} Mio ; une copie par connexion : '
                      f'{n * taille / MIO:.0f} Mio), mémoire totale {apres:.0f} Mio')
         else:
