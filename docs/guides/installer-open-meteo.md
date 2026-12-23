@@ -48,8 +48,8 @@ Il y a **deux formes** :
   (`customer-api.open-meteo.com`).
 - **Logiciel** du serveur local : Open-Meteo, <https://github.com/open-meteo/open-meteo>,
   licence **AGPL-3.0**. Le hub emploie son image publiée, sans la modifier.
-- Les conditions propres aux services météo d'origine (Météo-France, ECMWF…) n'ont pas été
-  relues : à vérifier avant de publier des valeurs.
+- Les conditions propres au service météo d'origine (le centre européen ECMWF pour le modèle du
+  serveur local) n'ont pas été relues : à vérifier avant de publier des valeurs.
 
 ## Ce qu'il faut avant de commencer
 
@@ -222,13 +222,24 @@ Les commandes se lancent dans le dossier du dépôt (celui qui contient `docker-
 
    | Variable | Défaut | Ce que c'est |
    | --- | --- | --- |
-   | `OPEN_METEO_MODELS` | `meteofrance_arome_france0025,ecmwf_ifs025` | modèles téléchargés |
+   | `OPEN_METEO_MODELS` | `ecmwf_ifs025` | modèle téléchargé |
    | `OPEN_METEO_BBOX` | `41,-6,52,10` | zone « lat1,lon1,lat2,lon2 » (monde entier : `-90,-180,90,180`) |
    | `OPEN_METEO_PAST_DAYS` | `3` | jours passés gardés à jour |
    | `OPEN_METEO_SYNC_MINUTES` | `5` | minutes entre deux vérifications |
    | `OPEN_METEO_KEEP_DAYS` | `7` | jours gardés sur le disque (plus que `OPEN_METEO_PAST_DAYS` + 2) |
    | `OPEN_METEO_MEMORY` | `1g` | mémoire maximale du serveur |
    | `OPEN_METEO_CPUS` | `1` | processeurs du serveur |
+
+   Le modèle d'origine, `ecmwf_ifs025`, est le modèle mondial du centre européen ECMWF. Sa
+   maille est d'environ 25 km et il donne une valeur toutes les 3 heures : c'est plus grossier
+   qu'un modèle régional. Pour la pression, la température et l'humidité d'une case, cela
+   suffit ; ce n'est pas une mesure faite à la base.
+
+   **N'ajoutez pas un modèle de Météo-France.** Ce hub n'en propose aucun, ni en ligne ni sur
+   le serveur local. Si votre serveur local était déjà installé avec un tel modèle, retirez-le
+   de `OPEN_METEO_MODELS` et mettez `models=ecmwf_ifs025` dans l'adresse réglée dans le hub
+   (étape 6) : le détail est dans
+   [`docs/exploitation/meteo-serveur-local.md`](../exploitation/meteo-serveur-local.md), § 3.
 
 3. **Démarrez** :
 
@@ -239,8 +250,9 @@ Les commandes se lancent dans le dossier du dépôt (celui qui contient `docker-
    Trois services apparaissent : `open-meteo` (le serveur), `open-meteo-sync` (la mise à jour
    des données) et `open-meteo-nettoyage` (l'effacement des vieux fichiers).
 
-4. **Attendez la fin de la première synchronisation.** Sur la zone par défaut, elle a pris
-   26 secondes lors d'un essai hors Docker. Pour savoir si elle est finie, faites les étapes 5
+4. **Attendez la fin de la première synchronisation.** Sa durée avec le seul modèle d'origine
+   n'a pas été mesurée ; lors d'un essai hors Docker fait avec deux modèles, elle avait pris
+   26 secondes sur la zone par défaut. Pour savoir si elle est finie, faites les étapes 5
    et 6, puis lancez l'appel d'essai (« Vérifier que ça marche », étape 1) : tant qu'elle n'est
    pas finie, il ne rend pas `"result":"ok"` (en général `"result":"rejet_source"`).
 
@@ -254,12 +266,13 @@ Les commandes se lancent dans le dossier du dépôt (celui qui contient `docker-
    ```sh
    curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
      -H "Authorization: Bearer $JETON" -H 'Content-Type: application/json' \
-     -d '{"enabled":true,"active_modules":["open-meteo"],"modules":{"open-meteo":{"url":"http://open-meteo:8080/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m&past_hours=3&forecast_hours=1&models=meteofrance_arome_france0025","key_mode":"none","rate_per_min":60,"daily_quota":2000}}}'
+     -d '{"enabled":true,"active_modules":["open-meteo"],"modules":{"open-meteo":{"url":"http://open-meteo:8080/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m&past_hours=3&forecast_hours=1&models=ecmwf_ifs025","key_mode":"none","rate_per_min":60,"daily_quota":2000}}}'
    ```
 
    - **Gardez toujours `models=`, avec un seul modèle.** Sans lui, toutes les valeurs reviennent
      vides.
-   - Hors de France métropolitaine, écrivez `models=ecmwf_ifs025`.
+   - Le modèle de l'adresse doit être un modèle téléchargé (`OPEN_METEO_MODELS`) : d'origine,
+     `models=ecmwf_ifs025`. N'ajoutez pas un modèle de Météo-France.
    - L'adresse demande `surface_pressure` alors que la synchronisation télécharge
      `pressure_msl` : c'est normal, le serveur calcule l'une à partir de l'autre.
    - Le débit et le quota peuvent monter (ici 60 par minute et 2 000 par jour) : ils ne
@@ -437,7 +450,10 @@ curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
 - **Le serveur local dans Docker** : les trois services n'ont pas été lancés pour de vrai. Les
   essais ont été faits avec le même logiciel hors Docker. Ne sont pas essayés non plus : le
   nettoyage, la reprise après une coupure, l'arrivée d'une nouvelle exécution de modèle, les
-  machines ARM64, les modèles autres qu'AROME et ECMWF.
+  machines ARM64, les modèles autres qu'`ecmwf_ifs025`.
+- **Le serveur local avec le seul modèle d'origine** : la durée de la première synchronisation
+  et la place prise sur le disque n'ont pas été mesurées avec `ecmwf_ifs025` seul. Les essais
+  hors Docker ont lu ce modèle à côté d'un second, qui n'est plus proposé.
 - **Aucun écran** : ni réglage, ni accord du propriétaire, ni affichage des valeurs dans Vigie.
 - **L'arrêt du serveur local** (« Éteindre », étapes 3 et 4) n'est pas essayé.
 - **Le journal de la synchronisation** : rien ne prouve que la ligne « Repeat in 5 minutes »,
