@@ -11,7 +11,8 @@
 //                                          hub C, migration 0164) ;
 //   PUT /api/v1/moderation/base-rules/{code}  couper ou rallumer une règle (opérateur et plus) ;
 //   POST /api/v1/bases/{mp}/state, DELETE /api/v1/bases/{mp}  rétablir, changer l'état, archiver ;
-//   PATCH /api/v1/watch, POST /api/v1/network/adopt  réglages de la surveillance, références.
+//   PATCH /api/v1/watch, POST /api/v1/network/adopt  réglages de la surveillance, références ;
+//   GET, PUT /api/v1/watch/uncertainty  réglage « ne peut pas juger » (éteint par défaut ; PUT : administrateur).
 // Fonctions ajoutées (#/bases/moderation), après
 // <!-- vigie:ajouts --> : choix de la zone et changement d'état au clavier (actives, dégrader,
 // quarantaine), règle à couper ou rallumer au clavier, détail des bases à traiter (score santé,
@@ -85,7 +86,14 @@
         auto_correct: "Corriger la position automatiquement", correct_after_h: "… après (h de stabilité)" },
       enregistrer: "Enregistrer", survOk: "Surveillance automatique enregistrée.", seuilsKo: "Seuils : le seuil de quarantaine doit dépasser le seuil d’avertissement.",
       oui: "oui", non: "non", indisponible: "non disponible",
-      verdicts: { ok: "conforme", moved: "antenne déplacée", network: "accès internet", equipment: "équipement", silent: "hors ligne", unknown: "inconnu" },
+      verdicts: { ok: "conforme", moved: "antenne déplacée", network: "accès internet", equipment: "équipement", silent: "hors ligne", unknown: "inconnu", uncertain: "ne peut pas juger" },
+      incertT: "Dire « ne peut pas juger » au lieu de « conforme » quand les positions ne suffisent pas",
+      incertX: function (n, p) { return "Aucune position assez précise, moins de " + n + " solutions, ou solutions partagées autour du seuil (" + p + " % pour conclure). Aucune action automatique sur ces bases."; },
+      incertConfT: function (on) { return on ? "Couper « ne peut pas juger » ?" : "Activer « ne peut pas juger » ?"; },
+      incertConfX: function (on) { return on ? "Ces bases seront de nouveau dites « conformes ». Le diagnostic suit au prochain passage de la surveillance. C’est inscrit au journal." : "Une base sans assez de positions ne sera plus dite « conforme ». Le diagnostic suit au prochain passage de la surveillance. C’est inscrit au journal."; },
+      incertOk: function (on) { return on ? "« Ne peut pas juger » activé." : "« Ne peut pas juger » coupé."; },
+      incertActiver: "Activer",
+      incertaines: "Bases que le hub ne peut pas juger", incertainesT: ["Base", "Raison", "Depuis", "Propriétaire"],
       anomalies: "Anomalies détectées", anomaliesT: ["Base", "Diagnostic", "Cause probable", "Depuis", "Action automatique", "Propriétaire"],
       confiance: function (p) { return "confiance " + p + " %"; }, aucunProprio: "aucun", sansAnomalie: function (n) { return "Aucune anomalie détectée" + (n ? " sur " + n + (n > 1 ? " bases surveillées" : " base surveillée") : "") + "."; },
       actions: { degraded: "rétrogradée", quarantine: "mise en quarantaine", restored: "rétablie", corrected: "position corrigée" },
@@ -162,7 +170,14 @@
         auto_correct: "Correct the position automatically", correct_after_h: "… after (h of stability)" },
       enregistrer: "Save", survOk: "Automatic monitoring saved.", seuilsKo: "Thresholds: the quarantine threshold must exceed the warning threshold.",
       oui: "yes", non: "no", indisponible: "not available",
-      verdicts: { ok: "compliant", moved: "antenna moved", network: "internet access", equipment: "equipment", silent: "offline", unknown: "unknown" },
+      verdicts: { ok: "compliant", moved: "antenna moved", network: "internet access", equipment: "equipment", silent: "offline", unknown: "unknown", uncertain: "cannot judge" },
+      incertT: "Say “cannot judge” instead of “compliant” when positions are not enough",
+      incertX: function (n, p) { return "No position accurate enough, fewer than " + n + " solutions, or solutions split around the threshold (" + p + " % needed to conclude). No automatic action on these bases."; },
+      incertConfT: function (on) { return on ? "Turn off “cannot judge”?" : "Turn on “cannot judge”?"; },
+      incertConfX: function (on) { return on ? "These bases will be reported “compliant” again. The diagnosis follows at the next monitoring pass. This is written to the log." : "A base without enough positions will no longer be reported “compliant”. The diagnosis follows at the next monitoring pass. This is written to the log."; },
+      incertOk: function (on) { return on ? "“Cannot judge” turned on." : "“Cannot judge” turned off."; },
+      incertActiver: "Turn on",
+      incertaines: "Bases the hub cannot judge", incertainesT: ["Base", "Reason", "Since", "Owner"],
       anomalies: "Detected anomalies", anomaliesT: ["Base", "Diagnosis", "Probable cause", "Since", "Automatic action", "Owner"],
       confiance: function (p) { return "confidence " + p + " %"; }, aucunProprio: "none", sansAnomalie: function (n) { return "No anomaly detected" + (n ? " on " + n + (n === 1 ? " monitored base" : " monitored bases") : "") + "."; },
       actions: { degraded: "degraded", quarantine: "quarantined", restored: "restored", corrected: "position corrected" },
@@ -212,7 +227,7 @@
   function chargerTout(api, me) {
     return Promise.all([Promise.resolve(me), api("/api/v1/bases?limit=2000"), lire(api, "/api/v1/bases-extras"),
       lire(api, "/api/v1/alerts?open=true&limit=2000"), lire(api, "/api/v1/watch"), lire(api, "/api/v1/watch/bases"),
-      lire(api, "/api/v1/network"), lire(api, "/api/v1/moderation/base-rules")]).then(function (r) {
+      lire(api, "/api/v1/network"), lire(api, "/api/v1/moderation/base-rules"), lire(api, "/api/v1/watch/uncertainty")]).then(function (r) {
       var extras = {};
       ((r[2] && r[2].items) || []).forEach(function (e) { extras[e.mountpoint] = e; });
       var watchB = {};
@@ -220,7 +235,7 @@
       return { me: r[0] && !r[0].erreur ? r[0] : null, bases: (r[1] && r[1].items) || [], extrasDoc: r[2] && !r[2].erreur ? r[2] : null, extras: extras,
         alertes: Array.isArray(r[3]) ? r[3] : [], alertesErr: r[3] && r[3].erreur, watch: r[4] && !r[4].erreur ? r[4] : null, watchErr: r[4] && r[4].erreur,
         watchListe: Array.isArray(r[5]) ? r[5] : [], watchB: watchB, reseau: r[6] && !r[6].erreur ? r[6] : null, reseauErr: r[6] && r[6].erreur,
-        regles: r[7] && !r[7].erreur ? r[7] : null, reglesErr: r[7] && r[7].erreur };
+        regles: r[7] && !r[7].erreur ? r[7] : null, reglesErr: r[7] && r[7].erreur, incert: r[8] && !r[8].erreur ? r[8] : null };
     });
   }
 
@@ -469,6 +484,12 @@
           CHAMPS_NUM.map(function (k) { return VB.kv(t.champs[k], num(c[k]) === null ? "—" : VB.nb(num(c[k]), k === "sustain_min" ? 0 : 3, l)); }).join("");
       }
     }
+    // « Ne peut pas juger » (propre au hub C, éteint par défaut) : interrupteur pour l'administrateur.
+    var inc = d.incert || {}, incOn = typeof inc.enabled === "boolean" ? inc.enabled : undefined;
+    var admin = !!d.me && d.me.role === "admin";
+    x += '<div style="display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 0;margin-top:12px;border-top:1px solid var(--line)"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + t.incertT +
+      '</span><span style="font-size:12.5px;color:var(--mut)">' + t.incertX(num(inc.min_solutions) === null ? 3 : num(inc.min_solutions), VB.nb((num(inc.min_share) === null ? 0.8 : num(inc.min_share)) * 100, 0, l)) + "</span></span>" +
+      interrupteur(incOn, t.incertT, t, admin && incOn !== undefined ? ' id="bw-incertain"' : "") + "</div>";
     var cnt = (d.watch && d.watch.counts) || {};
     var droite = Object.keys(t.verdicts).filter(function (k) { return num(cnt[k]) > 0; }).map(function (k) { return t.verdicts[k] + " " + VB.nb(num(cnt[k]), 0, l); }).join(" · ");
     return '<section class="p c12">' + VB.tete("eye", t.surv, droite) + x + "</section>";
@@ -486,13 +507,22 @@
     return r.length ? '<span style="display:block;font-size:12.5px;color:var(--mut)">' + t.indices + " : " + esc(r.join(" · ")) + "</span>" : "";
   }
   function anomalies(t, d, l) {
-    var a = d.watchListe.filter(function (w) { return w.verdict !== "ok"; });
+    var a = d.watchListe.filter(function (w) { return w.verdict !== "ok" && w.verdict !== "uncertain"; });
     var corps = a.length ? VB.tableau(t.anomaliesT, a.map(function (w) {
       var act = w.last_action ? (t.actions[w.last_action] || esc(w.last_action)) + ", " + VB.quand(w.action_at, l) : "—";
       return '<tr><td class="m">' + esc(w.mountpoint) + "<br>" + (t.etatsMin[w.state] || esc(w.state)) + "</td><td>" + (t.verdicts[w.verdict] || esc(w.verdict)) + "<br>" + t.confiance(Math.round((num(w.confidence) || 0) * 100)) +
         '</td><td style="white-space:normal">' + esc(w.summary || "") + indices(w.evidence, t, l) + "</td><td>" + VB.quand(w.since, l, true) + "</td><td>" + act + "</td><td>" + (w.owner ? esc(w.owner) : t.aucunProprio) + "</td></tr>";
     }), 960) : '<p style="margin:0;font-size:13.5px;color:var(--mut)">' + t.sansAnomalie(d.watchListe.length) + "</p>";
     return '<section class="p c12">' + VB.tete("warn", t.anomalies, VB.nb(a.length, 0, l)) + corps + "</section>";
+  }
+  // Bases « ne peut pas juger » : ni conformes ni en anomalie ; bloc absent s'il n'y en a aucune.
+  function incertaines(t, d, l) {
+    var a = d.watchListe.filter(function (w) { return w.verdict === "uncertain"; });
+    if (!a.length) { return ""; }
+    return '<section class="p c12">' + VB.tete("eye", t.incertaines, VB.nb(a.length, 0, l)) + VB.tableau(t.incertainesT, a.map(function (w) {
+      return '<tr><td class="m">' + esc(w.mountpoint) + "<br>" + (t.etatsMin[w.state] || esc(w.state)) + '</td><td style="white-space:normal">' + esc(w.summary || "") + indices(w.evidence, t, l) + "</td><td>" + VB.quand(w.since, l, true) +
+        "</td><td>" + (w.owner ? esc(w.owner) : t.aucunProprio) + "</td></tr>";
+    }), 720) + "</section>";
   }
   function decal(v, l) { return num(v) === null ? "—" : VB.nb(num(v) * 100, 1, l) + " cm"; }
   function lignesBase(t, d, l, op) {
@@ -533,7 +563,7 @@
     }
     var todo = aTraiter(d, t, l);
     return VB.ph(t.titre, t.phrase, "") + '<div class="g">' + cycle(t, d, l) + filtrer(t, d, todo) + liste(t, d, l, todo, op) + regles(t, d, l, op) + historique(t, d, l) + "</div>" +
-      "<!-- vigie:ajouts -->" + '<div class="g">' + choix(t, d, op) + reglesClavier(t, d, l, op) + detail(t, d, l, todo) + surveillance(t, d, l, op) + anomalies(t, d, l) +
+      "<!-- vigie:ajouts -->" + '<div class="g">' + choix(t, d, op) + reglesClavier(t, d, l, op) + detail(t, d, l, todo) + surveillance(t, d, l, op) + anomalies(t, d, l) + incertaines(t, d, l) +
       lignesBase(t, d, l, op) + tousChangements(t, d, l) + "</div>";
   }
 
@@ -619,6 +649,15 @@
     }
     var rb = main.querySelector("#bm-regle-btn");
     if (rb) { rb.addEventListener("click", function () { basculerRegle(main.querySelector("#bm-regle").value); }); }
+    var bi = main.querySelector("#bw-incertain");
+    if (bi) {
+      bi.addEventListener("click", function () {
+        var t = T[lg()], on = !!(d.incert && d.incert.enabled);
+        confirmer(t.incertConfT(on), t.incertConfX(on), on ? t.couper : t.incertActiver, function () {
+          return outils.api("/api/v1/watch/uncertainty", { methode: "PUT", corps: { enabled: !on } }).then(function (r) { return T[lg()].incertOk(!!(r && r.enabled)); });
+        });
+      });
+    }
     var bw = main.querySelector("#bw-enregistrer");
     if (bw) {
       bw.addEventListener("click", function () {

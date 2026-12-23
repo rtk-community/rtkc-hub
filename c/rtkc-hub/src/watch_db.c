@@ -549,6 +549,17 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 		c.auto_quarantine = false;
 	}
 	PQclear(rr);
+	/* « Ne peut pas juger » (watch.h, propre au hub C ; réglage de `settings`, ÉTEINT par défaut).
+	 * Réglage absent, illisible ou lecture en échec : éteint, diagnostic du hub Rust. */
+	bool incertain = false;
+	{
+		const char *vi[1] = {MH_WATCH_INCERTAIN_CLE};
+		PGresult *ri = mh_q(db, "SELECT value::text FROM settings WHERE key = $1", 1, vi, nullptr);
+		if (mh_db_ok(ri) && PQntuples(ri) > 0 && !PQgetisnull(ri, 0, 0) &&
+		    !mh_watch_incertain_lire(PQgetvalue(ri, 0, 0), (size_t)PQgetlength(ri, 0, 0), &incertain))
+			incertain = false;
+		PQclear(ri);
+	}
 	char sm[32], mw[40];
 	snprintf(sm, sizeof sm, "%" PRId32, c.sustain_min);
 	f64s(c.move_warn_m, mw);
@@ -624,7 +635,7 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 		double conf = 0;
 		mh_buf sum;
 		mh_buf_init(&sum, 0);
-		mh_verdict d = mh_diagnose(&e, &c, silent_after_s, &conf, &sum);
+		mh_verdict d = mh_diagnose_c(&e, &c, silent_after_s, incertain, &conf, &sum);
 		mh_buf_putc(&sum, 0);
 		if (mh_buf_failed(&sum)) {
 			mh_buf_free(&sum);

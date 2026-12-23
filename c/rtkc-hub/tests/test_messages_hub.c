@@ -276,6 +276,16 @@ int main(void)
 	      "[[{\"msg_code\":\"surv.reconnexions\",\"params\":[\"7\"]},{\"msg_code\":\"surv.latence\",\"params\":[\"840\",\"120\"]}]]");
 	essai(cat, "stable : écart RTK 0.004 m (horizontal) / 0.009 m (vertical)", "surv.stable",
 	      "[{\"msg_code\":\"surv.court_rtk\",\"params\":[]},\"0.004\",\"0.009\"]");
+	/* « Ne peut pas juger » (watch.h, réglage éteint par défaut) : les quatre raisons. */
+	essai(cat, "ne peut pas juger : flux régulier, mais aucune position assez précise n'a été calculée (PPP, RTK ou réseau)",
+	      "surv.incertain_sans_position", "[]");
+	essai(cat, "ne peut pas juger : 2 solution(s) PPP seulement, il en faut 3 au moins (écart 5.000 m (horizontal) / -1.250 m (vertical))",
+	      "surv.incertain_peu", "[\"2\",{\"msg_code\":\"surv.source_ppp\",\"params\":[]},\"3\",\"5.000\",\"-1.250\"]");
+	essai(cat, "ne peut pas juger : écart réseau 0.080 m (horizontal) / +0.010 m (vertical) au-delà du seuil, mais pour 60 % des solutions seulement (il en faut 80 %)",
+	      "surv.incertain_partage",
+	      "[{\"msg_code\":\"surv.court_reseau\",\"params\":[]},\"0.080\",\"+0.010\",\"60\",\"80\"]");
+	essai(cat, "ne peut pas juger : écart RTK 0.030 m (horizontal) / +0.020 m (vertical) sous le seuil, mais 90 % des solutions au-delà",
+	      "surv.incertain_disperse", "[{\"msg_code\":\"surv.court_rtk\",\"params\":[]},\"0.030\",\"+0.020\",\"90\"]");
 	essai(cat, "base passée automatiquement en « quarantaine » : antenne déplacée : déplacement de 1.2 m (horizontal) / 0.3 m (vertical) par PPP",
 	      "surv.action",
 	      "[{\"msg_code\":\"surv.quarantaine\",\"params\":[]},{\"msg_code\":\"surv.deplacee\",\"params\":[{\"msg_code\":\"surv.deplacement\",\"params\":[]},\"1.2\",\"0.3\",{\"msg_code\":\"surv.source_ppp\",\"params\":[]}]}]");

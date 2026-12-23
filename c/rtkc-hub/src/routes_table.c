@@ -64,6 +64,8 @@ void mh_h_c_seul_ppp_adoption_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_watch_incertain_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_watch_incertain_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -923,6 +925,10 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/ssr/ages", mh_h_c_seul_ssr_ages, 0, "c_seul::ssr_ages"},
 	{"GET", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_lire, 0, "c_seul::ssr_ages_reglage_lire"},
 	{"PUT", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_regler, 0, "c_seul::ssr_ages_reglage_regler"},
+	/* Surveillance des bases : réglage « ne peut pas juger », éteint par défaut
+	 * (src/routes_watch_incertain.c, watch.h, docs/hub-c/surveillance-incertaine.md). */
+	{"GET", "/api/v1/watch/uncertainty", mh_h_c_seul_watch_incertain_lire, 0, "c_seul::watch_incertain_lire"},
+	{"PUT", "/api/v1/watch/uncertainty", mh_h_c_seul_watch_incertain_regler, 0, "c_seul::watch_incertain_regler"},
 	/* Ginan demandé et observé (lecture de son flux sur le caster du hub, éteinte par défaut ;
 	 * routes_ssr_obs.c, ginan_observe.h). */
 	{"GET", "/api/v1/ssr/ginan/observation", mh_h_c_seul_ginan_observation, 0, "c_seul::ginan_observation"},
