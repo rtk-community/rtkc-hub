@@ -1213,6 +1213,11 @@ oracle-gnss:
 
 compare-gnss: $(B)/mh-gnss
 	$(PYTHON) -I tools/compare_gnss.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss
+.PHONY: essai-qualite-gnss
+check: essai-qualite-gnss
+essai-qualite-gnss:
+	cd tools/qualite_gnss && $(PYTHON) -B test_analyse_gnss.py
+
 # Oracle GNSS figé pour compare-gnss (même mécanisme que compare-transform-fige) : RINEX, gzip,
 # Hatanaka, GGA, PPK, moteur, fichiers produits ; ce que l'oracle écrit dans le dossier de sortie est
 # enregistré avec sa réponse et réécrit au rejeu, puis comparé au C par compare_gnss.py.
