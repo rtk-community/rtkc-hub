@@ -3,11 +3,15 @@
 // Fiche d'une base (base.html) : l'en-tête et les onglets paraissent dès que le compte et la base sont
 // lus ; chaque bloc se remplit à l'arrivée de sa lecture ; un bloc en attente dit « Chargement… » sans
 // faux zéro ni fausse alerte ; une lecture en échec n'empêche pas le reste ; un onglet ne lit que ce
-// qu'il montre. Données fabriquées, délais simulés par lecture (aucun hub, aucune donnée réelle).
-// MESURE=1 : seulement les temps (sert à mesurer une ancienne version de base.js, sans les contrôles).
+// qu'il montre. Données fabriquées (aucun hub, aucune donnée réelle). Les lectures sont retenues puis
+// rendues sur commande (vigie-lectures-retenues.cjs) : l'essai juge l'ordre des lectures et le nombre
+// de vagues, jamais une durée ; il ne dépend pas de la vitesse de la machine.
+// MESURE=1 : seulement des temps, avec un délai simulé par lecture, sans aucun contrôle (sert à mesurer
+// une ancienne version de base.js).
 'use strict';
 const assert = require('node:assert/strict');
 const essai = require('./vigie-ergonomie.cjs');
+const retenues = require('./vigie-lectures-retenues.cjs');
 const { setTimeout: attendre } = require('node:timers/promises');
 const MESURE = process.env.MESURE === '1';
 const mediane = liste => Math.round(liste.slice().sort((a, b) => a - b)[Math.floor(liste.length / 2)]);
@@ -42,9 +46,9 @@ const donnees = {
 
 essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await page.routeWebSocket('**/*', () => {});
-  // Délai par lecture : « tous » pour toutes, ou un délai propre à un chemin ; « six » : six lectures
-  // à la fois au plus, comme un navigateur en HTTP/1.1.
-  const reglage = { tous: 0, par: {}, six: false, panne: {} };
+  // Réponses du faux hub : une lecture peut être mise en panne. Sous MESURE=1 seulement, un délai par
+  // lecture (« six » : six lectures à la fois au plus, comme un navigateur en HTTP/1.1).
+  const reglage = { tous: 0, six: false, panne: {} };
   let enCours = 0;
   const file = [];
   const prendre = () => new Promise(fin => { if (!reglage.six || enCours < 6) { enCours++; fin(); } else { file.push(fin); } });
@@ -52,8 +56,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   const servir = (chemin, json) => async route => {
     await prendre();
     try {
-      const d = reglage.par[chemin] !== undefined ? reglage.par[chemin] : reglage.tous;
-      if (d) await attendre(d);
+      if (reglage.tous) await attendre(reglage.tous);
       if (reglage.panne[chemin]) return await route.fulfill(reglage.panne[chemin]);
       return await route.fulfill({ json });
     } catch { /* page quittée pendant l'attente */ } finally { rendre(); }
@@ -61,8 +64,8 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   for (const k of Object.keys(api)) api[k] = servir(k, api[k]);
   for (const k of Object.keys(donnees)) api[k] = servir(k, donnees[k]);
 
-  // Temps du premier affichage utile (titre et onglets de la fiche) et de la page complète (plus aucun
-  // bloc en attente, courbes du signal et récepteurs dessinés), une trame de rendu passée.
+  // Premier affichage utile (titre et onglets de la fiche) et page complète (plus aucun bloc en
+  // attente, courbes du signal et récepteurs dessinés), une trame de rendu passée.
   await page.addInitScript(() => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('rtkc.animations', 'off');
@@ -83,39 +86,97 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   const temps = () => page.evaluate(() => ({ ...window.tempsFiche }));
   const sansAttente = () => page.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) main [data-attente]'));
 
-  // ---- 1. Mesures : délai simulé par lecture, lectures toutes ensemble puis six à la fois.
-  page.setDefaultTimeout(40000);
-  for (const [delai, six] of [[400, false], [1500, false], [400, true], [1500, true]]) {
-    Object.assign(reglage, { tous: delai, par: {}, six });
-    const tours = [];
-    for (let i = 0; i < 3; i++) {
-      await page.goto('about:blank');
-      await ouvrir('base.html#TEST');
-      await page.waitForFunction(() => window.tempsFiche.utile && window.tempsFiche.complete, null, { timeout: 30000 });
-      tours.push(await temps());
+  if (MESURE) {
+    // Temps seulement, sans contrôle : délai simulé par lecture, lectures toutes ensemble puis six à la fois.
+    page.setDefaultTimeout(40000);
+    for (const [delai, six] of [[400, false], [1500, false], [400, true], [1500, true]]) {
+      Object.assign(reglage, { tous: delai, six });
+      const tours = [];
+      for (let i = 0; i < 3; i++) {
+        await page.goto('about:blank');
+        await ouvrir('base.html#TEST');
+        await page.waitForFunction(() => window.tempsFiche.utile && window.tempsFiche.complete, null, { timeout: 30000 });
+        tours.push(await temps());
+      }
+      const u = mediane(tours.map(t => t.utile)), c = mediane(tours.map(t => t.complete));
+      console.log('mesure', delai, 'ms par lecture,', six ? 'six lectures à la fois' : 'lectures sans limite', '· 3 ouvertures · en-tête et onglets', u, 'ms · fiche complète', c, 'ms');
     }
-    const u = mediane(tours.map(t => t.utile)), c = mediane(tours.map(t => t.complete));
-    console.log('mesure', delai, 'ms par lecture,', six ? 'six lectures à la fois' : 'lectures sans limite', '· 3 ouvertures · en-tête et onglets', u, 'ms · fiche complète', c, 'ms');
-    if (!MESURE) {
-      // L'en-tête ne dépend que de la première vague (compte, base, lectures communes) : jamais de deux délais.
-      assert(u < 2 * delai, 'en-tête et onglets affichés après une seule vague de lectures (' + u + ' ms pour un délai de ' + delai + ' ms)');
-      // Sans limite de lectures simultanées : la fiche complète tient en deux vagues (la base, ses
-      // récepteurs et le reste ensemble ; puis le ciel de chaque récepteur), plus trois.
-      if (!six) assert(c < 3 * delai, 'fiche complète en deux vagues de lectures (' + c + ' ms pour un délai de ' + delai + ' ms)');
-    }
+    return;
   }
-  page.setDefaultTimeout(6000);
-  if (MESURE) return;
 
-  // ---- 2. Lectures lentes (ciel 2,5 s, statistiques 2 s, récepteurs 1,2 s) : la fiche est déjà là,
-  // les blocs en attente le disent, sans faux zéro ni fausse alerte ; puis chaque bloc se remplit.
-  Object.assign(reglage, { tous: 60, six: false, par: { [B + '/sky']: 2500, '/api/v1/bases/TES2/sky': 2500, '/api/v1/stats/bases/TEST': 2000, [B + '/receivers']: 1200, '/api/v1/bases-live': 900 } });
-  await page.goto('about:blank');
-  const t0 = Date.now();
+  // Lectures retenues puis rendues sur commande : l'essai juge l'ordre des lectures, jamais une durée.
+  const porte = await retenues(page);
   await ouvrir('base.html#TEST');
+  const adresse = page.url().split('#')[0].replace(/base\.html$/, '');
+  const aller = async quoi => {
+    await page.goto('about:blank');
+    porte.nouvelle(adresse);
+    porte.retenir(quoi);
+  };
+  // Ouvre la fiche avec des lectures retenues : l'en-tête peut ne pas paraître, on n'attend que le repos.
+  const ouvrirRetenue = async (nom, quoi) => {
+    await aller(quoi);
+    await page.goto(adresse + nom);
+    return porte.repos({ auMoins: 1 });
+  };
+  const affiche = cle => page.evaluate(k => !!window.tempsFiche[k], cle);
+  const paru = cle => page.waitForFunction(k => window.tempsFiche[k], cle);
+  const noms = liste => liste.map(c => c.replace('/api/v1/', '')).join(' ');
+  const SKY = [B + '/sky?hours=24', '/api/v1/bases/TES2/sky?hours=24'];
+
+  // ---- 1. Vagues de lectures, toutes les lectures retenues. Une vague : les lectures que la page a
+  // lancées et qui attendent leur réponse quand elle ne peut plus rien faire sans réponse.
+  let vagues = null;
+  for (let i = 0; i < 3; i++) {
+    const v1 = await ouvrirRetenue('base.html#TEST', true);
+    assert.equal(v1.enVolMax, v1.retenues.length, 'les lectures de la première vague sont en vol ensemble');
+    for (const c of ['/api/v1/me', B, B + '/receivers']) assert(v1.retenues.includes(c), 'première vague : ' + c + ' part sans attendre aucune réponse (parties : ' + noms(v1.retenues) + ')');
+    assert.equal(await bloc.locator('main h1').count(), 0, 'rien d’inventé avant la première réponse');
+    // L'en-tête ne dépend que de la première vague (compte, base, lectures communes).
+    porte.liberer(true);
+    const v2 = await porte.repos();
+    assert(v2.retenues.length > 0, 'des lectures suivent la première vague (ciel des récepteurs)');
+    await paru('utile').catch(() => assert.fail('en-tête et onglets affichés après une seule vague de lectures (deuxième vague retenue : ' + noms(v2.retenues) + ')'));
+    assert.equal(await bloc.locator('main h1').innerText(), 'Essai Nantes');
+    assert(!(await affiche('complete')), 'la fiche n’est pas dite complète avant la deuxième vague');
+    // La fiche complète tient en deux vagues (la base, ses récepteurs et le reste ensemble ; puis le
+    // ciel de chaque récepteur et ce qui dépend du compte) : rien ne part après la deuxième.
+    porte.liberer(true);
+    const v3 = await porte.repos();
+    assert.deepEqual(v3.retenues, [], 'fiche complète en deux vagues de lectures (troisième vague : ' + noms(v3.retenues) + ')');
+    await paru('complete').catch(() => assert.fail('fiche complète après deux vagues de lectures'));
+    for (const c of SKY) assert(v2.retenues.includes(c), 'deuxième vague : ' + c + ' (parties : ' + noms(v2.retenues) + ')');
+    assert.equal(v3.parties.length, v1.retenues.length + v2.retenues.length, 'aucune lecture hors des deux vagues');
+    const vu = [v1.retenues.slice().sort(), v2.retenues.slice().sort()];
+    if (vagues) assert.deepEqual(vu, vagues, 'mêmes vagues à chaque ouverture');
+    vagues = vu;
+  }
+  console.log('ok    fiche complète en deux vagues de lectures, 3 ouvertures · vague 1 :', vagues[0].length, 'lectures en vol ensemble · vague 2 :', vagues[1].length);
+  console.log('      vague 1 :', noms(vagues[0]));
+  console.log('      vague 2 :', noms(vagues[1]));
+
+  // Six lectures à la fois au plus, comme un navigateur en HTTP/1.1 : les six premières lancées
+  // suffisent à l'en-tête et aux onglets ; la suite est rendue six par six, dans l'ordre des départs.
+  for (let i = 0; i < 3; i++) {
+    const v = await ouvrirRetenue('base.html#TEST', true);
+    assert(v.retenues.length > 6, 'plus de six lectures à l’ouverture');
+    assert.deepEqual(v.retenues, v.parties, 'lectures retenues dans l’ordre des départs');
+    porte.liberer(6);
+    let r = await porte.repos();
+    await paru('utile').catch(() => assert.fail('en-tête et onglets affichés avec les six premières lectures (lancées : ' + noms(v.parties.slice(0, 6)) + ')'));
+    let lots = 1;
+    while (r.retenues.length) { porte.liberer(6); lots++; r = await porte.repos(); }
+    await paru('complete');
+    if (i === 2) console.log('ok    six lectures à la fois : en-tête et onglets avec les six premières ·', r.parties.length, 'lectures rendues en', lots, 'fois');
+  }
+
+  // ---- 2. Lectures lentes (état en direct, récepteurs, statistiques, ciel) : la fiche est déjà là,
+  // les blocs en attente le disent, sans faux zéro ni fausse alerte ; puis chaque bloc se remplit.
+  const lentes = ['/api/v1/bases-live', B + '/receivers', '/api/v1/stats/bases/TEST', B + '/sky', '/api/v1/bases/TES2/sky'];
+  let r = await ouvrirRetenue('base.html#TEST', nom => lentes.includes(nom));
   const nav = bloc.locator('main nav[aria-label="Parties de la fiche"]');
-  await nav.waitFor();
-  assert(Date.now() - t0 < 900, 'en-tête et onglets affichés avant la fin des lectures lentes (' + (Date.now() - t0) + ' ms)');
+  await nav.waitFor().catch(() => assert.fail('en-tête et onglets affichés avant la fin des lectures lentes'));
+  assert.deepEqual(r.retenues.slice().sort(), ['/api/v1/bases-live?mountpoints=TEST', B + '/receivers', '/api/v1/stats/bases/TEST?days=30'].sort(), 'les lectures lentes sont encore en vol');
   assert.equal(await bloc.locator('main h1').innerText(), 'Essai Nantes');
   assert.equal(await nav.locator('a').count(), 5, 'les cinq onglets');
   const kpis = bloc.locator('main section.p.c12').first();
@@ -127,12 +188,25 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.doesNotMatch(await bloc.locator('main .ph p').innerText(), /récepteur/, 'nombre de récepteurs tu tant qu’il n’est pas lu');
   assert.equal(await bloc.locator('main [role=alert]').count(), 0, 'aucune alerte pendant l’attente');
   assert.equal(await bloc.locator('.offbar').count(), 0, 'pas de bandeau « hub muet »');
-  // L'état en direct arrive (0,9 s) avant les récepteurs (1,2 s) et le ciel (2,5 s).
+  // L'état en direct arrive avant les récepteurs, les récepteurs avant les statistiques et le ciel.
+  porte.liberer(nom => nom === '/api/v1/bases-live');
   await bloc.locator('main .ph').getByText(/^Diffuse/).waitFor();
+  await porte.repos();
   assert(await bloc.locator('main [data-attente]').count() >= 2, 'le reste charge encore');
+  assert.equal(await bloc.locator('main tbody tr').count(), 0, 'récepteurs pas encore lus');
+  porte.liberer(nom => nom === B + '/receivers');
   await bloc.locator('main tbody tr').first().waitFor();
   assert.match(await bloc.locator('main .ph p').innerText(), /2 récepteurs, propriétaire dupont/);
+  r = await porte.repos();
+  for (const c of SKY) assert(r.retenues.includes(c), 'le ciel de chaque récepteur est demandé dès les récepteurs lus (' + c + ')');
   assert.equal(await bloc.locator('main svg.draw').count(), 0, 'courbes du signal pas encore lues');
+  porte.liberer(nom => !nom.endsWith('/sky'));
+  r = await porte.repos();
+  assert.deepEqual(r.retenues.slice().sort(), SKY.slice().sort(), 'seul le ciel reste à lire');
+  assert.equal(await bloc.locator('main svg.draw').count(), 0, 'courbes du signal pas encore lues');
+  assert(await bloc.locator('main [data-attente]').count() >= 1, 'le signal charge encore');
+  assert.match(await kpis.innerText(), /Disponibilité\s*\n\s*99,[0-9]/, 'disponibilité des 30 jours, sans attendre le ciel');
+  porte.liberer(true);
   await bloc.locator('main svg.draw').waitFor();
   await sansAttente();
   assert.match(await kpis.innerText(), /Disponibilité\s*\n\s*99,[0-9]/, 'disponibilité des 30 jours');
@@ -140,26 +214,35 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.equal(await nav.locator('a', { hasText: 'Mises à jour' }).locator('span').innerText(), '1', 'une version proposée sur l’onglet');
   console.log('ok    fiche affichée avant les lectures lentes, blocs remplis à leur arrivée, sans faux zéro');
 
-  // ---- 3. Relecture périodique : les lectures refaites ne remettent aucun bloc en attente.
-  Object.assign(reglage, { tous: 150, par: {} });
+  // ---- 3. Relecture périodique : les lectures refaites ne remettent aucun bloc en attente. Tout
+  // changement de la page est observé, du départ de la relecture à sa dernière réponse.
+  r = await porte.repos();
+  assert.deepEqual(r.retenues, []);
+  porte.retenir(true);
   let n = lectures.length;
-  const vus = page.evaluate(async () => {
-    let max = 0;
-    const fin = Date.now() + 1200;
-    while (Date.now() < fin) {
-      max = Math.max(max, document.querySelectorAll('[data-lang]:not([hidden]) main [data-attente]').length);
-      await new Promise(r => setTimeout(r, 30));
-    }
-    return max;
+  const avant = r.parties.length;
+  await page.evaluate(() => {
+    const compter = () => document.querySelectorAll('[data-lang]:not([hidden]) main [data-attente]').length;
+    const vus = window.attenteVue = { max: compter(), vues: 1 };
+    new MutationObserver(() => { vus.max = Math.max(vus.max, compter()); vus.vues++; }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-attente', 'hidden'] });
+    Vigie.relire();
   });
-  await page.evaluate(() => Vigie.relire());
-  assert.equal(await vus, 0, 'aucun « Chargement… » pendant une relecture');
+  r = await porte.repos({ auMoins: avant + 1 });
+  let fois = 0;
+  while (r.retenues.length) {
+    assert.equal(await bloc.locator('main [data-attente]').count(), 0, 'aucun « Chargement… » pendant une relecture');
+    porte.liberer(true); fois++;
+    r = await porte.repos();
+  }
+  assert(fois >= 2, 'la relecture relit en deux vagues');
+  await page.evaluate(() => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f))));
+  assert.equal((await page.evaluate(() => window.attenteVue)).max, 0, 'aucun « Chargement… » pendant une relecture');
   assert(lectures.slice(n).some(x => x.startsWith(B + '/sky')), 'la relecture relit le ciel de l’onglet affiché');
   console.log('ok    relecture périodique sans bloc remis en attente');
 
   // ---- 4. Une lecture en échec n'empêche pas le reste.
-  Object.assign(reglage, { tous: 40, par: {}, panne: { '/api/v1/stats/bases/TEST': { status: 500, json: { error: 'panne' } }, [B + '/sky']: { status: 500, json: { error: 'panne' } } } });
-  await page.goto('about:blank');
+  Object.assign(reglage, { panne: { '/api/v1/stats/bases/TEST': { status: 500, json: { error: 'panne' } }, [B + '/sky']: { status: 500, json: { error: 'panne' } } } });
+  await aller(false);
   await ouvrir('base.html#TEST');
   await bloc.locator('main tbody tr').first().waitFor();
   await bloc.locator('main svg.draw').waitFor();
@@ -171,37 +254,49 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   console.log('ok    une lecture en échec n’empêche pas le reste');
 
   // ---- 5. Un onglet ne lit que ce qu'il montre ; le reste est lu à l'ouverture de son onglet.
-  Object.assign(reglage, { tous: 40, par: {}, panne: {} });
-  await page.goto('about:blank');
+  Object.assign(reglage, { panne: {} });
+  await aller(false);
   n = lectures.length;
   await ouvrir('base.html#TEST/historique');
   await bloc.locator('main').getByText('Flux rétabli').waitFor();
-  await page.waitForLoadState('networkidle');
+  // Repos : la page n'a plus aucune lecture en vol et n'en lance plus.
+  r = await porte.repos({ auMoins: 1 });
   let lues = lectures.slice(n);
+  assert.equal(lues.length, r.parties.length, 'toutes les lectures de l’onglet sont comptées');
   for (const inutile of [B + '/sky', '/api/v1/bases/TES2/sky', '/api/v1/stats/bases/TEST', '/api/v1/bases-motion', B + '/survey-requests']) {
     assert(!lues.some(x => x.startsWith(inutile)), 'onglet Historique : pas de lecture de ' + inutile);
   }
   n = lectures.length;
-  Object.assign(reglage, { par: { [B + '/sky']: 700, '/api/v1/bases/TES2/sky': 700 } });
+  porte.retenir(nom => nom.endsWith('/sky'));
   await nav.locator('a', { hasText: 'Qualité' }).click();
   assert.equal(await nav.locator('a[aria-current="page"]').innerText(), 'Qualité', 'l’onglet change tout de suite');
   await bloc.locator('main tbody tr').first().waitFor();
+  r = await porte.repos();
+  assert.deepEqual(r.retenues.slice().sort(), SKY.slice().sort(), 'le ciel de chaque récepteur est demandé à l’ouverture de l’onglet Qualité');
   assert(await bloc.locator('main [data-attente]').count() >= 1, 'le signal de 24 h charge');
+  assert.equal(await bloc.locator('main svg.draw').count(), 0, 'courbes du signal pas encore lues');
+  porte.liberer(true);
   await bloc.locator('main svg.draw').waitFor();
   await sansAttente();
+  await porte.repos();
   lues = lectures.slice(n);
   assert.equal(lues.filter(x => x.startsWith(B + '/sky')).length, 1, 'ciel lu une fois à l’ouverture de l’onglet Qualité');
   assert.equal(lues.filter(x => x.startsWith(B + '/receivers')).length, 0, 'les récepteurs déjà lus ne sont pas relus');
   console.log('ok    lectures limitées à l’onglet affiché, complétées au changement d’onglet');
 
   // ---- 6. Hub muet pendant les lectures tardives : bandeau et « Réessayer », comme ailleurs.
-  Object.assign(reglage, { tous: 40, par: { [B + '/sky']: 400 }, panne: { [B + '/sky']: { status: 503, body: 'Indisponible' } } });
-  await page.goto('about:blank');
-  await ouvrir('base.html#TEST');
+  Object.assign(reglage, { panne: { [B + '/sky']: { status: 503, body: 'Indisponible' } } });
+  r = await ouvrirRetenue('base.html#TEST', nom => nom === B + '/sky');
+  assert.deepEqual(r.retenues, [SKY[0]], 'le ciel est la seule lecture encore en vol');
+  assert.equal(await bloc.locator('main h1').innerText(), 'Essai Nantes', 'la fiche est affichée avant la lecture tardive');
   const bouton = bloc.locator('.offbar button');
+  assert.equal(await bouton.count(), 0, 'pas de bandeau avant la réponse du hub muet');
+  // La réponse du hub muet arrive : la fiche est relue (le ciel n'est plus retenu), le hub reste muet.
+  porte.retenir(false);
+  porte.liberer(true);
   await bouton.waitFor();
   assert.equal(await bloc.locator('main h1').innerText(), 'Essai Nantes', 'la fiche reste affichée sous le bandeau');
-  Object.assign(reglage, { par: {}, panne: {} });
+  Object.assign(reglage, { panne: {} });
   await bouton.click();
   await bouton.waitFor({ state: 'detached', timeout: 3000 });
   await bloc.locator('main svg.draw').waitFor();
@@ -209,7 +304,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   console.log('ok    hub muet pendant les lectures tardives : bandeau, puis « Réessayer » complète la fiche');
 
   // ---- 7. Base inconnue : dite tout de suite, sans bloc en attente.
-  await page.goto('about:blank');
+  await aller(false);
   await ouvrir('base.html#NOPE');
   await bloc.locator('main').getByText('Base inconnue').waitFor();
   assert.equal(await bloc.locator('main [data-attente]').count(), 0);
