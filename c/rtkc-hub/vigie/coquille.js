@@ -270,7 +270,8 @@ var Vigie = (function () {
 
   function onglets(lg, actif) {
     var t = G[lg];
-    var index = etat.me ? '<button type="button" class="fonctions" aria-haspopup="dialog">' + (lg === "fr" ? "Fonctions" : "Functions") + '</button>' : "";
+    // Index des rubriques (appelé « Fonctions » avant ; « Index » dans les deux langues).
+    var index = etat.me ? '<button type="button" class="fonctions" aria-haspopup="dialog">Index</button>' : "";
     return '<nav class="tabs" aria-label="' + t.onglets_aria + '">' + index + t.onglets.filter(function (o) {
       return liensPermis(lg, o[0]).length > 0;
     }).map(function (o) {
@@ -593,7 +594,7 @@ var Vigie = (function () {
     if (vieux) { vieux.parentNode.remove(); bouton.setAttribute("aria-expanded", "false"); return; }
     var x = TXT[lg], role = ROLES[lg][etat.me.role] || etat.me.role;
     var b = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;" +
-      "font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)";
+      "font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)";
     var div = document.createElement("div");
     div.innerHTML = '<div id="compte-panneau" class="menu" role="dialog" aria-label="' + esc(x.compte(etat.me.username, role)) + '">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span style="font-family:\'Bricolage Grotesque\',\'IBM Plex Sans\',sans-serif;font-size:17px;font-weight:600">' +
@@ -1049,7 +1050,7 @@ var Vigie = (function () {
         })) { continue; }
         pris.push(e); n++;
         o.push('<text x="' + f1(ax + (rr + 5) / px) + '" y="' + f1(ay + NOM_PX * 0.35 / px) + '" font-size="' + f1(NOM_PX / px) + '" stroke-width="' + f1(3 / px) +
-          '" font-family="IBM Plex Sans" font-weight="600" stroke-linejoin="round" paint-order="stroke" style="fill:var(--ink);stroke:var(--p);pointer-events:none">' + esc(nom) + "</text>");
+          '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-weight="600" stroke-linejoin="round" paint-order="stroke" style="fill:var(--ink);stroke:var(--p);pointer-events:none">' + esc(nom) + "</text>");
       }
     }
     if (!o.length) { if (couche) { couche.remove(); } return; }
@@ -1071,7 +1072,11 @@ var Vigie = (function () {
     // Une case déjà regroupée par la page (data-cellule, grand réseau) se sépare toujours au zoom.
     var cellule = g.m.some(function (q) { return q.el.hasAttribute("data-cellule"); });
     var separables = v[2] > wmin * 1.01 && (cellule || ecart * r.width / wmin > 2 * rq + ECART);
-    if (separables) {
+    // Carte des bases une à une de l'accueil (repères data-base) : une pastille d'au plus 8 bases donne
+    // tout de suite leur liste, même si un zoom les séparerait (règle de Vigie : deux clics au
+    // plus pour atteindre une base ; avant, il fallait zoomer deux ou trois fois sur des bases voisines).
+    var peu = separables && g.m.length <= 8 && g.m.every(function (q) { return q.el.hasAttribute("data-base"); });
+    if (separables && !peu) {
       // Zoom de 2,5 à 4 fois par clic : assez pour séparer, sans perdre où l'on est.
       var w = Math.max(wmin, v[2] / 4, Math.min(v[2] / 2.5, ecart * 3)), h = w * b[3] / b[2];
       appliquerZoom(svg, [(x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - h / 2, w, h]);
@@ -1085,7 +1090,7 @@ var Vigie = (function () {
     d.setAttribute("aria-label", rv ? (lg === "en" ? "Rovers at this place" : "Rovers à cet endroit") : lg === "en" ? "Bases at this place" : "Bases à cet endroit");
     d.style.cssText = "position:absolute;z-index:5;max-height:260px;overflow:auto;min-width:180px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--p);box-shadow:0 6px 20px rgba(0,0,0,.18);" +
       "left:" + Math.max(0, Math.min(c.width - 200, e.right - c.left + 6)) + "px;top:" + Math.max(0, e.top - c.top) + "px";
-    var t = '<div style="font-size:12.5px;color:var(--mut);margin:0 4px 6px">' + (rv ? (lg === "en" ? g.n + " rovers at the same place" : g.n + " rovers au même endroit") : lg === "en" ? g.n + " bases at the same place" : g.n + " bases au même endroit") + "</div>";
+    var t = '<div style="font-size:12.5px;color:var(--mut);margin:0 4px 6px">' + (rv ? (lg === "en" ? g.n + " rovers at the same place" : g.n + " rovers au même endroit") : peu ? (lg === "en" ? g.n + " bases close together" : g.n + " bases proches") : lg === "en" ? g.n + " bases at the same place" : g.n + " bases au même endroit") + "</div>";
     g.m.forEach(function (q, i) {
       var nom = q.el.getAttribute("data-amas-nom") || q.el.getAttribute("data-base") || q.el.getAttribute("data-mp") || q.el.getAttribute("data-groupe") || "";
       t += '<button type="button" data-amas-choix="' + i + '" style="display:block;width:100%;text-align:left;min-height:36px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink);font:500 13px IBM Plex Mono;cursor:pointer">' + esc(nom) + "</button>";

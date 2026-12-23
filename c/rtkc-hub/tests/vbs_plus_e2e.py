@@ -50,12 +50,21 @@ def verifier_audit(chemin, url, db):
     conseil = chemin.with_name(chemin.name + ".recommendations")
     if conseil.is_symlink() or conseil.stat().st_mode & 0o777 != 0o640:
         raise AssertionError("droits incorrects pour le journal des recommandations")
-    doc = json.loads(conseil.read_text())
+    premier = conseil.with_name(conseil.name + ".audit.1")
+    if premier.is_symlink() or premier.stat().st_mode & 0o777 != 0o600:
+        raise AssertionError("droits incorrects pour le premier conseil archivé")
+    doc = json.loads(premier.read_text())
     if (doc["schema"] != "rtkc.engines.recommendations/1" or doc["actor_id"] != usagers["admin"]
             or doc["epoch"] <= 0 or doc["before"]["recommendations"]["rtk_network"] is not None
             or doc["after"]["recommendations"]["rtk_network"] != "vbs-plus"
             or doc["after"]["recommendation_revision"] != 1):
         raise AssertionError("audit de changement de conseil incomplet")
+    retrait = json.loads(conseil.read_text())
+    if (retrait["schema"] != "rtkc.engines.recommendations/1" or retrait["actor_id"] != usagers["admin"]
+            or retrait["epoch"] < doc["epoch"] or retrait["before"] != doc["after"]
+            or retrait["after"]["recommendations"] != doc["before"]["recommendations"]
+            or retrait["after"]["recommendation_revision"] != 2):
+        raise AssertionError("audit de retrait du conseil incomplet")
     print("OK    audit continu, acteurs, dates, avant/après, confirmation, dérogation, "
           "recommandation et droits 0640/0600", flush=True)
 

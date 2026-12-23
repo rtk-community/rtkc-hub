@@ -641,7 +641,7 @@
       '%;top:0;height:6px;border-radius:3px;background:var(--ink2)"></span><span style="position:absolute;left:calc(' + a.toFixed(1) + '% - 9px);top:-6px;width:18px;height:18px;border-radius:50%;background:var(--ink);border:3px solid var(--bg)"></span>' +
       '<span style="position:absolute;left:calc(' + b2.toFixed(1) + '% - 9px);top:-6px;width:18px;height:18px;border-radius:50%;background:var(--ink);border:3px solid var(--bg)"></span></span></div>';
     var recherche = '<label for="bq" style="position:absolute;left:-9999px">' + t.recherche + '</label><input id="bq" type="search" placeholder="' + esc(t.rechercheAide) + '" value="' + esc(st.q) +
-      '" style="height:44px;width:100%;max-width:360px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px \'IBM Plex Sans\',sans-serif">';
+      '" style="height:44px;width:100%;max-width:360px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">';
     var origines = Object.keys(t.origines).map(function (o) { return [o, t.origines[o], o ? n(function (x) { return x.origine === o; }) : zb.length, st.origine === o]; });
     var qc = '<label for="bqc" style="display:flex;align-items:center;gap:10px;min-height:40px;font-size:13.5px;color:var(--ink2);cursor:pointer"><input id="bqc" type="checkbox"' + (st.qc ? " checked" : "") +
       ' style="width:20px;height:20px;accent-color:var(--ink)">' + t.qcSeul + "</label>";
@@ -654,7 +654,7 @@
     // Fonctions ajoutées : panneau rendu sous ceux (sous-zones, recherche, origine, contrôle qualité, lignes par page).
     var plus = function () {
       regPuces(origines, function (k) { st.origine = k; });
-      var par = '<label for="bpar" style="position:absolute;left:-9999px">' + t.parPage + '</label><select id="bpar" style="height:44px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px \'IBM Plex Sans\',sans-serif">' +
+      var par = '<label for="bpar" style="position:absolute;left:-9999px">' + t.parPage + '</label><select id="bpar" style="height:44px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
         PAR_PAGE.map(function (x) { return "<option" + (x === st.parPage ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select>";
       return VB.card("search", t.plusFiltres, t.plusDroite, VB.frow(t.recherche, recherche) +
         VB.frow(t.origine, VB.puces(origines, t.origine)) + VB.frow(t.qc, qc) + VB.frow(t.parPage, par), "c12");

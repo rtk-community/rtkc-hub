@@ -278,7 +278,7 @@
     var raison = !op ? t.pourquoi.lecture : !src ? t.pourquoi.aucune : Number(src.weight) > 0 ? t.pourquoi.deja(n(Number(src.weight), lg)) : mode === "combined" ? t.pourquoi.echo :
       !src.enabled ? t.pourquoi.desactivee : serie >= VC.JOURS_MELER ? t.pourquoi.pret : t.pourquoi.demain(VC.JOURS_MELER - serie);
     var bouton = possible ? VR.bouton(t.meler, { primaire: true, icone: "plus", attrs: ' id="gn-meler"' }) :
-      '<button type="button" disabled style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--mut);font:600 14px \'IBM Plex Sans\',sans-serif">' +
+      '<button type="button" disabled style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--mut);font:600 14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
       VR.ico(VR.I.plus, { taille: 16, trait: "2" }) + t.meler + "</button>";
     return '<section class="p c7">' + VR.tete("coche", t.pret, t.pretDroite(serie)) + '<p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.pretP + "</p>" +
       '<div role="img" aria-label="' + t.joursAria(serie) + '" style="display:flex;gap:8px">' + cases.join("") + "</div>" +

@@ -10,7 +10,7 @@ var Systeme = (function () {
   var MONO = "'IBM Plex Mono',ui-monospace,monospace";
   var DISP = "'Bricolage Grotesque','IBM Plex Sans',sans-serif";
   var BTN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;" +
-    "font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;";
+    "font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;";
   var IC = {
     relancer: '<path d="M20 12a8 8 0 1 1-2.600-5.900"/><path d="M20 4v5h-5"/>',
     pouls: '<path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>',

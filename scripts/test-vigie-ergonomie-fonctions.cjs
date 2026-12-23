@@ -15,7 +15,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     assert(await chercher.evaluate(e => e === document.activeElement));
   }
   await ouvrir('transformations.html');
-  assert.equal(await bouton.count(), 1, 'bouton Fonctions');
+  assert.equal(await bouton.count(), 1, 'bouton Index');
   const nb = lectures.length;
   await index();
   const attendues = await page.evaluate(() => VIGIE_PAGES.filter(x => !['connexion.html', 'invitation.html', 'base.html'].includes(x)));
@@ -94,7 +94,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await page.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
   await ouvrir('bases.html');
   await index();
-  assert.equal(await bouton.innerText(), 'Functions');
+  assert.equal(await bouton.innerText(), 'Index');
   assert.equal(await lien('compte.html').innerText(), 'My account');
   console.log('ok    anglais et droits des quatre profils');
 }).catch(e => { console.error(e); process.exitCode = 1; });

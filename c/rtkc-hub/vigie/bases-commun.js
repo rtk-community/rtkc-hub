@@ -9,7 +9,7 @@ var VB = (function () {
   var MONO = "'IBM Plex Mono',ui-monospace,monospace";
   var DISP = "'Bricolage Grotesque','IBM Plex Sans',sans-serif";
   var S_BTN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;" +
-    "font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;";
+    "font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;";
 
   // Icônes (tracés exacts).
   var I = {
@@ -111,7 +111,7 @@ var VB = (function () {
     }).join(' <span aria-hidden="true" style="color:var(--mut)">›</span> ') + "</nav>";
   }
   function sel(id, libelle, options, choisi) {
-    return '<label for="' + id + '" style="position:absolute;left:-9999px">' + libelle + '</label><select id="' + id + '" style="height:44px;min-width:220px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px \'IBM Plex Sans\',sans-serif">' +
+    return '<label for="' + id + '" style="position:absolute;left:-9999px">' + libelle + '</label><select id="' + id + '" style="height:44px;min-width:220px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
       options.map(function (o) { return "<option" + (o[0] === choisi ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>";
   }
   var COUL = { ok: "var(--ok)", warn: "var(--warn)", err: "var(--err)", mut: "var(--mut)", info: "var(--E)" };
@@ -180,7 +180,7 @@ var VB = (function () {
         return '<option value="' + esc(x[0]) + '"' + (String(x[0]) === String(o.valeur) ? " selected" : "") + ">" + x[1] + "</option>";
       }).join("") + "</select>";
     } else if (o.zone) {
-      c = '<textarea id="' + id + '" rows="' + o.zone + '"' + desc + ' style="padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:400 14.5px \'IBM Plex Sans\',sans-serif;width:100%;box-sizing:border-box;resize:vertical">' + esc(o.valeur || "") + "</textarea>";
+      c = '<textarea id="' + id + '" rows="' + o.zone + '"' + desc + ' style="padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:400 14.5px Verdana,Geneva,\'DejaVu Sans\',sans-serif;width:100%;box-sizing:border-box;resize:vertical">' + esc(o.valeur || "") + "</textarea>";
     } else {
       c = '<input id="' + id + '"' + (o.type ? ' type="' + o.type + '"' : "") + (o.mode ? ' inputmode="' + o.mode + '"' : "") + (o.auto ? ' autocomplete="' + o.auto + '"' : "") +
         ' value="' + esc(o.valeur === undefined || o.valeur === null ? "" : o.valeur) + '"' + (o.bad ? ' aria-invalid="true"' : "") + desc + ">";
@@ -399,7 +399,7 @@ var VB = (function () {
       }, function (e) {
         if (e && e.code === "feature_disabled") {
           resultat(main, "warn", t.coupeT, t.coupeX, btn(t.fermer, "", false, " data-fermer") +
-            '<a href="systeme-donnees.html" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px \'IBM Plex Sans\',sans-serif;background:var(--ink);color:var(--onacc);border:1px solid var(--ink)">' + ico("sliders", 16) + t.activer + "</a>");
+            '<a href="systeme-donnees.html" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px Verdana,Geneva,\'DejaVu Sans\',sans-serif;background:var(--ink);color:var(--onacc);border:1px solid var(--ink)">' + ico("sliders", 16) + t.activer + "</a>");
         } else if (e && e.statut === 429) {
           var s = e.corps && typeof e.corps.retry_after_s === "number" ? e.corps.retry_after_s : 3600;
           resultat(main, "warn", t.refusT, esc(t.refusX(hm(new Date(Date.now() + s * 1000)))));

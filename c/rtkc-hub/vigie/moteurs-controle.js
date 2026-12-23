@@ -20,6 +20,9 @@ var ControleMoteurs = (function () {
     near_stale: ["Relevé du caster périmé", "Stale caster report"],
     base_relay: ["Service de base (relais d’une vraie base)", "Basic service (relay of a physical base)"],
     recommended: ["Conseillé", "Recommended"], recommend: ["Moteur conseillé", "Recommended engine"],
+    recUnavailable: ["indisponible", "unavailable"],
+    recKept: ["Conseil mémorisé, indisponible pour les clients. Pour l’effacer, choisissez « Aucun conseil » puis enregistrez.",
+      "Saved recommendation, unavailable to clients. To clear it, choose “No recommendation” and save."],
     noChoice: ["Aucun conseil", "No recommendation"], recSaved: ["Conseil enregistré.", "Recommendation saved."],
     recInvalid: ["Ce moteur doit être allumé et correspondre à cet usage.", "The engine must be enabled and match this use."],
     resources: ["Budget de la machine", "Host resource budget"], preflight: ["Total après activation", "Total after activation"],
@@ -61,11 +64,17 @@ var ControleMoteurs = (function () {
     if (!usages.includes(k) || !Number.isInteger(d.revision)) { return ""; }
     var options = moteurs.filter(allume), actuel = d.recommendations && d.recommendations[k];
     if (!options.length && !actuel) { return ""; }
+    // Une demande d’arrêt retire le montage côté client, mais conserve le conseil de l’opérateur.
+    var suspendu = actuel && !options.some(function (e) { return e.id === actuel; });
+    var ancien = suspendu && moteurs.find(function (e) { return e.id === actuel; });
     var select = '<label class="mot-champ">' + t.recommend + '<select id="engine-recommend-' + k + '">' +
+      (suspendu ? '<option selected disabled value="' + esc(actuel) + '">' +
+        esc((ancien && ancien.name) || actuel) + " · " + t.recUnavailable + "</option>" : "") +
       '<option value="">' + t.noChoice + "</option>" + options.map(function (e) {
         return '<option value="' + esc(e.id) + '"' + (actuel === e.id ? " selected" : "") + ">" + esc(e.name || e.id) + "</option>";
       }).join("") + "</select></label>";
-    return '<div class="mot-conseil">' + select + VR.bouton(t.save,{attrs:' id="engine-recommend-save-' + k + '"'}) + "</div>";
+    return (suspendu ? VC.note(t.recKept) : "") + '<div class="mot-conseil">' + select +
+      VR.bouton(t.save,{attrs:' id="engine-recommend-save-' + k + '" disabled'}) + "</div>";
   }
   function catalogue(t, d, carte) {
     return groupes(t,d.engines,function (k,moteurs) {

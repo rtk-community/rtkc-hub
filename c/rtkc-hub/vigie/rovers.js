@@ -117,7 +117,7 @@
       '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">'];
     [["au sol, lents", "on the ground, slow", 0, 20, 0, 6, "G"], ["routes", "roads", 30, 140, 0, 6, "G"], ["drones", "drones", 5, 70, 20, 160, "R"], ["aviation", "aviation", 80, 300, 150, 1600, "R"]].forEach(function (z) {
       o.push('<rect x="' + f1(X(z[2])) + '" y="' + f1(Y(z[5])) + '" width="' + f1(X(z[3]) - X(z[2])) + '" height="' + f1(Y(z[4]) - Y(z[5]) + 6) + '" rx="8" fill-opacity=".06" stroke-opacity=".35" stroke-dasharray="4 4" style="fill:var(--' + z[6] + ");stroke:var(--" + z[6] + ')"/>' +
-        '<text x="' + f1(X(z[2]) + 8) + '" y="' + f1(Y(z[5]) + fs + 5) + '" font-size="' + fs + '" font-family="IBM Plex Sans" style="fill:var(--ink2)">' + L(lg, z[0], z[1]) + "</text>");
+        '<text x="' + f1(X(z[2]) + 8) + '" y="' + f1(Y(z[5]) + fs + 5) + '" font-size="' + fs + '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" style="fill:var(--ink2)">' + L(lg, z[0], z[1]) + "</text>");
     });
     [0, 5, 20, 50, 100, 200, 300].forEach(function (v) {
       o.push('<line x1="' + f1(X(v)) + '" x2="' + f1(X(v)) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--line)"/><text x="' + f1(X(v)) + '" y="' + (H - B + 20) + '" text-anchor="middle" font-size="' + fs + '" font-family="IBM Plex Mono" style="fill:var(--mut)">' + v + "</text>");
@@ -125,8 +125,8 @@
     [0, 2, 10, 50, 200, 1000].forEach(function (h) {
       o.push('<line x1="' + Lg + '" x2="' + (W - R) + '" y1="' + f1(Y(h)) + '" y2="' + f1(Y(h)) + '" stroke="var(--line)"/><text x="' + (Lg - 8) + '" y="' + f1(Y(h) + 4) + '" text-anchor="end" font-size="' + fs + '" font-family="IBM Plex Mono" style="fill:var(--mut)">' + h + "</text>");
     });
-    o.push('<text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" font-size="' + fs + '" font-family="IBM Plex Sans" style="fill:var(--mut)">' + L(lg, "vitesse, km/h", "speed, km/h") + "</text>" +
-      '<text x="' + (Lg + 6) + '" y="' + (T + fs) + '" font-size="' + fs + '" font-family="IBM Plex Sans" style="fill:var(--mut)">' + L(lg, "hauteur au-dessus du sol, m", "height above ground, m") + "</text>");
+    o.push('<text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" font-size="' + fs + '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" style="fill:var(--mut)">' + L(lg, "vitesse, km/h", "speed, km/h") + "</text>" +
+      '<text x="' + (Lg + 6) + '" y="' + (T + fs) + '" font-size="' + fs + '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" style="fill:var(--mut)">' + L(lg, "hauteur au-dessus du sol, m", "height above ground, m") + "</text>");
     var s = D ? 6.5 : 8.5;
     rows.forEach(function (r) {
       var air = r.kind === "avion" || r.kind === "aviation";

@@ -26,6 +26,7 @@
       titre: "Transformations",
       phrase: "Un relais qui reprend le flux d’une base et le transforme avant de le republier sous un autre nom (…_C) : position de référence réécrite, messages filtrés ou espacés.",
       nouvelle: "Nouvelle transformation", cols: ["Flux", "Ce qu’elle fait", "État", ""], modifier: "Modifier", arreter: "Arrêter", demarrer: "Démarrer",
+      arreterQ: function (n, src, dest) { return "Arrêter la transformation « " + n + " » ?\n" + src + " → " + dest + "\nLa diffusion du flux transformé sera interrompue."; },
       etat: { marche: "en marche", attente: "source muette", regles: "règles invalides", erreur: "en erreur", arretee: "arrêtée", inconnu: "sans état" },
       editer: function (s, c) { return "Modifier " + s + " → " + c; }, creer: "Nouvelle transformation",
       nom: "Ce qu’elle fait (nom)", source: "Source", cible: "Publié sous", position: "Position diffusée",
@@ -46,6 +47,7 @@
       titre: "Transformations",
       phrase: "A relay that takes a base's stream and transforms it before republishing it under another name (…_C): reference position rewritten, messages filtered or spaced out.",
       nouvelle: "New transformation", cols: ["Streams", "What it does", "Status", ""], modifier: "Edit", arreter: "Stop", demarrer: "Start",
+      arreterQ: function (n, src, dest) { return "Stop transformation “" + n + "”?\n" + src + " → " + dest + "\nThe transformed stream will stop."; },
       etat: { marche: "running", attente: "silent source", regles: "invalid rules", erreur: "in error", arretee: "stopped", inconnu: "no status" },
       editer: function (s, c) { return "Edit " + s + " → " + c; }, creer: "New transformation",
       nom: "What it does (name)", source: "Source", cible: "Published as", position: "Broadcast position",
@@ -216,10 +218,11 @@
       var nouvelle = main.querySelector(".ph button");
       if (nouvelle) { nouvelle.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; message = null; o.rendre(); var c = main.ownerDocument.getElementById("f443187"); if (c) { c.focus(); } }); }
       var marche = function (x, bt) {
+        if (x.enabled && !VR.confirmer(t.arreterQ(x.name, x.source_mount, x.target_mount))) { return; }
         bt.disabled = true;
         o.api("/api/v1/transforms/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { enabled: !x.enabled } }).then(function () {
           message = { sorte: "ok", texte: x.enabled ? t.arretee : t.demarree }; o.rafraichir();
-        }, echec);
+        }, function (e) { bt.disabled = false; echec(e); });
       };
       // Boutons de chaque ligne du tableau, dans l'ordre de la liste.
       main.querySelectorAll(".g > section:first-child tbody tr").forEach(function (ligne, i) {

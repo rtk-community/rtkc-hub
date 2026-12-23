@@ -10,7 +10,7 @@ var VA = (function () {
   "use strict";
   var MONO = "'IBM Plex Mono',ui-monospace,monospace";
   var DISP = "'Bricolage Grotesque','IBM Plex Sans',sans-serif";
-  var BTN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;";
+  var BTN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;";
   var BTN_GHOST = BTN + "background:transparent;color:var(--ink);border:1px solid var(--line)";
   var BTN_SOLID = BTN + "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)";
 
@@ -148,7 +148,7 @@ var VA = (function () {
     } else if (o.zone) {
       ctl = '<textarea id="' + id + '"' + (o.nom ? ' name="' + o.nom + '"' : "") + ' rows="' + (o.lignes || 3) + '"' +
         (o.max ? ' maxlength="' + o.max + '"' : "") + (aide ? ' aria-describedby="' + id + 'h"' : "") +
-        ' style="padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:400 14.5px \'IBM Plex Sans\',sans-serif;width:100%;box-sizing:border-box;resize:vertical">' +
+        ' style="padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:400 14.5px Verdana,Geneva,\'DejaVu Sans\',sans-serif;width:100%;box-sizing:border-box;resize:vertical">' +
         esc(valeur) + "</textarea>";
     } else {
       ctl = '<input id="' + id + '"' + (o.nom ? ' name="' + o.nom + '"' : "") + (o.type ? ' type="' + o.type + '"' : "") +
