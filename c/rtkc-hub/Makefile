@@ -1715,6 +1715,41 @@ ALL_C += src/routes_vigie.c tests/test_vigie_fichiers.c ../../c_port/vigie/embar
 ALL_C += tools/rovers_carte_gen.c tests/test_rovers_carte.c
 # Cache et compression des fichiers Vigie (vigie_entetes.c), pays et régions en mémoire (bases_lieux.c).
 ALL_C += src/vigie_entetes.c tests/test_vigie_entetes.c fuzz/fuzz_vigie_entetes.c
+# Aperçu de catalogues fournis localement. Seules les fonctions pures sont liées à cet outil.
+ALL_C += tools/mh_amonts.c tools/mh_amonts_table.c tools/mh_amonts_collecte.c
+AMONTS_TABLE_SRC = tools/mh_amonts_table.c src/sourcetable.c src/text.c src/castercfg.c src/http.c
+AMONTS_SRC = tools/mh_amonts.c $(AMONTS_TABLE_SRC)
+AMONTS_HDR = tools/mh_amonts_table.h $(HUB_HDR)
+AMONTS_COLLECTE_SRC = tools/mh_amonts_collecte.c $(AMONTS_TABLE_SRC) src/meteo_http.c src/buf.c
+AMONTS_LIBS = -levent_openssl -levent -lssl -lcrypto
+AMONTS_FLAGS = -ffunction-sections -fdata-sections -Wl,--gc-sections
+$(B)/mh-amonts: $(AMONTS_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $(AMONTS_FLAGS) $(AMONTS_SRC) -lcrypto $(LDHARDEN) -o $@
+$(B)/mh-amonts-san: $(AMONTS_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(AMONTS_FLAGS) $(AMONTS_SRC) -lcrypto -o $@
+$(B)/mh-amonts-collecte: $(AMONTS_COLLECTE_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $(AMONTS_FLAGS) $(AMONTS_COLLECTE_SRC) $(AMONTS_LIBS) $(LDHARDEN) -o $@
+$(B)/mh-amonts-collecte-san: $(AMONTS_COLLECTE_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(AMONTS_FLAGS) $(AMONTS_COLLECTE_SRC) $(AMONTS_LIBS) -o $@
+.PHONY: essai-amonts essai-amonts-collecte
+check: essai-amonts essai-amonts-collecte
+essai-amonts-collecte: $(B)/mh-amonts-collecte-san $(B)/mh-amonts-san
+	$(PYTHON) -I tests/essai_amonts_collecte.py $(B)/mh-amonts-collecte-san $(B)/mh-amonts-san
+essai-amonts: $(B)/mh-amonts-san
+	$(PYTHON) -I tests/essai_amonts.py $(B)/mh-amonts-san
+
+# Relais de point fixe, sur demande uniquement.
+ALL_C += tools/mh_relais.c
+RELAIS_SRC = tools/mh_relais.c src/ntrip.c src/buf.c src/http.c src/text.c src/b64.c src/castercfg.c
+$(B)/mh-relais: $(RELAIS_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $(AMONTS_FLAGS) $(RELAIS_SRC) $(AMONTS_LIBS) $(LDHARDEN) -o $@
+$(B)/mh-relais-san: $(RELAIS_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(AMONTS_FLAGS) $(RELAIS_SRC) $(AMONTS_LIBS) -o $@
+.PHONY: essai-relais
+check: essai-relais
+essai-relais: $(B)/mh-relais-san
+	$(PYTHON) -I tests/essai_relais.py $(B)/mh-relais-san
+
 # Contrôle de la diffusion des adoptions (mh-poller seulement) et son essai.
 ALL_C += src/adoption_diffusion.c src/adoption_pur.c tests/test_adoption.c
 NORMES_CC ?= gcc-14 clang-18

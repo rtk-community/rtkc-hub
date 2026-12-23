@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Réseau. Prévisualisation des catalogues, collecte HTTPS sur demande et partage local d’un flux de base fixe.
+
 - Hub. Le dernier relevé du serveur se lit par un index : l'accueil, la page Serveur et la page Ressources ne relisent plus tous les relevés gardés à chaque affichage.
 
 - Vigie. La fiche d’une base s’affiche tout de suite : le titre et les onglets paraissent dès que la base est lue, puis chaque bloc se remplit à l’arrivée de ses données. Un bloc qui attend écrit « Chargement… », jamais un zéro ni une alerte. Un onglet ne lit que ce qu’il montre. La page Ressources fait de même, et ne lit plus l’inventaire de la machine quand le relevé suffit.
