@@ -16,6 +16,8 @@
 - Installation et mise à jour. `.env` est toujours fermé aux autres comptes de la machine. L'outil qui applique les pairs WireGuard refuse toute ligne qui n'est pas celle d'un pair, et la mise à jour le repose. Une installation sans terminal dit que le pare-feu n'est pas appliqué. L'APK Android de développement n'est plus publié que depuis `main`.
 - Vigie. Les rubriques apparaissent dès que le compte et le mode de démonstration sont connus si les données tardent. Le bilan est lu une seule fois par actualisation. Sur l’accueil, les offres destinées aux propriétaires sont lues en parallèle des statistiques.
 
+- Vigie, comptes. Recherche des propriétaires et des bases sur le serveur, avec reprise de la pagination en cas de retrait.
+
 - Vigie. L’index Fonctions donne accès aux rubriques autorisées, aux calculs GNSS et aux fiches par identifiant. Les onglets passent à la ligne sur téléphone.
 
 - Vigie. Les interrupteurs actifs passent au vert, ou au bleu avec la palette pour daltoniens. Les règles de modération illisibles sont signalées sans proposer de les activer ou désactiver.

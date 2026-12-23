@@ -13,7 +13,7 @@
 //   GET/PUT /api/v1/rover-access/usage-daily      totaux d'usage par jour (éteints par défaut)
 //   GET/PUT /api/v1/rover-access/self-service     espace « Mon compte » des rovers (fermé par défaut)
 //   GET    /api/v1/rover-access/usage.csv?days=N  usage par compte (CSV)
-//   GET    /api/v1/bases?limit=2000               points de montage proposés dans les champs (administrateur)
+//   GET    /api/v1/bases?rights=rover&q=…&limit=…&offset=…     recherche de bases pour les droits
 // Boutons reliés par leur attribut data-rc (action) et data-id (compte), jamais par leur position.
 // Saisie gardée d'une relecture à l'autre (brouillon) jusqu'à « Enregistrer ».
 /* global Vigie, VR */
@@ -21,22 +21,34 @@
   "use strict";
   var L = VR.L, esc = VR.esc;
   var MONO = "'IBM Plex Mono',ui-monospace,monospace";
-  var st = { role: "", q: "", etat: "", message: null, brouillon: {}, comptes: [], d: null };
+  var st = { role: "", q: "", etat: "", message: null, brouillon: {}, debut: 0 };
+  var PAR_PAGE = 50;
 
   function admin() { return st.role === "admin"; }
   function lire(api, chemin) {
     return api(chemin).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return { erreur: e }; });
   }
+  function cheminComptes() {
+    return "/api/v1/rover-accounts?limit=" + PAR_PAGE + "&offset=" + st.debut +
+      (st.q ? "&q=" + encodeURIComponent(st.q) : "") + (st.etat ? "&state=" + encodeURIComponent(st.etat) : "");
+  }
+  function pageValide(li, debut) {
+    return li && li.summary && Number.isSafeInteger(li.summary.total) && Number.isSafeInteger(li.matched) &&
+      typeof li.reserve_all === "boolean" && Array.isArray(li.reserved) &&
+      li.reserved.every(function (mp) { return typeof mp === "string" && mp; }) &&
+      li.matched >= 0 && li.matched <= li.summary.total && Array.isArray(li.accounts) &&
+      li.accounts.length === Math.max(0, Math.min(PAR_PAGE, li.matched - debut)) &&
+      li.accounts.every(function (a) { return a && Number.isSafeInteger(a.id) && typeof a.username === "string" && Array.isArray(a.mounts); });
+  }
   function charger(api) {
+    var chemin = cheminComptes(), debut = st.debut;
     return lire(api, "/api/v1/me").then(function (me) {
       st.role = me && me.role ? me.role : "";
-      return Promise.all([lire(api, "/api/v1/rover-accounts"), lire(api, "/api/v1/rover-access/journal"),
-        lire(api, "/api/v1/rover-access/usage-daily"), lire(api, "/api/v1/rover-access/self-service"),
-        admin() ? lire(api, "/api/v1/bases?limit=2000") : Promise.resolve(null)]);
+      return Promise.all([lire(api, chemin), lire(api, "/api/v1/rover-access/journal"),
+        lire(api, "/api/v1/rover-access/usage-daily"), lire(api, "/api/v1/rover-access/self-service")]);
     }).then(function (r) {
-      return { liste: r[0] && !r[0].erreur ? r[0] : null, erreur: r[0] && r[0].erreur, journal: r[1] && !r[1].erreur ? r[1] : null,
-        totaux: r[2] && !r[2].erreur ? r[2] : null, libre: r[3] && !r[3].erreur ? r[3] : null,
-        mps: r[4] && Array.isArray(r[4].items) ? r[4].items.filter(function (b) { return b.state !== "archived"; }).map(function (b) { return b.mountpoint; }) : [] };
+      return { chemin: chemin, liste: pageValide(r[0], debut) ? r[0] : null, erreur: r[0] && r[0].erreur, journal: r[1] && !r[1].erreur ? r[1] : null,
+        totaux: r[2] && !r[2].erreur ? r[2] : null, libre: r[3] && !r[3].erreur ? r[3] : null };
     });
   }
 
@@ -72,13 +84,22 @@
   function rangee(html) { return '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:14px">' + html + "</div>"; }
   function badge(kind, t) { return VR.pill(kind, t); }
 
-  function liste(lg) {
-    var q = st.q.toLowerCase(), e = st.etat;
-    var l = st.comptes.filter(function (a) { return (!q || String(a.username).toLowerCase().indexOf(q) >= 0) && (!e || a.state === e); });
+  function liste(lg, li) {
+    var l = li.accounts, total = li.summary.total, nav = "";
+    // Quand toute la liste tient sur une page, le filtre peut répondre immédiatement.
+    if (l.length === total) {
+      var q = st.q.toLowerCase(), e = st.etat;
+      l = l.filter(function (a) { return (!q || a.username.toLowerCase().includes(q)) && (!e || a.state === e); });
+    } else if (st.debut || l.length < li.matched) {
+      var fin = st.debut + l.length;
+      nav = rangee((st.debut ? VR.btn(L(lg, "Précédente", "Previous"), null, false, ' data-page="' + (st.debut - PAR_PAGE) + '"') : "") +
+        (l.length ? '<span role="status">' + (st.debut + 1) + "–" + fin + " / " + li.matched + "</span>" : "") +
+        (fin < li.matched ? VR.btn(L(lg, "Suivante", "Next"), null, false, ' data-page="' + fin + '"') : ""));
+    }
     if (!l.length) {
-      return VR.vide("vide", st.comptes.length ? L(lg, "Aucun compte ne correspond", "No account matches") : L(lg, "Aucun compte", "No account"),
-        st.comptes.length ? L(lg, "Changez la recherche ou l’état choisi.", "Change the search or the chosen status.")
-          : L(lg, "Tant qu’aucune base n’est réservée, aucun compte n’est nécessaire.", "As long as no base is reserved, no account is needed."), null, lg);
+      return VR.vide("vide", total ? L(lg, "Aucun compte ne correspond", "No account matches") : L(lg, "Aucun compte", "No account"),
+        total ? L(lg, "Changez la recherche ou l’état choisi.", "Change the search or the chosen status.")
+          : L(lg, "Tant qu’aucune base n’est réservée, aucun compte n’est nécessaire.", "As long as no base is reserved, no account is needed."), null, lg) + nav;
     }
     if (!VR.bureau()) {
       return l.map(function (a) {
@@ -87,18 +108,17 @@
           '<span style="font-size:13px;color:var(--mut);line-height:1.45">' + droits(a, lg) + " · " + sessions(a.max_sessions, lg) + L(lg, " connexion(s)", " connection(s)") + " · " +
           L(lg, "fin : ", "end: ") + (a.expires_at ? jour(a.expires_at, lg) : L(lg, "sans fin", "none")) + "</span>" +
           "<span>" + VR.btn(L(lg, "Ouvrir", "Open"), null, false, ' data-rc="ouvrir" data-id="' + Number(a.id) + '" aria-label="' + esc(L(lg, "Ouvrir le compte ", "Open account ") + a.username) + '"') + "</span></div>";
-      }).join("");
+      }).join("") + nav;
     }
     return tableau([L(lg, "Identifiant", "Login"), L(lg, "Droits", "Rights"), L(lg, "Connexions simultanées", "Simultaneous connections"), L(lg, "Fin", "End"),
       L(lg, "État", "Status"), L(lg, "Modifié", "Changed"), ""], l.map(function (a) {
       return '<tr><td class="m">' + esc(a.username) + "</td><td>" + droits(a, lg) + "</td><td>" + sessions(a.max_sessions, lg) + "</td><td>" +
         (a.expires_at ? jour(a.expires_at, lg) : "—") + "</td><td>" + etat(a.state, lg) + "</td><td>" + VR.depuis(a.updated_at, lg) + "</td><td>" +
         VR.btn(L(lg, "Ouvrir", "Open"), null, false, ' data-rc="ouvrir" data-id="' + Number(a.id) + '" aria-label="' + esc(L(lg, "Ouvrir le compte ", "Open account ") + a.username) + '"') + "</td></tr>";
-    }), 860);
+    }), 860) + nav;
   }
 
   function contenu(lg, d) {
-    st.d = d;
     var ad = admin();
     var head = VR.pageHead(L(lg, "Comptes NTRIP", "NTRIP accounts"),
       L(lg, "Comptes des rovers. Par défaut, tout le réseau reste ouvert comme sur Centipède : aucun identifiant n’est demandé. Un compte ne sert que sur les bases que vous réservez.",
@@ -110,7 +130,6 @@
         : VR.videInconnu(L(lg, "La liste des comptes n’a pas pu être lue (", "The account list could not be read (") + esc(e && e.message ? e.message : "?") + ").", lg)) + "</section></div>";
     }
     var li = d.liste, res = li.reserved || [], sm = li.summary || {};
-    st.comptes = Array.isArray(li.accounts) ? li.accounts : [];
     // Accès des rovers.
     var mode = li.reserve_all ? badge("warn", L(lg, "tout réservé", "all reserved")) + " " + L(lg, "Tout le réseau est réservé aux comptes : un rover sans compte est refusé partout.", "The whole network is reserved to accounts: a rover without an account is refused everywhere.")
       : res.length ? badge("warn", VR.nb(res.length, lg) + L(lg, res.length > 1 ? " bases réservées" : " base réservée", res.length > 1 ? " reserved bases" : " reserved base")) + " " + L(lg, "Les autres bases restent ouvertes à tous.", "The other bases stay open to all.")
@@ -118,7 +137,7 @@
     var acces = '<p id="rc-mode" style="margin:0;font-size:14px;line-height:1.6;color:var(--ink)">' + mode + "</p>";
     if (ad) {
       acces += '<div class="fg" style="margin-top:14px">' + texte("rc-reserves", L(lg, "Bases réservées aux comptes (points de montage séparés par des virgules ; vide : toutes ouvertes)", "Bases reserved to accounts (mountpoints separated by commas; empty: all open)"),
-        res.join(", "), ' list="rc-mps" autocomplete="off"') + caseC("rc-tout", L(lg, "Tout le réseau réservé aux comptes", "Whole network reserved to accounts"), !!li.reserve_all) + "</div>" +
+        res.join(", "), ' autocomplete="off"') + rechercheBases("rc-reserves", lg) + caseC("rc-tout", L(lg, "Tout le réseau réservé aux comptes", "Whole network reserved to accounts"), !!li.reserve_all) + "</div>" +
         rangee(VR.btn(L(lg, "Enregistrer l’accès", "Save access"), "check", true, ' data-rc="acces"')) +
         note(L(lg, "Appliqué au caster aussitôt, sans redémarrage : un rover sans compte est coupé d’une base qui devient réservée. Une base réservée n’est plus servie par le point virtuel NEAR. Les services internes du hub (contrôle qualité, inspection, VBS, Ginan) lisent les bases réservées avec leur compte de service « hub-services » (mot de passe NTRIP_SERVICE_PASSWORD de .env) ; sans ce mot de passe, ils ne les lisent plus.",
           "Applied to the caster at once, without restart: a rover without an account is cut from a base that becomes reserved. A reserved base is no longer served by the NEAR virtual point. The hub’s internal services (quality control, inspection, VBS, Ginan) read reserved bases with their “hub-services” service account (NTRIP_SERVICE_PASSWORD in .env); without that password they no longer read them."));
@@ -136,7 +155,7 @@
       [["", L(lg, "tous", "all")], ["active", L(lg, "actifs", "active")], ["suspended", L(lg, "suspendus", "suspended")], ["expired", L(lg, "expirés", "expired")]].map(function (o) {
         return '<option value="' + o[0] + '"' + (o[0] === st.etat ? " selected" : "") + ">" + o[1] + "</option>";
       }).join("") + "</select>") + "</div></div>";
-    corps.push(VR.card("user", L(lg, "Comptes", "Accounts"), null, totaux + filtres + '<div id="rc-liste">' + liste(lg) + "</div>" +
+    corps.push(VR.card("user", L(lg, "Comptes", "Accounts"), null, totaux + filtres + '<div id="rc-liste">' + liste(lg, li) + "</div>" +
       note(L(lg, "Données gardées : l’identifiant, l’empreinte du mot de passe (jamais le mot de passe), les droits, le plafond de connexions et les dates. Aucune position. Le service reste gratuit : un compte ne sert qu’à l’accès.",
         "Data kept: the login, the password hash (never the password), the rights, the connection cap and the dates. No position. The service stays free: an account is only for access.")), "c12"));
     // Journal des connexions.
@@ -189,8 +208,7 @@
       }
     }
     corps.push(VR.card("user", L(lg, "Espace « Mon compte » des rovers", "Rovers’ “My account” space"), null, cl, "c12", ' id="rc-libre"'));
-    var dl = ad ? '<datalist id="rc-mps">' + d.mps.map(function (m) { return '<option value="' + esc(m) + '"></option>'; }).join("") + "</datalist>" : "";
-    return head + VR.recent(st) + '<div class="g">' + corps.join("") + "</div>" + dl;
+    return head + VR.recent(st) + '<div class="g">' + corps.join("") + "</div>";
   }
 
   // ---- fenêtres
@@ -229,6 +247,71 @@
     return VR.msg("ok", fait + " " + L(lg, "Appliqué par le caster.", "Applied by the caster."));
   }
   function bases(v) { return String(v || "").split(/[\s,;]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  // La saisie directe reste disponible même si la recherche est indisponible.
+  function rechercheBases(id, lg) {
+    return '<details id="' + id + '-aide" style="min-width:0;grid-column:1/-1"><summary style="cursor:pointer;line-height:44px">' +
+      L(lg, "Rechercher et ajouter une base", "Find and add a base") + "</summary>" +
+      VR.champ(id + "-q", L(lg, "Point de montage ou identifiant", "Mountpoint or identifier"),
+        '<input type="search" autocomplete="off" id="' + id + '-q">') +
+      '<p role="status" style="font-size:14px;color:var(--ink2)"></p><div style="display:flex;flex-wrap:wrap;gap:8px"></div></details>';
+  }
+  function brancherBases(parent, id, lg, o) {
+    var aide = parent.querySelector("#" + id + "-aide"), champ = parent.querySelector("#" + id);
+    if (!aide || !champ || !admin()) { return; }
+    var q = aide.querySelector("input"), etat = aide.querySelector("[role=status]"), liste = aide.lastElementChild;
+    var limite = 20, minuterie;
+    function chercher(offset, delai) {
+      clearTimeout(minuterie);
+      var lecture = aide.lecture = (aide.lecture || 0) + 1;
+      function valable() { return aide.isConnected && aide.open && aide.lecture === lecture && admin(); }
+      liste.replaceChildren();
+      etat.textContent = L(lg, "Recherche…", "Searching…");
+      minuterie = setTimeout(function () {
+        if (!valable()) { return; }
+        o.api("/api/v1/bases?rights=rover&q=" + encodeURIComponent(q.value.trim()) + "&limit=" + limite + "&offset=" + offset).then(function (r) {
+          if (!valable()) { return; }
+          if (!r || r.rights !== "rover" || !Number.isSafeInteger(r.total) || r.total < 0 || !Array.isArray(r.items) ||
+              r.items.length !== Math.max(0, Math.min(limite, r.total - offset)) ||
+              r.items.some(function (b) { return !b || typeof b.mountpoint !== "string" || !b.mountpoint; })) { echec(); return; }
+          // Si la dernière page a disparu, relire la première avec le même filtre.
+          if (offset && !r.items.length) { chercher(0, 0); return; }
+          // L’offset tient compte des lignes écartées. Une page sans proposition
+          // n’empêche donc jamais de consulter la suivante.
+          var choix = r.items.filter(function (b) { return b.state !== "archived" && b.demo !== true; });
+          etat.textContent = (r.total ? "Page " + (offset / limite + 1) + " / " + Math.ceil(r.total / limite) + " · " : "") +
+            (choix.length ? L(lg, "Choisissez une base à ajouter.", "Select a base to add.") :
+              L(lg, "Aucune base proposée sur cette page.", "No suggested bases on this page."));
+          liste.innerHTML = choix.map(function (b) {
+            return VR.btn(esc(b.mountpoint), null, false, ' data-ajouter="' + esc(b.mountpoint) + '"');
+          }).join("") +
+            (offset ? VR.btn(L(lg, "Précédente", "Previous"), null, false, ' data-offset="' + (offset - limite) + '"') : "") +
+            (offset + limite < r.total ? VR.btn(L(lg, "Suivante", "Next"), null, false, ' data-offset="' + (offset + limite) + '"') : "");
+        }, echec);
+      }, delai);
+      function echec() {
+        if (!valable()) { return; }
+        etat.textContent = L(lg, "Recherche indisponible. Vous pouvez saisir les points de montage.", "Search unavailable. You can enter mountpoints manually.");
+        liste.innerHTML = (offset ? VR.btn(L(lg, "Précédente", "Previous"), null, false, ' data-offset="' + (offset - limite) + '"') : "") +
+          VR.btn(L(lg, "Réessayer", "Retry"), null, false, ' data-offset="' + offset + '"');
+      }
+    }
+    aide.addEventListener("toggle", function () {
+      if (aide.open) { q.focus(); chercher(0, 0); }
+      else { q.value = ""; clearTimeout(minuterie); }
+    });
+    if (aide.open) { chercher(0, 0); }
+    q.addEventListener("input", function () { chercher(0, 250); });
+    liste.addEventListener("click", function (ev) {
+      var b = ev.target.closest("button");
+      if (!b || !admin()) { return; }
+      if (b.hasAttribute("data-offset")) { q.focus(); chercher(Number(b.dataset.offset), 0); return; }
+      var mp = b.dataset.ajouter, actuelles = bases(champ.value);
+      if (actuelles.includes(mp)) { etat.textContent = mp + L(lg, " est déjà dans la liste.", " is already listed."); return; }
+      champ.value = actuelles.concat(mp).join(", ");
+      champ.dispatchEvent(new Event("input", { bubbles: true }));
+      etat.textContent = mp + L(lg, " ajoutée à la liste. Enregistrez pour appliquer.", " added to the list. Save to apply.");
+    });
+  }
   function fin(v) { return v ? new Date(v + "T23:59:59").toISOString().replace(/\.\d+Z$/, "Z") : null; }
   function dateChamp(t) {
     var d = t ? new Date(t) : null;
@@ -246,7 +329,7 @@
     h += '<label for="rcf-tout" style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="rcf-tout"' +
       (a && a.all_mounts ? " checked" : "") + ' style="width:20px;height:20px;margin:0;flex:none">' + L(lg, "Toutes les bases", "All bases") + "</label>" +
       VR.champ("rcf-bases", L(lg, "Ou ces bases (points de montage séparés par des virgules)", "Or these bases (mountpoints separated by commas)"),
-        '<input id="rcf-bases" list="rc-mps" autocomplete="off" value="' + esc(a ? (a.mounts || []).join(", ") : "") + '">') +
+        '<input id="rcf-bases" autocomplete="off" value="' + esc(a ? (a.mounts || []).join(", ") : "") + '">') + rechercheBases("rcf-bases", lg) +
       VR.champ("rcf-max", L(lg, "Connexions simultanées (1 à 1000, ou -1 sans limite)", "Simultaneous connections (1 to 1000, or -1 for no limit)"),
         '<input id="rcf-max" inputmode="numeric" value="' + esc(a ? String(a.max_sessions) : "1") + '">') +
       VR.champ("rcf-fin", L(lg, "Date de fin (vide : sans fin)", "End date (empty: none)"), '<input id="rcf-fin" type="date" value="' + esc(a ? dateChamp(a.expires_at) : "") + '">');
@@ -264,6 +347,7 @@
   function nouveau(o, lg) {
     VR.ouvrir('<h2 id="dlgT">' + L(lg, "Nouveau compte NTRIP", "New NTRIP account") + "</h2>" + formulaire(null, lg) + '<div class="pied">' +
       VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") + VR.btn(L(lg, "Créer", "Create"), null, true, " data-ok") + "</div>", function (dlg) {
+      brancherBases(dlg, "rcf-bases", lg, o);
       dlg.querySelector("[data-ok]").addEventListener("click", function () {
         var err = dlg.querySelector(".err"), bt = this, nom = dlg.querySelector("#rcf-nom").value.trim(), mdp = dlg.querySelector("#rcf-mdp").value;
         if (!/^[A-Za-z0-9._@+-]{1,64}$/.test(nom)) { err.hidden = false; err.textContent = L(lg, "Identifiant : 1 à 64 lettres, chiffres ou . _ @ + -", "Login: 1 to 64 letters, digits or . _ @ + -"); return; }
@@ -317,6 +401,7 @@
       }), 440) : "<p>" + L(lg, "Aucun changement noté.", "No change recorded.") + "</p>");
       h += '<div class="pied">' + VR.btn(L(lg, "Fermer", "Close"), null, false, " data-fermer") + "</div>";
       VR.ouvrir(h, function (dlg) {
+        brancherBases(dlg, "rcf-bases", lg, o);
         dlg.querySelectorAll("[data-rcd]").forEach(function (b) {
           b.addEventListener("click", function () { actionCompte(o, lg, a, b.getAttribute("data-rcd"), dlg, b); });
         });
@@ -460,6 +545,7 @@
     VR.rattacher();
     VR.surFermeture(o.rendre);
     var lg = o.langue();
+    brancherBases(main, "rc-reserves", lg, o);
     // Brouillon : chaque champ marqué data-b garde sa valeur d'une relecture à l'autre.
     main.querySelectorAll("[data-b]").forEach(function (el) {
       var garder = function () { st.brouillon[el.id] = el.type === "checkbox" ? el.checked : el.value; };
@@ -468,8 +554,39 @@
     });
     // Recherche et état : la liste seule est récrite (le champ garde le curseur).
     var q = main.querySelector("#rc-q"), et = main.querySelector("#rc-etat"), boite = main.querySelector("#rc-liste");
-    if (q && boite) { q.addEventListener("input", function () { st.q = q.value.trim(); boite.innerHTML = liste(lg); }); }
-    if (et && boite) { et.addEventListener("change", function () { st.etat = et.value; boite.innerHTML = liste(lg); }); }
+    if (q && et && boite) {
+      var minuterie;
+      boite.lecture = (boite.lecture || 0) + 1;
+      function chercher(debut, delai) {
+        clearTimeout(minuterie);
+        var numero = ++boite.lecture;
+        st.q = q.value.trim(); st.etat = et.value; st.debut = debut;
+        if (d.liste.accounts.length === d.liste.summary.total) { boite.innerHTML = liste(lg, d.liste); return; }
+        var chemin = cheminComptes();
+        function valable() { return numero === boite.lecture && boite.isConnected; }
+        function echec() {
+          if (!valable()) { return; }
+          boite.innerHTML = '<p role="status">' + L(lg, "Recherche indisponible.", "Search unavailable.") + "</p>" +
+            VR.btn(L(lg, "Réessayer", "Retry"), null, false, ' data-page="' + debut + '"');
+        }
+        boite.innerHTML = '<p role="status">' + L(lg, "Recherche…", "Searching…") + "</p>";
+        minuterie = setTimeout(function () {
+          if (!valable()) { return; }
+          o.api(chemin).then(function (li) {
+            if (!valable()) { return; }
+            if (!pageValide(li, debut)) { echec(); return; }
+            boite.innerHTML = liste(lg, li);
+          }, echec);
+        }, delai);
+      }
+      q.addEventListener("input", function () { chercher(0, 250); });
+      et.addEventListener("change", function () { chercher(0, 0); });
+      boite.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-page]");
+        if (b) { q.focus(); chercher(Number(b.dataset.page), 0); }
+      });
+      if (d.chemin !== cheminComptes()) { chercher(st.debut, 0); }
+    }
     main.addEventListener("click", function (ev) {
       var el = ev.target.closest("[data-rc]");
       if (!el || !main.contains(el)) { return; }
