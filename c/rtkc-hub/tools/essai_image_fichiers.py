@@ -101,12 +101,14 @@ def essais(args, st, racine):
     for cle, rel in DEFAUTS.items():
         verifier(f'{cle} ({PREFIXE}{rel}) fourni', rel in cibles, ', '.join(cibles))
     verifier('dossier des polices copié', 'polices' in cibles, ', '.join(cibles))
-    # Renommage rtkc : serveur MCP posé sous rtkc-mcp, l'ancien nom rtkc-mcp en est un lien.
+    # Le programme doit être copié une seule fois, sans lien pointant sur lui-même.
     texte = (DEPOT / 'deploy' / 'docker' / 'hub.Dockerfile').read_text()
-    verifier('serveur MCP posé sous rtkc-mcp', re.search(r'cp mh-mcp /out/rtkc-mcp\b', texte) is not None)
-    verifier('ancien nom rtkc-mcp : lien vers rtkc-mcp',
-             re.search(r'ln -s rtkc-mcp /out/rtkc-mcp\b', texte) is not None
-             and re.search(r'cp mh-mcp /out/rtkc-mcp\b', texte) is None)
+    verifier('serveur MCP posé une fois sous rtkc-mcp',
+             len(re.findall(r'\bcp\s+mh-mcp\s+/out/rtkc-mcp(?=\s|;|$)', texte)) == 1)
+    verifier('rtkc-mcp reste un fichier, sans lien symbolique à sa place',
+             re.search(r'\bln\b[^\n;&|]*\s/out/rtkc-mcp(?=\s|;|$)', texte) is None)
+    verifier('programmes installés dans /usr/local/bin/',
+             re.search(r'(?m)^COPY --from=construction /out/ /usr/local/bin/$', texte) is not None)
 
     print('Le hub démarre avec cette arborescence')
     image = racine / 'image'
