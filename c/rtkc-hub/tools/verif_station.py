@@ -376,21 +376,27 @@ def sans_taille_gzip(etat):
     return etat
 
 
+# Un compteur d'octets peut avoir exactement la valeur du port de l'API.
+# Dans une chaîne, ne remplacer que l'adresse du banc ou une ligne de réglages.
+_PORT_LOCAL = re.compile(r'(?m)(127\.0\.0\.1:|\[::1\]:|localhost:|^[ \t]*(?:\w+_)?port[ \t]*=[ \t]*)([0-9]+)\b')
+
+
 def roles(v, ports):
-    """Chaque Station a ses ports : remplacés par leur rôle dans ce qui est comparé."""
-    par_port = sorted(ports.items(), key=lambda x: -x[1])
-    if isinstance(v, dict):
-        return {k: roles(x, ports) for k, x in v.items()}
-    if isinstance(v, list):
-        return [roles(x, ports) for x in v]
-    if isinstance(v, int) and not isinstance(v, bool):
-        for role, port in par_port:
-            if v == port:
-                return f'<port {role}>'
-    if isinstance(v, str):
-        for role, port in par_port:
-            v = v.replace(str(port), f'<port {role}>')
-    return v
+    """Identifier les ports locaux sans jamais transformer les mesures de la Station."""
+    noms = {str(port): f'<port {role}>' for role, port in ports.items()}
+
+    def remplacer(x, cle=''):
+        if isinstance(x, dict):
+            return {k: remplacer(y, k) for k, y in x.items()}
+        if isinstance(x, list):
+            return [remplacer(y) for y in x]
+        if (cle == 'port' or cle.endswith('_port')) and type(x) in (str, int):
+            return noms.get(str(x), x)
+        if isinstance(x, str):
+            return _PORT_LOCAL.sub(lambda m: m[1] + noms.get(m[2], m[2]), x)
+        return x
+
+    return remplacer(v)
 
 
 class Station:
