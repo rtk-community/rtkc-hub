@@ -6,6 +6,7 @@ import argparse
 from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
+import socket
 from socketserver import TCPServer
 import subprocess
 import tempfile
@@ -125,23 +126,34 @@ def essai(binaire, s, racine, panne):
         assert etat["refus"] == indice and etat["dernier"] == etat["en_attente"] == 1000
     assert not s.lots
 
-    if panne:
-        # Réserver un port local sans l'écouter pour que la panne soit déterministe.
-        import socket
-        with socket.socket() as reserve:
-            reserve.bind(("127.0.0.1", 0))
-            debut_ns = time.monotonic_ns()
-            debut = debut_ns / 1e9
-            for tentative in range(7):
+    # Collecteur absent : port local réservé sans écoute, pour un refus de connexion déterministe.
+    # Sept tentatives, chacune par un nouveau processus qui ne garde aucune horloge de l'une à
+    # l'autre : rien n'est perdu ni livré, chaque échec est compté. Avec --panne-60s, les mêmes
+    # tentatives sont espacées de 10 s pour couvrir 60 s d'absence.
+    with socket.socket() as reserve:
+        reserve.bind(("127.0.0.1", 0))
+        avant_panne = fichier.read_bytes()
+        debut_ns = time.monotonic_ns()
+        debut = debut_ns / 1e9
+        for tentative in range(7):
+            if panne:
                 time.sleep(max(0, debut + 10 * tentative - time.monotonic()))
-                etat = commande("envoyer", str(reserve.getsockname()[1]), attendu=3)
-                assert etat["en_attente"] == 1000 and etat["livres"] == 0
-                assert etat["echecs"] == tentative + 1 and not s.lots
+            etat = commande("envoyer", str(reserve.getsockname()[1]), attendu=3)
+            assert etat["en_attente"] == 1000 and etat["livres"] == 0
+            assert etat["echecs"] == tentative + 1 and not s.lots
+            assert etat["dernier"] == 1000 and etat["acquitte"] == etat["expires"] == 0
+        apres_panne = json.loads(fichier.read_text())
+        assert apres_panne["attente"] == json.loads(avant_panne)["attente"]
+        assert len(apres_panne["attente"]) == 1000
+        if panne:
             assert time.monotonic() - debut >= 60
+    if panne:
         print(json.dumps({"debut_panne_ns": debut_ns, "duree_s": 60, "maximum": 1000}))
+    else:
+        print("Collecteur absent : 7 refus de connexion, 1 000 événements gardés, 0 livré.")
     s.mode = "perte"
     etat = commande("envoyer", s.port, attendu=3)
-    assert etat["echecs"] == (8 if panne else 1) and etat["acquitte"] == 64 and etat["en_attente"] == 936
+    assert etat["echecs"] == 8 and etat["acquitte"] == 64 and etat["en_attente"] == 936
     assert commande("etat") == etat
     assert s.lots == [(flux, 1, 64), (flux, 65, 128)]
     s.mode = "coupure"
@@ -172,7 +184,7 @@ def essai(binaire, s, racine, panne):
     for indice, mode in enumerate(("flux", "numero", "vide", "erreur", "redirection", "long"), 1):
         s.mode = mode
         etat = commande("envoyer", s.port, attendu=3)
-        assert len(s.lots) == 18 + indice and etat["echecs"] == (8 if panne else 1) + indice
+        assert len(s.lots) == 18 + indice and etat["echecs"] == 8 + indice
         assert etat["acquitte"] == 1000 and etat["en_attente"] == 1
     s.mode = "normal"
     assert commande("envoyer", s.port)["acquitte"] == 1001

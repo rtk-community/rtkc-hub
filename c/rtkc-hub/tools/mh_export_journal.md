@@ -116,3 +116,8 @@ des erreurs de transport. Les compteurs portent sur la file courante.
 boucle locale. Le scénario vérifie 1 000 numéros après perte d'une réponse et
 arrêt brutal du processus. Il contrôle aussi les répétitions, les accusés
 incorrects, la capacité, l'expiration simulée et le filtrage des champs.
+Il commence par un collecteur absent : sept envois vers un port local sans écoute,
+sans attente entre eux. Aucun événement n'est perdu ni livré et chaque échec est
+compté. L'option `--panne-60s` de `tests/essai_export_journal.py` espace ces mêmes
+sept envois de 10 secondes pour couvrir 60 secondes d'absence. Cette version longue
+reste à lancer à la main : elle ne fait pas partie de `make check`.
