@@ -1188,6 +1188,50 @@ def essais(args, st, racine):
         regler({'modules': module_om()})
         psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
 
+        print('Essai manuel : jamais sur la case d\'une base sans accord')
+        faux.reponse = (200, corps_om()[0], {}, 0)
+        base('MT10', 10.02, 10.03)                  # case 10.00 / 10.00, sans accord
+        base('MT11', 10.04, 9.97)                   # même case, sans accord
+        base('MT12', 20.0, 20.0)                    # autre case, archivée, sans accord
+        psql(pg, "UPDATE bases SET state = 'archived' WHERE mountpoint = 'MT12'")
+        psql(pg, "INSERT INTO bases (mountpoint, origin, state, country, lat, lon) VALUES ('MT13', 'remote', 'active',"
+                 " 'FRA', 30.0, 30.0)")              # autre case : base d'un autre réseau, pas une base locale
+        avant = len(faux.requetes)
+        appels = etat_affiche()['calls_today']
+        n_j = journal('meteo_sources_essai')
+        s, v = essai(10.0, 10.0)
+        verifier('case d\'une base sans accord : essai refusé (409), motif donné',
+                 s == 409 and 'accord' in json.dumps(v, ensure_ascii=False), f'{s} {message(v)}')
+        s2, v2 = essai(10.02, 10.03)
+        verifier('même refus à la position exacte de la base', s2 == 409, f'{s2} {message(v2)}')
+        verifier('refus : zéro requête au faux serveur, compteur du jour inchangé, rien de journalisé comme un essai',
+                 len(faux.requetes) == avant and etat_affiche()['calls_today'] == appels
+                 and journal('meteo_sources_essai') == n_j, f'{len(faux.requetes) - avant}')
+        s, v = accord('MT11')
+        s, v = essai(10.0, 10.0)
+        verifier('une base de la case a donné son accord : essai permis', s == 200 and v['result'] == 'ok'
+                 and len(faux.requetes) == avant + 1 and faux.requetes[-1]['requete'].get('latitude') == ['10.00']
+                 and faux.requetes[-1]['requete'].get('longitude') == ['10.00'], f'{s} {message(v)}')
+        appel(port, 'PUT', '/api/v1/bases/MT11/meteo/accord', proprio, {'enabled': False})
+        s, v = essai(10.0, 10.0)
+        verifier('accord retiré : essai de nouveau refusé, zéro requête', s == 409 and len(faux.requetes) == avant + 1,
+                 f'{s} {message(v)}')
+        s, v = essai(48.8, 2.3)
+        verifier('case sans aucune base : essai permis', s == 200 and v['result'] == 'ok'
+                 and len(faux.requetes) == avant + 2, f'{s} {message(v)}')
+        s, v = essai(20.0, 20.0)
+        s2, v2 = essai(30.0, 30.0)
+        verifier('case d\'une base archivée, case d\'une base d\'un autre réseau : pas une base locale, essai permis',
+                 s == 200 and v['result'] == 'ok' and s2 == 200 and v2['result'] == 'ok'
+                 and len(faux.requetes) == avant + 4, f'{s} {s2} {message(v)}')
+        s, v = regler({'grid_deg': 1.0})
+        s, v = essai(10.4, 9.6)
+        verifier('grille de 1° : la case 10 / 10 contient toujours les bases sans accord, essai refusé',
+                 s == 409 and len(faux.requetes) == avant + 4, f'{s} {message(v)}')
+        regler({'grid_deg': 0.1})
+        psql(pg, "DELETE FROM bases WHERE mountpoint IN ('MT10', 'MT11', 'MT12', 'MT13')")
+        psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:accord:MT1%'")
+
         print('Éteindre efface')
         faux.reponse = (200, corps_om()[0], {}, 0)
         psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")

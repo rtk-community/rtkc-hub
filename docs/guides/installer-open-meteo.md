@@ -298,6 +298,10 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
    Bon signe : `"result":"ok"` et un bloc `"observation"` avec des valeurs.
 
+   L'essai respecte l'accord des bases : sur une case où se trouve une base du hub, il est refusé
+   (code 409, rien n'est envoyé) tant qu'aucune base de cette case n'a donné son accord. Essayez
+   sur la position d'une base qui a donné son accord, ou sur une position sans base.
+
    **Attendez une minute avant l'étape 2** si `rate_per_min` vaut 1 (forme A) : le hub ne fait
    alors qu'un appel par minute, essai compris.
 
@@ -405,6 +409,7 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 | `state` : `en_attente` | aucun appel réussi pour l'instant | lancez la lecture d'une base |
 | `state` : `perimee` | la dernière bonne réponse a plus de `max_age_s` ; normal si personne n'a demandé de valeur depuis | relancez la lecture d'une base |
 | `state` : `limite` | le service a répondu 429 (trop d'appels) et demande d'attendre ; `limit_until` donne la fin de la pause (24 heures au plus) | attendez : éteindre, rallumer, changer un réglage ou « Reprendre » ne lève pas cette pause |
+| Essai refusé (409) : « cette case contient une base qui n'a pas donné son accord » | l'essai ne contourne pas l'accord des bases | essayez sur une base d'accord ou sur une position sans base |
 | `state` : `panne` | le service ne répond pas, ou sa réponse est vide, illisible ou une erreur (5xx) ; le hub attend de plus en plus (de 60 secondes à 1 heure) | lisez `last_error` ; vérifiez l'accès à internet, ou le serveur local |
 | `state` : `rejet_source` | le service refuse la demande (erreur 400) : modèle ou variable inconnus, position hors de la grille, modèle pas encore synchronisé | vérifiez `models=` et la zone |
 | `state` : `execution_ancienne` | serveur local : la synchronisation semble arrêtée | `docker compose logs open-meteo-sync` |

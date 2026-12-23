@@ -1214,8 +1214,36 @@ static void altitude_ajouter(mh_ctx *c, mh_db *db, const char *mp, const mh_mete
 	(void)json_object_set_new(latest, "altitude", a);
 }
 
+static bool accord_donne(mh_db *db, const char *mp);
+
+/* Accord des bases locales (non archivées) de cette case : 0 (aucune base dans la case), 1 (au moins une
+ * base de la case a donné son accord), 2 (des bases, aucune avec accord), -1 (base de données en échec). */
+static int cellule_accord(mh_db *db, const mh_meteo_cellule *cel)
+{
+	PGresult *r = mh_q(db,
+			   "SELECT mountpoint, lat, lon FROM bases WHERE origin = 'local' AND state <> 'archived'"
+			   " AND lat IS NOT NULL AND lon IS NOT NULL",
+			   0, nullptr, nullptr);
+	if (!mh_db_ok(r)) {
+		PQclear(r);
+		return -1;
+	}
+	int rc = 0;
+	for (int i = 0; i < PQntuples(r) && rc != 1; i++) {
+		mh_meteo_cellule x;
+		if (!mh_meteo_cellule_de(strtod(PQgetvalue(r, i, 1), nullptr), strtod(PQgetvalue(r, i, 2), nullptr), cel->pas_cd, &x) ||
+		    !mh_meteo_cellule_egale(&x, cel))
+			continue;
+		rc = accord_donne(db, PQgetvalue(r, i, 0)) ? 1 : 2;
+	}
+	PQclear(r);
+	return rc;
+}
+
 /* POST /api/v1/meteo/sources/{id}/essai : {lat, lon} — UN appel à la demande, sur la cellule de ce point,
- * rien n'est rangé. Le module doit être le module actif, allumé, avec une adresse. */
+ * rien n'est rangé. Le module doit être le module actif, allumé, avec une adresse. L'essai ne contourne pas
+ * l'accord par base : la case d'une base locale dont aucune n'a donné son accord est refusée (409), sans
+ * aucun appel ; une case sans base, ou avec une base d'accord, passe. */
 void mh_h_c_seul_meteo_sources_essai(mh_ctx *c)
 {
 	mh_user u;
@@ -1246,6 +1274,16 @@ void mh_h_c_seul_meteo_sources_essai(mh_ctx *c)
 	}
 	if (!mh_meteo_cellule_de(f[LAT].d, f[LON].d, g.grille_cd, &cel)) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "lat, lon : position en degrés", 0);
+		goto corps;
+	}
+	int acc = cellule_accord(db, &cel);
+	if (acc < 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto corps;
+	}
+	if (acc == 2) {
+		mh_api_error(c, MH_E_CONFLICT, nullptr,
+			     "essai refusé : cette case contient une base qui n'a pas donné son accord ; rien n'est envoyé", 0);
 		goto corps;
 	}
 	app_sortie s;

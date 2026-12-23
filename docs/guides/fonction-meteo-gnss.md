@@ -117,6 +117,9 @@ du hub (seule l'identité du programme, « RTK Community-hub »).
 **Accord par base.** Éteint par défaut : tant que le propriétaire de la base ne l'a pas donné, la
 base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un administrateur peut le
 **retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve).
+**L'appel d'essai de l'administrateur respecte aussi l'accord** : il est refusé (code 409, rien n'est
+envoyé) sur une case où se trouve une base du hub alors qu'aucune base de cette case n'a donné son
+accord. Une case sans base, ou avec au moins une base d'accord, passe.
 
 **La clé d'API est facultative.** Sans clé : l'offre gratuite. Avec une clé : l'offre payante, **au
 choix de chaque installation** ; la clé se lit dans un **fichier de secrets hors du dépôt** (lignes
