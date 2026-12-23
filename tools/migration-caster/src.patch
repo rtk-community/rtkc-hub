@@ -1,5 +1,5 @@
 diff --git a/src/config/config.c b/src/config/config.c
-index fb8425e..8cb83fd 100644
+index fb8425e..ba21e50 100644
 --- a/src/config/config.c
 +++ b/src/config/config.c
 @@ -23,0 +24 @@
@@ -175,7 +175,7 @@ index fb8425e..8cb83fd 100644
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f)
 +{
 +	struct caster_config cfg;
-+	struct erreur err;
++	struct erreur err = {0};
 +	struct yaml_noeud *racine = charger_fichier(chemin, &cfg, &err);
 +	if (racine == nullptr) {
 +		// Ni chemin, ni message libre du lecteur, même en cas d'erreur.
