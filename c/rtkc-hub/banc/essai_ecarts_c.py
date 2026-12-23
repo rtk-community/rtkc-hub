@@ -632,6 +632,18 @@ class ContratsMetier(unittest.TestCase):
         self.assertEqual(erreurs, [])
         self.assertEqual(attendu, c)
         self.assertIn('ip', a['corps'][0])
+        declarations = e['champs_absents_lecteur']
+        self.assertEqual(set(declarations), set(details))
+        for champ in details:
+            with self.subTest(champ=champ):
+                incomplet = dict(declarations)
+                del incomplet[champ]
+                for faux in (incomplet, {**declarations, champ: ' '}):
+                    self.assertTrue(banc.ecart_c_contrat(dict(e, champs_absents_lecteur=faux), req, a)[1])
+                fuite = dict(ligne(1), **{champ: details[champ]})
+                self.assertTrue(banc.ecarts(attendu, dict(c, corps=[ligne(2), fuite])))
+        trop = dict(declarations, session_id='identifiant')
+        self.assertTrue(banc.ecart_c_contrat(dict(e, champs_absents_lecteur=trop), req, a)[1])
         for lieu in ('ip', 'lat', 'software', 'inconnu'):
             self.assertTrue(banc.ecarts(attendu, dict(c, corps=[ligne(2), dict(ligne(1), **{lieu: None})])))
         for v in ([ligne(1), ligne(2)], [ligne(2)], [dict(ligne(2), ttff_s=4), ligne(1)]):

@@ -622,6 +622,20 @@
     "rovers servis"
    ],
    "contrat": "vbs_lecteur",
+   "champs_absents_lecteur": {
+    "caster_id": "identifiant interne de la connexion au caster",
+    "class": "classification du rover",
+    "distance_km": "distance permettant de situer le rover",
+    "ip": "adresse réseau du client",
+    "lat": "latitude du rover",
+    "lon": "longitude du rover",
+    "nsats": "nombre de satellites déclaré par le rover",
+    "quality": "qualité de la position déclarée par le rover",
+    "software": "logiciel du client",
+    "started_at": "instant précis de la connexion",
+    "time_vbs_s": "temps cumulé en VBS pour cette session",
+    "user_agent": "signature du client NTRIP"
+   },
    "raison": "les deux sessions restent dans le même ordre et les sept indicateurs restent identiques. Le lecteur ne reçoit aucun détail supplémentaire",
    "decision": "Confidentialité des sessions VBS pour le rôle lecteur, docs/hub-c/administration-vbs.md, rubrique Rovers, PR n° 48 intégrée au lot n° 60 (423a8ae)."
   },

@@ -2062,6 +2062,10 @@ def ecart_c_contrat(e, req, a):
         gardes = INDICATEURS_VBS
         prives = {'caster_id', 'class', 'distance_km', 'ip', 'lat', 'lon', 'nsats', 'quality', 'software',
                   'started_at', 'time_vbs_s', 'user_agent'}
+        declarations = e.get('champs_absents_lecteur')
+        if not (isinstance(declarations, dict) and set(declarations) == prives
+                and all(isinstance(v, str) and v.strip() for v in declarations.values())):
+            return a, ['vbs_lecteur : les douze champs absents doivent être déclarés et motivés un par un']
         if not (isinstance(corps, list) and len(corps) == 2 and
                 all(isinstance(v, dict) and set(v) == gardes | prives for v in corps)):
             return a, ['vbs_lecteur : les deux sessions complètes du Rust sont attendues']
