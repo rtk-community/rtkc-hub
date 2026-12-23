@@ -2,6 +2,16 @@
 
 ## À venir
 
+- Qualité des flux. La cadence et la gigue d'un flux se mesurent avec une horloge qui ne recule jamais : une remise à l'heure du serveur ne fausse plus ces mesures. En direct, le hub C s'écarte ici volontairement de l'ancien hub Rust.
+
+- Simulateur GNSS. Après un retard (machine chargée ou programme suspendu), le simulateur réseau envoie chaque seconde manquée au lieu de sauter à l'heure du réveil.
+
+- Image du hub. Le serveur MCP est installé une seule fois, sous le nom `rtkc-mcp` ; la recette ne crée plus de lien du programme vers lui-même.
+
+- Essais. La durée des traitements Ginan est mesurée avec une horloge qui ne recule pas, l'essai des clients lents est rétabli, et l'essai des interrupteurs de Vigie vérifie le message de refus affiché après un clic.
+
+- Publication signée. Une version du hub est l'archive des sources de son étiquette (`rtkc-hub-<version>.tar.gz`), son empreinte (`SHA256SUMS`) et la signature Ed25519 de cette empreinte (`SHA256SUMS.sig`), par la même clé de publication que la Station : `ed25519:TLGx94ZQeCJB8BQjmCJmFZVITLA/xBTSfpEp6g6Sc8U=` (fichier `deploy/cle-publication.pub`). Le nouveau script `deploy/verifier-version.sh` vérifie une archive téléchargée avant l'installation, sans rien modifier. Le flux `.github/workflows/publication.yml` part d'une étiquette `vX.Y.Z` ou `vX.Y.Z-rc.N`, signe dans un environnement GitHub protégé et prépare une version **en brouillon** : rien n'est publié sans une personne. Marche à suivre : `docs/publication.md` ; notes de la première version candidate, `1.0.0-rc.1` : `docs/notes-de-version/1.0.0-rc.1.md`. Le secret de la clé privée est déposé dans l'environnement protégé. Le flux a tourné dans GitHub en essai à blanc le 23 décembre 2026, sur `main` (contrôle de la version et archive des sources ; rien de signé, rien de créé). La signature avec la vraie clé et la création du brouillon se jouent pour la première fois avec l'étiquette `v1.0.0-rc.1`. L'installation depuis une archive n'a pas été essayée. La mise à jour (`deploy/update.sh`) ne connaît pas encore les versions publiées et ne vérifie aucune signature.
+
 - VBS. La recette qui construit l’image du moteur `vbsd` est fournie : `deploy/docker/vbsd.Dockerfile`, que `docker-compose.yml` désignait sans l’avoir. Elle télécharge `vbsd` et MRTKLIB à des commits épinglés, sans correctif, et y pose le lanceur du dépôt (`deploy/vbsd/entrypoint.sh`), qui suit la consigne du hub, contrôle les fichiers de référence avant de démarrer ou de recharger le moteur, et ne laisse aucune ligne du moteur sur la sortie du conteneur. Commande : `docker compose --profile vbs build vbsd` (guide `docs/guides/installer-vbs.md`). Le lanceur est essayé avec un faux moteur ; l’image n’a pas été construite et rien n’a été joué avec le vrai moteur. Le réglage des tuiles par zone reste sans effet avec ce moteur, qui ne connaît pas l’option `--zones`. L’image garde aussi le fichier de licence de tomlc99, composant rangé dans MRTKLIB. Licences relevées sur les fichiers `LICENSE` aux commits épinglés : BSD-3-Clause pour `vbsd`, MIT pour tomlc99 (`THIRD_PARTY.md`). La construction nocturne des images (`images.yml`) construit désormais aussi celle de `vbsd` ; ce flux n’a pas encore tourné avec elle. Le lanceur n’écrit plus l’état `applied` des zones quand leur copie en service n’a pas pu être posée.
 
 - Documentation. Deux guides pas à pas pour l’installateur, à suivre une fois le hub installé : `docs/guides/installer-vbs.md` (VBS ; le moteur se construit avec la recette fournie) et `docs/guides/installer-open-meteo.md` (service en ligne ou serveur local). Liens depuis le README et `docs/exploitation.md`.
@@ -10,6 +20,10 @@
 
 - Réseau. Prévisualisation des catalogues, collecte HTTPS sur demande et partage local d’un flux de base fixe.
 - Réseau. Outil `mh-sites` : reprise locale du catalogue des bases fixes d’un autre site (photo, delta, péremption, retrait local), sans liaison réelle entre sites.
+- Sécurité du hub, compte. Changer l'adresse de courriel de son compte (« Mon compte », « Mes notifications », et les fenêtres de notifications des pages Alertes et Comptes) demande maintenant le mot de passe actuel : c'est à cette adresse qu'arrive le lien de « mot de passe oublié ». Le changement est noté au journal. Un administrateur peut toujours changer l'adresse d'un autre compte.
+- Sécurité du hub, déconnexion. « Se déconnecter » ferme la session et rend aussi inutilisable le jeton reçu à la connexion ; avant, ce jeton restait bon jusqu'à 12 heures. Fermer un appareil depuis « Mon compte » fait de même. Les autres appareils restent connectés.
+- Sécurité du hub, double vérification. Vérifié et verrouillé par un essai : la remplacer demande le mot de passe, la retirer demande le mot de passe et un code. Rien à changer dans le programme.
+- Hub, fichiers d'état. Les fichiers du VBS et des pairs du tunnel WireGuard sont écrits d'un seul coup (fichier temporaire au nom tiré au hasard, puis renommage) : une coupure ou un disque plein ne laisse plus un fichier à moitié écrit. La configuration du caster était déjà écrite ainsi ; elle n'est pas modifiée.
 
 - Hub. Le dernier relevé du serveur se lit par un index : l'accueil, la page Serveur et la page Ressources ne relisent plus tous les relevés gardés à chaque affichage.
 
@@ -70,8 +84,9 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 - Un caster NTRIP écrit en C23, de zéro, par le projet. C'est un programme indépendant.
 - NTRIP versions 1 et 2, table des sources, comptes des bases (`source.auth`).
 - Rechargement de la configuration à chaud, sur signal ou demandé par le hub.
-- Point de montage virtuel `NEAR` (la base la plus proche du rover) : présent, mais son étape de
-  conception n'est pas encore finie (voir `caster/README.md`).
+- Point de montage virtuel `NEAR` (la base la plus proche du rover) : en service, publié
+  d'origine dans la table des sources. Le choix entre plusieurs bases et le changement de base
+  quand le rover se déplace ne sont essayés qu'à la demande.
 - Accès par rover (droits par point de montage, plafond de sessions), éteint par défaut.
   Blocage progressif d'une adresse après plusieurs mots de passe faux, actif par défaut.
 - TLS par port d'écoute, éteint par défaut.

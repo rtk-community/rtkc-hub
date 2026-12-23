@@ -46,6 +46,8 @@
       sansCourriel: "Aucun serveur de courriel n’est réglé sur le hub (SMTP_URL, SMTP_FROM) : l’adresse est gardée pour plus tard.",
       sansTelegram: "Telegram n’est pas réglé sur le hub (TELEGRAM_BOT_TOKEN) : l’identifiant est gardé pour plus tard.",
       annuler: "Annuler", enregistrer: "Enregistrer", enregistre: "Canaux de notification enregistrés.",
+      dlgMdp: "Mot de passe actuel", dlgMdpAide: "Demandé pour changer l’adresse de courriel : elle sert aussi à « mot de passe oublié ».",
+      mdpRequis: "Entrez votre mot de passe actuel pour changer l’adresse de courriel.", mdpFaux: "Mot de passe incorrect.",
       acquittee: "Alerte acquittée.", dejaAcquittee: "Alerte déjà acquittée.", echec: function (m) { return "Refusé par le hub : " + m; }
     },
     en: {
@@ -75,6 +77,8 @@
       sansCourriel: "No mail server is set on the hub (SMTP_URL, SMTP_FROM): the address is kept for later.",
       sansTelegram: "Telegram is not set on the hub (TELEGRAM_BOT_TOKEN): the identifier is kept for later.",
       annuler: "Cancel", enregistrer: "Save", enregistre: "Notification channels saved.",
+      dlgMdp: "Current password", dlgMdpAide: "Asked to change the email address: it is also used for “forgot password”.",
+      mdpRequis: "Enter your current password to change the email address.", mdpFaux: "Wrong password.",
       acquittee: "Alert acknowledged.", dejaAcquittee: "Alert already acknowledged.", echec: function (m) { return "Refused by the hub: " + m; }
     }
   };
@@ -230,9 +234,29 @@
     VA.dialogue(t.reglages, corps, VA.bouton(t.annuler) + VA.bouton(t.enregistrer, { plein: true, icone: "check" }), function (dlg) {
       var b = dlg.querySelectorAll(".pied button");
       b[0].addEventListener("click", VA.fermer);
+      // Changer le courriel du compte : le hub exige le mot de passe actuel (le courriel reçoit le
+      // lien de « mot de passe oublié »). Le champ n'existe que tant que l'adresse saisie diffère de
+      // celle du compte ; le mot de passe n'est gardé nulle part (il part avec la fenêtre).
+      var ic = dlg.querySelector("#al-courriel"), actuel = c.email || "";
+      var msg = function (texte) { dlg.querySelector("#al-dlg-msg").innerHTML = texte ? VA.message("err", texte) : ""; };
+      var champMdp = function () {
+        var im = dlg.querySelector("#al-mdp"), change = ic.value.trim() !== actuel;
+        if (change && !im) {
+          ic.closest(".fd").insertAdjacentHTML("afterend", VA.champ(t.dlgMdp, "", { id: "al-mdp", type: "password", auto: "current-password", aide: t.dlgMdpAide }));
+        } else if (!change && im) {
+          im.closest(".fd").remove();
+        }
+      };
+      ic.addEventListener("input", champMdp);
       b[1].addEventListener("click", function () {
-        var corpsReq = { email: dlg.querySelector("#al-courriel").value.trim(), telegram_chat_id: dlg.querySelector("#al-telegram").value.trim(),
+        champMdp();
+        var corpsReq = { email: ic.value.trim(), telegram_chat_id: dlg.querySelector("#al-telegram").value.trim(),
           webhook_url: dlg.querySelector("#al-webhook").value.trim() };
+        var im = dlg.querySelector("#al-mdp");
+        if (im) {
+          if (!im.value) { msg(t.mdpRequis); im.focus(); return; }
+          corpsReq.current_password = im.value;
+        }
         b[1].disabled = true;
         outils.api("/api/v1/me/channels", { methode: "PATCH", corps: corpsReq }).then(function () {
           VA.fermer();
@@ -241,7 +265,20 @@
         }, function (e) {
           b[1].disabled = false;
           if (e instanceof Vigie.Muet) { return; }
-          dlg.querySelector("#al-dlg-msg").innerHTML = VA.message("err", t.echec(e.message));
+          if (im && /mot de passe incorrect/.test(e.message || "")) {
+            im.value = "";
+            msg(t.mdpFaux);
+            im.focus();
+            return;
+          }
+          msg(t.echec(e.message));
+          // Le hub peut avoir enregistré le courriel avant de refuser un autre champ (webhook) :
+          // l'adresse du compte est relue, pour ne pas redemander le mot de passe.
+          if (im) {
+            outils.api("/api/v1/me/channels").then(function (r) {
+              if (r && document.contains(dlg)) { actuel = r.email || ""; champMdp(); }
+            }, function () {});
+          }
         });
       });
     });

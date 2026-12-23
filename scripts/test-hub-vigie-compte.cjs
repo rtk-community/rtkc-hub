@@ -200,20 +200,55 @@ const UA_PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/2010010
 
     // 5. Notifications : refus du hub, puis enregistrement relu.
     await ouvrir(p);
+    // Changer le courriel du compte demande le mot de passe actuel, dans un dialogue (le hub le
+    // refuse sinon) ; Telegram et le webhook seuls ne demandent rien.
+    ok(/demande votre mot de passe actuel/.test(await main(p).locator('#cpt-notif').textContent()), 'notifications : la page annonce que changer le courriel demande le mot de passe');
+    const dlgCourriel = p.locator('.voile .dlg');
+    await p.fill('#cpt-telegram', '42');
+    await main(p).locator('#cpt-notif [data-envoi]').click();
+    eq(await attendreMsg(p, 'notif', 'Canaux de notification enregistrés.'), 'Canaux de notification enregistrés.', 'notifications : Telegram seul enregistré sans mot de passe');
+    eq(await p.locator('.voile').count(), 0, 'notifications : aucun dialogue quand le courriel ne change pas');
+    await p.fill('#cpt-courriel', 'voleur@exemple.invalid');
+    await main(p).locator('#cpt-notif [data-envoi]').click();
+    await dlgCourriel.waitFor();
+    eq(await dlgCourriel.locator('h2').textContent(), 'Changer l’adresse de courriel', 'notifications : courriel changé, le mot de passe actuel est demandé');
+    await p.keyboard.press('Escape');
+    await p.locator('.voile').waitFor({ state: 'detached' });
+    eq((await api(p, 'GET', '/api/v1/me/channels')).j.email, null, 'notifications : dialogue abandonné, courriel inchangé');
+    await main(p).locator('#cpt-notif [data-envoi]').click();
+    await dlgCourriel.waitFor();
+    await p.fill('#cpt-dlg-mdp', 'mauvais-mot-de-passe-1');
+    await p.press('#cpt-dlg-mdp', 'Enter');
+    await dlgCourriel.locator('.fd.bad .hint').waitFor();
+    eq(await dlgCourriel.locator('.fd.bad .hint').textContent(), 'Mot de passe incorrect.', 'notifications : mauvais mot de passe refusé dans le dialogue');
+    eq((await api(p, 'GET', '/api/v1/me/channels')).j.email, null, 'notifications : mauvais mot de passe, courriel inchangé');
+    await p.keyboard.press('Escape');
+    await p.locator('.voile').waitFor({ state: 'detached' });
+    const sansMdp = await api(p, 'PATCH', '/api/v1/me/channels', { email: 'voleur@exemple.invalid' });
+    eq([sansMdp.s, (await api(p, 'GET', '/api/v1/me/channels')).j.email], [400, null], 'notifications : le hub refuse le courriel sans mot de passe (session seule)');
     await p.fill('#cpt-courriel', 'pas-une-adresse');
     await main(p).locator('#cpt-notif [data-envoi]').click();
+    await dlgCourriel.waitFor();
+    await p.fill('#cpt-dlg-mdp', MDP2);
+    await p.press('#cpt-dlg-mdp', 'Enter');
     await main(p).locator('#cpt-notif .fd.bad #cpt-courriel').waitFor();
     eq(await main(p).locator('#cpt-notif .fd.bad .hint').textContent(), 'Adresse de courriel invalide.', 'notifications : courriel refusé par le hub');
     await p.fill('#cpt-courriel', 'essai@exemple.invalid');
     await p.fill('#cpt-webhook', 'ftp://exemple.invalid/x');
     await main(p).locator('#cpt-notif [data-envoi]').click();
+    await dlgCourriel.waitFor();
+    await p.fill('#cpt-dlg-mdp', MDP2);
+    await p.press('#cpt-dlg-mdp', 'Enter');
     await main(p).locator('#cpt-notif .fd.bad #cpt-webhook').waitFor();
     eq(await main(p).locator('#cpt-notif .fd.bad .hint').textContent(), 'Webhook : une adresse http(s) est attendue.', 'notifications : webhook refusé par le hub');
     ok(/Aucun serveur de courriel/.test(await main(p).locator('#cpt-notif').textContent()), 'notifications : hub sans serveur de courriel signalé');
     await p.fill('#cpt-webhook', 'https://exemple.invalid/alerte');
     await p.fill('#cpt-telegram', '123456789');
+    await main(p).locator('#cpt-notif #cpt-courriel[data-actuel="essai@exemple.invalid"]').waitFor();
     await main(p).locator('#cpt-notif [data-envoi]').click();
     eq(await attendreMsg(p, 'notif', 'Canaux de notification enregistrés.'), 'Canaux de notification enregistrés.', 'notifications : enregistrées');
+    eq(await p.locator('.voile').count(), 0, 'notifications : courriel déjà enregistré, le mot de passe n\'est pas redemandé');
+    ok(!(await p.content()).includes(MDP2), 'notifications : mot de passe tapé absent du balisage');
     const c = await api(p, 'GET', '/api/v1/me/channels');
     eq([c.j.email, c.j.telegram_chat_id, c.j.webhook_url], ['essai@exemple.invalid', '123456789', 'https://exemple.invalid/alerte'], 'notifications : relues par l\'API');
     eq(await main(p).locator('#cpt-webhook').inputValue(), 'https://exemple.invalid/alerte', 'notifications : page relue');

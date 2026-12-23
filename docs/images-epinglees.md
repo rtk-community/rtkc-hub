@@ -36,12 +36,17 @@ docker-compose qui ne sont pas épinglées.
 
 ## Empreintes des artefacts d'une version publiée
 
-À la publication d'une version (`tools/paquet/nouvelle-version.sh`, puis
-`tools/paquet/journal-publication.py`), on écrit le fichier d'empreintes SHA-256 de tous les
-artefacts publiés et on le publie à côté d'eux :
+**Version du hub.** C'est le flux de publication qui écrit `SHA256SUMS` et le signe : une
+version porte l'archive des sources `rtkc-hub-<version>.tar.gz`, `SHA256SUMS` (son empreinte) et
+`SHA256SUMS.sig` (la signature de `SHA256SUMS` par la clé de publication). La marche à suivre,
+et la vérification avant d'installer, sont dans [`publication.md`](publication.md). Une empreinte
+seule dit qu'un fichier n'est pas abîmé ; c'est la signature qui dit qu'il vient du projet.
 
-    python3 -I tools/paquet/journal-publication.py empreintes hub-1.0.1.tar.gz notes-hub-1.0.1.md canal.txt --sortie SHA256SUMS
+**Autres fichiers**, hors du flux de publication : `tools/paquet/journal-publication.py` sait
+écrire un fichier d'empreintes au même format pour une liste de fichiers donnée, par exemple :
 
-Format de `sha256sum` (une ligne `<empreinte>  <nom>` par artefact, triée) ; on le vérifie avec
+    python3 -I tools/paquet/journal-publication.py empreintes notes.md canal.txt --sortie SHA256SUMS
+
+Format de `sha256sum` (une ligne `<empreinte>  <nom>` par fichier, triée) ; on le vérifie avec
 `sha256sum -c SHA256SUMS`. L'outil refuse une liste vide, un fichier absent ou vide, deux
-artefacts de même nom et un nom avec espace. Rien n'est publié par l'outil.
+fichiers de même nom et un nom avec espace. Il ne signe rien et ne publie rien.

@@ -95,6 +95,36 @@ static void jeton_de_reference(void)
 	CHECK(!check(secret, bad, &c));
 }
 
+/* Jeton lié à une session (champ « sid », propre au hub C) : « Se déconnecter » révoque la session,
+ * et le jeton tombe avec elle (src/comptes.c, mh_auth_user). */
+static void jeton_de_session(void)
+{
+	const char *secret = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+	/* sans session : exactement le jeton d'avant (et du Rust) */
+	char *a = mh_jwt_issue(secret, 40, 7, S("alice"), MH_ROLE_OPERATOR, 2000000000u, true, 3);
+	char *b = mh_jwt_issue_sid(secret, 40, 7, S("alice"), MH_ROLE_OPERATOR, 2000000000u, true, 3, nullptr);
+	char *v = mh_jwt_issue_sid(secret, 40, 7, S("alice"), MH_ROLE_OPERATOR, 2000000000u, true, 3, "");
+	CHECK(a && b && v && !strcmp(a, b) && !strcmp(a, v));
+	mh_claims c;
+	CHECK(check(secret, a, &c) && c.sid[0] == '\0');
+	mh_claims_free(&c);
+	/* avec session : le champ revient tel quel, le reste ne change pas */
+	char *s = mh_jwt_issue_sid(secret, 40, 7, S("alice"), MH_ROLE_OPERATOR, 2000000000u, true, 3, "Ab3dEf6hJk9mNp2q");
+	CHECK(s && strcmp(s, a) != 0);
+	CHECK(check(secret, s, &c) && !strcmp(c.sid, "Ab3dEf6hJk9mNp2q") && c.has_gen && c.gen == 3 && c.sub == 7 &&
+	      c.role == MH_ROLE_OPERATOR && c.exp == 2000000000u);
+	mh_claims_free(&c);
+	/* numéro de session mal formé : aucun jeton n'est émis */
+	CHECK(mh_jwt_issue_sid(secret, 40, 7, S("alice"), MH_ROLE_OPERATOR, 2000000000u, true, 3, "a\"b") == nullptr);
+	CHECK(mh_jwt_issue_sid(secret, 40, 7, S("alice"), MH_ROLE_OPERATOR, 2000000000u, true, 3, "a b") == nullptr);
+	CHECK(mh_jwt_issue_sid(secret, 40, 7, S("alice"), MH_ROLE_OPERATOR, 2000000000u, true, 3,
+			       "012345678901234567890123456789012") == nullptr); /* 33 caractères */
+	free(a);
+	free(b);
+	free(v);
+	free(s);
+}
+
 /* Cas limites trouvés par la comparaison avec l'oracle (tools/compare.py). */
 static char *forge(const char *secret, const char *hdr, const char *payload)
 {
@@ -123,6 +153,37 @@ static bool forged_ok(const char *payload)
 		mh_claims_free(&c);
 	free(t);
 	return ok;
+}
+
+/* « sid » dans un jeton reçu : pris s'il est bien formé ; sinon le jeton reste accepté (le Rust
+ * ignore ce champ) mais sans session. */
+static bool sid_de(const char *payload, const char *attendu)
+{
+	const char *secret = "k";
+	char *t = forge(secret, "{\"alg\":\"HS256\"}", payload);
+	mh_claims c;
+	bool ok = check(secret, t, &c);
+	bool pareil = ok && !strcmp(c.sid, attendu);
+	if (ok)
+		mh_claims_free(&c);
+	free(t);
+	return pareil;
+}
+
+static void sid_lu(void)
+{
+#define BASE "\"sub\":1,\"name\":\"a\",\"role\":\"admin\",\"exp\":1800003600"
+	CHECK(sid_de("{" BASE "}", ""));
+	CHECK(sid_de("{" BASE ",\"sid\":\"abcDEF0123456789\"}", "abcDEF0123456789"));
+	CHECK(sid_de("{" BASE ",\"sid\":\"\"}", ""));
+	CHECK(sid_de("{" BASE ",\"sid\":5}", ""));
+	CHECK(sid_de("{" BASE ",\"sid\":null}", ""));
+	CHECK(sid_de("{" BASE ",\"sid\":[\"x\"]}", ""));
+	CHECK(sid_de("{" BASE ",\"sid\":\"a'b\"}", ""));
+	CHECK(sid_de("{" BASE ",\"sid\":\"a\\u0000b\"}", ""));
+	CHECK(sid_de("{" BASE ",\"sid\":\"012345678901234567890123456789012\"}", ""));
+	CHECK(sid_de("{" BASE ",\"sid\":\"01234567890123456789012345678901\"}", "01234567890123456789012345678901"));
+#undef BASE
 }
 
 static void cas_limites_json(void)
@@ -243,7 +304,9 @@ int main(void)
 {
 	mots_de_passe_et_jetons();
 	jeton_de_reference();
+	jeton_de_session();
 	cas_limites_json();
+	sid_lu();
 	adresses_privees();
 	format_du_jeton();
 	empreinte();

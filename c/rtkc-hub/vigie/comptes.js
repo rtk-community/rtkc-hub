@@ -77,7 +77,9 @@
       notifs: "Mes notifications…", notifsT: "Mes notifications", notifsTxt: "Alertes de la surveillance sur les bases dont vous êtes propriétaire, envoyées par courriel, Telegram ou webhook.",
       telegram: "Telegram : identifiant de conversation (chat id)", webhook: "Webhook (adresse https qui reçoit un JSON {text, level, mountpoint, message})",
       sansSmtp: "Aucun serveur de courriel réglé sur le hub : l’adresse est gardée pour plus tard.", sansTelegram: "Aucun robot Telegram réglé sur le hub : seul le webhook sert.",
-      notifsOk: "Canaux de notification enregistrés."
+      notifsOk: "Canaux de notification enregistrés.",
+      notifsMdpAide: "Demandé pour changer l’adresse de courriel : elle sert aussi à « mot de passe oublié ».",
+      notifsMdpRequis: "Entrez votre mot de passe actuel pour changer l’adresse de courriel.", notifsMdpFaux: "Mot de passe incorrect."
     },
     en: {
       titre: "Accounts and rights", desc: "Who can enter the hub, and what each person may do. An owner only sees their own bases.",
@@ -137,7 +139,9 @@
       notifs: "My notifications…", notifsT: "My notifications", notifsTxt: "Monitoring alerts on the bases you own, sent by email, Telegram or webhook.",
       telegram: "Telegram: chat id", webhook: "Webhook (https address receiving a JSON {text, level, mountpoint, message})",
       sansSmtp: "No mail server set up on the hub: the address is kept for later.", sansTelegram: "No Telegram bot set up on the hub: only the webhook is used.",
-      notifsOk: "Notification channels saved."
+      notifsOk: "Notification channels saved.",
+      notifsMdpAide: "Asked to change the email address: it is also used for “forgot password”.",
+      notifsMdpRequis: "Enter your current password to change the email address.", notifsMdpFaux: "Wrong password."
     }
   };
   var LIEN = "flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-size:14px;";
@@ -594,15 +598,45 @@
         }]], b);
       },
       notifs: function (b) {
-        var c = d.canaux || {};
-        S.dialogue(x.notifsT, "<p>" + x.notifsTxt + '</p><div class="fg" style="margin-top:14px">' +
-          S.champ("nt-mail", x.courriel, c.email || "", { attrs: ' type="email" autocomplete="email"', aide: c.email_available ? null : x.sansSmtp }) +
+        // Changer le courriel du compte : le hub exige le mot de passe actuel (le courriel reçoit le
+        // lien de « mot de passe oublié »). Le champ n'existe que tant que l'adresse saisie diffère
+        // de celle du compte ; le mot de passe n'est gardé nulle part (il part avec la fenêtre).
+        var c = d.canaux || {}, actuel = c.email || "";
+        var champMdp = function (v) {
+          var ic = v.querySelector("#nt-mail"), im = v.querySelector("#nt-mdp"), change = ic.value.trim() !== actuel;
+          if (change && !im) {
+            ic.closest(".fd").insertAdjacentHTML("afterend", S.champ("nt-mdp", x.mdpActuel, "", { attrs: ' type="password" autocomplete="current-password"', aide: x.notifsMdpAide }));
+          } else if (!change && im) {
+            im.closest(".fd").remove();
+          }
+          return v.querySelector("#nt-mdp");
+        };
+        var w = S.dialogue(x.notifsT, "<p>" + x.notifsTxt + '</p><div class="fg" style="margin-top:14px">' +
+          S.champ("nt-mail", x.courriel, actuel, { attrs: ' type="email" autocomplete="email"', aide: c.email_available ? null : x.sansSmtp }) +
           S.champ("nt-tg", x.telegram, c.telegram_chat_id || "", { attrs: ' autocomplete="off" inputmode="numeric"', aide: c.telegram_available ? null : x.sansTelegram }) +
           S.champ("nt-wh", x.webhook, c.webhook_url || "", { attrs: ' type="url" autocomplete="off"' }) + "</div>",
         [[x.annuler, null, null], [x.enregistrer, { plein: true, icone: "ok" }, function (v) {
-          return api("/api/v1/me/channels", { methode: "PATCH", corps: { email: lire(v, "nt-mail").trim(), telegram_chat_id: lire(v, "nt-tg").trim(), webhook_url: lire(v, "nt-wh").trim() } })
-            .then(function () { apres("votre", "ok", x.notifsOk); });
+          var corps = { email: lire(v, "nt-mail").trim(), telegram_chat_id: lire(v, "nt-tg").trim(), webhook_url: lire(v, "nt-wh").trim() };
+          var im = champMdp(v);
+          if (im) {
+            if (!im.value) { im.focus(); return Promise.reject(new Error(x.notifsMdpRequis)); }
+            corps.current_password = im.value;
+          }
+          return api("/api/v1/me/channels", { methode: "PATCH", corps: corps }).then(function () { apres("votre", "ok", x.notifsOk); }, function (e) {
+            if (im && e && /mot de passe incorrect/.test(e.message || "")) {
+              im.value = "";
+              im.focus();
+              throw new Error(x.notifsMdpFaux);
+            }
+            if (!im || e instanceof Vigie.Muet) { throw e; }
+            // Le hub peut avoir enregistré le courriel avant de refuser un autre champ (webhook) :
+            // l'adresse du compte est relue, pour ne pas redemander le mot de passe.
+            return api("/api/v1/me/channels").then(function (r) {
+              if (r && v.isConnected) { actuel = r.email || ""; champMdp(v); }
+            }, function () {}).then(function () { throw e; });
+          });
         }]], b);
+        if (w) { w.querySelector("#nt-mail").addEventListener("input", function () { champMdp(w); }); }
       },
       refuser: function (b, p) {
         b.disabled = true;

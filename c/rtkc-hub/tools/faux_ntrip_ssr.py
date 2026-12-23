@@ -95,7 +95,9 @@ class FauxNtripSsr:
                 c.sendall(b'SOURCETABLE 200 OK\r\nContent-Type: text/plain\r\n\r\nENDSOURCETABLE\r\n')
                 c.close()
                 return
-            debut = time.time()
+            # Mesurer la durée avec la même horloge monotone que le lecteur.
+            # L'heure civile reste nécessaire pour dater les corrections.
+            debut = time.monotonic()
             c.sendall(b'ICY 200 OK\r\n\r\n')
             c.sendall(self.trames(p['une_fois']))
             while not self.arret:
@@ -109,7 +111,7 @@ class FauxNtripSsr:
                 if prets and not c.recv(4096):
                     break
             with self.lock:
-                self.durees.append((point, debut, time.time()))
+                self.durees.append((point, debut, time.monotonic()))
             c.close()
         except OSError:
             pass

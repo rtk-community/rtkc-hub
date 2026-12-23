@@ -235,16 +235,24 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     await sw.nth(i).click();
     await p.clock.runFor(200);
     await p.waitForTimeout(200);
+    // Garder le contrôle de l'envoi immédiat. La réponse 409 arrive indépendamment
+    // du temps simulé : attendre son affichage sans accorder de délai au départ du PUT.
+    const immediats = ecrits.length;
+    const sansAdresse = SANS_ADRESSE.test(e0[i]);
+    if (sansAdresse || immediats === 1) {
+      await V().locator('main .reg .msg').filter({ hasText: sansAdresse ? /n’a pas changé/ : INTERCEPTEE })
+        .first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    }
     const e1 = await etats();
     const changes = e0.map((v, k) => (v.split('=').pop() !== e1[k].split('=').pop() ? k : -1)).filter((k) => k >= 0);
     const msg = (await V().locator('main .reg .msg').allTextContents()).join(' | ');
     intercepter = false;
-    if (SANS_ADRESSE.test(e0[i])) {
+    if (sansAdresse) {
       ok(ecrits.length === 0 && changes.length === 0 && /n’a pas changé/.test(msg), 'données : interrupteur ' + i + ' (' + e0[i] + ') sans adresse : rien envoyé, dit (' + msg + ')');
       continue;
     }
     const ec = ecrits[0] || { corps: {} }, cle = ec.chemin + ' ' + JSON.stringify(ec.corps);
-    ok(ecrits.length === 1 && ec.m === 'PUT' && changes.length === 0 && INTERCEPTEE.test(msg) && !envoyes.has(cle),
+    ok(immediats === 1 && ecrits.length === 1 && ec.m === 'PUT' && changes.length === 0 && INTERCEPTEE.test(msg) && !envoyes.has(cle),
       'données : clic sur l\'interrupteur ' + i + ' (' + e0[i] + ') : son réglage seul est envoyé tout de suite (' + ecrits.map(decrire).join(', ') + '), refus dit, valeur du hub gardée (' + changes.join(',') + ' ; ' + msg + ')');
     envoyes.add(cle);
   }
