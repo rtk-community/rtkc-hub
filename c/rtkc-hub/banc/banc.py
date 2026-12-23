@@ -293,13 +293,15 @@ def figer_horloge_hub(hubs, J):
 def liberer_horloge_hub(hubs, f_instant):
     """Étape « horloge_hub »: « liberer » : chaque hub reprend l'horloge du passage. Écrit au plus
     tôt à F + 0,3 s : à la relecture, l'horloge du hub saute en avant (de F à l'heure du banc),
-    jamais en arrière. Puis 1,2 s (FAKETIME_CACHE_DURATION) : chaque hub a relu le fichier."""
+    jamais en arrière. Le cache de libfaketime compare les secondes entières. Avec une
+    durée de 1 s, il faut franchir deux changements de seconde pour garantir
+    une relecture au prochain appel, même juste après une mise en cache."""
     if f_instant is not None:
         time.sleep(max(0.0, f_instant + 0.3 - time.time()))
     for h in hubs:
         if getattr(h, 'horloge_hub', None):
             h.horloge_hub.write_text(texte_horloge_passage())
-    time.sleep(1.2)
+    time.sleep(2.0)
 
 
 def nettoyer_shm_faketime(dossier=Path('/dev/shm')):

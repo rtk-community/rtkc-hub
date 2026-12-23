@@ -382,6 +382,21 @@ class HorlogeDesHubs(unittest.TestCase):
         self.assertGreater(apres[1][1], apres[0][1], 'horloge arrêtée après la libération')
         self.assertGreaterEqual(apres[0][1], figees[-1][1], 'horloge monotone revenue en arrière')
 
+    def test_liberer_apres_lecture_en_debut_de_seconde(self):
+        # Le lecteur recharge le fichier figé juste avant sa réécriture. Une
+        # lecture en début de seconde expose la granularité du cache libfaketime.
+        hubs = [HubFactice(self.fichier)]
+        self.lire()
+        f = banc.figer_horloge_hub(hubs, JugeMuet())
+        time.sleep(max(0.0, f + 2.1 - time.time()))
+        figee = self.lire()
+        self.assertEqual(figee[0], float(f))
+        banc.liberer_horloge_hub(hubs, f)
+        reprise = self.lire()
+        self.assertGreater(reprise[0], f, 'première lecture encore figée')
+        self.assertLess(abs(reprise[0] - time.time()), 2.0)
+        self.assertGreater(reprise[1], figee[1])
+
     def test_sans_horloge_propre(self):
         with self.assertRaises(RuntimeError):
             banc.figer_horloge_hub([HubFactice(None)], JugeMuet())
