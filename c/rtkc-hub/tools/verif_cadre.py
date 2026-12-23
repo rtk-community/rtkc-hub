@@ -40,8 +40,6 @@ ADRESSES_V6 = ['2001:db8::7']
 RESEAUX_DOCKER = [('mhd0', '172.17.0.2/16'), ('mhd1', '172.31.254.3/29')]
 
 
-
-
 def env_decalage():
     """Essai de l'indépendance au jour (VERIF_DECALAGE, par exemple « +10d ») : variables qui
     décalent l'horloge murale d'un programme par libfaketime (banc.FAKETIME), le même décalage pour

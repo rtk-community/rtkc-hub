@@ -1628,6 +1628,9 @@ verif-hub-complet-rust:
 	$(MAKE) $(VHC_DEPS)
 	$(PYTHON) -I tools/verif_hub_complet.py --rust-dir $(RUST_DIR) --c-dir $(B) --caster $(CASTER) $(if $(TEMOIN),--temoin)
 	$(if $(TEMOIN),,$(PYTHON) -I tools/essai_contrat_hub_complet.py)
+# Le premier renouvellement conserve le témoin de migration sous
+# tests/hub-complet-historique.json, à versionner avec le jeu renouvelé.
+# L'essai contrôle séparément cette archive et les sommes du jeu actif.
 verif-hub-complet-figer:
 	@$(call exiger_rust,verif-hub-complet-figer)
 	$(MAKE) $(VHC_DEPS)

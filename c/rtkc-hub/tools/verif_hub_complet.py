@@ -51,6 +51,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ICI = Path(__file__).resolve().parent
+SCENARIO = 'hub_complet::chaine'
+REFERENCE = ICI.parent / 'tests/reference-rust/verif-hub-complet'
+ARCHIVE_HISTORIQUE = ICI.parent / 'tests/hub-complet-historique.json'
 RACINE = ICI.parents[2]
 sys.path[:0] = [str(ICI.parent / 'banc'), str(ICI)]
 
@@ -593,7 +596,13 @@ def alertes_mcp_historiques(reponses):
 
 
 def projection_c(c, lancement, releve):
-    """Contrôler les ajouts du Hub C sur une copie, avant la comparaison intégrale."""
+    """Contrôler les ajouts du Hub C sur une copie, avant la comparaison intégrale.
+
+    Les règles de requêtes de banc/ecarts_c.json s'appliquent aux requêtes HTTP
+    nommées du banc. Ici, une même alerte se retrouve dans le SQL, l'API et les
+    outils MCP. En contrôler ensemble le contenu, le compte et les limites avant
+    de comparer au témoin. Une alerte manquante est elle aussi un écart.
+    """
     releves = deepcopy(c.releve)
     lectures = dict(releves)
 
@@ -706,6 +715,37 @@ def migrer_temoin(fige):
     return attendu
 
 
+def conserver_historique(fichier, archive):
+    """Au premier remplacement du jeu livré, garder le témoin des tests de migration.
+
+    Le fichier de test se trouve hors de la référence active. Ne jamais le remplacer
+    par le résultat d’un nouveau passage, ni accepter une copie altérée.
+    """
+    if not archive.exists():
+        brut = fichier.read_bytes()
+        exiger(hashlib.sha256(brut).hexdigest() == HISTORIQUE, 'ancien témoin de migration absent ou altéré')
+        with archive.open('xb') as f:
+            f.write(brut)
+    exiger(hashlib.sha256(archive.read_bytes()).hexdigest() == HISTORIQUE, 'témoin de migration altéré')
+
+
+def fermer_piles(piles):
+    """Conserver les erreurs du passage et tenter chaque arrêt, y compris si un démontage échoue."""
+    for p in piles:
+        for nom, action in [('arrêt des services', p.arreter_services), ('arrêt du banc', p.e.terminer)]:
+            try:
+                action()
+            except Exception as e:
+                p.defauts.append(f'{nom} impossible ({type(e).__name__})')
+        if hasattr(p, 'disque_essai'):
+            try:
+                fin = subprocess.run(['umount', str(p.disque_essai)], capture_output=True, timeout=30)
+                if fin.returncode:
+                    p.defauts.append(f'démontage du disque d’essai, code {fin.returncode}')
+            except (OSError, subprocess.TimeoutExpired) as e:
+                p.defauts.append(f'démontage du disque d’essai impossible ({type(e).__name__})')
+
+
 def jouer(pil, args, cadre, banc):
     import compare_host
     import compare_qc_service as qcs
@@ -727,7 +767,7 @@ def jouer(pil, args, cadre, banc):
     fige = None
     historique = False
     if args.reference:
-        fichier = Path(args.reference) / cadre.nom_fige('hub_complet::chaine')
+        fichier = Path(args.reference) / cadre.nom_fige(SCENARIO)
         if not fichier.is_file():
             raise SystemExit(f'{args.reference} : pas de pile Rust figée')
         brut = fichier.read_bytes()
@@ -960,16 +1000,7 @@ def jouer(pil, args, cadre, banc):
         ecarts.append('pilote interrompu : ' + traceback.format_exc(limit=8))
         bilan = {}
     finally:
-        for p in piles:
-            try:
-                p.arreter_services()
-            except Exception:
-                pass
-            try:
-                p.e.terminer()
-            finally:
-                if hasattr(p, 'disque_essai'):
-                    subprocess.run(['umount', str(p.disque_essai)], check=True)
+        fermer_piles(piles)
         # Journaux et fichiers de chaque pile gardés pour lecture (le dossier du banc est supprimé).
         import shutil
         sortie = ICI.parent / 'build' / 'verif-hub-complet'
@@ -1031,10 +1062,12 @@ def jouer(pil, args, cadre, banc):
             return code or 1
         import shutil
         d = Path(args.figer)
+        if d.resolve() == REFERENCE.resolve():
+            conserver_historique(d / cadre.nom_fige(SCENARIO), ARCHIVE_HISTORIQUE)
         if d.exists():
             shutil.rmtree(d)
         p = piles[0]
-        cadre.ecrire_fige(d, 'hub_complet::chaine', p.e, extra={
+        cadre.ecrire_fige(d, SCENARIO, p.e, extra={
             'fx': fx[0], 'qc': qc_rust,
             'rovers': {mp: [len(p.rov[mp].recu), hashlib.sha256(bytes(p.rov[mp].recu)).hexdigest()] for mp in ('B1', 'B1T')}})
         cadre.signer_fige(d, f'make verif-hub-complet-figer RUST=…/target/debug/backoffice (--secondes {args.secondes})',

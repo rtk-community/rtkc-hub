@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
 """Contre-épreuves locales des contrats de la pile complète.
 
 Après verif-hub-complet ou verif-hub-complet-rust, exécuter depuis c/rtkc-hub
@@ -9,14 +10,18 @@ Le relevé brut reste intact. Les réglages de décembre et janvier sont synthé
 import hashlib
 import json
 import sys
+import subprocess
 import unittest
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import verif_hub_complet as pile  # noqa: E402
+import verif_cadre as cadre  # noqa: E402
 
 INSTANT = 1767398925  # 3 janvier 2026 à 00 h 08 min 45 s UTC
 TEMOIN = '{"key": "temoin", "value": 37}'
@@ -35,11 +40,57 @@ def projection(releves):
     return pile.projection_c(c, INSTANT, INSTANT)
 
 
+def temoin_migration():
+    f = pile.ARCHIVE_HISTORIQUE
+    if not f.exists():
+        f = pile.REFERENCE / cadre.nom_fige(pile.SCENARIO)
+    return f.read_bytes()
+
+
+class CycleDeVie(unittest.TestCase):
+    def test_reference_active(self):
+        dossier = cadre.charger_reference(pile.REFERENCE)
+        fichier = dossier / cadre.nom_fige(pile.SCENARIO)
+        d = json.loads(fichier.read_bytes())
+        self.assertEqual(d['essai'], pile.SCENARIO)
+        self.assertEqual(cadre.CoteFige(d).defauts, [])
+
+    def test_remplacement_de_la_reference(self):
+        with TemporaryDirectory() as dossier:
+            active = Path(dossier) / cadre.nom_fige(pile.SCENARIO)
+            archive = Path(dossier) / 'historique.json'
+            brut = temoin_migration()
+            active.write_bytes(brut)
+            pile.conserver_historique(active, archive)
+            self.assertEqual(archive.read_bytes(), brut)
+            active.write_bytes(b'{}')
+            pile.conserver_historique(active, archive)
+            self.assertEqual(archive.read_bytes(), brut)
+            archive.write_bytes(b'{}')
+            with self.assertRaises(ValueError):
+                pile.conserver_historique(active, archive)
+            with self.assertRaises(ValueError):
+                pile.conserver_historique(active, Path(dossier) / 'absente.json')
+
+    def test_demontage_en_echec_et_arret_des_deux_piles(self):
+        for erreur in (OSError(), subprocess.TimeoutExpired('umount', 30), SimpleNamespace(returncode=1)):
+            piles = [SimpleNamespace(defauts=[], disque_essai='factice', arreter_services=Mock(),
+                                     e=SimpleNamespace(terminer=Mock())) for _ in range(2)]
+            piles[0].defauts.append('écart initial')
+            with patch.object(pile.subprocess, 'run', side_effect=[erreur, SimpleNamespace(returncode=0)]) as essai:
+                pile.fermer_piles(piles)
+            self.assertEqual(essai.call_count, 2)
+            for p in piles:
+                p.arreter_services.assert_called_once_with()
+                p.e.terminer.assert_called_once_with()
+            self.assertEqual(piles[0].defauts[0], 'écart initial')
+            self.assertIn('démontage', piles[0].defauts[1])
+            self.assertEqual(piles[1].defauts, [])
+
+
 class Historique(unittest.TestCase):
     def setUp(self):
-        import verif_cadre as cadre
-        f = ICI.parent / 'tests/reference-rust/verif-hub-complet/hub_complet__chaine.json'
-        brut = f.read_bytes()
+        brut = temoin_migration()
         self.assertEqual(hashlib.sha256(brut).hexdigest(), pile.HISTORIQUE)
         self.initial = cadre.CoteFige(json.loads(brut))
         self.attendu = pile.migrer_temoin(self.initial)
@@ -62,8 +113,6 @@ class Historique(unittest.TestCase):
     def test_migrations_dans_le_dossier_configure(self):
         import donnees_hub
         import os
-        from tempfile import TemporaryDirectory
-        from unittest.mock import patch
 
         source = donnees_hub.migrations()
         with TemporaryDirectory() as dossier, patch.dict(os.environ, HUB_MIGRATIONS=dossier):
