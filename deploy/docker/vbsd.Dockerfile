@@ -5,8 +5,8 @@
 #
 # Ce fichier et le lanceur (deploy/vbsd/) sont à nous. Le code de vbsd et de MRTKLIB n'est pas
 # dans ce dépôt : la construction le récupère par git, en HTTPS, à un commit épinglé écrit en
-# entier, et refuse tout autre commit. Aucun correctif n'est appliqué. Les deux fichiers de licence
-# sont gardés dans l'image (/usr/share/doc/vbsd). Inventaire : THIRD_PARTY.md (« Composants tiers
+# entier, et refuse tout autre commit. Aucun correctif n'est appliqué. Leurs deux fichiers de licence et
+# celui de tomlc99, rangé dans MRTKLIB, sont gardés dans l'image (/usr/share/doc/vbsd). Inventaire : THIRD_PARTY.md (« Composants tiers
 # compilés »). Suivi des versions : scripts/veille-outils.toml. MRTKLIB_COMMIT est aussi le commit
 # de tiers/versions/mrtklib.ORIGINE (« tiers/tiers.sh verifier » refuse un écart).
 #
@@ -41,6 +41,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=build /src/millipede-vbs-service/vbs-engine/tools/vbsd /usr/local/bin/vbsd
 COPY --from=build /src/millipede-vbs-service/LICENSE /usr/share/doc/vbsd/LICENSE
 COPY --from=build /src/MRTKLIB/LICENSE /usr/share/doc/vbsd/LICENSE.mrtklib
+# tomlc99 : composant d'un autre projet rangé dans MRTKLIB avec son propre fichier de licence
+# (tiers/versions/mrtklib.MANIFESTE.sha256). La construction échoue s'il manque.
+COPY --from=build /src/MRTKLIB/src/core/tomlc99/LICENSE /usr/share/doc/vbsd/LICENSE.tomlc99
 COPY deploy/vbsd/entrypoint.sh /usr/local/bin/vbsd-entrypoint
 COPY deploy/vbsd/journal.sh deploy/vbsd/supervision.sh /usr/local/lib/vbsd/
 RUN chmod 0755 /usr/local/bin/vbsd-entrypoint \

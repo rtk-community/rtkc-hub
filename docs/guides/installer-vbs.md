@@ -64,8 +64,9 @@ vérifiée ».
   l'image Debian, les dépôts de paquets Debian, et `github.com` pour `vbsd` et MRTKLIB.
 - La **licence du moteur** : l'inventaire [`THIRD_PARTY.md`](../../THIRD_PARTY.md) note
   BSD-3-Clause pour `vbsd`, **à confirmer** : lisez le fichier `LICENSE` de son dépôt avant de
-  l'utiliser. L'image garde les deux fichiers de licence (`vbsd` et MRTKLIB) dans
-  `/usr/share/doc/vbsd`.
+  l'utiliser. L'image garde dans `/usr/share/doc/vbsd` les fichiers de licence
+  de `vbsd`, de MRTKLIB et de tomlc99 (composant rangé dans MRTKLIB, licence à relever sur son
+  fichier).
 - De la place sur la machine : le hub compte, à titre d'**estimation**, 512 Mio de mémoire et un
   cœur de processeur pour le VBS d'une région (`docs/hub-c/moteurs.md`). Le service `vbsd` de
   `docker-compose.yml` n'a pas de limite de mémoire.
