@@ -87,6 +87,8 @@
       dlgCodesTxt: "Chaque code de secours remplace une fois l’application (téléphone perdu). Gardez-les hors ligne : ils ne seront plus montrés. Sans eux : hubctl user totp-off sur la machine du hub.",
       copier: "Copier les codes", copies: "Codes copiés.", noter: "J’ai noté les codes",
       dlgDesactiver: "Désactiver la double authentification", dlgNouveaux: "Nouveaux codes de secours",
+      dlgCourriel: "Changer l’adresse de courriel", dlgCourrielTxt: "Entrez votre mot de passe actuel : cette adresse sert aussi à « mot de passe oublié ».",
+      courrielMdp: "Changer cette adresse demande votre mot de passe actuel.",
       dlgNouveauxTxt: "Les anciens codes de secours ne vaudront plus.",
       codeActuel: "Code actuel (ou code de secours)", codeSeul: "Code actuel",
       dlgTout: "Déconnecter tous les appareils ?",
@@ -157,6 +159,8 @@
       dlgCodesTxt: "Each recovery code replaces the app once (lost phone). Keep them offline: they will not be shown again. Without them: hubctl user totp-off on the hub machine.",
       copier: "Copy the codes", copies: "Codes copied.", noter: "I have written the codes down",
       dlgDesactiver: "Turn off two-factor authentication", dlgNouveaux: "New recovery codes",
+      dlgCourriel: "Change the email address", dlgCourrielTxt: "Enter your current password: this address is also used for “forgot password”.",
+      courrielMdp: "Changing this address asks for your current password.",
       dlgNouveauxTxt: "The old recovery codes will no longer work.",
       codeActuel: "Current code (or recovery code)", codeSeul: "Current code",
       dlgTout: "Sign out all devices?",
@@ -178,6 +182,7 @@
     "aucune activation en cours : recommencer": ["Aucune activation en cours : recommencez.", "No activation in progress: start again."],
     "double authentification non activée": ["La double authentification n’est pas activée.", "Two-factor authentication is not on."],
     "adresse de courriel invalide": ["Adresse de courriel invalide.", "Invalid email address."],
+    "mot de passe actuel requis pour changer l'adresse de courriel": ["Entrez votre mot de passe actuel pour changer l’adresse de courriel.", "Enter your current password to change the email address."],
     "webhook : URL http(s) attendue": ["Webhook : une adresse http(s) est attendue.", "Webhook: an http(s) address is expected."],
     "droits insuffisants": ["Vous n’avez pas le droit de faire cela.", "You are not allowed to do this."],
     "introuvable": ["Introuvable : la page n’est plus à jour, elle vient d’être relue.", "Not found: the page was out of date and has been reloaded."]
@@ -321,7 +326,7 @@
     if (!c) { return h + note(t.notifNd) + message("notif", l) + "</section>"; }
     h += '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.notifAide + "</p>" +
       '<form data-f="notif" novalidate autocomplete="off"><div class="fg">' +
-      champ("cpt-courriel", t.courriel, 'type="email" maxlength="200" value="' + esc(c.email || "") + '"', c.email_available ? t.courrielOui : t.courrielNon) +
+      champ("cpt-courriel", t.courriel, 'type="email" maxlength="200" value="' + esc(c.email || "") + '" data-actuel="' + esc(c.email || "") + '"', (c.email_available ? t.courrielOui : t.courrielNon) + " " + t.courrielMdp) +
       champ("cpt-telegram", t.telegram, 'maxlength="32" inputmode="numeric" value="' + esc(c.telegram_chat_id || "") + '"', c.telegram_available ? t.tgOui : t.tgNon) +
       champ("cpt-webhook", t.webhook, 'type="url" maxlength="300" value="' + esc(c.webhook_url || "") + '"') +
       "</div>" + actions(bouton(t.enregistrer, 'data-envoi="notif"', true)) + "</form>";
@@ -662,19 +667,46 @@
         delete messages.notif;
         var b = fn.querySelector("[data-envoi]");
         b.disabled = true;
-        var corps = { email: fn.querySelector("#cpt-courriel").value.trim(), telegram_chat_id: fn.querySelector("#cpt-telegram").value.trim(),
+        var ic = fn.querySelector("#cpt-courriel");
+        var corps = { email: ic.value.trim(), telegram_chat_id: fn.querySelector("#cpt-telegram").value.trim(),
           webhook_url: fn.querySelector("#cpt-webhook").value.trim() };
-        api("/api/v1/me/channels", { methode: "PATCH", corps: corps }).then(function () {
-          dire("notif", true, T.fr.notifOk, T.en.notifOk);
-          return relire();
-        }, function (e) {
+        var refus = function (e) {
           b.disabled = false;
           var m = texteErreur(e), x = lg() === "en" ? 1 : 0;
-          if (e && /courriel/.test(e.message || "")) { champFaux(fn.querySelector("#cpt-courriel"), m[x]); return; }
+          if (e && /courriel/.test(e.message || "")) { champFaux(ic, m[x]); return; }
           if (e && /webhook/.test(e.message || "")) { champFaux(fn.querySelector("#cpt-webhook"), m[x]); return; }
           dire("notif", false, m[0], m[1]);
           o.rendre();
-        });
+        };
+        var fait = function () {
+          dire("notif", true, T.fr.notifOk, T.en.notifOk);
+          return relire();
+        };
+        // Changer le courriel du compte : le hub exige le mot de passe actuel (le courriel reçoit le
+        // lien de « mot de passe oublié »). Il est demandé dans un dialogue, seulement dans ce cas, et
+        // n'est gardé nulle part.
+        if (corps.email !== (ic.getAttribute("data-actuel") || "")) {
+          var t = T[lg()];
+          b.disabled = false;
+          dialogueChamps(main, b, t.dlgCourriel, t.dlgCourrielTxt, [["cpt-dlg-mdp", t.actuel, 'type="password" autocomplete="current-password" required', "password"]], t.enregistrer, function (v) {
+            corps.current_password = v.password;
+            return api("/api/v1/me/channels", { methode: "PATCH", corps: corps }).then(function () {
+              fermerDialogue();
+              return fait();
+            }, function (e) {
+              if (e && /mot de passe/.test(e.message || "")) { throw e; }
+              fermerDialogue();
+              refus(e);
+              // Le hub peut avoir déjà enregistré le courriel avant de refuser un autre champ
+              // (webhook) : l'adresse du compte est relue, pour ne pas redemander le mot de passe.
+              return lireDoux(api, "/api/v1/me/channels").then(function (r) {
+                if (r.j && document.contains(ic)) { ic.setAttribute("data-actuel", r.j.email || ""); }
+              });
+            });
+          });
+          return;
+        }
+        api("/api/v1/me/channels", { methode: "PATCH", corps: corps }).then(fait, refus);
       });
       fn.querySelectorAll(".hint").forEach(function (h) { h.dataset.aide = h.textContent; });
     }

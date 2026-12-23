@@ -781,42 +781,19 @@ static bool same_but_date(const mh_buf *old, const mh_buf *nw)
 	return same;
 }
 
-/* write_if_changed : 1 écrit, 0 inchangé, -1 et l'erreur io. */
+/* write_if_changed : 1 écrit, 0 inchangé, -1 et l'erreur io. Écrit d'un seul coup
+ * (mh_ecrire_atomique : fichier temporaire au nom tiré au hasard, fsync, renommage). */
 static int write_if_changed(const char *dir, const char *name, const mh_buf *content, char *err, size_t el)
 {
-	char path[4200], tmp[4200];
-	const char *dot = strrchr(name, '.');
+	char path[4200];
 	snprintf(path, sizeof path, "%s/%s", dir, name);
-	snprintf(tmp, sizeof tmp, "%s/%.*s.tmp", dir, (int)(dot - name), name);
 	mh_buf old;
 	mh_buf_init(&old, 0);
 	bool same = read_text(path, &old) == 0 && same_but_date(&old, content);
 	mh_buf_free(&old);
 	if (same)
 		return 0;
-	int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	if (fd < 0) {
-		io_err(errno, err, el);
-		return -1;
-	}
-	size_t off = 0;
-	while (off < content->len) {
-		ssize_t k = write(fd, content->data + off, content->len - off);
-		if (k < 0 && errno == EINTR)
-			continue;
-		if (k < 0) {
-			int e = errno;
-			close(fd);
-			io_err(e, err, el);
-			return -1;
-		}
-		off += (size_t)k;
-	}
-	if (close(fd) != 0) {
-		io_err(errno, err, el);
-		return -1;
-	}
-	if (rename(tmp, path) != 0) {
+	if (mh_ecrire_atomique(path, content->data ? content->data : "", content->len, 0666) != 0) {
 		io_err(errno, err, el);
 		return -1;
 	}

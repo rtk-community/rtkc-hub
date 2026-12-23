@@ -607,6 +607,43 @@
    },
    "raison": "adoption PPP réussie : le hub C rend en plus la fiche d'adoption (numéro, état « enregistrée, diffusion en attente » ou « aucun relais », génération, sourcetable), rejeu et déjà en vigueur ; la référence et l'historique sont écrits dans une seule transaction (comparés tels quels dans bases et base_positions)",
    "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md"
+  },
+  {
+   "scenarios": [
+    "comptes_gestion"
+   ],
+   "requetes": [
+    "mes canaux"
+   ],
+   "rust": {
+    "statut": 200,
+    "contient": "\"email\": \"lec@exemple.invalid\""
+   },
+   "c": {
+    "statut": 400,
+    "contient": "mot de passe actuel requis pour changer l'adresse de courriel"
+   },
+   "raison": "changer SON courriel exige le mot de passe actuel côté C (champ « current_password », src/routes_users.c) : le courriel reçoit le lien de « mot de passe oublié », une session volée suffisait donc à prendre le compte ; le Rust change l'adresse sans rien demander. La requête du scénario ne donne pas le mot de passe : le C la refuse en entier (ni courriel, ni Telegram, ni webhook)",
+   "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; essai : tools/essai_durcissement2.py"
+  },
+  {
+   "scenarios": [
+    "comptes_gestion"
+   ],
+   "requetes": [
+    "mes canaux après",
+    "corps vide {}"
+   ],
+   "rust": {
+    "statut": 200,
+    "contient": "\"telegram_chat_id\": \"42\""
+   },
+   "c": {
+    "statut": 200,
+    "contient": "\"telegram_chat_id\": null"
+   },
+   "raison": "suite de l'écart « mes canaux » : la requête refusée par le C n'a rien enregistré, ses canaux restent donc vides (Telegram et webhook à null) là où le Rust garde ceux de la requête acceptée ; le compte est supprimé plus loin dans le scénario, l'état final des tables reste comparé tel quel",
+   "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; essai : tools/essai_durcissement2.py"
   }
  ],
  "sql_avant_c": [

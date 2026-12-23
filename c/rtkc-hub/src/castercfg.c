@@ -762,7 +762,7 @@ int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, cha
 /* write_if_changed : 1 si écrit, 0 si identique, -1 si erreur. */
 static int write_if_changed(const char *dir, const char *name, const mh_buf *content, char *err, size_t el)
 {
-	char path[4096], tmp[4200];
+	char path[4096];
 	snprintf(path, sizeof path, "%s/%s", dir, name);
 	size_t ol = 0;
 	char *old = read_text(path, &ol);
@@ -771,28 +771,10 @@ static int write_if_changed(const char *dir, const char *name, const mh_buf *con
 		return 0;
 	}
 	free(old);
-	static atomic_ulong seq;
-	unsigned long n = atomic_fetch_add(&seq, 1);
-	const char *dot = strrchr(name, '.');
-	int stem = dot ? (int)(dot - name) : (int)strlen(name);
-	snprintf(tmp, sizeof tmp, "%s/%.*s.tmp-%ld-%lu", dir, stem, name, (long)getpid(), n);
-	int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0640);
-	if (fd < 0) {
+	/* D'un seul coup : fichier temporaire au nom tiré au hasard, créé sans suivre de lien, fsync,
+	 * renommage (prive.h). */
+	if (mh_ecrire_atomique(path, content->data ? content->data : "", content->len, 0640) != 0) {
 		snprintf(err, el, "%s : %s", name, strerror(errno));
-		return -1;
-	}
-	size_t off = 0;
-	bool ok = true;
-	while (ok && off < content->len) {
-		ssize_t w = write(fd, content->data + off, content->len - off);
-		ok = w > 0;
-		off += w > 0 ? (size_t)w : 0;
-	}
-	ok = ok && fsync(fd) == 0;
-	ok = close(fd) == 0 && ok;
-	if (!ok || rename(tmp, path) != 0) {
-		snprintf(err, el, "%s : %s", name, strerror(errno));
-		unlink(tmp);
 		return -1;
 	}
 	return 1;

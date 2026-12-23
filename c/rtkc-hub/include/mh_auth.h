@@ -50,6 +50,8 @@ NODISCARD int mh_random_token(char *out, size_t len);
 
 /* ---- Jetons de session JWT (HS256) ---- */
 
+#define MH_JWT_SID_MAX 32
+
 typedef struct {
 	int64_t sub;
 	char *name; /* alloué, terminé par un zéro ; peut contenir des octets nuls (name_len fait foi) */
@@ -58,6 +60,10 @@ typedef struct {
 	uint64_t exp;
 	bool has_gen;
 	int64_t gen;
+	/* Propre au hub C : numéro de la session (user_sessions.id) à laquelle le jeton est lié ; vide
+	 * si le jeton n'en porte pas (jeton d'avant, ou champ mal formé : ignoré comme le fait le Rust
+	 * pour un champ inconnu). */
+	char sid[MH_JWT_SID_MAX + 1];
 } mh_claims;
 
 void mh_claims_free(mh_claims *c);
@@ -67,6 +73,11 @@ void mh_claims_free(mh_claims *c);
  * Rend une chaîne allouée (à libérer avec free) ou NULL. */
 NODISCARD char *mh_jwt_issue(const char *secret, size_t secret_len, int64_t sub, const char *name,
 		   size_t name_len, mh_role role, uint64_t exp, bool has_gen, int64_t gen);
+/* Même jeton, lié à une session : champ « sid » ajouté après « gen » (propre au hub C). `sid` nul ou
+ * vide : exactement mh_jwt_issue. `sid` : 1 à MH_JWT_SID_MAX lettres ou chiffres, sinon NULL. La
+ * session révoquée (« Se déconnecter », appareil fermé), le jeton ne vaut plus. */
+NODISCARD char *mh_jwt_issue_sid(const char *secret, size_t secret_len, int64_t sub, const char *name,
+		       size_t name_len, mh_role role, uint64_t exp, bool has_gen, int64_t gen, const char *sid);
 
 /* Comme auth::check_token (jsonwebtoken 9, Validation::default : HS256 seul, « exp » exigé,
  * 60 s de tolérance, « aud » refusé), avec l'heure `now` donnée par l'appelant.
