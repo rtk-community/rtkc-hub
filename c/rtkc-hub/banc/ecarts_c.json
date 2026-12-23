@@ -108,6 +108,12 @@
     "ou": "version = 187 AND description = 'gga points retraits'",
     "raison": "migration 0187 (déclencheur qui sérialise les suppressions de gga_points, contre un interblocage entre la purge et un effacement ; hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "a1a0c2c"
+   },
+   {
+    "ou": "version = 188 AND description = 'host metrics dernier' AND success IS TRUE AND encode(checksum, 'hex') = '1f7a35ae73832a2cea7cdfb18d0a2514de12f19276d543a23d76cc6fe11163da3590834789be51d69c63a948e161e3c9'",
+    "raison": "La référence précède la migration 0188 qui indexe le dernier relevé du serveur. Seule la ligne réussie avec le libellé et l’empreinte exacts est admise.",
+    "requise": true,
+    "commit": "83bae52"
    }
   ],
   "base_sourcetable_presence": {
@@ -607,6 +613,32 @@
    },
    "raison": "adoption PPP réussie : le hub C rend en plus la fiche d'adoption (numéro, état « enregistrée, diffusion en attente » ou « aucun relais », génération, sourcetable), rejeu et déjà en vigueur ; la référence et l'historique sont écrits dans une seule transaction (comparés tels quels dans bases et base_positions)",
    "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md"
+  },
+  {
+   "scenarios": [
+    "vbs_hub"
+   ],
+   "requetes": [
+    "rovers servis"
+   ],
+   "contrat": "vbs_lecteur",
+   "raison": "les deux sessions restent dans le même ordre et les sept indicateurs restent identiques. Le lecteur ne reçoit aucun détail supplémentaire",
+   "decision": "accès aux détails des sessions réservé aux opérateurs et administrateurs (423a8ae)"
+  },
+  {
+   "scenarios": [
+    "moteur_ppp"
+   ],
+   "requetes": [
+    "réglages : entier pour un réel",
+    "réglages : nulls",
+    "réglages : champ inconnu",
+    "réglages : mountpoint vide de blancs",
+    "état PPP final"
+   ],
+   "contrat": "ppp_atomique",
+   "raison": "deux refus de réglages PPP ne doivent laisser aucune écriture partielle. Vérifier la dernière valeur valide dans chaque réponse et en base",
+   "decision": "enregistrement atomique des réglages PPP et des paramètres des bases voisines (922cdb9)"
   }
  ],
  "sql_avant_c": [

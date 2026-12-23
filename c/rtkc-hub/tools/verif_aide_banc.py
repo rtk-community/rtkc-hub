@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Recopie du gabarit de help.rs dans l'oracle (oracle-markdown/src/main.rs) : les pages /aide et
 /help du VRAI hub Rust, lancé au banc, doivent être identiques à celles de l'oracle (`pages`) ; le
-hub C est interrogé de même (son manuel français à /manuel : écart voulu, banc/scenarios/aide.json). Le banc doit être préparé (banc.py preparer, même BANC_DIR).
+hub C est interrogé de même (contrat des manuels de verif_csp). Le banc doit être préparé (banc.py preparer, même BANC_DIR).
 
     hub-markdown-oracle pages ../../docs/manuel SORTIE
     BANC_DIR=… python3 -I tools/verif_aide_banc.py --rust …/backoffice --c build/mh-backoffice-san \\
@@ -13,6 +13,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'banc'))
 import banc  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import verif_csp  # noqa: E402
 
 
 def main():
@@ -40,18 +43,19 @@ def main():
                 r = banc.requete_brute(port, f'GET {chemin} HTTP/1.1\r\nHost: 127.0.0.1\r\n'
                                              f'Connection: close\r\n\r\n'.encode())
                 corps = r['corps']
-                if cote == 'c' and chemin == '/help':
-                    # Écart voulu (banc/scenarios/aide.json) : le lien « Français » de /help mène à
-                    # /manuel sur le hub C ; remis à /aide, exactement une fois, avant la comparaison.
-                    n = corps.count(b'href="/manuel?lang=fr"')
-                    corps = corps.replace(b'href="/manuel?lang=fr"', b'href="/aide"')
-                    if n != 1:
+                attendu = (Path(a.pages) / f).read_bytes()
+                if cote == 'c':
+                    # Même contrat que verif-csp, appliqué au témoin. La réponse
+                    # reçue reste intacte et comparée octet pour octet.
+                    origine = '/aide' if chemin == '/manuel' else chemin
+                    attendu, n = verif_csp.attendu_c(origine, attendu, corps)
+                    if chemin == '/help' and n != 1:
                         print(f'c /help : {n} lien(s) vers /manuel?lang=fr (attendu : 1)')
                         ecarts += 1
-                ok = r['statut'] == 200 and corps == (Path(a.pages) / f).read_bytes()
+                ok = r['statut'] == 200 and corps == attendu
                 ecarts += not ok
                 print(f'{cote} {chemin} : {r["statut"]}, {len(r["corps"])} octets, '
-                      f'{"identique à l oracle" if ok else "DIFFÉRENT de l oracle"}')
+                      f'{"identique au témoin attendu" if ok else "DIFFÉRENT du témoin attendu"}')
         finally:
             h.arreter()
             banc.psql(st, 'postgres', f'DROP DATABASE IF EXISTS {db} WITH (FORCE)')

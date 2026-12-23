@@ -58,7 +58,7 @@ def exiger(cible, chemin):
     if p.exists():
         return
     try:
-        rel = str(p.resolve().relative_to(RACINE_REF.resolve()))
+        rel = p.resolve().relative_to(RACINE_REF.resolve()).as_posix()
     except ValueError:
         rel = str(p)
     raison = absents_declares().get(rel)
@@ -93,7 +93,7 @@ def verifier_jeu(d):
     """Liste des défauts du jeu (vide : le jeu est intact)."""
     d = Path(d)
     attendu = sommes_ecrites(d)
-    vus = {str(f.relative_to(d)): somme(f) for f in fichiers(d)}
+    vus = {f.relative_to(d).as_posix(): somme(f) for f in fichiers(d)}
     defauts = []
     for nom in sorted(set(attendu) | set(vus)):
         if nom not in vus:
@@ -137,7 +137,7 @@ def lisez_moi(d, commande, commit, date=None, note=''):
         lignes += ['', note]
     lignes += ['', DEBUT_SOMMES, '']
     for f in fichiers(d):
-        lignes.append(f'{somme(f)}  {f.relative_to(d)}')
+        lignes.append(f'{somme(f)}  {f.relative_to(d).as_posix()}')
     (d / 'LISEZ-MOI').write_text('\n'.join(lignes) + '\n', encoding='utf-8')
 
 

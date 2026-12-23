@@ -45,7 +45,10 @@ import sys
 import threading
 import time
 import traceback
+from copy import deepcopy
+from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 ICI = Path(__file__).resolve().parent
 RACINE = ICI.parents[2]
@@ -260,8 +263,8 @@ class Pile:
         non par chaque hub selon l'instant de son premier relevé (instabilité vue le 16/12/2026,
         aussi au témoin Rust contre Rust)."""
         cherche = f'0100007F:{port:04X}'
-        fin = time.time() + delai
-        while time.time() < fin:
+        fin = time.monotonic() + delai
+        while time.monotonic() < fin:
             for f in ('/proc/net/tcp', '/proc/net/tcp6'):
                 try:
                     lignes = Path(f).read_text().split('\n')[1:]
@@ -289,10 +292,24 @@ class Pile:
         self.lancer('qc', [self.bin['qc']], self.services)
         self.lancer('transform', [self.bin['transform']], self.services)
 
-    def lancer_agent(self, compare_host):
+    def lancer_agent(self, compare_host, historique):
         d = self.e.racine / 'hote'
         d.mkdir()
+        # statvfs ne doit pas suivre le remplissage du disque de travail entre le gel et le rejeu.
+        # Chaque pile reçoit sa propre petite racine synthétique dans l'espace de montage de l'essai.
+        disque = d / 'root'
+        disque.mkdir()
+        subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=32m,nosuid,nodev,noexec', 'tmpfs', str(disque)],
+                       check=True)
+        self.disque_essai = disque
         compare_host.arbre_complet(d)
+        # Reproduire le taux réellement mesuré par statvfs, y compris les fichiers
+        # de l'hôte simulé. Le profil historique doit produire les deux alertes disque.
+        etat = os.statvfs(disque)
+        cible = (etat.f_blocks * (99 if historique else 25) + 99) // 100
+        blocs = cible - (etat.f_blocks - etat.f_bfree)
+        with (disque / 'occupation').open('wb') as marque:
+            os.posix_fallocate(marque.fileno(), 0, blocs * etat.f_frsize)
         sock = d / 'docker.sock'
         self.docker = compare_host.FauxDocker(sock, compare_host.docker_complet)
         self.docker.start()
@@ -357,8 +374,8 @@ def tous(piles, f):
 
 def attendre(piles, quoi, cond, delai=60):
     """Attend que `cond(pile)` soit vraie sur les deux piles."""
-    fin = time.time() + delai
-    while time.time() < fin:
+    fin = time.monotonic() + delai
+    while time.monotonic() < fin:
         if all(cond(p) for p in piles):
             return True
         time.sleep(0.5)
@@ -504,6 +521,191 @@ TABLES_HORLOGE = ['stream_qc', 'stream_sky', 'sessions', 'session_traffic', 'rov
                   'host_metrics', 'base_positions', 'traffic', 'rover_flags', 'telemetry']
 
 
+# Contrat de ce scénario, qui utilise deux bases suivies et ne configure pas
+# de sauvegarde hors machine. Le témoin Rust contre Rust reste inchangé.
+SAUVEGARDE = 'host:backup:offsite'
+# Message français complet du cas « sauvegarde chiffrée non configurée ».
+EMPREINTE_SAUVEGARDE = 'c15883309b27ed70b774111749fa3ad11a3d37c0948092f6157f372eaa424839'
+CUMUL = 'pages_publiques.cumul.'
+
+
+def exiger(condition, point):
+    if not condition:
+        raise ValueError(point)
+
+
+def sans_sauvegarde_sql(lignes):
+    """La projection de contrôle qualité contient les données SQL de l'alerte."""
+    speciales = [l for l in lignes if l.split('\x1f', 1)[0] == SAUVEGARDE]
+    exiger(len(speciales) == 1, 'alerte de sauvegarde unique en base')
+    champs = speciales[0].split('\x1f')
+    exiger(len(champs) == 7 and champs[1:4] == ['warning', 'serveur', '-']
+           and champs[5:] == ['-', 'f'], 'état de l’alerte de sauvegarde en base')
+    exiger(hashlib.sha256(champs[4].encode()).hexdigest() == EMPREINTE_SAUVEGARDE,
+           'message de l’alerte de sauvegarde en base')
+    return [l for l in lignes if l != speciales[0]]
+
+
+def sans_cumuls(lignes, lancement, releve):
+    """Un premier cumul vide de 30 jours, moins les marges de 1 h et 5 min.
+
+    La purge a lieu à une seconde inconnue entre le lancement et le relevé.
+    Contrôler chaque période UTC possible, minute et mois de rupture compris.
+    La sérialisation distingue les booléens et les réels des entiers.
+    """
+    def cle(v):
+        return json.dumps(v, sort_keys=True)
+
+    def mensuels(bas, haut):
+        while bas < haut:
+            m = datetime.fromtimestamp(bas, timezone.utc)
+            suivant = datetime(m.year + (m.month == 12), m.month % 12 + 1, 1, tzinfo=timezone.utc)
+            fin = min(haut, int(suivant.timestamp()))
+            yield cle({'key': CUMUL + m.strftime('%Y-%m'), 'updated_at': '<horodatage>',
+                       'value': {'annee': m.year, 'mois': m.month, 'debut': bas, 'fin': fin,
+                                 'sondes': 0, 'sondes_ok': 0, 'volume_octets': 0}})
+            bas = fin
+
+    autres, cumuls = [], []
+    for ligne in lignes:
+        d = json.loads(ligne)
+        if d['key'].startswith(CUMUL):
+            cumuls.append(cle(d))
+        else:
+            autres.append(ligne)
+    bornes = {((t + 59) // 60 * 60 - 30 * 86400 + 3600, t // 60 * 60 - 300)
+              for t in range(lancement, releve + 1)}
+    exiger(any(sorted(cumuls) == sorted(mensuels(*p)) for p in bornes), 'cumuls mensuels des pages publiques')
+    return autres
+
+
+def alertes_mcp_historiques(reponses):
+    """L'alerte supplémentaire de sauvegarde décale la cinquième alerte au sixième rang.
+    Exiger les deux limites et l'identité des cinq premiers résultats, enveloppe comprise.
+    """
+    exiger(len(reponses) == 8, 'réponse MCP supplémentaire pour les alertes')
+    six = deepcopy(reponses[-1])
+    alertes = six['result']['content'][0]['text']
+    exiger(isinstance(alertes, list) and len(alertes) == 6, 'six alertes MCP attendues')
+    alertes.pop()
+    exiger(six == reponses[5], 'les cinq premières alertes MCP doivent être identiques')
+    return reponses[:5] + [reponses[-1], reponses[6]]
+
+
+def projection_c(c, lancement, releve):
+    """Contrôler les ajouts du Hub C sur une copie, avant la comparaison intégrale."""
+    releves = deepcopy(c.releve)
+    lectures = dict(releves)
+
+    def score(base, mp):
+        exiger(base['mountpoint'] == mp and base.pop('score_etat') == 'actuel'
+               and type(base['health_score']) is int, 'score actuel de ' + mp)
+
+    def scores(bases):
+        exiger(isinstance(bases, list) and len(bases) == 2, 'deux bases attendues')
+        for base, mp in zip(bases, ('B1', 'B2')):
+            score(base, mp)
+
+    def alerte(liste, brief=False):
+        lignes = [x for x in liste if x['key'] == SAUVEGARDE]
+        exiger(len(lignes) == 1, 'alerte de sauvegarde unique dans l’API ou MCP')
+        message = lignes[0]['message']
+        exiger(isinstance(message, str) and hashlib.sha256(message.encode()).hexdigest() == EMPREINTE_SAUVEGARDE,
+               'message de l’alerte de sauvegarde dans l’API ou MCP')
+        attendu = dict(key=SAUVEGARDE, id='<id>', level='warning', message=message, source='serveur', mountpoint=None)
+        if brief:
+            attendu.update(acked=False, opened_at_utc='<horodatage>')
+            exiger(lignes[0]['acked'] is False, 'acquittement de la sauvegarde dans MCP')
+        else:
+            attendu.update(acked_at=None, acked_by=None, data=None, opened_at='<horodatage>', resolved_at=None)
+        exiger(lignes[0] == attendu, 'contenu de l’alerte de sauvegarde dans l’API ou MCP')
+        liste.remove(lignes[0])
+
+    for phase in ('flux en cours', 'sources parties'):
+        def corps(route):
+            return lectures[f'{phase} : GET /api/v1/{route}']['corps']
+
+        scores(corps('bases')['items'])
+        for mp in ('B1', 'B2'):
+            score(corps('bases/' + mp), mp)
+        fonctions = corps('streams/B1/health')['features']
+        exiger(fonctions == ['agents', 'fleet_context', 'osnma'], 'fonction OSNMA de la base')
+        fonctions.pop()
+        alertes = corps('alerts')
+        nombres = corps('overview')['alerts_open']
+        exiger(type(nombres['warning']) is int and nombres['warning'] == sum(x['level'] == 'warning' for x in alertes),
+               'nombre des avertissements de la vue d’ensemble')
+        alerte(alertes)
+        nombres['warning'] -= 1
+
+    def outil(i):
+        return lectures['serveur MCP : réponses'][i]['result']['content'][0]['text']
+
+    scores(outil(1)['bases'])
+    scores(outil(2)['items'])
+    score(outil(3), 'B1')
+    alerte(outil(1)['alerts_open'], brief=True)
+    alerte(outil(5))
+    hub = dict(c.bases['hub'])
+    hub['settings'] = sans_cumuls(hub['settings'], lancement, releve)
+    return SimpleNamespace(releve=releves, bases=dict(c.bases, hub=hub))
+
+
+# Seul ce témoin historique, identifié avant toute conversion, utilise l'ancienne
+# numérotation des migrations et le profil « disque presque plein ».
+HISTORIQUE = '2a2e1663e01775502d12bbf1c709d51c96464b045c7df6ae20a244973c80f59f'
+CAPACITE_ESSAI = 32 * 1024 * 1024
+TABLES_AJOUTEES = (
+    'base_reference_adoptions', 'base_rule_actions', 'base_rules', 'base_sourcetable_presence',
+    'base_survey_requests', 'dns_repartition_etat', 'dns_repartition_journal', 'gga_cases',
+    'ginan_observation', 'meteo_obs', 'ssr_source_ages', 'traffic_heures', 'traffic_minutes',
+)
+
+
+def migrer_temoin(fige):
+    """Traduire une copie du témoin connu, sans consulter les réponses du programme testé."""
+    import donnees_hub
+
+    def ligne(obj):
+        return json.dumps(obj, sort_keys=True, ensure_ascii=False)
+
+    attendu = deepcopy(fige)
+    hub = attendu.bases['hub']
+    versions = []
+    for texte in hub['_sqlx_migrations']:
+        migration = json.loads(texte)
+        if 153 <= migration['version'] <= 157:
+            # Ces cinq migrations ont gardé leur contenu, y compris leur empreinte.
+            migration['version'] += 3
+            texte = ligne(migration)
+        versions.append(texte)
+    # La migration 161 est déjà traitée par les règles communes du banc.
+    migrations = donnees_hub.migrations()
+    for version in (153, 154, 155, 162, 163, 164):
+        fichier, = migrations.glob(f'{version:04d}_*.sql')
+        versions.append(ligne(dict(version=version, description=fichier.stem[5:].replace('_', ' '),
+                                   success=True, checksum='\\x' + hashlib.sha384(fichier.read_bytes()).hexdigest(),
+                                   execution_time='<duree>', installed_on='<horodatage>')))
+    hub['_sqlx_migrations'] = sorted(versions)
+    # La migration 0163 change la valeur par défaut des installations neuves.
+    reglage, = map(json.loads, hub['ssr_config'])
+    exiger(reglage['output_mountpoint'] == 'SSRA00RTK0', 'valeur SSR du témoin initial')
+    reglage['output_mountpoint'] = 'SSR00HUB0'
+    hub['ssr_config'] = [ligne(reglage)]
+    lectures = dict(attendu.releve)
+    for phase in ('flux en cours', 'sources parties'):
+        hote = lectures[phase + ' : GET /api/v1/host']['corps']
+        tables = hote['db']['tables']
+        tables.extend(dict(table=nom, rows=-1, bytes='<bytes>') for nom in TABLES_AJOUTEES)
+        tables.sort(key=lambda t: t['table'])
+        donnees = hote['last']['data']
+        volumes = [v for disque in donnees['storage']['disks'] for v in disque['volumes']]
+        for v in donnees['disks'] + volumes:
+            exiger(v['total_bytes'] == 270553174016, 'capacité historique inattendue')
+            v['total_bytes'] = CAPACITE_ESSAI
+    return attendu
+
+
 def jouer(pil, args, cadre, banc):
     import compare_host
     import compare_qc_service as qcs
@@ -520,12 +722,20 @@ def jouer(pil, args, cadre, banc):
         raise RuntimeError('flux simulé trop court')
     refs = {'B1': qcs.REF1, 'B2': qcs.REF2}
     piles, ecarts = [], []
+    lancement = int(time.time())
     # --reference : la pile Rust est relue du jeu figé, seule la pile C tourne.
     fige = None
+    historique = False
     if args.reference:
-        fige = cadre.lire_fige(args.reference, 'hub_complet::chaine')
-        if fige is None:
+        fichier = Path(args.reference) / cadre.nom_fige('hub_complet::chaine')
+        if not fichier.is_file():
             raise SystemExit(f'{args.reference} : pas de pile Rust figée')
+        brut = fichier.read_bytes()
+        fige = cadre.CoteFige(json.loads(brut))
+        historique = hashlib.sha256(brut).hexdigest() == HISTORIQUE
+        if historique:
+            fige = migrer_temoin(fige)
+            print('Témoin historique vérifié. Migrations renumérotées, sortie SSR 0163, disque rempli à 99 %.')
         pil.n_essai += 1
     try:
         for cote in (('c',) if fige else ('rust', 'c')):
@@ -536,7 +746,7 @@ def jouer(pil, args, cadre, banc):
         # une à trois secondes celui du Rust. On laisse ce premier tour se faire sur une base
         # vide des deux côtés, et les lectures comparées plus bas sont faites loin du tour de la
         # minute suivant (surveillance des bases), attendu des deux côtés avant de lire.
-        t_depart = time.time()
+        t_depart = time.monotonic()
         time.sleep(6)
 
         # 1. L'administrateur crée deux bases et un relais par l'API.
@@ -574,7 +784,7 @@ def jouer(pil, args, cadre, banc):
         tous(piles, sources)
 
         # 3. Contrôle qualité, relais et agent serveur démarrent ; ils se branchent sur le caster.
-        tous(piles, lambda p: (p.lancer_services(), p.lancer_agent(compare_host)))
+        tous(piles, lambda p: (p.lancer_services(), p.lancer_agent(compare_host, historique)))
 
         # Attente lue dans le journal d'accès du caster, pas dans son API d'administration : une
         # requête du pilote à /adm/api/v1/net y est elle-même une connexion « client » sans point de
@@ -607,18 +817,20 @@ def jouer(pil, args, cadre, banc):
         #    morceau une demi-seconde après une frontière, la même (en rang) des deux côtés.
         attendre(piles, 'première fenêtre du contrôle qualité écrite pour chaque base',
                  lambda p: p.e.scalaire(p.h, "SELECT count(DISTINCT mountpoint) FROM stream_qc WHERE mountpoint IN ('B1', 'B2')") == 2, 40)
-        maintenant = time.time()
+        # Traduire une seule fois les dates SQL en échéances monotones. Une remise à l'heure
+        # de la machine ne doit ni grouper plusieurs émissions ni en sauter une.
+        maintenant, origine = time.time(), time.monotonic()
         plans = {}
         for mp in refs:
             bord = {p.cote: float(p.e.sql(p.h, f"SELECT extract(epoch FROM at) FROM stream_qc WHERE mountpoint = '{mp}' "
                                                "ORDER BY id LIMIT 1")) for p in piles}
             rang = max(math.ceil((maintenant + 2.0 - b) / 10) for b in bord.values())
             for p in piles:
-                plans[(p.cote, mp)] = bord[p.cote] + 10 * rang + 0.5
+                plans[(p.cote, mp)] = origine + (bord[p.cote] - maintenant) + 10 * rang + 0.5
 
         def pousser(p, mp):
             for k in range(n):
-                time.sleep(max(0.0, plans[(p.cote, mp)] + k - time.time()))
+                time.sleep(max(0.0, plans[(p.cote, mp)] + k - time.monotonic()))
                 p.src[mp].pousser(b''.join(flux[mp][k]))
         fils = [threading.Thread(target=pousser, args=(p, mp)) for p in piles for mp in refs]
         for f in fils:
@@ -630,7 +842,7 @@ def jouer(pil, args, cadre, banc):
         # Tour de la minute (surveillance des bases) passé des deux côtés : un verdict par base.
         attendre(piles, 'surveillance des bases passée (base_watch)',
                  lambda p: p.e.scalaire(p.h, "SELECT count(*) FROM base_watch WHERE mountpoint IN ('B1', 'B2')") == 2,
-                 max(5, t_depart + 80 - time.time()))
+                 max(5, t_depart + 80 - time.monotonic()))
         time.sleep(2)
 
         # 6. Ce que l'opérateur voit, flux en cours.
@@ -690,6 +902,9 @@ def jouer(pil, args, cadre, banc):
                                             ('search', {'q': 'B1'}))):
                 lignes.append(json.dumps({'jsonrpc': '2.0', 'id': 10 + i, 'method': 'tools/call',
                                           'params': {'name': outil, 'arguments': a}}))
+            if historique:
+                lignes.append(json.dumps({'jsonrpc': '2.0', 'id': 16, 'method': 'tools/call',
+                                          'params': {'name': 'alerts', 'arguments': {'limit': 6}}}))
             x = subprocess.run([str(p.bin['mcp'])], input=('\n'.join(lignes) + '\n').encode(), capture_output=True, timeout=120,
                                env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'HUB_URL': f'http://127.0.0.1:{p.h.port}',
                                     'RTKC_TOKEN': r.g('token') or '',
@@ -697,7 +912,10 @@ def jouer(pil, args, cadre, banc):
                                     'UBSAN_OPTIONS': 'print_stacktrace=1:halt_on_error=1'})
             p.mcp = (x.returncode, x.stdout.decode(errors='replace'), x.stderr.decode(errors='replace'))
             p.e.note('serveur MCP : code de sortie et erreur standard', [p.mcp[0], p.mcp[2]])
-            p.e.note('serveur MCP : réponses', sortie_mcp(p.mcp[1], cadre))
+            reponses = sortie_mcp(p.mcp[1], cadre)
+            if historique:
+                reponses = alertes_mcp_historiques(reponses)
+            p.e.note('serveur MCP : réponses', reponses)
         tous(piles, mcp)
 
         # Tables écrites au fil de l'horloge : comparées par ce qui ne dépend pas de l'instant.
@@ -725,6 +943,11 @@ def jouer(pil, args, cadre, banc):
         else:
             rel = [cadre.en_json(x) for x in rel]
         qc_rust = rel[0]
+        if not args.temoin:
+            try:
+                rel[1] = dict(rel[1], alerts=sans_sauvegarde_sql(rel[1]['alerts']))
+            except (KeyError, TypeError, ValueError, AttributeError) as e:
+                ecarts.append(f'contrat du Hub C, contrôle qualité : {e}')
         for k in sorted(set(rel[0]) | set(rel[1])):
             a, b = rel[0].get(k), rel[1].get(k)
             if a == b or (k == 'stream_qc' and qcs.comparer_fenetres(a, b)):
@@ -742,7 +965,11 @@ def jouer(pil, args, cadre, banc):
                 p.arreter_services()
             except Exception:
                 pass
-            p.e.terminer()
+            try:
+                p.e.terminer()
+            finally:
+                if hasattr(p, 'disque_essai'):
+                    subprocess.run(['umount', str(p.disque_essai)], check=True)
         # Journaux et fichiers de chaque pile gardés pour lecture (le dossier du banc est supprimé).
         import shutil
         sortie = ICI.parent / 'build' / 'verif-hub-complet'
@@ -765,10 +992,14 @@ def jouer(pil, args, cadre, banc):
                         d['caster_session_id'] = f'<connexion NTRIP n° {rang.get(d["caster_session_id"], "?")}>'
                     out.append(json.dumps(d, sort_keys=True, ensure_ascii=False))
                 p.e.bases['hub']['station_generations'] = sorted(out)
-        if fige:
-            ecarts += vi.comparer(fige, cadre.CoteRelu(piles[0].e), banc)
-        else:
-            ecarts += vi.comparer(piles[0].e, piles[1].e, banc)
+        rust, c = (fige, cadre.CoteRelu(piles[0].e)) if fige else (piles[0].e, piles[1].e)
+        if not args.temoin:
+            try:
+                c = projection_c(c, lancement, int(time.time()))
+                print('Contrats du Hub C vérifiés : 13 scores actuels, OSNMA, alerte de sauvegarde et cumuls mensuels')
+            except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
+                ecarts.append(f'contrat du Hub C, API, MCP et réglages : {e}')
+        ecarts += vi.comparer(rust, c, banc)
     for p in piles:
         for x in p.defauts:
             print(f'DÉFAUT ({p.cote}) {x}')
