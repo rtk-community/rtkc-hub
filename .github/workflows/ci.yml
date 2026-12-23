@@ -60,13 +60,20 @@ jobs:
       # Numéros des produits (fichiers VERSION, tools/paquet/versions.py) : forme MAJEUR.MINEUR.CORRECTIF,
       # jamais en recul par rapport à main, rubrique du journal pour toute montée ; puis les essais des
       # outils de paquet (relève, journal de publication, entrée du canal, fichier d'empreintes) ;
-      # images de base des Dockerfile épinglées par empreinte (docs/images-epinglees.md).
+      # images de base des Dockerfile épinglées par empreinte (docs/images-epinglees.md) ;
+      # publication signée (docs/publication.md) : essais des outils, clé publique du dépôt et du
+      # script de vérification, puis signature et vérification avec des clés jetables.
       - run: |
           python3 -I tools/paquet/versions.py controle FETCH_HEAD
           python3 -I tools/paquet/versions.py --essai
           python3 -I tools/paquet/journal-publication.py --essai
           python3 -I tools/images_epinglees.py --essai
           python3 -I tools/images_epinglees.py controle
+          python3 -I tools/version_publication.py --essai
+          python3 -I tools/environnement_publication.py --essai
+          python3 -I tools/signature_publication.py --essai
+          python3 -I tools/signature_publication.py depot --exiger
+          python3 -I deploy/test-signature-publication.py
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
