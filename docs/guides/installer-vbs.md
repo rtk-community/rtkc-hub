@@ -63,10 +63,8 @@ vérifiée ».
 - Un **accès à internet** depuis le serveur pendant la construction du moteur : Docker Hub pour
   l'image Debian, les dépôts de paquets Debian, et `github.com` pour `vbsd` et MRTKLIB.
 - La **licence du moteur** : l'inventaire [`THIRD_PARTY.md`](../../THIRD_PARTY.md) note
-  BSD-3-Clause pour `vbsd`, **à confirmer** : lisez le fichier `LICENSE` de son dépôt avant de
-  l'utiliser. L'image garde dans `/usr/share/doc/vbsd` les fichiers de licence
-  de `vbsd`, de MRTKLIB et de tomlc99 (composant rangé dans MRTKLIB, licence à relever sur son
-  fichier).
+  BSD-3-Clause pour `vbsd`, relevée sur le fichier `LICENSE` de son dépôt. L'image garde dans `/usr/share/doc/vbsd` les fichiers de licence
+  de `vbsd`, de MRTKLIB et de tomlc99 (composant rangé dans MRTKLIB, licence MIT).
 - De la place sur la machine : le hub compte, à titre d'**estimation**, 512 Mio de mémoire et un
   cœur de processeur pour le VBS d'une région (`docs/hub-c/moteurs.md`). Le service `vbsd` de
   `docker-compose.yml` n'a pas de limite de mémoire.
@@ -326,8 +324,6 @@ journal de `vbsd`, s'il est activé. Détails :
   arrêt, journal. Les options qu'il passe au vrai `vbsd` et la façon dont `vbsd` répond à
   l'essai des zones n'ont pas été vérifiées avec lui.
 - **L'arrêt du conteneur** (« Éteindre », point 3) n'est pas essayé.
-- **La licence du moteur `vbsd`** est notée BSD-3-Clause dans l'inventaire, à confirmer sur le
-  fichier `LICENSE` de son dépôt.
 - **Le repli quand `vbsd` ne répond pas du tout** (conteneur arrêté ou absent alors que le VBS
   est allumé). Le dépôt décrit seulement le cas où `vbsd` répond « 404 ». Le point de montage
   `NEAR` est lui-même noté « en construction » dans le [`README.md`](../../README.md).
