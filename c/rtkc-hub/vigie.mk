@@ -181,6 +181,32 @@ vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie
 check: vigie-interrupteurs-check
 
+# Fiche d'une base : en-tête et onglets dès la première vague de lectures, blocs remplis à l'arrivée de
+# leur lecture (délais simulés), lectures limitées à l'onglet affiché, hub muet pendant une lecture tardive.
+.PHONY: vigie-base-chargement-check
+vigie-base-chargement-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-base-chargement.cjs vigie $(B)/gen/vigie
+check: vigie-base-chargement-check
+
+# Page Ressources : titre et panneaux sans attendre la lecture des ressources (délais simulés).
+.PHONY: vigie-ressources-chargement-check
+vigie-ressources-chargement-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-ressources-chargement.cjs vigie $(B)/gen/vigie
+check: vigie-ressources-chargement-check
+
+# Accueil : fiche d'une base en deux clics au plus (base sans position, groupe d'une base, pastille de
+# bases proches), repère d'un groupe au centre de ses bases, noms de base cliquables.
+.PHONY: vigie-accueil-fiche-check
+vigie-accueil-fiche-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-accueil-carte-fiche.cjs vigie $(B)/gen/vigie
+check: vigie-accueil-fiche-check
+
+# Onglets de la fiche lisibles (quatre palettes, 44 px), texte courant en Verdana, rien ne dépasse à 360 px.
+.PHONY: vigie-onglets-police-check
+vigie-onglets-police-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-onglets-police.cjs vigie $(B)/gen/vigie
+check: vigie-onglets-police-check
+
 # Relectures en vol en même temps (coquille.js, charger()) : une relecture partie avant un
 # enregistrement et qui répond après la suivante est ignorée (réponses retenues puis libérées), Chromium.
 .PHONY: vigie-relectures-check

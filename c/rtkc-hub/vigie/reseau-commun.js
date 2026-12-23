@@ -53,7 +53,7 @@ var VR = (function () {
 
   var POLICE_TITRE = "font-family:'Bricolage Grotesque','IBM Plex Sans',sans-serif";
   var MONO = "font-family:'IBM Plex Mono',ui-monospace,monospace";
-  var BOUTON = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;";
+  var BOUTON = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;";
 
   // En-tête de page : titre, phrase, actions à droite.
   function ph(titre, texte, actions) {

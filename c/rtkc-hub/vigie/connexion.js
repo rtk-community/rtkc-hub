@@ -20,7 +20,7 @@
   var S_CHAMPS = "display:flex;flex-direction:column;gap:14px";
   var S_RANG = "display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center";
   var S_BTN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;" +
-    "border-radius:10px;font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;";
+    "border-radius:10px;font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;";
   var S_PLEIN = S_BTN + "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)";
   var S_VIDE = S_BTN + "background:transparent;color:var(--ink);border:1px solid var(--line)";
   var S_NOTE = "margin:0;font-size:13px;line-height:1.5;color:var(--mut)";

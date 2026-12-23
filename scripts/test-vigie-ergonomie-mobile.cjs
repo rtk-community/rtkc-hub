@@ -100,7 +100,7 @@ async function verifier(nav, origine, width, theme) {
       }
       try {
         const bouton = app.locator('.tabs button.fonctions');
-        assert.equal(await bouton.count(), 1, 'bouton Fonctions');
+        assert.equal(await bouton.count(), 1, 'bouton Index');
         await bouton.click();
         const index = p.locator('dialog.index-fonctions[open]');
         await index.locator('a[href="accueil.html"]').waitFor();

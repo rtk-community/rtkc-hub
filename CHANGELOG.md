@@ -2,6 +2,12 @@
 
 ## À venir
 
+- Vigie. La fiche d’une base s’affiche tout de suite : le titre et les onglets paraissent dès que la base est lue, puis chaque bloc se remplit à l’arrivée de ses données. Un bloc qui attend écrit « Chargement… », jamais un zéro ni une alerte. Un onglet ne lit que ce qu’il montre. La page Ressources fait de même, et ne lit plus l’inventaire de la machine quand le relevé suffit.
+
+- Vigie. Sur l’accueil, une base sans position n’empêche plus la carte de s’ouvrir sur les bases : une base s’atteint en deux clics au plus. Un groupe d’une seule base ouvre sa fiche, une pastille de quelques bases proches donne leurs noms. Le repère d’un groupe est posé au centre de ses bases (en vue Monde, il était au centre du continent). Chaque nom de base des panneaux « Bases muettes », « Alertes » et de la recherche est un lien vers sa fiche.
+
+- Vigie. Les onglets de la fiche d’une base (Qualité, Réglages et accès, Historique, Mises à jour, Récepteurs) sont bien visibles : l’onglet affiché est plein, les autres cerclés. Le texte courant est en Verdana ; les titres et les chiffres gardent leur police. Le bouton « Fonctions » de la barre principale s’appelle « Index ».
+
 - Vigie. Les rubriques apparaissent dès que le compte et le mode de démonstration sont connus si les données tardent. Le bilan est lu une seule fois par actualisation. Sur l’accueil, les offres destinées aux propriétaires sont lues en parallèle des statistiques.
 
 - Vigie. L’index Fonctions donne accès aux rubriques autorisées, aux calculs GNSS et aux fiches par identifiant. Les onglets passent à la ligne sur téléphone.

@@ -70,7 +70,7 @@
     var r = ORDRE.map(function (k) {
       var n = NOEUDS[k];
       return '<rect x="' + n[0] + '" y="' + n[1] + '" width="140" height="40" rx="10" style="fill:var(--p2);stroke:var(--line)"/><text x="' + (n[0] + 70) +
-        '" y="' + (n[1] + 25) + '" text-anchor="middle" font-family="IBM Plex Sans" font-size="14" font-weight="600" style="fill:var(--ink)">' + t.noeuds[k] + "</text>";
+        '" y="' + (n[1] + 25) + '" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="14" font-weight="600" style="fill:var(--ink)">' + t.noeuds[k] + "</text>";
     }).join("");
     return '<svg role="img" aria-label="' + t.schemaAria + '" viewBox="0 0 1000 320" style="width:100%;height:auto;display:block">' + p + r + "</svg>";
   }

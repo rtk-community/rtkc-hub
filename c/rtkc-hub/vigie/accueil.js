@@ -70,6 +70,7 @@
       maintenance: " (maintenance prévue)",
       carte: "Carte du réseau", vue: function (n) { return "vue " + n; }, monde: "Monde", uneAUne: "Bases une à une", niveau: "Niveau de la carte",
       carteAria: "Carte du monde : bases regroupées par continent", carteZoomAria: function (n) { return "Carte : bases de la zone " + n; },
+      ficheDe: function (mp) { return "Ouvrir la fiche de la base " + mp; },
       etiquette: function (z, m) { return z + (m ? " · " + m + (m > 1 ? " muettes" : " muette") : ""); },
       legGroupe: "Groupe de bases proches (nombre au centre) : un clic zoome dessus", legMuettes: "Le groupe contient des bases muettes (part en rouge sur le cercle)",
       legActive: "Base qui diffuse", legMuette: "Base muette", legValid: "Base en validation",
@@ -145,6 +146,7 @@
       maintenance: " (planned maintenance)",
       carte: "Network map", vue: function (n) { return n + " view"; }, monde: "World", uneAUne: "Single bases", niveau: "Map level",
       carteAria: "World map: bases grouped by continent", carteZoomAria: function (n) { return "Map: bases of " + n; },
+      ficheDe: function (mp) { return "Open the record of base " + mp; },
       etiquette: function (z, m) { return z + (m ? " · " + m + " silent" : ""); },
       legGroupe: "Group of nearby bases (count in the middle): click to zoom in", legMuettes: "The group has silent bases (red share of the ring)",
       legActive: "Broadcasting base", legMuette: "Silent base", legValid: "Base awaiting approval",
@@ -258,6 +260,10 @@
 
   // ------------------------------------------------------------------ composants
   var esc = Vigie.esc;
+  // Nom d'une base : toujours un lien vers sa fiche (base.html#MP), en un clic, au clavier comme à la souris.
+  function lienBase(mp, lg, style) {
+    return '<a href="base.html#' + encodeURIComponent(mp) + '" title="' + esc(T[lg].ficheDe(mp)) + '" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px;' + (style || "") + '">' + esc(mp) + "</a>";
+  }
   function card(icone, titre, meta, corps, cls) {
     return '<section class="p ' + cls + '"><div style="display:flex;align-items:center;gap:10px;margin-bottom:18px"><span style="color:var(--mut);display:flex">' +
       ico(18, "currentColor", "1.7", icone) + '</span><h2 style="margin:0;font-family:' + DISP + ';font-size:18px;font-weight:600;letter-spacing:-.01em">' + titre + "</h2>" +
@@ -270,7 +276,7 @@
   function bouton(libelle, icone, plein, attr, liste, cible) {
     if (liste) { liste.push(cible); }
     var st = plein ? "background:" + plein + ";color:var(--onacc);border:1px solid " + plein : "background:transparent;color:var(--ink);border:1px solid var(--line)";
-    return '<button type="button"' + (attr || "") + ' style="display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px \'IBM Plex Sans\',sans-serif;cursor:pointer;' +
+    return '<button type="button"' + (attr || "") + ' style="display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px Verdana,Geneva,\'DejaVu Sans\',sans-serif;cursor:pointer;' +
       st + '">' + (icone ? ico(16, "currentColor", "2", icone) : "") + libelle + "</button>";
   }
   var TON = { ok: ["var(--ok)", "var(--okt)"], warn: ["var(--warn)", "var(--warnt)"], err: ["var(--err)", "var(--errt)"] };
@@ -459,14 +465,24 @@
     var g = {}, ordre = [];
     bases.forEach(function (b) {
       var k = cle(b);
-      if (!g[k]) { g[k] = { cle: k, bases: [], n: 0, mu: 0, va: 0, lat: 0, lon: 0, np: 0 }; ordre.push(k); }
+      if (!g[k]) { g[k] = { cle: k, bases: [], n: 0, mu: 0, va: 0, lat: 0, lon: 0, np: 0, lons: [] }; ordre.push(k); }
       var x = g[k];
       x.bases.push(b); x.n++;
       if (b.live === false) { x.mu++; }
       if (b.etat === "validation") { x.va++; }
-      if (b.lat !== null && b.lon !== null) { x.lat += b.lat; x.lon += b.lon; x.np++; }
+      if (b.lat !== null && b.lon !== null) { x.lat += b.lat; x.lons.push(b.lon); x.np++; }
     });
-    return ordre.map(function (k) { var x = g[k]; if (x.np) { x.lat /= x.np; x.lon /= x.np; } return x; });
+    return ordre.map(function (k) { var x = g[k]; if (x.np) { x.lat /= x.np; x.lon = lonMoyenne(x.lons); } delete x.lons; return x; });
+  }
+  // Longitude du centre d'un groupe : moyenne de ses bases, juste aussi de part et d'autre de
+  // l'antiméridien (179° et −179° donnent 180°, pas 0°). Les longitudes sont ramenées autour de leur
+  // direction moyenne avant la moyenne ; sans passage de l'antiméridien, c'est la moyenne ordinaire.
+  function lonMoyenne(lons) {
+    var sx = 0, sy = 0, k = Math.PI / 180;
+    lons.forEach(function (l) { sx += Math.cos(l * k); sy += Math.sin(l * k); });
+    var ref = Math.hypot(sx, sy) > 1e-9 ? Math.atan2(sy, sx) / k : lons[0];
+    var m = lons.reduce(function (t, l) { return t + (l - ref > 180 ? l - 360 : l - ref < -180 ? l + 360 : l); }, 0) / lons.length;
+    return m > 180 ? m - 360 : m < -180 ? m + 360 : m;
   }
   function parCont(bases) {
     return groupes(bases, contDe).sort(function (a, b) { return a.cle - b.cle; });
@@ -565,7 +581,7 @@
     var R = Vigie.rayon(n) * k, o = [Vigie.rond(cx, cy, n, mu, R, k)];
     if (etiq) {
       var p = ancre === "start" ? [cx + R + 10, cy + 5] : [cx, cy + R + 18];
-      o.push('<text data-amas-etiq x="' + fixe(p[0], 1) + '" y="' + fixe(p[1], 1) + '" text-anchor="' + ancre + '" font-family="IBM Plex Sans" font-size="13" font-weight="500" style="fill:var(--ink2)">' + etiq + "</text>");
+      o.push('<text data-amas-etiq x="' + fixe(p[0], 1) + '" y="' + fixe(p[1], 1) + '" text-anchor="' + ancre + '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="13" font-weight="500" style="fill:var(--ink2)">' + etiq + "</text>");
     }
     return o.join("");
   }
@@ -581,10 +597,13 @@
     if (!P) { o.push('<g fill="var(--ink2)" opacity=".28">' + pointsDuMonde(tel) + "</g>"); }
     parCont(m.liste).forEach(function (g) {
       if (g.cle >= CONT.length) { return; }
-      var c = CONT[g.cle], pos = tel && c[0] === "Africa" ? [20, -2] : c[3];
+      // Repère au centre des bases du continent (deux bases en Île-de-France : près de Paris, pas en
+      // Allemagne au centre de l'Europe) ; le centre du continent seulement si aucune n'a de position.
+      var c = CONT[g.cle], pos = g.np ? [g.lon, Math.max(-52, Math.min(72, g.lat))] : tel && c[0] === "Africa" ? [20, -2] : c[3];
       A.cercles.push(g.cle);
+      if (g.n === 1) { A.seules[g.cle] = g.bases[0].mp; }
       var cx = P ? P.X(pos[0]) : (pos[0] + 180) * s, cy = P ? P.Y(pos[1]) : (76 - pos[1]) * s;
-      o.push('<g class="mk"' + amasDe(cx, cy, Vigie.rayon(g.n) * k, g.n, g.mu) + ">" + rond(cx, cy, g.n, g.mu, k, tel ? "" : esc(t.etiquette(nomCont(g.cle, lg), g.mu)), c[0] === "Europe" ? "start" : "middle") + "</g>");
+      o.push('<g class="mk"' + amasDe(cx, cy, Vigie.rayon(g.n) * k, g.n, g.mu) + ">" + rond(cx, cy, g.n, g.mu, k, tel ? "" : esc(t.etiquette(nomCont(g.cle, lg), g.mu)), !g.np && c[0] === "Europe" ? "start" : "middle") + "</g>");
     });
     o.push("</svg>");
     return o.join("");
@@ -642,12 +661,15 @@
     });
     return o;
   }
-  // Vue de départ : le monde ; si toutes les bases sont dans un seul pays, ce pays (bases une à une
-  // jusqu'à 60, par région au-delà). Dès que l'utilisateur choisit une vue, la sienne est gardée.
+  // Vue de départ : le monde ; si toutes les bases placées sont dans un seul pays, ce pays (bases une à
+  // une jusqu'à 60, par région au-delà). Une base sans position n'est sur aucune carte : elle ne compte
+  // pas (avant, une seule base sans position renvoyait tout le réseau à la vue « Monde », à trois clics
+  // de la moindre base). Dès que l'utilisateur choisit une vue, la sienne est gardée.
+  function placees(m) { return m.liste.filter(function (b) { return b.lat !== null && b.lon !== null; }); }
   function vueDepart(m) {
-    var cc = m.liste.length ? m.liste[0].cc : null;
-    if (!cc || !principale(cc) || !m.liste.every(function (b) { return b.cc === cc && b.lat !== null && b.lon !== null; })) { return 0; }
-    return m.liste.length <= 60 ? 3 : 2;
+    var p = placees(m), cc = p.length ? p[0].cc : null;
+    if (!cc || !principale(cc) || !p.every(function (b) { return b.cc === cc; })) { return 0; }
+    return p.length <= 60 ? 3 : 2;
   }
   function carteZone(lg, bases, niveau, nom, tel) {
     var t = T[lg], b = cadre(bases);
@@ -681,7 +703,7 @@
       gs.forEach(function (g) {
         if (!g.np) { return; }
         var nom2 = niveau === 1 ? nomPays(g.bases[0], lg) : (g.cle || t.sansRegion), txt = esc(t.etiquette(nom2, g.mu)), cx = X(g.lon), cy = Y(g.lat);
-        o.push('<g class="mk" data-groupe="' + esc(g.cle) + '"' + amasDe(cx, cy, Vigie.rayon(g.n) * k, g.n, g.mu, esc(nom2)) + ' style="cursor:pointer"><title>' + txt + "</title>" + rond(cx, cy, g.n, g.mu, k, tel ? "" : txt, "middle") + "</g>");
+        o.push('<g class="mk" data-groupe="' + esc(g.cle) + '"' + (g.n === 1 ? ' data-seule="' + esc(g.bases[0].mp) + '"' : "") + amasDe(cx, cy, Vigie.rayon(g.n) * k, g.n, g.mu, esc(nom2)) + ' style="cursor:pointer"><title>' + txt + "</title>" + rond(cx, cy, g.n, g.mu, k, tel ? "" : txt, "middle") + "</g>");
       });
     }
     o.push("</svg>");
@@ -700,11 +722,12 @@
   // Chemin : Monde › continent › pays › bases une à une (le plus grand continent et son plus grand pays tant qu'aucun n'est choisi).
   function chemin(m) {
     var cs = parCont(m.liste).filter(function (g) { return g.cle < CONT.length; });
-    var grand = function (l) { return l.slice().sort(function (a, b) { return b.n - a.n; })[0]; };
+    // Le plus grand : d'abord par bases placées (une zone sans aucune position n'a pas de carte), puis par bases.
+    var grand = function (l) { return l.slice().sort(function (a, b) { return b.np - a.np || b.n - a.n; })[0]; };
     var c = vueCarte.cont !== null ? vueCarte.cont : cs.length ? grand(cs).cle : null;
     var dansC = m.liste.filter(function (b) { return contDe(b) === c; });
     var ps = parPays(dansC, "fr");
-    var p = vueCarte.pays !== null && dansC.some(function (b) { return (b.cc || "") === vueCarte.pays; }) ? vueCarte.pays : ps.length ? ps[0].cle : null;
+    var p = vueCarte.pays !== null && dansC.some(function (b) { return (b.cc || "") === vueCarte.pays; }) ? vueCarte.pays : ps.length ? (ps[0].np ? ps[0] : grand(ps)).cle : null;
     return { cont: c, pays: p, basesC: dansC, basesP: dansC.filter(function (b) { return (b.cc || "") === p; }) };
   }
   function carte(lg, m, tel) {
@@ -767,7 +790,7 @@
   function zones(lg, m) {
     var t = T[lg], rows = [], cs = parCont(m.liste);
     var tete = '<label for="zq" style="display:block;font-size:12.5px;color:var(--mut);margin-bottom:6px">' + t.chercher + '</label><div style="display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);margin-bottom:14px">' +
-      ico(16, "var(--mut)", "1.7", I.search) + '<input id="zq" placeholder="' + esc(exemple(m, lg)) + '"' + (recherche ? ' value="' + esc(recherche) + '"' : "") + ' style="flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:14px \'IBM Plex Sans\',sans-serif;outline:none"></div>';
+      ico(16, "var(--mut)", "1.7", I.search) + '<input id="zq" placeholder="' + esc(exemple(m, lg)) + '"' + (recherche ? ' value="' + esc(recherche) + '"' : "") + ' style="flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif;outline:none"></div>';
     if (!m.liste.length) { return card(I.antenna, t.parZone, "0", vide(lg, "rien", t.vide.carte), "c4"); }
     var pied;
     if (recherche.trim()) {
@@ -776,8 +799,8 @@
         return [b.mp, b.nom, b.paysFr, b.paysEn, b.region].some(function (x) { return x && String(x).toLowerCase().indexOf(q) >= 0; });
       });
       tr.slice(0, 30).forEach(function (b) {
-        A.zones.push({ base: b.mp });
-        rows.push('<a href="#" style="display:flex;align-items:center;gap:10px;min-height:36px;padding:0 4px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);color:var(--ink2)"><span style="flex:1;font-size:14px"><span style="font-family:' +
+        // Vrai lien vers la fiche (clavier, clic du milieu, nouvel onglet).
+        rows.push('<a href="base.html#' + encodeURIComponent(b.mp) + '" style="display:flex;align-items:center;gap:10px;min-height:36px;padding:0 4px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);color:var(--ink2)"><span style="flex:1;font-size:14px"><span style="font-family:' +
           MONO + ';font-weight:600;color:var(--ink)">' + esc(b.mp) + "</span> " + esc(b.nom || nomPays(b, lg)) + "</span>" + drapeaux({ mu: b.live === false ? 1 : 0, va: b.etat === "validation" ? 1 : 0 }, false) + "</a>");
       });
       if (!tr.length) { rows.push('<p style="margin:0;padding:12px 4px;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)">' + t.aucunResultat + "</p>"); }
@@ -815,11 +838,11 @@
     var l = d.alertes.v.slice().sort(function (a, b) { return rang(a) - rang(b) || ouv(b) - ouv(a); }), corps = l.slice(0, 3).map(function (a) {
       var ton = a.level === "critical" ? "err" : a.level === "warning" ? "warn" : "info";
       var col = ton === "info" ? "var(--ink2)" : TON[ton][0], colt = ton === "info" ? "var(--ink2)" : TON[ton][1];
-      var src = (t.sources[a.source] || a.source || "") + (a.mountpoint ? " · " + a.mountpoint : "");
+      var src = esc(t.sources[a.source] || a.source || "") + (a.mountpoint ? " · " + lienBase(a.mountpoint, lg, "display:inline-block;padding:6px 0") : "");
       var o = date(a.opened_at);
       return '<div style="display:flex;gap:12px;padding:14px 0;border-top:1px solid var(--line)"><span style="color:' + colt + ';display:flex;padding-top:2px">' + ico(18, col, "1.9", ton === "err" ? I.stop : ton === "info" ? I.info : I.warn) +
         '</span><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span style="font-weight:600;font-size:14.5px">' + esc(msg(a.message, a.msg_code, a.params, lg)) +
-        '</span><span style="font-family:' + MONO + ';font-size:12px;color:var(--mut)">' + (o ? depuis(o, lg) : "") + '</span></div><div style="font-size:13.5px;color:var(--ink2);line-height:1.5">' + esc(src) + "</div></div></div>";
+        '</span><span style="font-family:' + MONO + ';font-size:12px;color:var(--mut)">' + (o ? depuis(o, lg) : "") + '</span></div><div style="font-size:13.5px;color:var(--ink2);line-height:1.5">' + src + "</div></div></div>";
     }).join("");
     if (!l.length) { corps = vide(lg, "rien", t.vide.alertes); }
     return card(I.bell, t.alertes, t.enCours(nb(l.length, lg)), corps + '<div style="margin-top:12px">' + bouton(t.toutes, I.arrow, "", "", A.boutons, "alertes.html") + "</div>", "c4");
@@ -845,12 +868,12 @@
     if (!tel) {
       corps = '<div class="tbl"><table style="min-width:720px"><thead><tr>' + t.colonnes.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" +
         l.map(function (b) {
-          return '<tr><td class="m">' + esc(b.mp) + "</td><td>" + lieu(b) + '</td><td class="m">' + (b.vu ? quand(b.vu, lg) : t.jamais) + '</td><td class="m">' + (b.silence !== null ? duree(b.silence, lg) : "—") +
+          return '<tr><td class="m">' + lienBase(b.mp, lg, "display:inline-flex;align-items:center;min-height:44px;font-weight:600") + "</td><td>" + lieu(b) + '</td><td class="m">' + (b.vu ? quand(b.vu, lg) : t.jamais) + '</td><td class="m">' + (b.silence !== null ? duree(b.silence, lg) : "—") +
             '</td><td style="white-space:normal;min-width:240px">' + esc(b.cause ? msg(b.cause.t, b.cause.c, b.cause.p, lg) : "—") + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     } else {
       corps = l.map(function (b) {
-        return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px"><span><span style="font-family:' + MONO + ';font-weight:600">' + esc(b.mp) +
+        return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px"><span><span style="font-family:' + MONO + ';font-weight:600">' + lienBase(b.mp, lg, "display:inline-flex;align-items:center;min-height:44px") +
           '</span> <span style="color:var(--ink2)">' + lieu(b) + '</span></span><span style="font-family:' + MONO + ';font-size:13px;color:var(--errt)">' + (b.silence !== null ? duree(b.silence, lg) : "—") + "</span></div>" +
           '<span style="font-size:13.5px;color:var(--ink2);line-height:1.45">' + esc(b.cause ? msg(b.cause.t, b.cause.c, b.cause.p, lg) : "—") + '</span><span style="font-size:12px;color:var(--mut)">' + t.dernier + '<span style="font-family:' + MONO + '">' + (b.vu ? quand(b.vu, lg) : t.jamais) + "</span></span></div>";
       }).join("");
@@ -1052,7 +1075,7 @@
   var A = null;
   var rendueTel = null;  // mise en page (téléphone ou non) du dernier rendu
   function contenu(lg, d) {
-    A = { hero: [], miettes: [], cercles: [], zones: [], boutons: [] };
+    A = { hero: [], miettes: [], cercles: [], seules: {}, zones: [], boutons: [] };
     var m = modele(d), tel = telephone();
     rendueTel = tel;
     // dans leur propre grille, enfant direct de main, derrière le seul commentaire vigie:ajouts.
@@ -1102,13 +1125,15 @@
         A.cercles.forEach(function (c, i) {
           if (!cercles[i]) { return; }
           // Le cercle, son arc, sa marque, son nombre et son étiquette : tout le groupe répond au clic.
-          var zoom = function () { vueCarte = { niveau: 1, cont: c, pays: null }; ouvert = c; outils.rendre(); };
+          // Groupe d'une seule base : sa fiche, tout de suite (deux clics au plus pour atteindre une base).
+          var zoom = function () { if (A.seules[c]) { base(A.seules[c]); return; } vueCarte = { niveau: 1, cont: c, pays: null }; ouvert = c; outils.rendre(); };
           for (var el = cercles[i]; el && (el === cercles[i] || el.tagName.toLowerCase() !== "circle"); el = el.nextElementSibling) { el.onclick = zoom; }
         });
       }
       if (svg) {
         svg.querySelectorAll("g[data-groupe]").forEach(function (x) {
           x.onclick = function () {
+            if (x.hasAttribute("data-seule")) { base(x.getAttribute("data-seule")); return; }
             if (vueCarte.niveau === 1) { vueCarte.pays = x.getAttribute("data-groupe"); vueCarte.niveau = 2; } else { vueCarte.niveau = 3; }
             outils.rendre();
           };
@@ -1120,7 +1145,6 @@
     var zs = sections[2] ? sections[2].querySelectorAll('a[href="#"]') : [];
     A.zones.forEach(function (z, i) {
       clic(zs[i], function () {
-        if (z.base) { base(z.base); return; }
         if (z.pays !== undefined) { if (z.cont < CONT.length) { vueCarte = { niveau: 2, cont: z.cont, pays: z.pays }; } } else {
           ouvert = z.ouvert ? -1 : z.cont;
           if (z.cont < CONT.length) { vueCarte = { niveau: z.ouvert ? 0 : 1, cont: z.cont, pays: null }; }

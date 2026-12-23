@@ -12,7 +12,7 @@
   var S_CHAMPS = "display:flex;flex-direction:column;gap:14px";
   var S_RANG = "display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center";
   var S_PLEIN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;" +
-    "border-radius:10px;font:600 14px 'IBM Plex Sans',sans-serif;cursor:pointer;background:var(--ink);color:var(--onacc);border:1px solid var(--ink)";
+    "border-radius:10px;font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;background:var(--ink);color:var(--onacc);border:1px solid var(--ink)";
   var S_NOTE = "margin:0;font-size:13px;line-height:1.5;color:var(--mut)";
   var COUL = { ok: "var(--ok)", err: "var(--err)", warn: "var(--warn)" };
   var T = {
