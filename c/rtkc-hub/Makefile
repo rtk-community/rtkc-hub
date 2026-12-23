@@ -1794,6 +1794,17 @@ normes: $(B)/gen/rovers_stats_carte.h
 	  done; \
 	  echo "normes : $$cc -std=$(STD) : $(words $(GNSS_SRC)) fichiers de c_port (options de c_port), 0 avertissement"; \
 	done
+# Adaptateur facultatif d'export local, hors de la diffusion des corrections.
+ALL_C += tools/mh_export_journal.c
+$(B)/mh-export-journal: tools/mh_export_journal.c | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $< $(LDHARDEN) -levent -ljansson -o $@
+$(B)/mh-export-journal-san: tools/mh_export_journal.c | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< -levent -ljansson -o $@
+.PHONY: essai-export-journal
+check: essai-export-journal
+essai-export-journal: $(B)/mh-export-journal-san
+	$(PYTHON) -I tests/essai_export_journal.py --c $(B)/mh-export-journal-san
+
 
 clean:
 	rm -rf $(B)

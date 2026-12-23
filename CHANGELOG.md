@@ -6,6 +6,8 @@
 
 - Hub. Le dernier relevé du serveur se lit par un index : l'accueil, la page Serveur et la page Ressources ne relisent plus tous les relevés gardés à chaque affichage.
 
+- Journal. Export local facultatif par lots avec accusés de réception et file bornée.
+
 - Vigie. La fiche d’une base s’affiche tout de suite : le titre et les onglets paraissent dès que la base est lue, puis chaque bloc se remplit à l’arrivée de ses données. Un bloc qui attend écrit « Chargement… », jamais un zéro ni une alerte. Un onglet ne lit que ce qu’il montre. La page Ressources fait de même, et ne lit plus l’inventaire de la machine quand le relevé suffit.
 
 - Vigie. Sur l’accueil, une base sans position n’empêche plus la carte de s’ouvrir sur les bases : une base s’atteint en deux clics au plus. Un groupe d’une seule base ouvre sa fiche, une pastille de quelques bases proches donne leurs noms. Le repère d’un groupe est posé au centre de ses bases (en vue Monde, il était au centre du continent). Chaque nom de base des panneaux « Bases muettes », « Alertes » et de la recherche est un lien vers sa fiche.
