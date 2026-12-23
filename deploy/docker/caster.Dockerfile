@@ -15,15 +15,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates git cmake g++ patch \
     && rm -rf /var/lib/apt/lists/*
 # Seulement ce qui sert à construire build/caster (comme caster/.dockerignore).
-COPY caster/Makefile caster/LICENSE caster/THIRD_PARTY.md /src/
-COPY caster/src /src/src
-COPY caster/proto /src/proto
-COPY caster/outils/wamr.sh caster/outils/wamr-compteur.patch /src/outils/
-COPY caster/banc/wasm/sources.sh /src/banc/wasm/sources.sh
+COPY caster/Makefile /epinglee/
+COPY caster/LICENSE caster/THIRD_PARTY.md /licences/
+COPY caster/src /epinglee/src
+COPY caster/proto /epinglee/proto
+COPY caster/outils/wamr.sh caster/outils/wamr-compteur.patch /epinglee/outils/
+COPY caster/banc/wasm/sources.sh /epinglee/banc/wasm/sources.sh
+COPY tools/migration-caster/preparer.sh tools/migration-caster/src.patch tools/migration-caster/src-*.sha256 /migration/
 WORKDIR /src
-RUN make -j"$(nproc)" build/caster \
+RUN sh /migration/preparer.sh /epinglee /src production \
+    && make -j"$(nproc)" build/caster \
     && mkdir -p /sortie/doc/tiers \
-    && cp LICENSE THIRD_PARTY.md /sortie/doc/ \
+    && cp /licences/LICENSE /licences/THIRD_PARTY.md /sortie/doc/ \
     && cp build/tiers/sources/wamr-src/LICENSE /sortie/doc/tiers/LICENSE.wamr \
     && cp build/tiers/sources/wamr-src.verifie /sortie/doc/tiers/wamr.verifie
 

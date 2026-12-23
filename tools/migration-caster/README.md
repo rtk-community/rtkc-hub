@@ -1,0 +1,46 @@
+# Contrôle de migration du caster livré avec le Hub
+
+La version construite par `scripts/caster-c23.sh` ou par `deploy/docker/caster.Dockerfile` dispose du contrôle ci-dessous. Le dossier [caster](../../caster/README.md) reste identique à la copie épinglée. Une compilation directe depuis ce dossier produit la version d’origine sans l’extension.
+
+## Utilisation
+
+Depuis la racine du Hub, dans un environnement de construction disposant des dépendances du caster, de GNU patch et de sha256sum, exécuter les commandes suivantes.
+
+```sh
+programme="$(scripts/caster-c23.sh)"
+"$programme" -c deploy/caster/caster.yaml --check-migration
+```
+
+`caster -c FICHIER --check-migration` vérifie hors ligne le seul fichier YAML. Cette option
+est facultative et indépendante de `--check` et de `--resume`. Elle accepte `--yaml-seul`,
+déjà implicite. Elle ne charge aucun fichier nommé et ne démarre aucun service.
+
+Après validation du YAML, chaque réglage écrit est repéré par sa ligne. Les noms affichés
+proviennent des tables internes. Les valeurs, les chemins et les noms de clés inconnues
+restent masqués, même en cas d'erreur.
+
+| État | Sens pour la migration |
+|---|---|
+| active | Le schéma prévoit la prise en compte du réglage au démarrage ou au rechargement. |
+| désactivée | Valeur absente, liste vide, booléen faux, zéro qui éteint une fonction ou réglage TLS sur une écoute sans TLS. |
+| sans effet | Fonction demandée et marquée `sans_effet` dans le schéma, dont `proxy`, `syslog` et `graylog`. |
+| à convertir | Clé de reprise sans équivalent dans le schéma, parmi `node`, `syncer_auth`, `endpoint` et `webroots`. |
+| inconnue | Clé non reconnue dans sa section. Seule sa ligne est indiquée. |
+
+Le code est **1** dès qu'une fonction demandée reste sans effet, qu'une conversion est
+nécessaire ou qu'une clé est inconnue. Un fichier illisible ou invalide et un échec d'écriture
+du bilan donnent aussi **1**. Le code **2** signale une erreur d'utilisation.
+Le code **0** indique que le contrôle n'a trouvé aucun de ces obstacles. Il reste à vérifier
+les fichiers associés avec `--check` et à tester le service dans son environnement.
+
+Le bilan de `caster-reprise` construit depuis les sources préparées signale aussi les sections copiées qui restent sans effet. Un retour 0 de la reprise indique que les fichiers et les réglages ont été repris sans écart constaté. Le contrôle de migration vérifie séparément leur prise en charge. La lecture courante garde sa tolérance des clés inconnues.
+
+## Construction et vérification
+
+Le script `preparer.sh` reçoit le dossier source, un dossier de destination vide et le choix `production` ou `essais`. Il travaille sur une copie de construction. Il vérifie les empreintes des fichiers concernés, applique l’adaptation C23 puis contrôle le résultat. Tout écart arrête la construction. Le mode d’essai ajoute les jeux de données et les extensions des essais du binaire et de reprise. Les deux modes utilisent le même correctif de production.
+
+Lancer `sh tools/migration-caster/essai.sh` pour contrôler la préparation, le refus d’une source déjà modifiée, la lecture des réglages, le schéma et la reprise. La chaîne `scripts/essai-caster-c23.sh` inclut ces contrôles. Les essais de la copie épinglée restent indépendants.
+
+## Mise à jour
+
+Lors d’une nouvelle version du composant, vérifier d’abord si les changements sont déjà intégrés. Pour ceux qui restent nécessaires, les reporter dans un dossier de travail distinct de la copie épinglée et relire le résultat. Les correctifs correspondent aux différences Git sans contexte (`git diff --relative=caster -U0`), séparées entre `src` et `tests`. Pour chaque jeu, calculer les empreintes SHA-256 des fichiers concernés, chemins relatifs à la racine du composant, avant et après modification. Respecter les fins de ligne LF. Mettre à jour ensemble les correctifs et les empreintes, puis rejouer les essais sur les deux versions.

@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Scénario autonome sur la copie préparée, sans modifier la copie épinglée du Hub.
+set -eu
+ici=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+origine=$(CDPATH='' cd -- "$ici/../../caster" && pwd -P)
+travail=$(mktemp -d)
+trap 'rm -rf "$travail"' EXIT
+mkdir "$travail/essais" "$travail/refus"
+sh "$ici/preparer.sh" "$origine" "$travail/essais" essais
+
+# Une source déjà modifiée doit être refusée avant toute application.
+if sh "$ici/preparer.sh" "$travail/essais" "$travail/refus" production > "$travail/rejeu" 2>&1; then
+    echo "La préparation a accepté une autre version" >&2
+    exit 1
+fi
+# L'empreinte doit avoir détecté la divergence avant même le premier changement.
+cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
+(cd "$origine" && sha256sum --check --strict --quiet "$ici/src-avant.sha256" "$ici/tests-avant.sha256")
+
+(
+    cd "$travail/essais"
+    make -s -j2 build/test/caster build/test/caster-reprise build/test/test_reprise \
+        build/test/test_config build/test/test_schema
+    build/test/test_reprise
+    build/test/test_config
+    build/test/test_schema
+    sh tests/binaire.sh build/test/caster
+    python3 -I tests/reprise.py build/test/caster-reprise build/test/caster
+)
