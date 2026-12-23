@@ -29,8 +29,10 @@ Un réglage que le hub ne sait pas appliquer est montré avec le design de la ma
   pas pu être écrit. Chaque changement est inscrit au journal de modération
   (`caster_setting`, avant et après).
 - `POST /api/v1/caster/hot-reload` (opérateur) : « Recharger sans couper ». Le caster relit ses
-  fichiers, sans que le hub les régénère. `POST /api/v1/caster/reload` (« Régénérer la
-  sourcetable ») reste comme avant ; les deux notent le moment du rechargement réussi.
+  fichiers, sans que le hub les régénère. Une publication inachevée bloque cette demande
+  (HTTP 502). Utiliser alors `POST /api/v1/caster/reload` (« Régénérer la sourcetable »)
+  pour vérifier les quatre fichiers et réparer le lot. Les deux opérations enregistrent
+  l’heure du dernier rechargement réussi.
 
 ## Les réglages, et ce qu'ils changent vraiment
 
@@ -108,7 +110,46 @@ du caster** (`docker compose restart caster`), pas au rechargement à chaud. Le 
 `data/caster-conf/` n'est pas dans la sauvegarde de `deploy/backup.sh` : après une restauration, la
 copie est reposée depuis le dépôt (ports d'origine) et le choix se refait sur la page.
 
+## Publication des accès et de la table des sources
+
+Le Hub lit les bases, les réservations, les comptes et les blocages dans une même transaction
+PostgreSQL en lecture seule. Il prépare `sourcetable.dat`, `source.auth`, `blocklist` et
+`rover.auth` avant tout remplacement. Une erreur de lecture des réservations garde ainsi
+les exclusions `no-near` en service avec les anciens droits. Le verrou privé `sync.lock`
+couvre la lecture, les écritures et le rechargement. Une demande manuelle attend aussi ce verrou.
+
+Le dossier partagé doit permettre les liens physiques, le renommage et la synchronisation
+du dossier. Les quatre noms désignent des fichiers ordinaires. Seuls les contenus qui changent
+sont réécrits, avec des droits de création au plus égaux à 0640. Le Hub synchronise ces fichiers
+temporaires, conserve un lien de secours vers chaque original et pose deux marqueurs privés,
+`reload-pending` et `publication-incomplete`, avant le premier remplacement. Un échec pendant la préparation laisse les anciens
+fichiers en place. En cas d'échec pendant la publication, le Hub tente de les restaurer en ordre
+inverse et ne demande aucun rechargement. Si une restauration échoue, il le signale dans son
+journal et conserve le lien de secours correspondant. Après une erreur de remplacement,
+même si la restauration semble réussie, le Hub bloque le rechargement direct. Seule une
+synchronisation complète retire `publication-incomplete`, après vérification des quatre fichiers
+et synchronisation du dossier. Un marqueur illisible ou anormal bloque aussi le rechargement.
+
+Une erreur de communication ou un refus explicite du caster, même avec HTTP 200, laisse la nouvelle
+génération sur disque et le seul marqueur `reload-pending`. Le lot est cohérent et le
+rechargement direct reste possible. L'heure du dernier succès reste inchangée.
+Le prochain passage vérifie les quatre fichiers et retente le rechargement. Les anciennes réponses
+JSON sans champ `result` restent acceptées. L'acceptation de la demande par le caster ne confirme
+pas l'application de chaque fichier en cas de rechargement partiel.
+
+Le renommage est atomique pour chaque fichier. Un arrêt brutal entre deux renommages ou une
+lecture externe sans le verrou peut exposer deux générations différentes. Les processus du Hub
+doivent partager le même dossier privé et conserver ses marqueurs lors d’une reprise. Après un
+incident, relancer une synchronisation complète. Les fichiers de vbsd et la
+mise à jour de `caster.yaml` sont traités à part.
+
 ## Essais
+
+Depuis `c/rtkc-hub`, `make essai-publication-caster` vérifie les droits, la conservation de la
+génération précédente en cas d'erreur de préparation et la reprise après un refus du caster.
+Il reconstitue aussi l’état d’un lot interrompu avant et après le dernier remplacement,
+vérifie que le rechargement direct reste bloqué et que seuls les fichiers divergents sont corrigés.
+L'essai utilise une base jetable et un simulateur local.
 
 `make check-castreg valgrind-castreg` (validation, remplacement du bloc, balises absentes ou en
 double, écriture sûre et copie `.precedent`, date de fin d'un certificat fabriqué pendant l'essai,

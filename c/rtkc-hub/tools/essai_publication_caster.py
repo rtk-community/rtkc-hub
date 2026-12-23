@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
+"""Vérifie la publication des fichiers du caster, sur base jetable et boucle locale."""
+import argparse
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import essai_premier_mdp as socle  # noqa: E402
+from essai_journaux_d4 import requete  # noqa: E402
+from essai_moderation_caster import ADMIN, connexion, faux_caster  # noqa: E402
+
+NOMS = ('sourcetable.dat', 'source.auth', 'blocklist', 'rover.auth')
+
+
+def verifier(ok, quoi):
+    if not ok:
+        raise RuntimeError(quoi)
+    print('ok  ', quoi)
+
+
+def essai(h, racine, url):
+    gen = racine / 'hub' / 'caster'
+    prive = racine / 'prive'
+    marqueur = prive / 'reload-pending'
+    incomplet = prive / 'publication-incomplete'
+    retour = racine / 'faux' / 'reload.post'
+    verifier(h.attendre(), 'le hub démarre')
+    jeton = connexion(h)
+    verifier(jeton, 'connexion administrateur')
+
+    def sql(texte):
+        return socle.psql(url, 'publication', texte)
+
+    def recharger():
+        return requete(h.port, 'POST', '/api/v1/caster/reload', jeton=jeton)
+
+    def sans_regenerer():
+        return requete(h.port, 'POST', '/api/v1/caster/hot-reload', jeton=jeton)
+
+    def appels():
+        return (racine / 'faux-caster.journal').read_text().splitlines().count('POST reload')
+
+    def heure():
+        return sql("SELECT updated_at FROM settings WHERE key='caster:dernier_rechargement'")
+
+    def fichiers():
+        return {nom: ((gen / nom).stat().st_ino, (gen / nom).read_bytes()) for nom in NOMS}
+
+    def propre():
+        return {p.name for p in gen.iterdir()} == set(NOMS)
+
+    st, _ = requete(h.port, 'POST', '/api/v1/bases',
+                    {'mountpoint': 'B1', 'identifier': 'Base 1', 'country': 'FRA',
+                     'lat': 45.0, 'lon': 3.0, 'state': 'active'}, jeton=jeton)
+    verifier(st in (200, 201), 'création de B1')
+    st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': ['B1']}, jeton=jeton)
+    avant = fichiers()
+    verifier(st == 200 and doc['caster_reloaded'] and b'no-near' in avant['sourcetable.dat'][1]
+             and b'group:reservees:B1' in avant['rover.auth'][1], 'B1 réservée et exclue de NEAR')
+    verifier(propre() and not marqueur.exists() and not incomplet.exists()
+             and all((gen / n).stat().st_mode & 0o137 == 0 for n in NOMS),
+             'quatre fichiers seuls, droits au plus 0640, aucun rechargement en attente')
+    nb = appels()
+    date = heure()
+    verifier(nb > 0 and date, 'premier rechargement accepté et daté')
+
+    # Plusieurs contenus doivent changer. Une lecture tardive en erreur ne doit en publier aucun.
+    (racine / 'hub' / 'header').write_text('# nouvelle table\n')
+    (racine / 'hub' / 'blocklist').write_text('# nouvelle liste\n')
+    sql("UPDATE bases SET source_password = source_password || 'x' WHERE mountpoint = 'B1'")
+    for table in ('rover_reserved_mounts', 'ip_blocks'):
+        sql(f'ALTER TABLE {table} RENAME TO indisponible')
+        try:
+            st, _ = recharger()
+            verifier(st == 502 and fichiers() == avant and appels() == nb and propre(),
+                     f'{table} inaccessible, aucun remplacement ni rechargement')
+        finally:
+            sql(f'ALTER TABLE indisponible RENAME TO {table}')
+
+    # Le quatrième nom ne peut pas recevoir un fichier. Ne pas suivre un lien ni effacer sa cible.
+    droits = gen / 'rover.auth'
+    secours = racine / 'droits'
+    droits.rename(secours)
+    droits.symlink_to(secours)
+    try:
+        st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': []}, jeton=jeton)
+        verifier(st == 200 and doc['caster_reloaded'] is False and doc['caster_error']
+                 and droits.is_symlink() and fichiers() == avant and appels() == nb and propre(),
+                 'droits enregistrés en base, quatrième fichier refusé et lot précédent intact')
+    finally:
+        droits.unlink()
+        secours.rename(droits)
+
+    for nom in ('sync.lock', 'reload-pending', 'publication-incomplete'):
+        obstacle = prive / nom
+        if obstacle.is_file():
+            obstacle.unlink()
+        obstacle.mkdir()
+        try:
+            st, _ = recharger()
+            verifier(st == 502 and fichiers() == avant and appels() == nb and propre(),
+                     f'{nom} impossible, aucun remplacement ni rechargement')
+            if obstacle == incomplet:
+                st, _ = sans_regenerer()
+                verifier(st == 502 and appels() == nb and heure() == date and obstacle.is_dir(),
+                         'marqueur de publication anormal, rechargement direct refusé')
+        finally:
+            obstacle.rmdir()
+
+    retour.write_text('{"result":-1}')
+    st, _ = recharger()
+    apres = fichiers()
+    verifier(st == 502 and appels() == nb + 1 and marqueur.is_file() and not incomplet.exists() and heure() == date,
+             'refus du caster malgré HTTP 200, date inchangée et rechargement toujours dû')
+    verifier(all(apres[n][1] != avant[n][1] for n in NOMS) and propre()
+             and b'no-near' not in apres['sourcetable.dat'][1] and b'public:*\n' in apres['rover.auth'][1],
+             'quatre nouveaux contenus cohérents en attente de reprise')
+    retour.write_text('{"result":"inconnu"}')
+    st, _ = recharger()
+    verifier(st == 502 and marqueur.is_file() and heure() == date and fichiers() == apres,
+             'accusé invalide, rechargement toujours dû, fichiers inchangés')
+    retour.write_text('{"result":0}')
+    st, doc = recharger()
+    verifier(st == 200 and doc['regenerated'] and not marqueur.exists() and heure() != date
+             and fichiers() == apres and appels() == nb + 3 and propre(),
+             'reprise sans réécriture après acceptation')
+    retour.write_text('{}')
+    st, doc = recharger()
+    verifier(st == 200 and not doc['regenerated'] and appels() == nb + 4 and fichiers() == apres,
+             'compatibilité du rechargement manuel sans modification et du retour sans champ result')
+
+    # État laissé par une interruption juste avant le quatrième renommage. La demande
+    # directe ne doit charger ni les anciens droits ni un lot dont la relecture échoue.
+    nb = appels()
+    date = heure()
+    marqueur.touch(mode=0o600)
+    incomplet.touch(mode=0o600)
+    droits.write_bytes(avant['rover.auth'][1])
+    mixte = fichiers()
+    st, _ = sans_regenerer()
+    verifier(st == 502 and appels() == nb and heure() == date and fichiers() == mixte
+             and marqueur.is_file() and incomplet.is_file(), 'rechargement direct du lot incomplet refusé')
+    sql('ALTER TABLE ip_blocks RENAME TO indisponible')
+    try:
+        st, _ = recharger()
+        verifier(st == 502 and appels() == nb and heure() == date and fichiers() == mixte
+                 and marqueur.is_file() and incomplet.is_file(), 'relecture en erreur, interdiction maintenue')
+    finally:
+        sql('ALTER TABLE indisponible RENAME TO ip_blocks')
+    retour.write_text('{"result":-1}')
+    st, _ = recharger()
+    corrige = fichiers()
+    verifier(st == 502 and appels() == nb + 1 and heure() == date and marqueur.is_file() and not incomplet.exists()
+             and all(corrige[n] == apres[n] for n in NOMS[:-1]) and corrige['rover.auth'][1] == apres['rover.auth'][1]
+             and corrige['rover.auth'][0] != mixte['rover.auth'][0] and propre(),
+             'seul rover.auth réparé, le refus du caster laisse un rechargement simple en attente')
+    retour.write_text('{"result":0}')
+    st, _ = sans_regenerer()
+    verifier(st == 200 and appels() == nb + 2 and heure() != date and fichiers() == corrige and not marqueur.exists(),
+             'après vérification complète, reprise directe permise sans réécriture')
+
+    # Arrêt après le dernier remplacement, sans autre changement en base.
+    incomplet.touch(mode=0o600)
+    st, doc = recharger()
+    verifier(st == 200 and doc['regenerated'] and appels() == nb + 3 and fichiers() == corrige
+             and not incomplet.exists() and not marqueur.exists() and propre(),
+             'lot déjà cohérent, vérification et rechargement sans réécriture même sans reload-pending')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--c', required=True)
+    args = ap.parse_args()
+    url = os.environ['MH_PUB_DB_URL']
+    binaire = Path(args.c).resolve()
+    socle.psql(url, 'postgres', 'CREATE DATABASE publication')
+    with tempfile.TemporaryDirectory(prefix='publication-caster-') as dossier:
+        racine = Path(dossier)
+        fc, port, log = faux_caster(binaire.parent / 'faux-caster', racine / 'faux')
+        try:
+            h = socle.Hub(binaire, url, 'publication', racine / 'hub',
+                          {'ADMIN_PASSWORD': ADMIN, 'CASTER_ADM_PORT': str(port), 'MH_RUN_DIR': str(racine / 'prive')})
+            try:
+                essai(h, racine, url)
+            finally:
+                code = h.arreter()
+            verifier(code == 0, 'arrêt propre du hub')
+            socle.sans_rapport_assainisseur(h.texte(), 'journal du hub')
+            verifier(not socle.ECHECS, 'aucune erreur des assainisseurs')
+        finally:
+            fc.terminate()
+            fc.wait(timeout=10)
+            log.close()
+
+
+if __name__ == '__main__':
+    main()
