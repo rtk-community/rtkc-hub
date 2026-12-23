@@ -33,5 +33,15 @@ class PortsStation(unittest.TestCase):
                           'localhost:<port api>', 'port = 12345', 'volume = 1234', '1234', '1234567'])
 
 
+class BilanStation(unittest.TestCase):
+    def test_distinguer_comparaison_et_defaut_local(self):
+        bilan = [('sans hub', 'rust/c', 'état', False),
+                 ('sans hub', 'rust/c', 'octets', True),
+                 ('sans hub', 'c', 'réponse', False),
+                 ('sans hub', 'rust', 'réponse', True)]
+        self.assertEqual(station.echecs_comparaison(bilan), 1)
+        self.assertEqual(station.echecs_comparaison(bilan[1:]), 0)
+
+
 if __name__ == '__main__':
     unittest.main()

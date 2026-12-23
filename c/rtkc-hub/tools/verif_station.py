@@ -465,6 +465,11 @@ def refus_nmea(binaire, dossier):
     return p.returncode, (p.stdout + p.stderr).decode(errors='replace')
 
 
+def echecs_comparaison(bilan):
+    """Une comparaison peut signaler plusieurs champs différents."""
+    return sum(1 for _, cote, _, ok in bilan if cote == 'rust/c' and not ok)
+
+
 def autonome(args):
     import compare_qc_service as qcs
     import verif_cadre as cadre
@@ -633,6 +638,8 @@ def autonome(args):
         print(f'ÉCART {x}')
     (sortie / 'ecarts.txt').write_text('\n'.join(ecarts) + '\n')
     n_ok = sum(1 for b in bilan if b[3])
+    print(f'Échecs : {echecs_comparaison(bilan)} comparaison(s) entre les passages, '
+          f'{len(defauts)} contrôle(s) propre(s) à un passage')
     titre = 'Station autonome, Station C seule' if args.station_c_seule else 'Station autonome'
     print(f'TOTAL ({titre}) : {len(bilan)} contrôles, {n_ok} réussis ; flux de {len(envoye)} octets par variante ; '
           f'{len(ecarts)} écart(s) {"entre les deux passages C" if args.station_c_seule else "Rust / C"}, {len(defauts)} défaut(s)')
