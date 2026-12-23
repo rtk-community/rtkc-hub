@@ -8,7 +8,7 @@
 //   PATCH  /api/v1/ssr/sources/{id}        « Modifier », « Activer »/« Désactiver », « Mêler » (poids 1),
 //                                          « Saisir un autre compte » (opérateur) ;
 //   DELETE /api/v1/ssr/sources/{id}        « Supprimer » (opérateur) ;
-//   POST   /api/v1/ssr/sourcetable         « Lire une sourcetable » (sans identifiant, opérateur).
+//   POST   /api/v1/ssr/sourcetable         « Lire la sourcetable » (sans identifiant, opérateur).
 // Fonctions reprises (#/moteur, onglet « Sources SSR ») : liste, état, identifiants,
 // contenu reçu, comparaison au combiné, jours d'écarts faibles, ajout, modification, activation,
 // « Mêler », suppression, lecture d'une sourcetable. Partie ajoutée (après
@@ -31,7 +31,7 @@
     fr: {
       titre: "Calculs GNSS",
       phrase: "Le hub reçoit des corrections satellites (SSR : orbites, horloges, biais) de plusieurs fournisseurs, les compare, les combine et publie le résultat pour les rovers et pour le contrôle des bases.",
-      lireSt: "Lire une sourcetable", ajouter: "Ajouter une source",
+      lireSt: "Aller au formulaire de sourcetable", ajouter: "Ajouter une source",
       combi: { publishing: "Combinaison publiée", combining: "Combinaison en cours", waiting: "Combinaison en attente", error: "Combinaison en erreur", disabled: "Combinaison désactivée",
         eteinte: "Combinaison désactivée", sansEtat: "Aucun état du combiné", ancien: "État du combiné ancien" },
       flux: "Flux publié", melees: "Sources mêlées", sur: function (a, b) { return a + " sur " + b; }, observateur: "Observateur", age: "Âge", utilise: "Utilisé par",
@@ -114,7 +114,7 @@
     en: {
       titre: "GNSS processing",
       phrase: "The hub receives satellite corrections (SSR: orbits, clocks, biases) from several providers, compares and combines them, and publishes the result for rovers and for checking the bases.",
-      lireSt: "Read a sourcetable", ajouter: "Add a source",
+      lireSt: "Go to the sourcetable form", ajouter: "Add a source",
       combi: { publishing: "Combination published", combining: "Combination running", waiting: "Combination waiting", error: "Combination in error", disabled: "Combination off",
         eteinte: "Combination off", sansEtat: "No combination state", ancien: "Combination state is old" },
       flux: "Published stream", melees: "Sources mixed", sur: function (a, b) { return a + " of " + b; }, observateur: "Observer", age: "Age", utilise: "Used by",

@@ -151,6 +151,16 @@ vigie-mobile-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-mobile.cjs vigie $(B)/gen/vigie
 check: vigie-mobile-check
 
+.PHONY: vigie-commandes-check
+vigie-commandes-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-commandes.cjs vigie $(B)/gen/vigie
+check: vigie-commandes-check
+
+.PHONY: vigie-complement-check
+vigie-complement-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-complement.cjs vigie $(B)/gen/vigie
+check: vigie-complement-check
+
 .PHONY: vigie-reprise-check
 vigie-reprise-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-boutons-reprise.cjs vigie $(B)/gen/vigie
@@ -160,6 +170,11 @@ check: vigie-reprise-check
 vigie-statistiques-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-statistiques-chargement.cjs vigie $(B)/gen/vigie
 check: vigie-statistiques-check
+
+.PHONY: vigie-trafic-check
+vigie-trafic-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-statistiques-trafic.cjs vigie $(B)/gen/vigie
+check: vigie-trafic-check
 
 .PHONY: vigie-pics-check
 vigie-pics-check: $(B)/gen/vigie/pages.js

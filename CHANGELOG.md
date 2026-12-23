@@ -9,6 +9,7 @@
 - Vigie. Sur l’accueil, une base sans position n’empêche plus la carte de s’ouvrir sur les bases : une base s’atteint en deux clics au plus. Un groupe d’une seule base ouvre sa fiche, une pastille de quelques bases proches donne leurs noms. Le repère d’un groupe est posé au centre de ses bases (en vue Monde, il était au centre du continent). Chaque nom de base des panneaux « Bases muettes », « Alertes » et de la recherche est un lien vers sa fiche.
 
 - Vigie. Les onglets de la fiche d’une base (Qualité, Réglages et accès, Historique, Mises à jour, Récepteurs) sont bien visibles : l’onglet affiché est plein, les autres cerclés. Le texte courant est en Verdana ; les titres et les chiffres gardent leur police. Le bouton « Fonctions » de la barre principale s’appelle « Index ».
+- Vigie. L’arrêt d’une transformation demande confirmation. Les boutons de déconnexion et d’enregistrement indiquent quand ils sont disponibles. La lecture de la sourcetable se distingue de l’accès au formulaire. Le graphique du trafic conserve les heures partielles et distingue les mesures absentes des zéros.
 
 - Vigie. Les rubriques apparaissent dès que le compte et le mode de démonstration sont connus si les données tardent. Le bilan est lu une seule fois par actualisation. Sur l’accueil, les offres destinées aux propriétaires sont lues en parallèle des statistiques.
 
