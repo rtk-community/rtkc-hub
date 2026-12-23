@@ -10,6 +10,8 @@
 
 - Vigie. Les onglets de la fiche d’une base (Qualité, Réglages et accès, Historique, Mises à jour, Récepteurs) sont bien visibles : l’onglet affiché est plein, les autres cerclés. Le texte courant est en Verdana ; les titres et les chiffres gardent leur police. Le bouton « Fonctions » de la barre principale s’appelle « Index ».
 
+- Vigie, caster. L’inspecteur précise la durée réelle, la dernière réception des références et les niveaux MSM observés.
+
 - Vigie. L’arrêt d’une transformation demande confirmation. Les boutons de déconnexion et d’enregistrement indiquent quand ils sont disponibles. La lecture de la sourcetable se distingue de l’accès au formulaire. Le graphique du trafic conserve les heures partielles et distingue les mesures absentes des zéros.
 
 - Sécurité du hub (relecture du code). Le webhook personnel d'un compte ne peut plus viser la machine ni le réseau interne ; pour un service du réseau local, poser `ALERT_WEBHOOK_PRIVE=1`. Les envois d'alertes ont une durée totale bornée. Un compte IA ne lit plus les comptes, connexions et journaux des rovers. Remplir la table des verrouillages ne lève plus un verrouillage en cours. Une tête de requête envoyée par petits bouts ne ralentit plus le serveur. Les fichiers de travail des rovers ne sont lisibles que par le hub, et un journal PPK refusé est effacé. La clé de signature des mises à jour et les fichiers déposés sont écrits sur le disque avant d'être annoncés. Une heure d'archive de plus de 16 Mio est de nouveau compressée et exportable. Les téléchargements de produits GNSS sont plafonnés.
