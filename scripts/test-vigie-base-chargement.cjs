@@ -5,7 +5,10 @@
 // faux zéro ni fausse alerte ; une lecture en échec n'empêche pas le reste ; un onglet ne lit que ce
 // qu'il montre. Données fabriquées (aucun hub, aucune donnée réelle). Les lectures sont retenues puis
 // rendues sur commande (vigie-lectures-retenues.cjs) : l'essai juge l'ordre des lectures et le nombre
-// de vagues, jamais une durée ; il ne dépend pas de la vitesse de la machine.
+// de vagues, jamais une durée ; il ne dépend pas de la vitesse de la machine. Un affichage ou une
+// lecture remis à plus tard par un minuteur est jugé par le délai demandé à ce minuteur. Seule mesure
+// jugée : le temps de calcul des scripts de la page à l'ouverture, en temps processeur de son fil (pas
+// en temps écoulé : il ne dépend pas des autres programmes de la machine), avec une large marge.
 // MESURE=1 : seulement des temps, avec un délai simulé par lecture, sans aucun contrôle (sert à mesurer
 // une ancienne version de base.js).
 'use strict';
@@ -113,15 +116,30 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     porte.nouvelle(adresse);
     porte.retenir(quoi);
   };
+  // Repos de la page (voir vigie-lectures-retenues.cjs). Les seuls minuteurs qu'une page au repos peut
+  // encore attendre sont ses relances et relectures périodiques (5 s et plus) : un affichage ou une
+  // lecture remis à plus tard par un minuteur plus court est refusé, sur le délai demandé.
+  const PERIODIQUE = 5000;
+  const repos = async o => {
+    const r = await porte.repos(o);
+    assert.deepEqual(r.minuteurs.filter(d => d < PERIODIQUE), [], 'au repos, la page n’attend aucun minuteur pour lire ou afficher (délais demandés, en ms)');
+    return r;
+  };
   // Ouvre la fiche avec des lectures retenues : l'en-tête peut ne pas paraître, on n'attend que le repos.
   const ouvrirRetenue = async (nom, quoi) => {
     await aller(quoi);
     await page.goto(adresse + nom);
-    return porte.repos({ auMoins: 1 });
+    return repos({ auMoins: 1 });
   };
-  const affiche = cle => page.evaluate(k => !!window.tempsFiche[k], cle);
-  const paru = cle => page.waitForFunction(k => window.tempsFiche[k], cle);
+  // Ce que la page montre à l'instant, sans rien attendre : en-tête et onglets ; fiche complète (plus
+  // aucun bloc en attente, courbes du signal et récepteurs dessinés).
+  const vue = () => page.evaluate(() => {
+    const main = document.querySelector('[data-lang]:not([hidden]) main');
+    const tete = !!(main && main.querySelector('h1') && main.querySelector('nav[aria-label="Parties de la fiche"] a[aria-current="page"]'));
+    return { tete, complete: tete && !main.querySelector('[data-attente]') && !!main.querySelector('svg.draw') && !!main.querySelector('tbody tr') };
+  });
   const noms = liste => liste.map(c => c.replace('/api/v1/', '')).join(' ');
+  const doubles = liste => liste.filter((c, i) => liste.indexOf(c) !== i);
   const SKY = [B + '/sky?hours=24', '/api/v1/bases/TES2/sky?hours=24'];
 
   // ---- 1. Vagues de lectures, toutes les lectures retenues. Une vague : les lectures que la page a
@@ -129,24 +147,28 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   let vagues = null;
   for (let i = 0; i < 3; i++) {
     const v1 = await ouvrirRetenue('base.html#TEST', true);
-    assert.equal(v1.enVolMax, v1.retenues.length, 'les lectures de la première vague sont en vol ensemble');
+    assert.deepEqual(doubles(v1.retenues), [], 'première vague : aucune lecture en double');
     for (const c of ['/api/v1/me', B, B + '/receivers']) assert(v1.retenues.includes(c), 'première vague : ' + c + ' part sans attendre aucune réponse (parties : ' + noms(v1.retenues) + ')');
     assert.equal(await bloc.locator('main h1').count(), 0, 'rien d’inventé avant la première réponse');
     // L'en-tête ne dépend que de la première vague (compte, base, lectures communes).
     porte.liberer(true);
-    const v2 = await porte.repos();
+    const v2 = await repos();
     assert(v2.retenues.length > 0, 'des lectures suivent la première vague (ciel des récepteurs)');
-    await paru('utile').catch(() => assert.fail('en-tête et onglets affichés après une seule vague de lectures (deuxième vague retenue : ' + noms(v2.retenues) + ')'));
+    // Jugé au repos, sans rien attendre : l'en-tête est là dès que la première vague est lue.
+    let ecran = await vue();
+    assert(ecran.tete, 'en-tête et onglets affichés après une seule vague de lectures (deuxième vague retenue : ' + noms(v2.retenues) + ')');
     assert.equal(await bloc.locator('main h1').innerText(), 'Essai Nantes');
-    assert(!(await affiche('complete')), 'la fiche n’est pas dite complète avant la deuxième vague');
+    assert(!ecran.complete, 'la fiche n’est pas dite complète avant la deuxième vague');
     // La fiche complète tient en deux vagues (la base, ses récepteurs et le reste ensemble ; puis le
     // ciel de chaque récepteur et ce qui dépend du compte) : rien ne part après la deuxième.
     porte.liberer(true);
-    const v3 = await porte.repos();
+    const v3 = await repos();
     assert.deepEqual(v3.retenues, [], 'fiche complète en deux vagues de lectures (troisième vague : ' + noms(v3.retenues) + ')');
-    await paru('complete').catch(() => assert.fail('fiche complète après deux vagues de lectures'));
+    ecran = await vue();
+    assert(ecran.complete, 'fiche complète après deux vagues de lectures');
     for (const c of SKY) assert(v2.retenues.includes(c), 'deuxième vague : ' + c + ' (parties : ' + noms(v2.retenues) + ')');
     assert.equal(v3.parties.length, v1.retenues.length + v2.retenues.length, 'aucune lecture hors des deux vagues');
+    assert.deepEqual(doubles(v3.parties), [], 'aucune lecture faite deux fois à l’ouverture');
     const vu = [v1.retenues.slice().sort(), v2.retenues.slice().sort()];
     if (vagues) assert.deepEqual(vu, vagues, 'mêmes vagues à chaque ouverture');
     vagues = vu;
@@ -162,13 +184,35 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     assert(v.retenues.length > 6, 'plus de six lectures à l’ouverture');
     assert.deepEqual(v.retenues, v.parties, 'lectures retenues dans l’ordre des départs');
     porte.liberer(6);
-    let r = await porte.repos();
-    await paru('utile').catch(() => assert.fail('en-tête et onglets affichés avec les six premières lectures (lancées : ' + noms(v.parties.slice(0, 6)) + ')'));
+    let r = await repos();
+    assert((await vue()).tete, 'en-tête et onglets affichés avec les six premières lectures (lancées : ' + noms(v.parties.slice(0, 6)) + ')');
     let lots = 1;
-    while (r.retenues.length) { porte.liberer(6); lots++; r = await porte.repos(); }
-    await paru('complete');
+    while (r.retenues.length) { porte.liberer(6); lots++; r = await repos(); }
+    assert((await vue()).complete, 'fiche complète une fois toutes les lectures rendues');
+    assert.deepEqual(doubles(r.parties), [], 'aucune lecture faite deux fois à l’ouverture');
     if (i === 2) console.log('ok    six lectures à la fois : en-tête et onglets avec les six premières ·', r.parties.length, 'lectures rendues en', lots, 'fois');
   }
+
+  // ---- 1 bis. Calcul des scripts à l'ouverture : temps processeur du fil de la page (horloge du fil,
+  // pas le temps écoulé : une machine occupée par d'autres programmes ne le change pas). Ouverture
+  // complète mesurée de 11 à 37 ms ; la limite laisse une large marge et refuse un rendu qui
+  // calculerait des centaines de millisecondes.
+  const CALCUL_MAX_MS = 200;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+  const calcul = async () => (await cdp.send('Performance.getMetrics')).metrics.find(x => x.name === 'ScriptDuration').value * 1000;
+  const calculs = [];
+  for (let i = 0; i < 3; i++) {
+    await aller(false);
+    const avant = await calcul();
+    await page.goto(adresse + 'base.html#TEST');
+    await repos({ auMoins: 1 });
+    assert((await vue()).complete, 'fiche complète au repos, lectures non retenues');
+    calculs.push(Math.round(await calcul() - avant));
+  }
+  await cdp.detach();
+  assert(Math.max(...calculs) < CALCUL_MAX_MS, 'ouverture de la fiche : calcul des scripts sous ' + CALCUL_MAX_MS + ' ms de temps processeur (mesuré : ' + calculs.join(', ') + ' ms)');
+  console.log('ok    calcul des scripts à l’ouverture :', calculs.join(', '), 'ms de temps processeur (limite', CALCUL_MAX_MS, 'ms)');
 
   // ---- 2. Lectures lentes (état en direct, récepteurs, statistiques, ciel) : la fiche est déjà là,
   // les blocs en attente le disent, sans faux zéro ni fausse alerte ; puis chaque bloc se remplit.
@@ -191,17 +235,17 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   // L'état en direct arrive avant les récepteurs, les récepteurs avant les statistiques et le ciel.
   porte.liberer(nom => nom === '/api/v1/bases-live');
   await bloc.locator('main .ph').getByText(/^Diffuse/).waitFor();
-  await porte.repos();
+  await repos();
   assert(await bloc.locator('main [data-attente]').count() >= 2, 'le reste charge encore');
   assert.equal(await bloc.locator('main tbody tr').count(), 0, 'récepteurs pas encore lus');
   porte.liberer(nom => nom === B + '/receivers');
   await bloc.locator('main tbody tr').first().waitFor();
   assert.match(await bloc.locator('main .ph p').innerText(), /2 récepteurs, propriétaire dupont/);
-  r = await porte.repos();
+  r = await repos();
   for (const c of SKY) assert(r.retenues.includes(c), 'le ciel de chaque récepteur est demandé dès les récepteurs lus (' + c + ')');
   assert.equal(await bloc.locator('main svg.draw').count(), 0, 'courbes du signal pas encore lues');
   porte.liberer(nom => !nom.endsWith('/sky'));
-  r = await porte.repos();
+  r = await repos();
   assert.deepEqual(r.retenues.slice().sort(), SKY.slice().sort(), 'seul le ciel reste à lire');
   assert.equal(await bloc.locator('main svg.draw').count(), 0, 'courbes du signal pas encore lues');
   assert(await bloc.locator('main [data-attente]').count() >= 1, 'le signal charge encore');
@@ -216,7 +260,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
 
   // ---- 3. Relecture périodique : les lectures refaites ne remettent aucun bloc en attente. Tout
   // changement de la page est observé, du départ de la relecture à sa dernière réponse.
-  r = await porte.repos();
+  r = await repos();
   assert.deepEqual(r.retenues, []);
   porte.retenir(true);
   let n = lectures.length;
@@ -227,12 +271,12 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     new MutationObserver(() => { vus.max = Math.max(vus.max, compter()); vus.vues++; }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-attente', 'hidden'] });
     Vigie.relire();
   });
-  r = await porte.repos({ auMoins: avant + 1 });
+  r = await repos({ auMoins: avant + 1 });
   let fois = 0;
   while (r.retenues.length) {
     assert.equal(await bloc.locator('main [data-attente]').count(), 0, 'aucun « Chargement… » pendant une relecture');
     porte.liberer(true); fois++;
-    r = await porte.repos();
+    r = await repos();
   }
   assert(fois >= 2, 'la relecture relit en deux vagues');
   await page.evaluate(() => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f))));
@@ -260,7 +304,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await ouvrir('base.html#TEST/historique');
   await bloc.locator('main').getByText('Flux rétabli').waitFor();
   // Repos : la page n'a plus aucune lecture en vol et n'en lance plus.
-  r = await porte.repos({ auMoins: 1 });
+  r = await repos({ auMoins: 1 });
   let lues = lectures.slice(n);
   assert.equal(lues.length, r.parties.length, 'toutes les lectures de l’onglet sont comptées');
   for (const inutile of [B + '/sky', '/api/v1/bases/TES2/sky', '/api/v1/stats/bases/TEST', '/api/v1/bases-motion', B + '/survey-requests']) {
@@ -271,14 +315,14 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await nav.locator('a', { hasText: 'Qualité' }).click();
   assert.equal(await nav.locator('a[aria-current="page"]').innerText(), 'Qualité', 'l’onglet change tout de suite');
   await bloc.locator('main tbody tr').first().waitFor();
-  r = await porte.repos();
+  r = await repos();
   assert.deepEqual(r.retenues.slice().sort(), SKY.slice().sort(), 'le ciel de chaque récepteur est demandé à l’ouverture de l’onglet Qualité');
   assert(await bloc.locator('main [data-attente]').count() >= 1, 'le signal de 24 h charge');
   assert.equal(await bloc.locator('main svg.draw').count(), 0, 'courbes du signal pas encore lues');
   porte.liberer(true);
   await bloc.locator('main svg.draw').waitFor();
   await sansAttente();
-  await porte.repos();
+  await repos();
   lues = lectures.slice(n);
   assert.equal(lues.filter(x => x.startsWith(B + '/sky')).length, 1, 'ciel lu une fois à l’ouverture de l’onglet Qualité');
   assert.equal(lues.filter(x => x.startsWith(B + '/receivers')).length, 0, 'les récepteurs déjà lus ne sont pas relus');
@@ -297,9 +341,12 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await bouton.waitFor();
   assert.equal(await bloc.locator('main h1').innerText(), 'Essai Nantes', 'la fiche reste affichée sous le bandeau');
   Object.assign(reglage, { panne: {} });
+  n = (await repos()).parties.length;
   await bouton.click();
-  await bouton.waitFor({ state: 'detached', timeout: 3000 });
-  await bloc.locator('main svg.draw').waitFor();
+  // Jugé au repos de la page relue, sans rien attendre : plus de bandeau, fiche complète.
+  await repos({ auMoins: n + 1 });
+  assert.equal(await bouton.count(), 0, '« Réessayer » retire le bandeau');
+  assert((await vue()).complete, '« Réessayer » complète la fiche');
   assert.equal(await bloc.locator('main [data-attente]').count(), 0);
   console.log('ok    hub muet pendant les lectures tardives : bandeau, puis « Réessayer » complète la fiche');
 

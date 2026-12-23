@@ -7,17 +7,37 @@
 //
 // Une « vague » est l'ensemble des lectures qu'une page a lancées et qui attendent leur réponse quand
 // elle est au repos. Au repos veut dire : toute lecture lancée par la page est arrivée ici, toute
-// réponse rendue est arrivée dans la page et son corps y est lu, et deux tours complets de la boucle
-// d'événements de la page n'ont lancé aucune lecture de plus. Une page au repos ne peut plus rien lire
-// sans une nouvelle réponse (ou une action de l'essai).
+// réponse rendue est arrivée dans la page et son corps y est lu, aucun minuteur court de la page n'est
+// en attente, et deux tours complets de la boucle d'événements de la page n'ont lancé aucune lecture de
+// plus. Les minuteurs plus longs encore en attente sont comptés et rendus à l'essai, avec leur délai
+// demandé : une page au repos ne peut plus rien lire ni afficher sans une nouvelle réponse, une action
+// de l'essai ou l'un de ces minuteurs. L'essai juge donc aussi un affichage ou une lecture remis à plus
+// tard par un minuteur, par le délai que la page a demandé et non par le temps écoulé.
 'use strict';
 const { setTimeout: patienter } = require('node:timers/promises');
 
-// Dans la page : compte les lectures parties (fetch), les réponses arrivées et les corps en cours de
-// lecture, et garde l'ordre des départs. Rien n'est changé à ce que la page reçoit.
+// Dans la page : compte les lectures parties (fetch), les réponses arrivées, les corps en cours de
+// lecture et les minuteurs en attente (setTimeout, setInterval), et garde l'ordre des départs. Rien
+// n'est changé à ce que la page reçoit ni au moment où ses minuteurs sonnent.
 function compteurs() {
   if (!location.protocol.startsWith('http')) return;
-  const etat = { partis: [], arrives: 0, corps: 0, enVolMax: 0 };
+  const etat = { partis: [], arrives: 0, corps: 0 };
+  const minuteurs = new Map();
+  const poser = window.setTimeout, oter = window.clearTimeout, repeter = window.setInterval, cesser = window.clearInterval;
+  const delaiDe = d => { const n = Number(d); return n > 0 ? n : 0; };
+  window.setTimeout = function (f, delai, ...reste) {
+    if (typeof f !== 'function') return poser.call(window, f, delai, ...reste);
+    const id = poser.call(window, function (...a) { minuteurs.delete(id); return f.apply(this, a); }, delai, ...reste);
+    minuteurs.set(id, delaiDe(delai));
+    return id;
+  };
+  window.setInterval = function (f, delai, ...reste) {
+    const id = repeter.call(window, f, delai, ...reste);
+    minuteurs.set(id, delaiDe(delai));
+    return id;
+  };
+  window.clearTimeout = function (id) { minuteurs.delete(id); return oter.call(window, id); };
+  window.clearInterval = function (id) { minuteurs.delete(id); return cesser.call(window, id); };
   const vrai = window.fetch;
   window.fetch = function (entree, init) {
     let url = null, methode = (init && init.method) || (entree && typeof entree === 'object' && entree.method) || 'GET';
@@ -25,7 +45,6 @@ function compteurs() {
     const p = vrai.apply(this, arguments);
     if (!url || url.origin !== location.origin || !url.pathname.startsWith('/api/') || String(methode).toUpperCase() !== 'GET') return p;
     etat.partis.push(url.pathname + url.search);
-    etat.enVolMax = Math.max(etat.enVolMax, etat.partis.length - etat.arrives);
     const fin = () => { etat.arrives++; };
     return p.then(r => { fin(); return r; }, e => { fin(); throw e; });
   };
@@ -39,14 +58,16 @@ function compteurs() {
   }
   // Rendu après deux tours de la boucle d'événements : les suites d'une réponse (promesses, rendu
   // différé par un délai nul) sont alors passées.
-  window.__lecturesRetenues = () => new Promise(fait => setTimeout(() => setTimeout(() => fait({
-    partis: etat.partis.slice(), arrives: etat.arrives, corps: etat.corps, enVolMax: etat.enVolMax
+  window.__lecturesRetenues = () => new Promise(fait => poser.call(window, () => poser.call(window, () => fait({
+    partis: etat.partis.slice(), arrives: etat.arrives, corps: etat.corps, minuteurs: Array.from(minuteurs.values()).sort((a, b) => a - b)
   }), 0), 0));
 }
 
-// page : la page de l'essai. garde : durée au bout de laquelle une page qui n'arrive jamais au repos
-// est dite en panne (garde-fou, jamais un critère de réussite).
-module.exports = async function lecturesRetenues(page, { garde = 60000 } = {}) {
+// page : la page de l'essai. court : délai demandé (ms) jusqu'auquel un minuteur de la page est attendu
+// avant de dire la page au repos (les minuteurs plus longs sont rendus à l'essai, qui les juge).
+// garde : durée au bout de laquelle une page qui n'arrive jamais au repos est dite en panne (garde-fou,
+// jamais un critère de réussite).
+module.exports = async function lecturesRetenues(page, { court = 100, garde = 60000 } = {}) {
   let origine = null, retenir = () => false, recus = 0, rendus = 0, tenues = [];
   await page.addInitScript(compteurs);
   await page.route(url => url.pathname.startsWith('/api/'), route => {
@@ -71,18 +92,19 @@ module.exports = async function lecturesRetenues(page, { garde = 60000 } = {}) {
     },
     // Attend le repos de la page (auMoins : nombre de lectures qu'elle doit avoir lancées, pour ne pas
     // prendre une page qui n'a pas commencé pour une page au repos). Rend l'ordre des départs, les
-    // lectures retenues dans cet ordre, et le plus grand nombre de lectures en vol ensemble.
+    // lectures retenues dans cet ordre, et les délais demandés des minuteurs encore en attente.
     async repos({ auMoins = 0 } = {}) {
       const limite = Date.now() + garde;
       let stable = 0, dernier = -1, e = null;
       for (;;) {
         e = await page.evaluate(() => (window.__lecturesRetenues ? window.__lecturesRetenues() : null));
-        const calme = e && e.partis.length >= auMoins && e.partis.length === recus && e.arrives === rendus && e.corps === 0;
+        const calme = e && e.partis.length >= auMoins && e.partis.length === recus && e.arrives === rendus && e.corps === 0 &&
+          !e.minuteurs.some(d => d <= court);
         if (calme && e.partis.length === dernier) stable++; else stable = calme ? 1 : 0;
         dernier = calme ? e.partis.length : -1;
         if (stable >= 2) break;
         if (Date.now() > limite) {
-          throw new Error('page jamais au repos : ' + JSON.stringify({ parties: e && e.partis.length, arrivees: e && e.arrives, corps: e && e.corps, recues: recus, rendues: rendus, auMoins }));
+          throw new Error('page jamais au repos : ' + JSON.stringify({ parties: e && e.partis.length, arrivees: e && e.arrives, corps: e && e.corps, minuteurs: e && e.minuteurs, recues: recus, rendues: rendus, auMoins }));
         }
         if (!calme) await patienter(5);
       }
@@ -96,7 +118,7 @@ module.exports = async function lecturesRetenues(page, { garde = 60000 } = {}) {
         return { t, rang: r[r.length - encore + k] };
       }).sort((x, y) => x.rang - y.rang).map(x => x.t);
       tenues = ordonnees;
-      return { parties: e.partis, retenues: ordonnees.map(t => t.chemin), enVolMax: e.enVolMax };
+      return { parties: e.partis, retenues: ordonnees.map(t => t.chemin), minuteurs: e.minuteurs };
     },
     // Rend les lectures retenues désignées : true (toutes), un nombre (les n premières dans l'ordre du
     // dernier repos), ou une fonction (chemin sans paramètres, chemin complet) → booléen. La réponse
