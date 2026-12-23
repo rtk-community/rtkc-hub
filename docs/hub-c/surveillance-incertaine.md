@@ -59,7 +59,7 @@ Clé `surveillance:incertitude` de la table `settings`, valeur `{"enabled": true
   allumé. Les bases concernées sont dans le bloc « Bases que le hub ne peut pas juger », avec la
   raison ; elles ne sont plus comptées dans « Anomalies détectées ».
 
-Le réglage est lu à chaque passage de la surveillance (une fois par minute) : le diagnostic de
+Le réglage est lu à chaque passage de la surveillance : le diagnostic de
 chaque base suit au passage suivant, à l'allumage comme à l'extinction.
 
 Retour arrière : éteindre l'interrupteur, ou `DELETE FROM settings WHERE key =
