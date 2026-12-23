@@ -14,6 +14,16 @@
 > donc pas le moteur tout seul : c'est à vous de le fournir (étape 1). Sans moteur, tout le reste
 > de ce guide se règle quand même, mais aucune station virtuelle n'est servie.
 
+## Les mots de ce guide
+
+- **Moteur** : le programme `vbsd`, qui calcule les bases virtuelles.
+- **Lanceur** : le petit programme, fourni avec le moteur, qui démarre et arrête `vbsd` dans son
+  conteneur.
+- **Consigne** : l'ordre de marche ou de repos que le hub écrit pour le moteur.
+- **Sourcetable** : la liste des points de montage que le caster montre aux rovers.
+- **Profil** : un mot écrit dans `.env` qui dit à Docker de lancer un service facultatif.
+- **Tuile** : une case de la grille qui découpe la carte.
+
 ## À quoi ça sert
 
 Un rover reçoit d'habitude les corrections d'une base réelle. Avec le VBS, il se connecte au
@@ -28,9 +38,11 @@ Qui fait quoi :
 - le **hub** écrit les fichiers dont `vbsd` a besoin, allume ou éteint la fonction, et montre
   son état dans Vigie (**Réseau › VBS**).
 
-**Quand `vbsd` refuse une position** (il répond « 404 » : pas assez de bases autour, ou base
-absente du document de coordonnées), **le caster sert au rover la base la plus proche**, comme
-le fait le point de montage `NEAR`. Le rover n'est donc pas laissé sans corrections dans ce cas.
+Il arrive que `vbsd` refuse une position. Il répond alors « 404 ». Deux causes : pas assez de
+bases autour, ou une base absente du document de coordonnées. Dans ce cas, **le caster sert au
+rover la base la plus proche**, comme le fait le point de montage `NEAR`. Le rover n'est donc
+pas laissé sans corrections.
+
 Ce qui se passe quand `vbsd` ne répond pas du tout n'est pas écrit dans le dépôt : voir
 « Ce qui n'est pas encore prouvé ».
 
@@ -58,16 +70,38 @@ Les commandes se lancent sur le serveur, dans le dossier du dépôt (celui qui c
 
 ### A. Le moteur
 
-1. **Fournissez le moteur `vbsd`.** Le dépôt ne dit pas comment le construire. Ce que le hub
-   attend de lui est décrit dans [`deploy/vbsd/README.md`](../../deploy/vbsd/README.md) :
+La partie A demande un développeur : il faut savoir construire une image Docker. La partie B
+(Vigie) peut se faire sans la partie A, mais aucune station virtuelle n'est servie sans moteur.
+
+1. **Fournissez le moteur `vbsd`.** Le dépôt ne dit pas comment le construire. Il faut deux
+   choses, toutes les deux à faire vous-même :
+
+   - un fichier `deploy/docker/vbsd.Dockerfile`, écrit par vous, qui construit l'image du
+     moteur et de son lanceur ;
+   - l'image `rtkc-hub/vbsd:local` construite sur le serveur.
+
+   **Avant d'aller plus loin**, vérifiez que le fichier existe et que l'image est là :
+
+   ```sh
+   ls deploy/docker/vbsd.Dockerfile
+   docker image ls rtkc-hub/vbsd
+   ```
+
+   Si le fichier manque ou si la liste est vide, **arrêtez-vous ici** : n'ajoutez pas `vbs` à
+   `COMPOSE_PROFILES`. Une image déjà présente suffit pour `docker compose up -d`, mais pas pour
+   la mise à jour du hub (`deploy/update.sh`), qui reconstruit tout et a besoin du fichier.
+
+   Ce que le hub attend du moteur est décrit dans
+   [`deploy/vbsd/README.md`](../../deploy/vbsd/README.md) (dossiers et lanceur) et dans le
+   service `vbsd` de `docker-compose.yml` (caster, mot de passe, port) :
 
    | Quoi | Où, dans le conteneur `vbsd` |
    | --- | --- |
    | le programme | `/var/lib/vbs/bin/vbsd` (le hub le lit aussi, pour l'outil de décision) |
    | les fichiers écrits par le hub | `/etc/vbs`, en lecture seule |
    | le journal du moteur | `/var/log/vbsd` |
-   | le caster à joindre | `caster:2101`, avec le mot de passe `NTRIP_SERVICE_PASSWORD` |
-   | le port d'écoute | `2102` (aucun port n'est publié : seul le caster s'y connecte) |
+   | le caster à joindre | `caster:2101` (variable `VBS_CASTER` du conteneur), avec le mot de passe `NTRIP_SERVICE_PASSWORD` |
+   | le port d'écoute | `2102` (variable `VBS_LISTEN` ; aucun port n'est publié : seul le caster s'y connecte) |
 
    Le lanceur du moteur doit relire la consigne du hub au moins toutes les 30 secondes, avec les
    scripts `deploy/vbsd/supervision.sh` et `deploy/vbsd/journal.sh`.
@@ -80,6 +114,11 @@ Les commandes se lancent sur le serveur, dans le dossier du dépôt (celui qui c
 
    Si la ligne contient déjà un profil, séparez par une virgule (par exemple `vbs,meteo`). Sans
    ce profil, le service `vbsd` n'est ni construit ni lancé.
+
+   > **Attention.** Tant que `vbs` est dans `COMPOSE_PROFILES` et que
+   > `deploy/docker/vbsd.Dockerfile` manque, `deploy/update.sh` et `deploy/install.sh` échouent
+   > à l'étape de construction : la mise à jour du hub s'arrête avant le redémarrage. N'ajoutez
+   > le profil qu'une fois le moteur fourni (étape 1).
 
 3. **Démarrez le service** :
 
@@ -121,11 +160,14 @@ Les commandes se lancent sur le serveur, dans le dossier du dépôt (celui qui c
    le bouton **Index** de la barre du haut, rubrique « Administration VBS », ligne « Références
    et coordonnées VBS »).
 
-9. **Importez le document** : dans « Importer des coordonnées ECEF », collez le fichier dans le
-   champ « Document JSON », cliquez sur **« Importer »** et confirmez. Il faut le rôle opérateur
-   ou administrateur.
+9. **Importez le document** : dans « Importer des coordonnées ECEF », cliquez sur le champ
+   « Document JSON » et choisissez votre fichier `.json` sur votre ordinateur. Le nombre de
+   points et les premiers noms s'affichent. Le bouton « Importer » reste grisé tant que le
+   fichier n'est pas lisible. Cliquez sur **« Importer »** et confirmez. Il faut le rôle
+   opérateur ou administrateur.
 
-10. **Cliquez sur « Régénérer les fichiers »**. Le hub réécrit les fichiers de `vbsd`
+10. **Cliquez sur « Régénérer les fichiers »** et confirmez (opérateur ou administrateur). Le
+    hub répond « Fichiers régénérés. » ou « Fichiers inchangés. ». Il réécrit les fichiers de `vbsd`
     (`base_cache.json`, `coordinates.json`, `reference-manifest.json`).
 
     Sans document de coordonnées, `vbsd` refuse partout et le caster sert la base la plus proche.
@@ -205,11 +247,23 @@ Pour aller plus loin :
    ne le contacte plus. Les rovers connectés au VBS n'ont plus de base virtuelle.
 2. **Laissez le lanceur du moteur en marche**, même au repos : c'est lui qui efface les
    fichiers de journal arrivés à échéance.
-3. Pour arrêter aussi le conteneur, retirez `vbs` de `COMPOSE_PROFILES` dans `.env`, puis :
+3. Pour arrêter aussi le conteneur, arrêtez-le et retirez-le par son nom, **tant que `vbs` est
+   encore dans `COMPOSE_PROFILES`** :
 
    ```sh
-   docker compose up -d --remove-orphans
+   docker compose rm --stop --force vbsd
    ```
+
+   Retirez ensuite `vbs` de `COMPOSE_PROFILES` dans `.env`. Vérifiez que le conteneur a
+   disparu : la commande ci-dessous ne doit plus montrer de ligne `vbsd`.
+
+   ```sh
+   docker ps -a --filter name=vbsd
+   ```
+
+   Retirer le profil ne suffit pas : `docker compose up -d --remove-orphans` ne retire pas
+   `vbsd`, car le service reste écrit dans `docker-compose.yml`. Ces commandes n'ont pas été
+   essayées.
 
    Le journal n'est alors plus purgé tout seul : voir « Entretien autonome » dans
    [`deploy/vbsd/README.md`](../../deploy/vbsd/README.md). Lisez l'avertissement en gras de
@@ -226,7 +280,7 @@ Pour aller plus loin :
 | « Programme vbsd absent » | le moteur n'est pas à `/var/lib/vbs/bin/vbsd`, ou n'est pas exécutable | étape 1 |
 | « Fichiers de vbsd non écrits » | le hub n'a pas encore écrit ses fichiers | étape 10 |
 | « Aucune base de confiance : importez le document de coordonnées. » | pas de coordonnées | étapes 7 à 10 |
-| « vbsd ne tire aucun flux » | le moteur ne lit aucune base du caster | vérifiez qu'il tourne (`docker compose ps`) et qu'il a le mot de passe de service |
+| « vbsd ne tire aucun flux » | le moteur ne lit aucune base du caster | vérifiez qu'il tourne (`docker compose ps`) et que la ligne `NTRIP_SERVICE_PASSWORD` du fichier `.env` n'est pas vide |
 | « Références en attente d'application » | le moteur n'a pas encore pris les nouveaux fichiers | attendez, puis comparez « Demandées par le hub » et « Appliquées par le moteur » |
 | « Rapport du moteur périmé » | le moteur n'écrit plus son rapport depuis plus de 8 secondes | regardez le conteneur `vbsd` |
 | La carte dit « Calcul périmé » | le calcul de couverture ne se refait plus | vérifiez `vbsd`, puis « Recalculer » |
@@ -242,8 +296,11 @@ là). Détails : [`docs/hub-c/exploitation-vbs.md`](../hub-c/exploitation-vbs.md
 - **Rien de ce guide n'a été joué de bout en bout avec un vrai moteur.** Les commandes
   `docker compose` de cette page n'ont pas été lancées pour l'écrire.
 - **La construction du moteur.** Le fichier `deploy/docker/vbsd.Dockerfile` manque. Avec le
-  profil `vbs` et sans ce fichier (ou sans une image `rtkc-hub/vbsd:local` déjà présente sur la
-  machine), `docker compose up -d` devrait échouer : ce n'est pas essayé.
+  profil `vbs` et sans ce fichier, `deploy/update.sh` et `deploy/install.sh` devraient échouer à
+  la construction, même si une image `rtkc-hub/vbsd:local` est déjà sur la machine. Sans le
+  fichier et sans l'image, `docker compose up -d` devrait échouer aussi. Ce n'est pas essayé :
+  c'est déduit de la lecture des fichiers.
+- **L'arrêt du conteneur** (« Éteindre », point 3) n'est pas essayé.
 - **La licence du moteur `vbsd`** n'est pas écrite dans ce dépôt.
 - **Le repli quand `vbsd` ne répond pas du tout** (conteneur arrêté ou absent alors que le VBS
   est allumé). Le dépôt décrit seulement le cas où `vbsd` répond « 404 ». Le point de montage
