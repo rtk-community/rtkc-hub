@@ -291,6 +291,80 @@ static void limite_du_corps(void)
 	CHECK(limite("POST /api/v1/updates/releases/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0000000000000000000000268439553\r\n\r\n") == 413);
 }
 
+/* Une tête reçue octet par octet : n'analyser qu'aux moments choisis par
+ * mh_http_head_a_analyser donne le même verdict, au même octet, qu'analyser à chaque octet (ce
+ * que le serveur faisait, à un coût quadratique). Le nombre d'analyses reste celui des lignes. */
+static void tete_par_petits_bouts(void)
+{
+	static char longue[20000], blanches[6000];
+	size_t n = 0;
+	n += (size_t)snprintf(longue, sizeof longue, "GET /health HTTP/1.1\r\nHost: h\r\n");
+	for (int i = 0; i < 120; i++) /* plus de 100 en-têtes : 431 à la 101e ligne */
+		n += (size_t)snprintf(longue + n, sizeof longue - n, "X-%d: %d\r\n", i, i);
+	memset(blanches, '\n', 5000);
+	snprintf(blanches + 5000, sizeof blanches - 5000, "GET / HTTP/1.1\r\nHost: h\r\n\r\n");
+	static const char *cas[] = {
+		"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: */*\r\n\r\n",
+		"GET /health HTTP/1.1\nHost: h\n\n",
+		"\r\n\n\r\nGET / HTTP/1.1\r\nHost: h\r\n\r\n",
+		"\r\n\rGET / HTTP/1.1\r\nHost: h\r\n\r\n", /* CR seul avant la requête : 400 */
+		"\rX",
+		"n'importe quoi\r\n",		     /* 400 dès la fin de la première ligne */
+		"GET / HTTP/2.0\r\nHost: h\r\n\r\n", /* idem */
+		"GET /a#b HTTP/1.1\r\n",
+		"GET / HTTP/1.1\r\n pliée\r\n\r\n",
+		"GET / HTTP/1.1\r\nSans deux-points\r\n\r\n",
+		"GET / HTTP/1.1\r\nHost: h\r\n\r\nGET /suivante HTTP/1.1\r\n\r\n",
+		"GET / HTTP/1.1\r\nHost: h", /* jamais finie */
+		longue,
+		blanches,
+	};
+	size_t erreurs = 0, completes = 0;
+	for (size_t k = 0; k < sizeof cas / sizeof cas[0]; k++) {
+		size_t len = strlen(cas[k]), vu = 0, blanc = 0, analyses = 0, lignes = 0;
+		long attendu = 0, obtenu = 0;
+		size_t a_l_octet = 0, obtenu_a = 0;
+		mh_http_head h;
+		for (size_t i = 1; i <= len && !attendu; i++) {
+			attendu = mh_http_parse_head(cas[k], i, &h);
+			a_l_octet = i;
+		}
+		for (size_t i = 1; i <= len && !obtenu; i++) {
+			lignes += cas[k][i - 1] == '\n';
+			if (!mh_http_head_a_analyser(cas[k], i, &vu, &blanc))
+				continue;
+			analyses++;
+			obtenu = mh_http_parse_head(cas[k], i, &h);
+			obtenu_a = i;
+		}
+		if (!obtenu)
+			obtenu_a = a_l_octet;
+		erreurs += attendu < 0;
+		completes += attendu > 0;
+		if (obtenu != attendu || obtenu_a != a_l_octet || analyses > 103 || analyses > lignes + 1) {
+			fprintf(stderr, "tête %zu : verdict %ld à l'octet %zu (attendu %ld à %zu), %zu analyses\n", k,
+				obtenu, obtenu_a, attendu, a_l_octet, analyses);
+			CHECK(false);
+		}
+	}
+	CHECK(erreurs == 8 && completes == 5); /* les cas couvrent bien les deux issues */
+	/* Même chose quand les octets arrivent par paquets de tailles variées. */
+	for (size_t pas = 2; pas < 40; pas += 3) {
+		const char *t = cas[2];
+		size_t len = strlen(t), vu = 0, blanc = 0;
+		long r = 0;
+		mh_http_head h;
+		for (size_t i = pas; !r; i += pas) {
+			size_t n2 = i < len ? i : len;
+			if (mh_http_head_a_analyser(t, n2, &vu, &blanc))
+				r = mh_http_parse_head(t, n2, &h);
+			if (n2 == len)
+				break;
+		}
+		CHECK(r == (long)len);
+	}
+}
+
 /* Portée d'un jeton de compte IA sur une requête donnée (méthode et cible). */
 static bool portee_ia(const char *methode, const char *cible)
 {
@@ -323,6 +397,16 @@ static void portee_du_compte_ia(void)
 		{"GET", "/api/v1/moderation/flags/summary", false},
 		{"GET", "/api/v1/ws", false},
 		{"GET", "/api/v1/ws/", false},
+		/* données des rovers ajoutées côté C : fermées aux comptes IA, comme /api/v1/rovers/… */
+		{"GET", "/api/v1/rover-accounts", false},
+		{"GET", "/api/v1/rover-accounts/7", false},
+		{"GET", "/api/v1/rover-accounts/7/connections", false},
+		{"GET", "/api/v1/rover-access/journal", false},
+		{"GET", "/api/v1/rover-access/usage.csv", false},
+		{"GET", "/api/v1/vbs/rovers", false},
+		{"GET", "/api/v1/vbs/rovers/", false},
+		{"GET", "/api/v1/vbs/status", true},
+		{"GET", "/api/v1/rover-accountsx", true},
 		{"POST", "/api/v1/agent/proposals", true},
 		{"POST", "/api/v1/agent/proposals/", true},
 		{"POST", "/api/v1/bases", false},
@@ -880,6 +964,27 @@ static void quotas(void)
 		CHECK(mh_limiter_check(q, "login:x", 10.0, 50.0) == 0);
 	CHECK(mh_limiter_check(q, "login:x", 10.0, 50.0) == 6);
 	CHECK(mh_limiter_check(q, "login:x", 10.0, 56.0) == 0);
+	/* Table des verrouillages remplie par des noms au hasard : le verrouillage en cours reste
+	 * (avant, la table entière était vidée et le compte attaqué redevenait essayable). */
+	for (int i = 0; i < 6; i++)
+		(void)mh_lockout_fail(l, "cible", 6000.0);
+	CHECK(mh_lockout_locked(l, "cible", 6001.0) > 0);
+	char cle[32];
+	for (int i = 0; i < 60000; i++) {
+		snprintf(cle, sizeof cle, "bruit-%d", i);
+		(void)mh_lockout_fail(l, cle, 6001.0);
+	}
+	CHECK(mh_lockout_locked(l, "cible", 6002.0) > 0);
+	/* Limiteur : sous un afflux de clés distinctes, la table cesse de grandir (clé nouvelle
+	 * refusée, 60 s), et une clé déjà connue reste servie. */
+	CHECK(mh_limiter_check(q, "connue", 10.0, 60.0) == 0);
+	uint64_t dernier = 0;
+	for (int i = 0; i < 900000 && dernier == 0; i++) {
+		snprintf(cle, sizeof cle, "afflux-%d", i);
+		dernier = mh_limiter_check(q, cle, 10.0, 60.0);
+	}
+	CHECK(dernier == 60);
+	CHECK(mh_limiter_check(q, "connue", 10.0, 60.0) == 0);
 	mh_counters_free();
 }
 
@@ -1081,6 +1186,7 @@ int main(void)
 	morceaux_au_fil_de_l_eau();
 	limite_du_corps();
 	portee_du_compte_ia();
+	tete_par_petits_bouts();
 	adresse_abregee();
 	routeur();
 	garde_du_tunnel();

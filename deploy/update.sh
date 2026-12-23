@@ -89,6 +89,9 @@ fi
 fi
 # Nouveautés d'installation appliquées à chaud (idempotent) : agent serveur et minuteur hôte.
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
+# Les secrets de .env ne sont lisibles que par leur propriétaire, même si le fichier a été copié
+# ou créé à la main avec des droits plus larges.
+chmod 600 .env
 if ! grep -q '^HOST_AGENT_TOKEN=.' .env; then sed -i '/^HOST_AGENT_TOKEN=/d' .env; echo "HOST_AGENT_TOKEN=$(gen 40)" >> .env; fi
 # Compte de service des services internes sur le caster C23 (rover.auth) : tiré une fois.
 if ! grep -q '^NTRIP_SERVICE_PASSWORD=.' .env; then sed -i '/^NTRIP_SERVICE_PASSWORD=/d' .env; echo "NTRIP_SERVICE_PASSWORD=$(gen 32)" >> .env; fi
@@ -99,6 +102,11 @@ fi
 mkdir -p data/host && chown 10001 data/host
 # Pairs WireGuard écrits par le back-office (utilisateur 10001), appliqués par l'hôte.
 mkdir -p data/wireguard && chown -R 10001 data/wireguard
+# L'outil qui applique ces pairs est reposé : il ne recopie que des lignes de pairs.
+if [ -f /usr/local/sbin/rtkc-hub-wg-apply ] && [ ! -L /usr/local/sbin/rtkc-hub-wg-apply ]; then
+  . deploy/host/wg-apply.sh
+  poser_wg_apply "$PWD"
+fi
 # Archive RTCM des bases (gnss-qc) et RINEX produits (back-office), utilisateur 10001.
 mkdir -p data/archive && chown 10001 data/archive
 # AC et certificat HTTPS de l'API des stations (écrits par le back-office, utilisateur 10001).

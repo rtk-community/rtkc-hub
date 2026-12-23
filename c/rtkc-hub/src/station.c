@@ -712,7 +712,13 @@ int mh_upd_signing_key(const char *dir, unsigned char *seed_out, unsigned char p
 	memcpy(b + 16, seed, 32);
 	memcpy(b + 48, PKCS8_MID, 3);
 	memcpy(b + 51, pub, 32);
-	int fd = open(p, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	/* Écrite à côté, mise sur le disque, puis posée d'un coup sous son nom (link : création
+	 * exclusive, comme avant). Une coupure ou un disque plein ne laisse jamais une clé tronquée,
+	 * qui bloquerait toute publication jusqu'à son retrait à la main. */
+	char t[1100];
+	snprintf(t, sizeof t, "%s.%ld.tmp", p, (long)getpid());
+	unlink(t);
+	int fd = open(t, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
 	if (fd < 0)
 		goto out;
 	size_t w = 0;
@@ -724,8 +730,12 @@ int mh_upd_signing_key(const char *dir, unsigned char *seed_out, unsigned char p
 			break;
 		w += (size_t)k;
 	}
-	close(fd);
-	rc = w == PKCS8_LEN ? 0 : -1;
+	bool ecrit = w == PKCS8_LEN && fsync(fd) == 0;
+	if (close(fd) != 0)
+		ecrit = false;
+	if (ecrit && link(t, p) == 0)
+		rc = 0;
+	unlink(t);
 out:
 	if (rc == 0 && seed_out)
 		memcpy(seed_out, seed, 32);

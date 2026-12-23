@@ -11,6 +11,9 @@
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,13 +73,76 @@ static bool is_ip(const char *h)
 	return inet_pton(AF_INET, h, b) == 1 || inet_pton(AF_INET6, h, b) == 1;
 }
 
+bool mh_ip_publique(const unsigned char *a, size_t len)
+{
+	if (len == 4)
+		return !mh_is_private_ip(a, 4) && a[0] != 0 && !(a[0] == 100 && (a[1] & 0xc0) == 64) && a[0] < 224;
+	if (len != 16)
+		return false;
+	static const unsigned char Z[12] = {0};
+	static const unsigned char NAT64[12] = {0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0};
+	static const unsigned char MAPPED[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+	/* formes qui cachent une IPv4 (::a.b.c.d, ::ffff:a.b.c.d, 64:ff9b::a.b.c.d), « :: » et « ::1 » */
+	if (!memcmp(a, Z, 12))
+		return (a[12] | a[13] | a[14]) != 0 && mh_ip_publique(a + 12, 4);
+	if (!memcmp(a, MAPPED, 12) || !memcmp(a, NAT64, 12))
+		return mh_ip_publique(a + 12, 4);
+	return !mh_is_private_ip(a, 16) && a[0] != 0xff;
+}
+
+/* Résout `host` et rend dans `ip` la première adresse, à condition que TOUTES soient publiques :
+ * la connexion se fait ensuite vers cette adresse contrôlée, pas vers une nouvelle résolution du
+ * nom (un nom qui change de réponse entre le contrôle et la connexion ne passe pas). */
+static bool resoudre_public(const char *host, int port, char *ip, size_t il)
+{
+	struct addrinfo hints = {0}, *res = nullptr;
+	hints.ai_socktype = SOCK_STREAM;
+	char ps[8];
+	snprintf(ps, sizeof ps, "%d", port);
+	if (getaddrinfo(host, ps, &hints, &res) != 0 || !res)
+		return false;
+	bool ok = true, pris = false;
+	for (struct addrinfo *p = res; p && ok; p = p->ai_next) {
+		const void *src;
+		size_t len;
+		if (p->ai_family == AF_INET) {
+			src = &((const struct sockaddr_in *)(const void *)p->ai_addr)->sin_addr;
+			len = 4;
+		} else if (p->ai_family == AF_INET6) {
+			src = &((const struct sockaddr_in6 *)(const void *)p->ai_addr)->sin6_addr;
+			len = 16;
+		} else {
+			continue;
+		}
+		ok = mh_ip_publique(src, len);
+		if (ok && !pris)
+			pris = inet_ntop(p->ai_family, src, ip, (socklen_t)il) != nullptr;
+	}
+	freeaddrinfo(res);
+	return ok && pris;
+}
+
+static int post_vers(const char *url, bool public_seul, const char *const *hdrs, size_t nh, const char *body, size_t n,
+		     int timeout_s, size_t max_body, int *status, mh_buf *resp);
+
 int mh_http_post_json(const char *url, const char *body, size_t n, int *status)
 {
 	return mh_http_post(url, nullptr, 0, body, n, HTTP_TIMEOUT_S, 1 << 20, status, nullptr);
 }
 
+int mh_http_post_json_public(const char *url, const char *body, size_t n, int *status)
+{
+	return post_vers(url, true, nullptr, 0, body, n, HTTP_TIMEOUT_S, 1 << 20, status, nullptr);
+}
+
 int mh_http_post(const char *url, const char *const *hdrs, size_t nh, const char *body, size_t n, int timeout_s,
 		 size_t max_body, int *status, mh_buf *resp)
+{
+	return post_vers(url, false, hdrs, nh, body, n, timeout_s, max_body, status, resp);
+}
+
+static int post_vers(const char *url, bool public_seul, const char *const *hdrs, size_t nh, const char *body, size_t n,
+		     int timeout_s, size_t max_body, int *status, mh_buf *resp)
 {
 	*status = 0;
 	int rc = -1;
@@ -95,6 +161,15 @@ int mh_http_post(const char *url, const char *const *hdrs, size_t nh, const char
 		port = tls ? 443 : 80;
 	if (port == 0 || port > 65535)
 		goto out;
+	/* Adresse saisie par un utilisateur : jamais vers la machine, le réseau interne ou une
+	 * adresse non routable. `cible` est l'adresse contrôlée ; le nom reste pour Host et TLS. */
+	char ip[INET6_ADDRSTRLEN];
+	const char *cible = host;
+	if (public_seul) {
+		if (!resoudre_public(host, port, ip, sizeof ip))
+			goto out;
+		cible = ip;
+	}
 	base = event_base_new();
 	if (!base)
 		goto out;
@@ -124,9 +199,9 @@ int mh_http_post(const char *url, const char *const *hdrs, size_t nh, const char
 			goto out;
 		}
 		bufferevent_openssl_set_allow_dirty_shutdown(bev, 1);
-		cn = evhttp_connection_base_bufferevent_new(base, nullptr, bev, host, (uint16_t)port);
+		cn = evhttp_connection_base_bufferevent_new(base, nullptr, bev, cible, (uint16_t)port);
 	} else {
-		cn = evhttp_connection_base_new(base, nullptr, host, (uint16_t)port);
+		cn = evhttp_connection_base_new(base, nullptr, cible, (uint16_t)port);
 	}
 	if (!cn)
 		goto out;
@@ -166,6 +241,10 @@ int mh_http_post(const char *url, const char *const *hdrs, size_t nh, const char
 	mh_buf_free(&uri);
 	if (mk != 0)
 		goto out; /* req libérée par libevent */
+	/* Durée totale bornée : `timeout_s` ne compte que l'inactivité, et un serveur qui répond
+	 * un octet de temps en temps retiendrait sinon l'appelant sans fin. */
+	struct timeval total = {2 * (timeout_s > 0 ? timeout_s : HTTP_TIMEOUT_S), 0};
+	event_base_loopexit(base, &total);
 	event_base_dispatch(base);
 	if (a.status <= 0)
 		goto out;
@@ -183,14 +262,20 @@ out:
 	return rc;
 }
 
-static bool post_ok(const char *url, json_t *body)
+/* `compte` : l'adresse vient d'un compte (webhook personnel), pas du réglage du serveur. Elle ne
+ * peut viser que l'extérieur, sauf si l'exploitant l'a permis (ALERT_WEBHOOK_PRIVE=1, pour un
+ * service de son réseau local). */
+static bool post_ok(const char *url, json_t *body, bool compte)
 {
 	mh_buf b;
 	mh_buf_init(&b, 0);
 	bool ok = false;
 	int st = 0;
+	const char *prive = getenv("ALERT_WEBHOOK_PRIVE");
+	bool filtre = compte && !(prive && !strcmp(prive, "1"));
 	if (body && mh_json_dump(body, &b) == 0 && !mh_buf_failed(&b) &&
-	    mh_http_post_json(url, b.data ? b.data : "", b.len, &st) == 0)
+	    (filtre ? mh_http_post_json_public(url, b.data ? b.data : "", b.len, &st)
+		    : mh_http_post_json(url, b.data ? b.data : "", b.len, &st)) == 0)
 		ok = st >= 200 && st < 300;
 	json_decref(body);
 	mh_buf_free(&b);
@@ -426,7 +511,7 @@ static int notify_owners(mh_db *db, const mh_config *cfg, char *err, size_t el)
 		if (hook && not_blank(hook) && mh_deliv_pending(true, id, resolved, MH_CH_WEBHOOK)) {
 			json_t *b = json_pack("{s:s, s:s, s:o, s:b, s:s}", "text", text.data, "level", level, "mountpoint",
 					      opt_str(r, i, 3), "resolved", resolved, "message", message);
-			bool envoye = post_ok(hook, b);
+			bool envoye = post_ok(hook, b, true);
 			mh_db_envoi_noter(db, id, MH_ENVOI_WEBHOOK, true, resolved, envoye);
 			if (envoye)
 				mh_deliv_sent(true, id, resolved, MH_CH_WEBHOOK);
@@ -439,7 +524,7 @@ static int notify_owners(mh_db *db, const mh_config *cfg, char *err, size_t el)
 			mh_buf_putf(&url, "https://api.telegram.org/bot%s/sendMessage", cfg->telegram_token);
 			mh_buf_putc(&url, 0);
 			json_t *b = json_pack("{s:s, s:s}", "chat_id", chat, "text", text.data);
-			bool envoye = !mh_buf_failed(&url) && post_ok(url.data, b);
+			bool envoye = !mh_buf_failed(&url) && post_ok(url.data, b, false);
 			mh_db_envoi_noter(db, id, MH_ENVOI_TELEGRAM, true, resolved, envoye);
 			if (envoye)
 				mh_deliv_sent(true, id, resolved, MH_CH_TELEGRAM);
@@ -551,7 +636,7 @@ int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
 			json_t *b = json_pack("{s:s, s:s, s:s, s:o, s:b, s:s}", "text", text.data, "level", level, "source",
 					      source, "mountpoint", opt_str(r, i, 3), "resolved", resolved, "message",
 					      message);
-			bool envoye = post_ok(cfg->webhook_url, b);
+			bool envoye = post_ok(cfg->webhook_url, b, false);
 			mh_db_envoi_noter(db, id, MH_ENVOI_WEBHOOK, false, resolved, envoye);
 			if (envoye)
 				mh_deliv_sent(false, id, resolved, MH_CH_WEBHOOK);
@@ -564,7 +649,7 @@ int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
 			mh_buf_putf(&url, "https://api.telegram.org/bot%s/sendMessage", cfg->telegram_token);
 			mh_buf_putc(&url, 0);
 			json_t *b = json_pack("{s:s, s:s}", "chat_id", cfg->telegram_chat_id, "text", text.data);
-			bool envoye = !mh_buf_failed(&url) && post_ok(url.data, b);
+			bool envoye = !mh_buf_failed(&url) && post_ok(url.data, b, false);
 			mh_db_envoi_noter(db, id, MH_ENVOI_TELEGRAM, false, resolved, envoye);
 			if (envoye)
 				mh_deliv_sent(false, id, resolved, MH_CH_TELEGRAM);

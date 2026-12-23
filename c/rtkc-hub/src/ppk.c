@@ -545,7 +545,7 @@ int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
 	}
 	for (size_t i = 0; i < nf; i++) {
 		mh_buf one;
-		mh_buf_init(&one, 0);
+		mh_buf_init(&one, MH_ARCHIVE_HOUR_MAX);
 		if (mh_archive_read_hour(files[i].path, &one, err, el) != 0) {
 			mh_buf_free(&one);
 			goto out;

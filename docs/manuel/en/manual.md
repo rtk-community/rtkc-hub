@@ -492,7 +492,9 @@ Probes, coverage and per-position decision are displayed there.
     `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and
     `SMTP_FROM`) only goes to a base's owner, for the alerts of their base, and to the
     administrators, for security alerts. The end of an alert is sent too. With none of these
-    settings, nothing is sent: alerts stay in the tab.
+    settings, nothing is sent: alerts stay in the tab. An account's personal webhook can only
+    target a public address; for a service on the local network, set `ALERT_WEBHOOK_PRIVE=1`
+    in `.env`.
 - **Reports**: error reports from stations, rovers, applications and the hub, redacted and
   grouped (document 15).
 - **Statistics**: traffic, availability, rovers, network RTCM streams, CSV export.

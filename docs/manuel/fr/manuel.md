@@ -494,6 +494,8 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
     (`SMTP_URL` et `SMTP_FROM`) ne part que vers le propriétaire d'une base, pour les alertes de
     sa base, et vers les administrateurs, pour les alertes de sécurité. La fin d'une alerte est
     envoyée aussi. Sans aucun de ces réglages, rien ne part : les alertes restent dans l'onglet.
+    Le webhook personnel d'un compte ne peut viser qu'une adresse publique ; pour un service
+    du réseau local, poser `ALERT_WEBHOOK_PRIVE=1` dans `.env`.
 - **Rapports** : rapports d'erreur des stations, rovers, applications et du hub, expurgés et
   regroupés (document 15).
 - **Statistiques** : trafic, disponibilité, rovers, flux RTCM du réseau, export CSV.

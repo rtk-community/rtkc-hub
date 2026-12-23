@@ -140,7 +140,8 @@ gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 NEW_ADMIN=""
 if [ ! -f .env ]; then
   say "Création de .env (secrets générés)"
-  cp .env.example .env
+  # Créé fermé : les secrets n'y sont jamais lisibles par les autres comptes de la machine.
+  ( umask 077; cp .env.example .env )
   # Mot de passe administrateur : demandé (saisie masquée) ou généré ; jamais de mot de passe
   # connu d'avance. Il ne reste dans .env que jusqu'au premier démarrage (retiré plus bas) et
   # n'est affiché qu'une fois, à la fin. Oublié : docker compose exec backoffice hubctl reset-password admin.
@@ -171,6 +172,7 @@ if [ ! -f .env ]; then
   [ -n "$SUDO_USER_NAME" ] && chown "$SUDO_USER_NAME" .env || true
 else
   say ".env existant conservé"
+  chmod 600 .env
   if ! grep -q '^HOST_AGENT_TOKEN=.' .env; then
     sed -i '/^HOST_AGENT_TOKEN=/d' .env; echo "HOST_AGENT_TOKEN=$(gen 40)" >> .env
   fi
@@ -295,19 +297,9 @@ EOF
   # dépôt seulement), unités rtkc-hub-wg.{service,path} ; les anciennes unités du même rôle sont
   # retirées (copie publiée comprise), l'Alias= de l'ancien nom n'est posé que par le dépôt.
   . deploy/host/unites.sh
-  cat > /usr/local/sbin/rtkc-hub-wg-apply <<EOF
-#!/bin/bash
-# Assemble wghub.conf (interface + pairs générés par le back-office) et l'applique à chaud.
-set -eu
-umask 077
-cat /etc/wireguard/wghub.base "$HUB_DIR/data/wireguard/peers.conf" > /etc/wireguard/wghub.conf
-if ip link show wghub >/dev/null 2>&1; then
-  wg syncconf wghub <(wg-quick strip wghub)
-else
-  systemctl restart wg-quick@wghub
-fi
-EOF
-  chmod 0755 /usr/local/sbin/rtkc-hub-wg-apply
+  # L'outil ne recopie que des lignes de pairs (deploy/host/wg-apply.sh).
+  . deploy/host/wg-apply.sh
+  poser_wg_apply "$HUB_DIR"
   # Ancien nom en lien ; sauté quand les deux noms sont égaux (copie publiée : la marque renomme
   # l'ancien nom, et le lien remplacerait le programme par un lien vers lui-même).
   ancien_wg=rtkc-hub-wg-apply
@@ -465,6 +457,7 @@ if [ "$NO_FW" = 0 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd
   else
     python3 deploy/pare-feu/rtkc-pare-feu --hub "$HUB_DIR" installer --sans-appliquer \
       || warn "outil du pare-feu non installé"
+    warn "installation sans terminal : le pare-feu est installé mais PAS appliqué ; à faire : sudo rtkc-pare-feu appliquer"
   fi
 fi
 

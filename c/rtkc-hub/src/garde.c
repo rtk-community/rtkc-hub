@@ -508,6 +508,14 @@ bool mh_agent_in_scope(const mh_http_head *h)
 		return false;
 	if (n == sizeof ws - 1 && !memcmp(p, ws, n))
 		return false;
+	/* Données des rovers ajoutées côté C (comptes, connexions, journal d'accès, usage, rovers
+	 * suivis par la VBS) : même règle que « /api/v1/rovers/… », un compte IA ne les lit pas. */
+	static const char *const ROVERS_C[] = {"/api/v1/rover-accounts", "/api/v1/rover-access", "/api/v1/vbs/rovers"};
+	for (size_t i = 0; i < sizeof ROVERS_C / sizeof ROVERS_C[0]; i++) {
+		size_t l = strlen(ROVERS_C[i]);
+		if (n >= l && !memcmp(p, ROVERS_C[i], l) && (n == l || p[l] == '/'))
+			return false;
+	}
 	return true;
 }
 

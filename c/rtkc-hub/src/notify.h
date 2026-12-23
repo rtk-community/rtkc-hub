@@ -18,6 +18,12 @@
  * 10 s) : 0 et le statut HTTP si une réponse est arrivée, -1 sinon. Les redirections ne sont pas
  * suivies. */
 NODISCARD int mh_http_post_json(const char *url, const char *body, size_t n, int *status);
+/* Idem pour une adresse saisie par un utilisateur : le nom est résolu, et l'envoi est refusé (-1)
+ * si une de ses adresses est locale, privée ou non routable. La connexion vise l'adresse contrôlée. */
+NODISCARD int mh_http_post_json_public(const char *url, const char *body, size_t n, int *status);
+/* Vrai si l'adresse (4 ou 16 octets) est routable sur Internet : ni boucle locale, ni réseau privé,
+ * ni lien local, ni 0.0.0.0/8, ni 100.64.0.0/10, ni multidiffusion, ni IPv6 qui cache une telle IPv4. */
+NODISCARD bool mh_ip_publique(const unsigned char *a, size_t len);
 /* Idem avec `nh` en-têtes de plus (paires nom, valeur dans `hdrs`), délai d'inactivité
  * `timeout_s`, corps de réponse de `max_body` octets au plus, gardé dans `resp` (si non nul). */
 NODISCARD int mh_http_post(const char *url, const char *const *hdrs, size_t nh, const char *body, size_t n,

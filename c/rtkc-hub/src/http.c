@@ -127,6 +127,34 @@ static int parse_u64(mh_slice s, uint64_t *out)
 	return 0;
 }
 
+/* Faut-il analyser la tête maintenant ? `d[0..n)` est ce qui est reçu, `*vu` ce qui a déjà été
+ * examiné sans rien donner, `*blanc` les lignes vides de début déjà passées.
+ *
+ * mh_http_parse_head ne rend un verdict (requête complète ou erreur) qu'à la fin d'une ligne : tant
+ * qu'aucun saut de ligne nouveau n'est arrivé, il répondrait « incomplet » comme la fois d'avant.
+ * Le serveur ne l'appelle donc qu'à chaque ligne finie (100 en-têtes au plus), et les lignes vides
+ * de début, sans limite de nombre, sont passées ici une seule fois. Avant, chaque petit bout
+ * faisait relire toute la tête : coût quadratique sur le seul fil réseau. Les réponses ne changent
+ * pas. */
+bool mh_http_head_a_analyser(const char *d, size_t n, size_t *vu, size_t *blanc)
+{
+	size_t j = *blanc;
+	while (j < n) {
+		if (d[j] == '\n')
+			j++;
+		else if (d[j] == '\r' && j + 1 < n && d[j + 1] == '\n')
+			j += 2;
+		else if (d[j] == '\r' && j + 1 < n)
+			return true; /* « CR » seul avant la requête : 400, tout de suite */
+		else
+			break;
+	}
+	*blanc = j;
+	bool ligne = j < n && *vu < n && memchr(d + *vu, '\n', n - *vu) != nullptr;
+	*vu = n;
+	return ligne;
+}
+
 long mh_http_parse_head(const char *b, size_t len, mh_http_head *h)
 {
 	memset(h, 0, sizeof *h);
