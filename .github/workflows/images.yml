@@ -64,6 +64,18 @@ jobs:
           push: false
           cache-from: type=gha,scope=hub-c
           cache-to: type=gha,mode=max,scope=hub-c
+      # Moteur du VBS (profil « vbs ») : deploy/update.sh et deploy/install.sh construisent cette
+      # image dès que le profil est actif ; un échec de la recette arrêterait la mise à jour.
+      - name: Moteur du VBS vbsd (arm64)
+        if: steps.neuf.outputs.construire == 'oui'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/docker/vbsd.Dockerfile
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=vbsd
+          cache-to: type=gha,mode=max,scope=vbsd
       - name: Validation du docker-compose
         if: steps.neuf.outputs.construire == 'oui'
         run: |

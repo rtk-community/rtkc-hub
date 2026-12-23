@@ -1,6 +1,6 @@
 # Supervision de la consigne VBS et conservation du journal
 
-Le [profil `vbs`](../../docker-compose.yml) est facultatif. Le moteur, son image et son lanceur restent à fournir séparément. Le Hub publie les réglages et inventorie le journal en lecture seule. Ces scripts permettent de raccorder le lanceur ou de purger un volume laissé au repos. Ils ne lancent aucun moteur et ne produisent aucun rapport d’activité.
+Le [profil `vbs`](../../docker-compose.yml) est facultatif. Le code du moteur `vbsd` n’est pas dans ce dépôt : la [recette de l’image](../docker/vbsd.Dockerfile) le récupère à la construction, à un commit épinglé, et y pose le [lanceur fourni](#lanceur-fourni). Le Hub publie les réglages et inventorie le journal en lecture seule. Les bibliothèques de ce dossier servent au lanceur fourni, à un lanceur écrit à part, ou à purger un volume laissé au repos. Elles ne lancent aucun moteur et ne produisent aucun rapport d’activité.
 
 ## Entretien autonome
 
@@ -20,7 +20,23 @@ sh purge.sh --veiller /etc/vbs /var/log/vbsd
 
 Cette veille ne lit ni le programme ni `actif.conf`. Elle convient quand aucun processus n’écrit le journal. Si le lanceur reprend la main, arrêter la veille autonome avec `TERM` et confier la purge au lanceur pour coordonner la fermeture des fichiers.
 
-## Raccordement du lanceur
+## Lanceur fourni
+
+[entrypoint.sh](entrypoint.sh) est le point d’entrée de l’image construite par [vbsd.Dockerfile](../docker/vbsd.Dockerfile). Il charge [journal.sh](journal.sh) et [supervision.sh](supervision.sh), définit `vbs_appliquer` et fait un passage toutes les cinq secondes.
+
+- Au démarrage, il copie le programme dans le volume partagé (`/var/lib/vbs/bin/vbsd`), où le Hub vérifie sa présence et s’en sert pour l’outil de décision. Le moteur lancé reste celui de l’image.
+- Sur `demande`, il calcule les empreintes SHA-256 de `base_cache.json` et de `coordinates.json` et les compare à `reference-manifest.json`. Tant que le manifeste ne décrit pas exactement la paire présente, rien n’est pris en compte : pas de démarrage, pas de rechargement. Quand la génération change, il envoie `HUP` au moteur. Le moteur relit ensuite les fichiers du dossier de configuration : une publication qui survient entre le contrôle et cette lecture est rattrapée au passage suivant.
+- Sur `repos`, `indisponible` ou `attente`, il arrête le moteur : `TERM`, cinq secondes au plus, puis `KILL`.
+- Un moteur qui s’arrête de lui-même est relancé au plus tôt 30 secondes après le démarrage précédent.
+- `zones.txt` n’est lu qu’au démarrage du moteur. Le lanceur l’essaie d’abord avec `--zones … --decide`, puis écrit le résultat dans `zones-etat.txt` à côté du programme (`applied`, `none`, `unsupported`, `unwritable` ou `refused` suivi de la ligne du moteur). `applied` n’est écrit qu’une fois la copie `zones-en-service.txt` posée ; sinon l’état est `unwritable` et le moteur démarre sans zones. Le moteur au commit épinglé par la recette ne connaît pas l’option `--zones` : l’état attendu est alors `unsupported` et la grille par défaut sert partout.
+- Les deux sorties du moteur passent par un tube. Avec une durée positive, chaque ligne va dans le fichier du jour UTC, relu au plus toutes les cinq secondes : après minuit, quelques lignes peuvent encore aller dans le fichier de la veille. À zéro, ou sans dossier inscriptible, les lignes sont écartées. Rien du moteur ne va sur la sortie du conteneur, qui ne porte que les messages du lanceur et le bilan des passages quand il change.
+- Le mot de passe du compte de service (`NTRIP_SERVICE_PASSWORD`) est passé au moteur en argument (`--user hub-services --password …`) : il est visible dans la liste des processus du conteneur.
+
+Variables lues : `VBS_CASTER`, `VBS_LISTEN`, `VBS_ALLOW` (réseaux admis, par défaut les plages privées), `VBS_TILES`, `VBS_EXTRA_ARGS` (découpé en mots, sans jokers), `NTRIP_SERVICE_PASSWORD`. Pour les essais : `VBS_CONFIG_DIR`, `VBS_BIN_DIR`, `VBS_JOURNAL_DIR`, `VBS_MOTEUR`, `VBS_LIB_DIR`, `VBS_PERIODE`, `VBS_REPRISE`.
+
+Le lanceur n’écrit pas de rapport `runtime.json` : c’est le [rapport du moteur](../../docs/integration-vbs-rtkc.md), et Vigie affiche « non disponible avec ce moteur » tant que le moteur ne l’écrit pas.
+
+## Raccordement d’un autre lanceur
 
 Le lanceur définit une fonction `vbs_appliquer` dans son propre shell, puis charge les bibliothèques et appelle la veille. Le [simulateur inerte](essai-supervision.sh) donne un exemple complet de cette fonction.
 
@@ -53,4 +69,4 @@ Le bilan `consigne=… jours=… supprimes=…` indique la consigne et le nombre
 
 ## Vérification hors ligne
 
-Depuis ce dossier, `sh essai-supervision.sh` simule les consignes, les erreurs, les reprises et la purge dans un dossier temporaire. `sh essai-journal.sh` vérifie la lecture et les limites de suppression. Depuis `c/rtkc-hub`, `make essai-journal-conteneur` vérifie aussi la carte de réglage et `make essai-vbs-journal` le chemin depuis l’API jusqu’aux fichiers d’un dossier temporaire. Ces essais n’exigent ni moteur ni image externe.
+Depuis ce dossier, `sh essai-supervision.sh` simule les consignes, les erreurs, les reprises et la purge dans un dossier temporaire. `sh essai-journal.sh` vérifie la lecture et les limites de suppression. `sh essai-lanceur.sh` joue le lanceur fourni avec un faux moteur : repos, contrôle du manifeste, démarrage, rechargement, arrêt, reprise, zones, journal et sortie du conteneur. Depuis `c/rtkc-hub`, `make essai-journal-conteneur` vérifie aussi la carte de réglage et `make essai-vbs-journal` le chemin depuis l’API jusqu’aux fichiers d’un dossier temporaire. Ces essais n’exigent ni moteur ni image externe.

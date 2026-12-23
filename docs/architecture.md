@@ -18,8 +18,9 @@
 
 - **VBS** : `vbsd` (millipede-vbs-service) est un service à part, atteint par le caster seulement
   (`GET /<lat>/<lon>/<alt>` + GGA, patch 0001) ; il tire les bases physiques du caster en NTRIP
-  ordinaire. Le hub lui écrit `base_cache.json` et `coordinates.json` (volume partagé, SIGHUP par
-  inotify) et lance son `--decide` pour la décision et la couverture (vbs.md).
+  ordinaire. Le hub lui écrit `base_cache.json` et `coordinates.json` (volume partagé ; le lanceur du
+  conteneur envoie SIGHUP au moteur quand le manifeste `reference-manifest.json` change) et lance
+  son `--decide` pour la décision et la couverture (vbs.md).
 - **Le caster reste le seul serveur NTRIP.** Le hub lit son état par l'API admin, génère
   `sourcetable.dat` et `source.auth` depuis la base de données puis demande un rechargement. Le QC et le
   relais sont des clients et des sources NTRIP ordinaires.

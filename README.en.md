@@ -31,7 +31,7 @@ The former Rust version (`crates/`) is no longer installed; it stays in the repo
 | Backups: nightly database copy at 02:30 (kept 14 days); encrypted archive (`age`) at 03:15, to be configured; restore with `deploy/restore.sh` | in service |
 | Demo mode: made-up bases and rovers shown in Vigie while there is no real base and no public caster; never written to the database or sent to the caster | on by default, turns itself off at the first real base |
 | PPP of the bases; SSR combination; regional SSR with Ginan (Compose profile `ginan`) | experimental |
-| VBS (virtual base station): settings in Vigie; computed by the external `vbsd` service by Philippe Bourcier, **published in its own repository** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)), not in this one (Compose profile `vbs`) | experimental, off by default |
+| VBS (virtual base station): settings in Vigie; computed by the external `vbsd` service by Philippe Bourcier, **published in its own repository** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)), not in this one; the `deploy/docker/vbsd.Dockerfile` recipe downloads and builds it on request (Compose profile `vbs`) | experimental, off by default |
 | `NEAR` (nearest base) in the caster | being built |
 | Failover between two machines ([`deploy/failover/README.md`](deploy/failover/README.md)) | in development, not ready to deploy |
 | RTK Community Rover (`espace-rover/`, `android/`) | in development |

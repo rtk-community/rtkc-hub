@@ -448,10 +448,11 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # VBS (station virtuelle). Le profil « vbs » nécessite une intégration externe du moteur
-  # et de son lanceur. Vigie écrit /etc/vbs/actif.conf (« actif=0 » ou « actif=1 »).
-  # Le lanceur doit appliquer ce réglage et gérer la conservation du journal
-  # comme décrit dans deploy/vbsd/README.md, même lorsque le moteur est au repos.
+  # VBS (station virtuelle), facultatif : profil « vbs ». L'image se construit ici : la recette
+  # deploy/docker/vbsd.Dockerfile récupère le moteur externe vbsd et MRTKLIB à des commits épinglés
+  # et y pose le lanceur deploy/vbsd/entrypoint.sh. Vigie écrit /etc/vbs/actif.conf (« actif=0 »
+  # ou « actif=1 ») ; le lanceur applique ce réglage et gère la conservation du journal comme
+  # décrit dans deploy/vbsd/README.md, même lorsque le moteur est au repos.
   # Pas de port publié : seul le caster s'y connecte (réseau Docker interne).
   vbsd:
     security_opt: ["no-new-privileges:true"]
@@ -459,7 +460,7 @@ services:
       context: .
       dockerfile: deploy/docker/vbsd.Dockerfile
     image: rtkc-hub/vbsd:local
-    # Copie publiée : vbsd n'est pas fourni ici ; profil « vbs » pour qu'il ne soit ni construit ni lancé.
+    # Sans le profil « vbs », le service n'est ni construit ni lancé.
     profiles: [vbs]
     environment:
       VBS_CASTER: caster:2101

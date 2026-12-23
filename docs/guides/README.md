@@ -25,6 +25,13 @@ par les vôtres. Aucun mot de passe n'y figure.
 | [Hub sur un serveur dédié](installer-hub-serveur-dedie.md) | vous louez une machine physique entière ; ce qui change par rapport au VPS |
 | [Hub à la maison](installer-hub-maison.md) | Raspberry Pi ou PC chez vous, derrière votre box |
 
+## Après l'installation : deux fonctions facultatives
+
+| Guide | Ce que c'est |
+| --- | --- |
+| [Installer le VBS (station virtuelle)](installer-vbs.md) | une base virtuelle calculée près de chaque rover ; le moteur de calcul, extérieur, se construit avec la recette fournie |
+| [Installer Open-Meteo](installer-open-meteo.md) | pression, température et humidité près des bases, par le service en ligne ou un serveur local |
+
 ## Installer une Station
 
 | Guide | Pour qui |
