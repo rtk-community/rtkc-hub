@@ -437,16 +437,23 @@ var Moteurs = (function () {
       click("vbsp-refresh",function () { message = ""; o.rafraichir(); });
       if (!id) {
         C.usages.forEach(function (usage) {
-          var btn = "engine-recommend-save-" + usage;
-          click(btn,function () {
-            if (busy) { return; }
-            var b = el(btn), s = el("engine-recommend-" + usage);
-            busy = true; b.disabled = true;
+          var b = el("engine-recommend-save-" + usage), s = el("engine-recommend-" + usage);
+          if (!s || !b) { return; }
+          var initial = (d.recommendations && d.recommendations[usage]) || "";
+          function changement() {
+            return s.selectedIndex !== -1 && s.value !== initial && (s.value === "" || d.engines.some(function (e) {
+              return e.id === s.value && e.usage === usage && C.allume(e);
+            }));
+          }
+          s.onchange = function () { b.disabled = !changement(); };
+          b.onclick = function () {
+            if (busy || !changement()) { return; }
+            busy = true; b.disabled = true; s.disabled = true;
             o.api(API + "/recommendations",{methode:"PUT",corps:{usage:usage,id:s.value || null,revision:d.revision}})
-              .then(function () { message = "recSaved"; o.rafraichir(); })
+              .then(function () { initial = s.value; message = "recSaved"; o.rafraichir(); })
               .catch(function (ex) { message = ex.statut === 400 ? "recInvalid" : erreur(ex); o.rendre(); })
-              .finally(function () { b.disabled = false; busy = false; });
-          });
+              .finally(function () { s.disabled = false; b.disabled = !changement(); busy = false; });
+          };
         });
         d.engines.forEach(function (e) {
           var z = el(identifiant(e)+"-toggle");
