@@ -196,6 +196,13 @@ vigie-carte-actualisations-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-carte-actualisations.cjs
 check: vigie-carte-actualisations-check
 
+# Page « Météo et ionosphère » contre un faux hub (127.0.0.1) : éteinte d'origine, un PUT par interrupteur,
+# une phrase par état de la source, liste blanche des modules, essai sans champ libre, mention d'origine.
+.PHONY: vigie-meteo-check
+vigie-meteo-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-meteo.cjs vigie $(B)/gen/vigie
+check: vigie-meteo-check
+
 .PHONY: vigie-interrupteurs-check
 vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie

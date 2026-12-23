@@ -3,11 +3,12 @@
 **Fonction facultative, éteinte par défaut.** Rien ne part vers Open-Meteo tant que vous n'avez
 pas fait les étapes de ce guide.
 
-> **À lire d'abord.** L'écran Vigie n'a **pas encore de carte pour ce réglage**. Sa page
-> **Système › Données**, groupe « Météo GNSS », porte quatre autres réglages (SINEX-TRO, contrôle
-> EPN, ROTI et Kp), pas Open-Meteo. Aujourd'hui, Open-Meteo se règle donc **par l'API du hub**,
-> avec les commandes de ce guide. De même, aucun écran n'affiche encore les valeurs reçues : on
-> les lit par l'API (voir « Vérifier que ça marche »).
+> **À lire d'abord.** Open-Meteo se règle à l'écran, dans Vigie, rubrique
+> **Réseau › Météo et ionosphère** : l'interrupteur, l'adresse, le budget d'appels, un essai et
+> l'état du service. Trois choses n'ont **pas encore d'écran** et se font toujours **par l'API du
+> hub** : l'accord du propriétaire d'une base, la lecture des valeurs d'une base, et deux réglages
+> rarement changés (durée maximale d'un appel, seuil d'alerte du quota). Ce guide dit, à chaque
+> étape, si elle se fait à l'écran ou par l'API.
 
 ## Les mots de ce guide
 
@@ -70,8 +71,119 @@ serveur lui-même** (réglage `HUB_HTTP_BIND`). Sur un serveur loué installé a
 
 ## Forme A : Open-Meteo en ligne
 
-1. **Connectez-vous à l'API.** Remplacez `admin` par votre nom de compte et
-   `VOTRE_MOT_DE_PASSE` par votre mot de passe :
+Tout se fait à l'écran, avec un compte **administrateur**. Un opérateur ou un lecteur voit la page
+et l'état, sans pouvoir rien changer.
+
+1. **Ouvrez Vigie, rubrique Réseau › Météo et ionosphère.** Sur un hub neuf, le bandeau du haut
+   dit **« Météo et ionosphère : coupé »**, puis ce qui peut être allumé aujourd'hui et ce qui
+   viendra plus tard. Le panneau
+   **Open-Meteo** est juste dessous, avec son interrupteur, coupé.
+
+2. **Donnez l'adresse du service.** Dans le panneau Open-Meteo, ouvrez **« Avancé (adresse,
+   cases, cadence) »** et tapez, dans le champ **« Adresse d'Open-Meteo »** :
+
+   ```
+   https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m&past_hours=3&forecast_hours=1&models=dwd_icon_seamless
+   ```
+
+   - Écrivez `{lat}` et `{lon}` tels quels : le hub les remplace par le centre de la case.
+   - Avec le service en ligne, la page demande de **nommer un modèle** (`models=`). Le nom
+     `dwd_icon_seamless` (service météo allemand) est celui que le projet prévoit ; il n'a pas
+     encore été confirmé par un appel réel (voir « Ce qui n'est pas encore prouvé »).
+   - Ne mettez jamais de clé dans l'adresse : le hub la refuse.
+
+   Tant qu'aucune adresse n'est donnée, la page dit **« Open-Meteo n'est pas prêt »** : un clic
+   sur l'interrupteur n'envoie rien et vous mène à ce champ.
+
+3. **Cliquez sur l'interrupteur « Open-Meteo ».** Une fenêtre rappelle ce qui sort du hub (le
+   centre d'une case d'environ 11 km, jamais la position exacte), la condition d'usage (gratuit
+   pour un usage non commercial) et le rappel à faire dans votre politique de confidentialité.
+   Cliquez sur **« Allumer »** : l'adresse est enregistrée et la source est allumée, en un seul
+   envoi. L'interrupteur passe au vert et le bandeau compte une partie de plus.
+
+   Allumer ne lance aucun appel. Les valeurs d'origine sont prudentes : **24 appels par jour** et
+   **1 appel par minute** au plus. La page affiche ce budget et le compteur du jour.
+
+4. **Faites un essai.** Toujours dans le panneau Open-Meteo, choisissez un **lieu** dans la liste
+   (Paris, Bruxelles, Madrid, Berlin ou Rome) et cliquez sur **« Essayer »**. C'est un appel,
+   compté dans le quota ; rien n'est gardé. Bon signe : **« Réponse reçue pour… »**, suivie de la
+   pression, de la température, de l'humidité et de la mention « Weather data by
+   Open-Meteo.com ». Il n'y a pas de champ libre : on n'essaie jamais sur la position d'une base.
+
+5. **Faites donner l'accord par le propriétaire de chaque base.** Le propriétaire lance ces
+   commandes depuis son propre ordinateur. Il remplace `https://hub.exemple.org` par l'adresse
+   qu'il tape d'habitude pour ouvrir Vigie. Il se connecte avec son propre compte :
+
+   ```sh
+   curl -s -X POST https://hub.exemple.org/api/v1/auth/login \
+     -H 'Content-Type: application/json' \
+     -d '{"username":"NOM_DU_PROPRIETAIRE","password":"SON_MOT_DE_PASSE"}'
+   ```
+
+   Il garde son jeton dans une variable à part :
+
+   ```sh
+   JETON_PROPRIO='collez ici la valeur de token'
+   ```
+
+   Puis il donne l'accord pour sa base (ici `BASE1`) :
+
+   ```sh
+   curl -s -X PUT https://hub.exemple.org/api/v1/bases/BASE1/meteo/accord \
+     -H "Authorization: Bearer $JETON_PROPRIO" -H 'Content-Type: application/json' \
+     -d '{"enabled":true}'
+   ```
+
+   Cette étape n'a **pas encore d'écran**. Si la base est inscrite à votre propre compte
+   d'administrateur, vous pouvez donner l'accord vous-même, sur le serveur, avec
+   `http://127.0.0.1` et `$JETON` (voir « Se connecter à l'API »).
+
+   Les autres commandes de ce guide se lancent avec le jeton de l'administrateur (`$JETON`). Un
+   compte de rôle propriétaire y reçoit un refus (403) : il ne peut pas lire lui-même les
+   valeurs de sa base.
+
+6. **Demandez une première lecture** (voir « Vérifier que ça marche »). Le hub n'interroge
+   Open-Meteo que lorsqu'on lui demande les valeurs d'une base : il n'y a pas encore de lecture
+   en tâche de fond.
+
+**Les réglages laissés à leur valeur par défaut** se changent dans **« Avancé »**, puis
+**« Enregistrer »** (la barre n'apparaît que lorsqu'un champ a changé ; seuls les champs changés
+sont envoyés) :
+
+| À l'écran | Champ de l'API | Défaut | Ce que c'est |
+| --- | --- | --- | --- |
+| Appels par minute, au plus | `rate_per_min` | `1` | de 1 à 600 |
+| Appels par jour, au plus | `daily_quota` | `24` | de 1 à 1 000 000 ; la page refuse plus de 9 600 avec le service en ligne (300 000 appels par mois) |
+| Taille des cases (degrés) | `grid_deg` | `0.1` | de 0,01 à 1 ; plus fin = plus de cases, donc plus d'appels |
+| Relecture d'une case (minutes) | `refresh_s` | 60 minutes | une case n'est pas relue avant ce délai |
+| Âge maximal d'une valeur (minutes) | `max_age_s` | 180 minutes | au-delà, une valeur n'est plus montrée |
+| Conservation (jours) | `retention_days` | `31` | jours de conservation |
+| (pas encore à l'écran) | `timeout_s` | `20` | durée maximale d'un appel, en secondes |
+| (pas encore à l'écran) | `quota_alert_pct` | `80` | alerte quand ce pourcentage du quota du jour est atteint |
+
+Les deux derniers réglages se changent par l'API (voir « Se connecter à l'API »), au premier
+niveau du réglage. On peut n'envoyer que ce qu'on change : les champs absents gardent leur
+valeur. Exemple, un appel d'au plus 30 secondes :
+
+```sh
+curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
+  -H "Authorization: Bearer $JETON" -H 'Content-Type: application/json' \
+  -d '{"timeout_s":30}'
+```
+
+**Attention : changer la taille des cases efface toutes les valeurs gardées.**
+
+Avec 24 appels par jour et une relecture toutes les heures, le quota par défaut couvre **une
+seule case**. Si vos bases occupent plusieurs cases, montez « Appels par jour, au plus ». L'offre
+gratuite annonce 600 appels par minute, 5 000 par heure et 10 000 par jour.
+
+## Se connecter à l'API
+
+Pour ce qui n'a pas encore d'écran : l'accord du propriétaire, les valeurs d'une base, deux
+réglages, et le serveur local (forme B).
+
+1. **Connectez-vous.** Remplacez `admin` par votre nom de compte et `VOTRE_MOT_DE_PASSE` par
+   votre mot de passe :
 
    ```sh
    curl -s -X POST http://127.0.0.1/api/v1/auth/login \
@@ -103,105 +215,14 @@ serveur lui-même** (réglage `HUB_HTTP_BIND`). Sur un serveur loué installé a
    JETON='collez ici la valeur de token'
    ```
 
-   Le jeton vaut 12 heures. Si une commande répond 401, il a expiré : refaites les étapes 1
-   et 2.
-
-3. **Enregistrez le réglage et allumez.** Une seule commande :
-
-   ```sh
-   curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
-     -H "Authorization: Bearer $JETON" -H 'Content-Type: application/json' \
-     -d '{"enabled":true,"active_modules":["open-meteo"],"modules":{"open-meteo":{"url":"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m&past_hours=3&forecast_hours=1","key_mode":"none","rate_per_min":1,"daily_quota":24}}}'
-   ```
-
-   Ce que vous venez de régler :
-
-   | Champ de l'API | Valeur saisie | Ce que c'est |
-   | --- | --- | --- |
-   | `enabled` | `true` | l'interrupteur général (éteint par défaut) |
-   | `active_modules` | `["open-meteo"]` | le module choisi ; un seul à la fois |
-   | `url` | l'adresse ci-dessus | l'adresse du service ; `{lat}` et `{lon}` sont remplacés par le centre de la case |
-   | `key_mode` | `"none"` | aucune clé : offre gratuite |
-   | `rate_per_min` | `1` | appels par minute au plus (valeur par défaut) |
-   | `daily_quota` | `24` | appels par jour au plus (valeur par défaut) |
-
-   Écrivez `{lat}` et `{lon}` tels quels. Ne mettez jamais de clé dans l'adresse : le hub la
-   refuse.
-
-4. **Faites donner l'accord par le propriétaire de chaque base.** Le propriétaire lance ces
-   commandes depuis son propre ordinateur. Il remplace `https://hub.exemple.org` par l'adresse
-   qu'il tape d'habitude pour ouvrir Vigie. Il se connecte avec son propre compte :
-
-   ```sh
-   curl -s -X POST https://hub.exemple.org/api/v1/auth/login \
-     -H 'Content-Type: application/json' \
-     -d '{"username":"NOM_DU_PROPRIETAIRE","password":"SON_MOT_DE_PASSE"}'
-   ```
-
-   Il garde son jeton dans une variable à part :
-
-   ```sh
-   JETON_PROPRIO='collez ici la valeur de token'
-   ```
-
-   Puis il donne l'accord pour sa base (ici `BASE1`) :
-
-   ```sh
-   curl -s -X PUT https://hub.exemple.org/api/v1/bases/BASE1/meteo/accord \
-     -H "Authorization: Bearer $JETON_PROPRIO" -H 'Content-Type: application/json' \
-     -d '{"enabled":true}'
-   ```
-
-   Si la base est inscrite à votre propre compte d'administrateur, vous pouvez donner l'accord
-   vous-même, sur le serveur, avec `http://127.0.0.1` et `$JETON`.
-
-   Les autres commandes de ce guide se lancent avec le jeton de l'administrateur (`$JETON`). Un
-   compte de rôle propriétaire y reçoit un refus (403) : il ne peut pas lire lui-même les
-   valeurs de sa base.
-
-5. **Demandez une première lecture** (voir « Vérifier que ça marche »). Le hub n'interroge
-   Open-Meteo que lorsqu'on lui demande les valeurs d'une base : il n'y a pas encore de lecture
-   en tâche de fond.
-
-**Les réglages laissés à leur valeur par défaut** (à changer si besoin, voir la commande sous
-le tableau) :
-
-| Champ de l'API | Défaut | Ce que c'est |
-| --- | --- | --- |
-| `grid_deg` | `0.1` | taille de la case, en degrés (de 0,01 à 1) ; plus fin = plus de cases, donc plus d'appels |
-| `refresh_s` | `3600` | une case n'est pas relue avant ce délai, en secondes |
-| `max_age_s` | `10800` | au-delà de cet âge (3 heures), une valeur n'est plus montrée |
-| `retention_days` | `31` | jours de conservation |
-| `timeout_s` | `20` | durée maximale d'un appel, en secondes |
-| `quota_alert_pct` | `80` | alerte quand ce pourcentage du quota du jour est atteint |
-
-Les réglages de ce tableau se mettent au premier niveau. `url`, `key_mode`, `rate_per_min`,
-`daily_quota` et `local_run_check` se mettent dans `modules` › `open-meteo`. Un champ mal placé
-est refusé. On peut n'envoyer que ce qu'on change : les champs absents gardent leur valeur.
-
-Exemple au premier niveau, une relecture toutes les deux heures :
-
-```sh
-curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
-  -H "Authorization: Bearer $JETON" -H 'Content-Type: application/json' \
-  -d '{"refresh_s":7200}'
-```
-
-Exemple dans le module, un quota de 96 appels par jour :
-
-```sh
-curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
-  -H "Authorization: Bearer $JETON" -H 'Content-Type: application/json' \
-  -d '{"modules":{"open-meteo":{"daily_quota":96}}}'
-```
-
-**Attention : changer `grid_deg` efface toutes les valeurs gardées.**
-
-Avec 24 appels par jour et une relecture toutes les heures, le quota par défaut couvre **une
-seule case**. Si vos bases occupent plusieurs cases, montez `daily_quota`. L'offre gratuite
-annonce 600 appels par minute, 5 000 par heure et 10 000 par jour.
+   Le jeton vaut 12 heures. Si une commande répond 401, il a expiré : refaites ces deux étapes.
 
 ## Forme B : serveur Open-Meteo local
+
+La page **Réseau › Météo et ionosphère** ne propose pas encore le choix « serveur local » : cette
+forme se règle **par l'API**, avec les commandes ci-dessous. Une fois réglée, la page montre l'état
+et dit **« Source : adresse réglée à la main »** ; l'interrupteur, l'essai et le budget marchent
+comme pour la forme A.
 
 Le serveur local tourne dans Docker, à côté du hub. Il n'a aucun port publié : seul le hub
 l'interroge, sur un réseau interne. Un seul des trois services sort sur internet, pour
@@ -260,7 +281,7 @@ Les commandes se lancent dans le dossier du dépôt (celui qui contient `docker-
    Le journal du service se lit avec `docker compose logs open-meteo-sync`. Il peut rester
    vide : ces services n'écrivent par défaut que les avertissements.
 
-5. **Connectez-vous à l'API** : étapes 1 et 2 de la forme A.
+5. **Connectez-vous à l'API** : voir « Se connecter à l'API ».
 
 6. **Enregistrez le réglage et allumez**, avec l'adresse du serveur local :
 
@@ -279,7 +300,7 @@ Les commandes se lancent dans le dossier du dépôt (celui qui contient `docker-
    - Le débit et le quota peuvent monter (ici 60 par minute et 2 000 par jour) : ils ne
      protègent plus que votre propre serveur.
 
-7. **Faites donner l'accord par le propriétaire de chaque base** : étape 4 de la forme A.
+7. **Faites donner l'accord par le propriétaire de chaque base** : étape 5 de la forme A.
 
 8. **Facultatif : faites surveiller la synchronisation par le hub** (éteint par défaut) :
 
@@ -302,7 +323,9 @@ logiciel sont détaillés dans
 
 Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
-1. **Un appel d'essai**, sans rien ranger (administrateur ; il compte dans le quota) :
+1. **Un essai, à l'écran** : panneau Open-Meteo, un lieu de la liste, **« Essayer »** (forme A,
+   étape 4). Il compte dans le quota et rien n'est gardé. Par l'API, le même essai accepte une
+   position au choix (administrateur) :
 
    ```sh
    curl -s -X POST http://127.0.0.1/api/v1/meteo/sources/open-meteo/essai \
@@ -313,11 +336,11 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
    Bon signe : `"result":"ok"` et un bloc `"observation"` avec des valeurs.
 
    L'essai respecte l'accord des bases : sur une case où se trouve une base du hub, il est refusé
-   (code 409, rien n'est envoyé) tant qu'aucune base de cette case n'a donné son accord. Essayez
-   sur la position d'une base qui a donné son accord, ou sur une position sans base.
+   (rien n'est envoyé) tant qu'aucune base de cette case n'a donné son accord. La page le dit :
+   « Ce lieu est dans la case d'une base sans accord : essai refusé. »
 
-   **Attendez une minute avant l'étape 2** si `rate_per_min` vaut 1 (forme A) : le hub ne fait
-   alors qu'un appel par minute, essai compris.
+   **Attendez une minute avant l'étape 2** si le débit vaut 1 appel par minute (forme A) : le hub
+   ne fait alors qu'un appel par minute, essai compris.
 
 2. **Les valeurs d'une base.** C'est cet appel qui déclenche la lecture :
 
@@ -328,18 +351,17 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
    Si rien n'est lu, le champ `reason` dit pourquoi (voir « En cas de problème »).
 
-3. **L'état du module** :
+3. **L'état du service, à l'écran** : le panneau Open-Meteo le dit en une phrase (« En
+   service. », « Aucune valeur encore. La première arrive au prochain relevé. », « Dernière
+   analyse trop ancienne… »), avec les **appels du jour** et l'âge du **dernier relevé réussi**.
+   « Aucune valeur encore » est normal avant la première lecture, et « trop ancienne » quand
+   personne n'a demandé de valeur depuis 3 heures : le hub ne lit que sur demande. Le détail
+   brut (`state`, `last_error`, `next_call_in_s`) se lit par l'API :
 
    ```sh
    curl -s -H "Authorization: Bearer $JETON" \
      http://127.0.0.1/api/v1/meteo/sources/status
    ```
-
-   À regarder : `state`, `calls_today` et `daily_quota`, `last_data_age_s` (âge de la dernière
-   bonne réponse, en secondes), `last_error` et `next_call_in_s` (attente avant le prochain
-   appel permis). `state` vaut `ok` juste après une bonne lecture, `en_attente` avant la
-   première, et `perimee` quand la dernière a plus de 3 heures : c'est normal si personne n'a
-   demandé de valeur depuis, car le hub ne lit que sur demande.
 
 4. **Serveur local seulement** : les trois services doivent être en marche.
 
@@ -349,14 +371,11 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
 ## Éteindre
 
-1. **Dans le hub** (cela **efface toutes les valeurs gardées**, mais pas le compteur d'appels du
-   jour ni une pause demandée par le service : rallumer ne permet pas d'appeler plus) :
-
-   ```sh
-   curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
-     -H "Authorization: Bearer $JETON" -H 'Content-Type: application/json' \
-     -d '{"enabled":false}'
-   ```
+1. **Dans le hub, à l'écran** : cliquez sur l'interrupteur « Open-Meteo », puis sur
+   **« Éteindre »**. La fenêtre dit ce qui est **effacé** (les valeurs météo gardées) et ce qui
+   est **gardé** (les accords des propriétaires, le compteur d'appels du jour, une pause demandée
+   par Open-Meteo : rallumer ne permet pas d'appeler plus). L'adresse reste enregistrée :
+   rallumer se fait d'un seul geste.
 
 2. **Pour une seule base**, retirez son accord (son propriétaire, ou un administrateur). Ici,
    la commande de l'administrateur :
@@ -368,7 +387,7 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
    ```
 
    Le propriétaire lance la même commande depuis son ordinateur, avec l'adresse de Vigie et
-   `$JETON_PROPRIO` (forme A, étape 4).
+   `$JETON_PROPRIO` (forme A, étape 5).
 
 3. **Serveur local** : arrêtez et retirez les trois services par leur nom, **tant que `meteo`
    est encore dans `COMPOSE_PROFILES`** :
@@ -405,32 +424,36 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
 ## En cas de problème
 
+À l'écran, chaque état a sa phrase dans le panneau Open-Meteo, et un bouton quand un geste existe
+(« Reprendre », « Corriger l'adresse »). Le tableau ci-dessous donne les noms de l'API (`reason`
+dans les valeurs d'une base, `state` dans l'état du module) et ce que chacun veut dire.
+
 | Ce que vous voyez | Ce que ça veut dire | Quoi faire |
 | --- | --- | --- |
-| `reason` : « sources météo éteintes » | l'interrupteur général est éteint | forme A, étape 3 |
-| `reason` : « aucun module choisi » | `active_modules` est vide | forme A, étape 3 |
-| `reason` : « pas d'accord pour cette base » | le propriétaire n'a pas donné son accord | forme A, étape 4 |
+| `reason` : « sources météo éteintes » | l'interrupteur Open-Meteo est coupé | forme A, étape 3 |
+| `reason` : « aucun module choisi » | aucune source n'a été choisie | forme A, étape 3 (l'interrupteur choisit Open-Meteo) |
+| `reason` : « pas d'accord pour cette base » | le propriétaire n'a pas donné son accord | forme A, étape 5 |
 | `reason` : « position de la base inconnue » | la base n'a pas de position | renseignez la position de la base |
-| `reason` : « adresse du module non réglée » | `url` est vide | forme A, étape 3 |
+| `reason` : « adresse du module non réglée » | l'adresse est vide | forme A, étape 2 |
 | `reason` : « valeur plus vieille que l'âge maximal » | la dernière valeur a plus de 3 heures | regardez l'état du module |
 | `reason` : « aucune valeur reçue » | l'appel n'a pas été fait (débit d'un appel par minute, quota, pause demandée par le service après un 429, attente après une panne) ou il a échoué | attendez une minute et relancez ; regardez `last_error` et `next_call_in_s` dans l'état du module |
-| Une commande répond 401 | le jeton a expiré (12 heures) | forme A, étapes 1 et 2 |
+| Une commande répond 401 | le jeton a expiré (12 heures) | « Se connecter à l'API » |
 | Une commande répond 403 | le compte n'a pas le rôle qu'il faut (un propriétaire ne peut ni régler, ni essayer, ni lire les valeurs) | employez le jeton de l'administrateur |
 | L'enregistrement est refusé | adresse sans `{lat}` et `{lon}`, clé dans l'adresse, ou allumage sans adresse | corrigez l'adresse |
 | Refus en donnant l'accord | vous n'êtes pas le propriétaire de la base | c'est à lui de le faire |
-| `state` : `suspendue` | le service a répondu 401 ou 403 ; le hub s'arrête au premier refus | corrigez le réglage, puis lancez la commande de reprise donnée sous ce tableau |
+| `state` : `suspendue` | le service a répondu 401 ou 403 ; le hub s'arrête au premier refus | corrigez le réglage, puis cliquez sur « Reprendre » (ou lancez la commande de reprise donnée sous ce tableau) |
 | `state` : `quota` | le quota du jour est atteint | attendez le lendemain (jour UTC), ou montez `daily_quota` |
 | `state` : `en_attente` | aucun appel réussi pour l'instant | lancez la lecture d'une base |
 | `state` : `perimee` | la dernière bonne réponse a plus de `max_age_s` ; normal si personne n'a demandé de valeur depuis | relancez la lecture d'une base |
-| `state` : `limite` | le service a répondu 429 (trop d'appels) et demande d'attendre ; `limit_until` donne la fin de la pause (24 heures au plus) | attendez : éteindre, rallumer, changer un réglage ou « Reprendre » ne lève pas cette pause |
+| `state` : `limite` | le service a répondu 429 (trop d'appels) et demande d'attendre ; `limit_until` donne la fin de la pause (24 heures au plus) | attendez : la page dit dans combien de temps les appels reprennent (« Reprise dans 7 h 13 ») ; éteindre, rallumer, changer un réglage ou « Reprendre » ne lève pas cette pause |
 | Essai refusé (409) : « cette case contient une base qui n'a pas donné son accord » | l'essai ne contourne pas l'accord des bases | essayez sur une base d'accord ou sur une position sans base |
-| `state` : `illisible` | l'état gardé du module ne se relit pas (abîmé, ou écrit par une autre version du hub) ; le hub n'appelle plus, faute de compteur fiable ; éteindre puis rallumer ne le répare pas | envoyez `{"resume_module": "open-meteo"}` au réglage (« Reprendre ») : le compteur du jour et la pause sont gardés s'ils sont encore lisibles, sinon le compteur repart de zéro |
+| `state` : `illisible` | l'état gardé du module ne se relit pas (abîmé, ou écrit par une autre version du hub) ; le hub n'appelle plus, faute de compteur fiable ; éteindre puis rallumer ne le répare pas | cliquez sur « Reprendre » (par l'API : `{"resume_module": "open-meteo"}` envoyé au réglage) : le compteur du jour et la pause sont gardés s'ils sont encore lisibles, sinon le compteur repart de zéro |
 | `state` : `panne` | le service ne répond pas, ou sa réponse est vide, illisible ou une erreur (5xx) ; le hub attend de plus en plus (de 60 secondes à 1 heure) | lisez `last_error` ; vérifiez l'accès à internet, ou le serveur local |
 | `state` : `rejet_source` | le service refuse la demande (erreur 400) : modèle ou variable inconnus, position hors de la grille, modèle pas encore synchronisé | vérifiez `models=` et la zone |
 | `state` : `execution_ancienne` | serveur local : la synchronisation semble arrêtée | `docker compose logs open-meteo-sync` |
 | Serveur local : valeurs vides | pas de `models=`, ou position hors de la zone synchronisée ; l'état du module affiche alors `panne`, avec `last_error` « réponse sans aucune des grandeurs attendues » | forme B, étapes 2 et 6 |
 
-La commande de reprise, après un état `suspendue` :
+La commande de reprise, après un état `suspendue` (à l'écran : bouton « Reprendre ») :
 
 ```sh
 curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
@@ -455,7 +478,13 @@ curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
 - **Le serveur local avec le seul modèle d'origine** : la durée de la première synchronisation
   et la place prise sur le disque n'ont pas été mesurées avec `ecmwf_ifs025` seul. Les essais
   hors Docker ont lu ce modèle à côté d'un second, qui n'est plus proposé.
-- **Aucun écran** : ni réglage, ni accord du propriétaire, ni affichage des valeurs dans Vigie.
+- **L'écran** (Réseau › Météo et ionosphère) est essayé dans un navigateur, contre un faux hub et
+  contre le vrai hub avec un **faux** serveur météo sur la même machine. Il n'a **jamais été
+  essayé contre le vrai service Open-Meteo**, ni sur un hub en service.
+- **Le nom de modèle `dwd_icon_seamless`** de l'adresse en ligne n'a pas été confirmé par un appel
+  réel.
+- **Pas encore d'écran** pour l'accord du propriétaire, l'affichage des valeurs d'une base, le
+  choix « serveur local », la durée maximale d'un appel et le seuil d'alerte du quota.
 - **L'arrêt du serveur local** (« Éteindre », étapes 3 et 4) n'est pas essayé.
 - **Le journal de la synchronisation** : rien ne prouve que la ligne « Repeat in 5 minutes »,
   vue hors Docker, s'écrit encore avec le réglage `LOG_LEVEL` du hub (`warning`).
@@ -471,6 +500,6 @@ curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
   serveur local en détail, avec ce qui a été mesuré.
 - [Altitude et pression](meteo-altitude-ign.md) : la correction d'altitude.
 
-Source : `c/rtkc-hub/src/routes_meteo_sources.c`, `meteo_sources.c`, `meteo_sources.h`,
+Source : `c/rtkc-hub/vigie/meteo.js`, `meteo-source.js`, `c/rtkc-hub/src/routes_meteo_sources.c`, `meteo_sources.c`, `meteo_sources.h`,
 `meteo_openmeteo.c`, `c/rtkc-hub/tools/essai_meteo_sources.py`, `docker-compose.yml`,
 `.env.example`, `docs/api.md`.

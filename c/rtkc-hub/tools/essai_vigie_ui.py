@@ -12,7 +12,7 @@ méthodes d'écriture refusées comme ailleurs. Puis les pages « Accueil » (sc
 avec un faux caster qui dit quelles bases diffusent), du groupe « Réseau » (scripts/test-hub-vigie-reseau.cjs),
 « Bases », « Rovers », « Alertes », « Rapports », « Agents IA » et « Statistiques »
 (scripts/test-hub-vigie-alertes.cjs), du groupe « Système » (scripts/test-hub-vigie-systeme.cjs, et son
-audit scripts/audit-vigie-systeme.cjs), « DNS dynamique » (scripts/test-hub-vigie-dns.cjs), « Mon compte » (scripts/test-hub-vigie-compte.cjs),
+audit scripts/audit-vigie-systeme.cjs), « DNS dynamique » (scripts/test-hub-vigie-dns.cjs), « Météo et ionosphère » (scripts/audit-vigie-meteo.cjs, hub neuf et faux serveur météo sur 127.0.0.1), « Mon compte » (scripts/test-hub-vigie-compte.cjs),
 « Comptes NTRIP » et « Accès des Stations » (scripts/test-hub-vigie-comptes-jetons.cjs), « Calculs GNSS »
 (scripts/test-hub-vigie-calculs.cjs), « Banc » (scripts/test-hub-vigie-banc.cjs), chaque bouton relié à sa
 propre action dans les pages du groupe Système et des appairages, hub muet compris (scripts/test-hub-vigie-boutons.cjs),
@@ -579,6 +579,14 @@ def groupe_appairages(base_url):
     return etapes
 
 
+def groupe_meteo(h, base):
+    """Réseau › Météo et ionosphère sur un hub neuf : tout est éteint, chaque interrupteur allume sa partie
+    (relue dans le hub), le bandeau compte juste. La source est un faux serveur lancé par l'essai sur
+    127.0.0.1 : aucun service météo n'est contacté."""
+    code = node('audit-vigie-meteo.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
+    verifier(code == 0, f'page « Météo et ionosphère » dans Chromium, hub neuf et faux serveur météo (code {code})')
+
+
 def groupe_boutons(binaire, base_url, racine):
     """Chaque bouton des pages reliées par systeme-commun.js (S.relier) déclenche SA propre action
     (scripts/test-hub-vigie-boutons.cjs) : demandes d'appairage en attente, casters publics et accès
@@ -992,6 +1000,7 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
     groupe_systeme(binaire, base_url, racine)
     hub_groupe(binaire, base_url, racine, 'dns', {}, groupe_dns(base_url))
     hub_groupe(binaire, base_url, racine, 'compte', {}, groupe_compte)
+    hub_groupe(binaire, base_url, racine, 'meteo', {}, groupe_meteo)
     hub_groupe(binaire, base_url, racine, 'comptes_jetons', env_comptes_jetons(), groupe_comptes_jetons(base_url))
     hub_groupe(binaire, base_url, racine, 'appairages', {}, groupe_appairages(base_url))
     groupe_decipede(binaire, base_url, racine)
@@ -1159,6 +1168,8 @@ def main():
     ap.add_argument('--seul-rendu-partiel', action='store_true',
                     help='développement : seulement le groupe « rendu partiel » ; jamais à la place de l\'essai complet')
     ap.add_argument('--captures', help='développement : dossier des captures des pages remises')
+    ap.add_argument('--seul-meteo', action='store_true',
+                    help='développement : seulement la page « Météo et ionosphère » ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-boutons', action='store_true',
                     help='développement : seulement l\'essai des boutons reliés (S.relier) ; jamais à la place de l\'essai complet')
     a = ap.parse_args()
@@ -1197,6 +1208,11 @@ def main():
             groupe_rendu_partiel(Path(a.c).resolve(), base_url, Path(d))
             echecs = ECHECS + socle.ECHECS
             print(f'rendu partiel seul : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_meteo:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'meteo', {}, groupe_meteo)
+            echecs = ECHECS + socle.ECHECS
+            print(f'page « Météo et ionosphère » seule : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
         if a.seul_boutons:
             groupe_boutons(Path(a.c).resolve(), base_url, Path(d))

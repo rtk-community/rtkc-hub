@@ -63,4 +63,46 @@ essai(async ({ page, ouvrir, bloc, api }) => {
   assert.equal(await bloc.getByRole('switch').count(), 0);
   assert.equal(await bloc.locator('span[role=img][aria-label^=Altitude][aria-label$="coupé"]').count(), 1);
   console.log('ok    états illisibles ou partiels, confirmation au clavier et accès en lecture seule');
+
+  // Réseau › Météo et ionosphère : cinq interrupteurs de détail, éteints d'origine ; celui qui est allumé
+  // prend la couleur active de la palette ; un lecteur voit des images, pas des boutons.
+  const meteo = {
+    '/api/v1/meteo/sources/settings': { enabled: false, active_modules: [], grid_deg: 0.1, refresh_s: 3600, max_age_s: 10800, retention_days: 30, setting_unreadable: false,
+      modules: [{ id: 'open-meteo', name: 'Open-Meteo', active: false, settings: { url: '', rate_per_min: 1, daily_quota: 24 } }] },
+    '/api/v1/meteo/sources/status': { enabled: false, modules: [{ id: 'open-meteo', state: 'eteint' }] },
+    '/api/v1/meteo/iono/settings': { enabled: false, elevation_mask_deg: 15, default_elevation_mask_deg: 15, kp_enabled: false, kp_url: '', setting_unreadable: false },
+    '/api/v1/meteo/sinex-tro/settings': { enabled: true, agency: 'MLP', default_agency: 'MLP', setting_unreadable: false },
+    '/api/v1/meteo/epn/settings': { enabled: false, url: '', setting_unreadable: false, placeholders: [] }
+  };
+  Object.assign(api, meteo);
+  const NOMS = ['Open-Meteo', 'Agitation de l’ionosphère (ROTI)', 'Indice Kp', 'Export SINEX-TRO', 'Comparaison avec l’EPN'];
+  for (const role of ['admin', 'viewer']) {
+    api['/api/v1/me'].role = role;
+    for (const clair of [false, true]) for (const bleu of [false, true]) {
+      await ouvrir('meteo.html');
+      await page.evaluate(([l, b]) => {
+        localStorage.setItem('rtkc.theme', l ? 'light' : 'dark');
+        localStorage.setItem('rtkc.daltonien', b ? '1' : '0');
+        localStorage.setItem('rtkc.animations', 'off');
+      }, [clair, bleu]);
+      await page.reload();
+      await bloc.locator('[data-mt="bandeau"]').waitFor();
+      const actif = clair ? (bleu ? 'rgb(0, 114, 178)' : 'rgb(21, 128, 61)') :
+        (bleu ? 'rgb(86, 180, 233)' : 'rgb(74, 222, 128)');
+      const tous = bloc.locator('main .interrupteur');
+      assert.deepEqual(await tous.evaluateAll(es => es.map(e => e.getAttribute('aria-label'))),
+        NOMS.map(n => n + ' : ' + (n === 'Export SINEX-TRO' ? 'activé' : 'coupé')), 'météo : nom et état de chaque interrupteur');
+      assert.deepEqual(await tous.evaluateAll(es => es.map(e => e.getAttribute('role'))), NOMS.map(() => role === 'admin' ? 'switch' : 'img'),
+        'météo : boutons pour un administrateur, images pour un lecteur');
+      const couleurs = await tous.evaluateAll(es => es.map(e => getComputedStyle(e).backgroundColor));
+      assert.equal(couleurs[3], actif, 'météo : l’interrupteur allumé prend la couleur active de la palette');
+      for (const i of [0, 1, 2, 4]) assert.notEqual(couleurs[i], actif, 'météo : un interrupteur coupé n’a pas la couleur active');
+      if (role === 'admin') {
+        assert.deepEqual(await bloc.getByRole('switch').evaluateAll(es => es.map(e => e.getAttribute('aria-checked'))), ['false', 'false', 'false', 'true', 'false']);
+      } else {
+        assert.equal(await bloc.getByRole('switch').count(), 0, 'météo : aucun interrupteur actionnable pour un lecteur');
+      }
+    }
+    console.log('ok    météo et ionosphère : cinq interrupteurs, quatre palettes,', role === 'admin' ? 'administrateur' : 'lecteur');
+  }
 }).catch(e => { console.error(e); process.exitCode = 1; });

@@ -211,7 +211,12 @@ var Vigie = (function () {
         ["caster.html#sourcetable", "Sourcetable · RTCM"], ["caster.html#limites", fr ? "Limites" : "Limits"],
         ["caster.html#journal", fr ? "Journal" : "Log"],
         ["transformations.html#tr-json", fr ? "Règles RTCM en JSON" : "RTCM rules in JSON"]
-      ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs));
+      ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs) +
+        section(fr ? "Météo et ionosphère" : "Weather and ionosphere", [
+          ["meteo.html#open-meteo", "Open-Meteo"],
+          ["meteo.html#ionosphere", fr ? "Ionosphère · ROTI et indice Kp" : "Ionosphere · ROTI and Kp index"],
+          ["meteo.html#troposphere", fr ? "Troposphère · SINEX-TRO et EPN" : "Troposphere · SINEX-TRO and EPN"]
+        ]));
     }
     function cle(s) { return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
     champ.addEventListener("input", function () {
