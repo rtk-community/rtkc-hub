@@ -15,6 +15,16 @@ base et le rendre utile :
 
 **Les quatre sont éteints par défaut.**
 
+**Où les trouver à l'écran.** Dans Vigie, rubrique **Réseau › Météo et ionosphère**. La rubrique est
+toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »
+et ce que la fonction apporterait. Chaque partie a **son interrupteur**, qui passe au vert une fois
+allumé : Open-Meteo, l'agitation de l'ionosphère (ROTI), l'indice Kp, l'export SINEX-TRO et la
+comparaison avec l'EPN. Le bandeau compte les parties allumées (« 2 parties sur 4 » ; le Kp compte
+avec l'ionosphère). Seul un **administrateur** peut changer ces réglages ; un opérateur ou un
+lecteur voit l'état. Une partie qui a besoin d'une adresse (Open-Meteo, Kp, EPN) dit « pas prêt »
+tant qu'elle n'en a pas, et mène au champ à remplir, sous « Avancé ». Les mêmes réglages restent
+aussi dans **Système › Données**, groupe « Météo GNSS », pour l'export, l'EPN et l'ionosphère.
+
 ## 1. Avant de commencer : quel hub ?
 
 Ces quatre fonctions sont propres au **hub en C**. C'est lui que construit et installe
@@ -69,7 +79,9 @@ de valeurs par base et les montre dans la **fiche de la base**, partie **Santé 
 adresse par défaut** : l'administrateur la donne. Le hub le relit au plus tous les quarts d'heure
 et ne montre que l'échelle « G » publiée par la NOAA.
 
-**L'allumer :** **Système › Données › Météo GNSS** (inscrit au journal).
+**L'allumer :** **Réseau › Météo et ionosphère**, panneau « Ionosphère », ou **Système › Données ›
+Météo GNSS** (inscrit au journal). L'indice Kp suit la mesure de l'ionosphère : il ne marche que si
+elle est allumée, et la page le dit.
 
 **L'éteindre efface tout.** Aucun seuil n'est inventé, et rien de personnel n'est gardé.
 
@@ -87,10 +99,12 @@ trouve la base, et range la réponse avec sa source et son heure. La pression vi
 c'est elle qui compte pour la part sèche du retard. Cette pression est la sortie d'un **modèle**
 de prévision, pas une mesure ; elle est rangée comme « analyse », jamais comme « observation ».
 
-**Éteint par défaut, et choix de l'administrateur.** L'écran Vigie n'a pas encore de carte
-« Sources météo » (sa page Système › Données, groupe « Météo GNSS », porte les trois autres
-fonctions) : ce réglage se fait par l'API du hub, pas à pas dans
-[Installer Open-Meteo](installer-open-meteo.md). Il comprend :
+**Éteint par défaut, et choix de l'administrateur.** Open-Meteo se règle à l'écran, dans
+**Réseau › Météo et ionosphère**, panneau « Open-Meteo » : interrupteur, adresse, budget d'appels,
+essai sur un lieu public, état du service en une phrase. Le pas-à-pas est dans
+[Installer Open-Meteo](installer-open-meteo.md). La page ne montre que le module Open-Meteo, quels
+que soient les modules présents dans le hub ; les autres réglages décrits ci-dessous (autre module,
+clé, délai, seuil d'alerte) se font par l'API du hub. Le réglage complet comprend :
 
 1. une case « allumer » (éteinte) ;
 2. la **liste des modules** présents dans le hub : l'administrateur en choisit **un seul**. Un

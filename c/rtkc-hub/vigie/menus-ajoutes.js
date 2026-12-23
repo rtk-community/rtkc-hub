@@ -2,7 +2,8 @@
 // Interface Vigie du hub C : sous-onglets ajoutés aux menus :
 //   Rovers › Comptes NTRIP (rovers-comptes.html) ;
 //   Bases › Accès des Stations (acces-stations.html), jetons qui relient une Station au hub ;
-//   Réseau › Moteurs de correction et VBS+ (exploitation uniquement pour ce dernier).
+//   Réseau › Moteurs de correction et VBS+ (exploitation uniquement pour ce dernier) ;
+//   Réseau › Météo et ionosphère (meteo.html), en dernier.
 // La coquille lit les sous-onglets dans VIGIE_GABARITS à chaque rendu (gabarits.js, produit par
 // tools/vigie_gabarits.py, ne se modifie pas à la main). vigie.mk intègre les ajouts à pages.js.
 // Les pages Rovers et Bases ont aussi une balise pour ce fichier. Ne rien installer deux fois.
@@ -29,11 +30,14 @@ var VigieMenus = (function () {
     ["fr", "en"].forEach(function (lg) {
       var g = VIGIE_GABARITS[lg], s = g && g.sous && g.sous["caster.html"];
       if (!s || !Array.isArray(s.liens)) { return; }
-      var liens = s.liens.filter(function (l) { return l[0] !== "moteurs.html" && l[0] !== "vbs-plus.html"; });
+      var liens = s.liens.filter(function (l) { return l[0] !== "moteurs.html" && l[0] !== "vbs-plus.html" && l[0] !== "meteo.html"; });
       var i = liens.findIndex(function (l) { return l[0] === "vbs.html"; });
-      if (i < 0) { return; }
-      liens.splice(i, 0, ["moteurs.html", lg === "en" ? "Correction engines" : "Moteurs de correction"]);
-      if (permis) { liens.splice(i + 2, 0, ["vbs-plus.html", "VBS+"]); }
+      if (i >= 0) {
+        liens.splice(i, 0, ["moteurs.html", lg === "en" ? "Correction engines" : "Moteurs de correction"]);
+        if (permis) { liens.splice(i + 2, 0, ["vbs-plus.html", "VBS+"]); }
+      }
+      // Toujours visible, même éteinte : c'est là qu'on l'allume. Visible de tous ceux qui voient Réseau.
+      liens.push(["meteo.html", lg === "en" ? "Weather and ionosphere" : "Météo et ionosphère"]);
       s.liens = liens;
     });
     return permis;
