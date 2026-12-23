@@ -89,6 +89,11 @@ static void cadence_et_remises_a_l_heure(void)
 		for (int k = 0; k < 4; k++) {
 			int64_t arrivee = 5000 + 1000 * k + (k >= 2 ? 1500 * retard : 0);
 			mh_sky_push_at(&a, f, n, utc[k], arrivee);
+			if (k == 1) {
+				uint8_t unique[64];
+				size_t len = frame_of(1019, unique, sizeof unique);
+				mh_sky_push_at(&a, unique, len, utc[k], arrivee);
+			}
 		}
 		mh_sky_window w;
 		CHECK(mh_sky_close_window(&a, 9000 + 1500 * retard, &w) == 0);
@@ -101,6 +106,10 @@ static void cadence_et_remises_a_l_heure(void)
 		CHECK(json_real_value(jitter) == (retard ? 0.707 : 0.0));
 		json_t *t = json_object_get(json_object_get(s, "types"), "1005");
 		CHECK(json_real_value(json_object_get(t, "interval_s")) == (retard ? 1.5 : 1.0));
+		/* Une seule occurrence : l’intervalle couvre la fenêtre entière, ouverture à 5000 ms. */
+		json_t *unique = json_object_get(json_object_get(s, "types"), "1019");
+		CHECK(json_integer_value(json_object_get(unique, "n")) == 1);
+		CHECK(json_real_value(json_object_get(unique, "interval_s")) == (retard ? 5.5 : 4.0));
 		json_decref(s);
 		mh_sky_window_free(&w);
 		mh_sky_free(&a);

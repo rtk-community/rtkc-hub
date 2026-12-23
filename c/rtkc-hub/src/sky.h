@@ -124,7 +124,8 @@ void mh_sky_set_shared(mh_sky *a, mh_shared_nav *shared);
 void mh_sky_push_at(mh_sky *a, const uint8_t *data, size_t n, int64_t utc_ms, int64_t arrival_ms);
 /* En relecture, une seule chronologie simule les deux horloges. */
 void mh_sky_push(mh_sky *a, const uint8_t *data, size_t n, int64_t now_ms);
-/* close_window(now_ms) : 0, ou -1 (mémoire). `w` à libérer par mh_sky_window_free. */
+/* now_ms doit provenir de la même horloge que arrival_ms de mh_sky_push_at.
+ * close_window(now_ms) : 0, ou -1 (mémoire). `w` à libérer par mh_sky_window_free. */
 NODISCARD int mh_sky_close_window(mh_sky *a, int64_t now_ms, mh_sky_window *w);
 void mh_sky_window_free(mh_sky_window *w);
 
