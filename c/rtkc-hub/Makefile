@@ -1218,6 +1218,14 @@ check: essai-qualite-gnss
 essai-qualite-gnss:
 	cd tools/qualite_gnss && $(PYTHON) -B test_analyse_gnss.py
 
+# Témoin de transport RTCM (../../scripts/temoin_rtcm) : comparaison de deux captures, sans
+# réseau ni caster. reception.py, decoupage.py et ../../scripts/essai-transport-local.py
+# demandent un caster construit et se lancent à la main (README du dossier).
+.PHONY: essai-temoin-rtcm
+check: essai-temoin-rtcm
+essai-temoin-rtcm:
+	cd ../../scripts/temoin_rtcm && $(PYTHON) -B test_temoin.py
+
 # Oracle GNSS figé pour compare-gnss (même mécanisme que compare-transform-fige) : RINEX, gzip,
 # Hatanaka, GGA, PPK, moteur, fichiers produits ; ce que l'oracle écrit dans le dossier de sortie est
 # enregistré avec sa réponse et réécrit au rejeu, puis comparé au C par compare_gnss.py.

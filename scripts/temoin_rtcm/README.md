@@ -2,6 +2,8 @@
 
 Utiliser Python 3.11 ou plus récent, sans optimisation des instructions de contrôle. Les exemples partent de la racine du dépôt. Remplacer la variable `CASTER_HUB` par le chemin local de l’exécutable du Hub à vérifier. Les scénarios démarrent leur propre processus temporaire sur la boucle locale. Les sources et les abonnements sont fictifs.
 
+Seul `test_temoin.py` est autonome, sans réseau ni exécutable à fournir. Il est rejoué par `make essai-temoin-rtcm` depuis `c/rtkc-hub`, et donc par `make check`. Les autres scénarios de cette page demandent l’exécutable du Hub et se lancent à la main. La série `--incident-journal` dure plus d’une minute. Sa partie « collecteur absent » est aussi rejouée, sans attente, par `make essai-export-journal`.
+
 ## Réception transparente
 
 ```sh
