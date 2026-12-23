@@ -30,6 +30,7 @@ def certificat(dossier, nom, san):
                     "-subj", "/CN=essai.invalid", "-addext", "subjectAltName=" + san,
                     "-keyout", cle, "-out", crt], check=True, capture_output=True, timeout=20)
     contexte = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    contexte.minimum_version = ssl.TLSVersion.TLSv1_2
     contexte.load_cert_chain(crt, cle)
     return contexte, str(crt)
 

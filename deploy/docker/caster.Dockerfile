@@ -21,7 +21,10 @@ COPY caster/src /epinglee/src
 COPY caster/proto /epinglee/proto
 COPY caster/outils/wamr.sh caster/outils/wamr-compteur.patch /epinglee/outils/
 COPY caster/banc/wasm/sources.sh /epinglee/banc/wasm/sources.sh
-COPY tools/migration-caster/preparer.sh tools/migration-caster/src.patch tools/migration-caster/src-*.sha256 /migration/
+# Fichiers nommés un par un, sans joker : avec un joker, le contexte de construction (la racine du
+# dépôt) est parcouru en entier, y compris les dossiers de données que seul le hub peut lire.
+COPY tools/migration-caster/preparer.sh tools/migration-caster/src.patch \
+     tools/migration-caster/src-avant.sha256 tools/migration-caster/src-apres.sha256 /migration/
 WORKDIR /src
 RUN sh /migration/preparer.sh /epinglee /src production \
     && make -j"$(nproc)" build/caster \
