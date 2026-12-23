@@ -733,6 +733,11 @@ mh_meteo_decision mh_meteo_peut_appeler(mh_meteo_etat *e, const mh_meteo_limites
 	} else if (e->appels_jour >= l->quota_jour) {
 		r = MH_METEO_QUOTA;
 		d = mh_meteo_remise_a_zero_s(now);
+	} else if (mh_meteo_limite_active(e, l->hote, now)) {
+		r = MH_METEO_LIMITE;
+		d = e->limite_jusqu - now;
+		if (d > 86400)
+			d = 86400; /* horloge reculée : jamais d'attente sans fin */
 	} else if (now < e->attente_jusqu) {
 		r = MH_METEO_ATTENTE_ECHEC;
 		d = e->attente_jusqu - now;
@@ -760,16 +765,74 @@ static void motif(mh_meteo_etat *e, const char *m)
 	snprintf(e->motif, sizeof e->motif, "%s", m);
 }
 
-static void echec(mh_meteo_etat *e, int64_t now, int retry_after)
+static int64_t echec(mh_meteo_etat *e, int64_t now, int retry_after)
 {
 	if (e->echecs < UINT32_MAX)
 		e->echecs++;
 	e->attente_s = e->attente_s <= 0 ? 60 : (e->attente_s >= 1800 ? 3600 : e->attente_s * 2);
-	int64_t a = retry_after > 0 ? retry_after : e->attente_s;
+	int64_t a = retry_after > 86400 ? 86400 : retry_after > 0 ? retry_after : e->attente_s;
 	e->attente_jusqu = now + a;
+	return a;
+}
+
+static bool meme_hote(const char *a, const char *b)
+{
+	return !a || !b || !*a || !*b || !strcmp(a, b); /* hôte inconnu d'un côté : on ne distingue pas */
+}
+
+bool mh_meteo_limite_active(const mh_meteo_etat *e, const char *hote, int64_t now)
+{
+	return e->limite_jusqu > 0 && now < e->limite_jusqu && meme_hote(hote, e->limite_hote);
+}
+
+void mh_meteo_etat_garder_compteurs(mh_meteo_etat *e)
+{
+	mh_meteo_etat g = {.jour = e->jour, .appels_jour = e->appels_jour, .refus_jour = e->refus_jour,
+			   .limite_jusqu = e->limite_jusqu, .suspendue = e->suspendue, .rl_restant = -1};
+	memcpy(g.limite_hote, e->limite_hote, sizeof g.limite_hote);
+	*e = g;
+}
+
+void mh_meteo_etat_reprendre(mh_meteo_etat *e)
+{
+	e->suspendue = false;
+	e->echecs = 0;
+	e->attente_s = 0;
+	e->attente_jusqu = 0;
+}
+
+bool mh_meteo_url_hote(const char *url, char *out, size_t n)
+{
+	if (n)
+		out[0] = 0;
+	const char *p = url ? strstr(url, "://") : nullptr;
+	if (!p || n == 0)
+		return false;
+	p += 3;
+	size_t k = 0;
+	while (p[k] && p[k] != '/' && p[k] != '?' && p[k] != '#')
+		k++;
+	if (k == 0 || k >= n || k > MH_METEO_HOTE_MAX)
+		return false;
+	for (size_t i = 0; i < k; i++) {
+		char c = p[i];
+		if (c <= ' ' || c >= 0x7f || c == '@' || c == '{' || c == '}') {
+			out[0] = 0; /* identifiants ou accolade dans l'hôte : refusés ailleurs, jamais gardés ici */
+			return false;
+		}
+		out[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+	}
+	out[k] = 0;
+	return true;
 }
 
 void mh_meteo_note_issue(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int statut, int retry_after)
+{
+	mh_meteo_note_issue_h(e, now, i, statut, retry_after, nullptr);
+}
+
+void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int statut, int retry_after,
+			   const char *hote)
 {
 	roule_jour(e, now);
 	e->derniere_reponse = now;
@@ -783,20 +846,25 @@ void mh_meteo_note_issue(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int st
 		e->derniere_ok = now;
 		e->dernier_statut = 200;
 		motif(e, "");
+		if (meme_hote(hote, e->limite_hote)) {
+			/* l'hôte qui avait demandé la pause répond de nouveau : elle est finie */
+			e->limite_jusqu = 0;
+			e->limite_hote[0] = 0;
+		}
 		break;
 	case MH_METEO_ISSUE_SANS_DONNEE:
 		e->sans_donnee++;
 		motif(e, "réponse sans aucune des grandeurs attendues");
-		echec(e, now, -1);
+		(void)echec(e, now, -1);
 		break;
 	case MH_METEO_ISSUE_REJETEE:
 		e->rejets++;
 		motif(e, "réponse illisible ou hors bornes, rejetée");
-		echec(e, now, -1);
+		(void)echec(e, now, -1);
 		break;
 	case MH_METEO_ISSUE_RESEAU:
 		motif(e, "source injoignable, délai dépassé ou réponse trop grosse");
-		echec(e, now, -1);
+		(void)echec(e, now, -1);
 		break;
 	case MH_METEO_ISSUE_HTTP:
 		snprintf(m, sizeof m, "la source a répondu %d", statut);
@@ -824,9 +892,11 @@ void mh_meteo_note_issue(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int st
 			if (e->refus_jour < UINT32_MAX)
 				e->refus_jour++;
 			motif(e, "limite de la source atteinte (429)");
-			echec(e, now, retry_after);
+			/* pause demandée par la source : gardée à part, avec l'hôte qui l'a demandée */
+			e->limite_jusqu = now + echec(e, now, retry_after);
+			snprintf(e->limite_hote, sizeof e->limite_hote, "%s", hote && strlen(hote) <= MH_METEO_HOTE_MAX ? hote : "");
 		} else {
-			echec(e, now, -1);
+			(void)echec(e, now, -1);
 		}
 		break;
 	}
@@ -911,6 +981,14 @@ json_t *mh_meteo_etat_vers_json(const mh_meteo_etat *e)
 			return nullptr;
 		}
 	}
+	if (j && e->limite_jusqu > 0) {
+		/* pause demandée par la source : gardée seulement quand il y en a une (état d'avant inchangé sinon) */
+		if (json_object_set_new(j, "limite_jusqu", json_integer((json_int_t)e->limite_jusqu)) != 0 ||
+		    json_object_set_new(j, "limite_hote", json_string(e->limite_hote)) != 0) {
+			json_decref(j);
+			return nullptr;
+		}
+	}
 	return j;
 }
 
@@ -932,7 +1010,7 @@ bool mh_meteo_etat_de_json(const json_t *j, mh_meteo_etat *e)
 					   "attente_jusqu", "attente_s",   "echecs",        "suspendue",
 					   "derniere_ok", "derniere_reponse", "dernier_statut", "rejets",
 					   "sans_donnee", "motif", "rl_vu", "rl_limite", "rl_restant", "rl_reset",
-					   "rejets_source", "execution"};
+					   "rejets_source", "execution", "limite_jusqu", "limite_hote"};
 	int64_t v[13];
 	const json_t *s = json_object_get(j, "suspendue"), *mt = json_object_get(j, "motif");
 	if (!json_is_object(j) || !cles_connues(j, noms, sizeof noms / sizeof *noms) || !json_is_boolean(s) ||
@@ -966,6 +1044,18 @@ bool mh_meteo_etat_de_json(const json_t *j, mh_meteo_etat *e)
 			return false;
 		}
 		e->rejets_source = (uint32_t)rs;
+	}
+	/* pause demandée par la source : facultative (états d'avant, ou aucune pause), sinon lue strictement */
+	if (json_object_get(j, "limite_jusqu") || json_object_get(j, "limite_hote")) {
+		int64_t lj;
+		const json_t *lh = json_object_get(j, "limite_hote");
+		if (!lire_i64(j, "limite_jusqu", 1, INT64_MAX / 2, &lj) || !json_is_string(lh) ||
+		    json_string_length(lh) > MH_METEO_HOTE_MAX || strlen(json_string_value(lh)) != json_string_length(lh)) {
+			*e = (mh_meteo_etat){0};
+			return false;
+		}
+		e->limite_jusqu = lj;
+		snprintf(e->limite_hote, sizeof e->limite_hote, "%s", json_string_value(lh));
 	}
 	/* dernière exécution du modèle : facultatif (états d'avant, lecture jamais tentée), sinon strict */
 	const json_t *x = json_object_get(j, "execution");

@@ -263,6 +263,24 @@ def essais(args, st, racine):
             t = psql(pg, "SELECT value::text FROM settings WHERE key = 'meteo:sources:etat:open-meteo'")
             return json.loads(t) if t else None
 
+        def etat_de(module):
+            t = psql(pg, f"SELECT value::text FROM settings WHERE key = 'meteo:sources:etat:{module}'")
+            return json.loads(t) if t else None
+
+        def reduit(e):
+            """État après extinction : seuls le compteur du jour, la pause de la source et la suspension restent."""
+            return bool(e) and all(e.get(k) == 0 for k in ('dernier_appel', 'attente_jusqu', 'attente_s', 'echecs',
+                                                             'derniere_ok', 'derniere_reponse', 'dernier_statut',
+                                                             'rejets', 'sans_donnee', 'rejets_source', 'rl_vu')) \
+                and e.get('motif') == '' and 'execution' not in e and e.get('jour', 0) > 0
+
+        def etat_affiche(jeton=None):
+            _, sv = appel(port, 'GET', S, jeton or op)
+            return [m for m in sv['modules'] if m['id'] == 'open-meteo'][0]
+
+        def essai(lat=48.8, lon=2.3):
+            return appel(port, 'POST', '/api/v1/meteo/sources/open-meteo/essai', admin, {'lat': lat, 'lon': lon})
+
         def journal(action):
             return int(psql(pg, f"SELECT count(*) FROM moderation_log WHERE action = '{action}'"))
 
@@ -913,8 +931,10 @@ def essais(args, st, racine):
                                              'rate_per_min': 600, 'daily_quota': 100}}})
         verifier('module d\'essai choisi : seul actif', s == 200 and v['active_modules'] == ['essai']
                  and {m['id']: m['active'] for m in v['modules']} == {'open-meteo': False, 'meteo-france': False, 'essai': True}, f'{s} {message(v)}')
-        verifier('données du module précédent effacées (aucune valeur d\'une source sous le nom d\'une autre)',
-                 n_obs() == 0 and n_etats() == 0, f'{n_obs()} {n_etats()}')
+        e = etat_om() or {}
+        verifier('données du module précédent effacées (aucune valeur d\'une source sous le nom d\'une autre) ;'
+                 ' son état ne garde que le compteur du jour',
+                 n_obs() == 0 and n_etats() == 1 and reduit(e) and e.get('appels_jour') == 1, f'{n_obs()} {n_etats()} {e}')
         verifier('changement journalisé (de open-meteo vers essai)', journal('meteo_sources_module') == n_log + 1, '')
         d = psql(pg, "SELECT details::text FROM moderation_log WHERE action = 'meteo_sources_module' ORDER BY id DESC LIMIT 1")
         verifier('journal : de, vers', '"from": "open-meteo"' in d and '"to": "essai"' in d, d)
@@ -929,8 +949,11 @@ def essais(args, st, racine):
         s, v = regler({'active_modules': ['essai'], 'modules': {'essai': {'url': f'http://127.0.0.1:{faux.port}/essai?lat={{lat}}'}}})
         verifier('adresse d\'un module sans {lon} refusée', s == 400, str(s))
         s, v = regler({'active_modules': ['open-meteo']})
-        verifier('retour à Open-Meteo : valeurs du module d\'essai effacées, état remis à zéro',
-                 s == 200 and n_obs() == 0 and n_etats() == 0 and v['active_modules'] == ['open-meteo'], f'{s} {n_obs()}')
+        e, ee = etat_om() or {}, etat_de('essai') or {}
+        verifier('retour à Open-Meteo : valeurs du module d\'essai effacées, états réduits au compteur du jour de chaque'
+                 ' module (jamais le compteur de l\'un sous le nom de l\'autre)',
+                 s == 200 and n_obs() == 0 and n_etats() == 2 and v['active_modules'] == ['open-meteo'] and reduit(e)
+                 and reduit(ee) and e.get('appels_jour') == 1 and ee.get('appels_jour') == 1, f'{s} {n_obs()} {e} {ee}')
         verifier('changements journalisés : trois en tout', journal('meteo_sources_module') == n_log + 2, '')
         s, v = regler({'active_modules': []})
         verifier('aucun module : rien ne part de nouveau', s == 200 and v['active_modules'] == [], message(v))
@@ -1012,6 +1035,159 @@ def essais(args, st, racine):
         verifier('clé absente des valeurs rangées', FAUSSE_CLE not in psql(pg, 'SELECT string_agg(m::text, \'\') FROM meteo_obs m'), '')
         regler({'modules': module_om(key_file='', key_name='', key_mode='none', key_field='')})
 
+        print('Garde-fous : éteindre, rallumer ou régler ne fait oublier ni le compteur du jour ni la pause 429')
+        faux2 = FauxServeur()
+        faux2.demarrer()
+        try:
+            hote_a = f'127.0.0.1:{faux.port}'
+            psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
+            psql(pg, 'DELETE FROM meteo_obs')
+            regler({'enabled': True, 'active_modules': ['open-meteo'], 'modules': module_om(), 'grid_deg': 0.1})
+            faux.reponse = (200, corps_om()[0], {}, 0)
+            for _ in range(3):
+                essai()
+            faux.reponse = (429, b'{"error":true}', {'Retry-After': '25988'}, 0)
+            s, v = essai()
+            t429 = int(time.time())
+            o = etat_affiche()
+            verifier('429 avec Retry-After de 25 988 s : pause annoncée, état « limite », 4 appels et 1 refus comptés',
+                     v['result'] == 'echec' and v['http_status'] == 429 and 25900 <= v['retry_in_s'] <= 25988
+                     and o['calls_today'] == 4 and o['refusals_today'] == 1 and o['state'] == 'limite'
+                     and 25900 <= o['next_call_in_s'] <= 25988
+                     and abs((o.get('limit_until') or 0) - (t429 + 25988)) <= 5, f'{message(v)} {message(o)}')
+            limite = o.get('limit_until')
+            faux.reponse = (200, corps_om()[0], {}, 0)
+            avant = len(faux.requetes)
+            regler({'enabled': False})
+            e = etat_om() or {}
+            verifier('éteint : l\'état garde le compteur du jour, le refus et la pause (avec l\'hôte qui l\'a demandée)',
+                     e.get('appels_jour') == 4 and e.get('refus_jour') == 1 and e.get('limite_jusqu') == limite
+                     and e.get('limite_hote') == hote_a and reduit(e), message(e))
+            s, v = regler({'enabled': True})
+            o = etat_affiche()
+            verifier('éteint puis rallumé : compteur du jour identique (4 appels, 1 refus), pause toujours là',
+                     s == 200 and o['calls_today'] == 4 and o['refusals_today'] == 1 and o['state'] == 'limite'
+                     and o.get('limit_until') == limite and o['next_call_in_s'] > 25000, message(o))
+            s, v = essai()
+            s2, v2 = base_meteo('MT01')
+            verifier('éteint puis rallumé : zéro appel au faux serveur (essai et base avec accord)',
+                     v['result'] == 'attente' and v['retry_in_s'] > 25000 and len(faux.requetes) == avant
+                     and v2['latest'] is None and etat_affiche()['calls_today'] == 4,
+                     f'{message(v)} {len(faux.requetes) - avant}')
+            regler({'modules': module_om(daily_quota=9999)})
+            s, v = essai()
+            o = etat_affiche()
+            verifier('changement de quota : pause gardée, compteur gardé, zéro appel',
+                     v['result'] == 'attente' and len(faux.requetes) == avant and o['calls_today'] == 4
+                     and o.get('limit_until') == limite and o['state'] == 'limite' and o['daily_quota'] == 9999,
+                     f'{message(v)} {message(o)}')
+            regler({'modules': module_om(rate_per_min=300)})
+            s, v = essai()
+            verifier('changement de débit : pause gardée, zéro appel', v['result'] == 'attente'
+                     and len(faux.requetes) == avant and etat_affiche().get('limit_until') == limite, message(v))
+            reprendre()
+            s, v = essai()
+            o = etat_affiche()
+            verifier('« Reprendre » ne lève jamais une pause 429 : zéro appel, compteur gardé',
+                     v['result'] == 'attente' and len(faux.requetes) == avant and o['calls_today'] == 4
+                     and o.get('limit_until') == limite, f'{message(v)} {message(o)}')
+            regler({'grid_deg': 0.2})
+            s, v = essai()
+            regler({'grid_deg': 0.1})
+            verifier('changement de grille : pause et compteur gardés, zéro appel', v['result'] == 'attente'
+                     and len(faux.requetes) == avant and etat_affiche()['calls_today'] == 4
+                     and etat_affiche().get('limit_until') == limite, message(v))
+            regler({'active_modules': ['essai'],
+                    'modules': {'essai': {'url': f'http://127.0.0.1:{faux2.port}/essai?lat={{lat}}&lon={{lon}}',
+                                          'rate_per_min': 600, 'daily_quota': 100}}})
+            regler({'active_modules': ['open-meteo']})
+            s, v = essai()
+            o = etat_affiche()
+            verifier('changement de module, aller et retour : pause et compteur d\'Open-Meteo gardés, zéro appel',
+                     v['result'] == 'attente' and len(faux.requetes) == avant and len(faux2.requetes) == 0
+                     and o['calls_today'] == 4 and o.get('limit_until') == limite, f'{message(v)} {message(o)}')
+            # la pause appartient à l'hôte qui l'a demandée : un autre hôte n'est pas retenu
+            regler({'modules': module_om(url=faux2.url())})
+            o = etat_affiche()
+            verifier('changement d\'hôte : la pause de l\'ancien hôte ne vaut pas pour le nouveau ; le compteur reste',
+                     o['state'] != 'limite' and o.get('limit_until') is None and o['calls_today'] == 4
+                     and o['refusals_today'] == 1 and o['next_call_in_s'] == 0, message(o))
+            s, v = essai()
+            verifier('nouvel hôte : appel permis, vers lui seul ; compteur du jour continué (5)',
+                     v['result'] == 'ok' and len(faux2.requetes) == 1 and len(faux.requetes) == avant
+                     and etat_affiche()['calls_today'] == 5, f'{message(v)} {len(faux2.requetes)}')
+            regler({'modules': module_om()})
+            s, v = essai()
+            o = etat_affiche()
+            verifier('retour au premier hôte : sa pause est retrouvée (pas de levée par un aller-retour), zéro appel',
+                     v['result'] == 'attente' and len(faux.requetes) == avant and o['state'] == 'limite'
+                     and o.get('limit_until') == limite and o['calls_today'] == 5, f'{message(v)} {message(o)}')
+            verifier('en tout : aucune requête au faux serveur depuis le 429', len(faux.requetes) == avant,
+                     str(len(faux.requetes) - avant))
+
+            # état écrit par la version d'avant (sans le champ nouveau) : relu sans erreur, compteur compris
+            jour = int(time.time()) // 86400
+            ancien = {'jour': jour, 'appels_jour': 17, 'refus_jour': 2, 'dernier_appel': int(time.time()) - 600,
+                      'attente_jusqu': 0, 'attente_s': 0, 'echecs': 0, 'suspendue': False, 'derniere_ok': 0,
+                      'derniere_reponse': 0, 'dernier_statut': 0, 'rejets': 0, 'sans_donnee': 0, 'motif': '',
+                      'rl_vu': 0, 'rl_limite': 0, 'rl_restant': -1, 'rl_reset': 0, 'rejets_source': 0}
+            psql(pg, f"UPDATE settings SET value = '{json.dumps(ancien)}'::jsonb WHERE key = 'meteo:sources:etat:open-meteo'")
+            o = etat_affiche()
+            verifier('état gardé par la version d\'avant : relu sans erreur (17 appels, 2 refus, aucune pause)',
+                     o['state'] != 'illisible' and o['calls_today'] == 17 and o['refusals_today'] == 2
+                     and o.get('limit_until') is None, message(o))
+            regler({'enabled': False})
+            regler({'enabled': True})
+            o = etat_affiche()
+            verifier('état d\'avant, éteint puis rallumé : compteur gardé (17 appels, 2 refus)',
+                     o['calls_today'] == 17 and o['refusals_today'] == 2, message(o))
+
+            # Retry-After de plus de 24 h : compté comme 24 h (avant : lu comme absent, attente de 60 s)
+            psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
+            faux.reponse = (429, b'{"error":true}', {'Retry-After': '90000'}, 0)
+            s, v = essai()
+            o = etat_affiche()
+            verifier('Retry-After de 90 000 s : compté comme 24 h (86 400 s)', v['result'] == 'echec'
+                     and 86300 <= v['retry_in_s'] <= 86400 and 86300 <= o['next_call_in_s'] <= 86400
+                     and o['state'] == 'limite', f'{message(v)} {message(o)}')
+            # 429 sans Retry-After : l'en-tête de remise à zéro est suivi jusqu'à 24 h
+            psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
+            faux.reponse = (429, b'{"error":true}', {'X-RateLimit-Remaining': '0.0', 'X-RateLimit-Limit': '10000.0',
+                                                     'X-RateLimit-Reset': str(int(time.time()) + 25200)}, 0)
+            s, v = essai()
+            avant = len(faux.requetes)
+            faux.reponse = (200, corps_om()[0], {}, 0)
+            regler({'modules': module_om(daily_quota=9998)})
+            s2, v2 = essai()
+            verifier('429 sans Retry-After, remise à zéro annoncée dans 7 h : pause de 7 h, gardée après un réglage',
+                     v['result'] == 'echec' and 25100 <= v['retry_in_s'] <= 25200 and v2['result'] == 'attente'
+                     and 25000 <= v2['retry_in_s'] <= 25200 and len(faux.requetes) == avant,
+                     f'{message(v)} {message(v2)}')
+            # une suspension (401) et une pause : la reprise lève la suspension seule
+            psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
+            faux.reponse = (429, b'{"error":true}', {'Retry-After': '7200'}, 0)
+            essai()
+            e = etat_om()
+            e['suspendue'] = True
+            psql(pg, f"UPDATE settings SET value = '{json.dumps(e)}'::jsonb WHERE key = 'meteo:sources:etat:open-meteo'")
+            faux.reponse = (200, corps_om()[0], {}, 0)
+            avant = len(faux.requetes)
+            regler({'enabled': False})
+            s, v = regler({'enabled': True})
+            o = etat_affiche()
+            verifier('suspension (refus) gardée elle aussi après extinction et allumage', o['state'] == 'suspendue'
+                     and o['suspended'] is True, message(o))
+            reprendre()
+            s, v = essai()
+            o = etat_affiche()
+            verifier('reprise : la suspension tombe, la pause 429 reste, zéro appel', o['suspended'] is False
+                     and o['state'] == 'limite' and v['result'] == 'attente' and 7000 <= v['retry_in_s'] <= 7200
+                     and len(faux.requetes) == avant, f'{message(v)} {message(o)}')
+        finally:
+            faux2.arreter()
+        regler({'modules': module_om()})
+        psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
+
         print('Éteindre efface')
         faux.reponse = (200, corps_om()[0], {}, 0)
         psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
@@ -1019,8 +1195,10 @@ def essais(args, st, racine):
         base_meteo('MT01')
         verifier('avant : valeurs et état gardés', n_obs() >= 1 and n_etats() == 1, f'{n_obs()} {n_etats()}')
         s, v = regler({'enabled': False})
-        verifier('éteint : valeurs et états effacés', s == 200 and v['enabled'] is False and n_obs() == 0
-                 and n_etats() == 0, f'{s} {n_obs()} {n_etats()}')
+        e = etat_om() or {}
+        verifier('éteint : valeurs effacées ; l\'état ne garde que le compteur du jour', s == 200 and v['enabled'] is False
+                 and n_obs() == 0 and n_etats() == 1 and reduit(e) and e.get('appels_jour') == 1,
+                 f'{s} {n_obs()} {n_etats()} {e}')
         verifier('éteint : réglages gardés (module, adresse), accords gardés', v['active_modules'] == ['open-meteo']
                  and [m for m in v['modules'] if m['id'] == 'open-meteo'][0]['settings']['url'] == om_url
                  and accord_gardes(pg) >= 1, message(v))

@@ -331,7 +331,8 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
 ## Éteindre
 
-1. **Dans le hub** (cela **efface toutes les valeurs gardées**) :
+1. **Dans le hub** (cela **efface toutes les valeurs gardées**, mais pas le compteur d'appels du
+   jour ni une pause demandée par le service : rallumer ne permet pas d'appeler plus) :
 
    ```sh
    curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
@@ -403,7 +404,8 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 | `state` : `quota` | le quota du jour est atteint | attendez le lendemain (jour UTC), ou montez `daily_quota` |
 | `state` : `en_attente` | aucun appel réussi pour l'instant | lancez la lecture d'une base |
 | `state` : `perimee` | la dernière bonne réponse a plus de `max_age_s` ; normal si personne n'a demandé de valeur depuis | relancez la lecture d'une base |
-| `state` : `panne` | le service ne répond pas, ou sa réponse est vide, illisible ou une erreur (429, 5xx) ; le hub attend de plus en plus (de 60 secondes à 1 heure) | lisez `last_error` ; vérifiez l'accès à internet, ou le serveur local |
+| `state` : `limite` | le service a répondu 429 (trop d'appels) et demande d'attendre ; `limit_until` donne la fin de la pause (24 heures au plus) | attendez : éteindre, rallumer, changer un réglage ou « Reprendre » ne lève pas cette pause |
+| `state` : `panne` | le service ne répond pas, ou sa réponse est vide, illisible ou une erreur (5xx) ; le hub attend de plus en plus (de 60 secondes à 1 heure) | lisez `last_error` ; vérifiez l'accès à internet, ou le serveur local |
 | `state` : `rejet_source` | le service refuse la demande (erreur 400) : modèle ou variable inconnus, position hors de la grille, modèle pas encore synchronisé | vérifiez `models=` et la zone |
 | `state` : `execution_ancienne` | serveur local : la synchronisation semble arrêtée | `docker compose logs open-meteo-sync` |
 | Serveur local : valeurs vides | pas de `models=`, ou position hors de la zone synchronisée ; l'état du module affiche alors `panne`, avec `last_error` « réponse sans aucune des grandeurs attendues » | forme B, étapes 2 et 6 |

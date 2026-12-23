@@ -187,14 +187,54 @@ static bool etat_ecrire(mh_db *db, const char *id, const mh_meteo_etat *e)
 	return ok;
 }
 
-static mh_meteo_limites limites_de(const mh_meteo_reglage *g, int rang)
+/* Limites du module ; `hote` reçoit l'hôte de son adresse (vide si aucune) : la pause demandée par une
+ * source ne vaut que pour l'hôte qui l'a demandée. */
+static mh_meteo_limites limites_de(const mh_meteo_reglage *g, int rang, char hote[MH_METEO_HOTE_MAX + 1])
 {
+	if (!mh_meteo_url_hote(g->m[rang].url, hote, MH_METEO_HOTE_MAX + 1))
+		hote[0] = 0;
 	return (mh_meteo_limites){.par_min = g->m[rang].par_min, .quota_jour = g->m[rang].quota_jour,
-				  .alerte_pct = g->alerte_pct};
+				  .alerte_pct = g->alerte_pct, .hote = hote};
 }
 
-/* Données : tout (module nul), ou tout sauf celles du module donné. L'état de tous les modules est remis
- * à zéro avec (jamais un compteur d'une source rattaché à une autre). */
+/* États de tous les modules à l'extinction, au changement de module ou de grille : chacun ne garde que son
+ * compteur du jour, la pause demandée par sa source et sa suspension (jamais effacés : éteindre puis
+ * rallumer ne doit pas faire oublier ce qui a déjà été envoyé aujourd'hui ni ce que la source a demandé).
+ * Chaque état reste sous la clé de SON module (jamais un compteur d'une source rattaché à une autre). Un
+ * état illisible reste tel quel : aucun appel sans compteur fiable, jusqu'à « Reprendre ». */
+static bool etats_reduire(mh_db *db)
+{
+	const char *v[1] = {CLE_ETAT};
+	PGresult *r = mh_q(db, "SELECT key, value::text FROM settings WHERE starts_with(key, $1)", 1, v, nullptr);
+	bool ok = mh_db_ok(r);
+	for (int i = 0; ok && i < PQntuples(r); i++) {
+		json_t *j = PQgetisnull(r, i, 1) ? nullptr : json_loads(PQgetvalue(r, i, 1), 0, nullptr);
+		mh_meteo_etat e;
+		if (!j || !mh_meteo_etat_de_json(j, &e)) {
+			json_decref(j);
+			continue;
+		}
+		json_decref(j);
+		mh_meteo_etat_garder_compteurs(&e);
+		json_t *n = mh_meteo_etat_vers_json(&e);
+		char *txt = n ? json_dumps(n, JSON_COMPACT) : nullptr;
+		json_decref(n);
+		if (!txt) {
+			ok = false;
+			break;
+		}
+		const char *w[2] = {PQgetvalue(r, i, 0), txt};
+		PGresult *u = mh_q(db, "UPDATE settings SET value = $2::jsonb, updated_at = now() WHERE key = $1", 2, w, nullptr);
+		ok = mh_db_ok(u);
+		PQclear(u);
+		free(txt);
+	}
+	PQclear(r);
+	return ok;
+}
+
+/* Données : tout (module nul), ou tout sauf celles du module donné. Avec `etats`, l'état de chaque module
+ * est réduit à ce qui doit survivre (etats_reduire). */
 static bool donnees_effacer(mh_db *db, const char *sauf_module, bool etats)
 {
 	PGresult *r;
@@ -206,12 +246,8 @@ static bool donnees_effacer(mh_db *db, const char *sauf_module, bool etats)
 	}
 	bool ok = mh_db_ok(r);
 	PQclear(r);
-	if (ok && etats) {
-		const char *v[1] = {CLE_ETAT};
-		r = mh_q(db, "DELETE FROM settings WHERE starts_with(key, $1)", 1, v, nullptr);
-		ok = mh_db_ok(r);
-		PQclear(r);
-	}
+	if (ok && etats)
+		ok = etats_reduire(db);
 	return ok;
 }
 
@@ -401,7 +437,8 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		snprintf(s->motif, sizeof s->motif, er < 0 ? "base de données en échec" : "état du module illisible : reprise nécessaire");
 		goto fin;
 	}
-	mh_meteo_limites lim = limites_de(g, rang);
+	char hote[MH_METEO_HOTE_MAX + 1];
+	mh_meteo_limites lim = limites_de(g, rang, hote);
 	if (m->exec_lire && mod->exec_adresse && mod->exec_analyser && mh_meteo_exec_due(&e, now, g->refresh_s) &&
 	    mh_meteo_peut_appeler(&e, &lim, now, nullptr) == MH_METEO_PEUT) {
 		/* serveur local : heure de la dernière exécution du modèle, même hôte, même délai, même débit et
@@ -444,6 +481,11 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		goto fin;
 	case MH_METEO_ATTENTE_ECHEC:
 		s->res = APP_ATTENTE;
+		goto fin;
+	case MH_METEO_LIMITE:
+		/* pause demandée par la source : même résultat « attente », rien n'est envoyé */
+		s->res = APP_ATTENTE;
+		snprintf(s->motif, sizeof s->motif, "pause demandée par la source (429) : aucun appel avant la fin");
 		goto fin;
 	case MH_METEO_QUOTA:
 		s->res = APP_QUOTA;
@@ -524,14 +566,16 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 	if (s->res != APP_OK)
 		s->obs = (mh_meteo_obs){0}; /* jamais de valeur d'une réponse refusée */
 	int64_t fin_req = (int64_t)time(nullptr);
-	if (status == 429 && retry < 0 && qt.a_reset && qt.reset > fin_req && qt.reset - fin_req <= 3600)
-		retry = (int)(qt.reset - fin_req); /* pas de Retry-After : l'en-tête Reset dit quand on peut revenir */
-	mh_meteo_note_issue(&e, fin_req, issue, status, retry);
+	if (status == 429 && retry < 0 && qt.a_reset && qt.reset > fin_req && qt.reset - fin_req <= 86400)
+		retry = (int)(qt.reset - fin_req); /* pas de Retry-After : l'en-tête Reset dit quand on peut revenir (24 h au plus) */
+	mh_meteo_note_issue_h(&e, fin_req, issue, status, retry, hote);
 	mh_meteo_note_quota(&e, fin_req, &qt);
 	if (!etat_ecrire(db, mod->id, &e))
 		mh_warn("météo : état du module %s non rangé", mod->id);
 	snprintf(s->motif, sizeof s->motif, "%s", e.motif);
 	s->dans_s = e.attente_jusqu > now ? e.attente_jusqu - now : 0;
+	if (mh_meteo_limite_active(&e, hote, now) && e.limite_jusqu - now > s->dans_s)
+		s->dans_s = e.limite_jusqu - now;
 	if (s->res != APP_OK)
 		mh_warn("météo : module %s : %s", mod->id, e.motif[0] ? e.motif : "échec");
 nettoyer:
@@ -852,8 +896,10 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 	}
 	char ids[32];
 	snprintf(ids, sizeof ids, "%" PRId64, u.id);
-	/* effets : éteindre, changer de module ou de grille efface ; un changement des réglages du module actif
-	 * ou une reprise lève l'arrêt au premier refus */
+	/* effets : éteindre, changer de module ou de grille efface les valeurs et réduit l'état de chaque module
+	 * à son compteur du jour, sa pause demandée par la source et sa suspension ; un changement des réglages
+	 * du module actif ou une reprise lève l'arrêt au premier refus et l'attente de panne, JAMAIS le compteur
+	 * du jour ni la pause demandée par la source (elle reste rattachée à l'hôte qui l'a demandée) */
 	bool eteint = ancien.actif && !g.actif;
 	bool module_change = strcmp(ancien.module, g.module) != 0;
 	bool grille_change = ancien.grille_cd != g.grille_cd;
@@ -888,13 +934,11 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 		ok = journaliser(db, u.id, "meteo_sources_module", "sources", det);
 	}
 	if (ok && !eteint && !module_change && !grille_change && (reglage_module_change || rep == ra) && ra >= 0) {
-		/* levée de l'arrêt : le compteur du jour est gardé, seules les attentes et la suspension tombent */
+		/* levée de l'arrêt : le compteur du jour et la pause demandée par la source sont gardés, seules
+		 * l'attente de panne et la suspension tombent */
 		mh_meteo_etat e;
 		if (etat_lire(db, g.module, &e) >= 0) {
-			e.suspendue = false;
-			e.echecs = 0;
-			e.attente_s = 0;
-			e.attente_jusqu = 0;
+			mh_meteo_etat_reprendre(&e);
 			if (reglage_module_change) {
 				/* adresse, modèle ou lecture de l'exécution changés : l'exécution se relit au prochain appel */
 				e.exec_lu = 0;
@@ -913,10 +957,7 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 		if (ok && rep != ra) {
 			mh_meteo_etat e;
 			if (etat_lire(db, mh_meteo_registre(&nn)[rep]->id, &e) >= 0) {
-				e.suspendue = false;
-				e.echecs = 0;
-				e.attente_s = 0;
-				e.attente_jusqu = 0;
+				mh_meteo_etat_reprendre(&e);
 				ok = etat_ecrire(db, mh_meteo_registre(&nn)[rep]->id, &e);
 			}
 		}
@@ -971,6 +1012,8 @@ static const char *etat_nom(const mh_meteo_reglage *g, int rang, const mh_meteo_
 		return "suspendue";
 	if (e->appels_jour >= l->quota_jour)
 		return "quota";
+	if (mh_meteo_limite_active(e, l->hote, now))
+		return "limite"; /* pause demandée par la source (429) : aucun appel avant la fin */
 	if (e->echecs > 0)
 		return "panne";
 	if (e->dernier_statut == 400)
@@ -1032,7 +1075,8 @@ void mh_h_c_seul_meteo_sources_etat(mh_ctx *c)
 		bool actif = g.actif && g.module[0] && !strcmp(g.module, reg[i]->id);
 		mh_meteo_etat e = {0};
 		int er = actif ? etat_lire(db, reg[i]->id, &e) : 0;
-		mh_meteo_limites lim = limites_de(&g, (int)i);
+		char hote[MH_METEO_HOTE_MAX + 1];
+		mh_meteo_limites lim = limites_de(&g, (int)i, hote);
 		int64_t attente = 0;
 		if (actif && er == 0)
 			(void)mh_meteo_peut_appeler(&e, &lim, now, &attente); /* sur une copie du compteur : remise à zéro du jour */
@@ -1064,6 +1108,9 @@ void mh_h_c_seul_meteo_sources_etat(mh_ctx *c)
 			json_object_set_new(o, "last_http_status", e.dernier_statut ? json_integer(e.dernier_statut) : json_null());
 			json_object_set_new(o, "last_error", e.motif[0] ? json_string(e.motif) : json_null());
 			json_object_set_new(o, "next_call_in_s", json_integer(attente));
+			/* fin de la pause demandée par la source (secondes Unix), null s'il n'y en a pas pour cet hôte */
+			json_object_set_new(o, "limit_until",
+					    mh_meteo_limite_active(&e, hote, now) ? json_integer(e.limite_jusqu) : json_null());
 			json_object_set_new(o, "suspended", json_boolean(e.suspendue));
 			json_object_set_new(o, "key_present", json_boolean(cle_presente(&g.m[i])));
 		}
