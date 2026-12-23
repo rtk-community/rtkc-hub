@@ -52,7 +52,9 @@ caster extérieur** : un réseau amont se branche à la main ([`docs/reseau-amon
 
 ## Installation rapide
 
-Il n'y a pas encore de version publiée (« Release ») : on installe depuis le dépôt. La machine
+Il n'y a pas encore de version publiée (« Release ») : on installe depuis le dépôt. Les
+versions à venir seront signées ; la façon de vérifier une version téléchargée avant de
+l'installer est décrite dans [`docs/publication.md`](docs/publication.md), paragraphe 5. La machine
 visée est un petit serveur ARM64 (par exemple un Raspberry Pi 5) sous **Debian 13** minimale.
 
 ```bash
@@ -98,6 +100,7 @@ démarre l'ensemble. À la fin, il affiche l'adresse du back-office et le mot de
 | Moteur GNSS (décrit pour la version Rust de référence) | [`docs/moteur.md`](docs/moteur.md) |
 | Ginan (SSR régional) | [`deploy/ginan/README.md`](deploy/ginan/README.md) |
 | Notes de version | [`CHANGELOG.md`](CHANGELOG.md) |
+| Publier une version, vérifier une version téléchargée | [`docs/publication.md`](docs/publication.md) |
 
 ## Licence
 

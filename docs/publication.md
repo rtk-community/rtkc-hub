@@ -1,0 +1,471 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+# Publier une version du hub
+
+Cette page dit comment on fabrique une version du hub et comment on en fait une version GitHub.
+Elle s'adresse au mainteneur du dépôt. Le paragraphe 5 s'adresse à toute personne qui télécharge
+une version pour l'installer.
+
+**À retenir : rien ne se publie tout seul.** Le flux automatique fabrique l'archive et prépare
+une version **en brouillon**, que le public ne voit pas. Une personne la relit et la publie à la
+main.
+
+**Ce qu'est une version du hub.** Le hub se construit sur la machine qui l'installe
+(`docker compose build`) : le projet ne publie aucune image. Une version, c'est donc **les
+sources de l'étiquette, vérifiables** : une archive `rtkc-hub-<version>.tar.gz`, son empreinte
+(`SHA256SUMS`) et la signature de cette empreinte (`SHA256SUMS.sig`).
+
+**Aucune version sans signature.** Tant que le secret de la clé privée n'est pas déposé
+(paragraphe 2), le flux refuse de créer une version et dit pourquoi.
+
+**État du flux au moment où cette page est écrite :** il n'a encore jamais tourné dans GitHub,
+et le secret `CLE_PUBLICATION_HUB` n'est pas encore déposé. Ses scripts ont été essayés sur un
+PC, la signature et sa vérification avec des clés jetables. La lecture des règles de
+l'environnement dans GitHub, le passage de l'archive d'une tâche à l'autre et la création du
+brouillon n'ont pas été rejoués. Le premier lancement doit donc être un **essai à blanc**
+(paragraphe 4, étape 3).
+
+## 1. Ce que fait le flux, et qui fait quoi
+
+Le flux est le fichier [`.github/workflows/publication.yml`](../.github/workflows/publication.yml).
+Il démarre dans deux cas seulement : une étiquette Git `v…` est poussée, ou quelqu'un le lance à
+la main dans l'onglet « Actions ». Il ne démarre jamais pour une « pull request ».
+
+| Qui | Fait quoi |
+| --- | --- |
+| Le mainteneur | prépare les notes et le journal, vérifie que les essais sont verts, pose l'étiquette, relit le brouillon, clique sur « Publier » |
+| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version, si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
+| Le flux, tâche « archive » | fabrique l'archive des sources avec `tools/archive_publication.sh` (`git archive` du commit, deux fois, les deux résultats doivent être identiques), puis la relit |
+| Le flux, tâche « brouillon » | reprend l'archive, la refabrique à partir du commit de l'étiquette et exige le même fichier, relit les règles de l'environnement, écrit `SHA256SUMS`, le signe avec la clé privée (`SHA256SUMS.sig`), vérifie cette signature avec la clé publique du dépôt et avec `deploy/verifier-version.sh`, écrit les notes, crée la version GitHub **en brouillon** avec l'archive, `SHA256SUMS` et `SHA256SUMS.sig` |
+| Le relecteur désigné dans l'environnement `publication` (paragraphe 2) | contrôle l'exécution (paragraphe 4, étape 5), puis donne son accord : sans lui, la tâche « brouillon » ne démarre pas et ne reçoit pas la clé privée |
+| L'exploitant d'un hub | vérifie l'archive qu'il a téléchargée avant d'installer (paragraphe 5) |
+
+Les tâches « version » et « archive » n'ont que le droit de lire le dépôt, et ne voient jamais la
+clé privée. Seule la tâche « brouillon » peut écrire et reçoit la clé privée ; elle ne construit
+rien et ne décompresse jamais l'archive reçue.
+
+**Ce qui garde la clé privée, c'est l'environnement `publication`, pas ce flux.** GitHub remet un
+secret d'environnement à toute tâche, de tout fichier de flux, sur toute branche, qui écrit
+`environment: publication`. Sans relecteur obligatoire et sans restriction aux étiquettes `v*`,
+toute personne qui peut pousser une branche dans le dépôt pourrait donc se faire remettre la clé.
+C'est pourquoi les réglages 1 et 2 du paragraphe 2 sont obligatoires, et se font avant de déposer
+la clé.
+
+**Deux clés à ne pas confondre.** La clé de publication dont parle cette page signe les versions
+du logiciel ; elle appartient au projet. Elle n'a rien à voir avec la clé
+`data/updates/signing.key` d'un hub installé, propre à chaque installation, qui signe les
+versions de la Station que ce hub distribue à ses bases
+([`docs/exploitation.md`](exploitation.md)).
+
+## 2. Réglages à faire une fois dans GitHub
+
+Ces réglages se font une fois, par le responsable du dépôt, **dans cet ordre**, dans le dépôt
+`rtk-community/rtkc-hub`. Ceux qui ont été faits pour le dépôt de la Station ne valent pas ici :
+chaque dépôt a son environnement, ses règles et son secret. Les deux premiers sont
+**obligatoires**, et doivent être en place et relus à l'écran **avant** de déposer la clé privée
+(étape 4).
+
+1. **Environnement `publication`** (Settings › Environments › New environment, nom exact
+   `publication`). Créez-le vous-même, avant tout lancement du flux : s'il n'existe pas, GitHub
+   le crée vide, donc sans aucune protection, au premier lancement. À régler, tout est
+   obligatoire :
+   - « Required reviewers » : cochez la case et désignez la ou les personnes qui donnent
+     l'accord ;
+   - « Allow administrators to bypass configured protection rules » : **décochée** ;
+   - « Deployment branches and tags » : « Selected branches and tags », puis une seule règle,
+     de type « Tag », avec le motif `v*`. Aucune branche.
+
+   Si vous êtes seul à tenir le dépôt, désignez-vous vous-même comme relecteur et laissez
+   « Prevent self-review » décochée : sinon vous ne pourriez plus donner l'accord à votre propre
+   étiquette, et la publication resterait bloquée. C'est une limite à connaître : l'accord
+   protège alors contre un flux lancé à votre insu, pas contre une erreur de votre part. Dès
+   qu'une deuxième personne de confiance tient le dépôt, désignez-la et cochez
+   « Prevent self-review ».
+
+   Le flux relit ces règles dans GitHub avant de fabriquer l'archive, puis juste avant de signer
+   (`tools/environnement_publication.py`), et s'arrête si l'une manque. Ce contrôle sert à voir
+   un oubli. Il ne remplace pas les règles : un autre fichier de flux ne le lancerait pas.
+2. **Protection des étiquettes `v*`** (Settings › Rules › Rulesets, cible « tags », motif
+   `v*`) : création réservée aux mainteneurs, suppression et déplacement interdits. Obligatoire
+   aussi : sans elle, toute personne qui peut écrire dans le dépôt peut pousser une étiquette
+   `v…` sur un commit de son choix, et il ne resterait que l'accord du relecteur.
+3. **Reprendre la clé privée de publication.** Le hub et la Station sont signés par **la même
+   clé** : il n'y a pas de clé à créer. Sa création est décrite dans le dépôt de la Station
+   ([`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station), page
+   `docs/publication.md`, paragraphe 2). Il faut une des copies hors ligne de la clé privée.
+
+   **Jamais dans une conversation avec un assistant, jamais dans un message, jamais dans un
+   journal ni une capture d'écran** : une clé privée qui a été affichée ou copiée ailleurs est à
+   considérer comme perdue (paragraphe 8).
+
+   Sur une machine Linux (ou WSL sous Windows) avec OpenSSL 3 (`openssl version` doit répondre
+   `OpenSSL 3.` ou plus), copiez la clé dans un dossier en mémoire, qui ne touche pas le disque :
+
+   ```sh
+   umask 077
+   mkdir /dev/shm/cle-publication && cd /dev/shm/cle-publication
+   cp /chemin/de/la/copie/cle-publication-station.pem cle-publication.pem
+   chmod 600 cle-publication.pem
+   printf 'ed25519:%s\n' "$(openssl pkey -in cle-publication.pem -pubout -outform DER | tail -c 32 | base64)"
+   ```
+
+   La dernière commande doit répondre exactement la ligne du fichier
+   [`deploy/cle-publication.pub`](../deploy/cle-publication.pub) du dépôt, rappelée au
+   paragraphe 8. Sinon, ce n'est pas la bonne clé : n'allez pas plus loin.
+4. **Déposer la clé privée dans GitHub**, comme secret de l'environnement `publication` (et pas
+   comme secret du dépôt : seule la tâche « brouillon », après l'accord du relecteur, doit la
+   recevoir). **Ne déposez pas le secret tant que les étapes 1 et 2 ne sont pas faites et relues
+   à l'écran.** Nom exact du secret : `CLE_PUBLICATION_HUB`. Valeur : tout le contenu du fichier
+   de la clé privée, première ligne (« BEGIN ») et dernière ligne (« END ») comprises.
+
+   La voie normale est l'outil `gh` : la clé va du fichier à GitHub sans passer par l'écran, par
+   le presse-papiers ni par l'historique du terminal.
+
+   ```sh
+   gh secret set CLE_PUBLICATION_HUB --env publication --repo rtk-community/rtkc-hub < cle-publication.pem
+   gh secret list --env publication --repo rtk-community/rtkc-hub
+   ```
+
+   La seconde commande doit montrer `CLE_PUBLICATION_HUB`. GitHub ne montre plus jamais la
+   valeur d'un secret : gardez vos copies hors ligne. Puis effacez la copie de travail :
+
+   ```sh
+   shred -u cle-publication.pem
+   ```
+
+   Sans `gh` seulement, par la page de GitHub (Settings › Environments › `publication` › « Add
+   environment secret ») : la clé passe alors par l'écran et par le presse-papiers. Personne
+   derrière l'écran, pas de partage d'écran ni d'enregistrement en cours, historique et
+   synchronisation du presse-papiers coupés ; videz le presse-papiers aussitôt après. En cas de
+   doute, considérez la clé comme vue par quelqu'un d'autre (paragraphe 8).
+5. **La clé publique est déjà dans le dépôt**, à deux endroits qui doivent porter la même
+   ligne : le fichier `deploy/cle-publication.pub` et la ligne `CLE_PUBLICATION="…"` du script
+   `deploy/verifier-version.sh`. Pour le contrôler depuis la racine d'une copie du dépôt :
+
+   ```sh
+   python3 -I tools/signature_publication.py depot --exiger
+   python3 -I deploy/test-signature-publication.py
+   ```
+
+   La première commande doit répondre « clé de publication : ed25519:…, la même dans :
+   deploy/verifier-version.sh ». Elle refuse aussi si cette page ne cite pas la clé du dépôt.
+
+Pourquoi la clé est écrite dans le script : une archive, son `SHA256SUMS` et sa signature sont
+téléchargés au même endroit. Si la clé publique venait aussi de là, celui qui remplacerait
+l'archive remplacerait la clé avec. Elle vient donc du dépôt, avec le script de vérification.
+
+## 3. Numéros de version
+
+- Le numéro du hub est dans un seul fichier : `c/rtkc-hub/VERSION`, de la forme
+  `MAJEUR.MINEUR.CORRECTIF` (par exemple `1.0.0`), sans suffixe. Il se relève avec
+  `tools/paquet/nouvelle-version.sh`, par une modification relue comme les autres ; la CI
+  refuse un numéro qui recule (`tools/paquet/versions.py`).
+- Une **version définitive** porte l'étiquette `vX.Y.Z` (par exemple `v1.0.0`).
+- Une **version candidate** porte l'étiquette `vX.Y.Z-rc.N` (par exemple `v1.0.0-rc.1`, puis
+  `v1.0.0-rc.2`) : N est un nombre entier à partir de 1, précédé d'un point. `X.Y.Z` doit être
+  le numéro du fichier `VERSION`. Pour une version candidate, **le fichier `VERSION` ne change
+  pas** : le hub installé depuis l'archive `1.0.0-rc.1` annonce `1.0.0`. C'est le nom de
+  l'archive et de son dossier (`rtkc-hub-1.0.0-rc.1`) qui dit quelle candidate est installée.
+- **Ordre des versions** : `1.0.0-rc.1`, puis `1.0.0-rc.2`, … `1.0.0-rc.9`, `1.0.0-rc.10`, puis
+  `1.0.0`. C'est l'ordre de la norme SemVer.
+- **Le point avant N compte.** SemVer compare comme un nombre un identifiant fait seulement de
+  chiffres (`rc.10` vient après `rc.9`), mais comme un texte `rc10`, qu'il classerait avant
+  `rc2`. Le flux refuse donc la forme collée (`v1.0.0-rc1`), ainsi que `rc.0` et un zéro devant
+  (`rc.01`).
+- **On ne publie pas un numéro déjà dépassé.** Si `main` est passée à `1.0.1`, une étiquette
+  `v1.0.0…` posée après coup est refusée.
+
+Ces règles sont contrôlées par `tools/version_publication.py`, lancé par le flux. Pour essayer
+une étiquette avant de la poser :
+
+```sh
+python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
+```
+
+## 4. Publier, pas à pas
+
+1. **Préparer, par une modification relue et entrée dans `main` :**
+   - les notes `docs/notes-de-version/<version>.md` (par exemple `1.0.0-rc.1.md`). Leurs liens
+     vers le dépôt s'écrivent en relatif (`../../README.md`, `../publication.md`) : le flux les
+     convertit, et refuse un lien relatif d'une autre forme ;
+   - une ligne dans `CHANGELOG.md` qui cite la version entière, par exemple `1.0.0-rc.1` (sans
+     elle, le flux refuse l'étiquette) ;
+   - le paragraphe « Installation rapide » du `README.md` : dire qu'une version existe et
+     renvoyer au paragraphe 5 de cette page ;
+   - `c/rtkc-hub/VERSION`, seulement si le numéro change.
+2. **Vérifier que les essais sont verts** sur le commit de `main` qu'on va étiqueter (onglet
+   « Actions »). Le flux de publication ne rejoue pas ces essais.
+3. **Faire un essai à blanc** : onglet « Actions » › « Publication » › « Run workflow », sur la
+   branche `main`. L'archive est fabriquée et contrôlée sous le nom `X.Y.Z-essai`, rien n'est
+   signé, rien n'est créé. Si une tâche échoue, corriger avant d'aller plus loin. Sur un PC, la
+   même chose se joue sans GitHub :
+
+   ```sh
+   python3 -I tools/version_publication.py refs/heads/main
+   mkdir /tmp/essai-archive && tools/archive_publication.sh 1.0.0-essai /tmp/essai-archive
+   python3 -I deploy/test-signature-publication.py
+   ```
+
+4. **Poser l'étiquette** sur ce commit et la pousser :
+
+   ```sh
+   git switch main && git pull
+   git tag v1.0.0-rc.1
+   git push origin v1.0.0-rc.1
+   ```
+
+5. **Suivre le flux** dans l'onglet « Actions ». Quand l'archive est faite, GitHub demande
+   l'accord du relecteur (« Review deployments ») : c'est cet accord qui donne la clé privée à
+   la tâche « brouillon ». **Si aucun accord n'est demandé, l'environnement n'est pas protégé** :
+   annulez l'exécution et refaites les étapes 1 et 2 du paragraphe 2 avant toute autre étiquette.
+   Avant de donner l'accord, le relecteur contrôle, sur la page de l'exécution :
+   - que c'est bien le flux « Publication » (fichier `.github/workflows/publication.yml`), et
+     pas un autre flux qui demanderait le même environnement ;
+   - que la référence est l'étiquette attendue (`v1.0.0-rc.1`, par exemple), posée par une
+     personne connue ;
+   - que la tâche « version et étiquette » est verte, étapes « Le commit de l'étiquette est
+     dans main » et « Règles de l'environnement » comprises ;
+   - que le commit affiché est celui de `main` qui a été relu et essayé (étape 2), et que la
+     tâche « archive des sources » est verte.
+
+   Un seul doute : refuser (« Reject »). Rien n'est alors signé ni créé.
+6. **Relire le brouillon** dans « Releases » : un fichier `rtkc-hub-<version>.tar.gz`, un
+   fichier `SHA256SUMS`, un fichier `SHA256SUMS.sig`, les notes (elles rappellent la clé
+   publique : comparez-la au fichier `deploy/cle-publication.pub` du dépôt), la case
+   « pre-release » cochée pour une version candidate. Télécharger les trois fichiers et les
+   vérifier comme au paragraphe 5. Installer l'archive sur une machine d'essai si possible, et
+   corriger alors dans le brouillon la phrase des notes qui dit que l'archive n'a été installée
+   nulle part : dire sur quelle machine et ce qui a été vu.
+7. **Publier** : bouton « Publish release ». C'est le seul geste qui rend la version publique.
+
+En cas d'échec d'une tâche : la relancer (« Re-run jobs »), ou lancer le flux à la main sur
+l'étiquette. Si un brouillon existe déjà pour cette étiquette, le flux refuse de l'écraser : le
+supprimer d'abord (paragraphe 6).
+
+## 5. Vérifier une version téléchargée, puis l'installer
+
+Chaque version porte trois fichiers : l'archive `rtkc-hub-<version>.tar.gz`, `SHA256SUMS`
+(l'empreinte de l'archive) et `SHA256SUMS.sig` (la signature de `SHA256SUMS` par la clé de
+publication). Vérifier une version, c'est vérifier la signature de `SHA256SUMS`, puis
+l'empreinte de l'archive.
+
+**Ne prenez pas les fichiers « Source code (zip) » et « Source code (tar.gz) »** que GitHub
+ajoute à chaque page de version : GitHub les fabrique à la demande, ils ne sont pas signés.
+
+Téléchargez les trois fichiers dans le même dossier, depuis la page de la version ou ainsi (ici
+pour la version `1.0.0-rc.1`) :
+
+```sh
+mkdir version-hub && cd version-hub
+base=https://github.com/rtk-community/rtkc-hub/releases/download/v1.0.0-rc.1
+curl -fsSLO "$base/rtkc-hub-1.0.0-rc.1.tar.gz"
+curl -fsSLO "$base/SHA256SUMS"
+curl -fsSLO "$base/SHA256SUMS.sig"
+```
+
+**Avec le script de vérification.** Prenez `verifier-version.sh` dans le dépôt (pas dans
+l'archive que vous voulez vérifier), puis :
+
+```sh
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/verifier-version.sh
+bash verifier-version.sh rtkc-hub-1.0.0-rc.1.tar.gz
+```
+
+Rien n'est installé ni modifié, et `sudo` n'est pas nécessaire. La réponse attendue est une
+ligne « signature de publication vérifiée (clé ed25519:…), empreinte de … vérifiée ». Toute
+autre réponse (« signature absente », « signature fausse », « empreinte SHA-256 fausse »…) veut
+dire : n'installez pas ce fichier. `bash verifier-version.sh --cle` écrit la clé que le script
+porte.
+
+**À la main, avec `openssl` seulement** (OpenSSL 3). La clé publique est la ligne du fichier
+[`deploy/cle-publication.pub`](../deploy/cle-publication.pub) du dépôt, branche `main` ; la même
+est écrite au paragraphe 8 de cette page. **Ne la prenez jamais sur la page de la version** :
+ses notes la rappellent, mais cette page se modifie avec les mêmes droits que les fichiers à
+télécharger. Qui remplacerait l'archive y remplacerait aussi la clé.
+
+```sh
+cle='ed25519:…'        # la ligne de deploy/cle-publication.pub
+{ printf '\060\052\060\005\006\003\053\145\160\003\041\000'; printf '%s' "${cle#ed25519:}" | base64 -d; } > cle-publication.der
+sed 's/^ed25519://' SHA256SUMS.sig | base64 -d > SHA256SUMS.sig.bin
+openssl pkeyutl -verify -pubin -inkey cle-publication.der -keyform DER -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig.bin \
+  && sha256sum -c --ignore-missing SHA256SUMS
+```
+
+La première réponse doit être `Signature Verified Successfully`, la seconde `OK` pour
+l'archive. (La deuxième ligne remet la clé au format qu'attend `openssl` : un en-tête fixe de 12
+octets, puis les 32 octets de la clé.)
+
+**Ce que cette vérification prouve, et ce qu'elle ne prouve pas.** Elle prouve que l'archive est
+celle que le flux de publication du dépôt a signée : quelqu'un qui remplacerait les fichiers de
+la page de téléchargement, sans la clé privée, serait refusé. Elle ne prouve rien si le dépôt
+lui-même, ou la clé privée, est tombé entre d'autres mains : la clé publique et le script
+viennent du dépôt. Comparez la clé affichée par le script avec celle du paragraphe 8, lue dans
+le dépôt, et avec l'historique du fichier de la clé (« History » sur sa page) : elle ne change
+que par une modification relue et annoncée. Elle ne dit rien non plus de ce que l'installation
+télécharge ensuite (paragraphe 7).
+
+**Installer cette version précise, depuis l'archive vérifiée :**
+
+```sh
+tar xzf rtkc-hub-1.0.0-rc.1.tar.gz
+cd rtkc-hub-1.0.0-rc.1
+less deploy/install.sh                # le lire avant de le lancer
+sudo ./deploy/install.sh              # options : sudo ./deploy/install.sh --help
+```
+
+Le hub s'installe dans ce dossier : placez-le d'abord là où il restera (par exemple
+`/opt/rtkc-hub`). **Limite importante :** `deploy/update.sh` et le bouton de mise à jour de
+Vigie passent par `git` ; un hub installé depuis l'archive ne se met donc pas à jour avec eux.
+
+**Installer cette version précise en gardant `git`**, pour pouvoir mettre à jour ensuite :
+clonez le dépôt sur l'étiquette, puis comparez le clone à l'archive vérifiée.
+
+```sh
+git clone --branch v1.0.0-rc.1 https://github.com/rtk-community/rtkc-hub
+tar xzf rtkc-hub-1.0.0-rc.1.tar.gz
+diff -r --exclude=.git rtkc-hub-1.0.0-rc.1 rtkc-hub && echo "identiques"
+cd rtkc-hub && sudo ./deploy/install.sh
+```
+
+La réponse « identiques » dit que les fichiers du clone sont ceux de l'archive signée. Faites
+cette comparaison sous Linux : sous Windows, `git` peut changer les fins de ligne. **Limite
+importante :** un clone posé sur une étiquette n'est sur aucune branche. Lancé sans argument,
+`deploy/update.sh` (et le bouton de Vigie) le fait alors avancer jusqu'à la tête de la branche
+par défaut du dépôt, qui n'est pas une version publiée et n'est pas vérifiée. Tant que la mise
+à jour ne sait pas viser une version publiée, restez sur une version précise en ne lançant pas
+la mise à jour, et passez à la suivante en refaisant ce paragraphe avec la nouvelle étiquette.
+
+## 6. Retour arrière
+
+**Un brouillon raté** (mauvais fichiers, mauvaises notes) : le supprimer dans « Releases ».
+Personne ne l'a vu. Corriger, puis relancer le flux à la main sur la même étiquette. Si la
+correction demande un autre commit, ne pas déplacer l'étiquette : poser la suivante (`-rc.2`).
+Une étiquette déplacée arrête le flux : avant de créer le brouillon, il compare le commit de
+l'étiquette à celui de l'archive, et ne crée rien s'ils diffèrent.
+
+**Une version publiée qui se révèle fautive :**
+
+1. la retirer de la vue du public en la repassant en brouillon
+   (`gh release edit v1.0.0-rc.1 --draft`), ou au moins la marquer « pre-release » pour qu'elle
+   ne soit plus la dernière version proposée ;
+2. écrire en tête de ses notes ce qui ne va pas ;
+3. corriger dans `main`, puis publier une nouvelle version avec un nouveau numéro. On ne
+   remplace jamais les fichiers d'une version déjà publiée, et on ne réutilise jamais une
+   étiquette : des personnes ont peut-être déjà vérifié les anciennes empreintes ;
+4. si la faute est grave, relever la version minimale (paragraphe 8).
+
+**Sur un hub déjà installé avec la version fautive :** le retour à une version précédente n'est
+pas automatique. `deploy/update.sh` fait une copie de la base avant chaque mise à jour, et
+[`docs/exploitation/restauration.md`](exploitation/restauration.md) décrit la remise en service
+depuis une sauvegarde. Le retour d'un hub en service à une version publiée plus ancienne n'a
+pas été essayé.
+
+## 7. Limites connues
+
+- **Aucune version n'a encore été publiée, et le flux n'a jamais tourné dans GitHub.** La
+  signature et sa vérification n'ont été essayées qu'avec des clés jetables, sur un PC.
+- **L'installation depuis une archive n'a pas été essayée.** `deploy/install.sh` part du dossier
+  où il se trouve et n'appelle pas `git`, mais aucune installation complète n'a été faite depuis
+  une archive publiée, ni sur un PC ni sur un Raspberry Pi.
+- **La mise à jour ne connaît pas les versions publiées.** `deploy/update.sh` suit une branche
+  avec `git` ; il ne vérifie aucune signature et ne sait pas viser une étiquette (paragraphe 5).
+  L'installation sous Windows (`deploy/install.ps1`, pour essayer seulement) prend la branche
+  `main` et ne vérifie rien non plus.
+- **La signature couvre les sources du dépôt, pas ce que l'installation télécharge ensuite.**
+  `deploy/install.sh` installe des paquets Debian et Docker, télécharge le fichier d'antennes
+  `igs20.atx`, et la construction tire des images de registres publics. Les images de base des
+  `Dockerfile` sont fixées par leur empreinte ; plusieurs images des fichiers `docker-compose`
+  ne le sont pas (liste : `python3 -I tools/images_epinglees.py compose`), ni les paquets
+  installés dans les images. Le profil `vbs` télécharge le code de deux autres dépôts, à des
+  commits fixés. Voir [`docs/images-epinglees.md`](images-epinglees.md).
+- **Il faut OpenSSL 3 sur la machine qui vérifie** : c'est la version de Debian 12 et 13 et
+  d'Ubuntu 24.04. La vérification a été essayée avec OpenSSL 3.0.13 seulement. Sur un système
+  plus ancien, le script s'arrête et le dit : vérifiez alors l'archive sur un autre ordinateur.
+- **Une archive ancienne et bien signée reste acceptée tant que la version minimale est vide.**
+  La signature ne dit pas qu'une version est la dernière. Seul le relèvement de
+  `VERSION_MINIMALE` (paragraphe 8) écarte une version retirée, et une copie ancienne de
+  `verifier-version.sh` garde son ancienne version minimale : reprenez toujours le script dans
+  le dépôt.
+- **Même clé que la Station.** Une fuite de la clé privée, par l'un ou l'autre dépôt, touche
+  les deux produits (paragraphe 8).
+- **Contrôle des règles de l'environnement : jamais joué dans GitHub.**
+  `tools/environnement_publication.py` a été essayé sur des réponses écrites pour l'essai,
+  d'après la forme documentée de l'API de GitHub. Si le jeton du flux n'a pas le droit de lire
+  ces règles, ou si la forme réelle diffère, le flux s'arrête avant de fabriquer l'archive, sans
+  rien signer : cela se verra à la première étiquette, pas à l'essai à blanc (qui ne fait pas ce
+  contrôle).
+- **Passage de l'archive entre les tâches : jamais joué dans GitHub.** Les actions `checkout`,
+  `upload-artifact` et `download-artifact` sont fixées par leur empreinte, reprise du flux de la
+  Station ; leur fonctionnement réel dans ce flux se verra à la première étiquette (un essai à
+  blanc ne dépose rien).
+- **Archive reproductible sur une même machine, pas garantie d'une machine à l'autre.** Deux
+  fabrications du même commit ont donné le même fichier sur un PC (git 2.43, gzip 1.12). Avec
+  une autre version de `git` ou de `gzip`, les octets peuvent différer : c'est pourquoi on signe
+  le fichier réellement joint à la version. La tâche « brouillon » refabrique l'archive et exige
+  le même fichier que celui de la tâche « archive » : si les deux tâches tournaient avec des
+  outils différents, elle s'arrêterait sans rien signer, et il suffirait de relancer le flux.
+- **Les essais ne sont pas rejoués par le flux.** Il contrôle l'étiquette, l'archive et la
+  signature. Les essais du hub sont ceux de l'onglet « Actions », à vérifier à la main à
+  l'étape 2.
+- **Pas d'attestation de provenance GitHub** pour l'instant.
+- **Un essai à blanc ne laisse pas de fichier à télécharger.**
+
+## 8. Clé de publication : perte, vol, remplacement
+
+Clé publique en service : `ed25519:TLGx94ZQeCJB8BQjmCJmFZVITLA/xBTSfpEp6g6Sc8U=`, inscrite dans
+ce dépôt le 23 décembre 2026. C'est la même clé que celle de la Station
+([`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station)). Chaque
+remplacement ajoutera une ligne ici, avec sa date.
+
+Version minimale acceptée par `deploy/verifier-version.sh` : aucune pour l'instant
+(`VERSION_MINIMALE=""`).
+
+**Relever la version minimale.** Quand une version publiée est retirée pour une faute grave
+(faille de sécurité, archive fautive), écrivez dans `deploy/verifier-version.sh`, par une
+modification relue, le numéro de la première version saine : `VERSION_MINIMALE="X.Y.Z"` (ou
+`X.Y.Z-rc.N`). `python3 -I tools/signature_publication.py depot` refuse une valeur mal formée
+ou plus grande que la version du dépôt. Notez-la sur la ligne ci-dessus et dans `CHANGELOG.md`.
+Dès lors, le script repris dans le dépôt refuse toute archive plus ancienne, même bien signée.
+Ne la relevez jamais au-delà de la dernière version publiée : plus rien ne serait accepté.
+
+**Changer de clé** touche **les deux dépôts**, le hub et la Station, puisqu'ils partagent la
+clé : nouvelle clé (créée comme le décrit la page de publication de la Station), nouveau secret
+à la place de l'ancien dans chaque dépôt (`CLE_PUBLICATION_HUB` ici, paragraphe 2, étape 4),
+nouvelle clé publique dans `deploy/cle-publication.pub` et dans `deploy/verifier-version.sh`
+par une modification relue, une ligne dans cette page et dans `CHANGELOG.md`, puis une nouvelle
+version signée avec la nouvelle clé. Le script ne porte qu'une clé : dès que la modification est
+dans `main`, l'ancienne n'est plus acceptée.
+
+```sh
+cle='ed25519:…'        # la nouvelle clé publique
+printf '%s\n' "$cle" > deploy/cle-publication.pub
+sed -i "s#^CLE_PUBLICATION=\".*\"\$#CLE_PUBLICATION=\"$cle\"#" deploy/verifier-version.sh
+python3 -I tools/signature_publication.py depot
+python3 -I deploy/test-signature-publication.py
+```
+
+**La clé privée est perdue** (plus aucune copie, mais personne d'autre ne l'a) :
+
+1. plus aucune version ne peut être signée avec elle, ni pour le hub ni pour la Station ;
+   changer de clé comme ci-dessus ;
+2. les versions déjà publiées restent bonnes, mais le nouveau script ne les accepte plus :
+   l'écrire en tête de leurs notes, avec l'ancienne clé publique pour qui veut les vérifier à
+   la main (paragraphe 5) ;
+3. publier une nouvelle version, signée avec la nouvelle clé.
+
+**La clé privée a pu être vue ou copiée par quelqu'un d'autre** (ordinateur perdu, clé affichée
+dans une conversation ou un journal, compte GitHub compromis, doute sérieux) :
+
+1. tout de suite : supprimer le secret `CLE_PUBLICATION_HUB` de l'environnement `publication`
+   de ce dépôt, **et** le secret de la Station dans le sien ;
+2. repasser en brouillon les versions signées depuis la date du doute
+   (`gh release edit vX.Y.Z --draft`), dans les deux dépôts, et contrôler que les fichiers des
+   versions plus anciennes n'ont pas changé (leurs empreintes sont dans leurs notes) ;
+3. changer de clé comme ci-dessus, sans attendre ;
+4. l'annoncer : en tête des notes des versions concernées, dans `CHANGELOG.md`, et par le canal
+   de [`SECURITY.md`](../SECURITY.md). Dire à partir de quelle date une signature de l'ancienne
+   clé ne vaut plus rien, et demander de reprendre `verifier-version.sh` dans le dépôt ;
+5. publier une nouvelle version signée avec la nouvelle clé.
+
+Une copie ancienne de `verifier-version.sh` gardée sur une machine continue d'accepter
+l'ancienne clé : c'est pour cela qu'il faut l'annoncer, et toujours reprendre le script dans le
+dépôt.
