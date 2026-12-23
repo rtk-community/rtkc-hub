@@ -1,0 +1,340 @@
+diff --git a/src/config/config.c b/src/config/config.c
+index fb8425e..ba21e50 100644
+--- a/src/config/config.c
++++ b/src/config/config.c
+@@ -23,0 +24 @@
++#include "config/schema.h"
+@@ -510,0 +512,9 @@ enum { CHAMPS_MAX = 128 };
++[[nodiscard]] static size_t indice_champ(const struct champ *champs, size_t nb_champs, const char *cle)
++{
++	size_t i = 0;
++	while (i < nb_champs && strcmp(champs[i].cle, cle) != 0) {
++		i++;
++	}
++	return i;
++}
++
+@@ -529,4 +539 @@ enum { CHAMPS_MAX = 128 };
+-		size_t i = 0;
+-		while (i < nb_champs && strcmp(champs[i].cle, p->cle) != 0) {
+-			i++;
+-		}
++		size_t i = indice_champ(champs, nb_champs, p->cle);
+@@ -1652,0 +1660,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
++[[nodiscard]] static const struct section *section_nommee(const char *nom)
++{
++	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
++		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
++			return SECTIONS_DECRITES[k];
++		}
++	}
++	return nullptr;
++}
++
+@@ -1710,6 +1727,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+-	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
+-		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
+-			sortie->genre = CONFIG_GENRE_SECTIONS;
+-			sortie->sous_section = SECTIONS_DECRITES[k]->nom;
+-			return;
+-		}
++	const struct section *s = section_nommee(nom);
++	if (s != nullptr) {
++		sortie->genre = CONFIG_GENRE_SECTIONS;
++		sortie->sous_section = s->nom;
++		return;
+@@ -1945 +1961,4 @@ void config_liberer(struct caster_config *cfg)
+-[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
++// Conserver l'arbre validé jusqu'au bilan éventuel. Le contrôle de migration voit ainsi chaque
++// clé écrite, y compris au-delà du plafond des avertissements, sans rouvrir le fichier.
++[[nodiscard]] static struct yaml_noeud *charger_texte(const char *texte, size_t taille, struct caster_config *cfg,
++						      struct erreur *err)
+@@ -1954 +1973 @@ void config_liberer(struct caster_config *cfg)
+-		return false;
++		return nullptr;
+@@ -1964 +1982,0 @@ void config_liberer(struct caster_config *cfg)
+-	yaml_liberer(racine);
+@@ -1965,0 +1984 @@ void config_liberer(struct caster_config *cfg)
++		yaml_liberer(racine);
+@@ -1966,0 +1986 @@ void config_liberer(struct caster_config *cfg)
++		return nullptr;
+@@ -1968 +1988 @@ void config_liberer(struct caster_config *cfg)
+-	return ok;
++	return racine;
+@@ -1971 +1991 @@ void config_liberer(struct caster_config *cfg)
+-[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
++[[nodiscard]] static struct yaml_noeud *charger_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
+@@ -1979 +1999 @@ void config_liberer(struct caster_config *cfg)
+-		return false;
++		return nullptr;
+@@ -1981 +2001 @@ void config_liberer(struct caster_config *cfg)
+-	bool ok = config_lire_texte(tampon, lu, cfg, err);
++	struct yaml_noeud *racine = charger_texte(tampon, lu, cfg, err);
+@@ -1982,0 +2003,16 @@ void config_liberer(struct caster_config *cfg)
++	return racine;
++}
++
++[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
++{
++	struct yaml_noeud *racine = charger_texte(texte, taille, cfg, err);
++	bool ok = racine != nullptr;
++	yaml_liberer(racine);
++	return ok;
++}
++
++[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
++{
++	struct yaml_noeud *racine = charger_fichier(chemin, cfg, err);
++	bool ok = racine != nullptr;
++	yaml_liberer(racine);
+@@ -1985,0 +2022,104 @@ void config_liberer(struct caster_config *cfg)
++// ---------------------------------------------------------------------------------------------
++// Contrôle de migration. La lecture a déjà vérifié le type de chaque valeur connue.
++
++[[nodiscard]] static bool desactivee(const struct champ *c, const struct yaml_noeud *v,
++				     const struct section *section, const struct yaml_noeud *bloc)
++{
++	if (v->genre == YAML_NUL || (v->genre == YAML_SEQUENCE && v->nb_elements == 0)) {
++		return true;
++	}
++	if (c->type == T_BOOLEEN) {
++		bool active;
++		return lire_booleen(v->texte, &active) && !active;
++	}
++	// Le lecteur accepte un certificat préparé avant l'activation de TLS. Le réglage
++	// dépend de cette écoute précise, même si une autre écoute utilise déjà TLS.
++	if (section == &SECTION_LISTEN && strncmp(c->cle, "tls_", 4) == 0) {
++		const struct yaml_paire *tls = yaml_chercher(bloc, "tls");
++		bool active;
++		return tls == nullptr || tls->valeur->genre != YAML_SCALAIRE ||
++		       !lire_booleen(tls->valeur->texte, &active) || !active;
++	}
++	// Seuls certains zéros éteignent une fonction. Les délais nuls, par exemple, ont un défaut.
++	if (c->type == T_ENTIER) {
++		static const char *const interrupteurs[] = {
++			"ban_failures", "log_retention_days", "log_max_mb", "history_retention_days",
++			"history_max_mb", "clickhouse_ttl_days", "clickhouse_max_mb", "wasm_disable_after_errors",
++		};
++		for (size_t i = 0; i < NB(interrupteurs); i++) {
++			if (strcmp(c->cle, interrupteurs[i]) == 0) {
++				int64_t x;
++				return nombre_lire_entier(v->texte, &x) == NOMBRE_OK && x == 0;
++			}
++		}
++	}
++	return false;
++}
++
++[[nodiscard]] static bool bilan_section(FILE *f, const struct yaml_noeud *n, const struct section *section)
++{
++	const struct champ *champs = section == nullptr ? CHAMPS_RACINE : section->champs;
++	size_t nb = section == nullptr ? NB(CHAMPS_RACINE) : section->nb_champs;
++	bool ok = true;
++	for (size_t k = 0; k < n->nb_paires; k++) {
++		const struct yaml_paire *p = &n->paires[k];
++		const struct yaml_noeud *v = p->valeur;
++		// Résoudre dans la bonne table AVANT de composer le nom. Une clé libre contenant
++		// un point ne doit jamais se faire passer pour le champ d'une autre section.
++		size_t i = indice_champ(champs, nb, p->cle);
++		char nom[128];
++		enum application effet = A_INCONNUE;
++		if (i < nb) {
++			nommer(nom, sizeof nom, section == nullptr ? "" : section->nom, champs[i].cle);
++			effet = schema_application(nom);
++		}
++		if (effet == A_INCONNUE) {
++			const char *cle = section == nullptr ? schema_a_convertir(p->cle) : nullptr;
++			if (cle != nullptr) {
++				fprintf(f, "ligne %lu : %s — à convertir\n", p->ligne, cle);
++			} else {
++				fprintf(f, "ligne %lu : clé inconnue\n", p->ligne);
++			}
++			ok = false;
++			continue;
++		}
++		const char *etat = "active";
++		if (desactivee(&champs[i], v, section, n)) {
++			etat = "désactivée";
++		} else if (effet == A_SANS_EFFET) {
++			etat = "sans effet";
++			ok = false;
++		}
++		fprintf(f, "ligne %lu : %s — %s\n", p->ligne, nom, etat);
++		const struct section *s = section_nommee(nom);
++		if (s != nullptr && v->genre == YAML_SEQUENCE) {
++			for (size_t j = 0; j < v->nb_elements; j++) {
++				if (!bilan_section(f, v->elements[j], s)) {
++					ok = false;
++				}
++			}
++		}
++	}
++	return ok;
++}
++
++[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f)
++{
++	struct caster_config cfg;
++	struct erreur err = {0};
++	struct yaml_noeud *racine = charger_fichier(chemin, &cfg, &err);
++	if (racine == nullptr) {
++		// Ni chemin, ni message libre du lecteur, même en cas d'erreur.
++		if (err.ligne > 0) {
++			fprintf(f, "ligne %lu : ", err.ligne);
++		}
++		fprintf(f, "configuration illisible ou invalide, migration bloquée\n");
++		return false;
++	}
++	bool ok = bilan_section(f, racine, nullptr);
++	fprintf(f, "%s (YAML seul)\n", ok ? "aucun obstacle de migration détecté" : "migration bloquée");
++	yaml_liberer(racine);
++	config_liberer(&cfg);
++	return ok && !ferror(f);
++}
++
+diff --git a/src/config/config.h b/src/config/config.h
+index dd0ab3c..960ff17 100644
+--- a/src/config/config.h
++++ b/src/config/config.h
+@@ -297,0 +298,4 @@ struct caster_config {
++// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
++// échoue, si une fonction demandée manque ou si le rapport n'a pas pu être écrit.
++[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
++
+diff --git a/src/config/schema.c b/src/config/schema.c
+index ab5b8bb..196714c 100644
+--- a/src/config/schema.c
++++ b/src/config/schema.c
+@@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
+-// Moment où une clé changée prend effet.
+-enum application {
+-	A_RECHARGEMENT, // au rechargement (SIGHUP) ; pour les nouvelles connexions s'il y a lieu
+-	A_REDEMARRAGE,  // au redémarrage du caster seulement
+-	A_SANS_EFFET,   // lue et vérifiée, mais la fonction n'est pas encore servie
+-};
+-
+@@ -637,0 +631,18 @@ struct ecriture {
++[[nodiscard]] enum application schema_application(const char *nom)
++{
++	size_t indice;
++	const struct reglage *r = trouver_reglage(nom, &indice);
++	return r == nullptr ? A_INCONNUE : r->application;
++}
++
++[[nodiscard]] const char *schema_a_convertir(const char *cle)
++{
++	static const char *const cles[] = { "node", "syncer_auth", "endpoint", "webroots" };
++	for (size_t k = 0; k < NB(cles); k++) {
++		if (strcmp(cles[k], cle) == 0 && schema_application(cle) == A_INCONNUE) {
++			return cles[k];
++		}
++	}
++	return nullptr;
++}
++
+diff --git a/src/config/schema.h b/src/config/schema.h
+index 337e525..3e2acff 100644
+--- a/src/config/schema.h
++++ b/src/config/schema.h
+@@ -20,0 +21,15 @@ enum { SCHEMA_VERSION_FORMAT = 1 };
++// Moment où une clé changée prend effet (x-application du schéma).
++enum application {
++	A_RECHARGEMENT, // au rechargement, pour les nouvelles connexions s'il y a lieu
++	A_REDEMARRAGE,  // au redémarrage du caster seulement
++	A_SANS_EFFET,   // lue et vérifiée, mais la fonction n'est pas encore servie
++	A_INCONNUE,     // absente du schéma
++};
++
++// Nom complet de la clé, sans indice dans les listes.
++[[nodiscard]] enum application schema_application(const char *nom);
++
++// Clés de la racine connues de la reprise mais sans équivalent dans le schéma.
++// Rend le nom fixe de la clé ou nullptr. Aucune valeur de l'entrée n'est renvoyée.
++[[nodiscard]] const char *schema_a_convertir(const char *cle);
++
+diff --git a/src/main.c b/src/main.c
+index 4034e63..8043090 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -6 +6,2 @@
+-// s'arrête après la vérification (--check) ou le résumé (--resume, --yaml-seul) ; --schema écrit
++// s'arrête après la vérification (--check), le contrôle de migration hors ligne (--check-migration)
++// ou le résumé (--resume, --yaml-seul) ; --schema écrit
+@@ -59,0 +61 @@ static void usage(FILE *f)
++		"              caster -c FICHIER --check-migration [--yaml-seul]\n"
+@@ -62,0 +65,2 @@ static void usage(FILE *f)
++		"  --check-migration  contrôle strict hors ligne du seul YAML, sans afficher les valeurs\n"
++		"               refuse les fonctions demandées sans effet, à convertir ou inconnues\n"
+@@ -65 +69 @@ static void usage(FILE *f)
+-		"               implique --resume sans --check\n"
++		"               implique --resume sans --check ni --check-migration\n"
+@@ -79,0 +84 @@ int main(int argc, char **argv) // nodiscard: non, point d'entrée du programme
++	bool migration = false;
+@@ -97,0 +103,2 @@ int main(int argc, char **argv) // nodiscard: non, point d'entrée du programme
++		} else if (strcmp(a, "--check-migration") == 0) {
++			migration = true;
+@@ -131,0 +139,12 @@ int main(int argc, char **argv) // nodiscard: non, point d'entrée du programme
++	if (migration) {
++		if (verifier_seulement || resume) {
++			fprintf(stderr, "caster : --check-migration exclut --check et --resume\n");
++			return 2;
++		}
++		bool ok = config_verifier_migration(chemin, stdout);
++		if (fflush(stdout) != 0 || ferror(stdout)) {
++			fprintf(stderr, "caster : écriture du bilan de migration impossible\n");
++			return 1;
++		}
++		return ok ? 0 : 1;
++	}
+diff --git a/src/reprise/caster_reprise.c b/src/reprise/caster_reprise.c
+index bf05c16..d4ad68b 100644
+--- a/src/reprise/caster_reprise.c
++++ b/src/reprise/caster_reprise.c
+@@ -1045 +1045 @@ static void ecrire_entete(const struct reprise *r, FILE *f, bool verification)
+-		fprintf(f, "Verdict : AUCUN ÉCART. Tout est repris à l'identique ou converti au même sens.\n");
++		fprintf(f, "Verdict : AUCUN ÉCART dans la reprise des fichiers et des réglages.\n");
+@@ -1050,0 +1051,2 @@ static void ecrire_entete(const struct reprise *r, FILE *f, bool verification)
++	fprintf(f, "Une copie de configuration ne garantit pas sa prise en compte. Avant la mise en service, "
++		   "vérifier le YAML repris avec caster -c FICHIER --check-migration.\n");
+diff --git a/src/reprise/plan.c b/src/reprise/plan.c
+index 0205b2e..1ebca0f 100644
+--- a/src/reprise/plan.c
++++ b/src/reprise/plan.c
+@@ -17,0 +18 @@
++#include "config/schema.h"
+@@ -27 +27,0 @@ enum sorte_cle {
+-	S_SANS_EQUIVALENT,  // connu de l'ancien, pas encore du nouveau (caster-yaml.md, dernière table)
+@@ -130,6 +130 @@ static const struct cle cles_racine[] = {
+-	// Connues de l'ancien, pas encore lues par le nouveau (synchronisation et fichiers servis,
+-	// étape 9) : le nouveau les ignore avec un avertissement « clé inconnue ».
+-	{ "node", S_SANS_EQUIVALENT, nullptr, 0 },
+-	{ "syncer_auth", S_SANS_EQUIVALENT, nullptr, 0 },
+-	{ "endpoint", S_SANS_EQUIVALENT, nullptr, 0 },
+-	{ "webroots", S_SANS_EQUIVALENT, nullptr, 0 },
++	// Les clés sans équivalent sont recensées par schema_a_convertir.
+@@ -318 +313 @@ struct lecture {
+-		if (c == nullptr || c->sorte == S_SANS_EQUIVALENT) {
++		if (c == nullptr) {
+@@ -688,8 +683,7 @@ static void comparer_correspondances(const struct plan *p, const struct yaml_noe
+-		if (c == nullptr || c->sorte == S_SANS_EQUIVALENT) {
+-			enum reprise_statut s = c == nullptr ? REPRISE_INCONNU : REPRISE_SANS_EQUIVALENT;
+-			const char *quoi =
+-				c == nullptr ? "clé inconnue de l'ancien caster (il refusait de démarrer avec), gardée telle "
+-					       "quelle ; valeur non affichée"
+-					     : "BLOQUANT : réglage de l'ancien caster que le nouveau ne fait pas encore "
+-					       "(synchronisation de nœuds, fichiers servis) ; la bascule attend l'étape 9. Gardé "
+-					       "dans le fichier, le nouveau l'ignore avec un avertissement ; valeur non affichée";
++		if (c == nullptr) {
++			bool convertir = table == cles_racine && schema_a_convertir(pa->cle) != nullptr;
++			enum reprise_statut s = convertir ? REPRISE_SANS_EQUIVALENT : REPRISE_INCONNU;
++			const char *quoi = convertir
++				? "BLOQUANT : réglage à convertir, sans équivalent (synchronisation de nœuds, fichiers "
++				  "servis, étape 9). La copie ne rend pas la fonction active. Valeur non affichée."
++				: "clé inconnue de l'ancien caster, valeur non affichée";
+@@ -707,0 +702,6 @@ static void comparer_correspondances(const struct plan *p, const struct yaml_noe
++		if (table == cles_racine && schema_application(c->nom) == A_SANS_EFFET &&
++		    pn->valeur->genre == YAML_SEQUENCE && pn->valeur->nb_elements > 0) {
++			rapport_ajouter(r, REPRISE_REMARQUE, "fonction", c->nom,
++					"ligne %lu : sans effet. Une copie de configuration ne garantit pas sa prise en compte. "
++					"Vérifier la migration avec --check-migration.", pn->ligne);
++		}

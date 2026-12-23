@@ -578,6 +578,37 @@
     }
     return fieldset(t.etat, VR.point(p.enabled ? "ok" : "warn", p.enabled ? t.publiee : t.eteinteP), t.etatTxt, c);
   }
+  // Une fenêtre de lecture côté Hub ne prouve que cette réception. Les dates
+  // sont relatives à la fin de l’observation et non à l’époque de la mesure.
+  function observation(lg, rep) {
+    var fr = lg === "fr", ms = rep.elapsed_ms;
+    if (!Number.isSafeInteger(ms) || ms < 0 || !Array.isArray(rep.frames)) { return ""; }
+    var refs = {}, niveaux = [], invalides = 0;
+    rep.frames.forEach(function (f) {
+      if (f.type === 1005 || f.type === 1006) {
+        if (f.len !== (f.type === 1005 ? 25 : 27)) { invalides++; return; }
+        if (Number.isSafeInteger(f.received_ms) && f.received_ms >= 0 && f.received_ms <= ms) {
+          refs[f.type] = ms - f.received_ms;
+        }
+      }
+      var n = f.msm && f.msm.level;
+      if (Number.isInteger(n) && n >= 1 && n <= 7 && niveaux.indexOf(n) < 0) { niveaux.push(n); }
+    });
+    var raison = rep.stop === "limit" ? (fr ? "plafond de 300 trames" : "300-frame limit") :
+      rep.stop === "eof" ? (fr ? "fin du flux" : "end of stream") :
+      rep.stop === "timeout" ? (fr ? "durée écoulée" : "time elapsed") : (fr ? "fin inconnue" : "unknown end");
+    var recues = Object.keys(refs).map(function (k) { return k + " · " + refs[k] + " ms"; });
+    var texte = recues.join(" / ") || (fr ? "non observée sur cet intervalle" : "not observed in this window");
+    if (invalides) { texte += (fr ? " · longueur incorrecte × " : " · wrong length × ") + invalides; }
+    var msm = niveaux.sort().map(function (n) { return "MSM" + n; });
+    return '<div data-inspection role="status">' +
+      ligne(fr ? "Sonde du Hub" : "Hub probe", VR.esc(rep.mountpoint) + " · " + ms + " ms · " + raison) +
+      ligne(fr ? "Référence · âge à la fin de l’écoute" : "Reference · age at end of capture", texte) +
+      ligne(fr ? "En-têtes MSM décodés" : "Decoded MSM headers", msm.join(", ") || "—") +
+      note(fr ? "Réception sur cet abonnement uniquement. L’âge mesure le temps depuis la lecture par le Hub. La position et la réception des autres rovers restent à vérifier." :
+        "This subscription only. Age is measured since the Hub read the frame. Position quality and delivery to other rovers remain unverified.") + "</div>";
+  }
+
   function inspecteur(lg, t) {
     var r = etatPage.inspection, esc = VR.esc;
     var form = '<div class="fg fg3"><div class="fd "><label for="cs-mp">' + t.mp + '</label><input id="cs-mp" value="' + esc(etatPage.inspMp) + '" autocomplete="off"></div>' +
@@ -592,10 +623,10 @@
       var fr = r.rep.frames || [], par = {};
       fr.forEach(function (x) { var k = x.type; par[k] = par[k] || { type: x.type, family: x.family, n: 0, len: 0 }; par[k].n++; par[k].len += x.len || 0; });
       var types = Object.keys(par).map(function (k) { return par[k]; }).sort(function (a, b) { return a.type - b.type; });
-      res = ligne(t.trames + " · " + t.octets + " · " + t.crc + " · " + t.types, '<b style="font-weight:600">' + esc(VR.nombre(fr.length, lg)) + " · " + esc(VR.octets(r.rep.bytes, lg)) + " · " +
+      res = observation(lg, r.rep) + ligne(t.trames + " · " + t.octets + " · " + t.crc + " · " + t.types, '<b style="font-weight:600">' + esc(VR.nombre(fr.length, lg)) + " · " + esc(VR.octets(r.rep.bytes, lg)) + " · " +
         esc(VR.nombre(r.rep.crc_errors, lg)) + " · " + esc(VR.nombre(types.length, lg)) + "</b>") +
         (fr.length ? tableau(t.typeCols, types.map(function (x) { return [esc(x.type), esc(x.family), esc(VR.nombre(x.n, lg)), esc(VR.nombre(x.len / x.n, lg)) + " o"]; }), 480) +
-          "<details><summary>JSON</summary><pre style=\"white-space:pre-wrap;font-size:13px\">" + esc(JSON.stringify(r.rep, null, 1).slice(0, 300000)) + "</pre></details>" : note(t.aucuneTrame(esc(r.rep.seconds))));
+          "<details><summary>JSON</summary><pre style=\"white-space:pre-wrap;font-size:13px\">" + esc(JSON.stringify(r.rep, null, 1).slice(0, 300000)) + "</pre></details>" : note(t.aucuneTrame(esc(Number.isFinite(r.rep.elapsed_ms) ? r.rep.elapsed_ms / 1000 : r.rep.seconds))));
     }
     return panneau(12, "courbe", t.inspect, null, note(t.inspectTxt) + '<div style="margin-top:14px">' + form + "</div>" + '<div style="margin-top:14px">' + res + "</div>");
   }
@@ -724,11 +755,16 @@
       // Permis : montré choisi tout de suite, enregistré (PUT), puis le résultat ou l'erreur du hub ; éteint
       // (ou réservé à l'administrateur, ou déjà en service) : la carte dit pourquoi et quoi faire.
       // La réponse au dernier clic reste à l'écran : la carte défile juste assez pour la montrer.
-      // Après la fin du rendu (la coquille remet ensuite le focus, ce qui peut faire défiler).
+      // Attendre la fin du rendu et le retour du focus, avant la prochaine peinture.
+      // Une minuterie laissait apparaître un premier écran avec la réponse hors champ.
       if (etatPage.voir) {
         var vu = main.querySelector('[data-retour="' + etatPage.voir + '"]');
         etatPage.voir = null;
-        if (vu && vu.firstChild && vu.scrollIntoView) { setTimeout(function () { if (document.contains(vu)) { vu.scrollIntoView({ block: "nearest" }); } }, 0); }
+        if (vu && vu.firstChild && vu.scrollIntoView) {
+          queueMicrotask(function () {
+            if (vu.isConnected) { vu.scrollIntoView({ block: "nearest", behavior: "instant" }); }
+          });
+        }
       }
       var applique = { now: "faitMaintenant", caster_restart: "faitRedemarrage", poller_minute: "faitMinute", poller_5s: "faitSecondes" };
       var regs = {};
@@ -828,9 +864,14 @@
           if (!/^[A-Za-z0-9_.-]{1,100}$/.test(mp)) { etatPage.inspection = { erreur: t.mpInvalide }; o.rendre(); return; }
           etatPage.inspection = { attente: true, mp: mp, s: s };
           o.rendre();
-          o.api("/api/v1/rtcm/inspect/" + encodeURIComponent(mp) + "?seconds=" + s + (full ? "&full=true" : "")).then(function (r) {
+          var courante = etatPage.inspection;
+          o.api("/api/v1/rtcm/inspect/" + encodeURIComponent(mp) + "?seconds=" + s + "&timing=true" + (full ? "&full=true" : "")).then(function (r) {
+            if (etatPage.inspection !== courante) { return; }
             etatPage.inspection = { rep: r }; o.rendre();
-          }, function (e) { etatPage.inspection = { erreur: VR.raison(e, lg) }; o.rendre(); });
+          }, function (e) {
+            if (etatPage.inspection !== courante) { return; }
+            etatPage.inspection = { erreur: VR.raison(e, lg) }; o.rendre();
+          });
         });
       }
     }

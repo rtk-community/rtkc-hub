@@ -863,6 +863,45 @@ def partie_identifiants(h, fc, q, admin, proprio):
     verifier(mdp2 not in h.texte() and mdp1 not in h.texte(), 'mots de passe absents du journal du hub')
 
 
+def partie_droits(h, q, admin, lecteur, proprio, id_proprio):
+    """Les recherches de droits ne renvoient que la page demandée, même avec 2 501 bases."""
+    chemin = '/api/v1/bases?rights='
+    perso = f'owner&owner_id={id_proprio}'
+    for mode in ('owners', perso, 'rover'):
+        for jeton, attendu in ((None, 401), (lecteur, 403), (proprio, 403)):
+            st, _ = requete(h.port, 'GET', chemin + mode, jeton=jeton)
+            verifier(st == attendu, f'droits {mode} réservés à l’administration ({attendu})')
+    for params in ('owner', 'owner&owner_id=0', 'rover&owner_id=1', 'inconnu', 'owners&q=a', 'rover&limit=x'):
+        st, _ = requete(h.port, 'GET', chemin + params, jeton=admin)
+        verifier(st == 400, f'paramètres refusés pour les droits ({params})')
+
+    q("INSERT INTO bases (mountpoint, origin, state, owner_id, identifier)"
+      " SELECT 'ZZD' || lpad(i::text, 4, '0'), 'local', CASE WHEN i = 2 THEN 'archived' ELSE 'active' END,"
+      f" CASE WHEN i <> 1 THEN {int(id_proprio)} END, CASE WHEN i = 2501 THEN 'station_cible' ELSE 'serie' || i END"
+      " FROM generate_series(1, 2501) AS i")
+    total = int(q(f"SELECT count(*) FROM bases WHERE owner_id = {int(id_proprio)}"))
+    st, js = requete(h.port, 'GET', chemin + 'owners', jeton=admin)
+    apercu = next((p for p in (js or {}).get('owners', []) if p['owner_id'] == int(id_proprio)), {})
+    verifier(st == 200 and apercu.get('total') == total and len(apercu['items']) == 10,
+             'aperçu des droits limité à dix noms et total complet')
+    st, js = requete(h.port, 'GET', chemin + perso + '&q=zzd&limit=10&offset=2490', jeton=admin)
+    verifier(st == 200 and js['total'] == 2500 and len(js['items']) == 10 and
+             js['items'][-1] == {'owner_id': int(id_proprio), 'mountpoint': 'ZZD2501', 'state': 'active'},
+             'dernière page du propriétaire et champs limités aux droits')
+    st, js = requete(h.port, 'GET', chemin + perso + '&q=ZZD0001', jeton=admin)
+    verifier(st == 200 and js['total'] == 0 and not js['items'], 'seules les bases de ce propriétaire')
+    st, js = requete(h.port, 'GET', chemin + perso + '&q=ZZD0002', jeton=admin)
+    verifier(st == 200 and js['total'] == 1 and js['items'][0]['state'] == 'archived',
+             'le propriétaire garde les archives dans ses droits')
+    st, js = requete(h.port, 'GET', chemin + 'rover&q=ZZD&limit=5000', jeton=admin)
+    verifier(st == 200 and js['total'] == 2500 and len(js['items']) == 100 and
+             [b['mountpoint'] for b in js['items'][:2]] == ['ZZD0001', 'ZZD0003'],
+             'NTRIP écarte les archives avant la pagination et limite chaque page à cent résultats')
+    st, js = requete(h.port, 'GET', chemin + 'rover&q=STATION_cible', jeton=admin)
+    verifier(st == 200 and js['total'] == 1 and js['items'][0]['mountpoint'] == 'ZZD2501',
+             'recherche NTRIP par identifiant sur tout le réseau')
+
+
 def jouer(binaire, base_url, racine):
     socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vigie')
     q = lambda sql: socle.psql(base_url, 'essai_vigie', sql)  # noqa: E731
@@ -886,6 +925,12 @@ def jouer(binaire, base_url, racine):
                         jeton=admin)
         st, js = login(h.port, 'lecteur', MDP, None)
         lecteur = js['token'] if js else ''
+        st, js = requete(h.port, 'GET', '/api/v1/bases?rights=rover', jeton=admin)
+        verifier(st == 200 and js == {'rights': 'rover', 'total': 0, 'items': []},
+                 'aucune base fictive dans les droits NTRIP')
+        st, js = requete(h.port, 'GET', '/api/v1/bases?rights=owners', jeton=admin)
+        verifier(st == 200 and {'owner_id': int(id_proprio), 'total': 0, 'items': []} in js['owners'],
+                 'un propriétaire sans base a un total explicite')
         partie_bases_live(h, fc, q, admin, proprio, id_proprio)
         partie_journal(h, q, admin, lecteur, proprio)
         partie_situation(h, q, admin, lecteur, proprio)
@@ -898,6 +943,7 @@ def jouer(binaire, base_url, racine):
         st, js = requete(h.port, 'POST', '/api/v1/agents', {'name': 'essai'}, jeton=admin)
         verifier(st == 200 and js and str(js.get('token', '')).startswith('ai1.'), 'compte IA créé')
         partie_offres(h, q, admin, lecteur, proprio, (js or {}).get('token', ''), id_proprio)
+        partie_droits(h, q, admin, lecteur, proprio, id_proprio)
     finally:
         code = h.arreter()
         fc.arreter()

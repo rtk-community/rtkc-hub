@@ -31,7 +31,7 @@ module.exports = {
     'Annuler la demande': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
     'Voir la sortie': { dlg: /^Sortie de la dernière action$/ },
     // Contrôleur local de bascule absent de l'essai : la page le dit, aucune commande n'est envoyée.
-    'Contrôle local de bascule…': { msg: /Contrôleur local indisponible/, muet: { msg: /./ } },
+    'Contrôle local de bascule…': { msg: /Contrôleur local indisponible/, muet: { msg: /Le hub ne répond pas.+[Aa]ucune commande envoyée/ } },
     'Déclarer la fenêtre': { req: /^POST \/api\/v1\/maintenance\/windows$/, msg: INTERCEPTEE },
     'Enregistrer#2': { req: /^PUT \/api\/v1\/bascule\/controle$/, msg: INTERCEPTEE },
     'Remettre les choix recommandés': { rien: true },

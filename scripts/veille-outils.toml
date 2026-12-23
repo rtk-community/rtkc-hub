@@ -19,7 +19,7 @@ suivi = "tag"
 fichier = "deploy/docker/vbsd.Dockerfile"
 motif = 'ARG MRTKLIB_COMMIT=([0-9a-f]{40})'
 forme = "commit"
-role = "bibliothèque de vbsd (VBS en service) et moteur de référence du banc bench/mrtklib"
+role = "bibliothèque de vbsd, moteur du VBS (image du profil vbs)"
 
 [[outil]]
 nom = "vbsd (millipede-vbs-service)"

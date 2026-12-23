@@ -2,7 +2,18 @@
 
 ## À venir
 
+- VBS. La recette qui construit l’image du moteur `vbsd` est fournie : `deploy/docker/vbsd.Dockerfile`, que `docker-compose.yml` désignait sans l’avoir. Elle télécharge `vbsd` et MRTKLIB à des commits épinglés, sans correctif, et y pose le lanceur du dépôt (`deploy/vbsd/entrypoint.sh`), qui suit la consigne du hub, contrôle les fichiers de référence avant de démarrer ou de recharger le moteur, et ne laisse aucune ligne du moteur sur la sortie du conteneur. Commande : `docker compose --profile vbs build vbsd` (guide `docs/guides/installer-vbs.md`). Le lanceur est essayé avec un faux moteur ; l’image n’a pas été construite et rien n’a été joué avec le vrai moteur. Le réglage des tuiles par zone reste sans effet avec ce moteur, qui ne connaît pas l’option `--zones`. L’image garde aussi le fichier de licence de tomlc99, composant rangé dans MRTKLIB. Licences relevées sur les fichiers `LICENSE` aux commits épinglés : BSD-3-Clause pour `vbsd`, MIT pour tomlc99 (`THIRD_PARTY.md`). La construction nocturne des images (`images.yml`) construit désormais aussi celle de `vbsd` ; ce flux n’a pas encore tourné avec elle. Le lanceur n’écrit plus l’état `applied` des zones quand leur copie en service n’a pas pu être posée.
+
+- Documentation. Deux guides pas à pas pour l’installateur, à suivre une fois le hub installé : `docs/guides/installer-vbs.md` (VBS ; le moteur se construit avec la recette fournie) et `docs/guides/installer-open-meteo.md` (service en ligne ou serveur local). Liens depuis le README et `docs/exploitation.md`.
+
+- Documentation. Pages corrigées parce qu’elles contredisaient `docker-compose.yml` ou le code : `.env.example` (le service `vbsd` n’est lancé qu’avec le profil `vbs`), `docs/deploiement-vps.md` (même point), guides météo (le hub installé est le hub C ; les réglages météo de Vigie sont dans Système › Données ; Vigie n’a pas encore de carte « Sources météo » ; une erreur 400 n’ajoute pas d’attente).
+
+- Réseau. Prévisualisation des catalogues, collecte HTTPS sur demande et partage local d’un flux de base fixe.
+- Réseau. Outil `mh-sites` : reprise locale du catalogue des bases fixes d’un autre site (photo, delta, péremption, retrait local), sans liaison réelle entre sites.
+
 - Hub. Le dernier relevé du serveur se lit par un index : l'accueil, la page Serveur et la page Ressources ne relisent plus tous les relevés gardés à chaque affichage.
+
+- Journal. Export local facultatif par lots avec accusés de réception et file bornée.
 
 - Vigie. La fiche d’une base s’affiche tout de suite : le titre et les onglets paraissent dès que la base est lue, puis chaque bloc se remplit à l’arrivée de ses données. Un bloc qui attend écrit « Chargement… », jamais un zéro ni une alerte. Un onglet ne lit que ce qu’il montre. La page Ressources fait de même, et ne lit plus l’inventaire de la machine quand le relevé suffit.
 
@@ -10,25 +21,37 @@
 
 - Vigie. Les onglets de la fiche d’une base (Qualité, Réglages et accès, Historique, Mises à jour, Récepteurs) sont bien visibles : l’onglet affiché est plein, les autres cerclés. Le texte courant est en Verdana ; les titres et les chiffres gardent leur police. Le bouton « Fonctions » de la barre principale s’appelle « Index ».
 
+- Vigie, caster. L’inspecteur précise la durée réelle, la dernière réception des références et les niveaux MSM observés.
+
 - Vigie. L’arrêt d’une transformation demande confirmation. Les boutons de déconnexion et d’enregistrement indiquent quand ils sont disponibles. La lecture de la sourcetable se distingue de l’accès au formulaire. Le graphique du trafic conserve les heures partielles et distingue les mesures absentes des zéros.
+
+- Caster. Le Hub vérifie les quatre fichiers avant rechargement et signale une publication interrompue.
+- Caster. Après un arrêt brutal, le Hub retire lui-même les fichiers de travail restés dans le dossier du caster (anciens mots de passe hachés), sans gêner la publication suivante.
+- Caster. Le contrôle de migration (`--check-migration`) a un essai pour un fichier de configuration absent : code 1 et un seul message, sans numéro de ligne ni chemin.
 
 - Sécurité du hub (relecture du code). Le webhook personnel d'un compte ne peut plus viser la machine ni le réseau interne ; pour un service du réseau local, poser `ALERT_WEBHOOK_PRIVE=1`. Les envois d'alertes ont une durée totale bornée. Un compte IA ne lit plus les comptes, connexions et journaux des rovers. Remplir la table des verrouillages ne lève plus un verrouillage en cours. Une tête de requête envoyée par petits bouts ne ralentit plus le serveur. Les fichiers de travail des rovers ne sont lisibles que par le hub, et un journal PPK refusé est effacé. La clé de signature des mises à jour et les fichiers déposés sont écrits sur le disque avant d'être annoncés. Une heure d'archive de plus de 16 Mio est de nouveau compressée et exportable. Les téléchargements de produits GNSS sont plafonnés.
 - Installation et mise à jour. `.env` est toujours fermé aux autres comptes de la machine. L'outil qui applique les pairs WireGuard refuse toute ligne qui n'est pas celle d'un pair, et la mise à jour le repose. Une installation sans terminal dit que le pare-feu n'est pas appliqué. L'APK Android de développement n'est plus publié que depuis `main`.
 - Vigie. Les rubriques apparaissent dès que le compte et le mode de démonstration sont connus si les données tardent. Le bilan est lu une seule fois par actualisation. Sur l’accueil, les offres destinées aux propriétaires sont lues en parallèle des statistiques.
 
+- Vigie, comptes. Recherche des propriétaires et des bases sur le serveur, avec reprise de la pagination en cas de retrait.
+
 - Vigie. L’index Fonctions donne accès aux rubriques autorisées, aux calculs GNSS et aux fiches par identifiant. Les onglets passent à la ligne sur téléphone.
 
 - Vigie. Les interrupteurs actifs passent au vert, ou au bleu avec la palette pour daltoniens. Les règles de modération illisibles sont signalées sans proposer de les activer ou désactiver.
 
+- Vigie, VBS. Les neuf opérations d’administration restent ouvertes d’origine ; le nouveau réglage `VBS_ADMIN=0` les ferme. Les changements de contexte entre démonstration et exploitation empêchent les écritures depuis un écran périmé.
+
 - Vigie, Réseau. Catalogue des moteurs de correction par usage, disponibilité de NEAR sans rover, supervision et réglages de VBS+ sur publications locales. VBS+ reste éteint par défaut.
 - Vigie, Système › Données. Chaque interrupteur s'applique dès le clic. Couper un réglage demande une confirmation quand cela efface des données. « Enregistrer » ne sert plus qu'aux durées et aux adresses, et reste visible en bas de l'écran.
 - Vigie. Les interrupteurs de la validation automatique des appairages et des règles de modération sont de vrais interrupteurs, au clic et au clavier, verts quand ils sont allumés.
+- Vigie, rovers. La carte conserve le dessin lors des actualisations sans changement. Le zoom au clavier vise le point sélectionné.
 - Vigie, cartes. Fond OpenFreeMap plus lisible en thème sombre, noms de lieux en français, présent aussi sur la vue du monde de l'accueil. Si le fond ne peut pas s'afficher, la raison est écrite sous la carte.
 - Vigie. Pendant une panne, « Réessayer » ne déclenche plus l'action d'un autre bouton des pages Bases, Base, Signal et Modération.
 - Vigie, Accueil et Statistiques. Les courbes laissent un blanc quand un relevé manque, au lieu d'afficher zéro. Le pic, son heure et le détail des valeurs sont donnés dans Statistiques.
 - Vigie, cartes et Statistiques. Les lectures se font en parallèle, le dessin arrive plus tôt sur une liaison lente.
 - Vigie, cartes. Le fond OpenFreeMap est allumé d'origine. Le hub contacte tiles.openfreemap.org quand une carte est ouverte, y compris après la mise à jour d'un hub où ce réglage n'a jamais été touché. Il s'éteint dans Système › Données ; un choix déjà enregistré est gardé.
 - Vigie, Accueil. Quand toutes les bases sont dans un seul pays, la carte s'ouvre sur ce pays entier.
+- VBS. Ajout des outils de supervision et de conservation des journaux pour un lanceur externe.
 - Vigie, Réseau › VBS. La carte montre le pays entier, sauf pour une petite couverture locale. Un ancien calcul dont plus aucune base n'est active n'est dessiné qu'à la demande.
 - Vigie, Réseau › VBS. Nouvelle carte « Taille et forme des tuiles » : hexagones ou carrés, de 25 à 2 500 km², par pays ou par rectangle. Éteint par défaut. La page dit si vbsd a vraiment appliqué le réglage, ce qui demande son redémarrage. La carte de couverture a des vues « Monde » et « Europe », montre le contour des zones et dessine leurs tuiles à leur vraie taille.
 - Vigie, Réseau › VBS. Une zone « pays » suit le tracé du pays, îles proches comprises, avec 10 km de marge (20 km pour cinq pays aux côtes très découpées), au lieu d'un rectangle. Un étroit couloir en mer relie les îles, car vbsd n'accepte qu'un seul contour par zone. Les Fidji gardent un rectangle.

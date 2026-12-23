@@ -34,16 +34,18 @@ static int64_t mono_ms(void)
 }
 
 /* Trames disponibles ajoutées à `frames` (frame::drain_frames, puis l'objet de chaque trame). */
-static int drain(mh_framer *fr, json_t *frames, bool full)
+static int drain(mh_framer *fr, json_t *frames, bool full, int64_t received_ms)
 {
 	const uint8_t *f;
 	size_t n;
-	while (mh_framer_next(fr, &f, &n)) {
+	while ((received_ms < 0 || json_array_size(frames) < 300) && mh_framer_next(fr, &f, &n)) {
 		const uint8_t *pl = f + 3;
 		size_t pn = n - 6;
 		uint16_t t = mh_rtcm_msg_type(pl, pn);
 		json_t *item = json_pack("{s:i, s:s, s:I}", "type", (int)t, "family", mh_rtcm_family(t), "len", (json_int_t)n);
 		if (!item || json_array_append_new(frames, item) != 0)
+			return -1;
+		if (received_ms >= 0 && json_object_set_new(item, "received_ms", json_integer(received_ms)) != 0)
 			return -1;
 		bool nomem;
 		json_t *m = mh_rtcm_msm_json(pl, pn, &nomem);
@@ -65,7 +67,8 @@ void mh_h_ops_inspect(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	mh_qfield q[2] = {{.name = "seconds", .type = MH_Q_U64}, {.name = "full", .type = MH_Q_BOOL}};
+	mh_qfield q[3] = {{.name = "seconds", .type = MH_Q_U64}, {.name = "full", .type = MH_Q_BOOL},
+			   {.name = "timing", .type = MH_Q_BOOL}};
 	mh_ntrip *cl = nullptr;
 	mh_framer fr;
 	mh_framer_init(&fr);
@@ -75,7 +78,7 @@ void mh_h_ops_inspect(mh_ctx *c)
 		goto out;
 	size_t mpl;
 	const char *mp = mh_bases_path(c, "mp", &mpl);
-	if (!mp || mh_query(c, q, 2) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
+	if (!mp || mh_query(c, q, 3) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
 	if (!mh_valid_mountpoint(mp, mpl)) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mountpoint invalide", 0);
@@ -84,6 +87,7 @@ void mh_h_ops_inspect(mh_ctx *c)
 	uint64_t seconds = q[0].present ? q[0].u : 5;
 	seconds = seconds < 1 ? 1 : seconds > 15 ? 15 : seconds;
 	bool full = q[1].present && q[1].b;
+	bool timing = q[2].present && q[2].b;
 	/* streams::endpoint_for */
 	const char *v[1] = {mp};
 	static const unsigned t[1] = {MH_OID_TEXT};
@@ -132,7 +136,9 @@ void mh_h_ops_inspect(mh_ctx *c)
 		if (rc != 1)
 			break;
 		bytes += n;
-		if (mh_framer_push(&fr, buf, n) != 0 || drain(&fr, frames, full) != 0) {
+		/* Instant du dernier bloc lu par la sonde, distinct de l'époque GNSS. */
+		int64_t received_ms = timing ? mono_ms() - start : -1;
+		if (mh_framer_push(&fr, buf, n) != 0 || drain(&fr, frames, full, received_ms) != 0) {
 			rc = -2;
 			break;
 		}
@@ -148,6 +154,14 @@ void mh_h_ops_inspect(mh_ctx *c)
 			      "bytes", (json_int_t)bytes, "crc_errors", (json_int_t)fr.crc_errors, "frames", frames);
 	if (!o)
 		goto mem;
+	if (timing) {
+		const char *stop = json_array_size(frames) == 300 ? "limit" : rc == 0 ? "eof" : "timeout";
+		if (json_object_set_new(o, "elapsed_ms", json_integer(mono_ms() - start)) != 0 ||
+		    json_object_set_new(o, "stop", json_string(stop)) != 0) {
+			json_decref(o);
+			goto mem;
+		}
+	}
 	mh_resp_json(c, 200, o);
 	goto done;
 mem:
@@ -159,6 +173,6 @@ out:
 	json_decref(frames);
 	mh_ntrip_close(cl);
 	mh_framer_free(&fr);
-	mh_qfields_free(q, 2);
+	mh_qfields_free(q, 3);
 	mh_db_release(c->app->db, db);
 }

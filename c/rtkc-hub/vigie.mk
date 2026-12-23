@@ -191,6 +191,11 @@ vigie-cartes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-temps-cartes.cjs controle
 check: vigie-cartes-check
 
+.PHONY: vigie-carte-actualisations-check
+vigie-carte-actualisations-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-carte-actualisations.cjs
+check: vigie-carte-actualisations-check
+
 .PHONY: vigie-interrupteurs-check
 vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie

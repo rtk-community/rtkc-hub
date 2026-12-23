@@ -54,7 +54,8 @@ def jouer(binaire, base_url, racine):
     moteur.write_text("#!/bin/sh\nexit 2\n")
     moteur.chmod(0o700)
     h = socle.Hub(binaire, base_url, 'essai_vbsv', racine / 'hub',
-                  {'ADMIN_PASSWORD': ADMIN, 'VBS_ENABLE': '1', 'VBS_MOUNTPOINT': 'VBS', 'VBSD_BIN': str(moteur),
+                  {'ADMIN_PASSWORD': ADMIN, 'VBS_ENABLE': '1', 'VBS_ADMIN': '1',
+                   'VBS_MOUNTPOINT': 'VBS', 'VBSD_BIN': str(moteur),
                    'VBS_WITNESSES': 'TEM1'})
     try:
         verifier(h.attendre(), 'le hub démarre')

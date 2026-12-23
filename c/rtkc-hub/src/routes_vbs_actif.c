@@ -46,7 +46,8 @@ static mh_db *entree(mh_ctx *c, mh_user *u, bool admin)
 		mh_db_release(c->app->db, db);
 		return nullptr;
 	}
-	if (!(admin ? mh_require(c, u, MH_ROLE_ADMIN) : mh_staff(c, u))) {
+	if (!(admin ? mh_require(c, u, MH_ROLE_ADMIN) : mh_staff(c, u)) ||
+	    (admin && !mh_vbs_exploitation(c, db, u))) {
 		mh_user_free(u);
 		mh_db_release(c->app->db, db);
 		return nullptr;
@@ -93,10 +94,11 @@ static json_t *etat(mh_db *db, const mh_config *cfg)
 		en = cfg->vbs_enabled;
 	json_t *mk = nullptr, *why = nullptr;
 	marqueur(cfg, &mk, &why);
-	return json_pack("{s:b, s:s, s:b, s:b, s:s, s:o, s:o, s:i}", "enabled", en, "origin", m == 1 ? "reglage" : "defaut",
+	return json_pack("{s:b, s:s, s:b, s:b, s:s, s:o, s:o, s:i, s:b}", "enabled", en, "origin", m == 1 ? "reglage" : "defaut",
 			 "setting_unreadable", m == -3, "env_default", cfg->vbs_enabled, "mountpoint",
 			 cfg->vbs_mountpoint ? cfg->vbs_mountpoint : "VBS", "marker", mk ? mk : json_null(),
-			 "marker_reason", why ? why : json_null(), "propagation_s", MH_VBSA_CACHE_MS / 1000);
+			 "marker_reason", why ? why : json_null(), "propagation_s", MH_VBSA_CACHE_MS / 1000,
+			 "administration", cfg->vbs_admin);
 }
 
 /* GET /api/v1/vbs/settings */

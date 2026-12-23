@@ -17,13 +17,11 @@ base et le rendre utile :
 
 ## 1. Avant de commencer : quel hub ?
 
-Ces quatre fonctions sont propres au **hub en C** (la nouvelle version du hub, en cours de
-migration). L'installation actuelle (`deploy/install.sh`) construit le hub en **Rust**, qui ne
-les a pas. La façon de mettre en service le hub en C chez un installateur n'est **pas précisée
-dans le dépôt**.
+Ces quatre fonctions sont propres au **hub en C**. C'est lui que construit et installe
+`deploy/install.sh` : l'image du hub ne contient plus que le hub C. L'ancien hub en Rust, qui ne
+les a pas, n'est plus installé.
 
-Source : `CHANGELOG.md` (« Hub C, météo GNSS (1/3) », « (2/3) », « (3/3) » : « Routes propres
-au hub C »), `deploy/docker/hub.Dockerfile`.
+Source : `README.md` (« Ce que fait le hub »), `deploy/docker/hub.Dockerfile`.
 
 ## 2. Export SINEX-TRO
 
@@ -33,8 +31,8 @@ base) et le nombre de satellites. Pas de gradient : le calcul PPP n'en estime pa
 
 **L'allumer :**
 
-1. Back-office : **Système › Serveur**, réglage **Météo GNSS**. Le changement est inscrit au
-   journal.
+1. Vigie : **Système › Données**, groupe **Météo GNSS**, réglage « Délais troposphériques
+   (SINEX-TRO) ». Le changement est inscrit au journal.
 2. Le retard humide vient du **calcul PPP de la base** : ce calcul s'active base par base, dans
    la fiche de la base.
 3. Le fichier se télécharge dans la **fiche de la base**, partie **Position**.
@@ -53,7 +51,7 @@ protocole de mesure.
 
 **L'allumer :**
 
-1. **Système › Serveur › Météo GNSS**, réglage **Contrôle EPN**. Inscrit au journal.
+1. **Système › Données › Météo GNSS**, réglage « Contrôle EPN des délais troposphériques ». Inscrit au journal.
 2. Donnez l'**adresse** du fichier public de la station de référence : le hub n'en a **aucune
    par défaut**.
 
@@ -71,7 +69,7 @@ de valeurs par base et les montre dans la **fiche de la base**, partie **Santé 
 adresse par défaut** : l'administrateur la donne. Le hub le relit au plus tous les quarts d'heure
 et ne montre que l'échelle « G » publiée par la NOAA.
 
-**L'allumer :** **Système › Serveur › Météo GNSS** (inscrit au journal).
+**L'allumer :** **Système › Données › Météo GNSS** (inscrit au journal).
 
 **L'éteindre efface tout.** Aucun seuil n'est inventé, et rien de personnel n'est gardé.
 
@@ -89,8 +87,10 @@ trouve la base, et range la réponse avec sa source et son heure. La pression vi
 c'est elle qui compte pour la part sèche du retard. Cette pression est la sortie d'un **modèle**
 de prévision, pas une mesure ; elle est rangée comme « analyse », jamais comme « observation ».
 
-**Éteint par défaut, et choix dans l'administration.** Dans **Système › Serveur › Météo GNSS**,
-la carte **Sources météo** :
+**Éteint par défaut, et choix de l'administrateur.** L'écran Vigie n'a pas encore de carte
+« Sources météo » (sa page Système › Données, groupe « Météo GNSS », porte les trois autres
+fonctions) : ce réglage se fait par l'API du hub, pas à pas dans
+[Installer Open-Meteo](installer-open-meteo.md). Il comprend :
 
 1. une case « allumer » (éteinte) ;
 2. la **liste des modules** présents dans le hub : l'administrateur en choisit **un seul**. Un
@@ -130,8 +130,9 @@ jamais rangée en base** : l'administration dit seulement « clé lisible » ou 
   l'appel.
 - **Premier refus (401 ou 403)** : le module se **suspend** jusqu'à une action de l'administrateur
   (changer ses réglages, ou « Reprendre »). **429** : le hub attend le temps demandé par le service,
-  sinon une attente qui double de 60 s à 1 heure. Panne, délai dépassé, réponse refusée ou sans
-  donnée : même attente qui double.
+  sinon une attente qui double de 60 s à 1 heure. Panne, délai dépassé, réponse illisible ou sans
+  donnée : même attente qui double. Une **erreur 400** (modèle, variable ou position refusés par
+  le service) n'ajoute aucune attente : nouvel essai au rythme normal.
 - **Aucune valeur inventée** : réponse absente, illisible ou hors bornes (pression de 300 à 1100
   hPa, température de −90 à 60 °C, humidité de 0 à 100 %) = rejetée en entier, et la page montre « — ».
   Une valeur plus vieille que l'**âge maximal** (3 h par défaut) n'est jamais montrée. Un saut de
@@ -257,7 +258,6 @@ Source : `CHANGELOG.md`, `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
 
 ## 8. Ce que le dépôt ne précise pas
 
-- La mise en service du hub en C chez un installateur.
 - Ce que devient l'export SINEX-TRO déjà produit quand on l'éteint.
 - Les seuils d'un « bon » accord avec la station EPN : à fixer par un protocole de mesure ; le protocole proposé (à valider) est dans `docs/protocoles/meteo-gnss-accord-epn.md`.
 - Le format réel d'Open-Meteo, les prix de ses offres payantes et ses réponses de limite (voir la

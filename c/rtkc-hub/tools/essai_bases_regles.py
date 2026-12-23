@@ -74,7 +74,7 @@ def jouer(args, base_url, racine):
     q = lambda sql: socle.psql(base_url, DB, sql)  # noqa: E731
     fc, port_fc, log_fc = faux_caster(Path(args.c).resolve().parent / 'faux-caster', racine / 'caster-faux', {})
     h = socle.Hub(Path(args.c).resolve(), base_url, DB, racine / 'hub',
-                  {'ADMIN_PASSWORD': ADMIN, 'HUB_TRUSTED_PROXIES': '127.0.0.1/32',
+                  {'ADMIN_PASSWORD': ADMIN, 'VBS_ADMIN': '1', 'HUB_TRUSTED_PROXIES': '127.0.0.1/32',
                    'CASTER_ADM_PORT': str(port_fc), 'MH_POLLER': str(Path(args.poller).resolve())})
     try:
         verifier(h.attendre(), 'le hub démarre')

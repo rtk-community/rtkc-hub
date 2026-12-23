@@ -31,6 +31,18 @@
 
 #include "mh_common.h"
 
+/* Le lecteur voit les indicateurs de Vigie. Aucune adresse, position ou
+ * identification du logiciel du rover ne quitte la base pour ce rôle. */
+#define SQL_VBS_ROVERS_LECTEUR \
+	"SELECT COALESCE(json_agg(json_build_object(" \
+	" 'session_id', s.id, 'vbs_active', s.vbs_active, 'virtual_mountpoint', s.virtual_mountpoint," \
+	" 'duration_s', extract(epoch FROM now() - s.started_at)::bigint," \
+	" 'ttff_s', r.ttff_s, 'fix_losses', r.fix_losses," \
+	" 'fix_pct', round((100 * r.time_fix_s / NULLIF(r.time_fix_s + r.time_float_s +" \
+	" r.time_dgnss_s + r.time_single_s, 0))::numeric, 1)) ORDER BY s.started_at DESC), '[]'::json)" \
+	" FROM sessions s LEFT JOIN rover_sessions r ON r.session_id = s.id" \
+	" WHERE s.ended_at IS NULL AND s.kind = 'client' AND s.mountpoint = $1"
+
 /* Lecture réservée à l'équipe : une requête scalaire JSON rendue telle quelle. */
 static void staff_json(mh_ctx *c, const char *sql_id, int n, const char *const *v, const unsigned *t)
 {
@@ -47,6 +59,8 @@ static void staff_json(mh_ctx *c, const char *sql_id, int n, const char *const *
 			mh_json_reply(c, mh_q(db, SQL_VBS_COVERAGE, 0, nullptr, nullptr));
 		else if (!strcmp(sql_id, "probes"))
 			mh_json_reply(c, mh_q(db, SQL_VBS_PROBES_LIST, 0, nullptr, nullptr));
+		else if (u.role == MH_ROLE_VIEWER)
+			mh_json_reply(c, mh_qt(db, SQL_VBS_ROVERS_LECTEUR, n, v, nullptr, t));
 		else
 			mh_json_reply(c, mh_qt(db, SQL_VBS_ROVERS, n, v, nullptr, t));
 	}
@@ -55,9 +69,22 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
+/* VBS_ADMIN est indépendant de l’interrupteur du moteur. Une installation
+ * peut préparer les références à froid. Chaque route conserve ses droits.
+ * Ouvert d’origine ; VBS_ADMIN=0 ferme les neuf opérations (404). */
+NODISCARD static bool administration(mh_ctx *c)
+{
+	if (c->app->cfg.vbs_admin)
+		return true;
+	mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+	return false;
+}
+
 /* GET /api/v1/vbs/coordinates : jamais les valeurs, seulement la description */
 void mh_h_vbs_list_coordinates(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	staff_json(c, "coords", 0, nullptr, nullptr);
 }
 
@@ -76,6 +103,8 @@ void mh_h_vbs_probes(mh_ctx *c)
 /* GET /api/v1/vbs/rovers : sessions en cours sur le mountpoint VBS */
 void mh_h_vbs_rovers(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	const char *v[1] = {c->app->cfg.vbs_mountpoint ? c->app->cfg.vbs_mountpoint : "VBS"};
 	static const unsigned t[1] = {MH_OID_TEXT};
 	staff_json(c, "rovers", 1, v, t);
@@ -123,7 +152,7 @@ void mh_h_vbs_coverage_refresh(mh_ctx *c)
 	mh_user u;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_require(c, &u, MH_ROLE_OPERATOR)) {
+	if (mh_require(c, &u, MH_ROLE_OPERATOR) && mh_vbs_exploitation(c, db, &u)) {
 		struct stat sb;
 		const char *bin = c->app->cfg.vbsd_bin;
 		if (!bin || stat(bin, &sb) != 0) {
@@ -140,9 +169,54 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
+/* Création (id nul) et reprise partagent le même verrou jusqu'à l'écriture.
+ * Le décompte suit l'acquisition du verrou dans une requête distincte. Une
+ * sonde déjà active ne consomme pas de nouvelle place, un id absent reste 404. */
+NODISCARD static bool reserver_sonde(mh_ctx *c, mh_db *db, const char *id)
+{
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		return false;
+	}
+	PGresult *r = mh_q(db, "LOCK TABLE vbs_probes IN SHARE ROW EXCLUSIVE MODE", 0, nullptr, nullptr);
+	if (mh_db_ok(r)) {
+		PQclear(r);
+		const char *v[1] = {id};
+		r = mh_q(db, "SELECT ($1::bigint IS NULL OR EXISTS "
+			     "(SELECT 1 FROM vbs_probes WHERE id = $1 AND NOT enabled))"
+			     " AND (" SQL_VBS_PROBES_ACTIVE ") >= 8", 1, v, nullptr);
+	}
+	if (!mh_db_ok(r) || PQntuples(r) != 1) {
+		mh_db_error(c, r);
+		PQclear(r);
+		mh_db_rollback(db);
+		return false;
+	}
+	bool plein = mh_db_bool(r, 0, 0);
+	PQclear(r);
+	if (plein) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
+			     "8 sondes actives au plus : chaque sonde occupe une tuile de vbsd en permanence", 0);
+		return false;
+	}
+	return true;
+}
+
+NODISCARD static bool valider_sonde(mh_ctx *c, mh_db *db)
+{
+	if (mh_db_commit(db) == 0)
+		return true;
+	mh_db_rollback(db);
+	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+	return false;
+}
+
 /* POST /api/v1/vbs/probes */
 void mh_h_vbs_create_probe(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
@@ -154,7 +228,8 @@ void mh_h_vbs_create_probe(mh_ctx *c)
 	char *name = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_body(c, "NewProbe", f, 4) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
+	if (mh_body(c, "NewProbe", f, 4) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR) ||
+	    !mh_vbs_exploitation(c, db, &u))
 		goto done;
 	size_t a, n;
 	mh_trim_unicode(f[0].s, f[0].len, &a, &n);
@@ -173,19 +248,6 @@ void mh_h_vbs_create_probe(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "position invalide", 0);
 		goto done;
 	}
-	PGresult *r = mh_q(db, SQL_VBS_PROBES_ACTIVE, 0, nullptr, nullptr);
-	if (!mh_db_ok(r) || PQntuples(r) != 1) {
-		mh_db_error(c, r);
-		PQclear(r);
-		goto done;
-	}
-	int64_t active = mh_db_i64(r, 0, 0);
-	PQclear(r);
-	if (active >= 8) {
-		mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
-			     "8 sondes actives au plus : chaque sonde occupe une tuile de vbsd en permanence", 0);
-		goto done;
-	}
 	if (!(name = strndup(f[0].s + a, n))) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
@@ -196,7 +258,9 @@ void mh_h_vbs_create_probe(mh_ctx *c)
 	mh_f64s(f[3].present ? f[3].d : 100.0, al);
 	const char *v[4] = {name, la, lo, al};
 	static const unsigned t[4] = {MH_OID_TEXT, MH_OID_FLOAT8, MH_OID_FLOAT8, MH_OID_FLOAT8};
-	r = mh_qt(db, SQL_VBS_PROBE_INSERT, 4, v, nullptr, t);
+	if (!reserver_sonde(c, db, nullptr))
+		goto done;
+	PGresult *r = mh_qt(db, SQL_VBS_PROBE_INSERT, 4, v, nullptr, t);
 	if (!mh_db_ok(r) || PQntuples(r) != 1) {
 		const char *st = r ? PQresultErrorField(r, PG_DIAG_SQLSTATE) : nullptr;
 		if (st && !strcmp(st, "23505"))
@@ -204,10 +268,13 @@ void mh_h_vbs_create_probe(mh_ctx *c)
 		else
 			mh_api_error(c, MH_E_INTERNAL, nullptr, r ? PQresultErrorMessage(r) : "base injoignable", 0);
 		PQclear(r);
+		mh_db_rollback(db);
 		goto done;
 	}
 	int64_t id = mh_db_i64(r, 0, 0);
 	PQclear(r);
+	if (!valider_sonde(c, db))
+		goto done;
 	mh_resp_json(c, 200, json_pack("{s:I, s:s}", "id", (json_int_t)id, "name", name));
 done:
 	mh_user_free(&u);
@@ -220,6 +287,8 @@ out:
 /* PATCH /api/v1/vbs/probes/{id} */
 void mh_h_vbs_update_probe(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
@@ -229,21 +298,28 @@ void mh_h_vbs_update_probe(mh_ctx *c)
 		goto out;
 	int64_t id;
 	if (mh_path_id(c, "id", &id) != 0 || mh_body(c, "ProbePatch", f, 1) != 0 ||
-	    !mh_require(c, &u, MH_ROLE_OPERATOR))
+	    !mh_require(c, &u, MH_ROLE_OPERATOR) ||
+	    !mh_vbs_exploitation(c, db, &u))
 		goto done;
 	if (f[0].present) {
 		char ids[32];
 		mh_i64s(id, ids);
 		const char *v[2] = {ids, f[0].b ? "true" : "false"};
 		static const unsigned t[2] = {MH_OID_INT8, MH_OID_BOOL};
+		if (f[0].b && !reserver_sonde(c, db, ids))
+			goto done;
 		PGresult *r = mh_qt(db, SQL_VBS_PROBE_ENABLE, 2, v, nullptr, t);
 		if (!mh_db_ok(r)) {
 			mh_db_error(c, r);
 			PQclear(r);
+			if (f[0].b)
+				mh_db_rollback(db);
 			goto done;
 		}
 		bool none = !strcmp(PQcmdTuples(r), "0");
 		PQclear(r);
+		if (f[0].b && !valider_sonde(c, db))
+			goto done;
 		if (none) {
 			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
 			goto done;
@@ -260,6 +336,8 @@ out:
 /* DELETE /api/v1/vbs/probes/{id} */
 void mh_h_vbs_delete_probe(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
@@ -267,7 +345,8 @@ void mh_h_vbs_delete_probe(mh_ctx *c)
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	int64_t id;
-	if (mh_path_id(c, "id", &id) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
+	if (mh_path_id(c, "id", &id) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR) ||
+	    !mh_vbs_exploitation(c, db, &u))
 		goto done;
 	char ids[32];
 	mh_i64s(id, ids);
@@ -294,6 +373,8 @@ out:
 /* DELETE /api/v1/vbs/coordinates/{mp} (opérateur) : puis fichiers du caster (erreur ignorée). */
 void mh_h_vbs_delete_coordinates(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
@@ -308,7 +389,7 @@ void mh_h_vbs_delete_coordinates(mh_ctx *c)
 		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
 		goto done;
 	}
-	if (mh_nul_500(c, mp, mpl))
+	if (!mh_vbs_exploitation(c, db, &u) || mh_nul_500(c, mp, mpl))
 		goto done;
 	const char *v[1] = {mp};
 	static const unsigned t[1] = {MH_OID_TEXT};
@@ -488,6 +569,8 @@ out:
 /* GET /api/v1/vbs/bases */
 void mh_h_vbs_bases(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
@@ -516,6 +599,8 @@ out:
 /* PUT /api/v1/vbs/coordinates?name= : document de coordonnées (format vbsd) en corps. */
 void mh_h_vbs_import_coordinates(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
@@ -526,7 +611,8 @@ void mh_h_vbs_import_coordinates(mh_ctx *c)
 	size_t nl = 0;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_query(c, q, 1) != 0 || mh_body_value(c, &doc) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
+	if (mh_query(c, q, 1) != 0 || mh_body_value(c, &doc) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR) ||
+	    !mh_vbs_exploitation(c, db, &u))
 		goto done;
 	if (q[0].present) {
 		name = malloc(q[0].len + 1);
@@ -605,13 +691,15 @@ out:
 /* POST /api/v1/vbs/reload : fichiers de vbsd régénérés, puis ceux du caster. */
 void mh_h_vbs_reload(mh_ctx *c)
 {
+	if (!administration(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
 	mh_user u;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_require(c, &u, MH_ROLE_OPERATOR)) {
+	if (mh_require(c, &u, MH_ROLE_OPERATOR) && mh_vbs_exploitation(c, db, &u)) {
 		char err[512];
 		int ch = mh_vbs_sync(db, &c->app->cfg, err, sizeof err);
 		if (ch < 0) {

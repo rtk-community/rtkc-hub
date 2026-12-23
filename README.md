@@ -41,7 +41,7 @@ contre elle sur les mêmes entrées.
 | **Mode démonstration** : tant qu'il n'y a aucune vraie base ni aucun caster public, Vigie montre une douzaine de bases et une vingtaine de rovers fictifs, marqués comme tels, jamais écrits en base ni envoyés au caster ; il s'éteint de lui-même à la première vraie base, ou dans la page « Données » de Vigie | `backoffice` | allumé par défaut |
 | **PPP des bases** : position calculée comparée à la position déclarée | `ppp` | expérimental, au repos tant qu'aucune base n'est suivie |
 | **SSR** : combinaison de flux SSR ; SSR régional par Ginan (profil Compose `ginan`) | `ssr`, `ginan` | expérimental |
-| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci (service Compose sous le profil `vbs`) | `vbsd` | expérimental, éteint par défaut |
+| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; la recette `deploy/docker/vbsd.Dockerfile` le télécharge et le compile à la demande (service Compose sous le profil `vbs`). Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut |
 | **Base la plus proche** (`NEAR`) dans le caster | `caster` | en construction |
 | **Bascule entre deux machines** ([`deploy/failover/README.md`](deploy/failover/README.md)) et outil de contrôle avant bascule, en lecture seule ([`deploy/bascule/README.md`](deploy/bascule/README.md)) | — | en développement, pas prêt pour un déploiement |
 | **Rover de RTK Community** : programme et application Android (`espace-rover/`, `android/`) | — | en développement |
@@ -74,12 +74,21 @@ démarre l'ensemble. À la fin, il affiche l'adresse du back-office et le mot de
   reconstruction, redémarrage).
 - Essai sur un PC Windows avec Docker Desktop : `deploy/install.ps1` (pour essayer seulement).
 
+**Deux fonctions facultatives ont leur guide pas à pas**, à suivre une fois le hub installé :
+
+- **VBS (station virtuelle)** : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md).
+  Le moteur de calcul n'est pas dans ce dépôt : le guide dit quoi fournir et quoi régler.
+- **Open-Meteo** (pression, température et humidité près des bases, en ligne ou sur un serveur
+  local) : [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md).
+
 ## Documentation
 
 | Sujet | Page |
 | --- | --- |
 | Manuel complet (hub, Station, API) | [`docs/manuel/fr/manuel.md`](docs/manuel/fr/manuel.md) ([en anglais](docs/manuel/en/manual.md)) |
 | Guide du propriétaire de base | [`docs/manuel/fr/guide-proprietaire.md`](docs/manuel/fr/guide-proprietaire.md) |
+| Installer le VBS (station virtuelle) | [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) |
+| Installer Open-Meteo (en ligne ou serveur local) | [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md) |
 | Exploitation : sauvegardes, TLS, VPN, mises à jour | [`docs/exploitation.md`](docs/exploitation.md) |
 | Restauration sur une machine neuve (pas à pas, durées mesurées) | [`docs/exploitation/restauration.md`](docs/exploitation/restauration.md) |
 | Réglages sûrs par défaut | [`docs/exploitation/securite-par-defaut.md`](docs/exploitation/securite-par-defaut.md) |

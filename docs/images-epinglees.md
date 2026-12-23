@@ -11,6 +11,7 @@ commentaire au-dessus dit la version et la date du relevé.
 | --- | --- | --- |
 | `deploy/docker/hub.Dockerfile` (deux étapes) | `debian:trixie-slim` | `sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979` |
 | `deploy/docker/station.Dockerfile` (deux étapes) | `debian:trixie-slim` | même empreinte |
+| `deploy/docker/vbsd.Dockerfile` (deux étapes) | `debian:trixie-slim` | même empreinte |
 | `deploy/frontal/Dockerfile` | `nginx:1.30-alpine` | `sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce` |
 | `deploy/ginan/Dockerfile` (`ARG BASE`) | `ubuntu:24.04` | `sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09` |
 | `scripts/capacite/hub-rust.Dockerfile` | `rust:1-slim-trixie`, `debian:trixie-slim` | `sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819`, même empreinte Debian |

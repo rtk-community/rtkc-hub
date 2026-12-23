@@ -85,6 +85,7 @@ x-hub-env: &hub-env
   # VBS (station virtuelle, service vbsd) : allumé et éteint dans Vigie (Réseau › VBS) ; VBS_ENABLE
   # n'est que la valeur de départ tant que rien n'y a été réglé.
   VBS_ENABLE: ${VBS_ENABLE:-0}
+  VBS_ADMIN: ${VBS_ADMIN:-1}
   VBS_MOUNTPOINT: ${VBS_MOUNTPOINT:-VBS}
   VBS_CONFIG_DIR: /etc/vbs
   # Bases témoins exclues du calcul du VBS (noms exacts séparés par des virgules ; vide par défaut).
@@ -447,10 +448,11 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # VBS : station virtuelle (millipede-vbs-service + MRTKLIB). Toujours lancé, mais au repos tant
-  # que le VBS est éteint : le back-office écrit /etc/vbs/actif.conf (« actif=0 » ou « actif=1 »)
-  # quand on l'allume ou l'éteint dans Vigie (Réseau › VBS), et l'entrypoint démarre ou arrête vbsd
-  # (deploy/vbsd/entrypoint.sh). L'ancien profil « vbs » (COMPOSE_PROFILES=vbs) n'a plus d'effet.
+  # VBS (station virtuelle), facultatif : profil « vbs ». L'image se construit ici : la recette
+  # deploy/docker/vbsd.Dockerfile récupère le moteur externe vbsd et MRTKLIB à des commits épinglés
+  # et y pose le lanceur deploy/vbsd/entrypoint.sh. Vigie écrit /etc/vbs/actif.conf (« actif=0 »
+  # ou « actif=1 ») ; le lanceur applique ce réglage et gère la conservation du journal comme
+  # décrit dans deploy/vbsd/README.md, même lorsque le moteur est au repos.
   # Pas de port publié : seul le caster s'y connecte (réseau Docker interne).
   vbsd:
     security_opt: ["no-new-privileges:true"]
@@ -458,7 +460,7 @@ services:
       context: .
       dockerfile: deploy/docker/vbsd.Dockerfile
     image: rtkc-hub/vbsd:local
-    # Copie publiée : vbsd n'est pas fourni ici ; profil « vbs » pour qu'il ne soit ni construit ni lancé.
+    # Sans le profil « vbs », le service n'est ni construit ni lancé.
     profiles: [vbs]
     environment:
       VBS_CASTER: caster:2101
@@ -478,8 +480,8 @@ services:
       caster: { condition: service_started }
       backoffice: { condition: service_started }
     restart: unless-stopped
-    # Journal Docker du conteneur : plus rien de vbsd (ses lignes vont dans /var/log/vbsd), seulement
-    # les messages du lanceur (attente des fichiers, durée en vigueur, fichiers effacés). Petit et
+    # Journal Docker du conteneur : réserver aux seuls messages du lanceur, sans lignes du
+    # moteur (attente des fichiers, durée en vigueur, nombre de fichiers effacés). Petit et
     # sans copie tournante, pour ne garder aucune copie plus longue que le réglage.
     logging:
       driver: json-file

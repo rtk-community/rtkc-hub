@@ -53,6 +53,9 @@ hub_addresses: [127.0.0.1]
 EOF
     "$CASTER" -c "$W/caster.yaml" --check > "$W/check.log" 2>&1 \
       || { cat "$W/check.log" >&2; echec "le caster C23 refuse une configuration minimale"; }
+    "$CASTER" -c "$W/caster.yaml" --check-migration > "$W/migration.log" 2>&1 \
+      || { cat "$W/migration.log" >&2; echec "contrôle de migration sur la configuration minimale"; }
+    sh tools/migration-caster/essai.sh || echec "essais de la migration et de la reprise du Hub"
     # Rechargement des écoutes (no_adm, proxy_protocol) sur le caster C23, avec le jeu d'essai
     # fabriqué de scripts/caster-recharge-check.py (aucune donnée de l'ancien caster).
     mkdir -p "$W/recharge"

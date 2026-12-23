@@ -85,22 +85,81 @@ static bool staff(mh_ctx *c, const mh_user *u)
 	return false;
 }
 
-/* GET /api/v1/bases?origin&state&q&qc&bench&limit&offset */
+enum { ORIGINE, ETAT, TERME, QC, BANC, LIMITE, DEBUT, DROITS, PROPRIO, NQ_BASES };
+
+/* Vigie, administration des droits. L'aperçu inclut les propriétaires sans base et
+ * les archives. Les propositions NTRIP écartent les archives avant la pagination. */
+static void bases_droits(mh_ctx *c, mh_db *db, const mh_user *u, const mh_qfield *q)
+{
+	if (!mh_require(c, u, MH_ROLE_ADMIN))
+		return;
+	const char *mode = q[DROITS].s;
+	bool resume = !strcmp(mode, "owners"), proprio = !strcmp(mode, "owner");
+	if (memchr(mode, 0, q[DROITS].len) || (q[TERME].present && memchr(q[TERME].s, 0, q[TERME].len)) ||
+	    (!resume && !proprio && strcmp(mode, "rover")) ||
+	    proprio != q[PROPRIO].present || (proprio && q[PROPRIO].i < 1) ||
+	    q[ORIGINE].present || q[ETAT].present || q[QC].present || q[BANC].present ||
+	    (resume && (q[TERME].present || q[LIMITE].present || q[DEBUT].present))) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "paramètres de recherche des droits invalides", 0);
+		return;
+	}
+	if (resume) {
+		mh_json_reply(c, mh_q(db,
+			"WITH noms AS (SELECT owner_id, mountpoint, row_number() OVER (PARTITION BY owner_id"
+			" ORDER BY mountpoint COLLATE \"C\") AS rang FROM bases WHERE owner_id IS NOT NULL),"
+			" apercu AS (SELECT u.id AS owner_id, count(n.mountpoint) AS total,"
+			" COALESCE(json_agg(n.mountpoint ORDER BY n.rang) FILTER (WHERE n.rang <= 10), '[]'::json) AS items"
+			" FROM users u LEFT JOIN noms n ON n.owner_id = u.id"
+			" WHERE u.kind = 'human' AND u.role = 'owner' GROUP BY u.id)"
+			" SELECT json_build_object('rights', 'owners', 'owners',"
+			" COALESCE(json_agg(a ORDER BY a.owner_id), '[]'::json)) FROM apercu a",
+			0, nullptr, nullptr));
+		return;
+	}
+	int64_t l = q[LIMITE].present ? q[LIMITE].i : 20, o = q[DEBUT].present ? q[DEBUT].i : 0;
+	char owner[32], lim[32], off[32];
+	if (proprio)
+		mh_i64s(q[PROPRIO].i, owner);
+	mh_i64s(l < 1 ? 1 : l > 100 ? 100 : l, lim);
+	mh_i64s(o < 0 ? 0 : o, off);
+	const char *v[] = {proprio ? owner : nullptr, q[TERME].present ? q[TERME].s : "", lim, off};
+	mh_json_reply(c, mh_q(db,
+		"WITH choix AS (SELECT mountpoint, owner_id, state FROM bases"
+		" WHERE (($1::bigint IS NULL AND state <> 'archived') OR owner_id = $1)"
+		" AND (strpos(lower(mountpoint), lower($2)) > 0 OR"
+		" ($1 IS NULL AND strpos(lower(identifier), lower($2)) > 0))),"
+		" page AS (SELECT * FROM choix ORDER BY mountpoint COLLATE \"C\" LIMIT $3 OFFSET $4)"
+		" SELECT json_build_object('rights', CASE WHEN $1 IS NULL THEN 'rover' ELSE 'owner' END,"
+		" 'total', (SELECT count(*) FROM choix), 'items',"
+		" COALESCE(json_agg(p ORDER BY p.mountpoint COLLATE \"C\"), '[]'::json)) FROM page p",
+		4, v, nullptr));
+}
+
+/* GET /api/v1/bases?origin&state&q&qc&bench&limit&offset ou ?rights=owners|owner|rover */
 void mh_h_bases_list(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
 	mh_user u;
-	mh_qfield q[7] = {{.name = "origin", .type = MH_Q_STR}, {.name = "state", .type = MH_Q_STR},
-			  {.name = "q", .type = MH_Q_STR},      {.name = "qc", .type = MH_Q_BOOL},
-			  {.name = "bench", .type = MH_Q_STR},  {.name = "limit", .type = MH_Q_I64},
-			  {.name = "offset", .type = MH_Q_I64}};
+	mh_qfield q[NQ_BASES] = {[ORIGINE] = {.name = "origin", .type = MH_Q_STR},
+			     [ETAT] = {.name = "state", .type = MH_Q_STR},
+			     [TERME] = {.name = "q", .type = MH_Q_STR},
+			     [QC] = {.name = "qc", .type = MH_Q_BOOL},
+			     [BANC] = {.name = "bench", .type = MH_Q_STR},
+			     [LIMITE] = {.name = "limit", .type = MH_Q_I64},
+			     [DEBUT] = {.name = "offset", .type = MH_Q_I64},
+			     [DROITS] = {.name = "rights", .type = MH_Q_STR},
+			     [PROPRIO] = {.name = "owner_id", .type = MH_Q_I64}};
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_query(c, q, 7) != 0)
+	if (mh_query(c, q, NQ_BASES) != 0)
 		goto done;
-	for (int k = 0; k < 5; k++)
+	if (q[DROITS].present) {
+		bases_droits(c, db, &u, q);
+		goto done;
+	}
+	for (int k = 0; k < LIMITE; k++)
 		if (q[k].present && q[k].type == MH_Q_STR && memchr(q[k].s, 0, q[k].len)) {
 			mh_api_error(c, MH_E_INTERNAL, nullptr, "octet nul dans un texte", 0);
 			goto done;
@@ -108,20 +167,20 @@ void mh_h_bases_list(mh_ctx *c)
 	char owner[32], lim[32], off[32];
 	if (u.role == MH_ROLE_OWNER)
 		mh_i64s(u.id, owner);
-	int64_t l = q[5].present ? q[5].i : 200, o = q[6].present ? q[6].i : 0;
+	int64_t l = q[LIMITE].present ? q[LIMITE].i : 200, o = q[DEBUT].present ? q[DEBUT].i : 0;
 	l = l < 1 ? 1 : l > 2000 ? 2000 : l;
 	o = o < 0 ? 0 : o;
 	mh_i64s(l, lim);
 	mh_i64s(o, off);
-	const char *v[8] = {q[0].present ? q[0].s : nullptr, q[1].present ? q[1].s : nullptr,
-			    q[2].present ? q[2].s : nullptr, q[3].present ? (q[3].b ? "true" : "false") : nullptr,
-			    q[4].present ? q[4].s : nullptr, u.role == MH_ROLE_OWNER ? owner : nullptr, lim, off};
+	const char *v[8] = {q[ORIGINE].present ? q[ORIGINE].s : nullptr, q[ETAT].present ? q[ETAT].s : nullptr,
+			    q[TERME].present ? q[TERME].s : nullptr, q[QC].present ? (q[QC].b ? "true" : "false") : nullptr,
+			    q[BANC].present ? q[BANC].s : nullptr, u.role == MH_ROLE_OWNER ? owner : nullptr, lim, off};
 	/* Score d'une base muette : null, avec son état (score_base.h, propre au hub C). */
 	json_t *lv = mh_json_cell(c, mh_q(db, SQL_BASES_LIST, 8, v, nullptr));
 	if (lv)
 		mh_score_repondre(c, db, lv, MH_SCORE_ITEMS, nullptr);
 done:
-	mh_qfields_free(q, 7);
+	mh_qfields_free(q, NQ_BASES);
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);
