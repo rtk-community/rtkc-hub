@@ -44,7 +44,8 @@ written by the project (see the [acknowledgements](#acknowledgements)). It bring
 
 - the **caster** (written in C23 by the project, `caster/` folder of the repository): it receives
   the streams from the bases and serves them to rovers. The virtual base `NEAR` (the base closest
-  to the position sent) and the virtual station `VBS` are still being built there;
+  to the position sent) is in service; the virtual station `VBS` is experimental and off by
+  default;
 - the **back-office**: API, web interface, alerts, sessions, statistics, caster configuration.
   The one installed by `deploy/install.sh` is the **C hub** (C23 programs of `c/rtkc-hub`, built by
   `deploy/docker/hub.Dockerfile`). The former **Rust** program (`crates/hub`) is no longer
@@ -93,7 +94,7 @@ secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), buil
 
 | Service | Port | Role |
 | --- | --- | --- |
-| caster | 2101/tcp | NTRIP v1/v2; `NEAR` and `VBS` being built |
+| caster | 2101/tcp | NTRIP v1/v2; `NEAR` in service; `VBS` experimental, off by default |
 | backoffice | 80/tcp, 8443/tcp | interface, API, `/health`, `/metrics`; HTTPS for the station API |
 | WireGuard | 51820/udp | tunnel from the bases to the caster (10.88.0.1) |
 | qc, transform, ppp, ssr, db, backup, host | — | internal services |
@@ -1596,6 +1597,11 @@ Details: `docs/contrat-api/` and `openapi-station-v1.yaml`.
 <a id="rover-api"></a>
 ## 16. Rover and developer API
 
+**The rover is not in this release.** The RTK Community Rover (`/rover` web app, Android app,
+program for computers and drones) is in development, not tested on a phone. The `/rover` page is
+off by default: it answers "404" until it is turned on in Vigie. What follows describes what the
+repository contains, not a shipped feature.
+
 **Rovers (R1 to R12)**: `/api/v1/rover/…`; anonymous access, device (`rv1.…` with dedicated NTRIP
 credentials) or application (`ra1.…`). Public map of the bases (R3), **recommended base** for a
 point (R4), WebSocket gateway for corrections (R5), "my session as seen by the hub" (R6), events
@@ -1643,7 +1649,7 @@ caster's corrections go to the autopilot (ArduPilot, PX4) as `GPS_RTCM_DATA` (18
 and its `GPS_RAW_INT` position stands in for NMEA (GGA to the caster for NEAR and virtual bases,
 NMEA outputs, local API, hub events). The program never sends a flight command: a heartbeat and a
 message-rate request, nothing else. Example in `espace-rover/rover/rover.example.toml`. Tests against a
-real autopilot (or ArduPilot SITL) are the owner's; meanwhile an in-memory fake autopilot checks
+real autopilot (or ArduPilot SITL) have not been done; meanwhile an in-memory fake autopilot checks
 the exchange in the core's tests.
 
 ---

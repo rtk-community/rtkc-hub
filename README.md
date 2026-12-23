@@ -28,34 +28,61 @@ différer.*
 Tout tourne dans Docker (`docker-compose.yml`). Le hub lui-même est écrit en **C23** (dossier
 [`c/rtkc-hub`](c/rtkc-hub)) : c'est la version que construit et installe
 `deploy/install.sh`. L'ancienne version en Rust (`crates/`) n'est plus installée ; elle reste dans
-le dépôt comme **référence de comparaison** pendant la migration : chaque partie du C est essayée
-contre elle sur les mêmes entrées.
+le dépôt comme **référence de comparaison** pendant la migration : les parties reprises du Rust
+sont comparées à des relevés figés de ses réponses. Les fonctions ajoutées depuis (mode
+démonstration, fond de carte, comptes des rovers) n'existent pas en Rust et ont leurs propres
+essais.
 
 | Fonction | Service | État |
 | --- | --- | --- |
-| **Caster NTRIP** versions 1 et 2 : sources, rovers, sourcetable, comptes et droits par point de montage ([`caster/README.md`](caster/README.md)) | `caster`, port 2101 | en service, écrit en C23 par le projet |
-| **Back-office et interface Vigie** : bases et leur cycle de vie, appairage et mises à jour des Stations, rovers et sessions, comptes (rôles, double authentification), alertes (webhook, Telegram), statistiques, métriques Prometheus (`/metrics`) | `backoffice`, port 80 sur le réseau local ; 8443 en HTTPS pour l'API des Stations | en service |
+| **Caster NTRIP** versions 1 et 2 : sources, rovers, sourcetable, comptes des bases ; comptes et droits des rovers par point de montage, réglés dans Vigie ([`caster/README.md`](caster/README.md)) | `caster`, port 2101 | en service, écrit en C23 par le projet ; l'accès des rovers est ouvert tant qu'aucun compte de rover n'est créé |
+| **Back-office et interface Vigie** : bases et leur cycle de vie, appairage et mises à jour des Stations, rovers et sessions, comptes (rôles, double authentification), alertes (webhook, Telegram), statistiques, métriques Prometheus (`/metrics`) | `backoffice`, port 80 sur le réseau local ; 8443 en HTTPS pour l'API des Stations | en service ; l'appairage d'une Station n'est rejoué par les essais qu'une fois par semaine |
 | **Contrôle qualité** des flux, par fenêtres de 10 secondes : latence, satellites, messages, écart de position, score de santé | `qc` | en service |
 | **Relais transformateur** : réécriture de la position de référence, filtrage des messages, flux republié | `transform` | en service |
-| **Sauvegardes** : copie de la base chaque nuit à 02:30 (gardée 14 jours) ; archive chiffrée (`age`) à 03:15, locale ou distante, à configurer ; restauration par `deploy/restore.sh` | `backup`, minuteur de l'hôte | en service ; la sauvegarde chiffrée demande une clé de l'exploitant |
+| **Sauvegardes** : copie de la base chaque nuit à 02:30 (gardée 14 jours) ; archive chiffrée (`age`) à 03:15, locale ou distante, à configurer ; restauration par `deploy/restore.sh` | `backup`, minuteur de l'hôte | en service ; la sauvegarde chiffrée demande une clé de l'exploitant ; la copie de 02:30 et le script `deploy/restore.sh` n'ont pas encore été rejoués avec le hub C |
 | **Mode démonstration** : tant qu'il n'y a aucune vraie base ni aucun caster public, Vigie montre une douzaine de bases et une vingtaine de rovers fictifs, marqués comme tels, jamais écrits en base ni envoyés au caster ; il s'éteint de lui-même à la première vraie base, ou dans la page « Données » de Vigie | `backoffice` | allumé par défaut |
-| **PPP des bases** : position calculée comparée à la position déclarée | `ppp` | expérimental, au repos tant qu'aucune base n'est suivie |
-| **SSR** : combinaison de flux SSR ; SSR régional par Ginan (profil Compose `ginan`) | `ssr`, `ginan` | expérimental |
-| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; la recette `deploy/docker/vbsd.Dockerfile` le télécharge et le compile à la demande (service Compose sous le profil `vbs`). Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut |
-| **Base la plus proche** (`NEAR`) dans le caster | `caster` | en construction |
-| **Bascule entre deux machines** ([`deploy/failover/README.md`](deploy/failover/README.md)) et outil de contrôle avant bascule, en lecture seule ([`deploy/bascule/README.md`](deploy/bascule/README.md)) | — | en développement, pas prêt pour un déploiement |
-| **Rover de RTK Community** : programme et application Android (`espace-rover/`, `android/`) | — | en développement |
+| **PPP des bases** : position calculée comparée à la position déclarée | `ppp` | expérimental ; éteint d'origine, à allumer base par base |
+| **SSR** : combinaison de flux SSR ; SSR régional par Ginan (profil Compose `ginan`) | `ssr`, `ginan` | expérimental, éteint d'origine ; le moteur Ginan lui-même n'est lancé par aucun essai du dépôt (un faux émetteur tient sa place) |
+| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; la recette `deploy/docker/vbsd.Dockerfile` le télécharge et le compile à la demande (service Compose sous le profil `vbs`). Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
+| **Base la plus proche** (`NEAR`) : un rover qui envoie sa position reçoit le flux d'une base du réseau, choisie par le caster | `caster` | en service, publié d'origine dans la table des sources ; le choix entre plusieurs bases et le changement de base quand le rover se déplace ne sont essayés qu'à la demande |
 
-Les fonctions nouvelles arrivent éteintes par défaut (seule exception : le mode démonstration,
-qui ne montre rien dès qu'une vraie base existe). Une installation neuve ne se relie à **aucun
-caster extérieur** : un réseau amont se branche à la main ([`docs/reseau-amont.md`](docs/reseau-amont.md)).
+Les fonctions nouvelles arrivent éteintes par défaut, à trois exceptions près : le mode
+démonstration (qui ne montre rien dès qu'une vraie base existe), le fond de carte de Vigie et les
+opérations d'administration du VBS. Une installation neuve ne se relie à **aucun caster
+extérieur** : un réseau amont se branche à la main ([`docs/reseau-amont.md`](docs/reseau-amont.md)),
+et le relais du caster est éteint d'origine.
+
+Cela ne veut pas dire « aucune sortie vers l'extérieur ». D'origine, quand un compte ouvre une
+carte, le hub télécharge le fond de carte chez `tiles.openfreemap.org` ; cela se coupe dans Vigie
+(Système › Données). D'autres fonctions sortent quand on s'en sert ou qu'on les règle (par
+exemple les produits IGS et CODE d'un levé, Telegram, Open-Meteo). Le système de la machine va
+aussi chercher l'heure et ses mises à jour de sécurité. La liste complète des sorties n'est
+vérifiée par aucun essai.
+
+**Pas dans cette version.** Deux chantiers sont dans le dépôt sans être livrés ; rien n'en est
+allumé :
+
+- **Secours entre deux machines** ([`deploy/failover/README.md`](deploy/failover/README.md)) : les
+  règles de décision sont écrites et essayées avec des doublures. Vigie a déjà la page
+  Système › Secours, qui prépare et lit seulement : elle ne lance aucune bascule. Il n'y a ni
+  installateur, ni essai sur deux machines, ni essai avec un vrai DNS.
+- **Rover de RTK Community** (`espace-rover/`, `android/`) : en développement, sans essai sur un
+  téléphone. Le hub contient déjà la page `/rover` (application web des rovers), éteinte
+  d'origine : elle répond « 404 » tant qu'on ne l'allume pas dans Vigie.
+
+Un outil à part contrôle une migration de la base de données, en lecture seule (place sur les
+disques, empreintes des tables avant et après) : [`deploy/bascule/README.md`](deploy/bascule/README.md).
+Il est éteint par défaut et n'a été essayé que sur des données fabriquées.
 
 ## Installation rapide
 
-Il n'y a pas encore de version publiée (« Release ») : on installe depuis le dépôt. Les
-versions à venir seront signées ; la façon de vérifier une version téléchargée avant de
-l'installer est décrite dans [`docs/publication.md`](docs/publication.md), paragraphe 5. La machine
-visée est un petit serveur ARM64 (par exemple un Raspberry Pi 5) sous **Debian 13** minimale.
+Les versions publiées sont sur la page « Releases » du dépôt. Première version candidate :
+`1.0.0-rc.1`, pour essais ([notes de version](docs/notes-de-version/1.0.0-rc.1.md)).
+Chaque version est signée : téléchargez-la et vérifiez-la avant de l'installer, comme le décrit
+[`docs/publication.md`](docs/publication.md), paragraphe 5. On peut aussi installer depuis le
+dépôt, comme ci-dessous : on installe alors l'état du jour de la branche `main`, qui n'est pas
+une version publiée et n'est pas signé. La machine visée est un petit serveur ARM64 (par exemple
+un Raspberry Pi 5) sous **Debian 13** minimale.
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
@@ -65,9 +92,17 @@ sudo ./deploy/install.sh            # options : sudo ./deploy/install.sh --help
 
 Le script installe Docker, la synchronisation de l'heure, les mises à jour de sécurité et
 WireGuard, pose un pare-feu (`--sans-pare-feu` pour s'en passer), crée les secrets dans `.env`,
-construit les images sur la machine (15 à 30 minutes la première fois sur un Raspberry Pi) et
-démarre l'ensemble. À la fin, il affiche l'adresse du back-office et le mot de passe du compte
-`admin` **une seule fois** : notez-le.
+construit les images sur la machine (15 à 30 minutes la première fois sur un Raspberry Pi,
+d'après le script : durée non mesurée) et démarre l'ensemble. Il demande le mot de passe du
+compte `admin` ; si vous n'en donnez pas, il en crée un et l'affiche **une seule fois**, à la
+fin, avec l'adresse du back-office : notez-le. Le pare-feu est retiré de lui-même au bout de
+2 minutes si vous ne le confirmez pas depuis une nouvelle session SSH ; sans terminal, il est
+installé mais pas appliqué.
+
+Les essais automatiques vérifient que l'ensemble démarre dans Docker avec un fichier `.env`
+préparé comme le fait le script, sur une machine x86 et sans WireGuard. Le script entier
+(paquets, WireGuard, pare-feu) sur Debian 13 ou sur un Raspberry Pi, et l'option `--vps`, ne sont
+rejoués par aucun essai automatique.
 
 - Serveur loué (VPS x86) : `sudo ./deploy/install.sh --vps`, voir
   [`docs/deploiement-vps.md`](docs/deploiement-vps.md).
@@ -82,6 +117,8 @@ démarre l'ensemble. À la fin, il affiche l'adresse du back-office et le mot de
   Le moteur de calcul n'est pas dans ce dépôt : le guide dit quoi fournir et quoi régler.
 - **Open-Meteo** (pression, température et humidité près des bases, en ligne ou sur un serveur
   local) : [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md).
+  Éteint d'origine. Il se règle par l'API du hub : Vigie n'a pas encore d'écran pour lui. Le
+  serveur local n'a jamais été lancé dans Docker.
 
 ## Documentation
 
@@ -92,14 +129,14 @@ démarre l'ensemble. À la fin, il affiche l'adresse du back-office et le mot de
 | Installer le VBS (station virtuelle) | [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) |
 | Installer Open-Meteo (en ligne ou serveur local) | [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md) |
 | Exploitation : sauvegardes, TLS, VPN, mises à jour | [`docs/exploitation.md`](docs/exploitation.md) |
-| Restauration sur une machine neuve (pas à pas, durées mesurées) | [`docs/exploitation/restauration.md`](docs/exploitation/restauration.md) |
+| Restauration sur une machine neuve (pas à pas ; durées mesurées avec l'ancien hub Rust, pas encore remesurées avec le hub C) | [`docs/exploitation/restauration.md`](docs/exploitation/restauration.md) |
 | Réglages sûrs par défaut | [`docs/exploitation/securite-par-defaut.md`](docs/exploitation/securite-par-defaut.md) |
 | Architecture du hub C | [`docs/hub-c/architecture.md`](docs/hub-c/architecture.md) |
 | API des Stations | [`docs/contrat-api/`](docs/contrat-api/) |
 | API des rovers et des développeurs | [`docs/api.md`](docs/api.md), [`docs/api-developpeurs/`](docs/api-developpeurs/) |
 | Moteur GNSS (décrit pour la version Rust de référence) | [`docs/moteur.md`](docs/moteur.md) |
 | Ginan (SSR régional) | [`deploy/ginan/README.md`](deploy/ginan/README.md) |
-| Notes de version | [`CHANGELOG.md`](CHANGELOG.md) |
+| Notes de version | [`docs/notes-de-version/1.0.0-rc.1.md`](docs/notes-de-version/1.0.0-rc.1.md) ; journal complet : [`CHANGELOG.md`](CHANGELOG.md) |
 | Publier une version, vérifier une version téléchargée | [`docs/publication.md`](docs/publication.md) |
 
 ## Licence

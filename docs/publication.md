@@ -14,15 +14,17 @@ main.
 sources de l'étiquette, vérifiables** : une archive `rtkc-hub-<version>.tar.gz`, son empreinte
 (`SHA256SUMS`) et la signature de cette empreinte (`SHA256SUMS.sig`).
 
-**Aucune version sans signature.** Tant que le secret de la clé privée n'est pas déposé
-(paragraphe 2), le flux refuse de créer une version et dit pourquoi.
+**Aucune version sans signature.** Si le secret de la clé privée manque (paragraphe 2), le flux
+refuse de créer une version et dit pourquoi.
 
-**État du flux au moment où cette page est écrite :** il n'a encore jamais tourné dans GitHub,
-et le secret `CLE_PUBLICATION_HUB` n'est pas encore déposé. Ses scripts ont été essayés sur un
-PC, la signature et sa vérification avec des clés jetables. La lecture des règles de
-l'environnement dans GitHub, le passage de l'archive d'une tâche à l'autre et la création du
-brouillon n'ont pas été rejoués. Le premier lancement doit donc être un **essai à blanc**
-(paragraphe 4, étape 3).
+**État du flux au 23 décembre 2026 :** le secret `CLE_PUBLICATION_HUB` est déposé dans
+l'environnement `publication`, et la clé publique est inscrite dans le dépôt. Le flux a tourné
+dans GitHub en **essai à blanc** sur `main` : les tâches « version et étiquette » et « archive
+des sources » sont vertes. Un essai à blanc ne signe rien et ne crée rien. La lecture des règles
+de l'environnement dans GitHub, la lecture des étiquettes, le passage de l'archive d'une tâche à
+l'autre, la signature avec la vraie clé et la création du brouillon n'ont donc jamais été
+joués : ils le sont pour la première fois avec la première étiquette, `v1.0.0-rc.1`
+(paragraphe 7).
 
 ## 1. Ce que fait le flux, et qui fait quoi
 
@@ -412,8 +414,10 @@ pas été essayé.
 
 ## 7. Limites connues
 
-- **Aucune version n'a encore été publiée, et le flux n'a jamais tourné dans GitHub.** La
-  signature et sa vérification n'ont été essayées qu'avec des clés jetables, sur un PC.
+- **La signature avec la vraie clé se joue pour la première fois avec la première version
+  candidate, `1.0.0-rc.1`.** Avant elle, le flux n'a tourné dans GitHub qu'en essai à blanc
+  (23 décembre 2026), et la signature et sa vérification n'ont été essayées qu'avec des clés
+  jetables, sur un PC et dans GitHub.
 - **L'installation depuis une archive n'a pas été essayée.** `deploy/install.sh` part du dossier
   où il se trouve et n'appelle pas `git`, mais aucune installation complète n'a été faite depuis
   une archive publiée, ni sur un PC ni sur un Raspberry Pi.
