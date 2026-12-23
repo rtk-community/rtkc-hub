@@ -2,6 +2,8 @@
 
 ## À venir
 
+- VBS. La recette qui construit l’image du moteur `vbsd` est fournie : `deploy/docker/vbsd.Dockerfile`, que `docker-compose.yml` désignait sans l’avoir. Elle télécharge `vbsd` et MRTKLIB à des commits épinglés, sans correctif, et y pose le lanceur du dépôt (`deploy/vbsd/entrypoint.sh`), qui suit la consigne du hub, contrôle les fichiers de référence avant de démarrer ou de recharger le moteur, et ne laisse aucune ligne du moteur sur la sortie du conteneur. Commande : `docker compose --profile vbs build vbsd` (guide `docs/guides/installer-vbs.md`). Le lanceur est essayé avec un faux moteur ; l’image n’a pas été construite et rien n’a été joué avec le vrai moteur. Le réglage des tuiles par zone reste sans effet avec ce moteur, qui ne connaît pas l’option `--zones`. Licence de `vbsd` notée BSD-3-Clause, à confirmer (`THIRD_PARTY.md`).
+
 - Documentation. Deux guides pas à pas pour l’installateur, à suivre une fois le hub installé : `docs/guides/installer-vbs.md` (VBS ; le moteur de calcul se fournit à part) et `docs/guides/installer-open-meteo.md` (service en ligne ou serveur local). Liens depuis le README et `docs/exploitation.md`.
 
 - Documentation. Pages corrigées parce qu’elles contredisaient `docker-compose.yml` ou le code : `.env.example` (le service `vbsd` n’est lancé qu’avec le profil `vbs`, et son moteur n’est pas fourni), `docs/deploiement-vps.md` (même point), guides météo (le hub installé est le hub C ; les réglages météo de Vigie sont dans Système › Données ; Vigie n’a pas encore de carte « Sources météo » ; une erreur 400 n’ajoute pas d’attente).

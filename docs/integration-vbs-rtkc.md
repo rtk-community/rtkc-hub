@@ -1,9 +1,11 @@
 # Hub et moteur VBS : ce que le hub montre et ce qu'il attend
 
 Cette page décrit **seulement la partie hub** de l'intégration du moteur VBS (station de référence
-virtuelle). Le moteur lui-même (le programme `vbsd`, son image Docker, ses correctifs et ses outils)
-**n'est pas fourni dans ce dépôt** : il se fournit à part. Le service `vbsd` du `docker-compose.yml`
-reste derrière le profil `vbs` pour qu'il ne soit ni construit ni lancé sans ce moteur.
+virtuelle). Le code du moteur lui-même (le programme `vbsd`, ses correctifs et ses outils)
+**n'est pas dans ce dépôt**. Le dépôt fournit la recette de son image
+(`deploy/docker/vbsd.Dockerfile`, qui le télécharge à un commit épinglé, sans correctif) et le
+lanceur du conteneur (`deploy/vbsd/`). Le service `vbsd` du `docker-compose.yml` reste derrière le
+profil `vbs` : sans ce profil, il n'est ni construit ni lancé.
 
 Le hub reste compatible avec un `vbsd` qui ne connaît rien de ce qui suit : tout ce que le hub lit en
 plus est **facultatif**. Quand le moteur ne le fournit pas, Vigie écrit « non disponible avec ce
