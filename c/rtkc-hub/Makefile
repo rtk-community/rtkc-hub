@@ -1750,6 +1750,18 @@ check: essai-relais
 essai-relais: $(B)/mh-relais-san
 	$(PYTHON) -I tests/essai_relais.py $(B)/mh-relais-san
 
+# Réplication locale des catalogues.
+ALL_C += tools/mh_sites.c
+SITES_SRC = tools/mh_sites.c $(AMONTS_TABLE_SRC)
+$(B)/mh-sites: $(SITES_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(HARDEN) $(AMONTS_FLAGS) $(SITES_SRC) -ljansson -lcrypto $(LDHARDEN) -o $@
+$(B)/mh-sites-san: $(SITES_SRC) $(AMONTS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(AMONTS_FLAGS) $(SITES_SRC) -ljansson -lcrypto -o $@
+.PHONY: essai-sites
+check: essai-sites
+essai-sites: $(B)/mh-sites-san
+	$(PYTHON) -I tests/essai_sites.py $(B)/mh-sites-san
+
 # Contrôle de la diffusion des adoptions (mh-poller seulement) et son essai.
 ALL_C += src/adoption_diffusion.c src/adoption_pur.c tests/test_adoption.c
 NORMES_CC ?= gcc-14 clang-18
