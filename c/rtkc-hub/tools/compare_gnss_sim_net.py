@@ -30,6 +30,11 @@ en parallèle.
 Différence documentée (non comparée) : un argument qui n'est pas de l'UTF-8 valide (le Rust
 s'arrête dans std::env::args, le C le lit comme des octets), comme pour les autres commandes.
 
+Différence documentée en cas de retard ou de changement de l'heure système : pour source,
+world, f9p et mosaic, le Rust relit cette heure à chaque tour. Le C fixe l'origine UTC au
+démarrage du flux puis avance d'une seconde par époque, sans recalage sur l'heure système.
+L'essai de suspension distinct essai_retard_gnss.py vérifie le rattrapage du C.
+
     python3 -I tools/compare_gnss_sim_net.py --oracle …/hub-gnss-oracle --c build/mh-gnss-sim-san \\
       --horloge build/horloge_pas.so
 
@@ -378,7 +383,7 @@ def reponse_source(mode):
     }[mode]
 
 
-def cas_source(banc, cas, cote, dossier):
+def cas_source(banc, cas, cote, dossier, progres=None):
     refus = cas['refus']
 
     def gestion(k, c, meth, chemin, h):
@@ -395,10 +400,15 @@ def cas_source(banc, cas, cote, dossier):
     def chemins():
         with k.verrou:
             return sorted(k.corps)
+    def complet():
+        if p.poll() is not None:
+            return True
+        if progres:
+            progres(p, len(k.blocs(mounts[0])))
+        return len(chemins()) >= len(mounts) and all(len(k.blocs(m)) >= besoin for m in chemins())
+
     if besoin:
-        attendre(lambda: p.poll() is not None or (len(chemins()) >= len(mounts) and
-                                                  all(len(k.blocs(m)) >= besoin for m in chemins())),
-                 cas.get('delai', 40) * banc.lent)
+        attendre(complet, cas.get('delai', 40) * banc.lent)
     else:  # refus attendu : fin du programme (ou trois blocs s'il accepte quand même)
         attendre(lambda: p.poll() is not None or any(len(k.blocs(m)) >= 3 for m in chemins()),
                  cas.get('delai', 40) * banc.lent)
@@ -452,8 +462,9 @@ def sbf_secondes(b):
     return sec, None
 
 
-def cas_recepteur(banc, cas, cote, dossier):
-    port = port_libre(cas, cote)
+def cas_recepteur(banc, cas, cote, dossier, progres=None, port=None):
+    if port is None:
+        port = port_libre(cas, cote)
     args = list(cas['args'])
     if cas.get('ecoute', True):
         args[1] = f'127.0.0.1:{port}'
@@ -487,7 +498,16 @@ def cas_recepteur(banc, cas, cote, dossier):
     if cas.get('ecoute', True):
         t.start()
     besoin = cas.get('secondes', 0)
-    attendre(lambda: p.poll() is not None or len(decoupe(bytes(recu))[0]) >= besoin, cas.get('delai', 40) * banc.lent)
+
+    def complet():
+        if p.poll() is not None:
+            return True
+        n = len(decoupe(bytes(recu))[0])
+        if progres:
+            progres(p, n)
+        return n >= besoin
+
+    attendre(complet, cas.get('delai', 40) * banc.lent)
     fin_lecture.set()
     code, out, err = banc.finir(p)
     if t.is_alive():

@@ -274,26 +274,31 @@ static void on_epoch(mh_sky *a, const ge_epoch_obs *e)
 
 void mh_sky_push(mh_sky *a, const uint8_t *data, size_t n, int64_t now_ms)
 {
+	mh_sky_push_at(a, data, n, now_ms, now_ms);
+}
+
+void mh_sky_push_at(mh_sky *a, const uint8_t *data, size_t n, int64_t utc_ms, int64_t arrival_ms)
+{
 	if (a->window_start_ms == 0)
-		a->window_start_ms = now_ms;
+		a->window_start_ms = arrival_ms;
 	/* Suite des messages : salves séparées par un silence > 150 ms. */
 	if (gc_framer_push(&a->framer, data, n) != GC_OK)
 		a->oom = true;
 	gc_frame f;
 	while (gc_framer_next_frame(&a->framer, &f) == GC_OK) {
 		uint16_t t = gc_frame_msg_type(f.raw, f.len);
-		if (a->last_frame_ms > 0 && now_ms - a->last_frame_ms > 150 && a->nburst)
+		if (a->last_frame_ms > 0 && arrival_ms - a->last_frame_ms > 150 && a->nburst)
 			close_burst(a);
 		if (!a->nburst)
-			times_push(a, &a->burst_starts, now_ms);
+			times_push(a, &a->burst_starts, arrival_ms);
 		GROW(a->burst, a->nburst, a->cap_burst, a);
 		if (a->nburst < a->cap_burst)
 			a->burst[a->nburst++] = t;
-		times_push(a, &a->type_times[t], now_ms);
-		a->last_frame_ms = now_ms;
+		times_push(a, &a->type_times[t], arrival_ms);
+		a->last_frame_ms = arrival_ms;
 	}
 	/* Observations : éphémérides et époques MSM. */
-	ge_epoch now = ge_epoch_from_unix_utc((double)now_ms / 1000.0, nullptr);
+	ge_epoch now = ge_epoch_from_unix_utc((double)utc_ms / 1000.0, nullptr);
 	ge_epoch_obs *eps = nullptr;
 	size_t ne = 0;
 	if (ge_feeder_push(&a->feeder, data, n, now, &eps, &ne) != GC_OK)

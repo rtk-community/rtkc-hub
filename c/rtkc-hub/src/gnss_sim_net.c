@@ -84,12 +84,27 @@ static void sleep_ms(int64_t ms)
 	}
 }
 
-/* tokio::time::interval(1 s) : premier tour immédiat, puis toutes les secondes depuis le départ. */
+/* Premier tour immédiat, puis une époque par seconde depuis le départ. Le Rust relit
+ * l'heure système à chaque tour, même pendant un rattrapage. Pour source, world,
+ * f9p et mosaic, le C ne suit plus ses changements une fois le flux démarré.
+ * Un réveil tardif restitue ainsi les époques attendues dans leur ordre. */
 typedef struct {
 	int64_t next;
+	int64_t utc_ms;
 } tick_t;
 
-static void tick_init(tick_t *t) { t->next = mono_ms(); }
+/* L'UTC fixe l'origine du flux. L'horloge monotone règle les attentes. */
+static void tick_init(tick_t *t)
+{
+	t->next = mono_ms();
+	t->utc_ms = gc_now_unix_ms() - 1000;
+}
+
+static void tick_advance(tick_t *t)
+{
+	t->next += 1000;
+	t->utc_ms += 1000;
+}
 
 static void tick_wait(tick_t *t)
 {
@@ -99,7 +114,7 @@ static void tick_wait(tick_t *t)
 			break;
 		sleep_ms(t->next - now);
 	}
-	t->next += 1000;
+	tick_advance(t);
 }
 
 static int attendre(int fd, int ms);
@@ -115,7 +130,7 @@ static int tick_wait_arret(tick_t *t)
 		if (attendre(-1, d > 1000 ? 1000 : (int)d) < 0)
 			return -1;
 	}
-	t->next += 1000;
+	tick_advance(t);
 	return 0;
 }
 
@@ -418,7 +433,7 @@ int mh_sim_source(const char *host, uint16_t port, const char *mount, const char
 	int rc = -1;
 	for (uint64_t n = 0;; n++) {
 		tick_wait(&tk);
-		int64_t now = gc_now_unix_ms();
+		int64_t now = tk.utc_ms;
 		uint32_t tow = (uint32_t)(gc_gps_tow_ms(now) / 1000 * 1000);
 		mh_buf_reset(&out);
 		uint8_t pl[1024];
@@ -1658,7 +1673,7 @@ int mh_sim_raw_receiver(const char *listen, int n_kv, char *const *kv, bool mosa
 			arret_final();
 		}
 		hub_ramasser(&h);
-		ge_epoch now = epoch_now();
+		ge_epoch now = ge_epoch_from_unix_utc((double)tk.utc_ms / 1000.0, nullptr);
 		ge_epoch t = ge_epoch_new(now.sec, 0.0);
 		ge_epoch_obs obs = {0};
 		if (ge_sim_next_epoch(&w, t, &obs, nullptr) != GC_OK) {
@@ -1997,7 +2012,7 @@ int mh_sim_world(const char *host, uint16_t port, const char *mount, const char 
 	tick_init(&tk);
 	for (uint64_t n = 0;;) {
 		tick_wait(&tk);
-		ge_epoch now = epoch_now();
+		ge_epoch now = ge_epoch_from_unix_utc((double)tk.utc_ms / 1000.0, nullptr);
 		ge_epoch t = ge_epoch_new(now.sec, 0.0);
 		mh_buf_reset(&out);
 		bool ok = true;

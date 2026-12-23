@@ -554,7 +554,7 @@ state change, message to a station, engine switch, acknowledgement). An operator
 rejects them in **AI agents**; nothing is applied without them. Scopes and quotas per agent;
 situation summary at `GET /api/v1/agent/brief`.
 
-**MCP server**: `rtkc-mcp` (a hub program, old name accepted) offers the hub to an agent as a set of tools
+**MCP server**: `rtkc-mcp` (a hub program) offers the hub to an agent as a set of tools
 (clients MCP, a local agent): `brief`, `bases`, `base`, `qc`, `sky`, `rtk`,
 `network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `reports`, `search`,
 `help`, `proposals`, and one write tool, `propose`. It speaks MCP (JSON-RPC on standard input and
