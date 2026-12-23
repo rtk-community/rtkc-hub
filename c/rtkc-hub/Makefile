@@ -232,6 +232,12 @@ check: essai-vbs-supervision
 essai-vbs-supervision: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/purge.sh ../../deploy/vbsd/supervision.sh ../../deploy/vbsd/essai-supervision.sh
 	sh ../../deploy/vbsd/essai-supervision.sh
 
+# Lanceur du conteneur vbsd (deploy/vbsd/entrypoint.sh) avec un faux moteur : ni Docker ni réseau.
+.PHONY: essai-vbs-lanceur
+check: essai-vbs-lanceur
+essai-vbs-lanceur: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/supervision.sh ../../deploy/vbsd/entrypoint.sh ../../deploy/vbsd/essai-lanceur.sh
+	sh ../../deploy/vbsd/essai-lanceur.sh
+
 # Durée du journal de vbsd (propre au hub C ; journal.conf lu par le conteneur de vbsd). Bloc à
 # part, pour ne pas toucher aux listes communes ; le reste est en fin de fichier.
 VBSJ_SRC = src/vbs_journal.c
