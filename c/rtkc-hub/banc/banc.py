@@ -388,7 +388,7 @@ def env_hub(st, db, port, racine):
         'MAPI_PASSWORD': st['mapi_password'],
         'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': str(ferme), 'CASTER_ADM_PORT': str(ferme),
         'UPSTREAM_HOST': '127.0.0.1', 'UPSTREAM_PORT': str(ferme),
-        'HUB_BIND': f'127.0.0.1:{port}', 'WG_ENABLE': '0', 'VBS_ENABLE': '0',
+        'HUB_BIND': f'127.0.0.1:{port}', 'WG_ENABLE': '0', 'VBS_ENABLE': '0', 'VBS_ADMIN': '1',
         'SURVEY_DOWNLOAD': '0', 'ANTHROPIC_API_URL': f'http://127.0.0.1:{ferme}',
         'HUB_STATION_HTTP': 'loopback', 'RUST_LOG': 'info', 'MH_LOG': 'info',
         # Propres au hub C (ignorées par le Rust) : migrations lues dans le dépôt.

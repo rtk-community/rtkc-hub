@@ -1872,8 +1872,10 @@ endif
 # essai du conteneur (entrypoint.sh avec un faux vbsd : éteint, allumé, éteint à nouveau, sans
 # marqueur, vbsd qui s'arrête seul) ; de bout en bout : réglage, journal, sourcetable, marqueur
 # actif.conf, cache relu en 10 s au plus, compatibilité VBS_ENABLE=1.
-.PHONY: essai-vbs-actif
-check: essai-vbs-actif
+.PHONY: essai-vbs-actif essai-vbs-administration
+check: essai-vbs-actif essai-vbs-administration
+essai-vbs-administration: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_administration.py --c $(B)/mh-backoffice-san
 essai-vbs-actif: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_actif.py --c $(B)/mh-backoffice-san
 # Bloc « vbs: » du caster suivi par l'interrupteur (propre au hub C) : vrai caster C23 (CASTER, comme

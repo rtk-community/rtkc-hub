@@ -24,7 +24,7 @@
 // connecté au caster (flux de bases qu'il tire), rapport du moteur (GET /api/v1/vbs, clé « runtime »,
 // vbs_runtime.c) et qualité des positions, toujours « non vérifiée » ici. Un vbsd qui ne donne pas de
 // rapport (ou pas tel champ) : « non disponible avec ce moteur », jamais une valeur inventée.
-/* global Vigie, VR, VigieFond, VigieVbsZones */
+/* global Vigie, VR, VigieFond, VigieVbsZones, VigieVbsAdmin */
 (function () {
   "use strict";
   var TXT = {
@@ -47,6 +47,11 @@
       casterAttente: " Le caster n’a pas encore rechargé sa configuration : le hub réessaie tout seul.",
       echec: "Le changement n’a pas été fait : ",
       manuel: "En savoir plus dans le manuel", inconnu: "L’état du VBS n’a pas pu être lu.",
+      modeInconnu: "Impossible de vérifier le mode de fonctionnement du Hub. Les commandes du VBS sont indisponibles.",
+      demoIndisponible: "Impossible de charger le VBS de démonstration. Les commandes du service réel restent indisponibles.",
+      lectureCouv: "Impossible de lire la couverture. Vérifiez la connexion au Hub et réessayez.",
+      sansEvaluation: "Évaluation indisponible. La carte montre le dernier calcul sans vérification de son âge ni des bases actives.",
+      clavier: "Au clavier, parcourez les points avec les flèches et choisissez une position avec Entrée ou Espace.",
 
       allumeReg: "Allumé (réglage)",
       obsT: "État observé", obsInst: "Programme vbsd installé", obsInter: "Interrupteur", obsAllume: "allumé",
@@ -59,6 +64,7 @@
         ready: "Prêt, aucun rover", synthesizing: "Synthèse active", passthrough: "Relais d’une base physique", mixed: "Synthèse et relais", degraded: "Service dégradé" },
       modesT: "Connexions par mode", mSynth: "Synthèse virtuelle", mRelais: "Relais d’une base physique", mDeg: "Sans observations fraîches",
       capT: "Capacité du moteur", cConn: "Connexions", cTuiles: "Tuiles", cFlux: "Flux de bases",
+      recharge: "Rechargement des références", directAge: "Âge GNSS en direct",
       refT: "Références", refDem: "Demandées par le hub", refApp: "Appliquées par le moteur", zones: "Zones personnalisées", oui: "oui", non: "non",
       gnssT: "Contrôles GNSS", ageMax: "Âge maximal admis des observations", rejets: "Époques rejetées (trop vieilles)", enveloppe: "Centre dans l’enveloppe des bases", exige: "exigé", facultatif: "facultatif",
       chargeT: "Charge du moteur", proc: "Processus en service", prechauffe: "Tuiles en préchauffage", liaisons: "Liaisons réseau", attente: "Octets en attente",
@@ -140,6 +146,11 @@
       casterAttente: " The caster has not reloaded its configuration yet: the hub retries on its own.",
       echec: "The change was not made: ",
       manuel: "Read more in the manual", inconnu: "The VBS state could not be read.",
+      modeInconnu: "Unable to check the Hub’s operating mode. VBS controls are unavailable.",
+      demoIndisponible: "Unable to load the demo VBS. Controls for the real service remain unavailable.",
+      lectureCouv: "Unable to read coverage. Check your connection to the Hub and try again.",
+      sansEvaluation: "Assessment unavailable. The map shows the last computation without checking its age or the active bases.",
+      clavier: "Use the arrow keys to browse points and press Enter or Space to select a position.",
 
       allumeReg: "On (setting)",
       obsT: "Observed state", obsInst: "vbsd program installed", obsInter: "Switch", obsAllume: "on",
@@ -152,6 +163,7 @@
         ready: "Ready, no rover", synthesizing: "Synthesis active", passthrough: "Relaying a physical base", mixed: "Synthesis and relay", degraded: "Degraded service" },
       modesT: "Connections by mode", mSynth: "Virtual synthesis", mRelais: "Relaying a physical base", mDeg: "No fresh observations",
       capT: "Engine capacity", cConn: "Connections", cTuiles: "Tiles", cFlux: "Base feeds",
+      recharge: "Reference reload", directAge: "Live GNSS age",
       refT: "References", refDem: "Requested by the hub", refApp: "Applied by the engine", zones: "Custom zones", oui: "yes", non: "no",
       gnssT: "GNSS checks", ageMax: "Maximum accepted observation age", rejets: "Rejected epochs (too old)", enveloppe: "Centre inside the hull of the bases", exige: "required", facultatif: "optional",
       chargeT: "Engine load", proc: "Workers running", prechauffe: "Warming tiles", liaisons: "Network links", attente: "Bytes pending",
@@ -372,7 +384,7 @@
     // viewBox, sans redessiner les tuiles ; gardé d'un rendu à l'autre tant que le cadre (la clé) ne change pas.
     var reel = VigieFond.actif();
     var o = ['<div data-zoom-cadre data-vbs="cadre" style="position:relative">' + VigieFond.place(),
-      '<svg role="img" aria-label="' + VR.esc(t.couvAria) + '" data-zoom="vbs|' + [lo0, la1, sc, W, H].map(function (z) { return z.toFixed(4); }).join(",") +
+      '<svg role="group" aria-label="' + VR.esc(t.couvAria + ". " + t.clavier) + '" data-zoom="vbs|' + [lo0, la1, sc, W, H].map(function (z) { return z.toFixed(4); }).join(",") +
       '" data-geo="' + b[0].toFixed(6) + "," + m0.toFixed(9) + "," + sc.toFixed(6) + '" viewBox="0 0 ' + W + " " + H + '" style="' + VigieFond.surFond() + 'width:100%;height:auto;display:block;cursor:pointer" data-vbs="carte">',
       '<rect data-vbs="mer" width="' + W + '" height="' + H + '" rx="10" style="fill:' + (reel ? "none" : "color-mix(in srgb,var(--G) 9%,var(--p))") + '"/>'];
     (reel ? [] : monde || []).forEach(function (f) {
@@ -480,6 +492,28 @@
   }
   var voirAncien = false; // calcul sans base active : montré seulement à la demande
   var messageCouv = null, messageDec = null, decision0 = null, pos = { lat: "", lon: "" };
+  var contexte = null, demande = 0, enAttente = false, observateur = null;
+  function oublierDecision() {
+    demande++;
+    decision0 = messageDec = null;
+    enAttente = false;
+  }
+  // Une réponse ne vaut que pour la vue qui l'a demandée. La coquille écarte
+  // les relectures dépassées avant d'appeler contenu.
+  function contexteVbs(d) {
+    var mode = d.erreurMode || (d.demoVbs ? "demo" : d.vbs && d.vbs.enabled ? "service" : "arret");
+    if (mode === contexte) { return; }
+    if (contexte !== null) {
+      if (mode === "demo" || contexte === "demo" || d.erreurMode) { message = null; }
+      oublierDecision();
+      pos = { lat: "", lon: "" };
+      messageCouv = null;
+      voirAncien = false;
+      niveau = "";
+      VigieVbsZones.reinitialiser();
+    }
+    contexte = mode;
+  }
   function role(d) { return d.me && d.me.role; }
   // Bandeaux de la carte : calcul périmé, vbsd absent ou éteint (ancien calcul), vbsd pas vu en marche.
   function bandeaux(lg, t, ev, cv) {
@@ -492,7 +526,8 @@
     return h;
   }
   function couverture(lg, t, v, d, fx) {
-    var cv = d.cov, tuiles = ((cv && cv.tiles) || []).map(function (x) {
+    var cv = d.cov, lisible = cv && Array.isArray(cv.tiles);
+    var tuiles = (lisible ? cv.tiles : []).map(function (x) {
       var o = {};
       for (var k in x) { if (Object.prototype.hasOwnProperty.call(x, k)) { o[k] = x[k]; } }
       o.lat = num(x.clat); o.lon = num(x.clon);
@@ -514,12 +549,15 @@
     var droite = tuiles.length ? VR.nombre(tuiles.length, lg) + " · " + t.calculee + VR.moment(cv.computed_at, lg) + (age !== null ? " (" + t.ilya(VR.duree(age, lg)) + ")" : "") : "";
     var h = '<div class="g"><section class="p c12" data-vbs="couverture">' + VR.tete("vbs", t.couv + (fx ? Vigie.fictif(lg) : ""), droite) + (messageCouv && !fx ? VR.message(messageCouv.sorte, messageCouv.texte) : "") +
       (tuiles.length ? bandeaux(lg, t, ev, cv) : "");
-    if (!tuiles.length) {
+    if (!lisible) {
+      h += VR.inconnu(lg, t.lectureCouv);
+    } else if (!tuiles.length) {
       var f = v.files || {}, pourquoi = !v.decide_available ? t.videDecide : !((f.base_cache || {}).present && (f.coordinates || {}).present) ? t.videFichiers :
         !num((v.bases || {}).trusted) ? t.videConf : t.videCalcul;
       h += VR.vide("horloge", t.vide0, pourquoi);
     } else {
       var pc = function (k) { return " <span style=\"color:var(--mut);font-size:13px\">" + VR.nombre(100 * n[k] / tuiles.length, lg) + " %</span>"; };
+      if (!fx && !ev) { h += VR.message("warn", t.sansEvaluation); }
       // Calcul dont plus aucune base n'est active : ses tuiles et ses bases ne disent rien du service
       // d'aujourd'hui ; elles ne sont dessinées que si on le demande.
       var perdu = calcul.length > 0 && nb.active === 0, masque = perdu && !voirAncien;
@@ -545,7 +583,7 @@
           }).join("") + (sansPos ? '<span style="font-size:13px;color:var(--mut)">' + t.sansPos(sansPos) + "</span>" : "") + "</div>" : "") +
         "";
       h += vues(lg, t, tuiles) + carte(lg, t, tuiles, d.bases || [], sondes, v.tiles === "square", ancien, calcul, ev ? num(ev.max_km) : null, masque, fx ? [] : VigieVbsZones.contours(d.zones)) +
-        '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2);line-height:1.5">' + t.aideCarte + " " + t.cVbs + " : " + t.cVbsX + ". " + t.cNear + " : " + t.cNearX + ". " + t.cHors + " : " + (ev && num(ev.max_km) !== null ? t.cHorsPortee(km(num(ev.max_km), lg)) : t.cHorsX) + ".</p>" +
+        '<p style="margin:10px 0 0;font-size:13px;color:var(--ink2);line-height:1.5">' + t.aideCarte + " " + t.clavier + " " + t.cVbs + " : " + t.cVbsX + ". " + t.cNear + " : " + t.cNearX + ". " + t.cHors + " : " + (ev && num(ev.max_km) !== null ? t.cHorsPortee(km(num(ev.max_km), lg)) : t.cHorsX) + ".</p>" +
         (ev ? '<p data-vbs="mer-note" style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + (ev.sea_mask ? t.merOui : t.merNon) + "</p>" : "") +
         // Mention du fond dessiné par le hub seulement quand il est affiché : sur le fond OpenFreeMap, l'attribution de la carte suffit.
         (reel ? "" : '<p data-vbs="fond-note" style="margin:6px 0 0;font-size:12.5px;color:var(--mut)">' + t.fond + "</p>");
@@ -586,7 +624,7 @@
     };
     return '<div class="g"><section class="p c12" data-vbs="decision">' + VR.tete("vbs", t.decT + (fx ? Vigie.fictif(lg) : ""), VR.esc(fx ? t.fxDecSous : t.decSous)) +
       '<form data-vbs="decider"' + (fx ? ' data-fictif-vbs' : "") + ' style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">' + champ("lat", t.lat, "44.23") + champ("lon", t.lon, "4.81") +
-      VR.bouton(fx ? t.fxDemander : t.demander, { primaire: true, icone: "fleche", attrs: ' data-vbs="demander"' }).replace('type="button"', 'type="submit"') + "</form>" +
+      VR.bouton(fx ? t.fxDemander : t.demander, { primaire: true, icone: "fleche", attrs: ' data-vbs="demander"' + (enAttente ? " disabled" : "") }).replace('type="button"', 'type="submit"') + "</form>" +
       '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.simul + "</p>" +
       (messageDec ? VR.message(messageDec.sorte, messageDec.texte) : "") +
       (decision0 ? decisionHtml(lg, t, decision0, fx) : '<p style="margin:12px 0 0;font-size:13.5px;color:var(--ink2)">' + t.decAide + "</p>") + "</section></div>";
@@ -633,8 +671,10 @@
       '<section class="p c6" data-vbs="capacite">' + VR.tete("vbs", t.capT, "") +
         kv(t.cConn, ratio("clients")) + kv(t.cTuiles, ratio("tiles")) + kv(t.cFlux, ratio("feeds")) + "</section>" +
       '<section class="p c6" data-vbs="references">' + VR.tete("vbs", t.refT, "") +
-        kv(t.refDem, ref(r.requested_generation)) + kv(t.refApp, ref(r.reference_generation)) + kv(t.zones, oui(t, (r.capabilities || {}).zones)) + "</section>" +
+        kv(t.refDem, ref(r.requested_generation)) + kv(t.refApp, ref(r.reference_generation)) + kv(t.zones, oui(t, (r.capabilities || {}).zones)) +
+        kv(t.recharge, oui(t, (r.capabilities || {}).reference_reload)) + "</section>" +
       '<section class="p c6" data-vbs="gnss">' + VR.tete("vbs", t.gnssT, "") +
+        kv(t.directAge, oui(t, (r.capabilities || {}).live_gnss_age)) +
         kv(t.ageMax, nd(t, r.max_observation_age_s, lg, " s")) + kv(t.rejets, nd(t, r.rejected_stale_epochs, lg)) +
         kv(t.enveloppe, r.inside_hull_required === true ? t.exige : r.inside_hull_required === false ? t.facultatif : t.nd) + "</section>" +
       '<section class="p c6" data-vbs="charge">' + VR.tete("vbs", t.chargeT, "") +
@@ -678,7 +718,8 @@
         kv(t.flux, n(s.vbsd_feeds, lg)) + "</section>" +
       '<section class="p c6">' + VR.tete("caster", t.fichiers, VR.esc(f.dir || "")) + kv("base_cache.json", fic(f.base_cache)) +
         kv("coordinates.json", fic(f.coordinates)) + "</section>" + moteur(lg, t, v.runtime) + "</div>" +
-      "<!-- vigie:ajouts -->" + couverture(lg, t, v, d) + VigieVbsZones.panneau(lg, d.zones, admin(d), monde, boitePays) + decision(lg, t) + interrupteur(t, d);
+      "<!-- vigie:ajouts -->" + couverture(lg, t, v, d) + VigieVbsZones.panneau(lg, d.zones, admin(d), monde, boitePays,
+        v.runtime && v.runtime.capabilities && v.runtime.capabilities.zones) + decision(lg, t) + interrupteur(t, d);
   }
   // ---- VBS fictif du mode démonstration (GET /api/v1/demo/vbs) : tout est marqué « fictif », les deux
   // boutons qui agiraient sur le VBS (« Recalculer », interrupteur) sont désactivés.
@@ -694,7 +735,7 @@
     var petit = function (c) { return '<span style="font-size:12.5px;color:var(--mut)">' + c + "</span>"; };
     var avis = '<div class="g"><section class="p c12" data-vbs="fictif" style="border-style:dashed">' + VR.tete("vbs", t.fxT + fic, VR.point("ok", t.fxPastille)) +
       '<p style="margin:0 0 6px;font-size:14px;line-height:1.5;color:var(--ink2);max-width:90ch">' + t.fxP1 + "</p>" +
-      kv(t.fxReel, d.vbs && d.vbs.enabled === true ? t.fxReelOn : t.fxReelOff) +
+      kv(t.fxReel, d.vbs && typeof d.vbs.enabled === "boolean" ? (d.vbs.enabled ? t.fxReelOn : t.fxReelOff) : t.inconnu) +
       '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p></section></div>";
     var etat = '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat + fic, VR.point("ok", t.fxPastille)) +
       kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) + kv(t.fichiers, t.fxFichiers) + "</section>";
@@ -722,11 +763,19 @@
   // la vue légère (?tiles=false) est relue à chaque fois.
   var couvFictive = null;
   function fictifCharge(api, x, d) {
+    if (!x || x.active !== true || x.demo !== true || !x.status || !x.coverage) {
+      couvFictive = null;
+      d.erreurMode = "demoIndisponible";
+      return d;
+    }
     var cv = x.coverage || {};
-    var tuiles = couvFictive && couvFictive.computed_at === cv.computed_at ? Promise.resolve(couvFictive) :
-      VR.lire(api, "/api/v1/demo/vbs").then(function (j) { couvFictive = j && j.coverage && Array.isArray(j.coverage.tiles) ? j.coverage : null; return couvFictive; });
+    var tuiles = couvFictive && cv.computed_at && couvFictive.computed_at === cv.computed_at ? Promise.resolve(couvFictive) :
+      VR.lire(api, "/api/v1/demo/vbs").then(function (j) {
+        return j && j.active === true && j.demo === true && j.coverage && Array.isArray(j.coverage.tiles) ? j.coverage : null;
+      });
     return Promise.all([tuiles, chargerMonde()]).then(function (r) {
-      d.demoVbs = Object.assign({}, x, { coverage: r[0] || cv });
+      couvFictive = r[0];
+      d.demoVbs = Object.assign({}, x, { coverage: r[0] });
       return d;
     });
   }
@@ -734,14 +783,18 @@
     onglet: "caster.html", sous: "vbs.html", demo: true,
     titre: { fr: "VBS (station virtuelle)", en: "VBS (virtual station)" },
     intervalle: 30000,
-    eteints: function (d) { return d && !d.demoVbs ? VR.eteints(d.vbs) : null; },
+    eteints: function (d) { return d && !d.erreurMode && !d.demoVbs ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
-      return Promise.all([VR.lireVbs(api), VR.lire(api, "/api/v1/vbs/settings"), VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/vbs?tiles=false")]).then(function (r) {
-        var d = { vbs: r[0], reg: r[1], me: r[2] };
-        // Mode démonstration montré : le VBS fictif, et rien d'autre à lire (ni couverture, ni sondes réelles).
-        if (r[3] && r[3].active === true && r[3].demo === true) { return fictifCharge(api, r[3], d); }
+      // Même réponse que le bandeau de la coquille. Une panne de la vue
+      // fictive n'autorise jamais de revenir aux commandes du service réel.
+      return Promise.all([VR.lireVbs(api), VR.lire(api, "/api/v1/vbs/settings"), VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/settings")]).then(function (r) {
+        var d = { vbs: r[0], reg: r[1], me: r[2] }, mode = r[3];
+        if (mode && mode.active === true) {
+          return VR.lire(api, "/api/v1/demo/vbs?tiles=false").then(function (x) { return fictifCharge(api, x, d); });
+        }
         couvFictive = null;
-        if (!d.vbs || !d.vbs.enabled) { return d; }
+        if (!mode || (mode.active !== false && mode.enabled !== false)) { d.erreurMode = "modeInconnu"; return d; }
+        if (!d.vbs || d.vbs.enabled !== true) { return d; }
         // VBS allumé : la vue détaillée (couverture, sondes, bases ; le fond du monde une fois).
         return Promise.all([VR.lire(api, "/api/v1/vbs/coverage"), VR.lire(api, "/api/v1/vbs/probes"), VR.lire(api, "/api/v1/rovers/map"), chargerMonde(),
           VR.lire(api, "/api/v1/vbs/coverage/assessment"), VR.lire(api, "/api/v1/vbs/zones/settings")]).then(function (x) {
@@ -750,7 +803,7 @@
           d.eval = x[4] && typeof x[4] === "object" ? x[4] : null;
           d.sondes = Array.isArray(x[1]) ? x[1] : [];
           d.bases = (x[2] && Array.isArray(x[2].features) ? x[2].features : []).filter(function (f) {
-            return f && f.properties && f.properties.kind === "base" && f.geometry && Array.isArray(f.geometry.coordinates);
+            return f && f.properties && f.properties.kind === "base" && f.properties.demo !== true && f.geometry && Array.isArray(f.geometry.coordinates);
           }).map(function (f) { return { lon: Number(f.geometry.coordinates[0]), lat: Number(f.geometry.coordinates[1]), mp: String(f.properties.mountpoint || "") }; })
             .filter(function (b) { return isFinite(b.lat) && isFinite(b.lon); });
           return d;
@@ -759,16 +812,23 @@
     },
     contenu: function (lg, d) {
       var t = TXT[lg];
+      contexteVbs(d);
+      if (d.erreurMode) { return VR.ph(t.titre, "", "") + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t[d.erreurMode]) + "</section></div>"; }
       if (d.demoVbs) { return fictif(lg, t, d); }
-      if (!d.vbs) { return VR.ph(t.titre, t.phrase, "") + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
-      if (d.vbs.enabled) { return allume(lg, t, d.vbs, d); }
+      if (!d.vbs || typeof d.vbs.enabled !== "boolean") { return VR.ph(t.titre, t.phrase, "") + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
+      var outilsVbs = typeof VigieVbsAdmin === "undefined" ? "" : VigieVbsAdmin.boutons(lg, d);
+      if (d.vbs.enabled) { return allume(lg, t, d.vbs, d) + outilsVbs; }
       var ad = admin(d);
       // Message du dernier changement dans la carte « fonction éteinte », sous ses boutons.
       return VR.ph(t.titre, t.phrase, "") + '<div class="g">' + VR.eteinte({ pastille: t.pastille, titre: t.h2, phrases: [t.p1, ad ? t.p2 : t.p2Lecteur],
         actions: (ad ? VR.bouton(t.allumer, { primaire: true, icone: "coupe", attrs: ' data-vbs="allumer"' }) : "") +
-          VR.bouton(t.manuel, { icone: "fleche", attrs: ' data-vbs="manuel"' }) }).replace(/<\/section>$/, msg() + "</section>") + "</div>";
+          VR.bouton(t.manuel, { icone: "fleche", attrs: ' data-vbs="manuel"' }) }).replace(/<\/section>$/, msg() + "</section>") + "</div>" + outilsVbs;
+    },
+    destination: function (id, main, d, o) {
+      if (typeof VigieVbsAdmin !== "undefined") { VigieVbsAdmin.destination(id, main, d, o); }
     },
     brancher: function (main, d, o) {
+      if (typeof VigieVbsAdmin !== "undefined") { VigieVbsAdmin.brancher(main, d, o); }
       VR.suivre(o);
       VR.brancherReessayer(main, o);
       var va = main.querySelector('[data-vbs="voir-ancien"]');
@@ -786,7 +846,7 @@
       if (b) { b.addEventListener("click", function () { location.assign("/manuel"); }); }
       // Allumer ou éteindre : confirmation, PUT /api/v1/vbs/settings, message dans la carte, relecture du hub.
       var regler = function (bt, on) {
-        if (d.demoVbs || bt.disabled) { return; }
+        if (d.demoVbs || d.erreurMode || Vigie.demo() || bt.disabled) { return; }
         if (!VR.confirmer(on ? t.confAllumer : t.confEteindre)) { return; }
         bt.disabled = true;
         o.api("/api/v1/vbs/settings", { methode: "PUT", corps: { enabled: on } }).then(function (r) {
@@ -807,6 +867,7 @@
       var rc = main.querySelector('button[data-vbs="recalculer"]');
       if (rc && !d.demoVbs) {
         rc.addEventListener("click", function () {
+          if (d.erreurMode || Vigie.demo()) { return; }
           rc.disabled = true;
           o.api("/api/v1/vbs/coverage/refresh", { methode: "POST" }).then(function () {
             messageCouv = { sorte: "ok", texte: t.recalculOk };
@@ -820,8 +881,16 @@
       // Décision pour une position : GET /api/v1/vbs/decide?lat=&lon=.
       var fo = main.querySelector('form[data-vbs="decider"]');
       if (fo) {
+        fo.addEventListener("input", function () {
+          pos.lat = fo.elements.lat.value;
+          pos.lon = fo.elements.lon.value;
+          if (decision0 || messageDec || enAttente) { oublierDecision(); o.rendre(); }
+        });
         fo.addEventListener("submit", function (ev) {
           ev.preventDefault();
+          var fx = !!d.demoVbs;
+          if (enAttente || d.erreurMode || fx !== Vigie.demo()) { return; }
+          oublierDecision();
           pos.lat = fo.elements.lat.value.trim();
           pos.lon = fo.elements.lon.value.trim();
           var la = Number(pos.lat.replace(",", ".")), lo = Number(pos.lon.replace(",", "."));
@@ -831,15 +900,19 @@
             o.rendre();
             return;
           }
-          var bt = fo.querySelector("button");
-          if (bt) { bt.disabled = true; }
+          var numero = demande;
+          enAttente = true;
+          o.rendre();
           // VBS fictif : décision inventée par le hub (jamais vbsd).
-          var fx = fo.hasAttribute("data-fictif-vbs");
           o.api((fx ? "/api/v1/demo/vbs/decide" : "/api/v1/vbs/decide") + "?lat=" + encodeURIComponent(la) + "&lon=" + encodeURIComponent(lo)).then(function (r) {
+            if (numero !== demande || fx !== Vigie.demo()) { return; }
+            enAttente = false;
             messageDec = null;
             decision0 = r && typeof r === "object" ? r : null;
             o.rendre();
           }, function (e) {
+            if (numero !== demande || fx !== Vigie.demo()) { return; }
+            enAttente = false;
             messageDec = { sorte: "err", texte: (fx ? t.fxDecEchec : t.decEchec) + VR.raison(e, o.langue()) };
             decision0 = null;
             o.rendre();
@@ -848,16 +921,18 @@
       }
       // Clic sur une tuile, une base ou une sonde : position remplie (data-pos="lat lon libellé").
       var ca = main.querySelector('svg[data-vbs="carte"]');
+      if (observateur) { observateur.disconnect(); observateur = null; }
       if (ca) {
         placerNoms(ca);
-        new MutationObserver(function () { placerNoms(ca); }).observe(ca, { attributes: true, attributeFilter: ["viewBox"] });
+        observateur = new MutationObserver(function () { placerNoms(ca); });
+        observateur.observe(ca, { attributes: true, attributeFilter: ["viewBox"] });
       }
       if (ca && fo) {
-        ca.addEventListener("click", function (ev) {
-          var el = ev.target && ev.target.closest ? ev.target.closest("[data-pos]") : null;
-          if (!el) { return; }
+        var choisir = function (el, clavier) {
+          if (!el || !!d.demoVbs !== Vigie.demo()) { return; }
           var m = /^(\S+) (\S+) (.*)$/.exec(el.getAttribute("data-pos") || "");
           if (!m) { return; }
+          oublierDecision();
           pos.lat = m[1];
           pos.lon = m[2];
           fo.elements.lat.value = m[1];
@@ -868,7 +943,30 @@
           decision0 = null;
           o.rendre();
           var f2 = main.ownerDocument.querySelector('[data-lang]:not([hidden]) form[data-vbs="decider"]');
-          if (f2) { f2.scrollIntoView({ block: "nearest" }); }
+          if (f2) {
+            f2.scrollIntoView({ block: "nearest" });
+            if (clavier) { f2.elements.lat.focus({ preventScroll: true }); }
+          }
+        };
+        ca.addEventListener("click", function (ev) { choisir(ev.target.closest("[data-pos]"), false); });
+        // Une seule tabulation même sur une carte de plusieurs milliers de tuiles.
+        var points = Array.from(ca.querySelectorAll("[data-pos]"));
+        var actif = points.indexOf(document.activeElement);
+        if (actif < 0) { actif = 0; }
+        points.forEach(function (el, i) {
+          el.setAttribute("role", "button");
+          el.setAttribute("tabindex", i === actif ? "0" : "-1");
+        });
+        ca.addEventListener("keydown", function (ev) {
+          var i = points.indexOf(ev.target);
+          if (i < 0 || ev.altKey || ev.metaKey || ev.ctrlKey) { return; }
+          if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); choisir(ev.target, true); return; }
+          if (!/^Arrow(Left|Right|Up|Down)$/.test(ev.key)) { return; }
+          ev.preventDefault();
+          points[actif].setAttribute("tabindex", "-1");
+          actif = (i + (/Left|Up/.test(ev.key) ? -1 : 1) + points.length) % points.length;
+          points[actif].setAttribute("tabindex", "0");
+          points[actif].focus();
         });
       }
     }

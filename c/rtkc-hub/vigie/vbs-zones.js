@@ -64,7 +64,12 @@ var VigieVbsZones = (function () {
   };
   var CHAMP = "min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--p);color:var(--ink);font-size:15px;box-sizing:border-box;max-width:100%;";
   // Zones en cours de changement (null : celles du hub), gardées d'une relecture de la page à l'autre.
-  var brouillon = null, message = null, envoi = false;
+  var brouillon = null, message = null, envoi = false, revision = 0;
+  function reinitialiser() {
+    revision++;
+    brouillon = message = null;
+    envoi = false;
+  }
 
   function copie(x) { return JSON.parse(JSON.stringify(x)); }
   function nombre(x) { var s = String(x === null || x === undefined ? "" : x).trim().replace(",", "."); return s !== "" && isFinite(Number(s)) ? Number(s) : null; }
@@ -181,7 +186,7 @@ var VigieVbsZones = (function () {
       (z.shape === "square" ? t.carre : t.hexa) + ", " + VR.nombre(z.area_km2, lg) + " km² (" + taille(t, z, lg) + ")</span></div>";
   }
   // Carte de la page. r : réponse du hub (null : illisible) ; ad : administrateur.
-  function panneau(lg, r, ad, monde, boiteDe) {
+  function panneau(lg, r, ad, monde, boiteDe, capaciteZones) {
     var t = TXT[lg], debut = '<div class="g"><section class="p c12" data-vbs="zones">';
     listePays(monde, boiteDe);
     if (!r || !Array.isArray(r.zones) || !r.limits) { return debut + VR.tete("reglages", t.titre, "") + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
@@ -189,6 +194,9 @@ var VigieVbsZones = (function () {
     var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;border:0;padding:0;background:" + (on ? "var(--ok)" : "var(--line)");
     var rond = '<span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
     var h = debut + VR.tete("reglages", t.titre, e.p) +
+      (capaciteZones === false ? VR.message("warn", lg === "fr" ?
+        "Le moteur en service ne prend pas en charge les zones personnalisées. Vous pouvez préparer ce réglage, mais ce moteur ne l’appliquera pas." :
+        "The running engine does not support custom zones. You can prepare this setting, but this engine will not apply it.") : "") +
       '<div style="display:flex;align-items:center;gap:12px">' + (ad ? '<button type="button" role="switch" data-zone="inter" aria-checked="' + on + '" aria-label="' + t.inter + '" style="' + st + ';cursor:pointer">' + rond + "</button>" :
         '<span role="img" aria-label="' + t.inter + '" style="' + st + '">' + rond + "</span>") + '<span style="font-size:15px;font-weight:600">' + t.inter + "</span></div>" +
       '<p style="margin:10px 0 14px;font-size:13.5px;line-height:1.5;color:var(--ink2);max-width:90ch">' + t.aide + "</p>" +
@@ -235,18 +243,25 @@ var VigieVbsZones = (function () {
     var sec = main.querySelector('[data-vbs="zones"]');
     if (!sec || !r || !Array.isArray(r.zones) || !r.limits) { return; }
     var lg = o.langue(), t = TXT[lg];
+    function figer() {
+      sec.querySelectorAll("button, input, select").forEach(function (c) { c.disabled = true; });
+    }
+    if (envoi) { figer(); return; }
     var zones = function () { if (!brouillon) { brouillon = copie(r.zones); } return brouillon; };
     var dessiner = function () { if (brouillon && JSON.stringify(brouillon) === JSON.stringify(r.zones)) { brouillon = null; } o.rendre(); };
     var envoyer = function (corps, texte, fini) {
-      if (envoi) { return; }
+      if (envoi || Vigie.demo()) { return; }
+      var numero = ++revision;
       envoi = true;
-      sec.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+      figer();
       o.api("/api/v1/vbs/zones/settings", { methode: "PUT", corps: corps }).then(function () {
+        if (numero !== revision) { return; }
         envoi = false;
         if (fini) { brouillon = null; }
         message = { sorte: "ok", texte: texte };
         o.rafraichir();
       }, function (e) {
+        if (numero !== revision) { return; }
         envoi = false;
         message = { sorte: "err", texte: t.echec + VR.raison(e, lg) };
         o.rendre();
@@ -262,9 +277,16 @@ var VigieVbsZones = (function () {
     };
     reconnaitre(r.zones, function () { o.rendre(); });
     var enregistrer = function () {
-      var attente = zones().map(function (z) { var q = !z.polygon && !z.libre && paysDe(z), x = q && traces[q.id]; return x && !x.fini ? x.promesse : null; }).filter(Boolean);
-      if (attente.length) { Promise.all(attente).then(function () { setTimeout(enregistrer, 0); }); return; }
-      var p = pret(t, zones(), r.limits);
+      if (!brouillon || envoi || Vigie.demo()) { return; }
+      var numero = revision;
+      var attente = brouillon.map(function (z) { var q = !z.polygon && !z.libre && paysDe(z), x = q && traces[q.id]; return x && !x.fini ? x.promesse : null; }).filter(Boolean);
+      // Tant que le tracé arrive, annuler ou modifier invalide la sauvegarde.
+      // Ne jamais recréer un brouillon à partir des zones déjà enregistrées.
+      if (attente.length) {
+        Promise.all(attente).then(function () { if (numero === revision) { enregistrer(); } });
+        return;
+      }
+      var p = pret(t, brouillon, r.limits);
       if (p.erreur) { message = { sorte: "err", texte: p.erreur }; o.rendre(); return; }
       envoyer({ enabled: p.zones.length > 0, zones: p.zones }, p.zones.length ? t.okOn : t.okVide, true);
     };
@@ -295,12 +317,20 @@ var VigieVbsZones = (function () {
     sec.querySelectorAll("button[data-zone]").forEach(function (b) {
       var a = actions[b.getAttribute("data-zone")];
       if (b.getAttribute("data-zone") === "cadre" && !main.querySelector('svg[data-vbs="carte"]')) { b.hidden = true; }
-      if (a) { b.addEventListener("click", function () { a(Number(b.getAttribute("data-i")), b); }); }
+      if (a) { b.addEventListener("click", function () {
+        if (envoi || Vigie.demo()) { return; }
+        revision++;
+        a(Number(b.getAttribute("data-i")), b);
+      }); }
     });
     // Frappe : gardée tout de suite ; page redessinée quand le champ est quitté.
     var champ = function (genre, garder) {
       sec.querySelectorAll('[data-zone="' + genre + '"]').forEach(function (c) {
-        c.addEventListener("input", function () { garder(zones()[Number(c.getAttribute("data-i"))], c); });
+        c.addEventListener("input", function () {
+          if (envoi || Vigie.demo()) { return; }
+          revision++;
+          garder(zones()[Number(c.getAttribute("data-i"))], c);
+        });
         c.addEventListener("change", dessiner);
       });
     };
@@ -341,5 +371,5 @@ var VigieVbsZones = (function () {
     var m = /^[A-Za-z0-9_]{1,16}-([HT])([1-9]\d{1,3})-\d+C\d+$/.exec(nom || "");
     return m ? { carre: m[1] === "T", km2: Number(m[2]) } : null;
   }
-  return { panneau: panneau, brancher: brancher, contours: contours, tuile: tuile, surCarte: function (lg) { return TXT[lg].surCarte; } };
+  return { panneau: panneau, brancher: brancher, reinitialiser: reinitialiser, contours: contours, tuile: tuile, surCarte: function (lg) { return TXT[lg].surCarte; } };
 })();

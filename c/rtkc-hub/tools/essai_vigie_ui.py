@@ -427,7 +427,7 @@ def groupe_demo(binaire, base_url, racine):
                                        " + (SELECT count(*) FROM sessions WHERE caster_id >= 9000000000000000"
                                        "    OR user_agent LIKE '%Démo%')")
         verifier(n == '0', f'aucune base ni session fictive écrite en base ({n})')
-    hub_groupe(binaire, base_url, racine, 'demo', {'MH_MODE_DEMO': '1'}, etapes)
+    hub_groupe(binaire, base_url, racine, 'demo', {'MH_MODE_DEMO': '1', 'VBS_ADMIN': '1'}, etapes)
 
 
 def groupe_grand_reseau(binaire, base_url, racine):
@@ -918,7 +918,7 @@ def env_publiques(racine):
     """Le hub des pages publiques offre la station virtuelle (configuration écrite dans le dossier
     de l'essai), des courriels (serveur qui n'écoute pas : rien n'est envoyé) et l'adresse publique
     de son caster (nom réservé aux essais, .test), citée par la page Aide."""
-    return {'VBS_ENABLE': '1', 'VBS_CONFIG_DIR': str(racine / 'vbs-publiques'), 'SMTP_URL': 'smtp://127.0.0.1:9',
+    return {'VBS_ENABLE': '1', 'VBS_ADMIN': '1', 'VBS_CONFIG_DIR': str(racine / 'vbs-publiques'), 'SMTP_URL': 'smtp://127.0.0.1:9',
             'SMTP_FROM': 'Hub <hub@exemple.invalid>', 'HUB_PUBLIC_CASTER_HOST': 'caster.essai-public.test',
             'HUB_PUBLIC_CASTER_PORT': '2101'}
 
