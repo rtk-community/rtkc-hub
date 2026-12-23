@@ -82,7 +82,8 @@
       voirDonnees: "Voir les données", plusRecentes: "Plus récentes", plusAnciennes: "Plus anciennes",
       lignesDe: function (a, b, n) { return "Lignes " + a + " à " + b + " sur " + n; },
       colHeure: "Heure", colJour: "Jour", colEnvoye: "Envoyé", colRecu: "Reçu", colSessions: "Sessions", colIps: "Adresses IP distinctes",
-      videTrafic: "Le trafic apparaîtra ici dès qu’un client aura reçu des corrections.",
+      heuresTrafic: "Heures UTC. Les barres cumulent les volumes relevés. Un tiret indique une valeur absente. La première et la dernière heure peuvent être partielles.",
+      videTrafic: "Aucun volume enregistré sur la période.",
       inconnuTrafic: "Le trafic n’a pas pu être lu. La valeur n’est pas zéro : elle n’est pas connue.",
       top: "Points de montage les plus servis", colRang: "#", colPm: "Point de montage", colPart: "Part", colClients: "Clients simultanés au plus",
       videTop: "Aucun trafic sur la période.",
@@ -161,7 +162,8 @@
       voirDonnees: "Show the data", plusRecentes: "More recent", plusAnciennes: "Older",
       lignesDe: function (a, b, n) { return "Rows " + a + " to " + b + " of " + n; },
       colHeure: "Hour", colJour: "Day", colEnvoye: "Sent", colRecu: "Received", colSessions: "Sessions", colIps: "Distinct IP addresses",
-      videTrafic: "Traffic will appear here as soon as a client has received corrections.",
+      heuresTrafic: "UTC hours. Bars sum the recorded volumes. A dash marks a missing value. The first and last hours may be partial.",
+      videTrafic: "No volume recorded over this period.",
       inconnuTrafic: "The traffic could not be read. The value is not zero: it is not known.",
       top: "Most served mountpoints", colRang: "#", colPm: "Mountpoint", colPart: "Share", colClients: "Peak simultaneous clients",
       videTop: "No traffic over the period.",
@@ -433,17 +435,27 @@
     for (var i = 0; i < n; i++) {
       for (var q = 0; q < k; q++) {
         var v = series[q][0][i];
+        var x = i * slot + slot * 0.1 + q * (bw + 2);
+        if (v === null) {
+          o += '<path d="M' + x.toFixed(1) + ' ' + (H - 13) + 'h' + bw.toFixed(1) + '" stroke-width="2" vector-effect="non-scaling-stroke" style="stroke:var(--mut)"/>';
+        }
         if (!(v > 0)) { continue; }
-        var x = i * slot + slot * 0.1 + q * (bw + 2), y = Y(v);
+        var y = Y(v);
         o += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (H - 10 - y).toFixed(1) + '" rx="2" style="fill:' + series[q][1] + '"/>';
       }
     }
     o += "</svg>";
     var yl = [hi, hi / 2, 0].map(function (y) { return "<span>" + (fmtAxe ? fmtAxe(y) : VA.nb(y, lg)) + "</span>"; }).join("");
+    // Les dates du trafic doivent rester entières, même avec 60 tranches sur téléphone.
+    var axe = fmtAxe ? '<div style="position:relative;height:20px;font-family:' + VA.MONO + ';font-size:11px;color:var(--mut);margin-top:6px">' +
+      etiq.map(function (l, i) {
+        return !l ? "" : '<span style="position:absolute;white-space:nowrap;left:' + ((i + 0.5) * 100 / n).toFixed(2) + '%;transform:translateX(' +
+          (i === 0 ? 0 : i === n - 1 ? -100 : -50) + '%)">' + l + "</span>";
+      }).join("") + "</div>" : '<div style="display:flex;font-family:' + VA.MONO + ';font-size:11px;color:var(--mut);padding-top:6px">' +
+      etiq.map(function (l) { return '<span style="flex:1 1 0;min-width:0;text-align:center;overflow:hidden;white-space:nowrap">' + l + "</span>"; }).join("") + "</div>";
     return '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + VA.MONO +
       ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right">' + yl + '</div><div style="flex:1;min-width:0">' + o +
-      '<div style="display:flex;font-family:' + VA.MONO + ';font-size:11px;color:var(--mut);padding-top:6px">' +
-      etiq.map(function (l) { return '<span style="flex:1 1 0;min-width:0;text-align:center;overflow:hidden;white-space:nowrap">' + l + "</span>"; }).join("") + "</div></div></div>";
+      axe + "</div></div>";
   }
   function legende(items) {
     return '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px">' + items.map(function (it) {
@@ -482,12 +494,44 @@
     }
     var n = d.reseau;
     if (VA.enErreur(n) || !n) { return null; }
-    var tx = {}, rx = {}, cl = {}, ips = {};
-    (n.traffic || []).forEach(function (r) { var t = Date.parse(r.hour); tx[t] = Number(r.tx_bytes) || 0; rx[t] = Number(r.rx_bytes) || 0; });
-    (n.sessions || []).forEach(function (r) { var t = Date.parse(r.hour); cl[t] = Number(r.clients) || 0; ips[t] = Number(r.distinct_ips) || 0; });
-    var fin2 = Math.floor(Date.now() / H) * H, l = [];
-    for (var t = fin2 - (p[0] - 1) * H; t <= fin2; t += H) { l.push({ t0: t, tx: tx[t] || 0, rx: rx[t] || 0, cl: cl[t] || 0, ips: ips[t] || 0 }); }
+    // Le serveur agrège une fenêtre glissante par heure civile UTC. Ainsi 24 h
+    // peuvent chevaucher 25 heures, dont deux partielles. Les sessions démarrées
+    // et les volumes sont regroupés séparément. Une heure peut manquer d'un côté.
+    var heures = Object.create(null), premiere = Infinity, derniere = -Infinity;
+    function heure(r) {
+      var t = r && typeof r.hour === "string" ? Date.parse(r.hour) : NaN;
+      if (!Number.isFinite(t) || t % H !== 0) { return null; }
+      premiere = Math.min(premiere, t);
+      derniere = Math.max(derniere, t);
+      if (!heures[t]) { heures[t] = { t0: t, tx: null, rx: null, cl: null, ips: null }; }
+      return heures[t];
+    }
+    function mesure(v) {
+      if (typeof v === "string" && /^\d+$/.test(v)) { v = Number(v); }
+      return Number.isInteger(v) && v >= 0 ? v : null;
+    }
+    (n.traffic || []).forEach(function (r) {
+      var x = heure(r);
+      if (x) { x.tx = mesure(r.tx_bytes); x.rx = mesure(r.rx_bytes); }
+    });
+    (n.sessions || []).forEach(function (r) {
+      var x = heure(r);
+      if (x) { x.cl = mesure(r.clients); x.ips = mesure(r.distinct_ips); }
+    });
+    // Les heures du serveur priment si le navigateur est décalé ou si
+    // l'heure a changé pendant la requête. Pas d'heure de bord inventée.
+    var fin2 = Math.max(derniere, Math.min(d.heureTrafic, premiere + p[0] * H));
+    var debut = fin2 - p[0] * H, l = [];
+    if (!heures[debut]) { debut += H; }
+    for (var t = debut; t <= fin2; t += H) {
+      l.push(heures[t] || { t0: t, tx: null, rx: null, cl: null, ips: null });
+    }
     return { pas: 1, lignes: l };
+  }
+  function sommeMesuree(lignes, cle) {
+    var somme = null;
+    lignes.forEach(function (x) { if (x[cle] !== null) { somme = (somme || 0) + x[cle]; } });
+    return somme;
   }
   function regrouper(l, pas) {
     var tailles = pas === 24 ? [1, 2, 3, 7, 14, 28] : [1, 2, 3, 4, 6, 8, 12, 24];
@@ -495,49 +539,50 @@
     var g = [];
     for (var i = 0; i < l.length; i += b) {
       var hs = l.slice(i, i + b);
-      g.push({ t0: hs[0].t0, tx: hs.reduce(function (a, x) { return a + x.tx; }, 0), rx: hs.reduce(function (a, x) { return a + x.rx; }, 0) });
+      g.push({ t0: hs[0].t0, tx: sommeMesuree(hs, "tx"), rx: sommeMesuree(hs, "rx") });
     }
     return { taille: b, groupes: g };
   }
-  function carteTrafic(lg, t, d, p, lib) {
-    var tr = trafic(d, p);
+  function carteTrafic(lg, t, d, p, lib, tr) {
     if (!tr) { return VA.carte("box", t.trafic, "", inconnu(t, t.inconnuTrafic, p[0] > HEURES_RESEAU ? d.csv : d.reseau, lg), "c12"); }
-    var tot = tr.lignes.reduce(function (a, x) { return a + x.tx + x.rx; }, 0);
-    if (!tot) { return VA.carte("box", t.trafic, "", VA.etat("vide", t.videT, t.videTrafic), "c12"); }
+    var aDonnees = tr.pas === 24 ? tr.lignes.some(function (x) { return x.tx || x.rx; }) :
+      tr.lignes.some(function (x) { return x.tx !== null || x.rx !== null || x.cl !== null || x.ips !== null; });
+    if (!aDonnees) { return VA.carte("box", t.trafic, "", VA.etat("vide", t.videT, t.videTrafic), "c12", ' id="st-trafic"'); }
     var r = regrouper(tr.lignes, tr.pas), jour = tr.pas === 24;
     var meta = jour ? (r.taille === 1 ? t.parJour : t.parJours(r.taille)) : (r.taille === 1 ? t.parHeure : t.parTranche(r.taille));
     var marque = cinq(r.groupes.length), etiq = r.groupes.map(function (g, i) {
       if (marque.indexOf(i) < 0) { return ""; }
-      var dt = new Date(g.t0);
-      return jour || p[1] > 1 ? VA.jourCourt(dt, lg) : VA.hm(dt);
+      var iso = new Date(g.t0).toISOString();
+      return !jour && p[1] === 1 ? iso.slice(11, 16) : lg === "fr" ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : iso.slice(5, 10);
     });
     var graphe = legende([[t.envoye, "var(--E)"], [t.recu, "var(--B)"]]) +
       colonnes([[r.groupes.map(function (g) { return g.tx; }), "var(--E)"], [r.groupes.map(function (g) { return g.rx; }), "var(--B)"]], etiq, t.ariaTrafic(lib), lg,
         function (v) { return v ? octetsTexte(v, lg) : "0"; });
-    var lignes = tr.lignes.slice().reverse().map(function (x) {
+    if (!jour) { graphe += VA.note(t.heuresTrafic); }
+    // Ne formater que les 100 lignes de la page demandée, les plus récentes d'abord.
+    var nb = tr.lignes.length, pages = Math.ceil(nb / LIGNES_PAGE), pg = Math.min(st.pageTrafic, pages - 1);
+    var finPage = nb - pg * LIGNES_PAGE;
+    var lignes = tr.lignes.slice(Math.max(0, finPage - LIGNES_PAGE), finPage).reverse().map(function (x) {
       var dt = new Date(x.t0);
-      return '<tr><td class="m">' + (jour ? VA.jourCourt(dt, lg) : VA.jourCourt(dt, lg) + " " + VA.hm(dt)) + '</td><td class="m">' + octetsTexte(x.tx, lg) + '</td><td class="m">' +
+      return '<tr><td class="m">' + (jour ? VA.jourCourt(dt, lg) : dt.toISOString().slice(0, 16).replace("T", " ")) + '</td><td class="m">' + octetsTexte(x.tx, lg) + '</td><td class="m">' +
         octetsTexte(x.rx, lg) + "</td>" + (jour ? "" : '<td class="m">' + VA.nb(x.cl, lg) + '</td><td class="m">' + VA.nb(x.ips, lg) + "</td>") + "</tr>";
     });
-    var tetes = jour ? [t.colJour, t.colEnvoye, t.colRecu] : [t.colHeure, t.colEnvoye, t.colRecu, t.colSessions, t.colIps];
+    var tetes = jour ? [t.colJour, t.colEnvoye, t.colRecu] : [t.colHeure + " UTC", t.colEnvoye, t.colRecu, t.colSessions, t.colIps];
     // Par pages de LIGNES_PAGE lignes (les plus récentes d'abord), « Précédentes » et « Suivantes ».
-    var pages = Math.max(1, Math.ceil(lignes.length / LIGNES_PAGE)), pg = Math.min(st.pageTrafic, pages - 1);
     var nav = pages > 1 ? '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">' +
       VA.bouton(t.plusRecentes, { attrs: ' data-st-trafic="' + (pg - 1) + '"' + (pg === 0 ? " disabled" : "") }) +
       VA.bouton(t.plusAnciennes, { attrs: ' data-st-trafic="' + (pg + 1) + '"' + (pg >= pages - 1 ? " disabled" : "") }) +
-      '<span style="font-size:13px;color:var(--mut)">' + t.lignesDe(VA.nb(pg * LIGNES_PAGE + 1, lg), VA.nb(Math.min(lignes.length, (pg + 1) * LIGNES_PAGE), lg), VA.nb(lignes.length, lg)) + "</span></div>" : "";
-    return VA.carte("box", t.trafic, meta, graphe + details(t.voirDonnees, '<div style="max-height:320px;overflow:auto">' + VA.tableau(tetes, lignes.slice(pg * LIGNES_PAGE, (pg + 1) * LIGNES_PAGE), 460) + "</div>" + nav), "c12", ' id="st-trafic"');
+      '<span style="font-size:13px;color:var(--mut)">' + t.lignesDe(VA.nb(pg * LIGNES_PAGE + 1, lg), VA.nb(Math.min(nb, (pg + 1) * LIGNES_PAGE), lg), VA.nb(nb, lg)) + "</span></div>" : "";
+    return VA.carte("box", t.trafic, meta, graphe + details(t.voirDonnees, '<div' + (jour ? "" : " data-heures") + ' style="max-height:320px;overflow:auto">' + VA.tableau(tetes, lignes, jour ? 460 : 280) + "</div>" + nav), "c12", ' id="st-trafic"');
   }
-  function carteTop(lg, t, d, p) {
-    var top, total;
+  function carteTop(lg, t, d, p, total) {
+    var top;
     if (p[0] > HEURES_RESEAU) {
       if (VA.enErreur(d.csv)) { return VA.carte("list", t.top, "", inconnu(t, t.inconnuTrafic, d.csv, lg), "c6", ' id="st-top"'); }
       top = d.csv.pm;
-      total = d.csv.jours.reduce(function (a, x) { return a + x.tx; }, 0);
     } else {
       if (VA.enErreur(d.reseau) || !d.reseau) { return VA.carte("list", t.top, "", inconnu(t, t.inconnuTrafic, d.reseau, lg), "c6", ' id="st-top"'); }
       top = d.reseau.top_mountpoints || [];
-      total = (d.reseau.traffic || []).reduce(function (a, x) { return a + (Number(x.tx_bytes) || 0); }, 0);
     }
     top = top.filter(function (m) { return Number(m.tx_bytes) > 0; });
     if (!top.length) { return VA.carte("list", t.top, "", VA.etat("vide", t.videT, t.videTop), "c6", ' id="st-top"'); }
@@ -710,9 +755,9 @@
     var pct = !VA.enErreur(a) && a.enabled && typeof a.pct === "number" ? a.pct : null;
     var dist = !VA.enErreur(r) && typeof r.distinct_rovers === "number" ? r.distinct_rovers : null;
     var hs = !VA.enErreur(r) && typeof r.served_hours === "number" ? r.served_hours : null;
-    var tx;
+    var tx, tr = trafic(d, p);
     if (p[0] > HEURES_RESEAU) { tx = VA.enErreur(d.csv) ? null : d.csv.jours.reduce(function (s2, x) { return s2 + x.tx; }, 0); }
-    else { tx = !VA.enErreur(n) && n ? (n.traffic || []).reduce(function (s2, x) { return s2 + (Number(x.tx_bytes) || 0); }, 0) : null; }
+    else { tx = tr ? sommeMesuree(tr.lignes, "tx") : null; }
     var o = tx === null ? ["—", ""] : VA.octets(tx, lg);
     // Sous un chiffre absent (« — »), la raison vraie au lieu de la période : collecte éteinte, refus
     // du hub pour ce compte, réponse illisible, ou rien encore mesuré sur la période.
@@ -731,7 +776,7 @@
     var c1 = VA.carte("user", t.carteRovers, parHeure ? t.picHeure : t.picJour, corpsR, "c7");
     // des fonctions ajoutées (accord du propriétaire) et les réglages des durées gardées.
     return h + '<div class="g">' + k + c1 + cartePays(lg, t, d, p) + carteRtcm(lg, t, d) + "</div>" +
-      '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + carteTrafic(lg, t, d, p, lib) + carteTop(lg, t, d, p) + carteSessions(lg, t, d, lib) +
+      '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + carteTrafic(lg, t, d, p, lib, tr) + carteTop(lg, t, d, p, tx) + carteSessions(lg, t, d, lib) +
       cartesRepartition(lg, t, d) + carteGarde(lg, t, d) + "</div>";
   }
 
@@ -746,17 +791,21 @@
         var c = chemins(p), resume = VA.lire(api, c.rovers);
         // Figer la fenêtre dès la réponse des pics. Une carte tardive ou un changement
         // de langue ne doit pas déplacer les graduations. Au jour, seule la date compte.
-        var minutePic;
+        var minutePic, heureTrafic;
         var pics = VA.lire(api, c.pics).then(function (x) {
           var pas = p[1] === 1 ? 1 : 1440;
           minutePic = Math.floor(Date.now() / (pas * 60000)) * pas;
           return x;
         });
-        var toutes = Promise.all([VA.lire(api, c.dispo), VA.lire(api, c.distincts), p[0] > HEURES_RESEAU ? null : VA.lire(api, c.reseau), pics,
+        var reseau = p[0] > HEURES_RESEAU ? null : VA.lire(api, c.reseau).then(function (x) {
+          heureTrafic = Math.floor(Date.now() / 3600000) * 3600000;
+          return x;
+        });
+        var toutes = Promise.all([VA.lire(api, c.dispo), VA.lire(api, c.distincts), reseau, pics,
           VA.lire(api, c.rtcm), resume, VA.lire(api, c.vbs), p[0] > HEURES_RESEAU ? lireCsv(p[1]) : null]);
         // Une période présumée peut être abandonnée. Seule la période retenue
         // doit transmettre son éventuelle erreur à la page.
-        return { resume: resume, resultat: toutes.then(function (r) { return { lignes: r, minutePic: minutePic }; }, function (e) { return { erreur: e }; }) };
+        return { resume: resume, resultat: toutes.then(function (r) { return { lignes: r, minutePic: minutePic, heureTrafic: heureTrafic }; }, function (e) { return { erreur: e }; }) };
       }
       var attendue = periode({ garde: st.garde }), series = lireSeries(attendue);
       // Seule la densité a besoin des repères. Une panne de cette lecture
@@ -795,7 +844,7 @@
       return Promise.all([choix, VA.lire(api, "/api/v1/alert-deliveries/settings")]).then(function (rr) {
         if (rr[0].erreur) { throw rr[0].erreur; }
         var r = rr[0].lignes;
-        d.minutePic = rr[0].minutePic;
+        d.minutePic = rr[0].minutePic; d.heureTrafic = rr[0].heureTrafic;
         d.envoisReglage = rr[1];
         d.dispo = r[0]; d.distincts = r[1]; d.reseau = r[2]; d.pics = r[3]; d.rtcm = r[4]; d.rovers = r[5]; d.vbs = r[6]; d.csv = r[7];
         // Un propriétaire ne lit les rovers que base par base (le hub répond 400 sans « mountpoint ») :

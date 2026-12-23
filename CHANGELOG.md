@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Vigie. L’arrêt d’une transformation demande confirmation. Les boutons de déconnexion et d’enregistrement indiquent quand ils sont disponibles. La lecture de la sourcetable se distingue de l’accès au formulaire. Le graphique du trafic conserve les heures partielles et distingue les mesures absentes des zéros.
+
 - Vigie. Les rubriques apparaissent dès que le compte et le mode de démonstration sont connus si les données tardent. Le bilan est lu une seule fois par actualisation. Sur l’accueil, les offres destinées aux propriétaires sont lues en parallèle des statistiques.
 
 - Vigie. L’index Fonctions donne accès aux rubriques autorisées, aux calculs GNSS et aux fiches par identifiant. Les onglets passent à la ligne sur téléphone.

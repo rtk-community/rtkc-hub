@@ -437,7 +437,7 @@
         groupe("demo", "c12", "oeil", x.demoT, x.demoD)) +
       // Barre en dernier : collée au bas de l'écran, elle reste visible d'un bout à l'autre de la page.
       (ok ? '<div class="save" style="margin-top:22px"><span style="flex:1 1 auto;font-size:14px;color:var(--ink2)">' + (n ? x.changements(n) : x.aucun) + "</span>" +
-        S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "enregistrer" }) + "</div>" + S.annonce("donnees") : "");
+        S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "enregistrer", attrs: n ? "" : " disabled" }) + "</div>" + S.annonce("donnees") : "");
   }
 
   function charger(api) {
@@ -480,7 +480,13 @@
     });
     if (focusApres !== null && parCle[focusApres]) { parCle[focusApres].focus(); focusApres = null; }
     // Compte des changements et champs refusés, sans réécrire la page à chaque touche.
-    var barre = main.querySelector(".save > span");
+    var barre = main.querySelector(".save > span"), sauver = main.querySelector(".save button");
+    function mettreAJourBarre() {
+      if (!barre || !sauver) { return; }
+      var n = changements(d, rs);
+      barre.textContent = n ? x.changements(n) : x.aucun;
+      sauver.disabled = !n || sauver.hasAttribute("aria-busy");
+    }
     var tous = [];
     rs.forEach(function (o) { (o.champs || []).forEach(function (c) { tous.push(c); }); });
     var du = champDuree(d);
@@ -495,9 +501,10 @@
         if (err) { ev.target.setAttribute("aria-invalid", "true"); } else { ev.target.removeAttribute("aria-invalid"); }
         if (h) { h.textContent = err || (c.id === "f990657" ? x.entre(d.conservation.max_days) : (c.aide || "").replace(/<[^>]*>/g, "")); }
       }
-      if (barre) { var n = changements(d, rs); barre.textContent = n ? x.changements(n) : x.aucun; }
+      mettreAJourBarre();
     });
-    main.addEventListener("change", function () { if (barre) { var n = changements(d, rs); barre.textContent = n ? x.changements(n) : x.aucun; } });
+    main.addEventListener("change", mettreAJourBarre);
+    mettreAJourBarre();
 
     // Clic sur un interrupteur : la requête part tout de suite ; couper ce qui efface des données demande
     // d'abord confirmation. Refusé ou annulé : l'interrupteur garde la valeur du hub.
@@ -559,6 +566,7 @@
       var sansBalises = function (h) { return new DOMParser().parseFromString(String(h), "text/html").body.textContent || ""; };
       var aller = function () {
         b.disabled = true;
+        b.setAttribute("aria-busy", "true");
         var efface = 0;
         var suite = routes.reduce(function (p, o) {
           return p.then(function () { return api(o.route, { methode: "PUT", corps: o.corps() }).then(function (r) { efface += (r && r.erased) || 0; }); });
@@ -568,10 +576,13 @@
         if (posTouchee) { suite = suite.then(function () { return api("/api/v1/conservation/base-positions", { methode: "PUT", corps: { days: Number(S.brouillon(cp.id, cp.hub)) } }); }); }
         return suite.then(function () {
           S.oublier(tous.map(function (c) { return c.id; }));
+          b.removeAttribute("aria-busy");
+          mettreAJourBarre();
           S.annoncer("donnees", "ok", x.enregistre + (efface ? x.efface(efface) : ""));
           outils.rafraichir();
         }, function (e) {
-          b.disabled = false;
+          b.removeAttribute("aria-busy");
+          mettreAJourBarre();
           S.annoncer("donnees", "err", Vigie.esc(e && e.message ? e.message : String(e)));
           outils.rafraichir();
         });
