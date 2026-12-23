@@ -36,7 +36,8 @@ static int failures, checks;
 		}                                                                                  \
 	} while (0)
 
-enum mode { NORMAL, ERREUR_404, REDIRECTION, TROP_GROS, TETE_SANS_FIN, MUET, ATTENDRE_120, ATTENDRE_DATE, QUOTA_OM, QUOTA_BIZARRE };
+enum mode { NORMAL, ERREUR_404, REDIRECTION, TROP_GROS, TETE_SANS_FIN, MUET, ATTENDRE_120, ATTENDRE_DATE, QUOTA_OM, QUOTA_BIZARRE,
+	    ATTENDRE_24H, ATTENDRE_24H_1, ATTENDRE_90000, ATTENDRE_ENORME, ATTENDRE_90000_X };
 
 #define TOTAL_HOSTILE ((size_t)64 * 1024 * 1024)
 #define SEUIL ((size_t)16 * 1024 * 1024)
@@ -95,7 +96,8 @@ static void *serveur(void *arg)
 		lire_requete(fd);
 		envoye = 0;
 		bool ok = true;
-		switch ((enum mode)mode) {
+		enum mode m = (enum mode)mode;
+		switch (m) {
 		case NORMAL:
 			ok = ecrire_s(fd, "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\nbonjour 123");
 			break;
@@ -129,6 +131,19 @@ static void *serveur(void *arg)
 			ok = ecrire_s(fd, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: Wed, 21 Oct 2026 07:28:00 GMT\r\n"
 					  "Content-Length: 0\r\nConnection: close\r\n\r\n");
 			break;
+		case ATTENDRE_24H:
+		case ATTENDRE_24H_1:
+		case ATTENDRE_90000:
+		case ATTENDRE_ENORME:
+		case ATTENDRE_90000_X: {
+			const char *v = m == ATTENDRE_24H ? "86400" : m == ATTENDRE_24H_1 ? "86401" : m == ATTENDRE_90000 ? "90000"
+					: m == ATTENDRE_ENORME ? "99999999999999999999999999999999999999" : "90000x";
+			char t[200];
+			snprintf(t, sizeof t, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: %s\r\nContent-Length: 0\r\n"
+					      "Connection: close\r\n\r\n", v);
+			ok = ecrire_s(fd, t);
+			break;
+		}
 		case QUOTA_OM: /* en-têtes observés sur Open-Meteo le 16/12/2026 */
 			ok = ecrire_s(fd, "HTTP/1.1 200 OK\r\nX-RateLimit-Cost: 1.0\r\nX-RateLimit-Limit: 600.0\r\n"
 					  "X-RateLimit-Remaining: 598.0\r\nX-RateLimit-Reset: 1797429478\r\nX-RateLimit-Window: 60\r\n"
@@ -248,6 +263,19 @@ int main(void)
 	mh_buf_init(&b, 65536);
 	CHECK(mh_meteo_get_ex(url, nullptr, nullptr, 5, 65536, &st, &ra, &b) == 0 && st == 429 && ra == -1);
 	mh_buf_free(&b);
+	/* Retry-After de plus de 24 h : compté comme 24 h, jamais lu comme absent (le hub retomberait sur son
+	 * attente de 60 s alors que la source demande d'attendre longtemps) ; valeur mal formée : toujours absente */
+	static const struct {
+		int mode, attendu;
+	} longs[] = {{ATTENDRE_24H, 86400}, {ATTENDRE_24H_1, 86400}, {ATTENDRE_90000, 86400}, {ATTENDRE_ENORME, 86400},
+		     {ATTENDRE_90000_X, -1}};
+	for (size_t k = 0; k < sizeof longs / sizeof *longs; k++) {
+		mode = longs[k].mode;
+		ra = 7;
+		mh_buf_init(&b, 65536);
+		CHECK(mh_meteo_get_ex(url, nullptr, nullptr, 5, 65536, &st, &ra, &b) == 0 && st == 429 && ra == longs[k].attendu);
+		mh_buf_free(&b);
+	}
 	/* en-têtes de quota : lus quand ils sont là, absents sinon, jamais inventés */
 	mh_meteo_quota q;
 	mode = QUOTA_OM;
