@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Documentation. Deux guides pas à pas pour l’installateur, à suivre une fois le hub installé : `docs/guides/installer-vbs.md` (VBS ; le moteur de calcul se fournit à part) et `docs/guides/installer-open-meteo.md` (service en ligne ou serveur local). Liens depuis le README et `docs/exploitation.md`.
+
 - Réseau. Prévisualisation des catalogues, collecte HTTPS sur demande et partage local d’un flux de base fixe.
 - Réseau. Outil `mh-sites` : reprise locale du catalogue des bases fixes d’un autre site (photo, delta, péremption, retrait local), sans liaison réelle entre sites.
 
