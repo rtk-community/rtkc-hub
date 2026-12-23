@@ -3,7 +3,7 @@
  * (et rover.auth, comptes des rovers propres au hub C : rovers_comptes_db.h)
  * produits depuis la base OCTET POUR OCTET comme le Rust, réécrits seulement s'ils changent
  * (droits 0640 dès la création, préparation des quatre avant tout remplacement, retour arrière
- * en cas d'erreur de renommage), puis rechargement du caster par son API
+ * en cas d'erreur de renommage, restes d'un arrêt brutal retirés), puis rechargement du caster par son API
  * d'administration. Une seule génération à la fois (verrou), rechargement dû gardé d'un appel à
  * l'autre (vrai au démarrage).
  *
@@ -17,6 +17,7 @@
  * rechargé.
  */
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <openssl/evp.h>
@@ -846,6 +847,10 @@ typedef struct {
 	bool staged, saved, published;
 } caster_file;
 
+#define RESTE_TMP ".tmp-"
+#define RESTE_SECOURS ".avant-"
+#define NOMS_ESSAIS 1000
+
 /* Compare par morceaux, sans garder une autre copie de tous les comptes en mémoire. */
 NODISCARD static int same_content(int dir, const caster_file *f)
 {
@@ -888,13 +893,16 @@ NODISCARD static int stage_file(int dir, caster_file *f)
 		if (same != 0)
 			return same < 0 ? -1 : 0;
 	}
+	/* Un nom déjà pris (secours conservé d'un passage précédent) n'arrête pas le lot :
+	 * le numéro suivant est essayé, sans jamais ouvrir ni remplacer l'entrée existante. */
 	static atomic_ulong seq;
-	unsigned long n = atomic_fetch_add(&seq, 1);
-	snprintf(f->tmp, sizeof f->tmp, ".tmp-%ld-%lu", (long)getpid(), n);
-	snprintf(f->backup, sizeof f->backup, ".avant-%ld-%lu", (long)getpid(), n);
-	int fd = openat(dir, f->tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0640);
-	if (fd < 0)
-		return -1;
+	int fd = -1;
+	for (int essais = 0; fd < 0; essais++) {
+		snprintf(f->tmp, sizeof f->tmp, RESTE_TMP "%ld-%lu", (long)getpid(), atomic_fetch_add(&seq, 1));
+		fd = openat(dir, f->tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0640);
+		if (fd < 0 && (errno != EEXIST || essais >= NOMS_ESSAIS))
+			return -1;
+	}
 	f->staged = true;
 	size_t off = 0;
 	while (off < f->content->len) {
@@ -913,11 +921,108 @@ NODISCARD static int stage_file(int dir, caster_file *f)
 	if (close(fd) != 0 || synced != 0)
 		return -1;
 	if (exists) {
-		if (linkat(dir, f->name, dir, f->backup, 0) != 0)
-			return -1;
+		for (int essais = 0;; essais++) {
+			snprintf(f->backup, sizeof f->backup, RESTE_SECOURS "%ld-%lu", (long)getpid(),
+				 atomic_fetch_add(&seq, 1));
+			if (linkat(dir, f->name, dir, f->backup, 0) == 0)
+				break;
+			if (errno != EEXIST || essais >= NOMS_ESSAIS)
+				return -1;
+		}
 		f->saved = true;
 	}
 	return 1;
+}
+
+/* Vrai seulement pour « <préfixe><chiffres>-<chiffres> », sans rien avant ni après. */
+static bool nom_de_reste(const char *nom, const char *prefixe)
+{
+	size_t n = strlen(prefixe);
+	if (strncmp(nom, prefixe, n) != 0)
+		return false;
+	const char *p = nom + n;
+	for (int partie = 0; partie < 2; partie++) {
+		if (*p < '0' || *p > '9')
+			return false;
+		while (*p >= '0' && *p <= '9')
+			p++;
+		if (partie == 0 && *p++ != '-')
+			return false;
+	}
+	return *p == 0;
+}
+
+/* Un ancien caster.yaml porte la balise du bloc VBS : le Hub ne le réécrit qu'avec elle.
+ * Illisible ou trop gros : compté comme tel, pour ne jamais retirer à tort. */
+static bool reste_de_caster_yaml(int dir, const char *nom)
+{
+	enum { MAXI = 1 << 20 };
+	bool oui = true;
+	char *t = malloc(MAXI);
+	int fd = openat(dir, nom, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+	size_t n = 0;
+	while (t && fd >= 0) {
+		ssize_t r = read(fd, t + n, MAXI - n);
+		if (r < 0 && errno == EINTR)
+			continue;
+		if (r < 0 || (r > 0 && n + (size_t)r == MAXI))
+			break;
+		if (r == 0) {
+			static const char balise[] = MH_VBS_BLOC_DEBUT;
+			oui = false;
+			for (size_t i = 0; !oui && i < n;) {
+				const char *nl = memchr(t + i, '\n', n - i);
+				size_t fin = nl ? (size_t)(nl - t) : n;
+				oui = fin - i == sizeof balise - 1 && memcmp(t + i, balise, fin - i) == 0;
+				i = nl ? fin + 1 : n;
+			}
+			break;
+		}
+		n += (size_t)r;
+	}
+	if (fd >= 0)
+		close(fd);
+	if (t)
+		mh_wipe(t, MAXI);
+	free(t);
+	return oui;
+}
+
+/* Restes d'un arrêt brutal, retirés sous les deux verrous (aucun autre publieur n'est alors
+ * dans le dossier). Seuls des fichiers ordinaires au nom exact « .tmp-<n>-<n> » ou
+ * « .avant-<n>-<n> » sont touchés. Un temporaire n'a jamais été en service. Un secours peut
+ * être la génération précédente : il n'est retiré (secours = true) qu'après une publication
+ * complète réussie, quand les quatre fichiers sont vérifiés. Si caster.yaml manque, un secours
+ * qui en porte la balise en est peut-être le seul exemplaire : il reste, et le journal le dit.
+ * Un reste non retiré n'arrête rien : stage_file prend un autre numéro. */
+static void retirer_restes(int dir, bool secours)
+{
+	int fd = openat(dir, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	DIR *d = fd >= 0 ? fdopendir(fd) : nullptr;
+	if (!d) {
+		mh_warn("restes de publication du caster non examinés : %s", strerror(errno));
+		if (fd >= 0)
+			close(fd);
+		return;
+	}
+	struct stat st;
+	bool yaml = fstatat(dir, "caster.yaml", &st, AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT;
+	for (struct dirent *e; (e = readdir(d));) {
+		if (!nom_de_reste(e->d_name, secours ? RESTE_SECOURS : RESTE_TMP))
+			continue;
+		if (fstatat(dir, e->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(st.st_mode))
+			continue;
+		if (secours && !yaml && reste_de_caster_yaml(dir, e->d_name)) {
+			mh_warn("caster.yaml absent : le secours %s, qui en est peut-être le seul exemplaire, est conservé",
+				e->d_name);
+			continue;
+		}
+		if (unlinkat(dir, e->d_name, 0) != 0)
+			mh_warn("reste de publication %s non retiré : %s", e->d_name, strerror(errno));
+		else
+			mh_info("reste de publication %s retiré", e->d_name);
+	}
+	closedir(d);
 }
 
 /* Sous les deux verrous. Le renommage est atomique par fichier. En cas d'arrêt brutal,
@@ -936,6 +1041,7 @@ NODISCARD static int publish(const mh_config *cfg, caster_file *files, size_t co
 	}
 	int rc = -1;
 	bool changed = false;
+	retirer_restes(dir, false);
 	for (size_t i = 0; i < count; i++) {
 		int r = stage_file(dir, &files[i]);
 		if (r < 0) {
@@ -989,6 +1095,8 @@ out:
 		if (f->staged && !f->published && unlinkat(dir, f->tmp, 0) != 0)
 			mh_warn("temporaire de %s non retiré : %s", f->name, strerror(errno));
 	}
+	if (full && rc >= 0)
+		retirer_restes(dir, true);
 	close(dir);
 	return rc;
 }

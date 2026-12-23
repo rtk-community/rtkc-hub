@@ -143,12 +143,41 @@ doivent partager le même dossier privé et conserver ses marqueurs lors d’une
 incident, relancer une synchronisation complète. Les fichiers de vbsd et la
 mise à jour de `caster.yaml` sont traités à part.
 
+### Restes d'un arrêt brutal
+
+Un arrêt brutal pendant une publication peut laisser dans le dossier partagé des fichiers
+temporaires `.tmp-<n>-<n>` et des secours `.avant-<n>-<n>`. Un secours garde l'ancienne version
+d'un fichier, donc d'anciens mots de passe hachés. Le Hub les retire lui-même, sous le verrou
+`sync.lock`, sans intervention :
+
+- avant chaque publication, tous les temporaires : aucun n'a jamais été en service ;
+- après une publication complète réussie, tous les secours. Tant qu'aucune publication complète
+  n'a réussi, ils restent : après une restauration échouée, le secours est la seule copie de la
+  génération précédente.
+
+Seuls des fichiers ordinaires portant exactement l'un de ces deux noms (deux nombres en chiffres)
+sont retirés. Un lien, un dossier ou un nom voisin n'est jamais touché. Chaque retrait est
+inscrit au journal.
+
+Une exception protège `caster.yaml`, que le Hub ne recrée pas : si `caster.yaml` manque et qu'un
+secours porte la balise du bloc VBS, ce secours est peut-être son seul exemplaire. Il est
+conservé et le journal le nomme (« caster.yaml absent : le secours … est conservé »). Il sera
+retiré à la première publication complète qui suit le retour de `caster.yaml` (redémarrage du
+caster, ou copie du secours sous ce nom par l'exploitant). Un secours illisible ou de plus
+de 1 Mio est traité de la même façon.
+
+Un reste qui ne peut pas être retiré ne bloque rien : le Hub prend un autre nom pour ses
+propres fichiers de travail et l'écrit au journal.
+
 ## Essais
 
 Depuis `c/rtkc-hub`, `make essai-publication-caster` vérifie les droits, la conservation de la
 génération précédente en cas d'erreur de préparation et la reprise après un refus du caster.
 Il reconstitue aussi l’état d’un lot interrompu avant et après le dernier remplacement,
 vérifie que le rechargement direct reste bloqué et que seuls les fichiers divergents sont corrigés.
+Il pose enfin des restes d'arrêt brutal, dont des secours aux noms que le Hub va prendre : ils
+sont retirés, la publication réussit, les liens, dossiers et noms voisins restent intacts, et le
+secours possible d'un `caster.yaml` absent est conservé jusqu'à son retour.
 L'essai utilise une base jetable et un simulateur local.
 
 `make check-castreg valgrind-castreg` (validation, remplacement du bloc, balises absentes ou en

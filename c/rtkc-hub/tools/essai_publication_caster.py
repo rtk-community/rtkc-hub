@@ -170,6 +170,91 @@ def essai(h, racine, url):
              and not incomplet.exists() and not marqueur.exists() and propre(),
              'lot déjà cohérent, vérification et rechargement sans réécriture même sans reload-pending')
 
+    # Restes d'un arrêt brutal, posés avant une publication. Le compteur des noms repart de
+    # zéro au démarrage et le numéro de processus se répète dans un conteneur : les secours
+    # portent donc exprès les noms que le Hub va prendre.
+    pid = h.p.pid
+    ancien = b'ancien:secret\n'
+    temporaires = [gen / '.tmp-1-0', gen / f'.tmp-{pid}-0', gen / f'.tmp-{pid}-999']
+    for reste in temporaires:
+        reste.write_bytes(b'jamais:publie\n')
+    orphelins = [gen / f'.avant-{pid}-{n}' for n in range(200)] + [gen / '.avant-1-0']
+    for reste in orphelins:
+        reste.write_bytes(ancien)
+    jumeau = gen / '.avant-2-7'
+    os.link(gen / 'source.auth', jumeau)
+    # Tout ce qui suit ressemble à un reste sans en être un : jamais touché.
+    cible = racine / 'cible-du-lien'
+    cible.write_bytes(ancien)
+    lien = gen / '.avant-3-0'
+    lien.symlink_to(cible)
+    sous_dossier = gen / '.tmp-4-0'
+    sous_dossier.mkdir()
+    (sous_dossier / 'dedans').write_bytes(ancien)
+    etrangers = [gen / n for n in ('.tmp-5-0x', '.avant-5', '.avant-5-', '.avant--5', '.avant-a-1', 'x.tmp-5-0',
+                                   '.tmp-5-0-1', '.avant-5-0.bak', '.tmp-', '.avant-+5-0', '.tmp-5 -0')]
+    for f in etrangers:
+        f.write_bytes(ancien)
+    intacts = set(NOMS) | {lien.name, sous_dossier.name} | {f.name for f in etrangers}
+
+    def presents():
+        return {q.name for q in gen.iterdir()}
+
+    def secours_presents():
+        return {q.name for q in orphelins + [jumeau] if q.exists()}
+
+    # Publication qui échoue à la préparation : les temporaires partent, les secours restent
+    # (la génération précédente n'est retirée qu'après une publication complète réussie).
+    nb = appels()
+    droits.rename(secours)
+    droits.symlink_to(secours)
+    try:
+        st, _ = recharger()
+        verifier(st == 502 and appels() == nb and not any(t.exists() for t in temporaires)
+                 and len(secours_presents()) == len(orphelins) + 1,
+                 'publication refusée : temporaires retirés, secours conservés')
+    finally:
+        droits.unlink()
+        secours.rename(droits)
+    for reste in temporaires:
+        reste.write_bytes(b'jamais:publie\n')
+
+    (racine / 'hub' / 'header').write_text('# table après arrêt brutal\n')
+    st, doc = recharger()
+    apres_restes = fichiers()
+    verifier(st == 200 and doc['regenerated'] and appels() == nb + 1,
+             'publication réussie malgré les restes aux noms attendus')
+    verifier(apres_restes['sourcetable.dat'][1] != corrige['sourcetable.dat'][1]
+             and b'apr\xc3\xa8s arr\xc3\xaat brutal' in apres_restes['sourcetable.dat'][1]
+             and all(apres_restes[n] == corrige[n] for n in NOMS[1:]),
+             'seule la table change, les trois autres fichiers gardent contenu et inode')
+    verifier(presents() == intacts, 'restes .tmp-<n>-<n> et .avant-<n>-<n> retirés, rien d\'autre')
+    verifier(lien.is_symlink() and cible.read_bytes() == ancien and (sous_dossier / 'dedans').read_bytes() == ancien
+             and all(f.read_bytes() == ancien for f in etrangers),
+             'lien, dossier et noms voisins intacts, cible du lien intacte')
+    verifier(not incomplet.exists() and not marqueur.exists(), 'aucun marqueur après le ménage')
+
+    # caster.yaml manquant : un secours qui en porte la balise en est peut-être le seul
+    # exemplaire. Il reste, sans gêner la publication, jusqu'au retour de caster.yaml.
+    balises = '# début : bloc VBS géré par le hub\n# fin : bloc VBS géré par le hub\n'.encode()
+    yaml_secours = gen / f'.avant-{pid}-1000'
+    yaml_secours.write_bytes(b'ports: 2101\n' + balises)
+    autre = gen / '.avant-9-9'
+    autre.write_bytes(ancien)
+    (racine / 'hub' / 'header').write_text('# table sans caster.yaml\n')
+    st, doc = recharger()
+    verifier(st == 200 and doc['regenerated'] and presents() == intacts | {yaml_secours.name}
+             and yaml_secours.read_bytes() == b'ports: 2101\n' + balises,
+             'caster.yaml absent : son secours possible est conservé, l\'autre reste est retiré')
+    verifier('caster.yaml absent : le secours ' + yaml_secours.name in h.texte(),
+             'le journal nomme le secours conservé')
+    (gen / 'caster.yaml').write_bytes(b'ports: 2102\n' + balises)
+    st, doc = recharger()
+    verifier(st == 200 and presents() == intacts | {'caster.yaml'}
+             and (gen / 'caster.yaml').read_bytes() == b'ports: 2102\n' + balises,
+             'caster.yaml revenu : le secours devenu inutile est retiré, caster.yaml intact')
+    (gen / 'caster.yaml').unlink()
+
 
 def main():
     ap = argparse.ArgumentParser()
