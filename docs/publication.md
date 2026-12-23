@@ -33,14 +33,15 @@ la main dans l'onglet « Actions ». Il ne démarre jamais pour une « pull requ
 | Qui | Fait quoi |
 | --- | --- |
 | Le mainteneur | prépare les notes et le journal, vérifie que les essais sont verts, pose l'étiquette, relit le brouillon, clique sur « Publier » |
-| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version, si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
+| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version, si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si c'est une version candidate d'une version définitive déjà étiquetée, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
 | Le flux, tâche « archive » | fabrique l'archive des sources avec `tools/archive_publication.sh` (`git archive` du commit, deux fois, les deux résultats doivent être identiques), puis la relit |
 | Le flux, tâche « brouillon » | reprend l'archive, la refabrique à partir du commit de l'étiquette et exige le même fichier, relit les règles de l'environnement, écrit `SHA256SUMS`, le signe avec la clé privée (`SHA256SUMS.sig`), vérifie cette signature avec la clé publique du dépôt et avec `deploy/verifier-version.sh`, écrit les notes, crée la version GitHub **en brouillon** avec l'archive, `SHA256SUMS` et `SHA256SUMS.sig` |
 | Le relecteur désigné dans l'environnement `publication` (paragraphe 2) | contrôle l'exécution (paragraphe 4, étape 5), puis donne son accord : sans lui, la tâche « brouillon » ne démarre pas et ne reçoit pas la clé privée |
 | L'exploitant d'un hub | vérifie l'archive qu'il a téléchargée avant d'installer (paragraphe 5) |
 
-Les tâches « version » et « archive » n'ont que le droit de lire le dépôt, et ne voient jamais la
-clé privée. Seule la tâche « brouillon » peut écrire et reçoit la clé privée ; elle ne construit
+Les tâches « version » et « archive » sont en lecture seule (le dépôt, et pour « version » les
+réglages d'Actions, afin de relire les règles de l'environnement), et ne voient jamais la clé
+privée. Seule la tâche « brouillon » peut écrire et reçoit la clé privée ; elle ne construit
 rien et ne décompresse jamais l'archive reçue.
 
 **Ce qui garde la clé privée, c'est l'environnement `publication`, pas ce flux.** GitHub remet un
@@ -60,9 +61,9 @@ versions de la Station que ce hub distribue à ses bases
 
 Ces réglages se font une fois, par le responsable du dépôt, **dans cet ordre**, dans le dépôt
 `rtk-community/rtkc-hub`. Ceux qui ont été faits pour le dépôt de la Station ne valent pas ici :
-chaque dépôt a son environnement, ses règles et son secret. Les deux premiers sont
-**obligatoires**, et doivent être en place et relus à l'écran **avant** de déposer la clé privée
-(étape 4).
+chaque dépôt a son environnement, ses règles et son secret. Les deux premiers (l'environnement,
+puis la protection des étiquettes et de la branche `main`) sont **obligatoires**, et doivent
+être en place et relus à l'écran **avant** de déposer la clé privée (étape 4).
 
 1. **Environnement `publication`** (Settings › Environments › New environment, nom exact
    `publication`). Créez-le vous-même, avant tout lancement du flux : s'il n'existe pas, GitHub
@@ -72,22 +73,36 @@ chaque dépôt a son environnement, ses règles et son secret. Les deux premiers
      l'accord ;
    - « Allow administrators to bypass configured protection rules » : **décochée** ;
    - « Deployment branches and tags » : « Selected branches and tags », puis une seule règle,
-     de type « Tag », avec le motif `v*`. Aucune branche.
+     de type « Tag », avec le motif `v*`. Aucune branche. Le flux n'accepte que le motif `v*`
+     (ou `v[0-9]*`) : tout autre motif, même s'il commence par « v », est refusé.
 
    Si vous êtes seul à tenir le dépôt, désignez-vous vous-même comme relecteur et laissez
    « Prevent self-review » décochée : sinon vous ne pourriez plus donner l'accord à votre propre
    étiquette, et la publication resterait bloquée. C'est une limite à connaître : l'accord
    protège alors contre un flux lancé à votre insu, pas contre une erreur de votre part. Dès
    qu'une deuxième personne de confiance tient le dépôt, désignez-la et cochez
-   « Prevent self-review ».
+   « Prevent self-review ». Tant qu'il n'y a qu'un relecteur sans cette case, le flux le
+   rappelle par un avertissement à chaque publication ; il ne s'arrête pas pour cela.
 
    Le flux relit ces règles dans GitHub avant de fabriquer l'archive, puis juste avant de signer
    (`tools/environnement_publication.py`), et s'arrête si l'une manque. Ce contrôle sert à voir
    un oubli. Il ne remplace pas les règles : un autre fichier de flux ne le lancerait pas.
-2. **Protection des étiquettes `v*`** (Settings › Rules › Rulesets, cible « tags », motif
-   `v*`) : création réservée aux mainteneurs, suppression et déplacement interdits. Obligatoire
-   aussi : sans elle, toute personne qui peut écrire dans le dépôt peut pousser une étiquette
-   `v…` sur un commit de son choix, et il ne resterait que l'accord du relecteur.
+2. **Protection des étiquettes `v*` et de la branche `main`** (Settings › Rules › Rulesets),
+   par deux règles, obligatoires toutes les deux :
+   - cible « tags », motif `v*` : création réservée aux mainteneurs, suppression et déplacement
+     interdits. Sans elle, toute personne qui peut écrire dans le dépôt peut pousser une
+     étiquette `v…` sur un commit de son choix, et il ne resterait que l'accord du relecteur ;
+   - cible « branches », branche `main` : toute modification passe par une « pull request »
+     relue (« Require a pull request before merging »), poussée directe, poussée forcée
+     (« Block force pushes ») et suppression interdites, **administrateurs compris** (aucune
+     exception dans « Bypass list »). Deux garanties de cette page reposent sur `main` : le
+     flux ne signe que le commit d'une étiquette qui est dans `main`, et l'exploitant prend le
+     script de vérification, donc la clé publique, dans `main` (paragraphe 5). Si quelqu'un
+     pouvait pousser directement dans `main`, il pourrait y mettre un script de vérification
+     qui porte une autre clé, ou y pousser un commit non relu puis l'étiqueter.
+
+   **Le flux ne contrôle pas ces deux règles** : il relit seulement celles de l'environnement.
+   Relisez-les à l'écran avant de déposer le secret, et après tout changement de réglages.
 3. **Reprendre la clé privée de publication.** Le hub et la Station sont signés par **la même
    clé** : il n'y a pas de clé à créer. Sa création est décrite dans le dépôt de la Station
    ([`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station), page
@@ -172,7 +187,10 @@ l'archive remplacerait la clé avec. Elle vient donc du dépôt, avec le script 
   `rc2`. Le flux refuse donc la forme collée (`v1.0.0-rc1`), ainsi que `rc.0` et un zéro devant
   (`rc.01`).
 - **On ne publie pas un numéro déjà dépassé.** Si `main` est passée à `1.0.1`, une étiquette
-  `v1.0.0…` posée après coup est refusée.
+  `v1.0.0…` posée après coup est refusée. De même, une version candidate (`v1.0.0-rc.3`) est
+  refusée quand l'étiquette de la version définitive (`v1.0.0`) existe déjà dans le dépôt. Ce
+  second contrôle se fait dans le flux seulement (il lit les étiquettes du dépôt) ; il ne
+  refuse pas une candidate de rang plus petit qu'une candidate déjà posée (`rc.1` après `rc.2`).
 
 Ces règles sont contrôlées par `tools/version_publication.py`, lancé par le flux. Pour essayer
 une étiquette avant de la poser :
@@ -205,11 +223,16 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
    python3 -I deploy/test-signature-publication.py
    ```
 
-4. **Poser l'étiquette** sur ce commit et la pousser :
+4. **Poser l'étiquette sur ce commit précis**, celui des étapes 2 et 3, et la pousser. Donnez
+   son identifiant à `git tag` : sans lui, l'étiquette tomberait sur la tête de `main` du
+   moment, qui a pu avancer depuis vos contrôles.
 
    ```sh
-   git switch main && git pull
-   git tag v1.0.0-rc.1
+   git fetch origin main
+   commit=…                              # l'identifiant complet du commit contrôlé aux étapes 2 et 3
+   git merge-base --is-ancestor "$commit" origin/main && echo "dans main"
+   git tag v1.0.0-rc.1 "$commit"
+   git rev-parse 'v1.0.0-rc.1^{commit}'  # doit répondre le même identifiant
    git push origin v1.0.0-rc.1
    ```
 
@@ -217,17 +240,35 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
    l'accord du relecteur (« Review deployments ») : c'est cet accord qui donne la clé privée à
    la tâche « brouillon ». **Si aucun accord n'est demandé, l'environnement n'est pas protégé** :
    annulez l'exécution et refaites les étapes 1 et 2 du paragraphe 2 avant toute autre étiquette.
-   Avant de donner l'accord, le relecteur contrôle, sur la page de l'exécution :
+   **Le relecteur refuse toute demande d'accord qu'il n'attendait pas.** Avant de donner
+   l'accord, il contrôle :
+   - **d'abord, et par lui-même, que le commit de l'exécution est dans `main`** et que c'est
+     celui qui a été relu et essayé (étape 2). C'est le contrôle qui compte. L'identifiant du
+     commit est affiché en haut de la page de l'exécution ; sur son propre PC :
+
+     ```sh
+     git fetch origin main
+     git merge-base --is-ancestor <identifiant du commit> origin/main && echo "dans main"
+     ```
+
+     Pourquoi par lui-même : pour une étiquette, GitHub exécute le fichier de flux **du commit
+     étiqueté**. Un commit qui n'est pas dans `main` peut porter un fichier de même nom, avec
+     les mêmes tâches et les mêmes étapes, qui ne contrôle rien et affiche tout en vert. Les
+     coches vertes des points suivants ne valent donc que si ce premier point est acquis ;
    - que c'est bien le flux « Publication » (fichier `.github/workflows/publication.yml`), et
      pas un autre flux qui demanderait le même environnement ;
    - que la référence est l'étiquette attendue (`v1.0.0-rc.1`, par exemple), posée par une
      personne connue ;
    - que la tâche « version et étiquette » est verte, étapes « Le commit de l'étiquette est
-     dans main » et « Règles de l'environnement » comprises ;
-   - que le commit affiché est celui de `main` qui a été relu et essayé (étape 2), et que la
-     tâche « archive des sources » est verte.
+     dans main » et « Règles de l'environnement » comprises, et que la tâche « archive des
+     sources » est verte.
 
    Un seul doute : refuser (« Reject »). Rien n'est alors signé ni créé.
+
+   **L'accord se donne dans les 24 heures** qui suivent la tâche « archive » : l'archive
+   déposée pour la tâche « brouillon » n'est gardée qu'un jour. Passé ce délai, ou pour
+   relancer la tâche « brouillon » le lendemain, relancez toutes les tâches (« Re-run all
+   jobs ») : relancer « brouillon » seule échouerait, faute d'archive.
 6. **Relire le brouillon** dans « Releases » : un fichier `rtkc-hub-<version>.tar.gz`, un
    fichier `SHA256SUMS`, un fichier `SHA256SUMS.sig`, les notes (elles rappellent la clé
    publique : comparez-la au fichier `deploy/cle-publication.pub` du dépôt), la case
@@ -237,8 +278,8 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
    nulle part : dire sur quelle machine et ce qui a été vu.
 7. **Publier** : bouton « Publish release ». C'est le seul geste qui rend la version publique.
 
-En cas d'échec d'une tâche : la relancer (« Re-run jobs »), ou lancer le flux à la main sur
-l'étiquette. Si un brouillon existe déjà pour cette étiquette, le flux refuse de l'écraser : le
+En cas d'échec d'une tâche : la relancer (« Re-run jobs », dans les 24 heures ; au-delà,
+« Re-run all jobs »), ou lancer le flux à la main sur l'étiquette. Si un brouillon existe déjà pour cette étiquette, le flux refuse de l'écraser : le
 supprimer d'abord (paragraphe 6).
 
 ## 5. Vérifier une version téléchargée, puis l'installer
@@ -298,7 +339,8 @@ octets, puis les 32 octets de la clé.)
 celle que le flux de publication du dépôt a signée : quelqu'un qui remplacerait les fichiers de
 la page de téléchargement, sans la clé privée, serait refusé. Elle ne prouve rien si le dépôt
 lui-même, ou la clé privée, est tombé entre d'autres mains : la clé publique et le script
-viennent du dépôt. Comparez la clé affichée par le script avec celle du paragraphe 8, lue dans
+viennent du dépôt, branche `main`. Leur valeur tient donc à la protection de cette branche
+(paragraphe 2, étape 2), que vous ne pouvez pas voir de l'extérieur. Comparez la clé affichée par le script avec celle du paragraphe 8, lue dans
 le dépôt, et avec l'historique du fichier de la clé (« History » sur sa page) : elle ne change
 que par une modification relue et annoncée. Elle ne dit rien non plus de ce que l'installation
 télécharge ensuite (paragraphe 7).
@@ -322,17 +364,26 @@ clonez le dépôt sur l'étiquette, puis comparez le clone à l'archive vérifi�
 ```sh
 git clone --branch v1.0.0-rc.1 https://github.com/rtk-community/rtkc-hub
 tar xzf rtkc-hub-1.0.0-rc.1.tar.gz
-diff -r --exclude=.git rtkc-hub-1.0.0-rc.1 rtkc-hub && echo "identiques"
+diff -r --no-dereference --exclude=.git rtkc-hub-1.0.0-rc.1 rtkc-hub \
+  && diff <(cd rtkc-hub-1.0.0-rc.1 && find . -type f -perm -u+x | sort) \
+          <(cd rtkc-hub && find . -name .git -prune -o -type f -perm -u+x -print | sort) \
+  && echo "identiques"
 cd rtkc-hub && sudo ./deploy/install.sh
 ```
 
-La réponse « identiques » dit que les fichiers du clone sont ceux de l'archive signée. Faites
-cette comparaison sous Linux : sous Windows, `git` peut changer les fins de ligne. **Limite
+La réponse « identiques » dit que les fichiers du clone sont ceux de l'archive signée : la
+première comparaison porte sur le contenu des fichiers et sur les liens (comparés comme des
+liens, sans les suivre), la seconde sur la liste des fichiers exécutables, que `diff -r` ne
+regarde pas. Ces commandes demandent `bash` et les outils GNU (`diff`, `find`). Faites cette
+comparaison sous Linux : sous Windows, `git` peut changer les fins de ligne. **Limite
 importante :** un clone posé sur une étiquette n'est sur aucune branche. Lancé sans argument,
-`deploy/update.sh` (et le bouton de Vigie) le fait alors avancer jusqu'à la tête de la branche
-par défaut du dépôt, qui n'est pas une version publiée et n'est pas vérifiée. Tant que la mise
-à jour ne sait pas viser une version publiée, restez sur une version précise en ne lançant pas
-la mise à jour, et passez à la suivante en refaisant ce paragraphe avec la nouvelle étiquette.
+`deploy/update.sh` (et le bouton de Vigie) le fait alors avancer vers la branche par défaut du
+dépôt telle que le clone la connaît : son état au moment du clonage, puis son état à chaque
+passage du minuteur de l'hôte, qui interroge le dépôt. Ce n'est dans aucun cas une version
+publiée, et rien n'y est vérifié. Ce comportement est lu dans les scripts et rejoué sur un
+petit dépôt d'essai ; il n'a pas été essayé sur un hub installé. Tant que la mise à jour ne
+sait pas viser une version publiée, restez sur une version précise en ne lançant pas la mise à
+jour, et passez à la suivante en refaisant ce paragraphe avec la nouvelle étiquette.
 
 ## 6. Retour arrière
 
@@ -387,6 +438,19 @@ pas été essayé.
   le dépôt.
 - **Même clé que la Station.** Une fuite de la clé privée, par l'un ou l'autre dépôt, touche
   les deux produits (paragraphe 8).
+- **La protection de `main` et des étiquettes n'est pas contrôlée par le flux.** Il relit les
+  règles de l'environnement `publication`, pas les règles du dépôt (paragraphe 2, étape 2).
+  Si `main` accepte une poussée directe, le contrôle « le commit est dans `main` » et la clé
+  publique lue dans `main` ne valent plus rien, et rien ne le signale.
+- **Lecture des étiquettes du dépôt : jamais jouée dans GitHub.** Le refus d'une candidate
+  posée après sa version définitive lit les étiquettes par `git ls-remote`, sans identifiant,
+  comme la lecture de `main` juste avant. Si cette lecture échoue, le flux s'arrête avant de
+  fabriquer l'archive, sans rien signer.
+- **L'archive n'est pas recomparée au commit fichier par fichier.** `git archive` applique
+  certains attributs de `.gitattributes` qui changent le contenu des fichiers. Le script refuse
+  ceux qu'il connaît (`export-ignore`, `export-subst`, `ident`, `eol=crlf`, `filter`,
+  `working-tree-encoding`) et fixe les réglages de fin de ligne ; le dépôt n'en porte aucun
+  aujourd'hui. C'est une liste, pas une comparaison du contenu.
 - **Contrôle des règles de l'environnement : jamais joué dans GitHub.**
   `tools/environnement_publication.py` a été essayé sur des réponses écrites pour l'essai,
   d'après la forme documentée de l'API de GitHub. Si le jeton du flux n'a pas le droit de lire

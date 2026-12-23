@@ -56,8 +56,10 @@
 # de la clé publique, ou si la signature produite ne se vérifie pas avec la clé du dépôt. Un essai
 # à blanc (lancement à la main sur une branche) reste possible sans clé : il ne crée rien.
 # La clé privée n'est jamais écrite dans un journal ni passée en argument : elle va du secret à un
-# fichier 0600 hors de l'espace de travail, effacé à la sortie de l'étape. Pendant qu'elle est sur
-# le disque, seuls /usr/bin/python3 et /usr/bin/openssl tournent, avec PATH=/usr/bin:/bin.
+# fichier 0600 hors de l'espace de travail, effacé à la sortie de l'étape. Elle est retirée de
+# l'environnement de l'étape avant le lancement du premier programme : aucun programme ne la reçoit
+# par cette voie. Pendant qu'elle est sur le disque, seuls /usr/bin/python3 et /usr/bin/openssl
+# tournent, avec PATH=/usr/bin:/bin.
 name: Publication
 
 on:
@@ -73,7 +75,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # L'étiquette correspond à c/rtkc-hub/VERSION, ses notes existent, son commit est dans main.
+  # L'étiquette correspond à c/rtkc-hub/VERSION, ses notes existent, son commit est dans main,
+  # et ce n'est pas une version candidate d'une version définitive déjà étiquetée.
   version:
     name: version et étiquette
     runs-on: ubuntu-24.04
@@ -138,7 +141,7 @@ jobs:
           python3 -I tools/environnement_publication.py --essai
           if [ "$PUBLIER" = true ]; then
             if ! gh api "repos/$GH_REPO/environments/publication" > "$RUNNER_TEMP/environnement.json" \
-               || ! gh api "repos/$GH_REPO/environments/publication/deployment-branch-policies" > "$RUNNER_TEMP/politiques.json"; then
+               || ! gh api "repos/$GH_REPO/environments/publication/deployment-branch-policies?per_page=100" > "$RUNNER_TEMP/politiques.json"; then
               echo "::error::règles de l'environnement « publication » illisibles (environnement absent, ou droit « actions: read » insuffisant) : aucune version n'est créée (docs/publication.md § 2)"
               exit 1
             fi
@@ -148,7 +151,8 @@ jobs:
             fi
           fi
       # Le commit étiqueté est dans main, et son numéro n'est pas antérieur à celui de main : on ne
-      # signe pas, après coup, une version d'un numéro déjà dépassé.
+      # signe pas, après coup, une version d'un numéro déjà dépassé. Même règle pour une version
+      # candidate posée après sa version définitive : les étiquettes sont relues dans le dépôt.
       - name: Le commit de l'étiquette est dans main, numéro non dépassé
         if: steps.version.outputs.publier == 'true'
         env:
@@ -163,6 +167,14 @@ jobs:
           numero_main="$(git show refs/remotes/origin/main:c/rtkc-hub/VERSION)"
           if ! python3 -I tools/version_publication.py "$REFERENCE" --numero-main "$numero_main" > /dev/null; then
             echo "::error::version antérieure à celle de main ($numero_main) : rien n'est fabriqué"
+            exit 1
+          fi
+          if ! git ls-remote --tags origin 'refs/tags/v*' > "$RUNNER_TEMP/etiquettes.txt"; then
+            echo "::error::étiquettes du dépôt illisibles : rien n'est fabriqué"
+            exit 1
+          fi
+          if ! python3 -I tools/version_publication.py "$REFERENCE" --numero-main "$numero_main" --etiquettes "$RUNNER_TEMP/etiquettes.txt" > /dev/null; then
+            echo "::error::version candidate d'une version définitive déjà étiquetée, ou liste des étiquettes illisible : rien n'est fabriqué"
             exit 1
           fi
 
@@ -183,7 +195,8 @@ jobs:
         with:
           persist-credentials: false
       # Le script fabrique l'archive deux fois et compare les deux résultats ; il refuse un export
-      # incomplet et une archive dont le nombre de fichiers n'est pas celui du commit.
+      # incomplet et une archive dont le nombre de fichiers n'est pas celui du commit. Pas de
+      # « script | tee » : sans « pipefail », un refus du script passerait inaperçu sur cette ligne.
       - name: Archive (tools/archive_publication.sh)
         id: archive
         run: |
@@ -192,7 +205,8 @@ jobs:
           gzip --version | head -n 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/sortie"
-          tools/archive_publication.sh "$VERSION" "$RUNNER_TEMP/sortie" "$GITHUB_SHA" | tee "$RUNNER_TEMP/empreinte.txt"
+          tools/archive_publication.sh "$VERSION" "$RUNNER_TEMP/sortie" "$GITHUB_SHA" > "$RUNNER_TEMP/empreinte.txt"
+          cat "$RUNNER_TEMP/empreinte.txt"
           test "$(ls -1A "$RUNNER_TEMP/sortie")" = "rtkc-hub-$VERSION.tar.gz"
           sha="$(cut -d' ' -f1 "$RUNNER_TEMP/empreinte.txt")"
           printf '%s\n' "$sha" | grep -Eqx '[0-9a-f]{64}'
@@ -279,12 +293,13 @@ jobs:
           REFERENCE: ${{ github.ref }}
         run: |
           set -eu
+          # D'abord : le dépôt extrait est bien le commit de l'étiquette, avant d'en lancer un script.
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -I tools/version_publication.py "$REFERENCE" > "$RUNNER_TEMP/version.txt"
           grep -Fx "etiquette=$ETIQUETTE" "$RUNNER_TEMP/version.txt"
           grep -Fx "version=$VERSION" "$RUNNER_TEMP/version.txt"
           grep -Fx "candidate=$CANDIDATE" "$RUNNER_TEMP/version.txt"
           grep -Fx "publier=true" "$RUNNER_TEMP/version.txt"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       # Le fichier qui sera signé est l'archive du commit de l'étiquette, octet pour octet : elle
       # est refabriquée ici, sans rien décompresser, et comparée à l'archive reçue. Un écart
       # (archive remplacée en route, ou outils différents d'une tâche à l'autre) arrête tout.
@@ -307,7 +322,7 @@ jobs:
         run: |
           set -eu
           gh api "repos/$GH_REPO/environments/publication" > "$RUNNER_TEMP/environnement.json"
-          gh api "repos/$GH_REPO/environments/publication/deployment-branch-policies" > "$RUNNER_TEMP/politiques.json"
+          gh api "repos/$GH_REPO/environments/publication/deployment-branch-policies?per_page=100" > "$RUNNER_TEMP/politiques.json"
           if ! python3 -I tools/environnement_publication.py "$RUNNER_TEMP/environnement.json" "$RUNNER_TEMP/politiques.json"; then
             echo "::error::environnement « publication » non protégé : rien n'est signé, rien n'est créé (docs/publication.md § 2)"
             exit 1
@@ -316,14 +331,18 @@ jobs:
       # écrite par printf (commande interne du shell, rien dans la liste des processus) dans un
       # fichier 0600 d'un dossier 0700 hors de l'espace de travail, donnée à openssl par son chemin,
       # effacée à la sortie de l'étape quoi qu'il arrive. Aucune trace des commandes ici, et la
-      # valeur du secret n'est jamais affichée. Pendant cette étape, seuls les programmes du système
-      # tournent : chemin de recherche réduit, python3 appelé par son chemin complet (l'outil
+      # valeur du secret n'est jamais affichée. Première chose faite : la clé passe dans une variable
+      # du shell qui n'est pas transmise aux programmes, et CLE_PRIVEE quitte l'environnement ; aucun
+      # programme lancé ensuite (python3, mktemp, openssl) ne la reçoit. Pendant cette étape, seuls
+      # les programmes du système tournent : chemin de recherche réduit, python3 appelé par son chemin complet (l'outil
       # appelle « openssl », trouvé dans /usr/bin).
       - name: Signature de SHA256SUMS
         env:
           CLE_PRIVEE: ${{ secrets.CLE_PUBLICATION_HUB }}
         run: |
           set -eu
+          cle="$CLE_PRIVEE"
+          unset CLE_PRIVEE
           export PATH=/usr/bin:/bin
           unset BASH_ENV ENV LD_PRELOAD LD_LIBRARY_PATH PYTHONPATH PYTHONSTARTUP PYTHONHOME OPENSSL_CONF OPENSSL_MODULES
           test -x /usr/bin/python3 && test -x /usr/bin/openssl
@@ -331,7 +350,7 @@ jobs:
             echo "::error::clé de publication absente ou incohérente dans le dépôt : rien n'est signé, rien n'est créé"
             exit 1
           fi
-          if [ -z "$CLE_PRIVEE" ]; then
+          if [ -z "$cle" ]; then
             echo "::error::secret CLE_PUBLICATION_HUB vide ou absent de l'environnement « publication » : rien n'est signé, rien n'est créé (docs/publication.md § 2, étape 4)"
             exit 1
           fi
@@ -339,8 +358,8 @@ jobs:
           dossier="$(mktemp -d "$RUNNER_TEMP/cle.XXXXXXXXXX")"
           trap 'rm -rf -- "$dossier"' EXIT
           case "$dossier/" in "$GITHUB_WORKSPACE"/*) echo "::error::dossier de la clé dans l'espace de travail"; exit 1 ;; esac
-          printf '%s\n' "$CLE_PRIVEE" > "$dossier/cle.pem"
-          unset CLE_PRIVEE
+          printf '%s\n' "$cle" > "$dossier/cle.pem"
+          unset cle
           # Refus si la clé privée n'est pas celle de la clé publique du dépôt.
           if ! /usr/bin/python3 -I tools/signature_publication.py signer --cle-privee "$dossier/cle.pem" \
                  --cle-publique deploy/cle-publication.pub \
@@ -380,7 +399,7 @@ jobs:
             echo
             echo "- Étiquette \`$ETIQUETTE\`, commit \`$GITHUB_SHA\`."
             echo "- \`rtkc-hub-$VERSION.tar.gz\` : archive des sources de ce commit, faite par [cette exécution]($DEPOT/actions/runs/$GITHUB_RUN_ID) du flux de publication, avec \`tools/archive_publication.sh\` (\`git archive\`). C'est ce fichier qui est signé, pas les archives « Source code » que GitHub ajoute à la page."
-            echo "- **Archive signée.** \`SHA256SUMS\` porte l'empreinte de l'archive ; \`SHA256SUMS.sig\` est sa signature Ed25519 par la clé de publication \`$cle_publique\` . La clé citée ici n'est qu'un rappel : cette page se modifie avec les mêmes droits que ses fichiers. La référence est le fichier \`deploy/cle-publication.pub\` du dépôt, et la clé écrite dans \`deploy/verifier-version.sh\`. Vérification : [docs/publication.md]($DEPOT/blob/$ETIQUETTE/docs/publication.md), § 5."
+            echo "- **Archive signée.** \`SHA256SUMS\` porte l'empreinte de l'archive ; \`SHA256SUMS.sig\` est sa signature Ed25519 par la clé de publication \`$cle_publique\`. La clé citée ici n'est qu'un rappel : cette page se modifie avec les mêmes droits que ses fichiers. La référence est le fichier \`deploy/cle-publication.pub\` du dépôt, et la clé écrite dans \`deploy/verifier-version.sh\`. Vérification : [docs/publication.md]($DEPOT/blob/$ETIQUETTE/docs/publication.md), § 5."
             echo
             echo "Empreintes SHA-256 :"
             echo

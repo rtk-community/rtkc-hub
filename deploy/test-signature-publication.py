@@ -384,6 +384,67 @@ class Publication(unittest.TestCase):
         self.assertIn("change le contenu de l'export", p.stderr)
         self.assertEqual(list(d.iterdir()), [])
 
+    def test_archive_refuse_un_attribut_qui_reecrit_les_fichiers(self):
+        """« git archive » applique ident, eol=crlf, filter, working-tree-encoding : l'archive ne
+        serait plus l'arbre du commit. Chacun est refusé, où que soit le fichier .gitattributes."""
+        refuses = {
+            "ident": ("README.md ident\n", ""),
+            "eol=crlf": ("*.md text eol=crlf\n", ""),
+            "filter": ("*.md filter=essai\n", ""),
+            "working-tree-encoding": ("*.md text working-tree-encoding=UTF-16\n", ""),
+            "export-subst": ("README.md export-subst\n", ""),
+            "macro": ("[attr]essai ident\n", ""),
+            "après un commentaire": ("# commentaire\n  README.md\tident\n", ""),
+            "dans un sous-dossier": ("", "install.sh ident\n"),
+        }
+        for nom, (racine, sous) in refuses.items():
+            with self.subTest(nom):
+                copie = self.neuf("source-attribut")
+                shutil.copytree(self.source, copie)
+                (copie / ".gitattributes").write_text("*.sh text eol=lf\n" + racine)
+                if sous:
+                    (copie / "deploy" / ".gitattributes").write_text(sous)
+                git(copie, "add", ".gitattributes", "deploy")
+                git(copie, "commit", "-q", "-m", "attribut")
+                d = self.neuf("archive-attribut")
+                d.mkdir()
+                p = lancer("bash", copie / "tools" / "archive_publication.sh", "9.9.9", d)
+                self.assertEqual(p.returncode, 1, p.stdout)
+                self.assertIn("change le contenu de l'export", p.stderr)
+                self.assertEqual(list(d.iterdir()), [])
+
+    def test_archive_accepte_les_attributs_sans_effet_sur_l_export(self):
+        """Commentaire qui cite un attribut, attribut retiré, fins de ligne LF, octets tels quels :
+        acceptés, et les fichiers de l'archive sont ceux du commit, octet pour octet."""
+        copie = self.neuf("source-attributs-permis")
+        shutil.copytree(self.source, copie)
+        (copie / ".gitattributes").write_text(
+            "# pas de ident ni de eol=crlf ici, ni export-ignore\n*.sh text eol=lf\nREADME.md -ident !filter\n"
+            "deploy/** -text -eol\n*.md text\n")
+        git(copie, "commit", "-q", "-a", "-m", "attributs permis")
+        d = self.neuf("archive-attributs-permis")
+        d.mkdir()
+        p = lancer("bash", copie / "tools" / "archive_publication.sh", "9.9.9", d)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(lancer("tar", "xzf", d / NOM, "-C", d).returncode, 0)
+        for f in git(copie, "ls-files").split("\n"):
+            if f:
+                self.assertEqual((d / "rtkc-hub-9.9.9" / f).read_bytes(), (copie / f).read_bytes(), f)
+
+    def test_archive_refuse_des_attributs_illisibles(self):
+        """Une erreur de « git grep » (code supérieur à 1) n'est pas prise pour « rien trouvé »."""
+        d = self.neuf("archive-git-en-panne")
+        d.mkdir()
+        faux = self.neuf("faux-git")
+        faux.mkdir()
+        (faux / "git").write_text('#!/bin/sh\nfor a in "$@"; do [ "$a" = grep ] && exit 2; done\nexec /usr/bin/git "$@"\n')
+        (faux / "git").chmod(0o755)
+        p = lancer("bash", self.source / "tools" / "archive_publication.sh", "9.9.9", d,
+                   env={**ENV_GIT, "PATH": f"{faux}:{os.environ.get('PATH', '/usr/bin:/bin')}"})
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("illisibles", p.stderr)
+        self.assertEqual(list(d.iterdir()), [])
+
     def test_clone_sur_l_etiquette_compare_a_l_archive(self):
         """docs/publication.md § 5 : un clone posé sur l'étiquette se compare à l'archive vérifiée."""
         d = self.neuf("clone")
@@ -392,9 +453,33 @@ class Publication(unittest.TestCase):
                    self.source, d / "rtkc-hub", env=ENV_GIT)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(lancer("tar", "xzf", self.ref / NOM, "-C", d).returncode, 0)
-        compare = ("diff", "-r", "--exclude=.git", "rtkc-hub-9.9.9", "rtkc-hub")
+        # Les commandes de la page, telles qu'elle les écrit (au numéro de version près).
+        page = (DEPOT / "docs" / "publication.md").read_text(encoding="utf-8")
+        i = page.index("diff -r --no-dereference --exclude=.git rtkc-hub-1.0.0-rc.1 rtkc-hub")
+        commande = page[i:page.index("\n", page.index('&& echo "identiques"', i))].replace("1.0.0-rc.1", "9.9.9")
+        self.assertEqual(commande.count("\n"), 3)
+        compare = ("bash", "-c", commande)
+        (d / "rtkc-hub" / "deploy" / "install.sh").chmod(0o755)
+        (d / "rtkc-hub-9.9.9" / "deploy" / "install.sh").chmod(0o755)
         p = lancer(*compare, cwd=d)
-        self.assertEqual((p.returncode, p.stdout), (0, ""), p.stderr)
+        self.assertEqual((p.returncode, p.stdout), (0, "identiques\n"), p.stderr)
+        # Un fichier devenu exécutable dans le clone : « diff -r » seul ne le verrait pas.
+        (d / "rtkc-hub" / "README.md").chmod(0o755)
+        p = lancer(*compare, cwd=d)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("README.md", p.stdout)
+        self.assertNotIn("identiques", p.stdout)
+        (d / "rtkc-hub" / "README.md").chmod(0o644)
+        # Un fichier remplacé par un lien vers un fichier de même contenu : vu, sans suivre le lien.
+        (d / "copie").write_bytes((d / "rtkc-hub" / "README.md").read_bytes())
+        (d / "rtkc-hub" / "README.md").unlink()
+        (d / "rtkc-hub" / "README.md").symlink_to(d / "copie")
+        p = lancer(*compare, cwd=d)
+        self.assertEqual(p.returncode, 1)
+        self.assertNotIn("identiques", p.stdout)
+        (d / "rtkc-hub" / "README.md").unlink()
+        shutil.copy(d / "copie", d / "rtkc-hub" / "README.md")
+        self.assertEqual(lancer(*compare, cwd=d).returncode, 0)
         with open(d / "rtkc-hub" / "deploy" / "install.sh", "a") as f:
             f.write("echo ajout\n")
         p = lancer(*compare, cwd=d)
@@ -438,13 +523,151 @@ class Publication(unittest.TestCase):
         self.assertEqual(len(re.findall(r"\$\{\{\s*secrets\.", code)), 1)
         self.assertEqual(len(re.findall(r"CLE_PRIVEE: \$\{\{ secrets\.CLE_PUBLICATION_HUB \}\}", code)), 1)
         self.assertNotIn("set -x", code)
-        self.assertNotRegex(code, r"echo[^\n]*\$\{?CLE_PRIVEE")
+        self.assertNotRegex(code, r"(?:echo|cat|printf)[^\n>]*\$\{?(?:CLE_PRIVEE|cle)\b[^\n>]*$")
+        self.assertNotIn("| tee", code)
         # Le brouillon est la seule tâche rattachée à l'environnement, et elle ne publie pas.
-        brouillon = code[code.index("\n  brouillon:"):]
+        version, archive, brouillon = self.taches(code)
         self.assertIn("environment: publication", brouillon)
         self.assertIn("contents: write", brouillon)
         self.assertIn("--draft", brouillon)
         self.assertNotIn("--draft=false", code)
+        for tache in (version, archive):
+            self.assertNotIn("environment:", tache)
+            self.assertNotIn("secrets.", tache)
+            self.assertNotIn("write", tache)
+
+    @staticmethod
+    def taches(code):
+        """Texte des trois tâches du flux, dans l'ordre : version, archive, brouillon."""
+        i, j, k = (code.index(f"\n  {nom}:\n") for nom in ("version", "archive", "brouillon"))
+        assert i < j < k
+        return code[i:j], code[j:k], code[k:]
+
+    def flux(self):
+        lignes = FLUX.read_text(encoding="utf-8").split("\n")
+        return "\n".join(x for x in lignes if not x.lstrip().startswith("#"))
+
+    def ordre(self, texte, *morceaux):
+        """Chaque morceau est présent une seule fois, et dans cet ordre."""
+        places = []
+        for m in morceaux:
+            self.assertEqual(texte.count(m), 1, f"attendu une fois dans le flux : {m!r}")
+            places.append(texte.index(m))
+        self.assertEqual(places, sorted(places), f"ordre attendu : {morceaux!r}")
+
+    def test_flux_garde_fous_de_la_tache_version(self):
+        """Retirer un de ces contrôles du flux fait échouer l'essai."""
+        version, _, _ = self.taches(self.flux())
+        self.ordre(version,
+                   'python3 -I tools/version_publication.py "$REFERENCE" > "$RUNNER_TEMP/version.txt"',
+                   "python3 -I tools/signature_publication.py depot --exiger",
+                   "python3 -I deploy/test-signature-publication.py",
+                   'gh api "repos/$GH_REPO/environments/publication" > "$RUNNER_TEMP/environnement.json"',
+                   'gh api "repos/$GH_REPO/environments/publication/deployment-branch-policies?per_page=100" > "$RUNNER_TEMP/politiques.json"',
+                   'if ! python3 -I tools/environnement_publication.py "$RUNNER_TEMP/environnement.json" "$RUNNER_TEMP/politiques.json"; then',
+                   'if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then',
+                   'if ! python3 -I tools/version_publication.py "$REFERENCE" --numero-main "$numero_main" > /dev/null; then',
+                   "if ! git ls-remote --tags origin 'refs/tags/v*' > \"$RUNNER_TEMP/etiquettes.txt\"; then",
+                   'if ! python3 -I tools/version_publication.py "$REFERENCE" --numero-main "$numero_main" --etiquettes "$RUNNER_TEMP/etiquettes.txt" > /dev/null; then')
+        # Chaque refus arrête la tâche : « exit 1 » dans les lignes qui suivent le contrôle.
+        for controle in ("environnement_publication.py \"$RUNNER_TEMP", "merge-base --is-ancestor", '--numero-main "$numero_main" >',
+                         "ls-remote --tags", "--etiquettes"):
+            suite = version[version.index(controle):].split("\n")[1:4]
+            self.assertTrue(any(x.strip() == "exit 1" for x in suite), controle)
+        self.assertIn("    if: steps.version.outputs.publier == 'true'\n", version)
+        self.assertEqual(version.count('if [ "$PUBLIER" = true ]; then'), 2)
+        self.assertIn("fetch-depth: 0", version)
+        self.assertEqual(self.flux().count("persist-credentials: false"), 3)
+
+    def test_flux_garde_fous_de_la_tache_archive(self):
+        _, archive, _ = self.taches(self.flux())
+        self.ordre(archive,
+                   'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+                   'tools/archive_publication.sh "$VERSION" "$RUNNER_TEMP/sortie" "$GITHUB_SHA" > "$RUNNER_TEMP/empreinte.txt"',
+                   "grep -Eqx '[0-9a-f]{64}'",
+                   'echo "sha=$sha" >> "$GITHUB_OUTPUT"',
+                   "if: needs.version.outputs.publier == 'true'",
+                   "retention-days: 1")
+        self.assertIn("    needs: version\n", archive)
+
+    def test_flux_garde_fous_de_la_tache_brouillon(self):
+        """L'ordre compte : archive reprise avant le dépôt, contrôles avant la clé, vérification
+        avant la création, et la création reste un brouillon."""
+        _, _, brouillon = self.taches(self.flux())
+        self.assertIn("    needs: [version, archive]\n    if: needs.version.outputs.publier == 'true'\n", brouillon)
+        self.ordre(brouillon,
+                   "uses: actions/download-artifact@",
+                   "sha256sum -c SHA256SUMS",
+                   "uses: actions/checkout@",
+                   'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+                   'python3 -I tools/version_publication.py "$REFERENCE" > "$RUNNER_TEMP/version.txt"',
+                   'grep -Fx "publier=true" "$RUNNER_TEMP/version.txt"',
+                   'tools/archive_publication.sh "$VERSION" "$RUNNER_TEMP/refait" "$GITHUB_SHA"',
+                   'if ! cmp "$RUNNER_TEMP/refait/rtkc-hub-$VERSION.tar.gz" "$RUNNER_TEMP/version/rtkc-hub-$VERSION.tar.gz"; then',
+                   'gh api "repos/$GH_REPO/environments/publication" > "$RUNNER_TEMP/environnement.json"',
+                   'gh api "repos/$GH_REPO/environments/publication/deployment-branch-policies?per_page=100" > "$RUNNER_TEMP/politiques.json"',
+                   'if ! python3 -I tools/environnement_publication.py "$RUNNER_TEMP/environnement.json" "$RUNNER_TEMP/politiques.json"; then',
+                   "CLE_PRIVEE: ${{ secrets.CLE_PUBLICATION_HUB }}",
+                   'cle="$CLE_PRIVEE"\n          unset CLE_PRIVEE\n',
+                   "if ! /usr/bin/python3 -I tools/signature_publication.py depot --exiger; then",
+                   'if [ -z "$cle" ]; then',
+                   "trap 'rm -rf -- \"$dossier\"' EXIT",
+                   'printf \'%s\\n\' "$cle" > "$dossier/cle.pem"',
+                   'if ! /usr/bin/python3 -I tools/signature_publication.py signer --cle-privee "$dossier/cle.pem"',
+                   "python3 -I tools/signature_publication.py verifier --cle-publique deploy/cle-publication.pub",
+                   'bash deploy/verifier-version.sh "$RUNNER_TEMP/version/rtkc-hub-$VERSION.tar.gz"',
+                   'if [ "$pointe" != "$GITHUB_SHA" ]; then',
+                   'gh release create "$ETIQUETTE" "${options[@]}"')
+        self.assertIn('options=(--draft --verify-tag ', brouillon)
+        self.assertIn("--cle-publique deploy/cle-publication.pub \\\n", brouillon)
+        # Le secret n'entre que dans l'étape de signature, et en sort avant le premier programme.
+        signature = self.etape("Signature de SHA256SUMS")
+        debut = signature.split("\n")[:3]
+        self.assertEqual([x.strip() for x in debut], ["set -eu", 'cle="$CLE_PRIVEE"', "unset CLE_PRIVEE"])
+        self.assertNotIn("export cle", signature)
+        self.assertNotIn("set -a", signature)
+        self.assertEqual(self.flux().count("CLE_PRIVEE"), 3)
+        self.assertEqual(signature.count("CLE_PRIVEE"), 2)
+
+    def etape(self, nom):
+        """Le script (« run: | ») de l'étape de ce nom, tel que bash le reçoit."""
+        texte = FLUX.read_text(encoding="utf-8")
+        i = texte.index(f"      - name: {nom}\n")
+        i = texte.index("        run: |\n", i) + len("        run: |\n")
+        lignes = []
+        for ligne in texte[i:].split("\n"):
+            if ligne.strip() and not ligne.startswith("          "):
+                break
+            lignes.append(ligne[10:])
+        return "\n".join(lignes).rstrip("\n") + "\n"
+
+    def signature_du_flux(self, secret):
+        """Joue l'étape « Signature de SHA256SUMS » du flux, avec ce secret, hors de GitHub."""
+        d = self.neuf("etape-signature")
+        (d / "version").mkdir(parents=True)
+        shutil.copy(self.ref / "SHA256SUMS", d / "version" / "SHA256SUMS")
+        p = lancer("bash", "--noprofile", "--norc", "-e", "-c", self.etape("Signature de SHA256SUMS"), cwd=DEPOT,
+                   env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "RUNNER_TEMP": str(d),
+                        "GITHUB_WORKSPACE": str(DEPOT), "CLE_PRIVEE": secret})
+        return p, d
+
+    def test_flux_etape_de_signature_refuse_sans_secret(self):
+        """Tant que le secret CLE_PUBLICATION_HUB manque : refus dit, rien d'écrit."""
+        p, d = self.signature_du_flux("")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("::error::secret CLE_PUBLICATION_HUB vide ou absent", p.stdout)
+        self.assertEqual(sorted(x.name for x in d.rglob("*")), ["SHA256SUMS", "version"])
+
+    def test_flux_etape_de_signature_refuse_une_autre_cle(self):
+        """Une clé privée qui n'est pas celle de deploy/cle-publication.pub : rien n'est signé, la
+        clé n'est ni affichée ni laissée sur le disque."""
+        prive = self.cles["a"][0].read_text(encoding="ascii")
+        p, d = self.signature_du_flux(prive)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("::error::signature impossible", p.stdout)
+        self.assertEqual(sorted(x.name for x in d.rglob("*")), ["SHA256SUMS", "version"])
+        corps = "".join(prive.strip().split("\n")[1:-1])
+        self.assertNotIn(corps, p.stdout + p.stderr)
 
 
 if __name__ == "__main__":
