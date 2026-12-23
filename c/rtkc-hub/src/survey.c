@@ -6,6 +6,8 @@
  * automatique, redirections suivies jusqu'à 10, délai 300 s, agent « RtkcHub-survey ») ; la
  * décompression suit flate2 1.1 (MultiGzDecoder, mêmes messages d'erreur).
  */
+/* posix_spawn_file_actions_addclosefrom_np (glibc ≥ 2.34). */
+#define _DEFAULT_SOURCE 1
 #include "survey.h"
 
 #include <dirent.h>
