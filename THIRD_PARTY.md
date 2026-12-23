@@ -46,9 +46,12 @@ par ce contrôle.
 
 | Composant | Où il est récupéré et compilé | Origine | Version et commit | Licence | Avis à conserver |
 |---|---|---|---|---|---|
+| MRTKLIB, bibliothèque `libmrtklib.a` (cible CMake `mrtklib`), liée statiquement à `vbsd` | `deploy/docker/vbsd.Dockerfile` (image du service `vbsd`, `docker-compose.yml`, profil `vbs`) | H. Shiono et le projet MRTKLIB, https://github.com/h-shiono/MRTKLIB | **v0.7.20**, commit `49b28df4a7d2019eadb3ba56ee4dd2750612a2f1` (étiquette `v0.7.20`, correspondance relevée le 15/12/2026 sur le dépôt d'origine) | BSD-2-Clause | texte ci-dessous ; conservé dans l'image sous `/usr/share/doc/vbsd/LICENSE.mrtklib` |
+| vbsd (millipede-vbs-service), programme `vbs-engine/tools/vbsd`, moteur du VBS | `deploy/docker/vbsd.Dockerfile` (même image) | Philippe Bourcier, https://github.com/philippebourcier/millipede-vbs-service | commit `081071364d6a9316c9919f8f0cae96cf8ee5a2e7` (aucune étiquette relevée ; la veille suit la tête du dépôt) | BSD-3-Clause, **à confirmer** : c'est la licence notée quand le service a été intégré ; son fichier `LICENSE` n'a pas été relu pour écrire cette ligne et son texte n'est pas recopié ici | fichier `LICENSE` de la source, copié par la recette dans l'image sous `/usr/share/doc/vbsd/LICENSE` (la construction échoue s'il manque) |
 
-Les deux usages et la version épinglée dans `tiers/versions/mrtklib.ORIGINE` emploient la **même version** de MRTKLIB (v0.7.20 ; `tiers/tiers.sh verifier` refuse un écart avec `vbsd`). La compilation à la main de
-`bench/vbs-alternative/README.md` reste en v0.7.17. Le fichier `LICENSE` est identique aux commits de v0.7.19 et de v0.7.20 (SHA-256
+À nous, sous AGPL-3.0 : la recette `deploy/docker/vbsd.Dockerfile` et le lanceur du conteneur (`deploy/vbsd/`). La recette n'applique aucun correctif à `vbsd` ni à MRTKLIB. Les licences BSD à deux et à trois clauses permettent de distribuer un binaire avec un logiciel sous AGPL-3.0, à condition de garder leurs avis, ce que fait l'image.
+
+La recette et la version épinglée dans `tiers/versions/mrtklib.ORIGINE` emploient la **même version** de MRTKLIB (v0.7.20 ; `tiers/tiers.sh verifier` refuse un écart avec `vbsd`). Le fichier `LICENSE` est identique aux commits de v0.7.19 et de v0.7.20 (SHA-256
 `90ec2bfa1dc636d8656028e932c44933b8178cfd5b8963af3259fa9b989b7d19`).
 
 ### Avis de licence de MRTKLIB (à conserver)
