@@ -45,6 +45,18 @@ trap 'exit 0' TERM
 while :; do sleep 0.2; done
 EOF
 chmod 700 "$faux/vbsd"
+# Faux mv, pour le lanceur seulement : refuse de poser zones-en-service.txt tant que le fichier
+# « mv-en-panne » existe, et passe tout le reste au vrai mv.
+vrai_mv=$(command -v mv)
+mkdir "$faux/outils"
+cat > "$faux/outils/mv" <<EOF
+#!/bin/sh
+for a in "\$@"; do
+  case "\$a" in */zones-en-service.txt) [ ! -e "$faux/mv-en-panne" ] || exit 1 ;; esac
+done
+exec "$vrai_mv" "\$@"
+EOF
+chmod 700 "$faux/outils/mv"
 
 echec() { echo "ÉCHEC $1" >&2; sed 's/^/  sortie : /' "$sortie" >&2; exit 1; }
 # attendre LIBELLÉ COMMANDE… : la condition doit devenir vraie en 30 s au plus.
@@ -77,7 +89,7 @@ touch "$journal/vbsd-2000-01-01.log" "$journal/autre.log"
   cd "$racine"
   TMPDIR="$racine/tmp" VBS_LIB_DIR="$dossier" VBS_CONFIG_DIR="$conf" VBS_BIN_DIR="$bin" \
     VBS_JOURNAL_DIR="$journal" VBS_MOTEUR="$faux/vbsd" VBS_PERIODE=1 VBS_REPRISE=1 \
-    NTRIP_SERVICE_PASSWORD=secret-essai VBS_EXTRA_ARGS='--option *' \
+    NTRIP_SERVICE_PASSWORD=secret-essai VBS_EXTRA_ARGS='--option *' PATH="$faux/outils:$PATH" \
     exec sh "$dossier/entrypoint.sh"
 ) > "$sortie" 2>&1 &
 lanceur=$!
@@ -143,6 +155,16 @@ case "$(tail -n 1 "$faux/departs")" in
 esac
 cmp -s "$conf/zones.txt" "$bin/zones-en-service.txt" || echec "copie des zones en service"
 echo 'ok    arrêt, reprise, moteur tombé relancé, zones refusées puis appliquées'
+
+: > "$faux/mv-en-panne"
+kill -KILL "$(cat "$faux/pid")"
+attendre "démarrage sans la copie des zones" lignes "$faux/departs" 4
+[ "$(cat "$bin/zones-etat.txt")" = unwritable ] || echec "zones dites appliquées sans copie en service"
+case "$(tail -n 1 "$faux/departs")" in *--zones*) echec "zones passées au moteur sans copie en service" ;; esac
+[ ! -e "$bin/zones-en-service.txt" ] && [ ! -e "$bin/.zones.tmp" ] || echec "copie des zones laissée"
+dit 'zones non appliquées' || echec "copie des zones impossible non dite"
+rm -f -- "$faux/mv-en-panne"
+echo 'ok    copie des zones impossible : état « unwritable », moteur lancé sans zones'
 
 kill -TERM "$lanceur"
 rc=0

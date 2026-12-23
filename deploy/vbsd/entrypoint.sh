@@ -174,9 +174,15 @@ l_zones() {
     l_zrc=$?
   fi
   if [ "$l_zrc" = 0 ] || [ "$l_zrc" = 2 ]; then
-    mv -f -- "$BIN_DIR/.zones.tmp" "$l_zserv" && l_zok=1
-    echo applied > "$l_zetat" 2>/dev/null || :
-    dire "zones appliquées"
+    if mv -f -- "$BIN_DIR/.zones.tmp" "$l_zserv" 2>/dev/null; then
+      l_zok=1
+      echo applied > "$l_zetat" 2>/dev/null || :
+      dire "zones appliquées"
+    else
+      rm -f -- "$BIN_DIR/.zones.tmp"
+      echo unwritable > "$l_zetat" 2>/dev/null || :
+      dire "zones non appliquées ($BIN_DIR non inscriptible) : grille par défaut partout"
+    fi
     return 0
   fi
   rm -f -- "$BIN_DIR/.zones.tmp"
