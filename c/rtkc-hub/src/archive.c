@@ -132,7 +132,7 @@ static int read_file(const char *p, mh_buf *out, int *e)
 static int gunzip(const char *p, mh_buf *out, char *err, size_t el)
 {
 	mh_buf raw;
-	mh_buf_init(&raw, 0);
+	mh_buf_init(&raw, MH_ARCHIVE_HOUR_MAX);
 	int e;
 	if (read_file(p, &raw, &e) != 0) {
 		mh_buf_free(&raw);
@@ -206,10 +206,15 @@ static int gunzip(const char *p, mh_buf *out, char *err, size_t el)
 		size_t got = sizeof buf - z.avail_out;
 		mh_buf_put(out, buf, got);
 		crc = crc32(crc, buf, (uInt)got);
-	} while (zr == Z_OK && !(z.avail_in == 0 && z.avail_out != 0));
+		/* plafond atteint : inutile de décompresser la suite d'un fichier refusé */
+	} while (zr == Z_OK && !(z.avail_in == 0 && z.avail_out != 0) && !mh_buf_failed(out));
 	size_t used = n - i - z.avail_in;
 	uLong total = z.total_out;
 	inflateEnd(&z);
+	if (mh_buf_failed(out)) {
+		os_err(ENOMEM, err, el);
+		goto out;
+	}
 	if (zr == Z_DATA_ERROR || zr == Z_NEED_DICT) {
 		snprintf(err, el, "corrupt deflate stream");
 		goto out;
@@ -420,7 +425,7 @@ int mh_archive_build(const mh_arch_hour *files, size_t nfiles, const mh_arch_req
 	ge_rinex_obs_header h;
 	memset(&h, 0, sizeof h);
 	mh_buf bytes;
-	mh_buf_init(&bytes, 0);
+	mh_buf_init(&bytes, MH_ARCHIVE_HOUR_MAX);
 	int rc = -1;
 	ge_epoch from = ge_epoch_from_unix_utc((double)r->from_ms / 1000.0, nullptr);
 	ge_epoch to = ge_epoch_from_unix_utc((double)r->to_ms / 1000.0, nullptr);

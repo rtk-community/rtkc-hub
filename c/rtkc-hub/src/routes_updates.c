@@ -152,6 +152,9 @@ int mh_upd_write_file(const char *path, const char *b, size_t n)
 		}
 		w += (size_t)k;
 	}
+	/* Le fichier est annoncé aux Stations dès le retour : il doit être sur le disque. */
+	if (!e && fsync(fd) != 0)
+		e = errno;
 	if (close(fd) != 0 && !e)
 		e = errno;
 	return e;

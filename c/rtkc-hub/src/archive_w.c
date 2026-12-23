@@ -565,8 +565,8 @@ static int read_all(const char *p, mh_buf *out)
 static int compress_one(const char *src, const char *dst, const char *tmp, uint64_t *saved, char *err, size_t el)
 {
 	mh_buf raw, gz;
-	mh_buf_init(&raw, 0);
-	mh_buf_init(&gz, 0);
+	mh_buf_init(&raw, MH_ARCHIVE_HOUR_MAX);
+	mh_buf_init(&gz, MH_ARCHIVE_HOUR_MAX);
 	int rc = -1, fd = -1;
 	if (read_all(src, &raw) != 0) {
 		io_err(errno, err, el);

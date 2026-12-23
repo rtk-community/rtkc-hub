@@ -69,6 +69,9 @@ typedef struct {
  *   < 0 : requête refusée, l'opposé du code HTTP à répondre (-400, -431, -501, -505).
  */
 NODISCARD long mh_http_parse_head(const char *buf, size_t len, mh_http_head *out);
+/* Faut-il appeler mh_http_parse_head sur d[0..n) ? Faux tant qu'il répondrait « incomplet »
+ * comme au dernier appel. `*vu` et `*blanc` : état de la connexion, à zéro au début d'une tête. */
+NODISCARD bool mh_http_head_a_analyser(const char *d, size_t n, size_t *vu, size_t *blanc);
 
 /* Chemin de la requête : la cible, ramenée au chemin si elle est en forme absolue
  * (« http://hôte/chemin », acceptée comme par hyper). C'est le SEUL chemin sur lequel une décision

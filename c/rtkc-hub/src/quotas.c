@@ -26,6 +26,7 @@ struct mh_counter {
 	entry *b[BUCKETS];
 	size_t n;
 	size_t max;
+	double nettoye; /* dernier balayage complet (limiteur) */
 };
 
 static mh_counter *counters[5];
@@ -93,6 +94,26 @@ static void clear_where(mh_counter *c, double now, double older_than, bool all)
 				c->n--;
 			} else {
 				pp = &e->next;
+			}
+		}
+	}
+}
+
+/* Table des verrouillages pleine : on retire les clés qui ne sont pas verrouillées en ce moment.
+ * Les verrouillages en cours restent : remplir la table ne doit pas les lever. */
+static void clear_unlocked(mh_counter *c, double now)
+{
+	for (size_t i = 0; i < BUCKETS; i++) {
+		entry **pp = &c->b[i];
+		while (*pp) {
+			entry *e = *pp;
+			if (e->locked_until >= 0 && e->locked_until > now) {
+				pp = &e->next;
+			} else {
+				*pp = e->next;
+				free(e->key);
+				free(e);
+				c->n--;
 			}
 		}
 	}
@@ -173,7 +194,7 @@ uint64_t mh_lockout_fail(mh_counter *l, const char *key, double now)
 	if (l->n >= l->max) {
 		clear_where(l, now, 3600, false);
 		if (l->n >= l->max)
-			clear_where(l, now, 0, true);
+			clear_unlocked(l, now);
 	}
 	entry *e = find(l, key);
 	if (!e)
@@ -208,7 +229,7 @@ uint64_t mh_lockout_fail_fixe(mh_counter *l, const char *key, double now, uint32
 	if (l->n >= l->max) {
 		clear_where(l, now, 3600, false);
 		if (l->n >= l->max)
-			clear_where(l, now, 0, true);
+			clear_unlocked(l, now);
 	}
 	entry *e = find(l, key);
 	if (!e)
@@ -262,10 +283,15 @@ uint64_t mh_limiter_check_rate(mh_counter *l, const char *key, double per_min, d
 {
 	uint64_t r = 0;
 	pthread_mutex_lock(&l->mu);
-	if (l->n > l->max)
+	/* Table pleine : un balayage complet toutes les 10 s au plus (il se fait sous le verrou
+	 * commun à tous les fils), et une clé nouvelle est refusée au-delà de quatre fois le plafond :
+	 * la table ne grandit plus sans borne sous un afflux de clés distinctes. */
+	if (l->n > l->max && now - l->nettoye >= 10.0) {
 		clear_where(l, now, 7200, false);
+		l->nettoye = now;
+	}
 	entry *e = find(l, key);
-	if (!e)
+	if (!e && l->n <= 4 * l->max)
 		e = insert(l, key, now, per_min);
 	if (!e) {
 		pthread_mutex_unlock(&l->mu);

@@ -37,8 +37,10 @@ concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Lecture seule pendant la construction : le code d'une PR et les actions tierces ne tiennent
+# aucun jeton en écriture. Seul le job « publier », sur main, peut toucher à la pré-version.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
@@ -125,15 +127,33 @@ jobs:
           # L'APK s'installe depuis la pré-version « rover-android-dev » ; l'artefact n'est qu'une copie.
           # À 30 jours, 172 copies occupaient 2,15 Go du stockage des Actions.
           retention-days: 3
+
+  publier:
+    name: Pré-version de développement (APK)
+    # Seulement ce qui est entré dans main : une PR, relue ou non, ne remplace jamais l'APK publié.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: APK construit par le job précédent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run download "$GITHUB_RUN_ID" --name rtkc-rover-apk-debug
       # Pré-version « rover-android-dev » : l'APK s'installe directement depuis le téléphone
       # (page Releases du dépôt), sans passer par les artefacts zippés des Actions.
       - name: Pré-version de développement (APK)
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          BRANCH: ${{ github.head_ref || github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk rtkc-rover-debug.apk
+          cp app-debug.apk rtkc-rover-debug.apk
           notes="APK de débogage construit depuis ${SHA::7} (branche ${BRANCH}) le $(date -u '+%Y-%m-%d %H:%M UTC'). Installer : autoriser les sources inconnues, ouvrir le fichier."
           gh release view rover-android-dev >/dev/null 2>&1 || \
             gh release create rover-android-dev --prerelease --target "$BRANCH" \

@@ -32,6 +32,7 @@ x-hub-env: &hub-env
   BENCH_MOUNTS_DECLARED: ${BENCH_MOUNTS_DECLARED:-}
   BENCH_MOUNTS_HIDDEN: ${BENCH_MOUNTS_HIDDEN:-}
   ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+  ALERT_WEBHOOK_PRIVE: ${ALERT_WEBHOOK_PRIVE:-}
   # « Demander à l’assistant IA » : clé d’API du fournisseur d’IA (vide : fonction inactive) et prix du budget.
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   AI_PRICE_IN_EUR_PER_MTOK: ${AI_PRICE_IN_EUR_PER_MTOK:-3}

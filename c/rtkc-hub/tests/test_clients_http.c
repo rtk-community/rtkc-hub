@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <event2/event.h>
@@ -31,6 +32,7 @@
 #include "dns.h"
 #include "mapi.h"
 #include "notify.h"
+#include "rinex_job.h"
 
 #include "mh_common.h"
 
@@ -214,6 +216,84 @@ static void tete_legitime(void)
 	mh_buf_free(&corps);
 }
 
+/* Fichiers de travail (journaux des rovers, produits de calcul) : lisibles par le hub seul, et
+ * jamais écrits à travers un lien symbolique posé à leur place. */
+static void fichiers_de_travail_fermes(void)
+{
+	char d[128], p[256], q[256], err[128] = "";
+	const char *base = getenv("TMPDIR");
+	snprintf(d, sizeof d, "%s/test-travail-XXXXXX", base && *base ? base : "/tmp");
+	CHECK(mkdtemp(d) != nullptr);
+	mode_t avant = umask(0);
+	struct stat st;
+	snprintf(p, sizeof p, "%s/jobs/42", d);
+	CHECK(mh_mkdir_p(p) == 0 && stat(p, &st) == 0 && (st.st_mode & 0777) == 0700);
+	snprintf(p, sizeof p, "%s/jobs/42/rover.rtcm3", d);
+	CHECK(mh_write_file(p, "abc", 3, err, sizeof err) == 0);
+	CHECK(stat(p, &st) == 0 && (st.st_mode & 0777) == 0600 && st.st_size == 3);
+	/* fichier déjà là, ouvert à tous : refermé, et son ancien contenu ne dépasse pas */
+	CHECK(chmod(p, 0666) == 0);
+	CHECK(mh_write_file(p, "z", 1, err, sizeof err) == 0);
+	CHECK(stat(p, &st) == 0 && (st.st_mode & 0777) == 0600 && st.st_size == 1);
+	/* lien symbolique à la place du fichier : refus, la cible n'est pas touchée */
+	snprintf(q, sizeof q, "%s/cible", d);
+	CHECK(mh_write_file(q, "intact", 6, err, sizeof err) == 0);
+	snprintf(p, sizeof p, "%s/jobs/42/lien", d);
+	CHECK(symlink(q, p) == 0);
+	CHECK(mh_write_file(p, "pris", 4, err, sizeof err) != 0);
+	CHECK(stat(q, &st) == 0 && st.st_size == 6);
+	umask(avant);
+	(void)unlink(p);
+	(void)unlink(q);
+	snprintf(p, sizeof p, "%s/jobs/42/rover.rtcm3", d);
+	(void)unlink(p);
+	snprintf(p, sizeof p, "%s/jobs/42", d);
+	(void)rmdir(p);
+	snprintf(p, sizeof p, "%s/jobs", d);
+	(void)rmdir(p);
+	(void)rmdir(d);
+}
+
+/* Webhook d'un compte : l'adresse est saisie par un utilisateur. Elle ne doit jamais faire
+ * émettre une requête vers la machine, le réseau interne ou une adresse non routable. */
+static void webhook_de_compte_public_seulement(void)
+{
+	static const struct {
+		const char *ip;
+		bool publique;
+	} cas[] = {
+		{"8.8.8.8", true},	     {"1.1.1.1", true},		 {"2001:4860:4860::8888", true},
+		{"127.0.0.1", false},	     {"127.8.9.1", false},	 {"10.1.2.3", false},
+		{"172.16.0.1", false},	     {"172.31.255.1", false},	 {"172.32.0.1", true},
+		{"192.168.1.8", false},	     {"169.254.169.254", false}, {"0.0.0.0", false},
+		{"0.1.2.3", false},	     {"100.64.0.1", false},	 {"100.127.1.1", false},
+		{"100.128.0.1", true},	     {"224.0.0.1", false},	 {"255.255.255.255", false},
+		{"::", false},		     {"::1", false},		 {"::ffff:127.0.0.1", false},
+		{"::ffff:8.8.8.8", true},    {"::127.0.0.1", false},	 {"64:ff9b::7f00:1", false},
+		{"64:ff9b::808:808", true},  {"fe80::1", false},	 {"fc00::1", false},
+		{"fd12:3456::1", false},     {"ff02::1", false},
+	};
+	for (size_t i = 0; i < sizeof cas / sizeof cas[0]; i++) {
+		unsigned char b[16];
+		size_t n = strchr(cas[i].ip, ':') ? 16 : 4;
+		CHECK(inet_pton(n == 4 ? AF_INET : AF_INET6, cas[i].ip, b) == 1);
+		if (mh_ip_publique(b, n) != cas[i].publique) {
+			fprintf(stderr, "adresse %s mal classée\n", cas[i].ip);
+			CHECK(false);
+		}
+	}
+	/* Le faux serveur local répond à l'envoi ordinaire, jamais à celui d'un compte. */
+	mode = TETE_LEGITIME;
+	char url[80];
+	int status = -1;
+	snprintf(url, sizeof url, "http://127.0.0.1:%u/webhook", (unsigned)port);
+	CHECK(mh_http_post_json_public(url, "{}", 2, &status) != 0 && status == 0);
+	snprintf(url, sizeof url, "http://localhost:%u/webhook", (unsigned)port);
+	CHECK(mh_http_post_json_public(url, "{}", 2, &status) != 0);
+	snprintf(url, sizeof url, "http://[::ffff:127.0.0.1]:%u/webhook", (unsigned)port);
+	CHECK(mh_http_post_json_public(url, "{}", 2, &status) != 0);
+}
+
 /* P-05 : une adresse que libevent ne sait pas lire (espace, accolade) fait échouer l'appel sans
  * arrêter le hub (evhttp_uri_free(NULL) l'arrêtait : webhook, Telegram, « Demander à l’assistant IA »,
  * vérification DNS). */
@@ -251,6 +331,8 @@ int main(void)
 	if (pthread_create(&th, nullptr, serveur, nullptr) != 0)
 		return 1;
 	adresses_illisibles();
+	webhook_de_compte_public_seulement();
+	fichiers_de_travail_fermes();
 	tete_legitime();
 	for (int m = LIGNES_SANS_FIN; m <= LIGNE_SANS_FIN; m++) {
 		mapi_hostile((enum mode)m);

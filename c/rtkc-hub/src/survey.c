@@ -298,6 +298,10 @@ const mh_survey_family *mh_survey_families(size_t *n)
 
 #define FETCH_TIMEOUT_S 300
 #define FETCH_MAX_REDIRECTS 10
+/* Un produit (orbites, horloges, biais) : quelques dizaines de Mio. Au-delà de ces plafonds le
+ * fichier est refusé (serveur fautif, ou archive qui se décompresse sans fin). */
+#define PRODUIT_MAX ((size_t)256 * 1024 * 1024)
+#define PRODUIT_DECOMPRESSE_MAX ((size_t)1024 * 1024 * 1024)
 
 typedef struct {
 	int status;
@@ -388,7 +392,7 @@ static int get_once(const char *url, int *status, mh_buf *body, char **location)
 		goto out;
 	evhttp_connection_set_timeout(cn, FETCH_TIMEOUT_S);
 	evhttp_connection_set_retries(cn, 0);
-	evhttp_connection_set_max_body_size(cn, (ev_ssize_t)(SIZE_MAX / 4));
+	evhttp_connection_set_max_body_size(cn, (ev_ssize_t)PRODUIT_MAX);
 	evhttp_connection_set_max_headers_size(cn, (ev_ssize_t)MH_HTTPC_MAX_HEAD);
 	get_answer a = {0, base, body, nullptr};
 	struct evhttp_request *req = evhttp_request_new(on_get, &a);
@@ -701,7 +705,7 @@ int mh_survey_fetch(const char *url, const char *dest, char *err, size_t el)
 			continue;
 		}
 		mh_buf body;
-		mh_buf_init(&body, SIZE_MAX / 4);
+		mh_buf_init(&body, PRODUIT_MAX);
 		int status = 0;
 		if (http_get(u.data, &status, &body) != 0 || mh_buf_failed(&body)) {
 			mh_debug("levé : %s : erreur de requête", u.data);
@@ -715,7 +719,7 @@ int mh_survey_fetch(const char *url, const char *dest, char *err, size_t el)
 			continue;
 		}
 		mh_buf data;
-		mh_buf_init(&data, SIZE_MAX / 4);
+		mh_buf_init(&data, PRODUIT_DECOMPRESSE_MAX);
 		const uint8_t *b = (const uint8_t *)(body.data ? body.data : "");
 		if (gz || (body.len >= 2 && b[0] == 0x1f && b[1] == 0x8b)) {
 			const char *e = nullptr;
@@ -1333,6 +1337,8 @@ static int run_capture(const char *exe, char *const argv[], bool *success, mh_bu
 	posix_spawn_file_actions_adddup2(&fa, perr[1], 2);
 	posix_spawn_file_actions_addclose(&fa, pout[0]);
 	posix_spawn_file_actions_addclose(&fa, perr[0]);
+	/* Le programme lancé n'hérite de rien d'autre : ni la base, ni les flux ouverts (P-11). */
+	posix_spawn_file_actions_addclosefrom_np(&fa, 3);
 	pid_t pid;
 	int sr = posix_spawn(&pid, exe, &fa, nullptr, argv, environ);
 	posix_spawn_file_actions_destroy(&fa);

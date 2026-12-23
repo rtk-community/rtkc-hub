@@ -41,6 +41,10 @@ on:
       - ".github/workflows/installation.yml"
   workflow_dispatch:
 
+# Le jeton ne sert qu'à lire le dépôt.
+permissions:
+  contents: read
+
 jobs:
   linux:
     name: Installation Linux (Docker, sans WireGuard)

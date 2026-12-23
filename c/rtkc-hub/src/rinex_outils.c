@@ -3,10 +3,12 @@
 /* Outils des travaux RINEX et PPK sans réseau ni base (rinex_job.h) : systèmes, dossiers,
  * fichiers, tableaux text[] de PostgreSQL. */
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "gnss_engine/ge_rinexqc.h"
 #include "rinex_job.h"
@@ -39,7 +41,9 @@ int mh_mkdir_p(const char *path)
 			continue;
 		char c = p[i];
 		p[i] = '\0';
-		if (mkdir(p, 0755) != 0 && errno != EEXIST)
+		/* Le dernier niveau (dossier d'un travail) n'est lisible que par le hub : il contient
+		 * des positions de rovers. Les niveaux du dessus gardent les droits habituels. */
+		if (mkdir(p, c == '\0' ? 0700 : 0755) != 0 && errno != EEXIST)
 			return -1;
 		p[i] = c;
 	}
@@ -55,18 +59,28 @@ int mh_mkdir_p(const char *path)
 
 int mh_write_file(const char *path, const void *data, size_t n, char *err, size_t el)
 {
-	FILE *f = fopen(path, "wbe");
-	if (!f) {
+	/* Fichiers d'un travail de rover (journal, positions, RINEX) : lisibles par le hub seul,
+	 * et jamais écrits à travers un lien symbolique. */
+	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+	if (fd < 0) {
 		snprintf(err, el, "%s (os error %d)", strerror(errno), errno);
 		return -1;
 	}
-	bool ok = fwrite(data, 1, n, f) == n;
-	int e = errno;
-	if (fclose(f) != 0 && ok) {
-		ok = false;
-		e = errno;
+	int e = fchmod(fd, 0600) != 0 ? errno : 0;
+	const char *d = data;
+	size_t w = 0;
+	while (!e && w < n) {
+		ssize_t k = write(fd, d + w, n - w);
+		if (k < 0 && errno == EINTR)
+			continue;
+		if (k <= 0)
+			e = k < 0 ? errno : EIO;
+		else
+			w += (size_t)k;
 	}
-	if (!ok) {
+	if (close(fd) != 0 && !e)
+		e = errno;
+	if (e) {
 		snprintf(err, el, "%s (os error %d)", strerror(e), e);
 		return -1;
 	}
