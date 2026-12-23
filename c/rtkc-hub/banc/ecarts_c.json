@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Ajouts propres au hub C, voulus et datés, que le hub Rust n'a pas. Ce fichier est À PART de regles.json : il ne décrit que le hub C, n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Côté C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubriques « empreintes_migrations » et « colonnes_retirees » (rejeu contre la référence figée seulement) : migration changée, ou colonnes retirées, après le gel de la référence ; « contexte_ia » : ajouts d'une réponse déclarée qui passent aussi dans le contexte envoyé au fournisseur d'IA (banc.py, bases_rejouees et contexte_ia_c ; essais : banc/essai_ecarts_c.py). Rubrique « elements » : élément propre au C dans une liste de la réponse, retiré (ecart_c_elements) ; rubrique « valeurs » : valeur voulue autre que celle du Rust, pour des requêtes nommées, vérifiée des deux côtés (ecart_c_valeurs). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite.",
+ "_lisez_moi": "Ajouts propres au hub C, voulus et datés, que le hub Rust n'a pas. Ce fichier est À PART de regles.json : il ne décrit que le hub C, n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Côté C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « corps_c » : champs ajoutés au corps JSON d'une requête nommée, envoyés au hub C seulement, quand le C exige un champ que le Rust n'a pas (« current_password » pour changer SON courriel) ; rien n'est mis de côté, la réponse reste comparée à celle du Rust comme une autre ; valeurs « ${...} » remplacées comme dans le scénario ; refusé : requête absente, en double ou sans corps JSON objet, champ déjà présent dans le scénario, déclaration qui ne sert pas (banc.py, ecart_c_corps ; essais : banc/essai_ecarts_c.py). Rubriques « empreintes_migrations » et « colonnes_retirees » (rejeu contre la référence figée seulement) : migration changée, ou colonnes retirées, après le gel de la référence ; « contexte_ia » : ajouts d'une réponse déclarée qui passent aussi dans le contexte envoyé au fournisseur d'IA (banc.py, bases_rejouees et contexte_ia_c ; essais : banc/essai_ecarts_c.py). Rubrique « elements » : élément propre au C dans une liste de la réponse, retiré (ecart_c_elements) ; rubrique « valeurs » : valeur voulue autre que celle du Rust, pour des requêtes nommées, vérifiée des deux côtés (ecart_c_valeurs). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite.",
  "tables": {
   "settings": [
    {
@@ -250,19 +250,37 @@
   }
  ],
  "journaux": {
-  "moderation_log": {
-   "scenarios": [
-    "rovers"
-   ],
-   "ou": "details ? 'caster_pending'",
-   "id": "id",
-   "lecture": {
-    "methode": "GET",
-    "chemin": "^/api/v1/moderation/journal(\\?.*)?$"
+  "moderation_log": [
+   {
+    "scenarios": [
+     "rovers"
+    ],
+    "ou": "details ? 'caster_pending'",
+    "id": "id",
+    "lecture": {
+     "methode": "GET",
+     "chemin": "^/api/v1/moderation/journal(\\?.*)?$"
+    },
+    "raison": "blocage ou levée quand le caster ne se recharge pas : le hub C répond 200, journalise et dit la vérité (caster_pending true, l'interface l'affiche « non disponible ») ; le Rust répondait 502 sans journaliser. Comportement du C gardé (décision du propriétaire du 16/12/2026, docs/hub-c/sortie-du-rust.md, étape 5 bis) : seules les lignes du journal de modération écrites dans ce cas (détail caster_pending, que le Rust n'écrit jamais) sont mises de côté, côté C seulement, dans la table et dans les lectures du journal ; les numéros des lignes suivantes sont ramenés d'autant (id moins le nombre de lignes mises de côté avant elle). Tout le reste du journal reste comparé",
+    "commit": "197fa2006"
    },
-   "raison": "blocage ou levée quand le caster ne se recharge pas : le hub C répond 200, journalise et dit la vérité (caster_pending true, l'interface l'affiche « non disponible ») ; le Rust répondait 502 sans journaliser. Comportement du C gardé (décision du propriétaire du 16/12/2026, docs/hub-c/sortie-du-rust.md, étape 5 bis) : seules les lignes du journal de modération écrites dans ce cas (détail caster_pending, que le Rust n'écrit jamais) sont mises de côté, côté C seulement, dans la table et dans les lectures du journal ; les numéros des lignes suivantes sont ramenés d'autant (id moins le nombre de lignes mises de côté avant elle). Tout le reste du journal reste comparé",
-   "commit": "197fa2006"
-  }
+   {
+    "scenarios": [
+     "courriel",
+     "courriel_url",
+     "comptes_mfa_requise",
+     "comptes_gestion"
+    ],
+    "ou": "action = 'email_changed'",
+    "id": "id",
+    "lecture": {
+     "methode": "GET",
+     "chemin": "^/api/v1/moderation/journal(\\?.*)?$"
+    },
+    "raison": "changement de SON courriel (PATCH /api/v1/me/channels avec « current_password », voir la rubrique corps_c) : le hub C le note dans le journal de modération (action email_changed, sans l'adresse ; src/routes_users.c, changer_mon_courriel), le Rust ne notait rien. Seules ces lignes sont mises de côté, côté C seulement, dans la table et dans les lectures du journal ; les numéros des lignes suivantes sont ramenés d'autant. Tout le reste du journal reste comparé",
+    "commit": "branche claude/hub-durcissement-2"
+   }
+  ]
  },
  "requetes": [
   {
@@ -607,43 +625,49 @@
    },
    "raison": "adoption PPP réussie : le hub C rend en plus la fiche d'adoption (numéro, état « enregistrée, diffusion en attente » ou « aucun relais », génération, sourcetable), rejeu et déjà en vigueur ; la référence et l'historique sont écrits dans une seule transaction (comparés tels quels dans bases et base_positions)",
    "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md"
+  }
+ ],
+ "corps_c": [
+  {
+   "scenarios": [
+    "courriel",
+    "courriel_url"
+   ],
+   "requetes": [
+    "adresse de l'administrateur"
+   ],
+   "json": {
+    "current_password": "${ADMIN_PASSWORD}"
+   },
+   "raison": "changer SON courriel exige le mot de passe actuel côté C (champ « current_password », src/routes_users.c, changer_mon_courriel) : le courriel reçoit le lien de « mot de passe oublié », une session volée suffisait donc à prendre le compte ; le Rust change l'adresse sans rien demander et n'a pas ce champ. Le scénario figé ne le donne pas : le banc ajoute le mot de passe du compte au corps envoyé au C seulement, pour que l'adresse soit enregistrée des deux côtés et que toute la suite (réponse, canaux lus, courriels envoyés, tables) reste comparée à l'identique",
+   "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; le refus sans mot de passe est prouvé par tools/essai_durcissement2.py"
+  },
+  {
+   "scenarios": [
+    "comptes_mfa_requise"
+   ],
+   "requetes": [
+    "mes canaux (pas d'étape renforcée)"
+   ],
+   "json": {
+    "current_password": "${ADMIN_PASSWORD}"
+   },
+   "raison": "même chose pour l'administrateur dont la double authentification est exigée : changer son courriel ne demande pas d'étape renforcée (comme le Rust), mais le hub C demande le mot de passe actuel",
+   "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; le refus sans mot de passe est prouvé par tools/essai_durcissement2.py"
   },
   {
    "scenarios": [
     "comptes_gestion"
    ],
    "requetes": [
-    "mes canaux"
+    "mes canaux",
+    "courriel vidé, webhook refusé"
    ],
-   "rust": {
-    "statut": 200,
-    "contient": "\"email\": \"lec@exemple.invalid\""
+   "json": {
+    "current_password": "${mdp_lec}"
    },
-   "c": {
-    "statut": 400,
-    "contient": "mot de passe actuel requis pour changer l'adresse de courriel"
-   },
-   "raison": "changer SON courriel exige le mot de passe actuel côté C (champ « current_password », src/routes_users.c) : le courriel reçoit le lien de « mot de passe oublié », une session volée suffisait donc à prendre le compte ; le Rust change l'adresse sans rien demander. La requête du scénario ne donne pas le mot de passe : le C la refuse en entier (ni courriel, ni Telegram, ni webhook)",
-   "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; essai : tools/essai_durcissement2.py"
-  },
-  {
-   "scenarios": [
-    "comptes_gestion"
-   ],
-   "requetes": [
-    "mes canaux après",
-    "corps vide {}"
-   ],
-   "rust": {
-    "statut": 200,
-    "contient": "\"telegram_chat_id\": \"42\""
-   },
-   "c": {
-    "statut": 200,
-    "contient": "\"telegram_chat_id\": null"
-   },
-   "raison": "suite de l'écart « mes canaux » : la requête refusée par le C n'a rien enregistré, ses canaux restent donc vides (Telegram et webhook à null) là où le Rust garde ceux de la requête acceptée ; le compte est supprimé plus loin dans le scénario, l'état final des tables reste comparé tel quel",
-   "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; essai : tools/essai_durcissement2.py"
+   "raison": "même chose pour le compte « lecteur » (mot de passe tiré par le hub à sa création, variable mdp_lec du scénario) : « mes canaux » enregistre son adresse, « courriel vidé, webhook refusé » la retire (une adresse vidée est aussi un changement) puis est refusée pour son webhook, comme chez le Rust (400, adresse déjà retirée : les deux lectures suivantes le montrent)",
+   "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; le refus sans mot de passe est prouvé par tools/essai_durcissement2.py"
   }
  ],
  "sql_avant_c": [
