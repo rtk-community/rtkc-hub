@@ -101,6 +101,7 @@ def essais(args, st, racine):
     for cle, rel in DEFAUTS.items():
         verifier(f'{cle} ({PREFIXE}{rel}) fourni', rel in cibles, ', '.join(cibles))
     verifier('dossier des polices copié', 'polices' in cibles, ', '.join(cibles))
+    # Ces contrôles MCP lisent uniquement le texte du Dockerfile, sans construire l’image.
     # Le programme doit être copié une seule fois, sans lien pointant sur lui-même.
     texte = (DEPOT / 'deploy' / 'docker' / 'hub.Dockerfile').read_text()
     verifier('serveur MCP posé une fois sous rtkc-mcp',
