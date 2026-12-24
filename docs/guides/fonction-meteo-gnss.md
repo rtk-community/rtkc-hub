@@ -83,9 +83,10 @@ de valeurs par base. L'équipe du hub les voit à deux endroits :
 
 - **Réseau › Météo et ionosphère**, panneau « Ionosphère » : la médiane du réseau et la base la plus
   agitée (celle dont la médiane est la plus haute), avec un lien vers sa fiche. Seules comptent les
-  bases mesurées depuis moins d'une heure. Par l'API : `GET /api/v1/meteo/iono/bases` ;
+  bases mesurées depuis moins d'une heure, ni archivées ni en quarantaine. Si les mesures se sont
+  arrêtées, la page le dit, avec l'heure de la dernière. Par l'API : `GET /api/v1/meteo/iono/bases` ;
 - la **fiche d'une base**, onglet « Qualité » : la courbe des 24 dernières heures. Par l'API :
-  `GET /api/v1/bases/{mp}/iono`.
+  `GET /api/v1/bases/{mp}/iono` (`detail=false` : sans le détail par satellite).
 
 Ce sont des valeurs brutes : le hub ne dit pas à partir de quand l'agitation gêne la mesure.
 
@@ -93,7 +94,8 @@ Ce sont des valeurs brutes : le hub ne dit pas à partir de quand l'agitation g�
 adresse par défaut** : l'administrateur la donne. Le hub le relit au plus tous les quarts d'heure
 et ne montre que l'échelle « G » publiée par la NOAA. Le même panneau affiche la valeur, le niveau G
 s'il y a un orage magnétique, et la courbe de 72 heures. Si rien n'a été reçu, il le dit, avec l'âge de
-la dernière tentative.
+la dernière tentative. Une valeur de plus de 9 heures est dite ancienne : la page ne conclut plus, ni au
+calme ni à l'orage. Cette limite est provisoire.
 
 **L'allumer :** **Réseau › Météo et ionosphère**, panneau « Ionosphère », ou **Système › Données ›
 Météo GNSS** (inscrit au journal). L'indice Kp suit la mesure de l'ionosphère : il ne marche que si
