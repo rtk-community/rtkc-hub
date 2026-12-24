@@ -127,7 +127,7 @@ Options de mesure de `jouer` :
 | `--silence BASE,DEBUT,DUREE` | une base se tait, quel que soit le scénario |
 | `--bases e,n;…` | sept bases aux positions données (est, nord en km depuis le rover) : un site d'un réseau réel, tel que l'écrit `vp_banc reseau` |
 
-## Essais de la veille (`tests/t_veille.c`, 13)
+## Essais de la veille (`tests/t_veille.c`, 21)
 
 `les_arguments_invalides_sont_refuses`,
 `aucune_base_immobile_n_est_ecartee_et_aucun_saut_n_est_invente`,
@@ -140,9 +140,18 @@ Options de mesure de `jouer` :
 `une_quarantaine_s_annonce_retire_la_bande_ou_retire_le_satellite`,
 `le_doppler_voit_un_saut_que_le_reste_ne_voit_pas`,
 `un_signal_bien_plus_faible_que_chez_les_voisines_est_mis_en_quarantaine`,
-`un_saut_de_cycle_d_une_base_est_repare_a_l_entier_pres`.
+`un_saut_de_cycle_d_une_base_est_repare_a_l_entier_pres`,
+`les_seuils_propres_a_une_base_remplacent_ceux_des_reglages_pour_elle_seule`,
+`avec_une_garde_propre_un_saut_reste_ecarte_a_la_seconde`,
+`une_base_a_horloge_libre_est_rendue_comme_le_calcul_a_la_main`,
+`apres_une_longue_absence_la_premiere_epoque_rendue_est_entierement_ramenee`,
+`une_seule_correction_d_horloge_au_total`,
+`une_horloge_libre_qui_tremble_ne_fait_pas_marquer_de_faux_saut`,
+`une_base_qui_se_tait_ne_garde_rien_de_l_epoque_precedente`,
+`le_nombre_de_sauts_repetes_va_de_un_a_quatre`,
+`plus_de_256_evenements_en_une_epoque_se_comptent_tous_ou_se_disent_perdus` (de la veille au fichier d'état).
 
-## Essais de la fabrication et du niveau commun (`tests/t_fabrique.c`, 11)
+## Essais de la fabrication et du niveau commun (`tests/t_fabrique.c`, 14)
 
 `la_fabrication_vbs_plus_est_identique_a_la_fabrication_portee`,
 `la_proximite_est_la_base_seule_vue_du_point`,
@@ -153,8 +162,12 @@ Options de mesure de `jouer` :
 `dans_un_reseau_troue_le_plan_sert_sans_triangle_et_mesure_la_courbure`,
 `hors_du_reseau_le_plan_mesure_son_extrapolation`,
 `la_pente_d_altitude_se_mesure_avec_du_relief_et_pas_sans` (et le plan sur relief n'écarte plus
-de satellite),
-`le_krigeage_du_plan_passe_par_les_bases_et_suit_le_plan_par_temps_calme`.
+de satellite ; mémoire refusée : c'est dit),
+`le_krigeage_du_plan_passe_par_les_bases_et_suit_le_plan_par_temps_calme`,
+`glonass_est_porte_depuis_l_ancre_sans_correction_de_reseau`,
+`la_courbure_accepte_un_point_hors_du_triangle_dans_la_limite_du_gain`,
+`un_verrouillage_qui_recule_est_un_saut_pour_la_session`,
+`un_verrouillage_plus_court_que_l_absence_est_un_saut_pour_la_session`.
 
 `t_fabrique constat-moindres-carres` n'est pas un essai : il affiche le défaut constaté dans
 l'interpolation « moindres carrés » du module porté (`resultats.md`, § 4.7).
@@ -173,7 +186,7 @@ l'interpolation « moindres carrés » du module porté (`resultats.md`, § 4.7)
 `sur_un_champ_courbe_le_krigeage_se_trompe_moins_que_le_plan`,
 `la_variance_grandit_hors_du_reseau`, `les_cas_sans_solution_sont_refuses`.
 
-## Essais de la sortie et du flux (`tests/t_sortie.c`, 9)
+## Essais de la sortie et du flux (`tests/t_sortie.c`, 14)
 
 `une_epoque_donne_des_messages_coherents`, `la_cadence_est_tenue_sans_repetition_ni_retour`,
 `les_messages_de_station_reviennent_toutes_les_dix_secondes_et_au_changement`,
@@ -181,15 +194,30 @@ l'interpolation « moindres carrés » du module porté (`resultats.md`, § 4.7)
 `le_nouveau_depart_change_le_numero_de_station_ou_seulement_les_verrouillages`,
 `une_base_reelle_annonce_son_antenne_et_la_reference_qui_change_remet_tout_a_zero`,
 `un_satellite_que_le_msm_ne_porte_pas_ne_laisse_pas_l_epoque_ouverte`,
+`un_nouveau_depart_demande_a_une_epoque_non_emise_n_est_pas_perdu`,
+`un_saut_recu_sans_etre_emis_se_voit_a_la_phase_suivante`,
+`un_flux_glonass_passe_minuit_loin_de_l_heure_donnee`,
+`les_annonces_d_antenne_sont_comparees_une_fois_le_groupe_complet`,
+`les_epoques_perdues_se_comptent_et_ne_cachent_pas_la_reference`,
 `le_controleur_voit_un_flux_incoherent`, `les_reglages_et_les_tampons_impossibles_sont_refuses`.
 
-## Essais du journal et du fichier d'état (`tests/t_telemetrie.c`, 6)
+## Essais du journal et du fichier d'état (`tests/t_telemetrie.c`, 10)
 
 `l_etat_garde_les_champs_du_contrat_22_et_ajoute_ceux_du_vbs_plus`,
 `les_transitions_les_ruptures_les_trous_et_le_taux_de_fix_sont_comptes`,
 `un_signal_rejete_entre_dans_l_etat_et_en_sort`,
+`un_signal_rejete_pour_deux_causes_n_est_libere_que_de_celle_nommee`,
+`le_compte_des_rejets_en_cours_ne_depend_pas_de_la_liste_bornee`,
+`une_position_ou_une_longueur_non_finie_s_ecrit_null`, `les_lignes_du_journal_perdues_sont_comptees`,
 `le_reseau_donne_les_liaisons_les_triangles_et_le_temoin`, `l_ecriture_est_atomique_et_en_0640`,
 `l_etat_tient_dans_4_mio_meme_avec_trop_de_rovers`.
+
+Dans l'état, `rejets_en_cours` (par base et au total) est tenu à part de la liste `rejets`, qui s'arrête à 64 : il reste
+exact au-delà. Si la veille n'a pas pu garder tous ses événements (mémoire refusée), `evenements_perdus` donne leur
+nombre depuis le démarrage (0 en temps normal), `rejets_en_cours` vaut `null`, les autres compteurs de la veille sont
+des minimums, et le journal porte une ligne `evenements_perdus` avec le `nombre`. Une position ou une longueur non finie
+s'écrit `null`. Les lignes de journal qui n'ont pas pu être écrites se lisent par `vp_telemetrie_echecs_journal` ;
+`vp_banc jouer --metriques` rend alors le code 1 (`make test` le joue sur `/dev/full`).
 
 ## Essais du banc (`tests/t_banc.c`, 34)
 
@@ -223,7 +251,7 @@ l'interpolation « moindres carrés » du module porté (`resultats.md`, § 4.7)
   `le_second_rover_est_note_a_part_les_fausses_fixations_sont_listees_et_la_cadence_ecrite`,
   `la_veille_adaptative_ecarte_la_base_qui_derive_et_ecrit_ses_series`.
 
-## Essais de la scène réelle (`tests/t_reel.c`, 15)
+## Essais de la scène réelle (`tests/t_reel.c`, 18)
 
 - `les_fichiers_gzip_et_z_sont_decompresses_et_les_fichiers_abimes_refuses` : six vecteurs (blocs stockés,
   Huffman fixe et dynamique ; LZW simple, avec effacement, limité à 10 bits), sortie bornée, fichiers
@@ -244,6 +272,8 @@ l'interpolation « moindres carrés » du module porté (`resultats.md`, § 4.7)
   rend exactement le même tableau.
 - `les_pannes_libres_se_posent_par_le_temps_sur_une_scene_entiere_ou_par_tranches` : saut, dérive et silence
   donnés par le nom de la base et le temps.
+- `une_scene_lue_par_tranches_date_ses_horloges_du_debut`, `une_scene_lue_par_tranches_ne_s_ecrit_pas_en_fichiers`.
+- `ramener_l_horloge_deplace_le_code_et_la_phase_glonass_ensemble_sans_canal_dans_l_en_tete`.
 
 Rejeu : `reel/campagne.sh` (les passages d'une liste pour un jour), `reel/*.passages`, `reel/bilan.py` et
 `reel/journaux.py` (dépouillement). Options de `jouer` ajoutées pour le réel : `--sonde-reelle FICHIER`
@@ -355,7 +385,7 @@ Ce qu'il ne voit pas, par construction :
 - une rafale de bruit au niveau du bruit naturel de la station n'est vue qu'à sa deuxième seconde ;
 - une époque absente du fichier sonne comme la perte de tous les satellites (il ne peut pas les distinguer).
 
-Essais (`tests/t_brouillage.c`, 37, dont dix ajoutés après la passe de mutation du détecteur du 28/11/2026 et cinq
+Essais (`tests/t_brouillage.c`, 38, dont dix ajoutés après la passe de mutation du détecteur du 28/11/2026 et cinq
 après celle de l'injecteur du 04/12/2026) : `une_station_calme_reste_saine`,
 `une_chute_du_rapport_signal_bruit_est_vue_en_quelques_secondes`,
 `une_rafale_de_bruit_sans_chute_du_rapport_est_vue`,
@@ -372,6 +402,7 @@ après celle de l'injecteur du 04/12/2026) : `une_station_calme_reste_saine`,
 `les_seuils_s_apprennent_sur_la_station_et_ne_descendent_pas_sous_le_minimum`,
 `les_reglages_faux_et_les_epoques_en_arriere_sont_refuses`,
 `le_niveau_appris_est_le_rang_demande_des_tranches_de_la_fenetre`, `une_alarme_n_entre_pas_dans_le_niveau_appris`,
+`un_satellite_donne_plusieurs_fois_ne_compte_qu_une_fois`,
 `les_signaux_inutilisables_sont_ignores_et_les_pertes_comptees_une_fois`,
 `au_dela_de_cinq_secondes_de_trou_deux_epoques_ne_se_comparent_plus`,
 `un_saut_annonce_ou_realigne_compte_dans_les_sauts`, `un_satellite_declare_malsain_n_entre_pas_dans_les_residus`,
