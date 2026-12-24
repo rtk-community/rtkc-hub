@@ -74,7 +74,9 @@
       return '<rect x="' + n[0] + '" y="' + n[1] + '" width="140" height="40" rx="10" style="fill:var(--p2);stroke:var(--line)"/><text x="' + (n[0] + 70) +
         '" y="' + (n[1] + 25) + '" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="14" font-weight="600" style="fill:var(--ink)">' + t.noeuds[k] + "</text>";
     }).join("");
-    return '<svg role="img" aria-label="' + t.schemaAria + ls.map(function (l) { return t.noeuds[l[0]] + " → " + t.noeuds[l[1]]; }).join(", ") + '" viewBox="0 0 1000 320" style="width:100%;height:auto;display:block">' + p + r + "</svg>";
+    // Hauteur du dessin : jusqu'au nœud le plus bas, sans grand vide quand presque tout est éteint.
+    var haut = 10 + ORDRE.reduce(function (h, k) { return on[k] !== false ? Math.max(h, NOEUDS[k][1] + 40) : h; }, 0);
+    return '<svg role="img" aria-label="' + t.schemaAria + ls.map(function (l) { return t.noeuds[l[0]] + " → " + t.noeuds[l[1]]; }).join(", ") + '" viewBox="0 0 1000 ' + haut + '" style="width:100%;height:auto;display:block">' + p + r + "</svg>";
   }
   function schemaTel(t, on) {
     return liens(on).map(function (l) { return '<div style="padding:8px 0;border-top:1px solid var(--line);font-size:13.5px">' + t.noeuds[l[0]] + " → " + t.noeuds[l[1]] + "</div>"; }).join("");

@@ -17,6 +17,8 @@ const ressources = capacite => ({ policy: { revision: 2, desired: { cpus: 2, mem
     services: [{ service: 'caster', state: 'running', cpu_pct: 3, mem_bytes: 0.4 * GO, mem_limit_bytes: null, cpu_limit: null },
       { service: 'db', state: 'running', cpu_pct: 5, mem_bytes: 1.2 * GO, mem_limit_bytes: null, cpu_limit: null },
       { service: 'ginan', state: 'running', cpu_pct: 40, mem_bytes: 2 * GO, mem_limit_bytes: 2 * GO, cpu_limit: 2 }] } });
+let sansGinan = false;
+const sans = r => (sansGinan ? { ...r, observation: { ...r.observation, services: r.observation.services.filter(s => s.service !== 'ginan') } } : r);
 const hote = { last: null, stale: false, state: { inventory: { mem_total_bytes: 8 * GO, cpus: 4 } }, db: {}, suggestions: [] };
 
 essai(async ({ page, bloc, api, ouvrir, lectures }) => {
@@ -32,7 +34,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   };
   let capacite = true;
   for (const k of Object.keys(api)) api[k] = servir(k, api[k]);
-  api[RES] = servir(RES, () => ressources(capacite));
+  api[RES] = servir(RES, () => sans(ressources(capacite)));
   api[HOTE] = servir(HOTE, hote);
   await page.addInitScript(() => {
     if (!location.protocol.startsWith('http')) return;
@@ -88,6 +90,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.match(await bloc.locator('main .g').first().innerText(), /% de 8 Go/, 'mémoire totale du relevé');
   assert.equal(await bloc.locator('main tbody tr').count(), 3, 'les trois services');
   assert.match(await bloc.locator('main input').first().inputValue(), /^2 sur 4$/, 'budget de Ginan lu');
+  assert.equal(await bloc.locator('[data-ress="sans-ginan"]').count(), 0, 'Ginan est dans le relevé : pas de « non installé »');
   await page.waitForLoadState('networkidle');
   assert(!lectures.slice(n).some(x => x === HOTE), 'capacité dans le relevé : l’inventaire (/api/v1/host) n’est pas lu');
   console.log('ok    page affichée avant les ressources, panneaux remplis à leur arrivée, inventaire non lu');
@@ -120,6 +123,15 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.match(await bloc.locator('main .g').first().innerText(), /25 %/, 'part de Ginan : 2 Go sur 8');
   capacite = true;
   console.log('ok    relevé sans capacité : mémoire totale lue dans l’inventaire');
+
+  // ---- 4 bis. Relevé frais sans Ginan : le budget dit que le programme n'est pas installé.
+  sansGinan = true;
+  await page.goto('about:blank');
+  await ouvrir('ressources.html');
+  await bloc.locator('[data-ress="sans-ginan"]').waitFor();
+  assert.match(await bloc.locator('[data-ress="sans-ginan"]').innerText(), /Ginan n’est pas installé sur ce serveur/);
+  sansGinan = false;
+  console.log('ok    Ginan absent du relevé : dit « non installé » au-dessus de son budget');
 
   // ---- 5. Ressources illisibles : dit sans les inventer ; hub muet : bandeau et « Réessayer ».
   Object.assign(reglage, { tous: 40, par: {}, panne: { [RES]: { status: 500, json: { error: 'panne' } } } });
