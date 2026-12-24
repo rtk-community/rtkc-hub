@@ -106,8 +106,8 @@ module.exports = {
   // réglage ; un interrupteur pas prêt (adresse à donner, ou ionosphère à allumer d'abord) n'envoie rien et le dit.
   'meteo.html': {
     'Open-Meteo : coupé': { msg: /Open-Meteo n’est pas prêt : donnez d’abord son adresse/ },
-    'Agitation de l’ionosphère (ROTI) : coupé': { req: /^PUT \/api\/v1\/meteo\/iono\/settings$/, corps: (c) => !!c && c.enabled === true && c.kp_enabled === false, msg: INTERCEPTEE },
-    'Indice Kp : coupé': { msg: /L’indice Kp suit la mesure de l’ionosphère : allumez-la d’abord/ },
+    'Agitation mesurée par vos bases (ROTI) : coupé': { req: /^PUT \/api\/v1\/meteo\/iono\/settings$/, corps: (c) => !!c && c.enabled === true && c.kp_enabled === false, msg: INTERCEPTEE },
+    'Indice Kp de la NOAA : coupé': { msg: /L’indice Kp suit la mesure de l’ionosphère : allumez-la d’abord/ },
     'Export SINEX-TRO : coupé': { req: /^PUT \/api\/v1\/meteo\/sinex-tro\/settings$/, corps: (c) => !!c && c.enabled === true, msg: INTERCEPTEE },
     'Comparaison avec l’EPN : coupé': { msg: /La comparaison EPN n’est pas prête : donnez d’abord son adresse/ }
   }

@@ -196,7 +196,7 @@ function hubNeuf(o) {
       ok(!/Ce que vous verriez en allumant/.test(t), 'page éteinte : plus de promesse générale « ce que vous verriez en allumant »');
       eq(await s.bandeau.locator('.interrupteur, [role=switch], button').count(), 0, 'le bandeau n\'a aucun interrupteur ni bouton (l\'interrupteur d\'ensemble n\'est pas dans ce lot)');
       const cles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-ms'), b.getAttribute('aria-checked'), b.getAttribute('data-on'), b.getAttribute('aria-label')]));
-      eq(cles, [['source', 'false', 'false', 'Open-Meteo : coupé'], ['roti', 'false', 'false', 'Agitation de l’ionosphère (ROTI) : coupé'], ['kp', 'false', 'false', 'Indice Kp : coupé'],
+      eq(cles, [['source', 'false', 'false', 'Open-Meteo : coupé'], ['roti', 'false', 'false', 'Agitation mesurée par vos bases (ROTI) : coupé'], ['kp', 'false', 'false', 'Indice Kp de la NOAA : coupé'],
         ['sinex-tro', 'false', 'false', 'Export SINEX-TRO : coupé'], ['epn', 'false', 'false', 'Comparaison avec l’EPN : coupé']], 'cinq interrupteurs, tous coupés, chacun avec son nom et son état en mots');
       eq(await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; })), true,
         'à 1440 px, les cinq interrupteurs sont visibles sans rien ouvrir (un geste pour allumer)');
@@ -376,7 +376,7 @@ function hubNeuf(o) {
       const h = hubNeuf({ role }), s = await ouvrir(h);
       eq(await s.bloc.locator('[role=switch]').count(), 0, role + ' : aucun interrupteur actionnable');
       eq(await s.bloc.locator('.interrupteur[role=img]').evaluateAll((es) => es.map((e) => e.getAttribute('aria-label'))),
-        ['Open-Meteo : coupé', 'Agitation de l’ionosphère (ROTI) : coupé', 'Indice Kp : coupé', 'Export SINEX-TRO : coupé', 'Comparaison avec l’EPN : coupé'], role + ' : les cinq interrupteurs sont des images qui disent l\'état');
+        ['Open-Meteo : coupé', 'Agitation mesurée par vos bases (ROTI) : coupé', 'Indice Kp de la NOAA : coupé', 'Export SINEX-TRO : coupé', 'Comparaison avec l’EPN : coupé'], role + ' : les cinq interrupteurs sont des images qui disent l\'état');
       eq(await s.bloc.locator('.save').count(), 0, role + ' : pas de barre « Enregistrer »');
       eq(await s.bloc.locator('main input:not([disabled]), main select:not([disabled])').count(), 0, role + ' : aucun champ modifiable');
       ok((await s.texte()).includes('Seul un administrateur peut changer ces réglages.'), role + ' : la page dit qui peut changer');
@@ -636,7 +636,7 @@ function hubNeuf(o) {
       eq(await s.bloc.locator('#mt-etat').innerText(), 'Weather and ionosphere: off', 'anglais : « Weather and ionosphere: off »');
       const t = await s.texte();
       ok(t.includes('What weather and the ionosphere change for your bases. Nothing replaces your GNSS measurements.') && t.includes('The hub contacts no weather service. Nothing goes out.'), 'anglais : phrase de tête et page éteinte');
-      eq(await s.inter('kp').getAttribute('aria-label'), 'Kp index: off', 'anglais : nom et état de l\'interrupteur');
+      eq(await s.inter('kp').getAttribute('aria-label'), 'NOAA Kp index: off', 'anglais : nom et état de l\'interrupteur');
       ok(!/[A-ZÀ-Ý]{2,}\s+[A-ZÀ-Ý]{4,}/.test(t.replace(/SINEX-TRO|EPN|ROTI|NOAA SWPC|UTC|CC BY|GNSS|RTKC|NTRIP|VBS/g, '')), 'aucun libellé tout en majuscules');
       await s.fermer();
     }

@@ -6,6 +6,9 @@
 //     Météo ne lit ni le réseau ni le Kp ;
 //   - mesure allumée : médiane du réseau, base la plus agitée avec un lien vers sa fiche ; sans mesure, une
 //     phrase ; hub sans cette route (404) : rien, le reste de la page si ;
+//   - mesures arrêtées depuis plus d'une heure : la page le dit, avec l'heure de la dernière, au lieu de
+//     « aucune mesure encore » ;
+//   - Kp ancien (plus de 9 h) : dit ancien, et la page ne conclut ni au calme ni à l'orage ;
 //   - Kp : valeur, échelle G de la NOAA, courbe de 72 h ; « Indice Kp non reçu. » avec l'âge de la dernière
 //     tentative ; dernière valeur gardée quand le fichier n'est plus lu ;
 //   - fiche : courbe coupée pendant un trou, aucun verdict ; propriétaire : rien n'est lu ;
@@ -34,7 +37,7 @@ async function fauxHub() {
     await page.routeWebSocket('**/*', () => {});
     const etat = { role: 'admin' };
     const iono = { enabled: false, elevation_mask_deg: 30, default_elevation_mask_deg: 30, kp_enabled: false, kp_url: '', setting_unreadable: false };
-    const vide = { enabled: true, mask_deg: 30, unit: 'TECU/min', window_s: 3600, bases: [], network: { median: null, max: null, worst: null }, note: '' };
+    const vide = { enabled: true, mask_deg: 30, unit: 'TECU/min', window_s: 3600, bases: [], network: { median: null, max: null, worst: null }, last_measured_utc: null, note: '' };
     const deux = { ...vide, bases: [{ mountpoint: 'ABCD', last_block_utc: min(6), median: 0.2, max: 0.9, n_sat: 12 }, { mountpoint: 'EFGH', last_block_utc: min(6), median: 0.6, max: 0.8, n_sat: 9 }],
       network: { median: 0.4, max: 0.9, worst: 'EFGH' } };
     const kpVide = { enabled: true, source: 'NOAA SWPC', unit: 'Kp', latest: null, fetched_at: min(12), error: 'le serveur du produit a répondu 404', series: [], note: '' };
@@ -56,6 +59,11 @@ async function fauxHub() {
     api[N] = vide;
     await meteo();
     eq(await plat(roti), 'Aucune mesure encore : il faut des bases bifréquences en ligne.', 'mesure allumée, aucune base mesurée : la phrase le dit');
+    eq(await bloc.locator('[data-partie="roti"] [role="switch"], [data-partie="kp"] [role="switch"]').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label'))),
+      ['Agitation mesurée par vos bases (ROTI) : activé', 'Indice Kp de la NOAA : coupé'], 'intitulés du plan');
+    api[N] = { ...vide, last_measured_utc: min(180) };
+    await meteo();
+    ok(/^Aucune base mesurée depuis moins d’une heure\. Dernière mesure : .*\d\d:\d\d\.$/.test(await plat(roti)), 'mesures arrêtées depuis trois heures : la page le dit, avec l\'heure de la dernière');
     ok(!lectures.includes(K), 'Kp coupé : la page ne le lit pas (cette lecture ferait télécharger l\'indice)');
     api[N] = deux;
     await meteo();
@@ -81,6 +89,20 @@ async function fauxHub() {
     await meteo();
     ok((await plat(kp)).startsWith('Kp 3 · pas d’orage magnétique'), 'Kp 3 : « pas d\'orage magnétique »');
     eq(await kp.locator('[data-mt-orage]').count(), 0, 'Kp 3 : aucun signe d\'orage');
+    // Valeur ancienne : ni calme ni orage affirmé au présent, que le fichier soit figé ou qu'il ne soit plus lu.
+    const ancien = async (minutes, valeur, g, erreur) => {
+      api[K] = { ...kpPlein, latest: { t: min(minutes), kp: valeur, g_scale: g }, error: erreur, series: [] };
+      await meteo();
+      const tk = await plat(kp);
+      return [await kp.locator('[data-mt-kp-ancien]').count(), await kp.locator('[data-mt-orage]').count(), tk.includes('pas d’orage magnétique'), tk.split(' Heure de la valeur')[0]];
+    };
+    const PHRASE = (v, age) => `Kp ${v} · valeur ancienne (il y a ${age}) : elle ne dit pas s’il y a un orage magnétique en ce moment`;
+    eq(await ancien(60 * 1440, 3, 0, null), [1, 0, false, PHRASE('3', '60 j')], 'Kp figé depuis 60 jours, sans erreur : dit ancien, aucun calme affirmé');
+    eq(await ancien(9 * 1440, 6.33, 2, 'produit illisible'), [1, 0, false, PHRASE('6,33', '9 j')], 'Kp vieux de 9 jours, téléchargements en échec : dit ancien, aucun orage affirmé');
+    eq((await ancien(9 * 60 + 5, 3, 0, null)).slice(0, 3), [1, 0, false], 'Kp de 9 h 05 : ancien');
+    eq((await ancien(9 * 60 - 5, 3, 0, null)).slice(0, 3), [0, 0, true], 'Kp de 8 h 55 : la page conclut encore');
+    api[K] = kpPlein;
+    await meteo();
     const courbe = kp.locator('[data-mt-kp-courbe]');
     eq(await courbe.getAttribute('aria-label'), 'Indice Kp sur 72 heures, plus haute valeur 6,33', 'Kp : la courbe de 72 h dit sa plus haute valeur');
     eq((await courbe.locator('path').last().getAttribute('d')).match(/[MV]/g).length, 25, 'Kp : un palier par valeur de la série');

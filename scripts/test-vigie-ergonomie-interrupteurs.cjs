@@ -75,7 +75,7 @@ essai(async ({ page, ouvrir, bloc, api }) => {
     '/api/v1/meteo/epn/settings': { enabled: false, url: '', setting_unreadable: false, placeholders: [] }
   };
   Object.assign(api, meteo);
-  const NOMS = ['Open-Meteo', 'Agitation de l’ionosphère (ROTI)', 'Indice Kp', 'Export SINEX-TRO', 'Comparaison avec l’EPN'];
+  const NOMS = ['Open-Meteo', 'Agitation mesurée par vos bases (ROTI)', 'Indice Kp de la NOAA', 'Export SINEX-TRO', 'Comparaison avec l’EPN'];
   for (const role of ['admin', 'viewer']) {
     api['/api/v1/me'].role = role;
     for (const clair of [false, true]) for (const bleu of [false, true]) {
