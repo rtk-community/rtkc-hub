@@ -210,6 +210,20 @@ vigie-meteo-iono-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-meteo-iono.cjs vigie $(B)/gen/vigie
 check: vigie-meteo-iono-check
 
+# Fiche d'une base et page Bases : accord du propriétaire pour la météo, valeurs et courbes du modèle (équipe
+# seulement, rien si la source est éteinte, une lecture par heure au plus). Réponses fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-base-meteo-check
+vigie-base-meteo-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-base-meteo.cjs --faux vigie $(B)/gen/vigie
+check: vigie-base-meteo-check
+
+# Fiche d'une base : comparaison avec une station EPN (éteinte d'origine), avec tous les rôles. Réponses
+# fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-base-epn-check
+vigie-base-epn-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-base-epn.cjs --faux vigie $(B)/gen/vigie
+check: vigie-base-epn-check
+
 .PHONY: vigie-interrupteurs-check
 vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie
