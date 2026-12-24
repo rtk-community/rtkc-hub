@@ -1173,8 +1173,7 @@ Il est repris tout seul dès qu'il est rebranché.
 
 **Réglages › Configuration › Modèles multi-récepteurs** propose l'essentiel. Ce sous-onglet
 n'apparaît qu'avec au moins deux récepteurs déjà en service et branchés (un récepteur seulement
-reconnu sur un port ne compte pas). La fiche
-`docs/base-ssr/modeles-multi-recepteurs.md` donne les schémas et les récepteurs conseillés.
+reconnu sur un port ne compte pas).
 
 1. **Base expérimentale SSR** : A (UM982) pour Centipède en ADVNULLANTENNA, B (mosaic-X5) pour le
    hub, le SSR et le RINEX quotidien. Centipède passe en premier : pendant la maintenance de A, B
@@ -1509,7 +1508,7 @@ succeed », « 6 » (sortie), redémarrage et version relue (comparée par numé
 du `.pkg` (nombre magique, nom du produit) est vérifié avant tout envoi. Decipede tient la ligne de
 remise à zéro du récepteur ; la Station envoie `RESET` à la place : **à confirmer sur un UM980 de
 banc avant tout usage réel**, comme les invites du chargeur. Doublure : `--simulate-unicore`.
-u-blox : firmware fermé (voir `docs/station/PLAN.md`, jalon 7).
+u-blox : firmware fermé.
 
 **Sur ordre du hub** (contrat 18) : l'opérateur dépose le fichier sur le hub et passe un ordre à
 la base, avec une fenêtre. La station ne l'exécute que si son propriétaire l'a permis :
@@ -1697,8 +1696,8 @@ fictive Android (seule voie vers SW Maps), sortie NMEA en TCP vers QField et ser
 `/agent/proposals`, `/ssr/sourcetable`.
 
 **Développeurs** (drones, applications) : jetons d'application à portées, identifiants NTRIP par
-appareil, base conseillée pour une mission, événements, RINEX pour le PPK. Plan :
-`docs/api-developpeurs/PLAN.md`.
+appareil, base conseillée pour une mission, événements, RINEX pour le PPK. Guide :
+`docs/api-developpeurs/en/getting-started.md` (en anglais).
 
 **PPK (post-traitement cinématique)**, **éteint par défaut** comme le RINEX (il demande
 `HUB_ARCHIVE_DAYS` ; sans archive, le hub répond « archive des bases désactivée sur ce hub ») : l'application dépose le journal brut du rover
@@ -1971,9 +1970,8 @@ comme des défauts. Rien n'est deviné : sans fenêtre, une coupure reste class�
 
 **Ce qu'elle ne fait pas.** Elle ne suspend **ni les alertes ni les envois** du hub : pendant la
 fenêtre, « caster coupé », « base muette »… sont levées et envoyées comme d'habitude. Et le banc
-d'endurance ne tourne que s'il a été installé à la main, avec l'accord du propriétaire
-(`docs/validation/endurance.md` (dépôt du projet)) : sans banc, la fenêtre est notée
-mais rien ne la lit.
+d'endurance, qui n'est pas fourni dans ce dépôt, ne tourne que s'il a été installé à la main :
+sans banc, la fenêtre est notée mais rien ne la lit.
 
 **Où la déclarer.**
 
@@ -2015,14 +2013,13 @@ avant le début et la fin de la fenêtre **plus 5 minutes** (le délai de repris
 n'est pas une mise à jour logicielle). Une mise à jour du hub (`deploy/update.sh`) ou une montée
 PostgreSQL se déclarent seules, par un autre mécanisme (`deploy/maintenance.sh`), et celles-là
 remettent la comparaison de la mémoire à zéro. Les rapports du banc sont écrits par ses minuteries
-(rapport du jour, bilan de la semaine, bilan sur 30 jours), aux endroits que donne
-`docs/validation/endurance.md` (dépôt du projet).
+(rapport du jour, bilan de la semaine, bilan sur 30 jours).
 
 <a id="controle-bascule"></a>
 ## 21. Contrôle de bascule (place disque, relevés, comparaison)
 
-Le jour où le hub change de programme ou de version de PostgreSQL (la « bascule », décrite dans
-`docs/migration-c/bascule-8.md`), on veut trois preuves : qu'il y a **assez de place** avant de
+Le jour où le hub change de programme ou de version de PostgreSQL (la « bascule », voir
+`deploy/bascule/README.md`), on veut trois preuves : qu'il y a **assez de place** avant de
 commencer, que **chaque table a le même nombre de lignes et la même empreinte** après qu'avant, et que
 les seules différences sont celles qu'on attendait. L'outil `deploy/bascule/controle-bascule.sh` donne
 ces preuves.

@@ -275,7 +275,7 @@ liste `MH_METEO_MODULES` de `src/meteo_sources.c` ; le fichier dans `mk/meteo_so
 de l'administration, la table, le cache, le débit, le quota, le journal, l'accord par base et les
 routes ne changent pas.
 
-Source : `c/rtkc-hub/src/meteo_sources.h`, `docs/conception/meteo-sources.md`, `CHANGELOG.md`
+Source : `c/rtkc-hub/src/meteo_sources.h`, `CHANGELOG.md`
 (« Hub C, sources météo »), pages officielles d'Open-Meteo (lues le 16/12/2026).
 
 ## 6. Ce qui est gardé

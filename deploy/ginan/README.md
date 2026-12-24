@@ -1,7 +1,6 @@
 # Ginan sur arm64 (Pi 5) ou x86_64 : image à construire soi-même
 
-Contexte : `docs/ginan-ppp-ssr-regional.md` (ce que Ginan apporte, plan en trois étapes ; secondaire
-par rapport à station, hub et rover). Geoscience Australia ne publie Ginan qu'en x86_64 Linux,
+Contexte : Ginan est secondaire par rapport à la station, au hub et au rover. Geoscience Australia ne publie Ginan qu'en x86_64 Linux,
 Windows et macOS (arm64 Apple) ; **rien n'empêche une construction arm64 Linux** : le code est en
 C++ portable (OpenBLAS/LAPACK, Eigen, Boost, yaml-cpp, NetCDF — tous dans Debian arm64), sans
 intrinsèque x86, et `-march=native` n'est qu'une option (`ENABLE_ARCHITECTURE_OPTIMISATION`).

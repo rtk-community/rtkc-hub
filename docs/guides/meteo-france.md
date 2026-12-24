@@ -6,7 +6,7 @@ mieux calculer la part « sèche » du retard de l'atmosphère sur les signaux G
 
 **Éteint par défaut, et sans aucune adresse ni clé dans le code.** Rien n'est envoyé tant que
 l'administrateur n'a pas choisi ce module, donné l'adresse et la clé, **et** que la base n'a pas
-donné son accord (même règle que pour la source Open-Meteo, voir `docs/conception/meteo-sources.md`).
+donné son accord (même règle que pour la source Open-Meteo, voir `docs/guides/fonction-meteo-gnss.md`).
 
 **Important : à l'heure de cette fiche, le module est écrit et essayé, mais pas encore branché sur le
 socle.** Il lui manque deux petits crochets (voir plus bas, « Ce qui reste à brancher »). Tant qu'ils

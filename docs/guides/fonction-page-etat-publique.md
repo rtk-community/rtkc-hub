@@ -49,7 +49,7 @@ Source : `CHANGELOG.md` (lignes « page d'état publique » et « langues de l'i
    peut **jamais le donner à la place du propriétaire**. Une base dont l'accord est retiré
    disparaît de la page tout de suite.
 
-Source : `CHANGELOG.md`, `docs/hub-c/PASSATION-page-etat-langues.md`.
+Source : `CHANGELOG.md`.
 
 ## 4. Ce qui est gardé
 
@@ -58,7 +58,7 @@ Source : `CHANGELOG.md`, `docs/hub-c/PASSATION-page-etat-langues.md`.
 - La page elle-même ne garde rien sur ses visiteurs : le frontal public ne tient pas de journal
   d'accès.
 
-Source : `docs/hub-c/PASSATION-page-etat-langues.md`, `docs/deploiement-vps.md` § 4 (frontal :
+Source : `docs/deploiement-vps.md` § 4 (frontal :
 « Aucun journal d'accès »).
 
 ## 5. Ce qui est éteint par défaut

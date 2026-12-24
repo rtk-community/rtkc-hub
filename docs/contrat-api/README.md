@@ -40,7 +40,7 @@ document unique (résumé historique, resté dans le dépôt du hub) : `docs/con
 - **Premier essai réel (2/11/2026, 3 h 30)** : client canonique d’un agent (`station_ui/hub_client.py`
   du pack du 2/11), depuis un PC sous WSL, vers le **vrai hub du serveur d'essai** en HTTPS sur le réseau local
   (`https://192.0.2.8:8443`), base EXA2, jeton `status:read` remis par fichier
-  (`scripts/station-raccordement.sh`), AC vérifiée (empreinte, ici fictive `AA:BB:CC:DD…`, confirmée par le
+  (script `station-raccordement.sh`, qui n'est pas dans ce dépôt), AC vérifiée (empreinte, ici fictive `AA:BB:CC:DD…`, confirmée par le
   propriétaire) : découverte et 7 lectures **réussies** (status, generations, position_check,
   position_history, advice, metadata, events) ; `ready=true`, `blocked=false`,
   `remote_actions_enabled=false`. Sans VPN, sans écriture, sans consultation d'ACK. Limites

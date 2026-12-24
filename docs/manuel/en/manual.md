@@ -1141,8 +1141,7 @@ plugged back in.
 
 **Settings › Configuration › Multi-receiver models** offers the essentials. This sub-tab only
 appears with at least two receivers already in service and plugged in (a receiver only recognised
-on a port does not count). The sheet
-`docs/base-ssr/modeles-multi-recepteurs.md` gives the diagrams and the recommended receivers.
+on a port does not count).
 
 1. **Experimental SSR base**: A (UM982) for Centipède in ADVNULLANTENNA, B (mosaic-X5) for the
    hub, SSR and daily RINEX. Centipède comes first: during maintenance of A, B serves Centipède.
@@ -1443,7 +1442,7 @@ these commands refuse a serial port held by another program (`--force` to overri
   XMODEM-1K packets acknowledged one by one, "backup succeed", exit, build number read back. To be
   confirmed on a bench UM980 before real use (Decipede drives the reset line; the station sends
   `RESET`).
-- u-blox: closed firmware (see `docs/station/PLAN.md`, milestone 7).
+- u-blox: closed firmware.
 - Exit codes: 6 nothing sent, 7 sent but version not confirmed. A firmware update may clear the
   receiver's non-volatile configuration: send the profile again afterwards. Never cut the power
   during the operation. `--tcp host:port` replaces the serial port (network receivers, and the test
@@ -1633,8 +1632,8 @@ server: Android app (`android/README.md`).
 `/agent/proposals`, `/ssr/sourcetable`.
 
 **Developers** (drones, applications): scoped application tokens, per-device NTRIP
-credentials, recommended base for a mission, events, RINEX for PPK. Plan:
-`docs/api-developpeurs/PLAN.md`.
+credentials, recommended base for a mission, events, RINEX for PPK. Guide:
+`docs/api-developpeurs/en/getting-started.md`.
 
 **PPK (post-processed kinematic)**, **off by default** like RINEX (it needs `HUB_ARCHIVE_DAYS`;
 without the archive the hub answers that the bases' archive is disabled on this hub): the application uploads the rover's raw log
@@ -1898,10 +1897,9 @@ guessed: without a window, an outage is classified as usual (external outage see
 probe, or software fault). A window lasts 12 hours at most.
 
 **What it does not do.** It suspends **neither the hub's alerts nor their sending**: during the
-window, "caster down", "silent base"… are raised and sent as usual. And the endurance bench only
-runs if it was installed by hand, with the owner's agreement
-(`docs/validation/endurance.md` (project repository)): without the bench, the window is
-recorded but nothing reads it.
+window, "caster down", "silent base"… are raised and sent as usual. And the endurance bench, which
+is not shipped in this repository, only runs if it was installed by hand: without the bench,
+the window is recorded but nothing reads it.
 
 **Where to declare it.**
 
@@ -1943,14 +1941,13 @@ its end **plus 5 minutes** (the recovery delay, adjustable: `--reprise-min` or
 after an external outage). It does not reset the memory comparison (it is not a
 software update). A hub update (`deploy/update.sh`) or a PostgreSQL upgrade declare themselves, by
 another mechanism (`deploy/maintenance.sh`), and those do reset the memory comparison. The bench's
-reports are written by its timers (daily report, weekly summary, 30-day summary), in the places
-given in `docs/validation/endurance.md` (project repository).
+reports are written by its timers (daily report, weekly summary, 30-day summary).
 
 <a id="cutover-checks"></a>
 ## 21. Cutover checks (disk space, snapshots, comparison)
 
-When the hub changes program or PostgreSQL version (the cutover described in
-`docs/migration-c/bascule-8.md`), `deploy/bascule/controle-bascule.sh` proves three things: there is
+When the hub changes program or PostgreSQL version (the cutover, see
+`deploy/bascule/README.md`), `deploy/bascule/controle-bascule.sh` proves three things: there is
 enough disk space before starting, every table has the same row count and the same SHA-256 fingerprint
 afterwards, and the only differences are the expected ones.
 

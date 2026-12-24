@@ -1,6 +1,6 @@
 # Contrôle de bascule
 
-Outil de contrôle autour de la bascule du hub (note : `docs/migration-c/bascule-8.md`).
+Outil de contrôle autour de la bascule du hub (changement de programme ou de version de PostgreSQL).
 Il répond à trois questions, et ne fait rien d'autre :
 
 1. **Y a-t-il assez de place** sur les disques avant de commencer ?
