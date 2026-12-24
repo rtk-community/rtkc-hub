@@ -213,7 +213,7 @@ static void juger_signal(const mh_rq_jour *j, mh_rq_rapport *r)
 		pire(s->multitrajet_m, h, false, &r->multitrajet_m, &r->multitrajet_a);
 		pire(sauts, h, false, &r->sauts_1000, &r->sauts_a);
 		pire(compl, h, true, &r->completude, &r->completude_a);
-		if (s->minutes < MH_RQ_SIGNAL_MIN) {
+		if (s->minutes < (double)MH_RQ_SIGNAL_MIN) {
 			c->indecises += mauvaise; /* trop peu de minutes pour conclure, mais on ne le cache pas */
 			courante = 0;
 			continue;
