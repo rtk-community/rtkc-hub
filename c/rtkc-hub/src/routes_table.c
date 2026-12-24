@@ -146,6 +146,7 @@ void mh_h_c_seul_manuel(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_accord_mes_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_epn_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_epn_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_meteo_iono_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_iono_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_iono_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_kp(mh_ctx *c) __attribute__((weak));
@@ -940,6 +941,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/meteo/iono/settings", mh_h_c_seul_meteo_iono_reglage_lire, 0, "c_seul::meteo_iono_reglage_lire"},
 	{"PUT", "/api/v1/meteo/iono/settings", mh_h_c_seul_meteo_iono_reglage_regler, 0, "c_seul::meteo_iono_reglage_regler"},
 	{"GET", "/api/v1/bases/{mp}/iono", mh_h_c_seul_bases_iono, 0, "c_seul::bases_iono"},
+	{"GET", "/api/v1/meteo/iono/bases", mh_h_c_seul_meteo_iono_bases, 0, "c_seul::meteo_iono_bases"},
 	{"GET", "/api/v1/meteo/kp", mh_h_c_seul_meteo_kp, 0, "c_seul::meteo_kp"},
 	/* Météo GNSS : sources météo publiques, socle et modules (src/routes_meteo_sources.c, tout éteint par défaut). */
 	{"GET", "/api/v1/meteo/sources/settings", mh_h_c_seul_meteo_sources_reglage_lire, 0, "c_seul::meteo_sources_reglage_lire"},

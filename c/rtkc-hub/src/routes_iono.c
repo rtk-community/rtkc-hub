@@ -14,6 +14,7 @@
  *   GET /api/v1/meteo/iono/settings       personnel : réglage
  *   PUT /api/v1/meteo/iono/settings       administrateur
  *   GET /api/v1/bases/{mp}/iono?hours=N   personnel : blocs ROTI de 5 min des N dernières heures (1 à 24)
+ *   GET /api/v1/meteo/iono/bases          personnel : dernier bloc de chaque base et résumé du réseau
  *   GET /api/v1/meteo/kp                  personnel : dernier Kp et série (72 h), échelle G de la NOAA
  *
  * Le Kp est relu au plus tous les quarts d'heure, à la première lecture qui le demande (un seul
@@ -44,12 +45,20 @@
 #define CLE_ROTI "meteo:roti:"
 #define CLE_KP "meteo:kp:cache"
 #define MASQUE_DEFAUT 30.0
+/* Résumé du réseau : seules les bases dont le dernier bloc a commencé depuis moins d'une heure. mh-qc
+ * n'efface pas les blocs d'une base qui s'est tue : sans cette borne, ils pèseraient encore sur
+ * l'agitation « du moment ». Fenêtre d'affichage, pas un seuil sur le ROTI. */
+#define RESEAU_FENETRE_S 3600
 #define KP_RELIRE_S 900
 #define KP_GARDE_S (72 * 3600)
 #define KP_DELAI_S 20
 #define NOTE_ROTI                                                                                                      \
 	"ROTI brut (TECU/min, Pi et al. 1997 : écart-type du taux de variation du TEC sur 5 min, échantillons "    \
 	"de 30 s) ; aucun seuil n'est appliqué."
+#define NOTE_RESEAU                                                                                                    \
+	"ROTI brut (TECU/min) du dernier bloc de 5 min de chaque base, s'il a moins d'une heure ; median : "       \
+	"médiane des médianes des bases ; max : plus grand ROTI d'un satellite ; worst : base dont la médiane "    \
+	"est la plus haute ; aucun seuil n'est appliqué."
 #define NOTE_KP                                                                                                        \
 	"Indice Kp planétaire de la NOAA SWPC (produit public) ; échelle G de la NOAA : G1 Kp 5, G2 Kp 6, "        \
 	"G3 Kp 7, G4 Kp 8 (9− compris), G5 Kp 9."
@@ -295,6 +304,98 @@ void mh_h_c_seul_bases_iono(mh_ctx *c)
 out:
 	PQclear(r);
 	mh_qfields_free(q, 1);
+	mh_db_release(c->app->db, db);
+}
+
+static int par_valeur(const void *a, const void *b)
+{
+	double x = *(const double *)a, y = *(const double *)b;
+	return (x > y) - (x < y);
+}
+
+/* GET /api/v1/meteo/iono/bases : lecture pure de « meteo:roti:<MP> », aucune requête sortante. Une base
+ * sans mesure récente (ou dont le bloc gardé est illisible) est absente de la liste. */
+void mh_h_c_seul_meteo_iono_bases(mh_ctx *c)
+{
+	mh_db *db = entree(c, false, nullptr);
+	if (!db)
+		return;
+	PGresult *r = nullptr;
+	double *med = nullptr;
+	json_t *bases = nullptr;
+	reglage_iono g;
+	if (reglage(db, &g) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto out;
+	}
+	bases = json_array();
+	size_t nb = 0;
+	double max = 0, pire_med = 0, pire_max = 0;
+	const char *pire = nullptr;
+	if (g.actif) {
+		char fs[16];
+		snprintf(fs, sizeof fs, "%d", RESEAU_FENETRE_S);
+		const char *v[2] = {CLE_ROTI, fs};
+		/* heures comparées en texte (format fixe, UTC) : une date impossible ne fait pas échouer la lecture */
+		r = mh_q(db,
+			 "SELECT b.mountpoint, d.e->>'t', d.e->>'median', d.e->>'max', d.e->>'n'"
+			 " FROM (SELECT key, CASE WHEN jsonb_typeof(value) = 'array' THEN value->-1 END AS e"
+			 "       FROM settings WHERE starts_with(key, $1)) d"
+			 " JOIN bases b ON d.key = $1 || b.mountpoint"
+			 " WHERE jsonb_typeof(d.e) = 'object' AND jsonb_typeof(d.e->'median') = 'number'"
+			 " AND jsonb_typeof(d.e->'max') = 'number' AND jsonb_typeof(d.e->'n') = 'number'"
+			 " AND (d.e->>'t') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'"
+			 " AND (d.e->>'t') COLLATE \"C\" BETWEEN"
+			 "  to_char((now() - make_interval(secs => $2::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
+			 "  AND to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
+			 " ORDER BY b.mountpoint COLLATE \"C\"",
+			 2, v, nullptr);
+		if (!mh_db_ok(r)) {
+			mh_db_error(c, r);
+			goto out;
+		}
+		int lignes = PQntuples(r);
+		med = calloc((size_t)lignes + 1, sizeof *med);
+		if (!med || !bases) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+			goto out;
+		}
+		for (int i = 0; i < lignes; i++) {
+			double m = strtod(PQgetvalue(r, i, 2), nullptr), x = strtod(PQgetvalue(r, i, 3), nullptr);
+			double n = strtod(PQgetvalue(r, i, 4), nullptr);
+			if (!isfinite(m) || m < 0 || !isfinite(x) || x < 0 || !(n >= 1 && n <= 1000))
+				continue;
+			const char *mp = PQgetvalue(r, i, 0);
+			if (json_array_append_new(bases, json_pack("{s:s, s:s, s:f, s:f, s:I}", "mountpoint", mp, "last_block_utc",
+								   PQgetvalue(r, i, 1), "median", m, "max", x, "n_sat",
+								   (json_int_t)n)) != 0) {
+				mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+				goto out;
+			}
+			med[nb++] = m;
+			if (x > max)
+				max = x;
+			if (!pire || m > pire_med || (m == pire_med && x > pire_max)) {
+				pire = mp;
+				pire_med = m;
+				pire_max = x;
+			}
+		}
+		qsort(med, nb, sizeof *med, par_valeur);
+	}
+	json_t *reseau = nb ? json_pack("{s:f, s:f, s:s}", "median",
+					nb % 2 ? med[nb / 2] : (med[nb / 2 - 1] + med[nb / 2]) / 2, "max", max, "worst", pire)
+			    : json_pack("{s:n, s:n, s:n}", "median", "max", "worst");
+	json_t *doc = json_pack("{s:b, s:f, s:s, s:i, s:O, s:o, s:s}", "enabled", g.actif, "mask_deg", g.masque, "unit",
+				"TECU/min", "window_s", RESEAU_FENETRE_S, "bases", bases, "network", reseau, "note", NOTE_RESEAU);
+	if (doc)
+		mh_resp_json(c, 200, doc);
+	else
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+out:
+	json_decref(bases);
+	free(med);
+	PQclear(r);
 	mh_db_release(c->app->db, db);
 }
 
