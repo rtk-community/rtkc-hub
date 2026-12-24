@@ -8,6 +8,7 @@
 // Ce que l'essai exige : un clic ouvre la fenêtre et n'écrit rien ; « Annuler » n'écrit rien ; « Allumer »
 // envoie les PUT attendus, dans l'ordre, et pas un de plus ; jamais de requête vers l'accord d'une base ;
 // une adresse déjà réglée n'est pas remplacée ; une partie pas prête reste coupée et dit pourquoi ; un
+// réglage changé par quelqu'un d'autre depuis l'ouverture de la fenêtre n'est jamais écrasé ; un
 // refus au milieu arrête tout, la page montre l'état rendu par le hub et propose « Réessayer ce qui
 // reste » ; « Éteindre » éteint tout et dit ce qui est gardé ; un lecteur voit une image, pas un bouton.
 // Usage : node scripts/test-hub-vigie-meteo-maitre.cjs [dossier vigie] [dossier build/gen/vigie]
@@ -50,6 +51,9 @@ function hubNeuf(o) {
     tro: { enabled: false, agency: 'MLP', default_agency: 'MLP', setting_unreadable: false },
     epn: { enabled: false, url: '', setting_unreadable: false, placeholders: ['{YYYY}', '{DOY}', '{SITE}'] },
     ecritures: [], requetes: [], sorties: [],
+    muet: null,          // (méthode, chemin) => 'avant' (rien n'arrive au hub) ou 'apres' (appliqué, réponse perdue)
+    lectureCassee: '',   // chemin d'un réglage que le hub ne sait plus rendre (500)
+    lenteur: 0,          // attente avant chaque réponse, en millisecondes
     refuserLaNieme: 0,   // refuse la N-ième écriture comptée depuis la remise à zéro de `ecritures`
   };
   const reglages = () => ({ enabled: h.src.enabled, active_modules: h.src.active_modules, max_active_modules: 1, grid_deg: h.src.grid_deg, min_grid_deg: 0.01, max_grid_deg: 1,
@@ -69,6 +73,7 @@ function hubNeuf(o) {
   const refus = (texte) => ({ status: 400, json: { error: texte, code: 'bad_request' } });
   h.repondre = (methode, p, corps) => {
     if (methode === 'GET') {
+      if (p === h.lectureCassee) return { status: 500, json: { error: 'erreur interne', code: 'internal' } };
       if (p === '/api/v1/me') return { json: { id: 1, username: 'essai', role: h.role, auth: 'session' } };
       if (p === '/api/v1/branding/name') return { json: { name: 'Hub d\'essai' } };
       if (p === '/api/v1/branding') return { json: { tagline: '' } };
@@ -132,7 +137,11 @@ function hubNeuf(o) {
       let corps = null;
       try { corps = req.postData() ? JSON.parse(req.postData()) : null; } catch (e) { corps = req.postData(); }
       h.requetes.push(req.method() + ' ' + p + url.search);
+      const muet = h.muet && h.muet(req.method(), p);
+      if (h.lenteur) await new Promise((f) => setTimeout(f, h.lenteur));
+      if (muet === 'avant') return r.abort();
       const rep = h.repondre(req.method(), p, corps);
+      if (muet) return r.abort();
       return r.fulfill({ status: rep.status || 200, json: rep.json });
     });
     const page = await ctx.newPage();
@@ -432,6 +441,60 @@ function hubNeuf(o) {
       eq((await e.dlg.locator('h2').innerText()).trim(), 'Turn “Weather and ionosphere” on?', 'anglais : titre de la fenêtre d\'allumage');
       eq(await e.dlg.locator('.pied button').evaluateAll((bs) => bs.map((b) => b.textContent.trim())), ['Cancel', 'Turn on'], 'anglais : « Cancel » et « Turn on »');
       await e.fermer();
+    }
+
+    // ------------------------------------------------------------ 7. réglages changés par quelqu'un d'autre depuis l'ouverture de la fenêtre
+    {
+      const h = hubNeuf(), s = await ouvrir(h);
+      await fenetre(s);
+      Object.assign(h.src, { url: ADRESSE_LOCALE, rate_per_min: 3, daily_quota: 50 });
+      h.iono.kp_url = KP_URL;
+      await s.dlg.getByRole('button', { name: 'Allumer', exact: true }).click();
+      await s.dlg.locator('[data-mt-change]').waitFor();
+      const t = (await s.dlg.innerText()).replace(/\s+/g, ' ');
+      eq(h.ecritures, [], 'adresse réglée entre-temps : « Allumer » n\'envoie rien');
+      ok(t.includes('Les réglages du hub ont changé entre-temps : rien n’a été envoyé.'), 'adresse réglée entre-temps : la fenêtre le dit');
+      ok(t.includes('L’adresse déjà réglée est gardée telle quelle') && !t.includes('la page pose') && t.includes('la NOAA (indice Kp'), 'adresse réglée entre-temps : la fenêtre est montrée de nouveau, à jour');
+      eq(await s.page.evaluate(() => document.activeElement && document.activeElement.textContent.trim()), 'Annuler', 'fenêtre mise à jour : elle s\'ouvre sur « Annuler »');
+      await valider(s, 'Allumer', 'active');
+      await calme(s);
+      eq([h.src.url, h.src.rate_per_min, h.src.daily_quota, h.iono.kp_url, h.iono.kp_enabled], [ADRESSE_LOCALE, 3, 50, KP_URL, true], 'second « Allumer » : l\'adresse, le débit, le quota et l\'adresse du Kp réglés entre-temps sont gardés');
+      eq(h.ecritures.length, 3, 'second « Allumer » : trois PUT');
+      await s.fermer();
+    }
+    {
+      // Réglée juste avant le clic sur le maître : la page montre encore l'ancien relevé.
+      const h = hubNeuf(), s = await ouvrir(h);
+      h.src.url = ADRESSE_LOCALE;
+      await fenetre(s);
+      await s.dlg.getByRole('button', { name: 'Allumer', exact: true }).click();
+      await s.dlg.locator('[data-mt-change]').waitFor();
+      eq([h.ecritures.length, h.src.url], [0, ADRESSE_LOCALE], 'adresse réglée juste avant le clic sur le maître : rien n\'est envoyé, elle est intacte');
+      await valider(s, 'Annuler', 'coupe');
+      eq(h.ecritures, [], 'fenêtre mise à jour, « Annuler » : aucune écriture');
+      // Tout a été éteint ailleurs : il ne reste rien à faire, et la page le dit.
+      Object.assign(h.tro, { enabled: true });
+      await s.page.evaluate(() => window.Vigie.relire());
+      await s.bloc.locator('[data-mt="bandeau"][data-etat="active"]').waitFor();
+      await fenetre(s);
+      Object.assign(h.tro, { enabled: false });
+      await valider(s, 'Éteindre', 'coupe');
+      eq(h.ecritures, [], 'déjà éteint par quelqu\'un d\'autre : aucune écriture');
+      ok((await s.texteBandeau()).includes('il ne reste rien à faire'), 'déjà éteint par quelqu\'un d\'autre : la page le dit');
+      // Le hub ne rend plus un réglage : on ne devine pas, la fenêtre reste ouverte et le dit.
+      h.lectureCassee = R.src;
+      await fenetre(s);
+      await s.dlg.getByRole('button', { name: 'Allumer', exact: true }).click();
+      await s.dlg.locator('.msg').filter({ hasText: 'Le hub n’a pas rendu ses réglages' }).waitFor();
+      eq(h.ecritures, [], 'relecture impossible : rien n\'est envoyé, la fenêtre le dit');
+      h.lectureCassee = '';
+      // « Annuler » pendant la relecture : rien ne part.
+      h.lenteur = 400;
+      await s.dlg.getByRole('button', { name: 'Allumer', exact: true }).click();
+      await s.dlg.getByRole('button', { name: 'Annuler', exact: true }).click();
+      await s.page.waitForTimeout(1800);
+      eq([h.ecritures.length, await s.dlg.count()], [0, 0], '« Annuler » pendant la relecture : rien n\'est envoyé');
+      await s.fermer();
     }
 
     // ------------------------------------------------------------ tout le scénario : jamais l'accord, jamais les rovers, rien ne sort

@@ -7,7 +7,9 @@
 // L'interrupteur d'ensemble (le « maître », dans le bandeau) vit dans la page, pas au serveur : après une
 // fenêtre qui dit ce qui va se passer, il envoie l'un après l'autre le PUT de chaque partie PRÊTE, par les
 // routes des interrupteurs de détail, et s'arrête au premier refus. Il ne donne jamais l'accord d'une base
-// (aucune requête vers …/meteo/accord) et ne pose une adresse que si aucune n'est réglée.
+// (aucune requête vers …/meteo/accord) et ne pose une adresse que si aucune n'est réglée. Au clic « Allumer »
+// ou « Éteindre », la page relit d'abord le hub : si les réglages ont changé depuis la fenêtre, rien n'est
+// envoyé et la fenêtre est montrée de nouveau, à jour.
 // Aucune requête de la page ne sort du hub, aucune ne lit les rovers. Une seule lecture peut faire agir le
 // hub : celle de l'indice Kp, faite seulement quand il est allumé (le hub télécharge alors son fichier, au
 // plus toutes les 15 minutes). Aucune couleur en dur : seulement les couleurs de la feuille de style.
@@ -59,6 +61,9 @@
       mRienAEteindre: "Rien à éteindre depuis cette page.",
       mArret: function (nom, raison) { return "Arrêt en cours de route : le hub a refusé « " + nom + " » (" + raison + "). Rien d’autre n’a été envoyé. L’état montré est celui que le hub vient de rendre."; },
       mReessayer: "Réessayer ce qui reste",
+      mChange: "Les réglages du hub ont changé entre-temps : rien n’a été envoyé. Relisez cette fenêtre, mise à jour, avant de continuer.",
+      mPlusRien: "Les réglages du hub ont changé entre-temps : rien n’a été envoyé, et il ne reste rien à faire.",
+      mRelire: "Le hub n’a pas rendu ses réglages : rien n’a été envoyé. Réessayez dans un instant.",
       pasPret: function (nom, raison) { return nom + " : coupé. " + raison; },
       kpPasPret: "Indice Kp pas prêt : donnez l’adresse du fichier de la NOAA (Avancé).",
       epnPasPret: "Donnez l’adresse du fichier pour allumer.",
@@ -119,6 +124,9 @@
       mRienAEteindre: "Nothing to turn off from this page.",
       mArret: function (nom, raison) { return "Stopped part-way: the hub refused “" + nom + "” (" + raison + "). Nothing else was sent. The state shown is the one the hub has just returned."; },
       mReessayer: "Retry what is left",
+      mChange: "The hub’s settings changed in the meantime: nothing was sent. Read this updated window again before going on.",
+      mPlusRien: "The hub’s settings changed in the meantime: nothing was sent, and there is nothing left to do.",
+      mRelire: "The hub did not return its settings: nothing was sent. Try again in a moment.",
       pasPret: function (nom, raison) { return nom + ": off. " + raison; },
       kpPasPret: "Kp index not ready: give the address of the NOAA file (Advanced).",
       epnPasPret: "Give the file address to turn it on.",
@@ -482,11 +490,70 @@
 
     // Le maître. Rien n'est écrit avant le clic « Allumer » ou « Éteindre » de la fenêtre. Les écritures
     // partent l'une après l'autre ; au premier refus la page s'arrête, relit le hub et propose de finir.
-    function executer(voulu) {
-      var pl = planMaitre(lg, d, M, voulu), k = 0;
-      if (enCours || !pl.etapes.length) { return Promise.resolve(true); }
+    // Ce que la fenêtre dit et ce qui sera envoyé, d'après un relevé du hub : { pl, corps, raisons, empreinte }.
+    function apercu(dx, voulu) {
+      var pl = planMaitre(lg, dx, outilsPanneau(lg, dx), voulu);
+      var raisons = pl.pas.map(function (q) { return x.pasPret(q.nom, q.raison); });
+      var ps = [], par = function (t) { return "<p>" + esc(t) + "</p>"; };
+      var liste = function (titre, ls) { return par(titre) + '<ul data-mt-dlg-liste style="margin:0 0 12px;padding-left:22px;line-height:1.6">' + ls.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>"; };
+      if (voulu) {
+        var deg = Number(dx.src && dx.src.grid_deg) || 0.1;
+        ps.push(par(x.mContact(pl.om, pl.kp, VR.nombre(Math.max(1, Math.round(deg * 111)), lg, 0))));
+        if (pl.om && pl.enLigne) { ps.push(par(x.mGratuit)); }
+        if (pl.om) { ps.push(par(pl.pose ? x.mPose : x.mGarde)); }
+        if (pl.om || pl.kp) { ps.push(par(x.mConfid)); }
+        if (raisons.length) { ps.push(liste(x.mReste, raisons)); }
+      } else {
+        ps.push(par(x.mEfface));
+        if (pl.epn) { ps.push(par(x.mEffaceEpn)); }
+        ps.push(par(x.mGardeX));
+        ps.push(par(x.mRallumer));
+        if (raisons.length) { ps.push(liste(x.mNonChange, raisons)); }
+      }
+      var corps = ps.join("");
+      return { pl: pl, corps: corps, raisons: raisons, empreinte: JSON.stringify([corps, pl.etapes]) };
+    }
+    // Comme toute confirmation de Vigie : la fenêtre s'ouvre sur « Annuler » ; rien ne part sans viser le bouton de l'action.
+    function fenetreMaitre(vu, voulu, change) {
+      var fen = S.dialogue(esc(voulu ? x.mAllumerQ : x.mEteindreQ), (change ? "<div data-mt-change>" + S.message("warn", esc(x.mChange)) + "</div>" : "") + vu.corps, [[x.annuler, null, null],
+        [esc(voulu ? x.mAllumer : x.mEteindre), voulu ? { plein: true } : { danger: true }, function () { return executer(voulu, vu, true); }]], main.querySelector("button[data-mt-maitre]"));
+      var non = fen && fen.querySelector(".pied button");
+      if (non) { non.focus(); }
+    }
+    // Relevé frais du hub. Un réglage que la page montrait et que le hub ne rend plus : on ne devine pas.
+    function relever() {
+      return charger(outils.api).then(function (dx) {
+        if (["src", "iono", "tro", "epn"].some(function (k) { return d[k] && !dx[k]; })) { throw new Error(x.mRelire); }
+        return dx;
+      }).catch(function () { throw new Error(x.mRelire); });
+    }
+    // `vu` : ce que la personne a accepté. Rend faux pour garder une fenêtre ouverte (S.dialogue).
+    function executer(voulu, vu, parFenetre) {
+      if (enCours) { return Promise.resolve(true); }
       enCours = true;
       focusApres = "maitre";
+      return relever().then(function (dx) {
+        // « Annuler » ou Échap pendant la relecture : rien n'est envoyé.
+        if (parFenetre && !S.dialogueOuvert()) { enCours = false; return true; }
+        var neuf = apercu(dx, voulu);
+        if (neuf.empreinte !== vu.empreinte) {
+          enCours = false;
+          if (neuf.pl.etapes.length) { fenetreMaitre(neuf, voulu, true); return false; }
+          S.annoncer("maitre", "warn", [x.mPlusRien].concat(neuf.raisons).join(" "));
+          outils.rafraichir();
+          return true;
+        }
+        return envoyerPlan(voulu, neuf.pl);
+      }, function (e) {
+        enCours = false;
+        if (parFenetre) { throw e; }   // montré dans la fenêtre, qui reste ouverte
+        S.annoncer("maitre", "err", e.message);
+        outils.rendre();
+        return true;
+      });
+    }
+    function envoyerPlan(voulu, pl) {
+      var k = 0;
       var suivant = function () {
         if (k >= pl.etapes.length) { return Promise.resolve(); }
         return outils.api(pl.etapes[k].route, { methode: "PUT", corps: pl.etapes[k].corps }).then(function () { k++; return suivant(); });
@@ -509,40 +576,19 @@
     if (bm) {
       bm.addEventListener("click", function () {
         if (enCours || S.dialogueOuvert()) { return; }
-        var voulu = bm.getAttribute("aria-checked") !== "true", pl = planMaitre(lg, d, M, voulu);
-        var raisons = pl.pas.map(function (q) { return x.pasPret(q.nom, q.raison); });
-        if (!pl.etapes.length) {
+        var voulu = bm.getAttribute("aria-checked") !== "true", vu = apercu(d, voulu);
+        if (!vu.pl.etapes.length) {
           focusApres = "maitre";
-          S.annoncer("maitre", "warn", [voulu ? x.mRien : x.mRienAEteindre].concat(raisons).join(" "));
+          S.annoncer("maitre", "warn", [voulu ? x.mRien : x.mRienAEteindre].concat(vu.raisons).join(" "));
           outils.rendre();
           return;
         }
-        var ps = [], par = function (t) { return "<p>" + esc(t) + "</p>"; };
-        var liste = function (titre, ls) { return par(titre) + '<ul data-mt-dlg-liste style="margin:0 0 12px;padding-left:22px;line-height:1.6">' + ls.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>"; };
-        if (voulu) {
-          var deg = Number(d.src && d.src.grid_deg) || 0.1;
-          ps.push(par(x.mContact(pl.om, pl.kp, VR.nombre(Math.max(1, Math.round(deg * 111)), lg, 0))));
-          if (pl.om && pl.enLigne) { ps.push(par(x.mGratuit)); }
-          if (pl.om) { ps.push(par(pl.pose ? x.mPose : x.mGarde)); }
-          if (pl.om || pl.kp) { ps.push(par(x.mConfid)); }
-          if (raisons.length) { ps.push(liste(x.mReste, raisons)); }
-        } else {
-          ps.push(par(x.mEfface));
-          if (pl.epn) { ps.push(par(x.mEffaceEpn)); }
-          ps.push(par(x.mGardeX));
-          ps.push(par(x.mRallumer));
-          if (raisons.length) { ps.push(liste(x.mNonChange, raisons)); }
-        }
-        // Comme toute confirmation de Vigie : la fenêtre s'ouvre sur « Annuler » ; rien ne part sans viser le bouton de l'action.
-        var fen = S.dialogue(esc(voulu ? x.mAllumerQ : x.mEteindreQ), ps.join(""), [[x.annuler, null, null],
-          [esc(voulu ? x.mAllumer : x.mEteindre), voulu ? { plein: true } : { danger: true }, function () { return executer(voulu); }]], bm);
-        var non = fen && fen.querySelector(".pied button");
-        if (non) { non.focus(); }
+        fenetreMaitre(vu, voulu, false);
       });
     }
 
     var actions = {
-      maitreReessayer: function () { if (suite) { executer(suite.voulu); } },
+      maitreReessayer: function () { if (suite) { executer(suite.voulu, apercu(d, suite.voulu), false); } },
       annuler: function () { S.oublier(champs.map(function (c) { return c.id; })); outils.rendre(); },
       enregistrer: function (b) {
         var faux = champs.filter(function (c) { return M.erreur(c); })[0];
