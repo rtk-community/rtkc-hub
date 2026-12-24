@@ -293,13 +293,15 @@ def figer_horloge_hub(hubs, J):
 def liberer_horloge_hub(hubs, f_instant):
     """Étape « horloge_hub »: « liberer » : chaque hub reprend l'horloge du passage. Écrit au plus
     tôt à F + 0,3 s : à la relecture, l'horloge du hub saute en avant (de F à l'heure du banc),
-    jamais en arrière. Puis 1,2 s (FAKETIME_CACHE_DURATION) : chaque hub a relu le fichier."""
+    jamais en arrière. Le cache de libfaketime compare les secondes entières. Avec une
+    durée de 1 s, il faut franchir deux changements de seconde pour garantir
+    une relecture au prochain appel, même juste après une mise en cache."""
     if f_instant is not None:
         time.sleep(max(0.0, f_instant + 0.3 - time.time()))
     for h in hubs:
         if getattr(h, 'horloge_hub', None):
             h.horloge_hub.write_text(texte_horloge_passage())
-    time.sleep(1.2)
+    time.sleep(2.0)
 
 
 def nettoyer_shm_faketime(dossier=Path('/dev/shm')):
@@ -329,19 +331,42 @@ def nettoyer_shm_faketime(dossier=Path('/dev/shm')):
     return n
 
 
+def attendre_pg_ctl(cmd, env, delai=120):
+    """Le délai réel ne dépend pas des sauts de l'horloge du scénario (libfaketime)."""
+    if not hasattr(os, 'pidfd_open'):
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, timeout=delai, env=env)
+        return
+    import select
+    with subprocess.Popen(cmd, stdout=subprocess.DEVNULL, env=env) as proc:
+        try:
+            fd = os.pidfd_open(proc.pid)
+            try:
+                attente = select.poll()
+                attente.register(fd, select.POLLIN)
+                if not attente.poll(delai * 1000):
+                    raise subprocess.TimeoutExpired(cmd, delai)
+            finally:
+                os.close(fd)
+        except BaseException:
+            proc.kill()
+            raise
+        if proc.wait():
+            raise subprocess.CalledProcessError(proc.returncode, cmd)
+
+
 def pg_ctl(st, action):
     nettoyer_shm_faketime()
     pgdata = BANC_DIR / 'pg'
-    subprocess.run(pg_cmd([str(PG_BIN / 'pg_ctl'), '-D', str(pgdata), '-l', str(pgdata / 'journal.log'),
-                           # Plans identiques dans les deux copies : sans autovacuum (ANALYZE lancé à
-                           # des instants différents selon la charge) ni lecture parallèle, l'ordre des
-                           # lignes vues par avg()/sum() sur float8 est le même pour les deux hubs.
-                           '-o', f"-h 127.0.0.1 -p {st['pg_port']} -k {pgdata} -c autovacuum=off "
-                                 "-c max_parallel_workers_per_gather=0 "
-                                 # Compteur des requêtes : les pilotes de vérification y lisent la
-                                 # première passe des tâches de fond de chaque hub (verif_cadre.py).
-                                 "-c shared_preload_libraries=pg_stat_statements", '-w', '-m', 'fast', action]),
-                   check=True, stdout=subprocess.DEVNULL, timeout=120, env={**os.environ, **env_horloge()})
+    cmd = pg_cmd([str(PG_BIN / 'pg_ctl'), '-D', str(pgdata), '-l', str(pgdata / 'journal.log'),
+                    # Plans identiques dans les deux copies : sans autovacuum (ANALYZE lancé à
+                    # des instants différents selon la charge) ni lecture parallèle, l'ordre des
+                    # lignes vues par avg()/sum() sur float8 est le même pour les deux hubs.
+                    '-o', f"-h 127.0.0.1 -p {st['pg_port']} -k {pgdata} -c autovacuum=off "
+                          "-c max_parallel_workers_per_gather=0 "
+                          # Compteur des requêtes : les pilotes de vérification y lisent la
+                          # première passe des tâches de fond de chaque hub (verif_cadre.py).
+                          "-c shared_preload_libraries=pg_stat_statements", '-w', '-m', 'fast', action])
+    attendre_pg_ctl(cmd, {**os.environ, **env_horloge()})
 
 
 def pg_cmd(args):
@@ -1693,6 +1718,8 @@ def regles():
         # Une entrée par table, ou une liste d'entrées (chacune avec sa raison et son commit).
         for e in (es if isinstance(es, list) else [es]):
             voulus[t] = f'({voulus[t]}) OR ({e["ou"]})' if t in voulus else e['ou']
+    rg['migrations_requises'] = [e for e in ec.get('tables', {}).get('_sqlx_migrations', ())
+                                 if e.get('requise')]
     rg['ecarts_c_champs'] = ec.get('champs', [])
     # Éléments ajoutés par le C à une liste, et valeurs voulues autres (ecart_c_elements, ecart_c_valeurs).
     rg['ecarts_c_elements'] = ec.get('elements', [])
@@ -1705,6 +1732,7 @@ def regles():
     rg['ecarts_c_journaux_tous'] = ec.get('journaux', {})
     # Requêtes nommées d'un scénario que le hub C traite autrement, voulu (ecart_c_requete).
     rg['ecarts_c_requetes_tous'] = ec.get('requetes', [])
+    rg['ecart_duree_surveillance'] = ec.get('duree_surveillance', {})
     # Champs ajoutés au corps JSON d'une requête nommée, pour le hub C seulement (ecart_c_corps).
     rg['ecarts_c_corps_tous'] = ec.get('corps_c', [])
     # Réglages propres au C posés dans SA base avant son démarrage (ecart_c_sql_avant).
@@ -1877,17 +1905,20 @@ def ecarts_c_du_scenario(rg, nom):
 #     résultat doit être le corps du C, octet pour octet (corps JSON : dans chaque chaîne) ;
 #   - « rust » et « c » : {statut, contient?, type?} : rien n'est comparé entre les deux réponses ;
 #     celle du Rust doit être celle qui est déclarée (ancien comportement), celle du C aussi (nouveau).
+#   - « contrat » : la réponse complète du C doit être celle du Rust après une transformation
+#     vérifiée et limitée à la requête nommée (voir ecart_c_contrat).
 # Jamais appliquée quand c'est le Rust qui rejoue (témoin, pas à pas Rust contre Rust). Une entrée
 # dont une requête n'a pas servi pendant le scénario est un écart (déclaration en trop ou périmée).
 
 
 def ecarts_c_scenarios_inconnus(rg):
-    """Écarts : entrée de ecarts_c.json (reponses, journaux, requetes) qui nomme un scénario absent de
+    """Écarts : entrée de ecarts_c.json qui nomme un scénario absent de
     banc/scenarios (déclaration qui ne servirait jamais)."""
     noms = {f.stem for f in SCENARIOS.glob('*.json')}
     entrees = list(rg.get('ecarts_c_reponses_tous', ())) + entrees_journaux_c(rg.get('ecarts_c_journaux_tous', {})) \
         + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ())) \
         + list(rg.get('ecarts_c_corps_tous', ()))
+    entrees.append(rg.get('ecart_duree_surveillance', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
             for e in entrees for s in e.get('scenarios', ()) if s not in noms]
 
@@ -1915,8 +1946,10 @@ def ecart_c_requetes_controle(scen, rg):
             if noms.count(n) != 1:
                 out.append(f'ecarts_c.json, requetes : « {n} » trouvée {noms.count(n)} fois dans le scénario '
                            f'{scen.get("nom")} (une fois attendue)')
-        if not any(k in e for k in ('chemin_c', 'remplacements', 'c')):
-            out.append(f'ecarts_c.json, requetes : entrée sans chemin_c, remplacements ni c ({e["requetes"]})')
+        if not any(k in e for k in ('chemin_c', 'remplacements', 'c', 'contrat')):
+            out.append(f'ecarts_c.json, requetes : entrée sans chemin_c, remplacements, c ni contrat ({e["requetes"]})')
+        if 'contrat' in e and any(k in e for k in ('c', 'rust', 'remplacements', 'chemin_c')):
+            out.append('ecarts_c.json : contrat incompatible avec une autre transformation')
         if ('c' in e) != ('rust' in e):
             out.append(f'ecarts_c.json, requetes : « c » et « rust » vont ensemble ({e["requetes"]})')
     return out
@@ -2044,9 +2077,129 @@ def ecart_c_verifier(attendu, rep, cote):
     return out
 
 
+def contrat_ppp(rg):
+    return any(e.get('contrat') == 'ppp_atomique' for e in rg.get('ecarts_c_requetes', ()))
+
+
+def refus_reglage_ppp(rg, req):
+    return (contrat_ppp(rg) and req.get('methode') == 'PATCH'
+            and req.get('chemin') == '/api/v1/ppp' and req.get('statut') in (400, 401, 403))
+
+
+def non_convertie(rep, declaration, refus_ppp):
+    """Une réponse déclarée ou un refus de réglages requis ne bénéficie jamais de la dispense 501."""
+    return (not declaration and not refus_ppp and rep.get('statut') == 501
+            and isinstance(rep.get('corps'), dict) and rep['corps'].get('code') == 'not_converted')
+
+
+INDICATEURS_VBS = {'session_id', 'duration_s', 'vbs_active', 'ttff_s', 'virtual_mountpoint', 'fix_losses', 'fix_pct'}
+
+
+def durees_vbs(st, db):
+    # Le scénario crée 902 une heure après 901. Même horloge que le GET, sans tolérance arbitraire.
+    sql = """SELECT json_agg(json_build_array(id, extract(epoch FROM now() - started_at)::bigint)
+                 ORDER BY caster_id DESC) FROM sessions WHERE caster_id IN (901, 902) AND ended_at IS NULL"""
+    return json.loads(psql(st, db, sql).strip() or '[]')
+
+
+def ecarts_lecteur_vbs(brut, avant, apres):
+    """Valider les deux sessions sur les octets reçus, avant de masquer duration_s."""
+    def sans_doublon(paires):
+        objet = dict(paires)
+        if len(objet) != len(paires):
+            raise ValueError
+        return objet
+
+    try:
+        lignes = json.loads(brut, object_pairs_hook=sans_doublon)
+    except ValueError:
+        return ['vbs_lecteur : JSON illisible ou clé répétée']
+    if not isinstance(lignes, list) or not len(lignes) == len(avant) == len(apres) == 2:
+        return ['vbs_lecteur : deux sessions attendues avant, pendant et après la lecture']
+    for i, (v, (id1, debut), (id2, fin)) in enumerate(zip(lignes, avant, apres), 1):
+        if not (isinstance(v, dict) and set(v) == INDICATEURS_VBS
+                and type(v['session_id']) is int and v['session_id'] == id1 == id2
+                and type(v['duration_s']) is int and 0 <= debut <= v['duration_s'] <= fin
+                and type(v['vbs_active']) is bool
+                and (v['virtual_mountpoint'] is None or isinstance(v['virtual_mountpoint'], str))
+                and type(v['ttff_s']) in (int, float) and 0 <= v['ttff_s'] < float('inf')
+                and type(v['fix_losses']) is int and v['fix_losses'] >= 0
+                and type(v['fix_pct']) in (int, float) and 0 <= v['fix_pct'] <= 100):
+            return [f'vbs_lecteur : indicateurs ou durée invalides sur la session {i}']
+    return []
+
+
+def ecart_c_contrat(e, req, a):
+    """Construire le résultat exigé du C à partir du Rust, sans toucher ni à la référence ni au C.
+
+    La comparaison ordinaire contrôle ensuite toute la réponse (statut, en-têtes, valeurs, ordre des
+    sessions et texte quand il est présent). Un contrat périmé est un écart même si les hubs concordent.
+    """
+    contrat = e['contrat']
+    nom = req.get('nom')
+    if a.get('statut') != 200 or nom not in e['requetes']:
+        return a, [f'{contrat} : requête déclarée ou succès du Rust absent']
+    corps = a.get('corps')
+    if contrat == 'vbs_lecteur':
+        if (req.get('methode') != 'GET' or req.get('chemin') != '/api/v1/vbs/rovers'
+                or req.get('entetes', {}).get('Authorization') != 'Bearer ${jeton_l}'):
+            return a, ['vbs_lecteur : lecture des rovers avec le rôle lecteur attendue']
+        gardes = INDICATEURS_VBS
+        prives = {'caster_id', 'class', 'distance_km', 'ip', 'lat', 'lon', 'nsats', 'quality', 'software',
+                  'started_at', 'time_vbs_s', 'user_agent'}
+        declarations = e.get('champs_absents_lecteur')
+        if not (isinstance(declarations, dict) and set(declarations) == prives
+                and all(isinstance(v, str) and v.strip() for v in declarations.values())):
+            return a, ['vbs_lecteur : les douze champs absents doivent être déclarés et motivés un par un']
+        if not (isinstance(corps, list) and len(corps) == 2 and
+                all(isinstance(v, dict) and set(v) == gardes | prives for v in corps)):
+            return a, ['vbs_lecteur : les deux sessions complètes du Rust sont attendues']
+        return dict(a, corps=[{k: v[k] for k in gardes} for v in corps]), []
+
+    if contrat != 'ppp_atomique':
+        return a, [f'contrat inconnu dans ecarts_c.json : {contrat}']
+    final = nom == 'état PPP final'
+    if (req.get('chemin') != '/api/v1/ppp' or req.get('methode') != ('GET' if final else 'PATCH')
+            or not isinstance(corps, dict)):
+        return a, ['ppp_atomique : route ou réponse inattendue']
+    reg = corps.get('settings') if final else corps
+    avant = {'ar': True, 'log_interval_s': 5.0, 'rtk_max_km': 500.0, 'ssr_mountpoint': 'SSR00HUB0'}
+    if not isinstance(reg, dict) or any(ecarts(reg.get(k), v) for k, v in avant.items()):
+        return a, ['ppp_atomique : écritures partielles attendues chez le Rust absentes']
+    # Le PATCH « champ inconnu » active ensuite ar et celui du point blanc rétablit le point par défaut.
+    cible = dict(reg, log_interval_s=3600.0, rtk_max_km=1.0)
+    if nom in ('réglages : entier pour un réel', 'réglages : nulls'):
+        cible['ar'] = False
+    if not final and nom != 'réglages : mountpoint vide de blancs':
+        cible['ssr_mountpoint'] = 'CLK93'
+    # Conserver même les autres octets du JSON, notamment ceux des bases sous /corps/bases.
+    texte = a.get('texte')
+    if not isinstance(texte, str) or texte != _json_court(corps):
+        return a, ['ppp_atomique : texte JSON de la réponse du Rust inattendu']
+    nouveau = dict(corps, settings=cible) if final else cible
+    return dict(a, corps=nouveau, texte=_json_court(nouveau)), []
+
+
+def ecart_c_base_ppp(rg, ref):
+    """Les deux dernières valeurs PPP valides sont attendues en base après les refus."""
+    if not contrat_ppp(rg):
+        return ref, []
+    lignes = ref.get('ssr_config', ())
+    if len(lignes) != 1:
+        return ref, ['ppp_atomique : ligne unique de réglages attendue chez le Rust']
+    r = json.loads(lignes[0])
+    if ecarts(r.get('ppp_log_interval_s'), 5) or ecarts(r.get('rtk_max_km'), 500):
+        return ref, ['ppp_atomique : réglages finaux inattendus chez le Rust']
+    r.update(ppp_log_interval_s=3600, rtk_max_km=1)
+    print('  écart voulu déclaré (ppp_atomique, 922cdb9) : ssr_config, ppp_log_interval_s et rtk_max_km')
+    return dict(ref, ssr_config=[json.dumps(r, sort_keys=True, ensure_ascii=False)]), []
+
+
 def ecart_c_dire(e):
     """Phrase dite à chaque passage pour une entrée « requetes »."""
     quoi = []
+    if 'contrat' in e:
+        quoi.append(e['contrat'])
     if 'chemin_c' in e:
         quoi.append(f'adresse du C : {e["chemin_c"]}')
     for r in e.get('remplacements', ()):
@@ -2728,7 +2881,82 @@ def purge_c(args, k):
     return ecrit_par_le_rust(args, k) and poller_c(args) is not None
 
 
-def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False):
+def duree_surveillance(r, premier, dernier):
+    """Contrôler la durée réellement publiée, puis comparer au premier constat du même silence.
+
+    Le scénario attend plusieurs cycles. Selon l’instant du dernier passage, deux heures
+    de silence peuvent franchir la frontière d’arrondi à 2,1 h. Les preuves chiffrées
+    doivent justifier le libellé exact avant que silent_s soit masqué par le scénario.
+    """
+    if r.get('mountpoint') != 'W_SILENT' or r.get('verdict') != 'silent':
+        return
+    age = r['evidence']['silent_s']
+    if (type(age) not in (int, float) or not 7200 <= age <= dernier < 86400
+            or not 7200 <= premier <= dernier or (dernier > premier and age <= premier)):
+        raise ValueError('W_SILENT : durée de silence incompatible avec les dates de la base')
+
+    def prefixe(secondes):
+        return f'station hors ligne depuis {secondes / 3600:.1f} h : '
+
+    actuel = prefixe(age)
+    if not r['summary'].startswith(actuel):
+        raise ValueError('W_SILENT : durée affichée incompatible avec silent_s')
+    initial = prefixe(premier)
+    if initial != actuel:
+        print(f'  W_SILENT : durée vérifiée à {age:.3f} s, libellé ramené de {age/3600:.1f} à {premier/3600:.1f} h')
+    r['summary'] = initial + r['summary'][len(actuel):]
+
+
+def controler_migrations(st, db, rg, defauts):
+    """Une migration exclue de la comparaison car postérieure au gel peut rester obligatoire."""
+    for e in rg.get('migrations_requises', ()):
+        n = psql(st, db, f'SELECT count(*) FROM _sqlx_migrations WHERE ({e["ou"]})').strip()
+        if n != '1':
+            defauts.append(f'_sqlx_migrations : ligne requise absente, altérée ou dupliquée ({e["commit"]})')
+
+
+def lire_tables(st, db, rg, noms, rust):
+    """Toutes les tables du relevé dans la même requête et le même instantané PostgreSQL.
+
+    Ouvrir une connexion par table retardait les premières requêtes métier au-delà
+    du passage suivant de la collecte. Les comptes d'exclusions et les numéros de
+    journal sont lus avec les données, y compris pour les tables vides.
+    """
+    lectures = []
+    for rang, t in enumerate(noms):
+        table = '"' + t.replace('"', '""') + '"'
+        filtre = rg.get('lignes_comparees', {}).get(t)
+        voulu = rg.get('ecarts_voulus', {}).get(t)
+        compte = '0'
+        if voulu:
+            compte = f'(SELECT count(*) FROM {table} WHERE ({filtre or "true"}) AND ({voulu}))'
+            filtre = f'({filtre or "true"}) AND NOT ({voulu})'
+        journal = None if rust else rg.get('ecarts_c_journaux', {}).get(t)
+        ids = 'ARRAY[]::bigint[]'
+        if journal:
+            ids = f'ARRAY(SELECT "{journal["id"]}" FROM {table} WHERE ({journal["ou"]}) ORDER BY 1)'
+            filtre = f'({filtre or "true"}) AND NOT ({journal["ou"]})'
+        where = f' WHERE {filtre}' if filtre else ''
+        lignes = f'SELECT row_to_json(banc__t) FROM {table} banc__t{where} ORDER BY banc__t::text'
+        lectures.append(f'SELECT json_build_array({rang}, {compte}, {ids}, ARRAY({lignes}))')
+    if not lectures:
+        return {}
+    resultat = {}
+    for ligne in psql(st, db, ' UNION ALL '.join(lectures)).split('\n'):
+        if not ligne:
+            continue
+        rang, n, ids, bruts = json.loads(ligne)
+        if type(rang) is not int or not 0 <= rang < len(noms) or noms[rang] in resultat:
+            raise ValueError('table inattendue ou répétée dans le relevé')
+        if type(n) is not int or n < 0 or not isinstance(ids, list) or not isinstance(bruts, list):
+            raise ValueError('relevé de table invalide')
+        resultat[noms[rang]] = (n, [int(x) for x in ids], bruts)
+    if len(resultat) != len(noms):
+        raise ValueError('table manquante dans le relevé')
+    return resultat
+
+
+def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defauts=None):
     """Contenu de chaque table, trié, avec les horodatages et colonnes aléatoires masqués.
     `cons` : la base est celle d'un hub Rust face à un hub C qui purge ; les lignes que le C doit
     effacer au plafond de 182 jours (banc/conservation.py, écart voulu) sont retirées avant la comparaison.
@@ -2737,35 +2965,35 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False):
     `secrets` : {nom: valeur} tirés au hasard par CE hub et rendus dans ses réponses (mot de passe
     de source…) : une cellule égale à l'un d'eux devient « <secret:nom> » (même valeur des deux
     côtés si chaque hub a écrit en base le secret qu'il a rendu)."""
+    if defauts is not None and not rust:
+        controler_migrations(st, db, rg, defauts)
     inverse = {v: k for k, v in (secrets or {}).items() if isinstance(v, str) and v}
     horo = colonnes_horodatage(st, db)
     masques = rg['colonnes_masquees']
     res = {}
-    for t in tables(st, db):
-        if t in ignorees:
-            continue
-        filtre = rg.get('lignes_comparees', {}).get(t)
-        # Écart voulu et déclaré (regles.json, `ecarts_voulus`) : ces lignes-là sont mises de côté
-        # quel que soit le filtre du scénario, et le banc le dit à chaque fois (jamais en silence).
-        voulu = rg.get('ecarts_voulus', {}).get(t)
-        if voulu:
-            n = psql(st, db, f'SELECT count(*) FROM "{t}" WHERE ({filtre or "true"}) AND ({voulu})').strip()
-            if n != '0':
-                print(f'  écart voulu déclaré, table {t} ({db}) : {n} ligne(s) mise(s) de côté (ecarts_voulus de regles.json ou tables de ecarts_c.json)')
-            filtre = f'({filtre or "true"}) AND NOT ({voulu})'
-        journal = None if rust else rg.get('ecarts_c_journaux', {}).get(t)
-        retires = []
-        if journal:
-            # Journal propre au C (ecarts_c.json, `journaux`) : côté C seulement ; un Rust qui
-            # écrirait les mêmes lignes ferait un écart « seulement côté Rust ».
-            retires = lignes_c_mises_de_cote(st, db, t, journal)
-            if retires:
-                print(f'  écart voulu déclaré, table {t} ({db}) : {len(retires)} ligne(s) du C mise(s) de côté, '
-                      f'numéros suivants ramenés d\'autant (journaux de ecarts_c.json, {journal["commit"]})')
-            filtre = f'({filtre or "true"}) AND NOT ({journal["ou"]})'
-        where = f' WHERE {filtre}' if filtre else ''
-        lignes = psql(st, db, f'SELECT row_to_json(banc__t)::text FROM "{t}" banc__t{where} ORDER BY banc__t::text')
-        bruts = [json.loads(l) for l in lignes.split('\n') if l]
+    noms = [t for t in tables(st, db) if t not in ignorees]
+    donnees = lire_tables(st, db, rg, noms, rust)
+    for t in noms:
+        n, retires, bruts = donnees[t]
+        if n:
+            print(f'  écart voulu déclaré, table {t} ({db}) : {n} ligne(s) mise(s) de côté (ecarts_voulus de regles.json ou tables de ecarts_c.json)')
+        if retires:
+            journal = rg['ecarts_c_journaux'][t]
+            print(f'  écart voulu déclaré, table {t} ({db}) : {len(retires)} ligne(s) du C mise(s) de côté, '
+                  f'numéros suivants ramenés d\'autant (journaux de ecarts_c.json, {journal["commit"]})')
+        if t == 'base_watch' and rg.get('duree_surveillance'):
+            for r in bruts:
+                if r.get('mountpoint') == 'W_SILENT' and r.get('verdict') == 'silent':
+                    try:
+                        date = psql(st, db, "SELECT last_seen_at FROM bases WHERE mountpoint = 'W_SILENT'")
+                        debut = horloge.datetime.fromisoformat(date.strip())
+                        premier = horloge.datetime.fromisoformat(r['since']) - debut
+                        dernier = horloge.datetime.fromisoformat(r['updated_at']) - debut
+                        duree_surveillance(r, premier.total_seconds(), dernier.total_seconds())
+                    except (KeyError, TypeError, ValueError, AttributeError) as err:
+                        if defauts is None:
+                            raise
+                        defauts.append(f'W_SILENT : durée de silence incohérente ({type(err).__name__})')
         if cons and bruts:
             bruts = conservation.lignes(t, bruts, horloge.datetime.now(horloge.timezone.utc))
         if rust and t in ('alerts', 'station_events') and bruts:
@@ -2968,6 +3196,21 @@ def eviter_frontiere_totp(marge=4.0):
     reste = 30.0 - time.time() % 30.0
     if reste < marge:
         time.sleep(reste + 0.3)
+
+
+def attendre_debut_totp(scen):
+    """Le premier nom donné à un pas est gardé par le juge jusqu'au relevé SQL.
+    Pour les scénarios courts qui utilisent un code, commencer avec la marge de
+    mfa_setup_url avant la première requête, même si le code ne sert que plus tard.
+    La garde de chaque envoi reste active, de même que la comparaison du pas exact.
+    """
+    marge = scen.get('totp_marge_s')
+    if marge is None and any(req_utilise_totp(r) for r in scen['requetes']):
+        # La comparaison finale conserve le numéro exact du pas de 30 s. Un
+        # démarrage trop tardif avait déplacé mfa_setup_url sur le pas suivant.
+        marge = 25
+    if marge:
+        eviter_frontiere_totp(float(marge))
 
 
 def totp_vars(communs):
@@ -3193,6 +3436,7 @@ def regles_scenario(rg, scen):
     `lignes_comparees`, `masques_regex`, `colonnes_masquees`, `colonnes_fond`,
     `cles_json_masquees` (par table : {colonne jsonb: [clés dont la valeur est masquée]})."""
     rg = ecarts_c_du_scenario(json.loads(json.dumps(rg)), scen.get('nom', ''))
+    rg['duree_surveillance'] = scen.get('nom') in rg.get('ecart_duree_surveillance', {}).get('scenarios', ())
     for cle in ('lignes_comparees', 'lignes_cumulees', 'masques_regex', 'colonnes_masquees', 'colonnes_fond',
                 'cles_json_masquees'):
         for t, v in scen.get(cle, {}).items():
@@ -3576,7 +3820,7 @@ def un_scenario(st, args, n, f, rg):
             dernier_fond[0] = J.valeur(cle, synchroniser_fond(hubs, prets,
                                                               cible=J.ref.get(cle) if J.mode == 'rejouer' else None))
         ignorees = (set(rg['tables_fond']) | set(scen.get('tables_ignorees', []))) - set(scen.get('tables_comparees', []))
-        avant = [bases_masquees(J, instantane(st, h.db, rg, ignorees, rust=h.rust, cons=h.purge)) for h in hubs]
+        avant = [bases_masquees(J, instantane(st, h.db, rg, ignorees, rust=h.rust, cons=h.purge, defauts=rapport['ecarts'])) for h in hubs]
         # Données posées avant le démarrage (sql_avant) : les tâches de fond de chaque hub y
         # travaillent dès le démarrage, à quelques instants d'écart ; seule la fin est comparée.
         aj_ref, aj = bases_rejouees(rg, scen)
@@ -3609,16 +3853,7 @@ def un_scenario(st, args, n, f, rg):
             # Sans faux caster, l'alerte `caster:down` est levée au 2ᵉ échec de collecte de
             # chaque hub : on la laisse s'établir des deux côtés avant la première requête.
             sync()
-        if scen.get('totp_marge_s'):
-            # Scénario entier dans un seul pas TOTP de 30 s : il commence avec au moins
-            # `totp_marge_s` secondes devant lui. Les pas notés à la première requête
-            # (TOTP_PAS_PRECEDENT, TOTP_PAS, TOTP_PAS_SUIVANT : Juge.noter garde le premier nom
-            # d'une valeur) nomment alors le pas que le hub garde (users.totp_last_step) de la même
-            # façon à chaque passage ; sans cela, un scénario commencé près de la fin d'un pas le
-            # nommait TOTP_PAS ou TOTP_PAS_SUIVANT selon quelques millisecondes (mfa_setup_url :
-            # 3 passages du Rust sur 8 contre lui-même, 17/12/2026). Au rejeu, `cadencer` ne fait
-            # commencer aucune étape plus tôt que chez le Rust : la marge reste.
-            eviter_frontiere_totp(float(scen['totp_marge_s']))
+        attendre_debut_totp(scen)
         debut = time.time()
         file_req = FileRequetes(scen['requetes'])
         fin_caster = None  # écritures vers le caster déjà attribuées, par hub
@@ -3933,6 +4168,14 @@ def un_scenario(st, args, n, f, rg):
             if corps_c and not isinstance(req.get('json'), dict):
                 corps_c = None  # déclaration fausse, déjà dite par ecart_c_corps_controle
             for k, h in enumerate(hubs):
+                # Vérifier aussi les écritures transitoires qu'un PATCH ultérieur pourrait masquer.
+                lecteur_vbs = not h.rust and voulu_c and voulu_c.get('contrat') == 'vbs_lecteur'
+                if lecteur_vbs:
+                    avant_vbs = durees_vbs(st, h.db)
+                refus_ppp = not h.rust and refus_reglage_ppp(rg, req)
+                if refus_ppp:
+                    sql_ppp = 'SELECT row_to_json(s) FROM ssr_config s'
+                    avant_ppp = psql(st, h.db, sql_ppp)
                 if voulu_c and 'chemin_c' in voulu_c and not h.rust:
                     # Même requête, envoyée au hub C à l'adresse déclarée (ecarts_c.json).
                     req_h = dict(req, chemin=voulu_c['chemin_c'])
@@ -3971,6 +4214,10 @@ def un_scenario(st, args, n, f, rg):
                     # Suite vers le caster détachée de la réponse (bases::spawn_caster_followup) :
                     # on lui laisse le temps de finir avant de relever ce qu'elle a envoyé.
                     time.sleep(req['attente_caster_s'])
+                if lecteur_vbs:
+                    rapport['ecarts'] += ecarts_lecteur_vbs(r['corps'], avant_vbs, durees_vbs(st, h.db))
+                if refus_ppp and (not avant_ppp.strip() or psql(st, h.db, sql_ppp) != avant_ppp):
+                    rapport['ecarts'].append(f'requête {i + 1} : réglages PPP modifiés malgré le refus du C')
                 capturer(r, req, variables[k])
                 for nom, motif in req.get('capturer_courriel', {}).items():
                     if h.smtp and h.smtp.messages:
@@ -4092,6 +4339,8 @@ def un_scenario(st, args, n, f, rg):
                 if 'c' in voulu_c:
                     # Ni comparée ni identique : chaque réponse vérifiée contre sa déclaration.
                     pre_e = ecart_c_verifier(voulu_c['rust'], a, 'Rust') + ecart_c_verifier(voulu_c['c'], b, 'C')
+                elif 'contrat' in voulu_c:
+                    a, pre_e = ecart_c_contrat(voulu_c, req, a)
                 elif voulu_c.get('remplacements'):
                     a, pre_e = ecart_c_remplacer(voulu_c, a)
             if J.mode == 'rejouer':
@@ -4141,9 +4390,7 @@ def un_scenario(st, args, n, f, rg):
             if 'statut' in req and ref_brute['statut'] != req['statut']:
                 rapport['ecarts'].append(f'requête {i + 1} « {req.get("nom", "")} » : scénario à revoir, '
                                          f'le Rust répond {ref_brute["statut"]} (attendu {req["statut"]})')
-            c_corps = b.get('corps')
-            if e and b.get('statut') == 501 and isinstance(c_corps, dict) \
-                    and c_corps.get('code') == 'not_converted':
+            if e and non_convertie(b, voulu_c, refus_ppp):
                 # Route pas encore convertie en C : ni identique ni écart (compté à part).
                 rapport['non_converties'] = rapport.get('non_converties', 0) + 1
                 if args.verbeux:
@@ -4151,7 +4398,7 @@ def un_scenario(st, args, n, f, rg):
                 continue
             if e:
                 rapport['ecarts'] += [f'requête {i + 1} « {nom} » : {x}' for x in e]
-            elif voulu_c and 'c' in voulu_c:
+            elif voulu_c and ('c' in voulu_c or 'contrat' in voulu_c):
                 # Conforme à sa déclaration : ni identique ni écart (compté à part, et dit).
                 rapport['ecarts_voulus'] = rapport.get('ecarts_voulus', 0) + 1
             else:
@@ -4300,12 +4547,14 @@ def un_scenario(st, args, n, f, rg):
         if getattr(args, 'mutation_c', None):
             psql(st, dbs[-1], args.mutation_c)
         apres = [bases_masquees(J, instantane(st, h.db, rg, ignorees, secrets_de(scen, variables[k]), rust=h.rust,
-                                              cons=h.purge))
+                                              cons=h.purge, defauts=rapport['ecarts']))
                  for k, h in enumerate(hubs)]
         aj_ref, aj = bases_rejouees(rg, scen)
         ref_apres, c_apres = J.paire('bases:apres', apres, ajuster=aj, ajuster_ref=aj_ref)
         if any(not h.rust for h in hubs) and J.mode != 'enregistrer':
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
+            ref_apres, erreurs_ppp = ecart_c_base_ppp(rg, ref_apres)
+            rapport['ecarts'] += erreurs_ppp
         rapport['ecarts'] += comparer_bases(ref_apres, c_apres)
         rapport['ecarts'] += [f'référence figée : relevé « {c} » jamais rejoué' for c in J.non_rejoues()]
         if J.mode == 'enregistrer':
@@ -4418,7 +4667,7 @@ def comparer(args):
             import reference_rust
             reference_rust.lisez_moi(Path(args.reference), args.commande, args.commit, note=NOTE_REFERENCE)
         return 1 if nb else 0
-    quoi = {'paire': 'Rust / C pas à pas', 'rejouer': f'{args.cotes[0][0]} rejoué contre la référence figée'}[mode]
+    quoi = 'Rust / C pas à pas' if mode == 'paire' else f'{args.cotes[0][0]} rejoué contre la référence figée'
     print(f'TOTAL ({quoi}) : {len(rapports)} scénarios, {total_req} requêtes, {total_id} identiques, {nb} écarts')
     return 1 if nb else 0
 
@@ -4624,7 +4873,7 @@ def demarrage(args):
                     ecarts_.append(f'{nom} : hub C arrêté avec le code {code}')
             ignorees = set(rg['tables_fond']) | set(rg.get('tables_fond_demarrage', []))
             a = instantane(st, dbs['rust'], rg, ignorees, rust=True, cons=purge_c(args, 0))
-            b = instantane(st, dbs['c'], rg, ignorees, rust=ecrit_par_le_rust(args, 1))
+            b = instantane(st, dbs['c'], rg, ignorees, rust=ecrit_par_le_rust(args, 1), defauts=ecarts_)
             ecarts_ += [f'{nom} : {e}' for e in comparer_bases(a, b)]
             # Mot de passe généré. Hub Rust : affiché une fois sur la sortie d'erreur. Hub C, écart
             # voulu (audit de conservation, G3, décision D5 du 08/12/2026) : jamais affiché ni

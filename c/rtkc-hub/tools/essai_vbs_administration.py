@@ -3,6 +3,7 @@
 """Neuf opérations VBS du Hub C, avec et sans activation explicite, sur bases jetables."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import os
 from pathlib import Path
 import secrets
@@ -103,20 +104,32 @@ def exercice(binaire, racine, mode):
                    " VALUES (9202, 'client', 'VBS', 'VIRT1', true, '198.51.100.22', 'essai-rover',"
                    " now() - interval '1 minute', now(), 46.5, 2.5, 4.2);"
                    " INSERT INTO rover_sessions (session_id, software, ttff_s, time_fix_s, time_float_s,"
-                   " time_dgnss_s, time_single_s, fix_losses, gga_count)"
-                   " SELECT id, 'essai-logiciel', 12.5, 40, 10, 0, 0, 1, 50 FROM sessions WHERE caster_id = 9202")
+                   " time_dgnss_s, time_single_s, fix_losses, gga_count, class, last_quality, last_nsats, time_vbs_s)"
+                   " SELECT id, 'essai-logiciel', 12.5, 40, 10, 0, 0, 1, 50, 'statique', 4, 17, 38"
+                   " FROM sessions WHERE caster_id = 9202")
+        session, debut = socle.psql(base, db, "SELECT id, started_at FROM sessions WHERE caster_id = 9202").split('|')
         public, = appel('GET', 'vbs/rovers', 200, jeton=lecteur)
         verifier(set(public) == {'session_id', 'vbs_active', 'virtual_mountpoint', 'duration_s',
                                  'ttff_s', 'fix_losses', 'fix_pct'} and public['vbs_active'] is True
                  and public['virtual_mountpoint'] == 'VIRT1' and public['duration_s'] >= 60
                  and (public['ttff_s'], public['fix_losses'], public['fix_pct']) == (12.5, 1, 80),
                  'lecteur · seulement les sept indicateurs, sans adresse ni position')
-        for jeton in (op, admin):
+        details = {'caster_id': 9202, 'class': 'statique', 'ip': '198.51.100.22',
+                   'user_agent': 'essai-rover', 'software': 'essai-logiciel', 'lat': 46.5, 'lon': 2.5,
+                   'distance_km': 4.2, 'nsats': 17, 'quality': 4, 'time_vbs_s': 38}
+        for role, jeton in (('opérateur', op), ('administrateur', admin)):
             complet, = appel('GET', 'vbs/rovers', 200, jeton=jeton)
-            verifier(complet['session_id'] == public['session_id'] and complet['ip'] == '198.51.100.22'
-                     and complet['user_agent'] == 'essai-rover' and complet['software'] == 'essai-logiciel'
-                     and (complet['lat'], complet['lon'], complet['distance_km']) == (46.5, 2.5, 4.2),
-                     'opérateur et administrateur · détails de session conservés')
+            age = socle.psql(base, db, "SELECT extract(epoch FROM now() - started_at)::bigint"
+                                      " FROM sessions WHERE caster_id = 9202")
+            verifier(set(complet) == set(public) | set(details) | {'started_at'}
+                     and complet['session_id'] == public['session_id'] == int(session)
+                     and complet['vbs_active'] is True
+                     and all(complet[k] == v for k, v in public.items() if k != 'duration_s')
+                     and type(complet['duration_s']) is int
+                     and public['duration_s'] <= complet['duration_s'] <= int(age)
+                     and datetime.fromisoformat(complet['started_at']) == datetime.fromisoformat(debut)
+                     and all(complet[k] == v for k, v in details.items()),
+                     f'{role} · les 19 champs de la session semée sont conservés')
 
         # Une reprise consomme une place au même titre qu'une création.
         ids = [appel('POST', 'vbs/probes', 200, dict(sonde, name=f'essai{i}'), op)['id'] for i in range(8)]

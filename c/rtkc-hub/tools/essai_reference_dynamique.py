@@ -8,14 +8,14 @@ attraper (verif-integration sur un essai court, audit_exterieur::f05_connexion_a
   1. témoin : référence intacte, hub C du dépôt                       → 0 écart (code 0) ;
   2. référence falsifiée (un code HTTP changé), LISEZ-MOI non réécrit  → preuve refusée (sommes) ;
   3. référence falsifiée, LISEZ-MOI réécrit en accord                  → écart (code 1) ;
-  4-6. hub C changé : une copie des sources avec trois changements que les contrôles propres des
-     preuves ne lisent pas, construite à part :
+  4-6. hub C changé : une copie des sources construite à part :
      - message des réponses 429 : « dépassé » au lieu de « atteint » (les contrôles de l'essai ne lisent
        que les codes) → verif-integration : écart ;
      - en-tête de la blocklist générée pour le caster : « ne pas modifier » au lieu de « ne pas
        éditer » → verif-hub-complet : écart (fichiers du caster) ;
-     - page /vie-privee : « l’exploitant » au lieu de « l’opérateur » → verif-csp : échec de parité
-       du corps avec le Rust (taille et SHA-256 figées).
+     - /charte.css : un octet changé à taille constante → verif-csp : échec de parité avec le Rust.
+       /vie-privee est désormais propre au C : répondre 200 quand la page est éteinte doit
+       également être détecté, dans les deux modes.
 
 Banc (étape 5 : `make banc` rejoue la référence figée tests/reference-rust/banc, hub C seul), sur
 le scénario BANC_SCENARIO :
@@ -26,7 +26,7 @@ le scénario BANC_SCENARIO :
   11. base du hub C changée juste avant le relevé final (--mutation-c) → écart sur la base.
 
     python3 -I tools/essai_reference_dynamique.py [--c build/mh-backoffice-san] [--caster CHEMIN]
-                                                  [--banc-seul]
+                                                  [--banc-seul | --reference DOSSIER]
 
 Long (une construction du hub C assaini et six passages de pilotes) : hors de `make check`,
 lancé par `make essai-reference-dynamique`. Rien du dépôt n'est modifié (copies dans un dossier
@@ -55,7 +55,9 @@ MUTATIONS = [
     ('resp.c', '"quota de requêtes atteint : réessayer dans %ld s"', '"quota de requêtes dépassé : réessayer dans %ld s"'),
     ('castercfg.c', '"# Fichier généré par le Hub de RTK Community — ne pas éditer (voir blocklist de départ)\\n"',
      '"# Fichier généré par le Hub de RTK Community — ne pas modifier (voir blocklist de départ)\\n"'),
-    ('routes_static.c', '"l’opérateur de ce hub (nom non renseigné', '"l’exploitant de ce hub (nom non renseigné'),
+    ('routes_static.c', 'long liens = liens_manuel(',
+     'if (files[F_CHARTE].len)\n\t\tfiles[F_CHARTE].data[0] ^= 1;\n\tlong liens = liens_manuel('),
+    ('routes_static.c', 'mh_publiques_vie_privee(c);', 'mh_publiques_vie_privee(c);\n\tc->resp.status = 200;'),
 ]
 
 
@@ -161,8 +163,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--c', default=str(HUB / 'build' / 'mh-backoffice-san'))
     ap.add_argument('--caster', default=str(RACINE / 'target' / 'caster-c23' / 'caster'))
-    ap.add_argument('--banc-seul', action='store_true', help='seulement les cas du banc (7 à 11)')
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument('--banc-seul', action='store_true', help='seulement les cas du banc (7 à 11)')
+    mode.add_argument('--reference', type=Path, default=REF, help='jeu figé de verif-integration')
     a = ap.parse_args()
+    if not a.banc_seul:
+        sys.path.insert(0, str(ICI))
+        import reference_rust
+        ref = a.reference.resolve()
+        reference_rust.exiger('essai-reference-dynamique', ref)
+        reference_rust.charger(ref)
     c = Path(a.c).resolve()
     sortie = HUB / 'build' / 'essai-reference-dynamique'
     sortie.mkdir(parents=True, exist_ok=True)
@@ -182,11 +192,11 @@ def main():
             cas_banc(w, c, hub_mutant(w, MUTATIONS[:1]), sortie, cas)
             print(f'essai-reference-dynamique (banc) : 5 cas, {len(echecs)} échec(s) (journaux : {sortie})')
             return 1 if echecs else 0
-        code, out = pilote(REF, c, sortie / '1-temoin.txt')
+        code, out = pilote(ref, c, sortie / '1-temoin.txt')
         cas('1. référence intacte, hub C du dépôt : 0 écart', code == 0 and ' 0 écart(s) Rust / C' in out, out)
 
         fausse = w / 'fausse'
-        shutil.copytree(REF, fausse)
+        shutil.copytree(ref, fausse)
         falsifier(fausse)
         code, out = pilote(fausse, c, sortie / '2-falsifiee.txt')
         cas('2. référence falsifiée sans son LISEZ-MOI : preuve refusée',
@@ -197,7 +207,7 @@ def main():
         cas('3. référence falsifiée, LISEZ-MOI réécrit : écart', code == 1 and 'ÉCART' in out and '428' in out, out)
 
         mutant = hub_mutant(w)
-        code, out = pilote(REF, mutant, sortie / '4-c-change.txt')
+        code, out = pilote(ref, mutant, sortie / '4-c-change.txt')
         cas('4. hub C changé (message des 429 : « dépassé ») : verif-integration en écart',
             code == 1 and 'ÉCART' in out and 'dépassé' in out, out)
 
@@ -210,8 +220,11 @@ def main():
         code, out = lancer([sys.executable, '-I', str(ICI / 'verif_csp.py'), '--reference',
                             str(HUB / 'tests' / 'reference-rust' / 'verif-csp'), '--c', str(mutant), '--sans-navigateur'],
                            sortie / '6-csp-c-change.txt')
-        cas('6. hub C changé (/vie-privee « l’exploitant ») : verif-csp en échec de parité',
-            code == 1 and 'GET /vie-privee : même corps que le Rust' in out, out)
+        cas('6. hub C changé : verif-csp détecte le corps de /charte.css et le statut de /vie-privee',
+            code == 1 and all(
+                f'ÉCHEC hub C ({mode}) GET /charte.css : même corps que le Rust' in out
+                and f'ÉCHEC hub C ({mode}) GET /vie-privee : éteinte par défaut' in out
+                for mode in ('rapport', 'bloquant')), out)
         cas_banc(w, c, mutant, sortie, cas)
     print(f'essai-reference-dynamique : 11 cas, {len(echecs)} échec(s) (journaux : {sortie})')
     return 1 if echecs else 0

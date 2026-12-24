@@ -19,6 +19,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -37,9 +38,6 @@ ADRESSES_V6 = ['2001:db8::7']
 # Réseaux Docker de l'essai F-01 (« 172.17.0.0/16,172.31.254.0/29 ») : routes directement reliées
 # d'une paire veth, lues par le hub dans /proc/net/route quand /.dockerenv existe.
 RESEAUX_DOCKER = [('mhd0', '172.17.0.2/16'), ('mhd1', '172.31.254.3/29')]
-
-
-CONTENEUR = Path('/var/tmp/hubc-verif-conteneur')   # point de montage seulement, jamais vidé
 
 
 def env_decalage():
@@ -93,7 +91,11 @@ def ouvrir(args, regles_bases, conteneur=True, pairs=True):
     pil.rg = banc.regles()
     pil.rg_bases = banc.regles_scenario(pil.rg, regles_bases)
     pil.poller = banc.poller_c(args)
-    pil.conteneur = preparer_conteneur(CONTENEUR) if conteneur else None
+    # Le démontage d'un pilote ne doit pas retirer le point de montage d'un autre.
+    pil.conteneur = None
+    if conteneur:
+        dossier = Path(tempfile.mkdtemp(prefix='hubc-verif-', dir='/var/tmp'))
+        pil.conteneur = preparer_conteneur(dossier)
     pil.n_essai = 0
     pil.ports = {}
     # Rejeu d'une référence figée : valeurs « du moment » du gel (verif_integration.VALEURS_DU_MOMENT),
@@ -111,9 +113,9 @@ def fermer(pil):
     if pil.conteneur:
         # Faux conteneur : démonté (il ne vit de toute façon que dans cet espace), point de montage
         # retiré s'il est vide. Jamais de suppression récursive ici : ses dossiers sont ceux de la machine.
-        subprocess.run(['umount', '-l', str(CONTENEUR)], capture_output=True)
+        subprocess.run(['umount', '-l', str(pil.conteneur)], capture_output=True)
         try:
-            CONTENEUR.rmdir()
+            pil.conteneur.rmdir()
         except OSError:
             pass
 
@@ -655,7 +657,7 @@ class Essai:
         rg = self.pil.rg_bases
         for h in self.hubs:
             if h.db and h.nom not in self.bases:
-                self.bases[h.nom] = banc.instantane(self.st, h.db, rg, set(rg['tables_fond']), rust=self.rust())
+                self.bases[h.nom] = banc.instantane(self.st, h.db, rg, set(rg['tables_fond']), rust=self.rust(), defauts=self.defauts)
                 self.bases_figees.add(h.nom)
 
     def terminer(self):
@@ -665,7 +667,7 @@ class Essai:
                 continue
             if h.p.poll() is None or h.db:
                 try:
-                    self.bases[h.nom] = banc.instantane(self.st, h.db, rg, set(rg['tables_fond']), rust=self.rust())
+                    self.bases[h.nom] = banc.instantane(self.st, h.db, rg, set(rg['tables_fond']), rust=self.rust(), defauts=self.defauts)
                 except RuntimeError as e:
                     self.defauts.append(f'base de « {h.nom} » illisible : {e}')
         for h in self.hubs:
