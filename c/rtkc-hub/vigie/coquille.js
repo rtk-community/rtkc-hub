@@ -214,6 +214,7 @@ var Vigie = (function () {
       ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs) +
         section(fr ? "Météo et ionosphère" : "Weather and ionosphere", [
           ["meteo.html#open-meteo", "Open-Meteo"],
+          ["meteo.html#bases", fr ? "Bases couvertes par la météo" : "Bases covered by weather"],
           ["meteo.html#ionosphere", fr ? "Ionosphère · ROTI et indice Kp" : "Ionosphere · ROTI and Kp index"],
           ["meteo.html#troposphere", fr ? "Troposphère · SINEX-TRO et EPN" : "Troposphere · SINEX-TRO and EPN"]
         ]));

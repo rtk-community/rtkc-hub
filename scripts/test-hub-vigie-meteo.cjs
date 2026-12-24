@@ -656,8 +656,8 @@ function hubNeuf(o) {
         b.click();
         return Array.from(document.querySelectorAll('dialog.index-fonctions a')).map((a) => [a.getAttribute('href'), a.textContent.trim()]).filter((l) => l[0].indexOf('meteo.html') === 0);
       });
-      eq(index, [['meteo.html', 'Météo et ionosphère'], ['meteo.html#open-meteo', 'Open-Meteo'], ['meteo.html#ionosphere', 'Ionosphère · ROTI et indice Kp'], ['meteo.html#troposphere', 'Troposphère · SINEX-TRO et EPN']],
-        'Index : la page et ses trois raccourcis (un clic pour ouvrir l\'Index, un clic pour arriver)');
+      eq(index, [['meteo.html', 'Météo et ionosphère'], ['meteo.html#open-meteo', 'Open-Meteo'], ['meteo.html#bases', 'Bases couvertes par la météo'], ['meteo.html#ionosphere', 'Ionosphère · ROTI et indice Kp'], ['meteo.html#troposphere', 'Troposphère · SINEX-TRO et EPN']],
+        'Index : la page et ses quatre raccourcis (un clic pour ouvrir l\'Index, un clic pour arriver)');
       await s.fermer();
     }
 

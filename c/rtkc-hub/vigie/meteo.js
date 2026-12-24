@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Interface Vigie du hub C, Réseau › Météo et ionosphère : la page, le bandeau d'état et ce que les
 // panneaux ont en commun (interrupteurs, champs, volets, barre « Enregistrer »). Un fichier par panneau :
-// meteo-source.js (Open-Meteo), meteo-iono.js (ionosphère), meteo-tropo.js (troposphère).
+// meteo-source.js (Open-Meteo), meteo-bases.js (bases couvertes), meteo-iono.js (ionosphère), meteo-tropo.js (troposphère).
 // Tout est éteint d'origine. La page ne fait que des lectures à l'ouverture ; un interrupteur envoie un
 // seul PUT, au clic ; « Enregistrer » ne sert qu'aux champs. Aucune requête de la page ne sort du hub,
 // aucune ne lit les rovers. Une seule lecture peut faire agir le hub : celle de l'indice Kp, faite
 // seulement quand il est allumé (le hub télécharge alors son fichier, au plus toutes les 15 minutes). Aucune couleur en dur : seulement les couleurs de la feuille de style.
-/* global Vigie, VR, Systeme, VigieMeteoSource, VigieMeteoIono, VigieMeteoTropo */
+/* global Vigie, VR, Systeme, VigieMeteoSource, VigieMeteoBases, VigieMeteoIono, VigieMeteoTropo */
 (function () {
   "use strict";
   var S = Systeme, esc = Vigie.esc;
-  var PANNEAUX = [VigieMeteoSource, VigieMeteoIono, VigieMeteoTropo];
+  var PANNEAUX = [VigieMeteoSource, VigieMeteoBases, VigieMeteoIono, VigieMeteoTropo];
   var T = {
     fr: {
       titre: "Météo et ionosphère",
@@ -160,8 +160,8 @@
         '<span aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:' + (q.on ? "50%;background:var(--ok)" : "2px;border:2px solid var(--mut);box-sizing:border-box") + '"></span>' +
         esc(x.resume(q.nom, q.on ? x.active : x.coupe)) + "</a>";
     }).join("");
-    return '<section class="p c12" data-mt="bandeau" data-etat="active">' + tete(true, esc(x.parties(n, ps.length))) +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + puces + "</div>" + p(esc(x.accord)) + droits + "</section>";
+    return '<section class="p c12" data-mt="bandeau" data-etat="active">' + tete(true, esc(x.parties(n, ps.length)) + (d.bases ? ' · <span data-mt-compteur>' + esc(VigieMeteoBases.compteur(lg, d)) + "</span>" : "")) +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + puces + "</div>" + (d.bases ? VigieMeteoBases.suivant(lg, d) : "") + p(esc(x.accord)) + droits + "</section>";
   }
 
   function tousChamps(lg, d, M) {
@@ -193,7 +193,9 @@
   function charger(api) {
     return VR.lire(api, "/api/v1/me").then(function (me) {
       var d = { me: me };
-      return Promise.all(PANNEAUX.map(function (p) { return p.lire(api, d); })).then(function () { return d; });
+      // « Bases couvertes » en second : ce panneau ne demande rien au hub quand Open-Meteo est éteint.
+      return Promise.all(PANNEAUX.filter(function (p) { return p !== VigieMeteoBases; }).map(function (p) { return p.lire(api, d); }))
+        .then(function () { return VigieMeteoBases.lire(api, d); }).then(function () { return d; });
     });
   }
 
@@ -227,7 +229,11 @@
       if (f) { f.focus({ preventScroll: true }); }
       focusApres = null;
     }
-    if (!M.admin) { S.relier(main, {}); return; }
+    // Gestes de lecture (filtrer, afficher la suite) : pour toute l'équipe, sans aucune écriture.
+    var gestes = d.bases ? VigieMeteoBases.gestes(lg, d, {
+      ouvrir: function (id) { ouvrirVolet(main, id); }, viser: function (id) { viser(main, id); }, relire: function () { outils.rafraichir(); }
+    }) : {};
+    if (!M.admin) { S.relier(main, gestes); return; }
     var champs = tousChamps(lg, d, M);
     var barre = main.querySelector(".save > span"), boutons = main.querySelectorAll(".save button");
     // La barre n'apparaît que lorsqu'un champ a changé : les interrupteurs, eux, s'appliquent au clic.
@@ -350,6 +356,7 @@
       var a = p.actions ? p.actions(lg, d, ctx) : {};
       Object.keys(a).forEach(function (k) { actions[k] = a[k]; });
     });
+    Object.keys(gestes).forEach(function (k) { actions[k] = gestes[k]; });
     S.relier(main, actions);
   }
 
@@ -358,7 +365,7 @@
     titre: { fr: T.fr.titre, en: T.en.titre },
     intervalle: 60000,
     charger: charger, contenu: contenu, brancher: brancher,
-    // Raccourcis de l'Index : meteo.html#open-meteo, #ionosphere, #troposphere.
+    // Raccourcis de l'Index : meteo.html#open-meteo, #bases, #ionosphere, #troposphere.
     destination: function (id, main) {
       if (PANNEAUX.some(function (p) { return p.id === id; })) { viser(main, id); }
     }

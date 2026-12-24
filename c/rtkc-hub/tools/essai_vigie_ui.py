@@ -11,7 +11,8 @@ pages : revalidées à chaque chargement, avec la politique de sécurité des pa
 méthodes d'écriture refusées comme ailleurs. Puis les pages « Accueil » (scripts/test-hub-vigie-accueil.cjs,
 avec un faux caster qui dit quelles bases diffusent), du groupe « Réseau » (scripts/test-hub-vigie-reseau.cjs),
 la comparaison avec une station EPN dans la fiche d'une base (scripts/test-hub-vigie-base-epn.cjs),
-l'accord du propriétaire pour la météo, puis les valeurs d'une base (scripts/test-hub-vigie-base-meteo.cjs, source fictive sur 127.0.0.1),
+l'accord du propriétaire pour la météo, puis les valeurs d'une base (scripts/test-hub-vigie-base-meteo.cjs, source fictive sur 127.0.0.1)
+et les bases couvertes (scripts/test-hub-vigie-meteo-bases.cjs),
 l'agitation de l'ionosphère de deux bases simulées (scripts/test-hub-vigie-meteo-iono.cjs),
 « Bases », « Rovers », « Alertes », « Rapports », « Agents IA » et « Statistiques »
 (scripts/test-hub-vigie-alertes.cjs), du groupe « Système » (scripts/test-hub-vigie-systeme.cjs, et son
@@ -649,7 +650,8 @@ def groupe_accord_meteo(base_url):
     propriétaire de trois bases, une quatrième base à un autre compte. Page « Bases », « Voir et décider »,
     « Donner l'accord pour mes 3 bases » : trois clés, trois lignes de journal, aucun appel sortant. Puis la
     fiche, onglet « Qualité », pour l'équipe : une base avec accord (un seul appel sortant, sur le centre de sa
-    case), et sa voisine de la même case sans accord (aucun chiffre, aucun appel)."""
+    case), et sa voisine de la même case sans accord (aucun chiffre, aucun appel). Enfin « Bases couvertes » : le
+    compteur du bandeau, puis dix relectures de la page sans aucune requête à la source."""
     def etapes(h, base):
         source = SourceMeteoFictive()
         try:
@@ -688,6 +690,10 @@ def groupe_accord_meteo(base_url):
             verifier(code == 0, f'valeurs météo d\'une base dans Chromium (code {code})')
             verifier(len(source.requetes) == 1 and 'latitude=48.90&' in source.requetes[0] and 'longitude=2.40&' in source.requetes[0],
                      f'ouvrir les deux fiches : un seul appel, sur le centre de la case ({source.requetes!r})')
+            code = node('test-hub-vigie-meteo-bases.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP,
+                        '--couvertes', '3', '--locales', '5')
+            verifier(code == 0, f'bases couvertes dans Chromium (code {code})')
+            verifier(len(source.requetes) == 1, f'dix relectures de « Bases couvertes » : aucune requête à la source ({len(source.requetes) - 1})')
         finally:
             source.arreter()
     return etapes

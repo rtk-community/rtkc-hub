@@ -203,6 +203,13 @@ vigie-meteo-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-meteo.cjs vigie $(B)/gen/vigie
 check: vigie-meteo-check
 
+# Panneau « Bases couvertes » : compteur, filtre, bases distantes, rappel aux propriétaires (jamais un accord) ;
+# rien tant qu'Open-Meteo est éteint. Réponses fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-meteo-bases-check
+vigie-meteo-bases-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-meteo-bases.cjs vigie $(B)/gen/vigie
+check: vigie-meteo-bases-check
+
 # Ionosphère visible : médiane du réseau, base la plus agitée, Kp avec l'échelle de la NOAA, courbe de 24 h
 # dans la fiche d'une base ; rien tant que c'est éteint. Réponses fabriquées, 127.0.0.1 seulement.
 .PHONY: vigie-meteo-iono-check
