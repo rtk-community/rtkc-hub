@@ -7,13 +7,16 @@ vrai fournisseur ni un vrai DNS). Vérifie :
     cycle soit lancé, sans aucune requête au fournisseur, et l'alerte se ferme au retour du serveur ;
   - écriture faite mais réponse perdue, puis retour à l'état d'avant : le fournisseur est relu et le DNS réparé ;
   - un serveur sans mesure valable (sonde neuve, périmée, coupée) n'est jamais retiré du DNS ;
-  - la dernière adresse IPv4 publiée n'est jamais retirée, même s'il reste une IPv6 saine ;
+  - la dernière adresse IPv4 publiée n'est jamais retirée sans remplaçante, même s'il reste une IPv6 saine, même si elle
+    n'est celle d'aucun serveur du groupe ; un secours IPv4 sain la remplace ;
+  - hub tué pendant une écriture : au redémarrage, le fournisseur est relu avant de conclure ;
   - les alertes décrivent l'action réelle (à blanc, retiré, gardé, suspendu) et se ferment à l'extinction, au retrait
     du serveur ou du groupe, et quand les alertes du groupe sont coupées.
 
   tools/base_jetable.sh python3 -I tools/essai_dns_verite.py --c build/mh-backoffice-san
 """
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -29,6 +32,7 @@ ACTIF = 'ecrire chez le fournisseur'
 ORIGINE = "revenir a l'enregistrement d'origine"
 NOM = 'verite.exemple.org'
 A, B, V6 = '192.0.2.1', '192.0.2.2', '2001:db8::3'
+ANCIENNE = '203.0.113.99'     # adresse d'aucun serveur du groupe
 
 
 def essais(args, st, racine):
@@ -36,7 +40,11 @@ def essais(args, st, racine):
     faux.demarrer()
     st['env_extra'] = {'MH_DNS_ESSAI_BASE': f'http://127.0.0.1:{faux.port}', 'MH_DNS_ESSAI_VEILLE_S': '1'}
     port = banc.port_libre()
-    hub = banc.Hub('c-dns-verite', Path(args.c).resolve(), banc.env_hub(st, 'essai', port, racine), port, racine)
+
+    def lancer(nom):
+        return banc.Hub(nom, Path(args.c).resolve(), banc.env_hub(st, 'essai', port, racine), port, racine)
+
+    hub = lancer('c-dns-verite')
     pg = st['pg_port']
     try:
         hub.attendre(120)
@@ -122,7 +130,26 @@ def essais(args, st, racine):
         verifier('sonde coupée : b reste dans le DNS', dns() == [A, B], str(dns()))
         psql(pg, "UPDATE service_probes SET enabled = true WHERE name = 'sonde-b'")
 
+        print('Mode actif, aucun cycle encore lancé, un serveur tombe')
+        neuf(A, B)
+        sonde('b', 'ok')
+        regler(allume=True, mode='actif', confirmation=ACTIF, groupes=[groupe(srv('a', A), srv('b', B))])
+        n = len(faux.requetes)
+        sonde('b', 'down')
+        t = attendre('b', bool)
+        verifier('alerte critique : le hub ne sait pas, lancer le cycle', t.startswith('critical ') and 'ne sait pas' in t
+                 and 'lancer le cycle' in t, t)
+        v = appel(port, 'GET', S, admin)[1]['groupes'][0]['serveurs']
+        verifier("l'état le dit à la page (message rouge)", [x.get('presence') for x in v] == [None, 'inconnu'], message(v))
+        verifier('… sans requête au fournisseur', len(faux.requetes) == n, str(faux.requetes[n:]))
+        cycle()
+        v = appel(port, 'GET', S, admin)[1]['groupes'][0]['serveurs']
+        verifier("première mesure : un seul cycle retire b, puis l'état dit « absent »", dns() == [A] and v[1].get('presence') == 'absent',
+                 f'{dns()} {message(v)}')
+
         print('En panne dès la première mesure : alerte')
+        neuf(A, B)
+        regler(allume=True, mode='actif', confirmation=ACTIF, groupes=[groupe(srv('a', A), srv('b', B))])
         cycle()
         t = attendre('b', bool)
         verifier('serveur écarté dès sa première mesure : alerte critique ouverte', dns() == [A] and t.startswith('critical '), f'{dns()} {t}')
@@ -143,6 +170,11 @@ def essais(args, st, racine):
                  message(v))
         verifier('AUCUNE bascule automatique : zéro requête au fournisseur, DNS inchangé', len(faux.requetes) == n and dns() == [A, B],
                  str(faux.requetes[n:]))
+        verifier("l'état dit « à retirer »", v['serveurs'][1].get('presence') == 'a_retirer', message(v))
+        sonde('b', 'degraded')
+        t = attendre('b', lambda x: 'dégradé' in x)
+        verifier("en panne puis dégradé, aucun cycle : l'alerte suit la mesure", t.startswith('warning ') and 'dégradé' in t
+                 and 'en panne' not in t, t)
         sonde('b', 'ok')
         verifier('retour du serveur : alerte fermée sans cycle', attendre('b', lambda x: not x) == '')
         sonde('b', 'down')
@@ -159,12 +191,25 @@ def essais(args, st, racine):
         print("Écriture faite, réponse perdue, puis retour à l'état d'avant")
         sonde('b', 'down')
         cycle(2)
+        faux.mode = 'http500'
+        g = cycle()
+        faux.mode = None
+        t = alerte('b')
+        verifier("lecture du fournisseur ratée, rien d'envoyé : b est toujours dit présent", 'erreur' in g and dns() == [A, B]
+                 and 'encore présent dans le DNS' in t, f'{message(g)} {t}')
+        sonde('b', 'ok')
+        cycle(2)
+        verifier("… et rien n'est à relire", appel(port, 'GET', S, admin)[1]['groupes'][0].get('a_relire') is False)
+        sonde('b', 'down')
+        cycle(2)
         faux.perdre_reponses = 1
         g = cycle()
         faux.perdre_reponses = 0
         verifier('réponse perdue : erreur rendue, alerte ouverte, le fournisseur a pourtant supprimé b',
                  'erreur' in g and alerte('ecriture') != '' and dns() == [A], f'{message(g)} {dns()}')
         verifier("l'état du groupe est annoncé « à relire »", appel(port, 'GET', S, admin)[1]['groupes'][0].get('a_relire') is True)
+        t = alerte('b')
+        verifier("… l'alerte de b n'affirme pas qu'il est encore dans le DNS", 'ne sait pas' in t and 'encore présent' not in t, t)
         sonde('b', 'ok')
         n = len(faux.requetes)
         for _ in range(2):      # b revient avant la fin de l'intervalle : aucune écriture réussie entre-temps
@@ -204,6 +249,82 @@ def essais(args, st, racine):
         t = attendre('b', bool)
         verifier("… et l'alerte dit qu'elle est gardée", 'gardé dans le DNS' in t, t)
 
+        for quoi, extra, reglage in (('secours seulement', {'role': 'secours'}, {'secours_seul': True}), ('poids 0', {'poids': 0}, {})):
+            neuf()
+            for nom in ('a', 'b', 'c'):
+                sonde(nom, 'ok')
+            regler(allume=True, mode='actif', confirmation=ACTIF,
+                   groupes=[groupe(srv('a', A), srv('b', B, **extra), srv('c', V6), **reglage)])
+            cycle()
+            avant = dns()
+            sonde('a', 'down')
+            cycle(4)
+            verifier(f'IPv4 en panne, secours IPv4 sain ({quoi}) : il la remplace', avant == [A, V6] and dns() == [B, V6], f'{avant} {dns()}')
+        for rep, attendu in (('liste_simple', [V6, ANCIENNE]), ('pondere', [ANCIENNE])):
+            neuf(ANCIENNE)
+            for nom, etat in (('a', 'down'), ('c', 'ok')):
+                sonde(nom, etat)
+            regler(allume=True, mode='actif', confirmation=ACTIF, groupes=[groupe(srv('a', A), srv('c', V6), mode_repartition=rep)])
+            g = cycle()
+            verifier(f"ancienne IPv4 d'aucun serveur, IPv4 du groupe en panne ({rep}) : elle reste", dns() == sorted(attendu), f'{dns()} {message(g)}')
+            if rep == 'pondere':
+                verifier('… rien écrit, et la raison est donnée', g.get('erreur') == 'last_address_family' and not faux.cf['lbs']
+                         and not faux.cf['pools'], message(g))
+            else:
+                verifier('… le compte rendu et le journal le disent', g.get('autres_adresses_gardees') == [ANCIENNE] and ANCIENNE in
+                         psql(pg, "SELECT nouveau::text FROM dns_repartition_journal WHERE genre = 'ecriture'"), message(g))
+                verifier('… sa durée de mémorisation est inchangée', [r['ttl'] for r in faux.cf['recs'].values() if r['content'] == ANCIENNE] == [300])
+                sonde('a', 'ok')
+                cycle(2)
+                verifier('… puis elle laisse la place au serveur IPv4 revenu', dns() == [A, V6], str(dns()))
+        neuf(A)
+        sonde('a', 'ok')
+        regler(allume=True, mode='actif', confirmation=ACTIF, groupes=[groupe(srv('a', A), srv('c', V6))])
+        cycle()
+        sonde('a', 'down')
+        cycle(3)
+        sonde('a', 'down', age=3600)
+        regler(groupes=[groupe(srv('a', ANCIENNE), srv('c', V6))])      # nouvelle adresse, sonde périmée
+        cycle(2)
+        verifier("adresse d'un serveur changée, sonde périmée : l'IPv4 publiée reste", dns() == [A, V6], str(dns()))
+
+        print("Hub tué pendant une écriture")
+        neuf(A, B)
+        sonde('a', 'ok')
+        sonde('b', 'ok')
+        regler(allume=True, mode='actif', confirmation=ACTIF, groupes=[groupe(srv('a', A), srv('b', B))])
+        cycle()
+        sonde('b', 'down')
+        cycle(2)
+        psql(pg, "UPDATE dns_repartition_etat SET etat = jsonb_set(etat, '{dernier_changement}', '1')")
+        faux.tenir = threading.Event()
+
+        def cycle_coupe():
+            try:
+                appel(port, 'POST', C, admin, {})
+            except OSError:
+                pass        # hub tué : la réponse ne vient jamais
+
+        fil = threading.Thread(target=cycle_coupe)
+        fil.start()
+        vu = faux.ecrit.wait(30)
+        hub.p.kill()
+        hub.arreter()
+        faux.tenir.set()
+        faux.tenir = None
+        fil.join(60)
+        verifier('hub tué, le fournisseur a déjà supprimé b', vu and dns() == [A], str(dns()))
+        sonde('b', 'ok')
+        hub = lancer('c-dns-verite-2')
+        hub.attendre(120)
+        verifier("au redémarrage, l'état est annoncé « à relire »", appel(port, 'GET', S, admin)[1]['groupes'][0].get('a_relire') is True)
+        # b revenu pendant l'intervalle minimal : la liste voulue redevient celle que le hub avait notée publiée
+        psql(pg, "UPDATE dns_repartition_etat SET etat = jsonb_set(etat, '{dernier_changement}', to_jsonb(extract(epoch FROM now())::bigint))")
+        for _ in range(2):
+            appel(port, 'POST', C, admin, {})
+        g = cycle()
+        verifier('le fournisseur est relu et b revient dans le DNS', dns() == [A, B], f'{message(g)} {dns()}')
+
         print("Alertes : à blanc, extinction, retrait")
         neuf()
         sonde('a', 'ok')
@@ -239,7 +360,7 @@ def essais(args, st, racine):
         rc = hub.arreter()
         faux.arreter()
     verifier('arrêt propre du hub', rc == 0, f'code {rc}')
-    journal_hub = (racine / 'c-dns-verite.log').read_text(errors='replace')
+    journal_hub = ''.join(f.read_text(errors='replace') for f in sorted(racine.glob('c-dns-verite*.log')))
     verifier("journal du hub sans rapport d'assainisseur", 'Sanitizer' not in journal_hub and 'runtime error' not in journal_hub,
              journal_hub[-2000:])
 

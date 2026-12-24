@@ -33,8 +33,9 @@
       lecteur: "Seul un administrateur peut modifier ces réglages ; vous les voyez en lecture seule.",
       manuelT: "Aucune bascule automatique.",
       manuel: "Un serveur en panne reste dans le DNS tant que vous ne lancez pas le cycle. Le hub ne le retire pas seul : il lève une alerte (si les alertes du groupe sont sur « Oui »), à lire dans la page Alertes.",
-      panneDns: function (l, n) { return "En panne et encore présent dans le DNS : " + l + ". Lancez le cycle : il faut " + n + " cycle(s) concordant(s) avant un retrait. Le hub garde toujours au moins une adresse IPv4 et une adresse IPv6 s’il y en a, et le nombre minimum de serveurs réglé."; },
+      panneDns: function (l, n) { return "En panne et encore présent dans le DNS : " + l + ". Lancez le cycle : il faut " + n + " cycle(s) concordant(s) avant un retrait, un seul si le hub n’a encore retenu aucune mesure du serveur. Le hub garde toujours au moins une adresse IPv4 et une adresse IPv6 s’il y en a, et le nombre minimum de serveurs réglé."; },
       panneSusp: function (l) { return "En panne et présent dans le DNS : " + l + ". Le groupe est suspendu : le hub n’y écrit rien avant « Reprendre »."; },
+      panneInc: function (l) { return "En panne, et peut-être encore dans le DNS : " + l + ". Le hub ne le sait pas tant qu’un cycle réussi n’a pas lu le fournisseur. Lancez le cycle (après « Reprendre » si le groupe est suspendu)."; },
       relire: "La dernière écriture a échoué ou a été coupée : la liste publiée affichée ici n’est pas sûre. Le prochain cycle relit le fournisseur avant de décider.",
       cyclesAide: "chaque cycle est lancé à la main",
       illisible: "Les réglages gardés par le hub sont illisibles : la fonction reste éteinte tant qu’ils ne sont pas réécrits.",
@@ -82,8 +83,9 @@
       lecteur: "Only an administrator can change these settings; you see them read-only.",
       manuelT: "No automatic failover.",
       manuel: "A failed server stays in the DNS until you run the round. The hub does not remove it by itself: it raises an alert (if the group’s alerts are set to “Yes”), shown on the Alerts page.",
-      panneDns: function (l, n) { return "Down and still in the DNS: " + l + ". Run the round: " + n + " matching round(s) are needed before a removal. The hub always keeps at least one IPv4 address and one IPv6 address if there are any, and the minimum number of servers you set."; },
+      panneDns: function (l, n) { return "Down and still in the DNS: " + l + ". Run the round: " + n + " matching round(s) are needed before a removal, only one if the hub has not kept any measure of the server yet. The hub always keeps at least one IPv4 address and one IPv6 address if there are any, and the minimum number of servers you set."; },
       panneSusp: function (l) { return "Down and present in the DNS: " + l + ". The group is suspended: the hub writes nothing there until “Resume”."; },
+      panneInc: function (l) { return "Down, and maybe still in the DNS: " + l + ". The hub does not know until a successful round has read the provider. Run the round (after “Resume” if the group is suspended)."; },
       relire: "The last write failed or was cut short: the published list shown here is not certain. The next round reads the provider again before deciding.",
       cyclesAide: "each round is started by hand",
       illisible: "The settings kept by the hub are unreadable: the feature stays off until they are written again.",
@@ -185,10 +187,14 @@
     c += S.cle(x.origine, Vigie.esc(st.origine_sauvegardee ? x.sauvegarde : x.pasSauve), st.origine_sauvegardee ? "var(--okt)" : "var(--mut)");
     if (st.suspendu) { c += S.message("warn", Vigie.esc(x.suspendu)); }
     if (st.a_relire) { c += S.message("warn", Vigie.esc(x.relire)); }
-    // Mesure du rover de contrôle, lue sans attendre un cycle : un serveur en panne encore publié.
-    var morts = d.st.allume && d.st.mode === "actif" ? (st.serveurs || []).filter(function (s) { return s.publie && s.mesure === "panne"; }) : [];
+    // Mesure du rover de contrôle, lue sans attendre un cycle : un serveur en panne encore publié, ou dont le hub ne sait rien.
+    var pannes = d.st.allume && d.st.mode === "actif" ? (st.serveurs || []).filter(function (s) { return s.mesure === "panne"; }) : [];
+    var nomme = function (s) { return s.nom; };
+    var inconnus = pannes.filter(function (s) { return s.presence === "inconnu"; });
+    if (inconnus.length) { c += S.message("err", Vigie.esc(x.panneInc(inconnus.map(nomme).join(", ")))); }
+    var morts = pannes.filter(function (s) { return s.publie && s.presence !== "inconnu"; });
     if (morts.length) {
-      var noms = morts.map(function (s) { return s.nom; }).join(", ");
+      var noms = morts.map(nomme).join(", ");
       c += S.message("err", Vigie.esc(st.suspendu ? x.panneSusp(noms) : x.panneDns(noms, S.nb(g.cycles_retrait, lg))));
     }
     var t = '<div class="tbl" style="margin-top:12px"><table style="min-width:640px"><thead><tr><th>' + x.nom + "</th><th>" + x.adresse + "</th><th>" + x.role + "</th><th>" + x.sante + "</th><th>" +

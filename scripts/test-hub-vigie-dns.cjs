@@ -196,7 +196,19 @@ function ok(cond, quoi) {
     txt = await V(p).locator('main').textContent();
     ok(txt.includes('En panne et présent dans le DNS : beta') && !txt.includes('Lancez le cycle : il faut'), 'suspendu : la page ne demande pas de lancer le cycle');
     ok(txt.includes('Le prochain cycle relit le fournisseur'), 'écriture coupée : liste publiée annoncée non sûre');
-    etatG = {};
+    // Mode actif, aucun cycle encore lancé (ou écriture coupée) : le hub ne sait pas si le serveur en panne est dans le DNS.
+    const inconnu = V(p).locator('main p.msg[role="alert"]').filter({ hasText: 'peut-être encore dans le DNS' });
+    for (const publie of [false, true]) {
+      etatG = {};
+      etatS = { publie, mesure: 'panne', presence: 'inconnu' };
+      await aller(p, 'dns-repartition.html');
+      eq(await inconnu.count(), 1, `actif, présence inconnue (publié noté ${publie}) : message d’alerte`);
+      ok(/beta/.test(await inconnu.textContent()) && /Lancez le cycle/.test(await inconnu.textContent()), 'présence inconnue : serveur nommé, lancer le cycle');
+      eq(await rouge.count(), 0, 'présence inconnue : la page n’affirme pas « encore présent »');
+    }
+    etatS = { publie: false, mesure: 'panne', presence: 'absent' };
+    await aller(p, 'dns-repartition.html');
+    eq(await inconnu.count() + await rouge.count(), 0, 'en panne et absent du DNS : pas de message rouge');
     etatS = { publie: true, mesure: 'ok' };
     await aller(p, 'dns-repartition.html');
     eq(await rouge.count(), 0, 'actif : serveur sain, pas d’alerte');

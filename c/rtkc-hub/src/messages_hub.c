@@ -175,7 +175,7 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"dns.panne_gardee", "DNS {0} : le serveur {1} est en panne et gardé dans le DNS : minimum réglé, dernière adresse de sa famille ou aucun serveur sain"},
 	{"dns.panne_suspendu", "DNS {0} : le serveur {1} est en panne et présent dans le DNS ; groupe suspendu : le hub n'y écrit rien"},
 	{"dns.panne_absente", "DNS {0} : le serveur {1} est en panne ; il n'est pas dans la réponse DNS publiée par le hub"},
-	{"dns.panne_inconnue", "DNS {0} : le serveur {1} est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle"},
+	{"dns.panne_inconnue", "DNS {0} : le serveur {1} est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle, après « Reprendre » si le groupe est suspendu"},
 	{"dns.panne_blanc", "DNS {0} (à blanc) : le serveur {1} est en panne ; rien n'est écrit chez le fournisseur"},
 	{"dns.degrade", "DNS {0} : le serveur {1} est dégradé"},
 	{"dns.pas_revenu", "DNS {0} : le serveur {1} répond de nouveau mais n'est pas revenu dans le DNS ; lancer le cycle"},

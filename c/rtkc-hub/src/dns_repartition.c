@@ -36,6 +36,12 @@ const char *mh_dnsr_repart_nom(mh_dnsr_repart m)
 	return (unsigned)m < 2 ? NOM_REPART[m] : "?";
 }
 
+const char *mh_dnsr_presence_nom(mh_dnsr_presence p)
+{
+	static const char *const NOM[] = {"absent", "inconnu", "a_retirer", "garde", "suspendu"};
+	return (unsigned)p < 5 ? NOM[p] : "?";
+}
+
 static int rang_nom(const char *const *tab, size_t n, const char *s)
 {
 	for (size_t i = 0; i < n; i++)
@@ -621,23 +627,58 @@ static bool ipv6(const mh_dnsr_serveur *s)
 	return strchr(s->adresse, ':') != nullptr;
 }
 
-/* Jamais une famille d'adresses (IPv4, IPv6) vidée : si plus aucun serveur de la famille n'est dans la liste alors
- * que certains sont publiés, les publiés y restent (les sains seulement, s'il y en a). */
-static bool garder_famille(const mh_dnsr_groupe *g, const mh_dnsr_etat *e, bool v6, mh_dnsr_liste *l)
+/* Jamais une famille d'adresses publiée (IPv4, IPv6) vidée, ni réduite à des serveurs en panne alors qu'un autre est
+ * sain. Quand la liste ne porte plus, dans la famille, que des serveurs en panne ou aucun : les sains publiés y restent ;
+ * à défaut le premier sain du groupe y entre, même « secours seulement » ou de poids 0 ; à défaut les publiés y
+ * restent. Une adresse publiée qui n'est celle d'aucun serveur compte comme publiée, et reste s'il n'y a pas mieux.
+ * Une famille où le groupe n'a aucun serveur n'est pas la sienne : ses adresses sortent, comme le groupe le demande. */
+static bool garder_famille(const mh_dnsr_groupe *g, const mh_dnsr_etat *e, bool v6, mh_dnsr_liste *l, bool *autres)
 {
-	bool sain = false, publie = false;
+	bool publie = false, membre = false, sain_publie = false, present = false;
+	size_t reserve = g->n;
 	for (size_t i = 0; i < g->n; i++) {
 		if (ipv6(&g->s[i]) != v6)
 			continue;
-		if (dans(l, i))
-			return false;
+		membre = true;
+		const bool panne = e->s[i].connu && e->s[i].retenu == MH_DNSR_PANNE;
+		if (dans(l, i)) {
+			if (!panne)
+				return false;
+			present = true;
+		}
 		publie = publie || e->s[i].publie;
-		sain = sain || (e->s[i].publie && e->s[i].connu && e->s[i].retenu != MH_DNSR_PANNE);
+		if (e->s[i].connu && !panne) {
+			sain_publie = sain_publie || e->s[i].publie;
+			if (reserve == g->n)
+				reserve = i;
+		}
 	}
-	for (size_t i = 0; publie && i < g->n; i++)
-		if (ipv6(&g->s[i]) == v6 && e->s[i].publie && (!sain || (e->s[i].connu && e->s[i].retenu != MH_DNSR_PANNE)))
+	if (!membre || (!publie && !e->autres[v6]))
+		return false;
+	if (reserve < g->n && !sain_publie) {
+		ajouter(l, reserve, mh_dnsr_poids_effectif(g, reserve, e->s[reserve].retenu));
+		return true;
+	}
+	*autres = !sain_publie && e->autres[v6];
+	if (present && !sain_publie)
+		return false; /* seulement des serveurs en panne, déjà gardés */
+	bool garde = false;
+	for (size_t i = 0; i < g->n; i++)
+		if (ipv6(&g->s[i]) == v6 && e->s[i].publie && (!sain_publie || (e->s[i].connu && e->s[i].retenu != MH_DNSR_PANNE))) {
 			ajouter(l, i, g->s[i].poids);
-	return publie;
+			garde = true;
+		}
+	return garde;
+}
+
+/* Un serveur publié sortirait-il de la réponse à cause de sa santé ? (pas : secours ou poids 0 dont on n'a plus besoin) */
+static bool sorti_par_sante(const mh_dnsr_groupe *g, const mh_dnsr_etat *e, size_t i)
+{
+	const mh_dnsr_srv_etat *s = &e->s[i];
+	if (!s->connu || s->retenu == MH_DNSR_PANNE)
+		return true;
+	return s->retenu == MH_DNSR_DEGRADE && g->s[i].poids > 0 && mh_dnsr_poids_effectif(g, i, s->retenu) == 0 &&
+	       !(g->secours_seul && g->s[i].role == MH_DNSR_SECOURS);
 }
 
 int mh_dnsr_pas(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, int64_t now, mh_dnsr_etat *e, mh_dnsr_resultat *r)
@@ -691,8 +732,7 @@ int mh_dnsr_calculer(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, int64_t 
 	} else {
 		/* jamais de retrait sans mesure valable : un serveur publié et non mesuré à ce cycle reste publié */
 		for (size_t i = 0; i < g->n; i++)
-			if (obs[i] == MH_DNSR_SANS_MESURE && e->s[i].publie && !dans(&l, i) &&
-			    (!e->s[i].connu || e->s[i].retenu == MH_DNSR_PANNE)) {
+			if (obs[i] == MH_DNSR_SANS_MESURE && e->s[i].publie && !dans(&l, i) && sorti_par_sante(g, e, i)) {
 				ajouter(&l, i, g->s[i].poids);
 				r->sans_mesure_gardes++;
 			}
@@ -702,9 +742,9 @@ int mh_dnsr_calculer(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, int64_t 
 				ajouter(&l, i, g->s[i].poids);
 				r->minimum_applique = true;
 			}
-		const bool v4 = garder_famille(g, e, false, &l), v6 = garder_famille(g, e, true, &l);
-		r->famille_gardee = v4 || v6;
 	}
+	const bool v4 = garder_famille(g, e, false, &l, &r->autres_gardees[0]), v6 = garder_famille(g, e, true, &l, &r->autres_gardees[1]);
+	r->famille_gardee = v4 || v6;
 	trier(&l);
 	if (g->repartition == MH_DNSR_PONDERE && !mh_dnsr_parts(l.poids, l.n, l.pct))
 		return -1;
@@ -766,12 +806,17 @@ void mh_dnsr_echec(mh_dnsr_etat *e, int64_t now)
 
 void mh_dnsr_constater(const mh_dnsr_groupe *g, mh_dnsr_etat *e, const char *adresse)
 {
+	bool du_groupe = false;
 	for (size_t i = 0; i < g->n && i < MH_DNSR_SERVEURS_MAX; i++) {
 		if (!adresse)
 			e->s[i].publie = false;
 		else if (!strcmp(g->s[i].adresse, adresse))
-			e->s[i].publie = true;
+			e->s[i].publie = du_groupe = true;
 	}
+	if (!adresse)
+		e->autres[0] = e->autres[1] = false;
+	else if (!du_groupe)
+		e->autres[strchr(adresse, ':') != nullptr] = true;
 }
 
 mh_dnsr_presence mh_dnsr_presence_panne(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, const mh_dnsr_etat *e, size_t i)
@@ -779,8 +824,10 @@ mh_dnsr_presence mh_dnsr_presence_panne(const mh_dnsr_groupe *g, const mh_dnsr_s
 	bool un = false;
 	for (size_t k = 0; k < g->n; k++)
 		un = un || e->s[k].publie;
+	if (e->a_relire) /* écriture ratée ou coupée : ni « présent » ni « absent » n'est sûr */
+		return MH_DNSR_INCONNU;
 	if (i >= g->n || !e->s[i].publie)
-		return i < g->n && !e->a_relire && (e->suspendu || un) ? MH_DNSR_ABSENT : MH_DNSR_INCONNU;
+		return i < g->n && (e->suspendu || un) ? MH_DNSR_ABSENT : MH_DNSR_INCONNU;
 	if (e->suspendu)
 		return MH_DNSR_PRESENT_SUSPENDU;
 	/* ce que décideraient assez de cycles concordants sur les mesures d'aujourd'hui */

@@ -128,6 +128,8 @@ class Faux:
         self.mode = None         # None, 'http500', 'json', 'enorme', 'jeton'
         self.ecritures_permises = None   # nombre d'écritures acceptées avant de répondre 500
         self.signatures_fausses = 0
+        self.tenir = None        # threading.Event : écriture faite, réponse retenue jusqu'à set() (essai_dns_verite.py)
+        self.ecrit = threading.Event()   # une écriture vient d'être faite avec `tenir`
         self.perdre_reponses = 0 # écritures appliquées dont la réponse est perdue (essai_dns_verite.py)
         self.lenteur = 0.0       # secondes d'attente avant chaque réponse (fournisseur lent)
         self.hote = '127.0.0.1'  # nom sous lequel le hub joint le faux fournisseur (signature OVH)
@@ -140,6 +142,9 @@ class Faux:
 
         class H(http.server.BaseHTTPRequestHandler):
             def rendre(self, statut, corps):
+                if srv.tenir is not None and self.command != 'GET':
+                    srv.ecrit.set()
+                    srv.tenir.wait(60)
                 if srv.perdre_reponses > 0 and self.command != 'GET':   # écriture faite, réponse jamais rendue
                     srv.perdre_reponses -= 1
                     self.close_connection = True

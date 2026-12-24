@@ -174,7 +174,7 @@
     "dns.panne_gardee": ["DNS {0} : le serveur {1} est en panne et gardé dans le DNS : minimum réglé, dernière adresse de sa famille ou aucun serveur sain", "DNS {0}: server {1} is down and kept in the DNS: minimum set, last address of its family, or no healthy server"],
     "dns.panne_suspendu": ["DNS {0} : le serveur {1} est en panne et présent dans le DNS ; groupe suspendu : le hub n'y écrit rien", "DNS {0}: server {1} is down and present in the DNS; group suspended: the hub writes nothing there"],
     "dns.panne_absente": ["DNS {0} : le serveur {1} est en panne ; il n'est pas dans la réponse DNS publiée par le hub", "DNS {0}: server {1} is down; it is not in the DNS answer published by the hub"],
-    "dns.panne_inconnue": ["DNS {0} : le serveur {1} est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle", "DNS {0}: server {1} is down; the hub does not know whether it is still in the DNS: run the round"],
+    "dns.panne_inconnue": ["DNS {0} : le serveur {1} est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle, après « Reprendre » si le groupe est suspendu", "DNS {0}: server {1} is down; the hub does not know whether it is still in the DNS: run the round, after “Resume” if the group is suspended"],
     "dns.panne_blanc": ["DNS {0} (à blanc) : le serveur {1} est en panne ; rien n'est écrit chez le fournisseur", "DNS {0} (dry run): server {1} is down; nothing is written at the provider"],
     "dns.degrade": ["DNS {0} : le serveur {1} est dégradé", "DNS {0}: server {1} is degraded"],
     "dns.pas_revenu": ["DNS {0} : le serveur {1} répond de nouveau mais n'est pas revenu dans le DNS ; lancer le cycle", "DNS {0}: server {1} answers again but is not back in the DNS; run the round"],

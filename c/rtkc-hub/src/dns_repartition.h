@@ -158,6 +158,8 @@ typedef struct {
 	bool a_relire;               /* une écriture a raté ou a pu être coupée : ce qui est publié n'est pas sûr. « Rien à
 	                              * changer » est interdit tant que le fournisseur n'a pas été relu (absent d'un état
 	                              * ancien : faux) */
+	bool autres[2];              /* lu chez le fournisseur : une adresse IPv4 [0] ou IPv6 [1] qui n'est celle d'aucun serveur
+	                              * du groupe (mh_dnsr_constater ; jamais gardé en base) */
 } mh_dnsr_etat;
 
 void mh_dnsr_etat_init(mh_dnsr_etat *e);
@@ -187,7 +189,10 @@ typedef struct {
 	mh_dnsr_liste voulue;     /* liste calculée (vide pour GARDE, SANS_DONNEE) */
 	bool tous_en_panne;
 	bool minimum_applique;    /* des serveurs en panne sont gardés pour tenir le minimum */
-	bool famille_gardee;      /* des serveurs publiés sont gardés : sinon plus aucune adresse IPv4 (ou IPv6) */
+	bool famille_gardee;      /* des serveurs sont gardés, ou un sain de réserve ajouté : sinon plus aucune adresse IPv4
+	                           * (ou IPv6) en service */
+	bool autres_gardees[2];   /* IPv4 [0], IPv6 [1] : le groupe a des serveurs de cette famille, aucun en service ; ne pas retirer
+	                           * les adresses publiées qui ne sont celles d'aucun serveur */
 	uint32_t sans_mesure_gardes; /* serveurs publiés gardés faute de mesure valable à ce cycle */
 	int64_t reste_s;          /* ATTENTE : secondes avant le prochain changement permis */
 	uint32_t retires, revenus; /* serveurs sortis / rentrés de la liste publiée par ce calcul */
@@ -212,7 +217,7 @@ void mh_dnsr_echec(mh_dnsr_etat *e, int64_t now);
 /* Retour arrière : plus d'écriture avant « reprendre ». */
 void mh_dnsr_suspendre(mh_dnsr_etat *e, bool oui);
 
-/* Un serveur en panne est-il encore dans le DNS, d'après ce que le hub en sait ? (texte des alertes) */
+/* Un serveur en panne est-il encore dans le DNS, d'après ce que le hub en sait ? (texte des alertes, état rendu à la page) */
 typedef enum {
 	MH_DNSR_ABSENT,             /* pas dans la réponse publiée */
 	MH_DNSR_INCONNU,            /* le hub n'a rien lu ni écrit, ou n'est plus sûr */
@@ -220,6 +225,7 @@ typedef enum {
 	MH_DNSR_PRESENT_GARDE,      /* présent, et un cycle le garderait (minimum, famille d'adresses, aucun sain) */
 	MH_DNSR_PRESENT_SUSPENDU    /* présent, groupe suspendu par un retour arrière */
 } mh_dnsr_presence;
+const char *mh_dnsr_presence_nom(mh_dnsr_presence p);
 mh_dnsr_presence mh_dnsr_presence_panne(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, const mh_dnsr_etat *e, size_t i);
 
 /* Poids effectif d'un serveur dans un état retenu (0 si hors liste). */

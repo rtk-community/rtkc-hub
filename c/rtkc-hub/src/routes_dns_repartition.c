@@ -350,7 +350,7 @@ static json_t *vue_aide(void)
 		"Part du poids gardée par un serveur dégradé (0 : sort comme en panne, sauf s'il faut atteindre le minimum).",
 		"sains_min", "Nombre minimal de serveurs dans la réponse DNS.", "si_tous",
 		"Si tous sont en panne : « garder » le dernier état publié, ou remettre « tous » les serveurs.",
-		"cycles_retrait", "Cycles concordants, chacun lancé à la main, avant de dégrader ou retirer un serveur.", "cycles_retour",
+		"cycles_retrait", "Cycles concordants, chacun lancé à la main, avant de dégrader ou retirer un serveur ; la première mesure retenue compte aussitôt.", "cycles_retour",
 		"Cycles concordants, chacun lancé à la main, avant de reprendre ou rétablir un serveur.", "intervalle_s",
 		"Intervalle minimal entre deux changements chez le fournisseur.", "ttl_s",
 		"Durée de mémorisation côté DNS pendant que la fonction est allumée.", "secours_seul",
@@ -528,7 +528,7 @@ static const char *texte_panne(mh_dnsr_presence p)
 	case MH_DNSR_INCONNU:
 		break;
 	}
-	return "est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle";
+	return "est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle, après « Reprendre » si le groupe est suspendu";
 }
 
 static void veiller_groupe(mh_db *db, const mh_dnsr_reglage *rg, const mh_dnsr_groupe *g)
@@ -561,14 +561,16 @@ static void veiller_groupe(mh_db *db, const mh_dnsr_reglage *rg, const mh_dnsr_g
 				snprintf(msg, sizeof msg, "DNS %s (à blanc) : le serveur %s est en panne ; rien n'est écrit chez le fournisseur",
 					 g->id, nom);
 			alerte_tenir(db, g, nom, "critical", msg, true);
-		} else if (obs[i] == MH_DNSR_DEGRADE && s->connu && s->retenu == MH_DNSR_DEGRADE) {
-			snprintf(msg, sizeof msg, "DNS %s : le serveur %s est dégradé", g->id, nom);
-			alerte_tenir(db, g, nom, "warning", msg, true);
-		} else if (obs[i] == MH_DNSR_OK) {
-			if (actif && !e.suspendu && !s->publie && s->connu && s->retenu == MH_DNSR_PANNE) {
+		} else if (obs[i] == MH_DNSR_OK || obs[i] == MH_DNSR_DEGRADE) {
+			/* une alerte « en panne » déjà ouverte suit la mesure sans attendre un cycle */
+			if (actif && !e.suspendu && !e.a_relire && !s->publie && s->connu && s->retenu == MH_DNSR_PANNE) {
 				snprintf(msg, sizeof msg,
 					 "DNS %s : le serveur %s répond de nouveau mais n'est pas revenu dans le DNS ; lancer le cycle", g->id, nom);
 				alerte_tenir(db, g, nom, "warning", msg, false);
+			} else if (obs[i] == MH_DNSR_DEGRADE) {
+				/* neuve seulement quand les cycles l'ont confirmé */
+				snprintf(msg, sizeof msg, "DNS %s : le serveur %s est dégradé", g->id, nom);
+				alerte_tenir(db, g, nom, "warning", msg, s->connu && s->retenu == MH_DNSR_DEGRADE);
 			} else {
 				snprintf(msg, sizeof msg, "DNS %s : le serveur %s est rétabli", g->id, nom);
 				alerte_fermer(db, g, nom, msg);
@@ -1157,7 +1159,37 @@ static const char *explication_code(const char *code)
 		return "OVH : la racine de la zone n'est pas prise en charge (choisir un sous-domaine) : rien n'est écrit";
 	if (!strcmp(code, "foreign_pool"))
 		return "une réserve d'origines de ce nom existe déjà et n'a pas été créée par le hub : rien n'est écrit";
+	if (!strcmp(code, "last_address_family"))
+		return "la dernière adresse IPv4 ou IPv6 publiée n'est celle d'aucun serveur du groupe, et aucun serveur en service ne "
+		       "la remplace : rien n'est écrit";
 	return nullptr;
+}
+
+/* Adresses publiées qui ne sont celles d'aucun serveur, à garder parce que ce sont les dernières de leur famille :
+ * ajoutées à `v` (déjà `n` éléments, `max` au plus) avec leur durée d'origine. Rend le nouveau nombre. */
+static size_t autres_gardees(const mh_dnsr_groupe *g, const mh_dnsr_resultat *r, const char *contenu, uint32_t ttl,
+			     mh_dnsf_voulu *v, size_t n, size_t max)
+{
+	if (!r->autres_gardees[strchr(contenu, ':') != nullptr] || n >= max)
+		return n;
+	for (size_t i = 0; i < g->n; i++)
+		if (!strcmp(g->s[i].adresse, contenu))
+			return n;
+	for (size_t i = 0; i < n; i++)
+		if (!strcmp(v[i].contenu, contenu))
+			return n;
+	snprintf(v[n].contenu, sizeof v[n].contenu, "%s", contenu);
+	v[n].ttl = ttl;
+	return n + 1;
+}
+
+/* Une famille d'adresses publiée n'aurait-elle plus aucun serveur du groupe dans la liste ? */
+static bool famille_perdue(const mh_dnsr_groupe *g, const mh_dnsr_resultat *r)
+{
+	bool a[2] = {false, false};
+	for (size_t k = 0; k < r->voulue.n; k++)
+		a[strchr(g->s[r->voulue.idx[k]].adresse, ':') != nullptr] = true;
+	return (r->autres_gardees[0] && !a[0]) || (r->autres_gardees[1] && !a[1]);
 }
 
 static void voulus_de(const mh_dnsr_groupe *g, const mh_dnsr_liste *l, mh_dnsf_voulu *v)
@@ -1280,8 +1312,11 @@ static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, con
 					mh_dnsr_resultat r2;
 					if (mh_dnsr_calculer(g, obs, now, &e, &r2) != 0 || r2.voulue.n == 0) {
 						code = "calcul";
+					} else if (pondere && famille_perdue(g, &r2)) {
+						code = "last_address_family"; /* un équilibreur ne porte que des serveurs du groupe */
 					} else {
 						r.voulue = r2.voulue;
+						memcpy(r.autres_gardees, r2.autres_gardees, sizeof r.autres_gardees);
 						json_object_set_new(rep, "voulue", vue_liste(g, &r.voulue));
 						json_object_set_new(vou, "serveurs", vue_liste(g, &r.voulue));
 					}
@@ -1292,9 +1327,23 @@ static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, con
 					origines_de(g, &r.voulue, og);
 					code = mh_dnsf_plan_pondere(&cur, &pe, og, r.voulue.n, g->ttl_s, &plan);
 				} else if (!code) {
-					mh_dnsf_voulu vo[MH_DNSR_SERVEURS_MAX];
+					enum { VMAX = MH_DNSR_SERVEURS_MAX + MH_DNSF_ENR_MAX + MH_DNSR_SERVEURS_MAX };
+					mh_dnsf_voulu vo[VMAX];
 					voulus_de(g, &r.voulue, vo);
-					code = mh_dnsf_plan_calculer(&cur, vo, r.voulue.n, false, &plan);
+					size_t nv = r.voulue.n;
+					for (size_t k = 0; k < cur.n; k++)
+						nv = autres_gardees(g, &r, cur.v[k].contenu, cur.v[k].ttl, vo, nv, VMAX);
+					for (size_t k = 0; pe.lb && k < pe.no; k++)
+						nv = autres_gardees(g, &r, pe.orig[k].contenu, g->ttl_s, vo, nv, VMAX);
+					json_t *ag = json_array();
+					for (size_t k = r.voulue.n; ag && k < nv; k++)
+						json_array_append_new(ag, json_string(vo[k].contenu));
+					if (json_array_size(ag)) { /* dit au compte rendu et au journal */
+						json_object_set(rep, "autres_adresses_gardees", ag);
+						json_object_set(vou, "autres_adresses_gardees", ag);
+					}
+					json_decref(ag);
+					code = mh_dnsf_plan_calculer(&cur, vo, nv, false, &plan);
 					if (!code && nettoyer)
 						code = mh_dnsf_plan_nettoyage(&pe, &plan);
 				}
@@ -1340,7 +1389,9 @@ static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, con
 				}
 			} else {
 				mh_dnsr_echec(&e, now);
-				char det[200];
+				if (!plan.n) /* rien n'a été envoyé (lecture ratée, refus) : ce que le hub sait du DNS reste vrai */
+					e.a_relire = avant.a_relire;
+				char det[320];
 				const char *ex = explication_code(code);
 				snprintf(det, sizeof det, "échec : %s%s%s%s (%zu/%zu opération(s) faites)", code, ex ? " (" : "",
 					 ex ? ex : "", ex ? ")" : "", faites, plan.n);
@@ -1647,11 +1698,18 @@ void mh_h_c_seul_dns_repartition_etat(mh_ctx *c)
 							    "pire", (json_int_t)e.s[k].pire, "mieux", (json_int_t)e.s[k].mieux, "publie", e.s[k].publie,
 							    "poids_effectif", (int)(e.s[k].connu ? mh_dnsr_poids_effectif(g, k, e.s[k].retenu) : 0)));
 		/* dernière mesure valable de chaque serveur, sans attendre un cycle (éteint : les sondes ne sont pas lues) */
+		mh_dnsr_sante obs[MH_DNSR_SERVEURS_MAX];
 		for (size_t k = 0; sv && rg.allume && k < json_array_size(sv); k++) {
 			bool p;
 			int64_t echecs;
-			json_object_set_new(json_array_get(sv, k), "mesure", json_string(mh_dnsr_sante_nom(mesure(db, &g->s[k], &p, &echecs))));
+			obs[k] = mesure(db, &g->s[k], &p, &echecs);
+			json_object_set_new(json_array_get(sv, k), "mesure", json_string(mh_dnsr_sante_nom(obs[k])));
 		}
+		/* mode actif : un serveur en panne est-il encore dans le DNS, d'après ce que le hub en sait ? */
+		for (size_t k = 0; sv && rg.allume && rg.mode == MH_DNSR_ACTIF && k < json_array_size(sv); k++)
+			if (obs[k] == MH_DNSR_PANNE)
+				json_object_set_new(json_array_get(sv, k), "presence",
+						    json_string(mh_dnsr_presence_nom(mh_dnsr_presence_panne(g, obs, &e, k))));
 		for (size_t k = 0; sv && g->repartition == MH_DNSR_PONDERE && k < json_array_size(sv); k++)
 			json_object_set_new(json_array_get(sv, k), "pct", json_integer(e.s[k].publie ? e.s[k].pct : 0));
 		int64_t reste = e.dernier_changement > 0 ? (int64_t)g->intervalle_s - (now - e.dernier_changement) : 0;
