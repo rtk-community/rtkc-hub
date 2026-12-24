@@ -14,6 +14,7 @@
 #include "gnss_vrs/gv_synthese.h"
 #include "gnss_vrs/gv_tropo.h"
 #include "vbs_plus/vp_tropo.h"
+#include "vbs_plus/vp_champ.h"
 #include "vbs_plus/vp_fabrique.h"
 #include "vbs_plus/vp_niveau.h"
 #include "vp_scene.h"
@@ -1043,6 +1044,43 @@ static void glonass_est_porte_depuis_l_ancre_sans_correction_de_reseau(void)
     reseau_fermer(&r);
 }
 
+/* L'en-tête de vp_champ_courbure : un point hors du triangle est accepté, et une surface n'est rendue que si son gain
+ * reste sous la limite (constat : le comportement n'a pas changé). */
+static void la_courbure_accepte_un_point_hors_du_triangle_dans_la_limite_du_gain(void)
+{
+    reseau r;
+    bool ok = reseau_ouvrir(&r, VP_SC_CALME, 30.0, 12.5, 720.0, 700);
+    VERIFIER(ok);
+    size_t dehors = 0;
+    for (size_t t = 0; ok && t < r.core.n_triangles; t++) {
+        const size_t *som = r.core.triangles[t].stations;
+        const double *a = &r.coords[2 * som[0]], *b = &r.coords[2 * som[1]], *c = &r.coords[2 * som[2]];
+        /* Près du triangle, puis très loin ; de l'autre côté du milieu de [b, c] à chaque fois. */
+        for (int loin = 0; loin < 2; loin++) {
+            double pas = loin ? 20.0 : 0.05;
+            double p[2] = {0.5 * (b[0] + c[0]) + pas * (0.5 * (b[0] + c[0]) - a[0]), 0.5 * (b[1] + c[1]) + pas * (0.5 * (b[1] + c[1]) - a[1])};
+            double w[3];
+            VERIFIER(gv_poids_barycentriques(a, b, c, p, w) == GC_OK && w[0] < 0.0);
+            vp_courbure_sat *cs = nullptr;
+            size_t n = 0;
+            VERIFIER(vp_champ_courbure(&r.core, &r.ep, r.coords, VP_N_BASES, t, p[0], p[1], &cs, &n) == GC_OK);
+            for (size_t i = 0; i < n; i++) VERIFIER(cs[i].gain <= VP_CHAMP_GAIN_MAX);
+            if (loin)
+                VERIFIER(n == 0);
+            else
+                dehors += n;
+            free(cs);
+        }
+    }
+    VERIFIER(dehors > 0);
+    if (ok) {
+        vp_courbure_sat *cs = nullptr;
+        size_t n = 0;
+        VERIFIER(vp_champ_courbure(&r.core, &r.ep, r.coords, VP_N_BASES, r.core.n_triangles, 0.0, 0.0, &cs, &n) == GC_NONE);
+    }
+    reseau_fermer(&r);
+}
+
 /* Sans table des niveaux (GLONASS, ou aucun niveau), le seul signe d'un saut venu d'un MSM est le temps de
  * verrouillage qui recule. */
 static void un_verrouillage_qui_recule_est_un_saut_pour_la_session(void)
@@ -1109,6 +1147,7 @@ int main(int argc, char **argv)
     ESSAI(la_pente_d_altitude_se_mesure_avec_du_relief_et_pas_sans);
     ESSAI(le_krigeage_du_plan_passe_par_les_bases_et_suit_le_plan_par_temps_calme);
     ESSAI(glonass_est_porte_depuis_l_ancre_sans_correction_de_reseau);
+    ESSAI(la_courbure_accepte_un_point_hors_du_triangle_dans_la_limite_du_gain);
     ESSAI(un_verrouillage_qui_recule_est_un_saut_pour_la_session);
     ESSAI(un_verrouillage_plus_court_que_l_absence_est_un_saut_pour_la_session);
     printf("%d essais, %d vérifications en échec\n", essais, echecs);

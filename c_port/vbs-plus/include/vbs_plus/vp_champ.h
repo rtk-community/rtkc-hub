@@ -40,7 +40,9 @@ typedef struct {
 
 /* `coords` : 2 × n_coords (est, nord, en mètres) ; `triangle` : rang du triangle du point ;
  * (est, nord) : le point. Tableau alloué (free) des satellites pour lesquels la surface existe.
- * GC_OK, GC_NONE (point hors du triangle, ou triangle inconnu), GC_ERR_NULL, GC_ERR_NOMEM. */
+ * Un point hors du triangle est accepté : le plan du triangle y est prolongé, et la surface n'est rendue
+ * que si son gain ne dépasse pas VP_CHAMP_GAIN_MAX. GC_OK, GC_NONE (triangle inconnu ou plat, trop de
+ * bases, aucune correction de base), GC_ERR_NULL, GC_ERR_NOMEM. */
 [[nodiscard]] int vp_champ_courbure(const ge_net_core *core, const ge_net_epoch *ep, const double *coords, size_t n_coords,
                                     size_t triangle, double est, double nord, vp_courbure_sat **out, size_t *n);
 
