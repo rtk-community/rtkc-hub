@@ -208,13 +208,15 @@ static json_t *releve_attentes(const mh_app *app)
 	const mh_attentes_http *a = &app->attentes;
 	const mh_attentes_sql *sql = mh_db_attentes(app->db);
 	time_t maintenant = time(nullptr);
-	return json_pack("{s:s,s:o,s:o,s:o,s:o,s:o,s:o,s:o,s:I}",
+	return json_pack("{s:s,s:o,s:o,s:o,s:o,s:o,s:o,s:o,s:I,s:o,s:o,s:I}",
 			 "source", "back-office", "unix_s", maintenant == (time_t)-1 ? json_null() :
 			 json_integer((json_int_t)maintenant),
 			 "file", durees(&a->file), "traitement", durees(&a->traitement),
 			 "rappel", durees(&a->rappel), "station", durees(&a->station),
 			 "acquisition_sql", durees(&sql->acquisition), "possession_sql", durees(&sql->possession),
-			 "echecs_sql", (json_int_t)atomic_load(&sql->refus));
+			 "echecs_sql", (json_int_t)atomic_load(&sql->refus),
+			 "file_calcul", durees(&a->attente_calcul), "calcul", durees(&a->calcul),
+			 "refus_calcul", (json_int_t)atomic_load(&a->refus_calcul));
 }
 
 /* GET /api/v1/host/resources (équipe) */

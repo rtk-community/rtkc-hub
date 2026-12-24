@@ -555,13 +555,20 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 	const char *vi[9] = {id, d.id, key, sha, f[0].s, fpg, tpg, iv, arr.data};
 	static const unsigned ti[9] = {MH_OID_TEXT,	   MH_OID_TEXT,	       MH_OID_UUID,   MH_OID_TEXT,	 MH_OID_TEXT,
 				       MH_OID_TIMESTAMPTZ, MH_OID_TIMESTAMPTZ, MH_OID_FLOAT8, MH_OID_TEXT_ARRAY};
+	mh_calcul *job = mh_calcul_reserver(c->app, run_job, id);
+	if (!job) {
+		mh_station_unavailable(c, nullptr);
+		goto out;
+	}
 	r = mh_qt(db, SQL_RJ_INSERT, 9, vi, nullptr, ti);
 	if (!mh_db_ok(r)) {
+		mh_calcul_annuler(job);
 		mh_station_unavailable(c, r);
 		r = nullptr;
 		goto out;
 	}
 	if (PQntuples(r) != 1) {
+		mh_calcul_annuler(job);
 		/* Course entre deux envois de la même clé : on rend le travail de l'autre. */
 		PQclear(r);
 		r = mh_qt(db, SQL_RJ_IDEM2, 2, vk, nullptr, tk);
@@ -574,9 +581,13 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 		mh_rinex_reply(c, 202, mh_rinex_job_json(r), true);
 		goto out;
 	}
-	char *job = strdup(id);
-	if (job && mh_fond_lancer(c->app, run_job, job, free) != 0)
-		mh_warn("RINEX : travail non lancé");
+	if (mh_calcul_lancer(job) != 0) {
+		const char *vf[2] = {id, "calcul non lancé"};
+		static const unsigned tf[2] = {MH_OID_TEXT, MH_OID_TEXT};
+		PQclear(mh_qt(db, SQL_RJ_FAILED, 2, vf, nullptr, tf));
+		mh_station_unavailable(c, nullptr);
+		goto out;
+	}
 	mh_rinex_reply(c, 202, mh_rinex_job_json(r), false);
 out:
 	PQclear(r);

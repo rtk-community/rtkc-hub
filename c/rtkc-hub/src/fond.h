@@ -22,4 +22,11 @@ NODISCARD bool mh_fond_arret_demande(void);
 /* Demande l'arrêt, puis attend la fin de tous les travaux lancés (arrêt du programme, essais). */
 void mh_fond_attendre(void);
 
+/* Réserver avant de créer la ligne SQL. Une réservation porte une copie de
+ * l'identifiant. La rendre une fois, par annulation ou par lancement. */
+typedef struct mh_calcul mh_calcul;
+NODISCARD mh_calcul *mh_calcul_reserver(mh_app *app, mh_fond_fn fn, const char *id);
+void mh_calcul_annuler(mh_calcul *t);
+NODISCARD int mh_calcul_lancer(mh_calcul *t);
+
 #endif

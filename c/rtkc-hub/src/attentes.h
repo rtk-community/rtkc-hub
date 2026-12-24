@@ -13,7 +13,8 @@ typedef struct {
 } mh_attente;
 
 typedef struct {
-	mh_attente file, traitement, rappel, station;
+	mh_attente file, traitement, rappel, station, attente_calcul, calcul;
+	_Atomic uint64_t refus_calcul;
 } mh_attentes_http;
 
 typedef struct {

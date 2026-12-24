@@ -422,8 +422,15 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 	const char *vi[7] = {id, d.id, key, sha, q[0].s, bl, qs};
 	static const unsigned ti[7] = {MH_OID_TEXT, MH_OID_TEXT, MH_OID_UUID, MH_OID_TEXT,
 				       MH_OID_TEXT, MH_OID_INT8, MH_OID_FLOAT8};
+	mh_calcul *job = mh_calcul_reserver(c->app, run_job, id);
+	if (!job) {
+		remove_job_dir(dir);
+		mh_station_unavailable(c, nullptr);
+		goto out;
+	}
 	r = mh_qt(db, SQL_PPK_INSERT, 7, vi, nullptr, ti);
 	if (!mh_db_ok(r)) {
+		mh_calcul_annuler(job);
 		/* Sans ligne en base, la purge ne retrouverait jamais ce journal de rover. */
 		remove_job_dir(dir);
 		mh_station_unavailable(c, r);
@@ -431,6 +438,7 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 		goto out;
 	}
 	if (PQntuples(r) != 1) {
+		mh_calcul_annuler(job);
 		remove_job_dir(dir);
 		PQclear(r);
 		r = mh_qt(db, SQL_PPK_IDEM2, 2, vk, nullptr, tk);
@@ -443,12 +451,12 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 		mh_rinex_reply(c, 202, job_json(r), true);
 		goto out;
 	}
-	char *job = strdup(id);
-	if (!job || mh_fond_lancer(c->app, run_job, job, free) != 0) {
-		mh_warn("PPK : travail non lancé");
+	if (mh_calcul_lancer(job) != 0) {
 		const char *vf[2] = {id, "calcul non lancé"};
 		static const unsigned tf[2] = {MH_OID_TEXT, MH_OID_TEXT};
 		PQclear(mh_qt(db, SQL_PPK_FAILED, 2, vf, nullptr, tf));
+		mh_station_unavailable(c, nullptr);
+		goto out;
 	}
 	mh_rinex_reply(c, 202, job_json(r), false);
 out:
