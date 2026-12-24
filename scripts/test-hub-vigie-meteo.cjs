@@ -357,7 +357,8 @@ function hubNeuf(o) {
       await s.inter('roti').click();
       await confirmer(s, 'Éteindre');
       await dlg.waitFor({ state: 'detached' });
-      await s.bloc.locator('[data-partie="roti"] .msg').waitFor();
+      // Le message de l'action d'avant (« activé ») peut être encore là : on attend celui du refus.
+      await s.bloc.locator('[data-partie="roti"] .msg').filter({ hasText: 'Le hub a refusé' }).waitFor();
       ok((await s.bloc.locator('[data-partie="roti"]').innerText()).includes('Le hub a refusé : refus d’essai du faux hub') || (await s.bloc.locator('[data-partie="roti"]').innerText()).includes('Le hub a refusé : refus d\'essai du faux hub'),
         'refus du hub après une fenêtre : la fenêtre se ferme et la page dit le refus');
       eq(await s.inter('roti').getAttribute('data-on'), 'true', 'refus du hub : l\'interrupteur montre l\'état vrai (toujours allumé)');
