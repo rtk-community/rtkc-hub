@@ -117,7 +117,7 @@ function fauxServeur() {
     eq((await V(p).locator('main h1').first().textContent()).trim(), 'Météo et ionosphère', 'page : titre');
     eq(await V(p).locator('#mt-etat').innerText(), 'Météo et ionosphère : coupé', 'hub neuf : le bandeau dit « coupé »');
     let t = await texte(p);
-    ok(t.includes('Le hub ne contacte aucun service météo. Rien ne sort.') && t.includes('Ce que vous pouvez allumer aujourd’hui :') && t.includes('À venir, pas encore dans cette version :') && t.includes('Une base n’est interrogée que si son propriétaire a donné son accord.'),
+    ok(t.includes('Le hub ne contacte aucun service météo. Rien ne sort.') && t.includes('Ce que vous pouvez allumer aujourd’hui :') && !t.includes('À venir') && t.includes('Une base n’est interrogée que si son propriétaire a donné son accord.'),
       'hub neuf : la page dit ce que la fonction apporterait, et la règle de l\'accord');
     eq(await V(p).locator('.subs a').evaluateAll((as) => as.map((x) => x.getAttribute('href')).filter((h) => h === 'meteo.html').length), 1, 'menu Réseau : la sous-rubrique « Météo et ionosphère » est là, fonction éteinte');
     eq(await V(p).locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => (b.getAttribute('data-ms') || b.id) + '=' + b.getAttribute('aria-checked'))),

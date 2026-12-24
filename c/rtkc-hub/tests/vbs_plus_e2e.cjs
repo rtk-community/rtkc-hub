@@ -420,36 +420,22 @@ async function testCandidat(browser) {
   await verifierEtat(page,"absent");
   await ctrl(page,".subs a[href='moteurs.html']").click();
   await ctrl(page,"#engines").waitFor();
-  for (const id of ["vbs","ppp","ssr","mrtklib","rtklib-ex"]) {
-    assert.match(await ctrl(page,'[data-engine="'+id+'"]').innerText(),/Pas encore branché/);
-  }
-  for (const [id,version] of [["mrtklib","v0.7.20"],["rtklib-ex","v2.5.1"]]) {
+  // VBS, PPP et SSR existent dans le hub : leur fiche mène à leur page. MRTKLIB et RTKLIB-EX n'y sont pas : aucune fiche.
+  for (const [id,cible] of [["vbs","vbs.html"],["ppp","ginan.html#ppp-bases"],["ssr","ssr.html"]]) {
     const fiche = ctrl(page,'[data-engine="'+id+'"]');
-    assert((await fiche.innerText()).includes(version));
-    assert.match(await fiche.innerText(),/BSD-2-Clause/);
-    assert.match(await fiche.innerText(),/Non validé/i);
+    assert.match(await fiche.innerText(),/Réglé dans sa propre page/);
+    assert.equal(await fiche.locator('a[href="'+cible+'"]').count(),1);
     assert.equal(await fiche.locator("input").count(),0);
   }
+  for (const id of ["mrtklib","rtklib-ex"]) assert.equal(await ctrl(page,'[data-engine="'+id+'"]').count(),0);
+  assert.doesNotMatch(await ctrl(page,"#engines").innerText(),/Pas encore branché|Rôle envisagé|Sortie prévue|MRTKLIB|RTKLIB/);
   assert.match(await ctrl(page,'[data-engine="near"]').innerText(),/Lecture seule/);
   assert.match(await ctrl(page,'[data-engine="vbs-plus"]').innerText(),/Non validé/i);
   assert.equal(await ctrl(page,"#vbsp-toggle").isChecked(),false);
-  log("NEAR en lecture, VBS+ non validé, VBS, PPP, SSR, MRTKLIB et RTKLIB-EX non branchés");
+  log("NEAR en lecture, VBS+ non validé ; VBS, PPP et SSR mènent à leur page ; aucun moteur absent montré");
   await verifierCatalogue(page,"refused");
   const tag = ctrl(page,"[data-engine=vbs-plus] .mot-validation");
   assert.match(await tag.innerText(),/Non validé/i);
-  const badge = await tag.evaluate(n=>n.innerHTML);
-  for(const id of ["mrtklib","rtklib-ex"]) {
-    assert.equal(await ctrl(page,"[data-engine="+id+"] .mot-validation").evaluate(n=>n.innerHTML),badge);
-  }
-  for(const id of ["vbs","ppp","ssr"]) {
-    const carte=ctrl(page,"[data-engine="+id+"]");
-    assert.equal(await carte.locator("dd").count(),2);
-    assert.doesNotMatch(await carte.locator("dl").innerText(),/Non disponible/i);
-    if(id!=="vbs") {
-      assert.match(await carte.innerText(),/Ginan/);
-      assert.match(await carte.locator('a[href="ssr.html"]').innerText(),/Consulter/);
-    }
-  }
   assert.match(await ctrl(page,"#engine-budget .mot-portee-budget").innerText(),/conteneur/i);
   await capture(page,"budget-refus","dark");
   await requete(page,conseils,"PUT",conseilVP,[400]);

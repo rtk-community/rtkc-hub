@@ -31,8 +31,6 @@
         "la comparaison de ces retards avec une station du réseau EPN, à lire dans la fiche de chaque base ;",
         "la météo du modèle pour chaque base dont le propriétaire est d’accord, à lire dans la fiche de la base ;",
         "un essai d’Open-Meteo sur un lieu public, avec la valeur reçue."],
-      aVenir: "À venir, pas encore dans cette version :",
-      futurs: ["un avis quand la neige, le vent ou l’orage menacent une antenne."],
       accord: "Une base n’est interrogée que si son propriétaire a donné son accord.",
       allumer: "Pour une seule partie : son interrupteur, juste dessous.",
       maitreSous: "Un geste pour tout allumer ou tout éteindre.",
@@ -102,8 +100,6 @@
         "the comparison of these delays with a station of the EPN network, to read on each base’s page;",
         "the model weather for each base whose owner agrees, to read on the base’s page;",
         "an Open-Meteo try on a public place, with the value received."],
-      aVenir: "Coming later, not in this version yet:",
-      futurs: ["a notice when snow, wind or storms threaten an antenna."],
       accord: "A base is queried only if its owner has given consent.",
       allumer: "For a single part: its own switch, just below.",
       maitreSous: "One switch turns everything on or off.",
@@ -333,12 +329,11 @@
     var sous = admin(d) ? p(esc(x.maitreSous)) + S.annonce("maitre") +
       (suite ? '<div data-mt-arret>' + S.message("err", esc(suite.muet ? x.mCoupure(suite.nom) : x.mArret(suite.nom, suite.raison))) + S.rangee(S.bouton(esc(x.mReessayer), { act: "maitreReessayer", plein: true })) + "</div>" : "") : "";
     if (!n) {
-      // Ce que la page promet, elle le tient : ce qui n'est pas encore livré est rangé sous « À venir ».
+      // Ce que la page promet, elle le tient : rien de ce qui n'est pas livré n'y figure.
       var liste = function (ls, quoi) {
         return '<ul data-mt-liste="' + quoi + '" style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.7;color:var(--ink2);max-width:80ch">' + ls.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ul>";
       };
       return '<section class="p c12" data-mt="bandeau" data-etat="coupe">' + tete(false, esc(x.origine)) + sous + p(esc(x.rien), true) + p(esc(x.verriez)) + liste(x.apports, "aujourdhui") +
-        p(esc(x.aVenir)) + liste(x.futurs, "a-venir") +
         p(esc(x.accord), true) + (admin(d) ? p(esc(x.allumer)) : droits) + "</section>";
     }
     var puces = ps.map(function (q) {

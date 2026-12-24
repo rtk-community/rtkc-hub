@@ -320,7 +320,16 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(/New transformation/.test(await main().locator('.ph').textContent()), 'anglais : « New transformation »');
     await p.setViewportSize({ width: 360, height: 800 });
     await ouvrir('flux.html');
-    ok(await main().locator('svg[role="img"]').count() === 0 && await main().locator('section.p.c12 > div[style*="border-top"]').count() === 8, 'téléphone : schéma du flux en liste (8 liaisons)');
+    // Seulement les liaisons de ce qui est allumé : 2 quand VBS, combinaison et Ginan sont éteints, 8 quand tout est allumé.
+    const enListe = async () => [await main().locator('svg[role="img"]').count(), await main().locator('section.p.c12 > div[style*="border-top"]').count()];
+    eq(await enListe(), [0, 2], 'téléphone : schéma du flux en liste (2 liaisons, le reste éteint)');
+    const vbsTel = (await api('GET', '/api/v1/vbs')).j, ssrTel = (await api('GET', '/api/v1/ssr')).j;
+    await p.route('**/api/v1/vbs', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...vbsTel, enabled: true }) }));
+    await p.route('**/api/v1/ssr', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...ssrTel, config: { ...ssrTel.config, enabled: true, ginan_enabled: true } }) }));
+    await ouvrir('flux.html');
+    eq(await enListe(), [0, 8], 'téléphone : schéma du flux en liste (8 liaisons, tout allumé ; réponses remplacées)');
+    await p.unroute('**/api/v1/vbs');
+    await p.unroute('**/api/v1/ssr');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : rien ne dépasse en largeur (flux)');
     await ouvrir('sessions.html');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : rien ne dépasse en largeur (sessions)');

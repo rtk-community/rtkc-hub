@@ -16,6 +16,7 @@
       chargement: "Chargement…", memoire: "Mémoire par service", surTotal: function (t) { return "% de " + t; }, inconnue: "inconnue", inconnu: "inconnu",
       noms: { caster: "Caster", backoffice: "Back-office", "back-office": "Back-office", db: "Base de données", postgres: "Base de données", qc: "Contrôle qualité (gnss-qc)", "gnss-qc": "Contrôle qualité (gnss-qc)",
         ppp: "PPP des bases", "gnss-ppp": "PPP des bases", ginan: "Ginan", vbs: "Service VBS", vbsd: "Service VBS", host: "Agent de la machine" },
+      sansGinan: "Ginan n’est pas installé sur ce serveur : ce budget ne sert qu’une fois Ginan installé (./deploy/install.sh --ginan).",
       budget: "Budget de Ginan", souhaite: "souhaité", applique: "appliqué", coeurs: "Cœurs", memoireL: "Mémoire",
       coeursVal: function (c, n) { return n ? c + " sur " + n : String(c); }, goVal: function (g) { return g + " Go"; },
       coeursAide: "Au moins 1 cœur reste au hub et au caster.", memAide: "Au moins 2 Go restent au hub et au caster.",
@@ -36,6 +37,7 @@
       chargement: "Loading…", memoire: "Memory per service", surTotal: function (t) { return "% of " + t; }, inconnue: "unknown", inconnu: "unknown",
       noms: { caster: "Caster", backoffice: "Back-office", "back-office": "Back-office", db: "Database", postgres: "Database", qc: "Quality control (gnss-qc)", "gnss-qc": "Quality control (gnss-qc)",
         ppp: "Base PPP", "gnss-ppp": "Base PPP", ginan: "Ginan", vbs: "VBS service", vbsd: "VBS service", host: "Machine agent" },
+      sansGinan: "Ginan is not installed on this server: this budget is of use only once Ginan is installed (./deploy/install.sh --ginan).",
       budget: "Ginan budget", souhaite: "wanted", applique: "applied", coeurs: "Cores", memoireL: "Memory",
       coeursVal: function (c, n) { return n ? c + " of " + n : String(c); }, goVal: function (g) { return g + " GB"; },
       coeursAide: "At least 1 core stays with the hub and the caster.", memAide: "At least 2 GB stay with the hub and the caster.",
@@ -88,7 +90,8 @@
     var p = r.policy || {}, want = p.desired || {}, ok = admin(d), app = r.application;
     var cpus = S.brouillon(ID_C, want.cpus ? x.coeursVal(nbFr(want.cpus, lg), ncpu) : ""), mem = S.brouillon(ID_M, want.memory_mib ? x.goVal(nbFr(Math.round(want.memory_mib * MIO / GO * 10) / 10, lg)) : "");
     var appliqueDeja = app && app.outcome === "applied" && app.revision === p.revision;
-    var budget = '<section class="p c5">' + S.tete("reglages", x.budget, appliqueDeja ? x.applique : x.souhaite) + '<div class="fg fg2">' +
+    var budget = '<section class="p c5">' + S.tete("reglages", x.budget, appliqueDeja ? x.applique : x.souhaite) +
+      (o.fresh === true && svcs.length && !svcs.some(function (s) { return s.service === "ginan"; }) ? '<p data-ress="sans-ginan" style="margin:0 0 12px;font-size:13.5px;line-height:1.5;color:var(--ink)">' + x.sansGinan + "</p>" : "") + '<div class="fg fg2">' +
       S.champ(ID_C, x.coeurs, cpus, { aide: x.coeursAide, etat: S.modifie(ID_C, want.cpus ? x.coeursVal(nbFr(want.cpus, lg), ncpu) : ""), attrs: ok ? "" : " disabled" }) +
       S.champ(ID_M, x.memoireL, mem, { aide: x.memAide, attrs: ok ? "" : " disabled" }) + "</div>" +
       '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.note + "</p>" +

@@ -15,7 +15,7 @@
   var TXT = {
     fr: {
       titre: "Flux de corrections",
-      phrase: "Tous les flux que le réseau sert aux rovers, d’où ils viennent et qui les utilise : bases réelles, station virtuelle, corrections satellites combinées et régionales.",
+      phrase: "Tous les flux que le réseau peut servir aux rovers, d’où ils viennent et qui les utilise : bases réelles, station virtuelle, corrections satellites combinées et régionales.",
       bases: "Bases réelles", basesTxt: "Le rover choisit une base et reçoit ses mesures (RTK classique). Le plus simple, jusqu’à 20–30 km.",
       pm: function (n, x) { return x + (n > 1 ? " points de montage" : " point de montage"); },
       diffusent: function (n, x) { return n ? x + (n > 1 ? " diffusent" : " diffuse") : "aucune ne diffuse"; },
@@ -23,17 +23,17 @@
       virtuel: function (x) { return x + " en virtuel"; },
       ssr: "SSR combiné", ssrTxt: "Orbites, horloges et biais de plusieurs fournisseurs, combinés. Pour le PPP des rovers et le contrôle des bases.",
       etatSsr: { publishing: "publié", combining: "en calcul", waiting: "en attente", error: "en erreur", disabled: "éteint" },
-      ginan: "SSR régional (Ginan)", ginanTxt: "Horloges et biais calculés à partir de nos bases. Observateur : comparé au combiné, pas encore mêlé.",
+      ginan: "SSR régional (Ginan)", ginanTxt: "Horloges et biais calculés à partir de vos bases par Ginan, un programme installé à part.",
       essai: "en essai", erreur: "en erreur", eteint: "éteint", inconnu: "inconnu", sansDossier: "dossier non défini", pasEncore: "pas encore lancé",
       rovers: function (n, x) { return x + (n > 1 ? " rovers" : " rover"); },
       basesN: function (n, x) { return x + (n > 1 ? " bases" : " base"); },
       schema: "D’où viennent les corrections", pointille: "le trait pointillé : en essai",
-      schemaAria: "Schéma : les bases et les fournisseurs SSR alimentent le caster, le service VBS, Ginan et la combinaison, qui servent les rovers",
+      schemaAria: "Schéma : ", horsSchema: function (l) { return "Pas dessinés, car éteints ou d’état inconnu sur ce hub : " + l + "."; },
       noeuds: { bases: "Bases", fournisseurs: "Fournisseurs SSR", caster: "Caster", vbs: "Service VBS", combinaison: "Combinaison SSR", ginan: "Ginan", rovers: "Rovers" }
     },
     en: {
       titre: "Correction streams",
-      phrase: "Every stream the network serves to rovers, where it comes from and who uses it: real bases, virtual station, combined and regional satellite corrections.",
+      phrase: "Every stream the network can serve to rovers, where it comes from and who uses it: real bases, virtual station, combined and regional satellite corrections.",
       bases: "Real bases", basesTxt: "The rover picks a base and receives its measurements (classic RTK). The simplest, up to 20–30 km.",
       pm: function (n, x) { return x + (n === 1 ? " mountpoint" : " mountpoints"); },
       diffusent: function (n, x) { return n ? x + " broadcasting" : "none broadcasting"; },
@@ -41,12 +41,12 @@
       virtuel: function (x) { return x + " virtual"; },
       ssr: "Combined SSR", ssrTxt: "Orbits, clocks and biases from several providers, combined. For rover PPP and for checking the bases.",
       etatSsr: { publishing: "published", combining: "computing", waiting: "waiting", error: "in error", disabled: "off" },
-      ginan: "Regional SSR (Ginan)", ginanTxt: "Clocks and biases computed from our bases. Observer: compared with the combination, not mixed yet.",
+      ginan: "Regional SSR (Ginan)", ginanTxt: "Clocks and biases computed from your bases by Ginan, a program installed separately.",
       essai: "on trial", erreur: "in error", eteint: "off", inconnu: "unknown", sansDossier: "folder not set", pasEncore: "not run yet",
       rovers: function (n, x) { return x + (n === 1 ? " rover" : " rovers"); },
       basesN: function (n, x) { return x + (n === 1 ? " base" : " bases"); },
       schema: "Where the corrections come from", pointille: "dashed line: on trial",
-      schemaAria: "Diagram: bases and SSR providers feed the caster, the VBS service, Ginan and the combination, which serve the rovers",
+      schemaAria: "Diagram: ", horsSchema: function (l) { return "Not drawn, because off or of unknown state on this hub: " + l + "."; },
       noeuds: { bases: "Bases", fournisseurs: "SSR providers", caster: "Caster", vbs: "VBS service", combinaison: "SSR combination", ginan: "Ginan", rovers: "Rovers" }
     }
   };
@@ -58,8 +58,10 @@
 
   function somme(o) { return Object.keys(o || {}).reduce(function (s, k) { return s + (Number(o[k]) || 0); }, 0); }
   function f1(x) { return x.toFixed(1); }
-  function schema(t) {
-    var p = LIENS.map(function (l) {
+  // Seulement ce qui est allumé sur ce hub : un nœud éteint n'est pas dessiné, ni ses liaisons.
+  function liens(on) { return LIENS.filter(function (l) { return on[l[0]] !== false && on[l[1]] !== false; }); }
+  function schema(t, on) {
+    var ls = liens(on), p = ls.map(function (l) {
       var a = NOEUDS[l[0]], b = NOEUDS[l[1]];
       var x1 = a[0] + 140, y1 = a[1] + 20, x2 = b[0], y2 = b[1] + 20, m = (x2 - x1) / 2;
       // Courbes : points de contrôle à mi-distance, décalés de 30.
@@ -67,15 +69,15 @@
       return '<path d="M' + x1 + " " + y1 + "C" + f1(c1) + " " + y1 + " " + f1(c2) + " " + y2 + " " + x2 + " " + y2 +
         '" fill="none" stroke-opacity=".6" stroke-width="2"' + (l[2] ? ' stroke-dasharray="6 5"' : "") + ' style="stroke:var(--ink2)"/>';
     }).join("");
-    var r = ORDRE.map(function (k) {
+    var r = ORDRE.filter(function (k) { return on[k] !== false; }).map(function (k) {
       var n = NOEUDS[k];
       return '<rect x="' + n[0] + '" y="' + n[1] + '" width="140" height="40" rx="10" style="fill:var(--p2);stroke:var(--line)"/><text x="' + (n[0] + 70) +
         '" y="' + (n[1] + 25) + '" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="14" font-weight="600" style="fill:var(--ink)">' + t.noeuds[k] + "</text>";
     }).join("");
-    return '<svg role="img" aria-label="' + t.schemaAria + '" viewBox="0 0 1000 320" style="width:100%;height:auto;display:block">' + p + r + "</svg>";
+    return '<svg role="img" aria-label="' + t.schemaAria + ls.map(function (l) { return t.noeuds[l[0]] + " → " + t.noeuds[l[1]]; }).join(", ") + '" viewBox="0 0 1000 320" style="width:100%;height:auto;display:block">' + p + r + "</svg>";
   }
-  function schemaTel(t) {
-    return LIENS.map(function (l) { return '<div style="padding:8px 0;border-top:1px solid var(--line);font-size:13.5px">' + t.noeuds[l[0]] + " → " + t.noeuds[l[1]] + "</div>"; }).join("");
+  function schemaTel(t, on) {
+    return liens(on).map(function (l) { return '<div style="padding:8px 0;border-top:1px solid var(--line);font-size:13.5px">' + t.noeuds[l[0]] + " → " + t.noeuds[l[1]] + "</div>"; }).join("");
   }
   function carte(href, icone, titre, pm, texte, etat, usagers) {
     return '<a href="' + href + '" class="p c3" style="display:flex;flex-direction:column;gap:10px;color:var(--ink)"><span style="display:flex;align-items:center;gap:10px;color:var(--mut)">' +
@@ -127,8 +129,11 @@
         gst === "no_dir" ? VR.point("warn", t.sansDossier) : !gst ? VR.point("warn", t.pasEncore) : VR.point("warn", t.inconnu);
       cartes += carte("ginan.html", "puce", t.ginan, cfg ? esc(cfg.ginan_mountpoint || "—") : "—", t.ginanTxt, etatGinan,
         d.ginanRovers === null ? "—" : t.rovers(surGinan, nb(surGinan)));
-      return VR.ph(t.titre, t.phrase, "") + '<div class="g">' + cartes + '<section class="p c12">' + VR.tete("courbe", t.schema, t.pointille) +
-        (VR.tel() ? schemaTel(t) : schema(t)) + "</section></div>";
+      var on = { vbs: !!(vbs && vbs.enabled), combinaison: !!(cfg && cfg.enabled), ginan: !!(cfg && cfg.ginan_enabled) };
+      on.fournisseurs = on.combinaison;
+      var hors = ["vbs", "combinaison", "ginan"].filter(function (k) { return !on[k]; }).map(function (k) { return t.noeuds[k]; });
+      return VR.ph(t.titre, t.phrase, "") + '<div class="g">' + cartes + '<section class="p c12">' + VR.tete("courbe", t.schema, liens(on).some(function (l) { return l[2]; }) ? t.pointille : null) +
+        (VR.tel() ? schemaTel(t, on) : schema(t, on)) + (hors.length ? '<p data-flux="hors" style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t.horsSchema(hors.join(", ")) + "</p>" : "") + "</section></div>";
     },
     brancher: function (main, d, o) {
       VR.suivre(o);
