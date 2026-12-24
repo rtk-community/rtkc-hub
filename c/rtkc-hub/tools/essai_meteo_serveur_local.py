@@ -32,8 +32,8 @@ Combinaisons essayées :
      heures identiques au fichier brut, seuil automatique, alerte avec un seuil court, serveur injoignable.
 
   tools/base_jetable.sh python3 -I tools/essai_meteo_serveur_local.py --c build/mh-backoffice-san \
-      --om http://127.0.0.1:8080 [--modele meteofrance_arome_france0025] [--lat 48.85 --lon 2.35]
-      [--lat-hors 40.70 --lon-hors -74.00] [--lat-zone 40.40 --lon-zone -3.70]
+      --om http://127.0.0.1:8080 [--modele ecmwf_ifs025] [--lat 48.85 --lon 2.35]
+      [--lat-hors LAT --lon-hors LON] [--lat-zone 40.40 --lon-zone -3.70]
       [--arret 'commande qui arrête le serveur' --relance 'commande qui le relance']
 """
 import argparse
@@ -481,12 +481,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', default=str(ICI.parent / 'build' / 'mh-backoffice-san'))
     ap.add_argument('--om', required=True, help='adresse du serveur Open-Meteo local, par exemple http://127.0.0.1:8080')
-    ap.add_argument('--modele', default='meteofrance_arome_france0025')
+    ap.add_argument('--modele', default='ecmwf_ifs025')
     ap.add_argument('--lat', type=float, default=48.85)
     ap.add_argument('--lon', type=float, default=2.35)
-    ap.add_argument('--lat-hors', type=float, default=40.70,
-                    help='position hors de la grille du modèle (nan : cas sauté, modèle mondial)')
-    ap.add_argument('--lon-hors', type=float, default=-74.00)
+    ap.add_argument('--lat-hors', type=float, default=math.nan,
+                    help='position hors de la grille du modèle ; non donnée d\'origine : le modèle d\'origine est '
+                         'mondial, il n\'a pas de « hors grille » (cas sauté et dit)')
+    ap.add_argument('--lon-hors', type=float, default=math.nan)
     ap.add_argument('--lat-zone', type=float, default=40.40,
                     help='position dans la grille du modèle mais hors de la zone synchronisée')
     ap.add_argument('--lon-zone', type=float, default=-3.70)

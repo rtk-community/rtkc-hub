@@ -37,12 +37,76 @@ typedef struct {
 	const char *state, *origin;
 } mh_evidence;
 
-typedef enum { MH_V_OK, MH_V_MOVED, MH_V_NETWORK, MH_V_EQUIPMENT, MH_V_SILENT, MH_V_UNKNOWN } mh_verdict;
+/* MH_V_UNCERTAIN (« uncertain ») est PROPRE AU HUB C : jamais rendu par mh_diagnose, seulement par
+ * mh_diagnose_c quand le réglage « ne peut pas juger » est allumé (voir plus bas). */
+typedef enum {
+	MH_V_OK,
+	MH_V_MOVED,
+	MH_V_NETWORK,
+	MH_V_EQUIPMENT,
+	MH_V_SILENT,
+	MH_V_UNKNOWN,
+	MH_V_UNCERTAIN
+} mh_verdict;
 const char *mh_verdict_str(mh_verdict v);
 
 /* watch::diagnose (pure) : verdict, confiance, résumé (écrit dans `summary`). */
 mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, double *confidence,
 		       mh_buf *summary);
+/*
+ * « Ne peut pas juger », PROPRE AU HUB C (docs/hub-c/surveillance-incertaine.md ; écart voulu avec le
+ * hub Rust, ÉTEINT PAR DÉFAUT). Le diagnostic du Rust (mh_diagnose) rend « ok » dès qu'aucune règle
+ * d'anomalie ne s'applique, même quand rien ne permet de dire que l'antenne n'a pas bougé. Réglage
+ * allumé, un « ok » qui n'est pas appuyé par assez de positions devient « uncertain », confiance 0,
+ * avec la raison dans le résumé. Aucun seuil nouveau : ce sont les seuils que la règle
+ * « antenne déplacée » de mh_diagnose emploie déjà pour conclure (3 solutions, 80 % des solutions).
+ *
+ *   MH_WI_SANS_POSITION  aucune solution assez précise sur la période (PPP, RTK ou réseau) : le
+ *                        flux est régulier, mais la position n'est pas contrôlée
+ *   MH_WI_PEU_SOLUTIONS  1 ou 2 solutions : il en faut 3 pour conclure, dans un sens ou dans l'autre
+ *   MH_WI_PARTAGE        écart médian au-delà du seuil d'alerte (move_warn_m), mais moins de 80 % des
+ *                        solutions au-delà : ni « déplacée » ni « stable »
+ *   MH_WI_DISPERSE       l'inverse : écart médian sous le seuil, mais 80 % des solutions ou plus
+ *                        au-delà (les unes à l'horizontale, les autres à la verticale)
+ * Source « réseau » (ajustement du réseau) : il y a toujours 3 solutions au moins, et la « part »
+ * vaut 1 si le contrôle du réseau dit « déplacée », 0 sinon. Les deux derniers cas se lisent donc
+ * « écart au-delà du seuil, mais le contrôle du réseau ne dit pas déplacée », et l'inverse.
+ *
+ * Réglage : clé MH_WATCH_INCERTAIN_CLE de `settings`, {"enabled": bool} ; absent ou illisible :
+ * éteint (sortie de mh_diagnose_c identique, octet pour octet, à celle de mh_diagnose).
+ */
+#define MH_WATCH_INCERTAIN_CLE "surveillance:incertitude"
+enum { MH_WI_SOLUTIONS_MIN = 3 }; /* le « ppp_n >= 3 » de mh_diagnose */
+#define MH_WI_PART_MIN 0.8	  /* le « off >= 0.8 » de mh_diagnose */
+
+typedef enum {
+	MH_WI_JUGE,
+	MH_WI_SANS_POSITION,
+	MH_WI_PEU_SOLUTIONS,
+	MH_WI_PARTAGE,
+	MH_WI_DISPERSE
+} mh_watch_incertitude;
+
+/* Ce qui empêche de dire « stable » d'après les indices (MH_WI_JUGE : rien). Ne vaut que pour un
+ * diagnostic « ok » de mh_diagnose. */
+NODISCARD mh_watch_incertitude mh_watch_incertitude_de(const mh_evidence *e, const mh_watch_config *c);
+
+/* mh_diagnose, puis, si `incertain` est vrai et que le verdict est « ok » sans assez de positions :
+ * MH_V_UNCERTAIN, confiance 0 et résumé remplacé par la raison. `summary` doit être vide à l'appel.
+ * `incertain` faux : exactement mh_diagnose. */
+mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
+			 double *confidence, mh_buf *summary);
+
+/* Alertes de la surveillance quand le verdict est « ne peut pas juger » : vrai si l'alerte ouverte du
+ * genre `alerte` doit rester telle quelle (ni fermée, ni rouverte, ni réécrite). C'est le cas de
+ * « antenne déplacée » seulement : le hub ne sait plus dire si l'antenne est revenue, il ne ferme
+ * donc pas l'alerte de lui-même. Les autres (accès internet, équipement, hors ligne) se ferment
+ * comme avec « ok » : le flux est mesuré, et il est régulier. Tout autre verdict : faux. */
+NODISCARD bool mh_watch_alerte_gardee(mh_verdict verdict, mh_verdict alerte);
+
+/* Lecture du réglage (valeur JSON de settings) : faux si illisible, et *actif vaut alors faux. */
+NODISCARD bool mh_watch_incertain_lire(const char *txt, size_t n, bool *actif);
+
 /* serde_json::to_value(Evidence) écrit comme serde_json (réels non finis en null). */
 void mh_evidence_json(const mh_evidence *e, mh_buf *out);
 /* Rust format!("{:.N}") / format!("{:+.N}") d'un f64. */

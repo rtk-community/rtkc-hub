@@ -19,8 +19,9 @@ rien ne sort de la machine. On vérifie :
   6. MapLibre servi par le hub (/vendor/maplibre/…, octet pour octet), noms refusés ; puis, dans
      Chromium, en mode démonstration (scripts/test-hub-fond-carte.cjs) : éteint d'abord, aucune
      requête du navigateur hors du hub, noms des bases au zoom, fond MapLibre allumé puis éteint ;
-  7. pages de Vigie : aucune adresse extérieure (hors espaces de noms XML), fond-carte.js chargé par
-     les quatre pages de carte ;
+  7. pages de Vigie : aucune adresse extérieure (hors espaces de noms XML et les deux liens de la
+     mention d'origine d'Open-Meteo, dans meteo-source.js seulement), fond-carte.js chargé par les
+     quatre pages de carte ;
   8. journal du hub sans rapport d'assainisseur, ni nom de compte, ni mot de passe.
 
   tools/base_jetable.sh python3 -I tools/essai_fond_carte.py --c build/mh-backoffice-san
@@ -77,6 +78,33 @@ def png_1x1():
         return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
     return (b'\x89PNG\r\n\x1a\n' + bloc(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 6, 0, 0, 0))
             + bloc(b'IDAT', zlib.compress(b'\0\0\0\0\0')) + bloc(b'IEND', b''))
+
+
+# Mention d'origine des valeurs Open-Meteo (licence CC BY 4.0 : la source et la licence se citent avec
+# leur adresse) : deux liens que la personne suit, jamais une ressource que la page charge. Même
+# exception, et seulement celle-là, que tests/test_vigie_fichiers.c : dans meteo-source.js, chacun de
+# ces deux appels écrit une fois est mis de côté ; toute autre adresse reste refusée.
+MENTION_METEO = ('lien("https://open-meteo.com/"', 'lien("https://creativecommons.org/licenses/by/4.0/"')
+
+
+def adresses_exterieures(dossier):
+    """Adresses extérieures écrites dans les pages, scripts et styles de `dossier` (liste vide : aucune)."""
+    externes = []
+    for f in sorted(dossier.iterdir()):
+        if f.suffix not in ('.html', '.js', '.css'):
+            continue
+        texte = f.read_text(errors='replace')
+        if f.name == 'meteo-source.js':
+            for lien in MENTION_METEO:
+                if texte.count(lien) != 1:
+                    externes.append(f'{f.name}: mention d\'origine attendue une fois, vue {texte.count(lien)} fois : {lien}')
+                texte = texte.replace(lien, ' ' * len(lien), 1)
+        for m in re.finditer(r'(?:https?:)?//([a-z0-9.-]+\.[a-z]{2,})', texte):
+            # Hôte comparé en entier : « www.w3.org.exemple.com » n'est pas un espace de noms XML.
+            if m.group(1) in ('www.w3.org', 'www.opengis.net'):
+                continue
+            externes.append(f'{f.name}: {m.group(0)}')
+    return externes
 
 
 def verifier(cond, quoi, detail=''):
@@ -380,16 +408,22 @@ def jouer(binaire, base_url, racine):
 
     print('== 7. pages de Vigie sans adresse extérieure')
     vigie = ICI / 'vigie'
-    externes = []
-    for f in sorted(vigie.iterdir()):
-        if f.suffix not in ('.html', '.js', '.css'):
-            continue
-        for m in re.finditer(r'(?:https?:)?//([a-z0-9.-]+\.[a-z]{2,})', f.read_text(errors='replace')):
-            # Hôte comparé en entier : « www.w3.org.exemple.com » n'est pas un espace de noms XML.
-            if m.group(1) in ('www.w3.org', 'www.opengis.net'):
-                continue
-            externes.append(f'{f.name}: {m.group(0)}')
-    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML)', '; '.join(externes[:8]))
+    externes = adresses_exterieures(vigie)
+    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML et mention d\'origine d\'Open-Meteo)',
+             '; '.join(externes[:8]))
+    # Contre-épreuve de l'exception de meteo-source.js, sur des copies fautives : une troisième
+    # adresse, un lien de la mention écrit deux fois, un lien de la mention ailleurs que dans ce fichier.
+    source = (vigie / 'meteo-source.js').read_text(errors='replace')
+    for quoi, nom, texte in (
+            ('une autre adresse dans meteo-source.js', 'meteo-source.js', source + '\nvar x = "https://exemple.org/";\n'),
+            ('un lien de la mention écrit deux fois', 'meteo-source.js', source + '\nvar y = ' + MENTION_METEO[0] + ', "x");\n'),
+            ('un lien de la mention dans un autre fichier', 'meteo.js', 'var z = ' + MENTION_METEO[1] + ', "x");\n'),
+            ('la même adresse hors de la mention', 'meteo-source.js', source + '\nvar w = "https://open-meteo.com/";\n')):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'meteo-source.js').write_text(source)
+            (Path(d) / nom).write_text(texte)
+            vues = adresses_exterieures(Path(d))
+            verifier(bool(vues), f'contre-épreuve : {quoi} reste refusé', repr(vues))
     for page in ('bases.html', 'accueil.html', 'rovers-carte.html', 'vbs.html'):
         verifier('<script src="fond-carte.js" defer></script>' in (vigie / page).read_text(),
                  f'{page} charge fond-carte.js')

@@ -520,12 +520,15 @@ services:
   # publiée ; il ne télécharge que les fichiers changés. Redémarré par Docker après une coupure ou un
   # arrêt (restart: unless-stopped), il reprend là où il en était (fichiers comparés à ceux du dépôt).
   # Seul service de l'option à sortir sur internet (vers ce dépôt de données seulement).
+  # Modèle téléchargé d'origine : ecmwf_ifs025 (modèle mondial du centre européen ECMWF), et lui
+  # seul. N'ajoutez pas un modèle de Météo-France à OPEN_METEO_MODELS : ce hub n'en propose aucun
+  # (contrôlé par scripts/meteo-serveur-local-check.py).
   open-meteo-sync:
     image: ${OPEN_METEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.9.0@sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da}
     profiles: [meteo]
     command:
       - sync
-      - ${OPEN_METEO_MODELS:-meteofrance_arome_france0025,ecmwf_ifs025}
+      - ${OPEN_METEO_MODELS:-ecmwf_ifs025}
       - pressure_msl,temperature_2m,relative_humidity_2m
       - --past-days
       - ${OPEN_METEO_PAST_DAYS:-3}

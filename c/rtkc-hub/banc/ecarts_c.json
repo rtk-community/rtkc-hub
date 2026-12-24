@@ -21,8 +21,18 @@
     "ou": "key = 'bases:table_sources'",
     "raison": "réglage des entrées relayées, de la durée d'absence et de la fermeture des alertes des bases archivées ou absentes (propre au hub C, docs/hub-c/bases-absentes.md) : posé par « sql_avant_c » dans la base du C seulement",
     "commit": "e7432ea, 875ddec"
+   },
+   {
+    "ou": "key = 'surveillance:incertitude'",
+    "raison": "réglage « ne peut pas juger » de la surveillance des bases (propre au hub C, docs/hub-c/surveillance-incertaine.md), éteint par défaut : la ligne n'existe que si l'administrateur l'a réglé (PUT /api/v1/watch/uncertainty) ; le hub Rust ne l'écrit ni ne la lit. Éteint, le diagnostic est celui du Rust, octet pour octet (tests/test_watch_incertain.c)",
+    "commit": "ff74585"
    }
   ],
+  "base_watch": {
+   "ou": "verdict = 'uncertain'",
+   "raison": "verdict « uncertain » (« ne peut pas juger ») de la surveillance des bases, propre au hub C (src/watch.h, mh_diagnose_c ; docs/hub-c/surveillance-incertaine.md) : écrit seulement quand l'administrateur a allumé le réglage « surveillance:incertitude » (éteint par défaut, donc aucune ligne dans le banc), à la place d'un « ok » que rien n'appuie (aucune position assez précise, moins de 3 solutions, médiane et part des solutions en désaccord). Le hub Rust écrit « ok », confiance 0,9. Tant que le verdict est « uncertain », une alerte « watch:moved » déjà ouverte reste ouverte (le Rust, qui écrit « ok », la ferme). Seules ces lignes sont mises de côté : tous les autres verdicts restent comparés",
+   "commit": "ff74585"
+  },
   "alert_deliveries": {
    "ou": "true",
    "raison": "historique des envois d'alerte (« Prévenu par » de la page Alertes), table du hub C seulement : migration 0154, le hub Rust ne l'écrit ni ne la lit (décision du propriétaire du 16/12/2026)",
