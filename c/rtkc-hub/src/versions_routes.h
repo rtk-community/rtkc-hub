@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/* Versions publiées du hub : ce que routes_host.c demande à routes_versions.c. */
+#ifndef MH_VERSIONS_ROUTES_H
+#define MH_VERSIONS_ROUTES_H
+
+#include <jansson.h>
+
+#include "app.h"
+#include "compat.h"
+#include "db.h"
+
+/* La version `etiquette` est-elle celle que ce hub montre ou annonce, installable ici ? 1, 0, ou -1. */
+NODISCARD int mh_versions_installable(mh_db *db, const char *etiquette);
+/* Au relevé de l'agent : close la recherche demandée si le dépôt a été interrogé depuis. */
+void mh_versions_relevees(mh_db *db, const json_t *updates);
+
+#endif

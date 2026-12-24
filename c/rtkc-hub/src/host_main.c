@@ -469,9 +469,10 @@ static void sleep_s(uint64_t s)
 	}
 }
 
-static bool result_fresh(const char *state)
+/* Fichier `nom` déposé par l'hôte il y a moins de 15 min : le relevé long est refait tout de suite. */
+static bool recent(const char *state, const char *nom)
 {
-	char *p = mh_hf_join(state, "action-result.json");
+	char *p = mh_hf_join(state, nom);
 	struct stat st;
 	bool fresh = false;
 	if (p && stat(p, &st) == 0) {
@@ -483,6 +484,11 @@ static bool result_fresh(const char *state)
 	}
 	free(p);
 	return fresh;
+}
+
+static bool result_fresh(const char *state)
+{
+	return recent(state, "action-result.json") || recent(state, "hub-check-done");
 }
 
 static json_t *or_null(json_t *v)

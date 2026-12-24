@@ -24,6 +24,8 @@
 #include "planif.h"
 #include "query.h"
 #include "sql_rust.h"
+#include "versions_etiquette.h"
+#include "versions_routes.h"
 
 #include "mh_common.h"
 
@@ -366,6 +368,7 @@ void mh_h_host_report(mh_ctx *c)
 		const char *p[1] = {texts[2] = json_text(up)};
 		if (!p[0] || !exec_ok(c, mh_qt(db, SQL_HOST_REPORT_UPDATES, 1, p, nullptr, tj)))
 			goto fail;
+		mh_versions_relevees(db, up); /* propre au C : recherche des versions publiées (routes_versions.c) */
 	}
 	const json_t *la = at(b, "last_action");
 	if (json_is_object(la)) {
@@ -540,7 +543,8 @@ out:
 
 /* ------------------------------------------------------------------ request, cancel_request */
 
-/* POST /api/v1/host/request (administrateur) : upgrade, hub-update, prune, reboot. */
+/* POST /api/v1/host/request (administrateur) : upgrade, hub-update, prune, reboot ; propre au C :
+ * hub-update@vX.Y.Z, la version publiée que Vigie montre (versions_hub.h), et aucune autre. */
 void mh_h_host_request(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -556,7 +560,8 @@ void mh_h_host_request(mh_ctx *c)
 	bool known = false;
 	for (int k = 0; k < 4; k++)
 		known = known || (f[0].len == strlen(OK[k]) && !memcmp(f[0].s, OK[k], f[0].len));
-	if (!known) {
+	const char *version = f[0].len == strlen(f[0].s) ? mh_vh_demandee(f[0].s) : nullptr;
+	if (!known && !version) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "action inconnue (upgrade, hub-update, prune, reboot)", 0);
 		goto done;
 	}
@@ -566,6 +571,14 @@ void mh_h_host_request(mh_ctx *c)
 	}
 	if (mh_nul_500(c, u.name, u.name_len))
 		goto done;
+	if (version) {
+		int ici = mh_versions_installable(db, version);
+		if (ici <= 0) {
+			mh_api_error(c, ici < 0 ? MH_E_INTERNAL : MH_E_CONFLICT, nullptr,
+				     ici < 0 ? nullptr : "cette version n'est pas, ou n'est plus, proposée à ce hub : relancer la recherche", 0);
+			goto done;
+		}
+	}
 	const char *v[2] = {f[0].s, u.name};
 	static const unsigned t[2] = {MH_OID_TEXT, MH_OID_TEXT};
 	if (!exec_ok(c, mh_qt(db, SQL_HOST_REQUEST, 2, v, nullptr, t)))
@@ -596,7 +609,7 @@ void mh_h_host_cancel_request(mh_ctx *c)
 		PGresult *r = mh_q(db, SQL_C_HOST_CANCEL, 0, nullptr, nullptr);
 		if (mh_db_ok(r)) {
 			bool avait = PQntuples(r) > 0 && !PQgetisnull(r, 0, 0);
-			char ancienne[32] = "";
+			char ancienne[64] = "";
 			if (avait)
 				snprintf(ancienne, sizeof ancienne, "%s", PQgetvalue(r, 0, 0));
 			PQclear(r);
