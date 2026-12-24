@@ -3,7 +3,7 @@
 #
 # Lien « mot de passe oublié » (propre au hub C) : adresse reconstruite quand HUB_PUBLIC_URL n'est
 # pas réglé (mh_host_autorite, essais unitaires dans tests/test_socle.c), liens annulés quand le mot
-# de passe ou l'adresse de courriel change. De bout en bout : hub C seul, base jetable, faux serveur
+# de passe ou l'adresse de courriel change, ou quand le compte est désactivé. De bout en bout : hub C seul, base jetable, faux serveur
 # de courriel, 127.0.0.1.
 .PHONY: essai-lien-mot-de-passe
 check: essai-lien-mot-de-passe

@@ -238,6 +238,32 @@ static int exec_update(mh_ctx *c, PGresult *r)
 	return ok ? 0 : -1;
 }
 
+/* Pose l'adresse de courriel (`courriel`) ou l'état « désactivé » du compte v[0] à v[1] ; si la
+ * valeur a changé, annule les liens « mot de passe oublié » encore ouverts du compte (écart
+ * voulu avec le Rust). Deux requêtes, dans cet ordre : la première prend le compte et attend une
+ * demande de lien en cours, la seconde voit donc le lien inscrit. 0, ou -1 (erreur écrite). */
+static int maj_et_liens(mh_ctx *c, mh_db *db, bool courriel, const char *const v[2])
+{
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN", 0);
+		return -1;
+	}
+	PGresult *r = courriel
+			      ? mh_q(db, "UPDATE users SET email = $2 WHERE id = $1 AND email IS DISTINCT FROM $2", 2, v, nullptr)
+			      : mh_q(db, "UPDATE users SET disabled = $2 WHERE id = $1 AND disabled IS DISTINCT FROM $2", 2, v, nullptr);
+	bool change = mh_db_ok(r) && strcmp(PQcmdTuples(r), "0") != 0;
+	if (mh_tx_step(c, db, r))
+		return -1;
+	if (change && mh_tx_step(c, db, mh_q(db, "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+					     1, v, nullptr)))
+		return -1;
+	if (mh_db_commit(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT", 0);
+		return -1;
+	}
+	return 0;
+}
+
 /* PATCH /api/v1/users/{id} */
 void mh_h_core_update_user(mh_ctx *c)
 {
@@ -294,7 +320,7 @@ void mh_h_core_update_user(mh_ctx *c)
 			goto done;
 		}
 		const char *v[2] = {ids, f[1].b ? "true" : "false"};
-		if (exec_update(c, mh_q(db, "UPDATE users SET disabled = $2 WHERE id = $1", 2, v, nullptr)))
+		if (maj_et_liens(c, db, false, v))
 			goto done;
 	}
 	if (f[2].present) {
@@ -309,14 +335,7 @@ void mh_h_core_update_user(mh_ctx *c)
 		if (!sql_text_ok(c, f[3].s, f[3].len))
 			goto done;
 		const char *v[2] = {ids, f[3].s};
-		/* Adresse changée : les liens « mot de passe oublié » envoyés à l'ancienne ne servent plus
-		 * (écart voulu avec le Rust ; les deux parties lisent l'adresse d'avant). */
-		if (exec_update(c, mh_q(db,
-					"WITH liens AS (UPDATE password_resets SET used_at = now()\n"
-					"  WHERE user_id = $1 AND used_at IS NULL\n"
-					"    AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND email IS DISTINCT FROM $2))\n"
-					"UPDATE users SET email = $2 WHERE id = $1",
-					2, v, nullptr)))
+		if (maj_et_liens(c, db, true, v))
 			goto done;
 	}
 	if (set_channels(c, db, id, &f[4], &f[5]) != 0)

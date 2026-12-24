@@ -11,8 +11,11 @@ Vérifie :
     réponse 200 ;
   - HUB_PUBLIC_URL réglé : lui seul sert, quel que soit l'en-tête Host ;
   - un lien déjà envoyé ne marche plus après un changement du mot de passe (par le titulaire ou un
-    administrateur) ou de l'adresse de courriel (idem) ; il reste bon si l'adresse est renvoyée
-    telle quelle, et les liens des autres comptes ne sont pas touchés.
+    administrateur) ou de l'adresse de courriel (idem), ni après une désactivation du compte, même
+    s'il est réactivé ; il reste bon si l'adresse est renvoyée telle quelle, et les liens des autres
+    comptes ne sont pas touchés ;
+  - une demande de lien qui croise un changement d'adresse ou une désactivation ne laisse pas de
+    lien ouvert, et rien ne part à l'ancienne adresse (attentes provoquées par des verrous).
 
   tools/base_jetable.sh python3 -I tools/essai_lien_mot_de_passe.py [--c build/mh-backoffice-san]
 """
@@ -25,6 +28,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
@@ -50,6 +55,28 @@ def psql(pg, base, sql):
                         '-d', base, '-v', 'ON_ERROR_STOP=1', '-c', sql],
                        check=True, capture_output=True, text=True, timeout=60)
     return p.stdout.strip()
+
+
+class Session:
+    """Une session psql gardée ouverte : tient un verrou le temps de provoquer un croisement."""
+
+    def __init__(self, pg, base):
+        self.p = subprocess.Popen(['psql', '-X', '-q', '-A', '-t', '-h', '127.0.0.1', '-p', str(pg), '-U', 'postgres',
+                                   '-d', base, '-v', 'ON_ERROR_STOP=1'],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def sql(self, texte):
+        self.p.stdin.write(texte + '\n\\echo fait\n')
+        self.p.stdin.flush()
+        for ligne in self.p.stdout:
+            if ligne.strip() == 'fait':
+                return
+        raise RuntimeError(f'session psql interrompue sur : {texte}')
+
+    def fermer(self):
+        self.p.stdin.close()
+        self.p.wait(30)
+        self.p.stdout.close()
 
 
 class Essai:
@@ -113,6 +140,27 @@ class Essai:
     def ouverts(self, ident):
         return int(psql(self.pg, self.base,
                         f'SELECT count(*) FROM password_resets WHERE user_id = {ident} AND used_at IS NULL'))
+
+
+    def croiser(self, avant, pendant, action):
+        """Lance `action` pendant qu'une session tient les verrous de `avant` ; quand le hub attend,
+        joue `pendant` et valide. Rend (le hub a attendu, résultat de l'action)."""
+        s, rendu = Session(self.pg, self.base), []
+        fil = threading.Thread(target=lambda: rendu.append(action()))
+        try:
+            s.sql('BEGIN; ' + avant)
+            fil.start()
+            fin, attend = time.monotonic() + 20, False
+            while not attend and fil.is_alive() and time.monotonic() < fin:
+                attend = psql(self.pg, self.base, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                              "AND usename = 'hub' AND wait_event_type = 'Lock'") != '0'
+                time.sleep(0.02)
+            s.sql(pendant + ' COMMIT;')
+        finally:
+            s.fermer()
+            if fil.ident:
+                fil.join(60)
+        return attend, rendu[0] if rendu else None
 
 
 def corps_courriel(m):
@@ -207,6 +255,13 @@ def liens_annules(e, admin):
     verifier('le titulaire change son adresse : 200', s == 200, str(s))
     refuse('monadresse', 'adresse changée par le titulaire', lien, mdp)
 
+    ident, mdp = e.compte(admin, 'suspendu')
+    lien = prendre('suspendu')
+    s1, _ = e.appel('PATCH', f'/users/{ident}', {'disabled': True}, admin)
+    s2, _ = e.appel('PATCH', f'/users/{ident}', {'disabled': False}, admin)
+    verifier('un administrateur désactive puis réactive le compte : 200', (s1, s2) == (200, 200), f'{s1} {s2}')
+    refuse('suspendu', 'compte désactivé puis réactivé', lien, mdp)
+
     ident, mdp = e.compte(admin, 'pareil')
     lien = prendre('pareil')
     s, _ = e.appel('PATCH', f'/users/{ident}', {'email': 'pareil@exemple.invalid', 'role': 'viewer'}, admin)
@@ -215,6 +270,29 @@ def liens_annules(e, admin):
         s, _ = e.appel('POST', '/auth/reset', {'token': l, 'password': neuf})
         verifier(f'compte « {nom} », non concerné : son lien marche toujours', s == 200 and e.connexion(nom, neuf)[0] == 200,
                  str(s))
+
+
+def croisements(e, admin):
+    print('Demande de lien qui croise un changement du compte')
+    # Le changement est validé pendant que la demande attend d'inscrire son lien.
+    for nom, quoi, sql in (('croise1', 'adresse changée', "email = 'ailleurs@exemple.invalid'"),
+                           ('croise2', 'compte désactivé', 'disabled = true')):
+        ident, _ = e.compte(admin, nom)
+        attend, r = e.croiser('LOCK TABLE password_resets IN SHARE MODE;',
+                              f'UPDATE users SET {sql} WHERE id = {ident};', lambda n=nom: e.oubli(n))
+        verifier(f'{quoi} pendant la demande : 200, ni courriel, ni lien en base',
+                 attend and r is not None and r[0] == 200 and r[2] == 0 and e.ouverts(ident) == 0,
+                 f'attente {attend}, courriels {r and r[2]}, liens ouverts {e.ouverts(ident)}')
+    # Le lien est validé pendant que le changement attend le compte.
+    for nom, quoi, corps in (('croise3', 'changement d\'adresse', {'email': 'ailleurs@exemple.invalid'}),
+                             ('croise4', 'désactivation', {'disabled': True})):
+        ident, _ = e.compte(admin, nom)
+        attend, r = e.croiser('INSERT INTO password_resets (user_id, token_hash, expires_at) '
+                              f"SELECT id, 'croise-{nom}', now() + interval '30 minutes' FROM users WHERE id = {ident} FOR SHARE;",
+                              '', lambda i=ident, k=corps: e.appel('PATCH', f'/users/{i}', k, admin))
+        verifier(f'lien inscrit pendant « {quoi} » : 200, lien annulé',
+                 attend and r is not None and r[0] == 200 and e.ouverts(ident) == 0,
+                 f'attente {attend}, réponse {r and r[0]}, liens ouverts {e.ouverts(ident)}')
 
 
 def main():
@@ -235,6 +313,7 @@ def main():
             admin = e.connexion('admin', st['admin_password'])[1]['token']
             adresse_du_lien(e, admin)
             liens_annules(e, admin)
+            croisements(e, admin)
         finally:
             e.fermer()
         print('HUB_PUBLIC_URL réglé')

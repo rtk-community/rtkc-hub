@@ -1430,18 +1430,26 @@ void mh_h_password_forgot(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa indisponible", 0);
 		goto fin;
 	}
-	const char *iv[3] = {ids, th, "30"};
+	/* Le compte est relu et tenu (FOR SHARE) : si son adresse a changé ou s'il a été désactivé
+	 * depuis la lecture ci-dessus, aucun lien n'est inscrit ni envoyé (écart voulu avec le Rust). */
+	const char *iv[4] = {ids, th, "30", email};
 	r = mh_q(db,
 		 "INSERT INTO password_resets (user_id, token_hash, expires_at)\n"
-		 "         VALUES ($1, $2, now() + make_interval(mins => $3))",
-		 3, iv, nullptr);
-	bool ok = mh_db_ok(r);
+		 "         SELECT id, $2, now() + make_interval(mins => $3) FROM users\n"
+		 "          WHERE id = $1 AND email = $4 AND NOT disabled FOR SHARE",
+		 4, iv, nullptr);
+	bool ok = mh_db_ok(r), inscrit = ok && strcmp(PQcmdTuples(r), "0") != 0;
 	if (!ok)
 		mh_db_error(c, r);
 	PQclear(r);
 	if (!ok) {
 		mh_wipe(token, sizeof token);
 		goto fin;
+	}
+	if (!inscrit) {
+		mh_wipe(token, sizeof token);
+		mh_info("mot de passe oublié : compte n° %s modifié pendant la demande, lien non envoyé", ids);
+		goto reply;
 	}
 	mh_buf_putf(&body,
 		    "Bonjour,\n\nUne réinitialisation du mot de passe du compte « %s » du Hub de RTK Community a été demandée depuis l'adresse %s.\n\n"
