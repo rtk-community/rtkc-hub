@@ -72,16 +72,17 @@ NODISCARD static inline bool mh_position_antenne_lue(const PGresult *r, int i, i
 	"SELECT b.mountpoint FROM bases b, base_network n WHERE" SQL_RESEAU_ALIGNABLES                \
 	" AND b.ref_point = 'marker' ORDER BY b.mountpoint"
 
-/* Adoption d'un levé (SQL_SURVEY_ADOPT_FRAME), base verrouillée, $2 = numéro du levé, $3 = point : 0 comme
- * elle ; 1, le repère au sol du levé a été calculé avec une autre hauteur que celle de la base, qui y sera
- * ajoutée ; 2, le levé a été calculé avec un autre modèle d'antenne (espaces et « NONE » ignorés ;
- * antenne inconnue lors du levé : admis, comme avant). */
+/* Adoption d'un levé (SQL_SURVEY_ADOPT_FRAME), $2 = numéro du levé, $3 = point : 0 comme elle ; 1, le
+ * repère au sol du levé a été calculé avec une autre hauteur que celle de la base, qui y sera ajoutée ;
+ * 2, le levé a été calculé avec un autre modèle d'antenne (espaces et « NONE » ignorés ; antenne inconnue
+ * lors du levé : admis, comme avant). La base doit être DÉJÀ verrouillée par une requête précédente de la
+ * même transaction : si celle-ci attendait elle-même le verrou, base_antenna() relirait la base d'avant. */
 #define SQL_LEVE_ANTENNE(x) "regexp_replace(regexp_replace(upper(btrim(" x ")), '\\s+', ' ', 'g'), ' NONE$', '')"
 #define SQL_LEVE_ADOPTION                                                                          \
 	"SELECT b.ref_frame, $3 = 'marker' AND s.arp_height_m IS DISTINCT FROM b.arp_height_m,"      \
 	" COALESCE(btrim(s.antenna), '') <> '' AND " SQL_LEVE_ANTENNE("s.antenna") " IS DISTINCT FROM " \
 	SQL_LEVE_ANTENNE("base_antenna(b.mountpoint, b.receiver)")                                   \
-	" FROM bases b, abs_surveys s WHERE b.mountpoint = $1 AND s.id = $2 FOR UPDATE OF b"
+	" FROM bases b, abs_surveys s WHERE b.mountpoint = $1 AND s.id = $2"
 
 /* Alertes de relais dont le relais n'existe plus (règle supprimée, désactivée ou autre cible). */
 #define SQL_TRANSFORM_ALERTES_ORPHELINES                                                           \

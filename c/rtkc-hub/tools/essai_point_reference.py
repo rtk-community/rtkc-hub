@@ -28,8 +28,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -352,6 +354,50 @@ def leves(base_url, port, jeton):
     cas('antenne changée', 'arp', 2.0, 'ESSAIDEUX       NONE', 409, "l'antenne de la base n'est plus celle")
     cas('même antenne écrite autrement', 'arp', 2.0, 'essaiune', 200)
     cas('levé sans antenne connue', 'arp', 2.0, 'ESSAIUNE        NONE', 200, leve=None)
+
+    def pendant(nom, point, change, attendu, message=''):
+        """Base modifiée par une transaction encore ouverte quand la demande arrive : la demande attend le
+        verrou, la transaction se termine, et la réponse doit tenir compte de ce qu'elle a changé."""
+        poser(base_url, ad.R0, 'marker', 2.0)
+        q(base_url, f"UPDATE bases SET antenna_real = 'ESSAIUNE        NONE' WHERE mountpoint = '{MP}'")
+        ident = q(base_url, "INSERT INTO abs_surveys (mountpoint, ends_at, status, antenna, arp_height_m, result) VALUES "
+                            f"('{MP}', now(), 'done', 'ESSAIUNE        NONE', 2.0, '{pos}') RETURNING id").split()[0]
+        avant = ad.etat(base_url)['ref']
+        u = urllib.parse.urlsplit(base_url)
+        tr = subprocess.Popen([str(socle.pg_bin() / 'psql'), '-X', '-h', u.hostname, '-p', str(u.port), '-U', u.username,
+                               '-d', 'adopt', '-v', 'ON_ERROR_STOP=1', '-Atq'], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True)
+        try:
+            tr.stdin.write(f"BEGIN;\nUPDATE bases SET {change} WHERE mountpoint = '{MP}';\nSELECT 'ouverte';\n")
+            tr.stdin.flush()
+            ouverte = tr.stdout.readline().strip() == 'ouverte'
+            rep = []
+            fil = threading.Thread(target=lambda: rep.append(requete(
+                port, 'POST', f'/api/v1/surveys/{ident}/adopt', {'point': point}, jeton=jeton)))
+            fil.start()
+            attente = attendre(lambda: q(base_url, "SELECT count(*) FROM pg_stat_activity WHERE datname = 'adopt' AND "
+                                                   "wait_event_type = 'Lock' AND query LIKE '%FROM bases%FOR UPDATE%'") != '0', 10)
+            tr.stdin.write('COMMIT;\n')
+            tr.stdin.close()
+            fini = tr.wait(timeout=30) == 0
+            fil.join(60)
+        finally:
+            if tr.poll() is None:
+                tr.kill()
+                tr.wait()
+            tr.stdout.close()
+        s, js = rep[0] if rep else (None, 'aucune réponse')
+        apres = ad.etat(base_url)['ref']
+        ok = ouverte and attente and fini and s == attendu and (
+            (apres == avant and message in str(js)) if attendu == 409 else proche(apres, ad.R1))
+        verifier(ok, f'P4e : {nom} : {s} (attendu {attendu}), demande en attente du verrou : {bool(attente)} '
+                     f'{js if s != 200 else ""}')
+
+    pendant('antenne en cours de changement', 'arp', "antenna_real = 'ESSAIDEUX       NONE'", 409,
+            "l'antenne de la base n'est plus celle")
+    pendant('hauteur en cours de changement, repère au sol', 'marker', 'arp_height_m = 1.5', 409,
+            "la hauteur d'antenne de la base a changé")
+    pendant('nom de la base en cours de changement (sans effet)', 'arp', "identifier = 'autre nom'", 200)
     q(base_url, f"UPDATE bases SET antenna_real = NULL WHERE mountpoint = '{MP}'; DELETE FROM abs_surveys")
     ad.preparer_base(base_url)
     q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")

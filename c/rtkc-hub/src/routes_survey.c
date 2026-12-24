@@ -320,6 +320,16 @@ void mh_h_survey_adopt(mh_ctx *c)
 		goto fields;
 	}
 	tx = true;
+	/* Verrou pris par une requête à part : celle du contrôle, lancée ensuite, relit la base et son antenne
+	 * (base_antenna) telles que les a laissées la modification attendue. */
+	const char *vv[1] = {mp};
+	r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1 FOR UPDATE", 1, vv, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		goto fields;
+	}
+	PQclear(r);
 	const char *vm[3] = {mp, ids, l1 ? "apc_l1" : arp ? "arp" : "marker"};
 	static const unsigned tm[3] = {MH_OID_TEXT, MH_OID_INT8, MH_OID_TEXT};
 	r = mh_qt(db, SQL_LEVE_ADOPTION, 3, vm, nullptr, tm);
