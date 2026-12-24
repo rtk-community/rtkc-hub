@@ -219,14 +219,14 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
 
   muet = false;
   // Interrupteurs de Système › Données : un clic envoie tout de suite UN réglage, le sien, avec la valeur
-  // contraire ; ceux qui demandent une adresse encore vide n'envoient rien et le disent. Écriture interceptée
-  // (refusée) : aucun interrupteur ne montre une valeur que le hub n'a pas.
-  const SANS_ADRESSE = /^(Contrôle EPN des délais troposphériques|Indice Kp de la NOAA) /;
+  // contraire. Écriture interceptée (refusée) : aucun interrupteur ne montre une valeur que le hub n'a pas.
   const envoyes = new Set();
   await ouvrir('systeme-donnees.html', false);
   const sw = V().locator('main [role="switch"]');
   const nsw = await sw.count();
   ok(nsw > 0, 'données : ' + nsw + ' interrupteurs');
+  // Les réglages météo n'ont qu'un endroit : leurs interrupteurs sont essayés plus haut, dans meteo.html.
+  ok(await sw.evaluateAll((l) => l.every((e) => !/SINEX|EPN|ROTI|Kp|Open-Meteo/.test(e.getAttribute('aria-label')))), 'données : aucun interrupteur météo');
   const etats = () => sw.evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') + '=' + e.getAttribute('aria-checked')));
   for (let i = 0; i < nsw; i++) {
     await ouvrir('systeme-donnees.html', false);
@@ -238,19 +238,14 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     // Garder le contrôle de l'envoi immédiat. La réponse 409 arrive indépendamment
     // du temps simulé : attendre son affichage sans accorder de délai au départ du PUT.
     const immediats = ecrits.length;
-    const sansAdresse = SANS_ADRESSE.test(e0[i]);
-    if (sansAdresse || immediats === 1) {
-      await V().locator('main .reg .msg').filter({ hasText: sansAdresse ? /n’a pas changé/ : INTERCEPTEE })
+    if (immediats === 1) {
+      await V().locator('main .reg .msg').filter({ hasText: INTERCEPTEE })
         .first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
     }
     const e1 = await etats();
     const changes = e0.map((v, k) => (v.split('=').pop() !== e1[k].split('=').pop() ? k : -1)).filter((k) => k >= 0);
     const msg = (await V().locator('main .reg .msg').allTextContents()).join(' | ');
     intercepter = false;
-    if (sansAdresse) {
-      ok(ecrits.length === 0 && changes.length === 0 && /n’a pas changé/.test(msg), 'données : interrupteur ' + i + ' (' + e0[i] + ') sans adresse : rien envoyé, dit (' + msg + ')');
-      continue;
-    }
     const ec = ecrits[0] || { corps: {} }, cle = ec.chemin + ' ' + JSON.stringify(ec.corps);
     ok(immediats === 1 && ecrits.length === 1 && ec.m === 'PUT' && changes.length === 0 && INTERCEPTEE.test(msg) && !envoyes.has(cle),
       'données : clic sur l\'interrupteur ' + i + ' (' + e0[i] + ') : son réglage seul est envoyé tout de suite (' + ecrits.map(decrire).join(', ') + '), refus dit, valeur du hub gardée (' + changes.join(',') + ' ; ' + msg + ')');

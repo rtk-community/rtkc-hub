@@ -41,8 +41,9 @@ allumé : Open-Meteo, l'agitation de l'ionosphère (ROTI), l'indice Kp, l'export
 comparaison avec l'EPN. Le bandeau compte les parties allumées (« 2 parties sur 4 » ; le Kp compte
 avec l'ionosphère). Seul un **administrateur** peut changer ces réglages ; un opérateur ou un
 lecteur voit l'état. Une partie qui a besoin d'une adresse (Open-Meteo, Kp, EPN) dit « pas prêt »
-tant qu'elle n'en a pas, et mène au champ à remplir, sous « Avancé ». Les mêmes réglages restent
-aussi dans **Système › Données**, groupe « Météo GNSS », pour l'export, l'EPN et l'ionosphère.
+tant qu'elle n'en a pas, et mène au champ à remplir, sous « Avancé ». C'est le **seul endroit** où ces
+réglages se changent : **Système › Données** n'a plus de groupe « Météo GNSS », seulement une ligne
+qui mène ici.
 
 ## 1. Avant de commencer : quel hub ?
 
@@ -60,8 +61,8 @@ base) et le nombre de satellites. Pas de gradient : le calcul PPP n'en estime pa
 
 **L'allumer :**
 
-1. Vigie : **Système › Données**, groupe **Météo GNSS**, réglage « Délais troposphériques
-   (SINEX-TRO) ». Le changement est inscrit au journal.
+1. Vigie : **Réseau › Météo et ionosphère**, panneau « Troposphère », interrupteur « Export
+   SINEX-TRO ». Le changement est inscrit au journal.
 2. Le retard humide vient du **calcul PPP de la base** : ce calcul s'active base par base, dans
    la fiche de la base.
 3. Le fichier se télécharge dans la **fiche de la base**, partie **Position**.
@@ -80,9 +81,9 @@ protocole de mesure.
 
 **L'allumer :**
 
-1. **Système › Données › Météo GNSS**, réglage « Contrôle EPN des délais troposphériques ». Inscrit au journal.
-2. Donnez l'**adresse** du fichier public de la station de référence : le hub n'en a **aucune
-   par défaut**.
+1. **Réseau › Météo et ionosphère**, panneau « Troposphère », sous « Avancé » : donnez
+   l'**adresse** du fichier public de la station de référence. Le hub n'en a **aucune par défaut**.
+2. Même panneau, interrupteur « Comparaison avec l'EPN ». Inscrit au journal.
 
 **L'éteindre efface les comparaisons.**
 
@@ -99,8 +100,7 @@ de valeurs par base. Vigie ne les affiche pas encore (c'est à venir) : elles se
 adresse par défaut** : l'administrateur la donne. Le hub le relit au plus tous les quarts d'heure
 et ne montre que l'échelle « G » publiée par la NOAA.
 
-**L'allumer :** **Réseau › Météo et ionosphère**, panneau « Ionosphère », ou **Système › Données ›
-Météo GNSS** (inscrit au journal). L'indice Kp suit la mesure de l'ionosphère : il ne marche que si
+**L'allumer :** **Réseau › Météo et ionosphère**, panneau « Ionosphère » (inscrit au journal). L'indice Kp suit la mesure de l'ionosphère : il ne marche que si
 elle est allumée, et la page le dit. Éteindre la mesure garde le réglage du Kp. Quand on la rallume
 alors qu'un indice Kp est resté réglé, la page demande : « Avec l'indice Kp » (le hub téléchargera
 de nouveau son fichier) ou « Sans l'indice Kp » (rien ne sort du hub). Rien n'est envoyé avant ce
