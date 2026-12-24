@@ -109,7 +109,8 @@ typedef struct vp_sortie vp_sortie;
 void vp_sortie_liberer(vp_sortie *s);
 
 /* Une époque. `obs` nul : rien à servir (aucun octet). `repartir` : le service demande au rover de repartir
- * de zéro (tous les temps de verrouillage repartent, et le numéro de station change si `id_alterne`). `out` reçoit les trames (au plus `cap` octets ;
+ * de zéro (tous les temps de verrouillage repartent, et le numéro de station change si `id_alterne`) ;
+ * la demande reste due jusqu'à la prochaine époque émise. `out` reçoit les trames (au plus `cap` octets ;
  * VP_SORTIE_MAX_OCTETS suffit toujours). GC_OK (lire `bilan->verdict`), GC_ERR_NULL, GC_ERR_BUF (rien n'est
  * émis, l'état de la session n'a pas changé), GC_ERR_NOMEM. */
 [[nodiscard]] int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref, const ge_epoch_obs *obs, bool repartir,

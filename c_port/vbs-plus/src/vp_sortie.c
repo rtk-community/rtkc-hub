@@ -30,6 +30,7 @@ struct vp_sortie {
     int64_t cadence_ms;
     ge_msm7_encoder enc;
     bool has_ref, alterne;
+    bool repartir_attente; /* nouveau départ demandé, pas encore émis */
     vp_reference ref;
     bool has_dernier;
     int64_t dernier_ms;
@@ -229,6 +230,7 @@ int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref_demandee, const ge_e
     *out_len = 0;
     *bilan = (vp_sortie_bilan){.verdict = VP_SORTIE_RIEN};
     if (!obs || obs->n_sats == 0) {
+        if (repartir) s->repartir_attente = true;
         s->c.rien++;
         return GC_OK;
     }
@@ -237,11 +239,13 @@ int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref_demandee, const ge_e
         *out_len = VP_SORTIE_MAX_OCTETS;
         return GC_ERR_BUF;
     }
-    /* Nouveau départ : l'autre numéro de station, gardé jusqu'au prochain nouveau départ (la demande
-     * n'est pas perdue si cette époque-ci n'est pas émise). */
-    if (repartir && s->r.id_alterne) s->alterne = !s->alterne;
+    /* Nouveau départ : l'autre numéro de station, gardé jusqu'au prochain nouveau départ. La demande reste due
+     * tant qu'une époque n'est pas émise ; répétée entre-temps, elle ne compte qu'une fois. */
+    if (repartir) s->repartir_attente = true;
+    const bool depart = s->repartir_attente;
+    const bool alterne = depart && s->r.id_alterne ? !s->alterne : s->alterne;
     vp_reference effective = *ref_demandee;
-    if (s->alterne && (unsigned)effective.station_id + s->r.id_alterne <= 4095u)
+    if (alterne && (unsigned)effective.station_id + s->r.id_alterne <= 4095u)
         effective.station_id = (uint16_t)(effective.station_id + s->r.id_alterne);
     const vp_reference *ref = &effective;
 
@@ -325,7 +329,7 @@ int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref_demandee, const ge_e
                 ge_epoch_obs_free(&e);
                 return GC_ERR_NOMEM;
             }
-            bool rompu = nouveau || repartir || g->slip;
+            bool rompu = nouveau || depart || g->slip;
             if (!nouveau) {
                 double dt_ms = (double)(t_ms - a->vu_ms);
                 if (dt_ms > absence_ms) rompu = true;
@@ -383,6 +387,8 @@ int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref_demandee, const ge_e
     }
 
     /* 6. L'époque est émise. */
+    s->alterne = alterne;
+    s->repartir_attente = false;
     if (s->has_dernier) {
         int64_t manquantes = (t_ms - s->dernier_ms) / s->cadence_ms - 1;
         if (manquantes > 0) {

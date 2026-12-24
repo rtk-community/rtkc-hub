@@ -414,6 +414,47 @@ static void un_satellite_que_le_msm_ne_porte_pas_ne_laisse_pas_l_epoque_ouverte(
     vp_sortie_liberer(s);
 }
 
+/* La demande de nouveau départ faite à une époque qui n'est pas émise est due à la suivante, une seule fois. */
+static void un_nouveau_depart_demande_a_une_epoque_non_emise_n_est_pas_perdu(void)
+{
+    for (int cas = 0; cas < 4; cas++) {
+        vp_sortie *s = nullptr;
+        vp_reglages_sortie r;
+        vp_reglages_sortie_defaut(&r);
+        if (cas == 1) r.id_alterne = 0;
+        VERIFIER(vp_sortie_creer(&r, &s) == GC_OK);
+        uint16_t id = cas == 2 ? 3500 : 2101; /* 3500 + 1000 ne tient pas dans un numéro de station */
+        vp_reference ref = virtuelle(id, 4500000.0);
+        ge_epoch_obs e;
+        vp_sortie_bilan b;
+        for (int k = 0; k < 3; k++) {
+            epoque(k, 5, 4, &e);
+            VERIFIER(passer(s, nullptr, &ref, &e, false, nullptr) == VP_SORTIE_EMISE);
+            ge_epoch_obs_free(&e);
+        }
+        if (cas == 0) {
+            VERIFIER(passer(s, nullptr, &ref, nullptr, true, nullptr) == VP_SORTIE_RIEN);
+        } else {
+            /* Hors grille ; au dernier cas, la demande est répétée. */
+            for (int q = 0; q < (cas == 3 ? 2 : 1); q++) {
+                epoque(2.3 + 0.2 * q, 5, 4, &e);
+                VERIFIER(passer(s, nullptr, &ref, &e, true, nullptr) == VP_SORTIE_HORS_GRILLE);
+                ge_epoch_obs_free(&e);
+            }
+        }
+        bool change = cas == 0 || cas == 3;
+        for (int k = 3; k < 5; k++) {
+            epoque(k, 5, 4, &e);
+            VERIFIER(passer(s, nullptr, &ref, &e, false, &b) == VP_SORTIE_EMISE);
+            VERIFIER(b.station_id == (change ? id + VP_SORTIE_ID_ALTERNE : id));
+            VERIFIER(b.reference_changee == (change && k == 3));
+            VERIFIER(b.n_sauts == (!change && k == 3 ? b.n_signaux : 0));
+            ge_epoch_obs_free(&e);
+        }
+        vp_sortie_liberer(s);
+    }
+}
+
 /* Une trame à partir d'une charge. */
 static size_t trame(const uint8_t *charge, size_t len, uint8_t *out, size_t cap)
 {
@@ -531,6 +572,7 @@ int main(void)
     ESSAI(le_nouveau_depart_change_le_numero_de_station_ou_seulement_les_verrouillages);
     ESSAI(une_base_reelle_annonce_son_antenne_et_la_reference_qui_change_remet_tout_a_zero);
     ESSAI(un_satellite_que_le_msm_ne_porte_pas_ne_laisse_pas_l_epoque_ouverte);
+    ESSAI(un_nouveau_depart_demande_a_une_epoque_non_emise_n_est_pas_perdu);
     ESSAI(le_controleur_voit_un_flux_incoherent);
     ESSAI(les_reglages_et_les_tampons_impossibles_sont_refuses);
     printf("%d essais, %d échecs\n", essais, echecs);
