@@ -84,6 +84,7 @@ typedef struct {
 	uint16_t couvert_s; /* secondes contrôlées */
 	uint16_t muet_s;	/* dont fenêtres sans aucune trame */
 	bool hors_ligne;	/* silence prouvé par une alerte ouverte, hub en marche */
+	bool hors_cause;	/* le silence ne vient pas forcément de la base : il ne compte pas contre elle */
 	double latence_ms, crc, score, ecart_m;
 } mh_rq_minute;
 

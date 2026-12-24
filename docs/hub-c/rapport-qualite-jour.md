@@ -63,10 +63,19 @@ Un trou de mesure ne coupe pas une suite de minutes mauvaises : seule une bonne 
 - le détail du jour a déjà été résumé par heure (`QC_DETAIL_DAYS`) : il ne reste que des moyennes. Le rapport est
   écrit avant ce résumé ; ce cas n'arrive que pour un jour rattrapé trop tard.
 
-**Une panne du hub n'est pas mise sur le dos de la base.** Une minute sans mesure n'est un silence de la base que si
-une alerte `base:silent` ou `qc:unreachable` est ouverte, que le hub était en marche cette minute-là (relevé de
-la machine, ou contrôle d'une autre base) et que ni son caster ni son contrôle qualité n'étaient en panne. Sinon
-la minute est « non mesurée ».
+**Un silence ne compte contre la base que s'il est prouvé.** Une minute sans mesure est un silence de la base si une
+alerte `base:silent` ou `qc:unreachable` est ouverte et que le hub était en marche cette minute-là (relevé de la
+machine, ou contrôle d'une autre base). Une alerte ne prouve plus rien dès que la base a été reçue après son
+ouverture. Ni ce silence ni une fenêtre vide ne comptent, et la minute est « non mesurée », dans ces trois cas :
+
+- le caster du hub ou son contrôle qualité est en panne (alerte `caster:down` ou `hub:qc_stalled`) ;
+- la base est en quarantaine ou archivée à ce moment-là (historique des états, `station_events`) ;
+- aucune autre base suivie n'est reçue non plus, alors qu'une autre au moins devrait l'être (reçue dans les
+  10 minutes d'avant, ou en alerte de silence) : l'accès réseau du hub est peut-être coupé.
+
+Le hub ne reconnaît donc pas toutes ses propres pannes : avec une seule base suivie, ou si une base du réseau local
+arrive encore pendant une coupure d'internet, la coupure compte contre la base. La minute ou deux qui précèdent
+l'ouverture de l'alerte `caster:down` peuvent aussi compter.
 
 « Non contrôlé » ne change pas le verdict, mais le rapport le dit : le PPP est éteint pour la base, ou elle n'a
 pas de position de référence. Une base peut donc être « réussie » sans contrôle de position.
@@ -74,7 +83,8 @@ pas de position de référence. Une base peut donc être « réussie » sans con
 ## 5. Quelles bases
 
 Les bases du contrôle qualité : bases du hub, et bases distantes dont le suivi est allumé. Les autres sont comptées
-« sans contrôle qualité ». Une base en quarantaine n'est plus contrôlée : son rapport dit « ne peut pas juger ».
+« sans contrôle qualité ». Une base en quarantaine n'est plus contrôlée : une journée entière de quarantaine donne
+« ne peut pas juger » ; une panne prouvée avant la quarantaine, le même jour, reste un échec.
 Les bases archivées n'ont pas de rapport.
 
 ## 6. Ce qui est gardé
@@ -92,5 +102,9 @@ avec sa base, et au plafond de conservation (182 jours au plus), même quand les
 - Un flux qui n'envoie ses données que toutes les 30 s a des fenêtres de 10 s vides : son critère « flux »
   échouera toujours.
 - Le PDOP n'est pas dans le rapport : le hub ne le mesure pas aujourd'hui.
-- Les seuils propres au rapport (5 et 15 minutes, 95 %, 40 s, 30 minutes) sont des choix de départ. Ils n'ont pas
-  été réglés ni validés sur de vraies journées.
+- Position calculée : seules comptent les solutions PPP fixées dont l'incertitude verticale (`sigma_u`) est sous
+  0,05 m, le même filtre que la surveillance. Une heure de solutions moins précises est « non mesurée ».
+- Les 95 % servent surtout aux signaux et au PPP (une heure manquante au plus sur 24). À la minute, la règle des
+  5 et 15 minutes est plus stricte : 15 minutes non mesurées, soit 1 % du jour, empêchent déjà « réussi ».
+- Les nombres propres au rapport (5 et 15 minutes, 95 %, 40 s, 30 minutes, 10 minutes) sont des choix de départ. Ils
+  n'ont pas été réglés ni validés sur de vraies journées.

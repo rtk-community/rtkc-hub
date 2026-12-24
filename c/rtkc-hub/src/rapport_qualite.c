@@ -125,6 +125,10 @@ static void juger_flux(const mh_rq_jour *j, mh_rq_resultat *c)
 	for (int32_t i = 0; i < MH_RQ_MINUTES; i++) {
 		const mh_rq_minute *m = &j->m[i];
 		if (m->muet_s > 0 || (m->hors_ligne && m->couvert_s < MH_RQ_COUVERTE_S)) {
+			if (m->hors_cause) {
+				douteuse(&s); /* non mesurée */
+				continue;
+			}
 			c->mesurees++;
 			minute(c, &s, i, true);
 		} else if (m->couvert_s >= MH_RQ_COUVERTE_S) {

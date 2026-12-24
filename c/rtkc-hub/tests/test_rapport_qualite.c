@@ -176,6 +176,23 @@ static void test_flux(void)
 		j.m[i].hors_ligne = true;
 	juger();
 	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_ECHOUE && r.c[MH_RQ_FLUX].mauvaises == 600 && r.c[MH_RQ_FLUX].mesurees == 1440);
+	/* Silence qui ne vient pas forcément de la base (panne du hub, quarantaine) : ni les fenêtres vides
+	 * ni l'alerte ne comptent contre elle, et la minute n'est jamais bonne. */
+	bonne();
+	muettes(100, 10);
+	absentes(110, 10);
+	for (int i = 100; i < 120; i++) {
+		j.m[i].hors_ligne = i >= 110;
+		j.m[i].hors_cause = true;
+	}
+	juger();
+	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_INCONNU && r.c[MH_RQ_FLUX].mauvaises == 0 && r.c[MH_RQ_FLUX].mesurees == 1420);
+	/* Flux reçu pendant ce temps : la minute est bonne. */
+	bonne();
+	for (int i = 100; i < 120; i++)
+		j.m[i].hors_cause = true;
+	juger();
+	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_REUSSI && r.c[MH_RQ_FLUX].mesurees == 1440);
 	/* Minute couverte à 40 s, pas à 39. */
 	bonne();
 	j.m[5].couvert_s = 40;

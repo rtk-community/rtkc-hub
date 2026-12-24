@@ -16,7 +16,9 @@ fenêtre toutes les 10 s, un ciel par minute, une solution PPP toutes les 5 minu
      « ne peut pas juger » au lieu de juger des moyennes ;
   5. éteints de nouveau : plus rien n'est écrit, les anciens restent lisibles et partent au plafond de
      conservation ; réglage illisible : éteints et signalé ;
-  6. jamais « réussi » à tort : coupures courtes sans alerte, 1005 qui n'arrive plus.
+  6. jamais « réussi » à tort : coupures courtes sans alerte, 1005 qui n'arrive plus ;
+  7. jamais « échoué » à cause du hub : quarantaine, accès réseau coupé, caster figé, alerte restée
+     ouverte ; mais une vraie panne de la base reste un échec.
 Lancé par « make essai-rapport-qualite » sous tools/base_jetable.sh.
 """
 import argparse
@@ -74,7 +76,7 @@ def semer(q, mp, avant, de=0, a=1440, latence='400', multitrajet='0.2', ecart='0
 
 
 def defauts(q, h, admin, purge):
-    """Cas 6 : trois bases, une journée neuve à chaque cas, hub en marche toute la journée."""
+    """Cas 6 et 7 : trois bases, une journée neuve à chaque cas, hub en marche toute la journée."""
     print('== 6. jamais « réussi » à tort')
     t = lambda m: JOUR.format(0) + f"::timestamptz + {m} * interval '1 minute'"  # noqa: E731
     trois = ('RQA', 'RQB', 'RQC')
@@ -131,6 +133,57 @@ def defauts(q, h, admin, purge):
     verifier(r['RQB'][0] == 'unknown' and r['RQB'][1]['announced_position']['reason'] == 'not_measured',
              'aucune 1005 de la journée : ne peut pas juger', json.dumps(r['RQB'][1]['announced_position']))
     attendu(r, 'RQC', 'passed', 'la base sans défaut reste réussie', bad=0)
+
+    print('== 7. jamais « échoué » à cause du hub')
+    neuf()
+    couper('RQA', 13, 1440, fin=False)
+    q("UPDATE bases SET state = 'quarantine' WHERE mountpoint = 'RQA'; DELETE FROM station_events")
+    couper('RQB', 600, 1440, fin=False)
+    etat('RQB', 720, 'active', 'quarantine')
+    couper('RQC', 300, 600)
+    etat('RQC', 302, 'active', 'quarantine')
+    etat('RQC', 600, 'quarantine', 'active')
+    r = lire()
+    attendu(r, 'RQA', 'unknown', 'en quarantaine, alerte restée ouverte : ne peut pas juger', bad=0, measured=13)
+    attendu(r, 'RQB', 'failed', 'panne avant la quarantaine : échec, sans compter la quarantaine', bad=119)
+    attendu(r, 'RQC', 'unknown', 'quarantaine levée depuis : ses heures ne comptent pas contre la base', bad=1)
+
+    neuf()
+    for mp in trois:
+        couper(mp, 600, 628)
+    r = lire()
+    for mp in trois:
+        attendu(r, mp, 'unknown', f'{mp} : toutes les bases muettes ensemble, ne peut pas juger', bad=0, measured=1412)
+
+    neuf()
+    couper('RQA', 600, 608)
+    couper('RQB', 600, 608, alerte=None)
+    couper('RQC', 600, 608, alerte=None)
+    r = lire()
+    attendu(r, 'RQA', 'unknown', 'même sans alerte chez les autres : reçues juste avant, muettes en même temps', bad=0, measured=1432)
+
+    neuf()
+    couper('RQA', 600, 628)
+    couper('RQB', 600, 628, alerte='base:silent:')
+    r = lire()
+    attendu(r, 'RQA', 'failed', 'deux bases muettes, la troisième reçue : échec', bad=27)
+    attendu(r, 'RQB', 'failed', 'et pour l\'autre aussi (alerte base:silent)', bad=27)
+    attendu(r, 'RQC', 'passed', 'la troisième est réussie')
+
+    neuf()
+    for mp in ('RQA', 'RQB'):
+        q(f"UPDATE stream_qc SET frames = 0 WHERE mountpoint = '{mp}' AND at > {t(600)} AND at <= {t(610)}")
+    ouvrir('caster:down', 600, 610)
+    q(f"UPDATE stream_qc SET frames = 0 WHERE mountpoint = 'RQB' AND at > {t(900)} AND at <= {t(910)}")
+    r = lire()
+    attendu(r, 'RQA', 'unknown', 'fenêtres vides pendant une panne du caster : non mesurées', bad=0, measured=1430)
+    attendu(r, 'RQB', 'failed', 'fenêtres vides hors de cette panne : échec', bad=10, measured=1430)
+
+    neuf()
+    couper('RQA', 600, 610, fin=False)
+    couper('RQA', 900, 1000, alerte=None)
+    r = lire()
+    attendu(r, 'RQA', 'failed', 'alerte jamais fermée : elle prouve la première coupure, pas la seconde', bad=9, longest=9, measured=1339)
 
 
 def jouer(binaire, hubctl, poller, base_url, racine):
