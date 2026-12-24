@@ -361,6 +361,13 @@ var Vigie = (function () {
       lien("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") + " · " + (en ? "model values, per cell of about " + t + " km" : "valeurs d’un modèle, par case d’environ " + t.replace(".", ",") + " km") +
       (mention ? " · " + esc(mention) : "") + "</p>";
   }
+  // Heure d'une analyse météo, « 24/12 10:00 UTC », la même sur toutes les pages (secondes Unix).
+  function heureUtc(t) {
+    var dt = new Date(Number(t) * 1000);
+    if (isNaN(dt.getTime())) { return "—"; }
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    return p(dt.getUTCDate()) + "/" + p(dt.getUTCMonth() + 1) + " " + p(dt.getUTCHours()) + ":" + p(dt.getUTCMinutes()) + " UTC";
+  }
   // Étiquette « fictif » des objets du mode démonstration (pages : Vigie.fictif(lg)).
   function fictif(lg) {
     var x = TXT[lg === "en" ? "en" : "fr"];
@@ -1270,5 +1277,5 @@ var Vigie = (function () {
 
   // Vigie.relire() : relecture périodique tout de suite ; Vigie.rafraichir() : relecture demandée (essais).
   return { rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, rendre: function () { rendre(); }, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
-    fictif: fictif, attributionMeteo: attributionMeteo, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
+    fictif: fictif, attributionMeteo: attributionMeteo, heureUtc: heureUtc, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
 })();

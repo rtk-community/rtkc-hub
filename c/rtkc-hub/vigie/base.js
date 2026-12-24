@@ -892,9 +892,11 @@
     if (d.b.origin !== "local") { return Promise.resolve(); }
     return CTX.outils.api("/api/v1/bases/" + encodeURIComponent(d.mp) + "/meteo/accord").catch(function (x) { return x && x.statut === 404 ? { absent: true } : null; })
       .then(function (r) {
-        if (MET.n !== n || JSON.stringify(r) === JSON.stringify(MET.doc)) { return; }
-        // Accord donné ou retiré : les valeurs déjà lues ne valent plus, l'onglet « Qualité » les relira.
-        if (MET.doc && r && MET.doc.enabled !== r.enabled) { oublierValeurs(); }
+        if (MET.n !== n) { return; }
+        // Accord donné ou retiré, ici ou depuis un autre poste (les valeurs ont pu être lues avant l'accord) : les
+        // valeurs déjà lues ne valent plus, l'onglet « Qualité » les relira.
+        if (r && typeof r.enabled === "boolean" && ((MET.doc && MET.doc.enabled !== r.enabled) || (VAL.mp === d.mp && VAL.doc && VAL.doc.consent !== r.enabled))) { oublierValeurs(); }
+        if (JSON.stringify(r) === JSON.stringify(MET.doc)) { return; }
         MET.doc = r; rendre();
       });
   }
@@ -1338,7 +1340,7 @@
     }
     return tete + '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
       // place dans le balisage d'origine de la fiche.
-      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + carteMeteo(d, l) + carteMouvement(d, t, l) + "</div>" : "") +
+      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
       // ordinaire (adresse de page, pas « # ») : il n'entre pas dans les boutons reliés de la fiche.
       (st.onglet === "recepteurs" && staff ? '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + VB.tete("hub", t.liaisonT, "") +
@@ -1470,24 +1472,52 @@
   // elle est donc à part des lots relus toutes les 30 s. Elle est faite à l'ouverture, puis seulement quand il n'y
   // a plus de valeur courante à montrer (aucune, ou plus vieille que l'âge maximal du hub), une fois par heure au
   // plus : une fiche laissée ouverte ne vide pas le quota du jour (24 appels d'origine). Quand la réponse montre
-  // qu'aucun appel ne peut partir (source éteinte, pas d'accord), ou sans réponse, toutes les 5 min. Rien
+  // qu'aucun appel ne peut partir (source éteinte, pas d'accord), ou après une lecture en échec (dite dans la
+  // carte, qui garde ce qu'elle montrait), toutes les 5 min. Rien
   // n'est affiché si la source est éteinte (état d'origine), si ce n'est pas Open-Meteo (la mention d'origine
   // serait fausse), ou sur un hub sans cette route.
-  var VAL = { mp: null, doc: null, lu: 0, n: 0, enCours: false };
+  // `lu` : heure de la réponse gardée (l'âge en part) ; `essai` : heure de la dernière lecture, réussie ou non.
+  var VAL = { mp: null, doc: null, lu: 0, essai: 0, echec: false, n: 0, enCours: false, dessin: "", minuterie: 0 };
   var TROU_MS = 216e5;
-  function oublierValeurs() { VAL.n++; VAL.doc = null; VAL.lu = 0; VAL.enCours = false; }
+  function oublierValeurs() { VAL.n++; VAL.doc = null; VAL.lu = VAL.essai = 0; VAL.echec = VAL.enCours = false; }
   function ageMeteo(o) { return Math.max(0, Number(o.age_s) + (Date.now() - VAL.lu) / 1000); }
   function meteoCourante(r) { return !!(r && r.latest) && ageMeteo(r.latest) <= Number(r.max_age_s); }
-  function delaiRelecture(r) { return r && r.enabled === true && r.consent === true && r.cell ? 36e5 : 3e5; }
+  function delaiRelecture(r) { return !VAL.echec && r && r.enabled === true && r.consent === true && r.cell ? 36e5 : 3e5; }
+  // Valeurs rejetées par le hub (qualité 2) : jamais montrées.
+  function serieMeteo(r) { return (Array.isArray(r.series) ? r.series : []).filter(function (o) { return Number(o.quality) < 2 && isFinite(Number(o.t_valid)); }); }
+  // « 5 h 10 », comme la page Météo (« 5 h 10 min » ailleurs dans la fiche).
+  function dureeMeteo(s, l) { return VB.duree(s, l).replace(/^(\d+ h) (\d+) min$/, function (_, h, m) { return h + " " + m.padStart(2, "0"); }); }
+  // Aucune valeur : l'état de la source (lecture pure, aucun appel) dit si une valeur peut arriver au prochain relevé.
+  function etatVide(r) {
+    if (r.enabled !== true || r.module !== "open-meteo" || r.consent !== true || !r.cell || r.reason === "adresse du module non réglée" || serieMeteo(r).length) { return r; }
+    return CTX.outils.api("/api/v1/meteo/sources/status").then(function (e) {
+      var m = (e && Array.isArray(e.modules) ? e.modules : []).filter(function (o) { return o.id === r.module; })[0];
+      r.etat = m ? m.state : null;
+      return r;
+    }, function () { return r; });
+  }
+  // La relecture de 30 s ne redessine pas une fiche inchangée : sans ceci, l'âge se figerait et une valeur périmée
+  // resterait montrée comme courante. Rien n'est redessiné si la carte dit la même chose, ni pendant une saisie.
+  function suivreMeteo() {
+    if (VAL.minuterie || !VAL.dessin) { return; }
+    VAL.minuterie = setInterval(function () {
+      if (document.hidden || st.onglet !== "qualite" || !CTX.d || !CTX.d.b || Vigie.occupe()) { return; }
+      lireValeurs(CTX.d);
+      if (carteMeteo(CTX.d, lg()) !== VAL.dessin) { rendre(); }
+    }, 15000);
+  }
   function lireValeurs(d) {
     if (!(DROITS[d.me.role] >= 2) || d.b.origin !== "local" || d.b.state === "archived") { return; }
     if (VAL.mp !== d.mp) { oublierValeurs(); VAL.mp = d.mp; }
-    if (VAL.enCours || (VAL.lu && (meteoCourante(VAL.doc) || Date.now() - VAL.lu < delaiRelecture(VAL.doc)))) { return; }
+    if (VAL.enCours || (VAL.essai && (meteoCourante(VAL.doc) || Date.now() - VAL.essai < delaiRelecture(VAL.doc)))) { return; }
     var n = ++VAL.n;
     VAL.enCours = true;
-    CTX.outils.api("/api/v1/bases/" + encodeURIComponent(d.mp) + "/meteo?days=7").catch(function () { return null; }).then(function (r) {
+    CTX.outils.api("/api/v1/bases/" + encodeURIComponent(d.mp) + "/meteo?days=7").then(function (r) { var lu = Date.now(); return Promise.resolve(etatVide(r)).then(function () { return { doc: r, lu: lu }; }); })
+      // 404 : hub sans cette route, rien à montrer. Autre refus ou hub muet : dit, sans effacer ce qui était montré.
+      .catch(function (x) { return x && x.statut === 404 ? { doc: null, lu: 0 } : null; }).then(function (r) {
       if (VAL.n !== n) { return; }
-      VAL.enCours = false; VAL.doc = r; VAL.lu = Date.now();
+      VAL.enCours = false; VAL.echec = !r; VAL.essai = Date.now();
+      if (r) { VAL.doc = r.doc; VAL.lu = r.lu; }
       arrive(CTX.d);
     });
   }
@@ -1495,7 +1525,10 @@
     fr: { titre: "Météo de cette base", droite: "7 jours", analyse: "Dernière analyse", ilya: function (a) { return "il y a " + a; },
       antenne: "Pression à l’altitude de l’antenne", pModele: "Pression du modèle", tModele: "Température du modèle", hModele: "Humidité du modèle", nonFourni: "non fourni par ce modèle",
       sansAccord: "Le propriétaire n’a pas donné son accord.", sansProprio: "Cette base n’a pas de propriétaire : personne ne peut donner l’accord.", sansPosition: "La base n’a pas de position enregistrée.",
-      sansAdresse: "Aucune adresse réglée : Open-Meteo n’est pas prêt.", vide: "Aucune valeur encore. La première arrive au prochain relevé.", perimee: function (a) { return "Dernière analyse trop ancienne (" + a + ")."; },
+      sansAdresse: "Aucune adresse réglée : Open-Meteo n’est pas prêt.", vide: "Aucune valeur encore. La première arrive au prochain relevé.",
+      echec: "Valeurs non lues : le hub n’a pas pu répondre. Nouvel essai dans quelques minutes.", videInconnu: "Aucune valeur encore.",
+      vides: { quota: "Aucune valeur encore : le quota d’appels du jour est atteint.", limite: "Aucune valeur encore : Open-Meteo demande au hub d’attendre.", panne: "Aucune valeur encore : Open-Meteo ne répond pas.",
+        suspendue: "Aucune valeur encore : Open-Meteo a refusé le hub, les appels sont arrêtés.", rejet_source: "Aucune valeur encore : Open-Meteo refuse la demande (modèle, variable ou position)." }, perimee: function (a) { return "Dernière analyse trop ancienne (" + a + ")."; },
       etat: "Voir l’état d’Open-Meteo", modifiee: "pression modifiée par le hub : ramenée à l’altitude de l’antenne",
       nonRamenee: "Pression non ramenée à l’antenne : ", plafond0: "le plafond d’écart d’altitude est à 0.", plafond: function (m) { return "l’écart d’altitude dépasse le plafond réglé (" + m + " m)."; },
       hauteur: "la hauteur de la base n’est pas connue.", geoide: "le géoïde est éteint ou indisponible pour cette base.", relief: "l’altitude du modèle n’est pas connue (relief non installé ou hors de sa zone).", refus: "le calcul a été refusé.",
@@ -1506,7 +1539,10 @@
     en: { titre: "Weather for this base", droite: "7 days", analyse: "Latest analysis", ilya: function (a) { return a + " ago"; },
       antenne: "Pressure at the antenna’s altitude", pModele: "Model pressure", tModele: "Model temperature", hModele: "Model humidity", nonFourni: "not provided by this model",
       sansAccord: "The owner has not given consent.", sansProprio: "This base has no owner: nobody can give consent.", sansPosition: "The base has no recorded position.",
-      sansAdresse: "No address set: Open-Meteo is not ready.", vide: "No value yet. The first one arrives at the next reading.", perimee: function (a) { return "Latest analysis too old (" + a + ")."; },
+      sansAdresse: "No address set: Open-Meteo is not ready.", vide: "No value yet. The first one arrives at the next reading.",
+      echec: "Values not read: the hub could not answer. New try in a few minutes.", videInconnu: "No value yet.",
+      vides: { quota: "No value yet: the day’s call quota is reached.", limite: "No value yet: Open-Meteo asks the hub to wait.", panne: "No value yet: Open-Meteo is not answering.",
+        suspendue: "No value yet: Open-Meteo refused the hub, calls are stopped.", rejet_source: "No value yet: Open-Meteo refuses the request (model, variable or position)." }, perimee: function (a) { return "Latest analysis too old (" + a + ")."; },
       etat: "See the state of Open-Meteo", modifiee: "pressure modified by the hub: brought to the antenna’s altitude",
       nonRamenee: "Pressure not brought to the antenna: ", plafond0: "the altitude gap ceiling is 0.", plafond: function (m) { return "the altitude gap exceeds the ceiling set (" + m + " m)."; },
       hauteur: "the height of the base is not known.", geoide: "the geoid is off or unavailable for this base.", relief: "the model’s altitude is not known (terrain not installed or out of its area).", refus: "the computation was refused.",
@@ -1535,7 +1571,7 @@
       if ((prec === null || o.t - prec > TROU_MS) && (i + 1 === ps.length || ps[i + 1].t - o.t > TROU_MS)) { seuls += "M" + ici + "h0"; }
       prec = o.t;
     });
-    var bas = [0, 1, 2, 3, 4].map(function (k) { return "<span>" + esc(VB.quand(new Date(debut + (fin - debut) * k / 4).toISOString(), l)) + "</span>"; }).join("");
+    var bas = [0, 1, 2, 3, 4].map(function (k) { return "<span>" + esc(Vigie.heureUtc((debut + (fin - debut) * k / 4) / 1000).slice(0, 5)) + "</span>"; }).join("");
     return '<div style="min-width:0"><h3 style="margin:14px 0 8px;font-size:14px;font-weight:600">' + esc(nom + " (" + unite + ")") + '</h3><div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + MONO +
       ';font-size:11px;color:var(--mut);padding:4px 0;min-width:34px;text-align:right">' + [c + h, c, c - h].map(function (v) { return "<span>" + VB.nb(v, 0, l) + "</span>"; }).join("") +
       '</div><div style="flex:1;min-width:0"><svg role="img" aria-label="' + esc(x.aria(nom, VB.nb(min, 1, l), VB.nb(max, 1, l), unite)) + '" viewBox="0 0 1000 140" preserveAspectRatio="none" style="width:100%;height:140px;display:block;overflow:visible">' +
@@ -1546,28 +1582,31 @@
   }
   function carteMeteo(d, l) {
     var r = VAL.mp === d.mp ? VAL.doc : null;
-    if (!r || r.enabled !== true || r.module !== "open-meteo") { return ""; }
-    var x = TME[l], p = function (s) { return '<p style="margin:10px 0 0;font-size:14px;line-height:1.5;color:var(--ink2)">' + s + "</p>"; };
+    var x = TME[l], echec = VAL.mp === d.mp && VAL.echec ? VB.msg("warn", esc(x.echec)) : "";
+    if (!r) { return echec && VB.card("flux", x.titre, "", echec, "c12", " data-meteo-valeurs"); }
+    if (r.enabled !== true || r.module !== "open-meteo") { return ""; }
+    var p = function (s) { return '<p style="margin:10px 0 0;font-size:14px;line-height:1.5;color:var(--ink2)">' + s + "</p>"; };
     var note = function (s) { return '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(s) + "</p>"; };
-    var carte = function (corps) { return VB.card("flux", x.titre, x.droite, corps, "c12", " data-meteo-valeurs"); };
+    var carte = function (corps) { return VB.card("flux", x.titre, x.droite, echec + corps, "c12", " data-meteo-valeurs"); };
     var lien = p('<a href="meteo.html#open-meteo" style="color:var(--ink);font-weight:600">' + esc(x.etat) + "</a>");
     if (r.consent !== true) { return carte(p(esc(d.b.owner_id === null || d.b.owner_id === undefined ? x.sansProprio : x.sansAccord))); }
     if (!r.cell) { return carte(p(esc(x.sansPosition))); }
     if (r.reason === "adresse du module non réglée") { return carte(p(esc(x.sansAdresse)) + lien); }
-    // Valeurs rejetées par le hub (qualité 2) : jamais dessinées. L'heure de fin est celle du hub à la lecture : un
-    // nouveau rendu des mêmes données redonne exactement le même dessin.
-    var serie = (Array.isArray(r.series) ? r.series : []).filter(function (o) { return Number(o.quality) < 2 && isFinite(Number(o.t_valid)); });
-    if (!serie.length) { return carte(p(esc(x.vide)) + lien + note(x.limite)); }
-    var der = serie[serie.length - 1], fin = (Number(der.t_valid) + Number(der.age_s)) * 1000, debut = fin - 7 * 864e5;
+    var serie = serieMeteo(r);
+    // « La première arrive au prochain relevé » : seulement si la source peut encore être lue.
+    if (!serie.length) { return carte(p(esc(r.etat === "ok" || r.etat === "en_attente" ? x.vide : x.vides[r.etat] || x.videInconnu)) + lien + note(x.limite)); }
+    // L'heure de fin est celle du hub à la lecture : un nouveau rendu des mêmes données redonne exactement le même
+    // dessin. Le hub accepte une analyse datée de 10 min en avance : la courbe va alors jusqu'à elle.
+    var der = serie[serie.length - 1], fin = (Number(der.t_valid) + Math.max(0, Number(der.age_s))) * 1000, debut = fin - 7 * 864e5;
     var pts = serie.map(function (o) { return { t: Number(o.t_valid) * 1000, p: num(o.p_hpa), c: num(o.t_c) }; }).filter(function (o) { return o.t >= debut && o.t <= fin; });
     var corps = "", modifiee = null, val = function (v, dec, u) { return num(v) === null ? esc(x.nonFourni) : VB.nb(num(v), dec, l) + " " + u; };
     if (meteoCourante(r)) {
       var o = r.latest, a = o.altitude, cor = a && a.pressure && a.pressure.corrigee === true && a.corrected ? num(a.corrected.p_hpa) : null;
-      corps += VB.kv(esc(x.analyse), esc(VB.quand(new Date(Number(o.t_valid) * 1000).toISOString(), l, true) + " (" + x.ilya(VB.duree(ageMeteo(o), l)) + ")"));
+      corps += VB.kv(esc(x.analyse), esc(Vigie.heureUtc(o.t_valid) + " (" + x.ilya(dureeMeteo(ageMeteo(o), l)) + ")"));
       if (cor !== null) { modifiee = x.modifiee; corps += VB.kv(esc(x.antenne), val(cor, 1, "hPa")); }
       corps += VB.kv(esc(x.pModele), val(o.p_hpa, 1, "hPa")) + VB.kv(esc(x.tModele), val(o.t_c, 1, "°C")) + VB.kv(esc(x.hModele), val(o.rh_pct, 0, "%"));
       if (cor === null && a && num(o.p_hpa) !== null) { corps += note(x.nonRamenee + raisonAltitude(a, x, l)); }
-    } else { corps += p(esc(x.perimee(VB.duree(ageMeteo(der), l)))) + lien; }
+    } else { corps += p(esc(x.perimee(dureeMeteo(ageMeteo(der), l)))) + lien; }
     var dessins = courbeMeteo(pts, "p", x.pression, "hPa", 5, debut, fin, x, l) + courbeMeteo(pts, "c", x.temperature, "°C", 5, debut, fin, x, l);
     if (dessins) { corps += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 28px">' + dessins + "</div>" + note(x.courbes); }
     return carte(corps + note(x.limite) + (modifiee || dessins || meteoCourante(r) ? Vigie.attributionMeteo(l, modifiee, r.cell.grid_deg) : ""));
@@ -1639,7 +1678,7 @@
       });
     });
     if (!(DROITS[d.me.role] >= 2)) { main.querySelectorAll("#rg-nom,#rg-ant,#rg-arp,#rg-rep,#rg-etat,#rg-x,#rg-y,#rg-z").forEach(function (el) { el.disabled = true; }); }
-    if (st.onglet === "qualite") { lireValeurs(d); }
+    if (st.onglet === "qualite") { lireValeurs(d); suivreMeteo(); }
     if (st.onglet === "acces") {
       if (!CTX.aut || CTX.aut.mp !== d.mp) { lireAutres(d); }
       if (MET.vue !== d) { lireMeteo(d); }

@@ -15,7 +15,8 @@
 //     téléphone, Verdana ;
 //   - fiche, onglet « Qualité », équipe seulement : dernière analyse, âge, courbes de sept jours, pression ramenée
 //     à l'antenne ou raison du refus, mention d'origine ; une phrase et aucun chiffre sans accord ou sans valeur ;
-//     rien si la source est éteinte ; une seule lecture par ouverture ; un propriétaire ne lit jamais les valeurs.
+//     rien si la source est éteinte ; l'âge avance et une valeur périmée est dite telle sur une fiche inchangée ;
+//     une lecture par heure au plus sans valeur courante (horloge simulée) ; lecture en échec dite ; une seule lecture par ouverture ; un propriétaire ne lit jamais les valeurs.
 // Aucun service n'est contacté : toute adresse autre que 127.0.0.1 est refusée.
 // Deux façons de le lancer :
 //   node scripts/test-hub-vigie-base-meteo.cjs --faux c/rtkc-hub/vigie c/rtkc-hub/build/gen/vigie
@@ -68,12 +69,14 @@ function etatNeuf() {
 }
 function reponse(etat, m, chemin, corps) {
   const moi = COMPTES[etat.role], c = /^\/api\/v1\/bases\/([^/]+)(\/.*)?$/.exec(chemin);
-  const fiche = (mp) => { const b = etat.bases[mp]; return { mountpoint: mp, identifier: 'Essai ' + mp, state: 'active', origin: b.origin || 'local', owner_id: b.owner, created_at: '2025-03-01T10:00:00Z',
+  const fiche = (mp) => { const b = etat.bases[mp]; return { mountpoint: mp, identifier: 'Essai ' + mp, state: b.state || 'active', origin: b.origin || 'local', owner_id: b.owner, created_at: '2025-03-01T10:00:00Z',
     clients_now: 0, qc_enabled: true, lat: b.lat, lon: b.lon, ref_x: null, ref_y: null, ref_z: null }; };
   if (c && c[2] === '/meteo' && m === 'GET') {
     if (etat.role === 'owner') return { status: 403, json: { error: 'forbidden', code: 'forbidden' } };
+    if (etat.valeursEchec) return { status: 500, json: { error: 'erreur interne', code: 'internal' } };
     return etat.valeurs ? { json: etat.valeurs } : { status: 404, json: { error: 'not found', code: 'not_found' } };
   }
+  if (chemin === '/api/v1/meteo/sources/status' && m === 'GET' && etat.etatSource) return { json: { enabled: true, module: 'open-meteo', modules: [{ id: 'autre', state: 'inactif' }, { id: 'open-meteo', active: true, state: etat.etatSource }] } };
   const visibles = Object.keys(etat.bases).filter((mp) => etat.role !== 'owner' || etat.bases[mp].owner === moi.id);
   if (c && c[2] === '/meteo/accord') {
     const b = etat.bases[c[1]], mienne = b && b.owner === moi.id;
@@ -178,6 +181,7 @@ function reponse(etat, m, chemin, corps) {
       const obs = (h, pr, tc, q = 0) => ({ source: 'open-meteo', kind: 'analyse', t_valid: s0() - Math.round(h * 3600), t_fetch: s0(), age_s: Math.round(h * 3600), p_hpa: pr, t_c: tc, rh_pct: 81, h_ref_m: 38, quality: q, pressure_derived: true });
       const doc = (series, plus) => ({ enabled: true, mountpoint: 'AAA1', consent: true, module: 'open-meteo', max_age_s: 10800, cell: { lat: 48.9, lon: 2.4, grid_deg: 0.1 }, latest: null, series, note: '', reason: null, ...plus });
       const refus = (etatP, plafond) => ({ status: 'refusee', pressure: { corrigee: false, etat: etatP }, setting: { ecart_max_m: plafond, methode: 'auto' } });
+      const utc = (s) => { const x = new Date(s * 1000).toISOString(); return `${x.slice(8, 10)}/${x.slice(5, 7)} ${x.slice(11, 16)} UTC`; };
       const equipe = (v) => { etat = etatNeuf(); etat.role = 'operator'; etat.bases.AAA1.consent = true; etat.valeurs = v; };
       const suite = () => [obs(160, 1002.1, 1.5), obs(157, 1004, 2), obs(154, 1006.5, 3), obs(30, 1019.9, 12.4), obs(27, 990, 40, 2), obs(3, 1012, 8), obs(0.67, 1013.2, 7.4)];
       const serie = suite(), der = serie[6];
@@ -186,7 +190,7 @@ function reponse(etat, m, chemin, corps) {
       let i0 = await qualite('AAA1');
       await carte().waitFor();
       let t = await texte(carte());
-      ok(t.startsWith('Météo de cette base 7 jours') && /Dernière analyse .*\(il y a 40 min\)/.test(t), 'valeurs : dernière analyse, avec son âge');
+      ok(t.startsWith('Météo de cette base 7 jours') && t.includes(`Dernière analyse ${utc(der.t_valid)} (il y a 40 min)`), 'valeurs : dernière analyse en UTC, comme la page Météo, avec son âge');
       ok(t.includes('Pression du modèle 1 013,2 hPa') && t.includes('Température du modèle 7,4 °C') && t.includes('Humidité du modèle 81 %'), 'valeurs : pression, température, humidité du modèle');
       ok(t.includes('Pression non ramenée à l’antenne : le plafond d’écart d’altitude est à 0.') && !t.includes('à l’altitude de l’antenne'), 'plafond à 0 : valeur brute, et la raison');
       ok(t.includes(LIMITE), 'la limite est dite : valeurs pour l\'équipe, un appel possible à l\'ouverture');
@@ -248,10 +252,11 @@ function reponse(etat, m, chemin, corps) {
       await qualite('AAA1');
       await carte().waitFor();
       t = await texte(carte());
-      ok(t.includes('Dernière analyse trop ancienne (5 h 10 min).') && !t.includes('Pression du modèle 1') && await carte().locator('path[data-serie="p"]').count() === 1, 'valeur trop ancienne : dite, aucune valeur courante, la courbe reste');
+      ok(t.includes('Dernière analyse trop ancienne (5 h 10).') && !t.includes('Pression du modèle 1') && await carte().locator('path[data-serie="p"]').count() === 1, 'valeur trop ancienne : dite, aucune valeur courante, la courbe reste');
       await attribution.presente(carte(), 'valeur ancienne, courbe montrée', null);
-      const phraseSeule = async (v, mp, phrase, quoi) => {
+      const phraseSeule = async (v, mp, phrase, quoi, source) => {
         equipe({ ...v, mountpoint: mp });
+        etat.etatSource = source;
         const i = await qualite(mp);
         await carte().waitFor();
         const x = (await texte(carte())).replace('7 jours', '');
@@ -259,7 +264,12 @@ function reponse(etat, m, chemin, corps) {
         await attribution.absente(carte(), quoi);
         eq(lecturesValeurs(i), 1, quoi + ' : une lecture');
       };
-      await phraseSeule(doc([], { reason: 'aucune valeur reçue' }), 'AAA1', 'Aucune valeur encore. La première arrive au prochain relevé.', 'série vide : la phrase, aucun chiffre');
+      await phraseSeule(doc([], { reason: 'aucune valeur reçue' }), 'AAA1', 'Aucune valeur encore. La première arrive au prochain relevé.', 'série vide, source pas encore lue : la phrase, aucun chiffre', 'en_attente');
+      for (const [source, phrase] of [['quota', ' : le quota d’appels du jour est atteint.'], ['limite', ' : Open-Meteo demande au hub d’attendre.'], ['panne', ' : Open-Meteo ne répond pas.'],
+        ['suspendue', ' : Open-Meteo a refusé le hub, les appels sont arrêtés.'], ['rejet_source', ' : Open-Meteo refuse la demande (modèle, variable ou position).'], [undefined, '.']]) {
+        await phraseSeule(doc([], { reason: 'aucune valeur reçue' }), 'AAA1', 'Aucune valeur encore' + phrase, `série vide, source « ${source || 'état non lu'} » : la raison, aucun chiffre`, source);
+        ok(!(await texte(carte())).includes('prochain relevé'), `source « ${source || 'état non lu'} » : aucune promesse d'une valeur au prochain relevé`);
+      }
       await phraseSeule(doc([], { consent: false, cell: null }), 'AAA1', 'Le propriétaire n’a pas donné son accord.', 'sans accord : la phrase, aucun chiffre');
       await phraseSeule(doc([], { consent: false, cell: null }), 'SANS', 'Cette base n’a pas de propriétaire : personne ne peut donner l’accord.', 'sans propriétaire : la phrase, aucun chiffre');
       await phraseSeule(doc([], { cell: null, reason: 'position de la base inconnue' }), 'AAA1', 'La base n’a pas de position enregistrée.', 'sans position : la phrase, aucun chiffre');
@@ -274,6 +284,36 @@ function reponse(etat, m, chemin, corps) {
       equipe(doc(suite(), { latest: der }));
       i0 = await qualite('DIST');
       eq([await carte().count(), lecturesValeurs(i0)], [0, 0], 'base distante : valeurs ni lues ni montrées');
+      equipe(doc(suite(), { latest: der }));
+      etat.bases.AAA1.state = 'archived';
+      i0 = await qualite('AAA1');
+      eq([await carte().count(), lecturesValeurs(i0)], [0, 0], 'base archivée : valeurs ni lues ni montrées');
+      // Analyse datée de 5 minutes en avance (le hub en tolère 10) : chiffres et point de la courbe.
+      const futur = obs(-1 / 12, 1013.2, 7.4);
+      equipe(doc([futur], { latest: futur }));
+      await qualite('AAA1');
+      await carte().waitFor();
+      ok((await texte(carte())).includes('Pression du modèle 1 013,2 hPa') && /^M1000\.0 /.test(await trace('p')) && /^M1000\.0 /.test(await trace('c')), 'analyse datée de 5 minutes en avance : chiffres, et point au bord droit des deux courbes');
+      // Lecture en échec : dite, sans chiffre ; onglet « Accès », puis retour : pas de lecture de plus avant 5 minutes.
+      equipe(null);
+      etat.valeursEchec = true;
+      i0 = await qualite('AAA1');
+      await carte().waitFor();
+      const ECHEC = 'Valeurs non lues : le hub n’a pas pu répondre. Nouvel essai dans quelques minutes.';
+      ok((await texte(carte())) === 'Météo de cette base ' + ECHEC, 'lecture en échec : la carte le dit, sans chiffre');
+      await attribution.absente(carte(), 'lecture en échec');
+      eq(lecturesValeurs(i0), 1, 'lecture en échec : une lecture, pas de nouvel essai immédiat');
+      // Accord retiré depuis un autre poste, après l'ouverture : l'onglet « Accès », lu pour la première fois, le voit.
+      const attendreCarte = (re) => p.waitForFunction((x) => new RegExp(x).test(((document.querySelector('[data-lang]:not([hidden]) main [data-meteo-valeurs]') || {}).innerText || '').replace(/\s+/g, ' ')), re);
+      equipe(doc(suite(), { latest: der }));
+      await qualite('AAA1');
+      await carte().waitFor();
+      etat.bases.AAA1.consent = false; etat.valeurs = doc([], { consent: false, cell: null });
+      await onglet('Réglages et accès');
+      await attendreBloc('Le propriétaire n’a pas donné son accord.');
+      await onglet('Qualité');
+      await attendreCarte('n’a pas donné son accord');
+      ok(!(await texte(carte())).includes('hPa'), 'accord retiré depuis un autre poste : les deux onglets disent la même chose, plus aucune valeur');
       // Accord retiré dans la fiche : les valeurs déjà lues disparaissent, l'onglet « Qualité » relit le hub.
       equipe(doc(suite(), { latest: der }));
       etat.role = 'admin';
@@ -295,6 +335,41 @@ function reponse(etat, m, chemin, corps) {
       await onglet('Réglages et accès');
       await attendreBloc('Les valeurs reçues sont réservées à l’équipe du hub : vous voyez votre accord, pas les valeurs.');
       eq([cartes, lecturesValeurs(i0)], [0, 0], 'propriétaire : valeurs ni lues ni montrées, et la fiche le dit');
+
+      // Horloge simulée, fiche dont aucune donnée ne change : la carte vit par sa propre minuterie.
+      await p.clock.install();
+      const passer = async (min) => { await p.clock.fastForward(min * 60000); await p.waitForLoadState('networkidle'); await p.waitForTimeout(60); };
+      equipe(doc(suite(), { latest: der }));
+      i0 = await qualite('AAA1');
+      await attendreCarte('\\(il y a 40 min\\)');
+      await passer(10);
+      await attendreCarte('\\(il y a 5[01] min\\)');
+      ok(true, 'fiche inchangée : l\'âge affiché avance');
+      await passer(25);
+      await attendreCarte('\\(il y a 1 h 1[56]\\)');
+      eq(lecturesValeurs(i0), 1, 'valeur courante : l\'âge avance sans aucune lecture de plus');
+      // Âge maximal dépassé : la valeur n'est plus courante, même si le hub ne répond pas ; la courbe reste.
+      etat.valeursEchec = true;
+      await passer(110);
+      await attendreCarte('Dernière analyse trop ancienne \\(3 h 0[5-7]\\)\\.');
+      t = await texte(carte());
+      ok(!t.includes('Pression du modèle 1') && await carte().locator('path[data-serie="p"]').count() === 1, 'âge maximal dépassé : dit aussitôt, plus de valeur courante, la courbe reste');
+      await attendreCarte('Valeurs non lues');
+      ok(true, 'relecture en échec : dite, sans effacer la courbe déjà montrée');
+      eq(lecturesValeurs(i0), 2, 'âge maximal dépassé : une lecture');
+      etat.valeursEchec = false;
+      await passer(3);
+      eq(lecturesValeurs(i0), 2, 'après un échec : pas de nouvel essai avant 5 minutes');
+      await passer(3);
+      await attendreCarte('Pression du modèle 1 013,2 hPa');
+      ok(lecturesValeurs(i0) === 3 && !(await texte(carte())).includes('Valeurs non lues'), 'après 5 minutes : nouvel essai, valeurs montrées, message retiré');
+      // Aucune valeur courante, réponse réussie : une lecture par heure au plus (le quota du jour en dépend).
+      equipe(doc([obs(5, 1010, 6)], { reason: 'valeur plus vieille que l\'âge maximal' }));
+      i0 = await qualite('AAA1');
+      await attendreCarte('trop ancienne');
+      const vues = [];
+      for (let k = 0; k < 14; k++) { await passer(9.5); vues.push(lecturesValeurs(i0)); }
+      eq(vues, [1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3], 'sans valeur courante : relue une fois par heure, jamais plus (133 minutes simulées)');
     }
     async function valeursVraies(mps) {
       let i = await qualite(mps[0]);

@@ -255,12 +255,6 @@ var VigieMeteoSource = (function () {
     return { nom: nom, sorte: sorte, texte: texte, geste: geste };
   }
 
-  function heureUtc(t) {
-    var dt = new Date(Number(t) * 1000);
-    if (isNaN(dt.getTime())) { return "—"; }
-    var p = function (n) { return String(n).padStart(2, "0"); };
-    return p(dt.getUTCDate()) + "/" + p(dt.getUTCMonth() + 1) + " " + p(dt.getUTCHours()) + ":" + p(dt.getUTCMinutes()) + " UTC";
-  }
   function blocEssai(lg, d, M) {
     var x = T[lg], choix = LIEUX.map(function (l) { return [l[0], esc(lg === "en" ? LIEUX_EN[l[0]] || l[0] : l[0])]; });
     var h = '<div class="reg"><span style="width:38px;flex:none"></span><div style="flex:1 1 auto;min-width:0"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="fg" style="flex:0 1 220px">' +
@@ -272,7 +266,7 @@ var VigieMeteoSource = (function () {
       h += '<div data-mt-essai="' + esc(code) + '">' + S.message(code === "ok" ? "ok" : "warn", esc(texte));
       if (code === "ok" && o) {
         var val = function (v, dec, unite) { return typeof v === "number" ? nf(v, lg, dec) + " " + unite : x.nonFourni; };
-        h += '<p data-mt-valeurs style="margin:10px 0 0;font-size:14px;line-height:1.6">' + esc(x.analyse) + " : " + esc(heureUtc(o.t_valid)) + " · " + esc(x.pression) + " " + esc(val(o.p_hpa, 1, "hPa")) + " · " +
+        h += '<p data-mt-valeurs style="margin:10px 0 0;font-size:14px;line-height:1.6">' + esc(x.analyse) + " : " + esc(Vigie.heureUtc(o.t_valid)) + " · " + esc(x.pression) + " " + esc(val(o.p_hpa, 1, "hPa")) + " · " +
           esc(x.temperature) + " " + esc(val(o.t_c, 1, "°C")) + " · " + esc(x.humidite) + " " + esc(val(o.rh_pct, 0, "%")) + "</p>" + Vigie.attributionMeteo(lg, null, d.src.grid_deg);
       }
       h += "</div>";
