@@ -18,6 +18,8 @@ premier appel réel. Vérifie :
     à zéro, aucune valeur d'une source étiquetée comme d'une autre ;
   - réglages refusés (adresse sans {lat}/{lon}, accolade inconnue, paramètre de type clé, grille hors
     de 0,01° à 1°, bornes, champ inconnu) : rien n'est journalisé ;
+  - lecture des accords (…/meteo/accord et /meteo/accord/mes-bases) : le propriétaire voit ses bases et
+    la case qui partirait, jamais la base d'un autre ; aucun appel sortant, aucune écriture ;
   - accord par base : donné par le propriétaire seul, retiré par lui ou l'administrateur, journalisé ;
     retiré, les valeurs de la cellule sont effacées (sauf une autre base avec accord dans la cellule) ;
   - la position reçue par le faux serveur est un multiple EXACT de la grille (30 positions au hasard),
@@ -302,7 +304,9 @@ def essais(args, st, racine):
         for methode, chemin, corps in (('GET', R, None), ('PUT', R, {'enabled': False}), ('GET', S, None),
                                        ('POST', '/api/v1/meteo/sources/open-meteo/essai', {'lat': 1.0, 'lon': 1.0}),
                                        ('GET', '/api/v1/bases/MT01/meteo', None),
-                                       ('PUT', '/api/v1/bases/MT01/meteo/accord', {'enabled': True})):
+                                       ('PUT', '/api/v1/bases/MT01/meteo/accord', {'enabled': True}),
+                                       ('GET', '/api/v1/bases/MT01/meteo/accord', None),
+                                       ('GET', '/api/v1/meteo/accord/mes-bases', None)):
             s, _ = appel(port, methode, chemin, None, corps)
             verifier(f'{methode} {chemin} sans compte : 401', s == 401, str(s))
         for methode, chemin, corps in (('GET', R, None), ('GET', S, None), ('PUT', R, {'enabled': False}),
@@ -1495,7 +1499,99 @@ def essais(args, st, racine):
         verifier('serveur local : dernière heure passée lue (21:00 UTC : 991,0 hPa, 7,3 °C, 94 %, altitude 56 m)',
                  s == 200 and v['result'] == 'ok' and o.get('p_hpa') == 991.0 and o.get('t_c') == 7.3
                  and o.get('rh_pct') == 94 and o.get('h_ref_m') == 56.0, f'{s} {message(v)}')
+
+        print('Lecture des accords : le propriétaire voit ce qu\'il accorde, sans aucun appel')
+        MES = '/api/v1/meteo/accord/mes-bases'
+        jeton_autre = jetons['essai-autre']
+
+        def lire_accord(mp, jeton):
+            return appel(port, 'GET', f'/api/v1/bases/{mp}/meteo/accord', jeton)
+
+        psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:accord:%'")
+        psql(pg, "UPDATE bases SET owner_id = NULL WHERE mountpoint NOT IN ('MT01', 'MT02', 'MT03', 'MT04')")
+        base('MT20', 48.05, -1.67, 'essai-autre')
+        psql(pg, "INSERT INTO bases (mountpoint, origin, state, country, lat, lon) VALUES"
+                 " ('MTSP', 'local', 'active', 'FRA', 47.2, 1.0), ('MTDI', 'remote', 'active', 'FRA', 47.2, 1.0),"
+                 " ('MTAR', 'local', 'archived', 'FRA', 47.2, 1.0), ('MTNP', 'local', 'active', 'FRA', NULL, NULL)")
+        psql(pg, "UPDATE bases SET owner_id = (SELECT id FROM users WHERE username = 'essai-proprio')"
+                 " WHERE mountpoint IN ('MTDI', 'MTAR')")
+        psql(pg, "UPDATE bases SET owner_id = (SELECT id FROM users WHERE username = 'essai-autre') WHERE mountpoint = 'MTNP'")
+        s, v = regler({'enabled': True, 'active_modules': ['open-meteo'], 'grid_deg': 0.1, 'modules': module_om(),
+                       'resume_module': 'open-meteo'})
+        verifier('source allumée, grille de 0,1°', s == 200 and v['enabled'] is True and v['grid_deg'] == 0.1, f'{s} {message(v)}')
+        # une valeur périmée en base : une lecture des valeurs ferait un appel, la lecture d'un accord n'en fait pas
+        psql(pg, "UPDATE meteo_obs SET t_fetch = t_fetch - interval '2 days'")
+        reglages_avant = psql(pg, "SELECT md5(string_agg(key || value::text || updated_at::text, ',' ORDER BY key)) FROM settings"
+                                  " WHERE key LIKE 'meteo:%'")
+        obs_avant, journal_avant = n_obs(), int(psql(pg, 'SELECT count(*) FROM moderation_log'))
+        faux.requetes.clear()
+        s, v = lire_accord('MT01', proprio)
+        verifier('propriétaire de la base : 200, sans accord, il peut le donner, la case qui partirait est dite', s == 200
+                 and v == {'mountpoint': 'MT01', 'enabled': False, 'available': True, 'reason': "pas d'accord pour cette base",
+                           'can_give': True, 'can_withdraw': False, 'has_owner': True, 'cell': {'lat': 48.9, 'lon': 2.4},
+                           'grid_deg': 0.1, 'source': 'open-meteo',
+                           'attribution': {'text': 'Weather data by Open-Meteo.com', 'url': 'https://open-meteo.com/',
+                                           'license': 'CC BY 4.0', 'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+                                           'modified': None}}, f'{s} {message(v)}')
+        s, v = lire_accord('MT01', jeton_autre)
+        verifier('autre propriétaire : 403, rien de la base n\'est dit', s == 403 and 'cell' not in (v or {}), f'{s} {message(v)}')
+        for nom, jeton in (('opérateur', op), ('administrateur', admin)):
+            s, v = lire_accord('MT01', jeton)
+            verifier(f'{nom} : 200, il ne peut ni donner ni retirer un accord absent', s == 200 and v['can_give'] is False
+                     and v['can_withdraw'] is False and v['cell'] == {'lat': 48.9, 'lon': 2.4}, f'{s} {message(v)}')
+        for mp, quoi in (('MTDI', 'distante'), ('MTAR', 'archivée'), ('ABSENTE', 'absente'), ('MT%2001', 'au nom mal formé')):
+            s, _ = lire_accord(mp, proprio)
+            verifier(f'base {quoi} : 404', s == 404, str(s))
+        s, v = lire_accord('MTSP', admin)
+        verifier('base sans propriétaire : dite telle quelle, personne ne peut donner l\'accord', s == 200 and v['has_owner'] is False
+                 and v['can_give'] is False and 'sans propriétaire' in v['reason'], f'{s} {message(v)}')
+        s, v = appel(port, 'GET', MES, proprio)
+        verifier('mes bases : les siennes seulement (ni celles d\'un autre, ni la distante, ni l\'archivée)', s == 200
+                 and v == {'enabled': True, 'bases': [
+                     {'mountpoint': 'MT01', 'consent': False, 'cell': {'lat': 48.9, 'lon': 2.4}},
+                     {'mountpoint': 'MT02', 'consent': False, 'cell': {'lat': 48.9, 'lon': 2.4}},
+                     {'mountpoint': 'MT03', 'consent': False, 'cell': {'lat': 43.3, 'lon': 5.4}}],
+                     'without_consent': 3, 'grid_deg': 0.1, 'source': 'open-meteo'}, f'{s} {message(v)}')
+        s, v = appel(port, 'GET', MES, jeton_autre)
+        verifier('mes bases d\'un autre compte : les siennes ; base sans position : pas de case', s == 200
+                 and {b['mountpoint']: b['cell'] for b in v['bases']}
+                 == {'MT04': {'lat': 45.8, 'lon': 4.8}, 'MT20': {'lat': 48.1, 'lon': -1.7}, 'MTNP': None}, f'{s} {message(v)}')
+        for nom, jeton in (('opérateur', op), ('administrateur', admin)):
+            s, v = appel(port, 'GET', MES, jeton)
+            verifier(f'mes bases, {nom} sans base : liste vide', s == 200 and v['bases'] == [] and v['without_consent'] == 0,
+                     f'{s} {message(v)}')
+        verifier('lectures : zéro requête reçue par le faux serveur', len(faux.requetes) == 0, str(len(faux.requetes)))
+        verifier('lectures : aucune écriture (réglages, accords, valeurs, journal)',
+                 psql(pg, "SELECT md5(string_agg(key || value::text || updated_at::text, ',' ORDER BY key)) FROM settings"
+                          " WHERE key LIKE 'meteo:%'") == reglages_avant and n_obs() == obs_avant
+                 and int(psql(pg, 'SELECT count(*) FROM moderation_log')) == journal_avant, '')
+        on_avant = journal('meteo_accord_on')
+        for mp in ('MT01', 'MT02', 'MT03'):
+            accord(mp)
+        s, v = appel(port, 'GET', MES, proprio)
+        verifier('trois accords donnés : trois clés, trois lignes de journal, plus aucune base sans accord', s == 200
+                 and accord_gardes(pg) == 3 and journal('meteo_accord_on') == on_avant + 3 and v['without_consent'] == 0
+                 and all(b['consent'] for b in v['bases']), f'{s} {message(v)}')
+        droits = {nom: lire_accord('MT01', jeton)[1] for nom, jeton in (('proprio', proprio), ('admin', admin), ('op', op))}
+        verifier('accord donné : le propriétaire et l\'administrateur peuvent retirer, l\'opérateur non, raison vide',
+                 {k: (d['enabled'], d['can_give'], d['can_withdraw'], d['reason']) for k, d in droits.items()}
+                 == {'proprio': (True, False, True, None), 'admin': (True, False, True, None), 'op': (True, False, False, None)},
+                 message(droits))
+        accord('MTNP', jeton_autre)
+        s, v = lire_accord('MTNP', jeton_autre)
+        verifier('accord sans position : la raison le dit, pas de case', s == 200 and v['cell'] is None
+                 and v['reason'] == 'position de la base inconnue', f'{s} {message(v)}')
+        psql(pg, "UPDATE settings SET value = '{\"enabled\": \"oui\"}' WHERE key = 'meteo:accord:MT03'")
+        s, v = appel(port, 'GET', MES, proprio)
+        verifier('accord illisible : compté comme absent', s == 200 and v['without_consent'] == 1
+                 and lire_accord('MT03', proprio)[1]['enabled'] is False, f'{s} {message(v)}')
         regler({'enabled': False})
+        s, v = lire_accord('MT01', proprio)
+        s2, v2 = appel(port, 'GET', MES, proprio)
+        verifier('source éteinte : météo non proposée (available et enabled faux), accord toujours lisible et retirable',
+                 s == 200 and v['available'] is False and v['reason'] == 'sources météo éteintes' and v['enabled'] is True
+                 and v['can_withdraw'] is True and s2 == 200 and v2['enabled'] is False, f'{s} {message(v)} {message(v2)}')
+        verifier('donner et lire les accords : toujours zéro requête au faux serveur', len(faux.requetes) == 0, str(len(faux.requetes)))
     finally:
         rc = hub.arreter()
         faux.arreter()

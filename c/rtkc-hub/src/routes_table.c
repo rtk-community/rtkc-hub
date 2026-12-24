@@ -85,6 +85,7 @@ void mh_h_c_seul_bases_iono(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_live(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_meteo(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_meteo_accord(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_bases_meteo_accord_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_motion(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_notify_owner(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_offres_lire(mh_ctx *c) __attribute__((weak));
@@ -142,6 +143,7 @@ void mh_h_c_seul_maintenance_cancel(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_maintenance_create(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_maintenance_list(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_manuel(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_meteo_accord_mes_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_epn_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_epn_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_iono_reglage_lire(mh_ctx *c) __attribute__((weak));
@@ -946,6 +948,8 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/meteo/sources/{id}/essai", mh_h_c_seul_meteo_sources_essai, 0, "c_seul::meteo_sources_essai"},
 	{"GET", "/api/v1/bases/{mp}/meteo", mh_h_c_seul_bases_meteo, 0, "c_seul::bases_meteo"},
 	{"PUT", "/api/v1/bases/{mp}/meteo/accord", mh_h_c_seul_bases_meteo_accord, 0, "c_seul::bases_meteo_accord"},
+	{"GET", "/api/v1/bases/{mp}/meteo/accord", mh_h_c_seul_bases_meteo_accord_lire, 0, "c_seul::bases_meteo_accord_lire"},
+	{"GET", "/api/v1/meteo/accord/mes-bases", mh_h_c_seul_meteo_accord_mes_bases, 0, "c_seul::meteo_accord_mes_bases"},
 	/* Page d'état publique des points de montage, éteinte par défaut (src/routes_etat_public.c). */
 	{"GET", "/points-de-montage", mh_h_c_seul_etat_page, 0, "c_seul::etat_page"},
 	{"GET", "/api/v1/public-status/settings", mh_h_c_seul_etat_reglage_lire, 0, "c_seul::etat_reglage_lire"},
