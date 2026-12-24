@@ -21,7 +21,7 @@ essai(async ({page,bloc,api,ouvrir,erreurs})=>{
   Object.assign(api,{
     '/api/v1/bases':{items:bases}, '/api/v1/bases-extras':{items:[]}, '/api/v1/users':[],
     '/api/v1/monitoring':[libre,{mountpoint:'PAUSE',state:'quarantine',followed:false}],
-    '/api/v1/vbs':{enabled:false}, '/api/v1/ssr':{sources:[ginan],config:{ginan_orbit_mountpoint:''}},
+    '/api/v1/vbs':{enabled:false}, '/api/v1/ssr':{sources:[ginan],config:{ginan_enabled:true,ginan_orbit_mountpoint:''}},
     '/api/v1/ppp':{bases:[]}, '/api/v1/host/resources':{application_available:true,policy:{revision:7}},
     '/api/v1/host':{}, '/api/v1/host/history':[], '/api/v1/updates/releases':{items:[]}
   });

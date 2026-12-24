@@ -26,10 +26,22 @@
   var TXT = {
     fr: {
       titre: "Calculs GNSS",
-      phrase: "Ginan, l’outil libre de Geoscience Australia, tourne sur le serveur du hub : à partir de nos bases, il calcule ses propres horloges et biais de satellites et publie un flux SSR régional.",
+      phrase: "Ginan est l’outil libre de Geoscience Australia. Installé à part sur le serveur du hub et allumé ici, il calcule des horloges et des biais de satellites à partir de vos bases, et publie un flux SSR régional.",
       notes: "Notes de mise en route", aide: "/manuel#moteur",
       chip: { eteint: "Ginan désactivé", sansEtat: "Aucun état de Ginan (service gnss-ssr ?)", marche: "Ginan en marche", absent: "Ginan configuré, flux absent", no_dir: "Dossier de Ginan non défini",
         error: "Ginan en erreur", disabled: "Ginan désactivé" },
+      // Interrupteur, programme installé ou non, ce qu'il faut prévoir (limites de docker-compose.yml, profil « ginan »).
+      programme: "Programme", prog: { present: "installé", arrete: function (e) { return "installé, conteneur arrêté (" + e + ")"; }, absent: "non installé sur ce serveur", inconnu: "inconnu : pas de relevé du serveur" },
+      chipSansProg: "Ginan allumé, programme non installé", fluxAucun: "aucun : rien n’est publié", interG: "Ginan", inter: { on: "allumé", off: "éteint" },
+      prevoir: function (t) { return "<b>Avant d’allumer.</b> Ginan est un programme à part, que l’installation ordinaire du hub n’apporte pas. Il peut prendre jusqu’à 8 Go de mémoire et 4 cœurs, et sa base de données 1 Go de plus (limites d’origine ; <code>GINAN_MEMORY</code> et <code>GINAN_CPUS</code> règlent celles du calcul). Prévoyez un serveur de 16 Go" + (t ? " ; celui-ci en a " + t : "") + ". La place disque n’a pas été mesurée."; },
+      installer: "Pour l’installer, sur le serveur : <code>./deploy/install.sh --ginan</code>. Allumer ici ne l’installe pas : le hub prépare seulement sa configuration et accepte son flux.",
+      allumerQ: { absent: "Le programme Ginan n’est pas installé sur ce serveur : rien ne sera publié tant qu’il manque. Allumer quand même ?", inconnu: "Le hub ne sait pas si le programme Ginan est installé sur ce serveur. Il peut prendre jusqu’à 9 Go de mémoire avec sa base de données. Allumer ?",
+        present: "Allumer Ginan ? Il peut prendre jusqu’à 9 Go de mémoire avec sa base de données." },
+      eteindreQ: function (m) { return "Éteindre Ginan ? Le caster n’acceptera plus son flux " + m + " : un rover qui l’utilise ne reçoit plus rien."; },
+      details: "Réglages et détails de Ginan",
+      utilise: { t: "Réellement utilisé maintenant", tOff: "Ce que Ginan utiliserait", eph: "éphémérides radiodiffusées seules", comb: function (m) { return "la sortie combinée " + m; }, mp: function (m) { return "le flux SSR " + m; } },
+      utiliseP: { combOff: "Le réglage est « Sortie combinée » (valeur d’origine), mais la combinaison SSR est éteinte : Ginan part donc des éphémérides seules. Si vous allumez la combinaison plus tard, il partira de sa sortie et ne pourra plus y être mêlé. Pour l’éviter, choisissez « Éphémérides seules ».",
+        combOn: "« Sortie combinée » est aussi la valeur d’origine du hub. Pour pouvoir mêler Ginan au combiné, choisissez « Éphémérides seules »." },
       flux: "Flux publié", donnees: "Bases données à Ginan", sur: function (a, b) { return a + " sur " + b; }, role: "Rôle", memoire: "Mémoire", recu: "Flux reçu",
       roles: { obs: "observateur (poids 0)", mele: function (p) { return "mêlé (poids " + p + ")"; }, aucun: "source « ginan » absente" },
       memSur: function (m, t) { return m + " sur " + t; }, inconnue: "inconnue", enDirect: "en direct",
@@ -39,8 +51,8 @@
       jour: { faibles: "faibles", eleves: "élevés", peu: "trop peu de relevés", rien: "aucun relevé", enCours: function (x) { return "en cours · " + x; } },
       meler: "Mêler au combiné (poids 1)",
       pourquoi: { demain: function (n) { return n <= 1 ? "Possible demain si l’écart reste faible ; une confirmation sera demandée." : "Possible dans " + n + " jours si l’écart reste faible ; une confirmation sera demandée."; },
-        echo: "Impossible : Ginan part de la sortie combinée, ses orbites reviendraient en écho.", deja: function (p) { return "Ginan est déjà mêlé (poids " + p + ")."; },
-        aucune: "La source « ginan » n’est pas déclarée : activez Ginan dans les réglages ci-dessous.", desactivee: "La source « ginan » est désactivée : activez-la dans Sources SSR pour la comparer.",
+        echoOff: "Impossible avec ce réglage : si la combinaison est allumée, Ginan partira de sa sortie et ses orbites reviendraient en écho. Choisissez « Éphémérides seules ».", echo: "Impossible : Ginan part de la sortie combinée, ses orbites reviendraient en écho.", deja: function (p) { return "Ginan est déjà mêlé (poids " + p + ")."; },
+        aucune: "La source « ginan » n’est pas déclarée : allumez Ginan en haut de la page.", desactivee: "La source « ginan » est désactivée : activez-la dans Sources SSR pour la comparer.",
         pret: "Une confirmation sera demandée.", lecture: "Seuls les opérateurs et les administrateurs peuvent mêler une source." },
       sansSource: "Aucun jour relevé : la source « ginan » n’existe pas encore.",
       orb: "Orbites de départ", orbP: "Ginan a besoin d’orbites de départ. Le choix décide s’il pourra ensuite être mêlé au combiné.",
@@ -58,9 +70,9 @@
         il: function (s) { return "il y a " + s; },
         divT: "Divergence entre demandé et observé", divergence: function (h, c) { return "depuis " + h + " : " + c; }, concorde: "Demandé et observé concordent.",
         note: "Le hub lit le flux de Ginan comme un client, sur son propre caster, avec son compte de service, 15 s toutes les 30 s. Lecture éteinte : le hub ne s’y connecte pas.",
-        on: "Allumer la lecture du flux", off: "Éteindre la lecture du flux",
+        lecture: "Lecture du flux",
         msgOn: "Lecture du flux de Ginan allumée.", msgOff: "Lecture du flux de Ginan éteinte ; le dernier contrôle est effacé." },
-      publie: function (m) { return "Ce que Ginan publie sur " + m; }, rtcm: "RTCM SSR",
+      publie: function (m, on) { return (on ? "Ce que Ginan publie sur " : "Ce que Ginan publierait sur ") + m; }, publieOff: ["Éteint : rien n’est publié.", "Allumé, Ginan devrait publier ce qui suit."], publieAbsent: ["Flux absent : rien n’est publié.", "Quand il tourne, Ginan doit publier ce qui suit."], rtcm: "RTCM SSR",
       orbHor: "Orbites et horloges", biaisCode: "Biais de code", biaisPhase: "Biais de phase", iono: "Ionosphère (VTEC)", toutes: function (s) { return "toutes les " + s + " s"; },
       ionoNon: "non demandée à Ginan par le hub",
       publieNote: "Messages demandés par le hub dans la configuration qu’il écrit pour Ginan : 1060, 1059 et 1265 (GPS), 1243, 1242 et 1267 (Galileo). Les biais de phase, cohérents avec les horloges, permettent au rover de fixer ses ambiguïtés en PPP.",
@@ -70,9 +82,9 @@
       voir: function (n) { return "Voir les " + n + (n > 1 ? " bases" : " base"); }, aucuneEcartee: "Aucune base écartée.",
       inconnu: "L’état de Ginan n’a pas pu être lu.",
       // partie ajoutée
-      reglages: "Réglages de Ginan", gEn: "Ginan activé : le hub écrit sa configuration réseau (HUB_GINAN_DIR) et le caster accepte son flux", gMp: "Point de montage du flux de Ginan",
+      reglages: "Réglages de Ginan", gMp: "Point de montage du flux de Ginan",
       gOrbMp: "Flux SSR des orbites (si « un autre flux SSR »)", gEnregistrer: "Enregistrer les réglages de Ginan",
-      gAide: "Les bases se donnent à Ginan une par une (fiche de la base, « Ginan ») ; il faut l’antenne réelle et une position de référence. La source SSR « ginan » est déclarée désactivée, de poids 0 : activée, elle est comparée au combiné sans y entrer.",
+      gAide: "L’interrupteur de Ginan est en haut de la page : allumé, le hub écrit sa configuration réseau (HUB_GINAN_DIR) et le caster accepte son flux. Les bases se donnent à Ginan une par une (fiche de la base, « Ginan ») ; il faut l’antenne réelle et une position de référence. La source SSR « ginan » est déclarée désactivée, de poids 0 : activée, elle est comparée au combiné sans y entrer.",
       generation: "Dernière génération", genStatut: { disabled: "désactivé", no_dir: "dossier non défini", written: "fichiers écrits", unchanged: "à jour", error: "erreur" },
       genFichiers: "Fichiers réécrits", genControle: "Contrôle", genFlux: function (m) { return "Flux publié sur " + m; }, enService: function (h) { return "en service depuis " + h; },
       vuIl: function (h) { return "absent · vu " + h; }, jamaisVu: "absent · jamais vu", genAucune: "Aucune génération : service gnss-ssr en marche ?", genEteint: "Ginan désactivé.",
@@ -103,7 +115,7 @@
       cConso: function (m, s, b) { return "Sessions sur " + m + " : " + s + " · bases suivies en PPP : " + b; },
       lecture: "Seuls les opérateurs et les administrateurs peuvent changer ces réglages.",
       msg: { echec: "Échec : ", mp: "Point de montage invalide : lettres, chiffres, « _ », « - », « . ».", melee: "Ginan mêlé à la combinaison (poids 1).", orb: "Orbites de départ enregistrées.",
-        ginan: "Réglages de Ginan enregistrés.", ppp: "Réglages PPP enregistrés ; gnss-ppp les applique à sa prochaine lecture.", ssr: "Configuration SSR enregistrée.",
+        ginan: "Réglages de Ginan enregistrés.", gOn: "Ginan allumé.", gOnAbsent: "Ginan allumé dans le hub, mais son programme n’est pas installé : rien n’est publié.", gOff: "Ginan éteint.", brouillon: "Enregistrez d’abord les réglages de Ginan que vous avez changés.", ppp: "Réglages PPP enregistrés ; gnss-ppp les applique à sa prochaine lecture.", ssr: "Configuration SSR enregistrée.",
         itv: "Cadence : 1 à 60 s.", log: "Historique : 5 à 3 600 s.", warn: "Seuil d’alerte : 0,001 à 10 m.", km: "Rayon : 1 à 500 km.", n: "Voisines : un entier de 1 à 6.",
         tol: "Écarts tolérés : 0,01 à 10 m.", min: "Fournisseurs minimum : un entier de 1 à 16.", ids: "Provider ID : 0 à 65535 ; solution ID : 0 à 15.", orbMp: "Choisissez le flux SSR des orbites dans « Réglages de Ginan »." },
       melerQ: "Mêler Ginan à la combinaison (poids 1) ? Ses corrections entrent dans le flux servi aux rovers. Ne le faire qu’après plusieurs jours d’écarts faibles.",
@@ -121,10 +133,21 @@
     },
     en: {
       titre: "GNSS processing",
-      phrase: "Ginan, Geoscience Australia's open-source tool, runs on the hub server: from our bases, it computes its own satellite clocks and biases and publishes a regional SSR stream.",
+      phrase: "Ginan is Geoscience Australia's open-source tool. Installed separately on the hub server and turned on here, it computes satellite clocks and biases from your bases, and publishes a regional SSR stream.",
       notes: "Setup notes", aide: "/help#engine",
       chip: { eteint: "Ginan off", sansEtat: "No Ginan state (gnss-ssr service?)", marche: "Ginan running", absent: "Ginan configured, stream missing", no_dir: "Ginan folder not set",
         error: "Ginan in error", disabled: "Ginan off" },
+      programme: "Program", prog: { present: "installed", arrete: function (e) { return "installed, container stopped (" + e + ")"; }, absent: "not installed on this server", inconnu: "unknown: no reading from the server" },
+      chipSansProg: "Ginan on, program not installed", fluxAucun: "none: nothing is published", interG: "Ginan", inter: { on: "on", off: "off" },
+      prevoir: function (t) { return "<b>Before turning it on.</b> Ginan is a separate program that the ordinary hub installation does not bring. It can take up to 8 GB of memory and 4 cores, and its database 1 GB more (default limits; <code>GINAN_MEMORY</code> and <code>GINAN_CPUS</code> set those of the computation). Plan for a 16 GB server" + (t ? "; this one has " + t : "") + ". Disk space has not been measured."; },
+      installer: "To install it, on the server: <code>./deploy/install.sh --ginan</code>. Turning it on here does not install it: the hub only prepares its configuration and accepts its stream.",
+      allumerQ: { absent: "The Ginan program is not installed on this server: nothing will be published while it is missing. Turn on anyway?", inconnu: "The hub does not know whether the Ginan program is installed on this server. It can take up to 9 GB of memory with its database. Turn on?",
+        present: "Turn Ginan on? It can take up to 9 GB of memory with its database." },
+      eteindreQ: function (m) { return "Turn Ginan off? The caster will no longer accept its stream " + m + ": a rover using it receives nothing more."; },
+      details: "Ginan settings and details",
+      utilise: { t: "Really used now", tOff: "What Ginan would use", eph: "broadcast ephemerides only", comb: function (m) { return "the combined output " + m; }, mp: function (m) { return "the SSR stream " + m; } },
+      utiliseP: { combOff: "The setting is “Combined output” (default value), but the SSR combination is off: Ginan therefore starts from ephemerides only. If you turn the combination on later, it will start from its output and can no longer be mixed into it. To avoid this, choose “Broadcast ephemerides only”.",
+        combOn: "“Combined output” is also the hub's default value. To be able to mix Ginan into the combination, choose “Broadcast ephemerides only”." },
       flux: "Published stream", donnees: "Bases given to Ginan", sur: function (a, b) { return a + " of " + b; }, role: "Role", memoire: "Memory", recu: "Stream received",
       roles: { obs: "observer (weight 0)", mele: function (p) { return "mixed (weight " + p + ")"; }, aucun: "no “ginan” source" },
       memSur: function (m, t) { return m + " of " + t; }, inconnue: "unknown", enDirect: "live",
@@ -134,8 +157,8 @@
       jour: { faibles: "low", eleves: "high", peu: "too few readings", rien: "no reading", enCours: function (x) { return "in progress · " + x; } },
       meler: "Mix into the combination (weight 1)",
       pourquoi: { demain: function (n) { return n <= 1 ? "Possible tomorrow if the offset stays low; a confirmation will be asked." : "Possible in " + n + " days if the offset stays low; a confirmation will be asked."; },
-        echo: "Impossible: Ginan starts from the combined output, its orbits would come back as an echo.", deja: function (p) { return "Ginan is already mixed (weight " + p + ")."; },
-        aucune: "The “ginan” source is not declared: turn Ginan on in the settings below.", desactivee: "The “ginan” source is disabled: enable it in SSR sources to compare it.",
+        echoOff: "Impossible with this setting: if the combination is turned on, Ginan will start from its output and its orbits would come back as an echo. Choose “Broadcast ephemerides only”.", echo: "Impossible: Ginan starts from the combined output, its orbits would come back as an echo.", deja: function (p) { return "Ginan is already mixed (weight " + p + ")."; },
+        aucune: "The “ginan” source is not declared: turn Ginan on at the top of the page.", desactivee: "The “ginan” source is disabled: enable it in SSR sources to compare it.",
         pret: "A confirmation will be asked.", lecture: "Only operators and administrators can mix a source." },
       sansSource: "No recorded day: the “ginan” source does not exist yet.",
       orb: "Starting orbits", orbP: "Ginan needs starting orbits. The choice decides whether it can later be mixed into the combination.",
@@ -156,9 +179,9 @@
           non_demande_perime: "stream published while Ginan is off (stale corrections)", non_demande_muet: "mountpoint served while Ginan is off (silent stream)" },
         divT: "Requested and observed differ", divergence: function (h, c) { return "since " + h + ": " + c; }, concorde: "Requested and observed match.",
         note: "The hub reads Ginan's stream as a client, on its own caster, with its service account, 15 s every 30 s. Reading off: the hub does not connect to it.",
-        on: "Turn on stream reading", off: "Turn off stream reading",
+        lecture: "Stream reading",
         msgOn: "Reading Ginan's stream turned on.", msgOff: "Reading Ginan's stream turned off; the last check is erased." },
-      publie: function (m) { return "What Ginan publishes on " + m; }, rtcm: "RTCM SSR",
+      publie: function (m, on) { return (on ? "What Ginan publishes on " : "What Ginan would publish on ") + m; }, publieOff: ["Off: nothing is published.", "Once on, Ginan should publish the following."], publieAbsent: ["Stream missing: nothing is published.", "When running, Ginan has to publish the following."], rtcm: "RTCM SSR",
       orbHor: "Orbits and clocks", biaisCode: "Code biases", biaisPhase: "Phase biases", iono: "Ionosphere (VTEC)", toutes: function (s) { return "every " + s + " s"; },
       ionoNon: "not requested from Ginan by the hub",
       publieNote: "Messages requested by the hub in the configuration it writes for Ginan: 1060, 1059 and 1265 (GPS), 1243, 1242 and 1267 (Galileo). Phase biases, consistent with the clocks, let the rover fix its ambiguities in PPP.",
@@ -167,9 +190,9 @@
         off: ["Ginan switch off", "owner's or operator's choice"], autre: "reason given by the hub" },
       voir: function (n) { return "See the " + n + (n === 1 ? " base" : " bases"); }, aucuneEcartee: "No excluded base.",
       inconnu: "Ginan's state could not be read.",
-      reglages: "Ginan settings", gEn: "Ginan on: the hub writes its network configuration (HUB_GINAN_DIR) and the caster accepts its stream", gMp: "Ginan stream mountpoint",
+      reglages: "Ginan settings", gMp: "Ginan stream mountpoint",
       gOrbMp: "SSR orbit stream (if “another SSR stream”)", gEnregistrer: "Save Ginan settings",
-      gAide: "Bases are given to Ginan one by one (base record, “Ginan”); the real antenna and a reference position are required. The “ginan” SSR source is declared disabled, with weight 0: enabled, it is compared with the combination without entering it.",
+      gAide: "Ginan's switch is at the top of the page: on, the hub writes its network configuration (HUB_GINAN_DIR) and the caster accepts its stream. Bases are given to Ginan one by one (base record, “Ginan”); the real antenna and a reference position are required. The “ginan” SSR source is declared disabled, with weight 0: enabled, it is compared with the combination without entering it.",
       generation: "Last generation", genStatut: { disabled: "off", no_dir: "folder not set", written: "files written", unchanged: "up to date", error: "error" },
       genFichiers: "Files rewritten", genControle: "Check", genFlux: function (m) { return "Stream published on " + m; }, enService: function (h) { return "live since " + h; },
       vuIl: function (h) { return "missing · seen " + h; }, jamaisVu: "missing · never seen", genAucune: "No generation: is the gnss-ssr service running?", genEteint: "Ginan off.",
@@ -200,7 +223,7 @@
       cConso: function (m, s, b) { return "Sessions on " + m + ": " + s + " · bases followed in PPP: " + b; },
       lecture: "Only operators and administrators can change these settings.",
       msg: { echec: "Failed: ", mp: "Invalid mountpoint: letters, digits, “_”, “-”, “.”.", melee: "Ginan mixed into the combination (weight 1).", orb: "Starting orbits saved.",
-        ginan: "Ginan settings saved.", ppp: "PPP settings saved; gnss-ppp applies them at its next read.", ssr: "SSR configuration saved.",
+        ginan: "Ginan settings saved.", gOn: "Ginan turned on.", gOnAbsent: "Ginan turned on in the hub, but its program is not installed: nothing is published.", gOff: "Ginan turned off.", brouillon: "First save the Ginan settings you changed.", ppp: "PPP settings saved; gnss-ppp applies them at its next read.", ssr: "SSR configuration saved.",
         itv: "Rate: 1 to 60 s.", log: "History: 5 to 3,600 s.", warn: "Alert threshold: 0.001 to 10 m.", km: "Radius: 1 to 500 km.", n: "Neighbours: an integer from 1 to 6.",
         tol: "Tolerated offsets: 0.01 to 10 m.", min: "Minimum providers: an integer from 1 to 16.", ids: "Provider ID: 0 to 65535; solution ID: 0 to 15.", orbMp: "Choose the SSR orbit stream in “Ginan settings”." },
       melerQ: "Mix Ginan into the combination (weight 1)? Its corrections enter the stream served to rovers. Only do it after several days of low offsets.",
@@ -217,6 +240,7 @@
     }
   };
   var message = null, orbChoix = null, place = false;
+  var deplie = false; // volet « Réglages et détails de Ginan » (Ginan éteint), gardé ouvert d'une relecture à l'autre
 
   function esc(s) { return Vigie.esc(s); }
   function n(v, lg, d) { return VR.nombre(v, lg, d); }
@@ -233,11 +257,36 @@
   }
   function basesActives(d) { return d.bases ? d.bases.filter(function (b) { return b.state !== "archived"; }) : null; }
 
+  // Relevé de l'agent du serveur, seulement s'il est frais ; sinon null (rien n'est supposé).
+  function releve(d) { var o = d.res && d.res.observation; return o && o.fresh === true && Array.isArray(o.services) ? o : null; }
+  function service(o) { return o ? o.services.find(function (s) { return s.service === "ginan"; }) || null : null; }
+  // Programme Ginan : « present » (conteneur vu par l'agent), « absent » (relevé frais sans conteneur), « inconnu ».
+  function programme(d) { var o = releve(d); return !o ? "inconnu" : service(o) ? "present" : "absent"; }
+  function enDirect(d) { var g = d.ssr.ginan; return !!(d.ssr.config && d.ssr.config.ginan_enabled && g && g.stream && g.stream.live); }
+  // Interrupteur : bouton (rôle « switch ») pour qui peut agir, image de l'état sinon.
+  function inter(id, nom, on, peut, mots) {
+    var lib = esc(nom + VR_DEUX[mots] + (on ? TXT[mots].inter.on : TXT[mots].inter.off));
+    return peut ? '<button type="button" class="interrupteur gd" id="' + id + '" role="switch" aria-checked="' + on + '" data-on="' + on + '" aria-label="' + lib + '" style="border:0;padding:0;flex:none"><span></span></button>' :
+      '<span class="interrupteur" id="' + id + '" role="img" data-on="' + on + '" aria-label="' + lib + '" style="flex:none"><span></span></span>';
+  }
+  var VR_DEUX = { fr: " : ", en: ": " };
+
   // ---- panneaux de base
-  function etat(lg, t, d) {
+  // Éteint : une ligne (état, rien n'est publié, programme installé ou non) et ce qu'il faut prévoir avant d'allumer.
+  function etatEteint(lg, t, d, op) {
+    var b = basesActives(d), g = d.ssr.ginan, stations = g && Array.isArray(g.stations) ? g.stations.length : 0, pr = programme(d), o = releve(d);
+    var svc = service(o), prog = pr === "present" && svc.state && svc.state !== "running" ? t.prog.arrete(esc(svc.state)) : t.prog[pr];
+    var total = o && o.capacity && o.capacity.memory_bytes;
+    return '<section class="p c12" id="gn-etat"><div style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + inter("gn-en", t.interG, false, op, lg) + VC.pastille("mut", t.chip.eteint) + VC.chiffres([
+      [t.flux, t.fluxAucun], [t.programme, prog], [t.donnees, b ? t.sur(stations, b.length) : String(stations)]]) + "</div>" +
+      VC.note(t.prevoir(typeof total === "number" ? n(Math.round(total / 1e9), lg) + (lg === "en" ? " GB" : " Go") : ""), { marge: "14px 0 0", ligne: "1.55", couleur: "ink2" }) +
+      (pr === "present" ? "" : VC.note(t.installer, { marge: "6px 0 0", ligne: "1.55", couleur: "ink2" })) + "</section>";
+  }
+  function etat(lg, t, d, op) {
     var cfg = d.ssr.config || {}, g = d.ssr.ginan, src = VC.sourceGinan(d.ssr), b = basesActives(d);
-    var c;
-    if (!cfg.ginan_enabled) { c = ["mut", t.chip.eteint]; }
+    var c, fx = !!d.demoGinan, pr = programme(d);
+    if (!cfg.ginan_enabled) { return etatEteint(lg, t, d, op); }
+    if (!fx && pr === "absent" && !(g && g.stream && g.stream.live)) { c = ["warn", t.chipSansProg]; }
     else if (!g) { c = ["warn", t.chip.sansEtat]; }
     else if (g.status === "written" || g.status === "unchanged") { c = g.stream && g.stream.live ? ["ok", t.chip.marche] : ["warn", t.chip.absent]; }
     else { c = [g.status === "error" ? "err" : g.status === "disabled" ? "mut" : "warn", t.chip[g.status] || esc(g.status)]; }
@@ -248,8 +297,9 @@
     var mem = obs && obs.fresh !== false && svc && typeof svc.mem_bytes === "number" ? (total ? t.memSur(VR.octets(svc.mem_bytes, lg), n(Math.round(total / 1e9), lg)) : VR.octets(svc.mem_bytes, lg)) : t.inconnue;
     var st = g && g.stream;
     var recu = st && st.last_seen ? VC.ilya(st.last_seen, lg) : st && st.live ? t.enDirect : VC.ilya(null, lg);
-    return '<section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + VC.pastille(c[0], c[1]) + VC.chiffres([
-      [t.flux, esc(cfg.ginan_mountpoint || "—")], [t.donnees, b ? t.sur(stations, b.length) : String(stations)], [t.role, role], [t.memoire, mem], [t.recu, recu]]) + "</section>";
+    return '<section class="p c12" id="gn-etat"><div style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + (fx ? "" : inter("gn-en", t.interG, true, op, lg)) + VC.pastille(c[0], c[1]) + VC.chiffres([
+      [t.flux, esc(cfg.ginan_mountpoint || "—")], [t.donnees, b ? t.sur(stations, b.length) : String(stations)], [t.role, role], [t.memoire, mem], [t.recu, recu]]) + "</div>" +
+      (fx || pr !== "absent" ? "" : VC.note(t.installer, { marge: "14px 0 0", ligne: "1.55", couleur: "ink2" })) + "</section>";
   }
   function pret(lg, t, d, op) {
     var src = VC.sourceGinan(d.ssr), days = src && Array.isArray(src.daily) ? src.daily : [];
@@ -270,7 +320,7 @@
         '</span><span style="font-size:12px;color:var(--ink2)">' + txt + "</span></div>");
     }
     var possible = op && src && src.enabled && !(Number(src.weight) > 0) && mode !== "combined" && serie >= VC.JOURS_MELER;
-    var raison = !op ? t.pourquoi.lecture : !src ? t.pourquoi.aucune : Number(src.weight) > 0 ? t.pourquoi.deja(n(Number(src.weight), lg)) : mode === "combined" ? t.pourquoi.echo :
+    var raison = !op ? t.pourquoi.lecture : !src ? t.pourquoi.aucune : Number(src.weight) > 0 ? t.pourquoi.deja(n(Number(src.weight), lg)) : mode === "combined" ? (d.ssr.config && d.ssr.config.enabled ? t.pourquoi.echo : t.pourquoi.echoOff) :
       !src.enabled ? t.pourquoi.desactivee : serie >= VC.JOURS_MELER ? t.pourquoi.pret : t.pourquoi.demain(VC.JOURS_MELER - serie);
     var bouton = possible ? VR.bouton(t.meler, { primaire: true, icone: "plus", attrs: ' id="gn-meler"' }) :
       '<button type="button" disabled style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--mut);font:600 14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
@@ -285,7 +335,15 @@
     return '<section class="p c5">' + VR.tete("reglages", t.orb) + '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.orbP + "</p>" +
       '<div style="display:flex;flex-direction:column;gap:10px">' + VC.option("orb", "none", t.orbNone[0], t.orbNone[1], true, mode === "none", lg, dis) +
       VC.option("orb", "combined", t.orbComb[0], t.orbComb[1].replace("GINAN0", esc(cfg.ginan_mountpoint || "GINAN0")), false, mode === "combined", lg, dis) +
-      VC.option("orb", "mp", mp ? t.orbMpVal(mp) : t.orbMp[0], t.orbMp[1], false, mode === "mp", lg, dis) + "</div></section>";
+      VC.option("orb", "mp", mp ? t.orbMpVal(mp) : t.orbMp[0], t.orbMp[1], false, mode === "mp", lg, dis) + "</div>" + (d.demoGinan ? "" : utilise(t, cfg)) + "</section>";
+  }
+  // Orbites réellement utilisées, comme src/ginan.c (mh_ginan_orbit_mountpoint) : le réglage « sortie
+  // combinée » (NULL, valeur d'origine) ne vaut que si la combinaison SSR est allumée ; sinon, éphémérides seules.
+  function utilise(t, cfg) {
+    var mode = VC.modeOrbites(cfg), u = t.utilise;
+    var v = mode === "mp" ? u.mp(esc(cfg.ginan_orbit_mountpoint)) : mode === "combined" && cfg.enabled ? u.comb(esc(cfg.output_mountpoint || "")) : u.eph;
+    return '<div id="gn-orb-utilise" style="margin-top:12px">' + kvLong(cfg.ginan_enabled ? u.t : u.tOff, v) +
+      (mode === "combined" ? VC.note(cfg.enabled ? t.utiliseP.combOn : t.utiliseP.combOff, { marge: "4px 0 0", ligne: "1.5" }) : "") + "</div>";
   }
   // Ligne clé / valeur dont la valeur peut passer à la ligne (causes longues, téléphone).
   function kvLong(k, v) {
@@ -309,13 +367,14 @@
       var cause = o.codes && o.codes[dv.code] ? o.codes[dv.code] + (w.cause ? " (" + esc(w.cause) + ")" : "") : esc(dv.cause || "");
       pied = dv.active ? VC.constat("warn", o.divT, o.divergence(VR.moment(dv.since, lg), cause)) : VC.constat("ok", o.concorde, "");
     }
-    var bouton = admin ? '<div style="margin-top:12px">' + VR.bouton(x.enabled ? o.off : o.on, { attrs: ' id="gn-obs-basculer"' }) + "</div>" : "";
+    var bouton = '<div class="reg" style="margin-top:12px">' + inter("gn-obs-basculer", o.lecture, x.enabled, admin, lg) + '<div style="flex:1 1 auto;min-width:0"><div class="rgt">' + o.lecture +
+      '</div><div class="rgx">' + o.note + "</div></div></div>";
     return '<section class="p c12" id="gn-observe">' + VR.tete("caster", o.titre, VR.tel() ? null : o.droite) + kvLong(o.demande, o.dem(!!cfg.ginan_enabled, mp)) + kvLong(o.observe, ob) +
-      kvLong(o.controle, pas) + pied + VC.note(o.note, { ligne: "1.5" }) + bouton + "</section>";
+      kvLong(o.controle, pas) + pied + bouton + "</section>";
   }
   function publie(lg, t, d) {
-    var cfg = d.ssr.config || {};
-    return '<section class="p c7">' + VR.tete("caster", t.publie(esc(cfg.ginan_mountpoint || "GINAN0")), t.rtcm) + VC.kv(t.orbHor, t.toutes(5)) + VC.kv(t.biaisCode, t.toutes(30)) +
+    var cfg = d.ssr.config || {}, on = !!d.demoGinan || enDirect(d), mots = cfg.ginan_enabled ? t.publieAbsent : t.publieOff;
+    return '<section class="p c7">' + VR.tete("caster", t.publie(esc(cfg.ginan_mountpoint || "GINAN0"), on), t.rtcm) + (on ? "" : VC.note("<b>" + mots[0] + "</b> " + mots[1], { marge: "0 0 10px", ligne: "1.5", couleur: "ink2" })) + VC.kv(t.orbHor, t.toutes(5)) + VC.kv(t.biaisCode, t.toutes(30)) +
       VC.kv(t.biaisPhase, t.toutes(30)) + VC.kv(t.iono, t.ionoNon) + '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t.publieNote + "</p></section>";
   }
   function ecartees(lg, t, d) {
@@ -353,7 +412,7 @@
   function reglagesGinan(lg, t, d, op) {
     var cfg = d.ssr.config || {}, g = d.ssr.ginan, dis = op ? "" : " disabled";
     var mode = orbChoix || VC.modeOrbites(cfg);
-    var form = coche("gn-en", t.gEn, !!cfg.ginan_enabled, !op) + '<div class="fg fg2">' + champ("gn-mp", t.gMp, cfg.ginan_mountpoint, ' maxlength="100" autocomplete="off"' + dis) +
+    var form = '<div class="fg fg2">' + champ("gn-mp", t.gMp, cfg.ginan_mountpoint, ' maxlength="100" autocomplete="off"' + dis) +
       champ("gn-orb-mp", t.gOrbMp, VC.modeOrbites(cfg) === "mp" ? cfg.ginan_orbit_mountpoint : "", ' maxlength="100" autocomplete="off" list="gn-mps"' + dis + (mode === "mp" ? "" : " disabled")) + "</div>" +
       VC.note(t.gAide, { ligne: "1.5" }) + boutons(op, "gn-ok", t.gEnregistrer, t);
     var gen;
@@ -536,7 +595,8 @@
       var t = TXT[lg], op = VC.operateur(d.me), fx = !!d.demoGinan;
       var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, VR.bouton(t.notes, { icone: ICO_NOTES, attrs: ' id="gn-notes"' })) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
-      var ajouts = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + pppBases(lg, t, d, op) + voisines(lg, t, d, op) + combinaison(lg, t, d, op);
+      var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = pppBases(lg, t, d, op) + voisines(lg, t, d, op) + combinaison(lg, t, d, op);
+      var ajouts = gin + reste;
       if (fx) {
         // Ginan et PPP fictifs : la même vue, marquée « fictif », commandes désactivées ; convergence et
         // comparaison à la position déclarée en plus, avant le PPP des bases.
@@ -545,7 +605,15 @@
         return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) +
           publie(lg, t, d) + ecartees(lg, t, d) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
       }
-      return haut + '<div class="g">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) + publie(lg, t, d) + ecartees(lg, t, d) + "</div>" +
+      var vues = pret(lg, t, d, op) + orbites(lg, t, d, op) + publie(lg, t, d) + ecartees(lg, t, d);
+      // Éteint : la ligne d'état, puis tout ce qui concerne Ginan dans un volet fermé ; le PPP des bases, le
+      // contrôle par les voisines et la combinaison SSR ne dépendent pas de Ginan et restent en vue.
+      if (d.ssr.config && !d.ssr.config.ginan_enabled) {
+        return haut + '<div class="g">' + etat(lg, t, d, op) + '</div><details id="gn-details"' + (deplie ? " open" : "") + ' style="margin-top:14px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600"><span style="color:var(--mut);display:flex">' +
+          VR.ico(VR.I.reglages, { taille: 16 }) + "</span>" + t.details + '</summary><div class="g" style="margin-top:6px">' + vues + gin + "</div></details>" +
+          '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + reste + "</div>";
+      }
+      return haut + '<div class="g">' + etat(lg, t, d, op) + vues + "</div>" +
         '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>";
     },
     brancher: function (main, d, o) {
@@ -576,9 +644,22 @@
       if (b) { b.addEventListener("click", function () { var c = $("gn-ecartees"); if (c) { c.scrollIntoView({ block: "start" }); var a = c.querySelector("a"); if (a) { a.focus(); } } }); }
       // Ginan fictif : aucune commande d'écriture branchée (boutons et champs déjà désactivés).
       if (!d.ssr || d.demoGinan) { return; }
+      b = $("gn-details");
+      if (b) { b.addEventListener("toggle", function () { deplie = this.open; }); }
+      // Interrupteur de Ginan : s'applique au clic, après confirmation ; seul ginan_enabled est envoyé.
+      b = $("gn-en");
+      if (b && b.nodeName === "BUTTON") {
+        var be = b, allumerG = !(d.ssr.config && d.ssr.config.ginan_enabled), pr = programme(d);
+        be.addEventListener("click", function () {
+          var mp = $("gn-mp");
+          if (orbChoix || (mp && mp.value.trim() !== String(d.ssr.config.ginan_mountpoint || ""))) { deplie = true; dire("warn", m.brouillon); return; }
+          if (!VR.confirmer(allumerG ? t.allumerQ[pr] : t.eteindreQ(d.ssr.config.ginan_mountpoint || "GINAN0"))) { return; }
+          envoyer(be, "/api/v1/ssr", { ginan_enabled: allumerG }, !allumerG ? m.gOff : pr === "absent" ? m.gOnAbsent : m.gOn);
+        });
+      }
       // Lecture du flux de Ginan (administrateur) : allumer ou éteindre, puis relire la page.
       b = $("gn-obs-basculer");
-      if (b && d.gobs) {
+      if (b && b.nodeName === "BUTTON" && d.gobs) {
         var bo = b, allumer = !d.gobs.enabled;
         bo.addEventListener("click", function () {
           bo.disabled = true;
@@ -618,7 +699,7 @@
         bg.addEventListener("click", function () {
           var mp = val("gn-mp"), mode = orbChoix || VC.modeOrbites(d.ssr.config), orb = mode === "none" ? "" : mode === "combined" ? null : val("gn-orb-mp");
           if (!VC.MP_RE.test(mp) || (mode === "mp" && !VC.MP_RE.test(orb))) { dire("warn", m.mp); return; }
-          envoyer(bg, "/api/v1/ssr", { ginan_enabled: coche("gn-en"), ginan_mountpoint: mp, ginan_orbit_mountpoint: orb }, m.ginan);
+          envoyer(bg, "/api/v1/ssr", { ginan_mountpoint: mp, ginan_orbit_mountpoint: orb }, m.ginan);
         });
       }
       b = $("pp-ok");

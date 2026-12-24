@@ -403,8 +403,12 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 ### Ginan : SSR régional
 
 **Éteint par défaut.** Pour l'allumer : installer avec `install.sh --ginan` (ou
-`COMPOSE_PROFILES=ginan` dans `.env`), puis cocher **Ginan activé** dans le sous-onglet **Ginan** de
-la page **Calculs GNSS**. Ginan, en mode réseau sur le serveur du hub
+`COMPOSE_PROFILES=ginan` dans `.env`), puis allumer l’interrupteur **Ginan** en haut du sous-onglet
+**Ginan** de la page **Calculs GNSS**. Allumer l’interrupteur n’installe pas le programme : sans lui,
+la page le dit et rien n’est publié. Limites d’origine : 8 Go de mémoire et 4 cœurs pour le calcul
+(`GINAN_MEMORY`, `GINAN_CPUS`), 1 Go pour sa base de données ; la place disque n’a pas été mesurée.
+Tant que rien n’est choisi pour les orbites de départ, le réglage vaut « sortie combinée » ; si la
+combinaison SSR est éteinte, Ginan part des éphémérides seules (la page dit la valeur utilisée). Ginan, en mode réseau sur le serveur du hub
 (profil compose `ginan`), estime horloges et biais de code et de phase à partir de nos bases et
 publie un flux RTCM SSR sur `GINAN0`. Le hub lui prépare sa configuration : interrupteur **Ginan**
 dans la fiche de chaque base (ou action groupée), point de montage, orbites de départ (sortie
