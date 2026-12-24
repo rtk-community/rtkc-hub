@@ -23,7 +23,6 @@
 (function () {
   "use strict";
   var ICO_NOTES = '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M10.500 12h.01M15 12h3"/>';
-  var ICO_OEIL = '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>';
   var TXT = {
     fr: {
       titre: "Calculs GNSS",
@@ -69,8 +68,6 @@
       cat: { ref: ["Bases sans position de référence", "la fiche de chaque base propose de la valider"], ant: ["Antenne inconnue ou « NONE »", "l’antenne réelle est indispensable au calcul"],
         off: ["Interrupteur Ginan coupé", "choix du propriétaire ou de l’opérateur"], autre: "raison donnée par le hub" },
       voir: function (n) { return "Voir les " + n + (n > 1 ? " bases" : " base"); }, aucuneEcartee: "Aucune base écartée.",
-      pride: "Et PRIDE PPP-AR ?", prideDroite: "en complément, pas à la place",
-      prideP: "<b style=\"color:var(--ink)\">Ginan fabrique</b> les corrections du réseau (horloges, biais, flux GINAN0). <b style=\"color:var(--ink)\">PRIDE PPP-AR ne fabrique pas de flux</b> : c’est un calcul de position, prévu seulement comme <b style=\"color:var(--ink)\">contrôle indépendant</b> des positions des bases, si Ginan ne suffit pas. Le hub ne le lance pas : il n’est pas installé.",
       inconnu: "L’état de Ginan n’a pas pu être lu.",
       // partie ajoutée
       reglages: "Réglages de Ginan", gEn: "Ginan activé : le hub écrit sa configuration réseau (HUB_GINAN_DIR) et le caster accepte son flux", gMp: "Point de montage du flux de Ginan",
@@ -169,8 +166,6 @@
       cat: { ref: ["Bases without reference position", "each base record offers to validate it"], ant: ["Unknown antenna or “NONE”", "the real antenna is required for the computation"],
         off: ["Ginan switch off", "owner's or operator's choice"], autre: "reason given by the hub" },
       voir: function (n) { return "See the " + n + (n === 1 ? " base" : " bases"); }, aucuneEcartee: "No excluded base.",
-      pride: "And PRIDE PPP-AR?", prideDroite: "a complement, not a replacement",
-      prideP: "<b style=\"color:var(--ink)\">Ginan produces</b> the network's corrections (clocks, biases, GINAN0 stream). <b style=\"color:var(--ink)\">PRIDE PPP-AR produces no stream</b>: it is a position computation, planned only as an <b style=\"color:var(--ink)\">independent check</b> of base positions, if Ginan is not enough. The hub does not run it: it is not installed.",
       inconnu: "Ginan's state could not be read.",
       reglages: "Ginan settings", gEn: "Ginan on: the hub writes its network configuration (HUB_GINAN_DIR) and the caster accepts its stream", gMp: "Ginan stream mountpoint",
       gOrbMp: "SSR orbit stream (if “another SSR stream”)", gEnregistrer: "Save Ginan settings",
@@ -340,9 +335,6 @@
           '</span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + l[1] + '</span><span style="font-size:12.5px;color:var(--mut)">' + l[2] + "</span></span></div>";
       }).join("") : VC.note(t.aucuneEcartee, { marge: "6px 0 0" })) +
       (nb ? '<div style="margin-top:12px">' + VR.bouton(t.voir(nb), { icone: "fleche", attrs: ' id="gn-voir"' }) + "</div>" : "") + "</section>";
-  }
-  function pride(t) {
-    return '<section class="p c12" id="pride">' + VR.tete(ICO_OEIL, t.pride, t.prideDroite) + '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--ink2)">' + t.prideP + "</p></section>";
   }
 
   // ---- partie ajoutée
@@ -551,9 +543,9 @@
         var avis = VC.avisFictif(lg, t.fxT, t.fxPastille, t.fxP1, '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p>");
         ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + convergence(lg, t, d.demoGinan) + comparaison(lg, t, d.demoGinan) + pppBases(lg, t, d, op) + voisines(lg, t, d, op) + combinaison(lg, t, d, op);
         return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) +
-          publie(lg, t, d) + ecartees(lg, t, d) + pride(t) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
+          publie(lg, t, d) + ecartees(lg, t, d) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
       }
-      return haut + '<div class="g">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) + publie(lg, t, d) + ecartees(lg, t, d) + pride(t) + "</div>" +
+      return haut + '<div class="g">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) + publie(lg, t, d) + ecartees(lg, t, d) + "</div>" +
         '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>";
     },
     brancher: function (main, d, o) {

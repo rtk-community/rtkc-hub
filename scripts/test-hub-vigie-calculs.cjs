@@ -511,7 +511,7 @@ function fauxCaster() {
     t = await texte(panneau(p, 'Ce que Ginan publie sur GINANESS0'));
     ok(/Orbites et horloges toutes les 5 s/.test(t) && /Biais de code toutes les 30 s/.test(t) && /Biais de phase toutes les 30 s/.test(t) && /non demandée à Ginan par le hub/.test(t),
       '[ginan : ce que Ginan publie] cadences de la configuration écrite par le hub (src/ginan.c)');
-    ok(/Le hub ne le lance pas/.test(await texte(panneau(p, 'Et PRIDE PPP-AR ?'))), '[ginan : PRIDE] texte vrai : non installé, non lancé');
+    ok(!/PRIDE/i.test(await texte(main(p))) && await p.locator('#pride').count() === 0, '[ginan : PRIDE] aucun panneau ni mention d\'un programme que le hub ne lance pas');
     // Ginan demandé et observé (GET /api/v1/ssr/ginan/observation, propre au hub C ; critère C8 de
     // docs/hub-c/ssr-observe-criteres.md). Le bandeau ci-dessus garde ses libellés.
     const obsG = () => texte(p.locator('#gn-observe'));

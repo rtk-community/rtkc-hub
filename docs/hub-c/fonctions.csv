@@ -50,11 +50,10 @@ H048;Caster;Ports et chiffrement;caster.html#ports;Réseau;1;2;Selon les droits 
 H049;Caster;Sourcetable et RTCM;caster.html#sourcetable;Réseau › Sourcetable et RTCM;2;2;Selon les droits du compte
 H050;Caster;Limites;caster.html#limites;Réseau › Limites;2;2;Selon les droits du compte
 H051;Caster;Journal;caster.html#journal;Réseau › Journal;2;2;Selon les droits du compte
-H052;Calculs GNSS;Contrôle par les voisines;ginan.html#ppp-voisines;Réseau › Calculs GNSS › Contrôle par les voisines;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
-H053;Calculs GNSS;PPP des bases;ginan.html#ppp-bases;Réseau › Calculs GNSS › PPP des bases;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
-H054;Calculs GNSS;Réglages Ginan;ginan.html#gn-reglages;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
-H055;Calculs GNSS;Combinaison SSR;ginan.html#ssr-combinaison;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
-H056;Calculs GNSS;PRIDE PPP-AR;ginan.html#pride;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles. PRIDE est informatif.
+H052;Calculs GNSS;Contrôle par les voisines;ginan.html#ppp-voisines;Réseau › Calculs GNSS › Contrôle par les voisines;3;2;Panneau si les données sont disponibles
+H053;Calculs GNSS;PPP des bases;ginan.html#ppp-bases;Réseau › Calculs GNSS › PPP des bases;3;2;Panneau si les données sont disponibles
+H054;Calculs GNSS;Réglages Ginan;ginan.html#gn-reglages;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles
+H055;Calculs GNSS;Combinaison SSR;ginan.html#ssr-combinaison;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles
 H057;Calculs GNSS;Sources SSR;ssr.html#ssr-detail;Réseau › Calculs GNSS;2;2;Formulaire réservé aux opérateurs et administrateurs
 H058;Calculs GNSS;Ajouter une source SSR;ssr.html#ssr-form;Réseau › Calculs GNSS;2;2;Formulaire réservé aux opérateurs et administrateurs
 H059;Réseau;Couverture VBS;vbs.html#couverture;Réseau › VBS;2;2;VBS actif, aucune activation automatique
