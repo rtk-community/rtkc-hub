@@ -444,11 +444,10 @@ liens, sans les suivre), la seconde sur la liste des fichiers exécutables, que 
 regarde pas. Ces commandes demandent `bash` et les outils GNU (`diff`, `find`). Faites cette
 comparaison sous Linux : sous Windows, `git` peut changer les fins de ligne. **Limite
 importante :** un clone posé sur une étiquette n'est sur aucune branche. Lancé sans argument,
-`deploy/update.sh` (et le bouton « Mettre à jour le hub » de Vigie) le fait alors avancer vers la branche par défaut du
-dépôt telle que le clone la connaît : son état au moment du clonage, puis son état à chaque
-passage du minuteur de l'hôte, qui interroge le dépôt. Ce n'est dans aucun cas une version
-publiée, et rien n'y est vérifié. Ce comportement est lu dans les scripts et rejoué sur un
-petit dépôt d'essai ; il n'a pas été essayé sur un hub installé.
+`deploy/update.sh` (et le bouton « Mettre à jour le hub » de Vigie) le fait alors avancer vers le
+dernier code de la branche par défaut du dépôt. Ce n'est pas une version publiée, et rien n'y est
+vérifié. Ce comportement est rejoué sur un petit dépôt d'essai (`deploy/test-maj-suivi.py`) ; il n'a
+pas été essayé sur un hub installé.
 
 **Pour passer d'une version publiée à la suivante**, et à rien d'autre : le bouton « Mettre à
 jour » de Système › Mises à jour, ou

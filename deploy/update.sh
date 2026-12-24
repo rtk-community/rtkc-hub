@@ -3,6 +3,8 @@
 # Les données (base, configuration générée du caster, sauvegardes) sont conservées.
 #
 #   deploy/update.sh [BRANCHE]            dernier code de la branche suivie, publié ou non
+#                                         (rien à récupérer : « déjà à jour », ni construction ni coupure)
+#   deploy/update.sh --reconstruire [...] construit et redémarre même sans nouveau code
 #   deploy/update.sh --version vX.Y.Z     exactement cette version publiée (deploy/versions-publiees.json) ;
 #                                         refusée si elle est suspendue ; jamais de retour en arrière
 set -euo pipefail
@@ -12,6 +14,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 . deploy/maintenance.sh
 # Git sous l'identité de celui qui a cloné le dépôt, lancement par le minuteur de l'hôte compris.
 . deploy/git-depot.sh
+RECONSTRUIRE=
+if [ "${1:-}" = --reconstruire ]; then RECONSTRUIRE=1; shift; fi
 VERSION=
 if [ "${1:-}" = --version ]; then
   VERSION=${2:-}
@@ -21,7 +25,7 @@ if [ "${1:-}" = --version ]; then
   fi
   BRANCH=
 else
-  BRANCH="${1:-$(git_depot . rev-parse --abbrev-ref HEAD)}"
+  BRANCH="${1:-$(depot_branche .)}"
 fi
 # Commit d'avant, gardé tant que la mise à jour n'est pas allée au bout : après une construction ratée,
 # le code récupéré est nouveau mais l'ancien hub tourne toujours, et Vigie ne doit pas le dire à jour.
@@ -30,10 +34,14 @@ MAJ_AVANT=refs/rtkc/maj-avant
 maj_commencee() {
   git_depot . rev-parse --verify -q "$MAJ_AVANT" >/dev/null || git_depot . update-ref "$MAJ_AVANT" "$1"
 }
-maj_finie() { git_depot . update-ref -d "$MAJ_AVANT"; }
+# Commit construit et mis en service par la dernière mise à jour allée au bout. Un « git pull » fait à
+# la main change le code, pas cette référence : la mise à jour suivante construit bien.
+MAJ_FAITE=refs/rtkc/maj-faite
+maj_finie() { git_depot . update-ref "$MAJ_FAITE" HEAD; git_depot . update-ref -d "$MAJ_AVANT"; }
+en_service() { [ "$(git_depot . rev-parse -q --verify "$MAJ_FAITE")" = "$(git_depot . rev-parse HEAD)" ]; }
 # Le code en place est celui d'avant (échec avant de le changer, ou code remis à la main) : rien d'inachevé.
 maj_annulee() {
-  [ "$(git_depot . rev-parse -q --verify "$MAJ_AVANT")" != "$(git_depot . rev-parse HEAD)" ] || maj_finie
+  [ "$(git_depot . rev-parse -q --verify "$MAJ_AVANT")" != "$(git_depot . rev-parse HEAD)" ] || git_depot . update-ref -d "$MAJ_AVANT"
 }
 verify_storage_overrides() {
   local effective active override
@@ -61,14 +69,14 @@ mkdir -p backups
 # Suite relancée (RTKC_MAJ_SUITE, plus bas) : le verrou est déjà tenu par le descripteur 9 hérité.
 SUITE=${RTKC_MAJ_SUITE:-}
 if [ -z "$SUITE" ] && command -v flock >/dev/null 2>&1; then
-  exec 9> backups/.maj.verrou
-  flock -n 9 || { echo "Mise à jour refusée : une autre mise à jour est en cours." >&2; exit 1; }
+  exec 9<> backups/.maj.verrou
+  flock -w 5 9 || { # 5 s : l'agent de l'hôte le prend un instant à chaque passage
+    echo "Mise à jour refusée : une autre mise à jour ou une autre opération est en cours." >&2; exit 75; }
 fi
-[ -n "$SUITE" ] || echo "==> Sauvegarde préalable de la base"
 # Écrite sous un nom provisoire, puis vérifiée (fin de pg_dump présente) : une copie tronquée ne
 # garde pas un nom de copie valide, que la sauvegarde chiffrée de la nuit (la plus récente des
 # backups/hub-*.sql.gz) aurait emportée à la place de la base.
-AVANT="${RTKC_MAJ_AVANT:-backups/hub-avant-maj-$(date +%Y%m%d-%H%M).sql.gz}"
+AVANT="${RTKC_MAJ_AVANT:-backups/hub-avant-maj-$(date +%Y%m%d-%H%M%S).sql.gz}"
 AVANT_REV="${RTKC_MAJ_AVANT_REV:-$(git_depot . rev-parse HEAD)}"
 # En cas d'échec après ce point, dire d'où l'on vient : la version et la copie de la base d'avant.
 fin() {
@@ -88,6 +96,11 @@ if [ -n "$SUITE" ]; then
   MAINTENANCE_MOTIF=${RTKC_MAJ_MAINT_MOTIF:-}
 else
 maintenance_debut "mise à jour du hub (update.sh)"
+# Un « git » coupé net (panne de courant) laisse ce fichier, qui ferait échouer toutes les suivantes.
+if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
+  echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock
+fi
+echo "==> Sauvegarde préalable de la base"
 (
   umask 077
   docker compose exec -T db pg_dump -U hub -d hub --no-owner | gzip -9 > "$AVANT.tmp"
@@ -103,13 +116,22 @@ if [ -n "$VERSION" ]; then
   if [ "$CIBLE" = deja ]; then
     echo "La version $VERSION est déjà installée, ou ce hub est plus récent : rien n'a été changé."
     maj_annulee
+    rm -f "$AVANT" # copie faite pour rien
     exit 0
   fi
   maj_commencee "$AVANT_REV"
   git_depot . merge --ff-only "$CIBLE"
 else
   echo "==> Récupération de $BRANCH"
-  git_depot . fetch origin "$BRANCH"
+  # Destination nommée : un clone posé sur une étiquette ne suit aucune branche.
+  git_depot . fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+  if [ -z "$RECONSTRUIRE" ] && en_service && git_depot . merge-base --is-ancestor "origin/$BRANCH" HEAD; then
+    echo "Déjà à jour ($BRANCH) : rien n'a été installé, rien n'a été coupé."
+    echo "Pour reconstruire quand même : sudo ./deploy/update.sh --reconstruire"
+    maj_finie
+    rm -f "$AVANT" # copie faite pour rien
+    exit 0
+  fi
   maj_commencee "$AVANT_REV"
   git_depot . merge --ff-only "origin/$BRANCH"
 fi
@@ -164,7 +186,7 @@ mkdir -p data/decipede/firmware
 # Les calibrations individuelles (NGS…) se déposent à côté, en *.atx.
 mkdir -p data/antex
 if [ ! -s data/antex/igs20.atx ]; then
-  curl -fsSL --retry 3 -o data/antex/igs20.atx.part https://files.igs.org/pub/station/general/igs20.atx \
+  curl -fsSL --max-time 300 --retry 3 -o data/antex/igs20.atx.part https://files.igs.org/pub/station/general/igs20.atx \
     && mv data/antex/igs20.atx.part data/antex/igs20.atx \
     || echo "igs20.atx non téléchargé : le déposer à la main dans data/antex/"
 fi
@@ -229,6 +251,7 @@ appliquer_scripts_montes() {
 }
 verify_storage_overrides
 echo "==> Construction et redémarrage"
+git_depot . update-ref -d "$MAJ_FAITE" # reposée par maj_finie : une construction coupée se refait
 DOCKER_BUILDKIT=1 docker compose build
 docker compose up -d --remove-orphans
 appliquer_scripts_montes

@@ -427,6 +427,8 @@ flock -w 5 9 || die "une mise à jour ou une autre opération est en cours : att
 DOCKER_BUILDKIT=1 docker compose build
 say "Démarrage de la pile"
 docker compose up -d
+# Code en service, pour que deploy/update.sh puisse dire « déjà à jour » (rien à noter sans dépôt git).
+(. deploy/git-depot.sh; git_depot . update-ref refs/rtkc/maj-faite HEAD) 2>/dev/null || true
 exec 9>&-
 
 say "Attente du back-office"

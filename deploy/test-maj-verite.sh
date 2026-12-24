@@ -37,6 +37,8 @@ case "$*" in
     printf -- '-- base factice\n-- PostgreSQL database dump complete\n' ;;
   "compose build") if [ -e "$ESSAI/etat/construction-ratee" ]; then echo "construction ratée"; exit 1; fi ;;
   "image prune"*) if [ -e "$ESSAI/etat/nettoyage-refuse" ]; then echo "démon Docker injoignable"; exit 1; fi ;;
+  "compose ps -q backoffice") echo id-backoffice ;;
+  *State.Health*id-backoffice) echo healthy ;;
   "compose ps -q "*) if [ -e "$ESSAI/etat/demarre-$4" ]; then echo "id-$4"; else echo "no such service: $4" >&2; exit 1; fi ;;
   "inspect --format {{.State.StartedAt}} id-"*) cat "$ESSAI/etat/demarre-${4#id-}" ;;
 esac
@@ -71,9 +73,10 @@ cat > "$t/bin/stat" <<'EOS'
 if [ -e "$ESSAI/etat/proprietaire" ] && [ "$1 $2" = "-c %u" ]; then cat "$ESSAI/etat/proprietaire"; else exec /usr/bin/stat "$@"; fi
 EOS
 for f in chown ip systemctl journalctl vcgencmd smartctl; do printf '#!/bin/sh\nexit 0\n' > "$t/bin/$f"; done
+printf '#!/bin/sh\nexit 1\n' > "$t/bin/systemd-inhibit" # l'essai ne retient pas l'arrêt de cette machine
 printf '#!/bin/sh\necho 127.0.0.1\n' > "$t/bin/hostname"
 chmod 755 "$t/bin/"*
-export PATH="$t/bin:$PATH" ESSAI="$t" RTKC_MAINTENANCE_DIR="$t/maintenance" HOME="$t/maison"
+export PATH="$t/bin:$PATH" ESSAI="$t" RTKC_MAINTENANCE_DIR="$t/maintenance" RTKC_MAJ_RUN="$t/run" HOME="$t/maison"
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTER_NAME=essai GIT_COMMITTER_EMAIL=essai@example.invalid
 unset SUDO_USER SUDO_UID SUDO_GID
@@ -129,8 +132,9 @@ verifier '! grep -q "compose build" "$t/appels"' "hub : rien n'a été construit
 
 echo "== scripts montés"
 echo 2099-01-01T00:00:00.123456789Z > "$t/etat/demarre-backup"
+echo 1 > "$t/b/NOTES"; publier "autre fichier"
 demander hub-update
-verifier '[ "$(lire action-result.json ok)" = true ] && ! grep -q force-recreate "$t/appels"' "script plus ancien que le conteneur : rien n'est recréé"
+verifier '[ "$(lire action-result.json ok)" = true ] && grep -q "compose up" "$t/appels" && ! grep -q force-recreate "$t/appels"' "script plus ancien que le conteneur : rien n'est recréé"
 date -u -d '1 hour ago' +%FT%T.123456789Z > "$t/etat/demarre-backup"
 touch -d '2 hours ago' "$I/deploy/backup.sh" "$I/deploy/frontal/certbot.sh" "$I/deploy/ginan/entrypoint.sh"
 echo "# correction" >> "$t/b/deploy/backup.sh"; publier "sauvegarde corrigée"
@@ -146,8 +150,9 @@ echo "# correction" >> "$t/b/deploy/frontal/certbot.sh"; publier "certbot corrig
 demander hub-update
 verifier '[ "$(grep -c force-recreate "$t/appels")" = 1 ] && grep -q "force-recreate certbot" "$t/appels"' "certbot.sh changé : lui seul est recréé"
 date -u -d 'now + 1 hour' +%FT%TZ | tee "$t/etat/demarre-certbot" > "$t/etat/demarre-ginan"
+echo 2 > "$t/b/NOTES"; publier "autre fichier"
 demander hub-update
-verifier '! grep -q force-recreate "$t/appels"' "ginan : script plus ancien que le conteneur, rien n'est recréé"
+verifier 'grep -q "compose up" "$t/appels" && ! grep -q force-recreate "$t/appels"' "ginan : script plus ancien que le conteneur, rien n'est recréé"
 date -u -d '1 hour ago' +%FT%TZ > "$t/etat/demarre-ginan"
 echo "# correction" >> "$t/b/deploy/ginan/entrypoint.sh"; publier "ginan corrigé"
 demander hub-update
