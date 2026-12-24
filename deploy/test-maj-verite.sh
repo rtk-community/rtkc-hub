@@ -207,7 +207,8 @@ if [ "$vrai_id" = 0 ]; then
     (cd "$t/origine.git/essai-tmp" && setpriv --reuid=54321 --regid=54321 --clear-groups sh -c "git add -A && git commit -qm '$1' && git push -q origin main")
     rm -rf "$t/origine.git/essai-tmp"
   }
-  tete() { setpriv --reuid=54321 --regid=54321 --clear-groups git --git-dir="$1" rev-parse HEAD; }
+  # Depuis « t » : ce compte peut ne pas avoir le droit de lire le dossier de départ (cas de la CI).
+  tete() { (cd "$t" && setpriv --reuid=54321 --regid=54321 --clear-groups git --git-dir="$1" rev-parse HEAD); }
   essai_proprietaire "root"
   verifier '[ -z "$(find "$I/.git" ! -uid 54321 -print -quit)" ] && [ "$(stat -c %u "$I/NOTES")" = 54321 ]' "root : aucun fichier du dépôt n'est passé à root"
 else
