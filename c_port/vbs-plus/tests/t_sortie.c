@@ -455,6 +455,48 @@ static void un_nouveau_depart_demande_a_une_epoque_non_emise_n_est_pas_perdu(voi
     }
 }
 
+/* Un saut reçu à une époque hors grille, ou sur une mesure sans phase, se voit à la prochaine phase émise. */
+static void un_saut_recu_sans_etre_emis_se_voit_a_la_phase_suivante(void)
+{
+    for (int cas = 0; cas < 2; cas++) {
+        vp_sortie *s = nullptr;
+        vp_flux *f = nullptr;
+        VERIFIER(vp_sortie_creer(nullptr, &s) == GC_OK);
+        VERIFIER(vp_flux_creer(1.0, &f) == GC_OK);
+        vp_reference ref = virtuelle(2101, 4500000.0);
+        ge_epoch_obs e;
+        for (int k = 0; k < 8; k++) {
+            epoque(k, 5, 4, &e);
+            gc_sat sat = e.sats[2].sat;
+            gc_signal sig = e.sats[2].signals[0].sig;
+            if (cas == 1 && k == 4) {
+                e.sats[2].signals[0].has_phase = false;
+                e.sats[2].signals[0].slip = true;
+            }
+            vp_sortie_bilan b;
+            VERIFIER(passer(s, f, &ref, &e, false, &b) == VP_SORTIE_EMISE);
+            VERIFIER(b.n_sauts == (k == 5 ? 1 : 0));
+            ge_epoch_obs_free(&e);
+            vp_flux_epoque lu;
+            VERIFIER(vp_flux_prendre(f, &lu));
+            const ge_sat_obs *so = ge_epoch_obs_sat(&lu.obs, sat);
+            const ge_obs_signal *g = so ? ge_sat_obs_signal(so, sig) : nullptr;
+            VERIFIER(g && g->has_lock);
+            if (g && k >= 5) VERIFIER(g->lock_ms <= 1000u * (unsigned)(k - 5));
+            ge_epoch_obs_free(&lu.obs);
+            if (cas == 0 && k == 4) {
+                epoque(4.3, 5, 4, &e);
+                e.sats[2].signals[0].slip = true;
+                VERIFIER(passer(s, f, &ref, &e, false, nullptr) == VP_SORTIE_HORS_GRILLE);
+                ge_epoch_obs_free(&e);
+            }
+        }
+        VERIFIER(vp_sortie_cumuls(s)->sauts == 1);
+        vp_flux_liberer(f);
+        vp_sortie_liberer(s);
+    }
+}
+
 /* Une trame à partir d'une charge. */
 static size_t trame(const uint8_t *charge, size_t len, uint8_t *out, size_t cap)
 {
@@ -573,6 +615,7 @@ int main(void)
     ESSAI(une_base_reelle_annonce_son_antenne_et_la_reference_qui_change_remet_tout_a_zero);
     ESSAI(un_satellite_que_le_msm_ne_porte_pas_ne_laisse_pas_l_epoque_ouverte);
     ESSAI(un_nouveau_depart_demande_a_une_epoque_non_emise_n_est_pas_perdu);
+    ESSAI(un_saut_recu_sans_etre_emis_se_voit_a_la_phase_suivante);
     ESSAI(le_controleur_voit_un_flux_incoherent);
     ESSAI(les_reglages_et_les_tampons_impossibles_sont_refuses);
     printf("%d essais, %d échecs\n", essais, echecs);

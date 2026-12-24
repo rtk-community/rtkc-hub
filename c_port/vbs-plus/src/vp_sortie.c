@@ -23,6 +23,7 @@ typedef struct {
     int64_t debut_ms, vu_ms;
     bool has_verrou;
     uint64_t verrou_ms; /* temps de verrouillage d'entrée, à la dernière époque émise */
+    bool rompu_attente; /* saut reçu sur une mesure qui n'a pas été émise : dû à la prochaine phase émise */
 } arc;
 
 struct vp_sortie {
@@ -223,6 +224,23 @@ static arc *arc_de(vp_sortie *s, gc_sat sat, gc_signal sig, bool *nouveau)
     return GC_OK;
 }
 
+/* Les sauts de l'époque reçue sont notés avant tout refus : si la phase du signal n'est pas émise cette fois-ci
+ * (hors grille, époque ancienne, phase absente), son temps de verrouillage repart à la prochaine émise. */
+static void noter_sauts(vp_sortie *s, const ge_epoch_obs *obs, int64_t t_ms)
+{
+    for (size_t i = 0; i < obs->n_sats; i++)
+        for (size_t q = 0; q < obs->sats[i].n_signals; q++) {
+            const ge_obs_signal *g = &obs->sats[i].signals[q];
+            if (!g->slip) continue;
+            for (size_t z = 0; z < s->n_arcs; z++) {
+                arc *a = &s->arcs[z];
+                if (gc_sat_cmp(a->sat, obs->sats[i].sat) != 0 || !gc_signal_eq(a->sig, g->sig)) continue;
+                if (a->debut_ms < t_ms) a->rompu_attente = true;
+                break;
+            }
+        }
+}
+
 int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref_demandee, const ge_epoch_obs *obs, bool repartir, uint8_t *out,
                       size_t cap, size_t *out_len, vp_sortie_bilan *bilan)
 {
@@ -260,6 +278,7 @@ int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref_demandee, const ge_e
         int64_t pres = 2 * reste > s->cadence_ms ? reste - s->cadence_ms : reste;
         bilan->ecart_grille_s += (double)pres / 1e3;
     }
+    noter_sauts(s, obs, t_ms);
     if (reste != 0 || fabs(bilan->ecart_grille_s) > s->r.tolerance_s) {
         bilan->verdict = VP_SORTIE_HORS_GRILLE;
         s->c.hors_grille++;
@@ -329,7 +348,7 @@ int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref_demandee, const ge_e
                 ge_epoch_obs_free(&e);
                 return GC_ERR_NOMEM;
             }
-            bool rompu = nouveau || depart || g->slip;
+            bool rompu = nouveau || depart || g->slip || a->rompu_attente;
             if (!nouveau) {
                 double dt_ms = (double)(t_ms - a->vu_ms);
                 if (dt_ms > absence_ms) rompu = true;
@@ -344,6 +363,7 @@ int vp_sortie_emettre(vp_sortie *s, const vp_reference *ref_demandee, const ge_e
                 else
                     bilan->n_sauts++;
             }
+            a->rompu_attente = false;
             a->vu_ms = t_ms;
             a->has_verrou = g->has_lock;
             a->verrou_ms = g->lock_ms;
