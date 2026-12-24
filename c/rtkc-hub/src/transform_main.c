@@ -28,6 +28,12 @@
  * REF_RELECTURE_MS pendant qu'il tourne et applique la nouvelle sans couper ni la source ni la
  * publication (même compteurs) ; si elle ne s'applique pas (transformation RTCM impossible),
  * l'ancienne reste diffusée et l'échec est journalisé.
+ *
+ * ÉCART VOULU avec le Rust (docs/hub-c/point-reference.md) : le Rust diffuse la référence sans
+ * regarder son point. Ici, une référence au repère au sol est ramenée à l'ARP avec la hauteur
+ * d'antenne de la base ; sans hauteur sûre, le relais n'en fait pas une 1005 : il attend (ou garde
+ * la dernière position valable s'il tourne déjà), le dit dans son statut et lève l'alerte
+ * « transform:<cible> ».
  */
 #include <errno.h>
 #include <inttypes.h>
@@ -49,7 +55,9 @@
 #include "json.h"
 #include "log.h"
 #include "ntrip.h"
+#include "point_reference.h"
 #include "rovers_comptes.h"
+#include "sql_point_reference.h"
 #include "sql_rust.h"
 #include "transform.h"
 
@@ -71,6 +79,7 @@ typedef struct relay {
 	json_t *rules_v; /* pour comparer les règles comme des serde_json::Value */
 	pthread_t th;
 	_Atomic bool cancel, done;
+	char refus[300]; /* référence en vigueur non diffusable : raison (fil du relais seulement) */
 	struct relay *next;
 } relay;
 
@@ -190,12 +199,16 @@ static int endpoint_for(const char *mp, endpoint *e, char *err, size_t el)
 	return rc;
 }
 
-/* Position de référence de la base source (SQL_TRANSFORM_REFERENCE) ; une erreur de lecture vaut
- * « pas de ligne » (.ok().flatten() du Rust). */
+/* Position de référence de la base source et point auquel elle se rapporte ; une erreur de lecture
+ * vaut « pas de ligne » (.ok().flatten() du Rust). `ant` : position à diffuser, valable si
+ * `diffusable` ; sinon `refus` dit pourquoi. */
 typedef struct {
 	bool has_row, has_ref, frame_null;
 	double ref[3];
 	char frame[64];
+	bool diffusable;
+	mh_position_antenne ant;
+	char refus[300];
 } reference;
 
 static void read_reference(const char *mp, reference *o)
@@ -205,7 +218,7 @@ static void read_reference(const char *mp, reference *o)
 	if (!db)
 		return;
 	const char *v[1] = {mp};
-	PGresult *r = mh_q(db, SQL_TRANSFORM_REFERENCE, 1, v, nullptr);
+	PGresult *r = mh_q(db, SQL_TRANSFORM_REFERENCE_POINT, 1, v, nullptr);
 	if (mh_db_ok(r) && PQntuples(r) > 0) {
 		o->has_row = true;
 		o->has_ref = !PQgetisnull(r, 0, 0) && !PQgetisnull(r, 0, 1) && !PQgetisnull(r, 0, 2);
@@ -215,6 +228,11 @@ static void read_reference(const char *mp, reference *o)
 			snprintf(o->frame, sizeof o->frame, "%s", PQgetvalue(r, 0, 3));
 			o->frame_null = false;
 		}
+		if (o->has_ref)
+			o->diffusable = mh_position_antenne_de(
+				o->ref, PQgetisnull(r, 0, 4) ? nullptr : PQgetvalue(r, 0, 4),
+				PQgetisnull(r, 0, 5) ? nullptr : PQgetvalue(r, 0, 5), !PQgetisnull(r, 0, 6),
+				strtod(PQgetvalue(r, 0, 6), nullptr), &o->ant, o->refus, sizeof o->refus);
 	}
 	PQclear(r);
 	mh_db_release(pool, db);
@@ -225,8 +243,13 @@ static void read_reference(const char *mp, reference *o)
 static int build_transformer(relay *rl, const mh_rules *rules, const reference *rf, mh_transformer *t, char *e,
 			     size_t el)
 {
-	if (mh_transformer_init(t, rules, rf->has_ref ? rf->ref : nullptr) != 0)
+	if (mh_transformer_init(t, rules, rf->diffusable ? rf->ant.pos : nullptr) != 0)
 		return -1;
+	if (rules->from_reference && rf->diffusable && rf->ant.ramenee) {
+		mh_transformer_hauteur(t, rf->ant.hauteur_m);
+		mh_info("relais %s : référence au repère au sol ramenée à l'ARP (hauteur d'antenne %.4f m)", rl->target,
+			rf->ant.hauteur_m);
+	}
 	if (rf->has_ref) {
 		gc_llh llh = gc_ecef_to_llh((gc_ecef){rf->ref[0], rf->ref[1], rf->ref[2]});
 		/* Repère des coordonnées déclarées de la base (NULL : repère du réseau). */
@@ -247,6 +270,36 @@ static int build_transformer(relay *rl, const mh_rules *rules, const reference *
 	return 0;
 }
 
+/* Référence en vigueur que le relais ne peut pas diffuser (repère au sol sans hauteur sûre) : statut,
+ * et alerte « transform:<cible> », close dès que la référence redevient diffusable. */
+static void signaler_refus(relay *rl, const char *raison, const char *suite)
+{
+	snprintf(rl->refus, sizeof rl->refus, "%s", raison);
+	char key[600], msg[700];
+	snprintf(key, sizeof key, "transform:%s", rl->target);
+	snprintf(msg, sizeof msg, "position de référence non diffusée : %s ; %s", raison, suite);
+	mh_db *db = mh_db_acquire(pool, 10000);
+	if (!db)
+		return;
+	if (mh_alert_raise_mp(db, key, "warning", "relais", rl->target, msg))
+		mh_warn("relais %s : %s", rl->target, msg);
+	mh_db_release(pool, db);
+}
+
+static void clore_refus(relay *rl)
+{
+	if (!*rl->refus)
+		return;
+	*rl->refus = '\0';
+	char key[600];
+	snprintf(key, sizeof key, "transform:%s", rl->target);
+	mh_db *db = mh_db_acquire(pool, 10000);
+	if (!db)
+		return;
+	(void)mh_alert_resolve(db, key);
+	mh_db_release(pool, db);
+}
+
 /* Relecture de la référence pendant que le relais tourne (écart voulu, voir l'en-tête). */
 enum { REF_RELECTURE_MS = 5000 };
 
@@ -257,9 +310,17 @@ static void follow_reference(relay *rl, const mh_rules *rules, mh_transformer *t
 	if (!nw.has_ref)
 		return; /* référence retirée : la position en service reste (comme avant la relecture) */
 	bool same = used->has_ref && !memcmp(nw.ref, used->ref, sizeof nw.ref) && nw.frame_null == used->frame_null &&
-		    (nw.frame_null || !strcmp(nw.frame, used->frame));
+		    (nw.frame_null || !strcmp(nw.frame, used->frame)) && nw.diffusable == used->diffusable &&
+		    !memcmp(nw.ant.pos, used->ant.pos, sizeof nw.ant.pos) && nw.ant.ramenee == used->ant.ramenee &&
+		    !strcmp(nw.refus, used->refus);
 	if (same)
 		return;
+	if (rules->from_reference && !nw.diffusable) {
+		signaler_refus(rl, nw.refus, "la dernière position valable reste diffusée");
+		statusf(rl->id, "actif — dernière position valable gardée : %s", nw.refus);
+		*used = nw; /* dit une fois ; relu au prochain changement */
+		return;
+	}
 	mh_transformer t2;
 	char e[1024] = "";
 	int rc = build_transformer(rl, rules, &nw, &t2, e, sizeof e);
@@ -277,6 +338,7 @@ static void follow_reference(relay *rl, const mh_rules *rules, mh_transformer *t
 	mh_transformer_free(t);
 	*t = t2;
 	*used = nw;
+	clore_refus(rl);
 	mh_info("relais %s : nouvelle position de référence appliquée sans coupure (%.4f, %.4f, %.4f)", rl->target,
 		nw.ref[0], nw.ref[1], nw.ref[2]);
 }
@@ -368,8 +430,9 @@ static void run(relay *rl, const mh_rules *rules, reference *used, mh_transforme
 			last_status = now;
 			statusf(rl->id,
 				"actif — %" PRIu64 " trames relayées, %" PRIu64 " filtrées, %" PRIu64 " réécrites, %" PRIu64
-				" jeux de transformation",
-				t->passed, t->dropped, t->rewritten, t->transfo_sent);
+				" jeux de transformation%s%s",
+				t->passed, t->dropped, t->rewritten, t->transfo_sent,
+				*rl->refus ? " ; dernière position valable gardée : " : "", rl->refus);
 		}
 	}
 done:
@@ -408,6 +471,14 @@ static void *relay_main(void *arg)
 				break;
 			continue;
 		}
+		if (rules.from_reference && !rf.diffusable) {
+			statusf(rl->id, "en attente : %s", rf.refus);
+			signaler_refus(rl, rf.refus, "le relais attend");
+			if (!pause_ms(rl, 15000))
+				break;
+			continue;
+		}
+		*rl->refus = '\0'; /* alerte close par run(), une fois le relais en marche */
 		mh_transformer t;
 		char e[1024];
 		int brc = build_transformer(rl, &rules, &rf, &t, e, sizeof e);

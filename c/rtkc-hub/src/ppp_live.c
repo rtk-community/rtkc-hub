@@ -851,7 +851,7 @@ static void *ppp_follow(void *arg)
 	if (has_model)
 		fs.has_shift = mh_ppp_arp_to_point_enu(ref_point, &model, t->has_arp_height, t->arp_height_m, fs.shift);
 	if (has_model && fs.has_shift)
-		mh_buf_putf(&point_note, "solutions exprimées au %s de la référence", mh_ref_point_label(ref_point));
+		mh_buf_putf(&point_note, MH_PPP_POINT_EXPRIME, mh_ref_point_label(ref_point));
 	else if (has_model)
 		mh_buf_putf(&point_note,
 			    "référence au %s : décalage inconnu (PCO L1 ou hauteur d'antenne manquant), solutions à "

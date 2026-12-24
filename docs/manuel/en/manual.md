@@ -314,7 +314,8 @@ NRCan), and keeps it to itself.
    centre**, the **ARP** and the **ground mark**; standard deviations; warnings (rapid products,
    incomplete calibration, short session, float ambiguities).
 6. **Adopt** the desired point: it becomes the base's reference (broadcast in 1005 by the relay,
-   used by the checks).
+   used by the checks). For the ground mark, the relay adds the ARP height and broadcasts the ARP;
+   without that height, it waits and says so in its status.
 
 Which point to adopt: with `ADVNULLANTENNA` in the stream, rovers do not correct the base's
 antenna; the coordinate to broadcast is that of the **L1 phase centre**. With the real antenna name

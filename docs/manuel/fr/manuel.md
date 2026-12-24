@@ -314,7 +314,8 @@ garde pour lui.
    de phase L1**, l'**ARP** et le **repère au sol** ; écarts-types ; avertissements (produits
    rapides, calibration incomplète, session courte, ambiguïtés flottantes).
 6. **Adopter** le point voulu : il devient la référence de la base (diffusé en 1005 par le relais,
-   utilisé par les contrôles).
+   utilisé par les contrôles). Pour le repère au sol, le relais ajoute la hauteur de l'ARP et diffuse
+   l'ARP ; sans cette hauteur, il attend et l'indique dans son statut.
 
 Quel point adopter : avec `ADVNULLANTENNA` dans le flux, les rovers ne corrigent pas l'antenne de la
 base ; la coordonnée à diffuser est celle du **centre de phase L1**. Avec le vrai nom d'antenne en

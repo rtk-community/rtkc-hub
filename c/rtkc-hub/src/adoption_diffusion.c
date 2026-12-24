@@ -14,6 +14,7 @@
 #include "comptes.h"
 #include "log.h"
 #include "ntrip.h"
+#include "point_reference.h"
 #include "rovers_comptes.h"
 #include "sql_adoption.h"
 
@@ -88,6 +89,10 @@ typedef struct {
 	char id[32], mp[256], detail[1024];
 	double x[3], ref[3];
 	bool ref_null;
+	/* Position que les relais doivent diffuser : la référence ramenée à l'antenne ; sinon la raison. */
+	bool diffusable;
+	double attendu[3];
+	char refus[300];
 	double age_s;
 } attente;
 
@@ -145,6 +150,15 @@ static void controler_une(mh_db_pool *pool, const mh_config *cfg, const char *ag
 		noter(pool, a, "aucun_relais", "[]", "");
 		return;
 	}
+	if (!a->diffusable) {
+		PQclear(r);
+		char e[400];
+		snprintf(e, sizeof e, "relais en attente : %s", a->refus);
+		if (strcmp(e, a->detail) != 0)
+			mh_warn("adoption n° %s (%s) : %s", a->id, a->mp, e);
+		noter(pool, a, "diffusion_en_attente", "[]", e);
+		return;
+	}
 	json_t *relais = json_array();
 	bool tous = relais != nullptr;
 	mh_buf cause;
@@ -155,7 +169,7 @@ static void controler_une(mh_db_pool *pool, const mh_config *cfg, const char *ag
 		char e[700] = "";
 		int ok = lire_relais(cfg, agent, arret, cible, lu, e, sizeof e);
 		json_t *o;
-		if (ok && mh_adoption_conforme(lu, a->x)) {
+		if (ok && mh_adoption_conforme(lu, a->attendu)) {
 			o = json_pack("{s:s, s:s, s:[f,f,f]}", "cible", cible, "etat", "verifiee", "lu", lu[0], lu[1], lu[2]);
 		} else {
 			tous = false;
@@ -216,6 +230,14 @@ void mh_adoption_controler(mh_db_pool *pool, const mh_config *cfg, const char *a
 		a->ref_null = PQgetisnull(r, i, 5) || PQgetisnull(r, i, 6) || PQgetisnull(r, i, 7);
 		for (int k = 0; k < 3 && !a->ref_null; k++)
 			a->ref[k] = strtod(PQgetvalue(r, i, 5 + k), nullptr);
+		if (!a->ref_null) {
+			mh_position_antenne pa;
+			a->diffusable = mh_position_antenne_de(
+				a->ref, PQgetisnull(r, i, 10) ? nullptr : PQgetvalue(r, i, 10),
+				PQgetisnull(r, i, 11) ? nullptr : PQgetvalue(r, i, 11), !PQgetisnull(r, i, 12),
+				strtod(PQgetvalue(r, i, 12), nullptr), &pa, a->refus, sizeof a->refus);
+			memcpy(a->attendu, pa.pos, sizeof a->attendu);
+		}
 		a->age_s = strtod(PQgetvalue(r, i, 8), nullptr);
 		snprintf(a->detail, sizeof a->detail, "%s", PQgetvalue(r, i, 9));
 	}

@@ -633,6 +633,12 @@ void mh_h_bases_update(mh_ctx *c)
 				      "                 WHERE mountpoint = $1",
 				      1, pv, nullptr)) != 0)
 				goto fields;
+			/* Propre au hub C : la 1005 donne la position de l'antenne, jamais le repère au sol
+			 * (point_reference.h). Un point donné dans la même demande est gardé. */
+			if (!f[U_POINT].present &&
+			    STEP(mpnul, mh_q(db, "UPDATE bases SET ref_point = NULL WHERE mountpoint = $1 AND ref_point = 'marker'",
+					     1, pv, nullptr)) != 0)
+				goto fields;
 		}
 		if (f[U_RX].present && f[U_RY].present && f[U_RZ].present) {
 			double x = f[U_RX].d, y = f[U_RY].d, z = f[U_RZ].d;
