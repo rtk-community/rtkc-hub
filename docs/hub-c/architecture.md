@@ -46,6 +46,10 @@ pousse les événements vers les navigateurs (WebSocket).
   avec un plafond de vérifications simultanées (comme `spawn_blocking` côté Rust).
 - **Limites** reprises du Rust (`tower-http`) : taille des en-têtes et du corps, délais, nombre de
   connexions ; une requête qui dépasse est refusée avant d'atteindre une route.
+- **Base hors du fil réseau** : une fois la boucle lancée, ce fil n'attend jamais PostgreSQL. Les
+  lectures de la passerelle des rovers passent par un fil à part (`src/rover_ws_base.c`), la
+  réouverture de l'écoute des événements par un fil détaché (`src/server.c`), avec des délais
+  bornés (`mh_db_connect_borne`).
 
 ### Mémoire d'une requête
 
@@ -214,6 +218,10 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 | Identifiants dans les journaux et les alertes | adresse IP entière, nom du compte, texte tapé dans le champ « identifiant » | adresse abrégée (`198.51.100.x`, `2001:db8:1234::x`), « compte n° N », « compte inconnu » ; l'adresse entière reste dans les tables affichées par le back-office | audit de conservation, G2 et M8, décision D4 du 08/12/2026 |
 | Lien « mot de passe oublié » sans `HUB_PUBLIC_URL` | l'en-tête `Host` est recopié | adresse reconstruite à partir du nom et du port validés, en minuscules ; autre forme : aucun lien, même réponse | plus strict ; `make essai-lien-mot-de-passe` |
 | Liens « mot de passe oublié » en cours quand le mot de passe ou l'adresse de courriel du compte change, ou quand le compte est désactivé | gardés jusqu'à 30 minutes (inutilisables pendant la désactivation seulement) | annulés, même si la demande croise un changement d'adresse ou une désactivation | plus strict ; même essai |
+| Canal d'alerte en panne (webhook, Telegram, courriel) | les alertes suivantes attendent, sur tous les canaux, qu'il revienne ; mémoire des envois perdue au redémarrage | chaque canal avance seul (`src/notify.c`) ; envois partiels inscrits dans `settings` (`alertes:canaux_servis`), ligne retirée dès que tous les canaux sont servis ; arriéré (plus de 2 min) rendu à raison de 3 messages par tour ; un tour commence au plus toutes les 10 s, un tour long n'est pas rattrapé en rafale (le Rust le rattrape) ; l'administrateur passe avant les propriétaires | défaut du Rust ; mêmes messages quand tout marche ; `make essai-alertes-canaux` |
+| Journal des erreurs en base après une coupure de PostgreSQL | un message émis pendant la coupure est perdu | la connexion se rouvre (jusqu'à 30 s entre deux essais) et les messages en attente, 1 000 au plus, sont écrits au retour, à l'heure de leur écriture ; ouverture abandonnée après 5 s sans réponse | `src/journal.c` ; `make essai-journal-reprise` |
+| Passerelle WebSocket des rovers : rover qui ne lit plus | attendu sans limite de durée, place gardée | coupé après 30 s sans que rien ne parte, ou dès que la file de sortie dépasserait 256 Kio (PONG et événements compris) ; la lecture du caster est suspendue avant, à 224 Kio | borne mémoire et places de session ; `src/rover_ws.c` ; `make essai-rover-ws-limites` |
+| Passerelle WebSocket des rovers : événements d'un appareil, base lente ou muette | lecture sur le groupe de connexions ; curseur non lu au début de la session : aucun événement jusqu'à sa fin | un fil et une connexion à part (`src/rover_ws_base.c`), abandon après 5 s par étape, nouvel essai au tic suivant ; curseur redemandé à chaque tic (un événement arrivé avant qu'il soit lu n'est pas poussé) | rien de bloquant dans le fil réseau ; mêmes messages quand la base répond ; `make essai-rover-ws-limites` |
 | En-têtes de protection du navigateur et politique de sécurité de contenu (audit F-09) | aucun | posés sur toute réponse (`src/csp.c`) | propre au C ; corps identiques ; `make verif-csp` ; voir `docs/securite/csp-hub-c.md` |
 | Calcul PPK d'un rover qui attend sa place | déjà « running » | « queued » jusqu'à son tour ; connexion à la base prise ensuite | l'attente n'occupe rien ; `make essai-ppk-file` |
 | Calcul PPK interrompu par un arrêt brutal, ou resté ouvert | « running » sans fin, journal du rover jamais effacé | « failed » au démarrage suivant, fichiers effacés 24 h après ; à défaut, « failed » au passage de l'heure 24 h après le dépôt, fichiers effacés aussitôt | tient la durée promise par le contrat des rovers (R9) ; `make essai-ppk-file` |

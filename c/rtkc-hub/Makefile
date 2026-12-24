@@ -146,7 +146,7 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
            src/transform.c src/routes_engine.c src/routes_ssr.c src/sourcetable.c src/antex.c src/routes_survey.c src/watch.c src/position_auto.c src/engine_pur.c \
-           src/rover_gw.c src/rover_gga.c src/rover_ws.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/travaux_fichiers.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
+           src/rover_gw.c src/rover_gga.c src/rover_ws.c src/rover_ws_base.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/travaux_fichiers.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
            src/rover_type.c src/srtm.c src/routes_rovers_mouvement.c src/rover_donnees.c src/routes_rover_donnees.c src/rover_controles.c \
            src/rover_messages.c src/routes_rover_messages.c \
            src/age_corrections.c src/routes_age_corrections.c \

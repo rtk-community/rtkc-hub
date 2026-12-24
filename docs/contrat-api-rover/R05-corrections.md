@@ -56,3 +56,8 @@ ticket refusé à la seconde utilisation).
 **Ajouté le 4/11** : événements R7 poussés en trames texte dans la passerelle pour les sessions
 d'appareil (vérifié dans `scripts/rover-ws-check.py` : base servie rétrogradée par un opérateur →
 `base_degraded` reçu dans la liaison, sans position du rover).
+
+**Limites (hub en C)** : 256 Kio au plus en attente d'envoi par session, réponses aux PING et
+événements compris. Un client qui ne lit pas est déconnecté sans trame de fermeture dès que cette
+limite serait dépassée, ou après 30 s sans que rien ne parte vers lui : il se reconnecte avec un
+nouveau ticket.

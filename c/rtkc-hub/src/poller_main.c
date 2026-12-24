@@ -98,8 +98,8 @@ static void *loop_hour(void *arg)
 	return nullptr;
 }
 
-/* alerts::dispatch toutes les 10 s (connexion à part : un envoi lent ne retient pas les autres
- * boucles). */
+/* alerts::dispatch : un tour commence au plus toutes les 10 s, ce qui borne aussi l'arriéré rendu à un
+ * canal qui revient (notify.h). Connexion à part : un envoi lent ne retient pas les autres boucles. */
 static void *loop_notify(void *arg)
 {
 	mh_poller *p = arg;
@@ -113,6 +113,8 @@ static void *loop_notify(void *arg)
 			mh_db_release(p->pool, db);
 		}
 		next += 10000;
+		if (next < mono_ms()) /* tour long (canal muet) : les tours manqués ne se rattrapent pas */
+			next = mono_ms();
 	} while (wait_until(next));
 	return nullptr;
 }
