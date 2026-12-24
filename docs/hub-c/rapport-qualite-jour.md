@@ -75,7 +75,8 @@ ouverture. Ni ce silence ni une fenêtre vide ne comptent, et la minute est « n
 
 Le hub ne reconnaît donc pas toutes ses propres pannes : avec une seule base suivie, ou si une base du réseau local
 arrive encore pendant une coupure d'internet, la coupure compte contre la base. La minute ou deux qui précèdent
-l'ouverture de l'alerte `caster:down` peuvent aussi compter.
+l'ouverture de l'alerte `caster:down` peuvent aussi compter. À l'inverse, si toutes les autres
+bases suivies sont déjà en panne, une vraie panne de la dernière donne « ne peut pas juger ».
 
 « Non contrôlé » ne change pas le verdict, mais le rapport le dit : le PPP est éteint pour la base, ou elle n'a
 pas de position de référence. Une base peut donc être « réussie » sans contrôle de position.
