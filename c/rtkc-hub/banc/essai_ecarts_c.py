@@ -96,6 +96,11 @@ class EcartsC(unittest.TestCase):
         tables = [x for v in ec['tables'].values() for x in (v if isinstance(v, list) else [v])]
         for e in tables + ec['champs'] + ec['reponses'] + banc.entrees_journaux_c(ec['journaux']):
             self.assertTrue(e.get('raison') and e.get('commit'), e)
+        duree = ec['duree_surveillance']
+        for cle in ('raison', 'commit', 'decision'):
+            self.assertIsInstance(duree.get(cle), str)
+            self.assertTrue(duree[cle].strip(), cle)
+        self.assertEqual(duree['scenarios'], ['surveillance_vbs'])
         for e in ec.get('requetes', []):
             self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('requetes'), e)
         for e in ec.get('sql_avant_c', []):
@@ -527,9 +532,29 @@ class ApresLeGel(unittest.TestCase):
 
     def test_migrations_posterieures_declarees(self):
         conds = [x['ou'] for x in json.loads(banc.ECARTS_C.read_text())['tables']['_sqlx_migrations']]
-        for v in (161, 165, 181, 182, 183, 184, 185):
+        for v in (161, 165, 181, 182, 183, 184, 185, 186, 187, 188):
             self.assertTrue(any(c.startswith(f'version = {v} AND') for c in conds), v)
         self.assertFalse(any(c.startswith('version = 164 AND') for c in conds))
+
+    def test_ligne_de_migration_obligatoire(self):
+        from unittest.mock import patch
+        rg = banc.regles()
+        self.assertIn('83bae52', [e['commit'] for e in rg['migrations_requises']])
+        for nombre in ('0', '1', '2'):
+            erreurs = []
+            with patch.object(banc, 'psql', return_value=nombre):
+                banc.controler_migrations(None, 'base', rg, erreurs)
+            self.assertEqual(bool(erreurs), nombre != '1')
+
+    def test_index_dernier_releve_empreinte_exacte(self):
+        import hashlib
+        import donnees_hub
+        chemin = donnees_hub.migrations() / '0188_host_metrics_dernier.sql'
+        somme = hashlib.sha384(chemin.read_bytes()).hexdigest()
+        entree = [e['ou'] for e in json.loads(banc.ECARTS_C.read_text())['tables']['_sqlx_migrations']
+                  if e['ou'].startswith('version = 188 ')]
+        self.assertEqual(entree, ["version = 188 AND description = 'host metrics dernier' AND success IS TRUE "
+                                  f"AND encode(checksum, 'hex') = '{somme}'"])
 
 
 class ContexteIA(unittest.TestCase):
@@ -602,6 +627,211 @@ class ElementsEtValeurs(unittest.TestCase):
                               (a, {'nom': 'état : vbsd absent'}, scen), (a, req, {'nom': 'vbs_routes'})):
             b3, dits = banc.ecart_c_valeurs(a2, b, req2, sc2, self.rg)
             self.assertEqual((b3, dits), (b, []))
+
+
+class DureeSurveillance(unittest.TestCase):
+    def ligne(self, duree=7383.5, annonce='2.1', cause='micro-ordinateur, alimentation ou accès internet'):
+        return {'mountpoint': 'W_SILENT', 'verdict': 'silent', 'evidence': {'silent_s': duree},
+                'summary': f'station hors ligne depuis {annonce} h : {cause}'}
+
+    def test_duree_seulement_pour_le_scenario_declare(self):
+        rg = banc.regles()
+        for nom, attendu in [('surveillance_vbs', True), ('surveillance', False), ('autre', False)]:
+            self.assertIs(banc.regles_scenario(rg, {'nom': nom})['duree_surveillance'], attendu)
+        rg['ecart_duree_surveillance']['scenarios'] = ['inconnu_xyz']
+        self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(rg)), 1)
+        self.assertFalse(banc.regles_scenario(rg, {'nom': 'surveillance_vbs'})['duree_surveillance'])
+
+    def test_arrondi_au_passage_reel_puis_a_la_date_du_premier_constat(self):
+        for duree, texte in ((7379.5, '2.0'), (7383.5, '2.1')):
+            r = self.ligne(duree, texte)
+            banc.duree_surveillance(r, 7259.3, duree + 0.1)
+            self.assertEqual(r['summary'], self.ligne(annonce='2.0')['summary'])
+            self.assertEqual(r['evidence']['silent_s'], duree)
+
+    def test_aucun_masquage_d_une_duree_erronee(self):
+        for r in (self.ligne(7383.5, '2.0'), self.ligne(7379.5, '2.1'), self.ligne(8000.0, '2.2'),
+                  self.ligne(7200, '2.0'), self.ligne(None), self.ligne(True), self.ligne(0),
+                  self.ligne(7383.5, '2.10')):
+            with self.assertRaises(ValueError):
+                banc.duree_surveillance(r, 7259.3, 7383.6)
+
+    def test_duree_du_premier_cycle_seulement_si_le_releve_est_initial(self):
+        r = self.ligne(7259.3, '2.0')
+        banc.duree_surveillance(r, 7259.3, 7259.3)
+        with self.assertRaises(ValueError):
+            banc.duree_surveillance(r, 7259.3, 7383.6)
+
+    def test_cause_et_autres_stations_conservees(self):
+        r = self.ligne(cause='autre cause')
+        banc.duree_surveillance(r, 7259.3, 7383.6)
+        self.assertTrue(r['summary'].endswith(' : autre cause'))
+        for cle, valeur in (('mountpoint', 'AUTRE'), ('verdict', 'ok')):
+            autre = dict(self.ligne(), **{cle: valeur})
+            avant = dict(autre)
+            banc.duree_surveillance(autre, 7259.3, 7383.6)
+            self.assertEqual(autre, avant)
+
+
+class ContratsMetier(unittest.TestCase):
+    def requete(self, scenario, nom):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), scenario)
+        scen = json.loads((banc.SCENARIOS / f'{scenario}.json').read_text())
+        i, req = next((i, r) for i, r in enumerate(scen['requetes']) if r.get('nom') == nom)
+        e = banc.ecart_c_requete(req, i, rg)
+        self.assertIsNotNone(e)
+        return e, req
+
+    def test_vbs_lecteur_sept_champs_et_ordre_des_sessions(self):
+        e, req = self.requete('vbs_hub', 'rovers servis')
+        self.assertEqual(e['contrat'], 'vbs_lecteur')
+        def ligne(i):
+            return dict(session_id=i, duration_s='<duration_s>', vbs_active=True, ttff_s=5,
+                        virtual_mountpoint=None, fix_losses=0, fix_pct=90.0)
+
+        details = dict(ip='exemple', lat=44, lon=3, user_agent='essai', nsats=8, quality=4, caster_id=902,
+                       software='exemple', distance_km=5.0, time_vbs_s=20, started_at='<started_at>')
+        details['class'] = 'statique'
+        a = dict(statut=200, corps=[dict(ligne(i), **details) for i in (2, 1)])
+        c = dict(statut=200, corps=[ligne(2), ligne(1)])
+        attendu, erreurs = banc.ecart_c_contrat(e, req, a)
+        self.assertEqual(erreurs, [])
+        self.assertEqual(attendu, c)
+        self.assertIn('ip', a['corps'][0])
+        for champ in banc.INDICATEURS_VBS:
+            with self.subTest(public=champ):
+                incomplet = ligne(1)
+                del incomplet[champ]
+                self.assertTrue(banc.ecarts(attendu, dict(c, corps=[ligne(2), incomplet])))
+        declarations = e['champs_absents_lecteur']
+        self.assertEqual(set(declarations), set(details))
+        for champ in details:
+            with self.subTest(champ=champ):
+                incomplet = dict(declarations)
+                del incomplet[champ]
+                for faux in (incomplet, {**declarations, champ: ' '}):
+                    self.assertTrue(banc.ecart_c_contrat(dict(e, champs_absents_lecteur=faux), req, a)[1])
+                fuite = dict(ligne(1), **{champ: details[champ]})
+                self.assertTrue(banc.ecarts(attendu, dict(c, corps=[ligne(2), fuite])))
+        trop = dict(declarations, session_id='identifiant')
+        self.assertTrue(banc.ecart_c_contrat(dict(e, champs_absents_lecteur=trop), req, a)[1])
+        for lieu in ('ip', 'lat', 'software', 'inconnu'):
+            self.assertTrue(banc.ecarts(attendu, dict(c, corps=[ligne(2), dict(ligne(1), **{lieu: None})])))
+        for v in ([ligne(1), ligne(2)], [ligne(2)], [dict(ligne(2), ttff_s=4), ligne(1)]):
+            self.assertTrue(banc.ecarts(attendu, dict(c, corps=v)))
+        for req2 in (dict(req, chemin='/autre'), dict(req, methode='POST'), dict(req, entetes={})):
+            self.assertTrue(banc.ecart_c_contrat(e, req2, a)[1])
+        for v in ([], [ligne(1), ligne(2)], [dict(a['corps'][0], autre=1), a['corps'][1]]):
+            self.assertTrue(banc.ecart_c_contrat(e, req, dict(a, corps=v))[1])
+
+    def test_501_ne_dispense_ni_contrat_ni_refus_ppp(self):
+        rep = {'statut': 501, 'corps': {'code': 'not_converted'}}
+        self.assertTrue(banc.non_convertie(rep, None, False))
+        for nom in ('vbs_lecteur', 'ppp_atomique'):
+            self.assertFalse(banc.non_convertie(rep, {'contrat': nom}, False))
+        self.assertFalse(banc.non_convertie(rep, None, True))
+        self.assertFalse(banc.non_convertie(dict(rep, statut=500), None, False))
+
+    def test_patch_ppp_refuses_y_compris_sans_droit(self):
+        reqs = json.loads((banc.SCENARIOS / 'moteur_ppp.json').read_text())['requetes']
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'moteur_ppp')
+        refus = [r['statut'] for r in reqs if banc.refus_reglage_ppp(rg, r)]
+        self.assertEqual(sorted(refus), [400] * 10 + [401, 403])
+        for statut in (400, 401, 403):
+            r = dict(methode='PATCH', chemin='/api/v1/ppp', statut=statut)
+            self.assertFalse(banc.refus_reglage_ppp(rg, dict(r, methode='GET')))
+            self.assertFalse(banc.refus_reglage_ppp(banc.ecarts_c_du_scenario(banc.regles(), 'autre'), r))
+
+    def test_vbs_brut_y_compris_duree_masquee(self):
+        avant, apres = [[2, 3600], [1, 7200]], [[2, 3601], [1, 7201]]
+        a = dict(session_id=2, duration_s=3601, vbs_active=False, ttff_s=30,
+                 virtual_mountpoint='LOC1', fix_losses=0, fix_pct=0.0)
+        b = dict(session_id=1, duration_s=7200, vbs_active=True, ttff_s=12.5,
+                 virtual_mountpoint=None, fix_losses=1, fix_pct=83.3)
+
+        def verifier(lignes):
+            return banc.ecarts_lecteur_vbs(json.dumps(lignes).encode(), avant, apres)
+
+        self.assertEqual(verifier([a, b]), [])
+        for lignes in ([], [a], [b, a], [a, a], [a, dict(b, ip='exemple')]):
+            self.assertTrue(verifier(lignes))
+        for champ, v in (('duration_s', {'ip': 'exemple'}), ('duration_s', '3600'), ('duration_s', 3600.0),
+                         ('duration_s', None), ('duration_s', 3599), ('duration_s', 3602), ('duration_s', -1),
+                         ('session_id', 2.0), ('vbs_active', 0), ('ttff_s', True), ('virtual_mountpoint', {}),
+                         ('fix_losses', False), ('fix_pct', 101), ('fix_pct', False)):
+            self.assertTrue(verifier([dict(a, **{champ: v}), b]), (champ, v))
+        self.assertTrue(verifier([a, dict(b, duration_s={'position': 'exemple'})]))
+        self.assertTrue(banc.ecarts_lecteur_vbs(b'{', avant, apres))
+
+    def test_ppp_apres_refus_reglages_seuls_et_texte_exact(self):
+        def rep(corps):
+            return dict(statut=200, corps=corps, texte=json.dumps(corps, separators=(',', ':')))
+
+        initial = dict(ar=True, log_interval_s=5.0, rtk_max_km=500.0, ssr_mountpoint='SSR00HUB0', autre=2)
+        for nom, ar, mp in (('réglages : entier pour un réel', False, 'CLK93'),
+                            ('réglages : nulls', False, 'CLK93'),
+                            ('réglages : champ inconnu', True, 'CLK93'),
+                            ('réglages : mountpoint vide de blancs', True, 'SSR00HUB0'),
+                            ('état PPP final', True, 'SSR00HUB0')):
+            e, req = self.requete('moteur_ppp', nom)
+            self.assertEqual(e['contrat'], 'ppp_atomique')
+            def forme(v):
+                return rep(dict(settings=v, bases=[initial])) if req['methode'] == 'GET' else rep(v)
+            a = forme(initial)
+            c = forme(dict(initial, ar=ar, ssr_mountpoint=mp, log_interval_s=3600.0, rtk_max_km=1.0))
+            attendu, erreurs = banc.ecart_c_contrat(e, req, a)
+            self.assertEqual(erreurs, [])
+            self.assertEqual(attendu, c)
+            self.assertEqual(a, forme(initial))
+            for faux in (a, dict(c, statut=400), dict(c, texte=c['texte'] + ' '),
+                         dict(c, corps=dict(c['corps'], autre=3))):
+                self.assertTrue(banc.ecarts(attendu, faux))
+            for faux in (dict(a, statut=400), dict(a, texte='{}'), forme(dict(initial, ar=1)),
+                         forme(dict(initial, log_interval_s=5)), forme(dict(initial, rtk_max_km=499.0))):
+                self.assertTrue(banc.ecart_c_contrat(e, req, faux)[1])
+
+    def test_ppp_ligne_finale_autres_champs_et_autres_tables_conserves(self):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'moteur_ppp')
+        def etat(log, km):
+            ligne = dict(ppp_log_interval_s=log, rtk_max_km=km, autre=7)
+            return {'ssr_config': [json.dumps(ligne, sort_keys=True)], 'bases': ['{}']}
+
+        a, c = etat(5, 500), etat(3600, 1)
+        attendu, erreurs = banc.ecart_c_base_ppp(rg, a)
+        self.assertEqual(erreurs, [])
+        self.assertEqual(attendu, c)
+        self.assertEqual(a, etat(5, 500))
+        for faux in (a, etat(3600, 500), etat(5, 1), dict(c, bases=[]), dict(c, ssr_config=[])):
+            self.assertTrue(banc.comparer_bases(attendu, faux))
+        for faux in (etat(5.0, 500), etat(5, 499), dict(a, ssr_config=[]), dict(a, ssr_config=a['ssr_config'] * 2)):
+            self.assertTrue(banc.ecart_c_base_ppp(rg, faux)[1])
+        self.assertEqual(banc.ecart_c_base_ppp({}, a), (a, []))
+
+
+class LectureGroupee(unittest.TestCase):
+    def test_tables_vides_doublons_et_journaux(self):
+        from unittest.mock import patch
+        rg = {'lignes_comparees': {'a': 'active'}, 'ecarts_voulus': {'a': 'retire'},
+              'ecarts_c_journaux': {'b': {'id': 'numero', 'ou': 'interne'}}}
+        lignes = '[1,0,[4,7],[]]\n[0,2,[],[{"v":"a|b"},{"v":"a|b"}]]\n'
+        with patch.object(banc, 'psql', return_value=lignes) as lire:
+            releve = banc.lire_tables({}, 'test', rg, ['a', 'b'], False)
+            lire.assert_called_once()
+            sql = lire.call_args.args[2]
+            self.assertIn('(active) AND NOT (retire)', sql)
+            self.assertIn('AND NOT (interne)', sql)
+            self.assertEqual(releve['b'], (0, [4, 7], []))
+            self.assertEqual(releve['a'], (2, [], [{'v': 'a|b'}, {'v': 'a|b'}]))
+            banc.lire_tables({}, 'test', rg, ['a', 'b'], True)
+            self.assertNotIn('interne', lire.call_args.args[2])
+
+    def test_releve_incomplet_ou_incoherent(self):
+        from unittest.mock import patch
+        for donnees in ('', '[0,0,[],[]]\n[0,0,[],[]]', '[1,0,[],[]]', '[-1,0,[],[]]',
+                        '[0,0,[],null]', '[0,-1,[],[]]', '[0,0,[],'):
+            with self.subTest(donnees=donnees), patch.object(banc, 'psql', return_value=donnees):
+                with self.assertRaises(ValueError):
+                    banc.lire_tables({}, 'test', {}, ['a'], False)
 
 
 if __name__ == '__main__':

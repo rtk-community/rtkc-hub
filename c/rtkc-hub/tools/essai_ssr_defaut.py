@@ -31,9 +31,10 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
+import donnees_hub  # noqa: E402
 import essai_premier_mdp as em  # noqa: E402  (Hub, psql, verifier : mêmes réglages du hub)
 
-MIGRATIONS = em.DEPOT / 'crates' / 'hub' / 'migrations'
+MIGRATIONS = donnees_hub.migrations()
 MIGRATION = '0163_ssr_flux_defaut_neutre.sql'
 NEUTRE = 'SSR00HUB0'
 # Défaut d'avant 0163, lu dans la migration qui l'a posé (0005) plutôt qu'écrit ici : seulement pour

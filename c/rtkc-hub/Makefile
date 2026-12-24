@@ -1539,7 +1539,7 @@ verif-integration-rust:
 # essai-reference-banc : seulement les cas du banc (référence figée de make banc, cas 7 à 11).
 .PHONY: essai-reference-dynamique essai-reference-banc
 essai-reference-dynamique: $(VI_DEPS) $(BANC_DEPS)
-	$(PYTHON) -I tools/essai_reference_dynamique.py --c $(B)/mh-backoffice-san
+	$(PYTHON) -I tools/essai_reference_dynamique.py --c $(B)/mh-backoffice-san --caster $(CASTER) --reference $(REF_RUST)/verif-integration
 essai-reference-banc: $(BANC_DEPS)
 	$(PYTHON) -I tools/essai_reference_dynamique.py --banc-seul --c $(B)/mh-backoffice-san
 verif-integration-figer:
@@ -1618,16 +1618,24 @@ caster-c23:
 # fait encore tourner la pile Rust, tant qu'elle est dans le dépôt.
 VHC_DEPS = caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-qc-san $(B)/mh-transform-san $(B)/mh-host-san $(B)/mh-mcp-san $(B)/mh-gnss
 .PHONY: verif-hub-complet-rust verif-hub-complet-figer
+# Les contre-épreuves démarrent aussi la pile complète, y compris depuis un build vide.
+essai-reference-dynamique: $(VHC_DEPS)
 verif-hub-complet: $(VHC_DEPS)
 	$(PYTHON) -I tools/verif_hub_complet.py --reference $(REF_RUST)/verif-hub-complet --c-dir $(B) --caster $(CASTER)
+	$(PYTHON) -I tools/essai_contrat_hub_complet.py
 verif-hub-complet-rust:
 	@$(call exiger_rust,verif-hub-complet-rust)
 	$(MAKE) $(VHC_DEPS)
 	$(PYTHON) -I tools/verif_hub_complet.py --rust-dir $(RUST_DIR) --c-dir $(B) --caster $(CASTER) $(if $(TEMOIN),--temoin)
+	$(if $(TEMOIN),,$(PYTHON) -I tools/essai_contrat_hub_complet.py)
+# Le premier renouvellement conserve le témoin de migration sous
+# tests/hub-complet-historique.json, à versionner avec le jeu renouvelé.
+# L'essai contrôle séparément cette archive et les sommes du jeu actif.
 verif-hub-complet-figer:
 	@$(call exiger_rust,verif-hub-complet-figer)
 	$(MAKE) $(VHC_DEPS)
 	$(PYTHON) -I tools/verif_hub_complet.py --rust-dir $(RUST_DIR) --c-dir $(B) --caster $(CASTER) --figer $(REF_RUST)/verif-hub-complet
+	$(PYTHON) -I tools/essai_contrat_hub_complet.py
 
 # Vérification de bout en bout, étape 3, premier volet : la Station C autonome (sans hub ni caster
 # RTK Community) à côté de la Station Rust. STATION_RUST, STATION_C : les deux exécutables.

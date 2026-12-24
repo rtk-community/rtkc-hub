@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Ajouts propres au hub C, voulus et datés, que le hub Rust n'a pas. Ce fichier est À PART de regles.json : il ne décrit que le hub C, n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Côté C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « corps_c » : champs ajoutés au corps JSON d'une requête nommée, envoyés au hub C seulement, quand le C exige un champ que le Rust n'a pas (« current_password » pour changer SON courriel) ; rien n'est mis de côté, la réponse reste comparée à celle du Rust comme une autre ; valeurs « ${...} » remplacées comme dans le scénario ; refusé : requête absente, en double ou sans corps JSON objet, champ déjà présent dans le scénario, déclaration qui ne sert pas (banc.py, ecart_c_corps ; essais : banc/essai_ecarts_c.py). Rubriques « empreintes_migrations » et « colonnes_retirees » (rejeu contre la référence figée seulement) : migration changée, ou colonnes retirées, après le gel de la référence ; « contexte_ia » : ajouts d'une réponse déclarée qui passent aussi dans le contexte envoyé au fournisseur d'IA (banc.py, bases_rejouees et contexte_ia_c ; essais : banc/essai_ecarts_c.py). Rubrique « elements » : élément propre au C dans une liste de la réponse, retiré (ecart_c_elements) ; rubrique « valeurs » : valeur voulue autre que celle du Rust, pour des requêtes nommées, vérifiée des deux côtés (ecart_c_valeurs). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite.",
+ "_lisez_moi": "Écarts déclarés du hub C et règle d’horloge du banc. Ce fichier est À PART de regles.json : il n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Pour les ajouts du C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « corps_c » : champs ajoutés au corps JSON d'une requête nommée, envoyés au hub C seulement, quand le C exige un champ que le Rust n'a pas (« current_password » pour changer SON courriel) ; rien n'est mis de côté, la réponse reste comparée à celle du Rust comme une autre ; valeurs « ${...} » remplacées comme dans le scénario ; refusé : requête absente, en double ou sans corps JSON objet, champ déjà présent dans le scénario, déclaration qui ne sert pas (banc.py, ecart_c_corps ; essais : banc/essai_ecarts_c.py). Rubriques « empreintes_migrations » et « colonnes_retirees » (rejeu contre la référence figée seulement) : migration changée, ou colonnes retirées, après le gel de la référence ; « contexte_ia » : ajouts d'une réponse déclarée qui passent aussi dans le contexte envoyé au fournisseur d'IA (banc.py, bases_rejouees et contexte_ia_c ; essais : banc/essai_ecarts_c.py). Rubrique « elements » : élément propre au C dans une liste de la réponse, retiré (ecart_c_elements) ; rubrique « valeurs » : valeur voulue autre que celle du Rust, pour des requêtes nommées, vérifiée des deux côtés (ecart_c_valeurs). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite. Dans requetes, contrat désigne le contrôle exact qui remplace la comparaison directe (vbs_lecteur ou ppp_atomique). Pour vbs_lecteur, champs_absents_lecteur énumère et motive les douze champs de la référence interdits dans la réponse du lecteur C. Dans tables._sqlx_migrations, requise impose une ligne conforme, présente exactement une fois avant son retrait. duree_surveillance est une règle d’horloge du banc appliquée aux deux hubs dans les seuls scénarios indiqués. Elle vérifie la durée avant de rapporter le libellé W_SILENT à la première constatation.",
  "tables": {
   "settings": [
    {
@@ -118,6 +118,12 @@
     "ou": "version = 187 AND description = 'gga points retraits'",
     "raison": "migration 0187 (déclencheur qui sérialise les suppressions de gga_points, contre un interblocage entre la purge et un effacement ; hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "a1a0c2c"
+   },
+   {
+    "ou": "version = 188 AND description = 'host metrics dernier' AND success IS TRUE AND encode(checksum, 'hex') = '1f7a35ae73832a2cea7cdfb18d0a2514de12f19276d543a23d76cc6fe11163da3590834789be51d69c63a948e161e3c9'",
+    "raison": "La référence précède la migration 0188 qui indexe le dernier relevé du serveur. Seule la ligne réussie avec le libellé et l’empreinte exacts est admise.",
+    "requise": true,
+    "commit": "83bae52"
    }
   ],
   "base_sourcetable_presence": {
@@ -635,8 +641,54 @@
    },
    "raison": "adoption PPP réussie : le hub C rend en plus la fiche d'adoption (numéro, état « enregistrée, diffusion en attente » ou « aucun relais », génération, sourcetable), rejeu et déjà en vigueur ; la référence et l'historique sont écrits dans une seule transaction (comparés tels quels dans bases et base_positions)",
    "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md"
+  },
+  {
+   "scenarios": [
+    "vbs_hub"
+   ],
+   "requetes": [
+    "rovers servis"
+   ],
+   "contrat": "vbs_lecteur",
+   "champs_absents_lecteur": {
+    "caster_id": "identifiant interne de la connexion au caster",
+    "class": "classification du rover",
+    "distance_km": "distance permettant de situer le rover",
+    "ip": "adresse réseau du client",
+    "lat": "latitude du rover",
+    "lon": "longitude du rover",
+    "nsats": "nombre de satellites déclaré par le rover",
+    "quality": "qualité de la position déclarée par le rover",
+    "software": "logiciel du client",
+    "started_at": "instant précis de la connexion",
+    "time_vbs_s": "temps cumulé en VBS pour cette session",
+    "user_agent": "signature du client NTRIP"
+   },
+   "raison": "les deux sessions restent dans le même ordre et les sept indicateurs restent identiques. Le lecteur ne reçoit aucun détail supplémentaire",
+   "decision": "docs/hub-c/administration-vbs.md, rubrique Rovers (423a8ae), couvre l’adresse (ip), la position (lat, lon) et l’agent utilisateur (user_agent). Les douze champs sont réservés à l'opérateur et à l'administrateur (décision du 24/12/2026). Le lecteur garde les sept indicateurs publics."
+  },
+  {
+   "scenarios": [
+    "moteur_ppp"
+   ],
+   "requetes": [
+    "réglages : entier pour un réel",
+    "réglages : nulls",
+    "réglages : champ inconnu",
+    "réglages : mountpoint vide de blancs",
+    "état PPP final"
+   ],
+   "contrat": "ppp_atomique",
+   "raison": "deux refus de réglages PPP ne doivent laisser aucune écriture partielle. Vérifier la dernière valeur valide dans chaque réponse et en base",
+   "decision": "Transaction commune aux réglages PPP et aux paramètres des bases voisines, PR n° 44, rubrique Ce qui change, reprise explicitement par la PR n° 47 fusionnée (922cdb9)."
   }
  ],
+ "duree_surveillance": {
+  "commit": "45dfbcd",
+  "decision": "Règle d’horloge commune aux deux hubs. Vérifier la durée de W_SILENT à l’instant du relevé SQL puis comparer le texte au premier constat, sans changer le calcul des hubs.",
+  "scenarios": ["surveillance_vbs"],
+  "raison": "Le scénario attend 35 s puis au moins 4 s de calme après la seconde 150, au-delà du quatrième passage à 180 s. Le libellé W_SILENT peut passer de 2.0 h à 2.1 h. Contrôler son âge puis comparer le libellé à la première constatation. Le scénario surveillance se termine à 150 s."
+ },
  "corps_c": [
   {
    "scenarios": [

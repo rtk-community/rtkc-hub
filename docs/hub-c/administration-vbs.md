@@ -26,7 +26,17 @@ Les chemins sont relatifs à `/api/v1/vbs`.
 | Sondes | Supprimer | `DELETE /probes/{id}` | Opérateur |
 | Rovers | Lire les sessions VBS | `GET /rovers` | Lecteur |
 
-Le suivi préexistant `GET /probes` reste disponible pour la carte. La création et la reprise partagent le plafond de huit sondes actives. Les sondes suspendues restent consultables. La réponse des sessions destinée au lecteur exclut l’adresse réseau, la position et l’agent utilisateur.
+Le suivi préexistant `GET /probes` reste disponible pour la carte. La création et la reprise partagent le plafond de huit sondes actives. Les sondes suspendues restent consultables.
+
+### Rovers
+
+Pour chaque session, le lecteur voit uniquement les sept indicateurs publics `session_id`, `vbs_active`, `virtual_mountpoint`, `duration_s`, `ttff_s`, `fix_losses` et `fix_pct`.
+
+L’opérateur et l’administrateur voient aussi les douze champs réservés (décision du 24/12/2026).
+
+- Connexion et logiciel du rover — `caster_id`, `ip`, `user_agent`, `software` et `class`.
+- Position et qualité — `lat`, `lon`, `distance_km`, `nsats` et `quality`.
+- Début de session et durée en VBS — `started_at` et `time_vbs_s`.
 
 ## Interpréter le résultat
 

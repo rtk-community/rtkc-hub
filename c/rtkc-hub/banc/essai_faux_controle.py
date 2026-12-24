@@ -229,6 +229,49 @@ class HorlogeDuPassage(unittest.TestCase):
         return subprocess.run([sys.executable, '-I', '-c', ENFANT], env={**os.environ, **env},
                               capture_output=True, text=True, timeout=10)
 
+    def test_pas_totp_commun_des_le_debut(self):
+        from unittest.mock import patch
+        avec_code = {'requetes': [{}, {'code': '${TOTP_CODE}'}]}
+        with patch.object(banc.time, 'time', return_value=28.0), patch.object(banc.time, 'sleep') as attente:
+            banc.attendre_debut_totp({'requetes': [{}]})
+            attente.assert_not_called()
+            banc.attendre_debut_totp(avec_code)
+            attente.assert_called_once_with(2.3)
+        with patch.object(banc.time, 'time', return_value=10.0), patch.object(banc.time, 'sleep') as attente:
+            banc.attendre_debut_totp(dict(avec_code, totp_marge_s=15))
+            attente.assert_not_called()
+            banc.attendre_debut_totp(avec_code)
+            attente.assert_called_once_with(20.3)
+
+    def test_pg_ctl_conserve_le_delai_et_les_erreurs(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            banc.attendre_pg_ctl([sys.executable, '-I', '-c', 'import time; time.sleep(10)'], os.environ, 1)
+        with self.assertRaises(subprocess.CalledProcessError) as err:
+            banc.attendre_pg_ctl([sys.executable, '-I', '-c', 'raise SystemExit(7)'], os.environ)
+        self.assertEqual(err.exception.returncode, 7)
+
+    def test_pg_ctl_saut_en_avant(self):
+        # Une avance de 3600 s en cours de démarrage ne doit pas consommer les 120 s
+        # de délai réel. Le processus enfant remplace pg_ctl et touche seulement l'horloge du test.
+        code = '''import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import banc
+banc.BANC_DIR = Path(sys.argv[2])
+banc.pg_cmd = lambda _: [sys.executable, '-I', '-c', sys.argv[3], str(banc.fichier_horloge())]
+banc.pg_ctl({'pg_port': 1}, 'start')
+'''
+        enfant = '''import sys, time
+from pathlib import Path
+Path(sys.argv[1]).write_text('+0s' + chr(10))
+time.sleep(0.35)
+'''
+        r = subprocess.run([sys.executable, '-I', '-c', code, str(Path(banc.__file__).parent),
+                            str(banc.BANC_DIR), enfant], capture_output=True, text=True, timeout=10,
+                           env={**os.environ, **banc.env_horloge(), 'FAKETIME_NO_CACHE': '1'})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(banc.fichier_horloge().read_text().strip(), '+0s')
+
     def test_heure_decalee_et_sommeil(self):
         env = banc.env_horloge()
         self.assertNotIn('FAKETIME_DONT_FAKE_MONOTONIC', env)
@@ -338,6 +381,21 @@ class HorlogeDesHubs(unittest.TestCase):
         self.assertLess(abs(apres[0][0] - time.time()), 2.0, 'heure du passage non reprise')
         self.assertGreater(apres[1][1], apres[0][1], 'horloge arrêtée après la libération')
         self.assertGreaterEqual(apres[0][1], figees[-1][1], 'horloge monotone revenue en arrière')
+
+    def test_liberer_apres_lecture_en_debut_de_seconde(self):
+        # Le lecteur recharge le fichier figé juste avant sa réécriture. Une
+        # lecture en début de seconde expose la granularité du cache libfaketime.
+        hubs = [HubFactice(self.fichier)]
+        self.lire()
+        f = banc.figer_horloge_hub(hubs, JugeMuet())
+        time.sleep(max(0.0, f + 2.1 - time.time()))
+        figee = self.lire()
+        self.assertEqual(figee[0], float(f))
+        banc.liberer_horloge_hub(hubs, f)
+        reprise = self.lire()
+        self.assertGreater(reprise[0], f, 'première lecture encore figée')
+        self.assertLess(abs(reprise[0] - time.time()), 2.0)
+        self.assertGreater(reprise[1], figee[1])
 
     def test_sans_horloge_propre(self):
         with self.assertRaises(RuntimeError):
