@@ -22,6 +22,8 @@
 #include <fcntl.h>
 #include <openssl/evp.h>
 #include <openssl/sha.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -530,10 +532,204 @@ static int fail(char *err, size_t el, const char *what, const PGresult *r)
 	return -1;
 }
 
-int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el)
+/* La mémoire ne dispense jamais de relire les droits en base ni de comparer
+ * les fichiers présents sur disque. Seul sync_impl, sous sync_lock, fournit
+ * une table de destination. L'interface publique reste sans état. */
+typedef struct {
+	unsigned char tag[32];
+	char ligne[107]; /* $6$ + 16 + $ + 86 + NUL */
+} empreinte_source;
+
+typedef struct {
+	empreinte_source *v;
+	size_t n, capacite;
+} table_source;
+
+static table_source precedente, avance;
+static unsigned char cle_source[32];
+static bool cle_prete;
+
+static void vider_sources(table_source *t)
+{
+	if (t->v)
+		mh_wipe(t->v, t->capacite * sizeof *t->v);
+	free(t->v);
+	*t = (table_source){0};
+}
+
+static int ordre_source(const void *x, const void *y)
+{
+	const empreinte_source *a = x, *b = y;
+	return memcmp(a->tag, b->tag, sizeof a->tag);
+}
+
+static void remplacer_sources(table_source *t, table_source *nouvelle)
+{
+	if (nouvelle->n > 1)
+		qsort(nouvelle->v, nouvelle->n, sizeof *nouvelle->v, ordre_source);
+	vider_sources(t);
+	*t = *nouvelle;
+	*nouvelle = (table_source){0};
+}
+
+static const empreinte_source *retrouver(const table_source *t, const empreinte_source *e)
+{
+	return t->n ? bsearch(e, t->v, t->n, sizeof *t->v, ordre_source) : nullptr;
+}
+
+static bool index_source(empreinte_source *e, const char *nom, const char *compte, const char *mot)
+{
+	if (!cle_prete) {
+		if (RAND_bytes(cle_source, (int)sizeof cle_source) != 1)
+			return false;
+		cle_prete = true;
+	}
+	const char *champs[] = {nom, compte, mot};
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	mh_buf_putc(&b, 1);
+	for (size_t i = 0; i < 3; i++) {
+		size_t n = strlen(champs[i]);
+		mh_buf_putf(&b, "%zu:", n);
+		mh_buf_put(&b, champs[i], n);
+	}
+	unsigned int len = 0;
+	bool ok = !mh_buf_failed(&b) &&
+		  HMAC(EVP_sha256(), cle_source, (int)sizeof cle_source, (const unsigned char *)b.data,
+		       b.len, e->tag, &len) && len == sizeof e->tag;
+	if (b.data)
+		mh_wipe(b.data, b.len);
+	mh_buf_free(&b);
+	return ok;
+}
+
+#ifdef MH_ESSAI_SOURCES
+static unsigned calculs_sources;
+#endif
+
+static void source_ligne(table_source *destination, bool h, const char *mp, const char *user,
+			 const char *pw, mh_buf *out)
+{
+	if (!destination || !destination->v || !h || !strncmp(pw, "$6$", 3)) {
+		mh_auth_secret(h, mp, user, pw, out);
+		return;
+	}
+	mh_buf propre;
+	mh_buf_init(&propre, 0);
+	clean(pw, strlen(pw), &propre);
+	empreinte_source e = {0};
+	const char *val = propre.data ? propre.data : "";
+	bool utilise = !mh_buf_failed(&propre) && strncmp(val, "$6$", 3) &&
+		       index_source(&e, mp, user, val);
+	if (propre.data)
+		mh_wipe(propre.data, propre.len);
+	mh_buf_free(&propre);
+	const empreinte_source *trouve = utilise ? retrouver(&precedente, &e) : nullptr;
+	if (utilise && !trouve)
+		trouve = retrouver(&avance, &e);
+	size_t debut = out->len;
+	if (trouve)
+		mh_buf_puts(out, trouve->ligne);
+	else {
+#ifdef MH_ESSAI_SOURCES
+		calculs_sources++;
+#endif
+		mh_auth_secret(h, mp, user, pw, out);
+	}
+	if (utilise && !mh_buf_failed(out) && out->len - debut == sizeof e.ligne - 1 &&
+	    !memcmp(out->data + debut, "$6$", 3) && destination->n < destination->capacite) {
+		memcpy(e.ligne, out->data + debut, sizeof e.ligne - 1);
+		destination->v[destination->n++] = e;
+	}
+	mh_wipe(&e, sizeof e);
+}
+
+static table_source reserver_sources(size_t n)
+{
+	return (table_source){.v = n ? calloc(n, sizeof(empreinte_source)) : nullptr, .capacite = n};
+}
+
+/* Une requête autonome terminée avant les calculs. Jamais de publication
+ * depuis cette lecture. L'instantané sous verrou fournit les seules lignes
+ * qui seront publiées, y compris si un compte vient de changer. */
+static void preparer_sources(mh_db *db, const mh_config *cfg)
+{
+	vider_sources(&avance);
+	if (!cfg->caster_hashed_auth)
+		return;
+	PGresult *r = mh_q(db, "SELECT mountpoint, COALESCE(source_user, mountpoint), source_password"
+			      " FROM bases WHERE origin = 'local' AND state IN ('validation','active','degraded')"
+			      " AND source_password IS NOT NULL UNION ALL"
+			      " SELECT target_mount, 'hub', target_password FROM transform_rules WHERE enabled",
+			   0, nullptr, nullptr);
+	if (mh_db_ok(r)) {
+		table_source t = reserver_sources((size_t)PQntuples(r));
+		for (int i = 0; t.v && i < PQntuples(r); i++) {
+			const char *mp = PQgetvalue(r, i, 0), *user = PQgetvalue(r, i, 1);
+			if (!mh_valid_mountpoint(mp, strlen(mp)) || PQgetisnull(r, i, 2))
+				continue;
+			mh_buf u, ligne;
+			mh_buf_init(&u, 0);
+			mh_buf_init(&ligne, 0);
+			clean(user, strlen(user), &u);
+			if (!mh_buf_failed(&u))
+				source_ligne(&t, true, mp, u.data ? u.data : "", PQgetvalue(r, i, 2), &ligne);
+			if (ligne.data)
+				mh_wipe(ligne.data, ligne.len);
+			mh_buf_free(&ligne);
+			mh_buf_free(&u);
+		}
+		remplacer_sources(&avance, &t);
+	}
+	PQclear(r);
+}
+
+typedef struct {
+	const char *nom;
+	int ligne;
+} nom_source;
+
+static int ordre_nom(const void *a, const void *b)
+{
+	return strcmp(((const nom_source *)a)->nom, ((const nom_source *)b)->nom);
+}
+
+static nom_source *indexer_noms(const PGresult *r)
+{
+	if (!mh_db_ok(r) || !PQntuples(r))
+		return nullptr;
+	size_t n = (size_t)PQntuples(r);
+	nom_source *noms = calloc(n, sizeof *noms);
+	if (noms) {
+		for (int i = 0; i < PQntuples(r); i++)
+			noms[i] = (nom_source){PQgetvalue(r, i, 0), i};
+		qsort(noms, n, sizeof *noms, ordre_nom);
+	}
+	return noms;
+}
+
+static int chercher_nom(const PGresult *r, const nom_source *index, const char *nom)
+{
+	if (!mh_db_ok(r))
+		return -1;
+	if (index) {
+		nom_source cle = {nom, 0};
+		const nom_source *v = bsearch(&cle, index, (size_t)PQntuples(r), sizeof *index, ordre_nom);
+		return v ? v->ligne : -1;
+	}
+	for (int i = 0; i < PQntuples(r); i++)
+		if (!strcmp(PQgetvalue(r, i, 0), nom))
+			return i;
+	return -1;
+}
+
+
+static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el,
+			  table_source *destination)
 {
 	size_t hl = 0;
 	char *header = read_text(cfg->sourcetable_header, &hl);
+	nom_source *refs_ssr = nullptr, *refs_pos = nullptr;
 	PGresult *bases = nullptr, *ssr = nullptr, *targets = nullptr, *pos = nullptr, *x = nullptr;
 	int rc = -1;
 	bases = mh_q(db,
@@ -545,10 +741,10 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 		goto out;
 	}
 	ssr = mh_q(db,
-		   "SELECT q.mountpoint FROM (\n"
-		   "           SELECT DISTINCT ON (mountpoint) mountpoint, msg_counts FROM stream_qc\n"
-		   "            WHERE at > now() - interval '1 hour' ORDER BY mountpoint, at DESC) q\n"
-		   "          WHERE q.msg_counts <> '{}'::jsonb\n"
+		   "SELECT b.mountpoint FROM bases b CROSS JOIN LATERAL ("
+		   " SELECT s.msg_counts FROM stream_qc s WHERE s.mountpoint = b.mountpoint"
+		   " AND s.at > now() - interval '1 hour' ORDER BY s.at DESC LIMIT 1) q"
+		   " WHERE b.origin = 'local' AND b.state IN ('validation','active','degraded') AND q.msg_counts <> '{}'::jsonb\n"
 		   "            AND NOT EXISTS (SELECT 1 FROM jsonb_object_keys(q.msg_counts) k\n"
 		   "                             WHERE k ~ '^[0-9]+$' AND (k::int BETWEEN 1001 AND 1012 OR k::int BETWEEN 1071 AND 1137))",
 		   0, nullptr, nullptr); /* erreur : ensemble vide (unwrap_or_default) */
@@ -575,6 +771,10 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 			    cfg->vbs_mountpoint);
 	mh_buf_puts(auth, "# Fichier généré par le Hub de RTK Community — ne pas éditer\n");
 	bool h = cfg->caster_hashed_auth;
+	if (h && destination)
+		*destination = reserver_sources((size_t)PQntuples(bases) + (size_t)PQntuples(targets));
+	refs_ssr = indexer_noms(ssr);
+	refs_pos = indexer_noms(pos);
 	mh_buf_putf(auth, "%s:%s:", cfg->mapi_user, cfg->mapi_user);
 	mh_auth_secret(h, cfg->mapi_user, cfg->mapi_user, cfg->mapi_password, auth);
 	mh_buf_putc(auth, '\n');
@@ -597,10 +797,7 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 				    PQgetvalue(bases, i, 2), la, lo, &l);
 		}
 		mh_buf_free(&want);
-		bool ssr_only = false;
-		for (int k = 0; mh_db_ok(ssr) && k < PQntuples(ssr) && !ssr_only; k++)
-			ssr_only = !strcmp(PQgetvalue(ssr, k, 0), mp);
-		if (ssr_only)
+		if (chercher_nom(ssr, refs_ssr, mp) >= 0)
 			mh_mark_ssr(l.data ? l.data : "", l.len, st);
 		else
 			mh_buf_put(st, l.data ? l.data : "", l.len);
@@ -613,7 +810,7 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 			clean(user, strlen(user), &cu);
 			const char *cus = cu.data ? cu.data : "";
 			mh_buf_putf(auth, "%s:%s:", mp, cus);
-			mh_auth_secret(h, mp, cus, pw, auth);
+			source_ligne(destination, h, mp, cus, pw, auth);
 			mh_buf_putc(auth, '\n');
 			mh_buf_free(&cu);
 		}
@@ -670,14 +867,11 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 		if (!mh_valid_mountpoint(tm, strlen(tm)))
 			continue;
 		double la = 0.0, lo = 0.0;
-		for (int k = 0; k < PQntuples(pos); k++)
-			if (!strcmp(PQgetvalue(pos, k, 0), src)) {
-				if (!PQgetisnull(pos, k, 1) && !PQgetisnull(pos, k, 2)) {
-					la = strtod(PQgetvalue(pos, k, 1), nullptr);
-					lo = strtod(PQgetvalue(pos, k, 2), nullptr);
-				}
-				break; /* mountpoint : clé primaire */
-			}
+		int k = chercher_nom(pos, refs_pos, src);
+		if (k >= 0 && !PQgetisnull(pos, k, 1) && !PQgetisnull(pos, k, 2)) {
+			la = strtod(PQgetvalue(pos, k, 1), nullptr);
+			lo = strtod(PQgetvalue(pos, k, 2), nullptr);
+		}
 		mh_buf name, l;
 		mh_buf_init(&name, 0);
 		mh_buf_init(&l, 0);
@@ -688,7 +882,7 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 		mh_buf_free(&name);
 		mh_buf_free(&l);
 		mh_buf_putf(auth, "%s:hub:", tm);
-		mh_auth_secret(h, tm, "hub", PQgetvalue(targets, i, 2), auth);
+		source_ligne(destination, h, tm, "hub", PQgetvalue(targets, i, 2), auth);
 		mh_buf_putc(auth, '\n');
 	}
 	/* Bases mises de côté par le service VRS : plus jamais « la plus proche » tant qu'elles le
@@ -715,6 +909,8 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 	}
 	rc = 0;
 out:
+	free(refs_pos);
+	free(refs_ssr);
 	free(header);
 	PQclear(bases);
 	PQclear(ssr);
@@ -722,6 +918,11 @@ out:
 	PQclear(pos);
 	PQclear(x);
 	return rc;
+}
+
+int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el)
+{
+	return render_sources(db, cfg, st, auth, err, el, nullptr);
 }
 
 int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, char *err, size_t el)
@@ -1286,7 +1487,8 @@ static int caster_yaml_vbs(const mh_config *cfg, bool actif)
 static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, size_t el)
 {
 	pthread_mutex_lock(&sync_lock);
-	int lfd = lock_dir(cfg);
+	int lfd = -1;
+	table_source nouvelle = {0};
 	int rc = -1;
 	rover_auth_ok = false;
 	bool tx = false;
@@ -1295,13 +1497,19 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	mh_buf_init(&auth, 0);
 	mh_buf_init(&bl, 0);
 	mh_buf_init(&rauth, 0);
+	if (PQtransactionStatus(mh_db_conn(db)) != PQTRANS_IDLE) {
+		snprintf(err, el, "lecture de la configuration du caster impossible");
+		goto out;
+	}
+	preparer_sources(db, cfg);
+	lfd = lock_dir(cfg);
 	if (lfd < 0) {
 		snprintf(err, el, "verrou de synchronisation du caster indisponible");
 		goto out;
 	}
 	/* Le même instantané pour la table, les droits et les blocages. Ne jamais valider
 	 * une transaction de l'appelant, ni publier ses changements non validés. */
-	if (PQtransactionStatus(mh_db_conn(db)) != PQTRANS_IDLE || mh_db_begin(db) != 0) {
+	if (mh_db_begin(db) != 0) {
 		snprintf(err, el, "lecture de la configuration du caster impossible");
 		goto out;
 	}
@@ -1313,7 +1521,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		snprintf(err, el, "lecture cohérente de la configuration du caster impossible");
 		goto out;
 	}
-	if (mh_caster_render(db, cfg, &st, &auth, err, el) != 0)
+	if (render_sources(db, cfg, &st, &auth, err, el, &nouvelle) != 0)
 		goto out;
 	/* Comptes des rovers (propres au hub C, rovers_comptes_db.h) : rover.auth, lu par le caster
 	 * C23 si caster.yaml le nomme (rover_auth_file) ; bases réservées marquées « no-near ». Sans
@@ -1359,6 +1567,10 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		rc = 1;
 	}
 out:
+	if (rc >= 0)
+		remplacer_sources(&precedente, &nouvelle);
+	vider_sources(&nouvelle);
+	vider_sources(&avance);
 	if (tx)
 		mh_db_rollback(db);
 	if (lfd >= 0)
