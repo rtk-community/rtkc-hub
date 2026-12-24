@@ -588,6 +588,86 @@ static bool ecart_de_code(const vp_scene *calme, const vp_scene *s, size_t base,
     return true;
 }
 
+/* Retire des fichiers de mesures d'un dossier les canaux GLONASS de l'en-tête (la ligne devient un commentaire). */
+static size_t effacer_canaux(const char *dossier)
+{
+    size_t n = 0;
+    DIR *d = opendir(dossier);
+    if (!d) return 0;
+    for (struct dirent *e; (e = readdir(d));) {
+        if (!strstr(e->d_name, ".rnx")) continue;
+        char chemin[900], ligne[200];
+        snprintf(chemin, sizeof chemin, "%s/%s", dossier, e->d_name);
+        FILE *f = fopen(chemin, "r+");
+        if (!f) continue;
+        long debut = 0;
+        while (fgets(ligne, sizeof ligne, f) && !strstr(ligne, "END OF HEADER")) {
+            if (strstr(ligne, "GLONASS SLOT / FRQ #")) {
+                fseek(f, debut + 60, SEEK_SET);
+                fputs("COMMENT             ", f);
+                fseek(f, 0, SEEK_CUR);
+                fseek(f, debut + (long)strlen(ligne), SEEK_SET);
+                n++;
+            }
+            debut = ftell(f);
+        }
+        fclose(f);
+    }
+    closedir(d);
+    return n;
+}
+
+static void ramener_l_horloge_deplace_le_code_et_la_phase_glonass_ensemble_sans_canal_dans_l_en_tete(void)
+{
+    vp_reglages_scene r = {.scenario = VP_SC_CALME, .maille_km = 30.0, .graine = 5, .chauffe_s = 30.0, .duree_s = 60.0, .distances_km = {7.5}, .n_rovers = 1,
+                           .systemes = VP_SYS_TOUT};
+    vp_scene *s = calloc(1, sizeof *s);
+    char dossier[64] = "build/t-reel-canal-XXXXXX", obs[200], err[600] = "";
+    bool pret = s && mkdtemp(dossier) && vp_scene_creer(&r, s) == GC_OK;
+    VERIFIER(pret);
+    if (!pret) {
+        free(s);
+        return;
+    }
+    VERIFIER(vp_reel_exporter(s, dossier, err, sizeof err) == GC_OK);
+    vp_reel_demande d;
+    demande_de(dossier, &d);
+    d.duree_s = 90.0;
+    d.systemes = VP_SYS_TOUT;
+    d.horloges_ramenees = true;
+    d.n_rovers = 1;
+    d.rovers[0] = "B001";
+    vp_reel_station_seule avec, sans;
+    int ra = vp_reel_station(&d, nullptr, &avec, err, sizeof err);
+    snprintf(obs, sizeof obs, "%s/obs/2026/304", dossier);
+    VERIFIER(effacer_canaux(obs) > 0);
+    int rb = vp_reel_station(&d, nullptr, &sans, err, sizeof err);
+    VERIFIER(ra == GC_OK && rb == GC_OK);
+    if (ra == GC_OK && rb == GC_OK) {
+        size_t glonass = 0;
+        double pire_code = 0.0, pire_phase = 0.0;
+        for (size_t k = 0; k < avec.n && k < sans.n; k++) {
+            VERIFIER(avec.obs[k].n_sats == sans.obs[k].n_sats);
+            for (size_t i = 0; i < avec.obs[k].n_sats; i++) {
+                const ge_sat_obs *x = &avec.obs[k].sats[i], *y = ge_epoch_obs_sat(&sans.obs[k], x->sat);
+                VERIFIER(y && y->n_signals == x->n_signals && y->has_glo_channel == x->has_glo_channel);
+                for (size_t q = 0; y && q < x->n_signals && q < y->n_signals; q++) {
+                    if (x->sat.sys == GC_GLONASS) glonass++;
+                    pire_code = fmax(pire_code, fabs(x->signals[q].code - y->signals[q].code));
+                    pire_phase = fmax(pire_phase, fabs(x->signals[q].phase - y->signals[q].phase));
+                }
+            }
+        }
+        printf("      %zu signaux GLONASS, écart avec et sans canal dans l'en-tête : code %.4f m, phase %.4f cycle\n", glonass, pire_code, pire_phase);
+        VERIFIER(glonass > 200 && pire_code == 0.0 && pire_phase == 0.0);
+    }
+    if (ra == GC_OK) vp_reel_station_liberer(&avec);
+    if (rb == GC_OK) vp_reel_station_liberer(&sans);
+    vp_scene_liberer(s);
+    free(s);
+    effacer(dossier);
+}
+
 static void les_pannes_libres_se_posent_par_le_temps_sur_une_scene_entiere_ou_par_tranches(void)
 {
     char err[600];
@@ -1165,6 +1245,7 @@ int main(void)
     ESSAI(une_station_seule_est_lue_comme_dans_la_scene_et_ses_verrouillages_se_suivent);
     ESSAI(l_antenne_de_chaque_station_est_ramenee_a_une_antenne_nulle);
     ESSAI(une_scene_lue_par_tranches_rend_les_memes_mesures_et_le_meme_jeu);
+    ESSAI(ramener_l_horloge_deplace_le_code_et_la_phase_glonass_ensemble_sans_canal_dans_l_en_tete);
     ESSAI(les_pannes_libres_se_posent_par_le_temps_sur_une_scene_entiere_ou_par_tranches);
     ESSAI(un_derangement_impossible_par_tranches_est_refuse_avec_sa_raison);
     ESSAI(le_rang_d_une_station_est_celui_de_la_scene_pas_celui_de_la_demande);

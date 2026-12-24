@@ -640,8 +640,10 @@ static double ramener_epoque(ge_epoch_obs *e, ge_epoch t, const double repere[3]
         for (size_t q = 0; q < so->n_signals; q++) {
             ge_obs_signal *x = &so->signals[q];
             double lambda;
+            /* Code et phase vont ensemble : sans longueur d'onde, ni l'un ni l'autre. */
+            if (gc_wavelength(so->sat.sys, x->sig.band, so->has_glo_channel, so->glo_channel, &lambda) != GC_OK || !(lambda > 0.0)) continue;
             if (x->has_code) x->code += corr;
-            if (x->has_phase && gc_wavelength(so->sat.sys, x->sig.band, so->has_glo_channel, so->glo_channel, &lambda) == GC_OK && lambda > 0.0) x->phase += corr / lambda;
+            if (x->has_phase) x->phase += corr / lambda;
         }
     }
     return d;
@@ -674,6 +676,15 @@ static int preparer(station_lue *st, size_t n, ge_epoch t0, const double repere[
         verite[k].t = t;
         memcpy(verite[k].pos, repere, 3 * sizeof(double));
         if (e->n_sats == 0) continue;
+        /* GLONASS : sans canal de fréquence (en-tête muet), celui des éphémérides, avant tout calcul sur la phase. */
+        for (size_t i = 0; i < e->n_sats; i++) {
+            ge_sat_obs *so = &e->sats[i];
+            int8_t canal;
+            if (so->sat.sys == GC_GLONASS && !so->has_glo_channel && ge_nav_store_glo_channel(nav, so->sat, &canal) == GC_OK) {
+                so->has_glo_channel = true;
+                so->glo_channel = canal;
+            }
+        }
         {
             double dh = ramener_epoque(e, t, repere, nav, st->ramener), h = fabs(dh);
             if (st->horloges) fprintf(st->horloges, "%s,%.0f,%.9f\n", st->nom, ge_epoch_diff(t, t0), dh);
@@ -690,16 +701,8 @@ static int preparer(station_lue *st, size_t n, ge_epoch t0, const double repere[
             gc_constellation sys = so->sat.sys;
             int rs = rang_systeme(sys);
             const ge_ephemeris *eph = rs >= 0 && (vp_sys_bit(sys) & masque) && so->sat.prn < 64 ? ge_nav_store_select(nav, so->sat, t) : nullptr;
-            /* GLONASS : sans canal de fréquence (en-tête muet), celui des éphémérides ; sans aucun des deux, pas de phase. */
-            if (eph && sys == GC_GLONASS && !so->has_glo_channel) {
-                int8_t canal;
-                if (ge_nav_store_glo_channel(nav, so->sat, &canal) == GC_OK) {
-                    so->has_glo_channel = true;
-                    so->glo_channel = canal;
-                } else {
-                    eph = nullptr;
-                }
-            }
+            /* GLONASS sans canal de fréquence, ni en-tête ni éphémérides : pas gardé. */
+            if (sys == GC_GLONASS && !so->has_glo_channel) eph = nullptr;
             double az = 0.0, el = -1.0;
             if (eph && ge_eph_healthy(eph)) {
                 ge_sat_state x = ge_eph_state(eph, t);
