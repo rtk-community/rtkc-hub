@@ -380,7 +380,7 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 - **Lire la sourcetable** : lit la sourcetable **publique** du caster indiqué, **sans identifiant**,
   et liste ses flux ; cliquer une ligne remplit le point de montage.
 - **Compte propre au hub** : un compte IGS/EUREF n'accepte en général qu'une connexion ; une seconde
-  connexion coupe la première (incident du 2/11 : campagne d'une station interrompue). Les comptes
+  connexion coupe la première. Les comptes
   listés dans `SSR_RESERVED_ACCOUNTS` sont refusés, et le service ne s'y connecte jamais.
 - **Combinaison** : plusieurs fournisseurs combinés et publiés en IGS SSR (`SSRA00RTK0`).
   **Éteinte par défaut**, et aucune source n'est déclarée à l'installation : déclarer au moins une
@@ -519,12 +519,12 @@ et fait tomber le jeton de cette connexion ; les autres appareils restent connec
 QR code à scanner avec une application d'authentification (Aegis, FreeOTP, Google Authenticator,
 1Password… ; le téléphone peut en plus exiger l'empreinte ou le visage), premier code, puis dix
 **codes de secours** affichés une seule fois. Ensuite la connexion demande un code ; il n'est plus
-redemandé geste par geste (décision du propriétaire, 11/11/2026) : la session ouverte à la
+redemandé geste par geste : la session ouverte à la
 connexion suffit jusqu'à la déconnexion. Un code ne sert qu'une fois ; le secret est chiffré dans la base de données. Téléphone
 perdu : un code de secours, ou un autre administrateur (« Retirer la 2FA »), ou en dernier recours
 `hubctl user totp-off <compte>` sur la machine du hub. `HUB_MFA=required` (`.env`) refuse les
 actions sensibles aux comptes qui ne l'ont pas activée (défaut : `optional`). Prévu, en
-option (décision du 12/11/2026) : clés d'accès WebAuthn (Face ID, Windows Hello, empreinte : aucune
+option, pas encore fait : clés d'accès WebAuthn (Face ID, Windows Hello, empreinte : aucune
 donnée biométrique ne quitte l'appareil), connexion par QR code depuis un téléphone, et la double
 authentification sur la Station ; jamais de reconnaissance faciale par le serveur ni par une caméra.
 
@@ -802,7 +802,7 @@ antenne ADVNULLANTENNA, liaisons avec le hub, sauvegarde. Les sorties
 locales (caster NTRIP local, serveur TCP, port série) s'ajoutent par « Ajouter une sortie
 locale ».
 
-Toujours dans Réglages (audit concurrence du 6/11) :
+Toujours dans Réglages :
 
 - **Filtres par caster** : « Types RTCM retirés pour ce caster » et « Seulement ces types »
   (Onocoy, Geodnet et Centipède n'attendent pas la même chose ; `drop_types`, `keep_types`).
@@ -900,7 +900,7 @@ installées pour les mises à jour A/B et l'état des mises à jour proposées p
   exécute. Sans ce service (conteneur, installation antérieure au 6/11), les boutons sont grisés ;
   relancer `install.sh` l'installe.
 
-**Connexion : un seul mot de passe** (décision du propriétaire, 11/11/2026, choix A). Plus de code
+**Connexion : un seul mot de passe.** Plus de code
 d'action ni de code d'application d'authentification à chaque geste. La page se lit librement sur le
 réseau ; pour changer quoi que ce soit, il faut être connecté avec le **mot de passe de la station**,
 demandé **une fois** par appareil : la session dure jusqu'au bouton **Se déconnecter**, en haut à
@@ -1336,7 +1336,7 @@ coupé.
 
 ### Onglets et sous-onglets (11/11)
 
-Décision du propriétaire : six onglets, dans cet ordre — **État · Réglages · Enregistrements · Flux ·
+Six onglets, dans cet ordre — **État · Réglages · Enregistrements · Flux ·
 Diagnostics · Système**. L'onglet Hub disparaît : la liaison au hub (« Relier la station au hub »,
 récepteurs suivis, délier), la correction suggérée et les conseils du hub sont dans **Réglages ›
 Station** ; la maintenance du récepteur et sa page web dans **Système › Récepteurs** ; les
@@ -1486,7 +1486,7 @@ configuration non volatile du récepteur** : renvoyer ensuite le profil (`--appl
 vérifier la configuration. Ne jamais couper l'alimentation pendant l'opération. `--tcp hôte:port`
 remplace le port série pour un récepteur joignable en réseau, et pour la doublure d'essai
 (`--simulate-septentrio`). Le format exact de la réponse `lif, Identification` est lu de façon
-tolérante : à confirmer sur un vrai récepteur lors du premier usage, en présence du propriétaire.
+tolérante : à confirmer sur un vrai récepteur lors du premier usage.
 
 **Septentrio en firmware 4.15 ou plus : utilisateur du récepteur.** Ces firmwares refusent
 certaines commandes (« Not authorized ») tant qu'aucun utilisateur n'est connecté. La station
@@ -1789,7 +1789,7 @@ Les archives de mise à jour sont limitées à 128 Mio compressés et 257 Mio d�
 (en-têtes compris). Un binaire ambigu, un membre non ordinaire ou un
 CRC gzip invalide est refusé avant l'essai du binaire.
 
-### Calcul autonome Station (préparation S2)
+### Calcul autonome Station (en préparation)
 
 Un solveur en code GPS/Galileo est disponible pour les essais locaux : combinaison
 sans ionosphère, horloge par constellation, rotation terrestre, troposphère et masque
@@ -2124,7 +2124,7 @@ Détail des règles, page par page : `docs/securite/csp-hub-c.md`.
 ## 23. Conservation des données
 
 Le **hub C** purge au-delà de **6 mois** (182 jours) ce qu'il enregistre en base : c'est le plafond
-décidé pour le réseau (décision du 08/12/2026), pour tout ce qui porte une adresse IP, un compte ou
+décidé pour le réseau, pour tout ce qui porte une adresse IP, un compte ou
 une position de rover. Ce plafond ne peut que **baisser**. Le contrôle de bascule et le relevé de
 la politique de sécurité des pages ont leurs propres réglages, avec le même plafond de 182 jours.
 Reste à part, pour l'instant : les sessions de la Station, qui ne sont pas encore purgées.
@@ -2149,7 +2149,7 @@ un administrateur change la durée.
 - **adresses de connexion** des comptes, **sessions** des navigateurs (même déconnectées),
   **blocages** d'adresses levés ou échus, **demandes d'appairage** closes ou échues, **appareils
   Décipède** vus, **journal de modération** : la durée choisie ;
-- **alertes jamais résolues** : la durée choisie, mais 30 jours au moins (décision du 10/12/2026),
+- **alertes jamais résolues** : la durée choisie, mais 30 jours au moins,
   pour qu'une panne qui dure ne relance pas son alerte chaque jour quand la durée choisie est courte ;
 - **mesures et séries** (qualité des flux, trafic, télémétrie, positions des bases, état de la
   machine) et **sessions des rovers** : la plus courte de la durée choisie et de `RETENTION_DAYS`
