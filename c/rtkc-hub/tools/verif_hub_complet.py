@@ -603,6 +603,9 @@ def projection_c(c, lancement, releve):
     outils MCP. En contrôler ensemble le contenu, le compte et les limites avant
     de comparer au témoin. Une alerte manquante est elle aussi un écart.
     """
+    # Entrées de banc/ecarts_c.json appliquées ici aux deux lectures et à MCP :
+    # scores (marque score_etat, c072680), elements (valeur osnma, 121d269)
+    # et tables.alerts (clé host:backup:offsite, d29d30d11).
     releves = deepcopy(c.releve)
     lectures = dict(releves)
 
@@ -672,7 +675,22 @@ TABLES_AJOUTEES = (
 
 
 def migrer_temoin(fige):
-    """Traduire une copie du témoin connu, sans consulter les réponses du programme testé."""
+    """Garder la preuve du relevé Rust antérieur aux changements de schéma.
+
+    Regeler remplacerait le point de comparaison dont on vérifie la migration.
+    Traduire une copie du seul témoin reconnu par empreinte, sans lire les réponses
+    du programme testé. Cette traduction est entrée dans le banc en 6952444.
+
+    Première version publique 121d269 (historique antérieur non publié) :
+    renumérotation 0153–0157 en 0156–0160, ajout de 0153–0155 (météo),
+    0162 (demandes de mesure), 0163 (défaut SSR00HUB0) et 0164 (règles).
+    Les treize tables ajoutées à l’inventaire de l’hôte proviennent de :
+    - 121d269 : meteo_obs, dns_repartition_etat, dns_repartition_journal,
+      base_survey_requests, base_rules et base_rule_actions ;
+    - 79a7f11 : gga_cases, 075dc5c : base_reference_adoptions ;
+    - d97ddb1 : ssr_source_ages, 0bfca3d : ginan_observation ;
+    - 59d44e1 : base_sourcetable_presence, f90d0c1 : traffic_heures et traffic_minutes.
+    """
     import donnees_hub
 
     def ligne(obj):

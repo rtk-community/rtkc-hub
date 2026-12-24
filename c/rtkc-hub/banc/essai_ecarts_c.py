@@ -96,6 +96,11 @@ class EcartsC(unittest.TestCase):
         tables = [x for v in ec['tables'].values() for x in (v if isinstance(v, list) else [v])]
         for e in tables + ec['champs'] + ec['reponses'] + banc.entrees_journaux_c(ec['journaux']):
             self.assertTrue(e.get('raison') and e.get('commit'), e)
+        duree = ec['duree_surveillance']
+        for cle in ('raison', 'commit', 'decision'):
+            self.assertIsInstance(duree.get(cle), str)
+            self.assertTrue(duree[cle].strip(), cle)
+        self.assertEqual(duree['scenarios'], ['surveillance_vbs'])
         for e in ec.get('requetes', []):
             self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('requetes'), e)
         for e in ec.get('sql_avant_c', []):
@@ -693,6 +698,11 @@ class ContratsMetier(unittest.TestCase):
         self.assertEqual(erreurs, [])
         self.assertEqual(attendu, c)
         self.assertIn('ip', a['corps'][0])
+        for champ in banc.INDICATEURS_VBS:
+            with self.subTest(public=champ):
+                incomplet = ligne(1)
+                del incomplet[champ]
+                self.assertTrue(banc.ecarts(attendu, dict(c, corps=[ligne(2), incomplet])))
         declarations = e['champs_absents_lecteur']
         self.assertEqual(set(declarations), set(details))
         for champ in details:
