@@ -350,6 +350,31 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.equal(await bloc.locator('main [data-attente]').count(), 0);
   console.log('ok    hub muet pendant les lectures tardives : bandeau, puis « Réessayer » complète la fiche');
 
+  // ---- 6 bis. Point de la position de référence : enregistré, ou déduit de l'antenne annoncée (mêmes
+  // règles que mh_ppp_ref_point_of), et dit comme tel ; rien sans position enregistrée.
+  const ecef = bloc.locator('main section', { hasText: 'Position de référence ECEF' });
+  for (const [point, antenne, attendu] of [
+    ['marker', 'ADVNULLANTENNA', /Point de cette position : repère au sol\./],
+    ['arp', 'ADVNULLANTENNA', /Point de cette position : ARP[^.]*\)\./],
+    ['apc_l1', 'TRM59800.00     NONE', /Point de cette position : centre de phase L1\./],
+    [null, 'TRM59800.00     NONE', /Point de cette position : ARP[^.]*, déduit de l’antenne annoncée\./],
+    [null, 'ADVNULLANTENNA', /Point de cette position : centre de phase L1, déduit de l’antenne annoncée\./],
+    [null, null, /Point de cette position : ARP[^.]*, déduit de l’antenne annoncée\./]]) {
+    Object.assign(base, { ref_point: point, receiver: antenne ? { antenna: antenne } : {} });
+    await aller(false);
+    await ouvrir('base.html#TEST/acces');
+    await ecef.waitFor();
+    assert.match(await ecef.innerText(), attendu, 'point ' + point + ', antenne ' + antenne);
+  }
+  const position = { ref_x: base.ref_x, ref_y: base.ref_y, ref_z: base.ref_z };
+  Object.assign(base, { ref_x: null, ref_y: null, ref_z: null });
+  await aller(false);
+  await ouvrir('base.html#TEST/acces');
+  await ecef.waitFor();
+  assert.doesNotMatch(await ecef.innerText(), /Point de cette position/, 'aucun point sans position enregistrée');
+  Object.assign(base, position);
+  console.log('ok    point de la position de référence, enregistré ou déduit de l’antenne');
+
   // ---- 7. Base inconnue : dite tout de suite, sans bloc en attente.
   await aller(false);
   await ouvrir('base.html#NOPE');

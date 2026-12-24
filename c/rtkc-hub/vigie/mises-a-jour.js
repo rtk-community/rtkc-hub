@@ -24,6 +24,8 @@
       retard: function (n, br) { return "Installée : révision " + n.rev + (br ? " (" + br + ")" : "") + ". " + n.behind + " changement(s) à récupérer, appliqués par deploy/update.sh."; },
       aJourTxt: function (n, br) { return "Installée : révision " + n.rev + (br ? " (" + br + ")" : "") + ". Aucune nouveauté en attente sur la branche suivie."; },
       sansReleve: "La machine n’a pas relevé les nouveautés du hub : rien à comparer.",
+      nonVerif: "non vérifiable", versionNonVerif: "Version non vérifiable : la machine n’a pas pu lire le dépôt du code du hub. On ne sait pas si une nouveauté attend.",
+      nonVerifTxt: function (n, br) { return "Installée : révision " + n.rev + (br ? " (" + br + ")" : "") + ". Nouveautés non vérifiables : la machine n’a pas pu comparer avec le dépôt distant."; },
       coupure: "Coupure", coupureTxt: "durée inconnue : aucune mise à jour du hub mesurée sur ce hub",
       coupureMesuree: function (a, b) { return a === b ? "au plus " + b + " s" : "entre " + a + " et " + b + " s"; },
       coupureDe: function (q) { return "dernière mise à jour du " + q + ", mesurée sur les relevés de la machine (toutes les 30 s)"; },
@@ -75,6 +77,8 @@
       retard: function (n, br) { return "Installed: revision " + n.rev + (br ? " (" + br + ")" : "") + ". " + n.behind + " change(s) to fetch, applied by deploy/update.sh."; },
       aJourTxt: function (n, br) { return "Installed: revision " + n.rev + (br ? " (" + br + ")" : "") + ". Nothing new on the followed branch."; },
       sansReleve: "The machine has not checked for hub updates: nothing to compare.",
+      nonVerif: "cannot be checked", versionNonVerif: "Version cannot be checked: the machine could not read the hub's code repository. Whether an update is waiting is not known.",
+      nonVerifTxt: function (n, br) { return "Installed: revision " + n.rev + (br ? " (" + br + ")" : "") + ". Updates cannot be checked: the machine could not compare with the remote repository."; },
       coupure: "Interruption", coupureTxt: "unknown length: no hub update measured on this hub",
       coupureMesuree: function (a, b) { return a === b ? "at most " + b + " s" : "between " + a + " and " + b + " s"; },
       coupureDe: function (q) { return "last update on " + q + ", measured on the machine's readings (every 30 s)"; },
@@ -149,10 +153,14 @@
     return S.cle(x.coupure, x.coupureTxt, "var(--mut)");
   }
 
+  // La machine a-t-elle envoyé un relevé des mises à jour ?
+  function releve(up) { return Object.keys(up).length > 0; }
   // Texte sous le titre (« Installée : … » puis les nouveautés) : révision installée,
   // révision disponible et sujets des changements à récupérer, relevés par l'agent de la machine.
   function texteHub(up, nouveau, x) {
-    if (!up.hub_rev) { return x.sansReleve; }
+    if (!releve(up)) { return x.sansReleve; }
+    if (!up.hub_rev) { return x.versionNonVerif; }
+    if (nouveau === null) { return x.nonVerifTxt({ rev: up.hub_rev }, up.hub_branch); }
     var t = nouveau ? x.retard({ rev: up.hub_rev, behind: nouveau }, up.hub_branch) : x.aJourTxt({ rev: up.hub_rev }, up.hub_branch);
     if (!nouveau) { return t; }
     if (up.hub_target_rev) { t += " " + x.disponible + x.dp + x.dispoTxt(up.hub_target_rev, up.hub_target_tag) + "."; }
@@ -165,12 +173,14 @@
 
   function hubPanneau(d, lg, x) {
     var esc = Vigie.esc, st = (d.host && d.host.state) || {}, up = st.updates || {}, inv = st.inventory || {}, la = st.last_action;
-    var nouveau = typeof up.hub_behind === "number" ? up.hub_behind : null;
+    // Sans révision lue, un retard de 0 (agents d'avant) ne veut pas dire « à jour ».
+    var nouveau = up.hub_rev && typeof up.hub_behind === "number" ? up.hub_behind : null;
     var c = '<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><span style="font-size:15px;font-weight:600">' +
       esc(x.hubV(inv.hub_version || x.versionInc)) + '</span><span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' +
       esc(texteHub(up, nouveau, x)) + "</span></div>";
     c += coupure(d, lg, x);
     if (typeof up.apt_count === "number") { c += S.cle(x.paquets, up.apt_count ? x.aMettre(up.apt_count) : x.aJour, up.apt_count ? "var(--warnt)" : null); }
+    else if (releve(up)) { c += S.cle(x.paquets, x.nonVerif); }
     if (up.reboot_required) { c += S.cle(x.redem, x.requis, "var(--warnt)"); }
     var nomAct = function (a) { return a === "hub-update" ? x.installer : a === "upgrade" ? x.systeme : a; };
     if (st.request) { c += S.cle(x.attente, esc(x.attenteTxt(nomAct(st.request), S.quand(st.requested_at, lg))), "var(--warnt)"); }
@@ -183,7 +193,7 @@
         (st.request ? S.bouton(x.annulerDemande, { act: "annuler-demande" }) : "");
     }
     if (la && la.output && (la.action === "hub-update" || la.action === "upgrade")) { b += S.bouton(x.compteRendu, { act: "sortie" }); }
-    var droite = nouveau === null ? "" : nouveau ? x.disponibles(nouveau) : x.aJourD;
+    var droite = nouveau === null ? (releve(up) ? x.nonVerif : "") : nouveau ? x.disponibles(nouveau) : x.aJourD;
     return '<section class="p c5">' + S.tete("telecharger", x.hub, droite) + c + (b ? S.rangee(b) : "") + S.annonce("hub") + "</section>";
   }
 

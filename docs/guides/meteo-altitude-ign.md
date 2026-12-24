@@ -1,9 +1,9 @@
 # Météo GNSS : la correction d'altitude (et ce que l'IGN y apporte)
 
 État : **code écrit et essayé sur des données synthétiques ; aucun essai sur de vraies données ; tout est éteint par
-défaut.** Fichiers : `c/rtkc-hub/src/meteo_alt.c` et `.h`, essais `tests/test_meteo_alt.c`, fuzz
-`fuzz/fuzz_meteo_alt.c`, construction `mk/meteo_alt.mk`. Suite de `docs/conception/meteo-sources.md`
-et de `docs/guides/fonction-meteo-gnss.md`.
+défaut.** Fichiers : `c/rtkc-hub/src/meteo_alt.c` et `.h`, essais `c/rtkc-hub/tests/test_meteo_alt.c`, fuzz
+`c/rtkc-hub/fuzz/fuzz_meteo_alt.c`, construction `c/rtkc-hub/mk/meteo_alt.mk`. Suite de
+`docs/guides/fonction-meteo-gnss.md`.
 
 ## 1. Pourquoi
 
@@ -87,7 +87,7 @@ Effet **non chiffré ici**, à mesurer sur de vraies données.
 
 ## 5. Incertitude attendue
 
-Calculée par l'essai `tests/test_meteo_alt.c` (la source est à 1200 m, atmosphère standard de ce niveau ; l'antenne
+Calculée par l'essai `c/rtkc-hub/tests/test_meteo_alt.c` (la source est à 1200 m, atmosphère standard de ce niveau ; l'antenne
 est plus basse de la valeur de la première colonne) ; l'essai **relit ce tableau** et échoue s'il n'est plus celui
 que le code calcule (`build/test-meteo-alt-san --tableau`). Le retard sec est approché par 2,277 mm par hPa
 (coefficient de Saastamoinen, à une latitude moyenne).
@@ -183,7 +183,7 @@ exemple de sitelog IGS (`files.igs.org/pub/station/log/`).
 
 ## 9. Ce qui est essayé, ce qui ne l'est pas
 
-Essayé (`tests/test_meteo_alt.c`, sous ASan/UBSan, gcc-14 et clang-18, valgrind) :
+Essayé (`c/rtkc-hub/tests/test_meteo_alt.c`, sous ASan/UBSan, gcc-14 et clang-18, valgrind) :
 
 - comparaison à la forme fermée de l'atmosphère standard (64 couples d'altitudes) et à la valeur du tableau publié
   (898,75 / 794,95 / 701,09 hPa à 1 000 / 2 000 / 3 000 m) ;
@@ -192,7 +192,7 @@ Essayé (`tests/test_meteo_alt.c`, sous ASan/UBSan, gcc-14 et clang-18, valgrind
   température absente ; plafond ; réglage JSON strict ;
 - relief : **raster IGN synthétique** (100 × 100 points à 5 m en Lambert-93, fonction affine), dossier absent,
   dossier vide, point hors dalle ; géoïde : grille **GTX synthétique** affine, grille absente, hors grille ;
-- fuzz : `fuzz/fuzz_meteo_alt.c` (nombres bruts et réglage JSON).
+- fuzz : `c/rtkc-hub/fuzz/fuzz_meteo_alt.c` (nombres bruts et réglage JSON).
 
 **Non essayé** : toute donnée réelle (RGE ALTI, RAF20, Open-Meteo, Météo-France) ; l'effet de l'humidité ; l'écart de
 système d'altitude entre une source et l'antenne ; le branchement dans les modules et dans l'écran (agent du socle).

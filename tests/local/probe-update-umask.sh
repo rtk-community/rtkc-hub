@@ -5,7 +5,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 fixture=$(mktemp -d)
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir -p "$fixture/deploy" "$fixture/data/antex"
-cp "$root/deploy/update.sh" "$root/deploy/maintenance.sh" "$fixture/deploy/"
+cp "$root/deploy/update.sh" "$root/deploy/maintenance.sh" "$root/deploy/git-depot.sh" "$fixture/deploy/"
 export RTKC_MAINTENANCE_DIR="$fixture/maintenance"
 printf 'HOST_AGENT_TOKEN=fixture\nHUB_TLS_SANS=127.0.0.1\n' > "$fixture/.env"
 printf 'fixture\n' > "$fixture/data/antex/igs20.atx"

@@ -647,7 +647,7 @@ fn bilan(cible: &Fichier, epoques: u64, voies: &[Voie]) -> String {
     let mut parts = Vec::new();
     for v in voies {
         let m = &v.mesures;
-        let moyenne = |somme: f64| (m.justes > 0).then(|| somme / m.justes as f64 * 1000.0);
+        let moyenne = |somme: f64| (m.justes > 0).then_some(somme / m.justes as f64 * 1000.0);
         parts.push(format!(
             "    \"{}\": {{\"calculees\": {}, \"sans_correction\": {}, \"repli_base_proche\": {}, \"echecs\": {}, \"reprises\": {}, \"fixees\": {}, \"justes\": {}, \"fausses\": {}, \"plan_mm\": {}, \"haut_mm\": {}, \"pire_plan_mm\": {}, \"pire_haut_mm\": {}, \"premiere_fixation_s\": {}, \"delai_median_s\": {}, \"delai_p95_s\": {}, \"delai_max_s\": {}}}",
             v.nom,

@@ -104,7 +104,8 @@ typedef struct {
 	char *vrs_set_aside_file;
 	/* Propres au hub C */
 	unsigned workers;  /* MH_WORKERS, 8 par défaut */
-	unsigned db_pool;  /* MH_DB_POOL, 10 par défaut (comme db::connect(…, 10)) */
+	unsigned db_pool;  /* MH_DB_POOL, 12 par défaut : les fils HTTP et les travaux de fond ; budget dans
+			    * docker-compose.yml, contrôlé par « make budget-base-check » */
 	char *migrations_dir; /* MH_MIGRATIONS_DIR, défaut /usr/share/rtkc-hub/migrations */
 	/* Fichiers que le Rust embarque (include_str!, include_bytes!), lus au démarrage :
 	 * MH_STATIC_DIR (crates/hub/static), défaut /usr/share/rtkc-hub/static ;

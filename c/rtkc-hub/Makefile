@@ -146,7 +146,7 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
            src/transform.c src/routes_engine.c src/routes_ssr.c src/sourcetable.c src/antex.c src/routes_survey.c src/watch.c src/position_auto.c src/engine_pur.c \
-           src/rover_gw.c src/rover_gga.c src/rover_ws.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
+           src/rover_gw.c src/rover_gga.c src/rover_ws.c src/rover_ws_base.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/travaux_fichiers.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
            src/rover_type.c src/srtm.c src/routes_rovers_mouvement.c src/rover_donnees.c src/routes_rover_donnees.c src/rover_controles.c \
            src/rover_messages.c src/routes_rover_messages.c \
            src/age_corrections.c src/routes_age_corrections.c \
@@ -245,7 +245,7 @@ HUB_SRC += src/vbs_journal.c src/routes_vbs_journal.c
 # Interrupteur du VBS (propre au hub C ; réglage en base, VBS_ENABLE comme valeur de départ).
 HUB_SRC += src/routes_vbs_actif.c
 # Adoption PPP d'une position de référence (propre au hub C, migration 0182) : src/routes_adoption.c.
-HUB_SRC += src/routes_adoption.c
+HUB_SRC += src/routes_adoption.c src/point_reference.c src/ppp.c
 # Âges des corrections SSR par constellation (propre au hub C, migration 0183, éteint par défaut) :
 # routes et partie pure (src/ssr_ages.c, aussi dans mh-ssr : mk/ssr.mk). Règles : mk/ssr_obs.mk.
 HUB_SRC += src/routes_ssr_obs.c src/ssr_ages.c
@@ -387,7 +387,7 @@ $(GNSS_LIB_FUZZ): $(patsubst $(CPORT_DIR)/%.c,$(B)/gnss-fuzz/%.o,$(GNSS_SRC))
 # mh-poller : tâches de fond (poller.rs), lancé par mh-backoffice (MH_POLLER).
 POLLER_SRC = $(SRC) src/buf.c src/http.c src/garde.c src/config.c src/log.c src/text.c src/resp.c src/json.c \
              src/db.c src/mapi.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/prive.c src/comptes.c src/quotas.c src/mail.c src/serde.c src/chrono.c src/reports.c \
-             src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/advice.c src/rover_gw.c $(CPORT_SRC)
+             src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/travaux_fichiers.c src/advice.c src/rover_gw.c $(CPORT_SRC)
 POLLER_SRC += $(wildcard src/collecte_*.c)
 # Interrupteurs des contrôles automatiques des rovers (propre au hub C, migration 0159).
 POLLER_SRC += src/rover_controles.c
@@ -395,7 +395,7 @@ POLLER_SRC += src/rover_controles.c
 # lecture des relais par le client NTRIP (ntrip.c) et décodage des 1005 (libgnss) ; dans mh-poller
 # seulement (POLLER_SRC sert aussi à d'autres programmes). Ginan observé (propre au hub C, migration
 # 0184, mk/ssr_obs.mk) : lecture du flux de Ginan sur le caster du hub, réglage éteint par défaut.
-POLLER_SEUL_SRC = src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
+POLLER_SEUL_SRC = src/point_reference.c src/ppp.c src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
 # Partie pure (lecture de la 1005 d'un flux, tolérance) : essai sous ASan/UBSan et valgrind.
 .PHONY: adoption-unitaire adoption-valgrind
 $(B)/test-adoption-san: tests/test_adoption.c src/adoption_pur.c src/adoption_diffusion.h $(GNSS_LIB_SAN) | $(B)
@@ -414,6 +414,12 @@ valgrind: adoption-valgrind
 essai-adoption-ppp: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-transform-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_adoption_ppp.py --c $(B)/mh-backoffice-san \
 		--poller $(B)/mh-poller-san --transform $(B)/mh-transform-san --faux-caster $(B)/faux-caster
+# Point de la position de référence (repère au sol, ARP, centre de phase) : relais, adoption, RINEX, PPK.
+.PHONY: essai-point-reference
+essai-point-reference: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-transform-san $(B)/faux-caster $(B)/mh-gnss
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_point_reference.py --c $(B)/mh-backoffice-san \
+		--poller $(B)/mh-poller-san --transform $(B)/mh-transform-san --faux-caster $(B)/faux-caster \
+		--gnss $(B)/mh-gnss
 $(B)/gc_%.o: ../../c_port/src/gc_%.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) -c $< -o $@
 $(B)/mh-poller: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(POLLER_SRC) $(POLLER_SEUL_SRC))) $(GNSS_LIB)
@@ -446,7 +452,7 @@ $(B)/mh-qc-cli: tools/mh_qc_cli.c $(QC_CLI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/mh_qc_cli.c $(QC_CLI_SRC) $(GNSS_LIB_SAN) -ljansson -levent -lssl -lcrypto -lz -lm -lpthread -o $@
 # mh-transform : relais transformateur (bin/gnss_transform.rs) ; modules de mh-poller, plus
 # les règles (transform.c), le client et la source NTRIP (ntrip.c) et c_port (gnss).
-TRANSFORM_SRC = $(filter-out src/poller_main.c src/poller.c,$(POLLER_SRC)) src/transform_main.c src/transform.c src/ntrip.c
+TRANSFORM_SRC = $(filter-out src/poller_main.c src/poller.c,$(POLLER_SRC)) src/transform_main.c src/transform.c src/ntrip.c src/point_reference.c src/ppp.c
 $(B)/mh-transform: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(TRANSFORM_SRC))) $(GNSS_LIB)
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ $(HUB_LIBS) -o $@
 # Compilé avec les assainisseurs : c'est lui que tools/compare_transform_service.py compare au Rust.
@@ -718,6 +724,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_banc_redemarrage.py --c $(B)/mh-backoffice-san
 	$(MAKE) essai-journaux-d4
 	$(MAKE) essai-adoption-ppp
+	$(MAKE) essai-point-reference
 	$(MAKE) essai-conservation
 	$(MAKE) essai-conservation-paris
 	$(MAKE) essai-alertes-envois
@@ -1469,6 +1476,14 @@ essai-age-corrections: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 # coupure = effacement immédiat et journal ; ROVER_TRACK_HOURS=0 accepté ; page Vigie FR et EN.
 essai-traces-rovers: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_traces_rovers.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --hubctl $(B)/mh-hubctl-san
+
+# File des calculs PPK et fichiers des travaux des rovers : le hub C (4 connexions à la base) et son
+# mh-poller sur une base jetable ; calculs en attente sans connexion, calculs interrompus clos au
+# démarrage, fichiers effacés avec le compte, dossiers sans travail ramassés.
+.PHONY: essai-ppk-file
+check: essai-ppk-file
+essai-ppk-file: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-gnss
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_ppk_file.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --gnss $(B)/mh-gnss
 
 # Essais de sécurité de la lecture du corps des requêtes (audit de décembre 2026, H-01 à H-03) :
 # limite du corps, dépôt volumineux refusé avant sa lecture, corps en morceaux décodé au fil de

@@ -78,12 +78,18 @@
    "octets": 168944
   },
   "systeme-donnees.html": {
-   "requetes": 22,
+   "requetes": 19,
    "octets": 14049
   },
   "dns-repartition.html": {
    "requetes": 9,
    "octets": 6150
+  }
+ },
+ "pages_proprietaire": {
+  "bases.html": {
+   "requetes": 16,
+   "octets": 12145
   }
  }
 }

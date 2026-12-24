@@ -3,7 +3,8 @@
 # rtkc-hub-backup.timer (ancien nom rtkc-hub-backup.timer), root, 03:15 : après la copie de la base faite à 02:30 par le
 # conteneur « backup »).
 #
-# Contenu : dernière copie de la base (backups/hub-*.sql.gz), .env, data/tls, clé de signature
+# Contenu : copie de la base en service (backups/hub-*.sql.gz), .env, .env.ssr (identifiants des
+# fournisseurs SSR, s'il existe), data/tls, clé de signature
 # des versions (data/updates/signing.key*), data/wireguard, data/caster-conf (ports du caster
 # choisis dans Vigie), data/decipede (hors firmwares), docker-compose.override.yml s'il existe.
 # Avec cette archive, un hub remis à neuf reprend ses Stations appairées sans rien changer chez
@@ -12,12 +13,13 @@
 # publiques du propriétaire (data/backup/recipients.txt) : le hub ne détient jamais la clé qui
 # déchiffre, une archive volée ne révèle ni mot de passe ni clé.
 #
-# Réglages (data/backup/backup.conf, lignes CLÉ=valeur) :
+# Réglages (data/backup/backup.conf, lignes CLÉ=valeur ; un commentaire se met sur sa propre ligne) :
 #   BACKUP_DIR=/media/usb/rtkc-hub   copie locale (défaut : backups/chiffrees)
 #   BACKUP_REMOTE=nom:chemin              dépôt rclone (configuré par « rclone config »)
 #   BACKUP_KEEP=14                        archives gardées de chaque côté
 #   BACKUP_DIR_OFFSITE=1                  BACKUP_DIR est sur une autre machine (partage réseau
-#                                         monté) : la copie locale compte comme copie hors machine
+#                                         monté) : la copie locale compte comme copie hors machine,
+#                                         si ce dossier n'est pas sur le disque de ce serveur
 #   BACKUP_OFFSITE_MAX_HOURS=72           âge maximal de la dernière copie hors machine avant
 #                                         l'alerte du hub (1 à 8760 heures)
 # Sans recipients.txt : rien n'est fait (état « non configurée »).
@@ -25,6 +27,9 @@
 # (une copie hors machine est réglée), offsite_at_utc (dernière copie hors machine réussie, gardée
 # d'une nuit à l'autre) et offsite_max_hours. Le hub en tire l'alerte « sauvegardes seulement sur
 # ce serveur » (host:backup:offsite) ; une clé USB branchée sur le serveur ne compte pas.
+# Partage réseau ou clé USB non montés, en lecture seule ou pleins : l'archive est rangée dans backups/chiffrees (et envoyée au
+# dépôt rclone s'il est réglé), et la passe est dite en échec ; elle n'est jamais annoncée comme
+# copie hors machine.
 # Relecture : age -d -i clé.txt rtkc-hub-….tar.gz.age | tar xz
 set -uo pipefail
 HUB_DIR="${HUB_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
@@ -75,6 +80,61 @@ PY
 }
 fail() { echo "ÉCHEC : $*" >&2; status 0 1 "${NAME:-}" 0 0 0 "$*"; exit 1; }
 
+# Colonne $1 de findmnt pour le montage qui porte $2. Montages empilés (montage automatique de
+# systemd, puis le vrai support) : findmnt donne une ligne par montage, le dernier est celui qui sert.
+montage() { findmnt -vno "$1" -T "$2" 2>/dev/null | tail -n 1; }
+# Disques (ou source réseau) qui portent un dossier existant, un nom par ligne : partition, LVM ou
+# chiffrement sont remontés jusqu'au disque. Rien si le montage est illisible.
+disques() {
+  local s
+  s="$(montage SOURCE "$1")"
+  [ -n "$s" ] || return 1
+  [ "$(montage FSTYPE "$1")" != zfs ] || s="${s%%/*}"
+  case "$s" in
+    //*) ;;   # partage Windows : //serveur/partage
+    /*)
+      lsblk -nsro NAME "$s" 2>/dev/null && return 0
+      # La source est un dossier de ce serveur (gocryptfs, bindfs…) : c'est lui qui dit où l'on
+      # écrit. Au-delà de quatre étages (ou en boucle) : illisible.
+      if [ -d "$s" ]; then
+        [ "${2:-0}" -lt 4 ] || return 1
+        disques "$s" "$((${2:-0} + 1))"
+        return
+      fi ;;
+  esac
+  printf '%s\n' "$s"
+}
+# Ce qui empêche de se servir du dossier $1, ou rien. Un partage ou une clé absents laissent un
+# dossier ordinaire (ou aucun) sur le disque du serveur : écrire là réussirait sans rien protéger.
+dossier_refuse() {
+  local reel a ici la hub
+  reel="$(realpath -m -- "$1")"
+  # « /. » : fait monter un partage à montage automatique avant de regarder.
+  a="$reel"; while [ ! -d "$a/." ]; do a="$(dirname "$a")"; done
+  if [ "$(conf BACKUP_DIR_OFFSITE)" = 1 ]; then
+    case "$(montage FSTYPE "$a")" in
+      ''|autofs|tmpfs|ramfs|devtmpfs|overlay) ;;
+      # Variables, pas de tube vers grep -q : il se ferme au premier nom trouvé, et avec pipefail
+      # un même disque passerait alors pour un autre.
+      *) ici="$(disques / && disques "$HUB_DIR")" && la="$(disques "$a")" \
+           && ! grep -qxF -e "$ici" <<<"$la" && return ;;
+    esac
+    echo "$1 est sur ce serveur malgré BACKUP_DIR_OFFSITE=1 (partage réseau ou disque non monté ?) : pas de copie hors machine"
+    return
+  fi
+  # Dossier du hub lui-même (réglage par défaut compris) : rien à monter, même si le hub est
+  # installé sous /mnt ou /media.
+  hub="$(realpath -m -- "$HUB_DIR")"
+  case "$reel" in
+    "$hub"/*) ;;
+    /media/*|/mnt/*|/run/media/*)
+      case "$(montage TARGET "$a")" in
+        /media|/media/*|/mnt|/mnt/*|/run/media/*) ;;
+        *) echo "rien n'est monté sur $1 (clé USB ou partage débranché ?)" ;;
+      esac ;;
+  esac
+}
+
 if ! grep -q '^age1' "$RECIP" 2>/dev/null; then
   echo "sauvegarde chiffrée non configurée : clés publiques age dans $HUB_DIR/$RECIP"
   status 0 0 "" 0 0 0 ""
@@ -92,7 +152,15 @@ if [ "$OFFSITE_MAX" -lt 1 ] || [ "$OFFSITE_MAX" -gt 8760 ]; then fail "BACKUP_OF
 if [ -n "$REMOTE" ] && ! [[ "$REMOTE" =~ ^[A-Za-z0-9_.\ -]+:[^,]*$ ]] || [[ "$REMOTE" == -* ]]; then
   fail "BACKUP_REMOTE : « nom:chemin » attendu, sans paramètre ni identifiant"
 fi
-mkdir -p "$DIR" || fail "dossier $DIR (clé USB montée ?)"
+LOCAL=backups/chiffrees   # repli quand BACKUP_DIR ne peut pas servir
+replier() { # raison
+  REFUS="$1"; DIR="$LOCAL"
+  mkdir -p "$DIR" || fail "$REFUS ; dossier $DIR impossible à créer"
+  echo "attention : $REFUS ; archive gardée dans $HUB_DIR/$DIR" >&2
+}
+REFUS="$(dossier_refuse "$DIR")"
+if [ -z "$REFUS" ] && ! mkdir -p "$DIR"; then REFUS="dossier $DIR impossible à créer (clé USB montée ?)"; fi
+[ -z "$REFUS" ] || replier "$REFUS"
 
 # Copie de la base : la plus récente du conteneur « backup » (moins de 26 h), sinon une copie
 # faite ici.
@@ -100,8 +168,12 @@ mkdir -p "$DIR" || fail "dossier $DIR (clé USB montée ?)"
 # copie interrompue (avant une mise à jour ou une restauration), qui partait alors chiffrée à
 # la place de la base.
 dump_ok() { gzip -t "$1" 2>/dev/null && gunzip -c "$1" | tail -n 5 | grep -q 'PostgreSQL database dump complete'; }
-DUMP="$(ls -1t backups/hub-*.sql.gz 2>/dev/null | head -1)"
-if [ -z "$DUMP" ] || [ -n "$(find "$DUMP" -mmin +1560 2>/dev/null)" ] || ! dump_ok "$DUMP"; then
+# hub-avant-restauration-* est la base écartée par deploy/restore.sh : jamais reprise. Plus récente
+# que la dernière copie (restore.sh la redate après l'échange des bases), elle dit que cette copie
+# est aussi celle d'avant : on en refait une.
+DUMP="$(ls -1t backups/hub-*.sql.gz 2>/dev/null | grep -v '^backups/hub-avant-restauration-' | head -1)"
+ECARTEE="$(ls -1t backups/hub-avant-restauration-*.sql.gz 2>/dev/null | head -1)"
+if [ -z "$DUMP" ] || { [ -n "$ECARTEE" ] && ! [ "$DUMP" -nt "$ECARTEE" ]; } || [ -n "$(find "$DUMP" -mmin +1560 2>/dev/null)" ] || ! dump_ok "$DUMP"; then
   DUMP="backups/hub-$(date +%Y%m%d-%H%M)-chiffree.sql.gz"
   ${HUB_PG_DUMP:-docker compose exec -T db pg_dump -U hub -d hub --no-owner} | gzip -9 > "$DUMP.tmp" \
     && gzip -t "$DUMP.tmp" && mv "$DUMP.tmp" "$DUMP" || { rm -f "$DUMP.tmp"; fail "copie de la base impossible"; }
@@ -110,7 +182,7 @@ fi
 LIST="$(mktemp)"; trap 'rm -f "$LIST"' EXIT
 {
   echo "$DUMP"
-  for f in .env docker-compose.override.yml; do [ -f "$f" ] && echo "$f"; done
+  for f in .env .env.ssr docker-compose.override.yml; do [ -f "$f" ] && echo "$f"; done
   # data/caster-conf : ports d'écoute du caster choisis dans Vigie (bloc balisé de caster.yaml).
   # Sans lui, une installation neuve repart sur 2101 et une Station réglée pour pousser sur 443 ne
   # trouve plus le caster (essai de sauvegarde et restauration).
@@ -119,20 +191,33 @@ LIST="$(mktemp)"; trap 'rm -f "$LIST"' EXIT
   # restauration sur un autre serveur décroche toutes les stations du tunnel (audit du 8/11).
   [ -f /etc/wireguard/hub-server.key ] && echo /etc/wireguard/hub-server.key
   # Calibrations d'antennes individuelles, non retéléchargeables (l'ANTEX de l'IGS l'est).
-  [ -d data/antex ] && find data/antex -maxdepth 1 -type f -name '*.atx' -not -name 'igs20.atx' -size -16M
+  [ -d data/antex ] && find data/antex -maxdepth 1 -type f -name '*.atx' -not -name 'igs20.atx'
   ls -1 data/updates/signing.key* 2>/dev/null
   [ -d data/decipede ] && find data/decipede -type f -size -4M -not -path 'data/decipede/firmware/*'
   [ -f "$RECIP" ] && echo "$RECIP"
   [ -f "$CONF" ] && echo "$CONF"
 } | sort -u > "$LIST"
+# Fichiers trop gros pour être de la configuration : laissés dehors, mais en le disant.
+for d in data/tls data/wireguard data/caster-conf data/decipede; do
+  [ -d "$d" ] && find "$d" -type f -not -size -4M -not -path 'data/decipede/firmware/*' \
+    -printf 'attention : %p (%s octets) est trop gros, laissé hors de la sauvegarde\n' >&2
+done
 
 HOST="$(hostname -s 2>/dev/null | tr -c 'A-Za-z0-9\n' '-' | tr 'A-Z' 'a-z')"
 NAME="rtkc-hub-${HOST:-hub}-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.age"
-OUT="$DIR/$NAME"
-tar -czf - --files-from="$LIST" | age -R "$RECIP" -o "$OUT.part" || { rm -f "$OUT.part"; fail "archive ou chiffrement"; }
-mv "$OUT.part" "$OUT"
+archiver() {
+  OUT="$DIR/$NAME"
+  tar -czf - --files-from="$LIST" | age -R "$RECIP" -o "$OUT.part" && mv "$OUT.part" "$OUT" \
+    || { rm -f "$OUT.part"; return 1; }
+}
+if ! archiver; then
+  # Support monté mais en lecture seule ou plein : même repli que s'il manquait.
+  [ "$DIR" != "$LOCAL" ] || fail "${REFUS:+$REFUS ; }archive ou chiffrement"
+  replier "archive impossible à écrire dans $DIR (support en lecture seule ou plein ?)"
+  archiver || fail "$REFUS ; archive ou chiffrement"
+fi
 # Archive écrite dans un BACKUP_DIR déclaré sur une autre machine : copie hors machine faite.
-if [ "$(conf BACKUP_DIR_OFFSITE)" = 1 ]; then OFFSITE_OK=1; fi
+if [ -z "$REFUS" ] && [ "$(conf BACKUP_DIR_OFFSITE)" = 1 ]; then OFFSITE_OK=1; fi
 SIZE=$(stat -c %s "$OUT")
 COUNT=$(wc -l < "$LIST")
 ours() { grep -E "^rtkc-hub-${HOST:-hub}-[0-9]{8}T[0-9]{6}Z\.tar\.gz\.age$" | sort; }
@@ -143,7 +228,7 @@ if [ -n "$REMOTE" ]; then
   RCLONE="${HUB_RCLONE:-rclone}"
   command -v "$RCLONE" >/dev/null || fail "rclone absent : apt install rclone, puis rclone config"
   BASE="${REMOTE%/}"
-  timeout 1800 "$RCLONE" copyto "$OUT" "$BASE/$NAME" || fail "envoi vers $BASE"
+  timeout 1800 "$RCLONE" copyto "$OUT" "$BASE/$NAME" || fail "envoi vers $BASE${REFUS:+ ; $REFUS}"
   R=1
   OFFSITE_OK=1
   "$RCLONE" lsf --files-only "$BASE" 2>/dev/null | ours | head -n -"$KEEP" | while read -r old; do
@@ -152,4 +237,9 @@ if [ -n "$REMOTE" ]; then
 fi
 [ "$OFFSITE_CONF" = 1 ] || echo "attention : aucune copie hors de ce serveur (BACKUP_REMOTE ou BACKUP_DIR_OFFSITE=1) ; le hub lève une alerte" >&2
 echo "sauvegarde chiffrée : $OUT ($COUNT fichiers, $SIZE octets)${REMOTE:+, envoyée vers $REMOTE}"
+if [ -n "$REFUS" ]; then
+  echo "ÉCHEC : $REFUS" >&2
+  status 0 1 "$NAME" "$SIZE" 1 "$R" "$REFUS"
+  exit 1
+fi
 status 1 1 "$NAME" "$SIZE" 1 "$R" ""

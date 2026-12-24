@@ -4,10 +4,11 @@ name: Preuves du port C23 (bout en bout)
 # la CI. Tout tourne sur la boucle locale de la machine de GitHub, dans un espace réseau privé :
 # rien ne sort, aucun secret, aucun service extérieur.
 #
-#   - « rapides » (chaque PR sortie du brouillon qui touche le hub C, le port C23 ou le hub Rust) :
-#     normes gcc-14 et clang-18, essais du hub C sous ASan et UBSan, puis les essais d'intégration du
-#     hub Rust rejoués contre le hub C (make verif-integration : chaque essai joué sur le hub Rust et
-#     sur le hub C, réponses et bases comparées) ;
+#   - « rapides » (chaque PR sortie du brouillon et chaque poussée sur main qui touchent les chemins
+#     listés plus bas, et à la main) : normes gcc-14 et clang-18, essais du hub C sous ASan et UBSan
+#     (make check, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici), puis
+#     la politique de sécurité de contenu (make verif-csp). « make verif-integration » n'est pas lancé
+#     par cette tâche : son jeu de relevés figés n'est pas dans le dépôt ;
 #   - « chaînes » (chaque dimanche si main a changé dans la semaine, et à la main par
 #     workflow_dispatch : décision du propriétaire du 29/11/2026) : le hub C complet avec le vrai
 #     caster, la Station C seule, la Station C et le rover C avec le hub C (appairage, télémétrie,
@@ -41,7 +42,7 @@ on:
   schedule:
     - cron: '41 2 * * 0'
     - cron: '17 3 * * *'
-  # À la main (onglet Actions, « Run workflow ») : les deux tâches.
+  # À la main (onglet Actions, « Run workflow ») : les trois tâches (rapides, chaînes, banc).
   workflow_dispatch:
 
 permissions:

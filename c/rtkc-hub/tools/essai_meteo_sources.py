@@ -18,8 +18,14 @@ premier appel réel. Vérifie :
     à zéro, aucune valeur d'une source étiquetée comme d'une autre ;
   - réglages refusés (adresse sans {lat}/{lon}, accolade inconnue, paramètre de type clé, grille hors
     de 0,01° à 1°, bornes, champ inconnu) : rien n'est journalisé ;
+  - lecture des accords (…/meteo/accord et /meteo/accord/mes-bases) : le propriétaire voit ses bases et
+    la case qui partirait, jamais la base d'un autre ; aucun appel sortant, aucune écriture ;
   - accord par base : donné par le propriétaire seul, retiré par lui ou l'administrateur, journalisé ;
     retiré, les valeurs de la cellule sont effacées (sauf une autre base avec accord dans la cellule) ;
+  - changement de propriétaire (modification de la base, compte supprimé) : l'accord de l'ancien est effacé,
+    avec les valeurs de la cellule selon la même règle ;
+  - demandes croisées : un accord effacé pendant un appel à la source (rien n'est gardé ni montré), deux bases
+    de la même case qui le perdent ensemble, un compte supprimé pendant qu'il donne ou retire un accord ;
   - la position reçue par le faux serveur est un multiple EXACT de la grille (30 positions au hasard),
     une seule requête pour deux bases dans la même cellule, aucun nom de base, de compte ni de hauteur ;
   - cache : pas de nouvelle requête tant que la valeur est récente ; âge maximal : « — » ensuite ;
@@ -35,11 +41,19 @@ premier appel réel. Vérifie :
     pause demandée par la source (429) et sa suspension ; réglage illisible : tout reste éteint ;
   - pause 429 : gardée à l'extinction, au réglage et à la reprise ; rattachée à l'hôte (même serveur écrit
     autrement compris) ; jamais plus de 24 h ; l'essai manuel respecte l'accord par base ;
-  - conservation : les lignes plus vieilles que la durée réglée sont purgées.
+  - conservation : les lignes plus vieilles que la durée réglée sont purgées ;
+  - « Bases couvertes » (src/routes_meteo_bases.c), dans son propre hub et avec un faux serveur de courriel :
+    vue d'ensemble sans aucun appel sortant ni écriture, comptes justes, une base sans accord n'a jamais de
+    valeur même quand sa case en a, pagination ; rappel : un courriel par propriétaire, au plus un tous les
+    7 jours, refusé tant que « Prévenir le propriétaire » est éteint, aucun accord créé, aucune adresse gardée ;
+  - le même avec 200 propriétaires : journal des actions parcouru une fois par lecture, envoi arrêté après trois
+    échecs de suite, et arrêt du hub pendant un envoi lent (autant de traces que de courriels).
 
   tools/base_jetable.sh python3 -I tools/essai_meteo_sources.py --c build/mh-backoffice-san
+  (--seul-couvertes : seulement « Bases couvertes » ; --seul-croises : seulement les demandes croisées)
 """
 import argparse
+import email
 import http.server
 import json
 import os
@@ -47,6 +61,7 @@ import random
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -86,10 +101,10 @@ _dernier_ext = [0.0]
 def appel(port, methode, chemin, jeton=None, corps=None):
     # Le hub espace deux appels sortants d'au moins 1 s (débit 600/min) : on laisse passer ce délai.
     if chemin.endswith('/essai') or (chemin.endswith('/meteo') or '/meteo?' in chemin) and '/bases/' in chemin:
-        attente = 1.1 - (time.time() - _dernier_ext[0])
+        attente = 1.1 - (time.monotonic() - _dernier_ext[0])
         if attente > 0:
             time.sleep(attente)
-        _dernier_ext[0] = time.time()
+        _dernier_ext[0] = time.monotonic()
     tetes = {'Content-Type': 'application/json'} if corps is not None else {}
     if jeton:
         tetes['Authorization'] = f'Bearer {jeton}'
@@ -114,9 +129,9 @@ def connexion(port, nom, mdp):
     return v['token']
 
 
-def psql(pg_port, sql):
+def psql(pg_port, sql, db='essai'):
     p = subprocess.run(['psql', '-X', '-q', '-At', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'postgres',
-                        '-d', 'essai', '-v', 'ON_ERROR_STOP=1', '-c', sql], capture_output=True, timeout=60,
+                        '-d', db, '-v', 'ON_ERROR_STOP=1', '-c', sql], capture_output=True, timeout=60,
                        check=True)
     return p.stdout.decode().strip()
 
@@ -302,7 +317,9 @@ def essais(args, st, racine):
         for methode, chemin, corps in (('GET', R, None), ('PUT', R, {'enabled': False}), ('GET', S, None),
                                        ('POST', '/api/v1/meteo/sources/open-meteo/essai', {'lat': 1.0, 'lon': 1.0}),
                                        ('GET', '/api/v1/bases/MT01/meteo', None),
-                                       ('PUT', '/api/v1/bases/MT01/meteo/accord', {'enabled': True})):
+                                       ('PUT', '/api/v1/bases/MT01/meteo/accord', {'enabled': True}),
+                                       ('GET', '/api/v1/bases/MT01/meteo/accord', None),
+                                       ('GET', '/api/v1/meteo/accord/mes-bases', None)):
             s, _ = appel(port, methode, chemin, None, corps)
             verifier(f'{methode} {chemin} sans compte : 401', s == 401, str(s))
         for methode, chemin, corps in (('GET', R, None), ('GET', S, None), ('PUT', R, {'enabled': False}),
@@ -631,9 +648,9 @@ def essais(args, st, racine):
         psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
         regler({'timeout_s': 5})
         faux.reponse = (200, corps_om()[0], {}, 7.0)
-        t0 = time.time()
         s, v = appel(port, 'POST', '/api/v1/meteo/sources/open-meteo/essai', admin, {'lat': 48.8, 'lon': 2.3})
-        duree = time.time() - t0
+        # Mesurer depuis le départ de cette requête, après l’espacement imposé par appel().
+        duree = time.monotonic() - _dernier_ext[0]
         verifier('source trop lente : abandon au délai réglé, aucune valeur', v['result'] == 'echec'
                  and v['observation'] is None and 4 <= duree < 7 and etat_om()['echecs'] == 1,
                  f'{duree:.1f}s {message(v)}')
@@ -1495,7 +1512,169 @@ def essais(args, st, racine):
         verifier('serveur local : dernière heure passée lue (21:00 UTC : 991,0 hPa, 7,3 °C, 94 %, altitude 56 m)',
                  s == 200 and v['result'] == 'ok' and o.get('p_hpa') == 991.0 and o.get('t_c') == 7.3
                  and o.get('rh_pct') == 94 and o.get('h_ref_m') == 56.0, f'{s} {message(v)}')
+
+        print('Lecture des accords : le propriétaire voit ce qu\'il accorde, sans aucun appel')
+        MES = '/api/v1/meteo/accord/mes-bases'
+        jeton_autre = jetons['essai-autre']
+
+        def lire_accord(mp, jeton):
+            return appel(port, 'GET', f'/api/v1/bases/{mp}/meteo/accord', jeton)
+
+        psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:accord:%'")
+        psql(pg, "UPDATE bases SET owner_id = NULL WHERE mountpoint NOT IN ('MT01', 'MT02', 'MT03', 'MT04')")
+        base('MT20', 48.05, -1.67, 'essai-autre')
+        psql(pg, "INSERT INTO bases (mountpoint, origin, state, country, lat, lon) VALUES"
+                 " ('MTSP', 'local', 'active', 'FRA', 47.2, 1.0), ('MTDI', 'remote', 'active', 'FRA', 47.2, 1.0),"
+                 " ('MTAR', 'local', 'archived', 'FRA', 47.2, 1.0), ('MTNP', 'local', 'active', 'FRA', NULL, NULL)")
+        psql(pg, "UPDATE bases SET owner_id = (SELECT id FROM users WHERE username = 'essai-proprio')"
+                 " WHERE mountpoint IN ('MTDI', 'MTAR')")
+        psql(pg, "UPDATE bases SET owner_id = (SELECT id FROM users WHERE username = 'essai-autre') WHERE mountpoint = 'MTNP'")
+        s, v = regler({'enabled': True, 'active_modules': ['open-meteo'], 'grid_deg': 0.1, 'modules': module_om(),
+                       'resume_module': 'open-meteo'})
+        verifier('source allumée, grille de 0,1°', s == 200 and v['enabled'] is True and v['grid_deg'] == 0.1, f'{s} {message(v)}')
+        # une valeur périmée en base : une lecture des valeurs ferait un appel, la lecture d'un accord n'en fait pas
+        psql(pg, "UPDATE meteo_obs SET t_fetch = t_fetch - interval '2 days'")
+        reglages_avant = psql(pg, "SELECT md5(string_agg(key || value::text || updated_at::text, ',' ORDER BY key)) FROM settings"
+                                  " WHERE key LIKE 'meteo:%'")
+        obs_avant, journal_avant = n_obs(), int(psql(pg, 'SELECT count(*) FROM moderation_log'))
+        faux.requetes.clear()
+        s, v = lire_accord('MT01', proprio)
+        verifier('propriétaire de la base : 200, sans accord, il peut le donner, la case qui partirait est dite', s == 200
+                 and v == {'mountpoint': 'MT01', 'enabled': False, 'available': True, 'reason': "pas d'accord pour cette base",
+                           'can_give': True, 'can_withdraw': False, 'has_owner': True, 'cell': {'lat': 48.9, 'lon': 2.4},
+                           'grid_deg': 0.1, 'source': 'open-meteo',
+                           'attribution': {'text': 'Weather data by Open-Meteo.com', 'url': 'https://open-meteo.com/',
+                                           'license': 'CC BY 4.0', 'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+                                           'modified': None}}, f'{s} {message(v)}')
+        s, v = lire_accord('MT01', jeton_autre)
+        verifier('autre propriétaire : 403, rien de la base n\'est dit', s == 403 and 'cell' not in (v or {}), f'{s} {message(v)}')
+        for nom, jeton in (('opérateur', op), ('administrateur', admin)):
+            s, v = lire_accord('MT01', jeton)
+            verifier(f'{nom} : 200, il ne peut ni donner ni retirer un accord absent', s == 200 and v['can_give'] is False
+                     and v['can_withdraw'] is False and v['cell'] == {'lat': 48.9, 'lon': 2.4}, f'{s} {message(v)}')
+        for mp, quoi in (('MTDI', 'distante'), ('MTAR', 'archivée'), ('ABSENTE', 'absente'), ('MT%2001', 'au nom mal formé')):
+            s, _ = lire_accord(mp, proprio)
+            verifier(f'base {quoi} : 404', s == 404, str(s))
+        s, v = lire_accord('MTSP', admin)
+        verifier('base sans propriétaire : dite telle quelle, personne ne peut donner l\'accord', s == 200 and v['has_owner'] is False
+                 and v['can_give'] is False and 'sans propriétaire' in v['reason'], f'{s} {message(v)}')
+        s, v = appel(port, 'GET', MES, proprio)
+        verifier('mes bases : les siennes seulement (ni celles d\'un autre, ni la distante, ni l\'archivée)', s == 200
+                 and v == {'enabled': True, 'bases': [
+                     {'mountpoint': 'MT01', 'consent': False, 'cell': {'lat': 48.9, 'lon': 2.4}},
+                     {'mountpoint': 'MT02', 'consent': False, 'cell': {'lat': 48.9, 'lon': 2.4}},
+                     {'mountpoint': 'MT03', 'consent': False, 'cell': {'lat': 43.3, 'lon': 5.4}}],
+                     'without_consent': 3, 'grid_deg': 0.1, 'source': 'open-meteo'}, f'{s} {message(v)}')
+        s, v = appel(port, 'GET', MES, jeton_autre)
+        verifier('mes bases d\'un autre compte : les siennes ; base sans position : pas de case', s == 200
+                 and {b['mountpoint']: b['cell'] for b in v['bases']}
+                 == {'MT04': {'lat': 45.8, 'lon': 4.8}, 'MT20': {'lat': 48.1, 'lon': -1.7}, 'MTNP': None}, f'{s} {message(v)}')
+        for nom, jeton in (('opérateur', op), ('administrateur', admin)):
+            s, v = appel(port, 'GET', MES, jeton)
+            verifier(f'mes bases, {nom} sans base : liste vide', s == 200 and v['bases'] == [] and v['without_consent'] == 0,
+                     f'{s} {message(v)}')
+        verifier('lectures : zéro requête reçue par le faux serveur', len(faux.requetes) == 0, str(len(faux.requetes)))
+        verifier('lectures : aucune écriture (réglages, accords, valeurs, journal)',
+                 psql(pg, "SELECT md5(string_agg(key || value::text || updated_at::text, ',' ORDER BY key)) FROM settings"
+                          " WHERE key LIKE 'meteo:%'") == reglages_avant and n_obs() == obs_avant
+                 and int(psql(pg, 'SELECT count(*) FROM moderation_log')) == journal_avant, '')
+        on_avant = journal('meteo_accord_on')
+        for mp in ('MT01', 'MT02', 'MT03'):
+            accord(mp)
+        s, v = appel(port, 'GET', MES, proprio)
+        verifier('trois accords donnés : trois clés, trois lignes de journal, plus aucune base sans accord', s == 200
+                 and accord_gardes(pg) == 3 and journal('meteo_accord_on') == on_avant + 3 and v['without_consent'] == 0
+                 and all(b['consent'] for b in v['bases']), f'{s} {message(v)}')
+        droits = {nom: lire_accord('MT01', jeton)[1] for nom, jeton in (('proprio', proprio), ('admin', admin), ('op', op))}
+        verifier('accord donné : le propriétaire et l\'administrateur peuvent retirer, l\'opérateur non, raison vide',
+                 {k: (d['enabled'], d['can_give'], d['can_withdraw'], d['reason']) for k, d in droits.items()}
+                 == {'proprio': (True, False, True, None), 'admin': (True, False, True, None), 'op': (True, False, False, None)},
+                 message(droits))
+        accord('MTNP', jeton_autre)
+        s, v = lire_accord('MTNP', jeton_autre)
+        verifier('accord sans position : la raison le dit, pas de case', s == 200 and v['cell'] is None
+                 and v['reason'] == 'position de la base inconnue', f'{s} {message(v)}')
+        psql(pg, "UPDATE settings SET value = '{\"enabled\": \"oui\"}' WHERE key = 'meteo:accord:MT03'")
+        s, v = appel(port, 'GET', MES, proprio)
+        verifier('accord illisible : compté comme absent', s == 200 and v['without_consent'] == 1
+                 and lire_accord('MT03', proprio)[1]['enabled'] is False, f'{s} {message(v)}')
         regler({'enabled': False})
+        s, v = lire_accord('MT01', proprio)
+        s2, v2 = appel(port, 'GET', MES, proprio)
+        verifier('source éteinte : météo non proposée (available et enabled faux), accord toujours lisible et retirable',
+                 s == 200 and v['available'] is False and v['reason'] == 'sources météo éteintes' and v['enabled'] is True
+                 and v['can_withdraw'] is True and s2 == 200 and v2['enabled'] is False, f'{s} {message(v)} {message(v2)}')
+        verifier('donner et lire les accords : toujours zéro requête au faux serveur', len(faux.requetes) == 0, str(len(faux.requetes)))
+
+        print('Changement de propriétaire : l\'accord de l\'ancien est effacé, avec les valeurs que plus aucun accord ne couvre')
+        psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:accord:%'")
+        psql(pg, 'DELETE FROM meteo_obs')
+        mdp = secrets.token_urlsafe(18)
+        secrets_vus.append(mdp)
+        appel(port, 'POST', '/api/v1/users', admin, {'username': 'essai-parti', 'password': mdp, 'role': 'owner'})
+        parti = connexion(port, 'essai-parti', mdp)
+        ids = {u: int(psql(pg, f"SELECT id FROM users WHERE username = '{u}'")) for u in ('essai-proprio', 'essai-autre', 'essai-parti')}
+
+        def valeur(la, lo):
+            psql(pg, f"INSERT INTO meteo_obs (source, cell_lat, cell_lon, t_valid, t_fetch, kind, p_hpa, qualite)"
+                     f" VALUES ('open-meteo', {la}, {lo}, now(), now(), 'analyse', 1000, 0)")
+
+        def gardees(la, lo):
+            return n_obs(f'cell_lat = {la} AND cell_lon = {lo}')
+
+        def a_accord(mp):
+            return int(psql(pg, f"SELECT count(*) FROM settings WHERE key = 'meteo:accord:{mp}'")) == 1
+
+        def modifier(mp, corps, jeton=None):
+            return appel(port, 'PATCH', f'/api/v1/bases/{mp}', jeton or op, corps)[0]
+
+        def raisons():
+            return int(psql(pg, "SELECT count(*) FROM moderation_log WHERE action = 'meteo_accord_off'"
+                                " AND details->>'reason' = 'owner_changed'"))
+
+        base('CP1', 44.01, 1.01)                      # case 44.0 / 1.0
+        base('CP2', 44.02, 1.02)                      # même case
+        base('CP3', 46.01, 3.01)                      # case 46.0 / 3.0
+        base('CP4', 42.51, 2.51, 'essai-parti')       # case 42.5 / 2.5
+        base('CP5', 42.52, 2.52, 'essai-parti')       # même case
+        base('CP6', 44.03, 1.03, 'essai-parti')       # case de CP1 et CP2
+        for mp in ('CP1', 'CP2', 'CP3'):
+            accord(mp)
+        for mp in ('CP4', 'CP5', 'CP6'):
+            accord(mp, parti)
+        valeur(44.0, 1.0)
+        valeur(46.0, 3.0)
+        valeur(42.5, 2.5)
+        verifier('avant : six accords, une valeur dans chacune des trois cases', accord_gardes(pg) == 6 and n_obs() == 3, f'{accord_gardes(pg)} {n_obs()}')
+        s = modifier('CP3', {'owner_id': ids['essai-proprio'], 'network': 'essai'})
+        verifier('même propriétaire renvoyé : accord et valeurs gardés', s == 200 and a_accord('CP3') and gardees(46.0, 3.0) == 1, str(s))
+        s = modifier('CP3', {'owner_id': ids['essai-autre']}, proprio)
+        verifier('le propriétaire ne change pas le propriétaire : accord et valeurs gardés', s == 200 and a_accord('CP3')
+                 and gardees(46.0, 3.0) == 1, str(s))
+        s = modifier('CP3', {'owner_id': 999999999})
+        verifier('nouveau propriétaire inconnu : refusé, accord et valeurs gardés', s >= 400 and a_accord('CP3')
+                 and gardees(46.0, 3.0) == 1, str(s))
+        s = modifier('CP1', {'owner_id': ids['essai-autre']})
+        verifier('CP1 change de propriétaire : accord effacé, valeurs gardées pour CP2 et CP6 (même case, avec accord)', s == 200
+                 and not a_accord('CP1') and a_accord('CP2') and gardees(44.0, 1.0) == 1 and raisons() == 1, f'{s} {raisons()}')
+        s, v = lire_accord('CP1', jeton_autre)
+        verifier('le nouveau propriétaire n\'a rien accordé et peut choisir', s == 200 and v['enabled'] is False and v['can_give'] is True,
+                 f'{s} {message(v)}')
+        s = accord('CP1')[0]
+        verifier('l\'ancien propriétaire ne peut plus donner l\'accord : 403', s == 403 and not a_accord('CP1'), str(s))
+        s = modifier('CP3', {'owner_id': ids['essai-autre'], 'lat': 47.51, 'lon': 4.51})
+        verifier('CP3 change de propriétaire et de place en même temps : les valeurs de l\'ancienne case sont effacées', s == 200
+                 and not a_accord('CP3') and gardees(46.0, 3.0) == 0 and raisons() == 2, f'{s} {gardees(46.0, 3.0)}')
+        s = modifier('CP2', {'owner_id': 0})
+        verifier('CP2 n\'a plus de propriétaire : accord effacé, valeurs gardées pour CP6', s == 200 and not a_accord('CP2')
+                 and gardees(44.0, 1.0) == 1 and raisons() == 3, str(s))
+        s, _ = appel(port, 'DELETE', f"/api/v1/users/{ids['essai-parti']}", admin)
+        verifier('compte supprimé : ses trois accords et les valeurs de ses deux cases effacés, ses bases restent sans propriétaire',
+                 s == 200 and accord_gardes(pg) == 0 and n_obs() == 0 and raisons() == 6
+                 and int(psql(pg, "SELECT count(*) FROM bases WHERE mountpoint IN ('CP4', 'CP5', 'CP6') AND owner_id IS NULL")) == 3,
+                 f'{s} {accord_gardes(pg)} {n_obs()} {raisons()}')
+        s, _ = appel(port, 'DELETE', f"/api/v1/users/{ids['essai-parti']}", admin)
+        verifier('compte déjà supprimé : 404', s == 404, str(s))
     finally:
         rc = hub.arreter()
         faux.arreter()
@@ -1510,6 +1689,558 @@ def essais(args, st, racine):
              f'127.0.0.1:{faux.port}' not in journal_hub and '/v1/forecast' not in journal_hub, '')
 
 
+class FauxSmtp:
+    """Serveur SMTP en clair sur 127.0.0.1, réduit au dialogue d'un envoi ; garde chaque message reçu
+    ([destinataires], corps décodé). `refus` : répond 554 à DATA ; `lenteur` : secondes avant d'accepter un
+    message."""
+
+    def __init__(self):
+        self.recus, self.essais, self.refus, self.lenteur = [], 0, False, 0
+        self.sock = socket.socket()
+        self.sock.bind(('127.0.0.1', 0))
+        self.sock.listen(8)
+        self.port = self.sock.getsockname()[1]
+        threading.Thread(target=self._boucle, daemon=True).start()
+
+    def _boucle(self):
+        while True:
+            try:
+                c, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._session, args=(c,), daemon=True).start()
+
+    def _session(self, c):
+        f, rcpt = c.makefile('rb'), []
+        try:
+            c.sendall(b'220 faux.smtp ESMTP\r\n')
+            for ligne in f:
+                cmd = ligne.decode(errors='replace').strip()
+                haut, rep = cmd.upper(), b'250 ok'
+                if haut.startswith('MAIL FROM'):
+                    rcpt = []
+                elif haut.startswith('RCPT TO'):
+                    rcpt.append(cmd.split(':', 1)[1].strip().strip('<>'))
+                elif haut == 'DATA':
+                    self.essais += 1
+                    rep = b'554 refus'
+                    if not self.refus:
+                        c.sendall(b'354 suite\r\n')
+                        brut = b''
+                        for l2 in f:
+                            if l2 in (b'.\r\n', b'.\n'):
+                                break
+                            brut += l2
+                        time.sleep(self.lenteur)
+                        m = email.message_from_bytes(brut)
+                        self.recus.append((rcpt, m.get_payload(decode=True).decode('utf-8', 'replace').replace('\r\n', '\n')))
+                        rep = b'250 recu'
+                elif haut == 'QUIT':
+                    c.sendall(b'221 au revoir\r\n')
+                    return
+                c.sendall(rep + b'\r\n')
+        except OSError:
+            pass
+        finally:
+            c.close()
+
+    def arreter(self):
+        self.sock.close()
+
+
+def essais_couvertes(args, st, racine):
+    """« Bases couvertes » : GET /api/v1/meteo/bases et POST /api/v1/meteo/accord/rappel."""
+    port, pg = banc.port_libre(), st['pg_port']
+    faux, smtp = FauxServeur(), FauxSmtp()
+    faux.demarrer()
+    env = banc.env_hub(st, 'couvertes', port, racine)
+    env.update({'SMTP_URL': f'smtp://127.0.0.1:{smtp.port}', 'SMTP_FROM': 'Hub <hub@exemple.invalid>'})
+    hub = banc.Hub('c-meteo-couvertes', Path(args.c).resolve(), env, port, racine)
+    B, RAPPEL, SRC = '/api/v1/meteo/bases', '/api/v1/meteo/accord/rappel', '/api/v1/meteo/sources/settings'
+
+    def q(sql):
+        return psql(pg, sql, 'couvertes')
+
+    def empreinte():
+        """Tout ce qu'une lecture pourrait écrire : réglages (accords, compteurs), valeurs, journal des actions."""
+        return q("SELECT (SELECT md5(string_agg(key || value::text || updated_at::text, ',' ORDER BY key)) FROM settings),"
+                 " (SELECT md5(string_agg(m::text, ',' ORDER BY m::text)) FROM meteo_obs m), (SELECT count(*) FROM moderation_log)")
+
+    def accords():
+        return int(q("SELECT count(*) FROM settings WHERE key LIKE 'meteo:accord:%'"))
+
+    def rappels():
+        return int(q("SELECT count(*) FROM moderation_log WHERE action = 'meteo_accord_rappel'"))
+
+    rc = 1
+    try:
+        print('Bases couvertes : vue d\'ensemble')
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        jetons = {}
+        for role, nom in (('operator', 'couv-op'), ('viewer', 'couv-lecteur'), ('owner', 'couv-a'), ('owner', 'couv-b'),
+                          ('owner', 'couv-sans-adresse'), ('owner', 'couv-ferme')):
+            mdp = secrets.token_urlsafe(18)
+            appel(port, 'POST', '/api/v1/users', admin, {'username': nom, 'password': mdp, 'role': role})
+            jetons[nom] = connexion(port, nom, mdp)
+        op = jetons['couv-op']
+        q("UPDATE users SET email = username || '@exemple.invalid'")
+        q("UPDATE users SET email = NULL WHERE username = 'couv-sans-adresse'")
+        q("UPDATE users SET disabled = true WHERE username = 'couv-ferme'")
+
+        def base(mp, lat, lon, proprio, origine='local', etat='active'):
+            de = f"(SELECT id FROM users WHERE username = '{proprio}')" if proprio else 'NULL'
+            q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, owner_id) VALUES"
+              f" ('{mp}', '{origine}', '{etat}', 'FRA', {lat}, {lon}, {de})")
+
+        # Case 48,90 / 2,40 : CA1, CA2 et CB1 ; case 43,30 / 5,40 : CA3 ; case 45,80 / 4,80 : CA4.
+        base('CA1', 48.8566, 2.3522, 'couv-a')
+        base('CA2', 48.91, 2.41, 'couv-a')
+        base('CA3', 43.2965, 5.3698, 'couv-a')
+        base('CA4', 45.764, 4.8357, 'couv-a')
+        base('CB1', 48.9012, 2.3987, 'couv-b')
+        base('CSP', 47.2, 1.0, None)
+        base('CNP', 'NULL', 'NULL', 'couv-b')
+        base('CSA', 44.0, 1.0, 'couv-sans-adresse')
+        base('CFE', 44.1, 1.0, 'couv-ferme')
+        base('DIS1', 48.9, 2.4, 'couv-a', 'remote')
+        base('DIS2', 48.9, 2.4, None, 'proxy')
+        base('ARC', 48.9, 2.4, 'couv-a', 'local', 'archived')
+
+        for methode, chemin in (('GET', B), ('POST', RAPPEL)):
+            s, _ = appel(port, methode, chemin)
+            verifier(f'{methode} {chemin} sans compte : 401', s == 401, str(s))
+            s, _ = appel(port, methode, chemin, jetons['couv-a'])
+            verifier(f'{methode} {chemin} propriétaire de bases : 403', s == 403, str(s))
+        for nom in ('couv-op', 'couv-lecteur'):
+            s, _ = appel(port, 'POST', RAPPEL, jetons[nom])
+            verifier(f'rappel par {nom} : 403 (administrateur seulement)', s == 403, str(s))
+            s, _ = appel(port, 'GET', B, jetons[nom])
+            verifier(f'vue d\'ensemble par {nom} : 200', s == 200, str(s))
+
+        s, v = appel(port, 'GET', B, op)
+        verifier('source éteinte (état d\'origine) : comptes justes, aucune case servie, rien à montrer', s == 200
+                 and v['enabled'] is False and v['module'] is None and v['cells_max'] is None and v['daily_quota'] is None
+                 and v['counts'] == {'local': 9, 'remote': 2, 'consent': 0, 'covered': 0, 'no_owner': 1, 'cells': 0, 'cells_served': 0}
+                 and all(b['latest'] is None and b['reason'] == 'sources météo éteintes' and not b['served'] for b in v['bases'])
+                 and v['reminder']['blocked'] == 'source' and v['attribution'] is None, f'{s} {message(v)}')
+        s, _ = appel(port, 'POST', RAPPEL, admin)
+        verifier('source éteinte : rappel refusé (409), rien d\'envoyé', s == 409 and smtp.essais == 0, str(s))
+
+        s, v = appel(port, 'PUT', SRC, admin, {'enabled': True, 'active_modules': ['open-meteo'], 'grid_deg': 0.1,
+                                               'modules': {'open-meteo': {'url': faux.url(), 'rate_per_min': 600, 'daily_quota': 24}}})
+        verifier('source allumée vers le faux serveur', s == 200 and v['enabled'] is True, f'{s} {message(v)}')
+        s, v = appel(port, 'GET', B, op)
+        verifier('allumée, aucun accord : 0 couverte sur 9', s == 200 and v['counts']['covered'] == 0 and v['counts']['local'] == 9
+                 and v['calls_per_day_needed'] == 0, f'{s} {message(v)}')
+        for mp in ('CA1', 'CA2', 'CA3', 'CA4'):
+            appel(port, 'PUT', f'/api/v1/bases/{mp}/meteo/accord', jetons['couv-a'], {'enabled': True})
+        appel(port, 'PUT', '/api/v1/bases/CNP/meteo/accord', jetons['couv-b'], {'enabled': True})
+        # Valeurs gardées : fraîche, et PÉRIMÉE POUR LE CACHE (t_fetch ancien) : la fiche d'une base ferait un appel.
+        # CA3 : seulement trop ancienne. CA4 : seulement rejetée.
+        q("INSERT INTO meteo_obs (source, cell_lat, cell_lon, t_valid, t_fetch, kind, p_hpa, t_c, rh_pct, qualite) VALUES"
+          " ('open-meteo', 48.90, 2.40, now() - interval '40 minutes', now() - interval '2 days', 'analyse', 1001.5, 7.25, NULL, 0),"
+          " ('open-meteo', 48.90, 2.40, now() - interval '90 minutes', now() - interval '2 days', 'analyse', 990, 1, 50, 0),"
+          " ('open-meteo', 48.90, 2.40, now() - interval '10 minutes', now() - interval '2 days', 'analyse', 700, 1, 50, 2),"
+          " ('open-meteo', 43.30, 5.40, now() - interval '5 hours 10 minutes', now() - interval '2 days', 'analyse', 1010, 9, 50, 0),"
+          " ('open-meteo', 45.80, 4.80, now() - interval '10 minutes', now() - interval '2 days', 'analyse', 700, 1, 50, 2)")
+        faux.requetes.clear()
+        avant = empreinte()
+        for _ in range(10):
+            s, v = appel(port, 'GET', B, op)
+        verifier('dix lectures avec des valeurs périmées : zéro requête au faux serveur', s == 200 and len(faux.requetes) == 0,
+                 f'{s} {len(faux.requetes)}')
+        verifier('dix lectures : aucune écriture ni purge (réglages, valeurs, journal)', empreinte() == avant, '')
+        verifier('comptes : 9 locales, 2 distantes, 5 accords dont 4 avec position, 1 sans propriétaire, 3 cases, 2 portées par le quota',
+                 v['counts'] == {'local': 9, 'remote': 2, 'consent': 5, 'covered': 4, 'no_owner': 1, 'cells': 3, 'cells_served': 2}
+                 and v['calls_per_day_needed'] == 24 and v['daily_quota'] == 24 and v['cells_max'] == 2 and v['grid_deg'] == 0.1,
+                 message(v['counts']))
+        b = {x['mountpoint']: x for x in v['bases']}
+        verifier('liste : les bases locales en service seulement, triées', [x['mountpoint'] for x in v['bases']]
+                 == ['CA1', 'CA2', 'CA3', 'CA4', 'CB1', 'CFE', 'CNP', 'CSA', 'CSP'] and v['total'] == 9 and v['next'] is None, message(v['bases']))
+        l1 = b['CA1']['latest'] or {}
+        verifier('avec accord : la plus récente valeur non rejetée, son âge, et null pour ce qui manque', l1.get('p_hpa') == 1001.5
+                 and l1.get('t_c') == 7.25 and l1.get('rh_pct') is None and abs(l1.get('age_s', 0) - 2400) < 120
+                 and b['CA1']['reason'] is None and b['CA2']['latest'] == l1, message(b['CA1']))
+        verifier('SANS accord, dans la même case que CA1 et CA2 : aucune valeur', b['CB1']['latest'] is None
+                 and b['CB1']['stale_age_s'] is None and b['CB1']['served'] is False
+                 and b['CB1']['reason'] == "pas d'accord pour cette base", message(b['CB1']))
+        verifier('valeur trop ancienne : pas montrée, son âge est dit', b['CA3']['latest'] is None
+                 and abs((b['CA3']['stale_age_s'] or 0) - 18600) < 120 and 'plus vieille' in b['CA3']['reason'], message(b['CA3']))
+        verifier('valeur rejetée seulement : « aucune valeur reçue »', b['CA4']['latest'] is None
+                 and b['CA4']['reason'] == 'aucune valeur reçue', message(b['CA4']))
+        verifier('sans propriétaire, sans position : la raison le dit', 'sans propriétaire' in b['CSP']['reason']
+                 and b['CNP']['reason'] == 'position de la base inconnue', message([b['CSP'], b['CNP']]))
+        verifier('cases servies : la plus peuplée, puis l\'ordre de la case', b['CA1']['served'] and b['CA2']['served']
+                 and b['CA3']['served'] and not b['CA4']['served'], message(b))
+        verifier('mention d\'origine d\'Open-Meteo', (v['attribution'] or {}).get('license') == 'CC BY 4.0', message(v['attribution']))
+        texte = json.dumps(v)
+        verifier('aucune position, aucune case, aucun compte, aucune adresse dans la réponse', not any(
+            k in texte for k in ('48.8566', '48.9', '2.35', '"lat"', '"cell"', '"lon"', 'couv-', '@', f':{faux.port}')), texte[:300])
+
+        vues, apres = [], ''
+        for _ in range(9):
+            s, v = appel(port, 'GET', f'{B}?limit=4' + (f'&after={apres}' if apres else ''), op)
+            vues.append([x['mountpoint'] for x in v['bases']])
+            verifier(f'page de {len(vues[-1])} : comptes toujours ceux de tout le hub', v['counts']['local'] == 9 and v['total'] == 9, message(v['counts']))
+            apres = v['next']
+            if not apres:
+                break
+        verifier('pagination : chaque base une seule fois', vues == [['CA1', 'CA2', 'CA3', 'CA4'], ['CB1', 'CFE', 'CNP', 'CSA'], ['CSP']], str(vues))
+        s, v = appel(port, 'GET', f'{B}?without_consent=true&limit=2', op)
+        s2, v2 = appel(port, 'GET', f'{B}?without_consent=true&after=CFE', op)
+        verifier('filtre « sans accord »', s == 200 and [x['mountpoint'] for x in v['bases']] == ['CB1', 'CFE'] and v['total'] == 4
+                 and v['next'] == 'CFE' and [x['mountpoint'] for x in v2['bases']] == ['CSA', 'CSP'], f'{message(v)} {message(v2)}')
+        for mauvais in ('limit=0', 'limit=501', 'limit=x', 'autre=1'):
+            s, _ = appel(port, 'GET', f'{B}?{mauvais}', op)
+            verifier(f'paramètre refusé ({mauvais}) : 400', s == 400, str(s))
+
+        print('Rappel aux propriétaires : ce n\'est pas un accord')
+        # couv-a : trois bases sans accord ; couv-b : une (et CNP, avec accord).
+        for mp in ('CA1', 'CA2', 'CA3'):
+            appel(port, 'PUT', f'/api/v1/bases/{mp}/meteo/accord', jetons['couv-a'], {'enabled': False})
+        gardes = accords()
+        s, v = appel(port, 'GET', B, op)
+        verifier('« Prévenir le propriétaire » éteint d\'origine : la vue le dit', v['reminder']['blocked'] == 'notify_off'
+                 and v['reminder']['owners'] == 4 and v['reminder']['reachable'] == 2 and v['reminder']['due'] == 2, message(v['reminder']))
+        s, v = appel(port, 'POST', RAPPEL, admin)
+        verifier('« Prévenir le propriétaire » éteint : 403, rien d\'envoyé ni de noté', s == 403
+                 and (v or {}).get('code') == 'feature_disabled' and smtp.essais == 0 and rappels() == 0, f'{s} {message(v)}')
+        verifier('ce refus nomme la page de Vigie qui porte le réglage', '(Système › Données)' in (v or {}).get('error', ''), message(v))
+        appel(port, 'PUT', '/api/v1/bases-settings', admin, {'notify_owner': True})
+
+        q("INSERT INTO settings (key, value) VALUES ('conservation:jours', '{\"jours\": 6}')")
+        s, v = appel(port, 'POST', RAPPEL, admin)
+        verifier('journal des actions gardé moins de 7 jours : refus (la limite ne pourrait pas être tenue)', s == 409
+                 and '7 jours' in (v or {}).get('error', '') and smtp.essais == 0, f'{s} {message(v)}')
+        q("DELETE FROM settings WHERE key = 'conservation:jours'")
+
+        def attendre_fin():
+            for _ in range(200):
+                _, w = appel(port, 'GET', B, op)
+                if not w['reminder']['sending']:
+                    return w['reminder']
+                time.sleep(0.05)
+            return {}
+
+        smtp.refus = True
+        s, _ = appel(port, 'POST', RAPPEL, admin)
+        fin = attendre_fin()
+        verifier('serveur de courriel qui refuse : dit en échec, aucune trace gardée, ils restent à prévenir', s == 202
+                 and (fin.get('last') or {}).get('failed') == 2 and fin['last']['sent'] == 0 and rappels() == 0
+                 and fin['due'] == 2 and smtp.recus == [], f'{s} {message(fin)}')
+        smtp.refus = False
+        # Deux clics en même temps : jamais deux courriels au même propriétaire.
+        rs = []
+        fils = [threading.Thread(target=lambda: rs.append(appel(port, 'POST', RAPPEL, admin)[0])) for _ in range(4)]
+        [f.start() for f in fils]
+        [f.join() for f in fils]
+        fin = attendre_fin()
+        verifier('quatre demandes simultanées : les refus sont dits (409 ou 429)', 202 in rs and set(rs) <= {202, 409, 429}, str(rs))
+        dest = sorted(d for r, _ in smtp.recus for d in r)
+        verifier('UN courriel par propriétaire (trois bases sans accord : un seul) ; ni compte fermé, ni sans adresse',
+                 dest == ['couv-a@exemple.invalid', 'couv-b@exemple.invalid'], str(dest))
+        corps = {r[0]: t for r, t in smtp.recus}
+        ta, tb = corps.get('couv-a@exemple.invalid', ''), corps.get('couv-b@exemple.invalid', '')
+        verifier('le courriel dit combien de bases, que ce n\'est pas un accord, et mène à la page Bases', 'Vous avez 3 bases sans accord.' in ta
+                 and 'Vous avez 1 base sans accord.' in tb and "n'est pas un accord" in ta and '/api/' not in ta
+                 and ('/vigie/bases.html' in ta or 'rubrique Bases' in ta), ta)
+        verifier('rappel : aucun accord créé ni retiré', accords() == gardes, f'{gardes} -> {accords()}')
+        traces = q("SELECT string_agg(target || ' ' || details::text, '|') FROM moderation_log WHERE action = 'meteo_accord_rappel'")
+        verifier('noté une fois par propriétaire, avec son numéro de compte, sans nom ni adresse', rappels() == 2
+                 and '@' not in traces and 'couv-' not in traces and '"bases": 3' in traces, traces)
+        verifier('la vue dit le résultat : 2 envoyés, plus personne à prévenir avant 7 jours', fin['blocked'] == 'recent' and fin['due'] == 0
+                 and 6 * 86400 < fin['next_in_s'] <= 7 * 86400, message(fin))
+        s, v = appel(port, 'POST', RAPPEL, admin)
+        verifier('second rappel dans les 7 jours : 429, aucun courriel', s == 429 and len(smtp.recus) == 2, f'{s} {message(v)}')
+        # Le plus ancien rappel passe les 7 jours : lui seul est dû.
+        q("UPDATE moderation_log SET at = now() - interval '7 days 1 minute' WHERE action = 'meteo_accord_rappel'"
+          " AND target = (SELECT id::text FROM users WHERE username = 'couv-b')")
+        s, v = appel(port, 'POST', RAPPEL, admin)
+        attendre_fin()
+        verifier('après 7 jours : seul le propriétaire concerné est prévenu de nouveau', s == 202 and v == {'owners': 1}
+                 and [r for r, _ in smtp.recus[2:]] == [['couv-b@exemple.invalid']], f'{s} {message(v)} {smtp.recus[2:]}')
+        appel(port, 'PUT', '/api/v1/bases/CB1/meteo/accord', jetons['couv-b'], {'enabled': True})
+        for mp in ('CA1', 'CA2', 'CA3'):
+            appel(port, 'PUT', f'/api/v1/bases/{mp}/meteo/accord', jetons['couv-a'], {'enabled': True})
+        s, v = appel(port, 'POST', RAPPEL, admin)
+        verifier('tous les accords donnés : personne à prévenir (409)', s == 409 and 'aucun propriétaire' in (v or {}).get('error', ''), f'{s} {message(v)}')
+        verifier('de bout en bout : zéro requête au faux serveur météo', len(faux.requetes) == 0, str(len(faux.requetes)))
+    finally:
+        rc = hub.arreter()
+    verifier('arrêt propre du hub (couvertes)', rc == 0, f'code {rc}')
+    env.pop('SMTP_URL')
+    hub = banc.Hub('c-meteo-couvertes-sans-courriel', Path(args.c).resolve(), env, port, racine)
+    rc = 1
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        q("DELETE FROM settings WHERE key = 'meteo:accord:CB1'")
+        q("DELETE FROM moderation_log WHERE action = 'meteo_accord_rappel'")
+        s, v = appel(port, 'POST', RAPPEL, admin)
+        verifier('courriel du hub non réglé : 409, rien de noté', s == 409 and 'SMTP_URL' in (v or {}).get('error', '') and rappels() == 0,
+                 f'{s} {message(v)}')
+    finally:
+        rc = hub.arreter()
+        faux.arreter()
+        smtp.arreter()
+    verifier('arrêt propre du hub (sans courriel)', rc == 0, f'code {rc}')
+    for nom in ('c-meteo-couvertes', 'c-meteo-couvertes-sans-courriel'):
+        j = (racine / f'{nom}.log').read_text(errors='replace')
+        verifier(f'{nom} : journal sans rapport d\'assainisseur, sans nom de compte ni adresse', 'ERROR: AddressSanitizer' not in j
+                 and 'runtime error' not in j and 'LeakSanitizer' not in j and 'couv-' not in j and '@exemple.invalid' not in j, j[-1500:])
+
+
+def essais_rappel_nombreux(args, st, racine):
+    """200 propriétaires sans accord, dans un hub à part : coût d'une lecture, serveur de courriel en panne, et
+    arrêt du hub pendant un envoi lent."""
+    port, pg, n = banc.port_libre(), st['pg_port'], 200
+    smtp = FauxSmtp()
+    env = banc.env_hub(st, 'nombreux', port, racine)
+    env.update({'SMTP_URL': f'smtp://127.0.0.1:{smtp.port}', 'SMTP_FROM': 'Hub <hub@exemple.invalid>'})
+    B, RAPPEL = '/api/v1/meteo/bases', '/api/v1/meteo/accord/rappel'
+
+    def q(sql):
+        return psql(pg, sql, 'nombreux')
+
+    def traces():
+        return int(q("SELECT count(*) FROM moderation_log WHERE action = 'meteo_accord_rappel'"))
+
+    def parcours():
+        """Parcours du journal des actions depuis toujours : exact une fois le hub arrêté (ses connexions rendent
+        alors leurs compteurs)."""
+        return int(q("SELECT seq_scan + coalesce(idx_scan, 0) FROM pg_stat_user_tables WHERE relname = 'moderation_log'"))
+
+    print('Rappel à 200 propriétaires : coût, panne du courriel, arrêt du hub')
+    hub, rc = banc.Hub('c-meteo-nombreux-lecture', Path(args.c).resolve(), env, port, racine), 1
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        q(f"INSERT INTO users (username, role, password_hash, email) SELECT 'nomb-' || i, 'owner', '!', 'nomb-' || i ||"
+          f" '@exemple.invalid' FROM generate_series(1, {n}) i")
+        q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, owner_id) SELECT 'N' || id, 'local', 'active',"
+          " 'FRA', 45, 3, id FROM users WHERE username LIKE 'nomb-%'")
+        s, _ = appel(port, 'PUT', '/api/v1/meteo/sources/settings', admin, {
+            'enabled': True, 'active_modules': ['open-meteo'], 'grid_deg': 0.1,
+            'modules': {'open-meteo': {'url': 'http://127.0.0.1:9/?a={lat}&b={lon}', 'rate_per_min': 1, 'daily_quota': 24}}})
+        s2, _ = appel(port, 'PUT', '/api/v1/bases-settings', admin, {'notify_owner': True})
+        verifier('200 propriétaires préparés', s == 200 and s2 == 200, f'{s} {s2}')
+        lectures = 5
+        for _ in range(lectures):
+            s, v = appel(port, 'GET', B, admin)
+        verifier('200 propriétaires à prévenir', s == 200 and v['reminder']['due'] == n and v['reminder']['blocked'] is None, message(v.get('reminder')))
+    finally:
+        rc = hub.arreter()
+    verifier('arrêt propre du hub (nombreux, lecture)', rc == 0, f'code {rc}')
+    total = parcours()
+    verifier('cinq lectures : le journal des actions n\'est pas parcouru une fois par propriétaire', total < lectures * n / 4, str(total))
+
+    hub, rc, duree = banc.Hub('c-meteo-nombreux-arret', Path(args.c).resolve(), env, port, racine), 1, 0
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        smtp.refus = True
+        s, _ = appel(port, 'POST', RAPPEL, admin)
+        for _ in range(400):
+            _, v = appel(port, 'GET', B, admin)
+            if not v['reminder']['sending']:
+                break
+            time.sleep(0.05)
+        verifier('courriel en panne : arrêt après trois échecs de suite, aucune trace, tous restent à prévenir', s == 202 and smtp.essais == 3
+                 and v['reminder']['last']['failed'] == 3 and v['reminder']['due'] == n and traces() == 0, f'{smtp.essais} {message(v["reminder"])}')
+        smtp.refus, smtp.lenteur, smtp.essais = False, 0.5, 0
+        s, _ = appel(port, 'POST', RAPPEL, admin)
+        fin = time.time() + 30
+        while smtp.essais < 3 and time.time() < fin:
+            time.sleep(0.02)
+        verifier('envoi lent en cours', s == 202 and smtp.essais == 3, f'{s} {smtp.essais}')
+    finally:
+        t0 = time.time()
+        rc = hub.arreter()
+        duree = time.time() - t0
+    verifier('arrêt pendant l\'envoi : le hub s\'arrête proprement après le courriel en cours', rc == 0 and smtp.essais <= 4,
+             f'code {rc}, {duree:.1f} s, {smtp.essais} courriels commencés')
+    verifier('arrêt pendant l\'envoi : autant de traces que de courriels, personne n\'est noté prévenu sans l\'être',
+             traces() == len(smtp.recus) == smtp.essais, f'{traces()} traces, {len(smtp.recus)} courriels, {smtp.essais} commencés')
+
+    smtp.lenteur = 0
+    hub, rc = banc.Hub('c-meteo-nombreux-reprise', Path(args.c).resolve(), env, port, racine), 1
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        s, v = appel(port, 'GET', B, admin)
+        verifier('hub relancé : ceux qui n\'ont rien reçu sont toujours à prévenir', s == 200 and v['reminder']['due'] == n - len(smtp.recus)
+                 and v['reminder']['blocked'] is None, message(v.get('reminder')))
+    finally:
+        rc = hub.arreter()
+        smtp.arreter()
+    verifier('arrêt propre du hub (nombreux, reprise)', rc == 0, f'code {rc}')
+    for nom in ('lecture', 'arret', 'reprise'):
+        j = (racine / f'c-meteo-nombreux-{nom}.log').read_text(errors='replace')
+        verifier(f'nombreux, {nom} : journal sans rapport d\'assainisseur, sans nom de compte ni adresse', 'ERROR: AddressSanitizer' not in j
+                 and 'runtime error' not in j and 'LeakSanitizer' not in j and 'nomb-' not in j, j[-1500:])
+
+
+def essais_croises(args, st, racine):
+    """Accords et demandes en même temps : ce qu'un accord effacé couvrait ne revient jamais, et aucune demande
+    n'est coupée par une autre. Les croisements sont provoqués (source lente, verrou tenu exprès en base)."""
+    print('Demandes croisées : accord effacé pendant un appel, deux bases de la même case, compte supprimé pendant un accord')
+    port = banc.port_libre()
+    hub = banc.Hub('c-meteo-croises', Path(args.c).resolve(), banc.env_hub(st, 'croises', port, racine), port, racine)
+    faux = FauxServeur()
+    faux.demarrer()
+    pg, rc = st['pg_port'], 1
+
+    def q(sql):
+        return psql(pg, sql, 'croises')
+
+    def attendre(cond, delai=20):
+        fin = time.monotonic() + delai
+        while time.monotonic() < fin:
+            if cond():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def en_attente():
+        """Demandes du hub retenues par un verrou en base."""
+        return int(q("SELECT count(*) FROM pg_stat_activity WHERE datname = 'croises' AND usename = 'hub'"
+                     " AND wait_event_type = 'Lock'"))
+
+    class Verrou:
+        """Transaction ouverte à côté du hub : `sql` tient ses verrous jusqu'à la sortie du bloc (ROLLBACK)."""
+
+        def __init__(self, sql):
+            self.sql = sql
+
+        def __enter__(self):
+            self.p = subprocess.Popen(['psql', '-X', '-q', '-At', '-h', '127.0.0.1', '-p', str(pg), '-U', 'postgres', '-d', 'croises',
+                                       '-v', 'ON_ERROR_STOP=1'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            self.p.stdin.write(f"BEGIN;\n{self.sql};\n\\echo tenu\n")
+            self.p.stdin.flush()
+            for ligne in self.p.stdout:
+                if ligne.strip() == 'tenu':
+                    return self
+            raise RuntimeError('verrou d\'essai non posé')
+
+        def __exit__(self, *_):
+            self.p.stdin.write('ROLLBACK;\n')
+            self.p.stdin.close()
+            self.p.wait(timeout=20)
+            self.p.stdout.close()
+
+    def lancer(*a):
+        """Demande en parallèle : (fil, liste qui recevra la réponse)."""
+        rep = []
+        f = threading.Thread(target=lambda: rep.append(appel(port, *a)))
+        f.start()
+        return f, rep
+
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        jetons, ids = {}, {}
+        for nom in ('croise-a', 'croise-b', 'croise-c', 'croise-d'):
+            mdp = secrets.token_urlsafe(18)
+            appel(port, 'POST', '/api/v1/users', admin, {'username': nom, 'password': mdp, 'role': 'owner'})
+            jetons[nom] = connexion(port, nom, mdp)
+            ids[nom] = int(q(f"SELECT id FROM users WHERE username = '{nom}'"))
+
+        def base(mp, lat, lon, nom):
+            q(f"INSERT INTO bases (mountpoint, origin, state, country, lat, lon, owner_id) VALUES ('{mp}', 'local', 'active',"
+              f" 'FRA', {lat}, {lon}, {ids[nom]})")
+
+        def accord(mp, nom, oui=True):
+            return ('PUT', f'/api/v1/bases/{mp}/meteo/accord', jetons[nom], {'enabled': oui})
+
+        def accords(mp):
+            return int(q(f"SELECT count(*) FROM settings WHERE key = 'meteo:accord:{mp}'"))
+
+        def valeurs():
+            return int(q('SELECT count(*) FROM meteo_obs'))
+
+        s, v = appel(port, 'PUT', '/api/v1/meteo/sources/settings', admin,
+                     {'enabled': True, 'active_modules': ['open-meteo'], 'grid_deg': 0.1,
+                      'modules': {'open-meteo': {'url': faux.url(), 'rate_per_min': 600, 'daily_quota': 10000}}})
+        verifier('source allumée', s == 200 and v['enabled'] is True, f'{s} {message(v)}')
+
+        # 1. L'accord disparaît pendant que la source répond.
+        base('CX1', 48.81, 2.31, 'croise-a')
+        base('CX2', 45.01, 4.01, 'croise-a')
+        base('CX3', 43.01, 5.01, 'croise-c')
+        for quoi, mp, nom, geste in (
+                ('changement de propriétaire', 'CX1', 'croise-a', ('PATCH', '/api/v1/bases/CX1', admin, {'owner_id': ids['croise-b']})),
+                ('accord retiré', 'CX2', 'croise-a', accord('CX2', 'croise-a', False)),
+                ('compte supprimé', 'CX3', 'croise-c', ('DELETE', f"/api/v1/users/{ids['croise-c']}", admin))):
+            appel(port, *accord(mp, nom))
+            faux.requetes.clear()
+            faux.reponse = (200, corps_om()[0], {}, 3.0)
+            fil, rep = lancer('GET', f'/api/v1/bases/{mp}/meteo', admin)
+            parti = attendre(lambda: len(faux.requetes) == 1)
+            s, _ = appel(port, *geste)
+            pendant = not rep
+            fil.join(60)
+            s2, v = rep[0] if rep else (0, None)
+            verifier(f'{quoi} pendant un appel à la source : 200, accord effacé avant la réponse de la source', parti and pendant
+                     and s == 200 and accords(mp) == 0, f'{s} {parti} {pendant}')
+            verifier(f'{quoi} pendant un appel : la réponse de la source n\'est pas gardée', valeurs() == 0, str(valeurs()))
+            verifier(f'{quoi} pendant un appel : la lecture dit « pas d\'accord » et ne montre aucune valeur', s2 == 200
+                     and v['consent'] is False and v['latest'] is None and v['series'] == [] and v['cell'] is None
+                     and v['reason'] == "pas d'accord pour cette base", f'{s2} {message(v)}')
+            q('DELETE FROM meteo_obs')
+        faux.reponse = (200, corps_om()[0], {}, 0)
+        appel(port, *accord('CX1', 'croise-b'))
+        s, v = appel(port, 'GET', '/api/v1/bases/CX1/meteo', admin)
+        verifier('accord toujours là à la fin de l\'appel : valeur gardée et montrée', s == 200 and v['consent'] is True
+                 and v['latest'] is not None and valeurs() == 1, f'{s} {message(v)}')
+        q('DELETE FROM meteo_obs')
+
+        # 2. Deux bases de la même case perdent leur accord ensemble : la dernière doit effacer les valeurs.
+        base('CX4', 44.01, 1.01, 'croise-a')
+        base('CX5', 44.02, 1.02, 'croise-a')
+        for mp in ('CX4', 'CX5'):
+            appel(port, *accord(mp, 'croise-a'))
+        q("INSERT INTO meteo_obs (source, cell_lat, cell_lon, t_valid, t_fetch, kind, p_hpa, qualite)"
+          " VALUES ('open-meteo', 44.0, 1.0, now(), now(), 'analyse', 1000, 0)")
+        with Verrou(f"SELECT 1 FROM users WHERE id = {ids['croise-b']} FOR UPDATE"):
+            fils = [lancer('PATCH', f'/api/v1/bases/{mp}', admin, {'owner_id': ids['croise-b']}) for mp in ('CX4', 'CX5')]
+            retenues = attendre(lambda: en_attente() == 2)
+        for f, _ in fils:
+            f.join(60)
+        codes = [r[0][0] for _, r in fils if r]
+        verifier('deux bases de la même case changées ensemble : 200 et 200, plus d\'accord, plus de valeur', retenues
+                 and codes == [200, 200] and accords('CX4') + accords('CX5') == 0 and valeurs() == 0,
+                 f'{retenues} {codes} {valeurs()}')
+
+        # 3. Un compte supprimé pendant qu'il donne un accord, ou qu'il en retire un.
+        for oui, mp, nom in ((True, 'CX6', 'croise-a'), (False, 'CX7', 'croise-d')):
+            base(mp, 47.01, 0.51, nom)
+            cle = f"'meteo:accord:{mp}'"
+            if oui:
+                tenir = f"INSERT INTO settings (key, value) VALUES ({cle}, 'null')"
+            else:
+                appel(port, *accord(mp, nom))
+                tenir = f'SELECT 1 FROM settings WHERE key = {cle} FOR UPDATE'
+            with Verrou(tenir):
+                fa, ra = lancer(*accord(mp, nom, oui))
+                un = attendre(lambda: en_attente() == 1)
+                fd, rd = lancer('DELETE', f'/api/v1/users/{ids[nom]}', admin)
+                deux = attendre(lambda: en_attente() == 2)
+            fa.join(60)
+            fd.join(60)
+            codes = [r[0][0] for r in (ra, rd) if r]
+            verifier(f"compte supprimé pendant qu'il {'donne' if oui else 'retire'} un accord : 200 et 200, ni compte ni accord",
+                     un and deux and codes == [200, 200] and accords(mp) == 0
+                     and q(f'SELECT count(*) FROM users WHERE id = {ids[nom]}') == '0', f'{un} {deux} {codes} {accords(mp)}')
+    finally:
+        rc = hub.arreter()
+        faux.arreter()
+    verifier('arrêt propre du hub (demandes croisées)', rc == 0, f'code {rc}')
+    j = (racine / 'c-meteo-croises.log').read_text(errors='replace')
+    verifier('demandes croisées : journal sans rapport d\'assainisseur, sans nom de compte ni adresse', 'ERROR: AddressSanitizer' not in j
+             and 'runtime error' not in j and 'LeakSanitizer' not in j and 'croise-' not in j and '/v1/forecast' not in j, j[-1500:])
+
+
 def accord_gardes(pg):
     return int(psql(pg, "SELECT count(*) FROM settings WHERE key LIKE 'meteo:accord:%'"))
 
@@ -1517,6 +2248,8 @@ def accord_gardes(pg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', default=str(ICI.parent / 'build' / 'mh-backoffice-san'))
+    ap.add_argument('--seul-couvertes', action='store_true', help='seulement « Bases couvertes »')
+    ap.add_argument('--seul-croises', action='store_true', help='seulement les demandes croisées')
     args = ap.parse_args()
     url = os.environ.get('MH_PUB_DB_URL', '')
     m = re.match(r'postgres://postgres@127\.0\.0\.1:(\d+)/postgres', url)
@@ -1528,11 +2261,19 @@ def main():
           'jwt_secret': secrets.token_urlsafe(48), 'admin_password': secrets.token_urlsafe(18),
           'mapi_password': secrets.token_urlsafe(18)}
     subprocess.run(['psql', '-X', '-q', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'postgres', '-d', 'postgres',
-                    '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE ROLE hub LOGIN', '-c', 'CREATE DATABASE essai OWNER hub'],
+                    '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE ROLE hub LOGIN', '-c', 'CREATE DATABASE essai OWNER hub',
+                    '-c', 'CREATE DATABASE couvertes OWNER hub', '-c', 'CREATE DATABASE nombreux OWNER hub',
+                    '-c', 'CREATE DATABASE croises OWNER hub'],
                    check=True, timeout=60)
     code = 1
     try:
-        essais(args, st, racine)
+        if not args.seul_couvertes and not args.seul_croises:
+            essais(args, st, racine)
+        if not args.seul_couvertes:
+            essais_croises(args, st, racine)
+        if not args.seul_croises:
+            essais_couvertes(args, st, racine)
+            essais_rappel_nombreux(args, st, racine)
         code = 1 if echecs else 0
     finally:
         if code and os.environ.get('GARDER'):

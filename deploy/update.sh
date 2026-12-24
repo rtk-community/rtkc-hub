@@ -6,7 +6,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Maintenance déclarée au banc d'endurance (deploy/maintenance.sh) : l'arrêt des services pendant
 # la mise à jour n'est pas un défaut logiciel.
 . deploy/maintenance.sh
-BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"
+# Git sous l'identité de celui qui a cloné le dépôt, lancement par le minuteur de l'hôte compris.
+. deploy/git-depot.sh
+BRANCH="${1:-$(git_depot . rev-parse --abbrev-ref HEAD)}"
 verify_storage_overrides() {
   local effective active override
   effective=$(docker compose config --environment)
@@ -41,7 +43,7 @@ fi
 # garde pas un nom de copie valide, que la sauvegarde chiffrée de la nuit (la plus récente des
 # backups/hub-*.sql.gz) aurait emportée à la place de la base.
 AVANT="${RTKC_MAJ_AVANT:-backups/hub-avant-maj-$(date +%Y%m%d-%H%M).sql.gz}"
-AVANT_REV="${RTKC_MAJ_AVANT_REV:-$(git rev-parse HEAD)}"
+AVANT_REV="${RTKC_MAJ_AVANT_REV:-$(git_depot . rev-parse HEAD)}"
 # En cas d'échec après ce point, dire d'où l'on vient : la version et la copie de la base d'avant.
 fin() {
   local code=$?
@@ -67,19 +69,13 @@ maintenance_debut "mise à jour du hub (update.sh)"
   mv "$AVANT.tmp" "$AVANT"
 )
 echo "==> Récupération de $BRANCH"
-# Sous sudo, git tourne au nom de l'utilisateur qui a cloné : c'est lui qui a la clé SSH du dépôt.
-if [ -n "${SUDO_USER:-}" ] && [ "$(stat -c %U .git)" = "$SUDO_USER" ]; then
-  sudo -u "$SUDO_USER" git fetch origin "$BRANCH"
-  sudo -u "$SUDO_USER" git merge --ff-only "origin/$BRANCH"
-else
-  git fetch origin "$BRANCH"
-  git merge --ff-only "origin/$BRANCH"
-fi
+git_depot . fetch origin "$BRANCH"
+git_depot . merge --ff-only "origin/$BRANCH"
 # Ce script a pu changer avec la version récupérée. Bash lit le fichier au fur et à mesure et git le
 # remplace par un nouveau fichier : sans relance, c'est l'ancienne version qui ferait la suite et
 # sauterait les étapes nouvelles (20/12/2026 sur le serveur d’essai : data/caster-conf non préparé). La suite est
 # donc relancée depuis la nouvelle version, sans refaire la copie de la base ni la récupération.
-if ! git diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maintenance.sh; then
+if ! git_depot . diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maintenance.sh deploy/git-depot.sh; then
   echo "==> update.sh a changé avec cette version : la suite est faite par la nouvelle version"
   export RTKC_MAJ_SUITE=1 RTKC_MAJ_AVANT="$AVANT" RTKC_MAJ_AVANT_REV="$AVANT_REV" \
     RTKC_MAJ_MAINT_DEBUT="$MAINTENANCE_DEBUT" RTKC_MAJ_MAINT_MOTIF="$MAINTENANCE_MOTIF"
@@ -169,9 +165,28 @@ if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
   systemctl daemon-reload && systemctl enable rtkc-hub-host.service rtkc-hub-backup.service >/dev/null 2>&1 || true
   systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer >/dev/null 2>&1 || true
 fi
+# Services qui tournent en boucle sur un script monté depuis ce dossier, avec une image fixe : compose
+# ne voit aucun changement et garde le conteneur, dont l'interpréteur continue avec l'ancien script.
+# Recréés si le script est plus récent que le démarrage du conteneur (vrai aussi quand le script est
+# arrivé par une mise à jour précédente). Un service éteint ou absent n'est pas lancé.
+appliquer_scripts_montes() {
+  local couple service script id debut
+  for couple in backup:deploy/backup.sh certbot:deploy/frontal/certbot.sh ginan:deploy/ginan/entrypoint.sh; do
+    service=${couple%%:*} script=${couple#*:}
+    # Service d'un profil éteint : compose peut refuser son nom, il n'y a alors rien à recréer.
+    id=$(docker compose ps -q "$service" 2>/dev/null || true)
+    [ -n "$id" ] || continue
+    debut=$(docker inspect --format '{{.State.StartedAt}}' "$id")
+    debut=$(date -d "$debut" +%s)
+    [ "$(stat -c %Y "$script")" -ge "$debut" ] || continue
+    echo "==> $script a changé : le service $service est recréé"
+    docker compose up -d --no-deps --force-recreate "$service"
+  done
+}
 verify_storage_overrides
 echo "==> Construction et redémarrage"
 DOCKER_BUILDKIT=1 docker compose build
 docker compose up -d --remove-orphans
+appliquer_scripts_montes
 docker image prune -f >/dev/null
 docker compose ps
