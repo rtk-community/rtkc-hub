@@ -258,9 +258,12 @@
       var m = (d.src.modules || []).filter(function (k) { return k && k.id === MODULE; })[0];
       var url = String((m && m.settings && m.settings.url) || "").trim();
       var allume = !!d.src.enabled && actifs[0] === MODULE;
+      var garde = VigieMeteoSource.gardeRefusee(lg, d);
       plan.autre = autre;
       if (autre) { manque(src, x.autreSource); }
       else if (voulu && d.src.setting_unreadable) { manque(src, x.illisible); }
+      // Adresse gardée qui demande (ou laisse choisir) un modèle écarté : le maître ne l'allume pas et le dit.
+      else if (voulu && garde && !allume) { manque(src, garde, "om-avance", "mt-om-url"); }
       else if (voulu) {
         plan.om = true;
         plan.enLigne = !url || hoteDe(url) === "api.open-meteo.com";

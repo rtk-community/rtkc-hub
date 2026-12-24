@@ -595,6 +595,26 @@ function hubNeuf(o) {
       await s.fermer();
     }
 
+    // ------------------------------------------------------------ 12. adresse déjà gardée, service en ligne sans « models= » ou modèle écarté : jamais allumée
+    for (const [url, phrase] of [[ADRESSE_POSEE.replace('&models=dwd_icon_seamless', ''), 'L’adresse réglée ne nomme pas de modèle'],
+      [ADRESSE_LOCALE.replace('ecmwf_ifs025', 'arome_france'), 'Le modèle de l’adresse réglée n’est pas accepté sur ce hub']]) {
+      const h = hubNeuf();
+      h.src.url = url;
+      const s = await ouvrir(h), quoi = '« ' + phrase + ' »';
+      ok((await s.bloc.locator('[data-mt-modele]').innerText()).includes(phrase), quoi + ' : dit dans le panneau Open-Meteo');
+      const t = await fenetre(s);
+      ok(t.includes('Open-Meteo : coupé. ' + phrase) && !t.includes('Le hub contactera : Open-Meteo') && !t.includes('L’adresse déjà réglée est gardée'), quoi + ' : la fenêtre range Open-Meteo parmi ce qui reste coupé');
+      await valider(s, 'Allumer', 'active');
+      await calme(s);
+      eq([h.ecritures.map((e) => e.chemin), h.src.enabled, h.src.url], [[R.iono, R.tro], false, url], quoi + ' : Open-Meteo reste coupé, son adresse n\'est pas remplacée');
+      // L'interrupteur de détail suit la même règle, et mène au champ.
+      h.ecritures.length = 0;
+      await s.inter('source').click();
+      await s.bloc.locator('[data-partie="source"] .msg').filter({ hasText: phrase }).waitFor();
+      eq([await s.dlg.count(), h.ecritures.length, await s.page.evaluate(() => document.activeElement && document.activeElement.id)], [0, 0, 'mt-om-url'], quoi + ' : l\'interrupteur de détail n\'envoie rien et mène à l\'adresse');
+      await s.fermer();
+    }
+
     // ------------------------------------------------------------ tout le scénario : jamais l'accord, jamais les rovers, rien ne sort
     const toutes = tous.reduce((r, h) => r.concat(h.requetes), []);
     ok(toutes.filter((r) => !r.startsWith('GET ')).length >= 20, 'le scénario a bien envoyé des écritures (' + toutes.filter((r) => !r.startsWith('GET ')).length + ')');
