@@ -390,6 +390,8 @@ int vp_brouillage_epoque(vp_brouillage *b, ge_epoch t, const ge_epoch_obs *obs, 
         suivi *s = place(b, o->sat, t);
         if (!s) continue;
         size_t rang = (size_t)(s - b->s);
+        /* Un satellite donné deux fois à la même époque : le premier compte, une fois (un par place dans les tableaux). */
+        if (present[rang]) continue;
         present[rang] = true;
         n_sats++;
         n_sig += nf;

@@ -862,6 +862,33 @@ static void une_alarme_n_entre_pas_dans_le_niveau_appris(void)
     liberer(c);
 }
 
+/* Une époque abîmée où le même satellite est donné deux cents fois : il compte une fois, sans déborder des tableaux. */
+static void un_satellite_donne_plusieurs_fois_ne_compte_qu_une_fois(void)
+{
+    vp_reglages_brouillage r;
+    vp_reglages_brouillage_defaut(&r);
+    vp_brouillage *a = nullptr, *b = nullptr;
+    VERIFIER(vp_brouillage_creer(&r, position, &a) == GC_OK && vp_brouillage_creer(&r, position, &b) == GC_OK);
+    for (size_t k = 0; a && b && k < 3; k++) {
+        ge_epoch_obs e;
+        bool ok = copier_epoque(&origine[k], &e);
+        for (size_t i = 0; i < 200 && ok; i++) {
+            ge_sat_obs so = {.sat = origine[k].sats[0].sat, .has_glo_channel = origine[k].sats[0].has_glo_channel, .glo_channel = origine[k].sats[0].glo_channel};
+            for (size_t q = 0; q < origine[k].sats[0].n_signals && ok; q++) ok = ge_sat_obs_push(&so, &origine[k].sats[0].signals[q]) == GC_OK;
+            if (ok) ok = ge_epoch_obs_push(&e, &so) == GC_OK;
+            ge_sat_obs_free(&so);
+        }
+        VERIFIER(ok);
+        vp_br_sortie sa, sb;
+        VERIFIER(vp_brouillage_epoque(a, origine[k].t, &origine[k], &scene->run.nav, &sa) == GC_OK);
+        VERIFIER(vp_brouillage_epoque(b, origine[k].t, &e, &scene->run.nav, &sb) == GC_OK);
+        VERIFIER(sa.n_sats == sb.n_sats && sa.etat == sb.etat && sa.depassements == sb.depassements);
+        ge_epoch_obs_free(&e);
+    }
+    vp_brouillage_liberer(a);
+    vp_brouillage_liberer(b);
+}
+
 /* Ce que le détecteur compte comme perdu, époque par époque : un signal sans phase, ou dont le code ou la phase
  * n'est pas un nombre, est ignoré (une fréquence perdue) ; un satellite parti est compté une fois, pas à chaque
  * époque ; un satellite qui revient après une absence n'est pas un saut de cycle, même si sa phase a changé. */
@@ -1785,6 +1812,7 @@ int main(void)
     ESSAI(les_reglages_faux_et_les_epoques_en_arriere_sont_refuses);
     ESSAI(le_niveau_appris_est_le_rang_demande_des_tranches_de_la_fenetre);
     ESSAI(une_alarme_n_entre_pas_dans_le_niveau_appris);
+    ESSAI(un_satellite_donne_plusieurs_fois_ne_compte_qu_une_fois);
     ESSAI(les_signaux_inutilisables_sont_ignores_et_les_pertes_comptees_une_fois);
     ESSAI(au_dela_de_cinq_secondes_de_trou_deux_epoques_ne_se_comparent_plus);
     ESSAI(un_saut_annonce_ou_realigne_compte_dans_les_sauts);
