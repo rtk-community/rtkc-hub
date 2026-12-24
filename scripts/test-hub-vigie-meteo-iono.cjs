@@ -149,11 +149,11 @@ async function fauxHub() {
       await bloc.locator('main h1').waitFor();
       await page.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) main [data-attente]'));
     };
-    const R = B + '/iono?hours=24';
+    const R = B + '/iono?hours=24&detail=false';
     const serie24 = { enabled: true, elevation_mask_deg: 30, mountpoint: 'TEST', hours: 24, unit: 'TECU/min', latest: null, blocks: [], note: '' };
     api[B + '/iono'] = { ...serie24, enabled: false };
     await fiche();
-    eq([lectures.filter((l) => l === R).length, await carte.count()], [1, 0], 'fiche, mesure éteinte : une lecture, aucune carte');
+    eq([lectures.filter((l) => l === R).length, await carte.count()], [1, 0], 'fiche, mesure éteinte : une lecture, sans le détail par satellite, aucune carte');
     delete api[B + '/iono'];
     await fiche();
     eq(await carte.count(), 0, 'fiche, hub sans cette route (404) : aucune carte');

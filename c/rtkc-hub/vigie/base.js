@@ -7,8 +7,9 @@
 // propriétaire », propre au hub C : proposer, retirer ; accepter ou refuser pour le propriétaire). Les réglages de la
 // fiche (interrupteurs, antenne, état, identifiants, archivage, position ECEF, propriétaire) sont
 // dans « Accès et droits », avec la comparaison avec une station EPN (…/tropo/epn, propre au hub C)
-// l'agitation de l'ionosphère sur 24 heures (…/iono, propre au hub C) dans « Qualité » si sa mesure est allumée,
 // et l'accord du propriétaire pour la météo (…/meteo/accord, propre au hub C).
+// L'agitation de l'ionosphère sur 24 heures (…/iono, propre au hub C) est dans « Qualité », si sa mesure
+// est allumée ; la courbe ne se sert pas du détail par satellite, il n'est donc pas demandé.
 (function () {
   "use strict";
   var esc = VB.esc, MONO = VB.MONO;
@@ -425,7 +426,7 @@
       });
       lot("sessions", role !== "owner" ? "/api/v1/sessions?active=true&kind=source&mountpoint=" + e : null, function (r) { d.sessions = Array.isArray(r) ? r : []; });
       lot("offres", suit ? B + "/update-offers" : null, function (r) { d.offres = r && Array.isArray(r.offers) ? r.offers : []; });
-      if (st.voulu.qualite) { lot("iono", staff ? B + "/iono?hours=24" : null, function (r) { d.iono = r; }); }
+      if (st.voulu.qualite) { lot("iono", staff ? B + "/iono?hours=24&detail=false" : null, function (r) { d.iono = r; }); }
       if (st.voulu.qualite) { lot("demandes", suit ? B + "/survey-requests" : null, function (r) { d.demandes = r && Array.isArray(r.requests) ? r.requests : []; }); }
     }
     if (d.lu.rc) {
