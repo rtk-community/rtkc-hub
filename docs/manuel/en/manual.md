@@ -107,6 +107,8 @@ sudo ./deploy/update.sh
 ```
 
 Database backup, code retrieval, rebuild, migrations, restart.
+Without new code: « Déjà à jour » (already up to date), nothing is interrupted. **Do not power off or
+restart the machine meanwhile**; after an interruption, run the same command again.
 `docker compose` commands must be run **from the hub folder**.
 
 ### Firewall

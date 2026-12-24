@@ -106,6 +106,8 @@ sudo ./deploy/update.sh
 ```
 
 Sauvegarde de la base de données, récupération du code, reconstruction, migrations, redémarrage.
+Sans nouveau code : « Déjà à jour », rien n'est coupé. **N'éteignez pas et ne redémarrez pas la
+machine pendant ce temps** ; après une coupure, relancer la même commande.
 Les commandes `docker compose` se lancent **depuis le dossier du hub**.
 
 ### Pare-feu
