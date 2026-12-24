@@ -284,10 +284,12 @@ function reponse(etat, m, chemin, corps) {
       // Source éteinte : rien à donner ; un accord déjà donné reste retirable.
       etat = etatNeuf(); etat.allume = false; etat.bases.AAA2.consent = true;
       await ouvrirFiche('AAA1');
-      await attendreBloc('Le hub ne contacte aucun service météo. Rien ne sort.');
+      await attendreBloc('Rien n');
+      const eteinte = await texte(bloc());
+      ok(eteinte.includes('Le hub ne contacte pas Open-Meteo. Rien ne lui est envoyé pour cette base.') && !eteinte.includes('aucun service'), 'source éteinte : la phrase ne parle que d\'Open-Meteo (le Kp et l\'EPN peuvent être allumés)');
       eq([await bloc().getByRole('switch').count(), await bloc().getByRole('button').count()], [0, 0], 'source éteinte, sans accord : aucun bouton sans effet');
       await ouvrirFiche('AAA2');
-      await attendreBloc('Rien ne sort.');
+      await attendreBloc('Rien ne lui est envoyé pour cette base.');
       eq(await inter().getAttribute('aria-checked'), 'true', 'source éteinte, accord déjà donné : le propriétaire peut encore le retirer');
       etat = etatNeuf(); etat.source = 'autre';
       await ouvrirFiche('AAA1');
