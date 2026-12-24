@@ -420,9 +420,14 @@ fi
 frontal_prefix_ok "$(frontal_prefix_from_env)" \
   || die "FRONTAL_SUBNET_PREFIX invalide (trois octets privés RFC 1918, ex. 172.31.254)"
 say "Construction des images (15 à 30 min la première fois sur Raspberry Pi)"
+# Même verrou que deploy/update.sh ; « <> » : jamais bloqué par un tube nommé, rien de vidé.
+mkdir -p backups
+exec 9<> backups/.maj.verrou
+flock -w 5 9 || die "une mise à jour ou une autre opération est en cours : attendre sa fin"
 DOCKER_BUILDKIT=1 docker compose build
 say "Démarrage de la pile"
 docker compose up -d
+exec 9>&-
 
 say "Attente du back-office"
 HUB_UP=0

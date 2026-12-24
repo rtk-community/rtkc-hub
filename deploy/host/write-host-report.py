@@ -10,7 +10,7 @@ import time
 
 
 def publish(directory, name, payload):
-    if name not in {"updates.json", "action-result.json", "action.log", "hub-check-done"}:
+    if name not in {"updates.json", "action-result.json", "action.log", "hub-check-done", "maj-suivi.json"}:
         raise ValueError("invalid report name")
     if not payload.strip():
         raise ValueError("empty host report")
@@ -200,6 +200,39 @@ def take_request(directory, now=None):
         os.close(fd)
 
 
+def refuse_request(directory):
+    """Request left while an update was running: removed, marked done (the agent container may
+    write it again after its restart) and named, never executed."""
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    refused = ""
+    try:
+        for name in ("request.json", "request"):
+            claimed = _claim(fd, name)
+            if claimed is None:
+                continue
+            try:
+                raw, _ = _read_small(fd, claimed, 4096)
+                if name == "request.json":
+                    req = json.loads((raw or b"").decode("utf-8"))
+                    action, ident = req["action"], req["id"]
+                    if _dated_action(action) and isinstance(ident, str) and 0 < len(ident) <= 40 \
+                            and all(c in "0123456789-:.TZ" for c in ident):
+                        if ident != _last_done(fd):
+                            refused = action
+                            publish_done(fd, ident)
+                elif raw and raw.decode("ascii").strip() in ACTIONS:
+                    refused = refused or raw.decode("ascii").strip()
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
+                pass
+            finally:
+                os.unlink(claimed, dir_fd=fd)
+    finally:
+        os.close(fd)
+    if refused:
+        _log("demande refusée, reçue pendant une mise à jour du hub : " + refused)
+    return refused
+
+
 def mark_installed(directory, now=None):
     """First run of this agent: its date, before which no pending request is executed."""
     now = time.time() if now is None else now
@@ -238,6 +271,8 @@ def hub_notes(log_text, limit=20):
 if __name__ == "__main__":
     if sys.argv[2] == "--take-request":
         print(take_request(sys.argv[1]))
+    elif sys.argv[2] == "--refuse-request":
+        print(refuse_request(sys.argv[1]))
     elif sys.argv[2] == "--mark-installed":
         mark_installed(sys.argv[1])
     else:

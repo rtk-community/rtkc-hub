@@ -47,7 +47,7 @@ report() {
   # vérifiable), jamais 0, qui voudrait dire « à jour ». Un retard déjà connu reste vrai.
   # Les refus de git restent dans le journal du service.
   rev=$(git_depot "$HUB_DIR" rev-parse --short HEAD || echo "")
-  branch=$(git_depot "$HUB_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+  branch=$(depot_branche "$HUB_DIR" 2>/dev/null || echo "")
   behind=null
   debut=$(date -u +%FT%TZ)
   if [ -n "$rev" ]; then
@@ -98,8 +98,17 @@ json.dump({
 PY
 }
 
+# Verrou de deploy/update.sh, gardé par ce script seul (« 9>&- » sur les programmes lancés).
+prendre_verrou() {
+  mkdir -p "$HUB_DIR/backups"
+  # « <> » : un tube nommé posé là par un conteneur ne bloque pas, rien n'est vidé.
+  exec 9<> "$HUB_DIR/backups/.maj.verrou" || return 1
+  flock -n 9 || { exec 9>&-; return 1; }
+}
+REFUS_MAJ="Refusé : le hub se met à jour (ou une restauration est en cours). Rien n'a été fait ; à redemander ensuite."
+
 run_request() {
-  local req
+  local req faire refus=false tardive code=0
   req=$(python3 "$HUB_DIR/deploy/host/write-host-report.py" "$D" --take-request) || return 1
   [ -n "$req" ] || return 0
   # Recherche des versions publiées : rien à exécuter, le relevé qui suit interroge le dépôt distant.
@@ -107,37 +116,58 @@ run_request() {
   if [ "$req" = hub-check ]; then RECHERCHE=true; return 0; fi
   local start; start=$(date -u +%FT%TZ)
   local ok=true out
+  faire=$req
+  case "$req" in
+    upgrade|prune|reboot) prendre_verrou || { refus=true; faire=refus; } ;;
+  esac
 
   # Le résultat est celui du programme, pas celui de « tail » : pipefail, dans le seul
   # sous-interpréteur de la commande. Le nettoyage échoue si l'une de ses étapes échoue.
-  case "$req" in
+  case "$faire" in
+    refus)
+      ok=false out=$REFUS_MAJ ;;
     upgrade)
-      out=$(set -o pipefail; apt-get -y -q upgrade 2>&1 | tail -40) || ok=false ;;
+      out=$(exec 9>&-; set -o pipefail; apt-get -y -q upgrade 2>&1 | tail -40) || ok=false ;;
     prune)
-      out=$(code=0
+      out=$(exec 9>&-; code=0
         docker image prune -f 2>&1 || code=1
         docker builder prune -f --filter until=168h 2>&1 || code=1
         journalctl --vacuum-size=200M 2>&1 || code=1
         exit "$code") || ok=false ;;
     hub-update)
-      out=$(set -o pipefail; cd "$HUB_DIR" && ./deploy/update.sh 2>&1 | tail -60) || ok=false ;;
+      out=$(set -o pipefail; cd "$HUB_DIR" && ./deploy/update.sh 2>&1 | tail -60) || code=$? ;;
     hub-update@*)
-      out=$(set -o pipefail; cd "$HUB_DIR" && ./deploy/update.sh --version "${req#hub-update@}" 2>&1 | tail -60) || ok=false ;;
+      out=$(set -o pipefail; cd "$HUB_DIR" && ./deploy/update.sh --version "${req#hub-update@}" 2>&1 | tail -60) || code=$? ;;
     reboot)
       out="redémarrage demandé" ;;
     *)
       out="demande inconnue : $req"; ok=false ;;
   esac
+  case "$req" in
+    hub-update*)
+      [ "$code" = 0 ] || ok=false
+      [ "$code" != 75 ] || refus=true # verrou de mise à jour déjà pris
+      # Demande arrivée entre-temps : retirée et notée, jamais exécutée dans la foulée.
+      tardive=$(python3 "$HUB_DIR/deploy/host/write-host-report.py" "$D" --refuse-request || true)
+      case "$tardive" in
+        "") ;;
+        hub-check) RECHERCHE=true ;; # le relevé qui suit y répond
+        *) out="$out
+Demande « $tardive » reçue pendant la mise à jour : refusée, à redemander." ;;
+      esac ;;
+  esac
   printf '== %s demande : %s\n%s\n' "$start" "$req" "$out" | write_host_file action.log
-  python3 - action-result.json "$req" "$start" "$ok" "$out" <<'PY' | write_host_file action-result.json
+  python3 - action-result.json "$req" "$start" "$ok" "$out" "$refus" <<'PY' | write_host_file action-result.json
 import json, sys, datetime
-f, req, start, ok, out = sys.argv[1:6]
+f, req, start, ok, out, refus = sys.argv[1:7]
 json.dump({"action": req, "started_at": start, "finished_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-           "ok": ok == "true", "output": out[-4000:]}, sys.stdout)
+           "ok": ok == "true", "output": out[-4000:], **({"refus": "maj_en_cours"} if refus == "true" else {})}, sys.stdout)
 PY
-  if [ "$req" = reboot ]; then
+  if [ "$req" = reboot ] && [ "$ok" = true ]; then
     sync; systemctl reboot
+    return
   fi
+  exec 9>&-
 }
 
 python3 "$HUB_DIR/deploy/host/write-host-report.py" "$D" --mark-installed || exit 1

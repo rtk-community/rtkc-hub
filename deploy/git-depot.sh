@@ -13,7 +13,7 @@ git_depot() {
   # Pas de dépôt (installation depuis une archive) : git le dit lui-même.
   uid=$(stat -c %u "$dossier/.git" 2>/dev/null) || uid=0
   if [ "$(id -u)" != 0 ] || [ "$uid" = 0 ]; then
-    (cd "$dossier" && git "$@")
+    (cd "$dossier" && git "$@") 9>&-
     return
   fi
   compte=$(getent passwd "$uid" || true)
@@ -22,7 +22,18 @@ git_depot() {
   else
     gid=$(stat -c %g "$dossier/.git") maison=/nonexistent groupes=--clear-groups
   fi
-  (cd "$dossier" && HOME="$maison" setpriv --reuid="$uid" --regid="$gid" "$groupes" git "$@")
+  (cd "$dossier" && HOME="$maison" setpriv --reuid="$uid" --regid="$gid" "$groupes" git "$@") 9>&-
+}
+
+# depot_branche DOSSIER : branche suivie ; dépôt détaché : branche par défaut du dépôt distant (main sinon).
+depot_branche() {
+  local b
+  b=$(git_depot "$1" rev-parse --abbrev-ref HEAD) || return
+  if [ "$b" = HEAD ]; then
+    b=$(git_depot "$1" symbolic-ref -q --short refs/remotes/origin/HEAD) || b=origin/main
+    b=${b#origin/}
+  fi
+  printf '%s\n' "$b"
 }
 
 # depot_recuperer DOSSIER : interroge le dépôt distant une seule fois. En plus de ce que le clone suit

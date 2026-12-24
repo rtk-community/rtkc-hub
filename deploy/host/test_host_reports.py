@@ -44,6 +44,23 @@ class HostReportTest(unittest.TestCase):
             request.write_text("upgrade" + " " * 130)
             self.assertEqual(take_request(root), "")
 
+    def test_request_left_during_an_update_is_refused_for_good(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = pathlib.Path(path)
+            self.assertEqual(helpers["refuse_request"](root), "")
+            dated(root, action="reboot")
+            self.assertEqual(helpers["refuse_request"](root), "reboot")
+            self.assertFalse((root / "request.json").exists())
+            dated(root, action="reboot")  # réécrite telle quelle par le conteneur
+            self.assertEqual(take_request(root, now=T0 + 60), "")
+            for bad in ("[" * 4000, "[]", '{"action": "rm -rf", "id": "1"}', '{"action": "reboot", "id": 1}'):
+                (root / "request.json").write_text(bad)
+                self.assertEqual(helpers["refuse_request"](root), "")
+                self.assertFalse((root / "request.json").exists())
+            (root / "request").write_text("prune\n")
+            self.assertEqual(helpers["refuse_request"](root), "prune")
+            self.assertFalse((root / "request").exists())
+
     def test_incident_request_pending_before_installation_is_refused(self):
         # 20/12/2026 : demande créée à 12:01:43Z, agent installé à 12:08, exécutée à 12:08:45.
         with tempfile.TemporaryDirectory() as path:
