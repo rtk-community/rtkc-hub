@@ -68,7 +68,8 @@ mh_seuil_etat mh_seuil_controle_lire(const mh_seuil_env *s, const char *brut, ui
 		return MH_SEUIL_BORNE;
 	}
 	*valeur = v;
-	return MH_SEUIL_REGLE;
+	/* docker-compose.yml donne toujours une valeur : égale à celle d'origine, personne n'y a touché. */
+	return v == (uint64_t)s->origine ? MH_SEUIL_ORIGINE : MH_SEUIL_REGLE;
 }
 
 static const char *etat_nom(mh_seuil_etat e)

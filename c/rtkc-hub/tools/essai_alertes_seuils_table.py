@@ -3,7 +3,7 @@
 # Copyright (C) 2024-2026 RTK Community
 """La table des seuils d'alerte montrés dans Vigie (src/alertes_seuils.c) dit la même chose que le code
 qui applique ces seuils : valeurs d'origine et bornes de src/service_probe.c (rovers de contrôle) et
-valeurs d'origine de src/config.c (ALERT_*), et valeurs fixes relues là où elles s'appliquent (FIXES).
+valeurs d'origine de src/config.c (ALERT_*), valeurs données par docker-compose.yml, et valeurs fixes relues là où elles s'appliquent (FIXES).
 Aucun programme lancé à part l'essai unitaire
 (« --table »), aucune base, aucun réseau.
 
@@ -42,6 +42,7 @@ def verifier(cond, quoi):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--essai', required=True)
+    ap.add_argument('--compose', default=str(Path(__file__).resolve().parents[3] / 'docker-compose.yml'))
     ap.add_argument('--src', default=str(Path(__file__).resolve().parent.parent / 'src'))
     a = ap.parse_args()
     src = Path(a.src)
@@ -62,6 +63,10 @@ def main():
         r'num\(get, ctx, "(SERVICE_PROBE_\w+)"[^;]*;\s*s->(\w+) =', sonde)}
     alertes = {m[1]: float(m[2]) for m in re.finditer(r'get_(?:i64|f64)\("(ALERT_\w+)", "([0-9.]+)"', config)}
 
+    # docker-compose.yml donne toujours une valeur à ces variables : « NOM: ${NOM:-valeur} ».
+    compose = {m[1]: float(m[2]) for m in re.finditer(r'^\s+(\w+): \$\{\1:-([0-9.]+)\}$',
+                                                      Path(a.compose).read_text(encoding='utf-8'), re.M)}
+
     table = subprocess.run([a.essai, '--table'], capture_output=True, text=True, check=True).stdout.split('\n')
     lignes = [l.split() for l in table if l.strip()]
     verifier(len(lignes) == 9 + len(FIXES), f'table : {9 + len(FIXES)} seuils ({len(lignes)})')
@@ -70,6 +75,9 @@ def main():
     for groupe, ident, variable, org, borne, mn, mx in lignes:
         org, mn, mx = float(org), float(mn), float(mx)
         vus.add(variable)
+        if variable != '-':
+            verifier(compose.get(variable) == org,
+                     f'{variable} : docker-compose.yml donne la valeur d’origine {org:g} ({compose.get(variable)})')
         if (groupe, ident) in FIXES:
             fixes_vus.add((groupe, ident))
             fichier, motif, facteur = FIXES[(groupe, ident)]

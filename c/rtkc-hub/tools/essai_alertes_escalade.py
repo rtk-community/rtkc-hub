@@ -113,7 +113,8 @@ def jouer(binaire, poller, base_url, racine):
     crochet = f'http://127.0.0.1:{srv.server_address[1]}/crochet-secret'
     env = {'ADMIN_PASSWORD': ADMIN, 'MH_POLLER': str(poller), 'ALERT_WEBHOOK_PRIVE': '1',
            'SMTP_URL': f'smtp://127.0.0.1:{smtp.server_address[1]}', 'SMTP_FROM': 'Hub <hub@exemple.invalid>',
-           'ALERT_LATENCY_MS': '1500', 'SERVICE_PROBE_MIN_SATS': '500'}
+           'ALERT_LATENCY_MS': '1500', 'SERVICE_PROBE_MIN_SATS': '500',
+           'SERVICE_PROBE_LATENCY_MS': '2000'}
 
     def alerte(cle, niveau='critical', age_min=120, reste=''):
         return q("INSERT INTO alerts (key, level, source, message, opened_at) VALUES"
@@ -215,7 +216,7 @@ def jouer(binaire, poller, base_url, racine):
         s = {x['group'] + '.' + x['id']: (x['value'], x['state']) for x in (js or {}).get('items', [])}
         verifier(st == 200 and len(s) == 21 and s.get('flux.latency_warn_ms') == (1500, 'set')
                  and s.get('controle.min_sats') == (200, 'clamped') and s.get('flux.silent_after_s') == (60, 'default')
-                 and s.get('serveur.temp_c') == (80, 'fixed'), f'seuils en vigueur : réglé, ramené à la borne, d\'origine, fixe ({s})')
+                 and s.get('controle.latency_warn_ms') == (2000, 'default') and s.get('serveur.temp_c') == (80, 'fixed'), f'seuils en vigueur : réglé, ramené à la borne, d\'origine, fixe ({s})')
         codes.append(h.arreter())
         # 5. Redémarrage, avec un webhook qui refuse et sans courriel.
         ETAT.update(statut=500, webhooks=[], courriels=[])

@@ -86,7 +86,9 @@ static void seuils(void)
 	/* lue telle quelle, espaces et « + » permis */
 	CHECK(mh_seuil_controle_lire(lat, "3500", &v) == MH_SEUIL_REGLE && v == 3500);
 	CHECK(mh_seuil_controle_lire(lat, " +3500 ", &v) == MH_SEUIL_REGLE && v == 3500);
-	CHECK(mh_seuil_controle_lire(lat, "2000", &v) == MH_SEUIL_REGLE && v == 2000);
+	/* égale à la valeur d'origine (docker-compose.yml la donne toujours) : personne n'y a touché */
+	CHECK(mh_seuil_controle_lire(lat, "2000", &v) == MH_SEUIL_ORIGINE && v == 2000);
+	CHECK(mh_seuil_controle_lire(sats, " +8", &v) == MH_SEUIL_ORIGINE && v == 8);
 	/* hors bornes : ramenée à la borne, et dit */
 	CHECK(mh_seuil_controle_lire(lat, "5", &v) == MH_SEUIL_BORNE && v == 100);
 	CHECK(mh_seuil_controle_lire(lat, "999999999", &v) == MH_SEUIL_BORNE && v == 600000);
@@ -148,6 +150,19 @@ static void seuils(void)
 		CHECK(vaut(ligne(d, "controle", "resolve_after"), 2, "default"));
 		json_decref(d);
 	}
+	/* Installation Docker à laquelle personne n'a touché : les cinq variables sont là, avec la valeur
+	 * d'origine ; tout est dit « valeur d'origine ». */
+	paire docker[] = {{"SERVICE_PROBE_FIRST_FRAME_MS", "5000"}, {"SERVICE_PROBE_LATENCY_MS", "2000"},
+			  {"SERVICE_PROBE_MIN_SATS", "8"},	    {"SERVICE_PROBE_RAISE_AFTER", "3"},
+			  {"SERVICE_PROBE_RESOLVE_AFTER", "2"},	    {nullptr, nullptr}};
+	d = mh_seuils_env_json(&origine, chercher, docker);
+	CHECK(d != nullptr);
+	size_t reglees = 0, i;
+	json_t *o;
+	json_array_foreach (json_object_get(d, "items"), i, o)
+		reglees += !strcmp(json_string_value(json_object_get(o, "state")), "set");
+	CHECK(reglees == 0);
+	json_decref(d);
 	/* Sans fonction de lecture : valeurs d'origine. */
 	d = mh_seuils_env_json(&origine, nullptr, nullptr);
 	CHECK(d && vaut(ligne(d, "controle", "min_sats"), 8, "default"));

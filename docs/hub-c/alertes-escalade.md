@@ -20,7 +20,8 @@ Elle réunit les seuils que le hub applique déjà. Elle n'en ajoute aucun et n'
 | Trames rejetées, score santé, station hors ligne, désaccord RTK et PPP, température, disque, mémoire, certificat, contrôle qualité arrêté | valeurs fixes du programme | non |
 
 Pour un seuil du fichier `.env`, la page dit la variable, la valeur en vigueur et son état : valeur
-d'origine, réglé, hors bornes (ramené à la borne) ou illisible. « Source muette », réglée sur la page
+d'origine, réglé, hors bornes (ramené à la borne) ou illisible. Une variable présente mais égale à la valeur
+d'origine est dite « valeur d'origine » (`docker-compose.yml` les donne toutes). « Source muette », réglée sur la page
 Caster, remplace `ALERT_SILENT_AFTER_S` pour les bases du hub : la page la montre quand elle est réglée.
 
 La table recopie des valeurs écrites ailleurs dans le programme :

@@ -31,8 +31,8 @@
 typedef const char *(*mh_seuils_lookup)(void *ctx, const char *key);
 
 typedef enum {
-	MH_SEUIL_ORIGINE, /* variable absente ou vide : valeur d'origine */
-	MH_SEUIL_REGLE,   /* variable lue telle quelle */
+	MH_SEUIL_ORIGINE, /* variable absente, vide ou égale à la valeur d'origine */
+	MH_SEUIL_REGLE,   /* variable lue telle quelle, autre que la valeur d'origine */
 	MH_SEUIL_BORNE,   /* variable hors bornes : ramenée à la borne */
 	MH_SEUIL_ILLISIBLE, /* pas un entier : valeur inconnue */
 	MH_SEUIL_FIXE	    /* aucune variable : valeur fixe du programme */
