@@ -1,4 +1,4 @@
-# Hub C : tous les seuils d'alerte sur une page, et une deuxième personne prévenue
+# Hub C : les principaux seuils d'alerte sur une page, et une deuxième personne prévenue
 
 Propre au hub C (le hub Rust répond 404). **L'escalade est éteinte d'origine** ; tant qu'elle l'est,
 rien ne change dans les envois d'alertes. Code : `c/rtkc-hub/src/alertes_seuils.c` (table des seuils),
@@ -9,15 +9,16 @@ rien ne change dans les envois d'alertes. Code : `c/rtkc-hub/src/alertes_seuils.
 
 ## 1. La page des seuils
 
-Elle réunit les seuils que le hub applique déjà. Elle n'en ajoute aucun et n'en change aucun.
+Elle réunit les principaux seuils que le hub applique déjà. Elle n'en ajoute aucun et n'en change aucun.
 
 | Seuils | D'où viennent les valeurs | Se règlent |
 |---|---|---|
-| Surveillance des bases (mouvement, persistance, position corrigée) | `/api/v1/watch` | sur la page, opérateur |
+| Surveillance des bases (mouvement, persistance) | `/api/v1/watch` | sur la page, opérateur |
 | Écart de la position PPP | `/api/v1/ppp` | sur la page, opérateur ; relance le calcul PPP |
 | Flux : base muette, latence, position annoncée | `ALERT_SILENT_AFTER_S`, `ALERT_LATENCY_MS`, `ALERT_POSITION_M` | fichier `.env`, puis redémarrage |
 | Rovers de contrôle | `SERVICE_PROBE_FIRST_FRAME_MS`, `_LATENCY_MS`, `_MIN_SATS`, `_RAISE_AFTER`, `_RESOLVE_AFTER` | fichier `.env`, puis redémarrage |
-| Trames rejetées, score santé, station hors ligne, désaccord RTK et PPP, température, disque, mémoire, certificat, contrôle qualité arrêté | valeurs fixes du programme | non |
+| Trames rejetées, score santé, écart entre bases d'un même banc, station hors ligne, désaccord RTK et PPP, saut mesuré en RTK, position adoptée non diffusée, problème commun à une part des bases, caster injoignable, relais sans compte rendu, Ginan silencieux, température, disque, mémoire, certificat, contrôle qualité arrêté | valeurs fixes du programme | non |
+| Sauvegarde hors machine trop ancienne | 72 h d'origine | `BACKUP_OFFSITE_MAX_HOURS` dans `backup.conf` du serveur ; la page montre la valeur d'origine, pas ce réglage |
 
 Pour un seuil du fichier `.env`, la page dit la variable, la valeur en vigueur et son état : valeur
 d'origine, réglé, hors bornes (ramené à la borne) ou illisible. Une variable présente mais égale à la valeur
@@ -27,8 +28,19 @@ Caster, remplace `ALERT_SILENT_AFTER_S` pour les bases du hub : la page la montr
 La table recopie des valeurs écrites ailleurs dans le programme :
 `tools/essai_alertes_seuils_table.py` relit ces endroits et échoue au moindre écart.
 
-Ne sont pas dans la page : les règles qui ne sont pas un seuil d'alerte (règle « muette 30 min » des
-bases, page Modération), la mise à jour d'un récepteur qui n'avance plus, les seuils des sources météo.
+La page ne montre pas tout. N'y sont pas (liste faite en relisant les endroits du programme qui lèvent une
+alerte) :
+
+- le diagnostic des bases, réseau et matériel (`src/watch.c`), la règle « muette 30 min » (page Modération)
+  et la correction automatique de position (même page : ce n'est pas un seuil d'alerte) ;
+- les flux en double, les sondes VBS sans données, la durée et le nombre de mesures d'un saut RTK, le
+  nombre minimal de bases d'un problème commun (2) ;
+- les corrections SSR (bascule de source, publication) et le PPP sans solution ;
+- OSNMA (état envoyé par la Station) ;
+- les mises à jour de récepteurs sans suite (30 min), les appairages et inscriptions ;
+- les connexions refusées, la vie privée (durées de conservation), les sources hors tunnel VPN ;
+- la répartition DNS ; les conteneurs arrêtés, le bridage du processeur, la santé des disques ;
+- les seuils des sources météo.
 
 ## 2. L'escalade
 

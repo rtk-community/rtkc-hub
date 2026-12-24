@@ -489,7 +489,7 @@ Probes, coverage and per-position decision are displayed there.
     itself: acknowledging it marks it as seen.
   - Thresholds set in `.env`: silent base after `ALERT_SILENT_AFTER_S` seconds (default 60),
     latency above `ALERT_LATENCY_MS` (2000 ms), position offset above `ALERT_POSITION_M` (0.05 m).
-  - **Thresholds and escalation** (C hub): one page gathers every alert threshold. The administrator
+  - **Thresholds and escalation** (C hub): one page gathers the main alert thresholds. The administrator
     can have a second person warned when an alert stays unanswered (off by default).
   - **Sending**: webhook (`ALERT_WEBHOOK_URL`) and Telegram (`TELEGRAM_BOT_TOKEN` and
     `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and

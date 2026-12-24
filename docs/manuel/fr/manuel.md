@@ -489,7 +489,7 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
   - Seuils réglables dans `.env` : base muette après `ALERT_SILENT_AFTER_S` secondes (60 par
     défaut), latence au-delà de `ALERT_LATENCY_MS` (2000 ms), écart de position au-delà de
     `ALERT_POSITION_M` (0,05 m).
-  - **Seuils et escalade** (hub C) : une page réunit tous les seuils d'alerte. L'administrateur peut
+  - **Seuils et escalade** (hub C) : une page réunit les principaux seuils d'alerte. L'administrateur peut
     y faire prévenir une deuxième personne quand une alerte reste sans réponse (éteint d'origine).
   - **Envois** : webhook (`ALERT_WEBHOOK_URL`) et Telegram (`TELEGRAM_BOT_TOKEN` et
     `TELEGRAM_CHAT_ID`) pour toutes les alertes, sauf le niveau « information ». Le **courriel**

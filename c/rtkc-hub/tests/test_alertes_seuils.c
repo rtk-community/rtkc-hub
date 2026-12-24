@@ -72,7 +72,7 @@ static bool vaut(const json_t *o, double valeur, const char *etat)
 static void seuils(void)
 {
 	const mh_seuil_env *t;
-	CHECK(mh_seuils_env_table(&t) == 21);
+	CHECK(mh_seuils_env_table(&t) == 29);
 	const mh_seuil_env *lat = seuil("controle", "latency_warn_ms"), *sats = seuil("controle", "min_sats"),
 			   *apres = seuil("controle", "raise_after");
 	CHECK(lat && sats && apres);
@@ -106,7 +106,7 @@ static void seuils(void)
 	mh_seuils_flux origine = {60, 2000.0, 0.05};
 	paire vide[] = {{nullptr, nullptr}};
 	json_t *d = mh_seuils_env_json(&origine, chercher, vide);
-	CHECK(d && json_array_size(json_object_get(d, "items")) == 21);
+	CHECK(d && json_array_size(json_object_get(d, "items")) == 29);
 	if (d) {
 		CHECK(vaut(ligne(d, "flux", "silent_after_s"), 60, "default"));
 		CHECK(vaut(ligne(d, "flux", "latency_warn_ms"), 2000, "default"));
@@ -121,6 +121,8 @@ static void seuils(void)
 		CHECK(vaut(ligne(d, "flux", "score_min"), 50, "fixed"));
 		CHECK(vaut(ligne(d, "surveillance", "offline_min_s"), 600, "fixed"));
 		CHECK(vaut(ligne(d, "serveur", "cert_crit_days"), 7, "fixed"));
+		CHECK(vaut(ligne(d, "serveur", "offsite_backup_h"), 72, "fixed"));
+		CHECK(vaut(ligne(d, "flux", "bench_spread_m"), 0.05, "fixed"));
 		const json_t *o = ligne(d, "controle", "min_sats");
 		CHECK(o && !strcmp(json_string_value(json_object_get(o, "variable")), "SERVICE_PROBE_MIN_SATS") &&
 		      json_real_value(json_object_get(o, "min")) == 0 && json_real_value(json_object_get(o, "max")) == 200 &&

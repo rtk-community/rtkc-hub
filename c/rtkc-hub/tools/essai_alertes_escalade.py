@@ -214,7 +214,7 @@ def jouer(binaire, poller, base_url, racine):
         # 7. Seuils en vigueur.
         st, js = requete(h.port, 'GET', '/api/v1/alert-thresholds', jeton=oper)
         s = {x['group'] + '.' + x['id']: (x['value'], x['state']) for x in (js or {}).get('items', [])}
-        verifier(st == 200 and len(s) == 21 and s.get('flux.latency_warn_ms') == (1500, 'set')
+        verifier(st == 200 and len(s) == 29 and s.get('flux.latency_warn_ms') == (1500, 'set')
                  and s.get('controle.min_sats') == (200, 'clamped') and s.get('flux.silent_after_s') == (60, 'default')
                  and s.get('controle.latency_warn_ms') == (2000, 'default') and s.get('serveur.temp_c') == (80, 'fixed'), f'seuils en vigueur : réglé, ramené à la borne, d\'origine, fixe ({s})')
         codes.append(h.arreter())

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Interface Vigie du hub C, page « Alertes › Seuils et escalade » (propre au hub C,
-// docs/hub-c/alertes-escalade.md). Elle réunit les seuils que le hub applique déjà, sans en inventer :
+// docs/hub-c/alertes-escalade.md). Elle réunit les principaux seuils que le hub applique déjà, sans en inventer
+// (ce qui n'y est pas : texte « absents ») :
 //   GET /api/v1/alert-thresholds   seuils réglés par l'environnement du hub et valeurs fixes (lecture) ;
 //   GET /api/v1/caster/settings    « Source muette » : si elle est réglée, elle remplace
 //                                  ALERT_SILENT_AFTER_S pour les bases locales (réglée page Caster) ;
-//   GET, PATCH /api/v1/watch       surveillance des bases : quatre seuils (opérateur) ;
+//   GET, PATCH /api/v1/watch       surveillance des bases : trois seuils (opérateur) ;
 //   GET, PATCH /api/v1/ppp         écart de la position PPP (opérateur) ;
 //   GET, PUT /api/v1/alert-escalation  escalade vers une deuxième personne, ÉTEINTE d'origine
 //                                  (administrateur ; adresses montrées à lui seul).
@@ -16,7 +17,7 @@
   var T = {
     fr: {
       titre: "Seuils et escalade",
-      intro: "Tout ce qui décide du départ d’une alerte, au même endroit, et qui prévenir si personne ne répond.",
+      intro: "Les principaux seuils qui décident du départ d’une alerte, au même endroit, et qui prévenir si personne ne répond.",
       deux: " : ", active: "activé", coupe: "coupé",
       escT: "Prévenir une deuxième personne", escX: "Quand une alerte reste ouverte sans que personne ne l’acquitte, le hub prévient une deuxième personne. Chaque alerte n’est signalée qu’une fois, et une deuxième si elle passe d’avertissement à critique ; les alertes sont réunies, avec un message toutes les 5 minutes au plus.",
       escOrigine: "Éteint d’origine.", escOk: "Une alerte acquittée ou résolue à temps n’est jamais signalée.",
@@ -33,21 +34,24 @@
       flux: "Flux des bases", surveillance: "Surveillance des bases", ppp: "Position PPP des bases", controle: "Rovers de contrôle", serveur: "Serveur et hub",
       env: "Une valeur suivie d’un nom en majuscules se règle dans le fichier .env du hub, puis en redémarrant ses services. Les autres sont fixes.",
       envCtl: "Le hub se connecte lui-même comme un rover et mesure ce qu’il reçoit. Une valeur suivie d’un nom en majuscules se règle dans le fichier .env du hub, puis en redémarrant ses services.",
-      fixes: "Valeurs fixes du programme.",
+      fixes: "Valeurs fixes du programme, sauf la copie hors machine : elle se règle dans la sauvegarde du serveur (BACKUP_OFFSITE_MAX_HOURS), et la valeur montrée est celle d’origine.",
+      absents: "Pas montrés ici : le diagnostic des bases (réseau, matériel), la règle « muette 30 min » (page Modération), les flux en double, les corrections SSR et le PPP sans solution, OSNMA, les mises à jour de récepteurs, les connexions et la vie privée, la répartition DNS, les conteneurs arrêtés et la santé des disques, les sources météo.",
       etats: { "default": "valeur d’origine", set: "réglé", clamped: "hors bornes, ramené à la borne", unreadable: "illisible", fixed: "valeur fixe" },
       origine: function (v) { return "origine " + v; },
       muette: "Source muette (page Caster)", muetteX: "Remplace « Base muette après » pour les bases de ce hub.", reglerCaster: "Régler « Source muette » sur la page Caster",
       n: { "flux.silent_after_s": "Base muette après", "flux.latency_warn_ms": "Latence moyenne au-delà de", "flux.position_warn_m": "Position annoncée à plus de",
-        "flux.crc_ratio_warn": "Trames rejetées (CRC) au-delà de", "flux.score_min": "Score santé sous",
+        "flux.crc_ratio_warn": "Trames rejetées (CRC) au-delà de", "flux.score_min": "Score santé sous", "flux.bench_spread_m": "Bases d’un même banc écartées de plus de",
         "controle.first_frame_warn_ms": "Première trame après plus de", "controle.latency_warn_ms": "Corrections plus vieilles que", "controle.min_sats": "Satellites, au moins",
         "controle.raise_after": "Alerte après mesures mauvaises de suite", "controle.resolve_after": "Fin d’alerte après mesures bonnes de suite", "controle.crc_ratio_warn": "Trames rejetées (CRC) au-delà de",
         "surveillance.offline_min_s": "Station hors ligne après, au moins", "surveillance.rtk_ppp_disagree_s": "RTK et PPP en désaccord depuis",
+        "surveillance.jump_m": "Saut soudain mesuré en RTK dès", "surveillance.adoption_wait_s": "Position adoptée mais pas diffusée depuis", "surveillance.common_ratio": "Même problème sur une part des bases dès",
+        "serveur.caster_failures": "Caster injoignable après", "serveur.relay_stalled_s": "Relais sans compte rendu depuis", "serveur.ginan_silent_s": "Ginan silencieux depuis", "serveur.offsite_backup_h": "Sauvegarde hors machine plus vieille que",
         "serveur.temp_c": "Température du processeur dès", "serveur.disk_used_pct": "Disque rempli dès", "serveur.mem_used_pct": "Mémoire utilisée dès",
         "serveur.volume_warn_pct": "Volume de données, avertissement dès", "serveur.volume_crit_pct": "Volume de données, critique dès", "serveur.qc_stalled_s": "Contrôle qualité sans résultat depuis",
         "serveur.cert_warn_days": "Certificat public, avertissement à moins de", "serveur.cert_crit_days": "Certificat public, critique à moins de" },
-      unites: { satellites: "", mesures: "", points: "/ 100", jours: "jours" },
-      w: { move_warn_m: ["Mouvement : avertir dès (m)", 0.005, 5], move_crit_m: ["Mouvement : quarantaine possible dès (m)", 0.01, 50], sustain_min: ["Persistance (min)", 1, 1440], correct_after_h: ["Position corrigée après (h de stabilité)", 0.5, 720] },
-      wAutres: "Les actions automatiques (rétrograder, quarantaine, prévenir le propriétaire) restent sur la page Modération.", wLien: "Ouvrir Bases › Modération",
+      unites: { satellites: "", mesures: "", points: "/ 100", essais: "échecs", jours: "jours" },
+      w: { move_warn_m: ["Mouvement : avertir dès (m)", 0.005, 5], move_crit_m: ["Mouvement : quarantaine possible dès (m)", 0.01, 50], sustain_min: ["Persistance (min)", 1, 1440] },
+      wAutres: "Les actions automatiques (rétrograder, quarantaine, position corrigée, prévenir le propriétaire) restent sur la page Modération.", wLien: "Ouvrir Bases › Modération",
       wKo: "Le seuil de quarantaine doit dépasser le seuil d’avertissement.", survCoupee: "La surveillance automatique est coupée : ces seuils ne servent pas.",
       pppL: "Écart à la référence au-delà de (m)", pppA: "De 0,001 à 10 m. Enregistrer relance le calcul PPP des bases.",
       borne: function (nom, a, b) { return nom + " : de " + a + " à " + b + "."; }, entre: function (a, b) { return "De " + a + " à " + b + "."; },
@@ -57,7 +61,7 @@
     },
     en: {
       titre: "Thresholds and escalation",
-      intro: "Everything that decides when an alert is sent, in one place, and who to warn if nobody answers.",
+      intro: "The main thresholds that decide when an alert is sent, in one place, and who to warn if nobody answers.",
       deux: ": ", active: "on", coupe: "off",
       escT: "Warn a second person", escX: "When an alert stays open and nobody acknowledges it, the hub warns a second person. Each alert is reported only once, and once more if it goes from warning to critical; alerts are grouped, with at most one message every 5 minutes.",
       escOrigine: "Off by default.", escOk: "An alert acknowledged or resolved in time is never reported.",
@@ -74,21 +78,24 @@
       flux: "Base streams", surveillance: "Base monitoring", ppp: "Base PPP position", controle: "Check rovers", serveur: "Server and hub",
       env: "A value followed by a name in capitals is set in the hub’s .env file, then by restarting its services. The others are fixed.",
       envCtl: "The hub connects like a rover and measures what it receives. A value followed by a name in capitals is set in the hub’s .env file, then by restarting its services.",
-      fixes: "Values fixed in the program.",
+      fixes: "Values fixed in the program, except the off-site copy: it is set in the server’s backup (BACKUP_OFFSITE_MAX_HOURS), and the value shown is the default.",
+      absents: "Not shown here: base diagnosis (network, equipment), the “silent 30 min” rule (Moderation page), duplicate streams, SSR corrections and PPP without a solution, OSNMA, receiver updates, sign-ins and privacy, DNS distribution, stopped containers and disk health, weather sources.",
       etats: { "default": "default value", set: "set", clamped: "out of range, brought back to the limit", unreadable: "unreadable", fixed: "fixed value" },
       origine: function (v) { return "default " + v; },
       muette: "Silent source (Caster page)", muetteX: "Replaces “Base silent after” for the bases of this hub.", reglerCaster: "Set “Silent source” on the Caster page",
       n: { "flux.silent_after_s": "Base silent after", "flux.latency_warn_ms": "Average latency above", "flux.position_warn_m": "Announced position off by more than",
-        "flux.crc_ratio_warn": "Rejected frames (CRC) above", "flux.score_min": "Health score below",
+        "flux.crc_ratio_warn": "Rejected frames (CRC) above", "flux.score_min": "Health score below", "flux.bench_spread_m": "Bases of one test bench apart by more than",
         "controle.first_frame_warn_ms": "First frame after more than", "controle.latency_warn_ms": "Corrections older than", "controle.min_sats": "Satellites, at least",
         "controle.raise_after": "Alert after bad measurements in a row", "controle.resolve_after": "Alert closed after good measurements in a row", "controle.crc_ratio_warn": "Rejected frames (CRC) above",
         "surveillance.offline_min_s": "Station offline after, at least", "surveillance.rtk_ppp_disagree_s": "RTK and PPP disagree for",
+        "surveillance.jump_m": "Sudden jump measured in RTK from", "surveillance.adoption_wait_s": "Adopted position not broadcast for", "surveillance.common_ratio": "Same problem on a share of the bases from",
+        "serveur.caster_failures": "Caster unreachable after", "serveur.relay_stalled_s": "Relay without a report for", "serveur.ginan_silent_s": "Ginan silent for", "serveur.offsite_backup_h": "Off-site backup older than",
         "serveur.temp_c": "Processor temperature from", "serveur.disk_used_pct": "Disk used from", "serveur.mem_used_pct": "Memory used from",
         "serveur.volume_warn_pct": "Data volume, warning from", "serveur.volume_crit_pct": "Data volume, critical from", "serveur.qc_stalled_s": "Quality control without result for",
         "serveur.cert_warn_days": "Public certificate, warning under", "serveur.cert_crit_days": "Public certificate, critical under" },
-      unites: { satellites: "", mesures: "", points: "/ 100", jours: "days" },
-      w: { move_warn_m: ["Movement: warn from (m)", 0.005, 5], move_crit_m: ["Movement: quarantine possible from (m)", 0.01, 50], sustain_min: ["Persistence (min)", 1, 1440], correct_after_h: ["Position corrected after (h of stability)", 0.5, 720] },
-      wAutres: "Automatic actions (degrade, quarantine, warn the owner) stay on the Moderation page.", wLien: "Open Bases › Moderation",
+      unites: { satellites: "", mesures: "", points: "/ 100", essais: "failures", jours: "days" },
+      w: { move_warn_m: ["Movement: warn from (m)", 0.005, 5], move_crit_m: ["Movement: quarantine possible from (m)", 0.01, 50], sustain_min: ["Persistence (min)", 1, 1440] },
+      wAutres: "Automatic actions (degrade, quarantine, position corrected, warn the owner) stay on the Moderation page.", wLien: "Open Bases › Moderation",
       wKo: "The quarantine threshold must exceed the warning threshold.", survCoupee: "Automatic monitoring is off: these thresholds are not used.",
       pppL: "Offset from the reference above (m)", pppA: "From 0.001 to 10 m. Saving restarts the PPP computation of the bases.",
       borne: function (nom, a, b) { return nom + ": from " + a + " to " + b + "."; }, entre: function (a, b) { return "From " + a + " to " + b + "."; },
@@ -97,7 +104,7 @@
       inconnuT: "Data unknown", inconnu: "These thresholds could not be read.", reessayer: "Try again"
     }
   };
-  var CHAMPS_W = ["move_warn_m", "move_crit_m", "sustain_min", "correct_after_h"];
+  var CHAMPS_W = ["move_warn_m", "move_crit_m", "sustain_min"];
   // Saisies en cours (identifiant du champ → texte), gardées d'un rendu à l'autre ; dernier message par carte.
   var st = { saisies: {}, msg: null, occupe: false };
 
@@ -194,7 +201,7 @@
   function contenu(lg, d) {
     var t = T[lg];
     return VA.entetePage(t.titre, t.intro) + '<div class="g">' + carteEscalade(d, lg, t) + carteFlux(d, lg, t) + carteSurveillance(d, lg, t) +
-      carteLecture(d, lg, t, "controle", "cast", t.envCtl) + carteLecture(d, lg, t, "serveur", "box", t.fixes) + cartePpp(d, lg, t) + "</div>";
+      carteLecture(d, lg, t, "controle", "cast", t.envCtl) + carteLecture(d, lg, t, "serveur", "box", t.fixes + " " + t.absents) + cartePpp(d, lg, t) + "</div>";
   }
 
   function brancher(main, d, outils) {

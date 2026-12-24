@@ -11,8 +11,12 @@
  *                 (vide : valeur d'origine ; hors bornes : ramené à la borne ; pas un entier :
  *                 illisible, et le service de contrôle refuse alors de démarrer).
  *
- *   sans variable  valeurs fixes du programme (état « fixed ») : flux (CRC, score), surveillance,
- *                 serveur (température, disque, mémoire, certificat, contrôle qualité arrêté).
+ *   sans variable  valeurs fixes du programme (état « fixed ») : flux (CRC, score, écart d'un banc),
+ *                 surveillance (hors ligne, désaccord RTK et PPP, saut, position adoptée non diffusée,
+ *                 problème commun), serveur (caster, relais, Ginan, copie hors machine, température,
+ *                 disque, mémoire, certificat, contrôle qualité arrêté).
+ *
+ * La liste n'est pas complète : docs/hub-c/alertes-escalade.md dit ce qui n'y est pas.
  *
  * La table recopie ces valeurs : tools/essai_alertes_seuils_table.py relit les sources qui les
  * appliquent et échoue au moindre écart. Les seuils réglables en base ont déjà leurs routes

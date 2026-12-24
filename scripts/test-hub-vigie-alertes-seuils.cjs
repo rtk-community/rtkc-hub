@@ -71,7 +71,7 @@ function hubNeuf(role) {
 
 (async () => {
   assert.ok(fs.existsSync(path.join(GEN, 'pages.js')), 'liste des pages absente : make build/gen/vigie/pages.js');
-  eq(SEUILS.length, 21, 'les 21 seuils de src/alertes_seuils.c sont lus');
+  eq(SEUILS.length, 29, 'les 29 seuils de src/alertes_seuils.c sont lus');
   const srv = await faux.demarrer(DIR, GEN);
   const nav = await chromium.launch(process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox'] } : {});
   const erreurs = [];
@@ -112,7 +112,13 @@ function hubNeuf(role) {
       ok(/Base muette après.*ALERT_SILENT_AFTER_S.*valeur d’origine.*60 s/.test(await s.texte('[data-seuil="flux.silent_after_s"]')), 'variable, état et valeur d\'un seuil réglé dans .env');
       ok(/Trames rejetées.*valeur fixe.*1 %/.test(await s.texte('[data-seuil="flux.crc_ratio_warn"]')), 'une valeur fixe est dite fixe, en pour cent');
       eq(await s.bloc.locator('main input').evaluateAll((es) => es.map((e) => [e.id, e.value])), [['as-delai', '30'], ['as-courriel', ''], ['as-webhook', ''],
-        ['as-move_warn_m', '0.03'], ['as-move_crit_m', '0.1'], ['as-sustain_min', '30'], ['as-correct_after_h', '24'], ['as-ppp', '0.1']], 'seuils réglables : valeurs du hub');
+        ['as-move_warn_m', '0.03'], ['as-move_crit_m', '0.1'], ['as-sustain_min', '30'], ['as-ppp', '0.1']], 'seuils réglables : valeurs du hub');
+      ok(!/Position corrigée/.test(await s.texte()), 'la correction automatique n\'est pas un seuil d\'alerte : absente de la page');
+      const entier = await s.texte();
+      ok(/Les principaux seuils/.test(entier) && !/Tout ce qui décide|tous les seuils/i.test(entier), 'la page ne prétend pas tout montrer');
+      ok(/Pas montrés ici : .*muette 30 min.*OSNMA.*météo/.test(await s.texte('#serveur')), 'et dit ce qui n\'y est pas');
+      ok(/Caster injoignable après.*valeur fixe.*2 échecs/.test(await s.texte('[data-seuil="serveur.caster_failures"]')), 'caster injoignable : 2 échecs de suite');
+      ok(/Webhook.*Adresse https/.test(await s.texte('#escalade')), 'webhook : adresse https demandée');
       ok(!(await s.texte('#flux')).includes('Source muette (page Caster)'), '« Source muette » pas réglée : pas montrée');
       ok(/Verdana/.test(await s.bloc.locator('#escalade .rgx').evaluate((e) => getComputedStyle(e).fontFamily)), 'texte en Verdana');
       eq(h.ecritures, [], 'ouvrir la page n\'écrit rien');
