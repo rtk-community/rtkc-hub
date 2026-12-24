@@ -146,11 +146,11 @@ static void *calculer(void *arg)
 	mh_calcul *t = arg;
 	for (;;) {
 		mh_attentes_http *a = &t->app->attentes;
-		uint64_t debut = mh_instant_us();
+		uint64_t debut = mh_attentes_us();
 		mh_sortie(&a->attente_calcul, t->entree, debut);
 		mh_entree(&a->calcul);
 		t->fn(t->app, t->id);
-		mh_sortie(&a->calcul, debut, mh_instant_us());
+		mh_sortie(&a->calcul, debut, mh_attentes_us());
 		free(t->id);
 		free(t);
 		pthread_mutex_lock(&mu);
@@ -173,7 +173,7 @@ static void *calculer(void *arg)
 int mh_calcul_lancer(mh_calcul *t)
 {
 	pthread_mutex_lock(&mu);
-	t->entree = mh_instant_us();
+	t->entree = mh_attentes_us();
 	mh_entree(&t->app->attentes.attente_calcul);
 	if (actifs >= paralleles(&t->app->cfg)) {
 		if (dernier)
@@ -195,7 +195,7 @@ int mh_calcul_lancer(mh_calcul *t)
 		actifs++;
 		running++;
 	} else {
-		mh_sortie(&t->app->attentes.attente_calcul, t->entree, mh_instant_us());
+		mh_sortie(&t->app->attentes.attente_calcul, t->entree, mh_attentes_us());
 		atomic_fetch_add(&t->app->attentes.refus_calcul, 1);
 	}
 	pthread_mutex_unlock(&mu);
