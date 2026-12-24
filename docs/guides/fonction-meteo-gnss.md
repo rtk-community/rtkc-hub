@@ -106,7 +106,8 @@ fonctions) : ce réglage se fait par l'API du hub, pas à pas dans
 valeurs de provenances différentes sous une même étiquette. Le hub garde donc un module actif, et
 chaque valeur porte sa source. Le réglage `active_modules` est déjà une liste ordonnée : un ordre de
 priorité pourra être ajouté plus tard sans changer les routes. **Changer de module est inscrit au
-journal et efface les valeurs et l'état de l'ancien.**
+journal et efface les valeurs de l'ancien.** Son compteur du jour, une pause demandée par son
+service et une suspension restent gardés sous son nom (voir « Limites et protections »).
 
 **Ce qui est envoyé au service.** Seulement le centre d'une case de la grille : **0,1° par défaut,
 jamais plus fin que 0,01°**. La **hauteur n'est jamais envoyée**. **Une requête par case**, même si
@@ -116,6 +117,9 @@ du hub (seule l'identité du programme, « RTK Community-hub »).
 **Accord par base.** Éteint par défaut : tant que le propriétaire de la base ne l'a pas donné, la
 base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un administrateur peut le
 **retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve).
+**L'appel d'essai de l'administrateur respecte aussi l'accord** : il est refusé (code 409, rien n'est
+envoyé) sur une case où se trouve une base du hub alors qu'aucune base de cette case n'a donné son
+accord. Une case sans base, ou avec au moins une base d'accord, passe.
 
 **La clé d'API est facultative.** Sans clé : l'offre gratuite. Avec une clé : l'offre payante, **au
 choix de chaque installation** ; la clé se lit dans un **fichier de secrets hors du dépôt** (lignes
@@ -129,15 +133,38 @@ jamais rangée en base** : l'administration dit seulement « clé lisible » ou 
   par défaut) avec **alerte à 80 %** et arrêt quand il est atteint. Le compteur est noté **avant**
   l'appel.
 - **Premier refus (401 ou 403)** : le module se **suspend** jusqu'à une action de l'administrateur
-  (changer ses réglages, ou « Reprendre »). **429** : le hub attend le temps demandé par le service,
-  sinon une attente qui double de 60 s à 1 heure. Panne, délai dépassé, réponse illisible ou sans
-  donnée : même attente qui double. Une **erreur 400** (modèle, variable ou position refusés par
-  le service) n'ajoute aucune attente : nouvel essai au rythme normal.
+  (changer ses réglages, ou « Reprendre »). **429** : le hub attend le temps demandé par le service
+  (en-tête `Retry-After`, ou à défaut l'heure de remise à zéro annoncée), **24 heures au plus** : une
+  demande plus longue compte pour 24 heures. Sans indication, l'attente double de 60 s à 1 heure.
+  Panne, délai dépassé, réponse illisible ou sans donnée : même attente qui double. Une
+  **erreur 400** (modèle, variable ou position refusés par le service) n'ajoute aucune attente :
+  nouvel essai au rythme normal.
+- **Ce qui n'est jamais oublié.** Éteindre puis rallumer, changer de module, de grille ou d'un
+  réglage, ou lancer « Reprendre », ne remet à zéro **ni le compteur d'appels du jour, ni le nombre
+  de refus du jour, ni la pause demandée par une réponse 429**. L'état affiché est alors `limite`,
+  et `limit_until` donne la fin de la pause. « Reprendre » lève une suspension (401, 403), jamais
+  une pause 429. La pause appartient au serveur qui l'a demandée (nom et port de l'adresse) : si
+  l'adresse passe à un autre serveur, par exemple un serveur local, elle ne le retient pas ; si
+  l'adresse revient au premier, la pause est retrouvée. Le même serveur écrit autrement est
+  reconnu : majuscules, port d'origine écrit ou non (`:443` en https, `:80` en http), point final
+  du nom. **Limite** : deux noms différents d'une même machine (son nom et son adresse IP, un
+  alias) sont pris pour deux serveurs. Si un second serveur demande lui aussi une pause pendant
+  la première, le hub garde la plus longue des deux, pour toute adresse.
+- **Une pause finit toujours d'elle-même, en 24 heures au plus.** Si son échéance est fausse (heure
+  de la machine en avance au moment du 429, état abîmé), le hub la ramène à 24 heures à partir de
+  l'heure courante. L'attente après une panne est bornée de la même façon.
+- **État `illisible`.** Si l'état gardé d'un module ne se relit pas (abîmé, ou écrit par une autre
+  version du hub), le hub n'appelle plus : il n'a plus de compteur fiable. Éteindre puis rallumer
+  ne le répare pas. « Reprendre » (champ `resume_module` du réglage), ou un changement d'un
+  réglage du module, le remet en service : le compteur du jour et la pause sont gardés quand ils
+  sont encore lisibles, sinon le compteur repart de zéro. La page d'administration ne montre pas
+  encore « Reprendre » dans ce cas : passez par l'API.
 - **Aucune valeur inventée** : réponse absente, illisible ou hors bornes (pression de 300 à 1100
   hPa, température de −90 à 60 °C, humidité de 0 à 100 %) = rejetée en entier, et la page montre « — ».
   Une valeur plus vieille que l'**âge maximal** (3 h par défaut) n'est jamais montrée. Un saut de
   pression de plus de 15 hPa en une heure est marqué « qualité 1 » au lieu d'être corrigé.
-- **Conservation 31 jours**, avec purge. **Éteindre efface tout.**
+- **Conservation 31 jours**, avec purge. **Éteindre efface toutes les valeurs**, pas le compteur
+  du jour ni une pause en cours.
 
 **Les faits sur Open-Meteo** (pages officielles lues le 16/12/2026, sans aucun appel aux points
 d'accès de données) :
@@ -239,7 +266,7 @@ Source : `c/rtkc-hub/src/meteo_sources.h`, `docs/conception/meteo-sources.md`, `
 | Export SINEX-TRO | les fichiers par base et par jour | non précisé dans le dépôt |
 | Contrôle EPN | les comparaisons par base | effacées |
 | ROTI et Kp | 24 heures de valeurs par base | tout est effacé |
-| Sources météo | pression, température, humidité par case de la grille, **31 jours** par défaut (réglable de 1 à 365), et le compteur d'appels du jour | tout est effacé |
+| Sources météo | pression, température, humidité par case de la grille, **31 jours** par défaut (réglable de 1 à 365), et le compteur d'appels du jour | les valeurs sont effacées ; le compteur du jour, une pause demandée par le service (429) et une suspension sont gardés |
 
 Aucune de ces fonctions ne concerne les rovers ni des données personnelles.
 

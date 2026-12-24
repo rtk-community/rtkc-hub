@@ -298,6 +298,10 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
    Bon signe : `"result":"ok"` et un bloc `"observation"` avec des valeurs.
 
+   L'essai respecte l'accord des bases : sur une case où se trouve une base du hub, il est refusé
+   (code 409, rien n'est envoyé) tant qu'aucune base de cette case n'a donné son accord. Essayez
+   sur la position d'une base qui a donné son accord, ou sur une position sans base.
+
    **Attendez une minute avant l'étape 2** si `rate_per_min` vaut 1 (forme A) : le hub ne fait
    alors qu'un appel par minute, essai compris.
 
@@ -331,7 +335,8 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
 ## Éteindre
 
-1. **Dans le hub** (cela **efface toutes les valeurs gardées**) :
+1. **Dans le hub** (cela **efface toutes les valeurs gardées**, mais pas le compteur d'appels du
+   jour ni une pause demandée par le service : rallumer ne permet pas d'appeler plus) :
 
    ```sh
    curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
@@ -394,7 +399,7 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 | `reason` : « position de la base inconnue » | la base n'a pas de position | renseignez la position de la base |
 | `reason` : « adresse du module non réglée » | `url` est vide | forme A, étape 3 |
 | `reason` : « valeur plus vieille que l'âge maximal » | la dernière valeur a plus de 3 heures | regardez l'état du module |
-| `reason` : « aucune valeur reçue » | l'appel n'a pas été fait (débit d'un appel par minute, quota, attente après une panne) ou il a échoué | attendez une minute et relancez ; regardez `last_error` et `next_call_in_s` dans l'état du module |
+| `reason` : « aucune valeur reçue » | l'appel n'a pas été fait (débit d'un appel par minute, quota, pause demandée par le service après un 429, attente après une panne) ou il a échoué | attendez une minute et relancez ; regardez `last_error` et `next_call_in_s` dans l'état du module |
 | Une commande répond 401 | le jeton a expiré (12 heures) | forme A, étapes 1 et 2 |
 | Une commande répond 403 | le compte n'a pas le rôle qu'il faut (un propriétaire ne peut ni régler, ni essayer, ni lire les valeurs) | employez le jeton de l'administrateur |
 | L'enregistrement est refusé | adresse sans `{lat}` et `{lon}`, clé dans l'adresse, ou allumage sans adresse | corrigez l'adresse |
@@ -403,7 +408,10 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 | `state` : `quota` | le quota du jour est atteint | attendez le lendemain (jour UTC), ou montez `daily_quota` |
 | `state` : `en_attente` | aucun appel réussi pour l'instant | lancez la lecture d'une base |
 | `state` : `perimee` | la dernière bonne réponse a plus de `max_age_s` ; normal si personne n'a demandé de valeur depuis | relancez la lecture d'une base |
-| `state` : `panne` | le service ne répond pas, ou sa réponse est vide, illisible ou une erreur (429, 5xx) ; le hub attend de plus en plus (de 60 secondes à 1 heure) | lisez `last_error` ; vérifiez l'accès à internet, ou le serveur local |
+| `state` : `limite` | le service a répondu 429 (trop d'appels) et demande d'attendre ; `limit_until` donne la fin de la pause (24 heures au plus) | attendez : éteindre, rallumer, changer un réglage ou « Reprendre » ne lève pas cette pause |
+| Essai refusé (409) : « cette case contient une base qui n'a pas donné son accord » | l'essai ne contourne pas l'accord des bases | essayez sur une base d'accord ou sur une position sans base |
+| `state` : `illisible` | l'état gardé du module ne se relit pas (abîmé, ou écrit par une autre version du hub) ; le hub n'appelle plus, faute de compteur fiable ; éteindre puis rallumer ne le répare pas | envoyez `{"resume_module": "open-meteo"}` au réglage (« Reprendre ») : le compteur du jour et la pause sont gardés s'ils sont encore lisibles, sinon le compteur repart de zéro |
+| `state` : `panne` | le service ne répond pas, ou sa réponse est vide, illisible ou une erreur (5xx) ; le hub attend de plus en plus (de 60 secondes à 1 heure) | lisez `last_error` ; vérifiez l'accès à internet, ou le serveur local |
 | `state` : `rejet_source` | le service refuse la demande (erreur 400) : modèle ou variable inconnus, position hors de la grille, modèle pas encore synchronisé | vérifiez `models=` et la zone |
 | `state` : `execution_ancienne` | serveur local : la synchronisation semble arrêtée | `docker compose logs open-meteo-sync` |
 | Serveur local : valeurs vides | pas de `models=`, ou position hors de la zone synchronisée ; l'état du module affiche alors `panne`, avec `last_error` « réponse sans aucune des grandeurs attendues » | forme B, étapes 2 et 6 |

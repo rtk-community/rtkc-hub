@@ -59,7 +59,7 @@ int main(void)
 			int64_t dans = 0;
 			mh_meteo_decision d = mh_meteo_peut_appeler(&e, &lim, now, &dans);
 			if (d != MH_METEO_PEUT) {
-				static const char *nom[] = {"peut", "debit", "echec", "quota", "suspendue"};
+				static const char *nom[] = {"peut", "debit", "echec", "quota", "suspendue", "limite"};
 				printf("decision=%s dans=%" PRId64 " appels=%u\n", nom[d], dans, e.appels_jour);
 				continue;
 			}

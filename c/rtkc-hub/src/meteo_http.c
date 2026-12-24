@@ -27,7 +27,9 @@ typedef struct {
 	mh_buf *resp;
 } reponse;
 
-/* Retry-After en secondes entières (« 120 ») : -1 si absent, en date HTTP ou hors de 0 à 86 400. */
+/* Retry-After en secondes entières (« 120 ») : -1 si absent, en date HTTP ou mal formé. Au-dessus de
+ * 86 400 s (24 h), la valeur compte pour 86 400 : la lire comme absente ferait revenir le hub au bout de
+ * 60 s alors que la source demande d'attendre longtemps. */
 static int retry_apres(struct evhttp_request *req)
 {
 	const char *v = evhttp_find_header(evhttp_request_get_input_headers(req), "Retry-After");
@@ -38,7 +40,7 @@ static int retry_apres(struct evhttp_request *req)
 	for (; v[i] >= '0' && v[i] <= '9'; i++) {
 		n = n * 10 + (v[i] - '0');
 		if (n > 86400)
-			return -1;
+			n = 86400; /* plafond à chaque chiffre : aucun débordement, quelle que soit la longueur */
 	}
 	return i > 0 && !v[i] ? (int)n : -1;
 }

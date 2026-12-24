@@ -486,7 +486,7 @@ static void limites(void)
 	mh_meteo_note_appel(&r, T0);
 	mh_meteo_note_issue(&r, T0, MH_METEO_ISSUE_HTTP, 429, 300);
 	CHECK(!r.suspendue && r.refus_jour == 1 && r.echecs == 1);
-	CHECK(mh_meteo_peut_appeler(&r, &l, T0 + 299, &d) == MH_METEO_ATTENTE_ECHEC && d == 1);
+	CHECK(mh_meteo_peut_appeler(&r, &l, T0 + 299, &d) == MH_METEO_LIMITE && d == 1);
 	CHECK(mh_meteo_peut_appeler(&r, &l, T0 + 300, &d) == MH_METEO_PEUT);
 	/* 429 sans Retry-After puis 5xx, délais : attente 60, 120, 240… plafonnée à 3 600 */
 	mh_meteo_etat a = {0};
@@ -508,9 +508,13 @@ static void limites(void)
 	/* Retry-After de plus d'une heure (quota de la source épuisé) : on attend, plafonné à 24 h */
 	mh_meteo_etat q = {0};
 	mh_meteo_note_issue(&q, T0, MH_METEO_ISSUE_HTTP, 429, 20000);
-	CHECK(mh_meteo_peut_appeler(&q, &l, T0 + 19999, &d) == MH_METEO_ATTENTE_ECHEC && d == 1);
+	CHECK(mh_meteo_peut_appeler(&q, &l, T0 + 19999, &d) == MH_METEO_LIMITE && d == 1);
 	/* l'horloge a reculé de plus d'un jour : attente bornée à 24 h */
-	CHECK(mh_meteo_peut_appeler(&q, &l, T0 - 10 * 86400, &d) == MH_METEO_ATTENTE_ECHEC && d == 86400);
+	CHECK(mh_meteo_peut_appeler(&q, &l, T0 - 10 * 86400, &d) == MH_METEO_LIMITE && d == 86400);
+	/* … et cette borne est RÉELLE : l'échéance est ramenée à 24 h, la pause finit donc d'elle-même */
+	CHECK(q.limite_jusqu == T0 - 9 * 86400 && q.attente_jusqu == T0 - 9 * 86400);
+	CHECK(mh_meteo_peut_appeler(&q, &l, T0 - 9 * 86400 - 1, &d) == MH_METEO_LIMITE && d == 1);
+	CHECK(mh_meteo_peut_appeler(&q, &l, T0 - 9 * 86400, &d) == MH_METEO_PEUT && q.limite_jusqu == 0);
 	/* alerte : seuil exact */
 	mh_meteo_etat z = {.appels_jour = 79};
 	mh_meteo_limites l100 = {.par_min = 1, .quota_jour = 100, .alerte_pct = 80};
@@ -538,6 +542,264 @@ static void limites(void)
 /* Décision du 18/12/2026 : une réponse 400 dit que la SOURCE refuse la demande (modèle ou variable
  * inconnus, position hors grille) ; ce n'est pas une panne : comptée à part, motif sans le texte de la
  * source, et AUCUNE attente qui double (nouvelle tentative au débit normal). Les autres codes : inchangés. */
+/* Pause demandée par la source (429) : elle survit à l'extinction, au changement de réglage et à la
+ * reprise ; elle ne vaut que pour l'hôte qui l'a demandée ; le compteur du jour n'est jamais perdu. */
+static void pause_source(void)
+{
+	const char *A = "api.exemple.test", *B = "127.0.0.1:8080";
+	mh_meteo_limites l = {.par_min = 600, .quota_jour = 10000, .alerte_pct = 80, .hote = A};
+	const int64_t N = T0 + 3600; /* 01:00 UTC : tout l'essai tient dans le même jour */
+	int64_t d = -1;
+	mh_meteo_etat e = {0};
+	for (int k = 0; k < 7; k++)
+		mh_meteo_note_appel(&e, N - 70 + k * 10);
+	mh_meteo_note_appel(&e, N);
+	mh_meteo_note_issue_h(&e, N, MH_METEO_ISSUE_HTTP, 429, 25988, A);
+	CHECK(e.appels_jour == 8 && e.refus_jour == 1 && e.limite_jusqu == N + 25988 && !strcmp(e.limite_hote, A));
+	/* aucun appel permis avant 25 988 s */
+	CHECK(mh_meteo_peut_appeler(&e, &l, N + 1, &d) == MH_METEO_LIMITE && d == 25987);
+	CHECK(mh_meteo_peut_appeler(&e, &l, N + 25987, &d) == MH_METEO_LIMITE && d == 1);
+	CHECK(mh_meteo_limite_active(&e, A, N + 25987) && !mh_meteo_limite_active(&e, A, N + 25988));
+	mh_meteo_etat fini = e;
+	CHECK(mh_meteo_peut_appeler(&fini, &l, N + 25988, &d) == MH_METEO_PEUT);
+	/* pause finie : retirée de l'état, qui reprend la forme gardée d'avant (aucun champ nouveau) */
+	CHECK(fini.limite_jusqu == 0 && fini.limite_hote[0] == 0);
+	json_t *jf = mh_meteo_etat_vers_json(&fini);
+	CHECK(jf && !json_object_get(jf, "limite_jusqu") && !json_object_get(jf, "limite_hote"));
+	json_decref(jf);
+	fini = e;
+	CHECK(!mh_meteo_limite_borner(&fini, N + 25987) && fini.limite_jusqu == N + 25988);
+	CHECK(mh_meteo_limite_borner(&fini, N + 25988) && fini.limite_jusqu == 0 && fini.limite_hote[0] == 0);
+	CHECK(!mh_meteo_limite_borner(&fini, N + 25988));
+
+	/* échéance fausse : 429 de 3 600 s reçu avec une horloge en avance de 400 jours, puis horloge remise.
+	 * « Reprendre » et l'extinction ne lèvent pas une pause (voulu) : elle doit donc finir d'elle-même, au
+	 * plus tard 24 h après */
+	mh_meteo_etat av = {0};
+	mh_meteo_note_appel(&av, N + 400 * 86400);
+	mh_meteo_note_issue_h(&av, N + 400 * 86400, MH_METEO_ISSUE_HTTP, 429, 3600, A);
+	mh_meteo_etat_reprendre(&av);
+	mh_meteo_etat_garder_compteurs(&av);
+	CHECK(av.limite_jusqu == N + 400 * 86400 + 3600);
+	CHECK(mh_meteo_limite_borner(&av, N) && av.limite_jusqu == N + 86400 && !strcmp(av.limite_hote, A));
+	CHECK(!mh_meteo_limite_borner(&av, N));
+	CHECK(mh_meteo_peut_appeler(&av, &l, N + 86399, &d) == MH_METEO_LIMITE && d == 1);
+	CHECK(mh_meteo_peut_appeler(&av, &l, N + 86400, &d) == MH_METEO_PEUT);
+	/* même chose sans passer par la fonction de rangement : la décision borne elle-même */
+	mh_meteo_etat av2 = {0};
+	mh_meteo_note_issue_h(&av2, N + 400 * 86400, MH_METEO_ISSUE_HTTP, 429, 3600, A);
+	CHECK(mh_meteo_peut_appeler(&av2, &l, N, &d) == MH_METEO_LIMITE && d == 86400 && av2.limite_jusqu == N + 86400 &&
+	      av2.attente_jusqu == N + 86400);
+	CHECK(mh_meteo_peut_appeler(&av2, &l, N + 30 * 86400, &d) == MH_METEO_PEUT);
+	/* état gardé avec une échéance absurde : lu (le refuser arrêterait tout jusqu'à une reprise), puis borné */
+	mh_meteo_etat ab;
+	json_t *ja = mh_meteo_etat_vers_json(&e);
+	CHECK(ja && json_object_set_new(ja, "limite_jusqu", json_integer(4000000000000000000)) == 0 &&
+	      mh_meteo_etat_de_json(ja, &ab) && ab.limite_jusqu == 4000000000000000000);
+	json_decref(ja);
+	CHECK(mh_meteo_peut_appeler(&ab, &l, N + 1, &d) == MH_METEO_LIMITE && d == 86400 && ab.limite_jusqu == N + 1 + 86400);
+	CHECK(mh_meteo_peut_appeler(&ab, &l, N + 1 + 86400, &d) == MH_METEO_PEUT && ab.appels_jour == 0);
+	/* une panne à l'échéance fausse est bornée de même (elle, « Reprendre » la lève aussi) */
+	mh_meteo_etat pf = {0};
+	mh_meteo_note_issue_h(&pf, N + 400 * 86400, MH_METEO_ISSUE_HTTP, 503, -1, A);
+	CHECK(mh_meteo_peut_appeler(&pf, &l, N, &d) == MH_METEO_ATTENTE_ECHEC && d == 86400 && pf.attente_jusqu == N + 86400);
+
+	/* extinction (ou changement de module, de grille) : compteur du jour, refus, pause et suspension gardés ;
+	 * tout le reste à zéro */
+	mh_meteo_etat x = e;
+	x.suspendue = true;
+	x.derniere_ok = N - 500;
+	x.rejets = 3;
+	x.sans_donnee = 2;
+	x.rejets_source = 4;
+	x.rl_vu = N;
+	x.rl_limite = 600;
+	x.rl_restant = 0;
+	x.rl_reset = N + 50;
+	x.exec_lu = N;
+	x.exec_vu = N;
+	x.exec_statut = 200;
+	x.exec = (mh_meteo_execution){.init = N - 7200, .dispo = N - 3600, .intervalle = 3600};
+	mh_meteo_etat_garder_compteurs(&x);
+	CHECK(x.jour == e.jour && x.appels_jour == 8 && x.refus_jour == 1 && x.limite_jusqu == N + 25988 &&
+	      !strcmp(x.limite_hote, A) && x.suspendue);
+	CHECK(x.dernier_appel == 0 && x.attente_jusqu == 0 && x.attente_s == 0 && x.echecs == 0 && x.derniere_ok == 0 &&
+	      x.derniere_reponse == 0 && x.dernier_statut == 0 && x.rejets == 0 && x.sans_donnee == 0 &&
+	      x.rejets_source == 0 && x.motif[0] == 0 && x.rl_vu == 0 && x.rl_limite == 0 && x.rl_restant == -1 &&
+	      x.rl_reset == 0 && x.exec_lu == 0 && x.exec_vu == 0 && x.exec_statut == 0 && x.exec.init == 0);
+	/* éteint puis rallumé : toujours aucun appel, et le compteur n'a pas bougé */
+	x.suspendue = false;
+	CHECK(mh_meteo_peut_appeler(&x, &l, N + 100, &d) == MH_METEO_LIMITE && d == 25888 && x.appels_jour == 8);
+	/* le quota du jour passe avant : un compteur gardé arrête encore les appels */
+	mh_meteo_limites l8 = {.par_min = 600, .quota_jour = 8, .alerte_pct = 80, .hote = B};
+	CHECK(mh_meteo_peut_appeler(&x, &l8, N + 100, &d) == MH_METEO_QUOTA);
+
+	/* reprise (ou changement d'un réglage) : suspension et attente de panne levées, pause 429 gardée */
+	mh_meteo_etat r = e;
+	r.suspendue = true;
+	mh_meteo_etat_reprendre(&r);
+	CHECK(!r.suspendue && r.echecs == 0 && r.attente_jusqu == 0 && r.attente_s == 0 && r.limite_jusqu == N + 25988 &&
+	      r.appels_jour == 8 && r.refus_jour == 1);
+	CHECK(mh_meteo_peut_appeler(&r, &l, N + 5000, &d) == MH_METEO_LIMITE && d == 20988);
+
+	/* la pause appartient à l'hôte qui l'a demandée : un autre hôte n'est pas retenu, le compteur reste ;
+	 * revenir au premier hôte retrouve la pause (pas de levée par un aller-retour) */
+	mh_meteo_limites lb = l;
+	lb.hote = B;
+	mh_meteo_etat h = r;
+	CHECK(mh_meteo_peut_appeler(&h, &lb, N + 5000, &d) == MH_METEO_PEUT && h.appels_jour == 8);
+	mh_meteo_note_appel(&h, N + 5000);
+	mh_meteo_note_issue_h(&h, N + 5000, MH_METEO_ISSUE_OK, 200, -1, B);
+	CHECK(h.appels_jour == 9 && h.limite_jusqu == N + 25988 && !strcmp(h.limite_hote, A));
+	CHECK(mh_meteo_peut_appeler(&h, &l, N + 5100, &d) == MH_METEO_LIMITE && d == 20888);
+	/* hôte inconnu (nul ou vide) : la pause s'applique */
+	lb.hote = nullptr;
+	CHECK(mh_meteo_peut_appeler(&h, &lb, N + 5100, &d) == MH_METEO_LIMITE);
+	lb.hote = "";
+	CHECK(mh_meteo_peut_appeler(&h, &lb, N + 5100, &d) == MH_METEO_LIMITE);
+	/* le même hôte répond de nouveau (après la pause) : elle est finie */
+	mh_meteo_note_issue_h(&h, N + 26000, MH_METEO_ISSUE_OK, 200, -1, A);
+	CHECK(h.limite_jusqu == 0 && h.limite_hote[0] == 0);
+
+	/* une seule place : le 429 d'un AUTRE hôte pendant la pause du premier ne l'efface pas. La plus longue
+	 * des deux est gardée, pour tout hôte */
+	mh_meteo_limites la = l;
+	lb.hote = B;
+	mh_meteo_etat u = e; /* pause de A jusqu'à N + 25 988 */
+	mh_meteo_etat_reprendre(&u); /* le changement d'adresse lève l'attente de panne, pas la pause */
+	CHECK(mh_meteo_peut_appeler(&u, &lb, N + 100, &d) == MH_METEO_PEUT);
+	mh_meteo_note_appel(&u, N + 100);
+	mh_meteo_note_issue_h(&u, N + 100, MH_METEO_ISSUE_HTTP, 429, 60, B);
+	CHECK(u.limite_jusqu == N + 25988 && u.limite_hote[0] == 0 && u.refus_jour == 2);
+	CHECK(mh_meteo_peut_appeler(&u, &la, N + 700, &d) == MH_METEO_LIMITE && d == 25288);
+	CHECK(mh_meteo_peut_appeler(&u, &lb, N + 700, &d) == MH_METEO_LIMITE && d == 25288);
+	/* dans l'autre sens (la seconde pause est la plus longue) : elle l'emporte, pour tout hôte */
+	mh_meteo_etat u2 = {0};
+	mh_meteo_note_issue_h(&u2, N, MH_METEO_ISSUE_HTTP, 429, 60, A);
+	mh_meteo_note_issue_h(&u2, N + 10, MH_METEO_ISSUE_HTTP, 429, 3600, B);
+	CHECK(u2.limite_jusqu == N + 3610 && u2.limite_hote[0] == 0);
+	CHECK(mh_meteo_peut_appeler(&u2, &la, N + 3609, &d) == MH_METEO_LIMITE && d == 1);
+	/* première pause FINIE : la nouvelle la remplace et n'appartient qu'à son hôte */
+	mh_meteo_etat u3 = {0};
+	mh_meteo_note_issue_h(&u3, N, MH_METEO_ISSUE_HTTP, 429, 60, A);
+	mh_meteo_note_issue_h(&u3, N + 60, MH_METEO_ISSUE_HTTP, 429, 3600, B);
+	CHECK(u3.limite_jusqu == N + 3660 && !strcmp(u3.limite_hote, B));
+	CHECK(mh_meteo_limite_active(&u3, B, N + 100) && !mh_meteo_limite_active(&u3, A, N + 100));
+	/* même hôte : la dernière demande de la source remplace la précédente */
+	mh_meteo_note_issue_h(&u3, N + 70, MH_METEO_ISSUE_HTTP, 429, 120, B);
+	CHECK(u3.limite_jusqu == N + 190 && !strcmp(u3.limite_hote, B));
+
+	/* Retry-After au-dessus de 24 h : compté comme 24 h ; 429 sans Retry-After : l'attente croissante (60 s)
+	 * devient la pause, gardée elle aussi */
+	mh_meteo_etat g = {0};
+	mh_meteo_note_issue_h(&g, N, MH_METEO_ISSUE_HTTP, 429, 90000, A);
+	CHECK(g.limite_jusqu == N + 86400 && g.attente_jusqu == N + 86400);
+	mh_meteo_etat s = {0};
+	mh_meteo_note_issue_h(&s, N, MH_METEO_ISSUE_HTTP, 429, -1, A);
+	CHECK(s.limite_jusqu == N + 60 && !strcmp(s.limite_hote, A));
+	mh_meteo_etat_garder_compteurs(&s);
+	CHECK(mh_meteo_peut_appeler(&s, &l, N + 59, &d) == MH_METEO_LIMITE && d == 1);
+	/* une panne (503) ne pose aucune pause de la source : elle tombe à l'extinction comme avant */
+	mh_meteo_etat p = {0};
+	mh_meteo_note_issue_h(&p, N, MH_METEO_ISSUE_HTTP, 503, -1, A);
+	CHECK(p.limite_jusqu == 0 && p.attente_jusqu == N + 60 && mh_meteo_peut_appeler(&p, &l, N + 1, &d) == MH_METEO_ATTENTE_ECHEC);
+	/* sans hôte donné (ancien appel) : la pause vaut pour tout hôte */
+	mh_meteo_etat n = {0};
+	mh_meteo_note_issue(&n, N, MH_METEO_ISSUE_HTTP, 429, 500);
+	CHECK(n.limite_jusqu == N + 500 && n.limite_hote[0] == 0 && mh_meteo_peut_appeler(&n, &l, N + 1, &d) == MH_METEO_LIMITE);
+
+	/* état gardé : aller-retour avec la pause */
+	mh_meteo_etat lu;
+	json_t *js = mh_meteo_etat_vers_json(&e);
+	CHECK(js && mh_meteo_etat_de_json(js, &lu) && lu.limite_jusqu == N + 25988 && !strcmp(lu.limite_hote, A) &&
+	      lu.appels_jour == 8 && lu.refus_jour == 1);
+	/* à moitié ou de travers : refusé (lecture stricte) */
+	CHECK(js && json_object_del(js, "limite_hote") == 0 && !mh_meteo_etat_de_json(js, &lu) && lu.appels_jour == 0);
+	CHECK(js && json_object_set_new(js, "limite_hote", json_integer(3)) == 0 && !mh_meteo_etat_de_json(js, &lu));
+	CHECK(js && json_object_set_new(js, "limite_hote", json_string(A)) == 0 &&
+	      json_object_set_new(js, "limite_jusqu", json_integer(-5)) == 0 && !mh_meteo_etat_de_json(js, &lu));
+	json_decref(js);
+	/* sans pause : la forme gardée est celle d'avant (aucun champ nouveau) */
+	mh_meteo_etat z = {0};
+	mh_meteo_note_appel(&z, N);
+	js = mh_meteo_etat_vers_json(&z);
+	CHECK(js && !json_object_get(js, "limite_jusqu") && !json_object_get(js, "limite_hote"));
+	json_decref(js);
+	/* état écrit par la version d'avant (sans le champ nouveau) : relu sans erreur, compteur compris */
+	const char *ancien = "{\"jour\": 20800, \"appels_jour\": 17, \"refus_jour\": 2, \"dernier_appel\": 1797206400,"
+			     " \"attente_jusqu\": 1797210000, \"attente_s\": 60, \"echecs\": 1, \"suspendue\": false,"
+			     " \"derniere_ok\": 1797200000, \"derniere_reponse\": 1797206400, \"dernier_statut\": 429,"
+			     " \"rejets\": 0, \"sans_donnee\": 0, \"motif\": \"limite de la source atteinte (429)\","
+			     " \"rl_vu\": 0, \"rl_limite\": 0, \"rl_restant\": -1, \"rl_reset\": 0, \"rejets_source\": 0}";
+	js = json_loads(ancien, 0, nullptr);
+	CHECK(js && mh_meteo_etat_de_json(js, &lu) && lu.appels_jour == 17 && lu.refus_jour == 2 && lu.limite_jusqu == 0 &&
+	      lu.limite_hote[0] == 0 && lu.attente_jusqu == 1797210000);
+	json_decref(js);
+
+	/* état illisible (abîmé, ou écrit par une autre version) : avant une reprise, on sauve le compteur du jour
+	 * et la pause quand ils sont lisibles ; le reste revient à zéro */
+	js = mh_meteo_etat_vers_json(&e);
+	CHECK(js && json_object_set_new(js, "champ_d_une_autre_version", json_true()) == 0 &&
+	      json_object_set_new(js, "echecs", json_string("abîmé")) == 0 && !mh_meteo_etat_de_json(js, &lu) &&
+	      lu.appels_jour == 0);
+	CHECK(js && mh_meteo_etat_sauver_compteurs(js, &lu) && lu.jour == e.jour && lu.appels_jour == 8 && lu.refus_jour == 1 &&
+	      lu.limite_jusqu == N + 25988 && !strcmp(lu.limite_hote, A) && lu.echecs == 0 && lu.attente_jusqu == 0 &&
+	      !lu.suspendue && lu.rl_restant == -1);
+	/* pause lisible mais hôte abîmé : gardée pour tout hôte ; refus illisibles : zéro */
+	CHECK(js && json_object_set_new(js, "limite_hote", json_integer(3)) == 0 &&
+	      json_object_set_new(js, "refus_jour", json_string("x")) == 0 && mh_meteo_etat_sauver_compteurs(js, &lu) &&
+	      lu.appels_jour == 8 && lu.refus_jour == 0 && lu.limite_jusqu == N + 25988 && lu.limite_hote[0] == 0);
+	/* compteur du jour lui-même illisible : rien à sauver, tout à zéro */
+	CHECK(js && json_object_set_new(js, "appels_jour", json_integer(-1)) == 0 && !mh_meteo_etat_sauver_compteurs(js, &lu) &&
+	      lu.jour == 0 && lu.appels_jour == 0 && lu.limite_jusqu == 0);
+	json_decref(js);
+	js = json_loads("[1, 2]", 0, nullptr);
+	CHECK(js && !mh_meteo_etat_sauver_compteurs(js, &lu) && !mh_meteo_etat_sauver_compteurs(nullptr, &lu));
+	json_decref(js);
+
+	/* hôte d'une adresse ou d'un gabarit : « hôte:port » sous une forme unique (minuscules, point final retiré,
+	 * port toujours écrit) : écrire autrement l'adresse du même serveur ne fait pas tomber la pause */
+	char hh[MH_METEO_HOTE_MAX + 1], h2[MH_METEO_HOTE_MAX + 1];
+	CHECK(mh_meteo_url_hote("https://API.Exemple.test/v1/forecast?latitude={lat}&longitude={lon}", hh, sizeof hh) &&
+	      !strcmp(hh, "api.exemple.test:443"));
+	CHECK(mh_meteo_url_hote("http://127.0.0.1:8080/v1/forecast?latitude={lat}", hh, sizeof hh) && !strcmp(hh, "127.0.0.1:8080"));
+	CHECK(mh_meteo_url_hote("http://hote.test?x=1", hh, sizeof hh) && !strcmp(hh, "hote.test:80"));
+	CHECK(mh_meteo_url_hote("http://hote.test", hh, sizeof hh) && !strcmp(hh, "hote.test:80"));
+	static const char *const memes[] = {"https://api.exemple.test:443/v1", "https://api.exemple.test./v1",
+					    "https://api.exemple.test.:443/v1", "HTTPS://Api.Exemple.Test:0443/v1",
+					    "https://api.exemple.test:/v1", "https://api.exemple.test#x"};
+	CHECK(mh_meteo_url_hote("https://api.exemple.test/v1", hh, sizeof hh));
+	for (size_t i = 0; i < sizeof memes / sizeof *memes; i++)
+		CHECK(mh_meteo_url_hote(memes[i], h2, sizeof h2) && !strcmp(h2, hh));
+	/* … et la pause posée sous une écriture vaut sous l'autre */
+	mh_meteo_etat ec = {0};
+	mh_meteo_limites lc = l;
+	mh_meteo_note_issue_h(&ec, N, MH_METEO_ISSUE_HTTP, 429, 25988, hh);
+	CHECK(mh_meteo_url_hote("https://api.exemple.test.:443/v1", h2, sizeof h2));
+	lc.hote = h2;
+	CHECK(mh_meteo_peut_appeler(&ec, &lc, N + 3600, &d) == MH_METEO_LIMITE && d == 22388);
+	/* un autre port, ou http au lieu de https, est un autre serveur */
+	CHECK(mh_meteo_url_hote("https://api.exemple.test:8443/v1", h2, sizeof h2) && !strcmp(h2, "api.exemple.test:8443"));
+	CHECK(mh_meteo_url_hote("http://api.exemple.test/v1", h2, sizeof h2) && !strcmp(h2, "api.exemple.test:80"));
+	CHECK(mh_meteo_url_hote("http://127.0.0.1:80/", h2, sizeof h2) && !strcmp(h2, "127.0.0.1:80"));
+	CHECK(mh_meteo_url_hote("http://[::1]/x", h2, sizeof h2) && !strcmp(h2, "[::1]:80"));
+	CHECK(mh_meteo_url_hote("https://[2001:DB8::1]:8443/x", h2, sizeof h2) && !strcmp(h2, "[2001:db8::1]:8443"));
+	/* port ou nom de travers : aucun hôte rendu (la pause vaut alors pour tout hôte) */
+	static const char *const faux[] = {"ftp://hote.test/",     "http://hote.test:abc/", "http://hote.test:0/",
+					   "http://hote.test:65536/", "http://a:1:2/",       "http://[::1/",
+					   "http://[::1]x/",       "http://./",             "http://:80/",
+					   "http://hote.test:99999999999999999999/"};
+	for (size_t i = 0; i < sizeof faux / sizeof *faux; i++)
+		CHECK(!mh_meteo_url_hote(faux[i], h2, sizeof h2) && h2[0] == 0);
+	CHECK(mh_meteo_url_hote("http://hote.test:65535/", h2, sizeof h2) && !strcmp(h2, "hote.test:65535"));
+	CHECK(!mh_meteo_url_hote("", hh, sizeof hh) && hh[0] == 0 && !mh_meteo_url_hote(nullptr, hh, sizeof hh));
+	CHECK(!mh_meteo_url_hote("hote.test/chemin", hh, sizeof hh) && !mh_meteo_url_hote("http:///chemin", hh, sizeof hh));
+	CHECK(!mh_meteo_url_hote("http://moi:secret@hote.test/", hh, sizeof hh) && hh[0] == 0);
+	CHECK(!mh_meteo_url_hote("http://{lat}.test/", hh, sizeof hh));
+	char court[8];
+	CHECK(!mh_meteo_url_hote("http://un-hote-trop-long.test/", court, sizeof court) && court[0] == 0);
+}
+
 static void rejet_source(void)
 {
 	mh_meteo_limites l = {.par_min = 1, .quota_jour = 100, .alerte_pct = 80};
@@ -1180,6 +1442,7 @@ int main(void)
 	registre();
 	reglage();
 	limites();
+	pause_source();
 	rejet_source();
 	om_valides();
 	gabarit_limite();

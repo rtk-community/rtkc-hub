@@ -222,7 +222,8 @@ def main():
                  and champ(r, 'attente') == '120' and champ(r, 'suspendue') == '0', r)
         n = len(ETAT.requetes)
         r = appel(60)
-        verifier("pendant l'attente : rien n'est envoyé", champ(r, 'decision') == 'echec' and len(ETAT.requetes) == n, r)
+        verifier("pendant l'attente : rien n'est envoyé (pause demandée par la source)",
+                 champ(r, 'decision') == 'limite' and len(ETAT.requetes) == n, r)
         r = appel(130)
         verifier("l'attente écoulée : un nouvel appel part", champ(r, 'res') == 'ok' and len(ETAT.requetes) == n + 1, r)
 

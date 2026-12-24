@@ -81,6 +81,14 @@ NODISCARD bool mh_meteo_gabarit_partage(const char *g);
 #define MH_METEO_DATE6_RETARD_S 720 /* retard de publication SUPPOSÉ, non vérifié */
 #define MH_METEO_PARTAGE_S 360      /* durée de vie de la réponse partagée (un cycle de 6 minutes) */
 
+/* « hôte:port » d'une adresse ou d'un gabarit http(s), sous une forme unique : sert à rattacher une pause à
+ * l'hôte qui l'a demandée. Nom en minuscules, point final retiré, port toujours écrit (443 en https, 80 en
+ * http quand l'adresse n'en donne pas) : « https://h/ », « https://H.:443/ » et « https://h:0443/ » rendent
+ * le même texte. Deux NOMS différents d'une même machine (adresse IP, alias) ne sont pas reconnus. Faux (et
+ * `out` vide) si l'adresse n'a pas d'hôte lisible. */
+#define MH_METEO_HOTE_MAX 255
+NODISCARD bool mh_meteo_url_hote(const char *url, char *out, size_t n);
+
 /* ---- Clé d'API (facultative) ----------------------------------------------------------------- */
 
 typedef enum { MH_CLE_AUCUNE = 0, MH_CLE_ENTETE = 1, MH_CLE_PARAMETRE = 2 } mh_cle_mode;
@@ -235,6 +243,13 @@ typedef struct {
 	int64_t dernier_appel;   /* 0 : jamais */
 	int64_t attente_jusqu;   /* pas d'appel avant cet instant (attente croissante, Retry-After) */
 	int64_t attente_s;       /* dernière attente d'échec (doublée : 60 s à 3 600 s) */
+	/* Pause DEMANDÉE PAR LA SOURCE (réponse 429) : pas d'appel à cet hôte avant cet instant. Elle survit à
+	 * l'extinction, au changement de réglage et à « Reprendre » ; elle ne vaut que pour l'hôte qui l'a
+	 * demandée (un autre hôte n'est pas retenu ; revenir au premier la retrouve). Jamais plus de 24 h
+	 * devant l'heure courante (mh_meteo_limite_borner). Une seule place : si un autre hôte demande une pause
+	 * pendant la première, la plus longue des deux est gardée, pour tout hôte. 0 : aucune. */
+	int64_t limite_jusqu;
+	char limite_hote[MH_METEO_HOTE_MAX + 1]; /* « hôte:port » (mh_meteo_url_hote) ; vide : tout hôte */
 	uint32_t echecs;         /* échecs consécutifs */
 	bool suspendue;          /* premier refus (401, 403) : arrêt jusqu'à une action de l'administrateur */
 	int64_t derniere_ok;     /* dernière réponse lue avec une valeur ; 0 : jamais */
@@ -259,6 +274,7 @@ typedef struct {
 
 typedef struct {
 	uint32_t par_min, quota_jour, alerte_pct;
+	const char *hote; /* hôte de l'adresse réglée (mh_meteo_url_hote) ; nul : toute pause s'applique */
 } mh_meteo_limites;
 
 typedef enum {
@@ -266,7 +282,8 @@ typedef enum {
 	MH_METEO_ATTENTE_DEBIT,
 	MH_METEO_ATTENTE_ECHEC,
 	MH_METEO_QUOTA,    /* compteur du jour à la limite réglée : arrêt jusqu'à 00:00 UTC */
-	MH_METEO_SUSPENDUE /* premier refus : arrêt jusqu'à une action de l'administrateur */
+	MH_METEO_SUSPENDUE, /* premier refus : arrêt jusqu'à une action de l'administrateur */
+	MH_METEO_LIMITE     /* pause demandée par la source (429) : arrêt jusqu'à l'instant qu'elle a donné */
 } mh_meteo_decision;
 
 typedef enum {
@@ -293,13 +310,31 @@ NODISCARD int64_t mh_meteo_exec_seuil(const mh_meteo_reglage_module *m, const mh
 NODISCARD bool mh_meteo_exec_alerte(const mh_meteo_reglage_module *m, const mh_meteo_etat *e, int64_t now);
 /* À appeler AVANT d'envoyer la requête : le compteur ne sous-compte jamais. */
 void mh_meteo_note_appel(mh_meteo_etat *e, int64_t now);
-/* Issue de la requête. `statut` : code HTTP (ISSUE_HTTP), `retry_after` : secondes ou -1. */
+/* Issue de la requête. `statut` : code HTTP (ISSUE_HTTP), `retry_after` : secondes ou -1 (au-delà de
+ * 86 400 : compté comme 86 400). Un 429 pose la pause demandée par la source (`limite_jusqu`). */
 void mh_meteo_note_issue(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int statut, int retry_after);
+/* Même chose, avec l'hôte interrogé (nul ou vide : inconnu) : la pause d'un 429 lui est rattachée. */
+void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int statut, int retry_after,
+			   const char *hote);
+/* La pause demandée par la source vaut-elle à l'instant `now` pour cet hôte (nul : tout hôte) ? */
+NODISCARD bool mh_meteo_limite_active(const mh_meteo_etat *e, const char *hote, int64_t now);
+/* Range la pause demandée par la source : finie, elle est retirée (l'état reprend sa forme sans pause) ;
+ * à plus de 24 h de `now` (horloge en avance au moment du 429, état abîmé), elle est ramenée à `now` + 24 h,
+ * et l'attente de panne (`attente_jusqu`) de même. Vrai si l'état a changé : à ranger alors, sinon la borne repartirait de zéro à chaque lecture. Appelée
+ * aussi par mh_meteo_peut_appeler. */
+bool mh_meteo_limite_borner(mh_meteo_etat *e, int64_t now);
+/* Extinction, changement de module ou de grille : ne garde que le compteur du jour (jour, appels, refus),
+ * la pause demandée par la source et la suspension ; tout le reste revient à zéro. */
+void mh_meteo_etat_garder_compteurs(mh_meteo_etat *e);
+/* « Reprendre », ou changement d'un réglage du module : lève la suspension (401, 403) et l'attente de
+ * panne. Ne touche JAMAIS au compteur du jour ni à la pause demandée par la source. */
+void mh_meteo_etat_reprendre(mh_meteo_etat *e);
 /* Prend en compte les en-têtes de quota de la source (à appeler APRÈS mh_meteo_note_issue), s'il y en a :
  *  - un appel qui « coûte » plus de 1 (Open-Meteo : plus de 10 variables ou 2 semaines) ajoute la différence au
  *    compteur du jour : le compteur ne sous-compte pas ;
  *  - limite, restant et fin de fenêtre sont gardés pour l'affichage ;
- *  - plus rien de restant avant la fin de la fenêtre : pause jusqu'à cette fin (une heure au plus). */
+ *  - plus rien de restant avant la fin de la fenêtre : pause jusqu'à cette fin (une heure au plus). Cette
+ *    pause-là est une attente ordinaire (`attente_jusqu`), pas la pause d'un 429. */
 void mh_meteo_note_quota(mh_meteo_etat *e, int64_t now, const mh_meteo_quota *q);
 /* Alerte lisible « quota presque atteint » : compteur du jour au seuil réglé (sans rien couper). */
 NODISCARD bool mh_meteo_alerte_quota(const mh_meteo_etat *e, const mh_meteo_limites *l);
@@ -309,5 +344,10 @@ int64_t mh_meteo_remise_a_zero_s(int64_t now);
 /* Forme gardée en base (un réglage par module) et lecture stricte (faux : tout remis à zéro). */
 NODISCARD json_t *mh_meteo_etat_vers_json(const mh_meteo_etat *e);
 NODISCARD bool mh_meteo_etat_de_json(const json_t *j, mh_meteo_etat *e);
+/* État ILLISIBLE par la lecture stricte (abîmé, ou écrit par une autre version) : ce qui peut encore être
+ * sauvé avant une reprise. Rend le compteur du jour (jour, appels, refus) et la pause demandée par la source
+ * quand ces champs-là sont lisibles ; tout le reste à zéro. Faux (tout à zéro) si le compteur du jour lui-même
+ * est illisible. */
+NODISCARD bool mh_meteo_etat_sauver_compteurs(const json_t *j, mh_meteo_etat *e);
 
 #endif
