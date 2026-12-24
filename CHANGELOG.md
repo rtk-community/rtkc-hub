@@ -2,6 +2,16 @@
 
 ## À venir
 
+- Vigie, page **Ginan** : le panneau d’information sur PRIDE PPP-AR est retiré ; aucun programme PRIDE n’est dans le hub. Un ancien lien vers ce panneau ouvre la page Ginan. L’export RINEX, lisible par PRIDE, ne change pas.
+
+- Vigie, page **Ginan** : quand Ginan est éteint, une ligne d’état en tête et le reste replié. La page dit « Ce que Ginan publierait », et non plus qu’il publie. Allumer Ginan et lire son flux se font par des interrupteurs. Avant d’allumer, la page donne la mémoire et la place à prévoir, et dit si le programme est installé. Elle montre aussi les orbites réellement utilisées ; la valeur d’origine et les réglages enregistrés ne changent pas.
+
+- Vigie : aucune page n’annonce plus une fonction absente. **Moteurs** ne montre plus MRTKLIB ni RTKLIB-EX, et les fiches VBS, PPP et SSR mènent à leur page. La liste « À venir » de la page météo est retirée. **VBS** dit, avant et après « Allumer le VBS », quand le programme vbsd n’est pas installé. Le schéma de **Flux de corrections** ne dessine que ce qui est allumé. **Ressources** dit quand Ginan n’est pas installé. VBS+ est marqué expérimental.
+
+- Vigie, hub neuf sans aucune base : l’accueil dit « Aucune base reliée » et propose « Relier une base », au lieu de « Rien à surveiller » en vert. Les pages Bases, Signal, Modération, Agents et Sources SSR ne disent plus que tout est en ordre quand il n’y a rien à juger. Un nouvel essai parcourt toutes les pages du menu sur un hub vide, en français et en anglais, sur grand écran et sur téléphone.
+
+- Documentation : le hub peut tourner sur un Raspberry Pi ; seul le serveur météo local (Open-Meteo) n’y est pas prévu. Deux pages se contredisaient.
+
 - DNS dynamique : la page, l’API et `docs/exploitation.md` disent maintenant clairement que rien n’est automatique. En mode actif, un serveur en panne reste dans le DNS tant qu’un administrateur ne lance pas le cycle. Le hub le signale : alerte critique et message rouge dans la page (qui disent aussi quand le hub ne sait pas s’il est encore dans le DNS), sans attendre un cycle et sans contacter le fournisseur. Les alertes décrivent l’action réelle (à blanc, encore présent, gardé, absent, groupe suspendu), en français et en anglais, et se ferment à l’extinction, au retrait du serveur ou du groupe. Un serveur en panne dès sa première mesure lève aussi une alerte. Un cycle ne retire plus un serveur en panne ou dégradé sans mesure valable, ni la dernière adresse IPv4 ou IPv6 publiée, même si elle n’est celle d’aucun serveur du groupe (sauf dans une famille où le groupe n’a aucun serveur) ; si un serveur sain de la même famille existe, même de secours, il la remplace ; après une écriture ratée ou coupée, il relit le fournisseur avant de conclure qu’il n’y a rien à changer. Essayé contre un faux fournisseur local seulement (`make essai-dns-verite`).
 
 - Essais. Le banc de comparaison du Hub contrôle les champs VBS selon le rôle, les refus PPP, les durées de surveillance et la migration du témoin historique de la pile complète.
