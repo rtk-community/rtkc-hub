@@ -2,6 +2,7 @@
 import datetime
 import json
 import os
+import re
 import secrets
 import stat
 import sys
@@ -9,7 +10,7 @@ import time
 
 
 def publish(directory, name, payload):
-    if name not in {"updates.json", "action-result.json", "action.log"}:
+    if name not in {"updates.json", "action-result.json", "action.log", "hub-check-done"}:
         raise ValueError("invalid report name")
     if not payload.strip():
         raise ValueError("empty host report")
@@ -36,6 +37,9 @@ def publish(directory, name, payload):
 
 
 ACTIONS = {"upgrade", "prune", "hub-update", "reboot"}
+# Demandes du hub C seulement (request.json daté, jamais l'ancien fichier « request ») : recherche
+# des versions publiées, et installation d'une version publiée précise.
+HUB_VERSION = re.compile(r"hub-update@v(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}(-rc\.[1-9][0-9]{0,4})?", re.ASCII)
 # Ancien fichier « request » (action seule, sans date ni annulation) : accepté seulement s'il est
 # récent (un passage du minuteur et la transmission de l'agent).
 LEGACY_MAX_AGE_S = 6 * 60
@@ -48,6 +52,11 @@ DONE = "request-done"
 
 def _log(message):
     print("rtkc-hub-host : " + message, file=sys.stderr)
+
+
+def _dated_action(action):
+    return isinstance(action, str) and (action in ACTIONS or action == "hub-check"
+                                        or HUB_VERSION.fullmatch(action) is not None)
 
 
 def _utc(text):
@@ -112,7 +121,7 @@ def _dated_request(fd, now, installed):
         except (ValueError, KeyError, TypeError, UnicodeDecodeError):
             _log("demande refusée : request.json illisible")
             return ""
-        if action not in ACTIONS or not isinstance(ident, str) or not 0 < len(ident) <= 40 \
+        if not _dated_action(action) or not isinstance(ident, str) or not 0 < len(ident) <= 40 \
                 or any(c not in "0123456789-:.TZ" for c in ident):
             _log("demande refusée : action ou identifiant inconnu")
             return ""

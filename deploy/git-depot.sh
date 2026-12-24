@@ -24,3 +24,13 @@ git_depot() {
   fi
   (cd "$dossier" && HOME="$maison" setpriv --reuid="$uid" --regid="$gid" "$groupes" git "$@")
 }
+
+# depot_recuperer DOSSIER : interroge le dépôt distant une seule fois. En plus de ce que le clone suit
+# déjà : la branche main (clone d'une seule branche compris), où se lit la liste des versions
+# publiées, et le miroir exact des étiquettes « v… » dans refs/rtkc/etiquettes/ : une étiquette
+# supprimée du dépôt distant en disparaît, une étiquette posée sur cette machine n'y entre pas.
+# « main* » et pas « main » : un dépôt distant sans branche main n'est pas une erreur.
+depot_recuperer() {
+  git_depot "$1" -c 'remote.origin.fetch=+refs/heads/main*:refs/remotes/origin/main*' \
+    -c 'remote.origin.fetch=+refs/tags/v*:refs/rtkc/etiquettes/v*' fetch -q --prune origin
+}

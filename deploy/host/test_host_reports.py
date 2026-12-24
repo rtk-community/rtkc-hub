@@ -84,6 +84,27 @@ class HostReportTest(unittest.TestCase):
             self.assertFalse((root / "request").exists())
             self.assertEqual(take_request(root, now=T0 + 61), "")
 
+    def test_published_version_and_check_requests_need_an_exact_form(self):
+        good = ["hub-check", "hub-update@v1.0.1", "hub-update@v1.2.3-rc.10", "hub-update@v0.0.0"]
+        bad = ["hub-update@", "hub-update@1.0.1", "hub-update@v1.0", "hub-update@v1.0.1 ", "hub-update@v1.0.1\n",
+               "hub-update@v01.0.1", "hub-update@v1.0.1-rc.0", "hub-update@v1.0.1-beta", "hub-update@--help",
+               "hub-update@v1.0.1;reboot", "hub-update@v1.0.1@v1", "hub-update@v\u0661.0.1", "hub-check@v1.0.1",
+               "hub-update@v100000.0.0", ["hub-check"], None, 3]
+        with tempfile.TemporaryDirectory() as path:
+            root = pathlib.Path(path)
+            mark_installed(root, now=T0 - 3600)
+            for i, action in enumerate(good + bad):
+                dated(root, action=action, asked=T0 + i)
+                self.assertEqual(take_request(root, now=T0 + 60), action if action in good else "", repr(action))
+            # Ancien fichier sans date ni auteur : jamais pour ces demandes.
+            for action in good:
+                (root / "request").write_text(action + "\n")
+                os.utime(root / "request", (T0, T0))
+                self.assertEqual(take_request(root, now=T0 + 60), "", action)
+            (root / "request").write_text("hub-update\n")
+            os.utime(root / "request", (T0, T0))
+            self.assertEqual(take_request(root, now=T0 + 60), "hub-update")
+
     def test_old_undated_request_must_be_recent(self):
         with tempfile.TemporaryDirectory() as path:
             root = pathlib.Path(path)
