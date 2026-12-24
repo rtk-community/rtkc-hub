@@ -1477,6 +1477,11 @@ int vp_reel_exporter(const vp_scene *s, const char *dossier, char *err, size_t c
     if (!s || !dossier) return GC_ERR_NULL;
     if (err && cap) err[0] = '\0';
     if (s->n == 0 || s->run.n_receivers == 0 || strlen(dossier) > 300) return GC_ERR_ARG;
+    if (s->k0 != 0 || s->n_stock != s->n) {
+        /* Les tableaux ne tiennent qu'une tranche : les lire jusqu'à s->n sortirait de la mémoire. */
+        if (err && cap) snprintf(err, cap, "scène lue par tranches : elle ne s'écrit en fichiers qu'entière");
+        return GC_ERR_ARG;
+    }
     for (size_t r = 0; r < s->run.n_receivers; r++)
         if (r >= s->n_recepteurs || s->recepteurs[r].name.len != 4) return GC_ERR_ARG;
     char chemin[800], dir[600];

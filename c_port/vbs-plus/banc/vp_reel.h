@@ -166,7 +166,8 @@ void vp_reel_flux_fermer(vp_reel_flux *f);
 /* Écrit une scène (simulée ou réelle) comme un dossier de données : mesures en RINEX 3 par quarts d'heure
  * (obs/AAAA/JJJ/), éphémérides (nav/), coordonnées (coord/, format CRD) et une antenne nulle (antennes/).
  * Sert à prouver que le banc rend le même résultat par le chemin des fichiers, et à donner une scène à un
- * autre logiciel. Les noms des récepteurs doivent faire quatre caractères. GC_OK ; GC_ERR_ARG ; GC_ERR_DOMAIN
+ * autre logiciel. Les noms des récepteurs doivent faire quatre caractères, et la scène doit être
+ * entière en mémoire (pas lue par tranches). GC_OK ; GC_ERR_ARG ; GC_ERR_DOMAIN
  * (écriture impossible : chemin dans err) ; GC_ERR_NOMEM. */
 [[nodiscard]] int vp_reel_exporter(const vp_scene *s, const char *dossier, char *err, size_t cap);
 

@@ -644,6 +644,31 @@ static void une_scene_lue_par_tranches_date_ses_horloges_du_debut(void)
     free(s);
 }
 
+/* Une tranche n'est pas la scène : l'écrire lirait au-delà des tableaux. Le dossier donné ne peut pas être créé : sans
+ * le refus, une date lue hors des tableaux ferait écrire un fichier par jour, jusqu'au disque plein. */
+static void une_scene_lue_par_tranches_ne_s_ecrit_pas_en_fichiers(void)
+{
+    char err[600];
+    vp_scene *s = calloc(1, sizeof *s);
+    VERIFIER(s != nullptr);
+    if (!s) return;
+    vp_reel_demande d;
+    demande_de(dossier_essai, &d);
+    vp_reel_flux *flux = nullptr;
+    int rc = vp_reel_flux_ouvrir(&d, 170, s, nullptr, &flux, err, sizeof err);
+    VERIFIER(rc == GC_OK);
+    if (rc == GC_OK) {
+        VERIFIER(s->n_stock < s->n);
+        for (size_t k = 0; k < 340; k += 170) {
+            VERIFIER(vp_reel_flux_avancer(flux, s, k, err, sizeof err) == GC_OK && s->k0 == k);
+            VERIFIER(vp_reel_exporter(s, "/dev/null/jamais-ecrit", err, sizeof err) == GC_ERR_ARG && strstr(err, "tranches") != nullptr);
+        }
+        vp_scene_liberer(s);
+    }
+    vp_reel_flux_fermer(flux);
+    free(s);
+}
+
 /* Retire des fichiers de mesures d'un dossier les canaux GLONASS de l'en-tête (la ligne devient un commentaire). */
 static size_t effacer_canaux(const char *dossier)
 {
@@ -1302,6 +1327,7 @@ int main(void)
     ESSAI(l_antenne_de_chaque_station_est_ramenee_a_une_antenne_nulle);
     ESSAI(une_scene_lue_par_tranches_rend_les_memes_mesures_et_le_meme_jeu);
     ESSAI(une_scene_lue_par_tranches_date_ses_horloges_du_debut);
+    ESSAI(une_scene_lue_par_tranches_ne_s_ecrit_pas_en_fichiers);
     ESSAI(ramener_l_horloge_deplace_le_code_et_la_phase_glonass_ensemble_sans_canal_dans_l_en_tete);
     ESSAI(les_pannes_libres_se_posent_par_le_temps_sur_une_scene_entiere_ou_par_tranches);
     ESSAI(un_derangement_impossible_par_tranches_est_refuse_avec_sa_raison);
