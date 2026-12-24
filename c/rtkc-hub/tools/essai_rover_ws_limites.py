@@ -44,7 +44,7 @@ ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI.parent / 'banc'))
 sys.path.insert(1, str(ICI))
 import banc  # noqa: E402
-from essai_passerelle_ws import crc24q, trame_rtcm  # noqa: E402
+from passerelle_ws import crc24q, trame_rtcm  # noqa: E402
 
 MIO = 1024 * 1024
 echecs = []
