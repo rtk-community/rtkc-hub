@@ -162,8 +162,11 @@ de pression et de température sur sept jours. La carte n'apparaît que si Open-
   accord, pas les valeurs.
 - **Ouvrir la fiche peut faire partir un appel** vers Open-Meteo, si la valeur gardée a dépassé le
   délai de relecture. Une fiche laissée ouverte n'en demande une autre que lorsque la dernière
-  analyse dépasse l'âge maximal, et une fois par heure au plus.
-- Une valeur trop ancienne est dite « trop ancienne » et n'est plus montrée comme valeur courante.
+  analyse dépasse l'âge maximal, et une fois par heure au plus. Si le hub n'a pas pu répondre, la
+  carte le dit et la fiche réessaie au bout de 5 minutes.
+- Une valeur trop ancienne est dite « trop ancienne » et n'est plus montrée comme valeur courante,
+  même si la fiche reste ouverte. L'heure de l'analyse est en UTC.
+- Sans aucune valeur, la carte dit si la source est en panne, en pause ou arrêtée.
 - La pression est **ramenée à l'altitude de l'antenne** si la correction d'altitude est réglée ; la
   carte montre alors les deux pressions et dit que le hub a modifié la valeur. Sinon elle dit
   pourquoi. Les courbes restent à l'altitude du modèle. Voir
