@@ -395,6 +395,8 @@ def essais(args, st, racine):
                  and w['station'] == 'ZIMM00CHE' and w['last'] is None, f'{s} {message(w)}')
         s, e = appel(port, 'POST', C, admin)
         verifier('éteint : contrôle refusé', s == 409, str(s))
+        verifier('éteint : le refus mène à la page qui l\'allume',
+                 'Réseau › Météo et ionosphère' in (e or {}).get('error', ''), message(e))
         psql(st['pg_port'], "UPDATE settings SET value = '{\"enabled\": true, \"url\": \"{X}\"}' WHERE key = 'meteo:epn'")
         s, v = appel(port, 'GET', R, admin)
         verifier('réglage illisible : éteint et signalé', s == 200 and v['enabled'] is False

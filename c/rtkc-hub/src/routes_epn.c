@@ -397,7 +397,7 @@ void mh_h_c_seul_bases_tropo_epn_controle(mh_ctx *c)
 	}
 	if (!g.actif || !g.url[0]) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr,
-			     "contrôle EPN éteint : un administrateur peut l'allumer (Système › Serveur › Météo GNSS)", 0);
+			     "contrôle EPN éteint : un administrateur peut l'allumer (Réseau › Météo et ionosphère)", 0);
 		goto out;
 	}
 	if (!st[0]) {
