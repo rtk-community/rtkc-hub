@@ -10,6 +10,7 @@ pages : revalidées à chaque chargement, avec la politique de sécurité des pa
 (la page de connexion en a besoin) ; tout autre nom, détour ou variante → 404 sans corps ; HEAD et
 méthodes d'écriture refusées comme ailleurs. Puis les pages « Accueil » (scripts/test-hub-vigie-accueil.cjs,
 avec un faux caster qui dit quelles bases diffusent), du groupe « Réseau » (scripts/test-hub-vigie-reseau.cjs),
+la comparaison avec une station EPN dans la fiche d'une base (scripts/test-hub-vigie-base-epn.cjs),
 « Bases », « Rovers », « Alertes », « Rapports », « Agents IA » et « Statistiques »
 (scripts/test-hub-vigie-alertes.cjs), du groupe « Système » (scripts/test-hub-vigie-systeme.cjs, et son
 audit scripts/audit-vigie-systeme.cjs), « DNS dynamique » (scripts/test-hub-vigie-dns.cjs), « Météo et ionosphère » (scripts/audit-vigie-meteo.cjs, hub neuf et faux serveur météo sur 127.0.0.1), « Mon compte » (scripts/test-hub-vigie-compte.cjs),
@@ -395,6 +396,11 @@ def groupe_reseau(h, base):
 def groupe_bases(base_url):
     def etapes(h, base):
         base_offre(h, base_url, base)
+        # Fiche de la base, comparaison avec une station EPN : avant l'essai des pages « Bases », sur le hub
+        # neuf (comparaison éteinte). L'essai n'écrit rien dans le hub : il tient lui-même les trois routes
+        # EPN une fois le premier état lu, et aucun fichier n'est téléchargé.
+        code = node('test-hub-vigie-base-epn.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP, '--base', 'OFFR')
+        verifier(code == 0, f'fiche d\'une base, comparaison avec une station EPN, dans Chromium (code {code})')
         code = node('test-hub-vigie-bases.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
         verifier(code == 0, f'pages « Bases » et fiche d\'une base dans Chromium (code {code})')
     return etapes

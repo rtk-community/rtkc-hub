@@ -6,7 +6,7 @@
 // /api/v1/bases-extras, /api/v1/sessions, /api/v1/updates/releases, …/update-offers (« Proposer au
 // propriétaire », propre au hub C : proposer, retirer ; accepter ou refuser pour le propriétaire). Les réglages de la
 // fiche (interrupteurs, antenne, état, identifiants, archivage, position ECEF, propriétaire) sont
-// dans « Accès et droits ».
+// dans « Accès et droits », avec la comparaison avec une station EPN (…/tropo/epn, propre au hub C).
 (function () {
   "use strict";
   var esc = VB.esc, MONO = VB.MONO;
@@ -126,6 +126,17 @@
       adEnregistree: "Adoption enregistrée : diffusion en attente de vérification.", adDeja: "Cette moyenne est déjà la référence en vigueur : rien de changé.",
       troT: "Délais troposphériques (SINEX-TRO)", troOff: "Export éteint (réglage de l’administrateur : Système › Données).", troRien: "Aucune solution PPP ces 7 derniers jours.",
       troJour: "Jour (UTC)", troEpoques: "Époques", telecharger: "Télécharger", troSite: function (s) { return "Site " + s + " : retard zénithal total, un fichier par jour UTC."; },
+      epnT: "Comparaison avec une station EPN", epnX: "Le retard troposphérique que le hub calcule pour cette base, comparé à celui que publie une station voisine du réseau européen EPN. Le hub montre les écarts tels quels : il ne donne aucun verdict.",
+      epnOff: "Comparaison éteinte. Un administrateur l’allume dans Réseau › Météo et ionosphère, partie Troposphère.", epnSansAdresse: "Donnez l’adresse du fichier pour allumer.", epnOuvrir: "Ouvrir Météo et ionosphère",
+      epnSeulAdmin: "Seul un administrateur peut changer ces réglages.", epnStation: "Station de référence", epnAucune: "aucune", epnChoisirD: "Choisissez une station de référence pour pouvoir contrôler.",
+      epnCode: "Code de la station EPN", epnCodeAide: "4 ou 9 lettres capitales ou chiffres, par exemple ZIMM00CHE. Vide : aucune station.", epnCodeForme: "Code de station : 4 ou 9 lettres capitales ou chiffres.",
+      epnChoisir: "Choisir cette station", epnChoisie: function (s) { return s ? "Station de référence : " + s + "." : "Plus de station de référence pour cette base."; },
+      epnJour: "Jour à contrôler (UTC)", epnJourAide: "Le hub télécharge le fichier de la station pour ce jour, une fois par clic, et le compare aux retards de la base.", epnJourForme: "Choisissez un jour.",
+      epnControler: "Contrôler", epnEnCours: "Contrôle en cours…", epnFait: function (n) { return "Contrôle fait : " + n + " époque" + (n > 1 ? "s" : "") + " comparée" + (n > 1 ? "s" : "") + "."; },
+      epnDernier: "Dernier résultat", epnJamais: "Aucun contrôle fait pour cette base.", epnJourCompare: "Jour comparé (UTC)", epnLe: "Fichier téléchargé le", epnDistance: "Distance entre la base et la station",
+      epnDh: "Écart d’altitude (base − station)", epnEpoques: "Époques comparées", epnSansBase: "Époques de la station sans mesure de la base",
+      epnBrut: "Écart brut (base − station)", epnReduit: "Écart ramené à la même altitude", epnCols: ["", "Moyenne (mm)", "Écart-type (mm)", "Minimum (mm)", "Maximum (mm)", "Quadratique (mm)"],
+      epnNote: "Écarts bruts, sans seuil : le hub ne juge pas la base. Un seuil se fixe par un protocole de mesure écrit avant la mesure.",
       rnxT: "Données RINEX", rnxX: "Observations et navigation tirées de l’archive du flux de la base.", rnxDebut: "Début (UTC)", rnxHeures: "Durée (heures)", rnxPreparer: "Préparer",
       rnxRecu: function (e, a, p) { return e + " époques sur " + a + " attendues (" + p + " %)."; }, rnxObs: "Observations", rnxNav: "Navigation",
       voirAussi: "Voir aussi", voirSignal: "Ciel et signal des bases", voirPpp: "PPP des bases", illisible: "Donnée non lue : le hub n’a pas répondu.",
@@ -253,6 +264,17 @@
       adEnregistree: "Adoption saved: broadcast awaiting verification.", adDeja: "This mean is already the reference in force: nothing changed.",
       troT: "Tropospheric delays (SINEX-TRO)", troOff: "Export off (administrator setting: System › Data).", troRien: "No PPP solution in the last 7 days.",
       troJour: "Day (UTC)", troEpoques: "Epochs", telecharger: "Download", troSite: function (s) { return "Site " + s + ": zenith total delay, one file per UTC day."; },
+      epnT: "Comparison with an EPN station", epnX: "The tropospheric delay the hub computes for this base, compared with the one published by a nearby station of the European EPN network. The hub shows the gaps as they are: it gives no verdict.",
+      epnOff: "Comparison off. An administrator turns it on in Network › Weather and ionosphere, Troposphere part.", epnSansAdresse: "Give the file address to turn it on.", epnOuvrir: "Open Weather and ionosphere",
+      epnSeulAdmin: "Only an administrator can change these settings.", epnStation: "Reference station", epnAucune: "none", epnChoisirD: "Pick a reference station to be able to check.",
+      epnCode: "EPN station code", epnCodeAide: "4 or 9 capital letters or digits, for example ZIMM00CHE. Empty: no station.", epnCodeForme: "Station code: 4 or 9 capital letters or digits.",
+      epnChoisir: "Pick this station", epnChoisie: function (s) { return s ? "Reference station: " + s + "." : "No reference station for this base any more."; },
+      epnJour: "Day to check (UTC)", epnJourAide: "The hub downloads the station file for that day, once per click, and compares it with the delays of the base.", epnJourForme: "Pick a day.",
+      epnControler: "Check", epnEnCours: "Check in progress…", epnFait: function (n) { return "Check done: " + n + " epoch" + (n > 1 ? "s" : "") + " compared."; },
+      epnDernier: "Latest result", epnJamais: "No check done for this base.", epnJourCompare: "Day compared (UTC)", epnLe: "File downloaded on", epnDistance: "Distance between the base and the station",
+      epnDh: "Height difference (base − station)", epnEpoques: "Epochs compared", epnSansBase: "Station epochs without a measurement from the base",
+      epnBrut: "Raw gap (base − station)", epnReduit: "Gap brought to the same height", epnCols: ["", "Mean (mm)", "Std deviation (mm)", "Minimum (mm)", "Maximum (mm)", "RMS (mm)"],
+      epnNote: "Raw gaps, without a threshold: the hub does not judge the base. A threshold is set by a measurement protocol written before measuring.",
       rnxT: "RINEX data", rnxX: "Observations and navigation taken from the archive of the base stream.", rnxDebut: "Start (UTC)", rnxHeures: "Length (hours)", rnxPreparer: "Prepare",
       rnxRecu: function (e, a, p) { return e + " epochs out of " + a + " expected (" + p + " %)."; }, rnxObs: "Observations", rnxNav: "Navigation",
       voirAussi: "See also", voirSignal: "Sky and signal of the bases", voirPpp: "PPP of the bases", illisible: "Not read: the hub did not answer.",
@@ -883,6 +905,7 @@
         }), 360);
       }
     } else if (A) { c += VB.msg("mut", t.illisible); }
+    c += carteEpn(A, d, t, l, sous, p);
     c += sous(t.rnxT) + p(t.rnxX) + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
       VB.champ("au-rnx-d", t.rnxDebut, { type: "datetime-local", valeur: A && A.rnxDebut ? A.rnxDebut : "" }) +
       VB.champ("au-rnx-h", t.rnxHeures, { options: [[1, "1"], [2, "2"], [6, "6"], [24, "24"]], valeur: A && A.rnxH ? A.rnxH : 1 }) +
@@ -926,12 +949,55 @@
     }
     return c;
   }
+  // Comparaison avec une station EPN (routes propres au hub C : GET et PUT /api/v1/bases/{mp}/tropo/epn,
+  // POST …/tropo/epn/check). Éteinte d'origine : le bloc dit alors où un administrateur l'allume. Lue par
+  // l'équipe du hub seulement ; station et contrôle réservés à l'administrateur. Aucun verdict : les
+  // écarts sont montrés tels que le hub les rend. Un hub sans ces routes (404) : le bloc n'est pas affiché.
+  function hierUtc() { return new Date(Date.now() - 864e5).toISOString().slice(0, 10); }
+  function carteEpn(A, d, t, l, sous, p) {
+    if (!(DROITS[d.me.role] >= 2) || (A && A.epn && A.epn.absent)) { return ""; }
+    var admin = d.me.role === "admin", E = A && A.epn;
+    var c = '<div data-epn>' + sous(t.epnT) + p(t.epnX);
+    if (!A || !A.lu) { return c + p("…") + "</div>"; }
+    if (!E) { return c + VB.msg("mut", t.illisible) + "</div>"; }
+    if (!E.enabled) {
+      return c + p(t.epnOff + (E.url_set ? "" : " " + t.epnSansAdresse)) + '<p style="margin:0 0 10px;font-size:14px"><a href="meteo.html#troposphere" style="color:var(--ink);font-weight:600">' + t.epnOuvrir + "</a></p>" +
+        (admin ? "" : p(t.epnSeulAdmin)) + "</div>";
+    }
+    var st = typeof E.station === "string" ? E.station : "";
+    c += VB.kv(t.epnStation, st ? esc(st) : t.epnAucune);
+    if (admin) {
+      c += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
+        VB.champ("au-epn-st", t.epnCode, { valeur: A.epnSaisie === undefined ? st : A.epnSaisie, aide: t.epnCodeAide }) + VB.btn(t.epnChoisir, "", false, " data-epn-station") + "</div>";
+      c += st ? '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
+        VB.champ("au-epn-d", t.epnJour, { type: "date", valeur: A.epnJour || hierUtc(), aide: t.epnJourAide }) +
+        VB.btn(A.epnEnCours ? t.epnEnCours : t.epnControler, "", true, " data-epn-controler" + (A.epnEnCours ? " disabled" : "")) + "</div>" : p(t.epnChoisirD);
+    } else { c += p(t.epnSeulAdmin); }
+    if (A.epnErreur) { c += VB.msg("err", esc(A.epnErreur)); }
+    c += sous(t.epnDernier);
+    var r = E.last;
+    if (!r || typeof r !== "object") { return c + p(t.epnJamais) + "</div>"; }
+    var n1 = function (v, dec) { return num(v) === null ? "—" : VB.nb(Number(v), dec, l); };
+    var ligne = function (nom, s) {
+      return "<tr><td>" + nom + "</td>" + ["mean_mm", "std_mm", "min_mm", "max_mm", "rms_mm"].map(function (k) { return '<td class="m">' + n1(s[k], 1) + "</td>"; }).join("") + "</tr>";
+    };
+    c += VB.kv(t.epnJourCompare, esc(String(r.date || "—"))) + VB.kv(t.epnStation, esc(String(r.station || "—"))) + VB.kv(t.epnLe, esc(utc(r.fetched_at))) +
+      VB.kv(t.epnDistance, n1(r.distance_km, 1) + " km") + VB.kv(t.epnDh, n1(r.height_diff_m, 1) + " m") +
+      VB.kv(t.epnEpoques, r.raw ? n1(r.raw.n, 0) : "0") + (Number(r.without_base) > 0 ? VB.kv(t.epnSansBase, n1(r.without_base, 0)) : "");
+    if (r.raw) { c += VB.tableau(t.epnCols, [ligne(t.epnBrut, r.raw)].concat(r.reduced ? [ligne(t.epnReduit, r.reduced)] : []), 520); }
+    return c + p(t.epnNote) + "</div>";
+  }
+  // Message d'un refus du contrôle : celui du hub, où « produit » est dit « fichier » (le mot « produit »
+  // n'est pas employé dans ces pages).
+  function refusEpn(x) { return VB.refus(x, lg()).replace(/\bproduit\b/g, "fichier"); }
   function lireAutres(d) {
-    var e = encodeURIComponent(d.mp), api = CTX.outils.api, A = { mp: d.mp, lev: null, tro: null, rnx: null, adop: null };
+    var e = encodeURIComponent(d.mp), api = CTX.outils.api, A = { mp: d.mp, lev: null, tro: null, rnx: null, adop: null, epn: null };
     var l = function (ch) { return api(ch).catch(function () { return null; }); };
+    // EPN : l'équipe seulement (le propriétaire n'y a pas droit) ; 404 = hub sans cette route, bloc absent.
+    var epn = DROITS[d.me.role] >= 2 ? api("/api/v1/bases/" + e + "/tropo/epn").catch(function (x) { return x && x.statut === 404 ? { absent: true } : null; }) : Promise.resolve({ absent: true });
     CTX.aut = A;
-    return Promise.all([l("/api/v1/bases/" + e + "/surveys"), l("/api/v1/bases/" + e + "/tropo"), l("/api/v1/ppp/bases/" + e + "/adoption")]).then(function (r) {
-      A.lev = r[0]; A.tro = r[1]; A.adop = r[2]; rendre();
+    return Promise.all([l("/api/v1/bases/" + e + "/surveys"), l("/api/v1/bases/" + e + "/tropo"), l("/api/v1/ppp/bases/" + e + "/adoption"), epn]).then(function (r) {
+      A.lev = r[0]; A.tro = r[1]; A.adop = r[2]; A.epn = r[3]; A.lu = true; rendre();
     });
   }
   // Clé d'idempotence tirée une fois par génération affichée : un double clic ou un nouvel essai après
@@ -996,6 +1062,32 @@
         fichier("/api/v1/bases/" + e + "/tropo/sinex-tro?date=" + encodeURIComponent(j), d.mp + "-" + j + ".TRO").catch(refus);
       });
     });
+    // Comparaison EPN : la saisie est gardée d'un rendu à l'autre ; un contrôle en cours n'en lance pas un second.
+    var A = CTX.aut && CTX.aut.mp === d.mp ? CTX.aut : null, R_EPN = "/api/v1/bases/" + e + "/tropo/epn";
+    if (A && (b = q("#au-epn-st"))) { b.addEventListener("input", function () { A.epnSaisie = q("#au-epn-st").value; }); }
+    if (A && (b = q("#au-epn-d"))) { b.addEventListener("input", function () { A.epnJour = q("#au-epn-d").value; }); }
+    if (A && (b = q("[data-epn-station]"))) {
+      b.addEventListener("click", function () {
+        var v = ((q("#au-epn-st") || {}).value || "").trim().toUpperCase();
+        if (v && !/^([A-Z0-9]{4}|[A-Z0-9]{9})$/.test(v)) { VB.annonce("err", t.epnCodeForme); return; }
+        api(R_EPN, { methode: "PUT", corps: { station: v || null } }).then(function (r) {
+          A.epn = r || A.epn; A.epnSaisie = undefined; A.epnErreur = null; VB.annonce("ok", t.epnChoisie(v)); rendre();
+        }, refus);
+      });
+    }
+    if (A && (b = q("[data-epn-controler]"))) {
+      b.addEventListener("click", function () {
+        var j = (q("#au-epn-d") || {}).value || "";
+        if (A.epnEnCours) { return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(j)) { VB.annonce("err", t.epnJourForme); return; }
+        A.epnEnCours = true; A.epnJour = j; A.epnErreur = null; rendre();
+        api(R_EPN + "/check?date=" + encodeURIComponent(j), { methode: "POST" }).then(function (r) {
+          A.epnEnCours = false;
+          if (A.epn && r) { A.epn.last = r; }
+          VB.annonce("ok", t.epnFait(r && r.raw ? Number(r.raw.n) || 0 : 0)); rendre();
+        }, function (x) { A.epnEnCours = false; A.epnErreur = refusEpn(x); rendre(); });
+      });
+    }
     var rq = function () {
       var v = (q("#au-rnx-d") || {}).value || "", h = Number((q("#au-rnx-h") || {}).value) || 1;
       var de = new Date(v + ":00Z");
