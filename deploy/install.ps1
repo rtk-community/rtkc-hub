@@ -1,6 +1,6 @@
 # Hub de RTK Community — installation locale sur Windows x64 (PowerShell 5.1 ou 7), pour essayer la pile
 # complète (caster, back-office, QC, relais, PPP, SSR) avec Docker Desktop. La cible de
-# production reste le Raspberry Pi serveur d’essai (deploy/install.sh) ; ce script sert aux essais sur un PC.
+# production reste un serveur sous Debian 13 (deploy/install.sh) ; ce script sert aux essais sur un PC.
 #
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
 #   .\deploy\install.ps1                 # depuis un clone, ou :

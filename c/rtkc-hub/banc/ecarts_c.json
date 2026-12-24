@@ -126,6 +126,16 @@
     "commit": "83bae52"
    },
    {
+    "ou": "version = 189 AND description = 'alertes escalade'",
+    "raison": "migration 0189 (tables alert_escalations et alert_level_rises et déclencheur de l'escalade des alertes, hub C seulement, éteinte d'origine) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "5221284"
+   },
+   {
+    "ou": "version = 190 AND description = 'rapport qualite jour'",
+    "raison": "migration 0190 (table base_quality_daily des rapports de qualité journaliers, hub C seulement, éteints d'origine) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "dc07734"
+   },
+   {
     "ou": "version = 191 AND description = 'point reference'",
     "raison": "migration 0191 (point de la position de référence : une 1005 déclarée par la Station efface le repère au sol ; nouvelle génération quand le point ou la hauteur déplacent la position diffusée ; réglages de la moyenne PPP notés à part, fonction ppp_mean_settings et table base_ppp_mean_settings ; hub C seulement, docs/hub-c/point-reference.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "8b900c7"

@@ -36,7 +36,7 @@ H034;Réseau;VBS+;vbs-plus.html;Réseau › VBS+;2;2;Opérateur ou administrateu
 H035;Système;DNS dynamique;dns-repartition.html;Système › DNS dynamique;2;2;Selon les droits du compte
 H036;Compte;Mon compte;compte.html;Compte › Mon compte;2;2;Selon les droits du compte
 H037;Réseau;Ginan;ginan.html;Réseau › Calculs GNSS › Ginan;3;2;Selon les droits du compte
-H038;Bases;Fiche de base;base.html#{mp}/qualite;Bases › Fiche;2;2;Saisir le point de montage dans Fonctions. La base doit être accessible.
+H038;Bases;Fiche de base;base.html#{mp}/qualite;Bases › Fiche;2;2;Saisir le point de montage dans Fonctions. La base doit être accessible. Météo du modèle : équipe du hub, si Open-Meteo est allumé et l'accord donné.
 H039;Bases;Accès;base.html#{mp}/acces;Bases › Fiche › Accès;3;2;Point de montage à saisir, contenu selon les droits
 H040;Bases;Historique;base.html#{mp}/historique;Bases › Fiche › Historique;3;2;Point de montage à saisir, contenu selon les droits
 H041;Bases;Mises à jour;base.html#{mp}/maj;Bases › Fiche › Mises à jour;3;2;Point de montage à saisir, contenu selon les droits
@@ -68,5 +68,10 @@ H066;Réseau;Nouvelle transformation RTCM;transformations.html#nouvelle;Réseau 
 H067;Réseau;Taille et forme des tuiles VBS;vbs.html#zones;Réseau › VBS;2;2;VBS actif hors démonstration, modification réservée aux administrateurs
 H068;Réseau;Météo et ionosphère;meteo.html;Réseau › Météo et ionosphère;2;2;Toujours visible, même éteinte ; modification réservée aux administrateurs
 H069;Réseau;Open-Meteo;meteo.html#open-meteo;Réseau › Météo et ionosphère;2;2;Interrupteur, adresse, budget et essai réservés aux administrateurs
-H070;Réseau;Ionosphère · ROTI et indice Kp;meteo.html#ionosphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
+H070;Réseau;Ionosphère · ROTI et indice Kp;meteo.html#ionosphere;Réseau › Météo et ionosphère;2;2;Valeurs visibles par l'équipe une fois allumé ; interrupteurs réservés aux administrateurs
 H071;Réseau;Troposphère · SINEX-TRO et EPN;meteo.html#troposphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
+H072;Alertes;Seuils et escalade;alertes-seuils.html;Alertes › Seuils et escalade;2;2;Personnel du hub ; seuils modifiables par les opérateurs
+H073;Alertes;Escalade vers une deuxième personne;alertes-seuils.html#escalade;Alertes › Seuils et escalade;2;2;Éteinte d’origine ; réglage réservé aux administrateurs
+H074;Bases;Rapports de qualité journaliers;bases-qualite.html;Bases › Rapports de qualité;2;2;Éteints d’origine ; réglage réservé aux administrateurs, un propriétaire lit ses bases
+H075;Réseau;Tout allumer ou tout éteindre;meteo.html#maitre;Réseau › Météo et ionosphère;2;2;Interrupteur d'ensemble réservé aux administrateurs ; ne donne jamais l'accord d'une base
+H076;Réseau;Bases couvertes par la météo;meteo.html#bases;Réseau › Météo et ionosphère;2;2;Visible par l'équipe quand Open-Meteo est allumé ; rappel aux propriétaires réservé aux administrateurs ; ne donne jamais l'accord d'une base

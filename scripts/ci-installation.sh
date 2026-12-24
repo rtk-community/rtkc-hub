@@ -8,9 +8,11 @@
 #   scripts/ci-installation.sh
 #     réservé à GitHub Actions : même .env, puis docker compose up dans un projet
 #     à part, attente de /health, puis contrôle qu'aucun conteneur ne redémarre
-#     pendant 2 minutes. Pas de WireGuard. Le proxy crtk.net du caster est
-#     remplacé par une adresse locale le temps de l'essai, puis le fichier est
-#     remis. Rien n'est envoyé vers un flux réel.
+#     pendant 2 minutes. Pas de WireGuard. Le caster amont du .env est mis à
+#     une adresse locale (127.0.0.1, port 9). deploy/caster/caster.yaml n'a pas
+#     de bloc proxy actif dans ce dépôt ; si une copie en porte un vers un hôte
+#     réel, il est remplacé le temps de l'essai, puis le fichier est remis.
+#     Rien n'est envoyé vers un flux réel.
 set -euo pipefail
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
@@ -102,7 +104,7 @@ ecrire_env() {
     -e "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$(gen 20)/" \
     -e "s/^HOST_AGENT_TOKEN=.*/HOST_AGENT_TOKEN=$(gen 40)/" \
     "$dest"
-  # L'essai ne doit ni installer WireGuard, ni joindre le proxy réel du .env.example.
+  # L'essai ne doit ni installer WireGuard, ni joindre un caster amont (vide dans .env.example).
   sed -i \
     -e 's/^WG_ENABLE=.*/WG_ENABLE=0/' \
     -e 's/^UPSTREAM_HOST=.*/UPSTREAM_HOST=127.0.0.1/' \
@@ -184,7 +186,8 @@ if [ "$MODE" = "--verifier-env" ]; then
   exit 0
 fi
 
-# Le caster du dépôt a un proxy vers un flux réel. On ne le joint pas pendant l'essai.
+# Si caster.yaml porte un proxy vers un flux réel, on ne le joint pas pendant l'essai
+# (le fichier de ce dépôt n'en porte pas : rien n'est alors remplacé).
 CASTER_BAK="$WORKDIR/caster.yaml.bak"
 cp deploy/caster/caster.yaml "$CASTER_BAK"
 ancien=$'    host:                crtk.net\n    port:                2101\n'
