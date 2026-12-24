@@ -1,0 +1,20 @@
+# Laboratoire uniquement. Chaque valeur doit être fixée par le protocole de campagne.
+services:
+  caster:
+    cpus: "${LAB_CASTER_CPUS:?LAB_CASTER_CPUS manquant}"
+    mem_limit: "${LAB_CASTER_MEMORY:?LAB_CASTER_MEMORY manquant}"
+  backoffice:
+    cpus: "${LAB_BACKOFFICE_CPUS:?LAB_BACKOFFICE_CPUS manquant}"
+    mem_limit: "${LAB_BACKOFFICE_MEMORY:?LAB_BACKOFFICE_MEMORY manquant}"
+  qc:
+    cpus: "${LAB_QC_CPUS:?LAB_QC_CPUS manquant}"
+    mem_limit: "${LAB_QC_MEMORY:?LAB_QC_MEMORY manquant}"
+  transform:
+    cpus: "${LAB_TRANSFORM_CPUS:?LAB_TRANSFORM_CPUS manquant}"
+    mem_limit: "${LAB_TRANSFORM_MEMORY:?LAB_TRANSFORM_MEMORY manquant}"
+  ppp:
+    cpus: "${LAB_PPP_CPUS:?LAB_PPP_CPUS manquant}"
+    mem_limit: "${LAB_PPP_MEMORY:?LAB_PPP_MEMORY manquant}"
+  ssr:
+    cpus: "${LAB_SSR_CPUS:?LAB_SSR_CPUS manquant}"
+    mem_limit: "${LAB_SSR_MEMORY:?LAB_SSR_MEMORY manquant}"
