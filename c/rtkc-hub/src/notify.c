@@ -262,24 +262,28 @@ out:
 	return rc;
 }
 
+/* Issue d'un envoi : accepté, refusé (le service a répondu autre chose que 2xx : c'est peut-être cette
+ * alerte-là qu'il n'aime pas), ou aucune réponse (c'est le canal qui est en panne). */
+typedef enum { ENVOI_OK, ENVOI_REFUS, ENVOI_PANNE } envoi_t;
+
 /* `compte` : l'adresse vient d'un compte (webhook personnel), pas du réglage du serveur. Elle ne
  * peut viser que l'extérieur, sauf si l'exploitant l'a permis (ALERT_WEBHOOK_PRIVE=1, pour un
  * service de son réseau local). */
-static bool post_ok(const char *url, json_t *body, bool compte)
+static envoi_t poster(const char *url, json_t *body, bool compte)
 {
 	mh_buf b;
 	mh_buf_init(&b, 0);
-	bool ok = false;
+	envoi_t e = ENVOI_PANNE;
 	int st = 0;
 	const char *prive = getenv("ALERT_WEBHOOK_PRIVE");
 	bool filtre = compte && !(prive && !strcmp(prive, "1"));
 	if (body && mh_json_dump(body, &b) == 0 && !mh_buf_failed(&b) &&
 	    (filtre ? mh_http_post_json_public(url, b.data ? b.data : "", b.len, &st)
 		    : mh_http_post_json(url, b.data ? b.data : "", b.len, &st)) == 0)
-		ok = st >= 200 && st < 300;
+		e = st >= 200 && st < 300 ? ENVOI_OK : ENVOI_REFUS;
 	json_decref(body);
 	mh_buf_free(&b);
-	return ok;
+	return e;
 }
 
 /* ------------------------------------------------------------------ Deliveries */
@@ -292,6 +296,7 @@ typedef struct {
 
 typedef struct {
 	int64_t owner;
+	unsigned ch;
 	uint32_t n;
 	int64_t at_ms;
 } backoff_e;
@@ -301,6 +306,19 @@ static done_e *dv;
 static size_t dn, dcap;
 static backoff_e *bv;
 static size_t bn, bcap;
+/* Alertes refusées par un canal qui répond, de la plus ancienne à la plus récente. */
+typedef struct {
+	bool owner;
+	unsigned ch;
+	int64_t id, at_ms;
+} refus_e;
+static refus_e rv[MH_DELIV_REFUS_MAX];
+static size_t rn;
+/* Boucle de notification (un seul fil). Par destinataire (0 : réseau, 1 : propriétaires) et par
+ * canal : `en_echec`, dernier passage raté ou trop lent, le canal passe après les autres ;
+ * `a_jour`, vrai quand l'arriéré du canal est résorbé (faux au démarrage et après un échec). */
+enum { N_CANAUX = 3 };
+static bool en_echec[2][N_CANAUX], a_jour[N_CANAUX];
 
 static done_e *done_find(bool owner, int64_t id, bool resolved)
 {
@@ -343,27 +361,67 @@ void mh_deliv_sent(bool owner, int64_t id, bool resolved, unsigned ch)
 	pthread_mutex_unlock(&dmu);
 }
 
-void mh_deliv_forget(bool owner, int64_t id, bool resolved)
+void mh_deliv_forget(bool owner, int64_t id, bool resolved, unsigned ch)
 {
 	pthread_mutex_lock(&dmu);
 	done_e *e = done_find(owner, id, resolved);
-	if (e)
+	if (e && (e->mask &= ~ch) == 0)
 		*e = dv[--dn];
 	pthread_mutex_unlock(&dmu);
 }
 
-static backoff_e *bo_find(int64_t owner)
+static void refus_oter(size_t i)
+{
+	memmove(rv + i, rv + i + 1, (rn - i - 1) * sizeof *rv);
+	rn--;
+}
+
+void mh_deliv_accepted(bool owner, int64_t id, unsigned ch)
+{
+	pthread_mutex_lock(&dmu);
+	for (size_t i = 0; i < rn; i++)
+		if (rv[i].owner == owner && rv[i].ch == ch && rv[i].id == id) {
+			refus_oter(i);
+			break;
+		}
+	pthread_mutex_unlock(&dmu);
+}
+
+void mh_deliv_refused(bool owner, int64_t id, unsigned ch, int64_t now_ms)
+{
+	mh_deliv_accepted(owner, id, ch);
+	pthread_mutex_lock(&dmu);
+	if (rn == MH_DELIV_REFUS_MAX)
+		refus_oter(0);
+	rv[rn++] = (refus_e){owner, ch, id, now_ms};
+	pthread_mutex_unlock(&dmu);
+}
+
+size_t mh_deliv_refusals(int64_t now_ms, bool owner, unsigned ch, int64_t *out, size_t max)
+{
+	size_t k = 0;
+	pthread_mutex_lock(&dmu);
+	while (rn && rv[0].at_ms + MH_DELIV_REFUS_MS <= now_ms)
+		refus_oter(0);
+	for (size_t i = 0; i < rn && k < max; i++)
+		if (rv[i].owner == owner && rv[i].ch == ch)
+			out[k++] = rv[i].id;
+	pthread_mutex_unlock(&dmu);
+	return k;
+}
+
+static backoff_e *bo_find(int64_t owner, unsigned ch)
 {
 	for (size_t i = 0; i < bn; i++)
-		if (bv[i].owner == owner)
+		if (bv[i].owner == owner && bv[i].ch == ch)
 			return &bv[i];
 	return nullptr;
 }
 
-void mh_deliv_failed(int64_t owner, int64_t now_ms)
+void mh_deliv_failed(int64_t owner, unsigned ch, int64_t now_ms)
 {
 	pthread_mutex_lock(&dmu);
-	backoff_e *e = bo_find(owner);
+	backoff_e *e = bo_find(owner, ch);
 	uint32_t n = e ? e->n : 0;
 	uint64_t wait = 10u * (1u << (n < 6 ? n : 6));
 	if (wait > 600)
@@ -381,27 +439,28 @@ void mh_deliv_failed(int64_t owner, int64_t now_ms)
 		}
 		e = &bv[bn++];
 		e->owner = owner;
+		e->ch = ch;
 	}
 	e->n = n == UINT32_MAX ? n : n + 1;
 	e->at_ms = now_ms + (int64_t)wait * 1000;
 	pthread_mutex_unlock(&dmu);
 }
 
-void mh_deliv_delivered(int64_t owner)
+void mh_deliv_delivered(int64_t owner, unsigned ch)
 {
 	pthread_mutex_lock(&dmu);
-	backoff_e *e = bo_find(owner);
+	backoff_e *e = bo_find(owner, ch);
 	if (e)
 		*e = bv[--bn];
 	pthread_mutex_unlock(&dmu);
 }
 
-size_t mh_deliv_waiting(int64_t now_ms, int64_t *out, size_t max)
+size_t mh_deliv_waiting(int64_t now_ms, unsigned ch, int64_t *out, size_t max)
 {
 	size_t k = 0;
 	pthread_mutex_lock(&dmu);
 	for (size_t i = 0; i < bn && k < max; i++)
-		if (bv[i].at_ms > now_ms)
+		if (bv[i].ch == ch && bv[i].at_ms > now_ms)
 			out[k++] = bv[i].owner;
 	pthread_mutex_unlock(&dmu);
 	return k;
@@ -414,7 +473,9 @@ void mh_deliv_reset(void)
 	free(bv);
 	dv = nullptr;
 	bv = nullptr;
-	dn = dcap = bn = bcap = 0;
+	dn = dcap = bn = bcap = rn = 0;
+	memset(en_echec, 0, sizeof en_echec);
+	memset(a_jour, 0, sizeof a_jour);
 	pthread_mutex_unlock(&dmu);
 }
 
@@ -452,239 +513,420 @@ static json_t *opt_str(const PGresult *r, int i, int c)
 	return PQgetisnull(r, i, c) ? json_null() : json_string(PQgetvalue(r, i, c));
 }
 
-static int notify_owners(mh_db *db, const mh_config *cfg, char *err, size_t el)
+/* Alertes servies sur un canal et pas encore sur tous : une ligne de `settings`, un objet JSON dont
+ * chaque clé est « canal:r|p:o|f:id:niveau » (réseau ou propriétaire, ouverture ou fin). Le niveau en
+ * fait partie : une alerte relevée à un niveau plus grave repart sur tous les canaux. La ligne
+ * n'existe que le temps utile. */
+#define CLE_SERVIS "alertes:canaux_servis"
+#define SERVI(CANAL, QUI, ETAT)                                                                    \
+	"COALESCE((SELECT value FROM settings WHERE key = '" CLE_SERVIS "') ? (" CANAL " || ':" QUI ":" ETAT \
+	":' || a.id || ':' || a.level), false)"
+
+/* Arriéré : ce qui attend depuis plus de 2 min (12 tours). */
+#define ANCIEN "depuis < now() - interval '2 minutes'"
+/* Ordre d'un canal : les alertes qu'il a refusées en dernier ; dans l'arriéré, ce qui est encore
+ * ouvert puis critique d'abord. */
+#define ORDRE "refus IS NOT NULL, refus, ancien AND fini, ancien AND level <> 'critical', id"
+
+enum {
+	PAR_TOUR = 50,		 /* envois lus par tour et par canal */
+	ARRIERE_PAR_TOUR = 3,	 /* messages d'arriéré par tour (10 s) : 18 par minute */
+	BUDGET_CANAL_MS = 10000, /* au-delà, le canal reprend au tour suivant */
+};
+
+static const struct {
+	unsigned bit;
+	mh_envoi_canal canal;
+} CANAUX[N_CANAUX] = {{MH_CH_WEBHOOK, MH_ENVOI_WEBHOOK},
+		      {MH_CH_TELEGRAM, MH_ENVOI_TELEGRAM},
+		      {MH_CH_MAIL, MH_ENVOI_COURRIEL}};
+
+static unsigned canal_bit(mh_envoi_canal canal)
 {
-	bool mail_ok = cfg->smtp_url && cfg->smtp_from;
-	int64_t waiting[512];
-	size_t nw = mh_deliv_waiting(mono_ms(), waiting, sizeof waiting / sizeof waiting[0]);
-	mh_buf arr;
-	mh_buf_init(&arr, 0);
-	mh_pg_i64_array(waiting, nw, &arr);
-	mh_buf_putc(&arr, 0);
-	if (mh_buf_failed(&arr)) {
-		mh_buf_free(&arr);
-		snprintf(err, el, "mémoire");
-		return -1;
-	}
-	const char *v[2] = {mail_ok ? "t" : "f", arr.data};
-	static const unsigned T[2] = {16, MH_OID_INT8_ARRAY};
-	PGresult *r = mh_qt(db,
-			    "SELECT a.id, u.id AS owner_id, a.level, a.mountpoint, a.message, (a.resolved_at IS NOT NULL) AS resolved, u.telegram_chat_id, u.webhook_url, u.email\n"
-			    "           FROM alerts a JOIN bases b ON b.mountpoint = a.mountpoint JOIN users u ON u.id = b.owner_id\n"
-			    "          WHERE a.owner_notified_at IS NULL AND a.level <> 'info'\n"
-			    "            AND a.source IN ('surveillance', 'base', 'ppp', 'qc')\n"
-			    "            AND (u.telegram_chat_id IS NOT NULL OR u.webhook_url IS NOT NULL OR (u.email IS NOT NULL AND $1))\n"
-			    "            AND (SELECT notify_owner FROM watch_config WHERE id = 1)\n"
-			    "            AND NOT (u.id = ANY($2))\n"
-			    "          ORDER BY a.id LIMIT 50",
-			    2, v, nullptr, T);
-	mh_buf_free(&arr);
-	if (!mh_db_ok(r))
-		return dberr(r, err, el);
-	int64_t failing[64];
-	size_t nf = 0;
-	int rc = 0;
-	for (int i = 0; i < PQntuples(r); i++) {
-		int64_t id = mh_db_i64(r, i, 0), owner = mh_db_i64(r, i, 1);
-		bool skip = false;
-		for (size_t k = 0; k < nf; k++)
-			skip |= failing[k] == owner;
-		if (skip)
-			continue;
-		const char *level = PQgetvalue(r, i, 2), *message = PQgetvalue(r, i, 4);
-		bool has_mp = !PQgetisnull(r, i, 3);
-		const char *mp = has_mp ? PQgetvalue(r, i, 3) : "?";
-		bool resolved = mh_db_bool(r, i, 5);
-		const char *chat = PQgetisnull(r, i, 6) ? nullptr : PQgetvalue(r, i, 6);
-		const char *hook = PQgetisnull(r, i, 7) ? nullptr : PQgetvalue(r, i, 7);
-		const char *email = PQgetisnull(r, i, 8) ? nullptr : PQgetvalue(r, i, 8);
-		mh_buf text;
-		mh_buf_init(&text, 0);
-		mh_buf_putf(&text, "%s Votre base %s — %s%s", icon(resolved, level), mp, resolved ? "résolu — " : "",
-			    message);
-		mh_buf_putc(&text, 0);
-		if (mh_buf_failed(&text)) {
-			mh_buf_free(&text);
-			continue;
-		}
-		bool ok = true;
-		if (hook && not_blank(hook) && mh_deliv_pending(true, id, resolved, MH_CH_WEBHOOK)) {
-			json_t *b = json_pack("{s:s, s:s, s:o, s:b, s:s}", "text", text.data, "level", level, "mountpoint",
-					      opt_str(r, i, 3), "resolved", resolved, "message", message);
-			bool envoye = post_ok(hook, b, true);
-			mh_db_envoi_noter(db, id, MH_ENVOI_WEBHOOK, true, resolved, envoye);
-			if (envoye)
-				mh_deliv_sent(true, id, resolved, MH_CH_WEBHOOK);
-			else
-				ok = false;
-		}
-		if (cfg->telegram_token && chat && not_blank(chat) && mh_deliv_pending(true, id, resolved, MH_CH_TELEGRAM)) {
-			mh_buf url;
-			mh_buf_init(&url, 0);
-			mh_buf_putf(&url, "https://api.telegram.org/bot%s/sendMessage", cfg->telegram_token);
-			mh_buf_putc(&url, 0);
-			json_t *b = json_pack("{s:s, s:s}", "chat_id", chat, "text", text.data);
-			bool envoye = !mh_buf_failed(&url) && post_ok(url.data, b, false);
-			mh_db_envoi_noter(db, id, MH_ENVOI_TELEGRAM, true, resolved, envoye);
-			if (envoye)
-				mh_deliv_sent(true, id, resolved, MH_CH_TELEGRAM);
-			else
-				ok = false;
-			if (url.data)
-				mh_wipe(url.data, url.len);
-			mh_buf_free(&url);
-		}
-		if (email && strchr(email, '@') && mail_ok && mh_deliv_pending(true, id, resolved, MH_CH_MAIL)) {
-			mh_buf subj, body;
-			mh_buf_init(&subj, 0);
-			mh_buf_init(&body, 0);
-			mh_buf_putf(&subj, "[Hub de RTK Community] base %s : %s", mp,
-				    resolved ? "résolu" : !strcmp(level, "critical") ? "alerte critique" : "avertissement");
-			mh_buf_putc(&subj, 0);
-			mh_buf_putf(&body,
-				    "%s\n\nCe message vous est envoyé parce que vous êtes propriétaire de cette base dans le Hub de RTK Community.\nDétail et historique : %s\n",
-				    text.data, cfg->public_url ? cfg->public_url : "(adresse du hub)");
-			mh_buf_putc(&body, 0);
-			bool envoye = !mh_buf_failed(&subj) && !mh_buf_failed(&body) &&
-				      mh_mail_send(cfg, email, subj.data, body.data) >= 0;
-			mh_db_envoi_noter(db, id, MH_ENVOI_COURRIEL, true, resolved, envoye);
-			if (envoye)
-				mh_deliv_sent(true, id, resolved, MH_CH_MAIL);
-			else {
-				mh_warn("courriel au propriétaire de %s : échec de l'envoi", mp);
-				ok = false;
-			}
-			mh_buf_free(&subj);
-			mh_buf_free(&body);
-		}
-		mh_buf_free(&text);
-		if (!ok) {
-			mh_warn("notification au propriétaire de %s non délivrée (nouvel essai plus tard, les autres "
-				"propriétaires ne sont pas retardés)",
-				mp);
-			if (nf < sizeof failing / sizeof failing[0])
-				failing[nf++] = owner;
-			mh_deliv_failed(owner, mono_ms());
-			continue;
-		}
-		char ids[32];
-		snprintf(ids, sizeof ids, "%" PRId64, id);
-		const char *vi[1] = {ids};
-		PGresult *u = mh_q(db, "UPDATE alerts SET owner_notified_at = now() WHERE id = $1", 1, vi, nullptr);
-		if (!mh_db_ok(u)) {
-			rc = dberr(u, err, el);
-			break;
-		}
-		PQclear(u);
-		mh_deliv_forget(true, id, resolved);
-		mh_deliv_delivered(owner);
-	}
-	PQclear(r);
-	return rc;
+	return canal == MH_ENVOI_WEBHOOK ? MH_CH_WEBHOOK : canal == MH_ENVOI_TELEGRAM ? MH_CH_TELEGRAM : MH_CH_MAIL;
 }
 
-static int exec0(mh_db *db, PGresult *r, char *err, size_t el)
+static int exec0(PGresult *r, char *err, size_t el)
 {
-	(void)db;
 	if (!mh_db_ok(r))
 		return dberr(r, err, el);
 	PQclear(r);
 	return 0;
 }
 
-int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
+static envoi_t telegram(const mh_config *cfg, const char *chat, const char *text)
 {
-	if (notify_owners(db, cfg, err, el) != 0)
-		return -1;
-	if (!cfg->webhook_url && !cfg->telegram_token) {
-		if (exec0(db, mh_q(db, "UPDATE alerts SET notified_at = now() WHERE notified_at IS NULL", 0, nullptr, nullptr),
-			  err, el) != 0)
-			return -1;
-		return exec0(db,
-			     mh_q(db,
-				  "UPDATE alerts SET resolve_notified_at = now() WHERE resolved_at IS NOT NULL AND resolve_notified_at IS NULL",
-				  0, nullptr, nullptr),
-			     err, el);
-	}
-	PGresult *r = mh_q(db,
-			   "SELECT id, level, source, mountpoint, message, false AS resolved FROM alerts\n"
-			   "           WHERE notified_at IS NULL AND level <> 'info'\n"
-			   "         UNION ALL\n"
-			   "         SELECT id, level, source, mountpoint, message, true AS resolved FROM alerts\n"
-			   "           WHERE resolved_at IS NOT NULL AND notified_at IS NOT NULL AND resolve_notified_at IS NULL AND level <> 'info'\n"
-			   "         ORDER BY id LIMIT 50",
-			   0, nullptr, nullptr);
-	if (!mh_db_ok(r))
-		return dberr(r, err, el);
-	for (int i = 0; i < PQntuples(r); i++) {
-		int64_t id = mh_db_i64(r, i, 0);
-		const char *level = PQgetvalue(r, i, 1), *source = PQgetvalue(r, i, 2), *message = PQgetvalue(r, i, 4);
-		bool resolved = mh_db_bool(r, i, 5);
-		mh_buf text;
-		mh_buf_init(&text, 0);
-		mh_buf_putf(&text, "%s Hub de RTK Community — %s", icon(resolved, level), source);
-		if (!PQgetisnull(r, i, 3))
-			mh_buf_putf(&text, " [%s]", PQgetvalue(r, i, 3));
-		mh_buf_putf(&text, " : %s%s", resolved ? "résolu — " : "", message);
-		mh_buf_putc(&text, 0);
-		if (mh_buf_failed(&text)) {
-			mh_buf_free(&text);
-			break;
-		}
-		bool ok = true;
-		if (cfg->webhook_url && mh_deliv_pending(false, id, resolved, MH_CH_WEBHOOK)) {
-			json_t *b = json_pack("{s:s, s:s, s:s, s:o, s:b, s:s}", "text", text.data, "level", level, "source",
-					      source, "mountpoint", opt_str(r, i, 3), "resolved", resolved, "message",
-					      message);
-			bool envoye = post_ok(cfg->webhook_url, b, false);
-			mh_db_envoi_noter(db, id, MH_ENVOI_WEBHOOK, false, resolved, envoye);
-			if (envoye)
-				mh_deliv_sent(false, id, resolved, MH_CH_WEBHOOK);
-			else
-				ok = false;
-		}
-		if (cfg->telegram_token && mh_deliv_pending(false, id, resolved, MH_CH_TELEGRAM) && cfg->telegram_chat_id) {
-			mh_buf url;
-			mh_buf_init(&url, 0);
-			mh_buf_putf(&url, "https://api.telegram.org/bot%s/sendMessage", cfg->telegram_token);
-			mh_buf_putc(&url, 0);
-			json_t *b = json_pack("{s:s, s:s}", "chat_id", cfg->telegram_chat_id, "text", text.data);
-			bool envoye = !mh_buf_failed(&url) && post_ok(url.data, b, false);
-			mh_db_envoi_noter(db, id, MH_ENVOI_TELEGRAM, false, resolved, envoye);
-			if (envoye)
-				mh_deliv_sent(false, id, resolved, MH_CH_TELEGRAM);
-			else
-				ok = false;
-			if (url.data)
-				mh_wipe(url.data, url.len);
-			mh_buf_free(&url);
-		}
-		mh_buf_free(&text);
-		if (!ok) {
-			mh_warn("notification d'alerte non délivrée (nouvel essai au prochain cycle)");
-			break;
-		}
-		mh_deliv_forget(false, id, resolved);
-		char ids[32];
-		snprintf(ids, sizeof ids, "%" PRId64, id);
-		const char *vi[1] = {ids};
-		PGresult *u = resolved ? mh_q(db, SQL_ALERT_NOTIFIED_RESOLVE, 1, vi, nullptr)
-				       : mh_q(db, SQL_ALERT_NOTIFIED, 1, vi, nullptr);
-		if (!mh_db_ok(u)) {
-			PQclear(r);
-			return dberr(u, err, el);
-		}
-		PQclear(u);
-	}
-	PQclear(r);
-	if (exec0(db,
-		  mh_q(db, "UPDATE alerts SET notified_at = now() WHERE notified_at IS NULL AND level = 'info'", 0, nullptr,
-		       nullptr),
+	mh_buf url;
+	mh_buf_init(&url, 0);
+	mh_buf_putf(&url, "https://api.telegram.org/bot%s/sendMessage", cfg->telegram_token);
+	mh_buf_putc(&url, 0);
+	envoi_t e = mh_buf_failed(&url) ? ENVOI_PANNE
+					: poster(url.data, json_pack("{s:s, s:s}", "chat_id", chat, "text", text), false);
+	if (url.data)
+		mh_wipe(url.data, url.len);
+	mh_buf_free(&url);
+	return e;
+}
+
+/* Une alerte à servir sur un canal. */
+typedef struct {
+	bool proprietaire;
+	int64_t id;
+	const char *level;
+	bool resolved;
+} envoi_ref;
+
+/* Inscrit « servie sur ce canal » en base ; 0, ou -1 (err) : l'envoi reste alors en mémoire. */
+static int inscrire(mh_db *db, const envoi_ref *a, mh_envoi_canal canal, char *err, size_t el)
+{
+	char cle[96];
+	snprintf(cle, sizeof cle, "%s:%s:%s:%" PRId64 ":%s", mh_envoi_canal_nom(canal), a->proprietaire ? "p" : "r",
+		 a->resolved && !a->proprietaire ? "f" : "o", a->id, a->level);
+	const char *v[1] = {cle};
+	if (exec0(mh_q(db,
+			  "INSERT INTO settings (key, value, updated_at)"
+			  " VALUES ('" CLE_SERVIS "', jsonb_build_object($1::text, true), now())"
+			  " ON CONFLICT (key) DO UPDATE SET updated_at = now(), value ="
+			  " CASE WHEN jsonb_typeof(settings.value) = 'object' THEN settings.value ELSE '{}'::jsonb END"
+			  " || EXCLUDED.value",
+			  1, v, nullptr),
 		  err, el) != 0)
 		return -1;
-	return exec0(db,
-		     mh_q(db,
-			  "UPDATE alerts SET resolve_notified_at = now() WHERE resolved_at IS NOT NULL AND resolve_notified_at IS NULL AND level = 'info'",
-			  0, nullptr, nullptr),
+	mh_deliv_forget(a->proprietaire, a->id, a->resolved, canal_bit(canal));
+	if (a->proprietaire) /* partie avant la fin de l'alerte, inscrite après */
+		mh_deliv_forget(true, a->id, !a->resolved, canal_bit(canal));
+	return 0;
+}
+
+/* Suites d'un envoi : historique, mémoire, inscription en base. 0, ou -1 (err). */
+static int suites(mh_db *db, const envoi_ref *a, size_t c, envoi_t e, char *err, size_t el)
+{
+	unsigned bit = CANAUX[c].bit;
+	mh_db_envoi_noter(db, a->id, CANAUX[c].canal, a->proprietaire, a->resolved, e == ENVOI_OK);
+	if (e == ENVOI_REFUS)
+		mh_deliv_refused(a->proprietaire, a->id, bit, mono_ms());
+	if (e != ENVOI_OK)
+		return 0;
+	mh_deliv_accepted(a->proprietaire, a->id, bit);
+	if (inscrire(db, a, CANAUX[c].canal, err, el) != 0) {
+		mh_deliv_sent(a->proprietaire, a->id, a->resolved, bit);
+		return -1;
+	}
+	return 0;
+}
+
+static int tableau(const int64_t *v, size_t n, mh_buf *arr, char *err, size_t el)
+{
+	mh_buf_init(arr, 0);
+	mh_pg_i64_array(v, n, arr);
+	mh_buf_putc(arr, 0);
+	if (!mh_buf_failed(arr))
+		return 0;
+	mh_buf_free(arr);
+	snprintf(err, el, "mémoire");
+	return -1;
+}
+
+/* ---- réseau (administrateur) */
+
+static envoi_t envoyer_reseau(const mh_config *cfg, unsigned bit, const PGresult *r, int i)
+{
+	const char *level = PQgetvalue(r, i, 1), *source = PQgetvalue(r, i, 2), *message = PQgetvalue(r, i, 4);
+	bool resolved = mh_db_bool(r, i, 5);
+	mh_buf text;
+	mh_buf_init(&text, 0);
+	mh_buf_putf(&text, "%s Hub de RTK Community — %s", icon(resolved, level), source);
+	if (!PQgetisnull(r, i, 3))
+		mh_buf_putf(&text, " [%s]", PQgetvalue(r, i, 3));
+	mh_buf_putf(&text, " : %s%s", resolved ? "résolu — " : "", message);
+	mh_buf_putc(&text, 0);
+	envoi_t e = ENVOI_PANNE;
+	if (mh_buf_failed(&text))
+		;
+	else if (bit == MH_CH_WEBHOOK)
+		e = poster(cfg->webhook_url,
+			   json_pack("{s:s, s:s, s:s, s:o, s:b, s:s}", "text", text.data, "level", level, "source", source,
+				     "mountpoint", opt_str(r, i, 3), "resolved", resolved, "message", message),
+			   false);
+	else
+		e = telegram(cfg, cfg->telegram_chat_id, text.data);
+	mh_buf_free(&text);
+	return e;
+}
+
+static int servir_reseau(mh_db *db, const mh_config *cfg, size_t c, char *err, size_t el)
+{
+	unsigned bit = CANAUX[c].bit;
+	int64_t debut = mono_ms(), refus[MH_DELIV_REFUS_MAX];
+	mh_buf arr;
+	if (tableau(refus, mh_deliv_refusals(debut, false, bit, refus, MH_DELIV_REFUS_MAX), &arr, err, el) != 0)
+		return -1;
+	char quota[16], limite[16];
+	snprintf(quota, sizeof quota, "%d", a_jour[c] ? PAR_TOUR : ARRIERE_PAR_TOUR);
+	snprintf(limite, sizeof limite, "%d", PAR_TOUR);
+	const char *v[4] = {mh_envoi_canal_nom(CANAUX[c].canal), arr.data, quota, limite};
+	/* La fin d'une alerte part sur un canal dès que son ouverture y est partie. */
+	PGresult *r = mh_q(db,
+			   "WITH p AS (\n"
+			   "  SELECT a.id, a.level, a.source, a.mountpoint, a.message, false AS resolu, a.opened_at AS depuis,\n"
+			   "         a.resolved_at IS NOT NULL AS fini FROM alerts a\n"
+			   "   WHERE a.notified_at IS NULL AND a.level <> 'info' AND NOT " SERVI("$1::text", "r", "o") "\n"
+			   "  UNION ALL\n"
+			   "  SELECT a.id, a.level, a.source, a.mountpoint, a.message, true, a.resolved_at, true FROM alerts a\n"
+			   "   WHERE a.resolved_at IS NOT NULL AND a.resolve_notified_at IS NULL AND a.level <> 'info'\n"
+			   "     AND (a.notified_at IS NOT NULL OR " SERVI("$1::text", "r", "o") ")\n"
+			   "     AND NOT " SERVI("$1::text", "r", "f") "),\n"
+			   " q AS (SELECT p.*, " ANCIEN " AS ancien, array_position($2::int8[], id) AS refus FROM p),\n"
+			   " o AS (SELECT q.*, row_number() OVER (PARTITION BY ancien ORDER BY " ORDRE ") AS n,\n"
+			   "              count(*) FILTER (WHERE ancien) OVER () AS anciens FROM q)\n"
+			   " SELECT id, level, source, mountpoint, message, resolu, anciens FROM o\n"
+			   "  WHERE NOT ancien OR n <= $3::int8\n"
+			   "  ORDER BY refus IS NOT NULL, ancien, n LIMIT $4::int8",
+			   4, v, nullptr);
+	mh_buf_free(&arr);
+	if (!mh_db_ok(r))
+		return dberr(r, err, el);
+	int rc = 0;
+	bool rate = false;
+	for (int i = 0; i < PQntuples(r) && rc == 0; i++) {
+		if (i > 0 && mono_ms() - debut >= BUDGET_CANAL_MS) {
+			rate = true;
+			break;
+		}
+		envoi_ref a = {false, mh_db_i64(r, i, 0), PQgetvalue(r, i, 1), mh_db_bool(r, i, 5)};
+		if (!mh_deliv_pending(false, a.id, a.resolved, bit)) {
+			/* partie au tour précédent, base coupée avant l'inscription */
+			rc = inscrire(db, &a, CANAUX[c].canal, err, el);
+			continue;
+		}
+		envoi_t e = envoyer_reseau(cfg, bit, r, i);
+		rc = suites(db, &a, c, e, err, el);
+		if (e != ENVOI_OK) {
+			mh_warn("notification d'alerte non délivrée par %s (nouvel essai au prochain cycle, l'autre canal "
+				"n'est pas retardé)",
+				mh_envoi_canal_nom(CANAUX[c].canal));
+			rate = true;
+			break;
+		}
+	}
+	int64_t anciens = PQntuples(r) ? mh_db_i64(r, 0, 6) : 0;
+	a_jour[c] = !rate && rc == 0 && (a_jour[c] || anciens <= ARRIERE_PAR_TOUR);
+	en_echec[0][c] = rate;
+	PQclear(r);
+	return rc;
+}
+
+/* ---- propriétaires */
+
+static envoi_t envoyer_proprietaire(const mh_config *cfg, unsigned bit, const PGresult *r, int i)
+{
+	const char *level = PQgetvalue(r, i, 2), *message = PQgetvalue(r, i, 4), *dest = PQgetvalue(r, i, 6);
+	const char *mp = PQgetisnull(r, i, 3) ? "?" : PQgetvalue(r, i, 3);
+	bool resolved = mh_db_bool(r, i, 5);
+	mh_buf text, subj, body;
+	mh_buf_init(&text, 0);
+	mh_buf_init(&subj, 0);
+	mh_buf_init(&body, 0);
+	mh_buf_putf(&text, "%s Votre base %s — %s%s", icon(resolved, level), mp, resolved ? "résolu — " : "", message);
+	mh_buf_putc(&text, 0);
+	envoi_t e = ENVOI_PANNE;
+	if (mh_buf_failed(&text))
+		;
+	else if (bit == MH_CH_WEBHOOK) {
+		e = poster(dest,
+			   json_pack("{s:s, s:s, s:o, s:b, s:s}", "text", text.data, "level", level, "mountpoint",
+				     opt_str(r, i, 3), "resolved", resolved, "message", message),
+			   true);
+	} else if (bit == MH_CH_TELEGRAM) {
+		e = telegram(cfg, dest, text.data);
+	} else {
+		mh_buf_putf(&subj, "[Hub de RTK Community] base %s : %s", mp,
+			    resolved ? "résolu" : !strcmp(level, "critical") ? "alerte critique" : "avertissement");
+		mh_buf_putc(&subj, 0);
+		mh_buf_putf(&body,
+			    "%s\n\nCe message vous est envoyé parce que vous êtes propriétaire de cette base dans le Hub de RTK Community.\nDétail et historique : %s\n",
+			    text.data, cfg->public_url ? cfg->public_url : "(adresse du hub)");
+		mh_buf_putc(&body, 0);
+		if (!mh_buf_failed(&subj) && !mh_buf_failed(&body) && mh_mail_send(cfg, dest, subj.data, body.data) >= 0)
+			e = ENVOI_OK;
+		else
+			mh_warn("courriel au propriétaire de %s : échec de l'envoi", mp);
+	}
+	mh_buf_free(&text);
+	mh_buf_free(&subj);
+	mh_buf_free(&body);
+	return e;
+}
+
+/* Alertes d'une base envoyées à son propriétaire. */
+#define SOURCES_PROPRIETAIRE "a.source IN ('surveillance', 'base', 'ppp', 'qc')"
+#define PROPRIETAIRES_AVERTIS "(SELECT notify_owner FROM watch_config WHERE id = 1)"
+
+static int servir_proprietaires(mh_db *db, const mh_config *cfg, size_t c, char *err, size_t el)
+{
+	unsigned bit = CANAUX[c].bit;
+	int64_t debut = mono_ms(), ids[512];
+	mh_buf attente, refus;
+	if (tableau(ids, mh_deliv_waiting(debut, bit, ids, sizeof ids / sizeof ids[0]), &attente, err, el) != 0)
+		return -1;
+	if (tableau(ids, mh_deliv_refusals(debut, true, bit, ids, sizeof ids / sizeof ids[0]), &refus, err, el) != 0) {
+		mh_buf_free(&attente);
+		return -1;
+	}
+	char quota[16], limite[16];
+	snprintf(quota, sizeof quota, "%d", ARRIERE_PAR_TOUR);
+	snprintf(limite, sizeof limite, "%d", PAR_TOUR);
+	const char *v[5] = {mh_envoi_canal_nom(CANAUX[c].canal), attente.data, refus.data, quota, limite};
+	PGresult *r = mh_q(db,
+			   "WITH p AS (\n"
+			   "  SELECT a.id, u.id AS owner_id, a.level, a.mountpoint, a.message, a.resolved_at IS NOT NULL AS fini,\n"
+			   "         CASE $1::text WHEN 'webhook' THEN u.webhook_url WHEN 'telegram' THEN u.telegram_chat_id\n"
+			   "              ELSE u.email END AS dest, COALESCE(a.resolved_at, a.opened_at) AS depuis\n"
+			   "    FROM alerts a JOIN bases b ON b.mountpoint = a.mountpoint JOIN users u ON u.id = b.owner_id\n"
+			   "   WHERE a.owner_notified_at IS NULL AND a.level <> 'info' AND " SOURCES_PROPRIETAIRE "\n"
+			   "     AND " PROPRIETAIRES_AVERTIS " AND NOT (u.id = ANY($2::int8[]))\n"
+			   "     AND NOT " SERVI("$1::text", "p", "o") "),\n"
+			   " q AS (SELECT p.*, " ANCIEN " AS ancien, array_position($3::int8[], id) AS refus FROM p\n"
+			   "        WHERE CASE WHEN $1::text = 'email' THEN dest LIKE '%@%' ELSE dest ~ '\\S' END),\n"
+			   " o AS (SELECT q.*, row_number() OVER (PARTITION BY owner_id, ancien ORDER BY " ORDRE ") AS n FROM q)\n"
+			   " SELECT id, owner_id, level, mountpoint, message, fini, dest FROM o\n"
+			   "  WHERE NOT ancien OR n <= $4::int8\n"
+			   "  ORDER BY refus IS NOT NULL, ancien, n, id LIMIT $5::int8",
+			   5, v, nullptr);
+	mh_buf_free(&attente);
+	mh_buf_free(&refus);
+	if (!mh_db_ok(r))
+		return dberr(r, err, el);
+	int64_t rates[PAR_TOUR];
+	size_t nr = 0;
+	int rc = 0;
+	bool lent = false;
+	for (int i = 0; i < PQntuples(r) && rc == 0; i++) {
+		int64_t owner = mh_db_i64(r, i, 1);
+		bool saute = false;
+		for (size_t k = 0; k < nr; k++)
+			saute |= rates[k] == owner;
+		if (saute)
+			continue;
+		if (i > 0 && mono_ms() - debut >= BUDGET_CANAL_MS) {
+			lent = true;
+			break;
+		}
+		envoi_ref a = {true, mh_db_i64(r, i, 0), PQgetvalue(r, i, 2), mh_db_bool(r, i, 5)};
+		/* mémoire tenue sans l'état : un propriétaire reçoit un message par alerte et par canal */
+		if (!mh_deliv_pending(true, a.id, a.resolved, bit) || !mh_deliv_pending(true, a.id, !a.resolved, bit) ||
+		    (bit != MH_CH_MAIL && !not_blank(PQgetvalue(r, i, 6)))) {
+			rc = inscrire(db, &a, CANAUX[c].canal, err, el);
+			continue;
+		}
+		envoi_t e = envoyer_proprietaire(cfg, bit, r, i);
+		rc = suites(db, &a, c, e, err, el);
+		if (e == ENVOI_OK) {
+			mh_deliv_delivered(owner, bit);
+			continue;
+		}
+		mh_warn("notification au propriétaire de %s non délivrée par %s (nouvel essai plus tard, ses autres canaux "
+			"et les autres propriétaires ne sont pas retardés)",
+			PQgetisnull(r, i, 3) ? "?" : PQgetvalue(r, i, 3), mh_envoi_canal_nom(CANAUX[c].canal));
+		rates[nr++] = owner;
+		mh_deliv_failed(owner, bit, mono_ms());
+	}
+	en_echec[1][c] = lent || nr > 0;
+	PQclear(r);
+	return rc;
+}
+
+/* ---- fin de tour */
+
+static int compter(PGresult *r, bool *change, char *err, size_t el)
+{
+	if (!mh_db_ok(r))
+		return dberr(r, err, el);
+	*change |= strcmp(PQcmdTuples(r), "0") != 0;
+	PQclear(r);
+	return 0;
+}
+
+/* Alertes servies sur tous les canaux réglés : marquées en base, puis retirées des inscriptions. */
+static int clore(mh_db *db, bool webhook, bool tg, bool tg_perso, bool mail, char *err, size_t el)
+{
+	const char *res[2] = {webhook ? "t" : "f", tg ? "t" : "f"}, *pro[2] = {tg_perso ? "t" : "f", mail ? "t" : "f"};
+	bool change = false;
+	if ((webhook || tg) &&
+	    (compter(mh_q(db,
+			  "UPDATE alerts a SET notified_at = now() WHERE a.notified_at IS NULL AND a.level <> 'info'"
+			  " AND (NOT $1::boolean OR " SERVI("'webhook'", "r", "o") ")"
+			  " AND (NOT $2::boolean OR " SERVI("'telegram'", "r", "o") ")",
+			  2, res, nullptr),
+		     &change, err, el) != 0 ||
+	     compter(mh_q(db,
+			  "UPDATE alerts a SET resolve_notified_at = now() WHERE a.resolved_at IS NOT NULL"
+			  " AND a.notified_at IS NOT NULL AND a.resolve_notified_at IS NULL AND a.level <> 'info'"
+			  " AND (NOT $1::boolean OR " SERVI("'webhook'", "r", "f") ")"
+			  " AND (NOT $2::boolean OR " SERVI("'telegram'", "r", "f") ")",
+			  2, res, nullptr),
+		     &change, err, el) != 0))
+		return -1;
+	if (compter(mh_q(db,
+			 "UPDATE alerts a SET owner_notified_at = now() FROM bases b, users u"
+			 " WHERE b.mountpoint = a.mountpoint AND u.id = b.owner_id AND a.owner_notified_at IS NULL"
+			 " AND a.level <> 'info' AND " SOURCES_PROPRIETAIRE " AND " PROPRIETAIRES_AVERTIS
+			 " AND (u.telegram_chat_id IS NOT NULL OR u.webhook_url IS NOT NULL OR (u.email IS NOT NULL AND $2::boolean))"
+			 " AND (COALESCE(u.webhook_url, '') !~ '\\S' OR " SERVI("'webhook'", "p", "o") ")"
+			 " AND (NOT $1::boolean OR COALESCE(u.telegram_chat_id, '') !~ '\\S' OR " SERVI("'telegram'", "p", "o") ")"
+			 " AND (NOT $2::boolean OR COALESCE(u.email, '') NOT LIKE '%@%' OR " SERVI("'email'", "p", "o") ")",
+			 2, pro, nullptr),
+		    &change, err, el) != 0)
+		return -1;
+	if (!change)
+		return 0;
+	if (exec0(mh_q(db,
+		       "UPDATE settings s SET updated_at = now(), value = COALESCE((SELECT jsonb_object_agg(k, true)"
+		       "   FROM jsonb_object_keys(s.value) k JOIN alerts a ON a.id::text = split_part(k, ':', 4)"
+		       "    AND a.level = split_part(k, ':', 5)"
+		       "  WHERE CASE split_part(k, ':', 2) || split_part(k, ':', 3) WHEN 'ro' THEN a.notified_at IS NULL"
+		       "        WHEN 'rf' THEN a.resolve_notified_at IS NULL ELSE a.owner_notified_at IS NULL END), '{}'::jsonb)"
+		       " WHERE s.key = '" CLE_SERVIS "' AND jsonb_typeof(s.value) = 'object'",
+		       0, nullptr, nullptr),
+		  err, el) != 0)
+		return -1;
+	return exec0(mh_q(db, "DELETE FROM settings WHERE key = '" CLE_SERVIS "' AND value = '{}'::jsonb", 0, nullptr, nullptr),
+		     err, el);
+}
+
+typedef int (*servir_fn)(mh_db *db, const mh_config *cfg, size_t c, char *err, size_t el);
+
+/* Tous les canaux réglés, ceux qui viennent d'échouer en dernier. */
+static int servir(mh_db *db, const mh_config *cfg, const bool *regle, size_t qui, servir_fn f, char *err, size_t el)
+{
+	bool tard[N_CANAUX];
+	memcpy(tard, en_echec[qui], sizeof tard);
+	for (int passe = 0; passe < 2; passe++)
+		for (size_t c = 0; c < N_CANAUX; c++)
+			if (regle[c] && tard[c] == (passe == 1) && f(db, cfg, c, err, el) != 0)
+				return -1;
+	return 0;
+}
+
+int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
+{
+	bool mail = cfg->smtp_url && cfg->smtp_from, tg = cfg->telegram_token && cfg->telegram_chat_id;
+	const bool reseau[N_CANAUX] = {cfg->webhook_url != nullptr, tg, false};
+	const bool proprietaires[N_CANAUX] = {true, cfg->telegram_token != nullptr, mail};
+	/* Le réseau d'abord : les canaux personnels en panne ne retardent pas l'administrateur. */
+	if (servir(db, cfg, reseau, 0, servir_reseau, err, el) != 0 ||
+	    servir(db, cfg, proprietaires, 1, servir_proprietaires, err, el) != 0 ||
+	    clore(db, cfg->webhook_url != nullptr, tg, cfg->telegram_token != nullptr, mail, err, el) != 0)
+		return -1;
+	/* Les alertes « info » ne sont pas poussées ; sans aucun canal, rien ne s'accumule. */
+	const char *v[1] = {cfg->webhook_url || tg ? "f" : "t"};
+	if (exec0(mh_q(db, "UPDATE alerts SET notified_at = now() WHERE notified_at IS NULL AND (level = 'info' OR $1::boolean)",
+		       1, v, nullptr),
+		  err, el) != 0)
+		return -1;
+	return exec0(mh_q(db,
+			  "UPDATE alerts SET resolve_notified_at = now() WHERE resolved_at IS NOT NULL AND resolve_notified_at IS NULL"
+			  " AND (level = 'info' OR $1::boolean)",
+			  1, v, nullptr),
 		     err, el);
 }

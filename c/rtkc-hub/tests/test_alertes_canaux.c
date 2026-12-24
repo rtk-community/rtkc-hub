@@ -1,0 +1,587 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * Notifications des alertes, canal par canal (src/notify.c, mh_alerts_dispatch), sur une vraie base
+ * PostgreSQL jetable (tools/base_jetable.sh, adresse dans MH_PUB_DB_URL ; tables temporaires) et
+ * deux faux services sur 127.0.0.1 : un webhook en HTTP, un Telegram en HTTPS (certificat créé par
+ * l'essai ; getaddrinfo est remplacé ici pour le seul nom api.telegram.org). Rien ne sort de la
+ * machine.
+ *
+ * Un canal en panne ne retient ni l'autre canal ni les alertes suivantes ; rien ne part deux fois,
+ * redémarrage compris ; un canal qui revient n'est pas inondé.
+ */
+#define _GNU_SOURCE 1
+#include <arpa/inet.h>
+#include <assert.h>
+#include <dlfcn.h>
+#include <netdb.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/ssl.h>
+#include <openssl/x509v3.h>
+#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "comptes.h"
+#include "config.h"
+#include "db.h"
+#include "log.h"
+#include "notify.h"
+
+#define TELEGRAM "api.telegram.org"
+
+static int essais, echecs;
+
+static void verifier(bool ok, const char *quoi)
+{
+	essais++;
+	if (!ok)
+		echecs++;
+	printf("%s %s\n", ok ? "ok    " : "ÉCHEC ", quoi);
+	fflush(stdout);
+}
+
+static double chrono(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+/* ------------------------------------------------------------------ faux services */
+
+enum { MUET = -1, RECUS_MAX = 512 };
+
+typedef struct {
+	int fd;
+	uint16_t port;
+	SSL_CTX *tls;
+	/* réponse donnée : un statut HTTP, ou MUET (aucune réponse) */
+	_Atomic int statut;
+	/* statut des adresses en /panne (webhook d'un propriétaire) */
+	_Atomic int statut_panne;
+	atomic_bool fin;
+	pthread_t th;
+	pthread_mutex_t mu;
+	int demandes;
+	/* corps acceptés (2xx), dans l'ordre */
+	char *recus[RECUS_MAX];
+	int n;
+	char tampon[65536];
+	double premier; /* instant du premier message accepté depuis vider_recus */
+} service;
+
+static service W, T;
+
+static ssize_t lire(SSL *s, int fd, char *b, size_t n)
+{
+	return s ? SSL_read(s, b, (int)n) : read(fd, b, n);
+}
+
+static void repondre(service *v, SSL *s, int fd)
+{
+	char *b = v->tampon;
+	size_t n = 0, attendu = 0;
+	char *corps = nullptr;
+	while (n + 1 < sizeof v->tampon) {
+		ssize_t k = lire(s, fd, b + n, sizeof v->tampon - 1 - n);
+		if (k <= 0)
+			return;
+		n += (size_t)k;
+		b[n] = 0;
+		corps = strstr(b, "\r\n\r\n");
+		if (!corps)
+			continue;
+		corps += 4;
+		const char *l = strcasestr(b, "Content-Length:");
+		attendu = l ? strtoul(l + 15, nullptr, 10) : 0;
+		if (n >= (size_t)(corps - b) + attendu)
+			break;
+	}
+	if (!corps)
+		return;
+	int st = strstr(b, "POST /panne") ? v->statut_panne : v->statut;
+	if (v == &W && st == 200 && strstr(corps, "REFUSÉE"))
+		st = 400;
+	pthread_mutex_lock(&v->mu);
+	v->demandes++;
+	if (st == 200 && v->n < RECUS_MAX) {
+		if (v->n == 0)
+			v->premier = chrono();
+		v->recus[v->n++] = strdup(corps);
+	}
+	pthread_mutex_unlock(&v->mu);
+	if (st == MUET) {
+		/* jusqu'à ce que le client renonce, ou la fin de l'essai */
+		struct pollfd p = {.fd = fd, .events = POLLIN};
+		while (!v->fin && v->statut == MUET && poll(&p, 1, 100) == 0)
+			;
+		return;
+	}
+	char r[128];
+	int k = snprintf(r, sizeof r, "HTTP/1.1 %d X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", st);
+	if (s)
+		(void)SSL_write(s, r, k);
+	else
+		(void)!write(fd, r, (size_t)k);
+}
+
+static void *servir(void *arg)
+{
+	service *v = arg;
+	while (!v->fin) {
+		struct pollfd p = {.fd = v->fd, .events = POLLIN};
+		if (poll(&p, 1, 100) <= 0)
+			continue;
+		int c = accept4(v->fd, nullptr, nullptr, SOCK_CLOEXEC);
+		if (c < 0)
+			continue;
+		SSL *s = nullptr;
+		if (v->tls) {
+			s = SSL_new(v->tls);
+			assert(s && SSL_set_fd(s, c) == 1);
+			if (SSL_accept(s) != 1) {
+				SSL_free(s);
+				close(c);
+				continue;
+			}
+		}
+		repondre(v, s, c);
+		if (s) {
+			SSL_shutdown(s);
+			SSL_free(s);
+		}
+		close(c);
+	}
+	return nullptr;
+}
+
+static void demarrer(service *v, SSL_CTX *tls)
+{
+	*v = (service){.tls = tls, .statut = 200, .statut_panne = 200};
+	pthread_mutex_init(&v->mu, nullptr);
+	v->fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+	struct sockaddr_in sa = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+	socklen_t sl = sizeof sa;
+	assert(v->fd >= 0 && bind(v->fd, (struct sockaddr *)&sa, sizeof sa) == 0 && listen(v->fd, 16) == 0 &&
+	       getsockname(v->fd, (struct sockaddr *)&sa, &sl) == 0);
+	v->port = ntohs(sa.sin_port);
+	assert(pthread_create(&v->th, nullptr, servir, v) == 0);
+}
+
+static void vider_recus(service *v)
+{
+	pthread_mutex_lock(&v->mu);
+	for (int i = 0; i < v->n; i++)
+		free(v->recus[i]);
+	v->n = v->demandes = 0;
+	pthread_mutex_unlock(&v->mu);
+}
+
+static void arreter(service *v)
+{
+	v->fin = true;
+	pthread_join(v->th, nullptr);
+	vider_recus(v);
+	close(v->fd);
+	SSL_CTX_free(v->tls);
+	pthread_mutex_destroy(&v->mu);
+}
+
+static int nombre(service *v)
+{
+	pthread_mutex_lock(&v->mu);
+	int n = v->n;
+	pthread_mutex_unlock(&v->mu);
+	return n;
+}
+
+static int demandes(service *v)
+{
+	pthread_mutex_lock(&v->mu);
+	int n = v->demandes;
+	pthread_mutex_unlock(&v->mu);
+	return n;
+}
+
+/* Nombre de messages reçus qui contiennent `mot` ; *rang : place du premier. */
+static int portent(service *v, const char *mot, int *rang)
+{
+	int k = 0;
+	pthread_mutex_lock(&v->mu);
+	for (int i = 0; i < v->n; i++)
+		if (strstr(v->recus[i], mot) && k++ == 0 && rang)
+			*rang = i;
+	pthread_mutex_unlock(&v->mu);
+	return k;
+}
+
+/* Certificat d'essai de api.telegram.org, seule autorité connue du programme (SSL_CERT_FILE). */
+static SSL_CTX *certificat(char *chemin)
+{
+	EVP_PKEY *k = EVP_EC_gen("P-256");
+	X509 *x = X509_new();
+	assert(k && x);
+	ASN1_INTEGER_set(X509_get_serialNumber(x), 1);
+	X509_gmtime_adj(X509_getm_notBefore(x), -3600);
+	X509_gmtime_adj(X509_getm_notAfter(x), 86400);
+	X509_set_pubkey(x, k);
+	X509_NAME *n = X509_get_subject_name(x);
+	X509_NAME_add_entry_by_txt(n, "CN", MBSTRING_ASC, (const unsigned char *)TELEGRAM, -1, -1, 0);
+	X509_set_issuer_name(x, n);
+	X509_set_version(x, 2);
+	X509_EXTENSION *e = X509V3_EXT_conf_nid(nullptr, nullptr, NID_subject_alt_name, "DNS:" TELEGRAM);
+	assert(e && X509_add_ext(x, e, -1) == 1);
+	X509_EXTENSION_free(e);
+	assert(X509_sign(x, k, EVP_sha256()) > 0);
+	int fd = mkstemp(chemin);
+	FILE *f = fd >= 0 ? fdopen(fd, "w") : nullptr;
+	assert(f && PEM_write_X509(f, x) == 1 && fclose(f) == 0);
+	SSL_CTX *c = SSL_CTX_new(TLS_server_method());
+	assert(c && SSL_CTX_use_certificate(c, x) == 1 && SSL_CTX_use_PrivateKey(c, k) == 1);
+	X509_free(x);
+	EVP_PKEY_free(k);
+	return c;
+}
+
+typedef int (*gai_fn)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
+
+/* api.telegram.org : le faux Telegram ; toute autre adresse passe au système. */
+int getaddrinfo(const char *node, const char *service_, const struct addrinfo *hints, struct addrinfo **res)
+{
+	static gai_fn vrai;
+	if (!vrai) {
+		void *p = dlsym(RTLD_NEXT, "getaddrinfo");
+		memcpy(&vrai, &p, sizeof p);
+	}
+	if (!vrai)
+		return EAI_FAIL;
+	if (!node || strcmp(node, TELEGRAM) != 0)
+		return vrai(node, service_, hints, res);
+	char port[8];
+	snprintf(port, sizeof port, "%u", T.port);
+	return vrai("127.0.0.1", port, hints, res);
+}
+
+/* ------------------------------------------------------------------ base */
+
+static mh_db *db;
+static mh_config cfg;
+
+static void commande_r(PGresult *r, const char *sql)
+{
+	if (!mh_db_ok(r))
+		fprintf(stderr, "%s : %s\n", sql, PQresultErrorMessage(r));
+	assert(mh_db_ok(r));
+	PQclear(r);
+}
+#define commande(SQL) commande_r(mh_q(db, SQL, 0, nullptr, nullptr), SQL)
+
+static int64_t nombre_r(PGresult *r)
+{
+	assert(mh_db_ok(r));
+	int64_t n = mh_db_i64(r, 0, 0);
+	PQclear(r);
+	return n;
+}
+#define compte(SQL) nombre_r(mh_q(db, "SELECT count(*) FROM " SQL, 0, nullptr, nullptr))
+#define INSCRITS "settings WHERE key LIKE 'alertes:%'"
+
+static void tables(void)
+{
+	commande("SET search_path = pg_temp");
+	commande("CREATE TEMP TABLE alerts (id bigserial PRIMARY KEY, key text NOT NULL, level text NOT NULL,"
+		 " source text NOT NULL, mountpoint text, message text NOT NULL, data jsonb,"
+		 " opened_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, notified_at timestamptz,"
+		 " resolve_notified_at timestamptz, owner_notified_at timestamptz)");
+	commande("CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL");
+	commande("CREATE TEMP TABLE alert_deliveries (id bigserial PRIMARY KEY, alert_id bigint NOT NULL,"
+		 " channel text NOT NULL, owner boolean NOT NULL DEFAULT false, resolution boolean NOT NULL DEFAULT false,"
+		 " ok boolean NOT NULL, at timestamptz NOT NULL DEFAULT now())");
+	commande("CREATE TEMP TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL,"
+		 " updated_at timestamptz NOT NULL DEFAULT now())");
+	commande("CREATE TEMP TABLE users (id bigint PRIMARY KEY, email text, telegram_chat_id text, webhook_url text)");
+	commande("CREATE TEMP TABLE bases (mountpoint text PRIMARY KEY, owner_id bigint)");
+	commande("CREATE TEMP TABLE watch_config (id int PRIMARY KEY, notify_owner boolean)");
+	commande("INSERT INTO watch_config VALUES (1, true)");
+}
+
+static int tour(void)
+{
+	char err[512] = "";
+	int rc = mh_alerts_dispatch(db, &cfg, err, sizeof err);
+	if (rc != 0)
+		printf("       (tour en erreur : %s)\n", err);
+	return rc;
+}
+
+/* n alertes « <mot> 001 »… ouvertes à l'instant. */
+static void lever(const char *mot, int n, const char *niveau)
+{
+	for (int i = 1; i <= n; i++) {
+		char cle[64], msg[64];
+		snprintf(cle, sizeof cle, "%s:%03d", mot, i);
+		snprintf(msg, sizeof msg, "%s %03d", mot, i);
+		assert(mh_alert_raise(db, cle, niveau, "server", msg));
+	}
+}
+
+static void debut(const char *titre)
+{
+	printf("--- %s\n", titre);
+	W.statut = T.statut = W.statut_panne = 200;
+	commande("DELETE FROM alerts");
+	commande("DELETE FROM alert_deliveries");
+	commande("DELETE FROM settings");
+	commande("DELETE FROM users");
+	commande("DELETE FROM bases");
+	mh_deliv_reset();
+	(void)tour(); /* hub en service, rien en attente */
+	vider_recus(&W);
+	vider_recus(&T);
+}
+
+static bool chacun_une_fois(service *v, const char *mot, int n)
+{
+	for (int i = 1; i <= n; i++) {
+		char m[64];
+		snprintf(m, sizeof m, "%s %03d", mot, i);
+		if (portent(v, m, nullptr) != 1)
+			return false;
+	}
+	return true;
+}
+
+/* ------------------------------------------------------------------ cas */
+
+static void en_panne(service *mort, service *sain, const char *titre)
+{
+	debut(titre);
+	mort->statut = 500;
+	lever("alerte", 5, "warning");
+	(void)tour();
+	verifier(nombre(sain) == 5 && chacun_une_fois(sain, "alerte", 5), "les cinq alertes partent aussitôt sur l'autre canal");
+	verifier(demandes(mort) == 1, "un seul essai par tour sur le canal en panne");
+	verifier(compte("alerts WHERE notified_at IS NOT NULL") == 0, "aucune n'est dite notifiée partout");
+	lever("suite", 1, "critical");
+	(void)tour();
+	(void)tour();
+	verifier(nombre(sain) == 6 && portent(sain, "suite 001", nullptr) == 1, "l'alerte critique suivante part, sans rejouer les autres");
+	mort->statut = 200;
+	(void)tour();
+	(void)tour();
+	verifier(nombre(mort) == 6 && chacun_une_fois(mort, "alerte", 5) && portent(mort, "suite 001", nullptr) == 1,
+		 "au retour, le canal reçoit tout, une seule fois");
+	verifier(nombre(sain) == 6, "et l'autre ne reçoit rien de plus");
+	verifier(compte("alerts WHERE notified_at IS NULL") == 0 && compte(INSCRITS) == 0,
+		 "tout est noté en base, sans reste");
+}
+
+static void muet(void)
+{
+	debut("webhook qui ne répond plus");
+	W.statut = MUET;
+	lever("alerte", 4, "warning");
+	(void)tour();
+	verifier(chacun_une_fois(&T, "alerte", 4), "Telegram reçoit les quatre alertes dès le premier tour");
+	vider_recus(&T);
+	lever("suite", 1, "critical");
+	double t0 = chrono();
+	(void)tour();
+	verifier(nombre(&T) == 1 && T.premier - t0 < 5, "au tour suivant, Telegram est servi avant l'attente du webhook");
+	W.statut = 200;
+}
+
+static void longue_panne(void)
+{
+	debut("longue panne, redémarrage, retour");
+	W.statut = 503;
+	lever("alerte", 70, "warning");
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&T) == 70 && chacun_une_fois(&T, "alerte", 70), "70 alertes reçues par Telegram, une fois chacune");
+	commande("UPDATE alerts SET opened_at = now() - interval '3 hours'");
+	mh_deliv_reset(); /* mh-poller redémarre : sa mémoire est vide */
+	(void)tour();
+	verifier(nombre(&T) == 70, "après un redémarrage, Telegram ne reçoit rien une deuxième fois");
+	W.statut = 200;
+	lever("suite", 1, "critical");
+	vider_recus(&W);
+	(void)tour();
+	int rang = -1;
+	verifier(portent(&W, "suite 001", &rang) == 1 && rang == 0, "le webhook qui revient reçoit d'abord l'alerte du moment");
+	int max = nombre(&W) - 1;
+	verifier(max >= 1 && max <= 3, "puis trois messages d'arriéré au plus");
+	for (int i = 0; i < 30 && nombre(&W) < 71; i++) {
+		int avant = nombre(&W);
+		(void)tour();
+		int k = nombre(&W) - avant;
+		max = k > max ? k : max;
+	}
+	verifier(max <= 3, "jamais plus de trois par tour ensuite");
+	verifier(nombre(&W) == 71 && chacun_une_fois(&W, "alerte", 70), "l'arriéré arrive en entier, une fois chacune");
+	verifier(nombre(&T) == 71, "Telegram n'a reçu que l'alerte du moment");
+	verifier(compte("alerts WHERE notified_at IS NULL") == 0 && compte(INSCRITS) == 0, "tout est noté en base, sans reste");
+}
+
+static void relevee(void)
+{
+	debut("alerte relevée pendant la panne");
+	W.statut = 500;
+	assert(mh_alert_raise(db, "x", "warning", "server", "disque plein à 80 %"));
+	(void)tour();
+	assert(mh_alert_escalate(db, "x", "critical", "disque plein à 95 %"));
+	(void)tour();
+	(void)tour();
+	verifier(portent(&T, "à 80 %", nullptr) == 1 && portent(&T, "à 95 %", nullptr) == 1,
+		 "Telegram reçoit l'avertissement, puis l'alerte critique");
+	W.statut = 200;
+	(void)tour();
+	verifier(nombre(&W) == 1 && portent(&W, "à 95 %", nullptr) == 1, "le webhook qui revient reçoit l'état critique, une fois");
+}
+
+static void resolue(void)
+{
+	debut("alerte résolue pendant la panne");
+	W.statut = 500;
+	lever("alerte", 1, "warning");
+	(void)tour();
+	assert(mh_alert_resolve(db, "alerte:001"));
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&T) == 2 && portent(&T, "résolu", nullptr) == 1, "Telegram reçoit l'ouverture et la fin, une fois chacune");
+	W.statut = 200;
+	(void)tour();
+	(void)tour();
+	(void)tour();
+	int ouverte = -1, finie = -1;
+	verifier(nombre(&W) == 2 && portent(&W, "\"resolved\":false", &ouverte) == 1 &&
+			 portent(&W, "\"resolved\":true", &finie) == 1 && ouverte < finie,
+		 "le webhook qui revient reçoit l'ouverture puis la fin");
+	verifier(nombre(&T) == 2, "Telegram ne reçoit rien de plus");
+	verifier(compte("alerts WHERE notified_at IS NULL OR resolve_notified_at IS NULL") == 0 && compte(INSCRITS) == 0,
+		 "ouverture et fin notées en base, sans reste");
+}
+
+static void refusee(void)
+{
+	debut("une alerte refusée par le webhook");
+	assert(mh_alert_raise(db, "r", "critical", "server", "REFUSÉE"));
+	lever("alerte", 3, "warning");
+	(void)tour();
+	(void)tour();
+	verifier(chacun_une_fois(&W, "alerte", 3), "elle ne bloque pas les suivantes sur le webhook");
+	verifier(nombre(&T) == 4, "Telegram a reçu les quatre");
+	int avant = demandes(&W);
+	(void)tour();
+	verifier(demandes(&W) == avant + 1, "elle est essayée de nouveau, une fois par tour");
+}
+
+static void base_coupee(void)
+{
+	debut("base qui refuse l'inscription juste après l'envoi");
+	commande("CREATE FUNCTION pg_temp.non() RETURNS trigger LANGUAGE plpgsql AS"
+		 " $$ BEGIN RAISE EXCEPTION 'refus d''essai'; END $$");
+	commande("CREATE TRIGGER non BEFORE INSERT ON settings FOR EACH ROW EXECUTE FUNCTION pg_temp.non()");
+	commande("CREATE TRIGGER non BEFORE UPDATE ON alerts FOR EACH ROW EXECUTE FUNCTION pg_temp.non()");
+	lever("alerte", 2, "warning");
+	(void)tour();
+	(void)tour();
+	commande("DROP TRIGGER non ON settings");
+	commande("DROP TRIGGER non ON alerts");
+	(void)tour();
+	(void)tour();
+	verifier(chacun_une_fois(&W, "alerte", 2) && chacun_une_fois(&T, "alerte", 2), "chaque message n'est parti qu'une fois");
+	verifier(compte("alerts WHERE notified_at IS NULL") == 0 && compte(INSCRITS) == 0, "tout est noté en base, sans reste");
+	verifier(mh_alert_escalate(db, "alerte:001", "critical", "relevée"), "alerte relevée ensuite");
+	(void)tour();
+	verifier(portent(&W, "relevée", nullptr) == 1 && portent(&T, "relevée", nullptr) == 1, "elle repart sur les deux canaux");
+}
+
+static void proprietaires(void)
+{
+	debut("propriétaires");
+	char *w = cfg.webhook_url, *chat = cfg.telegram_chat_id;
+	cfg.webhook_url = cfg.telegram_chat_id = nullptr; /* rien pour l'administrateur */
+	cfg.smtp_url = strdup("smtp://127.0.0.1:1");	  /* courriel en panne */
+	cfg.smtp_from = strdup("hub@essai.invalid");
+	char panne[64], bon[64];
+	snprintf(panne, sizeof panne, "http://127.0.0.1:%u/panne", W.port);
+	snprintf(bon, sizeof bon, "http://127.0.0.1:%u/bon", W.port);
+	const char *v[2] = {panne, bon};
+	commande_r(mh_q(db, "INSERT INTO users VALUES (1, NULL, '11', $1), (2, 'b@essai.invalid', '  ', $2), (3, NULL, NULL, NULL)", 2,
+			v, nullptr),
+		   "users");
+	commande("INSERT INTO bases VALUES ('UN', 1), ('DEUX', 2), ('TROIS', 3)");
+	commande("INSERT INTO alerts (key, level, source, mountpoint, message) SELECT m || i, 'warning', 'base', m,"
+		 " m || ' 00' || i FROM unnest(ARRAY['UN', 'DEUX', 'TROIS']) m, generate_series(1, 3) i");
+	W.statut_panne = 500;
+	(void)tour();
+	verifier(nombre(&T) == 3 && chacun_une_fois(&T, "UN", 3), "webhook en panne : le propriétaire reçoit toutes ses alertes par Telegram");
+	verifier(nombre(&W) == 3 && chacun_une_fois(&W, "DEUX", 3), "courriel en panne : l'autre propriétaire les reçoit toutes par webhook");
+	int avant = demandes(&W);
+	(void)tour();
+	verifier(demandes(&W) == avant && nombre(&T) == 3, "tour suivant : rien de rejoué, le canal en échec attend");
+	verifier(compte("alerts WHERE owner_notified_at IS NOT NULL") == 0, "aucune n'est dite notifiée partout");
+	W.statut_panne = 200;
+	sleep(11); /* première attente : 10 s */
+	(void)tour();
+	verifier(chacun_une_fois(&W, "UN", 3) && nombre(&W) == 6 && nombre(&T) == 3, "au retour, son webhook reçoit les trois, une fois");
+	verifier(compte("alerts WHERE owner_notified_at IS NOT NULL AND mountpoint = 'UN'") == 3, "ses alertes sont notées en base");
+	verifier(compte("alerts WHERE notified_at IS NULL") == 0, "sans canal pour l'administrateur, rien ne s'accumule");
+	free(cfg.smtp_url);
+	free(cfg.smtp_from);
+	cfg.smtp_url = cfg.smtp_from = nullptr;
+	cfg.webhook_url = w;
+	cfg.telegram_chat_id = chat;
+}
+
+int main(void)
+{
+	signal(SIGPIPE, SIG_IGN);
+	mh_log_off();
+	char pem[] = "/tmp/essai-canaux-XXXXXX";
+	SSL_CTX *c = certificat(pem);
+	setenv("SSL_CERT_FILE", pem, 1);
+	setenv("ALERT_WEBHOOK_PRIVE", "1", 1);
+	demarrer(&W, nullptr);
+	demarrer(&T, c);
+	const char *url = getenv("MH_PUB_DB_URL");
+	db = mh_db_connect_single(url ? url : "");
+	assert(db);
+	tables();
+	char w[64];
+	snprintf(w, sizeof w, "http://127.0.0.1:%u/reseau", W.port);
+	cfg.webhook_url = strdup(w);
+	cfg.telegram_token = strdup("jeton-d-essai");
+	cfg.telegram_chat_id = strdup("42");
+
+	en_panne(&W, &T, "webhook en panne");
+	en_panne(&T, &W, "Telegram en panne");
+	muet();
+	longue_panne();
+	relevee();
+	resolue();
+	refusee();
+	base_coupee();
+	proprietaires();
+
+	mh_deliv_reset();
+	mh_db_close_single(db);
+	free(cfg.webhook_url);
+	free(cfg.telegram_token);
+	free(cfg.telegram_chat_id);
+	arreter(&W);
+	arreter(&T);
+	unlink(pem);
+	printf("test_alertes_canaux : %d vérifications, %d échec(s)\n", essais, echecs);
+	return echecs ? 1 : 0;
+}
