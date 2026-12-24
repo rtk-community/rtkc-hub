@@ -82,15 +82,19 @@ caster_touche() {
   else echo remplace; fi
 }
 
-# Vigie répond-elle ? 3 min au plus ; sinon échec APRÈS remplacement : l'ancienne version ne tourne plus.
+# Le caster et Vigie répondent-ils ? 3 min au plus ; sinon échec APRÈS remplacement : l'ancienne version ne tourne plus.
 attendre_hub() {
-  local id etat _
+  local id etat service muets
   for _ in $(seq 36); do
-    id=$(docker compose ps -q backoffice 2>/dev/null) || id=
-    etat=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null) || etat=
-    case "$etat" in healthy|running) return 0 ;; esac
+    muets=
+    for service in caster backoffice; do
+      id=$(docker compose ps -q "$service" 2>/dev/null) || id=
+      etat=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null) || etat=
+      case "$etat" in healthy|running) ;; *) muets="$muets $service" ;; esac
+    done
+    [ -n "$muets" ] || return 0
     sleep 5
   done
-  echo "La nouvelle version est en place, mais Vigie ne répond pas : docker compose logs --tail 50 backoffice" >&2
+  echo "La nouvelle version est en place, mais ne répond pas :$muets. À lire : docker compose logs --tail 50$muets" >&2
   return 1
 }

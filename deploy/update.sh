@@ -27,7 +27,9 @@ if [ "${1:-}" = --version ]; then
   fi
   BRANCH=
 else
-  BRANCH="${1:-$(depot_branche .)}"
+  BRANCH="${1:-HEAD}"
+  # « HEAD » : aussi ce que transmet un update.sh d'avant, relancé sur un dépôt détaché.
+  [ "$BRANCH" != HEAD ] || BRANCH=$(depot_branche .)
 fi
 # Commit d'avant, gardé tant que la mise à jour n'est pas allée au bout : après une construction ratée,
 # le code récupéré est nouveau mais l'ancien hub tourne toujours, et Vigie ne doit pas le dire à jour.
@@ -44,6 +46,38 @@ en_service() { [ "$(git_depot . rev-parse -q --verify "$MAJ_FAITE")" = "$(git_de
 # Le code en place est celui d'avant (échec avant de le changer, ou code remis à la main) : rien d'inachevé.
 maj_annulee() {
   [ "$(git_depot . rev-parse -q --verify "$MAJ_AVANT")" != "$(git_depot . rev-parse HEAD)" ] || git_depot . update-ref -d "$MAJ_AVANT"
+}
+# Pendant que git met en place les nouveaux fichiers, la cible est notée ici. Une coupure à ce moment laisse
+# des fichiers à moitié remplacés, que git refuserait ensuite d'écraser, à chaque reprise.
+MAJ_CIBLE=refs/rtkc/maj-cible
+# Aucun fichier suivi n'est modifié, et rien n'occupe la place de ceux que la version $1 ajoute.
+place_nette() {
+  local f
+  [ -z "$(git_depot . status --porcelain --untracked-files=no 2>&1)" ] || return 1
+  git_depot . diff -z --name-only --no-renames --diff-filter=A HEAD "$1" |
+    while IFS= read -r -d '' f; do [ ! -e "$f" ] && [ ! -L "$f" ] || exit 1; done
+}
+avancer() {
+  local code=0
+  # Notée seulement si tout est en l'état : ce qui différera après une coupure viendra d'elle.
+  if place_nette "$1"; then git_depot . update-ref "$MAJ_CIBLE" "$1"; fi
+  git_depot . merge --ff-only "$1" || code=$?
+  sync -f . # fichiers écrits pour de bon avant d'oublier la cible
+  if [ "$code" = 0 ] || place_nette "$1"; then git_depot . update-ref -d "$MAJ_CIBLE"; fi
+  return "$code"
+}
+# Coupure pendant avancer : seuls les fichiers que la nouvelle version change sont remis comme avant.
+remettre_fichiers() {
+  local cible depuis=HEAD
+  cible=$(git_depot . rev-parse -q --verify "$MAJ_CIBLE") || return 0
+  echo "==> Mise à jour coupée pendant la mise en place des fichiers : ils sont remis en état"
+  # Coupée juste après : le code est déjà la cible, seuls ses fichiers sont à revérifier.
+  [ "$(git_depot . rev-parse HEAD)" != "$cible" ] || depuis=$MAJ_AVANT
+  git_depot . reset -q
+  git_depot . diff -z --name-only --no-renames --diff-filter=A HEAD "$cible" | xargs -0 -r rm -f --
+  git_depot . diff -z --name-only --no-renames "$depuis" "$cible" | git_depot . checkout-index -q -f -u -z --stdin || true
+  sync -f .
+  git_depot . update-ref -d "$MAJ_CIBLE"
 }
 verify_storage_overrides() {
   local effective active override
@@ -115,12 +149,19 @@ echo "==> Sauvegarde préalable de la base"
   mv "$AVANT.tmp" "$AVANT"
 )
 suivi etape=recuperation
+remettre_fichiers
 if [ -n "$VERSION" ]; then
   echo "==> Récupération de la version $VERSION"
   depot_recuperer .
   # La liste des versions est relue à cet instant : une version suspendue depuis l'annonce est refusée.
   CIBLE=$(python3 -I deploy/host/versions_publiees.py installable "$PWD" "$VERSION")
   if [ "$CIBLE" = deja ]; then
+    if git_depot . rev-parse -q --verify "$MAJ_FAITE" >/dev/null && ! en_service; then
+      echo "Le code de la version $VERSION, ou un code plus récent, a été récupéré à la main mais jamais construit : l'ancien hub tourne toujours." >&2
+      echo "Pour le construire, avec le dernier code de la branche suivie : sudo ./deploy/update.sh" >&2
+      rm -f "$AVANT" # copie faite pour rien
+      exit 1
+    fi
     echo "La version $VERSION est déjà installée, ou ce hub est plus récent : rien n'a été changé."
     maj_annulee
     rm -f "$AVANT" # copie faite pour rien
@@ -128,7 +169,7 @@ if [ -n "$VERSION" ]; then
     exit 0
   fi
   maj_commencee "$AVANT_REV"
-  git_depot . merge --ff-only "$CIBLE"
+  avancer "$CIBLE"
 else
   echo "==> Récupération de $BRANCH"
   # Destination nommée : un clone posé sur une étiquette ne suit aucune branche.
@@ -142,7 +183,7 @@ else
     exit 0
   fi
   maj_commencee "$AVANT_REV"
-  git_depot . merge --ff-only "origin/$BRANCH"
+  avancer "origin/$BRANCH"
 fi
 # Ce script a pu changer avec la version récupérée. Bash lit le fichier au fur et à mesure et git le
 # remplace par un nouveau fichier : sans relance, c'est l'ancienne version qui ferait la suite et
@@ -270,6 +311,7 @@ appliquer_scripts_montes
 maj_finie
 suivi etape=verification
 attendre_hub
-docker image prune -f >/dev/null
-docker compose ps
+# La mise à jour est faite : un nettoyage refusé (un autre est en cours) n'en fait pas un échec.
+docker image prune -f >/dev/null || true
+docker compose ps || true
 SUIVI_ETAT=reussie

@@ -4,7 +4,7 @@
 
 Les vrais deploy/update.sh, deploy/suivi-maj.*, deploy/restore.sh et deploy/host/rtkc-hub-host.sh
 tournent dans un dossier jetable. docker, systemctl, systemd-inhibit, apt-get… sont des doublures :
-rien n'est construit, et cette machine n'est jamais redémarrée. Aucun réseau. Environ 3 minutes."""
+rien n'est construit, et cette machine n'est jamais redémarrée. Aucun réseau. Environ 6 minutes."""
 import datetime
 import json
 import os
@@ -36,7 +36,9 @@ case "$*" in
   "compose up -d --remove-orphans") pause; echo nouveau > "$ESSAI/service"; pause;;
   "compose ps -q backoffice") [ -e "$ESSAI/absent" ] || echo id-hub;;
   "compose ps -q caster") echo id-caster;;
-  *State.Health*id-hub) if [ -e "$ESSAI/malade" ]; then echo unhealthy; else echo healthy; fi;;
+  *State.Health*id-hub) pause; if [ -e "$ESSAI/malade" ]; then echo unhealthy; else echo healthy; fi;;
+  *State.Health*id-caster) if [ -e "$ESSAI/caster-muet" ]; then echo starting; else echo healthy; fi;;
+  "image prune -f") if [ -e "$ESSAI/nettoyage-pris" ]; then echo "a prune operation is already running" >&2; exit 1; fi;;
   "inspect --format {{.Image}} id-caster") echo sha256:ancienne;;
   *Config.Labels*id-caster) echo reglages1;;
   *Config.Image*id-caster) echo caster:local;;
@@ -57,11 +59,13 @@ echo "$$" > "$ESSAI/blocage"
 while [[ "$1" == --* ]]; do shift; done
 exec "$@"
 ''',
+    # Mise en place des fichiers écrits, pas encore dite finie.
+    "sync": '#!/bin/sh\nif [ -e "$ESSAI/gele-sync" ]; then : > "$ESSAI/au-milieu"; sleep 30; fi\n',
     "systemctl": '#!/bin/sh\necho "systemctl $*" >> "$ESSAI/appels"\n',
     "apt-get": '#!/bin/sh\necho "apt-get $*" >> "$ESSAI/appels"\n',
     "id": '#!/bin/sh\nif [ "$1" = -u ]; then echo 1000; else exec /usr/bin/id "$@"; fi\n',
     "hostname": "#!/bin/sh\necho 127.0.0.1\n",
-    **{nom: "#!/bin/sh\nexit 0\n" for nom in ("chown", "ip", "journalctl", "vcgencmd", "smartctl", "sync")},
+    **{nom: "#!/bin/sh\nexit 0\n" for nom in ("chown", "ip", "journalctl", "vcgencmd", "smartctl")},
 }
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("RTKC_", "SUDO_", "GIT_"))}
 ENV.update(PATH="%s:%s" % (T / "bin", os.environ["PATH"]), ESSAI=str(T), HOME=str(T), HUB_DIR=str(I),
@@ -207,12 +211,14 @@ printf -- '%s' | gzip > copie.sql.gz""" % (DEPLOY, FAIT))
 def parcours_normal():
     print("== parcours normal, « déjà à jour »")
     publier()
+    poser("pause", 0.8)
     p, vues = lancer("main"), []
     while p.poll() is None:
         s = suivi()
         vues.append(s.get("etape"))
         time.sleep(0.03)
     s = suivi()
+    poser("pause", 0.3)
     verifier(p.returncode == 0 and s["etat"] == "reussie" and s["fin"] and s["rev"] == tete(I)[:12], "réussie, avec la révision", (p.returncode, s, sortie()))
     vues = [v for v in dict.fromkeys(vues) if v]
     verifier(vues == ["copie", "recuperation", "preparation", "construction", "redemarrage", "verification"], "toutes les étapes, dans l'ordre", vues)
@@ -324,6 +330,65 @@ def coupures():
     p = lancer("main")
     p.wait()
     verifier(p.returncode == 0, ".git/index.lock d'avant le démarrage : retiré", sortie())
+    publier()
+    (I / ".git/index.lock").write_text("")
+    p = lancer("main")
+    p.wait()
+    verifier(p.returncode != 0 and suivi()["etape"] == "recuperation" and (I / ".git/index.lock").exists() and tete(I) != tete(B),
+             ".git/index.lock récent (un git travaille peut-être) : gardé, la mise à jour échoue", (suivi(), sortie()))
+    (I / ".git/index.lock").unlink()
+
+
+def etat_git():
+    return sh("git -C '%s' status --porcelain" % I).stdout, sh("git -C '%s' for-each-ref refs/rtkc/maj-cible" % I).stdout
+
+
+def coupures_fichiers():
+    print("== coupures pendant que git met en place les fichiers")
+    # Un filtre git arrête la vraie récupération au milieu : AJOUT et DEBUT écrits, NUMERO et ZAJOUT pas encore.
+    exiger("""cd '%s'; echo 'MILIEU filter=lent' > .gitattributes; echo 0 > DEBUT; echo 0 > MILIEU; echo 0 > PARTI; git add -A; git commit -qm filtre; git push -q origin main
+git -C '%s' config filter.lent.smudge 'cat; if [ -e "$ESSAI/gele" ]; then : > "$ESSAI/au-milieu"; sleep 30; fi'""" % (B, I))
+    lancer("main").wait()
+    (I / "PERSO").write_text("à garder")
+    exiger("cd '%s'; echo 1 > DEBUT; echo 1 > MILIEU; echo neuf > AJOUT; echo neuf > ZAJOUT; git rm -q PARTI; echo '# version suivante' >> deploy/update.sh" % B)
+    for gel, quoi in (("gele", "au milieu"), ("gele-sync", "fichiers vidés juste après")):
+        publier()
+        poser(gel)
+        p = lancer("main")
+        vue = attendre((T / "au-milieu").exists)
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+        oter(gel)
+        oter("au-milieu")
+        attendre(libre)
+        shutil.rmtree(T / "run")  # redémarrage
+        if gel == "gele":
+            os.utime(I / ".git/index.lock", (1e9, 1e9))
+        else:
+            (I / "NUMERO").write_text("")
+        sale = etat_git()
+        poser("appels")
+        agent()
+        coupee = suivi()
+        demander("hub-update")
+        agent()
+        verifier(vue and " M " in sale[0] and sale[1] and coupee["etat"] == "interrompue" and coupee["etape"] == "recuperation" and suivi()["etat"] == "reussie"
+                 and tete(I) == tete(B) and etat_git() == ("?? PERSO\n", "") and (I / "PERSO").read_text() == "à garder" and appele("compose build"),
+                 "coupure %s : reprise jusqu'au bout, fichiers justes" % quoi, (vue, sale, coupee, suivi(), etat_git(), resultat()))
+    publier()
+    (I / "NUMERO").write_text("changé sur place")
+    lancer("main").wait()
+    lancer("main").wait()
+    verifier(suivi()["etat"] == "echec" and (I / "NUMERO").read_text() == "changé sur place" and not etat_git()[1], "fichier changé par l'exploitant : jamais écrasé", (suivi(), etat_git()))
+    exiger("git -C '%s' checkout -q -- NUMERO" % I)
+    exiger("cd '%s'; echo version > OCCUPE" % B)
+    publier()
+    (I / "OCCUPE").write_text("à l'exploitant")
+    lancer("main").wait()
+    lancer("main").wait()
+    verifier(suivi()["etat"] == "echec" and (I / "OCCUPE").read_text() == "à l'exploitant" and not etat_git()[1], "fichier ajouté par l'exploitant : jamais effacé", (suivi(), etat_git()))
+    (I / "OCCUPE").unlink()
+    (I / "PERSO").unlink()
 
 
 def terminal(ctrl_c=None):
@@ -375,14 +440,21 @@ def terminal_et_durees():
     # Le programme détaché vit 12 s et garde le verrou hérité : l'agent, lui, a déjà rendu la main.
     verifier(resultat()["ok"] and not libre(), "programme détaché : l'agent n'attend pas", resultat())
     attendre(libre)
-    for cas in ("malade", "absent"):
+    for cas, nom in (("malade", "backoffice"), ("absent", "backoffice"), ("caster-muet", "caster")):
         publier()
         poser(cas)
         p = lancer("main")
         p.wait()
         oter(cas)
         s = suivi()
-        verifier(p.returncode == 1 and s["etat"] == "echec" and s["etape"] == "verification", "Vigie %s après le remplacement : échec à la vérification" % cas, s)
+        verifier(p.returncode == 1 and s["etat"] == "echec" and s["etape"] == "verification" and "ne répond pas : %s." % nom in sortie(),
+                 "%s après le remplacement : échec à la vérification, service nommé" % cas, (s, sortie()))
+    publier()
+    poser("nettoyage-pris")
+    p = lancer("main")
+    p.wait()
+    oter("nettoyage-pris")
+    verifier(p.returncode == 0 and appele("image prune -f") and suivi()["etat"] == "reussie", "nettoyage final refusé par Docker : la mise à jour reste réussie", (suivi(), sortie()))
     poser("sans-blocage")
     publier()
     lancer("main").wait()
@@ -446,11 +518,14 @@ def depot_detache():
     demander("hub-update")
     agent()
     verifier(suivi()["etat"] == "reussie" and tete(I) == tete(B), "le dernier code est pris tout de suite, sans attendre un relevé", (suivi(), resultat()))
+    publier()
+    lancer("HEAD").wait()
+    verifier(suivi()["etat"] == "reussie" and suivi()["action"] == "hub-update" and tete(I) == tete(B), "« HEAD », transmis par un update.sh d'avant : lu comme la branche par défaut", (suivi(), sortie()))
 
 
 try:
     preparer()
-    for groupe in (parcours_normal, refus_pendant, coupures, terminal_et_durees, pieges, depot_detache):
+    for groupe in (parcours_normal, refus_pendant, coupures, coupures_fichiers, terminal_et_durees, pieges, depot_detache):
         groupe()
 finally:
     # Restes éventuels (témoin, affichage) : ils s'arrêtent d'eux-mêmes en une à deux secondes.

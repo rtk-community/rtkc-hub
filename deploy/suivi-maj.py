@@ -165,7 +165,8 @@ def veiller(dossier, pid):
         with Etat() as e:
             if not e.en_cours() or e.s["id"] != moi:
                 return
-            if e.s["etape"] == "construction":
+            # Gardées même si l'étape vient de changer : les dernières lignes se lisent jusqu'à 1 s après.
+            if images:
                 e.s["images"] = dict(list({**e.s["images"], **images}.items())[:8])
             if avance:
                 e.s["avance"] = boot()

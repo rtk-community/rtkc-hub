@@ -37,8 +37,8 @@ case "$*" in
     printf -- '-- base factice\n-- PostgreSQL database dump complete\n' ;;
   "compose build") if [ -e "$ESSAI/etat/construction-ratee" ]; then echo "construction ratée"; exit 1; fi ;;
   "image prune"*) if [ -e "$ESSAI/etat/nettoyage-refuse" ]; then echo "démon Docker injoignable"; exit 1; fi ;;
-  "compose ps -q backoffice") echo id-backoffice ;;
-  *State.Health*id-backoffice) echo healthy ;;
+  "compose ps -q backoffice"|"compose ps -q caster") echo "id-$4" ;;
+  *State.Health*id-backoffice|*State.Health*id-caster) echo healthy ;;
   "compose ps -q "*) if [ -e "$ESSAI/etat/demarre-$4" ]; then echo "id-$4"; else echo "no such service: $4" >&2; exit 1; fi ;;
   "inspect --format {{.State.StartedAt}} id-"*) cat "$ESSAI/etat/demarre-${4#id-}" ;;
 esac
@@ -223,6 +223,11 @@ demander hub-update
 verifier '[ "$(lire action-result.json ok)" = true ] && [ "$(tete "$I/.git")" = "$(tete "$t/origine.git")" ]' "bouton « Mettre à jour le hub » : marche ensuite, dernier code de main"
 demander hub-update@v9.0.1
 verifier '[ "$(tete "$I/.git")" = "$(tete "$t/origine.git")" ] && lire action-result.json output | grep -q "rien n.a \|plus r" && ! grep -q "compose build" "$t/appels"' "hub plus récent que la version : ni retour en arrière ni construction"
+etiqueter v9.0.15; versions v9.0.1:false v9.0.15:false
+git -C "$I" pull -q; demander hub-update@v9.0.15
+verifier '[ "$(lire action-result.json ok)" = false ] && lire action-result.json output | grep -q "jamais construit" && ! grep -q "compose build" "$t/appels" && ! grep -q deja_a_jour "$I/data/host/maj-suivi.json"' "version récupérée à la main (git pull), jamais construite : pas dite « déjà installée »"
+demander hub-update
+verifier '[ "$(lire action-result.json ok)" = true ] && grep -q "compose build" "$t/appels"' "... et la commande donnée la construit"
 etiqueter v9.0.2; versions v9.0.1:false v9.0.2:true; avant=$(tete "$I/.git")
 demander hub-update@v9.0.2
 verifier '[ "$(lire action-result.json ok)" = false ] && lire action-result.json output | grep -q suspendue && [ "$(tete "$I/.git")" = "$avant" ]' "version suspendue au dernier moment : refusée, rien n'est changé"

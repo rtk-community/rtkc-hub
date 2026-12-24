@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Essai de deploy/update.sh quand la version récupérée change update.sh lui-même (20/12/2026 sur le
-# .8 : bash avait fini avec l'ancienne version, data/caster-conf n'avait pas été préparé).
+# Essai de deploy/update.sh quand la version récupérée change update.sh lui-même (20/12/2026 sur un
+# serveur d'essai : bash avait fini avec l'ancienne version, data/caster-conf n'avait pas été préparé).
 #
 # Dans un dossier jetable : un dépôt d'origine nu, une installation à la version A (update.sh de ce
 # dépôt), puis une version B poussée sur l'origine qui ajoute une étape à update.sh. On lance
@@ -28,7 +28,7 @@ cat > "$t/bin/docker" <<'EOF'
 echo "docker $*" >> "$ESSAI_APPELS"
 case "$*" in
   *pg_dump*) printf -- '-- base factice\n-- PostgreSQL database dump complete\n' ;;
-  "compose ps -q backoffice") echo id-hub ;;
+  "compose ps -q backoffice"|"compose ps -q caster") echo id-hub ;;
   *State.Health*id-hub) echo healthy ;;
 esac
 exit 0
