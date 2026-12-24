@@ -618,18 +618,21 @@ async function verifierCatalogue(page,seuil) {
     rtk_near:["near"],rtk_network:["vbs","vbs-plus"],
     ppp_ssr:["ppp","ssr","mrtklib"],base_control:["rtklib-ex"]
   };
+  // Le catalogue de l'API garde sept moteurs ; la page ne montre pas ceux dont le hub n'a aucun programme.
+  const absents = ["mrtklib","rtklib-ex"];
   const moteurs = ctrl(page,"#engines");
   for (const [usage,ids] of Object.entries(usages)) {
     const groupe = moteurs.locator(":scope > [data-usage='"+usage+"']");
-    assert.equal(await groupe.count(),1,usage);
-    assert.equal(await groupe.locator("[data-engine]").count(),ids.length,usage);
+    const montres = ids.filter(id=>!absents.includes(id));
+    assert.equal(await groupe.count(),montres.length ? 1 : 0,usage);
+    assert.equal(await groupe.locator("[data-engine]").count(),montres.length,usage);
     for(const id of ids) {
       const e = d.engines.find(x=>x.id===id);
       assert.equal(e.usage,usage,id);
       assert.equal(e.default_enabled,id==="near",id);
       assert.equal(e.resources.estimated,true,id);
       assert(e.resources.cpu_milli>=0 && e.resources.memory_mib>=0,id);
-      assert.equal(await groupe.locator('[data-engine="'+id+'"]').count(),1,id);
+      assert.equal(await groupe.locator('[data-engine="'+id+'"]').count(),absents.includes(id) ? 0 : 1,id);
     }
   }
   const cout = d.control.budget;
@@ -650,7 +653,7 @@ async function verifierCatalogue(page,seuil) {
   const prevision = ctrl(page,"#vbsp-preflight");
   assert.equal(await prevision.getAttribute("data-budget"),seuil);
   assert.match(await prevision.innerText(),/estim/i);
-  log("sept moteurs regroupés en quatre usages, NEAR seul par défaut, budget estimé — "+seuil);
+  log("sept moteurs au catalogue, cinq montrés en trois usages, NEAR seul par défaut, budget estimé — "+seuil);
 }
 
 // Extension ponctuelle du catalogue réel dans un contexte Chromium distinct.
