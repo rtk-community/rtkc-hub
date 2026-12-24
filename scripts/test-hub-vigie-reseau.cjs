@@ -820,12 +820,26 @@ function ok(cond, quoi) {
     const schema = async () => [await main(p).locator('svg[role="img"] rect').count(), await main(p).locator('svg[role="img"] path').count()];
     eq([!!vbs.enabled, !!ssr.config.enabled, !!ssr.config.ginan_enabled], [false, false, false], 'flux : VBS, combinaison et Ginan éteints sur ce hub');
     eq(await schema(), [3, 2], 'flux : schéma d\'un hub où tout est éteint (3 nœuds, 2 liaisons)');
-    eq(await main(p).locator('[data-flux="hors"]').textContent(), 'Pas dessinés, car éteints ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.', 'flux : ce qui n\'est pas dessiné est nommé');
+    eq(await main(p).locator('[data-flux="hors"]').textContent(), 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.', 'flux : ce qui n\'est pas dessiné est nommé');
     const remplacer = (route, corps) => p.route(route, (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(corps) }));
-    await remplacer('**/api/v1/vbs', { ...vbs, enabled: true });
-    await remplacer('**/api/v1/ssr', { ...ssr, config: { ...ssr.config, enabled: true, ginan_enabled: true } });
+    const etatCarte = (i) => cartes.nth(i).locator(':scope > span').nth(3).textContent();
+    const lancer = async (programme, direct) => {
+      await p.unroute('**/api/v1/vbs');
+      await p.unroute('**/api/v1/ssr');
+      await remplacer('**/api/v1/vbs', { ...vbs, enabled: true, decide_available: programme });
+      await remplacer('**/api/v1/ssr', { ...ssr, config: { ...ssr.config, enabled: true, ginan_enabled: true }, state: { status: direct ? 'publishing' : 'waiting' }, ginan: { status: 'written', stream: { live: direct } } });
+    };
+    // Allumés dans le hub, mais sans programme ni flux : dit sur les cartes, et rien n'est dessiné comme un service.
+    await lancer(false, false);
+    await ouvrir(p, 'flux.html');
+    ok(/allumé, programme non installé/.test(await etatCarte(1)) && !/en virtuel/.test(await etatCarte(1)), 'flux : VBS allumé sans vbsd : « programme non installé »');
+    ok(/allumé, flux absent/.test(await etatCarte(3)) && !/en essai/.test(await etatCarte(3)), 'flux : Ginan allumé, flux absent : dit, pas « en essai »');
+    eq(await schema(), [3, 2], 'flux : sans programme ni flux, le schéma ne les dessine pas');
+    eq(await main(p).locator('[data-flux="hors"]').textContent(), 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.', 'flux : ils sont nommés dessous');
+    await lancer(true, true);
     await ouvrir(p, 'flux.html');
     eq(await schema(), [7, 8], 'flux : schéma, tout allumé (7 nœuds, 8 liaisons ; réponses remplacées)');
+    ok(/0 en virtuel/.test(await etatCarte(1)) && /en essai/.test(await etatCarte(3)), 'flux : programme et flux là : « en virtuel », « en essai »');
     eq(await main(p).locator('[data-flux="hors"]').count(), 0, 'flux : tout allumé, rien d\'écarté');
     await p.unroute('**/api/v1/vbs');
     await p.unroute('**/api/v1/ssr');

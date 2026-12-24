@@ -3,14 +3,16 @@
 // menu de l'interface Vigie, dans Chromium, contre le vrai hub C lancé par
 // c/rtkc-hub/tools/essai_vigie_ui.py (groupe_hub_vide) sur une base jetable (127.0.0.1 seulement ; toute
 // autre adresse est refusée). Politique de sécurité en mode bloquant : aucune violation permise.
-// La liste des pages est lue dans le menu lui-même : une page ajoutée est parcourue sans rien changer ici.
+// La liste des pages est lue dans le menu lui-même, onglets internes des pages compris (Ginan) : une page
+// ajoutée est parcourue sans rien changer ici.
 // Sur chaque page, en français à 1440 px puis en anglais à 390 px :
 //   - servie, titrée, sans erreur de script, sans réponse d'erreur imprévue du hub ;
 //   - rien ne reste en chargement, aucun « undefined », « NaN » ou « null » à l'écran ;
 //   - aucune phrase qui dit que tout va bien alors qu'il n'y a rien à juger ;
 //   - aucun panneau sans contenu, aucun débordement de la page en largeur.
 // Puis les phrases propres au hub vide : premier geste sur l'accueil, bases, signal, modération, agents,
-// sources SSR, moteurs, flux, VBS sans son programme.
+// sources SSR, moteurs, flux, VBS sans son programme ; enfin un hub à une base muette, vu par l'équipe et par
+// un propriétaire qui n'en a aucune.
 // VIGIE_CAPTURES=dossier : une image de chaque page.
 // Usage : node scripts/test-hub-vigie-hub-vide.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE_ADMIN
 'use strict';
@@ -89,8 +91,13 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
       await ouvrir(onglet);
       for (const s of [onglet, ...await liens('.subs a')]) if (!pages.includes(s)) pages.push(s);
     }
-    pages.push('compte.html');
-    ok(pages.length >= 39, pages.length + ' pages lues dans le menu');
+    for (const nom of [...pages]) {
+      await ouvrir(nom);
+      for (const s of await liens('main nav a[href]')) if (/^[a-z-]+\.html$/.test(s) && !pages.includes(s)) pages.push(s);
+    }
+    if (!pages.includes('compte.html')) pages.push('compte.html');
+    ok(pages.includes('ginan.html'), 'la page Ginan, atteinte par les onglets de Calculs GNSS, est parcourue');
+    ok(pages.length >= 40, pages.length + ' pages lues dans le menu');
 
     for (const [lg, largeur] of [['fr', 1440], ['en', 390]]) {
       await p.setViewportSize({ width: largeur, height: 900 });
@@ -136,7 +143,7 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
       ['bases.html', 'Aucune base dans cette zone'], ['bases-moderation.html', 'Ce hub n’a encore aucune base'], ['signal.html', 'Aucune base sur ce hub'],
       ['agents.html', 'Aucune base suivie'], ['ssr.html', 'Aucune source active'], ['ssr.html', 'aucun : combinaison éteinte'], ['ginan.html', 'aucun : rien n’est publié'],
       ['vbs.html', 'Le programme vbsd n’est pas installé sur ce serveur'], ['vbs-plus.html', 'Moteur expérimental, non validé'], ['casters-publics.html', 'Rien n’est appliqué d’ici'],
-      ['flux.html', 'Pas dessinés, car éteints ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.']]) {
+      ['flux.html', 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.']]) {
       await ouvrir(nom);
       for (let i = 0; i < 40; i++) {
         t = (await texte()).replace(/'/g, '’');
@@ -158,6 +165,32 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
     await main().getByRole('button', { name: 'Allumer le VBS' }).click();
     const dit = await p.waitForFunction(() => /aucune base virtuelle n’est calculée/.test(document.body.innerText), null, { timeout: 15000 }).then(() => true, () => false);
     ok(dit, 'VBS allumé sans vbsd : la page dit qu\'aucune base virtuelle n\'est calculée');
+    await ouvrir('flux.html');
+    t = await texte();
+    ok(!/en virtuel/.test(t) && /allumé, programme non installé/.test(t), 'flux : VBS allumé sans vbsd, la carte le dit');
+    eq(await main().locator('svg[role="img"][aria-label^="Schéma"]').getAttribute('aria-label'), 'Schéma : Bases → Caster, Caster → Rovers', 'flux : le VBS sans programme n\'est pas dessiné');
+
+    // Le hub a maintenant une base, muette, qui n'est à personne : un propriétaire sans base n'a pas à lire que le
+    // hub est vide, ni à relier une base (réservé à l'équipe) ; l'équipe voit la seule base déjà choisie dans Signal.
+    const poster = (u, corps) => p.evaluate(async ([x, c]) => (await fetch(x, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c) })).status, [u, corps]);
+    eq(await poster('/api/v1/bases', { mountpoint: 'BASE1', identifier: 'Essai', lat: 47.2, lon: -1.5 }), 200, 'une base créée, jamais connectée');
+    await ouvrir('signal.html');
+    await p.waitForFunction(() => { const s = document.querySelector('[data-lang]:not([hidden]) #sg-base'); return s && s.value === 'BASE1'; });
+    t = await texte();
+    ok(!/Aucune base choisie/.test(t) && /Ciel de BASE1/.test(t), 'signal, une seule base muette : elle est choisie, ses panneaux ne demandent pas de choisir');
+    const MDP2 = 'MotDePasseProprioFactice-0003';
+    eq(await poster('/api/v1/users', { username: 'proprio-vide', password: MDP2, role: 'owner' }), 200, 'compte propriétaire sans base créé');
+    await p.evaluate(() => fetch('/api/v1/auth/logout', { method: 'POST' }));
+    eq(await poster('/api/v1/auth/login', { username: 'proprio-vide', password: MDP2 }), 200, 'propriétaire connecté');
+    for (const [lg, dit, faux] of [['fr', 'Aucune base n’est rattachée à votre compte', /Aucune base sur ce hub|Reliez une première base|Aucune base reliée|Relier une base/],
+      ['en', 'No base is attached to your account', /No base on this hub|Connect a first base|No base linked|Connect a base/]]) {
+      await p.evaluate((l) => localStorage.setItem('rtkc.lang', l), lg);
+      for (const nom of ['signal.html', 'accueil.html']) {
+        await ouvrir(nom);
+        t = await texte();
+        ok(t.includes(dit) && !faux.test(t), nom + ' (' + lg + '), propriétaire sans base sur un hub qui en a une : « ' + dit + ' »' + (t.includes(dit) ? '' : ' ; lu : ' + t.slice(0, 500)));
+      }
+    }
     console.log('\nhub vide : ' + pages.length + ' pages, ' + n + ' vérifications, ' + (echecs ? echecs + ' ÉCHEC(S)' : 'OK'));
     if (echecs) process.exitCode = 1;
   } finally {

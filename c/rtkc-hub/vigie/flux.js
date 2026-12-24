@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Interface Vigie du hub C, Réseau › Flux de corrections. Page remplie avec les données du hub :
 //   GET /api/v1/overview   bases du réseau (points de montage en service), sessions ouvertes par genre ;
-//   GET /api/v1/vbs        point de montage du VBS, rovers servis en virtuel et rovers sur ce point ;
+//   GET /api/v1/vbs        point de montage du VBS, rovers servis en virtuel et rovers sur ce point,
+//                          programme vbsd installé ou non (decide_available) ;
 //   GET /api/v1/ssr        point de montage du SSR combiné, état de la combinaison, rovers et bases
 //                          qui l'utilisent ; point de montage et état de Ginan (« en essai » seulement
-//                          si le service a écrit ses fichiers : written, unchanged) ;
+//                          si le caster reçoit son flux : stream.live) ;
 //   GET /api/v1/sessions?active=true&kind=client&mountpoint=<Ginan>  rovers sur le flux de Ginan.
 // Rovers sur les bases réelles : rovers connectés moins ceux du VBS, du SSR et de Ginan. Le schéma
 // « D'où viennent les corrections » décrit le hub lui-même (texte de l'interface, pas une donnée).
@@ -24,11 +25,11 @@
       ssr: "SSR combiné", ssrTxt: "Orbites, horloges et biais de plusieurs fournisseurs, combinés. Pour le PPP des rovers et le contrôle des bases.",
       etatSsr: { publishing: "publié", combining: "en calcul", waiting: "en attente", error: "en erreur", disabled: "éteint" },
       ginan: "SSR régional (Ginan)", ginanTxt: "Horloges et biais calculés à partir de vos bases par Ginan, un programme installé à part.",
-      essai: "en essai", erreur: "en erreur", eteint: "éteint", inconnu: "inconnu", sansDossier: "dossier non défini", pasEncore: "pas encore lancé",
+      essai: "en essai", erreur: "en erreur", eteint: "éteint", inconnu: "inconnu", sansDossier: "dossier non défini", pasEncore: "pas encore lancé", sansFlux: "allumé, flux absent", sansProg: "allumé, programme non installé",
       rovers: function (n, x) { return x + (n > 1 ? " rovers" : " rover"); },
       basesN: function (n, x) { return x + (n > 1 ? " bases" : " base"); },
       schema: "D’où viennent les corrections", pointille: "le trait pointillé : en essai",
-      schemaAria: "Schéma : ", horsSchema: function (l) { return "Pas dessinés, car éteints ou d’état inconnu sur ce hub : " + l + "."; },
+      schemaAria: "Schéma : ", horsSchema: function (l) { return "Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : " + l + "."; },
       noeuds: { bases: "Bases", fournisseurs: "Fournisseurs SSR", caster: "Caster", vbs: "Service VBS", combinaison: "Combinaison SSR", ginan: "Ginan", rovers: "Rovers" }
     },
     en: {
@@ -42,11 +43,11 @@
       ssr: "Combined SSR", ssrTxt: "Orbits, clocks and biases from several providers, combined. For rover PPP and for checking the bases.",
       etatSsr: { publishing: "published", combining: "computing", waiting: "waiting", error: "in error", disabled: "off" },
       ginan: "Regional SSR (Ginan)", ginanTxt: "Clocks and biases computed from your bases by Ginan, a program installed separately.",
-      essai: "on trial", erreur: "in error", eteint: "off", inconnu: "unknown", sansDossier: "folder not set", pasEncore: "not run yet",
+      essai: "on trial", erreur: "in error", eteint: "off", inconnu: "unknown", sansDossier: "folder not set", pasEncore: "not run yet", sansFlux: "on, stream missing", sansProg: "on, program not installed",
       rovers: function (n, x) { return x + (n === 1 ? " rover" : " rovers"); },
       basesN: function (n, x) { return x + (n === 1 ? " base" : " bases"); },
       schema: "Where the corrections come from", pointille: "dashed line: on trial",
-      schemaAria: "Diagram: ", horsSchema: function (l) { return "Not drawn, because off or of unknown state on this hub: " + l + "."; },
+      schemaAria: "Diagram: ", horsSchema: function (l) { return "Not drawn, because off, without a stream or of unknown state on this hub: " + l + "."; },
       noeuds: { bases: "Bases", fournisseurs: "SSR providers", caster: "Caster", vbs: "VBS service", combinaison: "SSR combination", ginan: "Ginan", rovers: "Rovers" }
     }
   };
@@ -58,7 +59,7 @@
 
   function somme(o) { return Object.keys(o || {}).reduce(function (s, k) { return s + (Number(o[k]) || 0); }, 0); }
   function f1(x) { return x.toFixed(1); }
-  // Seulement ce qui est allumé sur ce hub : un nœud éteint n'est pas dessiné, ni ses liaisons.
+  // Seulement ce qui publie sur ce hub : un nœud éteint, sans programme ou sans flux n'est pas dessiné, ni ses liaisons.
   function liens(on) { return LIENS.filter(function (l) { return on[l[0]] !== false && on[l[1]] !== false; }); }
   function schema(t, on) {
     var ls = liens(on), p = ls.map(function (l) {
@@ -116,7 +117,7 @@
         diff === null ? VR.point("warn", t.inconnu) : VR.point(diff ? "ok" : "warn", t.diffusent(diff, nb(diff))),
         reels === null ? "—" : t.rovers(reels, nb(reels)));
       cartes += carte("vbs.html", "vbs", t.vbs, vbs ? esc(vbs.mountpoint) : "—", t.vbsTxt,
-        !vbs ? VR.point("warn", t.inconnu) : vbs.enabled ? VR.point("ok", t.virtuel(nb(Number(vbs.sessions && vbs.sessions.rovers_vbs) || 0))) : VR.point("warn", t.eteint),
+        !vbs ? VR.point("warn", t.inconnu) : vbs.enabled && vbs.decide_available === false ? VR.point("warn", t.sansProg) : vbs.enabled ? VR.point("ok", t.virtuel(nb(Number(vbs.sessions && vbs.sessions.rovers_vbs) || 0))) : VR.point("warn", t.eteint),
         vbs ? t.rovers(surVbs, nb(surVbs)) : "—");
       var st = ssr && ssr.state && ssr.state.status;
       var etatSsr = !ssr ? VR.point("warn", t.inconnu) : !cfg.enabled ? VR.point("warn", t.etatSsr.disabled) :
@@ -124,14 +125,15 @@
       var ppp = ssr && ssr.consumers ? Number(ssr.consumers.ppp_bases) || 0 : 0;
       cartes += carte("ssr.html", "caster", t.ssr, cfg ? esc(cfg.output_mountpoint) : "—", t.ssrTxt, etatSsr,
         ssr ? t.rovers(surSsr, nb(surSsr)) + " · " + t.basesN(ppp, nb(ppp)) : "—");
-      var gst = ssr && ssr.ginan && ssr.ginan.status;
-      // État écrit par le service Ginan (ginan_state) : « en essai » seulement s'il a écrit ses fichiers.
+      var gst = ssr && ssr.ginan && ssr.ginan.status, gflux = !!(cfg && cfg.ginan_enabled && ssr.ginan && ssr.ginan.stream && ssr.ginan.stream.live === true);
+      // « written » et « unchanged » disent seulement que le hub a écrit la configuration de Ginan : « en essai »
+      // demande en plus que le caster reçoive son flux (stream.live).
       var etatGinan = !ssr ? VR.point("warn", t.inconnu) : !cfg.ginan_enabled || gst === "disabled" ? VR.point("warn", t.eteint) :
-        gst === "error" ? VR.point("err", t.erreur) : gst === "written" || gst === "unchanged" ? VR.point("warn", t.essai) :
+        gst === "error" ? VR.point("err", t.erreur) : gst === "written" || gst === "unchanged" ? VR.point("warn", gflux ? t.essai : t.sansFlux) :
         gst === "no_dir" ? VR.point("warn", t.sansDossier) : !gst ? VR.point("warn", t.pasEncore) : VR.point("warn", t.inconnu);
       cartes += carte("ginan.html", "puce", t.ginan, cfg ? esc(cfg.ginan_mountpoint || "—") : "—", t.ginanTxt, etatGinan,
         d.ginanRovers === null ? "—" : t.rovers(surGinan, nb(surGinan)));
-      var on = { vbs: !!(vbs && vbs.enabled), combinaison: !!(cfg && cfg.enabled), ginan: !!(cfg && cfg.ginan_enabled) };
+      var on = { vbs: !!(vbs && vbs.enabled && vbs.decide_available !== false), combinaison: !!(cfg && cfg.enabled && (st === "publishing" || st === "combining")), ginan: gflux };
       on.fournisseurs = on.combinaison;
       var hors = ["vbs", "combinaison", "ginan"].filter(function (k) { return !on[k]; }).map(function (k) { return t.noeuds[k]; });
       return VR.ph(t.titre, t.phrase, "") + '<div class="g">' + cartes + '<section class="p c12">' + VR.tete("courbe", t.schema, liens(on).some(function (l) { return l[2]; }) ? t.pointille : null) +

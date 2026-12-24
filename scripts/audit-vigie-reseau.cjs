@@ -177,20 +177,20 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     ok((await cartes.nth(0).locator(':scope > span').nth(3).textContent()).endsWith(reels + (reels > 1 ? ' rovers' : ' rover')), 'flux : rovers sur les bases réelles = rovers du hub moins VBS et SSR (' + reels + ')');
     eq(await cartes.nth(2).locator(':scope > span').nth(3).locator('span').last().textContent(), surSsr + (surSsr > 1 ? ' rovers' : ' rover') + ' · ' +
       (Number(ssr.consumers && ssr.consumers.ppp_bases) || 0) + ((Number(ssr.consumers && ssr.consumers.ppp_bases) || 0) > 1 ? ' bases' : ' base'), 'flux : SSR, rovers et bases du hub');
-    // Ginan : « en essai » seulement si son service a écrit ses fichiers (ginan_state du hub).
-    const gst = ssr.ginan && ssr.ginan.status;
-    const gAttendu = !ssr.config.ginan_enabled || gst === 'disabled' ? 'éteint' : gst === 'error' ? 'en erreur' : gst === 'written' || gst === 'unchanged' ? 'en essai' :
+    // Ginan : « en essai » seulement si le hub a écrit ses fichiers et si le caster reçoit son flux (ginan_state du hub).
+    const gst = ssr.ginan && ssr.ginan.status, gflux = !!(ssr.ginan && ssr.ginan.stream && ssr.ginan.stream.live === true);
+    const gAttendu = !ssr.config.ginan_enabled || gst === 'disabled' ? 'éteint' : gst === 'error' ? 'en erreur' : gst === 'written' || gst === 'unchanged' ? (gflux ? 'en essai' : 'allumé, flux absent') :
       gst === 'no_dir' ? 'dossier non défini' : !gst ? 'pas encore lancé' : 'inconnu';
     eq((await cartes.nth(3).locator(':scope > span').nth(3).textContent()).replace(/\d+ rovers?$|—$/, ''), gAttendu,
       'flux : état de Ginan = état du service dans le hub (' + JSON.stringify(gst) + ', activé : ' + ssr.config.ginan_enabled + ')');
-    // Les autres états de Ginan, réponse du hub remplacée (le banc ne lance pas Ginan) : aucun « en essai » sans fichiers écrits.
-    for (const [etat, texte] of [['no_dir', 'dossier non défini'], ['error', 'en erreur'], [null, 'pas encore lancé'], ['unchanged', 'en essai']]) {
+    // Les autres états de Ginan, réponse du hub remplacée (le banc ne lance pas Ginan) : aucun « en essai » sans fichiers écrits ni flux reçu.
+    for (const [etat, texte, direct] of [['no_dir', 'dossier non défini'], ['error', 'en erreur'], [null, 'pas encore lancé'], ['unchanged', 'allumé, flux absent', false], ['written', 'allumé, flux absent'], ['unchanged', 'en essai', true]]) {
       const corps = JSON.parse(JSON.stringify(ssr));
       corps.config.ginan_enabled = true;
-      corps.ginan = etat === null ? null : { id: 1, status: etat };
+      corps.ginan = etat === null ? null : { id: 1, status: etat, ...(direct === undefined ? {} : { stream: { live: direct } }) };
       await p.route('**/api/v1/ssr', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(corps) }));
       await ouvrir('flux.html');
-      eq((await main().locator('.g > a.p').nth(3).locator(':scope > span').nth(3).textContent()).replace(/\d+ rovers?$|—$/, ''), texte, 'flux : Ginan « ' + etat + ' » → « ' + texte + ' » (réponse remplacée)');
+      eq((await main().locator('.g > a.p').nth(3).locator(':scope > span').nth(3).textContent()).replace(/\d+ rovers?$|—$/, ''), texte, 'flux : Ginan « ' + etat + ' », flux ' + (direct ? 'reçu' : 'absent') + ' → « ' + texte + ' » (réponse remplacée)');
       await p.unroute('**/api/v1/ssr');
     }
     await ouvrir('flux.html');
@@ -320,14 +320,14 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(/New transformation/.test(await main().locator('.ph').textContent()), 'anglais : « New transformation »');
     await p.setViewportSize({ width: 360, height: 800 });
     await ouvrir('flux.html');
-    // Seulement les liaisons de ce qui est allumé : 2 quand VBS, combinaison et Ginan sont éteints, 8 quand tout est allumé.
+    // Seulement les liaisons de ce qui publie : 2 quand VBS, combinaison et Ginan sont éteints, 8 quand tout publie.
     const enListe = async () => [await main().locator('svg[role="img"]').count(), await main().locator('section.p.c12 > div[style*="border-top"]').count()];
     eq(await enListe(), [0, 2], 'téléphone : schéma du flux en liste (2 liaisons, le reste éteint)');
     const vbsTel = (await api('GET', '/api/v1/vbs')).j, ssrTel = (await api('GET', '/api/v1/ssr')).j;
-    await p.route('**/api/v1/vbs', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...vbsTel, enabled: true }) }));
-    await p.route('**/api/v1/ssr', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...ssrTel, config: { ...ssrTel.config, enabled: true, ginan_enabled: true } }) }));
+    await p.route('**/api/v1/vbs', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...vbsTel, enabled: true, decide_available: true }) }));
+    await p.route('**/api/v1/ssr', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...ssrTel, config: { ...ssrTel.config, enabled: true, ginan_enabled: true }, state: { status: 'publishing' }, ginan: { id: 1, status: 'written', stream: { live: true } } }) }));
     await ouvrir('flux.html');
-    eq(await enListe(), [0, 8], 'téléphone : schéma du flux en liste (8 liaisons, tout allumé ; réponses remplacées)');
+    eq(await enListe(), [0, 8], 'téléphone : schéma du flux en liste (8 liaisons, tout publie ; réponses remplacées)');
     await p.unroute('**/api/v1/vbs');
     await p.unroute('**/api/v1/ssr');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : rien ne dépasse en largeur (flux)');
