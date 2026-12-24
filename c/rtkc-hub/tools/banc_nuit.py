@@ -69,7 +69,7 @@ LIAISONS = MONTAGES[:3]          # le site du propriétaire a trois récepteurs
 CG = 'hub-nuit-pg'
 # Réglages de docker-compose.yml (service db), plus ce qu'il faut pour voir ce qui attend.
 PG_OPTIONS = ("-c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=4MB "
-              "-c max_connections=45 -c wal_compression=on -c checkpoint_timeout=15min "
+              "-c max_connections=60 -c wal_compression=on -c checkpoint_timeout=15min "
               "-c log_lock_waits=on -c log_checkpoints=on -c log_min_duration_statement=2000 "
               "-c log_line_prefix='%m [%p] %a '")
 

@@ -61,6 +61,14 @@ NODISCARD PGresult *mh_db_exec_script(mh_db *db, const char *script);
 
 /* Une connexion hors du groupe (migrations, verrou consultatif) ; NULL si échec. */
 NODISCARD mh_db *mh_db_connect_single(const char *url);
+/* Idem, abandon si une adresse ne répond pas en `secondes` (2 au moins pour libpq). */
+NODISCARD mh_db *mh_db_connect_single_delai(const char *url, unsigned secondes);
+/* Idem, avec le même délai pour chaque requête (mh_q, mh_qt, mh_qa ; pas les transactions ni les
+ * scripts) : une base qui ne répond plus rend NULL au bout de `secondes`, et la connexion est perdue
+ * (mh_db_perdue, à fermer). La résolution du nom de la base, elle, n'a pas de délai dans libpq : ne
+ * jamais l'appeler dans le fil réseau. */
+NODISCARD mh_db *mh_db_connect_borne(const char *url, unsigned secondes);
+NODISCARD bool mh_db_perdue(const mh_db *db);
 void mh_db_close_single(mh_db *db);
 
 /* Tableau PostgreSQL en texte (« {"a","b"} ») pour un paramètre text[] (OID 1009) : chaque

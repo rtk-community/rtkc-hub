@@ -153,6 +153,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `SSR_RESERVED_ACCOUNTS` | external NTRIP accounts the hub must never use (e.g. `basegnss`) |
 | `SSR_TLS_CA_FILE` | additional certificate authority for an SSR caster over TLS |
 | `PPP_SYSTEMS` | constellations used for base PPP (default `G,E`) |
+| `PPP_SILENT_AFTER_S` | alert when a base followed by PPP has had no new solution for this many seconds (default `1800`, i.e. 30 minutes) |
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
@@ -314,7 +315,8 @@ NRCan), and keeps it to itself.
    centre**, the **ARP** and the **ground mark**; standard deviations; warnings (rapid products,
    incomplete calibration, short session, float ambiguities).
 6. **Adopt** the desired point: it becomes the base's reference (broadcast in 1005 by the relay,
-   used by the checks).
+   used by the checks). For the ground mark, the relay adds the ARP height and broadcasts the ARP;
+   without that height, or if the Station declares a different one, it waits and says so in its status.
 
 Which point to adopt: with `ADVNULLANTENNA` in the stream, rovers do not correct the base's
 antenna; the coordinate to broadcast is that of the **L1 phase centre**. With the real antenna name
@@ -427,7 +429,7 @@ as well.
 **RTK check**: continuous baselines from neighbouring bases (broadcast ephemerides,
 fixed ambiguities), millimetre-level offsets without SSR. The **network adjustment** identifies the
 station that moved (the base or its reference). **Align references with the network** makes the
-positions mutually consistent.
+positions mutually consistent; a base whose reference is at the ground marker is left out and named.
 
 **RTK + PPP coupling** (block of the base card, for bases followed by both): at every epoch the
 PPP solution (SSR products) and the RTK solution (neighbouring base) are compared (χ² test) and
@@ -1666,7 +1668,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 ```
 
 - **Backups**: every day at 02:30 in `backups/` (14 days), and before each update.
-  Copy `backups/` and `.env` off the Pi.
+  Copy `backups/`, `.env` and `.env.ssr` (if present) off the Pi.
 - **PostgreSQL 19** (since 28/11/2026): an installation that ran PostgreSQL 17 is moved once, by
   hand, to PostgreSQL 19 with `./deploy/postgres/monter-postgresql.sh`, with a rollback option
   (`docs/exploitation/montee-postgresql.md`, in French).

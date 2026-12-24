@@ -305,6 +305,14 @@ int main(void)
 	      "[\"25\",[{\"msg_code\":\"gnss.ecarte\",\"params\":[{\"msg_code\":\"surv.source_ppp\",\"params\":[]},\"trop peu de satellites\"]},{\"msg_code\":\"gnss.ecarte\",\"params\":[{\"msg_code\":\"surv.court_rtk\",\"params\":[]},\"sans fixation\"]}]]");
 	essai(cat, "PPP sans solution : SSR absent — aucune correction SSR reçue sur SSRA00RTK0", "ppp.sans_solution",
 	      "[{\"msg_code\":\"ppp.sans_ssr\",\"params\":[\"SSR absent\",\"SSRA00RTK0\"]}]");
+	essai(cat, "PPP sans solution nouvelle depuis plus de 30 min", "ppp.sans_solution_neuve",
+	      "[{\"msg_code\":\"duree.min\",\"params\":[\"30\"]}]");
+	essai(cat, "PPP sans solution nouvelle depuis plus de 90 s", "ppp.sans_solution_neuve", "[\"90 s\"]");
+	essai(cat, "PPP sans solution nouvelle depuis plus de 30 min : flux de la base interrompu",
+	      "ppp.sans_solution_neuve_cause", "[{\"msg_code\":\"duree.min\",\"params\":[\"30\"]},{\"msg_code\":\"ppp.flux_interrompu\",\"params\":[]}]");
+	essai(cat, "PPP sans solution nouvelle depuis plus de 45 min : SSR absent — aucune correction SSR reçue sur SSRA00RTK0",
+	      "ppp.sans_solution_neuve_cause",
+	      "[{\"msg_code\":\"duree.min\",\"params\":[\"45\"]},{\"msg_code\":\"ppp.sans_ssr\",\"params\":[\"SSR absent\",\"SSRA00RTK0\"]}]");
 	essai(cat, "position PPP à 0.31 m (horizontal) / 0.52 m (vertical) de la référence ; la référence semble exprimée en ITRF2014 : vérifier le repère déclaré de la base",
 	      "ppp.ecart_repere", "[\"0.31\",\"0.52\",\"ITRF2014\"]");
 	essai(cat, "position PPP à 0.31 m (horizontal) / 0.52 m (vertical) de la référence", "ppp.ecart", "[\"0.31\",\"0.52\"]");
@@ -327,6 +335,10 @@ int main(void)
 	essai(cat, "score santé 41", "qc.score", "[\"41\"]");
 	/* Textes sans gabarit : pas de code. */
 	essai(cat, "", nullptr, nullptr);
+	essai(cat, "DNS ntrip : le serveur a-1 est en panne et encore présent dans le DNS ; aucun retrait automatique : lancer le cycle",
+	      "dns.panne_presente", "[\"ntrip\",\"a-1\"]");
+	essai(cat, "DNS ntrip (à blanc) : le serveur a-1 est en panne ; rien n'est écrit chez le fournisseur", "dns.panne_blanc",
+	      "[\"ntrip\",\"a-1\"]");
 	essai(cat, "un message que le hub n'écrit pas", nullptr, nullptr);
 	essai(cat, "caster injoignable", "reseau.caster", "[]");
 	/* Entrées dures : longues, répétitives, octets quelconques (pas de plantage ni de fuite). */
