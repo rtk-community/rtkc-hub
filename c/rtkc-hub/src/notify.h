@@ -44,10 +44,11 @@ NODISCARD int mh_http_post(const char *url, const char *const *hdrs, size_t nh, 
 NODISCARD int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el);
 
 /* Deliveries (pure ; essais) : envois partis mais pas encore inscrits en base (base coupée entre
- * l'envoi et l'inscription), mise de côté par propriétaire et par canal, alertes refusées. */
-NODISCARD bool mh_deliv_pending(bool owner, int64_t id, bool resolved, unsigned channel);
-void mh_deliv_sent(bool owner, int64_t id, bool resolved, unsigned channel);
-void mh_deliv_forget(bool owner, int64_t id, bool resolved, unsigned channel);
+ * l'envoi et l'inscription ; owner : compte du propriétaire, 0 pour le réseau), mise de côté par
+ * propriétaire et par canal, alertes refusées. */
+NODISCARD bool mh_deliv_pending(int64_t owner, int64_t id, bool resolved, unsigned channel);
+void mh_deliv_sent(int64_t owner, int64_t id, bool resolved, unsigned channel);
+void mh_deliv_forget(int64_t owner, int64_t id, bool resolved, unsigned channel);
 void mh_deliv_failed(int64_t owner, unsigned channel, int64_t now_ms);
 void mh_deliv_delivered(int64_t owner, unsigned channel);
 /* Propriétaires mis de côté sur ce canal à l'instant `now_ms` : nombre écrit dans out (au plus max). */

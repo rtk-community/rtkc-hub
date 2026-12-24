@@ -552,6 +552,40 @@ static void base_coupee(void)
 	verifier(portent(&W, "relevée", nullptr) == 1 && portent(&T, "relevée", nullptr) == 1, "elle repart sur les deux canaux");
 }
 
+/* Base réattribuée, puis compte effacé, pendant qu'un canal est en panne (webhooks « /panne » : 500). */
+static void changement_de_mains(void)
+{
+	printf("--- propriétaire changé pendant la panne\n");
+	commande("DELETE FROM alerts");
+	commande("DELETE FROM settings");
+	commande("UPDATE users SET telegram_chat_id = '22', webhook_url = (SELECT webhook_url FROM users WHERE id = 1), email = NULL"
+		 " WHERE id = 2");
+	mh_deliv_reset();
+	vider_recus(&W);
+	vider_recus(&T);
+	W.statut_panne = 500;
+	commande("INSERT INTO alerts (key, level, source, mountpoint, message) VALUES ('m', 'critical', 'base', 'UN', 'mains')");
+	(void)tour();
+	verifier(nombre(&T) == 1 && portent(&T, "\"chat_id\":\"11\"", nullptr) == 1, "l'ancien propriétaire est prévenu par Telegram");
+	(void)tour();
+	verifier(nombre(&T) == 1, "une seule fois");
+	verifier(compte("settings, jsonb_object_keys(value) k WHERE key LIKE 'alertes:%' AND k LIKE '%:1'") == 1,
+		 "sa marque porte son numéro");
+	commande("UPDATE bases SET owner_id = 2 WHERE mountpoint = 'UN'");
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&T) == 2 && portent(&T, "\"chat_id\":\"22\"", nullptr) == 1,
+		 "base réattribuée : le nouveau propriétaire est prévenu à son tour, une fois");
+	verifier(compte("settings, jsonb_object_keys(value) k WHERE key LIKE 'alertes:%' AND k LIKE '%:1'") == 0 &&
+			 compte("settings, jsonb_object_keys(value) k WHERE key LIKE 'alertes:%' AND k LIKE '%:2'") == 1,
+		 "la marque de l'ancien est retirée");
+	commande("UPDATE bases SET owner_id = NULL WHERE owner_id = 2");
+	commande("DELETE FROM users WHERE id = 2");
+	(void)tour();
+	verifier(compte(INSCRITS) == 0 && nombre(&T) == 2, "compte effacé : plus aucune marque à son numéro");
+	W.statut_panne = 200;
+}
+
 static void proprietaires(void)
 {
 	debut("propriétaires");
@@ -583,6 +617,7 @@ static void proprietaires(void)
 	verifier(chacun_une_fois(&W, "UN", 3) && nombre(&W) == 6 && nombre(&T) == 3, "au retour, son webhook reçoit les trois, une fois");
 	verifier(compte("alerts WHERE owner_notified_at IS NOT NULL AND mountpoint = 'UN'") == 3, "ses alertes sont notées en base");
 	verifier(compte("alerts WHERE notified_at IS NULL") == 0, "sans canal pour l'administrateur, rien ne s'accumule");
+	changement_de_mains();
 	free(cfg.smtp_url);
 	free(cfg.smtp_from);
 	cfg.smtp_url = cfg.smtp_from = nullptr;

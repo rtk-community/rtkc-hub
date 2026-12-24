@@ -289,7 +289,8 @@ static envoi_t poster(const char *url, json_t *body, bool compte)
 /* ------------------------------------------------------------------ Deliveries */
 
 typedef struct {
-	bool owner, resolved;
+	int64_t owner; /* compte ; 0 : réseau */
+	bool resolved;
 	int64_t id;
 	unsigned mask;
 } done_e;
@@ -320,7 +321,7 @@ static size_t rn;
 enum { N_CANAUX = 3 };
 static bool en_echec[2][N_CANAUX], a_jour[N_CANAUX];
 
-static done_e *done_find(bool owner, int64_t id, bool resolved)
+static done_e *done_find(int64_t owner, int64_t id, bool resolved)
 {
 	for (size_t i = 0; i < dn; i++)
 		if (dv[i].owner == owner && dv[i].id == id && dv[i].resolved == resolved)
@@ -328,7 +329,7 @@ static done_e *done_find(bool owner, int64_t id, bool resolved)
 	return nullptr;
 }
 
-bool mh_deliv_pending(bool owner, int64_t id, bool resolved, unsigned ch)
+bool mh_deliv_pending(int64_t owner, int64_t id, bool resolved, unsigned ch)
 {
 	pthread_mutex_lock(&dmu);
 	done_e *e = done_find(owner, id, resolved);
@@ -337,7 +338,7 @@ bool mh_deliv_pending(bool owner, int64_t id, bool resolved, unsigned ch)
 	return p;
 }
 
-void mh_deliv_sent(bool owner, int64_t id, bool resolved, unsigned ch)
+void mh_deliv_sent(int64_t owner, int64_t id, bool resolved, unsigned ch)
 {
 	pthread_mutex_lock(&dmu);
 	if (dn > 10000)
@@ -361,7 +362,7 @@ void mh_deliv_sent(bool owner, int64_t id, bool resolved, unsigned ch)
 	pthread_mutex_unlock(&dmu);
 }
 
-void mh_deliv_forget(bool owner, int64_t id, bool resolved, unsigned ch)
+void mh_deliv_forget(int64_t owner, int64_t id, bool resolved, unsigned ch)
 {
 	pthread_mutex_lock(&dmu);
 	done_e *e = done_find(owner, id, resolved);
@@ -514,14 +515,18 @@ static json_t *opt_str(const PGresult *r, int i, int c)
 }
 
 /* Alertes servies sur un canal et pas encore sur tous : une ligne de `settings`, un objet JSON dont
- * chaque clé est « canal:r|p:o|f:id:niveau » (réseau ou propriétaire, ouverture ou fin). Le niveau en
+ * chaque clé est « canal:r:o|f:id:niveau » (réseau, ouverture ou fin) ou « canal:p:o:id:niveau:compte »
+ * (propriétaire : une base qui change de mains prévient le nouveau). Le niveau en
  * fait partie : une alerte relevée à un niveau plus grave repart sur tous les canaux ; baissée, elle ne
  * repart pas : une marque vaut pour son niveau et les niveaux moins graves. La ligne n'existe que le
  * temps utile. */
 #define CLE_SERVIS "alertes:canaux_servis"
-#define SERVI(CANAL, QUI, ETAT)                                                                    \
-	"COALESCE((SELECT value FROM settings WHERE key = '" CLE_SERVIS "') ?| ARRAY[" CANAL " || ':" QUI ":" ETAT \
-	":' || a.id || ':' || a.level, " CANAL " || ':" QUI ":" ETAT ":' || a.id || ':critical'], false)"
+#define SERVI_(CANAL, DEBUT, FIN)                                                                  \
+	"COALESCE((SELECT value FROM settings WHERE key = '" CLE_SERVIS "') ?| ARRAY[" CANAL " || '" DEBUT \
+	"' || a.id || ':' || a.level" FIN ", " CANAL " || '" DEBUT "' || a.id || ':critical'" FIN "], false)"
+#define SERVI(CANAL, QUI, ETAT) SERVI_(CANAL, ":" QUI ":" ETAT ":", "")
+/* Au propriétaire « u » de la base de l'alerte. */
+#define SERVI_P(CANAL) SERVI_(CANAL, ":p:o:", " || ':' || u.id")
 #define RANG(NIVEAU) "CASE " NIVEAU " WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END"
 
 /* Arriéré : ce qui attend depuis plus de 2 min (12 tours). */
@@ -572,7 +577,7 @@ static envoi_t telegram(const mh_config *cfg, const char *chat, const char *text
 
 /* Une alerte à servir sur un canal. */
 typedef struct {
-	bool proprietaire;
+	int64_t proprietaire; /* son compte ; 0 : réseau */
 	int64_t id;
 	const char *level;
 	bool resolved;
@@ -581,9 +586,13 @@ typedef struct {
 /* Inscrit « servie sur ce canal » en base ; 0, ou -1 (err) : l'envoi reste alors en mémoire. */
 static int inscrire(mh_db *db, const envoi_ref *a, mh_envoi_canal canal, char *err, size_t el)
 {
-	char cle[96];
-	snprintf(cle, sizeof cle, "%s:%s:%s:%" PRId64 ":%s", mh_envoi_canal_nom(canal), a->proprietaire ? "p" : "r",
-		 a->resolved && !a->proprietaire ? "f" : "o", a->id, a->level);
+	char cle[128];
+	if (a->proprietaire)
+		snprintf(cle, sizeof cle, "%s:p:o:%" PRId64 ":%s:%" PRId64, mh_envoi_canal_nom(canal), a->id, a->level,
+			 a->proprietaire);
+	else
+		snprintf(cle, sizeof cle, "%s:r:%s:%" PRId64 ":%s", mh_envoi_canal_nom(canal), a->resolved ? "f" : "o", a->id,
+			 a->level);
 	const char *v[1] = {cle};
 	if (exec0(mh_q(db,
 			  "INSERT INTO settings (key, value, updated_at)"
@@ -596,7 +605,7 @@ static int inscrire(mh_db *db, const envoi_ref *a, mh_envoi_canal canal, char *e
 		return -1;
 	mh_deliv_forget(a->proprietaire, a->id, a->resolved, canal_bit(canal));
 	if (a->proprietaire) /* partie avant la fin de l'alerte, inscrite après */
-		mh_deliv_forget(true, a->id, !a->resolved, canal_bit(canal));
+		mh_deliv_forget(a->proprietaire, a->id, !a->resolved, canal_bit(canal));
 	return 0;
 }
 
@@ -604,12 +613,12 @@ static int inscrire(mh_db *db, const envoi_ref *a, mh_envoi_canal canal, char *e
 static int suites(mh_db *db, const envoi_ref *a, size_t c, envoi_t e, char *err, size_t el)
 {
 	unsigned bit = CANAUX[c].bit;
-	mh_db_envoi_noter(db, a->id, CANAUX[c].canal, a->proprietaire, a->resolved, e == ENVOI_OK);
+	mh_db_envoi_noter(db, a->id, CANAUX[c].canal, a->proprietaire != 0, a->resolved, e == ENVOI_OK);
 	if (e == ENVOI_REFUS)
-		mh_deliv_refused(a->proprietaire, a->id, bit, mono_ms());
+		mh_deliv_refused(a->proprietaire != 0, a->id, bit, mono_ms());
 	if (e != ENVOI_OK)
 		return 0;
-	mh_deliv_accepted(a->proprietaire, a->id, bit);
+	mh_deliv_accepted(a->proprietaire != 0, a->id, bit);
 	if (inscrire(db, a, CANAUX[c].canal, err, el) != 0) {
 		mh_deliv_sent(a->proprietaire, a->id, a->resolved, bit);
 		return -1;
@@ -695,8 +704,8 @@ static int servir_reseau(mh_db *db, const mh_config *cfg, size_t c, char *err, s
 			rate = true;
 			break;
 		}
-		envoi_ref a = {false, mh_db_i64(r, i, 0), PQgetvalue(r, i, 1), mh_db_bool(r, i, 5)};
-		if (!mh_deliv_pending(false, a.id, a.resolved, bit)) {
+		envoi_ref a = {0, mh_db_i64(r, i, 0), PQgetvalue(r, i, 1), mh_db_bool(r, i, 5)};
+		if (!mh_deliv_pending(0, a.id, a.resolved, bit)) {
 			/* partie au tour précédent, base coupée avant l'inscription */
 			rc = inscrire(db, &a, CANAUX[c].canal, err, el);
 			continue;
@@ -787,7 +796,7 @@ static int servir_proprietaires(mh_db *db, const mh_config *cfg, size_t c, char 
 			   "    FROM alerts a JOIN bases b ON b.mountpoint = a.mountpoint JOIN users u ON u.id = b.owner_id\n"
 			   "   WHERE a.owner_notified_at IS NULL AND a.level <> 'info' AND " SOURCES_PROPRIETAIRE "\n"
 			   "     AND " PROPRIETAIRES_AVERTIS " AND NOT (u.id = ANY($2::int8[]))\n"
-			   "     AND NOT " SERVI("$1::text", "p", "o") "),\n"
+			   "     AND NOT " SERVI_P("$1::text") "),\n"
 			   " q AS (SELECT p.*, " ANCIEN " AS ancien, array_position($3::int8[], id) AS refus FROM p\n"
 			   "        WHERE CASE WHEN $1::text = 'email' THEN dest LIKE '%@%' ELSE dest ~ '\\S' END),\n"
 			   " o AS (SELECT q.*, row_number() OVER (PARTITION BY owner_id, ancien ORDER BY " ORDRE ") AS n FROM q)\n"
@@ -814,9 +823,9 @@ static int servir_proprietaires(mh_db *db, const mh_config *cfg, size_t c, char 
 			lent = true;
 			break;
 		}
-		envoi_ref a = {true, mh_db_i64(r, i, 0), PQgetvalue(r, i, 2), mh_db_bool(r, i, 5)};
+		envoi_ref a = {owner, mh_db_i64(r, i, 0), PQgetvalue(r, i, 2), mh_db_bool(r, i, 5)};
 		/* mémoire tenue sans l'état : un propriétaire reçoit un message par alerte et par canal */
-		if (!mh_deliv_pending(true, a.id, a.resolved, bit) || !mh_deliv_pending(true, a.id, !a.resolved, bit) ||
+		if (!mh_deliv_pending(owner, a.id, a.resolved, bit) || !mh_deliv_pending(owner, a.id, !a.resolved, bit) ||
 		    (bit != MH_CH_MAIL && !not_blank(PQgetvalue(r, i, 6)))) {
 			rc = inscrire(db, &a, CANAUX[c].canal, err, el);
 			continue;
@@ -850,16 +859,19 @@ static int compter(PGresult *r, bool *change, char *err, size_t el)
 }
 
 /* Met les inscriptions d'accord avec les alertes. Retirées : celles d'une alerte notée partout ou partie,
- * ou relevée depuis. Celles d'une alerte baissée prennent son niveau : relevée de nouveau, elle repart. */
+ * ou relevée depuis ; celles d'un compte effacé ou qui n'a plus la base. Celles d'une alerte baissée prennent son niveau : relevée de nouveau, elle repart. */
 static int recaler(mh_db *db, char *err, size_t el)
 {
 	if (exec0(mh_q(db,
 		       "WITH n AS (SELECT s.value AS avant, COALESCE((SELECT jsonb_object_agg(split_part(k, ':', 1) || ':' ||"
-		       "    split_part(k, ':', 2) || ':' || split_part(k, ':', 3) || ':' || a.id || ':' || a.level, true)"
+		       "    split_part(k, ':', 2) || ':' || split_part(k, ':', 3) || ':' || a.id || ':' || a.level ||"
+		       "    CASE split_part(k, ':', 2) WHEN 'p' THEN ':' || split_part(k, ':', 6) ELSE '' END, true)"
 		       "   FROM jsonb_object_keys(s.value) k JOIN alerts a ON a.id::text = split_part(k, ':', 4)"
 		       "    AND " RANG("a.level") " <= " RANG("split_part(k, ':', 5)")
 		       "  WHERE CASE split_part(k, ':', 2) || split_part(k, ':', 3) WHEN 'ro' THEN a.notified_at IS NULL"
-		       "        WHEN 'rf' THEN a.resolve_notified_at IS NULL ELSE a.owner_notified_at IS NULL END), '{}'::jsonb) AS apres"
+		       "        WHEN 'rf' THEN a.resolve_notified_at IS NULL ELSE a.owner_notified_at IS NULL AND EXISTS ("
+		       "            SELECT 1 FROM bases b JOIN users u ON u.id = b.owner_id"
+		       "              WHERE b.mountpoint = a.mountpoint AND u.id::text = split_part(k, ':', 6)) END), '{}'::jsonb) AS apres"
 		       "   FROM settings s WHERE s.key = '" CLE_SERVIS "' AND jsonb_typeof(s.value) = 'object')"
 		       " UPDATE settings s SET updated_at = now(), value = n.apres FROM n"
 		       "  WHERE s.key = '" CLE_SERVIS "' AND n.apres <> n.avant",
@@ -895,9 +907,9 @@ static int clore(mh_db *db, bool webhook, bool tg, bool tg_perso, bool mail, cha
 			 " WHERE b.mountpoint = a.mountpoint AND u.id = b.owner_id AND a.owner_notified_at IS NULL"
 			 " AND a.level <> 'info' AND " SOURCES_PROPRIETAIRE " AND " PROPRIETAIRES_AVERTIS
 			 " AND (u.telegram_chat_id IS NOT NULL OR u.webhook_url IS NOT NULL OR (u.email IS NOT NULL AND $2::boolean))"
-			 " AND (COALESCE(u.webhook_url, '') !~ '\\S' OR " SERVI("'webhook'", "p", "o") ")"
-			 " AND (NOT $1::boolean OR COALESCE(u.telegram_chat_id, '') !~ '\\S' OR " SERVI("'telegram'", "p", "o") ")"
-			 " AND (NOT $2::boolean OR COALESCE(u.email, '') NOT LIKE '%@%' OR " SERVI("'email'", "p", "o") ")",
+			 " AND (COALESCE(u.webhook_url, '') !~ '\\S' OR " SERVI_P("'webhook'") ")"
+			 " AND (NOT $1::boolean OR COALESCE(u.telegram_chat_id, '') !~ '\\S' OR " SERVI_P("'telegram'") ")"
+			 " AND (NOT $2::boolean OR COALESCE(u.email, '') NOT LIKE '%@%' OR " SERVI_P("'email'") ")",
 			 2, pro, nullptr),
 		    &change, err, el) != 0)
 		return -1;
