@@ -60,7 +60,7 @@ vers la station, aucune commande.
 | `state_changed` | état de modération de la base modifié (opérateur ou surveillance) | `from`, `to`, `by` (`operator`, `watch`, `hub` si non attribué), `reason` (`manual`, `archive`, `moved`, `restored`, `corrected`) |
 | `alert_opened`, `alert_closed` | alerte du hub concernant cette base | identifiant d'alerte, écarts éventuels (jamais de coordonnée) |
 | `position_verdict` | changement du verdict du document 9 | `verdict`, `offset_enu_m`, `identifiable` |
-| `reference_changed` | nouvelle génération de référence (1005 changée, déclaration du document 9, adoption par l'opérateur ou la surveillance) | `reference_generation`, `source` |
+| `reference_changed` | nouvelle génération de référence (1005 changée, déclaration du document 9, adoption par l'opérateur ou la surveillance, point ou hauteur d'antenne d'une référence au repère au sol) | `reference_generation`, `source` |
 | `advice_changed` | constat du document 10 apparu, disparu ou changé de gravité (comparé chaque minute) | `code`, `present`, `severity` (si présent) |
 | `token_rotation_due` | jeton de station à renouveler sous 7 jours (document 2) | `token_id`, `expires_at_utc` |
 | `update_key_rotation` | clé de publication du hub changée (contrat 17, § 17.7 bis) | `statement` (`old_key`, `new_key`, `seq`, `hub_instance_id`), `signature_old`, `signature_new` |

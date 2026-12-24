@@ -32,15 +32,15 @@ Chaque point est un document autonome, relisible et acceptable **indépendamment
 | 23 | [23-demande-moyenne.md](23-demande-moyenne.md) | la Station demande une nouvelle moyenne (levé de 24 h) ; l'opérateur accepte ou refuse, rien n'est lancé sans lui | — (17/12) | implémenté (hub C et Station C) |
 
 Résumé machine : [openapi-station-v1.yaml](openapi-station-v1.yaml) (OpenAPI 3.1, validé ; les
-documents font foi). Ancien
-document unique (résumé historique, resté dans le dépôt du hub) : `docs/contrat-api-stations-v1.md`.
+documents font foi). L'ancien
+document unique n'est pas dans ce dépôt.
 
 ## Statut et conditions
 
 - **Premier essai réel (2/11/2026, 3 h 30)** : client canonique d’un agent (`station_ui/hub_client.py`
   du pack du 2/11), depuis un PC sous WSL, vers le **vrai hub du serveur d'essai** en HTTPS sur le réseau local
   (`https://192.0.2.8:8443`), base EXA2, jeton `status:read` remis par fichier
-  (`scripts/station-raccordement.sh`), AC vérifiée (empreinte, ici fictive `AA:BB:CC:DD…`, confirmée par le
+  (script `station-raccordement.sh`, qui n'est pas dans ce dépôt), AC vérifiée (empreinte, ici fictive `AA:BB:CC:DD…`, confirmée par le
   propriétaire) : découverte et 7 lectures **réussies** (status, generations, position_check,
   position_history, advice, metadata, events) ; `ready=true`, `blocked=false`,
   `remote_actions_enabled=false`. Sans VPN, sans écriture, sans consultation d'ACK. Limites

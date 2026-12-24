@@ -481,22 +481,6 @@ pub fn pair_key(t: &gnss_engine::time::Epoch) -> Option<i64> {
     }
 }
 
-#[cfg(test)]
-mod pair_tests {
-    use super::*;
-    use gnss_engine::time::Epoch;
-
-    #[test]
-    fn appariement_a_la_seconde_la_plus_proche() {
-        let e = |sec, frac| Epoch { sec, frac };
-        assert_eq!(pair_key(&e(100, 0.0)), Some(100));
-        assert_eq!(pair_key(&e(100, 0.001)), Some(100));
-        assert_eq!(pair_key(&e(99, 0.999)), Some(100));
-        assert_eq!(pair_key(&e(100, 0.5)), None);
-        assert_eq!(pair_key(&e(100, 0.2)), None);
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct NetworkSummary {
     pub stations: usize,
@@ -692,5 +676,21 @@ fn median(v: &mut [f64]) -> f64 {
         v[n / 2]
     } else {
         (v[n / 2 - 1] + v[n / 2]) / 2.0
+    }
+}
+
+#[cfg(test)]
+mod pair_tests {
+    use super::*;
+    use gnss_engine::time::Epoch;
+
+    #[test]
+    fn appariement_a_la_seconde_la_plus_proche() {
+        let e = |sec, frac| Epoch { sec, frac };
+        assert_eq!(pair_key(&e(100, 0.0)), Some(100));
+        assert_eq!(pair_key(&e(100, 0.001)), Some(100));
+        assert_eq!(pair_key(&e(99, 0.999)), Some(100));
+        assert_eq!(pair_key(&e(100, 0.5)), None);
+        assert_eq!(pair_key(&e(100, 0.2)), None);
     }
 }

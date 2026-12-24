@@ -167,11 +167,11 @@ int main(void)
 				CHECK(strstr(t, NS_KML) == nullptr);
 			}
 		}
-		/* meteo-source.js : deux exceptions seulement, les deux liens de la mention d'origine des valeurs
+		/* coquille.js : deux exceptions seulement, les deux liens de la mention d'origine des valeurs
 		 * Open-Meteo (licence CC BY 4.0 : la source et la licence se citent avec leur adresse). Ce sont des
 		 * liens que la personne suit, jamais une ressource que la page charge ; chacun est écrit une seule
 		 * fois et effacé ici avant la recherche. Toute autre adresse dans ce fichier reste refusée. */
-		if (!strcmp(f->nom, "meteo-source.js")) {
+		if (!strcmp(f->nom, "coquille.js")) {
 			static const char *const LIENS[] = {"lien(\"https://open-meteo.com/\"",
 							    "lien(\"https://creativecommons.org/licenses/by/4.0/\""};
 			for (size_t k = 0; k < sizeof LIENS / sizeof LIENS[0]; k++) {
@@ -181,6 +181,18 @@ int main(void)
 					memset(l, ' ', strlen(LIENS[k]));
 					CHECK(strstr(t, LIENS[k]) == nullptr);
 				}
+			}
+		}
+		/* meteo.js : une seule exception, l'adresse que l'interrupteur d'ensemble pose quand aucune n'est réglée.
+		 * C'est un réglage envoyé au hub (qui, lui, appelle la source), jamais une ressource que la page charge
+		 * ni un lien ; écrite une seule fois. Toute autre adresse dans ce fichier reste refusée. */
+		if (!strcmp(f->nom, "meteo.js")) {
+			static const char POSEE[] = "var ADRESSE_EN_LIGNE = \"https://api.open-meteo.com/v1/forecast?";
+			char *a = strstr(t, POSEE);
+			CHECK(a != nullptr);
+			if (a != nullptr) {
+				memset(a, ' ', sizeof POSEE - 1);
+				CHECK(strstr(t, POSEE) == nullptr);
 			}
 		}
 		CHECK(strstr(t, "http:") == nullptr && strstr(t, "https:") == nullptr);

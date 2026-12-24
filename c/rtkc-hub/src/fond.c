@@ -2,6 +2,7 @@
 #include "fond.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 
 #include "log.h"
@@ -11,6 +12,7 @@
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static unsigned running;
+static atomic_bool arret;
 
 struct travail {
 	mh_app *app;
@@ -68,8 +70,19 @@ fail:
 	return -1;
 }
 
+void mh_fond_demander_arret(void)
+{
+	atomic_store(&arret, true);
+}
+
+bool mh_fond_arret_demande(void)
+{
+	return atomic_load(&arret);
+}
+
 void mh_fond_attendre(void)
 {
+	mh_fond_demander_arret();
 	pthread_mutex_lock(&mu);
 	while (running)
 		pthread_cond_wait(&cv, &mu);

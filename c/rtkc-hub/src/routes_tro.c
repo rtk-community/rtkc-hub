@@ -347,7 +347,7 @@ void mh_h_c_seul_bases_tropo_sinex(mh_ctx *c)
 	}
 	if (!actif) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr,
-			     "export SINEX-TRO éteint : un administrateur peut l'allumer (Système › Serveur › Météo GNSS)", 0);
+			     "export SINEX-TRO éteint : un administrateur peut l'allumer (Réseau › Météo et ionosphère)", 0);
 		goto out;
 	}
 	int64_t jour;

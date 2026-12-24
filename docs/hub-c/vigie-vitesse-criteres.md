@@ -245,3 +245,5 @@ routes non touchées, et S10 pour trois autres (voir 6.2).
 
 Garde-fou ajouté (sans seuil de temps) : `make essai-vigie-vitesse` (requêtes et octets de chaque
 page au plus ceux de `c/rtkc-hub/tests/vigie-vitesse/plafonds.json`, compression, bases-compact).
+Depuis l'accord pour la météo, la page Bases est aussi mesurée avec un compte propriétaire de bases
+(`pages_proprietaire`) : il fait une requête de plus que l'administrateur, 16 au lieu de 15.

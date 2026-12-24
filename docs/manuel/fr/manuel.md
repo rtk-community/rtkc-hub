@@ -154,6 +154,7 @@ courriel), Diagnostics de la Station.
 | `SSR_RESERVED_ACCOUNTS` | comptes NTRIP externes que le hub ne doit jamais utiliser (ex. `basegnss`) |
 | `SSR_TLS_CA_FILE` | autorité de certification supplémentaire pour un caster SSR en TLS |
 | `PPP_SYSTEMS` | constellations du PPP des bases (défaut `G,E`) |
+| `PPP_SILENT_AFTER_S` | alerte quand une base suivie en PPP n'a plus de solution neuve depuis ce nombre de secondes (défaut `1800`, soit 30 minutes) |
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
@@ -168,9 +169,9 @@ Ouvrir `http://<adresse du hub>/` et se connecter (compte `admin` créé à l'in
 
 - **Navigation** : sept groupes en haut, et sous eux les pages du groupe ouvert :
   **Accueil** (Vue d'ensemble) · **Bases** (Liste, Signal des bases, Modération, Appairages, Banc,
-  Decipede) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
-  (Alertes, Rapports, Agents IA) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
-  Calculs GNSS) · **Système** (Serveur, Mises à jour, Casters publics, Ressources, Déplacement SSD,
+  Decipede, Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
+  (Alertes, Rapports, Agents IA, Seuils et escalade) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
+  Calculs GNSS, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Ressources, Déplacement SSD,
   Comptes). **Mon compte** (rôle, notifications, mot de passe) s'ouvre en cliquant sur son nom, en
   haut à droite. Les adresses des pages n'ont pas changé : un ancien lien ou favori ouvre la même
   page. Le rôle « propriétaire » ne voit que ses bases.
@@ -290,6 +291,17 @@ l'analyse globale des flux du réseau.
 une base en proxy, une connexion au caster amont. Une base dont le flux n'envoie pas d'éphémérides
 est quand même placée sur le ciel grâce aux éphémérides des autres bases suivies (repère `*`).
 
+**Rapports de qualité** (hub C, éteints d'origine) : page **Bases › Rapports de qualité**. Un administrateur les
+active avec l'interrupteur. Chaque jour terminé (heure UTC), chaque base suivie reçoit un verdict : **réussi**,
+**échoué**, ou **ne peut pas juger** quand les mesures manquent. Cliquez **Détail** pour voir chaque critère, sa pire
+valeur et son heure. Un propriétaire voit les rapports de ses bases. Détails : `docs/hub-c/rapport-qualite-jour.md`.
+
+**Météo et ionosphère** (hub C, tout est éteint d'origine) : page **Réseau › Météo et ionosphère**. Un
+administrateur peut tout allumer d'un geste, ou une partie à la fois : Open-Meteo, agitation de l'ionosphère (ROTI),
+indice Kp, export SINEX-TRO, comparaison avec l'EPN. C'est le seul endroit où ces réglages se changent. Open-Meteo
+n'est interrogé que pour les bases dont le propriétaire a donné son accord (page **Bases**, ou fiche de la base, onglet
+**Accès et droits**). Détails : `docs/guides/fonction-meteo-gnss.md`.
+
 ---
 
 <a id="position-absolue"></a>
@@ -314,7 +326,9 @@ garde pour lui.
    de phase L1**, l'**ARP** et le **repère au sol** ; écarts-types ; avertissements (produits
    rapides, calibration incomplète, session courte, ambiguïtés flottantes).
 6. **Adopter** le point voulu : il devient la référence de la base (diffusé en 1005 par le relais,
-   utilisé par les contrôles).
+   utilisé par les contrôles). Pour le repère au sol, le relais ajoute la hauteur de l'ARP et diffuse
+   l'ARP ; sans cette hauteur, ou si la Station en déclare une autre, il attend et l'indique dans son
+   statut.
 
 Quel point adopter : avec `ADVNULLANTENNA` dans le flux, les rovers ne corrigent pas l'antenne de la
 base ; la coordonnée à diffuser est celle du **centre de phase L1**. Avec le vrai nom d'antenne en
@@ -380,7 +394,7 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 - **Lire la sourcetable** : lit la sourcetable **publique** du caster indiqué, **sans identifiant**,
   et liste ses flux ; cliquer une ligne remplit le point de montage.
 - **Compte propre au hub** : un compte IGS/EUREF n'accepte en général qu'une connexion ; une seconde
-  connexion coupe la première (incident du 2/11 : campagne d'une station interrompue). Les comptes
+  connexion coupe la première. Les comptes
   listés dans `SSR_RESERVED_ACCOUNTS` sont refusés, et le service ne s'y connecte jamais.
 - **Combinaison** : plusieurs fournisseurs combinés et publiés en IGS SSR (`SSRA00RTK0`).
   **Éteinte par défaut**, et aucune source n'est déclarée à l'installation : déclarer au moins une
@@ -427,7 +441,7 @@ aussi.
 **Contrôle RTK** : lignes de base continues depuis les voisines (éphémérides radiodiffusées,
 ambiguïtés fixées), écarts millimétriques sans SSR. L'**ajustement réseau** désigne la station
 déplacée (la base ou sa référence). **Aligner les références sur le réseau** rend les positions
-cohérentes entre elles.
+cohérentes entre elles ; une base dont la référence est au repère au sol est laissée de côté et nommée.
 
 **Couplage RTK + PPP** (bloc de la fiche, bases suivies par les deux) : à chaque époque, la
 solution PPP (produits SSR) et la solution RTK (base voisine) sont comparées (test χ²) puis
@@ -489,6 +503,8 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
   - Seuils réglables dans `.env` : base muette après `ALERT_SILENT_AFTER_S` secondes (60 par
     défaut), latence au-delà de `ALERT_LATENCY_MS` (2000 ms), écart de position au-delà de
     `ALERT_POSITION_M` (0,05 m).
+  - **Seuils et escalade** (hub C) : une page réunit les principaux seuils d'alerte. L'administrateur peut
+    y faire prévenir une deuxième personne quand une alerte reste sans réponse (éteint d'origine).
   - **Envois** : webhook (`ALERT_WEBHOOK_URL`) et Telegram (`TELEGRAM_BOT_TOKEN` et
     `TELEGRAM_CHAT_ID`) pour toutes les alertes, sauf le niveau « information ». Le **courriel**
     (`SMTP_URL` et `SMTP_FROM`) ne part que vers le propriétaire d'une base, pour les alertes de
@@ -519,12 +535,12 @@ et fait tomber le jeton de cette connexion ; les autres appareils restent connec
 QR code à scanner avec une application d'authentification (Aegis, FreeOTP, Google Authenticator,
 1Password… ; le téléphone peut en plus exiger l'empreinte ou le visage), premier code, puis dix
 **codes de secours** affichés une seule fois. Ensuite la connexion demande un code ; il n'est plus
-redemandé geste par geste (décision du propriétaire, 11/11/2026) : la session ouverte à la
+redemandé geste par geste : la session ouverte à la
 connexion suffit jusqu'à la déconnexion. Un code ne sert qu'une fois ; le secret est chiffré dans la base de données. Téléphone
 perdu : un code de secours, ou un autre administrateur (« Retirer la 2FA »), ou en dernier recours
 `hubctl user totp-off <compte>` sur la machine du hub. `HUB_MFA=required` (`.env`) refuse les
 actions sensibles aux comptes qui ne l'ont pas activée (défaut : `optional`). Prévu, en
-option (décision du 12/11/2026) : clés d'accès WebAuthn (Face ID, Windows Hello, empreinte : aucune
+option, pas encore fait : clés d'accès WebAuthn (Face ID, Windows Hello, empreinte : aucune
 donnée biométrique ne quitte l'appareil), connexion par QR code depuis un téléphone, et la double
 authentification sur la Station ; jamais de reconnaissance faciale par le serveur ni par une caméra.
 
@@ -802,7 +818,7 @@ antenne ADVNULLANTENNA, liaisons avec le hub, sauvegarde. Les sorties
 locales (caster NTRIP local, serveur TCP, port série) s'ajoutent par « Ajouter une sortie
 locale ».
 
-Toujours dans Réglages (audit concurrence du 6/11) :
+Toujours dans Réglages :
 
 - **Filtres par caster** : « Types RTCM retirés pour ce caster » et « Seulement ces types »
   (Onocoy, Geodnet et Centipède n'attendent pas la même chose ; `drop_types`, `keep_types`).
@@ -900,7 +916,7 @@ installées pour les mises à jour A/B et l'état des mises à jour proposées p
   exécute. Sans ce service (conteneur, installation antérieure au 6/11), les boutons sont grisés ;
   relancer `install.sh` l'installe.
 
-**Connexion : un seul mot de passe** (décision du propriétaire, 11/11/2026, choix A). Plus de code
+**Connexion : un seul mot de passe.** Plus de code
 d'action ni de code d'application d'authentification à chaque geste. La page se lit librement sur le
 réseau ; pour changer quoi que ce soit, il faut être connecté avec le **mot de passe de la station**,
 demandé **une fois** par appareil : la session dure jusqu'au bouton **Se déconnecter**, en haut à
@@ -1173,8 +1189,7 @@ Il est repris tout seul dès qu'il est rebranché.
 
 **Réglages › Configuration › Modèles multi-récepteurs** propose l'essentiel. Ce sous-onglet
 n'apparaît qu'avec au moins deux récepteurs déjà en service et branchés (un récepteur seulement
-reconnu sur un port ne compte pas). La fiche
-`docs/base-ssr/modeles-multi-recepteurs.md` donne les schémas et les récepteurs conseillés.
+reconnu sur un port ne compte pas).
 
 1. **Base expérimentale SSR** : A (UM982) pour Centipède en ADVNULLANTENNA, B (mosaic-X5) pour le
    hub, le SSR et le RINEX quotidien. Centipède passe en premier : pendant la maintenance de A, B
@@ -1337,7 +1352,7 @@ coupé.
 
 ### Onglets et sous-onglets (11/11)
 
-Décision du propriétaire : six onglets, dans cet ordre — **État · Réglages · Enregistrements · Flux ·
+Six onglets, dans cet ordre — **État · Réglages · Enregistrements · Flux ·
 Diagnostics · Système**. L'onglet Hub disparaît : la liaison au hub (« Relier la station au hub »,
 récepteurs suivis, délier), la correction suggérée et les conseils du hub sont dans **Réglages ›
 Station** ; la maintenance du récepteur et sa page web dans **Système › Récepteurs** ; les
@@ -1487,7 +1502,7 @@ configuration non volatile du récepteur** : renvoyer ensuite le profil (`--appl
 vérifier la configuration. Ne jamais couper l'alimentation pendant l'opération. `--tcp hôte:port`
 remplace le port série pour un récepteur joignable en réseau, et pour la doublure d'essai
 (`--simulate-septentrio`). Le format exact de la réponse `lif, Identification` est lu de façon
-tolérante : à confirmer sur un vrai récepteur lors du premier usage, en présence du propriétaire.
+tolérante : à confirmer sur un vrai récepteur lors du premier usage.
 
 **Septentrio en firmware 4.15 ou plus : utilisateur du récepteur.** Ces firmwares refusent
 certaines commandes (« Not authorized ») tant qu'aucun utilisateur n'est connecté. La station
@@ -1509,7 +1524,7 @@ succeed », « 6 » (sortie), redémarrage et version relue (comparée par numé
 du `.pkg` (nombre magique, nom du produit) est vérifié avant tout envoi. Decipede tient la ligne de
 remise à zéro du récepteur ; la Station envoie `RESET` à la place : **à confirmer sur un UM980 de
 banc avant tout usage réel**, comme les invites du chargeur. Doublure : `--simulate-unicore`.
-u-blox : firmware fermé (voir `docs/station/PLAN.md`, jalon 7).
+u-blox : firmware fermé.
 
 **Sur ordre du hub** (contrat 18) : l'opérateur dépose le fichier sur le hub et passe un ordre à
 la base, avec une fenêtre. La station ne l'exécute que si son propriétaire l'a permis :
@@ -1697,8 +1712,8 @@ fictive Android (seule voie vers SW Maps), sortie NMEA en TCP vers QField et ser
 `/agent/proposals`, `/ssr/sourcetable`.
 
 **Développeurs** (drones, applications) : jetons d'application à portées, identifiants NTRIP par
-appareil, base conseillée pour une mission, événements, RINEX pour le PPK. Plan :
-`docs/api-developpeurs/PLAN.md`.
+appareil, base conseillée pour une mission, événements, RINEX pour le PPK. Guide :
+`docs/api-developpeurs/en/getting-started.md` (en anglais).
 
 **PPK (post-traitement cinématique)**, **éteint par défaut** comme le RINEX (il demande
 `HUB_ARCHIVE_DAYS` ; sans archive, le hub répond « archive des bases désactivée sur ce hub ») : l'application dépose le journal brut du rover
@@ -1732,7 +1747,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 ```
 
 - **Sauvegardes** : chaque jour à 02:30 dans `backups/` (14 jours), et avant chaque mise à jour.
-  Copier `backups/` et `.env` hors du Pi.
+  Copier `backups/`, `.env` et `.env.ssr` (s'il existe) hors du Pi.
 - **PostgreSQL 19** (depuis le 28/11/2026) : une installation qui tournait en PostgreSQL 17 passe
   une fois, à la main, à PostgreSQL 19 avec `./deploy/postgres/monter-postgresql.sh`, retour
   arrière possible (`docs/exploitation/montee-postgresql.md`).
@@ -1790,25 +1805,22 @@ Les archives de mise à jour sont limitées à 128 Mio compressés et 257 Mio d�
 (en-têtes compris). Un binaire ambigu, un membre non ordinaire ou un
 CRC gzip invalide est refusé avant l'essai du binaire.
 
-### Calcul autonome Station (préparation S2)
+### Calcul autonome Station
 
-Un solveur en code GPS/Galileo est disponible pour les essais locaux : combinaison
+La Station calcule elle-même une position en code GPS/Galileo : combinaison
 sans ionosphère, horloge par constellation, rotation terrestre, troposphère et masque
-à 10 degrés. Il refuse les observations insuffisantes ou une géométrie de rang incomplet.
-Ce composant n'est pas encore relié à la page Flux ni aux alertes. Les biais de code
-et les performances sur observations réelles restent à évaluer.
+à 10 degrés. Elle refuse les observations insuffisantes ou une géométrie de rang incomplet.
+Les biais de code et les performances sur observations réelles restent à évaluer.
 
 Le composant de fenêtre du contrôle autonome conserve au plus 120 écarts Est/Nord/Haut
 sur une heure, à raison d'une tentative toutes les 30 secondes. Une médiane sans
 solution depuis plus de 60 secondes est masquée. Un recul de l'horloge vide la fenêtre.
-Les seuils préparés sont strictement supérieurs à 5 m horizontalement ou 10 m
-verticalement, avec au moins 60 solutions ; aucun constat n'est encore branché.
 
-S2 est maintenant raccordé dans Station : observations récentes uniquement (5 s au
-plus), époques répétées refusées, calcul au plus toutes les 30 s, médiane E/N/H dans
-l'état et l'onglet Flux. L'agent émet position.autonomous_offset après 60 solutions
-et dépassement strict de 5 m horizontal ou 10 m vertical. La bascule d'entrée vide
-l'historique et les fragments du décodeur. Le diagnostic ne change aucun réglage.
+La Station n'emploie que des observations récentes (5 s au plus) et refuse les époques
+répétées. La médiane E/N/H est dans l'état et l'onglet Flux. L'agent émet
+position.autonomous_offset après 60 solutions et dépassement strict de 5 m horizontal ou
+10 m vertical. La bascule d'entrée vide l'historique et les fragments du décodeur. Le
+diagnostic ne change aucun réglage.
 
 ### Banc local Station–caster–rover
 
@@ -1822,7 +1834,7 @@ créés sont récoltés. Les trames servent à éprouver le transport, pas le ca
 Le bloc est ajouté à e2e.sh ; la campagne E2E globale reste à exécuter.
 
 
-### Profil mosaic : contrôle documentaire S4
+### Profil mosaic : contrôle documentaire
 
 Le guide Septentrio mosaic-X5 v4.14.10 du 23 septembre 2024 confirme
 `setDataInOut, USB1, , RTCMv3+SBF` (pages 166–167) puis
@@ -1971,9 +1983,8 @@ comme des défauts. Rien n'est deviné : sans fenêtre, une coupure reste class�
 
 **Ce qu'elle ne fait pas.** Elle ne suspend **ni les alertes ni les envois** du hub : pendant la
 fenêtre, « caster coupé », « base muette »… sont levées et envoyées comme d'habitude. Et le banc
-d'endurance ne tourne que s'il a été installé à la main, avec l'accord du propriétaire
-(`docs/validation/endurance.md` (dépôt du projet)) : sans banc, la fenêtre est notée
-mais rien ne la lit.
+d'endurance, qui n'est pas fourni dans ce dépôt, ne tourne que s'il a été installé à la main :
+sans banc, la fenêtre est notée mais rien ne la lit.
 
 **Où la déclarer.**
 
@@ -2015,14 +2026,13 @@ avant le début et la fin de la fenêtre **plus 5 minutes** (le délai de repris
 n'est pas une mise à jour logicielle). Une mise à jour du hub (`deploy/update.sh`) ou une montée
 PostgreSQL se déclarent seules, par un autre mécanisme (`deploy/maintenance.sh`), et celles-là
 remettent la comparaison de la mémoire à zéro. Les rapports du banc sont écrits par ses minuteries
-(rapport du jour, bilan de la semaine, bilan sur 30 jours), aux endroits que donne
-`docs/validation/endurance.md` (dépôt du projet).
+(rapport du jour, bilan de la semaine, bilan sur 30 jours).
 
 <a id="controle-bascule"></a>
 ## 21. Contrôle de bascule (place disque, relevés, comparaison)
 
-Le jour où le hub change de programme ou de version de PostgreSQL (la « bascule », décrite dans
-`docs/migration-c/bascule-8.md`), on veut trois preuves : qu'il y a **assez de place** avant de
+Le jour où le hub change de programme ou de version de PostgreSQL (la « bascule », voir
+`deploy/bascule/README.md`), on veut trois preuves : qu'il y a **assez de place** avant de
 commencer, que **chaque table a le même nombre de lignes et la même empreinte** après qu'avant, et que
 les seules différences sont celles qu'on attendait. L'outil `deploy/bascule/controle-bascule.sh` donne
 ces preuves.
@@ -2127,7 +2137,7 @@ Détail des règles, page par page : `docs/securite/csp-hub-c.md`.
 ## 23. Conservation des données
 
 Le **hub C** purge au-delà de **6 mois** (182 jours) ce qu'il enregistre en base : c'est le plafond
-décidé pour le réseau (décision du 08/12/2026), pour tout ce qui porte une adresse IP, un compte ou
+décidé pour le réseau, pour tout ce qui porte une adresse IP, un compte ou
 une position de rover. Ce plafond ne peut que **baisser**. Le contrôle de bascule et le relevé de
 la politique de sécurité des pages ont leurs propres réglages, avec le même plafond de 182 jours.
 Reste à part, pour l'instant : les sessions de la Station, qui ne sont pas encore purgées.
@@ -2152,7 +2162,7 @@ un administrateur change la durée.
 - **adresses de connexion** des comptes, **sessions** des navigateurs (même déconnectées),
   **blocages** d'adresses levés ou échus, **demandes d'appairage** closes ou échues, **appareils
   Décipède** vus, **journal de modération** : la durée choisie ;
-- **alertes jamais résolues** : la durée choisie, mais 30 jours au moins (décision du 10/12/2026),
+- **alertes jamais résolues** : la durée choisie, mais 30 jours au moins,
   pour qu'une panne qui dure ne relance pas son alerte chaque jour quand la durée choisie est courte ;
 - **mesures et séries** (qualité des flux, trafic, télémétrie, positions des bases, état de la
   machine) et **sessions des rovers** : la plus courte de la durée choisie et de `RETENTION_DAYS`

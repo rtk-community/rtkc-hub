@@ -14,7 +14,9 @@
 #include "json.h"
 #include "log.h"
 #include "routes.h"
+#include "routes_meteo_commun.h"
 #include "text.h"
+#include "travaux_fichiers.h"
 
 #include "mh_common.h"
 
@@ -238,6 +240,32 @@ static int exec_update(mh_ctx *c, PGresult *r)
 	return ok ? 0 : -1;
 }
 
+/* Pose l'adresse de courriel (`courriel`) ou l'état « désactivé » du compte v[0] à v[1] ; si la
+ * valeur a changé, annule les liens « mot de passe oublié » encore ouverts du compte (écart
+ * voulu avec le Rust). Deux requêtes, dans cet ordre : la première prend le compte et attend une
+ * demande de lien en cours, la seconde voit donc le lien inscrit. 0, ou -1 (erreur écrite). */
+static int maj_et_liens(mh_ctx *c, mh_db *db, bool courriel, const char *const v[2])
+{
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN", 0);
+		return -1;
+	}
+	PGresult *r = courriel
+			      ? mh_q(db, "UPDATE users SET email = $2 WHERE id = $1 AND email IS DISTINCT FROM $2", 2, v, nullptr)
+			      : mh_q(db, "UPDATE users SET disabled = $2 WHERE id = $1 AND disabled IS DISTINCT FROM $2", 2, v, nullptr);
+	bool change = mh_db_ok(r) && strcmp(PQcmdTuples(r), "0") != 0;
+	if (mh_tx_step(c, db, r))
+		return -1;
+	if (change && mh_tx_step(c, db, mh_q(db, "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+					     1, v, nullptr)))
+		return -1;
+	if (mh_db_commit(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT", 0);
+		return -1;
+	}
+	return 0;
+}
+
 /* PATCH /api/v1/users/{id} */
 void mh_h_core_update_user(mh_ctx *c)
 {
@@ -294,7 +322,7 @@ void mh_h_core_update_user(mh_ctx *c)
 			goto done;
 		}
 		const char *v[2] = {ids, f[1].b ? "true" : "false"};
-		if (exec_update(c, mh_q(db, "UPDATE users SET disabled = $2 WHERE id = $1", 2, v, nullptr)))
+		if (maj_et_liens(c, db, false, v))
 			goto done;
 	}
 	if (f[2].present) {
@@ -309,7 +337,7 @@ void mh_h_core_update_user(mh_ctx *c)
 		if (!sql_text_ok(c, f[3].s, f[3].len))
 			goto done;
 		const char *v[2] = {ids, f[3].s};
-		if (exec_update(c, mh_q(db, "UPDATE users SET email = $2 WHERE id = $1", 2, v, nullptr)))
+		if (maj_et_liens(c, db, true, v))
 			goto done;
 	}
 	if (set_channels(c, db, id, &f[4], &f[5]) != 0)
@@ -320,6 +348,27 @@ done:
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);
+}
+
+/* Compte `ids` sur le point d'être supprimé (ses bases n'auront plus de propriétaire) : les accords météo qu'il a
+ * donnés sont effacés, avec les valeurs gardées pour eux (routes_meteo_commun.h). Le compte est verrouillé d'abord :
+ * aucune base ne peut lui être donnée entre-temps. Dans la transaction ; faux : annuler. */
+static bool accords_meteo_oublier(mh_db *db, const char *ids, int64_t acteur)
+{
+	if (!mh_meteo_accords_verrouiller(db))
+		return false;
+	const char *v[1] = {ids};
+	PGresult *r = mh_q(db, "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", 1, v, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	if (!ok)
+		return false;
+	r = mh_q(db, "SELECT mountpoint FROM bases WHERE owner_id = $1 ORDER BY mountpoint FOR UPDATE", 1, v, nullptr);
+	ok = mh_db_ok(r);
+	for (int i = 0; ok && i < PQntuples(r); i++)
+		ok = mh_meteo_accord_oublier(db, PQgetvalue(r, i, 0), acteur);
+	PQclear(r);
+	return ok;
 }
 
 /* DELETE /api/v1/users/{id} */
@@ -346,14 +395,39 @@ void mh_h_core_delete_user(mh_ctx *c)
 	}
 	char ids[32];
 	mh_i64s(id, ids);
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
+		goto done;
+	}
+	if (!accords_meteo_oublier(db, ids, u.id)) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto done;
+	}
 	const char *v[1] = {ids};
-	PGresult *r = mh_q(db, "DELETE FROM users WHERE id = $1", 1, v, nullptr);
-	if (!mh_db_ok(r))
-		mh_db_error(c, r);
-	else if (!strcmp(PQcmdTuples(r), "0"))
+	/* Les appareils du compte et leurs travaux partent avec lui (ON DELETE CASCADE) : la même
+	 * requête rend ces travaux, dont les fichiers sont effacés ensuite (propre au hub C). */
+	PGresult *r = mh_q(db,
+			   "WITH parti AS (DELETE FROM users WHERE id = $1 RETURNING id),"
+			   " travaux AS (SELECT id, device_id FROM ppk_jobs UNION ALL SELECT id, device_id FROM rinex_jobs)"
+			   " SELECT t.id FROM parti LEFT JOIN rover_devices d ON d.owner_id = parti.id"
+			   " LEFT JOIN travaux t ON t.device_id = d.id",
+			   1, v, nullptr);
+	if (!mh_db_ok(r)) {
+		(void)mh_tx_step(c, db, r); /* répond, libère « r » et annule */
+		goto done;
+	}
+	if (PQntuples(r) == 0) {
+		mh_db_rollback(db);
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
-	else
+	} else if (mh_db_commit(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT refusé", 0);
+	} else { /* fichiers effacés une fois la suppression acquise */
+		for (int i = 0; i < PQntuples(r); i++)
+			if (!PQgetisnull(r, i, 0))
+				mh_travail_effacer(&c->app->cfg, PQgetvalue(r, i, 0));
 		mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));
+	}
 	PQclear(r);
 done:
 	mh_user_free(&u);
@@ -407,8 +481,9 @@ void mh_h_core_my_channels(mh_ctx *c)
 /* Changer SON courriel : 0 si l'adresse demandée est déjà celle du compte (rien à faire), 1 si
  * elle a été changée, -1 (erreur écrite). Le courriel reçoit le lien de « mot de passe oublié » :
  * sans cette vérification, une session volée suffisait à prendre le compte. Le mot de passe actuel
- * est donc exigé dès que l'adresse change (pas quand elle est renvoyée telle quelle), et le
- * changement est noté dans le journal de modération, sans l'adresse. */
+ * est donc exigé dès que l'adresse change (pas quand elle est renvoyée telle quelle), le
+ * changement est noté dans le journal de modération, sans l'adresse, et les liens déjà envoyés à
+ * l'ancienne adresse sont annulés. */
 static int changer_mon_courriel(mh_ctx *c, mh_db *db, const mh_user *u, const char *e, const mh_field *mdp)
 {
 	char ids[32];
@@ -444,6 +519,8 @@ static int changer_mon_courriel(mh_ctx *c, mh_db *db, const mh_user *u, const ch
 	}
 	const char *lv[2] = {ids, ids};
 	if (mh_tx_step(c, db, mh_q(db, "UPDATE users SET email = NULLIF($2, '') WHERE id = $1", 2, v, nullptr)) ||
+	    mh_tx_step(c, db, mh_q(db, "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+				1, v, nullptr)) ||
 	    mh_tx_step(c, db, mh_qt(db, "INSERT INTO moderation_log (actor, action, target, details) VALUES ($1, 'email_changed', $2, '{}'::jsonb)",
 				 2, lv, nullptr, ((const unsigned[]){INT8OID, 0}))))
 		return -1;

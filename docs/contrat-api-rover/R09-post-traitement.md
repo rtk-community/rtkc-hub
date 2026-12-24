@@ -66,17 +66,22 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
 - `q` : densité de la marche aléatoire de position (m²/s) ; `0` pour un rover immobile (levé
   statique), défaut 1 500 (vol).
 - `summary` : époques du rover, de la base, appariées, résolues, fixées (`fixed_pct`), ligne de
-  base, σ moyens des époques fixées, `reference` (coordonnée de la base, point ARP, source,
+  base, σ moyens des époques fixées, `reference` (coordonnée de la base, son point, source,
   génération, repère) ; les positions sont dans le repère de cette coordonnée.
 - États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed`
-  (journal sans MSM, pas d'archive sur la période, aucune époque résolue…).
+  (journal sans MSM, pas d'archive sur la période, aucune époque résolue…). Un seul calcul à la
+  fois sur le hub : les autres attendent en `queued`. Un calcul interrompu par un redémarrage du hub
+  passe en `failed` : déposer à nouveau le journal, avec une nouvelle `Idempotency-Key`.
 - Mêmes règles que le RINEX : bases réelles de ce caster dont le propriétaire sert ses données
   (`403 rinex_not_allowed`), archive activée (`503 rinex_unavailable`), **20 par jour et par
   appareil**, idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed:
   true` ; autre corps : `422 idempotency_conflict`), `413 log_too_large`.
 - Données personnelles : le journal du rover décrit sa trajectoire ; il n'est lu que pour ce
-  calcul, gardé 24 h avec les fichiers du travail (puis effacé), jamais en base de données ; le
-  hub ne l'exploite pour rien d'autre.
+  calcul, gardé 24 h après la fin du calcul avec les fichiers du travail (puis effacé), jamais en
+  base de données ; le hub ne l'exploite pour rien d'autre. Un calcul qui n'a pas pu finir (base de
+  données injoignable) passe en `failed` 24 h après le dépôt, et ses fichiers partent aussitôt. Le
+  passage a lieu une fois par heure. Supprimer le compte ou effacer l'appareil (R10) efface
+  aussitôt ces fichiers.
 - Vérifié dans `scripts/e2e.sh` (`scripts/rover-ppk-check.py`) : rover simulé sur un cercle de
   20 m à 120 m de la base, 90 s enregistrées, positions sur le cercle au centimètre, plus de la
   moitié fixées.
@@ -102,7 +107,10 @@ En ligne de commande : `gnss-ppp ppk --base <rtcm> --rover <rtcm> [--base-pos x,
   l'archive est désactivée. Conversion par le décodeur MSM et l'écrivain RINEX 3.04 de `gnss-engine`.
   État `done` (couverture ≥ 99 %) ou `partial` ; fichiers gardés 24 h ; travaux interrompus par un
   redémarrage marqués en échec.
-- **Reçu** : `reference.point` = `ARP` (la coordonnée diffusée en 1005/1006) et sa génération ;
+- **Reçu** : `reference.point` = `ARP` (la coordonnée diffusée en 1005/1006), ou `apc_l1` si la référence
+  est au centre de phase L1, et sa génération. Une référence au repère au sol est ramenée à l'ARP ; sans
+  hauteur d'antenne, `reference.point` = `marker`, les coordonnées sont `null` et `reference.note` dit
+  pourquoi (le PPK, lui, est refusé) ;
   `frame` laissé vide : le hub ne qualifie pas le repère ni l'époque de cette coordonnée (à
   renseigner quand le registre des références le fera). La hauteur d'antenne n'est pas appliquée
   (règle du document 12 des stations : pas de double application) ; le type d'antenne vient des

@@ -123,35 +123,6 @@
    "origin": "defaut",
    "setting_unreadable": false
   },
-  "/api/v1/meteo/sinex-tro/settings": {
-   "agency": "MLP",
-   "default_agency": "MLP",
-   "enabled": false,
-   "setting_unreadable": false
-  },
-  "/api/v1/meteo/epn/settings": {
-   "enabled": false,
-   "placeholders": [
-    "{YYYY}",
-    "{YY}",
-    "{DOY}",
-    "{WWWW}",
-    "{D}",
-    "{SITE}",
-    "{SITE4}",
-    "{site4}"
-   ],
-   "setting_unreadable": false,
-   "url": ""
-  },
-  "/api/v1/meteo/iono/settings": {
-   "default_elevation_mask_deg": 30.0,
-   "elevation_mask_deg": 30.0,
-   "enabled": false,
-   "kp_enabled": false,
-   "kp_url": "",
-   "setting_unreadable": false
-  },
   "/api/v1/altimetry/settings": {
    "credits": [],
    "defaults": {

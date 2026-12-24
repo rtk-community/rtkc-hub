@@ -7,13 +7,14 @@
 //   GET/PUT /api/v1/conservation (plafond de conservation, 182 jours au plus).
 // Partie ajoutée (pas de ligne dans le balisage d'origine) : GET/PUT /api/v1/conservation/base-positions
 // (positions journalières des bases, 120 à 3650 jours ; propre au hub C, décision du 16/12/2026).
-// Réglages ajoutés « Serveur › Conservation » et « Météo GNSS », repris avec
+// Réglages ajoutés « Serveur › Conservation », repris avec
 // les mêmes éléments (rangées .reg, interrupteurs, champs .fd, barre d'enregistrement) :
 //   /api/v1/vbs/journal/settings, /stats/corrections-age/settings, /rover-messages/settings,
-//   /rovers/motion/settings, /rovers/agl/settings, /vbs/vigie/settings, /meteo/sinex-tro/settings,
-//   /meteo/epn/settings, /meteo/iono/settings, /altimetry/settings, /fond-carte/settings (fond de carte
-//   OpenFreeMap des cartes de Vigie, par le cache du hub), /rovers/tracks/settings (traces des rovers,
-//   aucune gardée par défaut ; durée en heures, 1 à 8784 ; couper efface les points gardés).
+//   /rovers/motion/settings, /rovers/agl/settings, /vbs/vigie/settings, /altimetry/settings,
+//   /fond-carte/settings (fond de carte OpenFreeMap des cartes de Vigie, par le cache du hub),
+//   /rovers/tracks/settings (traces des rovers, aucune gardée par défaut ; durée en heures, 1 à 8784 ; couper efface les points gardés).
+// Les réglages météo (Open-Meteo, SINEX-TRO, EPN, ROTI, indice Kp) ne sont pas ici : une ligne mène à
+// Réseau › Météo et ionosphère (meteo.html), seul endroit où ils se changent.
 // Une route absente (404) cache sa rangée : la page vit aussi avec un hub qui ne les a pas.
 /* global Vigie, Systeme */
 (function () {
@@ -22,10 +23,10 @@
   var T = {
     fr: {
       titre: "Données", desc: "Ce que le hub garde en plus de ce qu’il faut pour faire tourner le réseau. Tout est coupé au départ : rien n’est gardé ni envoyé sans votre accord.",
-      gardees: "Données gardées", rien: "rien n’est gardé pour l’instant", allumes: function (n) { return n + (n > 1 ? " réglages allumés" : " réglage allumé"); },
+      gardees: "Données gardées", rien: "aucun réglage allumé ici", allumes: function (n) { return n + (n > 1 ? " réglages allumés" : " réglage allumé"); },
       active: "activé", coupe: "coupé", deuxPoints: " : ", parDefaut: "Désactivé par défaut", perso: " Donnée personnelle : si vous l’allumez, indiquez-le dans votre politique de confidentialité.",
       journal: "Journal des bases", journalX: "Note qui a validé la position de référence d’une base et qui a changé son état (fiche de la base, « Historique »). Le couper efface ce qui a été noté.",
-      prevenir: "Prévenir le propriétaire", prevenirX: "Permet d’envoyer un courriel au propriétaire d’une base, à la main ou sur alerte. Au plus un message par heure et par base.",
+      prevenir: "Prévenir le propriétaire", prevenirX: "Permet d’envoyer un courriel au propriétaire d’une base, à la main ou sur alerte. Au plus un message par heure et par base. Permet aussi le rappel d’accord pour la météo (Réseau › Météo et ionosphère) : un courriel par propriétaire, au plus un tous les 7 jours.",
       duree: "Durée de conservation", dureeX: "Plafond de tout ce qui porte un identifiant : adresses de connexion, journal des bases, alertes, historiques. Au-delà, c’est effacé au passage de la purge, chaque heure.",
       dureeL: "Durée (jours)", entre: function (m) { return "Entre 1 et " + m + " jours."; }, auPlus: function (m) { return m + " jours au plus"; },
       trop: function (v, m) { return v + " jours, c’est trop : " + m + " jours au plus."; }, pasNombre: function (m) { return "Un nombre entier de jours, entre 1 et " + m + "."; },
@@ -59,14 +60,7 @@
       agl: "Hauteur des rovers au-dessus du sol", aglX: function (t) { return "Altitude GGA moins le relief SRTM, à une dizaine de mètres près ; demande « Deviner le type des rovers ». " + t; },
       tuiles: function (n) { return n + " tuile(s) installée(s)."; }, sansTuiles: "Aucun dossier de tuiles sur la machine (MH_SRTM_DIR).", tuilesIll: "Dossier des tuiles illisible.",
       vbsv: "Vigie du VBS", vbsvX: function (n, m) { return "Place les rovers du VBS dans leur cellule avec vbsd. " + n + " décision(s) en mémoire, " + m + " minutes au plus, rien en base ; couper les efface."; },
-      meteo: "Météo GNSS", meteoD: "produits calculés et sources publiques",
-      tro: "Délais troposphériques (SINEX-TRO)", troX: "Retard zénithal de chaque base suivie en PPP, au format SINEX-TRO 2.00, téléchargeable dans la fiche de la base. Aucune donnée personnelle.",
-      agence: "Code d’agence (3 capitales ou chiffres)", agenceBad: "3 capitales ou chiffres.",
-      epn: "Contrôle EPN des délais troposphériques", epnX: "Compare les délais d’une base à ceux d’une station voisine du réseau EPN. Le produit est téléchargé à la demande d’un administrateur, à l’adresse donnée ici. Écarts montrés bruts, sans seuil. Couper efface les comparaisons.",
-      epnL: "Modèle d’adresse du produit (http ou https)", epnAide: function (p) { return "Repères : " + p; }, adresseAvant: "Donnez l’adresse avant d’allumer.",
-      iono: "Ionosphère (ROTI des bases)", ionoX: "ROTI de chaque base sur ses phases bifréquences, sans seuil ; 24 heures de blocs par base, rien de personnel. Couper efface tout.",
-      masque: "Masque d’élévation (degrés)", masqueAide: function (d) { return "De 0 à 60 ; " + d + " par défaut."; }, masqueBad: "De 0 à 60 degrés.",
-      kp: "Indice Kp de la NOAA", kpX: "Lit l’indice Kp public de la NOAA SWPC, au plus tous les quarts d’heure.", kpL: "Adresse du produit Kp (JSON)",
+      meteo: "Météo et ionosphère : réglages dans Réseau",
       alti: "Modèles d’altitude", altiD: "géoïde des bases, relief des rovers",
       geoid: "Altitude des bases au-dessus de la mer", geoidX: "Hauteur ellipsoïdale moins l’ondulation du géoïde ; calculé à la lecture, rien n’est gardé.",
       sansRacine: "Aucun dossier racine des grilles sur la machine (MH_ALTI_DIR) : altitudes sans valeur, avec leur raison.",
@@ -90,10 +84,10 @@
     },
     en: {
       titre: "Data", desc: "What the hub keeps beyond what running the network needs. Everything starts off: nothing is kept or sent without your consent.",
-      gardees: "Data kept", rien: "nothing is kept for now", allumes: function (n) { return n + (n > 1 ? " settings on" : " setting on"); },
+      gardees: "Data kept", rien: "no setting is on here", allumes: function (n) { return n + (n > 1 ? " settings on" : " setting on"); },
       active: "on", coupe: "off", deuxPoints: ": ", parDefaut: "Off by default", perso: " Personal data: if you turn it on, say so in your privacy policy.",
       journal: "Base log", journalX: "Records who approved a base’s reference position and who changed its state (base page, “History”). Turning it off erases what was recorded.",
-      prevenir: "Notify the owner", prevenirX: "Allows an email to the owner of a base, by hand or on an alert. At most one message an hour per base.",
+      prevenir: "Notify the owner", prevenirX: "Allows an email to the owner of a base, by hand or on an alert. At most one message an hour per base. Also allows the weather consent reminder (Network › Weather and ionosphere): one email per owner, at most one every 7 days.",
       duree: "Retention period", dureeX: "Ceiling for everything that carries an identifier: sign-in addresses, base log, alerts, history. Beyond that, it is erased by the purge, every hour.",
       dureeL: "Period (days)", entre: function (m) { return "Between 1 and " + m + " days."; }, auPlus: function (m) { return m + " days at most"; },
       trop: function (v, m) { return v + " days is too long: " + m + " days at most."; }, pasNombre: function (m) { return "A whole number of days, between 1 and " + m + "."; },
@@ -127,14 +121,7 @@
       agl: "Rover height above ground", aglX: function (t) { return "GGA altitude minus SRTM terrain, within about ten metres; needs “Guess rover type”. " + t; },
       tuiles: function (n) { return n + " tile(s) installed."; }, sansTuiles: "No tile folder on the machine (MH_SRTM_DIR).", tuilesIll: "Tile folder unreadable.",
       vbsv: "VBS watch", vbsvX: function (n, m) { return "Places VBS rovers in their cell with vbsd. " + n + " decision(s) in memory, " + m + " minutes at most, nothing in the database; turning off erases them."; },
-      meteo: "GNSS weather", meteoD: "computed products and public sources",
-      tro: "Tropospheric delays (SINEX-TRO)", troX: "Zenith delay of each base followed in PPP, in SINEX-TRO 2.00 format, downloadable from the base page. No personal data.",
-      agence: "Agency code (3 capitals or digits)", agenceBad: "3 capitals or digits.",
-      epn: "EPN check of tropospheric delays", epnX: "Compares a base’s delays with a nearby EPN station. The product is downloaded when an administrator asks, from the address given here. Differences shown raw, no threshold. Turning off erases the comparisons.",
-      epnL: "Product address template (http or https)", epnAide: function (p) { return "Placeholders: " + p; }, adresseAvant: "Give the address before turning it on.",
-      iono: "Ionosphere (base ROTI)", ionoX: "ROTI of each base from its dual-frequency phases, no threshold; 24 hours of blocks per base, nothing personal. Turning off erases everything.",
-      masque: "Elevation mask (degrees)", masqueAide: function (d) { return "From 0 to 60; " + d + " by default."; }, masqueBad: "From 0 to 60 degrees.",
-      kp: "NOAA Kp index", kpX: "Reads the public Kp index of NOAA SWPC, at most every quarter of an hour.", kpL: "Kp product address (JSON)",
+      meteo: "Weather and ionosphere: settings under Network",
       alti: "Altitude models", altiD: "base geoid, rover terrain",
       geoid: "Base altitude above sea level", geoidX: "Ellipsoidal height minus geoid undulation; computed when read, nothing is kept.",
       sansRacine: "No grid root folder on the machine (MH_ALTI_DIR): altitudes without value, with their reason.",
@@ -258,29 +245,6 @@
       simple("rovers", "agl", "/api/v1/rovers/agl/settings", d.agl, x.agl, Vigie.esc(x.aglX(t)) + " " + Vigie.esc(alti(d.agl.credit || "", lg)), false);
     }
     simple("rovers", "vbsv", "/api/v1/vbs/vigie/settings", d.vbsv, x.vbsv, d.vbsv && x.vbsvX(d.vbsv.cache_entries, Math.round(d.vbsv.cache_ttl_s / 60)) + x.perso, true);
-    var tro = d.tro;
-    if (tro) {
-      r.push({ groupe: "meteo", route: "/api/v1/meteo/sinex-tro/settings", cle: "tro", titre: x.tro, texte: x.troX, hub: tro.enabled, ill: tro.setting_unreadable,
-        champs: [{ id: "sd-tro", libelle: x.agence, hub: tro.agency, motif: /^[A-Z0-9]{3}$/, motifBad: x.agenceBad }],
-        corps: function () { return { enabled: val("tro", tro.enabled), agency: String(S.brouillon("sd-tro", tro.agency)).trim() }; } });
-    }
-    var epn = d.epn;
-    if (epn) {
-      r.push({ groupe: "meteo", route: "/api/v1/meteo/epn/settings", cle: "epn", titre: x.epn, texte: x.epnX, hub: epn.enabled, efface: true, ill: epn.setting_unreadable,
-        champs: [{ id: "sd-epn", libelle: x.epnL, hub: epn.url, aide: Vigie.esc(x.epnAide((epn.placeholders || []).join(" "))), requisSi: "epn" }],
-        corps: function () { return { enabled: val("epn", epn.enabled), url: String(S.brouillon("sd-epn", epn.url)).trim() }; } });
-    }
-    var io = d.iono;
-    if (io) {
-      var corpsIono = function () {
-        return { enabled: val("iono", io.enabled), elevation_mask_deg: Number(S.brouillon("sd-masque", io.elevation_mask_deg)),
-          kp_enabled: val("kp", io.kp_enabled), kp_url: String(S.brouillon("sd-kp", io.kp_url)).trim() };
-      };
-      r.push({ groupe: "meteo", route: "/api/v1/meteo/iono/settings", cle: "iono", titre: x.iono, texte: x.ionoX, hub: io.enabled, efface: true, ill: io.setting_unreadable,
-        champs: [{ id: "sd-masque", libelle: x.masque, hub: io.elevation_mask_deg, aide: x.masqueAide(io.default_elevation_mask_deg), nombre: [0, 60], bad: x.masqueBad }], corps: corpsIono });
-      r.push({ groupe: "meteo", route: "/api/v1/meteo/iono/settings", cle: "kp", titre: x.kp, texte: x.kpX, hub: io.kp_enabled,
-        champs: [{ id: "sd-kp", libelle: x.kpL, hub: io.kp_url, requisSi: "kp" }], corps: corpsIono });
-    }
     var al = d.alti;
     if (al) {
       var s = al.settings || al.defaults || {};
@@ -323,9 +287,6 @@
       return n < c.entier[0] ? pas(c.entier[1]) : null;
     }
     if (c.entierSeul) { return /^\d+$/.test(s) ? null : x.posbEntier; }
-    if (c.nombre) { var m = Number(s); return s === "" || !isFinite(m) || m < c.nombre[0] || m > c.nombre[1] ? c.bad : null; }
-    if (c.motif) { return c.motif.test(s) ? null : c.motifBad; }
-    if (c.requisSi && bascules[c.requisSi] === true && !s) { return x.adresseAvant; }
     return null;
   }
   function champHtml(c, x, ok) {
@@ -426,14 +387,16 @@
           (errp ? ' aria-invalid="true"' : "") + (ok ? "" : " disabled") }) +
         '</div></div><span class="etq" style="flex:none">' + x.auPlus(p.max_days) + "</span></div>");
     }
+    // Un seul endroit pour les réglages météo : la page Météo et ionosphère (visible même éteinte).
+    var meteo = '<section class="p c12"><a href="meteo.html" style="display:inline-flex;align-items:center;min-height:44px;font-size:15px;color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + x.meteo + "</a></section>";
     var n = changements(d, rs);
     return S.enTete(x.titre, x.desc, "") + '<div class="g">' +
       '<section class="p c8">' + S.tete("disque", x.gardees, allumes ? x.allumes(allumes) : x.rien) + principal + (ok ? "" : S.message("warn", x.seulAdmin)) + "</section>" +
       S.panneau("c4", "oeil", x.neChangePas, null, '<ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.75;color:var(--ink2)">' + x.ncp.map(function (l) { return "<li>" + l + "</li>"; }).join("") + "</ul>") +
       "</div>" +
-      // Réglages ajoutés (rovers, météo, altimétrie) et durées appliquées : partie ajoutée, après
-      // les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
-      S.ajouts(groupe("rovers", "c6", "personne", x.rovers, x.roversD) + groupe("meteo", "c6", "pouls", x.meteo, x.meteoD) + groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + groupe("carte", "c12", "oeil", x.carteT, x.carteD) + mouvement + durees +
+      // Réglages ajoutés (rovers, altimétrie, cartes), lien vers les réglages météo et durées
+      // appliquées : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
+      S.ajouts(groupe("rovers", "c12", "personne", x.rovers, x.roversD) + meteo + groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + groupe("carte", "c12", "oeil", x.carteT, x.carteD) + mouvement + durees +
         groupe("demo", "c12", "oeil", x.demoT, x.demoD)) +
       // Barre en dernier : collée au bas de l'écran, elle reste visible d'un bout à l'autre de la page.
       (ok ? '<div class="save" style="margin-top:22px"><span style="flex:1 1 auto;font-size:14px;color:var(--ink2)">' + (n ? x.changements(n) : x.aucun) + "</span>" +
@@ -444,13 +407,13 @@
     var E = function (c) { return S.lireEtat(api, c); };
     return api("/api/v1/me").then(function (me) {
       return Promise.all([E("/api/v1/bases-settings"), E("/api/v1/collectes"), E("/api/v1/conservation"), E("/api/v1/vbs/journal/settings"), E("/api/v1/stats/corrections-age/settings"),
-        E("/api/v1/rover-messages/settings"), E("/api/v1/rovers/motion/settings"), E("/api/v1/rovers/agl/settings"), E("/api/v1/vbs/vigie/settings"), E("/api/v1/meteo/sinex-tro/settings"),
-        E("/api/v1/meteo/epn/settings"), E("/api/v1/meteo/iono/settings"), E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions"), E("/api/v1/demo/settings"),
+        E("/api/v1/rover-messages/settings"), E("/api/v1/rovers/motion/settings"), E("/api/v1/rovers/agl/settings"), E("/api/v1/vbs/vigie/settings"),
+        E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions"), E("/api/v1/demo/settings"),
         E("/api/v1/fond-carte/settings"), E("/api/v1/rovers/tracks/settings")]).then(function (r) {
         // Une erreur autre que 404 laisse la rangée de côté (rien d'inventé) ; elle est dite dans la barre.
         var ok = function (o) { return o && !o.erreur ? o : null; };
         return { me: me, basesSettings: ok(r[0]), collectes: ok(r[1]), conservation: ok(r[2]), vbsj: ok(r[3]), agec: ok(r[4]), rmsg: ok(r[5]), rmv: ok(r[6]), agl: ok(r[7]),
-          vbsv: ok(r[8]), tro: ok(r[9]), epn: ok(r[10]), iono: ok(r[11]), alti: ok(r[12]), posb: ok(r[13]), demo: ok(r[14]), fond: ok(r[15]), traces: ok(r[16]) };
+          vbsv: ok(r[8]), alti: ok(r[9]), posb: ok(r[10]), demo: ok(r[11]), fond: ok(r[12]), traces: ok(r[13]) };
       });
     });
   }

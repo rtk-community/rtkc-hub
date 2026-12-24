@@ -57,6 +57,13 @@ NODISCARD bool mh_peer_vpn_allowed(const unsigned char *ip, size_t len, const ch
 /* garde::host_name (dans `out`, minuscules) et garde::host_allowed. */
 void mh_host_name(mh_slice host, mh_buf *out);
 NODISCARD bool mh_host_allowed(mh_slice host, const mh_strlist *declared);
+/* Autorité « nom[:port] » reconstruite depuis l'en-tête Host, pour écrire une adresse que quelqu'un
+ * ouvrira (propre au hub C : le Rust recopie l'en-tête). Seuls sont admis un nom d'hôte (lettres
+ * ASCII, chiffres, « - », « _ », « . »), une adresse IPv4, ou une adresse IPv6 entre crochets,
+ * suivis ou non de « : » et d'un port décimal de 1 à 65535. Faux pour tout autre texte, sans rien
+ * garder. `nom` reçoit le nom seul (sans crochets), `out` l'autorité, en minuscules. Dit la forme
+ * seulement : l'appelant décide si ce nom est permis. */
+NODISCARD bool mh_host_autorite(mh_slice host, mh_buf *nom, mh_buf *out);
 /* garde::is_write : méthode autre que GET/HEAD/OPTIONS, ou ouverture de WebSocket. */
 NODISCARD bool mh_is_write(const mh_http_head *h);
 /* garde::origin_allowed : NULL si permis, sinon le code d'erreur (« origin_refused »). */

@@ -28,7 +28,6 @@
 
 #include <openssl/evp.h>
 
-#include "db.h"
 #include "gnss_codec/gc_frame.h"
 #include "gnss_codec/gc_nmea.h"
 #include "json.h"
@@ -36,7 +35,7 @@
 #include "outils_routes.h"
 #include "rover.h"
 #include "rover_gw.h"
-#include "sql_rust.h"
+#include "rover_ws_base.h"
 #include "text.h"
 #include "ws.h"
 
@@ -50,11 +49,22 @@
 /* Ligne d'en-tête du caster : le Rust (BufReader::read_line) n'a pas de limite ; le C coupe à
  * 64 Kio (« caster_unavailable »), voir les écarts de suivi.md. */
 #define MAX_LINE ((size_t)64 * 1024)
-/* Contre-pression (audit de décembre 2026, P-03) : au-delà de ce qui attend l'envoi au rover, la
- * lecture du caster est suspendue jusqu'à ce que tout soit parti, comme le Rust qui attend chaque
- * `ws.send(…)` avant de relire le caster. Sans elle, un rover qui ne lit plus faisait garder au
- * hub tout le flux du caster. */
+/* Limite de tout ce qui attend l'envoi au rover, réponses aux PING et événements compris (seule la
+ * trame de fermeture s'y ajoute). Un rover qui la fait dépasser ne lit plus : il est coupé. */
 #define OUT_MAX ((size_t)256 * 1024)
+/* Contre-pression (audit de décembre 2026, P-03) : au-delà, la lecture du caster est suspendue
+ * jusqu'à ce que tout soit parti, comme le Rust qui attend chaque `ws.send(…)` avant de relire le
+ * caster. Sous OUT_MAX, pour que le flux du caster ne fasse jamais couper un rover : une lecture
+ * (8 Kio de trames, avec leurs en-têtes WebSocket) et des PONG tiennent dans la différence. */
+#define OUT_PAUSE (OUT_MAX - (size_t)32 * 1024)
+/* Des données attendent et rien ne part vers le rover pendant ce temps : il ne lit plus, sa place
+ * est rendue (le Rust l'attendait sans limite). « Partir » : être pris par le noyau, qui a ses propres
+ * tampons. Deux conséquences :
+ *   - il ne redit « place libre » qu'une fois une bonne part de son tampon vidée : un rover qui lit
+ *     sans arrêt, mais très lentement (quelques ko/s) un flux plus rapide que lui, peut être coupé ;
+ *   - tant que ses tampons ne sont pas pleins, tout part : un rover qui ne lit pas un flux à très
+ *     faible débit garde sa place longtemps. La mémoire reste bornée (OUT_MAX). */
+#define WRITE_STALL_S 30
 
 /* S_DEAD : fin décidée, la session est libérée par un événement différé (t_end) : une fonction
  * qui l'a provoquée peut encore lire l'état. */
@@ -93,7 +103,8 @@ struct mh_rws {
 	double last_gga;
 	bool has_cursor;
 	int64_t cursor;
-	/* Lecture du caster suspendue (OUT_MAX atteint) : reprise quand le rover a tout reçu. */
+	mh_rwb_demande *lecture; /* lecture en base en cours (rover_ws_base.h), une à la fois */
+	/* Lecture du caster suspendue (OUT_PAUSE atteint) : reprise quand le rover a tout reçu. */
 	bool paused;
 	struct rws_dns *dns; /* résolution en cours */
 	/* Adresses du caster (getaddrinfo) et la suivante à essayer : TcpStream::connect du Rust les
@@ -157,9 +168,17 @@ static void dns_detach(mh_rws *s)
 		dns_free(d);
 }
 
+static void lecture_off(mh_rws *s)
+{
+	if (s->lecture)
+		mh_rwb_annuler(s->lecture);
+	s->lecture = nullptr;
+}
+
 static void finish(mh_rws *s, const char *why)
 {
 	dns_detach(s);
+	lecture_off(s);
 	mh_debug("passerelle WebSocket %s : %s", s->p->mount, why);
 	timer_off(&s->t_gga);
 	timer_off(&s->t_conn);
@@ -218,6 +237,7 @@ static void die(mh_rws *s, const char *why)
 	mh_debug("passerelle WebSocket %s : %s", s->p->mount, why);
 	s->st = S_DEAD;
 	dns_detach(s);
+	lecture_off(s);
 	timer_off(&s->t_gga);
 	timer_off(&s->t_conn);
 	timer_off(&s->t_head);
@@ -245,6 +265,7 @@ static void ws_close(mh_rws *s, unsigned code, const char *reason, const char *m
 	timer_off(&s->t_head);
 	timer_off(&s->t_check);
 	timer_off(&s->t_idle);
+	lecture_off(s);
 	if (s->st == S_DEAD || s->st == S_CLOSING)
 		return;
 	json_t *v = json_pack("{s:s, s:s}", "code", reason, "error", message);
@@ -280,12 +301,20 @@ static void ws_close(mh_rws *s, unsigned code, const char *reason, const char *m
 
 /* ------------------------------------------------------------------ envoi au rover */
 
+/* Ce qui attend l'envoi au rover. */
+static size_t en_attente(const mh_rws *s)
+{
+	return evbuffer_get_length(bufferevent_get_output(s->cl));
+}
+
+/* Faux si le rover est parti, ou s'il ne lit plus (la trame ferait dépasser OUT_MAX). */
 static bool send_frame(mh_rws *s, int op, const void *p, size_t n)
 {
 	mh_buf f;
 	mh_buf_init(&f, 0);
 	mh_ws_frame(op, p, n, &f);
-	bool ok = !mh_buf_failed(&f) && bufferevent_write(s->cl, f.data, f.len) == 0;
+	bool ok = !mh_buf_failed(&f) && f.len + en_attente(s) <= OUT_MAX &&
+		  bufferevent_write(s->cl, f.data, f.len) == 0;
 	mh_buf_free(&f);
 	return ok;
 }
@@ -521,7 +550,7 @@ static void relay(mh_rws *s)
 	struct evbuffer *in = bufferevent_get_input(s->cs);
 	unsigned char buf[8192];
 	for (;;) {
-		if (evbuffer_get_length(bufferevent_get_output(s->cl)) > OUT_MAX) {
+		if (en_attente(s) > OUT_PAUSE) {
 			/* Le Rust, bloqué dans l'envoi, ne lit plus le caster et ne compte plus les 30 s
 			 * de silence : idem ici jusqu'à ce que le rover ait tout reçu (client_write_cb). */
 			s->paused = true;
@@ -539,7 +568,7 @@ static void relay(mh_rws *s)
 		gc_frame f;
 		while (gc_framer_next_frame(&s->fr, &f) == GC_OK)
 			if (!send_frame(s, 2, f.raw, f.len)) {
-				die(s, "rover parti");
+				die(s, "rover parti ou qui ne lit plus");
 				return;
 			}
 	}
@@ -618,6 +647,53 @@ static void caster_event_cb(struct bufferevent *bev, short what, void *arg)
 
 /* ------------------------------------------------------------------ boucle principale */
 
+/* Événements lus, dans le fil réseau : une trame de texte chacun. Ce qui ne tient pas dans la file
+ * du rover reste après le curseur, relu au tic suivant. */
+static void envoyer_evenements(mh_rws *s, const json_t *events)
+{
+	size_t i;
+	json_t *ev;
+	json_array_foreach(events, i, ev) {
+		json_t *w = json_pack("{s:O}", "event", ev);
+		mh_buf t;
+		mh_buf_init(&t, 0);
+		bool ok = w && mh_json_dump(w, &t) == 0 && !mh_buf_failed(&t);
+		json_decref(w);
+		bool plein = ok && en_attente(s) > 0 && en_attente(s) + t.len > OUT_PAUSE;
+		ok = ok && (plein || send_frame(s, 1, t.data, t.len));
+		mh_buf_free(&t);
+		if (!ok) {
+			die(s, "rover parti ou qui ne lit plus");
+			return;
+		}
+		if (plein)
+			return;
+		json_t *seq = json_object_get(ev, "seq");
+		if (json_is_integer(seq))
+			s->cursor = json_integer_value(seq);
+	}
+}
+
+static void lecture_cb(void *arg, const mh_rwb_reponse *r)
+{
+	mh_rws *s = arg;
+	s->lecture = nullptr;
+	if (!r->ok || s->st != S_RUN)
+		return;
+	if (r->sorte == MH_RWB_CURSEUR) {
+		s->cursor = r->curseur;
+		s->has_cursor = true;
+	} else {
+		envoyer_evenements(s, r->evenements);
+	}
+}
+
+static void lire_en_base(mh_rws *s)
+{
+	s->lecture = mh_rwb_demander(s->app->cfg.database_url, s->base, s->p->device,
+				     s->has_cursor ? MH_RWB_EVENEMENTS : MH_RWB_CURSEUR, s->cursor, lecture_cb, s);
+}
+
 static void check_cb(evutil_socket_t fd, short what, void *arg)
 {
 	(void)fd;
@@ -634,34 +710,11 @@ static void check_cb(evutil_socket_t fd, short what, void *arg)
 		ws_close(s, 4401, "token_revoked", "appareil révoqué");
 		return;
 	}
-	if (!s->p->device[0] || !s->has_cursor)
-		return;
-	mh_db *db = mh_db_acquire(s->app->db, 5000);
-	if (!db)
-		return;
-	PGresult *e = nullptr;
-	json_t *events = mh_rover_load_events(db, s->p->device, s->cursor, &e);
-	PQclear(e);
-	mh_db_release(s->app->db, db);
-	size_t i;
-	json_t *ev;
-	json_array_foreach(events, i, ev) {
-		json_t *seq = json_object_get(ev, "seq");
-		if (json_is_integer(seq))
-			s->cursor = json_integer_value(seq);
-		json_t *w = json_pack("{s:O}", "event", ev);
-		mh_buf t;
-		mh_buf_init(&t, 0);
-		bool ok = w && mh_json_dump(w, &t) == 0 && !mh_buf_failed(&t) && send_frame(s, 1, t.data, t.len);
-		json_decref(w);
-		mh_buf_free(&t);
-		if (!ok) {
-			json_decref(events);
-			die(s, "rover parti");
-			return;
-		}
-	}
-	json_decref(events);
+	/* Réponse encore attendue (base lente), ou rover qui n'a pas tout reçu : au tic suivant. Un
+	 * curseur que la base n'a pas rendu au début est redemandé (le Rust s'en passait jusqu'à la fin
+	 * de la session : plus aucun événement). */
+	if (s->p->device[0] && !s->lecture && !s->paused)
+		lire_en_base(s);
 }
 
 static void start_run(mh_rws *s)
@@ -669,24 +722,11 @@ static void start_run(mh_rws *s)
 	s->st = S_RUN;
 	gc_framer_init(&s->fr);
 	s->framer = true;
-	if (s->p->device[0]) {
-		mh_db *db = mh_db_acquire(s->app->db, 5000);
-		if (db) {
-			const char *v[1] = {s->p->device};
-			static const unsigned t[1] = {MH_OID_TEXT};
-			PGresult *r = mh_qt(db, SQL_RWS_CURSOR, 1, v, nullptr, t);
-			if (mh_db_ok(r) && PQntuples(r) == 1 && !PQgetisnull(r, 0, 0)) {
-				s->has_cursor = true;
-				s->cursor = mh_db_i64(r, 0, 0);
-			}
-			PQclear(r);
-			mh_db_release(s->app->db, db);
-		}
-	}
 	s->last_gga = mono_s();
 	s->t_check = evtimer_new(s->base, check_cb, s);
 	s->t_idle = evtimer_new(s->base, idle_cb, s);
-	/* Premier tic immédiat (tokio::time::interval), puis toutes les 5 s. */
+	/* Premier tic immédiat (tokio::time::interval), puis toutes les 5 s. Pour un appareil, il
+	 * demande le curseur des événements. */
 	struct timeval zero = {0, 0};
 	if (!s->t_check || !s->t_idle || evtimer_add(s->t_check, &zero) != 0) {
 		die(s, "mémoire");
@@ -716,7 +756,7 @@ static bool on_message(mh_rws *s, mh_ws_kind kind, const unsigned char *ping, si
 {
 	if (kind == MH_WS_PING) {
 		if (!send_frame(s, 10, ping, pl)) {
-			die(s, "rover parti");
+			die(s, "rover parti ou qui ne lit plus");
 			return false;
 		}
 		return true;
@@ -819,7 +859,7 @@ static void client_event_cb(struct bufferevent *bev, short what, void *arg)
 	/* Le Rust ne voit la fin du rover qu'en lisant le WebSocket (attente de la GGA, boucle) ;
 	 * avant, sa connexion au caster va jusqu'au bout. Le C coupe tout de suite : rien ne
 	 * peut plus être relayé à ce rover. */
-	die(s, "fermé par le rover");
+	die(s, what & BEV_EVENT_TIMEOUT ? "le rover ne lit plus (délai)" : "fermé par le rover");
 }
 
 /* Premiers pas, différés : la session est rangée par le serveur avant tout rappel. */
@@ -877,7 +917,9 @@ mh_rws *mh_rws_start(mh_app *app, struct event_base *base, struct bufferevent *c
 		return nullptr;
 	}
 	bufferevent_setcb(client, client_read_cb, client_write_cb, client_event_cb, s);
-	bufferevent_set_timeouts(client, nullptr, nullptr);
+	/* Délai d'écriture seulement : il ne court que si des données attendent. */
+	struct timeval bloque = {WRITE_STALL_S, 0};
+	bufferevent_set_timeouts(client, nullptr, &bloque);
 	bufferevent_disable(client, EV_READ);
 	bufferevent_enable(client, EV_WRITE);
 	return s;

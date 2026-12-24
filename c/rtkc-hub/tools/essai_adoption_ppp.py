@@ -373,6 +373,15 @@ def preparer_base(base_url, mean=R1, n=120):
                 f"VALUES ('{MP}', 'fixed', now() - interval '2 seconds', {mean[0]}, {mean[1]}, {mean[2]}, {n}) "
                 f"ON CONFLICT (mountpoint) DO UPDATE SET at = now() - interval '2 seconds', mean_x = {mean[0]}, "
                 f"mean_y = {mean[1]}, mean_z = {mean[2]}, mean_n = {n}")
+    noter_reglages(base_url)
+
+
+def noter_reglages(base_url, mp=MP):
+    """Note, comme le service PPP avec chaque moyenne, les réglages de la base qui ont servi au calcul
+    (migration 0191 ; rien à noter sur la base d'un hub d'avant)."""
+    q(base_url, "DO $$ BEGIN IF to_regclass('base_ppp_mean_settings') IS NOT NULL THEN "
+                f"INSERT INTO base_ppp_mean_settings SELECT '{mp}', ppp_mean_settings('{mp}') "
+                "ON CONFLICT (mountpoint) DO UPDATE SET settings = EXCLUDED.settings; END IF; END $$")
 
 
 def connexion(port):

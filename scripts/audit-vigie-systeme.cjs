@@ -300,16 +300,11 @@ function ok(cond, quoi) {
     // chaque route de réglage du hub) ; puis tout coupé (confirmation), relu de même.
     await aller(p, 'systeme-donnees.html');
     const coupes = await M(p).getByRole('switch', { name: / : coupé$/ }).evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
-    // Sans adresse, la page refuse d'allumer l'EPN et l'indice Kp (dit à côté de l'interrupteur, rien n'est envoyé).
-    const envoisAvant = envois.length;
-    for (const nom of ['Contrôle EPN des délais troposphériques : coupé', 'Indice Kp de la NOAA : coupé']) {
-      await M(p).getByRole('switch', { name: nom, exact: true }).click();
-      ok((await M(p).locator('.reg .msg').allTextContents()).some((t) => /n’a pas changé/.test(t)) && envois.length === envoisAvant, 'données : ' + nom + ' : refusé sans adresse dans la page, rien envoyé');
-    }
-    // Champs demandés par ces réglages (adresses sur 127.0.0.1, port fermé : aucune sortie réelle).
-    await p.fill('#sd-tro', 'AUD');
-    await p.fill('#sd-epn', 'http://127.0.0.1:9/epn/{WWWW}/{DOY}.tro');
-    await p.fill('#sd-kp', 'http://127.0.0.1:9/kp.json');
+    // Aucun réglage météo ici : une ligne mène à Réseau › Météo et ionosphère (audit-vigie-meteo.cjs les essaie).
+    eq(coupes.filter((c) => /SINEX|EPN|ROTI|Kp|Open-Meteo/.test(c)), [], 'données : aucun interrupteur SINEX-TRO, EPN, ROTI, Kp ni Open-Meteo');
+    eq(await M(p).locator('#sd-tro, #sd-epn, #sd-masque, #sd-kp').count(), 0, 'données : aucun champ de réglage météo');
+    eq(await M(p).locator('a[href="meteo.html"]').textContent(), 'Météo et ionosphère : réglages dans Réseau', 'données : une ligne mène à la page Météo et ionosphère');
+    const meteoAvant = JSON.stringify([(await api(p, 'GET', '/api/v1/meteo/sinex-tro/settings')).j, (await api(p, 'GET', '/api/v1/meteo/epn/settings')).j, (await api(p, 'GET', '/api/v1/meteo/iono/settings')).j]);
     const envoisDonnees = [];
     const ecoute = (r) => { if (r.request().method() === 'PUT') envoisDonnees.push(new URL(r.url()).pathname + ' ' + r.status()); };
     p.on('response', ecoute);
@@ -323,12 +318,13 @@ function ok(cond, quoi) {
     await aller(p, 'systeme-donnees.html');
     const restent = await M(p).getByRole('switch', { name: / : coupé$/ }).evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
     console.log('      données : envois ' + envoisDonnees.join(', ') + (restent.length ? ' ; restent coupés : ' + restent.join(', ') + ' ; message : ' + msgDonnees : ''));
-    ok(coupes.length >= 15 && envoisDonnees.length === coupes.length && envoisDonnees.every((e) => / 200$/.test(e)), 'données : ' + coupes.length + ' interrupteurs envoyés au hub, chaque route répond 200 (' + envoisDonnees.length + ' routes)');
+    ok(coupes.length >= 11 && envoisDonnees.length === coupes.length && envoisDonnees.every((e) => / 200$/.test(e)), 'données : ' + coupes.length + ' interrupteurs envoyés au hub, chaque route répond 200 (' + envoisDonnees.length + ' routes)');
     eq(restent, [], 'données : chaque interrupteur allumé est relu allumé dans la page rechargée');
     const bs = (await api(p, 'GET', '/api/v1/bases-settings')).j;
     const vj = (await api(p, 'GET', '/api/v1/vbs/journal/settings')).j;
-    const kp = (await api(p, 'GET', '/api/v1/meteo/iono/settings')).j;
-    ok(bs.journal === true && JSON.stringify(vj).includes('true') && JSON.stringify(kp).includes('true'), 'données : relu aux routes (journal des bases, journal de vbsd, ionosphère)');
+    ok(bs.journal === true && JSON.stringify(vj).includes('true'), 'données : relu aux routes (journal des bases, journal de vbsd)');
+    eq(JSON.stringify([(await api(p, 'GET', '/api/v1/meteo/sinex-tro/settings')).j, (await api(p, 'GET', '/api/v1/meteo/epn/settings')).j, (await api(p, 'GET', '/api/v1/meteo/iono/settings')).j]), meteoAvant,
+      'données : tout allumer ici ne touche aucun réglage météo');
     const allumes = await M(p).getByRole('switch', { name: / : activé$/ }).evaluateAll((e) => e.map((x) => x.getAttribute('aria-label')));
     let confirmes = 0;
     for (const nom of allumes) {

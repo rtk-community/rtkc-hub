@@ -15,9 +15,11 @@
 #include "castercfg.h"
 #include "engine.h"
 #include "json.h"
+#include "log.h"
 #include "outils_routes.h"
 #include "query.h"
 #include "routes_bases.h"
+#include "sql_point_reference.h"
 #include "sql_rust.h"
 #include "text.h"
 
@@ -265,6 +267,7 @@ void mh_h_survey_adopt(mh_ctx *c)
 	mh_field f[1] = {{.name = "point", .type = MH_T_STR}};
 	json_t *res = nullptr;
 	char *mp = nullptr;
+	bool tx = false;
 	mh_buf m;
 	mh_buf_init(&m, 0);
 	if (mh_auth_user(c, db, &u) != 0)
@@ -311,9 +314,25 @@ void mh_h_survey_adopt(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "point : l1_pc, arp ou marker", 0);
 		goto fields;
 	}
-	const char *vm[1] = {mp};
-	static const unsigned tm[1] = {MH_OID_TEXT};
-	r = mh_qt(db, SQL_SURVEY_ADOPT_FRAME, 1, vm, nullptr, tm);
+	/* Propre au hub C : base verrouillée jusqu'à l'écriture, et levé calculé avec ses réglages. */
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto fields;
+	}
+	tx = true;
+	/* Verrou pris par une requête à part : celle du contrôle, lancée ensuite, relit la base et son antenne
+	 * (base_antenna) telles que les a laissées la modification attendue. */
+	const char *vv[1] = {mp};
+	r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1 FOR UPDATE", 1, vv, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		goto fields;
+	}
+	PQclear(r);
+	const char *vm[3] = {mp, ids, l1 ? "apc_l1" : arp ? "arp" : "marker"};
+	static const unsigned tm[3] = {MH_OID_TEXT, MH_OID_INT8, MH_OID_TEXT};
+	r = mh_qt(db, SQL_LEVE_ADOPTION, 3, vm, nullptr, tm);
 	if (!mh_db_ok(r) || PQntuples(r) == 0) {
 		if (mh_db_ok(r))
 			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0); /* RowNotFound */
@@ -323,6 +342,11 @@ void mh_h_survey_adopt(mh_ctx *c)
 		goto fields;
 	}
 	const char *frame = mh_ppp_frame_of(PQgetisnull(r, 0, 0) ? nullptr : PQgetvalue(r, 0, 0));
+	const char *refus = mh_db_bool(r, 0, 1) ? "la hauteur d'antenne de la base a changé depuis ce levé : le repère au "
+						  "sol peut être faux de la différence. Refaire un levé, ou adopter l'ARP"
+			    : mh_db_bool(r, 0, 2) ? "l'antenne de la base n'est plus celle avec laquelle ce levé a été "
+						    "calculé : refaire un levé"
+						  : nullptr;
 	PQclear(r);
 	const char *key = !strcmp(frame, "ETRF2000") ? "etrf2000" : "itrf2020";
 	/* result[key][point] : tableau d'au moins trois nombres */
@@ -335,6 +359,11 @@ void mh_h_survey_adopt(mh_ctx *c)
 		mh_buf_put(&m, pt, pl);
 		mh_buf_puts(&m, " non calculé (antenne ou hauteur d'ARP inconnue)");
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, mh_buf_failed(&m) ? "" : m.data, 0);
+		goto fields;
+	}
+	if (refus) {
+		mh_warn("adoption du levé %" PRId64 " sur %s refusée (409) : %s", id, mp, refus);
+		mh_api_error(c, MH_E_CONFLICT, nullptr, refus, 0);
 		goto fields;
 	}
 	char sx[40], sy[40], sz[40];
@@ -355,6 +384,11 @@ void mh_h_survey_adopt(mh_ctx *c)
 		goto fields;
 	}
 	PQclear(r);
+	if (mh_db_commit(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto fields;
+	}
+	tx = false;
 	char err[256];
 	(void)!mh_caster_sync(db, &c->app->cfg, err, sizeof err);
 	mh_resp_json(c, 200,
@@ -363,6 +397,8 @@ void mh_h_survey_adopt(mh_ctx *c)
 	mh_base_journal_noter(db, mp, strlen(mp), "reference_adopted", u.id, "position de référence validée",
 			      json_pack("{s:I,s:s%,s:s}", "survey_id", (json_int_t)id, "point", pt, pl, "frame", frame));
 fields:
+	if (tx)
+		mh_db_rollback(db);
 	mh_fields_free(f, 1);
 done:
 	mh_user_free(&u);

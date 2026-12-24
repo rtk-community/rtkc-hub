@@ -302,6 +302,12 @@ int mh_transformer_init(mh_transformer *t, const mh_rules *rules, const double *
 	return 0;
 }
 
+void mh_transformer_hauteur(mh_transformer *t, double hauteur_m)
+{
+	t->has_hauteur = true;
+	t->hauteur_m = hauteur_m;
+}
+
 void mh_transformer_free(mh_transformer *t)
 {
 	free(t->mi_has);
@@ -467,6 +473,26 @@ int mh_transformer_frames(mh_transformer *t, int64_t now_ms, mh_buf *out, char *
 	return 0;
 }
 
+/* Plus grande hauteur d'une 1006 (DF028 : 16 bits, 0,1 mm). */
+#define HAUTEUR_1006_MAX_M 6.5535
+
+/* Réécrit une 1005/1006 (gc_rewrite_1005) ; quand la hauteur d'antenne est connue, une 1006 porte
+ * cette hauteur : la garder de la source la contredirait. Une hauteur que la 1006 ne sait pas porter
+ * donne une 1005 (même position, sans hauteur), jamais une hauteur tronquée. */
+static int reecrire(const mh_transformer *t, const uint8_t *p, size_t n, uint8_t *out, size_t cap, size_t *on)
+{
+	const double *x = t->position;
+	gc_station_position s;
+	if (!t->has_hauteur || gc_decode_1005(p, n, &s) != GC_OK || !s.has_antenna_height)
+		return gc_rewrite_1005(p, n, x[0], x[1], x[2], out, cap, on);
+	s.x = x[0];
+	s.y = x[1];
+	s.z = x[2];
+	s.has_antenna_height = t->hauteur_m >= 0.0 && t->hauteur_m <= HAUTEUR_1006_MAX_M;
+	s.antenna_height = t->hauteur_m;
+	return gc_encode_1005(&s, out, cap, on);
+}
+
 bool mh_transformer_apply(mh_transformer *t, const uint8_t *raw, size_t len, int64_t now_ms, mh_buf *out)
 {
 	const mh_rules *r = t->rules;
@@ -491,8 +517,7 @@ bool mh_transformer_apply(mh_transformer *t, const uint8_t *raw, size_t len, int
 		gc_frame_payload(raw, len, &off, &pl);
 		uint8_t p[GC_MAX_FRAME];
 		size_t np = 0;
-		if (gc_rewrite_1005(raw + off, pl, t->position[0], t->position[1], t->position[2], p, sizeof p, &np) ==
-		    GC_OK) {
+		if (reecrire(t, raw + off, pl, p, sizeof p, &np) == GC_OK) {
 			t->rewritten++;
 			t->passed++;
 			put_frame(p, np, out);
