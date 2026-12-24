@@ -19,6 +19,7 @@
 #include "log.h"
 #include "outils_routes.h"
 #include "sql_rust.h"
+#include "versions_routes.h"
 
 #include "mh_common.h"
 
@@ -731,6 +732,9 @@ void mh_h_storage_action(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
 	}
+	/* Déplacer la base pendant une mise à jour du hub : refusé avant de consommer le plan. */
+	if (!strcmp(cmd, "apply") && mh_maj_refuser(c, MH_MAJ_REFUS))
+		goto done;
 	if (strcmp(cmd, "status") != 0) {
 		if (mh_step_up(c, db, &u) != 0 || begin(c, db) != 0)
 			goto done;

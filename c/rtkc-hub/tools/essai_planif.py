@@ -127,6 +127,8 @@ def essais(args, st, racine):
     (racine / 'maintenance').mkdir(mode=0o700)
     env['MH_MAINTENANCE_DIR'] = str(racine / 'maintenance')
     env['HOST_AGENT_TOKEN'] = JETON
+    (racine / 'host').mkdir()
+    env['HUB_HOST_DIR'] = str(racine / 'host')
     hub = banc.Hub('c-planif', Path(args.c).resolve(), env, port, racine)
     secrets_vus = [st['admin_password'], JETON]
     try:
@@ -197,6 +199,14 @@ def essais(args, st, racine):
         s, v = releve(port, {'hub_signature': 'valid'})
         verifier('avant la fenêtre : rien transmis', v.get('request') is None, message(v))
         time.sleep(8)
+        # Mise à jour du hub en cours : ni transmise ni abandonnée, l'action attend la fin.
+        suivi, boot = racine / 'host' / 'maj-suivi.json', time.clock_gettime(time.CLOCK_BOOTTIME)
+        suivi.write_text(json.dumps({'v': 1, 'etat': 'en_cours', 'etape': 'construction', 'debut_boot': boot - 5, 'battement': boot}))
+        s, v = releve(port, {'hub_signature': 'valid'})
+        s2, v2 = appel(port, 'GET', P, admin)
+        verifier('pendant une mise à jour du hub : rien transmis, rien perdu', v.get('request') is None and len(v2['planned']) == 3,
+                 message([v, v2]))
+        suivi.unlink()
         # Relevés simultanés (plusieurs fils du hub) : une seule transmission. La ligne du réglage est
         # tenue 3 s par une autre session : sans verrou, chaque relevé lirait l'action encore
         # planifiée avant que le premier ait pu l'écrire, et tous la transmettraient.

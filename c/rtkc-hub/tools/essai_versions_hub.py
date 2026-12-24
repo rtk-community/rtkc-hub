@@ -298,7 +298,7 @@ def main():
         code = 1 if echecs else 0
     finally:
         shutil.rmtree(racine, ignore_errors=True)
-    print(f'essai_versions_hub : {passes} vérifications passées, {len(echecs)} échec(s)'
+    print(f'{Path(sys.argv[0]).stem} : {passes} vérifications passées, {len(echecs)} échec(s)'
           + (' : ' + ', '.join(echecs) if echecs else ''))
     sys.exit(code)
 

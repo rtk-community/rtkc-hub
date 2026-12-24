@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
-/* Versions publiées du hub : ce que routes_host.c demande à routes_versions.c. */
+/* Versions publiées et mise à jour du hub : ce que les autres routes demandent à routes_versions.c. */
 #ifndef MH_VERSIONS_ROUTES_H
 #define MH_VERSIONS_ROUTES_H
 
@@ -16,5 +16,9 @@ NODISCARD int mh_versions_installable(mh_db *db, const char *etiquette);
 void mh_versions_revoir_demande(mh_db *db);
 /* Au relevé de l'agent : close la recherche demandée si le dépôt a été interrogé depuis. */
 void mh_versions_relevees(mh_db *db, const json_t *updates);
+
+/* Pendant une mise à jour du hub : 409 avec `pourquoi`, et vrai. */
+NODISCARD bool mh_maj_refuser(mh_ctx *c, const char *pourquoi);
+#define MH_MAJ_REFUS "refusé : le hub se met à jour. À redemander quand le bandeau dira « terminée »."
 
 #endif

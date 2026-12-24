@@ -570,7 +570,7 @@ void mh_h_host_request(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "agent serveur non configuré (HOST_AGENT_TOKEN)", 0);
 		goto done;
 	}
-	if (mh_nul_500(c, u.name, u.name_len))
+	if (mh_nul_500(c, u.name, u.name_len) || mh_maj_refuser(c, MH_MAJ_REFUS))
 		goto done;
 	if (version) {
 		int ici = mh_versions_installable(db, version);
@@ -605,7 +605,8 @@ void mh_h_host_cancel_request(mh_ctx *c)
 	mh_user u;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_require(c, &u, MH_ROLE_ADMIN)) {
+	if (mh_require(c, &u, MH_ROLE_ADMIN) &&
+	    !mh_maj_refuser(c, "trop tard pour annuler : la mise à jour a commencé")) {
 		/* L'agent retire la demande du dossier de l'hôte à son prochain relevé (≤ 30 s). */
 		PGresult *r = mh_q(db, SQL_C_HOST_CANCEL, 0, nullptr, nullptr);
 		if (mh_db_ok(r)) {

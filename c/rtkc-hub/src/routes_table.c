@@ -181,6 +181,7 @@ void mh_h_c_seul_planif_ajouter(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_retirer(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_maj_suivi(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_versions_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_versions_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_versions_chercher(mh_ctx *c) __attribute__((weak));
@@ -902,6 +903,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/host/release", mh_h_c_seul_versions_lire, 0, "c_seul::versions_lire"},
 	{"PUT", "/api/v1/host/release", mh_h_c_seul_versions_regler, 0, "c_seul::versions_regler"},
 	{"POST", "/api/v1/host/release/search", mh_h_c_seul_versions_chercher, 0, "c_seul::versions_chercher"},
+	{"GET", "/api/v1/host/update-progress", mh_h_c_seul_maj_suivi, 0, "c_seul::maj_suivi"},
 	{"GET", "/api/v1/caster/settings", mh_h_c_seul_caster_settings, 0, "c_seul::caster_settings"},
 	{"PUT", "/api/v1/caster/settings", mh_h_c_seul_caster_settings_regler, 0, "c_seul::caster_settings_regler"},
 	{"POST", "/api/v1/caster/hot-reload", mh_h_c_seul_caster_hot_reload, 0, "c_seul::caster_hot_reload"},

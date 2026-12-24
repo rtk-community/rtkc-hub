@@ -8,6 +8,8 @@
  *                                     équipe : état complet ; « banner » rempli pour l'administrateur
  *   POST /api/v1/host/release/search  administrateur : demande à la machine d'interroger le dépôt
  *                                     (rien n'est installé) ; 409 si une autre demande attend
+ *   GET  /api/v1/host/update-progress administrateur : mise à jour du hub en cours ou dernière faite
+ *                                     (maj_suivi.h)
  *   PUT  /api/v1/host/release         administrateur humain : {"candidates": bool}, éteint d'origine
  *
  * L'installation passe par POST /api/v1/host/request, action « hub-update@vX.Y.Z » (routes_host.c).
@@ -23,6 +25,7 @@
 #include "comptes.h"
 #include "host.h"
 #include "log.h"
+#include "maj_suivi.h"
 #include "outils_routes.h"
 #include "routes.h"
 #include "versions_etiquette.h"
@@ -284,6 +287,50 @@ void mh_h_c_seul_versions_regler(mh_ctx *c)
 	repondre(c, db, &u);
 out:
 	json_decref(corps);
+	mh_user_free(&u);
+	mh_db_release(c->app->db, db);
+}
+
+bool mh_maj_refuser(mh_ctx *c, const char *pourquoi)
+{
+	if (!mh_maj_en_cours())
+		return false;
+	mh_api_error(c, MH_E_CONFLICT, nullptr, pourquoi, 0);
+	return true;
+}
+
+/* GET /api/v1/host/update-progress : ce que dit la machine de la mise à jour du hub, et la demande de
+ * mise à jour qui attend encore son passage (10 minutes au plus, comme dans routes_host.c). */
+void mh_h_c_seul_maj_suivi(mh_ctx *c)
+{
+	mh_user u;
+	mh_db *db = administrateur(c, false, &u);
+	if (!db)
+		return;
+	json_t *vue = mh_maj_maintenant(), *demande = json_null();
+	const char *etat = json_string_value(json_object_get(vue, "etat"));
+	const char *debut = json_string_value(json_object_get(vue, "debut"));
+	if (etat && strcmp(etat, "en_cours") != 0 && strcmp(etat, "sans_nouvelles") != 0) {
+		PGresult *r = mh_q(db,
+				   "SELECT request, to_char(requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
+				   " FROM host_state WHERE id = 1 AND (request = 'hub-update' OR request LIKE 'hub-update@%')"
+				   " AND requested_at" VALABLE,
+				   0, nullptr, nullptr);
+		if (!mh_db_ok(r)) {
+			mh_db_error(c, r);
+			PQclear(r);
+			json_decref(vue);
+			goto out;
+		}
+		/* Plus ancienne que le début du suivi : c'est celle qui a été faite. */
+		if (PQntuples(r) == 1 && (!debut || strcmp(debut, PQgetvalue(r, 0, 1)) < 0))
+			demande = json_pack("{s:s, s:s}", "action", PQgetvalue(r, 0, 0), "requested_at", PQgetvalue(r, 0, 1));
+		PQclear(r);
+	}
+	json_object_set_new(vue, "demande", demande);
+	mh_resp_json(c, 200, vue);
+	mh_no_store(c);
+out:
 	mh_user_free(&u);
 	mh_db_release(c->app->db, db);
 }

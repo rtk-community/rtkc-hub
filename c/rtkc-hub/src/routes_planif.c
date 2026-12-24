@@ -32,6 +32,7 @@
 #include "fenetres.h"
 #include "json.h"
 #include "log.h"
+#include "maj_suivi.h"
 #include "outils_routes.h"
 #include "planif.h"
 #include "routes.h"
@@ -403,12 +404,16 @@ out:
 
 /* Au relevé de l'agent (POST /host/report, après la mise à jour de host_state, avant la lecture
  * de la demande) : transmet l'action dont la fenêtre est en cours, abandonne celles dont la
- * fenêtre est passée. Les erreurs ne touchent pas la réponse au relevé (journal seulement). */
+ * fenêtre est passée ; rien pendant une mise à jour du hub. Les erreurs ne touchent pas la réponse
+ * au relevé (journal seulement). */
 void mh_planif_livrer(mh_ctx *c, mh_db *db)
 {
 	json_t *stock = nullptr, *livrer = nullptr, *abandons = nullptr, *n = nullptr;
 	mh_fenetres l = {0};
 	bool tx = false;
+	/* Mise à jour du hub en cours : rien n'est transmis ni abandonné, la machine refuserait. */
+	if (mh_maj_en_cours())
+		return;
 	/* Réglage coupé ou rien de planifié : une lecture, ni transaction ni verrou. */
 	if (lire(db, &stock) != 0) {
 		mh_warn("planification : réglage hote:planification illisible, rien transmis");
