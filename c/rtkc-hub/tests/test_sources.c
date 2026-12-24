@@ -72,6 +72,15 @@ int main(void)
 	rendu(1, "b", "x y", 0, true);
 	vider_sources(&avance);
 	vider_sources(&precedente);
+	mh_config ici = {0}, autre = {0};
+	couvert_cfg = &ici;
+	couvert = 8;
+	assert(partage_possible(&ici, 8, false));
+	assert(!partage_possible(&ici, 9, false));
+	assert(!partage_possible(&autre, 7, false));
+	assert(!partage_possible(&ici, 7, true));
+	couvert_cfg = nullptr;
+	assert(!partage_possible(&ici, 7, false));
 	puts("Sources : réutilisation, ordre, changements, échecs et compatibilité vérifiés");
 	return 0;
 }

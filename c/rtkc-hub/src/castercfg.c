@@ -1484,8 +1484,21 @@ static int caster_yaml_vbs(const mh_config *cfg, bool actif)
 	return w;
 }
 
+/* Un résultat n'est partageable qu'entre appels déjà signalés avant
+ * l'instantané, avec la même configuration immuable du processus. */
+static _Atomic uint64_t demandes;
+static uint64_t couvert;
+static int couvert_rc;
+static const mh_config *couvert_cfg;
+
+static bool partage_possible(const mh_config *cfg, uint64_t numero, bool force)
+{
+	return !force && couvert_cfg == cfg && numero <= couvert;
+}
+
 static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, size_t el)
 {
+	uint64_t moi = atomic_fetch_add(&demandes, 1) + 1, jusqua = 0;
 	pthread_mutex_lock(&sync_lock);
 	int lfd = -1;
 	table_source nouvelle = {0};
@@ -1501,6 +1514,13 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		snprintf(err, el, "lecture de la configuration du caster impossible");
 		goto out;
 	}
+	if (partage_possible(cfg, moi, force)) {
+		rover_auth_ok = true;
+		int resultat = couvert_rc;
+		pthread_mutex_unlock(&sync_lock);
+		return resultat;
+	}
+	couvert_cfg = nullptr;
 	preparer_sources(db, cfg);
 	lfd = lock_dir(cfg);
 	if (lfd < 0) {
@@ -1509,6 +1529,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	}
 	/* Le même instantané pour la table, les droits et les blocages. Ne jamais valider
 	 * une transaction de l'appelant, ni publier ses changements non validés. */
+	jusqua = atomic_load(&demandes);
 	if (mh_db_begin(db) != 0) {
 		snprintf(err, el, "lecture de la configuration du caster impossible");
 		goto out;
@@ -1567,8 +1588,12 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		rc = 1;
 	}
 out:
-	if (rc >= 0)
+	if (rc >= 0) {
 		remplacer_sources(&precedente, &nouvelle);
+		couvert_cfg = cfg;
+		couvert = jusqua;
+		couvert_rc = rc;
+	}
 	vider_sources(&nouvelle);
 	vider_sources(&avance);
 	if (tx)

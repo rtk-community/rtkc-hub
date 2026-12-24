@@ -211,3 +211,7 @@ nettoyé provoque un nouveau calcul. La mémoire temporaire est libérée en fin
 Une corruption en mémoire peut persister jusqu'au redémarrage du processus.
 Les fichiers et le format des réglages restent identiques. Pour revenir en arrière,
 il suffit de remettre l'image précédente.
+
+Des appels simultanés du même processus peuvent partager une publication réussie
+si leurs demandes précèdent l'ouverture de son instantané. Une demande forcée
+effectue toujours son propre passage. Aucun délai de regroupement n'est ajouté.
