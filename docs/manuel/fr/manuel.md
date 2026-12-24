@@ -402,8 +402,13 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 
 ### Ginan : SSR régional
 
-**Éteint par défaut.** Pour l'allumer : installer avec `install.sh --ginan` (ou
-`COMPOSE_PROFILES=ginan` dans `.env`), puis allumer l’interrupteur **Ginan** en haut du sous-onglet
+**Éteint par défaut.** Pour l'allumer : l’installer d’abord sur le serveur, dans le dossier du
+hub : ajouter `ginan` à la ligne `COMPOSE_PROFILES` du fichier `.env`, en gardant les profils déjà
+présents (par exemple `COMPOSE_PROFILES=vbs,ginan`), puis lancer `docker compose up -d ginan`. Sur ARM64
+(Raspberry Pi), construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
+`deploy/ginan/README.md`. Sur un serveur loué,
+`sudo ./deploy/install.sh --vps --ginan` ajoute le profil lui-même ; sans `--vps`, l’option `--ginan` ne
+fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** en haut du sous-onglet
 **Ginan** de la page **Calculs GNSS**. Allumer l’interrupteur n’installe pas le programme : sans lui,
 la page le dit et rien n’est publié. Limites d’origine : 8 Go de mémoire et 4 cœurs pour le calcul
 (`GINAN_MEMORY`, `GINAN_CPUS`), 1 Go pour sa base de données ; la place disque n’a pas été mesurée.

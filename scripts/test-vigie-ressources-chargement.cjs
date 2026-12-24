@@ -129,7 +129,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await page.goto('about:blank');
   await ouvrir('ressources.html');
   await bloc.locator('[data-ress="sans-ginan"]').waitFor();
-  assert.match(await bloc.locator('[data-ress="sans-ginan"]').innerText(), /Ginan n’est pas installé sur ce serveur/);
+  assert.match(await bloc.locator('[data-ress="sans-ginan"]').innerText(), /Ginan n’est pas installé sur ce serveur.*COMPOSE_PROFILES.*docker compose up -d ginan/);
   sansGinan = false;
   console.log('ok    Ginan absent du relevé : dit « non installé » au-dessus de son budget');
 

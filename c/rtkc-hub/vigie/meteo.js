@@ -222,7 +222,7 @@
       // Volet « Avancé » (ou volet d'un panneau) : fermé d'origine, l'état choisi est gardé.
       volet: function (id, resume, corps, defaut) {
         var ouvert = Object.prototype.hasOwnProperty.call(ouverts, id) ? ouverts[id] : !!defaut;
-        return '<details data-mv="' + id + '"' + (ouvert ? " open" : "") + ' style="margin-top:14px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600"><span style="color:var(--mut);display:flex">' +
+        return '<details data-mv="' + id + '"' + (ouvert ? " open" : "") + ' style="margin-top:14px"><summary class="deplier"><span style="color:var(--mut);display:flex">' +
           VR.ico(VR.I.reglages, { taille: 16 }) + "</span>" + resume + '</summary><div style="margin-top:6px">' + corps + "</div></details>";
       },
       note: function (texte) { return '<p style="margin:12px 0 0;font-size:13px;line-height:1.55;color:var(--ink2)">' + texte + "</p>"; },

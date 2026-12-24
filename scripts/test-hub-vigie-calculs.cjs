@@ -411,13 +411,47 @@ function fauxCaster() {
     const memM = /\n  ginan-mongo:\n[\s\S]*?mem_limit: "?(\d+)g/.exec(compose);
     ok(memG && cpuG && memM && t.includes(`jusqu’à ${memG[1]} Go de mémoire et ${cpuG[1]} cœurs`) && t.includes(`sa base de données ${memM[1]} Go de plus`) && /La place disque n’a pas été mesurée/.test(t),
       '[ginan : éteint] mémoire et cœurs = limites de docker-compose.yml, place disque dite non mesurée');
-    ok(/Programme inconnu : pas de relevé du serveur/.test(t) && t.includes('./deploy/install.sh --ginan'), '[ginan : éteint] programme : inconnu sans relevé du serveur, commande d\'installation dite');
+    ok(/Programme inconnu : pas de relevé du serveur/.test(t), '[ginan : éteint] programme : inconnu sans relevé du serveur');
+    // La marche à suivre dite est celle qui agit : profil « ginan » de docker-compose.yml. L'installateur,
+    // lui, ne lit --ginan qu'avec --vps : la page et les manuels ne le conseillent jamais seul.
+    {
+      const lireF = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8');
+      const service = (nom) => new RegExp('\\n  ' + nom + ':\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n|\\n[a-z])').exec(compose)[1];
+      ok(['ginan', 'ginan-mongo'].every((s) => /profiles: \[ginan\]/.test(service(s))) && /ginan-mongo:/.test(service('ginan')), '[ginan : installer] docker-compose.yml : le profil « ginan » démarre Ginan et sa base');
+      const inst = lireF('deploy/install.sh').split('\n');
+      const debut = inst.findIndex((l, i) => l === 'if [ "$VPS" = 1 ]; then' && /PARE_FEU_SSH_PARTOUT/.test(inst.slice(i, i + 6).join(' ')));
+      const fin = inst.findIndex((l, i) => i > debut && l === 'fi');
+      const agit = inst.map((l, i) => [l, i]).filter(([l]) => /"\$GINAN" = 1/.test(l) && !/"\$VPS" = 1/.test(l) && !/say "Mode/.test(l)).map(([, i]) => i);
+      const seulVps = debut > 0 && agit.length > 0 && agit.every((i) => i > debut && i < fin);
+      ok(seulVps, '[ginan : installer] install.sh : --ginan n\'agit que dans la partie --vps (lignes ' + agit.map((i) => i + 1) + ')');
+      const juste = (x) => /ginan/.test(x) && /COMPOSE_PROFILES/.test(x) && /docker compose up -d ginan/.test(x) && /GINAN_IMAGE/.test(x) && /deploy\/ginan\/README\.md/.test(x) &&
+        !/install\.sh(?! --vps)[^.;]{0,40}--ginan/.test(x);
+      ok(juste(t) && !/install\.sh/.test(t) && /gardant les profils déjà présents/.test(t), '[ginan : installer] la page donne le profil, la commande, l\'image ARM64 et le guide');
+      for (const f of ['docs/manuel/fr/manuel.md', 'docs/manuel/en/manual.md', 'c/rtkc-hub/vigie/ginan.js', 'c/rtkc-hub/vigie/ressources.js']) {
+        ok(!/install\.sh(?! --vps)[^.;]{0,40}--ginan/.test(lireF(f)) && /docker compose up -d ginan/.test(lireF(f)), '[ginan : installer] ' + f + ' : même marche à suivre, jamais --ginan sans --vps');
+      }
+      ok(/docker compose up -d ginan/.test(lireF('deploy/ginan/README.md')) && /GINAN_IMAGE/.test(lireF('deploy/ginan/README.md')), '[ginan : installer] le guide cité donne la même commande');
+    }
     ok(!/tourne sur le serveur|toutes les \d+ s/.test(await main(p).innerText()), '[ginan : éteint] à l\'écran, rien n\'affirme que Ginan tourne ni à quelle cadence il publie');
     const volet = p.locator('[data-lang]:not([hidden]) #gn-details');
     ok(await volet.evaluate((e) => !e.open) && !await p.locator('#gn-mp').isVisible() && await p.locator('#ppp-bases').isVisible() && await p.locator('#ssr-combinaison').isVisible(),
       '[ginan : éteint] réglages et détails repliés ; PPP des bases et combinaison (sans rapport avec Ginan) en vue');
+    const chevron = () => volet.locator('summary').first().evaluate((e) => { const s = getComputedStyle(e, '::after'); return s.content !== 'none' && parseFloat(s.width) >= 8 && s.borderBottomWidth === '2px' ? s.transform : null; });
+    const ferme = await chevron();
+    ok(ferme, '[ginan : éteint] le volet fermé montre un chevron');
     await volet.locator('summary').first().click();
     ok(await p.locator('#gn-mp').isVisible(), '[ginan : éteint] le volet s\'ouvre d\'un geste');
+    ok(await chevron() && await chevron() !== ferme, '[ginan : éteint] ouvert, le chevron se retourne');
+    // Anciens favoris vers une partie maintenant repliée : le volet s'ouvre et la partie est à l'écran.
+    for (const id of ['gn-observe', 'gn-ecartees', 'gn-reglages']) {
+      await p.goto('about:blank');
+      await ouvrir(p, 'ginan.html#' + id);
+      const vu = await p.waitForFunction((x) => { const e = document.getElementById(x), r = e && e.getBoundingClientRect(); return e && e.checkVisibility() && r.top < innerHeight && r.bottom > 0; }, id, { timeout: 5000 }).then(() => true, () => false);
+      ok(vu, '[ginan : éteint] ginan.html#' + id + ' ouvre le volet et montre la partie');
+    }
+    await p.goto('about:blank');
+    await ouvrir(p, 'ginan.html');
+    await volet.locator('summary').first().click();
     t = await texte(panneau(p, 'Ce que Ginan publierait sur GINAN0'));
     ok(/Éteint : rien n’est publié\. Allumé, Ginan devrait publier ce qui suit/.test(t), '[ginan : éteint] « Ce que Ginan publierait », rien n\'est publié (' + t.slice(0, 120) + ')');
     ok((await main(p).locator('section.p > h2, section.p h2').allTextContents()).every((x) => !/^Ce que Ginan publie sur/.test(x)), '[ginan : éteint] aucun panneau « Ce que Ginan publie »');
@@ -471,7 +505,36 @@ function fauxCaster() {
     eq(await etatInter('#gn-en'), ['BUTTON', 'switch', 'true', 'true'], '[ginan : interrupteur] allumé');
     let cfg = (await api(p, 'GET', '/api/v1/ssr')).j.config;
     ok(cfg.ginan_enabled === true && cfg.ginan_mountpoint === 'GINANESS0' && cfg.ginan_orbit_mountpoint === null, '[ginan : réglages] activé, GINANESS0, orbites inchangées (hub)');
-    ok(/^Aucun état de Ginan/.test(await etatG()), '[ginan : bandeau] activé sans état du service : « Aucun état de Ginan » (rien d\'inventé)');
+    t = await etatG();
+    ok(/^Aucun état de Ginan/.test(t), '[ginan : bandeau] activé sans état du service : « Aucun état de Ginan » (rien d\'inventé)');
+    ok(t.includes('Rôle source « ginan » absente') && t.includes('Mémoire inconnue') && t.includes('Flux reçu jamais'), '[ginan : bandeau] activé sans relevé : rôle, mémoire et flux dits absents, inconnue, jamais (' + t + ')');
+    // Clavier : l'interrupteur garde le focus après une bascule réussie comme après un refus du serveur.
+    const actif = () => p.evaluate(() => document.activeElement && document.activeElement.id);
+    const bascule = async (id, etatVoulu) => {
+      await p.locator(id).focus();
+      await p.keyboard.press('Space');
+      await p.locator(id + '[aria-checked="' + etatVoulu + '"]').waitFor();
+      await p.waitForLoadState('networkidle');
+      return [await actif(), await p.locator(id).getAttribute('aria-busy')];
+    };
+    eq(await bascule('#gn-en', false), ['gn-en', null], '[ginan : clavier] éteint à la barre d\'espace : focus gardé');
+    eq(await bascule('#gn-en', true), ['gn-en', null], '[ginan : clavier] allumé à la barre d\'espace : focus gardé');
+    const panne = async (chemin, id) => {
+      let envois = 0;
+      await p.route('**' + chemin, (q) => { if (q.request().method() === 'GET') return q.continue(); envois++; return new Promise((f) => setTimeout(f, 400)).then(() => q.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"panne"}' })); });
+      const avant = await p.locator(id).getAttribute('aria-checked');
+      await p.locator(id).focus();
+      await p.keyboard.press('Space');
+      await p.keyboard.press('Space');
+      await message(p, /Échec : panne/);
+      eq([await actif(), await p.locator(id).getAttribute('aria-checked'), envois, await p.locator(id).getAttribute('aria-busy')], [id.slice(1), avant, 1, null], '[ginan : clavier] ' + id + ', panne du serveur : focus gardé, état inchangé, un seul envoi malgré deux appuis');
+      await p.unroute('**' + chemin);
+      await ouvrir(p, 'ginan.html');
+    };
+    await panne('/api/v1/ssr', '#gn-en');
+    await panne('/api/v1/ssr/ginan/observation/settings', '#gn-obs-basculer');
+    eq(await bascule('#gn-obs-basculer', true), ['gn-obs-basculer', null], '[ginan : clavier] lecture du flux allumée : focus gardé');
+    eq(await bascule('#gn-obs-basculer', false), ['gn-obs-basculer', null], '[ginan : clavier] lecture du flux éteinte : focus gardé');
     ok(/Aucune génération/.test(await texte(panneau(p, 'Dernière génération'))), '[ginan : dernière génération] « Aucune génération : service gnss-ssr en marche ? »');
     // Orbites de départ : refus de confirmation, puis éphémérides seules, puis un autre flux SSR.
     p.reponse = false;
@@ -504,15 +567,15 @@ function fauxCaster() {
       (${G}, (now() AT TIME ZONE 'UTC')::date - 1, 1000, 990, '{10,20,10,10}', '{0.02,0.03,0.02,0.02}'),
       (${G}, (now() AT TIME ZONE 'UTC')::date - 2, 1000, 950, '{10,20,10,10}', '{0.02,0.03,0.02,0.02}'),
       (${G}, (now() AT TIME ZONE 'UTC')::date - 3, 1000, 500, '{40,80,60,50}', '{0.1,0.2,0.1,0.1}')`);
-    let tSans = '';
-    for (const avec of [false, true]) {
+    let tSans = '', tVide = '';
+    for (const avec of [null, false, true]) {
       const rep = await fetch(HUB + '/api/v1/host/report', { method: 'POST', headers: { 'content-type': 'application/json', 'x-host-token': a['jeton-agent'] }, body: JSON.stringify({
         cpu_pct: 12.5, load_1: 0.4, temp_c: 48.2, mem_used_pct: 37, swap_used_pct: 1, disk_used_pct: 55, net_rx_bps: 12000, net_tx_bps: 34000, throttled: false,
         data: { disks: [], ifaces: [], uptime_s: 200000, capacity: { online_cpu_ids: [0, 1, 2, 3], memory_bytes: 8000000000 },
-          containers: [{ name: avec ? 'hub-ginan-1' : 'hub-db-1', service: avec ? 'ginan' : 'db', image: 'essai:local', state: 'running', health: 'healthy', cpu_pct: 150, mem_bytes: 2500000000, restarts: 0, image_version: null }] },
+          containers: avec === null ? [] : [{ name: avec ? 'hub-ginan-1' : 'hub-db-1', service: avec ? 'ginan' : 'db', image: 'essai:local', state: 'running', health: 'healthy', cpu_pct: 150, mem_bytes: 2500000000, restarts: 0, image_version: null }] },
         inventory: { hostname: 'essai', os: 'Debian 12', kernel: '6.1', model: 'Machine d’essai', cpus: 4, mem_total_bytes: 8000000000, docker: '27.1', hub_version: '0.1.0', arch: 'aarch64' } }) });
       ok(rep.status === 200 || rep.status === 204, '[ginan : mémoire] relevé factice de l\'agent de la machine accepté (' + rep.status + ')');
-      if (!avec) { await ouvrir(p, 'ginan.html'); tSans = await etatG(); }
+      if (!avec) { await ouvrir(p, 'ginan.html'); if (avec === null) tVide = await etatG(); else tSans = await etatG(); }
     }
     await ouvrir(p, 'ginan.html');
     t = await etatG();
@@ -520,7 +583,9 @@ function fauxCaster() {
       t.includes('Mémoire 2,5 Go sur 8') && /Flux reçu il y a 3 min/.test(t), '[ginan : bandeau] état du service, bases données, rôle, mémoire relevée, flux vu il y a 3 min (' + t + ')');
     const res = (await api(p, 'GET', '/api/v1/host/resources')).j;
     // Relevé frais sans conteneur « ginan » : la page dit que le programme manque.
-    ok(/^Ginan allumé, programme non installé/.test(tSans) && tSans.includes('./deploy/install.sh --ginan'), '[ginan : bandeau] relevé sans conteneur Ginan : « programme non installé » (' + tSans.slice(0, 120) + ')');
+    // Relevé frais mais vide (l'agent n'a pas pu lire Docker) : l'état du programme est inconnu, pas « absent ».
+    ok(/^Ginan configuré, flux absent/.test(tVide) && !/non installé/.test(tVide), '[ginan : bandeau] relevé sans aucun service : rien n\'est dit absent (' + tVide.slice(0, 120) + ')');
+    ok(/^Ginan allumé, programme non installé/.test(tSans) && tSans.includes('docker compose up -d ginan'), '[ginan : bandeau] relevé sans conteneur Ginan : « programme non installé » (' + tSans.slice(0, 120) + ')');
     ok(res.observation.services.some((s) => s.service === 'ginan' && s.mem_bytes === 2500000000) && res.observation.capacity.memory_bytes === 8000000000, '[ginan : mémoire] = /api/v1/host/resources (service ginan, capacité)');
     t = await texte(panneau(p, 'Bases écartées'));
     ok(t.startsWith('Bases écartées 3 sur 4') && /1 Bases sans position de référence/.test(t) && /1 Antenne inconnue ou « NONE »/.test(t) && /1 Interrupteur Ginan coupé/.test(t),

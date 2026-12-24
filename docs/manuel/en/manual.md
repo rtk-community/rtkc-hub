@@ -401,8 +401,13 @@ credentials (stored server-side, never displayed again) or environment variable.
 
 ### Ginan: regional SSR
 
-**Off by default.** To turn it on: install with `install.sh --ginan` (or
-`COMPOSE_PROFILES=ginan` in `.env`), then turn on the **Ginan** switch at the top of the **Ginan**
+**Off by default.** To turn it on: first install it on the server, in the hub folder: add
+`ginan` to the `COMPOSE_PROFILES` line of the `.env` file, keeping the profiles already there (for
+example `COMPOSE_PROFILES=vbs,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
+first build the image and give its name in `GINAN_IMAGE`; the step by step is in
+`deploy/ginan/README.md`. On a rented server,
+`sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
+does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch at the top of the **Ginan**
 sub-tab of the **GNSS processing** page. The switch does not install the program: without it, the
 page says so and nothing is published. Default limits: 8 GB of memory and 4 cores for the computation
 (`GINAN_MEMORY`, `GINAN_CPUS`), 1 GB for its database; disk space has not been measured. Until

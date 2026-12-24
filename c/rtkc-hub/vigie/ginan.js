@@ -31,10 +31,10 @@
       chip: { eteint: "Ginan désactivé", sansEtat: "Aucun état de Ginan (service gnss-ssr ?)", marche: "Ginan en marche", absent: "Ginan configuré, flux absent", no_dir: "Dossier de Ginan non défini",
         error: "Ginan en erreur", disabled: "Ginan désactivé" },
       // Interrupteur, programme installé ou non, ce qu'il faut prévoir (limites de docker-compose.yml, profil « ginan »).
-      programme: "Programme", prog: { present: "installé", arrete: function (e) { return "installé, conteneur arrêté (" + e + ")"; }, absent: "non installé sur ce serveur", inconnu: "inconnu : pas de relevé du serveur" },
+      programme: "Programme", prog: { present: "installé", arrete: function (e) { return "installé, conteneur arrêté (" + e + ")"; }, absent: "non installé sur ce serveur", inconnu: "inconnu : pas de relevé du serveur", illisible: "inconnu : le serveur n’a pas pu lire ses services" },
       chipSansProg: "Ginan allumé, programme non installé", fluxAucun: "aucun : rien n’est publié", interG: "Ginan", inter: { on: "allumé", off: "éteint" },
       prevoir: function (t) { return "<b>Avant d’allumer.</b> Ginan est un programme à part, que l’installation ordinaire du hub n’apporte pas. Il peut prendre jusqu’à 8 Go de mémoire et 4 cœurs, et sa base de données 1 Go de plus (limites d’origine ; <code>GINAN_MEMORY</code> et <code>GINAN_CPUS</code> règlent celles du calcul). Prévoyez un serveur de 16 Go" + (t ? " ; celui-ci en a " + t : "") + ". La place disque n’a pas été mesurée."; },
-      installer: "Pour l’installer, sur le serveur : <code>./deploy/install.sh --ginan</code>. Allumer ici ne l’installe pas : le hub prépare seulement sa configuration et accepte son flux.",
+      installer: "Pour l’installer, sur le serveur, dans le dossier du hub : ajoutez <code>ginan</code> à la ligne <code>COMPOSE_PROFILES</code> du fichier <code>.env</code>, en gardant les profils déjà présents (par exemple <code>COMPOSE_PROFILES=vbs,ginan</code>), puis lancez <code>docker compose up -d ginan</code>. Sur ARM64 (Raspberry Pi), construisez d’abord l’image et donnez son nom dans <code>GINAN_IMAGE</code>. Pas à pas : <code>deploy/ginan/README.md</code>. Allumer ici ne l’installe pas : le hub prépare seulement sa configuration et accepte son flux.",
       allumerQ: { absent: "Le programme Ginan n’est pas installé sur ce serveur : rien ne sera publié tant qu’il manque. Allumer quand même ?", inconnu: "Le hub ne sait pas si le programme Ginan est installé sur ce serveur. Il peut prendre jusqu’à 9 Go de mémoire avec sa base de données. Allumer ?",
         present: "Allumer Ginan ? Il peut prendre jusqu’à 9 Go de mémoire avec sa base de données." },
       eteindreQ: function (m) { return "Éteindre Ginan ? Le caster n’acceptera plus son flux " + m + " : un rover qui l’utilise ne reçoit plus rien."; },
@@ -137,10 +137,10 @@
       notes: "Setup notes", aide: "/help#engine",
       chip: { eteint: "Ginan off", sansEtat: "No Ginan state (gnss-ssr service?)", marche: "Ginan running", absent: "Ginan configured, stream missing", no_dir: "Ginan folder not set",
         error: "Ginan in error", disabled: "Ginan off" },
-      programme: "Program", prog: { present: "installed", arrete: function (e) { return "installed, container stopped (" + e + ")"; }, absent: "not installed on this server", inconnu: "unknown: no reading from the server" },
+      programme: "Program", prog: { present: "installed", arrete: function (e) { return "installed, container stopped (" + e + ")"; }, absent: "not installed on this server", inconnu: "unknown: no reading from the server", illisible: "unknown: the server could not read its services" },
       chipSansProg: "Ginan on, program not installed", fluxAucun: "none: nothing is published", interG: "Ginan", inter: { on: "on", off: "off" },
       prevoir: function (t) { return "<b>Before turning it on.</b> Ginan is a separate program that the ordinary hub installation does not bring. It can take up to 8 GB of memory and 4 cores, and its database 1 GB more (default limits; <code>GINAN_MEMORY</code> and <code>GINAN_CPUS</code> set those of the computation). Plan for a 16 GB server" + (t ? "; this one has " + t : "") + ". Disk space has not been measured."; },
-      installer: "To install it, on the server: <code>./deploy/install.sh --ginan</code>. Turning it on here does not install it: the hub only prepares its configuration and accepts its stream.",
+      installer: "To install it, on the server, in the hub folder: add <code>ginan</code> to the <code>COMPOSE_PROFILES</code> line of the <code>.env</code> file, keeping the profiles already there (for example <code>COMPOSE_PROFILES=vbs,ginan</code>), then run <code>docker compose up -d ginan</code>. On ARM64 (Raspberry Pi), first build the image and give its name in <code>GINAN_IMAGE</code>. Step by step: <code>deploy/ginan/README.md</code>. Turning it on here does not install it: the hub only prepares its configuration and accepts its stream.",
       allumerQ: { absent: "The Ginan program is not installed on this server: nothing will be published while it is missing. Turn on anyway?", inconnu: "The hub does not know whether the Ginan program is installed on this server. It can take up to 9 GB of memory with its database. Turn on?",
         present: "Turn Ginan on? It can take up to 9 GB of memory with its database." },
       eteindreQ: function (m) { return "Turn Ginan off? The caster will no longer accept its stream " + m + ": a rover using it receives nothing more."; },
@@ -240,6 +240,7 @@
     }
   };
   var message = null, orbChoix = null, place = false;
+  var envoi = false; // écriture en cours : un second clic est ignoré, sans éteindre le bouton (il perdrait le focus)
   var deplie = false; // volet « Réglages et détails de Ginan » (Ginan éteint), gardé ouvert d'une relecture à l'autre
 
   function esc(s) { return Vigie.esc(s); }
@@ -260,8 +261,9 @@
   // Relevé de l'agent du serveur, seulement s'il est frais ; sinon null (rien n'est supposé).
   function releve(d) { var o = d.res && d.res.observation; return o && o.fresh === true && Array.isArray(o.services) ? o : null; }
   function service(o) { return o ? o.services.find(function (s) { return s.service === "ginan"; }) || null : null; }
-  // Programme Ginan : « present » (conteneur vu par l'agent), « absent » (relevé frais sans conteneur), « inconnu ».
-  function programme(d) { var o = releve(d); return !o ? "inconnu" : service(o) ? "present" : "absent"; }
+  // Programme Ginan : « present » (conteneur vu par l'agent), « absent » (relevé frais qui montre d'autres services,
+  // sans lui), « inconnu ». Une liste vide veut dire que l'agent n'a pas pu lire Docker, pas que Ginan manque.
+  function programme(d) { var o = releve(d); return !o || !o.services.length ? "inconnu" : service(o) ? "present" : "absent"; }
   function enDirect(d) { var g = d.ssr.ginan; return !!(d.ssr.config && d.ssr.config.ginan_enabled && g && g.stream && g.stream.live); }
   // Interrupteur : bouton (rôle « switch ») pour qui peut agir, image de l'état sinon.
   function inter(id, nom, on, peut, mots) {
@@ -275,7 +277,7 @@
   // Éteint : une ligne (état, rien n'est publié, programme installé ou non) et ce qu'il faut prévoir avant d'allumer.
   function etatEteint(lg, t, d, op) {
     var b = basesActives(d), g = d.ssr.ginan, stations = g && Array.isArray(g.stations) ? g.stations.length : 0, pr = programme(d), o = releve(d);
-    var svc = service(o), prog = pr === "present" && svc.state && svc.state !== "running" ? t.prog.arrete(esc(svc.state)) : t.prog[pr];
+    var svc = service(o), prog = pr === "present" && svc.state && svc.state !== "running" ? t.prog.arrete(esc(svc.state)) : pr === "inconnu" && o ? t.prog.illisible : t.prog[pr];
     var total = o && o.capacity && o.capacity.memory_bytes;
     return '<section class="p c12" id="gn-etat"><div style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + inter("gn-en", t.interG, false, op, lg) + VC.pastille("mut", t.chip.eteint) + VC.chiffres([
       [t.flux, t.fluxAucun], [t.programme, prog], [t.donnees, b ? t.sur(stations, b.length) : String(stations)]]) + "</div>" +
@@ -609,7 +611,7 @@
       // Éteint : la ligne d'état, puis tout ce qui concerne Ginan dans un volet fermé ; le PPP des bases, le
       // contrôle par les voisines et la combinaison SSR ne dépendent pas de Ginan et restent en vue.
       if (d.ssr.config && !d.ssr.config.ginan_enabled) {
-        return haut + '<div class="g">' + etat(lg, t, d, op) + '</div><details id="gn-details"' + (deplie ? " open" : "") + ' style="margin-top:14px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600"><span style="color:var(--mut);display:flex">' +
+        return haut + '<div class="g">' + etat(lg, t, d, op) + '</div><details id="gn-details"' + (deplie ? " open" : "") + ' style="margin-top:14px"><summary class="deplier"><span style="color:var(--mut);display:flex">' +
           VR.ico(VR.I.reglages, { taille: 16 }) + "</span>" + t.details + '</summary><div class="g" style="margin-top:6px">' + vues + gin + "</div></details>" +
           '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + reste + "</div>";
       }
@@ -622,12 +624,16 @@
       var lg = o.langue(), t = TXT[lg], m = t.msg;
       var $ = function (id) { return main.ownerDocument.getElementById(id); };
       var dire = function (sorte, texte) { message = { sorte: sorte, texte: texte }; o.rendre(); };
-      var echec = function (bt) { return function (e) { if (bt) { bt.disabled = false; } dire("err", m.echec + VR.raison(e, lg)); }; };
+      var echec = function (e) { envoi = false; dire("err", m.echec + VR.raison(e, lg)); };
+      // Le rendu qui suit une écriture (réussie ou non) rend les boutons à nouveau actifs.
+      envoi = false;
+      main.querySelectorAll("button[aria-busy]").forEach(function (x) { x.removeAttribute("aria-busy"); });
+      var occuper = function (bt) { if (envoi) { return false; } envoi = true; bt.setAttribute("aria-busy", "true"); return true; };
       var envoyer = function (bt, chemin, corps, texte) {
-        bt.disabled = true;
-        return o.api(chemin, { methode: "PATCH", corps: corps }).then(function (r) {
+        if (!occuper(bt)) { return; }
+        o.api(chemin, { methode: "PATCH", corps: corps }).then(function (r) {
           message = { sorte: r && r.caster_warning ? "warn" : "ok", texte: r && r.caster_warning ? r.caster_warning : texte }; orbChoix = null; o.rafraichir();
-        }, echec(bt));
+        }, echec);
       };
       var b = $("gn-notes");
       if (b) { b.addEventListener("click", function () { location.assign(t.aide); }); }
@@ -639,7 +645,8 @@
         });
       });
       // Adresse avec ancre (#ppp-bases, #ppp-voisines) : placée une fois, au premier affichage.
-      if (location.hash && !place) { var cible = $(location.hash.slice(1)); if (cible) { place = true; setTimeout(function () { cible.scrollIntoView({ block: "start" }); }, 0); } }
+      // Une cible repliée (Ginan demandé et observé, bases écartées : Ginan éteint) ouvre son volet.
+      if (location.hash && !place) { var cible = $(location.hash.slice(1)), replie = cible && cible.closest("#gn-details"); if (replie) { replie.open = true; deplie = true; } if (cible) { place = true; setTimeout(function () { cible.scrollIntoView({ block: "start" }); }, 0); } }
       b = $("gn-voir");
       if (b) { b.addEventListener("click", function () { var c = $("gn-ecartees"); if (c) { c.scrollIntoView({ block: "start" }); var a = c.querySelector("a"); if (a) { a.focus(); } } }); }
       // Ginan fictif : aucune commande d'écriture branchée (boutons et champs déjà désactivés).
@@ -651,6 +658,7 @@
       if (b && b.nodeName === "BUTTON") {
         var be = b, allumerG = !(d.ssr.config && d.ssr.config.ginan_enabled), pr = programme(d);
         be.addEventListener("click", function () {
+          if (envoi) { return; }
           var mp = $("gn-mp");
           if (orbChoix || (mp && mp.value.trim() !== String(d.ssr.config.ginan_mountpoint || ""))) { deplie = true; dire("warn", m.brouillon); return; }
           if (!VR.confirmer(allumerG ? t.allumerQ[pr] : t.eteindreQ(d.ssr.config.ginan_mountpoint || "GINAN0"))) { return; }
@@ -662,10 +670,10 @@
       if (b && b.nodeName === "BUTTON" && d.gobs) {
         var bo = b, allumer = !d.gobs.enabled;
         bo.addEventListener("click", function () {
-          bo.disabled = true;
+          if (!occuper(bo)) { return; }
           o.api("/api/v1/ssr/ginan/observation/settings", { methode: "PUT", corps: { enabled: allumer } }).then(function () {
             message = { sorte: "ok", texte: allumer ? t.obs.msgOn : t.obs.msgOff }; o.rafraichir();
-          }, echec(bo));
+          }, echec);
         });
       }
       var src = VC.sourceGinan(d.ssr);
