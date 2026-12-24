@@ -312,8 +312,8 @@ services:
   # page « Serveur » (GET /containers/json, /containers/<id>/json et /stats, rien d'autre ; voir
   # c/rtkc-hub/src/host_main.c). Le « :ro » n'empêche pas d'écrire dans un socket : une
   # faille chez lui donnerait la machine. Limité : aucun port, aucune capacité, aucune
-  # élévation, système de fichiers en lecture seule. Un filtre du socket (lecture seule) est
-  # prévu avant publication (rapport d'audit, « Reste à faire »).
+  # élévation, système de fichiers en lecture seule. Le socket n'est pas filtré : aucun filtre
+  # (lecture seule) n'est en place entre cet agent et Docker.
   host:
     image: rtkc-hub/hub:local
     command: ["/usr/local/bin/hub-host"]

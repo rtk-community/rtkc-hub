@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Polices de l'interface Vigie (hub C et Station C)
 
-Copie, octet pour octet, de `docs/maquettes/station-accueil/vigie/polices/` (mêmes fichiers d'origine, **non modifiés**, copiés depuis le dépôt Google Fonts
-(<https://github.com/google/fonts>, branche `main`, le 06/12/2026) ; seul le nom du fichier change). Ils sont intégrés au programme par `../embarquer.c` et servis à `/vigie/polices/`.
+Fichiers d'origine, **non modifiés**, copiés depuis le dépôt Google Fonts
+(<https://github.com/google/fonts>, branche `main`, le 06/12/2026) ; seul le nom du fichier change. Ils sont intégrés au programme par `../embarquer.c` et servis à `/vigie/polices/`.
 Licence : SIL Open Font License 1.1, texte complet dans les fichiers `OFL-*.txt`.
 
 | Fichier | Fichier d'origine | SHA-256 | Licence |

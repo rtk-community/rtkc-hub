@@ -1,8 +1,8 @@
 # Paragraphe « repérage des flux en double » pour la politique de confidentialité du hub
 
 **PROPOSITION, à approuver par le propriétaire.** Brouillon seul : rien n'est publié, rien n'est
-en vigueur, aucun texte existant n'est modifié. Étape 0 de `docs/conception/anti-minage.md`
-(§ 10) ; données et durées : § 8 et § 9 de cette note ; clause correspondante des conditions :
+en vigueur, aucun texte existant n'est modifié. Étape 0 de la note de conception
+« anti-minage » (§ 10), qui n'est pas dans ce dépôt ; données et durées : § 8 et § 9 de cette note ; clause correspondante des conditions :
 `docs/legal/conditions-usage-clause-republication.md`.
 
 ## Où vit le texte en vigueur

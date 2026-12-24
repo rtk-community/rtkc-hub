@@ -355,7 +355,7 @@ liste `MH_METEO_MODULES` de `src/meteo_sources.c` ; le fichier dans `mk/meteo_so
 de l'administration, la table, le cache, le débit, le quota, le journal, l'accord par base et les
 routes ne changent pas.
 
-Source : `c/rtkc-hub/src/meteo_sources.h`, `docs/conception/meteo-sources.md`, `CHANGELOG.md`
+Source : `c/rtkc-hub/src/meteo_sources.h`, `CHANGELOG.md`
 (« Hub C, sources météo »), pages officielles d'Open-Meteo (lues le 16/12/2026).
 
 ## 6. Ce qui est gardé
@@ -386,7 +386,7 @@ Source : `CHANGELOG.md`, `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
 ## 8. Ce que le dépôt ne précise pas
 
 - Ce que devient l'export SINEX-TRO déjà produit quand on l'éteint.
-- Les seuils d'un « bon » accord avec la station EPN : à fixer par un protocole de mesure ; le protocole proposé (à valider) est dans `docs/protocoles/meteo-gnss-accord-epn.md`.
+- Les seuils d'un « bon » accord avec la station EPN : à fixer par un protocole de mesure (pas encore écrit dans ce dépôt).
 - Le format réel d'Open-Meteo, les prix de ses offres payantes et ses réponses de limite (voir la
   section 5).
 - Aucune de ces fonctions n'a été essayée contre les vrais serveurs publics (essais sur de faux
