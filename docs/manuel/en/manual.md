@@ -380,8 +380,8 @@ credentials (stored server-side, never displayed again) or environment variable.
 - **Read sourcetable**: reads the **public** sourcetable of the given caster, **without
   credentials**, and lists its streams; clicking a line fills in the mountpoint.
 - **Dedicated hub account**: an IGS/EUREF account generally accepts only one connection; a second
-  connection drops the first (incident of 2/11: a station's campaign was interrupted). Accounts
-  listed in `SSR_RESERVED_ACCOUNTS` are rejected, and the service never connects with them.
+  connection drops the first. Accounts listed in `SSR_RESERVED_ACCOUNTS` are rejected, and the
+  service never connects with them.
 - **Combination**: several providers combined and published as IGS SSR (`SSRA00RTK0`).
   **Off by default**, and no source is declared at installation: declare at least one source,
   then enable the combination on this page.
@@ -518,12 +518,12 @@ other devices stay signed in.
 **Two-factor authentication** (Accounts tab, each user for their own account): "Activer", password,
 QR code to scan with an authenticator app (Aegis, FreeOTP, Google Authenticator, 1Password…; the
 phone can additionally require a fingerprint or face), first code, then ten **recovery codes**
-shown once. From then on, login asks for a code; it is not asked again gesture by gesture (owner's decision,
-11 Nov 2026): the session opened at login is enough until you sign out. A code works only once; the secret is
+shown once. From then on, login asks for a code; it is not asked again gesture by gesture:
+the session opened at login is enough until you sign out. A code works only once; the secret is
 encrypted in the database. Lost phone: a recovery code, another administrator ("Retirer la 2FA"),
 or as a last resort `hubctl user totp-off <account>` on the hub machine. `HUB_MFA=required`
 (`.env`) refuses sensitive actions to accounts without it (default: `optional`). Planned, as
-options (decision of 12/11/2026): WebAuthn passkeys (Face ID, Windows Hello, fingerprint: no
+options, not done yet: WebAuthn passkeys (Face ID, Windows Hello, fingerprint: no
 biometric data leaves the device), QR-code login from a phone, and two-factor authentication on the
 Station; never face recognition by the server or by a camera.
 
@@ -793,7 +793,7 @@ password) and restarts for a few seconds; the page comes back by itself. One cha
 Still set in the file: ADVNULLANTENNA, hub links, backup. Local outputs
 (local NTRIP caster, TCP server, serial port) are added with "Add a local output".
 
-Also in Settings (competitive audit, 6 Nov):
+Also in Settings:
 
 - **Per-caster filters**: "RTCM types removed for this caster" and "Only these types" (Onocoy,
   Geodnet and Centipède do not expect the same; `drop_types`, `keep_types`).
@@ -885,7 +885,7 @@ installed for A/B updates and the state of updates offered by the hub. Once **si
   `install.sh`, old name accepted) carries out. Without that service (container, installation older than 6/11), the
   buttons are greyed out; running `install.sh` again installs it.
 
-**Sign-in: one password** (owner's decision, 11 Nov 2026, choice A). No more action code nor
+**Sign-in: one password.** No more action code nor
 authenticator code for every gesture. The page can be read freely on the network; to change
 anything you must be signed in with the **station password**, asked **once** per device: the
 session lasts until the **Sign out** button at the top right (closing the tab or restarting the
@@ -1298,7 +1298,7 @@ output. Nothing already running is cut.
 
 ### Tabs and sub-tabs (11 Nov)
 
-Owner's decision: six tabs, in this order — **Status · Settings · Recordings · Streams · Diagnostics ·
+Six tabs, in this order — **Status · Settings · Recordings · Streams · Diagnostics ·
 System**. The Hub tab is gone: the hub link ("Link the station to the hub", tracked receivers,
 unlink), the suggested correction and the hub's advice are in **Settings › Station**; receiver
 maintenance and its web page in **System › Receivers**; the machine charts in **System › Machine**
@@ -1723,21 +1723,19 @@ Update archives are limited to 128 MiB compressed and 257 MiB decompressed
 (headers included). Ambiguous binaries, non-regular members and
 invalid gzip CRCs are rejected before trying the binary.
 
-### Autonomous Station positioning (S2 preparation)
+### Autonomous Station positioning
 
-A GPS/Galileo code solver is available for local tests: ionosphere-free combinations,
+The Station computes its own GPS/Galileo code position: ionosphere-free combinations,
 per-system clocks, Earth rotation, troposphere and a 10-degree elevation mask. It
-rejects insufficient observations and rank-deficient geometry. It is not yet connected
-to the Streams page or alerts. Code biases and real-observation performance remain
-under evaluation.
+rejects insufficient observations and rank-deficient geometry. Code biases and
+real-observation performance remain under evaluation.
 
 The autonomous monitoring window keeps at most 120 East/North/Up offsets over one
 hour, with one attempt every 30 seconds. A median is hidden after 60 seconds without
-a solution. A backward clock jump clears the window. Prepared thresholds are strictly
-above 5 m horizontal or 10 m vertical with at least 60 solutions; findings are not yet wired.
+a solution. A backward clock jump clears the window.
 
-S2 is now connected in Station: observations at most 5 seconds old, repeated epochs
-rejected, calculation at most every 30 seconds, median E/N/H in status and Streams.
+The Station only uses observations at most 5 seconds old and rejects repeated epochs.
+The E/N/H median is shown in status and Streams.
 The agent emits position.autonomous_offset after 60 solutions above 5 m horizontal
 or 10 m vertical. Input switching clears history and decoder fragments. The diagnostic
 does not change settings.
@@ -1753,7 +1751,7 @@ reaped. Frames exercise transport, not GNSS positioning. The block is included
 in e2e.sh; the full E2E campaign has not yet been run.
 
 
-### Mosaic profile: S4 documentation check
+### Mosaic profile: documentation check
 
 The Septentrio mosaic-X5 v4.14.10 reference guide (23 September 2024)
 confirms `setDataInOut, USB1, , RTCMv3+SBF` (pages 166–167), followed by
@@ -2020,7 +2018,7 @@ Rules in detail, page by page: `docs/securite/csp-hub-c.md`.
 ## 23. Data retention
 
 The **C hub** purges what it records in its database after **6 months** (182 days): this is the
-ceiling decided for the network (decision of 8 December 2026), for anything that carries an IP
+ceiling decided for the network, for anything that carries an IP
 address, an account or a rover position. The ceiling can only be **lowered**. The switchover check
 and the page security policy report have their own settings, with the same 182-day ceiling. Kept
 apart, for now: the Station sessions, which are not purged yet.
@@ -2045,7 +2043,7 @@ administrator can change the duration.
 - account **sign-in addresses**, browser **sessions** (even signed out), address **blocks** lifted
   or expired, **pairing requests** closed or expired, **Décipède devices** seen, **moderation log**:
   the chosen duration;
-- **unresolved alerts**: the chosen duration, but at least 30 days (decision of 10 December 2026),
+- **unresolved alerts**: the chosen duration, but at least 30 days,
   so that a lasting fault does not raise its alert again every day when the chosen duration is short;
 - **measurements and series** (stream quality, traffic, telemetry, base positions, machine state)
   and **rover sessions**: the shorter of the chosen duration and `RETENTION_DAYS` (startup setting,

@@ -1789,25 +1789,22 @@ Les archives de mise à jour sont limitées à 128 Mio compressés et 257 Mio d�
 (en-têtes compris). Un binaire ambigu, un membre non ordinaire ou un
 CRC gzip invalide est refusé avant l'essai du binaire.
 
-### Calcul autonome Station (en préparation)
+### Calcul autonome Station
 
-Un solveur en code GPS/Galileo est disponible pour les essais locaux : combinaison
+La Station calcule elle-même une position en code GPS/Galileo : combinaison
 sans ionosphère, horloge par constellation, rotation terrestre, troposphère et masque
-à 10 degrés. Il refuse les observations insuffisantes ou une géométrie de rang incomplet.
-Ce composant n'est pas encore relié à la page Flux ni aux alertes. Les biais de code
-et les performances sur observations réelles restent à évaluer.
+à 10 degrés. Elle refuse les observations insuffisantes ou une géométrie de rang incomplet.
+Les biais de code et les performances sur observations réelles restent à évaluer.
 
 Le composant de fenêtre du contrôle autonome conserve au plus 120 écarts Est/Nord/Haut
 sur une heure, à raison d'une tentative toutes les 30 secondes. Une médiane sans
 solution depuis plus de 60 secondes est masquée. Un recul de l'horloge vide la fenêtre.
-Les seuils préparés sont strictement supérieurs à 5 m horizontalement ou 10 m
-verticalement, avec au moins 60 solutions ; aucun constat n'est encore branché.
 
-S2 est maintenant raccordé dans Station : observations récentes uniquement (5 s au
-plus), époques répétées refusées, calcul au plus toutes les 30 s, médiane E/N/H dans
-l'état et l'onglet Flux. L'agent émet position.autonomous_offset après 60 solutions
-et dépassement strict de 5 m horizontal ou 10 m vertical. La bascule d'entrée vide
-l'historique et les fragments du décodeur. Le diagnostic ne change aucun réglage.
+La Station n'emploie que des observations récentes (5 s au plus) et refuse les époques
+répétées. La médiane E/N/H est dans l'état et l'onglet Flux. L'agent émet
+position.autonomous_offset après 60 solutions et dépassement strict de 5 m horizontal ou
+10 m vertical. La bascule d'entrée vide l'historique et les fragments du décodeur. Le
+diagnostic ne change aucun réglage.
 
 ### Banc local Station–caster–rover
 
@@ -1821,7 +1818,7 @@ créés sont récoltés. Les trames servent à éprouver le transport, pas le ca
 Le bloc est ajouté à e2e.sh ; la campagne E2E globale reste à exécuter.
 
 
-### Profil mosaic : contrôle documentaire S4
+### Profil mosaic : contrôle documentaire
 
 Le guide Septentrio mosaic-X5 v4.14.10 du 23 septembre 2024 confirme
 `setDataInOut, USB1, , RTCMv3+SBF` (pages 166–167) puis
