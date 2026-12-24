@@ -11,7 +11,7 @@ puis vérifie :
      un client qui lit reçoit toutes ses réponses, même par milliers ; un rover qui a pris du retard
      garde sa session, ses trames et ses réponses ;
   2. un rover qui ne lit plus rend sa place en moins d'une minute, en clair comme en TLS ; un rover
-     lent, ou un rover à qui le caster n'envoie rien, garde la sienne ;
+     lent (200 ko/s), ou un rover à qui le caster n'envoie rien, garde la sienne ;
   3. la base ne répond plus (la grappe jetable est suspendue) pendant qu'un appareil est connecté :
      le hub continue de répondre et de relayer les corrections ; au retour de la base, l'appareil
      reçoit les événements arrivés entre-temps ;
