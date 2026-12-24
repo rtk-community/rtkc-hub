@@ -68,6 +68,7 @@
       mReessayer: "Réessayer ce qui reste",
       mChange: "Les réglages du hub ont changé entre-temps : rien n’a été envoyé. Relisez cette fenêtre, mise à jour, avant de continuer.",
       mPlusRien: "Les réglages du hub ont changé entre-temps : rien n’a été envoyé, et il ne reste rien à faire.",
+      mSaisie: function (noms) { return "Rien n’a été envoyé : une saisie n’est pas enregistrée (" + noms + "). Cliquez d’abord sur « Enregistrer » ou « Annuler », en bas de la page."; },
       mRelire: "Le hub n’a pas rendu ses réglages : rien n’a été envoyé. Réessayez dans un instant.",
       pasPret: function (nom, raison) { return nom + " : coupé. " + raison; },
       kpPasPret: "Indice Kp pas prêt : donnez l’adresse du fichier de la NOAA (Avancé).",
@@ -137,6 +138,7 @@
       mReessayer: "Retry what is left",
       mChange: "The hub’s settings changed in the meantime: nothing was sent. Read this updated window again before going on.",
       mPlusRien: "The hub’s settings changed in the meantime: nothing was sent, and there is nothing left to do.",
+      mSaisie: function (noms) { return "Nothing was sent: an entry is not saved (" + noms + "). First click “Save” or “Cancel”, at the bottom of the page."; },
       mRelire: "The hub did not return its settings: nothing was sent. Try again in a moment.",
       pasPret: function (nom, raison) { return nom + ": off. " + raison; },
       kpPasPret: "Kp index not ready: give the address of the NOAA file (Advanced).",
@@ -593,11 +595,23 @@
         return true;
       });
     }
+    // L'interrupteur d'ensemble n'envoie que ce que le hub garde. Un champ tapé et pas enregistré montrerait donc
+    // autre chose que ce qui serait allumé : la page demande d'abord d'enregistrer ou d'annuler.
+    function saisieEnCours() {
+      var noms = champs.filter(function (c) { return M.modifie(c); }).map(function (c) { return c.libelle; });
+      if (!noms.length) { return false; }
+      focusApres = "maitre";
+      S.annoncer("maitre", "warn", x.mSaisie(noms.join(", ")));
+      outils.rendre();
+      return true;
+    }
     var bm = main.querySelector("button[data-mt-maitre]");
     if (bm) {
       bm.addEventListener("click", function () {
         if (enCours || S.dialogueOuvert()) { return; }
-        var voulu = bm.getAttribute("aria-checked") !== "true", vu = apercu(d, voulu);
+        var voulu = bm.getAttribute("aria-checked") !== "true";
+        if (voulu && saisieEnCours()) { return; }
+        var vu = apercu(d, voulu);
         if (!vu.pl.etapes.length) {
           focusApres = "maitre";
           S.annoncer("maitre", "warn", [voulu ? x.mRien : x.mRienAEteindre].concat(vu.raisons).join(" "));
@@ -609,7 +623,7 @@
     }
 
     var actions = {
-      maitreReessayer: function () { if (suite) { executer(suite.voulu, apercu(d, suite.voulu), false); } },
+      maitreReessayer: function () { if (suite && !(suite.voulu && saisieEnCours())) { executer(suite.voulu, apercu(d, suite.voulu), false); } },
       annuler: function () { S.oublier(champs.map(function (c) { return c.id; })); outils.rendre(); },
       enregistrer: function (b) {
         var faux = champs.filter(function (c) { return M.erreur(c); })[0];

@@ -27,6 +27,7 @@ l'autre, chaque partie **prête**. Une partie sans adresse (le Kp et l'EPN sur u
 et dit pourquoi : la page ne pose aucune adresse pour elles. Si aucune adresse n'est réglée pour
 Open-Meteo, elle pose celle du service en ligne, avec le modèle `dwd_icon_seamless`, 10 appels par
 minute, 8 000 par jour et un âge maximal de 4 h 30 ; une adresse déjà réglée est gardée telle quelle.
+Un champ tapé mais pas enregistré doit d'abord être enregistré ou annulé : la page le demande.
 Au clic de la fenêtre, la page relit d'abord les réglages du hub : si quelqu'un les a changés
 entre-temps, rien n'est envoyé et la fenêtre est montrée de nouveau, à jour.
 Si le hub refuse une étape, la page s'arrête, montre l'état vrai et propose « Réessayer ce qui reste ».

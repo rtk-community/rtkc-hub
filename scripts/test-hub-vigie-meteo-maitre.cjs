@@ -569,6 +569,32 @@ function hubNeuf(o) {
       await s.fermer();
     }
 
+    // ------------------------------------------------------------ 11. une adresse tapée et pas enregistrée : la page demande d'abord d'enregistrer ou d'annuler
+    {
+      const h = hubNeuf(), s = await ouvrir(h);
+      await s.bloc.locator('details[data-mv="om-avance"] > summary').click();
+      await s.bloc.locator('#mt-om-url').fill(ADRESSE_LOCALE);
+      await s.maitre.click();
+      await s.bandeau.locator('.msg').waitFor();
+      const t = await s.texteBandeau();
+      ok(t.includes('une saisie n’est pas enregistrée (Adresse d’Open-Meteo)') && t.includes('« Enregistrer » ou « Annuler »'), 'adresse tapée, pas enregistrée : la page le dit et demande d\'enregistrer ou d\'annuler');
+      eq([await s.dlg.count(), h.ecritures.length], [0, 0], 'adresse tapée, pas enregistrée : aucune fenêtre, aucune écriture');
+      eq(await s.bloc.locator('#mt-om-url').inputValue(), ADRESSE_LOCALE, 'adresse tapée, pas enregistrée : la saisie est gardée');
+      await s.bloc.locator('[data-mt-barre] button').last().click();
+      await s.page.waitForFunction(() => { const b = document.querySelector('[data-lang]:not([hidden]) [data-mt-barre]'); return b && b.style.display === 'none'; });
+      eq(h.src.url, ADRESSE_LOCALE, '« Enregistrer » : l\'adresse tapée est dans le hub');
+      await fenetre(s);
+      await valider(s, 'Allumer', 'active');
+      await calme(s);
+      eq([h.src.enabled, h.src.url], [true, ADRESSE_LOCALE], 'puis l\'interrupteur d\'ensemble : l\'adresse enregistrée est allumée, pas celle du service en ligne');
+      // Éteindre n'utilise aucun champ : une saisie en cours ne l'empêche pas.
+      await s.bloc.locator('#mt-om-debit').fill('7');
+      await fenetre(s);
+      await valider(s, 'Éteindre', 'coupe');
+      eq(h.src.enabled, false, 'saisie en cours : « Éteindre » reste possible');
+      await s.fermer();
+    }
+
     // ------------------------------------------------------------ tout le scénario : jamais l'accord, jamais les rovers, rien ne sort
     const toutes = tous.reduce((r, h) => r.concat(h.requetes), []);
     ok(toutes.filter((r) => !r.startsWith('GET ')).length >= 20, 'le scénario a bien envoyé des écritures (' + toutes.filter((r) => !r.startsWith('GET ')).length + ')');
