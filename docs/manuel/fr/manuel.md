@@ -314,7 +314,9 @@ garde pour lui.
    de phase L1**, l'**ARP** et le **repère au sol** ; écarts-types ; avertissements (produits
    rapides, calibration incomplète, session courte, ambiguïtés flottantes).
 6. **Adopter** le point voulu : il devient la référence de la base (diffusé en 1005 par le relais,
-   utilisé par les contrôles).
+   utilisé par les contrôles). Pour le repère au sol, le relais ajoute la hauteur de l'ARP et diffuse
+   l'ARP ; sans cette hauteur, ou si la Station en déclare une autre, il attend et l'indique dans son
+   statut.
 
 Quel point adopter : avec `ADVNULLANTENNA` dans le flux, les rovers ne corrigent pas l'antenne de la
 base ; la coordonnée à diffuser est celle du **centre de phase L1**. Avec le vrai nom d'antenne en
@@ -427,7 +429,7 @@ aussi.
 **Contrôle RTK** : lignes de base continues depuis les voisines (éphémérides radiodiffusées,
 ambiguïtés fixées), écarts millimétriques sans SSR. L'**ajustement réseau** désigne la station
 déplacée (la base ou sa référence). **Aligner les références sur le réseau** rend les positions
-cohérentes entre elles.
+cohérentes entre elles ; une base dont la référence est au repère au sol est laissée de côté et nommée.
 
 **Couplage RTK + PPP** (bloc de la fiche, bases suivies par les deux) : à chaque époque, la
 solution PPP (produits SSR) et la solution RTK (base voisine) sont comparées (test χ²) puis

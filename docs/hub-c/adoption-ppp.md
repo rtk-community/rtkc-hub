@@ -13,7 +13,7 @@ l'essai : [`adoption-ppp-resultats.json`](adoption-ppp-resultats.json).
 - La réponse ne dit **jamais** « diffusée » : une adoption acceptée est « enregistrée, diffusion en
   attente » (ou « aucun relais à vérifier »). Les tâches de fond du hub (`mh-poller`) relisent
   ensuite le flux de chaque relais de la base comme un client NTRIP ; quand la 1005 lue est la
-  nouvelle position (1 mm au plus par axe), la fiche passe à « diffusée et vérifiée ». Tant que ce
+  nouvelle position, ramenée à l'antenne si la référence est au repère au sol (1 mm au plus par axe), la fiche passe à « diffusée et vérifiée ». Tant que ce
   n'est pas le cas, chaque contrôle est daté avec sa cause, et une alerte `adoption:<base>` est levée
   après 5 minutes.
 - Le relais (`mh-transform`, règle `position_from_reference`) relit la référence toutes les 5 s et
@@ -89,5 +89,7 @@ La référence des bases et leur historique (`bases`, `base_positions`) restent 
 - Le critère d'adoption ne regarde que le nombre de solutions moyennées, pas leur dispersion ni la
   durée couverte.
 - L'adoption ne change pas le repère ni le point d'antenne de la base : elle les note tels qu'ils
-  sont.
+  sont. Une moyenne qui n'est pas au même point que la référence (repère au sol d'un côté, antenne de
+  l'autre) est refusée (409) : [`point-reference.md`](point-reference.md). Entre ARP et centre de phase,
+  elle reste admise : l'écart va de quelques centimètres à plus de 10 cm selon l'antenne.
 - La vérification lit le flux des relais du hub ; ce que reçoivent les Stations n'est pas vérifié.

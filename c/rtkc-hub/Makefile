@@ -245,7 +245,7 @@ HUB_SRC += src/vbs_journal.c src/routes_vbs_journal.c
 # Interrupteur du VBS (propre au hub C ; réglage en base, VBS_ENABLE comme valeur de départ).
 HUB_SRC += src/routes_vbs_actif.c
 # Adoption PPP d'une position de référence (propre au hub C, migration 0182) : src/routes_adoption.c.
-HUB_SRC += src/routes_adoption.c
+HUB_SRC += src/routes_adoption.c src/point_reference.c src/ppp.c
 # Âges des corrections SSR par constellation (propre au hub C, migration 0183, éteint par défaut) :
 # routes et partie pure (src/ssr_ages.c, aussi dans mh-ssr : mk/ssr.mk). Règles : mk/ssr_obs.mk.
 HUB_SRC += src/routes_ssr_obs.c src/ssr_ages.c
@@ -395,7 +395,7 @@ POLLER_SRC += src/rover_controles.c
 # lecture des relais par le client NTRIP (ntrip.c) et décodage des 1005 (libgnss) ; dans mh-poller
 # seulement (POLLER_SRC sert aussi à d'autres programmes). Ginan observé (propre au hub C, migration
 # 0184, mk/ssr_obs.mk) : lecture du flux de Ginan sur le caster du hub, réglage éteint par défaut.
-POLLER_SEUL_SRC = src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
+POLLER_SEUL_SRC = src/point_reference.c src/ppp.c src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
 # Partie pure (lecture de la 1005 d'un flux, tolérance) : essai sous ASan/UBSan et valgrind.
 .PHONY: adoption-unitaire adoption-valgrind
 $(B)/test-adoption-san: tests/test_adoption.c src/adoption_pur.c src/adoption_diffusion.h $(GNSS_LIB_SAN) | $(B)
@@ -414,6 +414,12 @@ valgrind: adoption-valgrind
 essai-adoption-ppp: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-transform-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_adoption_ppp.py --c $(B)/mh-backoffice-san \
 		--poller $(B)/mh-poller-san --transform $(B)/mh-transform-san --faux-caster $(B)/faux-caster
+# Point de la position de référence (repère au sol, ARP, centre de phase) : relais, adoption, RINEX, PPK.
+.PHONY: essai-point-reference
+essai-point-reference: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-transform-san $(B)/faux-caster $(B)/mh-gnss
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_point_reference.py --c $(B)/mh-backoffice-san \
+		--poller $(B)/mh-poller-san --transform $(B)/mh-transform-san --faux-caster $(B)/faux-caster \
+		--gnss $(B)/mh-gnss
 $(B)/gc_%.o: ../../c_port/src/gc_%.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) -c $< -o $@
 $(B)/mh-poller: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(POLLER_SRC) $(POLLER_SEUL_SRC))) $(GNSS_LIB)
@@ -446,7 +452,7 @@ $(B)/mh-qc-cli: tools/mh_qc_cli.c $(QC_CLI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/mh_qc_cli.c $(QC_CLI_SRC) $(GNSS_LIB_SAN) -ljansson -levent -lssl -lcrypto -lz -lm -lpthread -o $@
 # mh-transform : relais transformateur (bin/gnss_transform.rs) ; modules de mh-poller, plus
 # les règles (transform.c), le client et la source NTRIP (ntrip.c) et c_port (gnss).
-TRANSFORM_SRC = $(filter-out src/poller_main.c src/poller.c,$(POLLER_SRC)) src/transform_main.c src/transform.c src/ntrip.c
+TRANSFORM_SRC = $(filter-out src/poller_main.c src/poller.c,$(POLLER_SRC)) src/transform_main.c src/transform.c src/ntrip.c src/point_reference.c src/ppp.c
 $(B)/mh-transform: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(TRANSFORM_SRC))) $(GNSS_LIB)
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ $(HUB_LIBS) -o $@
 # Compilé avec les assainisseurs : c'est lui que tools/compare_transform_service.py compare au Rust.
@@ -718,6 +724,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_banc_redemarrage.py --c $(B)/mh-backoffice-san
 	$(MAKE) essai-journaux-d4
 	$(MAKE) essai-adoption-ppp
+	$(MAKE) essai-point-reference
 	$(MAKE) essai-conservation
 	$(MAKE) essai-conservation-paris
 	$(MAKE) essai-alertes-envois

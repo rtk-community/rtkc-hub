@@ -234,7 +234,8 @@ aujourd'hui : il faudra un champ de vitesses pour les solutions journalières mi
 Quand une solution colle à la référence dans l'autre repère (≈ 1 m d'écart en 2026) mais pas dans
 le repère déclaré, l'alerte d'écart le dit (« la référence semble exprimée en ITRF2020 »).
 
-**Points.** RTCM 1005 donne l'ARP. Les bases Centipède annoncent **ADVNULLANTENNA** : leur position
+**Points.** RTCM 1005 donne l'ARP ; une référence au repère au sol y est ramenée avant diffusion, ou
+refusée sans hauteur d'antenne ([`hub-c/point-reference.md`](hub-c/point-reference.md)). Les bases Centipède annoncent **ADVNULLANTENNA** : leur position
 est alors celle du **centre de phase L1** (ARP + PCO L1 de l'antenne réelle, ≈ 6 cm en hauteur pour
 une antenne de type ANT3B). La colonne `bases.ref_point` (`arp`, `apc_l1`, `marker`) le dit ;
 NULL : déduit de l'antenne annoncée (ADVNULLANTENNA ou NONE → `apc_l1`, sinon ou 1033 pas encore vue → `arp`). Le hub exprime ses

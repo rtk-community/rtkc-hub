@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * Requêtes PROPRES AU HUB C qui lisent la référence d'une base avec son point (ref_point), l'antenne
+ * annoncée et la hauteur de l'ARP (point_reference.h). Les requêtes du Rust qu'elles remplacent
+ * restent dans sql_rust.h, inchangées ; les quatre colonnes ajoutées sont toujours les dernières et se
+ * lisent par mh_position_antenne_lue.
+ */
+#ifndef MH_SQL_POINT_REFERENCE_H
+#define MH_SQL_POINT_REFERENCE_H
+
+#include <stdlib.h>
+
+#include "db.h"
+#include "point_reference.h"
+
+/* Point, antenne annoncée, hauteur de l'ARP au hub, hauteur déclarée par la Station. */
+#define SQL_POINT_COLONNES                                                                         \
+	"b.ref_point, b.receiver->>'antenna' AS announced_antenna, b.arp_height_m,"                 \
+	" (SELECT CASE WHEN jsonb_typeof(pm.doc->'antenna'->'arp_height_m') = 'number'"             \
+	" THEN (pm.doc->'antenna'->>'arp_height_m')::float8 END"                                    \
+	" FROM station_metadata pm WHERE pm.mountpoint = b.mountpoint) AS station_arp_height_m"
+
+/* mh_position_antenne_de sur la ligne `i`, SQL_POINT_COLONNES à partir de la colonne `col`. */
+NODISCARD static inline bool mh_position_antenne_lue(const PGresult *r, int i, int col, const double ref[3],
+						     mh_position_antenne *out, char *err, size_t el)
+{
+	const char *t[4];
+	for (int k = 0; k < 4; k++)
+		t[k] = PQgetisnull(r, i, col + k) ? nullptr : PQgetvalue(r, i, col + k);
+	mh_hauteur_arp h = {.a_hub = t[2] != nullptr, .a_station = t[3] != nullptr,
+			    .hub_m = t[2] ? strtod(t[2], nullptr) : 0.0, .station_m = t[3] ? strtod(t[3], nullptr) : 0.0};
+	return mh_position_antenne_de(ref, t[0], t[1], h, out, err, el);
+}
+
+/* Relais (SQL_TRANSFORM_REFERENCE) : 0 à 3 position et repère, 4 à 7 le point. */
+#define SQL_TRANSFORM_REFERENCE_POINT                                                              \
+	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_frame, " SQL_POINT_COLONNES                         \
+	" FROM bases b WHERE b.mountpoint = $1"
+
+/* RINEX (SQL_RJ_PRODUCE) : 0 à 6 comme elle, 7 à 10 le point. */
+#define SQL_RJ_PRODUCE_POINT                                                                       \
+	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, COALESCE(s.reference_generation, 0) AS gen," \
+	" m.doc AS meta, base_antenna(b.mountpoint, b.receiver) AS antenna, " SQL_POINT_COLONNES     \
+	" FROM bases b LEFT JOIN station_state s ON s.mountpoint = b.mountpoint"                     \
+	" LEFT JOIN station_metadata m ON m.mountpoint = b.mountpoint"                               \
+	" WHERE b.mountpoint = $1"
+
+/* PPK (SQL_PPK_BASE_REF) : 0 à 7 comme elle, 8 à 11 le point. */
+#define SQL_PPK_BASE_REF_POINT                                                                     \
+	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.receiver,"                   \
+	" COALESCE(s.reference_generation, 0) AS gen,"                                               \
+	" base_antenna(b.mountpoint, b.receiver) AS antenna, " SQL_POINT_COLONNES                    \
+	" FROM bases b LEFT JOIN station_state s ON s.mountpoint = b.mountpoint"                     \
+	" WHERE b.mountpoint = $1"
+
+/* Écart suggéré à la Station (SQL_ST_REF_BASE) : 0 à 3 comme elle, 4 à 7 le point. */
+#define SQL_ST_REF_BASE_POINT                                                                      \
+	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, " SQL_POINT_COLONNES                        \
+	" FROM bases b WHERE b.mountpoint = $1 AND b.ref_x IS NOT NULL"
+
+/* Alignement sur le réseau (SQL_ENG_NETWORK_ADOPT) : la solution ne dit pas son point, elle n'est pas
+ * enregistrée comme repère au sol. Même filtre et mêmes colonnes ; puis les bases écartées. */
+#define SQL_RESEAU_ALIGNABLES                                                                      \
+	" n.mountpoint = b.mountpoint AND n.identifiable AND n.updated_at > now() - interval '10 minutes'" \
+	" AND ($1::text[] IS NULL OR b.mountpoint = ANY($1))"
+#define SQL_RESEAU_ALIGNER_POINT                                                                   \
+	"UPDATE bases b SET ref_x = n.x, ref_y = n.y, ref_z = n.z, ref_source = 'réseau', updated_at = now()" \
+	" FROM base_network n WHERE" SQL_RESEAU_ALIGNABLES " AND b.ref_point IS DISTINCT FROM 'marker'" \
+	" RETURNING b.mountpoint, n.de, n.dn, n.du, n.x, n.y, n.z"
+#define SQL_RESEAU_ECARTEES                                                                        \
+	"SELECT b.mountpoint FROM bases b, base_network n WHERE" SQL_RESEAU_ALIGNABLES                \
+	" AND b.ref_point = 'marker' ORDER BY b.mountpoint"
+
+/* Alertes de relais dont le relais n'existe plus (règle supprimée, désactivée ou autre cible). */
+#define SQL_TRANSFORM_ALERTES_ORPHELINES                                                           \
+	"SELECT a.key FROM alerts a WHERE a.resolved_at IS NULL AND a.key LIKE 'transform:%'"        \
+	" AND NOT EXISTS (SELECT 1 FROM transform_rules t WHERE t.enabled AND 'transform:' || t.target_mount = a.key)"
+
+/* Correction automatique (watch_db.c), $2 = source de la correction : une ligne si la position
+ * proposée n'est pas sûrement au point de la référence (écart de toute la hauteur d'antenne). La
+ * moyenne PPP dit son point ; RTK et réseau ne le disent pas : refusés pour un repère au sol. */
+#define SQL_WATCH_AUTRE_POINT                                                                      \
+	"SELECT 1 FROM bases b LEFT JOIN base_ppp_state s ON s.mountpoint = b.mountpoint"             \
+	" WHERE b.mountpoint = $1 AND (COALESCE(b.ref_point, '') = 'marker') IS DISTINCT FROM"       \
+	" ($2::text NOT IN ('rtk', 'réseau') AND COALESCE(s.feed->>'point', '') LIKE 'solutions exprimées au repère au sol de la référence%')"
+
+#endif

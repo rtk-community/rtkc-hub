@@ -124,6 +124,11 @@
     "raison": "La référence précède la migration 0188 qui indexe le dernier relevé du serveur. Seule la ligne réussie avec le libellé et l’empreinte exacts est admise.",
     "requise": true,
     "commit": "83bae52"
+   },
+   {
+    "ou": "version = 191 AND description = 'point reference'",
+    "raison": "migration 0191 (point de la position de référence : une 1005 déclarée par la Station efface le repère au sol ; nouvelle génération quand le point ou la hauteur déplacent la position diffusée ; hub C seulement, docs/hub-c/point-reference.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "8b900c7"
    }
   ],
   "base_sourcetable_presence": {

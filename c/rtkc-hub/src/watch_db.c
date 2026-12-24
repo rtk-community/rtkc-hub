@@ -23,6 +23,7 @@
 #include "json.h"
 #include "log.h"
 #include "publiques_bilan.h"
+#include "sql_point_reference.h"
 #include "sql_rust.h"
 #include "text.h"
 #include "watch.h"
@@ -197,6 +198,23 @@ static int corrected_position(mh_db *db, const char *mp, const char *source, dou
 	}
 	if (!mh_db_ok(r))
 		return dberr(r, err, el);
+	/* Propre au hub C : une position au repère au sol n'est pas corrigée par celle de l'antenne, ni
+	 * l'inverse (point_reference.h). Le verdict et l'alerte restent. */
+	const char *vp[2] = {mp, source};
+	PGresult *p = mh_q(db, SQL_WATCH_AUTRE_POINT, 2, vp, nullptr);
+	if (!mh_db_ok(p)) {
+		PQclear(r);
+		return dberr(p, err, el);
+	}
+	bool autre_point = PQntuples(p) > 0;
+	PQclear(p);
+	if (autre_point) {
+		PQclear(r);
+		mh_warn("surveillance : position de %s non corrigée, la solution %s n'est pas sûrement au point de la "
+			"référence (repère au sol)",
+			mp, *label);
+		return 0;
+	}
 	int found = 0;
 	if (PQntuples(r) >= 1 && !PQgetisnull(r, 0, 0) && !PQgetisnull(r, 0, 1) && !PQgetisnull(r, 0, 2) &&
 	    !PQgetisnull(r, 0, 3)) {

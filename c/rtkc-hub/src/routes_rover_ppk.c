@@ -32,6 +32,8 @@
 #include "routes_bases.h"
 #include "routes_upd.h"
 #include "rover_devices.h"
+#include "point_reference.h"
+#include "sql_point_reference.h"
 #include "sql_rust.h"
 #include "station.h"
 
@@ -119,7 +121,7 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 		goto out;
 	}
 	const char *vb[1] = {mp};
-	b = mh_qt(db, SQL_PPK_BASE_REF, 1, vb, nullptr, t1);
+	b = mh_qt(db, SQL_PPK_BASE_REF_POINT, 1, vb, nullptr, t1);
 	if (!mh_db_ok(b) || PQntuples(b) != 1) {
 		snprintf(err, el, "%s",
 			 mh_db_ok(b) ? "no rows returned by a query that expected to return at least one row"
@@ -133,6 +135,15 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	}
 	double pos[3] = {strtod(PQgetvalue(b, 0, 0), nullptr), strtod(PQgetvalue(b, 0, 1), nullptr),
 			 strtod(PQgetvalue(b, 0, 2), nullptr)};
+	/* Propre au hub C : base calculée à l'ARP ; repère au sol sans hauteur sûre : pas de calcul, les
+	 * altitudes seraient fausses de toute la hauteur d'antenne (point_reference.h). */
+	mh_position_antenne pa;
+	char refus[300];
+	if (!mh_position_antenne_lue(b, 0, 8, pos, &pa, refus, sizeof refus)) {
+		snprintf(err, el, "coordonnée de la base inutilisable : %s", refus);
+		goto out;
+	}
+	memcpy(pos, pa.pos, sizeof pos);
 	json_t *rcv = PQgetisnull(b, 0, 5) ? nullptr : mh_json_parse_serde(PQgetvalue(b, 0, 5), strlen(PQgetvalue(b, 0, 5)));
 	const json_t *rs = json_object_get(rcv, "receiver");
 	char *receiver = strdup(json_is_string(rs) ? json_string_value(rs) : "");
@@ -188,7 +199,8 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	char gen[64];
 	snprintf(gen, sizeof gen, "rtkc-hub %s", MH_VERSION);
 	json_t *ref = json_pack(
-	    "{s:s, s:f, s:f, s:f, s:o, s:I, s:o, s:s}", "point", "ARP", "x_m", pos[0], "y_m", pos[1], "z_m", pos[2],
+	    "{s:s, s:f, s:f, s:f, s:o, s:I, s:o, s:s}", "point",
+	    pa.point == MH_RP_ARP ? "ARP" : mh_ref_point_name(pa.point), "x_m", pos[0], "y_m", pos[1], "z_m", pos[2],
 	    "source", PQgetisnull(b, 0, 3) ? json_null() : json_string(PQgetvalue(b, 0, 3)), "generation",
 	    (json_int_t)mh_db_i64(b, 0, 6), "frame", PQgetisnull(b, 0, 4) ? json_null() : json_string(PQgetvalue(b, 0, 4)),
 	    "note", "positions du rover dans le repère de la coordonnée de référence de la base");

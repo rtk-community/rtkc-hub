@@ -8,6 +8,8 @@
 #ifndef MH_SQL_ADOPTION_H
 #define MH_SQL_ADOPTION_H
 
+#include "sql_point_reference.h"
+
 /* Clé du réglage « minimum de solutions moyennées » (settings, {"min_n": n}). */
 #define MH_ADOPTION_REGLAGE "ppp:adoption_min_n"
 /* Minimum du serveur sans réglage, bornes du réglage. */
@@ -26,14 +28,15 @@
 #define SQL_ADOPTION_DELAI_VERROU "SET LOCAL lock_timeout = '2s'"
 
 /* Référence en vigueur, verrouillée pour la transaction : ref_x/y/z, ref_source, ref_frame,
- * ref_point (la génération se relit à part, après le verrou). */
+ * ref_point, antenne annoncée (la génération se relit à part, après le verrou). */
 #define SQL_ADOPTION_BASE                                                                          \
-	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.ref_point"                  \
+	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.ref_point,"                 \
+	" b.receiver->>'antenna' AS announced_antenna"                                             \
 	" FROM bases b WHERE b.mountpoint = $1 FOR UPDATE OF b"
 
-/* Moyenne PPP et instant de la dernière solution. */
+/* Moyenne PPP, instant de la dernière solution et point auquel elle se rapporte. */
 #define SQL_ADOPTION_MOYENNE                                                                       \
-	"SELECT mean_x, mean_y, mean_z, mean_n, at FROM base_ppp_state WHERE mountpoint = $1"
+	"SELECT mean_x, mean_y, mean_z, mean_n, at, feed->>'point' FROM base_ppp_state WHERE mountpoint = $1"
 
 #define SQL_ADOPTION_GENERATION                                                                    \
 	"SELECT COALESCE((SELECT reference_generation FROM station_state WHERE mountpoint = $1), 0)"
@@ -84,10 +87,11 @@
 /* ---- contrôle de la diffusion (mh-poller, adoption_diffusion.c) ---- */
 
 /* Adoptions en attente : numéro, base, valeur adoptée, référence en vigueur, âge (s), dernière
- * cause notée. */
+ * cause notée, puis point de la référence (sql_point_reference.h). */
 #define SQL_ADOPTION_EN_ATTENTE                                                                    \
 	"SELECT a.id, a.mountpoint, a.x, a.y, a.z, b.ref_x, b.ref_y, b.ref_z,"                       \
-	" extract(epoch FROM now() - a.created_at)::float8, COALESCE(a.detail, '')"                 \
+	" extract(epoch FROM now() - a.created_at)::float8, COALESCE(a.detail, ''),"                \
+	" " SQL_POINT_COLONNES                                                                       \
 	" FROM base_reference_adoptions a JOIN bases b ON b.mountpoint = a.mountpoint"              \
 	" WHERE a.etat = 'diffusion_en_attente' ORDER BY a.id LIMIT 20"
 
