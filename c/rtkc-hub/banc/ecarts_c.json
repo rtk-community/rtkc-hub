@@ -665,7 +665,7 @@
     "user_agent": "signature du client NTRIP"
    },
    "raison": "les deux sessions restent dans le même ordre et les sept indicateurs restent identiques. Le lecteur ne reçoit aucun détail supplémentaire",
-   "decision": "docs/hub-c/administration-vbs.md, rubrique Rovers (423a8ae), couvre l’adresse (ip), la position (lat, lon) et l’agent utilisateur (user_agent). distance_km et software sont respectivement liés à la position et au logiciel client, sans mention explicite. Pour caster_id, class, nsats, quality, started_at et time_vbs_s, la décision du propriétaire reste attendue."
+   "decision": "docs/hub-c/administration-vbs.md, rubrique Rovers (423a8ae), couvre l’adresse (ip), la position (lat, lon) et l’agent utilisateur (user_agent). Les douze champs sont réservés à l'opérateur et à l'administrateur (décision du 24/12/2026). Le lecteur garde les sept indicateurs publics."
   },
   {
    "scenarios": [
