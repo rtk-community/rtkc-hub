@@ -12,6 +12,9 @@ var VigieMeteoBases = (function () {
   "use strict";
   var S = Systeme, esc = Vigie.esc;
   var ROUTE = "/api/v1/meteo/bases", RAPPEL = "/api/v1/meteo/accord/rappel";
+  // Offre gratuite d'Open-Meteo : son hôte, et le quota du jour à partir duquel seul un serveur local porterait
+  // plus de cases. En dessous, ou sur une autre adresse, c'est le quota réglé ici qui limite.
+  var HOTE_GRATUIT = /^https?:\/\/api\.open-meteo\.com[:\/]/i, QUOTA_OFFRE = 8000;
   var PAS = 50, PAGE = 500; // bases ajoutées à l'écran à la fois ; bases par réponse du hub, au plus
   var T = {
     fr: {
@@ -37,6 +40,9 @@ var VigieMeteoBases = (function () {
         orpheline: "Cette base n’a pas de propriétaire : personne ne peut donner l’accord.",
         position: "La base n’a pas de position enregistrée.",
         attente: "Aucune valeur encore. La première arrive au prochain relevé.",
+        inconnu: "Aucune valeur encore.",
+        vides: { quota: "Aucune valeur encore : le quota d’appels du jour est atteint.", limite: "Aucune valeur encore : Open-Meteo demande au hub d’attendre.", panne: "Aucune valeur encore : Open-Meteo ne répond pas.",
+          suspendue: "Aucune valeur encore : Open-Meteo a refusé le hub, les appels sont arrêtés.", rejet_source: "Aucune valeur encore : Open-Meteo refuse la demande (modèle, variable ou position)." },
         ancienne: function (a) { return "Dernière analyse trop ancienne (" + a + ")."; }
       },
       vide: "Aucune base sans accord.",
@@ -45,7 +51,8 @@ var VigieMeteoBases = (function () {
         return "Budget : " + cases + " × 8 relevés par jour (un toutes les 3 h) = " + appels + ". Votre quota de " + quota + " par jour porte " + max +
           " : partie entière de 0,9 × quota du jour × cadence ÷ 86 400.";
       },
-      budgetX: "Dans cette version, ce relevé régulier n’existe pas encore : un appel ne part que lorsque l’équipe ouvre la fiche d’une base couverte. Ouvrir ou relire cette page n’en fait partir aucun.",
+      budgetX: "Dans cette version, ce relevé régulier n’existe pas encore : un appel ne part que lorsque l’équipe ouvre la fiche d’une base couverte ; c’est là le « prochain relevé » de cette base. Ouvrir ou relire cette page n’en fait partir aucun.",
+      budgetOffre: function (cases, max, reste) { return cases + ", l’offre gratuite en porte " + max + ". Serveur local nécessaire pour " + (reste === "1" ? "l’autre." : "les " + reste + " autres.") + " Les cases qui ont le plus de bases passent d’abord."; },
       budgetTrop: function (n) { return "Le quota du jour ne suffit pas : " + n + (n === "1" ? " case ne serait pas relevée." : " cases ne seraient pas relevées.") + " Les cases qui ont le plus de bases passent d’abord."; },
       bloque: {
         notify_off: "« Prévenir le propriétaire » est désactivé sur ce hub : aucun courriel ne part.",
@@ -86,7 +93,10 @@ var VigieMeteoBases = (function () {
         refus: "The owner has not given consent.",
         orpheline: "This base has no owner: nobody can give consent.",
         position: "The base has no recorded position.",
-        attente: "No value yet. The first one comes with the next reading.",
+        attente: "No value yet. The first one arrives at the next reading.",
+        inconnu: "No value yet.",
+        vides: { quota: "No value yet: the day’s call quota is reached.", limite: "No value yet: Open-Meteo asks the hub to wait.", panne: "No value yet: Open-Meteo is not answering.",
+          suspendue: "No value yet: Open-Meteo refused the hub, calls are stopped.", rejet_source: "No value yet: Open-Meteo refuses the request (model, variable or position)." },
         ancienne: function (a) { return "Latest analysis too old (" + a + ")."; }
       },
       vide: "No base without consent.",
@@ -95,7 +105,8 @@ var VigieMeteoBases = (function () {
         return "Budget: " + cases + " × 8 readings a day (one every 3 h) = " + appels + ". Your quota of " + quota + " a day carries " + max +
           ": whole part of 0.9 × daily quota × pace ÷ 86,400.";
       },
-      budgetX: "In this version, that regular reading does not exist yet: a call only goes out when the team opens the page of a covered base. Opening or reloading this page sends none.",
+      budgetX: "In this version, that regular reading does not exist yet: a call only goes out when the team opens the page of a covered base; that is the “next reading” of this base. Opening or reloading this page sends none.",
+      budgetOffre: function (cases, max, reste) { return cases + ", the free offer carries " + max + ". A local server is needed for the other " + (reste === "1" ? "one." : reste + ".") + " Cells with the most bases go first."; },
       budgetTrop: function (n) { return "The daily quota is not enough: " + n + (n === "1" ? " cell would not be read." : " cells would not be read.") + " Cells with the most bases go first."; },
       bloque: {
         notify_off: "“Notify the owner” is turned off on this hub: no email goes out.",
@@ -121,6 +132,10 @@ var VigieMeteoBases = (function () {
 
   function nf(n, lg, dec) { return VR.nombre(Number(n) || 0, lg, dec || 0); }
   function allume(d) { return !!(d.src && d.src.enabled && Array.isArray(d.src.active_modules) && d.src.active_modules[0] === "open-meteo"); }
+  function module(liste) { return Array.isArray(liste) ? liste.filter(function (m) { return m && m.id === "open-meteo"; })[0] || {} : {}; }
+  // État de la source, lu avec son réglage (d.srcEtat) ; nul si le hub ne l'a pas rendu.
+  function etatSource(d) { return (d.srcEtat && module(d.srcEtat.modules).state) || null; }
+  function offreGratuite(d) { var r = module(d.src.modules).settings || {}; return HOTE_GRATUIT.test(r.url || "") && d.bases.daily_quota >= QUOTA_OFFRE; }
   function sansAccord(d) { return Math.max(0, d.bases.counts.local - d.bases.counts.consent); }
 
   // Autant de pages qu'il en faut pour les bases à montrer (une seule, sauf au-delà de 500).
@@ -135,13 +150,15 @@ var VigieMeteoBases = (function () {
     });
   }
 
-  // Ce qui se passe pour une base, en une phrase (la même que dans sa fiche) ; nul si elle a une valeur.
-  function phrase(lg, b, M) {
+  // Ce qui se passe pour une base, en une phrase (les mêmes que dans sa fiche, base.js) ; nul si elle a une valeur.
+  // « La première arrive au prochain relevé » : seulement si la source peut encore être lue.
+  function phrase(lg, b, M, etat) {
     var e = T[lg].etats;
     if (!b.consent) { return b.has_owner ? e.refus : e.orpheline; }
     if (b.latest) { return null; }
     if (!b.has_position) { return e.position; }
-    return typeof b.stale_age_s === "number" ? e.ancienne(M.duree(b.stale_age_s, lg)) : e.attente;
+    if (typeof b.stale_age_s === "number") { return e.ancienne(M.duree(b.stale_age_s, lg)); }
+    return etat === "ok" || etat === "en_attente" ? e.attente : e.vides[etat] || e.inconnu;
   }
   function valeur(lg, v) {
     var r = [];
@@ -155,11 +172,11 @@ var VigieMeteoBases = (function () {
   }
 
   function liste(lg, d, M) {
-    var x = T[lg], bs = d.bases.bases, tel = VR.tel();
+    var x = T[lg], bs = d.bases.bases, tel = VR.tel(), etat = etatSource(d);
     if (!bs.length) { return filtre ? '<p data-mt-vide style="margin:14px 0 0;font-size:14px">' + esc(x.vide) + "</p>" : ""; }
     var accord = function (b) { return esc(b.consent ? x.oui : b.has_owner ? x.non : x.sans); };
     var ligne = function (b) {
-      var p = phrase(lg, b, M), v = b.latest, attrs = ' data-mt-base="' + esc(b.mountpoint) + '" data-accord="' + (b.consent ? "oui" : b.has_owner ? "non" : "sans") + '"';
+      var p = phrase(lg, b, M, etat), v = b.latest, attrs = ' data-mt-base="' + esc(b.mountpoint) + '" data-accord="' + (b.consent ? "oui" : b.has_owner ? "non" : "sans") + '"';
       if (tel) {
         return "<div" + attrs + ' style="padding:10px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">' +
           '<span style="font-weight:600;overflow-wrap:anywhere;min-width:0">' + esc(b.mountpoint) + "</span>" + fiche(lg, b, esc(x.fiche)) + "</div>" +
@@ -219,7 +236,7 @@ var VigieMeteoBases = (function () {
     if (f) { h += '<div data-mt-filtre="' + (filtre ? "sans" : "toutes") + '">' + S.rangee(f) + "</div>"; }
     h += liste(lg, d, M);
     if (typeof max === "number") {
-      if (c.cells > max) { h += '<div data-mt-budget-trop>' + S.message("warn", esc(x.budgetTrop(nf(c.cells - max, lg)))) + "</div>"; }
+      if (c.cells > max) { h += '<div data-mt-budget-trop>' + S.message("warn", esc(offreGratuite(d) ? x.budgetOffre(x.cases(nf(c.cells, lg)), nf(max, lg), nf(c.cells - max, lg)) : x.budgetTrop(nf(c.cells - max, lg)))) + "</div>"; }
       h += '<div data-mt-budget>' + M.note(esc(x.budget(x.cases(nf(c.cells, lg)), x.appels(nf(d.bases.calls_per_day_needed, lg)), nf(d.bases.daily_quota, lg), x.cases(nf(max, lg))))) + M.note(esc(x.budgetX)) + "</div>";
     }
     return h;

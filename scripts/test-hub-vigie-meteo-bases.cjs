@@ -5,9 +5,12 @@
 //     la page ne demande même pas la liste ;
 //   - allumé : « N bases couvertes sur M » dans le bandeau et le panneau, une phrase par état d'une base, bases
 //     distantes à part, budget et sa formule, mention d'origine seulement si une valeur est montrée ;
+//   - source suspendue, en pause, en panne ou à bout de quota : la liste ne promet aucun relevé, et emploie les
+//     mêmes phrases que la fiche d'une base ;
 //   - une base sans accord n'a jamais de valeur ; filtre « sans accord », suite de la liste ;
 //   - rappel : une fenêtre, un seul envoi, rien si l'on annule ; coupé, la page dit pourquoi et où l'allumer ;
 //     jamais d'accord donné depuis cette page ; un opérateur ou un lecteur lit et filtre, sans pouvoir prévenir ;
+//   - Système › Données : le réglage « Prévenir le propriétaire » dit qu'il permet aussi ce rappel ;
 //   - anglais, 390 px, quatre palettes : rien ne dépasse.
 // Aucune requête ne sort de 127.0.0.1, aucun service météo n'est contacté. Deux façons de le lancer :
 //   node scripts/test-hub-vigie-meteo-bases.cjs DOSSIER_VIGIE DOSSIER_PAGES_JS [--captures DOSSIER]
@@ -40,7 +43,7 @@ const PETITE = () => [
   base('AAAA', { latest: VALEUR }), base('BBBB', { stale_age_s: 18600, reason: 'x' }), base('CCCC', { reason: 'x' }), base('DDDD', { has_position: false, served: false, reason: 'x' }),
   base('EEEE', { consent: false, served: false, reason: 'x' }), base('FFFF', { consent: false, served: false, reason: 'x' }), base('GGGG', { consent: false, has_owner: false, served: false, reason: 'x' })];
 function hub(o) {
-  const h = Object.assign({ role: 'admin', allume: true, module: 'open-meteo', route: true, bases: PETITE(), distantes: 2, quota: 24, cases: 3, lectures: [], ecritures: [], sorties: [],
+  const h = Object.assign({ role: 'admin', allume: true, module: 'open-meteo', route: true, bases: PETITE(), distantes: 2, quota: 24, cases: 3, etat: 'en_attente', url: 'http://127.0.0.1:9/?a={lat}&b={lon}', lectures: [], ecritures: [], sorties: [],
     rappel: { owners: 2, reachable: 2, due: 2, next_in_s: 0, interval_days: 7, blocked: null, sending: false, last: null } }, o);
   h.repondre = (methode, url, corps) => {
     const p = url.pathname;
@@ -56,8 +59,9 @@ function hub(o) {
     if (p === '/api/v1/demo/settings') return { json: { enabled: false, active: false } };
     if (p === '/api/v1/overview') return { json: { bases: {}, alerts_open: {}, alerts_unacked: {} } };
     if (p === SRC) return { json: { enabled: h.allume, active_modules: h.allume ? [h.module] : [], grid_deg: 0.1, refresh_s: 3600, max_age_s: 10800, retention_days: 30, setting_unreadable: false,
-      modules: [{ id: 'open-meteo', name: 'Open-Meteo', active: h.allume, settings: { url: 'http://127.0.0.1:9/?a={lat}&b={lon}', rate_per_min: 1, daily_quota: h.quota } }] } };
-    if (p === ETAT) return { json: { enabled: h.allume, modules: [{ id: 'open-meteo', state: h.allume ? 'en_attente' : 'eteint', calls_today: 0, daily_quota: h.quota, last_data_age_s: null }] } };
+      modules: [{ id: 'open-meteo', name: 'Open-Meteo', active: h.allume, settings: { url: h.url, rate_per_min: 1, daily_quota: h.quota } }] } };
+    if (p === ETAT) return { json: { enabled: h.allume, modules: [{ id: 'open-meteo', state: h.allume ? h.etat : 'eteint', calls_today: 0, daily_quota: h.quota, last_data_age_s: null }] } };
+    if (p === '/api/v1/bases-settings') return { json: { journal: false, notify_owner: false, setting_unreadable: false } };
     if (p === B && h.route) {
       const q = url.searchParams, limite = Number(q.get('limit') || 500), apres = q.get('after') || '';
       const vues = h.bases.filter((b) => q.get('without_consent') !== 'true' || !b.consent);
@@ -174,6 +178,44 @@ async function fauxHub() {
       await s.fermer();
     }
 
+    // ---- 2 bis. source arrêtée ou en attente : aucune promesse, et les phrases de la fiche d'une base
+    {
+      const sources = ['base.js', 'meteo-bases.js'].map((f) => fs.readFileSync(path.join(DIR, f), 'utf8'));
+      const PROMESSE = 'La première arrive au prochain relevé.';
+      for (const [langue, cas] of Object.entries({
+        fr: { ok: 'Aucune valeur encore. ' + PROMESSE, suspendue: 'Aucune valeur encore : Open-Meteo a refusé le hub, les appels sont arrêtés.', panne: 'Aucune valeur encore : Open-Meteo ne répond pas.',
+          limite: 'Aucune valeur encore : Open-Meteo demande au hub d’attendre.', quota: 'Aucune valeur encore : le quota d’appels du jour est atteint.',
+          rejet_source: 'Aucune valeur encore : Open-Meteo refuse la demande (modèle, variable ou position).', illisible: 'Aucune valeur encore.' },
+        en: { ok: 'No value yet. The first one arrives at the next reading.', suspendue: 'No value yet: Open-Meteo refused the hub, calls are stopped.', panne: 'No value yet: Open-Meteo is not answering.',
+          limite: 'No value yet: Open-Meteo asks the hub to wait.', quota: 'No value yet: the day’s call quota is reached.', rejet_source: 'No value yet: Open-Meteo refuses the request (model, variable or position).' } })) {
+        for (const [etat, phrase] of Object.entries(cas)) {
+          const s = await ouvrir(hub({ etat }), { langue }), t = await plat(s.ligne('CCCC'));
+          ok(t === 'CCCC ' + (langue === 'fr' ? 'oui ' : 'yes ') + phrase + (langue === 'fr' ? ' Ouvrir la fiche' : ' Open the page'), langue + ', source « ' + etat + ' » : « ' + phrase + ' »');
+          ok(sources.every((c) => c.includes('"' + phrase + '"')), langue + ', source « ' + etat + ' » : la même phrase que dans la fiche');
+          if (langue === 'fr' && etat !== 'ok') ok(!(await s.panneau.locator('[data-mt-liste-bases]').innerText()).includes(PROMESSE), 'source « ' + etat + ' » : aucun relevé promis dans la liste');
+          await s.fermer();
+        }
+      }
+    }
+
+    // ---- 2 ter. plus de cases que le quota : « serveur local nécessaire » seulement quand le quota n'y peut rien
+    {
+      const EN_LIGNE = 'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}';
+      for (const [quoi, o, attendu] of [
+        ['offre gratuite', { url: EN_LIGNE, quota: 8000, cases: 1240 }, '1 240 cases, l’offre gratuite en porte 900. Serveur local nécessaire pour les 340 autres. Les cases qui ont le plus de bases passent d’abord.'],
+        ['offre gratuite, une seule case de trop', { url: EN_LIGNE, quota: 8000, cases: 901 }, '901 cases, l’offre gratuite en porte 900. Serveur local nécessaire pour l’autre. Les cases qui ont le plus de bases passent d’abord.'],
+        ['offre gratuite, quota réglé bas', { url: EN_LIGNE, quota: 24, cases: 3 }, 'Le quota du jour ne suffit pas : 1 case ne serait pas relevée. Les cases qui ont le plus de bases passent d’abord.'],
+        ['autre serveur', { quota: 8000, cases: 1240 }, 'Le quota du jour ne suffit pas : 340 cases ne seraient pas relevées. Les cases qui ont le plus de bases passent d’abord.']]) {
+        const s = await ouvrir(hub(o));
+        eq(await plat(s.panneau.locator('[data-mt-budget-trop]')), attendu, 'trop de cases, ' + quoi);
+        await s.fermer();
+      }
+      const s = await ouvrir(hub({ url: EN_LIGNE, quota: 8000, cases: 900 }));
+      await s.panneau.waitFor();
+      eq(await s.panneau.locator('[data-mt-budget-trop]').count(), 0, '900 cases, 900 portées : aucun avertissement');
+      await s.fermer();
+    }
+
     // ---- 3. rappel coupé : la page dit pourquoi
     for (const [code, mot] of [['notify_off', '« Prévenir le propriétaire » est désactivé sur ce hub'], ['mail', 'Le courriel du hub n’est pas réglé'], ['retention', 'gardé moins de 7 jours'], ['nobody', 'adresse de courriel']]) {
       const h = hub({ rappel: { owners: 3, reachable: code === 'nobody' ? 0 : 2, due: 2, next_in_s: 0, blocked: code, sending: false, last: null } }), s = await ouvrir(h);
@@ -222,6 +264,17 @@ async function fauxHub() {
       await s.ligne('AAAA').waitFor({ state: 'detached' });
       eq(await s.noms(), ['EEEE', 'FFFF', 'GGGG'], role + ' : le filtre marche');
       eq(h.ecritures, [], role + ' : aucune écriture');
+      await s.fermer();
+    }
+
+    // ---- 6 bis. Système › Données : ce que permet aussi « Prévenir le propriétaire »
+    for (const [langue, mots] of [['fr', ['Prévenir le propriétaire', 'à la main ou sur alerte', 'Permet aussi le rappel d’accord pour la météo', 'au plus un tous les 7 jours']],
+      ['en', ['Notify the owner', 'by hand or on an alert', 'Also allows the weather consent reminder', 'at most one every 7 days']]]) {
+      const s = await ouvrir(hub(), { langue });
+      await s.page.goto(srv.url + '/vigie/systeme-donnees.html');
+      await s.bloc.getByText(mots[0], { exact: true }).first().waitFor();
+      const t = await plat(s.bloc);
+      ok(mots.every((m) => t.includes(m)), 'Système › Données, ' + langue + ' : le réglage dit qu\'il permet aussi le rappel d\'accord météo');
       await s.fermer();
     }
 
