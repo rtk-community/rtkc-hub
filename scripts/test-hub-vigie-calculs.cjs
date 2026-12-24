@@ -151,7 +151,7 @@ function fauxCaster() {
     // 1. Hub sans source ni état : combinaison désactivée, liste vide, relevé éteint.
     await ouvrir(p, 'ssr.html');
     let t = await texte(main(p).locator('section.p.c12').first());
-    ok(/^Combinaison désactivée/.test(t) && t.includes('Flux publié SSR00HUB0') && t.includes('Sources mêlées 0 sur 0'), '[combinaison éteinte, aucune source] bandeau : « Combinaison désactivée », flux par défaut d\'une installation neuve (SSR00HUB0, migration 0163), 0 sur 0 (' + t + ')');
+    ok(/^Combinaison désactivée/.test(t) && t.includes('Flux publié aucun : combinaison éteinte') && t.includes('Sources mêlées 0 sur 0'), '[combinaison éteinte, aucune source] bandeau : « Combinaison désactivée », flux par défaut d\'une installation neuve (SSR00HUB0, migration 0163), 0 sur 0 (' + t + ')');
     ok(/Rien encore enregistré/.test(await texte(main(p).locator('section.p.c12').nth(1))), '[liste vide] « Rien encore enregistré » et la marche à suivre');
     ok(/Relevé des écarts éteint/.test(await texte(panneau(p, 'Écart tangentiel au combiné'))), '[courbe : collecte éteinte] « Relevé des écarts éteint »');
     eq(await panneau(p, 'Écart tangentiel au combiné').locator('a[href="systeme-donnees.html"]').count(), 1, '[courbe : collecte éteinte] lien vers « Données gardées » (administrateur)');

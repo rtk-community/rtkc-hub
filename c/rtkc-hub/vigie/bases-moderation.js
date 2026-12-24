@@ -37,7 +37,7 @@
       sansSituation: "—",
       aTraiter: "À traiter", tetes: ["Base", "Lieu", "Situation", "État", "Motif", "Décidé par", ""],
       retablir: "Rétablir", dejaActive: "Déjà active : rien à rétablir.", archiver: "Archiver",
-      videT: "Rien à traiter", videX: "Toutes les bases sont actives, sans alerte ouverte ni règle qui les retienne.",
+      sansT: "Aucune base", sansX: "Ce hub n’a encore aucune base : il n’y a rien à modérer. Reliez la première dans Bases › Liste et carte.", videT: "Rien à traiter", videX: "Toutes les bases sont actives, sans alerte ouverte ni règle qui les retienne.",
       videFiltreT: "Aucune base pour ce filtre", videFiltreX: "Choisissez un autre motif, une autre situation ou une zone plus large.",
       // motifs détaillés
       muetteDepuis: function (d) { return "muette depuis " + d; }, muetteRegle: "muette depuis plus de 30 min",
@@ -125,7 +125,7 @@
       sansSituation: "—",
       aTraiter: "To handle", tetes: ["Base", "Place", "Setting", "Status", "Reason", "Decided by", ""],
       retablir: "Restore", dejaActive: "Already active: nothing to restore.", archiver: "Archive",
-      videT: "Nothing to handle", videX: "Every base is active, with no open alert and no rule holding it.",
+      sansT: "No base", sansX: "This hub has no base yet: there is nothing to moderate. Connect the first one in Bases › List and map.", videT: "Nothing to handle", videX: "Every base is active, with no open alert and no rule holding it.",
       videFiltreT: "No base for this filter", videFiltreX: "Choose another reason, another setting or a wider zone.",
       muetteDepuis: function (d) { return "silent for " + d; }, muetteRegle: "silent for more than 30 min",
       deplaceeDe: function (cm) { return "position moved by " + cm + " cm"; },
@@ -343,7 +343,7 @@
     var vus = todo.filter(function (x) { return garde(x, d); });
     var corps;
     if (!todo.length) {
-      corps = VB.vide("vide", t.videT, t.videX);
+      corps = !d.bases.length ? VB.vide("vide", t.sansT, t.sansX) : VB.vide("vide", t.videT, t.videX);
     } else if (!vus.length) {
       corps = VB.vide("vide", t.videFiltreT, t.videFiltreX);
     } else if (VB.tel()) {

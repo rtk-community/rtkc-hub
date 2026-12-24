@@ -50,7 +50,7 @@
       legende: { live: "Diffuse", muet: "Muette", valid: "À valider", quar: "Quarantaine", inconnu: "État inconnu" },
       choisie: "Base choisie sur la carte", proprio: function (n) { return "propriétaire : " + n; }, sansProprio: "sans propriétaire",
       zoneK: "Zone", sitK: "Situation", altK: "Altitude", mvK: "Mouvement mesuré", roversK: "Rovers servis", signalK: "Signal moyen", ouvrir: "Ouvrir la fiche", prevenir: "Prévenir le propriétaire",
-      aRegarder: function (z) { return "À regarder " + z; }, rienARegarder: "Rien à signaler : toutes les bases de la zone diffusent.",
+      aRegarder: function (z) { return "À regarder " + z; }, aucuneRien: "Aucune base dans cette zone : rien à regarder pour l’instant.", rienARegarder: "Rien à signaler : toutes les bases de la zone diffusent.",
       muetteDepuis: function (d) { return "muette " + d; }, aValider: "à valider", enQuar: "en quarantaine", muetteInc: "muette",
       liste: function (z) { return "Liste des bases · " + z; },
       cols: ["Base", "Lieu", "Situation", "Altitude (m)", "Mouvement mesuré", "État", "Rovers"], nonMesure: "non mesuré", plusFiltres: "Autres filtres", plusDroite: "recherche, origine, qualité, nombre par page", rovers: function (n) { return n + " rovers"; },
@@ -128,7 +128,7 @@
       legende: { live: "Broadcasting", muet: "Silent", valid: "To approve", quar: "Quarantine", inconnu: "Unknown status" },
       choisie: "Base picked on the map", proprio: function (n) { return "owner: " + n; }, sansProprio: "no owner",
       zoneK: "Zone", sitK: "Setting", altK: "Altitude", mvK: "Measured movement", roversK: "Rovers served", signalK: "Average signal", ouvrir: "Open the record", prevenir: "Notify the owner",
-      aRegarder: function (z) { return "To check " + z; }, rienARegarder: "Nothing to report: every base in the zone is broadcasting.",
+      aRegarder: function (z) { return "To check " + z; }, aucuneRien: "No base in this zone: nothing to look at yet.", rienARegarder: "Nothing to report: every base in the zone is broadcasting.",
       muetteDepuis: function (d) { return "silent " + d; }, aValider: "to approve", enQuar: "in quarantine", muetteInc: "silent",
       liste: function (z) { return "Base list · " + z; },
       cols: ["Base", "Place", "Setting", "Altitude (m)", "Measured movement", "Status", "Rovers"], nonMesure: "not measured", plusFiltres: "More filters", plusDroite: "search, origin, quality, page size", rovers: function (n) { return n + " rovers"; },
@@ -709,7 +709,7 @@
         var w = bouge ? (mesure(x).comparison === "voisines" ? t.bougeVois : t.bougePlaque) : x.etat === "valid" ? t.aValider : x.etat === "quar" ? t.enQuar : typeof x.silent === "number" ? t.muetteDepuis(VB.duree(x.silent, lg)) : t.muetteInc;
         return '<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span><b style="font-family:' + VB.MONO + '">' + esc(x.mp) +
           '</b> <span style="color:var(--ink2)">' + esc(x.lieu) + "</span></span>" + VB.pill(bouge ? "warn" : GENRE[x.etat], w) + "</div>";
-      }).join("") : '<p style="margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)">' + t.rienARegarder + "</p>");
+      }).join("") : '<p style="margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)">' + (zb.length ? t.rienARegarder : t.aucuneRien) + "</p>");
     return VB.card("antenna", t.choisie, b ? esc(b.mp) : "", corps, "c5");
   }
   function liste(d, l, lg, t, gestion) {
