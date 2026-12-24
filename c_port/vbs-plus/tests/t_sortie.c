@@ -547,6 +547,51 @@ static void un_flux_glonass_passe_minuit_loin_de_l_heure_donnee(void)
     vp_sortie_liberer(s);
 }
 
+/* Début de la trame de rang `rang` dans une suite de trames, et sa taille. */
+static size_t trame_de_rang(const uint8_t *p, size_t rang, size_t *taille)
+{
+    size_t i = 0;
+    for (;; rang--) {
+        *taille = ((((size_t)p[i + 1] & 3u) << 8) | p[i + 2]) + 6;
+        if (rang == 0) return i;
+        i += *taille;
+    }
+}
+
+static void les_annonces_d_antenne_sont_comparees_une_fois_le_groupe_complet(void)
+{
+    vp_sortie *s = nullptr;
+    vp_flux *f = nullptr;
+    VERIFIER(vp_sortie_creer(nullptr, &s) == GC_OK);
+    VERIFIER(vp_flux_creer(1.0, &f) == GC_OK);
+    vp_reference ra = {.station_id = 17, .position = {4512345.678, 430000.0, 4401000.0}}, rb = ra;
+    snprintf(ra.antenne, sizeof ra.antenne, "TRM57971.00     NONE");
+    snprintf(rb.antenne, sizeof rb.antenne, "AS-ANT2BCAL     NONE");
+    uint8_t ta[512], tb[512];
+    size_t na = 0, nb = 0, taille = 0;
+    VERIFIER(vp_sortie_trames_station(&ra, true, false, true, ta, sizeof ta, &na) == GC_OK);
+    VERIFIER(vp_sortie_trames_station(&rb, true, false, true, tb, sizeof tb, &nb) == GC_OK);
+    for (int k = 0; k < 4; k++) {
+        /* À 1 s, la base change d'antenne (1033 puis 1008) ; à 2 s, un 1033 revient seul à l'ancien nom. */
+        if (k == 1) VERIFIER(vp_flux_pousser(f, tb, nb, a(0.0)) == GC_OK);
+        if (k == 2) {
+            size_t i = trame_de_rang(ta, 2, &taille);
+            VERIFIER(vp_flux_pousser(f, ta + i, taille, a(0.0)) == GC_OK);
+        }
+        ge_epoch_obs e;
+        epoque(k, 5, 4, &e);
+        VERIFIER(passer(s, f, &ra, &e, false, nullptr) == VP_SORTIE_EMISE);
+        ge_epoch_obs_free(&e);
+        vp_flux_epoque lu;
+        VERIFIER(vp_flux_prendre(f, &lu));
+        VERIFIER(strcmp(lu.antenne, k == 1 ? rb.antenne : ra.antenne) == 0);
+        ge_epoch_obs_free(&lu.obs);
+        VERIFIER(vp_flux_cumuls(f)->antennes_incoherentes == (k >= 2 ? 1u : 0u));
+    }
+    vp_flux_liberer(f);
+    vp_sortie_liberer(s);
+}
+
 /* Une trame à partir d'une charge. */
 static size_t trame(const uint8_t *charge, size_t len, uint8_t *out, size_t cap)
 {
@@ -667,6 +712,7 @@ int main(void)
     ESSAI(un_nouveau_depart_demande_a_une_epoque_non_emise_n_est_pas_perdu);
     ESSAI(un_saut_recu_sans_etre_emis_se_voit_a_la_phase_suivante);
     ESSAI(un_flux_glonass_passe_minuit_loin_de_l_heure_donnee);
+    ESSAI(les_annonces_d_antenne_sont_comparees_une_fois_le_groupe_complet);
     ESSAI(le_controleur_voit_un_flux_incoherent);
     ESSAI(les_reglages_et_les_tampons_impossibles_sont_refuses);
     printf("%d essais, %d échecs\n", essais, echecs);

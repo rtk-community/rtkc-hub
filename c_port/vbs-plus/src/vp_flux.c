@@ -27,6 +27,7 @@ struct vp_flux {
     bool has_ant33, has_ant08;
     uint16_t id33, id08;
     char ant33[32], ant08[32];
+    bool antenne_vue; /* annonce d'antenne reçue depuis la dernière époque : à comparer à la fermeture */
     bool station_vue, has_station_t;
     int64_t station_ms;
     /* Époque en cours d'assemblage. */
@@ -126,6 +127,12 @@ static int64_t en_ms(ge_epoch t) { return t.sec * 1000 + (int64_t)round(t.frac *
         f->station_ms = t_ms;
         f->station_vue = false;
     }
+    if (f->antenne_vue) {
+        /* Comparées une fois le groupe d'annonces complet : un changement d'antenne passe par un 1033 nouveau
+         * suivi d'un 1008 nouveau, et n'est pas un désaccord. */
+        if (f->has_ant33 && f->has_ant08 && f->id33 == f->id08 && memcmp(f->ant33, f->ant08, 32) != 0) f->c.antennes_incoherentes++;
+        f->antenne_vue = false;
+    }
     if (f->n == f->cap) {
         if (f->cap >= FILE_MAX) {
             vp_flux_epoque perdue;
@@ -205,8 +212,7 @@ static void antenne(vp_flux *f, uint16_t id, const char *nom, size_t n, bool est
         f->has_ant08 = true;
         f->id08 = id;
     }
-    if (f->has_ant33 && f->has_ant08 && f->id33 == f->id08 && memcmp(f->ant33, f->ant08, 32) != 0)
-        f->c.antennes_incoherentes++;
+    f->antenne_vue = true;
 }
 
 /* L'heure approchée qui date un MSM : celle du flux lui-même dès qu'on la connaît (GLONASS ne donne que l'heure du
