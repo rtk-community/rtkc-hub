@@ -167,11 +167,11 @@ int main(void)
 				CHECK(strstr(t, NS_KML) == nullptr);
 			}
 		}
-		/* meteo-source.js : deux exceptions seulement, les deux liens de la mention d'origine des valeurs
+		/* coquille.js : deux exceptions seulement, les deux liens de la mention d'origine des valeurs
 		 * Open-Meteo (licence CC BY 4.0 : la source et la licence se citent avec leur adresse). Ce sont des
 		 * liens que la personne suit, jamais une ressource que la page charge ; chacun est écrit une seule
 		 * fois et effacé ici avant la recherche. Toute autre adresse dans ce fichier reste refusée. */
-		if (!strcmp(f->nom, "meteo-source.js")) {
+		if (!strcmp(f->nom, "coquille.js")) {
 			static const char *const LIENS[] = {"lien(\"https://open-meteo.com/\"",
 							    "lien(\"https://creativecommons.org/licenses/by/4.0/\""};
 			for (size_t k = 0; k < sizeof LIENS / sizeof LIENS[0]; k++) {
