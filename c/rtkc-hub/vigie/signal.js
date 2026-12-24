@@ -288,12 +288,16 @@
     if (!so) { return sc === null ? "—" : VB.nb(sc, 0, l); }
     return so.court + " (" + so.detail + (so.dernier ? " · " + so.dernier : "") + ")";
   }
+  // Aucune base dans la liste : hub vide, ou propriétaire sans base à lui.
+  function sansListe(t, d) { return d.me && d.me.role === "owner" ? VB.vide("vide", t.sansMienneT, t.sansMienneX) : VB.vide("vide", t.sansT, t.sansX); }
+  // Aucune base choisie : ne demande de choisir que s'il y a de quoi choisir.
+  function sansChoix(t, d) { return d.liste.length ? VB.vide("vide", t.sansBaseT, t.sansBaseX) : sansListe(t, d); }
   function liste(t, d, l) {
     var v = visibles(d.liste);
     CTX.lignes = v.map(function (b) { return b.mountpoint; });
     var titre = t.puces.filter(function (p) { return p[0] === st.filtre; })[0][1];
     var corps;
-    if (!v.length) { corps = d.liste.length ? VB.vide("vide", t.videT, t.videX) : d.me && d.me.role === "owner" ? VB.vide("vide", t.sansMienneT, t.sansMienneX) : VB.vide("vide", t.sansT, t.sansX); } else if (VB.tel()) {
+    if (!v.length) { corps = d.liste.length ? VB.vide("vide", t.videT, t.videX) : sansListe(t, d); } else if (VB.tel()) {
       corps = v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg);
         return VB.ligneTel('<span style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</span>", VB.pill(vd[1], t.verdicts[vd[0]]),
@@ -348,7 +352,7 @@
   }
   function panneauCiel(t, d, l) {
     var b = d.liste.filter(function (x) { return x.mountpoint === d.mp; })[0];
-    if (!d.mp || !b) { return carte("eye", t.ciel, "", VB.vide("vide", t.sansBaseT, t.sansBaseX), "c5"); }
+    if (!d.mp || !b) { return carte("eye", t.ciel, "", sansChoix(t, d), "c5"); }
     var c = d.ciel, droite = VB.esc(b.identifier || "");
     if (!c || c.erreur) { return carte("eye", t.cielDe(VB.esc(d.mp)), droite, VB.vide("inconnu", t.cielVideT, c && c.erreur ? VB.esc(VB.refus({ message: c.erreur }, l)) : t.cielVideX), "c5"); }
     if (!c.at) { return carte("eye", t.cielDe(VB.esc(d.mp)), droite, VB.vide("vide", t.cielVideT, t.cielVideX), "c5"); }
@@ -406,7 +410,7 @@
     var h = t.heures[d.heures] || d.heures + " h", mp = VB.esc(d.mp || "—");
     var c = d.ciel, t1 = Date.now(), t0 = t1 - d.heures * 3600e3;
     if (!d.mp || !c || c.erreur || !Array.isArray(c.series) || !c.series.length) {
-      return carte("flux", t.surH(mp, h), null, d.mp ? VB.vide("vide", t.courbesVideT, t.courbesVideX) : VB.vide("vide", t.sansBaseT, t.sansBaseX), "c7");
+      return carte("flux", t.surH(mp, h), null, d.mp ? VB.vide("vide", t.courbesVideT, t.courbesVideX) : sansChoix(t, d), "c7");
     }
     var cn = pointsDe(c, "cnr_avg", t0, t1), pe = pointsDe(c, "slips", t0, t1, function (v, b) { return v / (b / 60) / 2; });
     return carte("flux", t.surH(mp, h), null, courbe([{ nom: t.cnrMoyen, points: cn, coul: "var(--G)", tirets: "" }, { nom: t.pertesDemi, points: pe, coul: "var(--warn)", tirets: "6 4" }],

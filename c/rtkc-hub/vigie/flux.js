@@ -86,7 +86,7 @@
     return '<a href="' + href + '" class="p c3" style="display:flex;flex-direction:column;gap:10px;color:var(--ink)"><span style="display:flex;align-items:center;gap:10px;color:var(--mut)">' +
       VR.ico(VR.I[icone]) + '<span style="' + VR.POLICE_TITRE + ';font-size:17px;font-weight:600;color:var(--ink)">' + titre + '</span></span><span style="' + VR.MONO +
       ';font-size:14px">' + pm + '</span><span style="font-size:13.5px;line-height:1.5;color:var(--ink2);flex:1">' + texte +
-      '</span><span style="display:flex;justify-content:space-between;gap:10px;align-items:center">' + etat + '<span style="' + VR.MONO + ';font-size:13px">' + usagers + "</span></span></a>";
+      '</span><span style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;align-items:center">' + etat + '<span style="' + VR.MONO + ';font-size:13px;white-space:nowrap">' + usagers + "</span></span></a>";
   }
 
   Vigie.page({

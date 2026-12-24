@@ -168,6 +168,13 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
     await ouvrir('flux.html');
     t = await texte();
     ok(!/en virtuel/.test(t) && /allumé, programme non installé/.test(t), 'flux : VBS allumé sans vbsd, la carte le dit');
+    // État et nombre de rovers d'une carte : à la ligne plutôt que collés l'un à l'autre.
+    ok(await main().locator('.g > a.p').evaluateAll((l) => l.every((x) => {
+      const q = document.createRange(), [e, u] = x.lastElementChild.children;
+      q.selectNodeContents(e);
+      const r = q.getBoundingClientRect(), s = u.getBoundingClientRect();
+      return s.left >= r.right + 4 || s.top >= r.bottom - 1;
+    })), 'flux : l\'état d\'une carte ne touche pas son nombre de rovers');
     eq(await main().locator('svg[role="img"][aria-label^="Schéma"]').getAttribute('aria-label'), 'Schéma : Bases → Caster, Caster → Rovers', 'flux : le VBS sans programme n\'est pas dessiné');
 
     // Le hub a maintenant une base, muette, qui n'est à personne : un propriétaire sans base n'a pas à lire que le
@@ -182,10 +189,10 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
     eq(await poster('/api/v1/users', { username: 'proprio-vide', password: MDP2, role: 'owner' }), 200, 'compte propriétaire sans base créé');
     await p.evaluate(() => fetch('/api/v1/auth/logout', { method: 'POST' }));
     eq(await poster('/api/v1/auth/login', { username: 'proprio-vide', password: MDP2 }), 200, 'propriétaire connecté');
-    for (const [lg, dit, faux] of [['fr', 'Aucune base n’est rattachée à votre compte', /Aucune base sur ce hub|Reliez une première base|Aucune base reliée|Relier une base/],
-      ['en', 'No base is attached to your account', /No base on this hub|Connect a first base|No base linked|Connect a base/]]) {
+    for (const [lg, dit, faux] of [['fr', 'Aucune base n’est rattachée à votre compte', /Aucune base sur ce hub|Reliez une première base|Aucune base reliée|Relier une base|Aucune base choisie|dans tout le réseau|première base sera reliée/],
+      ['en', 'No base is attached to your account', /No base on this hub|Connect a first base|No base linked|Connect a base|No base chosen|in the whole network|first base is linked/]]) {
       await p.evaluate((l) => localStorage.setItem('rtkc.lang', l), lg);
-      for (const nom of ['signal.html', 'accueil.html']) {
+      for (const nom of ['signal.html', 'accueil.html', 'bases.html']) {
         await ouvrir(nom);
         t = await texte();
         ok(t.includes(dit) && !faux.test(t), nom + ' (' + lg + '), propriétaire sans base sur un hub qui en a une : « ' + dit + ' »' + (t.includes(dit) ? '' : ' ; lu : ' + t.slice(0, 500)));

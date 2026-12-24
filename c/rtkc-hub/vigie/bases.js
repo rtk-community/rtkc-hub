@@ -72,6 +72,7 @@
         sans_reference: "ni voisines ni plaque connue", imprecis: "mesure trop imprécise" },
       altVide: "Aucune position de référence n’est validée. La valeur n’est pas zéro : elle n’est pas connue.",
       videTitre: "Rien encore enregistré", videListe: "Chaque base du réseau apparaîtra ici dès que la première base sera reliée au hub.",
+      mienneTitre: "Aucune base n’est rattachée à votre compte", mienneListe: "Demandez à l’équipe de ce hub d’y rattacher la vôtre : elle apparaîtra ici.",
       intro: function (n, z, t) {
         var k = Number(String(n).replace(/\D/g, "")); // n arrive écrit (« 1 452 »)
         return z ? n + (k > 1 ? " bases " : " base ") + z + ", sur " + t + " dans tout le réseau. Choisissez une zone, puis triez ou filtrez par état, situation, altitude ou mouvement."
@@ -150,6 +151,7 @@
         sans_reference: "neither neighbours nor a known plate", imprecis: "measurement too imprecise" },
       altVide: "No reference position is validated. The value is not zero: it is not known.",
       videTitre: "Nothing recorded yet", videListe: "Every base of the network will show here as soon as the first base is linked to the hub.",
+      mienneTitre: "No base is attached to your account", mienneListe: "Ask this hub’s team to attach yours to it: it will show here.",
       intro: function (n, z, t) {
         var k = Number(String(n).replace(/\D/g, "")); // n arrive écrit (« 1,452 »)
         return z ? n + (k === 1 ? " base " : " bases ") + z + ", of " + t + " in the whole network. Choose a zone, then sort or filter by status, setting, altitude or movement."
@@ -716,7 +718,7 @@
     var page = l.slice(st.debut, st.debut + st.parPage);
     var corps;
     if (!d.items.length) {
-      corps = VB.vide("vide", t.videTitre, t.videListe);
+      corps = d.me.role === "owner" ? VB.vide("vide", t.mienneTitre, t.mienneListe) : VB.vide("vide", t.videTitre, t.videListe);
     } else if (!l.length) {
       corps = '<p style="margin:0;font-size:14px;color:var(--ink2)">' + t.aucune + "</p>";
     } else if (VB.tel()) {
@@ -809,7 +811,7 @@
     if (!st.choisie || !zb.some(function (b) { return b.mp === st.choisie; })) { st.choisie = l.length ? l[0].mp : zb.length ? trier(zb)[0].mp : null; }
     var gestion = d.me.role === "admin" || d.me.role === "operator";
     var zn = nomZone(d, lg);
-    var intro = t.intro(VB.nb(zb.length, 0, lg), lieuZone(d, lg), VB.nb(d.total, 0, lg));
+    var intro = d.me.role === "owner" && !d.items.length ? t.mienneTitre + "." : t.intro(VB.nb(zb.length, 0, lg), lieuZone(d, lg), VB.nb(d.total, 0, lg));
     var tete = VB.on(function () { exporter(CTX.d); }) + VB.btn(t.exporter, "down") + (gestion ? VB.on(function () { relier(CTX.main, CTX.outils); }) + VB.btn(t.relier, "plus", true) : "");
     var meteo = bandeauMeteo(t);
     var f = filtres(d, lg, t);
