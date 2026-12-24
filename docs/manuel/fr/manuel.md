@@ -1732,7 +1732,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 ```
 
 - **Sauvegardes** : chaque jour à 02:30 dans `backups/` (14 jours), et avant chaque mise à jour.
-  Copier `backups/` et `.env` hors du Pi.
+  Copier `backups/`, `.env` et `.env.ssr` (s'il existe) hors du Pi.
 - **PostgreSQL 19** (depuis le 28/11/2026) : une installation qui tournait en PostgreSQL 17 passe
   une fois, à la main, à PostgreSQL 19 avec `./deploy/postgres/monter-postgresql.sh`, retour
   arrière possible (`docs/exploitation/montee-postgresql.md`).
