@@ -70,6 +70,8 @@ var VigieMeteoSource = (function () {
       urlAide: "Adresse complète, avec {lat} et {lon} à la place de la position. Nommez un modèle avec « models= », par exemple dwd_icon_seamless.",
       urlForme: "Adresse complète (http ou https), avec {lat} et {lon}.",
       urlModele: "Avec Open-Meteo en ligne, nommez un modèle avec « models= ».",
+      gardeSansModele: "L’adresse réglée ne nomme pas de modèle : le service choisirait lui-même, peut-être un modèle écarté de ce hub. Ajoutez « models= », par exemple dwd_icon_seamless (Avancé).",
+      gardeModele: "Le modèle de l’adresse réglée n’est pas accepté sur ce hub : changez-le (Avancé).",
       urlRefus: "Ce modèle n’est pas accepté sur ce hub.",
       debit: "Appels par minute, au plus", debitAide: "De 1 à 600.",
       quota: "Appels par jour, au plus", quotaAide: "De 1 à 1 000 000 ; 9 600 au plus avec Open-Meteo en ligne (300 000 appels par mois).",
@@ -140,6 +142,8 @@ var VigieMeteoSource = (function () {
       urlAide: "Full address, with {lat} and {lon} in place of the position. Name a model with “models=”, for example dwd_icon_seamless.",
       urlForme: "Full address (http or https), with {lat} and {lon}.",
       urlModele: "With Open-Meteo online, name a model with “models=”.",
+      gardeSansModele: "The address set names no model: the service would choose by itself, maybe a model excluded from this hub. Add “models=”, for example dwd_icon_seamless (Advanced).",
+      gardeModele: "The model in the address set is not accepted on this hub: change it (Advanced).",
       urlRefus: "This model is not accepted on this hub.",
       debit: "Calls per minute, at most", debitAide: "From 1 to 600.",
       quota: "Calls per day, at most", quotaAide: "From 1 to 1,000,000; at most 9,600 with Open-Meteo online (300,000 calls a month).",
@@ -182,6 +186,18 @@ var VigieMeteoSource = (function () {
       lien("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") + " · " + esc(x.attribModele) + (mention ? " · " + esc(mention) : "") + "</p>";
   }
 
+  // Modèle demandé par une adresse : « refuse » (modèle écarté), « absent » (service en ligne sans « models= » :
+  // il choisirait lui-même, et rendrait en France un modèle écarté) ou null.
+  function defautModele(url) {
+    if (/meteo[-_]?france|arome|arpege/i.test(url)) { return "refuse"; }
+    return /(^|\.)open-meteo\.com$/.test(hote(url)) && !/[?&]models=[^&]+/.test(url) ? "absent" : null;
+  }
+  // La même règle pour une adresse déjà gardée par le hub (réglée avant cette page, ou par l'API) : phrase ou null.
+  function gardeRefusee(lg, d) {
+    var m = defautModele(String(reg(d).url || "").trim());
+    return m ? (m === "refuse" ? T[lg].gardeModele : T[lg].gardeSansModele) : null;
+  }
+
   function champs(lg, d, M) {
     var x = T[lg], s = d.src, r = reg(d);
     var entier = function (a, b) { return function (v) { return /^\d+$/.test(v) && Number(v) >= a && Number(v) <= b ? null : x.nombre(nf(a, lg), nf(b, lg)); }; };
@@ -189,9 +205,8 @@ var VigieMeteoSource = (function () {
       { id: "mt-om-url", libelle: x.url, hub: r.url || "", aide: x.urlAide, attrs: ' spellcheck="false" autocomplete="off"', verif: function (v) {
         if (!v) { return null; }
         if (!/^https?:\/\/[^\s]+$/.test(v) || v.indexOf("{lat}") < 0 || v.indexOf("{lon}") < 0 || !hote(v)) { return x.urlForme; }
-        if (/meteo[-_]?france|arome|arpege/i.test(v)) { return x.urlRefus; }
-        if (/(^|\.)open-meteo\.com$/.test(hote(v)) && !/[?&]models=[^&]+/.test(v)) { return x.urlModele; }
-        return null;
+        var m = defautModele(v);
+        return m ? (m === "refuse" ? x.urlRefus : x.urlModele) : null;
       } },
       { id: "mt-om-debit", libelle: x.debit, hub: String(r.rate_per_min), aide: x.debitAide, attrs: ' inputmode="numeric"', verif: entier(1, 600) },
       { id: "mt-om-quota", libelle: x.quota, hub: String(r.daily_quota), aide: x.quotaAide, attrs: ' inputmode="numeric"',
@@ -235,7 +250,8 @@ var VigieMeteoSource = (function () {
       cle: "source", titre: x.titre, on: on || autre(d), fige: autre(d) || !!d.src.setting_unreadable, route: ROUTE, champs: cs,
       corps: function (voulu) { return voulu ? corps(lg, d, M, { enabled: true, active_modules: [MODULE] }) : { enabled: false }; },
       pret: function () {
-        return String(M.valeur(cs[0])).trim() ? null : { texte: x.pasPret, volet: "om-avance", champ: "mt-om-url" };
+        var manque = !String(M.valeur(cs[0])).trim() ? x.pasPret : M.modifie(cs[0]) ? null : gardeRefusee(lg, d);
+        return manque ? { texte: manque, volet: "om-avance", champ: "mt-om-url" } : null;
       },
       confirmer: function (voulu) {
         var deg = Number(d.src.grid_deg) || 0.1;
@@ -296,6 +312,8 @@ var VigieMeteoSource = (function () {
     if (d.src.setting_unreadable) {
       h += '<div data-mt-illisible>' + S.message("err", esc(x.reglageIllisible)) + (M.admin ? S.rangee(S.bouton(esc(x.reecrire), { act: "omReecrire" })) : "") + "</div>";
     }
+    var garde = autre(d) ? null : gardeRefusee(lg, d);
+    if (garde) { h += '<div data-mt-modele>' + S.message("warn", esc(garde)) + "</div>"; }
     if (on && st) {
       var e = phraseEtat(lg, d, M);
       if (e) { h += '<div data-mt-etat="' + e.nom + '">' + S.message(e.sorte, esc(e.texte)) + (e.geste ? S.rangee(e.geste) : "") + "</div>" + M.annonce("om-etat"); }
@@ -311,7 +329,7 @@ var VigieMeteoSource = (function () {
   }
 
   return {
-    id: "open-meteo", icone: "courbe", classe: "c12", ETATS: ETATS, attribution: attribution,
+    id: "open-meteo", icone: "courbe", classe: "c12", ETATS: ETATS, attribution: attribution, gardeRefusee: gardeRefusee,
     titre: function (lg) { return T[lg].titre; },
     lire: function (api, d) {
       return Promise.all([VR.lire(api, ROUTE), VR.lire(api, "/api/v1/meteo/sources/status")]).then(function (r) { d.src = r[0]; d.srcEtat = r[1]; });

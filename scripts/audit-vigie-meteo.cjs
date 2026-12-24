@@ -6,7 +6,8 @@
 // 127.0.0.1, qui répond dans le format connu d'Open-Meteo ; l'adresse de l'indice Kp et celle de l'EPN
 // pointent aussi sur lui (il répond 404 : rien n'est reçu, et la page le dit).
 // Critère : sur un hub neuf la page dit « coupé » et ce que la fonction apporterait ; chaque interrupteur
-// allume sa partie (relue dans le hub) ; le bandeau compte juste.
+// allume sa partie (relue dans le hub) ; le bandeau compte juste ; l'interrupteur d'ensemble allume puis
+// éteint tout ce qui est prêt, sans toucher aux adresses réglées ni aux accords.
 // Usage : node scripts/audit-vigie-meteo.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE_ADMIN
 'use strict';
 let chromium;
@@ -119,8 +120,8 @@ function fauxServeur() {
     ok(t.includes('Le hub ne contacte aucun service météo. Rien ne sort.') && t.includes('Ce que vous pouvez allumer aujourd’hui :') && t.includes('À venir, pas encore dans cette version :') && t.includes('Une base n’est interrogée que si son propriétaire a donné son accord.'),
       'hub neuf : la page dit ce que la fonction apporterait, et la règle de l\'accord');
     eq(await V(p).locator('.subs a').evaluateAll((as) => as.map((x) => x.getAttribute('href')).filter((h) => h === 'meteo.html').length), 1, 'menu Réseau : la sous-rubrique « Météo et ionosphère » est là, fonction éteinte');
-    eq(await V(p).locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => b.getAttribute('data-ms') + '=' + b.getAttribute('aria-checked'))),
-      ['source=false', 'roti=false', 'kp=false', 'sinex-tro=false', 'epn=false'], 'hub neuf : cinq interrupteurs, tous coupés');
+    eq(await V(p).locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => (b.getAttribute('data-ms') || b.id) + '=' + b.getAttribute('aria-checked'))),
+      ['maitre=false', 'source=false', 'roti=false', 'kp=false', 'sinex-tro=false', 'epn=false'], 'hub neuf : l\'interrupteur d\'ensemble et cinq de détail, tous coupés');
     eq(ecritures(), [], 'ouverture de la page : aucune écriture vers le hub');
     eq(demandes.filter((d) => /rovers/.test(d)), [], 'ouverture de la page : aucune demande ne lit les rovers');
     ok(!demandes.includes('GET /api/v1/meteo/kp'), 'indice Kp éteint : la page ne lit pas l\'indice');
@@ -130,6 +131,17 @@ function fauxServeur() {
     await basculer(p, 'sinex-tro', 'true');
     eq(await lus(p), { source: false, modules: [], roti: false, kp: false, tro: true, epn: false }, 'interrupteur SINEX-TRO : seul l\'export est allumé dans le hub');
     ok((await bandeau(p)).includes('1 partie sur 4'), 'bandeau : « 1 partie sur 4 »');
+
+    // Code d'agence de l'export : tapé dans la page, « Enregistrer », relu au hub ; l'export reste allumé.
+    const agence = async () => { const r = (await api(p, 'GET', R.tro)).j; return { enabled: r.enabled, agency: r.agency }; };
+    eq(await agence(), { enabled: true, agency: 'MLP' }, 'code d\'agence : celui d\'origine tant que rien n\'est tapé');
+    await V(p).locator('details[data-mv="tropo-avance"]').evaluate((d) => { d.open = true; });
+    await V(p).locator('#mt-tro-agence').fill('AUD');
+    await V(p).locator('.save').getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await V(p).locator('.save').waitFor({ state: 'hidden' });
+    eq(await agence(), { enabled: true, agency: 'AUD' }, 'code d\'agence tapé puis « Enregistrer » : gardé par le hub, export toujours allumé');
+    await aller(p);
+    eq(await V(p).locator('#mt-tro-agence').inputValue(), 'AUD', 'page rouverte : le code d\'agence gardé par le hub est montré');
 
     await basculer(p, 'roti', 'true');
     eq(await lus(p), { source: false, modules: [], roti: true, kp: false, tro: true, epn: false }, 'interrupteur ROTI : la mesure de l\'ionosphère est allumée dans le hub, pas le Kp');
@@ -194,7 +206,7 @@ function fauxServeur() {
     const avant = ecritures().length;
     await aller(p2);
     eq(await V(p2).locator('[role=switch]').count(), 0, 'lecteur : aucun interrupteur actionnable');
-    eq(await V(p2).locator('.interrupteur[role=img]').evaluateAll((es) => es.map((e) => e.getAttribute('data-on'))), ['true', 'true', 'true', 'true', 'true'], 'lecteur : les cinq interrupteurs sont des images, allumées');
+    eq(await V(p2).locator('.interrupteur[role=img]').evaluateAll((es) => es.map((e) => e.getAttribute('data-on'))), ['true', 'true', 'true', 'true', 'true', 'true'], 'lecteur : l\'interrupteur d\'ensemble et les cinq de détail sont des images, allumées');
     ok((await bandeau(p2)).includes('4 parties sur 4') && (await texte(p2)).includes('Seul un administrateur peut changer ces réglages.'), 'lecteur : il voit le bandeau, et qui peut changer');
     eq(await V(p2).locator('.save').count(), 0, 'lecteur : pas de barre « Enregistrer »');
     eq(await p2.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'lecteur, 390 px : la page ne déborde pas en largeur');
@@ -221,7 +233,42 @@ function fauxServeur() {
     eq(await V(p).locator('#mt-etat').innerText(), 'Météo et ionosphère : coupé', 'page rouverte : le bandeau dit « coupé »');
     eq(await inter(p, 'kp').getAttribute('data-on'), 'false', 'page rouverte : l\'indice Kp est montré coupé');
     eq(await V(p).locator('#mt-om-url').inputValue(), OM, 'page rouverte : l\'adresse est gardée, prête pour rallumer d\'un geste');
+
+    // ---------- interrupteur d'ensemble : deux gestes allument tout ce qui est prêt, deux gestes éteignent tout ----------
+    const maitre = V(p).locator('[data-mt-maitre]');
+    async function ensemble(bouton, etat) {
+      await maitre.click();
+      const d = V(p).locator('.dlg');
+      await d.waitFor();
+      const dit = (await d.innerText()).replace(/\s+/g, ' ');
+      await d.getByRole('button', { name: bouton, exact: true }).click();
+      await d.waitFor({ state: 'detached' });
+      await V(p).locator('[data-mt="bandeau"][data-etat="' + etat + '"]').waitFor();
+      return dit;
+    }
+    demandes.length = 0;
+    const dit = await ensemble('Allumer', 'active');
+    ok(dit.includes('L’adresse déjà réglée est gardée telle quelle'), 'interrupteur d\'ensemble : la fenêtre dit que l\'adresse déjà réglée est gardée');
+    eq(ecritures(), ['PUT ' + R.src, 'PUT ' + R.iono, 'PUT ' + R.tro, 'PUT ' + R.epn], 'interrupteur d\'ensemble : quatre réglages envoyés au hub, dans l\'ordre, aucun accord');
+    eq(await lus(p), { source: true, modules: ['open-meteo'], roti: true, kp: true, tro: true, epn: true }, 'interrupteur d\'ensemble : tout ce qui est prêt est allumé dans le hub');
+    eq((await api(p, 'GET', R.src)).j.modules.filter((m) => m.id === 'open-meteo')[0].settings.url, OM, 'interrupteur d\'ensemble : l\'adresse gardée par le hub n\'a pas changé');
+    ok((await bandeau(p)).includes('4 parties sur 4'), 'interrupteur d\'ensemble : « 4 parties sur 4 »');
+    eq((await api(p, 'GET', R.etat)).j.modules.filter((m) => m.id === 'open-meteo')[0].calls_today, 1, 'éteindre puis rallumer : le compteur d\'appels du jour est gardé (1, celui de l\'essai)');
+    demandes.length = 0;
+    await ensemble('Éteindre', 'coupe');
+    eq(ecritures(), ['PUT ' + R.src, 'PUT ' + R.iono, 'PUT ' + R.tro, 'PUT ' + R.epn], 'interrupteur d\'ensemble : quatre extinctions envoyées, dans l\'ordre');
+    eq(await lus(p), { source: false, modules: ['open-meteo'], roti: false, kp: true, tro: false, epn: false }, 'interrupteur d\'ensemble : tout est éteint dans le hub');
+    // Adresse que la page pose quand aucune n'est réglée : le vrai hub l'accepte avec son budget. Envoyée ici
+    // source ÉTEINTE, sans base ni accord : le hub ne peut pas l'appeler.
+    const js = await p.evaluate(async () => (await (await fetch('/vigie/meteo.js')).text()));
+    const morceaux = /var ADRESSE_EN_LIGNE = "([^"]+)" \+\s*"([^"]+)";/.exec(js);
+    ok(!!morceaux, 'adresse posée par l\'interrupteur d\'ensemble : lue dans le script servi par le hub');
+    const pose = await api(p, 'PUT', R.src, { enabled: false, max_age_s: 16200, modules: { 'open-meteo': { url: morceaux[1] + morceaux[2], rate_per_min: 10, daily_quota: 8000 } } });
+    eq([pose.s, pose.j && pose.j.enabled], [200, false], 'adresse, débit, quota et âge posés par l\'interrupteur d\'ensemble : acceptés par le vrai hub (source éteinte)');
+    eq((await api(p, 'PUT', R.src, { enabled: false, modules: { 'open-meteo': { url: OM } } })).s, 200, 'adresse du faux serveur remise');
+
     eq(fs_.etat.meteo.length, 1, 'fin : un seul appel à la source en tout (celui de l\'essai)');
+    eq(await agence(), { enabled: false, agency: 'AUD' }, 'fin : éteindre et rallumer l\'export n\'a pas changé le code d\'agence');
     eq(sorties, [], 'aucune demande n\'est sortie de 127.0.0.1');
     await ctx.close();
   } finally {
