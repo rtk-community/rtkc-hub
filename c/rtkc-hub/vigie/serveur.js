@@ -54,7 +54,7 @@
       demandeFaite: function (n) { return "Demande enregistrée : " + n + "."; }, annuler: "Annuler", fermer: "Fermer",
       demandes: "Mises à jour et demandes", paquets: "Paquets Debian", aJour: "à jour", inconnue: "liste inconnue",
       aMettre: function (n) { return n + (n > 1 ? " paquets à mettre à jour" : " paquet à mettre à jour"); },
-      redemRequis: "Redémarrage", requis: "demandé par le système", hubRev: "Code du hub", retard: function (n) { return n + (n > 1 ? " commits de retard" : " commit de retard"); },
+      redemRequis: "Redémarrage", requis: "demandé par le système", hubRev: "Code du hub", nonVerif: "non vérifiable", retard: function (n) { return n + (n > 1 ? " commits de retard" : " commit de retard"); },
       docker: "Docker", attente: "Demande en attente", attenteTxt: function (a, qui, q) { return a + " · par " + qui + " · " + q + " (faite au prochain passage du minuteur, 5 min au plus)"; },
       annulerDemande: "Annuler la demande", demandeAnnulee: "Demande annulée.", derniere: "Dernière action",
       reussie: "réussie", echec: "échec", sortie: "Voir la sortie", sortieTitre: "Sortie de la dernière action",
@@ -149,7 +149,7 @@
       demandeFaite: function (n) { return "Request saved: " + n + "."; }, annuler: "Cancel", fermer: "Close",
       demandes: "Updates and requests", paquets: "Debian packages", aJour: "up to date", inconnue: "list unknown",
       aMettre: function (n) { return n + (n > 1 ? " packages to update" : " package to update"); },
-      redemRequis: "Restart", requis: "asked for by the system", hubRev: "Hub code", retard: function (n) { return n + (n > 1 ? " commits behind" : " commit behind"); },
+      redemRequis: "Restart", requis: "asked for by the system", hubRev: "Hub code", nonVerif: "cannot be checked", retard: function (n) { return n + (n > 1 ? " commits behind" : " commit behind"); },
       docker: "Docker", attente: "Pending request", attenteTxt: function (a, qui, q) { return a + " · by " + qui + " · " + q + " (done at the next timer run, 5 min at most)"; },
       annulerDemande: "Cancel the request", demandeAnnulee: "Request cancelled.", derniere: "Last action",
       reussie: "succeeded", echec: "failed", sortie: "Show the output", sortieTitre: "Output of the last action",
@@ -415,7 +415,9 @@
     var nomAct = function (a) { return (x.actions[a] || [a])[0]; };
     var c = S.cle(x.paquets, typeof up.apt_count === "number" ? (up.apt_count ? x.aMettre(up.apt_count) : x.aJour) : x.inconnue, typeof up.apt_count === "number" && up.apt_count ? "var(--warnt)" : null);
     if (up.reboot_required) { c += S.cle(x.redemRequis, x.requis, "var(--warnt)"); }
-    if (up.hub_rev) { c += S.cle(x.hubRev, esc(up.hub_rev) + (up.hub_branch ? " (" + esc(up.hub_branch) + ")" : "") + (typeof up.hub_behind === "number" ? " · " + (up.hub_behind ? x.retard(up.hub_behind) : x.aJour) : "")); }
+    // Dépôt illisible (révision vide) ou dépôt distant injoignable (retard absent) : dit tel quel, jamais « à jour ».
+    if (up.hub_rev) { c += S.cle(x.hubRev, esc(up.hub_rev) + (up.hub_branch ? " (" + esc(up.hub_branch) + ")" : "") + " · " + (typeof up.hub_behind !== "number" ? x.nonVerif : up.hub_behind ? x.retard(up.hub_behind) : x.aJour)); }
+    else if (Object.keys(up).length) { c += S.cle(x.hubRev, x.nonVerif); }
     var inv = st.inventory || {};
     if (inv.docker) { c += S.cle(x.docker, esc(inv.docker)); }
     if (st.request) { c += S.cle(x.attente, esc(x.attenteTxt(nomAct(st.request), st.requested_by || "—", S.quand(st.requested_at, lg))), "var(--warnt)"); }
