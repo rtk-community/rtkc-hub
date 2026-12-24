@@ -537,6 +537,38 @@ function hubNeuf(o) {
       await s.fermer();
     }
 
+    // ------------------------------------------------------------ 10. liaison coupée pendant un envoi : ce n'est pas un refus
+    {
+      const h = hubNeuf(), s = await ouvrir(h);
+      let coupe = true;
+      h.muet = (m, p) => (coupe && m === 'PUT' && p === R.iono ? 'apres' : null);   // appliqué par le hub, réponse perdue
+      await fenetre(s);
+      await valider(s, 'Allumer', 'active');
+      await s.bandeau.locator('[data-mt-arret]').waitFor();
+      await calme(s);
+      const t = (await s.bandeau.locator('[data-mt-arret]').innerText()).replace(/\s+/g, ' ');
+      ok(t.includes('pas de réponse du hub pendant l’envoi de « Agitation de l’ionosphère (ROTI) »') && t.includes('Ce réglage a peut-être été appliqué.'), 'liaison coupée au deuxième PUT : la page dit que le hub n\'a pas répondu et que le réglage a peut-être été appliqué');
+      ok(!/refusé|object Object/.test(t), 'liaison coupée : ni « refusé », ni « [object Object] »');
+      eq(await s.etats(), ['source=true', 'roti=true', 'kp=false', 'sinex-tro=false', 'epn=false'], 'liaison coupée : la page relit le hub et montre le réglage qu\'il avait bien appliqué');
+      coupe = false; h.ecritures.length = 0;
+      await s.bandeau.locator('[data-mt-arret] button').click();
+      await s.bloc.locator('[data-partie="sinex-tro"] .interrupteur[data-on="true"]').waitFor();
+      eq(h.ecritures.map((e) => e.chemin), [R.tro], 'liaison revenue, « Réessayer ce qui reste » : seulement le PUT qui manquait');
+      // Même coupure sur un interrupteur de détail, puis sur « Enregistrer ».
+      h.muet = (m) => (m === 'PUT' ? 'avant' : null);
+      await s.inter('sinex-tro').click();
+      const ligne = s.bloc.locator('[data-partie="sinex-tro"]');
+      await ligne.locator('.msg').filter({ hasText: 'Pas de réponse du hub.' }).waitFor();
+      ok(!/refusé|object Object/.test(await ligne.innerText()), 'interrupteur de détail, liaison coupée : ni « refusé », ni « [object Object] »');
+      eq(await s.inter('sinex-tro').getAttribute('data-on'), 'true', 'interrupteur de détail, liaison coupée : l\'état montré reste celui du hub');
+      await s.bloc.locator('details[data-mv="tropo-avance"] > summary').click();
+      await s.bloc.locator('#mt-tro-agence').fill('ABC');
+      await s.bloc.locator('[data-mt-barre] button').last().click();
+      await s.bloc.locator('main .msg').filter({ hasText: 'Pas de réponse du hub.' }).waitFor();
+      ok(!/object Object/.test(await s.bloc.locator('main').innerText()), '« Enregistrer », liaison coupée : pas de « [object Object] »');
+      await s.fermer();
+    }
+
     // ------------------------------------------------------------ tout le scénario : jamais l'accord, jamais les rovers, rien ne sort
     const toutes = tous.reduce((r, h) => r.concat(h.requetes), []);
     ok(toutes.filter((r) => !r.startsWith('GET ')).length >= 20, 'le scénario a bien envoyé des écritures (' + toutes.filter((r) => !r.startsWith('GET ')).length + ')');

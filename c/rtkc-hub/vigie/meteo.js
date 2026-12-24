@@ -64,6 +64,7 @@
       mRien: "Aucune partie n’est prête : rien n’a été envoyé.",
       mRienAEteindre: "Rien à éteindre depuis cette page.",
       mArret: function (nom, raison) { return "Arrêt en cours de route : le hub a refusé « " + nom + " » (" + raison + "). Rien d’autre n’a été envoyé. L’état montré est celui que le hub vient de rendre."; },
+      mCoupure: function (nom) { return "Arrêt en cours de route : pas de réponse du hub pendant l’envoi de « " + nom + " ». Ce réglage a peut-être été appliqué. Rien n’a été envoyé ensuite. L’état montré est le dernier que le hub a rendu."; },
       mReessayer: "Réessayer ce qui reste",
       mChange: "Les réglages du hub ont changé entre-temps : rien n’a été envoyé. Relisez cette fenêtre, mise à jour, avant de continuer.",
       mPlusRien: "Les réglages du hub ont changé entre-temps : rien n’a été envoyé, et il ne reste rien à faire.",
@@ -82,6 +83,7 @@
       changements: function (n) { return n + (n > 1 ? " changements à enregistrer." : " changement à enregistrer."); },
       annuler: "Annuler", enregistrer: "Enregistrer", enregistre: "Enregistré.",
       refuse: function (r) { return "Le hub a refusé : " + r; },
+      sansReponse: "Pas de réponse du hub. Le changement a peut-être été appliqué. L’état montré est le dernier que le hub a rendu.",
       bascule: function (nom, on) { return nom + " : " + (on ? "activé" : "coupé") + "."; },
       corrige: function (nom) { return "Corrigez d’abord le champ « " + nom + " »."; },
       absent: "Ce hub ne propose pas ces réglages : la page ne montre rien de plus."
@@ -131,6 +133,7 @@
       mRien: "No part is ready: nothing was sent.",
       mRienAEteindre: "Nothing to turn off from this page.",
       mArret: function (nom, raison) { return "Stopped part-way: the hub refused “" + nom + "” (" + raison + "). Nothing else was sent. The state shown is the one the hub has just returned."; },
+      mCoupure: function (nom) { return "Stopped part-way: no answer from the hub while sending “" + nom + "”. This setting may have been applied. Nothing was sent after it. The state shown is the last one the hub returned."; },
       mReessayer: "Retry what is left",
       mChange: "The hub’s settings changed in the meantime: nothing was sent. Read this updated window again before going on.",
       mPlusRien: "The hub’s settings changed in the meantime: nothing was sent, and there is nothing left to do.",
@@ -149,6 +152,7 @@
       changements: function (n) { return n + (n > 1 ? " changes to save." : " change to save."); },
       annuler: "Cancel", enregistrer: "Save", enregistre: "Saved.",
       refuse: function (r) { return "The hub refused: " + r; },
+      sansReponse: "No answer from the hub. The change may have been applied. The state shown is the last one the hub returned.",
       bascule: function (nom, on) { return nom + ": " + (on ? "on" : "off") + "."; },
       corrige: function (nom) { return "First correct the field “" + nom + "”."; },
       absent: "This hub does not offer these settings: the page shows nothing more."
@@ -158,7 +162,7 @@
   // Volets ouverts ou fermés par la personne : gardés d'un rendu à l'autre.
   var ouverts = {};
   var focusApres = null, enCours = false;
-  // Arrêt du maître en cours de route : { voulu, nom, raison }. Gardé jusqu'à ce qu'il ne reste rien à faire.
+  // Arrêt du maître en cours de route : { voulu, nom, muet, raison }. Gardé jusqu'à ce qu'il ne reste rien à faire.
   var suite = null;
   // Réglages posés par le maître, seulement quand aucune adresse n'est réglée : un modèle nommé (sans
   // « models= », le service en ligne choisit lui-même le modèle), trois variables, heures passées et à venir.
@@ -168,6 +172,11 @@
   var ADRESSE_EN_LIGNE = "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m" +
     "&past_hours=3&forecast_hours=6&wind_speed_unit=ms&timezone=GMT&models=dwd_icon_seamless";
   var POSE = { rate_per_min: 10, daily_quota: 8000, max_age_s: 16200 };
+
+  // Une écriture qui n'aboutit pas : le hub a refusé (il dit pourquoi), ou il n'a pas répondu (Vigie.Muet, sans
+  // texte) et on ne sait pas s'il a appliqué le réglage. La page ne parle pas de refus dans ce cas.
+  function muet(e) { return e instanceof Vigie.Muet; }
+  function echecEcriture(x, e) { return muet(e) ? x.sansReponse : x.refuse(e && e.message ? e.message : String(e)); }
 
   function admin(d) { return !!(d.me && d.me.role === "admin"); }
 
@@ -315,7 +324,7 @@
     if (!ps.length) { return '<section class="p c12" data-mt="bandeau" data-etat="absent">' + tete(false, esc(x.origine), true) + p(esc(x.absent), true) + "</section>"; }
     // Sous le maître : ce qu'il fait ; après un arrêt en cours de route, ce qui s'est passé et le geste pour finir.
     var sous = admin(d) ? p(esc(x.maitreSous)) + S.annonce("maitre") +
-      (suite ? '<div data-mt-arret>' + S.message("err", esc(x.mArret(suite.nom, suite.raison))) + S.rangee(S.bouton(esc(x.mReessayer), { act: "maitreReessayer", plein: true })) + "</div>" : "") : "";
+      (suite ? '<div data-mt-arret>' + S.message("err", esc(suite.muet ? x.mCoupure(suite.nom) : x.mArret(suite.nom, suite.raison))) + S.rangee(S.bouton(esc(x.mReessayer), { act: "maitreReessayer", plein: true })) + "</div>" : "") : "";
     if (!n) {
       // Ce que la page promet, elle le tient : ce qui n'est pas encore livré est rangé sous « À venir ».
       var liste = function (ls, quoi) {
@@ -450,7 +459,7 @@
         return r;
       }, function (e) {
         enCours = false;
-        S.annoncer(cle, "err", x.refuse(e && e.message ? e.message : String(e)));
+        S.annoncer(cle, "err", echecEcriture(x, e));
         outils.rafraichir();
         return false;
       });
@@ -577,7 +586,7 @@
         return true;
       }, function (e) {
         enCours = false;
-        suite = { voulu: voulu, nom: pl.etapes[k].nom, raison: e && e.message ? e.message : String(e) };
+        suite = { voulu: voulu, nom: pl.etapes[k].nom, muet: muet(e), raison: e && e.message ? e.message : String(e) };
         // Efface un « Tout est éteint. » ou « N parties allumées. » encore à l'écran, devenu faux.
         S.annoncer("maitre-arret", "err", "");
         outils.rafraichir();
@@ -620,7 +629,7 @@
           outils.rafraichir();
         }, function (e) {
           enCours = false;
-          S.annoncer("meteo", "err", x.refuse(e && e.message ? e.message : String(e)));
+          S.annoncer("meteo", "err", echecEcriture(x, e));
           outils.rafraichir();
         });
       }
