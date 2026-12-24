@@ -140,7 +140,9 @@ du hub (seule l'identité du programme, « RTK Community-hub »).
 
 **Accord par base.** Éteint par défaut : tant que le propriétaire de la base ne l'a pas donné, la
 base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un administrateur peut le
-**retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve).
+**retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve). À l'écran : page
+**Bases**, bandeau « Voir et décider », ou fiche d'une base, onglet « Accès et droits », rangée « Météo
+de cette base ». Le point qui serait envoyé est montré avant l'accord.
 **L'appel d'essai de l'administrateur respecte aussi l'accord** : il est refusé (code 409, rien n'est
 envoyé) sur une case où se trouve une base du hub alors qu'aucune base de cette case n'a donné son
 accord. Une case sans base, ou avec au moins une base d'accord, passe.
