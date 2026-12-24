@@ -36,7 +36,7 @@ HUB=${HUB:-c}; case "$HUB" in rust|c) ;; *) echo "HUB : rust ou c" >&2; exit 2 ;
 CONSTRUIRE=${CONSTRUIRE:-1}; MISE_EN_ROUTE=${MISE_EN_ROUTE:-120}; MESURE=${MESURE:-300}
 [[ "$MESURE" =~ ^[1-9][0-9]*$ && "$MISE_EN_ROUTE" =~ ^(0|[1-9][0-9]*)$ ]] || exit 2
 PORT_H=${PORT_H:-18080}; PORT_C=${PORT_C:-12101}; PORT_T=${PORT_T:-18443}
-for o in docker git python3 curl openssl; do command -v "$o" >/dev/null || { echo "outil manquant : $o" >&2; exit 2; }; done
+for o in docker git python3 curl openssl timeout; do command -v "$o" >/dev/null || { echo "outil manquant : $o" >&2; exit 2; }; done
 W="$(mktemp -d /var/tmp/capacite.XXXXXX)"; chmod 700 "$W"
 R="${RESULTATS:-$(mktemp -d /var/tmp/capacite-resultats.XXXXXX)}"; mkdir -p "$R"
 if [[ -e "$R/ressources.jsonl" || -e "$R/bilan.json" ]]; then echo "Dossier de relevés déjà utilisé" >&2; exit 2; fi
@@ -67,6 +67,7 @@ demonter() {
   [ -f "$M/docker-compose.yml" ] && (cd "$M" && docker compose down -v --remove-orphans >/dev/null 2>&1) || true
   docker volume ls -q --filter "name=^$P-" | xargs -r docker volume rm >/dev/null 2>&1 || true
   if [ "$GROUPE_CREE" = 1 ]; then groupe retirer || echo "Groupe du banc non retiré" >&2; fi
+  if [[ "$G" == *.slice ]]; then echo "Vérifier la libération de la tranche systemd $G après arrêt des services." >&2; fi
   rm -rf "$W"
   exit "$rc"
 }
@@ -75,7 +76,7 @@ trap demonter EXIT
 titre() { echo; echo "== $*"; }
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 dc() { (cd "$M" && docker compose "$@"); }
-sql() { dc exec -T db psql -U hub -d hub -v ON_ERROR_STOP=1 -q -tA "$@"; }
+sql() { (cd "$M" && timeout -k 1s 4s docker compose exec -T -e PGOPTIONS="-c statement_timeout=2500" db psql -U hub -d hub -v ON_ERROR_STOP=1 -q -tA "$@"); }
 envset() { if grep -qE "^$1=" "$M/.env"; then sed -i "s|^$1=.*|$1=$2|" "$M/.env"; else printf '%s=%s\n' "$1" "$2" >> "$M/.env"; fi; }
 id_de() { dc ps -q "$1"; }
 titre "Montage : pile du dépôt, machine simulée « $MACHINE » (processeur : $((QUOTA_US / 1000)) % d'un cœur, mémoire : $((MEMOIRE >> 20)) Mo)"
@@ -135,13 +136,13 @@ if [[ "$G" == *.slice ]]; then groupe apres || incomplet; fi
 T_DEPART=$(date +%s)
 for _ in $(seq 1 240); do curl -fsS "http://127.0.0.1:$PORT_H/health" 2>/dev/null | grep -q '"db":true' && break; sleep 0.5; done
 curl -fsS "http://127.0.0.1:$PORT_H/api/v1/auth/login" -H 'content-type: application/json' \
-  -d "{\"username\":\"admin\",\"password\":\"$(cat "$SEC/admin")\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])' > "$SEC/admin.jeton"
+  -d "{\"username\":\"admin\",\"password\":\"$(cat "$SEC/admin")\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])' > "$SEC/admin.jeton" || exit 2
 chmod 600 "$SEC/admin.jeton"; cp "$M/data/tls/ca.pem" "$SEC/ca.pem"
 
 export CAPACITE_FIN="$W/fin"
 if [ "$N" -gt 0 ]; then
 titre "Création de $N bases par l'API (contrôle qualité activé, jeton de Station)"
-python3 "$ICI/charge.py" bases --hub "http://127.0.0.1:$PORT_H" --jeton-admin "$SEC/admin.jeton" --n "$N" --sortie "$SEC/bases.json" | tee "$R/creation.json"
+python3 "$ICI/charge.py" bases --hub "http://127.0.0.1:$PORT_H" --jeton-admin "$SEC/admin.jeton" --n "$N" --sortie "$SEC/bases.json" | tee "$R/creation.json" || exit 2
 
 titre "Lancement : $N Stations (flux et API), $N rovers, $USAGERS utilisateurs du back-office"
 mkdir -p "$W/sim"; chmod 755 "$W" "$W/sim"
@@ -224,7 +225,11 @@ QC=$(sql -c "SELECT count(*) FROM stream_qc WHERE at >= to_timestamp($T0) AND at
 sql -F ' ' -c "SELECT split_part(key, ':', 1) || ':' || split_part(key, ':', 2), level, count(*) FROM alerts WHERE opened_at >= to_timestamp($T_DEPART) GROUP BY 1, 2 ORDER BY 3 DESC" > "$R/alertes.txt" || echo indisponible > "$R/alertes.txt"
 VIVANTES=0
 if [ "$N" -gt 0 ]; then
-  VIVANTES=$(docker top "$P-sources" -eo comm | awk '$1 == "gnss-sim" {n++} END {print n+0}' || echo indisponible)
+  if liste=$(timeout -k 1s 4s docker top "$P-sources" -eo pid,comm); then
+    VIVANTES=$(awk '$1 ~ /^[0-9]+$/ && $2 == "gnss-sim" {n++} END {print n+0}' <<< "$liste")
+  else
+    VIVANTES=indisponible
+  fi
 fi
 FLUX=$(curl -fsS "http://127.0.0.1:$PORT_C/" | awk '/^STR;C/ {n++} END {print n+0}' || echo indisponible)
 {

@@ -102,12 +102,109 @@ class Banc(unittest.TestCase):
             p = r.echantillon(ids, [], "essai.slice", self.d)
             self.assertEqual(p["indisponibles"], [])
             self.assertEqual(p["allocation"], [2, 4])
+            self.assertEqual(p["conteneurs"], [2, 4])
+            self.assertEqual(p["cpus_conteneurs"], [0])
+            self.assertTrue(all(x["mono_ns"] > 0 for x in p["services"].values()))
             self.assertEqual(p["bridage"]["duree_ns"], 8000)
             self.assertEqual(p["services"]["db"]["cpu_ns"], 0)
             (f / "cpu.stat").unlink()
             p = r.echantillon(ids, [], "essai.slice", self.d)
             self.assertIsNone(p["services"]["db"]["cpu_ns"])
             self.assertTrue(p["indisponibles"])
+
+    def test_generateur(self):
+        import ressources as r
+        for v in (1, 2):
+            f = self.groupe(v, 120000, 2048, "systemd")
+            g = r.chemins(self.d, 1)
+            _, racine, _ = g["cpu"]
+            g["cpu"] = (v, racine, racine)
+            self.assertEqual(r.capacite(g, {0, 1}, generateur=True)["coeurs"], 2)
+            with self.assertRaises(ValueError):
+                r.capacite(g, {0})
+        g = r.chemins(self.d, 1)
+        (f / "cpu.max").unlink()
+        (f / "memory.max").unlink()
+        self.ecrire(f.parent / "cgroup.subtree_control", "cpuset")
+        cap = r.capacite(g, {0, 1}, generateur=True)
+        self.assertEqual((cap["coeurs"], cap["plafond_octets"]), (1.2, 2048))
+        self.ecrire(f.parent / "cgroup.subtree_control", "cpu")
+        with self.assertRaises(OSError):
+            r.capacite(g, {0}, generateur=True)
+
+    def test_memoires(self):
+        import ressources as r
+        self.ecrire("meminfo", "MemTotal: 20 kB\nMemAvailable: 4 kB\nSwapFree: 1 kB")
+        self.assertEqual(r.memoire_hote(self.d)["MemAvailable"], 4096)
+        for v in (1, 2):
+            f = self.groupe(v, 100000, 4096, "systemd")
+            self.ecrire(f.parent / "pids.current", 42)
+            self.ecrire(f.parent / ("memory.current" if v == 2 else "memory.usage_in_bytes"), 1024)
+            self.ecrire(f.parent / "memory.high", "max")
+            self.ecrire(f.parent / ("memory.events" if v == 2 else "memory.failcnt"), "oom 3" if v == 2 else "2")
+            x = r.complement(r.chemins(self.d, 1), True)
+            self.assertEqual(x["taches"], 42)
+            self.assertEqual(x["memoire_octets"], 1024)
+            self.assertEqual(x["evenements"], {"oom": 3} if v == 2 else {"failcnt": 2})
+            self.assertEqual(x["memory.high"], "max" if v == 2 else None)
+
+    def test_sources(self):
+        f = self.ecrire("docker", '#!/bin/sh\n[ "$*" = "top x-sources -eo pid,comm" ] || exit 1\n'
+                       'printf "PID COMMAND\\n10 gnss-sim\\n11 python\\n12 gnss-sim\\n"\nexit "$CODE"\n')
+        f.chmod(0o700)
+        texte = (ICI / "palier.sh").read_text(encoding="utf8")
+        extrait = texte[texte.index("VIVANTES=0"):texte.index("FLUX=$(curl", texte.index("VIVANTES=0"))]
+        for code, attendu in (("0", "2"), ("1", "indisponible")):
+            env = dict(os.environ, PATH=str(self.d) + ":" + os.environ["PATH"], CODE=code, P="x", N="2")
+            self.assertEqual(subprocess.check_output(["bash", "-ec", extrait + 'printf %s "$VIVANTES"'],
+                                                     env=env, text=True), attendu)
+
+    def test_cadence(self):
+        import ressources as r
+        for t in (4, 6):
+            r.reguliere([{"mono_ns": i*t*10**9} for i in range(3)], 10)
+            with self.assertRaises(ValueError):
+                r.reguliere([{"mono_ns": i*t*10**9} for i in range(4)], 15)
+        self.donnees()
+        self.points[1]["mono_ns"] = 59900000000
+        self.points[2]["mono_ns"] = 60000000000
+        self.executer(4)
+        self.donnees()
+        self.points[1]["services"]["qc"]["mono_ns"] = 6000000001
+        self.executer(4)
+        self.donnees()
+        self.points[1]["services"]["qc"]["mono_ns"] = 4000000000
+        self.assertEqual(self.executer(0)["services"]["qc"]["coeur_pct_max_intervalle"], 62.5)
+
+    def test_reprises(self):
+        for i in (0, 3):
+            self.donnees()
+            self.detail[i].update(reconnexions=1, reconnexion_ms_max=45)
+            self.assertEqual(self.executer(4)["coupures"]["reconnexion_ms_max"], 45)
+            self.detail[i].update(coupures_plus_10s=1, coupure_max_ms=11000)
+            self.assertEqual(self.executer(0)["coupures"]["plus_de_10s"], 1)
+
+    def test_preuves(self):
+        self.donnees()
+        self.flotte["rovers"] -= 1
+        self.assertIn("effectif de la flotte", self.executer(4)["indisponibles"])
+        self.donnees()
+        self.points[-1]["bridage"]["periodes"] = 3
+        self.assertIn("désaccord sur le bridage", self.executer(4)["indisponibles"])
+        self.donnees()
+        self.ecrire("bornes-sql.txt", "10 23")
+        self.assertIn("horloge SQL incohérente", self.executer(4)["indisponibles"])
+        self.ecrire("bornes-sql.txt", "10 20")
+        self.ecrire("defauts-banc.txt", "1")
+        self.assertIn("générateur arrêté en erreur", self.executer(4)["indisponibles"])
+
+    def test_exception(self):
+        self.ecrire("ressources.jsonl", '{"services":{},"indisponibles":1}\n')
+        p = subprocess.run([sys.executable, "-B", str(ICI / "bilan.py"), "--dossier", str(self.d),
+                            "--n", "0", "--usagers", "0", "--machine", "serveur", "--mesure", "10"],
+                           capture_output=True)
+        self.assertEqual(p.returncode, 4)
+        self.assertIn(b"non concluant", p.stderr)
 
     def test_ticks(self):
         import ressources as r
@@ -134,7 +231,7 @@ class Banc(unittest.TestCase):
             noms.append("stations-1")
         self.points = []
         for i in range(3):
-            s = {k: dict(identite=[j, 42], capacite={"coeurs": 2}, cpu_ns=2500000000*i,
+            s = {k: dict(mono_ns=i*5000000000, identite=[j, 42], capacite={"coeurs": 2}, cpu_ns=2500000000*i,
                          memoire_octets=[30, 60, 50][i], propre_octets=20,
                          etat="running", redemarrages=0, arret_memoire="false") for j, k in enumerate(noms)}
             self.points.append(dict(services=s, mono_ns=i*5000000000, utc_ns=i*5000000000, affinite=[0, 1],
@@ -306,7 +403,7 @@ exit 0
     def test_arret_du_pilote(self):
         # Le seul palier possible dans ce dossier temporaire est ce substitut.
         shutil.copyfile(ICI / "tout.sh", self.d / "tout.sh")
-        f = self.ecrire("palier.sh", '#!/bin/sh\necho "$1" >> "$RESULTATS/../appels"\nexit 4\n')
+        f = self.ecrire("palier.sh", '#!/bin/sh\necho "$1" >> "$RESULTATS/../appels"\necho \'{"stations":1,"coupures":{"moins_de_un_pct":true}}\' > "$RESULTATS/bilan.json"\nexit 4\n')
         f.chmod(0o700)
         env = dict(os.environ, RESULTATS=str(self.d))
         r = subprocess.run(["bash", "tout.sh", "serveur", "1", "2"], cwd=self.d, env=env, capture_output=True)

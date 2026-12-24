@@ -32,12 +32,12 @@ def coupures(detail, n):
             jamais += 1
             continue
         if "coupures_plus_10s" in r or "coupure_max_ms" in r:
-            nombre = res.entier(r["coupures_plus_10s"])
+            nb_coupures = res.entier(r["coupures_plus_10s"])
             duree = r["coupure_max_ms"]
             if (isinstance(duree, bool) or not math.isfinite(duree) or duree < 0
-                    or (duree > 10000) != (nombre > 0)):
+                    or (duree > 10000) != (nb_coupures > 0)):
                 raise ValueError("durée incohérente")
-            longs += int(nombre > 0)
+            longs += int(nb_coupures > 0)
         elif (res.entier(r["reconnexions"]) or res.entier(r["coupures_reseau"])
               or res.entier(r["coupures"]) or r["interrompu"] or r["erreurs"]
               or res.entier(r["connexions"]) != 1):
@@ -98,6 +98,9 @@ def calcul(d, n, mesure, machine, usagers, compteurs, detail):
         ancien = lu("étranglements", lambda: res.entier(compteurs["etranglements"]))
         if ancien != b["hub_etranglements_processeur"]:
             absents.append("désaccord sur le bridage")
+    lu("cadence du relevé", lambda: res.reguliere(points, mesure))
+    for nom in b["services"]:
+        lu("cadence " + nom, lambda: res.reguliere([p["services"][nom] for p in points], mesure))
     if len(points) != (mesure + 4) // 5 + 1:
         absents.append("série incomplète")
     for cle in ("machine_occupee_pct", "generateur_coeur_pct_max"):
@@ -115,7 +118,7 @@ def calcul(d, n, mesure, machine, usagers, compteurs, detail):
     if (d / "bornes-sql.txt").exists():
         bornes = lu("bornes SQL", lambda: [res.entier(x) for x in texte("bornes-sql.txt").split()])
         b["bornes_sql_s"] = bornes
-        if not bornes or len(bornes) != 2 or bornes[1] <= bornes[0]:
+        if not bornes or len(bornes) != 2 or bornes[1] <= bornes[0] or abs(bornes[1] - bornes[0] - mesure) > 2:
             absents.append("horloge SQL incohérente")
         else:
             mesure = b["mesure_s"] = bornes[1] - bornes[0]
@@ -207,6 +210,10 @@ def calcul(d, n, mesure, machine, usagers, compteurs, detail):
         b["sans_objet"] = ["rovers", "coupures", "temps", "qc.pct", "generateur_coeur_pct_max"]
         if b["flux"] or qc:
             echecs.append("Hub vide : activité inattendue")
+    b["portee"] = {"hub_coeur_pct": "somme des quatre services du Hub, hors simulateurs",
+                   "memoire_max_avec_cache_mo": "pic du groupe depuis sa création, en Mio",
+                   "machine_occupee_pct": "hôte des générateurs locaux, tous processeurs"}
+    b["complements"] = [{k: p.get(k) for k in ("utc_ns", "memoire_hote", "groupe_commun")} for p in points]
     b["manques"], b["banc"] = sorted(set(echecs)), limites
     b["indisponibles"] = sorted(set(absents))
     b["qualite"] = "non concluant" if absents else "complet"
@@ -241,6 +248,9 @@ def main():
         else:
             print(f"  {k} : indisponible")
     print(f"  CPU Hub (%) : {fmt(b['hub_coeur_pct'])}, connexions : {fmt(b['connexions'])}")
+    print("  CPU des conteneurs, processeurs accessibles (%) :", fmt(b["conteneurs_occupee_pct"]))
+    print("  Mémoire et tâches (dernier relevé) :", json.dumps(
+        b["complements"][-1] if b["complements"] else None, ensure_ascii=False).replace("null", "indisponible"))
     if a.n:
         print(f"  fenêtres QC (%) : {fmt(b['qc']['pct'])}, création (s) : {fmt(b['creation_des_bases_s'])}")
         print(f"  défauts historiques : {fmt(b['rovers']['en_defaut'])}, "
@@ -252,7 +262,10 @@ def main():
         respect = (b["coupures"] or {}).get("moins_de_un_pct")
         print("  Critère écrit (< 1 %) :", {True: "tenu", False: "manqué", None: "indisponible"}[respect])
         if b["divergence_rovers"]:
-            print("  Écart de critères : le script accepte exactement 1 %, le texte exige moins de 1 %.")
+            if b["rovers"]["en_defaut"] * 100 == a.n == b["coupures"]["plus_de_10s"] * 100:
+                print("  Écart de critères : le script accepte exactement 1 %, le texte exige moins de 1 %.")
+            else:
+                print("  Écart entre défauts historiques et coupures longues par rover.")
     for cle in ("manques", "banc", "indisponibles"):
         for cause in b[cle]:
             print(" ", cle, ":", cause)
@@ -260,4 +273,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as exc:
+        # Un défaut du programme ne constitue jamais une preuve contre le Hub.
+        print("Bilan indisponible, non concluant (" + type(exc).__name__ + ")", file=sys.stderr)
+        sys.exit(4)
