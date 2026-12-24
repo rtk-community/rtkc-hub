@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installation complète du Hub de RTK Community sur une image neuve Debian 13 (trixie) minimale,
-# Raspberry Pi ARM64 (testé pour le serveur serveur d’essai). Idempotent : peut être relancé sans risque.
+# sur un petit serveur ARM64 (Raspberry Pi 5 par exemple). Aucun essai automatique ne rejoue le script
+# entier (README.md, « Installation »). Idempotent : peut être relancé sans risque.
 #
 #   git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub && sudo ./deploy/install.sh
 #
