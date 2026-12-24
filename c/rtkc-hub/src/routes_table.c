@@ -69,6 +69,10 @@ void mh_h_c_seul_ssr_ages_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_watch_incertain_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_watch_incertain_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_qualite_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_qualite_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_qualite_base(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_qualite_csv(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -818,6 +822,12 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/alert-thresholds", mh_h_c_seul_alertes_seuils, 0, "c_seul::alertes_seuils"},
 	{"GET", "/api/v1/alert-escalation", mh_h_c_seul_alertes_escalade_lire, 0, "c_seul::alertes_escalade_lire"},
 	{"PUT", "/api/v1/alert-escalation", mh_h_c_seul_alertes_escalade_regler, 0, "c_seul::alertes_escalade_regler"},
+	/* Rapports de qualité journaliers des bases, éteints d'origine (src/routes_rapport_qualite.c,
+	 * docs/hub-c/rapport-qualite-jour.md). */
+	{"GET", "/api/v1/quality-reports", mh_h_c_seul_rapport_qualite_lire, 0, "c_seul::rapport_qualite_lire"},
+	{"PUT", "/api/v1/quality-reports", mh_h_c_seul_rapport_qualite_regler, 0, "c_seul::rapport_qualite_regler"},
+	{"GET", "/api/v1/quality-reports.csv", mh_h_c_seul_rapport_qualite_csv, 0, "c_seul::rapport_qualite_csv"},
+	{"GET", "/api/v1/bases/{mp}/quality-reports", mh_h_c_seul_rapport_qualite_base, 0, "c_seul::rapport_qualite_base"},
 	/* Météo GNSS : export SINEX-TRO des délais troposphériques des bases (src/routes_tro.c, éteint par défaut). */
 	{"GET", "/api/v1/meteo/sinex-tro/settings", mh_h_c_seul_meteo_tro_reglage_lire, 0, "c_seul::meteo_tro_reglage_lire"},
 	{"PUT", "/api/v1/meteo/sinex-tro/settings", mh_h_c_seul_meteo_tro_reglage_regler, 0, "c_seul::meteo_tro_reglage_regler"},
