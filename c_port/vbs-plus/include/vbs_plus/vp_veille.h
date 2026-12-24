@@ -93,7 +93,7 @@ typedef struct {
     bool td_seul_sauts;       /* marquer les sauts de cycle qu'elle trouve */
     bool td_seul_ecarte;      /* écarter la base sur un pas vu par elle seule, sans attendre les voisines */
     /* Sauts répétés. */
-    uint32_t sauts_max;       /* sauts d'un même signal… */
+    uint32_t sauts_max;       /* sauts d'un même signal (de 1 à 4 ; 0 ou plus de 4 : compris comme 4)… */
     double sauts_fenetre_s;   /* …dans cette fenêtre : quarantaine */
     /* Réparation d'un saut de cycle sur une base. La position de la base est connue : d'une époque à la
      * suivante, sa phase moins le modèle ne change que de l'horloge du récepteur (lue sur les autres

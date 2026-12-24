@@ -738,6 +738,38 @@ static void une_base_qui_se_tait_ne_garde_rien_de_l_epoque_precedente(void)
     fermer(s, v);
 }
 
+/* `sauts_max` : de 1 à 4 ; 0, ou plus de 4, se comprend comme 4 (constat : le comportement n'a pas changé). */
+static void le_nombre_de_sauts_repetes_va_de_un_a_quatre(void)
+{
+    static const uint32_t regles[4] = {2, 4, 0, 9};
+    static const size_t attendus[4] = {2, 4, 4, 4};
+    for (int c = 0; c < 4; c++) {
+        vp_scene *s = scene(VP_SC_CALME, 100.0, 1);
+        vp_reglages_veille r;
+        vp_reglages_veille_defaut(&r);
+        r.sauts_max = regles[c];
+        r.reparer_sauts = false;
+        vp_veille *v = s ? veille_de(s, &r) : nullptr;
+        VERIFIER(s && v);
+        gc_sat sat = s ? haut(&s->run.receivers[2], 60, GC_GPS, 0) : (gc_sat){0};
+        size_t sauts = 0, quarantaine = 0;
+        for (size_t k = 0; s && v && k < s->n; k++) {
+            /* Un saut annoncé toutes les 5 s à partir de 40 s, six fois. */
+            if (k >= 40 && k <= 65 && k % 5 == 0) {
+                ge_epoch_obs *e = base_modifiable(s, 2, k);
+                for (size_t i = 0; i < e->n_sats; i++)
+                    for (size_t z = 0; gc_sat_cmp(e->sats[i].sat, sat) == 0 && z < e->sats[i].n_signals; z++)
+                        if (e->sats[i].signals[z].sig.band == 1) e->sats[i].signals[z].slip = true;
+                sauts++;
+            }
+            VERIFIER(epoque(v, s, k) == GC_OK);
+            if (!quarantaine && vp_veille_quarantaine(v, 2, sat, 1)) quarantaine = sauts;
+        }
+        VERIFIER(quarantaine == attendus[c]);
+        fermer(s, v);
+    }
+}
+
 static void un_signal_bien_plus_faible_que_chez_les_voisines_est_mis_en_quarantaine(void)
 {
     vp_scene *s = scene(VP_SC_CALME, 60.0, 5);
@@ -1037,6 +1069,7 @@ int main(void)
     ESSAI(un_signal_bien_plus_faible_que_chez_les_voisines_est_mis_en_quarantaine);
     ESSAI(un_saut_de_cycle_d_une_base_est_repare_a_l_entier_pres);
     ESSAI(une_base_qui_se_tait_ne_garde_rien_de_l_epoque_precedente);
+    ESSAI(le_nombre_de_sauts_repetes_va_de_un_a_quatre);
     ESSAI(une_base_a_horloge_libre_est_rendue_comme_le_calcul_a_la_main);
     ESSAI(apres_une_longue_absence_la_premiere_epoque_rendue_est_entierement_ramenee);
     ESSAI(une_seule_correction_d_horloge_au_total);
