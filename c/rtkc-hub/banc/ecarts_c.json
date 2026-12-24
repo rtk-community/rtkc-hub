@@ -118,6 +118,11 @@
     "ou": "version = 187 AND description = 'gga points retraits'",
     "raison": "migration 0187 (déclencheur qui sérialise les suppressions de gga_points, contre un interblocage entre la purge et un effacement ; hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "a1a0c2c"
+   },
+   {
+    "ou": "version = 189 AND description = 'alertes escalade'",
+    "raison": "migration 0189 (table alert_escalations de l'escalade des alertes, hub C seulement, éteinte d'origine) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "5221284"
    }
   ],
   "base_sourcetable_presence": {
