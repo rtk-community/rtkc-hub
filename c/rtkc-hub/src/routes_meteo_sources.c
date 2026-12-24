@@ -1406,6 +1406,59 @@ static int cellule_partagee(mh_db *db, const char *mp, const mh_meteo_cellule *c
 	return partage;
 }
 
+/* Valeurs de la case où se trouve la base `mp`, dont l'accord vient d'être effacé : effacées elles aussi, sauf si
+ * une autre base avec accord est dans cette case. Vrai si tout s'est bien passé (position inconnue comprise). */
+static bool cellule_oublier(mh_db *db, const char *mp, const mh_meteo_reglage *g)
+{
+	double lat, lon;
+	mh_meteo_cellule cel;
+	int p = base_position(db, mp, &lat, &lon);
+	if (p != 1 || !mh_meteo_cellule_de(lat, lon, g->grille_cd, &cel))
+		return p != -1;
+	int part = cellule_partagee(db, mp, &cel, g->grille_cd);
+	if (part != 0)
+		return part > 0;
+	char la[16], lo[16];
+	mh_meteo_cd_texte(cel.lat_cd, la);
+	mh_meteo_cd_texte(cel.lon_cd, lo);
+	const char *v[2] = {la, lo};
+	PGresult *r = mh_q(db, "DELETE FROM meteo_obs WHERE cell_lat = $1::numeric AND cell_lon = $2::numeric", 2, v, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	return ok;
+}
+
+bool mh_meteo_accord_oublier(mh_db *db, const char *mp, int64_t acteur)
+{
+	bool donne = accord_donne(db, mp);
+	char cle[160];
+	snprintf(cle, sizeof cle, CLE_ACCORD "%s", mp);
+	const char *v[1] = {cle};
+	PGresult *r = mh_q(db, "DELETE FROM settings WHERE key = $1", 1, v, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	if (!ok || !donne)
+		return ok;
+	mh_meteo_reglage g;
+	bool ill;
+	return journaliser(db, acteur, "meteo_accord_off", mp, "{\"enabled\": false, \"reason\": \"owner_changed\"}") &&
+	       reglage_lire(db, &g, &ill, nullptr) == 0 && cellule_oublier(db, mp, &g);
+}
+
+/* L'accord est-il encore à donner par ce compte ? Dans la transaction, ligne de la base verrouillée : un
+ * changement de propriétaire en cours est attendu, et l'accord de l'ancien ne revient pas après lui.
+ * 1 (oui), 0 (la base n'est plus à lui), -1 (base en échec). */
+static int encore_a_lui(mh_db *db, const char *mp, int64_t id)
+{
+	char ids[32];
+	snprintf(ids, sizeof ids, "%" PRId64, id);
+	const char *v[2] = {mp, ids};
+	PGresult *r = mh_q(db, "SELECT owner_id IS NOT DISTINCT FROM $2::bigint FROM bases WHERE mountpoint = $1 FOR SHARE", 2, v, nullptr);
+	int rc = !mh_db_ok(r) ? -1 : PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
+	PQclear(r);
+	return rc;
+}
+
 /* PUT /api/v1/bases/{mp}/meteo/accord : {enabled}. Donner l'accord : le propriétaire de la base seul.
  * Le retirer : le propriétaire ou un administrateur ; les valeurs de la cellule sont effacées si aucune
  * autre base avec accord n'y est. Réponse : {mountpoint, enabled}. */
@@ -1455,6 +1508,12 @@ void mh_h_c_seul_bases_meteo_accord(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto corps;
 	}
+	int lui = on ? encore_a_lui(db, mp, u.id) : 1;
+	if (lui != 1) {
+		mh_db_rollback(db);
+		mh_api_error(c, lui < 0 ? MH_E_INTERNAL : MH_E_FORBIDDEN, nullptr, nullptr, 0);
+		goto corps;
+	}
 	char cle[160];
 	snprintf(cle, sizeof cle, CLE_ACCORD "%s", mp);
 	const char *v2[1] = {cle};
@@ -1470,28 +1529,8 @@ void mh_h_c_seul_bases_meteo_accord(mh_ctx *c)
 		snprintf(det, sizeof det, "{\"enabled\": %s}", on ? "true" : "false");
 		ok = journaliser(db, u.id, on ? "meteo_accord_on" : "meteo_accord_off", mp, det);
 	}
-	if (ok && avant && !on) {
-		/* retiré : valeurs de la cellule effacées, sauf si une autre base avec accord l'utilise */
-		double lat, lon;
-		mh_meteo_cellule cel;
-		int p = base_position(db, mp, &lat, &lon);
-		if (p == 1 && mh_meteo_cellule_de(lat, lon, g.grille_cd, &cel)) {
-			int part = cellule_partagee(db, mp, &cel, g.grille_cd);
-			if (part < 0)
-				ok = false;
-			else if (!part) {
-				char la[16], lo[16];
-				mh_meteo_cd_texte(cel.lat_cd, la);
-				mh_meteo_cd_texte(cel.lon_cd, lo);
-				const char *vd[2] = {la, lo};
-				r = mh_q(db, "DELETE FROM meteo_obs WHERE cell_lat = $1::numeric AND cell_lon = $2::numeric", 2, vd, nullptr);
-				ok = mh_db_ok(r);
-				PQclear(r);
-			}
-		} else if (p < 0) {
-			ok = false;
-		}
-	}
+	if (ok && avant && !on)
+		ok = cellule_oublier(db, mp, &g);
 	if (!ok || mh_db_commit(db) != 0) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);

@@ -52,7 +52,7 @@ function ok(cond, quoi) { n++; assert(cond, quoi); console.log('ok    ' + quoi);
 function eq(vu, voulu, quoi) { n++; assert.deepEqual(vu, voulu, quoi); console.log('ok    ' + quoi); }
 
 const SUITE = 'Jamais la position exacte, jamais la hauteur, jamais votre nom ni celui de la base. Open-Meteo voit l’adresse du hub et garde ses journaux 90 jours. ' +
-  'Vous pouvez retirer l’accord à tout moment : les valeurs gardées sont alors effacées.';
+  'Vous pouvez retirer l’accord à tout moment : les valeurs gardées pour cette case sont alors effacées, sauf si une autre base de la même case a donné son accord.';
 
 // Faux hub : mêmes règles que le serveur (propriétaire donne et retire, administrateur retire).
 const COMPTES = { owner: { id: 2, username: 'dupont' }, admin: { id: 1, username: 'essai' }, operator: { id: 3, username: 'oper' } };

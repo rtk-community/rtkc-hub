@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Ce que les routes des sources météo (routes_meteo_sources.c) prêtent aux autres routes météo du hub C :
- * lectures seulement, aucun appel sortant, aucune écriture.
+ * Ce que les routes des sources météo (routes_meteo_sources.c) prêtent aux autres routes du hub C : des
+ * lectures, sans appel sortant ni écriture, et l'oubli de l'accord d'une base qui change de propriétaire.
  */
 #ifndef MH_ROUTES_METEO_COMMUN_H
 #define MH_ROUTES_METEO_COMMUN_H
@@ -25,5 +25,11 @@ NODISCARD int mh_meteo_reglage_charger(mh_db *db, mh_meteo_reglage *g);
 NODISCARD const char *mh_meteo_absente(const mh_meteo_reglage *g);
 /* Mention d'origine de la source choisie, ou null JSON. */
 NODISCARD json_t *mh_meteo_attribution(const mh_meteo_reglage *g);
+
+/* La base `mp` va changer de propriétaire (ou ne plus en avoir) : l'accord donné par l'ancien est effacé, avec
+ * les valeurs de sa case si aucune autre base avec accord n'y est ; noté au journal (`acteur`). Rien si la base
+ * n'a pas d'accord. À appeler DANS la transaction du changement, avant toute écriture de la position de la base
+ * (la case se calcule sur la position encore en vigueur). Vrai si tout s'est bien passé ; faux : annuler. */
+NODISCARD bool mh_meteo_accord_oublier(mh_db *db, const char *mp, int64_t acteur);
 
 #endif

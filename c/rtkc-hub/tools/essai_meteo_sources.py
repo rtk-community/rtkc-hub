@@ -22,6 +22,8 @@ premier appel réel. Vérifie :
     la case qui partirait, jamais la base d'un autre ; aucun appel sortant, aucune écriture ;
   - accord par base : donné par le propriétaire seul, retiré par lui ou l'administrateur, journalisé ;
     retiré, les valeurs de la cellule sont effacées (sauf une autre base avec accord dans la cellule) ;
+  - changement de propriétaire (modification de la base, compte supprimé) : l'accord de l'ancien est effacé,
+    avec les valeurs de la cellule selon la même règle ;
   - la position reçue par le faux serveur est un multiple EXACT de la grille (30 positions au hasard),
     une seule requête pour deux bases dans la même cellule, aucun nom de base, de compte ni de hauteur ;
   - cache : pas de nouvelle requête tant que la valeur est récente ; âge maximal : « — » ensuite ;
@@ -1601,6 +1603,76 @@ def essais(args, st, racine):
                  s == 200 and v['available'] is False and v['reason'] == 'sources météo éteintes' and v['enabled'] is True
                  and v['can_withdraw'] is True and s2 == 200 and v2['enabled'] is False, f'{s} {message(v)} {message(v2)}')
         verifier('donner et lire les accords : toujours zéro requête au faux serveur', len(faux.requetes) == 0, str(len(faux.requetes)))
+
+        print('Changement de propriétaire : l\'accord de l\'ancien est effacé, avec les valeurs que plus aucun accord ne couvre')
+        psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:accord:%'")
+        psql(pg, 'DELETE FROM meteo_obs')
+        mdp = secrets.token_urlsafe(18)
+        secrets_vus.append(mdp)
+        appel(port, 'POST', '/api/v1/users', admin, {'username': 'essai-parti', 'password': mdp, 'role': 'owner'})
+        parti = connexion(port, 'essai-parti', mdp)
+        ids = {u: int(psql(pg, f"SELECT id FROM users WHERE username = '{u}'")) for u in ('essai-proprio', 'essai-autre', 'essai-parti')}
+
+        def valeur(la, lo):
+            psql(pg, f"INSERT INTO meteo_obs (source, cell_lat, cell_lon, t_valid, t_fetch, kind, p_hpa, qualite)"
+                     f" VALUES ('open-meteo', {la}, {lo}, now(), now(), 'analyse', 1000, 0)")
+
+        def gardees(la, lo):
+            return n_obs(f'cell_lat = {la} AND cell_lon = {lo}')
+
+        def a_accord(mp):
+            return int(psql(pg, f"SELECT count(*) FROM settings WHERE key = 'meteo:accord:{mp}'")) == 1
+
+        def modifier(mp, corps, jeton=None):
+            return appel(port, 'PATCH', f'/api/v1/bases/{mp}', jeton or op, corps)[0]
+
+        def raisons():
+            return int(psql(pg, "SELECT count(*) FROM moderation_log WHERE action = 'meteo_accord_off'"
+                                " AND details->>'reason' = 'owner_changed'"))
+
+        base('CP1', 44.01, 1.01)                      # case 44.0 / 1.0
+        base('CP2', 44.02, 1.02)                      # même case
+        base('CP3', 46.01, 3.01)                      # case 46.0 / 3.0
+        base('CP4', 42.51, 2.51, 'essai-parti')       # case 42.5 / 2.5
+        base('CP5', 42.52, 2.52, 'essai-parti')       # même case
+        base('CP6', 44.03, 1.03, 'essai-parti')       # case de CP1 et CP2
+        for mp in ('CP1', 'CP2', 'CP3'):
+            accord(mp)
+        for mp in ('CP4', 'CP5', 'CP6'):
+            accord(mp, parti)
+        valeur(44.0, 1.0)
+        valeur(46.0, 3.0)
+        valeur(42.5, 2.5)
+        verifier('avant : six accords, une valeur dans chacune des trois cases', accord_gardes(pg) == 6 and n_obs() == 3, f'{accord_gardes(pg)} {n_obs()}')
+        s = modifier('CP3', {'owner_id': ids['essai-proprio'], 'network': 'essai'})
+        verifier('même propriétaire renvoyé : accord et valeurs gardés', s == 200 and a_accord('CP3') and gardees(46.0, 3.0) == 1, str(s))
+        s = modifier('CP3', {'owner_id': ids['essai-autre']}, proprio)
+        verifier('le propriétaire ne change pas le propriétaire : accord et valeurs gardés', s == 200 and a_accord('CP3')
+                 and gardees(46.0, 3.0) == 1, str(s))
+        s = modifier('CP3', {'owner_id': 999999999})
+        verifier('nouveau propriétaire inconnu : refusé, accord et valeurs gardés', s >= 400 and a_accord('CP3')
+                 and gardees(46.0, 3.0) == 1, str(s))
+        s = modifier('CP1', {'owner_id': ids['essai-autre']})
+        verifier('CP1 change de propriétaire : accord effacé, valeurs gardées pour CP2 et CP6 (même case, avec accord)', s == 200
+                 and not a_accord('CP1') and a_accord('CP2') and gardees(44.0, 1.0) == 1 and raisons() == 1, f'{s} {raisons()}')
+        s, v = lire_accord('CP1', jeton_autre)
+        verifier('le nouveau propriétaire n\'a rien accordé et peut choisir', s == 200 and v['enabled'] is False and v['can_give'] is True,
+                 f'{s} {message(v)}')
+        s = accord('CP1')[0]
+        verifier('l\'ancien propriétaire ne peut plus donner l\'accord : 403', s == 403 and not a_accord('CP1'), str(s))
+        s = modifier('CP3', {'owner_id': ids['essai-autre'], 'lat': 47.51, 'lon': 4.51})
+        verifier('CP3 change de propriétaire et de place en même temps : les valeurs de l\'ancienne case sont effacées', s == 200
+                 and not a_accord('CP3') and gardees(46.0, 3.0) == 0 and raisons() == 2, f'{s} {gardees(46.0, 3.0)}')
+        s = modifier('CP2', {'owner_id': 0})
+        verifier('CP2 n\'a plus de propriétaire : accord effacé, valeurs gardées pour CP6', s == 200 and not a_accord('CP2')
+                 and gardees(44.0, 1.0) == 1 and raisons() == 3, str(s))
+        s, _ = appel(port, 'DELETE', f"/api/v1/users/{ids['essai-parti']}", admin)
+        verifier('compte supprimé : ses trois accords et les valeurs de ses deux cases effacés, ses bases restent sans propriétaire',
+                 s == 200 and accord_gardes(pg) == 0 and n_obs() == 0 and raisons() == 6
+                 and int(psql(pg, "SELECT count(*) FROM bases WHERE mountpoint IN ('CP4', 'CP5', 'CP6') AND owner_id IS NULL")) == 3,
+                 f'{s} {accord_gardes(pg)} {n_obs()} {raisons()}')
+        s, _ = appel(port, 'DELETE', f"/api/v1/users/{ids['essai-parti']}", admin)
+        verifier('compte déjà supprimé : 404', s == 404, str(s))
     finally:
         rc = hub.arreter()
         faux.arreter()

@@ -168,9 +168,11 @@ du hub (seule l'identité du programme, « RTK Community-hub »).
 
 **Accord par base.** Éteint par défaut : tant que le propriétaire de la base ne l'a pas donné, la
 base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un administrateur peut le
-**retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve). À l'écran : page
-**Bases**, bandeau « Voir et décider », ou fiche d'une base, onglet « Accès et droits », rangée « Météo
-de cette base ». Le point qui serait envoyé est montré avant l'accord.
+**retirer** : les valeurs gardées pour la case sont alors effacées, sauf si une autre base avec accord
+est dans la même case. **Quand une base change de propriétaire** (ou n'en a plus, par exemple parce que
+son compte est supprimé), l'accord de l'ancien est effacé de la même façon ; le nouveau propriétaire
+décide à son tour. À l'écran : page **Bases**, bandeau « Voir et décider », ou fiche d'une base, onglet
+« Accès et droits », rangée « Météo de cette base ». Le point qui serait envoyé est montré avant l'accord.
 
 **Lire les valeurs d'une base.** Fiche de la base, onglet **Qualité**, carte « Météo de cette base » :
 la dernière analyse et son âge, la pression, la température et l'humidité du modèle, puis les courbes
