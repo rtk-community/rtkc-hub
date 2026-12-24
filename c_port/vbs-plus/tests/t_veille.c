@@ -9,6 +9,7 @@
 #include "gnss_codec/gc_sat.h"
 #include "gnss_engine/ge_models.h"
 #include "vbs_plus/vp_horloge.h"
+#include "vbs_plus/vp_telemetrie.h"
 #include "vbs_plus/vp_veille.h"
 #include "vp_scene.h"
 
@@ -770,6 +771,115 @@ static void le_nombre_de_sauts_repetes_va_de_un_a_quatre(void)
     }
 }
 
+/* L'édition de liens de cet essai fait passer ici chaque realloc (voir le Makefile). `sans_place` : la veille ne peut
+ * plus agrandir sa liste d'événements (les autres demandes sont accordées). */
+void *__real_realloc(void *p, size_t n);
+void *__wrap_realloc(void *p, size_t n);
+static bool sans_place;
+static size_t refusees;
+void *__wrap_realloc(void *p, size_t n)
+{
+    if (sans_place && n >= 512 * sizeof(vp_evenement) && n % (512 * sizeof(vp_evenement)) == 0) {
+        refusees++;
+        return nullptr;
+    }
+    return __real_realloc(p, n);
+}
+
+/* Les valeurs de « rejets_en_cours » de l'état : une par base, puis celle de la racine (-1 : null). */
+static size_t lire_en_cours(const vp_telemetrie *t, long *valeurs, size_t cap, long *perdus)
+{
+    static const char cle[] = "\"rejets_en_cours\":", cle_perdus[] = "\"evenements_perdus\":";
+    char *j = nullptr;
+    size_t n = 0, len = 0;
+    if (vp_telemetrie_json(t, 0.0, &j, &len) != GC_OK) return 0;
+    for (const char *p = j; (p = strstr(p, cle)) != nullptr && n < cap; n++) {
+        p += sizeof cle - 1;
+        valeurs[n] = strncmp(p, "null", 4) == 0 ? -1 : strtol(p, nullptr, 10);
+    }
+    const char *p = strstr(j, cle_perdus);
+    *perdus = p ? strtol(p + sizeof cle_perdus - 1, nullptr, 10) : -1;
+    free(j);
+    return n;
+}
+
+/* De la veille au fichier d'état : avec `sauts_max` à 1, un saut annoncé sur tous les signaux de toutes les bases les met
+ * en quarantaine à la même époque, et ils en sortent ensemble. Le compte de l'état est celui de la veille à chaque époque. Au second
+ * tour, la mémoire est refusée : la veille décide pareil, et l'état dit qu'il ne sait plus. */
+static void plus_de_256_evenements_en_une_epoque_se_comptent_tous_ou_se_disent_perdus(void)
+{
+    static const vp_tele_base noms[VP_N_BASES] = {{"BAS0", 10.0, 20.0}, {"BAS1", 10.1, 20.0}, {"BAS2", 10.2, 20.0}, {"BAS3", 10.3, 20.0},
+                                                  {"BAS4", 10.4, 20.0}, {"BAS5", 10.5, 20.0}, {"BAS6", 10.6, 20.0}};
+    size_t decisions[2][60] = {{0}};
+    for (int tour = 0; tour < 2; tour++) {
+        vp_scene *s = scene(VP_SC_CALME, 60.0, 1);
+        vp_reglages_veille r;
+        vp_reglages_veille_defaut(&r);
+        r.sauts_max = 1;
+        r.reparer_sauts = false;
+        r.sortie_s = 20.0;
+        vp_veille *v = s ? veille_de(s, &r) : nullptr;
+        vp_telemetrie *t = nullptr;
+        FILE *journal = tmpfile();
+        VERIFIER(s && v && journal && vp_telemetrie_creer(noms, VP_N_BASES, 1.0, journal, &t) == GC_OK);
+        size_t entrees = 0, sorties = 0;
+        long annonces = 0;
+        refusees = 0;
+        for (size_t k = 0; s && v && t && k < s->n && k < 60; k++) {
+            for (size_t b = 0; b < VP_N_BASES && k == 5; b++) {
+                ge_epoch_obs *o = base_modifiable(s, b, k);
+                for (size_t i = 0; i < o->n_sats; i++)
+                    for (size_t z = 0; z < o->sats[i].n_signals; z++) o->sats[i].signals[z].slip = true;
+            }
+            sans_place = tour == 1;
+            VERIFIER(epoque(v, s, k) == GC_OK);
+            sans_place = false;
+            size_t n = 0, e = 0, l = 0;
+            const vp_evenement *ev = vp_veille_evenements(v, &n);
+            for (size_t q = 0; q < n; q++) {
+                if (ev[q].kind == VP_EV_QUARANTAINE) e++;
+                if (ev[q].kind == VP_EV_LIBERE) l++;
+                if (ev[q].kind == VP_EV_PERDUS) {
+                    VERIFIER(q == n - 1 && n == 256);
+                    annonces += (long)ev[q].valeur_m;
+                }
+            }
+            if (e > entrees) entrees = e;
+            if (l > sorties) sorties = l;
+            vp_telemetrie_epoque(t, s->run.receivers[0].truth[k].t);
+            VERIFIER(vp_telemetrie_veille(t, ev, n) == GC_OK);
+            decisions[tour][k] = vp_veille_n_quarantaines(v);
+            long en_cours[VP_N_BASES + 2], perdus = 0, somme = 0;
+            VERIFIER(lire_en_cours(t, en_cours, VP_N_BASES + 2, &perdus) == VP_N_BASES + 1);
+            for (size_t q = 0; q < VP_N_BASES; q++) somme += en_cours[q];
+            if (tour == 0) {
+                VERIFIER(perdus == 0 && somme == (long)decisions[0][k] && en_cours[VP_N_BASES] == somme);
+            } else {
+                VERIFIER((annonces > 0) == (k >= 5) && perdus == annonces);
+                if (k >= 5) VERIFIER(somme == -VP_N_BASES && en_cours[VP_N_BASES] == -1);
+                VERIFIER(decisions[1][k] == decisions[0][k]);
+            }
+        }
+        if (tour == 0) {
+            printf("      en une époque : %zu entrées en quarantaine, puis %zu sorties\n", entrees, sorties);
+            VERIFIER(entrees > 256 && sorties > 256 && refusees == 0);
+        } else {
+            VERIFIER(refusees > 0);
+        }
+        if (journal) {
+            char ligne[400];
+            size_t dites = 0;
+            rewind(journal);
+            while (fgets(ligne, sizeof ligne, journal))
+                if (strstr(ligne, "\"ev\":\"evenements_perdus\",\"nombre\":")) dites++;
+            VERIFIER(tour == 0 ? dites == 0 : dites >= 1);
+            fclose(journal);
+        }
+        vp_telemetrie_liberer(t);
+        fermer(s, v);
+    }
+}
+
 static void un_signal_bien_plus_faible_que_chez_les_voisines_est_mis_en_quarantaine(void)
 {
     vp_scene *s = scene(VP_SC_CALME, 60.0, 5);
@@ -1070,6 +1180,7 @@ int main(void)
     ESSAI(un_saut_de_cycle_d_une_base_est_repare_a_l_entier_pres);
     ESSAI(une_base_qui_se_tait_ne_garde_rien_de_l_epoque_precedente);
     ESSAI(le_nombre_de_sauts_repetes_va_de_un_a_quatre);
+    ESSAI(plus_de_256_evenements_en_une_epoque_se_comptent_tous_ou_se_disent_perdus);
     ESSAI(une_base_a_horloge_libre_est_rendue_comme_le_calcul_a_la_main);
     ESSAI(apres_une_longue_absence_la_premiere_epoque_rendue_est_entierement_ramenee);
     ESSAI(une_seule_correction_d_horloge_au_total);

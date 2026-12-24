@@ -20,7 +20,7 @@
 #define I_DEP 1
 #define I_ZWD 4
 #define I_AMB 5
-#define MAX_EV 256
+#define EV_DEPART 256 /* événements d'une époque : places au départ, doublées au besoin */
 #define MAX_QUAR 128
 #define MAX_TD (VP_V_MAX_SATS * NB)
 #define TD_HIST 320                /* mémoire des déplacements d'une époque d'une base seule */
@@ -304,8 +304,8 @@ struct vp_veille {
     bool has_t0;
     ge_epoch t0;
     double t_s;
-    vp_evenement ev[MAX_EV];
-    size_t n_ev;
+    vp_evenement *ev;
+    size_t n_ev, cap_ev;
 };
 
 /* ---- Outils ------------------------------------------------------------------------------ */
@@ -327,7 +327,20 @@ static double mediane(double *v, size_t n)
 static void evenement(vp_veille *v, vp_ev_kind kind, vp_cause cause, size_t b, gc_sat sat, uint8_t bande, double val,
                       const double enu[3])
 {
-    if (v->n_ev >= MAX_EV) return;
+    /* La dernière place est réservée : si la mémoire est refusée, elle dit combien d'événements manquent. */
+    if (v->n_ev == v->cap_ev) {
+        v->ev[v->n_ev - 1].valeur_m += 1.0;
+        return;
+    }
+    if (v->n_ev + 1 == v->cap_ev) {
+        vp_evenement *p = realloc(v->ev, 2 * v->cap_ev * sizeof *p);
+        if (!p) {
+            v->ev[v->n_ev++] = (vp_evenement){.kind = VP_EV_PERDUS, .valeur_m = 1.0};
+            return;
+        }
+        v->ev = p;
+        v->cap_ev *= 2;
+    }
     vp_evenement *e = &v->ev[v->n_ev++];
     *e = (vp_evenement){.kind = kind, .cause = cause, .base = b, .sat = sat, .bande = bande, .valeur_m = val};
     if (enu) memcpy(e->enu, enu, sizeof e->enu);
@@ -1838,7 +1851,9 @@ int vp_veille_creer(vp_veille **out, const vp_reglages_veille *r, const double (
     v->n_liens = nl;
     v->bases = calloc(n, sizeof *v->bases);
     v->liens = calloc(nl ? nl : 1, sizeof *v->liens);
-    if (!v->bases || !v->liens) {
+    v->ev = calloc(EV_DEPART, sizeof *v->ev);
+    v->cap_ev = EV_DEPART;
+    if (!v->bases || !v->liens || !v->ev) {
         vp_veille_liberer(v);
         return GC_ERR_NOMEM;
     }
@@ -1875,6 +1890,7 @@ void vp_veille_liberer(vp_veille *v)
         for (size_t k = 0; k < v->n_liens; k++) free(v->liens[k].p);
     free(v->bases);
     free(v->liens);
+    free(v->ev);
     free(v);
 }
 

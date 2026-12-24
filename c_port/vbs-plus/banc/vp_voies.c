@@ -2456,7 +2456,7 @@ static void vote_epoque(banc *b, const ge_variation *vars, size_t nv, size_t k)
 }
 
 static const char *const EVENEMENTS[] = {"mise de côté", "revenue", "nouvelle position", "réintégrée", "suivi perdu"};
-static const char *const EV_VEILLE[] = {"base écartée", "base revenue", "saut marqué", "quarantaine", "libéré", "pas vu par la base seule", "saut réparé"};
+static const char *const EV_VEILLE[] = {"base écartée", "base revenue", "saut marqué", "quarantaine", "libéré", "pas vu par la base seule", "saut réparé", "événements perdus"};
 
 /* Plus grand déplacement estimé et plus grande variation de l'écart troposphérique de chaque base. */
 static void suivre_haut_commun(banc *b, size_t k)
@@ -2572,6 +2572,10 @@ static void journal_veille(const banc *b, size_t k)
     for (size_t q = 0; ev && q < n; q++) {
         const vp_evenement *e = &ev[q];
         if (e->kind == VP_EV_BASE_PAS_SEULE) continue; /* écrit par la règle combinée */
+        if (e->kind == VP_EV_PERDUS) {
+            fprintf(b->journal, "  %6.0f s : veille, %.0f %s (mémoire refusée)\n", t, e->valeur_m, EV_VEILLE[e->kind]);
+            continue;
+        }
         if (e->kind == VP_EV_BASE_ECARTEE || e->kind == VP_EV_BASE_REVENUE) {
             fprintf(b->journal, "  %6.0f s : veille, base %zu : %s (%s ; est %+.3f, nord %+.3f, haut %+.3f m)\n", t, e->base,
                     EV_VEILLE[e->kind], vp_cause_nom(e->cause), e->enu[0], e->enu[1], e->enu[2]);
@@ -2782,8 +2786,12 @@ int vp_jouer_avec(const vp_scene *s, vp_table *t, const vp_options_jeu *o)
                 size_t nev = 0;
                 const vp_evenement *ev = vp_veille_evenements(b->veille, &nev);
                 vp_telemetrie_epoque(b->tele, te);
-                for (size_t q = 0; ev && q < nev; q++)
+                for (size_t q = 0; ev && q < nev; q++) {
                     if (ev[q].kind == VP_EV_BASE_ECARTEE && ev[q].base < VP_N_BASES) b->cause_ecart[ev[q].base] = ev[q].cause;
+                    /* Une mise à l'écart est peut-être parmi les événements perdus : plus aucune cause n'est sûre. */
+                    if (ev[q].kind == VP_EV_PERDUS)
+                        for (size_t z = 0; z < VP_N_BASES; z++) b->cause_ecart[z] = VP_CAUSE_AUCUNE;
+                }
                 for (size_t q = 0; q < VP_N_BASES; q++)
                     vp_telemetrie_base(b->tele, q, b->propres_temoin[q] != nullptr, ecartee_plus(b, q), b->cause_ecart[q]);
                 rc = vp_telemetrie_veille(b->tele, ev, ev ? nev : 0);

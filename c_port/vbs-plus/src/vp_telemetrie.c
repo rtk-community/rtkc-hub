@@ -28,6 +28,7 @@ typedef struct {
     bool has_depuis;
     ge_epoch depuis;
     uint64_t sauts, quarantaines, ecartements, repares;
+    size_t en_cours; /* rejets pas encore libérés : la liste, bornée, peut en avoir perdu */
 } base_t;
 
 typedef struct {
@@ -88,6 +89,7 @@ struct vp_telemetrie {
     rejet_t rejets[VP_TELE_REJETS];
     size_t n_rejets;
     uint64_t rejets_total, sauts_marques, sauts_repares, bases_ecartees;
+    uint64_t ev_perdus; /* événements que la veille n'a pas pu garder : au premier, le compte des rejets en cours n'est plus connu */
     bool has_fermeture;
     uint64_t f_mesures, f_desaccords;
     double f_rms, f_max;
@@ -228,6 +230,15 @@ static void ligne_fin(const vp_telemetrie *t, texte *x)
     *x = (texte){0};
 }
 
+/* Nombre de rejets en cours, ou null si des événements de la veille ont été perdus. */
+static void compte_en_cours(const vp_telemetrie *t, texte *x, size_t n)
+{
+    if (t->ev_perdus > 0)
+        ajouter(x, "null");
+    else
+        ajouter(x, "%zu", n);
+}
+
 static const char *nom_base(const vp_telemetrie *t, size_t b) { return b < t->n_bases ? t->bases[b].nom : nullptr; }
 
 /* ---- Vie ------------------------------------------------------------------------------------- */
@@ -346,9 +357,16 @@ int vp_telemetrie_veille(vp_telemetrie *t, const vp_evenement *ev, size_t n)
     if (!t || (!ev && n)) return GC_ERR_NULL;
     for (size_t i = 0; i < n; i++) {
         const vp_evenement *e = &ev[i];
+        texte x = {0};
+        if (e->kind == VP_EV_PERDUS) {
+            t->ev_perdus += (uint64_t)e->valeur_m;
+            ligne_debut(t, &x, "evenements_perdus");
+            ajouter(&x, ",\"nombre\":%.0f", e->valeur_m);
+            ligne_fin(t, &x);
+            continue;
+        }
         if (e->base >= t->n_bases) continue;
         base_t *b = &t->bases[e->base];
-        texte x = {0};
         switch (e->kind) {
         case VP_EV_SAUT:
             b->sauts++;
@@ -357,6 +375,7 @@ int vp_telemetrie_veille(vp_telemetrie *t, const vp_evenement *ev, size_t n)
             break;
         case VP_EV_QUARANTAINE: {
             b->quarantaines++;
+            b->en_cours++;
             t->rejets_total++;
             rejet_t *r = nouveau_rejet(t);
             *r = (rejet_t){.base = e->base, .sat = e->sat, .bande = e->bande, .cause = e->cause, .depuis = t->epoque, .en_cours = true};
@@ -364,6 +383,7 @@ int vp_telemetrie_veille(vp_telemetrie *t, const vp_evenement *ev, size_t n)
             break;
         }
         case VP_EV_LIBERE:
+            if (b->en_cours > 0) b->en_cours--;
             for (size_t q = 0; q < t->n_rejets; q++) {
                 rejet_t *r = &t->rejets[q];
                 /* Un même signal peut être rejeté pour deux causes : seule la cause nommée prend fin. */
@@ -667,7 +687,7 @@ int vp_telemetrie_json(const vp_telemetrie *t, double ecrit_le_unix, char **out,
     ajouter(&x, ",\"bases\":[");
     for (size_t i = 0; i < t->n_bases; i++) {
         const base_t *b = &t->bases[i];
-        size_t liaisons = 0, fixees = 0, en_cours = 0;
+        size_t liaisons = 0, fixees = 0;
         bool dans_triangle = t->n_triangles == 0;
         for (size_t q = 0; q < t->n_liaisons; q++)
             if (t->liaisons[q].a == i || t->liaisons[q].b == i) {
@@ -677,8 +697,6 @@ int vp_telemetrie_json(const vp_telemetrie *t, double ecrit_le_unix, char **out,
         for (size_t q = 0; q < t->n_triangles; q++)
             for (int z = 0; z < 3; z++)
                 if (t->triangles[q].bases[z] == i) dans_triangle = true;
-        for (size_t q = 0; q < t->n_rejets; q++)
-            if (t->rejets[q].en_cours && t->rejets[q].base == i) en_cours++;
         ajouter(&x, "%s{\"nom\":", i ? "," : "");
         chaine(&x, b->nom);
         ajouter(&x, ",\"lat\":%.6f,\"lon\":%.6f,\"dans_le_reseau\":%s,\"etat\":", b->lat, b->lon, dans_triangle ? "true" : "false");
@@ -694,9 +712,9 @@ int vp_telemetrie_json(const vp_telemetrie *t, double ecrit_le_unix, char **out,
         instant(&x, b->has_depuis, b->depuis);
         ajouter(&x, ",\"liaisons\":%zu,\"liaisons_fixees\":%zu,\"position_proposee\":null,\"vbs_plus\":{\"cause\":", liaisons, fixees);
         chaine(&x, b->etat == BASE_MISE_DE_COTE && b->cause != VP_CAUSE_AUCUNE ? vp_cause_nom(b->cause) : nullptr);
-        ajouter(&x, ",\"sauts_marques\":%llu,\"quarantaines\":%llu,\"rejets_en_cours\":%zu,\"ecartements\":%llu,\"sauts_repares\":%llu}}",
-                (unsigned long long)b->sauts, (unsigned long long)b->quarantaines, en_cours, (unsigned long long)b->ecartements,
-                (unsigned long long)b->repares);
+        ajouter(&x, ",\"sauts_marques\":%llu,\"quarantaines\":%llu,\"rejets_en_cours\":", (unsigned long long)b->sauts, (unsigned long long)b->quarantaines);
+        compte_en_cours(t, &x, b->en_cours);
+        ajouter(&x, ",\"ecartements\":%llu,\"sauts_repares\":%llu}}", (unsigned long long)b->ecartements, (unsigned long long)b->repares);
     }
     ajouter(&x, "],\"liaisons\":[");
     for (size_t i = 0; i < t->n_liaisons; i++) {
@@ -733,8 +751,7 @@ int vp_telemetrie_json(const vp_telemetrie *t, double ecrit_le_unix, char **out,
 
     /* Champs du VBS+ à la racine. */
     size_t rejets_en_cours = 0;
-    for (size_t q = 0; q < t->n_rejets; q++)
-        if (t->rejets[q].en_cours) rejets_en_cours++;
+    for (size_t i = 0; i < t->n_bases; i++) rejets_en_cours += t->bases[i].en_cours;
     ajouter(&x, ",\"vbs_plus\":{\"champs\":1,\"rejets\":[");
     for (size_t q = 0; q < t->n_rejets; q++) {
         const rejet_t *r = &t->rejets[q];
@@ -750,9 +767,11 @@ int vp_telemetrie_json(const vp_telemetrie *t, double ecrit_le_unix, char **out,
         instant(&x, !r->en_cours, r->fin);
         ajouter(&x, "}");
     }
-    ajouter(&x, "],\"rejets_en_cours\":%zu,\"rejets_total\":%llu,\"sauts_marques\":%llu,\"sauts_repares\":%llu,\"bases_ecartees\":%llu,\"fermeture\":",
-            rejets_en_cours, (unsigned long long)t->rejets_total, (unsigned long long)t->sauts_marques,
-            (unsigned long long)t->sauts_repares, (unsigned long long)t->bases_ecartees);
+    ajouter(&x, "],\"rejets_en_cours\":");
+    compte_en_cours(t, &x, rejets_en_cours);
+    ajouter(&x, ",\"rejets_total\":%llu,\"sauts_marques\":%llu,\"sauts_repares\":%llu,\"bases_ecartees\":%llu,\"evenements_perdus\":%llu,\"fermeture\":",
+            (unsigned long long)t->rejets_total, (unsigned long long)t->sauts_marques, (unsigned long long)t->sauts_repares,
+            (unsigned long long)t->bases_ecartees, (unsigned long long)t->ev_perdus);
     if (t->has_fermeture) {
         ajouter(&x, "{\"mesures\":%llu,\"ecart_rms_cycles\":", (unsigned long long)t->f_mesures);
         nombre(&x, true, t->f_rms, 3);

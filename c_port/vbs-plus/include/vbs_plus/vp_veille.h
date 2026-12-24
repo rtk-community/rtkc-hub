@@ -119,7 +119,8 @@ typedef enum {
     VP_EV_QUARANTAINE,      /* (base, sat, bande) retiré ; cause */
     VP_EV_LIBERE,
     VP_EV_BASE_PAS_SEULE,   /* pas de l'antenne vu par la base seule (différence temporelle) ; enu : le pas */
-    VP_EV_REPARE            /* saut de cycle réparé sur (base, sat, bande) ; valeur : le saut retiré (m), 0 = drapeau levé sans saut */
+    VP_EV_REPARE,           /* saut de cycle réparé sur (base, sat, bande) ; valeur : le saut retiré (m), 0 = drapeau levé sans saut */
+    VP_EV_PERDUS            /* mémoire refusée : des événements de cette époque manquent ; valeur : leur nombre (ni base ni satellite) */
 } vp_ev_kind;
 typedef enum {
     VP_CAUSE_AUCUNE = 0,
@@ -162,7 +163,8 @@ void vp_veille_liberer(vp_veille *v);
 [[nodiscard]] int vp_veille_epoque(vp_veille *v, ge_epoch t, const ge_epoch_obs *const *obs, size_t n,
                                    const ge_nav_store *nav);
 
-/* Résultats de la dernière époque. */
+/* Résultats de la dernière époque. Tous ses événements y sont, quel que soit leur nombre ; si la mémoire a manqué, le
+ * dernier est VP_EV_PERDUS. Le tableau est valable jusqu'à l'époque suivante. */
 const vp_evenement *vp_veille_evenements(const vp_veille *v, size_t *n);
 bool vp_veille_ecartee(const vp_veille *v, size_t base);
 /* Seuils de déplacement propres à une base (plan et hauteur, m ; 0 : ceux des réglages). Sert à la veille à seuils

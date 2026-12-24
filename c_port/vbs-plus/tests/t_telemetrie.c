@@ -273,6 +273,28 @@ static void un_signal_rejete_pour_deux_causes_n_est_libere_que_de_celle_nommee(v
     vp_telemetrie_liberer(t);
 }
 
+static void le_compte_des_rejets_en_cours_ne_depend_pas_de_la_liste_bornee(void)
+{
+    vp_telemetrie *t = nullptr;
+    VERIFIER(vp_telemetrie_creer(BASES, 3, 1.0, nullptr, &t) == GC_OK);
+    vp_telemetrie_epoque(t, a(10));
+    const size_t n = VP_TELE_REJETS + 6;
+    char attendu[64];
+    for (int tour = 0; tour < 2; tour++) {
+        for (size_t k = 0; k < n; k++) {
+            vp_evenement e = {.kind = tour ? VP_EV_LIBERE : VP_EV_QUARANTAINE, .cause = VP_CAUSE_CNR, .base = 1, .sat = gc_sat_new(GC_GPS, (uint8_t)(1 + k % 30)), .bande = (uint8_t)(1 + k / 30)};
+            VERIFIER(vp_telemetrie_veille(t, &e, 1) == GC_OK);
+        }
+        char *j = etat(t);
+        snprintf(attendu, sizeof attendu, "],\"rejets_en_cours\":%zu,", tour ? 0 : n);
+        VERIFIER(contient(j, attendu));
+        snprintf(attendu, sizeof attendu, "\"quarantaines\":%zu,\"rejets_en_cours\":%zu,", n, tour ? 0 : n);
+        VERIFIER(contient(j, attendu));
+        free(j);
+    }
+    vp_telemetrie_liberer(t);
+}
+
 static void le_reseau_donne_les_liaisons_les_triangles_et_le_temoin(void)
 {
     vp_telemetrie *t = nullptr;
@@ -390,6 +412,7 @@ int main(void)
     ESSAI(les_transitions_les_ruptures_les_trous_et_le_taux_de_fix_sont_comptes);
     ESSAI(un_signal_rejete_entre_dans_l_etat_et_en_sort);
     ESSAI(un_signal_rejete_pour_deux_causes_n_est_libere_que_de_celle_nommee);
+    ESSAI(le_compte_des_rejets_en_cours_ne_depend_pas_de_la_liste_bornee);
     ESSAI(le_reseau_donne_les_liaisons_les_triangles_et_le_temoin);
     ESSAI(l_ecriture_est_atomique_et_en_0640);
     ESSAI(l_etat_tient_dans_4_mio_meme_avec_trop_de_rovers);

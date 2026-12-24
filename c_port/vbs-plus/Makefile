@@ -81,6 +81,9 @@ $(BUILD)/t_%: $(BUILD)/obj/t_%.o $(BOBJS) $(LIBS)
 # Un essai refuse la mémoire à vp_tropo.c, une allocation après l'autre.
 $(BUILD)/t_fabrique: LDFLAGS += -Wl,--wrap=malloc
 
+# Un essai refuse à la veille d'agrandir sa liste d'événements.
+$(BUILD)/t_veille: LDFLAGS += -Wl,--wrap=realloc
+
 test: all
 	$(BUILD)/t_banc
 	$(BUILD)/t_veille
