@@ -419,69 +419,6 @@ pub async fn events(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn s(served: &str, degraded: bool, gen: i64) -> Seen {
-        Seen {
-            served: Some(served.into()),
-            degraded,
-            quarantined: false,
-            reference_generation: Some(gen),
-            out_of_coverage: false,
-        }
-    }
-
-    fn kinds(v: &[(&'static str, &'static str, String, Value)]) -> Vec<&'static str> {
-        v.iter().map(|e| e.0).collect()
-    }
-
-    #[test]
-    fn premiere_observation_silencieuse_si_tout_va_bien() {
-        assert!(transitions(None, &s("A", false, 1)).is_empty());
-        assert_eq!(
-            kinds(&transitions(None, &s("A", true, 1))),
-            vec!["base_degraded"]
-        );
-    }
-
-    #[test]
-    fn degradation_puis_retour() {
-        assert_eq!(
-            kinds(&transitions(Some(&s("A", false, 1)), &s("A", true, 1))),
-            vec!["base_degraded"]
-        );
-        assert_eq!(
-            kinds(&transitions(Some(&s("A", true, 1)), &s("A", false, 1))),
-            vec!["base_restored"]
-        );
-    }
-
-    #[test]
-    fn bascule_near_et_nouvelle_reference() {
-        assert_eq!(
-            kinds(&transitions(Some(&s("A", false, 1)), &s("B", false, 7))),
-            vec!["base_switched"]
-        );
-        assert_eq!(
-            kinds(&transitions(Some(&s("A", false, 1)), &s("A", false, 2))),
-            vec!["reference_changed"]
-        );
-    }
-
-    #[test]
-    fn quarantaine_et_couverture() {
-        let mut q = s("A", true, 1);
-        q.quarantined = true;
-        q.out_of_coverage = true;
-        assert_eq!(
-            kinds(&transitions(Some(&s("A", false, 1)), &q)),
-            vec!["base_quarantined", "out_of_coverage"]
-        );
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // R7 : message de l'opérateur aux rovers
 
@@ -588,4 +525,67 @@ pub async fn operator_message(
     Ok(axum::Json(
         json!({ "sent_to": devices.len(), "scope": scope, "mountpoints": mps }),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(served: &str, degraded: bool, gen: i64) -> Seen {
+        Seen {
+            served: Some(served.into()),
+            degraded,
+            quarantined: false,
+            reference_generation: Some(gen),
+            out_of_coverage: false,
+        }
+    }
+
+    fn kinds(v: &[(&'static str, &'static str, String, Value)]) -> Vec<&'static str> {
+        v.iter().map(|e| e.0).collect()
+    }
+
+    #[test]
+    fn premiere_observation_silencieuse_si_tout_va_bien() {
+        assert!(transitions(None, &s("A", false, 1)).is_empty());
+        assert_eq!(
+            kinds(&transitions(None, &s("A", true, 1))),
+            vec!["base_degraded"]
+        );
+    }
+
+    #[test]
+    fn degradation_puis_retour() {
+        assert_eq!(
+            kinds(&transitions(Some(&s("A", false, 1)), &s("A", true, 1))),
+            vec!["base_degraded"]
+        );
+        assert_eq!(
+            kinds(&transitions(Some(&s("A", true, 1)), &s("A", false, 1))),
+            vec!["base_restored"]
+        );
+    }
+
+    #[test]
+    fn bascule_near_et_nouvelle_reference() {
+        assert_eq!(
+            kinds(&transitions(Some(&s("A", false, 1)), &s("B", false, 7))),
+            vec!["base_switched"]
+        );
+        assert_eq!(
+            kinds(&transitions(Some(&s("A", false, 1)), &s("A", false, 2))),
+            vec!["reference_changed"]
+        );
+    }
+
+    #[test]
+    fn quarantaine_et_couverture() {
+        let mut q = s("A", true, 1);
+        q.quarantined = true;
+        q.out_of_coverage = true;
+        assert_eq!(
+            kinds(&transitions(Some(&s("A", false, 1)), &q)),
+            vec!["base_quarantined", "out_of_coverage"]
+        );
+    }
 }
