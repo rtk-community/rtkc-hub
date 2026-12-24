@@ -41,7 +41,9 @@ premier appel réel. Vérifie :
   - « Bases couvertes » (src/routes_meteo_bases.c), dans son propre hub et avec un faux serveur de courriel :
     vue d'ensemble sans aucun appel sortant ni écriture, comptes justes, une base sans accord n'a jamais de
     valeur même quand sa case en a, pagination ; rappel : un courriel par propriétaire, au plus un tous les
-    7 jours, refusé tant que « Prévenir le propriétaire » est éteint, aucun accord créé, aucune adresse gardée.
+    7 jours, refusé tant que « Prévenir le propriétaire » est éteint, aucun accord créé, aucune adresse gardée ;
+  - le même avec 200 propriétaires : journal des actions parcouru une fois par lecture, envoi arrêté après trois
+    échecs de suite, et arrêt du hub pendant un envoi lent (autant de traces que de courriels).
 
   tools/base_jetable.sh python3 -I tools/essai_meteo_sources.py --c build/mh-backoffice-san
   (--seul-couvertes : seulement « Bases couvertes »)
@@ -1615,10 +1617,11 @@ def essais(args, st, racine):
 
 class FauxSmtp:
     """Serveur SMTP en clair sur 127.0.0.1, réduit au dialogue d'un envoi ; garde chaque message reçu
-    ([destinataires], corps décodé). `refus` : répond 554 à DATA."""
+    ([destinataires], corps décodé). `refus` : répond 554 à DATA ; `lenteur` : secondes avant d'accepter un
+    message."""
 
     def __init__(self):
-        self.recus, self.essais, self.refus = [], 0, False
+        self.recus, self.essais, self.refus, self.lenteur = [], 0, False, 0
         self.sock = socket.socket()
         self.sock.bind(('127.0.0.1', 0))
         self.sock.listen(8)
@@ -1654,6 +1657,7 @@ class FauxSmtp:
                             if l2 in (b'.\r\n', b'.\n'):
                                 break
                             brut += l2
+                        time.sleep(self.lenteur)
                         m = email.message_from_bytes(brut)
                         self.recus.append((rcpt, m.get_payload(decode=True).decode('utf-8', 'replace').replace('\r\n', '\n')))
                         rep = b'250 recu'
@@ -1828,6 +1832,7 @@ def essais_couvertes(args, st, racine):
         s, v = appel(port, 'POST', RAPPEL, admin)
         verifier('« Prévenir le propriétaire » éteint : 403, rien d\'envoyé ni de noté', s == 403
                  and (v or {}).get('code') == 'feature_disabled' and smtp.essais == 0 and rappels() == 0, f'{s} {message(v)}')
+        verifier('ce refus nomme la page de Vigie qui porte le réglage', '(Système › Données)' in (v or {}).get('error', ''), message(v))
         appel(port, 'PUT', '/api/v1/bases-settings', admin, {'notify_owner': True})
 
         q("INSERT INTO settings (key, value) VALUES ('conservation:jours', '{\"jours\": 6}')")
@@ -1912,6 +1917,96 @@ def essais_couvertes(args, st, racine):
                  and 'runtime error' not in j and 'LeakSanitizer' not in j and 'couv-' not in j and '@exemple.invalid' not in j, j[-1500:])
 
 
+def essais_rappel_nombreux(args, st, racine):
+    """200 propriétaires sans accord, dans un hub à part : coût d'une lecture, serveur de courriel en panne, et
+    arrêt du hub pendant un envoi lent."""
+    port, pg, n = banc.port_libre(), st['pg_port'], 200
+    smtp = FauxSmtp()
+    env = banc.env_hub(st, 'nombreux', port, racine)
+    env.update({'SMTP_URL': f'smtp://127.0.0.1:{smtp.port}', 'SMTP_FROM': 'Hub <hub@exemple.invalid>'})
+    B, RAPPEL = '/api/v1/meteo/bases', '/api/v1/meteo/accord/rappel'
+
+    def q(sql):
+        return psql(pg, sql, 'nombreux')
+
+    def traces():
+        return int(q("SELECT count(*) FROM moderation_log WHERE action = 'meteo_accord_rappel'"))
+
+    def parcours():
+        """Parcours du journal des actions depuis toujours : exact une fois le hub arrêté (ses connexions rendent
+        alors leurs compteurs)."""
+        return int(q("SELECT seq_scan + coalesce(idx_scan, 0) FROM pg_stat_user_tables WHERE relname = 'moderation_log'"))
+
+    print('Rappel à 200 propriétaires : coût, panne du courriel, arrêt du hub')
+    hub, rc = banc.Hub('c-meteo-nombreux-lecture', Path(args.c).resolve(), env, port, racine), 1
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        q(f"INSERT INTO users (username, role, password_hash, email) SELECT 'nomb-' || i, 'owner', '!', 'nomb-' || i ||"
+          f" '@exemple.invalid' FROM generate_series(1, {n}) i")
+        q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, owner_id) SELECT 'N' || id, 'local', 'active',"
+          " 'FRA', 45, 3, id FROM users WHERE username LIKE 'nomb-%'")
+        s, _ = appel(port, 'PUT', '/api/v1/meteo/sources/settings', admin, {
+            'enabled': True, 'active_modules': ['open-meteo'], 'grid_deg': 0.1,
+            'modules': {'open-meteo': {'url': 'http://127.0.0.1:9/?a={lat}&b={lon}', 'rate_per_min': 1, 'daily_quota': 24}}})
+        s2, _ = appel(port, 'PUT', '/api/v1/bases-settings', admin, {'notify_owner': True})
+        verifier('200 propriétaires préparés', s == 200 and s2 == 200, f'{s} {s2}')
+        lectures = 5
+        for _ in range(lectures):
+            s, v = appel(port, 'GET', B, admin)
+        verifier('200 propriétaires à prévenir', s == 200 and v['reminder']['due'] == n and v['reminder']['blocked'] is None, message(v.get('reminder')))
+    finally:
+        rc = hub.arreter()
+    verifier('arrêt propre du hub (nombreux, lecture)', rc == 0, f'code {rc}')
+    total = parcours()
+    verifier('cinq lectures : le journal des actions n\'est pas parcouru une fois par propriétaire', total < lectures * n / 4, str(total))
+
+    hub, rc, duree = banc.Hub('c-meteo-nombreux-arret', Path(args.c).resolve(), env, port, racine), 1, 0
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        smtp.refus = True
+        s, _ = appel(port, 'POST', RAPPEL, admin)
+        for _ in range(400):
+            _, v = appel(port, 'GET', B, admin)
+            if not v['reminder']['sending']:
+                break
+            time.sleep(0.05)
+        verifier('courriel en panne : arrêt après trois échecs de suite, aucune trace, tous restent à prévenir', s == 202 and smtp.essais == 3
+                 and v['reminder']['last']['failed'] == 3 and v['reminder']['due'] == n and traces() == 0, f'{smtp.essais} {message(v["reminder"])}')
+        smtp.refus, smtp.lenteur, smtp.essais = False, 0.5, 0
+        s, _ = appel(port, 'POST', RAPPEL, admin)
+        fin = time.time() + 30
+        while smtp.essais < 3 and time.time() < fin:
+            time.sleep(0.02)
+        verifier('envoi lent en cours', s == 202 and smtp.essais == 3, f'{s} {smtp.essais}')
+    finally:
+        t0 = time.time()
+        rc = hub.arreter()
+        duree = time.time() - t0
+    verifier('arrêt pendant l\'envoi : le hub s\'arrête proprement après le courriel en cours', rc == 0 and smtp.essais <= 4,
+             f'code {rc}, {duree:.1f} s, {smtp.essais} courriels commencés')
+    verifier('arrêt pendant l\'envoi : autant de traces que de courriels, personne n\'est noté prévenu sans l\'être',
+             traces() == len(smtp.recus) == smtp.essais, f'{traces()} traces, {len(smtp.recus)} courriels, {smtp.essais} commencés')
+
+    smtp.lenteur = 0
+    hub, rc = banc.Hub('c-meteo-nombreux-reprise', Path(args.c).resolve(), env, port, racine), 1
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        s, v = appel(port, 'GET', B, admin)
+        verifier('hub relancé : ceux qui n\'ont rien reçu sont toujours à prévenir', s == 200 and v['reminder']['due'] == n - len(smtp.recus)
+                 and v['reminder']['blocked'] is None, message(v.get('reminder')))
+    finally:
+        rc = hub.arreter()
+        smtp.arreter()
+    verifier('arrêt propre du hub (nombreux, reprise)', rc == 0, f'code {rc}')
+    for nom in ('lecture', 'arret', 'reprise'):
+        j = (racine / f'c-meteo-nombreux-{nom}.log').read_text(errors='replace')
+        verifier(f'nombreux, {nom} : journal sans rapport d\'assainisseur, sans nom de compte ni adresse', 'ERROR: AddressSanitizer' not in j
+                 and 'runtime error' not in j and 'LeakSanitizer' not in j and 'nomb-' not in j, j[-1500:])
+
+
 def accord_gardes(pg):
     return int(psql(pg, "SELECT count(*) FROM settings WHERE key LIKE 'meteo:accord:%'"))
 
@@ -1932,13 +2027,14 @@ def main():
           'mapi_password': secrets.token_urlsafe(18)}
     subprocess.run(['psql', '-X', '-q', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'postgres', '-d', 'postgres',
                     '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE ROLE hub LOGIN', '-c', 'CREATE DATABASE essai OWNER hub',
-                    '-c', 'CREATE DATABASE couvertes OWNER hub'],
+                    '-c', 'CREATE DATABASE couvertes OWNER hub', '-c', 'CREATE DATABASE nombreux OWNER hub'],
                    check=True, timeout=60)
     code = 1
     try:
         if not args.seul_couvertes:
             essais(args, st, racine)
         essais_couvertes(args, st, racine)
+        essais_rappel_nombreux(args, st, racine)
         code = 1 if echecs else 0
     finally:
         if code and os.environ.get('GARDER'):

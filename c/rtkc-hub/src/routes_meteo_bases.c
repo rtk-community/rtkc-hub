@@ -20,7 +20,8 @@
  * Trace d'un rappel : une ligne du journal des actions (moderation_log, « meteo_accord_rappel ») avec les
  * numéros de compte et le nombre de bases, jamais d'adresse. Elle est écrite AVANT l'envoi, sous un verrou
  * propre au propriétaire (deux demandes simultanées n'envoient pas deux courriels), et retirée si l'envoi
- * échoue. Cette trace porte la limite des 7 jours : si l'administrateur garde le journal moins longtemps,
+ * échoue. Arrêt du hub pendant un envoi : le courriel en cours se termine, aucun autre ne part, et ceux qui
+ * restent sont toujours dus. Cette trace porte la limite des 7 jours : si l'administrateur garde le journal moins longtemps,
  * la limite ne pourrait plus être tenue et le rappel est refusé.
  */
 #include <inttypes.h>
@@ -59,11 +60,12 @@ enum { PAGE_MAX = 500, ECHECS_DE_SUITE_MAX = 3 };
 /* ------------------------------------------------------------------ rappel : état de l'envoi en cours */
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
-static struct {
+typedef struct {
 	bool en_cours, fait;
 	int64_t t; /* fin du dernier envoi */
 	uint32_t envoyes, echecs;
-} g_envoi; /* depuis le démarrage du hub seulement */
+} envoi_etat;
+static envoi_etat g_envoi; /* depuis le démarrage du hub seulement */
 
 static bool envoi_reserver(void)
 {
@@ -88,6 +90,7 @@ typedef struct {
 	int64_t attente_s;     /* avant que le premier redevienne dû, si aucun ne l'est */
 	const char *bloque;    /* ce qui empêche l'envoi maintenant, ou nul */
 	const char *texte;     /* le même en clair, pour le refus */
+	envoi_etat envoi;      /* relevé AVANT les comptes : un envoi qui finit entre les deux reste dit « en cours » */
 	mh_api_err err;
 } rappel_etat;
 
@@ -95,6 +98,9 @@ typedef struct {
 static int rappel_lire(mh_ctx *c, mh_db *db, const mh_meteo_reglage *g, rappel_etat *e)
 {
 	*e = (rappel_etat){.err = MH_E_CONFLICT};
+	pthread_mutex_lock(&g_mu);
+	e->envoi = g_envoi;
+	pthread_mutex_unlock(&g_mu);
 	mh_bases_reglages reg;
 	bool ill1, ill2;
 	mh_conservation cons;
@@ -106,14 +112,16 @@ static int rappel_lire(mh_ctx *c, mh_db *db, const mh_meteo_reglage *g, rappel_e
 	snprintf(js, sizeof js, "%d", MH_MBASES_RAPPEL_JOURS);
 	const char *v[2] = {MH_METEO_CLE_ACCORD, js};
 	PGresult *r = mh_q(db,
-			   "SELECT count(*), count(*) FILTER (WHERE p.joignable),"
+			   /* Le journal des actions est regroupé UNE fois, pas parcouru pour chaque propriétaire. */
+			   "WITH d AS MATERIALIZED (SELECT m.target, max(m.at) AS dernier FROM moderation_log m"
+			   "   WHERE m.action = 'meteo_accord_rappel' AND m.at > now() - make_interval(days => $2::int)"
+			   "   GROUP BY m.target)"
+			   " SELECT count(*), count(*) FILTER (WHERE p.joignable),"
 			   " count(*) FILTER (WHERE p.joignable AND p.dernier IS NULL),"
 			   " coalesce(ceil(extract(epoch FROM min(p.dernier) FILTER (WHERE p.joignable)"
 			   "   + make_interval(days => $2::int) - now())), 0)::bigint"
-			   " FROM (SELECT u.id, " SQL_JOIGNABLE " AS joignable,"
-			   "   (SELECT max(m.at) FROM moderation_log m WHERE m.action = 'meteo_accord_rappel'"
-			   "     AND m.target = u.id::text AND m.at > now() - make_interval(days => $2::int)) AS dernier"
-			   "  FROM users u WHERE EXISTS (SELECT 1" SQL_SANS_ACCORD " AND b.owner_id = u.id)) p",
+			   " FROM (SELECT " SQL_JOIGNABLE " AS joignable, d.dernier"
+			   "  FROM users u LEFT JOIN d ON d.target = u.id::text WHERE EXISTS (SELECT 1" SQL_SANS_ACCORD " AND b.owner_id = u.id)) p",
 			   2, v, nullptr);
 	if (!mh_db_ok(r) || PQntuples(r) != 1) {
 		PQclear(r);
@@ -124,9 +132,6 @@ static int rappel_lire(mh_ctx *c, mh_db *db, const mh_meteo_reglage *g, rappel_e
 	e->dus = mh_db_i64(r, 0, 2);
 	e->attente_s = e->dus ? 0 : mh_db_i64(r, 0, 3);
 	PQclear(r);
-	pthread_mutex_lock(&g_mu);
-	bool en_cours = g_envoi.en_cours;
-	pthread_mutex_unlock(&g_mu);
 	const char *absente = mh_meteo_absente(g);
 	if (absente) {
 		e->bloque = "source";
@@ -134,14 +139,14 @@ static int rappel_lire(mh_ctx *c, mh_db *db, const mh_meteo_reglage *g, rappel_e
 	} else if (!reg.notify_owner) {
 		e->bloque = "notify_off";
 		e->err = MH_E_DISABLED;
-		e->texte = "« Prévenir le propriétaire » est désactivé sur ce hub (Système › Serveur › Conservation)";
+		e->texte = "« Prévenir le propriétaire » est désactivé sur ce hub (Système › Données)";
 	} else if (!c->app->cfg.smtp_url || !c->app->cfg.smtp_from) {
 		e->bloque = "mail";
 		e->texte = "le courriel du hub n'est pas réglé (SMTP_URL, SMTP_FROM)";
 	} else if (cons.plafond < MH_MBASES_RAPPEL_JOURS) {
 		e->bloque = "retention";
 		e->texte = "le journal des actions est gardé moins de 7 jours : la limite d'un rappel tous les 7 jours ne pourrait pas être tenue";
-	} else if (en_cours) {
+	} else if (e->envoi.en_cours) {
 		e->bloque = "sending";
 		e->texte = "un envoi de rappels est déjà en cours";
 	} else if (e->joignables == 0) {
@@ -156,14 +161,12 @@ static int rappel_lire(mh_ctx *c, mh_db *db, const mh_meteo_reglage *g, rappel_e
 
 static json_t *rappel_vue(const rappel_etat *e)
 {
-	pthread_mutex_lock(&g_mu);
-	typeof(g_envoi) s = g_envoi;
-	pthread_mutex_unlock(&g_mu);
-	json_t *dernier = s.fait ? json_pack("{s:I, s:i, s:i}", "at", (json_int_t)s.t, "sent", (int)s.envoyes, "failed", (int)s.echecs)
-				 : json_null();
+	const envoi_etat *s = &e->envoi;
+	json_t *dernier = s->fait ? json_pack("{s:I, s:i, s:i}", "at", (json_int_t)s->t, "sent", (int)s->envoyes, "failed", (int)s->echecs)
+				  : json_null();
 	return json_pack("{s:I, s:I, s:I, s:I, s:i, s:s?, s:b, s:o}", "owners", (json_int_t)e->proprietaires, "reachable",
 			 (json_int_t)e->joignables, "due", (json_int_t)e->dus, "next_in_s", (json_int_t)e->attente_s,
-			 "interval_days", MH_MBASES_RAPPEL_JOURS, "blocked", e->bloque, "sending", s.en_cours, "last", dernier);
+			 "interval_days", MH_MBASES_RAPPEL_JOURS, "blocked", e->bloque, "sending", s->en_cours, "last", dernier);
 }
 
 /* ------------------------------------------------------------------ GET /api/v1/meteo/bases */
@@ -482,7 +485,9 @@ static void envoyer(mh_app *app, void *arg)
 {
 	const travail *t = arg;
 	uint32_t envoyes = 0, echecs = 0, de_suite = 0;
-	for (size_t i = 0; i < t->n; i++) {
+	size_t i = 0;
+	/* Arrêt du hub : on s'arrête entre deux propriétaires, jamais entre une trace et son courriel. */
+	for (; i < t->n && !mh_fond_arret_demande(); i++) {
 		un_res r = prevenir(app, t->acteur, t->ids[i]);
 		if (r == UN_ARRET)
 			break;
@@ -498,8 +503,10 @@ static void envoyer(mh_app *app, void *arg)
 	}
 	mh_info("météo : rappel d'accord demandé par le compte n° %" PRId64 " : %" PRIu32 " propriétaire(s) prévenu(s), %" PRIu32 " échec(s)",
 		t->acteur, envoyes, echecs);
+	if (i < t->n && mh_fond_arret_demande())
+		mh_info("météo : rappel d'accord interrompu par l'arrêt du hub, %zu propriétaire(s) pas encore prévenu(s)", t->n - i);
 	pthread_mutex_lock(&g_mu);
-	g_envoi = (typeof(g_envoi)){.fait = true, .t = (int64_t)time(nullptr), .envoyes = envoyes, .echecs = echecs};
+	g_envoi = (envoi_etat){.fait = true, .t = (int64_t)time(nullptr), .envoyes = envoyes, .echecs = echecs};
 	pthread_mutex_unlock(&g_mu);
 }
 
