@@ -953,6 +953,14 @@
   // POST …/tropo/epn/check). Éteinte d'origine : le bloc dit alors où un administrateur l'allume. Lue par
   // l'équipe du hub seulement ; station et contrôle réservés à l'administrateur. Aucun verdict : les
   // écarts sont montrés tels que le hub les rend. Un hub sans ces routes (404) : le bloc n'est pas affiché.
+  // Contrôle en cours, saisies et refus : gardés à part de CTX.aut, que lireAutres() recrée (levé lancé ou
+  // annulé, moyenne PPP adoptée). Changer de base recharge la page : un seul état suffit. « maj » est la
+  // dernière réponse d'une écriture : une lecture partie avant elle ne la recouvre pas.
+  var EPN = { enCours: false, saisie: undefined, jour: "", erreur: null, n: 0, maj: null };
+  function majEpn(d, maj) {
+    EPN.n++; EPN.maj = maj;
+    if (CTX.aut && CTX.aut.mp === d.mp && CTX.aut.epn) { Object.assign(CTX.aut.epn, maj); }
+  }
   function hierUtc() { return new Date(Date.now() - 864e5).toISOString().slice(0, 10); }
   function carteEpn(A, d, t, l, sous, p) {
     if (!(DROITS[d.me.role] >= 2) || (A && A.epn && A.epn.absent)) { return ""; }
@@ -968,12 +976,12 @@
     c += VB.kv(t.epnStation, st ? esc(st) : t.epnAucune);
     if (admin) {
       c += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
-        VB.champ("au-epn-st", t.epnCode, { valeur: A.epnSaisie === undefined ? st : A.epnSaisie, aide: t.epnCodeAide }) + VB.btn(t.epnChoisir, "", false, " data-epn-station") + "</div>";
+        VB.champ("au-epn-st", t.epnCode, { valeur: EPN.saisie === undefined ? st : EPN.saisie, aide: t.epnCodeAide }) + VB.btn(t.epnChoisir, "", false, " data-epn-station" + (EPN.enCours ? " disabled" : "")) + "</div>";
       c += st ? '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
-        VB.champ("au-epn-d", t.epnJour, { type: "date", valeur: A.epnJour || hierUtc(), aide: t.epnJourAide }) +
-        VB.btn(A.epnEnCours ? t.epnEnCours : t.epnControler, "", true, " data-epn-controler" + (A.epnEnCours ? " disabled" : "")) + "</div>" : p(t.epnChoisirD);
+        VB.champ("au-epn-d", t.epnJour, { type: "date", valeur: EPN.jour || hierUtc(), aide: t.epnJourAide }) +
+        VB.btn(EPN.enCours ? t.epnEnCours : t.epnControler, "", true, " data-epn-controler" + (EPN.enCours ? " disabled" : "")) + "</div>" : p(t.epnChoisirD);
     } else { c += p(t.epnSeulAdmin); }
-    if (A.epnErreur) { c += VB.msg("err", esc(A.epnErreur)); }
+    if (EPN.erreur) { c += VB.msg("err", esc(EPN.erreur)); }
     c += sous(t.epnDernier);
     var r = E.last;
     if (!r || typeof r !== "object") { return c + p(t.epnJamais) + "</div>"; }
@@ -995,9 +1003,12 @@
     var l = function (ch) { return api(ch).catch(function () { return null; }); };
     // EPN : l'équipe seulement (le propriétaire n'y a pas droit) ; 404 = hub sans cette route, bloc absent.
     var epn = DROITS[d.me.role] >= 2 ? api("/api/v1/bases/" + e + "/tropo/epn").catch(function (x) { return x && x.statut === 404 ? { absent: true } : null; }) : Promise.resolve({ absent: true });
+    var n = EPN.n;
     CTX.aut = A;
     return Promise.all([l("/api/v1/bases/" + e + "/surveys"), l("/api/v1/bases/" + e + "/tropo"), l("/api/v1/ppp/bases/" + e + "/adoption"), epn]).then(function (r) {
-      A.lev = r[0]; A.tro = r[1]; A.adop = r[2]; A.epn = r[3]; A.lu = true; rendre();
+      A.lev = r[0]; A.tro = r[1]; A.adop = r[2]; A.epn = r[3]; A.lu = true;
+      if (A.epn && EPN.n !== n) { Object.assign(A.epn, EPN.maj); }
+      rendre();
     });
   }
   // Clé d'idempotence tirée une fois par génération affichée : un double clic ou un nouvel essai après
@@ -1062,30 +1073,32 @@
         fichier("/api/v1/bases/" + e + "/tropo/sinex-tro?date=" + encodeURIComponent(j), d.mp + "-" + j + ".TRO").catch(refus);
       });
     });
-    // Comparaison EPN : la saisie est gardée d'un rendu à l'autre ; un contrôle en cours n'en lance pas un second.
+    // Comparaison EPN : la saisie est gardée d'un rendu à l'autre ; un contrôle en cours n'en lance pas un
+    // second, et la station ne se change pas pendant ce temps (le résultat serait celui de l'ancienne).
     var A = CTX.aut && CTX.aut.mp === d.mp ? CTX.aut : null, R_EPN = "/api/v1/bases/" + e + "/tropo/epn";
-    if (A && (b = q("#au-epn-st"))) { b.addEventListener("input", function () { A.epnSaisie = q("#au-epn-st").value; }); }
-    if (A && (b = q("#au-epn-d"))) { b.addEventListener("input", function () { A.epnJour = q("#au-epn-d").value; }); }
+    if (A && (b = q("#au-epn-st"))) { b.addEventListener("input", function () { EPN.saisie = q("#au-epn-st").value; }); }
+    if (A && (b = q("#au-epn-d"))) { b.addEventListener("input", function () { EPN.jour = q("#au-epn-d").value; }); }
     if (A && (b = q("[data-epn-station]"))) {
       b.addEventListener("click", function () {
         var v = ((q("#au-epn-st") || {}).value || "").trim().toUpperCase();
+        if (EPN.enCours) { return; }
         if (v && !/^([A-Z0-9]{4}|[A-Z0-9]{9})$/.test(v)) { VB.annonce("err", t.epnCodeForme); return; }
         api(R_EPN, { methode: "PUT", corps: { station: v || null } }).then(function (r) {
-          A.epn = r || A.epn; A.epnSaisie = undefined; A.epnErreur = null; VB.annonce("ok", t.epnChoisie(v)); rendre();
+          majEpn(d, r || {}); EPN.saisie = undefined; EPN.erreur = null; VB.annonce("ok", t.epnChoisie(v)); rendre();
         }, refus);
       });
     }
     if (A && (b = q("[data-epn-controler]"))) {
       b.addEventListener("click", function () {
         var j = (q("#au-epn-d") || {}).value || "";
-        if (A.epnEnCours) { return; }
+        if (EPN.enCours) { return; }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(j)) { VB.annonce("err", t.epnJourForme); return; }
-        A.epnEnCours = true; A.epnJour = j; A.epnErreur = null; rendre();
+        EPN.enCours = true; EPN.jour = j; EPN.erreur = null; rendre();
         api(R_EPN + "/check?date=" + encodeURIComponent(j), { methode: "POST" }).then(function (r) {
-          A.epnEnCours = false;
-          if (A.epn && r) { A.epn.last = r; }
+          EPN.enCours = false;
+          if (r) { majEpn(d, { last: r }); }
           VB.annonce("ok", t.epnFait(r && r.raw ? Number(r.raw.n) || 0 : 0)); rendre();
-        }, function (x) { A.epnEnCours = false; A.epnErreur = refusEpn(x); rendre(); });
+        }, function (x) { EPN.enCours = false; EPN.erreur = refusEpn(x); rendre(); });
       });
     }
     var rq = function () {

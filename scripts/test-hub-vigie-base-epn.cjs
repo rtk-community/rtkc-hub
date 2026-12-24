@@ -7,6 +7,8 @@
 //   - « Contrôler » envoie un POST et pas deux, même cliqué deux fois ; le résultat est affiché, sans
 //     le mot « bon » ni « mauvais » ; il est encore là à la réouverture de la fiche, et tient dans un
 //     écran de téléphone ;
+//   - lancer un levé pendant un contrôle relit la carte : le contrôle reste « en cours », aucun second
+//     POST ne part, la station ne peut pas être changée, et une lecture en retard n'efface pas le résultat ;
 //   - un refus du hub est dit en clair, et le bouton redevient utilisable ;
 //   - opérateur : il voit, sans rien pouvoir changer ; propriétaire : rien n'est lu ni montré ;
 //   - hub sans ces routes (404) : le bloc n'est pas affiché, le reste de la fiche si.
@@ -78,7 +80,7 @@ function donneesFausses(etat) {
   const a = args();
   const etat = { role: 'admin' };
   // État simulé des trois routes EPN ; « demandes » garde chaque requête reçue.
-  const epn = { absent: false, enabled: false, url_set: false, station: null, last: null, controle: { status: 200, json: RESULTAT }, porte: null, demandes: [] };
+  const epn = { absent: false, enabled: false, url_set: false, station: null, last: null, controle: { status: 200, json: RESULTAT }, porte: null, porteLecture: null, demandes: [] };
   let srv = null, nav = null;
   const erreurs = [];
   try {
@@ -140,7 +142,11 @@ function donneesFausses(etat) {
       epn.demandes.push({ m, chemin: url.pathname + url.search, corps: req.postData() });
       if (epn.absent) return r.fulfill({ status: 404, json: { error: 'not found', code: 'not_found' } });
       const vue = () => ({ enabled: epn.enabled, url_set: epn.url_set, mountpoint: a.base, station: epn.station, last: epn.enabled ? epn.last : null });
-      if (m === 'GET' && !controle) return r.fulfill({ json: vue() });
+      if (m === 'GET' && !controle) {
+        const lue = vue(), porte = epn.porteLecture;
+        if (porte) { epn.porteLecture = null; await porte.promesse; }
+        return r.fulfill({ json: lue });
+      }
       if (m === 'PUT' && !controle) {
         const s = JSON.parse(req.postData() || '{}').station || null;
         if (s !== epn.station) epn.last = null;
@@ -243,6 +249,55 @@ function donneesFausses(etat) {
     await attendreBloc('Jour comparé (UTC) 2026-12-01');
     if (process.env.CAPTURE) await bloc().screenshot({ path: path.join(process.env.CAPTURE, 'base-epn-1440.png') });
 
+    // ---- 4 bis. Un levé lancé pendant un contrôle relit toute la carte : le contrôle reste en cours. Les
+    // réponses des levés sont fabriquées aussi (aucun levé n'est lancé sur le hub).
+    const LEVES = /\/api\/v1\/bases\/[^/]+\/surveys(\?.*)?$/;
+    let leves = 0;
+    await p.route(LEVES, (r) => {
+      if (r.request().method() === 'POST') { leves++; return r.fulfill({ json: { id: 1 } }); }
+      return r.fulfill({ json: { surveys: [] } });
+    });
+    await ouvrir();
+    await attendreBloc('Jour comparé (UTC) 2026-12-01');
+    await bloc().locator('#au-epn-d').fill('2026-12-03');
+    const porte = () => { const o = {}; o.promesse = new Promise((f) => { o.ouvrir = f; }); return o; };
+    const pControle = porte(), pLecture = porte();
+    epn.porte = pControle;
+    epn.controle = { status: 200, json: { ...RESULTAT, date: '2026-12-03' } };
+    i0 = epn.demandes.length;
+    await bouton('Contrôler').click();
+    await attendreBloc('Contrôle en cours…');
+    const lancerLeve = async () => {
+      const lectures = depuis(i0, 'GET').length, avant = leves;
+      await vis().locator('main [data-lev-lancer]').click();
+      const fin = Date.now() + 15000;
+      while ((leves === avant || depuis(i0, 'GET').length === lectures) && Date.now() < fin) await p.waitForTimeout(20);
+      ok(leves === avant + 1 && depuis(i0, 'GET').length > lectures, 'levé lancé pendant le contrôle : la carte est relue');
+    };
+    // La page se redessine après la dernière des quatre lectures : on attend la fin du réseau, puis le rendu.
+    const lue = p.waitForResponse((r) => r.request().method() === 'GET' && /\/tropo\/epn$/.test(new URL(r.url()).pathname));
+    await lancerLeve();
+    await lue;
+    await p.waitForTimeout(500);
+    ok(await bouton('Contrôle en cours…').count() === 1 && await bouton('Contrôle en cours…').isDisabled(), 'carte relue pendant un contrôle : il est toujours « en cours »');
+    ok(await bloc().locator('#au-epn-d').inputValue() === '2026-12-03', 'carte relue pendant un contrôle : le jour choisi est gardé');
+    ok(await bouton('Choisir cette station').isDisabled(), 'contrôle en cours : la station ne peut pas être changée');
+    await bloc().locator('[data-epn-controler]').evaluate((b) => { b.disabled = false; b.click(); });
+    await bloc().locator('[data-epn-station]').evaluate((b) => { b.disabled = false; b.click(); });
+    await p.waitForTimeout(300);
+    ok(depuis(i0, 'POST').length === 1 && depuis(i0, 'PUT').length === 0, `carte relue pendant un contrôle : un seul POST, aucun PUT (${depuis(i0, 'POST').length} et ${depuis(i0, 'PUT').length})`);
+    // Une lecture partie avant la fin du contrôle et arrivée après : le résultat neuf reste à l'écran.
+    epn.porteLecture = pLecture;
+    await lancerLeve();
+    epn.porte = null;
+    pControle.ouvrir();
+    await p.waitForFunction(() => /Contrôle fait : 24 époques comparées\./.test((document.getElementById('vb-annonce') || {}).innerText || ''));
+    pLecture.ouvrir();
+    await bloc().locator('[data-epn-controler]').waitFor();
+    ok((await texteBloc()).includes('Jour comparé (UTC) 2026-12-03'), 'lecture en retard : elle n\'efface pas le résultat du contrôle');
+    ok(await bouton('Contrôler').isEnabled() && await bouton('Choisir cette station').isEnabled(), 'contrôle fini après relecture : les deux boutons sont rendus');
+    await p.unroute(LEVES);
+
     // ---- 5. Refus du hub : dit en clair, un seul POST, bouton rendu.
     epn.controle = { status: 502, json: { error: 'produit injoignable (délai, adresse, ou fichier de plus de 32 Mio)', code: 'upstream_unavailable', retryable: true } };
     i0 = epn.demandes.length;
@@ -250,14 +305,14 @@ function donneesFausses(etat) {
     await attendreBloc('Le hub a refusé : fichier injoignable (délai, adresse, ou fichier de plus de 32 Mio)');
     t = await texteBloc();
     ok(depuis(i0, 'POST').length === 1 && !/produit/.test(t), 'refus du hub : affiché dans le bloc, un seul POST, sans le mot « produit »');
-    ok(await bouton('Contrôler').isEnabled() && t.includes('Jour comparé (UTC) 2026-12-01'), 'refus du hub : bouton rendu, dernier résultat gardé à l\'écran');
+    ok(await bouton('Contrôler').isEnabled() && t.includes('Jour comparé (UTC) 2026-12-03'), 'refus du hub : bouton rendu, dernier résultat gardé à l\'écran');
 
     if (a.faux) {
       // ---- 6. Opérateur : il voit, sans rien pouvoir changer. Propriétaire : rien n'est lu ni montré.
       etat.role = 'operator';
       i0 = epn.demandes.length;
       await ouvrir();
-      await attendreBloc('Jour comparé (UTC) 2026-12-01');
+      await attendreBloc('Jour comparé (UTC) 2026-12-03');
       t = await texteBloc();
       ok(t.includes('Station de référence ZIMM00CHE') && t.includes('Seul un administrateur peut changer ces réglages.'), 'opérateur : station et résultat visibles, raison dite');
       ok(await bloc().getByRole('button').count() === 0 && await bloc().locator('input').count() === 0, 'opérateur : aucun bouton ni champ');
