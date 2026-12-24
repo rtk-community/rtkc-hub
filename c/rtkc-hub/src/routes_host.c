@@ -381,6 +381,7 @@ void mh_h_host_report(mh_ctx *c)
 	    !exec_ok(c, mh_q(db, SQL_C_HOST_EXPIRE_COURT, 0, nullptr, nullptr)))
 		goto out;
 	mh_planif_livrer(c, db); /* propre au C : actions planifiées (routes_planif.c), désactivé par défaut */
+	mh_versions_revoir_demande(db); /* propre au C : version suspendue depuis le clic (routes_versions.c) */
 	PGresult *r = mh_q(db, SQL_HOST_REPORT_PENDING, 0, nullptr, nullptr);
 	if (!mh_db_ok(r)) {
 		exec_ok(c, r);

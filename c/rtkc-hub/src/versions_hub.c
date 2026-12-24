@@ -171,7 +171,9 @@ static json_t *date_json(int64_t s)
 
 json_t *mh_vh_decider(const json_t *releve, const char *instance, bool candidates, const json_t *vues, int64_t maintenant)
 {
-	version t[MH_VH_ENTREES_MAX];
+	version *t = calloc(MH_VH_ENTREES_MAX, sizeof *t);
+	if (!t)
+		return nullptr;
 	size_t n = 0, i;
 	const json_t *e, *items = json_object_get(releve, "items");
 	bool present = json_is_object(releve) && json_integer_value(json_object_get(releve, "v")) == 1 && json_is_array(items);
@@ -187,8 +189,13 @@ json_t *mh_vh_decider(const json_t *releve, const char *instance, bool candidate
 	if (installee && !mh_vh_etiquette(installee, strlen(installee), &ri))
 		installee = nullptr;
 	bool rc = candidates || (installee && ri.n[3] == 0);
+	/* Plus haute version déjà contenue : zéro partout si aucune, plus bas que toute étiquette. */
+	mh_vh_rang plancher = installee ? ri : (mh_vh_rang){0};
+	for (size_t k = 0; k < n; k++)
+		if (t[k].etat == E_INSTALLEE && mh_vh_comparer(&t[k].rang, &plancher) > 0)
+			plancher = t[k].rang;
 
-	const version *haute = nullptr, *annoncee = nullptr, *vue = nullptr;
+	const version *haute = nullptr, *annoncee = nullptr, *vue = nullptr, *reprise = nullptr;
 	bool attente = false, installee_suspendue = false;
 	int cachees = 0;
 	for (size_t k = 0; k < n; k++) {
@@ -196,13 +203,17 @@ json_t *mh_vh_decider(const json_t *releve, const char *instance, bool candidate
 		if (v->suspendue && installee && !strcmp(installee, v->tag))
 			installee_suspendue = true;
 		v->gardee = !v->suspendue && (rc || v->rang.n[3] == 1);
+		bool nouvelle = mh_vh_comparer(&v->rang, &plancher) > 0;
 		if (!v->gardee) {
-			cachees += !v->suspendue && v->etat != E_INSTALLEE;
+			cachees += !v->suspendue && nouvelle;
 			continue;
 		}
 		if (!haute || mh_vh_comparer(&v->rang, &haute->rang) > 0)
 			haute = v;
-		if (v->etat != E_DISPONIBLE)
+		if (nouvelle && v->etat == E_DIVERGENTE && echeance(v, instance) <= maintenant &&
+		    (!reprise || mh_vh_comparer(&v->rang, &reprise->rang) > 0))
+			reprise = v;
+		if (!nouvelle || v->etat != E_DISPONIBLE)
 			continue;
 		if (echeance(v, instance) <= maintenant) {
 			if (!annoncee || mh_vh_comparer(&v->rang, &annoncee->rang) > 0)
@@ -215,6 +226,9 @@ json_t *mh_vh_decider(const json_t *releve, const char *instance, bool candidate
 	}
 	if (annoncee && (!vue || mh_vh_comparer(&annoncee->rang, &vue->rang) > 0))
 		vue = annoncee;
+	/* À reprendre à la main : seulement une correction grave, et si rien n'est installable ici. */
+	if (reprise && (vue || gravite(t, n, reprise) == GRAVITES[0]))
+		reprise = nullptr;
 
 	const char *lue = present ? texte(releve, "checked_at") : nullptr, *essayee = present ? texte(releve, "tried_at") : nullptr;
 	int64_t tl = 0, te = 0;
@@ -240,25 +254,30 @@ json_t *mh_vh_decider(const json_t *releve, const char *instance, bool candidate
 		st = "aucune_publiee";
 	else if (!haute)
 		st = "aucune_proposee";
-	else if (haute->etat == E_INCONNUE)
+	else if (haute->etat == E_INCONNUE && mh_vh_comparer(&haute->rang, &plancher) > 0)
 		raison = "history";
-	else if (haute->etat == E_DIVERGENTE)
+	else if (haute->etat == E_DIVERGENTE && mh_vh_comparer(&haute->rang, &plancher) > 0)
 		st = "divergente";
 	else
 		st = attente ? "non_annoncee" : "a_jour";
 
-	json_t *jv = json_null(), *jb = json_null();
+	json_t *jv = json_null(), *jm = json_null(), *jb = json_null();
 	if (vue) {
 		bool dite = vue == annoncee || echeance(vue, instance) <= maintenant;
 		jv = json_pack("{s:s, s:s, s:s, s:o, s:o, s:b, s:o}", "tag", vue->tag, "published_at", vue->date, "severity",
 			       gravite(t, n, vue), "fr", resume(vue->fr), "en", resume(vue->en), "announced", dite, "due_at",
 			       dite ? json_null() : date_json(echeance(vue, instance)));
 	}
-	if (annoncee)
-		jb = json_pack("{s:s, s:s, s:o, s:o}", "tag", annoncee->tag, "severity", gravite(t, n, annoncee), "fr",
-			       resume(annoncee->fr), "en", resume(annoncee->en));
-	return json_pack("{s:s, s:o, s:o, s:o, s:b, s:b, s:o, s:b, s:i, s:o, s:o}", "state", st, "reason", ou_null(raison),
+	if (reprise)
+		jm = json_pack("{s:s, s:s, s:s, s:o, s:o}", "tag", reprise->tag, "published_at", reprise->date, "severity",
+			       gravite(t, n, reprise), "fr", resume(reprise->fr), "en", resume(reprise->en));
+	const version *b = annoncee ? annoncee : reprise;
+	if (b)
+		jb = json_pack("{s:s, s:s, s:o, s:o, s:b}", "tag", b->tag, "severity", gravite(t, n, b), "fr", resume(b->fr),
+			       "en", resume(b->en), "manual", b == reprise);
+	free(t);
+	return json_pack("{s:s, s:o, s:o, s:o, s:b, s:b, s:o, s:b, s:i, s:o, s:o, s:o}", "state", st, "reason", ou_null(raison),
 			 "checked_at", ou_null(lue), "tried_at", ou_null(essayee), "last_ok", reussie, "unfinished", inachevee,
 			 "installed_tag", ou_null(installee), "installed_suspended", installee_suspendue,
-			 "hidden_candidates", cachees, "version", jv, "banner", jb);
+			 "hidden_candidates", cachees, "version", jv, "manual", jm, "banner", jb);
 }

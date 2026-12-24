@@ -15,6 +15,7 @@
  *   {"candidates": bool, "searched_at": "…Z", "seen": ["v…"]}
  */
 #include <inttypes.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -36,9 +37,13 @@
 	" ON CONFLICT (key) DO UPDATE SET updated_at = now(), value = CASE WHEN jsonb_typeof(settings.value)" \
 	" = 'object' THEN settings.value || EXCLUDED.value ELSE EXCLUDED.value END"
 
+/* Demande encore valable : de moins de 10 minutes, et pas datée du futur (horloge reculée depuis ; l'hôte
+ * refuse aussi une demande datée à plus de 5 minutes d'avance). */
+#define VALABLE " BETWEEN now() - interval '10 minutes' AND now() + interval '5 minutes'"
+
 #define SQL_LIRE                                                                                         \
 	"SELECT (h.updates->'hub_releases')::text, h.request,"                                             \
-	" h.request IS NOT NULL AND h.requested_at >= now() - interval '10 minutes',"                     \
+	" h.request IS NOT NULL AND h.requested_at" VALABLE ","                                           \
 	" (SELECT value::text FROM settings WHERE key = 'hote:versions'),"                                \
 	" (SELECT instance_id::text FROM hub_instance)"                                                   \
 	" FROM host_state h WHERE h.id = 1"
@@ -46,13 +51,14 @@
 #define SQL_CHERCHER                                                                                     \
 	"WITH d AS (UPDATE host_state SET request = 'hub-check', requested_by = $1, requested_at = now(),"  \
 	" request_sent_at = NULL WHERE id = 1 AND (request IS NULL OR requested_at IS NULL"               \
-	" OR requested_at < now() - interval '10 minutes') RETURNING requested_at)"                       \
+	" OR requested_at NOT" VALABLE ") RETURNING requested_at)"                                        \
 	" INSERT INTO settings (key, value, updated_at) SELECT 'hote:versions', jsonb_build_object("       \
 	"'searched_at', to_char(requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')), now() FROM d" GARDER
 
 #define SQL_CLORE                                                                                        \
 	"WITH d AS (UPDATE host_state SET request = NULL, request_sent_at = NULL WHERE id = 1"             \
-	" AND request = 'hub-check' AND date_trunc('second', requested_at) <= $1::timestamptz RETURNING 1)" \
+	" AND request = 'hub-check' AND (date_trunc('second', requested_at) <= $1::timestamptz"            \
+	" OR requested_at NOT" VALABLE ") RETURNING 1)"                                                   \
 	" INSERT INTO settings (key, value, updated_at) SELECT 'hote:versions',"                          \
 	" jsonb_build_object('seen', $2::jsonb), now() FROM d" GARDER
 
@@ -290,11 +296,29 @@ int mh_versions_installable(mh_db *db, const char *etiquette)
 	bool oui = false;
 	static const char *const CLES[] = {"version", "banner"};
 	for (int k = 0; k < 2; k++) {
-		const char *t = json_string_value(json_object_get(json_object_get(l.vue, CLES[k]), "tag"));
+		const json_t *v = json_object_get(l.vue, CLES[k]);
+		const char *t = json_is_true(json_object_get(v, "manual")) ? nullptr : json_string_value(json_object_get(v, "tag"));
 		oui = oui || (t && !strcmp(t, etiquette));
 	}
 	lecture_libre(&l);
 	return oui;
+}
+
+void mh_versions_revoir_demande(mh_db *db)
+{
+	PGresult *r = mh_q(db, "SELECT request FROM host_state WHERE id = 1 AND request LIKE 'hub-update@%'", 0, nullptr, nullptr);
+	char demande[64] = "";
+	if (mh_db_ok(r) && PQntuples(r) == 1)
+		snprintf(demande, sizeof demande, "%s", PQgetvalue(r, 0, 0));
+	PQclear(r);
+	const char *version = mh_vh_demandee(demande);
+	if (!version || mh_versions_installable(db, version) != 0)
+		return;
+	const char *v[1] = {demande};
+	r = mh_q(db, "UPDATE host_state SET request = NULL, request_sent_at = NULL WHERE id = 1 AND request = $1", 1, v, nullptr);
+	if (mh_db_ok(r))
+		mh_warn("demande d'action serveur (%s) retirée : cette version n'est plus proposée à ce hub", demande);
+	PQclear(r);
 }
 
 void mh_versions_relevees(mh_db *db, const json_t *updates)

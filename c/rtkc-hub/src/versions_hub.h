@@ -15,6 +15,10 @@
  *     une version ordinaire publiée après une correction de sécurité ne la cache pas ;
  *   - tirage local : SHA-256(identifiant du hub, étiquette), stable pour un hub, différent à chaque
  *     version ; rien n'est gardé ni envoyé ;
+ *   - seul un numéro plus haut que toutes les versions déjà contenues est proposé : une 1.0.5 étiquetée
+ *     après une 1.1.0 n'est pas une mise à jour pour un hub en 1.1.0 ;
+ *   - code local modifié : rien n'est installable, mais une correction grave qui manque est dite
+ *     (« manual »), à reprendre à la main ;
  *   - « à jour » n'est dit que si la dernière lecture a réussi, il y a moins de deux heures.
  */
 #ifndef MH_VERSIONS_HUB_H
@@ -25,7 +29,7 @@
 
 #include "compat.h"
 
-#define MH_VH_ENTREES_MAX 20
+#define MH_VH_ENTREES_MAX 200 /* celui de versions_publiees.py : rien n'est coupé en silence */
 #define MH_VH_PALIERS_MAX 10
 #define MH_VH_PERIME_S 7200
 #define MH_VH_RESUME_MAX 300 /* caractères */
@@ -41,7 +45,9 @@ unsigned mh_vh_tirage(const char *instance, const char *etiquette);
  *   checked_at, tried_at, last_ok, unfinished, installed_tag, installed_suspended,
  *   hidden_candidates (rc plus récentes, écartées par le réglage)
  *   version    celle montrée sur la page : {tag, published_at, severity, fr, en, announced, due_at}
- *   banner     celle annoncée sur toutes les pages : {tag, severity, fr, en}
+ *   manual     code local modifié : version grave à reprendre à la main, {tag, published_at, severity, fr, en}
+ *   banner     celle annoncée sur toutes les pages : {tag, severity, fr, en, manual} ; « manual » vrai :
+ *              c'est celle d'au-dessus, ce hub ne peut pas l'installer
  * nullptr si la mémoire manque. Référence neuve. */
 NODISCARD json_t *mh_vh_decider(const json_t *releve, const char *instance, bool candidates, const json_t *vues,
 				int64_t maintenant);

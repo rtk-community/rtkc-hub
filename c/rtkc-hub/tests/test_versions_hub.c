@@ -140,6 +140,11 @@ static void tirage(void)
 	}
 	CHECK(n10 > 850 && n10 < 1150);
 	CHECK(n50 > 4750 && n50 < 5250);
+	/* Tirage impossible : au dernier palier, jamais en avance. */
+	char trop[200];
+	memset(trop, 'a', sizeof trop - 1);
+	trop[sizeof trop - 1] = '\0';
+	CHECK(mh_vh_tirage(trop, "v1.0.1") == 9999);
 	CHECK(memes > 50 && memes < 160); /* autres hubs à la version suivante : environ 1 % */
 }
 
@@ -158,6 +163,12 @@ static void etalement(void)
 	      !strcmp(txt(v, "due_at"), "2027-01-17T09:00:00Z"));
 	json_decref(d);
 	json_decref(vues);
+	/* Une version plus haute annoncée remplace celle que la dernière recherche avait trouvée. */
+	json_t *deux = releve("2027-01-10T09:00:00Z", entree("v1.0.2", "securite", "disponible"), entree("v1.0.1", "normale", "disponible"));
+	vues = json_pack("[s]", "v1.0.1");
+	CHECK(vaut(deux, tard, false, vues, T0, "disponible", "v1.0.2", "v1.0.2"));
+	json_decref(vues);
+	json_decref(deux);
 	struct {
 		int64_t t;
 		const char *lu;
@@ -226,6 +237,88 @@ static void gravite(void)
 	json_decref(r);
 }
 
+/* Gravité du bandeau de `annoncee` (normale, premier palier) quand `autre` est aussi dans le relevé. */
+static bool heritee(const char *annoncee, json_t *autre, const char *attendue)
+{
+	json_t *r = releve("2027-01-10T09:00:00Z", entree(annoncee, "normale", "disponible"), autre);
+	json_t *d = mh_vh_decider(r, hub_tire(annoncee, 0, 1000), false, nullptr, T0);
+	bool ok = est(d, "disponible", annoncee, annoncee) && !strcmp(txt(json_object_get(d, "banner"), "severity"), attendue) &&
+		  !strcmp(txt(json_object_get(d, "version"), "severity"), attendue);
+	json_decref(d);
+	json_decref(r);
+	return ok;
+}
+
+static void gravite_heritee(void)
+{
+	json_t *susp = entree("v1.0.1", "securite", "disponible");
+	json_object_set_new(susp, "suspended", json_true());
+	CHECK(heritee("v1.0.2", entree("v1.0.1", "securite", "inconnue"), "securite"));
+	CHECK(heritee("v1.0.2", susp, "normale"));
+	CHECK(heritee("v1.0.2", entree("v1.0.2-rc.1", "securite", "disponible"), "normale"));
+	/* Une version plus haute que celle annoncée n'est pas apportée par elle. */
+	CHECK(heritee("v1.0.2", entree("v1.0.3", "securite", "inconnue"), "normale"));
+	/* Hub très en retard : la correction de sécurité reste vue derrière 20 candidates et 23 versions. */
+	json_t *r = releve("2027-01-10T09:00:00Z", nullptr, nullptr), *items = json_object_get(r, "items");
+	char tag[24];
+	for (int i = 20; i > 0; i--) {
+		snprintf(tag, sizeof tag, "v1.1.0-rc.%d", i);
+		json_array_append_new(items, entree(tag, "normale", "disponible"));
+	}
+	for (int i = 24; i > 1; i--) {
+		snprintf(tag, sizeof tag, "v1.0.%d", i);
+		json_array_append_new(items, entree(tag, "normale", "disponible"));
+	}
+	json_array_append_new(items, entree("v1.0.1", "securite", "disponible"));
+	json_t *d = mh_vh_decider(r, hub_tire("v1.0.24", 0, 1000), false, nullptr, T0);
+	CHECK(est(d, "disponible", "v1.0.24", "v1.0.24") && !strcmp(txt(json_object_get(d, "banner"), "severity"), "securite") &&
+	      json_integer_value(json_object_get(d, "hidden_candidates")) == 20);
+	json_decref(d);
+	json_decref(r);
+}
+
+/* Numéro plus bas étiqueté plus tard : pas une mise à jour, même grave ou trouvée par une recherche. */
+static void numero_plus_bas(void)
+{
+	json_t *vues = json_pack("[s]", "v1.0.5");
+	json_t *r = releve("2027-01-10T09:00:00Z", entree("v1.1.0", "normale", "installee"), entree("v1.0.5", "securite", "disponible"));
+	CHECK(vaut(r, HUB, false, vues, T0, "a_jour", NON, NON));
+	json_array_remove(json_object_get(r, "items"), 0); /* version installée retirée de la liste : son étiquette suffit */
+	json_object_set_new(r, "installed_tag", json_string("v1.1.0"));
+	CHECK(vaut(r, HUB, false, vues, T0, "a_jour", NON, NON));
+	json_object_set_new(json_array_get(json_object_get(r, "items"), 0), "state", json_string("divergente"));
+	CHECK(vaut(r, HUB, false, nullptr, T0, "a_jour", NON, NON));
+	json_object_set_new(json_array_get(json_object_get(r, "items"), 0), "tag", json_string("v1.1.0-rc.2"));
+	json_t *d = mh_vh_decider(r, HUB, false, nullptr, T0);
+	CHECK(json_integer_value(json_object_get(d, "hidden_candidates")) == 0);
+	json_decref(d);
+	json_decref(r);
+	json_decref(vues);
+}
+
+/* Code local modifié : rien d'installable, mais une correction grave qui manque est dite. */
+static void a_reprendre_a_la_main(void)
+{
+	json_t *r = releve("2027-01-10T09:00:00Z", entree("v1.0.9", "normale", "divergente"), entree("v1.0.1", "normale", "installee"));
+	const char *tot = hub_tire("v1.0.9", 0, 1000), *tard = hub_tire("v1.0.9", 5000, 10000);
+	CHECK(vaut(r, tot, false, nullptr, T0, "divergente", NON, NON));
+	json_array_append_new(json_object_get(r, "items"), entree("v1.0.8", "defaut-grave", "divergente"));
+	json_t *d = mh_vh_decider(r, tot, false, nullptr, T0); /* la 1.0.9 contient la correction de la 1.0.8 */
+	const json_t *b = json_object_get(d, "banner"), *m = json_object_get(d, "manual");
+	CHECK(est(d, "divergente", NON, "v1.0.9") && json_is_true(json_object_get(b, "manual")) &&
+	      !strcmp(txt(b, "severity"), "defaut-grave") && !strcmp(txt(m, "tag"), "v1.0.9") &&
+	      !strcmp(txt(m, "severity"), "defaut-grave") && !strcmp(txt(m, "published_at"), "2027-01-10T09:00:00Z"));
+	json_decref(d);
+	CHECK(vaut(r, tard, false, nullptr, T0, "divergente", NON, "v1.0.8")); /* 1.0.9 pas encore à son tour */
+	/* Une version installable l'emporte : bandeau ordinaire, avec bouton. */
+	json_array_append_new(json_object_get(r, "items"), entree("v1.0.7", "securite", "disponible"));
+	d = mh_vh_decider(r, tot, false, nullptr, T0);
+	CHECK(est(d, "disponible", "v1.0.7", "v1.0.7") && json_is_null(json_object_get(d, "manual")) &&
+	      json_is_false(json_object_get(json_object_get(d, "banner"), "manual")));
+	json_decref(d);
+	json_decref(r);
+}
+
 static void suspendue(void)
 {
 	json_t *vues = json_pack("[s]", "v1.0.1");
@@ -258,6 +351,11 @@ static void candidates(void)
 	CHECK(est(d, "a_jour", NON, NON) && json_integer_value(json_object_get(d, "hidden_candidates")) == 1);
 	json_decref(d);
 	CHECK(vaut(r, HUB, true, nullptr, T0, "disponible", "v1.1.0-rc.1", "v1.1.0-rc.1"));
+	json_t *deja = releve("2027-01-10T09:00:00Z", entree("v1.0.0", "normale", "installee"), entree("v1.0.0-rc.1", "normale", "installee"));
+	d = mh_vh_decider(deja, HUB, false, nullptr, T0); /* candidate déjà dépassée ici : rien n'est écarté */
+	CHECK(est(d, "a_jour", NON, NON) && json_integer_value(json_object_get(d, "hidden_candidates")) == 0);
+	json_decref(d);
+	json_decref(deja);
 	json_object_set_new(r, "installed_tag", json_string("v1.0.0-rc.3"));
 	CHECK(vaut(r, HUB, false, nullptr, T0, "disponible", "v1.1.0-rc.1", "v1.1.0-rc.1"));
 	json_object_set_new(r, "installed_tag", json_string("v1.0.0"));
@@ -292,12 +390,14 @@ static void jamais_a_jour_sans_verification(void)
 	json_object_set_new(r, "ignored", json_integer(0));
 	json_object_set_new(r, "unfinished", json_true());
 	CHECK(!strcmp(raison(r, T0), "unfinished"));
+	json_object_del(r, "unfinished"); /* clé absente : on ne sait pas, donc pas « fini » */
+	CHECK(!strcmp(raison(r, T0), "unfinished"));
 	json_object_set_new(r, "unfinished", json_false());
 	json_t *e = json_array_get(json_object_get(r, "items"), 0);
 	json_object_set_new(e, "state", json_string("autre"));
 	CHECK(!strcmp(raison(r, T0), "history"));
 	json_object_set_new(e, "state", json_string("divergente"));
-	CHECK(vaut(r, HUB, false, nullptr, T0, "divergente", NON, NON));
+	CHECK(vaut(r, HUB, false, nullptr, T0, "divergente", NON, "v1.0.1"));
 	json_array_append_new(json_object_get(r, "items"), json_string("x"));
 	CHECK(!strcmp(raison(r, T0), "partial"));
 	json_object_set_new(r, "v", json_integer(2));
@@ -342,6 +442,9 @@ int main(void)
 	tirage();
 	etalement();
 	gravite();
+	gravite_heritee();
+	numero_plus_bas();
+	a_reprendre_a_la_main();
 	suspendue();
 	candidates();
 	jamais_a_jour_sans_verification();

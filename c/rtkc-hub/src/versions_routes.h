@@ -12,6 +12,8 @@
 
 /* La version `etiquette` est-elle celle que ce hub montre ou annonce, installable ici ? 1, 0, ou -1. */
 NODISCARD int mh_versions_installable(mh_db *db, const char *etiquette);
+/* Avant de livrer une demande à l'agent : retire « hub-update@… » si la version n'est plus proposée ici. */
+void mh_versions_revoir_demande(mh_db *db);
 /* Au relevé de l'agent : close la recherche demandée si le dépôt a été interrogé depuis. */
 void mh_versions_relevees(mh_db *db, const json_t *updates);
 

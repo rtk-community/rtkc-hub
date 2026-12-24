@@ -137,11 +137,23 @@ def essais(args, st, racine):
         verifier('le retard en commits reste écrit, sans conseil', h['state']['updates']['hub_behind'] == 3
                  and not any('commit' in x['detail'] for x in h['suggestions']), json.dumps(h['suggestions']))
 
+        print('Code local modifié')
+        releve(port, versions(version('v1.0.9', 'securite', 'divergente')))
+        v = lire()
+        verifier('correction de sécurité à reprendre à la main : bandeau, sans version installable', v['state'] == 'divergente'
+                 and v['version'] is None and v['manual']['tag'] == 'v1.0.9' and v['banner']['manual'] is True
+                 and v['banner']['severity'] == 'securite', json.dumps(v))
+        s, v = appel(port, 'POST', '/api/v1/host/request', admin, {'action': 'hub-update@v1.0.9'})
+        verifier('à reprendre à la main : installation refusée', s == 409, f'{s} {v}')
+        s, h = appel(port, 'GET', '/api/v1/host', admin)
+        verifier('le conseil de retard sur la branche reste donné', any('3 commits en retard' in x['detail'] for x in h['suggestions']),
+                 json.dumps(h['suggestions']))
+
         print('Bandeau : administrateur seulement')
         releve(port, versions(version(tot, 'securite')))
         v = lire()
         verifier('administrateur : version, gravité, résumé', v['state'] == 'disponible' and v['banner'] == {
-            'tag': tot, 'severity': 'securite', 'fr': 'Corrige la carte.', 'en': 'Fixes the map.'}, json.dumps(v))
+            'tag': tot, 'severity': 'securite', 'fr': 'Corrige la carte.', 'en': 'Fixes the map.', 'manual': False}, json.dumps(v))
         for role in ('operator', 'viewer'):
             v = lire(jetons[role])
             verifier(f'{role} : état lisible, sans bandeau', v.get('state') == 'disponible' and v['banner'] is None, json.dumps(v))
@@ -181,6 +193,20 @@ def essais(args, st, racine):
         psql(st['pg_port'], "UPDATE host_state SET requested_at = now() - interval '11 minutes'")
         verifier('machine muette : recherche dite sans réponse', lire()['search']['state'] == 'unanswered')
 
+        print('Horloge reculée après la demande')
+        for quand, attente in (("+ interval '3 days'", 'unanswered'), ("+ interval '2 minutes'", 'pending')):
+            appel(port, 'DELETE', '/api/v1/host/request', admin)
+            appel(port, 'POST', R + '/search', admin)
+            psql(st['pg_port'], f'UPDATE host_state SET requested_at = now() {quand}')
+            verifier(f'demande datée de now() {quand} : {attente}', lire()['search']['state'] == attente, json.dumps(lire()))
+        psql(st['pg_port'], "UPDATE host_state SET requested_at = now() + interval '3 days'")
+        s, v = appel(port, 'POST', R + '/search', admin)
+        verifier('datée du futur : une nouvelle recherche la remplace', s == 200 and v['search']['state'] == 'pending' and psql(
+            st['pg_port'], 'SELECT requested_at <= now() FROM host_state') == 't', json.dumps(v))
+        psql(st['pg_port'], "UPDATE host_state SET requested_at = now() + interval '3 days'")
+        d = releve(port, versions(version(tard)))
+        verifier('datée du futur : close par un relevé', d['demande'] is None, json.dumps(d))
+
         print('Autre demande en attente, installation')
         releve(port, versions(version(tard), version('v1.0.5')))
         appel(port, 'POST', '/api/v1/host/request', admin, {'action': 'prune'})
@@ -202,6 +228,12 @@ def essais(args, st, racine):
         s, v = appel(port, 'GET', '/api/v1/host/outage', admin)
         verifier('coupure mesurée comme pour hub-update', s == 200 and tard not in json.dumps(v)
                  and v.get('state') != 'no_update', f'{s} {json.dumps(v)}')
+
+        releve(port, versions(version(tard)))
+        s, v = appel(port, 'POST', '/api/v1/host/request', admin, {'action': 'hub-update@' + tard})
+        d = releve(port, versions(version(tard, suspended=True)))
+        verifier('suspendue entre le clic et le relevé : demande retirée, jamais livrée', s == 200 and d['demande'] is None
+                 and d['request'] is None and appel(port, 'GET', '/api/v1/host', admin)[1]['state']['request'] is None, json.dumps(d))
 
         print('Suspension et versions candidates')
         releve(port, versions(version(tard, 'securite', suspended=True)))
@@ -238,6 +270,7 @@ def essais(args, st, racine):
     verifier('arrêt propre', rc_hub == 0, f'code {rc_hub}')
     journal = (racine / 'c-versions.log').read_text(errors='replace')
     verifier('journal : auteur de la recherche', f'recherche des versions publiées demandée par le compte n°{id_admin}' in journal)
+    verifier('journal : demande retirée', f'(hub-update@{tard}) retirée' in journal)
     verifier('journal sans rapport d\'assainisseur', 'ERROR: AddressSanitizer' not in journal
              and 'runtime error' not in journal and 'LeakSanitizer' not in journal)
     verifier('journal sans mot de passe ni jeton', st['admin_password'] not in journal and JETON not in journal)
