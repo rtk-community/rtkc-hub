@@ -200,6 +200,7 @@ function reponse(etat, m, chemin, corps) {
       await ouvrirBases();
       eq(await texte(bandeau().locator('p')), 'La météo est proposée pour 1 de vos 3 bases, encore sans accord.', 'bandeau : une seule base reste à décider');
       await bouton(bandeau(), 'Voir et décider').click();
+      ok((await texte(dlg())).startsWith('Donner l’accord pour la météo de la base AAA1 ?'), 'une base : le titre du dialogue dit laquelle');
       ok((await texte(dlg())).includes('Le hub enverra à Open-Meteo le point 48,9 ; 2,4 : le centre d’une case de 0,1° (environ 11 km), qui peut contenir plusieurs bases. ' + SUITE) &&
         await bouton(dlg(), 'Donner l’accord').count() === 1, 'une base : texte exact du dialogue, bouton « Donner l’accord »');
       // Grille plus fine : le dialogue dit la vraie taille de la case.
@@ -254,6 +255,8 @@ function reponse(etat, m, chemin, corps) {
       await p.goto(HUB + '/vigie/base.html#AAA1/acces', { waitUntil: 'networkidle' });
       await attendreBloc('Point that would be sent');
       ok((await texte(bloc())).startsWith('Weather for this base') && await bloc().getByRole('switch', { name: 'I agree that the hub requests weather for this base’s area', exact: true }).count() === 1, 'anglais : rangée de la fiche');
+      await bloc().getByRole('switch').click();
+      ok((await texte(dlg())).startsWith('Give consent for the weather of base AAA1?'), 'anglais, une base : le titre du dialogue dit laquelle');
       await p.evaluate(() => localStorage.clear());
 
       // ---- Fiche d'une base, propriétaire.
@@ -264,7 +267,8 @@ function reponse(etat, m, chemin, corps) {
       await image(bloc(), 'accord-fiche-1440');
       i0 = demandes.length;
       await inter().click();
-      ok((await texte(dlg())).includes('Le hub enverra à Open-Meteo le point 48,9 ; 2,4 : le centre d’une case de 0,1° (environ 11 km), qui peut contenir plusieurs bases. ' + SUITE), 'fiche, propriétaire : l\'interrupteur ouvre le dialogue, texte exact');
+      ok((await texte(dlg())).includes('Le hub enverra à Open-Meteo le point 48,9 ; 2,4 : le centre d’une case de 0,1° (environ 11 km), qui peut contenir plusieurs bases. ' + SUITE) && (await texte(dlg())).startsWith('Donner l’accord pour la météo de la base AAA1 ?'),
+        'fiche, propriétaire : l\'interrupteur ouvre le dialogue, texte exact, base nommée');
       await bouton(dlg(), 'Annuler').click();
       eq([puts(i0), await inter().getAttribute('aria-checked')], [[], 'false'], 'fiche, « Annuler » : rien n\'est envoyé, interrupteur toujours éteint');
       await inter().click();

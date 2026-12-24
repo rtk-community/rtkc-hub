@@ -415,14 +415,14 @@ var VB = (function () {
   // la page appelle PUT /api/v1/bases/{mp}/meteo/accord base par base : la règle du serveur ne change pas.
   // Le texte nomme Open-Meteo : l'accord n'est proposé que si c'est la source choisie sur ce hub.
   var AM = {
-    fr: { titre: function (n) { return n > 1 ? "Donner l’accord pour la météo de vos " + n + " bases ?" : "Donner l’accord pour la météo de cette base ?"; },
+    fr: { titre: function (n, mp) { return n > 1 ? "Donner l’accord pour la météo de vos " + n + " bases ?" : "Donner l’accord pour la météo de la base " + mp + " ?"; },
       point: function (p, deg, km) { return "Le hub enverra à Open-Meteo le point " + p + " : le centre d’une case de " + deg + "° (environ " + km + " km), qui peut contenir plusieurs bases."; },
       points: function (deg, km) { return "Le hub enverra à Open-Meteo les points ci-dessous : pour chaque base, le centre d’une case de " + deg + "° (environ " + km + " km), qui peut contenir plusieurs bases."; },
       suite: "Jamais la position exacte, jamais la hauteur, jamais votre nom ni celui de la base. Open-Meteo voit l’adresse du hub et garde ses journaux 90 jours. Vous pouvez retirer l’accord à tout moment : les valeurs gardées sont alors effacées.",
       liste: "Points envoyés, base par base", donner: function (n) { return n > 1 ? "Donner l’accord pour mes " + n + " bases" : "Donner l’accord"; }, annuler: "Annuler", enCours: "Envoi…",
       fait: function (n) { return n > 1 ? "Accord donné pour " + n + " bases." : "Accord donné."; },
       arret: function (k, n) { return "Accord donné pour " + k + " base" + (k > 1 ? "s" : "") + " sur " + n + "."; }, sur: " Arrêt sur " },
-    en: { titre: function (n) { return n > 1 ? "Give consent for the weather of your " + n + " bases?" : "Give consent for the weather of this base?"; },
+    en: { titre: function (n, mp) { return n > 1 ? "Give consent for the weather of your " + n + " bases?" : "Give consent for the weather of base " + mp + "?"; },
       point: function (p, deg, km) { return "The hub will send Open-Meteo the point " + p + ": the centre of a " + deg + "° cell (about " + km + " km), which may hold several bases."; },
       points: function (deg, km) { return "The hub will send Open-Meteo the points below: for each base, the centre of a " + deg + "° cell (about " + km + " km), which may hold several bases."; },
       suite: "Never the exact position, never the height, never your name or the name of the base. Open-Meteo sees the address of the hub and keeps its logs for 90 days. You can withdraw consent at any time: the stored values are then erased.",
@@ -442,7 +442,7 @@ var VB = (function () {
     var corps = n > 1 ? "<p>" + esc(t.points(deg, kmT)) + '</p><ul tabindex="0" aria-label="' + esc(t.liste) + '" data-points-meteo style="margin:10px 0 0;padding:10px 14px;list-style:none;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;font-size:14px;line-height:1.7">' +
         bases.map(function (b) { return "<li>" + esc(b.mp) + (l === "en" ? ": " : " : ") + esc(pointMeteo(b.cell, grille, l)) + "</li>"; }).join("") + "</ul>"
       : "<p>" + esc(t.point(pointMeteo(bases[0].cell, grille, l), deg, kmT)) + "</p>";
-    var dlg = dialogue(main, esc(t.titre(n)), corps + "<p>" + esc(t.suite) + "</p>", btn(esc(t.annuler), "", false, " data-fermer") + btn(esc(t.donner(n)), "check", true, " data-donner"));
+    var dlg = dialogue(main, esc(t.titre(n, bases[0].mp)), corps + "<p>" + esc(t.suite) + "</p>", btn(esc(t.annuler), "", false, " data-fermer") + btn(esc(t.donner(n)), "check", true, " data-donner"));
     // Dialogue fermé pendant l'envoi (Échap, clic à côté) : plus aucune base n'est envoyée après celle en cours.
     var la = function () { return !!ouvert && ouvert.el.contains(dlg); };
     dlg.querySelector("[data-fermer]").addEventListener("click", fermerDialogue);
