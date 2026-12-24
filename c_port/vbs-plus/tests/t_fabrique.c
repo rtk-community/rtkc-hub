@@ -1043,6 +1043,58 @@ static void glonass_est_porte_depuis_l_ancre_sans_correction_de_reseau(void)
     reseau_fermer(&r);
 }
 
+/* Sans table des niveaux (GLONASS, ou aucun niveau), le seul signe d'un saut venu d'un MSM est le temps de
+ * verrouillage qui recule. */
+static void un_verrouillage_qui_recule_est_un_saut_pour_la_session(void)
+{
+    vp_session *s = nullptr;
+    VERIFIER(vp_session_creer(&s) == GC_OK);
+    static const uint64_t recu[4] = {500000, 501000, 0, 1000};
+    for (int k = 0; s && k < 4; k++) {
+        ge_epoch_obs e = {.t = {.sec = 1447000000 + k}};
+        ge_sat_obs so = {.sat = gc_sat_new(GC_GLONASS, 5), .has_glo_channel = true, .glo_channel = 1};
+        ge_obs_signal g = {.sig = gc_signal_new(1, 'C'), .has_code = true, .code = 2.1e7, .has_phase = true, .phase = 1.12e8 + (k >= 2 ? 1234.5 : 0.0),
+                           .has_lock = true, .lock_ms = recu[k]};
+        VERIFIER(ge_sat_obs_push(&so, &g) == GC_OK && ge_epoch_obs_push(&e, &so) == GC_OK);
+        ge_sat_obs_free(&so);
+        vp_emission b;
+        VERIFIER(vp_session_emettre(s, nullptr, 0, 0, (double)k, &e, &b) == GC_OK && b.signaux == 1);
+        const ge_obs_signal *x = &e.sats[0].signals[0];
+        VERIFIER(x->slip == (k == 0 || k == 2) && b.sauts == (x->slip ? 1u : 0u));
+        VERIFIER(x->has_lock && x->lock_ms == (k % 2 ? 1000u : 0u));
+        ge_epoch_obs_free(&e);
+    }
+    vp_session_liberer(s);
+}
+
+/* Même règle au retour d'une absence : 15 s de verrouillage après 30 s sans phase, c'est un arc neuf, même si elles
+ * dépassent le dernier verrouillage vu (10 s) ; 40 s, c'est le même arc. */
+static void un_verrouillage_plus_court_que_l_absence_est_un_saut_pour_la_session(void)
+{
+    static const uint64_t retour_ms[2] = {15000, 40000};
+    for (int essai = 0; essai < 2; essai++) {
+        vp_session *s = nullptr;
+        VERIFIER(vp_session_creer(&s) == GC_OK);
+        for (int k = 0; s && k <= 42; k++) {
+            if (k > 10 && k < 40) continue;
+            ge_epoch_obs e = {.t = {.sec = 1447000000 + k}};
+            ge_sat_obs so = {.sat = gc_sat_new(GC_GLONASS, 5), .has_glo_channel = true, .glo_channel = 1};
+            ge_obs_signal g = {.sig = gc_signal_new(1, 'C'), .has_code = true, .code = 2.1e7, .has_phase = true,
+                               .phase = 1.12e8 + (k >= 40 && essai == 0 ? 777.0 : 0.0), .has_lock = true,
+                               .lock_ms = k <= 10 ? 1000u * (uint64_t)k : retour_ms[essai] + 1000u * (uint64_t)(k - 40)};
+            VERIFIER(ge_sat_obs_push(&so, &g) == GC_OK && ge_epoch_obs_push(&e, &so) == GC_OK);
+            ge_sat_obs_free(&so);
+            vp_emission b;
+            VERIFIER(vp_session_emettre(s, nullptr, 0, 0, (double)k, &e, &b) == GC_OK && b.signaux == 1);
+            const ge_obs_signal *x = &e.sats[0].signals[0];
+            VERIFIER(x->slip == (k == 0 || (k == 40 && essai == 0)));
+            VERIFIER(x->has_lock && x->lock_ms == 1000u * (uint64_t)(k >= 40 && essai == 0 ? k - 40 : k));
+            ge_epoch_obs_free(&e);
+        }
+        vp_session_liberer(s);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "constat-moindres-carres") == 0) return constat_moindres_carres();
@@ -1057,6 +1109,8 @@ int main(int argc, char **argv)
     ESSAI(la_pente_d_altitude_se_mesure_avec_du_relief_et_pas_sans);
     ESSAI(le_krigeage_du_plan_passe_par_les_bases_et_suit_le_plan_par_temps_calme);
     ESSAI(glonass_est_porte_depuis_l_ancre_sans_correction_de_reseau);
+    ESSAI(un_verrouillage_qui_recule_est_un_saut_pour_la_session);
+    ESSAI(un_verrouillage_plus_court_que_l_absence_est_un_saut_pour_la_session);
     printf("%d essais, %d vérifications en échec\n", essais, echecs);
     return echecs ? 1 : 0;
 }

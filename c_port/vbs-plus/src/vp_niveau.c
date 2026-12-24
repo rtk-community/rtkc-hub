@@ -543,6 +543,9 @@ typedef struct {
     /* Ce qui a été émis à t_dernier. */
     bool has_phase, has_code;
     double phase, code;
+    /* Temps de verrouillage reçu avec la phase (celui de l'ancre), avant d'être remplacé par celui de la session. */
+    bool has_verrou;
+    uint64_t verrou_ms;
 } suivi;
 
 /* Décalage tenu par la session pour un signal d'une constellation : phase (cycles) et code (m). */
@@ -657,8 +660,16 @@ int vp_session_emettre(vp_session *s, const vp_niveau *niveau, size_t ancrage, i
                     }
                     continu = connu && e->nivele && e->serie == serie;
                 } else {
-                    /* Sans table : la phase de l'ancre telle quelle ; tout change avec l'ancre. */
-                    continu = connu && !e->nivele && !b.ancre_changee && !g.slip;
+                    /* Sans table : la phase de l'ancre telle quelle ; tout change avec l'ancre, et un verrouillage
+                     * qui recule, ou plus court que l'absence du signal, est un saut même sans drapeau (un MSM n'a pas
+                     * de drapeau). À une époque d'écart, les paliers du MSM4 ne permettent que le contrôle du recul. */
+                    double dt = connu ? t_s - e->t_dernier : 0.0;
+                    bool rompu = connu && g.has_lock && ((e->has_verrou && g.lock_ms < e->verrou_ms) || (dt > 1.5 && (double)g.lock_ms < 900.0 * dt));
+                    continu = connu && !e->nivele && !b.ancre_changee && !g.slip && !rompu;
+                }
+                if (e) {
+                    e->has_verrou = g.has_lock;
+                    e->verrou_ms = g.lock_ms;
                 }
                 double lambda = 0.0;
                 bool has_l = gc_wavelength(so->sat.sys, g.sig.band, so->has_glo_channel, so->glo_channel, &lambda) == GC_OK && lambda > 0.0;
