@@ -208,8 +208,10 @@ vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie
 check: vigie-interrupteurs-check
 
-# Fiche d'une base : en-tête et onglets dès la première vague de lectures, blocs remplis à l'arrivée de
-# leur lecture (délais simulés), lectures limitées à l'onglet affiché, hub muet pendant une lecture tardive.
+# Fiche d'une base : en-tête et onglets dès la première vague de lectures, fiche complète en deux vagues,
+# blocs remplis à l'arrivée de leur lecture, lectures limitées à l'onglet affiché, hub muet pendant une
+# lecture tardive. Lectures retenues puis rendues sur commande : l'ordre est jugé, jamais un temps écoulé
+# (seule mesure : le calcul des scripts à l'ouverture, en temps processeur de la page).
 .PHONY: vigie-base-chargement-check
 vigie-base-chargement-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-base-chargement.cjs vigie $(B)/gen/vigie
