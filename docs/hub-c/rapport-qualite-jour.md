@@ -38,7 +38,7 @@ Par l'API : `PUT /api/v1/quality-reports {"enabled": true}` (journalisé).
 | Latence | la latence moyenne d'une fenêtre de 10 s dépasse 2 000 ms | alerte de latence, `ALERT_LATENCY_MS` |
 | Trames rejetées | plus de 1 % dans une fenêtre | alerte « trames rejetées » |
 | Score santé | moins de 50 dans une fenêtre | alerte « score santé » |
-| Position annoncée (1005) | à plus de 0,05 m de la référence | alerte de position, `ALERT_POSITION_M` |
+| Position annoncée (1005 ou 1006) | à plus de 0,05 m de la référence ; sans aucune 1005 depuis plus de 60 s, la minute est non mesurée | alerte de position, `ALERT_POSITION_M` |
 | Qualité des signaux, par heure | multitrajet d'une constellation d'au moins 0,30 m, ou sauts de phase d'au moins 1 pour 1 000, ou 95 % des données ou moins | « conforme IGS » de la page Signal |
 | Position calculée (PPP), par heure | médiane au-delà du seuil de mouvement **et** 80 % des solutions au-delà | règle « antenne déplacée » de la surveillance, avec son seuil |
 

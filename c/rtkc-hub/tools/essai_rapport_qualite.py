@@ -15,7 +15,8 @@ fenêtre toutes les 10 s, un ciel par minute, une solution PPP toutes les 5 minu
   4. le rapport est écrit AVANT le résumé horaire (QC_DETAIL_DAYS) ; recalculé après, il dit
      « ne peut pas juger » au lieu de juger des moyennes ;
   5. éteints de nouveau : plus rien n'est écrit, les anciens restent lisibles et partent au plafond de
-     conservation ; réglage illisible : éteints et signalé.
+     conservation ; réglage illisible : éteints et signalé ;
+  6. jamais « réussi » à tort : coupures courtes sans alerte, 1005 qui n'arrive plus.
 Lancé par « make essai-rapport-qualite » sous tools/base_jetable.sh.
 """
 import argparse
@@ -72,12 +73,72 @@ def semer(q, mp, avant, de=0, a=1440, latence='400', multitrajet='0.2', ecart='0
       f" FROM generate_series({de}, {a} - 1, 5) m")
 
 
+def defauts(q, h, admin, purge):
+    """Cas 6 : trois bases, une journée neuve à chaque cas, hub en marche toute la journée."""
+    print('== 6. jamais « réussi » à tort')
+    t = lambda m: JOUR.format(0) + f"::timestamptz + {m} * interval '1 minute'"  # noqa: E731
+    trois = ('RQA', 'RQB', 'RQC')
+    for mp in trois:
+        requete(h.port, 'POST', '/api/v1/bases',
+                {'mountpoint': mp, 'origin': 'local', 'identifier': f'Essai {mp}', 'lat': 47.0, 'lon': 1.0}, jeton=admin)
+    q("UPDATE bases SET created_at = now() - interval '30 days', state = 'active', ref_x = 4350000, ref_y = 76000, ref_z = 4640000")
+    st, _ = requete(h.port, 'PUT', R, {'enabled': True}, jeton=admin)
+    verifier(st == 200, 'rapports rallumés')
+    q("INSERT INTO host_metrics (at) SELECT " + t('m') + " + interval '30 seconds' FROM generate_series(0, 1439) m")
+
+    def neuf():
+        q("DELETE FROM base_quality_daily; DELETE FROM stream_qc; DELETE FROM stream_sky; DELETE FROM base_ppp; DELETE FROM alerts;"
+          " UPDATE bases SET state = 'active'; DELETE FROM station_events")
+        for mp in trois:
+            semer(q, mp, 0)
+
+    def couper(mp, de, a, alerte='qc:unreachable:', fin=True):
+        """Plus rien de la minute `de` à la minute `a`, avec son alerte (ouverte 1 minute après)."""
+        q(f"DELETE FROM stream_qc WHERE mountpoint = '{mp}' AND at > {t(de)} AND at <= {t(a)};"
+          f"DELETE FROM stream_sky WHERE mountpoint = '{mp}' AND at > {t(de)} AND at <= {t(a)}")
+        if alerte:
+            ouvrir(alerte + mp, de + 1, a if fin else None)
+
+    def ouvrir(cle, de, a):
+        q("INSERT INTO alerts (key, level, source, message, opened_at, resolved_at) VALUES"
+          f" ('{cle}', 'critical', 'essai', 'essai', {t(de)}, {t(a) if a is not None else 'NULL'})")
+
+    def etat(mp, m, de, vers):
+        q("INSERT INTO station_events (mountpoint, seq, at, type, severity, message, data) SELECT"
+          f" '{mp}', COALESCE(max(seq), 0) + 1, {t(m)}, 'state_changed', 'info', 'essai',"
+          f" jsonb_build_object('from', '{de}', 'to', '{vers}') FROM station_events WHERE mountpoint = '{mp}'")
+
+    def lire():
+        purge()
+        res = {}
+        for mp in trois:
+            _, js = requete(h.port, 'GET', f'/api/v1/bases/{mp}/quality-reports', jeton=admin)
+            if js and js['items']:
+                res[mp] = (js['items'][0]['verdict'], {c['id']: c for c in js['items'][0]['criteria']})
+        return res
+
+    def attendu(res, mp, verdict, quoi, **champs):
+        v, c = res.get(mp, (None, {}))
+        f = c.get('stream', {})
+        verifier(v == verdict and all(f.get(k) == x for k, x in champs.items()), quoi, f'{v} {json.dumps(f)}')
+
+    neuf()
+    for k in range(35):
+        couper('RQA', 10 + 40 * k, 12 + 40 * k, alerte=None)
+    q("UPDATE stream_qc SET has_1005 = false WHERE mountpoint = 'RQB'")
+    r = lire()
+    attendu(r, 'RQA', 'unknown', '35 coupures de 2 minutes sans alerte : ne peut pas juger', bad=0, reason='measurement_gaps')
+    verifier(r['RQB'][0] == 'unknown' and r['RQB'][1]['announced_position']['reason'] == 'not_measured',
+             'aucune 1005 de la journée : ne peut pas juger', json.dumps(r['RQB'][1]['announced_position']))
+    attendu(r, 'RQC', 'passed', 'la base sans défaut reste réussie', bad=0)
+
+
 def jouer(binaire, hubctl, poller, base_url, racine):
     socle.psql(base_url, 'postgres', f'CREATE DATABASE {DB}')
     q = lambda sql: socle.psql(base_url, DB, sql)  # noqa: E731
     h = socle.Hub(binaire, base_url, DB, racine / 'hub', {'ADMIN_PASSWORD': ADMIN, 'RETENTION_DAYS': '30'})
 
-    def purge(**plus):
+    def purge(erreur=False, **plus):
         e = dict(h.env_hubctl)
         e['RETENTION_DAYS'] = '30'
         e.update(plus)
@@ -86,7 +147,9 @@ def jouer(binaire, hubctl, poller, base_url, racine):
         socle.ECHECS.clear()
         socle.sans_rapport_assainisseur(sortie, 'mh-hubctl purge')
         ECHECS.extend(socle.ECHECS)
-        verifier(res.returncode == 0 and 'rapports de qualité :' not in sortie, 'mh-hubctl purge sans erreur', sortie[:400])
+        verifier(res.returncode == 0 and ('rapports de qualité :' in sortie) == erreur,
+                 'mh-hubctl purge ' + ('dit l\'erreur' if erreur else 'sans erreur'), sortie[:400])
+        return sortie
 
     def fond(cond, journal):
         """mh-poller lancé à part : sa boucle de l'heure passe tout de suite. Vrai si cond(son journal) l'est en 90 s."""
@@ -268,6 +331,7 @@ def jouer(binaire, hubctl, poller, base_url, racine):
         verifier(js['enabled'] is False and js['setting_unreadable'] is True, 'réglage illisible : dit par l\'API')
         q("DELETE FROM bases")
         verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'quality_reports_off'") == '1', 'extinction au journal')
+        defauts(q, h, admin, purge)
     finally:
         rc = h.arreter()
     verifier(rc == 0, 'arrêt propre', f'code {rc}')

@@ -58,7 +58,9 @@ static int lire_minutes(mh_db *db, const char *const *v, mh_rq_jour *j, char *er
 	    "SELECT floor(extract(epoch FROM q.debut - d.d0) / 60)::int, sum(q.window_s),"
 	    " sum(q.window_s) FILTER (WHERE q.frames = 0), max(q.latency_ms_avg) FILTER (WHERE q.frames > 0),"
 	    " max(q.crc_errors::float8 / q.frames) FILTER (WHERE q.frames > 0), min(q.score) FILTER (WHERE q.frames > 0),"
-	    " max(q.pos_dev_m) FILTER (WHERE q.frames > 0),"
+	    /* mh-qc recalcule l'écart sur la dernière position reçue, même très ancienne : il ne vaut que si la
+	     * 1005 (ou 1006) arrive encore. */
+	    " max(q.pos_dev_m) FILTER (WHERE q.frames > 0 AND q.has_1005),"
 	    " bool_or(COALESCE(jsonb_typeof(q.health_detail->'resume_horaire_hub') = 'object', false))"
 	    " FROM (SELECT $2::date::timestamp AT TIME ZONE 'UTC' AS d0,"
 	    "              ($2::date + 1)::timestamp AT TIME ZONE 'UTC' AS d1) d"
