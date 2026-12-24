@@ -2,6 +2,8 @@
 
 Le fichier `limites.compose.yml` complète explicitement le fichier Compose principal. La procédure normale de démarrage ne le charge jamais. Il ne contient aucune valeur recommandée. Les plafonds du groupe parent et les ressources des simulateurs sont à contrôler séparément.
 
+**Attention.** La valeur `0` signifie « sans limite » et retire aussi les plafonds de mémoire livrés pour le caster (512 Mo) et le back-office (1 Go). Le banc actuel (`palier.sh`) impose sa propre liste de fichiers Compose et ne charge pas cette variante.
+
 ## Préparer une variante
 
 Pour chacun des six services, la campagne fixe deux variables obligatoires dans son environnement de travail. Utiliser une fraction ou un nombre de cœurs pour le processeur et une quantité avec unité pour la mémoire, selon la syntaxe Compose. Archiver les choix avec le protocole de la campagne, sans copier le reste de l’environnement.
