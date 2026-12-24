@@ -13,8 +13,9 @@
  *
  *   GET /api/v1/meteo/iono/settings       personnel : réglage
  *   PUT /api/v1/meteo/iono/settings       administrateur
- *   GET /api/v1/bases/{mp}/iono?hours=N   personnel : blocs ROTI de 5 min des N dernières heures (1 à 24)
- *   GET /api/v1/meteo/iono/bases          personnel : dernier bloc de chaque base et résumé du réseau
+ *   GET /api/v1/bases/{mp}/iono?hours=N   personnel : blocs ROTI de 5 min des N dernières heures (1 à 24) ;
+ *                                         &detail=false : sans le détail par satellite
+ *   GET /api/v1/meteo/iono/bases          personnel : dernier bloc mesuré de chaque base, résumé du réseau
  *   GET /api/v1/meteo/kp                  personnel : dernier Kp et série (72 h), échelle G de la NOAA
  *
  * Le Kp est relu au plus tous les quarts d'heure, à la première lecture qui le demande (un seul
@@ -45,10 +46,12 @@
 #define CLE_ROTI "meteo:roti:"
 #define CLE_KP "meteo:kp:cache"
 #define MASQUE_DEFAUT 30.0
-/* Résumé du réseau : seules les bases dont le dernier bloc a commencé depuis moins d'une heure. mh-qc
+/* Résumé du réseau : seules les bases dont le dernier bloc mesuré a commencé depuis moins d'une heure. mh-qc
  * n'efface pas les blocs d'une base qui s'est tue : sans cette borne, ils pèseraient encore sur
  * l'agitation « du moment ». Fenêtre d'affichage, pas un seuil sur le ROTI. */
 #define RESEAU_FENETRE_S 3600
+/* Blocs relus par base pour ce résumé, à partir de la fin : une heure en compte 13 au plus. */
+#define RESEAU_BLOCS "$[last - 12 to last]"
 #define KP_RELIRE_S 900
 #define KP_GARDE_S (72 * 3600)
 #define KP_DELAI_S 20
@@ -56,7 +59,7 @@
 	"ROTI brut (TECU/min, Pi et al. 1997 : écart-type du taux de variation du TEC sur 5 min, échantillons "    \
 	"de 30 s) ; aucun seuil n'est appliqué."
 #define NOTE_RESEAU                                                                                                    \
-	"ROTI brut (TECU/min) du dernier bloc de 5 min de chaque base, s'il a moins d'une heure ; median : "       \
+	"ROTI brut (TECU/min) du dernier bloc de 5 min mesuré de chaque base, s'il a moins d'une heure ; median : " \
 	"médiane des médianes des bases ; max : plus grand ROTI d'un satellite ; worst : base dont la médiane "    \
 	"est la plus haute ; aucun seuil n'est appliqué."
 #define NOTE_KP                                                                                                        \
@@ -237,11 +240,11 @@ void mh_h_c_seul_bases_iono(mh_ctx *c)
 	mh_db *db = entree(c, false, nullptr);
 	if (!db)
 		return;
-	mh_qfield q[1] = {{.name = "hours", .type = MH_Q_I64}};
+	mh_qfield q[2] = {{.name = "hours", .type = MH_Q_I64}, {.name = "detail", .type = MH_Q_BOOL}};
 	size_t mpl;
 	PGresult *r = nullptr;
 	const char *mp = mh_bases_path(c, "mp", &mpl);
-	if (!mp || mh_query(c, q, 1) != 0 || mh_nul_500(c, mp, mpl))
+	if (!mp || mh_query(c, q, 2) != 0 || mh_nul_500(c, mp, mpl))
 		goto out;
 	int64_t heures = q[0].present ? q[0].i : 6;
 	if (heures < 1 || heures > 24) {
@@ -269,15 +272,16 @@ void mh_h_c_seul_bases_iono(mh_ctx *c)
 	if (g.actif && blocs) {
 		char hs[24];
 		snprintf(hs, sizeof hs, "%" PRId64, heures);
-		const char *v[3] = {CLE_ROTI, mp, hs};
+		const char *v[4] = {CLE_ROTI, mp, hs, q[1].present && !q[1].b ? "false" : "true"};
 		r = mh_q(db,
-			 "SELECT e::text FROM settings, jsonb_array_elements(CASE WHEN jsonb_typeof(value) = 'array'"
+			 "SELECT (CASE WHEN $4::bool THEN e ELSE e - 'sats' END)::text"
+			 " FROM settings, jsonb_array_elements(CASE WHEN jsonb_typeof(value) = 'array'"
 			 " THEN value ELSE '[]'::jsonb END) WITH ORDINALITY AS x(e, o)"
 			 " WHERE key = $1 || $2 AND jsonb_typeof(e) = 'object'"
 			 " AND (e->>'t') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'"
 			 " AND (e->>'t')::timestamptz >= now() - make_interval(hours => $3::int)"
 			 " ORDER BY o",
-			 3, v, nullptr);
+			 4, v, nullptr);
 		if (!mh_db_ok(r)) {
 			json_decref(blocs);
 			mh_db_error(c, r);
@@ -303,7 +307,7 @@ void mh_h_c_seul_bases_iono(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 out:
 	PQclear(r);
-	mh_qfields_free(q, 1);
+	mh_qfields_free(q, 2);
 	mh_db_release(c->app->db, db);
 }
 
@@ -313,8 +317,36 @@ static int par_valeur(const void *a, const void *b)
 	return (x > y) - (x < y);
 }
 
+/* Base comptée dans le résumé : ni archivée ni en quarantaine (comme « qc_monitored », routes_bases.c). */
+#define BASE_SUIVIE "b.state NOT IN ('archived', 'quarantine')"
+/* Bloc « x.e » mesuré et lisible. Mode strict : un champ absent ou d'un autre type ne correspond pas. */
+#define BLOC_MESURE                                                                                                    \
+	"jsonb_path_exists(x.e, 'strict $ ? (@.n >= 1 && @.n <= 1000 && @.median >= 0 && @.max >= 0)')"            \
+	" AND (x.e->>'t') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3])(:[0-5][0-9]){2}Z$'"
+#define FORMAT_T "'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'"
+
+/* Heure du dernier bloc mesuré, toutes bases suivies, sur ce qui est gardé (24 h) : sert à ne pas dire
+ * « aucune mesure encore » quand les mesures se sont arrêtées. Demandée seulement si le résumé est vide.
+ * Rend -1 si la base de données refuse ; chaîne vide s'il n'y a jamais eu de mesure. */
+static int derniere_mesure(mh_db *db, char out[24])
+{
+	const char *v[1] = {CLE_ROTI};
+	PGresult *r = mh_q(db,
+			   "WITH d AS MATERIALIZED (SELECT key, CASE WHEN jsonb_typeof(value) = 'array'"
+			   "   THEN value ELSE '[]'::jsonb END AS v FROM settings WHERE starts_with(key, $1))"
+			   " SELECT max((x.e->>'t') COLLATE \"C\") FROM d JOIN bases b ON d.key = $1 || b.mountpoint"
+			   " CROSS JOIN LATERAL jsonb_array_elements(d.v) AS x(e)"
+			   " WHERE " BASE_SUIVIE " AND " BLOC_MESURE
+			   " AND (x.e->>'t') COLLATE \"C\" <= to_char(now() AT TIME ZONE 'UTC', " FORMAT_T ")",
+			   1, v, nullptr);
+	bool ok = mh_db_ok(r) && PQntuples(r) == 1;
+	snprintf(out, 24, "%s", ok && !PQgetisnull(r, 0, 0) ? PQgetvalue(r, 0, 0) : "");
+	PQclear(r);
+	return ok ? 0 : -1;
+}
+
 /* GET /api/v1/meteo/iono/bases : lecture pure de « meteo:roti:<MP> », aucune requête sortante. Une base
- * sans mesure récente (ou dont le bloc gardé est illisible) est absente de la liste. */
+ * sans mesure récente (ou dont les blocs gardés sont illisibles) est absente de la liste. */
 void mh_h_c_seul_meteo_iono_bases(mh_ctx *c)
 {
 	mh_db *db = entree(c, false, nullptr);
@@ -332,23 +364,28 @@ void mh_h_c_seul_meteo_iono_bases(mh_ctx *c)
 	size_t nb = 0;
 	double max = 0, pire_med = 0, pire_max = 0;
 	const char *pire = nullptr;
+	char dern[24] = "";
 	if (g.actif) {
 		char fs[16];
 		snprintf(fs, sizeof fs, "%d", RESEAU_FENETRE_S);
 		const char *v[2] = {CLE_ROTI, fs};
-		/* heures comparées en texte (format fixe, UTC) : une date impossible ne fait pas échouer la lecture */
+		/* AS MATERIALIZED : l'enregistrement de 24 h de chaque base est décompressé dans « d » seulement ;
+		 * fondu dans la requête, il le serait de nouveau à chaque champ lu.
+		 * Dernier bloc mesuré : un bloc sans satellite (valeurs nulles) ne cache pas le précédent.
+		 * Heures comparées en texte (format fixe, UTC) : une date impossible ne fait pas échouer la lecture. */
 		r = mh_q(db,
-			 "SELECT b.mountpoint, d.e->>'t', d.e->>'median', d.e->>'max', d.e->>'n'"
-			 " FROM (SELECT key, CASE WHEN jsonb_typeof(value) = 'array' THEN value->-1 END AS e"
-			 "       FROM settings WHERE starts_with(key, $1)) d"
-			 " JOIN bases b ON d.key = $1 || b.mountpoint"
-			 " WHERE jsonb_typeof(d.e) = 'object' AND jsonb_typeof(d.e->'median') = 'number'"
-			 " AND jsonb_typeof(d.e->'max') = 'number' AND jsonb_typeof(d.e->'n') = 'number'"
-			 " AND (d.e->>'t') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'"
-			 " AND (d.e->>'t') COLLATE \"C\" BETWEEN"
-			 "  to_char((now() - make_interval(secs => $2::int)) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
-			 "  AND to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
-			 " ORDER BY b.mountpoint COLLATE \"C\"",
+			 "WITH d AS MATERIALIZED (SELECT key, CASE WHEN jsonb_typeof(value) = 'array'"
+			 "   THEN jsonb_path_query_array(value, '" RESEAU_BLOCS "') ELSE '[]'::jsonb END AS fin"
+			 "   FROM settings WHERE starts_with(key, $1))"
+			 " SELECT DISTINCT ON (b.mountpoint COLLATE \"C\")"
+			 "  b.mountpoint, x.e->>'t', x.e->>'median', x.e->>'max', x.e->>'n'"
+			 " FROM d JOIN bases b ON d.key = $1 || b.mountpoint"
+			 " CROSS JOIN LATERAL jsonb_array_elements(d.fin) WITH ORDINALITY AS x(e, o)"
+			 " WHERE " BASE_SUIVIE " AND " BLOC_MESURE
+			 " AND (x.e->>'t') COLLATE \"C\" BETWEEN"
+			 "  to_char((now() - make_interval(secs => $2::int)) AT TIME ZONE 'UTC', " FORMAT_T ")"
+			 "  AND to_char(now() AT TIME ZONE 'UTC', " FORMAT_T ")"
+			 " ORDER BY b.mountpoint COLLATE \"C\", x.o DESC",
 			 2, v, nullptr);
 		if (!mh_db_ok(r)) {
 			mh_db_error(c, r);
@@ -373,6 +410,8 @@ void mh_h_c_seul_meteo_iono_bases(mh_ctx *c)
 				goto out;
 			}
 			med[nb++] = m;
+			if (strcmp(PQgetvalue(r, i, 1), dern) > 0)
+				snprintf(dern, sizeof dern, "%s", PQgetvalue(r, i, 1));
 			if (x > max)
 				max = x;
 			if (!pire || m > pire_med || (m == pire_med && x > pire_max)) {
@@ -382,12 +421,17 @@ void mh_h_c_seul_meteo_iono_bases(mh_ctx *c)
 			}
 		}
 		qsort(med, nb, sizeof *med, par_valeur);
+		if (!nb && derniere_mesure(db, dern) != 0) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+			goto out;
+		}
 	}
 	json_t *reseau = nb ? json_pack("{s:f, s:f, s:s}", "median",
 					nb % 2 ? med[nb / 2] : (med[nb / 2 - 1] + med[nb / 2]) / 2, "max", max, "worst", pire)
 			    : json_pack("{s:n, s:n, s:n}", "median", "max", "worst");
-	json_t *doc = json_pack("{s:b, s:f, s:s, s:i, s:O, s:o, s:s}", "enabled", g.actif, "mask_deg", g.masque, "unit",
-				"TECU/min", "window_s", RESEAU_FENETRE_S, "bases", bases, "network", reseau, "note", NOTE_RESEAU);
+	json_t *doc = json_pack("{s:b, s:f, s:s, s:i, s:O, s:o, s:o, s:s}", "enabled", g.actif, "mask_deg", g.masque, "unit",
+				"TECU/min", "window_s", RESEAU_FENETRE_S, "bases", bases, "network", reseau,
+				"last_measured_utc", dern[0] ? json_string(dern) : json_null(), "note", NOTE_RESEAU);
 	if (doc)
 		mh_resp_json(c, 200, doc);
 	else

@@ -16,8 +16,11 @@ produit Kp sur 127.0.0.1 (aucun accès à la NOAA), puis vérifie :
     une ligne de moderation_log par changement réel, aucune pour un réglage identique ;
   - allumé : les blocs ROTI rangés par mh-qc sont exactement ceux que le même flux donne hors
     ligne (test-iono-san --flux), relus par GET /api/v1/bases/{mp}/iono (heures 1 à 24) ;
-  - réseau (GET /api/v1/meteo/iono/bases) : éteint, liste vide ; allumé, dernier bloc de chaque base,
-    médiane du réseau, base la plus agitée ; bases sans mesure récente absentes ; aucune requête sortante ;
+  - réseau (GET /api/v1/meteo/iono/bases) : éteint, liste vide ; allumé, dernier bloc mesuré de chaque base,
+    médiane du réseau, base la plus agitée ; bases sans mesure récente, archivées ou en quarantaine
+    absentes ; heure de la dernière mesure quand elles se sont arrêtées ; aucune requête sortante ;
+  - réseau, 24 h de blocs par base : l'enregistrement de chaque base est lu un petit nombre de fois, compté
+    en blocs de la table TOAST par PostgreSQL (pas de chronomètre) ;
   - Kp : les deux formes publiées, échelle G de la NOAA, 72 h gardées, cache d'un quart d'heure
     (une seule requête), échec amont (404, illisible, trop gros) : motif rendu, série gardée ;
     requêtes reçues : GET, aucun identifiant ;
@@ -210,36 +213,102 @@ def produit_objets():
                        {'time_tag': '2026-12-14T00:00:00', 'kp_index': 6, 'estimated_kp': 5.67}]).encode()
 
 
+def heure(minutes):
+    """Heure UTC d'il y a `minutes` minutes, écrite comme mh-qc."""
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 60 * minutes))
+
+
 def poser_bloc(pg_port, mp, minutes, mediane, maximum, n=9, brut=None):
     """Range deux blocs pour une base : un ancien, très agité (il ne doit jamais compter), puis le dernier,
     commencé il y a `minutes` minutes. Rend l'heure du dernier."""
-    t = lambda m: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 60 * m))  # noqa: E731
-    ancien = {'t': t(minutes + 5), 'n': 9, 'median': 8.0, 'max': 9.0, 'max_sat': 'G01', 'sats': {}}
-    dernier = {'t': t(minutes), 'n': n, 'median': mediane, 'max': maximum, 'max_sat': 'G01', 'sats': {}}
+    ancien = {'t': heure(minutes + 5), 'n': 9, 'median': 8.0, 'max': 9.0, 'max_sat': 'G01', 'sats': {}}
+    dernier = {'t': heure(minutes), 'n': n, 'median': mediane, 'max': maximum, 'max_sat': 'G01', 'sats': {}}
     valeur = brut if brut is not None else json.dumps([ancien, dernier])
     psql(pg_port, f"INSERT INTO settings (key, value, updated_at) VALUES ('meteo:roti:{mp}', '{valeur}', now())"
          " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
     return dernier['t']
 
 
+def toast_lus(pg_port):
+    return int(psql(pg_port, "SELECT toast_blks_hit + toast_blks_read FROM pg_statio_user_tables"
+                    " WHERE relname = 'settings'"))
+
+
+def lectures_reseau(port, pg, route, jeton, bases=20):
+    """24 h de blocs de 30 satellites par base. PostgreSQL compte les blocs TOAST lus : une lecture entière des
+    enregistrements sert d'unité, la route ne doit pas en faire plus de trois (elle en faisait une par champ
+    et par condition)."""
+    psql(pg, f"INSERT INTO bases (mountpoint, origin, state, country) SELECT 'JR' || i, 'local', 'active', 'FRA'"
+         f" FROM generate_series(1, {bases}) i")
+    psql(pg, "INSERT INTO settings (key, value, updated_at) SELECT 'meteo:roti:JR' || i, (SELECT jsonb_agg("
+         " jsonb_build_object('t', to_char((now() - make_interval(mins => 5 * k + 2)) AT TIME ZONE 'UTC',"
+         " 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), 'n', 30, 'median', 0.2, 'max', 0.9, 'max_sat', 'G01', 'sats',"
+         " (SELECT jsonb_object_agg('G' || lpad(q::text, 2, '0'), round((random() + i * 0)::numeric, 3))"
+         "  FROM generate_series(1, 30) q WHERE k >= 0)) ORDER BY k DESC) FROM generate_series(0, 287) k), now()"
+         f" FROM generate_series(1, {bases}) i")
+    avant = toast_lus(pg)
+    psql(pg, "SELECT sum(length(value::text)) FROM settings WHERE starts_with(key, 'meteo:roti:')")
+    unite = toast_lus(pg) - avant
+    avant = toast_lus(pg)
+    s, v = appel(port, 'GET', route, jeton)
+    # Une connexion ouverte rend ses compteurs après coup (une dizaine de secondes au plus).
+    fin = time.time() + 40
+    lus = 0
+    while time.time() < fin and lus < unite // 2:
+        time.sleep(0.5)
+        lus = toast_lus(pg) - avant
+    n = len([x for x in v['bases'] if x['mountpoint'].startswith('JR')]) if s == 200 else 0
+    verifier(f'réseau, 24 h de blocs : enregistrements lus trois fois au plus ({lus} blocs pour une unité de {unite})',
+             n == bases and unite > bases and unite // 2 <= lus <= 3 * unite, f'{s} {n} bases')
+    s, v = appel(port, 'GET', '/api/v1/bases/JR1/iono?hours=24', jeton)
+    s2, v2 = appel(port, 'GET', '/api/v1/bases/JR1/iono?hours=24&detail=false', jeton)
+    entier, court = len(json.dumps(v)), len(json.dumps(v2))
+    verifier(f'base : detail=false, mêmes blocs sans le détail par satellite ({court} octets au lieu de {entier})',
+             s == 200 and s2 == 200 and len(v['blocks']) >= 287 and all(len(x['sats']) == 30 for x in v['blocks'])
+             and v2['blocks'] == [{k: y for k, y in x.items() if k != 'sats'} for x in v['blocks']]
+             and 'sats' not in v2['latest'] and court * 3 < entier, f'{s} {s2} {len(v["blocks"])}')
+    s, _ = appel(port, 'GET', '/api/v1/bases/JR1/iono?detail=peut-etre', jeton)
+    verifier('base : detail illisible refusé', s == 400, str(s))
+    psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:roti:JR%'")
+    psql(pg, "DELETE FROM bases WHERE mountpoint LIKE 'JR%'")
+
+
 def reseau(port, st, route, jeton, io01, kp):
     """Résumé du réseau : bases simulées à côté de IO01 (dont le bloc vient de mh-qc)."""
     pg = st['pg_port']
-    noms = ['IO02', 'IO03', 'IO04', 'IO05', 'IO06', 'IO07', 'IO08']
+    noms = ['IO02', 'IO03', 'IO04', 'IO05', 'IO06', 'IO07', 'IO08', 'IO09', 'IO10', 'IO11']
     psql(pg, "INSERT INTO bases (mountpoint, origin, state, country) VALUES "
          + ', '.join(f"('{m}', 'local', 'active', 'FRA')" for m in noms))
+    psql(pg, "UPDATE bases SET state = 'archived' WHERE mountpoint = 'IO10'")
+    psql(pg, "UPDATE bases SET state = 'quarantine' WHERE mountpoint = 'IO11'")
     lu = "SELECT md5(string_agg(key || value::text || updated_at::text, '' ORDER BY key)) FROM settings"
     avant = psql(pg, lu)
     haut = io01['median'] + 1
     t2 = poser_bloc(pg, 'IO02', 6, haut, haut + 1)
     # IO03 : un seul satellite très agité, médiane basse : le plus grand maximum, pas la base la plus agitée.
     t3 = poser_bloc(pg, 'IO03', 7, 0, haut + 5)
-    poser_bloc(pg, 'IO04', 120, 7, 9)       # muette depuis deux heures
+    t4 = poser_bloc(pg, 'IO04', 120, 7, 9)       # muette depuis deux heures
     poser_bloc(pg, 'IO05', -30, 7, 9)       # datée du futur
-    poser_bloc(pg, 'IO06', 5, 7, 9, n=0)    # bloc sans satellite
-    poser_bloc(pg, 'IO07', 5, 0, 0, brut='[{"t": "2026-99-99T00:00:00Z", "n": 5, "median": 7, "max": 9}]')
+    # IO06 : aucun bloc avec satellite. IO09 : dernier bloc sans satellite, le précédent (10 min) mesuré.
+    creux = lambda m: {'t': heure(m), 'n': 0, 'median': None, 'max': None, 'max_sat': None, 'sats': {}}  # noqa: E731
+    poser_bloc(pg, 'IO06', 5, 0, 0, brut=json.dumps([creux(10), creux(5)]))
+    mesure9 = {'t': heure(10), 'n': 8, 'median': io01['median'], 'max': io01['median'], 'max_sat': 'G01', 'sats': {}}
+    poser_bloc(pg, 'IO09', 5, 0, 0, brut=json.dumps([mesure9, creux(5)]))
+    # Très agitées et récentes, mais archivée ou en quarantaine : elles ne comptent pas.
+    poser_bloc(pg, 'IO10', 5, 7, 9)
+    poser_bloc(pg, 'IO11', 5, 7, 9)
+    poser_bloc(pg, 'IO07', 5, 0, 0, brut='[{"t": "2025-99-99T00:00:00Z", "n": 5, "median": 7, "max": 9}]')
     poser_bloc(pg, 'ABSENTE', 5, 7, 9)      # base qui n'existe plus ; IO08 : aucune mesure
     pose = psql(pg, lu)
+    s, v = appel(port, 'GET', route, jeton)
+    b = {x['mountpoint']: x for x in v['bases']} if s == 200 else {}
+    verifier('réseau : base archivée ou en quarantaine absente', s == 200 and not {'IO10', 'IO11'} & set(b), message(v))
+    verifier('réseau : dernier bloc sans satellite, le bloc mesuré juste avant compte', b.get('IO09') == {
+        'mountpoint': 'IO09', 'last_block_utc': mesure9['t'], 'median': mesure9['median'], 'max': mesure9['max'],
+        'n_sat': 8}, message(b.get('IO09')))
+    verifier('réseau : heure de la dernière mesure', s == 200
+             and v.get('last_measured_utc') == max(x['last_block_utc'] for x in v['bases']), message(v))
+    psql(pg, "DELETE FROM settings WHERE key IN ('meteo:roti:IO09', 'meteo:roti:IO10', 'meteo:roti:IO11')")
     s, v = appel(port, 'GET', route, jeton)
     b = {x['mountpoint']: x for x in v['bases']} if s == 200 else {}
     verifier('réseau : bases sans mesure récente ou illisible absentes, ordre des codes', s == 200
@@ -254,6 +323,14 @@ def reseau(port, st, route, jeton, io01, kp):
     verifier('réseau : deux bases, médiane = milieu des deux', s == 200 and v['network']['worst'] == 'IO02'
              and abs(v['network']['median'] - (io01['median'] + haut) / 2) < 1e-9, f'{s} {message(v)}')
     poser_bloc(pg, 'IO03', 7, 0, haut + 5)
+    # Mesures arrêtées : liste vide, mais la dernière mesure est datée (et jamais une date du futur).
+    psql(pg, "UPDATE bases SET state = 'archived' WHERE mountpoint IN ('IO01', 'IO02', 'IO03')")
+    s, v = appel(port, 'GET', route, jeton)
+    verifier('réseau : mesures arrêtées depuis deux heures, liste vide et heure de la dernière', s == 200
+             and v['bases'] == [] and v['network']['worst'] is None and v.get('last_measured_utc') == t4,
+             f'{s} {message(v)}')
+    psql(pg, "UPDATE bases SET state = 'active' WHERE mountpoint IN ('IO01', 'IO02', 'IO03')")
+    lectures_reseau(port, pg, route, jeton)
     verifier('réseau : aucune requête sortante', not kp.requetes, message(kp.requetes))
     psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:roti:%' AND key <> 'meteo:roti:IO01'")
     apres = psql(pg, lu)
@@ -362,7 +439,8 @@ def essais(args, st, racine):
 
         s, v = appel(port, 'GET', N, jetons['operator'])
         verifier('réseau, allumé sans mesure : liste vide, aucun résumé', s == 200 and v['enabled'] is True
-                 and v['bases'] == [] and v['network'] == vide and v['mask_deg'] == 0, f'{s} {message(v)}')
+                 and v['bases'] == [] and v['network'] == vide and v['mask_deg'] == 0
+                 and v.get('last_measured_utc', '') is None, f'{s} {message(v)}')
 
         print('Allumé : ROTI rangés par mh-qc')
         verifier('mh-qc revient chercher le flux', caster.attendre_arrivee(1), message(caster.arrivees))
