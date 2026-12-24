@@ -171,6 +171,17 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"surv.source_ppp", "PPP"},
 	{"duree.h", "{0} h"},
 	{"duree.j", "{0} j"},
+	{"dns.panne_presente", "DNS {0} : le serveur {1} est en panne et encore présent dans le DNS ; aucun retrait automatique : lancer le cycle"},
+	{"dns.panne_gardee", "DNS {0} : le serveur {1} est en panne et gardé dans le DNS : minimum réglé, dernière adresse de sa famille ou aucun serveur sain"},
+	{"dns.panne_suspendu", "DNS {0} : le serveur {1} est en panne et présent dans le DNS ; groupe suspendu : le hub n'y écrit rien"},
+	{"dns.panne_absente", "DNS {0} : le serveur {1} est en panne ; il n'est pas dans la réponse DNS publiée par le hub"},
+	{"dns.panne_inconnue", "DNS {0} : le serveur {1} est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle"},
+	{"dns.panne_blanc", "DNS {0} (à blanc) : le serveur {1} est en panne ; rien n'est écrit chez le fournisseur"},
+	{"dns.degrade", "DNS {0} : le serveur {1} est dégradé"},
+	{"dns.pas_revenu", "DNS {0} : le serveur {1} répond de nouveau mais n'est pas revenu dans le DNS ; lancer le cycle"},
+	{"dns.tous_blanc", "DNS {0} : tous les serveurs sont en panne (à blanc : rien n'est écrit)"},
+	{"dns.tous_remis", "DNS {0} : tous les serveurs sont en panne (un cycle les remet tous dans le DNS)"},
+	{"dns.tous_garde", "DNS {0} : tous les serveurs sont en panne (dernier état gardé, aucun retrait)"},
 	/* GABARITS-FIN */
 };
 const size_t mh_msg_ngabarits = sizeof mh_msg_gabarits / sizeof mh_msg_gabarits[0];

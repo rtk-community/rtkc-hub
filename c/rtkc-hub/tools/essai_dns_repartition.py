@@ -128,6 +128,7 @@ class Faux:
         self.mode = None         # None, 'http500', 'json', 'enorme', 'jeton'
         self.ecritures_permises = None   # nombre d'écritures acceptées avant de répondre 500
         self.signatures_fausses = 0
+        self.perdre_reponses = 0 # écritures appliquées dont la réponse est perdue (essai_dns_verite.py)
         self.lenteur = 0.0       # secondes d'attente avant chaque réponse (fournisseur lent)
         self.hote = '127.0.0.1'  # nom sous lequel le hub joint le faux fournisseur (signature OVH)
 
@@ -139,6 +140,10 @@ class Faux:
 
         class H(http.server.BaseHTTPRequestHandler):
             def rendre(self, statut, corps):
+                if srv.perdre_reponses > 0 and self.command != 'GET':   # écriture faite, réponse jamais rendue
+                    srv.perdre_reponses -= 1
+                    self.close_connection = True
+                    return
                 data = corps if isinstance(corps, bytes) else json.dumps(corps).encode()
                 self.send_response(statut)
                 self.send_header('Content-Type', 'application/json')
@@ -1310,7 +1315,7 @@ def essais(args, st, racine):
              and 'exemple.org' not in journal_hub and '192.0.2.' not in journal_hub, '')
 
 
-def main():
+def main(essais=essais, titre='essai_dns_repartition'):
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', default=str(ICI.parent / 'build' / 'mh-backoffice-san'))
     ap.add_argument('--sans-resolveur', action='store_true',
@@ -1319,7 +1324,7 @@ def main():
     url = os.environ.get('MH_PUB_DB_URL', '')
     m = re.match(r'postgres://postgres@127\.0\.0\.1:(\d+)/postgres', url)
     if not m:
-        sys.exit('essai_dns_repartition : à lancer par tools/base_jetable.sh (MH_PUB_DB_URL absent)')
+        sys.exit(titre + ' : à lancer par tools/base_jetable.sh (MH_PUB_DB_URL absent)')
     pg_port = int(m.group(1))
     racine = Path(tempfile.mkdtemp(prefix='essai-dns-repartition.'))
     st = {'pg_port': pg_port, 'port_ferme': banc.port_libre(), 'hub_db_password': 'sans-objet',
@@ -1337,7 +1342,7 @@ def main():
             print(f'journaux gardés dans {racine}')
         else:
             shutil.rmtree(racine, ignore_errors=True)
-    print(f'essai_dns_repartition : {passes} vérifications passées, {len(echecs)} échec(s)'
+    print(f'{titre} : {passes} vérifications passées, {len(echecs)} échec(s)'
           + (' : ' + ', '.join(echecs) if echecs else ''))
     sys.exit(code)
 

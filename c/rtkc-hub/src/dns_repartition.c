@@ -616,17 +616,49 @@ static void trier(mh_dnsr_liste *l)
 	}
 }
 
+static bool ipv6(const mh_dnsr_serveur *s)
+{
+	return strchr(s->adresse, ':') != nullptr;
+}
+
+/* Jamais une famille d'adresses (IPv4, IPv6) vidée : si plus aucun serveur de la famille n'est dans la liste alors
+ * que certains sont publiés, les publiés y restent (les sains seulement, s'il y en a). */
+static bool garder_famille(const mh_dnsr_groupe *g, const mh_dnsr_etat *e, bool v6, mh_dnsr_liste *l)
+{
+	bool sain = false, publie = false;
+	for (size_t i = 0; i < g->n; i++) {
+		if (ipv6(&g->s[i]) != v6)
+			continue;
+		if (dans(l, i))
+			return false;
+		publie = publie || e->s[i].publie;
+		sain = sain || (e->s[i].publie && e->s[i].connu && e->s[i].retenu != MH_DNSR_PANNE);
+	}
+	for (size_t i = 0; publie && i < g->n; i++)
+		if (ipv6(&g->s[i]) == v6 && e->s[i].publie && (!sain || (e->s[i].connu && e->s[i].retenu != MH_DNSR_PANNE)))
+			ajouter(l, i, g->s[i].poids);
+	return publie;
+}
+
 int mh_dnsr_pas(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, int64_t now, mh_dnsr_etat *e, mh_dnsr_resultat *r)
+{
+	if (!g || !e || !r || (!obs && g->n) || g->n > MH_DNSR_SERVEURS_MAX)
+		return -1;
+	for (size_t i = 0; i < g->n; i++)
+		observer(g, &e->s[i], obs[i]);
+	return mh_dnsr_calculer(g, obs, now, e, r);
+}
+
+int mh_dnsr_calculer(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, int64_t now, const mh_dnsr_etat *e,
+		     mh_dnsr_resultat *r)
 {
 	if (!g || !e || !r || (!obs && g->n) || g->n > MH_DNSR_SERVEURS_MAX)
 		return -1;
 	memset(r, 0, sizeof *r);
 	r->d = MH_DNSR_SANS_DONNEE;
 	size_t connus = 0;
-	for (size_t i = 0; i < g->n; i++) {
-		observer(g, &e->s[i], obs[i]);
+	for (size_t i = 0; i < g->n; i++)
 		connus += e->s[i].connu ? 1 : 0;
-	}
 	if (g->n == 0 || connus == 0)
 		return 0;
 	/* membres normaux, puis réserve (poids 0 ou « secours seulement ») */
@@ -656,13 +688,22 @@ int mh_dnsr_pas(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, int64_t now, 
 				r->d = MH_DNSR_SANS_DONNEE; /* rien de connu à garder */
 			return 0;
 		}
-	} else if (l.n < g->sains_min) {
+	} else {
+		/* jamais de retrait sans mesure valable : un serveur publié et non mesuré à ce cycle reste publié */
+		for (size_t i = 0; i < g->n; i++)
+			if (obs[i] == MH_DNSR_SANS_MESURE && e->s[i].publie && !dans(&l, i) &&
+			    (!e->s[i].connu || e->s[i].retenu == MH_DNSR_PANNE)) {
+				ajouter(&l, i, g->s[i].poids);
+				r->sans_mesure_gardes++;
+			}
 		/* jamais moins que le minimum : on garde des serveurs en panne déjà publiés */
 		for (size_t i = 0; i < g->n && l.n < g->sains_min; i++)
 			if (e->s[i].publie && !dans(&l, i)) {
 				ajouter(&l, i, g->s[i].poids);
 				r->minimum_applique = true;
 			}
+		const bool v4 = garder_famille(g, e, false, &l), v6 = garder_famille(g, e, true, &l);
+		r->famille_gardee = v4 || v6;
 	}
 	trier(&l);
 	if (g->repartition == MH_DNSR_PONDERE && !mh_dnsr_parts(l.poids, l.n, l.pct))
@@ -670,7 +711,8 @@ int mh_dnsr_pas(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, int64_t now, 
 	r->voulue = l;
 	/* comparaison avec la liste publiée */
 	const bool pondere = g->repartition == MH_DNSR_PONDERE;
-	bool pareil = e->a_publie && e->pondere_publie == pondere;
+	/* après une écriture ratée ou coupée, la liste publiée n'est plus sûre : jamais « rien à changer » sans relire */
+	bool pareil = e->a_publie && !e->a_relire && e->pondere_publie == pondere;
 	for (size_t i = 0; i < g->n; i++) {
 		const bool veut = dans(&l, i);
 		if (e->s[i].publie != veut) {
@@ -712,12 +754,48 @@ void mh_dnsr_valider(const mh_dnsr_groupe *g, mh_dnsr_etat *e, const mh_dnsr_lis
 				e->s[l->idx[k]].pct = l->pct[k];
 	e->pondere_publie = g->repartition == MH_DNSR_PONDERE;
 	e->a_publie = l->n > 0;
+	e->a_relire = false;
 	e->dernier_changement = now > 0 ? now : 1;
 }
 
 void mh_dnsr_echec(mh_dnsr_etat *e, int64_t now)
 {
+	e->a_relire = true;
 	e->dernier_changement = now > 0 ? now : 1;
+}
+
+void mh_dnsr_constater(const mh_dnsr_groupe *g, mh_dnsr_etat *e, const char *adresse)
+{
+	for (size_t i = 0; i < g->n && i < MH_DNSR_SERVEURS_MAX; i++) {
+		if (!adresse)
+			e->s[i].publie = false;
+		else if (!strcmp(g->s[i].adresse, adresse))
+			e->s[i].publie = true;
+	}
+}
+
+mh_dnsr_presence mh_dnsr_presence_panne(const mh_dnsr_groupe *g, const mh_dnsr_sante *obs, const mh_dnsr_etat *e, size_t i)
+{
+	bool un = false;
+	for (size_t k = 0; k < g->n; k++)
+		un = un || e->s[k].publie;
+	if (i >= g->n || !e->s[i].publie)
+		return i < g->n && !e->a_relire && (e->suspendu || un) ? MH_DNSR_ABSENT : MH_DNSR_INCONNU;
+	if (e->suspendu)
+		return MH_DNSR_PRESENT_SUSPENDU;
+	/* ce que décideraient assez de cycles concordants sur les mesures d'aujourd'hui */
+	mh_dnsr_etat f = *e;
+	mh_dnsr_resultat r;
+	for (size_t k = 0; k < g->n; k++)
+		if (obs[k] != MH_DNSR_SANS_MESURE) {
+			f.s[k].connu = true;
+			f.s[k].retenu = obs[k];
+		}
+	f.s[i].connu = true;
+	f.s[i].retenu = MH_DNSR_PANNE;
+	if (mh_dnsr_calculer(g, obs, 0, &f, &r) != 0)
+		return MH_DNSR_PRESENT_A_RETIRER;
+	return r.voulue.n == 0 || dans(&r.voulue, i) ? MH_DNSR_PRESENT_GARDE : MH_DNSR_PRESENT_A_RETIRER;
 }
 
 void mh_dnsr_suspendre(mh_dnsr_etat *e, bool oui)
@@ -742,9 +820,9 @@ json_t *mh_dnsr_etat_vers_json(const mh_dnsr_groupe *g, const mh_dnsr_etat *e)
 	}
 	if (!sv)
 		return nullptr;
-	return json_pack("{s:o, s:b, s:I, s:b, s:b, s:b, s:b}", "serveurs", sv, "a_publie", e->a_publie, "dernier_changement",
+	return json_pack("{s:o, s:b, s:I, s:b, s:b, s:b, s:b, s:b}", "serveurs", sv, "a_publie", e->a_publie, "dernier_changement",
 			 (json_int_t)e->dernier_changement, "suspendu", e->suspendu, "pondere_publie", e->pondere_publie,
-			 "pondere_touche", e->pondere_touche, "rafraichir_du", e->rafraichir_du);
+			 "pondere_touche", e->pondere_touche, "rafraichir_du", e->rafraichir_du, "a_relire", e->a_relire);
 }
 
 bool mh_dnsr_etat_de_json(const json_t *j, const mh_dnsr_groupe *g, mh_dnsr_etat *e)
@@ -772,6 +850,10 @@ bool mh_dnsr_etat_de_json(const json_t *j, const mh_dnsr_groupe *g, mh_dnsr_etat
 	if (rd && !json_is_boolean(rd))
 		return false;
 	e->rafraichir_du = json_is_true(rd);
+	const json_t *ar = json_object_get(j, "a_relire"); /* absent des états anciens : faux */
+	if (ar && !json_is_boolean(ar))
+		return false;
+	e->a_relire = json_is_true(ar);
 	for (size_t k = 0; k < json_array_size(sv); k++) {
 		const json_t *o = json_array_get(sv, k);
 		const json_t *nm = json_is_object(o) ? json_object_get(o, "nom") : nullptr;

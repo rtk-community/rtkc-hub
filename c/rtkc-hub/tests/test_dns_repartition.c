@@ -239,6 +239,126 @@ static void test_hysteresis(void)
 	CHECK(mh_dnsr_pas(&g, o, 6122, &e, &r) == 0 && r.d == MH_DNSR_ECRIRE);
 }
 
+static void vrais(const mh_dnsr_groupe *g, mh_dnsr_etat *e, const size_t *lus, size_t n)
+{
+	mh_dnsr_constater(g, e, nullptr);
+	for (size_t i = 0; i < n; i++)
+		mh_dnsr_constater(g, e, g->s[lus[i]].adresse);
+}
+
+/* Après une écriture ratée, la liste publiée n'est plus crue : jamais « rien à changer » sans relire le fournisseur. */
+static void test_relire_apres_echec(void)
+{
+	mh_dnsr_groupe g;
+	groupe(&g, 2);
+	mh_dnsr_etat e, e2;
+	mh_dnsr_etat_init(&e);
+	mh_dnsr_sante o[2] = {MH_DNSR_OK, MH_DNSR_OK};
+	mh_dnsr_resultat r;
+	CHECK(cycle(&g, o, 1000, &e, &r) == MH_DNSR_ECRIRE);
+	o[1] = MH_DNSR_PANNE;
+	for (int i = 0; i < 3; i++)
+		CHECK(mh_dnsr_pas(&g, o, 2000 + i, &e, &r) == 0);
+	CHECK(r.d == MH_DNSR_ECRIRE && r.voulue.n == 1);
+	mh_dnsr_echec(&e, 2002); /* suppression faite, réponse perdue */
+	json_t *j = mh_dnsr_etat_vers_json(&g, &e);
+	CHECK(j && mh_dnsr_etat_de_json(j, &g, &e2) && e2.a_relire); /* survit à un redémarrage */
+	json_decref(j);
+	o[1] = MH_DNSR_OK;
+	for (int i = 0; i < 3; i++)
+		CHECK(mh_dnsr_pas(&g, o, 2010 + i, &e, &r) == 0);
+	CHECK(r.d == MH_DNSR_ATTENTE);
+	CHECK(mh_dnsr_pas(&g, o, 3000, &e, &r) == 0 && r.d == MH_DNSR_ECRIRE && r.voulue.n == 2);
+	mh_dnsr_valider(&g, &e, &r.voulue, 3000);
+	CHECK(mh_dnsr_pas(&g, o, 3001, &e, &r) == 0 && r.d == MH_DNSR_RIEN);
+	j = J("{\"serveurs\":[],\"a_publie\":true,\"dernier_changement\":1,\"suspendu\":false,\"a_relire\":0}");
+	CHECK(j && !mh_dnsr_etat_de_json(j, &g, &e2));
+	json_decref(j);
+	j = J("{\"serveurs\":[],\"a_publie\":true,\"dernier_changement\":1,\"suspendu\":false}");
+	CHECK(j && mh_dnsr_etat_de_json(j, &g, &e2) && !e2.a_relire);
+	json_decref(j);
+}
+
+/* Un serveur publié et sans mesure valable n'est jamais retiré ; non publié, il n'est pas ajouté. */
+static void test_sans_mesure(void)
+{
+	mh_dnsr_groupe g;
+	groupe(&g, 3);
+	mh_dnsr_etat e;
+	mh_dnsr_etat_init(&e);
+	const mh_dnsr_sante o[3] = {MH_DNSR_OK, MH_DNSR_SANS_MESURE, MH_DNSR_SANS_MESURE};
+	mh_dnsr_resultat r;
+	CHECK(mh_dnsr_pas(&g, o, 100, &e, &r) == 0 && r.d == MH_DNSR_ECRIRE);
+	vrais(&g, &e, (const size_t[]){0, 1}, 2); /* lu chez le fournisseur : 0 et 1 */
+	CHECK(mh_dnsr_calculer(&g, o, 100, &e, &r) == 0 && r.voulue.n == 2 && r.voulue.idx[1] == 1 && r.sans_mesure_gardes == 1);
+	/* en panne confirmée mais mesure périmée au moment d'écrire : gardé aussi */
+	e.s[1].connu = true;
+	e.s[1].retenu = MH_DNSR_PANNE;
+	CHECK(mh_dnsr_calculer(&g, o, 100, &e, &r) == 0 && r.voulue.n == 2);
+	/* seul le serveur sans mesure est publié et aucun n'est sain : on ne vide pas, on garde */
+	const mh_dnsr_sante p[3] = {MH_DNSR_PANNE, MH_DNSR_SANS_MESURE, MH_DNSR_SANS_MESURE};
+	e.s[0].retenu = MH_DNSR_PANNE;
+	e.a_publie = true;
+	CHECK(mh_dnsr_calculer(&g, p, 100, &e, &r) == 0 && r.d == MH_DNSR_GARDE);
+}
+
+/* Jamais une famille d'adresses publiée (IPv4, IPv6) vidée. */
+static void test_familles(void)
+{
+	mh_dnsr_groupe g;
+	groupe(&g, 4);
+	snprintf(g.s[2].adresse, sizeof g.s[2].adresse, "2001:db8::3");
+	snprintf(g.s[3].adresse, sizeof g.s[3].adresse, "2001:db8::4");
+	for (int pond = 0; pond < 2; pond++) {
+		g.repartition = pond ? MH_DNSR_PONDERE : MH_DNSR_LISTE_SIMPLE;
+		mh_dnsr_etat e;
+		mh_dnsr_etat_init(&e);
+		mh_dnsr_sante o[4];
+		obs_tous(o, 4, MH_DNSR_OK);
+		mh_dnsr_resultat r;
+		CHECK(cycle(&g, o, 100, &e, &r) == MH_DNSR_ECRIRE && r.voulue.n == 4 && !r.famille_gardee);
+		o[0] = MH_DNSR_PANNE;
+		for (int i = 0; i < 3; i++)
+			(void)cycle(&g, o, 1000 + i, &e, &r);
+		CHECK(r.d == MH_DNSR_ECRIRE && r.voulue.n == 3 && r.voulue.idx[0] == 1 && !r.famille_gardee);
+		o[1] = o[2] = MH_DNSR_PANNE; /* plus aucune IPv4 saine, une seule IPv6 saine */
+		for (int i = 0; i < 3; i++)
+			(void)cycle(&g, o, 2000 + i, &e, &r);
+		CHECK(r.d == MH_DNSR_ECRIRE && r.voulue.n == 2 && r.voulue.idx[0] == 1 && r.voulue.idx[1] == 3 && r.famille_gardee);
+		CHECK(mh_dnsr_presence_panne(&g, o, &e, 1) == MH_DNSR_PRESENT_GARDE);
+		CHECK(mh_dnsr_presence_panne(&g, o, &e, 0) == MH_DNSR_ABSENT);
+		o[0] = MH_DNSR_OK; /* une IPv4 saine revient : l'autre peut sortir */
+		for (int i = 0; i < 2; i++)
+			(void)cycle(&g, o, 3000 + i, &e, &r);
+		CHECK(r.d == MH_DNSR_ECRIRE && r.voulue.n == 2 && r.voulue.idx[0] == 0 && r.voulue.idx[1] == 3);
+	}
+}
+
+/* Ce que l'alerte dit d'un serveur en panne : présent, gardé, absent, inconnu, suspendu. */
+static void test_presence(void)
+{
+	mh_dnsr_groupe g;
+	groupe(&g, 2);
+	mh_dnsr_etat e;
+	mh_dnsr_etat_init(&e);
+	mh_dnsr_sante o[2] = {MH_DNSR_OK, MH_DNSR_PANNE};
+	CHECK(mh_dnsr_presence_panne(&g, o, &e, 1) == MH_DNSR_INCONNU);
+	vrais(&g, &e, (const size_t[]){0, 1}, 2);
+	CHECK(mh_dnsr_presence_panne(&g, o, &e, 1) == MH_DNSR_PRESENT_A_RETIRER);
+	o[0] = MH_DNSR_PANNE;
+	CHECK(mh_dnsr_presence_panne(&g, o, &e, 1) == MH_DNSR_PRESENT_GARDE);
+	mh_dnsr_suspendre(&e, true);
+	CHECK(mh_dnsr_presence_panne(&g, o, &e, 1) == MH_DNSR_PRESENT_SUSPENDU);
+	mh_dnsr_suspendre(&e, false);
+	vrais(&g, &e, (const size_t[]){0}, 1);
+	CHECK(mh_dnsr_presence_panne(&g, o, &e, 1) == MH_DNSR_ABSENT);
+	mh_dnsr_echec(&e, 10);
+	CHECK(mh_dnsr_presence_panne(&g, o, &e, 1) == MH_DNSR_INCONNU);
+	CHECK(mh_dnsr_presence_panne(&g, o, &e, 2) == MH_DNSR_INCONNU);
+	mh_dnsr_suspendre(&e, true); /* retour arrière coupé : on ne sait pas non plus */
+	CHECK(mh_dnsr_presence_panne(&g, o, &e, 1) == MH_DNSR_INCONNU);
+}
+
 static void test_poids_roles(void)
 {
 	mh_dnsr_groupe g;
@@ -363,6 +483,8 @@ static void test_proprietes(void)
 		for (size_t i = 0; i < n; i++) {
 			g.s[i].poids = alea() % 4 ? (uint32_t)(alea() % 200) : 0;
 			g.s[i].role = (mh_dnsr_role)(alea() % 3);
+			if (essai % 2 && alea() % 2)
+				snprintf(g.s[i].adresse, sizeof g.s[i].adresse, "2001:db8::%zx", i + 1);
 		}
 		mh_dnsr_etat e;
 		mh_dnsr_etat_init(&e);
@@ -399,12 +521,27 @@ static void test_proprietes(void)
 					CHECK(r.voulue.idx[k] < n && r.voulue.poids[k] >= 1);
 					CHECK(k == 0 || r.voulue.idx[k] > r.voulue.idx[k - 1]);
 				}
-				/* un serveur en panne n'est dans la liste que pour tenir le minimum ou si « tous » */
+				/* un serveur en panne n'est dans la liste que pour tenir le minimum, une famille d'adresses, si
+				 * « tous », ou s'il est déjà publié et sans mesure valable */
+				bool veut[MH_DNSR_SERVEURS_MAX] = {false};
 				for (size_t k = 0; k < r.voulue.n; k++) {
 					size_t i = r.voulue.idx[k];
+					veut[i] = true;
 					if (e.s[i].connu && e.s[i].retenu == MH_DNSR_PANNE)
-						CHECK(r.minimum_applique || r.tous_en_panne);
+						CHECK(r.minimum_applique || r.tous_en_panne || (r.famille_gardee && avant.s[i].publie) ||
+						      (o[i] == MH_DNSR_SANS_MESURE && avant.s[i].publie));
 				}
+				/* jamais de retrait pour cause de santé sans mesure valable, jamais une famille publiée vidée */
+				bool avait[2] = {false, false}, a[2] = {false, false};
+				for (size_t i = 0; i < n; i++) {
+					const bool v6 = strchr(g.s[i].adresse, ':') != nullptr;
+					avait[v6] = avait[v6] || avant.s[i].publie;
+					a[v6] = a[v6] || veut[i];
+					if (avant.s[i].publie && o[i] == MH_DNSR_SANS_MESURE &&
+					    (!e.s[i].connu || e.s[i].retenu == MH_DNSR_PANNE))
+						CHECK(veut[i]);
+				}
+				CHECK((!avait[0] || a[0]) && (!avait[1] || a[1]));
 				/* un changement au plus par intervalle */
 				if (derniere_ecriture)
 					CHECK(now - derniere_ecriture >= (int64_t)g.intervalle_s);
@@ -415,7 +552,8 @@ static void test_proprietes(void)
 					size_t autres = 0;
 					for (size_t k = 0; k < r.voulue.n; k++)
 						autres += g.s[r.voulue.idx[k]].role != MH_DNSR_SECOURS ? 1 : 0;
-					if (autres >= g.sains_min && !r.tous_en_panne && !r.minimum_applique)
+					if (autres >= g.sains_min && !r.tous_en_panne && !r.minimum_applique && !r.famille_gardee &&
+					    !r.sans_mesure_gardes)
 						for (size_t k = 0; k < r.voulue.n; k++)
 							CHECK(g.s[r.voulue.idx[k]].role != MH_DNSR_SECOURS);
 				}
@@ -1066,6 +1204,10 @@ int main(void)
 {
 	test_reglages();
 	test_hysteresis();
+	test_relire_apres_echec();
+	test_sans_mesure();
+	test_familles();
+	test_presence();
 	test_poids_roles();
 	test_minimum_et_tous_en_panne();
 	test_proprietes();

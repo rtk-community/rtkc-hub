@@ -25,8 +25,10 @@
  * La connexion à la base reste tenue pendant le cycle : un seul cycle à la fois, borné par l'échéance, et la réserve
  * de connexions (MH_DB_POOL, 10) dépasse le nombre de fils (MH_WORKERS, 8) : aucune requête n'en manque.
  *
- * Pas de cycle automatique encore : le cycle se lance par la route (phase 3 de la note : tâche
- * périodique, avec l'accord du propriétaire). Les formes d'API Cloudflare et OVH ne sont PAS vérifiées
+ * AUCUNE BASCULE AUTOMATIQUE, par décision : un cycle ne part que de la route ; rien n'est jamais écrit chez le
+ * fournisseur sans qu'un administrateur l'ait lancé. Un fil du hub (« veille ») tient seulement les alertes à jour,
+ * toutes les minutes, d'après la base : un serveur en panne encore présent dans le DNS est signalé sans attendre un
+ * cycle. La veille ne contacte jamais le fournisseur et ne change ni l'état ni l'hystérésis. Les formes d'API Cloudflare et OVH ne sont PAS vérifiées
  * contre le vrai fournisseur.
  */
 #include <inttypes.h>
@@ -47,6 +49,7 @@
 #include "query.h"
 #include "routes.h"
 #include "routes_bases.h"
+#include "routes_dns_repartition.h"
 
 #include "mh_common.h"
 
@@ -121,8 +124,15 @@ static bool journaliser(mh_db *db, const char *groupe, int64_t acteur, const cha
 	char *a = ancien ? json_dumps(ancien, JSON_COMPACT) : nullptr;
 	char *n = nouveau ? json_dumps(nouveau, JSON_COMPACT) : nullptr;
 	char det[201] = "";
-	if (detail)
+	if (detail) {
 		snprintf(det, sizeof det, "%s", detail);
+		if (strlen(detail) >= sizeof det) { /* texte coupé : jamais au milieu d'un caractère UTF-8 */
+			size_t k = sizeof det - 1;
+			while (k > 0 && ((unsigned char)detail[k] & 0xC0) == 0x80)
+				k--;
+			det[k] = '\0';
+		}
+	}
 	const char *v[6] = {groupe, acteur ? ids : nullptr, genre, a, n, detail ? det : nullptr};
 	PGresult *r = mh_q(db,
 			   "INSERT INTO dns_repartition_journal (groupe, acteur, genre, ancien, nouveau, detail)"
@@ -334,13 +344,14 @@ static json_t *vue_aide(void)
 	json_t *v = json_pack(
 		"{s:s, s:s, s:s, s:s, s:s, s:s, s:s, s:s, s:s, s:s, s:s}", "allume",
 		"Interrupteur général. Éteint : rien ne se passe, aucune requête. [n'écrit rien]", "mode",
-		"« blanc » calcule et journalise sans rien écrire ; « actif » écrit chez le fournisseur. [actif : écrit chez le fournisseur]",
+		"« blanc » calcule et journalise sans rien écrire ; « actif » écrit chez le fournisseur, seulement quand un "
+		"administrateur lance le cycle. [actif : écrit chez le fournisseur]",
 		"poids", "Part du serveur parmi les sains ; 0 = ne reçoit que si les autres sont en panne.", "degrade_pct",
 		"Part du poids gardée par un serveur dégradé (0 : sort comme en panne, sauf s'il faut atteindre le minimum).",
 		"sains_min", "Nombre minimal de serveurs dans la réponse DNS.", "si_tous",
 		"Si tous sont en panne : « garder » le dernier état publié, ou remettre « tous » les serveurs.",
-		"cycles_retrait", "Cycles concordants avant de dégrader ou retirer un serveur.", "cycles_retour",
-		"Cycles concordants avant de reprendre ou rétablir un serveur.", "intervalle_s",
+		"cycles_retrait", "Cycles concordants, chacun lancé à la main, avant de dégrader ou retirer un serveur.", "cycles_retour",
+		"Cycles concordants, chacun lancé à la main, avant de reprendre ou rétablir un serveur.", "intervalle_s",
 		"Intervalle minimal entre deux changements chez le fournisseur.", "ttl_s",
 		"Durée de mémorisation côté DNS pendant que la fonction est allumée.", "secours_seul",
 		"Un serveur de rôle « secours » n'entre dans la réponse que si les autres ne suffisent pas.");
@@ -392,7 +403,8 @@ static void repondre_reglage(mh_ctx *c, mh_db *db)
 	json_t *doc = s && acc ? json_pack("{s:o, s:b, s:o, s:o, s:o, s:o, s:s, s:s}", "settings", s, "unreadable", ill,
 					   "defaults", vue_defauts(), "bounds", vue_bornes(), "help", vue_aide(), "credentials",
 					   acc, "confirm_active", CONFIRMATION_ACTIF, "note",
-					   "Tout est éteint par défaut. Mode « blanc » : calcule et journalise, n'écrit RIEN et ne "
+					   "Tout est éteint par défaut. Aucune bascule automatique : en mode « actif », un serveur en panne reste dans "
+					   "le DNS tant qu'un administrateur ne lance pas le cycle ; une alerte le signale. Mode « blanc » : calcule et journalise, n'écrit RIEN et ne "
 					   "contacte jamais le fournisseur. Formes d'API Cloudflare et OVH NON vérifiées contre le vrai "
 					   "fournisseur. En « liste simple », un enregistrement DNS n'a pas de poids : il décide de l'entrée, pas de la part de trafic ; "
 					   "le « partage pondéré » (Cloudflare) donne à chaque serveur une part précise. Le partage pondéré n'est pas pris en charge par OVH.")
@@ -416,6 +428,281 @@ void mh_h_c_seul_dns_repartition_reglage_lire(mh_ctx *c)
 	repondre_reglage(c, db);
 	mh_user_free(&u);
 	mh_db_release(c->app->db, db);
+}
+
+static const mh_dnsr_groupe *groupe_trouve(const mh_dnsr_reglage *r, const char *id)
+{
+	for (size_t i = 0; i < r->ng; i++)
+		if (!strcmp(r->g[i].id, id))
+			return &r->g[i];
+	return nullptr;
+}
+
+/* Mesure d'un serveur d'après son rover de contrôle ; périmée ou absente : pas d'observation. `echecs` : mesures non
+ * satisfaisantes d'affilée du rover de contrôle. */
+static mh_dnsr_sante mesure(mh_db *db, const mh_dnsr_serveur *s, bool *perimee, int64_t *echecs)
+{
+	*perimee = false;
+	*echecs = 0;
+	const char *v[1] = {s->sonde};
+	PGresult *r = mh_q(db,
+			   "SELECT state, COALESCE(EXTRACT(EPOCH FROM (now() - last_at))::bigint, -1), interval_s, failures"
+			   " FROM service_probes WHERE name = $1 AND enabled",
+			   1, v, nullptr);
+	mh_dnsr_sante o = MH_DNSR_SANS_MESURE;
+	if (mh_db_ok(r) && PQntuples(r) == 1 && !PQgetisnull(r, 0, 0)) {
+		int64_t age = mh_db_i64(r, 0, 1), iv = mh_db_i64(r, 0, 2);
+		const char *st = PQgetvalue(r, 0, 0);
+		*echecs = mh_db_i64(r, 0, 3);
+		if (age < 0 || age > 3 * iv + 60)
+			*perimee = true;
+		else if (!strcmp(st, "ok"))
+			o = MH_DNSR_OK;
+		else if (!strcmp(st, "degraded"))
+			o = MH_DNSR_DEGRADE;
+		else if (!strcmp(st, "down"))
+			o = MH_DNSR_PANNE;
+	}
+	PQclear(r);
+	return o;
+}
+
+/* ------------------------------------------------------------------ veille : alertes seulement */
+
+#define PREFIXE "dns-repartition:"
+
+/* Les alertes sont tenues par une seule fonction, veiller(), qui relit réglages, état et mesures en base : la veille
+ * périodique et la fin d'une route ne se contredisent pas (le dernier passage a lu l'état le plus récent). Pris
+ * après g_mu, jamais avant ; jamais pendant un appel réseau. */
+static pthread_mutex_t g_alertes = PTHREAD_MUTEX_INITIALIZER;
+
+static void cle_alerte(char *cle, size_t n, const mh_dnsr_groupe *g, const char *suite)
+{
+	snprintf(cle, n, PREFIXE "%s:%s", g->id, suite);
+}
+
+/* Alerte ouverte (créée si `ouvrir`) et texte tenu à jour : une alerte déjà ouverte garde sinon son premier texte, même
+ * quand le serveur a été retiré depuis. Chaque texte nouveau va au journal. */
+static void alerte_tenir(mh_db *db, const mh_dnsr_groupe *g, const char *suite, const char *niveau, const char *msg, bool ouvrir)
+{
+	char cle[128];
+	cle_alerte(cle, sizeof cle, g, suite);
+	const char *v[3] = {cle, niveau, msg};
+	PGresult *r = mh_q(db, "SELECT 1 FROM alerts WHERE key = $1 AND resolved_at IS NULL AND level = $2 AND message = $3", 3, v,
+			   nullptr);
+	const bool pareille = mh_db_ok(r) && PQntuples(r) > 0;
+	PQclear(r);
+	if (pareille)
+		return;
+	if (ouvrir)
+		(void)mh_alert_raise(db, cle, niveau, "dns_repartition", msg); /* neuve, ou relevée à un niveau plus haut */
+	r = mh_q(db,
+		 "UPDATE alerts SET level = $2, message = $3 WHERE key = $1 AND resolved_at IS NULL AND (level <> $2 OR message <> $3)",
+		 3, v, nullptr);
+	const bool neuf = ouvrir || (mh_db_ok(r) && strcmp(PQcmdTuples(r), "0") != 0);
+	PQclear(r);
+	if (neuf)
+		(void)journaliser(db, g->id, 0, "alerte", nullptr, nullptr, msg);
+}
+
+static void alerte_fermer(mh_db *db, const mh_dnsr_groupe *g, const char *suite, const char *msg)
+{
+	char cle[128];
+	cle_alerte(cle, sizeof cle, g, suite);
+	if (mh_alert_resolve(db, cle))
+		(void)journaliser(db, g->id, 0, "alerte", nullptr, nullptr, msg);
+}
+
+/* Texte d'un serveur en panne : ce qui est vraiment fait, ou à faire. */
+static const char *texte_panne(mh_dnsr_presence p)
+{
+	switch (p) {
+	case MH_DNSR_ABSENT:
+		return "est en panne ; il n'est pas dans la réponse DNS publiée par le hub";
+	case MH_DNSR_PRESENT_A_RETIRER:
+		return "est en panne et encore présent dans le DNS ; aucun retrait automatique : lancer le cycle";
+	case MH_DNSR_PRESENT_GARDE:
+		return "est en panne et gardé dans le DNS : minimum réglé, dernière adresse de sa famille ou aucun serveur sain";
+	case MH_DNSR_PRESENT_SUSPENDU:
+		return "est en panne et présent dans le DNS ; groupe suspendu : le hub n'y écrit rien";
+	case MH_DNSR_INCONNU:
+		break;
+	}
+	return "est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle";
+}
+
+static void veiller_groupe(mh_db *db, const mh_dnsr_reglage *rg, const mh_dnsr_groupe *g)
+{
+	mh_dnsr_etat e;
+	if (etat_lire(db, g, &e, nullptr) != 0)
+		return;
+	const bool actif = rg->mode == MH_DNSR_ACTIF;
+	mh_dnsr_sante obs[MH_DNSR_SERVEURS_MAX];
+	int64_t echecs[MH_DNSR_SERVEURS_MAX];
+	size_t en_panne = 0, repond = 0;
+	for (size_t i = 0; i < g->n; i++) {
+		bool p;
+		obs[i] = mesure(db, &g->s[i], &p, &echecs[i]);
+		repond += obs[i] == MH_DNSR_OK || obs[i] == MH_DNSR_DEGRADE;
+	}
+	for (size_t i = 0; i < g->n; i++) {
+		const mh_dnsr_srv_etat *s = &e.s[i];
+		const char *nom = g->s[i].nom;
+		char msg[320];
+		/* confirmée par les cycles, ou par autant de mesures d'affilée que le groupe demande de cycles */
+		const bool panne = obs[i] == MH_DNSR_PANNE &&
+				   ((s->connu && s->retenu == MH_DNSR_PANNE) || echecs[i] >= (int64_t)g->cycles_retrait);
+		en_panne += panne;
+		if (panne) {
+			if (actif)
+				snprintf(msg, sizeof msg, "DNS %s : le serveur %s %s", g->id, nom,
+					 texte_panne(mh_dnsr_presence_panne(g, obs, &e, i)));
+			else
+				snprintf(msg, sizeof msg, "DNS %s (à blanc) : le serveur %s est en panne ; rien n'est écrit chez le fournisseur",
+					 g->id, nom);
+			alerte_tenir(db, g, nom, "critical", msg, true);
+		} else if (obs[i] == MH_DNSR_DEGRADE && s->connu && s->retenu == MH_DNSR_DEGRADE) {
+			snprintf(msg, sizeof msg, "DNS %s : le serveur %s est dégradé", g->id, nom);
+			alerte_tenir(db, g, nom, "warning", msg, true);
+		} else if (obs[i] == MH_DNSR_OK) {
+			if (actif && !e.suspendu && !s->publie && s->connu && s->retenu == MH_DNSR_PANNE) {
+				snprintf(msg, sizeof msg,
+					 "DNS %s : le serveur %s répond de nouveau mais n'est pas revenu dans le DNS ; lancer le cycle", g->id, nom);
+				alerte_tenir(db, g, nom, "warning", msg, false);
+			} else {
+				snprintf(msg, sizeof msg, "DNS %s : le serveur %s est rétabli", g->id, nom);
+				alerte_fermer(db, g, nom, msg);
+			}
+		}
+		/* sans mesure, ou panne pas encore confirmée : l'alerte reste telle quelle */
+	}
+	char msg[320];
+	if (g->n && en_panne == g->n) {
+		snprintf(msg, sizeof msg, "DNS %s : tous les serveurs sont en panne (%s)", g->id,
+			 !actif		       ? "à blanc : rien n'est écrit"
+			 : g->si_tous == MH_DNSR_TOUS ? "un cycle les remet tous dans le DNS"
+						      : "dernier état gardé, aucun retrait");
+		alerte_tenir(db, g, "tous-en-panne", "critical", msg, true);
+	} else if (repond) {
+		snprintf(msg, sizeof msg, "DNS %s : au moins un serveur répond de nouveau", g->id);
+		alerte_fermer(db, g, "tous-en-panne", msg);
+	}
+}
+
+/* Une alerte ouverte a-t-elle encore un objet ? (fonction allumée, groupe et serveur réglés, alertes voulues) */
+static bool alerte_justifiee(const mh_dnsr_reglage *rg, const char *cle)
+{
+	char id[MH_DNSR_ID_MAX + 1];
+	const char *s = cle + strlen(PREFIXE), *f = strchr(s, ':');
+	if (!rg->allume || !f || (size_t)(f - s) >= sizeof id)
+		return false;
+	memcpy(id, s, (size_t)(f - s));
+	id[f - s] = '\0';
+	const mh_dnsr_groupe *g = groupe_trouve(rg, id);
+	if (!g || !g->alertes)
+		return false;
+	if (!strcmp(f + 1, "tous-en-panne"))
+		return g->n > 0;
+	if (!strcmp(f + 1, "ecriture"))
+		return rg->mode == MH_DNSR_ACTIF;
+	for (size_t i = 0; i < g->n; i++)
+		if (!strcmp(g->s[i].nom, f + 1))
+			return true;
+	return false;
+}
+
+static void veiller(mh_db *db)
+{
+	if (pthread_mutex_lock(&g_alertes) != 0)
+		return;
+	mh_dnsr_reglage rg;
+	bool ill;
+	if (reglage_lire(db, &rg, &ill) == 0) {
+		/* fonction éteinte : les sondes ne sont pas lues, seules les alertes restées ouvertes se ferment */
+		PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE '" PREFIXE "%'", 0, nullptr, nullptr);
+		for (int i = 0; mh_db_ok(r) && i < PQntuples(r); i++)
+			if (!alerte_justifiee(&rg, PQgetvalue(r, i, 0)))
+				(void)mh_alert_resolve(db, PQgetvalue(r, i, 0));
+		PQclear(r);
+		for (size_t i = 0; rg.allume && i < rg.ng; i++)
+			if (rg.g[i].alertes)
+				veiller_groupe(db, &rg, &rg.g[i]);
+	}
+	(void)pthread_mutex_unlock(&g_alertes);
+}
+
+#define VEILLE_S 60
+
+static struct {
+	pthread_t fil;
+	pthread_mutex_t mu;
+	pthread_cond_t cv;
+	bool lance, arret;
+	mh_db_pool *pool;
+	int periode_s;
+} g_veille = {.mu = PTHREAD_MUTEX_INITIALIZER};
+
+static void *veille_fil(void *arg)
+{
+	(void)arg;
+	for (;;) {
+		struct timespec fin;
+		if (clock_gettime(CLOCK_MONOTONIC, &fin) != 0 || pthread_mutex_lock(&g_veille.mu) != 0)
+			return nullptr;
+		fin.tv_sec += g_veille.periode_s;
+		int rc = 0;
+		while (!g_veille.arret && rc == 0)
+			rc = pthread_cond_timedwait(&g_veille.cv, &g_veille.mu, &fin);
+		const bool arret = g_veille.arret;
+		(void)pthread_mutex_unlock(&g_veille.mu);
+		if (arret)
+			return nullptr;
+		mh_db *db = mh_db_acquire(g_veille.pool, 10000);
+		if (!db)
+			continue; /* base injoignable : passage suivant */
+		veiller(db);
+		mh_db_release(g_veille.pool, db);
+	}
+}
+
+int mh_dnsr_veille_demarrer(mh_db_pool *pool)
+{
+	g_veille.pool = pool;
+	g_veille.periode_s = VEILLE_S;
+#ifdef MH_DNS_ESSAI
+	const char *p = getenv("MH_DNS_ESSAI_VEILLE_S");
+	if (p && atoi(p) > 0)
+		g_veille.periode_s = atoi(p);
+#endif
+	pthread_condattr_t ca;
+	if (pthread_condattr_init(&ca) != 0)
+		return -1;
+	int rc = pthread_condattr_setclock(&ca, CLOCK_MONOTONIC);
+	if (rc == 0)
+		rc = pthread_cond_init(&g_veille.cv, &ca);
+	(void)pthread_condattr_destroy(&ca);
+	if (rc != 0)
+		return -1;
+	if (pthread_create(&g_veille.fil, nullptr, veille_fil, nullptr) != 0) {
+		(void)pthread_cond_destroy(&g_veille.cv);
+		return -1;
+	}
+	g_veille.lance = true;
+	return 0;
+}
+
+void mh_dnsr_veille_arreter(void)
+{
+	if (!g_veille.lance)
+		return;
+	if (pthread_mutex_lock(&g_veille.mu) == 0) {
+		g_veille.arret = true;
+		(void)pthread_cond_broadcast(&g_veille.cv);
+		(void)pthread_mutex_unlock(&g_veille.mu);
+	}
+	(void)pthread_join(g_veille.fil, nullptr);
+	(void)pthread_cond_destroy(&g_veille.cv);
+	g_veille.lance = false;
 }
 
 /* ------------------------------------------------------------------ PUT réglages */
@@ -453,14 +740,6 @@ static json_t *groupe_json(const json_t *groupes, const char *id)
 		if (oid && !strcmp(oid, id))
 			return o;
 	}
-	return nullptr;
-}
-
-static const mh_dnsr_groupe *groupe_trouve(const mh_dnsr_reglage *r, const char *id)
-{
-	for (size_t i = 0; i < r->ng; i++)
-		if (!strcmp(r->g[i].id, id))
-			return &r->g[i];
 	return nullptr;
 }
 
@@ -791,6 +1070,7 @@ void mh_h_c_seul_dns_repartition_reglage_regler(mh_ctx *c)
 	tx = false;
 	mh_info("dns dynamique : réglage modifié (%s, mode %s)", g.allume ? "allumé" : "éteint",
 		g.mode == MH_DNSR_ACTIF ? "actif" : "à blanc");
+	veiller(db); /* extinction, serveur ou groupe retiré, alertes coupées : leurs alertes se ferment tout de suite */
 	repondre_reglage(c, db);
 out:
 	if (tx)
@@ -807,32 +1087,6 @@ out:
 }
 
 /* ------------------------------------------------------------------ cycle */
-
-/* Mesure d'un serveur d'après son rover de contrôle ; périmée ou absente : pas d'observation. */
-static mh_dnsr_sante mesure(mh_db *db, const mh_dnsr_serveur *s, bool *perimee)
-{
-	*perimee = false;
-	const char *v[1] = {s->sonde};
-	PGresult *r = mh_q(db,
-			   "SELECT state, COALESCE(EXTRACT(EPOCH FROM (now() - last_at))::bigint, -1), interval_s"
-			   " FROM service_probes WHERE name = $1 AND enabled",
-			   1, v, nullptr);
-	mh_dnsr_sante o = MH_DNSR_SANS_MESURE;
-	if (mh_db_ok(r) && PQntuples(r) == 1 && !PQgetisnull(r, 0, 0)) {
-		int64_t age = mh_db_i64(r, 0, 1), iv = mh_db_i64(r, 0, 2);
-		const char *st = PQgetvalue(r, 0, 0);
-		if (age < 0 || age > 3 * iv + 60)
-			*perimee = true;
-		else if (!strcmp(st, "ok"))
-			o = MH_DNSR_OK;
-		else if (!strcmp(st, "degraded"))
-			o = MH_DNSR_DEGRADE;
-		else if (!strcmp(st, "down"))
-			o = MH_DNSR_PANNE;
-	}
-	PQclear(r);
-	return o;
-}
 
 /* Adresse de base du fournisseur : jamais réglable en service ; seulement dans le binaire d'essai. */
 static const char *base_essai(void)
@@ -914,44 +1168,6 @@ static void voulus_de(const mh_dnsr_groupe *g, const mh_dnsr_liste *l, mh_dnsf_v
 	}
 }
 
-static void alerter(mh_db *db, const mh_dnsr_groupe *g, const mh_dnsr_etat *av, const mh_dnsr_etat *ap,
-		    const mh_dnsr_resultat *r)
-{
-	if (!g->alertes)
-		return;
-	for (size_t i = 0; i < g->n; i++) {
-		if (!av->s[i].connu || av->s[i].retenu == ap->s[i].retenu)
-			continue;
-		char cle[128], msg[200];
-		snprintf(cle, sizeof cle, "dns-repartition:%s:%s", g->id, g->s[i].nom);
-		if (ap->s[i].retenu == MH_DNSR_OK) {
-			(void)mh_alert_resolve(db, cle);
-			snprintf(msg, sizeof msg, "DNS %s : le serveur %s est rétabli", g->id, g->s[i].nom);
-		} else {
-			snprintf(msg, sizeof msg, "DNS %s : le serveur %s est %s", g->id, g->s[i].nom,
-				 ap->s[i].retenu == MH_DNSR_PANNE ? "en panne (retiré de la réponse)" : "dégradé (poids réduit)");
-			(void)mh_alert_raise(db, cle, ap->s[i].retenu == MH_DNSR_PANNE ? "critical" : "warning",
-					     "dns_repartition", msg);
-		}
-		json_t *o = json_pack("{s:s, s:s}", "serveur", g->s[i].nom, "etat", mh_dnsr_sante_nom(av->s[i].retenu));
-		json_t *n = json_pack("{s:s, s:s}", "serveur", g->s[i].nom, "etat", mh_dnsr_sante_nom(ap->s[i].retenu));
-		(void)journaliser(db, g->id, 0, "alerte", o, n, msg);
-		json_decref(o);
-		json_decref(n);
-	}
-	char cle[128];
-	snprintf(cle, sizeof cle, "dns-repartition:%s:tous-en-panne", g->id);
-	if (r->tous_en_panne) {
-		char msg[200];
-		snprintf(msg, sizeof msg, "DNS %s : tous les serveurs sont en panne (%s)", g->id,
-			 g->si_tous == MH_DNSR_TOUS ? "tous remis dans la réponse" : "dernier état gardé");
-		if (mh_alert_raise(db, cle, "critical", "dns_repartition", msg))
-			(void)journaliser(db, g->id, 0, "alerte", nullptr, nullptr, msg);
-	} else {
-		(void)mh_alert_resolve(db, cle);
-	}
-}
-
 /* Un cycle pour un groupe ; rend le compte rendu (jamais nullptr). */
 static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, const mh_dnsr_groupe *g, int64_t acteur)
 {
@@ -977,7 +1193,8 @@ static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, con
 	size_t perimees = 0;
 	for (size_t i = 0; i < g->n; i++) {
 		bool p;
-		obs[i] = mesure(db, &g->s[i], &p);
+		int64_t echecs;
+		obs[i] = mesure(db, &g->s[i], &p, &echecs);
 		perimees += p ? 1 : 0;
 	}
 	int64_t now = (int64_t)time(nullptr);
@@ -994,15 +1211,22 @@ static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, con
 	json_object_set_new(rep, "ecrit", json_false());
 	if (r.d == MH_DNSR_ATTENTE)
 		json_object_set_new(rep, "reste_s", json_integer(r.reste_s));
-	/* alertes de santé (avant l'écriture : un blocage de l'écriture ne les empêche pas) */
-	alerter(db, g, &avant, &e, &r);
+	/* serveurs sans mesure valable : jamais retirés du DNS (à blanc, le hub ne sait pas s'ils y sont) */
+	json_t *sm = json_array();
+	for (size_t i = 0; sm && i < g->n; i++)
+		if (obs[i] == MH_DNSR_SANS_MESURE)
+			json_array_append_new(sm, json_string(g->s[i].nom));
+	const bool sans_mesure = json_array_size(sm) > 0;
+	json_object_set_new(rep, "sans_mesure", sm);
 	if (r.d == MH_DNSR_ECRIRE) {
 		json_t *pub = vue_publie(g, &e);
 		json_t *vou = json_pack("{s:o}", "serveurs", vue_liste(g, &r.voulue));
 		json_t *anc = json_pack("{s:o}", "serveurs", pub ? json_incref(pub) : json_array());
 		if (rg->mode != MH_DNSR_ACTIF) {
 			/* à blanc : on journalise ce que l'on ferait, on n'écrit rien, on ne contacte personne */
-			(void)journaliser(db, g->id, acteur, "blanc", anc, vou, "à blanc : rien n'est écrit");
+			(void)journaliser(db, g->id, acteur, "blanc", anc, vou,
+					  sans_mesure ? "à blanc : rien n'est écrit ; un serveur sans mesure ne serait pas retiré du DNS"
+						      : "à blanc : rien n'est écrit");
 			mh_dnsr_valider(g, &e, &r.voulue, now);
 		} else {
 			const char *code = nullptr;
@@ -1045,7 +1269,24 @@ static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, con
 					}
 					json_decref(oj);
 				}
-				/* 2. différence seulement */
+				/* 2. la liste voulue est refaite sur ce qui est vraiment publié : un serveur sans mesure, ou la
+				 * dernière adresse d'une famille, n'est gardé que s'il est dans le DNS */
+				if (!code) {
+					mh_dnsr_constater(g, &e, nullptr);
+					for (size_t k = 0; k < cur.n; k++)
+						mh_dnsr_constater(g, &e, cur.v[k].contenu);
+					for (size_t k = 0; pe.lb && k < pe.no; k++)
+						mh_dnsr_constater(g, &e, pe.orig[k].contenu);
+					mh_dnsr_resultat r2;
+					if (mh_dnsr_calculer(g, obs, now, &e, &r2) != 0 || r2.voulue.n == 0) {
+						code = "calcul";
+					} else {
+						r.voulue = r2.voulue;
+						json_object_set_new(rep, "voulue", vue_liste(g, &r.voulue));
+						json_object_set_new(vou, "serveurs", vue_liste(g, &r.voulue));
+					}
+				}
+				/* 3. différence seulement */
 				if (!code && pondere) {
 					mh_dnsf_origine og[MH_DNSR_SERVEURS_MAX];
 					origines_de(g, &r.voulue, og);
@@ -1065,7 +1306,10 @@ static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, con
 				/* OVH : une opération envoyée doit être suivie d'un rafraîchissement réussi ; s'il échoue, il
 				 * est refait aux cycles suivants même quand il n'y a plus rien à changer */
 				const bool ovh = !strcmp(a.provider, "ovh");
-				bool trace = (op_pondere && !e.pondere_touche) || (ovh && plan.n && !e.rafraichir_du);
+				bool trace = (op_pondere && !e.pondere_touche) || (ovh && plan.n && !e.rafraichir_du) ||
+					     (plan.n && !e.a_relire);
+				/* gardé AVANT l'envoi, effacé par la réussite : un hub coupé pendant l'écriture relira aussi */
+				e.a_relire = e.a_relire || plan.n;
 				e.pondere_touche = e.pondere_touche || op_pondere;
 				e.rafraichir_du = e.rafraichir_du || (ovh && plan.n);
 				plan.rafraichir = ovh && e.rafraichir_du;
@@ -1121,7 +1365,7 @@ static json_t *cycle_groupe(mh_ctx *c, mh_db *db, const mh_dnsr_reglage *rg, con
 		json_decref(vou);
 		json_decref(anc);
 	} else if (r.d == MH_DNSR_GARDE || r.d == MH_DNSR_SUSPENDU) {
-		/* rien à écrire ; l'alerte « tous en panne » a déjà été levée par alerter() */
+		/* rien à écrire ; l'alerte « tous en panne » est tenue par veiller() */
 	}
 	if (!etat_ecrire(db, g, &e))
 		json_object_set_new(rep, "erreur", json_string("base"));
@@ -1164,6 +1408,7 @@ void mh_h_c_seul_dns_repartition_cycle(mh_ctx *c)
 	for (size_t i = 0; liste && i < g.ng; i++)
 		if (!f[0].present || !strcmp(g.g[i].id, f[0].s))
 			json_array_append_new(liste, cycle_groupe(c, db, &g, &g.g[i], u.id));
+	veiller(db); /* alertes d'après ce qui vient d'être fait */
 	(void)purger(db, g.journal_jours);
 	mh_resp_json(c, 200, json_pack("{s:b, s:s, s:o}", "allume", 1, "mode", g.mode == MH_DNSR_ACTIF ? "actif" : "blanc",
 				       "groupes", liste ? liste : json_array()));
@@ -1264,11 +1509,14 @@ void mh_h_c_seul_dns_repartition_retour(mh_ctx *c)
 			if (!code)
 				code = mh_dnsf_plan_nettoyage(&pe, &plan);
 		}
-		/* OVH : rafraîchissement à refaire (échec précédent) ou dû après ces opérations, gardé AVANT l'envoi */
-		if (!code && !strcmp(a.provider, "ovh")) {
-			bool trace = plan.n && !e.rafraichir_du;
-			e.rafraichir_du = e.rafraichir_du || plan.n;
-			plan.rafraichir = e.rafraichir_du;
+		/* OVH : rafraîchissement à refaire (échec précédent) ou dû après ces opérations, gardé AVANT l'envoi ; et
+		 * si le retour est coupé, ce qui est publié sera relu */
+		if (!code) {
+			const bool ovh = !strcmp(a.provider, "ovh");
+			bool trace = plan.n && ((ovh && !e.rafraichir_du) || !e.a_relire);
+			e.rafraichir_du = e.rafraichir_du || (ovh && plan.n);
+			plan.rafraichir = ovh && e.rafraichir_du;
+			e.a_relire = e.a_relire || plan.n;
 			if (trace && !etat_ecrire(db, g, &e))
 				code = "base";
 		}
@@ -1291,8 +1539,15 @@ void mh_h_c_seul_dns_repartition_retour(mh_ctx *c)
 		mh_dnsr_etat n;
 		mh_dnsr_etat_init(&n);
 		mh_dnsr_suspendre(&n, true);
+		/* serveurs du groupe présents dans l'enregistrement d'origine : ils sont de nouveau dans le DNS */
+		for (size_t i = 0; i < voulu.n; i++)
+			mh_dnsr_constater(g, &n, voulu.v[i].contenu);
 		(void)etat_ecrire(db, g, &n);
 		(void)original_ecrire(db, g, nullptr);
+		char cle[128];
+		snprintf(cle, sizeof cle, "dns-repartition:%s:ecriture", g->id);
+		(void)mh_alert_resolve(db, cle);
+		veiller(db);
 		mh_resp_json(c, 200, json_pack("{s:b, s:b, s:i}", "reverted", 1, "suspended", 1, "operations", (int)plan.n));
 	} else {
 		mh_resp_json(c, 502, json_pack("{s:b, s:b, s:s}", "reverted", 0, "suspended", 1, "error", code));
@@ -1341,6 +1596,7 @@ void mh_h_c_seul_dns_repartition_reprise(mh_ctx *c)
 		mh_dnsr_suspendre(&e, false);
 		(void)etat_ecrire(db, g, &e);
 		(void)journaliser(db, g->id, u.id, "reprise", nullptr, nullptr, "suspension levée");
+		veiller(db);
 	}
 	if (rc != 0)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
@@ -1390,6 +1646,12 @@ void mh_h_c_seul_dns_repartition_etat(mh_ctx *c)
 												 : "secours",
 							    "pire", (json_int_t)e.s[k].pire, "mieux", (json_int_t)e.s[k].mieux, "publie", e.s[k].publie,
 							    "poids_effectif", (int)(e.s[k].connu ? mh_dnsr_poids_effectif(g, k, e.s[k].retenu) : 0)));
+		/* dernière mesure valable de chaque serveur, sans attendre un cycle (éteint : les sondes ne sont pas lues) */
+		for (size_t k = 0; sv && rg.allume && k < json_array_size(sv); k++) {
+			bool p;
+			int64_t echecs;
+			json_object_set_new(json_array_get(sv, k), "mesure", json_string(mh_dnsr_sante_nom(mesure(db, &g->s[k], &p, &echecs))));
+		}
 		for (size_t k = 0; sv && g->repartition == MH_DNSR_PONDERE && k < json_array_size(sv); k++)
 			json_object_set_new(json_array_get(sv, k), "pct", json_integer(e.s[k].publie ? e.s[k].pct : 0));
 		int64_t reste = e.dernier_changement > 0 ? (int64_t)g->intervalle_s - (now - e.dernier_changement) : 0;
@@ -1400,6 +1662,7 @@ void mh_h_c_seul_dns_repartition_etat(mh_ctx *c)
 		if (go) {
 			json_object_set_new(go, "mode_repartition", json_string(mh_dnsr_repart_nom(g->repartition)));
 			json_object_set_new(go, "pondere_publie", json_boolean(e.pondere_publie));
+			json_object_set_new(go, "a_relire", json_boolean(e.a_relire));
 		}
 		json_decref(orig);
 		if (!go || json_array_append_new(gs, go) != 0) {
