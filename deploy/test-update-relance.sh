@@ -9,6 +9,7 @@
 #   1. l'étape ajoutée par B est faite (la suite est celle de la nouvelle version) ;
 #   2. la copie de la base et la récupération ne sont faites qu'une fois ;
 #   3. une seule maintenance, close (journal d'une ligne, plus de « en-cours.json ») ;
+#   5. avec « --version », la relance garde l'option : la version demandée est installée, pas la tête de main ;
 #   4. une version C qui ne change pas update.sh ne provoque aucune relance.
 # Aucun réseau, aucun conteneur.
 set -euo pipefail
@@ -85,6 +86,22 @@ git -C "$t/b" add NOTES && git -C "$t/b" commit -qm C && git -C "$t/b" push -q o
 verifier '[ "$code" = 0 ] && [ -f "$t/inst/NOTES" ]' "mise à jour B → C : code 0, installation à la version C"
 verifier '! grep -q "la suite est faite par la nouvelle version" "$t/sortie"' "4. update.sh inchangé : aucune relance"
 verifier '[ "$(grep -c pg_dump "$t/appels")" = 1 ]' "4. une seule copie de la base"
+
+# Version D, publiée (v9.0.0) : update.sh change encore ; main avance ensuite. « --version » survit à la relance.
+mkdir -p "$t/b/deploy/host"; cp "$racine/deploy/host/versions_publiees.py" "$t/b/deploy/host/"
+git -C "$t/b" add -A && git -C "$t/b" commit -qm "outil" && git -C "$t/b" push -q origin main
+(cd "$t/inst" && bash deploy/update.sh main > "$t/sortie" 2>&1)
+sed -i 's/étape de la version B/étape de la version D/' "$t/b/deploy/update.sh"
+git -C "$t/b" commit -qam D && git -C "$t/b" tag v9.0.0
+D=$(git -C "$t/b" rev-parse HEAD)
+echo '{"format": 1, "versions": [{"version": "9.0.0", "etiquette": "v9.0.0", "publiee_le": "2026-01-01T00:00:00Z"}]}' > "$t/b/deploy/versions-publiees.json"
+git -C "$t/b" add -A && git -C "$t/b" commit -qm "liste" && git -C "$t/b" push -q origin main v9.0.0
+: > "$t/appels"
+(cd "$t/inst" && bash deploy/update.sh --version v9.0.0 > "$t/sortie" 2>&1) && code=0 || code=$?
+verifier '[ "$code" = 0 ] && [ "$(git -C "$t/inst" rev-parse HEAD)" = "$D" ]' "5. --version : la version demandée, pas la tête de main (code $code)"
+verifier 'grep -q "la suite est faite par la nouvelle version" "$t/sortie" && grep -q "étape de la version D" "$t/appels"' "5. --version : suite faite par la nouvelle version"
+verifier '[ "$(grep -c pg_dump "$t/appels")" = 1 ] && [ "$(grep -c "docker compose build" "$t/appels")" = 1 ]' "5. --version : une copie de la base, une construction"
+verifier '! git -C "$t/inst" rev-parse -q --verify refs/rtkc/maj-avant' "5. --version : rien d'inachevé"
 
 if [ "$echecs" -ne 0 ]; then
   echo "--- sortie de la dernière mise à jour ---"

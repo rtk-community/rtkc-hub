@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Mise à jour demandée depuis Vigie : compte rendu vrai, dépôt cloné par un compte ordinaire, version
-# non vérifiable, scripts montés rechargés. Le vrai deploy/host/rtkc-hub-host.sh et le vrai
+# non vérifiable, scripts montés rechargés, recherche et installation d'une version publiée précise. Le vrai deploy/host/rtkc-hub-host.sh et le vrai
 # deploy/update.sh tournent dans un dossier jetable ; apt-get, docker, systemctl… sont des doublures.
 # Aucun réseau, aucun conteneur, aucun réglage git global.
 #
@@ -35,6 +35,7 @@ case "$*" in
   *pg_dump*)
     [ -e "$ESSAI/etat/base-tronquee" ] && { echo "-- base factice"; exit 0; }
     printf -- '-- base factice\n-- PostgreSQL database dump complete\n' ;;
+  "compose build") if [ -e "$ESSAI/etat/construction-ratee" ]; then echo "construction ratée"; exit 1; fi ;;
   "image prune"*) if [ -e "$ESSAI/etat/nettoyage-refuse" ]; then echo "démon Docker injoignable"; exit 1; fi ;;
   "compose ps -q "*) if [ -e "$ESSAI/etat/demarre-$4" ]; then echo "id-$4"; else echo "no such service: $4" >&2; exit 1; fi ;;
   "inspect --format {{.State.StartedAt}} id-"*) cat "$ESSAI/etat/demarre-${4#id-}" ;;
@@ -175,6 +176,65 @@ verifier '[ "$(lire updates.json apt_count)" = 1 ]' "dépôts injoignables, un p
 touch "$t/etat/apt-casse"; demander ""; rm "$t/etat/apt-casse"
 verifier '[ "$(lire updates.json apt_count)" = null ]' "liste d'apt-get illisible : non vérifiable, jamais 0"
 
+echo "== versions publiées : recherche et installation d'une version précise"
+versions() {  # versions ETIQUETTE:SUSPENDUE... : liste des versions publiées, poussée sur main
+  python3 - "$t/b/deploy/versions-publiees.json" "$@" <<'EOS'
+import json, sys
+json.dump({"format": 1, "versions": [{"version": e[1:], "etiquette": e, "publiee_le": "2026-01-01T00:00:00Z", "gravite": "normale",
+  "resume": {"fr": "Essai.", "en": "Test."}, "etalement": [[0, 100]], "suspendue": s == "true"}
+  for e, s in (a.split(":") for a in sys.argv[2:])]}, open(sys.argv[1], "w"))
+EOS
+  publier "liste des versions"
+}
+etiqueter() { echo "$1" > "$t/b/NOTES"; publier "$1"; git -C "$t/b" tag "$1"; git -C "$t/b" push -q origin "$1"; }
+etat_version() { python3 -c 'import json,sys; r=json.load(open(sys.argv[1]))["hub_releases"]; print(*([e["state"] for e in r["items"] if e["tag"]==sys.argv[2]] or ["absente"]))' "$I/data/host/updates.json" "$1"; }
+releves() { python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["hub_releases"][sys.argv[2]]))' "$I/data/host/updates.json" "$1"; }
+demander ""
+verifier '[ "$(releves ok)" = true ] && [ "$(releves items)" = "[]" ] && [ ! -e "$I/data/host/hub-check-done" ]' "aucune version publiée : lu, liste vide"
+etiqueter v9.0.1; V1=$(tete "$t/b/.git"); versions v9.0.1:false
+demander upgrade; cp "$I/data/host/action-result.json" "$t/resultat"; avant=$(tete "$I/.git")
+# Recherche : ne passe pas par « demander », qui efface le compte rendu.
+python3 - "$I/data/host/request.json" <<'EOS'
+import datetime, json, sys
+t = datetime.datetime.now(datetime.timezone.utc)
+f = lambda d: d.strftime('%Y-%m-%dT%H:%M:%SZ')
+json.dump({'action': 'hub-check', 'id': t.strftime('%Y-%m-%dT%H:%M:%S.%fZ'), 'requested_at': f(t),
+           'not_after': f(t + datetime.timedelta(minutes=10)), 'requested_by': 'essai'}, open(sys.argv[1], 'w'))
+EOS
+rm "$I/data/host/updates.json"; : > "$t/appels"
+HUB_DIR="$I" bash "$I/deploy/host/rtkc-hub-host.sh" > "$t/sortie" 2>&1
+verifier '[ -s "$I/data/host/hub-check-done" ] && [ "$(etat_version v9.0.1)" = disponible ]' "recherche : la version est trouvée, l'agent est prévenu"
+verifier 'cmp -s "$t/resultat" "$I/data/host/action-result.json"' "recherche : le compte rendu de la dernière action est gardé"
+verifier '[ "$(tete "$I/.git")" = "$avant" ] && ! grep -q "docker" "$t/appels"' "recherche : rien n'est installé"
+demander hub-update@v9.0.1
+verifier '[ "$(lire action-result.json ok)" = true ] && [ "$(lire action-result.json action)" = "\"hub-update@v9.0.1\"" ]' "version précise : installée"
+verifier '[ "$(tete "$I/.git")" = "$V1" ] && [ "$V1" != "$(tete "$t/origine.git")" ] && grep -q "compose build" "$t/appels"' "exactement l'étiquette, alors que main est plus loin"
+verifier '[ "$(etat_version v9.0.1)" = installee ] && [ "$(releves installed_tag)" = "\"v9.0.1\"" ] && [ "$(releves unfinished)" = false ]' "relevé d'après : version installée"
+verifier '[ "$(git -C "$I" rev-parse --abbrev-ref HEAD)" = main ]' "l'installation reste sur la branche main"
+demander hub-update
+verifier '[ "$(lire action-result.json ok)" = true ] && [ "$(tete "$I/.git")" = "$(tete "$t/origine.git")" ]' "bouton « Mettre à jour le hub » : marche ensuite, dernier code de main"
+demander hub-update@v9.0.1
+verifier '[ "$(tete "$I/.git")" = "$(tete "$t/origine.git")" ] && lire action-result.json output | grep -q "rien n.a \|plus r" && ! grep -q "compose build" "$t/appels"' "hub plus récent que la version : ni retour en arrière ni construction"
+etiqueter v9.0.2; versions v9.0.1:false v9.0.2:true; avant=$(tete "$I/.git")
+demander hub-update@v9.0.2
+verifier '[ "$(lire action-result.json ok)" = false ] && lire action-result.json output | grep -q suspendue && [ "$(tete "$I/.git")" = "$avant" ]' "version suspendue au dernier moment : refusée, rien n'est changé"
+verifier '! grep -q "compose build" "$t/appels" && [ "$(releves unfinished)" = false ]' "version suspendue : aucune construction, rien d'inachevé"
+versions v9.0.1:false v9.0.2:false
+mv "$t/origine.git" "$t/origine.partie"; demander hub-update@v9.0.2; mv "$t/origine.partie" "$t/origine.git"
+verifier '[ "$(lire action-result.json ok)" = false ] && [ "$(tete "$I/.git")" = "$avant" ] && [ "$(releves ok)" = false ]' "dépôt distant injoignable : rien n'est changé, lecture dite ratée"
+touch "$t/etat/construction-ratee"; demander hub-update@v9.0.2; rm "$t/etat/construction-ratee"
+verifier '[ "$(lire action-result.json ok)" = false ] && [ "$(tete "$I/.git")" != "$avant" ]' "construction ratée : dite en échec, le code est déjà récupéré"
+verifier '[ "$(etat_version v9.0.2)" = disponible ] && [ "$(releves unfinished)" = true ]' "construction ratée : la version n'est pas dite installée"
+demander hub-update@v9.0.2
+verifier '[ "$(lire action-result.json ok)" = true ] && grep -q "compose build" "$t/appels" && [ "$(etat_version v9.0.2)" = installee ] && [ "$(releves unfinished)" = false ]' "redemandée : la construction est refaite, la version est installée"
+etiqueter v9.0.3; versions v9.0.3:false
+git -C "$I" commit -q --allow-empty -m "modification locale"; avant=$(tete "$I/.git"); demander hub-update@v9.0.3
+verifier '[ "$(lire action-result.json ok)" = false ] && [ "$(tete "$I/.git")" = "$avant" ] && [ "$(etat_version v9.0.3)" = divergente ]' "modifications locales : refusée, dite divergente"
+git -C "$I" reset -q --hard HEAD~1
+demander "hub-update@v9.0.3 --force"
+verifier '[ ! -e "$I/data/host/action-result.json" ]' "forme de version inattendue : jamais exécutée"
+demander hub-update
+
 essai_proprietaire() {  # $1 : façon ; le dépôt appartient à un autre compte que celui du minuteur
   echo "nouveauté $1" > "$t/b/NOTES"; publier "nouveauté $1"
   demander ""
@@ -182,6 +242,7 @@ essai_proprietaire() {  # $1 : façon ; le dépôt appartient à un autre compte
   verifier 'lire updates.json hub_upcoming | grep -q nouveaut' "$1 : ses notes aussi"
   demander hub-update
   verifier '[ "$(lire action-result.json ok)" = true ]' "$1 : la mise à jour est faite"
+  verifier '[ "$(releves ok)" = true ] && [ "$(etat_version v9.0.3)" = installee ]' "$1 : les versions publiées sont lues"
   verifier '[ "$(tete "$I/.git")" = "$(tete "$t/origine.git")" ]' "$1 : la nouvelle version est en place"
   verifier '[ ! -e "$HOME/.gitconfig" ] && [ ! -e "$HOME/.config/git/config" ] && ! grep -rqi safe "$I/.git/config"' "$1 : aucune exception safe.directory posée"
 }

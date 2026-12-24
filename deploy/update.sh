@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Mise à jour du Hub de RTK Community : récupère la dernière version, reconstruit et redémarre.
 # Les données (base, configuration générée du caster, sauvegardes) sont conservées.
+#
+#   deploy/update.sh [BRANCHE]            dernier code de la branche suivie, publié ou non
+#   deploy/update.sh --version vX.Y.Z     exactement cette version publiée (deploy/versions-publiees.json) ;
+#                                         refusée si elle est suspendue ; jamais de retour en arrière
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Maintenance déclarée au banc d'endurance (deploy/maintenance.sh) : l'arrêt des services pendant
@@ -8,7 +12,25 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 . deploy/maintenance.sh
 # Git sous l'identité de celui qui a cloné le dépôt, lancement par le minuteur de l'hôte compris.
 . deploy/git-depot.sh
-BRANCH="${1:-$(git_depot . rev-parse --abbrev-ref HEAD)}"
+VERSION=
+if [ "${1:-}" = --version ]; then
+  VERSION=${2:-}
+  if ! [[ "$VERSION" =~ ^v(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}(-rc\.[1-9][0-9]{0,4})?$ ]] || [ $# -ne 2 ]; then
+    echo "Mise à jour refusée : version attendue sous la forme vX.Y.Z ou vX.Y.Z-rc.N. Rien n'a été changé." >&2
+    exit 2
+  fi
+  BRANCH=
+else
+  BRANCH="${1:-$(git_depot . rev-parse --abbrev-ref HEAD)}"
+fi
+# Commit d'avant, gardé tant que la mise à jour n'est pas allée au bout : après une construction ratée,
+# le code récupéré est nouveau mais l'ancien hub tourne toujours, et Vigie ne doit pas le dire à jour.
+# Référence git (et pas un fichier de backups/, où un conteneur peut écrire) ; une valeur déjà là reste.
+MAJ_AVANT=refs/rtkc/maj-avant
+maj_commencee() {
+  git_depot . rev-parse --verify -q "$MAJ_AVANT" >/dev/null || git_depot . update-ref "$MAJ_AVANT" "$1"
+}
+maj_finie() { git_depot . update-ref -d "$MAJ_AVANT"; }
 verify_storage_overrides() {
   local effective active override
   effective=$(docker compose config --environment)
@@ -48,6 +70,10 @@ AVANT_REV="${RTKC_MAJ_AVANT_REV:-$(git_depot . rev-parse HEAD)}"
 fin() {
   local code=$?
   rm -f "$AVANT.tmp"
+  # Échec avant que le code change : rien d'inachevé.
+  if [ "$code" -ne 0 ] && [ "$(git_depot . rev-parse -q --verify "$MAJ_AVANT")" = "$(git_depot . rev-parse HEAD)" ]; then
+    maj_finie || true
+  fi
   if [ "$code" -ne 0 ] && [ -s "$AVANT" ]; then
     echo "ÉCHEC de la mise à jour (code $code). Version d'avant : $AVANT_REV ; base d'avant : $AVANT." >&2
     echo "Les conteneurs déjà en service ne sont remplacés qu'à l'étape « Construction et redémarrage »." >&2
@@ -68,9 +94,23 @@ maintenance_debut "mise à jour du hub (update.sh)"
     || { echo "Mise à jour refusée : copie préalable de la base incomplète, rien n'a été changé." >&2; exit 1; }
   mv "$AVANT.tmp" "$AVANT"
 )
-echo "==> Récupération de $BRANCH"
-git_depot . fetch origin "$BRANCH"
-git_depot . merge --ff-only "origin/$BRANCH"
+if [ -n "$VERSION" ]; then
+  echo "==> Récupération de la version $VERSION"
+  depot_recuperer .
+  # La liste des versions est relue à cet instant : une version suspendue depuis l'annonce est refusée.
+  CIBLE=$(python3 -I deploy/host/versions_publiees.py installable "$PWD" "$VERSION")
+  if [ "$CIBLE" = deja ]; then
+    echo "La version $VERSION est déjà installée, ou ce hub est plus récent : rien n'a été changé."
+    exit 0
+  fi
+  maj_commencee "$AVANT_REV"
+  git_depot . merge --ff-only "$CIBLE"
+else
+  echo "==> Récupération de $BRANCH"
+  git_depot . fetch origin "$BRANCH"
+  maj_commencee "$AVANT_REV"
+  git_depot . merge --ff-only "origin/$BRANCH"
+fi
 # Ce script a pu changer avec la version récupérée. Bash lit le fichier au fur et à mesure et git le
 # remplace par un nouveau fichier : sans relance, c'est l'ancienne version qui ferait la suite et
 # sauterait les étapes nouvelles (20/12/2026 sur le serveur d’essai : data/caster-conf non préparé). La suite est
@@ -80,9 +120,11 @@ if ! git_depot . diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maint
   export RTKC_MAJ_SUITE=1 RTKC_MAJ_AVANT="$AVANT" RTKC_MAJ_AVANT_REV="$AVANT_REV" \
     RTKC_MAJ_MAINT_DEBUT="$MAINTENANCE_DEBUT" RTKC_MAJ_MAINT_MOTIF="$MAINTENANCE_MOTIF"
   trap - EXIT
+  if [ -n "$VERSION" ]; then exec bash deploy/update.sh --version "$VERSION"; fi
   exec bash deploy/update.sh "$BRANCH"
 fi
 fi
+maj_commencee "$AVANT_REV"
 # Nouveautés d'installation appliquées à chaud (idempotent) : agent serveur et minuteur hôte.
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 # Les secrets de .env ne sont lisibles que par leur propriétaire, même si le fichier a été copié
@@ -188,5 +230,6 @@ echo "==> Construction et redémarrage"
 DOCKER_BUILDKIT=1 docker compose build
 docker compose up -d --remove-orphans
 appliquer_scripts_montes
+maj_finie
 docker image prune -f >/dev/null
 docker compose ps
