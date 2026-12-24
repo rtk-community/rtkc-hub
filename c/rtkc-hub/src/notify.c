@@ -530,7 +530,7 @@ static json_t *opt_str(const PGresult *r, int i, int c)
 
 enum {
 	PAR_TOUR = 50,		 /* envois lus par tour et par canal */
-	ARRIERE_PAR_TOUR = 3,	 /* messages d'arriéré par tour (10 s) : 18 par minute */
+	ARRIERE_PAR_TOUR = 3,	 /* messages d'arriéré par tour : 18 par minute au plus (loop_notify) */
 	BUDGET_CANAL_MS = 10000, /* au-delà, le canal reprend au tour suivant */
 };
 

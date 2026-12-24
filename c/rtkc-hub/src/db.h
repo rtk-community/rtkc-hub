@@ -61,6 +61,8 @@ NODISCARD PGresult *mh_db_exec_script(mh_db *db, const char *script);
 
 /* Une connexion hors du groupe (migrations, verrou consultatif) ; NULL si échec. */
 NODISCARD mh_db *mh_db_connect_single(const char *url);
+/* Idem, abandon si une adresse ne répond pas en `secondes` (2 au moins pour libpq). */
+NODISCARD mh_db *mh_db_connect_single_delai(const char *url, unsigned secondes);
 void mh_db_close_single(mh_db *db);
 
 /* Tableau PostgreSQL en texte (« {"a","b"} ») pour un paramètre text[] (OID 1009) : chaque

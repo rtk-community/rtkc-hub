@@ -22,6 +22,8 @@
 #include "mh_common.h"
 
 #define QMAX 1000
+/* Au-delà, l'adresse qui accepte sans répondre est abandonnée : l'arrêt du journal n'attend pas plus. */
+#define DELAI_CONNEXION_S 5
 
 typedef struct {
 	const char *level;
@@ -212,7 +214,7 @@ static bool ecrire(mh_db **db, const item *it)
 		if (attente && patienter(attente))
 			return false;
 		if (!*db)
-			*db = mh_db_connect_single(url);
+			*db = mh_db_connect_single_delai(url, DELAI_CONNEXION_S);
 		if (!*db)
 			continue;
 		if (record(*db, it))

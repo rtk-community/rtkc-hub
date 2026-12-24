@@ -6,7 +6,9 @@
  * (reports::record : regroupé par empreinte et par heure), écrit par un fil à part depuis une file
  * de 1 000 messages (abandonnés si elle est pleine, comme try_send). Connexion perdue (redémarrage de
  * PostgreSQL) : elle est rouverte (après 1 s, puis le double, jusqu'à 30 s) et le message en cours
- * est réécrit ; les suivants attendent dans la file. Ils portent alors l'heure de leur écriture.
+ * est réécrit ; les suivants attendent dans la file. Ils portent alors l'heure de leur écriture. Une
+ * adresse qui accepte la connexion sans répondre est abandonnée après 5 s (sauf autre
+ * connect_timeout dans l'adresse de la base).
  *
  * Champs : émetteur « backoffice » (le Rust fait tourner ses tâches de fond dans le même
  * programme : mh-poller écrit sous le même nom), logiciel « rtkc-hub », version du hub,
@@ -28,7 +30,8 @@
 NODISCARD int mh_journal_start(const char *database_url);
 /* Émetteur écrit dans chaque rapport (« backoffice », « gnss-transform ») ; avant mh_journal_start. */
 void mh_journal_set_reporter(const char *name);
-/* Arrête le fil (les messages en attente sont abandonnés, comme à l'arrêt du Rust). */
+/* Arrête le fil (les messages en attente sont abandonnés, comme à l'arrêt du Rust). Une
+ * connexion en cours d'ouverture le retient 5 s au plus par adresse de la base. */
 void mh_journal_stop(void);
 
 /* Code d'un fichier source C (module du hub), écrit dans out ; faux si le module est exclu. */

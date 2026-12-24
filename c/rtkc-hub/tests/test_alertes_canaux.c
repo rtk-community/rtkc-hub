@@ -2,13 +2,13 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Notifications des alertes, canal par canal (src/notify.c, mh_alerts_dispatch), sur une vraie base
- * PostgreSQL jetable (tools/base_jetable.sh, adresse dans MH_PUB_DB_URL ; tables temporaires) et
+ * PostgreSQL jetable (tools/base_jetable.sh, adresse dans MH_PUB_DB_URL ; schéma « essai ») et
  * deux faux services sur 127.0.0.1 : un webhook en HTTP, un Telegram en HTTPS (certificat créé par
  * l'essai ; getaddrinfo est remplacé ici pour le seul nom api.telegram.org). Rien ne sort de la
  * machine.
  *
  * Un canal en panne ne retient ni l'autre canal ni les alertes suivantes ; rien ne part deux fois,
- * redémarrage compris ; un canal qui revient n'est pas inondé.
+ * redémarrage compris ; un canal qui revient n'est pas inondé, y compris par la vraie boucle de mh-poller.
  */
 #define _GNU_SOURCE 1
 #include <arpa/inet.h>
@@ -35,6 +35,12 @@
 #include "db.h"
 #include "log.h"
 #include "notify.h"
+
+/* La vraie boucle des notifications (loop_notify), sans le reste de mh-poller. */
+int main_de_mh_poller(void);
+#define main main_de_mh_poller
+#include "../src/poller_main.c"
+#undef main
 
 #define TELEGRAM "api.telegram.org"
 
@@ -297,20 +303,21 @@ static int64_t nombre_r(PGresult *r)
 
 static void tables(void)
 {
-	commande("SET search_path = pg_temp");
-	commande("CREATE TEMP TABLE alerts (id bigserial PRIMARY KEY, key text NOT NULL, level text NOT NULL,"
+	commande("CREATE SCHEMA essai");
+	commande("SET search_path = essai");
+	commande("CREATE TABLE alerts (id bigserial PRIMARY KEY, key text NOT NULL, level text NOT NULL,"
 		 " source text NOT NULL, mountpoint text, message text NOT NULL, data jsonb,"
 		 " opened_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, notified_at timestamptz,"
 		 " resolve_notified_at timestamptz, owner_notified_at timestamptz)");
 	commande("CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL");
-	commande("CREATE TEMP TABLE alert_deliveries (id bigserial PRIMARY KEY, alert_id bigint NOT NULL,"
+	commande("CREATE TABLE alert_deliveries (id bigserial PRIMARY KEY, alert_id bigint NOT NULL,"
 		 " channel text NOT NULL, owner boolean NOT NULL DEFAULT false, resolution boolean NOT NULL DEFAULT false,"
 		 " ok boolean NOT NULL, at timestamptz NOT NULL DEFAULT now())");
-	commande("CREATE TEMP TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL,"
+	commande("CREATE TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL,"
 		 " updated_at timestamptz NOT NULL DEFAULT now())");
-	commande("CREATE TEMP TABLE users (id bigint PRIMARY KEY, email text, telegram_chat_id text, webhook_url text)");
-	commande("CREATE TEMP TABLE bases (mountpoint text PRIMARY KEY, owner_id bigint)");
-	commande("CREATE TEMP TABLE watch_config (id int PRIMARY KEY, notify_owner boolean)");
+	commande("CREATE TABLE users (id bigint PRIMARY KEY, email text, telegram_chat_id text, webhook_url text)");
+	commande("CREATE TABLE bases (mountpoint text PRIMARY KEY, owner_id bigint)");
+	commande("CREATE TABLE watch_config (id int PRIMARY KEY, notify_owner boolean)");
 	commande("INSERT INTO watch_config VALUES (1, true)");
 }
 
@@ -544,6 +551,44 @@ static void proprietaires(void)
 	cfg.telegram_chat_id = chat;
 }
 
+/* Deux canaux muets : chaque tour dure 20 s. Au retour, la boucle ne rattrape pas les tours manqués. */
+static void boucle(const char *url)
+{
+	debut("vraie boucle : deux canaux muets, puis le retour");
+	W.statut = T.statut = MUET;
+	lever("alerte", 30, "warning");
+	commande("UPDATE alerts SET opened_at = now() - interval '3 hours'");
+	char u[512];
+	int k = snprintf(u, sizeof u, "%s%coptions=-csearch_path%%3Dessai", url, strchr(url, '?') ? '&' : '?');
+	assert(k > 0 && (size_t)k < sizeof u);
+	mh_poller p = {.cfg = &cfg, .pool = mh_db_pool_open(u, 1)};
+	assert(p.pool);
+	pthread_condattr_t ca;
+	assert(pthread_condattr_init(&ca) == 0 && pthread_condattr_setclock(&ca, CLOCK_MONOTONIC) == 0 &&
+	       pthread_cond_init(&cv, &ca) == 0);
+	pthread_condattr_destroy(&ca);
+	pthread_t f;
+	assert(pthread_create(&f, nullptr, loop_notify, &p) == 0);
+	sleep(50); /* 3e tour en cours, 20 s de retard */
+	verifier(demandes(&W) + demandes(&T) >= 4 && nombre(&W) + nombre(&T) == 0, "deux tours longs, rien de reçu");
+	W.statut = T.statut = 200;
+	double t0 = chrono();
+	while (chrono() - t0 < 30 && nombre(&W) + nombre(&T) == 0)
+		usleep(50000);
+	sleep(7);
+	printf("       (webhook %d, Telegram %d messages dans les 7 s)\n", nombre(&W), nombre(&T));
+	/* le tour en cours au retour peut servir un canal, le suivant sert les deux */
+	verifier(nombre(&W) >= 3 && nombre(&T) >= 3, "les deux canaux sont servis dès le retour");
+	verifier(nombre(&W) <= 6 && nombre(&T) <= 6, "sans rafale : les tours manqués ne sont pas rattrapés");
+	pthread_mutex_lock(&mu);
+	stop = true;
+	pthread_cond_broadcast(&cv);
+	pthread_mutex_unlock(&mu);
+	pthread_join(f, nullptr);
+	pthread_cond_destroy(&cv);
+	mh_db_pool_close(p.pool);
+}
+
 int main(void)
 {
 	signal(SIGPIPE, SIG_IGN);
@@ -573,6 +618,7 @@ int main(void)
 	refusee();
 	base_coupee();
 	proprietaires();
+	boucle(url);
 
 	mh_deliv_reset();
 	mh_db_close_single(db);

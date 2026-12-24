@@ -1,7 +1,7 @@
 /*
  * Notifications des alertes (crates/hub/src/alerts.rs : dispatch, notify_owners) : webhook et
  * Telegram (POST JSON, reqwest avec un délai de 10 s), courriel au propriétaire (mail.c). Appelé par
- * mh-poller toutes les 10 s.
+ * mh-poller, un tour commençant au plus toutes les 10 s.
  *
  * ÉCART VOULU avec le Rust (docs/hub-c/architecture.md, section 7) : chaque canal avance seul. Un
  * canal en panne ne retient ni l'autre canal, ni les alertes suivantes de l'autre canal.
@@ -10,7 +10,7 @@
  *   - Un canal qui échoue s'arrête pour ce tour et passe après les autres au suivant ; un canal lent
  *     cède la place au bout de 10 s.
  *   - Un canal qui revient reçoit d'abord les alertes récentes, puis l'arriéré (plus de 2 min) à
- *     raison de 3 messages par tour, les alertes encore ouvertes et critiques en tête.
+ *     raison de 3 messages par tour en plus, les alertes encore ouvertes et critiques en tête.
  *   - Une alerte refusée par un canal qui répond passe après les autres pendant 10 min.
  *   - Propriétaires : de même, par propriétaire et par canal ; un canal en échec attend 10 s, 20 s…
  *     jusqu'à 10 min.

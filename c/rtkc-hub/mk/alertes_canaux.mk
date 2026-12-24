@@ -3,12 +3,14 @@
 #
 # Alertes et journal des erreurs face à une panne (propre au hub C) :
 #  - notifications canal par canal (src/notify.c) : un canal en panne ne retient ni l'autre ni les
-#    alertes suivantes ; faux webhook et faux Telegram sur 127.0.0.1 ;
+#    alertes suivantes, et n'est pas inondé à son retour ; faux webhook et faux Telegram sur 127.0.0.1 ;
 #  - journal des erreurs en base (src/journal.c) : la connexion se rouvre après un redémarrage de
-#    PostgreSQL (la grappe jetable est vraiment arrêtée puis relancée).
+#    PostgreSQL (la grappe jetable est vraiment arrêtée puis relancée), et une adresse muette ne
+#    retient pas l'arrêt.
 ALL_C += tests/test_alertes_canaux.c tests/test_journal_reprise.c
-$(B)/test-alertes-canaux-san: tests/test_alertes_canaux.c $(TEST_POLLER_SRC) $(HUB_HDR) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_alertes_canaux.c $(TEST_POLLER_SRC) $(HUB_LIBS) -ldl -o $@
+# L'essai reprend src/poller_main.c (sa boucle des notifications) : d'où les modules de mh-poller seul.
+$(B)/test-alertes-canaux-san: tests/test_alertes_canaux.c src/poller_main.c $(TEST_POLLER_SRC) $(POLLER_SEUL_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_alertes_canaux.c $(TEST_POLLER_SRC) $(POLLER_SEUL_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -ldl -o $@
 $(B)/test-journal-reprise-san: tests/test_journal_reprise.c $(TEST_POLLER_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_journal_reprise.c $(TEST_POLLER_SRC) $(HUB_LIBS) -o $@
 

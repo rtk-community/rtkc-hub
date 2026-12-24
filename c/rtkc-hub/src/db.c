@@ -42,9 +42,13 @@ static void notice_quiet(void *arg, const PGresult *res)
 	(void)res; /* avis du serveur (NOTICE) : ignorés, comme sqlx au niveau warn */
 }
 
-static mh_db *open_conn(const char *url)
+/* `delai` : connect_timeout de libpq, en secondes par adresse essayée ; nul : pas de délai. Un délai
+ * écrit dans l'adresse l'emporte (développée après). */
+static mh_db *open_conn(const char *url, const char *delai)
 {
-	PGconn *c = PQconnectdb(url);
+	const char *const cles[] = {"connect_timeout", "dbname", nullptr};
+	const char *const valeurs[] = {delai, url, nullptr};
+	PGconn *c = PQconnectdbParams(cles, valeurs, 1);
 	if (!c)
 		return nullptr;
 	if (PQstatus(c) != CONNECTION_OK) {
@@ -89,7 +93,14 @@ static void close_conn(mh_db *db)
 
 mh_db *mh_db_connect_single(const char *url)
 {
-	return open_conn(url);
+	return open_conn(url, nullptr);
+}
+
+mh_db *mh_db_connect_single_delai(const char *url, unsigned secondes)
+{
+	char delai[16];
+	snprintf(delai, sizeof delai, "%u", secondes);
+	return open_conn(url, delai);
 }
 
 void mh_db_close_single(mh_db *db)
@@ -115,7 +126,7 @@ mh_db_pool *mh_db_pool_open(const char *url, unsigned size)
 	pthread_cond_init(&p->cv, nullptr);
 	unsigned delay = 1;
 	for (int attempt = 1; attempt <= 30; attempt++) {
-		p->conns[0] = open_conn(url);
+		p->conns[0] = open_conn(url, nullptr);
 		if (p->conns[0])
 			return p;
 		mh_warn("base injoignable (tentative %d/30)", attempt);
@@ -193,7 +204,7 @@ mh_db *mh_db_acquire(mh_db_pool *p, int timeout_ms)
 			placeholder.in_use = true;
 			p->conns[empty] = &placeholder;
 			pthread_mutex_unlock(&p->mu);
-			mh_db *db = open_conn(p->url);
+			mh_db *db = open_conn(p->url, nullptr);
 			pthread_mutex_lock(&p->mu);
 			p->conns[empty] = db;
 			if (db) {
