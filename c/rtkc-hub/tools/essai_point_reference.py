@@ -23,6 +23,7 @@ import gzip
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -589,6 +590,12 @@ def main():
                 "WHERE mountpoint = 'CT01'")
     ref, _ = rinex('centre de phase L1')
     verifier(ref.get('point') == 'apc_l1' and 'centre de phase L1' in str(ref.get('note')), 'P6 : RINEX annonce le centre de phase')
+    # le contrat publié permet ce que le hub vient d'annoncer
+    contrat = (Path(__file__).resolve().parents[3] / 'docs/contrat-api-rover/openapi-rover-v1.yaml').read_text(encoding='utf-8')
+    bloc = contrat[contrat.index('    ReferenceRecu:'):]
+    permis = re.search(r'point: \{ enum: \[([^\]]*)\]', bloc[:bloc.index('    Recu:')])
+    verifier(permis and {x.strip() for x in permis.group(1).split(',')} == {'ARP', 'apc_l1', 'marker'},
+             'P6 : le contrat OpenAPI permet ARP, apc_l1 et marker')
     etat_, err, rj = ppk().split('|', 2)
     verifier(etat_ in ('done', 'partial') and json.loads(rj).get('point') == 'apc_l1', f'P6 : PPK annonce le centre de phase ({etat_} {err})')
 

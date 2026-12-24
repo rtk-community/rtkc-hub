@@ -51,7 +51,7 @@ info:
     - "R1 : `meta.rover.websocket` est un objet `{path, ticket, subprotocol}` (le document dit booléen) ; `meta.rover.ntrip` n'a pas `tls_port` ; `features` contient aussi `websocket` et `devices`, et `rinex` seulement si l'archive est active."
     - "R3 : `kind: virtual` et `state: offline` sont prévus, jamais produits (le code rend `real`, `relay`, `corrections` ; `validation`, `active`, `degraded`, `quarantine`)."
     - "R6 : `gga.last_age_s`, `gga.valid_10min` et `gga.rejected_10min` ne sont pas servis ; le code rend `gga.correction_age_s`, `gga.count`, `gga.rejected`, `gga.fix_losses` ; ajoute `device_id`, `base.state`, `base.position_verdict`."
-    - "R9 : le reçu n'a ni `epoch` ni `antenna_height_m` ; `reference.frame` est toujours `null`, `reference.point` vaut `ARP` ; `x_m`/`y_m`/`z_m` sont des nombres ; les fichiers sont servis par `GET …/files/{name}` avec le jeton de l'appareil (pas de lien signé temporaire) ; le POST rend le travail complet, pas seulement `job_id`/`state`/`poll_after_s`."
+    - "R9 : le reçu n'a ni `epoch` ni `antenna_height_m` ; `reference.frame` est toujours `null`, `reference.point` vaut `ARP`, `apc_l1` (centre de phase L1) ou `marker` (repère au sol sans hauteur d'antenne sûre) ; `x_m`/`y_m`/`z_m` sont des nombres, `null` pour `marker`, avec la raison dans `reference.note` ; les fichiers sont servis par `GET …/files/{name}` avec le jeton de l'appareil (pas de lien signé temporaire) ; le POST rend le travail complet, pas seulement `job_id`/`state`/`poll_after_s`."
     - "R10 : l'effacement est immédiat (202 et effet aussitôt), pas « sous 24 h » ; `Idempotency-Key` est accepté mais inutile."
     - "R12 : `426 https_required` non implémenté sur les routes de rover ; codes réellement émis en plus du tableau : `invalid_zone`, `invalid_period`, `invalid_interval`, `invalid_systems`, `invalid_format`, `invalid_time`, `job_unknown`, `job_not_ready`, `file_unknown`, `file_expired`, `rinex_unavailable`, `device_unknown`, `too_many_devices`, `idempotency_key_required`."
     - "R11 : le quota d'application est compté pour les routes `/rover/devices…` seulement (c'est la seule famille que ce jeton ouvre)."
@@ -806,7 +806,7 @@ paths:
       x-portee: files:request
       tags: [rinex]
       summary: État et bilan d'un travail PPK (R9 bis)
-      description: "Suivre à la cadence `poll_after_s`. États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed` (`error`). `summary` une fois terminé : époques résolues et fixées, ligne de base, σ, `reference` (coordonnée de la base, point ARP, génération, repère)."
+      description: "Suivre à la cadence `poll_after_s`. États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed` (`error`). `summary` une fois terminé : époques résolues et fixées, ligne de base, σ, `reference` (coordonnée de la base, point `ARP` ou `apc_l1`, génération, repère). Une référence au repère au sol est ramenée à l'ARP ; sans hauteur d'antenne sûre, le travail échoue et dit pourquoi."
       security:
         - jetonAppareil: []
       parameters:
@@ -1334,9 +1334,9 @@ components:
         to_utc: { type: string, format: date-time }
     ReferenceRecu:
       type: object
-      description: "coordonnée diffusée par la base (1005/1006, point ARP) ; `epoch` et `antenna_height_m` du contrat R9 : **prévus, non implémentés**"
+      description: "coordonnée diffusée par la base (1005/1006), au point dit par `point` : `ARP`, `apc_l1` (centre de phase L1) ou `marker` (repère au sol sans hauteur d'antenne sûre : coordonnées `null`, raison dans `note`) ; `epoch` et `antenna_height_m` du contrat R9 : **prévus, non implémentés**"
       properties:
-        point: { const: ARP }
+        point: { enum: [ARP, apc_l1, marker] }
         x_m: { type: [number, "null"], description: ECEF X en mètres }
         y_m: { type: [number, "null"] }
         z_m: { type: [number, "null"] }
