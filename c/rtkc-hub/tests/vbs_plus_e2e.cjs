@@ -162,7 +162,10 @@ function publier(nom, donnees) {
 }
 
 function observations(etat, revision, debut) {
-  const epoch = maintenant() - (etat === "stale" ? 300 : 1);
+  // Le hub déclare périmé un état de plus de 3 s. L'état publié porte donc l'heure de son écriture : avec une
+  // seconde de moins, son âge montait à 2,7 s entre deux écritures (toutes les 0,7 s), et le moindre retard de la
+  // machine faisait disparaître VBSP un instant. « stale » reste publié avec 300 s de retard.
+  const epoch = maintenant() - (etat === "stale" ? 300 : 0);
   const arret = etat === "stopped", reprise = etat === "recovering";
   const service = etat === "stale" ? "serving" : etat;
   const actifs = arret ? 0 : 2;
@@ -212,7 +215,7 @@ function observations(etat, revision, debut) {
     radius_m:300,margin_m:300,served_rovers:rovers,revision:String(revision)
   });
   publier("state.json",{
-    schema:"rtkc.vbsplus.direct/2",generated_at:epoch+1,epoch,bases:7,usable:arret?0:6,
+    schema:"rtkc.vbsplus.direct/2",generated_at:epoch,epoch,bases:7,usable:arret?0:6,
     quarantines:1,tiles:features.length,active:actifs,physical:actifs,triangle:0,
     clients:rovers,slow:0,stale:0,workers:3,down:arret?3:reprise?1:0,
     restarts:1,handovers:1,blocked:features.length-actifs,kriging:0,ppp:0
