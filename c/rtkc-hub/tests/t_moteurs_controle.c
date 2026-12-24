@@ -39,6 +39,8 @@ static json_t *evaluate(json_t *doc, const char *target, bool override, mh_engin
 	assert(result && json_array_size(GET(result, "conflicts")) == 0);
 	assert(GET(result, "allowed") == json_boolean(allowed));
 	json_t *budget = GET(result, "budget");
+	assert(EQ(budget, "capacity_source", "backoffice") && EQ(budget, "cost_source", "catalog"));
+	assert(json_is_null(GET(budget, "engine_capacity")));
 	assert(EQ(budget, "status", status) && GET(budget, "overridden") == json_boolean(overridden));
 	json_incref(budget);
 	json_decref(result);
@@ -182,6 +184,12 @@ static void bad_inputs(void)
 
 static void cgroup(void)
 {
+	/* La limite de la feuille ne peut pas relever celle du parent. */
+	mh_engine_limits parent = mh_engine_cap(standard, "419430400", "30000 100000");
+	mh_engine_limits child = mh_engine_cap(parent, "max", "80000 100000");
+	assert(child.memory_mib == 400 && child.cpu_milli == 300);
+	child = mh_engine_cap(parent, "illisible", "max 100000");
+	assert(!child.memory_mib && child.cpu_milli == 300);
 	mh_engine_limits v = mh_engine_cap(standard, "max", "max 100000");
 	assert(v.memory_mib == 1000 && v.cpu_milli == 1000);
 	v = mh_engine_cap(v, "536870912", "25000 100000");
