@@ -4,7 +4,9 @@
  * Journal des erreurs et avertissements du hub en base (crates/hub/src/reports.rs : ReportLayer et
  * spawn_writer) : chaque mh_error / mh_warn d'un module du hub devient un rapport d'origine « hub »
  * (reports::record : regroupé par empreinte et par heure), écrit par un fil à part depuis une file
- * de 1 000 messages (abandonnés si elle est pleine, comme try_send).
+ * de 1 000 messages (abandonnés si elle est pleine, comme try_send). Connexion perdue (redémarrage de
+ * PostgreSQL) : elle est rouverte (après 1 s, puis le double, jusqu'à 30 s) et le message en cours
+ * est réécrit ; les suivants attendent dans la file. Ils portent alors l'heure de leur écriture.
  *
  * Champs : émetteur « backoffice » (le Rust fait tourner ses tâches de fond dans le même
  * programme : mh-poller écrit sous le même nom), logiciel « rtkc-hub », version du hub,
