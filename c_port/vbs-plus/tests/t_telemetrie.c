@@ -74,6 +74,8 @@ static const char *valeur(const char *p)
     if (strncmp(p, "true", 4) == 0) return p + 4;
     if (strncmp(p, "false", 5) == 0) return p + 5;
     if (strncmp(p, "null", 4) == 0) return p + 4;
+    if (*p != '-' && (*p < '0' || *p > '9')) return nullptr; /* strtod lit aussi « nan » et « inf », que le JSON refuse */
+    if (p[0] == '-' && (p[1] < '0' || p[1] > '9')) return nullptr;
     char *fin;
     strtod(p, &fin);
     return fin != p ? fin : nullptr;
@@ -295,6 +297,23 @@ static void le_compte_des_rejets_en_cours_ne_depend_pas_de_la_liste_bornee(void)
     vp_telemetrie_liberer(t);
 }
 
+static void une_position_ou_une_longueur_non_finie_s_ecrit_null(void)
+{
+    const vp_tele_base bases[2] = {{"BASA", strtod("nan", nullptr), 20.5}, {"BASB", 10.25, strtod("-inf", nullptr)}};
+    vp_telemetrie *t = nullptr;
+    VERIFIER(vp_telemetrie_creer(bases, 2, 1.0, nullptr, &t) == GC_OK);
+    vp_telemetrie_epoque(t, a(0));
+    ge_net_link lien = {.a = 0, .b = 1, .len_m = strtod("nan", nullptr)};
+    ge_net_core core = {.links = &lien, .n_links = 1};
+    ge_net_epoch ep = {0};
+    VERIFIER(vp_telemetrie_reseau(t, &core, &ep) == GC_OK);
+    char *j = etat(t); /* contrôle que le texte est du JSON */
+    VERIFIER(contient(j, "\"nom\":\"BASA\",\"lat\":null,\"lon\":20.500000") && contient(j, "\"nom\":\"BASB\",\"lat\":10.250000,\"lon\":null"));
+    VERIFIER(contient(j, "\"km\":null"));
+    free(j);
+    vp_telemetrie_liberer(t);
+}
+
 static void le_reseau_donne_les_liaisons_les_triangles_et_le_temoin(void)
 {
     vp_telemetrie *t = nullptr;
@@ -413,6 +432,7 @@ int main(void)
     ESSAI(un_signal_rejete_entre_dans_l_etat_et_en_sort);
     ESSAI(un_signal_rejete_pour_deux_causes_n_est_libere_que_de_celle_nommee);
     ESSAI(le_compte_des_rejets_en_cours_ne_depend_pas_de_la_liste_bornee);
+    ESSAI(une_position_ou_une_longueur_non_finie_s_ecrit_null);
     ESSAI(le_reseau_donne_les_liaisons_les_triangles_et_le_temoin);
     ESSAI(l_ecriture_est_atomique_et_en_0640);
     ESSAI(l_etat_tient_dans_4_mio_meme_avec_trop_de_rovers);

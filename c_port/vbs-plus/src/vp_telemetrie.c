@@ -699,7 +699,11 @@ int vp_telemetrie_json(const vp_telemetrie *t, double ecrit_le_unix, char **out,
                 if (t->triangles[q].bases[z] == i) dans_triangle = true;
         ajouter(&x, "%s{\"nom\":", i ? "," : "");
         chaine(&x, b->nom);
-        ajouter(&x, ",\"lat\":%.6f,\"lon\":%.6f,\"dans_le_reseau\":%s,\"etat\":", b->lat, b->lon, dans_triangle ? "true" : "false");
+        ajouter(&x, ",\"lat\":");
+        nombre(&x, true, b->lat, 6);
+        ajouter(&x, ",\"lon\":");
+        nombre(&x, true, b->lon, 6);
+        ajouter(&x, ",\"dans_le_reseau\":%s,\"etat\":", dans_triangle ? "true" : "false");
         if (b->etat == BASE_MISE_DE_COTE)
             ajouter(&x, "\"mise_de_cote\",\"raison\":\"mise de côté par la surveillance des bases\",\"raison_code\":\"mise_de_cote\"");
         else if (!dans_triangle)
@@ -723,7 +727,9 @@ int vp_telemetrie_json(const vp_telemetrie *t, double ecrit_le_unix, char **out,
         chaine(&x, nom_base(t, l->a));
         ajouter(&x, ",\"b\":");
         chaine(&x, nom_base(t, l->b));
-        ajouter(&x, ",\"km\":%.1f,\"fixee\":%s,\"satellites_fixes\":%zu,\"depuis\":", l->km, l->fixee ? "true" : "false", l->n_fixes);
+        ajouter(&x, ",\"km\":");
+        nombre(&x, true, l->km, 1);
+        ajouter(&x, ",\"fixee\":%s,\"satellites_fixes\":%zu,\"depuis\":", l->fixee ? "true" : "false", l->n_fixes);
         instant(&x, l->has_depuis, l->depuis);
         ajouter(&x, "}");
     }
