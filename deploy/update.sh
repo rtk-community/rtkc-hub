@@ -171,7 +171,7 @@ fi
 # arrivé par une mise à jour précédente). Un service éteint ou absent n'est pas lancé.
 appliquer_scripts_montes() {
   local couple service script id debut
-  for couple in backup:deploy/backup.sh certbot:deploy/frontal/certbot.sh; do
+  for couple in backup:deploy/backup.sh certbot:deploy/frontal/certbot.sh ginan:deploy/ginan/entrypoint.sh; do
     service=${couple%%:*} script=${couple#*:}
     # Service d'un profil éteint : compose peut refuser son nom, il n'y a alors rien à recréer.
     id=$(docker compose ps -q "$service" 2>/dev/null || true)

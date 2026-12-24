@@ -16,6 +16,10 @@ t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 chmod 755 "$t"
 vrai_id=$(id -u)
+if [ "$vrai_id" = 0 ] && ! setpriv --reuid=54321 --regid=54321 --clear-groups test -x "$t"; then
+  echo "Essai impossible : ${TMPDIR:-/tmp} n'est pas accessible aux autres comptes ; choisir un autre TMPDIR." >&2
+  exit 2
+fi
 n=0 echecs=0
 verifier() {
   n=$((n + 1))
@@ -43,6 +47,11 @@ case "$*" in
   "-y -q upgrade")
     if [ -e "$ESSAI/etat/apt-echoue" ]; then echo "E: dépôt injoignable"; exit 100; fi
     echo "0 mis à jour" ;;
+  update*)  # comme le vrai : sans Error-Mode=any, un dépôt injoignable n'est qu'un avertissement
+    [ ! -e "$ESSAI/etat/apt-hors-ligne" ] || case "$*" in *Error-Mode=any*) exit 100 ;; esac ;;
+  "-s upgrade")
+    [ ! -e "$ESSAI/etat/apt-casse" ] || exit 100
+    [ ! -e "$ESSAI/etat/apt-attente" ] || echo "Inst openssl [3.0-1] (3.0-2 Debian:13 [amd64])" ;;
 esac
 exit 0
 EOS
@@ -121,7 +130,7 @@ echo 2099-01-01T00:00:00.123456789Z > "$t/etat/demarre-backup"
 demander hub-update
 verifier '[ "$(lire action-result.json ok)" = true ] && ! grep -q force-recreate "$t/appels"' "script plus ancien que le conteneur : rien n'est recréé"
 date -u -d '1 hour ago' +%FT%T.123456789Z > "$t/etat/demarre-backup"
-touch -d '2 hours ago' "$I/deploy/backup.sh" "$I/deploy/frontal/certbot.sh"
+touch -d '2 hours ago' "$I/deploy/backup.sh" "$I/deploy/frontal/certbot.sh" "$I/deploy/ginan/entrypoint.sh"
 echo "# correction" >> "$t/b/deploy/backup.sh"; publier "sauvegarde corrigée"
 demander hub-update
 verifier '[ "$(lire action-result.json ok)" = true ]' "hub : une mise à jour faite est dite réussie"
@@ -134,14 +143,37 @@ date -u -d 'now + 1 hour' +%FT%TZ > "$t/etat/demarre-backup"
 echo "# correction" >> "$t/b/deploy/frontal/certbot.sh"; publier "certbot corrigé"
 demander hub-update
 verifier '[ "$(grep -c force-recreate "$t/appels")" = 1 ] && grep -q "force-recreate certbot" "$t/appels"' "certbot.sh changé : lui seul est recréé"
+date -u -d 'now + 1 hour' +%FT%TZ | tee "$t/etat/demarre-certbot" > "$t/etat/demarre-ginan"
+demander hub-update
+verifier '! grep -q force-recreate "$t/appels"' "ginan : script plus ancien que le conteneur, rien n'est recréé"
+date -u -d '1 hour ago' +%FT%TZ > "$t/etat/demarre-ginan"
+echo "# correction" >> "$t/b/deploy/ginan/entrypoint.sh"; publier "ginan corrigé"
+demander hub-update
+verifier '[ "$(grep -c force-recreate "$t/appels")" = 1 ] && grep -q "force-recreate ginan$" "$t/appels"' "ginan/entrypoint.sh changé : lui seul est recréé"
+rm "$t/etat/demarre-ginan"
 
 echo "== version non vérifiable"
 demander ""
 verifier '[ "$(lire updates.json hub_behind)" = 0 ] && [ "$(lire updates.json hub_rev)" != "\"\"" ]' "dépôt lu, rien de nouveau : retard 0"
 mv "$t/origine.git" "$t/origine.partie"; demander ""; mv "$t/origine.partie" "$t/origine.git"
 verifier '[ "$(lire updates.json hub_behind)" = null ] && [ "$(lire updates.json hub_rev)" != "\"\"" ]' "dépôt distant injoignable : révision connue, retard non vérifiable"
+git -C "$I" checkout -q -b essai && git -C "$I" push -q origin essai; demander ""
+verifier '[ "$(lire updates.json hub_behind)" = 0 ]' "autre branche suivie, présente sur le dépôt distant : retard 0"
+git --git-dir="$t/origine.git" branch -q -D essai; demander ""
+verifier '[ "$(lire updates.json hub_behind)" = null ] && [ "$(lire updates.json hub_rev)" != "\"\"" ]' "branche suivie supprimée du dépôt distant : retard non vérifiable"
+git -C "$I" checkout -q main && git -C "$I" branch -q -D essai
 mv "$I/.git" "$t/git-parti"; demander ""; mv "$t/git-parti" "$I/.git"
 verifier '[ "$(lire updates.json hub_rev)" = "\"\"" ] && [ "$(lire updates.json hub_behind)" = null ]' "pas de dépôt : version et retard non vérifiables, jamais 0"
+
+echo "== paquets du système non vérifiables"
+demander ""
+verifier '[ "$(lire updates.json apt_count)" = 0 ]' "dépôts lus, rien en attente : 0"
+touch "$t/etat/apt-hors-ligne"; demander ""
+verifier '[ "$(lire updates.json apt_count)" = null ]' "dépôts injoignables, liste vide : non vérifiable, jamais 0"
+touch "$t/etat/apt-attente"; demander ""; rm "$t/etat/apt-hors-ligne" "$t/etat/apt-attente"
+verifier '[ "$(lire updates.json apt_count)" = 1 ]' "dépôts injoignables, un paquet déjà connu : il reste compté"
+touch "$t/etat/apt-casse"; demander ""; rm "$t/etat/apt-casse"
+verifier '[ "$(lire updates.json apt_count)" = null ]' "liste d'apt-get illisible : non vérifiable, jamais 0"
 
 essai_proprietaire() {  # $1 : façon ; le dépôt appartient à un autre compte que celui du minuteur
   echo "nouveauté $1" > "$t/b/NOTES"; publier "nouveauté $1"

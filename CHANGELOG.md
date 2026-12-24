@@ -6,9 +6,9 @@
 
 - Mise à jour du hub depuis Vigie. Le bouton marche quand le dépôt a été cloné par un compte ordinaire, comme le README le demande : `git` tourne sous l’identité du propriétaire du dossier, sans exception aux protections de `git`. **À faire une fois** sur une installation de ce type : `sudo ./deploy/update.sh` à la main, car l’ancien bouton ne peut pas se corriger lui-même.
 
-- Pages « Mises à jour » et « Serveur » de Vigie. Quand la version installée ne peut pas être lue, ou que le dépôt distant ne répond pas, la page écrit « non vérifiable » au lieu de « à jour ».
+- Pages « Mises à jour » et « Serveur » de Vigie. Quand la version installée ne peut pas être lue, que le dépôt distant ne répond pas ou que la branche suivie n’y existe plus, la page écrit « non vérifiable » au lieu de « à jour ». De même pour les paquets du système quand leurs dépôts ne répondent pas (« liste inconnue » sur la page « Serveur »).
 
-- Mise à jour du hub. Une correction du script de la sauvegarde quotidienne ou de celui du certificat public entre en service tout de suite : `deploy/update.sh` recrée le conteneur concerné quand son script est plus récent que lui. Avant, l’ancien script continuait jusqu’au redémarrage suivant. Essayé dans un dossier jetable, avec des doublures de Docker (`make maj-verite-check`) ; pas encore sur un hub installé.
+- Mise à jour du hub. Une correction du script de la sauvegarde quotidienne, de celui du certificat public ou de celui de Ginan entre en service tout de suite : `deploy/update.sh` recrée le conteneur concerné quand son script est plus récent que lui. Avant, l’ancien script continuait jusqu’au redémarrage suivant. Essayé dans un dossier jetable, avec des doublures de Docker (`make maj-verite-check`) ; pas encore sur un hub installé.
 
 - Sources météo. L’appel d’essai de l’administrateur respecte l’accord par base : il est refusé (code 409, rien n’est envoyé, rien n’est compté) sur une case où se trouve une base du hub alors qu’aucune base de cette case n’a donné son accord. Avant, l’essai acceptait n’importe quelle position. Une case sans base, ou avec au moins une base d’accord, passe. Essayé sans réseau, contre un faux serveur de la machine (`essai-meteo-sources`).
 

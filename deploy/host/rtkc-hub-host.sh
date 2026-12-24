@@ -25,10 +25,12 @@ write_host_file() {
 }
 
 report() {
-  local upg reboot thr thr_hex rev branch behind target target_tag upcoming
-  # Liste des paquets à mettre à jour (sans toucher au système).
-  apt-get update -q >/dev/null 2>&1 || true
-  upg=$(apt-get -s upgrade 2>/dev/null | awk '/^Inst /{print $2" "$3" -> "$4}' | sed 's/[()]//g')
+  local upg upg_su=true reboot thr thr_hex rev branch behind target target_tag upcoming
+  # Liste des paquets à mettre à jour (sans toucher au système). Par défaut, « apt-get update » réussit
+  # même quand aucun dépôt ne répond ; Error-Mode=any le fait échouer. Une liste vide après un échec
+  # donne un nombre « null » (non vérifiable), jamais 0 ; des paquets déjà connus restent comptés.
+  apt-get update -q -o APT::Update::Error-Mode=any >/dev/null 2>&1 || upg_su=false
+  upg=$(set -o pipefail; apt-get -s upgrade 2>/dev/null | awk '/^Inst /{print $2" "$3" -> "$4}' | sed 's/[()]//g') || upg_su=false
   reboot=false; [ -f /var/run/reboot-required ] && reboot=true
   thr=null; thr_hex=null
   if command -v vcgencmd >/dev/null 2>&1; then
@@ -46,7 +48,9 @@ report() {
   branch=$(git_depot "$HUB_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
   behind=null
   if [ -n "$rev" ]; then
-    if git_depot "$HUB_DIR" fetch -q origin; then
+    # --prune : une branche supprimée du dépôt distant ne garde pas sa dernière version connue ici, qui
+    # ferait dire « à jour » pour toujours alors que la mise à jour échoue.
+    if git_depot "$HUB_DIR" fetch -q --prune origin; then
       behind=$(git_depot "$HUB_DIR" rev-list --count "HEAD..origin/$branch" || echo null)
     else
       behind=$(git_depot "$HUB_DIR" rev-list --count "HEAD..origin/$branch" 2>/dev/null || echo null)
@@ -58,14 +62,14 @@ report() {
   target=$(git_depot "$HUB_DIR" rev-parse --short "origin/$branch" 2>/dev/null || echo "")
   target_tag=$(git_depot "$HUB_DIR" describe --tags --abbrev=0 "origin/$branch" 2>/dev/null || echo "")
   upcoming=$(git_depot "$HUB_DIR" log --format='%h%x09%s' -n 20 "HEAD..origin/$branch" 2>/dev/null || echo "")
-  python3 - updates.json "$upg" "$reboot" "$thr" "$thr_hex" "$rev" "$branch" "$behind" "$target" "$target_tag" "$upcoming" "$HUB_DIR/deploy/host/write-host-report.py" <<'PY' | write_host_file updates.json
+  python3 - updates.json "$upg" "$reboot" "$thr" "$thr_hex" "$rev" "$branch" "$behind" "$target" "$target_tag" "$upcoming" "$HUB_DIR/deploy/host/write-host-report.py" "$upg_su" <<'PY' | write_host_file updates.json
 import json, runpy, sys, datetime
-f, upg, reboot, thr, thr_hex, rev, branch, behind, target, target_tag, upcoming, helper = sys.argv[1:13]
+f, upg, reboot, thr, thr_hex, rev, branch, behind, target, target_tag, upcoming, helper, upg_su = sys.argv[1:14]
 hub_notes = runpy.run_path(helper)["hub_notes"]
 pk = [l for l in upg.splitlines() if l.strip()]
 json.dump({
   "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-  "apt_upgradable": pk, "apt_count": len(pk), "reboot_required": reboot == "true",
+  "apt_upgradable": pk, "apt_count": len(pk) if pk or upg_su == "true" else None, "reboot_required": reboot == "true",
   "throttled": None if thr == "null" else thr == "true", "throttled_hex": None if thr_hex == "null" else thr_hex.strip('"'),
   "hub_rev": rev, "hub_branch": branch, "hub_behind": None if behind == "null" else int(behind),
   "hub_target_rev": target[:12] or None, "hub_target_tag": target_tag[:64] or None,

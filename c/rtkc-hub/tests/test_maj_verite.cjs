@@ -50,6 +50,13 @@ for (const fichier of ["mises-a-jour.js", "serveur.js"]) {
     // Aucun relevé de la machine : rien n'est affirmé.
     n++;
     if (mots[lg].aJour.test(net(rendre(lg, undefined)))) { echecs++; console.error(`ÉCHEC ${fichier} ${lg}, aucun relevé : dit à jour`); }
+    // Paquets du système : « à jour » seulement si leur nombre a été vérifié (null sinon).
+    for (const [apt, aJour] of [[0, true], [null, false]]) {
+      n++;
+      const m = /(?:Paquets(?: du système| Debian)?|(?:System|Debian) packages|Packages)\s*:?\s*(à jour|up to date|non vérifiable|cannot be checked|liste inconnue|list unknown)/i
+        .exec(rendre(lg, { ...base, hub_rev: "abc1234", hub_behind: 2, hub_upcoming: [], apt_count: apt }));
+      if (!m || /à jour|up to date/.test(m[1]) !== aJour) { echecs++; console.error(`ÉCHEC ${fichier} ${lg}, paquets apt_count=${apt} : ${m ? m[1] : "rien n'est dit"}`); }
+    }
     // Résultat de la dernière action : celui du compte rendu.
     n++;
     const rate = rendre(lg, base, { action: "hub-update", ok: false, finished_at: "2026-12-06T09:00:00Z", output: "" });

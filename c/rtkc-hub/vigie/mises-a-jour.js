@@ -180,6 +180,7 @@
       esc(texteHub(up, nouveau, x)) + "</span></div>";
     c += coupure(d, lg, x);
     if (typeof up.apt_count === "number") { c += S.cle(x.paquets, up.apt_count ? x.aMettre(up.apt_count) : x.aJour, up.apt_count ? "var(--warnt)" : null); }
+    else if (releve(up)) { c += S.cle(x.paquets, x.nonVerif); }
     if (up.reboot_required) { c += S.cle(x.redem, x.requis, "var(--warnt)"); }
     var nomAct = function (a) { return a === "hub-update" ? x.installer : a === "upgrade" ? x.systeme : a; };
     if (st.request) { c += S.cle(x.attente, esc(x.attenteTxt(nomAct(st.request), S.quand(st.requested_at, lg))), "var(--warnt)"); }
