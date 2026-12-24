@@ -24,7 +24,7 @@ NODISCARD bool mh_meteo_url_ok(const char *url);
 NODISCARD int mh_meteo_get(const char *url, int timeout_s, size_t max_body, int *status, mh_buf *resp);
 
 /* Variante avec UN en-tête de plus (clé d'API : nom et valeur, jamais journalisés par ce fichier) et
- * le Retry-After de la réponse en secondes (-1 si absent ou illisible ; nullptr permis). L'en-tête
+ * le Retry-After de la réponse en secondes (-1 si absent ou illisible, 86 400 au plus ; nullptr permis). L'en-tête
  * est refusé (-1) s'il contient autre chose que des caractères de jeton (nom) ou de l'ASCII
  * imprimable sans espace (valeur, 1 024 octets au plus). */
 NODISCARD int mh_meteo_get_ex(const char *url, const char *ent_nom, const char *ent_valeur, int timeout_s,

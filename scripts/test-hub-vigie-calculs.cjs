@@ -116,6 +116,24 @@ function fauxCaster() {
   const detail = (p, nom) => p.locator('#ssr-detail tbody tr').filter({ hasText: nom });
   const sansDefilement = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   // État écrit par gnss-ssr pour une source (colonnes de ssr_source_state).
+  // Ce que la page doit écrire pour un instant (VR.moment de reseau-commun.js), en heure de Paris comme le
+  // navigateur de l'essai : « 10:21 » le jour même, « hier 23:29 » la veille. L'instant est relu en base, à la
+  // minute : l'essai ne dépend pas de l'heure à laquelle il tourne. Deux valeurs sont admises seulement si
+  // minuit (heure de Paris) est passé dans les deux dernières minutes, entre l'affichage et ce contrôle.
+  const PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const champs = (d) => Object.fromEntries(PARIS.formatToParts(d).map((x) => [x.type, x.value]));
+  const jourParis = (d) => { const c = champs(d); return Date.UTC(Number(c.year), Number(c.month) - 1, Number(c.day)); };
+  function momentsAttendus(requete, lg) {
+    const d = new Date(sql(`SELECT to_char((${requete}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`));
+    if (isNaN(d.getTime())) { throw new Error('instant illisible en base : ' + requete); }
+    const c = champs(d), hm = c.hour + ':' + c.minute;
+    return [...new Set([Date.now(), Date.now() - 120000].map((ref) => {
+      const j = Math.round((jourParis(new Date(ref)) - jourParis(d)) / 864e5);
+      if (j !== 0 && j !== 1) { throw new Error('instant posé par l\'essai ni du jour ni de la veille : ' + d.toISOString()); }
+      return (j === 1 ? (lg === 'en' ? 'yesterday ' : 'hier ') : '') + hm;
+    }))];
+  }
+  const contientUn = (texte, avant, moments, apres) => moments.some((m) => texte.includes(avant + m + apres));
   function etat(id, status, extra) {
     const x = Object.assign({ last_rx_at: "now() - interval '2 s'", bytes: 123456, messages: 4321, n_sats: 40, n_orbit: 40, n_clock: 40, n_code_bias: 38, n_phase_bias: 36, n_eph: 0,
       age_orbit_s: 3, age_clock_s: 2, provider_id: 'NULL', solution_id: 'NULL', auth_present: 'NULL', clock_offset: 'NULL', rms: 'NULL', n_used: 'NULL', n_rejected: 'NULL', active: 'true',
@@ -277,7 +295,8 @@ function fauxCaster() {
     // 5. Panneau « Compte réservé » : la source coupée par le service.
     const c5 = main(p).locator('section.p.c5').first();
     t = await texte(c5);
-    ok(t.startsWith('Compte réservé : ESSAI-COUPEE') && /depuis \d\d:\d\d/.test(t), '[comptes : réservé] titre et « depuis » = état reserved et son since (' + t.slice(0, 60) + ')');
+    const m5 = momentsAttendus(`SELECT since FROM ssr_source_state WHERE source_id = ${R}`, 'fr');
+    ok(t.startsWith('Compte réservé : ESSAI-COUPEE') && m5.some((m) => new RegExp('depuis ' + m + '(?![\\d:])').test(t)), '[comptes : réservé] titre et « depuis » = état reserved et son since (' + t.slice(0, 60) + ')');
     await p.click('#ssr-autre-compte');
     ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'ssr-f-user'), '[« Saisir un autre compte »] formulaire de la source, sur l\'identifiant');
     ok(/Modifier la source « ESSAI-COUPEE »/.test(await texte(p.locator('#ssr-form'))) && await p.inputValue('#ssr-f-user') === 'essai-c', '[« Saisir un autre compte »] la source est chargée');
@@ -511,7 +530,7 @@ function fauxCaster() {
     await ouvrir(p, 'ginan.html');
     t = await obsG();
     ok(/Observé absent point de montage GINANESS0 illisible/.test(t) && /Contrôle il y a \d+,\d s/.test(t) &&
-      /Divergence entre demandé et observé depuis \d\d:\d\d : Ginan demandé, mais son flux est absent : point de montage GINANESS0 illisible/.test(t),
+      contientUn(t, 'Divergence entre demandé et observé depuis ', momentsAttendus('SELECT divergence_depuis FROM ginan_observation WHERE id = 1', 'fr'), ' : Ginan demandé, mais son flux est absent : point de montage GINANESS0 illisible'),
     '[ginan : divergence] absent, cause du client, divergence datée (' + t.slice(0, 260) + ')');
     ok(/^Ginan en marche/.test(await etatG()), '[ginan : bandeau] inchangé : il dit toujours ce que dit la configuration écrite (« Ginan en marche »)');
     sql(`UPDATE ginan_observation SET etat = 'publie', cause = NULL, divergence = false, divergence_code = NULL, divergence_cause = NULL, divergence_depuis = NULL,
@@ -625,7 +644,7 @@ function fauxCaster() {
     ok(/^Ginan running/.test(await texte(main(p).locator('section.p.c12').first())) && /Ready to mix\?/.test(await texte(main(p))) && /Excluded bases/.test(await texte(main(p))) &&
       /Base PPP/.test(await texte(main(p))), '[ginan : anglais] bandeau et panneaux');
     t = await texte(p.locator('#gn-observe'));
-    ok(/Requested Ginan on, stream expected on GINANESS0/.test(t) && /Observed absent/.test(t) && /Requested and observed differ since \d\d:\d\d: Ginan requested, but its stream is absent/.test(t),
+    ok(/Requested Ginan on, stream expected on GINANESS0/.test(t) && /Observed absent/.test(t) && contientUn(t, 'Requested and observed differ since ', momentsAttendus('SELECT divergence_depuis FROM ginan_observation WHERE id = 1', 'en'), ': Ginan requested, but its stream is absent'),
       '[ginan : anglais] demandé, observé, divergence datée et sa cause (' + t.slice(0, 220) + ')');
     await p.click('#gn-obs-basculer');
     await message(p, /Reading Ginan's stream turned off/);
