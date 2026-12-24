@@ -64,7 +64,7 @@ def main():
     alertes = {m[1]: float(m[2]) for m in re.finditer(r'get_(?:i64|f64)\("(ALERT_\w+)", "([0-9.]+)"', config)}
 
     # docker-compose.yml donne toujours une valeur à ces variables : « NOM: ${NOM:-valeur} ».
-    compose = {m[1]: float(m[2]) for m in re.finditer(r'^\s+(\w+): \$\{\1:-([0-9.]+)\}$',
+    compose = {m[1]: float(m[2]) for m in re.finditer(r'^\s+(\w+): \$\{\1:-([0-9]+(?:\.[0-9]+)?)\}$',
                                                       Path(a.compose).read_text(encoding='utf-8'), re.M)}
 
     table = subprocess.run([a.essai, '--table'], capture_output=True, text=True, check=True).stdout.split('\n')
