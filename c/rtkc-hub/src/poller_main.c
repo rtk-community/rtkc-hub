@@ -6,6 +6,7 @@
  * que par la base et par le dossier du caster (castercfg.c). Arrêt propre sur SIGTERM/SIGINT.
  */
 #include <errno.h>
+#include <inttypes.h>
 #include <event2/thread.h>
 #include <locale.h>
 #include <pthread.h>
@@ -16,13 +17,16 @@
 #include <time.h>
 
 #include "adoption_diffusion.h"
+#include "arret.h"
 #include "ginan_observe.h"
 #include "config.h"
 #include "db.h"
 #include "journal.h"
 #include "log.h"
+#include "alertes_escalade_db.h"
 #include "notify.h"
 #include "poller.h"
+#include "rapport_qualite_db.h"
 #include "rover_fond.h"
 #include "vbs.h"
 #include "virtuels.h"
@@ -32,9 +36,9 @@
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv;
 static bool stop;
-/* Arrêt vu par les lectures de flux du contrôle des adoptions et de Ginan observé (attentes de
- * 200 ms au plus). */
-static _Atomic bool arret_adoption;
+/* Arrêt vu par les traitements longs : lectures de flux du contrôle des adoptions et de Ginan observé
+ * (attentes de 200 ms au plus), rapports de qualité (entre deux bases). */
+static _Atomic bool arret_long;
 
 /* Attend l'échéance (horloge monotone, ms) ; faux si l'arrêt est demandé. */
 static bool wait_until(int64_t ms)
@@ -87,19 +91,38 @@ static void *loop_minute(void *arg)
 	return nullptr;
 }
 
+/* Rapports de qualité journaliers des bases (rapport_qualite_db.h) : propre au hub C, éteint d'origine. */
+static void rapports_qualite(mh_poller *p)
+{
+	mh_db *db = mh_db_acquire(p->pool, 10000);
+	if (!db) {
+		mh_warn("rapports de qualité : base injoignable");
+		return;
+	}
+	char err[512];
+	uint64_t n;
+	if (mh_db_rq_passage(db, p->cfg, &arret_long, &n, err, sizeof err) != 0)
+		mh_warn("rapports de qualité : %s", err);
+	if (n > 0)
+		mh_info("rapports de qualité : %" PRIu64 " écrit(s)", n);
+	mh_db_release(p->pool, db);
+}
+
 static void *loop_hour(void *arg)
 {
 	mh_poller *p = arg;
 	int64_t next = mono_ms();
 	do {
-		mh_poll_hour(p);
+		rapports_qualite(p); /* avant la purge : le résumé horaire efface le détail des mesures */
+		if (!arret_long) /* passage interrompu : le détail doit rester pour les rapports qui manquent */
+			mh_poll_hour(p);
 		next += 3600000;
 	} while (wait_until(next));
 	return nullptr;
 }
 
-/* alerts::dispatch toutes les 10 s (connexion à part : un envoi lent ne retient pas les autres
- * boucles). */
+/* alerts::dispatch : un tour commence au plus toutes les 10 s, ce qui borne aussi l'arriéré rendu à un
+ * canal qui revient (notify.h). Connexion à part : un envoi lent ne retient pas les autres boucles. */
 static void *loop_notify(void *arg)
 {
 	mh_poller *p = arg;
@@ -110,9 +133,14 @@ static void *loop_notify(void *arg)
 			char err[512];
 			if (mh_alerts_dispatch(db, p->cfg, err, sizeof err) != 0)
 				mh_warn("notifications : %s", err);
+			/* Escalade vers une deuxième personne (propre au hub C, éteinte d'origine). */
+			if (mh_alerts_escalader(db, p->cfg, err, sizeof err) != 0)
+				mh_warn("escalade des alertes : %s", err);
 			mh_db_release(p->pool, db);
 		}
 		next += 10000;
+		if (next < mono_ms()) /* tour long (canal muet) : les tours manqués ne se rattrapent pas */
+			next = mono_ms();
 	} while (wait_until(next));
 	return nullptr;
 }
@@ -184,7 +212,7 @@ static void *loop_adoption(void *arg)
 	snprintf(agent, sizeof agent, "NTRIP RtkcHub-internal/%s", MH_VERSION);
 	int64_t next = mono_ms();
 	do {
-		mh_adoption_controler(p->pool, p->cfg, agent, &arret_adoption);
+		mh_adoption_controler(p->pool, p->cfg, agent, &arret_long);
 		next += 5000;
 		if (next < mono_ms())
 			next = mono_ms();
@@ -201,7 +229,7 @@ static void *loop_ginan(void *arg)
 	snprintf(agent, sizeof agent, "NTRIP RtkcHub-internal/%s", MH_VERSION);
 	int64_t next = mono_ms();
 	do {
-		mh_ginan_observer(p->pool, p->cfg, agent, &arret_adoption);
+		mh_ginan_observer(p->pool, p->cfg, agent, &arret_long);
 		next += MH_GINAN_OBS_PERIODE_MS;
 		if (next < mono_ms())
 			next = mono_ms();
@@ -282,9 +310,11 @@ int main(void)
 		while (sigwait(&set, &sig) != 0)
 			;
 		mh_info("mh-poller : arrêt demandé (signal %d)", sig);
+		if (mh_arret_borner(MH_ARRET_POLLER_S, "mh-poller", nullptr) != 0)
+			mh_warn("mh-poller : durée de l'arrêt non bornée");
 	}
 	mh_vbs_abort();
-	arret_adoption = true;
+	arret_long = true;
 	pthread_mutex_lock(&mu);
 	stop = true;
 	pthread_cond_broadcast(&cv);

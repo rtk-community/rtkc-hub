@@ -1,7 +1,8 @@
 # Corrections SSR et Ginan : ce qui est demandé, ce qui est observé (hub C)
 
 Critères gelés avant le code : `docs/hub-c/ssr-observe-criteres.md` (commit `db6be6c`).
-Résultats bruts de la passe unique : `docs/hub-c/ssr-observe-resultats.json`.
+Résultats bruts de la passe unique : `docs/hub-c/ssr-observe-resultats-c.json` et
+`docs/hub-c/ssr-observe-resultats-d.json`.
 
 ## D. Âges des corrections SSR par constellation
 

@@ -4,6 +4,8 @@
  * Service PPK des rovers (api/rover_ppk.rs, contrat R9 bis) : dépôt du journal RTCM 3 du rover
  * (create), exécution détachée (run_job : un seul calcul à la fois, comme le sémaphore du Rust ;
  * échéance de 10 min), état (status) et positions (positions.csv). Le calcul est dans ppk.c.
+ * Écart voulu avec le Rust : un calcul attend sa place en « queued », sans connexion à la base (le
+ * Rust le dit déjà « running »), et un calcul interrompu est clos au démarrage (mh_ppk_demarrage).
  */
 #include <errno.h>
 #include <math.h>
@@ -30,6 +32,8 @@
 #include "routes_bases.h"
 #include "routes_upd.h"
 #include "rover_devices.h"
+#include "point_reference.h"
+#include "sql_point_reference.h"
 #include "sql_rust.h"
 #include "station.h"
 
@@ -77,12 +81,20 @@ static json_t *job_json(const PGresult *r)
 /* Place unique de calcul PPK dans le back-office (sémaphore à une place du Rust). */
 static pthread_mutex_t slot = PTHREAD_MUTEX_INITIALIZER;
 
+/* Appelé avec la place de calcul. */
 static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t el)
 {
+	double deadline = mh_ppk_mono_s() + MH_PPK_MAX_COMPUTE_S;
 	const char *v1[1] = {id};
 	static const unsigned t1[1] = {MH_OID_TEXT};
-	PGresult *r = mh_qt(db, SQL_PPK_RUNNING, 1, v1, nullptr, t1);
+	/* SQL_PPK_RUNNING, sauf un travail effacé avec son compte ou clos pendant l'attente : rien à faire. */
+	PGresult *r = mh_qt(db, "UPDATE ppk_jobs SET state = 'running' WHERE id = $1 AND finished_at IS NULL", 1, v1,
+			    nullptr, t1);
 	bool ok = mh_db_ok(r);
+	if (ok && !strcmp(PQcmdTuples(r), "0")) {
+		PQclear(r);
+		return 0;
+	}
 	if (!ok)
 		snprintf(err, el, "%s", r ? PQresultErrorMessage(r) : "base injoignable");
 	PQclear(r);
@@ -102,14 +114,14 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	mh_buf rover;
 	mh_buf_init(&rover, 0);
 	mh_ppk_result res = {0};
-	bool has_res = false, locked = false;
+	bool has_res = false;
 	json_t *sv = nullptr;
 	if (!mp) {
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
 	const char *vb[1] = {mp};
-	b = mh_qt(db, SQL_PPK_BASE_REF, 1, vb, nullptr, t1);
+	b = mh_qt(db, SQL_PPK_BASE_REF_POINT, 1, vb, nullptr, t1);
 	if (!mh_db_ok(b) || PQntuples(b) != 1) {
 		snprintf(err, el, "%s",
 			 mh_db_ok(b) ? "no rows returned by a query that expected to return at least one row"
@@ -123,6 +135,15 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	}
 	double pos[3] = {strtod(PQgetvalue(b, 0, 0), nullptr), strtod(PQgetvalue(b, 0, 1), nullptr),
 			 strtod(PQgetvalue(b, 0, 2), nullptr)};
+	/* Propre au hub C : base calculée à l'ARP ; repère au sol sans hauteur sûre : pas de calcul, les
+	 * altitudes seraient fausses de toute la hauteur d'antenne (point_reference.h). */
+	mh_position_antenne pa;
+	char refus[300];
+	if (!mh_position_antenne_lue(b, 0, 8, pos, &pa, refus, sizeof refus)) {
+		snprintf(err, el, "coordonnée de la base inutilisable : %s", refus);
+		goto out;
+	}
+	memcpy(pos, pa.pos, sizeof pos);
 	json_t *rcv = PQgetisnull(b, 0, 5) ? nullptr : mh_json_parse_serde(PQgetvalue(b, 0, 5), strlen(PQgetvalue(b, 0, 5)));
 	const json_t *rs = json_object_get(rcv, "receiver");
 	char *receiver = strdup(json_is_string(rs) ? json_string_value(rs) : "");
@@ -131,10 +152,6 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
-	/* Un seul calcul à la fois (audit F-06) : les autres attendent leur tour. */
-	pthread_mutex_lock(&slot);
-	locked = true;
-	double deadline = mh_ppk_mono_s() + MH_PPK_MAX_COMPUTE_S;
 	char dir[4096], f[4200];
 	snprintf(dir, sizeof dir, "%s/_jobs/%s", app->cfg.archive_dir, id);
 	snprintf(f, sizeof f, "%s/rover.rtcm3", dir);
@@ -172,8 +189,6 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	snprintf(f, sizeof f, "%s/positions.csv", dir);
 	if (mh_write_file(f, res.csv.data ? res.csv.data : "", res.csv.len, err, el) != 0)
 		goto out;
-	pthread_mutex_unlock(&slot);
-	locked = false;
 	if (res.summary.solved == 0) {
 		snprintf(err, el, "aucune époque résolue : %s", res.summary.last_error ? res.summary.last_error : "");
 		goto out;
@@ -184,7 +199,8 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	char gen[64];
 	snprintf(gen, sizeof gen, "rtkc-hub %s", MH_VERSION);
 	json_t *ref = json_pack(
-	    "{s:s, s:f, s:f, s:f, s:o, s:I, s:o, s:s}", "point", "ARP", "x_m", pos[0], "y_m", pos[1], "z_m", pos[2],
+	    "{s:s, s:f, s:f, s:f, s:o, s:I, s:o, s:s}", "point",
+	    pa.point == MH_RP_ARP ? "ARP" : mh_ref_point_name(pa.point), "x_m", pos[0], "y_m", pos[1], "z_m", pos[2],
 	    "source", PQgetisnull(b, 0, 3) ? json_null() : json_string(PQgetvalue(b, 0, 3)), "generation",
 	    (json_int_t)mh_db_i64(b, 0, 6), "frame", PQgetisnull(b, 0, 4) ? json_null() : json_string(PQgetvalue(b, 0, 4)),
 	    "note", "positions du rover dans le repère de la coordonnée de référence de la base");
@@ -214,8 +230,6 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	PQclear(r);
 	rc = 0;
 out:
-	if (locked)
-		pthread_mutex_unlock(&slot);
 	json_decref(sv);
 	if (has_res)
 		mh_ppk_result_free(&res);
@@ -229,8 +243,12 @@ out:
 static void run_job(mh_app *app, void *arg)
 {
 	const char *id = arg;
+	/* Un seul calcul à la fois (audit F-06) : les autres attendent leur tour. La connexion n'est
+	 * prise qu'une fois la place obtenue : la file ne vide pas le groupe de connexions du hub. */
+	pthread_mutex_lock(&slot);
 	mh_db *db = mh_db_acquire(app->db, 30000);
 	if (!db) {
+		pthread_mutex_unlock(&slot);
 		mh_warn("PPK : base injoignable");
 		return;
 	}
@@ -242,6 +260,20 @@ static void run_job(mh_app *app, void *arg)
 		PQclear(mh_qt(db, SQL_PPK_FAILED, 2, v, nullptr, t));
 	}
 	mh_db_release(app->db, db);
+	pthread_mutex_unlock(&slot);
+}
+
+void mh_ppk_demarrage(mh_db *db)
+{
+	PGresult *r = mh_q(db,
+			   "UPDATE ppk_jobs SET state = 'failed', error = 'interrompu par un redémarrage du hub',"
+			   " finished_at = now() WHERE state IN ('queued', 'running')",
+			   0, nullptr, nullptr);
+	/* Le hub démarre quand même : le tour de l'heure de mh-poller les clôt 24 h après leur dépôt. */
+	if (!mh_db_ok(r))
+		mh_warn("PPK : calculs interrompus non clos au démarrage : %s",
+			r ? PQresultErrorMessage(r) : "base injoignable");
+	PQclear(r);
 }
 
 /* ------------------------------------------------------------------ create */
@@ -412,8 +444,12 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 		goto out;
 	}
 	char *job = strdup(id);
-	if (job && mh_fond_lancer(c->app, run_job, job, free) != 0)
+	if (!job || mh_fond_lancer(c->app, run_job, job, free) != 0) {
 		mh_warn("PPK : travail non lancé");
+		const char *vf[2] = {id, "calcul non lancé"};
+		static const unsigned tf[2] = {MH_OID_TEXT, MH_OID_TEXT};
+		PQclear(mh_qt(db, SQL_PPK_FAILED, 2, vf, nullptr, tf));
+	}
 	mh_rinex_reply(c, 202, job_json(r), false);
 out:
 	PQclear(r);

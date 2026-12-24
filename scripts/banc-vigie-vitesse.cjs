@@ -7,14 +7,14 @@
 // Aucune interception des requêtes (elle couperait le cache HTTP) ; toute autre adresse que 127.0.0.1
 // est rendue introuvable par le navigateur (--host-resolver-rules).
 // Usage : node scripts/banc-vigie-vitesse.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE
-//           --sortie FICHIER.json [--tours 5] [--ralenti 4]
+//           --sortie FICHIER.json [--tours 5] [--ralenti 4] [--utilisateur admin] [--pages accueil.html,bases.html]
 'use strict';
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
 const fs = require('fs');
 
 // Ordre du protocole (§ 1.1) : chaque page est atteinte par un clic depuis la précédente.
-const PAGES = ['accueil.html', 'bases.html', 'rovers.html', 'alertes.html', 'statistiques.html', 'caster.html', 'flux.html',
+const PAGES_BANC = ['accueil.html', 'bases.html', 'rovers.html', 'alertes.html', 'statistiques.html', 'caster.html', 'flux.html',
   'sessions.html', 'transformations.html', 'vbs.html', 'ssr.html', 'serveur.html', 'secours.html', 'mises-a-jour.html',
   'casters-publics.html', 'ressources.html', 'disques.html', 'textes-legaux.html', 'comptes.html', 'systeme-donnees.html',
   'dns-repartition.html'];
@@ -22,7 +22,7 @@ const CALME_MS = 1000;
 const PLAFOND_MS = 30000;
 
 function args() {
-  const a = { tours: '5', ralenti: '4' };
+  const a = { tours: '5', ralenti: '4', utilisateur: 'admin' };
   const v = process.argv.slice(2);
   for (let i = 0; i + 1 < v.length; i += 2) a[v[i].replace(/^--/, '')] = v[i + 1];
   if (!a.hub || !a.mdp || !a.sortie || new URL(a.hub).hostname !== '127.0.0.1') {
@@ -54,6 +54,9 @@ function mediane(v) {
 
 (async () => {
   const a = args();
+  const PAGES = a.pages ? a.pages.split(',') : PAGES_BANC;
+  // Page ouverte avant le premier clic : la dernière du tour ; avec --pages, l'accueil, que tout compte peut voir.
+  const DEPART = a.pages ? 'accueil.html' : 'dns-repartition.html';
   const HUB = a.hub.replace(/\/$/, '');
   const ORIGINE = new URL(HUB).origin;
   // Même recherche du navigateur que les autres essais Chromium : CSP_CHROME (posé par la CI) sinon celui de Playwright.
@@ -62,7 +65,7 @@ function mediane(v) {
     ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox', RESOLUTION] }
     : { args: [RESOLUTION] });
   const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, locale: 'fr-FR' });
-  const cx = await ctx.request.post(HUB + '/api/v1/auth/login', { data: { username: 'admin', password: a.mdp } });
+  const cx = await ctx.request.post(HUB + '/api/v1/auth/login', { data: { username: a.utilisateur, password: a.mdp } });
   if (!cx.ok()) { throw new Error('connexion refusée (' + cx.status() + ')'); }
   const page = await ctx.newPage();
   page.setDefaultTimeout(60000);
@@ -106,7 +109,7 @@ function mediane(v) {
   cdp.on('Network.loadingFailed', (e) => { const r = req.get(e.requestId); if (r) { r.fin = mur(e.timestamp); r.echec = true; } });
 
   // Calibrage sans ralenti, puis ralenti pour toute la suite.
-  await page.goto(HUB + '/vigie/dns-repartition.html', { waitUntil: 'load' });
+  await page.goto(HUB + '/vigie/' + DEPART, { waitUntil: 'load' });
   const calibBase = mediane([(await page.evaluate(calibrer)).ms, (await page.evaluate(calibrer)).ms, (await page.evaluate(calibrer)).ms]);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(a.ralenti) });
 
@@ -160,10 +163,10 @@ function mediane(v) {
     };
   }
 
-  // Départ : DNS dynamique ouverte et complète, ralentie.
+  // Départ : page de départ (DNS dynamique, sauf --pages) ouverte et complète, ralentie.
   rendus = [];
   const t0 = Date.now();
-  await page.goto(HUB + '/vigie/dns-repartition.html');
+  await page.goto(HUB + '/vigie/' + DEPART);
   await attendreComplet(t0);
 
   const clics = [];

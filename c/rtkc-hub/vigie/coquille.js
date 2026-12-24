@@ -144,9 +144,9 @@ var Vigie = (function () {
   function lire(chemin) { return api(chemin).catch(function (e) { if (e instanceof Muet) { throw e; } return null; }); }
 
   // ---- balisage
-  // Un propriétaire de bases ne voit que ses bases, leur signal, ses alertes et son compte : les autres
+  // Un propriétaire de bases ne voit que ses bases, leur signal, leurs rapports de qualité, ses alertes et son compte : les autres
   // pages répondent 403 pour lui (comme le menu de navigation des groupes).
-  var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "alertes.html": 1, "comptes.html": 1 };
+  var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "bases-qualite.html": 1, "alertes.html": 1, "comptes.html": 1 };
   function permise(page) { return !(etat.me && etat.me.role === "owner") || PROPRIETAIRE[page] === 1; }
   // Sous-onglets propres au hub C, ajoutés après ceux des gabarits (gabarits.js ne se modifie pas à la main).
   var SOUS_AJOUTES = { "serveur.html": { fr: [["dns-repartition.html", "DNS dynamique"]], en: [["dns-repartition.html", "Dynamic DNS"]] } };
@@ -180,6 +180,7 @@ var Vigie = (function () {
         return l[0] === "transformations.html" ? [l[0], l[1] + " RTCM"] : l;
       });
       if (equipe && g[0] === "bases.html") { items.push(["bases.html#relier", fr ? "Relier une base" : "Connect a base"]); }
+      if (g[0] === "alertes.html" && permise("alertes-seuils.html")) { items.push(["alertes-seuils.html#escalade", fr ? "Escalade vers une deuxième personne" : "Escalation to a second person"]); }
       if (equipe && g[0] === "caster.html") { items.push(["transformations.html#nouvelle", fr ? "Nouvelle transformation RTCM" : "New RTCM transformation"]); }
       if (role === "admin" && g[0] === "rovers.html") { items.push(["rovers-comptes.html#nouveau", fr ? "Nouveau compte NTRIP" : "New NTRIP account"]); }
       if (g[0] === "serveur.html") { items.push(["compte.html", TXT[lg].monCompte]); }
@@ -213,7 +214,9 @@ var Vigie = (function () {
         ["transformations.html#tr-json", fr ? "Règles RTCM en JSON" : "RTCM rules in JSON"]
       ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs) +
         section(fr ? "Météo et ionosphère" : "Weather and ionosphere", [
+          ["meteo.html#maitre", fr ? "Tout allumer ou tout éteindre" : "Turn everything on or off"],
           ["meteo.html#open-meteo", "Open-Meteo"],
+          ["meteo.html#bases", fr ? "Bases couvertes par la météo" : "Bases covered by weather"],
           ["meteo.html#ionosphere", fr ? "Ionosphère · ROTI et indice Kp" : "Ionosphere · ROTI and Kp index"],
           ["meteo.html#troposphere", fr ? "Troposphère · SINEX-TRO et EPN" : "Troposphere · SINEX-TRO and EPN"]
         ]));
@@ -350,6 +353,23 @@ var Vigie = (function () {
     return '<div class="main wrap" style="padding-bottom:0"><div data-demo-bandeau role="status" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0;padding:8px 14px;border-radius:10px;' +
       'font-size:13.5px;line-height:1.4;color:var(--ink2);border:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)">' +
       "<span>" + esc(x.demo) + "</span>" + (admin ? '<button type="button" data-demo-eteindre style="flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)">' + esc(x.eteindre) + "</button>" : "") + "</div></div>";
+  }
+  // Mention d'origine des valeurs Open-Meteo (licence CC BY 4.0), la même sur toutes les pages qui montrent une
+  // valeur : les deux liens, la taille de la case (`pas` en degrés, 0,1° d'origine) et, si le hub a modifié la
+  // valeur, `mention` le dit. Jamais posée sans valeur montrée.
+  function attributionMeteo(lg, mention, pas) {
+    var en = lg === "en", km = (Number(pas) || 0.1) * 111, t = String(km < 10 ? Math.round(km * 10) / 10 : Math.round(km));
+    var lien = function (h, x) { return '<a href="' + h + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">' + x + "</a>"; };
+    return '<p data-attribution-meteo style="margin:12px 0 0;font-size:12.5px;line-height:1.55;color:var(--mut)">' + lien("https://open-meteo.com/", "Weather data by Open-Meteo.com") + " · licence " +
+      lien("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") + " · " + (en ? "model values, per cell of about " + t + " km" : "valeurs d’un modèle, par case d’environ " + t.replace(".", ",") + " km") +
+      (mention ? " · " + esc(mention) : "") + "</p>";
+  }
+  // Heure d'une analyse météo, « 24/12 10:00 UTC », la même sur toutes les pages (secondes Unix).
+  function heureUtc(t) {
+    var dt = new Date(Number(t) * 1000);
+    if (isNaN(dt.getTime())) { return "—"; }
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    return p(dt.getUTCDate()) + "/" + p(dt.getUTCMonth() + 1) + " " + p(dt.getUTCHours()) + ":" + p(dt.getUTCMinutes()) + " UTC";
   }
   // Étiquette « fictif » des objets du mode démonstration (pages : Vigie.fictif(lg)).
   function fictif(lg) {
@@ -1260,5 +1280,5 @@ var Vigie = (function () {
 
   // Vigie.relire() : relecture périodique tout de suite ; Vigie.rafraichir() : relecture demandée (essais).
   return { rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, rendre: function () { rendre(); }, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
-    fictif: fictif, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
+    fictif: fictif, attributionMeteo: attributionMeteo, heureUtc: heureUtc, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
 })();

@@ -721,6 +721,54 @@ static void host_attendu(void)
 	mh_strlist_free(&d);
 }
 
+/* Propre au hub C : l'adresse d'un lien se reconstruit, l'en-tête Host n'est jamais recopié. */
+static void host_reconstruit(void)
+{
+	static const struct {
+		const char *host, *nom, *autorite;
+	} ok[] = {
+		{"192.168.1.7", "192.168.1.7", "192.168.1.7"},
+		{"192.168.1.7:8080", "192.168.1.7", "192.168.1.7:8080"},
+		{" HUB.Exemple.fr.:0443 ", "hub.exemple.fr", "hub.exemple.fr:443"},
+		{"backoffice:65535", "backoffice", "backoffice:65535"},
+		{"rtkc_hub-2.local:1", "rtkc_hub-2.local", "rtkc_hub-2.local:1"},
+		{"[::1]", "::1", "[::1]"},
+		{"[FD00::A]:8443", "fd00::a", "[fd00::a]:8443"},
+		{"0xhub", "0xhub", "0xhub"},
+	};
+	static const char *const ko[] = {
+		"", " ", ":80", ".", "hub:", "hub:0", "hub:65536", "hub:000080", "hub:+80", "hub:80a", "hub: 80",
+		"hub:80:80", "hub:80@site.example", "[::1]@site.example", "[::1]:80@site.example", "[::1", "[]", "::1",
+		"[::1]80", "[fe80::1%eth0]", "[192.168.1.7]", "[hub]", "hub@site.example", "hub/chemin", "hub?x", "hub#x",
+		"hub\\x", "hub x", "hub\tx", "hub\nx", "hub%2ex", "a..b", ".hub", "-hub", "hub-", "h\u00fcb",
+		"134744072", "0x8080808", "0x", "8.8.2056", "1.2.3.4.5", "010.0.0.1", "hub.0x7f",
+	};
+	mh_buf nom, a;
+	mh_buf_init(&nom, 1024);
+	mh_buf_init(&a, 1024);
+	for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+		CHECK(mh_host_autorite(sl(ok[i].host), &nom, &a));
+		CHECK(nom.data && !strcmp(nom.data, ok[i].nom));
+		CHECK(a.data && !strcmp(a.data, ok[i].autorite));
+	}
+	for (size_t i = 0; i < sizeof ko / sizeof ko[0]; i++) {
+		CHECK(!mh_host_autorite(sl(ko[i]), &nom, &a));
+		CHECK(nom.len == 0 && a.len == 0);
+	}
+	/* Octet nul au milieu, partie de 64 caractères, nom de 254 caractères. */
+	char longs[254];
+	memset(longs, 'a', sizeof longs);
+	CHECK(!mh_host_autorite((mh_slice){"hub\0x", 5}, &nom, &a));
+	CHECK(mh_host_autorite((mh_slice){longs, 63}, &nom, &a));
+	CHECK(!mh_host_autorite((mh_slice){longs, 64}, &nom, &a));
+	for (size_t i = 49; i < sizeof longs; i += 50)
+		longs[i] = '.';
+	CHECK(mh_host_autorite((mh_slice){longs, 253}, &nom, &a));
+	CHECK(!mh_host_autorite((mh_slice){longs, 254}, &nom, &a));
+	mh_buf_free(&nom);
+	mh_buf_free(&a);
+}
+
 static const char *origin(const char *raw, const mh_strlist *allowed)
 {
 	mh_http_head h;
@@ -1191,6 +1239,7 @@ int main(void)
 	routeur();
 	garde_du_tunnel();
 	host_attendu();
+	host_reconstruit();
 	origine();
 	mandataires();
 	config_et_texte();

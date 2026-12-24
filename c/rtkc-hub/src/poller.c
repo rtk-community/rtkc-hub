@@ -1697,7 +1697,8 @@ int mh_record_position(mh_db *db, const char *mp, const char *source, double x, 
 		return dberr(r, "position", err, el);
 	PQclear(r);
 	const char *uv[5] = {mp, xs, ys, zs, source};
-	r = mh_q(db, "UPDATE bases SET ref_x = $2, ref_y = $3, ref_z = $4, ref_source = $5 WHERE mountpoint = $1 AND ref_x IS NULL",
+	/* Propre au hub C : une position lue dans le flux est celle de l'antenne, pas du repère au sol. */
+	r = mh_q(db, "UPDATE bases SET ref_x = $2, ref_y = $3, ref_z = $4, ref_source = $5, ref_point = NULLIF(ref_point, 'marker') WHERE mountpoint = $1 AND ref_x IS NULL",
 		 5, uv, nullptr);
 	if (!mh_db_ok(r))
 		return dberr(r, "référence", err, el);

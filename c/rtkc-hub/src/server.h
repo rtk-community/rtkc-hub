@@ -11,6 +11,7 @@
 /* Lance l'écoute (HUB_BIND, et HUB_TLS_BIND si présent) et tourne jusqu'à SIGTERM ou SIGINT ;
  * arrêt propre : plus de nouvelle connexion, requêtes en cours terminées, puis sortie.
  * Rend 0 après un arrêt propre, -1 si l'écoute n'a pas pu démarrer. */
-NODISCARD int mh_server_run(mh_app *app);
+/* `arret_demande` (ou nullptr) : appelée une fois, dans le fil réseau, au premier SIGTERM ou SIGINT. */
+NODISCARD int mh_server_run(mh_app *app, void (*arret_demande)(void));
 
 #endif

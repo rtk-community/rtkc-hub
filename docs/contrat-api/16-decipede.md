@@ -5,7 +5,7 @@ Decipede (https://github.com/philippebourcier/decipede) est un firmware de stati
 le firmware (`CONFIG_URL?b=<identifiant>`), envoie sa télémétrie à `telemetry_url` et ses mises à
 jour à `firmware_url`, toutes deux lues dans la configuration. Ce document décrit comment le hub
 tient ces trois rôles pour qu'une station Decipede soit une base de premier rang du réseau,
-sans toucher au firmware. Comparaison : `docs/decipede-et-rtkc.md`.
+sans toucher au firmware.
 
 ## 16.1 Identité, secret de réseau, appairage
 
@@ -101,8 +101,7 @@ montre la version annoncée (`fw` de la télémétrie) contre la version publié
 - Le firmware retombe en HTTP pour `config.json` après trois échecs TLS (`src/config.c`) : le hub
   **ne sert rien en HTTP** sur les quatre routes du firmware (404 muet, comme un mauvais jeton),
   sauf depuis la boucle locale (essais) ou si `HUB_STATION_HTTP=any`. Le repli lui-même expose
-  l'URL (donc le jeton) et, chez un serveur qui répondrait sur le port 80, la configuration ;
-  issue proposée à l'auteur : `deploy/decipede/upstream/issue-config-http-fallback.md`.
+  l'URL (donc le jeton) et, chez un serveur qui répondrait sur le port 80, la configuration.
 - Le mot de passe de source n'est donné qu'à la station associée, par le jeton de réseau ; il est
   renouvelable depuis la fiche de base (la configuration suivante le porte).
 - Le jeton de réseau n'ouvre rien d'autre que ces trois chemins.
