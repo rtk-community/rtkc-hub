@@ -323,7 +323,7 @@ static void escalade(void)
 	CHECK(mh_escalade_permis(1000, 1000 + 5 * 60 * 1000));
 
 	/* Texte du message */
-	mh_escalade_alerte une[1] = {{"critical", "caster", nullptr, "caster injoignable", 31 * 60 + 5}};
+	mh_escalade_alerte une[1] = {{"critical", "caster", nullptr, "caster injoignable", 31 * 60 + 5, 31 * 60 + 5}};
 	mh_buf b;
 	mh_buf_init(&b, 0);
 	mh_escalade_texte(une, 1, 30, &b);
@@ -332,9 +332,19 @@ static void escalade(void)
 	      !strcmp(b.data, "Hub de RTK Community — escalade : 1 alerte sans réponse depuis plus de 30 min\n"
 			      "🔴 caster : caster injoignable (ouverte depuis 31 min)"));
 	mh_buf_free(&b);
+	/* Alerte montée : le message dit depuis quand elle est à ce niveau, et depuis quand elle est ouverte. */
+	mh_escalade_alerte montee[2] = {{"critical", "caster", nullptr, "x", 151 * 60, 31 * 60},
+					{"warning", "caster", nullptr, "y", 151 * 60, 32 * 60}};
+	mh_buf_init(&b, 0);
+	mh_escalade_texte(montee, 2, 30, &b);
+	mh_buf_putc(&b, 0);
+	CHECK(!mh_buf_failed(&b) &&
+	      strstr(b.data, " : x (critique depuis 31 min, ouverte depuis 151 min)") != nullptr &&
+	      strstr(b.data, " : y (avertissement depuis 32 min, ouverte depuis 151 min)") != nullptr);
+	mh_buf_free(&b);
 	mh_escalade_alerte v[13];
 	for (size_t i = 0; i < 13; i++)
-		v[i] = (mh_escalade_alerte){i ? "warning" : "critical", "surveillance", "BASE1", "hors ligne", 3600};
+		v[i] = (mh_escalade_alerte){i ? "warning" : "critical", "surveillance", "BASE1", "hors ligne", 3600, 3600};
 	mh_buf_init(&b, 0);
 	mh_escalade_texte(v, 13, 45, &b);
 	mh_buf_putc(&b, 0);

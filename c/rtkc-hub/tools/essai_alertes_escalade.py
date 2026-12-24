@@ -11,8 +11,11 @@ webhook et un faux serveur de courriel locaux. Rien ne sort de la machine. L'ess
   3. allumée : UN message réunit les alertes dues, par webhook et par courriel ; ni l'alerte acquittée, ni
      la résolue, ni la trop récente, ni l'avertissement (« critiques seulement »), ni l'information ;
   4. pas de deuxième message pour les mêmes alertes, ni avant 5 minutes pour une nouvelle ;
+     une alerte acquittée comme avertissement puis devenue critique est à acquitter de nouveau, et son
+     délai repart de là ;
   5. après un redémarrage, une seule nouvelle alerte part, les anciennes ne repartent pas ; un envoi
-     refusé (500) ne marque pas l'alerte ;
+     refusé (500) ne marque pas l'alerte ; « critiques et avertissements » : une alerte signalée comme
+     avertissement l'est de nouveau, une fois, quand elle devient critique ;
   6. éteinte de nouveau : plus rien ; réglage illisible en base : éteinte et signalée ;
   7. la table et le journal de modération ne portent aucune adresse ; GET /api/v1/alert-thresholds rend
      la valeur en vigueur des variables ALERT_* et SERVICE_PROBE_*.
@@ -160,6 +163,13 @@ def jouer(binaire, poller, base_url, racine):
             st, _ = requete(h.port, 'PUT', ROUTE, dict(bon, **faux), jeton=admin)
             verifier(400 <= st < 500, f'corps refusé, {quoi} ({st})')
         verifier(q("SELECT count(*) FROM settings WHERE key = 'alertes:escalade'") == '0', 'aucun refus gardé')
+        # Montée au niveau critique, escalade éteinte : rien ne change (acquittement gardé, rien de noté).
+        monter = lambda cle: q(f"UPDATE alerts SET level = 'critical' WHERE key = 'essai:{cle}'")  # noqa: E731
+        acquittee = lambda cle: q(f"SELECT acked_at IS NOT NULL FROM alerts WHERE key = 'essai:{cle}'")  # noqa: E731
+        alerte('avant', 'warning', reste='acked_at')
+        monter('avant')
+        verifier(acquittee('avant') == 't' and q('SELECT count(*) FROM alert_level_rises') == '0',
+                 'éteinte : une alerte qui devient critique garde son acquittement, rien n\'est noté')
         # 3. Allumée.
         alerte('b', age_min=45)
         alerte('recente', age_min=10)
@@ -179,6 +189,17 @@ def jouer(binaire, poller, base_url, racine):
         corps = m.get_payload(decode=True).decode() if not m.is_multipart() else str(m)
         verifier(len(vers) == 1 and 'astreinte@exemple.invalid' in vers[0] and 'message a' in corps and 'message b' in corps,
                  f'courriel : à la deuxième personne, les deux alertes ({vers})')
+        # Alertes ouvertes depuis 2 h comme avertissements, qui deviennent critiques maintenant.
+        alerte('repondue', 'warning', reste='acked_at')
+        alerte('montee', 'warning')
+        monter('repondue')
+        monter('montee')
+        verifier(acquittee('repondue') == 'f',
+                 'acquittée comme avertissement puis critique : à acquitter de nouveau')
+        q("UPDATE alerts SET acked_at = now() WHERE key = 'essai:repondue'")
+        q("UPDATE alerts SET message = 'renotifiée', level = 'critical' WHERE key = 'essai:repondue'")
+        verifier(acquittee('repondue') == 't', 'acquittée comme critique, renotifiée au même niveau : reste acquittée')
+        q("UPDATE alerts SET acked_at = NULL WHERE key = 'essai:repondue'")
         # 4. Une seule fois, et pas plus d'un message toutes les 5 minutes.
         alerte('c')
         time.sleep(PASSE)
@@ -208,6 +229,35 @@ def jouer(binaire, poller, base_url, racine):
         verifier(len(ETAT['webhooks']) == 1 and w.get('alerts') == 1 and 'message c' in w.get('text', ''),
                  f'elle seule, et un seul essai en 5 minutes ({len(ETAT["webhooks"])}, {w})')
         verifier(escaladees() == 'essai:a,essai:b', 'envoi refusé : l\'alerte n\'est pas marquée, elle repartira')
+        # Montées de niveau : le délai compte depuis le passage à critique, pas depuis l'ouverture.
+        journal += h.texte()
+        codes.append(h.arreter())
+        ETAT.update(statut=200, webhooks=[], courriels=[])
+        q("UPDATE settings SET value = value || '{\"critical_only\": false}' WHERE key = 'alertes:escalade'")
+        q("UPDATE alert_level_rises SET at = now() - interval '31 minutes' WHERE alert_id ="
+          " (SELECT id FROM alerts WHERE key = 'essai:repondue')")
+        h = socle.Hub(binaire, base_url, DB, racine / 'niveaux', env)
+        verifier(h.attendre(), 'le hub redémarre, « critiques et avertissements »')
+        verifier(jusqua(lambda: len(escaladees().split(',')) > 2), 'une nouvelle escalade part')
+        verifier(escaladees() == 'essai:a,essai:avertissement,essai:b,essai:c,essai:repondue',
+                 f'critique depuis 31 min : signalée ; critique depuis peu, ouverte depuis 2 h : pas encore ({escaladees()})')
+        w = (ETAT['webhooks'] or [{}])[0]
+        verifier('(critique depuis 31 min, ouverte depuis 12' in w.get('text', ''), f'le message dit les deux durées ({w})')
+        journal += h.texte()
+        codes.append(h.arreter())
+        ETAT.update(webhooks=[], courriels=[])
+        monter('avertissement')
+        q("UPDATE alert_level_rises SET at = now() - interval '31 minutes' WHERE alert_id ="
+          " (SELECT id FROM alerts WHERE key = 'essai:avertissement')")
+        h = socle.Hub(binaire, base_url, DB, racine / 'critique', env)
+        verifier(h.attendre(), 'le hub redémarre encore')
+        verifier(jusqua(lambda: len(ETAT['webhooks']) == 1), 'signalée comme avertissement, puis critique : signalée de nouveau')
+        time.sleep(PASSE)
+        w = (ETAT['webhooks'] or [{}])[0]
+        verifier(len(ETAT['webhooks']) == 1 and w.get('alerts') == 1 and 'message avertissement' in w.get('text', ''),
+                 f'elle seule, une fois ({len(ETAT["webhooks"])}, {w})')
+        verifier(q("SELECT x.level FROM alert_escalations x JOIN alerts a ON a.id = x.alert_id"
+                   " WHERE a.key = 'essai:avertissement'") == 'critical', 'le niveau signalé est noté')
         # 6. Éteinte, puis illisible.
         st, js = login(h.port, 'admin', ADMIN, None)
         admin = js['token'] if st == 200 and js else ''
@@ -236,7 +286,7 @@ def jouer(binaire, poller, base_url, racine):
         codes.append(h.arreter())
         srv.shutdown()
         smtp.shutdown()
-    verifier(all(c == 0 for c in codes) and len(codes) == 3, f'arrêts propres du hub ({codes})')
+    verifier(all(c == 0 for c in codes) and len(codes) == 5, f'arrêts propres du hub ({codes})')
     journal += h.texte()
     verifier('astreinte@' not in journal and 'crochet-secret' not in journal, 'journal du hub : aucune adresse')
     socle.ECHECS.clear()

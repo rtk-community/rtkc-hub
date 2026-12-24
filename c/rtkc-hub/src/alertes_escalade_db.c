@@ -108,12 +108,14 @@ int mh_alerts_escalader(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	const char *v[3] = {e.critiques_seules ? "t" : "f", delai, lot};
 	PGresult *r = mh_q(db,
 			   "SELECT a.id, a.level, a.source, a.mountpoint, a.message,"
-			   " EXTRACT(EPOCH FROM (now() - a.opened_at))::bigint"
-			   " FROM alerts a"
+			   " EXTRACT(EPOCH FROM (now() - a.opened_at))::bigint,"
+			   " EXTRACT(EPOCH FROM (now() - COALESCE(m.at, a.opened_at)))::bigint"
+			   " FROM alerts a LEFT JOIN alert_level_rises m ON m.alert_id = a.id"
 			   " WHERE a.resolved_at IS NULL AND a.acked_at IS NULL"
 			   " AND (a.level = 'critical' OR (a.level = 'warning' AND NOT $1::boolean))"
-			   " AND a.opened_at <= now() - make_interval(mins => $2::int)"
-			   " AND NOT EXISTS (SELECT 1 FROM alert_escalations x WHERE x.alert_id = a.id)"
+			   " AND COALESCE(m.at, a.opened_at) <= now() - make_interval(mins => $2::int)"
+			   " AND NOT EXISTS (SELECT 1 FROM alert_escalations x WHERE x.alert_id = a.id"
+			   " AND (x.level = 'critical' OR a.level <> 'critical'))"
 			   " ORDER BY a.level, a.opened_at, a.id LIMIT $3::int", /* « critical » avant « warning » */
 			   3, v, nullptr);
 	if (!mh_db_ok(r))
@@ -126,18 +128,25 @@ int mh_alerts_escalader(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	int64_t *ids = calloc((size_t)PQntuples(r), sizeof *ids);
 	size_t n = 0;
 	for (int i = 0; al && ids && i < PQntuples(r); i++) {
-		int64_t age = mh_db_i64(r, i, 5);
+		int64_t age = mh_db_i64(r, i, 5), niveau_s = mh_db_i64(r, i, 6);
 		const char *niveau = PQgetvalue(r, i, 1);
-		if (!mh_escalade_due(&e, niveau, false, false, false, age))
+		if (!mh_escalade_due(&e, niveau, false, false, false, niveau_s))
 			continue;
 		ids[n] = mh_db_i64(r, i, 0);
 		al[n++] = (mh_escalade_alerte){.niveau = niveau,
 					       .source = PQgetvalue(r, i, 2),
 					       .base = PQgetisnull(r, i, 3) ? nullptr : PQgetvalue(r, i, 3),
 					       .message = PQgetvalue(r, i, 4),
-					       .age_s = age};
+					       .age_s = age,
+					       .niveau_s = niveau_s};
 	}
-	mh_buf texte, arr;
+	mh_buf texte, arr, niv; /* niv : niveau signalé de chaque alerte, « {critical,warning} » */
+	mh_buf_init(&niv, 0);
+	mh_buf_putc(&niv, '{');
+	for (size_t i = 0; i < n; i++)
+		mh_buf_putf(&niv, "%s%s", i ? "," : "", al[i].niveau);
+	mh_buf_puts(&niv, "}");
+	mh_buf_putc(&niv, 0);
 	mh_buf_init(&texte, 0);
 	mh_buf_init(&arr, 0);
 	bool memoire = !al || !ids;
@@ -150,13 +159,15 @@ int mh_alerts_escalader(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	PQclear(r); /* al[] désignait ses textes : le message est écrit */
 	free(al);
 	free(ids);
-	if (memoire || mh_buf_failed(&texte) || mh_buf_failed(&arr)) {
+	if (memoire || mh_buf_failed(&texte) || mh_buf_failed(&arr) || mh_buf_failed(&niv)) {
+		mh_buf_free(&niv);
 		mh_buf_free(&texte);
 		mh_buf_free(&arr);
 		snprintf(err, el, "mémoire");
 		return -1;
 	}
 	if (!n) {
+		mh_buf_free(&niv);
 		mh_buf_free(&texte);
 		mh_buf_free(&arr);
 		return 0;
@@ -166,17 +177,24 @@ int mh_alerts_escalader(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	bool par_webhook = *e.webhook && webhook(e.webhook, texte.data, n, e.delai_min);
 	mh_buf_free(&texte);
 	if (!par_courriel && !par_webhook) {
+		mh_buf_free(&niv);
 		mh_buf_free(&arr);
 		mh_warn("escalade des alertes : %zu alerte(s) due(s), aucun envoi n'a réussi (nouvel essai dans 5 minutes)", n);
 		return 0;
 	}
-	const char *w[3] = {arr.data, par_courriel ? "t" : "f", par_webhook ? "t" : "f"};
-	static const unsigned T[3] = {MH_OID_INT8_ARRAY, 16, 16};
+	/* Le niveau noté est celui du message envoyé : si l'alerte devient critique pendant l'envoi d'un
+	 * avertissement, elle sera signalée de nouveau. */
+	const char *w[4] = {arr.data, par_courriel ? "t" : "f", par_webhook ? "t" : "f", niv.data};
+	static const unsigned T[4] = {MH_OID_INT8_ARRAY, 16, 16, 0};
 	PGresult *u = mh_qt(db,
-			    "INSERT INTO alert_escalations (alert_id, email, webhook)"
-			    " SELECT x, $2, $3 FROM unnest($1) AS x ON CONFLICT (alert_id) DO NOTHING",
-			    3, w, nullptr, T);
+			    "INSERT INTO alert_escalations (alert_id, level, email, webhook)"
+			    " SELECT x.id, x.niveau, $2, $3 FROM unnest($1, $4::text[]) AS x(id, niveau)"
+			    " JOIN alerts a ON a.id = x.id" /* purgée pendant l'envoi : rien à noter */
+			    " ON CONFLICT (alert_id) DO UPDATE SET at = now(), level = EXCLUDED.level,"
+			    " email = EXCLUDED.email, webhook = EXCLUDED.webhook",
+			    4, w, nullptr, T);
 	mh_buf_free(&arr);
+	mh_buf_free(&niv);
 	if (!mh_db_ok(u))
 		return dberr(u, err, el);
 	PQclear(u);

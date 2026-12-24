@@ -11,9 +11,11 @@
  *
  * Une alerte est due quand elle est ouverte (non résolue), sans accusé de réception, de niveau
  * « critical » (ou « warning » aussi si critical_only est faux ; jamais « info »), ouverte depuis
- * delay_min minutes au moins, et pas encore escaladée. Un seul message réunit les alertes dues, et
+ * delay_min minutes au moins, et pas encore escaladée. Une alerte qui monte (avertissement devenu
+ * critique) repart de là : délai compté depuis ce passage, à acquitter de nouveau, et signalée de
+ * nouveau si elle ne l'avait été que comme avertissement (déclencheur alert_level_rise). Un seul message réunit les alertes dues, et
  * il en part un au plus toutes les 5 minutes : une panne générale ne noie pas la deuxième personne.
- * Chaque alerte n'est escaladée qu'une fois (table alert_escalations, migration 0189).
+ * Chaque alerte n'est escaladée qu'une fois par niveau (table alert_escalations, migration 0189).
  * La base ne garde ni l'adresse ni le contenu du message, seulement l'alerte, la date et le canal.
  */
 #ifndef MH_ALERTES_ESCALADE_H
@@ -77,7 +79,8 @@ NODISCARD bool mh_escalade_lire(const char *txt, size_t n, bool http_permis, mh_
 /* Valeur à écrire en base ; nullptr : mémoire. */
 NODISCARD json_t *mh_escalade_valeur(const mh_escalade *e);
 
-/* Vrai si l'alerte doit être escaladée maintenant. */
+/* Vrai si l'alerte doit être escaladée maintenant. `age_s` : depuis son ouverture, ou depuis son
+ * dernier passage à un niveau plus haut ; `deja` : déjà signalée à ce niveau. */
 NODISCARD bool mh_escalade_due(const mh_escalade *e, const char *niveau, bool resolue, bool accusee, bool deja,
 			       int64_t age_s);
 
@@ -87,7 +90,8 @@ NODISCARD bool mh_escalade_permis(int64_t dernier_ms, int64_t maintenant_ms);
 
 typedef struct {
 	const char *niveau, *source, *base /* nullptr : aucune */, *message;
-	int64_t age_s;
+	int64_t age_s;	  /* depuis l'ouverture */
+	int64_t niveau_s; /* depuis le passage à ce niveau (= age_s si elle est née à ce niveau) */
 } mh_escalade_alerte;
 
 /* Texte du message pour `n` alertes dues (n ≥ 1), dans l'ordre donné : une ligne d'en-tête,

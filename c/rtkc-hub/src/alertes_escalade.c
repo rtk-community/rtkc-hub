@@ -151,7 +151,11 @@ void mh_escalade_texte(const mh_escalade_alerte *v, size_t n, int32_t delai_min,
 		mh_buf_putf(out, "\n%s %s", !strcmp(v[i].niveau, "critical") ? "🔴" : "🟠", v[i].source);
 		if (v[i].base)
 			mh_buf_putf(out, " [%s]", v[i].base);
-		mh_buf_putf(out, " : %s (ouverte depuis %" PRId64 " min)", v[i].message, v[i].age_s / 60);
+		mh_buf_putf(out, " : %s (", v[i].message);
+		if (v[i].niveau_s < v[i].age_s)
+			mh_buf_putf(out, "%s depuis %" PRId64 " min, ",
+				    !strcmp(v[i].niveau, "critical") ? "critique" : "avertissement", v[i].niveau_s / 60);
+		mh_buf_putf(out, "ouverte depuis %" PRId64 " min)", v[i].age_s / 60);
 	}
 	if (n > MH_ESC_LIGNES)
 		mh_buf_putf(out, "\n… et %zu autre%s", n - MH_ESC_LIGNES, n - MH_ESC_LIGNES > 1 ? "s" : "");

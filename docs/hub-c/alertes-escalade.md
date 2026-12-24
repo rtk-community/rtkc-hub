@@ -37,7 +37,14 @@ Une alerte est signalée à la deuxième personne quand toutes ces conditions so
 - l'alerte est ouverte et personne ne l'a acquittée (bouton de la page « Alertes ») ;
 - elle est critique, ou aussi « avertissement » si l'administrateur l'a choisi ; jamais « information » ;
 - elle est ouverte depuis le délai réglé (30 minutes d'origine, de 5 à 1440) ;
-- elle n'a pas encore été signalée : une alerte ne l'est qu'une fois.
+- elle n'a pas encore été signalée à ce niveau.
+
+**Une alerte qui passe d'avertissement à critique** (escalade allumée) repart de zéro : le délai compte
+depuis ce passage, et l'acquittement donné à l'avertissement est retiré. L'alerte redevient à acquitter
+dans la page « Alertes » : avoir vu un avertissement n'est pas avoir répondu à une alerte critique. Si elle
+avait déjà été signalée comme avertissement, elle l'est une deuxième fois. De même pour une « information »
+devenue avertissement, quand les avertissements sont concernés. Le message dit alors les deux durées
+(« critique depuis 31 min, ouverte depuis 151 min »).
 
 Un message réunit toutes les alertes dues : il en détaille 10, les critiques d'abord, et compte les
 autres. Il part un message au plus toutes les 5 minutes, même si tout le réseau tombe d'un coup. Si aucun
@@ -47,6 +54,8 @@ réussi suffit : si le webhook passe et que le courriel échoue, le courriel n'e
 Limites à connaître :
 
 - à l'allumage, les alertes déjà ouvertes depuis plus que le délai sont signalées tout de suite ;
+- le passage à critique n'est noté que si l'escalade est allumée à ce moment-là : pour une alerte montée
+  avant l'allumage, le délai compte depuis l'ouverture et un ancien acquittement vaut encore ;
 - la deuxième personne n'est pas prévenue de la fin de l'alerte ;
 - le hub ne sait pas si la première personne a lu le message : seul l'acquittement compte ;
 - si `mh-poller` est arrêté, rien ne part, comme pour les autres envois.
@@ -66,6 +75,7 @@ accentuée, virgule, deux points de suite…) est refusée tout de suite, au lie
 
 Le courriel et le webhook sont dans la table `settings` (clé `alertes:escalade`), rendus au seul
 administrateur ; prévenir la personne que son adresse y est. Les vider les efface. La table
-`alert_escalations` (migration 0189) garde l'alerte, la date et le canal, ni adresse ni contenu ; ses
-lignes partent avec l'alerte. Le journal de modération note l'allumage, l'extinction et les changements,
+`alert_escalations` (migration 0189) garde l'alerte, la date, le niveau et le canal, ni adresse ni contenu ;
+`alert_level_rises` garde l'alerte et la date de son dernier passage à un niveau plus haut. Leurs lignes
+partent avec l'alerte, et rien n'y est écrit tant que l'escalade est éteinte. Le journal de modération note l'allumage, l'extinction et les changements,
 sans adresse (`alert_escalation_on`, `_off`, `_set`).
