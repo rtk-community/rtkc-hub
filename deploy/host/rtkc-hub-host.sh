@@ -172,6 +172,8 @@ PY
 
 python3 "$HUB_DIR/deploy/host/write-host-report.py" "$D" --mark-installed || exit 1
 RECHERCHE=false
+# Suivi resté « en cours » alors que personne ne tient le verrou : refermé.
+if prendre_verrou; then python3 -I "$HUB_DIR/deploy/suivi-maj.py" refermer "$D" 9>&- || true; exec 9>&-; fi
 run_request
 python3 "$HUB_DIR/deploy/host/storage-smart.py" "$D" || true
 report

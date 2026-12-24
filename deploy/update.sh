@@ -14,6 +14,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 . deploy/maintenance.sh
 # Git sous l'identité de celui qui a cloné le dépôt, lancement par le minuteur de l'hôte compris.
 . deploy/git-depot.sh
+# Terminal fermé pendant la mise à jour : elle va au bout.
+trap '' HUP
 RECONSTRUIRE=
 if [ "${1:-}" = --reconstruire ]; then RECONSTRUIRE=1; shift; fi
 VERSION=
@@ -73,6 +75,8 @@ if [ -z "$SUITE" ] && command -v flock >/dev/null 2>&1; then
   flock -w 5 9 || { # 5 s : l'agent de l'hôte le prend un instant à chaque passage
     echo "Mise à jour refusée : une autre mise à jour ou une autre opération est en cours." >&2; exit 75; }
 fi
+. deploy/suivi-maj.sh
+suivi_debut
 # Écrite sous un nom provisoire, puis vérifiée (fin de pg_dump présente) : une copie tronquée ne
 # garde pas un nom de copie valide, que la sauvegarde chiffrée de la nuit (la plus récente des
 # backups/hub-*.sql.gz) aurait emportée à la place de la base.
@@ -88,6 +92,7 @@ fin() {
     echo "Les conteneurs déjà en service ne sont remplacés qu'à l'étape « Construction et redémarrage »." >&2
   fi
   maintenance_fin "$code"
+  suivi_fin "$code"
 }
 trap fin EXIT
 if [ -n "$SUITE" ]; then
@@ -100,6 +105,7 @@ maintenance_debut "mise à jour du hub (update.sh)"
 if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
   echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock
 fi
+suivi etape=copie
 echo "==> Sauvegarde préalable de la base"
 (
   umask 077
@@ -108,6 +114,7 @@ echo "==> Sauvegarde préalable de la base"
     || { echo "Mise à jour refusée : copie préalable de la base incomplète, rien n'a été changé." >&2; exit 1; }
   mv "$AVANT.tmp" "$AVANT"
 )
+suivi etape=recuperation
 if [ -n "$VERSION" ]; then
   echo "==> Récupération de la version $VERSION"
   depot_recuperer .
@@ -117,6 +124,7 @@ if [ -n "$VERSION" ]; then
     echo "La version $VERSION est déjà installée, ou ce hub est plus récent : rien n'a été changé."
     maj_annulee
     rm -f "$AVANT" # copie faite pour rien
+    SUIVI_ETAT=deja_a_jour
     exit 0
   fi
   maj_commencee "$AVANT_REV"
@@ -130,6 +138,7 @@ else
     echo "Pour reconstruire quand même : sudo ./deploy/update.sh --reconstruire"
     maj_finie
     rm -f "$AVANT" # copie faite pour rien
+    SUIVI_ETAT=deja_a_jour
     exit 0
   fi
   maj_commencee "$AVANT_REV"
@@ -139,7 +148,7 @@ fi
 # remplace par un nouveau fichier : sans relance, c'est l'ancienne version qui ferait la suite et
 # sauterait les étapes nouvelles (20/12/2026 sur le serveur d’essai : data/caster-conf non préparé). La suite est
 # donc relancée depuis la nouvelle version, sans refaire la copie de la base ni la récupération.
-if ! git_depot . diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maintenance.sh deploy/git-depot.sh; then
+if ! git_depot . diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maintenance.sh deploy/git-depot.sh deploy/suivi-maj.sh; then
   echo "==> update.sh a changé avec cette version : la suite est faite par la nouvelle version"
   export RTKC_MAJ_SUITE=1 RTKC_MAJ_AVANT="$AVANT" RTKC_MAJ_AVANT_REV="$AVANT_REV" \
     RTKC_MAJ_MAINT_DEBUT="$MAINTENANCE_DEBUT" RTKC_MAJ_MAINT_MOTIF="$MAINTENANCE_MOTIF"
@@ -149,6 +158,7 @@ if ! git_depot . diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maint
 fi
 fi
 maj_commencee "$AVANT_REV"
+suivi etape=preparation
 # Nouveautés d'installation appliquées à chaud (idempotent) : agent serveur et minuteur hôte.
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 # Les secrets de .env ne sont lisibles que par leur propriétaire, même si le fichier a été copié
@@ -250,11 +260,16 @@ appliquer_scripts_montes() {
   done
 }
 verify_storage_overrides
+suivi etape=construction rev="$(git_depot . rev-parse --short=12 HEAD)"
 echo "==> Construction et redémarrage"
 git_depot . update-ref -d "$MAJ_FAITE" # reposée par maj_finie : une construction coupée se refait
-DOCKER_BUILDKIT=1 docker compose build
-docker compose up -d --remove-orphans
+DOCKER_BUILDKIT=1 borne "$CONSTRUCTION_MAX" docker compose build
+suivi etape=redemarrage caster="$(caster_touche)"
+borne 1h docker compose up -d --remove-orphans
 appliquer_scripts_montes
 maj_finie
+suivi etape=verification
+attendre_hub
 docker image prune -f >/dev/null
 docker compose ps
+SUIVI_ETAT=reussie

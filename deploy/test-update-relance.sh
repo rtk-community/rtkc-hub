@@ -28,29 +28,33 @@ cat > "$t/bin/docker" <<'EOF'
 echo "docker $*" >> "$ESSAI_APPELS"
 case "$*" in
   *pg_dump*) printf -- '-- base factice\n-- PostgreSQL database dump complete\n' ;;
+  "compose ps -q backoffice") echo id-hub ;;
+  *State.Health*id-hub) echo healthy ;;
 esac
 exit 0
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$t/bin/chown"
 printf '#!/bin/sh\nexit 0\n' > "$t/bin/ip"
+printf '#!/bin/sh\nexit 1\n' > "$t/bin/systemd-inhibit" # l'essai ne retient pas l'arrêt de cette machine
 printf '#!/bin/sh\necho 127.0.0.1\n' > "$t/bin/hostname"
 # Lancé sous root (CI, conteneur), update.sh poserait des unités systemd : l'essai se dit non-root.
 printf '#!/bin/sh\nif [ "$1" = -u ]; then echo 1000; else exec /usr/bin/id "$@"; fi\n' > "$t/bin/id"
 chmod +x "$t/bin/"*
-export PATH="$t/bin:$PATH" ESSAI_APPELS="$t/appels" RTKC_MAINTENANCE_DIR="$t/maintenance"
+export PATH="$t/bin:$PATH" ESSAI_APPELS="$t/appels" RTKC_MAINTENANCE_DIR="$t/maintenance" RTKC_MAJ_RUN="$t/run"
 export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTER_NAME=essai GIT_COMMITTER_EMAIL=essai@example.invalid
 
 # Version A : update.sh et ce qu'il appelle, tels que dans ce dépôt.
 git init -q -b main "$t/a"
-mkdir -p "$t/a/deploy/caster"
-cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$t/a/deploy/"
+mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host"
+cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$racine"/deploy/suivi-maj.* "$t/a/deploy/"
+cp "$racine/deploy/host/write-host-report.py" "$t/a/deploy/host/"
 cp "$racine/deploy/caster/preparer-conf.sh" "$racine"/deploy/caster/caster*.yaml "$t/a/deploy/caster/"
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"
 git -C "$t/a" add -A && git -C "$t/a" commit -qm A
 git clone -q --bare "$t/a" "$t/origine.git"
 git clone -q "$t/origine.git" "$t/inst"
 printf 'HUB_LAN_ADDR=127.0.0.1\nHUB_TLS_SANS=127.0.0.1\n' > "$t/inst/.env"
-mkdir -p "$t/inst/data/antex" && echo factice > "$t/inst/data/antex/igs20.atx"
+mkdir -p "$t/inst/data/antex" "$t/inst/data/host" && echo factice > "$t/inst/data/antex/igs20.atx"
 
 # Version B : update.sh gagne une étape (une trace écrite juste après les nouveautés d'installation).
 git clone -q "$t/origine.git" "$t/b"
@@ -77,6 +81,8 @@ verifier '[ "$(ls "$t/inst/backups"/hub-avant-maj-*.sql.gz | wc -l)" = 1 ]' "2. 
 verifier '[ "$(wc -l < "$t/maintenance/journal.jsonl")" = 1 ] && [ ! -e "$t/maintenance/en-cours.json" ]' "3. une seule maintenance, close"
 verifier 'grep -q "\"code\": 0" "$t/maintenance/journal.jsonl"' "3. maintenance close avec le code 0"
 verifier '[ -f "$t/inst/data/caster-conf/caster.yaml" ]' "préparation du caster faite (data/caster-conf/caster.yaml)"
+suivi() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$t/inst/data/host/maj-suivi.json" "$1"; }
+verifier '[ "$(suivi etat)" = reussie ] && [ "$(grep -c "éteignez pas" "$t/sortie")" = 1 ]' "un seul suivi de part et d'autre de la relance, dit réussi"
 
 # Version C : un autre fichier change, update.sh non : pas de relance.
 echo "version C" > "$t/b/NOTES"
