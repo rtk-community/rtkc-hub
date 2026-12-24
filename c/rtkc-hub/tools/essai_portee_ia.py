@@ -79,7 +79,9 @@ REPERES = {
     r'REP-FLOTTE|repappli0001': 'application de flotte',
     r'REP-MESSAGE-ROVER': 'message envoyé à un rover',
     r'203\.0\.113\.77': "adresse IP d'un compte ou d'une attaque",
-    r'203\.0\.113\.88': "adresse IP d'une station",
+    r'203\.0\.113\.(88|x)|2001:db8:7::x': "adresse IP d'une station",
+    r'REP-STATION': "nom donné à une Station qui demande l'appairage",
+    r'4201234\.|172345\.|4780123\.': "position précise d'une base",
     r'repcompte-(proprio|lecteur|operateur)': "nom d'un compte",
     r'rep-courriel@exemple\.invalid': 'courriel',
     r'REP-TELEGRAM|REP-WEBHOOK': "contact d'un compte",
@@ -137,6 +139,19 @@ INSERT INTO base_journal (mountpoint, kind, actor, message) VALUES ('ESSAI_A', '
 INSERT INTO alerts (key, level, source, mountpoint, message, data, acked_at, acked_by) VALUES
   ('securite:leurre:203.0.113.77', 'warning', 'securite', NULL, 'Identifiant piège « repcompte-lecteur » essayé depuis 203.0.113.77.', NULL, NULL, NULL),
   ('essai:silence', 'warning', 'surveillance', 'ESSAI_A', 'ESSAI_A : plus de données depuis 203.0.113.88', '{{"ip": "203.0.113.88"}}', now(), 'repcompte-proprio');
+INSERT INTO alerts (key, level, source, mountpoint, message) VALUES
+  ('pairing:essai', 'warning', 'pairing', NULL, 'demande d''appairage : Station « REP-STATION » (203.0.113.x) : à accepter ou refuser'),
+  ('pairing-auto:essai', 'warning', 'pairing', 'ESSAI_A', 'validée automatiquement : Station « REP-STATION » (2001:db8:7::x) reliée'),
+  ('vpn:outside:ESSAI_A', 'warning', 'vpn', 'ESSAI_A', 'source refusée hors tunnel depuis 203.0.113.x'),
+  ('network:adopt:ESSAI_A:1', 'info', 'réseau', 'ESSAI_A', 'référence alignée sur le réseau par repcompte-operateur : E +0.010 N +0.020 U +0.030 m');
+UPDATE bases SET ppp_enabled = true, rtk_enabled = true WHERE mountpoint = 'ESSAI_A';
+INSERT INTO base_ppp_state (mountpoint, status, at, x, y, z, lat, lon, h, mean_x, mean_y, mean_z, mean_n)
+  VALUES ('ESSAI_A', 'fixed', now(), 4201234.567, 172345.678, 4780123.456, 10.5, 20.5, 77, 4201234.567, 172345.678, 4780123.456, 50);
+INSERT INTO base_ppp (mountpoint, fixed, x, y, z) VALUES ('ESSAI_A', true, 4201234.567, 172345.678, 4780123.456);
+INSERT INTO base_rtk_state (mountpoint, status, x, y, z, mean_x, mean_y, mean_z, mean_n)
+  VALUES ('ESSAI_A', 'fixed', 4201234.567, 172345.678, 4780123.456, 4201234.567, 172345.678, 4780123.456, 50);
+INSERT INTO base_rtk (mountpoint, fixed, x, y, z, ref_x, ref_y, ref_z)
+  VALUES ('ESSAI_A', true, 4201234.567, 172345.678, 4780123.456, 4201234.567, 172345.678, 4780123.456);
 INSERT INTO error_reports (origin, reporter, software, version, level, code, message, context, fingerprint, hour, first_at, last_at) VALUES
   ('rover', 'device:reprovdevice1', 'essai-rover', '1', 'error', 'essai', 'liaison perdue avec 198.51.100.23', '{{"device": "reprovdevice1"}}',
    'aaaaaaaaaaaaaaaaaaaaaaaa', date_trunc('hour', now()), now(), now());
@@ -145,6 +160,8 @@ INSERT INTO decipede_seen (hardware_id, last_ip) VALUES ('AABBCCDDEEFF', '203.0.
 INSERT INTO ssr_sources (name, kind, host, port, mountpoint, username, password)
   VALUES ('essai', 'ssr', '203.0.113.88', 2101, 'SSR', 'repidentifiantcaster', 'REP-SECRET');
 INSERT INTO station_tokens (token_id, mountpoint, secret_hash, created_by) VALUES ('jetonessai01', 'ESSAI_A', 'REP-SECRET', {proprio});
+INSERT INTO base_network (mountpoint, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, component_size, identifiable)
+  VALUES ('ESSAI_A', 'moved', 0.01, 0.02, 0.03, 4201234.567, 172345.678, 4780123.456, 1, 3, 30, 4, true);
 """
 
 # Valeurs des paramètres de chemin.
@@ -156,7 +173,10 @@ VARIANTES = ['/api/v1/sessions?open=false', '/api/v1/sessions?kind=client', '/ap
              '/api/v1/search?q=203.0.113', '/api/v1/search?q=901', '/api/v1/search?q=ESSAI', '/api/v1/search?q=REP',
              '/api/v1/search?q=repcompte', '/api/v1/search?q=reprovdevice1', '/api/v1/alerts?open=true',
              '/api/v1/alerts?limit=2000&codes=1', '/api/v1/rovers/stats?hours=6&max_km=100',
-             '/api/v1/rovers/stats?days=30', '/api/v1/rovers/stats?part=heatmap', '/api/v1/stats/network?hours=24']
+             '/api/v1/rovers/stats?days=30', '/api/v1/rovers/stats?part=heatmap',
+             '/api/v1/rovers/stats?part=summary', '/api/v1/rovers/stats?part=summary&days=1', '/api/v1/alerts?state=all',
+             '/api/v1/alerts?open=false', '/api/v1/search?q=REP-STATION',
+             '/api/v1/stats/network?hours=24']
 
 
 def routes_get():
@@ -194,16 +214,32 @@ def essais(args, st, racine):
         ids = {}
         for role in ('owner', 'viewer', 'operator'):
             nom = {'owner': 'repcompte-proprio', 'viewer': 'repcompte-lecteur', 'operator': 'repcompte-operateur'}[role]
-            s, b = appel(port, 'POST', '/api/v1/users', admin,
-                         {'username': nom, 'password': secrets.token_urlsafe(18), 'role': role})
+            mdp = secrets.token_urlsafe(18)
+            s, b = appel(port, 'POST', '/api/v1/users', admin, {'username': nom, 'password': mdp, 'role': role})
             ids[role] = json.loads(b)['id']
+        s, b = appel(port, 'POST', '/api/v1/auth/login', None, {'username': nom, 'password': mdp})
+        operateur = json.loads(b)['token']
         psql(st['pg_port'], GRAINE.format(proprio=ids['owner']))
+        s, b = appel(port, 'POST', '/api/v1/network/adopt', operateur, {'mountpoints': ['ESSAI_A']})
+        verifier("référence alignée sur le réseau par l'opérateur", s == 200 and json.loads(b)['adopted'] == 1, f'{s} {b[:200]}')
+        s, b = appel(port, 'GET', '/api/v1/alerts?open=false', admin)
+        textes = [a['message'] for a in json.loads(b)]
+        verifier("alerte d'alignement : numéro du compte, pas son nom",
+                 any(f"par le compte n° {ids['operator']} : E +0.010 N +0.020 U +0.030 m" in t for t in textes), textes)
 
         def compte_ia():
             s, b = appel(port, 'POST', '/api/v1/agents', admin, {'name': 'essai', 'missions': 'essai', 'expires_days': 1})
             return json.loads(b)['token']
 
         ia, n = compte_ia(), 0
+        s, b = appel(port, 'POST', '/api/v1/agent/proposals', ia, {'kind': 'note', 'title': 'Essai', 'rationale': 'Essai'})
+        s, b = appel(port, 'POST', f"/api/v1/agent/proposals/{json.loads(b)['id']}/approve", operateur)
+        verifier("proposition approuvée par l'opérateur", s == 200, f'{s} {b[:200]}')
+        s, b = appel(port, 'GET', '/api/v1/agent/proposals', ia)
+        verifier('proposition approuvée : visible du compte IA, sans le nom de qui a décidé',
+                 [(p['status'], p['decided_by']) for p in json.loads(b)['proposals']] == [('noted', None)], b[:300])
+        s, b = appel(port, 'GET', '/api/v1/agent/proposals', admin)
+        verifier("témoin : l'administrateur voit qui a décidé", 'repcompte-operateur' in b, b[:300])
         routes = [m for m, _ in routes_get()]
         verifier('routes GET lues dans src/routes_table.c', len(routes) > 250, f'{len(routes)}')
         verifier('chaque lecture permise est une route du hub', LECTURES <= set(routes), LECTURES - set(routes))
@@ -245,11 +281,14 @@ def essais(args, st, racine):
                  == ('ESSAI_A', 'active', 10.5, 20.5), b0)
         s, b = appel(port, 'GET', '/api/v1/alerts', ia)
         cles = [a['key'] for a in json.loads(b)]
-        verifier('alertes : celle de la base, pas celle de sécurité', cles == ['essai:silence'], cles)
+        verifier('alertes : celles de la base, ni sécurité, ni appairage, ni alignement',
+                 {'essai:silence', 'vpn:outside:ESSAI_A'} <= set(cles)
+                 and not [k for k in cles if k.startswith(('securite:', 'pairing', 'network:adopt:'))], cles)
         s, b = appel(port, 'GET', '/api/v1/search?q=ESSAI', ia)
         verifier('recherche : bases et alertes seulement', [g['key'] for g in json.loads(b)['groups']][:2] == ['bases', 'alerts']
                  and not {'sessions', 'reports'} & {g['key'] for g in json.loads(b)['groups']}, b[:300])
-        for q in ('198.51.100.23', 'REP-AGENT-ROVER', 'reprovdevice1', '203.0.113.77', 'repcompte'):
+        for q in ('198.51.100.23', 'REP-AGENT-ROVER', 'reprovdevice1', '203.0.113.77', 'repcompte', '203.0.113.88', '203.0.113',
+                  '203.0', 'REP-STATION', 'repcompte-operateur', '2001:db8'):
             s, b = appel(port, 'GET', f'/api/v1/search?q={q}', ia)
             verifier(f'recherche de « {q} » : rien à confirmer', s == 200 and json.loads(b)['total'] == 0, b[:300])
         s, b = appel(port, 'GET', '/api/v1/rovers/stats', ia)

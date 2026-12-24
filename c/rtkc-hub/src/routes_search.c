@@ -9,6 +9,7 @@
 #include <string.h>
 #include <wctype.h>
 
+#include "ai_contexte.h"
 #include "json.h"
 #include "outils_routes.h"
 #include "query.h"
@@ -88,11 +89,43 @@ typedef struct {
 	json_t *groups;
 	size_t total;
 	bool fail;
+	const char *ia; /* compte IA : la question, en minuscules ; nullptr sinon */
 } acc;
+
+/* Compte IA : ne garde que les résultats dont le texte rendu, une fois protégé, contient encore la
+ * question. Un résultat trouvé par une donnée masquée ou non montrée la confirmerait. */
+static bool garder_visibles(json_t *items, const char *q)
+{
+	for (size_t i = json_array_size(items); i-- > 0;) {
+		static const char *const CHAMPS[2] = {"title", "subtitle"};
+		bool vu = false;
+		for (int k = 0; k < 2 && !vu; k++) {
+			const char *s = json_string_value(json_object_get(json_array_get(items, i), CHAMPS[k]));
+			size_t n = 0;
+			char *p = s ? mh_ai_texte_proteger(s, strlen(s), &n, nullptr) : nullptr;
+			mh_buf m;
+			mh_buf_init(&m, 0);
+			if (p)
+				to_lower(p, n, &m);
+			mh_buf_puts(&m, "");
+			vu = p && !mh_buf_failed(&m) && m.data && strstr(m.data, q);
+			mh_buf_free(&m);
+			free(p);
+		}
+		if (!vu && json_array_remove(items, i) != 0)
+			return false;
+	}
+	return true;
+}
 
 static void push(acc *a, const char *key, const char *label, json_t *items)
 {
 	if (!items) {
+		a->fail = true;
+		return;
+	}
+	if (a->ia && !garder_visibles(items, a->ia)) {
+		json_decref(items);
 		a->fail = true;
 		return;
 	}
@@ -178,7 +211,9 @@ void mh_h_search_search(mh_ctx *c)
 	mh_buf_puts(&pre, pat.data + 1); /* trim_start_matches('%') : un seul « % » de tête */
 	int64_t lim = q[1].present ? q[1].i : 8;
 	lim = lim < 1 ? 1 : lim > 25 ? 25 : lim;
-	if (mh_buf_failed(&text) || mh_buf_failed(&pat) || mh_buf_failed(&pre) || !a.groups) {
+	to_lower(text.data, text.len, &low);
+	mh_buf_puts(&low, "");
+	if (mh_buf_failed(&text) || mh_buf_failed(&pat) || mh_buf_failed(&pre) || mh_buf_failed(&low) || !a.groups) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
 	}
@@ -190,7 +225,8 @@ void mh_h_search_search(mh_ctx *c)
 	mh_i64s(lim, ls);
 	mh_i64s(u.id, os);
 	/* Compte IA : ni sessions ni rapports d'erreur (chercher une adresse ou un appareil les
-	 * révélerait), ni alertes de sécurité. */
+	 * révélerait), ni alertes écartées, ni résultat dû à une donnée masquée. */
+	a.ia = u.agent ? low.data : nullptr;
 	bool owner = u.role == MH_ROLE_OWNER, staff = !owner, operator_ = u.role >= MH_ROLE_OPERATOR;
 	const char *own = owner ? os : nullptr;
 	static const unsigned t4[4] = {MH_OID_TEXT, MH_OID_INT8, MH_OID_INT8, MH_OID_TEXT};
@@ -279,7 +315,7 @@ void mh_h_search_search(mh_ctx *c)
 		goto dberr;
 	items = json_array();
 	for (int i = 0; items && i < PQntuples(r); i++) {
-		if (u.agent && !strncmp(cell(r, i, "key"), "securite:", 9))
+		if (u.agent && mh_ai_alerte_ecartee(cell(r, i, "key")))
 			continue;
 		mh_buf_reset(&b);
 		mh_buf_putf(&b, "%s · %s%s", cell(r, i, "level"), cell(r, i, "mountpoint"),
@@ -343,8 +379,6 @@ void mh_h_search_search(mh_ctx *c)
 
 	if (staff) {
 		/* Caster : lignes STR de la sourcetable générée */
-		to_lower(text.data, text.len, &low);
-		mh_buf_puts(&low, "");
 		char *src = mh_read_text(c->app->cfg.caster_config_dir, "sourcetable.dat", &tl);
 		items = json_array();
 		const char *p = src ? src : "";

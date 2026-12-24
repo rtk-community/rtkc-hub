@@ -60,6 +60,11 @@ static void textes(void)
 	texte_egal("[fe80::a1b2:3c4d]", "[[adresse IP]]");
 	texte_egal("::1", "[adresse IP]");
 	texte_egal("carte aa:bb:cc:dd:ee:ff", "carte [adresse IP]");
+	/* formes abrégées de mh_ip_tronquee */
+	texte_egal("Station essai (203.0.113.x) : à accepter", "Station essai ([adresse IP]) : à accepter");
+	texte_egal("depuis 2001:db8:0::x", "depuis [adresse IP]");
+	texte_egal("depuis 0:0:0::x.", "depuis [adresse IP].");
+	texte_egal("1.2.x, 1.2.3.xy, a::xy, hub::x", "1.2.x, 1.2.3.xy, a::xy, hub::x");
 	/* pas des adresses : heures, chemins Rust, dates */
 	texte_egal("à 12:34:56 UTC", "à 12:34:56 UTC");
 	texte_egal("rtkc_hub::error", "rtkc_hub::error");
@@ -218,17 +223,33 @@ static void sans_donnee_personnelle(void)
 static void compte_ia(void)
 {
 	json_t *v = json_loads("{\"alerts\":[{\"source\":\"securite\",\"message\":\"compte essai\"},"
-			       "{\"source\":\"securite\"},{\"source\":\"ppp\",\"message\":\"vu de 192.0.2.7\","
+			       "{\"source\":\"securite\"},{\"source\":\"pairing\",\"message\":\"Station essai\"},"
+			       "{\"key\":\"network:adopt:ESSAI:1\",\"source\":\"réseau\",\"message\":\"compte essai\"},{\"source\":\"ppp\",\"message\":\"vu de 192.0.2.7\","
 			       "\"acked_by\":\"essai\"},{\"source\":\"securite\"}],"
 			       "\"heatmap\":[{\"lat\":41.2,\"lon\":3.1,\"sessions\":3}],\"sessions\":3,"
-			       "\"sources\":[{\"name\":\"a\",\"username\":\"essai\"}]}",
+			       "\"sources\":[{\"name\":\"a\",\"username\":\"essai\",\"decided_by\":\"essai\",\"mean_x\":1.5,\"mean_y\":2.5,"
+			       "\"mean_z\":3.5}]}",
 			       0, nullptr);
 	CHECK(v && mh_agent_proteger(v) == 0);
 	char *s = json_dumps(v, JSON_COMPACT | JSON_PRESERVE_ORDER);
 	CHECK(s && !strcmp(s, "{\"alerts\":[{\"source\":\"ppp\",\"message\":\"vu de [adresse IP]\",\"acked_by\":null}],"
-			      "\"heatmap\":[],\"sessions\":3,\"sources\":[{\"name\":\"a\",\"username\":null}]}"));
+			      "\"heatmap\":[],\"sessions\":3,\"sources\":[{\"name\":\"a\",\"username\":null,"
+			      "\"decided_by\":null,\"mean_x\":null,\"mean_y\":null,\"mean_z\":null}]}"));
 	free(s);
 	json_decref(v);
+	/* carte non demandée (null) : la réponse part ; une forme imprévue est vidée */
+	static const char *const cartes[][2] = {{"{\"heatmap\":null,\"sessions\":3}", "{\"heatmap\":null,\"sessions\":3}"},
+						{"{\"heatmap\":{\"a\":1}}", "{\"heatmap\":[]}"}};
+	for (size_t i = 0; i < sizeof cartes / sizeof cartes[0]; i++) {
+		v = json_loads(cartes[i][0], 0, nullptr);
+		CHECK(v && mh_agent_proteger(v) == 0);
+		s = json_dumps(v, JSON_COMPACT | JSON_PRESERVE_ORDER);
+		CHECK(s && !strcmp(s, cartes[i][1]));
+		free(s);
+		json_decref(v);
+	}
+	CHECK(mh_ai_alerte_ecartee("pairing-auto:pr1.a") && !mh_ai_alerte_ecartee("essai:silence") &&
+	      !mh_ai_alerte_ecartee(nullptr));
 }
 
 int main(void)

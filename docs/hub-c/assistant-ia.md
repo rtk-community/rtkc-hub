@@ -30,11 +30,13 @@ Pour chaque demande (`POST /api/v1/ai/ask`) :
 
 - champs vidés (mis à `null`, la clé reste pour que le modèle voie que l'information manque) :
   `remote_host`, `remote_port`, `vpn_address`, `address`, `ip`, `host`, `hostname`, `owner_id`,
-  `email`, `decipede_id`, `hardware_id`, `acked_by`, `username`, `ref_x`, `ref_y`, `ref_z`, `x`, `y`, `z`, `str_line` ;
-- alertes de sécurité (source `securite`) : retirées, leur texte désigne des comptes ;
+  `email`, `decipede_id`, `hardware_id`, `acked_by`, `decided_by`, `username`, `ref_x`,
+  `ref_y`, `ref_z`, `x`, `y`, `z`, `mean_x`, `mean_y`, `mean_z`, `str_line` ;
+- alertes de sécurité (source `securite`), d'appairage (source `pairing`) et d'alignement sur le réseau
+  (clé `network:adopt:…`) : retirées, leur texte désigne des comptes ou des personnes ;
 - `lat` et `lon` arrondis à 0,1° (environ 10 km), comme la position d'un rover en fin de session ;
 - dans tout texte (messages d'alerte, rapports d'erreur, avis, clés d'objet, question) : adresse
-  IPv4, adresse IPv6 ou adresse matérielle → `[adresse IP]`, courriel → `[courriel]`.
+  IPv4, adresse IPv6 (même abrégées par le hub) ou adresse matérielle → `[adresse IP]`, courriel → `[courriel]`.
 
 Aucune trace de rover ne fait partie du résumé. Le journal local des demandes (`ai_requests`)
 garde la question telle qu'elle a été tapée ; il ne quitte pas le hub.
@@ -56,7 +58,8 @@ Aucun compte IA n'existe d'origine : un administrateur le crée. Ce qu'il lit es
 
 Chaque réponse passe par la même protection que ci-dessus (`mh_agent_proteger`, appelée par
 `mh_resp_json`) ; si elle échoue, rien ne part. En plus, `rovers/stats` est rendu sans la carte
-(`heatmap` vide) et la recherche ne porte ni sur les sessions ni sur les rapports d'erreur. Écart
+(`heatmap` vide) et la recherche ne porte ni sur les sessions ni sur les rapports d'erreur ; elle ne
+garde un résultat que si son texte, une fois protégé, contient encore la question. Écart
 voulu avec le hub Rust, qui n'interdisait que quelques chemins.
 
 ## Voir ce qui sera envoyé
