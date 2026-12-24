@@ -144,6 +144,8 @@ void mh_h_c_seul_maintenance_create(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_maintenance_list(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_manuel(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_accord_mes_bases(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_meteo_accord_rappel(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_meteo_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_epn_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_epn_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_iono_bases(mh_ctx *c) __attribute__((weak));
@@ -952,6 +954,9 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/bases/{mp}/meteo/accord", mh_h_c_seul_bases_meteo_accord, 0, "c_seul::bases_meteo_accord"},
 	{"GET", "/api/v1/bases/{mp}/meteo/accord", mh_h_c_seul_bases_meteo_accord_lire, 0, "c_seul::bases_meteo_accord_lire"},
 	{"GET", "/api/v1/meteo/accord/mes-bases", mh_h_c_seul_meteo_accord_mes_bases, 0, "c_seul::meteo_accord_mes_bases"},
+	/* « Bases couvertes » : vue d'ensemble sans aucun appel sortant, et rappel aux propriétaires (src/routes_meteo_bases.c). */
+	{"GET", "/api/v1/meteo/bases", mh_h_c_seul_meteo_bases, 0, "c_seul::meteo_bases"},
+	{"POST", "/api/v1/meteo/accord/rappel", mh_h_c_seul_meteo_accord_rappel, 0, "c_seul::meteo_accord_rappel"},
 	/* Page d'état publique des points de montage, éteinte par défaut (src/routes_etat_public.c). */
 	{"GET", "/points-de-montage", mh_h_c_seul_etat_page, 0, "c_seul::etat_page"},
 	{"GET", "/api/v1/public-status/settings", mh_h_c_seul_etat_reglage_lire, 0, "c_seul::etat_reglage_lire"},

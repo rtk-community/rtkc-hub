@@ -50,12 +50,13 @@
 #include "query.h"
 #include "routes.h"
 #include "routes_bases.h"
+#include "routes_meteo_commun.h"
 
 #include "mh_common.h"
 
 #define CLE "meteo:sources"
 #define CLE_ETAT "meteo:sources:etat:"
-#define CLE_ACCORD "meteo:accord:"
+#define CLE_ACCORD MH_METEO_CLE_ACCORD
 #define CLE_ALT "meteo:sources:altitude" /* réglage de la correction d'altitude (meteo_alt.h) */
 #define NOTE                                                                                                           \
 	"Valeurs d'un modèle météo public rangées par cellule de grille (jamais la position exacte de la base) ; "     \
@@ -1823,4 +1824,27 @@ out:
 	mh_qfields_free(q, 1);
 	mh_user_free(&u);
 	mh_db_release(c->app->db, db);
+}
+
+/* ------------------------------------------------------------------ prêté aux autres routes météo (routes_meteo_commun.h) */
+
+mh_db *mh_meteo_entree(mh_ctx *c, mh_user *u, bool admin)
+{
+	return entree(c, u, admin);
+}
+
+int mh_meteo_reglage_charger(mh_db *db, mh_meteo_reglage *g)
+{
+	bool illisible;
+	return reglage_lire(db, g, &illisible, nullptr);
+}
+
+const char *mh_meteo_absente(const mh_meteo_reglage *g)
+{
+	return source_absente(g);
+}
+
+json_t *mh_meteo_attribution(const mh_meteo_reglage *g)
+{
+	return vue_attribution(g);
 }
