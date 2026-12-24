@@ -50,17 +50,22 @@ var Systeme = (function () {
   }
   function bouton(libelle, o) {
     o = o || {};
-    // Refusé par le hub et par la machine pendant une mise à jour du hub (o.maj) : grisé, raison écrite par gele().
-    if (o.maj && gelee()) { return '<button type="button" disabled style="' + BTN + 'background:transparent;color:var(--mut);border:1px solid var(--line);cursor:not-allowed">' + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>"; }
+    // Refusé par le hub et par la machine pendant une mise à jour du hub, ou qui effacerait celle qui est demandée
+    // (o.maj) : grisé, raison écrite par gele(). « Annuler la demande » (o.maj: "annuler") reste actif avant le début.
+    if (o.maj && gelee() && !(o.maj === "annuler" && gelee() === "demande")) { return '<button type="button" disabled style="' + BTN + 'background:transparent;color:var(--mut);border:1px solid var(--line);cursor:not-allowed">' + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>"; }
     var st = BTN + (o.plein ? "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)"
       : o.danger ? "background:var(--warn);color:var(--onacc);border:1px solid var(--warn)"
         : "background:transparent;color:var(--ink);border:1px solid var(--line)");
     var id = o.horsPage ? "" : ' data-vr="' + rendu + ":" + marque(o) + '"';
     return '<button type="button" style="' + st + '"' + (o.attrs || "") + id + ">" + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>";
   }
-  function gelee() { return !!Vigie.majEnCours && Vigie.majEnCours(); }
+  var GEL = { fr: { en_cours: "Boutons grisés : refusés pendant la mise à jour du hub.", sans_nouvelles: "Boutons grisés : la mise à jour du hub continue peut-être.",
+      demande: "Boutons grisés : une mise à jour du hub va commencer. Pour autre chose, annuler d’abord la demande." },
+    en: { en_cours: "Greyed out: refused while the hub is updating.", sans_nouvelles: "Greyed out: the hub update may still be running.",
+      demande: "Greyed out: a hub update is about to start. For anything else, cancel the request first." } };
+  function gelee() { return Vigie.majGel ? Vigie.majGel() : ""; }
   function gele(lg) {
-    return gelee() ? '<p data-gele style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--ink2)">' + (lg === "en" ? "Greyed out: refused while the hub is updating." : "Boutons grisés : refusés pendant la mise à jour du hub.") + "</p>" : "";
+    return gelee() ? '<p data-gele style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--ink2)">' + GEL[lg === "en" ? "en" : "fr"][gelee()] + "</p>" : "";
   }
   // Interrupteur : vert quand c'est allumé. Avec o.act, un vrai bouton (role=switch : clic, Espace, Entrée) relié
   // comme les autres ; sans action (droits insuffisants), une image qui montre seulement l'état.

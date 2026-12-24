@@ -243,9 +243,11 @@
   // « HEAD » (agent de la machine plus ancien, dépôt sans branche) n'est pas un nom de branche.
   function brancheDe(up, x) { return up.hub_branch && up.hub_branch !== "HEAD" ? up.hub_branch : x.suivie; }
   // Mise à jour coupée ou ratée que l'on peut redemander telle quelle : son action, sinon null. Ratée à la
-  // vérification, elle est déjà installée : la refaire répondrait « déjà à jour ».
-  function aReprendre() {
-    var v = Vigie.maj ? Vigie.maj() : null;
+  // vérification, elle est déjà installée : la refaire répondrait « déjà à jour ». Une version précise ne se
+  // reprend que si elle est encore celle que le hub propose : il refuserait toute autre.
+  function aReprendre(d) {
+    var v = Vigie.maj ? Vigie.maj() : null, p = d.version && d.version.version;
+    if (v && v.action !== "hub-update" && !(p && v.action === "hub-update@" + p.tag)) { return null; }
     return v && (v.etat === "echec" || v.etat === "interrompue") && !v.demande && v.action && v.etape !== "verification" ? v : null;
   }
   function sansV(tag) { return String(tag || "").replace(/^v/, ""); }
@@ -260,9 +262,10 @@
     if (m) { h += p("<strong>" + esc((x.vMain[m.severity] || x.vMain["defaut-grave"])(sansV(m.tag))) + "</strong> " + x.vMainAide, ";overflow-wrap:anywhere"); }
     if (vu) { h += p(esc((lg === "en" ? vu.en || vu.fr : vu.fr || vu.en) || x.vSansResume), ";overflow-wrap:anywhere"); }
     if (v && !v.announced) { h += p(x.vAvant); }
-    // Construction ratée : la version est encore proposée, mais son code est déjà là sans être en service.
-    if (r.unfinished && (v || r.reason !== "unfinished")) { h += p("<strong>" + esc(v ? x.vInacheve : x.vRaison.unfinished) + "</strong>"); }
-    if (r.state === "non_verifiable") {
+    // Construction ratée : la version est encore proposée, mais son code est déjà là sans être en service. Déjà
+    // dit au-dessus de « Reprendre » quand ce bouton est là.
+    if (r.unfinished && !reprise && (v || r.reason !== "unfinished")) { h += p("<strong>" + esc(v ? x.vInacheve : x.vRaison.unfinished) + "</strong>"); }
+    if (r.state === "non_verifiable" && !(reprise && r.reason === "unfinished")) {
       h += p((v ? "<strong>" + x.vEtat.non_verifiable + ".</strong> " : "") + esc(x.vRaison[r.reason] || x.vRaison.failed) +
         (/^(history|unfinished)$/.test(r.reason) ? "" : " " + (vu ? x.vEncore : x.vInconnu)));
     } else if (x.vPlus[r.state] && !m) { h += p(esc(x.vPlus[r.state])); }
@@ -288,7 +291,7 @@
     var c = '<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><span style="font-size:15px;font-weight:600">' +
       esc(x.hubV(inv.hub_version || x.versionInc)) + "</span>" + (d.version ? "" : '<span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' +
       esc(texteHub(up, nouveau, x)) + "</span>") + "</div>";
-    var admin = role(d, "admin"), rep = admin ? aReprendre() : null, dev = "", vu = d.version;
+    var admin = role(d, "admin"), rep = admin ? aReprendre(d) : null, dev = "", vu = d.version;
     // Aucune version publiée, ou mise à jour inachevée sans version à montrer : le dernier code est l'action utile.
     var utile = !vu || vu.state === "aucune_publiee" || vu.unfinished && !vu.version;
     var boutonDev = admin && !(rep && rep.action === "hub-update") ? S.bouton(x.installer, { plein: utile && !rep, icone: "horloge", maj: true, act: "hub-update" }) : "";
@@ -322,7 +325,7 @@
     }
     var b = "";
     if (admin) {
-      b = S.bouton(x.systeme, { maj: true, act: "upgrade" }) + (st.request ? S.bouton(x.annulerDemande, { maj: true, act: "annuler-demande" }) : "");
+      b = S.bouton(x.systeme, { maj: true, act: "upgrade" }) + (st.request ? S.bouton(x.annulerDemande, { maj: "annuler", act: "annuler-demande" }) : "");
     }
     if (montrer && la.output) { b += S.bouton(x.compteRendu, { act: "sortie" }); }
     var droite = d.version ? x.vCourt[d.version.state] || x.vCourt.non_verifiable : nouveau === null ? (releve(up) ? x.nonVerif : "") : nouveau ? x.disponibles(nouveau) : x.aJourD;

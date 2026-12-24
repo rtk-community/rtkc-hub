@@ -35,6 +35,7 @@ const VIDE = { reason: null, checked_at: '2027-01-10T08:55:00Z', tried_at: '2027
   hidden_candidates: 0, version: null, manual: null, banner: null, search: { state: 'none', at: null }, candidates: false };
 const V = { tag: 'v1.0.1', published_at: '2027-01-10T07:00:00Z', severity: 'normale', announced: true, due_at: null, fr: 'Corrige la carte.', en: 'Fixes the map.' };
 const DISPO = Object.assign({}, VIDE, { state: 'disponible', version: V, banner: { tag: 'v1.0.1', severity: 'normale', fr: V.fr, en: V.en } });
+const V2 = Object.assign({}, DISPO, { version: Object.assign({}, V, { tag: 'v1.0.2' }), banner: Object.assign({}, DISPO.banner, { tag: 'v1.0.2' }) });
 const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2], frontal: ['assemblage', 1, 3], 'autre-image': ['assemblage', 1, 2] };
 
 (async () => {
@@ -102,6 +103,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
     const RED = (caster) => suivi({ etape: 'redemarrage', caster });
     const cas = [
       ['demandee', { etat: 'aucun', demande: { action: 'hub-update', requested_at: '2027-01-10T08:58:00Z' } }, /^Mise à jour du hub demandée à 09:58\. Elle commence dans 5 minutes au plus\. Ouvrir/, /^Hub update requested at 09:58\. It starts within 5 minutes\. Open/],
+      ['tardive', { etat: 'aucun', demande: { action: 'hub-update', requested_at: '2027-01-10T08:53:00Z' } }, /^Mise à jour du hub demandée à 09:53, pas commencée : la machine n’a pas pris la demande\. Sur la machine : systemctl status rtkc-hub-host\.timer/, /^Hub update requested at 09:53, not started: the machine did not take the request\. On the machine: systemctl status rtkc-hub-host\.timer/],
       ['copie', suivi({ etape: 'copie' }), /^Mise à jour du hub en cours\. N’éteignez pas et ne redémarrez pas la machine\. Copie de la base\. ▸ Copie de la base ○ Récupération/, /^Hub update in progress\. Do not power off or restart the machine\. Copying the database\./],
       ['recuperation', suivi({ etape: 'recuperation' }), /Récupération du nouveau code\. ✓ Copie de la base ▸ Récupération ○ Préparation/, /Fetching the new code\./],
       ['preparation', suivi({ etape: 'preparation' }), / Préparation\. ✓/, / Preparing\. ✓/],
@@ -111,13 +113,15 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       ['redemarrage-remplace', RED('remplace'), /Vigie et le caster vont se couper un court instant\. Les rovers seront déconnectés, puis pourront se reconnecter\./, /Rovers will be disconnected and can then reconnect\./],
       ['redemarrage-inconnu', RED('inconnu'), /Les rovers seront peut-être déconnectés\./, /Rovers may be disconnected\./],
       ['verification', suivi({ etape: 'verification' }), /La nouvelle version démarre\. Vérification\./, /The new version is starting\. Checking\./],
-      ['sans-nouvelles', suivi({ etat: 'sans_nouvelles', silence_s: 245 }), /Pas de nouvelles depuis 4 min\. Ne redémarrez pas encore : la machine vérifie toutes les 5 minutes\./, /No news for 4 min\. Do not restart yet: the machine checks every 5 minutes\./],
+      ['sans-nouvelles', suivi({ etat: 'sans_nouvelles', silence_s: 245 }), /ne redémarrez pas la machine\. Pas de nouvelles depuis 4 min : la mise à jour continue peut-être\. Pour voir où elle en est, sur la machine : sudo tail \/run\/rtkc-hub-maj\/journal/, /No news for 4 min: the update may still be running\. To see how far it is, on the machine: sudo tail \/run\/rtkc-hub-maj\/journal/],
       ['reussie', fini('reussie', { etape: 'verification' }), /^Mise à jour du hub terminée à 09:50, en 38 min\. Révision en service : 39f5c25\. Ouvrir .* Recharger la page Fermer$/, /^Hub update finished at 09:50, in 38 min\. Revision in service: 39f5c25\. Open .* Reload the page Close$/],
+      ['reussie-veille', fini('reussie', { etape: 'verification', fin: '2027-01-09T14:00:00Z' }), /^Mise à jour du hub terminée le 9 janv\. 2027 à 15:00, en 38 min\./, /^Hub update finished on 9 Jan 2027 at 15:00, in 38 min\./],
+      ['echec-ancien', fini('echec', { fin: '2026-12-20T14:00:00Z' }), /^Mise à jour du hub : échec le 20 déc\. 2026 à 15:00, étape « Construction »\./, /^Hub update failed on 20 Dec 2026 at 15:00, step “Building”\./],
       ['deja', fini('deja_a_jour', { etape: 'recuperation' }), /^Le hub est déjà à jour\. Rien n’a été installé, rien n’a été coupé\./, /^The hub is already up to date\. Nothing was installed, nothing was interrupted\./],
-      ['echec-construction', fini('echec'), /^Mise à jour du hub : échec à l’étape « Construction »\. L’ancienne version n’a pas été remplacée\./, /^Hub update failed at “Building”\. The previous version was not replaced\./],
-      ['echec-redemarrage', fini('echec', { etape: 'redemarrage' }), /échec à l’étape « Redémarrage »\. Des services ont pu être remplacés et d’autres non\./, /Some services may have been replaced and others not\./],
-      ['echec-verification', fini('echec', { etape: 'verification' }), /La nouvelle version est installée, mais Vigie n’a pas répondu à temps\./, /The new version is installed, but Vigie did not answer in time\./],
-      ['interrompue', fini('interrompue', { cause: 'redemarrage', fin: null, duree_s: null }), /^Mise à jour du hub interrompue à l’étape « Construction »\. La machine a redémarré\. L’ancienne version n’a pas été remplacée\./, /^Hub update interrupted at “Building”\. The machine restarted\./],
+      ['echec-construction', fini('echec'), /^Mise à jour du hub : échec à 09:50, étape « Construction »\. L’ancienne version n’a pas été remplacée\. La cause est dans le compte rendu, ou dans le terminal où elle a été lancée\./, /^Hub update failed at 09:50, step “Building”\. The previous version was not replaced\. The cause is in the report, or in the terminal it was started from\./],
+      ['echec-redemarrage', fini('echec', { etape: 'redemarrage' }), /échec à 09:50, étape « Redémarrage »\. Des services ont pu être remplacés et d’autres non\./, /Some services may have been replaced and others not\./],
+      ['echec-verification', fini('echec', { etape: 'verification' }), /La nouvelle version est installée, mais le caster ou Vigie n’a pas répondu en 3 minutes\. Le compte rendu, ou le terminal, dit lequel\. Ouvrir/, /The new version is installed, but the caster or Vigie did not answer within 3 minutes\. The report, or the terminal, says which\. Open/],
+      ['interrompue', fini('interrompue', { cause: 'redemarrage', fin: null, duree_s: null }), /^Mise à jour du hub commencée à 09:48, interrompue à l’étape « Construction »\. La machine a redémarré\. L’ancienne version n’a pas été remplacée\./, /^Hub update started at 09:48, interrupted at “Building”\. The machine restarted\./],
       ['illisible', { etat: 'illisible', demande: null }, /^Suivi de la mise à jour du hub illisible\. Voir le compte rendu\./, /tracking unreadable\. See the report\./],
     ];
     for (const [nom, vue, fr, en] of cas) {
@@ -180,7 +184,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       ok(await s.bloc.locator('main h1').count() === 1, 'hub muet (' + muet + ') : la page reste, le bandeau le dit');
       if (muet === 'coupe') { await capture(s, 'hub-muet-1440'); await s.page.setViewportSize({ width: 390, height: 844 }); await capture(s, 'hub-muet-390'); }
       for (let k = 0; k < 13; k++) { await s.page.clock.runFor(30000); }
-      await s.bloc.locator('[data-maj-bandeau]', { hasText: 'Le hub n’est pas revenu depuis 6 min. Sur la machine : docker compose ps, puis docker compose logs --tail 50 backoffice.' }).waitFor();
+      await s.bloc.locator('[data-maj-bandeau]', { hasText: 'Le hub n’est pas revenu depuis 6 min. Dans le dossier du hub, sur la machine : docker compose ps, puis docker compose logs --tail 50 backoffice.' }).waitFor();
       ok(true, 'muet depuis plus de 5 minutes : que faire sur la machine');
       s.h.muet = false; s.h.suivi = fini('reussie', { fin: '2027-01-10T09:06:00Z' });
       await s.page.clock.runFor(6000);
@@ -199,6 +203,9 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       await s.page.clock.runFor(6000);
       await s.bloc.locator('[data-maj-bandeau]', { hasText: 'Le hub ne répond pas pour l’instant.' }).waitFor();
       ok(true, 'muet pendant la construction : ne prétend pas qu’il redémarre');
+      for (let k = 0; k < 13; k++) { await s.page.clock.runFor(30000); }
+      await s.bloc.locator('[data-maj-bandeau]', { hasText: 'Vigie ne joint plus le hub depuis 6 min. Vérifiez d’abord la connexion de cet appareil. Si elle est bonne, dans le dossier du hub, sur la machine : docker compose ps' }).waitFor();
+      ok(true, 'muet plus de 5 minutes pendant la construction : d’abord la connexion de l’appareil');
       s.h.muet = false; s.h.suivi = AUCUN;
       await s.page.clock.runFor(6000);
       await s.b.waitFor({ state: 'detached' });
@@ -231,6 +238,37 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       await s.fermer();
     }
 
+    { // illisible : rien ne distingue deux suivis illisibles, fermé pour cet onglet seulement
+      const s = await ouvrir({ page: 'accueil.html', suivi: { etat: 'illisible', demande: null } });
+      await s.etat('illisible');
+      await s.bloc.locator('[data-maj-fermer]').click();
+      await s.b.waitFor({ state: 'detached' });
+      eq(await s.page.evaluate(() => [localStorage.getItem('rtkc.maj.fermee'), sessionStorage.getItem('rtkc.maj.fermee')]), [null, 'illisible'], 'suivi illisible fermé : dans cet onglet, pas pour toujours');
+      await s.fermer();
+    }
+    for (const annulee of [false, true]) { // demande que la machine ne prend jamais
+      const s = await ouvrir({ page: 'accueil.html', suivi: { etat: 'aucun', demande: { action: 'hub-update', requested_at: new Date(T0).toISOString().replace('.000', '') } } });
+      await s.etat('demandee');
+      if (!annulee) { for (let k = 0; k < 20; k++) { await s.page.clock.runFor(30000); } }
+      s.h.suivi = AUCUN;
+      await s.page.clock.runFor(6000);
+      if (annulee) {
+        await s.b.waitFor({ state: 'detached' });
+        ok(true, 'demande annulée : le bandeau s’en va, rien d’inventé');
+      } else {
+        await s.etat('perdue');
+        ok(/^Mise à jour du hub demandée à 10:00, pas commencée : la machine n’a pas pris la demande\. .* La demande est abandonnée : à refaire\./.test(await s.texte()), 'demande jamais prise : dite abandonnée, que faire');
+        await capture(s, 'demande-abandonnee-1440');
+        await s.page.clock.runFor(31000);
+        eq(await s.b.count(), 1, '... et cela reste affiché');
+        await s.bloc.locator('[data-maj-fermer]').click();
+        await s.b.waitFor({ state: 'detached' });
+        await s.page.clock.runFor(31000);
+        eq(await s.b.count(), 0, '... jusqu’à « Fermer »');
+      }
+      await s.fermer();
+    }
+
     // ---- 5. boutons refusés : grisés, avec la raison ; rendus à la fin
     for (const [page, noms, libre] of [['mises-a-jour.html', ['Mettre à jour le système', 'Mettre à jour'], 'Rechercher'], ['serveur.html', ['Redémarrer…', 'Nettoyer les fichiers temporaires', 'Mettre à jour le système'], null]]) {
       const s = await ouvrir({ page, suivi: suivi(), release: DISPO, host: { updates: { apt_count: 3, reboot_required: false } } });
@@ -243,6 +281,24 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       await s.page.clock.runFor(6000);
       await s.bloc.locator('main button:enabled', { hasText: noms[0] }).first().waitFor();
       eq(await s.bloc.locator('main [data-gele]').count(), 0, page + ' : boutons rendus à la fin');
+      await s.fermer();
+    }
+    for (const [quoi, vue, raison, annuler] of [
+      ['mise à jour demandée', { etat: 'aucun', demande: { action: 'hub-update@v1.0.1', requested_at: '2027-01-10T08:59:00Z' } }, /une mise à jour du hub va commencer\. Pour autre chose, annuler d’abord la demande\./, true],
+      ['sans nouvelles', suivi({ etat: 'sans_nouvelles', silence_s: 245 }), /la mise à jour du hub continue peut-être\./, false]]) {
+      const s = await ouvrir({ page: 'serveur.html', suivi: vue, release: DISPO, host: { request: 'hub-update@v1.0.1', requested_by: 'Camille', requested_at: '2027-01-10T08:59:00Z', updates: { apt_count: 3, reboot_required: false } } });
+      await s.b.waitFor();
+      for (const nom of ['Redémarrer…', 'Nettoyer les fichiers temporaires', 'Mettre à jour le système']) { await s.bloc.locator('main button:disabled', { hasText: nom }).first().waitFor(); }
+      ok(raison.test(await s.texte('main [data-gele]')), quoi + ' : redémarrer, nettoyer et paquets grisés, raison écrite');
+      eq(await s.bouton('Annuler la demande').isEnabled(), annuler, quoi + ' : « Annuler la demande » ' + (annuler ? 'actif' : 'grisé'));
+      await capture(s, 'serveur-' + (annuler ? 'demandee' : 'sans-nouvelles') + '-1440', true);
+      if (annuler) {
+        await s.bouton('Annuler la demande').click();
+        s.h.suivi = AUCUN;
+        await s.page.clock.runFor(6000);
+        await s.bloc.locator('main button:enabled', { hasText: 'Redémarrer…' }).first().waitFor();
+        eq(s.h.ecritures, [['DELETE', '/api/v1/host/request', null]], 'demande annulée : les boutons reviennent');
+      }
       await s.fermer();
     }
     { // demandée d'un onglet resté en arrière : refus du hub montré tel quel
@@ -263,6 +319,11 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       ['aucune version publiée', AUCUN, Object.assign({}, VIDE, { state: 'aucune_publiee', installed_tag: null }), ['Mettre à jour le hub'], true],
       ['échec de la version montrée', fini('echec'), DISPO, ['Reprendre la mise à jour'], false],
       ['échec du code en développement', fini('echec', { action: 'hub-update' }), DISPO, ['Reprendre la mise à jour'], false],
+      ['échec, version suivante parue', fini('echec'), V2, ['Mettre à jour'], false],
+      ['échec, version suspendue depuis', fini('echec'), Object.assign({}, VIDE, { state: 'aucune_proposee' }), [], false],
+      ['échec, code récupéré', fini('echec'), Object.assign({}, DISPO, { unfinished: true }), ['Reprendre la mise à jour'], false],
+      ['échec du code en développement, code récupéré', fini('echec', { action: 'hub-update' }), Object.assign({}, VIDE, { state: 'non_verifiable', reason: 'unfinished', unfinished: true }), ['Reprendre la mise à jour'], false],
+      ['échec, version suspendue, code récupéré', fini('echec'), Object.assign({}, VIDE, { state: 'non_verifiable', reason: 'unfinished', unfinished: true }), ['Mettre à jour le hub'], true],
       ['échec à la vérification : rien à reprendre', fini('echec', { etape: 'verification' }), DISPO, ['Mettre à jour'], false],
       ['action inconnue : rien à reprendre', fini('interrompue', { action: null }), DISPO, ['Mettre à jour'], false],
     ]) {
@@ -270,6 +331,8 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       if (vue !== AUCUN) { await s.b.waitFor(); }
       if (/^Reprendre/.test(attendu[0] || '')) { await s.bloc.locator('[data-reprendre]').waitFor(); }
       eq(await pleins(s), attendu, quoi + ' : bouton principal');
+      if (!/^Reprendre/.test(attendu[0] || '')) { eq(await s.bloc.locator('[data-reprendre]').count(), 0, quoi + ' : pas de « Reprendre »'); }
+      else { ok(!/La relancer avec/.test(await s.bloc.locator('main').innerText()), quoi + ' : ne renvoie pas à un bouton absent'); }
       eq(await dev(s).isVisible(), devVisible, quoi + ' : code en développement ' + (devVisible ? 'visible' : 'rangé dans « Avancé »'));
       eq(await s.bloc.locator('main a[href="mises-a-jour.html"], .main:not(main) a[href="mises-a-jour.html"]').count(), 0, quoi + ' : pas de lien vers la page où l’on est');
       if (vue !== AUCUN || devVisible) { await capture(s, 'page-' + (devVisible ? 'aucune-version' : quoi.normalize('NFD').replace(/[^a-z ]/gi, '').replace(/ +/g, '-').toLowerCase()), true); }

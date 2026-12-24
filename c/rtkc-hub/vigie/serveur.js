@@ -429,7 +429,7 @@
     var b = "";
     if (admin(d)) {
       b = S.bouton(x.actions.upgrade[0], { maj: true, act: "upgrade" }) +
-        (st.request ? S.bouton(x.annulerDemande, { maj: true, act: "annuler-demande" }) : "") + LIEN_MAJ + x.lienMaj + "</a>";
+        (st.request ? S.bouton(x.annulerDemande, { maj: "annuler", act: "annuler-demande" }) : "") + LIEN_MAJ + x.lienMaj + "</a>";
     }
     if (la && la.output) { b += S.bouton(x.sortie, { act: "sortie" }); }
     return '<section class="p c6">' + S.tete("telecharger", x.demandes, up.at ? x.releve(S.quand(up.at, lg)) : "") + c + (b ? S.rangee(b) : "") +
