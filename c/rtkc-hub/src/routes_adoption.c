@@ -25,6 +25,9 @@
  *   - une moyenne qui n'est pas au même point que la référence (repère au sol d'un côté, antenne de
  *     l'autre) est refusée (409) : elle serait enregistrée sous un point qui n'est pas le sien
  *     (point_reference.h) ;
+ *   - une moyenne calculée avec un autre repère, un autre point, une autre hauteur ou une autre antenne
+ *     que ceux de la base est refusée (409), même quand le service PPP est arrêté : ses réglages sont
+ *     notés avec elle (table base_ppp_mean_settings, migration 0191) ;
  *   - la mise à jour de la sourcetable (castercfg::sync, gardée comme le Rust) n'est pas une
  *     diffusion de la référence : son échec est journalisé et rendu dans « sourcetable ».
  * Les réponses d'erreur gardent les statuts et les messages du Rust.
@@ -314,7 +317,8 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 	char refus[700] = "";
 	bool meme_point = ok && mh_moyenne_au_point(point_null ? nullptr : point, *annoncee ? annoncee : nullptr,
 						    PQgetisnull(r, 0, 5) ? nullptr : PQgetvalue(r, 0, 5), refus,
-						    sizeof refus);
+						    sizeof refus) &&
+			  mh_moyenne_reglages(mh_db_bool(r, 0, 6), mh_db_bool(r, 0, 7), refus, sizeof refus);
 	PQclear(r);
 	if (!ok) {
 		mh_db_rollback(db);

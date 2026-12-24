@@ -290,6 +290,72 @@ def autres_chemins(base_url, port, jeton, ntrip, racine, source):
     verifier(attendre(lambda: not alerte_ouverte(base_url), 45) is True, 'C10 : alerte close, le relais n\'existe plus')
 
 
+def reglages_changes(base_url, port, jeton):
+    """Réglage de la base changé après le calcul de la moyenne, service PPP arrêté (aucun ne tourne ici) :
+    la moyenne de l'ancien réglage est toujours en base."""
+    print('== P4d : moyenne PPP calculée avec d\'autres réglages que ceux de la base')
+    au_repere, a_l_arp = 'solutions exprimées au repère au sol de la référence', 'solutions à l\'ARP'
+    q(base_url, f"DELETE FROM base_reference_adoptions WHERE mountpoint = '{MP}'")
+    refus = 'ont changé depuis le calcul de la moyenne PPP'
+
+    def cas(nom, avant, feed, pendant, attendu, message=refus):
+        poser(base_url, ad.R0, *avant)
+        q(base_url, f"UPDATE bases SET ref_frame = 'ETRF2000', antenna_real = 'ESSAIUNE        NONE' WHERE mountpoint = '{MP}'")
+        q(base_url, f"UPDATE base_ppp_state SET at = now(), mean_x = {ad.R1[0]}, mean_y = {ad.R1[1]}, mean_z = {ad.R1[2]}, "
+                    f"mean_n = 200, feed = jsonb_build_object('point', '{feed.replace(chr(39), chr(39) * 2)}') "
+                    f"WHERE mountpoint = '{MP}'")
+        ad.noter_reglages(base_url)
+        q(base_url, pendant)
+        e = ad.etat(base_url)
+        r = ad.adopter(port, jeton, cle=f'point-p4d-{uuid.uuid4()}')
+        msg = str((r.get('corps') or {}).get('error'))
+        ok = r['statut'] == attendu and (attendu == 200 or (message in msg and ad.etat(base_url) == e))
+        verifier(ok, f'P4d : {nom} : {r["statut"]} (attendu {attendu}) {"" if attendu == 200 else msg}')
+
+    base = lambda x: f"UPDATE bases SET {x} WHERE mountpoint = '{MP}'"  # noqa: E731
+    sol, arp = ('marker', 2.0), ('arp', 2.0)
+    cas('rien de changé, repère au sol', sol, au_repere, 'SELECT 1', 200)
+    cas('hauteur 2,00 m puis 1,50 m', sol, au_repere, base('arp_height_m = 1.5'), 409)
+    cas('hauteur retirée', sol, au_repere, base('arp_height_m = NULL'), 409)
+    cas('ARP devenu centre de phase L1', arp, a_l_arp, base("ref_point = 'apc_l1'"), 409)
+    cas('autre antenne', arp, a_l_arp, base("antenna_real = 'ESSAIDEUX       NONE'"), 409)
+    cas('autre repère de coordonnées', arp, a_l_arp, base("ref_frame = 'ITRF2020'"), 409)
+    cas('réglages du calcul non notés', arp, a_l_arp, f"DELETE FROM base_ppp_mean_settings WHERE mountpoint = '{MP}'", 409,
+        'rien ne dit avec quels réglages')
+    cas('hauteur changée, référence à l\'ARP (sans effet)', arp, a_l_arp, base('arp_height_m = 1.5'), 200)
+    cas('réglage changé puis remis', sol, au_repere, base('arp_height_m = 1.5') + ';' + base('arp_height_m = 2.0'), 200)
+    cas('nom de la base changé (sans effet)', arp, a_l_arp, base("identifier = 'autre nom'"), 200)
+
+
+def leves(base_url, port, jeton):
+    """Adoption d'un levé absolu : son repère au sol a été calculé avec la hauteur de l'antenne ce jour-là."""
+    print('== P4e : adoption d\'un levé, hauteur ou antenne changée depuis')
+    pos = json.dumps({r: {'arp': ad.R1, 'marker': ad.R1, 'l1_pc': ad.R1} for r in ('etrf2000', 'itrf2020')}).replace("'", "''")
+
+    def cas(nom, point, hauteur, antenne, attendu, message='', leve='ESSAIUNE        NONE'):
+        poser(base_url, ad.R0, 'marker', 2.0)
+        q(base_url, f"UPDATE bases SET antenna_real = 'ESSAIUNE        NONE' WHERE mountpoint = '{MP}'")
+        ident = q(base_url, "INSERT INTO abs_surveys (mountpoint, ends_at, status, antenna, arp_height_m, result) VALUES "
+                            f"('{MP}', now(), 'done', {'NULL' if leve is None else repr(leve)}, 2.0, '{pos}') RETURNING id").split()[0]
+        q(base_url, f"UPDATE bases SET arp_height_m = {hauteur}, antenna_real = '{antenne}' WHERE mountpoint = '{MP}'")
+        e = ad.etat(base_url)
+        s, js = requete(port, 'POST', f'/api/v1/surveys/{ident}/adopt', {'point': point}, jeton=jeton)
+        apres = ad.etat(base_url)
+        src = q(base_url, f"SELECT ref_source FROM bases WHERE mountpoint = '{MP}'")
+        ok = s == attendu and ((apres == e and message in str(js)) if attendu == 409 else proche(apres['ref'], ad.R1))
+        verifier(ok, f'P4e : {nom} : {s} (attendu {attendu}), source {src} {js if s != 200 else ""}')
+
+    cas('rien de changé', 'marker', 2.0, 'ESSAIUNE        NONE', 200)
+    cas('hauteur changée, repère au sol', 'marker', 1.5, 'ESSAIUNE        NONE', 409, "la hauteur d'antenne de la base a changé")
+    cas('hauteur changée, ARP (sans effet)', 'arp', 1.5, 'ESSAIUNE        NONE', 200)
+    cas('antenne changée', 'arp', 2.0, 'ESSAIDEUX       NONE', 409, "l'antenne de la base n'est plus celle")
+    cas('même antenne écrite autrement', 'arp', 2.0, 'essaiune', 200)
+    cas('levé sans antenne connue', 'arp', 2.0, 'ESSAIUNE        NONE', 200, leve=None)
+    q(base_url, f"UPDATE bases SET antenna_real = NULL WHERE mountpoint = '{MP}'; DELETE FROM abs_surveys")
+    ad.preparer_base(base_url)
+    q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")
+
+
 def migration_des_bases_en_place(base_url):
     """Avant la migration 0191, une 1005 prise comme référence gardait le point « repère au sol »."""
     print('== C11 : migration 0191 sur des bases existantes')
@@ -299,6 +365,8 @@ def migration_des_bases_en_place(base_url):
                 "('ANC1', 'local', 'active', 1, 2, 3, 'rtcm1005', 'marker'), ('ANC2', 'local', 'active', 1, 2, 3, 'levé', 'marker')")
     if verifier(f is not None, 'C11 : migration présente'):
         q(base_url, f.read_text(encoding='utf-8'))
+        r = q(base_url, "SELECT to_regclass('base_ppp_mean_settings') IS NOT NULL AND ppp_mean_settings('ANC1') IS NOT NULL")
+        verifier(r == 't', f'C11 : réglages de la moyenne PPP prêts ({r})')
         r = q(base_url, "SELECT string_agg(mountpoint || '=' || COALESCE(ref_point, 'NULL'), ' ' ORDER BY mountpoint) FROM bases "
                         "WHERE mountpoint LIKE 'ANC_'")
         verifier(r == 'ANC1=NULL ANC2=marker', f'C11 : point effacé pour une 1005, gardé pour un levé ({r})')
@@ -371,6 +439,7 @@ def main():
     sans = ("antenne sans modèle ANTEX : solutions au centre de phase, référence au repère au sol (écart vertical de "
             "quelques cm possible)")
     q(base_url, f"UPDATE base_ppp_state SET feed = jsonb_build_object('point', '{sans}') WHERE mountpoint = '{MP}'")
+    ad.noter_reglages(base_url)
     e0 = ad.etat(base_url)
     r = ad.adopter(port, jeton, cle='point-p4')
     msg = str((r.get('corps') or {}).get('error'))
@@ -386,11 +455,14 @@ def main():
     verifier(dt is not None and proche(lu, monter(ad.R1, 2.0)),
              f'P4 : diffusée et vérifiée à l\'ARP, 2,00 m au-dessus du repère adopté ({dt} s, {lu})')
     q(base_url, f"UPDATE bases SET arp_height_m = NULL, ref_x = ref_x + 0.01 WHERE mountpoint = '{MP}'")
+    ad.noter_reglages(base_url)
     r = ad.adopter(port, jeton, cle='point-p4c')
     f = (r.get('corps') or {}).get('adoption') or {}
     fa = attendre(lambda: (ad.fiche_par_id(port, jeton, f.get('id')) or {}).get('detail'), 60)
     verifier(r['statut'] == 200 and fa and "hauteur d'antenne inconnue" in fa,
              f'P4 : sans hauteur, l\'adoption reste en attente avec sa cause ({fa})')
+    reglages_changes(base_url, port, jeton)
+    leves(base_url, port, jeton)
 
     # --- P4b : correction automatique de la surveillance : même règle.
     print('== P4b : correction automatique d\'une base déplacée, référence au repère au sol')
@@ -399,7 +471,8 @@ def main():
     q(base_url, "INSERT INTO bases (mountpoint, origin, state, lat, lon) SELECT 'SAINE' || g, 'local', 'active', 43.6, 1.48 "
                 "FROM generate_series(1, 40) g")
     au_repere = 'solutions exprimées au repère au sol de la référence'
-    for mp, point in (('SURV1', sans), ('SURV2', au_repere), ('SURV3', au_repere), ('SURV4', au_repere)):
+    for mp, point in (('SURV1', sans), ('SURV2', au_repere), ('SURV3', au_repere), ('SURV4', au_repere),
+                      ('SURV5', au_repere), ('SURV6', au_repere)):
         q(base_url, "INSERT INTO bases (mountpoint, origin, state, lat, lon, ref_x, ref_y, ref_z, ref_source, ref_frame, ref_point) "
                     f"VALUES ('{mp}', 'local', 'active', 43.6, 1.48, {ad.R0[0]}, {ad.R0[1]}, {ad.R0[2]}, 'levé', 'ETRF2000', 'marker')")
         q(base_url, f"UPDATE bases SET state = 'degraded' WHERE mountpoint = '{mp}'")
@@ -408,10 +481,14 @@ def main():
         q(base_url, "INSERT INTO base_ppp (mountpoint, at, x, y, z, fixed, de, dn, du, sigma_u, n_sat) SELECT "
                     f"'{mp}', now() - make_interval(secs => g), {ad.R1[0]}, {ad.R1[1]}, {ad.R1[2]}, true, 0.3, 0, 0, 0.01, 20 "
                     "FROM generate_series(1, 20) g")
+        if mp != 'SURV6':
+            ad.noter_reglages(base_url, mp)
         q(base_url, "INSERT INTO base_watch (mountpoint, verdict, confidence, summary, evidence, since, last_action, action_at, prior_state) "
                     f"VALUES ('{mp}', 'moved', 0.95, '', '{{}}', now() - interval '10 hours', 'degraded', now() - interval '10 hours', "
                     "'active') ON CONFLICT (mountpoint) DO UPDATE SET verdict = 'moved', since = now() - interval '10 hours', "
                     "last_action = 'degraded', prior_state = 'active'")
+    # SURV5 : hauteur changée depuis le calcul de la moyenne ; SURV6 : réglages du calcul non notés.
+    q(base_url, "UPDATE bases SET arp_height_m = 1.5 WHERE mountpoint = 'SURV5'")
     # SURV3 et SURV4 : même moyenne PPP, mais le déplacement est vu par le RTK et par le réseau, qui ne
     # disent pas à quel point est leur solution.
     q(base_url, "INSERT INTO base_rtk_state (mountpoint, reference, status, at, mean_x, mean_y, mean_z, mean_n) VALUES "
@@ -429,6 +506,11 @@ def main():
         dit = f'position de {mp} non corrigée, la solution {qui}'
         ok = attendre(lambda: dit in pile.chemin_poller.read_text(errors='replace'), 150)  # noqa: B023
         verifier(ok and src(mp) == 'levé', f'P4b : solution {qui} refusée pour un repère au sol, et dite au journal ({src(mp)})')
+
+    for mp, dit in (('SURV5', 'ont changé depuis le calcul de la moyenne PPP'), ('SURV6', 'rien ne dit avec quels réglages')):
+        ok = attendre(lambda: any(f'position de {mp} non corrigée' in l and dit in l  # noqa: B023
+                                  for l in pile.chemin_poller.read_text(errors='replace').splitlines()), 150)
+        verifier(ok and src(mp) == 'levé', f'P4b : {mp}, moyenne d\'autres réglages non enregistrée, et dite au journal ({src(mp)})')
 
     # --- P5 : retour à la position de la 1005 : ce n'est plus le repère au sol.
     print('== P5 : référence remise à la 1005 de la base')

@@ -15,6 +15,7 @@
 #define MH_POINT_REFERENCE_H
 
 #include <stddef.h>
+#include <stdio.h>
 
 #include "compat.h"
 #include "ppp.h"
@@ -55,5 +56,21 @@ NODISCARD bool mh_position_antenne_de(const double ref[3], const char *stocke, c
  * « Limites »). */
 NODISCARD bool mh_moyenne_au_point(const char *stocke, const char *annoncee, const char *point_mesure, char *err,
 				   size_t el);
+
+/* La moyenne PPP a-t-elle été calculée avec les réglages actuels de la base (repère, point, hauteur,
+ * antenne) ? `notes` : ils sont notés avec elle ; `memes` : ce sont ceux de la base. Faux et la raison
+ * dans err sinon : l'écart serait celui du changement (toute la correction de hauteur, par exemple).
+ * Vrai quel que soit l'état du service PPP, qui n'efface l'ancienne moyenne qu'à son tour suivant. */
+NODISCARD static inline bool mh_moyenne_reglages(bool notes, bool memes, char *err, size_t el)
+{
+	if (notes && memes)
+		return true;
+	snprintf(err, el, "%s",
+		 notes ? "le repère, le point, la hauteur ou l'antenne de la base ont changé depuis le calcul de la moyenne "
+			 "PPP : attendre une moyenne calculée avec les réglages actuels, puis réessayer"
+		       : "rien ne dit avec quels réglages (repère, point, hauteur, antenne) la moyenne PPP a été calculée : "
+			 "attendre une nouvelle moyenne du service PPP, puis réessayer");
+	return false;
+}
 
 #endif

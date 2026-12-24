@@ -23,6 +23,9 @@ l'essai : [`adoption-ppp-resultats.json`](adoption-ppp-resultats.json).
 - `expected_generation` (génération de référence lue avant) protège contre deux adoptions
   simultanées : la seconde reçoit 409. Une autre écriture de la référence en cours depuis plus de
   2 s donne aussi 409.
+- Une moyenne calculée avec **d'autres réglages** que ceux de la base (repère, point, hauteur, antenne) est
+  refusée (409), que le service PPP tourne ou non ; de même si rien ne dit avec quels réglages elle a été
+  calculée. Détail : [`point-reference.md`](point-reference.md).
 - Le **minimum de solutions moyennées** est tenu par le serveur : 60 par défaut, réglé par
   l'administrateur seulement. Le `min_n` du client ne peut que le relever.
 - Si la mise à jour de la sourcetable échoue, l'adoption reste enregistrée ; l'échec est rendu dans
@@ -43,7 +46,7 @@ l'essai : [`adoption-ppp-resultats.json`](adoption-ppp-resultats.json).
 Réponse d'une adoption acceptée (200) : `adopted`, `ecef`, `n` comme le hub Rust, plus `adoption`
 (la fiche), `etat_texte`, `rejeu` (même clé déjà vue), `deja_en_vigueur`, `sourcetable`. Les
 erreurs gardent les statuts et les messages du Rust (400 « pas assez de solutions fixées moyennées
-(minimum N) pour MP », 403, 500), plus 409 (conflit) et 400 pour une clé mal formée.
+(minimum N) pour MP », 403, 500), plus 409 (conflit, autre point, autres réglages) et 400 pour une clé mal formée.
 
 États d'une fiche : `diffusion_en_attente`, `diffusee_verifiee`, `aucun_relais`, `remplacee` (la
 référence a changé depuis par une autre voie : saisie, autre adoption).
@@ -60,7 +63,8 @@ corrige tout cela : c'est un écart voulu, déclaré
   `ppp:adoption_min_n` (rubrique `tables`), réponses 200 des deux adoptions du scénario `moteur_ppp`
   (rubrique `requetes` : le Rust est vérifié sur `"adopted":true`, le C sur sa fiche), minimum du
   serveur ramené à 1 dans la base du C du banc (rubrique `sql_avant_c`) pour comparer ce que les
-  deux hubs ont en commun ; aucune comparaison n'est retirée ;
+  deux hubs ont en commun, réglages notés avec chaque moyenne posée par un scénario (même rubrique) ;
+  aucune comparaison n'est retirée ;
 - en tête de `src/routes_adoption.c` et de `src/transform_main.c`.
 
 Les essais propres au hub C : `make essai-adoption-ppp` (de bout en bout, branché sur `make check`)

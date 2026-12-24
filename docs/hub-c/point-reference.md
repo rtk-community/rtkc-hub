@@ -46,6 +46,14 @@ Une hauteur de 0 est une déclaration valable : antenne posée sur le repère.
   (409, rien de changé) si l'une est au repère au sol et l'autre non, ou si rien ne dit que la moyenne
   y est ramenée (antenne sans modèle ANTEX, hauteur manquante). Le contrôle de la diffusion compare la
   1005 lue à l'ARP attendu.
+- **Moyenne PPP calculée avec d'autres réglages.** Le service PPP note, avec chaque moyenne, le repère, le
+  point, la hauteur et l'antenne qui ont servi (table `base_ppp_mean_settings`). S'ils diffèrent de ceux de la
+  base, ou ne sont pas notés, l'adoption est refusée (409) et la correction automatique ne touche à rien,
+  même quand le service PPP est arrêté ou n'est pas encore repassé. Un changement sans effet sur le calcul
+  (la hauteur d'une référence à l'ARP) ne bloque rien.
+- **Adoption d'un levé absolu.** Refusée (409) si l'antenne de la base n'est plus celle du levé, ou, pour le
+  point « repère au sol », si la hauteur a changé depuis : le levé a été ramené au sol avec l'ancienne.
+  Adopter l'ARP du même levé reste possible.
 - **Alignement sur le réseau** (`POST /network/adopt`). La solution du réseau ne dit pas si elle est au
   repère ou à l'antenne : une base au repère au sol est écartée et nommée dans `refused` ; si toutes celles
   de la demande le sont, la réponse est 409 et rien ne change.
@@ -72,7 +80,8 @@ Une hauteur de 0 est une déclaration valable : antenne posée sur le repère.
 Le hub Rust de référence diffuse, annonce et adopte la coordonnée sans regarder son point. Ses requêtes
 (`src/sql_rust.h`) restent telles quelles ; celles du hub C sont dans `src/sql_point_reference.h`,
 `src/sql_adoption.h`, `src/routes_bases_w.c` et `src/poller.c`, et les déclencheurs dans la migration
-`0191_point_reference.sql`. Celle-ci efface aussi le point `marker` des références déjà prises dans une 1005
+`0191_point_reference.sql`. Celle-ci crée la table `base_ppp_mean_settings` et la fonction
+`ppp_mean_settings`, qui rend les réglages d'une base dont dépend sa moyenne. Elle efface aussi le point `marker` des références déjà prises dans une 1005
 (`ref_source` = `rtcm1005`). Pour une référence qui n'est pas au
 repère au sol, les relais, l'adoption et les coordonnées sont les mêmes que ceux du Rust ; seul le point
 annoncé par RINEX et PPK change pour `apc_l1`.
@@ -88,6 +97,11 @@ Les deux sont dans `make check`. Rien n'a été essayé sur un vrai récepteur.
 
 ## Limites
 
+- Les solutions RTK et réseau ne disent pas avec quels réglages elles ont été calculées. La correction
+  automatique et l'alignement sur le réseau ne le vérifient donc pas ; la moyenne RTK de l'ancien réglage est
+  effacée par le service au tour suivant (15 s), s'il tourne.
+- Après la mise à jour qui apporte la migration 0191, la moyenne PPP d'une base n'est adoptable qu'à partir de
+  la première solution écrite par le nouveau service PPP.
 - Une référence au centre de phase L1 d'une antenne **réelle** annoncée en 1033 est diffusée telle quelle :
   quelques centimètres d'écart vertical. Le manuel conseille alors l'ARP.
 - **Moyenne PPP entre ARP et centre de phase.** Une moyenne au centre de phase (antenne absente de l'ANTEX,

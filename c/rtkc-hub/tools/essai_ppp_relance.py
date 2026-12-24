@@ -157,6 +157,11 @@ class Essai:
         return {'statut': r[0], 'ecart': [float(v) for v in r[1:4]] if r[1] else None, 'n': r[4], 'x': r[5],
                 'antenne': r[6], 'point': r[7], 'epoques': int(r[8])}
 
+    def notes(self):
+        """Réglages notés avec la moyenne PPP : aucuns, ceux de la base, ou d'autres."""
+        return self.un("SELECT COALESCE((SELECT CASE WHEN g.settings = ppp_mean_settings(g.mountpoint) THEN 'memes' ELSE 'autres'"
+                       f" END FROM base_ppp_mean_settings g WHERE g.mountpoint = '{A}'), 'aucuns')")[0]
+
     def moyenne(self, table):
         """Moyenne posée à la main (les fixations solides demandent plus d'époques que l'essai)."""
         self.sql(f"UPDATE {table} SET mean_x = 1, mean_y = 2, mean_z = 3, mean_n = 500 WHERE mountpoint = '{A}'")
@@ -196,6 +201,7 @@ def reglages(e):
     e.suite(0, 30)
     s = e.ppp()
     e.ok(s['ecart'] and norme(s['ecart']) > 0.5, 'repère faux : écart visible', s['ecart'])
+    e.ok(e.notes() == 'memes', 'réglages du calcul notés avec la moyenne', e.notes())
     e.demandes(A)
     # position de référence seule (déplacée puis remise) : le filtre continue
     e.sql(f"UPDATE bases SET ref_x = ref_x + 0.01 WHERE mountpoint = '{A}'")
@@ -206,7 +212,9 @@ def reglages(e):
     e.ok(e.demandes(A) == 0, 'position seule, hauteur sans effet (référence à l\'ARP) : suivi non relancé')
     e.ok(e.ouverte(f'ppp:offset:{A}'), 'position seule : alerte d\'écart gardée')
     e.sql(f"UPDATE bases SET ref_frame = 'ITRF2020', arp_height_m = NULL WHERE mountpoint = '{A}'")
+    e.ok(e.notes() == 'autres', 'repère corrigé, service pas encore passé : la moyenne reste marquée de l\'ancien', e.notes())
     e.tour()
+    e.ok(e.notes() == 'aucuns', 'repère corrigé : réglages de l\'ancienne moyenne effacés avec elle', e.notes())
     s = e.ppp()
     e.ok(e.demandes(A) == 1, 'repère corrigé : suivi relancé')
     e.ok(not s['x'] and not s['n'] and not s['ecart'], 'repère corrigé : position et moyenne de l\'ancien effacées', s)
@@ -226,16 +234,18 @@ def reglages(e):
           f" WHERE mountpoint = '{A}'")
     e.tour()
     e.ok(e.demandes(A) == 0, 'même modèle d\'antenne, autre écriture ou autre source : suivi non relancé')
+    e.suite(75, 85)
+    e.ok(e.notes() == 'memes', 'même modèle, autre écriture : moyenne toujours adoptable', e.notes())
     # point, puis hauteur
     avant = s['ecart'][2]
     e.sql(f"UPDATE bases SET ref_point = 'marker', arp_height_m = 5 WHERE mountpoint = '{A}'")
-    e.suite(75, 90)
+    e.suite(85, 95)
     s = e.ppp()
     e.ok(s['ecart'] and abs(s['ecart'][2] - avant + 5) < 1.5, 'point au repère au sol, 5 m : appliqué',
          (avant, s['ecart'], s['point']))
     avant = s['ecart'][2] if s['ecart'] else 0
     e.sql(f"UPDATE bases SET arp_height_m = 15 WHERE mountpoint = '{A}'")
-    e.suite(90, 105)
+    e.suite(95, 110)
     s = e.ppp()
     e.ok(s['ecart'] and abs(s['ecart'][2] - avant + 10) < 1.5, 'hauteur 5 m puis 15 m : appliquée',
          (avant, s['ecart']))

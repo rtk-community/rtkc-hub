@@ -515,7 +515,7 @@ struct ppp_task {
 	mh_live *l;
 	mh_ppp_settings settings;
 	mh_ppp_target t;
-	pthread_mutex_t mu_ref; /* SharedRef */
+	pthread_mutex_t mu_ref; /* SharedRef, et t.mean_settings */
 	bool has_ref;
 	double ref[3];
 	/* Écritures du fil et arrêt demandé : après ppp_stop, plus aucune solution n'est écrite. La
@@ -546,6 +546,7 @@ static void target_free_one(mh_ppp_target *t)
 	free(t->ref_frame);
 	free(t->announced_antenna);
 	free(t->ref_point);
+	free(t->mean_settings);
 	memset(t, 0, sizeof *t);
 }
 
@@ -559,8 +560,9 @@ static int target_dup(mh_ppp_target *d, const mh_ppp_target *s)
 	d->ref_frame = dupz(s->ref_frame);
 	d->announced_antenna = dupz(s->announced_antenna);
 	d->ref_point = dupz(s->ref_point);
+	d->mean_settings = dupz(s->mean_settings);
 	if (!dup_ok(s->mountpoint, d->mountpoint) || !dup_ok(s->origin, d->origin) ||
-	    !dup_ok(s->antenna, d->antenna) || !dup_ok(s->antenna_serial, d->antenna_serial) ||
+	    !dup_ok(s->mean_settings, d->mean_settings) || !dup_ok(s->antenna, d->antenna) || !dup_ok(s->antenna_serial, d->antenna_serial) ||
 	    !dup_ok(s->ref_frame, d->ref_frame) || !dup_ok(s->announced_antenna, d->announced_antenna) ||
 	    !dup_ok(s->ref_point, d->ref_point)) {
 		target_free_one(d);
@@ -794,11 +796,14 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 						ret = -1;
 					} else {
 						bool has_age = rx > 0;
+						pthread_mutex_lock(&pt->mu_ref);
+						char *reglages = dupz(pt->t.mean_settings);
+						pthread_mutex_unlock(&pt->mu_ref);
 						pthread_mutex_lock(&pt->mu_pub);
 						if (stopped(l, &pt->h)) {
 							/* relancé ou retiré : solution de l'ancien réglage, non écrite */
 						} else if (mh_ppp_store_solution(db, mp, &s, has_ref ? ref : nullptr, &fs->mean,
-									  settings->ssr_mountpoint, has_age ? &ssr_age : nullptr,
+									  reglages, settings->ssr_mountpoint, has_age ? &ssr_age : nullptr,
 									  &fs->feed, log, errm) != 0) {
 							ret = -1;
 						} else {
@@ -812,6 +817,7 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 							mh_buf_free(&key);
 						}
 						pthread_mutex_unlock(&pt->mu_pub);
+						free(reglages);
 						db_put(l, db);
 					}
 				}
@@ -1079,6 +1085,7 @@ static void ppp_forget(mh_live *l, mh_db *db, const char *mp)
 	pthread_mutex_unlock(&l->mu_hybrid);
 	const char *v[1] = {mp};
 	PQclear(mh_q(db, "DELETE FROM base_ppp_state WHERE mountpoint = $1", 1, v, nullptr));
+	PQclear(mh_q(db, "DELETE FROM base_ppp_mean_settings WHERE mountpoint = $1", 1, v, nullptr));
 	PQclear(mh_q(db, "DELETE FROM base_hybrid_state WHERE mountpoint = $1", 1, v, nullptr));
 	/* écart mesuré avec l'ancien réglage : s'il est encore vrai, le suivi relancé le signalera */
 	mh_buf key;
@@ -1281,6 +1288,11 @@ void mh_live_ppp_step(mh_live *l)
 			if (hr)
 				memcpy(t->ref, r, sizeof r);
 		}
+		/* mêmes réglages écrits autrement : la moyenne reste bonne, et adoptable */
+		if (!opt_s_eq(t->t.mean_settings, w->mean_settings)) {
+			free(t->t.mean_settings);
+			t->t.mean_settings = dupz(w->mean_settings);
+		}
 		pthread_mutex_unlock(&t->mu_ref);
 		ppp_silent_check(l, db, t);
 		pp = &t->next;
@@ -1297,6 +1309,9 @@ void mh_live_ppp_step(mh_live *l)
 		     "DELETE FROM base_ppp_state WHERE mountpoint NOT IN (SELECT mountpoint FROM bases WHERE "
 		     "ppp_enabled)",
 		     0, nullptr, nullptr));
+	PQclear(mh_q(db,
+		     "DELETE FROM base_ppp_mean_settings WHERE mountpoint NOT IN (SELECT mountpoint FROM base_ppp_state)", 0,
+		     nullptr, nullptr));
 	PQclear(mh_q(db,
 		     "DELETE FROM base_hybrid_state WHERE mountpoint NOT IN (SELECT mountpoint FROM bases WHERE "
 		     "ppp_enabled AND rtk_enabled)",

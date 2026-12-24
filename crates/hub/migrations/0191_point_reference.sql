@@ -8,10 +8,13 @@
 --    une génération de référence et émet `reference_changed`, comme un changement de coordonnées. Une
 --    hauteur changée sur une référence à l'antenne ne déplace rien et ne change pas la génération.
 -- 3. Bases existantes : même correction que 1 pour les références déjà prises dans une 1005.
+-- 4. La moyenne PPP d'une base n'est adoptable que si elle a été calculée avec les réglages de la base
+--    au moment de l'adoption : le service PPP les note avec elle (base_ppp_mean_settings).
 --
 -- Retour arrière (hub arrêté) : recréer base_positions_apply_declaration (0041) et
--- station_on_base_update (0024) ; DELETE FROM _sqlx_migrations WHERE version = 191. Les points
--- effacés en 3 ne reviennent pas.
+-- station_on_base_update (0024) ; DROP TABLE base_ppp_mean_settings ; DROP FUNCTION
+-- ppp_mean_settings(TEXT) ; DELETE FROM _sqlx_migrations WHERE version = 191. Les points effacés en 3
+-- ne reviennent pas.
 CREATE OR REPLACE FUNCTION base_positions_apply_declaration() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     d RECORD;
@@ -70,3 +73,26 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 UPDATE bases SET ref_point = NULL WHERE ref_point = 'marker' AND ref_source = 'rtcm1005';
+
+-- Réglages d'une base dont dépend sa moyenne PPP : repère, point, hauteur (sauf si le point est connu et
+-- n'est pas le repère au sol : elle ne sert pas), antenne et numéro de série, antenne annoncée quand elle
+-- décide du point.
+CREATE OR REPLACE FUNCTION ppp_mean_settings(mp TEXT) RETURNS JSONB LANGUAGE sql STABLE AS $$
+    SELECT jsonb_build_object(
+        'frame', b.ref_frame,
+        'point', b.ref_point,
+        'height_m', CASE WHEN COALESCE(b.ref_point, '') NOT IN ('arp', 'apc_l1') THEN b.arp_height_m END,
+        'antenna', base_antenna(b.mountpoint, b.receiver),
+        'serial', b.receiver->>'antenna_serial',
+        'announced', CASE WHEN COALESCE(b.ref_point, '') NOT IN ('arp', 'apc_l1', 'marker')
+                          THEN b.receiver->>'antenna' END)
+      FROM bases b WHERE b.mountpoint = mp
+$$;
+
+-- Réglages avec lesquels la moyenne de base_ppp_state a été calculée ; écrits dans la même requête
+-- qu'elle. Une moyenne sans ligne ici (d'avant cette migration) n'est pas adoptable. Table à part : les
+-- colonnes de base_ppp_state restent celles que le hub Rust connaît.
+CREATE TABLE IF NOT EXISTS base_ppp_mean_settings (
+    mountpoint TEXT PRIMARY KEY,
+    settings   JSONB NOT NULL
+);

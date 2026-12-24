@@ -206,8 +206,15 @@ static int corrected_position(mh_db *db, const char *mp, const char *source, dou
 		PQclear(r);
 		return dberr(p, err, el);
 	}
-	bool autre_point = PQntuples(p) > 0;
+	bool ligne = PQntuples(p) > 0, autre_point = ligne && mh_db_bool(p, 0, 0), notes = ligne && mh_db_bool(p, 0, 1),
+	     memes = ligne && mh_db_bool(p, 0, 2), ppp = !strcmp(*label, "PPP");
 	PQclear(p);
+	char refus[400];
+	if (ligne && !autre_point && ppp && !mh_moyenne_reglages(notes, memes, refus, sizeof refus)) {
+		PQclear(r);
+		mh_warn("surveillance : position de %s non corrigée, %s", mp, refus);
+		return 0;
+	}
 	if (autre_point) {
 		PQclear(r);
 		mh_warn("surveillance : position de %s non corrigée, la solution %s n'est pas sûrement au point de la "
@@ -397,14 +404,25 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 		double pos[3];
 		int64_t n = 0;
 		const char *src = "";
+		/* Propre au hub C : la base est verrouillée avant de lire et de contrôler la moyenne. Un
+		 * réglage changé entre le contrôle et l'écriture attend, ou est vu par le contrôle. */
+		if (mh_db_begin(db) != 0) {
+			snprintf(err, el, "BEGIN");
+			goto out;
+		}
+		r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1 FOR UPDATE", 1, v1, nullptr);
+		if (!mh_db_ok(r)) {
+			mh_db_rollback(db);
+			dberr(r, err, el);
+			goto out;
+		}
+		PQclear(r);
 		int f = corrected_position(db, mp, e->pos_source, pos, &n, &src, err, el);
+		if (f != 1)
+			mh_db_rollback(db);
 		if (f < 0)
 			goto out;
 		if (f == 1) {
-			if (mh_db_begin(db) != 0) {
-				snprintf(err, el, "BEGIN");
-				goto out;
-			}
 			r = mh_q(db,
 				 "SELECT set_config('hub.actor', 'watch', true), set_config('hub.reason', 'corrected', true)",
 				 0, nullptr, nullptr);

@@ -34,9 +34,10 @@
 	" b.receiver->>'antenna' AS announced_antenna"                                             \
 	" FROM bases b WHERE b.mountpoint = $1 FOR UPDATE OF b"
 
-/* Moyenne PPP, instant de la dernière solution et point auquel elle se rapporte. */
+/* Moyenne PPP, instant de la dernière solution, point auquel elle se rapporte et réglages. */
 #define SQL_ADOPTION_MOYENNE                                                                       \
-	"SELECT mean_x, mean_y, mean_z, mean_n, at, feed->>'point' FROM base_ppp_state WHERE mountpoint = $1"
+	"SELECT mean_x, mean_y, mean_z, mean_n, at, feed->>'point', " SQL_MOYENNE_REGLAGES            \
+	" FROM base_ppp_state WHERE mountpoint = $1"
 
 #define SQL_ADOPTION_GENERATION                                                                    \
 	"SELECT COALESCE((SELECT reference_generation FROM station_state WHERE mountpoint = $1), 0)"

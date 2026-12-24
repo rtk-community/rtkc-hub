@@ -72,17 +72,38 @@ NODISCARD static inline bool mh_position_antenne_lue(const PGresult *r, int i, i
 	"SELECT b.mountpoint FROM bases b, base_network n WHERE" SQL_RESEAU_ALIGNABLES                \
 	" AND b.ref_point = 'marker' ORDER BY b.mountpoint"
 
+/* Adoption d'un levé (SQL_SURVEY_ADOPT_FRAME), base verrouillée, $2 = numéro du levé, $3 = point : 0 comme
+ * elle ; 1, le repère au sol du levé a été calculé avec une autre hauteur que celle de la base, qui y sera
+ * ajoutée ; 2, le levé a été calculé avec un autre modèle d'antenne (espaces et « NONE » ignorés ;
+ * antenne inconnue lors du levé : admis, comme avant). */
+#define SQL_LEVE_ANTENNE(x) "regexp_replace(regexp_replace(upper(btrim(" x ")), '\\s+', ' ', 'g'), ' NONE$', '')"
+#define SQL_LEVE_ADOPTION                                                                          \
+	"SELECT b.ref_frame, $3 = 'marker' AND s.arp_height_m IS DISTINCT FROM b.arp_height_m,"      \
+	" COALESCE(btrim(s.antenna), '') <> '' AND " SQL_LEVE_ANTENNE("s.antenna") " IS DISTINCT FROM " \
+	SQL_LEVE_ANTENNE("base_antenna(b.mountpoint, b.receiver)")                                   \
+	" FROM bases b, abs_surveys s WHERE b.mountpoint = $1 AND s.id = $2 FOR UPDATE OF b"
+
 /* Alertes de relais dont le relais n'existe plus (règle supprimée, désactivée ou autre cible). */
 #define SQL_TRANSFORM_ALERTES_ORPHELINES                                                           \
 	"SELECT a.key FROM alerts a WHERE a.resolved_at IS NULL AND a.key LIKE 'transform:%'"        \
 	" AND NOT EXISTS (SELECT 1 FROM transform_rules t WHERE t.enabled AND 'transform:' || t.target_mount = a.key)"
 
-/* Correction automatique (watch_db.c), $2 = source de la correction : une ligne si la position
- * proposée n'est pas sûrement au point de la référence (écart de toute la hauteur d'antenne). La
- * moyenne PPP dit son point ; RTK et réseau ne le disent pas : refusés pour un repère au sol. */
+/* Moyenne PPP et réglages (migration 0191) : ceux qui ont servi à la calculer sont notés ; ceux de la
+ * base sont les mêmes. */
+#define SQL_MOYENNE_REGLAGES                                                                       \
+	"EXISTS (SELECT 1 FROM base_ppp_mean_settings g WHERE g.mountpoint = $1),"                   \
+	" EXISTS (SELECT 1 FROM base_ppp_mean_settings g WHERE g.mountpoint = $1"                    \
+	" AND g.settings = ppp_mean_settings($1))"
+
+/* Correction automatique (watch_db.c), $2 = source de la correction : 0, la position proposée n'est pas
+ * sûrement au point de la référence (écart de toute la hauteur d'antenne) ; 1 et 2, réglages de la
+ * moyenne PPP (SQL_MOYENNE_REGLAGES). La moyenne PPP dit son point ; RTK et réseau ne le disent pas :
+ * refusés pour un repère au sol. */
 #define SQL_WATCH_AUTRE_POINT                                                                      \
-	"SELECT 1 FROM bases b LEFT JOIN base_ppp_state s ON s.mountpoint = b.mountpoint"             \
-	" WHERE b.mountpoint = $1 AND (COALESCE(b.ref_point, '') = 'marker') IS DISTINCT FROM"       \
-	" ($2::text NOT IN ('rtk', 'réseau') AND COALESCE(s.feed->>'point', '') LIKE 'solutions exprimées au repère au sol de la référence%')"
+	"SELECT (COALESCE(b.ref_point, '') = 'marker') IS DISTINCT FROM"                             \
+	" ($2::text NOT IN ('rtk', 'réseau') AND COALESCE(s.feed->>'point', '') LIKE 'solutions exprimées au repère au sol de la référence%')," \
+	" " SQL_MOYENNE_REGLAGES                                                                     \
+	" FROM bases b LEFT JOIN base_ppp_state s ON s.mountpoint = b.mountpoint"                    \
+	" WHERE b.mountpoint = $1"
 
 #endif
