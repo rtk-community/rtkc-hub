@@ -5,10 +5,10 @@ pas fait les étapes de ce guide.
 
 > **À lire d'abord.** Open-Meteo se règle à l'écran, dans Vigie, rubrique
 > **Réseau › Météo et ionosphère** : l'interrupteur, l'adresse, le budget d'appels, un essai et
-> l'état du service. Trois choses n'ont **pas encore d'écran** et se font toujours **par l'API du
-> hub** : l'accord du propriétaire d'une base, la lecture des valeurs d'une base, et deux réglages
-> rarement changés (durée maximale d'un appel, seuil d'alerte du quota). Ce guide dit, à chaque
-> étape, si elle se fait à l'écran ou par l'API.
+> l'état du service. Le propriétaire d'une base donne son accord à l'écran aussi, page **Bases**.
+> L'équipe du hub lit les valeurs d'une base dans la fiche de cette base. Deux réglages rarement
+> changés (durée maximale d'un appel, seuil d'alerte du quota) n'ont **pas encore d'écran** et se
+> font toujours **par l'API du hub**. Ce guide dit, à chaque étape, si elle se fait à l'écran ou par l'API.
 
 ## Les mots de ce guide
 
@@ -59,9 +59,8 @@ Il y a **deux formes** :
 - Le nom et le mot de passe d'un compte **administrateur** du hub.
 - Pour chaque base : son **propriétaire** doit pouvoir se connecter. Lui seul peut donner
   l'accord ; un administrateur ne peut que le retirer. La base doit être une base du hub, non
-  archivée, et sa position doit être connue. Le propriétaire a besoin de `curl` sur son propre
-  ordinateur et d'un accès à l'adresse de Vigie : aucun écran ne permet encore de donner
-  l'accord.
+  archivée, et sa position doit être connue. Le propriétaire a besoin d'un accès à
+  l'adresse de Vigie.
 - Forme A : le hub doit pouvoir sortir sur internet.
 - Forme B : un vrai serveur. L'option n'est pas prévue pour un Raspberry Pi.
 
@@ -73,6 +72,14 @@ serveur lui-même** (réglage `HUB_HTTP_BIND`). Sur un serveur loué installé a
 
 Tout se fait à l'écran, avec un compte **administrateur**. Un opérateur ou un lecteur voit la page
 et l'état, sans pouvoir rien changer.
+
+> **Le plus court : l'interrupteur d'ensemble.** En haut de la page **Réseau › Météo et ionosphère**,
+> cliquez sur l'interrupteur du bandeau, lisez la fenêtre, puis cliquez sur **« Allumer »**. Si aucune
+> adresse n'est réglée, la page pose celle d'Open-Meteo en ligne, avec au plus 10 appels par minute et
+> 8 000 par jour, et allume aussi la mesure de l'ionosphère (ROTI) et l'export SINEX-TRO. Passez
+> ensuite à l'étape 4 (l'essai), puis à l'étape 5 (l'accord des propriétaires). N'allumez pas la source
+> en ligne si votre réseau vend un abonnement ou montre de la publicité. Pour allumer Open-Meteo
+> **seul**, ou avec un budget plus petit, suivez les étapes 1 à 3.
 
 1. **Ouvrez Vigie, rubrique Réseau › Météo et ionosphère.** Sur un hub neuf, le bandeau du haut
    dit **« Météo et ionosphère : coupé »**, puis ce qui peut être allumé aujourd'hui et ce qui
@@ -110,33 +117,18 @@ et l'état, sans pouvoir rien changer.
    pression, de la température, de l'humidité et de la mention « Weather data by
    Open-Meteo.com ». Il n'y a pas de champ libre : on n'essaie jamais sur la position d'une base.
 
-5. **Faites donner l'accord par le propriétaire de chaque base.** Le propriétaire lance ces
-   commandes depuis son propre ordinateur. Il remplace `https://hub.exemple.org` par l'adresse
-   qu'il tape d'habitude pour ouvrir Vigie. Il se connecte avec son propre compte :
+5. **Faites donner l'accord par le propriétaire de chaque base, à l'écran.** Il se connecte à
+   Vigie avec son propre compte et ouvre la page **Bases**. Le bandeau « La météo est proposée
+   pour vos N bases » apparaît quand la source est allumée et qu'il lui reste des bases sans
+   accord. Il clique sur « Voir et décider » : la page montre le point qui serait envoyé pour
+   chaque base, puis il clique sur « Donner l'accord pour mes N bases ».
 
-   ```sh
-   curl -s -X POST https://hub.exemple.org/api/v1/auth/login \
-     -H 'Content-Type: application/json' \
-     -d '{"username":"NOM_DU_PROPRIETAIRE","password":"SON_MOT_DE_PASSE"}'
-   ```
+   Pour une seule base : fiche de la base, onglet **Accès et droits**, rangée **Météo de cette
+   base**. Le propriétaire y donne ou retire son accord avec l'interrupteur. Une base sans position
+   enregistrée n'est pas proposée : il n'y a pas de point à montrer.
 
-   Il garde son jeton dans une variable à part :
-
-   ```sh
-   JETON_PROPRIO='collez ici la valeur de token'
-   ```
-
-   Puis il donne l'accord pour sa base (ici `BASE1`) :
-
-   ```sh
-   curl -s -X PUT https://hub.exemple.org/api/v1/bases/BASE1/meteo/accord \
-     -H "Authorization: Bearer $JETON_PROPRIO" -H 'Content-Type: application/json' \
-     -d '{"enabled":true}'
-   ```
-
-   Cette étape n'a **pas encore d'écran**. Si la base est inscrite à votre propre compte
-   d'administrateur, vous pouvez donner l'accord vous-même, sur le serveur, avec
-   `http://127.0.0.1` et `$JETON` (voir « Se connecter à l'API »).
+   Si la base est inscrite à votre propre compte d'administrateur, vous donnez l'accord vous-même,
+   au même endroit.
 
    Les autres commandes de ce guide se lancent avec le jeton de l'administrateur (`$JETON`). Un
    compte de rôle propriétaire y reçoit un refus (403) : il ne peut pas lire lui-même les
@@ -179,8 +171,7 @@ gratuite annonce 600 appels par minute, 5 000 par heure et 10 000 par jour.
 
 ## Se connecter à l'API
 
-Pour ce qui n'a pas encore d'écran : l'accord du propriétaire, les valeurs d'une base, deux
-réglages, et le serveur local (forme B).
+Pour ce qui n'a pas encore d'écran : deux réglages, et le serveur local (forme B).
 
 1. **Connectez-vous.** Remplacez `admin` par votre nom de compte et `VOTRE_MOT_DE_PASSE` par
    votre mot de passe :
@@ -342,7 +333,8 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
    **Attendez une minute avant l'étape 2** si le débit vaut 1 appel par minute (forme A) : le hub
    ne fait alors qu'un appel par minute, essai compris.
 
-2. **Les valeurs d'une base.** C'est cet appel qui déclenche la lecture :
+2. **Les valeurs d'une base, à l'écran** : fiche de la base, onglet **Qualité**, carte « Météo de
+   cette base ». C'est l'ouverture de la fiche qui déclenche la lecture. Par l'API :
 
    ```sh
    curl -s -H "Authorization: Bearer $JETON" \
@@ -371,23 +363,22 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
 ## Éteindre
 
-1. **Dans le hub, à l'écran** : cliquez sur l'interrupteur « Open-Meteo », puis sur
+1. **Dans le hub, à l'écran** : cliquez sur l'interrupteur « Open-Meteo » (ou, pour éteindre toute
+   la météo et l'ionosphère d'un coup, sur l'interrupteur d'ensemble du bandeau), puis sur
    **« Éteindre »**. La fenêtre dit ce qui est **effacé** (les valeurs météo gardées) et ce qui
    est **gardé** (les accords des propriétaires, le compteur d'appels du jour, une pause demandée
    par Open-Meteo : rallumer ne permet pas d'appeler plus). L'adresse reste enregistrée :
    rallumer se fait d'un seul geste.
 
-2. **Pour une seule base**, retirez son accord (son propriétaire, ou un administrateur). Ici,
-   la commande de l'administrateur :
+2. **Pour une seule base**, retirez son accord (son propriétaire, ou un administrateur) : fiche de la
+   base, onglet **Accès et droits**, rangée **Météo de cette base**. Par l'API, la commande de
+   l'administrateur :
 
    ```sh
    curl -s -X PUT http://127.0.0.1/api/v1/bases/BASE1/meteo/accord \
      -H "Authorization: Bearer $JETON" -H 'Content-Type: application/json' \
      -d '{"enabled":false}'
    ```
-
-   Le propriétaire lance la même commande depuis son ordinateur, avec l'adresse de Vigie et
-   `$JETON_PROPRIO` (forme A, étape 5).
 
 3. **Serveur local** : arrêtez et retirez les trois services par leur nom, **tant que `meteo`
    est encore dans `COMPOSE_PROFILES`** :
@@ -483,8 +474,8 @@ curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
   essayé contre le vrai service Open-Meteo**, ni sur un hub en service.
 - **Le nom de modèle `dwd_icon_seamless`** de l'adresse en ligne n'a pas été confirmé par un appel
   réel.
-- **Pas encore d'écran** pour l'accord du propriétaire, l'affichage des valeurs d'une base, le
-  choix « serveur local », la durée maximale d'un appel et le seuil d'alerte du quota.
+- **Pas encore d'écran** pour le choix « serveur local », la durée maximale d'un appel et le seuil
+  d'alerte du quota.
 - **L'arrêt du serveur local** (« Éteindre », étapes 3 et 4) n'est pas essayé.
 - **Le journal de la synchronisation** : rien ne prouve que la ligne « Repeat in 5 minutes »,
   vue hors Docker, s'écrit encore avec le réglage `LOG_LEVEL` du hub (`warning`).

@@ -4,7 +4,7 @@ The French documents under `docs/contrat-api-rover/` are the reference. This pag
 says how to call the hub from Python or JavaScript. Nothing here is published to PyPI or npm.
 
 The libraries talk to routes the hub already serves. They do not add a new hub API.
-If a route from `docs/api-developpeurs/PLAN.md` is missing, it is described in the pull
+If a route the libraries need is missing, it is described in the pull
 request and not implemented inside `crates/hub`.
 
 ## Python
@@ -49,6 +49,6 @@ Each one exits before any connection when `HUB_URL` is unset.
 
 ## Not in this change
 
-UniFFI, Kotlin, Swift and the C header (`crates/rover-ffi`) are not generated here:
+UniFFI, Kotlin, Swift and the C header are not generated here:
 this machine has no Rust toolchain, so `Cargo.lock` cannot be updated. They stay for
 a following pull request.

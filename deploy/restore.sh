@@ -66,6 +66,9 @@ psqlb -d postgres \
   -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('hub', '$PROV') AND pid <> pg_backend_pid();" \
   -c "BEGIN; ALTER DATABASE hub RENAME TO $ANCIENNE; ALTER DATABASE $PROV RENAME TO hub; COMMIT;" >/dev/null \
   || abandon "échange des bases refusé (une connexion tient encore la base)"
+# Une copie ordinaire faite entre l'étape 2 et l'échange contient l'ancienne base : la base écartée
+# est redatée après elle, et la sauvegarde chiffrée (rtkc-hub-backup.sh) ne la reprend pas.
+touch "$AVANT" || true
 psqlb -d postgres -c "DROP DATABASE IF EXISTS $ANCIENNE WITH (FORCE);" \
   || echo "attention : l'ancienne base ($ANCIENNE) n'a pas pu être supprimée ; elle le sera à la prochaine restauration" >&2
 echo "restauration terminée (services relancés ; base précédente : $AVANT)"

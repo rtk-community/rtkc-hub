@@ -4,9 +4,12 @@
 # l'alerte « host:backup:offsite » (tests/test_sauvegarde_hors_machine.c), puis de bout en bout
 # (tools/essai_sauvegarde_hors_machine.py) : relevés de l'agent, alerte levée et fermée, état écrit
 # par deploy/host/rtkc-hub-backup.sh sans rien envoyer ailleurs (dépôt rclone factice, local).
-.PHONY: sauvegarde-hors-machine-check sauvegarde-hors-machine-valgrind essai-sauvegarde-hors-machine
-check: sauvegarde-hors-machine-check essai-sauvegarde-hors-machine
+# sauvegarde-copie-check : le script seul, contenu de l'archive et contrôle du montage de BACKUP_DIR.
+.PHONY: sauvegarde-copie-check sauvegarde-hors-machine-check sauvegarde-hors-machine-valgrind essai-sauvegarde-hors-machine
+check: sauvegarde-copie-check sauvegarde-hors-machine-check essai-sauvegarde-hors-machine
 valgrind: sauvegarde-hors-machine-valgrind
+sauvegarde-copie-check:
+	$(PYTHON) ../../deploy/host/test_backup_copie.py
 $(B)/test-sauvegarde-hors-machine-san: tests/test_sauvegarde_hors_machine.c $(HOTE_FUZZ_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_sauvegarde_hors_machine.c $(HOTE_FUZZ_SRC) -levent -ljansson -lcrypto -lm -o $@
 $(B)/test-sauvegarde-hors-machine-vg: tests/test_sauvegarde_hors_machine.c $(HOTE_FUZZ_SRC) $(HUB_HDR) | $(B)

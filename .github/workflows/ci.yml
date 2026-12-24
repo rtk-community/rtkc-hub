@@ -129,6 +129,9 @@ jobs:
       # update.sh qui se met à jour lui-même : la suite est faite par la nouvelle version (dépôt jetable,
       # docker et root remplacés par des doublures).
       - run: deploy/test-update-relance.sh
+      # Mise à jour demandée depuis Vigie : résultat vrai, dépôt cloné par un compte ordinaire, scripts
+      # montés rechargés. Avec sudo pour jouer aussi le vrai changement de compte.
+      - run: sudo deploy/test-maj-verite.sh
       # Essais unitaires et service réel du caster, dans la copie (dossier build/ ignoré par Git).
       - run: make -C caster -j"$(nproc)" test
 

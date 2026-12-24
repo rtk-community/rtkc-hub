@@ -40,6 +40,15 @@ CRED = {'methode': 'POST', 'chemin': '/api/v1/bases/MIEN1/credentials'}
 def rep(**corps):
     return {'statut': 200, 'entetes': {}, 'corps': dict(corps)}
 
+# Déclencheur posé dans la base du C : chaque moyenne PPP reçoit les réglages de sa base, comme les note
+# le service PPP du C (le hub refuse d'adopter une moyenne sans réglages).
+MOYENNE_NOTEE = (
+    'CREATE FUNCTION banc_reglages_moyenne() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN '
+    'INSERT INTO base_ppp_mean_settings (mountpoint, settings) SELECT NEW.mountpoint, ppp_mean_settings(NEW.mountpoint) '
+    'WHERE ppp_mean_settings(NEW.mountpoint) IS NOT NULL ON CONFLICT (mountpoint) DO UPDATE SET settings = EXCLUDED.settings; '
+    'RETURN NULL; END $$; CREATE TRIGGER banc_reglages_moyenne AFTER INSERT OR UPDATE ON base_ppp_state '
+    'FOR EACH ROW EXECUTE FUNCTION banc_reglages_moyenne()')
+
 
 class EcartsC(unittest.TestCase):
     def setUp(self):
@@ -132,11 +141,14 @@ class EcartsC(unittest.TestCase):
                          ["INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
                           "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)",
                           "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')",
-                          "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')"])
+                          "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')",
+                          MOYENNE_NOTEE])
         cond = self.rg['ecarts_voulus']['base_rules']
         self.assertEqual(cond, "code IN ('muette', 'deplacee') AND updated_by IS NULL")
         # Minimum du serveur de l'adoption PPP (propre au C) : sa seule clé est déclarée dans settings.
         self.assertIn("key = 'ppp:adoption_min_n'", self.rg['ecarts_voulus']['settings'])
+        # Réglages notés avec chaque moyenne PPP posée par un scénario (table propre au C).
+        self.assertEqual(self.rg['ecarts_voulus']['base_ppp_mean_settings'], 'true')
         # Entrées relayées d'un caster amont (propre au C, éteintes par défaut) rallumées et fermeture
         # des alertes des bases archivées (propre au C, allumée par défaut) éteinte pour le banc ;
         # seule leur clé est déclarée dans settings.

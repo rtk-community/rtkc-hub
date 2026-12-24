@@ -42,7 +42,7 @@ export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTE
 # Version A : update.sh et ce qu'il appelle, tels que dans ce dépôt.
 git init -q -b main "$t/a"
 mkdir -p "$t/a/deploy/caster"
-cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$t/a/deploy/"
+cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$t/a/deploy/"
 cp "$racine/deploy/caster/preparer-conf.sh" "$racine"/deploy/caster/caster*.yaml "$t/a/deploy/caster/"
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"
 git -C "$t/a" add -A && git -C "$t/a" commit -qm A
