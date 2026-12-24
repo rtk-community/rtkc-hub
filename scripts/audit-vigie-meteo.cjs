@@ -132,6 +132,17 @@ function fauxServeur() {
     eq(await lus(p), { source: false, modules: [], roti: false, kp: false, tro: true, epn: false }, 'interrupteur SINEX-TRO : seul l\'export est allumé dans le hub');
     ok((await bandeau(p)).includes('1 partie sur 4'), 'bandeau : « 1 partie sur 4 »');
 
+    // Code d'agence de l'export : tapé dans la page, « Enregistrer », relu au hub ; l'export reste allumé.
+    const agence = async () => { const r = (await api(p, 'GET', R.tro)).j; return { enabled: r.enabled, agency: r.agency }; };
+    eq(await agence(), { enabled: true, agency: 'MLP' }, 'code d\'agence : celui d\'origine tant que rien n\'est tapé');
+    await V(p).locator('details[data-mv="tropo-avance"]').evaluate((d) => { d.open = true; });
+    await V(p).locator('#mt-tro-agence').fill('AUD');
+    await V(p).locator('.save').getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await V(p).locator('.save').waitFor({ state: 'hidden' });
+    eq(await agence(), { enabled: true, agency: 'AUD' }, 'code d\'agence tapé puis « Enregistrer » : gardé par le hub, export toujours allumé');
+    await aller(p);
+    eq(await V(p).locator('#mt-tro-agence').inputValue(), 'AUD', 'page rouverte : le code d\'agence gardé par le hub est montré');
+
     await basculer(p, 'roti', 'true');
     eq(await lus(p), { source: false, modules: [], roti: true, kp: false, tro: true, epn: false }, 'interrupteur ROTI : la mesure de l\'ionosphère est allumée dans le hub, pas le Kp');
     ok((await bandeau(p)).includes('2 parties sur 4'), 'bandeau : « 2 parties sur 4 »');
@@ -257,6 +268,7 @@ function fauxServeur() {
     eq((await api(p, 'PUT', R.src, { enabled: false, modules: { 'open-meteo': { url: OM } } })).s, 200, 'adresse du faux serveur remise');
 
     eq(fs_.etat.meteo.length, 1, 'fin : un seul appel à la source en tout (celui de l\'essai)');
+    eq(await agence(), { enabled: false, agency: 'AUD' }, 'fin : éteindre et rallumer l\'export n\'a pas changé le code d\'agence');
     eq(sorties, [], 'aucune demande n\'est sortie de 127.0.0.1');
     await ctx.close();
   } finally {
