@@ -234,7 +234,8 @@ void mh_mark_set_aside(const char *table, size_t tn, const char *list, size_t ln
 
 static int sha512_init(EVP_MD_CTX **c)
 {
-	*c = EVP_MD_CTX_new();
+	if (!*c)
+		*c = EVP_MD_CTX_new();
 	return *c && EVP_DigestInit_ex(*c, EVP_sha512(), nullptr) == 1 ? 0 : -1;
 }
 
@@ -247,7 +248,6 @@ static void fin(EVP_MD_CTX *c, unsigned char out[64], bool *ok)
 {
 	unsigned int l = 0;
 	*ok = *ok && EVP_DigestFinal_ex(c, out, &l) == 1 && l == 64;
-	EVP_MD_CTX_free(c);
 }
 
 /* 0 et l'empreinte (86 caractères) dans out[87], ou -1. `rounds` : 5 000 (source.auth, sans
@@ -264,18 +264,20 @@ int mh_sha512_crypt(const unsigned char *pw, size_t pl, const unsigned char *sal
 	EVP_MD_CTX *c = nullptr;
 	unsigned char a[64], b[64], dp[64], ds[64], cc[64];
 	bool ok = true;
+	unsigned char *p = nullptr, s[16];
+	int rc = -1;
 	if (sl > 16)
 		sl = 16;
 	/* B = H(pw ‖ salt ‖ pw) */
 	if (sha512_init(&c))
-		return -1;
+		goto done;
 	upd(c, pw, pl, &ok);
 	upd(c, salt, sl, &ok);
 	upd(c, pw, pl, &ok);
 	fin(c, b, &ok);
 	/* A = H(pw ‖ salt ‖ B[pl] ‖ bits de pl) */
 	if (!ok || sha512_init(&c))
-		return -1;
+		goto done;
 	upd(c, pw, pl, &ok);
 	upd(c, salt, sl, &ok);
 	size_t i;
@@ -287,25 +289,22 @@ int mh_sha512_crypt(const unsigned char *pw, size_t pl, const unsigned char *sal
 	fin(c, a, &ok);
 	/* DP = H(pw × pl), P */
 	if (!ok || sha512_init(&c))
-		return -1;
+		goto done;
 	for (i = 0; i < pl; i++)
 		upd(c, pw, pl, &ok);
 	fin(c, dp, &ok);
-	unsigned char *p = malloc(pl ? pl : 1);
+	p = malloc(pl ? pl : 1);
 	if (!p)
-		return -1;
+		goto done;
 	for (i = 0; i + 64 <= pl; i += 64)
 		memcpy(p + i, dp, 64);
 	memcpy(p + i, dp, pl - i);
 	/* DS = H(salt × (16 + A[0])), S */
-	if (!ok || sha512_init(&c)) {
-		free(p);
-		return -1;
-	}
+	if (!ok || sha512_init(&c))
+		goto done;
 	for (i = 0; i < 16u + a[0]; i++)
 		upd(c, salt, sl, &ok);
 	fin(c, ds, &ok);
-	unsigned char s[16];
 	memcpy(s, ds, sl);
 	memcpy(cc, a, 64);
 	for (unsigned r = 0; r < rounds && ok; r++) {
@@ -327,10 +326,8 @@ int mh_sha512_crypt(const unsigned char *pw, size_t pl, const unsigned char *sal
 			upd(c, p, pl, &ok);
 		fin(c, cc, &ok);
 	}
-	mh_wipe(p, pl);
-	free(p);
 	if (!ok)
-		return -1;
+		goto done;
 	static const char B64[] = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 	static const unsigned char ORDER[21][3] = {
 		{0, 21, 42},  {22, 43, 1},  {44, 2, 23},  {3, 24, 45},  {25, 46, 4},  {47, 5, 26},
@@ -348,9 +345,19 @@ int mh_sha512_crypt(const unsigned char *pw, size_t pl, const unsigned char *sal
 	out[o++] = B64[w & 63];
 	out[o++] = B64[(w >> 6) & 63];
 	out[o] = 0;
+	rc = 0;
+done:
+	EVP_MD_CTX_free(c);
+	if (p)
+		mh_wipe(p, pl);
+	free(p);
+	mh_wipe(b, sizeof b);
+	mh_wipe(dp, sizeof dp);
+	mh_wipe(ds, sizeof ds);
+	mh_wipe(s, sizeof s);
 	mh_wipe(cc, sizeof cc);
 	mh_wipe(a, sizeof a);
-	return 0;
+	return rc;
 }
 
 void mh_auth_secret(bool hashed, const char *key, const char *user, const char *clear, mh_buf *out)
