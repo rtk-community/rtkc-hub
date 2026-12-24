@@ -195,8 +195,19 @@ function reponse(etat, m, chemin, corps) {
       await absent({ absent: true }, 'hub sans la route (404)');
       const lus = await absent({ role: 'admin' }, 'administrateur sans base à lui');
       ok(!lus.some((d) => d.chemin.includes('/meteo/')), 'administrateur sans base à lui : aucune requête de plus');
-      // Une seule base sans accord ; une base sans position n'est pas comptée.
-      etat = etatNeuf(); etat.bases.AAA2.consent = true; etat.bases.AAA3.cell = null;
+      // Base sans position : pas proposée, et dite (sinon on la croirait déjà d'accord) ; avec un accord déjà donné, tue.
+      const phrase = async () => { await ouvrirBases(); return texte(bandeau().locator('p')); };
+      etat = etatNeuf(); etat.bases.AAA3.cell = null;
+      eq(await phrase(), 'La météo est proposée pour 2 de vos 3 bases, encore sans accord. Une autre n’a pas de position enregistrée : elle n’est pas proposée.', 'bandeau : la base sans position est dite');
+      etat.bases.AAA2.cell = null;
+      eq(await phrase(), 'La météo est proposée pour 1 de vos 3 bases, encore sans accord. 2 autres n’ont pas de position enregistrée : elles ne sont pas proposées.', 'bandeau : deux bases sans position');
+      await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
+      eq(await phrase(), 'Weather is offered for 1 of your 3 bases, still without consent. 2 others have no recorded position: they are not offered.', 'anglais : bases sans position');
+      etat.bases.AAA2.consent = true;
+      ok((await phrase()).endsWith(' One other has no recorded position: it is not offered.'), 'anglais : une base sans position');
+      await p.evaluate(() => localStorage.clear());
+      etat = etatNeuf(); etat.bases.AAA2.consent = true; etat.bases.AAA3.consent = true; etat.bases.AAA3.cell = null;
+      // Une seule base sans accord ; les deux autres ont dit oui.
       await ouvrirBases();
       eq(await texte(bandeau().locator('p')), 'La météo est proposée pour 1 de vos 3 bases, encore sans accord.', 'bandeau : une seule base reste à décider');
       await bouton(bandeau(), 'Voir et décider').click();

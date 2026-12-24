@@ -25,6 +25,7 @@
       titre: "Bases",
       // Entrées absentes de la table des sources (GET /api/v1/bases-absentes, propre au hub C).
       meteoOffre: function (n, m) { return n === m ? "La météo est proposée pour " + (n > 1 ? "vos " + n + " bases." : "votre base.") : "La météo est proposée pour " + n + " de vos " + m + " bases, encore sans accord."; },
+      meteoSansPos: function (k) { return k > 1 ? " " + k + " autres n’ont pas de position enregistrée : elles ne sont pas proposées." : " Une autre n’a pas de position enregistrée : elle n’est pas proposée."; },
       meteoVoir: "Voir et décider",
       absTitre: "Absentes de la table des sources", absDroite: function (n) { return n + (n > 1 ? " entrées" : " entrée"); },
       absIntro: function (j) { return "Bases d’un caster amont, relayées autrefois, que la table des sources ne contient plus depuis plus de " + j + (j > 1 ? " jours" : " jour") + ". Elles ne comptent plus parmi les bases du réseau, ni dans les alertes, la disponibilité et la carte. Rien n’est supprimé : vous pouvez les archiver, et les rétablir."; },
@@ -102,6 +103,7 @@
     en: {
       titre: "Bases",
       meteoOffre: function (n, m) { return n === m ? "Weather is offered for your " + (n > 1 ? n + " bases." : "base.") : "Weather is offered for " + n + " of your " + m + " bases, still without consent."; },
+      meteoSansPos: function (k) { return k > 1 ? " " + k + " others have no recorded position: they are not offered." : " One other has no recorded position: it is not offered."; },
       meteoVoir: "See and decide",
       absTitre: "Missing from the source table", absDroite: function (n) { return n + (n === 1 ? " entry" : " entries"); },
       absIntro: function (j) { return "Bases of an upstream caster, once relayed, that the source table has not listed for more than " + j + (j === 1 ? " day" : " days") + ". They no longer count among the network’s bases, nor in alerts, availability and the map. Nothing is deleted: you can archive them, and restore them."; },
@@ -783,9 +785,11 @@
   function bandeauMeteo(d, t) {
     var l = sansAccord(d);
     if (!l.length) { return ""; }
+    // Bases sans accord écartées faute de position : dites, sinon on les croirait déjà d'accord.
+    var k = d.accords.bases.filter(function (b) { return !b.consent && !b.cell; }).length;
     var ouvrir = VB.on(function () { VB.accordMeteo(CTX.main, CTX.outils, sansAccord(CTX.d), CTX.d.accords.grid_deg, function () { CTX.outils.rafraichir(); }); });
     return '<section data-bandeau-meteo class="p" style="display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;margin-bottom:18px"><p style="margin:0;font-size:15px;line-height:1.5">' +
-      esc(t.meteoOffre(l.length, d.accords.bases.length)) + "</p>" + ouvrir + VB.btn(t.meteoVoir, "", true, ' id="bmeteo"') + "</section>";
+      esc(t.meteoOffre(l.length, d.accords.bases.length) + (k ? t.meteoSansPos(k) : "")) + "</p>" + ouvrir + VB.btn(t.meteoVoir, "", true, ' id="bmeteo"') + "</section>";
   }
 
   function contenu(lg, d) {
