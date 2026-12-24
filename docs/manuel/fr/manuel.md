@@ -290,6 +290,11 @@ l'analyse globale des flux du réseau.
 une base en proxy, une connexion au caster amont. Une base dont le flux n'envoie pas d'éphémérides
 est quand même placée sur le ciel grâce aux éphémérides des autres bases suivies (repère `*`).
 
+**Rapports de qualité** (hub C, éteints d'origine) : page **Bases › Rapports de qualité**. Un administrateur les
+active avec l'interrupteur. Chaque jour terminé (heure UTC), chaque base suivie reçoit un verdict : **réussi**,
+**échoué**, ou **ne peut pas juger** quand les mesures manquent. Cliquez **Détail** pour voir chaque critère, sa pire
+valeur et son heure. Un propriétaire voit les rapports de ses bases. Détails : `docs/hub-c/rapport-qualite-jour.md`.
+
 ---
 
 <a id="position-absolue"></a>

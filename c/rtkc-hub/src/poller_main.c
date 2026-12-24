@@ -6,6 +6,7 @@
  * que par la base et par le dossier du caster (castercfg.c). Arrêt propre sur SIGTERM/SIGINT.
  */
 #include <errno.h>
+#include <inttypes.h>
 #include <event2/thread.h>
 #include <locale.h>
 #include <pthread.h>
@@ -24,6 +25,7 @@
 #include "alertes_escalade_db.h"
 #include "notify.h"
 #include "poller.h"
+#include "rapport_qualite_db.h"
 #include "rover_fond.h"
 #include "vbs.h"
 #include "virtuels.h"
@@ -88,11 +90,29 @@ static void *loop_minute(void *arg)
 	return nullptr;
 }
 
+/* Rapports de qualité journaliers des bases (rapport_qualite_db.h) : propre au hub C, éteint d'origine. */
+static void rapports_qualite(mh_poller *p)
+{
+	mh_db *db = mh_db_acquire(p->pool, 10000);
+	if (!db) {
+		mh_warn("rapports de qualité : base injoignable");
+		return;
+	}
+	char err[512];
+	uint64_t n;
+	if (mh_db_rq_passage(db, p->cfg, &n, err, sizeof err) != 0)
+		mh_warn("rapports de qualité : %s", err);
+	if (n > 0)
+		mh_info("rapports de qualité : %" PRIu64 " écrit(s)", n);
+	mh_db_release(p->pool, db);
+}
+
 static void *loop_hour(void *arg)
 {
 	mh_poller *p = arg;
 	int64_t next = mono_ms();
 	do {
+		rapports_qualite(p); /* avant la purge : le résumé horaire efface le détail des mesures */
 		mh_poll_hour(p);
 		next += 3600000;
 	} while (wait_until(next));

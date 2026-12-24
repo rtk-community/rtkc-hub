@@ -72,3 +72,4 @@ H070;Réseau;Ionosphère · ROTI et indice Kp;meteo.html#ionosphere;Réseau › 
 H071;Réseau;Troposphère · SINEX-TRO et EPN;meteo.html#troposphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
 H072;Alertes;Seuils et escalade;alertes-seuils.html;Alertes › Seuils et escalade;2;2;Personnel du hub ; seuils modifiables par les opérateurs
 H073;Alertes;Escalade vers une deuxième personne;alertes-seuils.html#escalade;Alertes › Seuils et escalade;2;2;Éteinte d’origine ; réglage réservé aux administrateurs
+H074;Bases;Rapports de qualité journaliers;bases-qualite.html;Bases › Rapports de qualité;2;2;Éteints d’origine ; réglage réservé aux administrateurs, un propriétaire lit ses bases

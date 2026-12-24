@@ -290,6 +290,11 @@ stream; for a proxy base, a connection to the upstream caster. A base whose stre
 ephemerides is still placed on the sky plot thanks to the ephemerides of the other monitored bases
 (marked `*`).
 
+**Quality reports** (C hub, off by default): page **Bases › Quality reports**. An administrator turns them on with
+the switch. Once a day is over (UTC time), each monitored base gets a verdict: **passed**, **failed**, or **cannot
+judge** when measurements are missing. Click **Details** to see each criterion, its worst value and when it happened.
+An owner sees the reports of their own bases. More: `docs/hub-c/rapport-qualite-jour.md` (in French).
+
 ---
 
 <a id="absolute-position"></a>
