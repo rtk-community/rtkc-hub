@@ -385,6 +385,7 @@ typedef struct target {
 	double ref[3];
 	pthread_t th;
 	_Atomic bool cancel, done;
+	size_t en_attente; /* sous le verrou de la file */
 	struct target *next;
 } target;
 
@@ -430,8 +431,19 @@ static void check_duplicate(const char *mp, const char *bench, const mh_sat_snap
 	mh_buf_free(&key);
 }
 
+/* L'heure de fermeture de la fenêtre est celle du lecteur, même si
+ * l'insertion finit après plusieurs fenêtres. */
+#define SQL_QC_DATE \
+	"INSERT INTO stream_qc (mountpoint, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, latency_ms_max," \
+	" msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_x, pos_y, pos_z, pos_dev_m, score," \
+	" health_detail, last_by_type, at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17," \
+	" $18,$19,$20,$21,$22,to_timestamp($23::bigint / 1000.0))"
+#define SQL_CIEL_DATE \
+	"INSERT INTO stream_sky (mountpoint, window_s, sats, suite, at)" \
+	" VALUES ($1,$2,$3,$4,to_timestamp($5::bigint / 1000.0))"
+
 /* store() : fenêtre écrite, base mise à jour, position, alertes, événement. 0, ou -1 et l'erreur. */
-static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
+static int store(const target *t, const mh_qc_window *w, const char *date, bool *inseree, char *err, size_t el)
 {
 	char ws[16], by[24], fr[16], crc[16], ep[16], la[40], lm[40], px[40], py[40], pz[40], pd[40], sc[16];
 	snprintf(ws, sizeof ws, "%u", w->window_s);
@@ -446,7 +458,7 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 	f64s(w->position.z, pz);
 	f64s(w->pos_dev_m, pd);
 	snprintf(sc, sizeof sc, "%u", w->score);
-	const char *v[22] = {t->mp,
+	const char *v[23] = {t->mp,
 			     ws,
 			     by,
 			     fr,
@@ -467,9 +479,10 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 			     w->has_pos_dev ? pd : nullptr,
 			     sc,
 			     w->score_detail.data,
-			     w->last_by_type.data};
-	if (EXEC(SQL_QC_STREAM_QC, 22, v, err, el) != 0)
+			     w->last_by_type.data, date};
+	if (EXEC(SQL_QC_DATE, 23, v, err, el) != 0)
 		return -1;
+	*inseree = true;
 	/* Messages RTCM par type (collecte.h, propre au hub C) : rien si la collecte est éteinte ; un échec
 	 * ne bloque pas le contrôle qualité. */
 	if (w->msg_bytes.data) {
@@ -525,7 +538,160 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 	return 0;
 }
 
-/* run() : rend toujours une erreur (fin de flux, lecture, base, flux muet, arrêt). */
+/* Deux files indépendantes, une seule destination par base. Une entrée
+ * possède tous ses tampons. Le lecteur ne prend jamais le verrou durant SQL.
+ * Les limites comprennent l'entrée actuellement traitée. */
+#define QC_PLACES 512
+#define QC_OCTETS (16u * 1024u * 1024u)
+typedef struct {
+	target *t;
+	int64_t capture, debut;
+	size_t octets;
+	bool ciel;
+	union {
+		mh_sky_window sky;
+		mh_qc_window qc;
+	};
+} ecriture;
+
+typedef struct {
+	pthread_mutex_t mu;
+	pthread_cond_t cv;
+	pthread_t th;
+	bool fin;
+	size_t tete, n, octets;
+	uint64_t ecrites[2], perdues[2], tardives[2];
+	ecriture cases[QC_PLACES];
+} file_qc;
+
+#define FILE_INIT {.mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER}
+static file_qc files_qc[2] = {FILE_INIT, FILE_INIT};
+
+static file_qc *destination(const target *t)
+{
+	return &files_qc[hash_mp(t->mp) % 2];
+}
+
+static void liberer_ecriture(ecriture *e)
+{
+	if (e->ciel)
+		mh_sky_window_free(&e->sky);
+	else
+		mh_qc_window_free(&e->qc);
+}
+
+static void enfiler(ecriture e)
+{
+	file_qc *f = destination(e.t);
+	const mh_qc_window *w = &e.qc;
+	e.octets = e.ciel ? e.sky.sats_json.cap + e.sky.suite_json.cap + e.sky.n * sizeof *e.sky.s :
+			    w->msg_counts.cap + w->last_by_type.cap + w->sats.cap + w->bands.cap +
+			    w->score_detail.cap + w->msg_bytes.cap + w->json.cap;
+	pthread_mutex_lock(&f->mu);
+	if (f->fin || f->n >= QC_PLACES || e.octets > QC_OCTETS - f->octets) {
+		uint64_t n = ++f->perdues[e.ciel];
+		pthread_mutex_unlock(&f->mu);
+		/* Garder l'ordre des fenêtres acceptées, abandonner la nouvelle.
+		 * Ne pas saturer le journal quand le stockage est arrêté. */
+		if ((n & (n - 1)) == 0)
+			mh_warn("%s : file %s pleine, fenêtre perdue (total %" PRIu64 ")", e.t->mp,
+				e.ciel ? "ciel" : "QC", n);
+		liberer_ecriture(&e);
+		return;
+	}
+	e.t->en_attente++;
+	f->octets += e.octets;
+	f->cases[(f->tete + f->n++) % QC_PLACES] = e;
+	pthread_cond_broadcast(&f->cv);
+	pthread_mutex_unlock(&f->mu);
+}
+
+static void attendre_ecritures(target *t)
+{
+	file_qc *f = destination(t);
+	pthread_mutex_lock(&f->mu);
+	while (t->en_attente)
+		pthread_cond_wait(&f->cv, &f->mu);
+	pthread_mutex_unlock(&f->mu);
+}
+
+static void *ecrire(void *arg)
+{
+	file_qc *f = arg;
+	pthread_mutex_lock(&f->mu);
+	for (;;) {
+		while (!f->n && !f->fin)
+			pthread_cond_wait(&f->cv, &f->mu);
+		if (!f->n)
+			break;
+		ecriture *e = &f->cases[f->tete];
+		pthread_mutex_unlock(&f->mu);
+		char err[512] = "", date[32];
+		snprintf(date, sizeof date, "%" PRId64, e->capture);
+		int rc;
+		bool inseree = false;
+		if (e->ciel) {
+			mh_sky_window *w = &e->sky;
+			if (w->n)
+				check_duplicate(e->t->mp, e->t->bench, w->s, w->n);
+			char ws[8];
+			snprintf(ws, sizeof ws, "%d", SKY_WINDOW_S);
+			const char *v[5] = {e->t->mp, ws, w->sats_json.data, w->suite_json.data, date};
+			rc = EXEC(SQL_CIEL_DATE, 5, v, err, sizeof err);
+			inseree = !rc;
+		} else {
+			rc = store(e->t, &e->qc, date, &inseree, err, sizeof err);
+			if (!rc)
+				snap_put(e->t->mp, &e->qc);
+		}
+		if (rc)
+			mh_warn("%s : %s (%s)", e->t->mp, inseree ? "suivi incomplet" : "fenêtre perdue", err);
+		bool tardive = mono_ms() - e->debut >= (e->ciel ? SKY_WINDOW_S : WINDOW_S) * 1000;
+		liberer_ecriture(e);
+		pthread_mutex_lock(&f->mu);
+		if (inseree) {
+			f->ecrites[e->ciel]++;
+			f->tardives[e->ciel] += tardive ? 1u : 0u;
+		} else
+			f->perdues[e->ciel]++;
+		f->octets -= e->octets;
+		f->tete = (f->tete + 1) % QC_PLACES;
+		f->n--;
+		if (!--e->t->en_attente)
+			pthread_cond_broadcast(&f->cv);
+	}
+	pthread_mutex_unlock(&f->mu);
+	return nullptr;
+}
+
+static void finir_ecritures(size_t n)
+{
+	for (size_t i = 0; i < n; i++) {
+		file_qc *f = &files_qc[i];
+		pthread_mutex_lock(&f->mu);
+		f->fin = true;
+		pthread_cond_broadcast(&f->cv);
+		pthread_mutex_unlock(&f->mu);
+		pthread_join(f->th, nullptr);
+		for (size_t k = 0; k < 2; k++)
+			mh_info("file %zu %s : %" PRIu64 " écrites dont %" PRIu64 " tardives, %" PRIu64 " perdues",
+				i, k ? "ciel" : "QC", f->ecrites[k], f->tardives[k], f->perdues[k]);
+	}
+}
+
+static bool ouvrir_ecritures(void)
+{
+	for (size_t i = 0; i < 2; i++) {
+		files_qc[i].fin = false;
+		if (pthread_create(&files_qc[i].th, nullptr, ecrire, &files_qc[i])) {
+			finir_ecritures(i);
+			return false;
+		}
+	}
+	return true;
+}
+
+
 /* ------------------------------------------------------------------ météo GNSS : ROTI */
 
 /* Propre au hub C (décision du propriétaire du 14/12/2026), ÉTEINT PAR DÉFAUT : réglage
@@ -612,6 +778,7 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 	(void)tick_due(&win);
 	(void)tick_due(&skyt);
 	uint32_t silent = 0;
+	bool lecture = false;
 	gc_framer ef;
 	gc_framer_init(&ef);
 	for (;;) {
@@ -621,6 +788,8 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 		}
 		int64_t dl = win.next < skyt.next ? win.next : skyt.next;
 		size_t n = 0;
+		if (mono_ms() < dl)
+			lecture = true;
 		int r = mh_ntrip_read(c, buf, sizeof buf, dl, &n, err, el);
 		if (r < 0)
 			break;
@@ -658,33 +827,35 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 			}
 			mh_sky_window w;
 			if (mh_sky_close_window(sky, mono_ms(), &w) == 0) {
-				if (w.n)
-					check_duplicate(t->mp, t->bench, w.s, w.n);
-				int rc = 0;
-				if (w.n || w.bursts > 0) {
-					char ws[8];
-					snprintf(ws, sizeof ws, "%d", SKY_WINDOW_S);
-					const char *v[4] = {t->mp, ws, w.sats_json.data, w.suite_json.data};
-					rc = EXEC(SQL_QC_STREAM_SKY, 4, v, err, el);
-				}
-				mh_sky_window_free(&w);
-				if (rc != 0)
-					break;
+				if (w.n || w.bursts)
+					enfiler((ecriture){.t = t, .capture = now_unix_ms(), .debut = mono_ms(),
+							   .ciel = true, .sky = w});
+				else
+					mh_sky_window_free(&w);
 			}
 		}
 		if (tick_due(&win)) {
 			mh_qc_window w;
-			if (mh_qc_close_window(a, WINDOW_S, now_unix_ms(), &w) != 0) {
+			int64_t capture_ms = now_unix_ms();
+			if (mh_qc_close_window(a, WINDOW_S, capture_ms, &w) != 0) {
 				snprintf(err, el, "mémoire");
 				break;
 			}
-			silent = w.frames == 0 ? silent + 1 : 0;
-			int rc = store(t, &w, err, el);
-			if (rc == 0)
-				snap_put(t->mp, &w);
-			mh_qc_window_free(&w);
-			if (rc != 0)
-				break;
+			/* Une échéance rattrapée sans occasion de lire ne prouve aucun silence. */
+			if (w.frames)
+				silent = 0;
+			else if (lecture)
+				silent++;
+			if (lecture || w.frames)
+				enfiler((ecriture){.t = t, .capture = capture_ms, .debut = mono_ms(), .qc = w});
+			else {
+				file_qc *f = destination(t);
+				pthread_mutex_lock(&f->mu);
+				f->perdues[0]++;
+				pthread_mutex_unlock(&f->mu);
+				mh_qc_window_free(&w);
+			}
+			lecture = false;
 			/* un flux muet trop longtemps : on coupe pour se reconnecter */
 			if ((int64_t)silent * WINDOW_S > cfg.silent_after_s) {
 				snprintf(err, el, "aucune donnée depuis %u s", silent * WINDOW_S);
@@ -775,6 +946,7 @@ static void *follow(void *arg)
 		mh_archiver_free(&arch);
 	mh_sky_free(&sky);
 	mh_qc_free(&a);
+	attendre_ecritures(t);
 	t->done = true;
 	return nullptr;
 }
@@ -1658,6 +1830,7 @@ static void sync_targets(target **tasks, const PGresult *res)
 		*slot = i + 1;
 	}
 
+	target *retires = nullptr;
 	target **pp = tasks;
 	while (*pp) {
 		target *t = *pp;
@@ -1668,9 +1841,16 @@ static void sync_targets(target **tasks, const PGresult *res)
 		} else {
 			*pp = t->next;
 			t->cancel = true;
-			pthread_join(t->th, nullptr);
-			target_free(t);
+			t->next = retires;
+			retires = t;
 		}
+	}
+	/* Tous les arrêts sont demandés avant d'attendre les écritures. */
+	while (retires) {
+		target *t = retires;
+		retires = t->next;
+		pthread_join(t->th, nullptr);
+		target_free(t);
 	}
 	for (int i = 0; i < nw; i++) {
 		qc_row *row = &idx.rows[i];
@@ -1864,6 +2044,14 @@ int main(void)
 		mh_leases_release(&leases);
 		return 1;
 	}
+	if (!ouvrir_ecritures()) {
+		fprintf(stderr, "Error: démarrage des écritures QC impossible\n");
+		mh_db_pool_close(pool);
+		mh_probe_settings_free(&psettings);
+		mh_config_free(&cfg);
+		mh_leases_release(&leases);
+		return 1;
+	}
 	mh_journal_set_reporter("gnss-qc");
 	if (mh_journal_start(cfg.database_url) != 0)
 		mh_warn("journal des avertissements en base non lancé");
@@ -1914,13 +2102,15 @@ int main(void)
 			sync_probes(&ptasks, vbs);
 		(void)sync_service(&stasks);
 	}
+	for (target *t = tasks; t; t = t->next)
+		t->cancel = true;
 	while (tasks) {
 		target *t = tasks;
 		tasks = t->next;
-		t->cancel = true;
 		pthread_join(t->th, nullptr);
 		target_free(t);
 	}
+	finir_ecritures(2);
 	while (ptasks) {
 		probe *p = ptasks;
 		ptasks = p->next;
