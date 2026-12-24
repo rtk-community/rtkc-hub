@@ -446,7 +446,8 @@
     ((lv && lv.absentes_mp) || []).forEach(function (mp) { abs[mp] = true; });
     ((d.extras.ok && d.extras.v && d.extras.v.items) || []).forEach(function (x) { ext[x.mountpoint] = x; });
     ((d.alertes.ok && Array.isArray(d.alertes.v) && d.alertes.v) || []).forEach(function (a) { if (a.mountpoint && !cause[a.mountpoint]) { cause[a.mountpoint] = { t: a.message, c: a.msg_code, p: a.params }; } });
-    ((d.veille.ok && Array.isArray(d.veille.v) && d.veille.v) || []).forEach(function (w) { if (w.summary && w.verdict && w.verdict !== "ok") { cause[w.mountpoint] = { t: w.summary, c: w.summary_code, p: w.summary_params }; } });
+    // « ne peut pas juger » (uncertain) n'est pas une cause de silence : comme « ok », il laisse le message de l'alerte.
+    ((d.veille.ok && Array.isArray(d.veille.v) && d.veille.v) || []).forEach(function (w) { if (w.summary && w.verdict && w.verdict !== "ok" && w.verdict !== "uncertain") { cause[w.mountpoint] = { t: w.summary, c: w.summary_code, p: w.summary_params }; } });
     var liste = ((d.bases.ok && d.bases.v && d.bases.v.items) || []).filter(function (b) { return b.state !== "archived" && !abs[b.mountpoint]; }).map(function (b) {
       var x = ext[b.mountpoint] || {}, l = live[b.mountpoint] || {};
       var cc = (x.country && x.country.id) || (typeof b.country === "string" && b.country.length === 3 ? b.country.toUpperCase() : null);

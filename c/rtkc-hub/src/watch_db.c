@@ -327,6 +327,12 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 	for (int i = 0; i < 4; i++) {
 		mh_verdict v = LOOP[i];
 		char *key = keyf("watch:%s:%s", mh_verdict_str(v), mp);
+		/* Propre au hub C (watch.h) : « ne peut pas juger » ne ferme pas une alerte « antenne
+		 * déplacée » ouverte (ni son « écart attendu »). Jamais vrai quand le réglage est éteint. */
+		if (mh_watch_alerte_gardee(verdict, v)) {
+			free(key);
+			continue;
+		}
 		if (verdict == v && v == MH_V_MOVED && expected_move) {
 			resolve_k(db, key);
 			char *k2 = keyf("watch:declared:%s", mp);
@@ -549,6 +555,29 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 		c.auto_quarantine = false;
 	}
 	PQclear(rr);
+	/* « Ne peut pas juger » (watch.h, propre au hub C ; réglage de `settings`, ÉTEINT par défaut).
+	 * Réglage absent, illisible ou lecture en échec : éteint, diagnostic du hub Rust. */
+	bool incertain = false;
+	{
+		/* Réglage illisible : dit au journal une fois, puis de nouveau s'il redevient illisible
+		 * après avoir été lu (pas à chaque passage). */
+		static bool illisible_dit;
+		const char *vi[1] = {MH_WATCH_INCERTAIN_CLE};
+		PGresult *ri = mh_q(db, "SELECT value::text FROM settings WHERE key = $1", 1, vi, nullptr);
+		bool illisible = false;
+		if (mh_db_ok(ri) && PQntuples(ri) > 0 && !PQgetisnull(ri, 0, 0) &&
+		    !mh_watch_incertain_lire(PQgetvalue(ri, 0, 0), (size_t)PQgetlength(ri, 0, 0), &incertain)) {
+			incertain = false;
+			illisible = true;
+		}
+		if (illisible && !illisible_dit)
+			mh_warn("surveillance : réglage « %s » illisible, « ne peut pas juger » reste éteint "
+				"(à régler de nouveau dans Bases › Modération)",
+				MH_WATCH_INCERTAIN_CLE);
+		if (mh_db_ok(ri))
+			illisible_dit = illisible;
+		PQclear(ri);
+	}
 	char sm[32], mw[40];
 	snprintf(sm, sizeof sm, "%" PRId32, c.sustain_min);
 	f64s(c.move_warn_m, mw);
@@ -624,7 +653,7 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 		double conf = 0;
 		mh_buf sum;
 		mh_buf_init(&sum, 0);
-		mh_verdict d = mh_diagnose(&e, &c, silent_after_s, &conf, &sum);
+		mh_verdict d = mh_diagnose_c(&e, &c, silent_after_s, incertain, &conf, &sum);
 		mh_buf_putc(&sum, 0);
 		if (mh_buf_failed(&sum)) {
 			mh_buf_free(&sum);
