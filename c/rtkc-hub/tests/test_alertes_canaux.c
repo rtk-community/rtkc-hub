@@ -455,6 +455,45 @@ static void relevee(void)
 	verifier(nombre(&W) == 1 && portent(&W, "à 95 %", nullptr) == 1, "le webhook qui revient reçoit l'état critique, une fois");
 }
 
+/* Niveau baissé sur place, comme alerte_tenir (DNS dynamique) : l'alerte n'est pas neuve pour autant. */
+static void baisser(const char *cle, const char *message)
+{
+	const char *v[2] = {cle, message};
+	commande_r(mh_q(db, "UPDATE alerts SET level = 'warning', message = $2 WHERE key = $1 AND resolved_at IS NULL", 2, v, nullptr),
+		   "baisse");
+}
+
+static void baissee(void)
+{
+	debut("alerte baissée pendant la panne de l'autre canal");
+	W.statut = 500;
+	assert(mh_alert_raise(db, "x", "critical", "server", "serveur en panne"));
+	assert(mh_alert_raise(db, "y", "critical", "server", "autre serveur en panne"));
+	(void)tour();
+	verifier(nombre(&T) == 2, "Telegram reçoit les deux alertes critiques");
+	baisser("x", "serveur revenu, pas dans le DNS");
+	baisser("y", "autre serveur revenu");
+	assert(mh_alert_resolve(db, "y"));
+	(void)tour();
+	(void)tour();
+	verifier(portent(&T, "serveur revenu, pas", nullptr) == 0, "baissée à « avertissement » : pas de deuxième ouverture");
+	verifier(nombre(&T) == 3 && portent(&T, "résolu — autre serveur revenu", nullptr) == 1,
+		 "baissée puis finie : seule la fin arrive");
+	assert(mh_alert_escalate(db, "x", "critical", "serveur en panne, encore"));
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&T) == 4 && portent(&T, "encore", nullptr) == 1, "relevée de nouveau : elle repart, une fois");
+	baisser("x", "serveur revenu, pas dans le DNS");
+	W.statut = 200;
+	(void)tour();
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 3 && portent(&W, "serveur revenu, pas", nullptr) == 1,
+		 "le webhook qui revient reçoit l'état du moment, puis l'autre alerte et sa fin");
+	verifier(nombre(&T) == 4 && compte("alerts WHERE notified_at IS NULL") == 0 && compte(INSCRITS) == 0,
+		 "Telegram ne reçoit rien de plus, tout est noté en base");
+}
+
 static void resolue(void)
 {
 	debut("alerte résolue pendant la panne");
@@ -614,6 +653,7 @@ int main(void)
 	muet();
 	longue_panne();
 	relevee();
+	baissee();
 	resolue();
 	refusee();
 	base_coupee();

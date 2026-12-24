@@ -515,12 +515,14 @@ static json_t *opt_str(const PGresult *r, int i, int c)
 
 /* Alertes servies sur un canal et pas encore sur tous : une ligne de `settings`, un objet JSON dont
  * chaque clé est « canal:r|p:o|f:id:niveau » (réseau ou propriétaire, ouverture ou fin). Le niveau en
- * fait partie : une alerte relevée à un niveau plus grave repart sur tous les canaux. La ligne
- * n'existe que le temps utile. */
+ * fait partie : une alerte relevée à un niveau plus grave repart sur tous les canaux ; baissée, elle ne
+ * repart pas : une marque vaut pour son niveau et les niveaux moins graves. La ligne n'existe que le
+ * temps utile. */
 #define CLE_SERVIS "alertes:canaux_servis"
 #define SERVI(CANAL, QUI, ETAT)                                                                    \
-	"COALESCE((SELECT value FROM settings WHERE key = '" CLE_SERVIS "') ? (" CANAL " || ':" QUI ":" ETAT \
-	":' || a.id || ':' || a.level), false)"
+	"COALESCE((SELECT value FROM settings WHERE key = '" CLE_SERVIS "') ?| ARRAY[" CANAL " || ':" QUI ":" ETAT \
+	":' || a.id || ':' || a.level, " CANAL " || ':" QUI ":" ETAT ":' || a.id || ':critical'], false)"
+#define RANG(NIVEAU) "CASE " NIVEAU " WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END"
 
 /* Arriéré : ce qui attend depuis plus de 2 min (12 tours). */
 #define ANCIEN "depuis < now() - interval '2 minutes'"
@@ -847,6 +849,27 @@ static int compter(PGresult *r, bool *change, char *err, size_t el)
 	return 0;
 }
 
+/* Met les inscriptions d'accord avec les alertes. Retirées : celles d'une alerte notée partout ou partie,
+ * ou relevée depuis. Celles d'une alerte baissée prennent son niveau : relevée de nouveau, elle repart. */
+static int recaler(mh_db *db, char *err, size_t el)
+{
+	if (exec0(mh_q(db,
+		       "WITH n AS (SELECT s.value AS avant, COALESCE((SELECT jsonb_object_agg(split_part(k, ':', 1) || ':' ||"
+		       "    split_part(k, ':', 2) || ':' || split_part(k, ':', 3) || ':' || a.id || ':' || a.level, true)"
+		       "   FROM jsonb_object_keys(s.value) k JOIN alerts a ON a.id::text = split_part(k, ':', 4)"
+		       "    AND " RANG("a.level") " <= " RANG("split_part(k, ':', 5)")
+		       "  WHERE CASE split_part(k, ':', 2) || split_part(k, ':', 3) WHEN 'ro' THEN a.notified_at IS NULL"
+		       "        WHEN 'rf' THEN a.resolve_notified_at IS NULL ELSE a.owner_notified_at IS NULL END), '{}'::jsonb) AS apres"
+		       "   FROM settings s WHERE s.key = '" CLE_SERVIS "' AND jsonb_typeof(s.value) = 'object')"
+		       " UPDATE settings s SET updated_at = now(), value = n.apres FROM n"
+		       "  WHERE s.key = '" CLE_SERVIS "' AND n.apres <> n.avant",
+		       0, nullptr, nullptr),
+		  err, el) != 0)
+		return -1;
+	return exec0(mh_q(db, "DELETE FROM settings WHERE key = '" CLE_SERVIS "' AND value = '{}'::jsonb", 0, nullptr, nullptr),
+		     err, el);
+}
+
 /* Alertes servies sur tous les canaux réglés : marquées en base, puis retirées des inscriptions. */
 static int clore(mh_db *db, bool webhook, bool tg, bool tg_perso, bool mail, char *err, size_t el)
 {
@@ -878,20 +901,7 @@ static int clore(mh_db *db, bool webhook, bool tg, bool tg_perso, bool mail, cha
 			 2, pro, nullptr),
 		    &change, err, el) != 0)
 		return -1;
-	if (!change)
-		return 0;
-	if (exec0(mh_q(db,
-		       "UPDATE settings s SET updated_at = now(), value = COALESCE((SELECT jsonb_object_agg(k, true)"
-		       "   FROM jsonb_object_keys(s.value) k JOIN alerts a ON a.id::text = split_part(k, ':', 4)"
-		       "    AND a.level = split_part(k, ':', 5)"
-		       "  WHERE CASE split_part(k, ':', 2) || split_part(k, ':', 3) WHEN 'ro' THEN a.notified_at IS NULL"
-		       "        WHEN 'rf' THEN a.resolve_notified_at IS NULL ELSE a.owner_notified_at IS NULL END), '{}'::jsonb)"
-		       " WHERE s.key = '" CLE_SERVIS "' AND jsonb_typeof(s.value) = 'object'",
-		       0, nullptr, nullptr),
-		  err, el) != 0)
-		return -1;
-	return exec0(mh_q(db, "DELETE FROM settings WHERE key = '" CLE_SERVIS "' AND value = '{}'::jsonb", 0, nullptr, nullptr),
-		     err, el);
+	return change ? recaler(db, err, el) : 0;
 }
 
 typedef int (*servir_fn)(mh_db *db, const mh_config *cfg, size_t c, char *err, size_t el);
@@ -914,7 +924,7 @@ int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	const bool reseau[N_CANAUX] = {cfg->webhook_url != nullptr, tg, false};
 	const bool proprietaires[N_CANAUX] = {true, cfg->telegram_token != nullptr, mail};
 	/* Le réseau d'abord : les canaux personnels en panne ne retardent pas l'administrateur. */
-	if (servir(db, cfg, reseau, 0, servir_reseau, err, el) != 0 ||
+	if (recaler(db, err, el) != 0 || servir(db, cfg, reseau, 0, servir_reseau, err, el) != 0 ||
 	    servir(db, cfg, proprietaires, 1, servir_proprietaires, err, el) != 0 ||
 	    clore(db, cfg->webhook_url != nullptr, tg, cfg->telegram_token != nullptr, mail, err, el) != 0)
 		return -1;
