@@ -285,6 +285,8 @@ async function fauxHub() {
       ok(await deborde(s) <= 0, quoi + ' : rien ne dépasse');
       eq((await s.noms()).length, 7, quoi + ' : les sept bases');
       if (o.largeur) {
+        // Hauteurs mesurées une fois l'entrée des panneaux finie (voir test-hub-vigie-meteo.cjs).
+        await s.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.animationName === 'rise').map((a) => a.finished)));
         const petits = await s.panneau.locator('button, a:not([data-attribution-meteo] a)').evaluateAll((bs) => bs.filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent.trim()));
         eq(petits, [], quoi + ' : boutons et liens d\'au moins 44 px de haut');
       }

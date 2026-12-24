@@ -620,6 +620,9 @@ function hubNeuf(o) {
             ['open-meteo=true', 'ionosphere=true', 'troposphere=true'], quoi + ' : les trois volets sont ouverts d\'origine, sans rien toucher');
           // Les six interrupteurs se voient sans rien ouvrir, et chacun a une zone de toucher d'au moins
           // 44 × 44 px : un doigt posé 10 px au-dessus, au-dessous ou sur le bord l'atteint encore.
+          // Les panneaux glissent vers le haut à l'arrivée (« rise ») : mesurés une fois en place, sinon l'arrondi du
+          // mouvement donne 21,9999 px pour un interrupteur de 22 px.
+          await s.page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.animationName === 'rise').map((a) => a.finished)));
           const cibles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => {
             b.scrollIntoView({ block: 'center' });
             const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
