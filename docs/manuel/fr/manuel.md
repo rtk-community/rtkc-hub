@@ -168,9 +168,9 @@ Ouvrir `http://<adresse du hub>/` et se connecter (compte `admin` créé à l'in
 
 - **Navigation** : sept groupes en haut, et sous eux les pages du groupe ouvert :
   **Accueil** (Vue d'ensemble) · **Bases** (Liste, Signal des bases, Modération, Appairages, Banc,
-  Decipede) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
-  (Alertes, Rapports, Agents IA) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
-  Calculs GNSS) · **Système** (Serveur, Mises à jour, Casters publics, Ressources, Déplacement SSD,
+  Decipede, Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
+  (Alertes, Rapports, Agents IA, Seuils et escalade) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
+  Calculs GNSS, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Ressources, Déplacement SSD,
   Comptes). **Mon compte** (rôle, notifications, mot de passe) s'ouvre en cliquant sur son nom, en
   haut à droite. Les adresses des pages n'ont pas changé : un ancien lien ou favori ouvre la même
   page. Le rôle « propriétaire » ne voit que ses bases.
@@ -294,6 +294,12 @@ est quand même placée sur le ciel grâce aux éphémérides des autres bases s
 active avec l'interrupteur. Chaque jour terminé (heure UTC), chaque base suivie reçoit un verdict : **réussi**,
 **échoué**, ou **ne peut pas juger** quand les mesures manquent. Cliquez **Détail** pour voir chaque critère, sa pire
 valeur et son heure. Un propriétaire voit les rapports de ses bases. Détails : `docs/hub-c/rapport-qualite-jour.md`.
+
+**Météo et ionosphère** (hub C, tout est éteint d'origine) : page **Réseau › Météo et ionosphère**. Un
+administrateur peut tout allumer d'un geste, ou une partie à la fois : Open-Meteo, agitation de l'ionosphère (ROTI),
+indice Kp, export SINEX-TRO, comparaison avec l'EPN. C'est le seul endroit où ces réglages se changent. Open-Meteo
+n'est interrogé que pour les bases dont le propriétaire a donné son accord (page **Bases**, ou fiche de la base, onglet
+**Accès et droits**). Détails : `docs/guides/fonction-meteo-gnss.md`.
 
 ---
 

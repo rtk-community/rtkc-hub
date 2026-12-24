@@ -167,9 +167,9 @@ Open `http://<hub address>/` and log in (the `admin` account is created during i
 
 - **Navigation**: seven groups at the top, and below them the pages of the open group:
   **Home** (Overview) · **Bases** (List, Base signal, Moderation, Pairing requests, Bench,
-  Decipede) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
-  (Alerts, Reports, AI agents) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
-  GNSS processing) · **System** (Server, Updates, Public casters, Resources, Move data to SSD, Accounts).
+  Decipede, Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
+  (Alerts, Reports, AI agents, Thresholds and escalation) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
+  GNSS processing, Weather and ionosphere) · **System** (Server, Updates, Public casters, Resources, Move data to SSD, Accounts).
   **My account** (role, notifications, password) opens by clicking your name, top right. Page
   addresses have not changed: an old link or bookmark opens the same page. The "owner" role only
   sees its own bases.
@@ -294,6 +294,12 @@ ephemerides is still placed on the sky plot thanks to the ephemerides of the oth
 the switch. Once a day is over (UTC time), each monitored base gets a verdict: **passed**, **failed**, or **cannot
 judge** when measurements are missing. Click **Details** to see each criterion, its worst value and when it happened.
 An owner sees the reports of their own bases. More: `docs/hub-c/rapport-qualite-jour.md` (in French).
+
+**Weather and ionosphere** (C hub, everything is off by default): page **Network › Weather and ionosphere**. An
+administrator can turn everything on in one go, or one part at a time: Open-Meteo, ionosphere activity (ROTI), Kp
+index, SINEX-TRO export, comparison with the EPN. These settings are changed nowhere else. Open-Meteo is queried only
+for bases whose owner has given consent (**Bases** page, or the base's page, **Access and rights** tab). More:
+`docs/guides/fonction-meteo-gnss.md` (in French).
 
 ---
 
