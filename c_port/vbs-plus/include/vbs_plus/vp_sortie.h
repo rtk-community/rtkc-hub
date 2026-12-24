@@ -84,7 +84,8 @@ typedef struct {
     size_t n_sat, n_signaux; /* émis */
     size_t n_sauts;          /* signaux dont le temps de verrouillage repart (hors premières apparitions) */
     size_t n_nouveaux;       /* signaux qui apparaissent */
-    size_t n_non_emis;       /* signaux que le MSM7 ne sait pas porter (NavIC, signal sans code ni phase) */
+    size_t n_non_emis;       /* signaux que le MSM7 ne sait pas porter (NavIC, signal sans code ni phase, GLONASS
+                              * sans canal ou de canal inférieur à -7) */
     size_t epoques_manquantes; /* époques de la grille sautées juste avant celle-ci */
     double ecart_grille_s;
 } vp_sortie_bilan;

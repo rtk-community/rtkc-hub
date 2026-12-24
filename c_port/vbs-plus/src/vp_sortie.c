@@ -188,6 +188,17 @@ static arc *arc_de(vp_sortie *s, gc_sat sat, gc_signal sig, bool *nouveau)
     return a;
 }
 
+/* L'encodeur accepte-t-il ce signal ? Il lui faut une fréquence (en GLONASS L1 et L2, elle vient du canal) et un
+ * canal GLONASS d'au moins -7 : un seul satellite hors de ces règles ferait perdre toute sa constellation. Un canal
+ * trop grand n'est pas écarté ici : l'encodeur l'accepte, mais l'en-tête du MSM (4 bits) ne le rend pas au-delà
+ * de 7. */
+static bool encodable(const ge_sat_obs *o, gc_signal sig)
+{
+    double f = 0.0;
+    if (o->sat.sys == GC_GLONASS && o->has_glo_channel && o->glo_channel < -7) return false;
+    return ge_msm_signal_ok(o->sat.sys, sig) && gc_frequency(o->sat.sys, sig.band, o->has_glo_channel, o->glo_channel, &f) == GC_OK;
+}
+
 /* Copie de l'époque réduite à ce qu'un MSM7 sait porter. */
 [[nodiscard]] static int filtrer(const ge_epoch_obs *obs, ge_epoch_obs *e, size_t *non_emis)
 {
@@ -203,7 +214,7 @@ static arc *arc_de(vp_sortie *s, gc_sat sat, gc_signal sig, bool *nouveau)
         for (size_t q = 0; q < o->n_signals && rc == GC_OK; q++) {
             const ge_obs_signal *g = &o->signals[q];
             bool code = g->has_code && isfinite(g->code), phase = g->has_phase && isfinite(g->phase);
-            if ((!code && !phase) || !ge_msm_signal_ok(o->sat.sys, g->sig)) {
+            if ((!code && !phase) || !encodable(o, g->sig)) {
                 (*non_emis)++;
                 continue;
             }

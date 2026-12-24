@@ -414,6 +414,50 @@ static void un_satellite_que_le_msm_ne_porte_pas_ne_laisse_pas_l_epoque_ouverte(
     vp_sortie_liberer(s);
 }
 
+/* Ajoute à l'époque un satellite GLONASS à deux fréquences (L1 et L2, C/A), avec le canal `k`. */
+static void ajouter_glonass(ge_epoch_obs *e, double s, uint8_t prn, int8_t k)
+{
+    ge_sat_obs so = {.sat = gc_sat_new(GC_GLONASS, prn), .has_glo_channel = true, .glo_channel = k};
+    double portee = 20.0e6 + 2.0e5 * prn + 300.0 * s;
+    for (uint8_t bande = 1; bande <= 2; bande++) {
+        double f = 0.0;
+        VERIFIER(gc_frequency(GC_GLONASS, bande, true, k, &f) == GC_OK);
+        ge_obs_signal g = {.sig = gc_signal_new(bande, 'C'), .has_code = true, .code = portee, .has_phase = true, .phase = portee * f / GC_C};
+        VERIFIER(ge_sat_obs_push(&so, &g) == GC_OK);
+    }
+    VERIFIER(ge_epoch_obs_push(e, &so) == GC_OK);
+    ge_sat_obs_free(&so);
+}
+
+/* Un seul satellite que l'encodeur ne sait pas écrire ne doit pas faire perdre toute sa constellation. */
+static void un_glonass_sans_canal_n_emporte_pas_sa_constellation(void)
+{
+    vp_sortie *s = nullptr;
+    vp_flux *f = nullptr;
+    VERIFIER(vp_sortie_creer(nullptr, &s) == GC_OK);
+    VERIFIER(vp_flux_creer(1.0, &f) == GC_OK);
+    vp_reference ref = virtuelle(2101, 4500000.0);
+    for (int cas = 0; cas < 2; cas++) {
+        ge_epoch_obs e;
+        epoque(cas, 6, 0, &e);
+        /* Six GLONASS : le troisième sans canal, puis avec un canal que l'en-tête du MSM ne porte pas. */
+        for (uint8_t q = 0; q < 6; q++) ajouter_glonass(&e, cas, (uint8_t)(q + 1), (int8_t)(q - 3));
+        e.sats[8].has_glo_channel = cas == 1;
+        e.sats[8].glo_channel = -9;
+        vp_sortie_bilan b;
+        VERIFIER(passer(s, f, &ref, &e, false, &b) == VP_SORTIE_EMISE);
+        VERIFIER(b.n_non_emis == 2 && b.n_sat == 11 && b.n_signaux == 22);
+        vp_flux_epoque lu;
+        bool rendue = vp_flux_prendre(f, &lu);
+        VERIFIER(rendue && lu.obs.n_sats == 11);
+        if (rendue) ge_epoch_obs_free(&lu.obs);
+        ge_epoch_obs_free(&e);
+    }
+    VERIFIER(vp_flux_defauts(vp_flux_cumuls(f)) == 0);
+    vp_flux_liberer(f);
+    vp_sortie_liberer(s);
+}
+
 /* Une trame à partir d'une charge. */
 static size_t trame(const uint8_t *charge, size_t len, uint8_t *out, size_t cap)
 {
@@ -531,6 +575,7 @@ int main(void)
     ESSAI(le_nouveau_depart_change_le_numero_de_station_ou_seulement_les_verrouillages);
     ESSAI(une_base_reelle_annonce_son_antenne_et_la_reference_qui_change_remet_tout_a_zero);
     ESSAI(un_satellite_que_le_msm_ne_porte_pas_ne_laisse_pas_l_epoque_ouverte);
+    ESSAI(un_glonass_sans_canal_n_emporte_pas_sa_constellation);
     ESSAI(le_controleur_voit_un_flux_incoherent);
     ESSAI(les_reglages_et_les_tampons_impossibles_sont_refuses);
     printf("%d essais, %d échecs\n", essais, echecs);

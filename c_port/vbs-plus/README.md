@@ -173,7 +173,7 @@ l'interpolation « moindres carrés » du module porté (`resultats.md`, § 4.7)
 `sur_un_champ_courbe_le_krigeage_se_trompe_moins_que_le_plan`,
 `la_variance_grandit_hors_du_reseau`, `les_cas_sans_solution_sont_refuses`.
 
-## Essais de la sortie et du flux (`tests/t_sortie.c`, 9)
+## Essais de la sortie et du flux (`tests/t_sortie.c`, 10)
 
 `une_epoque_donne_des_messages_coherents`, `la_cadence_est_tenue_sans_repetition_ni_retour`,
 `les_messages_de_station_reviennent_toutes_les_dix_secondes_et_au_changement`,
@@ -181,6 +181,7 @@ l'interpolation « moindres carrés » du module porté (`resultats.md`, § 4.7)
 `le_nouveau_depart_change_le_numero_de_station_ou_seulement_les_verrouillages`,
 `une_base_reelle_annonce_son_antenne_et_la_reference_qui_change_remet_tout_a_zero`,
 `un_satellite_que_le_msm_ne_porte_pas_ne_laisse_pas_l_epoque_ouverte`,
+`un_glonass_sans_canal_n_emporte_pas_sa_constellation`,
 `le_controleur_voit_un_flux_incoherent`, `les_reglages_et_les_tampons_impossibles_sont_refuses`.
 
 ## Essais du journal et du fichier d'état (`tests/t_telemetrie.c`, 6)
