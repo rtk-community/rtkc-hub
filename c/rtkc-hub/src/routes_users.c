@@ -15,6 +15,7 @@
 #include "log.h"
 #include "routes.h"
 #include "text.h"
+#include "travaux_fichiers.h"
 
 #include "mh_common.h"
 
@@ -347,13 +348,24 @@ void mh_h_core_delete_user(mh_ctx *c)
 	char ids[32];
 	mh_i64s(id, ids);
 	const char *v[1] = {ids};
-	PGresult *r = mh_q(db, "DELETE FROM users WHERE id = $1", 1, v, nullptr);
-	if (!mh_db_ok(r))
+	/* Les appareils du compte et leurs travaux partent avec lui (ON DELETE CASCADE) : la même
+	 * requête rend ces travaux, dont les fichiers sont effacés ensuite (propre au hub C). */
+	PGresult *r = mh_q(db,
+			   "WITH parti AS (DELETE FROM users WHERE id = $1 RETURNING id),"
+			   " travaux AS (SELECT id, device_id FROM ppk_jobs UNION ALL SELECT id, device_id FROM rinex_jobs)"
+			   " SELECT t.id FROM parti LEFT JOIN rover_devices d ON d.owner_id = parti.id"
+			   " LEFT JOIN travaux t ON t.device_id = d.id",
+			   1, v, nullptr);
+	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
-	else if (!strcmp(PQcmdTuples(r), "0"))
+	} else if (PQntuples(r) == 0) {
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
-	else
+	} else {
+		for (int i = 0; i < PQntuples(r); i++)
+			if (!PQgetisnull(r, i, 0))
+				mh_travail_effacer(&c->app->cfg, PQgetvalue(r, i, 0));
 		mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));
+	}
 	PQclear(r);
 done:
 	mh_user_free(&u);

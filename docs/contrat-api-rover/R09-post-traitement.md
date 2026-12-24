@@ -69,14 +69,17 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
   base, σ moyens des époques fixées, `reference` (coordonnée de la base, point ARP, source,
   génération, repère) ; les positions sont dans le repère de cette coordonnée.
 - États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed`
-  (journal sans MSM, pas d'archive sur la période, aucune époque résolue…).
+  (journal sans MSM, pas d'archive sur la période, aucune époque résolue…). Un seul calcul à la
+  fois sur le hub : les autres attendent en `queued`. Un calcul interrompu par un redémarrage du hub
+  passe en `failed` : déposer à nouveau le journal, avec une nouvelle `Idempotency-Key`.
 - Mêmes règles que le RINEX : bases réelles de ce caster dont le propriétaire sert ses données
   (`403 rinex_not_allowed`), archive activée (`503 rinex_unavailable`), **20 par jour et par
   appareil**, idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed:
   true` ; autre corps : `422 idempotency_conflict`), `413 log_too_large`.
 - Données personnelles : le journal du rover décrit sa trajectoire ; il n'est lu que pour ce
   calcul, gardé 24 h avec les fichiers du travail (puis effacé), jamais en base de données ; le
-  hub ne l'exploite pour rien d'autre.
+  hub ne l'exploite pour rien d'autre. Supprimer le compte ou effacer l'appareil (R10) efface
+  aussitôt ces fichiers.
 - Vérifié dans `scripts/e2e.sh` (`scripts/rover-ppk-check.py`) : rover simulé sur un cercle de
   20 m à 120 m de la base, 90 s enregistrées, positions sur le cercle au centimètre, plus de la
   moitié fixées.

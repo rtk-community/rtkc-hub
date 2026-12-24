@@ -146,7 +146,7 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
            src/transform.c src/routes_engine.c src/routes_ssr.c src/sourcetable.c src/antex.c src/routes_survey.c src/watch.c src/position_auto.c src/engine_pur.c \
-           src/rover_gw.c src/rover_gga.c src/rover_ws.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
+           src/rover_gw.c src/rover_gga.c src/rover_ws.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/travaux_fichiers.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
            src/rover_type.c src/srtm.c src/routes_rovers_mouvement.c src/rover_donnees.c src/routes_rover_donnees.c src/rover_controles.c \
            src/rover_messages.c src/routes_rover_messages.c \
            src/age_corrections.c src/routes_age_corrections.c \
@@ -387,7 +387,7 @@ $(GNSS_LIB_FUZZ): $(patsubst $(CPORT_DIR)/%.c,$(B)/gnss-fuzz/%.o,$(GNSS_SRC))
 # mh-poller : tâches de fond (poller.rs), lancé par mh-backoffice (MH_POLLER).
 POLLER_SRC = $(SRC) src/buf.c src/http.c src/garde.c src/config.c src/log.c src/text.c src/resp.c src/json.c \
              src/db.c src/mapi.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/prive.c src/comptes.c src/quotas.c src/mail.c src/serde.c src/chrono.c src/reports.c \
-             src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/advice.c src/rover_gw.c $(CPORT_SRC)
+             src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/travaux_fichiers.c src/advice.c src/rover_gw.c $(CPORT_SRC)
 POLLER_SRC += $(wildcard src/collecte_*.c)
 # Interrupteurs des contrôles automatiques des rovers (propre au hub C, migration 0159).
 POLLER_SRC += src/rover_controles.c
@@ -1469,6 +1469,14 @@ essai-age-corrections: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 # coupure = effacement immédiat et journal ; ROVER_TRACK_HOURS=0 accepté ; page Vigie FR et EN.
 essai-traces-rovers: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_traces_rovers.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --hubctl $(B)/mh-hubctl-san
+
+# File des calculs PPK et fichiers des travaux des rovers : le hub C (4 connexions à la base) et son
+# mh-poller sur une base jetable ; calculs en attente sans connexion, calculs interrompus clos au
+# démarrage, fichiers effacés avec le compte, dossiers sans travail ramassés.
+.PHONY: essai-ppk-file
+check: essai-ppk-file
+essai-ppk-file: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-gnss
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_ppk_file.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --gnss $(B)/mh-gnss
 
 # Essais de sécurité de la lecture du corps des requêtes (audit de décembre 2026, H-01 à H-03) :
 # limite du corps, dépôt volumineux refusé avant sa lecture, corps en morceaux décodé au fil de
