@@ -319,6 +319,10 @@ dans **Système › Mises à jour**. La liste est vide tant qu'aucune version n'
 service est dangereux. Une version ordinaire publiée ensuite ne cache pas la précédente : tant
 que la correction grave manque sur un hub, son bandeau reste rouge.
 
+**Le numéro monte toujours.** Une version de numéro plus bas publiée après une plus haute (une
+`1.0.5` après la `1.1.0`) n'est annoncée à aucun hub déjà en `1.1.0`, même grave : donner à une
+correction de sécurité un numéro plus haut que toutes les versions publiées.
+
 **L'étalement.** Avec les valeurs ci-dessus, 10 % des hubs montrent le bandeau le premier jour,
 la moitié au troisième, tous au septième. Chaque hub fait son propre tirage, sur sa machine : il
 ne change pas d'un jour à l'autre, et il est refait à chaque version. Une version `securite` ou
@@ -327,7 +331,8 @@ montre toujours la version, même avant le tour de ce hub.
 
 **Suspendre.** Dès qu'une version annoncée se révèle fautive : `"suspendue": true`, par une
 modification de `main`. Au passage suivant de chaque hub (5 minutes environ), le bandeau
-disparaît et l'installation est refusée. Un hub qui l'a déjà installée le lit dans Système ›
+disparaît et l'installation est refusée ; une installation demandée mais pas encore commencée
+est retirée. Un hub qui l'a déjà installée le lit dans Système ›
 Mises à jour. Ne retirez pas l'entrée et ne supprimez pas l'étiquette : les hubs perdraient cette
 information. La suspension ne ramène aucun hub en arrière.
 
