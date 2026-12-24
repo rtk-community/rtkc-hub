@@ -36,10 +36,12 @@
       allumer: "Pour une seule partie : son interrupteur, juste dessous.",
       maitreSous: "Un geste pour tout allumer ou tout éteindre.",
       mAllumerQ: "Allumer « Météo et ionosphère » ?",
-      mContact: function (om, kp, km) {
+      mContact: function (c, km) {
         var l = [];
-        if (om) { l.push("Open-Meteo (le centre d’une case d’environ " + km + " km, pour les seules bases dont le propriétaire a donné son accord)"); }
-        if (kp) { l.push("la NOAA (indice Kp : rien n’est envoyé)"); }
+        if (c.om) { l.push("Open-Meteo (le centre d’une case d’environ " + km + " km, pour les seules bases dont le propriétaire a donné son accord)"); }
+        if (c.kp) { l.push("la NOAA (indice Kp : rien n’est envoyé)"); }
+        if (c.epnOn) { l.push("le serveur des fichiers de l’EPN, à l’adresse réglée (le code d’une station de référence et le jour, quand un administrateur lance un contrôle)"); }
+        if (c.autre) { l.push("l’autre source météo, réglée à la main et déjà allumée"); }
         return l.length ? "Le hub contactera : " + l.join(" ; ") + "." : "Le hub ne contactera aucun service extérieur.";
       },
       mGratuit: "Open-Meteo en ligne est gratuit pour un usage non commercial. Si votre réseau vend un abonnement ou montre de la publicité, n’allumez pas la source en ligne.",
@@ -50,6 +52,7 @@
       mAllumer: "Allumer",
       mEteindreQ: "Éteindre « Météo et ionosphère » ?",
       mEfface: "Effacé : les valeurs météo gardées, les mesures ROTI, l’indice Kp gardé.",
+      mEffaceSansMeteo: "Effacé : les mesures ROTI, l’indice Kp gardé.",
       mEffaceEpn: "Effacé aussi : les comparaisons avec l’EPN gardées.",
       mGardeX: "Gardé : les accords des propriétaires ; le compteur d’appels du jour ; une pause demandée par Open-Meteo.",
       mRallumer: "Éteindre puis rallumer ne remet rien à zéro chez Open-Meteo.",
@@ -57,6 +60,7 @@
       mEteindre: "Éteindre",
       mAllume: function (n) { return n + (n > 1 ? " parties allumées." : " partie allumée."); },
       mEteint: "Tout est éteint.",
+      mEteintSauf: "Éteint, sauf l’autre source météo : elle est réglée à la main, cette page ne la change pas.",
       mRien: "Aucune partie n’est prête : rien n’a été envoyé.",
       mRienAEteindre: "Rien à éteindre depuis cette page.",
       mArret: function (nom, raison) { return "Arrêt en cours de route : le hub a refusé « " + nom + " » (" + raison + "). Rien d’autre n’a été envoyé. L’état montré est celui que le hub vient de rendre."; },
@@ -99,10 +103,12 @@
       allumer: "For a single part: its own switch, just below.",
       maitreSous: "One switch turns everything on or off.",
       mAllumerQ: "Turn “Weather and ionosphere” on?",
-      mContact: function (om, kp, km) {
+      mContact: function (c, km) {
         var l = [];
-        if (om) { l.push("Open-Meteo (the centre of a cell of about " + km + " km, only for bases whose owner has given consent)"); }
-        if (kp) { l.push("NOAA (Kp index: nothing is sent)"); }
+        if (c.om) { l.push("Open-Meteo (the centre of a cell of about " + km + " km, only for bases whose owner has given consent)"); }
+        if (c.kp) { l.push("NOAA (Kp index: nothing is sent)"); }
+        if (c.epnOn) { l.push("the EPN file server, at the address set (the code of a reference station and the day, when an administrator runs a check)"); }
+        if (c.autre) { l.push("the other weather source, set by hand and already on"); }
         return l.length ? "The hub will contact: " + l.join("; ") + "." : "The hub will contact no outside service.";
       },
       mGratuit: "Open-Meteo online is free for non-commercial use. If your network sells a subscription or shows advertising, do not turn the online source on.",
@@ -113,6 +119,7 @@
       mAllumer: "Turn on",
       mEteindreQ: "Turn “Weather and ionosphere” off?",
       mEfface: "Erased: the stored weather values, the ROTI measurements, the stored Kp index.",
+      mEffaceSansMeteo: "Erased: the ROTI measurements, the stored Kp index.",
       mEffaceEpn: "Also erased: the stored EPN comparisons.",
       mGardeX: "Kept: the owners’ consents; today’s call counter; a pause requested by Open-Meteo.",
       mRallumer: "Turning off and on again resets nothing at Open-Meteo.",
@@ -120,6 +127,7 @@
       mEteindre: "Turn off",
       mAllume: function (n) { return n + (n > 1 ? " parts turned on." : " part turned on."); },
       mEteint: "Everything is off.",
+      mEteintSauf: "Turned off, except the other weather source: it was set by hand and this page does not change it.",
       mRien: "No part is ready: nothing was sent.",
       mRienAEteindre: "Nothing to turn off from this page.",
       mArret: function (nom, raison) { return "Stopped part-way: the hub refused “" + nom + "” (" + raison + "). Nothing else was sent. The state shown is the one the hub has just returned."; },
@@ -230,7 +238,7 @@
     var x = T[lg], B = {}, etapes = [], pas = [];
     disponibles(d).forEach(function (p) { p.bascules(lg, d, M).forEach(function (b) { b.panneau = p.id; B[b.cle] = b; }); });
     var src = B.source, roti = B.roti, kp = B.kp, tro = B["sinex-tro"], epn = B.epn;
-    var plan = { etapes: etapes, pas: pas, om: false, kp: false, pose: false, enLigne: false, epn: false };
+    var plan = { etapes: etapes, pas: pas, om: false, kp: false, pose: false, enLigne: false, autre: false, epn: false, epnOn: false };
     var manque = function (b, raison, volet, champ) { pas.push({ cle: b.cle, nom: b.titre, raison: raison, panneau: b.panneau, volet: volet || "", champ: champ || "" }); };
     var etape = function (b, corps) { etapes.push({ cle: b.cle, nom: b.titre, route: b.route, corps: corps }); };
     if (src) {
@@ -239,6 +247,7 @@
       var m = (d.src.modules || []).filter(function (k) { return k && k.id === MODULE; })[0];
       var url = String((m && m.settings && m.settings.url) || "").trim();
       var allume = !!d.src.enabled && actifs[0] === MODULE;
+      plan.autre = autre;
       if (autre) { manque(src, x.autreSource); }
       else if (voulu && d.src.setting_unreadable) { manque(src, x.illisible); }
       else if (voulu) {
@@ -273,9 +282,12 @@
       else if (voulu ? !d.tro.enabled : !!d.tro.enabled) { etape(tro, { enabled: voulu }); }
     }
     if (epn) {
+      // epn : elle est allumée ; epnOn : elle le sera après « Allumer », le hub joindra donc son serveur.
+      var epnPret = !d.epn.setting_unreadable && !!String(d.epn.url || "").trim();
       plan.epn = !!d.epn.enabled;
+      plan.epnOn = voulu && (plan.epn || epnPret);
       if (voulu && d.epn.setting_unreadable) { manque(epn, x.illisible); }
-      else if (voulu && !String(d.epn.url || "").trim()) { manque(epn, x.epnPasPret, "tropo-avance", "mt-epn-url"); }
+      else if (voulu && !epnPret) { manque(epn, x.epnPasPret, "tropo-avance", "mt-epn-url"); }
       else if (voulu ? !d.epn.enabled : !!d.epn.enabled) { etape(epn, { enabled: voulu }); }
     }
     return plan;
@@ -498,13 +510,13 @@
       var liste = function (titre, ls) { return par(titre) + '<ul data-mt-dlg-liste style="margin:0 0 12px;padding-left:22px;line-height:1.6">' + ls.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>"; };
       if (voulu) {
         var deg = Number(dx.src && dx.src.grid_deg) || 0.1;
-        ps.push(par(x.mContact(pl.om, pl.kp, VR.nombre(Math.max(1, Math.round(deg * 111)), lg, 0))));
+        ps.push(par(x.mContact(pl, VR.nombre(Math.max(1, Math.round(deg * 111)), lg, 0))));
         if (pl.om && pl.enLigne) { ps.push(par(x.mGratuit)); }
         if (pl.om) { ps.push(par(pl.pose ? x.mPose : x.mGarde)); }
-        if (pl.om || pl.kp) { ps.push(par(x.mConfid)); }
+        if (pl.om || pl.kp || pl.epnOn) { ps.push(par(x.mConfid)); }
         if (raisons.length) { ps.push(liste(x.mReste, raisons)); }
       } else {
-        ps.push(par(x.mEfface));
+        ps.push(par(pl.autre ? x.mEffaceSansMeteo : x.mEfface));
         if (pl.epn) { ps.push(par(x.mEffaceEpn)); }
         ps.push(par(x.mGardeX));
         ps.push(par(x.mRallumer));
@@ -560,7 +572,7 @@
       };
       return suivant().then(function () {
         enCours = false; suite = null;
-        S.annoncer("maitre", "ok", voulu ? x.mAllume(pl.etapes.length) : x.mEteint);
+        S.annoncer("maitre", "ok", voulu ? x.mAllume(pl.etapes.length) : pl.autre ? x.mEteintSauf : x.mEteint);
         outils.rafraichir();
         return true;
       }, function (e) {

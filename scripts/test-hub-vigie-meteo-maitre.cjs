@@ -51,13 +51,14 @@ function hubNeuf(o) {
     tro: { enabled: false, agency: 'MLP', default_agency: 'MLP', setting_unreadable: false },
     epn: { enabled: false, url: '', setting_unreadable: false, placeholders: ['{YYYY}', '{DOY}', '{SITE}'] },
     ecritures: [], requetes: [], sorties: [],
+    srcIllisible: false, // le réglage gardé d'Open-Meteo ne se relit pas
     muet: null,          // (méthode, chemin) => 'avant' (rien n'arrive au hub) ou 'apres' (appliqué, réponse perdue)
     lectureCassee: '',   // chemin d'un réglage que le hub ne sait plus rendre (500)
     lenteur: 0,          // attente avant chaque réponse, en millisecondes
     refuserLaNieme: 0,   // refuse la N-ième écriture comptée depuis la remise à zéro de `ecritures`
   };
   const reglages = () => ({ enabled: h.src.enabled, active_modules: h.src.active_modules, max_active_modules: 1, grid_deg: h.src.grid_deg, min_grid_deg: 0.01, max_grid_deg: 1,
-    refresh_s: h.src.refresh_s, max_age_s: h.src.max_age_s, retention_days: h.src.retention_days, timeout_s: 10, quota_alert_pct: 80, setting_unreadable: false,
+    refresh_s: h.src.refresh_s, max_age_s: h.src.max_age_s, retention_days: h.src.retention_days, timeout_s: 10, quota_alert_pct: 80, setting_unreadable: !!h.srcIllisible,
     modules: [{ id: 'open-meteo', name: 'Open-Meteo', license: 'x', kind: 'analyse', address_help: 'x', active: h.src.enabled && h.src.active_modules[0] === 'open-meteo',
       settings: { url: h.src.url, key_file: '', key_name: '', key_mode: 'none', key_field: '', key_prefix: '', rate_per_min: h.src.rate_per_min, daily_quota: h.src.daily_quota,
         local_run_check: false, max_run_age_s: 0 }, key_present: false, run_check_available: true }],
@@ -494,6 +495,45 @@ function hubNeuf(o) {
       await s.dlg.getByRole('button', { name: 'Annuler', exact: true }).click();
       await s.page.waitForTimeout(1800);
       eq([h.ecritures.length, await s.dlg.count()], [0, 0], '« Annuler » pendant la relecture : rien n\'est envoyé');
+      await s.fermer();
+    }
+
+    // ------------------------------------------------------------ 8. la fenêtre cite aussi le serveur de l'EPN
+    {
+      const h = hubNeuf(), s = await ouvrir(h);
+      h.epn.url = EPN_URL;
+      await s.page.evaluate(() => window.Vigie.rafraichir());
+      let t = await fenetre(s);
+      ok(/Le hub contactera : Open-Meteo .* ; le serveur des fichiers de l’EPN, à l’adresse réglée/.test(t), 'EPN prêt : la fenêtre dit que le hub contactera le serveur de l\'EPN');
+      await valider(s, 'Annuler', 'coupe');
+      // Open-Meteo illisible et Kp sans adresse : l'EPN est le seul service, il est cité, et la confidentialité rappelée.
+      h.srcIllisible = true;
+      await s.page.evaluate(() => window.Vigie.rafraichir());
+      t = await fenetre(s);
+      ok(t.includes('Le hub contactera : le serveur des fichiers de l’EPN') && !t.includes('ne contactera aucun service extérieur'), 'EPN seul prêt : la fenêtre ne dit pas « aucun service extérieur »');
+      ok(t.includes('Indiquez ce service dans votre politique de confidentialité.'), 'EPN seul prêt : le rappel de la politique de confidentialité');
+      await valider(s, 'Annuler', 'coupe');
+      h.epn.url = '';
+      await s.page.evaluate(() => window.Vigie.rafraichir());
+      t = await fenetre(s);
+      ok(t.includes('Le hub ne contactera aucun service extérieur.'), 'ni Open-Meteo, ni Kp, ni EPN prêts : « aucun service extérieur »');
+      await s.fermer();
+    }
+
+    // ------------------------------------------------------------ 9. autre source météo réglée à la main : « Éteindre » ne prétend pas l'éteindre
+    {
+      const h = hubNeuf();
+      Object.assign(h.src, { enabled: true, active_modules: ['autre-module'] });
+      Object.assign(h.tro, { enabled: true });
+      const s = await ouvrir(h);
+      const t = await fenetre(s);
+      ok(t.includes('Effacé : les mesures ROTI, l’indice Kp gardé.') && !t.includes('les valeurs météo gardées'), 'autre source allumée : la fenêtre n\'annonce pas que les valeurs météo sont effacées');
+      ok(t.includes('Une autre source météo est réglée à la main : cette page ne la change pas.'), 'autre source allumée : la fenêtre dit qu\'elle n\'est pas changée');
+      await valider(s, 'Éteindre', 'active');
+      await s.bandeau.locator('.msg').filter({ hasText: 'Éteint, sauf l’autre source météo' }).waitFor();
+      const b = await s.texteBandeau();
+      ok(!b.includes('Tout est éteint.') && b.includes('1 partie sur 4'), 'autre source allumée : « Tout est éteint. » n\'est pas affiché');
+      eq([h.ecritures.map((e) => e.chemin), h.src.enabled], [[R.tro], true], 'autre source allumée : un seul PUT, la source n\'est pas touchée');
       await s.fermer();
     }
 
