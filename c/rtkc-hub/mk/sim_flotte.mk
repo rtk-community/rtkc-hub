@@ -38,7 +38,8 @@ SIM_FLOTTE_CAS ?= 3000
 SIM_FLOTTE_FLOTTES ?= 60
 .PHONY: check-sim-flotte valgrind-sim-flotte compare-sim-flotte fuzz-sim-flotte
 check: check-sim-flotte
-check-sim-flotte: $(B)/test-sim-flotte-san
+check-sim-flotte: $(B)/test-sim-flotte-san $(B)/mh-gnss-sim-san
+	$(PYTHON) -I tests/test_coupures_locales.py $(B)/mh-gnss-sim-san
 	$(PYTHON) -I tests/test_detail_flotte.py
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-sim-flotte-san
 valgrind: valgrind-sim-flotte

@@ -408,6 +408,11 @@ static void vu_cb(void *arg, const fl_trame *t)
 	}
 }
 
+static int64_t fin_prevue(const flotte *F, const rover *R)
+{
+	return ajoute(R->debut, dur(R->fin_sim / F->echelle));
+}
+
 static bool traiter(flotte *F, rover *R, const uint8_t *d, size_t n)
 {
 	R->st.octets += n;
@@ -416,7 +421,7 @@ static bool traiter(flotte *F, rover *R, const uint8_t *d, size_t n)
 	fl_decodeur_pousser(&R->dec, d, n, vu_cb, &c);
 	/* Le premier bloc peut déjà contenir des trames après les en-têtes.
 	 * Les octets incomplets et les CRC faux ne prouvent pas la reprise. */
-	if (c.vu)
+	if (c.vu && R->dernier_octet <= fin_prevue(F, R))
 		fl_service_trame(&R->st, R->dernier_octet);
 	return c.vu;
 }
@@ -973,7 +978,8 @@ static void retirer_actif(flotte *F, rover *R)
 static void rover_rapport(flotte *F, rover *R)
 {
 	int64_t fin = mono();
-	fl_service_fin(&R->st, fin);
+	int64_t borne = fin_prevue(F, R);
+	fl_service_fin(&R->st, fin < borne ? fin : borne);
 	const fl_stats *st = &R->st;
 	uint64_t age_n = 0;
 	for (size_t i = 0; i < FL_NB_CLASSES; i++)

@@ -218,6 +218,15 @@ static void duree_des_coupures(void)
 	fl_service_perdu(&st);
 	fl_service_trame(&st, 30000 * ms);
 	fl_service_fin(&st, 60000 * ms);
+	CHECK(st.coupure_max_ns == 30000 * ms && st.coupures_plus_10s == 1);
+	st = (fl_stats){0};
+	fl_service_trame(&st, 1000 * ms);
+	fl_service_trame(&st, 11000 * ms);
+	fl_service_trame(&st, 21000 * ms + 1);
+	CHECK(st.coupure_max_ns == 10000 * ms + 1 && st.coupures_plus_10s == 1);
+	st = (fl_stats){0};
+	fl_service_trame(&st, 30000 * ms);
+	fl_service_fin(&st, 40000 * ms);
 	CHECK(st.coupure_max_ns == 0 && st.coupures_plus_10s == 0);
 	int64_t t = 61000 * ms;
 	fl_service_trame(&st, t);

@@ -899,7 +899,8 @@ def un_cas_flotte(banc, f, t, oracle_caster):
             # d'horloge, ordre des tâches tokio) : comparées triées
             xl, yl = sorted(x.split('\n')), sorted(y.split('\n'))
             if xl != yl:
-                ecarts = [k for k, (u, v) in enumerate(zip(xl, yl)) if u != v][:3]
+                from itertools import zip_longest
+                ecarts = [(k + 1, u, v) for k, (u, v) in enumerate(zip_longest(xl, yl)) if u != v][:3]
                 diffs.append(f'D.jsonl : {len(xl)} / {len(yl)} lignes, {ecarts}')
     if a[1] != b[1] and 'paliers' not in admis:
         xo, yo = masquer_md(txt(a[1]).replace(str(a[4]), 'PORT')), masquer_md(txt(b[1]).replace(str(b[4]), 'PORT'))

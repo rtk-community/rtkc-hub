@@ -173,10 +173,15 @@ void fl_service_perdu(fl_stats *s)
 
 void fl_service_fin(fl_stats *s, int64_t instant_ns)
 {
-	if (!s->en_coupure)
+	if (!s->servi)
 		return;
+	bool ferme = s->en_coupure;
+	s->servi = false;
 	s->en_coupure = false;
 	int64_t duree = instant_ns - s->derniere_trame_ns;
+	/* Sans fermeture, la cadence ordinaire ne constitue pas une coupure. */
+	if (!ferme && duree <= 10000000000LL)
+		return;
 	if (duree > 10000000000LL)
 		s->coupures_plus_10s++;
 	if (duree > s->coupure_max_ns)
