@@ -1190,7 +1190,8 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* core::set_password : nouvelle génération (>= 0), ou -1 (erreur écrite). */
+/* core::set_password : nouvelle génération (>= 0), ou -1 (erreur écrite). Écart voulu avec le Rust :
+ * les liens « mot de passe oublié » encore ouverts du compte sont annulés par la même requête. */
 int64_t mh_set_password(mh_ctx *c, mh_db *db, int64_t id, const char *pw, size_t pwl)
 {
 	char hash[MH_PHC_MAX], ids[32];
@@ -1201,6 +1202,7 @@ int64_t mh_set_password(mh_ctx *c, mh_db *db, int64_t id, const char *pw, size_t
 	mh_i64s(id, ids);
 	const char *v[2] = {ids, hash};
 	PGresult *r = mh_q(db,
+			   "WITH liens AS (UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL)\n"
 			   "UPDATE users SET password_hash = $2, session_gen = session_gen + 1 WHERE id = $1 RETURNING session_gen",
 			   2, v, nullptr);
 	if (!mh_db_ok(r) || PQntuples(r) == 0) {
@@ -1314,7 +1316,9 @@ void mh_h_password_options(mh_ctx *c)
 
 #define FORGOT_MESSAGE "Si ce compte existe et a une adresse de courriel, un lien valable 30 minutes vient d'y être envoyé."
 
-/* password::link_base : adresse du hub pour le lien (nullptr si inconnue), à libérer. */
+/* password::link_base : adresse du hub pour le lien (nullptr si inconnue), à libérer. Écart voulu
+ * avec le Rust, qui recopie l'en-tête Host : sans HUB_PUBLIC_URL, l'adresse est reconstruite à
+ * partir du nom et du port validés ; un en-tête d'une autre forme ne donne aucun lien. */
 static char *link_base(const mh_ctx *c)
 {
 	const mh_config *cfg = &c->app->cfg;
@@ -1327,25 +1331,26 @@ static char *link_base(const mh_ctx *c)
 	const mh_slice *h = mh_header_str(c, "host");
 	if (!h)
 		return nullptr;
-	mh_buf name;
+	mh_buf name, autorite, b;
 	mh_buf_init(&name, 1024);
-	mh_host_name(*h, &name);
+	mh_buf_init(&autorite, 1024);
+	mh_buf_init(&b, 4096);
 	bool ok = false;
 	unsigned char ip[16];
-	if (!mh_buf_failed(&name) && name.data && inet_pton(AF_INET, name.data, ip) == 1)
-		ok = mh_is_private_ip(ip, 4);
-	else if (!mh_buf_failed(&name) && name.data && inet_pton(AF_INET6, name.data, ip) == 1)
-		ok = mh_is_private_ip(ip, 16);
-	else
-		ok = mh_host_allowed(*h, &cfg->allowed_hosts);
+	if (mh_host_autorite(*h, &name, &autorite)) {
+		if (inet_pton(AF_INET, name.data, ip) == 1)
+			ok = mh_is_private_ip(ip, 4);
+		else if (inet_pton(AF_INET6, name.data, ip) == 1)
+			ok = mh_is_private_ip(ip, 16);
+		else
+			ok = mh_host_allowed(*h, &cfg->allowed_hosts);
+	}
+	if (ok)
+		mh_buf_putf(&b, "%s://%s", c->transport == MH_TRANSPORT_TLS ? "https" : "http", autorite.data);
 	mh_buf_free(&name);
-	if (!ok)
-		return nullptr;
-	mh_buf b;
-	mh_buf_init(&b, 4096);
-	mh_buf_putf(&b, "%s://%.*s", c->transport == MH_TRANSPORT_TLS ? "https" : "http", (int)h->n, h->p);
+	mh_buf_free(&autorite);
 	size_t l;
-	return mh_buf_failed(&b) ? (mh_buf_free(&b), nullptr) : mh_buf_steal(&b, &l);
+	return !ok || mh_buf_failed(&b) ? (mh_buf_free(&b), nullptr) : mh_buf_steal(&b, &l);
 }
 
 /* POST /api/v1/auth/forgot {login} */
@@ -1417,7 +1422,7 @@ void mh_h_password_forgot(mh_ctx *c)
 	}
 	base = link_base(c);
 	if (!base) {
-		mh_warn("mot de passe oublié : adresse du hub inconnue (HUB_PUBLIC_URL), lien non envoyé");
+		mh_warn("mot de passe oublié : adresse du hub inconnue ou mal formée (régler HUB_PUBLIC_URL), lien non envoyé");
 		goto reply;
 	}
 	char token[41], th[65];

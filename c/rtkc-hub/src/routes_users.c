@@ -309,7 +309,14 @@ void mh_h_core_update_user(mh_ctx *c)
 		if (!sql_text_ok(c, f[3].s, f[3].len))
 			goto done;
 		const char *v[2] = {ids, f[3].s};
-		if (exec_update(c, mh_q(db, "UPDATE users SET email = $2 WHERE id = $1", 2, v, nullptr)))
+		/* Adresse changée : les liens « mot de passe oublié » envoyés à l'ancienne ne servent plus
+		 * (écart voulu avec le Rust ; les deux parties lisent l'adresse d'avant). */
+		if (exec_update(c, mh_q(db,
+					"WITH liens AS (UPDATE password_resets SET used_at = now()\n"
+					"  WHERE user_id = $1 AND used_at IS NULL\n"
+					"    AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND email IS DISTINCT FROM $2))\n"
+					"UPDATE users SET email = $2 WHERE id = $1",
+					2, v, nullptr)))
 			goto done;
 	}
 	if (set_channels(c, db, id, &f[4], &f[5]) != 0)
@@ -407,8 +414,9 @@ void mh_h_core_my_channels(mh_ctx *c)
 /* Changer SON courriel : 0 si l'adresse demandée est déjà celle du compte (rien à faire), 1 si
  * elle a été changée, -1 (erreur écrite). Le courriel reçoit le lien de « mot de passe oublié » :
  * sans cette vérification, une session volée suffisait à prendre le compte. Le mot de passe actuel
- * est donc exigé dès que l'adresse change (pas quand elle est renvoyée telle quelle), et le
- * changement est noté dans le journal de modération, sans l'adresse. */
+ * est donc exigé dès que l'adresse change (pas quand elle est renvoyée telle quelle), le
+ * changement est noté dans le journal de modération, sans l'adresse, et les liens déjà envoyés à
+ * l'ancienne adresse sont annulés. */
 static int changer_mon_courriel(mh_ctx *c, mh_db *db, const mh_user *u, const char *e, const mh_field *mdp)
 {
 	char ids[32];
@@ -444,6 +452,8 @@ static int changer_mon_courriel(mh_ctx *c, mh_db *db, const mh_user *u, const ch
 	}
 	const char *lv[2] = {ids, ids};
 	if (mh_tx_step(c, db, mh_q(db, "UPDATE users SET email = NULLIF($2, '') WHERE id = $1", 2, v, nullptr)) ||
+	    mh_tx_step(c, db, mh_q(db, "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+				1, v, nullptr)) ||
 	    mh_tx_step(c, db, mh_qt(db, "INSERT INTO moderation_log (actor, action, target, details) VALUES ($1, 'email_changed', $2, '{}'::jsonb)",
 				 2, lv, nullptr, ((const unsigned[]){INT8OID, 0}))))
 		return -1;

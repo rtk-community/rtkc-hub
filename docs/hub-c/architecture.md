@@ -212,6 +212,8 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 | Jeton `ai1` révoqué par désactivation du compte (#287) | accepté 60 s (cache) | refusé aussitôt | plus strict |
 | Mot de passe généré du compte « admin » au premier démarrage | affiché sur la sortie d'erreur (journal du conteneur) | fichier privé 0600, effacé à la première connexion ; jamais dans le journal | audit de conservation, G3, décision D5 du 08/12/2026 |
 | Identifiants dans les journaux et les alertes | adresse IP entière, nom du compte, texte tapé dans le champ « identifiant » | adresse abrégée (`198.51.100.x`, `2001:db8:1234::x`), « compte n° N », « compte inconnu » ; l'adresse entière reste dans les tables affichées par le back-office | audit de conservation, G2 et M8, décision D4 du 08/12/2026 |
+| Lien « mot de passe oublié » sans `HUB_PUBLIC_URL` | l'en-tête `Host` est recopié | adresse reconstruite à partir du nom et du port validés, en minuscules ; autre forme : aucun lien, même réponse | plus strict ; `make essai-lien-mot-de-passe` |
+| Liens « mot de passe oublié » en cours quand le mot de passe ou l'adresse de courriel du compte change | gardés jusqu'à 30 minutes | annulés | plus strict ; même essai |
 | En-têtes de protection du navigateur et politique de sécurité de contenu (audit F-09) | aucun | posés sur toute réponse (`src/csp.c`) | propre au C ; corps identiques ; `make verif-csp` ; voir `docs/securite/csp-hub-c.md` |
 
 ## 8. Corrections apportées pendant l'étape 0 (20/11/2026)

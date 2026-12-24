@@ -385,6 +385,77 @@ out:
 	return ok;
 }
 
+/* Nom d'hôte bien formé, en minuscules. Un nom dont la dernière partie est un nombre (décimal ou
+ * « 0x… ») est refusé : un navigateur le lit comme une adresse IPv4 (« 134744072 » = 8.8.8.8), et
+ * les vraies adresses IPv4 sont reconnues avant. */
+static bool nom_hote_forme(const char *s, size_t n)
+{
+	size_t debut = 0;
+	if (n == 0 || n > 253)
+		return false;
+	for (size_t i = 0; i <= n; i++) {
+		if (i == n || s[i] == '.') {
+			if (i == debut || i - debut > 63 || s[debut] == '-' || s[i - 1] == '-')
+				return false;
+			if (i < n)
+				debut = i + 1;
+			continue;
+		}
+		if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-' || s[i] == '_'))
+			return false;
+	}
+	const char *fin = s + debut;
+	size_t l = n - debut;
+	bool hexa = l >= 2 && fin[0] == '0' && fin[1] == 'x';
+	for (size_t i = hexa ? 2 : 0; i < l; i++)
+		if (!((fin[i] >= '0' && fin[i] <= '9') || (hexa && fin[i] >= 'a' && fin[i] <= 'f')))
+			return true;
+	return false;
+}
+
+bool mh_host_autorite(mh_slice host, mh_buf *nom, mh_buf *out)
+{
+	mh_slice h = trim(host);
+	mh_buf_reset(nom);
+	mh_buf_reset(out);
+	bool v6 = h.n && h.p[0] == '[';
+	/* fin du nom : après le crochet fermant, sinon au premier « : » */
+	const char *f = h.n ? memchr(h.p, v6 ? ']' : ':', h.n) : nullptr;
+	if (v6 && !f)
+		return false;
+	size_t n = f ? (size_t)(f - h.p) + (v6 ? 1 : 0) : h.n;
+	mh_slice port = {h.p + n, h.n - n};
+	unsigned p = 0;
+	if (port.n) {
+		if (port.p[0] != ':' || port.n < 2 || port.n > 6)
+			return false;
+		for (size_t i = 1; i < port.n; i++) {
+			if (port.p[i] < '0' || port.p[i] > '9')
+				return false;
+			p = p * 10 + (unsigned)(port.p[i] - '0');
+		}
+		if (p == 0 || p > 65535)
+			return false;
+	}
+	mh_host_name((mh_slice){h.p, n}, nom);
+	if (mh_buf_failed(nom) || nom->len == 0)
+		goto refus;
+	unsigned char ip[16];
+	size_t iplen;
+	bool est_ip = mh_ip_parse(nom->data, nom->len, ip, &iplen);
+	if (v6 ? !est_ip || !memchr(nom->data, ':', nom->len) : !est_ip && !nom_hote_forme(nom->data, nom->len))
+		goto refus;
+	mh_buf_putf(out, v6 ? "[%s]" : "%s", nom->data);
+	if (p)
+		mh_buf_putf(out, ":%u", p);
+	if (!mh_buf_failed(out))
+		return true;
+refus:
+	mh_buf_reset(nom);
+	mh_buf_reset(out);
+	return false;
+}
+
 /* ------------------------------------------------------------------ Origin */
 
 bool mh_is_write(const mh_http_head *h)
