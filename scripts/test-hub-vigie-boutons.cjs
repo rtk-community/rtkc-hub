@@ -145,6 +145,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       const nb = await pied.count();
       if (nb > 1) { await pied.nth(nb - 1).click({ timeout: 3000 }).catch(() => null); await p.waitForTimeout(400); }
       res.ecritsDlg = ecrits.slice();
+      res.dansDlg = (await d.locator('.msg').allTextContents()).join(' | ').replace(/\s+/g, ' ').trim();
     }
     intercepter = false;
     return res;
@@ -158,7 +159,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     console.log('\n== ' + page + ' (' + etat + ') : ' + noms.length + ' boutons : ' + JSON.stringify(noms));
     for (let i = 0; i < noms.length; i++) {
       const res = await relever(page, enMuet, i);
-      const vu = [res.dlg !== null ? 'fenêtre « ' + res.dlg + ' »' + (res.ecritsDlg.length ? ' → ' + res.ecritsDlg.map(decrire).join(', ') : '') : '',
+      const vu = [res.dlg !== null ? 'fenêtre « ' + res.dlg + ' »' + (res.ecritsDlg.length ? ' → ' + res.ecritsDlg.map(decrire).join(', ') : '') + (res.dansDlg ? ', message « ' + res.dansDlg + ' »' : '') : '',
         res.ecrits.map(decrire).join(', '), res.msg ? 'message « ' + res.msg + ' »' : ''].filter(Boolean).join(' ; ') || 'rien';
       if (explorer) { console.log('  [' + i + '] « ' + res.nom + ' » → ' + vu + ' [h2 ' + res.h2 + ']'); continue; }
       // Le bandeau « hub muet » a son propre bouton (relire), sans action de la page.
@@ -173,6 +174,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       if (att.dlg) { bon = res.dlg !== null && att.dlg.test(res.dlg); } else { bon = res.dlg === null; }
       if (att.req) { bon = bon && tous.length > 0 && tous.every((e) => att.req.test(e.m + ' ' + e.chemin) && (!att.corps || att.corps(e.corps))); } else { bon = bon && tous.length === 0; }
       if (att.msg) { bon = bon && att.msg.test(res.msg); } else if (att.rien) { bon = bon && !res.msg; }
+      if (att.dansDlg) { bon = bon && att.dansDlg.test(res.dansDlg || ''); }
       if (att.h2) { bon = bon && att.h2.test(res.h2); }
       ok(bon, page + ' (' + etat + ') : « ' + res.nom + ' » → ' + vu);
     }
