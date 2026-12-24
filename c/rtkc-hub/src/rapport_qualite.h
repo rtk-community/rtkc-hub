@@ -12,7 +12,8 @@
  * Aucune moyenne du jour ne sert à juger :
  *   - flux, latence, trames rejetées, score, position annoncée : MINUTE PAR MINUTE. Une minute est
  *     mauvaise dès qu'UNE de ses fenêtres dépasse le seuil. Le critère échoue à MH_RQ_SUITE_MIN minutes
- *     mauvaises de suite, ou à MH_RQ_TOTAL_MIN dans la journée ;
+ *     mauvaises de suite, ou à MH_RQ_TOTAL_MIN dans la journée. Il n'est « réussi » que s'il le serait
+ *     encore en comptant mauvaises toutes les minutes non mesurées ;
  *   - qualité des signaux, position calculée : HEURE PAR HEURE. Une seule heure mauvaise suffit.
  * La pire valeur et son heure sont toujours dans le rapport.
  *

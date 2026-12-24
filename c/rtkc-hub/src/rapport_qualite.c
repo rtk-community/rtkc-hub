@@ -69,17 +69,27 @@ static bool pas_assez(mh_rq_resultat *c)
 }
 
 /* Minutes : bonne, mauvaise, ou non mesurée. Seule une minute BONNE coupe une suite de minutes
- * mauvaises : un trou de mesure entre deux mauvaises minutes ne les sépare pas. */
+ * mauvaises : un trou de mesure entre deux mauvaises minutes ne les sépare pas. `doute` : minutes
+ * mauvaises OU non mesurées ; une minute non mesurée a pu être mauvaise. */
 typedef struct {
 	int32_t suite, debut;
+	int32_t doute, doute_suite, doute_max;
 } suite;
+
+static void douteuse(suite *s)
+{
+	s->doute++;
+	if (++s->doute_suite > s->doute_max)
+		s->doute_max = s->doute_suite;
+}
 
 static void minute(mh_rq_resultat *c, suite *s, int32_t i, bool mauvaise)
 {
 	if (!mauvaise) {
-		s->suite = 0;
+		s->suite = s->doute_suite = 0;
 		return;
 	}
+	douteuse(s);
 	if (s->suite++ == 0)
 		s->debut = i;
 	c->mauvaises++;
@@ -89,12 +99,22 @@ static void minute(mh_rq_resultat *c, suite *s, int32_t i, bool mauvaise)
 	}
 }
 
-static bool trop_de_minutes(mh_rq_resultat *c)
+static bool trop(int32_t de_suite, int32_t total)
 {
-	if (c->suite < MH_RQ_SUITE_MIN && c->mauvaises < MH_RQ_TOTAL_MIN)
-		return false;
-	conclure(c, MH_RQ_ECHOUE, "beyond_threshold");
-	return true;
+	return de_suite >= MH_RQ_SUITE_MIN || total >= MH_RQ_TOTAL_MIN;
+}
+
+/* « Réussi » seulement si le critère le serait encore avec toutes les minutes non mesurées mauvaises. */
+static void conclure_minutes(mh_rq_resultat *c, const suite *s)
+{
+	if (trop(c->suite, c->mauvaises))
+		conclure(c, MH_RQ_ECHOUE, "beyond_threshold");
+	else if (pas_assez(c))
+		return;
+	else if (trop(s->doute_max, s->doute))
+		conclure(c, MH_RQ_INCONNU, "measurement_gaps");
+	else
+		conclure(c, MH_RQ_REUSSI, nullptr);
 }
 
 static void juger_flux(const mh_rq_jour *j, mh_rq_resultat *c)
@@ -110,10 +130,11 @@ static void juger_flux(const mh_rq_jour *j, mh_rq_resultat *c)
 		} else if (m->couvert_s >= MH_RQ_COUVERTE_S) {
 			c->mesurees++;
 			minute(c, &s, i, false);
+		} else {
+			douteuse(&s);
 		}
 	}
-	if (!trop_de_minutes(c) && !pas_assez(c))
-		conclure(c, MH_RQ_REUSSI, nullptr);
+	conclure_minutes(c, &s);
 }
 
 /* Critères lus dans les fenêtres reçues ; `sous` : mauvais sous le seuil (score), sinon au-dessus. */
@@ -128,8 +149,10 @@ static void juger_minutes(const mh_rq_jour *j, mh_rq_resultat *c, size_t champ, 
 		c->attendues++;
 		double v;
 		memcpy(&v, (const char *)m + champ, sizeof v);
-		if (!isfinite(v))
+		if (!isfinite(v)) {
+			douteuse(&s);
 			continue;
+		}
 		c->mesurees++;
 		if (c->pire_a < 0 || (sous ? v < c->pire : v > c->pire)) {
 			c->pire = v;
@@ -137,8 +160,7 @@ static void juger_minutes(const mh_rq_jour *j, mh_rq_resultat *c, size_t champ, 
 		}
 		minute(c, &s, i, sous ? v < seuil : v > seuil);
 	}
-	if (!trop_de_minutes(c) && !pas_assez(c))
-		conclure(c, MH_RQ_REUSSI, nullptr);
+	conclure_minutes(c, &s);
 }
 
 /* Heure mauvaise d'un critère horaire. */

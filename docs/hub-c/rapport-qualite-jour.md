@@ -54,6 +54,9 @@ Un trou de mesure ne coupe pas une suite de minutes mauvaises : seule une bonne 
 « Ne peut pas juger », avec la raison :
 
 - aucune mesure, ou moins de 95 % des mesures attendues ;
+- critères à la minute : minutes mauvaises et minutes non mesurées atteignent **ensemble** 5 de suite ou 15 dans la
+  journée. Une coupure courte ne laisse souvent aucune mesure ni aucune alerte : le hub ne peut pas la prouver,
+  mais il ne dit pas « réussi ». Un redémarrage du contrôle qualité de plus de 5 minutes a le même effet ;
 - une minute compte comme mesurée à partir de 40 s contrôlées ; une heure de signaux est jugée à partir de
   30 minutes mesurées, une heure de PPP à partir de 3 solutions fixées et précises (comme la surveillance) ;
 - des solutions PPP partagées (médiane au-delà sans les 80 %, ou l'inverse) ;

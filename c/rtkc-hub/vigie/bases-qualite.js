@@ -27,7 +27,7 @@
       jour: "Jour", jourUtc: "Jour UTC", csv: "Télécharger le CSV du jour", filtre: "Filtrer par verdict", tous: "Toutes", base: "Base", verdict: "Verdict", raisons: "Ce qui ne va pas", ouvrir: "Détail",
       v: { passed: "réussi", failed: "échoué", unknown: "ne peut pas juger", not_checked: "non contrôlé" },
       c: { stream: "Flux reçu", latency: "Latence", crc: "Trames rejetées", score: "Score santé", announced_position: "Position annoncée", signal: "Qualité des signaux", computed_position: "Position calculée (PPP)" },
-      r: { not_measured: "aucune mesure ce jour-là", partly_measured: "trop peu de mesures", beyond_threshold: "au-delà du seuil", undecided: "mesures partagées, impossible de conclure",
+      r: { not_measured: "aucune mesure ce jour-là", partly_measured: "trop peu de mesures", measurement_gaps: "les trous de mesure peuvent cacher une coupure", beyond_threshold: "au-delà du seuil", undecided: "mesures partagées, impossible de conclure",
         summarised: "détail déjà résumé par heure : il ne reste que des moyennes", no_reference: "la base n’a pas de position de référence", ppp_off: "le calcul PPP est éteint pour cette base" },
       rien: "rien", nonControle: function (x) { return "Non contrôlé : " + x; },
       suivies: function (n) { return n + (n > 1 ? " bases sans contrôle qualité n’ont pas de rapport." : " base sans contrôle qualité n’a pas de rapport."); },
@@ -48,7 +48,7 @@
         "Latence : plus de " + n(r.latency_ms, 0) + " ms. Trames rejetées : plus de " + n(r.crc * 100, 1) + " %. Score santé : moins de " + n(r.score, 0) + ". Position annoncée (message 1005) : à plus de " + n(r.announced_m, 3) + " m de la référence.",
         "Qualité des signaux : une heure est mauvaise si le multitrajet d’une constellation atteint " + n(r.multipath_m, 2) + " m, si les sauts de phase atteignent " + n(r.slips_per_1000, 0) + " pour 1 000, ou si " + n(r.completeness * 100, 0) + " % des données ou moins arrivent. Une seule heure mauvaise suffit pour l’échec.",
         "Position calculée (PPP) : une heure est mauvaise si la médiane et au moins " + n(r.ppp_share * 100, 0) + " % des solutions dépassent le seuil de mouvement de la surveillance. Une seule suffit pour l’échec.",
-        "Il faut " + n(r.coverage * 100, 0) + " % de mesures pour dire « réussi ».",
+        "Il faut " + n(r.coverage * 100, 0) + " % de mesures pour dire « réussi ». Pour les critères à la minute, " + r.consecutive_min + " minutes mauvaises ou non mesurées de suite, ou " + r.total_min + " dans la journée, donnent au moins « ne peut pas juger ».",
         "« Non contrôlé » ne change pas le verdict : le PPP est éteint pour cette base, ou elle n’a pas de position de référence."]; },
       valeurs: "Les valeurs ci-dessus sont celles d’aujourd’hui. Chaque rapport garde les seuils du jour où il a été écrit."
     },
@@ -65,7 +65,7 @@
       jour: "Day", jourUtc: "UTC day", csv: "Download the day’s CSV", filtre: "Filter by verdict", tous: "All", base: "Base", verdict: "Verdict", raisons: "What is wrong", ouvrir: "Details",
       v: { passed: "passed", failed: "failed", unknown: "cannot judge", not_checked: "not checked" },
       c: { stream: "Stream received", latency: "Latency", crc: "Rejected frames", score: "Health score", announced_position: "Announced position", signal: "Signal quality", computed_position: "Computed position (PPP)" },
-      r: { not_measured: "no measurement that day", partly_measured: "too few measurements", beyond_threshold: "beyond the threshold", undecided: "split measurements, no conclusion possible",
+      r: { not_measured: "no measurement that day", partly_measured: "too few measurements", measurement_gaps: "the gaps in the measurements may hide an outage", beyond_threshold: "beyond the threshold", undecided: "split measurements, no conclusion possible",
         summarised: "detail already summed up by hour: only averages remain", no_reference: "the base has no reference position", ppp_off: "PPP is off for this base" },
       rien: "nothing", nonControle: function (x) { return "Not checked: " + x; },
       suivies: function (n) { return n + (n > 1 ? " bases without quality control have no report." : " base without quality control has no report."); },
@@ -86,7 +86,7 @@
         "Latency: more than " + n(r.latency_ms, 0) + " ms. Rejected frames: more than " + n(r.crc * 100, 1) + " %. Health score: under " + n(r.score, 0) + ". Announced position (message 1005): more than " + n(r.announced_m, 3) + " m from the reference.",
         "Signal quality: an hour is bad if the multipath of one constellation reaches " + n(r.multipath_m, 2) + " m, if cycle slips reach " + n(r.slips_per_1000, 0) + " per 1,000, or if " + n(r.completeness * 100, 0) + " % of the data or less arrives. A single bad hour is a failure.",
         "Computed position (PPP): an hour is bad if the median and at least " + n(r.ppp_share * 100, 0) + " % of the solutions go beyond the movement threshold of the monitoring. A single one is a failure.",
-        n(r.coverage * 100, 0) + " % of the measurements are needed to say “passed”.",
+        n(r.coverage * 100, 0) + " % of the measurements are needed to say “passed”. For minute criteria, " + r.consecutive_min + " bad or unmeasured minutes in a row, or " + r.total_min + " over the day, give “cannot judge” at best.",
         "“Not checked” does not change the verdict: PPP is off for this base, or it has no reference position."]; },
       valeurs: "The values above are today’s. Each report keeps the thresholds of the day it was written."
     }

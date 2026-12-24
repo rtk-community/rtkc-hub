@@ -136,11 +136,36 @@ static void test_flux(void)
 	muettes(113, 2);
 	juger();
 	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_ECHOUE && r.c[MH_RQ_FLUX].suite == 5 && r.c[MH_RQ_FLUX].suite_a == 100);
-	/* Couverture : 72 minutes non mesurées passent (95 %), 73 non ; jamais comptées bonnes. */
+	/* Coupures courtes sans alerte : 35 trous de 2 minutes ne donnent jamais « réussi ». */
+	bonne();
+	for (int k = 0; k < 35; k++)
+		absentes(10 + 40 * k, 2);
+	juger();
+	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_INCONNU && raison(MH_RQ_FLUX, "measurement_gaps") && r.verdict == MH_RQ_INCONNU);
+	CHECK(r.c[MH_RQ_FLUX].mauvaises == 0 && r.c[MH_RQ_FLUX].mesurees == 1370);
+	/* Bornes : 14 minutes non mesurées isolées passent, 15 non ; 4 de suite passent, 5 non. */
+	bonne();
+	for (int k = 0; k < MH_RQ_TOTAL_MIN - 1; k++)
+		absentes(10 + 20 * k, 1);
+	juger();
+	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_REUSSI && r.c[MH_RQ_FLUX].mesurees == 1426);
+	absentes(1000, 1);
+	juger();
+	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_INCONNU);
+	bonne();
+	absentes(600, MH_RQ_SUITE_MIN - 1);
+	juger();
+	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_REUSSI);
+	/* Mauvaises et non mesurées s'ajoutent : 4 muettes puis 1 absente. */
+	muettes(600, MH_RQ_SUITE_MIN - 1);
+	absentes(604, 1);
+	juger();
+	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_INCONNU && r.c[MH_RQ_FLUX].mauvaises == 4 && raison(MH_RQ_FLUX, "measurement_gaps"));
+	/* Moins de 95 % de mesures : l'autre raison. */
 	bonne();
 	absentes(0, 72);
 	juger();
-	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_REUSSI && r.c[MH_RQ_FLUX].mesurees == 1368);
+	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_INCONNU && raison(MH_RQ_FLUX, "measurement_gaps"));
 	absentes(72, 1);
 	juger();
 	CHECK(r.c[MH_RQ_FLUX].etat == MH_RQ_INCONNU && raison(MH_RQ_FLUX, "partly_measured") && r.verdict == MH_RQ_INCONNU);
@@ -194,6 +219,15 @@ static void test_minutes(void)
 		j.m[i].ecart_m = NAN;
 	juger();
 	CHECK(r.c[MH_RQ_ANNONCEE].etat == MH_RQ_INCONNU && r.verdict == MH_RQ_INCONNU);
+	/* Valeur absente alors que le flux arrive : même règle que pour le flux. */
+	bonne();
+	for (int i = 300; i < 304; i++)
+		j.m[i].latence_ms = NAN;
+	juger();
+	CHECK(r.c[MH_RQ_LATENCE].etat == MH_RQ_REUSSI);
+	j.m[304].latence_ms = NAN;
+	juger();
+	CHECK(r.c[MH_RQ_LATENCE].etat == MH_RQ_INCONNU && raison(MH_RQ_LATENCE, "measurement_gaps"));
 	/* Les minutes sans flux ne comptent pas contre la latence. */
 	bonne();
 	muettes(0, 700);

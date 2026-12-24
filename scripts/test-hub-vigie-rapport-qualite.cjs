@@ -82,7 +82,7 @@ function hubNeuf(role) {
 
 (async () => {
   assert.ok(fs.existsSync(path.join(GEN, 'pages.js')), 'liste des pages absente : make build/gen/vigie/pages.js');
-  eq([CRITERES.length, RAISONS.length], [7, 7], 'les 7 critères et les 7 raisons de src/rapport_qualite.c sont lus');
+  eq([CRITERES.length, RAISONS.length], [7, 8], 'les 7 critères et les 8 raisons de src/rapport_qualite.c sont lus');
   const srv = await faux.demarrer(DIR, GEN);
   const nav = await chromium.launch(process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox'] } : {});
   const erreurs = [];
@@ -121,7 +121,7 @@ function hubNeuf(role) {
       ok(/Verdana/.test(await s.bloc.locator('#reglage .rgx').evaluate((e) => getComputedStyle(e).fontFamily)), 'texte en Verdana');
       const regles = await s.texte('#regles');
       ok(/Aucune moyenne de la journée/.test(regles) && /5 minutes mauvaises de suite, ou à 15 dans la journée/.test(regles) && /plus de 2 000 ms/.test(regles) && /1,0 %/.test(regles) &&
-        /0,050 m/.test(regles) && /0,30 m/.test(regles) && /95 % de mesures/.test(regles) && /80 % des solutions/.test(regles), 'les critères sont écrits, avec les valeurs du hub');
+        /0,050 m/.test(regles) && /0,30 m/.test(regles) && /95 % de mesures/.test(regles) && /5 minutes mauvaises ou non mesurées de suite, ou 15 dans la journée, donnent au moins « ne peut pas juger »/.test(regles) && /80 % des solutions/.test(regles), 'les critères sont écrits, avec les valeurs du hub');
       eq(h.ecritures, [], 'ouvrir la page n\'écrit rien');
       await s.inter.click();
       await s.bloc.locator('#reglage .interrupteur[data-on="true"]').waitFor();
@@ -166,9 +166,11 @@ function hubNeuf(role) {
       await s.fermer();
     }
     { // 3. chaque raison a un texte, dans les deux langues ; anglais sans français
-      for (const langue of ['fr', 'en']) {
+      const lots = [RAISONS.slice(0, CRITERES.length), RAISONS.slice(-CRITERES.length)];
+      eq(new Set(lots.flat()).size, RAISONS.length, 'toutes les raisons sont montrées');
+      for (const [langue, lot] of [['fr', lots[0]], ['fr', lots[1]], ['en', lots[0]], ['en', lots[1]]]) {
         const h = hubNeuf().remplir();
-        h.rapports.LENTE[0].criteria.forEach((c, i) => Object.assign(c, { result: RAISONS[i] === 'beyond_threshold' ? 'failed' : 'unknown', reason: RAISONS[i] }));
+        h.rapports.LENTE[0].criteria.forEach((c, i) => Object.assign(c, { result: lot[i] === 'beyond_threshold' ? 'failed' : 'unknown', reason: lot[i] }));
         const s = await ouvrir(h, { langue });
         await s.ouvrirBase('LENTE');
         const t = await s.texte();
