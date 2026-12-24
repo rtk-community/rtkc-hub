@@ -100,6 +100,8 @@ x-hub-env: &hub-env
   # Moteur GNSS : constellations du PPP sur les bases ; fichier ANTEX (igs20.atx) déposé dans ./data/antex.
   PPP_SYSTEMS: ${PPP_SYSTEMS:-G,E}
   PPP_ANTEX: /var/lib/hub/antex/igs20.atx
+  # Secondes sans solution PPP neuve sur une base avant l'alerte (30 min par défaut).
+  PPP_SILENT_AFTER_S: ${PPP_SILENT_AFTER_S:-1800}
   # Repère des coordonnées de référence des bases (ETRF2000 = RGF93 v2b / ETRS89, ou ITRF2020) :
   # les solutions PPP (IGS20) y sont transformées avant toute comparaison.
   REF_FRAME: ${REF_FRAME:-ETRF2000}

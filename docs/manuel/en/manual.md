@@ -153,6 +153,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `SSR_RESERVED_ACCOUNTS` | external NTRIP accounts the hub must never use (e.g. `basegnss`) |
 | `SSR_TLS_CA_FILE` | additional certificate authority for an SSR caster over TLS |
 | `PPP_SYSTEMS` | constellations used for base PPP (default `G,E`) |
+| `PPP_SILENT_AFTER_S` | alert when a base followed by PPP has had no new solution for this many seconds (default `1800`, i.e. 30 minutes) |
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
