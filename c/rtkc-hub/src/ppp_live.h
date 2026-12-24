@@ -12,6 +12,15 @@
  * chaque attente (lecture, connexion, pause). Les trois boucles (`live`, `rtk_supervisor`,
  * `survey::run`) sont des fonctions « un tour » : mh-ppp les appelle à leur cadence (15 s, 15 s,
  * 30 s), le banc d'essai tour par tour.
+ *
+ * Écarts voulus avec le Rust (docs/hub-c/architecture.md, § 7 ; make essai-ppp-relance) :
+ *  - repère, antenne, hauteur ou point de référence changé (la base, ou la référence d'une liaison
+ *    RTK) : le suivi est relancé au tour suivant, et l'état PPP de la base (position, moyenne
+ *    proposée à l'adoption) est effacé ; le Rust garde l'ancien réglage jusqu'au redémarrage ;
+ *  - alerte « ppp:silent » aussi quand une base qui a déjà eu une solution n'en a plus de neuve
+ *    depuis PPP_SILENT_AFTER_S (30 min) ; le Rust n'alerte que s'il n'y en a jamais eu ;
+ *  - liaison RTK : une époque en avance de plus de MH_LIVE_MAX_AHEAD_S sur l'heure du serveur est
+ *    refusée ; le Rust la garde et jette ensuite toutes les époques normales.
  */
 #ifndef MH_PPP_LIVE_H
 #define MH_PPP_LIVE_H
@@ -48,6 +57,17 @@ int64_t mh_live_now_ms(void);
 
 /* ssr_time_gap(store, t) : vrai, l'écart et l'âge maximal s'il dépasse l'âge maximal. */
 NODISCARD bool mh_live_ssr_time_gap(const ge_ssr_store *s, ge_epoch t, double *gap, double *max);
+
+/* Époque datée trop loin dans le futur. La coupe des époques en attente d'une liaison RTK garde 10 s
+ * avant la plus récente : 5 s d'avance laissent 5 s de latence au flux normal. */
+#define MH_LIVE_MAX_AHEAD_S 5.0
+NODISCARD bool mh_live_epoch_ahead(double epoch_s, double now_s);
+
+/* PPP_SILENT_AFTER_S : secondes sans solution PPP neuve avant l'alerte ppp:silent, de 1 à
+ * MH_LIVE_SILENT_MAX_S ; absent ou vide : MH_LIVE_SILENT_AFTER_S ; -1 si la valeur est refusée. */
+#define MH_LIVE_SILENT_AFTER_S 1800
+#define MH_LIVE_SILENT_MAX_S 604800
+NODISCARD int64_t mh_live_silent_after(const char *v);
 
 /* Lecteur SSR (ssr_reader), un morceau du flux : trames complètes, messages SSR (familles SSR et
  * IGS SSR) décodés et versés à `store` à l'instant `now`, sous le verrou en écriture `lock`

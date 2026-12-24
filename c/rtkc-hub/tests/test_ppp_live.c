@@ -205,6 +205,27 @@ static void note_d_antennes(void)
 	CHECK(note_is("SIM1", nullptr, true, GE_ANTENNA_MATCH_EXACT, true, "SIM1 inconnue (pas de 1033)", false));
 }
 
+/* PPP_SILENT_AFTER_S : 30 min sans réglage, bornes, valeurs refusées. */
+static void delai_sans_solution(void)
+{
+	CHECK(mh_live_silent_after(nullptr) == 1800 && mh_live_silent_after("") == 1800);
+	CHECK(mh_live_silent_after("1") == 1 && mh_live_silent_after("3600") == 3600);
+	CHECK(mh_live_silent_after("604800") == 604800 && mh_live_silent_after("604801") == -1);
+	static const char *const refus[] = {"0", "-5", "+5", " 60", "60 ", "30min", "1e3", "99999999999999999999999999"};
+	for (size_t i = 0; i < sizeof refus / sizeof refus[0]; i++)
+		CHECK(mh_live_silent_after(refus[i]) == -1);
+}
+
+/* Époque en avance sur l'heure du serveur : 5 s admises. */
+static void epoque_en_avance(void)
+{
+	CHECK(!mh_live_epoch_ahead(1000.0, 1000.4));
+	CHECK(!mh_live_epoch_ahead(1000.0, 5000.0));
+	CHECK(!mh_live_epoch_ahead(1005.0, 1000.0));
+	CHECK(mh_live_epoch_ahead(1005.5, 1000.0));
+	CHECK(mh_live_epoch_ahead(1000.0 + 302400.0, 1000.0));
+}
+
 /* Heure du service : figée par les essais, horloge réelle sinon. */
 static void heure_figee(void)
 {
@@ -220,6 +241,8 @@ int main(void)
 	ppp_temps_reel_service_plus_lent_que_le_flux();
 	note_d_antennes();
 	heure_figee();
+	delai_sans_solution();
+	epoque_en_avance();
 	printf("test_ppp_live : %d vérifications, %d échecs\n", checks, failures);
 	return failures ? 1 : 0;
 }

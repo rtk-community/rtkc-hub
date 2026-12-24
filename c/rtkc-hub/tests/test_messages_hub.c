@@ -290,6 +290,12 @@ int main(void)
 	      "[\"25\",[{\"msg_code\":\"gnss.ecarte\",\"params\":[{\"msg_code\":\"surv.source_ppp\",\"params\":[]},\"trop peu de satellites\"]},{\"msg_code\":\"gnss.ecarte\",\"params\":[{\"msg_code\":\"surv.court_rtk\",\"params\":[]},\"sans fixation\"]}]]");
 	essai(cat, "PPP sans solution : SSR absent — aucune correction SSR reçue sur SSRA00RTK0", "ppp.sans_solution",
 	      "[{\"msg_code\":\"ppp.sans_ssr\",\"params\":[\"SSR absent\",\"SSRA00RTK0\"]}]");
+	essai(cat, "PPP sans solution nouvelle depuis plus de 30 min", "ppp.sans_solution_neuve", "[\"30\"]");
+	essai(cat, "PPP sans solution nouvelle depuis plus de 30 min : flux de la base interrompu",
+	      "ppp.sans_solution_neuve_cause", "[\"30\",{\"msg_code\":\"ppp.flux_interrompu\",\"params\":[]}]");
+	essai(cat, "PPP sans solution nouvelle depuis plus de 45 min : SSR absent — aucune correction SSR reçue sur SSRA00RTK0",
+	      "ppp.sans_solution_neuve_cause",
+	      "[\"45\",{\"msg_code\":\"ppp.sans_ssr\",\"params\":[\"SSR absent\",\"SSRA00RTK0\"]}]");
 	essai(cat, "position PPP à 0.31 m (horizontal) / 0.52 m (vertical) de la référence ; la référence semble exprimée en ITRF2014 : vérifier le repère déclaré de la base",
 	      "ppp.ecart_repere", "[\"0.31\",\"0.52\",\"ITRF2014\"]");
 	essai(cat, "position PPP à 0.31 m (horizontal) / 0.52 m (vertical) de la référence", "ppp.ecart", "[\"0.31\",\"0.52\"]");

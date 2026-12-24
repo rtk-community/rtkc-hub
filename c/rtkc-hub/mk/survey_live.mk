@@ -14,6 +14,8 @@
 #                          fonctions de gnss_ppp.rs et survey.rs, tour par tour, faux caster NTRIP
 #                          sur 127.0.0.1, base PostgreSQL jetable, heure figée ; puis le vrai
 #                          `gnss-ppp live` des deux côtés
+#   make essai-ppp-relance réglages d'une base changés en cours de route, alerte sans solution neuve,
+#                          époque en avance : le service face à un faux caster (127.0.0.1)
 #   make valgrind-ppp-live essais et comparaison réduite sous valgrind
 #   make fuzz-ppp-live     libFuzzer (flux de corrections SSR reçu)
 LIVE_SRC = src/ppp_live.c
@@ -38,10 +40,13 @@ $(B)/fuzz_ppp_live: fuzz/fuzz_ppp_live.c $(LIVE_TEST_SRC) $(HUB_HDR) $(GNSS_LIB_
 	  -fno-sanitize-recover=all $< $(LIVE_TEST_SRC) $(GNSS_LIB_FUZZ) $(HUB_LIBS) -o $@
 
 LIVE_SCENARIOS ?= 12
-.PHONY: check-ppp-live valgrind-ppp-live compare-ppp-live fuzz-ppp-live
-check: check-ppp-live
+.PHONY: check-ppp-live valgrind-ppp-live compare-ppp-live fuzz-ppp-live essai-ppp-relance
+check: check-ppp-live essai-ppp-relance
 check-ppp-live: $(B)/test-ppp-live-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ppp-live-san
+essai-ppp-relance: $(B)/mh-service-san $(B)/mh-hubctl-san $(B)/mh-gnss-sim-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_ppp_relance.py --c $(B)/mh-service-san \
+	  --hubctl $(B)/mh-hubctl-san --sim $(B)/mh-gnss-sim-san
 valgrind: valgrind-ppp-live
 # Sortie du Rust (étape 7) : côté Rust figé (tools/rust_fige.py : réponses, tables de sa base,
 # requêtes reçues par son faux caster, vrai main) ; au rejeu, bases simulées par mh-gnss-sim (sommes

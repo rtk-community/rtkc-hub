@@ -175,7 +175,15 @@ de `gnss-ssr` par défaut, ou le mountpoint désigné dans les réglages (`PATCH
   `float` / `fixed` / `down` / `error`, écarts E/N/U à la référence de la base, écarts-types, satellites,
   ratio, ZWD, moyenne des solutions fixées).
 - Alerte `ppp:offset:<base>` quand une solution **fixée** s'écarte de la référence de plus de
-  `ppp_offset_warn_m` (5 cm), résolue quand elle revient dessous ; `ppp:silent:<base>` sans solution.
+  `ppp_offset_warn_m` (5 cm), résolue quand elle revient dessous ; `ppp:silent:<base>` sans
+  solution depuis le départ (plus de 60 époques refusées), ou sans solution **neuve** depuis
+  `PPP_SILENT_AFTER_S` secondes (1800, soit 30 minutes) quelle qu'en soit la cause (corrections
+  absentes, flux de la base muet), résolue à la solution suivante.
+- Changer le **repère, l'antenne, le point de référence, ou la hauteur** quand la référence est au
+  repère au sol relance le suivi de la base dans les 15 s environ (hub C) : la position et la moyenne
+  calculées avec l'ancien réglage sont effacées et la convergence recommence. Changer seulement les
+  coordonnées de référence ne relance rien. Les liaisons RTK de contrôle suivent la même règle, pour
+  la base et pour sa référence.
 - `POST /ppp/bases/{mp}/adopt?min_n=60` adopte la moyenne des solutions fixées comme référence
   (`ref_source = ppp`, journalisée dans `base_positions`) : elle sert ensuite au relais
   transformateur, au VBS (`base_cache.json`) et à l'écart QC.
