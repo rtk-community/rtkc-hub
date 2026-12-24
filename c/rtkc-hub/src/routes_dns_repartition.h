@@ -8,7 +8,7 @@
 #include "compat.h"
 #include "db.h"
 
-NODISCARD int mh_dnsr_veille_demarrer(mh_db_pool *pool);
+NODISCARD int mh_dnsr_veille_demarrer(const char *database_url);
 void mh_dnsr_veille_arreter(void);
 
 #endif

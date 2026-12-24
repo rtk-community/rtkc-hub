@@ -634,13 +634,16 @@ static void veiller(mh_db *db)
 }
 
 #define VEILLE_S 60
+/* La veille a sa connexion, ouverte pour un passage et hors du groupe : une base qui ne répond plus
+ * l'arrête au bout de ce délai par étape, au lieu de retenir l'arrêt du hub ou une place du groupe. */
+#define VEILLE_BASE_S 5
 
 static struct {
 	pthread_t fil;
 	pthread_mutex_t mu;
 	pthread_cond_t cv;
 	bool lance, arret;
-	mh_db_pool *pool;
+	const char *url;
 	int periode_s;
 } g_veille = {.mu = PTHREAD_MUTEX_INITIALIZER};
 
@@ -659,17 +662,19 @@ static void *veille_fil(void *arg)
 		(void)pthread_mutex_unlock(&g_veille.mu);
 		if (arret)
 			return nullptr;
-		mh_db *db = mh_db_acquire(g_veille.pool, 10000);
+		mh_db *db = mh_db_connect_borne(g_veille.url, VEILLE_BASE_S);
 		if (!db)
 			continue; /* base injoignable : passage suivant */
 		veiller(db);
-		mh_db_release(g_veille.pool, db);
+		if (mh_db_perdue(db))
+			mh_warn("DNS dynamique : base de données muette, alertes non mises à jour à ce passage");
+		mh_db_close_single(db);
 	}
 }
 
-int mh_dnsr_veille_demarrer(mh_db_pool *pool)
+int mh_dnsr_veille_demarrer(const char *database_url)
 {
-	g_veille.pool = pool;
+	g_veille.url = database_url;
 	g_veille.periode_s = VEILLE_S;
 #ifdef MH_DNS_ESSAI
 	const char *p = getenv("MH_DNS_ESSAI_VEILLE_S");

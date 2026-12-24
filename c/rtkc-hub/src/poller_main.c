@@ -16,6 +16,7 @@
 #include <time.h>
 
 #include "adoption_diffusion.h"
+#include "arret.h"
 #include "ginan_observe.h"
 #include "config.h"
 #include "db.h"
@@ -284,6 +285,8 @@ int main(void)
 		while (sigwait(&set, &sig) != 0)
 			;
 		mh_info("mh-poller : arrêt demandé (signal %d)", sig);
+		if (mh_arret_borner(MH_ARRET_POLLER_S, "mh-poller", nullptr) != 0)
+			mh_warn("mh-poller : durée de l'arrêt non bornée");
 	}
 	mh_vbs_abort();
 	arret_adoption = true;

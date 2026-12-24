@@ -132,6 +132,7 @@ struct server {
 	struct job *queue_head, *queue_tail;
 	struct job *done_head, *done_tail;
 	bool stopping_workers;
+	void (*arret_demande)(void); /* au premier signal d'arrêt */
 	bool shutting_down;
 	struct conn *conns;
 	size_t nconns;
@@ -1097,6 +1098,8 @@ static void on_signal(evutil_socket_t sig, short what, void *arg)
 		return;
 	mh_info("arrêt demandé (signal %d)", (int)sig);
 	s->shutting_down = true;
+	if (s->arret_demande)
+		s->arret_demande();
 	if (s->plain)
 		evconnlistener_disable(s->plain);
 	if (s->tls)
@@ -1273,11 +1276,12 @@ static void tls_start(struct server *s)
 	mh_buf_free(&err);
 }
 
-int mh_server_run(mh_app *app)
+int mh_server_run(mh_app *app, void (*arret_demande)(void))
 {
 	struct server s;
 	memset(&s, 0, sizeof s);
 	s.app = app;
+	s.arret_demande = arret_demande;
 	int rc = -1;
 	evthread_use_pthreads();
 	signal(SIGPIPE, SIG_IGN);

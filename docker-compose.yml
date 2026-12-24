@@ -305,6 +305,9 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    # Arrêt propre du hub et de mh-poller. Ils se bornent eux-mêmes à 50 s quand la base ne répond plus
+    # (c/rtkc-hub/src/arret.h) ; un arrêt ordinaire prend quelques secondes.
+    stop_grace_period: 60s
     restart: unless-stopped
     logging: *logging
 

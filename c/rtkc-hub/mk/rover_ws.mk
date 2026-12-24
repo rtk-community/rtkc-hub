@@ -7,3 +7,10 @@
 check: essai-rover-ws-limites
 essai-rover-ws-limites: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_rover_ws_limites.py --c $(B)/mh-backoffice-san
+
+# Arrêt du hub quand PostgreSQL ne répond plus (src/arret.h) : le hub et mh-poller sont finis avant
+# stop_grace_period (docker-compose.yml), et le disent. Environ trois minutes.
+.PHONY: essai-arret-base-muette
+check: essai-arret-base-muette
+essai-arret-base-muette: $(B)/mh-backoffice-san $(B)/mh-poller-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_arret_base_muette.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san
