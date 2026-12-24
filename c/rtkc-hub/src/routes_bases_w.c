@@ -27,6 +27,7 @@
 #include "bases_absentes.h"
 #include "routes_bases_regles.h"
 #include "routes_bases.h"
+#include "routes_meteo_commun.h"
 #include "sql_bases.h"
 #include "text.h"
 
@@ -423,6 +424,30 @@ static bool hardware_id(const char *s, size_t n, char out[17])
 		goto fields;                                                                           \
 	} while (0)
 
+/* `owner_id` demandé dans la modification : s'il change vraiment, l'accord météo donné par l'ancien propriétaire est
+ * effacé avec les valeurs de sa case (routes_meteo_commun.h). Ligne verrouillée jusqu'à la fin de la transaction.
+ * 0, ou -1 (transaction annulée, réponse écrite). */
+static int proprietaire_change(mh_ctx *c, mh_db *db, const char *mp, int64_t nouveau, int64_t acteur)
+{
+	char t[32];
+	mh_i64s(nouveau, t);
+	const char *v[2] = {mp, nouveau != 0 ? t : nullptr};
+	if (!mh_meteo_accords_verrouiller(db)) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		return -1;
+	}
+	PGresult *r = mh_q(db, "SELECT owner_id IS DISTINCT FROM $2::bigint FROM bases WHERE mountpoint = $1 FOR UPDATE", 2, v, nullptr);
+	bool change = mh_db_ok(r) && PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
+	if (mh_tx_step(c, db, r) != 0)
+		return -1;
+	if (!change || mh_meteo_accord_oublier(db, mp, acteur))
+		return 0;
+	mh_db_rollback(db);
+	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+	return -1;
+}
+
 void mh_h_bases_update(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -460,6 +485,8 @@ void mh_h_bases_update(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
 		goto fields;
 	}
+	if (operator && f[U_OWNER].present && !mpnul && proprietaire_change(c, db, mp, f[U_OWNER].i, u.id) != 0)
+		goto fields;
 	SET_STR("identifier", U_ID);
 	SET_STR("country", U_COUNTRY);
 	SET_STR("network", U_NET);
@@ -545,6 +572,26 @@ void mh_h_bases_update(mh_ctx *c)
 			const char *name = nullptr;
 			if (l && !(name = ref_point(f[U_POINT].s + a, l)))
 				BAD("point de référence : arp, apc_l1 (centre de phase L1) ou marker");
+			/* Propre au hub C : des coordonnées au repère au sol ne deviennent pas celles de l'antenne
+			 * en changeant seulement l'étiquette (point_reference.h). */
+			if ((!name || strcmp(name, "marker") != 0) && !mpnul && !(f[U_RESET].present && f[U_RESET].b) &&
+			    !(f[U_RX].present && f[U_RY].present && f[U_RZ].present)) {
+				const char *pv[1] = {mp};
+				PGresult *r = mh_q(db,
+						   "SELECT 1 FROM bases WHERE mountpoint = $1 AND ref_point = 'marker' AND ref_x IS NOT NULL",
+						   1, pv, nullptr);
+				if (!mh_db_ok(r)) {
+					mh_db_error(c, r);
+					PQclear(r);
+					mh_db_rollback(db);
+					goto fields;
+				}
+				bool au_sol = PQntuples(r) > 0;
+				PQclear(r);
+				if (au_sol)
+					BAD("coordonnées enregistrées au repère au sol : donner ref_x, ref_y et ref_z du nouveau "
+					    "point dans la même demande, ou adopter l'ARP d'un levé");
+			}
 			SET("ref_point", name, false);
 		}
 		if (f[U_ANT].present) {
@@ -624,14 +671,17 @@ void mh_h_bases_update(mh_ctx *c)
 				goto fields;
 		}
 		if (f[U_RESET].present && f[U_RESET].b) {
-			const char *pv[1] = {mp};
+			/* Propre au hub C : la 1005 donne la position de l'antenne, jamais le repère au sol
+			 * (point_reference.h). Un point donné dans la même demande est gardé. */
+			const char *pv[2] = {mp, f[U_POINT].present ? "true" : "false"};
 			if (STEP(mpnul,
 				 mh_q(db,
 				      "UPDATE bases SET (ref_x, ref_y, ref_z, ref_source) = (\n"
 				      "                   SELECT p.x, p.y, p.z, 'rtcm1005' FROM base_positions p\n"
-				      "                    WHERE p.mountpoint = $1 AND p.source = 'rtcm1005' ORDER BY p.at DESC LIMIT 1), updated_at = now()\n"
+				      "                    WHERE p.mountpoint = $1 AND p.source = 'rtcm1005' ORDER BY p.at DESC LIMIT 1), updated_at = now(),\n"
+				      "                   ref_point = CASE WHEN $2::boolean THEN ref_point ELSE NULLIF(ref_point, 'marker') END\n"
 				      "                 WHERE mountpoint = $1",
-				      1, pv, nullptr)) != 0)
+				      2, pv, nullptr)) != 0)
 				goto fields;
 		}
 		if (f[U_RX].present && f[U_RY].present && f[U_RZ].present) {

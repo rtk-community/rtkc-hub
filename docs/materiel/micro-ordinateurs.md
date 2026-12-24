@@ -78,7 +78,7 @@ récepteur** (USB natif du F9P, convertisseur USB-série fiable).
 
 ## 2. Fournisseur SSR régional (Ginan), cloisonné
 
-Détail et raisons dans `docs/ginan-ppp-ssr-regional.md` § 5. Résumé :
+Résumé (la note détaillée n'est pas dans ce dépôt ; construction de l'image : `deploy/ginan/README.md`) :
 
 - **Jamais sur le même Pi que le hub ou la base** : le mode réseau de Ginan occupe durablement
   2 à 4 cœurs et plusieurs gigaoctets ; le hub et la base doivent rester réactifs.

@@ -649,7 +649,7 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 	c->vrs_set_aside_file = sdup(var("VRS_BASES_ECARTEES"));
 	/* Réglages propres au hub C. */
 	{
-		uint64_t w = 8, p = 10;
+		uint64_t w = 8, p = 12;
 		if (var("MH_WORKERS") && (!parse_u64_rust(var("MH_WORKERS"), 256, &w) || w == 0)) {
 			fail(err, n, "MH_WORKERS : 1 à 256");
 			goto bad;

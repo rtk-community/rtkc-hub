@@ -191,7 +191,7 @@ static void essai_regle(void)
 	assert(p.qc_deadline_ms == 0);
 }
 
-/* Reproduction contrôlée du mécanisme de #163. Une base est déjà visible,
+/* Essai de la règle de grâce, indépendant de l’effectif. Une base est déjà visible,
  * mais le superviseur ne la découvre qu'au tour suivant. Le témoin sans grâce
  * alerte avant même la clôture de la première fenêtre. Aucune hypothèse sur
  * l'heure de l'incident historique, qui n'a pas été enregistrée. */

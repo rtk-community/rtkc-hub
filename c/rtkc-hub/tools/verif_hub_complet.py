@@ -668,7 +668,7 @@ def projection_c(c, lancement, releve):
 HISTORIQUE = '2a2e1663e01775502d12bbf1c709d51c96464b045c7df6ae20a244973c80f59f'
 CAPACITE_ESSAI = 32 * 1024 * 1024
 TABLES_AJOUTEES = (
-    'base_reference_adoptions', 'base_rule_actions', 'base_rules', 'base_sourcetable_presence',
+    'base_ppp_mean_settings', 'base_reference_adoptions', 'base_rule_actions', 'base_rules', 'base_sourcetable_presence',
     'base_survey_requests', 'dns_repartition_etat', 'dns_repartition_journal', 'gga_cases',
     'ginan_observation', 'meteo_obs', 'ssr_source_ages', 'traffic_heures', 'traffic_minutes',
 )
@@ -684,12 +684,13 @@ def migrer_temoin(fige):
     Première version publique 121d269 (historique antérieur non publié) :
     renumérotation 0153–0157 en 0156–0160, ajout de 0153–0155 (météo),
     0162 (demandes de mesure), 0163 (défaut SSR00HUB0) et 0164 (règles).
-    Les treize tables ajoutées à l’inventaire de l’hôte proviennent de :
+    Les quatorze tables ajoutées à l’inventaire de l’hôte proviennent de :
     - 121d269 : meteo_obs, dns_repartition_etat, dns_repartition_journal,
       base_survey_requests, base_rules et base_rule_actions ;
     - 79a7f11 : gga_cases, 075dc5c : base_reference_adoptions ;
     - d97ddb1 : ssr_source_ages, 0bfca3d : ginan_observation ;
-    - 59d44e1 : base_sourcetable_presence, f90d0c1 : traffic_heures et traffic_minutes.
+    - 59d44e1 : base_sourcetable_presence, f90d0c1 : traffic_heures et traffic_minutes ;
+    - c3ca2d0 : base_ppp_mean_settings.
     """
     import donnees_hub
 

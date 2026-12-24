@@ -3,7 +3,7 @@
 /*
  * Service temps réel de gnss-ppp : port de crates/hub/src/bin/gnss_ppp.rs (live, follow, run,
  * ssr_reader, rtk_supervisor, rtk_follow, StreamHub, stream_reader) et de la boucle des levés de
- * crates/hub/src/survey.rs (run, record, process). Voir ppp_live.h.
+ * crates/hub/src/survey.rs (run, record, process). Voir ppp_live.h, écarts voulus compris.
  */
 #include "ppp_live.h"
 
@@ -162,6 +162,8 @@ struct mh_live {
 	stream *streams;
 	rtk_task *rtk;
 	uint64_t n_tick;
+	bool rtk_started; /* moyennes RTK d'avant ce démarrage oubliées */
+	int64_t silent_s; /* PPP sans solution neuve : délai avant l'alerte */
 	/* levés (survey::run) */
 	rec_task *rec;
 };
@@ -220,6 +222,16 @@ static bool dup_ok(const char *src, const char *dst)
 	return !src || dst;
 }
 
+static bool opt_s_eq(const char *a, const char *b)
+{
+	return (!a && !b) || (a && b && !strcmp(a, b));
+}
+
+static bool opt_f_eq(bool ha, double a, bool hb, double b)
+{
+	return ha == hb && (!ha || a == b);
+}
+
 /* Texte rogné (str::trim, blancs ASCII et Unicode courants : espace, tabulation, fins de ligne). */
 static void trim(const char *s, const char **b, size_t *n)
 {
@@ -260,6 +272,42 @@ static const ge_antenna_model *own_model(mh_live *l, const ge_antenna_model *src
 	if (rc != GC_OK)
 		return nullptr;
 	return dst;
+}
+
+/* Modèle ANTEX retenu pour une antenne (nullptr : aucun, ou absente de l'ANTEX). */
+static const ge_antenna_model *rcv_model(const mh_live *l, const char *name, const char *serial)
+{
+	if (!l->has_antex || !name)
+		return nullptr;
+	const char *nb, *sb = "";
+	size_t nn, sn = 0;
+	ge_antenna_match how;
+	trim(name, &nb, &nn);
+	if (!nn)
+		return nullptr;
+	if (serial)
+		trim(serial, &sb, &sn);
+	return ge_antex_receiver_or_no_radome(&l->antex, nb, nn, sb, sn, &how);
+}
+
+/* Station vue par le calcul : repère, point de référence, hauteur (si elle sert), antenne. Deux
+ * écritures du même modèle d'antenne, ou une hauteur sans effet, ne sont pas un changement. */
+typedef struct {
+	ge_ref_frame frame;
+	mh_ref_point point;
+	const char *antenna, *serial;
+	bool has_height;
+	double height_m;
+} station_geom;
+
+static bool geom_eq(const mh_live *l, const station_geom *a, const station_geom *b)
+{
+	return a->frame == b->frame && a->point == b->point &&
+	       (a->point != MH_RP_MARKER || (a->has_height == b->has_height &&
+					     (!a->has_height || a->height_m == b->height_m ||
+					      (isnan(a->height_m) && isnan(b->height_m))))) &&
+	       ((opt_s_eq(a->antenna, b->antenna) && opt_s_eq(a->serial, b->serial)) ||
+		rcv_model(l, a->antenna, a->serial) == rcv_model(l, b->antenna, b->serial));
 }
 
 /* ------------------------------------------------------------------ streams::endpoint_for */
@@ -333,6 +381,24 @@ bool mh_live_ssr_time_gap(const ge_ssr_store *s, ge_epoch t, double *gap, double
 	*gap = g;
 	*max = m;
 	return true;
+}
+
+bool mh_live_epoch_ahead(double epoch_s, double now_s)
+{
+	return epoch_s - now_s > MH_LIVE_MAX_AHEAD_S;
+}
+
+int64_t mh_live_silent_after(const char *v)
+{
+	if (!v || !*v)
+		return MH_LIVE_SILENT_AFTER_S;
+	int64_t s = 0;
+	for (const char *c = v; *c; c++) {
+		if (*c < '0' || *c > '9' || s > MH_LIVE_SILENT_MAX_S)
+			return -1;
+		s = s * 10 + (*c - '0');
+	}
+	return s >= 1 && s <= MH_LIVE_SILENT_MAX_S ? s : -1;
 }
 
 /* SharedSsr : un seul abonnement au point de montage SSR, partagé par les bases. */
@@ -449,12 +515,27 @@ struct ppp_task {
 	mh_live *l;
 	mh_ppp_settings settings;
 	mh_ppp_target t;
-	pthread_mutex_t mu_ref; /* SharedRef */
+	pthread_mutex_t mu_ref; /* SharedRef, et t.mean_settings */
 	bool has_ref;
 	double ref[3];
+	/* Écritures du fil et arrêt demandé : après ppp_stop, plus aucune solution n'est écrite. La
+	 * connexion à la base est prise avant ce verrou. */
+	pthread_mutex_t mu_pub;
+	_Atomic int64_t last_sol_ms; /* dernière solution (mono_ms), 0 : aucune */
+	bool silent_raised;	     /* boucle seule : alerte ppp:silent posée sur l'âge */
 	ssr_shared *ssr;
 	ppp_task *next;
 };
+
+static station_geom ppp_geom(const mh_ppp_target *t)
+{
+	return (station_geom){.frame = mh_ppp_target_frame(t),
+			      .point = mh_ppp_target_ref_point(t),
+			      .antenna = t->antenna,
+			      .serial = t->antenna_serial,
+			      .has_height = t->has_arp_height,
+			      .height_m = t->arp_height_m};
+}
 
 static void target_free_one(mh_ppp_target *t)
 {
@@ -465,6 +546,7 @@ static void target_free_one(mh_ppp_target *t)
 	free(t->ref_frame);
 	free(t->announced_antenna);
 	free(t->ref_point);
+	free(t->mean_settings);
 	memset(t, 0, sizeof *t);
 }
 
@@ -478,8 +560,9 @@ static int target_dup(mh_ppp_target *d, const mh_ppp_target *s)
 	d->ref_frame = dupz(s->ref_frame);
 	d->announced_antenna = dupz(s->announced_antenna);
 	d->ref_point = dupz(s->ref_point);
+	d->mean_settings = dupz(s->mean_settings);
 	if (!dup_ok(s->mountpoint, d->mountpoint) || !dup_ok(s->origin, d->origin) ||
-	    !dup_ok(s->antenna, d->antenna) || !dup_ok(s->antenna_serial, d->antenna_serial) ||
+	    !dup_ok(s->mean_settings, d->mean_settings) || !dup_ok(s->antenna, d->antenna) || !dup_ok(s->antenna_serial, d->antenna_serial) ||
 	    !dup_ok(s->ref_frame, d->ref_frame) || !dup_ok(s->announced_antenna, d->announced_antenna) ||
 	    !dup_ok(s->ref_point, d->ref_point)) {
 		target_free_one(d);
@@ -502,6 +585,7 @@ static void ppp_task_unref(ppp_task *t)
 	mh_ppp_settings_free(&t->settings);
 	target_free_one(&t->t);
 	pthread_mutex_destroy(&t->mu_ref);
+	pthread_mutex_destroy(&t->mu_pub);
 	if (t->ssr)
 		ssr_unref(t->ssr);
 	free(t);
@@ -652,19 +736,22 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 				const char *frame_hint =
 				    has_ref ? mh_ppp_frame_mismatch(ref, s.pos, frame, s_itrf.pos, s.t) : nullptr;
 				fs->feed.processed++;
+				pt->last_sol_ms = mono_ms();
 				if (settings->ar) {
 					ge_hy_branch b = mh_hybrid_branch(GE_HY_PPP, &s, frame);
 					mh_hybrid_step step;
 					pthread_mutex_lock(&l->mu_hybrid);
-					int hr = mh_hybrid_on_ppp(&l->hybrid, mp, &b, now_ms, &step);
+					int hr = stopped(l, &pt->h) ? 0 : mh_hybrid_on_ppp(&l->hybrid, mp, &b, now_ms, &step);
 					pthread_mutex_unlock(&l->mu_hybrid);
 					if (hr == 1) {
 						mh_db *db = db_get(l);
 						mh_buf he;
 						mh_buf_init(&he, 0);
-						if (db && mh_hybrid_store(db, &step, has_ref ? ref : nullptr, mh_live_now_ms(),
-									  &he) != 0)
+						pthread_mutex_lock(&pt->mu_pub);
+						if (db && !stopped(l, &pt->h) &&
+						    mh_hybrid_store(db, &step, has_ref ? ref : nullptr, mh_live_now_ms(), &he) != 0)
 							mh_warn("couplage de %s : %s", mp, he.data ? he.data : "");
+						pthread_mutex_unlock(&pt->mu_pub);
 						if (db)
 							db_put(l, db);
 						mh_buf_free(&he);
@@ -709,8 +796,14 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 						ret = -1;
 					} else {
 						bool has_age = rx > 0;
-						if (mh_ppp_store_solution(db, mp, &s, has_ref ? ref : nullptr, &fs->mean,
-									  settings->ssr_mountpoint, has_age ? &ssr_age : nullptr,
+						pthread_mutex_lock(&pt->mu_ref);
+						char *reglages = dupz(pt->t.mean_settings);
+						pthread_mutex_unlock(&pt->mu_ref);
+						pthread_mutex_lock(&pt->mu_pub);
+						if (stopped(l, &pt->h)) {
+							/* relancé ou retiré : solution de l'ancien réglage, non écrite */
+						} else if (mh_ppp_store_solution(db, mp, &s, has_ref ? ref : nullptr, &fs->mean,
+									  reglages, settings->ssr_mountpoint, has_age ? &ssr_age : nullptr,
 									  &fs->feed, log, errm) != 0) {
 							ret = -1;
 						} else {
@@ -723,6 +816,8 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 								(void)mh_alert_resolve(db, key.data);
 							mh_buf_free(&key);
 						}
+						pthread_mutex_unlock(&pt->mu_pub);
+						free(reglages);
 						db_put(l, db);
 					}
 				}
@@ -851,7 +946,7 @@ static void *ppp_follow(void *arg)
 	if (has_model)
 		fs.has_shift = mh_ppp_arp_to_point_enu(ref_point, &model, t->has_arp_height, t->arp_height_m, fs.shift);
 	if (has_model && fs.has_shift)
-		mh_buf_putf(&point_note, "solutions exprimées au %s de la référence", mh_ref_point_label(ref_point));
+		mh_buf_putf(&point_note, MH_PPP_POINT_EXPRIME, mh_ref_point_label(ref_point));
 	else if (has_model)
 		mh_buf_putf(&point_note,
 			    "référence au %s : décalage inconnu (PCO L1 ou hauteur d'antenne manquant), solutions à "
@@ -950,21 +1045,6 @@ static bool ref_eq(bool ha, const double *a, bool hb, const double *b)
 	return !ha || (a[0] == b[0] && a[1] == b[1] && a[2] == b[2]);
 }
 
-static void ppp_abort(ppp_task *t)
-{
-	t->h.cancel = true;
-	ppp_task_unref(t);
-}
-
-static void ssr_abort(mh_live *l)
-{
-	if (!l->ssr)
-		return;
-	l->ssr->h.cancel = true;
-	ssr_unref(l->ssr);
-	l->ssr = nullptr;
-}
-
 static int cmp_target(const void *a, const void *b)
 {
 	return strcmp(((const mh_ppp_target *)a)->mountpoint, ((const mh_ppp_target *)b)->mountpoint);
@@ -974,6 +1054,139 @@ static const mh_ppp_target *wanted_find(const mh_ppp_target *v, size_t n, const 
 {
 	mh_ppp_target k = {.mountpoint = (char *)mp};
 	return n ? bsearch(&k, v, n, sizeof *v, cmp_target) : nullptr;
+}
+
+/* Arrêt demandé, l'écriture en cours du fil finie ; la tâche va dans la liste `old`. */
+static void ppp_stop(ppp_task *t, ppp_task **old)
+{
+	pthread_mutex_lock(&t->mu_pub);
+	t->h.cancel = true;
+	pthread_mutex_unlock(&t->mu_pub);
+	t->next = *old;
+	*old = t;
+}
+
+static void ppp_unref_all(ppp_task *t)
+{
+	while (t) {
+		ppp_task *next = t->next;
+		ppp_task_unref(t);
+		t = next;
+	}
+}
+
+/* Repère, antenne, hauteur ou point changé : position, moyenne (celle de l'adoption) et couplage de
+ * l'ancien réglage effacés. */
+static void ppp_forget(mh_live *l, mh_db *db, const char *mp)
+{
+	mh_info("PPP de %s : repère, antenne ou point de référence changé, suivi relancé", mp);
+	pthread_mutex_lock(&l->mu_hybrid);
+	mh_hybrid_reset(&l->hybrid, mp);
+	pthread_mutex_unlock(&l->mu_hybrid);
+	const char *v[1] = {mp};
+	PQclear(mh_q(db, "DELETE FROM base_ppp_state WHERE mountpoint = $1", 1, v, nullptr));
+	PQclear(mh_q(db, "DELETE FROM base_ppp_mean_settings WHERE mountpoint = $1", 1, v, nullptr));
+	PQclear(mh_q(db, "DELETE FROM base_hybrid_state WHERE mountpoint = $1", 1, v, nullptr));
+	/* écart mesuré avec l'ancien réglage : s'il est encore vrai, le suivi relancé le signalera */
+	mh_buf key;
+	mh_buf_init(&key, 0);
+	mh_buf_putf(&key, "ppp:offset:%s", mp);
+	if (!mh_buf_failed(&key))
+		(void)mh_alert_resolve(db, key.data);
+	mh_buf_free(&key);
+}
+
+/* Suivi qui commence sans tâche d'avant dans ce programme (démarrage du service) : rien ne dit avec
+ * quel réglage la moyenne gardée en base a été calculée, elle est oubliée. Vrai si la base a déjà eu
+ * une solution : le délai de l'alerte ppp:silent compte alors depuis maintenant. */
+static bool ppp_resume(mh_db *db, const char *mp)
+{
+	const char *v[1] = {mp};
+	PGresult *r = mh_q(db,
+			   "UPDATE base_ppp_state SET mean_x = NULL, mean_y = NULL, mean_z = NULL, mean_n = 0 "
+			   "WHERE mountpoint = $1 RETURNING at",
+			   1, v, nullptr);
+	bool had = mh_db_ok(r) && PQntuples(r) == 1 && !PQgetisnull(r, 0, 0);
+	PQclear(r);
+	return had;
+}
+
+/* Alertes ppp:silent des bases hors du suivi, lues en base : posées par le fil, ou avant un
+ * redémarrage, elles ne sont connues d'aucune tâche. */
+static void ppp_silent_sweep(mh_db *db, const mh_ppp_target *wanted, size_t nw)
+{
+	static const char prefix[] = "ppp:silent:";
+	PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND starts_with(key, 'ppp:silent:')", 0,
+			   nullptr, nullptr);
+	for (int i = 0; mh_db_ok(r) && i < PQntuples(r); i++) {
+		const char *key = PQgetvalue(r, i, 0);
+		if (!wanted_find(wanted, nw, key + sizeof prefix - 1))
+			(void)mh_alert_resolve(db, key);
+	}
+	PQclear(r);
+}
+
+static void ppp_silent_resolve(mh_db *db, ppp_task *t)
+{
+	mh_buf key;
+	mh_buf_init(&key, 0);
+	mh_buf_putf(&key, "ppp:silent:%s", t->t.mountpoint);
+	if (!mh_buf_failed(&key))
+		(void)mh_alert_resolve(db, key.data);
+	mh_buf_free(&key);
+	t->silent_raised = false;
+}
+
+/* Alerte ppp:silent quand la dernière solution est trop vieille, quelle qu'en soit la cause (flux
+ * muet, corrections absentes) ; le fil la résout à la première solution neuve. */
+static void ppp_silent_check(mh_live *l, mh_db *db, ppp_task *t)
+{
+	int64_t last = t->last_sol_ms;
+	if (!last)
+		return;
+	if (mono_ms() - last < l->silent_s * 1000) {
+		if (t->silent_raised)
+			ppp_silent_resolve(db, t);
+		return;
+	}
+	const char *mp = t->t.mountpoint, *v[1] = {mp};
+	mh_buf key, msg;
+	mh_buf_init(&key, 0);
+	mh_buf_init(&msg, 0);
+	mh_buf_putf(&key, "ppp:silent:%s", mp);
+	bool min = l->silent_s % 60 == 0;
+	mh_buf_putf(&msg, "PPP sans solution nouvelle depuis plus de %" PRId64 " %s", min ? l->silent_s / 60 : l->silent_s,
+		    min ? "min" : "s");
+	PGresult *r = mh_q(db, "SELECT status, detail FROM base_ppp_state WHERE mountpoint = $1", 1, v, nullptr);
+	if (mh_db_ok(r) && PQntuples(r) == 1) {
+		if (!strcmp(PQgetvalue(r, 0, 0), "waiting") && !PQgetisnull(r, 0, 1))
+			mh_buf_putf(&msg, " : %s", PQgetvalue(r, 0, 1));
+		else if (!strcmp(PQgetvalue(r, 0, 0), "down") || !strcmp(PQgetvalue(r, 0, 0), "connecting"))
+			mh_buf_puts(&msg, " : flux de la base interrompu");
+	}
+	PQclear(r);
+	if (!mh_buf_failed(&key) && !mh_buf_failed(&msg)) {
+		(void)mh_alert_raise_data(db, key.data, "warning", "ppp", mp, msg.data, nullptr);
+		t->silent_raised = true;
+	}
+	mh_buf_free(&key);
+	mh_buf_free(&msg);
+}
+
+static const ppp_task *ppp_find(const ppp_task *t, const char *mp)
+{
+	while (t && strcmp(t->t.mountpoint, mp) != 0)
+		t = t->next;
+	return t;
+}
+
+static void ssr_abort(mh_live *l)
+{
+	if (!l->ssr)
+		return;
+	l->ssr->h.cancel = true;
+	ssr_unref(l->ssr);
+	l->ssr = nullptr;
 }
 
 void mh_live_ppp_step(mh_live *l)
@@ -992,6 +1205,7 @@ void mh_live_ppp_step(mh_live *l)
 		db_put(l, db);
 		return;
 	}
+	ppp_task *old = nullptr; /* tâches arrêtées pendant ce tour */
 	const mh_ppp_settings *c = &l->current;
 	bool changed = !l->has_current || strcmp(c->ssr_mountpoint, settings.ssr_mountpoint) != 0 ||
 		       c->interval_s != settings.interval_s || c->ar != settings.ar ||
@@ -1007,7 +1221,7 @@ void mh_live_ppp_step(mh_live *l)
 		while (l->ppp) {
 			ppp_task *t = l->ppp;
 			l->ppp = t->next;
-			ppp_abort(t);
+			ppp_stop(t, &old);
 		}
 		ssr_abort(l);
 		mh_ppp_settings copy;
@@ -1024,6 +1238,7 @@ void mh_live_ppp_step(mh_live *l)
 	if (mh_ppp_targets(db, &wanted, &nw, &err) != 0) {
 		mh_warn("liste des bases PPP : %s", err.data ? err.data : "");
 		mh_buf_free(&err);
+		ppp_unref_all(old);
 		mh_ppp_settings_free(&settings);
 		db_put(l, db);
 		return;
@@ -1052,15 +1267,17 @@ void mh_live_ppp_step(mh_live *l)
 			}
 		}
 	}
-	/* Même base (mountpoint, origine) : le filtre continue ; seule la référence est mise à jour. */
+	/* Même base (mountpoint, origine) et même réglage (repère, antenne, hauteur, point) : le filtre
+	 * continue ; seule la position de référence est mise à jour. */
 	ppp_task **pp = &l->ppp;
 	while (*pp) {
 		ppp_task *t = *pp;
 		const mh_ppp_target *w = wanted_find(wanted, nw, t->t.mountpoint);
-		bool keep = w && !strcmp(w->origin, t->t.origin) && !t->h.done;
+		station_geom g = ppp_geom(&t->t), gw = w ? ppp_geom(w) : g;
+		bool keep = w && !strcmp(w->origin, t->t.origin) && !t->h.done && geom_eq(l, &g, &gw);
 		if (!keep) {
 			*pp = t->next;
-			ppp_abort(t);
+			ppp_stop(t, &old);
 			continue;
 		}
 		double r[3];
@@ -1071,19 +1288,34 @@ void mh_live_ppp_step(mh_live *l)
 			if (hr)
 				memcpy(t->ref, r, sizeof r);
 		}
+		/* mêmes réglages écrits autrement : la moyenne reste bonne, et adoptable */
+		if (!opt_s_eq(t->t.mean_settings, w->mean_settings)) {
+			free(t->t.mean_settings);
+			t->t.mean_settings = dupz(w->mean_settings);
+		}
 		pthread_mutex_unlock(&t->mu_ref);
+		ppp_silent_check(l, db, t);
 		pp = &t->next;
 	}
+	for (ppp_task *t = old; t; t = t->next) {
+		const mh_ppp_target *w = wanted_find(wanted, nw, t->t.mountpoint);
+		station_geom g = ppp_geom(&t->t), gw = w ? ppp_geom(w) : g;
+		if (w && !geom_eq(l, &g, &gw))
+			ppp_forget(l, db, w->mountpoint);
+	}
+	ppp_silent_sweep(db, wanted, nw);
 	/* Bases retirées : état effacé. */
 	PQclear(mh_q(db,
 		     "DELETE FROM base_ppp_state WHERE mountpoint NOT IN (SELECT mountpoint FROM bases WHERE "
 		     "ppp_enabled)",
 		     0, nullptr, nullptr));
 	PQclear(mh_q(db,
+		     "DELETE FROM base_ppp_mean_settings WHERE mountpoint NOT IN (SELECT mountpoint FROM base_ppp_state)", 0,
+		     nullptr, nullptr));
+	PQclear(mh_q(db,
 		     "DELETE FROM base_hybrid_state WHERE mountpoint NOT IN (SELECT mountpoint FROM bases WHERE "
 		     "ppp_enabled AND rtk_enabled)",
 		     0, nullptr, nullptr));
-	db_put(l, db);
 	if (l->ssr) {
 		for (size_t i = 0; i < nw; i++) {
 			bool have = false;
@@ -1097,6 +1329,15 @@ void mh_live_ppp_step(mh_live *l)
 				continue;
 			t->l = l;
 			pthread_mutex_init(&t->mu_ref, nullptr);
+			pthread_mutex_init(&t->mu_pub, nullptr);
+			/* relance : l'âge de la dernière solution continue de compter */
+			const ppp_task *o = ppp_find(old, wanted[i].mountpoint);
+			if (o) {
+				t->last_sol_ms = o->last_sol_ms;
+				t->silent_raised = o->silent_raised;
+			} else if (ppp_resume(db, wanted[i].mountpoint)) {
+				t->last_sol_ms = mono_ms();
+			}
 			t->has_ref = mh_ppp_target_reference(&wanted[i], t->ref);
 			t->h.refs = 1;
 			if (settings_dup(&t->settings, &settings) != 0 || target_dup(&t->t, &wanted[i]) != 0) {
@@ -1115,6 +1356,8 @@ void mh_live_ppp_step(mh_live *l)
 			l->ppp = t;
 		}
 	}
+	db_put(l, db);
+	ppp_unref_all(old);
 	mh_ppp_targets_free(wanted, nw);
 	mh_ppp_settings_free(&settings);
 }
@@ -1480,6 +1723,8 @@ struct rtk_task {
 	char *key_mp, *key_ref;
 	pthread_mutex_t mu_t; /* SharedTarget */
 	mh_rtk_target t;
+	pthread_mutex_t mu_pub;	  /* comme pour le PPP : après rtk_stop, le fil n'écrit plus rien */
+	_Atomic bool motion_open; /* saut signalé, pas encore levé */
 	rtk_task *next;
 };
 
@@ -1536,16 +1781,6 @@ static int rtarget_dup(mh_rtk_target *d, const mh_rtk_target *s)
 	return 0;
 }
 
-static bool opt_s_eq(const char *a, const char *b)
-{
-	return (!a && !b) || (a && b && !strcmp(a, b));
-}
-
-static bool opt_f_eq(bool ha, double a, bool hb, double b)
-{
-	return ha == hb && (!ha || a == b);
-}
-
 /* PartialEq dérivé de RtkTarget (NaN différent de lui-même). */
 static bool rtarget_eq(const mh_rtk_target *a, const mh_rtk_target *b)
 {
@@ -1572,12 +1807,35 @@ static bool rtarget_eq(const mh_rtk_target *a, const mh_rtk_target *b)
 			b->reference_arp_height_m);
 }
 
+/* Repère, point, hauteur et antenne des deux stations : lus une seule fois par le fil. */
+static bool rtk_geom_eq(const mh_live *l, const mh_rtk_target *a, const mh_rtk_target *b)
+{
+	station_geom g[2][2];
+	for (int i = 0; i < 2; i++) {
+		const mh_rtk_target *t = i ? b : a;
+		g[i][0] = (station_geom){.frame = mh_rtk_target_frame(t),
+					 .point = mh_rtk_target_point(t),
+					 .antenna = t->antenna,
+					 .serial = t->antenna_serial,
+					 .has_height = t->has_arp_height,
+					 .height_m = t->arp_height_m};
+		g[i][1] = (station_geom){.frame = mh_rtk_target_reference_frame(t),
+					 .point = mh_rtk_target_reference_point(t),
+					 .antenna = t->reference_antenna,
+					 .serial = t->reference_antenna_serial,
+					 .has_height = t->has_reference_arp_height,
+					 .height_m = t->reference_arp_height_m};
+	}
+	return geom_eq(l, &g[0][0], &g[1][0]) && geom_eq(l, &g[0][1], &g[1][1]);
+}
+
 static void rtk_task_unref(rtk_task *t)
 {
 	if (--t->h.refs > 0)
 		return;
 	rtarget_free_one(&t->t);
 	pthread_mutex_destroy(&t->mu_t);
+	pthread_mutex_destroy(&t->mu_pub);
 	free(t->key_mp);
 	free(t->key_ref);
 	free(t);
@@ -1613,6 +1871,35 @@ static void rtk_status(mh_live *l, const mh_rtk_target *t, const char *status, c
 		return;
 	mh_rtk_set_status(db, t, status, detail);
 	db_put(l, db);
+}
+
+/* Connexion et droit d'écrire pour cette liaison ; nullptr : pas de connexion, ou liaison arrêtée. */
+static mh_db *rtk_pub(rtk_task *rt)
+{
+	mh_db *db = db_get(rt->l);
+	if (!db)
+		return nullptr;
+	pthread_mutex_lock(&rt->mu_pub);
+	if (!stopped(rt->l, &rt->h))
+		return db;
+	pthread_mutex_unlock(&rt->mu_pub);
+	db_put(rt->l, db);
+	return nullptr;
+}
+
+static void rtk_pub_end(rtk_task *rt, mh_db *db)
+{
+	pthread_mutex_unlock(&rt->mu_pub);
+	db_put(rt->l, db);
+}
+
+static void rtk_link_status(rtk_task *rt, const mh_rtk_target *t, const char *status, const char *detail)
+{
+	mh_db *db = rtk_pub(rt);
+	if (!db)
+		return;
+	mh_rtk_set_status(db, t, status, detail);
+	rtk_pub_end(rt, db);
 }
 
 /* Antenne d'une station : nom rogné (nullptr si absent ou vide) et modèle de l'ANTEX. */
@@ -1748,6 +2035,13 @@ static void off_grid(mh_buf *o, bool has, double f)
 	}
 }
 
+static void ahead_note(mh_buf *o, bool ahead)
+{
+	if (ahead)
+		mh_buf_putf(o, " ; époques refusées : en avance de plus de %g s sur l'heure du serveur",
+			    MH_LIVE_MAX_AHEAD_S);
+}
+
 static void *rtk_follow(void *arg)
 {
 	rtk_task *rt = arg;
@@ -1848,10 +2142,10 @@ static void *rtk_follow(void *arg)
 	if (!ok || mh_buf_failed(&note))
 		goto out;
 	{
-		mh_db *db = db_get(l);
+		mh_db *db = rtk_pub(rt);
 		if (db) {
 			mh_rtk_set_antennas(db, &t0, note.data);
-			db_put(l, db);
+			rtk_pub_end(rt, db);
 		}
 	}
 	if (applied) {
@@ -1865,7 +2159,6 @@ static void *rtk_follow(void *arg)
 	double last_decl[3];
 	memcpy(last_decl, ref_decl, sizeof last_decl);
 	mh_ppp_mean mean = {0};
-	bool motion_open = false;
 	double last_own_decl[3];
 	bool has_last_own = mh_rtk_target_declared(&t0, last_own_decl);
 	mh_rtk_counters counters = {0};
@@ -1874,7 +2167,7 @@ static void *rtk_follow(void *arg)
 	sa = subscribe(l, reference, &rx_a, &nav);
 	if (!sb || !sa)
 		goto out;
-	rtk_status(l, &t0, "waiting", "en attente d'observations synchrones");
+	rtk_link_status(rt, &t0, "waiting", "en attente d'observations synchrones");
 	int64_t last_log_ms = 0, last_state_ms = 0;
 	int64_t silent = l->x.cfg->silent_after_s > 10 ? l->x.cfg->silent_after_s : 10;
 	int64_t last_a = mono_ms(), last_b = mono_ms();
@@ -1882,7 +2175,8 @@ static void *rtk_follow(void *arg)
 	double frac_a = 0, frac_b = 0;
 	int64_t next_check = mono_ms();
 	mh_live_edge live = {0};
-	int64_t last_late_warn_ms = 0;
+	int64_t last_late_warn_ms = 0, last_ahead_warn_ms = 0;
+	bool ahead_a = false, ahead_b = false; /* dernière époque du flux refusée : en avance */
 	while (!stopped(l, &rt->h)) {
 		/* select! : message d'un des deux flux, ou contrôle toutes les 5 s */
 		pthread_mutex_lock(&q.mu);
@@ -1918,20 +2212,22 @@ static void *rtk_follow(void *arg)
 				char *dg = stream_diag(sb);
 				mh_buf_putf(&d, "aucune époque de %s depuis %" PRId64 " s (%s", mp, (mono_ms() - last_b) / 1000,
 					    dg ? dg : "");
-				off_grid(&d, has_frac_b, frac_b);
+				off_grid(&d, has_frac_b && !ahead_b, frac_b);
+				ahead_note(&d, ahead_b);
 				mh_buf_putc(&d, ')');
 				free(dg);
 				if (!mh_buf_failed(&d))
-					rtk_status(l, &t, "down", d.data);
+					rtk_link_status(rt, &t, "down", d.data);
 			} else if (mono_ms() - last_a > silent * 1000) {
 				char *dg = stream_diag(sa);
 				mh_buf_putf(&d, "référence %s sans époque depuis %" PRId64 " s (%s", reference,
 					    (mono_ms() - last_a) / 1000, dg ? dg : "");
-				off_grid(&d, has_frac_a, frac_a);
+				off_grid(&d, has_frac_a && !ahead_a, frac_a);
+				ahead_note(&d, ahead_a);
 				mh_buf_putc(&d, ')');
 				free(dg);
 				if (!mh_buf_failed(&d))
-					rtk_status(l, &t, "down", d.data);
+					rtk_link_status(rt, &t, "down", d.data);
 			}
 			mh_buf_free(&d);
 			rtarget_free_one(&t);
@@ -1959,6 +2255,22 @@ static void *rtk_follow(void *arg)
 		}
 		int64_t key;
 		if (!mh_rtk_pair_key(m->e.t, &key)) {
+			smsg_unref(m);
+			continue;
+		}
+		/* Une époque trop en avance ferait jeter toutes les suivantes par la coupe ci-dessous. */
+		int64_t rx_ms = mh_live_now_ms();
+		bool ahead = mh_live_epoch_ahead(ge_epoch_to_unix_utc(m->e.t, nullptr), (double)rx_ms / 1000.0);
+		if (from_a)
+			ahead_a = ahead;
+		else
+			ahead_b = ahead;
+		if (ahead) {
+			if (rx_ms - last_ahead_warn_ms >= 60000) {
+				last_ahead_warn_ms = rx_ms;
+				mh_warn("RTK %s ← %s : époque de %s refusée, en avance de plus de %g s sur l'heure du serveur",
+					mp, reference, from_a ? reference : mp, MH_LIVE_MAX_AHEAD_S);
+			}
 			smsg_unref(m);
 			continue;
 		}
@@ -2055,7 +2367,8 @@ static void *rtk_follow(void *arg)
 				}
 				ge_hy_branch hb = mh_hybrid_branch(GE_HY_RTK, &s, frame);
 				pthread_mutex_lock(&l->mu_hybrid);
-				(void)mh_hybrid_on_rtk(&l->hybrid, mp, reference, &hb, mh_live_now_ms());
+				if (!stopped(l, &rt->h))
+					(void)mh_hybrid_on_rtk(&l->hybrid, mp, reference, &hb, mh_live_now_ms());
 				pthread_mutex_unlock(&l->mu_hybrid);
 				double ref_used[3];
 				mh_ppp_change_frame(has_rpos ? rpos : ref_decl, mh_rtk_target_reference_frame(&t), frame,
@@ -2074,21 +2387,25 @@ static void *rtk_follow(void *arg)
 					double j[3] = {0, 0, 0};
 					if (motion.has_jump)
 						memcpy(j, motion.jump, sizeof j);
-					mh_db *db = db_get(l);
+					mh_db *db = rtk_pub(rt);
 					if (db) {
 						pthread_mutex_lock(&l->mu_jumps);
 						mh_rtk_motion_detected(db, &l->jumps, mp, reference, j, now_ms);
 						pthread_mutex_unlock(&l->mu_jumps);
-						db_put(l, db);
+						rt->motion_open = true;
+						rtk_pub_end(rt, db);
+					} else if (!stopped(l, &rt->h)) {
+						rt->motion_open = true;
 					}
-					motion_open = true;
-				} else if (motion_open && !ge_track_moved(&motion, now_ms)) {
-					mh_db *db = db_get(l);
+				} else if (rt->motion_open && !ge_track_moved(&motion, now_ms)) {
+					mh_db *db = rtk_pub(rt);
 					if (db) {
 						mh_rtk_motion_cleared(db, mp, reference);
-						db_put(l, db);
+						rt->motion_open = false;
+						rtk_pub_end(rt, db);
+					} else if (!stopped(l, &rt->h)) {
+						rt->motion_open = false;
 					}
-					motion_open = false;
 				}
 				if (solid)
 					mh_ppp_mean_push(&mean, s.pos);
@@ -2105,24 +2422,26 @@ static void *rtk_follow(void *arg)
 					last_state_ms = now_ms;
 					if (log)
 						last_log_ms = now_ms;
-					mh_db *db = db_get(l);
+					mh_db *db = rtk_pub(rt);
 					mh_buf e;
 					mh_buf_init(&e, 0);
-					if (!db)
+					if (!db && stopped(l, &rt->h)) {
+						/* relancée ou retirée : solution de l'ancien réglage, non écrite */
+					} else if (!db)
 						mh_warn("RTK %s ← %s : écriture (pool timed out while waiting for an open "
 							"connection)",
 							mp, reference);
 					else if (mh_rtk_store_solution(db, &t, &s, ref_used, &mean, &counters, log, &e) != 0)
 						mh_warn("RTK %s ← %s : écriture (%s)", mp, reference, e.data ? e.data : "");
 					if (db)
-						db_put(l, db);
+						rtk_pub_end(rt, db);
 					mh_buf_free(&e);
 				}
 				ge_ppp_solution_free(&s);
 			} else if (prc == GC_ERR_DOMAIN) {
 				if (now_ms - last_state_ms >= 5000) {
 					last_state_ms = now_ms;
-					rtk_status(l, &t, "waiting", perr.msg);
+					rtk_link_status(rt, &t, "waiting", perr.msg);
 				}
 			}
 			rtarget_free_one(&t);
@@ -2179,10 +2498,28 @@ out:
 
 /* ================================================================== rtk_supervisor */
 
+/* Arrêt demandé, l'écriture en cours du fil finie. */
+static void rtk_stop(rtk_task *t)
+{
+	pthread_mutex_lock(&t->mu_pub);
+	t->h.cancel = true;
+	pthread_mutex_unlock(&t->mu_pub);
+}
+
 static void rtk_abort(rtk_task *t)
 {
-	t->h.cancel = true;
+	rtk_stop(t);
 	rtk_task_unref(t);
+}
+
+/* Liaison relancée : position, écart et moyenne (lue par la correction automatique) de l'ancien
+ * réglage effacés. */
+static void rtk_forget(mh_db *db, const char *mp, const char *reference)
+{
+	const char *v[2] = {mp, reference};
+	PQclear(mh_q(db, "DELETE FROM base_rtk_links WHERE mountpoint = $1 AND reference = $2", 2, v, nullptr));
+	PQclear(mh_q(db, "DELETE FROM base_rtk_state WHERE mountpoint = $1 AND reference = $2", 2, v, nullptr));
+	PQclear(mh_q(db, "DELETE FROM base_hybrid_state WHERE mountpoint = $1", 1, v, nullptr));
 }
 
 void mh_live_rtk_step(mh_live *l)
@@ -2204,6 +2541,14 @@ void mh_live_rtk_step(mh_live *l)
 		return;
 	}
 	mh_buf_free(&err);
+	if (!l->rtk_started) { /* comme ppp_resume : réglage de ces moyennes inconnu */
+		PGresult *m = mh_q(db,
+				   "UPDATE base_rtk_state SET mean_x = NULL, mean_y = NULL, mean_z = NULL, mean_n = 0 "
+				   "WHERE mean_x IS NOT NULL",
+				   0, nullptr, nullptr);
+		l->rtk_started = mh_db_ok(m);
+		PQclear(m);
+	}
 	db_put(l, db);
 	/* wanted : (base, référence) → cible (la dernière ligne l'emporte, comme HashMap::insert) */
 	bool *is_wanted = nr ? calloc(nr, sizeof *is_wanted) : nullptr;
@@ -2221,7 +2566,8 @@ void mh_live_rtk_step(mh_live *l)
 		is_wanted[i] = true;
 	}
 #define FOR_WANTED(i) for (size_t i = 0; i < nr; i++) if (is_wanted[i])
-	/* liaisons gardées */
+	/* liaisons gardées ; `old` : relancées, repère, antenne, hauteur ou point changé */
+	rtk_task *old = nullptr;
 	for (rtk_task **pp = &l->rtk; *pp;) {
 		rtk_task *t = *pp;
 		ssize_t w = -1;
@@ -2242,6 +2588,18 @@ void mh_live_rtk_step(mh_live *l)
 			rtk_abort(t);
 			continue;
 		}
+		if (w >= 0 && !rtk_geom_eq(l, &t->t, &rows[w])) {
+			mh_info("RTK %s ← %s : repère, antenne ou point de référence changé, liaison relancée", t->key_mp,
+				t->key_ref);
+			*pp = t->next;
+			rtk_stop(t);
+			pthread_mutex_lock(&l->mu_hybrid);
+			mh_hybrid_reset(&l->hybrid, t->key_mp);
+			pthread_mutex_unlock(&l->mu_hybrid);
+			t->next = old;
+			old = t;
+			continue;
+		}
 		if (w >= 0) {
 			pthread_mutex_lock(&t->mu_t);
 			if (!rtarget_eq(&t->t, &rows[w])) {
@@ -2254,6 +2612,11 @@ void mh_live_rtk_step(mh_live *l)
 			pthread_mutex_unlock(&t->mu_t);
 		}
 		pp = &t->next;
+	}
+	if (old && (db = db_get(l))) {
+		for (const rtk_task *o = old; o; o = o->next)
+			rtk_forget(db, o->key_mp, o->key_ref);
+		db_put(l, db);
 	}
 	for (size_t i = 0; i < nr; i++) {
 		if (rows[i].reference)
@@ -2284,6 +2647,10 @@ void mh_live_rtk_step(mh_live *l)
 			continue;
 		t->l = l;
 		pthread_mutex_init(&t->mu_t, nullptr);
+		pthread_mutex_init(&t->mu_pub, nullptr);
+		for (const rtk_task *o = old; o; o = o->next)
+			if (!strcmp(o->key_mp, rows[i].mountpoint) && !strcmp(o->key_ref, rows[i].reference))
+				t->motion_open = o->motion_open;
 		t->h.refs = 1;
 		t->key_mp = strdup(rows[i].mountpoint);
 		t->key_ref = strdup(rows[i].reference);
@@ -2301,6 +2668,11 @@ void mh_live_rtk_step(mh_live *l)
 		l->rtk = t;
 	}
 #undef FOR_WANTED
+	while (old) {
+		rtk_task *t = old;
+		old = t->next;
+		rtk_task_unref(t);
+	}
 	free(is_wanted);
 	mh_rtk_targets_free(rows, nr);
 	/* liaisons hors de la liste effacées */
@@ -2895,6 +3267,13 @@ mh_live *mh_live_new(const mh_live_ctx *x)
 	pthread_mutex_init(&l->mu_hybrid, nullptr);
 	pthread_mutex_init(&l->mu_jumps, nullptr);
 	pthread_mutex_init(&l->mu_hub, nullptr);
+	const char *silent = getenv("PPP_SILENT_AFTER_S");
+	l->silent_s = mh_live_silent_after(silent);
+	if (l->silent_s < 0) {
+		l->silent_s = MH_LIVE_SILENT_AFTER_S;
+		mh_warn("PPP_SILENT_AFTER_S : « %s » refusé (1 à %d secondes), %d gardé", silent, MH_LIVE_SILENT_MAX_S,
+			MH_LIVE_SILENT_AFTER_S);
+	}
 	if (mh_antex_load(getenv("PPP_ANTEX"), &l->antex, &l->has_antex) != 0) {
 		mh_live_free(l);
 		return nullptr;
@@ -2995,11 +3374,13 @@ void mh_live_free(mh_live *l)
 	if (!l)
 		return;
 	l->closing = true;
+	ppp_task *old = nullptr;
 	while (l->ppp) {
 		ppp_task *t = l->ppp;
 		l->ppp = t->next;
-		ppp_abort(t);
+		ppp_stop(t, &old);
 	}
+	ppp_unref_all(old);
 	ssr_abort(l);
 	while (l->rtk) {
 		rtk_task *t = l->rtk;

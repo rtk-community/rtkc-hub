@@ -18,7 +18,10 @@ Vérifie :
     d'alerte tant qu'elle est dans le seuil ;
   - dernière copie hors machine plus vieille que le seuil réglé (BACKUP_OFFSITE_MAX_HOURS) : alerte
     de nouveau, avec la date ; seuil faux refusé par le script (défaut 72 h dans l'état) ;
-  - BACKUP_DIR déclaré sur une autre machine (BACKUP_DIR_OFFSITE=1) : vaut copie hors machine ;
+  - BACKUP_DIR déclaré sur une autre machine (BACKUP_DIR_OFFSITE=1) mais resté sur le disque du
+    serveur (partage non monté) : échec dit dans l'état, la page Serveur et l'alerte, archive gardée
+    sur place ; partage monté (faux findmnt : un essai ne peut pas monter de partage) : vaut copie
+    hors machine ;
   - ni message, ni état, ni journal ne contiennent de secret.
 
   tools/base_jetable.sh python3 -I tools/essai_sauvegarde_hors_machine.py [--c build/mh-backoffice-san]
@@ -138,15 +141,32 @@ esac
             r.unlink()
         (self.dir / 'data' / 'backup' / 'backup.conf').write_text(''.join(f'{k}={v}\n' for k, v in conf.items()))
 
+    def monter(self, dossier):
+        # Faux findmnt : « dossier » est un partage NFS, tout le reste est lu par le vrai.
+        f = self.rclone.parent / 'findmnt'
+        f.write_text(f'''#!/bin/bash
+case "${{@: -1}}" in
+  "{dossier}"|"{dossier}"/*) case "$*" in *SOURCE*) echo nas:/copies ;; *FSTYPE*) echo nfs4 ;; *) echo "{dossier}" ;; esac ;;
+  *) exec {shutil.which('findmnt')} "$@" ;;
+esac
+''')
+        f.chmod(0o755)
+
     def sauvegarder(self):
         p = subprocess.run(['bash', str(DEPOT / 'deploy' / 'host' / 'rtkc-hub-backup.sh')], cwd=self.dir,
                            capture_output=True, timeout=120,
                            env=dict(os.environ, HUB_DIR=str(self.dir), HUB_RCLONE=str(self.rclone),
+                                    PATH=f"{self.rclone.parent}:{os.environ['PATH']}",
                                     HUB_PG_DUMP='echo SELECT 1;'))
         return p.returncode, (p.stdout + p.stderr).decode(errors='replace')
 
     def etat(self):
         return json.loads((self.dir / 'data' / 'host' / 'backup.json').read_text())
+
+    def archives(self):
+        """Archives gardées sur le serveur (nom, inode) : le nom est à la seconde près, une passe faite
+        dans la même seconde que la précédente remplace donc son fichier au lieu d'en ajouter un."""
+        return {(f.name, f.stat().st_ino) for f in (self.dir / 'backups' / 'chiffrees').glob('*.age')}
 
     def vieillir(self, heures):
         """Recule la dernière copie hors machine gardée dans l'état (le temps passe)."""
@@ -266,8 +286,28 @@ def essais(args, st, racine):
 
         print('Copie sur le disque d\'une autre machine (BACKUP_DIR_OFFSITE=1), sans dépôt')
         partage = racine / 'partage-autre-machine'
+        partage.mkdir()
         inst.regler(BACKUP_DIR=str(partage), BACKUP_DIR_OFFSITE=1)
-        inst.vieillir(500)
+        vieille = inst.vieillir(500)
+        locales = inst.archives()
+        rc, sortie = inst.sauvegarder()
+        e = inst.etat()
+        verifier('partage non monté : échec, date de la dernière copie hors machine inchangée',
+                 rc != 0 and e.get('ok') is False and e.get('offsite_at_utc') == vieille
+                 and 'non monté' in (e.get('error') or ''), sortie[-300:] + json.dumps(e))
+        verifier('partage non monté : rien sous le point de montage, archive gardée sur le serveur',
+                 not list(partage.iterdir())
+                 and len(inst.archives() - locales) == 1, f'{locales} -> {inst.archives()}')
+        releve(port, {'backup': e})
+        o, _, _ = alerte(port, admin)
+        verifier('partage non monté : alerte ouverte', o is not None and 'machine monté' in o.get('message', ''),
+                 json.dumps(o, ensure_ascii=False))
+        _, h = appel(port, 'GET', '/api/v1/host', admin)
+        verifier('partage non monté : raison visible dans la page Serveur',
+                 any(x.get('level') == 'crit' and 'BACKUP_DIR_OFFSITE=1' in x.get('detail', '')
+                     for x in (h or {}).get('suggestions', [])),
+                 json.dumps((h or {}).get('suggestions'), ensure_ascii=False))
+        inst.monter(partage)
         rc, sortie = inst.sauvegarder()
         e = inst.etat()
         verifier('script : réussi, copie hors machine datée de cette passe',
@@ -307,7 +347,7 @@ def main():
     m = re.match(r'postgres://postgres@127\.0\.0\.1:(\d+)/postgres', url)
     if not m:
         sys.exit('essai_sauvegarde_hors_machine : à lancer par tools/base_jetable.sh (MH_PUB_DB_URL absent)')
-    for outil in ('age', 'age-keygen', 'gzip', 'tar', 'python3'):
+    for outil in ('age', 'age-keygen', 'gzip', 'tar', 'python3', 'findmnt', 'lsblk'):
         if not shutil.which(outil):
             sys.exit(f'essai_sauvegarde_hors_machine : outil absent : {outil}')
     pg_port = int(m.group(1))

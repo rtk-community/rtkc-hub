@@ -23,16 +23,23 @@
   var T = {
     fr: {
       titre: "DNS dynamique",
-      desc: "Le hub peut répartir les connexions entre vos serveurs en changeant les adresses publiées par votre fournisseur DNS, et retirer un serveur en panne. Tout est éteint et « à blanc » par défaut : tant que vous ne passez pas en mode actif, rien n’est écrit chez le fournisseur.",
-      eteinte: "Fonction éteinte", blanc: "À blanc : rien n’est écrit", actif: "Actif : écrit chez le fournisseur",
+      desc: "Le hub peut répartir les connexions entre vos serveurs en changeant les adresses publiées par votre fournisseur DNS, et retirer un serveur en panne quand vous lancez le cycle. Rien n’est automatique : le hub n’écrit chez le fournisseur qu’en mode actif et quand un administrateur lance le cycle. Tout est éteint et « à blanc » par défaut.",
+      eteinte: "Fonction éteinte", blanc: "À blanc : rien n’est écrit", actif: "Actif : écrit seulement quand vous lancez le cycle",
       general: "Réglages généraux", gDroite: "tout est éteint par défaut",
       allume: "Fonction allumée", oui: "Oui", non: "Non", allumeAide: "Éteinte : aucune requête, ni au fournisseur ni aux sondes.",
       mode: "Mode", modeBlanc: "À blanc (calcule et journalise)", modeActif: "Actif (écrit chez le fournisseur)", modeAide: "« À blanc » ne contacte jamais le fournisseur.",
       journal_jours: "Durée du journal (jours)", jAide: function (b, d) { return "de " + b[0] + " à " + b[1] + " jours ; défaut " + d; },
       enregistrer: "Enregistrer", enregistre: "Réglages enregistrés.", defautChamp: "Revenir au défaut pour", defautB: "Revenir au défaut", defautFait: "Valeur remise au défaut.",
       lecteur: "Seul un administrateur peut modifier ces réglages ; vous les voyez en lecture seule.",
+      manuelT: "Aucune bascule automatique.",
+      manuel: "Un serveur en panne reste dans le DNS tant que vous ne lancez pas le cycle. Le hub ne le retire pas seul : il lève une alerte (si les alertes du groupe sont sur « Oui »), à lire dans la page Alertes.",
+      panneDns: function (l, n) { return "En panne et encore présent dans le DNS : " + l + ". Lancez le cycle : il faut " + n + " cycle(s) concordant(s) avant un retrait, un seul si le hub n’a encore retenu aucune mesure du serveur. Le hub garde toujours au moins une adresse IPv4 et une adresse IPv6 s’il y en a, et le nombre minimum de serveurs réglé."; },
+      panneSusp: function (l) { return "En panne et présent dans le DNS : " + l + ". Le groupe est suspendu : le hub n’y écrit rien avant « Reprendre »."; },
+      panneInc: function (l) { return "En panne, et peut-être encore dans le DNS : " + l + ". Le hub ne le sait pas tant qu’un cycle réussi n’a pas lu le fournisseur. Lancez le cycle (après « Reprendre » si le groupe est suspendu)."; },
+      relire: "La dernière écriture a échoué ou a été coupée : la liste publiée affichée ici n’est pas sûre. Le prochain cycle relit le fournisseur avant de décider.",
+      cyclesAide: "chaque cycle est lancé à la main",
       illisible: "Les réglages gardés par le hub sont illisibles : la fonction reste éteinte tant qu’ils ne sont pas réécrits.",
-      actifT: "Écrire chez le fournisseur ?", actifTxt: "En mode actif, le hub change les enregistrements DNS de vos groupes, un changement à la fois et jamais une liste vide. L’état d’origine est sauvegardé avant le premier changement, et « Revenir à l’état d’origine » le rétablit.",
+      actifT: "Écrire chez le fournisseur ?", actifTxt: "En mode actif, le hub change les enregistrements DNS de vos groupes, un changement à la fois et jamais une liste vide, mais seulement quand vous lancez le cycle : aucune bascule n’est automatique. L’état d’origine est sauvegardé avant le premier changement, et « Revenir à l’état d’origine » le rétablit.",
       actifB: "Passer en mode actif",
       groupe: "Groupe", sansNom: "nom DNS non réglé", etatT: "État", reglagesT: "Réglages du groupe", serveursT: "Serveurs",
       publie: "Publié", rien: "rien encore", suspendu: "Suspendu : plus aucune écriture avant « Reprendre »", enCours: "En service",
@@ -55,27 +62,34 @@
       nouveauS: "Nouveau serveur", nomS: "Nom du serveur", adrS: "Adresse IP", sondeS: "Rover de contrôle (nom de la sonde)", poidsS: "Poids", roleS: "Rôle",
       sansServeur: "Aucun serveur dans ce groupe.", aucunGroupe: "Aucun groupe réglé. Ajoutez un groupe, avec le nom DNS à gérer et ses serveurs.", groupesT: "Groupes de serveurs",
       cycle: "Lancer un cycle", cycleBlanc: "Lancer un cycle à blanc", cycleT: "Lancer un cycle qui écrit ?", cycleTxt: "Le mode est actif : si la liste doit changer, le hub l’écrit chez le fournisseur.", cycleFait: function (d, e) { return "Cycle fait : " + d + (e ? ", écrit chez le fournisseur" : ", rien d’écrit") + "."; },
-      decisions: { rien: "rien à changer", ecrire: "changement voulu", attente: "changement en attente (intervalle)", garde: "tous en panne : dernier état gardé", suspendu: "suspendu", sans_donnee: "aucune mesure" },
+      decisions: { rien: "rien à changer", ecrire: "changement voulu", attente: "changement en attente (intervalle)", garde: "aucun serveur sain : dernier état gardé", suspendu: "suspendu", sans_donnee: "aucune mesure" },
       revenir: "Revenir à l’état d’origine", revenirT: "Revenir à l’état d’origine ?", revenirTxt: "Le hub rétablit les enregistrements sauvegardés avant son premier changement, puis suspend le groupe : plus aucune écriture avant « Reprendre ».", revenirB: "Revenir à l’origine",
       revenuFait: "État d’origine rétabli ; groupe suspendu.", reprendre: "Reprendre", repris: "Suspension levée.",
       journal: "Journal", jDroite: "50 derniers changements", jDate: "Quand", jGroupe: "Groupe", jQui: "Qui", jGenre: "Genre", jDetail: "Détail",
       genres: { reglage: "réglage", defaut: "retour au défaut", blanc: "à blanc", ecriture: "écriture", retour: "retour arrière", reprise: "reprise", alerte: "alerte", cycle: "cycle" },
-      auto: "hub (automatique)", compte: function (n) { return "compte " + n; }, generalJ: "général",
+      auto: "hub (surveillance)", compte: function (n) { return "compte " + n; }, generalJ: "général",
       jVide: "Rien n’a encore été enregistré.", jRefus: "Le journal est réservé aux administrateurs.", jErreur: "Le journal n’a pas pu être lu : ",
       note: "Les formes d’API du fournisseur ne sont pas vérifiées sur le vrai service : commencez par le mode à blanc, puis un nom d’essai."
     },
     en: {
       titre: "Dynamic DNS",
-      desc: "The hub can spread connections across your servers by changing the addresses your DNS provider publishes, and drop a failed server. Everything is off and “dry run” by default: until you switch to active mode, nothing is written at the provider.",
-      eteinte: "Feature off", blanc: "Dry run: nothing is written", actif: "Active: writes at the provider",
+      desc: "The hub can spread connections across your servers by changing the addresses your DNS provider publishes, and drop a failed server when you run the round. Nothing is automatic: the hub writes at the provider only in active mode and when an administrator runs the round. Everything is off and “dry run” by default.",
+      eteinte: "Feature off", blanc: "Dry run: nothing is written", actif: "Active: writes only when you run the round",
       general: "General settings", gDroite: "everything is off by default",
       allume: "Feature on", oui: "Yes", non: "No", allumeAide: "Off: no request, neither to the provider nor to the probes.",
       mode: "Mode", modeBlanc: "Dry run (computes and logs)", modeActif: "Active (writes at the provider)", modeAide: "“Dry run” never contacts the provider.",
       journal_jours: "Log retention (days)", jAide: function (b, d) { return "from " + b[0] + " to " + b[1] + " days; default " + d; },
       enregistrer: "Save", enregistre: "Settings saved.", defautChamp: "Reset to default:", defautB: "Reset to default", defautFait: "Value reset to its default.",
       lecteur: "Only an administrator can change these settings; you see them read-only.",
+      manuelT: "No automatic failover.",
+      manuel: "A failed server stays in the DNS until you run the round. The hub does not remove it by itself: it raises an alert (if the group’s alerts are set to “Yes”), shown on the Alerts page.",
+      panneDns: function (l, n) { return "Down and still in the DNS: " + l + ". Run the round: " + n + " matching round(s) are needed before a removal, only one if the hub has not kept any measure of the server yet. The hub always keeps at least one IPv4 address and one IPv6 address if there are any, and the minimum number of servers you set."; },
+      panneSusp: function (l) { return "Down and present in the DNS: " + l + ". The group is suspended: the hub writes nothing there until “Resume”."; },
+      panneInc: function (l) { return "Down, and maybe still in the DNS: " + l + ". The hub does not know until a successful round has read the provider. Run the round (after “Resume” if the group is suspended)."; },
+      relire: "The last write failed or was cut short: the published list shown here is not certain. The next round reads the provider again before deciding.",
+      cyclesAide: "each round is started by hand",
       illisible: "The settings kept by the hub are unreadable: the feature stays off until they are written again.",
-      actifT: "Write at the provider?", actifTxt: "In active mode the hub changes the DNS records of your groups, one change at a time and never an empty list. The original state is saved before the first change, and “Go back to the original state” restores it.",
+      actifT: "Write at the provider?", actifTxt: "In active mode the hub changes the DNS records of your groups, one change at a time and never an empty list, but only when you run the round: no failover is automatic. The original state is saved before the first change, and “Go back to the original state” restores it.",
       actifB: "Switch to active mode",
       groupe: "Group", sansNom: "DNS name not set", etatT: "State", reglagesT: "Group settings", serveursT: "Servers",
       publie: "Published", rien: "nothing yet", suspendu: "Suspended: no more writes until “Resume”", enCours: "In service",
@@ -98,12 +112,12 @@
       nouveauS: "New server", nomS: "Server name", adrS: "IP address", sondeS: "Control rover (probe name)", poidsS: "Weight", roleS: "Role",
       sansServeur: "No server in this group.", aucunGroupe: "No group set. Add a group, with the DNS name to manage and its servers.", groupesT: "Server groups",
       cycle: "Run a round", cycleBlanc: "Run a dry-run round", cycleT: "Run a round that writes?", cycleTxt: "The mode is active: if the list must change, the hub writes it at the provider.", cycleFait: function (d, e) { return "Round done: " + d + (e ? ", written at the provider" : ", nothing written") + "."; },
-      decisions: { rien: "nothing to change", ecrire: "change wanted", attente: "change waiting (interval)", garde: "all down: last state kept", suspendu: "suspended", sans_donnee: "no measure" },
+      decisions: { rien: "nothing to change", ecrire: "change wanted", attente: "change waiting (interval)", garde: "no healthy server: last state kept", suspendu: "suspended", sans_donnee: "no measure" },
       revenir: "Go back to the original state", revenirT: "Go back to the original state?", revenirTxt: "The hub restores the records saved before its first change, then suspends the group: no more writes until “Resume”.", revenirB: "Go back to the original",
       revenuFait: "Original state restored; group suspended.", reprendre: "Resume", repris: "Suspension lifted.",
       journal: "Log", jDroite: "last 50 changes", jDate: "When", jGroupe: "Group", jQui: "Who", jGenre: "Kind", jDetail: "Detail",
       genres: { reglage: "setting", defaut: "reset to default", blanc: "dry run", ecriture: "write", retour: "rollback", reprise: "resume", alerte: "alert", cycle: "round" },
-      auto: "hub (automatic)", compte: function (n) { return "account " + n; }, generalJ: "general",
+      auto: "hub (monitoring)", compte: function (n) { return "account " + n; }, generalJ: "general",
       jVide: "Nothing has been recorded yet.", jRefus: "The log is reserved for administrators.", jErreur: "The log could not be read: ",
       note: "The provider API shapes are not verified against the real service: start with dry-run mode, then a test name."
     }
@@ -147,6 +161,7 @@
       champ("dns-allume", x.allume, c.allume ? "true" : "false", { choix: [opt("false", x.non), opt("true", x.oui)], aide: x.allumeAide, lecture: lec }) +
       champ("dns-mode", x.mode, c.mode, { choix: [opt("blanc", x.modeBlanc), opt("actif", x.modeActif)], aide: x.modeAide, lecture: lec }) +
       champ("dns-journal", x.journal_jours, c.journal_jours, { aide: x.jAide(b.journal_jours, df.journal_jours), lecture: lec }) + "</div>";
+    if (c.allume && c.mode === "actif") { corps = S.message("warn", "<b>" + Vigie.esc(x.manuelT) + "</b> " + Vigie.esc(x.manuel)) + corps; }
     if (d.s.unreadable) { corps = S.message("warn", Vigie.esc(x.illisible)) + corps; }
     if (ad) {
       corps += S.rangee(S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "general" }));
@@ -171,6 +186,17 @@
     c += S.cle(x.prochain, st.prochain_changement_dans_s > 0 ? Vigie.esc(x.dans(S.nb(st.prochain_changement_dans_s, lg))) : Vigie.esc(x.maintenant));
     c += S.cle(x.origine, Vigie.esc(st.origine_sauvegardee ? x.sauvegarde : x.pasSauve), st.origine_sauvegardee ? "var(--okt)" : "var(--mut)");
     if (st.suspendu) { c += S.message("warn", Vigie.esc(x.suspendu)); }
+    if (st.a_relire) { c += S.message("warn", Vigie.esc(x.relire)); }
+    // Mesure du rover de contrôle, lue sans attendre un cycle : un serveur en panne encore publié, ou dont le hub ne sait rien.
+    var pannes = d.st.allume && d.st.mode === "actif" ? (st.serveurs || []).filter(function (s) { return s.mesure === "panne"; }) : [];
+    var nomme = function (s) { return s.nom; };
+    var inconnus = pannes.filter(function (s) { return s.presence === "inconnu"; });
+    if (inconnus.length) { c += S.message("err", Vigie.esc(x.panneInc(inconnus.map(nomme).join(", ")))); }
+    var morts = pannes.filter(function (s) { return s.publie && s.presence !== "inconnu"; });
+    if (morts.length) {
+      var noms = morts.map(nomme).join(", ");
+      c += S.message("err", Vigie.esc(st.suspendu ? x.panneSusp(noms) : x.panneDns(noms, S.nb(g.cycles_retrait, lg))));
+    }
     var t = '<div class="tbl" style="margin-top:12px"><table style="min-width:640px"><thead><tr><th>' + x.nom + "</th><th>" + x.adresse + "</th><th>" + x.role + "</th><th>" + x.sante + "</th><th>" +
       x.poids + "</th><th>" + x.part + "</th><th>" + x.dedans + "</th></tr></thead><tbody>";
     (st.serveurs || []).forEach(function (s) {
@@ -202,7 +228,7 @@
       champ(idChamp(id, "nom"), x.nomDns, g.nom || "", { aide: x.nomAide, lecture: lec }) +
       champ(idChamp(id, "mode_repartition"), x.mode_repartition, g.mode_repartition, { choix: [opt("liste_simple", x.liste_simple), opt("pondere", x.pondere)], aide: Vigie.esc(x.repAide[rep] || ""), lecture: lec }) +
       champ(idChamp(id, "si_tous"), x.si_tous, g.si_tous, { choix: [opt("garder", x.garder), opt("tous", x.tous)], lecture: lec });
-    NUM.forEach(function (k) { c += champ(idChamp(id, k), x[k], g[k], { aide: x.borne(b[k], df[k]), lecture: lec }); });
+    NUM.forEach(function (k) { c += champ(idChamp(id, k), x[k], g[k], { aide: x.borne(b[k], df[k]) + (k === "cycles_retrait" || k === "cycles_retour" ? " ; " + x.cyclesAide : ""), lecture: lec }); });
     c += champ(idChamp(id, "secours_seul"), x.secours_seul, g.secours_seul ? "true" : "false", { choix: [opt("false", x.non), opt("true", x.oui)], lecture: lec }) +
       champ(idChamp(id, "alertes"), x.alertes, g.alertes ? "true" : "false", { choix: [opt("true", x.oui), opt("false", x.non)], lecture: lec }) + "</div>";
     if (cred && cred.provider === "ovh" && rep === "pondere") { c += S.message("err", Vigie.esc(x.ovhRefus)); }

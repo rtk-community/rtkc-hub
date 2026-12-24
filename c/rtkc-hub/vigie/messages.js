@@ -105,6 +105,9 @@
     "ppp.ecart": ["position PPP à {0} m (horizontal) / {1} m (vertical) de la référence", "PPP position {0} m (horizontal) / {1} m (vertical) from the reference"],
     "ppp.ecart_repere": ["position PPP à {0} m (horizontal) / {1} m (vertical) de la référence ; la référence semble exprimée en {2} : vérifier le repère déclaré de la base", "PPP position {0} m (horizontal) / {1} m (vertical) from the reference; the reference seems to be expressed in {2}: check the declared frame of the base"],
     "ppp.sans_solution": ["PPP sans solution : {0*}", "PPP without a solution: {0}"],
+    "ppp.sans_solution_neuve": ["PPP sans solution nouvelle depuis plus de {0*}", "no new PPP solution for more than {0}"],
+    "ppp.sans_solution_neuve_cause": ["PPP sans solution nouvelle depuis plus de {0*} : {1*}", "no new PPP solution for more than {0}: {1}"],
+    "ppp.flux_interrompu": ["flux de la base interrompu", "the base stream is interrupted"],
     "ppp.sans_ssr": ["{0} — aucune correction SSR reçue sur {1}", "{0} — no SSR correction received on {1}"],
     "ppp.ssr_retard": ["{0} — corrections SSR en retard sur les observations de {1} s (au plus {2} s d'écart)", "{0} — SSR corrections {1} s behind the observations (at most {2} s apart)"],
     "ppp.obs_retard": ["{0} — observations en retard sur les corrections SSR de {1} s (au plus {2} s d'écart)", "{0} — observations {1} s behind the SSR corrections (at most {2} s apart)"],
@@ -170,6 +173,17 @@
     "securite.balayage_bloquee": [" ; adresse bloquée une heure", "; address blocked for one hour"],
     "securite.balayage_locale": [" ; adresse du réseau local, non bloquée", "; address on the local network, not blocked"],
     "securite.balayage_appareil": [", ou un appareil du réseau local compromis (à identifier)", ", or a compromised device on the local network (to identify)"],
+    "dns.panne_presente": ["DNS {0} : le serveur {1} est en panne et encore présent dans le DNS ; aucun retrait automatique : lancer le cycle", "DNS {0}: server {1} is down and still in the DNS; no automatic removal: run the round"],
+    "dns.panne_gardee": ["DNS {0} : le serveur {1} est en panne et gardé dans le DNS : minimum réglé, dernière adresse de sa famille ou aucun serveur sain", "DNS {0}: server {1} is down and kept in the DNS: minimum set, last address of its family, or no healthy server"],
+    "dns.panne_suspendu": ["DNS {0} : le serveur {1} est en panne et présent dans le DNS ; groupe suspendu : le hub n'y écrit rien", "DNS {0}: server {1} is down and present in the DNS; group suspended: the hub writes nothing there"],
+    "dns.panne_absente": ["DNS {0} : le serveur {1} est en panne ; il n'est pas dans la réponse DNS publiée par le hub", "DNS {0}: server {1} is down; it is not in the DNS answer published by the hub"],
+    "dns.panne_inconnue": ["DNS {0} : le serveur {1} est en panne ; le hub ne sait pas s'il est encore dans le DNS : lancer le cycle, après « Reprendre » si le groupe est suspendu", "DNS {0}: server {1} is down; the hub does not know whether it is still in the DNS: run the round, after “Resume” if the group is suspended"],
+    "dns.panne_blanc": ["DNS {0} (à blanc) : le serveur {1} est en panne ; rien n'est écrit chez le fournisseur", "DNS {0} (dry run): server {1} is down; nothing is written at the provider"],
+    "dns.degrade": ["DNS {0} : le serveur {1} est dégradé", "DNS {0}: server {1} is degraded"],
+    "dns.pas_revenu": ["DNS {0} : le serveur {1} répond de nouveau mais n'est pas revenu dans le DNS ; lancer le cycle", "DNS {0}: server {1} answers again but is not back in the DNS; run the round"],
+    "dns.tous_blanc": ["DNS {0} : tous les serveurs sont en panne (à blanc : rien n'est écrit)", "DNS {0}: all servers are down (dry run: nothing is written)"],
+    "dns.tous_remis": ["DNS {0} : tous les serveurs sont en panne (un cycle les remet tous dans le DNS)", "DNS {0}: all servers are down (a round puts them all back in the DNS)"],
+    "dns.tous_garde": ["DNS {0} : tous les serveurs sont en panne (dernier état gardé, aucun retrait)", "DNS {0}: all servers are down (last state kept, no removal)"]
   /* CATALOGUE-FIN */
   };
   var SEP = { ";": [" ; ", "; "], ",": [", ", ", "] };

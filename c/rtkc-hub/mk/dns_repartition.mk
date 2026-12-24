@@ -41,3 +41,8 @@ fuzz-dns-repartition: $(B)/fuzz_dns_repartition
 # De bout en bout : hub C seul sur une base jetable (127.0.0.1) et FAUX fournisseur DNS (127.0.0.1).
 essai-dns-repartition: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_dns_repartition.py --c $(B)/mh-backoffice-san
+# Le DNS dynamique dit ce qu'il fait (alertes, relecture après échec, garde-fous) : même faux fournisseur local.
+.PHONY: essai-dns-verite
+check: essai-dns-verite
+essai-dns-verite: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_dns_verite.py --c $(B)/mh-backoffice-san

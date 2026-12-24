@@ -16,9 +16,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <time.h>
 
 #include "conservation.h"
 #include "app.h"
+#include "arret.h"
 #include "bootstrap.h"
 #include "castercfg.h"
 #include "comptes.h"
@@ -32,9 +34,11 @@
 #include "mapi.h"
 #include "journal.h"
 #include "migrate.h"
+#include "rinex_job.h"
 #include "server.h"
 
 #include "rover_gw.h"
+#include "routes_dns_repartition.h"
 #include "routes_vbs_journal.h"
 #include "routes_vbs_zones.h"
 
@@ -53,6 +57,37 @@ static void alerte_demarrage(void *ctx, const char *cle, const char *message)
 	struct demarrage_ctx *dc = ctx;
 	mh_warn("%s", message);
 	mh_securite_alerte_cfg(dc->cfg, dc->db, cle, "critical", message);
+}
+
+/* mh-poller, tant qu'il n'a pas été attendu : tué avec le hub si l'arrêt est forcé. */
+static _Atomic pid_t poller_vif;
+
+/* Attend la fin de mh-poller, au plus MH_ARRET_ATTENTE_POLLER_S (il se borne lui-même avant) ; 0 et son
+ * état dans st, -1 s'il a fallu le tuer. */
+static int attendre_poller(pid_t poller, int *st)
+{
+	for (unsigned i = 0; i < MH_ARRET_ATTENTE_POLLER_S * 20; i++) {
+		pid_t r = waitpid(poller, st, WNOHANG);
+		if (r == poller || (r < 0 && errno != EINTR))
+			return 0;
+		(void)nanosleep(&(struct timespec){.tv_nsec = 50000000L}, nullptr);
+	}
+	kill(poller, SIGKILL);
+	while (waitpid(poller, st, 0) < 0 && errno == EINTR)
+		;
+	return -1;
+}
+
+/* Appelé par le serveur au premier SIGTERM ou SIGINT, avant tout le reste de l'arrêt ; et par main quand
+ * le serveur s'arrête de lui-même (port déjà pris). */
+static void arret_demande(void)
+{
+	static bool fait;
+	if (fait)
+		return;
+	fait = true;
+	if (mh_arret_borner(MH_ARRET_HUB_S, "mh-backoffice", &poller_vif) != 0)
+		mh_warn("durée de l'arrêt non bornée");
 }
 
 /* Mode démonstration (src/routes_demo.c) : taille du jeu fictif, lue au démarrage. */
@@ -147,6 +182,9 @@ int main(int argc, char **argv)
 	/* Zones de vbsd (propre au hub C) : zones.txt remis d'accord avec le réglage. */
 	if (db0)
 		mh_vbsz_sync_demarrage(db0, &app.cfg);
+	/* Calculs PPK interrompus par l'arrêt précédent (propre au hub C). */
+	if (db0)
+		mh_ppk_demarrage(db0);
 	if (db0)
 		mh_db_release(app.db, db0);
 	if (app.cfg.auth_off)
@@ -180,6 +218,7 @@ int main(int argc, char **argv)
 			mh_error("mh-poller non lancé (%s)", pp);
 			poller = -1;
 		}
+		poller_vif = poller > 0 ? poller : 0;
 		if (fa_ok && posix_spawn_file_actions_destroy(&fa) != 0)
 			mh_warn("posix_spawn_file_actions_destroy");
 	} else {
@@ -188,15 +227,22 @@ int main(int argc, char **argv)
 	/* Frontal public (frontal::spawn, R12) : certificat servi sur 443 surveillé. */
 	if (mh_frontal_start(app.db) != 0)
 		mh_warn("surveillance du frontal public non lancée");
-	int rc = mh_server_run(&app);
+	/* DNS dynamique : alertes seulement (serveur en panne encore dans le DNS), jamais d'écriture. */
+	if (mh_dnsr_veille_demarrer(app.cfg.database_url) != 0)
+		mh_warn("veille des alertes du DNS dynamique non lancée");
+	int rc = mh_server_run(&app, arret_demande);
+	arret_demande();
+	mh_dnsr_veille_arreter();
 	mh_frontal_stop();
 	/* Travaux détachés (suites vers le caster) : finis avant de fermer le groupe. */
 	mh_fond_attendre();
 	if (poller > 0) {
 		int st = 0;
 		kill(poller, SIGTERM);
-		while (waitpid(poller, &st, 0) < 0 && errno == EINTR)
-			;
+		bool tue = attendre_poller(poller, &st) != 0;
+		poller_vif = 0;
+		if (tue)
+			mh_error("mh-poller ne s'arrêtait pas : tué");
 		if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
 			mh_error("mh-poller arrêté anormalement (état %d)", st);
 			rc = rc ? rc : 1;

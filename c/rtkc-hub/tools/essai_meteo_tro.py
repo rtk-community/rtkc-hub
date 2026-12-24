@@ -293,6 +293,8 @@ def essais(args, st, racine):
         s, v = appel(port, 'PUT', R, admin, {'enabled': False})
         s, v = appel(port, 'GET', F, admin)
         verifier('fichier refusé de nouveau (409)', s == 409, f'{s}')
+        verifier('le refus mène à la page qui l\'allume',
+                 'Réseau › Météo et ionosphère' in (v or {}).get('error', ''), message(v))
         n = psql(st['pg_port'], "SELECT count(*) FROM moderation_log WHERE action = 'meteo_sinex_tro'")
         verifier('deux changements réels notés', n == '2', n)
         psql(st['pg_port'], "UPDATE settings SET value = '[1]' WHERE key = 'meteo:sinex_tro'")

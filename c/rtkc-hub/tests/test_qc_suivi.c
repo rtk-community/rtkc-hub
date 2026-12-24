@@ -3,6 +3,7 @@
  * Les appels aux threads ne font qu'enregistrer les décisions du superviseur.
  */
 #include <assert.h>
+#include <stdlib.h>
 #include <pthread.h>
 #include <string.h>
 #include <time.h>
@@ -43,6 +44,19 @@ void mh_log(mh_log_level level, const char *fmt, ...)
 	(void)fmt;
 }
 
+static size_t rang, panne;
+static void *allouer(size_t n, size_t taille)
+{
+	return ++rang == panne ? nullptr : calloc(n, taille);
+}
+
+static char *copier(const char *texte)
+{
+	return ++rang == panne ? nullptr : strdup(texte);
+}
+
+#define calloc allouer
+#define strdup copier
 #define strcmp name_cmp
 #define main qc_program
 #define pthread_create(th, attr, fn, arg) ((void)(fn), simulated_create(th, attr, nullptr, arg))
@@ -52,6 +66,8 @@ void mh_log(mh_log_level level, const char *fmt, ...)
 #undef pthread_create
 #undef main
 #undef strcmp
+#undef calloc
+#undef strdup
 
 static PGresult *empty(void)
 {
@@ -125,9 +141,13 @@ static void changes(void)
 #ifdef SNAP_BUCKETS
 	assert(!*snap_slot("A") && (*snap_slot("B"))->score == 7);
 #endif
+	/* L’ancien instantané ne doit pas survivre au démarrage raté du remplaçant. */
+	snap_put("A", &w);
+	assert(*snap_slot("A"));
 	fail_start = true;
 	apply(&list, r, 1, 0);
 	assert(list == b && !list->next);
+	assert(!*snap_slot("A") && (*snap_slot("B"))->score == 7);
 	fail_start = false;
 	apply(&list, r, 1, 0);
 	assert(list->next == b);
@@ -140,6 +160,34 @@ static void changes(void)
 	PQclear(none);
 	PQclear(one);
 	PQclear(r);
+}
+
+static void pannes(void)
+{
+	PGresult *initial = empty(), *nouveau = empty(), *fin = empty();
+	row(initial, "A", "local", "1", "x");
+	row(nouveau, "A", "autre", "2", "y");
+	row(nouveau, "B", "local", "1", "z");
+	target *liste = nullptr;
+	apply(&liste, initial, 1, 0);
+	target *ancien = liste;
+	mh_qc_window w = {.score = 9};
+	snap_put("A", &w);
+	/* Deux tableaux et, pour chacune des deux lignes, la cible et trois chaînes. */
+	for (size_t i = 1; i <= 10; i++) {
+		rang = 0;
+		panne = i;
+		apply(&liste, nouveau, 0, 0);
+		assert(rang >= i && liste == ancien && !liste->next && !liste->cancel);
+		assert(!strcmp(liste->bench, "x") && (*snap_slot("A"))->score == 9);
+	}
+	rang = panne = 0;
+	apply(&liste, nouveau, 2, 1);
+	assert(rang == 10 && !strcmp(liste->bench, "z") && !strcmp(liste->next->bench, "y"));
+	apply(&liste, fin, 0, 2);
+	PQclear(initial);
+	PQclear(nouveau);
+	PQclear(fin);
 }
 
 static void sample(int count, bool timing)
@@ -175,6 +223,7 @@ static void sample(int count, bool timing)
 int main(int argc, char **argv)
 {
 	changes();
+	pannes();
 	bool timing = argc == 2 && !strcmp(argv[1], "--mesure");
 	for (int n = 100; n <= 10000; n *= 10)
 		sample(n, timing);

@@ -107,7 +107,7 @@
       lignesNote: function (w, n) { return "Fenêtre de " + w + " min, " + n + " liaisons. Une station dont toutes les liaisons montrent le même écart a bougé ; si une seule liaison est discordante, c’est sa référence. Il faut au moins trois stations reliées pour trancher."; },
       adopterT: function (mp) { return mp ? "Adopter pour " + mp + " la position ajustée ?" : "Aligner toutes les références ?"; },
       adopterX: function (mp) { return mp ? "La position ajustée par le réseau devient la position de référence de " + mp + "." : "Les positions de référence de toutes les stations identifiables prennent la valeur ajustée par le réseau : la surveillance ne mesurera plus que les changements. À faire une fois, sur un réseau jugé sain."; },
-      adoptees: function (n) { return n + (n > 1 ? " références alignées sur le réseau." : " référence alignée sur le réseau."); },
+      adoptees: function (n, ecartees) { return n + (n > 1 ? " références alignées sur le réseau." : " référence alignée sur le réseau.") + (ecartees.length ? " Non alignées, car leur référence est au repère au sol : " + ecartees.join(", ") + "." : ""); },
       tousChangements: "Derniers changements d’état", changT: ["Quand", "Base", "Changement", "Auteur"],
       erreur: "Donnée non disponible : ", regleErr: "Règles automatiques non disponibles : ",
       reserveT: "Réservé à l’équipe du réseau", reserveX: "La modération des bases (états, règles automatiques, surveillance) est faite par les opérateurs et les administrateurs du hub. L’état de votre base est sur la page Bases.", reserveLien: "Voir mes bases"
@@ -191,7 +191,7 @@
       lignesNote: function (w, n) { return "Window of " + w + " min, " + n + " links. A station whose links all show the same offset moved; if a single link disagrees, its reference is wrong. At least three linked stations are needed to decide."; },
       adopterT: function (mp) { return mp ? "Adopt the adjusted position for " + mp + "?" : "Align all references?"; },
       adopterX: function (mp) { return mp ? "The position adjusted by the network becomes the reference position of " + mp + "." : "The reference positions of every identifiable station take the value adjusted by the network: monitoring will then only measure changes. Do it once, on a network judged healthy."; },
-      adoptees: function (n) { return n + (n === 1 ? " reference aligned on the network." : " references aligned on the network."); },
+      adoptees: function (n, ecartees) { return n + (n === 1 ? " reference aligned on the network." : " references aligned on the network.") + (ecartees.length ? " Not aligned, because their reference is at the ground marker: " + ecartees.join(", ") + "." : ""); },
       tousChangements: "Latest status changes", changT: ["When", "Base", "Change", "By"],
       erreur: "Data not available: ", regleErr: "Automatic rules not available: ",
       reserveT: "Reserved to the network team", reserveX: "Base moderation (statuses, automatic rules, monitoring) is done by the hub operators and administrators. The status of your base is on the Bases page.", reserveLien: "See my bases"
@@ -616,7 +616,7 @@
   function adopter(mp) {
     var t = T[lg()];
     confirmer(t.adopterT(mp), t.adopterX(mp), mp ? t.adopter : t.aligner, function () {
-      return CTX.outils.api("/api/v1/network/adopt", { methode: "POST", corps: mp ? { mountpoints: [mp] } : {} }).then(function (r) { return t.adoptees(num(r && r.adopted) || 0); });
+      return CTX.outils.api("/api/v1/network/adopt", { methode: "POST", corps: mp ? { mountpoints: [mp] } : {} }).then(function (r) { return t.adoptees(num(r && r.adopted) || 0, r && Array.isArray(r.refused) ? r.refused : []); });
     });
   }
 

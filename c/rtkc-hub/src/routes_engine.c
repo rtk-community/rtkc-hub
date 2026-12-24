@@ -19,6 +19,8 @@
 #include "outils_routes.h"
 #include "query.h"
 #include "routes_bases.h"
+#include "log.h"
+#include "sql_point_reference.h"
 #include "sql_rust.h"
 #include "text.h"
 #include "watch.h"
@@ -491,7 +493,9 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* POST /api/v1/network/adopt */
+/* POST /api/v1/network/adopt. Propre au hub C : une base dont la référence est au repère au sol est
+ * écartée (« refused »), la solution du réseau ne disant pas si elle est au repère ou à l'antenne
+ * (point_reference.h) ; 409 si toutes celles de la demande le sont. */
 void mh_h_engine_network_adopt(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -504,7 +508,7 @@ void mh_h_engine_network_adopt(mh_ctx *c)
 	mh_buf_init(&names, 0);
 	mh_buf_init(&msg, 0);
 	mh_buf_init(&key, 0);
-	PGresult *r = nullptr;
+	PGresult *r = nullptr, *ecartees = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	if (mh_body(c, "NetworkAdopt", f, 1) != 0)
@@ -523,12 +527,34 @@ void mh_h_engine_network_adopt(mh_ctx *c)
 	}
 	const char *v1[1] = {f[0].present ? arr.data : nullptr};
 	static const unsigned t1[1] = {MH_OID_TEXT_ARRAY};
-	r = mh_qt(db, SQL_ENG_NETWORK_ADOPT, 1, v1, nullptr, t1);
+	ecartees = mh_qt(db, SQL_RESEAU_ECARTEES, 1, v1, nullptr, t1);
+	if (!mh_db_ok(ecartees)) {
+		mh_db_error(c, ecartees);
+		goto fields;
+	}
+	r = mh_qt(db, SQL_RESEAU_ALIGNER_POINT, 1, v1, nullptr, t1);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
 		goto fields;
 	}
-	int n = PQntuples(r);
+	int n = PQntuples(r), ne = PQntuples(ecartees);
+	if (ne > 0) {
+		mh_buf_puts(&msg, "référence au repère au sol, non alignée sur le réseau (la solution du réseau peut être à "
+				  "l'antenne) : ");
+		for (int i = 0; i < ne; i++) {
+			mh_buf_puts(&msg, i ? ", " : "");
+			mh_buf_puts(&msg, PQgetvalue(ecartees, i, 0));
+		}
+		if (mh_buf_failed(&msg)) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+			goto fields;
+		}
+		mh_warn("alignement sur le réseau : %s", msg.data);
+		if (n == 0) {
+			mh_api_error(c, MH_E_CONFLICT, nullptr, msg.data, 0);
+			goto fields;
+		}
+	}
 	char **mps = calloc((size_t)n + 1, sizeof *mps);
 	size_t *mpl = calloc((size_t)n + 1, sizeof *mpl);
 	json_t *jn = json_array();
@@ -586,13 +612,21 @@ void mh_h_engine_network_adopt(mh_ctx *c)
 	PQclear(r2);
 	char err[256];
 	(void)!mh_caster_sync(db, &c->app->cfg, err, sizeof err);
-	mh_resp_json(c, 200, json_pack("{s:i,s:o}", "adopted", n, "mountpoints", jn));
+	json_t *rep = json_pack("{s:i,s:o}", "adopted", n, "mountpoints", jn);
+	if (ne > 0) {
+		json_t *je = json_array();
+		for (int i = 0; i < ne; i++)
+			json_array_append_new(je, json_string(PQgetvalue(ecartees, i, 0)));
+		json_object_set_new(rep, "refused", je);
+	}
+	mh_resp_json(c, 200, rep);
 fields:
 	mh_fields_free(f, 1);
 done:
 	mh_user_free(&u);
 out:
 	PQclear(r);
+	PQclear(ecartees);
 	mh_buf_free(&arr);
 	mh_buf_free(&names);
 	mh_buf_free(&msg);
