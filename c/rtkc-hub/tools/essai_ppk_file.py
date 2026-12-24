@@ -13,12 +13,14 @@ d'archive de la base est un tube nommé, que le calcul ouvre et où l'essai n'é
   1. un calcul en cours et cinq en attente : le hub répond toujours (connexion, API, état des
      travaux), les cinq attendent en « queued » ; la place rendue, tous finissent, calculés ;
   2. hub tué pendant un calcul : au démarrage suivant, le calcul en cours et celui qui attendait
-     sont en échec, avec la raison ; un travail fini n'est pas touché ;
+     sont en échec, avec la raison ; un travail fini n'est pas touché ; si la base refuse cette
+     clôture, le hub démarre et l'écrit au journal ;
   3. compte supprimé : ses dossiers de travaux PPK et RINEX partent tout de suite, ceux des autres
-     comptes restent ; un calcul en cours pendant la suppression ne laisse rien ;
+     comptes restent ; un calcul PPK ou un travail RINEX en cours pendant la suppression ne laisse
+     rien ;
   4. mh-poller : dossiers des travaux finis depuis plus de 24 h effacés ; calcul ouvert depuis plus
-     de 24 h clos ; dossier sans travail en base ramassé s'il a plus d'une heure ; tout le reste
-     (travail connu, dossier récent, dossier privé, autre nom, lien) laissé en place.
+     de 24 h clos, dossier effacé ; dossier sans travail en base ramassé s'il a plus d'une heure ;
+     tout le reste (travail connu, dossier récent, dossier privé, autre nom, lien) laissé en place.
 
 Lancé par « make essai-ppk-file » sous tools/base_jetable.sh. Rien ne sort de la machine.
 """
@@ -33,6 +35,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 import uuid
 from pathlib import Path
 
@@ -64,6 +68,21 @@ def attendre(f, delai=60):
         if v or time.monotonic() > fin:
             return v
         time.sleep(0.2)
+
+
+def demander_rinex(port, jeton, t0):
+    """Demande de RINEX sur dix minutes d'archive : (statut, identifiant du travail)."""
+    utc = lambda t: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))  # noqa: E731
+    corps = json.dumps({'mountpoint': 'CT01', 'from_utc': utc(t0), 'to_utc': utc(t0 + 600)}).encode()
+    r = urllib.request.Request(f'http://127.0.0.1:{port}/api/v1/rover/rinex', corps, {
+        'Authorization': f'Bearer {jeton}', 'Idempotency-Key': str(uuid.uuid4()), 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=30) as rep:
+            return rep.status, json.load(rep).get('job_id', '')
+    except urllib.error.HTTPError as e:
+        return e.code, ''
+    except OSError:
+        return 0, ''
 
 
 def deposer(port, jeton, journal, attente=30):
@@ -102,6 +121,7 @@ class Archive:
 
     def __init__(self, gnss, racine, t0):
         self.racine = racine
+        self.t0 = t0
         modele = racine / 'modele'
         ref = str((t0 // 86400 - 1) * 86400)
         env = {'ASAN_OPTIONS': 'detect_leaks=1'}
@@ -200,6 +220,15 @@ def interrompu(h, q, arc, rv, args, base_url, racine, env):
              'les deux calculs sont restés ouverts en base')
     arc.heure.unlink()
     shutil.copyfile(arc.vraie, arc.heure)
+    # Clôture refusée par la base au démarrage : le hub sert quand même, et le journal le dit.
+    q("CREATE FUNCTION refus() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'refus factice'; END $$;"
+      " CREATE TRIGGER refus BEFORE UPDATE ON ppk_jobs FOR EACH STATEMENT EXECUTE FUNCTION refus()")
+    h = socle.Hub(Path(args.c).resolve(), base_url, DB, racine / 'hub', env)
+    verifier(h.attendre(), 'clôture refusée par la base : le hub démarre')
+    verifier(h.arreter() == 0, 'clôture refusée par la base : arrêt normal')
+    verifier('non clos au démarrage' in h.texte() and 'refus factice' in h.texte(),
+             'clôture refusée par la base : écrit au journal, avec la raison')
+    q('DROP FUNCTION refus() CASCADE')
     h = socle.Hub(Path(args.c).resolve(), base_url, DB, racine / 'hub', env)
     verifier(h.attendre(), 'le hub redémarre')
     for j, quoi in ((a, 'en cours'), (b, 'en attente')):
@@ -235,11 +264,27 @@ def suppression(h, q, arc, jobs, admin, reste):
     for j, quoi in ((fini, 'PPK fini'), (encours, 'PPK en cours'), ('RINEXdudepart001', 'RINEX')):
         verifier(j and not (jobs / j).exists(), f'dossier du travail {quoi} effacé avec le compte')
     arc.deboucher()
+    # Travail RINEX en cours pendant la suppression : il recrée son dossier, puis l'efface.
+    jeton = compte(h, admin, 'depart2.essai')
+    rv, _ = appareil(h, jeton, 'autre engin du départ')
+    uid = q("SELECT id FROM users WHERE username = 'depart2.essai'")
+    st, temoin = demander_rinex(h.port, rv, arc.t0)
+    verifier(st == 202 and attendre(lambda: q(f"SELECT finished_at IS NOT NULL FROM rinex_jobs WHERE id = '{temoin}'")
+                                    == 't', 60), 'travail RINEX du compte fini', st)
+    verifier((jobs / temoin / 'obs.rnx').is_file(), 'travail RINEX du compte : fichiers présents')
+    arc.boucher()
+    st, rinex = demander_rinex(h.port, rv, arc.t0)
+    verifier(st == 202 and attendre(lambda: q(f"SELECT state FROM rinex_jobs WHERE id = '{rinex}'") == 'running', 20),
+             'travail RINEX en cours', st)
+    st, js = requete(h.port, 'DELETE', f'/api/v1/users/{uid}', jeton=admin)
+    verifier(st == 200, 'compte au travail RINEX en cours supprimé', f'{st} {js}')
+    verifier(not (jobs / temoin).exists(), 'dossier du travail RINEX fini effacé avec le compte')
+    verifier(arc.deboucher(), 'le travail RINEX en cours lisait bien l\'archive')
     fin = deposer(h.port, reste, arc.journal)[1]
     verifier(attendre(lambda: q(f"SELECT state FROM ppk_jobs WHERE id = '{fin}'") == 'done', 120),
              'calcul suivant d\'un autre compte : fini')
     verifier(not (jobs / encours).exists(), 'le calcul en cours pendant la suppression n\'a rien laissé')
-    return fin
+    return fin, rinex
 
 
 def ramassage(h, q, args, jobs, garde):
@@ -277,8 +322,8 @@ def ramassage(h, q, args, jobs, garde):
               " WHERE id = 'PPKouvertdep25hr'")
         verifier(r.startswith('failed|') and r.endswith('|true') and len(r) > 14, 'calcul ouvert depuis 25 h : clos', r)
         verifier(q("SELECT state FROM ppk_jobs WHERE id = 'PPKouvertdep23hr'") == 'queued', 'calcul ouvert depuis 23 h : laissé')
-        for n, quoi in (('PPKouvertdep25hr', 'du travail tout juste clos'), ('PPKouvertdep23hr', 'du travail ouvert'),
-                        (garde, 'du travail fini récent'), ('Orphelin00000002', 'sans travail mais récent'),
+        verifier(not (jobs / 'PPKouvertdep25hr').exists(), 'calcul ouvert depuis 25 h : dossier effacé aussitôt')
+        for n, quoi in (('PPKouvertdep23hr', 'du travail ouvert'), (garde, 'du travail fini récent'), ('Orphelin00000002', 'sans travail mais récent'),
                         ('autre-dossier-01', 'd\'un autre nom'), ('.prive', 'privé du hub')):
             verifier((jobs / n / 'rover.rtcm3').is_file(), f'dossier {quoi} : laissé')
         verifier((ailleurs / 'rover.rtcm3').is_file(), 'lien vers un autre dossier : non suivi')
@@ -312,13 +357,15 @@ def jouer(args, base_url, racine):
         ids = file_attente(h, q, arc, admin, rv)
         textes.append(h.chemin_journal)
         h = interrompu(h, q, arc, rv, args, base_url, racine, env)
-        fin = suppression(h, q, arc, jobs, admin, rv)
+        fin, rinex = suppression(h, q, arc, jobs, admin, rv)
         verifier(all((jobs / i).is_dir() for i in ids + [fin]), 'dossiers de l\'autre compte laissés')
         ramassage(h, q, args, jobs, fin)
     finally:
         rc = h.arreter()
         textes.append(h.chemin_journal)
     verifier(rc == 0, 'arrêt normal du hub', rc)
+    # L'arrêt normal attend la fin des travaux : le travail RINEX est fini ici, à coup sûr.
+    verifier(rinex and not (jobs / rinex).exists(), 'le travail RINEX en cours pendant la suppression n\'a rien laissé')
     for t in textes:
         socle.sans_rapport_assainisseur(t.read_text(errors='replace'), t.name)
     verifier(not socle.ECHECS, 'outils communs sans échec')

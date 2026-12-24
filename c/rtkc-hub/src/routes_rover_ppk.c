@@ -253,10 +253,15 @@ static void run_job(mh_app *app, void *arg)
 
 void mh_ppk_demarrage(mh_db *db)
 {
-	PQclear(mh_q(db,
-		     "UPDATE ppk_jobs SET state = 'failed', error = 'interrompu par un redémarrage du hub',"
-		     " finished_at = now() WHERE state IN ('queued', 'running')",
-		     0, nullptr, nullptr));
+	PGresult *r = mh_q(db,
+			   "UPDATE ppk_jobs SET state = 'failed', error = 'interrompu par un redémarrage du hub',"
+			   " finished_at = now() WHERE state IN ('queued', 'running')",
+			   0, nullptr, nullptr);
+	/* Le hub démarre quand même : le tour de l'heure de mh-poller les clôt 24 h après leur dépôt. */
+	if (!mh_db_ok(r))
+		mh_warn("PPK : calculs interrompus non clos au démarrage : %s",
+			r ? PQresultErrorMessage(r) : "base injoignable");
+	PQclear(r);
 }
 
 /* ------------------------------------------------------------------ create */

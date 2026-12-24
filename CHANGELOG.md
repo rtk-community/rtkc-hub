@@ -4,9 +4,9 @@
 
 - Calculs PPK des rovers (archive des bases allumée ; elle est éteinte d’origine). Un calcul qui attend son tour n’occupe plus de connexion à la base : une longue file ne peut plus rendre l’administration et les API indisponibles. Il est annoncé `queued` au lieu de `running`. Essai : `make essai-ppk-file`.
 
-- Calculs PPK des rovers. Un calcul interrompu par un arrêt brutal du hub passe en échec au démarrage suivant, avec la raison ; un calcul resté ouvert pour une autre cause est clos par le passage de chaque heure, au-delà de 24 h. Avant, il restait « en cours » sans fin et le journal du rover n’était jamais effacé.
+- Calculs PPK des rovers. Un calcul interrompu par un arrêt brutal du hub passe en échec au démarrage suivant, avec la raison ; un calcul resté ouvert pour une autre cause est clos par le passage de chaque heure, au-delà de 24 h, et ses fichiers partent aussitôt. Avant, il restait « en cours » sans fin et le journal du rover n’était jamais effacé.
 
-- Données personnelles. Supprimer un compte efface aussi les fichiers des travaux RINEX et PPK de ses appareils (journal du rover, positions calculées). Le passage de chaque heure efface les dossiers de travaux qui n’ont plus de travail en base, y compris ceux laissés par une version précédente.
+- Données personnelles. Supprimer un compte efface aussi les fichiers des travaux RINEX et PPK de ses appareils (journal du rover, positions calculées). Un travail RINEX en cours à ce moment-là efface ses fichiers en finissant. Le passage de chaque heure efface les dossiers de travaux qui n’ont plus de travail en base, y compris ceux laissés par une version précédente.
 
 - Sources météo. L’appel d’essai de l’administrateur respecte l’accord par base : il est refusé (code 409, rien n’est envoyé, rien n’est compté) sur une case où se trouve une base du hub alors qu’aucune base de cette case n’a donné son accord. Avant, l’essai acceptait n’importe quelle position. Une case sans base, ou avec au moins une base d’accord, passe. Essayé sans réseau, contre un faux serveur de la machine (`essai-meteo-sources`).
 

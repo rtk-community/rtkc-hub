@@ -77,8 +77,10 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
   appareil**, idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed:
   true` ; autre corps : `422 idempotency_conflict`), `413 log_too_large`.
 - Données personnelles : le journal du rover décrit sa trajectoire ; il n'est lu que pour ce
-  calcul, gardé 24 h avec les fichiers du travail (puis effacé), jamais en base de données ; le
-  hub ne l'exploite pour rien d'autre. Supprimer le compte ou effacer l'appareil (R10) efface
+  calcul, gardé 24 h après la fin du calcul avec les fichiers du travail (puis effacé), jamais en
+  base de données ; le hub ne l'exploite pour rien d'autre. Un calcul qui n'a pas pu finir (base de
+  données injoignable) passe en `failed` 24 h après le dépôt, et ses fichiers partent aussitôt. Le
+  passage a lieu une fois par heure. Supprimer le compte ou effacer l'appareil (R10) efface
   aussitôt ces fichiers.
 - Vérifié dans `scripts/e2e.sh` (`scripts/rover-ppk-check.py`) : rover simulé sur un cercle de
   20 m à 120 m de la base, 90 s enregistrées, positions sur le cercle au centimètre, plus de la
