@@ -62,7 +62,10 @@ var Vigie = (function () {
       luAide: function (n) { return "Données de la page relues toutes les " + n + " (seulement quand l’onglet est affiché) ; seules les parties qui ont changé sont redessinées (graphiques et cartes au plus une fois par minute)."; },
       monCompte: "Mon compte", sortir: "Se déconnecter", fermer: "Fermer",
       demo: "Mode démonstration : bases et rovers fictifs. Il s’éteint tout seul à la première vraie base.", eteindre: "Éteindre", fictif: "fictif",
-      fictifAide: "Objet fictif du mode démonstration : il n’existe pas et ne se modifie pas."
+      fictifAide: "Objet fictif du mode démonstration : il n’existe pas et ne se modifie pas.",
+      annonce: { normale: function (v) { return "Nouvelle version du hub : " + v + "."; }, securite: function (v) { return "Mise à jour de sécurité du hub : " + v + ", à installer sans attendre."; },
+        "defaut-grave": function (v) { return "Défaut grave corrigé dans le hub " + v + " : à installer sans attendre."; } },
+      annonceLien: "Ouvrir Système › Mises à jour"
     },
     en: {
       compte: function (n, r) { return "Account: " + n + " (" + r + ")"; },
@@ -73,7 +76,10 @@ var Vigie = (function () {
       luAide: function (n) { return "Page data re-read every " + n + " (only while the tab is shown); only the parts that changed are redrawn (charts and maps at most once a minute)."; },
       monCompte: "My account", sortir: "Sign out", fermer: "Close",
       demo: "Demo mode: made-up bases and rovers. It turns itself off at the first real base.", eteindre: "Turn off", fictif: "demo",
-      fictifAide: "Made-up object of the demo mode: it does not exist and cannot be changed."
+      fictifAide: "Made-up object of the demo mode: it does not exist and cannot be changed.",
+      annonce: { normale: function (v) { return "New hub version: " + v + "."; }, securite: function (v) { return "Hub security update: " + v + ", to install without waiting."; },
+        "defaut-grave": function (v) { return "Serious defect fixed in hub " + v + ": to install without waiting."; } },
+      annonceLien: "Open System › Updates"
     }
   };
 
@@ -354,6 +360,30 @@ var Vigie = (function () {
       'font-size:13.5px;line-height:1.4;color:var(--ink2);border:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)">' +
       "<span>" + esc(x.demo) + "</span>" + (admin ? '<button type="button" data-demo-eteindre style="flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)">' + esc(x.eteindre) + "</button>" : "") + "</div></div>";
   }
+  // Annonce d'une version publiée du hub (GET /api/v1/host/release, propre au hub C) : administrateur
+  // seulement, jaune, ou rouge pour une faille de sécurité ou un défaut grave ; la gravité est aussi écrite
+  // dans la phrase. Fond jaune fixe : le ton d'avertissement du thème clair est un brun. Posée hors de <main>, comme le bandeau de démonstration.
+  function bandeauVersion(lg) {
+    var a = etat.annonce;
+    if (!a || typeof a.tag !== "string" || !etat.me || etat.me.role !== "admin") { return ""; }
+    var x = TXT[lg], grave = a.severity === "securite" || a.severity === "defaut-grave", c = grave ? "err" : "warn";
+    var resume = lg === "en" ? a.en || a.fr : a.fr || a.en;
+    return '<div class="main wrap" style="padding-bottom:0"><div data-version-bandeau="' + (grave ? "rouge" : "jaune") + '" role="status" style="display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;margin:0;padding:8px 14px;border-radius:10px;' +
+      "font-size:14px;line-height:1.45;color:var(--ink);border:1px solid var(--" + c + ");border-left-width:6px;background:color-mix(in srgb," + (grave ? "var(--err) 16%" : "#F5C518 32%") + ',transparent)">' +
+      '<span style="flex:1 1 280px;min-width:0;overflow-wrap:anywhere"><strong style="font-weight:600">' + esc(x.annonce[grave ? a.severity : "normale"](a.tag.replace(/^v/, ""))) + "</strong>" + (resume ? " " + esc(resume) : "") + "</span>" +
+      '<a href="mises-a-jour.html" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-weight:600;text-decoration:underline">' + esc(x.annonceLien) + "</a></div></div>";
+  }
+  // Dernière annonce lue par ce compte dans cet onglet, 5 minutes au plus ; null : à relire.
+  function annonceGardee(compte) {
+    try {
+      var g = JSON.parse(sessionStorage.getItem("rtkc.annonce")), age = Date.now() - g.lu;
+      return g.compte === compte && age >= 0 && age < 300000 ? { banner: g.banner } : null;
+    } catch (e) { return null; }
+  }
+  function garderAnnonce(compte, banner) {
+    try { sessionStorage.setItem("rtkc.annonce", JSON.stringify({ compte: compte, lu: Date.now(), banner: banner })); } catch (e) { /* relue à la page suivante */ }
+    return banner;
+  }
   // Mention d'origine des valeurs Open-Meteo (licence CC BY 4.0), la même sur toutes les pages qui montrent une
   // valeur : les deux liens, la taille de la case (`pas` en degrés, 0,1° d'origine) et, si le hub a modifié la
   // valeur, `mention` le dit. Jamais posée sans valeur montrée.
@@ -404,7 +434,7 @@ var Vigie = (function () {
       var contenu = etat.donnees ? d.contenu(lg, etat.donnees, outils) : "";
       var html = entete(lg) + onglets(lg, d.onglet) + G[lg].menu + "\n" +
         sousOnglets(lg, d.onglet, d.sous, d.eteints ? d.eteints(etat.donnees) : null) +
-        bandeauDemo(lg) + '<main class="main wrap">\n' + (etat.muet ? bandeau(lg) + contenu + "</div>" : contenu) + "\n</main>";
+        bandeauVersion(lg) + bandeauDemo(lg) + '<main class="main wrap">\n' + (etat.muet ? bandeau(lg) + contenu + "</div>" : contenu) + "\n</main>";
       // Relecture périodique au même balisage : rien n'est touché. Les pages en rendu partiel d'origine
       // (accueil, bases : Vigie.page({ partiel: true })) sautent aussi un rendu demandé au même balisage.
       if (app.vigieHtml === html && (periodique === true || d.partiel)) { pareil = true; return; }
@@ -785,6 +815,17 @@ var Vigie = (function () {
       return p.catch(function (e) { if (e instanceof Muet) { throw e; } return null; });
     };
     var nom = lc("/api/v1/branding/name"), bandeau = lc("/api/v1/branding"), resume = lc("/api/v1/overview?unacked=true"), demo = lc("/api/v1/demo/settings");
+    // Annonce d'une version du hub : lue pour l'administrateur seulement, et gardée 5 minutes dans l'onglet
+    // (la machine ne relit le dépôt que toutes les 5 minutes) : pas une requête de plus à chaque page.
+    // Mises à jour (annonceDirecte) et une relecture demandée la relisent toujours. Une erreur, même un hub muet, n'ôte que le bandeau.
+    var version = null;
+    function lireVersion() { if (!version) { version = api("/api/v1/host/release"); } return version; }
+    var annonce = (moiP || Promise.resolve(etat.me)).then(function (me) {
+      if (!me || me.role !== "admin") { return null; }
+      var g = d.annonceDirecte || (!moiP && periodique !== true) ? null : annonceGardee(me.username);
+      if (g) { return g.banner; }
+      return lireVersion().then(function (j) { return garderAnnonce(me.username, j && j.banner || null); }, function () { return null; });
+    });
     // Le paramètre unacked ajoute uniquement le champ alerts_unacked au même bilan.
     partage["/api/v1/overview"] = partage["/api/v1/overview?unacked=true"];
     if (moiP) {
@@ -792,8 +833,8 @@ var Vigie = (function () {
       var delai = new Promise(function (fin) { setTimeout(fin, 80); });
       Promise.all([moiP, demo, delai]).then(function (r) { navigationInitiale(moi, r[1]); }, function () { /* traité ci-dessous */ });
     }
-    function lirePage(chemin, o) { return apiLecture(partage, chemin, o); }
-    return Promise.all([nom, bandeau, resume, d.charger(lirePage, outils), demo, moiP])
+    function lirePage(chemin, o) { if (chemin === "/api/v1/host/release" && !o) { return lireVersion().then(copie); } return apiLecture(partage, chemin, o); }
+    return Promise.all([nom, bandeau, resume, d.charger(lirePage, outils), demo, annonce, moiP])
       .finally(function () { partage = Object.create(null); })
       .then(function (r) {
         if (!aJour(moi)) { return; }
@@ -815,6 +856,7 @@ var Vigie = (function () {
         var pareil = periodique === true && sig !== null && sig === etat.sig && !etat.muet && etat.donnees !== null;
         etat.sig = sig; etat.lu = Date.now();
         etat.demo = r[4] && typeof r[4] === "object" ? r[4] : null;
+        etat.annonce = r[5] && typeof r[5] === "object" ? r[5] : null;
         etat.donnees = r[3]; etat.recu = new Date(); etat.muet = false;
         if (pareil) { rendus.sautes++; tic(); if (d.intervalle) { etat.minuterie = setTimeout(relire, d.intervalle); } return; }
         // Relecture périodique pendant qu'on écrit ou qu'un dialogue est ouvert : les données sont

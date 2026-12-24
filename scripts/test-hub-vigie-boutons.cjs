@@ -86,6 +86,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   // ---- états réalistes, posés par l'API du hub (aucune action réelle : rien ne lit ces demandes) ----
   // Relevé de l'agent de la machine : paquets à mettre à jour, hub en retard, dernière action avec
   // son compte rendu (boutons « Mettre à jour le système », « Installer… », « Voir le compte rendu »).
+  const seconde = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   const releve = {
     cpu_pct: 12.5, load_1: 0.4, temp_c: 48.2, mem_used_pct: 37, swap_used_pct: 1, disk_used_pct: 55, net_rx_bps: 12000, net_tx_bps: 34000, throttled: false,
     data: { disks: [{ mount: '/', device: '/dev/sda1', fs: 'ext4', total_bytes: 500000000000, free_bytes: 225000000000, used_pct: 55 }],
@@ -93,7 +94,10 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       containers: [{ name: 'hub-essai-1', service: 'service-essai', image: 'image-essai', state: 'running', health: 'healthy', cpu_pct: 3.2, mem_bytes: 120000000, restarts: 0, image_version: null }],
       uptime_s: 200000, clock: { synchronized: true, state: 'ok', maxerror_ms: 12, esterror_ms: 0.25, offset_ms: 0.1, reason: 'kernel_ntp_status' } },
     inventory: { hostname: 'essai', os: 'Debian 12', kernel: '6.1', model: 'Machine d’essai', cpus: 4, mem_total_bytes: 8000000000, docker: '27.1', hub_version: '0.1.0', arch: 'aarch64' },
-    updates: { apt_count: 12, reboot_required: true, hub_rev: 'abc1234', hub_branch: 'main', hub_behind: 3 },
+    updates: { apt_count: 12, reboot_required: true, hub_rev: 'abc1234', hub_branch: 'main', hub_behind: 3,
+      // Version publiée du hub, annoncée à tous (gravité déclarée) : bouton « Mettre à jour » et bandeau.
+      hub_releases: { v: 1, tried_at: seconde(), checked_at: seconde(), ok: true, ignored: 0, unfinished: false, installed_tag: 'v9.0.0',
+        items: [{ tag: 'v9.0.1', published_at: '2026-01-01T10:00:00Z', severity: 'securite', fr: 'Essai.', en: 'Test.', rollout: [[0, 100]], suspended: false, state: 'disponible' }] } },
     last_action: { action: 'upgrade', started_at: '2026-01-01T10:00:50Z', finished_at: '2026-01-01T10:02:30Z', ok: true, output: 'sortie-essai : 3 paquets mis à jour' }
   };
   const r0 = await fetch(HUB + '/api/v1/host/report', { method: 'POST', headers: { 'content-type': 'application/json', 'x-host-token': a['jeton-agent'] }, body: JSON.stringify(releve) });

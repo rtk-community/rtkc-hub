@@ -34,3 +34,8 @@ fuzz-versions-hub: $(B)/fuzz_versions_hub
 # De bout en bout : le hub C seul sur une base jetable (127.0.0.1).
 essai-versions-hub: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_versions_hub.py --c $(B)/mh-backoffice-san
+# Bandeau et Système › Mises à jour dans Chromium contre un faux hub (127.0.0.1).
+.PHONY: vigie-annonce-version-check
+check: vigie-annonce-version-check
+vigie-annonce-version-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-annonce-version.cjs vigie $(B)/gen/vigie

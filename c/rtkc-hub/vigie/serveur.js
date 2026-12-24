@@ -47,14 +47,14 @@
       actions: {
         upgrade: ["Mettre à jour le système", "apt-get upgrade exécuté par la machine (paquets Debian). Les services continuent de tourner ; un redémarrage peut ensuite être demandé.",
           "Installer les mises à jour du système maintenant ?", "Installer maintenant"],
-        "hub-update": ["Mettre à jour le hub", "deploy/update.sh : récupération du code, reconstruction des images (long sur Raspberry Pi) et redémarrage des services du hub."],
+        "hub-update": ["Mettre à jour le hub", "Installe le dernier code de la branche suivie, y compris ce qui n’est pas encore publié ; une version publiée s’installe depuis Système › Mises à jour. deploy/update.sh : récupération du code, reconstruction des images (long sur Raspberry Pi) et redémarrage des services du hub."],
         prune: ["Nettoyer les fichiers temporaires", "Supprime les images et caches de construction inutilisés, limite le journal du système à 200 Mo."],
         reboot: ["Redémarrer le serveur", "Coupe le caster et toutes les bases connectées pendant une à deux minutes."]
       },
       demandeFaite: function (n) { return "Demande enregistrée : " + n + "."; }, annuler: "Annuler", fermer: "Fermer",
       demandes: "Mises à jour et demandes", paquets: "Paquets Debian", aJour: "à jour", inconnue: "liste inconnue",
       aMettre: function (n) { return n + (n > 1 ? " paquets à mettre à jour" : " paquet à mettre à jour"); },
-      redemRequis: "Redémarrage", requis: "demandé par le système", hubRev: "Code du hub", nonVerif: "non vérifiable", retard: function (n) { return n + (n > 1 ? " commits de retard" : " commit de retard"); },
+      redemRequis: "Redémarrage", requis: "demandé par le système", hubRev: "Code du hub", sansRetard: "aucun commit de retard sur la branche", recherche: "Rechercher une version du hub", versionHub: function (v) { return "Installer la version " + v + " du hub"; }, nonVerif: "non vérifiable", retard: function (n) { return n + (n > 1 ? " commits de retard" : " commit de retard"); },
       docker: "Docker", attente: "Demande en attente", attenteTxt: function (a, qui, q) { return a + " · par " + qui + " · " + q + " (faite au prochain passage du minuteur, 5 min au plus)"; },
       annulerDemande: "Annuler la demande", demandeAnnulee: "Demande annulée.", derniere: "Dernière action",
       reussie: "réussie", echec: "échec", sortie: "Voir la sortie", sortieTitre: "Sortie de la dernière action",
@@ -142,14 +142,14 @@
       actions: {
         upgrade: ["Update the system", "apt-get upgrade run by the machine (Debian packages). Services keep running; a restart may then be requested.",
           "Install the system updates now?", "Install now"],
-        "hub-update": ["Update the hub", "deploy/update.sh: fetches the code, rebuilds the images (slow on a Raspberry Pi) and restarts the hub services."],
+        "hub-update": ["Update the hub", "Installs the latest code of the followed branch, including what is not published yet; a published version is installed from System › Updates. deploy/update.sh: fetches the code, rebuilds the images (slow on a Raspberry Pi) and restarts the hub services."],
         prune: ["Clean temporary files", "Removes unused images and build caches, limits the system journal to 200 MB."],
         reboot: ["Restart the server", "Cuts the caster and every connected base for one to two minutes."]
       },
       demandeFaite: function (n) { return "Request saved: " + n + "."; }, annuler: "Cancel", fermer: "Close",
       demandes: "Updates and requests", paquets: "Debian packages", aJour: "up to date", inconnue: "list unknown",
       aMettre: function (n) { return n + (n > 1 ? " packages to update" : " package to update"); },
-      redemRequis: "Restart", requis: "asked for by the system", hubRev: "Hub code", nonVerif: "cannot be checked", retard: function (n) { return n + (n > 1 ? " commits behind" : " commit behind"); },
+      redemRequis: "Restart", requis: "asked for by the system", hubRev: "Hub code", sansRetard: "no commit behind the branch", recherche: "Search for a hub version", versionHub: function (v) { return "Install hub version " + v; }, nonVerif: "cannot be checked", retard: function (n) { return n + (n > 1 ? " commits behind" : " commit behind"); },
       docker: "Docker", attente: "Pending request", attenteTxt: function (a, qui, q) { return a + " · by " + qui + " · " + q + " (done at the next timer run, 5 min at most)"; },
       annulerDemande: "Cancel the request", demandeAnnulee: "Request cancelled.", derniere: "Last action",
       reussie: "succeeded", echec: "failed", sortie: "Show the output", sortieTitre: "Output of the last action",
@@ -412,11 +412,12 @@
     var esc = Vigie.esc, st = (d.host && d.host.state) || {}, up = st.updates, la = st.last_action;
     if (!up && !st.request && !la) { return ""; }
     up = up || {};
-    var nomAct = function (a) { return (x.actions[a] || [a])[0]; };
+    // Hub C : recherche et installation d'une version publiée (Système › Mises à jour).
+    var nomAct = function (a) { return a === "hub-check" ? x.recherche : /^hub-update@v/.test(a || "") ? x.versionHub(a.slice(12)) : (x.actions[a] || [a])[0]; };
     var c = S.cle(x.paquets, typeof up.apt_count === "number" ? (up.apt_count ? x.aMettre(up.apt_count) : x.aJour) : x.inconnue, typeof up.apt_count === "number" && up.apt_count ? "var(--warnt)" : null);
     if (up.reboot_required) { c += S.cle(x.redemRequis, x.requis, "var(--warnt)"); }
     // Dépôt illisible (révision vide) ou dépôt distant injoignable (retard absent) : dit tel quel, jamais « à jour ».
-    if (up.hub_rev) { c += S.cle(x.hubRev, esc(up.hub_rev) + (up.hub_branch ? " (" + esc(up.hub_branch) + ")" : "") + " · " + (typeof up.hub_behind !== "number" ? x.nonVerif : up.hub_behind ? x.retard(up.hub_behind) : x.aJour)); }
+    if (up.hub_rev) { c += S.cle(x.hubRev, esc(up.hub_rev) + (up.hub_branch ? " (" + esc(up.hub_branch) + ")" : "") + " · " + (typeof up.hub_behind !== "number" ? x.nonVerif : up.hub_behind ? x.retard(up.hub_behind) : up.hub_releases ? x.sansRetard : x.aJour)); }
     else if (Object.keys(up).length) { c += S.cle(x.hubRev, x.nonVerif); }
     var inv = st.inventory || {};
     if (inv.docker) { c += S.cle(x.docker, esc(inv.docker)); }

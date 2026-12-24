@@ -16,7 +16,7 @@ function page(fichier) {
     Vigie: { page: (p) => { def = p; }, Muet: Error, esc: (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;") },
   });
   for (const f of ["systeme-commun.js", fichier]) { vm.runInContext(fs.readFileSync(path.join(racine, f), "utf8"), ctx, { filename: f }); }
-  return (lg, updates, action) => def.contenu(lg, { me: { role: "admin" }, host: { state: { updates, last_action: action || null }, last: null, suggestions: [] } })
+  return (lg, updates, action, version) => def.contenu(lg, { me: { role: "admin" }, host: { state: { updates, last_action: action || null }, last: null, suggestions: [] }, version: version || null })
     .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 }
 // Paquets en attente dans chaque relevé : « à jour » ne peut venir que du hub.
@@ -56,6 +56,20 @@ for (const fichier of ["mises-a-jour.js", "serveur.js"]) {
       const m = /(?:Paquets(?: du système| Debian)?|(?:System|Debian) packages|Packages)\s*:?\s*(à jour|up to date|non vérifiable|cannot be checked|liste inconnue|list unknown)/i
         .exec(rendre(lg, { ...base, hub_rev: "abc1234", hub_behind: 2, hub_upcoming: [], apt_count: apt }));
       if (!m || /à jour|up to date/.test(m[1]) !== aJour) { echecs++; console.error(`ÉCHEC ${fichier} ${lg}, paquets apt_count=${apt} : ${m ? m[1] : "rien n'est dit"}`); }
+    }
+    // Hub C et hôte qui lisent les versions publiées : « à jour » seulement dans cet état-là, quels que
+    // soient les changements de la branche (0 ici) ; les autres états disent ce qu'il en est.
+    const dit = lg === "fr" ? { a_jour: /À jour : aucune version publiée plus récente/, non_verifiable: /Impossible à vérifier/, aucune_publiee: /Aucune version du hub n’est encore publiée/,
+      non_annoncee: /Une version publiée plus récente existe/, aucune_proposee: /Aucune version à proposer/, divergente: /Comparaison impossible/ }
+      : { a_jour: /Up to date: no newer published version/, non_verifiable: /Cannot be checked/, aucune_publiee: /No hub version has been published yet/,
+        non_annoncee: /A newer published version exists/, aucune_proposee: /No version to offer/, divergente: /Cannot be compared/ };
+    for (const etat of Object.keys(dit)) {
+      const updates = { ...base, hub_rev: "abc1234", hub_behind: 0, hub_releases: {} };
+      const v = { state: etat, reason: "failed", checked_at: "2026-12-06T09:00:00Z", version: null, banner: null, search: { state: "none", at: null }, candidates: false };
+      const t = rendre(lg, updates, null, v);
+      n++;
+      const jour = /à jour|up to date/i.test(net(t));
+      if (fichier === "serveur.js" ? jour : !dit[etat].test(t) || jour !== (etat === "a_jour")) { echecs++; console.error(`ÉCHEC ${fichier} ${lg}, versions publiées, ${etat} : ${t.slice(0, 400)}`); }
     }
     // Résultat de la dernière action : celui du compte rendu.
     n++;
