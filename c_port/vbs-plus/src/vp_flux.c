@@ -136,7 +136,12 @@ static int64_t en_ms(ge_epoch t) { return t.sec * 1000 + (int64_t)round(t.frac *
     if (f->n == f->cap) {
         if (f->cap >= FILE_MAX) {
             vp_flux_epoque perdue;
-            if (vp_flux_prendre(f, &perdue)) ge_epoch_obs_free(&perdue.obs);
+            if (vp_flux_prendre(f, &perdue)) {
+                /* Le changement de référence qu'elle annonçait passe à la suivante. */
+                if (perdue.reference_changee) f->file[f->tete].reference_changee = true;
+                f->c.epoques_perdues++;
+                ge_epoch_obs_free(&perdue.obs);
+            }
         } else {
             size_t cap = f->cap ? 2 * f->cap : 8;
             vp_flux_epoque *p = calloc(cap, sizeof *p);

@@ -29,6 +29,8 @@ typedef struct {
     uint64_t trous, epoques_manquantes;
     double plus_long_trou_s;
     double station_max_s; /* plus long intervalle (temps du flux) entre deux annonces de la station */
+    /* Époques lues que l'appelant n'a pas prises à temps (pas un défaut du flux) : voir vp_flux_pousser. */
+    uint64_t epoques_perdues;
     /* Défauts : un flux cohérent les laisse tous à zéro. */
     uint64_t mesures_sans_station;
     uint64_t numeros_meles;
@@ -64,7 +66,8 @@ void vp_flux_liberer(vp_flux *f);
  * Limite : un flux dont les dates sautent deux fois de suite loin en avant (deux fois 3 jours, ou deux fois 10 heures
  * si GLONASS est seul) entraîne le lecteur, même avec une heure juste. Les époques justes qui suivent sont alors datées
  * une semaine (un jour pour GLONASS seul) trop tard, jusqu'à ce que `pres` dépasse la dernière de plus de 12 heures.
- * GC_OK, GC_ERR_NULL, GC_ERR_NOMEM. */
+ * Au plus 256 époques attendent vp_flux_prendre : au-delà, la plus ancienne est perdue et comptée
+ * (`epoques_perdues`) ; pousser un fichier par morceaux. GC_OK, GC_ERR_NULL, GC_ERR_NOMEM. */
 [[nodiscard]] int vp_flux_pousser(vp_flux *f, const uint8_t *octets, size_t n, ge_epoch pres);
 /* L'époque suivante, s'il y en a une de complète. */
 bool vp_flux_prendre(vp_flux *f, vp_flux_epoque *out);

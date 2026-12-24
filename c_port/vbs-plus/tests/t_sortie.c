@@ -607,6 +607,44 @@ static void les_annonces_d_antenne_sont_comparees_une_fois_le_groupe_complet(voi
     vp_sortie_liberer(s);
 }
 
+/* Trop d'époques d'un coup : les plus anciennes sont perdues, mais comptées, et le changement de référence que
+ * l'une d'elles annonçait passe à la première qui reste. */
+static void les_epoques_perdues_se_comptent_et_ne_cachent_pas_la_reference(void)
+{
+    vp_sortie *s = nullptr;
+    vp_flux *f = nullptr;
+    VERIFIER(vp_sortie_creer(nullptr, &s) == GC_OK);
+    VERIFIER(vp_flux_creer(1.0, &f) == GC_OK);
+    size_t cap = 300u * 1024u + VP_SORTIE_MAX_OCTETS, w = 0;
+    uint8_t *tout = malloc(cap);
+    VERIFIER(tout != nullptr);
+    for (int k = 0; tout && k < 300; k++) {
+        vp_reference ref = virtuelle(2101, k < 20 ? 4500000.0 : 4500010.0);
+        ge_epoch_obs e;
+        epoque(k, 5, 4, &e);
+        size_t n = 0;
+        vp_sortie_bilan b;
+        VERIFIER(cap - w >= VP_SORTIE_MAX_OCTETS && vp_sortie_emettre(s, &ref, &e, false, tout + w, cap - w, &n, &b) == GC_OK);
+        w += n;
+        ge_epoch_obs_free(&e);
+    }
+    if (tout) VERIFIER(vp_flux_pousser(f, tout, w, a(0.0)) == GC_OK);
+    vp_flux_epoque lu;
+    size_t rendues = 0;
+    while (vp_flux_prendre(f, &lu)) {
+        VERIFIER(ge_epoch_diff(lu.obs.t, a(44.0 + (double)rendues)) == 0.0);
+        VERIFIER(lu.reference_changee == (rendues == 0));
+        rendues++;
+        ge_epoch_obs_free(&lu.obs);
+    }
+    VERIFIER(rendues == 256 && vp_flux_cumuls(f)->epoques == 300);
+    VERIFIER(vp_flux_cumuls(f)->epoques_perdues == 44);
+    VERIFIER(vp_flux_defauts(vp_flux_cumuls(f)) == 0);
+    free(tout);
+    vp_flux_liberer(f);
+    vp_sortie_liberer(s);
+}
+
 /* Une trame à partir d'une charge. */
 static size_t trame(const uint8_t *charge, size_t len, uint8_t *out, size_t cap)
 {
@@ -728,6 +766,7 @@ int main(void)
     ESSAI(un_saut_recu_sans_etre_emis_se_voit_a_la_phase_suivante);
     ESSAI(un_flux_glonass_passe_minuit_loin_de_l_heure_donnee);
     ESSAI(les_annonces_d_antenne_sont_comparees_une_fois_le_groupe_complet);
+    ESSAI(les_epoques_perdues_se_comptent_et_ne_cachent_pas_la_reference);
     ESSAI(le_controleur_voit_un_flux_incoherent);
     ESSAI(les_reglages_et_les_tampons_impossibles_sont_refuses);
     printf("%d essais, %d échecs\n", essais, echecs);
