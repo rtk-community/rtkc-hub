@@ -185,8 +185,15 @@ panneau n'apparaît que si Open-Meteo est allumé.
   choisit. Un propriétaire sans adresse de courriel, ou dont le compte est fermé, n'est pas prévenu.
 - Ce rappel suit le réglage « Prévenir le propriétaire » (Système › Données), **éteint d'origine**, et
   demande un courriel du hub réglé (`SMTP_URL`, `SMTP_FROM`) et un journal des actions gardé au moins 7 jours.
+- Si trois courriels de suite ne partent pas, l'envoi s'arrête. Si le hub s'arrête pendant un envoi, le
+  courriel en cours se termine et aucun autre ne part. Dans les deux cas, les propriétaires qui n'ont rien reçu
+  restent à prévenir : relancez le rappel.
+- Une base sans valeur dit pourquoi : si Open-Meteo est en panne, en pause, arrêté ou à bout de quota, la liste
+  l'écrit au lieu de promettre une valeur.
 - Le budget affiché (8 relevés par case et par jour) est celui d'un relevé régulier **qui n'existe pas
-  encore** : aujourd'hui, un appel ne part que lorsque l'équipe ouvre la fiche d'une base couverte.
+  encore** : aujourd'hui, un appel ne part que lorsque l'équipe ouvre la fiche d'une base couverte. S'il y a plus
+  de cases que le quota n'en porte, la page le dit ; avec l'offre gratuite et un quota de 8 000 ou plus, elle dit
+  qu'un serveur local est nécessaire pour les autres cases.
 
 Par l'API : `GET /api/v1/meteo/bases` (équipe) et `POST /api/v1/meteo/accord/rappel` (administrateur).
 
