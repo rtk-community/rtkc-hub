@@ -81,20 +81,23 @@ def chemins(proc, pid):
     return resultat
 
 
-def chaine(hierarchie):
+def chaine(hierarchie, generateur=False):
     version, racine, feuille = hierarchie
-    if feuille == racine:
+    if feuille == racine and not generateur:
         raise ValueError("groupe de service non identifié")
     while feuille != racine:
         yield version, feuille
         feuille = feuille.parent
 
 
-def capacite(groupes, autorises):
+def capacite(groupes, autorises, generateur=False):
     """La première entrée est la feuille. Une borne partagée ne garantit pas sa disponibilité."""
     limites = {"cpu": [], "memoire": [], "cpuset": []}
     ensemble = set(autorises)
-    for v, d in chaine(groupes["cpu"]):
+    for v, d in chaine(groupes["cpu"], generateur):
+        if (generateur and v == 2 and not (d / "cpu.max").exists()
+                and "cpu" not in lire(d.parent / "cgroup.subtree_control").split()):
+            continue
         if v == 2:
             q, p = lire(d / "cpu.max").split()
         else:
@@ -103,7 +106,10 @@ def capacite(groupes, autorises):
         if not periode or q == "0":
             raise ValueError("quota inconnu")
         limites["cpu"].append(None if q == ("max" if v == 2 else "-1") else entier(q) / periode)
-    for v, d in chaine(groupes["memory"]):
+    for v, d in chaine(groupes["memory"], generateur):
+        if (generateur and v == 2 and not (d / "memory.max").exists()
+                and "memory" not in lire(d.parent / "cgroup.subtree_control").split()):
+            continue
         if v == 1 and (d / "memory.use_hierarchy").exists() and lire(d / "memory.use_hierarchy") != "1":
             raise ValueError("hiérarchie mémoire inactive")
         x = lire(d / ("memory.max" if v == 2 else "memory.limit_in_bytes"))
@@ -200,6 +206,46 @@ def conteneurs(ids):
     return [l.split() for l in lignes]
 
 
+def facultatif(fn):
+    try:
+        return fn()
+    except ERREURS:
+        return None
+
+
+def memoire_hote(proc):
+    champs_kio = {}
+    for ligne in lire(proc / "meminfo").splitlines():
+        cle, _, reste = ligne.partition(":")
+        if cle in ("MemTotal", "MemAvailable", "SwapFree"):
+            v, unite = reste.split()
+            if unite != "kB":
+                raise ValueError("unité mémoire")
+            champs_kio[cle] = entier(v) * 1024
+    return {k: champs_kio.get(k) for k in ("MemTotal", "MemAvailable", "SwapFree")}
+
+
+def complement(g, parent=False):
+    v, _, d = g["memory"]
+    if parent:
+        d = d.parent
+    def valeur(f):
+        x = lire(f)
+        return x if x == "max" else entier(x)
+    def taches():
+        f = g["pids"][2]
+        if parent:
+            f = f.parent
+            if f.name != d.name:
+                raise ValueError("groupe de tâches distinct")
+        return entier(lire(f / "pids.current"))
+    return {"memoire_octets": facultatif(lambda: entier(lire(d / ("memory.current" if v == 2 else "memory.usage_in_bytes")))),
+            "memory.high": facultatif(lambda: valeur(d / "memory.high")) if v == 2 else None,
+            "evenements": facultatif(lambda: {k: entier(x) for k, x in champs(d / "memory.events").items()}
+                                     if v == 2 else {"failcnt": entier(lire(d / "memory.failcnt"))}),
+            "taches": facultatif(taches)}
+
+
 def echantillon(ids, pids, parent, proc=Path("/proc")):
     debut = time.monotonic_ns()
     etat = {"utc_ns": time.time_ns(), "services": {}, "indisponibles": []}
@@ -217,6 +263,8 @@ def echantillon(ids, pids, parent, proc=Path("/proc")):
     etat["machine"] = obtenir("CPU hôte", lambda: machine(proc))
     etat["affinite"] = sorted(ensemble)
     etat["allocation"] = obtenir("CPU alloué", lambda: machine(proc, ensemble))
+    etat["memoire_hote"] = facultatif(lambda: memoire_hote(proc))
+    conteneurs_cpu = set()
     noms = HUB + (SIM if pids else ())
     for nom in noms:
         item = etat["services"][nom] = {}
@@ -231,6 +279,10 @@ def echantillon(ids, pids, parent, proc=Path("/proc")):
             identite = processus(proc, pid, hz)["identite"]
             item["identite"] = identite + [g["cpu"][2].stat().st_ino, g["memory"][2].stat().st_ino]
             item["capacite"] = obtenir(nom + " limites", lambda: capacite(g, os.sched_getaffinity(pid)))
+            if item["capacite"]:
+                conteneurs_cpu.update(item["capacite"]["processeurs"])
+            item["complements"] = complement(g)
+            item["mono_ns"] = time.monotonic_ns()
             item["cpu_ns"] = obtenir(nom + " CPU", lambda: cpu_ns(g["cpuacct"]))
             item.update(obtenir(nom + " mémoire", lambda: memoire(g["memory"])) or {})
             if nom in HUB:
@@ -238,16 +290,21 @@ def echantillon(ids, pids, parent, proc=Path("/proc")):
                     if g[cle][2].parent.name != parent:
                         raise ValueError("mauvais groupe parent")
                 if nom == HUB[0]:
+                    etat["groupe_commun"] = complement(g, True)
                     etat["bridage"] = obtenir("bridage Hub", lambda: bridage(g["cpu"][0], g["cpu"][2].parent))
             elif g["cpu"][2].parent.name == parent:
                 raise ValueError("simulateur dans le groupe du Hub")
         except ERREURS as e:
             erreurs.append(nom + " (" + type(e).__name__ + ")")
+    etat["cpus_conteneurs"] = sorted(conteneurs_cpu)
+    etat["conteneurs"] = obtenir("CPU conteneurs", lambda: machine(proc, conteneurs_cpu)) if conteneurs_cpu else None
     for i, pid in enumerate(pids):
         nom = "usagers" if i == len(pids) - 1 else "stations-" + str(i)
         def generateur():
+            t = time.monotonic_ns()
             item = processus(proc, pid, hz)
-            item["capacite"] = capacite(chemins(proc, pid), os.sched_getaffinity(pid))
+            item["mono_ns"] = t
+            item["capacite"] = capacite(chemins(proc, pid), os.sched_getaffinity(pid), generateur=True)
             return item
         etat["services"][nom] = obtenir(nom, generateur)
     etat["mono_ns"] = (debut + time.monotonic_ns()) // 2
@@ -271,6 +328,17 @@ def serie(points):
     return intervalles
 
 
+def reguliere(points, secondes):
+    intervalles = serie(points)
+    if sum(intervalles) < (secondes - 2) * 10**9 or sum(intervalles) > (secondes + 2) * 10**9:
+        raise ValueError("durée totale")
+    for i, ns in enumerate(intervalles):
+        attendu = min(5, secondes - i * 5)
+        if attendu <= 0 or abs(ns - attendu * 10**9) > 10**9:
+            raise ValueError("intervalle")
+    return True
+
+
 def moyenne(points, nom):
     lignes = [p["services"][nom] for p in points]
     if not all(lignes):
@@ -278,7 +346,7 @@ def moyenne(points, nom):
     for cle in ("identite", "capacite"):
         if not lignes[0][cle] or any(x[cle] != lignes[0][cle] for x in lignes):
             raise ValueError("identité ou enveloppe modifiée")
-    intervalles = serie(points)
+    intervalles = serie(lignes)
     duree = sum(intervalles)
     cpu = [ecart(a["cpu_ns"], b["cpu_ns"]) for a, b in zip(lignes, lignes[1:])]
     ram = [entier(x["memoire_octets"]) for x in lignes]
@@ -348,7 +416,11 @@ def synthese(points, n, manques, echecs):
         return sum(ecart(x, y) for x, y in zip(s, s[1:]))
     if len(points) < 2 or not points[0].get("affinite") or any(p.get("affinite") != points[0].get("affinite") for p in points):
         manques.append("bornes ou affinité")
+    if any(p.get("cpus_conteneurs") != points[0].get("cpus_conteneurs") for p in points):
+        manques.append("processeurs des conteneurs modifiés")
     return {"services": services,
+            "conteneurs_occupee_pct": (mesure("CPU conteneurs", lambda: occupation(points, "conteneurs"))
+                                        if points and points[0].get("cpus_conteneurs") else None),
             "machine_occupee_pct": mesure("charge hôte", lambda: occupation(points, "machine")),
             "allocation_occupee_pct": mesure("charge allouée", lambda: occupation(points, "allocation")),
             "generateur_coeur_pct_max": (round(max(services[k]["coeur_pct"] for k in generateurs), 1)
