@@ -144,9 +144,9 @@ var Vigie = (function () {
   function lire(chemin) { return api(chemin).catch(function (e) { if (e instanceof Muet) { throw e; } return null; }); }
 
   // ---- balisage
-  // Un propriétaire de bases ne voit que ses bases, leur signal, ses alertes et son compte : les autres
+  // Un propriétaire de bases ne voit que ses bases, leur signal, leurs rapports de qualité, ses alertes et son compte : les autres
   // pages répondent 403 pour lui (comme le menu de navigation des groupes).
-  var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "alertes.html": 1, "comptes.html": 1 };
+  var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "bases-qualite.html": 1, "alertes.html": 1, "comptes.html": 1 };
   function permise(page) { return !(etat.me && etat.me.role === "owner") || PROPRIETAIRE[page] === 1; }
   // Sous-onglets propres au hub C, ajoutés après ceux des gabarits (gabarits.js ne se modifie pas à la main).
   var SOUS_AJOUTES = { "serveur.html": { fr: [["dns-repartition.html", "DNS dynamique"]], en: [["dns-repartition.html", "Dynamic DNS"]] } };
