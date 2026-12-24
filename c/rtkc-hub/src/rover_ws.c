@@ -58,7 +58,12 @@
  * (8 Kio de trames, avec leurs en-têtes WebSocket) et des PONG tiennent dans la différence. */
 #define OUT_PAUSE (OUT_MAX - (size_t)32 * 1024)
 /* Des données attendent et rien ne part vers le rover pendant ce temps : il ne lit plus, sa place
- * est rendue (le Rust l'attendait sans limite). Un rover lent qui lit relance le délai. */
+ * est rendue (le Rust l'attendait sans limite). « Partir » : être pris par le noyau, qui a ses propres
+ * tampons. Deux conséquences :
+ *   - il ne redit « place libre » qu'une fois une bonne part de son tampon vidée : un rover qui lit
+ *     sans arrêt, mais très lentement (quelques ko/s) un flux plus rapide que lui, peut être coupé ;
+ *   - tant que ses tampons ne sont pas pleins, tout part : un rover qui ne lit pas un flux à très
+ *     faible débit garde sa place longtemps. La mémoire reste bornée (OUT_MAX). */
 #define WRITE_STALL_S 30
 
 /* S_DEAD : fin décidée, la session est libérée par un événement différé (t_end) : une fonction

@@ -59,5 +59,7 @@ d'appareil (vérifié dans `scripts/rover-ws-check.py` : base servie rétrograd�
 
 **Limites (hub en C)** : 256 Kio au plus en attente d'envoi par session, réponses aux PING et
 événements compris. Un client qui ne lit pas est déconnecté sans trame de fermeture dès que cette
-limite serait dépassée, ou après 30 s sans que rien ne parte vers lui : il se reconnecte avec un
-nouveau ticket.
+limite serait dépassée, ou après 30 s sans que rien ne parte vers lui. Un client qui lit à quelques
+ko/s un flux plus rapide que lui peut l'être aussi. Dans les deux cas, il se reconnecte avec un nouveau
+ticket. Les 30 s ne partent qu'une fois pleins les tampons réseau du système : sur un flux à très
+faible débit, la coupure peut venir bien plus tard.
