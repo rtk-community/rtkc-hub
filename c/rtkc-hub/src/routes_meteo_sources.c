@@ -306,13 +306,14 @@ typedef enum {
 	APP_CLE,       /* clé illisible : rien n'est envoyé, rien n'est compté */
 	APP_ERREUR,    /* base de données, adresse */
 	APP_REJET_SOURCE, /* 400 : la source refuse la demande (réglage, position) ; pas une panne */
+	APP_SANS_ACCORD,  /* accord effacé pendant l'appel : la réponse n'est ni gardée ni montrée */
 } app_res;
 
 static const char *app_nom(app_res r)
 {
 	static const char *const n[] = {"ok",       "sans_donnee", "rejetee", "refus",   "echec",  "debit",
 					"attente", "quota",       "suspendue", "occupe", "cle_illisible", "erreur",
-					"rejet_source"};
+					"rejet_source", "sans_accord"};
 	return n[r];
 }
 
@@ -388,6 +389,26 @@ static bool obs_ranger(mh_db *db, const char *source, const char *kind, const mh
 	return ok;
 }
 
+static bool accord_donne(mh_db *db, const char *mp);
+
+/* Range la réponse obtenue pour la base `mp`, si son accord est ENCORE là. L'appel à la source dure plusieurs
+ * secondes : relu et rangé sous le verrou des accords, un accord effacé entre-temps ne laisse rien derrière lui. */
+static app_res obs_ranger_accord(mh_db *db, const char *mp, const mh_meteo_module *mod, const mh_meteo_cellule *c,
+				 const mh_meteo_obs *o)
+{
+	if (mh_db_begin(db) != 0)
+		return APP_ERREUR;
+	app_res res = !mh_meteo_accords_verrouiller(db) ? APP_ERREUR
+		      : !accord_donne(db, mp)		? APP_SANS_ACCORD
+		      : obs_ranger(db, mod->id, mod->kind, c, o) ? APP_OK
+								 : APP_ERREUR;
+	if (res != APP_OK || mh_db_commit(db) != 0) {
+		mh_db_rollback(db);
+		return res == APP_OK ? APP_ERREUR : res;
+	}
+	return APP_OK;
+}
+
 /* Analyse d'une réponse : le crochet « par cellule » du module quand il existe, sinon l'analyseur. */
 static mh_meteo_an analyser_reponse(const mh_meteo_module *mod, const mh_buf *corps, int64_t now,
 				    const mh_meteo_cellule *c, mh_meteo_obs *obs, char *err, size_t el)
@@ -429,9 +450,9 @@ static void partage_garder(const char *module, const char *url, int64_t now, con
 }
 
 /* Un appel à la source pour une cellule : limites, clé, requête bornée, analyse, état. Le verrou garde
- * l'état et l'appel sortant : jamais deux appels en même temps. Rien n'est rangé si `stocker` est faux
- * (appel d'essai). */
-static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_meteo_cellule *c, bool stocker,
+ * l'état et l'appel sortant : jamais deux appels en même temps. `mp` : la base dont l'accord permet cet appel,
+ * relu avant de ranger la réponse ; nul (appel d'essai) : rien n'est rangé. */
+static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_meteo_cellule *c, const char *mp,
 		    app_sortie *s)
 {
 	*s = (app_sortie){.res = APP_ERREUR};
@@ -453,8 +474,8 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		mh_meteo_an an = analyser_reponse(mod, &b, now, c, &s->obs, err, sizeof err);
 		s->http = 200;
 		s->res = an == MH_METEO_AN_OK ? APP_OK : an == MH_METEO_AN_SANS_DONNEE ? APP_SANS_DONNEE : APP_REJETEE;
-		if (s->res == APP_OK && stocker && !obs_ranger(db, mod->id, mod->kind, c, &s->obs))
-			s->res = APP_ERREUR;
+		if (s->res == APP_OK && mp)
+			s->res = obs_ranger_accord(db, mp, mod, c, &s->obs);
 		if (s->res != APP_OK)
 			s->obs = (mh_meteo_obs){0};
 		snprintf(s->motif, sizeof s->motif, "%s", s->res == APP_OK ? "" : err[0] ? err : "pas de valeur pour cette cellule");
@@ -593,9 +614,10 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		s->res = an == MH_METEO_AN_OK ? APP_OK : an == MH_METEO_AN_SANS_DONNEE ? APP_SANS_DONNEE : APP_REJETEE;
 	}
 	mh_buf_free(&corps);
-	if (s->res == APP_OK && stocker && !obs_ranger(db, mod->id, mod->kind, c, &s->obs)) {
-		s->res = APP_ERREUR; /* rien de rangé : on ne dit pas « ok » */
-		issue = MH_METEO_ISSUE_REJETEE;
+	if (s->res == APP_OK && mp) {
+		s->res = obs_ranger_accord(db, mp, mod, c, &s->obs);
+		if (s->res == APP_ERREUR)
+			issue = MH_METEO_ISSUE_REJETEE; /* rien de rangé : on ne dit pas « ok » */
 	}
 	if (s->res != APP_OK)
 		s->obs = (mh_meteo_obs){0}; /* jamais de valeur d'une réponse refusée */
@@ -614,7 +636,9 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 	s->dans_s = e.attente_jusqu > now ? e.attente_jusqu - now : 0;
 	if (mh_meteo_limite_active(&e, hote, now) && e.limite_jusqu - now > s->dans_s)
 		s->dans_s = e.limite_jusqu - now;
-	if (s->res != APP_OK)
+	if (s->res == APP_SANS_ACCORD)
+		mh_info("météo : accord effacé pendant un appel, réponse non gardée");
+	else if (s->res != APP_OK)
 		mh_warn("météo : module %s : %s", mod->id, e.motif[0] ? e.motif : "échec");
 nettoyer:
 	(void)cle_posee;
@@ -1252,8 +1276,6 @@ static void altitude_ajouter(mh_ctx *c, mh_db *db, const char *mp, const mh_mete
 	(void)json_object_set_new(latest, "altitude", a);
 }
 
-static bool accord_donne(mh_db *db, const char *mp);
-
 /* Accord des bases locales (non archivées) de cette case : 0 (aucune base dans la case), 1 (au moins une
  * base de la case a donné son accord), 2 (des bases, aucune avec accord), -1 (base de données en échec). */
 static int cellule_accord(mh_db *db, const mh_meteo_cellule *cel)
@@ -1325,7 +1347,7 @@ void mh_h_c_seul_meteo_sources_essai(mh_ctx *c)
 		goto corps;
 	}
 	app_sortie s;
-	appeler(db, &g, rang, &cel, false, &s);
+	appeler(db, &g, rang, &cel, nullptr, &s);
 	char det[96];
 	snprintf(det, sizeof det, "{\"module\": \"%s\", \"result\": \"%s\"}", id, app_nom(s.res));
 	if (s.res != APP_OCCUPE && !journaliser(db, u.id, "meteo_sources_essai", "sources", det)) {
@@ -1378,6 +1400,14 @@ static bool accord_donne(mh_db *db, const char *mp)
 	const char *v[1] = {cle};
 	PGresult *r = mh_q(db, "SELECT 1 FROM settings WHERE key = $1 AND value = '{\"enabled\": true}'::jsonb", 1, v, nullptr);
 	bool ok = mh_db_ok(r) && PQntuples(r) == 1;
+	PQclear(r);
+	return ok;
+}
+
+bool mh_meteo_accords_verrouiller(mh_db *db)
+{
+	PGresult *r = mh_q(db, "SELECT pg_advisory_xact_lock(hashtextextended('meteo:accord', 0))", 0, nullptr, nullptr);
+	bool ok = mh_db_ok(r);
 	PQclear(r);
 	return ok;
 }
@@ -1445,7 +1475,7 @@ bool mh_meteo_accord_oublier(mh_db *db, const char *mp, int64_t acteur)
 	       reglage_lire(db, &g, &ill, nullptr) == 0 && cellule_oublier(db, mp, &g);
 }
 
-/* L'accord est-il encore à donner par ce compte ? Dans la transaction, ligne de la base verrouillée : un
+/* La base est-elle encore à ce compte ? Dans la transaction, ligne de la base verrouillée : un
  * changement de propriétaire en cours est attendu, et l'accord de l'ancien ne revient pas après lui.
  * 1 (oui), 0 (la base n'est plus à lui), -1 (base en échec). */
 static int encore_a_lui(mh_db *db, const char *mp, int64_t id)
@@ -1501,19 +1531,19 @@ void mh_h_c_seul_bases_meteo_accord(mh_ctx *c)
 		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
 		goto corps;
 	}
-	bool avant = accord_donne(db, mp);
 	mh_meteo_reglage g;
 	bool ill;
 	if (reglage_lire(db, &g, &ill, nullptr) != 0 || mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto corps;
 	}
-	int lui = on ? encore_a_lui(db, mp, u.id) : 1;
+	int lui = !mh_meteo_accords_verrouiller(db) ? -1 : on || u.role < MH_ROLE_ADMIN ? encore_a_lui(db, mp, u.id) : 1;
 	if (lui != 1) {
 		mh_db_rollback(db);
 		mh_api_error(c, lui < 0 ? MH_E_INTERNAL : MH_E_FORBIDDEN, nullptr, nullptr, 0);
 		goto corps;
 	}
+	bool avant = accord_donne(db, mp);
 	char cle[160];
 	snprintf(cle, sizeof cle, CLE_ACCORD "%s", mp);
 	const char *v2[1] = {cle};
@@ -1764,13 +1794,14 @@ void mh_h_c_seul_bases_meteo(mh_ctx *c)
 	serie = json_array();
 	json_t *dernier = json_null();
 	int64_t now = (int64_t)time(nullptr);
+	char la[16] = "", lo[16] = "";
 	if (!raison) {
 		/* données gardées trop longtemps : purge au passage */
 		if (!purger(db, g.conservation_j)) {
 			mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 			goto out;
 		}
-		char la[16], lo[16], rs[16];
+		char rs[16];
 		mh_meteo_cd_texte(cel.lat_cd, la);
 		mh_meteo_cd_texte(cel.lon_cd, lo);
 		snprintf(rs, sizeof rs, "%" PRIu32, g.refresh_s);
@@ -1784,8 +1815,16 @@ void mh_h_c_seul_bases_meteo(mh_ctx *c)
 		r = nullptr;
 		if (!frais) {
 			app_sortie s;
-			appeler(db, &g, rang, &cel, true, &s);
+			appeler(db, &g, rang, &cel, mp, &s);
+			if (!accord_donne(db, mp)) {
+				/* effacé pendant l'appel : même réponse que sans accord, aucune valeur, pas de case */
+				accord = false;
+				raison = "pas d'accord pour cette base";
+				cel = (mh_meteo_cellule){0};
+			}
 		}
+	}
+	if (!raison) {
 		char js[16];
 		snprintf(js, sizeof js, "%" PRId64, jours);
 		const char *vs[4] = {g.module, la, lo, js};

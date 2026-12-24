@@ -432,6 +432,11 @@ static int proprietaire_change(mh_ctx *c, mh_db *db, const char *mp, int64_t nou
 	char t[32];
 	mh_i64s(nouveau, t);
 	const char *v[2] = {mp, nouveau != 0 ? t : nullptr};
+	if (!mh_meteo_accords_verrouiller(db)) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		return -1;
+	}
 	PGresult *r = mh_q(db, "SELECT owner_id IS DISTINCT FROM $2::bigint FROM bases WHERE mountpoint = $1 FOR UPDATE", 2, v, nullptr);
 	bool change = mh_db_ok(r) && PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
 	if (mh_tx_step(c, db, r) != 0)

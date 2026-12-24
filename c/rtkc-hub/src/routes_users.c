@@ -328,6 +328,8 @@ out:
  * aucune base ne peut lui être donnée entre-temps. Dans la transaction ; faux : annuler. */
 static bool accords_meteo_oublier(mh_db *db, const char *ids, int64_t acteur)
 {
+	if (!mh_meteo_accords_verrouiller(db))
+		return false;
 	const char *v[1] = {ids};
 	PGresult *r = mh_q(db, "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", 1, v, nullptr);
 	bool ok = mh_db_ok(r);

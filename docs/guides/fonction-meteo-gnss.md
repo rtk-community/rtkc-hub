@@ -171,7 +171,8 @@ base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un
 **retirer** : les valeurs gardées pour la case sont alors effacées, sauf si une autre base avec accord
 est dans la même case. **Quand une base change de propriétaire** (ou n'en a plus, par exemple parce que
 son compte est supprimé), l'accord de l'ancien est effacé de la même façon ; le nouveau propriétaire
-décide à son tour. À l'écran : page **Bases**, bandeau « Voir et décider », ou fiche d'une base, onglet
+décide à son tour. Si le hub était justement en train d'interroger le service, la réponse n'est ni gardée
+ni montrée. À l'écran : page **Bases**, bandeau « Voir et décider », ou fiche d'une base, onglet
 « Accès et droits », rangée « Météo de cette base ». Le point qui serait envoyé est montré avant l'accord.
 
 **Lire les valeurs d'une base.** Fiche de la base, onglet **Qualité**, carte « Météo de cette base » :
