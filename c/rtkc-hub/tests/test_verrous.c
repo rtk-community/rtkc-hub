@@ -16,7 +16,7 @@ static bool bloque;
 static int observer(pthread_mutex_t *mu)
 {
 	mh_entree(&mesure);
-	uint64_t debut = mh_instant_us();
+	uint64_t debut = mh_attentes_us();
 	int r = pthread_mutex_trylock(mu);
 	if (r == EBUSY) {
 		pthread_mutex_lock(&porte);
@@ -25,7 +25,7 @@ static int observer(pthread_mutex_t *mu)
 		pthread_mutex_unlock(&porte);
 		r = pthread_mutex_lock(mu);
 	}
-	mh_sortie(&mesure, debut, mh_instant_us());
+	mh_sortie(&mesure, debut, mh_attentes_us());
 	return r;
 }
 
