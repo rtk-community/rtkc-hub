@@ -239,6 +239,32 @@ static int exec_update(mh_ctx *c, PGresult *r)
 	return ok ? 0 : -1;
 }
 
+/* Pose l'adresse de courriel (`courriel`) ou l'état « désactivé » du compte v[0] à v[1] ; si la
+ * valeur a changé, annule les liens « mot de passe oublié » encore ouverts du compte (écart
+ * voulu avec le Rust). Deux requêtes, dans cet ordre : la première prend le compte et attend une
+ * demande de lien en cours, la seconde voit donc le lien inscrit. 0, ou -1 (erreur écrite). */
+static int maj_et_liens(mh_ctx *c, mh_db *db, bool courriel, const char *const v[2])
+{
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN", 0);
+		return -1;
+	}
+	PGresult *r = courriel
+			      ? mh_q(db, "UPDATE users SET email = $2 WHERE id = $1 AND email IS DISTINCT FROM $2", 2, v, nullptr)
+			      : mh_q(db, "UPDATE users SET disabled = $2 WHERE id = $1 AND disabled IS DISTINCT FROM $2", 2, v, nullptr);
+	bool change = mh_db_ok(r) && strcmp(PQcmdTuples(r), "0") != 0;
+	if (mh_tx_step(c, db, r))
+		return -1;
+	if (change && mh_tx_step(c, db, mh_q(db, "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+					     1, v, nullptr)))
+		return -1;
+	if (mh_db_commit(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT", 0);
+		return -1;
+	}
+	return 0;
+}
+
 /* PATCH /api/v1/users/{id} */
 void mh_h_core_update_user(mh_ctx *c)
 {
@@ -295,7 +321,7 @@ void mh_h_core_update_user(mh_ctx *c)
 			goto done;
 		}
 		const char *v[2] = {ids, f[1].b ? "true" : "false"};
-		if (exec_update(c, mh_q(db, "UPDATE users SET disabled = $2 WHERE id = $1", 2, v, nullptr)))
+		if (maj_et_liens(c, db, false, v))
 			goto done;
 	}
 	if (f[2].present) {
@@ -310,7 +336,7 @@ void mh_h_core_update_user(mh_ctx *c)
 		if (!sql_text_ok(c, f[3].s, f[3].len))
 			goto done;
 		const char *v[2] = {ids, f[3].s};
-		if (exec_update(c, mh_q(db, "UPDATE users SET email = $2 WHERE id = $1", 2, v, nullptr)))
+		if (maj_et_liens(c, db, true, v))
 			goto done;
 	}
 	if (set_channels(c, db, id, &f[4], &f[5]) != 0)
@@ -419,8 +445,9 @@ void mh_h_core_my_channels(mh_ctx *c)
 /* Changer SON courriel : 0 si l'adresse demandée est déjà celle du compte (rien à faire), 1 si
  * elle a été changée, -1 (erreur écrite). Le courriel reçoit le lien de « mot de passe oublié » :
  * sans cette vérification, une session volée suffisait à prendre le compte. Le mot de passe actuel
- * est donc exigé dès que l'adresse change (pas quand elle est renvoyée telle quelle), et le
- * changement est noté dans le journal de modération, sans l'adresse. */
+ * est donc exigé dès que l'adresse change (pas quand elle est renvoyée telle quelle), le
+ * changement est noté dans le journal de modération, sans l'adresse, et les liens déjà envoyés à
+ * l'ancienne adresse sont annulés. */
 static int changer_mon_courriel(mh_ctx *c, mh_db *db, const mh_user *u, const char *e, const mh_field *mdp)
 {
 	char ids[32];
@@ -456,6 +483,8 @@ static int changer_mon_courriel(mh_ctx *c, mh_db *db, const mh_user *u, const ch
 	}
 	const char *lv[2] = {ids, ids};
 	if (mh_tx_step(c, db, mh_q(db, "UPDATE users SET email = NULLIF($2, '') WHERE id = $1", 2, v, nullptr)) ||
+	    mh_tx_step(c, db, mh_q(db, "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+				1, v, nullptr)) ||
 	    mh_tx_step(c, db, mh_qt(db, "INSERT INTO moderation_log (actor, action, target, details) VALUES ($1, 'email_changed', $2, '{}'::jsonb)",
 				 2, lv, nullptr, ((const unsigned[]){INT8OID, 0}))))
 		return -1;
