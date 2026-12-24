@@ -68,5 +68,5 @@ H066;Réseau;Nouvelle transformation RTCM;transformations.html#nouvelle;Réseau 
 H067;Réseau;Taille et forme des tuiles VBS;vbs.html#zones;Réseau › VBS;2;2;VBS actif hors démonstration, modification réservée aux administrateurs
 H068;Réseau;Météo et ionosphère;meteo.html;Réseau › Météo et ionosphère;2;2;Toujours visible, même éteinte ; modification réservée aux administrateurs
 H069;Réseau;Open-Meteo;meteo.html#open-meteo;Réseau › Météo et ionosphère;2;2;Interrupteur, adresse, budget et essai réservés aux administrateurs
-H070;Réseau;Ionosphère · ROTI et indice Kp;meteo.html#ionosphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
+H070;Réseau;Ionosphère · ROTI et indice Kp;meteo.html#ionosphere;Réseau › Météo et ionosphère;2;2;Valeurs visibles par l'équipe une fois allumé ; interrupteurs réservés aux administrateurs
 H071;Réseau;Troposphère · SINEX-TRO et EPN;meteo.html#troposphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
