@@ -193,6 +193,30 @@ static bool validate(int64_t expected, double cpus, uint64_t mem_mib, const json
 
 static const char FAIL[] = "répartition invalide : conserver au moins un cœur et 2 Gio pour Hub/caster";
 
+static json_t *durees(const mh_attente *a)
+{
+	json_int_t n = (json_int_t)atomic_load(&a->termines);
+	return json_pack("{s:I,s:I,s:I,s:o,s:o}",
+			 "en_cours", (json_int_t)atomic_load(&a->en_cours), "mesures", n,
+			 "sans_duree", (json_int_t)atomic_load(&a->sans_duree),
+			 "total_us", n ? json_integer((json_int_t)atomic_load(&a->total_us)) : json_null(),
+			 "max_us", n ? json_integer((json_int_t)atomic_load(&a->max_us)) : json_null());
+}
+
+static json_t *releve_attentes(const mh_app *app)
+{
+	const mh_attentes_http *a = &app->attentes;
+	const mh_attentes_sql *sql = mh_db_attentes(app->db);
+	time_t maintenant = time(nullptr);
+	return json_pack("{s:s,s:o,s:o,s:o,s:o,s:o,s:o,s:o,s:I}",
+			 "source", "back-office", "unix_s", maintenant == (time_t)-1 ? json_null() :
+			 json_integer((json_int_t)maintenant),
+			 "file", durees(&a->file), "traitement", durees(&a->traitement),
+			 "rappel", durees(&a->rappel), "station", durees(&a->station),
+			 "acquisition_sql", durees(&sql->acquisition), "possession_sql", durees(&sql->possession),
+			 "echecs_sql", (json_int_t)atomic_load(&sql->refus));
+}
+
 /* GET /api/v1/host/resources (équipe) */
 void mh_h_resources_get(mh_ctx *c)
 {
@@ -205,6 +229,11 @@ void mh_h_resources_get(mh_ctx *c)
 		goto out;
 	if (!mh_staff(c, &u))
 		goto done;
+	/* Lecture légère réservée à l'équipe, sans appel au contrôleur de l'hôte. */
+	if (mh_slice_eq(c->req->query, "attentes=1")) {
+		mh_resp_json(c, 200, releve_attentes(c->app));
+		goto done;
+	}
 	PGresult *r = mh_q(db, SQL_RES_POLICY, 0, nullptr, nullptr);
 	if (mh_db_ok(r) && PQntuples(r) == 0) {
 		PQclear(r);

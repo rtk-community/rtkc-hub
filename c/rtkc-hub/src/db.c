@@ -25,7 +25,8 @@ struct mh_db {
 	const char *sql[STMT_SLOTS];
 	unsigned id[STMT_SLOTS];
 	unsigned next_id;
-	bool in_use;
+	bool in_use, pretee;
+	uint64_t pret_us;
 	int borne_ms; /* > 0 : délai de chaque requête (mh_db_connect_borne) */
 	bool perdue;  /* une requête n'a pas eu sa réponse dans ce délai */
 };
@@ -37,6 +38,7 @@ struct mh_db_pool {
 	pthread_mutex_t mu;
 	pthread_cond_t cv;
 	bool closing;
+	mh_attentes_sql attentes;
 };
 
 static void notice_quiet(void *arg, const PGresult *res)
@@ -223,7 +225,7 @@ void mh_db_pool_close(mh_db_pool *p)
 	free(p);
 }
 
-mh_db *mh_db_acquire(mh_db_pool *p, int timeout_ms)
+static mh_db *prendre(mh_db_pool *p, int timeout_ms)
 {
 	struct timespec dl;
 	clock_gettime(CLOCK_REALTIME, &dl);
@@ -285,6 +287,28 @@ mh_db *mh_db_acquire(mh_db_pool *p, int timeout_ms)
 	return nullptr;
 }
 
+const mh_attentes_sql *mh_db_attentes(const mh_db_pool *p)
+{
+	return &p->attentes;
+}
+
+/* Inclut la reconnexion éventuelle. Un échec ne démarre aucun prêt. */
+mh_db *mh_db_acquire(mh_db_pool *p, int timeout_ms)
+{
+	uint64_t debut = mh_instant_us();
+	mh_entree(&p->attentes.acquisition);
+	mh_db *db = prendre(p, timeout_ms);
+	uint64_t fin = mh_instant_us();
+	mh_sortie(&p->attentes.acquisition, debut, fin);
+	if (db) {
+		db->pretee = true;
+		db->pret_us = fin;
+		mh_entree(&p->attentes.possession);
+	} else
+		atomic_fetch_add(&p->attentes.refus, 1);
+	return db;
+}
+
 void mh_db_release(mh_db_pool *p, mh_db *db)
 {
 	if (!db)
@@ -296,6 +320,10 @@ void mh_db_release(mh_db_pool *p, mh_db *db)
 		PQclear(r);
 	}
 	pthread_mutex_lock(&p->mu);
+	if (db->pretee) {
+		db->pretee = false;
+		mh_sortie(&p->attentes.possession, db->pret_us, mh_instant_us());
+	}
 	db->in_use = false;
 	pthread_cond_signal(&p->cv);
 	pthread_mutex_unlock(&p->mu);
