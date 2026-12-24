@@ -733,7 +733,7 @@ void mh_h_storage_action(mh_ctx *c)
 		goto done;
 	}
 	/* Déplacer la base pendant une mise à jour du hub : refusé avant de consommer le plan. */
-	if (!strcmp(cmd, "apply") && mh_maj_refuser(c, MH_MAJ_REFUS))
+	if (!strcmp(cmd, "apply") && mh_maj_refuser_action(c, db))
 		goto done;
 	if (strcmp(cmd, "status") != 0) {
 		if (mh_step_up(c, db, &u) != 0 || begin(c, db) != 0)

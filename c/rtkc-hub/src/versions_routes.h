@@ -19,6 +19,9 @@ void mh_versions_relevees(mh_db *db, const json_t *updates);
 
 /* Pendant une mise à jour du hub : 409 avec `pourquoi`, et vrai. */
 NODISCARD bool mh_maj_refuser(mh_ctx *c, const char *pourquoi);
+/* Le même refus, et aussi quand une mise à jour du hub est demandée et attend la machine : une autre
+ * action prendrait sa place sans un mot. Vrai aussi après une erreur de la base (réponse faite). */
+NODISCARD bool mh_maj_refuser_action(mh_ctx *c, mh_db *db);
 #define MH_MAJ_REFUS "refusé : le hub se met à jour. À redemander quand le bandeau dira « terminée »."
 
 #endif

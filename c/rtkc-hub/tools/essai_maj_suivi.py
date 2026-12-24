@@ -7,7 +7,7 @@ Lance le hub C seul sur une base PostgreSQL jetable (tools/base_jetable.sh), sur
 que la machine écrit (maj-suivi.json) est écrit par l'essai. Rien n'est installé ni redémarré. Vérifie :
 qui peut lire ; ce qui est rendu et ce qui ne l'est pas ; demande qui attend, puis prise en charge ;
 pendant une mise à jour, refus (409) de demander, d'annuler et de déplacer des données, sans rien
-changer ; « sans nouvelles » et fichier abîmé ne bloquent jamais ; « Rechercher » reste permis.
+changer ; mise à jour demandée jamais remplacée par une autre action ; « sans nouvelles » et fichier abîmé ne bloquent jamais ; « Rechercher » reste permis.
 
   tools/base_jetable.sh python3 -I tools/essai_maj_suivi.py [--c build/mh-backoffice-san]
 """
@@ -101,10 +101,22 @@ def essais(args, st, racine):
         v = lire()
         verifier('demande montrée avec son heure', s == 200 and v['etat'] == 'aucun' and v['demande']['action'] == 'hub-update'
                  and v['demande']['requested_at'].endswith('Z'), json.dumps(v))
+        for action in ('reboot', 'upgrade', 'prune'):
+            s, e = appel(port, 'POST', DEMANDE, admin, {'action': action})
+            verifier(f'{action} pendant l\'attente : 409, la mise à jour reste demandée', s == 409 and "l'annuler d'abord" in e['error'] and attente() == 'hub-update', f'{s} {e} {attente()}')
+        s, e = appel(port, 'POST', '/api/v1/host/storage', admin, {'command': 'apply', 'plan_token': 'a' * 64, 'confirmed': True})
+        verifier('déplacer des données pendant l\'attente : 409', s == 409 and "l'annuler d'abord" in e['error'], f'{s} {e}')
+        s, _ = appel(port, 'POST', DEMANDE, admin, {'action': 'hub-update'})
+        verifier('une mise à jour peut être redemandée', s == 200 and attente() == 'hub-update', f'{s} {attente()}')
+        psql(st['pg_port'], "UPDATE host_state SET requested_at = now() - interval '11 minutes' WHERE id = 1")
+        verifier('demande jamais prise : ne bloque plus après 10 minutes', appel(port, 'POST', DEMANDE, admin, {'action': 'prune'})[0] == 200)
+        appel(port, 'DELETE', DEMANDE, admin)
+        appel(port, 'POST', DEMANDE, admin, {'action': 'hub-update'})
         suivi(etat='reussie', debut=heure(-600), fin=heure(-300))
         verifier('mise à jour plus ancienne finie : la demande attend toujours', (lire()['demande'] or {}).get('action') == 'hub-update')
         suivi(etat='reussie', debut=heure(2), fin=heure(3))
-        verifier('mise à jour faite depuis : plus rien en attente', lire()['demande'] is None)
+        verifier('mise à jour faite depuis : plus rien en attente, redémarrer est permis', lire()['demande'] is None
+                 and appel(port, 'POST', DEMANDE, admin, {'action': 'reboot'})[0] == 200)
         appel(port, 'DELETE', DEMANDE, admin)
         appel(port, 'POST', DEMANDE, admin, {'action': 'prune'})
         fichier.unlink()

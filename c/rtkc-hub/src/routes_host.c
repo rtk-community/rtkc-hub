@@ -570,7 +570,9 @@ void mh_h_host_request(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "agent serveur non configuré (HOST_AGENT_TOKEN)", 0);
 		goto done;
 	}
-	if (mh_nul_500(c, u.name, u.name_len) || mh_maj_refuser(c, MH_MAJ_REFUS))
+	/* Une mise à jour du hub peut en remplacer une autre encore en attente ; rien d'autre ne le peut. */
+	bool maj = version || !strcmp(f[0].s, "hub-update");
+	if (mh_nul_500(c, u.name, u.name_len) || (maj ? mh_maj_refuser(c, MH_MAJ_REFUS) : mh_maj_refuser_action(c, db)))
 		goto done;
 	if (version) {
 		int ici = mh_versions_installable(db, version);
