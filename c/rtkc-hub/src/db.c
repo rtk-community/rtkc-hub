@@ -295,10 +295,10 @@ const mh_attentes_sql *mh_db_attentes(const mh_db_pool *p)
 /* Inclut la reconnexion éventuelle. Un échec ne démarre aucun prêt. */
 mh_db *mh_db_acquire(mh_db_pool *p, int timeout_ms)
 {
-	uint64_t debut = mh_instant_us();
+	uint64_t debut = mh_attentes_us();
 	mh_entree(&p->attentes.acquisition);
 	mh_db *db = prendre(p, timeout_ms);
-	uint64_t fin = mh_instant_us();
+	uint64_t fin = mh_attentes_us();
 	mh_sortie(&p->attentes.acquisition, debut, fin);
 	if (db) {
 		db->pretee = true;
@@ -322,7 +322,7 @@ void mh_db_release(mh_db_pool *p, mh_db *db)
 	pthread_mutex_lock(&p->mu);
 	if (db->pretee) {
 		db->pretee = false;
-		mh_sortie(&p->attentes.possession, db->pret_us, mh_instant_us());
+		mh_sortie(&p->attentes.possession, db->pret_us, mh_attentes_us());
 	}
 	db->in_use = false;
 	pthread_cond_signal(&p->cv);

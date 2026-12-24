@@ -21,7 +21,7 @@ typedef struct {
 	_Atomic uint64_t refus;
 } mh_attentes_sql;
 
-static inline uint64_t mh_instant_us(void)
+static inline uint64_t mh_attentes_us(void)
 {
 	struct timespec t;
 	if (clock_gettime(CLOCK_MONOTONIC, &t))

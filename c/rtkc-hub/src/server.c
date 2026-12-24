@@ -243,7 +243,7 @@ static void *worker_main(void *arg)
 		pthread_mutex_unlock(&s->mu);
 		j->next = nullptr;
 		mh_attentes_http *a = &s->app->attentes;
-		uint64_t debut = mh_instant_us();
+		uint64_t debut = mh_attentes_us();
 		mh_sortie(&a->file, j->entree_us, debut);
 		mh_entree(&a->traitement);
 		static const char prefixe[] = "/api/v1/station/";
@@ -253,7 +253,7 @@ static void *worker_main(void *arg)
 		if (station)
 			mh_entree(&a->station);
 		run_job(s, j);
-		uint64_t fin = mh_instant_us();
+		uint64_t fin = mh_attentes_us();
 		if (station)
 			mh_sortie(&a->station, debut, fin);
 		mh_sortie(&a->traitement, debut, fin);
@@ -379,7 +379,7 @@ static void submit(struct conn *c, bool preflight)
 	s->inflight++;
 	bufferevent_disable(c->bev, EV_READ);
 	pthread_mutex_lock(&s->mu);
-	j->entree_us = mh_instant_us();
+	j->entree_us = mh_attentes_us();
 	mh_entree(&s->app->attentes.file);
 	if (s->queue_tail)
 		s->queue_tail->next = j;
@@ -893,7 +893,7 @@ static void wait_cb(evutil_socket_t fd, short what, void *arg)
 	struct job *j = arg;
 	struct server *s = j->srv;
 	struct conn *c = j->c;
-	mh_sortie(&s->app->attentes.rappel, j->entree_us, mh_instant_us());
+	mh_sortie(&s->app->attentes.rappel, j->entree_us, mh_attentes_us());
 	if (c->dead) {
 		job_drop(s, j);
 		return;
@@ -902,7 +902,7 @@ static void wait_cb(evutil_socket_t fd, short what, void *arg)
 	bufferevent_disable(c->bev, EV_READ);
 	j->next = nullptr;
 	pthread_mutex_lock(&s->mu);
-	j->entree_us = mh_instant_us();
+	j->entree_us = mh_attentes_us();
 	mh_entree(&s->app->attentes.file);
 	if (s->queue_tail)
 		s->queue_tail->next = j;
@@ -941,7 +941,7 @@ static void done_cb(evutil_socket_t fd, short what, void *arg)
 				} else {
 					struct timeval tv = {(time_t)j->wait_s, (suseconds_t)((j->wait_s - (double)(time_t)j->wait_s) * 1e6)};
 					c->state = ST_WAIT;
-					j->entree_us = mh_instant_us();
+					j->entree_us = mh_attentes_us();
 					mh_entree(&s->app->attentes.rappel);
 					bufferevent_enable(c->bev, EV_READ);
 					evtimer_add(j->wait_ev, &tv);
