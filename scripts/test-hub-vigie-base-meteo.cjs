@@ -10,8 +10,12 @@
 //     fermer le dialogue pendant l'envoi arrête la suite ;
 //   - fiche : le propriétaire donne et retire ; l'administrateur peut retirer, pas donner ; l'opérateur voit ;
 //     base sans propriétaire, sans position, distante, hub sans la route, source éteinte ;
-//   - aucune valeur météo montrée, donc aucune mention d'origine ; aucune lecture de GET …/bases/{mp}/meteo
-//     (elle ferait un appel sortant) ni d'aucune route des rovers ; français, anglais, téléphone, Verdana.
+//   - pour l'accord, aucune valeur météo montrée, donc aucune mention d'origine ; aucune lecture de
+//     GET …/bases/{mp}/meteo (elle ferait un appel sortant) ni d'aucune route des rovers ; français, anglais,
+//     téléphone, Verdana ;
+//   - fiche, onglet « Qualité », équipe seulement : dernière analyse, âge, courbes de sept jours, pression ramenée
+//     à l'antenne ou raison du refus, mention d'origine ; une phrase et aucun chiffre sans accord ou sans valeur ;
+//     rien si la source est éteinte ; une seule lecture par ouverture ; un propriétaire ne lit jamais les valeurs.
 // Aucun service n'est contacté : toute adresse autre que 127.0.0.1 est refusée.
 // Deux façons de le lancer :
 //   node scripts/test-hub-vigie-base-meteo.cjs --faux c/rtkc-hub/vigie c/rtkc-hub/build/gen/vigie
@@ -19,6 +23,8 @@
 //   node scripts/test-hub-vigie-base-meteo.cjs --hub http://127.0.0.1:PORT --utilisateur NOM --mdp MDP --bases A,B,C
 //     contre le vrai hub C (lancé par c/rtkc-hub/tools/essai_vigie_ui.py) : le compte possède exactement ces
 //     bases, sans accord, et la source est allumée ; il donne l'accord aux N bases, puis en retire et redonne un.
+//   node scripts/test-hub-vigie-base-meteo.cjs --hub http://127.0.0.1:PORT --utilisateur NOM --mdp MDP --bases A,B --valeurs oui
+//     contre le vrai hub C, compte de l'équipe : A a un accord et une valeur (991,0 hPa, 7,3 °C), B n'a pas d'accord.
 // CAPTURE=DOSSIER : garde des images à 390 px et à 1440 px.
 'use strict';
 const assert = require('node:assert/strict');
@@ -64,6 +70,10 @@ function reponse(etat, m, chemin, corps) {
   const moi = COMPTES[etat.role], c = /^\/api\/v1\/bases\/([^/]+)(\/.*)?$/.exec(chemin);
   const fiche = (mp) => { const b = etat.bases[mp]; return { mountpoint: mp, identifier: 'Essai ' + mp, state: 'active', origin: b.origin || 'local', owner_id: b.owner, created_at: '2025-03-01T10:00:00Z',
     clients_now: 0, qc_enabled: true, lat: b.lat, lon: b.lon, ref_x: null, ref_y: null, ref_z: null }; };
+  if (c && c[2] === '/meteo' && m === 'GET') {
+    if (etat.role === 'owner') return { status: 403, json: { error: 'forbidden', code: 'forbidden' } };
+    return etat.valeurs ? { json: etat.valeurs } : { status: 404, json: { error: 'not found', code: 'not_found' } };
+  }
   const visibles = Object.keys(etat.bases).filter((mp) => etat.role !== 'owner' || etat.bases[mp].owner === moi.id);
   if (c && c[2] === '/meteo/accord') {
     const b = etat.bases[c[1]], mienne = b && b.owner === moi.id;
@@ -155,7 +165,159 @@ function reponse(etat, m, chemin, corps) {
       ok(true, 'tout est accordé : le bandeau disparaît sans recharger la page');
     };
 
-    if (!a.faux) {
+    // ---- Fiche, onglet « Qualité » : valeurs du modèle.
+    const carte = () => vis().locator('main [data-meteo-valeurs]');
+    const lecturesValeurs = (i) => demandes.slice(i).filter((d) => /\/bases\/[^/]+\/meteo$/.test(d.chemin)).length;
+    const qualite = async (mp) => { const i = demandes.length; await p.goto('about:blank'); await p.goto(`${HUB}/vigie/base.html#${mp}`, { waitUntil: 'networkidle' }); await vis().locator('main h1').waitFor(); return i; };
+    const trace = (cle) => carte().locator(`path[data-serie="${cle}"]`).getAttribute('d');
+    const MODIFIEE = 'pression modifiée par le hub : ramenée à l’altitude de l’antenne';
+    const LIMITE = 'Valeurs réservées à l’équipe du hub : le propriétaire de la base voit son accord, pas les valeurs. Ouvrir cette fiche peut faire partir un appel vers Open-Meteo, compté dans les appels du jour.';
+    async function valeursFaux() {
+      const s0 = () => Math.floor(Date.now() / 1000);
+      // Valeurs à `h` heures d'ici : pression, température, qualité donnée par le hub.
+      const obs = (h, pr, tc, q = 0) => ({ source: 'open-meteo', kind: 'analyse', t_valid: s0() - Math.round(h * 3600), t_fetch: s0(), age_s: Math.round(h * 3600), p_hpa: pr, t_c: tc, rh_pct: 81, h_ref_m: 38, quality: q, pressure_derived: true });
+      const doc = (series, plus) => ({ enabled: true, mountpoint: 'AAA1', consent: true, module: 'open-meteo', max_age_s: 10800, cell: { lat: 48.9, lon: 2.4, grid_deg: 0.1 }, latest: null, series, note: '', reason: null, ...plus });
+      const refus = (etatP, plafond) => ({ status: 'refusee', pressure: { corrigee: false, etat: etatP }, setting: { ecart_max_m: plafond, methode: 'auto' } });
+      const equipe = (v) => { etat = etatNeuf(); etat.role = 'operator'; etat.bases.AAA1.consent = true; etat.valeurs = v; };
+      const suite = () => [obs(160, 1002.1, 1.5), obs(157, 1004, 2), obs(154, 1006.5, 3), obs(30, 1019.9, 12.4), obs(27, 990, 40, 2), obs(3, 1012, 8), obs(0.67, 1013.2, 7.4)];
+      const serie = suite(), der = serie[6];
+
+      equipe(doc(serie, { latest: { ...der, altitude: refus('ecart_trop_grand', 0) } }));
+      let i0 = await qualite('AAA1');
+      await carte().waitFor();
+      let t = await texte(carte());
+      ok(t.startsWith('Météo de cette base 7 jours') && /Dernière analyse .*\(il y a 40 min\)/.test(t), 'valeurs : dernière analyse, avec son âge');
+      ok(t.includes('Pression du modèle 1 013,2 hPa') && t.includes('Température du modèle 7,4 °C') && t.includes('Humidité du modèle 81 %'), 'valeurs : pression, température, humidité du modèle');
+      ok(t.includes('Pression non ramenée à l’antenne : le plafond d’écart d’altitude est à 0.') && !t.includes('à l’altitude de l’antenne'), 'plafond à 0 : valeur brute, et la raison');
+      ok(t.includes(LIMITE), 'la limite est dite : valeurs pour l\'équipe, un appel possible à l\'ouverture');
+      await attribution.presente(carte(), 'valeur brute', null);
+      const noms = () => carte().locator('svg[role=img]').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')));
+      const attendus = ['Pression du modèle sur 7 jours, de 1 002,1 à 1 019,9 hPa', 'Température du modèle sur 7 jours, de 1,5 à 12,4 °C'];
+      const net = (l) => l.map((x) => x.replace(/\s/g, ' '));
+      eq(net(await noms()), attendus, 'courbes : une par grandeur, bornes dites, valeur rejetée par le hub laissée de côté');
+      const d1 = [await trace('p'), await trace('c')];
+      eq([d1[0].match(/M/g).length, d1[0].match(/L/g).length], [3, 3], 'courbe : coupée quand plus de 6 heures séparent deux valeurs');
+      eq((await carte().locator('path[data-points="p"]').getAttribute('d')).match(/M/g).length, 1, 'valeur isolée : un point visible');
+      eq(await carte().locator('svg[role=img]').first().evaluate((e) => getComputedStyle(e).overflow), 'visible', 'valeur au bord du dessin : point entier, pas rogné');
+      // Même fiche redessinée (autre onglet puis retour, puis relecture demandée) : même texte, même tracé, aucune lecture de plus.
+      const onglet = (nom) => vis().locator('main nav').getByRole('link', { name: nom }).click();
+      await onglet('Historique');
+      eq(await carte().count(), 0, 'autre onglet : la carte n\'y est pas');
+      await onglet('Qualité');
+      await carte().waitFor();
+      await p.evaluate(() => Vigie.rafraichir());
+      await p.waitForLoadState('networkidle');
+      eq([net(await noms()), [await trace('p'), await trace('c')]], [attendus, d1], 'courbe redessinée au même texte et au même tracé');
+      eq(lecturesValeurs(i0), 1, 'une seule lecture des valeurs par ouverture, malgré le changement d\'onglet et la relecture');
+      eq(demandes.slice(i0).filter((d) => d.m !== 'GET'), [], 'lire les valeurs n\'écrit rien');
+      const tel = async (l) => { await p.setViewportSize({ width: l, height: 900 }); await p.waitForTimeout(400); await carte().waitFor();
+        ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && /^Verdana/.test(await carte().locator('p').first().evaluate((e) => getComputedStyle(e).fontFamily)), `${l} px : rien ne dépasse, Verdana`);
+        await image(carte(), 'valeurs-' + l); };
+      await tel(1440); await tel(390);
+      await p.setViewportSize({ width: 1440, height: 900 });
+
+      // Pression ramenée à l'antenne : les deux valeurs, et la mention de modification.
+      const corrige = { status: 'corrigee', pressure: { corrigee: true, etat: 'ok' }, setting: { ecart_max_m: 150 }, corrected: { p_hpa: 1007.6, t_c: 7.1, rh_pct: null, h_ref_m: 85 } };
+      equipe(doc(suite(), { latest: { ...der, altitude: corrige }, cell: { lat: 48.86, lon: 2.35, grid_deg: 0.1 } }));
+      await qualite('AAA1');
+      await carte().waitFor();
+      t = await texte(carte());
+      ok(t.includes('Pression à l’altitude de l’antenne 1 007,6 hPa') && t.includes('Pression du modèle 1 013,2 hPa') && !t.includes('non ramenée'), 'correction réglée : pression à l\'antenne, et celle du modèle');
+      await attribution.presente(carte(), 'pression ramenée à l\'antenne', MODIFIEE);
+      await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
+      await qualite('AAA1');
+      await carte().waitFor();
+      t = await texte(carte());
+      ok(t.startsWith('Weather for this base 7 days') && /Latest analysis .*\(40 min ago\)/.test(t) && t.includes('pressure modified by the hub'), 'anglais : titre, âge, mention de modification');
+      await p.evaluate(() => localStorage.clear());
+      for (const [alt, phrase] of [[refus('ecart_trop_grand', 150), 'l’écart d’altitude dépasse le plafond réglé (150 m).'], [refus('geoide', 0), 'le géoïde est éteint ou indisponible pour cette base.'],
+        [refus('relief_non_installe', 0), 'l’altitude du modèle n’est pas connue'], [{ status: 'hauteur_base_inconnue' }, 'la hauteur de la base n’est pas connue.']]) {
+        equipe(doc(suite(), { latest: { ...der, altitude: alt } }));
+        await qualite('AAA1');
+        await carte().waitFor();
+        ok((await texte(carte())).includes('Pression non ramenée à l’antenne : ' + phrase), 'pression non ramenée, raison : ' + phrase);
+      }
+      equipe(doc([obs(1, 1013.2, null)], { latest: { ...obs(1, 1013.2, null), altitude: refus('geoide', 0) }, cell: { lat: 48.86, lon: 2.35, grid_deg: 0.01 } }));
+      await qualite('AAA1');
+      await carte().waitFor();
+      t = await texte(carte());
+      ok(t.includes('Température du modèle non fourni par ce modèle') && await carte().locator('path[data-serie="c"]').count() === 0 && t.includes('par case d’environ 1,1 km'), 'grandeur absente : dite, sans courbe ; la mention dit la vraie taille de la case');
+
+      // Sans valeur courante.
+      equipe(doc([obs(20, 1009, 5), obs(5.17, 1010, 6)], { reason: 'valeur plus vieille que l\'âge maximal' }));
+      await qualite('AAA1');
+      await carte().waitFor();
+      t = await texte(carte());
+      ok(t.includes('Dernière analyse trop ancienne (5 h 10 min).') && !t.includes('Pression du modèle 1') && await carte().locator('path[data-serie="p"]').count() === 1, 'valeur trop ancienne : dite, aucune valeur courante, la courbe reste');
+      await attribution.presente(carte(), 'valeur ancienne, courbe montrée', null);
+      const phraseSeule = async (v, mp, phrase, quoi) => {
+        equipe({ ...v, mountpoint: mp });
+        const i = await qualite(mp);
+        await carte().waitFor();
+        const x = (await texte(carte())).replace('7 jours', '');
+        ok(x.includes(phrase) && !/\d/.test(x) && await carte().locator('svg[role=img]').count() === 0, quoi);
+        await attribution.absente(carte(), quoi);
+        eq(lecturesValeurs(i), 1, quoi + ' : une lecture');
+      };
+      await phraseSeule(doc([], { reason: 'aucune valeur reçue' }), 'AAA1', 'Aucune valeur encore. La première arrive au prochain relevé.', 'série vide : la phrase, aucun chiffre');
+      await phraseSeule(doc([], { consent: false, cell: null }), 'AAA1', 'Le propriétaire n’a pas donné son accord.', 'sans accord : la phrase, aucun chiffre');
+      await phraseSeule(doc([], { consent: false, cell: null }), 'SANS', 'Cette base n’a pas de propriétaire : personne ne peut donner l’accord.', 'sans propriétaire : la phrase, aucun chiffre');
+      await phraseSeule(doc([], { cell: null, reason: 'position de la base inconnue' }), 'AAA1', 'La base n’a pas de position enregistrée.', 'sans position : la phrase, aucun chiffre');
+      await phraseSeule(doc([], { reason: 'adresse du module non réglée' }), 'AAA1', 'Aucune adresse réglée : Open-Meteo n’est pas prêt.', 'sans adresse : la phrase, aucun chiffre');
+
+      // Rien du tout : source éteinte (état d'origine), autre source, hub sans la route.
+      for (const [v, quoi] of [[doc([], { enabled: false, module: '' }), 'source éteinte (état d\'origine)'], [doc(suite(), { module: 'autre', latest: der }), 'autre source : la mention d\'origine serait fausse'], [null, 'hub sans la route (404)']]) {
+        equipe(v);
+        const i = await qualite('AAA1');
+        eq([await carte().count(), lecturesValeurs(i)], [0, 1], 'aucune carte : ' + quoi);
+      }
+      equipe(doc(suite(), { latest: der }));
+      i0 = await qualite('DIST');
+      eq([await carte().count(), lecturesValeurs(i0)], [0, 0], 'base distante : valeurs ni lues ni montrées');
+      // Accord retiré dans la fiche : les valeurs déjà lues disparaissent, l'onglet « Qualité » relit le hub.
+      equipe(doc(suite(), { latest: der }));
+      etat.role = 'admin';
+      await qualite('AAA1');
+      await carte().waitFor();
+      await onglet('Réglages et accès');
+      await attendreBloc('Accord donné');
+      etat.valeurs = doc([], { consent: false, cell: null });
+      await bouton(bloc(), 'Retirer l’accord').click();
+      await bouton(dlg(), 'Retirer l’accord').click();
+      await attendreBloc('Le propriétaire n’a pas donné son accord.');
+      await onglet('Qualité');
+      await p.waitForFunction(() => /n’a pas donné son accord/.test((document.querySelector('[data-lang]:not([hidden]) main [data-meteo-valeurs]') || {}).innerText || ''));
+      await attribution.absente(carte(), 'accord retiré : plus aucune valeur à l\'écran');
+      // Propriétaire : il voit son accord, il est prévenu, et ses valeurs ne sont jamais demandées.
+      etat = etatNeuf(); etat.bases.AAA1.consent = true; etat.valeurs = doc(suite(), { latest: der });
+      i0 = await qualite('AAA1');
+      const cartes = await carte().count();
+      await onglet('Réglages et accès');
+      await attendreBloc('Les valeurs reçues sont réservées à l’équipe du hub : vous voyez votre accord, pas les valeurs.');
+      eq([cartes, lecturesValeurs(i0)], [0, 0], 'propriétaire : valeurs ni lues ni montrées, et la fiche le dit');
+    }
+    async function valeursVraies(mps) {
+      let i = await qualite(mps[0]);
+      await carte().waitFor();
+      const t = await texte(carte());
+      ok(/Dernière analyse .*\(il y a \d+ min\)/.test(t) && t.includes('Pression du modèle 991,0 hPa') && t.includes('Température du modèle 7,3 °C'), 'vrai hub : dernière analyse, âge et valeurs du modèle');
+      ok(t.includes('Pression non ramenée à l’antenne : la hauteur de la base n’est pas connue.'), 'vrai hub : raison pour la pression non ramenée');
+      eq([await carte().locator('svg[role=img]').count(), lecturesValeurs(i)], [2, 1], 'vrai hub : deux courbes, une seule lecture');
+      await attribution.presente(carte(), 'vrai hub', null);
+      await image(carte(), 'valeurs-vrai-hub');
+      i = await qualite(mps[1]);
+      await carte().waitFor();
+      ok((await texte(carte())).includes('Le propriétaire n’a pas donné son accord.'), 'vrai hub, base sans accord dans la même case : la phrase');
+      eq(await carte().locator('svg[role=img]').count(), 0, 'vrai hub, base sans accord : aucune courbe');
+      await attribution.absente(carte(), 'vrai hub, base sans accord');
+    }
+
+    if (a.valeurs) {
+      await p.goto(HUB + '/vigie/connexion.html', { waitUntil: 'networkidle' });
+      const s = await p.evaluate(async ({ nom, mdp }) => (await fetch('/api/v1/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: nom, password: mdp }) })).status, { nom: a.utilisateur, mdp: a.mdp });
+      eq(s, 200, 'vrai hub : équipe connectée');
+      await valeursVraies(a.bases.split(','));
+    } else if (!a.faux) {
       await p.goto(HUB + '/vigie/connexion.html', { waitUntil: 'networkidle' });
       const lu = await p.evaluate(async ({ nom, mdp }) => {
         const c = await fetch('/api/v1/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: nom, password: mdp }) });
@@ -384,8 +546,12 @@ function reponse(etat, m, chemin, corps) {
       await bouton(dlg(), 'Annuler').click();
     }
 
-    const interdites = demandes.filter((d) => /\/rovers|\/bases\/[^/]+\/meteo$/.test(d.chemin));
-    eq(interdites, [], 'aucune lecture des valeurs (elle ferait un appel sortant) ni des rovers');
+    if (!a.valeurs) {
+      const interdites = demandes.filter((d) => /\/rovers|\/bases\/[^/]+\/meteo$/.test(d.chemin));
+      eq(interdites, [], 'aucune lecture des valeurs (elle ferait un appel sortant) ni des rovers');
+    }
+    if (a.faux) await valeursFaux();
+    eq(demandes.filter((d) => /\/rovers/.test(d.chemin)), [], 'aucune lecture des rovers');
     eq(erreurs, [], 'aucune erreur de script, sortie ou écriture inattendue');
     console.log(`accord du propriétaire pour la météo (${a.faux ? 'sans hub' : 'vrai hub'}) : OK (${n} contrôles)`);
   } finally {

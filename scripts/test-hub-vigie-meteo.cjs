@@ -179,16 +179,18 @@ function hubNeuf(o) {
         'Ce que le temps et l’ionosphère changent pour vos bases. Rien ne remplace vos mesures GNSS.']) {
         ok(t.includes(phrase), 'page éteinte : « ' + phrase + ' »');
       }
-      // Le bandeau ne promet que ce que la page tient : ce qui n'est pas encore montré (avis d'antenne,
-      // météo par base) est sous « À venir », jamais dans la liste du jour.
+      // Le bandeau ne promet que ce que la page tient : ce qui n'est pas encore montré (avis
+      // d'antenne) est sous « À venir », jamais dans la liste du jour.
       const jour = (await s.bandeau.locator('[data-mt-liste="aujourdhui"]').innerText()).replace(/\s+/g, ' ');
       const futur = (await s.bandeau.locator('[data-mt-liste="a-venir"]').innerText()).replace(/\s+/g, ' ');
-      for (const mot of ['neige', 'orage', 'avis', 'météo du modèle', 'chaque base dont']) {
+      for (const mot of ['neige', 'orage', 'avis']) {
         ok(!jour.includes(mot), 'page éteinte : « ' + mot + ' » n\'est pas promis pour aujourd\'hui');
       }
-      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne', 'la météo du modèle pour chaque base dont le propriétaire est d’accord']) {
+      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne']) {
         ok(futur.includes(mot), 'page éteinte : « ' + mot + ' » est annoncé « à venir »');
       }
+      // La météo du modèle se lit dans la fiche d'une base : elle n'est plus « à venir ».
+      ok(jour.includes('la météo du modèle pour chaque base dont le propriétaire est d’accord, à lire dans la fiche de la base') && !futur.includes('météo du modèle'), 'page éteinte : la météo du modèle est promise pour aujourd\'hui, dans la fiche, avec l\'accord');
       // Les mesures ROTI se lisent dans cette page : elles ne sont plus « à venir ».
       ok(jour.includes('ROTI') && !futur.includes('ROTI'), 'page éteinte : les mesures ROTI sont promises pour aujourd\'hui, plus « à venir »');
       // Le résultat de la comparaison EPN se lit dans la fiche d'une base : il n'est plus « à venir ».

@@ -11,7 +11,7 @@ pages : revalidées à chaque chargement, avec la politique de sécurité des pa
 méthodes d'écriture refusées comme ailleurs. Puis les pages « Accueil » (scripts/test-hub-vigie-accueil.cjs,
 avec un faux caster qui dit quelles bases diffusent), du groupe « Réseau » (scripts/test-hub-vigie-reseau.cjs),
 la comparaison avec une station EPN dans la fiche d'une base (scripts/test-hub-vigie-base-epn.cjs),
-l'accord du propriétaire pour la météo (scripts/test-hub-vigie-base-meteo.cjs, source fictive sur 127.0.0.1),
+l'accord du propriétaire pour la météo, puis les valeurs d'une base (scripts/test-hub-vigie-base-meteo.cjs, source fictive sur 127.0.0.1),
 l'agitation de l'ionosphère de deux bases simulées (scripts/test-hub-vigie-meteo-iono.cjs),
 « Bases », « Rovers », « Alertes », « Rapports », « Agents IA » et « Statistiques »
 (scripts/test-hub-vigie-alertes.cjs), du groupe « Système » (scripts/test-hub-vigie-systeme.cjs, et son
@@ -613,18 +613,25 @@ def groupe_iono(base_url):
 
 
 class SourceMeteoFictive:
-    """Fausse source Open-Meteo sur 127.0.0.1 : compte les requêtes, répond 503. Lire ou donner un accord ne
-    doit jamais l'appeler."""
+    """Fausse source Open-Meteo sur 127.0.0.1 : compte les requêtes, répond 503 tant que `valeurs` est faux.
+    Lire ou donner un accord ne doit jamais l'appeler."""
 
     def __init__(self):
         self.requetes = requetes = []
+        self.valeurs = False
+        source = self
 
         class H(BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 requetes.append(self.path)
-                self.send_response(503)
-                self.send_header('Content-Length', '0')
+                corps = json.dumps({'utc_offset_seconds': 0, 'elevation': 56.0, 'current': {
+                    'time': int(time.time()) - 600, 'surface_pressure': 991.0, 'temperature_2m': 7.3,
+                    'relative_humidity_2m': 94}}).encode() if source.valeurs else b''
+                self.send_response(200 if source.valeurs else 503)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(corps)))
                 self.end_headers()
+                self.wfile.write(corps)
 
             def log_message(self, *a):
                 pass
@@ -640,7 +647,9 @@ class SourceMeteoFictive:
 def groupe_accord_meteo(base_url):
     """Accord du propriétaire pour la météo, dans son propre hub : source allumée vers un faux serveur, un
     propriétaire de trois bases, une quatrième base à un autre compte. Page « Bases », « Voir et décider »,
-    « Donner l'accord pour mes 3 bases » : trois clés, trois lignes de journal, aucun appel sortant."""
+    « Donner l'accord pour mes 3 bases » : trois clés, trois lignes de journal, aucun appel sortant. Puis la
+    fiche, onglet « Qualité », pour l'équipe : une base avec accord (un seul appel sortant, sur le centre de sa
+    case), et sa voisine de la même case sans accord (aucun chiffre, aucun appel)."""
     def etapes(h, base):
         source = SourceMeteoFictive()
         try:
@@ -671,6 +680,14 @@ def groupe_accord_meteo(base_url):
             verifier(lignes == 'meteo_accord_on meteo_accord_on meteo_accord_on meteo_accord_off meteo_accord_on',
                      f'journal : une ligne par accord et par retrait ({lignes!r})')
             verifier(source.requetes == [], f'voir et donner l\'accord : aucune requête à la source ({len(source.requetes)})')
+            source.valeurs = True
+            socle.psql(base_url, base, "INSERT INTO bases (mountpoint, origin, state, country, lat, lon, owner_id)"
+                       " SELECT 'MET5', 'local', 'active', 'FRA', 48.8571, 2.3530, id FROM users WHERE username = 'autre-meteo'")
+            code = node('test-hub-vigie-base-meteo.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--utilisateur', 'admin',
+                        '--mdp', ADMIN_MDP, '--bases', 'MET1,MET5', '--valeurs', 'oui')
+            verifier(code == 0, f'valeurs météo d\'une base dans Chromium (code {code})')
+            verifier(len(source.requetes) == 1 and 'latitude=48.90&' in source.requetes[0] and 'longitude=2.40&' in source.requetes[0],
+                     f'ouvrir les deux fiches : un seul appel, sur le centre de la case ({source.requetes!r})')
         finally:
             source.arreter()
     return etapes

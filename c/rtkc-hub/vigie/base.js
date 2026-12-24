@@ -10,6 +10,8 @@
 // et l'accord du propriétaire pour la météo (…/meteo/accord, propre au hub C).
 // L'agitation de l'ionosphère sur 24 heures (…/iono, propre au hub C) est dans « Qualité », si sa mesure
 // est allumée ; la courbe ne se sert pas du détail par satellite, il n'est donc pas demandé.
+// La météo du modèle (…/meteo, propre au hub C, équipe seulement) est aussi dans « Qualité », quand Open-Meteo
+// est allumé : dernière analyse et courbes de sept jours.
 (function () {
   "use strict";
   var esc = VB.esc, MONO = VB.MONO;
@@ -115,6 +117,7 @@
       meSans: "Cette base n’a pas de propriétaire : personne ne peut donner l’accord.", meDistante: "Base lue sur un autre caster : non concernée.", mePos: "La base n’a pas de position enregistrée.",
       meOff: "Le hub ne contacte pas Open-Meteo. Rien ne lui est envoyé pour cette base.", meAutre: "La source météo choisie sur ce hub n’est pas Open-Meteo : l’accord n’est pas proposé ici.", mePart: "Point envoyé à Open-Meteo", mePartirait: "Point qui serait envoyé", meRetirer: "Retirer l’accord",
       meRetirerQ: function (mp) { return "Retirer l’accord de " + mp + " ?"; }, meRetirerX: "Le hub ne demandera plus la météo de cette base. Seul son propriétaire pourra redonner l’accord.", meRetire: "Accord retiré.",
+      meReserve: "Les valeurs reçues sont réservées à l’équipe du hub : vous voyez votre accord, pas les valeurs.",
       proprio: "Propriétaire et accès", proprioDroite: "", proprietaire: "Propriétaire", aucun: "Aucun", origine: "Origine", origines: { local: "Locale (la station se connecte au hub)", remote: "Distante (le hub lit un autre caster)" },
       hote: "Caster distant", vpn: "Adresse VPN", aucune: "aucune", lectureSeule: "Votre compte voit ces réglages sans pouvoir les changer.",
       autres: "Autres données", autresDroite: "levé, adoption PPP, troposphère, RINEX",
@@ -257,6 +260,7 @@
       meSans: "This base has no owner: nobody can give consent.", meDistante: "Base read from another caster: not concerned.", mePos: "The base has no recorded position.",
       meOff: "The hub does not contact Open-Meteo. Nothing is sent to it for this base.", meAutre: "The weather source chosen on this hub is not Open-Meteo: consent is not offered here.", mePart: "Point sent to Open-Meteo", mePartirait: "Point that would be sent", meRetirer: "Withdraw consent",
       meRetirerQ: function (mp) { return "Withdraw the consent of " + mp + "?"; }, meRetirerX: "The hub will no longer request the weather of this base. Only its owner can give consent again.", meRetire: "Consent withdrawn.",
+      meReserve: "The values received are for the hub team only: you see your consent, not the values.",
       proprio: "Owner and access", proprioDroite: "", proprietaire: "Owner", aucun: "None", origine: "Origin", origines: { local: "Local (the station connects to the hub)", remote: "Remote (the hub reads another caster)" },
       hote: "Remote caster", vpn: "VPN address", aucune: "none", lectureSeule: "Your account sees these settings without being able to change them.",
       autres: "Other data", autresDroite: "survey, PPP adoption, troposphere, RINEX",
@@ -887,7 +891,12 @@
     MET.mp = d.mp; MET.vue = d;
     if (d.b.origin !== "local") { return Promise.resolve(); }
     return CTX.outils.api("/api/v1/bases/" + encodeURIComponent(d.mp) + "/meteo/accord").catch(function (x) { return x && x.statut === 404 ? { absent: true } : null; })
-      .then(function (r) { if (MET.n === n && JSON.stringify(r) !== JSON.stringify(MET.doc)) { MET.doc = r; rendre(); } });
+      .then(function (r) {
+        if (MET.n !== n || JSON.stringify(r) === JSON.stringify(MET.doc)) { return; }
+        // Accord donné ou retiré : les valeurs déjà lues ne valent plus, l'onglet « Qualité » les relira.
+        if (MET.doc && r && MET.doc.enabled !== r.enabled) { oublierValeurs(); }
+        MET.doc = r; rendre();
+      });
   }
   function retirerMeteo() {
     var t = T[lg()], d = CTX.d;
@@ -923,6 +932,7 @@
         c += '<div style="margin:0 0 10px">' + VB.on(function () { confirmer(t.meRetirerQ(d.mp), t.meRetirerX, t.meRetirer, retirerMeteo); }) + VB.btn(t.meRetirer, "", false, ' id="rg-meteo-retirer"') + "</div>";
       }
     }
+    if (offerte && on && mienne && !(DROITS[d.me.role] >= 2)) { c += p(t.meReserve); }
     if (offerte && M.cell) { c += VB.kv(on ? t.mePart : t.mePartirait, esc(VB.pointMeteo(M.cell, M.grid_deg, l))); }
     return tete + c + "</div>";
   }
@@ -1328,7 +1338,7 @@
     }
     return tete + '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
       // place dans le balisage d'origine de la fiche.
-      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + carteMouvement(d, t, l) + "</div>" : "") +
+      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + carteMeteo(d, l) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
       // ordinaire (adresse de page, pas « # ») : il n'entre pas dans les boutons reliés de la fiche.
       (st.onglet === "recepteurs" && staff ? '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + VB.tete("hub", t.liaisonT, "") +
@@ -1455,6 +1465,114 @@
       '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(x.note) + "</p>");
   }
 
+  // ---- météo du modèle (GET /api/v1/bases/{mp}/meteo, propre au hub C, équipe seulement) : dernière analyse et
+  // sept jours de pression et de température. Cette lecture peut faire partir UN appel vers Open-Meteo, compté :
+  // elle est donc à part des lots relus toutes les 30 s. Elle est faite à l'ouverture, puis seulement quand il n'y
+  // a plus de valeur courante à montrer (aucune, ou plus vieille que l'âge maximal du hub), une fois par heure au
+  // plus : une fiche laissée ouverte ne vide pas le quota du jour (24 appels d'origine). Quand la réponse montre
+  // qu'aucun appel ne peut partir (source éteinte, pas d'accord), ou sans réponse, toutes les 5 min. Rien
+  // n'est affiché si la source est éteinte (état d'origine), si ce n'est pas Open-Meteo (la mention d'origine
+  // serait fausse), ou sur un hub sans cette route.
+  var VAL = { mp: null, doc: null, lu: 0, n: 0, enCours: false };
+  var TROU_MS = 216e5;
+  function oublierValeurs() { VAL.n++; VAL.doc = null; VAL.lu = 0; VAL.enCours = false; }
+  function ageMeteo(o) { return Math.max(0, Number(o.age_s) + (Date.now() - VAL.lu) / 1000); }
+  function meteoCourante(r) { return !!(r && r.latest) && ageMeteo(r.latest) <= Number(r.max_age_s); }
+  function delaiRelecture(r) { return r && r.enabled === true && r.consent === true && r.cell ? 36e5 : 3e5; }
+  function lireValeurs(d) {
+    if (!(DROITS[d.me.role] >= 2) || d.b.origin !== "local" || d.b.state === "archived") { return; }
+    if (VAL.mp !== d.mp) { oublierValeurs(); VAL.mp = d.mp; }
+    if (VAL.enCours || (VAL.lu && (meteoCourante(VAL.doc) || Date.now() - VAL.lu < delaiRelecture(VAL.doc)))) { return; }
+    var n = ++VAL.n;
+    VAL.enCours = true;
+    CTX.outils.api("/api/v1/bases/" + encodeURIComponent(d.mp) + "/meteo?days=7").catch(function () { return null; }).then(function (r) {
+      if (VAL.n !== n) { return; }
+      VAL.enCours = false; VAL.doc = r; VAL.lu = Date.now();
+      arrive(CTX.d);
+    });
+  }
+  var TME = {
+    fr: { titre: "Météo de cette base", droite: "7 jours", analyse: "Dernière analyse", ilya: function (a) { return "il y a " + a; },
+      antenne: "Pression à l’altitude de l’antenne", pModele: "Pression du modèle", tModele: "Température du modèle", hModele: "Humidité du modèle", nonFourni: "non fourni par ce modèle",
+      sansAccord: "Le propriétaire n’a pas donné son accord.", sansProprio: "Cette base n’a pas de propriétaire : personne ne peut donner l’accord.", sansPosition: "La base n’a pas de position enregistrée.",
+      sansAdresse: "Aucune adresse réglée : Open-Meteo n’est pas prêt.", vide: "Aucune valeur encore. La première arrive au prochain relevé.", perimee: function (a) { return "Dernière analyse trop ancienne (" + a + ")."; },
+      etat: "Voir l’état d’Open-Meteo", modifiee: "pression modifiée par le hub : ramenée à l’altitude de l’antenne",
+      nonRamenee: "Pression non ramenée à l’antenne : ", plafond0: "le plafond d’écart d’altitude est à 0.", plafond: function (m) { return "l’écart d’altitude dépasse le plafond réglé (" + m + " m)."; },
+      hauteur: "la hauteur de la base n’est pas connue.", geoide: "le géoïde est éteint ou indisponible pour cette base.", relief: "l’altitude du modèle n’est pas connue (relief non installé ou hors de sa zone).", refus: "le calcul a été refusé.",
+      pression: "Pression", temperature: "Température",
+      aria: function (nom, a, b, u) { return nom + " du modèle sur 7 jours, de " + a + " à " + b + " " + u; },
+      courbes: "Courbes : valeurs du modèle, à l’altitude du modèle. Elles s’interrompent quand plus de 6 heures séparent deux valeurs.",
+      limite: "Valeurs réservées à l’équipe du hub : le propriétaire de la base voit son accord, pas les valeurs. Ouvrir cette fiche peut faire partir un appel vers Open-Meteo, compté dans les appels du jour." },
+    en: { titre: "Weather for this base", droite: "7 days", analyse: "Latest analysis", ilya: function (a) { return a + " ago"; },
+      antenne: "Pressure at the antenna’s altitude", pModele: "Model pressure", tModele: "Model temperature", hModele: "Model humidity", nonFourni: "not provided by this model",
+      sansAccord: "The owner has not given consent.", sansProprio: "This base has no owner: nobody can give consent.", sansPosition: "The base has no recorded position.",
+      sansAdresse: "No address set: Open-Meteo is not ready.", vide: "No value yet. The first one arrives at the next reading.", perimee: function (a) { return "Latest analysis too old (" + a + ")."; },
+      etat: "See the state of Open-Meteo", modifiee: "pressure modified by the hub: brought to the antenna’s altitude",
+      nonRamenee: "Pressure not brought to the antenna: ", plafond0: "the altitude gap ceiling is 0.", plafond: function (m) { return "the altitude gap exceeds the ceiling set (" + m + " m)."; },
+      hauteur: "the height of the base is not known.", geoide: "the geoid is off or unavailable for this base.", relief: "the model’s altitude is not known (terrain not installed or out of its area).", refus: "the computation was refused.",
+      pression: "Pressure", temperature: "Temperature",
+      aria: function (nom, a, b, u) { return "Model " + nom.toLowerCase() + " over 7 days, from " + a + " to " + b + " " + u; },
+      courbes: "Curves: model values, at the model’s altitude. They stop when more than 6 hours separate two values.",
+      limite: "Values for the hub team only: the base’s owner sees their consent, not the values. Opening this page may send one call to Open-Meteo, counted in the day’s calls." }
+  };
+  // Pourquoi la pression n'est pas ramenée à l'antenne (raisons du hub, src/meteo_alt.c).
+  function raisonAltitude(a, x, l) {
+    var e = a.pressure && a.pressure.etat, p = a.setting ? Number(a.setting.ecart_max_m) : NaN;
+    if (a.status === "hauteur_base_inconnue") { return x.hauteur; }
+    if (e === "ecart_trop_grand") { return p > 0 ? x.plafond(VB.nb(p, 0, l)) : x.plafond0; }
+    return e === "geoide" ? x.geoide : /^relief/.test(e || "") ? x.relief : x.refus;
+  }
+  // Une grandeur, une échelle : jamais deux axes sur le même dessin.
+  function courbeMeteo(pts, cle, nom, unite, demi, debut, fin, x, l) {
+    var ps = pts.filter(function (o) { return o[cle] !== null; });
+    if (!ps.length) { return ""; }
+    var vals = ps.map(function (o) { return o[cle]; }), min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    var c = Math.round((min + max) / 2), h = Math.max(demi, Math.ceil(Math.max(max - c, c - min))), dd = "", seuls = "", prec = null;
+    ps.forEach(function (o, i) {
+      var ici = ((o.t - debut) / (fin - debut) * 1000).toFixed(1) + " " + (10 + (c + h - o[cle]) / (2 * h) * 120).toFixed(1);
+      dd += prec === null || o.t - prec > TROU_MS ? "M" + ici + "h0" : "L" + ici;
+      // Valeur isolée (fréquente : le hub ne lit que sur demande) : un point, assez gros pour être vu.
+      if ((prec === null || o.t - prec > TROU_MS) && (i + 1 === ps.length || ps[i + 1].t - o.t > TROU_MS)) { seuls += "M" + ici + "h0"; }
+      prec = o.t;
+    });
+    var bas = [0, 1, 2, 3, 4].map(function (k) { return "<span>" + esc(VB.quand(new Date(debut + (fin - debut) * k / 4).toISOString(), l)) + "</span>"; }).join("");
+    return '<div style="min-width:0"><h3 style="margin:14px 0 8px;font-size:14px;font-weight:600">' + esc(nom + " (" + unite + ")") + '</h3><div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + MONO +
+      ';font-size:11px;color:var(--mut);padding:4px 0;min-width:34px;text-align:right">' + [c + h, c, c - h].map(function (v) { return "<span>" + VB.nb(v, 0, l) + "</span>"; }).join("") +
+      '</div><div style="flex:1;min-width:0"><svg role="img" aria-label="' + esc(x.aria(nom, VB.nb(min, 1, l), VB.nb(max, 1, l), unite)) + '" viewBox="0 0 1000 140" preserveAspectRatio="none" style="width:100%;height:140px;display:block;overflow:visible">' +
+      [10, 70, 130].map(function (y) { return '<path d="M0 ' + y + 'H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; }).join("") +
+      '<path data-serie="' + cle + '" d="' + dd + '" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="stroke:' + TRAITS[0][0] + '"/>' +
+      (seuls ? '<path data-points="' + cle + '" d="' + seuls + '" fill="none" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke" style="stroke:' + TRAITS[0][0] + '"/>' : "") + '</svg></div></div>' +
+      '<div style="display:flex;justify-content:space-between;gap:6px;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 42px">' + bas + "</div></div>";
+  }
+  function carteMeteo(d, l) {
+    var r = VAL.mp === d.mp ? VAL.doc : null;
+    if (!r || r.enabled !== true || r.module !== "open-meteo") { return ""; }
+    var x = TME[l], p = function (s) { return '<p style="margin:10px 0 0;font-size:14px;line-height:1.5;color:var(--ink2)">' + s + "</p>"; };
+    var note = function (s) { return '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(s) + "</p>"; };
+    var carte = function (corps) { return VB.card("flux", x.titre, x.droite, corps, "c12", " data-meteo-valeurs"); };
+    var lien = p('<a href="meteo.html#open-meteo" style="color:var(--ink);font-weight:600">' + esc(x.etat) + "</a>");
+    if (r.consent !== true) { return carte(p(esc(d.b.owner_id === null || d.b.owner_id === undefined ? x.sansProprio : x.sansAccord))); }
+    if (!r.cell) { return carte(p(esc(x.sansPosition))); }
+    if (r.reason === "adresse du module non réglée") { return carte(p(esc(x.sansAdresse)) + lien); }
+    // Valeurs rejetées par le hub (qualité 2) : jamais dessinées. L'heure de fin est celle du hub à la lecture : un
+    // nouveau rendu des mêmes données redonne exactement le même dessin.
+    var serie = (Array.isArray(r.series) ? r.series : []).filter(function (o) { return Number(o.quality) < 2 && isFinite(Number(o.t_valid)); });
+    if (!serie.length) { return carte(p(esc(x.vide)) + lien + note(x.limite)); }
+    var der = serie[serie.length - 1], fin = (Number(der.t_valid) + Number(der.age_s)) * 1000, debut = fin - 7 * 864e5;
+    var pts = serie.map(function (o) { return { t: Number(o.t_valid) * 1000, p: num(o.p_hpa), c: num(o.t_c) }; }).filter(function (o) { return o.t >= debut && o.t <= fin; });
+    var corps = "", modifiee = null, val = function (v, dec, u) { return num(v) === null ? esc(x.nonFourni) : VB.nb(num(v), dec, l) + " " + u; };
+    if (meteoCourante(r)) {
+      var o = r.latest, a = o.altitude, cor = a && a.pressure && a.pressure.corrigee === true && a.corrected ? num(a.corrected.p_hpa) : null;
+      corps += VB.kv(esc(x.analyse), esc(VB.quand(new Date(Number(o.t_valid) * 1000).toISOString(), l, true) + " (" + x.ilya(VB.duree(ageMeteo(o), l)) + ")"));
+      if (cor !== null) { modifiee = x.modifiee; corps += VB.kv(esc(x.antenne), val(cor, 1, "hPa")); }
+      corps += VB.kv(esc(x.pModele), val(o.p_hpa, 1, "hPa")) + VB.kv(esc(x.tModele), val(o.t_c, 1, "°C")) + VB.kv(esc(x.hModele), val(o.rh_pct, 0, "%"));
+      if (cor === null && a && num(o.p_hpa) !== null) { corps += note(x.nonRamenee + raisonAltitude(a, x, l)); }
+    } else { corps += p(esc(x.perimee(VB.duree(ageMeteo(der), l)))) + lien; }
+    var dessins = courbeMeteo(pts, "p", x.pression, "hPa", 5, debut, fin, x, l) + courbeMeteo(pts, "c", x.temperature, "°C", 5, debut, fin, x, l);
+    if (dessins) { corps += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 28px">' + dessins + "</div>" + note(x.courbes); }
+    return carte(corps + note(x.limite) + (modifiee || dessins || meteoCourante(r) ? Vigie.attributionMeteo(l, modifiee, r.cell.grid_deg) : ""));
+  }
+
   // ---- mouvement de la base (/api/v1/bases-motion, protocole docs/hub-c/mouvement-bases-protocole.md)
   function carteMouvement(d, t, l) {
     if (manque(d, "mv")) { return VB.card("eye", t.mvT, t.mvDroite, attente(t), "c12"); }
@@ -1521,6 +1639,7 @@
       });
     });
     if (!(DROITS[d.me.role] >= 2)) { main.querySelectorAll("#rg-nom,#rg-ant,#rg-arp,#rg-rep,#rg-etat,#rg-x,#rg-y,#rg-z").forEach(function (el) { el.disabled = true; }); }
+    if (st.onglet === "qualite") { lireValeurs(d); }
     if (st.onglet === "acces") {
       if (!CTX.aut || CTX.aut.mp !== d.mp) { lireAutres(d); }
       if (MET.vue !== d) { lireMeteo(d); }
