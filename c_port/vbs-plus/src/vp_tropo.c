@@ -33,9 +33,9 @@ double vp_tropo_part_altitude(double pente, const ge_geodetic *station, double h
 
 /* Reste zénithal d'une base par rapport à l'ancre : régression de ses restes obliques sur la
  * fonction de projection humide. Chaque constellation porte une constante propre (horloge et
- * biais du récepteur) : on retire à chacune sa médiane, des deux côtés. Faux s'il y a trop peu
- * de satellites ou trop peu d'écart d'élévation entre eux. */
-static bool reste_zenithal(const ge_base_corrections *bc, const ge_geodetic *geo, double doy, bool fermes_seulement, double *z)
+ * biais du récepteur) : on retire à chacune sa médiane, des deux côtés. GC_NONE s'il y a trop peu
+ * de satellites ou trop peu d'écart d'élévation entre eux ; GC_ERR_NOMEM. */
+static int reste_zenithal(const ge_base_corrections *bc, const ge_geodetic *geo, double doy, bool fermes_seulement, double *z)
 {
     double sxx = 0.0, sxy = 0.0;
     size_t total = 0;
@@ -68,10 +68,11 @@ static bool reste_zenithal(const ge_base_corrections *bc, const ge_geodetic *geo
     free(x);
     free(y);
     free(tri);
+    if (!ok) return GC_ERR_NOMEM;
     /* Il faut des satellites hauts et bas : somme des carrés des écarts de projection. */
-    if (!ok || total < VP_ALTITUDE_SATS_MIN || !(sxx > 1.0)) return false;
+    if (total < VP_ALTITUDE_SATS_MIN || !(sxx > 1.0)) return GC_NONE;
     *z = sxy / sxx;
-    return isfinite(*z);
+    return isfinite(*z) ? GC_OK : GC_NONE;
 }
 
 int vp_tropo_altitude(const ge_net_core *core, const ge_net_epoch *epoch, ge_epoch t, size_t ancrage, const bool *utiles,
@@ -100,7 +101,13 @@ int vp_tropo_altitude(const ge_net_core *core, const ge_net_epoch *epoch, ge_epo
         if (st >= core->n_stations || st >= n_coords || st == ancrage || (utiles && !utiles[st])) continue;
         ge_geodetic g = ge_geodetic_from_ecef(core->stations[st].marker);
         double z;
-        if (!reste_zenithal(&bc[i], &g, doy, fermes_seulement, &z)) continue;
+        rc = reste_zenithal(&bc[i], &g, doy, fermes_seulement, &z);
+        if (rc == GC_ERR_NOMEM) {
+            ge_base_corrections_free(bc, nbc);
+            free(lignes);
+            return rc;
+        }
+        if (rc != GC_OK) continue;
         double f[3] = {(coords[2 * st] - coords[2 * ancrage]) / 1e3, (coords[2 * st + 1] - coords[2 * ancrage + 1]) / 1e3, (g.h - ga.h) / 1e3};
         for (int p = 0; p < 3; p++) {
             lignes[n][p] = f[p];

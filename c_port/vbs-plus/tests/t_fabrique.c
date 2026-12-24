@@ -765,6 +765,22 @@ static void hors_du_reseau_le_plan_mesure_son_extrapolation(void)
     reseau_fermer(&r);
 }
 
+/* L'édition de liens de cet essai fait passer ici chaque malloc (voir le Makefile). `refus` : allocations encore
+ * accordées avant d'en refuser une, une seule fois ; SIZE_MAX : toutes sont accordées. */
+void *__real_malloc(size_t n);
+void *__wrap_malloc(size_t n);
+static size_t refus = SIZE_MAX;
+static bool refuse;
+void *__wrap_malloc(size_t n)
+{
+    if (refus != SIZE_MAX && refus-- == 0) {
+        refus = SIZE_MAX;
+        refuse = true;
+        return nullptr;
+    }
+    return __real_malloc(n);
+}
+
 /* Septième piste : avec du relief (800 m entre la base la plus basse et la plus haute), le reste
  * troposphérique du réseau dépend de l'altitude. Le module en estime la pente ; sans relief, il
  * n'estime rien. Avec la pente, la station virtuelle d'un rover à une autre altitude que ses
@@ -807,6 +823,21 @@ static void la_pente_d_altitude_se_mesure_avec_du_relief_et_pas_sans(void)
         bool peu[VP_N_BASES] = {true, true, true, true, false, false, false};
         vp_altitude rien;
         VERIFIER(vp_tropo_altitude(&r.core, &r.ep, t, 0, peu, r.coords, VP_N_BASES, true, &rien) == GC_NONE);
+        /* Mémoire refusée, une allocation après l'autre : c'est dit, au lieu d'une base oubliée en silence. */
+        size_t refusees = 0;
+        for (size_t a = 0; a < 1000; a++) {
+            refuse = false;
+            refus = a;
+            int rm = vp_tropo_altitude(&r.core, &r.ep, t, 0, nullptr, r.coords, VP_N_BASES, true, &rien);
+            refus = SIZE_MAX;
+            if (!refuse) {
+                VERIFIER(rm == GC_OK);
+                break;
+            }
+            VERIFIER(rm == GC_ERR_NOMEM);
+            refusees++;
+        }
+        VERIFIER(refusees >= 1 + 3 * (VP_N_BASES - 1));
         /* La fabrication : le rover est 600 m au-dessus de la base centrale. Avec la pente, chaque
          * satellite reçoit la part d'altitude du point moins celle que le triangle a déjà portée ;
          * un satellite bas en reçoit plus qu'un satellite haut. */

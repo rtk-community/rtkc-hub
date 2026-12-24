@@ -78,6 +78,9 @@ $(BANC): $(BUILD)/obj/vp_banc.o $(BOBJS) $(LIBS)
 $(BUILD)/t_%: $(BUILD)/obj/t_%.o $(BOBJS) $(LIBS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $< $(BOBJS) $(LIBS) $(LDLIBS) -o $@
 
+# Un essai refuse la mémoire à vp_tropo.c, une allocation après l'autre.
+$(BUILD)/t_fabrique: LDFLAGS += -Wl,--wrap=malloc
+
 test: all
 	$(BUILD)/t_banc
 	$(BUILD)/t_veille
