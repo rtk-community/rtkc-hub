@@ -566,15 +566,18 @@ compte administrateur, démarrage sans connexion ou avec l'administration hors d
 balayages et ports pièges vus par le pare-feu. Chacune dit la cause probable et quoi faire.
 
 **Comptes IA** (onglet Comptes, admin) : un agent (jeton `ai1.…`, affiché une fois) lit les bases,
-rovers (sans traces ni modération), caster, flux, moteur, et **propose** des actions (note,
+les statistiques des rovers, l'état du caster, les flux et le moteur, et **propose** des actions (note,
 changement d'état, message à une station, interrupteur du moteur, acquittement). Un opérateur les
 approuve ou les refuse dans **Agents IA** ; rien n'est appliqué sans lui. Portées et quotas
-par agent ; résumé de situation `GET /api/v1/agent/brief`.
+par agent ; résumé de situation `GET /api/v1/agent/brief`. Seules les lectures d'une liste fermée
+lui sont ouvertes (`docs/hub-c/assistant-ia.md`) : ni sessions, ni rovers un par un, ni comptes, ni
+journaux ; les réponses ne portent ni adresse IP, ni courriel, ni position précise d'une base.
 
 **Serveur MCP** : `rtkc-mcp` (binaire du hub) expose le hub comme un jeu d'outils à un agent
 (clients MCP, agent local) : `brief`, `bases`, `base`, `qc`, `sky`, `rtk`,
 `network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `reports`, `search`,
-`help`, `proposals`, et la seule écriture `propose`. Il parle MCP (JSON-RPC sur l'entrée et la
+`help`, `proposals`, et la seule écriture `propose` (`reports`, réservé aux opérateurs, est refusé
+à un compte IA : `brief` donne les rapports d'erreur des 24 h). Il parle MCP (JSON-RPC sur l'entrée et la
 sortie standard) et n'ajoute aucun droit au jeton `ai1.…` qu'il porte (`RTKC_TOKEN` ou
 `RTKC_TOKEN_FILE`, `HUB_URL`, `HUB_CA_FILE` pour l'AC du hub ; `RTKC_MCP_MAX_CHARS` borne la taille
 des réponses ; anciens noms acceptés). Exemple :

@@ -189,6 +189,8 @@ void mh_h_search_search(mh_ctx *c)
 	char ls[32], os[32];
 	mh_i64s(lim, ls);
 	mh_i64s(u.id, os);
+	/* Compte IA : ni sessions ni rapports d'erreur (chercher une adresse ou un appareil les
+	 * révélerait), ni alertes de sécurité. */
 	bool owner = u.role == MH_ROLE_OWNER, staff = !owner, operator_ = u.role >= MH_ROLE_OPERATOR;
 	const char *own = owner ? os : nullptr;
 	static const unsigned t4[4] = {MH_OID_TEXT, MH_OID_INT8, MH_OID_INT8, MH_OID_TEXT};
@@ -277,6 +279,8 @@ void mh_h_search_search(mh_ctx *c)
 		goto dberr;
 	items = json_array();
 	for (int i = 0; items && i < PQntuples(r); i++) {
+		if (u.agent && !strncmp(cell(r, i, "key"), "securite:", 9))
+			continue;
 		mh_buf_reset(&b);
 		mh_buf_putf(&b, "%s · %s%s", cell(r, i, "level"), cell(r, i, "mountpoint"),
 			    !strcmp(cell(r, i, "open"), "t") ? " · ouverte" : " · résolue");
@@ -288,7 +292,7 @@ void mh_h_search_search(mh_ctx *c)
 	PQclear(r);
 	push(&a, "alerts", "Alertes", items);
 
-	if (staff) {
+	if (staff && !u.agent) {
 		/* Sessions */
 		int64_t idx;
 		bool has_id = parse_int(text.data, text.len, true, &idx);
@@ -335,7 +339,9 @@ void mh_h_search_search(mh_ctx *c)
 		}
 		PQclear(r);
 		push(&a, "reports", "Rapports d'erreur", items);
+	}
 
+	if (staff) {
 		/* Caster : lignes STR de la sourcetable générée */
 		to_lower(text.data, text.len, &low);
 		mh_buf_puts(&low, "");

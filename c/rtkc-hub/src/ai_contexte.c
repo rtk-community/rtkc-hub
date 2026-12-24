@@ -11,7 +11,7 @@ const char *const MH_AI_CHAMPS_RETIRES[] = {
 	/* adresses et accès */
 	"remote_host", "remote_port", "vpn_address", "address", "ip", "host", "hostname",
 	/* personnes et appareils */
-	"owner_id", "email", "decipede_id", "hardware_id",
+	"owner_id", "email", "decipede_id", "hardware_id", "acked_by", "username",
 	/* positions précises (ECEF de référence, du réseau, du RTK ; ligne de table des sources) */
 	"ref_x", "ref_y", "ref_z", "x", "y", "z", "str_line",
 	nullptr,
@@ -221,6 +221,14 @@ static int chaine(json_t *v, mh_ai_retraits *r)
 	return rc;
 }
 
+/* Alertes de sécurité (comptes.c, source « securite ») : leur texte nomme des comptes et des
+ * adresses ; elles ne sortent pas du tout. */
+static bool alerte_securite(const json_t *x)
+{
+	const char *s = json_string_value(json_object_get(x, "source"));
+	return s && !strcmp(s, "securite");
+}
+
 static int proteger(json_t *v, mh_ai_retraits *r, int prof)
 {
 	if (prof > 64) /* le contexte vient du hub : jamais si profond ; on vide par prudence */
@@ -228,12 +236,18 @@ static int proteger(json_t *v, mh_ai_retraits *r, int prof)
 	if (json_is_string(v))
 		return chaine(v, r);
 	if (json_is_array(v)) {
-		size_t i;
-		json_t *x;
-		json_array_foreach(v, i, x)
-		{
+		for (size_t i = 0; i < json_array_size(v);) {
+			json_t *x = json_array_get(v, i);
+			if (alerte_securite(x)) {
+				if (json_array_remove(v, i) != 0)
+					return -1;
+				if (r)
+					r->champs_vides++;
+				continue;
+			}
 			if (proteger(x, r, prof + 1) != 0)
 				return -1;
+			i++;
 		}
 		return 0;
 	}
@@ -314,4 +328,13 @@ int mh_ai_contexte_proteger(json_t *ctx, mh_ai_retraits *r)
 	if (r)
 		*r = (mh_ai_retraits){0};
 	return proteger(ctx, r, 0);
+}
+
+int mh_agent_proteger(json_t *v)
+{
+	/* rovers/stats : la carte situe des rovers (cases de 0,1°) */
+	json_t *carte = json_object_get(v, "heatmap");
+	if (carte && json_array_clear(carte) != 0)
+		return -1;
+	return mh_ai_contexte_proteger(v, nullptr);
 }

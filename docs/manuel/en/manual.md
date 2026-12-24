@@ -564,15 +564,18 @@ account, start without login or with administration outside the local network, s
 ports seen by the firewall. Each says the probable cause and what to do.
 
 **AI accounts** (Accounts tab, admin): an agent (`ai1.…` token, displayed once) reads bases,
-rovers (without tracks or moderation), caster, streams, engine, and **proposes** actions (note,
+rover statistics, caster status, streams, engine, and **proposes** actions (note,
 state change, message to a station, engine switch, acknowledgement). An operator approves or
 rejects them in **AI agents**; nothing is applied without them. Scopes and quotas per agent;
-situation summary at `GET /api/v1/agent/brief`.
+situation summary at `GET /api/v1/agent/brief`. It can only read a closed list of routes
+(`docs/hub-c/assistant-ia.md`): no sessions, no individual rovers, no accounts, no logs; answers
+carry no IP address, no e-mail address and no precise base position.
 
 **MCP server**: `rtkc-mcp` (a hub program) offers the hub to an agent as a set of tools
 (clients MCP, a local agent): `brief`, `bases`, `base`, `qc`, `sky`, `rtk`,
 `network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `reports`, `search`,
-`help`, `proposals`, and one write tool, `propose`. It speaks MCP (JSON-RPC on standard input and
+`help`, `proposals`, and one write tool, `propose` (`reports` is for operators and is refused to an
+AI account: `brief` gives the error reports of the last 24 h). It speaks MCP (JSON-RPC on standard input and
 output) and adds no right to the `ai1.…` token it carries (`RTKC_TOKEN` or
 `RTKC_TOKEN_FILE`, `HUB_URL`, `HUB_CA_FILE` for the hub's CA; `RTKC_MCP_MAX_CHARS` bounds the size
 of answers; old names accepted). Example:

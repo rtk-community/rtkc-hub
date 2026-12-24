@@ -214,8 +214,26 @@ static void sans_donnee_personnelle(void)
 	json_decref(ctx);
 }
 
+/* Réponse d'un compte IA (jeton ai1) : alertes de sécurité et carte des rovers retirées. */
+static void compte_ia(void)
+{
+	json_t *v = json_loads("{\"alerts\":[{\"source\":\"securite\",\"message\":\"compte essai\"},"
+			       "{\"source\":\"securite\"},{\"source\":\"ppp\",\"message\":\"vu de 192.0.2.7\","
+			       "\"acked_by\":\"essai\"},{\"source\":\"securite\"}],"
+			       "\"heatmap\":[{\"lat\":41.2,\"lon\":3.1,\"sessions\":3}],\"sessions\":3,"
+			       "\"sources\":[{\"name\":\"a\",\"username\":\"essai\"}]}",
+			       0, nullptr);
+	CHECK(v && mh_agent_proteger(v) == 0);
+	char *s = json_dumps(v, JSON_COMPACT | JSON_PRESERVE_ORDER);
+	CHECK(s && !strcmp(s, "{\"alerts\":[{\"source\":\"ppp\",\"message\":\"vu de [adresse IP]\",\"acked_by\":null}],"
+			      "\"heatmap\":[],\"sessions\":3,\"sources\":[{\"name\":\"a\",\"username\":null}]}"));
+	free(s);
+	json_decref(v);
+}
+
 int main(void)
 {
+	compte_ia();
 	textes();
 	contexte();
 	sans_donnee_personnelle();

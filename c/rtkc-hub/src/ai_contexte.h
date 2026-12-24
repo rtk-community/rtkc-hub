@@ -14,6 +14,7 @@
  *     MH_AI_CHAMPS_RETIRES (adresses, propriétaire, identifiants matériels, coordonnées précises) ;
  *   - « lat » et « lon » réels : arrondis à 0,1° (environ 10 km), comme la position d'un rover en
  *     fin de session ;
+ *   - alertes de sécurité (source « securite ») : retirées de la liste, leur texte nomme des comptes ;
  *   - dans toute chaîne (clés comprises) : adresse IPv4 → « [adresse IP] », adresse IPv6 (ou
  *     adresse matérielle) → « [adresse IP] », courriel → « [courriel] ».
  *
@@ -47,5 +48,9 @@ NODISCARD int mh_ai_contexte_proteger(json_t *ctx, mh_ai_retraits *r);
 /* Copie protégée de `s` (`n` octets) : adresses IP et courriels remplacés. Chaîne allouée
  * (terminée par 0, longueur dans *out_len si non nul), ou nullptr si la mémoire manque. */
 NODISCARD char *mh_ai_texte_proteger(const char *s, size_t n, size_t *out_len, mh_ai_retraits *r);
+
+/* Réponse JSON d'un compte IA (jeton ai1), appelée par mh_resp_json : même protection, et sans la
+ * carte des rovers. 0, ou -1 (la réponse ne doit alors pas partir). */
+NODISCARD int mh_agent_proteger(json_t *v);
 
 #endif
