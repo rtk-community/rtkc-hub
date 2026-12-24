@@ -50,11 +50,13 @@
 #include "ws.h"
 #include "rover_gw.h"
 #include "rover_ws.h"
+#include "rover_ws_base.h"
 
 #include "mh_common.h"
 
 #define IDLE_TIMEOUT_S 300  /* connexion inactive fermée (hyper n'en a pas ; borne mémoire) */
 #define MAX_CONNS 4096      /* au-delà, les nouvelles connexions sont refusées */
+#define LISTEN_DELAY_S 5    /* réouverture de l'écoute des événements : connexion, puis chaque requête */
 
 struct server;
 
@@ -131,6 +133,7 @@ struct server {
 	struct job *queue_head, *queue_tail;
 	struct job *done_head, *done_tail;
 	bool stopping_workers;
+	void (*arret_demande)(void); /* au premier signal d'arrêt */
 	bool shutting_down;
 	struct conn *conns;
 	size_t nconns;
@@ -138,6 +141,7 @@ struct server {
 	/* Événements (alerts::CHANNEL) : connexion PostgreSQL en LISTEN, rouverte toutes les 5 s */
 	mh_db *listen_db;
 	struct event *listen_ev, *listen_retry;
+	struct listen_job *listen_job; /* réouverture en cours */
 	/* Échec d'accept (descripteurs épuisés…) : écoutes suspendues 1 s, une ligne de journal
 	 * (P-12 ; libevent rappelait l'écoute sans fin, une ligne par essai). */
 	struct event *accept_pause;
@@ -627,7 +631,11 @@ static void on_event(const char *payload, void *arg)
 	json_decref(ev);
 }
 
-static void listen_open(struct server *s);
+static void listen_later(struct server *s)
+{
+	struct timeval tv = {5, 0};
+	event_add(s->listen_retry, &tv);
+}
 
 static void listen_read(evutil_socket_t fd, short what, void *arg)
 {
@@ -641,36 +649,140 @@ static void listen_read(evutil_socket_t fd, short what, void *arg)
 	s->listen_ev = nullptr;
 	mh_db_close_single(s->listen_db);
 	s->listen_db = nullptr;
-	struct timeval tv = {5, 0};
-	event_add(s->listen_retry, &tv);
+	listen_later(s);
+}
+
+/* Réouverture de l'écoute hors du fil réseau : une base muette (hôte qui ne répond plus, nom qui ne
+ * se résout pas) ne gèle pas le hub. Un fil détaché ouvre la connexion ; elle revient au fil réseau
+ * par `ev`. Si le hub s'arrête avant, il retire `ev` et le fil libère tout. */
+struct listen_job {
+	char *url;
+	mh_db *db;
+	struct event *ev; /* sous listen_mu ; nul : hub arrêté */
+	struct server *srv;
+	bool done; /* sous listen_mu */
+};
+
+static pthread_mutex_t listen_mu = PTHREAD_MUTEX_INITIALIZER;
+
+static void listen_job_free(struct listen_job *j)
+{
+	if (j->db)
+		mh_db_close_single(j->db);
+	if (j->ev)
+		event_free(j->ev);
+	if (j->url) {
+		mh_wipe(j->url, strlen(j->url));
+		free(j->url);
+	}
+	free(j);
+}
+
+/* Connexion en écoute (LISTEN fait), abandonnée après LISTEN_DELAY_S par étape ; nullptr si échec. */
+static mh_db *listen_connect(const char *url)
+{
+	mh_db *db = mh_db_connect_borne(url, LISTEN_DELAY_S);
+	if (db && mh_db_listen(db) != 0) {
+		mh_db_close_single(db);
+		db = nullptr;
+	}
+	return db;
+}
+
+static void *listen_thread(void *arg)
+{
+	struct listen_job *j = arg;
+	mh_db *db = listen_connect(j->url);
+	pthread_mutex_lock(&listen_mu);
+	j->db = db;
+	j->done = true;
+	bool orphan = j->ev == nullptr;
+	if (!orphan)
+		event_active(j->ev, 0, 0);
+	pthread_mutex_unlock(&listen_mu);
+	if (orphan)
+		listen_job_free(j);
+	return nullptr;
+}
+
+/* Relais des événements PostgreSQL vers les WebSocket (PgListener du Rust) : la connexion en écoute
+ * (nullptr : échec) est surveillée par la boucle ; nouvel essai dans 5 s en cas d'échec. */
+static void listen_install(struct server *s, mh_db *db)
+{
+	int fd = db ? mh_db_socket(db) : -1;
+	if (fd >= 0)
+		s->listen_ev = event_new(s->base, fd, EV_READ | EV_PERSIST, listen_read, s);
+	if (s->listen_ev && event_add(s->listen_ev, nullptr) == 0) {
+		s->listen_db = db;
+		return;
+	}
+	mh_warn("écoute des événements : impossible pour l'instant");
+	if (s->listen_ev)
+		event_free(s->listen_ev);
+	s->listen_ev = nullptr;
+	if (db)
+		mh_db_close_single(db);
+	listen_later(s);
+}
+
+static void listen_done(evutil_socket_t fd, short what, void *arg)
+{
+	(void)fd;
+	(void)what;
+	struct listen_job *j = arg;
+	struct server *s = j->srv;
+	pthread_mutex_lock(&listen_mu);
+	mh_db *db = j->db;
+	j->db = nullptr;
+	pthread_mutex_unlock(&listen_mu);
+	s->listen_job = nullptr;
+	listen_job_free(j);
+	listen_install(s, db);
 }
 
 static void listen_retry(evutil_socket_t fd, short what, void *arg)
 {
 	(void)fd;
 	(void)what;
-	listen_open(arg);
+	struct server *s = arg;
+	struct listen_job *j = calloc(1, sizeof *j);
+	pthread_attr_t at;
+	bool ok = false;
+	if (j) {
+		j->srv = s;
+		j->url = strdup(s->app->cfg.database_url);
+		j->ev = event_new(s->base, -1, 0, listen_done, j);
+	}
+	if (j && j->url && j->ev && pthread_attr_init(&at) == 0) {
+		pthread_t th;
+		ok = pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED) == 0 &&
+		     pthread_create(&th, &at, listen_thread, j) == 0;
+		pthread_attr_destroy(&at);
+	}
+	if (ok) {
+		s->listen_job = j;
+		return;
+	}
+	if (j)
+		listen_job_free(j);
+	listen_later(s);
 }
 
-/* Relais des événements PostgreSQL vers les WebSocket (PgListener du Rust) ; nouvel essai
- * dans 5 s en cas d'échec. */
-static void listen_open(struct server *s)
+/* Arrêt du hub : une réouverture en cours n'est pas attendue. */
+static void listen_abandon(struct server *s)
 {
-	s->listen_db = mh_db_connect_single(s->app->cfg.database_url);
-	int fd = s->listen_db ? mh_db_socket(s->listen_db) : -1;
-	if (!s->listen_db || mh_db_listen(s->listen_db) != 0 || fd < 0 ||
-	    !(s->listen_ev = event_new(s->base, fd, EV_READ | EV_PERSIST, listen_read, s)) ||
-	    event_add(s->listen_ev, nullptr) != 0) {
-		mh_warn("écoute des événements : impossible pour l'instant");
-		if (s->listen_ev)
-			event_free(s->listen_ev);
-		s->listen_ev = nullptr;
-		if (s->listen_db)
-			mh_db_close_single(s->listen_db);
-		s->listen_db = nullptr;
-		struct timeval tv = {5, 0};
-		event_add(s->listen_retry, &tv);
-	}
+	struct listen_job *j = s->listen_job;
+	if (!j)
+		return;
+	s->listen_job = nullptr;
+	pthread_mutex_lock(&listen_mu);
+	struct event *ev = j->ev;
+	bool done = j->done;
+	j->ev = nullptr;
+	pthread_mutex_unlock(&listen_mu);
+	event_free(ev);
+	if (done)
+		listen_job_free(j);
 }
 
 static void read_cb(struct bufferevent *bev, void *arg)
@@ -988,6 +1100,8 @@ static void on_signal(evutil_socket_t sig, short what, void *arg)
 	mh_info("arrêt demandé (signal %d)", (int)sig);
 	s->shutting_down = true;
 	mh_fond_demander_arret();
+	if (s->arret_demande)
+		s->arret_demande();
 	if (s->plain)
 		evconnlistener_disable(s->plain);
 	if (s->tls)
@@ -1164,11 +1278,12 @@ static void tls_start(struct server *s)
 	mh_buf_free(&err);
 }
 
-int mh_server_run(mh_app *app)
+int mh_server_run(mh_app *app, void (*arret_demande)(void))
 {
 	struct server s;
 	memset(&s, 0, sizeof s);
 	s.app = app;
+	s.arret_demande = arret_demande;
 	int rc = -1;
 	evthread_use_pthreads();
 	signal(SIGPIPE, SIG_IGN);
@@ -1184,7 +1299,8 @@ int mh_server_run(mh_app *app)
 	s.accept_pause = evtimer_new(s.base, accept_resume, &s);
 	if (!s.done_ev || !s.sig_term || !s.sig_int || !s.listen_retry || !s.accept_pause)
 		goto out;
-	listen_open(&s);
+	/* Au démarrage, la boucle ne tourne pas encore : ouverture directe, délais bornés. */
+	listen_install(&s, listen_connect(app->cfg.database_url));
 	event_add(s.done_ev, nullptr);
 	event_add(s.sig_term, nullptr);
 	event_add(s.sig_int, nullptr);
@@ -1217,6 +1333,8 @@ out:
 		s.conns->busy = false;
 		conn_free(s.conns);
 	}
+	mh_rwb_arreter(); /* toutes les sessions de la passerelle sont finies */
+	listen_abandon(&s);
 	/* Travaux rendus après la sortie de boucle (aucun : on attend inflight == 0). */
 	if (s.plain)
 		evconnlistener_free(s.plain);

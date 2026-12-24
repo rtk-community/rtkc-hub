@@ -46,7 +46,7 @@ ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI.parent / 'banc'))
 sys.path.insert(0, str(ICI))
 import banc  # noqa: E402
-from essai_passerelle_ws import FauxCaster, ouvrir, trames_lues  # noqa: E402
+from passerelle_ws import FauxCaster, ouvrir, trames_lues  # noqa: E402
 
 echecs = []
 passes = 0

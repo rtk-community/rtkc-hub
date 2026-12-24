@@ -23,6 +23,10 @@ NODISCARD bool mh_rinex_idem_key(const mh_ctx *c, char key[37]);
 /* reply(status, v, replayed) : réponse des travaux (prend `v`). */
 void mh_rinex_reply(mh_ctx *c, int status, json_t *v, bool replayed);
 
+/* Au démarrage du back-office, avant de servir : travaux PPK qu'un arrêt brutal a laissés ouverts
+ * marqués en échec (aucun autre programme n'en calcule). Propre au hub C. */
+void mh_ppk_demarrage(mh_db *db);
+
 /* std::fs::create_dir_all : 0, ou -1 (errno). */
 NODISCARD int mh_mkdir_p(const char *path);
 /* std::fs::write : 0, ou -1 et l'erreur écrite comme io::Error. */

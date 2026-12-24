@@ -103,9 +103,9 @@ Moteur GNSS ([moteur.md](moteur.md)) :
 | `GET /ppp/bases/{mp}/adoption`, `GET`/`PUT /ppp/adoption/settings` | viewer, admin pour `PUT` | hub C seulement : fiches d'adoption (état de la diffusion vérifiée) et minimum de solutions du serveur ; l'adoption y accepte `expected_generation` et l'en-tête `Idempotency-Key` (`docs/hub-c/adoption-ppp.md`) |
 | `PATCH /bases/{mp}` `{"ppp_enabled": true}` | operator | active le suivi PPP d'une base |
 | `PATCH /bases/{mp}` `{"ginan_enabled": true}` | operator | donne la base à Ginan (mode réseau) ; `ginan_id` (4 caractères) est attribué au premier passage de `gnss-ssr` et ne change plus ; la base est écartée sans antenne réelle ni position de référence (raison dans `GET /ssr` → `ginan.skipped`) |
-| `PATCH /bases/{mp}` `{"reset_reference": true}` | operator | revient à la position déclarée par la station (dernière 1005 enregistrée, vide s'il n'y en a pas) |
+| `PATCH /bases/{mp}` `{"reset_reference": true}` | operator | revient à la position déclarée par la station (dernière 1005 enregistrée, vide s'il n'y en a pas) ; c'est une position d'antenne : un `ref_point` `marker` est effacé |
 | `PATCH /bases/{mp}` `{"rtk_enabled": true, "rtk_reference": "CT01"}` | operator | contrôle par ligne de base RTK depuis une base voisine (référence automatique si vide) ; état `rtk` dans `GET /bases/{mp}` ; `PATCH /ppp {"rtk_max_km"}` règle le rayon |
-| `POST /network/adopt {"mountpoints"?}` | operator | aligne les positions de référence sur l'ajustement réseau (toutes les stations identifiables, ou la liste) : `ref_source = réseau` |
+| `POST /network/adopt {"mountpoints"?}` | operator | aligne les positions de référence sur l'ajustement réseau (toutes les stations identifiables, ou la liste) : `ref_source = réseau` ; une base au repère au sol est écartée (`refused`), 409 s'il n'y a qu'elle |
 | `GET /network` | staff | ajustement réseau : `stations` (verdict `moved`/`ambiguous`/`stable`, déplacement E/N/U, position corrigée, poids final, liaisons, taille de composante) et `links` (état de chaque liaison base ← référence) ; aussi `rtk_links` et `network` dans `GET /bases/{mp}` ; `PATCH /ppp {"rtk_neighbours"}` (1 à 6) |
 | `GET /bases/{mp}/network?hours=` | viewer (owner : ses bases) | historique du déplacement estimé par le réseau (un point toutes les 10 min) et vitesse de dérive E/N/U en mm/jour (régression, 6 h de données au moins) |
 | `GET /bases/{mp}/rtk?hours=` | viewer (owner : ses bases) | historique de la ligne de base par tranche : écarts E/N/U à la position déclarée, σ, satellites, part fixée, référence |
@@ -131,6 +131,7 @@ Hors `/api/v1` : `GET /health` (sonde), `GET /metrics` (Prometheus), `GET /` (in
 }
 ```
 
+`position_from_reference` diffuse l'ARP : une référence au repère au sol (`ref_point` = `marker`) est montée de `arp_height_m` ; sans hauteur, ou si la Station en déclare une autre, le relais attend et le dit (`docs/hub-c/point-reference.md`). Quitter `marker` par `PATCH /bases/{mp}` demande aussi `ref_x`, `ref_y`, `ref_z`.
 `position_from_reference` et `rewrite_position` sont exclusifs, de même que `keep_types` et `drop_types`.
 Le flux corrigé est publié sous `target_mount` (ajouté à la sourcetable avec la position de la base source).
 

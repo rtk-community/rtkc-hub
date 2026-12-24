@@ -92,7 +92,7 @@
     ["ppp:silent:", "PPP sans solution", "PPP without solution"], ["hybrid:inconsistent:", "Désaccord RTK et PPP", "RTK and PPP disagree"],
     ["fleet:", "Mode commun", "Common mode"], ["base:register:", "Nouvelle base en validation", "New base awaiting validation"],
     ["watch:moved:", "Antenne déplacée", "Antenna moved"], ["caster:down", "Caster arrêté", "Caster down"],
-    ["frontal:down", "Frontal arrêté", "Front end down"],
+    ["frontal:down", "Frontal arrêté", "Front end down"], ["dns-repartition:", "DNS dynamique", "Dynamic DNS"],
     ["survey-request:", "Nouvelle moyenne demandée par la Station", "New average requested by the Station"]
   ];
   // Demande de nouvelle moyenne (contrat 23, propre au hub C) : on y répond sur la fiche de la base.

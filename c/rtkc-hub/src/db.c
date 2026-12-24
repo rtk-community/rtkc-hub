@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <inttypes.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +26,8 @@ struct mh_db {
 	unsigned id[STMT_SLOTS];
 	unsigned next_id;
 	bool in_use;
+	int borne_ms; /* > 0 : délai de chaque requête (mh_db_connect_borne) */
+	bool perdue;  /* une requête n'a pas eu sa réponse dans ce délai */
 };
 
 struct mh_db_pool {
@@ -42,9 +45,55 @@ static void notice_quiet(void *arg, const PGresult *res)
 	(void)res; /* avis du serveur (NOTICE) : ignorés, comme sqlx au niveau warn */
 }
 
-static mh_db *open_conn(const char *url)
+static int64_t mono_ms(void)
 {
-	PGconn *c = PQconnectdb(url);
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* Résultat d'une requête envoyée par PQsend… (`envoyee` : sa valeur), attendu `ms` au plus : le
+ * dernier résultat, comme PQexec, ou nullptr (base muette ou connexion perdue : à fermer, une
+ * réponse tardive serait prise pour celle de la requête suivante). */
+static PGresult *attendre_resultat(PGconn *c, int envoyee, int ms)
+{
+	if (!envoyee)
+		return nullptr;
+	const int64_t fin = mono_ms() + ms;
+	PGresult *dernier = nullptr;
+	for (;;) {
+		int reste_a_envoyer = PQflush(c);
+		if (reste_a_envoyer < 0)
+			break;
+		if (!reste_a_envoyer && !PQisBusy(c)) {
+			PGresult *r = PQgetResult(c);
+			if (!r)
+				return dernier;
+			PQclear(dernier);
+			dernier = r;
+			continue;
+		}
+		int64_t reste = fin - mono_ms();
+		struct pollfd p = {.fd = PQsocket(c), .events = POLLIN};
+		if (reste_a_envoyer)
+			p.events |= POLLOUT;
+		if (reste <= 0 || p.fd < 0)
+			break;
+		int n = poll(&p, 1, (int)reste);
+		if ((n < 0 && errno != EINTR) || (n > 0 && (p.revents & ~POLLOUT) && !PQconsumeInput(c)))
+			break;
+	}
+	PQclear(dernier);
+	return nullptr;
+}
+
+/* `delai` : connect_timeout de libpq, en secondes par adresse essayée ; nul : pas de délai. Un délai
+ * écrit dans l'adresse l'emporte (développée après). `borne_ms` > 0 : délai de chaque requête. */
+static mh_db *open_conn(const char *url, const char *delai, int borne_ms)
+{
+	const char *const cles[] = {"connect_timeout", "dbname", nullptr};
+	const char *const valeurs[] = {delai, url, nullptr};
+	PGconn *c = PQconnectdbParams(cles, valeurs, 1);
 	if (!c)
 		return nullptr;
 	if (PQstatus(c) != CONNECTION_OK) {
@@ -61,8 +110,13 @@ static mh_db *open_conn(const char *url)
 	PQsetNoticeReceiver(c, notice_quiet, nullptr);
 	/* Mêmes réglages de session que sqlx (sqlx-postgres, connection/establish.rs) : les dates,
 	 * les réels et les fonctions sensibles au fuseau rendent la même chose qu'avec le Rust. */
-	PGresult *set = PQexec(c, "SET DateStyle TO 'ISO, MDY'; SET TimeZone TO 'UTC'; "
-				  "SET extra_float_digits TO 2; SET client_encoding TO 'UTF8'");
+	static const char SET[] = "SET DateStyle TO 'ISO, MDY'; SET TimeZone TO 'UTC'; "
+				  "SET extra_float_digits TO 2; SET client_encoding TO 'UTF8'";
+	PGresult *set = nullptr;
+	if (borne_ms <= 0)
+		set = PQexec(c, SET);
+	else if (PQsetnonblocking(c, 1) == 0)
+		set = attendre_resultat(c, PQsendQuery(c, SET), borne_ms);
 	bool set_ok = PQresultStatus(set) == PGRES_COMMAND_OK;
 	PQclear(set);
 	if (!set_ok) {
@@ -76,6 +130,7 @@ static mh_db *open_conn(const char *url)
 		return nullptr;
 	}
 	db->conn = c;
+	db->borne_ms = borne_ms;
 	return db;
 }
 
@@ -89,7 +144,26 @@ static void close_conn(mh_db *db)
 
 mh_db *mh_db_connect_single(const char *url)
 {
-	return open_conn(url);
+	return open_conn(url, nullptr, 0);
+}
+
+mh_db *mh_db_connect_single_delai(const char *url, unsigned secondes)
+{
+	char delai[16];
+	snprintf(delai, sizeof delai, "%u", secondes);
+	return open_conn(url, delai, 0);
+}
+
+mh_db *mh_db_connect_borne(const char *url, unsigned secondes)
+{
+	char delai[16];
+	snprintf(delai, sizeof delai, "%u", secondes);
+	return open_conn(url, delai, (int)secondes * 1000);
+}
+
+bool mh_db_perdue(const mh_db *db)
+{
+	return db->perdue || PQstatus(db->conn) != CONNECTION_OK;
 }
 
 void mh_db_close_single(mh_db *db)
@@ -115,7 +189,7 @@ mh_db_pool *mh_db_pool_open(const char *url, unsigned size)
 	pthread_cond_init(&p->cv, nullptr);
 	unsigned delay = 1;
 	for (int attempt = 1; attempt <= 30; attempt++) {
-		p->conns[0] = open_conn(url);
+		p->conns[0] = open_conn(url, nullptr, 0);
 		if (p->conns[0])
 			return p;
 		mh_warn("base injoignable (tentative %d/30)", attempt);
@@ -193,7 +267,7 @@ mh_db *mh_db_acquire(mh_db_pool *p, int timeout_ms)
 			placeholder.in_use = true;
 			p->conns[empty] = &placeholder;
 			pthread_mutex_unlock(&p->mu);
-			mh_db *db = open_conn(p->url);
+			mh_db *db = open_conn(p->url, nullptr, 0);
 			pthread_mutex_lock(&p->mu);
 			p->conns[empty] = db;
 			if (db) {
@@ -243,6 +317,15 @@ static size_t slot_of(const char *sql)
 PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals, const int *lens,
 		      const unsigned *types)
 {
+	if (db->borne_ms > 0) {
+		if (db->perdue)
+			return nullptr;
+		PGresult *r = attendre_resultat(
+			db->conn, PQsendQueryParams(db->conn, sql, n, (const Oid *)types, vals, lens, nullptr, 0),
+			db->borne_ms);
+		db->perdue = r == nullptr;
+		return r;
+	}
 	size_t s = slot_of(sql), probes = 0;
 	while (db->sql[s] && db->sql[s] != sql && probes < STMT_SLOTS) {
 		s = (s + 1) % STMT_SLOTS;

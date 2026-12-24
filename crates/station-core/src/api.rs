@@ -2361,6 +2361,307 @@ pub fn redacted(cfg: &Config) -> serde_json::Value {
     v
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PairingStart {
+    url: String,
+    /// Un seul récepteur (pages d'avant) ; `pipelines` en relie plusieurs d'une seule démarche.
+    #[serde(default)]
+    pipeline: String,
+    #[serde(default)]
+    pipelines: Vec<String>,
+    /// Ancien code d'action, encore envoyé par une page restée ouverte : ignoré.
+    #[serde(default, rename = "code")]
+    _code: serde::de::IgnoredAny,
+    #[serde(default)]
+    replace: bool,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PairingAction {
+    /// Ancien code d'action, encore envoyé par une page restée ouverte : ignoré.
+    #[serde(default, rename = "code")]
+    _code: serde::de::IgnoredAny,
+}
+
+async fn pairing_start(State(a): State<App>, Json(mut r): Json<PairingStart>) -> Response {
+    if let Some(resp) = a.need_login() {
+        return resp;
+    }
+    // Adresse du hub d'abord : manquante, la page la redemande ; tapée librement (IP, nom,
+    // adresse du back-office), la station en déduit l'adresse d'appairage et vérifie que c'est un
+    // hub avant d'aller plus loin (rien n'est ouvert sinon).
+    if r.url.trim().is_empty() {
+        return err(
+            422,
+            "hub_address_missing",
+            "adresse du hub manquante : l'indiquer, par exemple 192.0.2.8 ou hub.exemple.fr",
+            false,
+        );
+    }
+    let hub_name = match crate::pairing::resolve(&r.url).await {
+        Ok(f) => {
+            r.url = f.url;
+            f.name
+        }
+        Err(why) => {
+            let invalid = why.contains("illisible") || why.contains("identifiant");
+            return err(
+                if invalid { 422 } else { 502 },
+                if invalid {
+                    "hub_address_invalid"
+                } else {
+                    "hub_not_found"
+                },
+                why,
+                !invalid,
+            );
+        }
+    };
+    let Ok(mut slot) = a.pairing.try_lock() else {
+        return err(409, "pairing_busy", "appairage en cours", true);
+    };
+    if slot.is_some() {
+        return err(
+            409,
+            "pairing_exists",
+            "annulez la demande précédente",
+            false,
+        );
+    }
+    let cfg = match Config::load(&a.config_path) {
+        Ok(c) => c,
+        Err(_) => return err(422, "config_invalid", "configuration illisible", false),
+    };
+    // Récepteurs de la démarche : `pipelines` (plusieurs, 4 au plus, sans doublon) ou `pipeline`.
+    let mut ids: Vec<String> = Vec::new();
+    for id in r.pipelines.iter().chain(std::iter::once(&r.pipeline)) {
+        let id = id.trim();
+        if !id.is_empty() && !ids.iter().any(|x| x == id) {
+            ids.push(id.to_owned());
+        }
+    }
+    // Seulement les récepteurs branchés : un récepteur débranché ne devient pas une base du hub.
+    let snap = a.shared.snapshot();
+    let unplugged = |id: &str| {
+        snap["pipelines"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|p| p["id"].as_str() == Some(id))
+            .and_then(|p| p["inputs"].as_array())
+            .is_some_and(|ins| {
+                ins.iter().any(|i| i["state"] == "absent")
+                    && ins
+                        .iter()
+                        .all(|i| i["state"] == "absent" || i["state"] == "disabled")
+            })
+    };
+    ids.retain(|id| !unplugged(id));
+    if ids.is_empty() || ids.len() > 16 {
+        return err(
+            422,
+            "pipeline_invalid",
+            "cocher au moins un récepteur branché",
+            false,
+        );
+    }
+    if ids
+        .iter()
+        .any(|id| !cfg.pipelines.iter().any(|p| p.id == *id))
+    {
+        return err(422, "pipeline_invalid", "chaîne inconnue", false);
+    }
+    let first = cfg.pipelines.first().map(|p| p.id.as_str()).unwrap_or("");
+    if !r.replace
+        && cfg.hub.iter().any(|h| {
+            ids.iter()
+                .any(|id| h.pipeline.as_deref().unwrap_or(first) == id)
+        })
+    {
+        return err(
+            409,
+            "replace_confirmation_required",
+            "confirmez le remplacement de la liaison",
+            false,
+        );
+    }
+    let fingerprint = match crate::pairing::config_fingerprint(&cfg) {
+        Ok(x) => x,
+        Err(_) => return err(422, "config_invalid", "configuration invalide", false),
+    };
+    let extra = crate::pairing::request_extra(&cfg, &ids);
+    // Adresse bien écrite : gardée pour la proposer la prochaine fois, même si le hub ne répond pas.
+    crate::pairing::remember(&a.base, &r.url);
+    let session = match crate::pairing::Session::start_with(&r.url, &a.shared.name, &extra).await {
+        Ok(x) => x,
+        Err(e) if e.downcast_ref::<crate::pairing::HubBusy>().is_some() => {
+            return err(429, "hub_busy", e.to_string(), true);
+        }
+        Err(e) => {
+            // La raison (hub injoignable, certificat étranger à l'AC reçue, code différent,
+            // refus HTTP) ne contient aucun secret : au journal en entier, à la page en bref.
+            tracing::warn!("appairage non ouvert ({}) : {e:#}", r.url);
+            let (code, plain, retry) = crate::pairing::explain(&e);
+            // Détail technique à part (la page le montre replié) ; il ne contient aucun secret.
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({"error": plain, "code": code, "retryable": retry,
+                            "detail": format!("{e}"), "retry_after_s": null, "request_id": null})),
+            )
+                .into_response();
+        }
+    };
+    let code = session.code.clone();
+    *slot = Some(PairingFlow {
+        session,
+        pipelines: ids.clone(),
+        replace: r.replace,
+        expected_config: fingerprint,
+        installed: false,
+        decision: Value::Null,
+    });
+    Json(json!({"state":"pending","code":code,"url":r.url,"hub":hub_name,"pipelines":ids}))
+        .into_response()
+}
+
+/// `GET /api/pairing/discover` (connecté) : hubs trouvés sur le réseau local de la station
+/// (annonce publique `/.well-known/rtkc-hub`), plus les adresses déjà connues.
+async fn pairing_discover(State(a): State<App>) -> Response {
+    if let Some(resp) = a.need_login() {
+        return resp;
+    }
+    let found = crate::pairing::discover().await;
+    let mut v = crate::pairing::hint(&a.base, &a.full);
+    v["found"] = json!(found);
+    ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response()
+}
+
+async fn pairing_poll(State(a): State<App>, Json(_): Json<PairingAction>) -> Response {
+    if let Some(resp) = a.need_login() {
+        return resp;
+    }
+    let Ok(mut slot) = a.pairing.try_lock() else {
+        return err(409, "pairing_busy", "appairage en cours", true);
+    };
+    let Some(flow) = slot.as_mut() else {
+        return err(404, "no_pairing", "aucune demande", false);
+    };
+    if !flow.installed && flow.session.is_expired() {
+        return Json(json!({"state":"expired"})).into_response();
+    }
+    if !flow.installed {
+        let (state, binding, meta) = match flow.session.poll_meta().await {
+            Ok(x) => x,
+            Err(e) => {
+                tracing::warn!("suivi de l'appairage : {e:#}");
+                return err(
+                    502,
+                    "pairing_poll_failed",
+                    format!("suivi indisponible ou demande expirée : {e}"),
+                    true,
+                );
+            }
+        };
+        let Some(b) = binding else {
+            return Json(json!({"state":state,"code":flow.session.code,"decision":meta}))
+                .into_response();
+        };
+        flow.decision = meta;
+        let Some(permit) = crate::settings::WritePermit::acquire() else {
+            return err(409, "write_busy", "écriture en cours", true);
+        };
+        let Some(change) = crate::pairing::paired_change(
+            &a.full,
+            a.shared.edition,
+            &flow.pipelines,
+            flow.replace,
+            &flow.expected_config,
+            b,
+        ) else {
+            return err(
+                422,
+                "pairing_install_refused",
+                "liaison non enregistrée : le hub a rendu des récepteurs inattendus",
+                false,
+            );
+        };
+        let written = match crate::settings::rewrite(&a.config_path, a.shared.edition, &change) {
+            Ok(w) => w,
+            Err(e) => {
+                tracing::warn!("liaison appairée non enregistrée : {e:#}");
+                return err(
+                    422,
+                    "pairing_install_refused",
+                    "liaison non enregistrée : vérifier la configuration",
+                    false,
+                );
+            }
+        };
+        permit.commit();
+        flow.installed = true;
+        crate::settings::journal(&a.base, &written.what, &written.backup);
+    }
+    if flow.session.confirm().await.is_err() {
+        return (
+            StatusCode::ACCEPTED,
+            Json(json!({"state":"confirmation_pending","saved":true})),
+        )
+            .into_response();
+    }
+    let decision = flow.decision.clone();
+    *slot = None;
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        crate::lifecycle::exit(correction::EXIT_RESTART, "liaison au hub enregistrée");
+    });
+    Json(json!({"state":"done","saved":true,"restart_in_s":2,"decision":decision})).into_response()
+}
+
+async fn pairing_cancel(State(a): State<App>, Json(_): Json<PairingAction>) -> Response {
+    if let Some(resp) = a.need_login() {
+        return resp;
+    }
+    let Ok(mut slot) = a.pairing.try_lock() else {
+        return err(409, "pairing_busy", "appairage en cours", true);
+    };
+    if slot.as_ref().is_some_and(|f| f.installed) {
+        return err(
+            409,
+            "already_saved",
+            "liaison enregistrée : confirmation en attente",
+            true,
+        );
+    }
+    // Le hub est prévenu d'abord (la carte disparaît chez l'opérateur, la place est rendue) ;
+    // s'il ne répond pas, l'annulation locale a lieu quand même : la demande expirera seule.
+    if let Some(flow) = slot.take() {
+        if let Err(e) = flow.session.cancel().await {
+            tracing::warn!("annulation de l'appairage non transmise au hub : {e:#}");
+        }
+    }
+    Json(json!({"state":"cancelled"})).into_response()
+}
+
+/// Explicit local-owner recovery if the configuration was committed but Hub ACK is unavailable.
+async fn pairing_restart(State(a): State<App>, Json(_): Json<PairingAction>) -> Response {
+    if let Some(resp) = a.need_login() {
+        return resp;
+    }
+    let Ok(slot) = a.pairing.try_lock() else {
+        return err(409, "pairing_busy", "appairage en cours", true);
+    };
+    if !slot.as_ref().is_some_and(|f| f.installed) {
+        return err(409, "not_saved", "aucune liaison enregistrée", false);
+    }
+    tracing::warn!("appairage enregistré : redémarrage demandé sans accusé de confirmation du hub");
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        crate::lifecycle::exit(correction::EXIT_RESTART, "liaison au hub enregistrée");
+    });
+    Json(json!({"state":"saved_confirmation_unknown","restart_in_s":2})).into_response()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3470,305 +3771,4 @@ password_file = "/etc/station/secret-mot-de-passe"
         assert!(matches!(status, 401 | 403), "{status} {v}");
         assert!(app.pairing.lock().await.is_none());
     }
-}
-
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PairingStart {
-    url: String,
-    /// Un seul récepteur (pages d'avant) ; `pipelines` en relie plusieurs d'une seule démarche.
-    #[serde(default)]
-    pipeline: String,
-    #[serde(default)]
-    pipelines: Vec<String>,
-    /// Ancien code d'action, encore envoyé par une page restée ouverte : ignoré.
-    #[serde(default, rename = "code")]
-    _code: serde::de::IgnoredAny,
-    #[serde(default)]
-    replace: bool,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PairingAction {
-    /// Ancien code d'action, encore envoyé par une page restée ouverte : ignoré.
-    #[serde(default, rename = "code")]
-    _code: serde::de::IgnoredAny,
-}
-
-async fn pairing_start(State(a): State<App>, Json(mut r): Json<PairingStart>) -> Response {
-    if let Some(resp) = a.need_login() {
-        return resp;
-    }
-    // Adresse du hub d'abord : manquante, la page la redemande ; tapée librement (IP, nom,
-    // adresse du back-office), la station en déduit l'adresse d'appairage et vérifie que c'est un
-    // hub avant d'aller plus loin (rien n'est ouvert sinon).
-    if r.url.trim().is_empty() {
-        return err(
-            422,
-            "hub_address_missing",
-            "adresse du hub manquante : l'indiquer, par exemple 192.0.2.8 ou hub.exemple.fr",
-            false,
-        );
-    }
-    let hub_name = match crate::pairing::resolve(&r.url).await {
-        Ok(f) => {
-            r.url = f.url;
-            f.name
-        }
-        Err(why) => {
-            let invalid = why.contains("illisible") || why.contains("identifiant");
-            return err(
-                if invalid { 422 } else { 502 },
-                if invalid {
-                    "hub_address_invalid"
-                } else {
-                    "hub_not_found"
-                },
-                why,
-                !invalid,
-            );
-        }
-    };
-    let Ok(mut slot) = a.pairing.try_lock() else {
-        return err(409, "pairing_busy", "appairage en cours", true);
-    };
-    if slot.is_some() {
-        return err(
-            409,
-            "pairing_exists",
-            "annulez la demande précédente",
-            false,
-        );
-    }
-    let cfg = match Config::load(&a.config_path) {
-        Ok(c) => c,
-        Err(_) => return err(422, "config_invalid", "configuration illisible", false),
-    };
-    // Récepteurs de la démarche : `pipelines` (plusieurs, 4 au plus, sans doublon) ou `pipeline`.
-    let mut ids: Vec<String> = Vec::new();
-    for id in r.pipelines.iter().chain(std::iter::once(&r.pipeline)) {
-        let id = id.trim();
-        if !id.is_empty() && !ids.iter().any(|x| x == id) {
-            ids.push(id.to_owned());
-        }
-    }
-    // Seulement les récepteurs branchés : un récepteur débranché ne devient pas une base du hub.
-    let snap = a.shared.snapshot();
-    let unplugged = |id: &str| {
-        snap["pipelines"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|p| p["id"].as_str() == Some(id))
-            .and_then(|p| p["inputs"].as_array())
-            .is_some_and(|ins| {
-                ins.iter().any(|i| i["state"] == "absent")
-                    && ins
-                        .iter()
-                        .all(|i| i["state"] == "absent" || i["state"] == "disabled")
-            })
-    };
-    ids.retain(|id| !unplugged(id));
-    if ids.is_empty() || ids.len() > 16 {
-        return err(
-            422,
-            "pipeline_invalid",
-            "cocher au moins un récepteur branché",
-            false,
-        );
-    }
-    if ids
-        .iter()
-        .any(|id| !cfg.pipelines.iter().any(|p| p.id == *id))
-    {
-        return err(422, "pipeline_invalid", "chaîne inconnue", false);
-    }
-    let first = cfg.pipelines.first().map(|p| p.id.as_str()).unwrap_or("");
-    if !r.replace
-        && cfg.hub.iter().any(|h| {
-            ids.iter()
-                .any(|id| h.pipeline.as_deref().unwrap_or(first) == id)
-        })
-    {
-        return err(
-            409,
-            "replace_confirmation_required",
-            "confirmez le remplacement de la liaison",
-            false,
-        );
-    }
-    let fingerprint = match crate::pairing::config_fingerprint(&cfg) {
-        Ok(x) => x,
-        Err(_) => return err(422, "config_invalid", "configuration invalide", false),
-    };
-    let extra = crate::pairing::request_extra(&cfg, &ids);
-    // Adresse bien écrite : gardée pour la proposer la prochaine fois, même si le hub ne répond pas.
-    crate::pairing::remember(&a.base, &r.url);
-    let session = match crate::pairing::Session::start_with(&r.url, &a.shared.name, &extra).await {
-        Ok(x) => x,
-        Err(e) if e.downcast_ref::<crate::pairing::HubBusy>().is_some() => {
-            return err(429, "hub_busy", e.to_string(), true);
-        }
-        Err(e) => {
-            // La raison (hub injoignable, certificat étranger à l'AC reçue, code différent,
-            // refus HTTP) ne contient aucun secret : au journal en entier, à la page en bref.
-            tracing::warn!("appairage non ouvert ({}) : {e:#}", r.url);
-            let (code, plain, retry) = crate::pairing::explain(&e);
-            // Détail technique à part (la page le montre replié) ; il ne contient aucun secret.
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({"error": plain, "code": code, "retryable": retry,
-                            "detail": format!("{e}"), "retry_after_s": null, "request_id": null})),
-            )
-                .into_response();
-        }
-    };
-    let code = session.code.clone();
-    *slot = Some(PairingFlow {
-        session,
-        pipelines: ids.clone(),
-        replace: r.replace,
-        expected_config: fingerprint,
-        installed: false,
-        decision: Value::Null,
-    });
-    Json(json!({"state":"pending","code":code,"url":r.url,"hub":hub_name,"pipelines":ids}))
-        .into_response()
-}
-
-/// `GET /api/pairing/discover` (connecté) : hubs trouvés sur le réseau local de la station
-/// (annonce publique `/.well-known/rtkc-hub`), plus les adresses déjà connues.
-async fn pairing_discover(State(a): State<App>) -> Response {
-    if let Some(resp) = a.need_login() {
-        return resp;
-    }
-    let found = crate::pairing::discover().await;
-    let mut v = crate::pairing::hint(&a.base, &a.full);
-    v["found"] = json!(found);
-    ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response()
-}
-
-async fn pairing_poll(State(a): State<App>, Json(_): Json<PairingAction>) -> Response {
-    if let Some(resp) = a.need_login() {
-        return resp;
-    }
-    let Ok(mut slot) = a.pairing.try_lock() else {
-        return err(409, "pairing_busy", "appairage en cours", true);
-    };
-    let Some(flow) = slot.as_mut() else {
-        return err(404, "no_pairing", "aucune demande", false);
-    };
-    if !flow.installed && flow.session.is_expired() {
-        return Json(json!({"state":"expired"})).into_response();
-    }
-    if !flow.installed {
-        let (state, binding, meta) = match flow.session.poll_meta().await {
-            Ok(x) => x,
-            Err(e) => {
-                tracing::warn!("suivi de l'appairage : {e:#}");
-                return err(
-                    502,
-                    "pairing_poll_failed",
-                    format!("suivi indisponible ou demande expirée : {e}"),
-                    true,
-                );
-            }
-        };
-        let Some(b) = binding else {
-            return Json(json!({"state":state,"code":flow.session.code,"decision":meta}))
-                .into_response();
-        };
-        flow.decision = meta;
-        let Some(permit) = crate::settings::WritePermit::acquire() else {
-            return err(409, "write_busy", "écriture en cours", true);
-        };
-        let Some(change) = crate::pairing::paired_change(
-            &a.full,
-            a.shared.edition,
-            &flow.pipelines,
-            flow.replace,
-            &flow.expected_config,
-            b,
-        ) else {
-            return err(
-                422,
-                "pairing_install_refused",
-                "liaison non enregistrée : le hub a rendu des récepteurs inattendus",
-                false,
-            );
-        };
-        let written = match crate::settings::rewrite(&a.config_path, a.shared.edition, &change) {
-            Ok(w) => w,
-            Err(e) => {
-                tracing::warn!("liaison appairée non enregistrée : {e:#}");
-                return err(
-                    422,
-                    "pairing_install_refused",
-                    "liaison non enregistrée : vérifier la configuration",
-                    false,
-                );
-            }
-        };
-        permit.commit();
-        flow.installed = true;
-        crate::settings::journal(&a.base, &written.what, &written.backup);
-    }
-    if flow.session.confirm().await.is_err() {
-        return (
-            StatusCode::ACCEPTED,
-            Json(json!({"state":"confirmation_pending","saved":true})),
-        )
-            .into_response();
-    }
-    let decision = flow.decision.clone();
-    *slot = None;
-    tokio::spawn(async {
-        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        crate::lifecycle::exit(correction::EXIT_RESTART, "liaison au hub enregistrée");
-    });
-    Json(json!({"state":"done","saved":true,"restart_in_s":2,"decision":decision})).into_response()
-}
-
-async fn pairing_cancel(State(a): State<App>, Json(_): Json<PairingAction>) -> Response {
-    if let Some(resp) = a.need_login() {
-        return resp;
-    }
-    let Ok(mut slot) = a.pairing.try_lock() else {
-        return err(409, "pairing_busy", "appairage en cours", true);
-    };
-    if slot.as_ref().is_some_and(|f| f.installed) {
-        return err(
-            409,
-            "already_saved",
-            "liaison enregistrée : confirmation en attente",
-            true,
-        );
-    }
-    // Le hub est prévenu d'abord (la carte disparaît chez l'opérateur, la place est rendue) ;
-    // s'il ne répond pas, l'annulation locale a lieu quand même : la demande expirera seule.
-    if let Some(flow) = slot.take() {
-        if let Err(e) = flow.session.cancel().await {
-            tracing::warn!("annulation de l'appairage non transmise au hub : {e:#}");
-        }
-    }
-    Json(json!({"state":"cancelled"})).into_response()
-}
-
-/// Explicit local-owner recovery if the configuration was committed but Hub ACK is unavailable.
-async fn pairing_restart(State(a): State<App>, Json(_): Json<PairingAction>) -> Response {
-    if let Some(resp) = a.need_login() {
-        return resp;
-    }
-    let Ok(slot) = a.pairing.try_lock() else {
-        return err(409, "pairing_busy", "appairage en cours", true);
-    };
-    if !slot.as_ref().is_some_and(|f| f.installed) {
-        return err(409, "not_saved", "aucune liaison enregistrée", false);
-    }
-    tracing::warn!("appairage enregistré : redémarrage demandé sans accusé de confirmation du hub");
-    tokio::spawn(async {
-        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        crate::lifecycle::exit(correction::EXIT_RESTART, "liaison au hub enregistrée");
-    });
-    Json(json!({"state":"saved_confirmation_unknown","restart_in_s":2})).into_response()
 }

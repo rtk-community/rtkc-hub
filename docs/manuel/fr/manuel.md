@@ -154,6 +154,7 @@ courriel), Diagnostics de la Station.
 | `SSR_RESERVED_ACCOUNTS` | comptes NTRIP externes que le hub ne doit jamais utiliser (ex. `basegnss`) |
 | `SSR_TLS_CA_FILE` | autorité de certification supplémentaire pour un caster SSR en TLS |
 | `PPP_SYSTEMS` | constellations du PPP des bases (défaut `G,E`) |
+| `PPP_SILENT_AFTER_S` | alerte quand une base suivie en PPP n'a plus de solution neuve depuis ce nombre de secondes (défaut `1800`, soit 30 minutes) |
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
@@ -325,7 +326,9 @@ garde pour lui.
    de phase L1**, l'**ARP** et le **repère au sol** ; écarts-types ; avertissements (produits
    rapides, calibration incomplète, session courte, ambiguïtés flottantes).
 6. **Adopter** le point voulu : il devient la référence de la base (diffusé en 1005 par le relais,
-   utilisé par les contrôles).
+   utilisé par les contrôles). Pour le repère au sol, le relais ajoute la hauteur de l'ARP et diffuse
+   l'ARP ; sans cette hauteur, ou si la Station en déclare une autre, il attend et l'indique dans son
+   statut.
 
 Quel point adopter : avec `ADVNULLANTENNA` dans le flux, les rovers ne corrigent pas l'antenne de la
 base ; la coordonnée à diffuser est celle du **centre de phase L1**. Avec le vrai nom d'antenne en
@@ -438,7 +441,7 @@ aussi.
 **Contrôle RTK** : lignes de base continues depuis les voisines (éphémérides radiodiffusées,
 ambiguïtés fixées), écarts millimétriques sans SSR. L'**ajustement réseau** désigne la station
 déplacée (la base ou sa référence). **Aligner les références sur le réseau** rend les positions
-cohérentes entre elles.
+cohérentes entre elles ; une base dont la référence est au repère au sol est laissée de côté et nommée.
 
 **Couplage RTK + PPP** (bloc de la fiche, bases suivies par les deux) : à chaque époque, la
 solution PPP (produits SSR) et la solution RTK (base voisine) sont comparées (test χ²) puis
@@ -1744,7 +1747,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 ```
 
 - **Sauvegardes** : chaque jour à 02:30 dans `backups/` (14 jours), et avant chaque mise à jour.
-  Copier `backups/` et `.env` hors du Pi.
+  Copier `backups/`, `.env` et `.env.ssr` (s'il existe) hors du Pi.
 - **PostgreSQL 19** (depuis le 28/11/2026) : une installation qui tournait en PostgreSQL 17 passe
   une fois, à la main, à PostgreSQL 19 avec `./deploy/postgres/monter-postgresql.sh`, retour
   arrière possible (`docs/exploitation/montee-postgresql.md`).

@@ -26,6 +26,7 @@
 #include "sql_rust.h"
 #include "station.h"
 #include "text.h"
+#include "travaux_fichiers.h"
 
 #include "rover_gw.h"
 
@@ -687,29 +688,8 @@ void mh_h_rover_devices_erase(mh_ctx *c)
 			mh_debug("effacement : coupure refusée : %s", err);
 	}
 	/* fichiers des travaux RINEX et PPK (rover_rinex::jobs_dir : <archive>/_jobs) */
-	for (int i = 0; i < PQntuples(jobs); i++) {
-		const char *j = PQgetvalue(jobs, i, 0);
-		bool alnum = true;
-		for (const char *p = j; *p; p++)
-			alnum = alnum && ((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z'));
-		if (!alnum)
-			continue;
-		char dir[1024];
-		snprintf(dir, sizeof dir, "%s/_jobs/%s", c->app->cfg.archive_dir, j);
-		DIR *dd = opendir(dir);
-		if (dd) {
-			struct dirent *e;
-			while ((e = readdir(dd))) {
-				if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-					continue;
-				char f[1300];
-				snprintf(f, sizeof f, "%s/%s", dir, e->d_name);
-				unlink(f);
-			}
-			closedir(dd);
-			rmdir(dir);
-		}
-	}
+	for (int i = 0; i < PQntuples(jobs); i++)
+		mh_travail_effacer(&c->app->cfg, PQgetvalue(jobs, i, 0));
 	mh_info("appareil de rover effacé (R10)");
 	mh_station_reply(c, 202, json_pack("{s:s%, s:b, s:o}", "id", id, idl, "erased", true, "erased_at_utc", jutc(ins, 0, 0)));
 	PQclear(ins);

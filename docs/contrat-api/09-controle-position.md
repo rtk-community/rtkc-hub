@@ -50,7 +50,7 @@ la station connaît la sienne, le hub ne la réécrit pas.
 | `methods.network` | ajustement réseau : déplacement estimé de **cette** station, poids final (≪ 1 : c'est elle qui a bougé) |
 | `rtk_links` | une entrée par voisine utilisée ; `offset_enu_m` est l'écart de la station calculé depuis la position déclarée de la voisine |
 | `drift_mm_per_day` | pente sur l'historique réseau, publiée seulement au-delà de 6 points sur 6 h |
-| `suggested_delta_enu_m` | écart à **ajouter à la coordonnée déclarée** (la 1005 de la station). Renseigné si `verdict = moved` (déplacement estimé par le réseau), et/ou si la référence retenue par le hub n'est plus la 1005 (adoption PPP, correction réseau, saisie de l'opérateur) : l'écart référence − 1005 s'y ajoute, dès 1 cm. **Le hub ne l'applique jamais** ; le propriétaire décide (dans RTKBase, ou par le bouton « Appliquer la correction » de Station de RTK Community) |
+| `suggested_delta_enu_m` | écart à **ajouter à la coordonnée déclarée** (la 1005 de la station). Renseigné si `verdict = moved` (déplacement estimé par le réseau), et/ou si la référence retenue par le hub n'est plus la 1005 (adoption PPP, correction réseau, saisie de l'opérateur) : l'écart référence − 1005 s'y ajoute, dès 1 cm ; une référence au repère au sol est d'abord ramenée à l'ARP, et sans hauteur d'antenne sûre cet écart n'est pas donné. **Le hub ne l'applique jamais** ; le propriétaire décide (dans RTKBase, ou par le bouton « Appliquer la correction » de Station de RTK Community) |
 | `suggested_delta_basis` | provenance de l'écart suggéré : `network`, `hub_reference` ou `network+hub_reference` ; `null` sans suggestion (ajouté le 4/11) |
 
 ## Repère, époque, point de référence et incertitude (amendement)
@@ -66,8 +66,8 @@ la station connaît la sienne, le hub ne la réécrit pas.
   époque de référence en diffère de plusieurs centimètres en Europe : l'écart PPP n'est **pas**
   superposable à la référence sans transformation, et n'est rendu qu'à titre indicatif.
 - **Point de référence.** La 1005 est la position du point de référence d'antenne (ARP) : les
-  écarts se rapportent à l'ARP. Aucune hauteur d'antenne n'est ajoutée ni retranchée par le hub
-  (document 12).
+  écarts se rapportent à l'ARP. Aucune hauteur d'antenne n'est ajoutée à la 1005 ni retranchée par le
+  hub (document 12).
 - **Incertitude.** `sigma_u_m` est l'écart-type formel du filtre (bruit), pas une exactitude ; il
   ignore les multitrajets, les variations de centre de phase non corrigées et les erreurs de
   référence des voisines.
