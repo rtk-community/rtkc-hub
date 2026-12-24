@@ -118,6 +118,8 @@ function hubNeuf(role) {
       ok(/Les principaux seuils/.test(entier) && !/Tout ce qui décide|tous les seuils/i.test(entier), 'la page ne prétend pas tout montrer');
       ok(/Pas montrés ici : .*muette 30 min.*OSNMA.*météo/.test(await s.texte('#serveur')), 'et dit ce qui n\'y est pas');
       ok(/Caster injoignable après.*valeur fixe.*2 échecs/.test(await s.texte('[data-seuil="serveur.caster_failures"]')), 'caster injoignable : 2 échecs de suite');
+      const copie = await s.texte('[data-seuil="serveur.offsite_backup_h"]');
+      ok(/valeur d’origine, se règle dans la sauvegarde.*72 h/.test(copie) && !/fixe/.test(copie), 'copie hors machine : pas dite fixe, elle se règle ailleurs');
       ok(/Webhook.*Adresse https/.test(await s.texte('#escalade')), 'webhook : adresse https demandée');
       ok(!(await s.texte('#flux')).includes('Source muette (page Caster)'), '« Source muette » pas réglée : pas montrée');
       ok(/Verdana/.test(await s.bloc.locator('#escalade .rgx').evaluate((e) => getComputedStyle(e).fontFamily)), 'texte en Verdana');

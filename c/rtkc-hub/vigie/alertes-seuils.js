@@ -37,6 +37,7 @@
       fixes: "Valeurs fixes du programme, sauf la copie hors machine : elle se règle dans la sauvegarde du serveur (BACKUP_OFFSITE_MAX_HOURS), et la valeur montrée est celle d’origine.",
       absents: "Pas montrés ici : le diagnostic des bases (réseau, matériel), la règle « muette 30 min » (page Modération), les flux en double, les corrections SSR et le PPP sans solution, OSNMA, les mises à jour de récepteurs, les connexions et la vie privée, la répartition DNS, les conteneurs arrêtés et la santé des disques, les sources météo.",
       etats: { "default": "valeur d’origine", set: "réglé", clamped: "hors bornes, ramené à la borne", unreadable: "illisible", fixed: "valeur fixe" },
+      etatDe: { "serveur.offsite_backup_h": "valeur d’origine, se règle dans la sauvegarde du serveur" },
       origine: function (v) { return "origine " + v; },
       muette: "Source muette (page Caster)", muetteX: "Remplace « Base muette après » pour les bases de ce hub.", reglerCaster: "Régler « Source muette » sur la page Caster",
       n: { "flux.silent_after_s": "Base muette après", "flux.latency_warn_ms": "Latence moyenne au-delà de", "flux.position_warn_m": "Position annoncée à plus de",
@@ -81,6 +82,7 @@
       fixes: "Values fixed in the program, except the off-site copy: it is set in the server’s backup (BACKUP_OFFSITE_MAX_HOURS), and the value shown is the default.",
       absents: "Not shown here: base diagnosis (network, equipment), the “silent 30 min” rule (Moderation page), duplicate streams, SSR corrections and PPP without a solution, OSNMA, receiver updates, sign-ins and privacy, DNS distribution, stopped containers and disk health, weather sources.",
       etats: { "default": "default value", set: "set", clamped: "out of range, brought back to the limit", unreadable: "unreadable", fixed: "fixed value" },
+      etatDe: { "serveur.offsite_backup_h": "default value, set in the server’s backup" },
       origine: function (v) { return "default " + v; },
       muette: "Silent source (Caster page)", muetteX: "Replaces “Base silent after” for the bases of this hub.", reglerCaster: "Set “Silent source” on the Caster page",
       n: { "flux.silent_after_s": "Base silent after", "flux.latency_warn_ms": "Average latency above", "flux.position_warn_m": "Announced position off by more than",
@@ -128,7 +130,7 @@
   // Une ligne par seuil : nom, variable et état dessous, valeur à droite.
   function ligne(s, lg, t) {
     var cle = s.group + "." + s.id, e = VA.esc, alerte = s.state === "clamped" || s.state === "unreadable";
-    var sous = (s.variable ? '<span style="font-family:' + VA.MONO + '">' + e(s.variable) + "</span> · " : "") + '<span' + (alerte ? ' style="color:var(--warnt)"' : "") + ">" + e(t.etats[s.state] || s.state) + "</span>" +
+    var sous = (s.variable ? '<span style="font-family:' + VA.MONO + '">' + e(s.variable) + "</span> · " : "") + '<span' + (alerte ? ' style="color:var(--warnt)"' : "") + ">" + e(t.etatDe[cle] || t.etats[s.state] || s.state) + "</span>" +
       (s.variable && s.state !== "default" ? " · " + e(t.origine(valeur(s["default"], s.unit, lg, t))) : "");
     return '<div data-seuil="' + e(cle) + '" style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="min-width:0"><span style="font-size:14px">' +
       e(t.n[cle] || cle) + '</span><span style="display:block;font-size:12px;color:var(--mut);overflow-wrap:anywhere">' + sous + '</span></span><span style="font-family:' + VA.MONO + ';font-size:13.5px;text-align:right;flex:none">' +
