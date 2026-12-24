@@ -351,6 +351,16 @@ var Vigie = (function () {
       'font-size:13.5px;line-height:1.4;color:var(--ink2);border:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)">' +
       "<span>" + esc(x.demo) + "</span>" + (admin ? '<button type="button" data-demo-eteindre style="flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--line)">' + esc(x.eteindre) + "</button>" : "") + "</div></div>";
   }
+  // Mention d'origine des valeurs Open-Meteo (licence CC BY 4.0), la même sur toutes les pages qui montrent une
+  // valeur : les deux liens, la taille de la case (`pas` en degrés, 0,1° d'origine) et, si le hub a modifié la
+  // valeur, `mention` le dit. Jamais posée sans valeur montrée.
+  function attributionMeteo(lg, mention, pas) {
+    var en = lg === "en", km = (Number(pas) || 0.1) * 111, t = String(km < 10 ? Math.round(km * 10) / 10 : Math.round(km));
+    var lien = function (h, x) { return '<a href="' + h + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">' + x + "</a>"; };
+    return '<p data-attribution-meteo style="margin:12px 0 0;font-size:12.5px;line-height:1.55;color:var(--mut)">' + lien("https://open-meteo.com/", "Weather data by Open-Meteo.com") + " · licence " +
+      lien("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") + " · " + (en ? "model values, per cell of about " + t + " km" : "valeurs d’un modèle, par case d’environ " + t.replace(".", ",") + " km") +
+      (mention ? " · " + esc(mention) : "") + "</p>";
+  }
   // Étiquette « fictif » des objets du mode démonstration (pages : Vigie.fictif(lg)).
   function fictif(lg) {
     var x = TXT[lg === "en" ? "en" : "fr"];
@@ -1260,5 +1270,5 @@ var Vigie = (function () {
 
   // Vigie.relire() : relecture périodique tout de suite ; Vigie.rafraichir() : relecture demandée (essais).
   return { rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, rendre: function () { rendre(); }, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
-    fictif: fictif, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
+    fictif: fictif, attributionMeteo: attributionMeteo, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
 })();
