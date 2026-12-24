@@ -116,9 +116,7 @@ int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, int64_t fr
 	if (has_xyz) {
 		mh_position_antenne pa;
 		char refus[300];
-		if (!mh_position_antenne_de(xyz, PQgetisnull(b, 0, 7) ? nullptr : PQgetvalue(b, 0, 7),
-					    PQgetisnull(b, 0, 8) ? nullptr : PQgetvalue(b, 0, 8), !PQgetisnull(b, 0, 9),
-					    strtod(PQgetvalue(b, 0, 9), nullptr), &pa, refus, sizeof refus)) {
+		if (!mh_position_antenne_lue(b, 0, 7, xyz, &pa, refus, sizeof refus)) {
 			has_xyz = false;
 			point = mh_ref_point_name(MH_RP_MARKER);
 			memset(xyz, 0, sizeof xyz);

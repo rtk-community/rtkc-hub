@@ -129,9 +129,7 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	 * altitudes seraient fausses de toute la hauteur d'antenne (point_reference.h). */
 	mh_position_antenne pa;
 	char refus[300];
-	if (!mh_position_antenne_de(pos, PQgetisnull(b, 0, 8) ? nullptr : PQgetvalue(b, 0, 8),
-				    PQgetisnull(b, 0, 9) ? nullptr : PQgetvalue(b, 0, 9), !PQgetisnull(b, 0, 10),
-				    strtod(PQgetvalue(b, 0, 10), nullptr), &pa, refus, sizeof refus)) {
+	if (!mh_position_antenne_lue(b, 0, 8, pos, &pa, refus, sizeof refus)) {
 		snprintf(err, el, "coordonnée de la base inutilisable : %s", refus);
 		goto out;
 	}

@@ -22,6 +22,7 @@
 #include "quotas.h"
 #include "routes.h"
 #include "routes_bases.h"
+#include "sql_point_reference.h"
 #include "sql_rust.h"
 #include "station.h"
 #include "tls.h"
@@ -485,12 +486,13 @@ static int64_t ts_us(const PGresult *r, int i, int k)
 	return us;
 }
 
-/* station::reference_vs_declared : 1 et l'écart, 0 sans écart, -1 et l'erreur écrite. */
+/* station::reference_vs_declared. Propre au hub C : la 1005 est à l'antenne, une référence au repère au
+ * sol y est donc ramenée ; sans hauteur sûre, rien n'est suggéré (point_reference.h). 1 et l'écart, 0 sans écart, -1 et l'erreur écrite. */
 static int reference_vs_declared(mh_ctx *c, mh_db *db, const char *mp, double d[3])
 {
 	const char *v[1] = {mp};
 	static const unsigned t[1] = {MH_OID_TEXT};
-	PGresult *r = mh_qt(db, SQL_ST_REF_BASE, 1, v, nullptr, t);
+	PGresult *r = mh_qt(db, SQL_ST_REF_BASE_POINT, 1, v, nullptr, t);
 	if (!mh_db_ok(r) || (PQntuples(r) == 1 && (isnull(r, 0, 1) || isnull(r, 0, 2)))) {
 		mh_station_unavailable(c, r); /* f64 attendu : NULL refusé par sqlx */
 		return -1;
@@ -499,8 +501,14 @@ static int reference_vs_declared(mh_ctx *c, mh_db *db, const char *mp, double d[
 		PQclear(r);
 		return 0;
 	}
-	gc_ecef ref = {f8(r, 0, 0), f8(r, 0, 1), f8(r, 0, 2)};
+	const double enregistree[3] = {f8(r, 0, 0), f8(r, 0, 1), f8(r, 0, 2)};
+	mh_position_antenne pa;
+	char refus[300];
+	bool comparable = mh_position_antenne_lue(r, 0, 4, enregistree, &pa, refus, sizeof refus);
 	PQclear(r);
+	if (!comparable)
+		return 0;
+	gc_ecef ref = {pa.pos[0], pa.pos[1], pa.pos[2]};
 	r = mh_qt(db, SQL_ST_REF_1005, 1, v, nullptr, t);
 	if (!mh_db_ok(r) || (PQntuples(r) == 1 && (isnull(r, 0, 0) || isnull(r, 0, 1) || isnull(r, 0, 2)))) {
 		mh_station_unavailable(c, r);

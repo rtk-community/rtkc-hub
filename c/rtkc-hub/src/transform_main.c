@@ -229,10 +229,7 @@ static void read_reference(const char *mp, reference *o)
 			o->frame_null = false;
 		}
 		if (o->has_ref)
-			o->diffusable = mh_position_antenne_de(
-				o->ref, PQgetisnull(r, 0, 4) ? nullptr : PQgetvalue(r, 0, 4),
-				PQgetisnull(r, 0, 5) ? nullptr : PQgetvalue(r, 0, 5), !PQgetisnull(r, 0, 6),
-				strtod(PQgetvalue(r, 0, 6), nullptr), &o->ant, o->refus, sizeof o->refus);
+			o->diffusable = mh_position_antenne_lue(r, 0, 4, o->ref, &o->ant, o->refus, sizeof o->refus);
 	}
 	PQclear(r);
 	mh_db_release(pool, db);
@@ -297,6 +294,20 @@ static void clore_refus(relay *rl)
 	if (!db)
 		return;
 	(void)mh_alert_resolve(db, key);
+	mh_db_release(pool, db);
+}
+
+/* Alertes « transform:<cible> » d'un relais supprimé ou désactivé : plus rien ne les fermerait. À appeler
+ * une fois les relais retirés arrêtés. */
+static void clore_orphelines(void)
+{
+	mh_db *db = mh_db_acquire(pool, 10000);
+	if (!db)
+		return;
+	PGresult *r = mh_q(db, SQL_TRANSFORM_ALERTES_ORPHELINES, 0, nullptr, nullptr);
+	for (int i = 0; mh_db_ok(r) && i < PQntuples(r); i++)
+		(void)mh_alert_resolve(db, PQgetvalue(r, i, 0));
+	PQclear(r);
 	mh_db_release(pool, db);
 }
 
@@ -661,6 +672,7 @@ int main(void)
 				relay_stop(r);
 			}
 		}
+		clore_orphelines();
 		for (int i = 0; i < nw; i++) {
 			int64_t id = strtoll(PQgetvalue(res, i, 0), nullptr, 10);
 			bool have = false;

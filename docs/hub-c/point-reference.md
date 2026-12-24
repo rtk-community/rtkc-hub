@@ -19,8 +19,10 @@ l'antenne : il ajoute la hauteur, ou il refuse et le dit.
 `ARP = repère au sol + hauteur × verticale`, la verticale étant la normale à l'ellipsoïde GRS80 au
 point : `(cos φ cos λ, cos φ sin λ, sin φ)`, φ latitude géodésique.
 
-La hauteur est jugée sûre si elle est renseignée et comprise entre 0 et 100 m (bornes de
-`PATCH /bases/{mp}`). Une hauteur de 0 est une déclaration valable : antenne posée sur le repère.
+La hauteur est jugée sûre si elle est renseignée, comprise entre 0 et 100 m (bornes de
+`PATCH /bases/{mp}`), et si la Station n'en déclare pas une autre dans ses métadonnées (plus de 1 cm
+d'écart : on ne sait pas laquelle est juste). La hauteur de la Station ne remplace jamais celle du hub.
+Une hauteur de 0 est une déclaration valable : antenne posée sur le repère.
 
 | Référence | Hauteur | Ce qui sort |
 |---|---|---|
@@ -35,7 +37,7 @@ La hauteur est jugée sûre si elle est renseignée et comprise entre 0 et 100 m
   « en attente : référence au repère au sol et hauteur d'antenne inconnue… », alerte
   `transform:<cible>`. S'il tournait déjà, il garde la dernière position valable et le dit dans son
   statut et par la même alerte. Un changement de point ou de hauteur est pris en 5 s environ, sans
-  coupure.
+  coupure. L'alerte d'un relais supprimé ou désactivé est close (15 s environ).
 - **Contenu de la 1006.** Quand la source émet une 1006 et que la référence vient du repère au sol, la
   hauteur du message est remplacée par celle qui a servi au calcul : position moins hauteur redonne le
   repère. Une 1006 porte au plus 6,5535 m ; au-delà, le relais émet une 1005, jamais une hauteur
@@ -44,21 +46,34 @@ La hauteur est jugée sûre si elle est renseignée et comprise entre 0 et 100 m
   (409, rien de changé) si l'une est au repère au sol et l'autre non, ou si rien ne dit que la moyenne
   y est ramenée (antenne sans modèle ANTEX, hauteur manquante). Le contrôle de la diffusion compare la
   1005 lue à l'ARP attendu.
+- **Alignement sur le réseau** (`POST /network/adopt`). La solution du réseau ne dit pas si elle est au
+  repère ou à l'antenne : une base au repère au sol est écartée et nommée dans `refused` ; si toutes celles
+  de la demande le sont, la réponse est 409 et rien ne change.
+- **Changer seulement le point.** Passer `ref_point` de `marker` à `arp`, `apc_l1` ou vide sans donner
+  `ref_x`, `ref_y`, `ref_z` (ni `reset_reference`) est refusé (400) : le repère au sol serait diffusé comme
+  antenne. Adopter l'ARP d'un levé change les deux ensemble.
+- **Écart suggéré à la Station** (`GET /station/position-check`). La 1005 est comparée à la référence
+  ramenée à l'ARP ; sans hauteur sûre, le hub ne suggère rien à partir de sa référence.
+- **Génération de référence.** Le point `marker` et la hauteur qui va avec déplacent la position diffusée :
+  les changer ouvre une nouvelle `reference_generation` et émet `reference_changed`. Une demande qui change
+  à la fois le point, la hauteur et les coordonnées peut en ouvrir plusieurs.
 - **Correction automatique de la surveillance.** Même refus. Les solutions RTK et réseau ne disent pas
   leur point : elles ne corrigent pas une référence au repère au sol. Le verdict et l'alerte restent.
 - **RINEX.** Coordonnées ramenées à l'ARP ; sans hauteur sûre, aucune coordonnée (zéros dans
   l'en-tête, `null` dans le reçu) et la raison dans `reference.note`. `reference.point` dit le vrai
   point : `ARP`, `apc_l1` ou `marker`.
 - **PPK.** Base à l'ARP ; sans hauteur sûre, le calcul est refusé (`failed`, avec la raison).
-- **Position lue dans le flux.** `reset_reference`, et la première 1005 d'une base sans référence,
-  donnent une position d'antenne : un point `marker` resté de l'ancienne référence est effacé, sauf si
+- **Position lue dans le flux.** `reset_reference`, la première 1005 d'une base sans référence, et celle
+  qui suit un changement de référence déclaré par la Station donnent une position d'antenne : un point `marker` resté de l'ancienne référence est effacé, sauf si
   `ref_point` est donné dans la même demande.
 
 ## Écart voulu avec le hub Rust
 
 Le hub Rust de référence diffuse, annonce et adopte la coordonnée sans regarder son point. Ses requêtes
 (`src/sql_rust.h`) restent telles quelles ; celles du hub C sont dans `src/sql_point_reference.h`,
-`src/sql_adoption.h`, `src/routes_bases_w.c` et `src/poller.c`. Pour une référence qui n'est pas au
+`src/sql_adoption.h`, `src/routes_bases_w.c` et `src/poller.c`, et les déclencheurs dans la migration
+`0191_point_reference.sql`. Celle-ci efface aussi le point `marker` des références déjà prises dans une 1005
+(`ref_source` = `rtcm1005`). Pour une référence qui n'est pas au
 repère au sol, les relais, l'adoption et les coordonnées sont les mêmes que ceux du Rust ; seul le point
 annoncé par RINEX et PPK change pour `apc_l1`.
 
@@ -67,7 +82,7 @@ annoncé par RINEX et PPK change pour `apc_l1`.
 - `make check-point-reference` : signe et axe comparés à un calcul indépendant (latitude géodésique par
   bissection, cinq lieux), refus, contenu des 1005 et 1006, point de la moyenne PPP.
 - `make essai-point-reference` : de bout en bout sur 127.0.0.1 (hub, tâches de fond, relais, RINEX et PPK
-  sur observations simulées).
+  sur observations simulées), un cas par chemin ci-dessus.
 
 Les deux sont dans `make check`. Rien n'a été essayé sur un vrai récepteur.
 
@@ -75,6 +90,16 @@ Les deux sont dans `make check`. Rien n'a été essayé sur un vrai récepteur.
 
 - Une référence au centre de phase L1 d'une antenne **réelle** annoncée en 1033 est diffusée telle quelle :
   quelques centimètres d'écart vertical. Le manuel conseille alors l'ARP.
+- **Moyenne PPP entre ARP et centre de phase.** Une moyenne au centre de phase (antenne absente de l'ANTEX,
+  ou aucun fichier ANTEX) reste adoptable comme ARP, et une moyenne à l'ARP comme centre de phase L1.
+  L'erreur verticale est l'écart entre ces deux points : quelques centimètres, plus de 10 cm pour certaines
+  grandes antennes géodésiques. Le point de la moyenne est dit dans l'état PPP de la base ; charger un
+  fichier ANTEX qui contient l'antenne évite cet écart.
+- Le contrôle qualité du flux (écart de la 1005, score, alerte `qc:position`) compare encore la 1005 à la
+  référence enregistrée : pour une référence au repère au sol, il montre la hauteur d'antenne comme un
+  écart.
 - L'excentricité horizontale déclarée par la Station (`eccentricity_en_m`) n'est pas employée : l'ARP est
   supposé à la verticale du repère.
-- Les coordonnées ECEF saisies à la main gardent le point en place ; Vigie l'affiche sous les champs.
+- Les coordonnées ECEF saisies à la main gardent le point en place ; Vigie l'affiche sous les champs, et dit
+  quand il est déduit de l'antenne annoncée. Vigie n'a pas de réglage du point : il change par l'adoption
+  d'un levé ou par `PATCH /bases/{mp}`.

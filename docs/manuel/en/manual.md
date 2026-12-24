@@ -315,7 +315,7 @@ NRCan), and keeps it to itself.
    incomplete calibration, short session, float ambiguities).
 6. **Adopt** the desired point: it becomes the base's reference (broadcast in 1005 by the relay,
    used by the checks). For the ground mark, the relay adds the ARP height and broadcasts the ARP;
-   without that height, it waits and says so in its status.
+   without that height, or if the Station declares a different one, it waits and says so in its status.
 
 Which point to adopt: with `ADVNULLANTENNA` in the stream, rovers do not correct the base's
 antenna; the coordinate to broadcast is that of the **L1 phase centre**. With the real antenna name
@@ -428,7 +428,7 @@ as well.
 **RTK check**: continuous baselines from neighbouring bases (broadcast ephemerides,
 fixed ambiguities), millimetre-level offsets without SSR. The **network adjustment** identifies the
 station that moved (the base or its reference). **Align references with the network** makes the
-positions mutually consistent.
+positions mutually consistent; a base whose reference is at the ground marker is left out and named.
 
 **RTK + PPP coupling** (block of the base card, for bases followed by both): at every epoch the
 PPP solution (SSR products) and the RTK solution (neighbouring base) are compared (χ² test) and

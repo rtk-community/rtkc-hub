@@ -90,5 +90,6 @@ La référence des bases et leur historique (`bases`, `base_positions`) restent 
   durée couverte.
 - L'adoption ne change pas le repère ni le point d'antenne de la base : elle les note tels qu'ils
   sont. Une moyenne qui n'est pas au même point que la référence (repère au sol d'un côté, antenne de
-  l'autre) est refusée (409) : [`point-reference.md`](point-reference.md).
+  l'autre) est refusée (409) : [`point-reference.md`](point-reference.md). Entre ARP et centre de phase,
+  elle reste admise : l'écart va de quelques centimètres à plus de 10 cm selon l'antenne.
 - La vérification lit le flux des relais du hub ; ce que reçoivent les Stations n'est pas vérifié.

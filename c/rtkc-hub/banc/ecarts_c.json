@@ -108,6 +108,11 @@
     "ou": "version = 187 AND description = 'gga points retraits'",
     "raison": "migration 0187 (déclencheur qui sérialise les suppressions de gga_points, contre un interblocage entre la purge et un effacement ; hub C seulement) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "a1a0c2c"
+   },
+   {
+    "ou": "version = 191 AND description = 'point reference'",
+    "raison": "migration 0191 (point de la position de référence : une 1005 déclarée par la Station efface le repère au sol ; nouvelle génération quand le point ou la hauteur déplacent la position diffusée ; hub C seulement, docs/hub-c/point-reference.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "8b900c7"
    }
   ],
   "base_sourcetable_presence": {

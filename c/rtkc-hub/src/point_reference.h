@@ -22,6 +22,16 @@
 /* Hauteur d'antenne admise (m), la même que celle de PATCH /bases/{mp} (0 à 100). */
 #define MH_HAUTEUR_ARP_MAX_M 100.0
 
+/* Hauteur de l'ARP au-dessus du repère : celle de la base (bases.arp_height_m) et celle que la Station
+ * déclare dans ses métadonnées (docs/contrat-api/12-metadonnees-station.md). */
+typedef struct {
+	bool a_hub, a_station;
+	double hub_m, station_m;
+} mh_hauteur_arp;
+
+/* Écart admis entre les deux ; au-delà, on ne sait pas laquelle est juste : hauteur incertaine. */
+#define MH_HAUTEUR_ARP_ECART_M 0.01
+
 typedef struct {
 	double pos[3];	    /* position à employer (ECEF, m) */
 	mh_ref_point point; /* point de `pos` : MH_RP_ARP ou MH_RP_APC_L1 */
@@ -31,15 +41,18 @@ typedef struct {
 
 /* Position d'antenne tirée de la référence `ref`, du point enregistré `stocke` et de l'antenne
  * annoncée `annoncee` (nullptr : NULL en base) et de la hauteur de l'ARP au-dessus du repère. Vrai et
- * *out ; faux et la raison dans err si la référence est au repère au sol sans hauteur sûre. */
-NODISCARD bool mh_position_antenne_de(const double ref[3], const char *stocke, const char *annoncee, bool a_hauteur,
-				      double hauteur_m, mh_position_antenne *out, char *err, size_t el);
+ * *out ; faux et la raison dans err si la référence est au repère au sol sans hauteur sûre : absente du
+ * hub, hors bornes, ou contredite par la Station (dont la hauteur ne remplace jamais celle du hub). */
+NODISCARD bool mh_position_antenne_de(const double ref[3], const char *stocke, const char *annoncee, mh_hauteur_arp h,
+				      mh_position_antenne *out, char *err, size_t el);
 
 /* La moyenne PPP peut-elle devenir la référence sans changer de point ? `point_mesure` :
  * base_ppp_state.feed->>'point' (texte de gnss-ppp, nullptr si absent). Faux et la raison dans err si
  * l'une est au repère au sol et l'autre non, ou si rien ne dit que la moyenne est ramenée au repère au
  * sol de la référence : l'écart serait de toute la hauteur d'antenne. Entre ARP et centre de phase
- * (quelques centimètres), la moyenne reste admise ; feed.point le dit. */
+ * de l'antenne, la moyenne reste admise : l'écart est celui de l'antenne au centre de phase, de quelques
+ * centimètres à plus de 10 cm selon le modèle ; feed.point le dit (docs/hub-c/point-reference.md,
+ * « Limites »). */
 NODISCARD bool mh_moyenne_au_point(const char *stocke, const char *annoncee, const char *point_mesure, char *err,
 				   size_t el);
 

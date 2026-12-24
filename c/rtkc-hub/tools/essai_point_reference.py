@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 """Point de la position de référence d'une base (repère au sol, ARP, centre de phase), de bout en bout
-(docs/hub-c/point-reference.md) : ce que le relais diffuse en 1005, ce que l'adoption PPP accepte, ce que
-RINEX et PPK annoncent.
+(docs/hub-c/point-reference.md) : ce que le relais diffuse en 1005 et 1006 quel que soit le chemin qui
+écrit la référence (levé, 1005 déclarée, réseau, API), ce que l'adoption PPP accepte, ce que RINEX et PPK
+annoncent, ce que le hub suggère à la Station.
 
 Même montage que tools/essai_adoption_ppp.py (hub, tâches de fond, relais et faux casters sur 127.0.0.1,
 base PostgreSQL jetable). Les positions attendues sont calculées ici, sans le code du hub : latitude
@@ -93,6 +94,216 @@ def alerte_ouverte(base_url):
     return q(base_url, f"SELECT message FROM alerts WHERE key = 'transform:{CIBLE}' AND resolved_at IS NULL")
 
 
+def trame_1006(xyz, hauteur, sta=42):
+    """Une 1006 : les champs de la 1005, puis DF028 (hauteur d'antenne, 16 bits, 0,1 mm)."""
+    v = (1006 << 12 | sta) << 6
+    v = (v << 4) | 0b1000
+    for i, c in enumerate(xyz):
+        v = (v << 38) | (round(c * 10000) & ((1 << 38) - 1))
+        v = v << 2 if i < 2 else v
+    v = (v << 16) | round(hauteur * 10000)
+    pl = v.to_bytes(21, 'big')
+    tr = bytes([0xD3, 0, len(pl)]) + pl
+    return tr + ad.crc24q(tr).to_bytes(3, 'big')
+
+
+class Source1006:
+    """La base émet des 1006 (hauteur `h`) au lieu de 1005 tant que `h` est donnée ; type et hauteur de
+    chaque message publié par le relais notés dans `vus` (instant, type, hauteur ou None)."""
+
+    def __init__(self):
+        self.h, self.vus = None, []
+        self.t1005, self.lire = ad.trame_1005, ad.lire_1005
+        ad.trame_1005 = lambda xyz: self.t1005(xyz) if self.h is None else trame_1006(xyz, self.h)
+        ad.lire_1005 = self.lire_1005
+
+    def lire_1005(self, flux):
+        out, fin = self.lire(flux)
+        i = 0
+        while i + 6 <= fin:
+            n = ((flux[i + 1] & 3) << 8) | flux[i + 2]
+            pl = int.from_bytes(flux[i + 3:i + 3 + n], 'big')
+            typ = pl >> (8 * n - 12)
+            if typ in (1005, 1006):
+                self.vus.append((time.time(), typ, (pl & 0xFFFF) / 1e4 if typ == 1006 else None))
+            i += 6 + n
+        return out, fin
+
+    def dernier(self, apres):
+        vus = [v for v in self.vus if v[0] >= apres]
+        return vus[-1][1:] if vus else None
+
+
+def poser(base_url, xyz, point, hauteur, source='levé'):
+    """Référence, point et hauteur de MP, écrits ensemble."""
+    q(base_url, f"UPDATE bases SET ref_x = {xyz[0]}, ref_y = {xyz[1]}, ref_z = {xyz[2]}, ref_source = '{source}', "
+                f"ref_point = {'NULL' if point is None else repr(point)}, "
+                f"arp_height_m = {'NULL' if hauteur is None else hauteur} WHERE mountpoint = '{MP}'")
+
+
+def caster_voit(racine, positions):
+    """Positions 1005 que l'API d'administration du faux caster rend au hub (/rtcm, lu après une table des
+    sources, ici vide)."""
+    (racine / 'mapi' / 'sourcetables').write_text(json.dumps([{'host': 'LOCAL', 'port': 2101, 'mountpoints': {}}]))
+    f = racine / 'mapi' / 'rtcm'
+    tmp = racine / 'rtcm.tmp'
+    tmp.write_text(json.dumps({mp: {'pos': dict(zip('xyz', (round(c * 10000) for c in xyz)))} for mp, xyz in positions.items()}))
+    tmp.rename(f)
+
+
+def autres_chemins(base_url, port, jeton, ntrip, racine, source):
+    """Tous les autres chemins qui écrivent la référence, le point ou la hauteur, relais en marche."""
+    point = lambda mp=MP: q(base_url, f"SELECT COALESCE(ref_point, 'NULL') FROM bases WHERE mountpoint = '{mp}'")  # noqa: E731
+    patch = lambda corps: requete(port, 'PATCH', f'/api/v1/bases/{MP}', corps, jeton=jeton)  # noqa: E731
+    arrive = lambda xyz, delai=30: ad.attendre_relais_a(ntrip, xyz, delai)  # noqa: E731
+    derniere = lambda: (ntrip.derniere_1005() or [0, None])[1]  # noqa: E731
+    q(base_url, f"DELETE FROM base_reference_adoptions WHERE mountpoint = '{MP}'")
+
+    print('== C1 : la Station déclare un changement de référence, puis envoie une nouvelle 1005')
+    poser(base_url, ad.R0, 'marker', 1.5)
+    verifier(arrive(monter(ad.R0, 1.5)) is not None, 'C1 : départ, repère au sol + 1,50 m')
+    q(base_url, "INSERT INTO station_reference_declarations (mountpoint, effective_at, reason, source_generation, "
+                f"reference_generation_at_declaration, idem_key) VALUES ('{MP}', now(), 'antenna_moved', 0, 0, '{uuid.uuid4()}')")
+    q(base_url, "INSERT INTO bases (mountpoint, origin, state, lat, lon, ref_point, arp_height_m) VALUES "
+                "('NEUVE', 'local', 'active', 43.6, 1.48, 'marker', 1.5)")
+    caster_voit(racine, {MP: ad.R2, 'NEUVE': ad.R1})
+    ok = attendre(lambda: q(base_url, f"SELECT ref_source FROM bases WHERE mountpoint = '{MP}'") == 'rtcm1005', 130)
+    t = arrive(ad.R2)
+    verifier(ok and point() == 'NULL' and t is not None,
+             f'C1 : 1005 déclarée diffusée telle quelle, sans hauteur ajoutée (point {point()}, {t} s, {derniere()})')
+
+    print('== C2 : première 1005 d\'une base sans référence')
+    attendre(lambda: q(base_url, "SELECT ref_source FROM bases WHERE mountpoint = 'NEUVE'"), 20)
+    r = q(base_url, "SELECT ref_source, round(ref_x::numeric, 4), COALESCE(ref_point, 'NULL') FROM bases WHERE mountpoint = 'NEUVE'")
+    verifier(r == f'rtcm1005|{ad.R1[0]:.4f}|NULL', f'C2 : la 1005 devient la référence, point « repère au sol » effacé ({r})')
+    for nom in ('rtcm', 'sourcetables'):
+        (racine / 'mapi' / nom).unlink()
+
+    print('== C3 : reset_reference avec un point donné dans la même demande')
+    poser(base_url, ad.R0, 'arp', 1.5)
+    s, _ = patch({'reset_reference': True, 'ref_point': 'marker'})
+    t = arrive(monter(ad.R2, 1.5))
+    verifier(s == 200 and point() == 'marker' and t is not None, f'C3 : point donné gardé ({s}, {point()}, {t} s)')
+
+    print('== C4 : alignement sur le réseau d\'une référence au repère au sol')
+    poser(base_url, ad.R0, 'marker', 1.5)
+    verifier(arrive(monter(ad.R0, 1.5)) is not None, 'C4 : départ, repère au sol + 1,50 m')
+    antenne = monter(ad.R1, 1.5)  # position calculée par le réseau, à l'antenne
+    q(base_url, "INSERT INTO bases (mountpoint, origin, state, lat, lon, ref_x, ref_y, ref_z, ref_source, ref_point) VALUES "
+                f"('VOISINE', 'local', 'active', 43.6, 1.48, {ad.R0[0]}, {ad.R0[1]}, {ad.R0[2]}, 'levé', 'arp')")
+    q(base_url, 'DELETE FROM base_network')
+    for mp in (MP, 'VOISINE'):
+        q(base_url, "INSERT INTO base_network (mountpoint, updated_at, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, "
+                    f"component_size, identifiable) VALUES ('{mp}', now(), 'stable', 0, 0, 0, {antenne[0]}, {antenne[1]}, "
+                    f"{antenne[2]}, 1, 3, 30, 4, true)")
+    adopter = lambda corps: requete(port, 'POST', '/api/v1/network/adopt', corps, jeton=jeton)  # noqa: E731
+    e0 = ad.etat(base_url)
+    s, js = adopter({'mountpoints': [MP]})
+    verifier(s == 409 and 'repère au sol' in str(js) and MP in str(js) and ad.etat(base_url) == e0,
+             f'C4 : base seule refusée, rien de changé ({s} {js})')
+    s, js = adopter({})
+    verifier(s == 200 and js.get('mountpoints') == ['VOISINE'] and js.get('adopted') == 1 and js.get('refused') == [MP],
+             f'C4 : réseau entier : la voisine est alignée, la base au repère au sol est écartée et nommée ({s} {js})')
+    t0 = time.time()
+    time.sleep(8)
+    d = ntrip.derniere_1005(apres=t0)
+    verifier(d and proche(d[1], monter(ad.R0, 1.5)), f'C4 : 1005 inchangée ({d and d[1]})')
+
+    print('== C5 : changer « repère au sol » en ARP sans les coordonnées')
+    for p in ('arp', 'apc_l1', ''):
+        s, js = patch({'ref_point': p})
+        verifier(s == 400 and 'ref_x' in str(js) and point() == 'marker', f'C5 : « {p} » seul refusé ({s} {js})')
+    s, _ = patch(dict(zip(('ref_x', 'ref_y', 'ref_z'), ad.R1), ref_point='arp'))
+    t = arrive(ad.R1)
+    verifier(s == 200 and point() == 'arp' and t is not None, f'C5 : point et coordonnées ensemble acceptés ({s}, {t} s)')
+
+    print('== C6 : génération de référence')
+    gen = lambda: ad.etat(base_url)['generation']  # noqa: E731
+    evt = lambda: int(q(base_url, f"SELECT count(*) FROM station_events WHERE mountpoint = '{MP}' AND type = 'reference_changed'"))  # noqa: E731
+    g, e = gen(), evt()
+    patch({'arp_height_m': 1.6})
+    verifier((gen(), evt()) == (g, e), 'C6 : référence à l\'ARP : la hauteur ne change pas la position, même génération')
+    patch({'ref_point': 'marker'})
+    verifier((gen(), evt()) == (g + 1, e + 1), f'C6 : ARP → repère au sol : nouvelle génération et évènement ({g} → {gen()})')
+    patch({'arp_height_m': 1.7})
+    verifier((gen(), evt()) == (g + 2, e + 2), f'C6 : hauteur changée : nouvelle génération et évènement ({g} → {gen()})')
+    patch({'arp_height_m': 1.7, 'ref_point': 'marker'})
+    verifier((gen(), evt()) == (g + 2, e + 2), 'C6 : mêmes valeurs : même génération')
+
+    print('== C7 : écart suggéré à la Station (position-check)')
+    s, js = requete(port, 'POST', f'/api/v1/bases/{MP}/station-tokens', {'scopes': ['status:read']}, jeton=jeton)
+    jst = (js or {}).get('token', '')
+    verifier(s == 200 and bool(jst), f'C7 : jeton de station ({s})')
+
+    def ecart(xyz_1005, hauteur):
+        poser(base_url, ad.R0, 'marker', hauteur)
+        q(base_url, f"DELETE FROM base_positions WHERE mountpoint = '{MP}' AND source = 'rtcm1005'")
+        q(base_url, "INSERT INTO base_positions (mountpoint, source, x, y, z) VALUES "
+                    f"('{MP}', 'rtcm1005', {xyz_1005[0]}, {xyz_1005[1]}, {xyz_1005[2]})")
+        s, js = requete(port, 'GET', '/api/v1/station/position-check', jeton=jst)
+        return (js or {}).get('suggested_delta_enu_m', 'absent') if s == 200 else f'statut {s}'
+
+    d = ecart(monter(ad.R0, 1.5), 1.5)
+    verifier(d is None, f'C7 : 1005 à l\'ARP juste : rien à corriger ({d})')
+    d = ecart(ad.R0, 1.5)
+    verifier(isinstance(d, list) and proche(d, (0, 0, 1.5), 2e-4), f'C7 : 1005 au repère au sol : monter de 1,50 m ({d})')
+    d = ecart(monter(ad.R0, 1.5), None)
+    verifier(d is None, f'C7 : hauteur inconnue : aucune suggestion ({d})')
+
+    print('== C8 : 1006 de bout en bout')
+    source.h = 0.2
+    poser(base_url, ad.R0, 'marker', 1.5)
+    t0 = time.time()
+    t = arrive(monter(ad.R0, 1.5))
+    time.sleep(2)
+    verifier(t is not None and source.dernier(t0) == (1006, 1.5), f'C8 : 1006, position à l\'ARP, hauteur 1,50 m ({source.dernier(t0)})')
+    poser(base_url, ad.R0, 'marker', 10)
+    t0 = time.time()
+    t = arrive(monter(ad.R0, 10))
+    time.sleep(2)
+    verifier(t is not None and source.dernier(t0) == (1005, None), f'C8 : 10 m ne tient pas dans une 1006 : 1005 ({source.dernier(t0)})')
+    poser(base_url, ad.R0, 'arp', 1.5)
+    t0 = time.time()
+    t = arrive(ad.R0)
+    time.sleep(2)
+    verifier(t is not None and source.dernier(t0) == (1006, 0.2), f'C8 : référence à l\'ARP : hauteur de la source gardée ({source.dernier(t0)})')
+    source.h = None
+
+    print('== C9 : hauteur du hub contredite par celle que la Station déclare')
+    poser(base_url, ad.R0, 'marker', 1.5)
+    verifier(arrive(monter(ad.R0, 1.5)) is not None, 'C9 : départ, 1,50 m')
+    q(base_url, "INSERT INTO station_metadata (mountpoint, doc) VALUES "
+                f"('{MP}', '{{\"antenna\": {{\"arp_height_m\": 1.2}}}}')")
+    st = attendre(lambda: 'incertaine' in statut_relais(base_url) and statut_relais(base_url), 20)
+    verifier(bool(st) and '1.5000' in st and '1.2000' in st, f'C9 : refus, les deux hauteurs sont dites ({st or statut_relais(base_url)})')
+    verifier('incertaine' in alerte_ouverte(base_url), 'C9 : alerte ouverte')
+    q(base_url, f"UPDATE station_metadata SET doc = '{{\"antenna\": {{\"arp_height_m\": 1.5}}}}' WHERE mountpoint = '{MP}'")
+    verifier(attendre(lambda: not alerte_ouverte(base_url), 20) is True, 'C9 : hauteurs d\'accord : alerte close')
+    q(base_url, f"UPDATE station_metadata SET doc = '{{\"antenna\": {{\"arp_height_m\": null}}}}' WHERE mountpoint = '{MP}'")
+    poser(base_url, ad.R0, 'marker', 1.4)
+    verifier(arrive(monter(ad.R0, 1.4)) is not None, 'C9 : Station sans hauteur déclarée : celle du hub suffit')
+
+    print('== C10 : relais désactivé pendant le refus')
+    poser(base_url, ad.R0, 'marker', None)
+    verifier(attendre(lambda: 'repère au sol' in alerte_ouverte(base_url), 20) is True, 'C10 : alerte ouverte')
+    q(base_url, 'UPDATE transform_rules SET enabled = false WHERE id = 1')
+    verifier(attendre(lambda: not alerte_ouverte(base_url), 45) is True, 'C10 : alerte close, le relais n\'existe plus')
+
+
+def migration_des_bases_en_place(base_url):
+    """Avant la migration 0191, une 1005 prise comme référence gardait le point « repère au sol »."""
+    print('== C11 : migration 0191 sur des bases existantes')
+    depot = ICI.parents[2]
+    f = next(iter((depot / 'crates' / 'hub' / 'migrations').glob('0191_*.sql')), None)
+    q(base_url, "INSERT INTO bases (mountpoint, origin, state, ref_x, ref_y, ref_z, ref_source, ref_point) VALUES "
+                "('ANC1', 'local', 'active', 1, 2, 3, 'rtcm1005', 'marker'), ('ANC2', 'local', 'active', 1, 2, 3, 'levé', 'marker')")
+    if verifier(f is not None, 'C11 : migration présente'):
+        q(base_url, f.read_text(encoding='utf-8'))
+        r = q(base_url, "SELECT string_agg(mountpoint || '=' || COALESCE(ref_point, 'NULL'), ' ' ORDER BY mountpoint) FROM bases "
+                        "WHERE mountpoint LIKE 'ANC_'")
+        verifier(r == 'ANC1=NULL ANC2=marker', f'C11 : point effacé pour une 1005, gardé pour un levé ({r})')
+
+
 def main():
     ap = argparse.ArgumentParser()
     for o in ('--c', '--poller', '--transform', '--faux-caster', '--gnss'):
@@ -103,6 +314,7 @@ def main():
     print(f'dossier de l\'essai : {racine}')
     socle.psql(base_url, 'postgres', 'CREATE DATABASE adopt')
     fc, mapi_port = ad.demarrer_faux_mapi(Path(a.faux_caster).resolve(), racine / 'mapi', racine / 'mapi.log')
+    source = Source1006()
     ntrip = ad.FauxNtrip(ad.R0)
     (racine / 'caster').mkdir()
     extra = {'ADMIN_PASSWORD': ad.ADMIN, 'CASTER_ADM_PORT': str(mapi_port), 'CASTER_PORT': str(ntrip.port),
@@ -185,8 +397,9 @@ def main():
     q(base_url, 'UPDATE watch_config SET enabled = true, auto_correct = true, correct_after_h = 1 WHERE id = 1')
     # Des bases saines autour : deux bases déplacées sur trois seraient un mode commun, jamais corrigé.
     q(base_url, "INSERT INTO bases (mountpoint, origin, state, lat, lon) SELECT 'SAINE' || g, 'local', 'active', 43.6, 1.48 "
-                "FROM generate_series(1, 20) g")
-    for mp, point in (('SURV1', sans), ('SURV2', 'solutions exprimées au repère au sol de la référence')):
+                "FROM generate_series(1, 40) g")
+    au_repere = 'solutions exprimées au repère au sol de la référence'
+    for mp, point in (('SURV1', sans), ('SURV2', au_repere), ('SURV3', au_repere), ('SURV4', au_repere)):
         q(base_url, "INSERT INTO bases (mountpoint, origin, state, lat, lon, ref_x, ref_y, ref_z, ref_source, ref_frame, ref_point) "
                     f"VALUES ('{mp}', 'local', 'active', 43.6, 1.48, {ad.R0[0]}, {ad.R0[1]}, {ad.R0[2]}, 'levé', 'ETRF2000', 'marker')")
         q(base_url, f"UPDATE bases SET state = 'degraded' WHERE mountpoint = '{mp}'")
@@ -199,10 +412,23 @@ def main():
                     f"VALUES ('{mp}', 'moved', 0.95, '', '{{}}', now() - interval '10 hours', 'degraded', now() - interval '10 hours', "
                     "'active') ON CONFLICT (mountpoint) DO UPDATE SET verdict = 'moved', since = now() - interval '10 hours', "
                     "last_action = 'degraded', prior_state = 'active'")
+    # SURV3 et SURV4 : même moyenne PPP, mais le déplacement est vu par le RTK et par le réseau, qui ne
+    # disent pas à quel point est leur solution.
+    q(base_url, "INSERT INTO base_rtk_state (mountpoint, reference, status, at, mean_x, mean_y, mean_z, mean_n) VALUES "
+                f"('SURV3', 'SAINE1', 'fixed', now(), {ad.R1[0]}, {ad.R1[1]}, {ad.R1[2]}, 100)")
+    q(base_url, "INSERT INTO base_rtk (mountpoint, at, reference, fixed, de, dn, du, sigma_u, n_sat) SELECT "
+                "'SURV3', now() - make_interval(secs => g), 'SAINE1', true, 0.3, 0, 0, 0.01, 20 FROM generate_series(1, 20) g")
+    q(base_url, "INSERT INTO base_network (mountpoint, updated_at, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, "
+                f"component_size, identifiable) VALUES ('SURV4', now(), 'moved', 0.3, 0, 0, {ad.R1[0]}, {ad.R1[1]}, {ad.R1[2]}, "
+                "0.1, 3, 30, 4, true)")
     src = lambda mp: q(base_url, f"SELECT ref_source FROM bases WHERE mountpoint = '{mp}'")  # noqa: E731
     ok = attendre(lambda: src('SURV2') == 'auto-PPP', 150)
     verifier(ok, f'P4b : témoin corrigé, moyenne et référence au repère au sol ({src("SURV2")})')
     verifier(src('SURV1') == 'levé', f'P4b : position de l\'antenne non enregistrée comme repère au sol ({src("SURV1")})')
+    for mp, qui in (('SURV3', 'RTK'), ('SURV4', 'réseau')):
+        dit = f'position de {mp} non corrigée, la solution {qui}'
+        ok = attendre(lambda: dit in pile.chemin_poller.read_text(errors='replace'), 150)  # noqa: B023
+        verifier(ok and src(mp) == 'levé', f'P4b : solution {qui} refusée pour un repère au sol, et dite au journal ({src(mp)})')
 
     # --- P5 : retour à la position de la 1005 : ce n'est plus le repère au sol.
     print('== P5 : référence remise à la 1005 de la base')
@@ -214,6 +440,7 @@ def main():
     p = q(base_url, f"SELECT COALESCE(ref_point, 'NULL') FROM bases WHERE mountpoint = '{MP}'")
     t = ad.attendre_relais_a(ntrip, ad.R0, 30)
     verifier(s == 200 and p == 'NULL' and t is not None, f'P5 : 1005 = position de la base, hauteur non ajoutée ({p}, {t} s)')
+    autres_chemins(base_url, port, jeton, ntrip, racine, source)
     rc = pile.arreter_transform()
     verifier(rc == 0, f'relais arrêté proprement ({rc})')
 
@@ -282,6 +509,8 @@ def main():
     verifier(ref.get('point') == 'apc_l1' and 'centre de phase L1' in str(ref.get('note')), 'P6 : RINEX annonce le centre de phase')
     etat_, err, rj = ppk().split('|', 2)
     verifier(etat_ in ('done', 'partial') and json.loads(rj).get('point') == 'apc_l1', f'P6 : PPK annonce le centre de phase ({etat_} {err})')
+
+    migration_des_bases_en_place(base_url)
 
     rcs = pile.arreter()
     fc.terminate()

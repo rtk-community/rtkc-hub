@@ -106,7 +106,7 @@
       regenerer: "Régénérer", casterPasAJour: "Le caster n’est pas encore à jour : le hub refait l’essai dans la minute. D’ici là, l’ancien mot de passe peut encore servir.", secret: "Nouveaux identifiants de source", secretIntro: "Notez-les maintenant : le mot de passe ne sera plus jamais affiché.",
       mp: "Point de montage", user: "Utilisateur", mdp: "Mot de passe",
       archT: function (mp) { return "Archiver " + mp + " ?"; }, archX: "La base est retirée de la sourcetable et sa source est coupée. L’historique est conservé.", archivee2: function (mp) { return mp + " archivée."; },
-      enregistre: "Enregistré.", ecef: "Position de référence ECEF", ecefDroite: "mètres", ecefAide: "Ou « Adopter » une position calculée par un levé absolu (Autres données, plus bas).", ecefPoint: function (p) { return "Point de cette position : " + p + "."; },
+      enregistre: "Enregistré.", ecef: "Position de référence ECEF", ecefDroite: "mètres", ecefAide: "Ou « Adopter » une position calculée par un levé absolu (Autres données, plus bas).", ecefPoint: function (p, deduit) { return "Point de cette position : " + p + (deduit ? ", déduit de l’antenne annoncée" : "") + "."; },
       ecefFaux: "Position ECEF invalide : saisissez X, Y et Z en mètres, à une distance du centre de la Terre comprise entre 6 300 et 6 400 km.",
       proprio: "Propriétaire et accès", proprioDroite: "", proprietaire: "Propriétaire", aucun: "Aucun", origine: "Origine", origines: { local: "Locale (la station se connecte au hub)", remote: "Distante (le hub lit un autre caster)" },
       hote: "Caster distant", vpn: "Adresse VPN", aucune: "aucune", lectureSeule: "Votre compte voit ces réglages sans pouvoir les changer.",
@@ -233,7 +233,7 @@
       regenerer: "Regenerate", casterPasAJour: "The caster is not up to date yet: the hub tries again within the minute. Until then, the old password may still work.", secret: "New source credentials", secretIntro: "Write them down now: the password will never be shown again.",
       mp: "Mountpoint", user: "User", mdp: "Password",
       archT: function (mp) { return "Archive " + mp + "?"; }, archX: "The base leaves the sourcetable and its source is cut. The history is kept.", archivee2: function (mp) { return mp + " archived."; },
-      enregistre: "Saved.", ecef: "ECEF reference position", ecefDroite: "metres", ecefAide: "Or “Adopt” a position computed by an absolute survey (Other data, below).", ecefPoint: function (p) { return "Point of this position: " + p + "."; },
+      enregistre: "Saved.", ecef: "ECEF reference position", ecefDroite: "metres", ecefAide: "Or “Adopt” a position computed by an absolute survey (Other data, below).", ecefPoint: function (p, deduit) { return "Point of this position: " + p + (deduit ? ", deduced from the announced antenna" : "") + "."; },
       ecefFaux: "Invalid ECEF position: enter X, Y and Z in metres, at a distance from the Earth's centre between 6,300 and 6,400 km.",
       proprio: "Owner and access", proprioDroite: "", proprietaire: "Owner", aucun: "None", origine: "Origin", origines: { local: "Local (the station connects to the hub)", remote: "Remote (the hub reads another caster)" },
       hote: "Remote caster", vpn: "VPN address", aucune: "none", lectureSeule: "Your account sees these settings without being able to change them.",
@@ -825,9 +825,13 @@
   function carteEcef(d, t) {
     var b = d.b, peut = DROITS[d.me.role] >= 2;
     var v = function (k) { return num(b[k]) === null ? "" : String(b[k]); };
-    var pt = t.levPoint[b.ref_point === "apc_l1" ? "l1_pc" : b.ref_point];
+    // Point enregistré, sinon déduit comme dans le hub (mh_ppp_ref_point_of) : antenne nulle → centre de
+    // phase L1, antenne réelle ou pas encore annoncée → ARP. Rien sans position enregistrée.
+    var ant = String((b.receiver && b.receiver.antenna) || "").trim();
+    var code = b.ref_point || (/^(ADVNULLANTENNA|NONE|UNKNOWN)(\s|$)/i.test(ant) ? "apc_l1" : "arp");
+    var pt = num(b.ref_x) === null ? "" : t.levPoint[code === "apc_l1" ? "l1_pc" : code];
     return VB.card("pin", t.ecef, t.ecefDroite, '<div class="fg">' + VB.champ("rg-x", "X", { valeur: v("ref_x"), mode: "decimal", auto: "off" }) + VB.champ("rg-y", "Y", { valeur: v("ref_y"), mode: "decimal", auto: "off" }) +
-      VB.champ("rg-z", "Z", { valeur: v("ref_z"), mode: "decimal", auto: "off", aide: (pt ? t.ecefPoint(pt) + " " : "") + t.ecefAide }) + "</div>" +
+      VB.champ("rg-z", "Z", { valeur: v("ref_z"), mode: "decimal", auto: "off", aide: (pt ? t.ecefPoint(pt, !b.ref_point) + " " : "") + t.ecefAide }) + "</div>" +
       (peut ? '<div style="margin-top:12px">' + VB.on(enregistrerEcef) + VB.btn(t.enregistrer, "check", true) + "</div>" : ""), "c5");
   }
   function carteProprio(d, t) {

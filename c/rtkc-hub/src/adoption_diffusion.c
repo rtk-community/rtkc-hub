@@ -14,9 +14,9 @@
 #include "comptes.h"
 #include "log.h"
 #include "ntrip.h"
-#include "point_reference.h"
 #include "rovers_comptes.h"
 #include "sql_adoption.h"
+#include "sql_point_reference.h"
 
 #include "gnss_codec/gc_frame.h"
 
@@ -232,10 +232,7 @@ void mh_adoption_controler(mh_db_pool *pool, const mh_config *cfg, const char *a
 			a->ref[k] = strtod(PQgetvalue(r, i, 5 + k), nullptr);
 		if (!a->ref_null) {
 			mh_position_antenne pa;
-			a->diffusable = mh_position_antenne_de(
-				a->ref, PQgetisnull(r, i, 10) ? nullptr : PQgetvalue(r, i, 10),
-				PQgetisnull(r, i, 11) ? nullptr : PQgetvalue(r, i, 11), !PQgetisnull(r, i, 12),
-				strtod(PQgetvalue(r, i, 12), nullptr), &pa, a->refus, sizeof a->refus);
+			a->diffusable = mh_position_antenne_lue(r, i, 10, a->ref, &pa, a->refus, sizeof a->refus);
 			memcpy(a->attendu, pa.pos, sizeof a->attendu);
 		}
 		a->age_s = strtod(PQgetvalue(r, i, 8), nullptr);
