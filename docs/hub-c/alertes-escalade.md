@@ -47,12 +47,15 @@ devenue avertissement, quand les avertissements sont concernés. Le message dit 
 (« critique depuis 31 min, ouverte depuis 151 min »).
 
 Un message réunit toutes les alertes dues : il en détaille 10, les critiques d'abord, et compte les
-autres. Il part un message au plus toutes les 5 minutes, même si tout le réseau tombe d'un coup. Si aucun
+autres. Il part un message au plus toutes les 5 minutes, même si tout le réseau tombe d'un coup ou si le hub
+redémarre. Si aucun
 envoi ne réussit, les alertes ne sont pas marquées et le hub réessaie 5 minutes plus tard. Un canal
 réussi suffit : si le webhook passe et que le courriel échoue, le courriel n'est pas renvoyé.
 
 Limites à connaître :
 
+- après un envoi manqué suivi d'un redémarrage du hub, le nouvel essai part tout de suite (seuls les messages
+  réussis sont notés) ;
 - à l'allumage, les alertes déjà ouvertes depuis plus que le délai sont signalées tout de suite ;
 - le passage à critique n'est noté que si l'escalade est allumée à ce moment-là : pour une alerte montée
   avant l'allumage, le délai compte depuis l'ouverture et un ancien acquittement vaut encore ;

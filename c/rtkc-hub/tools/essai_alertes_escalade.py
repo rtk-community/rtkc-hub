@@ -13,7 +13,7 @@ webhook et un faux serveur de courriel locaux. Rien ne sort de la machine. L'ess
   4. pas de deuxième message pour les mêmes alertes, ni avant 5 minutes pour une nouvelle ;
      une alerte acquittée comme avertissement puis devenue critique est à acquitter de nouveau, et son
      délai repart de là ;
-  5. après un redémarrage, une seule nouvelle alerte part, les anciennes ne repartent pas ; un envoi
+  5. un redémarrage ne permet pas un message avant 5 minutes ; ensuite, une seule nouvelle alerte part, les anciennes ne repartent pas ; un envoi
      refusé (500) ne marque pas l'alerte ; « critiques et avertissements » : une alerte signalée comme
      avertissement l'est de nouveau, une fois, quand elle devient critique ;
   6. éteinte de nouveau : plus rien ; réglage illisible en base : éteinte et signalée ;
@@ -223,6 +223,10 @@ def jouer(binaire, poller, base_url, racine):
         journal = h.texte()
         h = socle.Hub(binaire, base_url, DB, racine / 'b', env)
         verifier(h.attendre(), 'le hub redémarre')
+        time.sleep(PASSE)
+        verifier(not ETAT['webhooks'], 'redémarrage moins de 5 minutes après un message : rien de plus')
+        vieillir = lambda: q("UPDATE alert_escalations SET at = at - interval '6 minutes'")  # noqa: E731
+        vieillir()
         verifier(jusqua(lambda: len(ETAT['webhooks']) == 1), 'la nouvelle alerte est signalée après le redémarrage')
         time.sleep(PASSE)
         w = (ETAT['webhooks'] or [{}])[0]
@@ -234,6 +238,7 @@ def jouer(binaire, poller, base_url, racine):
         codes.append(h.arreter())
         ETAT.update(statut=200, webhooks=[], courriels=[])
         q("UPDATE settings SET value = value || '{\"critical_only\": false}' WHERE key = 'alertes:escalade'")
+        vieillir()
         q("UPDATE alert_level_rises SET at = now() - interval '31 minutes' WHERE alert_id ="
           " (SELECT id FROM alerts WHERE key = 'essai:repondue')")
         h = socle.Hub(binaire, base_url, DB, racine / 'niveaux', env)
@@ -247,6 +252,7 @@ def jouer(binaire, poller, base_url, racine):
         codes.append(h.arreter())
         ETAT.update(webhooks=[], courriels=[])
         monter('avertissement')
+        vieillir()
         q("UPDATE alert_level_rises SET at = now() - interval '31 minutes' WHERE alert_id ="
           " (SELECT id FROM alerts WHERE key = 'essai:avertissement')")
         h = socle.Hub(binaire, base_url, DB, racine / 'critique', env)

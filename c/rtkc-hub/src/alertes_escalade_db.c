@@ -16,7 +16,8 @@
 #include "mail.h"
 #include "notify.h"
 
-/* Dernier essai d'envoi, réussi ou non (horloge monotone ; 0 : aucun). Un seul fil appelle
+/* Dernier essai d'envoi, réussi ou non (horloge monotone ; 0 : aucun) ; la date du dernier message
+ * réussi est aussi en base (alert_escalations), pour un redémarrage. Un seul fil appelle
  * mh_alerts_escalader (boucle des notifications de mh-poller). */
 static int64_t dernier_ms;
 
@@ -102,10 +103,11 @@ int mh_alerts_escalader(mh_db *db, const mh_config *cfg, char *err, size_t el)
 		return 0;
 	if (!mh_escalade_permis(dernier_ms, mono_ms()))
 		return 0;
-	char delai[16], lot[16];
+	char delai[16], lot[16], pause[16];
 	snprintf(delai, sizeof delai, "%" PRId32, e.delai_min);
 	snprintf(lot, sizeof lot, "%d", (int)MH_ESC_LOT);
-	const char *v[3] = {e.critiques_seules ? "t" : "f", delai, lot};
+	snprintf(pause, sizeof pause, "%d", (int)MH_ESC_PAUSE_MS / 1000);
+	const char *v[4] = {e.critiques_seules ? "t" : "f", delai, lot, pause};
 	PGresult *r = mh_q(db,
 			   "SELECT a.id, a.level, a.source, a.mountpoint, a.message,"
 			   " EXTRACT(EPOCH FROM (now() - a.opened_at))::bigint,"
@@ -116,8 +118,11 @@ int mh_alerts_escalader(mh_db *db, const mh_config *cfg, char *err, size_t el)
 			   " AND COALESCE(m.at, a.opened_at) <= now() - make_interval(mins => $2::int)"
 			   " AND NOT EXISTS (SELECT 1 FROM alert_escalations x WHERE x.alert_id = a.id"
 			   " AND (x.level = 'critical' OR a.level <> 'critical'))"
+			   /* pause tenue aussi après un redémarrage de mh-poller (une date à venir ne bloque rien) */
+			   " AND NOT EXISTS (SELECT 1 FROM alert_escalations p WHERE p.at <= now()"
+			   " AND p.at > now() - make_interval(secs => $4::int))"
 			   " ORDER BY a.level, a.opened_at, a.id LIMIT $3::int", /* « critical » avant « warning » */
-			   3, v, nullptr);
+			   4, v, nullptr);
 	if (!mh_db_ok(r))
 		return dberr(r, err, el);
 	if (PQntuples(r) == 0) {

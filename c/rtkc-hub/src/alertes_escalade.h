@@ -37,7 +37,7 @@ enum {
 	MH_ESC_DELAI_MAX = 1440,
 	MH_ESC_COURRIEL_MAX = 254,
 	MH_ESC_WEBHOOK_MAX = 500,
-	MH_ESC_PAUSE_MS = 5 * 60 * 1000, /* entre deux messages, réussis ou non */
+	MH_ESC_PAUSE_MS = 5 * 60 * 1000, /* entre deux messages ; un message réussi est noté en base, il compte aussi après un redémarrage */
 	MH_ESC_LOT = 5000,	/* alertes réunies dans un message, au plus ; le reste au message suivant */
 	MH_ESC_LIGNES = 10	/* alertes détaillées dans le message ; les autres sont comptées */
 };
