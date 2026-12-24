@@ -497,6 +497,56 @@ static void un_saut_recu_sans_etre_emis_se_voit_a_la_phase_suivante(void)
     }
 }
 
+/* Ajoute à l'époque un satellite GLONASS à deux fréquences (L1 et L2, C/A), avec le canal `k`. */
+static void ajouter_glonass(ge_epoch_obs *e, double s, uint8_t prn, int8_t k)
+{
+    ge_sat_obs so = {.sat = gc_sat_new(GC_GLONASS, prn), .has_glo_channel = true, .glo_channel = k};
+    double portee = 20.0e6 + 2.0e5 * prn + 300.0 * s;
+    for (uint8_t bande = 1; bande <= 2; bande++) {
+        double f = 0.0;
+        VERIFIER(gc_frequency(GC_GLONASS, bande, true, k, &f) == GC_OK);
+        ge_obs_signal g = {.sig = gc_signal_new(bande, 'C'), .has_code = true, .code = portee, .has_phase = true, .phase = portee * f / GC_C};
+        VERIFIER(ge_sat_obs_push(&so, &g) == GC_OK);
+    }
+    VERIFIER(ge_epoch_obs_push(e, &so) == GC_OK);
+    ge_sat_obs_free(&so);
+}
+
+/* GLONASS ne date que dans le jour : au-delà de 12 heures de l'heure donnée, le jour se lit dans le flux. */
+static void un_flux_glonass_passe_minuit_loin_de_l_heure_donnee(void)
+{
+    vp_sortie *s = nullptr;
+    vp_flux *f = nullptr;
+    vp_reglages_sortie r;
+    vp_reglages_sortie_defaut(&r);
+    r.cadence_s = 60.0;
+    VERIFIER(vp_sortie_creer(&r, &s) == GC_OK);
+    VERIFIER(vp_flux_creer(60.0, &f) == GC_OK);
+    vp_reference ref = virtuelle(2101, 4500000.0);
+    double minuit = (double)(86400 - T0 % 86400);
+    ge_epoch midi = a(minuit - 43200.0);
+    static uint8_t tampon[VP_SORTIE_MAX_OCTETS];
+    /* De 23 h 50 à 0 h 10. */
+    for (int k = -10; k <= 10; k++) {
+        ge_epoch_obs e;
+        double t = minuit + 60.0 * k;
+        epoque(t, 5, 0, &e);
+        for (uint8_t q = 0; q < 5; q++) ajouter_glonass(&e, t, (uint8_t)(q + 1), (int8_t)(q - 2));
+        size_t n = 0;
+        vp_sortie_bilan b;
+        VERIFIER(vp_sortie_emettre(s, &ref, &e, false, tampon, sizeof tampon, &n, &b) == GC_OK && b.verdict == VP_SORTIE_EMISE);
+        VERIFIER(vp_flux_pousser(f, tampon, n, midi) == GC_OK);
+        vp_flux_epoque lu;
+        bool rendue = vp_flux_prendre(f, &lu);
+        VERIFIER(rendue && lu.obs.n_sats == 10 && ge_epoch_diff(lu.obs.t, e.t) == 0.0);
+        if (rendue) ge_epoch_obs_free(&lu.obs);
+        ge_epoch_obs_free(&e);
+    }
+    VERIFIER(vp_flux_cumuls(f)->epoques == 21 && vp_flux_defauts(vp_flux_cumuls(f)) == 0);
+    vp_flux_liberer(f);
+    vp_sortie_liberer(s);
+}
+
 /* Une trame à partir d'une charge. */
 static size_t trame(const uint8_t *charge, size_t len, uint8_t *out, size_t cap)
 {
@@ -616,6 +666,7 @@ int main(void)
     ESSAI(un_satellite_que_le_msm_ne_porte_pas_ne_laisse_pas_l_epoque_ouverte);
     ESSAI(un_nouveau_depart_demande_a_une_epoque_non_emise_n_est_pas_perdu);
     ESSAI(un_saut_recu_sans_etre_emis_se_voit_a_la_phase_suivante);
+    ESSAI(un_flux_glonass_passe_minuit_loin_de_l_heure_donnee);
     ESSAI(le_controleur_voit_un_flux_incoherent);
     ESSAI(les_reglages_et_les_tampons_impossibles_sont_refuses);
     printf("%d essais, %d échecs\n", essais, echecs);

@@ -12,6 +12,7 @@
 #include "gnss_codec/gc_station.h"
 
 #define FILE_MAX 256      /* époques en attente : au-delà, la plus ancienne est perdue */
+#define PRES_ECART_S 43200.0 /* au-delà, l'heure donnée par l'appelant l'emporte sur la dernière époque */
 #define SATELLITES_MAX 512 /* une époque qui ne se ferme jamais est fermée d'office */
 
 struct vp_flux {
@@ -35,6 +36,7 @@ struct vp_flux {
     /* Dernière époque rendue. */
     bool has_derniere;
     int64_t derniere_ms;
+    ge_epoch derniere;
     vp_flux_epoque *file;
     size_t tete, n, cap;
 };
@@ -159,6 +161,7 @@ static int64_t en_ms(ge_epoch t) { return t.sec * 1000 + (int64_t)round(t.frac *
     f->epoques_depuis_ref++;
     f->has_derniere = true;
     f->derniere_ms = t_ms;
+    f->derniere = e->obs.t;
     f->c.epoques++;
     return GC_OK;
 }
@@ -206,12 +209,21 @@ static void antenne(vp_flux *f, uint16_t id, const char *nom, size_t n, bool est
         f->c.antennes_incoherentes++;
 }
 
+/* L'heure approchée qui date un MSM : celle du flux lui-même dès qu'on la connaît (GLONASS ne donne que l'heure du
+ * jour, l'ambiguïté est d'un jour et non d'une semaine), sauf si l'appelant est nettement plus loin. */
+static ge_epoch heure_approchee(const vp_flux *f, ge_epoch pres)
+{
+    if (f->ouverte) return f->courante.t;
+    if (f->has_derniere && ge_epoch_diff(pres, f->derniere) <= PRES_ECART_S) return f->derniere;
+    return pres;
+}
+
 [[nodiscard]] static int mesures(vp_flux *f, const uint8_t *charge, size_t len, ge_epoch pres)
 {
     f->c.messages_mesures++;
     ge_msm_block b;
     memset(&b, 0, sizeof b);
-    int rc = ge_msm_from_rtcm(charge, len, pres, nullptr, 0, &b);
+    int rc = ge_msm_from_rtcm(charge, len, heure_approchee(f, pres), nullptr, 0, &b);
     if (rc == GC_NONE) {
         f->c.illisibles++;
         return GC_OK;

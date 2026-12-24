@@ -57,8 +57,14 @@ typedef struct vp_flux vp_flux;
 /* `cadence_s` : cadence attendue (multiple de la milliseconde). GC_OK, GC_ERR_NULL, GC_ERR_DOMAIN, GC_ERR_NOMEM. */
 [[nodiscard]] int vp_flux_creer(double cadence_s, vp_flux **out);
 void vp_flux_liberer(vp_flux *f);
-/* Des octets du flux. `pres` : l'heure approchée (à une demi-semaine près), pour lever l'ambiguïté de
- * semaine des MSM. GC_OK, GC_ERR_NULL, GC_ERR_NOMEM. */
+/* Des octets du flux. `pres` : l'heure approchée, pour lever l'ambiguïté des MSM. Elle sert à la première
+ * époque : à une demi-semaine près, mais à 12 heures près si cette époque porte du GLONASS (qui ne date que dans
+ * le jour). Ensuite, la dernière époque lue la remplace, sauf si `pres` la dépasse de plus de 12 heures ;
+ * une époque déjà ouverte date toujours les messages qui la suivent, jusqu'à sa fermeture.
+ * Limite : un flux dont les dates sautent deux fois de suite loin en avant (deux fois 3 jours, ou deux fois 10 heures
+ * si GLONASS est seul) entraîne le lecteur, même avec une heure juste. Les époques justes qui suivent sont alors datées
+ * une semaine (un jour pour GLONASS seul) trop tard, jusqu'à ce que `pres` dépasse la dernière de plus de 12 heures.
+ * GC_OK, GC_ERR_NULL, GC_ERR_NOMEM. */
 [[nodiscard]] int vp_flux_pousser(vp_flux *f, const uint8_t *octets, size_t n, ge_epoch pres);
 /* L'époque suivante, s'il y en a une de complète. */
 bool vp_flux_prendre(vp_flux *f, vp_flux_epoque *out);
