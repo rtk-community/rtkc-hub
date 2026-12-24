@@ -52,6 +52,7 @@ case "$*" in
     [ ! -e "$ESSAI/etat/apt-hors-ligne" ] || case "$*" in *Error-Mode=any*) exit 100 ;; esac ;;
   "-s upgrade")
     [ ! -e "$ESSAI/etat/apt-casse" ] || exit 100
+    [ ! -e "$ESSAI/etat/apt-beaucoup" ] || seq -f 'Inst paquet-au-nom-bien-long-numero-%g [3.0-1] (3.0-2 Debian:13 [amd64])' 3000
     [ ! -e "$ESSAI/etat/apt-attente" ] || echo "Inst openssl [3.0-1] (3.0-2 Debian:13 [amd64])" ;;
 esac
 exit 0
@@ -173,6 +174,8 @@ touch "$t/etat/apt-hors-ligne"; demander ""
 verifier '[ "$(lire updates.json apt_count)" = null ]' "dépôts injoignables, liste vide : non vérifiable, jamais 0"
 touch "$t/etat/apt-attente"; demander ""; rm "$t/etat/apt-hors-ligne" "$t/etat/apt-attente"
 verifier '[ "$(lire updates.json apt_count)" = 1 ]' "dépôts injoignables, un paquet déjà connu : il reste compté"
+touch "$t/etat/apt-beaucoup"; demander ""; rm "$t/etat/apt-beaucoup"
+verifier '[ "$(lire updates.json apt_count)" = 3000 ]' "très longue liste de paquets : comptée, le relevé est écrit"
 touch "$t/etat/apt-casse"; demander ""; rm "$t/etat/apt-casse"
 verifier '[ "$(lire updates.json apt_count)" = null ]' "liste d'apt-get illisible : non vérifiable, jamais 0"
 
@@ -233,6 +236,34 @@ verifier '[ "$(lire action-result.json ok)" = false ] && [ "$(tete "$I/.git")" =
 git -C "$I" reset -q --hard HEAD~1
 demander "hub-update@v9.0.3 --force"
 verifier '[ ! -e "$I/data/host/action-result.json" ]' "forme de version inattendue : jamais exécutée"
+inachevee() { git -C "$I" rev-parse -q --verify refs/rtkc/maj-avant > /dev/null; }
+demander hub-update@v9.0.3
+echo "MODIF LOCALE" >> "$I/deploy/caster/preparer-conf.sh"
+etiqueter v9.1.0; versions v9.0.3:false v9.1.0:false; avant=$(tete "$I/.git"); demander hub-update@v9.1.0
+verifier '[ "$(lire action-result.json ok)" = false ] && lire action-result.json output | grep -q "deploy/caster/preparer-conf.sh" && [ "$(tete "$I/.git")" = "$avant" ] && ! grep -q "compose build" "$t/appels"' "fichier modifié sur place : refusée, le fichier est nommé, rien n'est construit"
+git -C "$I" checkout -q -- deploy/caster/preparer-conf.sh
+echo "fichier de l'exploitant" > "$I/AJOUT"; echo "fichier de la version" > "$t/b/AJOUT"
+etiqueter v9.1.1; versions v9.0.3:false v9.1.0:false v9.1.1:false; demander hub-update@v9.1.1
+verifier '[ "$(lire action-result.json ok)" = false ] && [ "$(tete "$I/.git")" = "$avant" ] && ! inachevee' "code impossible à récupérer : rien n'est changé, rien d'inachevé"
+rm "$I/AJOUT"
+touch "$t/etat/construction-ratee"; demander hub-update@v9.1.0; demander hub-update@v9.1.1; rm "$t/etat/construction-ratee"
+verifier '[ "$(etat_version v9.1.0)" = inconnue ] && [ "$(etat_version v9.1.1)" = disponible ] && [ "$(releves unfinished)" = true ]' "deux constructions ratées de suite : la première version, jamais construite, n'est pas dite installée"
+git -C "$I" reset -q --hard "$avant"; demander ""
+verifier 'inachevee && [ "$(releves unfinished)" = false ] && [ "$(etat_version v9.1.1)" = disponible ]' "code d'avant remis à la main : plus rien n'est dit inachevé"
+demander hub-update@v9.0.3
+verifier '[ "$(lire action-result.json ok)" = true ] && ! inachevee' "version en place redemandée : le repère de la mise à jour ratée est retiré"
+python3 - "$t/b/deploy/versions-publiees.json" <<'EOS'
+import json, sys
+json.dump({"format": 1, "versions": [{"version": "9.2.%d" % i, "etiquette": "v9.2.%d" % i, "publiee_le": "2026-01-01T00:00:00Z", "gravite": "normale",
+  "resume": {"fr": "\U0001F6F0" * 300, "en": "\U0001F6F0" * 300}, "etalement": [[0, 100]], "suspendue": False} for i in range(20)]}, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False)
+EOS
+verifier 'python3 -I "$racine/deploy/host/versions_publiees.py" strict "$t/b/deploy/versions-publiees.json"' "20 résumés de 300 caractères de 4 octets : liste acceptée"
+publier "longue liste"; for i in $(seq 0 19); do git -C "$t/b" tag "v9.2.$i"; done; git -C "$t/b" push -q --tags origin; demander ""
+verifier '[ "$(lire updates.json hub_behind)" != null ] && [ "$(releves ok)" = true ] && [ "$(releves items | grep -o "\"tag\"" | wc -l)" = 20 ] && [ "$(etat_version v9.2.0)" = disponible ]' "20 résumés de 300 caractères de 4 octets : relevé écrit, toutes les versions y sont"
+echo "print('{\"v\": 1,')" > "$I/deploy/host/versions_publiees.py"; touch "$t/etat/apt-attente"; demander ""; rm "$t/etat/apt-attente"
+verifier '[ "$(lire updates.json hub_releases)" = null ] && [ "$(lire updates.json apt_count)" = 1 ] && [ "$(lire updates.json hub_behind)" != null ]' "lecture des versions en panne : le reste du relevé est écrit"
+git -C "$I" checkout -q -- deploy/host/versions_publiees.py
+versions v9.2.0:false
 demander hub-update
 
 essai_proprietaire() {  # $1 : façon ; le dépôt appartient à un autre compte que celui du minuteur
@@ -242,7 +273,7 @@ essai_proprietaire() {  # $1 : façon ; le dépôt appartient à un autre compte
   verifier 'lire updates.json hub_upcoming | grep -q nouveaut' "$1 : ses notes aussi"
   demander hub-update
   verifier '[ "$(lire action-result.json ok)" = true ]' "$1 : la mise à jour est faite"
-  verifier '[ "$(releves ok)" = true ] && [ "$(etat_version v9.0.3)" = installee ]' "$1 : les versions publiées sont lues"
+  verifier '[ "$(releves ok)" = true ] && [ "$(etat_version v9.2.0)" = installee ]' "$1 : les versions publiées sont lues"
   verifier '[ "$(tete "$I/.git")" = "$(tete "$t/origine.git")" ]' "$1 : la nouvelle version est en place"
   verifier '[ ! -e "$HOME/.gitconfig" ] && [ ! -e "$HOME/.config/git/config" ] && ! grep -rqi safe "$I/.git/config"' "$1 : aucune exception safe.directory posée"
 }

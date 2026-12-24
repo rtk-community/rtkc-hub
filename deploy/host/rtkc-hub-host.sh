@@ -68,9 +68,22 @@ report() {
   upcoming=$(git_depot "$HUB_DIR" log --format='%h%x09%s' -n 20 "HEAD..origin/$branch" 2>/dev/null || echo "")
   # Versions publiées (deploy/versions-publiees.json de la branche main), lues au même endroit.
   versions=$(python3 -I "$HUB_DIR/deploy/host/versions_publiees.py" releve "$HUB_DIR" "$debut" "$recupere" || echo null)
-  python3 - updates.json "$upg" "$reboot" "$thr" "$thr_hex" "$rev" "$branch" "$behind" "$target" "$target_tag" "$upcoming" "$HUB_DIR/deploy/host/write-host-report.py" "$upg_su" "$versions" <<'PY' | write_host_file updates.json
+  # Les textes de longueur libre passent par des descripteurs : un argument de commande est limité à
+  # 128 Kio, et une liste trop longue empêchait d'écrire tout le relevé.
+  python3 - updates.json "$reboot" "$thr" "$thr_hex" "$rev" "$branch" "$behind" "$target" "$target_tag" "$HUB_DIR/deploy/host/write-host-report.py" "$upg_su" <<'PY' 3<<<"$upg" 4<<<"$upcoming" 5<<<"$versions" | write_host_file updates.json
 import json, runpy, sys, datetime
-f, upg, reboot, thr, thr_hex, rev, branch, behind, target, target_tag, upcoming, helper, upg_su, versions = sys.argv[1:15]
+f, reboot, thr, thr_hex, rev, branch, behind, target, target_tag, helper, upg_su = sys.argv[1:12]
+upg, upcoming, versions = (open(d, encoding="utf-8", errors="replace").read() for d in (3, 4, 5))
+def releases():
+    # Lecture des versions ratée, illisible ou démesurée : la clé manque, le reste du relevé est écrit.
+    try:
+        rel = json.loads(versions) if len(versions.encode()) <= 256 * 1024 else None
+    except (ValueError, RecursionError):
+        rel = None
+    if isinstance(rel, dict):
+        return {"hub_releases": rel}
+    print("rtkc-hub-host : versions publiées : relevé absent ou illisible", file=sys.stderr)
+    return {}
 hub_notes = runpy.run_path(helper)["hub_notes"]
 pk = [l for l in upg.splitlines() if l.strip()]
 json.dump({
@@ -80,7 +93,7 @@ json.dump({
   "hub_rev": rev, "hub_branch": branch, "hub_behind": None if behind == "null" else int(behind),
   "hub_target_rev": target[:12] or None, "hub_target_tag": target_tag[:64] or None,
   "hub_upcoming": hub_notes(upcoming),
-  **({"hub_releases": json.loads(versions)} if versions != "null" else {}),
+  **releases(),
 }, sys.stdout)
 PY
 }

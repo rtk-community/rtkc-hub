@@ -28,7 +28,6 @@ MAIN = "refs/remotes/origin/main"
 AVANT = "refs/rtkc/maj-avant"
 TAILLE_MAX = 64 * 1024
 ENTREES_MAX = 200
-TRANSMISES_MAX = 20
 RESUME_MAX = 300
 GRAVITES = ("normale", "securite", "defaut-grave")
 ETALEMENT = [[0, 10], [3, 50], [7, 100]]
@@ -204,6 +203,17 @@ class Depot:
                            stderr=subprocess.DEVNULL, timeout=120, check=False)
         return p.returncode, p.stdout
 
+    def etiquettes(self, *filtre):
+        """Étiquettes du dépôt distant qui répondent au filtre, ou None si git ne sait pas."""
+        code, s = self.git("for-each-ref", "--format=%(refname)", *filtre, MIROIR)
+        return {r[len(MIROIR):] for r in s.decode("utf-8", "replace").splitlines()} if code == 0 else None
+
+    def modifies(self):
+        """Fichiers suivis par git et modifiés sur place, sans commit ; None si git ne sait pas."""
+        code, s = self.git("--no-optional-locks", "-c", "core.quotePath=false", "status", "--porcelain",
+                           "--untracked-files=no")
+        return [x[3:] for x in s.decode("utf-8", "replace").splitlines()] if code == 0 else None
+
     def commit(self, ref):
         code, s = self.git("rev-parse", "--verify", "-q", ref + "^{commit}")
         s = s.decode("ascii", "replace").strip()
@@ -231,21 +241,52 @@ class Depot:
         return code != 0 or s.strip() != b"false"
 
 
-def _etat(depot, base, tete, commit, partiel):
-    if base is None or tete is None:
-        return "inconnue"
-    dedans = depot.contient(base, commit)
-    if dedans:
-        return "installee"
-    apres = depot.contient(commit, base)
-    if apres:
-        # Mise à jour inachevée partie plus loin que cette version : l'installer reculerait le code.
-        if tete != base and depot.contient(commit, tete) is not True:
+def _en_service(depot):
+    """(commit récupéré, commit d'avant une mise à jour inachevée ou None). Le commit d'avant revenu en
+    place (construction ratée, puis code d'avant remis à la main) : plus rien n'est inachevé."""
+    tete, avant = depot.commit("HEAD"), depot.commit(AVANT)
+    return tete, avant if avant != tete else None
+
+
+class _Etats:
+    """Place de chaque version publiée par rapport au code en service, en quelques commandes git."""
+
+    def __init__(self, depot, tete, avant):
+        base = avant or tete
+        self.inconnu = base is None or tete is None
+        self.partiel = depot.partiel()
+        self.main = depot.etiquettes("--merged=" + MAIN) or set()
+        self.dedans = None if self.inconnu else depot.etiquettes("--merged=" + base)
+        self.apres = None if self.inconnu else depot.etiquettes("--contains=" + base)
+        # Mise à jour inachevée partie plus loin qu'une version : l'installer reculerait le code.
+        self.sans_recul = self.apres if avant is None else depot.etiquettes("--contains=" + tete)
+
+    def de(self, etiquette):
+        if self.inconnu or self.dedans is None or self.apres is None:
             return "inconnue"
-        return "disponible"
-    if dedans is None or apres is None or partiel:
-        return "inconnue"
-    return "divergente"
+        if etiquette in self.dedans:
+            return "installee"
+        if etiquette in self.apres:
+            return "disponible" if etiquette in (self.sans_recul or ()) else "inconnue"
+        return "inconnue" if self.partiel else "divergente"
+
+    def plancher(self, entrees):
+        """Rang de la plus haute version publiée déjà contenue : un numéro plus bas, même étiqueté
+        plus tard, n'est pas une mise à jour."""
+        return max((rang(e["tag"]) for e in entrees if e["tag"] in (self.dedans or ())), default=None)
+
+
+def _utiles(items, posee):
+    """Toutes les versions qui manquent à ce hub ; parmi celles qu'il contient déjà, seulement celles qui
+    servent à décider : la version installée, et la plus haute de chaque sorte (candidate, suspendue)."""
+    vues, gardes = set(), []
+    for e in items:  # de la plus haute à la plus basse
+        sorte = ("-rc." in e["tag"], e["suspended"])
+        if e["state"] != "installee" or e["tag"] == posee or sorte not in vues:
+            gardes.append(e)
+        if e["state"] == "installee":
+            vues.add(sorte)
+    return gardes
 
 
 def _precedent(dossier, debut):
@@ -268,8 +309,7 @@ def releve(dossier, debut, recupere):
     depot = Depot(dossier)
     rel = {"v": 1, "tried_at": debut, "checked_at": None, "ok": False, "ignored": 0, "unfinished": False,
            "installed_tag": None, "items": []}
-    tete = depot.commit("HEAD")
-    avant = depot.commit(AVANT)
+    tete, avant = _en_service(depot)
     rel["unfinished"] = avant is not None
     base = avant or tete
     try:
@@ -278,19 +318,14 @@ def releve(dossier, debut, recupere):
     except Illisible as e:
         print("rtkc-hub-host : versions publiées : %s" % e, file=sys.stderr)
         entrees = []
-    partiel = depot.partiel() if entrees else False
-    for e in entrees:
-        if len(rel["items"]) >= TRANSMISES_MAX:
-            break
-        commit = depot.commit(MIROIR + e["tag"])
-        if commit is None or depot.contient(MAIN, commit) is not True:
-            rel["ignored"] += 1
-            continue
-        rel["items"].append({**e, "state": _etat(depot, base, tete, commit, partiel)})
     if base:
-        code, s = depot.git("for-each-ref", "--points-at", base, "--format=%(refname)", MIROIR)
-        posees = [r[len(MIROIR):] for r in s.decode("utf-8", "replace").splitlines()] if code == 0 else []
+        posees = depot.etiquettes("--points-at=" + base) or ()
         rel["installed_tag"] = max((t for t in posees if rang(t)), key=rang, default=None)
+    if entrees:
+        etats = _Etats(depot, tete, avant)
+        connues = [{**e, "state": etats.de(e["tag"])} for e in entrees if e["tag"] in etats.main]
+        rel["ignored"] += len(entrees) - len(connues)
+        rel["items"] = _utiles(connues, rel["installed_tag"])
     rel["checked_at"] = debut if rel["ok"] else _precedent(dossier, debut)
     return rel
 
@@ -314,18 +349,30 @@ def installable(dossier, etiquette):
         return None, "%s n'est pas dans la liste des versions publiées" % etiquette
     if e["suspended"]:
         return None, "%s est suspendue : elle ne doit plus être installée" % etiquette
-    tete, avant = depot.commit("HEAD"), depot.commit(AVANT)
+    tete, avant = _en_service(depot)
     if tete is None:
         return None, "version installée illisible"
+    plancher = _Etats(depot, tete, avant).plancher(entrees)
+    if plancher and rang(etiquette) <= plancher:
+        return None, None
     if depot.contient(tete, commit) and tete != commit:
         if avant and depot.contient(avant, commit) is not True:
             return None, ("une mise à jour inachevée a déjà récupéré un code plus récent que %s ; la "
                           "terminer avec « Mettre à jour le hub » (./deploy/update.sh)" % etiquette)
         return None, None
-    if tete == commit:
-        return (commit, None) if avant and avant != commit else (None, None)
-    if depot.contient(commit, tete) is not True:
+    if tete == commit and not avant:
+        return None, None
+    if tete != commit and depot.contient(commit, tete) is not True:
         return None, "le code installé a des modifications qui ne sont pas dans %s" % etiquette
+    # Un fichier modifié sur place partirait dans la construction : ce ne serait plus cette version.
+    modifies = depot.modifies()
+    if modifies is None:
+        return None, "état des fichiers du hub illisible"
+    if modifies:
+        reste = len(modifies) - 5
+        return None, ("des fichiers du hub ont été modifiés sur cette machine (%s%s) ; garder une copie de "
+                      "ces changements, puis remettre les fichiers en l'état avec « git restore »"
+                      % (", ".join(modifies[:5]), " et %d autres" % reste if reste > 0 else ""))
     return commit, None
 
 
@@ -336,7 +383,8 @@ def main(args):
             print(f, file=sys.stderr)
         return 1 if fautes else 0
     if len(args) == 4 and args[0] == "releve":
-        json.dump(releve(args[1], args[2], args[3] == "true"), sys.stdout)
+        # En UTF-8, pas en échappements « \uXXXX » : jusqu'à trois fois plus court pour le même contenu.
+        sys.stdout.buffer.write(json.dumps(releve(args[1], args[2], args[3] == "true"), ensure_ascii=False).encode())
         return 0
     if len(args) == 3 and args[0] == "installable":
         commit, refus = installable(args[1], args[2])

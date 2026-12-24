@@ -89,6 +89,10 @@ class Fichier(unittest.TestCase):
             with self.assertRaises(Illisible):
                 tolerant(brut)
 
+    def test_tolerant_compte_ce_qui_depasse_deux_cents(self):
+        ok, ignorees = tolerant(doc(*(entree("v1.0.%d" % i) for i in range(203))))
+        self.assertEqual((len(ok), ignorees), (200, 3))
+
     def test_ordre_des_versions(self):
         tri = ["v0.9.9", "v1.0.0-rc.2", "v1.0.0-rc.10", "v1.0.0", "v1.0.2", "v1.0.10", "v1.1.0"]
         self.assertEqual(sorted(reversed(tri), key=rang), tri)
@@ -164,7 +168,7 @@ class Git(unittest.TestCase):
         # Hub qui suit main, au-delà de la version : installée, jamais proposée.
         self.git("hub", "merge", "-q", "--ff-only", "origin/main")
         r = self.relever()
-        self.assertEqual(self.etats(r), {"v1.0.0": "installee", "v1.0.1": "installee"})
+        self.assertEqual(self.etats(r), {"v1.0.1": "installee"})
         self.assertIsNone(r["installed_tag"])
         self.assertEqual(installable(self.hub, "v1.0.1"), (None, None))
         # Modifications locales : ni l'un ni l'autre.
@@ -241,21 +245,85 @@ class Git(unittest.TestCase):
         self.cloner("fixe", "--branch", "v1.0.0")
         self.assertEqual(self.etats(self.relever("fixe")), {"v1.0.0": "installee", "v1.0.1": "disponible"})
         self.cloner("seule", "--single-branch", "--branch", "main")
-        self.assertEqual(self.etats(self.relever("seule")), {"v1.0.0": "installee", "v1.0.1": "installee"})
+        self.assertEqual(self.etats(self.relever("seule")), {"v1.0.1": "installee"})
         self.cloner("court", "--depth", "1")
-        etats = self.etats(self.relever("court"))
-        self.assertNotIn("divergente", etats.values(), "historique partiel : on ne sait pas, on ne l'affirme pas")
+        self.git("court", "commit", "-q", "--allow-empty", "-m", "local")
+        self.publier("v1.0.2")
+        self.avancer(entree("v1.0.2"))
+        self.assertEqual(self.etats(self.relever("court")), {"v1.0.2": "inconnue"},
+                         "historique partiel : on ne sait pas, on ne l'affirme pas")
         (self.t / "archive").mkdir()
         r = self.relever("archive")
         self.assertEqual((r["ok"], r["checked_at"], r["items"]), (False, None, []), "installé depuis l'archive, sans git")
 
-    def test_au_plus_vingt_versions_les_plus_recentes(self):
-        self.git("dev", "checkout", "-q", "main")
-        for i in range(1, 25):
-            self.git("dev", "tag", "v2.0.%d" % i)
+    def etiqueter(self, *noms):
+        for n in noms:
+            self.git("dev", "tag", n)
         self.git("dev", "push", "-q", "--tags", "origin")
-        self.avancer(*(entree("v2.0.%d" % i) for i in range(1, 25)))
-        self.assertEqual([e["tag"] for e in self.relever()["items"]], ["v2.0.%d" % i for i in range(24, 4, -1)])
+
+    def test_toutes_les_versions_manquantes_sont_transmises(self):
+        # Une correction de sécurité ne disparaît ni derrière des candidates, ni derrière des versions ordinaires.
+        self.avancer()
+        rc, suite = ["v1.1.0-rc.%d" % i for i in range(1, 21)], ["v1.0.%d" % i for i in range(2, 25)]
+        self.etiqueter("v1.0.1", *rc, *suite)
+        self.avancer(entree("v1.0.1", gravite="securite"), *map(entree, rc + suite))
+        r = self.relever()
+        self.assertEqual((len(r["items"]), r["ignored"]), (44, 0))
+        self.assertEqual((r["items"][-1]["tag"], r["items"][-1]["severity"]), ("v1.0.1", "securite"))
+
+    def test_versions_deja_contenues_reduites_a_celles_qui_servent(self):
+        self.etiqueter("v0.1.0", "v0.2.0-rc.1", "v0.2.0-rc.2", "v0.2.0", "v0.3.0", "v0.4.0", "v0.5.0")
+        self.publier("v2.0.0")
+        self.avancer(*map(entree, ("v0.1.0", "v0.2.0-rc.1", "v0.2.0-rc.2", "v0.2.0", "v2.0.0")),
+                     *(entree(v, suspendue=True) for v in ("v0.3.0", "v0.4.0")), entree("v1.0.0"))
+        self.assertEqual(self.etats(self.relever()), {"v2.0.0": "disponible", "v1.0.0": "installee", "v0.4.0": "installee",
+                                                      "v0.2.0-rc.2": "installee"})
+
+    def test_numero_plus_bas_etiquete_plus_tard_n_est_pas_une_mise_a_jour(self):
+        self.publier("v1.1.0")
+        self.git("hub", "pull", "-q", "origin", "main")
+        self.publier("v1.0.5")
+        haute = self.publier("v1.1.1")
+        self.avancer(entree("v1.1.0"), entree("v1.0.5"), entree("v1.1.1"))
+        self.assertEqual(self.etats(self.relever())["v1.1.0"], "installee")
+        self.assertEqual(installable(self.hub, "v1.0.5"), (None, None))
+        self.assertEqual(installable(self.hub, "v1.1.1"), (haute, None))
+
+    def test_fichier_modifie_sur_place_refuse(self):
+        (self.t / "dev/réglage").write_text("a")
+        self.publier("v1.0.1")
+        self.git("hub", "pull", "-q", "origin", "main")
+        c = self.publier("v1.0.2")
+        self.avancer(entree("v1.0.2"))
+        self.relever()
+        (self.hub / "ajouté").write_text("non suivi")
+        self.assertEqual(installable(self.hub, "v1.0.2"), (c, None))
+        (self.hub / "réglage").write_text("modif locale")
+        commit, refus = installable(self.hub, "v1.0.2")
+        self.assertIsNone(commit)
+        self.assertIn("modifiés sur cette machine (réglage)", refus)
+        # Construction à refaire : même contrôle, la modification partirait dedans.
+        self.git("hub", "merge", "-q", "--ff-only", c)
+        self.git("hub", "update-ref", "refs/rtkc/maj-avant", self.a)
+        self.assertIn("modifiés sur cette machine", installable(self.hub, "v1.0.2")[1])
+
+    def test_code_d_avant_remis_a_la_main_rien_d_inacheve(self):
+        b = self.publier("v1.0.1")
+        self.avancer(entree("v1.0.1"))
+        self.relever()
+        self.git("hub", "update-ref", "refs/rtkc/maj-avant", self.a)
+        self.git("hub", "merge", "-q", "--ff-only", b)
+        self.assertTrue(self.relever()["unfinished"])
+        self.git("hub", "reset", "-q", "--hard", self.a)
+        r = self.relever()
+        self.assertEqual((r["unfinished"], self.etats(r)), (False, {"v1.0.1": "disponible"}))
+
+    def test_sans_version_installee_lisible_pas_une_lecture_reussie(self):
+        self.avancer(entree("v1.0.0"))
+        self.git(None, "init", "-q", self.t / "vide")
+        self.git("vide", "remote", "add", "origin", "file://%s" % (self.t / "origine"))
+        r = self.relever("vide")
+        self.assertEqual((r["ok"], r["checked_at"], self.etats(r)), (False, None, {"v1.0.0": "inconnue"}))
 
 
 if __name__ == "__main__":

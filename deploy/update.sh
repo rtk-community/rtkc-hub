@@ -31,6 +31,10 @@ maj_commencee() {
   git_depot . rev-parse --verify -q "$MAJ_AVANT" >/dev/null || git_depot . update-ref "$MAJ_AVANT" "$1"
 }
 maj_finie() { git_depot . update-ref -d "$MAJ_AVANT"; }
+# Le code en place est celui d'avant (échec avant de le changer, ou code remis à la main) : rien d'inachevé.
+maj_annulee() {
+  [ "$(git_depot . rev-parse -q --verify "$MAJ_AVANT")" != "$(git_depot . rev-parse HEAD)" ] || maj_finie
+}
 verify_storage_overrides() {
   local effective active override
   effective=$(docker compose config --environment)
@@ -70,10 +74,7 @@ AVANT_REV="${RTKC_MAJ_AVANT_REV:-$(git_depot . rev-parse HEAD)}"
 fin() {
   local code=$?
   rm -f "$AVANT.tmp"
-  # Échec avant que le code change : rien d'inachevé.
-  if [ "$code" -ne 0 ] && [ "$(git_depot . rev-parse -q --verify "$MAJ_AVANT")" = "$(git_depot . rev-parse HEAD)" ]; then
-    maj_finie || true
-  fi
+  [ "$code" -eq 0 ] || maj_annulee || true
   if [ "$code" -ne 0 ] && [ -s "$AVANT" ]; then
     echo "ÉCHEC de la mise à jour (code $code). Version d'avant : $AVANT_REV ; base d'avant : $AVANT." >&2
     echo "Les conteneurs déjà en service ne sont remplacés qu'à l'étape « Construction et redémarrage »." >&2
@@ -101,6 +102,7 @@ if [ -n "$VERSION" ]; then
   CIBLE=$(python3 -I deploy/host/versions_publiees.py installable "$PWD" "$VERSION")
   if [ "$CIBLE" = deja ]; then
     echo "La version $VERSION est déjà installée, ou ce hub est plus récent : rien n'a été changé."
+    maj_annulee
     exit 0
   fi
   maj_commencee "$AVANT_REV"
