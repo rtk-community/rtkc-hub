@@ -160,6 +160,7 @@ class Rover:
         if tls:
             # Autorité créée par le hub au démarrage : pas l'objet de cet essai.
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
             self.s = ctx.wrap_socket(self.s)
