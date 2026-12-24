@@ -176,19 +176,37 @@ static void notifications(void)
 	CHECK(!mh_deliv_pending(true, 7, false, MH_CH_TELEGRAM));
 	CHECK(mh_deliv_pending(true, 7, true, MH_CH_TELEGRAM));
 	CHECK(mh_deliv_pending(false, 7, false, MH_CH_TELEGRAM));
-	mh_deliv_forget(true, 7, false);
+	mh_deliv_sent(true, 7, false, MH_CH_MAIL);
+	mh_deliv_forget(true, 7, false, MH_CH_MAIL);
+	CHECK(!mh_deliv_pending(true, 7, false, MH_CH_TELEGRAM) && mh_deliv_pending(true, 7, false, MH_CH_MAIL));
+	mh_deliv_forget(true, 7, false, MH_CH_TELEGRAM);
 	CHECK(mh_deliv_pending(true, 7, false, MH_CH_TELEGRAM));
 	int64_t w[8], t0 = 1000000;
-	CHECK(mh_deliv_waiting(t0, w, 8) == 0);
-	mh_deliv_failed(3, t0);
-	CHECK(mh_deliv_waiting(t0 + 5000, w, 8) == 1 && w[0] == 3);
-	CHECK(mh_deliv_waiting(t0 + 11000, w, 8) == 0);
+	CHECK(mh_deliv_waiting(t0, MH_CH_WEBHOOK, w, 8) == 0);
+	mh_deliv_failed(3, MH_CH_WEBHOOK, t0);
+	CHECK(mh_deliv_waiting(t0 + 5000, MH_CH_WEBHOOK, w, 8) == 1 && w[0] == 3);
+	/* hub C : l'attente ne vaut que pour le canal en échec */
+	CHECK(mh_deliv_waiting(t0 + 5000, MH_CH_TELEGRAM, w, 8) == 0);
+	CHECK(mh_deliv_waiting(t0 + 11000, MH_CH_WEBHOOK, w, 8) == 0);
 	for (int i = 0; i < 20; i++)
-		mh_deliv_failed(3, t0);
-	CHECK(mh_deliv_waiting(t0 + 599000, w, 8) == 1);
-	CHECK(mh_deliv_waiting(t0 + 601000, w, 8) == 0);
-	mh_deliv_delivered(3);
-	CHECK(mh_deliv_waiting(t0, w, 8) == 0);
+		mh_deliv_failed(3, MH_CH_WEBHOOK, t0);
+	CHECK(mh_deliv_waiting(t0 + 599000, MH_CH_WEBHOOK, w, 8) == 1);
+	CHECK(mh_deliv_waiting(t0 + 601000, MH_CH_WEBHOOK, w, 8) == 0);
+	mh_deliv_delivered(3, MH_CH_WEBHOOK);
+	CHECK(mh_deliv_waiting(t0, MH_CH_WEBHOOK, w, 8) == 0);
+	/* hub C : alertes refusées, la plus anciennement refusée d'abord, oubliées après 10 min */
+	mh_deliv_refused(false, 11, MH_CH_WEBHOOK, t0);
+	mh_deliv_refused(false, 12, MH_CH_WEBHOOK, t0 + 1);
+	mh_deliv_refused(false, 11, MH_CH_WEBHOOK, t0 + 2);
+	mh_deliv_refused(true, 13, MH_CH_WEBHOOK, t0 + 2);
+	CHECK(mh_deliv_refusals(t0 + 3, false, MH_CH_WEBHOOK, w, 8) == 2 && w[0] == 12 && w[1] == 11);
+	CHECK(mh_deliv_refusals(t0 + 3, false, MH_CH_TELEGRAM, w, 8) == 0);
+	mh_deliv_accepted(false, 12, MH_CH_WEBHOOK);
+	CHECK(mh_deliv_refusals(t0 + 3, false, MH_CH_WEBHOOK, w, 8) == 1 && w[0] == 11);
+	CHECK(mh_deliv_refusals(t0 + 2 + MH_DELIV_REFUS_MS, false, MH_CH_WEBHOOK, w, 8) == 0);
+	for (int64_t i = 0; i < MH_DELIV_REFUS_MAX + 5; i++)
+		mh_deliv_refused(false, i, MH_CH_TELEGRAM, t0);
+	CHECK(mh_deliv_refusals(t0, false, MH_CH_TELEGRAM, w, 8) == 8 && w[0] == 5);
 	mh_deliv_reset();
 	/* db::retention_interval_days */
 	int32_t d = 0;

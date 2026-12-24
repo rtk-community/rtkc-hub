@@ -734,7 +734,7 @@ static void ppp_op(mh_db *db, const json_t *op, mh_buf *o)
 		if (!ok)
 			mh_buf_puts(o, "skip");
 		else if (store)
-			mh_buf_puts(o, mh_ppp_store_solution(db, mp, &s, has_ref ? ref : nullptr, &mean, ssr,
+			mh_buf_puts(o, mh_ppp_store_solution(db, mp, &s, has_ref ? ref : nullptr, &mean, nullptr, ssr,
 							     has_age ? &age : nullptr, &feed, json_is_true(lg), &err) == 0
 					       ? "ok"
 					       : "err");

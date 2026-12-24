@@ -177,9 +177,9 @@ Décision du propriétaire du 20 novembre 2026, commune à tout le port C.
 
 - **La version Rust est la référence.** Une route convertie reprend le SQL du Rust **mot pour
   mot** (mêmes requêtes, mêmes paramètres) et les mêmes messages.
-- Une route n'est « équivalente prouvée » dans `docs/hub-c/suivi.md` que si le banc
+- Une route n'est dite « équivalente prouvée » que si le banc
   (`c/rtkc-hub/banc`) la passe avec **0 écart**, sur des scénarios qui couvrent ses cas
   d'erreur et pas seulement le cas nominal.
-- Un écart voulu (« C plus strict ») est écrit dans `suivi.md` avec sa raison, et dans la liste
+- Un écart voulu (« C plus strict ») est écrit avec sa raison dans la liste
   de `docs/hub-c/architecture.md` (section 7).
 - Chaque écart trouvé devient un scénario permanent du banc.

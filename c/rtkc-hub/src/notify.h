@@ -1,8 +1,19 @@
 /*
  * Notifications des alertes (crates/hub/src/alerts.rs : dispatch, notify_owners) : webhook et
- * Telegram (POST JSON, reqwest avec un délai de 10 s), courriel au propriétaire (mail.c), mémoire
- * des envois en cours (Deliveries : un canal servi n'est pas rejoué, propriétaire en échec mis de
- * côté 10 s, 20 s… jusqu'à 10 min). Appelé par mh-poller toutes les 10 s.
+ * Telegram (POST JSON, reqwest avec un délai de 10 s), courriel au propriétaire (mail.c). Appelé par
+ * mh-poller, un tour commençant au plus toutes les 10 s.
+ *
+ * ÉCART VOULU avec le Rust (docs/hub-c/architecture.md, section 7) : chaque canal avance seul. Un
+ * canal en panne ne retient ni l'autre canal, ni les alertes suivantes de l'autre canal.
+ *   - Une alerte servie sur un canal et pas encore sur l'autre est inscrite en base (settings, clé
+ *     « alertes:canaux_servis ») : elle n'y repart pas, même après un redémarrage de mh-poller.
+ *   - Un canal qui échoue s'arrête pour ce tour et passe après les autres au suivant ; un canal lent
+ *     cède la place au bout de 10 s.
+ *   - Un canal qui revient reçoit d'abord les alertes récentes, puis l'arriéré (plus de 2 min) à
+ *     raison de 3 messages par tour en plus, les alertes encore ouvertes et critiques en tête.
+ *   - Une alerte refusée par un canal qui répond passe après les autres pendant 10 min.
+ *   - Propriétaires : de même, par propriétaire et par canal ; un canal en échec attend 10 s, 20 s…
+ *     jusqu'à 10 min.
  */
 #ifndef MH_NOTIFY_H
 #define MH_NOTIFY_H
@@ -32,14 +43,23 @@ NODISCARD int mh_http_post(const char *url, const char *const *hdrs, size_t nh, 
 /* alerts::dispatch : 0, ou -1 (message dans err). */
 NODISCARD int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el);
 
-/* Deliveries (pure ; essais) */
-NODISCARD bool mh_deliv_pending(bool owner, int64_t id, bool resolved, unsigned channel);
-void mh_deliv_sent(bool owner, int64_t id, bool resolved, unsigned channel);
-void mh_deliv_forget(bool owner, int64_t id, bool resolved);
-void mh_deliv_failed(int64_t owner, int64_t now_ms);
-void mh_deliv_delivered(int64_t owner);
-/* Propriétaires mis de côté à l'instant `now_ms` : nombre écrit dans out (au plus max). */
-size_t mh_deliv_waiting(int64_t now_ms, int64_t *out, size_t max);
+/* Deliveries (pure ; essais) : envois partis mais pas encore inscrits en base (base coupée entre
+ * l'envoi et l'inscription ; owner : compte du propriétaire, 0 pour le réseau), mise de côté par
+ * propriétaire et par canal, alertes refusées. */
+NODISCARD bool mh_deliv_pending(int64_t owner, int64_t id, bool resolved, unsigned channel);
+void mh_deliv_sent(int64_t owner, int64_t id, bool resolved, unsigned channel);
+void mh_deliv_forget(int64_t owner, int64_t id, bool resolved, unsigned channel);
+void mh_deliv_failed(int64_t owner, unsigned channel, int64_t now_ms);
+void mh_deliv_delivered(int64_t owner, unsigned channel);
+/* Propriétaires mis de côté sur ce canal à l'instant `now_ms` : nombre écrit dans out (au plus max). */
+size_t mh_deliv_waiting(int64_t now_ms, unsigned channel, int64_t *out, size_t max);
+#define MH_DELIV_REFUS_MAX 256
+#define MH_DELIV_REFUS_MS 600000
+/* Alerte refusée par un canal qui répond ; oubliée à l'envoi réussi ou après 10 min. */
+void mh_deliv_refused(bool owner, int64_t id, unsigned channel, int64_t now_ms);
+void mh_deliv_accepted(bool owner, int64_t id, unsigned channel);
+/* Refusées de ce canal, la plus anciennement refusée d'abord. */
+size_t mh_deliv_refusals(int64_t now_ms, bool owner, unsigned channel, int64_t *out, size_t max);
 void mh_deliv_reset(void);
 
 #define MH_CH_WEBHOOK 1u

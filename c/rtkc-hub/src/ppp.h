@@ -27,6 +27,10 @@ typedef enum { MH_RP_ARP = 0, MH_RP_APC_L1, MH_RP_MARKER } mh_ref_point;
 NODISCARD bool mh_ref_point_parse(const char *s, size_t n, mh_ref_point *out);
 const char *mh_ref_point_name(mh_ref_point p);
 const char *mh_ref_point_label(mh_ref_point p);
+/* Texte de FeedInfo.point quand les solutions sont exprimées au point de la référence (libellé
+ * mh_ref_point_label) ; relu avant une adoption (point_reference.h). */
+#define MH_PPP_POINT_PREFIXE "solutions exprimées au "
+#define MH_PPP_POINT_EXPRIME MH_PPP_POINT_PREFIXE "%s de la référence"
 
 /* survey::is_null_antenna(a) : premier mot vide, ADVNULLANTENNA, NONE ou UNKNOWN. */
 NODISCARD bool mh_survey_is_null_antenna(const char *a, size_t n);

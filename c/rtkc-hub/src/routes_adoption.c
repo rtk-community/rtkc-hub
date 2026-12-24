@@ -22,6 +22,12 @@
  *   - expected_generation différente de la génération en vigueur : 409 ;
  *   - minimum de solutions tenu par le serveur (réglage « ppp:adoption_min_n », 60 par défaut) :
  *     le min_n du client (60 s'il manque, comme le Rust) ne peut que le relever ;
+ *   - une moyenne qui n'est pas au même point que la référence (repère au sol d'un côté, antenne de
+ *     l'autre) est refusée (409) : elle serait enregistrée sous un point qui n'est pas le sien
+ *     (point_reference.h) ;
+ *   - une moyenne calculée avec un autre repère, un autre point, une autre hauteur ou une autre antenne
+ *     que ceux de la base est refusée (409), même quand le service PPP est arrêté : ses réglages sont
+ *     notés avec elle (table base_ppp_mean_settings, migration 0191) ;
  *   - la mise à jour de la sourcetable (castercfg::sync, gardée comme le Rust) n'est pas une
  *     diffusion de la référence : son échec est journalisé et rendu dans « sourcetable ».
  * Les réponses d'erreur gardent les statuts et les messages du Rust.
@@ -40,6 +46,7 @@
 #include "json.h"
 #include "log.h"
 #include "outils_routes.h"
+#include "point_reference.h"
 #include "query.h"
 #include "routes.h"
 #include "routes_bases.h"
@@ -235,7 +242,7 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 	if (a_ref)
 		for (int k = 0; k < 3; k++)
 			old[k] = dval(r, 0, k);
-	char old_src[64] = "", frame[64] = "", point[64] = "";
+	char old_src[64] = "", frame[64] = "", point[64] = "", annoncee[256] = "";
 	bool src_null = !base || PQgetisnull(r, 0, 3), frame_null = !base || PQgetisnull(r, 0, 4),
 	     point_null = !base || PQgetisnull(r, 0, 5);
 	if (!src_null)
@@ -244,6 +251,8 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 		snprintf(frame, sizeof frame, "%s", PQgetvalue(r, 0, 4));
 	if (!point_null)
 		snprintf(point, sizeof point, "%s", PQgetvalue(r, 0, 5));
+	if (base && !PQgetisnull(r, 0, 6))
+		snprintf(annoncee, sizeof annoncee, "%s", PQgetvalue(r, 0, 6));
 	PQclear(r);
 	/* Génération relue par une requête à part, APRÈS le verrou : en READ COMMITTED, une requête
 	 * qui a attendu le verrou garde l'instantané pris avant d'attendre pour ses sous-requêtes, et
@@ -305,6 +314,11 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 			epoque_null = false;
 		}
 	}
+	char refus[700] = "";
+	bool meme_point = ok && mh_moyenne_au_point(point_null ? nullptr : point, *annoncee ? annoncee : nullptr,
+						    PQgetisnull(r, 0, 5) ? nullptr : PQgetvalue(r, 0, 5), refus,
+						    sizeof refus) &&
+			  mh_moyenne_reglages(mh_db_bool(r, 0, 6), mh_db_bool(r, 0, 7), refus, sizeof refus);
 	PQclear(r);
 	if (!ok) {
 		mh_db_rollback(db);
@@ -322,6 +336,12 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 			 " attendue) : relisez puis réessayez",
 			 gen_avant, q[1].i);
 		mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
+		goto done;
+	}
+	if (!meme_point) {
+		mh_db_rollback(db);
+		mh_warn("adoption PPP de %s : refusée (409), %s", mp, refus);
+		mh_api_error(c, MH_E_CONFLICT, nullptr, refus, 0);
 		goto done;
 	}
 	/* Sans clé, même valeur déjà adoptée : rien à faire (pas de nouvelle génération). */

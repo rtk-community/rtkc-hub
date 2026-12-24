@@ -106,6 +106,10 @@ Un navigateur ne sait pas ouvrir un socket TCP NTRIP. Le hub sert une passerelle
 Codes de fermeture : `1008` (GGA absente ou message invalide), `1011` (caster indisponible ou muet
 30 s), `4404` (point de montage inconnu), `4401` (jeton révoqué).
 
+Lisez la liaison sans arrêt : un client qui ne lit plus est déconnecté sans trame de fermeture
+(256 Kio en attente, ou 30 s sans que rien ne parte vers lui). Un client qui lit beaucoup plus
+lentement que le flux n'arrive (quelques ko/s) peut l'être aussi : prévoyez la reconnexion.
+
 ---
 
 ## 4. Ce que le hub sait de ma session (appareil)

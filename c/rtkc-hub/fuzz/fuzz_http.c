@@ -144,6 +144,26 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		if (ol6 != ol || memcmp(out6, out, ol) != 0)
 			abort();
 		(void)mh_peer_vpn_allowed(projete, 16, "10.88.0");
+		/* Adresse reconstruite depuis Host : jamais un autre caractère que ceux d'un nom, d'une
+		 * adresse ou d'un port, et relue à l'identique. */
+		const mh_slice *hote = mh_http_get(&h, "host");
+		if (hote) {
+			mh_buf nom, aut, nom2, aut2;
+			mh_buf_init(&nom, 1024);
+			mh_buf_init(&aut, 1024);
+			mh_buf_init(&nom2, 1024);
+			mh_buf_init(&aut2, 1024);
+			if (mh_host_autorite(*hote, &nom, &aut)) {
+				if (strspn(aut.data, "abcdefghijklmnopqrstuvwxyz0123456789-_.:[]") != aut.len ||
+				    !mh_host_autorite((mh_slice){aut.data, aut.len}, &nom2, &aut2) ||
+				    strcmp(aut.data, aut2.data) != 0 || strcmp(nom.data, nom2.data) != 0)
+					abort();
+			}
+			mh_buf_free(&nom);
+			mh_buf_free(&aut);
+			mh_buf_free(&nom2);
+			mh_buf_free(&aut2);
+		}
 		mh_ctx c;
 		memset(&c, 0, sizeof c);
 		c.app = &app;

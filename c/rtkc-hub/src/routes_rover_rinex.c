@@ -27,9 +27,12 @@
 #include "rover.h"
 #include "rover_devices.h"
 #include "serde.h"
+#include "point_reference.h"
+#include "sql_point_reference.h"
 #include "sql_rust.h"
 #include "station.h"
 #include "text.h"
+#include "travaux_fichiers.h"
 
 #include "mh_common.h"
 
@@ -89,7 +92,7 @@ int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, int64_t fr
 	memset(prod, 0, sizeof *prod);
 	const char *v[1] = {mp};
 	static const unsigned t[1] = {MH_OID_TEXT};
-	PGresult *b = mh_qt(db, SQL_RJ_PRODUCE, 1, v, nullptr, t);
+	PGresult *b = mh_qt(db, SQL_RJ_PRODUCE_POINT, 1, v, nullptr, t);
 	if (!mh_db_ok(b)) {
 		snprintf(err, el, "%s", b ? PQresultErrorMessage(b) : "base injoignable");
 		PQclear(b);
@@ -107,6 +110,33 @@ int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, int64_t fr
 	double xyz[3] = {0, 0, 0};
 	for (int k = 0; has_xyz && k < 3; k++)
 		xyz[k] = strtod(PQgetvalue(b, 0, k), nullptr);
+	/* Propre au hub C : coordonnées ramenées à l'ARP et point annoncé (point_reference.h). Repère au sol
+	 * sans hauteur sûre : aucune coordonnée, plutôt qu'une fausse antenne. */
+	const char *point = "ARP";
+	char note[400] = "coordonnée diffusée par la base (1005/1006) ; repère et époque non qualifiés par le hub";
+	if (has_xyz) {
+		mh_position_antenne pa;
+		char refus[300];
+		if (!mh_position_antenne_lue(b, 0, 7, xyz, &pa, refus, sizeof refus)) {
+			has_xyz = false;
+			point = mh_ref_point_name(MH_RP_MARKER);
+			memset(xyz, 0, sizeof xyz);
+			snprintf(note, sizeof note, "coordonnées non données : %s", refus);
+		} else {
+			memcpy(xyz, pa.pos, sizeof xyz);
+			if (pa.ramenee)
+				snprintf(note, sizeof note,
+					 "référence au repère au sol ramenée à l'ARP (hauteur d'antenne %.4f m) ; repère et "
+					 "époque non qualifiés par le hub",
+					 pa.hauteur_m);
+			else if (pa.point == MH_RP_APC_L1) {
+				point = mh_ref_point_name(MH_RP_APC_L1);
+				snprintf(note, sizeof note,
+					 "coordonnée au centre de phase L1 de l'antenne, pas à l'ARP ; repère "
+					 "et époque non qualifiés par le hub");
+			}
+		}
+	}
 	/* Antenne retenue par le hub (document 12) : 1033 réelle, sinon type déclaré. */
 	const char *ant = PQgetisnull(b, 0, 6) ? "" : PQgetvalue(b, 0, 6);
 	size_t al = strlen(ant), a0, tl;
@@ -182,10 +212,10 @@ int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, int64_t fr
 		"mountpoint", mp, "from_utc", fu, "to_utc", tu, "interval_s", interval, "systems", sys, "epochs",
 		(json_int_t)prod->epochs, "expected_epochs", (json_int_t)prod->expected, "coverage_pct",
 		round(coverage * 10.0) / 10.0, "gaps", gaps, "ephemerides", (json_int_t)prod->ephemerides, "reference",
-		"point", "ARP", "x_m", has_xyz ? json_real(xyz[0]) : json_null(), "y_m",
+		"point", point, "x_m", has_xyz ? json_real(xyz[0]) : json_null(), "y_m",
 		has_xyz ? json_real(xyz[1]) : json_null(), "z_m", has_xyz ? json_real(xyz[2]) : json_null(), "source",
 		opt_text(b, 3), "generation", (json_int_t)mh_db_i64(b, 0, 4), "frame", "note",
-		"coordonnée diffusée par la base (1005/1006) ; repère et époque non qualifiés par le hub", "antenna_type",
+		note, "antenna_type",
 		zl == 0 ? json_null() : json_string(ant_te), "sha256", "obs", so, "nav", sn, "generator", gen)
 						  : nullptr;
 	if (!*receipt) {
@@ -211,6 +241,14 @@ out:
 static void job_dir(const mh_config *cfg, const char *id, char *out, size_t n)
 {
 	snprintf(out, n, "%s/_jobs/%s", cfg->archive_dir, id);
+}
+
+/* Travail effacé avec son compte ou son appareil pendant l'exécution : la mise à jour finale `r` ne
+ * touche aucune ligne, et le dossier que ce travail vient de recréer est effacé (propre au hub C). */
+static void effacer_si_parti(const mh_config *cfg, PGresult *r, const char *id)
+{
+	if (mh_db_ok(r) && !strcmp(PQcmdTuples(r), "0"))
+		mh_travail_effacer(cfg, id);
 }
 
 static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t el)
@@ -280,6 +318,7 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 		PQclear(r);
 		goto out;
 	}
+	effacer_si_parti(&app->cfg, r, id);
 	PQclear(r);
 	rc = 0;
 out:
@@ -304,7 +343,9 @@ static void run_job(mh_app *app, void *arg)
 		mh_warn("RINEX : travail en échec : %s", err);
 		const char *v[2] = {id, err};
 		static const unsigned t[2] = {MH_OID_TEXT, MH_OID_TEXT};
-		PQclear(mh_qt(db, SQL_RJ_FAILED, 2, v, nullptr, t));
+		PGresult *r = mh_qt(db, SQL_RJ_FAILED, 2, v, nullptr, t);
+		effacer_si_parti(&app->cfg, r, id);
+		PQclear(r);
 	}
 	mh_db_release(app->db, db);
 }

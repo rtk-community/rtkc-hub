@@ -196,8 +196,7 @@ Aucun journal n'est tenu par requête, aucune donnée de visiteur n'est lue (voi
 
 ## 6. Terrain préparé pour le WebAssembly (rien n'est activé)
 
-La note mrtklib-webassembly.md demande une politique propre
-à une future page de calcul dans le navigateur. Le profil existe dans `src/csp.c`
+Une future page de calcul dans le navigateur demanderait une politique propre. Le profil existe dans `src/csp.c`
 (`MH_CSP_PAGE_WASM`), **servi par aucune route** :
 
 ```

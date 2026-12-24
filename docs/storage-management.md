@@ -397,4 +397,4 @@ HUB_DB_MEMORY et HUB_DB_CPUS permettent à l’opérateur d’ajuster ces valeur
 Un conteneur PostgreSQL 17.11 isolé, avec les réglages db de Compose et ces
 limites, a traité 8 346 transactions pgbench en huit secondes à 12 clients,
 sans échec ni OOM. Le pic cgroup était de 218 034 176 octets, clients
-pgbench compris. Ce banc PC court ne couvre ni la charge réelle ni le Pi. Le profil livré réduit aussi max_connections à 45 et work_mem à 4 Mio. Le budget détaillé figure dans Compose.
+pgbench compris. Ce banc PC court ne couvre ni la charge réelle ni le Pi. Le profil livré réduit aussi max_connections à 60 et work_mem à 4 Mio. Le budget détaillé figure dans Compose.

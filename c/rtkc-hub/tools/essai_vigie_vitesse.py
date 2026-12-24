@@ -12,7 +12,8 @@ Même jeu de données que le banc (tools/base_vigie_vitesse.sql : 50 bases activ
      ralentissement) : nombre de requêtes au serveur et octets reçus au plus ceux de
      tests/vigie-vitesse/plafonds.json (relevés sur la mesure « après », avec une marge pour les
      octets) ; les requêtes en série, qui dépendent de la charge de la machine, ne sont pas
-     plafonnées ;
+     plafonnées ; la page Bases est aussi ouverte par un propriétaire de bases, qui lit en plus ses
+     accords pour la météo (plafonds à part, « pages_proprietaire ») ;
   2. réponses JSON de l'API compressées (gzip) quand le client l'accepte, identiques une fois
      décompressées à une réponse sans gzip prise juste avant ou juste après (certaines valeurs
      suivent l'horloge), et telles quelles sinon ;
@@ -105,16 +106,18 @@ def compacte(port, jeton, qui):
              f' {len(vraies)} bases non archivées dans /bases)')
 
 
-def pages(port, racine):
-    sortie = racine / 'pages.json'
+def pages(port, racine, compte='admin', cle='pages'):
+    """Pages de la partie `cle` de plafonds.json, ouvertes par `compte` (toutes celles du banc pour l'administrateur)."""
+    sortie = racine / f'{cle}.json'
+    plafonds = json.loads(PLAFONDS.read_text())[cle]
+    choix = [] if cle == 'pages' else ['--utilisateur', compte, '--pages', ','.join(plafonds)]
     code = subprocess.run(['node', str(RACINE / 'scripts' / 'banc-vigie-vitesse.cjs'), '--hub', f'http://127.0.0.1:{port}',
-                           '--mdp', ADMIN, '--sortie', str(sortie), '--tours', '1', '--ralenti', '1'], cwd=RACINE).returncode
-    verifier(code == 0, f'parcours des pages dans Chromium (code {code})')
+                           '--mdp', ADMIN, '--sortie', str(sortie), '--tours', '1', '--ralenti', '1', *choix], cwd=RACINE).returncode
+    verifier(code == 0, f'{compte} : parcours des pages dans Chromium (code {code})')
     if code != 0:
         return
     j = json.loads(sortie.read_text())
     verifier(not j.get('erreurs'), 'aucune erreur de page' + (f' : {j["erreurs"][:3]}' if j.get('erreurs') else ''))
-    plafonds = json.loads(PLAFONDS.read_text())['pages']
     vus = set()
     for c in j['clics']:
         if c['tour'] != 1:
@@ -124,10 +127,13 @@ def pages(port, racine):
         if not pl:
             verifier(False, f'{p} : plafond absent de {PLAFONDS.name}')
             continue
-        verifier(c['contenu'] and not c['plafond'], f'{p} : page rendue')
-        verifier(c['requetes'] <= pl['requetes'], f'{p} : {c["requetes"]} requêtes au serveur (plafond {pl["requetes"]})')
-        verifier(c['octets'] <= pl['octets'], f'{p} : {c["octets"]} octets reçus (plafond {pl["octets"]})')
-    verifier(vus == set(plafonds), f'toutes les pages parcourues ({len(vus)} sur {len(plafonds)})')
+        verifier(c['contenu'] and not c['plafond'], f'{compte}, {p} : page rendue')
+        if cle != 'pages' and p == 'bases.html':
+            verifier(any(x['url'] == '/api/v1/meteo/accord/mes-bases' and x['statut'] == 200 for x in c['detail']),
+                     f'{compte}, {p} : ses accords pour la météo sont lus (sans quoi ce cas ne serait pas mesuré)')
+        verifier(c['requetes'] <= pl['requetes'], f'{compte}, {p} : {c["requetes"]} requêtes au serveur (plafond {pl["requetes"]})')
+        verifier(c['octets'] <= pl['octets'], f'{compte}, {p} : {c["octets"]} octets reçus (plafond {pl["octets"]})')
+    verifier(vus == set(plafonds), f'{compte} : toutes les pages parcourues ({len(vus)} sur {len(plafonds)})')
 
 
 def jouer(args, base_url, racine):
@@ -156,6 +162,7 @@ def jouer(args, base_url, racine):
         verifier(bool(jp), 'connexion du propriétaire')
         compacte(h.port, jp, 'propriétaire')
         pages(h.port, racine)
+        pages(h.port, racine, 'proprio', 'pages_proprietaire')
     finally:
         code = h.arreter()
     verifier(code == 0, 'le hub s\'arrête proprement')
