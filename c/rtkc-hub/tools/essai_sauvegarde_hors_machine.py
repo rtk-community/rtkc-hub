@@ -163,6 +163,11 @@ esac
     def etat(self):
         return json.loads((self.dir / 'data' / 'host' / 'backup.json').read_text())
 
+    def archives(self):
+        """Archives gardées sur le serveur (nom, inode) : le nom est à la seconde près, une passe faite
+        dans la même seconde que la précédente remplace donc son fichier au lieu d'en ajouter un."""
+        return {(f.name, f.stat().st_ino) for f in (self.dir / 'backups' / 'chiffrees').glob('*.age')}
+
     def vieillir(self, heures):
         """Recule la dernière copie hors machine gardée dans l'état (le temps passe)."""
         e = self.etat()
@@ -284,7 +289,7 @@ def essais(args, st, racine):
         partage.mkdir()
         inst.regler(BACKUP_DIR=str(partage), BACKUP_DIR_OFFSITE=1)
         vieille = inst.vieillir(500)
-        locales = len(list((inst.dir / 'backups' / 'chiffrees').glob('*.age')))
+        locales = inst.archives()
         rc, sortie = inst.sauvegarder()
         e = inst.etat()
         verifier('partage non monté : échec, date de la dernière copie hors machine inchangée',
@@ -292,7 +297,7 @@ def essais(args, st, racine):
                  and 'non monté' in (e.get('error') or ''), sortie[-300:] + json.dumps(e))
         verifier('partage non monté : rien sous le point de montage, archive gardée sur le serveur',
                  not list(partage.iterdir())
-                 and len(list((inst.dir / 'backups' / 'chiffrees').glob('*.age'))) == locales + 1)
+                 and len(inst.archives() - locales) == 1, f'{locales} -> {inst.archives()}')
         releve(port, {'backup': e})
         o, _, _ = alerte(port, admin)
         verifier('partage non monté : alerte ouverte', o is not None and 'machine monté' in o.get('message', ''),
