@@ -581,7 +581,8 @@ def groupe_appairages(base_url):
 
 def groupe_meteo(h, base):
     """Réseau › Météo et ionosphère sur un hub neuf : tout est éteint, chaque interrupteur allume sa partie
-    (relue dans le hub), le bandeau compte juste. La source est un faux serveur lancé par l'essai sur
+    (relue dans le hub), le bandeau compte juste, l'interrupteur d'ensemble allume puis éteint tout ce qui
+    est prêt. La source est un faux serveur lancé par l'essai sur
     127.0.0.1 : aucun service météo n'est contacté."""
     code = node('audit-vigie-meteo.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
     verifier(code == 0, f'page « Météo et ionosphère » dans Chromium, hub neuf et faux serveur météo (code {code})')

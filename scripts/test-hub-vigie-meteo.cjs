@@ -187,12 +187,13 @@ function hubNeuf(o) {
         ok(futur.includes(mot), 'page éteinte : « ' + mot + ' » est annoncé « à venir »');
       }
       ok(!/Ce que vous verriez en allumant/.test(t), 'page éteinte : plus de promesse générale « ce que vous verriez en allumant »');
-      eq(await s.bandeau.locator('.interrupteur, [role=switch], button').count(), 0, 'le bandeau n\'a aucun interrupteur ni bouton (l\'interrupteur d\'ensemble n\'est pas dans ce lot)');
+      eq(await s.bandeau.locator('.interrupteur, [role=switch], button').evaluateAll((es) => es.map((e) => [e.id, e.getAttribute('role'), e.getAttribute('aria-checked'), e.getAttribute('data-on'), e.getAttribute('aria-label')])),
+        [['maitre', 'switch', 'false', 'false', 'Météo et ionosphère : coupé']], 'le bandeau n\'a qu\'un interrupteur, celui d\'ensemble, coupé, et aucun autre bouton');
       const cles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-ms'), b.getAttribute('aria-checked'), b.getAttribute('data-on'), b.getAttribute('aria-label')]));
-      eq(cles, [['source', 'false', 'false', 'Open-Meteo : coupé'], ['roti', 'false', 'false', 'Agitation de l’ionosphère (ROTI) : coupé'], ['kp', 'false', 'false', 'Indice Kp : coupé'],
-        ['sinex-tro', 'false', 'false', 'Export SINEX-TRO : coupé'], ['epn', 'false', 'false', 'Comparaison avec l’EPN : coupé']], 'cinq interrupteurs, tous coupés, chacun avec son nom et son état en mots');
+      eq(cles, [[null, 'false', 'false', 'Météo et ionosphère : coupé'], ['source', 'false', 'false', 'Open-Meteo : coupé'], ['roti', 'false', 'false', 'Agitation de l’ionosphère (ROTI) : coupé'], ['kp', 'false', 'false', 'Indice Kp : coupé'],
+        ['sinex-tro', 'false', 'false', 'Export SINEX-TRO : coupé'], ['epn', 'false', 'false', 'Comparaison avec l’EPN : coupé']], 'l\'interrupteur d\'ensemble puis cinq interrupteurs de détail, tous coupés, chacun avec son nom et son état en mots');
       eq(await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; })), true,
-        'à 1440 px, les cinq interrupteurs sont visibles sans rien ouvrir (un geste pour allumer)');
+        'à 1440 px, l\'interrupteur d\'ensemble et les cinq de détail sont visibles sans rien ouvrir (un geste pour allumer)');
       eq(h.ecritures, [], 'ouverture de la page : aucune écriture (ni PUT ni POST)');
       eq(h.sorties, [], 'ouverture de la page : aucune requête ne sort du hub');
       eq((h.requetes || []).filter((r) => /rovers/.test(r)), [], 'ouverture de la page : aucune requête ne contient « rovers »');
@@ -368,7 +369,7 @@ function hubNeuf(o) {
       const h = hubNeuf({ role }), s = await ouvrir(h);
       eq(await s.bloc.locator('[role=switch]').count(), 0, role + ' : aucun interrupteur actionnable');
       eq(await s.bloc.locator('.interrupteur[role=img]').evaluateAll((es) => es.map((e) => e.getAttribute('aria-label'))),
-        ['Open-Meteo : coupé', 'Agitation de l’ionosphère (ROTI) : coupé', 'Indice Kp : coupé', 'Export SINEX-TRO : coupé', 'Comparaison avec l’EPN : coupé'], role + ' : les cinq interrupteurs sont des images qui disent l\'état');
+        ['Météo et ionosphère : coupé', 'Open-Meteo : coupé', 'Agitation de l’ionosphère (ROTI) : coupé', 'Indice Kp : coupé', 'Export SINEX-TRO : coupé', 'Comparaison avec l’EPN : coupé'], role + ' : l\'interrupteur d\'ensemble et les cinq de détail sont des images qui disent l\'état');
       eq(await s.bloc.locator('.save').count(), 0, role + ' : pas de barre « Enregistrer »');
       eq(await s.bloc.locator('main input:not([disabled]), main select:not([disabled])').count(), 0, role + ' : aucun champ modifiable');
       ok((await s.texte()).includes('Seul un administrateur peut changer ces réglages.'), role + ' : la page dit qui peut changer');
@@ -607,16 +608,16 @@ function hubNeuf(o) {
         if (largeur === 390) {
           eq(await s.bloc.locator('section[data-mt] > details').evaluateAll((ds) => ds.map((d) => d.getAttribute('data-mv') + '=' + d.open)),
             ['open-meteo=true', 'ionosphere=true', 'troposphere=true'], quoi + ' : les trois volets sont ouverts d\'origine, sans rien toucher');
-          // Les cinq interrupteurs se voient sans rien ouvrir, et chacun a une zone de toucher d'au moins
+          // Les six interrupteurs se voient sans rien ouvrir, et chacun a une zone de toucher d'au moins
           // 44 × 44 px : un doigt posé 10 px au-dessus, au-dessous ou sur le bord l'atteint encore.
           const cibles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => {
             b.scrollIntoView({ block: 'center' });
             const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
             const touche = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === b || b.contains(e)); };
-            return { cle: b.getAttribute('data-ms'), vu: r.width >= 38 && r.height >= 22 && r.top >= 0 && r.bottom <= window.innerHeight,
+            return { cle: b.getAttribute('data-ms') || b.id, vu: r.width >= 38 && r.height >= 22 && r.top >= 0 && r.bottom <= window.innerHeight,
               zone: touche(cx, cy) && touche(cx, cy - 21) && touche(cx, cy + 21) && touche(cx - 21, cy) && touche(cx + 21, cy) && touche(cx - 21, cy - 21) && touche(cx + 21, cy + 21) };
           }));
-          eq(cibles.map((c) => c.cle + (c.vu ? '' : ' caché')), ['source', 'roti', 'kp', 'sinex-tro', 'epn'], quoi + ' : les cinq interrupteurs sont visibles sans rien ouvrir');
+          eq(cibles.map((c) => c.cle + (c.vu ? '' : ' caché')), ['maitre', 'source', 'roti', 'kp', 'sinex-tro', 'epn'], quoi + ' : l\'interrupteur d\'ensemble et les cinq de détail sont visibles sans rien ouvrir');
           eq(cibles.filter((c) => !c.zone).map((c) => c.cle), [], quoi + ' : chaque interrupteur a une zone de toucher d\'au moins 44 × 44 px');
         }
         eq(h.sorties, [], quoi + ' : aucune requête ne sort du hub');
@@ -646,8 +647,8 @@ function hubNeuf(o) {
         b.click();
         return Array.from(document.querySelectorAll('dialog.index-fonctions a')).map((a) => [a.getAttribute('href'), a.textContent.trim()]).filter((l) => l[0].indexOf('meteo.html') === 0);
       });
-      eq(index, [['meteo.html', 'Météo et ionosphère'], ['meteo.html#open-meteo', 'Open-Meteo'], ['meteo.html#ionosphere', 'Ionosphère · ROTI et indice Kp'], ['meteo.html#troposphere', 'Troposphère · SINEX-TRO et EPN']],
-        'Index : la page et ses trois raccourcis (un clic pour ouvrir l\'Index, un clic pour arriver)');
+      eq(index, [['meteo.html', 'Météo et ionosphère'], ['meteo.html#maitre', 'Tout allumer ou tout éteindre'], ['meteo.html#open-meteo', 'Open-Meteo'], ['meteo.html#ionosphere', 'Ionosphère · ROTI et indice Kp'], ['meteo.html#troposphere', 'Troposphère · SINEX-TRO et EPN']],
+        'Index : la page et ses quatre raccourcis (un clic pour ouvrir l\'Index, un clic pour arriver)');
       await s.fermer();
     }
 

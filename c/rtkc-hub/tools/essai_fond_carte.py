@@ -85,6 +85,10 @@ def png_1x1():
 # exception, et seulement celle-là, que tests/test_vigie_fichiers.c : dans meteo-source.js, chacun de
 # ces deux appels écrit une fois est mis de côté ; toute autre adresse reste refusée.
 MENTION_METEO = ('lien("https://open-meteo.com/"', 'lien("https://creativecommons.org/licenses/by/4.0/"')
+# Adresse que l'interrupteur d'ensemble de la page météo pose dans les réglages du hub quand aucune n'est
+# réglée : un texte envoyé au hub, jamais une ressource que la page charge. Même exception, écrite une fois.
+ADRESSE_POSEE = 'var ADRESSE_EN_LIGNE = "https://api.open-meteo.com/v1/forecast?'
+EXCEPTIONS = {'meteo-source.js': MENTION_METEO, 'meteo.js': (ADRESSE_POSEE,)}
 
 
 def adresses_exterieures(dossier):
@@ -94,11 +98,10 @@ def adresses_exterieures(dossier):
         if f.suffix not in ('.html', '.js', '.css'):
             continue
         texte = f.read_text(errors='replace')
-        if f.name == 'meteo-source.js':
-            for lien in MENTION_METEO:
-                if texte.count(lien) != 1:
-                    externes.append(f'{f.name}: mention d\'origine attendue une fois, vue {texte.count(lien)} fois : {lien}')
-                texte = texte.replace(lien, ' ' * len(lien), 1)
+        for permis in EXCEPTIONS.get(f.name, ()):
+            if texte.count(permis) != 1:
+                externes.append(f'{f.name}: texte attendu une fois, vu {texte.count(permis)} fois : {permis}')
+            texte = texte.replace(permis, ' ' * len(permis), 1)
         for m in re.finditer(r'(?:https?:)?//([a-z0-9.-]+\.[a-z]{2,})', texte):
             # Hôte comparé en entier : « www.w3.org.exemple.com » n'est pas un espace de noms XML.
             if m.group(1) in ('www.w3.org', 'www.opengis.net'):
@@ -409,18 +412,29 @@ def jouer(binaire, base_url, racine):
     print('== 7. pages de Vigie sans adresse extérieure')
     vigie = ICI / 'vigie'
     externes = adresses_exterieures(vigie)
-    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML et mention d\'origine d\'Open-Meteo)',
+    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML, mention d\'origine d\'Open-Meteo et adresse posée par l\'interrupteur d\'ensemble)',
              '; '.join(externes[:8]))
-    # Contre-épreuve de l'exception de meteo-source.js, sur des copies fautives : une troisième
-    # adresse, un lien de la mention écrit deux fois, un lien de la mention ailleurs que dans ce fichier.
+    # Contre-épreuve des exceptions de meteo-source.js et de meteo.js, sur des copies fautives : une adresse
+    # de plus, un texte permis écrit deux fois, un texte permis ailleurs que dans son fichier. La copie
+    # sans faute passe : chaque refus vient donc bien de la faute ajoutée.
     source = (vigie / 'meteo-source.js').read_text(errors='replace')
+    maitre = (vigie / 'meteo.js').read_text(errors='replace')
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / 'meteo-source.js').write_text(source)
+        (Path(d) / 'meteo.js').write_text(maitre)
+        vues = adresses_exterieures(Path(d))
+        verifier(not vues, 'contre-épreuve : les deux fichiers sans faute passent', repr(vues))
     for quoi, nom, texte in (
             ('une autre adresse dans meteo-source.js', 'meteo-source.js', source + '\nvar x = "https://exemple.org/";\n'),
             ('un lien de la mention écrit deux fois', 'meteo-source.js', source + '\nvar y = ' + MENTION_METEO[0] + ', "x");\n'),
-            ('un lien de la mention dans un autre fichier', 'meteo.js', 'var z = ' + MENTION_METEO[1] + ', "x");\n'),
+            ('un lien de la mention dans un autre fichier', 'meteo.js', maitre + '\nvar z = ' + MENTION_METEO[1] + ', "x");\n'),
+            ('une autre adresse dans meteo.js', 'meteo.js', maitre + '\nvar x = "https://exemple.org/";\n'),
+            ('l\'adresse posée écrite deux fois', 'meteo.js', maitre + '\n' + ADRESSE_POSEE + '";\n'),
+            ('l\'adresse posée dans un autre fichier', 'meteo-source.js', source + '\n' + ADRESSE_POSEE + '";\n'),
             ('la même adresse hors de la mention', 'meteo-source.js', source + '\nvar w = "https://open-meteo.com/";\n')):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / 'meteo-source.js').write_text(source)
+            (Path(d) / 'meteo.js').write_text(maitre)
             (Path(d) / nom).write_text(texte)
             vues = adresses_exterieures(Path(d))
             verifier(bool(vues), f'contre-épreuve : {quoi} reste refusé', repr(vues))

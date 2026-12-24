@@ -74,6 +74,14 @@ serveur lui-même** (réglage `HUB_HTTP_BIND`). Sur un serveur loué installé a
 Tout se fait à l'écran, avec un compte **administrateur**. Un opérateur ou un lecteur voit la page
 et l'état, sans pouvoir rien changer.
 
+> **Le plus court : l'interrupteur d'ensemble.** En haut de la page **Réseau › Météo et ionosphère**,
+> cliquez sur l'interrupteur du bandeau, lisez la fenêtre, puis cliquez sur **« Allumer »**. Si aucune
+> adresse n'est réglée, la page pose celle d'Open-Meteo en ligne, avec au plus 10 appels par minute et
+> 8 000 par jour, et allume aussi la mesure de l'ionosphère (ROTI) et l'export SINEX-TRO. Passez
+> ensuite à l'étape 4 (l'essai), puis à l'étape 5 (l'accord des propriétaires). N'allumez pas la source
+> en ligne si votre réseau vend un abonnement ou montre de la publicité. Pour allumer Open-Meteo
+> **seul**, ou avec un budget plus petit, suivez les étapes 1 à 3.
+
 1. **Ouvrez Vigie, rubrique Réseau › Météo et ionosphère.** Sur un hub neuf, le bandeau du haut
    dit **« Météo et ionosphère : coupé »**, puis ce qui peut être allumé aujourd'hui et ce qui
    viendra plus tard. Le panneau
@@ -371,7 +379,8 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
 
 ## Éteindre
 
-1. **Dans le hub, à l'écran** : cliquez sur l'interrupteur « Open-Meteo », puis sur
+1. **Dans le hub, à l'écran** : cliquez sur l'interrupteur « Open-Meteo » (ou, pour éteindre toute
+   la météo et l'ionosphère d'un coup, sur l'interrupteur d'ensemble du bandeau), puis sur
    **« Éteindre »**. La fenêtre dit ce qui est **effacé** (les valeurs météo gardées) et ce qui
    est **gardé** (les accords des propriétaires, le compteur d'appels du jour, une pause demandée
    par Open-Meteo : rallumer ne permet pas d'appeler plus). L'adresse reste enregistrée :

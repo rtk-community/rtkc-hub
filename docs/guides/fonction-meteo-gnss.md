@@ -18,7 +18,20 @@ base et le rendre utile :
 **Où les trouver à l'écran.** Dans Vigie, rubrique **Réseau › Météo et ionosphère**. La rubrique est
 toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »,
 ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes,
-l'affichage des mesures de l'ionosphère, du contrôle EPN et de la météo de chaque base). Chaque partie a **son interrupteur**, qui passe au vert une fois
+l'affichage des mesures de l'ionosphère, du contrôle EPN et de la météo de chaque base).
+
+**Un geste pour tout allumer ou tout éteindre.** L'interrupteur du bandeau est l'**interrupteur
+d'ensemble**. Un clic ouvre une fenêtre qui dit quels services seront contactés, ce qui sera réglé et
+ce qui reste coupé ; rien n'est envoyé avant le clic « Allumer ». La page allume alors, l'une après
+l'autre, chaque partie **prête**. Une partie sans adresse (le Kp et l'EPN sur un hub neuf) reste coupée
+et dit pourquoi : la page ne pose aucune adresse pour elles. Si aucune adresse n'est réglée pour
+Open-Meteo, elle pose celle du service en ligne, avec le modèle `dwd_icon_seamless`, 10 appels par
+minute, 8 000 par jour et un âge maximal de 4 h 30 ; une adresse déjà réglée est gardée telle quelle.
+Si le hub refuse une étape, la page s'arrête, montre l'état vrai et propose « Réessayer ce qui reste ».
+L'interrupteur d'ensemble **ne donne jamais l'accord d'une base** : une base dont le propriétaire n'a
+pas donné son accord n'est jamais interrogée. Il est montré allumé dès qu'une partie l'est.
+
+Dessous, chaque partie a **son interrupteur**, qui passe au vert une fois
 allumé : Open-Meteo, l'agitation de l'ionosphère (ROTI), l'indice Kp, l'export SINEX-TRO et la
 comparaison avec l'EPN. Le bandeau compte les parties allumées (« 2 parties sur 4 » ; le Kp compte
 avec l'ionosphère). Seul un **administrateur** peut changer ces réglages ; un opérateur ou un
@@ -190,7 +203,8 @@ d'accès de données) :
 
 - offre **gratuite sans clé**, réservée à l'**usage non commercial** ; offres payantes avec clé
   (paramètre `apikey`), sur un autre hôte (`customer-api.open-meteo.com` ; le gratuit est
-  `api.open-meteo.com`). L'adresse n'est **pas écrite dans le hub** : l'administrateur la donne. Le
+  `api.open-meteo.com`). Le serveur du hub n'a **aucune adresse d'origine** : l'administrateur la donne, ou
+  confirme celle que pose l'interrupteur d'ensemble de la page. Le
   projet n'a **aucun but commercial** ; si une installation en a un, c'est à elle de choisir son offre
   payante et de mettre sa clé ;
 - limites gratuites annoncées : 600 par minute, 5 000 par heure, 10 000 par jour. Un appel qui demande

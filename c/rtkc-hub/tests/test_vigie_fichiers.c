@@ -183,6 +183,18 @@ int main(void)
 				}
 			}
 		}
+		/* meteo.js : une seule exception, l'adresse que l'interrupteur d'ensemble pose quand aucune n'est réglée.
+		 * C'est un réglage envoyé au hub (qui, lui, appelle la source), jamais une ressource que la page charge
+		 * ni un lien ; écrite une seule fois. Toute autre adresse dans ce fichier reste refusée. */
+		if (!strcmp(f->nom, "meteo.js")) {
+			static const char POSEE[] = "var ADRESSE_EN_LIGNE = \"https://api.open-meteo.com/v1/forecast?";
+			char *a = strstr(t, POSEE);
+			CHECK(a != nullptr);
+			if (a != nullptr) {
+				memset(a, ' ', sizeof POSEE - 1);
+				CHECK(strstr(t, POSEE) == nullptr);
+			}
+		}
 		CHECK(strstr(t, "http:") == nullptr && strstr(t, "https:") == nullptr);
 		/* Feuille de style : aucune adresse sans protocole (« //hôte/… ») ; le script a des commentaires « // ». */
 		if (!strcmp(f->mime, "text/css; charset=utf-8"))

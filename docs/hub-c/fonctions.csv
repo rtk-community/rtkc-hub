@@ -70,3 +70,4 @@ H068;Réseau;Météo et ionosphère;meteo.html;Réseau › Météo et ionosphèr
 H069;Réseau;Open-Meteo;meteo.html#open-meteo;Réseau › Météo et ionosphère;2;2;Interrupteur, adresse, budget et essai réservés aux administrateurs
 H070;Réseau;Ionosphère · ROTI et indice Kp;meteo.html#ionosphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
 H071;Réseau;Troposphère · SINEX-TRO et EPN;meteo.html#troposphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
+H072;Réseau;Tout allumer ou tout éteindre;meteo.html#maitre;Réseau › Météo et ionosphère;2;2;Interrupteur d'ensemble réservé aux administrateurs ; ne donne jamais l'accord d'une base

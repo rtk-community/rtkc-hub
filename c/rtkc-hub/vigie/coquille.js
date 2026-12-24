@@ -213,6 +213,7 @@ var Vigie = (function () {
         ["transformations.html#tr-json", fr ? "Règles RTCM en JSON" : "RTCM rules in JSON"]
       ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs) +
         section(fr ? "Météo et ionosphère" : "Weather and ionosphere", [
+          ["meteo.html#maitre", fr ? "Tout allumer ou tout éteindre" : "Turn everything on or off"],
           ["meteo.html#open-meteo", "Open-Meteo"],
           ["meteo.html#ionosphere", fr ? "Ionosphère · ROTI et indice Kp" : "Ionosphere · ROTI and Kp index"],
           ["meteo.html#troposphere", fr ? "Troposphère · SINEX-TRO et EPN" : "Troposphere · SINEX-TRO and EPN"]

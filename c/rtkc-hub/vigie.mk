@@ -203,6 +203,13 @@ vigie-meteo-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-meteo.cjs vigie $(B)/gen/vigie
 check: vigie-meteo-check
 
+# Interrupteur d'ensemble de la même page : rien n'est envoyé avant « Allumer », les PUT attendus dans
+# l'ordre et pas un de plus, jamais l'accord d'une base, arrêt au premier refus, « Réessayer ce qui reste ».
+.PHONY: vigie-meteo-maitre-check
+vigie-meteo-maitre-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-meteo-maitre.cjs vigie $(B)/gen/vigie
+check: vigie-meteo-maitre-check
+
 .PHONY: vigie-interrupteurs-check
 vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie
