@@ -70,3 +70,5 @@ H068;Réseau;Météo et ionosphère;meteo.html;Réseau › Météo et ionosphèr
 H069;Réseau;Open-Meteo;meteo.html#open-meteo;Réseau › Météo et ionosphère;2;2;Interrupteur, adresse, budget et essai réservés aux administrateurs
 H070;Réseau;Ionosphère · ROTI et indice Kp;meteo.html#ionosphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
 H071;Réseau;Troposphère · SINEX-TRO et EPN;meteo.html#troposphere;Réseau › Météo et ionosphère;2;2;Interrupteurs réservés aux administrateurs
+H072;Alertes;Seuils et escalade;alertes-seuils.html;Alertes › Seuils et escalade;2;2;Personnel du hub ; seuils modifiables par les opérateurs
+H073;Alertes;Escalade vers une deuxième personne;alertes-seuils.html#escalade;Alertes › Seuils et escalade;2;2;Éteinte d’origine ; réglage réservé aux administrateurs

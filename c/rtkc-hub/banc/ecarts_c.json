@@ -124,6 +124,11 @@
     "raison": "La référence précède la migration 0188 qui indexe le dernier relevé du serveur. Seule la ligne réussie avec le libellé et l’empreinte exacts est admise.",
     "requise": true,
     "commit": "83bae52"
+    },
+    {
+    "ou": "version = 189 AND description = 'alertes escalade'",
+    "raison": "migration 0189 (tables alert_escalations et alert_level_rises et déclencheur de l'escalade des alertes, hub C seulement, éteinte d'origine) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "5221284"
    }
   ],
   "base_sourcetable_presence": {

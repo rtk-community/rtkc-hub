@@ -58,6 +58,9 @@ void mh_h_branding_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_alertes_seuils(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_alertes_escalade_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_alertes_escalade_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -809,6 +812,12 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/alert-deliveries", mh_h_c_seul_alertes_envois, 0, "c_seul::alertes_envois"},
 	{"GET", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_lire, 0, "c_seul::alertes_envois_reglage_lire"},
 	{"PUT", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_regler, 0, "c_seul::alertes_envois_reglage_regler"},
+	/* Page Vigie « Alertes › Seuils et escalade » : seuils d'alerte réglés par l'environnement (lecture)
+	 * et escalade vers une deuxième personne, éteinte d'origine (src/routes_alertes_seuils.c,
+	 * docs/hub-c/alertes-escalade.md). */
+	{"GET", "/api/v1/alert-thresholds", mh_h_c_seul_alertes_seuils, 0, "c_seul::alertes_seuils"},
+	{"GET", "/api/v1/alert-escalation", mh_h_c_seul_alertes_escalade_lire, 0, "c_seul::alertes_escalade_lire"},
+	{"PUT", "/api/v1/alert-escalation", mh_h_c_seul_alertes_escalade_regler, 0, "c_seul::alertes_escalade_regler"},
 	/* Météo GNSS : export SINEX-TRO des délais troposphériques des bases (src/routes_tro.c, éteint par défaut). */
 	{"GET", "/api/v1/meteo/sinex-tro/settings", mh_h_c_seul_meteo_tro_reglage_lire, 0, "c_seul::meteo_tro_reglage_lire"},
 	{"PUT", "/api/v1/meteo/sinex-tro/settings", mh_h_c_seul_meteo_tro_reglage_regler, 0, "c_seul::meteo_tro_reglage_regler"},

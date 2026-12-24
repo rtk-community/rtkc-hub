@@ -21,6 +21,7 @@
 #include "db.h"
 #include "journal.h"
 #include "log.h"
+#include "alertes_escalade_db.h"
 #include "notify.h"
 #include "poller.h"
 #include "rover_fond.h"
@@ -110,6 +111,9 @@ static void *loop_notify(void *arg)
 			char err[512];
 			if (mh_alerts_dispatch(db, p->cfg, err, sizeof err) != 0)
 				mh_warn("notifications : %s", err);
+			/* Escalade vers une deuxième personne (propre au hub C, éteinte d'origine). */
+			if (mh_alerts_escalader(db, p->cfg, err, sizeof err) != 0)
+				mh_warn("escalade des alertes : %s", err);
 			mh_db_release(p->pool, db);
 		}
 		next += 10000;

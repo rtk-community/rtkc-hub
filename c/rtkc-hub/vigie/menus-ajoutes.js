@@ -2,6 +2,7 @@
 // Interface Vigie du hub C : sous-onglets ajoutés aux menus :
 //   Rovers › Comptes NTRIP (rovers-comptes.html) ;
 //   Bases › Accès des Stations (acces-stations.html), jetons qui relient une Station au hub ;
+//   Alertes › Seuils et escalade (alertes-seuils.html) ;
 //   Réseau › Moteurs de correction et VBS+ (exploitation uniquement pour ce dernier) ;
 //   Réseau › Météo et ionosphère (meteo.html), en dernier.
 // La coquille lit les sous-onglets dans VIGIE_GABARITS à chaque rendu (gabarits.js, produit par
@@ -13,7 +14,8 @@ var VigieMenus = (function () {
   if (typeof VigieMenus !== "undefined") { return VigieMenus; }
   var AJOUTS = {
     "rovers.html": { fr: [["rovers-comptes.html", "Comptes NTRIP"]], en: [["rovers-comptes.html", "NTRIP accounts"]] },
-    "bases.html": { fr: [["acces-stations.html", "Accès des Stations"]], en: [["acces-stations.html", "Station access"]] }
+    "bases.html": { fr: [["acces-stations.html", "Accès des Stations"]], en: [["acces-stations.html", "Station access"]] },
+    "alertes.html": { fr: [["alertes-seuils.html", "Seuils et escalade"]], en: [["alertes-seuils.html", "Thresholds and escalation"]] }
   };
   if (typeof VIGIE_GABARITS === "undefined") { return; }
   Object.keys(AJOUTS).forEach(function (onglet) {
