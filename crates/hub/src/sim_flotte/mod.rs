@@ -763,7 +763,7 @@ async fn rover(
         octets: st.octets,
         trames: st.trames.iter().copied().collect(),
         crc_faux: st.crc_faux,
-        age_moyen_ms: (age_n > 0).then(|| st.age_somme_ms / age_n as f64),
+        age_moyen_ms: (age_n > 0).then_some(st.age_somme_ms / age_n as f64),
         age_max_ms: (age_n > 0).then_some(st.age_max_ms),
         ages: age_n,
         stations: st.stations.clone(),

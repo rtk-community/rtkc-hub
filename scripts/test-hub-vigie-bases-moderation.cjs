@@ -230,6 +230,16 @@ const fr = (v, d) => {
     // Réseau de lignes de base : adopter BMQ1.
     const res = main().locator('section', { hasText: 'Réseau de lignes de base' });
     eq(await res.locator('tbody tr').count(), 2, 'réseau : deux stations (API /network)');
+    // Référence au repère au sol : la solution du réseau ne la remplace pas, et la page le dit.
+    eq((await api('PATCH', '/api/v1/bases/BMQ1', { ref_point: 'marker' })).s, 200, 'réseau : BMQ1 déclarée au repère au sol');
+    await res.getByRole('button', { name: 'Adopter' }).click();
+    await voile().getByRole('button', { name: 'Adopter' }).click();
+    await p.waitForFunction(() => /repère au sol.*BMQ1/.test((document.querySelector('[data-lang]:not([hidden]) #bm-err') || {}).innerText || ''), null, { timeout: 15000 });
+    ok(true, 'réseau : BMQ1 seule, refus dit dans la fenêtre');
+    await voile().getByRole('button', { name: 'Annuler' }).click();
+    await fermeVoile();
+    const q1 = (await api('GET', '/api/v1/bases/BMQ1')).j;
+    eq((await api('PATCH', '/api/v1/bases/BMQ1', { ref_point: 'arp', ref_x: q1.ref_x, ref_y: q1.ref_y, ref_z: q1.ref_z })).s, 200, 'réseau : BMQ1 remise à l\'ARP avec ses coordonnées');
     await res.getByRole('button', { name: 'Adopter' }).click();
     await voile().waitFor();
     await voile().getByRole('button', { name: 'Adopter' }).click();
@@ -240,6 +250,13 @@ const fr = (v, d) => {
     await voile().getByRole('button', { name: 'Annuler' }).click();
     await fermeVoile();
     ok(true, 'réseau : alignement de toutes les références annulable');
+    // Tout aligner avec une base au repère au sol : elle reste de côté, et la page le dit.
+    eq((await api('PATCH', '/api/v1/bases/BMQ1', { ref_point: 'marker' })).s, 200, 'réseau : BMQ1 remise au repère au sol');
+    await res.getByRole('button', { name: 'Aligner les références sur le réseau' }).click();
+    await voile().getByRole('button', { name: /^Aligner/ }).click();
+    await p.waitForFunction(() => /1 référence alignée.*repère au sol : BMQ1/.test((document.getElementById('vb-annonce') || {}).innerText || ''), null, { timeout: 15000 });
+    ok(true, 'réseau : tout aligner, BMQ1 laissée de côté et nommée');
+    await fermeVoile();
 
     // Anglais.
     await vis().locator('button.dispb').click();

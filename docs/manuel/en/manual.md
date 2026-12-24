@@ -153,6 +153,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `SSR_RESERVED_ACCOUNTS` | external NTRIP accounts the hub must never use (e.g. `basegnss`) |
 | `SSR_TLS_CA_FILE` | additional certificate authority for an SSR caster over TLS |
 | `PPP_SYSTEMS` | constellations used for base PPP (default `G,E`) |
+| `PPP_SILENT_AFTER_S` | alert when a base followed by PPP has had no new solution for this many seconds (default `1800`, i.e. 30 minutes) |
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
@@ -167,9 +168,9 @@ Open `http://<hub address>/` and log in (the `admin` account is created during i
 
 - **Navigation**: seven groups at the top, and below them the pages of the open group:
   **Home** (Overview) · **Bases** (List, Base signal, Moderation, Pairing requests, Bench,
-  Decipede) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
-  (Alerts, Reports, AI agents) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
-  GNSS processing) · **System** (Server, Updates, Public casters, Resources, Move data to SSD, Accounts).
+  Decipede, Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
+  (Alerts, Reports, AI agents, Thresholds and escalation) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
+  GNSS processing, Weather and ionosphere) · **System** (Server, Updates, Public casters, Resources, Move data to SSD, Accounts).
   **My account** (role, notifications, password) opens by clicking your name, top right. Page
   addresses have not changed: an old link or bookmark opens the same page. The "owner" role only
   sees its own bases.
@@ -290,6 +291,17 @@ stream; for a proxy base, a connection to the upstream caster. A base whose stre
 ephemerides is still placed on the sky plot thanks to the ephemerides of the other monitored bases
 (marked `*`).
 
+**Quality reports** (C hub, off by default): page **Bases › Quality reports**. An administrator turns them on with
+the switch. Once a day is over (UTC time), each monitored base gets a verdict: **passed**, **failed**, or **cannot
+judge** when measurements are missing. Click **Details** to see each criterion, its worst value and when it happened.
+An owner sees the reports of their own bases. More: `docs/hub-c/rapport-qualite-jour.md` (in French).
+
+**Weather and ionosphere** (C hub, everything is off by default): page **Network › Weather and ionosphere**. An
+administrator can turn everything on in one go, or one part at a time: Open-Meteo, ionosphere activity (ROTI), Kp
+index, SINEX-TRO export, comparison with the EPN. These settings are changed nowhere else. Open-Meteo is queried only
+for bases whose owner has given consent (**Bases** page, or the base's page, **Access and rights** tab). More:
+`docs/guides/fonction-meteo-gnss.md` (in French).
+
 ---
 
 <a id="absolute-position"></a>
@@ -314,7 +326,8 @@ NRCan), and keeps it to itself.
    centre**, the **ARP** and the **ground mark**; standard deviations; warnings (rapid products,
    incomplete calibration, short session, float ambiguities).
 6. **Adopt** the desired point: it becomes the base's reference (broadcast in 1005 by the relay,
-   used by the checks).
+   used by the checks). For the ground mark, the relay adds the ARP height and broadcasts the ARP;
+   without that height, or if the Station declares a different one, it waits and says so in its status.
 
 Which point to adopt: with `ADVNULLANTENNA` in the stream, rovers do not correct the base's
 antenna; the coordinate to broadcast is that of the **L1 phase centre**. With the real antenna name
@@ -380,8 +393,8 @@ credentials (stored server-side, never displayed again) or environment variable.
 - **Read sourcetable**: reads the **public** sourcetable of the given caster, **without
   credentials**, and lists its streams; clicking a line fills in the mountpoint.
 - **Dedicated hub account**: an IGS/EUREF account generally accepts only one connection; a second
-  connection drops the first (incident of 2/11: a station's campaign was interrupted). Accounts
-  listed in `SSR_RESERVED_ACCOUNTS` are rejected, and the service never connects with them.
+  connection drops the first. Accounts listed in `SSR_RESERVED_ACCOUNTS` are rejected, and the
+  service never connects with them.
 - **Combination**: several providers combined and published as IGS SSR (`SSRA00RTK0`).
   **Off by default**, and no source is declared at installation: declare at least one source,
   then enable the combination on this page.
@@ -427,7 +440,7 @@ as well.
 **RTK check**: continuous baselines from neighbouring bases (broadcast ephemerides,
 fixed ambiguities), millimetre-level offsets without SSR. The **network adjustment** identifies the
 station that moved (the base or its reference). **Align references with the network** makes the
-positions mutually consistent.
+positions mutually consistent; a base whose reference is at the ground marker is left out and named.
 
 **RTK + PPP coupling** (block of the base card, for bases followed by both): at every epoch the
 PPP solution (SSR products) and the RTK solution (neighbouring base) are compared (χ² test) and
@@ -489,6 +502,8 @@ Probes, coverage and per-position decision are displayed there.
     itself: acknowledging it marks it as seen.
   - Thresholds set in `.env`: silent base after `ALERT_SILENT_AFTER_S` seconds (default 60),
     latency above `ALERT_LATENCY_MS` (2000 ms), position offset above `ALERT_POSITION_M` (0.05 m).
+  - **Thresholds and escalation** (C hub): one page gathers the main alert thresholds. The administrator
+    can have a second person warned when an alert stays unanswered (off by default).
   - **Sending**: webhook (`ALERT_WEBHOOK_URL`) and Telegram (`TELEGRAM_BOT_TOKEN` and
     `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and
     `SMTP_FROM`) only goes to a base's owner, for the alerts of their base, and to the
@@ -518,12 +533,12 @@ other devices stay signed in.
 **Two-factor authentication** (Accounts tab, each user for their own account): "Activer", password,
 QR code to scan with an authenticator app (Aegis, FreeOTP, Google Authenticator, 1Password…; the
 phone can additionally require a fingerprint or face), first code, then ten **recovery codes**
-shown once. From then on, login asks for a code; it is not asked again gesture by gesture (owner's decision,
-11 Nov 2026): the session opened at login is enough until you sign out. A code works only once; the secret is
+shown once. From then on, login asks for a code; it is not asked again gesture by gesture:
+the session opened at login is enough until you sign out. A code works only once; the secret is
 encrypted in the database. Lost phone: a recovery code, another administrator ("Retirer la 2FA"),
 or as a last resort `hubctl user totp-off <account>` on the hub machine. `HUB_MFA=required`
 (`.env`) refuses sensitive actions to accounts without it (default: `optional`). Planned, as
-options (decision of 12/11/2026): WebAuthn passkeys (Face ID, Windows Hello, fingerprint: no
+options, not done yet: WebAuthn passkeys (Face ID, Windows Hello, fingerprint: no
 biometric data leaves the device), QR-code login from a phone, and two-factor authentication on the
 Station; never face recognition by the server or by a camera.
 
@@ -793,7 +808,7 @@ password) and restarts for a few seconds; the page comes back by itself. One cha
 Still set in the file: ADVNULLANTENNA, hub links, backup. Local outputs
 (local NTRIP caster, TCP server, serial port) are added with "Add a local output".
 
-Also in Settings (competitive audit, 6 Nov):
+Also in Settings:
 
 - **Per-caster filters**: "RTCM types removed for this caster" and "Only these types" (Onocoy,
   Geodnet and Centipède do not expect the same; `drop_types`, `keep_types`).
@@ -885,7 +900,7 @@ installed for A/B updates and the state of updates offered by the hub. Once **si
   `install.sh`, old name accepted) carries out. Without that service (container, installation older than 6/11), the
   buttons are greyed out; running `install.sh` again installs it.
 
-**Sign-in: one password** (owner's decision, 11 Nov 2026, choice A). No more action code nor
+**Sign-in: one password.** No more action code nor
 authenticator code for every gesture. The page can be read freely on the network; to change
 anything you must be signed in with the **station password**, asked **once** per device: the
 session lasts until the **Sign out** button at the top right (closing the tab or restarting the
@@ -1141,8 +1156,7 @@ plugged back in.
 
 **Settings › Configuration › Multi-receiver models** offers the essentials. This sub-tab only
 appears with at least two receivers already in service and plugged in (a receiver only recognised
-on a port does not count). The sheet
-`docs/base-ssr/modeles-multi-recepteurs.md` gives the diagrams and the recommended receivers.
+on a port does not count).
 
 1. **Experimental SSR base**: A (UM982) for Centipède in ADVNULLANTENNA, B (mosaic-X5) for the
    hub, SSR and daily RINEX. Centipède comes first: during maintenance of A, B serves Centipède.
@@ -1299,7 +1313,7 @@ output. Nothing already running is cut.
 
 ### Tabs and sub-tabs (11 Nov)
 
-Owner's decision: six tabs, in this order — **Status · Settings · Recordings · Streams · Diagnostics ·
+Six tabs, in this order — **Status · Settings · Recordings · Streams · Diagnostics ·
 System**. The Hub tab is gone: the hub link ("Link the station to the hub", tracked receivers,
 unlink), the suggested correction and the hub's advice are in **Settings › Station**; receiver
 maintenance and its web page in **System › Receivers**; the machine charts in **System › Machine**
@@ -1443,7 +1457,7 @@ these commands refuse a serial port held by another program (`--force` to overri
   XMODEM-1K packets acknowledged one by one, "backup succeed", exit, build number read back. To be
   confirmed on a bench UM980 before real use (Decipede drives the reset line; the station sends
   `RESET`).
-- u-blox: closed firmware (see `docs/station/PLAN.md`, milestone 7).
+- u-blox: closed firmware.
 - Exit codes: 6 nothing sent, 7 sent but version not confirmed. A firmware update may clear the
   receiver's non-volatile configuration: send the profile again afterwards. Never cut the power
   during the operation. `--tcp host:port` replaces the serial port (network receivers, and the test
@@ -1633,8 +1647,8 @@ server: Android app (`android/README.md`).
 `/agent/proposals`, `/ssr/sourcetable`.
 
 **Developers** (drones, applications): scoped application tokens, per-device NTRIP
-credentials, recommended base for a mission, events, RINEX for PPK. Plan:
-`docs/api-developpeurs/PLAN.md`.
+credentials, recommended base for a mission, events, RINEX for PPK. Guide:
+`docs/api-developpeurs/en/getting-started.md`.
 
 **PPK (post-processed kinematic)**, **off by default** like RINEX (it needs `HUB_ARCHIVE_DAYS`;
 without the archive the hub answers that the bases' archive is disabled on this hub): the application uploads the rover's raw log
@@ -1666,7 +1680,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 ```
 
 - **Backups**: every day at 02:30 in `backups/` (14 days), and before each update.
-  Copy `backups/` and `.env` off the Pi.
+  Copy `backups/`, `.env` and `.env.ssr` (if present) off the Pi.
 - **PostgreSQL 19** (since 28/11/2026): an installation that ran PostgreSQL 17 is moved once, by
   hand, to PostgreSQL 19 with `./deploy/postgres/monter-postgresql.sh`, with a rollback option
   (`docs/exploitation/montee-postgresql.md`, in French).
@@ -1724,21 +1738,19 @@ Update archives are limited to 128 MiB compressed and 257 MiB decompressed
 (headers included). Ambiguous binaries, non-regular members and
 invalid gzip CRCs are rejected before trying the binary.
 
-### Autonomous Station positioning (S2 preparation)
+### Autonomous Station positioning
 
-A GPS/Galileo code solver is available for local tests: ionosphere-free combinations,
+The Station computes its own GPS/Galileo code position: ionosphere-free combinations,
 per-system clocks, Earth rotation, troposphere and a 10-degree elevation mask. It
-rejects insufficient observations and rank-deficient geometry. It is not yet connected
-to the Streams page or alerts. Code biases and real-observation performance remain
-under evaluation.
+rejects insufficient observations and rank-deficient geometry. Code biases and
+real-observation performance remain under evaluation.
 
 The autonomous monitoring window keeps at most 120 East/North/Up offsets over one
 hour, with one attempt every 30 seconds. A median is hidden after 60 seconds without
-a solution. A backward clock jump clears the window. Prepared thresholds are strictly
-above 5 m horizontal or 10 m vertical with at least 60 solutions; findings are not yet wired.
+a solution. A backward clock jump clears the window.
 
-S2 is now connected in Station: observations at most 5 seconds old, repeated epochs
-rejected, calculation at most every 30 seconds, median E/N/H in status and Streams.
+The Station only uses observations at most 5 seconds old and rejects repeated epochs.
+The E/N/H median is shown in status and Streams.
 The agent emits position.autonomous_offset after 60 solutions above 5 m horizontal
 or 10 m vertical. Input switching clears history and decoder fragments. The diagnostic
 does not change settings.
@@ -1754,7 +1766,7 @@ reaped. Frames exercise transport, not GNSS positioning. The block is included
 in e2e.sh; the full E2E campaign has not yet been run.
 
 
-### Mosaic profile: S4 documentation check
+### Mosaic profile: documentation check
 
 The Septentrio mosaic-X5 v4.14.10 reference guide (23 September 2024)
 confirms `setDataInOut, USB1, , RTCMv3+SBF` (pages 166–167), followed by
@@ -1898,10 +1910,9 @@ guessed: without a window, an outage is classified as usual (external outage see
 probe, or software fault). A window lasts 12 hours at most.
 
 **What it does not do.** It suspends **neither the hub's alerts nor their sending**: during the
-window, "caster down", "silent base"… are raised and sent as usual. And the endurance bench only
-runs if it was installed by hand, with the owner's agreement
-(`docs/validation/endurance.md` (project repository)): without the bench, the window is
-recorded but nothing reads it.
+window, "caster down", "silent base"… are raised and sent as usual. And the endurance bench, which
+is not shipped in this repository, only runs if it was installed by hand: without the bench,
+the window is recorded but nothing reads it.
 
 **Where to declare it.**
 
@@ -1943,14 +1954,13 @@ its end **plus 5 minutes** (the recovery delay, adjustable: `--reprise-min` or
 after an external outage). It does not reset the memory comparison (it is not a
 software update). A hub update (`deploy/update.sh`) or a PostgreSQL upgrade declare themselves, by
 another mechanism (`deploy/maintenance.sh`), and those do reset the memory comparison. The bench's
-reports are written by its timers (daily report, weekly summary, 30-day summary), in the places
-given in `docs/validation/endurance.md` (project repository).
+reports are written by its timers (daily report, weekly summary, 30-day summary).
 
 <a id="cutover-checks"></a>
 ## 21. Cutover checks (disk space, snapshots, comparison)
 
-When the hub changes program or PostgreSQL version (the cutover described in
-`docs/migration-c/bascule-8.md`), `deploy/bascule/controle-bascule.sh` proves three things: there is
+When the hub changes program or PostgreSQL version (the cutover, see
+`deploy/bascule/README.md`), `deploy/bascule/controle-bascule.sh` proves three things: there is
 enough disk space before starting, every table has the same row count and the same SHA-256 fingerprint
 afterwards, and the only differences are the expected ones.
 
@@ -2023,7 +2033,7 @@ Rules in detail, page by page: `docs/securite/csp-hub-c.md`.
 ## 23. Data retention
 
 The **C hub** purges what it records in its database after **6 months** (182 days): this is the
-ceiling decided for the network (decision of 8 December 2026), for anything that carries an IP
+ceiling decided for the network, for anything that carries an IP
 address, an account or a rover position. The ceiling can only be **lowered**. The switchover check
 and the page security policy report have their own settings, with the same 182-day ceiling. Kept
 apart, for now: the Station sessions, which are not purged yet.
@@ -2048,7 +2058,7 @@ administrator can change the duration.
 - account **sign-in addresses**, browser **sessions** (even signed out), address **blocks** lifted
   or expired, **pairing requests** closed or expired, **Décipède devices** seen, **moderation log**:
   the chosen duration;
-- **unresolved alerts**: the chosen duration, but at least 30 days (decision of 10 December 2026),
+- **unresolved alerts**: the chosen duration, but at least 30 days,
   so that a lasting fault does not raise its alert again every day when the chosen duration is short;
 - **measurements and series** (stream quality, traffic, telemetry, base positions, machine state)
   and **rover sessions**: the shorter of the chosen duration and `RETENTION_DAYS` (startup setting,

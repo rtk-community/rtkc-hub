@@ -140,6 +140,7 @@ void mh_ppp_targets_free(mh_ppp_target *t, size_t n)
 		free(t[i].ref_frame);
 		free(t[i].announced_antenna);
 		free(t[i].ref_point);
+		free(t[i].mean_settings);
 	}
 	free(t);
 }
@@ -169,7 +170,8 @@ int mh_ppp_targets(mh_db *db, mh_ppp_target **out, size_t *n, mh_buf *err)
 	PGresult *r = mh_q(db,
 			   "SELECT mountpoint, origin, ref_x, ref_y, ref_z, base_antenna(mountpoint, receiver) AS antenna,\n"
 			   "                receiver->>'antenna_serial' AS antenna_serial, ref_frame,\n"
-			   "                receiver->>'antenna' AS announced_antenna, ref_point, arp_height_m\n"
+			   "                receiver->>'antenna' AS announced_antenna, ref_point, arp_height_m,\n"
+			   "                ppp_mean_settings(mountpoint)::text\n"
 			   "           FROM bases WHERE ppp_enabled AND state NOT IN ('archived') ORDER BY mountpoint",
 			   0, nullptr, nullptr);
 	if (!mh_db_ok(r)) {
@@ -203,9 +205,11 @@ int mh_ppp_targets(mh_db *db, mh_ppp_target **out, size_t *n, mh_buf *err)
 		x->ref_point = dup_col(r, k, 9);
 		if ((x->has_arp_height = !PQgetisnull(r, k, 10)))
 			x->arp_height_m = strtod(PQgetvalue(r, k, 10), nullptr);
+		x->mean_settings = dup_col(r, k, 11);
 		if (!x->mountpoint || !x->origin || (!PQgetisnull(r, k, 5) && !x->antenna) ||
 		    (!PQgetisnull(r, k, 6) && !x->antenna_serial) || (!PQgetisnull(r, k, 7) && !x->ref_frame) ||
-		    (!PQgetisnull(r, k, 8) && !x->announced_antenna) || (!PQgetisnull(r, k, 9) && !x->ref_point)) {
+		    (!PQgetisnull(r, k, 8) && !x->announced_antenna) || (!PQgetisnull(r, k, 9) && !x->ref_point) ||
+		    (!PQgetisnull(r, k, 11) && !x->mean_settings)) {
 			mh_buf_puts(err, "mémoire");
 			goto fail;
 		}
@@ -258,7 +262,7 @@ static int32_t wrap_i32(uint64_t v)
 }
 
 int mh_ppp_store_solution(mh_db *db, const char *mp, const ge_ppp_solution *s, const double *reference,
-			  const mh_ppp_mean *mean, const char *ssr_mountpoint, const double *ssr_age_s,
+			  const mh_ppp_mean *mean, const char *mean_settings, const char *ssr_mountpoint, const double *ssr_age_s,
 			  const mh_ppp_feed *feed, bool log, mh_buf *err)
 {
 	ge_geodetic geo = ge_ppp_solution_geodetic(s);
@@ -302,7 +306,7 @@ int mh_ppp_store_solution(mh_db *db, const char *mp, const ge_ppp_solution *s, c
 		mh_buf_puts(err, "mémoire");
 		goto out;
 	}
-	const char *v[32] = {
+	const char *v[33] = {
 		mp,
 		status,
 		at_p,
@@ -335,9 +339,15 @@ int mh_ppp_store_solution(mh_db *db, const char *mp, const ge_ppp_solution *s, c
 		ssr_age_s ? f8(*ssr_age_s, b[19]) : nullptr,
 		fj.data,
 		s->has_ar ? aj.data : nullptr,
+		mean_settings,
 	};
 	PGresult *r = mh_q(
 		db,
+		/* Propre au hub C : la moyenne et ses réglages changent ensemble, ou pas du tout. */
+		"WITH oubli AS (DELETE FROM base_ppp_mean_settings WHERE mountpoint = $1 AND $33::jsonb IS NULL),\n"
+		"     reglages AS (INSERT INTO base_ppp_mean_settings (mountpoint, settings)\n"
+		"         SELECT $1, $33::jsonb WHERE $33::jsonb IS NOT NULL\n"
+		"         ON CONFLICT (mountpoint) DO UPDATE SET settings = EXCLUDED.settings)\n"
 		"INSERT INTO base_ppp_state (mountpoint, status, detail, updated_at, since, at, x, y, z, lat, lon, h,\n"
 		"            sigma_e, sigma_n, sigma_u, de, dn, du, n_sat, n_obs, n_rejected, fixed, ratio, rms_code, "
 		"rms_phase,\n"
@@ -362,7 +372,7 @@ int mh_ppp_store_solution(mh_db *db, const char *mp, const ge_ppp_solution *s, c
 		"            mean_n = EXCLUDED.mean_n, ssr_mountpoint = EXCLUDED.ssr_mountpoint, ssr_age_s = "
 		"EXCLUDED.ssr_age_s,\n"
 		"            feed = EXCLUDED.feed, ar = EXCLUDED.ar",
-		32, v, nullptr);
+		33, v, nullptr);
 	bool ok = mh_db_ok(r);
 	if (!ok)
 		db_err(r, err);

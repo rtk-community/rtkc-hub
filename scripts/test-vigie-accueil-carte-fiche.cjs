@@ -88,6 +88,8 @@ essai(async ({ page, bloc, api, ouvrir }) => {
 
   // ---- 2. Noms de base : de vrais liens vers la fiche (bases muettes, alertes, recherche).
   const muettes = bloc.locator('main section', { has: page.getByRole('heading', { name: 'Bases muettes' }) });
+  // Hauteurs mesurées une fois l'entrée des panneaux finie (voir test-hub-vigie-meteo.cjs).
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.animationName === 'rise').map((a) => a.finished)));
   for (const mp of ['SGA', 'SGB', 'SGC']) {
     const a = muettes.getByRole('link', { name: mp, exact: true });
     assert.equal(await a.getAttribute('href'), 'base.html#' + mp, 'bases muettes : ' + mp + ' mène à sa fiche');

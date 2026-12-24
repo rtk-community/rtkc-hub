@@ -3,10 +3,12 @@
 /*
  * Journal des erreurs et avertissements du hub en base (reports.rs) : voir journal.h.
  */
+#include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "db.h"
 #include "http.h"
@@ -20,6 +22,8 @@
 #include "mh_common.h"
 
 #define QMAX 1000
+/* Au-delà, l'adresse qui accepte sans répondre est abandonnée : l'arrêt du journal n'attend pas plus. */
+#define DELAI_CONNEXION_S 5
 
 typedef struct {
 	const char *level;
@@ -28,7 +32,8 @@ typedef struct {
 } item;
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
+/* créée par mh_journal_start (horloge qui ne recule pas), utilisée seulement quand `running` */
+static pthread_cond_t cv;
 static item q[QMAX];
 static size_t qh, qn;
 static bool running, stopping;
@@ -135,8 +140,10 @@ static void hook(mh_log_level l, const char *file, const char *msg)
 #define ARCH "unknown"
 #endif
 
-/* reports::record pour un message du hub (sans tracing : une erreur ne se reboucle pas). */
-static void record(mh_db *db, const item *it)
+/* reports::record pour un message du hub (sans tracing : une erreur ne se reboucle pas). Faux si la
+ * connexion est perdue : le message est à réécrire sur une connexion neuve. Un message que la base
+ * refuse, connexion ouverte, est abandonné (vrai). */
+static bool record(mh_db *db, const item *it)
 {
 	mh_buf m, ctx;
 	mh_buf_init(&m, 0);
@@ -147,7 +154,7 @@ static void record(mh_db *db, const item *it)
 	if (!mh_utf8_valid(s, n)) {
 		mh_buf_free(&m);
 		mh_buf_free(&ctx);
-		return;
+		return true;
 	}
 	size_t cut = 0, chars = 0;
 	while (cut < n && chars < MH_REPORT_MAX_MESSAGE) {
@@ -163,7 +170,7 @@ static void record(mh_db *db, const item *it)
 		json_decref(cj);
 		mh_buf_free(&m);
 		mh_buf_free(&ctx);
-		return;
+		return true;
 	}
 	json_decref(cj);
 	char fp[25];
@@ -172,12 +179,49 @@ static void record(mh_db *db, const item *it)
 			     it->code, m.data ? m.data : "", ctx.data, fp, nullptr};
 	static const unsigned t[11] = {25u, 25u, 25u, 25u, 25u, 25u, 25u, 25u, 3802u, 25u, 2950u};
 	PGresult *r = mh_qt(db, SQL_REP_RECORD, 11, v, nullptr, t);
-	if (!mh_db_ok(r))
-		fprintf(stderr, "rapports d'erreur : écriture impossible (%s)\n",
-			r ? PQresultErrorField(r, PG_DIAG_MESSAGE_PRIMARY) : "base injoignable");
+	bool liaison = PQstatus(mh_db_conn(db)) == CONNECTION_OK;
+	if (!mh_db_ok(r)) {
+		const char *pourquoi = r ? PQresultErrorField(r, PG_DIAG_MESSAGE_PRIMARY) : nullptr;
+		fprintf(stderr, "rapports d'erreur : écriture impossible (%s)%s\n", pourquoi ? pourquoi : "base injoignable",
+			liaison ? "" : ", nouvel essai sur une connexion neuve");
+	}
+	bool refaire = !mh_db_ok(r) && !liaison;
 	PQclear(r);
 	mh_buf_free(&m);
 	mh_buf_free(&ctx);
+	return !refaire;
+}
+
+/* Attend `s` secondes, ou l'arrêt : vrai si l'arrêt est demandé. */
+static bool patienter(unsigned s)
+{
+	struct timespec fin;
+	clock_gettime(CLOCK_MONOTONIC, &fin);
+	fin.tv_sec += s;
+	pthread_mutex_lock(&mu);
+	while (!stopping && pthread_cond_timedwait(&cv, &mu, &fin) != ETIMEDOUT)
+		;
+	bool arret = stopping;
+	pthread_mutex_unlock(&mu);
+	return arret;
+}
+
+/* Écrit un message, en rouvrant la connexion autant qu'il le faut (1 s, puis le double, jusqu'à 30 s) ;
+ * les messages suivants attendent dans la file. Faux si l'arrêt est demandé avant. */
+static bool ecrire(mh_db **db, const item *it)
+{
+	for (unsigned attente = 0;; attente = attente ? (attente < 15 ? attente * 2 : 30) : 1) {
+		if (attente && patienter(attente))
+			return false;
+		if (!*db)
+			*db = mh_db_connect_single_delai(url, DELAI_CONNEXION_S);
+		if (!*db)
+			continue;
+		if (record(*db, it))
+			return true;
+		mh_db_close_single(*db);
+		*db = nullptr;
+	}
 }
 
 static void *writer(void *arg)
@@ -197,12 +241,11 @@ static void *writer(void *arg)
 		qh = (qh + 1) % QMAX;
 		qn--;
 		pthread_mutex_unlock(&mu);
-		if (!db)
-			db = mh_db_connect_single(url);
-		if (db)
-			record(db, &it);
+		bool ecrit = ecrire(&db, &it);
 		free(it.code);
 		free(it.msg);
+		if (!ecrit)
+			break;
 	}
 	if (db)
 		mh_db_close_single(db);
@@ -216,9 +259,18 @@ int mh_journal_start(const char *database_url)
 		pthread_mutex_unlock(&mu);
 		return 0;
 	}
+	pthread_condattr_t ca;
+	if (pthread_condattr_init(&ca) != 0) {
+		pthread_mutex_unlock(&mu);
+		return -1;
+	}
+	bool cree = pthread_condattr_setclock(&ca, CLOCK_MONOTONIC) == 0 && pthread_cond_init(&cv, &ca) == 0;
+	pthread_condattr_destroy(&ca);
 	url = strdup(database_url);
 	stopping = false;
-	running = url && pthread_create(&th, nullptr, writer, nullptr) == 0;
+	running = cree && url && pthread_create(&th, nullptr, writer, nullptr) == 0;
+	if (cree && !running)
+		pthread_cond_destroy(&cv);
 	pthread_mutex_unlock(&mu);
 	if (!running) {
 		free(url);
@@ -249,6 +301,7 @@ void mh_journal_stop(void)
 		qn--;
 	}
 	running = false;
+	pthread_cond_destroy(&cv);
 	if (url)
 		mh_wipe(url, strlen(url));
 	free(url);

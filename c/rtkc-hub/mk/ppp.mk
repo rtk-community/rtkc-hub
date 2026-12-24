@@ -21,6 +21,22 @@ $(B)/fuzz_ppp: fuzz/fuzz_ppp.c $(PPP_SRC) $(HUB_HDR) $(GNSS_LIB_FUZZ) | $(B)
 $(B)/test-ppp-vg: tests/test_ppp.c $(PPP_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_ppp.c $(PPP_SRC) $(GNSS_LIB) -ljansson -lcrypto -lm -o $@
 
+# Point de la position de référence : ramenée à l'ARP, refus, moyenne PPP au même point (propre au hub C,
+# src/point_reference.h, docs/hub-c/point-reference.md).
+ALL_C += src/point_reference.c tests/test_point_reference.c
+POINT_REF_SRC = src/point_reference.c src/ppp.c $(TRANSFORM_CLI_SRC)
+$(B)/test-point-reference-san: tests/test_point_reference.c $(POINT_REF_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_point_reference.c $(POINT_REF_SRC) $(GNSS_LIB_SAN) -levent_openssl -levent -lssl -lcrypto -ljansson -lm -o $@
+$(B)/test-point-reference-vg: tests/test_point_reference.c $(POINT_REF_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_point_reference.c $(POINT_REF_SRC) $(GNSS_LIB) -levent_openssl -levent -lssl -lcrypto -ljansson -lm -o $@
+.PHONY: check-point-reference valgrind-point-reference
+check: check-point-reference
+check-point-reference: $(B)/test-point-reference-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-point-reference-san
+valgrind: valgrind-point-reference
+valgrind-point-reference: $(B)/test-point-reference-vg
+	$(VG) $(B)/test-point-reference-vg
+
 PPP_CAS ?= 20000
 PPP_SCENARIOS ?= 300
 .PHONY: check-ppp valgrind-ppp compare-ppp fuzz-ppp

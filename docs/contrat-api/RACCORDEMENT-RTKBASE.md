@@ -14,8 +14,8 @@ le tunnel, et le PC n'a pas encore de pair WireGuard. Sur le réseau local, `htt
 suffit et est équivalent pour l'API (HTTPS vérifié avec l'AC du hub). Le tunnel n'est à qualifier
 que si l'on veut éprouver ce chemin-là.
 
-**Les fichiers sont produits sur le Pi du hub par le propriétaire**, avec un script fourni dans le
-dépôt (`scripts/station-raccordement.sh`, essayé contre un hub local) :
+**Les fichiers sont produits sur le Pi du hub par le propriétaire**, avec le script
+`scripts/station-raccordement.sh` (essayé contre un hub local ; il n'est pas dans ce dépôt) :
 
 ```
 cd ~/rtkc-hub && git pull

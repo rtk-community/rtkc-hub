@@ -93,6 +93,10 @@ typedef struct {
 	const mh_rules *rules; /* emprunté : vit plus longtemps que le Transformer */
 	bool has_position;
 	double position[3];
+	/* Hauteur de l'ARP au-dessus du repère qui a servi à calculer `position` (point_reference.h) ;
+	 * écrite dans les 1006 à la place de celle de la source. */
+	bool has_hauteur;
+	double hauteur_m;
 	/* last_sent : une case par clé de min_interval_s */
 	bool *mi_has;
 	int64_t *mi_last;
@@ -121,6 +125,8 @@ typedef struct {
 /* Transformer::new(rules, reference) : `reference` nullptr pour None. 0, ou -1 (mémoire). */
 NODISCARD int mh_transformer_init(mh_transformer *t, const mh_rules *rules, const double *reference);
 void mh_transformer_free(mh_transformer *t);
+/* Propre au hub C : hauteur d'antenne des 1006 réécrites. À appeler après mh_transformer_init. */
+void mh_transformer_hauteur(mh_transformer *t, double hauteur_m);
 /* with_transformation : 0, ou -1 et le message du Rust dans err. */
 NODISCARD int mh_transformer_with_transformation(mh_transformer *t, const mh_transfo_base *b, char *err, size_t el);
 /* ecart_grille_m : vrai et la valeur, ou faux (None). */

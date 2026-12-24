@@ -22,8 +22,7 @@ réseau Centipède.
    Le travail est en cours sur des branches à part.
 
 Source : `caster/docs/extensions/acces.md` § 1 et 2, `.env.example`,
-`docs/manuel/fr/manuel.md` § 7 et § 16, `docs/contrat-api-rover/R02-identite-acces.md`,
-`docs/audit-casters-concurrents.md` (point I1).
+`docs/manuel/fr/manuel.md` § 7 et § 16, `docs/contrat-api-rover/R02-identite-acces.md`.
 
 ## 2. Comment ça marche, quand le fichier de comptes est en place
 
@@ -72,7 +71,7 @@ Source : `docs/manuel/fr/manuel.md` § 7, `.env.example`,
 - **L'écran de gestion des comptes dans le hub** : pas encore livré.
 
 Source : `caster/docs/extensions/acces.md`, `CHANGELOG.md` (« rovers distincts et heures
-servies »), `docs/audit-casters-concurrents.md`.
+servies »).
 
 ## 6. Ce que le dépôt ne précise pas
 
@@ -81,4 +80,4 @@ servies »), `docs/audit-casters-concurrents.md`.
 - Le passage des rovers anonymes aux comptes est un **changement visible pour tous les
   utilisateurs** : le dépôt le laisse à la décision du propriétaire.
 
-Source : `docs/conception/anti-minage.md` (point 12), `docs/audit-casters-concurrents.md`.
+Source : une note de conception et une comparaison de casters qui ne sont pas dans ce dépôt.
