@@ -33,7 +33,7 @@
 
 - Documentation. Deux guides pas à pas pour l’installateur, à suivre une fois le hub installé : `docs/guides/installer-vbs.md` (VBS ; le moteur se construit avec la recette fournie) et `docs/guides/installer-open-meteo.md` (service en ligne ou serveur local). Liens depuis le README et `docs/exploitation.md`.
 
-- Documentation. Pages corrigées parce qu’elles contredisaient `docker-compose.yml` ou le code : `.env.example` (le service `vbsd` n’est lancé qu’avec le profil `vbs`), `docs/deploiement-vps.md` (même point), guides météo (le hub installé est le hub C ; les réglages météo de Vigie sont dans Système › Données ; Vigie n’a pas encore de carte « Sources météo » ; une erreur 400 n’ajoute pas d’attente).
+- Documentation. Pages corrigées parce qu’elles contredisaient `docker-compose.yml` ou le code : `.env.example` (le service `vbsd` n’est lancé qu’avec le profil `vbs`), `docs/deploiement-vps.md` (même point), guides météo (le hub installé est le hub C ; une erreur 400 n’ajoute pas d’attente).
 
 - Réseau. Prévisualisation des catalogues, collecte HTTPS sur demande et partage local d’un flux de base fixe.
 - Réseau. Outil `mh-sites` : reprise locale du catalogue des bases fixes d’un autre site (photo, delta, péremption, retrait local), sans liaison réelle entre sites.
