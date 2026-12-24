@@ -94,6 +94,10 @@ typedef struct {
 	uint32_t reconnexions;
 	double reconnexion_ms[64];
 	size_t nreconnexion_ms;
+	/* Mesure du service indépendante des 64 temps de reconnexion historiques. */
+	bool servi, en_coupure;
+	int64_t derniere_trame_ns, coupure_max_ns;
+	uint64_t coupures_plus_10s;
 	const char *erreurs_g[16];
 	uint32_t erreurs_n[16];
 	size_t nerreurs;
@@ -105,6 +109,9 @@ void fl_stats_erreur(fl_stats *s, const char *genre);
 void fl_stats_station(fl_stats *s, uint16_t id, const double *arp);
 void fl_stats_age(fl_stats *s, double ms);
 void fl_stats_reconnexion(fl_stats *s, double ms);
+void fl_service_trame(fl_stats *s, int64_t instant_ns);
+void fl_service_perdu(fl_stats *s);
+void fl_service_fin(fl_stats *s, int64_t instant_ns);
 
 /* RoverRapport (champs sérialisés, puis age_classes et reconnexion_ms). */
 typedef struct {

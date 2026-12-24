@@ -779,6 +779,28 @@ def releve_flotte(f, r):
     return [code, sortie, err, tx, stats]
 
 
+# Écart déclaré de gnss-sim C (24/12/2026). Le détail inclut le temps perdu
+# avant la tentative, les coupures finales et celles après la 64e reconnexion.
+# Le témoin Rust est inchangé. Valider chaque ajout puis garder strictement les
+# octets historiques, y compris les temps de reconnexion.
+AJOUT_SERVICE = re.compile(
+    r',"coupures_plus_10s":([0-9]+),"coupure_max_ms":([0-9.eE+-]+)(?=,"gga_envoyees":)')
+
+
+def detail_historique(ligne):
+    if not ligne:
+        return ligne
+    r = json.loads(ligne)
+    n, ms = r.get('coupures_plus_10s'), r.get('coupure_max_ms')
+    if (type(n) is not int or n < 0 or type(ms) not in (int, float)
+            or not math.isfinite(ms) or ms < 0 or (ms > 10000) != (n > 0)):
+        raise ValueError('compteurs de coupure absents ou incohérents')
+    ancien, nb = AJOUT_SERVICE.subn('', ligne)
+    if nb != 1 or '"coupures_plus_10s":' in ancien or '"coupure_max_ms":' in ancien:
+        raise ValueError('ajout absent, déplacé ou répété')
+    return ancien
+
+
 def un_cas_flotte(banc, f, t, oracle_caster):
     d = Path(tempfile.mkdtemp(dir=t))
 
@@ -814,6 +836,12 @@ def un_cas_flotte(banc, f, t, oracle_caster):
             continue
         if x is None:
             continue
+        if n == 'D.jsonl':
+            try:
+                y = '\n'.join(detail_historique(l) for l in txt(y).split('\n')).encode('utf-8', 'surrogateescape')
+            except (ValueError, AttributeError, OverflowError):
+                diffs.append('D.jsonl : détail des coupures absent, répété ou incohérent')
+                continue
         x, y = txt(x).replace(str(a[4]), 'PORT'), txt(y).replace(str(b[4]), 'PORT')
         if banc.vg:
             # valgrind garde 12 descripteurs pour lui et montre une limite plus basse au programme
@@ -871,7 +899,7 @@ def un_cas_flotte(banc, f, t, oracle_caster):
             # d'horloge, ordre des tâches tokio) : comparées triées
             xl, yl = sorted(x.split('\n')), sorted(y.split('\n'))
             if xl != yl:
-                ecarts = [(k, u, v) for k, (u, v) in enumerate(zip(xl, yl)) if u != v][:3]
+                ecarts = [k for k, (u, v) in enumerate(zip(xl, yl)) if u != v][:3]
                 diffs.append(f'D.jsonl : {len(xl)} / {len(yl)} lignes, {ecarts}')
     if a[1] != b[1] and 'paliers' not in admis:
         xo, yo = masquer_md(txt(a[1]).replace(str(a[4]), 'PORT')), masquer_md(txt(b[1]).replace(str(b[4]), 'PORT'))

@@ -39,6 +39,7 @@ SIM_FLOTTE_FLOTTES ?= 60
 .PHONY: check-sim-flotte valgrind-sim-flotte compare-sim-flotte fuzz-sim-flotte
 check: check-sim-flotte
 check-sim-flotte: $(B)/test-sim-flotte-san
+	$(PYTHON) -I tests/test_detail_flotte.py
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-sim-flotte-san
 valgrind: valgrind-sim-flotte
 # Sortie du Rust (étape 7) : côté Rust figé (tools/rust_fige.py : ce que la comparaison regarde de

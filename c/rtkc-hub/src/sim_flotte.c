@@ -414,6 +414,10 @@ static bool traiter(flotte *F, rover *R, const uint8_t *d, size_t n)
 	F->octets += n;
 	traiter_ctx c = {F, R, false, gps_tow_maintenant()};
 	fl_decodeur_pousser(&R->dec, d, n, vu_cb, &c);
+	/* Le premier bloc peut déjà contenir des trames après les en-têtes.
+	 * Les octets incomplets et les CRC faux ne prouvent pas la reprise. */
+	if (c.vu)
+		fl_service_trame(&R->st, R->dernier_octet);
 	return c.vu;
 }
 
@@ -442,6 +446,7 @@ static void fin_connexion(flotte *F, rover *R, fin_genre fin, int64_t attente)
 		R->etat = R_FIN;
 		break;
 	case FIN_RECONNECTER:
+		fl_service_perdu(&R->st);
 		R->has_attente = true;
 		R->attente = attente;
 		R->etat = R_SEANCE;
@@ -967,6 +972,8 @@ static void retirer_actif(flotte *F, rover *R)
 
 static void rover_rapport(flotte *F, rover *R)
 {
+	int64_t fin = mono();
+	fl_service_fin(&R->st, fin);
 	const fl_stats *st = &R->st;
 	uint64_t age_n = 0;
 	for (size_t i = 0; i < FL_NB_CLASSES; i++)
@@ -986,7 +993,7 @@ static void rover_rapport(flotte *F, rover *R)
 	    .lat0 = R->plan.lat0,
 	    .lon0 = R->plan.lon0,
 	    .session_s = R->traj.session,
-	    .duree_reelle_s = secs_f64(mono() - R->debut),
+	    .duree_reelle_s = secs_f64(fin - R->debut),
 	    .temps_simule_s = R->traj.t,
 	    .distance_km = c->distance_m / 1000.0,
 	    .connexions = st->connexions,

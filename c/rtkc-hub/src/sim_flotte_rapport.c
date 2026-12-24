@@ -165,6 +165,31 @@ void fl_stats_reconnexion(fl_stats *s, double ms)
 		s->reconnexion_ms[s->nreconnexion_ms++] = ms;
 }
 
+/* Une nouvelle tentative sans trame valide ne remet pas le chronomètre à zéro. */
+void fl_service_perdu(fl_stats *s)
+{
+	s->en_coupure = s->servi;
+}
+
+void fl_service_fin(fl_stats *s, int64_t instant_ns)
+{
+	if (!s->en_coupure)
+		return;
+	s->en_coupure = false;
+	int64_t duree = instant_ns - s->derniere_trame_ns;
+	if (duree > 10000000000LL)
+		s->coupures_plus_10s++;
+	if (duree > s->coupure_max_ns)
+		s->coupure_max_ns = duree;
+}
+
+void fl_service_trame(fl_stats *s, int64_t instant_ns)
+{
+	fl_service_fin(s, instant_ns);
+	s->derniere_trame_ns = instant_ns;
+	s->servi = true;
+}
+
 /* ---- JSON ---- */
 
 static void jopt(bool has, double v, mh_buf *o)
@@ -266,6 +291,8 @@ void fl_rover_json(const fl_rover_rapport *r, mh_buf *o)
 	ju("coupures_reseau", r->coupures_reseau, o);
 	ju("reconnexions", r->reconnexions, o);
 	jo("reconnexion_ms_max", r->has_reco_max, r->reconnexion_ms_max, o);
+	ju("coupures_plus_10s", st->coupures_plus_10s, o);
+	jf("coupure_max_ms", (double)st->coupure_max_ns / 1e6, o);
 	ju("gga_envoyees", r->gga_envoyees, o);
 	jkey("erreurs", o);
 	mh_buf_putc(o, '{');

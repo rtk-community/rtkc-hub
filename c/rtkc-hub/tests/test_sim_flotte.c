@@ -211,6 +211,53 @@ static void requete(void)
 
 /* ---- rapport.rs ---------------------------------------------------------------------------- */
 
+static void duree_des_coupures(void)
+{
+	const int64_t ms = 1000000;
+	fl_stats st = {0};
+	fl_service_perdu(&st);
+	fl_service_trame(&st, 30000 * ms);
+	fl_service_fin(&st, 60000 * ms);
+	CHECK(st.coupure_max_ns == 0 && st.coupures_plus_10s == 0);
+	int64_t t = 61000 * ms;
+	fl_service_trame(&st, t);
+	for (int i = 0; i < 64; i++) {
+		fl_stats_reconnexion(&st, 11);
+		fl_service_perdu(&st);
+		t += (i == 0 ? 9999 : i == 1 ? 10000 : 6000) * ms;
+		fl_service_trame(&st, t);
+	}
+	CHECK(st.coupure_max_ns == 10000 * ms && st.coupures_plus_10s == 0);
+	fl_service_perdu(&st);
+	t += 9000 * ms;
+	fl_service_perdu(&st);
+	t += 1001 * ms;
+	fl_stats_reconnexion(&st, 12);
+	fl_service_trame(&st, t);
+	CHECK(st.coupure_max_ns == 10001 * ms && st.coupures_plus_10s == 1);
+	CHECK(st.nreconnexion_ms == 64 && st.reconnexions == 65 && st.reconnexion_ms[63] == 11);
+	fl_service_perdu(&st);
+	t += 10000 * ms + 1;
+	fl_service_trame(&st, t);
+	CHECK(st.coupures_plus_10s == 2);
+	fl_service_perdu(&st);
+	fl_service_fin(&st, t + 12000 * ms);
+	fl_service_fin(&st, t + 18000 * ms);
+	CHECK(st.coupure_max_ns == 12000 * ms && st.coupures_plus_10s == 3);
+}
+
+static void detail_coupures(void)
+{
+	fl_stats st = {0};
+	fl_rover_rapport r = {.groupe = "", .scenario = "", .montage = "", .st = &st};
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	fl_rover_json(&r, &b);
+	mh_buf_putc(&b, '\0');
+	CHECK(strstr((const char *)b.data, "\"coupures_plus_10s\":0,\"coupure_max_ms\":0") != nullptr);
+	mh_buf_free(&b);
+}
+
 static void centiles_exacts_et_par_classes(void)
 {
 	double v[100];
@@ -596,6 +643,8 @@ int main(int argc, char **argv)
 	corps_chunked_coupe_n_importe_ou();
 	entetes_et_ages();
 	requete();
+	duree_des_coupures();
+	detail_coupures();
 	centiles_exacts_et_par_classes();
 	stats_rover_bornees_et_bascules();
 	lectures_de_proc();
