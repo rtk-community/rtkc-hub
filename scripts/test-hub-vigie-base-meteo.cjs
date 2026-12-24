@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Accord du propriétaire pour la météo (Open-Meteo), dans Chromium, aux deux endroits où il passe :
+//   - page Bases (/vigie/bases.html) : bandeau « La météo est proposée pour vos N bases. », puis le dialogue
+//     qui montre les cases rendues par le hub, puis un PUT …/meteo/accord par base ;
+//   - fiche d'une base (/vigie/base.html#CODE/acces), rangée « Météo de cette base ».
+// Contrôlé ici :
+//   - bandeau absent si la source est éteinte, si tout est accordé, si la source n'est pas Open-Meteo, si le
+//     compte n'a aucune base (la route n'est alors pas lue) ou si le hub n'a pas la route (404) ;
+//   - « Annuler » n'envoie rien ; N bases = N PUT, un par base ; un refus au milieu arrête l'envoi et le dit ;
+//     fermer le dialogue pendant l'envoi arrête la suite ;
+//   - fiche : le propriétaire donne et retire ; l'administrateur peut retirer, pas donner ; l'opérateur voit ;
+//     base sans propriétaire, sans position, distante, hub sans la route, source éteinte ;
+//   - aucune valeur météo montrée, donc aucune mention d'origine ; aucune lecture de GET …/bases/{mp}/meteo
+//     (elle ferait un appel sortant) ni d'aucune route des rovers ; français, anglais, téléphone, Verdana.
+// Aucun service n'est contacté : toute adresse autre que 127.0.0.1 est refusée.
+// Deux façons de le lancer :
+//   node scripts/test-hub-vigie-base-meteo.cjs --faux c/rtkc-hub/vigie c/rtkc-hub/build/gen/vigie
+//     sans hub : vrais fichiers de Vigie, données fabriquées, tous les cas ;
+//   node scripts/test-hub-vigie-base-meteo.cjs --hub http://127.0.0.1:PORT --utilisateur NOM --mdp MDP --bases A,B,C
+//     contre le vrai hub C (lancé par c/rtkc-hub/tools/essai_vigie_ui.py) : le compte possède exactement ces
+//     bases, sans accord, et la source est allumée ; il donne l'accord aux N bases, puis en retire et redonne un.
+// CAPTURE=DOSSIER : garde des images à 390 px et à 1440 px.
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const attribution = require('./vigie-attribution-meteo.cjs');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
+const OPTIONS_NAVIGATEUR = process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox'] } : {};
+
+function args() {
+  const v = process.argv.slice(2), a = {};
+  if (v[0] === '--faux' && v.length === 3) return { faux: [path.resolve(v[1]), path.resolve(v[2])] };
+  for (let i = 0; i + 1 < v.length; i += 2) a[v[i].replace(/^--/, '')] = v[i + 1];
+  if (!a.hub || !a.mdp || !a.utilisateur || !a.bases || new URL(a.hub).hostname !== '127.0.0.1') {
+    console.error('usage : node scripts/test-hub-vigie-base-meteo.cjs --hub http://127.0.0.1:PORT --utilisateur NOM --mdp MDP --bases A,B,C\n' +
+      '     ou : node scripts/test-hub-vigie-base-meteo.cjs --faux DOSSIER_VIGIE DOSSIER_PAGES_JS');
+    process.exit(2);
+  }
+  return a;
+}
+
+let n = 0;
+function ok(cond, quoi) { n++; assert(cond, quoi); console.log('ok    ' + quoi); }
+function eq(vu, voulu, quoi) { n++; assert.deepEqual(vu, voulu, quoi); console.log('ok    ' + quoi); }
+
+const SUITE = 'Jamais la position exacte, jamais la hauteur, jamais votre nom ni celui de la base. Open-Meteo voit l’adresse du hub et garde ses journaux 90 jours. ' +
+  'Vous pouvez retirer l’accord à tout moment : les valeurs gardées sont alors effacées.';
+
+// Faux hub : mêmes règles que le serveur (propriétaire donne et retire, administrateur retire).
+const COMPTES = { owner: { id: 2, username: 'dupont' }, admin: { id: 1, username: 'essai' }, operator: { id: 3, username: 'oper' } };
+function etatNeuf() {
+  return { role: 'owner', source: 'open-meteo', allume: true, absent: false, grille: 0.1, refus: null, porte: null,
+    bases: {
+      AAA1: { owner: 2, lat: 48.8566, lon: 2.3522, cell: { lat: 48.9, lon: 2.4 }, consent: false },
+      AAA2: { owner: 2, lat: 43.2965, lon: 5.3698, cell: { lat: 43.3, lon: 5.4 }, consent: false },
+      AAA3: { owner: 2, lat: 45.0, lon: -0.31, cell: { lat: 45, lon: -0.3 }, consent: false },
+      AUTR: { owner: 9, lat: 50.1, lon: 3.1, cell: { lat: 50.1, lon: 3.1 }, consent: false },
+      SANS: { owner: null, lat: 50.1, lon: 3.1, cell: { lat: 50.1, lon: 3.1 }, consent: false },
+      DIST: { owner: 2, lat: 50.1, lon: 3.1, origin: 'remote', cell: null, consent: false }
+    } };
+}
+function reponse(etat, m, chemin, corps) {
+  const moi = COMPTES[etat.role], c = /^\/api\/v1\/bases\/([^/]+)(\/.*)?$/.exec(chemin);
+  const fiche = (mp) => { const b = etat.bases[mp]; return { mountpoint: mp, identifier: 'Essai ' + mp, state: 'active', origin: b.origin || 'local', owner_id: b.owner, created_at: '2025-03-01T10:00:00Z',
+    clients_now: 0, qc_enabled: true, lat: b.lat, lon: b.lon, ref_x: null, ref_y: null, ref_z: null }; };
+  const visibles = Object.keys(etat.bases).filter((mp) => etat.role !== 'owner' || etat.bases[mp].owner === moi.id);
+  if (c && c[2] === '/meteo/accord') {
+    const b = etat.bases[c[1]], mienne = b && b.owner === moi.id;
+    if (etat.absent || !b || b.origin === 'remote') return { status: 404, json: { error: 'not found', code: 'not_found' } };
+    if (m === 'GET') {
+      if (!mienne && etat.role === 'owner') return { status: 403, json: { error: 'forbidden', code: 'forbidden' } };
+      return { json: { mountpoint: c[1], enabled: b.consent, available: etat.allume, reason: null, can_give: mienne && !b.consent,
+        can_withdraw: b.consent && (mienne || etat.role === 'admin'), has_owner: b.owner !== null, cell: b.cell, grid_deg: etat.grille, source: etat.source, attribution: null } };
+    }
+    if (etat.refus === c[1] || !(mienne || (!corps.enabled && etat.role === 'admin'))) return { status: 403, json: { error: 'accès refusé', code: 'forbidden' } };
+    b.consent = corps.enabled;
+    return { json: { mountpoint: c[1], enabled: corps.enabled } };
+  }
+  if (m !== 'GET') return null;
+  if (chemin === '/api/v1/meteo/accord/mes-bases') {
+    if (etat.absent) return { status: 404, json: {} };
+    const miennes = Object.keys(etat.bases).filter((mp) => etat.bases[mp].owner === moi.id && etat.bases[mp].origin !== 'remote');
+    return { json: { enabled: etat.allume, bases: miennes.map((mp) => ({ mountpoint: mp, consent: etat.bases[mp].consent, cell: etat.bases[mp].cell })),
+      without_consent: miennes.filter((mp) => !etat.bases[mp].consent).length, grid_deg: etat.grille, source: etat.source } };
+  }
+  if (c && !c[2]) return visibles.includes(c[1]) ? { json: fiche(c[1]) } : { status: 404, json: {} };
+  if (c && c[2] === '/receivers') return { json: { receivers: [] } };
+  const FIXES = { '/api/v1/me': { ...moi, role: etat.role, auth: 'session' }, '/api/v1/branding/name': { name: 'Essai' }, '/api/v1/branding': { tagline: '' },
+    '/api/v1/demo/settings': { enabled: false }, '/api/v1/overview': { bases: {}, alerts_open: {}, alerts_unacked: {} },
+    '/api/v1/bases': { items: visibles.map(fiche) }, '/api/v1/bases-live': { caster_up: true, items: visibles.map((mp) => ({ mountpoint: mp, live: true })) },
+    '/api/v1/bases-extras': { items: visibles.map((mp) => ({ mountpoint: mp, country: { id: 'FRA', name: 'France' } })) },
+    '/api/v1/users': [{ id: 1, username: 'essai' }, { id: 2, username: 'dupont' }], '/api/v1/monitoring': [], '/api/v1/sessions': [] };
+  return FIXES[chemin] === undefined ? { status: 404, json: {} } : { json: FIXES[chemin] };
+}
+
+(async () => {
+  const a = args();
+  let etat = etatNeuf(), srv = null, nav = null;
+  const erreurs = [], demandes = [];
+  try {
+    if (a.faux) srv = await require('./vigie-bases-faux-hub.cjs').demarrer(a.faux[0], a.faux[1]);
+    const HUB = a.faux ? srv.url : a.hub.replace(/\/$/, '');
+    nav = await chromium.launch(OPTIONS_NAVIGATEUR);
+    const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'fr-FR', serviceWorkers: 'block' });
+    await ctx.route('**/*', async (r) => {
+      const req = r.request(), url = new URL(req.url()), m = req.method();
+      if (url.hostname !== '127.0.0.1') { erreurs.push('sortie refusée : ' + url.hostname); return r.abort(); }
+      const api = url.pathname.startsWith('/api/');
+      if (api) demandes.push({ m, chemin: url.pathname, corps: req.postData() });
+      if (!a.faux || !api) return r.continue();
+      if (m === 'PUT' && etat.porte) await etat.porte.promesse;
+      const x = reponse(etat, m, url.pathname, req.postData() ? JSON.parse(req.postData()) : null);
+      if (!x) { erreurs.push('écriture inattendue : ' + m + ' ' + url.pathname); return r.abort(); }
+      return r.fulfill(x);
+    });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(15000);
+    p.on('console', (m) => { if (/Content Security Policy|Refused to/.test(m.text())) erreurs.push(m.text()); });
+    p.on('pageerror', (e) => erreurs.push('erreur de script : ' + e.message));
+    const vis = () => p.locator('[data-lang]:not([hidden])');
+    const bandeau = () => vis().locator('main [data-bandeau-meteo]'), dlg = () => vis().locator('.dlg'), bloc = () => vis().locator('main [data-meteo-base]');
+    const texte = async (l) => (await l.innerText()).replace(/\s+/g, ' ').trim();
+    const annonce = (t) => p.waitForFunction((x) => ((document.getElementById('vb-annonce') || {}).innerText || '').includes(x), t);
+    const attendreBloc = (t) => p.waitForFunction((x) => {
+      const b = document.querySelector('[data-lang]:not([hidden]) main [data-meteo-base]');
+      return !!b && b.innerText.replace(/\s+/g, ' ').includes(x);
+    }, t);
+    const puts = (i) => demandes.slice(i).filter((d) => d.m !== 'GET').map((d) => `${d.m} ${d.chemin} ${d.corps}`);
+    const put = (mp, on) => `PUT /api/v1/bases/${mp}/meteo/accord {"enabled":${on}}`;
+    const ouvrirBases = async () => { await p.goto('about:blank'); await p.goto(HUB + '/vigie/bases.html', { waitUntil: 'networkidle' }); await vis().locator('main .ph h1').waitFor(); };
+    const ouvrirFiche = async (mp) => { await p.goto('about:blank'); await p.goto(`${HUB}/vigie/base.html#${mp}/acces`, { waitUntil: 'networkidle' }); await vis().locator('main').getByText('Adresse VPN').first().waitFor(); };
+    const image = async (l, nom) => { if (process.env.CAPTURE) await l.screenshot({ path: path.join(process.env.CAPTURE, nom + '.png') }); };
+    const bouton = (l, nom) => l.getByRole('button', { name: nom, exact: true });
+    const inter = () => bloc().getByRole('switch', { name: 'J’accepte que le hub demande la météo de la zone de cette base', exact: true });
+    // Tous les accords donnés d'un coup, depuis la page Bases : deux clics. `cases` : lignes attendues.
+    const donnerTout = async (mps, cases) => {
+      await ouvrirBases();
+      eq(await texte(bandeau().locator('p')), `La météo est proposée pour vos ${mps.length} bases.`, 'bandeau : « La météo est proposée pour vos N bases. »');
+      let i0 = demandes.length;
+      await bouton(bandeau(), 'Voir et décider').click();
+      const t = await texte(dlg());
+      eq((await dlg().locator('[data-points-meteo] li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), cases, 'dialogue : les cases rendues par le hub, base par base');
+      ok(t.includes('le centre d’une case de 0,1° (environ 11 km), qui peut contenir plusieurs bases.') && t.includes(SUITE), 'dialogue : texte exact (case de 0,1°, ce qui n\'est jamais envoyé, 90 jours, retrait)');
+      await bouton(dlg(), 'Annuler').click();
+      eq([await dlg().count(), puts(i0)], [0, []], '« Annuler » : dialogue fermé, rien n\'est envoyé');
+      i0 = demandes.length;
+      await bouton(bandeau(), 'Voir et décider').click();
+      await image(dlg(), 'accord-dialogue-1440');
+      await bouton(dlg(), `Donner l’accord pour mes ${mps.length} bases`).click();
+      await annonce(`Accord donné pour ${mps.length} bases.`);
+      eq(puts(i0), mps.map((mp) => put(mp, true)), `accord donné : ${mps.length} PUT, un par base, et rien d'autre`);
+      await bandeau().waitFor({ state: 'detached' });
+      ok(true, 'tout est accordé : le bandeau disparaît sans recharger la page');
+    };
+
+    if (!a.faux) {
+      await p.goto(HUB + '/vigie/connexion.html', { waitUntil: 'networkidle' });
+      const lu = await p.evaluate(async ({ nom, mdp }) => {
+        const c = await fetch('/api/v1/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: nom, password: mdp }) });
+        const r = await fetch('/api/v1/meteo/accord/mes-bases', { credentials: 'same-origin' });
+        return { c: c.status, s: r.status, j: r.ok ? await r.json() : null };
+      }, { nom: a.utilisateur, mdp: a.mdp });
+      const mps = a.bases.split(',');
+      ok(lu.c === 200 && lu.s === 200, `vrai hub : propriétaire connecté, ses bases lues (${lu.c}, ${lu.s})`);
+      eq(lu.j.bases.map((b) => b.mountpoint), mps, 'vrai hub : ses bases, et elles seules');
+      const f = (v) => v.toFixed(1).replace('.', ',');
+      await donnerTout(mps, lu.j.bases.map((b) => `${b.mountpoint} : ${f(b.cell.lat)} ; ${f(b.cell.lon)}`));
+      await ouvrirFiche(mps[0]);
+      await attendreBloc('Point envoyé à Open-Meteo');
+      ok(await inter().getAttribute('aria-checked') === 'true', 'vrai hub, fiche : l\'interrupteur du propriétaire est allumé');
+      let i0 = demandes.length;
+      await inter().click();
+      await attendreBloc('Point qui serait envoyé');
+      eq(puts(i0), [put(mps[0], false)], 'vrai hub, fiche : retiré par un seul PUT');
+      i0 = demandes.length;
+      await inter().click();
+      await bouton(dlg(), 'Donner l’accord').click();
+      await attendreBloc('Point envoyé à Open-Meteo');
+      eq(puts(i0), [put(mps[0], true)], 'vrai hub, fiche : redonné par un seul PUT');
+    } else {
+      // ---- Page Bases, propriétaire de trois bases locales (et d'une distante, jamais comptée).
+      await donnerTout(['AAA1', 'AAA2', 'AAA3'], ['AAA1 : 48,9 ; 2,4', 'AAA2 : 43,3 ; 5,4', 'AAA3 : 45,0 ; -0,3']);
+      eq(Object.keys(etat.bases).filter((mp) => etat.bases[mp].consent), ['AAA1', 'AAA2', 'AAA3'], 'aucune autre base n\'a reçu d\'accord');
+      await ouvrirBases();
+      eq(await bandeau().count(), 0, 'tout est accordé : pas de bandeau à la réouverture');
+      etat = etatNeuf(); etat.role = 'admin'; etat.bases.AAA1.owner = 1;
+      await ouvrirBases();
+      ok(await bandeau().count() === 1 && (await texte(bandeau())).startsWith('La météo est proposée pour votre base.'), 'administrateur propriétaire d\'une base : bandeau pour elle seule');
+      await bouton(vis().locator('main'), 'Relier une base').first().click();
+      ok(!(await texte(dlg())).includes('Open-Meteo'), 'page Bases avec bandeau : les autres boutons gardent leur action');
+      const absent = async (change, quoi) => { etat = etatNeuf(); Object.assign(etat, change); const i0 = demandes.length; await ouvrirBases(); eq(await bandeau().count(), 0, 'bandeau absent : ' + quoi); return demandes.slice(i0); };
+      await absent({ allume: false }, 'source éteinte (état d\'origine)');
+      await absent({ source: 'autre' }, 'la source choisie n\'est pas Open-Meteo (le dialogue la nommerait à tort)');
+      await absent({ absent: true }, 'hub sans la route (404)');
+      const lus = await absent({ role: 'admin' }, 'administrateur sans base à lui');
+      ok(!lus.some((d) => d.chemin.includes('/meteo/')), 'administrateur sans base à lui : aucune requête de plus');
+      // Une seule base sans accord ; une base sans position n'est pas comptée.
+      etat = etatNeuf(); etat.bases.AAA2.consent = true; etat.bases.AAA3.cell = null;
+      await ouvrirBases();
+      eq(await texte(bandeau().locator('p')), 'La météo est proposée pour 1 de vos 3 bases, encore sans accord.', 'bandeau : une seule base reste à décider');
+      await bouton(bandeau(), 'Voir et décider').click();
+      ok((await texte(dlg())).includes('Le hub enverra à Open-Meteo le point 48,9 ; 2,4 : le centre d’une case de 0,1° (environ 11 km), qui peut contenir plusieurs bases. ' + SUITE) &&
+        await bouton(dlg(), 'Donner l’accord').count() === 1, 'une base : texte exact du dialogue, bouton « Donner l’accord »');
+      // Grille plus fine : le dialogue dit la vraie taille de la case.
+      etat = etatNeuf(); etat.grille = 0.01; etat.bases.AAA1.cell = { lat: 48.86, lon: 2.35 };
+      await ouvrirBases();
+      await bouton(bandeau(), 'Voir et décider').click();
+      ok((await texte(dlg())).includes('une case de 0,01° (environ 1,1 km)') && (await texte(dlg())).includes('AAA1 : 48,86 ; 2,35'), 'grille de 0,01° : le dialogue dit la vraie taille et le vrai point');
+      // Refus au milieu : arrêt, dit en clair, bandeau pour le reste.
+      etat = etatNeuf(); etat.refus = 'AAA2';
+      await ouvrirBases();
+      let i0 = demandes.length;
+      await bouton(bandeau(), 'Voir et décider').click();
+      await bouton(dlg(), 'Donner l’accord pour mes 3 bases').click();
+      await annonce('Accord donné pour 1 base sur 3. Arrêt sur AAA2. Le hub a refusé');
+      eq(puts(i0), [put('AAA1', true), put('AAA2', true)], 'refus au milieu : l\'envoi s\'arrête, AAA3 n\'est pas envoyée');
+      await p.waitForFunction(() => /pour 2 de vos 3 bases/.test((document.querySelector('[data-lang]:not([hidden]) main [data-bandeau-meteo]') || {}).innerText || ''));
+      ok(true, 'refus au milieu : le bandeau reste, avec les 2 bases restantes');
+      // Dialogue fermé (Échap) pendant l'envoi : la base en cours finit, la suite ne part pas ; un double clic n'envoie pas deux fois.
+      etat = etatNeuf();
+      await ouvrirBases();
+      let liberer;
+      etat.porte = { promesse: new Promise((f) => { liberer = f; }) };
+      i0 = demandes.length;
+      await bouton(bandeau(), 'Voir et décider').click();
+      await dlg().locator('[data-donner]').evaluate((b) => { b.click(); b.click(); });
+      while (!puts(i0).length) await p.waitForTimeout(20);
+      await p.keyboard.press('Escape');
+      await dlg().waitFor({ state: 'detached' });
+      etat.porte = null; liberer();
+      await annonce('Accord donné pour 1 base sur 3.');
+      eq(puts(i0), [put('AAA1', true)], 'dialogue fermé pendant l\'envoi : une seule base envoyée, même après un double clic');
+      // Téléphone.
+      etat = etatNeuf();
+      await p.setViewportSize({ width: 390, height: 844 });
+      await ouvrirBases();
+      await image(bandeau(), 'accord-bandeau-390');
+      await bouton(bandeau(), 'Voir et décider').click();
+      const tel = await dlg().evaluate((d) => ({ police: getComputedStyle(d.querySelector('p')).fontFamily, droite: d.getBoundingClientRect().right, page: document.documentElement.scrollWidth, ecran: innerWidth,
+        h: Math.min(...[...d.querySelectorAll('button')].map((b) => b.getBoundingClientRect().height)) }));
+      ok(/^Verdana/.test(tel.police) && tel.droite <= tel.ecran && tel.page <= tel.ecran && tel.h >= 44, `téléphone : Verdana, dialogue dans l'écran (${Math.round(tel.droite)} sur ${tel.ecran}), boutons de ${tel.h} px`);
+      await image(dlg(), 'accord-dialogue-390');
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await p.keyboard.press('Escape');
+      // Anglais : bandeau, dialogue, fiche.
+      await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
+      await ouvrirBases();
+      eq(await texte(bandeau().locator('p')), 'Weather is offered for your 3 bases.', 'anglais : bandeau');
+      await bouton(bandeau(), 'See and decide').click();
+      ok((await texte(dlg())).includes('for each base, the centre of a 0.1° cell (about 11 km), which may hold several bases.') && (await texte(dlg())).includes('AAA1: 48.9; 2.4') &&
+        await bouton(dlg(), 'Give consent for my 3 bases').count() === 1, 'anglais : dialogue, points et bouton');
+      await p.goto('about:blank');
+      await p.goto(HUB + '/vigie/base.html#AAA1/acces', { waitUntil: 'networkidle' });
+      await attendreBloc('Point that would be sent');
+      ok((await texte(bloc())).startsWith('Weather for this base') && await bloc().getByRole('switch', { name: 'I agree that the hub requests weather for this base’s area', exact: true }).count() === 1, 'anglais : rangée de la fiche');
+      await p.evaluate(() => localStorage.clear());
+
+      // ---- Fiche d'une base, propriétaire.
+      etat = etatNeuf();
+      await ouvrirFiche('AAA1');
+      await attendreBloc('Point qui serait envoyé 48,9 ; 2,4');
+      ok((await texte(bloc())).startsWith('Météo de cette base') && await inter().getAttribute('aria-checked') === 'false', 'fiche, propriétaire : interrupteur éteint d\'origine, la case est dite');
+      await image(bloc(), 'accord-fiche-1440');
+      i0 = demandes.length;
+      await inter().click();
+      ok((await texte(dlg())).includes('Le hub enverra à Open-Meteo le point 48,9 ; 2,4 : le centre d’une case de 0,1° (environ 11 km), qui peut contenir plusieurs bases. ' + SUITE), 'fiche, propriétaire : l\'interrupteur ouvre le dialogue, texte exact');
+      await bouton(dlg(), 'Annuler').click();
+      eq([puts(i0), await inter().getAttribute('aria-checked')], [[], 'false'], 'fiche, « Annuler » : rien n\'est envoyé, interrupteur toujours éteint');
+      await inter().click();
+      await bouton(dlg(), 'Donner l’accord').click();
+      await attendreBloc('Point envoyé à Open-Meteo 48,9 ; 2,4');
+      eq([puts(i0), await inter().getAttribute('aria-checked')], [[put('AAA1', true)], 'true'], 'fiche : accord donné par un seul PUT, interrupteur allumé');
+      i0 = demandes.length;
+      await inter().click();
+      await annonce('Accord retiré.');
+      await attendreBloc('Point qui serait envoyé');
+      eq([puts(i0), await inter().getAttribute('aria-checked')], [[put('AAA1', false)], 'false'], 'fiche : le propriétaire retire en un clic, un seul PUT');
+      await attribution.absente(bloc(), 'fiche : aucune valeur montrée');
+      // Source éteinte : rien à donner ; un accord déjà donné reste retirable.
+      etat = etatNeuf(); etat.allume = false; etat.bases.AAA2.consent = true;
+      await ouvrirFiche('AAA1');
+      await attendreBloc('Le hub ne contacte aucun service météo. Rien ne sort.');
+      eq([await bloc().getByRole('switch').count(), await bloc().getByRole('button').count()], [0, 0], 'source éteinte, sans accord : aucun bouton sans effet');
+      await ouvrirFiche('AAA2');
+      await attendreBloc('Rien ne sort.');
+      eq(await inter().getAttribute('aria-checked'), 'true', 'source éteinte, accord déjà donné : le propriétaire peut encore le retirer');
+      etat = etatNeuf(); etat.source = 'autre';
+      await ouvrirFiche('AAA1');
+      await attendreBloc('La source météo choisie sur ce hub n’est pas Open-Meteo : l’accord n’est pas proposé ici.');
+      eq(await bloc().getByRole('switch').count(), 0, 'autre source : pas d\'interrupteur, le dialogue nommerait Open-Meteo à tort');
+      // Sans position.
+      etat = etatNeuf(); etat.bases.AAA1.cell = null;
+      await ouvrirFiche('AAA1');
+      await attendreBloc('La base n’a pas de position enregistrée.');
+      eq(await bloc().getByRole('switch').count(), 0, 'sans position : rien à montrer, donc rien à accorder');
+      // Base distante : dite sans lire la route.
+      i0 = demandes.length;
+      await ouvrirFiche('DIST');
+      await attendreBloc('Base lue sur un autre caster : non concernée.');
+      ok(!demandes.slice(i0).some((d) => d.chemin.endsWith('/meteo/accord')), 'base distante : « non concernée », route non lue');
+
+      // ---- Fiche, administrateur : il voit et retire, il ne donne pas.
+      etat = etatNeuf(); etat.role = 'admin';
+      await ouvrirFiche('AAA1');
+      await attendreBloc('Le propriétaire n’a pas donné son accord.');
+      eq([await bloc().getByRole('switch').count(), await bloc().getByRole('button').count(), await bloc().getByRole('img').getAttribute('data-on')], [0, 0, 'false'], 'administrateur, sans accord : état en image, aucun bouton pour donner');
+      etat.bases.AAA1.consent = true;
+      await ouvrirFiche('AAA1');
+      await attendreBloc('Accord donné');
+      await image(bloc(), 'accord-fiche-admin-1440');
+      i0 = demandes.length;
+      await bouton(bloc(), 'Retirer l’accord').click();
+      await bouton(dlg(), 'Annuler').click();
+      eq(puts(i0), [], 'administrateur, « Annuler » : rien n\'est envoyé');
+      await bouton(bloc(), 'Retirer l’accord').click();
+      await bouton(dlg(), 'Retirer l’accord').click();
+      await attendreBloc('Le propriétaire n’a pas donné son accord.');
+      eq([puts(i0), await bouton(bloc(), 'Retirer l’accord').count(), await dlg().count()], [[put('AAA1', false)], 0, 0], 'administrateur : accord retiré par un seul PUT, le bouton disparaît');
+      await ouvrirFiche('SANS');
+      await attendreBloc('Cette base n’a pas de propriétaire : personne ne peut donner l’accord.');
+      eq([await bloc().getByRole('switch').count(), await bloc().getByRole('button').count()], [0, 0], 'base sans propriétaire : la phrase, aucun bouton');
+      etat.role = 'operator'; etat.bases.AAA1.consent = true;
+      await ouvrirFiche('AAA1');
+      await attendreBloc('Accord donné');
+      eq([await bloc().getByRole('switch').count(), await bloc().getByRole('button').count()], [0, 0], 'opérateur : il voit l\'état, sans rien pouvoir changer');
+      etat = etatNeuf(); etat.absent = true;
+      await ouvrirFiche('AAA1');
+      await bloc().waitFor({ state: 'detached' });
+      ok(true, 'hub sans la route : la rangée n\'est pas affichée');
+      // Les autres boutons de la fiche gardent leur propre action (le bloc est posé au milieu de la page).
+      etat = etatNeuf(); etat.role = 'admin'; etat.bases.AAA1.consent = true;
+      await ouvrirFiche('AAA1');
+      await attendreBloc('Accord donné');
+      await bouton(vis().locator('main'), 'Archiver').click();
+      ok((await texte(dlg())).includes('Archiver AAA1 ?'), 'les autres boutons de la fiche gardent leur action');
+      await bouton(dlg(), 'Annuler').click();
+    }
+
+    const interdites = demandes.filter((d) => /\/rovers|\/bases\/[^/]+\/meteo$/.test(d.chemin));
+    eq(interdites, [], 'aucune lecture des valeurs (elle ferait un appel sortant) ni des rovers');
+    eq(erreurs, [], 'aucune erreur de script, sortie ou écriture inattendue');
+    console.log(`accord du propriétaire pour la météo (${a.faux ? 'sans hub' : 'vrai hub'}) : OK (${n} contrôles)`);
+  } finally {
+    if (nav) await nav.close();
+    if (srv) await srv.fermer();
+  }
+})().catch((e) => { console.error('ÉCHEC : ' + (e && e.message ? e.message : e)); process.exit(1); });

@@ -11,6 +11,7 @@ pages : revalidées à chaque chargement, avec la politique de sécurité des pa
 méthodes d'écriture refusées comme ailleurs. Puis les pages « Accueil » (scripts/test-hub-vigie-accueil.cjs,
 avec un faux caster qui dit quelles bases diffusent), du groupe « Réseau » (scripts/test-hub-vigie-reseau.cjs),
 la comparaison avec une station EPN dans la fiche d'une base (scripts/test-hub-vigie-base-epn.cjs),
+l'accord du propriétaire pour la météo (scripts/test-hub-vigie-base-meteo.cjs, source fictive sur 127.0.0.1),
 « Bases », « Rovers », « Alertes », « Rapports », « Agents IA » et « Statistiques »
 (scripts/test-hub-vigie-alertes.cjs), du groupe « Système » (scripts/test-hub-vigie-systeme.cjs, et son
 audit scripts/audit-vigie-systeme.cjs), « DNS dynamique » (scripts/test-hub-vigie-dns.cjs), « Météo et ionosphère » (scripts/audit-vigie-meteo.cjs, hub neuf et faux serveur météo sur 127.0.0.1), « Mon compte » (scripts/test-hub-vigie-compte.cjs),
@@ -593,6 +594,70 @@ def groupe_meteo(h, base):
     verifier(code == 0, f'page « Météo et ionosphère » dans Chromium, hub neuf et faux serveur météo (code {code})')
 
 
+class SourceMeteoFictive:
+    """Fausse source Open-Meteo sur 127.0.0.1 : compte les requêtes, répond 503. Lire ou donner un accord ne
+    doit jamais l'appeler."""
+
+    def __init__(self):
+        self.requetes = requetes = []
+
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                requetes.append(self.path)
+                self.send_response(503)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def arreter(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+def groupe_accord_meteo(base_url):
+    """Accord du propriétaire pour la météo, dans son propre hub : source allumée vers un faux serveur, un
+    propriétaire de trois bases, une quatrième base à un autre compte. Page « Bases », « Voir et décider »,
+    « Donner l'accord pour mes 3 bases » : trois clés, trois lignes de journal, aucun appel sortant."""
+    def etapes(h, base):
+        source = SourceMeteoFictive()
+        try:
+            st, js = login(h.port, 'admin', ADMIN_MDP, None)
+            jeton = (js or {}).get('token', '')
+            for nom in ('proprio-meteo', 'autre-meteo'):
+                st, _ = requete(h.port, 'POST', '/api/v1/users', {'username': nom, 'password': PROPRIO_MDP, 'role': 'owner'}, jeton=jeton)
+                verifier(st in (200, 201), f'compte {nom} créé ({st})')
+            for mp, lat, lon, nom in (('MET1', 48.8566, 2.3522, 'proprio-meteo'), ('MET2', 43.2965, 5.3698, 'proprio-meteo'),
+                                      ('MET3', 45.0, -0.31, 'proprio-meteo'), ('MET4', 50.1, 3.1, 'autre-meteo')):
+                socle.psql(base_url, base, "INSERT INTO bases (mountpoint, origin, state, country, lat, lon, owner_id)"
+                           f" SELECT '{mp}', 'local', 'active', 'FRA', {lat}, {lon}, id FROM users WHERE username = '{nom}'")
+            url = (f'http://127.0.0.1:{source.srv.server_address[1]}/v1/forecast?latitude={{lat}}&longitude={{lon}}'
+                   '&current=surface_pressure,temperature_2m,relative_humidity_2m')
+            st, js = requete(h.port, 'PUT', '/api/v1/meteo/sources/settings',
+                             {'enabled': True, 'active_modules': ['open-meteo'], 'grid_deg': 0.1,
+                              'modules': {'open-meteo': {'url': url, 'rate_per_min': 600, 'daily_quota': 10000}}}, jeton=jeton)
+            verifier(st == 200 and (js or {}).get('enabled') is True, f'source météo allumée vers le faux serveur ({st})')
+            code = node('test-hub-vigie-base-meteo.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--utilisateur', 'proprio-meteo',
+                        '--mdp', PROPRIO_MDP, '--bases', 'MET1,MET2,MET3')
+            verifier(code == 0, f'accord du propriétaire pour la météo dans Chromium (code {code})')
+            cles = socle.psql(base_url, base, "SELECT string_agg(key || '=' || (value->>'enabled'), ' ' ORDER BY key) FROM settings"
+                                              " WHERE key LIKE 'meteo:accord:%'")
+            verifier(cles == 'meteo:accord:MET1=true meteo:accord:MET2=true meteo:accord:MET3=true',
+                     f'trois accords en base, aucun pour la base d\'un autre compte ({cles!r})')
+            # Trois accords groupés, puis un retrait et un nouvel accord depuis la fiche de MET1.
+            lignes = socle.psql(base_url, base, "SELECT string_agg(action, ' ' ORDER BY id) FROM moderation_log WHERE action LIKE 'meteo_accord%'")
+            verifier(lignes == 'meteo_accord_on meteo_accord_on meteo_accord_on meteo_accord_off meteo_accord_on',
+                     f'journal : une ligne par accord et par retrait ({lignes!r})')
+            verifier(source.requetes == [], f'voir et donner l\'accord : aucune requête à la source ({len(source.requetes)})')
+        finally:
+            source.arreter()
+    return etapes
+
+
 def groupe_boutons(binaire, base_url, racine):
     """Chaque bouton des pages reliées par systeme-commun.js (S.relier) déclenche SA propre action
     (scripts/test-hub-vigie-boutons.cjs) : demandes d'appairage en attente, casters publics et accès
@@ -1007,6 +1072,7 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
     hub_groupe(binaire, base_url, racine, 'dns', {}, groupe_dns(base_url))
     hub_groupe(binaire, base_url, racine, 'compte', {}, groupe_compte)
     hub_groupe(binaire, base_url, racine, 'meteo', {}, groupe_meteo)
+    hub_groupe(binaire, base_url, racine, 'accord_meteo', {}, groupe_accord_meteo(base_url))
     hub_groupe(binaire, base_url, racine, 'comptes_jetons', env_comptes_jetons(), groupe_comptes_jetons(base_url))
     hub_groupe(binaire, base_url, racine, 'appairages', {}, groupe_appairages(base_url))
     groupe_decipede(binaire, base_url, racine)
@@ -1176,6 +1242,8 @@ def main():
     ap.add_argument('--captures', help='développement : dossier des captures des pages remises')
     ap.add_argument('--seul-meteo', action='store_true',
                     help='développement : seulement la page « Météo et ionosphère » ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-accord-meteo', action='store_true',
+                    help='développement : seulement l\'accord du propriétaire pour la météo ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-boutons', action='store_true',
                     help='développement : seulement l\'essai des boutons reliés (S.relier) ; jamais à la place de l\'essai complet')
     a = ap.parse_args()
@@ -1219,6 +1287,11 @@ def main():
             hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'meteo', {}, groupe_meteo)
             echecs = ECHECS + socle.ECHECS
             print(f'page « Météo et ionosphère » seule : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_accord_meteo:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'accord_meteo', {}, groupe_accord_meteo(base_url))
+            echecs = ECHECS + socle.ECHECS
+            print(f'accord du propriétaire pour la météo seul : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
         if a.seul_boutons:
             groupe_boutons(Path(a.c).resolve(), base_url, Path(d))

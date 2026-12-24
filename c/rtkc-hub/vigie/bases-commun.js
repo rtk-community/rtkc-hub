@@ -410,6 +410,64 @@ var VB = (function () {
     });
   }
 
+  // « Donner l'accord » pour la météo : page Bases (toutes les bases du propriétaire encore sans accord) et
+  // fiche d'une base. Le dialogue montre ce qui partirait (le centre de chaque case, rendu par le hub), puis
+  // la page appelle PUT /api/v1/bases/{mp}/meteo/accord base par base : la règle du serveur ne change pas.
+  // Le texte nomme Open-Meteo : l'accord n'est proposé que si c'est la source choisie sur ce hub.
+  var AM = {
+    fr: { titre: function (n) { return n > 1 ? "Donner l’accord pour la météo de vos " + n + " bases ?" : "Donner l’accord pour la météo de cette base ?"; },
+      point: function (p, deg, km) { return "Le hub enverra à Open-Meteo le point " + p + " : le centre d’une case de " + deg + "° (environ " + km + " km), qui peut contenir plusieurs bases."; },
+      points: function (deg, km) { return "Le hub enverra à Open-Meteo les points ci-dessous : pour chaque base, le centre d’une case de " + deg + "° (environ " + km + " km), qui peut contenir plusieurs bases."; },
+      suite: "Jamais la position exacte, jamais la hauteur, jamais votre nom ni celui de la base. Open-Meteo voit l’adresse du hub et garde ses journaux 90 jours. Vous pouvez retirer l’accord à tout moment : les valeurs gardées sont alors effacées.",
+      liste: "Points envoyés, base par base", donner: function (n) { return n > 1 ? "Donner l’accord pour mes " + n + " bases" : "Donner l’accord"; }, annuler: "Annuler", enCours: "Envoi…",
+      fait: function (n) { return n > 1 ? "Accord donné pour " + n + " bases." : "Accord donné."; },
+      arret: function (k, n) { return "Accord donné pour " + k + " base" + (k > 1 ? "s" : "") + " sur " + n + "."; }, sur: " Arrêt sur " },
+    en: { titre: function (n) { return n > 1 ? "Give consent for the weather of your " + n + " bases?" : "Give consent for the weather of this base?"; },
+      point: function (p, deg, km) { return "The hub will send Open-Meteo the point " + p + ": the centre of a " + deg + "° cell (about " + km + " km), which may hold several bases."; },
+      points: function (deg, km) { return "The hub will send Open-Meteo the points below: for each base, the centre of a " + deg + "° cell (about " + km + " km), which may hold several bases."; },
+      suite: "Never the exact position, never the height, never your name or the name of the base. Open-Meteo sees the address of the hub and keeps its logs for 90 days. You can withdraw consent at any time: the stored values are then erased.",
+      liste: "Points sent, base by base", donner: function (n) { return n > 1 ? "Give consent for my " + n + " bases" : "Give consent"; }, annuler: "Cancel", enCours: "Sending…",
+      fait: function (n) { return n > 1 ? "Consent given for " + n + " bases." : "Consent given."; },
+      arret: function (k, n) { return "Consent given for " + k + (k === 1 ? " base" : " bases") + " out of " + n + "."; }, sur: " Stopped at " }
+  };
+  // Centre d'une case, avec les décimales de la grille : « 48,9 ; 2,3 » (fr), « 48.9; 2.3 » (en).
+  function pointMeteo(cel, grille, lg) {
+    var dec = Math.round(grille * 100) % 10 ? 2 : 1;
+    return nb(cel.lat, dec, lg) + (lg === "en" ? "; " : " ; ") + nb(cel.lon, dec, lg);
+  }
+  // bases : [{ mp, cell }] ; fini(n) : appelé après le dernier envoi, avec le nombre d'accords donnés.
+  function accordMeteo(main, outils, bases, grille, fini) {
+    var l = lang(), t = AM[l], n = bases.length, km = grille * 111, c = Math.round(grille * 100);
+    var deg = nb(grille, c % 100 === 0 ? 0 : c % 10 ? 2 : 1, l), kmT = nb(km, km < 10 ? 1 : 0, l);
+    var corps = n > 1 ? "<p>" + esc(t.points(deg, kmT)) + '</p><ul tabindex="0" aria-label="' + esc(t.liste) + '" data-points-meteo style="margin:10px 0 0;padding:10px 14px;list-style:none;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;font-size:14px;line-height:1.7">' +
+        bases.map(function (b) { return "<li>" + esc(b.mp) + (l === "en" ? ": " : " : ") + esc(pointMeteo(b.cell, grille, l)) + "</li>"; }).join("") + "</ul>"
+      : "<p>" + esc(t.point(pointMeteo(bases[0].cell, grille, l), deg, kmT)) + "</p>";
+    var dlg = dialogue(main, esc(t.titre(n)), corps + "<p>" + esc(t.suite) + "</p>", btn(esc(t.annuler), "", false, " data-fermer") + btn(esc(t.donner(n)), "check", true, " data-donner"));
+    // Dialogue fermé pendant l'envoi (Échap, clic à côté) : plus aucune base n'est envoyée après celle en cours.
+    var la = function () { return !!ouvert && ouvert.el.contains(dlg); };
+    dlg.querySelector("[data-fermer]").addEventListener("click", fermerDialogue);
+    dlg.querySelector("[data-donner]").addEventListener("click", function (ev) {
+      if (ev.currentTarget.disabled) { return; }
+      ev.currentTarget.disabled = true;
+      ev.currentTarget.textContent = t.enCours;
+      var k = 0;
+      var suivante = function () {
+        if (k === n || !la()) { return Promise.resolve(); }
+        return outils.api("/api/v1/bases/" + encodeURIComponent(bases[k].mp) + "/meteo/accord", { methode: "PUT", corps: { enabled: true } }).then(function () { k++; return suivante(); });
+      };
+      suivante().then(function () {
+        if (la()) { fermerDialogue(); }
+        annonce(k === n ? "ok" : "warn", k === n ? t.fait(n) : t.arret(k, n));
+        fini(k);
+      }, function (e) {
+        if (la()) { fermerDialogue(); }
+        annonce("err", (n > 1 ? t.arret(k, n) + t.sur + bases[k].mp + (l === "en" ? ". " : ". ") : "") + refus(e, l));
+        fini(k);
+      });
+    });
+    return dlg;
+  }
+
   // Actions des liens « # » et des boutons de <main>, dans l'ordre du balisage : ils n'ont
   // aucun attribut, la page n'en ajoute pas. reg() vide le registre ; on(f) note l'action du
   // prochain élément (null : aucune) ; brancherReg(main) les relie.
@@ -428,7 +486,7 @@ var VB = (function () {
     }
   }
 
-  return { reg: reg, on: on, brancherReg: brancherReg, MONO: MONO, resultat: resultat, prevenir: prevenir, DISP: DISP, I: I, ico: ico, esc: esc, nb: nb, tel: tel, suivreLargeur: suivreLargeur, btn: btn, lienBtn: lienBtn, ph: ph,
+  return { reg: reg, on: on, brancherReg: brancherReg, MONO: MONO, resultat: resultat, prevenir: prevenir, accordMeteo: accordMeteo, pointMeteo: pointMeteo, DISP: DISP, I: I, ico: ico, esc: esc, nb: nb, tel: tel, suivreLargeur: suivreLargeur, btn: btn, lienBtn: lienBtn, ph: ph,
     tete: tete, card: card, nouveau: nouveau, frow: frow, puces: puces, fil: fil, sel: sel, pill: pill, chipc: chipc, kv: kv, barres: barres,
     tableau: tableau, ligneTel: ligneTel, pager: pager, vide: vide, actionVide: actionVide, msg: msg, champ: champ, caseACocher: caseACocher,
     dialogue: dialogue, fermerDialogue: fermerDialogue, dialogueOuvert: dialogueOuvert, annonce: annonce, duree: duree, quand: quand, hm: hm, jjmm: jjmm, scoreSansObjet: scoreSansObjet,

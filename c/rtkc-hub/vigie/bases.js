@@ -13,6 +13,8 @@
 // Mouvement : colonne, tri « le plus fort d'abord » (écart à la référence), ligne de la base choisie,
 // « À regarder » et panneau « Mouvement des bases » (comptes de la zone) ; la comparaison utilisée
 // (voisines ou plaque) est nommée.
+// Accord pour la météo : bandeau « Voir et décider » pour qui a des bases encore sans accord, si Open-Meteo est
+// allumé sur ce hub (/api/v1/meteo/accord/mes-bases, propre au hub C ; lu seulement par qui possède une base).
 /* global Vigie, VB */
 (function () {
   "use strict";
@@ -22,6 +24,8 @@
     fr: {
       titre: "Bases",
       // Entrées absentes de la table des sources (GET /api/v1/bases-absentes, propre au hub C).
+      meteoOffre: function (n, m) { return n === m ? "La météo est proposée pour " + (n > 1 ? "vos " + n + " bases." : "votre base.") : "La météo est proposée pour " + n + " de vos " + m + " bases, encore sans accord."; },
+      meteoVoir: "Voir et décider",
       absTitre: "Absentes de la table des sources", absDroite: function (n) { return n + (n > 1 ? " entrées" : " entrée"); },
       absIntro: function (j) { return "Bases d’un caster amont, relayées autrefois, que la table des sources ne contient plus depuis plus de " + j + (j > 1 ? " jours" : " jour") + ". Elles ne comptent plus parmi les bases du réseau, ni dans les alertes, la disponibilité et la carte. Rien n’est supprimé : vous pouvez les archiver, et les rétablir."; },
       absVide: "Aucune entrée absente : toutes les bases relayées sont encore dans la table des sources.", absCols: ["Base", "Lieu", "Pays", "Dernière présence", "Absente depuis", "État", "Action"],
@@ -97,6 +101,8 @@
     },
     en: {
       titre: "Bases",
+      meteoOffre: function (n, m) { return n === m ? "Weather is offered for your " + (n > 1 ? n + " bases." : "base.") : "Weather is offered for " + n + " of your " + m + " bases, still without consent."; },
+      meteoVoir: "See and decide",
       absTitre: "Missing from the source table", absDroite: function (n) { return n + (n === 1 ? " entry" : " entries"); },
       absIntro: function (j) { return "Bases of an upstream caster, once relayed, that the source table has not listed for more than " + j + (j === 1 ? " day" : " days") + ". They no longer count among the network’s bases, nor in alerts, availability and the map. Nothing is deleted: you can archive them, and restore them."; },
       absVide: "No missing entry: every relayed base is still in the source table.", absCols: ["Base", "Place", "Country", "Last listed", "Missing since", "Status", "Action"],
@@ -203,11 +209,19 @@
       return Promise.all([api("/api/v1/bases?limit=2000"), lire(api, "/api/v1/bases-live"), lire(api, "/api/v1/bases-extras")]);
     });
   }
+  // Accords météo des bases de ce compte : aucune requête de plus pour un compte sans base à lui.
+  function chargerAccords(api, B, moi) {
+    return Promise.all([B, moi]).then(function (r) {
+      var items = (r[0][0] && r[0][0].items) || [], id = r[1] && r[1].id;
+      var possede = items.some(function (b) { return id !== undefined && id !== null && b.owner_id === id && b.origin === "local" && b.state !== "archived"; });
+      return possede ? lire(api, "/api/v1/meteo/accord/mes-bases") : null;
+    });
+  }
   function charger(api) {
-    var B = chargerBases(api), de = function (i) { return B.then(function (r) { return r[i]; }); };
+    var B = chargerBases(api), moi = lire(api, "/api/v1/me"), de = function (i) { return B.then(function (r) { return r[i]; }); };
     return Promise.all([de(0), de(1), de(2),
-      lire(api, "/api/v1/monitoring"), lire(api, "/api/v1/users"), lire(api, "/api/v1/me"), chargerMonde(), lire(api, "/api/v1/bases-motion"),
-      lire(api, "/api/v1/bases-absentes")])
+      lire(api, "/api/v1/monitoring"), lire(api, "/api/v1/users"), moi, chargerMonde(), lire(api, "/api/v1/bases-motion"),
+      lire(api, "/api/v1/bases-absentes"), chargerAccords(api, B, moi)])
       .then(function (r) {
         var live = {}, ext = {}, mon = {}, noms = {}, mvs = {};
         ((r[7] && r[7].items) || []).forEach(function (x) { mvs[x.mountpoint] = x; });
@@ -234,7 +248,7 @@
         // Continent de chaque base : celui de son pays dans le fond de carte (zone « Monde › continent »).
         items.forEach(function (b) { var f = b.pays && pays[b.pays.id]; b.cont = f && f.properties && f.properties.cont ? f.properties.cont : null; });
         return { items: items, total: items.length, pays: pays, me: r[5] || {}, casterUp: r[1] ? r[1].caster_up : null, mvLu: !!r[7], mvSeuils: r[7] ? r[7].thresholds : null,
-          absentes: r[8] && Array.isArray(r[8].items) ? r[8] : null };
+          absentes: r[8] && Array.isArray(r[8].items) ? r[8] : null, accords: r[9] };
       });
   }
 
@@ -759,6 +773,21 @@
       VB.on(function () { st.sel = {}; rendre(); }) + VB.btn(t.vider) + "</div>", "c12");
   }
 
+  // Bases de ce compte encore sans accord, dont la case est connue (sans position, il n'y a rien à montrer ni
+  // à envoyer). Vide si la météo n'est pas proposée ou si la source choisie n'est pas Open-Meteo.
+  function sansAccord(d) {
+    var a = d.accords;
+    if (!a || a.enabled !== true || a.source !== "open-meteo" || !Array.isArray(a.bases)) { return []; }
+    return a.bases.filter(function (b) { return !b.consent && b.cell; }).map(function (b) { return { mp: b.mountpoint, cell: b.cell }; });
+  }
+  function bandeauMeteo(d, t) {
+    var l = sansAccord(d);
+    if (!l.length) { return ""; }
+    var ouvrir = VB.on(function () { VB.accordMeteo(CTX.main, CTX.outils, sansAccord(CTX.d), CTX.d.accords.grid_deg, function () { CTX.outils.rafraichir(); }); });
+    return '<section data-bandeau-meteo class="p" style="display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;margin-bottom:18px"><p style="margin:0;font-size:15px;line-height:1.5">' +
+      esc(t.meteoOffre(l.length, d.accords.bases.length)) + "</p>" + ouvrir + VB.btn(t.meteoVoir, "", true, ' id="bmeteo"') + "</section>";
+  }
+
   function contenu(lg, d) {
     var t = T[lg];
     VB.reg(); CTX.coches = [];
@@ -771,9 +800,10 @@
     var zn = nomZone(d, lg);
     var intro = t.intro(VB.nb(zb.length, 0, lg), lieuZone(d, lg), VB.nb(d.total, 0, lg));
     var tete = VB.on(function () { exporter(CTX.d); }) + VB.btn(t.exporter, "down") + (gestion ? VB.on(function () { relier(CTX.main, CTX.outils); }) + VB.btn(t.relier, "plus", true) : "");
+    var meteo = bandeauMeteo(d, t);
     var f = filtres(d, lg, t);
     var cad = cadre(d, zb);
-    return VB.ph(t.titre, esc(intro), tete) +
+    return VB.ph(t.titre, esc(intro), tete) + meteo +
       '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + f[0] +
       VB.card("pin", t.carte(esc(zn)), esc(t.positions(zb.filter(function (b) { return b.lat !== null && b.lon !== null; }).length)), carte(d, zb, lg, t, cad) + legende(zb, t, cad.hors, lg), "c7") +
       cote(d, zb, lg, t) + liste(d, l, lg, t, gestion) + altitude(d, zb, lg, t) + mouvement(d, zb, lg, t) + "</div>" +

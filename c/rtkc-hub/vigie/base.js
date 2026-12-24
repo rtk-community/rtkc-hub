@@ -6,7 +6,8 @@
 // /api/v1/bases-extras, /api/v1/sessions, /api/v1/updates/releases, …/update-offers (« Proposer au
 // propriétaire », propre au hub C : proposer, retirer ; accepter ou refuser pour le propriétaire). Les réglages de la
 // fiche (interrupteurs, antenne, état, identifiants, archivage, position ECEF, propriétaire) sont
-// dans « Accès et droits », avec la comparaison avec une station EPN (…/tropo/epn, propre au hub C).
+// dans « Accès et droits », avec la comparaison avec une station EPN (…/tropo/epn, propre au hub C)
+// et l'accord du propriétaire pour la météo (…/meteo/accord, propre au hub C).
 (function () {
   "use strict";
   var esc = VB.esc, MONO = VB.MONO;
@@ -108,6 +109,10 @@
       archT: function (mp) { return "Archiver " + mp + " ?"; }, archX: "La base est retirée de la sourcetable et sa source est coupée. L’historique est conservé.", archivee2: function (mp) { return mp + " archivée."; },
       enregistre: "Enregistré.", ecef: "Position de référence ECEF", ecefDroite: "mètres", ecefAide: "Ou « Adopter » une position calculée par un levé absolu (Autres données, plus bas).",
       ecefFaux: "Position ECEF invalide : saisissez X, Y et Z en mètres, à une distance du centre de la Terre comprise entre 6 300 et 6 400 km.",
+      meT: "Météo de cette base", meJ: "J’accepte que le hub demande la météo de la zone de cette base", meOui: "Accord donné", meNon: "Le propriétaire n’a pas donné son accord.",
+      meSans: "Cette base n’a pas de propriétaire : personne ne peut donner l’accord.", meDistante: "Base lue sur un autre caster : non concernée.", mePos: "La base n’a pas de position enregistrée.",
+      meOff: "Le hub ne contacte aucun service météo. Rien ne sort.", meAutre: "La source météo choisie sur ce hub n’est pas Open-Meteo : l’accord n’est pas proposé ici.", mePart: "Point envoyé à Open-Meteo", mePartirait: "Point qui serait envoyé", meRetirer: "Retirer l’accord",
+      meRetirerQ: function (mp) { return "Retirer l’accord de " + mp + " ?"; }, meRetirerX: "Le hub ne demandera plus la météo de cette base. Seul son propriétaire pourra redonner l’accord.", meRetire: "Accord retiré.",
       proprio: "Propriétaire et accès", proprioDroite: "", proprietaire: "Propriétaire", aucun: "Aucun", origine: "Origine", origines: { local: "Locale (la station se connecte au hub)", remote: "Distante (le hub lit un autre caster)" },
       hote: "Caster distant", vpn: "Adresse VPN", aucune: "aucune", lectureSeule: "Votre compte voit ces réglages sans pouvoir les changer.",
       autres: "Autres données", autresDroite: "levé, adoption PPP, troposphère, RINEX",
@@ -246,6 +251,10 @@
       archT: function (mp) { return "Archive " + mp + "?"; }, archX: "The base leaves the sourcetable and its source is cut. The history is kept.", archivee2: function (mp) { return mp + " archived."; },
       enregistre: "Saved.", ecef: "ECEF reference position", ecefDroite: "metres", ecefAide: "Or “Adopt” a position computed by an absolute survey (Other data, below).",
       ecefFaux: "Invalid ECEF position: enter X, Y and Z in metres, at a distance from the Earth's centre between 6,300 and 6,400 km.",
+      meT: "Weather for this base", meJ: "I agree that the hub requests weather for this base’s area", meOui: "Consent given", meNon: "The owner has not given consent.",
+      meSans: "This base has no owner: nobody can give consent.", meDistante: "Base read from another caster: not concerned.", mePos: "The base has no recorded position.",
+      meOff: "The hub contacts no weather service. Nothing is sent.", meAutre: "The weather source chosen on this hub is not Open-Meteo: consent is not offered here.", mePart: "Point sent to Open-Meteo", mePartirait: "Point that would be sent", meRetirer: "Withdraw consent",
+      meRetirerQ: function (mp) { return "Withdraw the consent of " + mp + "?"; }, meRetirerX: "The hub will no longer request the weather of this base. Only its owner can give consent again.", meRetire: "Consent withdrawn.",
       proprio: "Owner and access", proprioDroite: "", proprietaire: "Owner", aucun: "None", origine: "Origin", origines: { local: "Local (the station connects to the hub)", remote: "Remote (the hub reads another caster)" },
       hote: "Remote caster", vpn: "VPN address", aucune: "none", lectureSeule: "Your account sees these settings without being able to change them.",
       autres: "Other data", autresDroite: "survey, PPP adoption, troposphere, RINEX",
@@ -858,8 +867,59 @@
       valeur: b.owner_id === null || b.owner_id === undefined ? "0" : String(b.owner_id) }) + '</div><div style="margin:12px 0">' + VB.on(enregistrerProprio) + VB.btn(t.enregistrer, "check", true) + "</div>"
       : VB.kv(t.proprietaire, esc(nom));
     corps += VB.kv(t.origine, esc(t.origines[b.origin] || b.origin)) + (b.origin === "remote" ? VB.kv(t.hote, esc((b.remote_host || "—") + (b.remote_port ? ":" + b.remote_port : ""))) : "") +
-      VB.kv(t.vpn, esc(b.vpn_address || t.aucune));
+      VB.kv(t.vpn, esc(b.vpn_address || t.aucune)) + meteoBase(d, t);
     return VB.card("hub", t.proprio, "", corps, "c5");
+  }
+  // Météo de cette base : accord du propriétaire, lu à l'ouverture de l'onglet « Accès et droits » (GET
+  // …/meteo/accord : une lecture pure, aucun appel à la source). Le propriétaire a l'interrupteur ; l'équipe
+  // voit l'état en image, et un administrateur peut retirer un accord donné, jamais en donner un. Un hub sans
+  // cette route (404) : rien n'est affiché. L'accord n'est proposé que pour Open-Meteo, que le dialogue nomme.
+  // Relu à chaque relecture de la fiche (propriétaire ou position changés entre-temps), redessiné s'il change.
+  var MET = { mp: null, vue: null, doc: undefined, n: 0, enCours: false };
+  function lireMeteo(d) {
+    var n = ++MET.n;
+    if (MET.mp !== d.mp) { MET.doc = undefined; }
+    MET.mp = d.mp; MET.vue = d;
+    if (d.b.origin !== "local") { return Promise.resolve(); }
+    return CTX.outils.api("/api/v1/bases/" + encodeURIComponent(d.mp) + "/meteo/accord").catch(function (x) { return x && x.statut === 404 ? { absent: true } : null; })
+      .then(function (r) { if (MET.n === n && JSON.stringify(r) !== JSON.stringify(MET.doc)) { MET.doc = r; rendre(); } });
+  }
+  function retirerMeteo() {
+    var t = T[lg()], d = CTX.d;
+    if (MET.enCours) { return; }
+    MET.enCours = true; rendre();
+    CTX.outils.api("/api/v1/bases/" + encodeURIComponent(d.mp) + "/meteo/accord", { methode: "PUT", corps: { enabled: false } }).then(function () {
+      VB.annonce("ok", t.meRetire);
+    }, function (x) { VB.annonce("err", VB.refus(x, lg())); }).then(function () { MET.enCours = false; VB.fermerDialogue(); rendre(); return lireMeteo(CTX.d); });
+  }
+  function meteoBase(d, t) {
+    var M = MET.mp === d.mp ? MET.doc : undefined, l = lg();
+    var tete = '<div data-meteo-base><h3 style="margin:18px 0 6px;font-size:15px;font-weight:600">' + t.meT + "</h3>";
+    var p = function (x) { return '<p style="margin:0 0 10px;font-size:13.5px;color:var(--ink2);line-height:1.5">' + x + "</p>"; };
+    if (d.b.origin !== "local") { return tete + p(t.meDistante) + "</div>"; }
+    if (M && M.absent) { return ""; }
+    if (M === undefined) { return tete + p("…") + "</div>"; }
+    if (!M) { return tete + VB.msg("mut", t.illisible) + "</div>"; }
+    var on = M.enabled === true, mienne = d.b.owner_id === d.me.id, offerte = M.available === true && M.source === "open-meteo";
+    var c = offerte ? "" : p(M.available === true ? t.meAutre : t.meOff);
+    if (!M.has_owner) { c += p(t.meSans); }
+    if (offerte && !M.cell) { c += p(t.mePos); }
+    // Interrupteur du propriétaire : pour retirer, toujours ; pour donner, seulement si la météo est proposée et
+    // que la case à montrer est connue.
+    if (mienne && (on ? M.can_withdraw : M.can_give && offerte && M.cell)) {
+      c += '<div style="display:flex;align-items:flex-start;gap:14px;margin:0 0 10px">' + VB.on(function () {
+        if (on) { retirerMeteo(); } else { VB.accordMeteo(CTX.main, CTX.outils, [{ mp: d.mp, cell: M.cell }], M.grid_deg, function () { lireMeteo(CTX.d); }); }
+      }) + '<button type="button" id="rg-meteo" class="interrupteur gd" role="switch" aria-checked="' + on + '" data-on="' + on + '" aria-labelledby="rg-meteo-l"' + (MET.enCours ? " disabled" : "") +
+        ' style="border:0;padding:0;margin-top:2px"><span></span></button><span id="rg-meteo-l" style="font-size:14px;line-height:1.5">' + t.meJ + "</span></div>";
+    } else if (M.has_owner || on) {
+      c += '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 10px"><span class="interrupteur" role="img" data-on="' + on + '" aria-label="' + esc(on ? t.meOui : t.meNon) + '"><span></span></span>' +
+        '<span style="font-size:14px;line-height:1.5">' + (on ? t.meOui : t.meNon) + "</span></div>";
+      if (on && M.can_withdraw) {
+        c += '<div style="margin:0 0 10px">' + VB.on(function () { confirmer(t.meRetirerQ(d.mp), t.meRetirerX, t.meRetirer, retirerMeteo); }) + VB.btn(t.meRetirer, "", false, ' id="rg-meteo-retirer"') + "</div>";
+      }
+    }
+    if (offerte && M.cell) { c += VB.kv(on ? t.mePart : t.mePartirait, esc(VB.pointMeteo(M.cell, M.grid_deg, l))); }
+    return tete + c + "</div>";
   }
   // Autres données (partie ajoutée de l'onglet « Accès et droits ») : levé absolu, délais
   // troposphériques et données RINEX de la base, lus à l'ouverture de l'onglet (…/surveys, …/tropo,
@@ -1411,6 +1471,7 @@
     if (!(DROITS[d.me.role] >= 2)) { main.querySelectorAll("#rg-nom,#rg-ant,#rg-arp,#rg-rep,#rg-etat,#rg-x,#rg-y,#rg-z").forEach(function (el) { el.disabled = true; }); }
     if (st.onglet === "acces") {
       if (!CTX.aut || CTX.aut.mp !== d.mp) { lireAutres(d); }
+      if (MET.vue !== d) { lireMeteo(d); }
       brancherAutres(main, d);
     }
   }
