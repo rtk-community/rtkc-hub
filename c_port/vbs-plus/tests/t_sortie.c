@@ -589,6 +589,21 @@ static void les_annonces_d_antenne_sont_comparees_une_fois_le_groupe_complet(voi
         VERIFIER(vp_flux_cumuls(f)->antennes_incoherentes == (k >= 2 ? 1u : 0u));
     }
     vp_flux_liberer(f);
+    /* Une base qui n'envoie que le 1008 : son antenne est rendue aussi. */
+    VERIFIER(vp_flux_creer(1.0, &f) == GC_OK);
+    (void)trame_de_rang(ta, 0, &taille);
+    VERIFIER(vp_flux_pousser(f, ta, taille, a(0.0)) == GC_OK);
+    size_t i = trame_de_rang(ta, 3, &taille);
+    VERIFIER(vp_flux_pousser(f, ta + i, taille, a(0.0)) == GC_OK);
+    ge_epoch_obs e;
+    epoque(4.0, 5, 4, &e);
+    VERIFIER(passer(s, f, &ra, &e, false, nullptr) == VP_SORTIE_EMISE);
+    ge_epoch_obs_free(&e);
+    vp_flux_epoque lu;
+    VERIFIER(vp_flux_prendre(f, &lu));
+    VERIFIER(strcmp(lu.antenne, ra.antenne) == 0);
+    ge_epoch_obs_free(&lu.obs);
+    vp_flux_liberer(f);
     vp_sortie_liberer(s);
 }
 

@@ -50,7 +50,7 @@ typedef struct {
     double position[3];
     double hauteur_antenne_m;
     bool reference_changee; /* première époque d'une nouvelle référence (numéro ou position) */
-    char antenne[32];
+    char antenne[32];       /* du 1033, à défaut du 1008 */
 } vp_flux_epoque;
 
 typedef struct vp_flux vp_flux;

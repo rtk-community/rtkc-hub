@@ -162,7 +162,10 @@ static int64_t en_ms(ge_epoch t) { return t.sec * 1000 + (int64_t)round(t.frac *
         e->hauteur_antenne_m = f->ref_hauteur;
     }
     e->reference_changee = f->ref_nouvelle;
-    if (f->has_ant33) memcpy(e->antenne, f->ant33, sizeof e->antenne);
+    if (f->has_ant33)
+        memcpy(e->antenne, f->ant33, sizeof e->antenne);
+    else if (f->has_ant08)
+        memcpy(e->antenne, f->ant08, sizeof e->antenne);
     f->n++;
     f->ref_nouvelle = false;
     f->epoques_depuis_ref++;
