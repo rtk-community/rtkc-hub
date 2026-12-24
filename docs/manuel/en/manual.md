@@ -1666,7 +1666,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 ```
 
 - **Backups**: every day at 02:30 in `backups/` (14 days), and before each update.
-  Copy `backups/` and `.env` off the Pi.
+  Copy `backups/`, `.env` and `.env.ssr` (if present) off the Pi.
 - **PostgreSQL 19** (since 28/11/2026): an installation that ran PostgreSQL 17 is moved once, by
   hand, to PostgreSQL 19 with `./deploy/postgres/monter-postgresql.sh`, with a rollback option
   (`docs/exploitation/montee-postgresql.md`, in French).
