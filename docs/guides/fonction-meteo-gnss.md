@@ -18,7 +18,7 @@ base et le rendre utile :
 **Où les trouver à l'écran.** Dans Vigie, rubrique **Réseau › Météo et ionosphère**. La rubrique est
 toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »,
 ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes,
-l'affichage des mesures de l'ionosphère, du contrôle EPN et de la météo de chaque base). Chaque partie a **son interrupteur**, qui passe au vert une fois
+l'affichage des mesures de l'ionosphère et de la météo de chaque base). Chaque partie a **son interrupteur**, qui passe au vert une fois
 allumé : Open-Meteo, l'agitation de l'ionosphère (ROTI), l'indice Kp, l'export SINEX-TRO et la
 comparaison avec l'EPN. Le bandeau compte les parties allumées (« 2 parties sur 4 » ; le Kp compte
 avec l'ionosphère). Seul un **administrateur** peut changer ces réglages ; un opérateur ou un
@@ -46,7 +46,8 @@ base) et le nombre de satellites. Pas de gradient : le calcul PPP n'en estime pa
    (SINEX-TRO) ». Le changement est inscrit au journal.
 2. Le retard humide vient du **calcul PPP de la base** : ce calcul s'active base par base, dans
    la fiche de la base.
-3. Le fichier se télécharge dans la **fiche de la base**, partie **Position**.
+3. Le fichier se télécharge dans la **fiche de la base**, onglet **Accès et droits**, carte
+   « Autres données ».
 
 Source : `CHANGELOG.md` (météo GNSS 1/3), `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
 
@@ -55,7 +56,9 @@ Source : `CHANGELOG.md` (météo GNSS 1/3), `docs/manuel/fr/guide-proprietaire.m
 **Ce que c'est.** À la demande d'un administrateur, le hub télécharge le fichier SINEX-TRO public
 d'une station de référence choisie, et le compare, à chaque instant donné par ce fichier, au retard mesuré à la base :
 écart brut, et écart corrigé de la différence de hauteur, avec leurs statistiques. Le résultat
-s'affiche dans la **fiche de la base**, partie **Santé et qualité**.
+s'affiche dans la **fiche de la base**, onglet **Accès et droits**, carte « Autres données », bloc
+« Comparaison avec une station EPN ». Un seul contrôle à la fois par base. Si la station est changée
+ou la comparaison éteinte pendant le téléchargement, le résultat n'est pas gardé.
 
 **Il ne donne aucun verdict** (« bon » ou « mauvais ») : les seuils restent à fixer par un
 protocole de mesure.
@@ -65,6 +68,8 @@ protocole de mesure.
 1. **Système › Données › Météo GNSS**, réglage « Contrôle EPN des délais troposphériques ». Inscrit au journal.
 2. Donnez l'**adresse** du fichier public de la station de référence : le hub n'en a **aucune
    par défaut**.
+3. Dans la fiche de la base, bloc « Comparaison avec une station EPN », un administrateur choisit la
+   station de référence, puis clique « Contrôler » pour un jour.
 
 **L'éteindre efface les comparaisons.**
 

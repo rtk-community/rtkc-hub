@@ -171,21 +171,24 @@ function hubNeuf(o) {
       const t = await s.texte();
       for (const phrase of ['Éteint d’origine', 'Le hub ne contacte aucun service météo. Rien ne sort.', 'Ce que vous pouvez allumer aujourd’hui :',
         'l’indice Kp, affiché sur cette page', 'l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base',
+        'la comparaison de ces retards avec une station du réseau EPN, à lire dans la fiche de chaque base',
         'un essai d’Open-Meteo sur un lieu public, avec la valeur reçue', 'À venir, pas encore dans cette version :',
         'Une base n’est interrogée que si son propriétaire a donné son accord.',
         'Ce que le temps et l’ionosphère changent pour vos bases. Rien ne remplace vos mesures GNSS.']) {
         ok(t.includes(phrase), 'page éteinte : « ' + phrase + ' »');
       }
       // Le bandeau ne promet que ce que la page tient : ce que ce lot ne montre pas encore (avis d'antenne,
-      // mesures ROTI, résultat EPN, météo par base) est sous « À venir », jamais dans la liste du jour.
+      // mesures ROTI, météo par base) est sous « À venir », jamais dans la liste du jour.
       const jour = (await s.bandeau.locator('[data-mt-liste="aujourdhui"]').innerText()).replace(/\s+/g, ' ');
       const futur = (await s.bandeau.locator('[data-mt-liste="a-venir"]').innerText()).replace(/\s+/g, ' ');
-      for (const mot of ['neige', 'orage', 'avis', 'ROTI', 'EPN', 'météo du modèle', 'chaque base dont']) {
+      for (const mot of ['neige', 'orage', 'avis', 'ROTI', 'météo du modèle', 'chaque base dont']) {
         ok(!jour.includes(mot), 'page éteinte : « ' + mot + ' » n\'est pas promis pour aujourd\'hui');
       }
-      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne', 'ROTI', 'comparaison avec l’EPN', 'la météo du modèle pour chaque base dont le propriétaire est d’accord']) {
+      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne', 'ROTI', 'la météo du modèle pour chaque base dont le propriétaire est d’accord']) {
         ok(futur.includes(mot), 'page éteinte : « ' + mot + ' » est annoncé « à venir »');
       }
+      // Le résultat de la comparaison EPN se lit dans la fiche d'une base : il n'est plus « à venir ».
+      ok(!futur.includes('EPN'), 'page éteinte : la comparaison avec l\'EPN n\'est plus annoncée « à venir »');
       ok(!/Ce que vous verriez en allumant/.test(t), 'page éteinte : plus de promesse générale « ce que vous verriez en allumant »');
       eq(await s.bandeau.locator('.interrupteur, [role=switch], button').count(), 0, 'le bandeau n\'a aucun interrupteur ni bouton (l\'interrupteur d\'ensemble n\'est pas dans ce lot)');
       const cles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-ms'), b.getAttribute('aria-checked'), b.getAttribute('data-on'), b.getAttribute('aria-label')]));
