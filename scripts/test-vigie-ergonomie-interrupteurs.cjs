@@ -77,7 +77,7 @@ essai(async ({ page, ouvrir, bloc, api }) => {
   };
   Object.assign(api, meteo);
   const ALLUMES = ['Météo et ionosphère', 'Export SINEX-TRO'];
-  const NOMS = ['Météo et ionosphère', 'Open-Meteo', 'Agitation de l’ionosphère (ROTI)', 'Indice Kp', 'Export SINEX-TRO', 'Comparaison avec l’EPN'];
+  const NOMS = ['Météo et ionosphère', 'Open-Meteo', 'Agitation mesurée par vos bases (ROTI)', 'Indice Kp de la NOAA', 'Export SINEX-TRO', 'Comparaison avec l’EPN'];
   for (const role of ['admin', 'viewer']) {
     api['/api/v1/me'].role = role;
     for (const clair of [false, true]) for (const bleu of [false, true]) {

@@ -199,7 +199,7 @@ function hubNeuf(o) {
         'fenêtre d\'allumage : les réglages qui seront posés sont dits avant (adresse, débit, quota, âge)');
       ok(!t.includes('NOAA') || t.includes('donnez l’adresse du fichier de la NOAA'), 'Kp sans adresse : la fenêtre n\'annonce pas que le hub contactera la NOAA');
       ok(!t.includes('la NOAA (indice Kp'), 'Kp sans adresse : pas de ligne « la NOAA (indice Kp : rien n\'est envoyé) »');
-      eq(await s.dlg.locator('[data-mt-dlg-liste] li').allInnerTexts(), ['Indice Kp : coupé. Indice Kp pas prêt : donnez l’adresse du fichier de la NOAA (Avancé).',
+      eq(await s.dlg.locator('[data-mt-dlg-liste] li').allInnerTexts(), ['Indice Kp de la NOAA : coupé. Indice Kp pas prêt : donnez l’adresse du fichier de la NOAA (Avancé).',
         'Comparaison avec l’EPN : coupé. Donnez l’adresse du fichier pour allumer.'], 'fenêtre d\'allumage : les deux parties pas prêtes, chacune avec sa raison');
       eq(await s.dlg.locator('.pied button').evaluateAll((bs) => bs.map((b) => b.textContent.trim())), ['Annuler', 'Allumer'], 'fenêtre d\'allumage : « Annuler » et « Allumer »');
       eq(await s.page.evaluate(() => document.activeElement && document.activeElement.textContent.trim()), 'Annuler', 'la fenêtre s\'ouvre sur « Annuler »');
@@ -241,7 +241,7 @@ function hubNeuf(o) {
       eq(await s.etats(), ['source=true', 'roti=true', 'kp=false', 'sinex-tro=true', 'epn=false'], 'après « Allumer » : Open-Meteo, ROTI et SINEX-TRO allumés ; Kp et EPN restent coupés');
       eq(await s.bandeau.locator('[data-mt-pas-pret]').evaluateAll((ls) => ls.map((l) => l.getAttribute('data-mt-pas-pret'))), ['kp', 'epn'], 'bandeau : les deux parties pas prêtes sont nommées');
       const tb = await s.texteBandeau();
-      ok(tb.includes('Indice Kp : coupé. Indice Kp pas prêt : donnez l’adresse du fichier de la NOAA (Avancé).'), 'bandeau : « Indice Kp pas prêt : donnez l\'adresse du fichier de la NOAA (Avancé). »');
+      ok(tb.includes('Indice Kp de la NOAA : coupé. Indice Kp pas prêt : donnez l’adresse du fichier de la NOAA (Avancé).'), 'bandeau : « Indice Kp pas prêt : donnez l\'adresse du fichier de la NOAA (Avancé). »');
       ok(tb.includes('Comparaison avec l’EPN : coupé. Donnez l’adresse du fichier pour allumer.'), 'bandeau : l\'EPN reste coupée et dit pourquoi');
       ok(!h.requetes.includes('GET ' + R.kp), 'Kp resté coupé : la page ne lit pas l\'indice (aucun téléchargement déclenché)');
       eq(await s.bloc.locator('[data-mt-source]').innerText(), 'Source : Open-Meteo en ligne — gratuit, réservé à l’usage non commercial', 'panneau Open-Meteo : la source posée est dite « en ligne »');
@@ -344,7 +344,7 @@ function hubNeuf(o) {
       eq(await s.etats(), ['source=true', 'roti=false', 'kp=false', 'sinex-tro=false', 'epn=false'], 'après le refus : la page montre l\'état rendu par le hub (Open-Meteo allumé, le reste coupé)');
       ok((await s.texteBandeau()).includes('1 partie sur 4'), 'après le refus : « 1 partie sur 4 », rien n\'est annoncé allumé sans l\'être');
       const ta = (await s.bandeau.locator('[data-mt-arret]').innerText()).replace(/\s+/g, ' ');
-      ok(ta.includes('le hub a refusé « Agitation de l’ionosphère (ROTI) »') && ta.includes('refus d\'essai du faux hub') && ta.includes('Rien d’autre n’a été envoyé.'),
+      ok(ta.includes('le hub a refusé « Agitation mesurée par vos bases (ROTI) »') && ta.includes('refus d\'essai du faux hub') && ta.includes('Rien d’autre n’a été envoyé.'),
         'après le refus : la page dit quelle partie le hub a refusée, pourquoi, et que rien d\'autre n\'est parti');
       eq(await s.bandeau.locator('[data-mt-arret] button').evaluateAll((bs) => bs.map((b) => b.textContent.trim())), ['Réessayer ce qui reste'], 'après le refus : le bouton « Réessayer ce qui reste »');
       // Une relecture périodique garde le message et son bouton tant qu'il reste quelque chose à faire.
@@ -376,8 +376,8 @@ function hubNeuf(o) {
       await s.bloc.locator('[data-partie="roti"] .interrupteur[data-on="true"]').waitFor();
       h.ecritures.length = 0; h.refuserLaNieme = 1;
       await s.bandeau.locator('[data-mt-arret] button').click();
-      await s.bandeau.locator('[data-mt-arret]').filter({ hasText: 'Indice Kp' }).waitFor();
-      ok((await s.bandeau.locator('[data-mt-arret]').innerText()).includes('le hub a refusé « Indice Kp »'), 'ionosphère déjà allumée : le refus nomme l\'indice Kp, pas la mesure ROTI');
+      await s.bandeau.locator('[data-mt-arret]').filter({ hasText: 'Indice Kp de la NOAA' }).waitFor();
+      ok((await s.bandeau.locator('[data-mt-arret]').innerText()).includes('le hub a refusé « Indice Kp de la NOAA »'), 'ionosphère déjà allumée : le refus nomme l\'indice Kp, pas la mesure ROTI');
       eq(h.ecritures.length, 1, 'ionosphère déjà allumée : arrêt au premier refus');
       await s.fermer();
     }
@@ -547,7 +547,7 @@ function hubNeuf(o) {
       await s.bandeau.locator('[data-mt-arret]').waitFor();
       await calme(s);
       const t = (await s.bandeau.locator('[data-mt-arret]').innerText()).replace(/\s+/g, ' ');
-      ok(t.includes('pas de réponse du hub pendant l’envoi de « Agitation de l’ionosphère (ROTI) »') && t.includes('Ce réglage a peut-être été appliqué.'), 'liaison coupée au deuxième PUT : la page dit que le hub n\'a pas répondu et que le réglage a peut-être été appliqué');
+      ok(t.includes('pas de réponse du hub pendant l’envoi de « Agitation mesurée par vos bases (ROTI) »') && t.includes('Ce réglage a peut-être été appliqué.'), 'liaison coupée au deuxième PUT : la page dit que le hub n\'a pas répondu et que le réglage a peut-être été appliqué');
       ok(!/refusé|object Object/.test(t), 'liaison coupée : ni « refusé », ni « [object Object] »');
       eq(await s.etats(), ['source=true', 'roti=true', 'kp=false', 'sinex-tro=false', 'epn=false'], 'liaison coupée : la page relit le hub et montre le réglage qu\'il avait bien appliqué');
       coupe = false; h.ecritures.length = 0;

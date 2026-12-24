@@ -10,11 +10,11 @@
 METEO_MODULES_SRC = src/meteo_openmeteo.c src/meteo_france.c src/meteo_module_essai.c
 METEO_PUR = src/meteo_sources.c $(METEO_MODULES_SRC) src/meteo_http.c src/buf.c
 METEO_LIBS = -levent_openssl -levent_pthreads -levent -lssl -lcrypto -ljansson -lm -lpthread
-HUB_SRC += src/meteo_sources.c $(METEO_MODULES_SRC) src/routes_meteo_sources.c
-ALL_C += tests/test_meteo_sources.c fuzz/fuzz_meteo_openmeteo.c
+HUB_SRC += src/meteo_sources.c $(METEO_MODULES_SRC) src/routes_meteo_sources.c src/meteo_bases.c src/routes_meteo_bases.c
+ALL_C += tests/test_meteo_sources.c tests/test_meteo_bases.c fuzz/fuzz_meteo_openmeteo.c
 FUZZ_TARGETS += fuzz_meteo_openmeteo
-$(B)/mh-backoffice: $(B)/meteo_sources.o $(B)/meteo_openmeteo.o $(B)/meteo_france.o $(B)/meteo_module_essai.o $(B)/routes_meteo_sources.o
-$(B)/mh-backoffice-san: src/meteo_sources.c src/meteo_openmeteo.c src/meteo_france.c src/meteo_module_essai.c src/routes_meteo_sources.c src/meteo_sources.h
+$(B)/mh-backoffice: $(B)/meteo_sources.o $(B)/meteo_openmeteo.o $(B)/meteo_france.o $(B)/meteo_module_essai.o $(B)/routes_meteo_sources.o $(B)/meteo_bases.o $(B)/routes_meteo_bases.o
+$(B)/mh-backoffice-san: src/meteo_sources.c src/meteo_openmeteo.c src/meteo_france.c src/meteo_module_essai.c src/routes_meteo_sources.c src/meteo_sources.h src/meteo_bases.c src/routes_meteo_bases.c src/meteo_bases.h src/routes_meteo_commun.h
 # Le module d'essai n'existe que dans les binaires d'essai, jamais dans celui de production.
 $(B)/mh-backoffice-san: CPPFLAGS += -DMH_METEO_MODULE_ESSAI
 
@@ -41,6 +41,19 @@ fuzz-meteo-openmeteo: $(B)/fuzz_meteo_openmeteo
 	mkdir -p fuzz/corpus/fuzz_meteo_openmeteo
 	$(B)/fuzz_meteo_openmeteo -max_total_time=$(FUZZ_SECONDS) -max_len=65536 -timeout=10 -rss_limit_mb=2048 \
 	  -print_final_stats=1 fuzz/corpus/fuzz_meteo_openmeteo fuzz/seeds/fuzz_meteo_openmeteo
+# « Bases couvertes » (src/routes_meteo_bases.c) : partie pure, sans base ni réseau.
+METEO_BASES_SRC = src/meteo_bases.c src/buf.c
+$(B)/test-meteo-bases-san: tests/test_meteo_bases.c $(METEO_BASES_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_meteo_bases.c $(METEO_BASES_SRC) -o $@
+$(B)/test-meteo-bases-vg: tests/test_meteo_bases.c $(METEO_BASES_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_meteo_bases.c $(METEO_BASES_SRC) -o $@
+.PHONY: meteo-bases-check meteo-bases-valgrind
+check: meteo-bases-check
+meteo-bases-check: $(B)/test-meteo-bases-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-meteo-bases-san
+valgrind: meteo-bases-valgrind
+meteo-bases-valgrind: $(B)/test-meteo-bases-vg
+	$(VG) $(B)/test-meteo-bases-vg
 # De bout en bout : hub C seul sur une base jetable (127.0.0.1) et faux serveur Open-Meteo.
 essai-meteo-sources: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_meteo_sources.py --c $(B)/mh-backoffice-san

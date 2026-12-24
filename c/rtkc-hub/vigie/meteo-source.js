@@ -64,7 +64,6 @@ var VigieMeteoSource = (function () {
         inconnu: "L’essai n’a pas abouti."
       },
       analyse: "Dernière analyse", pression: "pression", temperature: "température", humidite: "humidité", nonFourni: "non fourni par ce modèle",
-      attribLicence: "licence", attribModele: "valeurs d’un modèle, par case d’environ 11 km",
       avance: "Avancé (adresse, cases, cadence)",
       url: "Adresse d’Open-Meteo",
       urlAide: "Adresse complète, avec {lat} et {lon} à la place de la position. Nommez un modèle avec « models= », par exemple dwd_icon_seamless.",
@@ -136,7 +135,6 @@ var VigieMeteoSource = (function () {
         inconnu: "The try did not complete."
       },
       analyse: "Latest analysis", pression: "pressure", temperature: "temperature", humidite: "humidity", nonFourni: "not provided by this model",
-      attribLicence: "licence", attribModele: "model values, per cell of about 11 km",
       avance: "Advanced (address, cells, pace)",
       url: "Open-Meteo address",
       urlAide: "Full address, with {lat} and {lon} in place of the position. Name a model with “models=”, for example dwd_icon_seamless.",
@@ -179,12 +177,6 @@ var VigieMeteoSource = (function () {
   function hote(url) { try { return new URL(String(url).replace(/[{}]/g, "")).hostname.toLowerCase().replace(/\.$/, ""); } catch (e) { return ""; } }
   function nf(n, lg, dec) { return VR.nombre(n, lg, dec || 0); }
   function minutes(s) { return String(Math.round(Number(s) / 60 * 100) / 100); }
-
-  function attribution(lg, mention) {
-    var x = T[lg], lien = function (h, t) { return '<a href="' + h + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">' + t + "</a>"; };
-    return '<p data-attribution-meteo style="margin:12px 0 0;font-size:12.5px;line-height:1.55;color:var(--mut)">' + lien("https://open-meteo.com/", "Weather data by Open-Meteo.com") + " · " + x.attribLicence + " " +
-      lien("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") + " · " + esc(x.attribModele) + (mention ? " · " + esc(mention) : "") + "</p>";
-  }
 
   // Modèle demandé par une adresse : « refuse » (modèle écarté), « absent » (service en ligne sans « models= » :
   // il choisirait lui-même, et rendrait en France un modèle écarté) ou null.
@@ -279,12 +271,6 @@ var VigieMeteoSource = (function () {
     return { nom: nom, sorte: sorte, texte: texte, geste: geste };
   }
 
-  function heureUtc(t) {
-    var dt = new Date(Number(t) * 1000);
-    if (isNaN(dt.getTime())) { return "—"; }
-    var p = function (n) { return String(n).padStart(2, "0"); };
-    return p(dt.getUTCDate()) + "/" + p(dt.getUTCMonth() + 1) + " " + p(dt.getUTCHours()) + ":" + p(dt.getUTCMinutes()) + " UTC";
-  }
   function blocEssai(lg, d, M) {
     var x = T[lg], choix = LIEUX.map(function (l) { return [l[0], esc(lg === "en" ? LIEUX_EN[l[0]] || l[0] : l[0])]; });
     var h = '<div class="reg"><span style="width:38px;flex:none"></span><div style="flex:1 1 auto;min-width:0"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="fg" style="flex:0 1 220px">' +
@@ -296,8 +282,8 @@ var VigieMeteoSource = (function () {
       h += '<div data-mt-essai="' + esc(code) + '">' + S.message(code === "ok" ? "ok" : "warn", esc(texte));
       if (code === "ok" && o) {
         var val = function (v, dec, unite) { return typeof v === "number" ? nf(v, lg, dec) + " " + unite : x.nonFourni; };
-        h += '<p data-mt-valeurs style="margin:10px 0 0;font-size:14px;line-height:1.6">' + esc(x.analyse) + " : " + esc(heureUtc(o.t_valid)) + " · " + esc(x.pression) + " " + esc(val(o.p_hpa, 1, "hPa")) + " · " +
-          esc(x.temperature) + " " + esc(val(o.t_c, 1, "°C")) + " · " + esc(x.humidite) + " " + esc(val(o.rh_pct, 0, "%")) + "</p>" + attribution(lg, null);
+        h += '<p data-mt-valeurs style="margin:10px 0 0;font-size:14px;line-height:1.6">' + esc(x.analyse) + " : " + esc(Vigie.heureUtc(o.t_valid)) + " · " + esc(x.pression) + " " + esc(val(o.p_hpa, 1, "hPa")) + " · " +
+          esc(x.temperature) + " " + esc(val(o.t_c, 1, "°C")) + " · " + esc(x.humidite) + " " + esc(val(o.rh_pct, 0, "%")) + "</p>" + Vigie.attributionMeteo(lg, null, d.src.grid_deg);
       }
       h += "</div>";
     }
@@ -329,7 +315,7 @@ var VigieMeteoSource = (function () {
   }
 
   return {
-    id: "open-meteo", icone: "courbe", classe: "c12", ETATS: ETATS, attribution: attribution, gardeRefusee: gardeRefusee,
+    id: "open-meteo", icone: "courbe", classe: "c12", ETATS: ETATS, gardeRefusee: gardeRefusee,
     titre: function (lg) { return T[lg].titre; },
     lire: function (api, d) {
       return Promise.all([VR.lire(api, ROUTE), VR.lire(api, "/api/v1/meteo/sources/status")]).then(function (r) { d.src = r[0]; d.srcEtat = r[1]; });

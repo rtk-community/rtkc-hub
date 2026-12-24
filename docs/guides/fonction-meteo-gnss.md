@@ -17,8 +17,7 @@ base et le rendre utile :
 
 **Où les trouver à l'écran.** Dans Vigie, rubrique **Réseau › Météo et ionosphère**. La rubrique est
 toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »,
-ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes,
-l'affichage des mesures de l'ionosphère, du contrôle EPN et de la météo de chaque base).
+ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes).
 
 **Un geste pour tout allumer ou tout éteindre.** L'interrupteur du bandeau est l'**interrupteur
 d'ensemble**. Un clic ouvre une fenêtre qui dit quels services seront contactés, ce qui sera réglé et
@@ -65,7 +64,8 @@ base) et le nombre de satellites. Pas de gradient : le calcul PPP n'en estime pa
    SINEX-TRO ». Le changement est inscrit au journal.
 2. Le retard humide vient du **calcul PPP de la base** : ce calcul s'active base par base, dans
    la fiche de la base.
-3. Le fichier se télécharge dans la **fiche de la base**, partie **Position**.
+3. Le fichier se télécharge dans la **fiche de la base**, onglet **Accès et droits**, carte
+   « Autres données ».
 
 Source : `CHANGELOG.md` (météo GNSS 1/3), `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
 
@@ -74,7 +74,9 @@ Source : `CHANGELOG.md` (météo GNSS 1/3), `docs/manuel/fr/guide-proprietaire.m
 **Ce que c'est.** À la demande d'un administrateur, le hub télécharge le fichier SINEX-TRO public
 d'une station de référence choisie, et le compare, à chaque instant donné par ce fichier, au retard mesuré à la base :
 écart brut, et écart corrigé de la différence de hauteur, avec leurs statistiques. Le résultat
-s'affiche dans la **fiche de la base**, partie **Santé et qualité**.
+s'affiche dans la **fiche de la base**, onglet **Accès et droits**, carte « Autres données », bloc
+« Comparaison avec une station EPN ». Un seul contrôle à la fois par base. Si la station est changée
+ou la comparaison éteinte pendant le téléchargement, le résultat n'est pas gardé.
 
 **Il ne donne aucun verdict** (« bon » ou « mauvais ») : les seuils restent à fixer par un
 protocole de mesure.
@@ -84,6 +86,8 @@ protocole de mesure.
 1. **Réseau › Météo et ionosphère**, panneau « Troposphère », sous « Avancé » : donnez
    l'**adresse** du fichier public de la station de référence. Le hub n'en a **aucune par défaut**.
 2. Même panneau, interrupteur « Comparaison avec l'EPN ». Inscrit au journal.
+3. Dans la fiche de la base, bloc « Comparaison avec une station EPN », un administrateur choisit la
+   station de référence, puis clique « Contrôler » pour un jour.
 
 **L'éteindre efface les comparaisons.**
 
@@ -93,12 +97,23 @@ Source : `CHANGELOG.md` (météo GNSS 2/3), `AGENTS.md` § 4 ter.
 
 **ROTI.** Pour chaque base, le hub calcule toutes les 5 minutes un indice de l'agitation de
 l'ionosphère, à partir des mesures sur deux fréquences du flux de la base. Il garde **24 heures**
-de valeurs par base. Vigie ne les affiche pas encore (c'est à venir) : elles se lisent par l'API,
-`GET /api/v1/bases/{mp}/iono`.
+de valeurs par base. L'équipe du hub les voit à deux endroits :
+
+- **Réseau › Météo et ionosphère**, panneau « Ionosphère » : la médiane du réseau et la base la plus
+  agitée (celle dont la médiane est la plus haute), avec un lien vers sa fiche. Seules comptent les
+  bases mesurées depuis moins d'une heure, ni archivées ni en quarantaine. Si les mesures se sont
+  arrêtées, la page le dit, avec l'heure de la dernière. Par l'API : `GET /api/v1/meteo/iono/bases` ;
+- la **fiche d'une base**, onglet « Qualité » : la courbe des 24 dernières heures. Par l'API :
+  `GET /api/v1/bases/{mp}/iono` (`detail=false` : sans le détail par satellite).
+
+Ce sont des valeurs brutes : le hub ne dit pas à partir de quand l'agitation gêne la mesure.
 
 **Kp.** L'indice public de la NOAA (agence américaine) peut s'y ajouter. Le hub n'a **aucune
 adresse par défaut** : l'administrateur la donne. Le hub le relit au plus tous les quarts d'heure
-et ne montre que l'échelle « G » publiée par la NOAA.
+et ne montre que l'échelle « G » publiée par la NOAA. Le même panneau affiche la valeur, le niveau G
+s'il y a un orage magnétique, et la courbe de 72 heures. Si rien n'a été reçu, il le dit, avec l'âge de
+la dernière tentative. Une valeur de plus de 9 heures est dite ancienne : la page ne conclut plus, ni au
+calme ni à l'orage. Cette limite est provisoire.
 
 **L'allumer :** **Réseau › Météo et ionosphère**, panneau « Ionosphère » (inscrit au journal). L'indice Kp suit la mesure de l'ionosphère : il ne marche que si
 elle est allumée, et la page le dit. Éteindre la mesure garde le réglage du Kp. Quand on la rallume
@@ -153,7 +168,53 @@ du hub (seule l'identité du programme, « RTK Community-hub »).
 
 **Accord par base.** Éteint par défaut : tant que le propriétaire de la base ne l'a pas donné, la
 base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un administrateur peut le
-**retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve).
+**retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve). À l'écran : page
+**Bases**, bandeau « Voir et décider », ou fiche d'une base, onglet « Accès et droits », rangée « Météo
+de cette base ». Le point qui serait envoyé est montré avant l'accord.
+
+**Lire les valeurs d'une base.** Fiche de la base, onglet **Qualité**, carte « Météo de cette base » :
+la dernière analyse et son âge, la pression, la température et l'humidité du modèle, puis les courbes
+de pression et de température sur sept jours. La carte n'apparaît que si Open-Meteo est allumé.
+
+- Elle est réservée à **l'équipe du hub** (administrateur, opérateur). Le propriétaire voit son
+  accord, pas les valeurs.
+- **Ouvrir la fiche peut faire partir un appel** vers Open-Meteo, si la valeur gardée a dépassé le
+  délai de relecture. Une fiche laissée ouverte n'en demande une autre que lorsque la dernière
+  analyse dépasse l'âge maximal, et une fois par heure au plus. Si le hub n'a pas pu répondre, la
+  carte le dit et la fiche réessaie au bout de 5 minutes.
+- Une valeur trop ancienne est dite « trop ancienne » et n'est plus montrée comme valeur courante,
+  même si la fiche reste ouverte. L'heure de l'analyse est en UTC.
+- Sans aucune valeur, la carte dit si la source est en panne, en pause ou arrêtée.
+- La pression est **ramenée à l'altitude de l'antenne** si la correction d'altitude est réglée ; la
+  carte montre alors les deux pressions et dit que le hub a modifié la valeur. Sinon elle dit
+  pourquoi. Les courbes restent à l'altitude du modèle. Voir
+  [Correction d'altitude](meteo-altitude-ign.md).
+- Sans accord, aucun chiffre n'est montré, même si une base voisine de la même case a donné le sien.
+
+**Voir quelles bases sont couvertes.** Réseau › Météo et ionosphère, panneau **Bases couvertes** : « 12 bases
+couvertes sur 40 », la liste des bases avec leur dernière valeur gardée, et ce qui manque aux autres. Le
+panneau n'apparaît que si Open-Meteo est allumé.
+
+- L'ouvrir ou le relire **ne fait partir aucun appel** : il montre seulement ce que le hub a déjà reçu.
+- Une base couverte a un accord et une position. Les bases distantes ne sont pas concernées.
+- « Voir les bases sans accord » filtre la liste. « Prévenir les propriétaires sans accord »
+  (administrateur) envoie **un courriel par propriétaire**, quel que soit le nombre de ses bases, et au plus
+  un tous les 7 jours. **Ce n'est pas un accord** : le courriel mène à la page Bases, où le propriétaire
+  choisit. Un propriétaire sans adresse de courriel, ou dont le compte est fermé, n'est pas prévenu.
+- Ce rappel suit le réglage « Prévenir le propriétaire » (Système › Données), **éteint d'origine**, et
+  demande un courriel du hub réglé (`SMTP_URL`, `SMTP_FROM`) et un journal des actions gardé au moins 7 jours.
+- Si trois courriels de suite ne partent pas, l'envoi s'arrête. Si le hub s'arrête pendant un envoi, le
+  courriel en cours se termine et aucun autre ne part. Dans les deux cas, les propriétaires qui n'ont rien reçu
+  restent à prévenir : relancez le rappel.
+- Une base sans valeur dit pourquoi : si Open-Meteo est en panne, en pause, arrêté ou à bout de quota, la liste
+  l'écrit au lieu de promettre une valeur.
+- Le budget affiché (8 relevés par case et par jour) est celui d'un relevé régulier **qui n'existe pas
+  encore** : aujourd'hui, un appel ne part que lorsque l'équipe ouvre la fiche d'une base couverte. S'il y a plus
+  de cases que le quota n'en porte, la page le dit ; avec l'offre gratuite et un quota de 8 000 ou plus, elle dit
+  qu'un serveur local est nécessaire pour les autres cases.
+
+Par l'API : `GET /api/v1/meteo/bases` (équipe) et `POST /api/v1/meteo/accord/rappel` (administrateur).
+
 **L'appel d'essai de l'administrateur respecte aussi l'accord** : il est refusé (code 409, rien n'est
 envoyé) sur une case où se trouve une base du hub alors qu'aucune base de cette case n'a donné son
 accord. Une case sans base, ou avec au moins une base d'accord, passe.
@@ -305,8 +366,9 @@ Source : `c/rtkc-hub/src/meteo_sources.h`, `docs/conception/meteo-sources.md`, `
 | Contrôle EPN | les comparaisons par base | effacées |
 | ROTI et Kp | 24 heures de valeurs par base | tout est effacé |
 | Sources météo | pression, température, humidité par case de la grille, **31 jours** par défaut (réglable de 1 à 365), et le compteur d'appels du jour | les valeurs sont effacées ; le compteur du jour, une pause demandée par le service (429) et une suspension sont gardés |
+| Rappel d'accord aux propriétaires | au journal des actions : numéro du compte prévenu, date, nombre de bases ; **ni nom ni adresse** | gardé la durée du journal (182 jours au plus) |
 
-Aucune de ces fonctions ne concerne les rovers ni des données personnelles.
+Aucune de ces fonctions ne concerne les rovers. Seule donnée personnelle : les numéros de compte du rappel d'accord.
 
 Source : `CHANGELOG.md` (météo GNSS 1/3 à 3/3).
 

@@ -18,6 +18,8 @@ un FAUX serveur de produits SINEX-TRO sur 127.0.0.1 (aucun accès à l'EPN), éc
     produit gzip identique au produit en clair ; aucun seuil ni verdict ; gardée et relue ;
   - produit amont : 404, illisible, « .Z », trop gros, redirection : 502 sans rien garder ;
     station absente : 404 ; requêtes reçues : GET, adresse développée, aucun identifiant ;
+  - pendant un téléchargement qui dure : un second contrôle de la même base est refusé (409, un seul
+    téléchargement) ; station changée ou contrôle éteint : résultat ni gardé ni rendu (409) ;
   - éteint de nouveau : comparaisons effacées.
 
   tools/base_jetable.sh python3 -I tools/essai_meteo_epn.py [--c build/mh-backoffice-san]
@@ -35,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -133,6 +136,7 @@ class Produits:
     def __init__(self):
         self.fichiers = {}
         self.requetes = []
+        self.porte = None  # threading.Event : la réponse attend qu'elle s'ouvre
 
     def demarrer(self):
         prod = self
@@ -140,6 +144,8 @@ class Produits:
         class H(http.server.BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 prod.requetes.append((self.command, self.path, dict(self.headers)))
+                if prod.porte:
+                    prod.porte.wait(20)
                 rep = prod.fichiers.get(self.path.split('?')[0])
                 if rep is None:
                     self.send_response(404)
@@ -387,6 +393,48 @@ def essais(args, st, racine):
         s, _ = appel(port, 'PUT', B, admin, {'station': 'ZIMM00CHE'})
         s, _ = appel(port, 'POST', C, admin)
         verifier('nouvelle comparaison', s == 200, str(s))
+        s, e = appel(port, 'POST', C, admin)
+        verifier('contrôle suivant accepté (verrou rendu)', s == 200, f'{s} {message(e)}')
+
+        print('Pendant un téléchargement qui dure')
+        psql(st['pg_port'], "DELETE FROM settings WHERE key = 'meteo:epn:dernier:CT01'")
+
+        def pendant(action):
+            """Lance un contrôle, attend que le faux serveur l'ait reçu, fait « action », puis laisse répondre."""
+            avant, prod.porte, rendu = len(prod.requetes), threading.Event(), []
+            fil = threading.Thread(target=lambda: rendu.append(appel(port, 'POST', C, admin)))
+            fil.start()
+            try:
+                fin = time.monotonic() + 15
+                while len(prod.requetes) == avant and time.monotonic() < fin:
+                    time.sleep(0.02)
+                fait = action()
+            finally:
+                prod.porte.set()
+                fil.join(30)
+                prod.porte = None
+            return fait, rendu[0] if rendu else (0, None), len(prod.requetes) - avant
+
+        def second():
+            # Sans le refus, ce second contrôle partirait et attendrait la porte : elle s'ouvre après 3 s.
+            threading.Timer(3, prod.porte.set).start()
+            return appel(port, 'POST', C, admin)
+        (s2, e2), (s, e), recues = pendant(second)
+        verifier('second contrôle de la même base : 409', s2 == 409 and 'déjà en cours' in (e2 or {}).get('error', ''),
+                 f'{s2} {message(e2)[:200]}')
+        verifier('un seul téléchargement, premier contrôle rendu', recues == 1 and s == 200, f'{recues} {s}')
+        _, (s, e), _ = pendant(lambda: appel(port, 'PUT', B, admin, {'station': 'WTZR00DEU'}))
+        verifier('station changée pendant le contrôle : 409', s == 409, f'{s} {message(e)[:200]}')
+        s, w = appel(port, 'GET', B, admin)
+        verifier('station changée : aucun résultat de l\'ancienne station', s == 200 and w['station'] == 'WTZR00DEU'
+                 and w['last'] is None, f'{s} {message(w)[:200]}')
+        s, _ = appel(port, 'PUT', B, admin, {'station': 'ZIMM00CHE'})
+        _, (s, e), _ = pendant(lambda: appel(port, 'PUT', R, admin, {'enabled': False}))
+        n = psql(st['pg_port'], "SELECT count(*) FROM settings WHERE key LIKE 'meteo:epn:dernier:%'")
+        verifier('éteint pendant le contrôle : 409, rien de gardé', s == 409 and n == '0', f'{s} {n} {message(e)[:200]}')
+        s, _ = appel(port, 'PUT', R, admin, {'enabled': True, 'url': modele})
+        s, _ = appel(port, 'POST', C, admin)
+        verifier('rallumé : comparaison faite', s == 200, str(s))
         s, _ = appel(port, 'PUT', R, admin, {'enabled': False})
         n = psql(st['pg_port'], "SELECT count(*) FROM settings WHERE key LIKE 'meteo:epn:dernier:%'")
         verifier('éteint : comparaisons effacées', s == 200 and n == '0', f'{s} {n}')

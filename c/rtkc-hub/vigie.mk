@@ -216,6 +216,34 @@ vigie-donnees-meteo-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-donnees-meteo.cjs vigie $(B)/gen/vigie
 check: vigie-donnees-meteo-check
 
+# Panneau « Bases couvertes » : compteur, filtre, bases distantes, rappel aux propriétaires (jamais un accord) ;
+# rien tant qu'Open-Meteo est éteint. Réponses fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-meteo-bases-check
+vigie-meteo-bases-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-meteo-bases.cjs vigie $(B)/gen/vigie
+check: vigie-meteo-bases-check
+
+# Ionosphère visible : médiane du réseau, base la plus agitée, Kp avec l'échelle de la NOAA, courbe de 24 h
+# dans la fiche d'une base ; rien tant que c'est éteint. Réponses fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-meteo-iono-check
+vigie-meteo-iono-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-meteo-iono.cjs vigie $(B)/gen/vigie
+check: vigie-meteo-iono-check
+
+# Fiche d'une base et page Bases : accord du propriétaire pour la météo, valeurs et courbes du modèle (équipe
+# seulement, rien si la source est éteinte, une lecture par heure au plus). Réponses fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-base-meteo-check
+vigie-base-meteo-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-base-meteo.cjs --faux vigie $(B)/gen/vigie
+check: vigie-base-meteo-check
+
+# Fiche d'une base : comparaison avec une station EPN (éteinte d'origine), avec tous les rôles. Réponses
+# fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-base-epn-check
+vigie-base-epn-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-base-epn.cjs --faux vigie $(B)/gen/vigie
+check: vigie-base-epn-check
+
 .PHONY: vigie-interrupteurs-check
 vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie

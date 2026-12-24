@@ -16,6 +16,8 @@
  *   POST /api/v1/meteo/sources/{id}/essai      administrateur : UN appel à la demande (compté, journalisé)
  *   GET  /api/v1/bases/{mp}/meteo?days=1..31   personnel : valeurs de la cellule de la base
  *   PUT  /api/v1/bases/{mp}/meteo/accord       propriétaire de la base (donner), ou administrateur (retirer)
+ *   GET  /api/v1/bases/{mp}/meteo/accord       propriétaire de la base, ou personnel : accord, et case qui partirait
+ *   GET  /api/v1/meteo/accord/mes-bases        tout compte : ses propres bases locales, avec ou sans accord
  *
  * Quand le module est allumé, la lecture d'une base (GET .../meteo) rafraîchit sa cellule si la
  * dernière valeur a plus de « refresh_s » (même principe que l'indice Kp : à la première lecture qui
@@ -48,12 +50,13 @@
 #include "query.h"
 #include "routes.h"
 #include "routes_bases.h"
+#include "routes_meteo_commun.h"
 
 #include "mh_common.h"
 
 #define CLE "meteo:sources"
 #define CLE_ETAT "meteo:sources:etat:"
-#define CLE_ACCORD "meteo:accord:"
+#define CLE_ACCORD MH_METEO_CLE_ACCORD
 #define CLE_ALT "meteo:sources:altitude" /* réglage de la correction d'altitude (meteo_alt.h) */
 #define NOTE                                                                                                           \
 	"Valeurs d'un modèle météo public rangées par cellule de grille (jamais la position exacte de la base) ; "     \
@@ -1508,6 +1511,171 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
+/* ------------------------------------------------------------------ lecture des accords (aucun appel sortant, aucune écriture) */
+
+/* Pourquoi la météo n'est pas proposée sur ce hub, ou nullptr si elle l'est (source allumée, module choisi,
+ * adresse réglée : le même ordre que la lecture des valeurs d'une base). */
+static const char *source_absente(const mh_meteo_reglage *g)
+{
+	if (!g->actif)
+		return "sources météo éteintes";
+	int rang = g->module[0] ? mh_meteo_module_rang(g->module) : -1;
+	if (rang < 0)
+		return "aucun module choisi";
+	return g->m[rang].url[0] ? nullptr : "adresse du module non réglée";
+}
+
+/* Source choisie (identifiant du module, jamais son adresse) ; null si aucune. */
+static json_t *vue_source(const mh_meteo_reglage *g)
+{
+	return g->module[0] ? json_string(g->module) : json_null();
+}
+
+/* {lat, lon} du centre de la case de la base (colonnes `clat`, `clat` + 1 de la ligne) : ce qui partirait vers
+ * la source, jamais la position exacte. null si la base n'a pas de position. */
+static json_t *vue_case(const PGresult *r, int ligne, int clat, int pas_cd)
+{
+	mh_meteo_cellule cel;
+	if (PQgetisnull(r, ligne, clat) || PQgetisnull(r, ligne, clat + 1) ||
+	    !mh_meteo_cellule_de(strtod(PQgetvalue(r, ligne, clat), nullptr), strtod(PQgetvalue(r, ligne, clat + 1), nullptr), pas_cd, &cel))
+		return json_null();
+	return json_pack("{s:f, s:f}", "lat", (double)cel.lat_cd / 100.0, "lon", (double)cel.lon_cd / 100.0);
+}
+
+/* Mention d'origine de la source choisie : connue pour Open-Meteo seulement, null sinon. Cette route ne rend
+ * aucune valeur : `modified` est donc toujours null. */
+static json_t *vue_attribution(const mh_meteo_reglage *g)
+{
+	if (strcmp(g->module, "open-meteo") != 0)
+		return json_null();
+	return json_pack("{s:s, s:s, s:s, s:s, s:n}", "text", "Weather data by Open-Meteo.com", "url", "https://open-meteo.com/",
+			 "license", "CC BY 4.0", "license_url", "https://creativecommons.org/licenses/by/4.0/", "modified");
+}
+
+/* GET /api/v1/bases/{mp}/meteo/accord : le propriétaire de la base, ou le personnel. `enabled` : accord donné
+ * (comme la réponse du PUT) ; `available` : la météo est proposée sur ce hub ; `reason` : ce qui empêche de
+ * demander la météo de cette base, null si rien ; `can_give`, `can_withdraw` : ce que CE compte peut faire
+ * maintenant (mêmes règles que le PUT) ; `cell` est rendue même sans accord : c'est ce qui partirait. */
+void mh_h_c_seul_bases_meteo_accord_lire(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) != 0) {
+		mh_db_release(c->app->db, db);
+		return;
+	}
+	size_t mpl;
+	PGresult *r = nullptr;
+	const char *mp = mh_bases_path(c, "mp", &mpl);
+	if (!mp)
+		goto out;
+	if (!mh_valid_mountpoint(mp, mpl) || strlen(mp) != mpl) {
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		goto out;
+	}
+	const char *v[2] = {mp, CLE_ACCORD};
+	r = mh_q(db,
+		 "SELECT b.owner_id, b.lat, b.lon, s.key IS NOT NULL FROM bases b"
+		 " LEFT JOIN settings s ON s.key = $2 || b.mountpoint AND s.value = '{\"enabled\": true}'::jsonb"
+		 " WHERE b.mountpoint = $1 AND b.origin = 'local' AND b.state <> 'archived'",
+		 2, v, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		goto out;
+	}
+	if (PQntuples(r) != 1) {
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		goto out;
+	}
+	bool proprietaire = !PQgetisnull(r, 0, 0);
+	bool mienne = proprietaire && mh_db_i64(r, 0, 0) == u.id;
+	if (!mienne && !mh_staff(c, &u))
+		goto out;
+	mh_meteo_reglage g;
+	bool ill;
+	if (reglage_lire(db, &g, &ill, nullptr) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto out;
+	}
+	bool accord = PQgetvalue(r, 0, 3)[0] == 't';
+	const char *absente = source_absente(&g), *raison = absente;
+	json_t *cel = vue_case(r, 0, 1, g.grille_cd);
+	if (!raison && !accord)
+		raison = proprietaire ? "pas d'accord pour cette base" : "base sans propriétaire : personne ne peut donner l'accord";
+	else if (!raison && json_is_null(cel))
+		raison = "position de la base inconnue";
+	json_t *doc = json_pack("{s:s, s:b, s:b, s:s?, s:b, s:b, s:b, s:o, s:f, s:o, s:o}", "mountpoint", mp, "enabled", accord,
+				"available", absente == nullptr, "reason", raison, "can_give", mienne && !accord, "can_withdraw",
+				accord && (mienne || u.role >= MH_ROLE_ADMIN), "has_owner", proprietaire, "cell", cel, "grid_deg",
+				(double)g.grille_cd / 100.0, "source", vue_source(&g), "attribution", vue_attribution(&g));
+	if (doc)
+		mh_resp_json(c, 200, doc);
+	else
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+out:
+	PQclear(r);
+	mh_user_free(&u);
+	mh_db_release(c->app->db, db);
+}
+
+/* GET /api/v1/meteo/accord/mes-bases : tout compte connecté, SES bases locales non archivées seulement (jamais
+ * celles d'un autre, même pour un administrateur). `enabled` : la météo est proposée sur ce hub. */
+void mh_h_c_seul_meteo_accord_mes_bases(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) != 0) {
+		mh_db_release(c->app->db, db);
+		return;
+	}
+	PGresult *r = nullptr;
+	mh_meteo_reglage g;
+	bool ill;
+	if (reglage_lire(db, &g, &ill, nullptr) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto out;
+	}
+	char moi[24];
+	snprintf(moi, sizeof moi, "%" PRId64, (int64_t)u.id);
+	const char *v[2] = {moi, CLE_ACCORD};
+	r = mh_q(db,
+		 "SELECT b.mountpoint, b.lat, b.lon, s.key IS NOT NULL FROM bases b"
+		 " LEFT JOIN settings s ON s.key = $2 || b.mountpoint AND s.value = '{\"enabled\": true}'::jsonb"
+		 " WHERE b.owner_id = $1::bigint AND b.origin = 'local' AND b.state <> 'archived' ORDER BY b.mountpoint",
+		 2, v, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		goto out;
+	}
+	json_t *bases = json_array();
+	json_int_t sans = 0;
+	for (int i = 0; bases && i < PQntuples(r); i++) {
+		bool accord = PQgetvalue(r, i, 3)[0] == 't';
+		sans += !accord;
+		json_t *b = json_pack("{s:s, s:b, s:o}", "mountpoint", PQgetvalue(r, i, 0), "consent", accord, "cell",
+				      vue_case(r, i, 1, g.grille_cd));
+		if (!b || json_array_append_new(bases, b) != 0) {
+			json_decref(bases);
+			bases = nullptr;
+		}
+	}
+	json_t *doc = bases ? json_pack("{s:b, s:o, s:I, s:f, s:o}", "enabled", source_absente(&g) == nullptr, "bases", bases,
+					"without_consent", sans, "grid_deg", (double)g.grille_cd / 100.0, "source", vue_source(&g))
+			    : nullptr;
+	if (doc)
+		mh_resp_json(c, 200, doc);
+	else
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+out:
+	PQclear(r);
+	mh_user_free(&u);
+	mh_db_release(c->app->db, db);
+}
+
 /* GET /api/v1/bases/{mp}/meteo?days=1..31 */
 void mh_h_c_seul_bases_meteo(mh_ctx *c)
 {
@@ -1656,4 +1824,27 @@ out:
 	mh_qfields_free(q, 1);
 	mh_user_free(&u);
 	mh_db_release(c->app->db, db);
+}
+
+/* ------------------------------------------------------------------ prêté aux autres routes météo (routes_meteo_commun.h) */
+
+mh_db *mh_meteo_entree(mh_ctx *c, mh_user *u, bool admin)
+{
+	return entree(c, u, admin);
+}
+
+int mh_meteo_reglage_charger(mh_db *db, mh_meteo_reglage *g)
+{
+	bool illisible;
+	return reglage_lire(db, g, &illisible, nullptr);
+}
+
+const char *mh_meteo_absente(const mh_meteo_reglage *g)
+{
+	return source_absente(g);
+}
+
+json_t *mh_meteo_attribution(const mh_meteo_reglage *g)
+{
+	return vue_attribution(g);
 }

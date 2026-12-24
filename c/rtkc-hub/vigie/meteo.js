@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Interface Vigie du hub C, Réseau › Météo et ionosphère : la page, le bandeau d'état et ce que les
 // panneaux ont en commun (interrupteurs, champs, volets, barre « Enregistrer »). Un fichier par panneau :
-// meteo-source.js (Open-Meteo), meteo-iono.js (ionosphère), meteo-tropo.js (troposphère).
+// meteo-source.js (Open-Meteo), meteo-bases.js (bases couvertes), meteo-iono.js (ionosphère), meteo-tropo.js (troposphère).
 // Tout est éteint d'origine. La page ne fait que des lectures à l'ouverture ; un interrupteur envoie un
 // seul PUT, au clic ; « Enregistrer » ne sert qu'aux champs.
 // L'interrupteur d'ensemble (le « maître », dans le bandeau) vit dans la page, pas au serveur : après une
@@ -13,11 +13,11 @@
 // Aucune requête de la page ne sort du hub, aucune ne lit les rovers. Une seule lecture peut faire agir le
 // hub : celle de l'indice Kp, faite seulement quand il est allumé (le hub télécharge alors son fichier, au
 // plus toutes les 15 minutes). Aucune couleur en dur : seulement les couleurs de la feuille de style.
-/* global Vigie, VR, Systeme, VigieMeteoSource, VigieMeteoIono, VigieMeteoTropo */
+/* global Vigie, VR, Systeme, VigieMeteoSource, VigieMeteoBases, VigieMeteoIono, VigieMeteoTropo */
 (function () {
   "use strict";
   var S = Systeme, esc = Vigie.esc;
-  var PANNEAUX = [VigieMeteoSource, VigieMeteoIono, VigieMeteoTropo];
+  var PANNEAUX = [VigieMeteoSource, VigieMeteoBases, VigieMeteoIono, VigieMeteoTropo];
   var T = {
     fr: {
       titre: "Météo et ionosphère",
@@ -26,12 +26,13 @@
       origine: "Éteint d’origine",
       rien: "Le hub ne contacte aucun service météo. Rien ne sort.",
       verriez: "Ce que vous pouvez allumer aujourd’hui :",
-      apports: ["l’indice Kp, affiché sur cette page ;",
+      apports: ["l’agitation de l’ionosphère mesurée par vos propres bases (ROTI) et l’indice Kp, affichés sur cette page ;",
         "l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base ;",
+        "la comparaison de ces retards avec une station du réseau EPN, à lire dans la fiche de chaque base ;",
+        "la météo du modèle pour chaque base dont le propriétaire est d’accord, à lire dans la fiche de la base ;",
         "un essai d’Open-Meteo sur un lieu public, avec la valeur reçue."],
       aVenir: "À venir, pas encore dans cette version :",
-      futurs: ["un avis quand la neige, le vent ou l’orage menacent une antenne ;",
-        "l’affichage de l’agitation de l’ionosphère mesurée par vos propres bases (ROTI), de la comparaison avec l’EPN et de la météo du modèle pour chaque base dont le propriétaire est d’accord. Ces parties se règlent déjà ici."],
+      futurs: ["un avis quand la neige, le vent ou l’orage menacent une antenne."],
       accord: "Une base n’est interrogée que si son propriétaire a donné son accord.",
       allumer: "Pour une seule partie : son interrupteur, juste dessous.",
       maitreSous: "Un geste pour tout allumer ou tout éteindre.",
@@ -96,12 +97,13 @@
       origine: "Off by default",
       rien: "The hub contacts no weather service. Nothing goes out.",
       verriez: "What you can turn on today:",
-      apports: ["the Kp index, shown on this page;",
+      apports: ["the ionosphere activity measured by your own bases (ROTI) and the Kp index, shown on this page;",
         "the tropospheric delay export (SINEX-TRO), to download from each base’s page;",
+        "the comparison of these delays with a station of the EPN network, to read on each base’s page;",
+        "the model weather for each base whose owner agrees, to read on the base’s page;",
         "an Open-Meteo try on a public place, with the value received."],
       aVenir: "Coming later, not in this version yet:",
-      futurs: ["a notice when snow, wind or storms threaten an antenna;",
-        "the display of ionosphere activity measured by your own bases (ROTI), of the EPN comparison and of model weather for each base whose owner agrees. These parts can already be set here."],
+      futurs: ["a notice when snow, wind or storms threaten an antenna."],
       accord: "A base is queried only if its owner has given consent.",
       allumer: "For a single part: its own switch, just below.",
       maitreSous: "One switch turns everything on or off.",
@@ -349,8 +351,8 @@
       return '<li data-mt-pas-pret="' + esc(q.cle) + '">' + esc(x.pasPret(q.nom, q.raison)) + (admin(d) && q.champ ? ' <a href="#' + q.panneau + '" data-mt-vers="' + q.panneau + '" data-mt-volet="' + q.volet +
         '" data-mt-champ="' + q.champ + '" style="text-decoration:underline;display:inline-block;padding:12px 4px;margin:-12px 0">' + esc(x.ouvrirChamp) + "</a>" : "") + "</li>";
     }).join("");
-    return '<section class="p c12" data-mt="bandeau" data-etat="active">' + tete(true, esc(x.parties(n, ps.length))) + sous +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + puces + "</div>" +
+    return '<section class="p c12" data-mt="bandeau" data-etat="active">' + tete(true, esc(x.parties(n, ps.length)) + (d.bases ? ' · <span data-mt-compteur>' + esc(VigieMeteoBases.compteur(lg, d)) + "</span>" : "")) + sous +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + puces + "</div>" + (d.bases ? VigieMeteoBases.suivant(lg, d) : "") +
       (pas ? '<ul data-mt-liste="pas-pret" style="margin:10px 0 0;padding-left:22px;font-size:14px;line-height:1.7;color:var(--ink2);max-width:80ch">' + pas + "</ul>" : "") + p(esc(x.accord)) + droits + "</section>";
   }
 
@@ -385,7 +387,9 @@
   function charger(api) {
     return VR.lire(api, "/api/v1/me").then(function (me) {
       var d = { me: me };
-      return Promise.all(PANNEAUX.map(function (p) { return p.lire(api, d); })).then(function () { return d; });
+      // « Bases couvertes » en second : ce panneau ne demande rien au hub quand Open-Meteo est éteint.
+      return Promise.all(PANNEAUX.filter(function (p) { return p !== VigieMeteoBases; }).map(function (p) { return p.lire(api, d); }))
+        .then(function () { return VigieMeteoBases.lire(api, d); }).then(function () { return d; });
     });
   }
 
@@ -420,7 +424,11 @@
       if (f) { f.focus({ preventScroll: true }); }
       focusApres = null;
     }
-    if (!M.admin) { S.relier(main, {}); return; }
+    // Gestes de lecture (filtrer, afficher la suite) : pour toute l'équipe, sans aucune écriture.
+    var gestes = d.bases ? VigieMeteoBases.gestes(lg, d, {
+      ouvrir: function (id) { ouvrirVolet(main, id); }, viser: function (id) { viser(main, id); }, relire: function () { outils.rafraichir(); }
+    }) : {};
+    if (!M.admin) { S.relier(main, gestes); return; }
     var champs = tousChamps(lg, d, M);
     var barre = main.querySelector(".save > span"), boutons = main.querySelectorAll(".save button");
     // La barre n'apparaît que lorsqu'un champ a changé : les interrupteurs, eux, s'appliquent au clic.
@@ -655,6 +663,7 @@
       var a = p.actions ? p.actions(lg, d, ctx) : {};
       Object.keys(a).forEach(function (k) { actions[k] = a[k]; });
     });
+    Object.keys(gestes).forEach(function (k) { actions[k] = gestes[k]; });
     S.relier(main, actions);
   }
 
@@ -663,7 +672,7 @@
     titre: { fr: T.fr.titre, en: T.en.titre },
     intervalle: 60000,
     charger: charger, contenu: contenu, brancher: brancher,
-    // Raccourcis de l'Index : meteo.html#maitre (l'interrupteur d'ensemble), #open-meteo, #ionosphere, #troposphere.
+    // Raccourcis de l'Index : meteo.html#maitre (l'interrupteur d'ensemble), #open-meteo, #bases, #ionosphere, #troposphere.
     destination: function (id, main) {
       if (id === "maitre") {
         var m = main.querySelector("[data-mt-maitre]"), b = main.querySelector('[data-mt="bandeau"]');

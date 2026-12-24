@@ -40,6 +40,7 @@
 #include <string.h>
 #include <sys/socket.h>
 
+#include "fond.h"
 #include "garde.h"
 #include "log.h"
 #include "quotas.h"
@@ -986,6 +987,7 @@ static void on_signal(evutil_socket_t sig, short what, void *arg)
 		return;
 	mh_info("arrêt demandé (signal %d)", (int)sig);
 	s->shutting_down = true;
+	mh_fond_demander_arret();
 	if (s->plain)
 		evconnlistener_disable(s->plain);
 	if (s->tls)

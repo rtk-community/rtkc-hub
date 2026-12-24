@@ -24,7 +24,7 @@ const SRC_C = path.resolve(DIR, '..', 'src', 'routes_meteo_sources.c');
 
 const R = {
   src: '/api/v1/meteo/sources/settings', etat: '/api/v1/meteo/sources/status', essai: '/api/v1/meteo/sources/open-meteo/essai',
-  iono: '/api/v1/meteo/iono/settings', kp: '/api/v1/meteo/kp', tro: '/api/v1/meteo/sinex-tro/settings', epn: '/api/v1/meteo/epn/settings',
+  iono: '/api/v1/meteo/iono/settings', kp: '/api/v1/meteo/kp', reseau: '/api/v1/meteo/iono/bases', tro: '/api/v1/meteo/sinex-tro/settings', epn: '/api/v1/meteo/epn/settings',
 };
 const OM_URL = 'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=surface_pressure,temperature_2m,relative_humidity_2m&models=dwd_icon_seamless';
 const BRUT = 'Cannot initialize WeatherVariable from invalid String value brut_de_la_source';
@@ -44,7 +44,8 @@ function hubNeuf(o) {
     essai: null,           // réponse forcée de l'essai : { status, json }
     autres: o.autres || [], // modules en plus dans modules[] (jamais montrés)
     iono: { enabled: false, elevation_mask_deg: 15, default_elevation_mask_deg: 15, kp_enabled: false, kp_url: '', setting_unreadable: false },
-    kp: { enabled: true, source: 'NOAA SWPC', unit: 'Kp', latest: { t: 1798000000, kp: 3.33, g_scale: 'G0' }, fetched_at: 1798000100, error: null, series: [], note: '' },
+    kp: { enabled: true, source: 'NOAA SWPC', unit: 'Kp', latest: { t: '2026-12-23T03:06:40Z', kp: 3.33, g_scale: 0 }, fetched_at: '2026-12-23T03:08:20Z', error: null, series: [], note: '' },
+    roti: { enabled: true, mask_deg: 15, unit: 'TECU/min', window_s: 3600, bases: [], network: { median: null, max: null, worst: null }, note: '' },
     tro: { enabled: false, agency: 'MLP', default_agency: 'MLP', setting_unreadable: false },
     epn: { enabled: false, url: '', setting_unreadable: false, placeholders: ['{YYYY}', '{DOY}', '{SITE}'] },
     ecritures: [], lectures: [], sorties: [],
@@ -79,6 +80,7 @@ function hubNeuf(o) {
       if (p === R.etat) return { json: etatSource() };
       if (p === R.iono) return { json: h.iono };
       if (p === R.kp) return { json: h.kp };
+      if (p === R.reseau) return { json: Object.assign({}, h.roti, { enabled: h.iono.enabled }) };
       if (p === R.tro) return { json: h.tro };
       if (p === R.epn) return { json: h.epn };
       return { status: 404, json: { error: 'route inconnue', code: 'not_found' } };
@@ -170,33 +172,41 @@ function hubNeuf(o) {
       eq(await s.bandeau.getAttribute('data-etat'), 'coupe', 'hub neuf : bandeau à l\'état coupé');
       const t = await s.texte();
       for (const phrase of ['Éteint d’origine', 'Le hub ne contacte aucun service météo. Rien ne sort.', 'Ce que vous pouvez allumer aujourd’hui :',
-        'l’indice Kp, affiché sur cette page', 'l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base',
+        'l’agitation de l’ionosphère mesurée par vos propres bases (ROTI) et l’indice Kp, affichés sur cette page', 'l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base',
+        'la comparaison de ces retards avec une station du réseau EPN, à lire dans la fiche de chaque base',
         'un essai d’Open-Meteo sur un lieu public, avec la valeur reçue', 'À venir, pas encore dans cette version :',
         'Une base n’est interrogée que si son propriétaire a donné son accord.',
         'Ce que le temps et l’ionosphère changent pour vos bases. Rien ne remplace vos mesures GNSS.']) {
         ok(t.includes(phrase), 'page éteinte : « ' + phrase + ' »');
       }
-      // Le bandeau ne promet que ce que la page tient : ce que ce lot ne montre pas encore (avis d'antenne,
-      // mesures ROTI, résultat EPN, météo par base) est sous « À venir », jamais dans la liste du jour.
+      // Le bandeau ne promet que ce que la page tient : ce qui n'est pas encore montré (avis
+      // d'antenne) est sous « À venir », jamais dans la liste du jour.
       const jour = (await s.bandeau.locator('[data-mt-liste="aujourdhui"]').innerText()).replace(/\s+/g, ' ');
       const futur = (await s.bandeau.locator('[data-mt-liste="a-venir"]').innerText()).replace(/\s+/g, ' ');
-      for (const mot of ['neige', 'orage', 'avis', 'ROTI', 'EPN', 'météo du modèle', 'chaque base dont']) {
+      for (const mot of ['neige', 'orage', 'avis']) {
         ok(!jour.includes(mot), 'page éteinte : « ' + mot + ' » n\'est pas promis pour aujourd\'hui');
       }
-      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne', 'ROTI', 'comparaison avec l’EPN', 'la météo du modèle pour chaque base dont le propriétaire est d’accord']) {
+      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne']) {
         ok(futur.includes(mot), 'page éteinte : « ' + mot + ' » est annoncé « à venir »');
       }
+      // La météo du modèle se lit dans la fiche d'une base : elle n'est plus « à venir ».
+      ok(jour.includes('la météo du modèle pour chaque base dont le propriétaire est d’accord, à lire dans la fiche de la base') && !futur.includes('météo du modèle'), 'page éteinte : la météo du modèle est promise pour aujourd\'hui, dans la fiche, avec l\'accord');
+      // Les mesures ROTI se lisent dans cette page : elles ne sont plus « à venir ».
+      ok(jour.includes('ROTI') && !futur.includes('ROTI'), 'page éteinte : les mesures ROTI sont promises pour aujourd\'hui, plus « à venir »');
+      // Le résultat de la comparaison EPN se lit dans la fiche d'une base : il n'est plus « à venir ».
+      ok(!futur.includes('EPN'), 'page éteinte : la comparaison avec l\'EPN n\'est plus annoncée « à venir »');
       ok(!/Ce que vous verriez en allumant/.test(t), 'page éteinte : plus de promesse générale « ce que vous verriez en allumant »');
       eq(await s.bandeau.locator('.interrupteur, [role=switch], button').evaluateAll((es) => es.map((e) => [e.id, e.getAttribute('role'), e.getAttribute('aria-checked'), e.getAttribute('data-on'), e.getAttribute('aria-label')])),
         [['maitre', 'switch', 'false', 'false', 'Météo et ionosphère : coupé']], 'le bandeau n\'a qu\'un interrupteur, celui d\'ensemble, coupé, et aucun autre bouton');
       const cles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-ms'), b.getAttribute('aria-checked'), b.getAttribute('data-on'), b.getAttribute('aria-label')]));
-      eq(cles, [[null, 'false', 'false', 'Météo et ionosphère : coupé'], ['source', 'false', 'false', 'Open-Meteo : coupé'], ['roti', 'false', 'false', 'Agitation de l’ionosphère (ROTI) : coupé'], ['kp', 'false', 'false', 'Indice Kp : coupé'],
+      eq(cles, [[null, 'false', 'false', 'Météo et ionosphère : coupé'], ['source', 'false', 'false', 'Open-Meteo : coupé'], ['roti', 'false', 'false', 'Agitation mesurée par vos bases (ROTI) : coupé'], ['kp', 'false', 'false', 'Indice Kp de la NOAA : coupé'],
         ['sinex-tro', 'false', 'false', 'Export SINEX-TRO : coupé'], ['epn', 'false', 'false', 'Comparaison avec l’EPN : coupé']], 'l\'interrupteur d\'ensemble puis cinq interrupteurs de détail, tous coupés, chacun avec son nom et son état en mots');
       eq(await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; })), true,
         'à 1440 px, l\'interrupteur d\'ensemble et les cinq de détail sont visibles sans rien ouvrir (un geste pour allumer)');
       eq(h.ecritures, [], 'ouverture de la page : aucune écriture (ni PUT ni POST)');
       eq(h.sorties, [], 'ouverture de la page : aucune requête ne sort du hub');
       eq((h.requetes || []).filter((r) => /rovers/.test(r)), [], 'ouverture de la page : aucune requête ne contient « rovers »');
+      ok(!h.lectures.includes(R.reseau), 'ionosphère éteinte : la page ne lit pas l\'agitation du réseau');
       ok(!h.lectures.includes(R.kp), 'indice Kp éteint : la page ne lit pas /api/v1/meteo/kp (cette lecture ferait télécharger l\'indice)');
       await attribution.absente(s.bloc, 'page éteinte');
       // Une relecture périodique n'écrit rien non plus.
@@ -369,7 +379,7 @@ function hubNeuf(o) {
       const h = hubNeuf({ role }), s = await ouvrir(h);
       eq(await s.bloc.locator('[role=switch]').count(), 0, role + ' : aucun interrupteur actionnable');
       eq(await s.bloc.locator('.interrupteur[role=img]').evaluateAll((es) => es.map((e) => e.getAttribute('aria-label'))),
-        ['Météo et ionosphère : coupé', 'Open-Meteo : coupé', 'Agitation de l’ionosphère (ROTI) : coupé', 'Indice Kp : coupé', 'Export SINEX-TRO : coupé', 'Comparaison avec l’EPN : coupé'], role + ' : l\'interrupteur d\'ensemble et les cinq de détail sont des images qui disent l\'état');
+        ['Météo et ionosphère : coupé', 'Open-Meteo : coupé', 'Agitation mesurée par vos bases (ROTI) : coupé', 'Indice Kp de la NOAA : coupé', 'Export SINEX-TRO : coupé', 'Comparaison avec l’EPN : coupé'], role + ' : l\'interrupteur d\'ensemble et les cinq de détail sont des images qui disent l\'état');
       eq(await s.bloc.locator('.save').count(), 0, role + ' : pas de barre « Enregistrer »');
       eq(await s.bloc.locator('main input:not([disabled]), main select:not([disabled])').count(), 0, role + ' : aucun champ modifiable');
       ok((await s.texte()).includes('Seul un administrateur peut changer ces réglages.'), role + ' : la page dit qui peut changer');
@@ -629,7 +639,7 @@ function hubNeuf(o) {
       eq(await s.bloc.locator('#mt-etat').innerText(), 'Weather and ionosphere: off', 'anglais : « Weather and ionosphere: off »');
       const t = await s.texte();
       ok(t.includes('What weather and the ionosphere change for your bases. Nothing replaces your GNSS measurements.') && t.includes('The hub contacts no weather service. Nothing goes out.'), 'anglais : phrase de tête et page éteinte');
-      eq(await s.inter('kp').getAttribute('aria-label'), 'Kp index: off', 'anglais : nom et état de l\'interrupteur');
+      eq(await s.inter('kp').getAttribute('aria-label'), 'NOAA Kp index: off', 'anglais : nom et état de l\'interrupteur');
       ok(!/[A-ZÀ-Ý]{2,}\s+[A-ZÀ-Ý]{4,}/.test(t.replace(/SINEX-TRO|EPN|ROTI|NOAA SWPC|UTC|CC BY|GNSS|RTKC|NTRIP|VBS/g, '')), 'aucun libellé tout en majuscules');
       await s.fermer();
     }
@@ -647,8 +657,8 @@ function hubNeuf(o) {
         b.click();
         return Array.from(document.querySelectorAll('dialog.index-fonctions a')).map((a) => [a.getAttribute('href'), a.textContent.trim()]).filter((l) => l[0].indexOf('meteo.html') === 0);
       });
-      eq(index, [['meteo.html', 'Météo et ionosphère'], ['meteo.html#maitre', 'Tout allumer ou tout éteindre'], ['meteo.html#open-meteo', 'Open-Meteo'], ['meteo.html#ionosphere', 'Ionosphère · ROTI et indice Kp'], ['meteo.html#troposphere', 'Troposphère · SINEX-TRO et EPN']],
-        'Index : la page et ses quatre raccourcis (un clic pour ouvrir l\'Index, un clic pour arriver)');
+      eq(index, [['meteo.html', 'Météo et ionosphère'], ['meteo.html#maitre', 'Tout allumer ou tout éteindre'], ['meteo.html#open-meteo', 'Open-Meteo'], ['meteo.html#bases', 'Bases couvertes par la météo'], ['meteo.html#ionosphere', 'Ionosphère · ROTI et indice Kp'], ['meteo.html#troposphere', 'Troposphère · SINEX-TRO et EPN']],
+        'Index : la page et ses cinq raccourcis (un clic pour ouvrir l\'Index, un clic pour arriver)');
       await s.fermer();
     }
 

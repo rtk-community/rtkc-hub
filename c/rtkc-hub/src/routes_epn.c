@@ -21,7 +21,9 @@
  *                                                administrateur : télécharge et compare
  *
  * Le téléchargement est fait à la demande d'un administrateur (aucune tâche de fond), borné
- * (32 Mio téléchargés, 128 Mio décompressés, 60 s d'inactivité), sans redirection. AUCUN VERDICT :
+ * (32 Mio téléchargés, 128 Mio décompressés, 60 s d'inactivité), sans redirection. Un seul contrôle à
+ * la fois par base (409 pour le second) ; si la station est changée ou le contrôle éteint pendant le
+ * téléchargement, le résultat n'est ni gardé ni rendu (409). AUCUN VERDICT :
  * les écarts sont rendus bruts (AGENTS.md § 4 ter : seuil à fixer par un protocole commité).
  * Aucune donnée personnelle : positions de bases et de stations publiques.
  */
@@ -48,6 +50,7 @@
 #define CLE "meteo:epn"
 #define CLE_STATION "meteo:epn:station:"
 #define CLE_DERNIER "meteo:epn:dernier:"
+#define CLE_VERROU "meteo:epn:controle:"
 #define DELAI_S 60
 #define NOTE_SEUIL                                                                                                     \
 	"Aucun seuil ni verdict : un seuil se fixe par un protocole de mesure commité avant la mesure "             \
@@ -373,6 +376,22 @@ static json_t *comparaison_json(const char *date, const char *st, const char *ur
 			 "truncated", (json_int_t)k->tronquees, "threshold", "verdict", "note", NOTE_SEUIL);
 }
 
+/* Verrou « un seul contrôle à la fois » de la base, tenu par la connexion : 1 pris, 0 déjà tenu ailleurs, -1 (base). */
+static int verrou_prendre(mh_db *db, const char *mp)
+{
+	const char *v[2] = {CLE_VERROU, mp};
+	PGresult *r = mh_q(db, "SELECT pg_try_advisory_lock(hashtextextended($1 || $2, 0))", 2, v, nullptr);
+	int pris = mh_db_ok(r) && PQntuples(r) == 1 ? (PQgetvalue(r, 0, 0)[0] == 't' ? 1 : 0) : -1;
+	PQclear(r);
+	return pris;
+}
+
+static void verrou_rendre(mh_db *db, const char *mp)
+{
+	const char *v[2] = {CLE_VERROU, mp};
+	PQclear(mh_q(db, "SELECT pg_advisory_unlock(hashtextextended($1 || $2, 0))", 2, v, nullptr));
+}
+
 /* POST /api/v1/bases/{mp}/tropo/epn/check?date=AAAA-MM-JJ */
 void mh_h_c_seul_bases_tropo_epn_controle(mh_ctx *c)
 {
@@ -386,6 +405,7 @@ void mh_h_c_seul_bases_tropo_epn_controle(mh_ctx *c)
 	mh_tro_fichier f = {0};
 	mh_epn_comparaison k = {0};
 	PGresult *r = nullptr;
+	int verrou = 0;
 	const char *mp = mh_bases_path(c, "mp", &mpl);
 	if (!mp || mh_query(c, q, 1) != 0 || mh_nul_500(c, mp, mpl) || mh_tro_base_connue(c, db, mp) != 1)
 		goto out;
@@ -432,6 +452,15 @@ void mh_h_c_seul_bases_tropo_epn_controle(mh_ctx *c)
 	char url[2048];
 	if (!mh_epn_url(g.url, jour, st, url, sizeof url) || !mh_meteo_url_ok(url)) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "modèle d'adresse inutilisable : à corriger dans le réglage", 0);
+		goto out;
+	}
+	verrou = verrou_prendre(db, mp);
+	if (verrou < 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto out;
+	}
+	if (verrou == 0) {
+		mh_api_error(c, MH_E_CONFLICT, nullptr, "un contrôle est déjà en cours pour cette base : attendez sa fin", 0);
 		goto out;
 	}
 	int status = 0;
@@ -484,21 +513,32 @@ void mh_h_c_seul_bases_tropo_epn_controle(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto out;
 	}
-	const char *v[3] = {CLE_DERNIER, mp, txt};
+	/* Le téléchargement a pu durer : rien n'est gardé si la station a changé ou si le contrôle est éteint. */
+	const char *v[6] = {CLE_DERNIER, mp, txt, CLE_STATION, st, CLE};
 	r = mh_q(db,
-		 "INSERT INTO settings (key, value, updated_at) VALUES ($1 || $2, $3::jsonb, now())"
-		 " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
-		 3, v, nullptr);
+		 "INSERT INTO settings (key, value, updated_at) SELECT $1 || $2, $3::jsonb, now()"
+		 " WHERE EXISTS (SELECT 1 FROM settings WHERE key = $4 || $2 AND value->>'station' = $5)"
+		 " AND EXISTS (SELECT 1 FROM settings WHERE key = $6 AND value->'enabled' = 'true'::jsonb)"
+		 " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now() RETURNING 1",
+		 6, v, nullptr);
 	free(txt);
 	if (!mh_db_ok(r)) {
 		json_decref(doc);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto out;
 	}
+	if (PQntuples(r) == 0) {
+		json_decref(doc);
+		mh_api_error(c, MH_E_CONFLICT, nullptr,
+			     "station changée ou contrôle éteint pendant le téléchargement : résultat non gardé", 0);
+		goto out;
+	}
 	mh_info("météo : contrôle EPN d'une base (%zu époques comparées)", k.brut.n);
 	mh_resp_json(c, 200, doc);
 out:
 	PQclear(r);
+	if (verrou == 1)
+		verrou_rendre(db, mp);
 	mh_epn_liberer(&k);
 	mh_tro_liberer(&f);
 	mh_buf_free(&brut);
