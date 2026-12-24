@@ -568,11 +568,20 @@ static bool hub_user(mh_ostr u)
 /* Index de la dernière session de ce numéro (HashMap du Rust : la dernière gagne). */
 static ssize_t last_of(const mh_cnet *net, int64_t id)
 {
-	ssize_t k = -1;
-	for (size_t i = 0; i < net->n; i++)
-		if (net->v[i].id == id)
-			k = (ssize_t)i;
-	return k;
+	/* mh_mapi_net fournit un tri stable par numéro. Borne supérieure
+	 * pour retrouver la dernière session même en cas de doublon. */
+	size_t a = 0, b = net->n;
+	while (a < b) {
+		size_t m = a + (b - a) / 2;
+#ifdef MH_ESSAI_SESSIONS
+		comparaisons++;
+#endif
+		if (net->v[m].id <= id)
+			a = m + 1;
+		else
+			b = m;
+	}
+	return a && net->v[a - 1].id == id ? (ssize_t)(a - 1) : -1;
 }
 
 static int cmp_str(const void *a, const void *b)
@@ -581,6 +590,32 @@ static int cmp_str(const void *a, const void *b)
 	size_t m = x->n < y->n ? x->n : y->n;
 	int c = memcmp(x->p, y->p, m);
 	return c ? c : (x->n > y->n) - (x->n < y->n);
+}
+
+/* Les noms empruntent la mémoire du résultat SQL. Ne pas dépendre
+ * de sa collation. En cas de manque de mémoire, garder le parcours direct. */
+static mh_ostr *index_bases(const PGresult *r)
+{
+	int n = PQntuples(r);
+	mh_ostr *v = n ? calloc((size_t)n, sizeof *v) : nullptr;
+	if (v) {
+		for (int i = 0; i < n; i++)
+			v[i] = (mh_ostr){PQgetvalue(r, i, 0), (size_t)PQgetlength(r, i, 0)};
+		qsort(v, (size_t)n, sizeof *v, cmp_str);
+	}
+	return v;
+}
+
+static bool base_connue(const PGresult *r, const mh_ostr *index, mh_ostr mp)
+{
+	if (!mp.p)
+		return false;
+	if (index)
+		return bsearch(&mp, index, (size_t)PQntuples(r), sizeof *index, cmp_str) != nullptr;
+	for (int i = 0; i < PQntuples(r); i++)
+		if ((size_t)PQgetlength(r, i, 0) == mp.n && !memcmp(PQgetvalue(r, i, 0), mp.p, mp.n))
+			return true;
+	return false;
 }
 
 static bool ostr_eq(mh_ostr a, const char *b)
@@ -649,14 +684,12 @@ static int vpn_outside(mh_poller *p, mh_db *db, const mh_cnet *net, char *err, s
 		dberr(r, "bases VPN", err, el);
 		return -1;
 	}
+	mh_ostr *noms = index_bases(r);
 	for (size_t k = 0; k < net->n; k++) {
 		const mh_cnet_session *s = &net->v[k];
 		if (!ostr_eq(s->kind, "source") || !s->mountpoint.p || !s->ip.p)
 			continue;
-		bool req = false;
-		for (int i = 0; i < PQntuples(r) && !req; i++)
-			req = (size_t)PQgetlength(r, i, 0) == s->mountpoint.n &&
-			      !memcmp(PQgetvalue(r, i, 0), s->mountpoint.p, s->mountpoint.n);
+		bool req = base_connue(r, noms, s->mountpoint);
 		if (!req || memchr(s->ip.p, 0, s->ip.n) || memchr(s->mountpoint.p, 0, s->mountpoint.n))
 			continue;
 		char ip[128], key[256], msg[256];
@@ -676,6 +709,7 @@ static int vpn_outside(mh_poller *p, mh_db *db, const mh_cnet *net, char *err, s
 			(void)!mh_alert_raise_mp(db, key, "warning", "vpn", key + 12, msg);
 		}
 	}
+	free(noms);
 	PQclear(r);
 	return 0;
 }
@@ -1237,18 +1271,17 @@ static void couper_muettes(mh_poller *p, mh_db *db, const mh_cnet *net)
 		PQclear(r);
 		return;
 	}
+	mh_ostr *noms = index_bases(r);
 	size_t n = 0;
 	for (size_t i = 0; i < net->n; i++) {
 		const mh_cnet_session *x = &net->v[i];
 		if (!ostr_eq(x->kind, "source"))
 			continue;
-		bool el = false;
-		for (int k = 0; x->mountpoint.p && k < PQntuples(r) && !el; k++)
-			el = (size_t)PQgetlength(r, k, 0) == x->mountpoint.n &&
-			     !memcmp(PQgetvalue(r, k, 0), x->mountpoint.p, x->mountpoint.n);
+		bool el = base_connue(r, noms, x->mountpoint);
 		ss[n++] = (mh_muette_session){.id = x->id, .mp = x->mountpoint.p, .mpn = x->mountpoint.n,
 					      .rx = x->received_bytes, .eligible = el};
 	}
+	free(noms);
 	PQclear(r);
 	struct timespec t;
 	clock_gettime(CLOCK_MONOTONIC, &t);
@@ -1429,7 +1462,8 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 		i64s(s->id, id);
 		if (s->has_port)
 			i64s(s->port, port);
-		ts_text(mh_instant_us(start[last_of(&net, s->id)]), started);
+		mh_instant ouverture = start[last_of(&net, s->id)];
+		ts_text(mh_instant_us(ouverture), started);
 		i64s(s->received_bytes, rx);
 		i64s(s->sent_bytes, tx);
 		if (s->has_position) {
@@ -1531,7 +1565,7 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 			if (s->ip.p)
 				ips[nips++] = s->ip;
 			char rerr[512];
-			if (rv_observe(p, db, s, sid, start[last_of(&net, s->id)].s * 1000 + start[last_of(&net, s->id)].ns / 1000000,
+			if (rv_observe(p, db, s, sid, ouverture.s * 1000 + ouverture.ns / 1000000,
 				       now_ms, rerr, sizeof rerr) != 0)
 				mh_warn("suivi du rover %" PRId64 " : %s", s->id, rerr);
 		} else if (k && !strcmp(k, "vbsd")) {
