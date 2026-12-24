@@ -713,6 +713,31 @@ static void un_saut_de_cycle_d_une_base_est_repare_a_l_entier_pres(void)
     fermer(jumelle, nullptr);
 }
 
+/* Une époque où la base `muette` se tait (SIZE_MAX : aucune). */
+static int epoque_sans(vp_veille *v, const vp_scene *s, size_t k, size_t muette)
+{
+    const ge_epoch_obs *obs[VP_N_BASES];
+    for (size_t q = 0; q < VP_N_BASES; q++) obs[q] = q == muette ? nullptr : vp_scene_base(s, q, k);
+    return vp_veille_epoque(v, s->run.receivers[0].truth[k].t, obs, VP_N_BASES, &s->run.nav);
+}
+
+static void une_base_qui_se_tait_ne_garde_rien_de_l_epoque_precedente(void)
+{
+    vp_scene *s = scene(VP_SC_CALME, 660.0, 1);
+    vp_veille *v = s ? veille_de(s, nullptr) : nullptr;
+    VERIFIER(s && v);
+    for (size_t k = 0; s && v && k < s->n; k++) {
+        VERIFIER(epoque_sans(v, s, k, k >= 650 ? 2 : SIZE_MAX) == GC_OK);
+        if (k < 640) continue;
+        vp_td_base td;
+        double var;
+        VERIFIER(vp_veille_td(v, 2, &td) == (k < 650));
+        VERIFIER(vp_veille_variation_zwd(v, 2, &var) == (k < 650));
+        VERIFIER(vp_veille_td(v, 1, &td) && vp_veille_variation_zwd(v, 1, &var));
+    }
+    fermer(s, v);
+}
+
 static void un_signal_bien_plus_faible_que_chez_les_voisines_est_mis_en_quarantaine(void)
 {
     vp_scene *s = scene(VP_SC_CALME, 60.0, 5);
@@ -1011,6 +1036,7 @@ int main(void)
     ESSAI(le_doppler_voit_un_saut_que_le_reste_ne_voit_pas);
     ESSAI(un_signal_bien_plus_faible_que_chez_les_voisines_est_mis_en_quarantaine);
     ESSAI(un_saut_de_cycle_d_une_base_est_repare_a_l_entier_pres);
+    ESSAI(une_base_qui_se_tait_ne_garde_rien_de_l_epoque_precedente);
     ESSAI(une_base_a_horloge_libre_est_rendue_comme_le_calcul_a_la_main);
     ESSAI(apres_une_longue_absence_la_premiere_epoque_rendue_est_entierement_ramenee);
     ESSAI(une_seule_correction_d_horloge_au_total);

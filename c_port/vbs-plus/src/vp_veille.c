@@ -1604,6 +1604,8 @@ static void juger_bases(vp_veille *v)
         }
         if (pas) b->pas_s = v->t_s;
         b->has_dep = n >= 2;
+        b->has_zwd_var = false;
+        b->zwd_var = 0.0;
         if (!b->has_dep) continue;
         for (int c = 0; c < 3; c++) b->dep[c] = mediane(comp[c], n);
         double plan = hypot(b->dep[0], b->dep[1]), haut = fabs(b->dep[2]);
@@ -1611,8 +1613,6 @@ static void juger_bases(vp_veille *v)
          * dernières minutes. Une variation que la troposphère ne peut pas faire, vue par toutes
          * les liaisons, est une antenne qui monte ou descend. */
         double zwd = mediane(zwds, n_zwds);
-        b->has_zwd_var = false;
-        b->zwd_var = 0.0;
         for (size_t q = 0; q < b->zwd_n; q++) {
             double age = v->t_s - b->zwd_hist_t[q];
             if (age < 0.0 || age > r->base_zwd_s) continue;
@@ -1889,7 +1889,14 @@ int vp_veille_epoque(vp_veille *v, ge_epoch t, const ge_epoch_obs *const *obs, s
     double dt = t_s - v->t_s;
     v->t_s = t_s;
     v->n_ev = 0;
-    for (size_t ib = 0; ib < v->n_bases; ib++) v->bases[ib].alerte = false;
+    for (size_t ib = 0; ib < v->n_bases; ib++) {
+        /* Rien de l'époque précédente ne doit rester sur une base qui se tait. */
+        base *b = &v->bases[ib];
+        b->alerte = false;
+        b->td = (vp_td_base){0};
+        b->td_fit = false;
+        b->n_tdl = 0;
+    }
     for (size_t ib = 0; ib < v->n_bases; ib++) {
         base *b = &v->bases[ib];
         const ge_epoch_obs *o = ib < n ? obs[ib] : nullptr;
