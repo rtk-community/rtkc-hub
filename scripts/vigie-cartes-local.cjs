@@ -17,7 +17,7 @@ const commun = {
   me: { id: 1, username: 'essai', role: 'admin', auth: 'session' },
   'branding/name': { name: 'Hub' }, branding: { tagline: '' },
   overview: { bases: { active: 10000 }, alerts_open: {}, alerts_unacked: {} },
-  'demo/settings': { active: false }, 'fond-carte/settings': { enabled: false }
+  'demo/settings': { active: false }, 'host/release': { banner: null }, 'fond-carte/settings': { enabled: false }
 };
 
 async function local(lire, essayer) {

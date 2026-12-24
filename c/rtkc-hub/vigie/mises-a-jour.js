@@ -45,15 +45,19 @@
       vEtat: { disponible: function (v) { return "Version " + v + " disponible"; }, a_jour: "À jour : aucune version publiée plus récente", non_annoncee: "Une version publiée plus récente existe",
         aucune_publiee: "Aucune version du hub n’est encore publiée", aucune_proposee: "Aucune version à proposer à ce hub", divergente: "Comparaison impossible avec les versions publiées", non_verifiable: "Impossible à vérifier" },
       vCourt: { disponible: "version disponible", a_jour: "à jour", non_annoncee: "version à venir", aucune_publiee: "aucune version publiée", aucune_proposee: "aucune version proposée", divergente: "non comparable", non_verifiable: "non vérifiable" },
-      vPlus: { non_annoncee: "Son annonce est étalée sur plusieurs jours et n’est pas encore arrivée à ce hub. « Rechercher » la montre tout de suite.",
+      vPlus: { non_annoncee: "Son annonce est étalée sur plusieurs jours et n’est pas encore arrivée à ce hub. « Rechercher » la montre sans attendre son tour, en 5 minutes au plus.",
         aucune_publiee: "Le hub suit le code de sa branche ; la première version publiée s’affichera ici.", aucune_proposee: "Les versions publiées sont suspendues ou candidates.",
         divergente: "Le code installé a des modifications qui ne sont dans aucune version publiée : rien n’est proposé." },
-      vRaison: { no_report: "La machine n’a pas encore envoyé de lecture des versions publiées. On ne sait pas si une version attend.",
-        failed: "La dernière lecture du dépôt du hub a échoué (réseau, dépôt ou liste des versions). On ne sait pas si une version attend.",
-        stale: "La dernière lecture réussie est trop ancienne. On ne sait pas si une version attend.",
-        partial: "Une partie de la liste des versions publiées n’a pas pu être lue. On ne sait pas si une version attend.",
+      vRaison: { no_report: "La machine n’a pas encore envoyé de lecture des versions publiées.",
+        failed: "La dernière lecture du dépôt du hub a échoué (réseau, dépôt ou liste des versions).",
+        stale: "La dernière lecture réussie est trop ancienne.",
+        partial: "Une partie de la liste des versions publiées n’a pas pu être lue.",
         history: "La machine n’a pas pu comparer le code installé avec les versions publiées.",
         unfinished: "Une mise à jour du hub n’est pas allée au bout : le code est récupéré, mais il n’est pas en service. La relancer avec « Mettre à jour le hub »." },
+      vInconnu: "On ne sait pas si une version attend.", vEncore: "Cette version était proposée à la dernière recherche réussie ; on ne sait pas si elle l’est encore, ni s’il y en a une plus récente.",
+      vInacheve: "La dernière mise à jour n’est pas allée au bout : le code est récupéré, mais il n’est pas en service. La relancer avec « Mettre à jour ».", codeRecup: "Code récupéré, pas en service",
+      vMain: { securite: function (v) { return "Une faille de sécurité est corrigée dans la version " + v + "."; }, "defaut-grave": function (v) { return "Un défaut grave est corrigé dans la version " + v + "."; } },
+      vMainAide: "Le code de ce hub a été modifié sur place : elle ne peut pas être installée d’ici, il faut la reprendre à la main sans attendre.",
       vGravite: "Gravité déclarée", vGravites: { normale: "ordinaire", securite: "faille de sécurité corrigée", "defaut-grave": "défaut grave corrigé" },
       vPubliee: "Publiée", vResume: "Résumé", vSansResume: "résumé non fourni", vAvant: "Pas encore annoncée à ce hub : l’annonce est étalée. Elle peut être installée dès maintenant.",
       vSuspendue: "La version installée a été suspendue par ses auteurs : attendre la suivante, ou lire ses notes.",
@@ -122,15 +126,19 @@
       vEtat: { disponible: function (v) { return "Version " + v + " available"; }, a_jour: "Up to date: no newer published version", non_annoncee: "A newer published version exists",
         aucune_publiee: "No hub version has been published yet", aucune_proposee: "No version to offer to this hub", divergente: "Cannot be compared with the published versions", non_verifiable: "Cannot be checked" },
       vCourt: { disponible: "version available", a_jour: "up to date", non_annoncee: "version coming", aucune_publiee: "no published version", aucune_proposee: "no version offered", divergente: "not comparable", non_verifiable: "cannot be checked" },
-      vPlus: { non_annoncee: "Its announcement is spread over several days and has not reached this hub yet. “Search” shows it right away.",
+      vPlus: { non_annoncee: "Its announcement is spread over several days and has not reached this hub yet. “Search” shows it without waiting for its turn, within 5 minutes.",
         aucune_publiee: "The hub follows the code of its branch; the first published version will show here.", aucune_proposee: "The published versions are suspended or are release candidates.",
         divergente: "The installed code has changes that are in no published version: nothing is offered." },
-      vRaison: { no_report: "The machine has not sent a reading of the published versions yet. Whether a version is waiting is not known.",
-        failed: "The last reading of the hub repository failed (network, repository or version list). Whether a version is waiting is not known.",
-        stale: "The last successful reading is too old. Whether a version is waiting is not known.",
-        partial: "Part of the list of published versions could not be read. Whether a version is waiting is not known.",
+      vRaison: { no_report: "The machine has not sent a reading of the published versions yet.",
+        failed: "The last reading of the hub repository failed (network, repository or version list).",
+        stale: "The last successful reading is too old.",
+        partial: "Part of the list of published versions could not be read.",
         history: "The machine could not compare the installed code with the published versions.",
         unfinished: "A hub update did not complete: the code was fetched but is not in service. Run it again with “Update the hub”." },
+      vInconnu: "Whether a version is waiting is not known.", vEncore: "This version was offered at the last successful search; whether it still is, or whether there is a newer one, is not known.",
+      vInacheve: "The last update did not complete: the code was fetched but is not in service. Run it again with “Update”.", codeRecup: "Code fetched, not in service",
+      vMain: { securite: function (v) { return "A security flaw is fixed in version " + v + "."; }, "defaut-grave": function (v) { return "A serious defect is fixed in version " + v + "."; } },
+      vMainAide: "The code of this hub was changed locally: that version cannot be installed from here and must be merged by hand without waiting.",
       vGravite: "Declared severity", vGravites: { normale: "ordinary", securite: "security flaw fixed", "defaut-grave": "serious defect fixed" },
       vPubliee: "Published", vResume: "Summary", vSansResume: "no summary given", vAvant: "Not announced to this hub yet: the announcement is spread out. It can be installed now.",
       vSuspendue: "The installed version was suspended by its authors: wait for the next one, or read its notes.",
@@ -231,22 +239,27 @@
   // Version publiée proposée à ce hub (GET /api/v1/host/release) : état, date de la dernière recherche
   // réussie, « Rechercher », « Mettre à jour » (seulement si une version est installable), candidates.
   function versionPubliee(d, lg, x) {
-    var esc = Vigie.esc, r = d.version, v = r.version, admin = role(d, "admin"), p = function (t, s) { return '<p style="margin:8px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2)' + (s || "") + '">' + t + "</p>"; };
+    var esc = Vigie.esc, r = d.version, v = r.version, m = !v && r.manual || null, vu = v || m, admin = role(d, "admin"), p = function (t, s) { return '<p style="margin:8px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2)' + (s || "") + '">' + t + "</p>"; };
     var titre = v ? x.vEtat.disponible(sansV(v.tag)) : x.vEtat[r.state] || x.vEtat.non_verifiable;
     var h = '<div data-version-etat="' + esc(r.state) + '" style="margin:0 0 14px;padding:14px;border:1px solid var(--line);border-radius:12px"><h3 style="margin:0;font-size:15px;font-weight:600;line-height:1.4">' + esc(titre) + "</h3>";
-    if (v) {
-      h += p(esc((lg === "en" ? v.en || v.fr : v.fr || v.en) || x.vSansResume), ";overflow-wrap:anywhere");
-      if (!v.announced) { h += p(x.vAvant); }
-    }
-    if (r.state === "non_verifiable") { h += p((v ? "<strong>" + x.vEtat.non_verifiable + ".</strong> " : "") + esc(x.vRaison[r.reason] || x.vRaison.failed)); } else if (x.vPlus[r.state]) { h += p(esc(x.vPlus[r.state])); }
+    // Code local modifié : une correction grave qui manque est dite, sans bouton (elle ne s'installe pas d'ici).
+    if (m) { h += p("<strong>" + esc((x.vMain[m.severity] || x.vMain["defaut-grave"])(sansV(m.tag))) + "</strong> " + x.vMainAide, ";overflow-wrap:anywhere"); }
+    if (vu) { h += p(esc((lg === "en" ? vu.en || vu.fr : vu.fr || vu.en) || x.vSansResume), ";overflow-wrap:anywhere"); }
+    if (v && !v.announced) { h += p(x.vAvant); }
+    // Construction ratée : la version est encore proposée, mais son code est déjà là sans être en service.
+    if (r.unfinished && (v || r.reason !== "unfinished")) { h += p("<strong>" + esc(v ? x.vInacheve : x.vRaison.unfinished) + "</strong>"); }
+    if (r.state === "non_verifiable") {
+      h += p((v ? "<strong>" + x.vEtat.non_verifiable + ".</strong> " : "") + esc(x.vRaison[r.reason] || x.vRaison.failed) +
+        (/^(history|unfinished)$/.test(r.reason) ? "" : " " + (vu ? x.vEncore : x.vInconnu)));
+    } else if (x.vPlus[r.state] && !m) { h += p(esc(x.vPlus[r.state])); }
     if (r.installed_suspended) { h += p(x.vSuspendue); }
     h += '<div style="margin-top:12px">';
-    if (v) { h += S.cle(x.vGravite, esc(x.vGravites[v.severity] || x.vGravites.normale), v.severity === "normale" ? null : "var(--errt)") + S.cle(x.vPubliee, S.dateHeure(v.published_at, lg)); }
+    if (vu) { h += S.cle(x.vGravite, esc(x.vGravites[vu.severity] || x.vGravites.normale), vu.severity === "normale" ? null : "var(--errt)") + S.cle(x.vPubliee, S.dateHeure(vu.published_at, lg)); }
     h += S.cle(x.vLue, r.checked_at ? S.dateHeure(r.checked_at, lg) : x.vAucuneLue) + "</div>";
     var c = r.search && r.search.state;
     if (x.vCherche[c]) { h += p(x.vCherche[c]); }
     if (admin) {
-      h += S.rangee((v ? S.bouton(x.majVersion, { plein: true, icone: "telecharger", act: "maj-version", donnee: v }) : "") + S.bouton(x.rechercher, { icone: "loupe", act: "chercher" }));
+      h += S.rangee((v ? S.bouton(x.majVersion, { plein: true, icone: "telecharger", act: "maj-version", donnee: v }) : "") + S.bouton(x.rechercher, { icone: "loupe", act: "chercher", attrs: ' id="mj-chercher"' }));
       h += '<div class="reg" style="margin-top:14px"><button type="button" id="mj-rc" class="interrupteur gd" role="switch" aria-checked="' + !!r.candidates + '" data-on="' + !!r.candidates + '" aria-label="' + esc(x.rcTitre) +
         '" style="border:0;padding:0;margin-top:2px"><span></span></button><div style="flex:1 1 auto;min-width:0"><div class="rgt">' + x.rcTitre + x.dp + (r.candidates ? x.rcOn : x.rcOff) + '</div><div class="rgx">' + x.rcTxt + "</div></div></div>";
     }
@@ -264,7 +277,7 @@
       // Hub C : c'est la version publiée qui compte ; les changements de la branche sont dits à part.
       c += versionPubliee(d, lg, x);
       if (releve(up)) {
-        c += S.cle(x.vPubInst, d.version.installed_tag ? esc(sansV(d.version.installed_tag)) : x.vPubAucune) + S.cle(x.codeInst, up.hub_rev ? esc(up.hub_rev) : x.nonVerif) +
+        c += S.cle(x.vPubInst, d.version.installed_tag ? esc(sansV(d.version.installed_tag)) : x.vPubAucune) + S.cle(d.version.unfinished ? x.codeRecup : x.codeInst, up.hub_rev ? esc(up.hub_rev) : x.nonVerif) +
           S.cle(esc(x.branche(up.hub_branch || x.suivie)), x.brancheN(nouveau));
         if (nouveau) { c += '<p style="margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--mut);overflow-wrap:anywhere">' + esc(nouveautes(up, nouveau, x).trim()) + "</p>"; }
       } else { c += S.cle(x.codeInst, x.nonVerif); }
@@ -388,20 +401,24 @@
         }, b);
       };
     };
+    // Le temps de la réponse, un second clic est sans effet. « aria-disabled » et pas « disabled », qui
+    // ferait perdre sa place à qui navigue au clavier.
+    var occuper = function (b, demande, message) {
+      if (b.getAttribute("aria-disabled") === "true") { return; }
+      b.setAttribute("aria-disabled", "true");
+      var libre = function () { b.removeAttribute("aria-disabled"); };
+      demande().then(function () { libre(); apres("version", "ok", message); }, function (e) { libre(); S.annoncer("version", "err", e.message); outils.rendre(); });
+    };
     var rc = main.querySelector("#mj-rc");
     if (rc) {
       rc.addEventListener("click", function () {
         var on = rc.getAttribute("aria-checked") !== "true";
-        rc.disabled = true;
-        api("/api/v1/host/release", { methode: "PUT", corps: { candidates: on } }).then(function () { apres("version", "ok", x.rcFait(on)); },
-          function (e) { S.annoncer("version", "err", e.message); outils.rendre(); });
+        occuper(rc, function () { return api("/api/v1/host/release", { methode: "PUT", corps: { candidates: on } }); }, x.rcFait(on));
       });
     }
     S.relier(main, {
       chercher: function (b) {
-        b.disabled = true;
-        api("/api/v1/host/release/search", { methode: "POST", corps: {} }).then(function () { apres("version", "ok", x.rechercheFaite); },
-          function (e) { S.annoncer("version", "err", e.message); outils.rendre(); });
+        occuper(b, function () { return api("/api/v1/host/release/search", { methode: "POST", corps: {} }); }, x.rechercheFaite);
       },
       "maj-version": function (b, v) {
         S.confirmer(esc(x.majVersionQ(sansV(v.tag))), esc(x.majVersionTxt(sansV(v.tag))), x.majVersion, { plein: true }, function () {

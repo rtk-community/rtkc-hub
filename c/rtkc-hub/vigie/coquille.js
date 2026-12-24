@@ -64,7 +64,9 @@ var Vigie = (function () {
       demo: "Mode démonstration : bases et rovers fictifs. Il s’éteint tout seul à la première vraie base.", eteindre: "Éteindre", fictif: "fictif",
       fictifAide: "Objet fictif du mode démonstration : il n’existe pas et ne se modifie pas.",
       annonce: { normale: function (v) { return "Nouvelle version du hub : " + v + "."; }, securite: function (v) { return "Mise à jour de sécurité du hub : " + v + ", à installer sans attendre."; },
-        "defaut-grave": function (v) { return "Défaut grave corrigé dans le hub " + v + " : à installer sans attendre."; } },
+        "defaut-grave": function (v) { return "Défaut grave corrigé dans le hub " + v + " : à installer sans attendre."; },
+        main: { securite: function (v) { return "Mise à jour de sécurité du hub : " + v + ". Le code de ce hub a été modifié sur place : à reprendre à la main, sans attendre."; },
+          "defaut-grave": function (v) { return "Défaut grave corrigé dans le hub " + v + ". Le code de ce hub a été modifié sur place : à reprendre à la main, sans attendre."; } } },
       annonceLien: "Ouvrir Système › Mises à jour"
     },
     en: {
@@ -78,7 +80,9 @@ var Vigie = (function () {
       demo: "Demo mode: made-up bases and rovers. It turns itself off at the first real base.", eteindre: "Turn off", fictif: "demo",
       fictifAide: "Made-up object of the demo mode: it does not exist and cannot be changed.",
       annonce: { normale: function (v) { return "New hub version: " + v + "."; }, securite: function (v) { return "Hub security update: " + v + ", to install without waiting."; },
-        "defaut-grave": function (v) { return "Serious defect fixed in hub " + v + ": to install without waiting."; } },
+        "defaut-grave": function (v) { return "Serious defect fixed in hub " + v + ": to install without waiting."; },
+        main: { securite: function (v) { return "Hub security update: " + v + ". The code of this hub was changed locally: to merge by hand, without waiting."; },
+          "defaut-grave": function (v) { return "Serious defect fixed in hub " + v + ". The code of this hub was changed locally: to merge by hand, without waiting."; } } },
       annonceLien: "Open System › Updates"
     }
   };
@@ -370,7 +374,7 @@ var Vigie = (function () {
     var resume = lg === "en" ? a.en || a.fr : a.fr || a.en;
     return '<div class="main wrap" style="padding-bottom:0"><div data-version-bandeau="' + (grave ? "rouge" : "jaune") + '" role="status" style="display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;margin:0;padding:8px 14px;border-radius:10px;' +
       "font-size:14px;line-height:1.45;color:var(--ink);border:1px solid var(--" + c + ");border-left-width:6px;background:color-mix(in srgb," + (grave ? "var(--err) 16%" : "#F5C518 32%") + ',transparent)">' +
-      '<span style="flex:1 1 280px;min-width:0;overflow-wrap:anywhere"><strong style="font-weight:600">' + esc(x.annonce[grave ? a.severity : "normale"](a.tag.replace(/^v/, ""))) + "</strong>" + (resume ? " " + esc(resume) : "") + "</span>" +
+      '<span style="flex:1 1 280px;min-width:0;overflow-wrap:anywhere"><strong style="font-weight:600">' + esc((grave && a.manual ? x.annonce.main : x.annonce)[grave ? a.severity : "normale"](a.tag.replace(/^v/, ""))) + "</strong>" + (resume ? " " + esc(resume) : "") + "</span>" +
       '<a href="mises-a-jour.html" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-weight:600;text-decoration:underline">' + esc(x.annonceLien) + "</a></div></div>";
   }
   // Dernière annonce lue par ce compte dans cet onglet, 5 minutes au plus ; null : à relire.
@@ -817,15 +821,16 @@ var Vigie = (function () {
     var nom = lc("/api/v1/branding/name"), bandeau = lc("/api/v1/branding"), resume = lc("/api/v1/overview?unacked=true"), demo = lc("/api/v1/demo/settings");
     // Annonce d'une version du hub : lue pour l'administrateur seulement, et gardée 5 minutes dans l'onglet
     // (la machine ne relit le dépôt que toutes les 5 minutes) : pas une requête de plus à chaque page.
-    // Mises à jour (annonceDirecte) et une relecture demandée la relisent toujours. Une erreur, même un hub muet, n'ôte que le bandeau.
+    // Mises à jour (annonceDirecte) et une relecture demandée la relisent toujours. Une erreur, même un hub muet, n'ôte que le bandeau ; une réponse lente
+    // ne retarde pas la page : le bandeau est posé quand elle arrive (poserAnnonce).
     var version = null;
     function lireVersion() { if (!version) { version = api("/api/v1/host/release"); } return version; }
     var annonce = (moiP || Promise.resolve(etat.me)).then(function (me) {
       if (!me || me.role !== "admin") { return null; }
       var g = d.annonceDirecte || (!moiP && periodique !== true) ? null : annonceGardee(me.username);
       if (g) { return g.banner; }
-      return lireVersion().then(function (j) { return garderAnnonce(me.username, j && j.banner || null); }, function () { return null; });
-    });
+      return lireVersion().then(function (j) { return garderAnnonce(me.username, j && j.banner || null); });
+    }).catch(function () { return null; });
     // Le paramètre unacked ajoute uniquement le champ alerts_unacked au même bilan.
     partage["/api/v1/overview"] = partage["/api/v1/overview?unacked=true"];
     if (moiP) {
@@ -834,7 +839,17 @@ var Vigie = (function () {
       Promise.all([moiP, demo, delai]).then(function (r) { navigationInitiale(moi, r[1]); }, function () { /* traité ci-dessous */ });
     }
     function lirePage(chemin, o) { if (chemin === "/api/v1/host/release" && !o) { return lireVersion().then(copie); } return apiLecture(partage, chemin, o); }
-    return Promise.all([nom, bandeau, resume, d.charger(lirePage, outils), demo, annonce, moiP])
+    var TARD = {}, recue = TARD;
+    annonce.then(function (b) { recue = b; });
+    return Promise.all([nom, bandeau, resume, d.charger(lirePage, outils), demo, moiP]).then(function (r) {
+      // Pas encore reçue : la page garde l'annonce qu'elle avait, et la nouvelle est posée à son arrivée.
+      if (recue === TARD) {
+        var g = moiP && !d.annonceDirecte && etat.me ? annonceGardee(etat.me.username) : null;
+        annonce.then(function (b) { poserAnnonce(moi, b); });
+        r.splice(5, 0, g ? g.banner : etat.annonce);
+      } else { r.splice(5, 0, recue); }
+      return r;
+    })
       .finally(function () { partage = Object.create(null); })
       .then(function (r) {
         if (!aJour(moi)) { return; }
@@ -874,6 +889,20 @@ var Vigie = (function () {
         if (moiP && !(e instanceof CompteIllisible)) { return moiP.then(function () { return echec(moi, e); }, function (f) { return echec(moi, f); }); }
         return echec(moi, e);
       });
+  }
+  // Annonce arrivée après la page : mêmes précautions qu'une relecture périodique (saisie en cours, dialogue).
+  function poserAnnonce(moi, a) {
+    a = a && typeof a === "object" ? a : null;
+    if (moi !== generation || JSON.stringify(a) === JSON.stringify(etat.annonce || null)) { return; }
+    etat.annonce = a; etat.sig = null;
+    if (!etat.donnees) { return; }
+    if (occupe() || brouillon(blocVisible())) {
+      rendus.reportes++;
+      clearTimeout(etat.minuterie);
+      etat.minuterie = setTimeout(relire, RELANCE_MS);
+      return;
+    }
+    rendre(true);
   }
   function attendreIndex(moi, erreur) {
     var vis = blocVisible(), dlg = vis && vis.querySelector("[data-attente] ~ dialog.index-fonctions[open]");

@@ -27,10 +27,11 @@ function eq(a, b, quoi) { n++; assert.deepStrictEqual(a, b, quoi + ' : ' + JSON.
 
 const RESUME = { fr: 'Corrige la lecture des sauvegardes chiffrées et la carte des bases.', en: 'Fixes reading of encrypted backups and the base map.' };
 const VIDE = { reason: null, checked_at: '2027-01-10T08:55:00Z', tried_at: '2027-01-10T08:55:00Z', last_ok: true, unfinished: false, installed_tag: 'v1.0.0', installed_suspended: false,
-  hidden_candidates: 0, version: null, banner: null, search: { state: 'none', at: null }, candidates: false };
+  hidden_candidates: 0, version: null, manual: null, banner: null, search: { state: 'none', at: null }, candidates: false };
 const etat = (state, o) => Object.assign({}, VIDE, { state }, o);
 const version = (severity, o) => Object.assign({ tag: 'v1.0.1', published_at: '2027-01-10T07:00:00Z', severity, announced: true, due_at: null }, RESUME, o);
 const bandeau = (severity) => Object.assign({ tag: 'v1.0.1', severity }, RESUME);
+const MAIN = (g) => ({ manual: Object.assign({ tag: 'v1.0.9', published_at: '2027-01-10T07:00:00Z', severity: g }, RESUME), banner: Object.assign({ tag: 'v1.0.9', severity: g, manual: true }, RESUME) });
 const dispo = (g, o) => etat('disponible', Object.assign({ version: version(g), banner: bandeau(g) }, o));
 const jeu = (nom) => JSON.parse(fs.readFileSync(path.join(JEUX, nom), 'utf8'));
 const serveur = jeu('serveur.json').api;
@@ -127,6 +128,14 @@ const serveur = jeu('serveur.json').api;
         await s.fermer();
       }
     }
+    for (const [langue, g, phrase] of [['fr', 'securite', /^Mise à jour de sécurité du hub : 1\.0\.9\. Le code de ce hub a été modifié sur place : à reprendre à la main, sans attendre\. /],
+      ['fr', 'defaut-grave', /^Défaut grave corrigé dans le hub 1\.0\.9\. Le code de ce hub a été modifié/], ['en', 'securite', /^Hub security update: 1\.0\.9\. The code of this hub was changed locally: to merge by hand/],
+      ['en', 'defaut-grave', /^Serious defect fixed in hub 1\.0\.9\. The code of this hub was changed locally/]]) {
+      const s = await ouvrir({ page: 'accueil.html', api: accueil, release: etat('divergente', MAIN(g)), langue });
+      await s.b.waitFor();
+      ok(phrase.test(await s.texte('[data-version-bandeau]')) && await s.b.getAttribute('data-version-bandeau') === 'rouge', langue + ', ' + g + ', code local modifié : bandeau rouge, à reprendre à la main');
+      await s.fermer();
+    }
     { // résumé piégé : texte, jamais du balisage
       const mal = { fr: '<img src=x onerror="document.title=1"><b>a</b>', en: '<b>a</b>' };
       for (const page of ['accueil.html', 'mises-a-jour.html']) {
@@ -206,14 +215,18 @@ const serveur = jeu('serveur.json').api;
       ['pas-encore-annoncee', etat('disponible', { version: version('normale', { announced: false, due_at: '2027-01-17T07:00:00Z' }), search: { state: 'done', at: '2027-01-10T08:50:00Z' } }), /Pas encore annoncée à ce hub.*peut être installée dès maintenant.*Recherche faite/, true],
       ['non-verifiable', etat('non_verifiable', { reason: 'failed', checked_at: '2027-01-08T06:12:00Z', search: { state: 'failed', at: '2027-01-10T08:50:00Z' } }), /Impossible à vérifier.*a échoué.*On ne sait pas si une version attend.*Dernière recherche réussie 8 janv?\.? 2027.*La dernière recherche a échoué/i, false],
       ['jamais-lue', etat('non_verifiable', { reason: 'no_report', checked_at: null }), /Impossible à vérifier.*Dernière recherche réussie aucune/, false],
-      ['connue-mais-ancienne', etat('non_verifiable', { reason: 'stale', version: version('securite'), banner: bandeau('securite') }), /Version 1\.0\.1 disponible.*Impossible à vérifier\. La dernière lecture réussie est trop ancienne/, true],
+      ['connue-mais-ancienne', etat('non_verifiable', { reason: 'stale', version: version('securite'), banner: bandeau('securite') }), /Version 1\.0\.1 disponible.*Impossible à vérifier\. La dernière lecture réussie est trop ancienne\. Cette version était proposée à la dernière recherche réussie/, true],
+      ['connue-mais-ratee', etat('non_verifiable', { reason: 'failed', version: version('normale'), banner: bandeau('normale') }), /Version 1\.0\.1 disponible.*a échoué \(.*\)\. Cette version était proposée à la dernière recherche réussie/, true],
+      ['inachevee', dispo('normale', { unfinished: true }), /Version 1\.0\.1 disponible.*La dernière mise à jour n’est pas allée au bout : le code est récupéré, mais il n’est pas en service\. La relancer avec « Mettre à jour »/, true],
+      ['inachevee-et-ratee', etat('non_verifiable', { reason: 'failed', unfinished: true }), /Une mise à jour du hub n’est pas allée au bout.*a échoué/, false],
+      ['a-reprendre', etat('divergente', MAIN('securite')), /Comparaison impossible.*Une faille de sécurité est corrigée dans la version 1\.0\.9\. Le code de ce hub a été modifié sur place.*à la main.*Corrige la lecture.*Gravité déclarée faille de sécurité corrigée/, false],
       ['aucune-publiee', etat('aucune_publiee', { installed_tag: null }), /Aucune version du hub n’est encore publiée/, false],
-      ['a-venir', etat('non_annoncee'), /Une version publiée plus récente existe.*« Rechercher » la montre/, false],
+      ['a-venir', etat('non_annoncee'), /Une version publiée plus récente existe.*« Rechercher » la montre sans attendre son tour, en 5 minutes au plus/, false],
       ['suspendue', etat('aucune_proposee', { installed_suspended: true }), /Aucune version à proposer.*a été suspendue par ses auteurs/, false],
       ['divergente', etat('divergente'), /Comparaison impossible/, false],
       ['attente', etat('a_jour', { search: { state: 'pending', at: '2027-01-10T08:59:00Z' } }), /Recherche demandée : la machine répond dans les 5 minutes/, false],
     ];
-    const CAPT = { 'a-jour': 1, 'version-disponible': 1, 'non-verifiable': 1, 'aucune-publiee': 1 };
+    const CAPT = { 'a-jour': 1, 'version-disponible': 1, 'non-verifiable': 1, 'aucune-publiee': 1, inachevee: 1, 'a-reprendre': 1 };
     for (const [nom, release, attendu, installable] of etats) {
       for (const [largeur, theme] of CAPT[nom] ? [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']] : [[390, 'light']]) {
         const s = await ouvrir({ page: 'mises-a-jour.html', api: maj, release, largeur, theme });
@@ -221,6 +234,8 @@ const serveur = jeu('serveur.json').api;
         const t = await s.texte(PANNEAU);
         ok(attendu.test(t), nom + ', ' + largeur + ' px, ' + theme + ' : ' + t.slice(0, 90));
         ok(/à jour/i.test(t.replace(/mettre à jour|mise à jour/gi, '')) === (nom === 'a-jour' || nom === 'attente'), nom + ' : « à jour » seulement si c\'est vérifié');
+        eq([/On ne sait pas si une version attend/.test(t), /on ne sait pas si elle l’est encore/.test(t)], [release.state === 'non_verifiable' && !release.version, release.state === 'non_verifiable' && !!release.version], nom + ' : rien de contradictoire');
+        eq([await s.bloc.locator('main', { hasText: 'Code récupéré, pas en service' }).count(), await s.bloc.locator('main', { hasText: 'Code installé' }).count()], release.unfinished ? [1, 0] : [0, 1], nom + ' : ligne du code nommée justement');
         eq([await s.bloc.locator(PANNEAU + ' button', { hasText: /^Mettre à jour$/ }).count(), await s.bloc.locator(PANNEAU + ' button', { hasText: 'Rechercher' }).count()], [installable ? 1 : 0, 1], nom + ' : boutons');
         await pose(s);
         const g = await s.bloc.locator(PANNEAU).evaluate((e) => ({ large: document.documentElement.scrollWidth, vue: innerWidth, h: Array.from(e.querySelectorAll('button:not([role=switch])')).map((b) => b.getBoundingClientRect().height),
@@ -237,6 +252,8 @@ const serveur = jeu('serveur.json').api;
         await s.bloc.locator(PANNEAU).waitFor();
         const t = await s.texte(PANNEAU);
         ok(!/[éèàùêç]|undefined|Rechercher/.test(t) && /Last successful search/.test(t), nom + ' : anglais complet');
+        eq([/Whether a version is waiting is not known/.test(t), /This version was offered at the last successful search/.test(t), /The last update did not complete: the code was fetched but is not in service/.test(t), /within 5 minutes\./.test(t) && /without waiting for its turn/.test(t), /security flaw is fixed in version 1\.0\.9.*by hand/.test(t)],
+          [r.state === 'non_verifiable' && !r.version, r.state === 'non_verifiable' && !!r.version, nom === 'inachevee', nom === 'a-venir', nom === 'a-reprendre'], nom + ' : anglais, phrases justes');
         await s.fermer();
       }
     }
@@ -262,13 +279,17 @@ const serveur = jeu('serveur.json').api;
           return null;
         } });
       const chercher = s.bloc.locator(PANNEAU + ' button', { hasText: 'Rechercher' });
+      const place = () => s.page.evaluate(() => [document.activeElement.id, document.activeElement.getAttribute('aria-disabled')]);
       s.h.refus = true;
       await chercher.click();
       await s.bloc.locator(PANNEAU + ' [role="alert"]').waitFor();
       ok(/une autre demande attend la machine <b>/.test(await s.texte(PANNEAU + ' [role="alert"]')), 'refus du hub montré tel quel');
+      eq(await place(), ['mj-chercher', null], 'après un refus, le clavier reste sur « Rechercher »');
       s.h.refus = false;
-      await chercher.click();
+      // Second appui avant la réponse : sans effet.
+      await chercher.evaluate((b) => { b.click(); b.click(); });
       await s.bloc.locator(PANNEAU, { hasText: 'Recherche demandée : la machine répond' }).waitFor();
+      eq(await place(), ['mj-chercher', null], 'après la recherche, le clavier reste sur « Rechercher »');
       ok(/Rien ne sera installé/.test(await s.texte(PANNEAU)), 'recherche demandée, rien ne sera installé');
       eq(s.h.ecritures.map((e) => e[1]), [ROUTE + '/search', ROUTE + '/search'], 'rechercher ne demande aucune installation');
       const maj1 = s.bloc.locator(PANNEAU + ' button', { hasText: /^Mettre à jour$/ }), dlg = s.page.locator('.voile .dlg');
@@ -292,6 +313,7 @@ const serveur = jeu('serveur.json').api;
       await rc.focus();
       await s.page.keyboard.press('Space');
       await s.bloc.locator('#mj-rc[aria-checked="true"]').waitFor();
+      eq(await place(), ['mj-rc', null], 'après l\'interrupteur, le clavier y reste');
       eq(s.h.ecritures[4], ['PUT', ROUTE, { candidates: true }], 'au clavier : le réglage part');
       ok(/versions candidates \(rc\) : activé/.test(await s.texte(PANNEAU)), 'l\'état du réglage est écrit');
       await s.fermer();
@@ -304,6 +326,31 @@ const serveur = jeu('serveur.json').api;
       ok((await s.bloc.locator('main').textContent()).includes(texte + ' · par essai'), 'Serveur : demande « ' + demande + ' » en toutes lettres');
       await s.fermer();
     }
+    { // lecture de la version lente : la page n'attend pas, le bandeau est posé à l'arrivée
+      let repondre = null;
+      const s = await ouvrir({ page: 'accueil.html', api: accueil, release: (r) => { repondre = () => r.fulfill({ json: dispo('normale') }); } });
+      await s.bloc.locator('main section').first().waitFor();
+      eq([!!repondre, await s.b.count()], [true, 0], 'version pas encore reçue : la page est déjà affichée');
+      await repondre();
+      await s.b.waitFor();
+      ok(await s.bloc.locator('main section').count() > 0, 'réponse arrivée : le bandeau est posé sur la page affichée');
+      // Un dialogue ouvert n'est pas effacé par une réponse tardive.
+      repondre = null;
+      const lues = s.h.lues;
+      s.h.release = (r) => { repondre = () => r.fulfill({ json: dispo('securite') }); };
+      const faits = await s.page.evaluate(() => { const v = Vigie.rendus.faits + Vigie.rendus.sautes; Vigie.rafraichir(); return v; });
+      await s.page.waitForFunction((v) => Vigie.rendus.faits + Vigie.rendus.sautes > v, faits);
+      eq([s.h.lues, await s.b.getAttribute('data-version-bandeau')], [lues + 1, 'jaune'], 'relecture lente : l\'annonce d\'avant reste en attendant');
+      const reportes = await s.page.evaluate(() => { const d = document.createElement('dialog'); d.id = 'essai'; document.querySelector('[data-lang]:not([hidden]) .app').appendChild(d); d.textContent = 'x'; d.show(); return Vigie.rendus.reportes; });
+      await repondre();
+      await s.page.waitForFunction((v) => Vigie.rendus.reportes > v, reportes);
+      eq([await s.page.locator('#essai[open]').count(), await s.b.getAttribute('data-version-bandeau')], [1, 'jaune'], 'dialogue ouvert : rien n\'est redessiné');
+      s.h.release = dispo('securite');
+      await s.page.evaluate(() => document.getElementById('essai').remove());
+      await s.bloc.locator('[data-version-bandeau="rouge"]').waitFor();
+      ok(true, 'dialogue fermé : la nouvelle annonce est posée');
+      await s.fermer();
+    }
     { // annonce gardée 5 minutes dans l'onglet : pas une requête de plus à chaque page
       const s = await ouvrir({ page: 'accueil.html', api: accueil, release: dispo('normale') });
       await s.b.waitFor();
@@ -312,10 +359,14 @@ const serveur = jeu('serveur.json').api;
       await rouvrir('accueil.html');
       await s.b.waitFor();
       eq(s.h.lues, 1, 'page suivante : bandeau montré sans nouvelle lecture');
+      await s.page.evaluate(() => sessionStorage.setItem('rtkc.annonce', JSON.stringify(Object.assign(JSON.parse(sessionStorage.getItem('rtkc.annonce')), { compte: 'quelqu-un-d-autre' }))));
+      await rouvrir('accueil.html');
+      await s.b.waitFor();
+      eq(s.h.lues, 2, 'annonce gardée pour un autre compte : relue');
       s.h.release = etat('a_jour');
       await s.page.clock.setFixedTime(new Date('2027-01-10T09:05:01Z'));
       await rouvrir('accueil.html');
-      eq([s.h.lues, await s.b.count()], [2, 0], 'après 5 minutes : relue, le bandeau d\'une version suspendue ou installée disparaît');
+      eq([s.h.lues, await s.b.count()], [3, 0], 'après 5 minutes : relue, le bandeau d\'une version suspendue ou installée disparaît');
       await s.fermer();
       const m = await ouvrir({ page: 'mises-a-jour.html', api: maj, release: dispo('normale') });
       await m.b.waitFor();
