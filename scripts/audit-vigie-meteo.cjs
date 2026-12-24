@@ -143,7 +143,8 @@ function fauxServeur() {
     await basculer(p, 'kp', 'true');
     eq((await lus(p)).kp, true, 'interrupteur Kp avec son adresse : allumé dans le hub');
     await V(p).locator('[data-mt-kp]').waitFor();
-    eq(await V(p).locator('[data-mt-kp]').innerText(), 'Indice Kp non reçu.', 'Kp allumé, rien reçu (le faux serveur répond 404) : « Indice Kp non reçu. »');
+    ok(/^Indice Kp non reçu\. Dernière tentative il y a \d+ min\.$/.test(await V(p).locator('[data-mt-kp]').innerText()), 'Kp allumé, rien reçu (le faux serveur répond 404) : « Indice Kp non reçu. », avec l\'âge de la tentative');
+    eq(await V(p).locator('[data-mt-roti]').innerText(), 'Aucune mesure encore : il faut des bases bifréquences en ligne.', 'ROTI allumé, aucune base : la page le dit');
     ok((await bandeau(p)).includes('2 parties sur 4'), 'le Kp fait partie de l\'ionosphère : le bandeau reste à 2 parties sur 4');
 
     await inter(p, 'epn').click();

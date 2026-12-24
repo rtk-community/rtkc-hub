@@ -12,6 +12,7 @@ méthodes d'écriture refusées comme ailleurs. Puis les pages « Accueil » (sc
 avec un faux caster qui dit quelles bases diffusent), du groupe « Réseau » (scripts/test-hub-vigie-reseau.cjs),
 la comparaison avec une station EPN dans la fiche d'une base (scripts/test-hub-vigie-base-epn.cjs),
 l'accord du propriétaire pour la météo (scripts/test-hub-vigie-base-meteo.cjs, source fictive sur 127.0.0.1),
+l'agitation de l'ionosphère de deux bases simulées (scripts/test-hub-vigie-meteo-iono.cjs),
 « Bases », « Rovers », « Alertes », « Rapports », « Agents IA » et « Statistiques »
 (scripts/test-hub-vigie-alertes.cjs), du groupe « Système » (scripts/test-hub-vigie-systeme.cjs, et son
 audit scripts/audit-vigie-systeme.cjs), « DNS dynamique » (scripts/test-hub-vigie-dns.cjs), « Météo et ionosphère » (scripts/audit-vigie-meteo.cjs, hub neuf et faux serveur météo sur 127.0.0.1), « Mon compte » (scripts/test-hub-vigie-compte.cjs),
@@ -594,6 +595,23 @@ def groupe_meteo(h, base):
     verifier(code == 0, f'page « Météo et ionosphère » dans Chromium, hub neuf et faux serveur météo (code {code})')
 
 
+def groupe_iono(base_url):
+    """Ionosphère visible, dans son propre hub : mesure allumée par l'API, un bloc ROTI récent posé pour deux
+    bases (comme mh-qc les range). Panneau « Ionosphère » : médiane et base la plus agitée ; puis sa fiche."""
+    def etapes(h, base):
+        st, js = login(h.port, 'admin', ADMIN_MDP, None)
+        st, js = requete(h.port, 'PUT', '/api/v1/meteo/iono/settings', {'enabled': True}, jeton=(js or {}).get('token', ''))
+        verifier(st == 200 and (js or {}).get('enabled') is True, f'mesure de l\'ionosphère allumée ({st})')
+        for mp, mediane in (('ION1', 0.2), ('ION2', 0.6)):
+            socle.psql(base_url, base, f"INSERT INTO bases (mountpoint, origin, state, country) VALUES ('{mp}', 'local', 'active', 'FRA')")
+            socle.psql(base_url, base, f"INSERT INTO settings (key, value, updated_at) VALUES ('meteo:roti:{mp}', jsonb_build_array(jsonb_build_object("
+                       "'t', to_char((now() - interval '6 min') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),"
+                       f" 'n', 9, 'median', {mediane}, 'max', {mediane} + 0.3, 'max_sat', 'G07', 'sats', '{{}}'::jsonb)), now())")
+        code = node('test-hub-vigie-meteo-iono.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
+        verifier(code == 0, f'ionosphère visible dans Chromium, deux bases simulées (code {code})')
+    return etapes
+
+
 class SourceMeteoFictive:
     """Fausse source Open-Meteo sur 127.0.0.1 : compte les requêtes, répond 503. Lire ou donner un accord ne
     doit jamais l'appeler."""
@@ -1073,6 +1091,7 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
     hub_groupe(binaire, base_url, racine, 'compte', {}, groupe_compte)
     hub_groupe(binaire, base_url, racine, 'meteo', {}, groupe_meteo)
     hub_groupe(binaire, base_url, racine, 'accord_meteo', {}, groupe_accord_meteo(base_url))
+    hub_groupe(binaire, base_url, racine, 'iono', {}, groupe_iono(base_url))
     hub_groupe(binaire, base_url, racine, 'comptes_jetons', env_comptes_jetons(), groupe_comptes_jetons(base_url))
     hub_groupe(binaire, base_url, racine, 'appairages', {}, groupe_appairages(base_url))
     groupe_decipede(binaire, base_url, racine)
@@ -1244,6 +1263,8 @@ def main():
                     help='développement : seulement la page « Météo et ionosphère » ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-accord-meteo', action='store_true',
                     help='développement : seulement l\'accord du propriétaire pour la météo ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-iono', action='store_true',
+                    help='développement : seulement l\'ionosphère visible ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-boutons', action='store_true',
                     help='développement : seulement l\'essai des boutons reliés (S.relier) ; jamais à la place de l\'essai complet')
     a = ap.parse_args()
@@ -1292,6 +1313,11 @@ def main():
             hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'accord_meteo', {}, groupe_accord_meteo(base_url))
             echecs = ECHECS + socle.ECHECS
             print(f'accord du propriétaire pour la météo seul : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_iono:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'iono', {}, groupe_iono(base_url))
+            echecs = ECHECS + socle.ECHECS
+            print(f'ionosphère visible seule : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
         if a.seul_boutons:
             groupe_boutons(Path(a.c).resolve(), base_url, Path(d))

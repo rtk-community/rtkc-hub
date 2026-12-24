@@ -7,6 +7,7 @@
 // propriétaire », propre au hub C : proposer, retirer ; accepter ou refuser pour le propriétaire). Les réglages de la
 // fiche (interrupteurs, antenne, état, identifiants, archivage, position ECEF, propriétaire) sont
 // dans « Accès et droits », avec la comparaison avec une station EPN (…/tropo/epn, propre au hub C)
+// l'agitation de l'ionosphère sur 24 heures (…/iono, propre au hub C) dans « Qualité » si sa mesure est allumée,
 // et l'accord du propriétaire pour la météo (…/meteo/accord, propre au hub C).
 (function () {
   "use strict";
@@ -345,7 +346,7 @@
   //   toujours : rc (récepteurs), ev (évènements), live, ext (pays, situation), rx (version et ordres de
   //     la station), rel (versions publiées), users (noms), sessions, offres ;
   //   onglet Qualité : stats (30 jours), ciels (signal de 24 h de chaque récepteur), mv (mouvement),
-  //     demandes (nouvelle moyenne) ;
+  //     demandes (nouvelle moyenne), iono (agitation de l'ionosphère, équipe du hub) ;
   //   onglets Qualité, Mises à jour, Récepteurs : autres (ordres et état des autres récepteurs du groupe).
   // Une relecture (périodique, ou après un enregistrement) attend tous ses lots avant de remplacer la
   // fiche affichée : aucun bloc ne repasse par « Chargement… ».
@@ -355,7 +356,7 @@
   }
   function neuve(mp) {
     var d = { mp: mp, b: null, me: {}, rc: [], ev: { events: [] }, stats: null, live: {}, casterUp: null, ext: {}, geoid: false, rx: { orders: [] }, sansOrdres: [],
-      rel: [], users: null, noms: {}, sessions: [], ciels: [], mvLu: false, mvSeuils: null, mv: null, offres: [], demandes: [], lu: {} };
+      rel: [], users: null, noms: {}, sessions: [], ciels: [], mvLu: false, mvSeuils: null, mv: null, offres: [], demandes: [], iono: null, lu: {} };
     // Suivi des lectures : hors des données comparées d'une relecture à l'autre (non énumérable).
     Object.defineProperty(d, "suivi", { value: { parti: {}, p: [], moi: false, live: null, rx: null, autres: null } });
     return d;
@@ -424,6 +425,7 @@
       });
       lot("sessions", role !== "owner" ? "/api/v1/sessions?active=true&kind=source&mountpoint=" + e : null, function (r) { d.sessions = Array.isArray(r) ? r : []; });
       lot("offres", suit ? B + "/update-offers" : null, function (r) { d.offres = r && Array.isArray(r.offers) ? r.offers : []; });
+      if (st.voulu.qualite) { lot("iono", staff ? B + "/iono?hours=24" : null, function (r) { d.iono = r; }); }
       if (st.voulu.qualite) { lot("demandes", suit ? B + "/survey-requests" : null, function (r) { d.demandes = r && Array.isArray(r.requests) ? r.requests : []; }); }
     }
     if (d.lu.rc) {
@@ -1325,7 +1327,7 @@
     }
     return tete + '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
       // place dans le balisage d'origine de la fiche.
-      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteMouvement(d, t, l) + "</div>" : "") +
+      (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
       // ordinaire (adresse de page, pas « # ») : il n'entre pas dans les boutons reliés de la fiche.
       (st.onglet === "recepteurs" && staff ? '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + VB.tete("hub", t.liaisonT, "") +
@@ -1403,6 +1405,53 @@
         VB.fermerDialogue(); VB.annonce("ok", oui ? x.acceptee(mp) : x.refusee); CTX.outils.rafraichir();
       }, function (e) { b.disabled = false; dlg.querySelector("#dm-msg").innerHTML = VB.msg("err", esc(VB.refus(e, lg()))); });
     });
+  }
+
+  // ---- agitation de l'ionosphère (GET /api/v1/bases/{mp}/iono, propre au hub C, équipe seulement) : un bloc
+  // de 5 min par point, 24 h. Mesure éteinte (état d'origine), hub sans cette route ou lecture en attente :
+  // rien n'est affiché. Valeurs brutes, sans seuil ni verdict.
+  var TIO = {
+    fr: { titre: "Agitation de l’ionosphère (ROTI)", droite: "24 heures", mediane: "médiane des satellites", max: "satellite le plus agité",
+      sansMesure: "Aucune mesure encore : il faut des bases bifréquences en ligne.",
+      dernier: "Dernier bloc de 5 minutes", nsat: function (n) { return n + (n > 1 ? " satellites" : " satellite"); },
+      aria: function (m, x) { return "Agitation de l’ionosphère sur 24 heures : médiane jusqu’à " + m + ", satellite le plus agité jusqu’à " + x + " TECU/min"; },
+      note: "Valeurs brutes en TECU/min, sans seuil : le hub ne juge pas la base. Source : les signaux de cette base." },
+    en: { titre: "Ionosphere activity (ROTI)", droite: "24 hours", mediane: "median of satellites", max: "most active satellite",
+      sansMesure: "No measurement yet: dual-frequency bases must be online.",
+      dernier: "Latest 5-minute block", nsat: function (n) { return n + (n > 1 ? " satellites" : " satellite"); },
+      aria: function (m, x) { return "Ionosphere activity over 24 hours: median up to " + m + ", most active satellite up to " + x + " TECU/min"; },
+      note: "Raw values in TECU/min, no threshold: the hub does not judge the base. Source: this base’s signals." }
+  };
+  function carteIono(d, l) {
+    var r = manque(d, "iono") ? null : d.iono;
+    if (!r || r.enabled !== true) { return ""; }
+    var x = TIO[l], fin = Date.now(), debut = fin - 864e5;
+    var carte = function (corps) { return VB.card("flux", x.titre, x.droite, corps, "c12", " data-iono"); };
+    var pts = (Array.isArray(r.blocks) ? r.blocks : []).map(function (b) { return { t: new Date(b.t).getTime(), m: num(b.median), x: num(b.max), n: Number(b.n) || 0 }; })
+      .filter(function (b) { return isFinite(b.t) && b.t >= debut && b.t <= fin && b.m !== null && b.x !== null; });
+    if (!pts.length) { return carte('<p style="margin:0;font-size:14px;line-height:1.5;color:var(--ink2)">' + esc(x.sansMesure) + "</p>"); }
+    var plus = function (k) { return pts.reduce(function (h, b) { return Math.max(h, b[k]); }, 0); };
+    var haut = Math.max(0.1, Math.ceil(plus("x") * 10) / 10), der = pts[pts.length - 1], v2 = function (v) { return VB.nb(v, 2, l); };
+    var y = function (v) { return (10 + (haut - v) / haut * 150).toFixed(1); }, xx = function (ts) { return ((ts - debut) / 864e5 * 1000).toFixed(1); };
+    var series = [["m", x.mediane, TRAITS[0]], ["x", x.max, TRAITS[1]]];
+    var leg = '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px">' + series.map(function (s) {
+      return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="' + s[2][1] +
+        '" style="stroke:' + s[2][0] + '"/></svg>' + esc(s[1]) + "</span>";
+    }).join("") + "</div>";
+    var o = '<svg role="img" aria-label="' + esc(x.aria(v2(plus("m")), v2(plus("x")))) + '" viewBox="0 0 1000 170" preserveAspectRatio="none" style="width:100%;height:170px;display:block">' +
+      [10, 85, 160].map(function (h) { return '<path d="M0 ' + h + 'H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; }).join("");
+    series.forEach(function (s) {
+      var dd = "", prec = null;
+      // Plus de 15 min sans bloc : la courbe s'interrompt. Un bloc isolé reste visible (bout arrondi).
+      pts.forEach(function (b) { dd += (prec === null || b.t - prec > 9e5 ? "M" + xx(b.t) + " " + y(b[s[0]]) + "h0" : "L" + xx(b.t) + " " + y(b[s[0]])); prec = b.t; });
+      o += '<path data-serie="' + s[0] + '" d="' + dd + '" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="' + s[2][1] + '" vector-effect="non-scaling-stroke" style="stroke:' + s[2][0] + '"/>';
+    });
+    var heures = [0, 1, 2, 3, 4].map(function (k) { return "<span>" + VB.hm(new Date(debut + k * 216e5)) + "</span>"; }).join("");
+    return carte(leg + '<div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right">' +
+      [haut, haut / 2, 0].map(function (v) { return "<span>" + v2(v) + "</span>"; }).join("") + '</div><div style="flex:1;min-width:0">' + o + '</svg></div></div><div style="display:flex;justify-content:space-between;font-family:' + MONO +
+      ';font-size:11px;color:var(--mut);padding:6px 0 10px 38px">' + heures + "</div>" +
+      VB.kv(esc(x.dernier), esc(VB.quand(new Date(der.t).toISOString(), l, true) + " · " + v2(der.m) + " TECU/min · " + x.nsat(der.n))) +
+      '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(x.note) + "</p>");
   }
 
   // ---- mouvement de la base (/api/v1/bases-motion, protocole docs/hub-c/mouvement-bases-protocole.md)

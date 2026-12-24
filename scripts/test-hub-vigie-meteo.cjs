@@ -24,7 +24,7 @@ const SRC_C = path.resolve(DIR, '..', 'src', 'routes_meteo_sources.c');
 
 const R = {
   src: '/api/v1/meteo/sources/settings', etat: '/api/v1/meteo/sources/status', essai: '/api/v1/meteo/sources/open-meteo/essai',
-  iono: '/api/v1/meteo/iono/settings', kp: '/api/v1/meteo/kp', tro: '/api/v1/meteo/sinex-tro/settings', epn: '/api/v1/meteo/epn/settings',
+  iono: '/api/v1/meteo/iono/settings', kp: '/api/v1/meteo/kp', reseau: '/api/v1/meteo/iono/bases', tro: '/api/v1/meteo/sinex-tro/settings', epn: '/api/v1/meteo/epn/settings',
 };
 const OM_URL = 'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=surface_pressure,temperature_2m,relative_humidity_2m&models=dwd_icon_seamless';
 const BRUT = 'Cannot initialize WeatherVariable from invalid String value brut_de_la_source';
@@ -44,7 +44,8 @@ function hubNeuf(o) {
     essai: null,           // réponse forcée de l'essai : { status, json }
     autres: o.autres || [], // modules en plus dans modules[] (jamais montrés)
     iono: { enabled: false, elevation_mask_deg: 15, default_elevation_mask_deg: 15, kp_enabled: false, kp_url: '', setting_unreadable: false },
-    kp: { enabled: true, source: 'NOAA SWPC', unit: 'Kp', latest: { t: 1798000000, kp: 3.33, g_scale: 'G0' }, fetched_at: 1798000100, error: null, series: [], note: '' },
+    kp: { enabled: true, source: 'NOAA SWPC', unit: 'Kp', latest: { t: '2026-12-23T03:06:40Z', kp: 3.33, g_scale: 0 }, fetched_at: '2026-12-23T03:08:20Z', error: null, series: [], note: '' },
+    roti: { enabled: true, mask_deg: 15, unit: 'TECU/min', window_s: 3600, bases: [], network: { median: null, max: null, worst: null }, note: '' },
     tro: { enabled: false, agency: 'MLP', default_agency: 'MLP', setting_unreadable: false },
     epn: { enabled: false, url: '', setting_unreadable: false, placeholders: ['{YYYY}', '{DOY}', '{SITE}'] },
     ecritures: [], lectures: [], sorties: [],
@@ -79,6 +80,7 @@ function hubNeuf(o) {
       if (p === R.etat) return { json: etatSource() };
       if (p === R.iono) return { json: h.iono };
       if (p === R.kp) return { json: h.kp };
+      if (p === R.reseau) return { json: Object.assign({}, h.roti, { enabled: h.iono.enabled }) };
       if (p === R.tro) return { json: h.tro };
       if (p === R.epn) return { json: h.epn };
       return { status: 404, json: { error: 'route inconnue', code: 'not_found' } };
@@ -170,23 +172,25 @@ function hubNeuf(o) {
       eq(await s.bandeau.getAttribute('data-etat'), 'coupe', 'hub neuf : bandeau à l\'état coupé');
       const t = await s.texte();
       for (const phrase of ['Éteint d’origine', 'Le hub ne contacte aucun service météo. Rien ne sort.', 'Ce que vous pouvez allumer aujourd’hui :',
-        'l’indice Kp, affiché sur cette page', 'l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base',
+        'l’agitation de l’ionosphère mesurée par vos propres bases (ROTI) et l’indice Kp, affichés sur cette page', 'l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base',
         'la comparaison de ces retards avec une station du réseau EPN, à lire dans la fiche de chaque base',
         'un essai d’Open-Meteo sur un lieu public, avec la valeur reçue', 'À venir, pas encore dans cette version :',
         'Une base n’est interrogée que si son propriétaire a donné son accord.',
         'Ce que le temps et l’ionosphère changent pour vos bases. Rien ne remplace vos mesures GNSS.']) {
         ok(t.includes(phrase), 'page éteinte : « ' + phrase + ' »');
       }
-      // Le bandeau ne promet que ce que la page tient : ce que ce lot ne montre pas encore (avis d'antenne,
-      // mesures ROTI, météo par base) est sous « À venir », jamais dans la liste du jour.
+      // Le bandeau ne promet que ce que la page tient : ce qui n'est pas encore montré (avis d'antenne,
+      // météo par base) est sous « À venir », jamais dans la liste du jour.
       const jour = (await s.bandeau.locator('[data-mt-liste="aujourdhui"]').innerText()).replace(/\s+/g, ' ');
       const futur = (await s.bandeau.locator('[data-mt-liste="a-venir"]').innerText()).replace(/\s+/g, ' ');
-      for (const mot of ['neige', 'orage', 'avis', 'ROTI', 'météo du modèle', 'chaque base dont']) {
+      for (const mot of ['neige', 'orage', 'avis', 'météo du modèle', 'chaque base dont']) {
         ok(!jour.includes(mot), 'page éteinte : « ' + mot + ' » n\'est pas promis pour aujourd\'hui');
       }
-      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne', 'ROTI', 'la météo du modèle pour chaque base dont le propriétaire est d’accord']) {
+      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne', 'la météo du modèle pour chaque base dont le propriétaire est d’accord']) {
         ok(futur.includes(mot), 'page éteinte : « ' + mot + ' » est annoncé « à venir »');
       }
+      // Les mesures ROTI se lisent dans cette page : elles ne sont plus « à venir ».
+      ok(jour.includes('ROTI') && !futur.includes('ROTI'), 'page éteinte : les mesures ROTI sont promises pour aujourd\'hui, plus « à venir »');
       // Le résultat de la comparaison EPN se lit dans la fiche d'une base : il n'est plus « à venir ».
       ok(!futur.includes('EPN'), 'page éteinte : la comparaison avec l\'EPN n\'est plus annoncée « à venir »');
       ok(!/Ce que vous verriez en allumant/.test(t), 'page éteinte : plus de promesse générale « ce que vous verriez en allumant »');
@@ -199,6 +203,7 @@ function hubNeuf(o) {
       eq(h.ecritures, [], 'ouverture de la page : aucune écriture (ni PUT ni POST)');
       eq(h.sorties, [], 'ouverture de la page : aucune requête ne sort du hub');
       eq((h.requetes || []).filter((r) => /rovers/.test(r)), [], 'ouverture de la page : aucune requête ne contient « rovers »');
+      ok(!h.lectures.includes(R.reseau), 'ionosphère éteinte : la page ne lit pas l\'agitation du réseau');
       ok(!h.lectures.includes(R.kp), 'indice Kp éteint : la page ne lit pas /api/v1/meteo/kp (cette lecture ferait télécharger l\'indice)');
       await attribution.absente(s.bloc, 'page éteinte');
       // Une relecture périodique n'écrit rien non plus.

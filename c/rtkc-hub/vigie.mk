@@ -203,6 +203,13 @@ vigie-meteo-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-meteo.cjs vigie $(B)/gen/vigie
 check: vigie-meteo-check
 
+# Ionosphère visible : médiane du réseau, base la plus agitée, Kp avec l'échelle de la NOAA, courbe de 24 h
+# dans la fiche d'une base ; rien tant que c'est éteint. Réponses fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-meteo-iono-check
+vigie-meteo-iono-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-meteo-iono.cjs vigie $(B)/gen/vigie
+check: vigie-meteo-iono-check
+
 .PHONY: vigie-interrupteurs-check
 vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie
