@@ -7,6 +7,6 @@ ALL_C += tests/test_qc_attente.c
 check: check-qc-attente
 check-qc-attente: $(B)/test-qc-attente-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $<
-$(B)/test-qc-attente-san: tests/test_qc_attente.c src/qc_main.c $(QC_ATTENTE_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+$(B)/test-qc-attente-san: tests/test_qc_attente.c src/qc_main.c src/ntrip.c $(QC_ATTENTE_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< \
 	  $(QC_ATTENTE_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -Wl,--gc-sections -o $@
