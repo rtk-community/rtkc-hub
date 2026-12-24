@@ -173,6 +173,23 @@ de pression et de température sur sept jours. La carte n'apparaît que si Open-
   [Correction d'altitude](meteo-altitude-ign.md).
 - Sans accord, aucun chiffre n'est montré, même si une base voisine de la même case a donné le sien.
 
+**Voir quelles bases sont couvertes.** Réseau › Météo et ionosphère, panneau **Bases couvertes** : « 12 bases
+couvertes sur 40 », la liste des bases avec leur dernière valeur gardée, et ce qui manque aux autres. Le
+panneau n'apparaît que si Open-Meteo est allumé.
+
+- L'ouvrir ou le relire **ne fait partir aucun appel** : il montre seulement ce que le hub a déjà reçu.
+- Une base couverte a un accord et une position. Les bases distantes ne sont pas concernées.
+- « Voir les bases sans accord » filtre la liste. « Prévenir les propriétaires sans accord »
+  (administrateur) envoie **un courriel par propriétaire**, quel que soit le nombre de ses bases, et au plus
+  un tous les 7 jours. **Ce n'est pas un accord** : le courriel mène à la page Bases, où le propriétaire
+  choisit. Un propriétaire sans adresse de courriel, ou dont le compte est fermé, n'est pas prévenu.
+- Ce rappel suit le réglage « Prévenir le propriétaire » (Système › Données), **éteint d'origine**, et
+  demande un courriel du hub réglé (`SMTP_URL`, `SMTP_FROM`) et un journal des actions gardé au moins 7 jours.
+- Le budget affiché (8 relevés par case et par jour) est celui d'un relevé régulier **qui n'existe pas
+  encore** : aujourd'hui, un appel ne part que lorsque l'équipe ouvre la fiche d'une base couverte.
+
+Par l'API : `GET /api/v1/meteo/bases` (équipe) et `POST /api/v1/meteo/accord/rappel` (administrateur).
+
 **L'appel d'essai de l'administrateur respecte aussi l'accord** : il est refusé (code 409, rien n'est
 envoyé) sur une case où se trouve une base du hub alors qu'aucune base de cette case n'a donné son
 accord. Une case sans base, ou avec au moins une base d'accord, passe.
@@ -323,8 +340,9 @@ Source : `c/rtkc-hub/src/meteo_sources.h`, `docs/conception/meteo-sources.md`, `
 | Contrôle EPN | les comparaisons par base | effacées |
 | ROTI et Kp | 24 heures de valeurs par base | tout est effacé |
 | Sources météo | pression, température, humidité par case de la grille, **31 jours** par défaut (réglable de 1 à 365), et le compteur d'appels du jour | les valeurs sont effacées ; le compteur du jour, une pause demandée par le service (429) et une suspension sont gardés |
+| Rappel d'accord aux propriétaires | au journal des actions : numéro du compte prévenu, date, nombre de bases ; **ni nom ni adresse** | gardé la durée du journal (182 jours au plus) |
 
-Aucune de ces fonctions ne concerne les rovers ni des données personnelles.
+Aucune de ces fonctions ne concerne les rovers. Seule donnée personnelle : les numéros de compte du rappel d'accord.
 
 Source : `CHANGELOG.md` (météo GNSS 1/3 à 3/3).
 
