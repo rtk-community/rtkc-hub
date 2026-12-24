@@ -229,7 +229,7 @@ static void un_signal_rejete_entre_dans_l_etat_et_en_sort(void)
     VERIFIER(contient(j, "\"vbs_plus\":{\"cause\":\""));
     free(j);
     vp_telemetrie_epoque(t, a(500));
-    vp_evenement fin = {.kind = VP_EV_LIBERE, .base = 1, .sat = gc_sat_new(GC_GALILEO, 12), .bande = 5};
+    vp_evenement fin = {.kind = VP_EV_LIBERE, .cause = VP_CAUSE_BIAIS, .base = 1, .sat = gc_sat_new(GC_GALILEO, 12), .bande = 5};
     VERIFIER(vp_telemetrie_veille(t, &fin, 1) == GC_OK);
     j = etat(t);
     VERIFIER(contient(j, "\"en_cours\":false,\"fin\":\"") && contient(j, "\"rejets_en_cours\":0,\"rejets_total\":1"));
@@ -256,6 +256,21 @@ static void un_signal_rejete_entre_dans_l_etat_et_en_sort(void)
     VERIFIER(valides);
     vp_telemetrie_liberer(t);
     fclose(journal);
+}
+
+static void un_signal_rejete_pour_deux_causes_n_est_libere_que_de_celle_nommee(void)
+{
+    vp_telemetrie *t = nullptr;
+    VERIFIER(vp_telemetrie_creer(BASES, 3, 1.0, nullptr, &t) == GC_OK);
+    vp_telemetrie_epoque(t, a(10));
+    vp_evenement ev[3] = {{.kind = VP_EV_QUARANTAINE, .cause = VP_CAUSE_BIAIS, .base = 1, .sat = gc_sat_new(GC_GPS, 5), .bande = 1},
+                          {.kind = VP_EV_QUARANTAINE, .cause = VP_CAUSE_CNR, .base = 1, .sat = gc_sat_new(GC_GPS, 5), .bande = 1},
+                          {.kind = VP_EV_LIBERE, .cause = VP_CAUSE_BIAIS, .base = 1, .sat = gc_sat_new(GC_GPS, 5), .bande = 1}};
+    VERIFIER(vp_telemetrie_veille(t, ev, 3) == GC_OK);
+    char *j = etat(t);
+    VERIFIER(contient(j, "\"en_cours\":true") && contient(j, "\"rejets_en_cours\":1,\"rejets_total\":2"));
+    free(j);
+    vp_telemetrie_liberer(t);
 }
 
 static void le_reseau_donne_les_liaisons_les_triangles_et_le_temoin(void)
@@ -374,6 +389,7 @@ int main(void)
     ESSAI(l_etat_garde_les_champs_du_contrat_22_et_ajoute_ceux_du_vbs_plus);
     ESSAI(les_transitions_les_ruptures_les_trous_et_le_taux_de_fix_sont_comptes);
     ESSAI(un_signal_rejete_entre_dans_l_etat_et_en_sort);
+    ESSAI(un_signal_rejete_pour_deux_causes_n_est_libere_que_de_celle_nommee);
     ESSAI(le_reseau_donne_les_liaisons_les_triangles_et_le_temoin);
     ESSAI(l_ecriture_est_atomique_et_en_0640);
     ESSAI(l_etat_tient_dans_4_mio_meme_avec_trop_de_rovers);

@@ -366,7 +366,8 @@ int vp_telemetrie_veille(vp_telemetrie *t, const vp_evenement *ev, size_t n)
         case VP_EV_LIBERE:
             for (size_t q = 0; q < t->n_rejets; q++) {
                 rejet_t *r = &t->rejets[q];
-                if (r->en_cours && r->base == e->base && gc_sat_cmp(r->sat, e->sat) == 0 && r->bande == e->bande) {
+                /* Un même signal peut être rejeté pour deux causes : seule la cause nommée prend fin. */
+                if (r->en_cours && r->base == e->base && gc_sat_cmp(r->sat, e->sat) == 0 && r->bande == e->bande && r->cause == e->cause) {
                     r->en_cours = false;
                     r->fin = t->epoque;
                 }
