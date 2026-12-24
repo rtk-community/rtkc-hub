@@ -178,7 +178,7 @@ void mh_h_c_seul_alertes_escalade_regler(mh_ctx *c)
 		refus = MH_ESC_REFUS_WEBHOOK;
 	else {
 		e.delai_min = (int32_t)fl[DELAI].i;
-		refus = mh_escalade_valider(&e);
+		refus = mh_escalade_valider(&e, mh_escalade_http_permis());
 	}
 	if (refus != MH_ESC_OK) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, mh_escalade_refus_texte(refus), 0);

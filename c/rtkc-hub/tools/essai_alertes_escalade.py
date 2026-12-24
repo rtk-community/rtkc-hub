@@ -155,6 +155,7 @@ def jouer(binaire, poller, base_url, racine):
         st, _ = requete(h.port, 'PUT', ROUTE, bon, jeton=oper)
         verifier(st == 403, f'réglage par un opérateur refusé ({st})')
         for quoi, faux in (('délai 4', {'delay_min': 4}), ('délai 1441', {'delay_min': 1441}), ('courriel', {'email': 'a b@c'}),
+                           ('courriel que l\'envoi refuserait', {'email': 'nuit@exemple,org'}),
                            ('webhook', {'webhook': 'ftp://x'}), ('personne', {'email': '', 'webhook': ''}), ('inconnu', {'autre': 1})):
             st, _ = requete(h.port, 'PUT', ROUTE, dict(bon, **faux), jeton=admin)
             verifier(400 <= st < 500, f'corps refusé, {quoi} ({st})')

@@ -34,6 +34,12 @@ static int dberr(PGresult *r, char *err, size_t el)
 	return -1;
 }
 
+bool mh_escalade_http_permis(void)
+{
+	const char *prive = getenv("ALERT_WEBHOOK_PRIVE");
+	return prive && !strcmp(prive, "1");
+}
+
 int mh_db_escalade_reglage(mh_db *db, mh_escalade *e, bool *illisible, char *err, size_t el)
 {
 	mh_escalade_defaut(e);
@@ -43,7 +49,7 @@ int mh_db_escalade_reglage(mh_db *db, mh_escalade *e, bool *illisible, char *err
 	if (!mh_db_ok(r))
 		return dberr(r, err, el);
 	if (PQntuples(r) > 0 && !PQgetisnull(r, 0, 0) &&
-	    !mh_escalade_lire(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0), e))
+	    !mh_escalade_lire(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0), mh_escalade_http_permis(), e))
 		*illisible = true;
 	PQclear(r);
 	return 0;
@@ -59,8 +65,7 @@ static bool webhook(const char *url, const char *texte, size_t n, int32_t delai_
 	mh_buf_init(&d, 0);
 	bool ok = false;
 	int st = 0;
-	const char *prive = getenv("ALERT_WEBHOOK_PRIVE");
-	bool filtre = !(prive && !strcmp(prive, "1"));
+	bool filtre = !mh_escalade_http_permis();
 	if (b && mh_json_dump(b, &d) == 0 && !mh_buf_failed(&d) &&
 	    (filtre ? mh_http_post_json_public(url, d.data ? d.data : "", d.len, &st)
 		    : mh_http_post_json(url, d.data ? d.data : "", d.len, &st)) == 0)

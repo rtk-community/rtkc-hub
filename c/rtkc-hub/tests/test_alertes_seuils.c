@@ -158,7 +158,7 @@ static void seuils(void)
 
 static bool lit(const char *s, mh_escalade *e)
 {
-	return mh_escalade_lire(s, strlen(s), e);
+	return mh_escalade_lire(s, strlen(s), false, e);
 }
 
 static mh_escalade reglage(bool on, int32_t delai, bool crit, const char *courriel, const char *webhook)
@@ -179,7 +179,7 @@ static void escalade(void)
 	/* D'origine : éteinte, 30 minutes, critiques seulement, personne. */
 	mh_escalade_defaut(&e);
 	CHECK(!e.enabled && e.delai_min == 30 && e.critiques_seules && !*e.courriel && !*e.webhook);
-	CHECK(mh_escalade_valider(&e) == MH_ESC_OK);
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_OK);
 	/* Éteinte : jamais due, quoi qu'il arrive. */
 	CHECK(!mh_escalade_due(&e, "critical", false, false, false, 86400));
 
@@ -192,38 +192,56 @@ static void escalade(void)
 	CHECK(!mh_escalade_courriel_valide("a@b@c"));
 	CHECK(!mh_escalade_courriel_valide("a b@exemple.org"));
 	CHECK(!mh_escalade_courriel_valide("a@exemple.org\r\nBcc: x@exemple.org")); /* pas d'en-tête glissé */
+	/* Adresses que l'envoi refuse (mail.c) : elles seraient réglées, et aucun courriel ne partirait. */
+	static const char *const JAMAIS_ENVOYEES[] = {"prénom@exemple.org", "nuit@exemple,org",	  "a..b@exemple.org",
+						      "x@exemple.org.",	    "x@exemple..org",	  ".x@exemple.org",
+						      "x@-exemple.org",	    "Nuit<x@exemple.org>", "<x@exemple.org>"};
+	for (size_t i = 0; i < sizeof JAMAIS_ENVOYEES / sizeof JAMAIS_ENVOYEES[0]; i++) {
+		if (mh_escalade_courriel_valide(JAMAIS_ENVOYEES[i]))
+			fprintf(stderr, "acceptée à tort : %s\n", JAMAIS_ENVOYEES[i]);
+		CHECK(!mh_escalade_courriel_valide(JAMAIS_ENVOYEES[i]));
+	}
+	/* Longueur : 254 octets passent, 255 non (partie locale de 64 octets, étiquettes de 63 au plus). */
 	char long_[400];
 	memset(long_, 'a', sizeof long_);
-	memcpy(long_ + 250, "@b.c", 5);
-	CHECK(mh_escalade_courriel_valide(long_)); /* 254 octets */
-	memcpy(long_ + 251, "@b.c", 5);
-	CHECK(!mh_escalade_courriel_valide(long_)); /* 255 octets */
-	CHECK(mh_escalade_webhook_valide("https://passerelle.exemple.org/sms?cle=1"));
-	CHECK(mh_escalade_webhook_valide("http://127.0.0.1:8099/x")); /* la forme seulement : le filtre des adresses privées est à l'envoi */
-	CHECK(!mh_escalade_webhook_valide(""));
-	CHECK(!mh_escalade_webhook_valide("ftp://exemple.org/"));
-	CHECK(!mh_escalade_webhook_valide("https://"));
-	CHECK(!mh_escalade_webhook_valide("https:///chemin"));
-	CHECK(!mh_escalade_webhook_valide("https://exemple.org/a b"));
-	CHECK(!mh_escalade_webhook_valide("javascript:alert(1)"));
+	long_[64] = '@';
+	long_[65 + 63] = long_[65 + 63 + 64] = '.';
+	long_[254] = 0;
+	CHECK(strlen(long_) == 254 && mh_escalade_courriel_valide(long_));
+	memcpy(long_ + 254, "a", 2);
+	CHECK(strlen(long_) == 255 && !mh_escalade_courriel_valide(long_));
+	memset(long_, 'a', 65);
+	memcpy(long_ + 65, "@b.c", 5);
+	CHECK(!mh_escalade_courriel_valide(long_)); /* partie locale de 65 octets : l'envoi la refuse */
+	CHECK(mh_escalade_webhook_valide("https://passerelle.exemple.org/sms?cle=1", false));
+	/* http:// : le texte des alertes partirait en clair ; permis seulement avec ALERT_WEBHOOK_PRIVE=1 */
+	CHECK(!mh_escalade_webhook_valide("http://127.0.0.1:8099/x", false));
+	CHECK(mh_escalade_webhook_valide("http://127.0.0.1:8099/x", true)); /* la forme seulement : le filtre des adresses est à l'envoi */
+	CHECK(!mh_escalade_webhook_valide("ftp://exemple.org/", true));
+	CHECK(!mh_escalade_webhook_valide("", false));
+	CHECK(!mh_escalade_webhook_valide("ftp://exemple.org/", false));
+	CHECK(!mh_escalade_webhook_valide("https://", false));
+	CHECK(!mh_escalade_webhook_valide("https:///chemin", false));
+	CHECK(!mh_escalade_webhook_valide("https://exemple.org/a b", false));
+	CHECK(!mh_escalade_webhook_valide("javascript:alert(1)", false));
 
 	/* Contrôle du réglage */
 	e = reglage(true, 30, true, "", "");
-	CHECK(mh_escalade_valider(&e) == MH_ESC_REFUS_SANS_DESTINATAIRE);
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_REFUS_SANS_DESTINATAIRE);
 	e = reglage(false, 30, true, "", "");
-	CHECK(mh_escalade_valider(&e) == MH_ESC_OK); /* éteinte : aucun destinataire exigé */
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_OK); /* éteinte : aucun destinataire exigé */
 	e = reglage(true, 4, true, "a@b.c", "");
-	CHECK(mh_escalade_valider(&e) == MH_ESC_REFUS_DELAI);
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_REFUS_DELAI);
 	e = reglage(true, 1441, true, "a@b.c", "");
-	CHECK(mh_escalade_valider(&e) == MH_ESC_REFUS_DELAI);
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_REFUS_DELAI);
 	e = reglage(true, 5, true, "a@b.c", "");
-	CHECK(mh_escalade_valider(&e) == MH_ESC_OK);
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_OK);
 	e = reglage(true, 1440, true, "", "https://x.exemple/");
-	CHECK(mh_escalade_valider(&e) == MH_ESC_OK);
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_OK);
 	e = reglage(false, 30, true, "pas une adresse", "");
-	CHECK(mh_escalade_valider(&e) == MH_ESC_REFUS_COURRIEL);
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_REFUS_COURRIEL);
 	e = reglage(false, 30, true, "", "exemple.org");
-	CHECK(mh_escalade_valider(&e) == MH_ESC_REFUS_WEBHOOK);
+	CHECK(mh_escalade_valider(&e, false) == MH_ESC_REFUS_WEBHOOK);
 	for (int r = MH_ESC_REFUS_DELAI; r <= MH_ESC_REFUS_SANS_DESTINATAIRE; r++)
 		CHECK(strstr(mh_escalade_refus_texte((mh_escalade_refus)r), "escalade des alertes") != nullptr);
 

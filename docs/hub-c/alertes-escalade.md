@@ -55,8 +55,12 @@ Limites à connaître :
 
 Page « Alertes › Seuils et escalade », compte administrateur : donner un courriel (il faut `SMTP_URL` et
 `SMTP_FROM`) ou un webhook, puis cliquer sur l'interrupteur. Le webhook reçoit en JSON
-`{"text", "escalation": true, "alerts", "delay_min"}`. Il ne peut viser qu'une adresse publique, sauf
-`ALERT_WEBHOOK_PRIVE=1`, comme les webhooks personnels.
+`{"text", "escalation": true, "alerts", "delay_min"}`. Il ne peut viser qu'une adresse publique, en
+`https://`, pour que le texte des alertes ne parte pas en clair. Avec `ALERT_WEBHOOK_PRIVE=1` dans `.env`
+(passerelle sur le réseau de l'exploitant), une adresse privée et `http://` sont aussi acceptés.
+
+Le courriel est contrôlé comme au moment de l'envoi : une adresse que le hub ne saurait pas envoyer (lettre
+accentuée, virgule, deux points de suite…) est refusée tout de suite, au lieu d'être gardée sans effet.
 
 ### Données gardées
 

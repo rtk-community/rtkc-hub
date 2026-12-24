@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "alertes_escalade.h"
+#include "mail.h"
 
 void mh_escalade_defaut(mh_escalade *e)
 {
@@ -28,26 +29,32 @@ bool mh_escalade_courriel_valide(const char *s)
 	size_t n = strlen(s);
 	if (!n || n > MH_ESC_COURRIEL_MAX || !sans_blanc(s))
 		return false;
-	const char *a = strchr(s, '@');
-	return a && a != s && a[1] && !strchr(a + 1, '@');
+	/* Même analyse que l'envoi (mail.c), et l'adresse seule, sans nom affiché : une adresse acceptée
+	 * ici ne sera pas refusée au moment d'envoyer. */
+	mh_mailbox mb;
+	if (mh_mailbox_parse(s, n, &mb) != 0)
+		return false;
+	bool seule = !mb.name && !strcmp(mb.email, s);
+	mh_mailbox_free(&mb);
+	return seule;
 }
 
-bool mh_escalade_webhook_valide(const char *s)
+bool mh_escalade_webhook_valide(const char *s, bool http_permis)
 {
 	size_t n = strlen(s);
 	if (!n || n > MH_ESC_WEBHOOK_MAX || !sans_blanc(s))
 		return false;
-	const char *h = !strncmp(s, "https://", 8) ? s + 8 : !strncmp(s, "http://", 7) ? s + 7 : nullptr;
+	const char *h = !strncmp(s, "https://", 8) ? s + 8 : http_permis && !strncmp(s, "http://", 7) ? s + 7 : nullptr;
 	return h && *h && *h != '/' && *h != '?' && *h != '#' && *h != ':';
 }
 
-mh_escalade_refus mh_escalade_valider(const mh_escalade *e)
+mh_escalade_refus mh_escalade_valider(const mh_escalade *e, bool http_permis)
 {
 	if (e->delai_min < MH_ESC_DELAI_MIN || e->delai_min > MH_ESC_DELAI_MAX)
 		return MH_ESC_REFUS_DELAI;
 	if (*e->courriel && !mh_escalade_courriel_valide(e->courriel))
 		return MH_ESC_REFUS_COURRIEL;
-	if (*e->webhook && !mh_escalade_webhook_valide(e->webhook))
+	if (*e->webhook && !mh_escalade_webhook_valide(e->webhook, http_permis))
 		return MH_ESC_REFUS_WEBHOOK;
 	if (e->enabled && !*e->courriel && !*e->webhook)
 		return MH_ESC_REFUS_SANS_DESTINATAIRE;
@@ -64,7 +71,7 @@ const char *mh_escalade_refus_texte(mh_escalade_refus r)
 	case MH_ESC_REFUS_COURRIEL:
 		return "escalade des alertes : adresse de courriel illisible";
 	case MH_ESC_REFUS_WEBHOOK:
-		return "escalade des alertes : l'adresse du webhook doit commencer par https:// ou http://";
+		return "escalade des alertes : l'adresse du webhook doit commencer par https://";
 	case MH_ESC_REFUS_SANS_DESTINATAIRE:
 		return "escalade des alertes : donnez un courriel ou un webhook avant d'allumer";
 	}
@@ -84,7 +91,7 @@ static bool texte(const json_t *v, char *out, size_t cap)
 	return true;
 }
 
-bool mh_escalade_lire(const char *txt, size_t n, mh_escalade *e)
+bool mh_escalade_lire(const char *txt, size_t n, bool http_permis, mh_escalade *e)
 {
 	mh_escalade lu;
 	mh_escalade_defaut(&lu);
@@ -102,7 +109,7 @@ bool mh_escalade_lire(const char *txt, size_t n, mh_escalade *e)
 			lu.enabled = json_is_true(en);
 			lu.critiques_seules = json_is_true(cr);
 			lu.delai_min = (int32_t)json_integer_value(d);
-			ok = mh_escalade_valider(&lu) == MH_ESC_OK;
+			ok = mh_escalade_valider(&lu, http_permis) == MH_ESC_OK;
 		}
 	}
 	json_decref(j);
@@ -119,7 +126,7 @@ json_t *mh_escalade_valeur(const mh_escalade *e)
 
 bool mh_escalade_due(const mh_escalade *e, const char *niveau, bool resolue, bool accusee, bool deja, int64_t age_s)
 {
-	if (!e->enabled || resolue || accusee || deja || mh_escalade_valider(e) != MH_ESC_OK)
+	if (!e->enabled || resolue || accusee || deja || mh_escalade_valider(e, true) != MH_ESC_OK) /* http:// : jugé à la lecture */
 		return false;
 	bool critique = !strcmp(niveau, "critical");
 	if (!critique && (e->critiques_seules || strcmp(niveau, "warning") != 0))

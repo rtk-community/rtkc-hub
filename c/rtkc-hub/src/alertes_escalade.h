@@ -59,19 +59,21 @@ typedef enum {
 /* Éteint, 30 minutes, alertes critiques seulement, aucun destinataire. */
 void mh_escalade_defaut(mh_escalade *e);
 
-/* Adresse de courriel plausible : un seul « @ », ni au début ni à la fin, aucun espace ni caractère
- * de commande, 254 octets au plus. Vide : faux. */
+/* Adresse de courriel que l'envoi saura lire (mh_mailbox_parse, mail.c), seule, sans nom affiché, aucun
+ * espace ni caractère de commande, 254 octets au plus. Vide : faux. */
 NODISCARD bool mh_escalade_courriel_valide(const char *s);
-/* Adresse http:// ou https:// avec un hôte, sans espace ni caractère de commande, 500 octets au plus. */
-NODISCARD bool mh_escalade_webhook_valide(const char *s);
+/* Adresse https:// avec un hôte, sans espace ni caractère de commande, 500 octets au plus. Le texte des
+ * alertes ne part pas en clair : http:// n'est accepté que si l'exploitant a permis les adresses de son
+ * réseau (`http_permis`, ALERT_WEBHOOK_PRIVE=1). */
+NODISCARD bool mh_escalade_webhook_valide(const char *s, bool http_permis);
 
 /* Contrôle d'un réglage (les champs vides sont permis, sauf allumé sans aucun destinataire). */
-NODISCARD mh_escalade_refus mh_escalade_valider(const mh_escalade *e);
+NODISCARD mh_escalade_refus mh_escalade_valider(const mh_escalade *e, bool http_permis);
 /* Phrase du refus, pour la réponse 400. */
 const char *mh_escalade_refus_texte(mh_escalade_refus r);
 
 /* Lecture stricte de la valeur en base : faux si illisible ou refusée (*e vaut alors le défaut, éteint). */
-NODISCARD bool mh_escalade_lire(const char *txt, size_t n, mh_escalade *e);
+NODISCARD bool mh_escalade_lire(const char *txt, size_t n, bool http_permis, mh_escalade *e);
 /* Valeur à écrire en base ; nullptr : mémoire. */
 NODISCARD json_t *mh_escalade_valeur(const mh_escalade *e);
 

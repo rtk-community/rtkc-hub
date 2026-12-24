@@ -13,6 +13,9 @@
 #include "config.h"
 #include "db.h"
 
+/* L'exploitant a permis les webhooks de son réseau (ALERT_WEBHOOK_PRIVE=1) : http:// est alors accepté. */
+NODISCARD bool mh_escalade_http_permis(void);
+
 /* Réglage lu en base : absent → défaut (éteint) ; illisible → défaut et *illisible vrai. 0, ou -1 si
  * la base refuse (err). */
 NODISCARD int mh_db_escalade_reglage(mh_db *db, mh_escalade *e, bool *illisible, char *err, size_t el);
