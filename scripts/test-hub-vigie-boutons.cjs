@@ -116,6 +116,8 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     muet = false;
     await p.goto(HUB + '/vigie/' + page, { waitUntil: 'networkidle' });
     await V().locator('main h1').first().waitFor({ timeout: 15000 });
+    // Volet « Avancé » (code en développement) ouvert : ses boutons sont essayés comme les autres.
+    for (const v of await V().locator('main details[data-avance]:not([open]) > summary').all()) { await v.click(); }
     if (enMuet) {
       // Hub muet après un premier chargement : relecture suivante en 503 → bandeau « Réessayer ».
       muet = true;

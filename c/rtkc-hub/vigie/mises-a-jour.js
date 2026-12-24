@@ -10,8 +10,9 @@
 //   propositions de la dernière version, barre « Refusée par le propriétaire ») ;
 //   GET /api/v1/host/release (propre au hub C : version publiée proposée à ce hub, date de la dernière
 //   recherche réussie), POST …/search (« Rechercher » : rien n'est installé), PUT (versions candidates).
-//   « Mettre à jour » installe exactement la version montrée ; « Mettre à jour le hub », le dernier code
-//   de la branche suivie, publié ou non.
+//   Un seul bouton principal : « Reprendre » après une mise à jour coupée ou ratée (Vigie.maj, lue par la
+//   coquille), sinon « Mettre à jour », qui installe exactement la version montrée. Le dernier code de la branche
+//   suivie, publié ou non, est dans le volet « Avancé », et bien visible tant qu'aucune version n'est publiée.
 // Partie ajoutée, avec ses éléments (onglet « Bases › Mises à jour » d'origine) : tableau des versions
 // publiées (binaire et manifeste signé à télécharger, retrait), publication d'une version, changement
 // de clé de publication, tableau des plans de déploiement et leur détail (annuler, reprendre).
@@ -25,11 +26,11 @@
       titre: "Mises à jour", desc: "Les versions proposées pour le hub et pour les Stations du réseau. Le hub propose ; chaque propriétaire installe sur sa Station quand il le veut.",
       hub: "Hub", disponibles: function (n) { return n + (n > 1 ? " disponibles" : " disponible"); }, aJourD: "à jour",
       hubV: function (v) { return "Hub " + v; }, versionInc: "version inconnue",
-      retard: function (n, br) { return "Installée : révision " + n.rev + (br ? " (" + br + ")" : "") + ". " + n.behind + " changement(s) à récupérer, appliqués par deploy/update.sh."; },
-      aJourTxt: function (n, br) { return "Installée : révision " + n.rev + (br ? " (" + br + ")" : "") + ". Aucune nouveauté en attente sur la branche suivie."; },
+      retard: function (n, br) { return "Installée : révision " + n.rev + (br && br !== "HEAD" ? " (" + br + ")" : "") + ". " + n.behind + " changement(s) à récupérer, appliqués par deploy/update.sh."; },
+      aJourTxt: function (n, br) { return "Installée : révision " + n.rev + (br && br !== "HEAD" ? " (" + br + ")" : "") + ". Aucune nouveauté en attente sur la branche suivie."; },
       sansReleve: "La machine n’a pas relevé les nouveautés du hub : rien à comparer.",
       nonVerif: "non vérifiable", versionNonVerif: "Version non vérifiable : la machine n’a pas pu lire le dépôt du code du hub. On ne sait pas si une nouveauté attend.",
-      nonVerifTxt: function (n, br) { return "Installée : révision " + n.rev + (br ? " (" + br + ")" : "") + ". Nouveautés non vérifiables : la machine n’a pas pu comparer avec le dépôt distant."; },
+      nonVerifTxt: function (n, br) { return "Installée : révision " + n.rev + (br && br !== "HEAD" ? " (" + br + ")" : "") + ". Nouveautés non vérifiables : la machine n’a pas pu comparer avec le dépôt distant."; },
       coupure: "Coupure", coupureTxt: "durée inconnue : aucune mise à jour du hub mesurée sur ce hub",
       coupureMesuree: function (a, b) { return a === b ? "au plus " + b + " s" : "entre " + a + " et " + b + " s"; },
       coupureDe: function (q) { return "dernière mise à jour du " + q + ", mesurée sur les relevés de la machine (toutes les 30 s)"; },
@@ -40,7 +41,8 @@
       sansNotes: "notes non relevées : agent de la machine plus ancien que cette page",
       paquets: "Paquets du système", aMettre: function (n) { return n + " à mettre à jour"; }, aJour: "à jour", redem: "Redémarrage demandé par le système", requis: "requis",
       attente: "Demande en attente", attenteTxt: function (a, q) { return a + " · " + q + " (faite au prochain passage, 5 min au plus)"; },
-      derniere: "Dernière action", reussie: "réussie", echec: "échec",
+      derniere: "Dernière action", avance: "Avancé : code en développement", reprendreMaj: "Reprendre la mise à jour",
+      reprendreX: function (e) { return "La dernière mise à jour n’est pas allée au bout" + (e ? " (étape «\u00a0" + e + "\u00a0»)" : "") + ". La reprendre refait la même demande."; },
       vPub: "Version publiée", vPubInst: "Version publiée installée", vPubAucune: "aucune exactement : le code vient de la branche",
       vEtat: { disponible: function (v) { return "Version " + v + " disponible"; }, a_jour: "À jour : aucune version publiée plus récente", non_annoncee: "Une version publiée plus récente existe",
         aucune_publiee: "Aucune version du hub n’est encore publiée", aucune_proposee: "Aucune version à proposer à ce hub", divergente: "Comparaison impossible avec les versions publiées", non_verifiable: "Impossible à vérifier" },
@@ -106,11 +108,11 @@
       titre: "Updates", desc: "Versions offered for the hub and for the network's Stations. The hub offers; each owner installs on their Station when they want.",
       hub: "Hub", disponibles: function (n) { return n + " available"; }, aJourD: "up to date",
       hubV: function (v) { return "Hub " + v; }, versionInc: "unknown version",
-      retard: function (n, br) { return "Installed: revision " + n.rev + (br ? " (" + br + ")" : "") + ". " + n.behind + " change(s) to fetch, applied by deploy/update.sh."; },
-      aJourTxt: function (n, br) { return "Installed: revision " + n.rev + (br ? " (" + br + ")" : "") + ". Nothing new on the followed branch."; },
+      retard: function (n, br) { return "Installed: revision " + n.rev + (br && br !== "HEAD" ? " (" + br + ")" : "") + ". " + n.behind + " change(s) to fetch, applied by deploy/update.sh."; },
+      aJourTxt: function (n, br) { return "Installed: revision " + n.rev + (br && br !== "HEAD" ? " (" + br + ")" : "") + ". Nothing new on the followed branch."; },
       sansReleve: "The machine has not checked for hub updates: nothing to compare.",
       nonVerif: "cannot be checked", versionNonVerif: "Version cannot be checked: the machine could not read the hub's code repository. Whether an update is waiting is not known.",
-      nonVerifTxt: function (n, br) { return "Installed: revision " + n.rev + (br ? " (" + br + ")" : "") + ". Updates cannot be checked: the machine could not compare with the remote repository."; },
+      nonVerifTxt: function (n, br) { return "Installed: revision " + n.rev + (br && br !== "HEAD" ? " (" + br + ")" : "") + ". Updates cannot be checked: the machine could not compare with the remote repository."; },
       coupure: "Interruption", coupureTxt: "unknown length: no hub update measured on this hub",
       coupureMesuree: function (a, b) { return a === b ? "at most " + b + " s" : "between " + a + " and " + b + " s"; },
       coupureDe: function (q) { return "last update on " + q + ", measured on the machine's readings (every 30 s)"; },
@@ -121,7 +123,8 @@
       sansNotes: "notes not read: the machine agent is older than this page",
       paquets: "System packages", aMettre: function (n) { return n + " to update"; }, aJour: "up to date", redem: "Restart requested by the system", requis: "required",
       attente: "Pending request", attenteTxt: function (a, q) { return a + " · " + q + " (done at the next run, 5 min at most)"; },
-      derniere: "Last action", reussie: "succeeded", echec: "failed",
+      derniere: "Last action", avance: "Advanced: code in development", reprendreMaj: "Resume the update",
+      reprendreX: function (e) { return "The last update did not complete" + (e ? " (step “" + e + "”)" : "") + ". Resuming makes the same request again."; },
       vPub: "Published version", vPubInst: "Published version installed", vPubAucune: "none exactly: the code comes from the branch",
       vEtat: { disponible: function (v) { return "Version " + v + " available"; }, a_jour: "Up to date: no newer published version", non_annoncee: "A newer published version exists",
         aucune_publiee: "No hub version has been published yet", aucune_proposee: "No version to offer to this hub", divergente: "Cannot be compared with the published versions", non_verifiable: "Cannot be checked" },
@@ -182,6 +185,8 @@
     }
   };
   var EDITIONS = ["station", "master"], ARCHS = ["aarch64-musl", "armv7-musl", "x86_64-musl", "aarch64-gnu", "x86_64-gnu"];
+  var ETAPES = { fr: { copie: "copie de la base", recuperation: "récupération", preparation: "préparation", construction: "construction", redemarrage: "redémarrage" },
+    en: { copie: "database copy", recuperation: "fetching", preparation: "preparing", construction: "building", redemarrage: "restart" } };
   function role(d, r) { var o = { viewer: 0, operator: 1, admin: 2 }; return d.me && (o[d.me.role] || 0) >= o[r]; }
   function svgBase(t) {
     return '<svg aria-hidden="true" width="' + t + '" height="' + t + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none">' + BASE + "</svg>";
@@ -235,10 +240,19 @@
       (nouveau > 6 ? " ; " + x.etAutres(nouveau - Math.min(6, notes.length)) : "") + ".";
   }
 
+  // « HEAD » (agent de la machine plus ancien, dépôt sans branche) n'est pas un nom de branche.
+  function brancheDe(up, x) { return up.hub_branch && up.hub_branch !== "HEAD" ? up.hub_branch : x.suivie; }
+  // Mise à jour coupée ou ratée que l'on peut redemander telle quelle : son action, sinon null. Ratée à la
+  // vérification, elle est déjà installée : la refaire répondrait « déjà à jour ».
+  function aReprendre() {
+    var v = Vigie.maj ? Vigie.maj() : null;
+    return v && (v.etat === "echec" || v.etat === "interrompue") && !v.demande && v.action && v.etape !== "verification" ? v : null;
+  }
   function sansV(tag) { return String(tag || "").replace(/^v/, ""); }
   // Version publiée proposée à ce hub (GET /api/v1/host/release) : état, date de la dernière recherche
   // réussie, « Rechercher », « Mettre à jour » (seulement si une version est installable), candidates.
-  function versionPubliee(d, lg, x) {
+  // reprise : action du bouton « Reprendre », montré plus haut (jamais deux boutons pour la même chose).
+  function versionPubliee(d, lg, x, reprise) {
     var esc = Vigie.esc, r = d.version, v = r.version, m = !v && r.manual || null, vu = v || m, admin = role(d, "admin"), p = function (t, s) { return '<p style="margin:8px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2)' + (s || "") + '">' + t + "</p>"; };
     var titre = v ? x.vEtat.disponible(sansV(v.tag)) : x.vEtat[r.state] || x.vEtat.non_verifiable;
     var h = '<div data-version-etat="' + esc(r.state) + '" style="margin:0 0 14px;padding:14px;border:1px solid var(--line);border-radius:12px"><h3 style="margin:0;font-size:15px;font-weight:600;line-height:1.4">' + esc(titre) + "</h3>";
@@ -259,13 +273,14 @@
     var c = r.search && r.search.state;
     if (x.vCherche[c]) { h += p(x.vCherche[c]); }
     if (admin) {
-      h += S.rangee((v ? S.bouton(x.majVersion, { plein: true, icone: "telecharger", act: "maj-version", donnee: v }) : "") + S.bouton(x.rechercher, { icone: "loupe", act: "chercher", attrs: ' id="mj-chercher"' }));
+      h += S.rangee((v && reprise !== "hub-update@" + v.tag ? S.bouton(x.majVersion, { plein: !reprise, icone: "telecharger", maj: true, act: "maj-version", donnee: v }) : "") + S.bouton(x.rechercher, { icone: "loupe", act: "chercher", attrs: ' id="mj-chercher"' }));
       h += '<div class="reg" style="margin-top:14px"><button type="button" id="mj-rc" class="interrupteur gd" role="switch" aria-checked="' + !!r.candidates + '" data-on="' + !!r.candidates + '" aria-label="' + esc(x.rcTitre) +
         '" style="border:0;padding:0;margin-top:2px"><span></span></button><div style="flex:1 1 auto;min-width:0"><div class="rgt">' + x.rcTitre + x.dp + (r.candidates ? x.rcOn : x.rcOff) + '</div><div class="rgx">' + x.rcTxt + "</div></div></div>";
     }
     return h + S.annonce("version") + "</div>";
   }
 
+  function nomAction(a, x) { return a === "hub-update" ? x.installer : a === "upgrade" ? x.systeme : a === "hub-check" ? x.rechercher : /^hub-update@/.test(a) ? x.majVersion + " · " + sansV(a.slice(11)) : a; }
   function hubPanneau(d, lg, x) {
     var esc = Vigie.esc, st = (d.host && d.host.state) || {}, up = st.updates || {}, inv = st.inventory || {}, la = st.last_action;
     // Sans révision lue, un retard de 0 (agents d'avant) ne veut pas dire « à jour ».
@@ -273,34 +288,45 @@
     var c = '<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><span style="font-size:15px;font-weight:600">' +
       esc(x.hubV(inv.hub_version || x.versionInc)) + "</span>" + (d.version ? "" : '<span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' +
       esc(texteHub(up, nouveau, x)) + "</span>") + "</div>";
-    if (d.version) {
+    var admin = role(d, "admin"), rep = admin ? aReprendre() : null, dev = "", vu = d.version;
+    // Aucune version publiée, ou mise à jour inachevée sans version à montrer : le dernier code est l'action utile.
+    var utile = !vu || vu.state === "aucune_publiee" || vu.unfinished && !vu.version;
+    var boutonDev = admin && !(rep && rep.action === "hub-update") ? S.bouton(x.installer, { plein: utile && !rep, icone: "horloge", maj: true, act: "hub-update" }) : "";
+    if (rep) {
+      c += '<div data-reprendre style="margin:0 0 14px"><p style="margin:0;font-size:13.5px;line-height:1.5">' + esc(x.reprendreX(ETAPES[lg][rep.etape])) + "</p>" +
+        S.rangee(S.bouton(x.reprendreMaj, { plein: true, icone: "relancer", act: "reprendre-maj", donnee: rep.action })) + "</div>";
+    }
+    if (vu) {
       // Hub C : c'est la version publiée qui compte ; les changements de la branche sont dits à part.
-      c += versionPubliee(d, lg, x);
+      c += versionPubliee(d, lg, x, rep && rep.action);
       if (releve(up)) {
-        c += S.cle(x.vPubInst, d.version.installed_tag ? esc(sansV(d.version.installed_tag)) : x.vPubAucune) + S.cle(d.version.unfinished ? x.codeRecup : x.codeInst, up.hub_rev ? esc(up.hub_rev) : x.nonVerif) +
-          S.cle(esc(x.branche(up.hub_branch || x.suivie)), x.brancheN(nouveau));
-        if (nouveau) { c += '<p style="margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--mut);overflow-wrap:anywhere">' + esc(nouveautes(up, nouveau, x).trim()) + "</p>"; }
+        c += S.cle(x.vPubInst, vu.installed_tag ? esc(sansV(vu.installed_tag)) : x.vPubAucune) + S.cle(vu.unfinished ? x.codeRecup : x.codeInst, up.hub_rev ? esc(up.hub_rev) : x.nonVerif);
+        dev = S.cle(esc(x.branche(brancheDe(up, x))), x.brancheN(nouveau));
+        if (nouveau) { dev += '<p style="margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--mut);overflow-wrap:anywhere">' + esc(nouveautes(up, nouveau, x).trim()) + "</p>"; }
       } else { c += S.cle(x.codeInst, x.nonVerif); }
+      if (admin) { dev += '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(x.brancheAide(brancheDe(up, x))) + "</p>"; }
+    }
+    if (dev || boutonDev) {
+      c += utile ? dev + (boutonDev ? '<div style="margin-bottom:14px">' + S.rangee(boutonDev) + "</div>" : "")
+        : '<details data-avance style="border-top:1px solid var(--line)"><summary style="cursor:pointer;padding:12px 0;min-height:44px;box-sizing:border-box;font-size:13.5px;font-weight:600">' + x.avance + "</summary>" + dev + (boutonDev ? '<div style="margin-bottom:14px">' + S.rangee(boutonDev) + "</div>" : "") + "</details>";
     }
     c += coupure(d, lg, x);
     if (typeof up.apt_count === "number") { c += S.cle(x.paquets, up.apt_count ? x.aMettre(up.apt_count) : x.aJour, up.apt_count ? "var(--warnt)" : null); }
     else if (releve(up)) { c += S.cle(x.paquets, x.nonVerif); }
     if (up.reboot_required) { c += S.cle(x.redem, x.requis, "var(--warnt)"); }
-    var nomAct = function (a) { return a === "hub-update" ? x.installer : a === "upgrade" ? x.systeme : a === "hub-check" ? x.rechercher : /^hub-update@/.test(a) ? x.majVersion + " · " + sansV(a.slice(11)) : a; };
+    var nomAct = function (a) { return nomAction(a, x); };
     var montrer = la && (la.action === "hub-update" || la.action === "upgrade" || /^hub-update@/.test(la.action || ""));
     if (st.request) { c += S.cle(x.attente, esc(x.attenteTxt(nomAct(st.request), S.quand(st.requested_at, lg))), "var(--warnt)"); }
     if (montrer) {
-      c += S.cle(x.derniere, esc(nomAct(la.action)) + " · " + S.quand(la.finished_at, lg) + " · " + (la.ok ? x.reussie : x.echec), la.ok ? "var(--okt)" : "var(--errt)");
+      c += S.cle(x.derniere, esc(nomAct(la.action)) + " · " + S.quand(la.finished_at, lg) + " · " + S.bilan(la, lg), S.bilanCouleur(la));
     }
     var b = "";
-    if (role(d, "admin")) {
-      if (d.version) { c += '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(x.brancheAide(up.hub_branch || x.suivie)) + "</p>"; }
-      b = S.bouton(x.installer, { plein: !d.version, icone: "horloge", act: "hub-update" }) + S.bouton(x.systeme, { act: "upgrade" }) +
-        (st.request ? S.bouton(x.annulerDemande, { act: "annuler-demande" }) : "");
+    if (admin) {
+      b = S.bouton(x.systeme, { maj: true, act: "upgrade" }) + (st.request ? S.bouton(x.annulerDemande, { maj: true, act: "annuler-demande" }) : "");
     }
     if (montrer && la.output) { b += S.bouton(x.compteRendu, { act: "sortie" }); }
     var droite = d.version ? x.vCourt[d.version.state] || x.vCourt.non_verifiable : nouveau === null ? (releve(up) ? x.nonVerif : "") : nouveau ? x.disponibles(nouveau) : x.aJourD;
-    return '<section class="p c5">' + S.tete("telecharger", x.hub, droite) + c + (b ? S.rangee(b) : "") + S.annonce("hub") + "</section>";
+    return '<section class="p c5">' + S.tete("telecharger", x.hub, droite) + c + (b ? S.rangee(b) : "") + (admin ? S.gele(lg) : "") + S.annonce("hub") + "</section>";
   }
 
   function stationsPanneau(d, lg, x) {
@@ -401,6 +427,11 @@
         }, b);
       };
     };
+    var installerVersion = function (b, tag, oui, cle) {
+      S.confirmer(esc(x.majVersionQ(sansV(tag))), esc(x.majVersionTxt(sansV(tag))), oui, { plein: true }, function () {
+        return api("/api/v1/host/request", { methode: "POST", corps: { action: "hub-update@" + tag } }).then(function () { apres(cle, "ok", x.demandeFaite); });
+      }, b);
+    };
     // Le temps de la réponse, un second clic est sans effet. « aria-disabled » et pas « disabled », qui
     // ferait perdre sa place à qui navigue au clavier.
     var occuper = function (b, demande, message) {
@@ -420,10 +451,10 @@
       chercher: function (b) {
         occuper(b, function () { return api("/api/v1/host/release/search", { methode: "POST", corps: {} }); }, x.rechercheFaite);
       },
-      "maj-version": function (b, v) {
-        S.confirmer(esc(x.majVersionQ(sansV(v.tag))), esc(x.majVersionTxt(sansV(v.tag))), x.majVersion, { plein: true }, function () {
-          return api("/api/v1/host/request", { methode: "POST", corps: { action: "hub-update@" + v.tag } }).then(function () { apres("version", "ok", x.demandeFaite); });
-        }, b);
+      "maj-version": function (b, v) { installerVersion(b, v.tag, x.majVersion, "version"); },
+      "reprendre-maj": function (b, action) {
+        if (action === "hub-update") { demande(action, x.installer, x.installerTxt, null, x.reprendreMaj)(b); }
+        else { installerVersion(b, action.slice(11), x.reprendreMaj, "hub"); }
       },
       "hub-update": demande("hub-update", x.installer, x.installerTxt),
       upgrade: demande("upgrade", x.systeme, x.systemeTxt, x.systemeQ, x.systemeOui),
@@ -433,8 +464,7 @@
           function (e) { S.annoncer("hub", "err", e.message); outils.rendre(); });
       },
       sortie: function (b) {
-        var la = d.host.state.last_action;
-        S.dialogue(x.compteRendu, '<pre style="margin:12px 0 0;max-height:50vh;overflow:auto;font:12.5px ' + S.MONO + ';white-space:pre-wrap;color:var(--ink2)">' + esc(la.output) + "</pre>", [[x.fermer, null, null]], b);
+        S.compteRendu(x.compteRendu, d.host.state, nomAction(d.host.state.last_action.action, x), lg, x.fermer, b);
       },
       proposer: function (b, rel) {
         var now = Date.now();

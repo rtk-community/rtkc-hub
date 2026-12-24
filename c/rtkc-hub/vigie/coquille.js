@@ -67,7 +67,25 @@ var Vigie = (function () {
         "defaut-grave": function (v) { return "Défaut grave corrigé dans le hub " + v + " : à installer sans attendre."; },
         main: { securite: function (v) { return "Mise à jour de sécurité du hub : " + v + ". Le code de ce hub a été modifié sur place : à reprendre à la main, sans attendre."; },
           "defaut-grave": function (v) { return "Défaut grave corrigé dans le hub " + v + ". Le code de ce hub a été modifié sur place : à reprendre à la main, sans attendre."; } } },
-      annonceLien: "Ouvrir Système › Mises à jour"
+      annonceLien: "Ouvrir Système › Mises à jour",
+      maj: {
+        titre: "Mise à jour du hub en cours. N’éteignez pas et ne redémarrez pas la machine.",
+        demandee: function (h) { return "Mise à jour du hub demandée à " + h + ". Elle commence dans 5 minutes au plus."; },
+        etapes: { copie: "Copie de la base", recuperation: "Récupération", preparation: "Préparation", construction: "Construction", redemarrage: "Redémarrage", verification: "Vérification" },
+        dit: { copie: "Copie de la base.", recuperation: "Récupération du nouveau code.", preparation: "Préparation.", construction: "Construction : le hub continue de fonctionner. Vous pouvez fermer cette page.", verification: "La nouvelle version démarre. Vérification." },
+        caster: { reste: "Vigie va se couper un court instant. Les rovers du caster restent connectés.", remplace: "Vigie et le caster vont se couper un court instant. Les rovers seront déconnectés, puis pourront se reconnecter.", inconnu: "Vigie va se couper un court instant. Les rovers seront peut-être déconnectés." },
+        images: { backoffice: "Hub", caster: "Caster", frontal: "Page d’entrée" }, image: function (n, g, a, b) { return n + " : " + g + " " + a + " sur " + b + "."; }, genres: { compilation: "compilation", assemblage: "assemblage" },
+        depuis: function (t) { return "Depuis " + t + "."; }, derniere: function (t) { return " La dernière avait pris " + t + "."; }, courte: "moins d’une minute",
+        immobile: function (t, l) { return "Aucune avancée visible depuis " + t + " : une longue compilation peut l’expliquer." + (l ? " Arrêt automatique après " + l + " de construction." : ""); },
+        sansNouvelles: function (t) { return "Pas de nouvelles depuis " + t + ". Ne redémarrez pas encore : la machine vérifie toutes les 5 minutes."; },
+        redemarre: "Le hub redémarre. Restez sur cette page, elle se reconnecte seule.", muet: "Le hub ne répond pas pour l’instant. Restez sur cette page, elle se reconnecte seule.",
+        parti: function (t) { return "Le hub n’est pas revenu depuis " + t + ". Sur la machine : docker compose ps, puis docker compose logs --tail 50 backoffice."; },
+        reussie: function (h, t, r) { return "Mise à jour du hub terminée" + (h ? " à " + h : "") + (t ? ", en " + t : "") + "." + (r ? " Révision en service : " + r + "." : ""); }, recharger: "Recharger la page",
+        deja: "Le hub est déjà à jour. Rien n’a été installé, rien n’a été coupé.",
+        echec: function (e) { return "Mise à jour du hub : échec" + (e ? " à l’étape «\u00a0" + e + "\u00a0»" : "") + "."; }, interrompue: function (e) { return "Mise à jour du hub interrompue" + (e ? " à l’étape «\u00a0" + e + "\u00a0»" : "") + "."; },
+        machine: "La machine a redémarré.", avant: "L’ancienne version n’a pas été remplacée.", pendant: "Des services ont pu être remplacés et d’autres non.", apres: "La nouvelle version est installée, mais Vigie n’a pas répondu à temps.",
+        apresCoupure: "La nouvelle version est installée ; sa vérification n’a pas été terminée.", illisible: "Suivi de la mise à jour du hub illisible. Voir le compte rendu."
+      }
     },
     en: {
       compte: function (n, r) { return "Account: " + n + " (" + r + ")"; },
@@ -83,7 +101,25 @@ var Vigie = (function () {
         "defaut-grave": function (v) { return "Serious defect fixed in hub " + v + ": to install without waiting."; },
         main: { securite: function (v) { return "Hub security update: " + v + ". The code of this hub was changed locally: to merge by hand, without waiting."; },
           "defaut-grave": function (v) { return "Serious defect fixed in hub " + v + ". The code of this hub was changed locally: to merge by hand, without waiting."; } } },
-      annonceLien: "Open System › Updates"
+      annonceLien: "Open System › Updates",
+      maj: {
+        titre: "Hub update in progress. Do not power off or restart the machine.",
+        demandee: function (h) { return "Hub update requested at " + h + ". It starts within 5 minutes."; },
+        etapes: { copie: "Database copy", recuperation: "Fetching", preparation: "Preparing", construction: "Building", redemarrage: "Restart", verification: "Checking" },
+        dit: { copie: "Copying the database.", recuperation: "Fetching the new code.", preparation: "Preparing.", construction: "Building: the hub keeps working. You can close this page.", verification: "The new version is starting. Checking." },
+        caster: { reste: "Vigie will drop out briefly. Rovers on the caster stay connected.", remplace: "Vigie and the caster will drop out briefly. Rovers will be disconnected and can then reconnect.", inconnu: "Vigie will drop out briefly. Rovers may be disconnected." },
+        images: { backoffice: "Hub", caster: "Caster", frontal: "Front page" }, image: function (n, g, a, b) { return n + ": " + g + " " + a + " of " + b + "."; }, genres: { compilation: "compiling", assemblage: "assembling" },
+        depuis: function (t) { return "Running for " + t + "."; }, derniere: function (t) { return " The last one took " + t + "."; }, courte: "less than a minute",
+        immobile: function (t, l) { return "No visible progress for " + t + ": a long compilation can explain it." + (l ? " Building stops automatically after " + l + "." : ""); },
+        sansNouvelles: function (t) { return "No news for " + t + ". Do not restart yet: the machine checks every 5 minutes."; },
+        redemarre: "The hub is restarting. Stay on this page, it reconnects by itself.", muet: "The hub is not answering for now. Stay on this page, it reconnects by itself.",
+        parti: function (t) { return "The hub has not come back for " + t + ". On the machine: docker compose ps, then docker compose logs --tail 50 backoffice."; },
+        reussie: function (h, t, r) { return "Hub update finished" + (h ? " at " + h : "") + (t ? ", in " + t : "") + "." + (r ? " Revision in service: " + r + "." : ""); }, recharger: "Reload the page",
+        deja: "The hub is already up to date. Nothing was installed, nothing was interrupted.",
+        echec: function (e) { return "Hub update failed" + (e ? " at “" + e + "”" : "") + "."; }, interrompue: function (e) { return "Hub update interrupted" + (e ? " at “" + e + "”" : "") + "."; },
+        machine: "The machine restarted.", avant: "The previous version was not replaced.", pendant: "Some services may have been replaced and others not.", apres: "The new version is installed, but Vigie did not answer in time.",
+        apresCoupure: "The new version is installed; its check was not completed.", illisible: "Hub update tracking unreadable. See the report."
+      }
     }
   };
 
@@ -128,7 +164,9 @@ var Vigie = (function () {
       if (etat.def && etat.def.sous === "vbs.html" && chemin.indexOf("/api/v1/vbs/") === 0) {
         init.headers["X-Vigie-VBS"] = "exploitation";
       }
-      return ecriture(function () { return appeler(chemin, init); });
+      var p = ecriture(function () { return appeler(chemin, init); });
+      if (chemin === "/api/v1/host/request") { p.then(suivreMaj, suivreMaj); }
+      return p;
     }
     return appeler(chemin, init);
   }
@@ -375,7 +413,107 @@ var Vigie = (function () {
     return '<div class="main wrap" style="padding-bottom:0"><div data-version-bandeau="' + (grave ? "rouge" : "jaune") + '" role="status" style="display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;margin:0;padding:8px 14px;border-radius:10px;' +
       "font-size:14px;line-height:1.45;color:var(--ink);border:1px solid var(--" + c + ");border-left-width:6px;background:color-mix(in srgb," + (grave ? "var(--err) 16%" : "#F5C518 32%") + ',transparent)">' +
       '<span style="flex:1 1 280px;min-width:0;overflow-wrap:anywhere"><strong style="font-weight:600">' + esc((grave && a.manual ? x.annonce.main : x.annonce)[grave ? a.severity : "normale"](a.tag.replace(/^v/, ""))) + "</strong>" + (resume ? " " + esc(resume) : "") + "</span>" +
-      '<a href="mises-a-jour.html" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-weight:600;text-decoration:underline">' + esc(x.annonceLien) + "</a></div></div>";
+      lienMaj(lg) + "</div></div>";
+  }
+  // Vers Système › Mises à jour, sauf quand on y est.
+  function lienMaj(lg) {
+    return etat.def.sous === "mises-a-jour.html" ? "" : '<a href="mises-a-jour.html" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-weight:600;text-decoration:underline">' + esc(TXT[lg].annonceLien) + "</a>";
+  }
+
+  // ---- Mise à jour du hub en cours ou dernière faite (GET /api/v1/host/update-progress, propre au hub C) :
+  // administrateur seulement, sur toutes les pages, avec sa propre lecture : toutes les 5 s pendant une mise à
+  // jour, 30 s sinon, onglet affiché seulement. Le bandeau s'écrit dans sa zone, hors de <main>, sans toucher à
+  // une saisie en cours. Hub muet pendant une mise à jour : le dernier état connu reste, et le silence est dit.
+  var maj = { vue: null, recu: 0, muetDepuis: 0, minuterie: 0, html: "", dit: null };
+  function majActive() { return !!maj.vue && (maj.vue.etat === "en_cours" || maj.vue.etat === "sans_nouvelles"); }
+  function duree(s, lg) {
+    var m = Math.floor(s / 60);
+    return m < 1 ? TXT[lg].maj.courte : m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") + " min" : "");
+  }
+  function heureDe(iso) { var d = new Date(iso); return isNaN(d.getTime()) ? "" : heureMinute(d); }
+  // Résultat déjà fermé dans ce navigateur (reconnu à son heure de début), ou réussite de plus d'un jour.
+  function majPassee(v) {
+    if (/^(reussie|deja_a_jour)$/.test(v.etat) && Date.now() - Date.parse(v.fin) > 86400000) { return true; }
+    try { return localStorage.getItem("rtkc.maj.fermee") === (v.debut || v.etat); } catch (e) { return false; }
+  }
+  function bandeauMaj(lg) {
+    var v = maj.vue, x = TXT[lg].maj;
+    if (!v || !etat.me || etat.me.role !== "admin") { return ""; }
+    var plus = (Date.now() - maj.recu) / 1000, e = x.etapes[v.etape], c = "warn", titre, dit = "", detail = [], etapes = "", bouton = "";
+    var b = function (attr, t) { return '<button type="button" ' + attr + ' style="flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);border:1px solid var(--ink)">' + esc(t) + "</button>"; };
+    if (majActive()) {
+      var muet = maj.muetDepuis ? (Date.now() - maj.muetDepuis) / 1000 : 0;
+      titre = x.titre;
+      dit = v.etat === "sans_nouvelles" ? x.sansNouvelles(duree(v.silence_s + plus, lg)) : v.etape === "redemarrage" ? x.caster[v.caster] || x.caster.inconnu : x.dit[v.etape] || "";
+      if (maj.muetDepuis) { dit = muet >= 300 ? x.parti(duree(muet, lg)) : /^(redemarrage|verification)$/.test(v.etape) ? x.redemarre : x.muet; }
+      else if (v.etat === "en_cours" && v.etape === "construction") {
+        Object.keys(v.images || {}).sort().forEach(function (k) { var i = v.images[k]; detail.push(x.image(x.images[k] || k, x.genres[i[0]] || "", i[1], i[2])); });
+        if (v.sans_avance_s + plus >= 600) { detail.push(x.immobile(duree(v.sans_avance_s + plus, lg), v.limite_s ? duree(v.limite_s, lg) : "")); }
+      }
+      if (typeof v.duree_s === "number") { detail.push(x.depuis(duree(v.duree_s + plus, lg)) + (v.duree_precedente_s ? x.derniere(duree(v.duree_precedente_s, lg)) : "")); }
+      var rang = Object.keys(x.etapes).indexOf(v.etape);
+      etapes = '<ol data-maj-etapes style="list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;font-size:13px">' + Object.keys(x.etapes).map(function (k, i) {
+        return "<li" + (i === rang ? ' aria-current="step" style="font-weight:700"' : i < rang ? "" : ' style="color:var(--ink2)"') + ">" + (i < rang ? "✓ " : i === rang ? "▸ " : "○ ") + esc(x.etapes[k]) + "</li>";
+      }).join("") + "</ol>";
+    } else if (v.demande) { titre = x.demandee(heureDe(v.demande.requested_at)); }
+    else if (v.etat === "aucun" || majPassee(v)) { return ""; }
+    else {
+      if (v.etat === "reussie") { c = "ok"; titre = x.reussie(heureDe(v.fin), typeof v.duree_s === "number" ? duree(v.duree_s, lg) : "", (v.rev || "").slice(0, 7)); bouton = b("data-maj-recharger", x.recharger); }
+      else if (v.etat === "deja_a_jour") { c = "ok"; titre = x.deja; }
+      else if (v.etat === "echec" || v.etat === "interrompue") {
+        c = "err"; titre = x[v.etat](e);
+        dit = (v.cause === "redemarrage" ? x.machine + " " : "") + (v.etape === "verification" ? v.etat === "echec" ? x.apres : x.apresCoupure : v.etape === "redemarrage" ? x.pendant : v.etape ? x.avant : "");
+      } else { titre = x.illisible; }
+      bouton += b("data-maj-fermer", TXT[lg].fermer);
+    }
+    return '<div class="main wrap" style="padding-bottom:0"><div data-maj-bandeau="' + (majActive() ? v.etat : v.demande ? "demandee" : esc(v.etat)) + '" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0;padding:12px 14px;border-radius:10px;' +
+      "font-size:14px;line-height:1.5;color:var(--ink);border:1px solid var(--" + c + ");border-left-width:6px;background:color-mix(in srgb," + (c === "warn" ? "#F5C518 32%" : "var(--" + c + ") 16%") + ',transparent)">' +
+      '<div style="flex:1 1 280px;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:6px"><div role="status"><strong style="font-weight:600">' + esc(titre) + "</strong>" + (dit ? " " + esc(dit) : "") + "</div>" + etapes +
+      (detail.length ? '<div data-maj-detail style="font-size:13px">' + esc(detail.join(" ")) + "</div>" : "") + "</div>" + lienMaj(lg) + bouton + "</div></div>";
+  }
+  // La zone et rien d'autre ; la page entière seulement quand le bandeau paraît ou s'en va.
+  function poserMaj() {
+    var vis = blocVisible(), z = vis && vis.querySelector("[data-maj-zone]");
+    if (!z) { return; }
+    var h = bandeauMaj(langue()), bascule = !h !== !maj.html;
+    if (h === maj.html) { return; }
+    var t = document.createElement("template");
+    t.innerHTML = maj.html = h;
+    accorder(z, t.content);
+    z.closest(".app").vigieHtml = null;
+    if (bascule && etat.donnees && !occupe() && !brouillon(vis)) { rendre(true); }
+  }
+  function suivreMaj() {
+    clearTimeout(maj.minuterie);
+    if (!etat.me || etat.me.role !== "admin" || document.hidden) { return; }
+    var suite = function () { maj.minuterie = setTimeout(suivreMaj, majActive() || maj.vue && maj.vue.demande ? 5000 : 30000); };
+    api("/api/v1/host/update-progress").then(function (v) {
+      maj.vue = v && typeof v.etat === "string" ? v : null; maj.recu = Date.now(); maj.muetDepuis = 0;
+      try { sessionStorage.setItem("rtkc.maj", JSON.stringify({ compte: etat.me.username, lu: maj.recu, vue: maj.vue })); } catch (e) { /* relu à la page suivante */ }
+    }, function (e) {
+      if (e instanceof Muet || e.statut >= 500) { maj.muetDepuis = maj.muetDepuis || Date.now(); } else { maj.vue = null; }
+    }).then(function () {
+      var avant = maj.dit;
+      maj.dit = maj.vue && maj.vue.etat;
+      if (avant === "en_cours" && avant !== maj.dit) { try { sessionStorage.removeItem("rtkc.annonce"); } catch (e) { /* relue dans 5 minutes */ } }
+      poserMaj(); suite();
+      // Boutons grisés ou rendus, version annoncée peut-être installée : la page est relue une fois.
+      if (etat.donnees && avant !== maj.dit && (avant === "en_cours" || maj.dit === "en_cours" || etat.def.sous === "mises-a-jour.html")) {
+        etat.sig = null; relire();
+      }
+    });
+  }
+  // Ouverture d'une page : dernier état lu dans cet onglet montré tout de suite, et relu sauf s'il a moins de 30 s
+  // et que rien n'est en cours (pas une requête de plus à chaque page).
+  function demarrerMaj() {
+    var g = null, age;
+    try { g = JSON.parse(sessionStorage.getItem("rtkc.maj")); } catch (e) { /* rien de gardé */ }
+    age = g ? Date.now() - g.lu : -1;
+    if (g && g.compte === etat.me.username && g.vue && age >= 0 && age < 600000) {
+      maj.vue = g.vue; maj.recu = g.lu; maj.dit = g.vue.etat;
+      if (age < 30000 && !majActive() && !g.vue.demande) { maj.minuterie = setTimeout(suivreMaj, 30000 - age); return; }
+    }
+    suivreMaj();
   }
   // Dernière annonce lue par ce compte dans cet onglet, 5 minutes au plus ; null : à relire.
   function annonceGardee(compte) {
@@ -436,9 +574,10 @@ var Vigie = (function () {
       if (app.parentNode !== vis) { if (app.firstChild) { app.innerHTML = ""; } app.vigieHtml = null; return; }
       VOLETS = {}; voletN = 0;
       var contenu = etat.donnees ? d.contenu(lg, etat.donnees, outils) : "";
+      var zoneMaj = etat.me && etat.me.role === "admin" ? "<div data-maj-zone>" + (maj.html = bandeauMaj(lg)) + "</div>" : "";
       var html = entete(lg) + onglets(lg, d.onglet) + G[lg].menu + "\n" +
         sousOnglets(lg, d.onglet, d.sous, d.eteints ? d.eteints(etat.donnees) : null) +
-        bandeauVersion(lg) + bandeauDemo(lg) + '<main class="main wrap">\n' + (etat.muet ? bandeau(lg) + contenu + "</div>" : contenu) + "\n</main>";
+        zoneMaj + (maj.html ? "" : bandeauVersion(lg)) + bandeauDemo(lg) + '<main class="main wrap">\n' + (etat.muet ? bandeau(lg) + contenu + "</div>" : contenu) + "\n</main>";
       // Relecture périodique au même balisage : rien n'est touché. Les pages en rendu partiel d'origine
       // (accueil, bases : Vigie.page({ partiel: true })) sautent aussi un rendu demandé au même balisage.
       if (app.vigieHtml === html && (periodique === true || d.partiel)) { pareil = true; return; }
@@ -807,6 +946,7 @@ var Vigie = (function () {
       partage["/api/v1/me"] = moiP;
       moiP = moiP.catch(function (e) { throw new CompteIllisible(e); }).then(function (me) {
         etat.me = me;
+        if (me && me.role === "admin") { demarrerMaj(); }
         // Liens du menu réservés à un rôle (menus-ajoutes.js) : connus avant le premier rendu.
         if (typeof VigieMenus !== "undefined" && VigieMenus) { VigieMenus.reseau(me); }
         return me;
@@ -942,13 +1082,21 @@ var Vigie = (function () {
     var obs = new MutationObserver(function () { var v = blocVisible(); if (v !== dernier) { dernier = v; rendre(); } });
     document.querySelectorAll("[data-lang]").forEach(function (b) { obs.observe(b, { attributes: true, attributeFilter: ["hidden"] }); });
     dernier = blocVisible();
-    setInterval(tic, 5000);
+    setInterval(function () { tic(); poserMaj(); }, 5000);
     document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) { suivreMaj(); }
       if (!document.hidden && etat.enAttente) { etat.enAttente = false; relire(); }
     });
     document.addEventListener("click", function (ev) {
       var p = document.getElementById("compte-panneau");
       if (p && !p.contains(ev.target)) { p.parentNode.remove(); }
+      if (ev.target.closest && ev.target.closest("[data-maj-recharger]")) { location.reload(); }
+      if (ev.target.closest && ev.target.closest("[data-maj-fermer]")) {
+        try { localStorage.setItem("rtkc.maj.fermee", maj.vue.debut || maj.vue.etat); } catch (e) { maj.vue = null; }
+        poserMaj();
+        var titre = blocVisible().querySelector("main h1");
+        if (titre) { titre.tabIndex = -1; titre.focus({ preventScroll: true }); }
+      }
     });
   }
   // Horloge de l'en-tête et « mis à jour il y a … », toutes les 5 s, sans redessiner la page.
@@ -1351,5 +1499,6 @@ var Vigie = (function () {
 
   // Vigie.relire() : relecture périodique tout de suite ; Vigie.rafraichir() : relecture demandée (essais).
   return { rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, rendre: function () { rendre(); }, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
+    maj: function () { return maj.vue; }, majEnCours: function () { return !!maj.vue && maj.vue.etat === "en_cours"; },
     fictif: fictif, attributionMeteo: attributionMeteo, heureUtc: heureUtc, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
 })();

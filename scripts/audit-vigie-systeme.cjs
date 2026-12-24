@@ -171,11 +171,8 @@ function ok(cond, quoi) {
     ok((await section(p, 'Mises à jour et demandes').textContent()).includes('Demande en attente'), 'serveur : demande en attente affichée');
     await cliquerPuis(p, bouton(section(p, 'Mises à jour et demandes'), 'Annuler la demande'), 'DELETE', /\/host\/request$/);
     ok(!(await api(p, 'GET', '/api/v1/host')).j.state.request, 'serveur : « Annuler la demande » retire la demande au hub');
-    await bouton(section(p, 'Mises à jour et demandes'), 'Mettre à jour le hub').click();
-    await cliquerPuis(p, bouton(dlg(p), 'Mettre à jour le hub'), 'POST', /\/host\/request$/);
-    eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'hub-update', 'serveur : mise à jour du hub demandée, relue au hub');
-    await cliquerPuis(p, bouton(section(p, 'Mises à jour et demandes'), 'Annuler la demande'), 'DELETE', /\/host\/request$/);
-    ok(!(await api(p, 'GET', '/api/v1/host')).j.state.request, 'serveur : demande de mise à jour du hub retirée (aucune action réelle)');
+    eq(await bouton(section(p, 'Mises à jour et demandes'), 'Mettre à jour le hub').count(), 0, 'serveur : le hub se met à jour depuis sa page, un seul endroit');
+    eq(await section(p, 'Mises à jour et demandes').locator('a[href="mises-a-jour.html"]').count(), 1, 'serveur : lien vers Système › Mises à jour');
     // Voir la sortie : texte de la dernière action relevée par l'agent.
     await bouton(section(p, 'Mises à jour et demandes'), 'Voir la sortie').click();
     eq((await dlg(p).locator('pre').textContent()), host.state.last_action.output, 'serveur : « Voir la sortie » montre la sortie gardée par le hub');
@@ -350,6 +347,7 @@ function ok(cond, quoi) {
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'upgrade', 'mises à jour : mise à jour du système demandée, relue au hub');
     await cliquerPuis(p, bouton(section(p, 'Hub'), 'Annuler la demande'), 'DELETE', /\/host\/request$/);
     ok(!(await api(p, 'GET', '/api/v1/host')).j.state.request, 'mises à jour : demande annulée, relue au hub');
+    await section(p, 'Hub').locator('details[data-avance] summary').click();
     await bouton(section(p, 'Hub'), 'Mettre à jour le hub').click();
     await cliquerPuis(p, bouton(dlg(p), 'Mettre à jour le hub'), 'POST', /\/host\/request$/);
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'hub-update', 'mises à jour : mise à jour du hub demandée, relue au hub');

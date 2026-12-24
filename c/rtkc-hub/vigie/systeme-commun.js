@@ -50,11 +50,17 @@ var Systeme = (function () {
   }
   function bouton(libelle, o) {
     o = o || {};
+    // Refusé par le hub et par la machine pendant une mise à jour du hub (o.maj) : grisé, raison écrite par gele().
+    if (o.maj && gelee()) { return '<button type="button" disabled style="' + BTN + 'background:transparent;color:var(--mut);border:1px solid var(--line);cursor:not-allowed">' + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>"; }
     var st = BTN + (o.plein ? "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)"
       : o.danger ? "background:var(--warn);color:var(--onacc);border:1px solid var(--warn)"
         : "background:transparent;color:var(--ink);border:1px solid var(--line)");
     var id = o.horsPage ? "" : ' data-vr="' + rendu + ":" + marque(o) + '"';
     return '<button type="button" style="' + st + '"' + (o.attrs || "") + id + ">" + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>";
+  }
+  function gelee() { return !!Vigie.majEnCours && Vigie.majEnCours(); }
+  function gele(lg) {
+    return gelee() ? '<p data-gele style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--ink2)">' + (lg === "en" ? "Greyed out: refused while the hub is updating." : "Boutons grisés : refusés pendant la mise à jour du hub.") + "</p>" : "";
   }
   // Interrupteur : vert quand c'est allumé. Avec o.act, un vrai bouton (role=switch : clic, Espace, Entrée) relié
   // comme les autres ; sans action (droits insuffisants), une image qui montre seulement l'état.
@@ -109,8 +115,9 @@ var Systeme = (function () {
   function panneau(classe, icone, titre, droite, corps) {
     return '<section class="p ' + classe + '">' + tete(icone, titre, droite) + corps + "</section>";
   }
+  // Un mot du libellé n'est pas coupé au milieu (« Coupure »), sauf un mot très long.
   function cle(k, v, couleur) {
-    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut)">' +
+    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut)' + (/\S{20}/.test(k) ? "" : ";min-width:min-content;overflow-wrap:break-word") + '">' +
       k + '</span><span style="font-family:' + MONO + ";font-size:13.500px;color:" + (couleur || "var(--ink)") + ';text-align:right">' + v + "</span></div>";
   }
   function tuile(libelle, valeur, unite, sous, couleur) {
@@ -240,6 +247,19 @@ var Systeme = (function () {
     if (annuler) { annuler.focus(); }
     return v;
   }
+  // Dernière action de la machine : une action refusée n'est pas un échec.
+  var BILAN = { fr: { ok: "réussie", ko: "échec", refus: "refusée, le hub se mettait à jour", date: "Date", action: "Action", bilan: "Résultat", par: "Demandée par", inconnu: "inconnu" },
+    en: { ok: "succeeded", ko: "failed", refus: "refused, the hub was updating", date: "Date", action: "Action", bilan: "Result", par: "Requested by", inconnu: "unknown" } };
+  function bilan(la, lg) { return la.refus ? BILAN[lg].refus : la.ok ? BILAN[lg].ok : BILAN[lg].ko; }
+  function bilanCouleur(la) { return la.refus ? "var(--warnt)" : la.ok ? "var(--okt)" : "var(--errt)"; }
+  // Compte rendu : date, action, résultat et auteur, puis le texte. L'auteur est celui de la dernière demande,
+  // seulement si c'est bien elle qui a été faite : pas d'autre en attente, demandée moins de 10 minutes avant.
+  function compteRendu(titre, st, action, lg, fermerT, retour) {
+    var la = st.last_action, x = BILAN[lg], avant = Date.parse(la.started_at) - Date.parse(st.requested_at);
+    var par = !st.request && avant >= -1000 && avant <= 600000 ? st.requested_by : null;
+    return dialogue(titre, '<div data-compte-rendu style="margin-top:12px">' + cle(x.date, dateHeure(la.started_at || la.finished_at, lg)) + cle(x.action, esc(action)) + cle(x.bilan, bilan(la, lg), bilanCouleur(la)) +
+      cle(x.par, par ? esc(par) : x.inconnu) + '</div><pre style="margin:12px 0 0;max-height:50vh;overflow:auto;font:12.5px ' + MONO + ';white-space:pre-wrap;color:var(--ink2)">' + esc(la.output) + "</pre>", [[fermerT, null, null]], retour);
+  }
   function dialogueOuvert() { return !!ouverte; }
 
   // ---- brouillons : ce qu'une personne a tapé et pas encore enregistré survit aux relectures (la page
@@ -339,7 +359,7 @@ var Systeme = (function () {
     });
   }
 
-  return { MONO: MONO, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
+  return { MONO: MONO, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, gele: gele, bilan: bilan, bilanCouleur: bilanCouleur, compteRendu: compteRendu, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
     suggestion: suggestion, rangee: rangee, champ: champ, vide: vide, message: message, etat: etat, dialogue: dialogue, confirmer: confirmer,
     interrupteur: interrupteur, fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, oublier: oublier,
     nb: nb, octets: octets, partSur: partSur, jourMois: jourMois, hm: hm, quand: quand, dateHeure: dateHeure, lire: lire, lireEtat: lireEtat };

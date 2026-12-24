@@ -47,7 +47,7 @@
       actions: {
         upgrade: ["Mettre à jour le système", "apt-get upgrade exécuté par la machine (paquets Debian). Les services continuent de tourner ; un redémarrage peut ensuite être demandé.",
           "Installer les mises à jour du système maintenant ?", "Installer maintenant"],
-        "hub-update": ["Mettre à jour le hub", "Installe le dernier code de la branche suivie, y compris ce qui n’est pas encore publié ; une version publiée s’installe depuis Système › Mises à jour. deploy/update.sh : récupération du code, reconstruction des images (long sur Raspberry Pi) et redémarrage des services du hub."],
+        "hub-update": ["Mettre à jour le hub"],
         prune: ["Nettoyer les fichiers temporaires", "Supprime les images et caches de construction inutilisés, limite le journal du système à 200 Mo."],
         reboot: ["Redémarrer le serveur", "Coupe le caster et toutes les bases connectées pendant une à deux minutes."]
       },
@@ -57,7 +57,7 @@
       redemRequis: "Redémarrage", requis: "demandé par le système", hubRev: "Code du hub", sansRetard: "aucun commit de retard sur la branche", recherche: "Rechercher une version du hub", versionHub: function (v) { return "Installer la version " + v + " du hub"; }, nonVerif: "non vérifiable", retard: function (n) { return n + (n > 1 ? " commits de retard" : " commit de retard"); },
       docker: "Docker", attente: "Demande en attente", attenteTxt: function (a, qui, q) { return a + " · par " + qui + " · " + q + " (faite au prochain passage du minuteur, 5 min au plus)"; },
       annulerDemande: "Annuler la demande", demandeAnnulee: "Demande annulée.", derniere: "Dernière action",
-      reussie: "réussie", echec: "échec", sortie: "Voir la sortie", sortieTitre: "Sortie de la dernière action",
+      lienMaj: "Mettre à jour le hub : Système › Mises à jour", sortie: "Voir la sortie", sortieTitre: "Sortie de la dernière action",
       // machine et conteneurs
       conteneurs: "Machine et conteneurs", service: "Service", etat: "État", memoire: "Mémoire", redemarrages: "Redémarrages", depuis: "Depuis",
       enMarche: "en marche", hote: "Nom de la machine", noyau: "Noyau", charge1: "Charge sur 1 min", swap: "Mémoire d’échange", reseau: "Réseau",
@@ -142,7 +142,7 @@
       actions: {
         upgrade: ["Update the system", "apt-get upgrade run by the machine (Debian packages). Services keep running; a restart may then be requested.",
           "Install the system updates now?", "Install now"],
-        "hub-update": ["Update the hub", "Installs the latest code of the followed branch, including what is not published yet; a published version is installed from System › Updates. deploy/update.sh: fetches the code, rebuilds the images (slow on a Raspberry Pi) and restarts the hub services."],
+        "hub-update": ["Update the hub"],
         prune: ["Clean temporary files", "Removes unused images and build caches, limits the system journal to 200 MB."],
         reboot: ["Restart the server", "Cuts the caster and every connected base for one to two minutes."]
       },
@@ -152,7 +152,7 @@
       redemRequis: "Restart", requis: "asked for by the system", hubRev: "Hub code", sansRetard: "no commit behind the branch", recherche: "Search for a hub version", versionHub: function (v) { return "Install hub version " + v; }, nonVerif: "cannot be checked", retard: function (n) { return n + (n > 1 ? " commits behind" : " commit behind"); },
       docker: "Docker", attente: "Pending request", attenteTxt: function (a, qui, q) { return a + " · by " + qui + " · " + q + " (done at the next timer run, 5 min at most)"; },
       annulerDemande: "Cancel the request", demandeAnnulee: "Request cancelled.", derniere: "Last action",
-      reussie: "succeeded", echec: "failed", sortie: "Show the output", sortieTitre: "Output of the last action",
+      lienMaj: "Update the hub: System › Updates", sortie: "Show the output", sortieTitre: "Output of the last action",
       conteneurs: "Machine and containers", service: "Service", etat: "State", memoire: "Memory", redemarrages: "Restarts", depuis: "Since",
       enMarche: "running", hote: "Machine name", noyau: "Kernel", charge1: "Load over 1 min", swap: "Swap", reseau: "Network",
       recuEnvoye: function (r, e) { return "in " + r + "/s · out " + e + "/s"; }, interfaces: "Network interfaces", iface: "Interface", recu: "In", envoye: "Out", erreurs: "Errors",
@@ -333,7 +333,7 @@
     var corps = l.length ? l.map(function (s) { return S.suggestion(s.level, esc(traduire(s.title, lg)), esc(traduire(s.detail, lg))); }).join("")
       : S.suggestion("good", x.rienASignaler, x.rienDetail);
     return '<section class="p c5">' + S.tete("ok", x.suggestions) + corps +
-      (admin(d) ? S.rangee(S.bouton(x.nettoyer, { act: "prune" })) : "") + "</section>";
+      (admin(d) ? S.rangee(S.bouton(x.nettoyer, { maj: true, act: "prune" })) : "") + "</section>";
   }
 
   function systeme(d, lg, x) {
@@ -408,25 +408,28 @@
     return '<div class="tbl"><table style="min-width:' + min + 'px"><thead><tr>' + entetes.map(function (h) { return "<th>" + h + "</th>"; }).join("") +
       "</tr></thead><tbody>" + lignes.join("") + "</tbody></table></div>";
   }
+  // Hub C : recherche et installation d'une version publiée (Système › Mises à jour).
+  function nomAction(a, x) { return a === "hub-check" ? x.recherche : /^hub-update@v/.test(a || "") ? x.versionHub(a.slice(12)) : (x.actions[a] || [a])[0]; }
+  // Le hub se met à jour depuis sa page, où un seul bouton dit ce qu'il installe.
+  var LIEN_MAJ = '<a href="mises-a-jour.html" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-weight:600;font-size:14px;text-decoration:underline">';
   function demandes(d, lg, x) {
     var esc = Vigie.esc, st = (d.host && d.host.state) || {}, up = st.updates, la = st.last_action;
     if (!up && !st.request && !la) { return ""; }
     up = up || {};
-    // Hub C : recherche et installation d'une version publiée (Système › Mises à jour).
-    var nomAct = function (a) { return a === "hub-check" ? x.recherche : /^hub-update@v/.test(a || "") ? x.versionHub(a.slice(12)) : (x.actions[a] || [a])[0]; };
+    var nomAct = function (a) { return nomAction(a, x); };
     var c = S.cle(x.paquets, typeof up.apt_count === "number" ? (up.apt_count ? x.aMettre(up.apt_count) : x.aJour) : x.inconnue, typeof up.apt_count === "number" && up.apt_count ? "var(--warnt)" : null);
     if (up.reboot_required) { c += S.cle(x.redemRequis, x.requis, "var(--warnt)"); }
     // Dépôt illisible (révision vide) ou dépôt distant injoignable (retard absent) : dit tel quel, jamais « à jour ».
-    if (up.hub_rev) { c += S.cle(x.hubRev, esc(up.hub_rev) + (up.hub_branch ? " (" + esc(up.hub_branch) + ")" : "") + " · " + (typeof up.hub_behind !== "number" ? x.nonVerif : up.hub_behind ? x.retard(up.hub_behind) : up.hub_releases ? x.sansRetard : x.aJour)); }
+    if (up.hub_rev) { c += S.cle(x.hubRev, esc(up.hub_rev) + (up.hub_branch && up.hub_branch !== "HEAD" ? " (" + esc(up.hub_branch) + ")" : "") + " · " + (typeof up.hub_behind !== "number" ? x.nonVerif : up.hub_behind ? x.retard(up.hub_behind) : up.hub_releases ? x.sansRetard : x.aJour)); }
     else if (Object.keys(up).length) { c += S.cle(x.hubRev, x.nonVerif); }
     var inv = st.inventory || {};
     if (inv.docker) { c += S.cle(x.docker, esc(inv.docker)); }
     if (st.request) { c += S.cle(x.attente, esc(x.attenteTxt(nomAct(st.request), st.requested_by || "—", S.quand(st.requested_at, lg))), "var(--warnt)"); }
-    if (la) { c += S.cle(x.derniere, esc(nomAct(la.action)) + " · " + S.quand(la.finished_at, lg) + " · " + (la.ok ? x.reussie : x.echec), la.ok ? "var(--okt)" : "var(--errt)"); }
+    if (la) { c += S.cle(x.derniere, esc(nomAct(la.action)) + " · " + S.quand(la.finished_at, lg) + " · " + S.bilan(la, lg), S.bilanCouleur(la)); }
     var b = "";
     if (admin(d)) {
-      b = S.bouton(x.actions.upgrade[0], { act: "upgrade" }) + S.bouton(x.actions["hub-update"][0], { act: "hub-update" }) +
-        (st.request ? S.bouton(x.annulerDemande, { act: "annuler-demande" }) : "");
+      b = S.bouton(x.actions.upgrade[0], { maj: true, act: "upgrade" }) +
+        (st.request ? S.bouton(x.annulerDemande, { maj: true, act: "annuler-demande" }) : "") + LIEN_MAJ + x.lienMaj + "</a>";
     }
     if (la && la.output) { b += S.bouton(x.sortie, { act: "sortie" }); }
     return '<section class="p c6">' + S.tete("telecharger", x.demandes, up.at ? x.releve(S.quand(up.at, lg)) : "") + c + (b ? S.rangee(b) : "") +
@@ -549,7 +552,7 @@
   function contenu(lg, d) {
     var x = T[lg];
     S.debut();
-    return S.enTete(x.titre, x.desc, admin(d) ? S.bouton(x.redemarrer, { icone: "relancer", act: "reboot" }) : "") +
+    return S.enTete(x.titre, x.desc, admin(d) ? S.bouton(x.redemarrer, { icone: "relancer", maj: true, act: "reboot" }) : "") + S.gele(lg) +
       S.annonce("page") +
       '<div class="g">' + tuiles(d, lg, x) + courbe(d, lg, x) + suggestions(d, lg, x) + systeme(d, lg, x) + titre(d, lg, x) + "</div>" +
       // Fonctions ajoutées : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
@@ -587,14 +590,12 @@
     sur("reboot", demande("reboot", "page"));
     sur("prune", demande("prune", "page"));
     sur("upgrade", demande("upgrade", "demande"));
-    sur("hub-update", demande("hub-update", "demande"));
     sur("annuler-demande", function (b) {
       b.disabled = true;
       api("/api/v1/host/request", { methode: "DELETE" }).then(function () { apres("demande", "ok", x.demandeAnnulee); }, echec("demande"));
     });
     sur("sortie", function (b) {
-      var la = d.host.state.last_action;
-      S.dialogue(x.sortieTitre, '<pre style="margin:12px 0 0;max-height:50vh;overflow:auto;font:12.5px ' + S.MONO + ';white-space:pre-wrap;color:var(--ink2)">' + Vigie.esc(la.output) + "</pre>", [[x.fermer, null, null]], b);
+      S.compteRendu(x.sortieTitre, d.host.state, nomAction(d.host.state.last_action.action, x), lg, x.fermer, b);
     });
     sur("titre", function (b) {
       var nom = main.querySelector("#f752826").value, res = main.querySelector("#sy-reseau");

@@ -64,3 +64,8 @@ essai-maj-suivi: $(B)/mh-backoffice-san
 check: vigie-annonce-version-check
 vigie-annonce-version-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-annonce-version.cjs vigie $(B)/gen/vigie
+# Mise à jour du hub suivie dans Vigie : bandeau, hub muet puis revenu, « Reprendre », compte rendu.
+.PHONY: vigie-maj-check
+check: vigie-maj-check
+vigie-maj-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-maj.cjs vigie $(B)/gen/vigie
