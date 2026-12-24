@@ -32,8 +32,8 @@ Chaque point est un document autonome, relisible et acceptable **indépendamment
 | 23 | [23-demande-moyenne.md](23-demande-moyenne.md) | la Station demande une nouvelle moyenne (levé de 24 h) ; l'opérateur accepte ou refuse, rien n'est lancé sans lui | — (17/12) | implémenté (hub C et Station C) |
 
 Résumé machine : [openapi-station-v1.yaml](openapi-station-v1.yaml) (OpenAPI 3.1, validé ; les
-documents font foi). Ancien
-document unique (résumé historique, resté dans le dépôt du hub) : `docs/contrat-api-stations-v1.md`.
+documents font foi). L'ancien
+document unique n'est pas dans ce dépôt.
 
 ## Statut et conditions
 

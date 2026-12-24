@@ -123,4 +123,4 @@ routes du hub et la page d'administration (voir 5) ; l'affichage de la mention d
 9. Chemin de jeton (`/token` ou `/oauth2/token`) si le jeton est un jour utilisé.
 
 Sources : rapport de recherche du 16/12/2026 (catalogue public du portail Météo-France, licence des
-API d'observation et AROME), `docs/conception/meteo-france.md`, `AGENTS.md` § 4 bis, § 5.
+API d'observation et AROME), `AGENTS.md` § 4 bis, § 5.

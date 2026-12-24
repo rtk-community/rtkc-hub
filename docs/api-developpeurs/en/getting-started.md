@@ -49,6 +49,6 @@ Each one exits before any connection when `HUB_URL` is unset.
 
 ## Not in this change
 
-UniFFI, Kotlin, Swift and the C header (`crates/rover-ffi`) are not generated here:
+UniFFI, Kotlin, Swift and the C header are not generated here:
 this machine has no Rust toolchain, so `Cargo.lock` cannot be updated. They stay for
 a following pull request.

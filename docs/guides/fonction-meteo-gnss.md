@@ -305,7 +305,7 @@ Source : `CHANGELOG.md`, `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
 ## 8. Ce que le dépôt ne précise pas
 
 - Ce que devient l'export SINEX-TRO déjà produit quand on l'éteint.
-- Les seuils d'un « bon » accord avec la station EPN : à fixer par un protocole de mesure ; le protocole proposé (à valider) est dans `docs/protocoles/meteo-gnss-accord-epn.md`.
+- Les seuils d'un « bon » accord avec la station EPN : à fixer par un protocole de mesure (pas encore écrit dans ce dépôt).
 - Le format réel d'Open-Meteo, les prix de ses offres payantes et ses réponses de limite (voir la
   section 5).
 - Aucune de ces fonctions n'a été essayée contre les vrais serveurs publics (essais sur de faux

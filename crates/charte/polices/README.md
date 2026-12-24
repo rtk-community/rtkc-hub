@@ -8,8 +8,8 @@
 License 1.1, texte complet dans `OFL-BricolageGrotesque.txt`, servi à côté de la police.
 
 Servie à `/polices/BricolageGrotesque-variable.ttf` par le hub C (lue au démarrage à côté de
-`MH_CHARTE_CSS`) et par la Station C (embarquée par `c_port/station-reseau/gen_ui.py`), gardée un an
-par le navigateur. Le hub et la Station en Rust ne la servent pas : leurs pages gardent la police du
+`MH_CHARTE_CSS`) et par la Station C (embarquée par `c_port/station-reseau/gen_ui.py`,
+dans le dépôt `rtkc-station`), gardée un an par le navigateur. Le hub et la Station en Rust ne la servent pas : leurs pages gardent la police du
 système (`font-display: swap` dans `charte.css`).
 
 Gardée en TTF : le sous-ensemble WOFF2 demanderait fontTools, absent de la machine de travail. Une

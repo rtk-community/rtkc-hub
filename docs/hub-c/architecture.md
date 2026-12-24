@@ -1,8 +1,7 @@
 # Hub en C — 2. Architecture proposée et preuve d'équivalence
 
-Suite de inventaire.md. L'estimation et l'ordre des étapes sont dans
-estimation.md. La preuve de faisabilité (un module réellement converti et
-comparé) est dans `c/rtkc-hub/`.
+L'inventaire et l'estimation qui ont précédé ce document ne sont pas dans ce dépôt.
+La preuve de faisabilité (un module réellement converti et comparé) est dans `c/rtkc-hub/`.
 
 ## 1. Principes
 
@@ -117,7 +116,7 @@ appliquées dans `c/rtkc-hub/`.
 
 ## 6. Ce que la preuve de faisabilité a montré
 
-Le module converti (`c/rtkc-hub/`, détails dans estimation.md) reprend les
+Le module converti (`c/rtkc-hub/`) reprend les
 mots de passe argon2 et les jetons de session du hub. Dès la première comparaison avec le Rust (4 500 cas), on a trouvé
 **un vrai écart** (le C acceptait un jeton que le Rust refuse : `"sub": -0`, que serde_json lit
 comme un nombre à virgule) et plusieurs **comportements cachés** des bibliothèques Rust qu'il a
@@ -169,7 +168,7 @@ Un **banc jumeau** :
 4. Après chaque scénario, **état des deux bases** : chaque table lue triée par clé primaire, même
    remplacement des valeurs volatiles, différence ligne à ligne.
 
-Sources des scénarios : les essais d'intégration Rust existants (`tests/liaison_station.rs`
+Sources des scénarios : les essais d'intégration Rust existants (`crates/hub/tests/liaison_station.rs`
 emploie le vrai client de la Station : il suffit de le pointer vers le hub C), le contrat OpenAPI
 des stations (`docs/contrat-api/openapi-station-v1.yaml`, requêtes générées), des requêtes
 fuzzées, et des parcours écrits pour chaque route.
@@ -216,8 +215,7 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 
 ## 8. Corrections apportées pendant l'étape 0 (20/11/2026)
 
-Le plan ci-dessus a été suivi ; ces points ont changé en le réalisant (détails dans
-suivi.md) :
+Le plan ci-dessus a été suivi ; ces points ont changé en le réalisant :
 
 - **Pas de llhttp** : il n'est pas empaqueté dans Ubuntu 24.04 et l'embarquer ajoute ≈ 10 000
   lignes générées. Le hub C a sa propre lecture HTTP/1.x (`src/http.c`, ≈ 450 lignes), stricte,

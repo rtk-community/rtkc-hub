@@ -180,6 +180,6 @@ Décision du propriétaire du 20 novembre 2026, commune à tout le port C.
 - Une route n'est dite « équivalente prouvée » que si le banc
   (`c/rtkc-hub/banc`) la passe avec **0 écart**, sur des scénarios qui couvrent ses cas
   d'erreur et pas seulement le cas nominal.
-- Un écart voulu (« C plus strict ») est écrit dans `suivi.md` avec sa raison, et dans la liste
+- Un écart voulu (« C plus strict ») est écrit avec sa raison dans la liste
   de `docs/hub-c/architecture.md` (section 7).
 - Chaque écart trouvé devient un scénario permanent du banc.
