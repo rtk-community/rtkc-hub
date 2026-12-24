@@ -85,5 +85,11 @@
    "requetes": 9,
    "octets": 6150
   }
+ },
+ "pages_proprietaire": {
+  "bases.html": {
+   "requetes": 16,
+   "octets": 12145
+  }
  }
 }
