@@ -97,10 +97,10 @@ _dernier_ext = [0.0]
 def appel(port, methode, chemin, jeton=None, corps=None):
     # Le hub espace deux appels sortants d'au moins 1 s (débit 600/min) : on laisse passer ce délai.
     if chemin.endswith('/essai') or (chemin.endswith('/meteo') or '/meteo?' in chemin) and '/bases/' in chemin:
-        attente = 1.1 - (time.time() - _dernier_ext[0])
+        attente = 1.1 - (time.monotonic() - _dernier_ext[0])
         if attente > 0:
             time.sleep(attente)
-        _dernier_ext[0] = time.time()
+        _dernier_ext[0] = time.monotonic()
     tetes = {'Content-Type': 'application/json'} if corps is not None else {}
     if jeton:
         tetes['Authorization'] = f'Bearer {jeton}'
@@ -644,9 +644,9 @@ def essais(args, st, racine):
         psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
         regler({'timeout_s': 5})
         faux.reponse = (200, corps_om()[0], {}, 7.0)
-        t0 = time.time()
         s, v = appel(port, 'POST', '/api/v1/meteo/sources/open-meteo/essai', admin, {'lat': 48.8, 'lon': 2.3})
-        duree = time.time() - t0
+        # Mesurer depuis le départ de cette requête, après l’espacement imposé par appel().
+        duree = time.monotonic() - _dernier_ext[0]
         verifier('source trop lente : abandon au délai réglé, aucune valeur', v['result'] == 'echec'
                  and v['observation'] is None and 4 <= duree < 7 and etat_om()['echecs'] == 1,
                  f'{duree:.1f}s {message(v)}')
