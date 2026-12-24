@@ -17,8 +17,7 @@ base et le rendre utile :
 
 **Où les trouver à l'écran.** Dans Vigie, rubrique **Réseau › Météo et ionosphère**. La rubrique est
 toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »,
-ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes,
-l'affichage des mesures de l'ionosphère et de la météo de chaque base). Chaque partie a **son interrupteur**, qui passe au vert une fois
+ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes). Chaque partie a **son interrupteur**, qui passe au vert une fois
 allumé : Open-Meteo, l'agitation de l'ionosphère (ROTI), l'indice Kp, l'export SINEX-TRO et la
 comparaison avec l'EPN. Le bandeau compte les parties allumées (« 2 parties sur 4 » ; le Kp compte
 avec l'ionosphère). Seul un **administrateur** peut changer ces réglages ; un opérateur ou un
@@ -154,6 +153,23 @@ base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un
 **retirer** (les valeurs de la case sont effacées si plus aucune base ne s'y trouve). À l'écran : page
 **Bases**, bandeau « Voir et décider », ou fiche d'une base, onglet « Accès et droits », rangée « Météo
 de cette base ». Le point qui serait envoyé est montré avant l'accord.
+
+**Lire les valeurs d'une base.** Fiche de la base, onglet **Qualité**, carte « Météo de cette base » :
+la dernière analyse et son âge, la pression, la température et l'humidité du modèle, puis les courbes
+de pression et de température sur sept jours. La carte n'apparaît que si Open-Meteo est allumé.
+
+- Elle est réservée à **l'équipe du hub** (administrateur, opérateur). Le propriétaire voit son
+  accord, pas les valeurs.
+- **Ouvrir la fiche peut faire partir un appel** vers Open-Meteo, si la valeur gardée a dépassé le
+  délai de relecture. Une fiche laissée ouverte n'en demande une autre que lorsque la dernière
+  analyse dépasse l'âge maximal, et une fois par heure au plus.
+- Une valeur trop ancienne est dite « trop ancienne » et n'est plus montrée comme valeur courante.
+- La pression est **ramenée à l'altitude de l'antenne** si la correction d'altitude est réglée ; la
+  carte montre alors les deux pressions et dit que le hub a modifié la valeur. Sinon elle dit
+  pourquoi. Les courbes restent à l'altitude du modèle. Voir
+  [Correction d'altitude](meteo-altitude-ign.md).
+- Sans accord, aucun chiffre n'est montré, même si une base voisine de la même case a donné le sien.
+
 **L'appel d'essai de l'administrateur respecte aussi l'accord** : il est refusé (code 409, rien n'est
 envoyé) sur une case où se trouve une base du hub alors qu'aucune base de cette case n'a donné son
 accord. Une case sans base, ou avec au moins une base d'accord, passe.

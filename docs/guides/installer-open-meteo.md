@@ -6,9 +6,9 @@ pas fait les étapes de ce guide.
 > **À lire d'abord.** Open-Meteo se règle à l'écran, dans Vigie, rubrique
 > **Réseau › Météo et ionosphère** : l'interrupteur, l'adresse, le budget d'appels, un essai et
 > l'état du service. Le propriétaire d'une base donne son accord à l'écran aussi, page **Bases**.
-> Deux choses n'ont **pas encore d'écran** et se font toujours **par l'API du hub** : la lecture des
-> valeurs d'une base, et deux réglages rarement changés (durée maximale d'un appel, seuil d'alerte
-> du quota). Ce guide dit, à chaque étape, si elle se fait à l'écran ou par l'API.
+> L'équipe du hub lit les valeurs d'une base dans la fiche de cette base. Deux réglages rarement
+> changés (durée maximale d'un appel, seuil d'alerte du quota) n'ont **pas encore d'écran** et se
+> font toujours **par l'API du hub**. Ce guide dit, à chaque étape, si elle se fait à l'écran ou par l'API.
 
 ## Les mots de ce guide
 
@@ -163,8 +163,7 @@ gratuite annonce 600 appels par minute, 5 000 par heure et 10 000 par jour.
 
 ## Se connecter à l'API
 
-Pour ce qui n'a pas encore d'écran : les valeurs d'une base, deux réglages, et le serveur local
-(forme B).
+Pour ce qui n'a pas encore d'écran : deux réglages, et le serveur local (forme B).
 
 1. **Connectez-vous.** Remplacez `admin` par votre nom de compte et `VOTRE_MOT_DE_PASSE` par
    votre mot de passe :
@@ -326,7 +325,8 @@ Ces commandes se lancent avec le jeton de l'administrateur (`$JETON`).
    **Attendez une minute avant l'étape 2** si le débit vaut 1 appel par minute (forme A) : le hub
    ne fait alors qu'un appel par minute, essai compris.
 
-2. **Les valeurs d'une base.** C'est cet appel qui déclenche la lecture :
+2. **Les valeurs d'une base, à l'écran** : fiche de la base, onglet **Qualité**, carte « Météo de
+   cette base ». C'est l'ouverture de la fiche qui déclenche la lecture. Par l'API :
 
    ```sh
    curl -s -H "Authorization: Bearer $JETON" \
@@ -465,8 +465,8 @@ curl -s -X PUT http://127.0.0.1/api/v1/meteo/sources/settings \
   essayé contre le vrai service Open-Meteo**, ni sur un hub en service.
 - **Le nom de modèle `dwd_icon_seamless`** de l'adresse en ligne n'a pas été confirmé par un appel
   réel.
-- **Pas encore d'écran** pour l'affichage des valeurs d'une base, le choix « serveur local », la
-  durée maximale d'un appel et le seuil d'alerte du quota.
+- **Pas encore d'écran** pour le choix « serveur local », la durée maximale d'un appel et le seuil
+  d'alerte du quota.
 - **L'arrêt du serveur local** (« Éteindre », étapes 3 et 4) n'est pas essayé.
 - **Le journal de la synchronisation** : rien ne prouve que la ligne « Repeat in 5 minutes »,
   vue hors Docker, s'écrit encore avec le réglage `LOG_LEVEL` du hub (`warning`).
