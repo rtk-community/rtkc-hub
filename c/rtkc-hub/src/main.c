@@ -36,6 +36,7 @@
 #include "server.h"
 
 #include "rover_gw.h"
+#include "routes_dns_repartition.h"
 #include "routes_vbs_journal.h"
 #include "routes_vbs_zones.h"
 
@@ -192,7 +193,11 @@ int main(int argc, char **argv)
 	/* Frontal public (frontal::spawn, R12) : certificat servi sur 443 surveillé. */
 	if (mh_frontal_start(app.db) != 0)
 		mh_warn("surveillance du frontal public non lancée");
+	/* DNS dynamique : alertes seulement (serveur en panne encore dans le DNS), jamais d'écriture. */
+	if (mh_dnsr_veille_demarrer(app.db) != 0)
+		mh_warn("veille des alertes du DNS dynamique non lancée");
 	int rc = mh_server_run(&app);
+	mh_dnsr_veille_arreter();
 	mh_frontal_stop();
 	/* Travaux détachés (suites vers le caster) : finis avant de fermer le groupe. */
 	mh_fond_attendre();

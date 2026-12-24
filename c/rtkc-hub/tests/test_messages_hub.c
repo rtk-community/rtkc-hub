@@ -335,6 +335,10 @@ int main(void)
 	essai(cat, "score santé 41", "qc.score", "[\"41\"]");
 	/* Textes sans gabarit : pas de code. */
 	essai(cat, "", nullptr, nullptr);
+	essai(cat, "DNS ntrip : le serveur a-1 est en panne et encore présent dans le DNS ; aucun retrait automatique : lancer le cycle",
+	      "dns.panne_presente", "[\"ntrip\",\"a-1\"]");
+	essai(cat, "DNS ntrip (à blanc) : le serveur a-1 est en panne ; rien n'est écrit chez le fournisseur", "dns.panne_blanc",
+	      "[\"ntrip\",\"a-1\"]");
 	essai(cat, "un message que le hub n'écrit pas", nullptr, nullptr);
 	essai(cat, "caster injoignable", "reseau.caster", "[]");
 	/* Entrées dures : longues, répétitives, octets quelconques (pas de plantage ni de fuite). */
