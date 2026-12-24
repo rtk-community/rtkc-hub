@@ -211,19 +211,26 @@
       return Promise.all([api("/api/v1/bases?limit=2000"), lire(api, "/api/v1/bases-live"), lire(api, "/api/v1/bases-extras")]);
     });
   }
-  // Accords météo des bases de ce compte : aucune requête de plus pour un compte sans base à lui.
+  // Accords météo des bases de ce compte : aucune requête de plus pour un compte sans base à lui. La page
+  // n'attend pas cette lecture : le bandeau paraît quand elle arrive. Seule la dernière lancée compte ;
+  // hub muet : la dernière réponse est gardée.
+  var ACC = { n: 0, doc: null };
   function chargerAccords(api, B, moi) {
-    return Promise.all([B, moi]).then(function (r) {
+    var n = ++ACC.n;
+    Promise.all([B, moi]).then(function (r) {
       var items = (r[0][0] && r[0][0].items) || [], id = r[1] && r[1].id;
       var possede = items.some(function (b) { return id !== undefined && id !== null && b.owner_id === id && b.origin === "local" && b.state !== "archived"; });
       return possede ? lire(api, "/api/v1/meteo/accord/mes-bases") : null;
-    });
+    }).then(function (a) {
+      if (n === ACC.n && JSON.stringify(a) !== JSON.stringify(ACC.doc)) { ACC.doc = a; rendre(); }
+    }, function () { /* hub muet : dit par la lecture de la page */ });
   }
   function charger(api) {
     var B = chargerBases(api), moi = lire(api, "/api/v1/me"), de = function (i) { return B.then(function (r) { return r[i]; }); };
+    chargerAccords(api, B, moi);
     return Promise.all([de(0), de(1), de(2),
       lire(api, "/api/v1/monitoring"), lire(api, "/api/v1/users"), moi, chargerMonde(), lire(api, "/api/v1/bases-motion"),
-      lire(api, "/api/v1/bases-absentes"), chargerAccords(api, B, moi)])
+      lire(api, "/api/v1/bases-absentes")])
       .then(function (r) {
         var live = {}, ext = {}, mon = {}, noms = {}, mvs = {};
         ((r[7] && r[7].items) || []).forEach(function (x) { mvs[x.mountpoint] = x; });
@@ -250,7 +257,7 @@
         // Continent de chaque base : celui de son pays dans le fond de carte (zone « Monde › continent »).
         items.forEach(function (b) { var f = b.pays && pays[b.pays.id]; b.cont = f && f.properties && f.properties.cont ? f.properties.cont : null; });
         return { items: items, total: items.length, pays: pays, me: r[5] || {}, casterUp: r[1] ? r[1].caster_up : null, mvLu: !!r[7], mvSeuils: r[7] ? r[7].thresholds : null,
-          absentes: r[8] && Array.isArray(r[8].items) ? r[8] : null, accords: r[9] };
+          absentes: r[8] && Array.isArray(r[8].items) ? r[8] : null };
       });
   }
 
@@ -777,19 +784,19 @@
 
   // Bases de ce compte encore sans accord, dont la case est connue (sans position, il n'y a rien à montrer ni
   // à envoyer). Vide si la météo n'est pas proposée ou si la source choisie n'est pas Open-Meteo.
-  function sansAccord(d) {
-    var a = d.accords;
+  function sansAccord() {
+    var a = ACC.doc;
     if (!a || a.enabled !== true || a.source !== "open-meteo" || !Array.isArray(a.bases)) { return []; }
     return a.bases.filter(function (b) { return !b.consent && b.cell; }).map(function (b) { return { mp: b.mountpoint, cell: b.cell }; });
   }
-  function bandeauMeteo(d, t) {
-    var l = sansAccord(d);
+  function bandeauMeteo(t) {
+    var l = sansAccord();
     if (!l.length) { return ""; }
     // Bases sans accord écartées faute de position : dites, sinon on les croirait déjà d'accord.
-    var k = d.accords.bases.filter(function (b) { return !b.consent && !b.cell; }).length;
-    var ouvrir = VB.on(function () { VB.accordMeteo(CTX.main, CTX.outils, sansAccord(CTX.d), CTX.d.accords.grid_deg, function () { CTX.outils.rafraichir(); }); });
+    var k = ACC.doc.bases.filter(function (b) { return !b.consent && !b.cell; }).length;
+    var ouvrir = VB.on(function () { VB.accordMeteo(CTX.main, CTX.outils, sansAccord(), ACC.doc.grid_deg, function () { CTX.outils.rafraichir(); }); });
     return '<section data-bandeau-meteo class="p" style="display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;margin-bottom:18px"><p style="margin:0;font-size:15px;line-height:1.5">' +
-      esc(t.meteoOffre(l.length, d.accords.bases.length) + (k ? t.meteoSansPos(k) : "")) + "</p>" + ouvrir + VB.btn(t.meteoVoir, "", true, ' id="bmeteo"') + "</section>";
+      esc(t.meteoOffre(l.length, ACC.doc.bases.length) + (k ? t.meteoSansPos(k) : "")) + "</p>" + ouvrir + VB.btn(t.meteoVoir, "", true, ' id="bmeteo"') + "</section>";
   }
 
   function contenu(lg, d) {
@@ -804,7 +811,7 @@
     var zn = nomZone(d, lg);
     var intro = t.intro(VB.nb(zb.length, 0, lg), lieuZone(d, lg), VB.nb(d.total, 0, lg));
     var tete = VB.on(function () { exporter(CTX.d); }) + VB.btn(t.exporter, "down") + (gestion ? VB.on(function () { relier(CTX.main, CTX.outils); }) + VB.btn(t.relier, "plus", true) : "");
-    var meteo = bandeauMeteo(d, t);
+    var meteo = bandeauMeteo(t);
     var f = filtres(d, lg, t);
     var cad = cadre(d, zb);
     return VB.ph(t.titre, esc(intro), tete) + meteo +

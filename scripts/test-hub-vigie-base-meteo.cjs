@@ -50,7 +50,7 @@ const SUITE = 'Jamais la position exacte, jamais la hauteur, jamais votre nom ni
 // Faux hub : mêmes règles que le serveur (propriétaire donne et retire, administrateur retire).
 const COMPTES = { owner: { id: 2, username: 'dupont' }, admin: { id: 1, username: 'essai' }, operator: { id: 3, username: 'oper' } };
 function etatNeuf() {
-  return { role: 'owner', source: 'open-meteo', allume: true, absent: false, grille: 0.1, refus: null, porte: null,
+  return { role: 'owner', source: 'open-meteo', allume: true, absent: false, grille: 0.1, refus: null, porte: null, porteLecture: null,
     bases: {
       AAA1: { owner: 2, lat: 48.8566, lon: 2.3522, cell: { lat: 48.9, lon: 2.4 }, consent: false },
       AAA2: { owner: 2, lat: 43.2965, lon: 5.3698, cell: { lat: 43.3, lon: 5.4 }, consent: false },
@@ -110,6 +110,7 @@ function reponse(etat, m, chemin, corps) {
       if (api) demandes.push({ m, chemin: url.pathname, corps: req.postData() });
       if (!a.faux || !api) return r.continue();
       if (m === 'PUT' && etat.porte) await etat.porte.promesse;
+      if (etat.porteLecture && url.pathname === '/api/v1/meteo/accord/mes-bases') await etat.porteLecture;
       const x = reponse(etat, m, url.pathname, req.postData() ? JSON.parse(req.postData()) : null);
       if (!x) { erreurs.push('écriture inattendue : ' + m + ' ' + url.pathname); return r.abort(); }
       return r.fulfill(x);
@@ -195,6 +196,35 @@ function reponse(etat, m, chemin, corps) {
       await absent({ absent: true }, 'hub sans la route (404)');
       const lus = await absent({ role: 'admin' }, 'administrateur sans base à lui');
       ok(!lus.some((d) => d.chemin.includes('/meteo/')), 'administrateur sans base à lui : aucune requête de plus');
+      // La page n'attend pas la lecture des accords : elle est complète avant, et le bandeau la rejoint sans rien fermer.
+      // Un propriétaire ne fait qu'UNE requête de plus qu'un compte sans base à lui.
+      const LUS = '/api/v1/meteo/accord/mes-bases';
+      const ouvrirSansAttendre = async () => {
+        const j = demandes.length;
+        let lacher;
+        etat.porteLecture = new Promise((f) => { lacher = f; });
+        await p.goto('about:blank');
+        await p.goto(HUB + '/vigie/bases.html');
+        await vis().locator('main').getByText('AAA1').first().waitFor();
+        while (!demandes.slice(j).some((d) => d.chemin === LUS)) await p.waitForTimeout(20);
+        eq(await bandeau().count(), 0, 'lecture des accords en attente : la page est déjà là, sans bandeau');
+        return { j, lacher };
+      };
+      etat = etatNeuf();
+      let x = await ouvrirSansAttendre();
+      await vis().locator('main #bq').fill('AAA');
+      x.lacher();
+      await bandeau().waitFor();
+      eq(await vis().locator('main #bq').inputValue(), 'AAA', 'réponse arrivée après coup : le bandeau paraît, la recherche tapée est gardée');
+      const chemins = (l) => l.map((d) => d.chemin).sort();
+      eq(chemins(demandes.slice(x.j)), chemins(lus).concat(LUS).sort(), 'propriétaire : une seule requête de plus que sans base à lui');
+      etat = etatNeuf(); etat.role = 'admin'; etat.bases.AAA1.owner = 1;
+      x = await ouvrirSansAttendre();
+      await bouton(vis().locator('main'), 'Relier une base').first().click();
+      await dlg().locator('#nv-mp').fill('ESSAI1');
+      x.lacher();
+      await bandeau().waitFor();
+      eq(await dlg().locator('#nv-mp').inputValue(), 'ESSAI1', 'réponse arrivée pendant un dialogue : dialogue ouvert et saisie gardés');
       // Base sans position : pas proposée, et dite (sinon on la croirait déjà d'accord) ; avec un accord déjà donné, tue.
       const phrase = async () => { await ouvrirBases(); return texte(bandeau().locator('p')); };
       etat = etatNeuf(); etat.bases.AAA3.cell = null;
