@@ -53,6 +53,9 @@ essai(async ({ page, ouvrir, bloc, api, lectures }) => {
     await page.setViewportSize({ width: largeur, height: 900 });
     await ouvrir('systeme-donnees.html');
     const lien = bloc.locator('main a[href="meteo.html"]');
+    // L'entrée de la page glisse vers le haut : la ligne est mesurée une fois en place, sinon la position en
+    // cours de glissement fausse la hauteur au dix-millième de pixel (43,9999 au lieu de 44).
+    await lien.evaluate((e) => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.target && a.effect.target.contains(e)).map((a) => a.finished)));
     const boite = await lien.boundingBox();
     assert(boite.height >= 44 && boite.x >= 0 && boite.x + boite.width <= largeur, largeur + ' px : ligne entière, 44 px de haut (' + JSON.stringify(boite) + ')');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, largeur + ' px : rien ne dépasse en largeur');
