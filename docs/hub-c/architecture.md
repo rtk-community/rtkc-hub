@@ -213,6 +213,9 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 | Mot de passe généré du compte « admin » au premier démarrage | affiché sur la sortie d'erreur (journal du conteneur) | fichier privé 0600, effacé à la première connexion ; jamais dans le journal | audit de conservation, G3, décision D5 du 08/12/2026 |
 | Identifiants dans les journaux et les alertes | adresse IP entière, nom du compte, texte tapé dans le champ « identifiant » | adresse abrégée (`198.51.100.x`, `2001:db8:1234::x`), « compte n° N », « compte inconnu » ; l'adresse entière reste dans les tables affichées par le back-office | audit de conservation, G2 et M8, décision D4 du 08/12/2026 |
 | En-têtes de protection du navigateur et politique de sécurité de contenu (audit F-09) | aucun | posés sur toute réponse (`src/csp.c`) | propre au C ; corps identiques ; `make verif-csp` ; voir `docs/securite/csp-hub-c.md` |
+| Calcul PPK d'un rover qui attend sa place | déjà « running » | « queued » jusqu'à son tour ; connexion à la base prise ensuite | l'attente n'occupe rien ; `make essai-ppk-file` |
+| Calcul PPK interrompu par un arrêt brutal, ou resté ouvert | « running » sans fin, journal du rover jamais effacé | « failed » au démarrage suivant, fichiers effacés 24 h après ; à défaut, « failed » au passage de l'heure 24 h après le dépôt, fichiers effacés aussitôt | tient la durée promise par le contrat des rovers (R9) ; `make essai-ppk-file` |
+| Fichiers des travaux RINEX et PPK d'un compte supprimé | restent sur le disque | effacés avec le compte, y compris ceux d'un travail RINEX en cours, à sa fin ; dossier sans travail en base ramassé à l'heure suivante (plus d'une heure d'âge) | règle « données personnelles » du projet ; `make essai-ppk-file` |
 
 ## 8. Corrections apportées pendant l'étape 0 (20/11/2026)
 

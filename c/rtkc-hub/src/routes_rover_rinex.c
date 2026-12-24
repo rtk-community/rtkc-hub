@@ -30,6 +30,7 @@
 #include "sql_rust.h"
 #include "station.h"
 #include "text.h"
+#include "travaux_fichiers.h"
 
 #include "mh_common.h"
 
@@ -213,6 +214,14 @@ static void job_dir(const mh_config *cfg, const char *id, char *out, size_t n)
 	snprintf(out, n, "%s/_jobs/%s", cfg->archive_dir, id);
 }
 
+/* Travail effacé avec son compte ou son appareil pendant l'exécution : la mise à jour finale `r` ne
+ * touche aucune ligne, et le dossier que ce travail vient de recréer est effacé (propre au hub C). */
+static void effacer_si_parti(const mh_config *cfg, PGresult *r, const char *id)
+{
+	if (mh_db_ok(r) && !strcmp(PQcmdTuples(r), "0"))
+		mh_travail_effacer(cfg, id);
+}
+
 static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t el)
 {
 	const char *v1[1] = {id};
@@ -280,6 +289,7 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 		PQclear(r);
 		goto out;
 	}
+	effacer_si_parti(&app->cfg, r, id);
 	PQclear(r);
 	rc = 0;
 out:
@@ -304,7 +314,9 @@ static void run_job(mh_app *app, void *arg)
 		mh_warn("RINEX : travail en échec : %s", err);
 		const char *v[2] = {id, err};
 		static const unsigned t[2] = {MH_OID_TEXT, MH_OID_TEXT};
-		PQclear(mh_qt(db, SQL_RJ_FAILED, 2, v, nullptr, t));
+		PGresult *r = mh_qt(db, SQL_RJ_FAILED, 2, v, nullptr, t);
+		effacer_si_parti(&app->cfg, r, id);
+		PQclear(r);
 	}
 	mh_db_release(app->db, db);
 }

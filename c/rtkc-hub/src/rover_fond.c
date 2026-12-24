@@ -6,14 +6,15 @@
  *     reference_changed, out_of_coverage) ;
  *   - toutes les minutes (4e tour, puis tous les 6) : constats du flux des stations
  *     (station::advice_watch : événements advice_changed, station_advice_state) ;
- *   - toutes les heures (1er tour, puis tous les 360) : fichiers des travaux RINEX et PPK de
- *     plus de 24 h, avis d'échéance des jetons de station (notify_expiring_tokens), événements
- *     des rovers de plus de 7 jours.
+ *   - toutes les heures (1er tour, puis tous les 360) : calculs PPK ouverts depuis plus de 24 h
+ *     clos et leurs fichiers effacés (propre au hub C), fichiers des travaux RINEX et PPK finis
+ *     depuis plus de 24 h, dossiers de travaux sans travail en base et vieux de plus d'une heure
+ *     (propre au hub C), avis d'échéance des jetons de station (notify_expiring_tokens),
+ *     événements des rovers de plus de 7 jours.
  * Les appareils reliés par la passerelle WebSocket (rover_devices::gateway_device_of) sont
  * reconnus par l'empreinte de leur nom NTRIP à usage unique, d'après la table que le back-office
  * recopie pour le poller (rover_gw.h).
  */
-#include <dirent.h>
 #include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -30,6 +31,7 @@
 #include "rover_fond.h"
 #include "rover_gw.h"
 #include "sql_rust.h"
+#include "travaux_fichiers.h"
 
 #include "mh_common.h"
 
@@ -522,39 +524,31 @@ static void purge_jobs(mh_db *db, const mh_config *cfg, bool ppk)
 	const char *v[1] = {"24"};
 	static const unsigned t[1] = {MH_OID_INT4};
 	PGresult *r = ppk ? mh_qt(db, SQL_PPK_OLD_JOBS, 1, v, nullptr, t) : mh_qt(db, SQL_RINEX_OLD_JOBS, 1, v, nullptr, t);
-	for (int i = 0; mh_db_ok(r) && i < PQntuples(r); i++) {
-		const char *j = PQgetvalue(r, i, 0);
-		bool alnum = true;
-		for (const char *p = j; *p; p++)
-			alnum = alnum && ((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z'));
-		if (!alnum)
-			continue;
-		char dir[1024];
-		int k = snprintf(dir, sizeof dir, "%s/_jobs/%s", cfg->archive_dir, j);
-		if (k <= 0 || (size_t)k >= sizeof dir)
-			continue;
-		DIR *dd = opendir(dir);
-		if (!dd)
-			continue;
-		struct dirent *e;
-		while ((e = readdir(dd))) {
-			if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
-				continue;
-			char f[1300];
-			k = snprintf(f, sizeof f, "%s/%s", dir, e->d_name);
-			if (k > 0 && (size_t)k < sizeof f)
-				(void)unlink(f);
-		}
-		closedir(dd);
-		(void)rmdir(dir);
-	}
+	for (int i = 0; mh_db_ok(r) && i < PQntuples(r); i++)
+		mh_travail_effacer(cfg, PQgetvalue(r, i, 0));
 	PQclear(r);
 }
 
 void mh_rover_hourly(mh_db *db, const mh_config *cfg)
 {
+	/* Propre au hub C : calcul PPK resté ouvert plus de 24 h (base injoignable au mauvais moment)
+	 * clos ici, sinon la purge, qui part de la fin du travail, ne l'atteindrait jamais. Ses fichiers
+	 * partent aussitôt : le journal du rover a déjà ses 24 h (contrat R9). */
+	PGresult *r = mh_q(db,
+			   "UPDATE ppk_jobs SET state = 'failed', error = 'calcul non terminé en 24 h', finished_at = now()"
+			   " WHERE finished_at IS NULL AND created_at < now() - interval '24 hours' RETURNING id",
+			   0, nullptr, nullptr);
+	if (!mh_db_ok(r))
+		mh_warn("PPK : calculs oubliés non clos : %s", r ? PQresultErrorMessage(r) : "base injoignable");
+	for (int i = 0; mh_db_ok(r) && i < PQntuples(r); i++)
+		mh_travail_effacer(cfg, PQgetvalue(r, i, 0));
+	PQclear(r);
 	purge_jobs(db, cfg, false);
 	purge_jobs(db, cfg, true);
+	/* Propre au hub C : dossiers dont le travail n'est plus en base. */
+	size_t orphelins = mh_travaux_ramasser(db, cfg);
+	if (orphelins)
+		mh_info("travaux des rovers : %zu dossier(s) sans travail en base effacé(s)", orphelins);
 	char err[512];
 	uint64_t n;
 	if (mh_notify_expiring_tokens(db, &n, err, sizeof err) != 0)

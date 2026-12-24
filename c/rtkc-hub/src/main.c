@@ -32,6 +32,7 @@
 #include "mapi.h"
 #include "journal.h"
 #include "migrate.h"
+#include "rinex_job.h"
 #include "server.h"
 
 #include "rover_gw.h"
@@ -147,6 +148,9 @@ int main(int argc, char **argv)
 	/* Zones de vbsd (propre au hub C) : zones.txt remis d'accord avec le réglage. */
 	if (db0)
 		mh_vbsz_sync_demarrage(db0, &app.cfg);
+	/* Calculs PPK interrompus par l'arrêt précédent (propre au hub C). */
+	if (db0)
+		mh_ppk_demarrage(db0);
 	if (db0)
 		mh_db_release(app.db, db0);
 	if (app.cfg.auth_off)
