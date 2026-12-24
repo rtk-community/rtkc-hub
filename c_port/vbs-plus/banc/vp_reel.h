@@ -107,7 +107,8 @@ typedef struct {
     bool horloges_ramenees; /* récepteurs à horloge libre : à la lecture, les mesures de chaque station sont ramenées
                              * à l'instant nominal de l'époque (écart d'horloge estimé par le code, époque par
                              * époque). Outil de diagnostic du banc : il agit sur les quatre voies à la fois. */
-    FILE *horloges;         /* si non nul : une ligne CSV « station,t_s,ecart_s » par station et par époque (diagnostic) */
+    FILE *horloges;         /* si non nul : une ligne CSV « station,t_s,ecart_s » par station et par époque (diagnostic) ;
+                             * t_s se compte du début de la scène, même lue par tranches */
     unsigned systemes;    /* constellations de la scène (masque VP_SYS_… ; 0 : GPS et Galileo, comme avant). BeiDou (B1I,
                            * B3I, B2I) et GLONASS (L1 et L2, code C/A) sont lus dans les fichiers des stations qui les
                            * enregistrent */

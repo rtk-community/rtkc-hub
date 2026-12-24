@@ -588,6 +588,62 @@ static bool ecart_de_code(const vp_scene *calme, const vp_scene *s, size_t base,
     return true;
 }
 
+/* Lit un journal d'horloges ; `vu` : 9 × n cases, une par station (B000 à B006, R000, R001) et par seconde. */
+static size_t lire_horloges(FILE *f, double *ecarts, bool *vu, size_t n)
+{
+    char ligne[120];
+    size_t lignes = 0;
+    rewind(f);
+    while (fgets(ligne, sizeof ligne, f)) {
+        double t, e;
+        if (sscanf(ligne + 4, ",%lf,%lf", &t, &e) != 2 || !(t >= 0.0) || t >= (double)n) return 0;
+        size_t c = (ligne[0] == 'R' || ligne[0] == 'r' ? 7u : 0u) + (size_t)(ligne[3] - '0');
+        if (c >= 9 || vu[c * n + (size_t)t]) return 0; /* deux fois la même seconde */
+        vu[c * n + (size_t)t] = true;
+        ecarts[c * n + (size_t)t] = e;
+        lignes++;
+    }
+    return lignes;
+}
+
+static void une_scene_lue_par_tranches_date_ses_horloges_du_debut(void)
+{
+    char err[600];
+    vp_scene *s = calloc(1, sizeof *s);
+    vp_reel_demande d;
+    demande_de(dossier_essai, &d);
+    size_t n = 700;
+    FILE *f1 = tmpfile(), *f2 = tmpfile();
+    double *e1 = calloc(9 * n, sizeof *e1), *e2 = calloc(9 * n, sizeof *e2);
+    bool *v1 = calloc(9 * n, sizeof *v1), *v2 = calloc(9 * n, sizeof *v2);
+    VERIFIER(s && f1 && f2 && e1 && e2 && v1 && v2);
+    if (!s || !f1 || !f2 || !e1 || !e2 || !v1 || !v2) return;
+    d.horloges = f1;
+    VERIFIER(vp_reel_creer(&d, s, nullptr, err, sizeof err) == GC_OK);
+    VERIFIER(s->n <= n);
+    vp_scene_liberer(s);
+    d.horloges = f2;
+    vp_reel_flux *flux = nullptr;
+    int rc = vp_reel_flux_ouvrir(&d, 170, s, nullptr, &flux, err, sizeof err);
+    VERIFIER(rc == GC_OK);
+    if (rc == GC_OK) {
+        for (size_t k = 170; k < s->n; k += 170) VERIFIER(vp_reel_flux_avancer(flux, s, k, err, sizeof err) == GC_OK);
+        VERIFIER(s->k0 > 0);
+        size_t l1 = lire_horloges(f1, e1, v1, n), l2 = lire_horloges(f2, e2, v2, n);
+        VERIFIER(l1 > 5000 && l2 == l1);
+        VERIFIER(memcmp(v1, v2, 9 * n * sizeof *v1) == 0 && memcmp(e1, e2, 9 * n * sizeof *e1) == 0);
+        vp_scene_liberer(s);
+    }
+    vp_reel_flux_fermer(flux);
+    fclose(f1);
+    fclose(f2);
+    free(e1);
+    free(e2);
+    free(v1);
+    free(v2);
+    free(s);
+}
+
 /* Retire des fichiers de mesures d'un dossier les canaux GLONASS de l'en-tête (la ligne devient un commentaire). */
 static size_t effacer_canaux(const char *dossier)
 {
@@ -1245,6 +1301,7 @@ int main(void)
     ESSAI(une_station_seule_est_lue_comme_dans_la_scene_et_ses_verrouillages_se_suivent);
     ESSAI(l_antenne_de_chaque_station_est_ramenee_a_une_antenne_nulle);
     ESSAI(une_scene_lue_par_tranches_rend_les_memes_mesures_et_le_meme_jeu);
+    ESSAI(une_scene_lue_par_tranches_date_ses_horloges_du_debut);
     ESSAI(ramener_l_horloge_deplace_le_code_et_la_phase_glonass_ensemble_sans_canal_dans_l_en_tete);
     ESSAI(les_pannes_libres_se_posent_par_le_temps_sur_une_scene_entiere_ou_par_tranches);
     ESSAI(un_derangement_impossible_par_tranches_est_refuse_avec_sa_raison);

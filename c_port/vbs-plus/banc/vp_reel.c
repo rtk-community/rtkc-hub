@@ -391,6 +391,7 @@ typedef struct {
     bool has_approche, has_entete;
     bool ramener;         /* ramener les mesures à l'instant nominal (voir vp_reel_demande.horloges_ramenees) */
     FILE *horloges;       /* diagnostic : écart d'horloge de chaque époque */
+    size_t k0;            /* rang de la première époque lue dans la scène (scène lue par tranches) */
     char nom[5];
     double horloge_max_s; /* plus grand écart d'horloge vu */
 } station_lue;
@@ -687,7 +688,7 @@ static int preparer(station_lue *st, size_t n, ge_epoch t0, const double repere[
         }
         {
             double dh = ramener_epoque(e, t, repere, nav, st->ramener), h = fabs(dh);
-            if (st->horloges) fprintf(st->horloges, "%s,%.0f,%.9f\n", st->nom, ge_epoch_diff(t, t0), dh);
+            if (st->horloges) fprintf(st->horloges, "%s,%.0f,%.9f\n", st->nom, (double)st->k0 + ge_epoch_diff(t, t0), dh);
             if (h > st->horloge_max_s) st->horloge_max_s = h;
         }
         verite[k].sats = calloc(e->n_sats, sizeof *verite[k].sats);
@@ -982,6 +983,7 @@ static int creer(const vp_reel_demande *d, size_t k0, size_t len, verrous_statio
         profils[k] = masque;
         st[k].ramener = d->horloges_ramenees;
         st[k].horloges = d->horloges;
+        st[k].k0 = k0;
         snprintf(st[k].nom, sizeof st[k].nom, "%s", noms[src]);
         rc = preparer(&st[k], n, t0, reperes[src], nav, rover && !d->rover_complet && !temoin, d->sans_antennes, masque, verite, suite ? &suite[k] : nullptr);
         if (rc != GC_OK) {
