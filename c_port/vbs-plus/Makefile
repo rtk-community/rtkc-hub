@@ -84,6 +84,11 @@ $(BUILD)/t_fabrique: LDFLAGS += -Wl,--wrap=malloc
 # Un essai refuse à la veille d'agrandir sa liste d'événements.
 $(BUILD)/t_veille: LDFLAGS += -Wl,--wrap=realloc
 
+# Un passage court dont le journal des métriques s'écrit (code 0), puis le même sur un disque plein simulé : vp_banc
+# doit rendre le code 1 et le dire.
+PASSAGE_JOURNAL = $(BANC) jouer --scenario calme --maille 30 --graine 1 --distances 12.5 --chauffe 60 --duree 60 \
+	--sortie $(BUILD)/journal.txt --metriques
+
 test: all
 	$(BUILD)/t_banc
 	$(BUILD)/t_veille
@@ -91,6 +96,10 @@ test: all
 	$(BUILD)/t_krigeage
 	$(BUILD)/t_sortie
 	$(BUILD)/t_telemetrie
+	$(PASSAGE_JOURNAL) $(BUILD)/journal.jsonl
+	test -s $(BUILD)/journal.jsonl
+	$(PASSAGE_JOURNAL) /dev/full 2> $(BUILD)/journal-plein.txt; test $$? -eq 1
+	grep 'journal des métriques incomplet' $(BUILD)/journal-plein.txt
 	$(BUILD)/t_hauteur
 	$(BUILD)/t_reel
 	$(BUILD)/t_rover2

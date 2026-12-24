@@ -1007,7 +1007,11 @@ static int jouer(int argc, char **argv)
     if (fbr) fclose(fbr);
     for (size_t k = 0; k < VP_N_BASES + VP_MAX_ROVERS; k++) vp_brouillage_liberer(detecteurs[k]);
     vp_reel_flux_fermer(fil.flux);
-    if (fm) fclose(fm);
+    bool journal_perdu = false;
+    if (fm) {
+        journal_perdu = ferror(fm) != 0;
+        journal_perdu = fclose(fm) != 0 || journal_perdu;
+    }
     if (fh) fclose(fh);
     if (fi) fclose(fi);
     vp_scene_liberer(s);
@@ -1017,6 +1021,10 @@ static int jouer(int argc, char **argv)
         fprintf(stderr, "passage interrompu (code %d)\n", rc);
         code = 1;
     } else {
+        if (journal_perdu) {
+            fprintf(stderr, "journal des métriques incomplet : %s\n", chemin_metriques);
+            code = 1;
+        }
         FILE *f = fopen(sortie, "w");
         if (!f || vp_table_ecrire(t, VP_SCENARIOS, VP_N_SCENARIOS, VP_VOIES, VP_N_VOIES, f) != GC_OK) {
             fprintf(stderr, "écriture impossible : %s\n", sortie);

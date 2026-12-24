@@ -88,6 +88,9 @@ typedef struct vp_telemetrie vp_telemetrie;
 [[nodiscard]] int vp_telemetrie_creer(const vp_tele_base *bases, size_t n_bases, double cadence_s, FILE *journal,
                                       vp_telemetrie **out);
 void vp_telemetrie_liberer(vp_telemetrie *t);
+/* Lignes du journal qui n'ont pas pu être écrites. Les écritures peuvent être mises en attente par `journal` :
+ * son propriétaire contrôle aussi ferror et fclose. */
+uint64_t vp_telemetrie_echecs_journal(const vp_telemetrie *t);
 
 /* Une session de rover : `session` est un jeton opaque (le contrat demande « r- » et 8 chiffres
  * hexadécimaux tirés au hasard). GC_OK (*index), GC_ERR_NULL, GC_ERR_NOMEM. */

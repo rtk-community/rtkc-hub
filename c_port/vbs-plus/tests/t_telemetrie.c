@@ -314,6 +314,23 @@ static void une_position_ou_une_longueur_non_finie_s_ecrit_null(void)
     vp_telemetrie_liberer(t);
 }
 
+static void les_lignes_du_journal_perdues_sont_comptees(void)
+{
+    FILE *plein = fopen("/dev/full", "w"); /* disque plein simulé : chaque écriture échoue */
+    VERIFIER(plein != nullptr);
+    if (!plein) return;
+    setvbuf(plein, nullptr, _IONBF, 0);
+    vp_telemetrie *t = nullptr;
+    VERIFIER(vp_telemetrie_creer(BASES, 3, 1.0, plein, &t) == GC_OK);
+    vp_telemetrie_epoque(t, a(0));
+    VERIFIER(vp_telemetrie_echecs_journal(t) == 0);
+    vp_evenement e = {.kind = VP_EV_SAUT, .cause = VP_CAUSE_SOURCE_GF, .base = 1, .sat = gc_sat_new(GC_GPS, 5), .bande = 1};
+    for (int k = 0; k < 3; k++) VERIFIER(vp_telemetrie_veille(t, &e, 1) == GC_OK);
+    VERIFIER(vp_telemetrie_echecs_journal(t) == 3 && vp_telemetrie_echecs_journal(nullptr) == 0);
+    vp_telemetrie_liberer(t);
+    fclose(plein);
+}
+
 static void le_reseau_donne_les_liaisons_les_triangles_et_le_temoin(void)
 {
     vp_telemetrie *t = nullptr;
@@ -433,6 +450,7 @@ int main(void)
     ESSAI(un_signal_rejete_pour_deux_causes_n_est_libere_que_de_celle_nommee);
     ESSAI(le_compte_des_rejets_en_cours_ne_depend_pas_de_la_liste_bornee);
     ESSAI(une_position_ou_une_longueur_non_finie_s_ecrit_null);
+    ESSAI(les_lignes_du_journal_perdues_sont_comptees);
     ESSAI(le_reseau_donne_les_liaisons_les_triangles_et_le_temoin);
     ESSAI(l_ecriture_est_atomique_et_en_0640);
     ESSAI(l_etat_tient_dans_4_mio_meme_avec_trop_de_rovers);

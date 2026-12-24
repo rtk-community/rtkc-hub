@@ -88,6 +88,7 @@ struct vp_telemetrie {
     size_t n_triangles;
     rejet_t rejets[VP_TELE_REJETS];
     size_t n_rejets;
+    uint64_t echecs_journal;
     uint64_t rejets_total, sauts_marques, sauts_repares, bases_ecartees;
     uint64_t ev_perdus; /* événements que la veille n'a pas pu garder : au premier, le compte des rejets en cours n'est plus connu */
     bool has_fermeture;
@@ -222,10 +223,10 @@ static void ligne_debut(const vp_telemetrie *t, texte *x, const char *ev)
     ajouter(x, ",\"ev\":\"%s\"", ev);
 }
 
-static void ligne_fin(const vp_telemetrie *t, texte *x)
+static void ligne_fin(vp_telemetrie *t, texte *x)
 {
     ajouter(x, "}\n");
-    if (!x->echec && t->journal) fputs(x->p, t->journal);
+    if (t->journal && (x->echec || fputs(x->p, t->journal) == EOF)) t->echecs_journal++;
     free(x->p);
     *x = (texte){0};
 }
@@ -240,6 +241,8 @@ static void compte_en_cours(const vp_telemetrie *t, texte *x, size_t n)
 }
 
 static const char *nom_base(const vp_telemetrie *t, size_t b) { return b < t->n_bases ? t->bases[b].nom : nullptr; }
+
+uint64_t vp_telemetrie_echecs_journal(const vp_telemetrie *t) { return t ? t->echecs_journal : 0; }
 
 /* ---- Vie ------------------------------------------------------------------------------------- */
 
