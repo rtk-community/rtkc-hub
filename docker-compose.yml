@@ -143,12 +143,14 @@ services:
       PGDATA: /var/lib/postgresql/data
       TZ: Europe/Paris
     # Réglages modestes adaptés à un Raspberry Pi.
-    # Budget : backoffice 10 + qc 5 + ppp 5 + ssr 5 + transform 3 = 28.
-    # hubctl 2 + pg_dump 1 + réserve superutilisateur 3 = 34 au total.
-    # Sur 45, restent 11 places pour les pools ponctuels Station et la marge.
+    # Budget des connexions, au plus fort : backoffice 16 (groupe de 12, journal, événements, passerelle
+    # des rovers, veille du DNS) + mh-poller 9 (8 et son journal) + qc 6 + ppp 6 + ssr 6 + transform 4
+    # (chacun avec son journal) + hubctl 2 + pg_dump 1 = 50. Avec les 3 réservées au superutilisateur :
+    # 53 sur 60, restent 7 places pour l'exploitant (psql) et les reconnexions.
+    # Compte refait d'après le code par « make budget-base-check ».
     command: >
       postgres -c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=4MB
-               -c max_connections=45 -c wal_compression=on -c checkpoint_timeout=15min
+               -c max_connections=60 -c wal_compression=on -c checkpoint_timeout=15min
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./deploy/postgres/garde-version.sh:/run/rtkc-pg-garde.sh:ro

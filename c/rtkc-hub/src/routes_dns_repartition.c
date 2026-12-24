@@ -22,8 +22,9 @@
  * coffre). État et état d'origine par groupe : dns_repartition_etat ; journal : dns_repartition_journal
  * (migration 0161). Un cycle à la fois (verrou jamais attendu : 409 « cycle en cours »), jamais de transaction ouverte
  * pendant un appel réseau ; les appels au fournisseur d'un groupe sont bornés par son échéance (« echeance_s »).
- * La connexion à la base reste tenue pendant le cycle : un seul cycle à la fois, borné par l'échéance, et la réserve
- * de connexions (MH_DB_POOL, 10) dépasse le nombre de fils (MH_WORKERS, 8) : aucune requête n'en manque.
+ * La connexion à la base reste tenue pendant le cycle : un seul cycle à la fois, borné par l'échéance. Le groupe
+ * (MH_DB_POOL, 12) dépasse les fils HTTP (MH_WORKERS, 8) et les travaux de fond qui s'en servent (surveillance du
+ * frontal, calcul PPK) ; la veille a sa propre connexion, hors du groupe.
  *
  * AUCUNE BASCULE AUTOMATIQUE, par décision : un cycle ne part que de la route ; rien n'est jamais écrit chez le
  * fournisseur sans qu'un administrateur l'ait lancé. Un fil du hub (« veille ») tient seulement les alertes à jour,
