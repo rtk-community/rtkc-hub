@@ -106,5 +106,7 @@ avec sa base, et au plafond de conservation (182 jours au plus), même quand les
   0,05 m, le même filtre que la surveillance. Une heure de solutions moins précises est « non mesurée ».
 - Les 95 % servent surtout aux signaux et au PPP (une heure manquante au plus sur 24). À la minute, la règle des
   5 et 15 minutes est plus stricte : 15 minutes non mesurées, soit 1 % du jour, empêchent déjà « réussi ».
+- Si une base est en erreur pendant le calcul, les autres ont leur rapport ; elle est reprise à l'heure suivante et
+  l'erreur est au journal.
 - Les nombres propres au rapport (5 et 15 minutes, 95 %, 40 s, 30 minutes, 10 minutes) sont des choix de départ. Ils
   n'ont pas été réglés ni validés sur de vraies journées.

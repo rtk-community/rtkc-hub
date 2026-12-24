@@ -18,7 +18,8 @@ fenêtre toutes les 10 s, un ciel par minute, une solution PPP toutes les 5 minu
      conservation ; réglage illisible : éteints et signalé ;
   6. jamais « réussi » à tort : coupures courtes sans alerte, 1005 qui n'arrive plus ;
   7. jamais « échoué » à cause du hub : quarantaine, accès réseau coupé, caster figé, alerte restée
-     ouverte ; mais une vraie panne de la base reste un échec.
+     ouverte ; mais une vraie panne de la base reste un échec ;
+  8. une base en erreur n'empêche pas les rapports des autres.
 Lancé par « make essai-rapport-qualite » sous tools/base_jetable.sh.
 """
 import argparse
@@ -76,7 +77,7 @@ def semer(q, mp, avant, de=0, a=1440, latence='400', multitrajet='0.2', ecart='0
 
 
 def defauts(q, h, admin, purge):
-    """Cas 6 et 7 : trois bases, une journée neuve à chaque cas, hub en marche toute la journée."""
+    """Cas 6 à 8 : trois bases, une journée neuve à chaque cas, hub en marche toute la journée."""
     print('== 6. jamais « réussi » à tort')
     t = lambda m: JOUR.format(0) + f"::timestamptz + {m} * interval '1 minute'"  # noqa: E731
     trois = ('RQA', 'RQB', 'RQC')
@@ -184,6 +185,18 @@ def defauts(q, h, admin, purge):
     couper('RQA', 900, 1000, alerte=None)
     r = lire()
     attendu(r, 'RQA', 'failed', 'alerte jamais fermée : elle prouve la première coupure, pas la seconde', bad=9, longest=9, measured=1339)
+
+    print('== 8. une base en erreur')
+    neuf()
+    q("CREATE FUNCTION essai_refus() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'essai : refus'; END $$;"
+      " CREATE TRIGGER essai_refus BEFORE INSERT ON base_quality_daily FOR EACH ROW WHEN (NEW.mountpoint = 'RQA')"
+      " EXECUTE FUNCTION essai_refus()")
+    sortie = purge(erreur=True)
+    verifier('RQA' in sortie and 'essai : refus' in sortie, 'la base en erreur est nommée', sortie[:400])
+    verifier(q("SELECT string_agg(mountpoint, ',' ORDER BY mountpoint) FROM base_quality_daily") == 'RQB,RQC',
+             'les bases suivantes ont leur rapport')
+    q("DROP TRIGGER essai_refus ON base_quality_daily; DROP FUNCTION essai_refus()")
+    verifier(sorted(lire()) == list(trois), 'au passage suivant, la base reprise a le sien')
 
 
 def jouer(binaire, hubctl, poller, base_url, racine):

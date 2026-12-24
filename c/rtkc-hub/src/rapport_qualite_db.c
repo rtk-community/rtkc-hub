@@ -351,8 +351,10 @@ int mh_db_rq_passage(mh_db *db, const mh_config *cfg, uint64_t *ecrits, char *er
 		snprintf(err, el, "mémoire");
 		return -1;
 	}
-	int rc = 0;
-	for (int i = 0; i < PQntuples(l) && rc == 0; i++) {
+	/* Une base en erreur n'empêche pas les suivantes ; elle sera reprise à l'heure d'après. Connexion
+	 * perdue : inutile de continuer. */
+	int erreurs = 0;
+	for (int i = 0; i < PQntuples(l) && PQstatus(mh_db_conn(db)) == CONNECTION_OK; i++) {
 		mh_rq_jour_vide(j);
 		j->reference = mh_db_bool(l, i, 2);
 		j->ppp_actif = mh_db_bool(l, i, 3);
@@ -360,18 +362,23 @@ int mh_db_rq_passage(mh_db *db, const mh_config *cfg, uint64_t *ecrits, char *er
 		mh_rq_seuils s = {.latence_ms = cfg->latency_warn_ms,
 				  .annoncee_m = cfg->position_warn_m,
 				  .deplacement_m = strtod(v[2], nullptr)};
+		char e[512];
 		/* Rapports rangés par jour : le réseau n'est relu qu'au jour suivant. */
-		if ((!strcmp(n->jour, v[1]) || lire_reseau(db, v[1], n, err, el) == 0) &&
-		    lire_minutes(db, v, j, err, el) == 0 &&
-		    lire_silences(db, v, n, mh_db_bool(l, i, 5), j, err, el) == 0 &&
-		    lire_signal(db, v, j, err, el) == 0 && lire_ppp(db, v, j, err, el) == 0 &&
-		    figer(db, v, j, &s, err, el) == 0)
+		if ((!strcmp(n->jour, v[1]) || lire_reseau(db, v[1], n, e, sizeof e) == 0) &&
+		    lire_minutes(db, v, j, e, sizeof e) == 0 &&
+		    lire_silences(db, v, n, mh_db_bool(l, i, 5), j, e, sizeof e) == 0 &&
+		    lire_signal(db, v, j, e, sizeof e) == 0 && lire_ppp(db, v, j, e, sizeof e) == 0 &&
+		    figer(db, v, j, &s, e, sizeof e) == 0)
 			++*ecrits;
-		else
-			rc = -1;
+		else if (erreurs++ == 0) /* la première seulement ; le nombre est dit à la fin */
+			snprintf(err, el, "%s, %s : %s", v[0], v[1], e);
 	}
 	free(n);
 	free(j);
 	PQclear(l);
-	return rc;
+	if (erreurs > 1) {
+		size_t fin = strlen(err);
+		snprintf(err + fin, el - fin, " (%d rapports en erreur)", erreurs);
+	}
+	return erreurs ? -1 : 0;
 }
