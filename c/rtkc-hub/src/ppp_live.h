@@ -15,10 +15,12 @@
  *
  * Écarts voulus avec le Rust (docs/hub-c/architecture.md, § 7 ; make essai-ppp-relance) :
  *  - repère, antenne, hauteur ou point de référence changé (la base, ou la référence d'une liaison
- *    RTK) : le suivi est relancé au tour suivant, et l'état PPP de la base (position, moyenne
- *    proposée à l'adoption) est effacé ; le Rust garde l'ancien réglage jusqu'au redémarrage ;
+ *    RTK) : le suivi est relancé au tour suivant, et l'état de l'ancien réglage (position, écart,
+ *    moyenne, alerte ppp:offset) est effacé ; le Rust garde l'ancien réglage jusqu'au redémarrage ;
+ *  - démarrage du service : les moyennes PPP et RTK gardées en base sont oubliées ;
  *  - alerte « ppp:silent » aussi quand une base qui a déjà eu une solution n'en a plus de neuve
- *    depuis PPP_SILENT_AFTER_S (30 min) ; le Rust n'alerte que s'il n'y en a jamais eu ;
+ *    depuis PPP_SILENT_AFTER_S (30 min), fermée quand la base quitte le suivi ; le Rust n'alerte que
+ *    s'il n'y en a jamais eu, et laisse l'alerte ouverte ;
  *  - liaison RTK : une époque en avance de plus de MH_LIVE_MAX_AHEAD_S sur l'heure du serveur est
  *    refusée ; le Rust la garde et jette ensuite toutes les époques normales.
  */

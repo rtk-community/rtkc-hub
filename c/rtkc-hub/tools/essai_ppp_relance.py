@@ -17,6 +17,8 @@ compare_gnss_ppp_live.py. Heure du service figée ; les durées se mesurent en h
 3. liaison RTK de contrôle : même chose ;
 4. alerte ppp:silent après une première solution : ni avant le délai, ni pour une base retirée du
    suivi ; que les corrections manquent ou que le flux soit muet ; résolue par une solution neuve ;
+   service redémarré pendant la panne : le délai repart ; aucune alerte ne reste ouverte pour une base
+   qui n'est plus suivie ; réglage changé service arrêté : moyennes gardées en base oubliées ;
 5. époque datée 60 s dans le futur : la liaison RTK continue ; un flux entièrement en avance est dit.
 
     tools/base_jetable.sh python3 -I tools/essai_ppp_relance.py --c build/mh-service-san \\
@@ -91,6 +93,10 @@ class Essai:
                      f" {str(rtk and mp == A).lower()}, now() + interval '1 day', {x!r}, {y!r}, {z!r},"
                      " 'ITRF2020', 'arp');")
         self.sql('\n'.join(q))
+        self.demarrer(silence, muet)
+
+    def demarrer(self, silence=1800, muet=600):
+        """Service neuf sur les tables telles qu'elles sont."""
         env = {'DATABASE_URL': self.url, 'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': str(self.cote.caster.port),
                'ALERT_SILENT_AFTER_S': str(muet), 'SURVEY_DOWNLOAD': '0', 'PPP_ANTEX': self.antex,
                'PPP_SYSTEMS': 'G,E', 'PPP_SILENT_AFTER_S': str(silence)}
@@ -151,6 +157,22 @@ class Essai:
         return {'statut': r[0], 'ecart': [float(v) for v in r[1:4]] if r[1] else None, 'n': r[4], 'x': r[5],
                 'antenne': r[6], 'point': r[7], 'epoques': int(r[8])}
 
+    def moyenne(self, table):
+        """Moyenne posée à la main (les fixations solides demandent plus d'époques que l'essai)."""
+        self.sql(f"UPDATE {table} SET mean_x = 1, mean_y = 2, mean_z = 3, mean_n = 500 WHERE mountpoint = '{A}'")
+
+    def alerte(self, cle, mp):
+        self.sql("INSERT INTO alerts (key, level, source, mountpoint, message) VALUES"
+                 f" ('{cle}:{mp}', 'warning', 'ppp', '{mp}', 'essai')")
+
+    def ouverte(self, cle):
+        return self.un(f"SELECT count(*) FROM alerts WHERE key = '{cle}' AND resolved_at IS NULL")[0] == '1'
+
+    def rtk(self):
+        r = self.un("SELECT status, COALESCE(x::text, ''), COALESCE(du::text, ''), COALESCE(mean_x::text, ''),"
+                    f" COALESCE(mean_n, 0) FROM base_rtk_state WHERE mountpoint = '{A}'")
+        return r and {'statut': r[0], 'x': r[1], 'du': r[2], 'mx': r[3], 'n': int(r[4])}
+
     def silence(self):
         r = self.un("SELECT message, (resolved_at IS NULL)::text, level FROM alerts"
                     f" WHERE key = 'ppp:silent:{A}' ORDER BY id DESC LIMIT 1")
@@ -178,14 +200,17 @@ def reglages(e):
     # position de référence seule (déplacée puis remise) : le filtre continue
     e.sql(f"UPDATE bases SET ref_x = ref_x + 0.01 WHERE mountpoint = '{A}'")
     e.tour()
+    e.alerte('ppp:offset', A)
     e.sql(f"UPDATE bases SET ref_x = ref_x - 0.01, arp_height_m = 1.2 WHERE mountpoint = '{A}'")
     e.tour()
     e.ok(e.demandes(A) == 0, 'position seule, hauteur sans effet (référence à l\'ARP) : suivi non relancé')
+    e.ok(e.ouverte(f'ppp:offset:{A}'), 'position seule : alerte d\'écart gardée')
     e.sql(f"UPDATE bases SET ref_frame = 'ITRF2020', arp_height_m = NULL WHERE mountpoint = '{A}'")
     e.tour()
     s = e.ppp()
     e.ok(e.demandes(A) == 1, 'repère corrigé : suivi relancé')
     e.ok(not s['x'] and not s['n'] and not s['ecart'], 'repère corrigé : position et moyenne de l\'ancien effacées', s)
+    e.ok(not e.ouverte(f'ppp:offset:{A}'), 'repère corrigé : alerte d\'écart de l\'ancien réglage résolue')
     e.suite(30, 60)
     s = e.ppp()
     e.ok(s['ecart'] and norme(s['ecart']) < 0.4, 'repère corrigé : écart revenu près de zéro', s['ecart'])
@@ -215,6 +240,13 @@ def reglages(e):
     e.ok(s['ecart'] and abs(s['ecart'][2] - avant + 10) < 1.5, 'hauteur 5 m puis 15 m : appliquée',
          (avant, s['ecart']))
     e.fin()
+    # réglage changé service arrêté
+    e.moyenne('base_ppp_state')
+    e.sql(f"UPDATE bases SET ref_frame = 'ETRF2000' WHERE mountpoint = '{A}'")
+    e.demarrer()
+    e.tour()
+    e.ok(e.ppp()['n'] in ('', '0'), 'réglage changé service arrêté : moyenne gardée en base oubliée', e.ppp()['n'])
+    e.fin()
 
 
 def reglages_rtk(e):
@@ -235,6 +267,22 @@ def reglages_rtk(e):
     e.sql(f"UPDATE bases SET ref_frame = 'ETRF2000' WHERE mountpoint = '{B}'")
     e.suite(50, 60)
     e.ok('repères : ' in e.liaison()['note'], 'repère de la référence : appliqué', e.liaison()['note'])
+    # flux muets après le changement : rien ne vient remplacer l'état de l'ancien réglage
+    e.moyenne('base_rtk_state')
+    e.ok(e.rtk()['x'] and e.rtk()['n'] == 500 and e.liaison()['du'] is not None, 'état d\'avant', e.rtk())
+    e.sql(f"UPDATE bases SET arp_height_m = 5 WHERE mountpoint = '{A}'")
+    e.tour()
+    r, li = e.rtk(), e.liaison()
+    e.ok(r and not r['x'] and not r['du'] and not r['mx'] and not r['n'],
+         'liaison relancée sans données : position, écart et moyenne de l\'ancien réglage effacés', r)
+    e.ok(li and li['du'] is None and li['n'] == 0, 'liaison relancée sans données : écart de la liaison effacé', li)
+    e.fin()
+    # réglage changé service arrêté
+    e.moyenne('base_rtk_state')
+    e.sql(f"UPDATE bases SET arp_height_m = 15 WHERE mountpoint = '{A}'")
+    e.demarrer()
+    e.tour()
+    e.ok(not e.rtk()['mx'] and not e.rtk()['n'], 'réglage changé service arrêté : moyenne RTK oubliée', e.rtk())
     e.fin()
 
 
@@ -250,7 +298,7 @@ def silence(e):
     time.sleep(10.5)
     e.tour()
     s = e.silence()
-    e.ok(s and s['ouverte'] and s['niveau'] == 'warning' and 'sans solution' in s['message'],
+    e.ok(s and s['ouverte'] and s['niveau'] == 'warning' and 'depuis plus de 10 s : ' in s['message'],
          'corrections arrêtées au-delà du délai : alerte', s)
     e.donnees(110, 125)
     e.ok(e.silence() and not e.silence()['ouverte'], 'solution neuve : alerte résolue', e.silence())
@@ -266,6 +314,30 @@ def silence(e):
     e.sql(f"UPDATE bases SET ppp_enabled = false WHERE mountpoint = '{A}'")
     e.tour()
     e.ok(e.silence() and not e.silence()['ouverte'], 'base retirée du suivi : alerte résolue', e.silence())
+    e.fin()
+    # service redémarré pendant une panne : le délai repart, puis l'alerte se pose
+    e.sql(f"UPDATE bases SET ppp_enabled = true, ref_frame = 'ITRF2020' WHERE mountpoint = '{A}'")
+    e.demarrer(silence=10)
+    e.donnees(0, 15)
+    e.fin()
+    e.sql('DELETE FROM alerts')
+    e.demarrer(silence=10)
+    e.tour()
+    e.tour()
+    e.ok(e.ppp()['x'] and not e.silence(), 'service redémarré : pas d\'alerte avant le délai', e.silence())
+    time.sleep(10.5)
+    e.tour()
+    e.ok(e.silence() and e.silence()['ouverte'], 'service redémarré pendant la panne : alerte', e.silence())
+    e.fin()
+    # alerte posée avant un redémarrage, ou par le fil d'une base partie : fermée quand la base n'est plus suivie
+    e.alerte('ppp:silent', B)
+    e.demarrer(silence=10)
+    e.tour()
+    e.ok(e.silence() and e.silence()['ouverte'], 'redémarrage, base toujours suivie : alerte gardée', e.silence())
+    e.ok(not e.ouverte(f'ppp:silent:{B}'), 'alerte d\'une base hors du suivi : résolue')
+    e.sql(f"UPDATE bases SET ppp_enabled = false WHERE mountpoint = '{A}'")
+    e.tour()
+    e.ok(e.silence() and not e.silence()['ouverte'], 'redémarrage puis base retirée : alerte résolue', e.silence())
     e.fin()
 
 
