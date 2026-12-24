@@ -19,7 +19,9 @@ fenêtre toutes les 10 s, un ciel par minute, une solution PPP toutes les 5 minu
   6. jamais « réussi » à tort : coupures courtes sans alerte, 1005 qui n'arrive plus ;
   7. jamais « échoué » à cause du hub : quarantaine, accès réseau coupé, caster figé, alerte restée
      ouverte ; mais une vraie panne de la base reste un échec ;
-  8. une base en erreur n'empêche pas les rapports des autres.
+  8. une base en erreur n'empêche pas les rapports des autres ;
+  9. mh-poller arrêté pendant le calcul : il n'attend pas la fin du passage, la purge ne passe pas avant les
+     rapports qui manquent, et le lancement suivant les écrit.
 Lancé par « make essai-rapport-qualite » sous tools/base_jetable.sh.
 """
 import argparse
@@ -197,6 +199,33 @@ def defauts(q, h, admin, purge):
              'les bases suivantes ont leur rapport')
     q("DROP TRIGGER essai_refus ON base_quality_daily; DROP FUNCTION essai_refus()")
     verifier(sorted(lire()) == list(trois), 'au passage suivant, la base reprise a le sien')
+
+
+def arret_en_cours(q, h, fond, racine):
+    """Arrêt demandé pendant le calcul des rapports ; chaque écriture est ralentie exprès."""
+    print('== 9. arrêt pendant le calcul')
+    n = 40
+    q("DELETE FROM bases; DELETE FROM base_quality_daily")
+    q("INSERT INTO bases (mountpoint, origin, state, created_at) SELECT 'RQT' || i, 'local', 'active', now() - interval '30 days'"
+      f" FROM generate_series(1, {n}) i")
+    q("UPDATE settings SET value = jsonb_build_object('enabled', true, 'since', to_char((now() - interval '5 minutes')::date, 'YYYY-MM-DD'))"
+      " WHERE key = 'bases:rapport_qualite'")
+    # Une vieille mesure que seule la purge horaire efface.
+    q("INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, msg_counts, sats, bands,"
+      " has_1005, has_1033, has_1230, has_eph, pos_dev_m, score) VALUES ('RQT1', now() - interval '900 days', 10, 9000, 50, 0, 10,"
+      " 400, '{}', '{}', '{}', true, true, true, true, 0.002, 95)")
+    vieille = lambda: q("SELECT count(*) FROM stream_qc WHERE at < now() - interval '800 days'")  # noqa: E731
+    ecrits = lambda: int(q('SELECT count(*) FROM base_quality_daily'))  # noqa: E731
+    q("CREATE FUNCTION essai_lent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END $$;"
+      " CREATE TRIGGER essai_lent BEFORE INSERT ON base_quality_daily FOR EACH ROW EXECUTE FUNCTION essai_lent()")
+    vu = fond(lambda t: ecrits() >= 2, racine / 'fond-3.log')
+    k = ecrits()
+    verifier(vu and 2 <= k < n, f'arrêt demandé en plein calcul : le passage s\'arrête à la base en cours ({k} rapports sur {n})')
+    verifier(vieille() == '1', 'passage interrompu : la purge horaire ne passe pas avant les rapports qui manquent')
+    q("DROP TRIGGER essai_lent ON base_quality_daily; DROP FUNCTION essai_lent()")
+    # Le journal dit « écrit(s) » à la fin du passage ; la purge suit.
+    vu = fond(lambda t: ecrits() == n and vieille() == '0', racine / 'fond-4.log')
+    verifier(vu and ecrits() == n, 'lancement suivant : les rapports qui manquaient sont écrits, puis la purge passe', f'{ecrits()} {vieille()}')
 
 
 def jouer(binaire, hubctl, poller, base_url, racine):
@@ -398,6 +427,7 @@ def jouer(binaire, hubctl, poller, base_url, racine):
         q("DELETE FROM bases")
         verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'quality_reports_off'") == '1', 'extinction au journal')
         defauts(q, h, admin, purge)
+        arret_en_cours(q, h, fond, racine)
     finally:
         rc = h.arreter()
     verifier(rc == 0, 'arrêt propre', f'code {rc}')

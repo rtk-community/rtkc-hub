@@ -312,7 +312,7 @@ static int purger(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	return 0;
 }
 
-int mh_db_rq_passage(mh_db *db, const mh_config *cfg, uint64_t *ecrits, char *err, size_t el)
+int mh_db_rq_passage(mh_db *db, const mh_config *cfg, const _Atomic bool *arret, uint64_t *ecrits, char *err, size_t el)
 {
 	*ecrits = 0;
 	if (purger(db, cfg, err, el) != 0)
@@ -354,7 +354,7 @@ int mh_db_rq_passage(mh_db *db, const mh_config *cfg, uint64_t *ecrits, char *er
 	/* Une base en erreur n'empêche pas les suivantes ; elle sera reprise à l'heure d'après. Connexion
 	 * perdue : inutile de continuer. */
 	int erreurs = 0;
-	for (int i = 0; i < PQntuples(l) && PQstatus(mh_db_conn(db)) == CONNECTION_OK; i++) {
+	for (int i = 0; i < PQntuples(l) && PQstatus(mh_db_conn(db)) == CONNECTION_OK && !(arret && *arret); i++) {
 		mh_rq_jour_vide(j);
 		j->reference = mh_db_bool(l, i, 2);
 		j->ppp_actif = mh_db_bool(l, i, 3);

@@ -458,7 +458,7 @@ static int with_db(int n, char **a, mh_db *db, const mh_config *cfg)
 	if (n == 1 && eq(a[0], "purge")) {
 		uint64_t k = 0;
 		/* Comme mh-poller : rapports de qualité des bases (éteints d'origine) avant la purge. */
-		if (mh_db_rq_passage(db, cfg, &k, err, sizeof err) != 0)
+		if (mh_db_rq_passage(db, cfg, nullptr, &k, err, sizeof err) != 0)
 			fprintf(stderr, "rapports de qualité : %s\n", err);
 		k = 0;
 		if (mh_db_purge(db, cfg->retention_days, &k, err, sizeof err) != 0)

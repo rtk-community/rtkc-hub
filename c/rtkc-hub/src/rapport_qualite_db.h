@@ -21,7 +21,9 @@ NODISCARD int mh_db_rq_reglage(mh_db *db, mh_rq_reglage *r, bool *illisible, cha
 /* Un passage. Allumé : écrit les rapports manquants des jours UTC terminés depuis 5 minutes au moins,
  * de la veille de l'allumage à aujourd'hui, 7 jours en arrière au plus ; un rapport écrit ne change
  * plus. Toujours, même éteint : efface les rapports plus vieux que le plafond de conservation.
- * *ecrits : rapports écrits. 0, ou -1 si erreur. */
-NODISCARD int mh_db_rq_passage(mh_db *db, const mh_config *cfg, uint64_t *ecrits, char *err, size_t el);
+ * `arret` (ou nul) : regardé entre deux bases ; les rapports qui manquent sont écrits au passage suivant,
+ * à condition que la purge ne passe pas entre-temps. *ecrits : rapports écrits. 0, ou -1 si erreur. */
+NODISCARD int mh_db_rq_passage(mh_db *db, const mh_config *cfg, const _Atomic bool *arret, uint64_t *ecrits, char *err,
+			       size_t el);
 
 #endif
