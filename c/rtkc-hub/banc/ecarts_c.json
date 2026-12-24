@@ -127,10 +127,15 @@
    },
    {
     "ou": "version = 191 AND description = 'point reference'",
-    "raison": "migration 0191 (point de la position de référence : une 1005 déclarée par la Station efface le repère au sol ; nouvelle génération quand le point ou la hauteur déplacent la position diffusée ; hub C seulement, docs/hub-c/point-reference.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "raison": "migration 0191 (point de la position de référence : une 1005 déclarée par la Station efface le repère au sol ; nouvelle génération quand le point ou la hauteur déplacent la position diffusée ; réglages de la moyenne PPP notés à part, fonction ppp_mean_settings et table base_ppp_mean_settings ; hub C seulement, docs/hub-c/point-reference.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "8b900c7"
    }
   ],
+  "base_ppp_mean_settings": {
+   "ou": "true",
+   "raison": "réglages (repère, point, hauteur, antenne) avec lesquels la moyenne PPP de base_ppp_state a été calculée (migration 0191, table du hub C seulement) : une moyenne calculée avec d'autres réglages que ceux de la base, ou sans réglages notés, n'est pas adoptable (docs/hub-c/adoption-ppp.md) ; le hub Rust ne l'écrit ni ne la lit",
+   "commit": "c3ca2d0"
+  },
   "base_sourcetable_presence": {
    "ou": "true",
    "raison": "présence des bases proxy dans la table des sources du caster (migration 0185, table du hub C seulement) : dernière présence et date d'absence, tenues par mh-poller ; le hub Rust ne l'écrit ni ne la lit",
@@ -761,6 +766,12 @@
    "raison": "deux fonctions propres au hub C (src/poller.c, docs/hub-c/bases-absentes.md) changeraient ce que les scénarios comparent : les entrées relayées d'un caster amont (tables de /sourcetables autres que LOCAL) ne deviennent plus des bases « proxy » par défaut, et les alertes ouvertes d'une base archivée sont closes (scénario bases_etat : ARCH1 et son alerte « hors tunnel »). L'ancien comportement, celui du Rust, est rallumé dans la base du C avant son démarrage (relayées enregistrées, alertes laissées ouvertes) pour que le banc compare ce que les deux hubs ont en commun. Les deux fonctions et leurs défauts sont essayés à part : tools/essai_bases_absentes.py ; la ligne posée est déclarée dans « tables » (settings)",
    "decision": "demande du propriétaire du 22/12/2026 (bases relayées restées actives après la bascule ; alertes restées ouvertes après l'archivage) : entrées relayées éteintes par défaut, alertes des bases archivées closes par défaut, ancien comportement sur réglage (docs/hub-c/bases-absentes.md)",
    "commit": "e7432ea, 875ddec"
+  },
+  {
+   "sql": "CREATE FUNCTION banc_reglages_moyenne() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO base_ppp_mean_settings (mountpoint, settings) SELECT NEW.mountpoint, ppp_mean_settings(NEW.mountpoint) WHERE ppp_mean_settings(NEW.mountpoint) IS NOT NULL ON CONFLICT (mountpoint) DO UPDATE SET settings = EXCLUDED.settings; RETURN NULL; END $$; CREATE TRIGGER banc_reglages_moyenne AFTER INSERT OR UPDATE ON base_ppp_state FOR EACH ROW EXECUTE FUNCTION banc_reglages_moyenne()",
+   "raison": "les scénarios moteur_ppp, surveillance et surveillance_vbs posent des moyennes PPP dans base_ppp_state comme le ferait le service PPP du Rust, qui ne note pas les réglages du calcul ; le hub C refuse d'adopter une moyenne sans réglages notés. Dans la base du C seulement, chaque moyenne posée reçoit les réglages de la base à cet instant, comme les note le service PPP du C ; les refus (réglages changés ou non notés) sont essayés par tools/essai_point_reference.py",
+   "decision": "réunion des corrections graves du 24/12/2026 : une moyenne calculée avec d'autres réglages n'est jamais adoptée (docs/hub-c/adoption-ppp.md)",
+   "commit": "c3ca2d0"
   }
  ],
  "scores": [
