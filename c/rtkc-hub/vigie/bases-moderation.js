@@ -188,7 +188,17 @@
   function operateur(me) { return !!me && (me.role === "admin" || me.role === "operator"); }
   function esc(s) { return VB.esc(s); }
 
-  function silence(b) { return b.last_seen_at ? (Date.now() - Date.parse(b.last_seen_at)) / 1000 : null; }
+  function silence(b) {
+    var date=Date.parse(b.last_seen_at);
+    return Number.isFinite(date)?Math.max(0,(Date.now()-date)/1000):null;
+  }
+  function recepteurs(b) {
+    var n=b.clients_now;
+    if (!Number.isInteger(n)||n<0) {return tr("Nombre de rovers inconnu","Unknown rover count");}
+    if (!n) {return tr("aucun rover ne la reçoit","no rover receives it");}
+    if (n===1) {return tr("1 rover la reçoit","1 rover receives it");}
+    return VB.nb(n,0,lg())+tr(" rovers la reçoivent"," rovers receive it");
+  }
   function auteur(by, t) {
     if (!by) { return ""; }
     if (by === "operator") { return t.equipe; }
@@ -459,7 +469,7 @@
       if (w.verdict==="moved"&&!f.altitude) {motifs.push("dep");}
       if (coupe&&!f.altitude) {motifs.push("quar");}
       if (f.mer) {motifs.push("mer");}
-      if (val&&!f.mer) {motifs.push("val");}
+      if (val&&!f.mer&&!f.altitude) {motifs.push("val");}
       if (f.altitude) {motifs.push("alt");}
       if (lien&&(!ll.length||ll.some(reste))) {motifs.push("res");}
       if (f.hors_plaque&&!f.hors_plaque.seen_at) {motifs.push("mvt");}
@@ -476,7 +486,7 @@
     return '<button type="button" class="lb '+(style||(act==="aligner"?"dg":""))+'" data-op="'+esc(act)+'" data-mp="'+esc(mp||"")+'" '+(extra||"")+'><span>'+esc(nom)+'</span></button>';
   }
   function action(a,x,style) {
-    if(a==="prevenir" && x.b.owner_id==null) { return ""; }
+    if(a==="prevenir" && x.b.owner_id==null && !x.w.owner) { return ""; }
     var noms={quarantaine:tr("Quarantaine","Quarantine"),valider:tr("Valider","Validate"),fixe:tr("Plateforme fixe","Fixed platform"),
       navire:tr("Navire","Ship"),remettre:tr("Remettre en service","Back in service"),retour:tr("Remettre à valider","Back to validation"),
       adopter:tr("Adopter la position","Adopt position"),archiver:tr("Archiver","Archive"),refuser:tr("Refuser","Refuse"),
@@ -503,7 +513,7 @@
     case "autre": return lien(tr("Ouvrir la fiche","Open details"),"p1")+(x.acquitter.length?a("vu"):"");
     case "res":
       if (CTX.d.courriel && x.b.owner_id!=null) {return a("prevenir","p1")+(x.acquitter.length?a("vu"):"");}
-      return (x.acquitter.length?a("vu","p1"):"")+a("prevenir");
+      return (x.acquitter.length&&op?a("vu","p1"):lien(tr("Voir la liaison","Check the link"),"p1"))+a("prevenir");
     default:return "";
     }
   }
@@ -535,16 +545,17 @@
     if (x.k==="val") {return tr("Nouvelle base, jamais vérifiée","New base, never checked")+"<small>Score · "+nb(x.b.health_score)+" / 100</small>";}
     if (x.k==="alt") {
       var alt=f.altitude, ecart=Number.isFinite(alt.declared_m)&&Number.isFinite(alt.measured_m)?Math.abs(alt.declared_m-alt.measured_m):null;
-      return tr("Déclarée à ","Declared at ")+nb(alt.declared_m)+tr(" m, mesurée à "," m, measured at ")+nb(alt.measured_m)+
+      return tr("Déclarée à ","Declared at ")+"<strong>"+nb(alt.declared_m)+"</strong>"+tr(" m, mesurée à "," m, measured at ")+"<strong>"+nb(alt.measured_m)+"</strong>"+
         tr(" m<small>Sans doute une erreur de saisie</small>"," m<small>Probably a typing error</small>")+jauge(ecart,d.regles?.thresholds?.altitude_m,"m");
     }
     if (x.k==="mvt") {
       var vitesse=f.hors_plaque.deviation_mm_yr;
-      return tr("Bouge de ","Moves ")+nb(vitesse,1)+tr(" mm par an autrement que ses voisines"," mm per year differently from its neighbours")+
+      return tr("Bouge de ","Moves ")+"<strong>"+nb(vitesse,1)+"</strong>"+tr(" mm par an autrement que ses voisines"," mm per year differently from its neighbours")+
         tr("<small>Mesuré sur 120 jours. Peut-être un glissement de terrain</small>","<small>Measured over 120 days. Possible landslide</small>")+
         jauge(Number.isFinite(vitesse)?Math.abs(vitesse):null,5,tr("mm/an","mm/year"));
     }
-    if (x.k==="muet") {return (x.depuis===null?"?":VB.duree(x.depuis,lg()))+" · "+(f.muette?tr("Dégradée par le hub","Degraded by the hub"):
+    if (x.k==="muet") {return (x.depuis===null?tr("Durée inconnue","Unknown duration"):
+      tr("Muette depuis ","Silent for ")+"<strong>"+(x.depuis<60?tr("moins d’une minute","less than a minute"):VB.duree(x.depuis,lg()))+"</strong>")+" · "+(f.muette?tr("Dégradée par le hub","Degraded by the hub"):
       tr("Le hub n’a pas changé son état.","The hub has not changed its state."));}
     if (x.k==="autre") {return esc(x.acquitter[0]?.message||"");}
     if (x.k==="res"||x.k==="dep") {return r;}
@@ -559,23 +570,36 @@
     var plus=b.state==="validation"?["valider","refuser","quarantaine"]:b.state==="active"?["degrader","quarantaine","archiver","retour"]:
       b.state==="degraded"?["remettre","quarantaine","archiver","retour"]:x.reprise==="validation"?["retour","archiver"]:["remettre","archiver","retour"];
     if (!(x.depuis>2592000) && k==="muet") {plus=plus.filter(function(a){return a!=="archiver";});}
-    var nonControle=x.w.verdict==="ok" && !x.w.evidence?.ppp_n ? tr("Position non contrôlée","Position not checked") : "";
+    var nonControle=k==="ok" && x.w.verdict==="ok" && !x.w.evidence?.ppp_n ? tr("Position non contrôlée","Position not checked") : "";
     var infos=[[tr("Propriétaire","Owner"),esc(proprietaire(x))],["Score",score],
       [tr("État","State"),etat[b.state]||"?"],[tr("Dernier signal","Last signal"),b.last_seen_at?VB.quand(b.last_seen_at,lg()):"?"],
       [tr("Motifs","Reasons"),esc(x.motifs.map(function(z){return noms()[z];}).join(" · ")||noms()[k])],
       [tr("Indices","Evidence"),nonControle||mesure(x,d)||"?"],["NEAR",near.excluded?esc(near.reason||"—"):near.reserved?tr("Réservée","Reserved"):"—"]];
+    var decision=d.regles?.decisions?.[m];
+    infos.push(["Situation",esc(t.situationsCourt[x.sit]||"—")],
+      [tr("Décision","Decision"),decision?auteur(decision.by,t)+(decision.at?" · "+VB.quand(decision.at,lg()):""):"—"]);
+    if (x.w.evidence) {
+      infos.push([tr("Mesures","Measurements"),indices(x.w.evidence,t,lg())||"—"]);
+    }
     var detail=!o?"":'<div class="dt"><dl>'+infos.map(function(i){
       return '<div><dt>'+i[0]+'</dt><dd>'+i[1]+'</dd></div>';
     }).join("")+'</dl>'+
       x.a.slice(0,12).map(function(a){return '<p>'+esc(a.message)+'</p>';}).join("")+
       (op?'<div class="bt">'+plus.map(function(a){return action(a,x);}).join("")+action("prevenir",x)+'</div>':"")+"</div>";
+    if (k==="muet") {
+      return '<li class="m-muet" data-verdict="'+esc(x.w.verdict||"")+'"><span class="mi pt nul">'+VR.ico(IC.muet,{taille:18})+
+        '</span><div class="qui"><a href="base.html#'+encodeURIComponent(m)+'">'+e+'</a><small>'+esc(x.lieu)+'</small></div>'+
+        '<span>'+mesure(x,d)+'</span><div class="bt">'+commandes(x,op)+
+        '<button class="chv" type="button" data-op="detail" data-mp="'+e+'" aria-label="'+tr("Détail","Details")+' '+e+
+        '" aria-expanded="'+o+'"><span class="ch"></span></button></div>'+detail+confirmation(m)+'</li>';
+    }
     return '<li class="m-'+k+'" data-verdict="'+esc(x.w.verdict||"")+'"><div class="lg1"><span class="mi">'+VR.ico(IC[k]||VR.I.alerte,{taille:24})+
       '</span><div class="qui"><a href="base.html#'+encodeURIComponent(m)+'">'+e+'</a><small>'+esc(x.lieu)+'</small></div>'+
       '<div class="mo"><b>'+noms()[k]+'</b><span>'+(nonControle||mesure(x,d))+'</span></div><div class="ef">'+
       VR.point(b.state==="active"?"ok":b.state==="quarantine"?"err":"warn",etat[b.state]||"?")+
-      '<span>'+(b.clients_now==null?tr("rovers : inconnu","rovers: unknown"):esc(b.clients_now)+" rovers")+'</span>'+
+      '<span>'+recepteurs(b)+'</span>'+
       (near.moved_at?'<span>'+tr("Hors de NEAR : antenne déplacée","Out of NEAR: antenna moved")+"</span>":"")+
-      (k==="muet"?score:"")+'</div><div class="bt">'+commandes(x,op)+'</div>'+
+      '</div><div class="bt">'+commandes(x,op)+'</div>'+
       '<button class="chv" type="button" data-op="detail" data-mp="'+e+'" aria-label="'+tr("Détail","Details")+' '+e+
       '" aria-expanded="'+o+'"><span class="ch"></span></button></div>'+detail+confirmation(m)+'</li>';
   }
@@ -608,7 +632,7 @@
         '<input type="checkbox" class="interrupteur" role="switch" aria-label="'+esc(nom)+(lg()==="en"?": ":" : ")+(on?t.active:t.coupee)+'" aria-checked="'+on+'"'+attrs+(on?" checked":"")+'>';
       return '<div class="ru m-'+({muette:"res",notify_owner:"val",auto_restore:"bon",incertain:"alt"}[k]||ic)+'"><span class="mi pt'+(on===true?"":" nul")+'">'+VR.ico(IC[ic]||VR.I.alerte,{taille:19})+'</span><span><b>'+
         esc(nom)+'</b><small>'+esc(aide||"")+'</small>'+(inc&&!actu?'<small id="bw-incertain-admin">'+t.incertAdmin+'</small>':"")+
-        '</span><div class="sw">'+controle+'</div>'+(k==="enabled"?choix:"")+'</div>';
+        '</span><div class="sw">'+(typeof on==="boolean"?"<b>"+(on?tr("Allumé","On"):tr("Éteint","Off"))+"</b>":"")+controle+'</div>'+(k==="enabled"?choix:"")+'</div>';
     }
     function champ(k,lib) {
       var val=Number.isFinite(cfg[k])?Number((cfg[k]*bornes[k][2]).toFixed(7)):"";
@@ -643,7 +667,7 @@
       ligneR("hors_plaque",tr("Bouge autrement que ses voisines","Moves differently from its neighbours"),"","mvt")+
       ligneR("mer",tr("Base en mer non déclarée","Undeclared base at sea"),"","mer")+
       '<h3>'+tr("Il prévient","Notifications")+'</h3>'+ligneR("notify_owner",tr("Alertes au propriétaire","Alerts to the owner"),"","mail")+
-      '</div></div><details id="bm-avance"'+(st.avance?" open":"")+'><summary>'+tr("Avancé","Advanced")+'</summary><div class="bm-seuils">'+
+      '</div></div><details class="plus" id="bm-avance"'+(st.avance?" open":"")+'><summary>'+tr("Avancé","Advanced")+'<span>'+tr("seuils, retour, correction de position","limits, return, position correction")+'</span></summary><div class="bm-seuils">'+
       champ("move_warn_m",tr("Avertir (cm)","Warn (cm)"))+champ("move_crit_m",tr("Couper (cm)","Cut (cm)"))+
       champ("sustain_min",tr("Pendant (min)","For (min)"))+champ("correct_after_h",tr("Après (heures)","After (hours)"))+'</div>'+
       (op?bouton(tr("Enregistrer les seuils","Save limits"),"seuils","",d.config?"":"disabled"):"")+
@@ -658,11 +682,12 @@
     return '<section class="p" id="bm-historique">'+VR.tete("horloge",tr("Derniers changements","Recent changes"))+
       (!d.regles?"?":!r.length?tr("Aucun changement.","No changes."):"")+
       '<ul class="hi">'+r.slice(0,st.changements).map(function(e){
-        var motif=Object.hasOwn(t.raisons,e.reason)?t.raisons[e.reason]:e.reason;
+        var motif=Object.hasOwn(t.raisons,e.reason)?t.raisons[e.reason]:e.reason?tr("Motif inconnu","Unknown reason"):"";
         var k=({active:"bon",validation:"val",degraded:"res",quarantine:"dep",archived:"autre"})[e.to]||"autre";
+        var nature={moved:IC.dep,silent:IC.muet,restored:VR.I.coche,corrected:IC.cible,archive:IC.quar};
         var par=e.by==="operator"?tr("par l’équipe","by the team"):["watch","regles","hub"].includes(e.by)?tr("par le hub","by the hub"):auteur(e.by,t);
-        return '<li class="m-'+esc(k)+'"><span style="color:var(--n)">'+VR.ico(IC[k]||VR.I.base,{taille:19})+'</span><span><b>'+
-          esc(e.mountpoint)+'</b> '+esc(t.etatsMin[e.to]||e.to)+(motif?" · "+esc(motif):"")+
+        return '<li class="m-'+esc(k)+'"><span style="color:var(--n)">'+VR.ico((Object.hasOwn(nature,e.reason)?nature[e.reason]:IC[k])||VR.I.base,{taille:19})+'</span><span><b>'+
+          esc(e.mountpoint)+'</b> '+esc((t.etatsMin[e.from]?t.etatsMin[e.from]+" → ":"")+(t.etatsMin[e.to]||tr("État inconnu","Unknown state")))+(motif?" · "+esc(motif):"")+
           "</span><small>"+par+" · "+VB.quand(e.at,lg())+"</small></li>";
       }).join("")+'</ul>'+(r.length>st.changements||(st.historique?st.suite:d.regles?.history_next)?
         '<div class="pied">'+bouton(tr("Afficher la suite","Show more"),"suite-h")+'</div>':"")+'</section>';
@@ -687,10 +712,12 @@
         return '<li><i class="'+k+'"></i><a href="bases.html"><b>'+n+'</b> '+nomsEtat[k]+"</a>"+
           (precision?"<small>"+tr("dont ","including ")+(d.erreurs.length?"?":VB.nb(k==="validation"?mer:muettes,0,lg()))+precision+"</small>":"")+"</li>";
       }).join("")+"</ul>"+
-      '<details id="bm-reseau"'+(st.voisines?" open":"")+'><summary>'+tr("Contrôle entre voisines","Neighbour checks")+' · '+
-      (stations.length?stations.length+" · "+esc(d.reseau.window_min??"?")+" min":tr("non contrôlées","not checked"))+'</summary>'+
+      '<details class="plus" id="bm-reseau"'+(st.voisines?" open":"")+'><summary>'+tr("Contrôle entre voisines","Neighbour checks")+'<span>'+
+      (stations.length?stations.length+tr(" bases"," bases")+(Number.isFinite(d.reseau.window_min)?" · "+d.reseau.window_min+" min":""):tr("non contrôlées","not checked"))+'</span></summary>'+
       stations.slice(0,12).map(function(n){
-        return '<p>'+esc(n.mountpoint)+' · '+esc(n.verdict)+' · '+[n.de,n.dn,n.du].map(function(v){return decal(v,lg());}).join(" / ")+' · '+esc(n.n_links??"?")+'</p>';
+        var verdict={stable:tr("Stable","Stable"),moved:tr("Déplacée","Moved"),uncertain:tr("Incertaine","Uncertain"),
+          isolated:tr("Isolée","Isolated"),unknown:tr("Inconnue","Unknown")};
+        return '<p data-station>'+esc(n.mountpoint)+' · '+(Object.hasOwn(verdict,n.verdict)?verdict[n.verdict]:tr("Non jugée","Not assessed"))+' · '+[n.de,n.dn,n.du].map(function(v){return decal(v,lg());}).join(" / ")+' · '+esc(n.n_links??"?")+'</p>';
       }).join("")+(stations.length>12?" + "+(stations.length-12):"")+
       (op&&stations.some(function(n){return n.identifiable;})?bouton(tr("Aligner toutes les positions sur ce calcul","Align all positions to this calculation"),"aligner"):"")+
       incertaines(t,d,lg())+'</details></section>';
@@ -703,6 +730,7 @@
     CTX.d=d;VB.reg();
     if (d.reserve) {return VB.ph(t.titre,t.phrase,"")+'<section class="p">'+VB.vide("eteint",t.reserveT,t.reserveX,VB.actionVide("bases.html","antenna",t.reserveLien))+"</section>";}
     var h=VR.ph(t.titre,tr("Les bases qui attendent une décision de votre part, et ce que le hub fait seul.","The bases waiting for your decision, and what the hub does on its own."))+'<div class="g bm">';
+    if(!op) {h+='<p class="nt c12">'+tr("Lecture seule","Read only")+'</p>';}
     var tous=Array.from(d.lignes.values()),sils=[], actifs=[], compte={}, part=d.erreurs.length>0;
     tous.forEach(function(x){
       if (x.k==="muet") {sils.push(x);} else if(x.k!=="ok"){actifs.push(x);compte[x.k]=(compte[x.k]||0)+1;}
@@ -722,7 +750,6 @@
     if(st.message||st.erreur) {h+='<div class="c12" id="vb-annonce" role="status">'+esc(st.erreur||st.message)+(st.undo?bouton(tr("Défaire","Undo"),"undo"):"")+'</div>';}
     var near=d.alertes.find(function(a){return a.key==="near:antennes";});
     if (near) {h+='<div class="c12" role="alert">'+esc(near.message)+'</div>';}
-    if (!d.courriel&&op&&!d.erreurs.includes("bases-settings")) {h+='<div class="c12">'+tr("Courriel au propriétaire indisponible.","Owner email unavailable.")+' <a href="systeme-donnees.html">'+tr("L’allumer dans Système","Turn it on in System")+'</a></div>';}
     if(!tous.length&&!part) {h+='<section class="p c12 neuf">'+VR.ico(VR.I.plus,{taille:32})+'<h2>'+tr("Aucune base pour l’instant","No bases yet")+'</h2><p>'+
       tr("Les demandes de validation et les alertes des bases apparaîtront ici.","Base validation requests and alerts will appear here.")+'</p><a class="lb p1" href="acces-stations.html">'+tr("Relier une base","Connect a base")+"</a></section>";}
     else {
@@ -741,13 +768,15 @@
       function select(champ,k,label) {
         return '<label>'+label+'<select id="bm-'+champ+'"><option value="">—</option>'+
           Array.from(new Set(tous.map(function(x){return x[k];}))).filter(Boolean).sort().map(function(v){
-            return '<option'+(v===st[champ]?" selected":"")+'>'+esc(v)+'</option>';}).join("")+'</select></label>';
+            return '<option value="'+esc(v)+'"'+(v===st[champ]?" selected":"")+'>'+esc(k==="sit"?t.situations[v]||t.regleInconnue:v)+'</option>';}).join("")+'</select></label>';
       }
-      h+='<section class="p c12 mdt-liste"><div class="cap"><h2>'+(part?tr("Au moins ","At least "):"")+actifs.length+tr(" bases à traiter"," bases to handle")+
-        '</h2></div><div class="pmot">'+puce("",tr("Toutes","All"),actifs.length+(part?"+":""))+ordre.filter(function(k){return compte[k]||manque(k);}).map(function(k){
+      h+='<section class="p c12 mdt-liste"><div class="cap"><h2>'+(part?tr("Au moins ","At least "):"")+(actifs.length===0&&!part?tr("Aucune base à traiter","No bases to handle"):
+          actifs.length===1?tr("1 base à traiter","1 base to handle"):actifs.length+tr(" bases à traiter"," bases to handle"))+
+        '</h2>'+(actifs.length>1?'<span>'+tr("la plus urgente en premier","most urgent first")+"</span>":"")+'</div><div class="pmot">'+puce("",tr("Toutes","All"),actifs.length+(part?"+":""))+ordre.filter(function(k){return compte[k]||manque(k);}).map(function(k){
           return puce(k,noms()[k],manque(k)?"?":compte[k]);}).join("")+'</div><div class="outils">'+
-        '<label>'+tr("Chercher une base, même sans problème","Find a base, even without a problem")+'<input type="search" id="bm-recherche" value="'+esc(st.recherche)+'"></label>'+
-        (tous.length>200?select("pays","pays",tr("Zone","Region"))+select("situation","sit","Situation"):"")+'</div>';
+        '<label>'+tr("Chercher une base, même sans problème","Find a base, even without a problem")+'<input type="search" id="bm-recherche" placeholder="'+tr("Nom ou lieu","Name or place")+'" value="'+esc(st.recherche)+'"></label>'+
+        (tous.length>200?"":'<details class="bm-filtres"'+(st.pays||st.situation?" open":"")+'><summary>'+tr("Zone et situation","Region and setting")+"</summary>")+
+        select("pays","pays",tr("Zone","Region"))+select("situation","sit","Situation")+(tous.length>200?"":"</details>")+'</div>';
       if (!liste.length) {
         var filtre=st.recherche.trim()||st.filtre||st.pays||st.situation;
         h+=filtre?'<p>'+tr("Aucune base ne correspond.","No base matches.")+'</p>':
@@ -756,11 +785,15 @@
           '<p>'+tr("Rien à traiter parmi ce qui est contrôlé.","Nothing to handle among what is checked.")+'</p>';
       }
       h+='<ul class="at">'+liste.slice(0,n+st.page).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
-        (liste.length>n+st.page?bouton(tr("Afficher la suite","Show more"),"suite"):"")+'</section>';
+        (liste.length>n+st.page?bouton(tr("Afficher la suite","Show more"),"suite"):"")+
+        (!d.courriel&&op&&!d.erreurs.includes("bases-settings")?'<p class="cou">'+VR.ico(IC.mail,{taille:19})+
+          '<span>'+tr("Courriel au propriétaire indisponible.","Owner email unavailable.")+' <a href="systeme-donnees.html">'+
+          tr("L’allumer dans Système","Turn it on in System")+'</a></span></p>':"")+'</section>';
+      sils=sils.filter(function(x){return (!st.situation||x.sit===st.situation)&&(!st.pays||x.pays===st.pays);});
       sils.sort(function(a,b){return (b.depuis||0)-(a.depuis||0);});
-      if(!st.recherche.trim()&&(sils.length||part)) {h+='<section class="p c12">'+VR.tete("horloge",(part?"?":sils.length)+tr(" bases muettes"," silent bases"),
+      if(!st.recherche.trim()&&(sils.length||part)) {h+='<section class="p c12">'+VR.tete("horloge",part?tr("Bases muettes · total inconnu","Silent bases · unknown total"):sils.length===1?tr("1 base muette","1 silent base"):sils.length+tr(" bases muettes"," silent bases"),
         sils.filter(function(x){return x.depuis>2592000;}).length+tr(" depuis plus de 30 j"," for more than 30 days"))+
-        '<p class="nt">'+tr("Une base silencieuse peut revenir seule. Après 30 jours, vous pouvez l’archiver.","A silent base may come back on its own. After 30 days you can archive it.")+'</p><ul class="at">'+sils.slice(0,st.sil).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
+        '<p class="nt">'+tr("Une base silencieuse peut revenir seule. Après 30 jours, vous pouvez l’archiver.","A silent base may come back on its own. After 30 days you can archive it.")+'</p><ul class="at mut3">'+sils.slice(0,st.sil).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
         (sils.length>st.sil?bouton(tr("Afficher la suite","Show more"),"suite-s"):"")+'</section>';}
     }
     return h+regles(d,op)+'<div class="c5 dr">'+historique(d)+(tous.length?ensemble(d,op):"")+"</div></div>";
@@ -780,7 +813,7 @@
     var p={mp:mp,a:a,cle:cle,corps:corps,texte:texte[lg()==="en"?1:0]||"",ok:texte[lg()==="en"?3:2]||tr("Confirmer","Confirm")};
     if (x) {
       p.alertes=x.acquitter.map(function(v){return v.id;});
-      p.faits=(x.b.clients_now??"?")+tr(" rovers la reçoivent en ce moment"," rovers receive it right now");
+      p.faits=recepteurs(x.b);
       if (a==="adopter") {
         p.faits+=" · "+tr("à plat ","horizontal ")+(Number.isFinite(n?.de)&&Number.isFinite(n?.dn)?decal(Math.hypot(n.de,n.dn),lg()):"?")+
           tr(" · hauteur "," · height ")+(Number.isFinite(n?.du)?decal(Math.abs(n.du),lg()):"?");
@@ -850,7 +883,7 @@
         var refus=(rep.refused||[]).map(function(v){return v.mountpoint||v;}).join(", ");
         if (!rep.adopted) {throw Error(tr("Aucune position changée. Le calcul date de plus de 10 minutes ou ne sait pas placer cette base.",
           "No position changed. The calculation is over 10 minutes old or cannot place this base.")+" "+refus);}
-        dit+=tr(" Positions adoptées "," Positions adopted ")+rep.adopted+(refus?tr(" · Refus "," · Refused ")+refus:"");
+        dit+=tr(" Positions adoptées "," Positions adopted ")+rep.adopted+(refus?tr(" · Référence au repère au sol : "," · Ground marker reference: ")+refus:"");
       } else if (a==="conseil") {
         var faits=[];
         while(st.reste.length) {
