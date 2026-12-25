@@ -2,7 +2,7 @@
 'use strict';
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
-verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','neuf','grand','ancien','incomplet','vide','sans-agent','lecture','demande','mise-a-jour','inconnu'],(api,etat)=>{
+verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','neuf','grand','ancien','incomplet','vide','sans-agent','lecture','demande','mise-a-jour','inconnu','illisible','partition'],(api,etat)=>{
   api['/api/v1/me'].role=etat==='lecture'?'viewer':'admin';
   const instant=Date.parse('2026-12-23T10:30:00Z');
   const date = s=>new Date(instant-1000*s).toISOString();
@@ -42,7 +42,7 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   api['/api/v1/host/history']={bucket_s:240,points:Array.from({length:etat==='neuf'?8:360},(_,i)=>({
     at:date((359-i)*240),cpu_pct:i%31===0?null:i%40,mem_used_pct:50+i%10,temp_c:47,disk_used_pct:21}))};
   api['/api/v1/overview']={sessions_open:etat==='grand'?{source:2000,client:10000}:null};
-  if (['normal','probleme','grand','neuf','ancien','mise-a-jour'].includes(etat)) {
+  if (['normal','probleme','grand','neuf','ancien','mise-a-jour','illisible','partition'].includes(etat)) {
     const grand=etat==='grand', neuf=etat==='neuf', panne=etat==='probleme';
     if (!neuf) api['/api/v1/host'].state.last_action={
       action:'prune',ok:true,finished_at:date(9*86400),output:'Total reclaimed space: 3.1GB'
@@ -66,6 +66,12 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
         cpu_pct,mem_bytes:mo*1e6,restarts:arret?5:0,started_at:date(last.data.uptime_s)};
     });
     last.data.disks=[{total_bytes:grand?960e9:251e9,free_bytes:(grand?960e9:251e9)*(100-disk_used_pct)/100}];
+    // Service dont l'état n'est pas lu, tout le reste bon ; petite partition pleine du disque du hub.
+    if(etat==='illisible') delete last.data.containers.find(c=>c.service==='qc').state;
+    if(etat==='partition') {
+      last.data.storage={disks:[{device:'nvme0n1',volumes:[{total_bytes:251e9},{total_bytes:5e8}]}]};
+      api['/api/v1/host'].suggestions=[{code:'stockage_plein',level:'warn',title:'Disque presque plein',detail:'nvme0n1 : 92.0 %'}];
+    }
     api['/api/v1/vbs']={enabled:!neuf};
     api['/api/v1/ssr']={config:{ginan_enabled:grand}};
     api['/api/v1/overview']={bases:{active:grand?2431:neuf?0:42},sessions_open:{source:grand?2419:neuf?0:41,client:grand?2474:neuf?0:118}};
@@ -144,7 +150,23 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     assert.doesNotMatch(await fiche.innerText(),/—\/s/);
     assert.match(await fiche.locator('tbody td:nth-child(2)').innerText(),/inconnu|unknown/);
     assert.match(await main.locator('.v-incertain').innerText(),/inconnu|unknown/);
-    assert.doesNotMatch(texte,/compose .*nom invalide/);
+    // textContent : la marche à suivre est dans un volet fermé, que innerText ne lit pas.
+    const commandes=await main.locator('code.cmd').allTextContents();
+    assert.ok(!commandes.some(c=>c.includes('nom invalide')),commandes.join(' | '));
+    assert.match(await main.locator('.cst').textContent(),/nom invalide/);
+  }
+  if (etat==='illisible') {
+    assert.match(texte,/Rien d’anormal dans ce qui est mesuré\.|Nothing wrong in what is measured\./);
+    assert.match(texte,/Non mesuré : Contrôle qualité\.|Not measured: Quality control\./);
+    assert.doesNotMatch(texte,/La machine va bien|The machine is fine/);
+  }
+  if (etat==='partition') {
+    assert.match(texte,/Une partition du disque nvme0n1 est presque pleine|A partition of disk nvme0n1 is nearly full/);
+    assert.doesNotMatch(texte,/autre disque|Another disk/);
+  }
+  if (etat==='probleme') {
+    const constat=main.locator('.cst li').filter({hasText:/Le disque est rempli|The disk is/});
+    assert.equal(await constat.getByRole('button',{name:/Nettoyer…|Clean up…/}).count(),1);
   }
   if (etat==='controle') {
     assert.match(texte,/b ?: 90 %/);

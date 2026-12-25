@@ -100,6 +100,8 @@
       var k = c.service || c.name || "?", nom = Object.hasOwn(NOMS,k) ? NOMS[k] : [k,c.image || ""];
       var connu = etatLu(c), arret = connu && c.state !== "running", off = arret && ((k==="vbsd" && d.vbsOff) ||
         ((k==="ginan" || k==="ginan-mongo") && d.ginanOff));
+      var voulu = (k==="vbsd" && d.vbsOff) || ((k==="ginan" || k==="ginan-mongo") && d.ginanOff);
+      if (l && !connu && !voulu) { manque.push(nom[0]); }
       var mal = connu && !arret && c.health==="unhealthy", reprise = enMaj && (arret || mal || c.restarts >= 3);
       var ton = vieux || !connu || off ? "inc" : reprise ? "warn" : arret || mal ? "err" : c.restarts >= 3 ? "warn" : "ok";
       var mot = vieux || !connu ? T("inconnu","unknown") : off ? T("éteint","off") : reprise ? T("redémarre","restarting") :
@@ -171,12 +173,14 @@
       if (!["warn","crit"].includes(g.level) || (Object.hasOwn(pris,g.code) && pris[g.code])) {return;}
       var disque = /^stockage_/.test(g.code);
       var total = x.data.disks?.[0]?.total_bytes;
-      if (pris.disque && g.code === "stockage_plein" && Number.isFinite(total) &&
-          (x.data.storage?.disks || []).some(function(d) {
-            return d.device && String(g.detail).startsWith(d.device + " :") &&
-              (d.volumes || []).some(function(v) { return v.total_bytes === total; });
-          })) { return; }
-      var conseil = Object.hasOwn(CAT,g.code) ? CAT[g.code] : null, detail = esc(traduire(g.detail,x.lg));
+      // Petite partition du disque du hub (/boot…) : même disque, pas « un autre ».
+      var meme = g.code === "stockage_plein" && Number.isFinite(total) ? (x.data.storage?.disks || []).find(function(d) {
+        return d.device && String(g.detail).startsWith(d.device + " :") &&
+          (d.volumes || []).some(function(v) { return v.total_bytes === total; });
+      }) : null;
+      if (pris.disque && meme) { return; }
+      var conseil = meme ? [T("Une partition du disque " + esc(meme.device) + " est presque pleine.", "A partition of disk " + esc(meme.device) + " is nearly full."), ""] :
+        Object.hasOwn(CAT,g.code) ? CAT[g.code] : null, detail = esc(traduire(g.detail,x.lg));
       l.push({k:"h"+i,n:g.level==="crit"?"err":"warn",ic:disque?IC.disk:VR.I.alerte,
         t:conseil ? conseil[0] : esc(traduire(g.title,x.lg)), d:conseil ? [conseil[1], detail && "(" + detail + ")"].filter(Boolean).join(" ") : detail,
         a:disque?'<a class="btx" href="disques.html">'+T("Voir les disques","See the disks")+"</a>":""});
@@ -192,7 +196,7 @@
     if (!x.l) { cl = "inc"; ic = VR.I.inconnu; t = x.h ? T("État inconnu : aucun relevé de la machine.", "Unknown state: no reading from the machine.") : T("État inconnu : lecture impossible.", "Unknown state: could not be read."); d = x.h ? T("Le service « Agent de la machine » n’a encore rien envoyé.", "The “Machine agent” service has not sent anything yet.") : T("Le hub n’a pas répondu. Nouvel essai dans 30 secondes.", "The hub did not answer. Trying again in 30 seconds."); }
     else if (x.vieux && !x.enMaj) { cl = "inc"; ic = VR.I.inconnu; t = T("État inconnu : plus aucun relevé depuis " + x.duree(x.dep) + ".", "Unknown state: no reading for " + x.duree(x.dep) + "."); d = T("Le hub répond, mais l’agent qui mesure la machine s’est tu. Ce qui suit date de " + hm(x.l.at) + ".", "The hub responds, but the agent that measures the machine went silent. What follows dates from " + hm(x.l.at) + "."); }
     else if (x.enMaj && !err) { cl = "maj"; ic = IC.maj; t = x.muetteMaj ? T("La mise à jour ne donne plus de nouvelles.", "The update has gone quiet.") : T("Rien à faire pendant la mise à jour.", "Nothing to do during the update."); d = x.muetteMaj ? T("La marche à suivre est en haut de la page.", "What to do is at the top of the page.") : T("Un service peut s’arrêter un instant : c’est normal.", "A service may stop for a moment: this is normal."); }
-    else if (c.length) { var seule = c.length === 1 && c[0].k === "sauv" && !err; cl = err ? "err" : seule ? "ok" : "warn"; ic = err ? IC.croix : seule ? VR.I.coche : VR.I.alerte; t = err ? T("La machine a un problème.", "The machine has a problem.") : c.length === 1 && c[0].k === "sauv" && !err ? T("La machine va bien. Une chose à régler.", "The machine is fine. One thing to set up.") : T("À surveiller.", "Needs watching."); d = seule ? T("Vos sauvegardes, ci-dessous. ", "Your backups, below. ") + allume : T(c.length + (c.length > 1 ? " choses à faire, ci-dessous. " : " chose à faire, ci-dessous. "), c.length + (c.length > 1 ? " things to do, below. " : " thing to do, below. ")) + allume; }
+    else if (c.length) { var seule = c.length === 1 && c[0].k === "sauv" && !err && !x.manque.length; cl = err ? "err" : seule ? "ok" : "warn"; ic = err ? IC.croix : seule ? VR.I.coche : VR.I.alerte; t = err ? T("La machine a un problème.", "The machine has a problem.") : seule ? T("La machine va bien. Une chose à régler.", "The machine is fine. One thing to set up.") : T("À surveiller.", "Needs watching."); d = seule ? T("Vos sauvegardes, ci-dessous. ", "Your backups, below. ") + allume : T(c.length + (c.length > 1 ? " choses à faire, ci-dessous. " : " chose à faire, ci-dessous. "), c.length + (c.length > 1 ? " things to do, below. " : " thing to do, below. ")) + (x.manque.length ? T("Non mesuré : ", "Not measured: ") + x.manque.join(", ") + ". " : "") + allume; }
     else if (x.manque.length) { cl = "inc"; ic = VR.I.inconnu; t = T("Rien d’anormal dans ce qui est mesuré.", "Nothing wrong in what is measured."); d = T("Non mesuré : ", "Not measured: ") + x.manque.join(", ") + ". " + allume; }
     else { t = T("La machine va bien.", "The machine is fine."); d = T("Rien à faire. ", "Nothing to do. ") + allume; }
     var r = x.l && !x.vieux ? '<span class="rel">' + VR.point("ok", T("relevé ", "read ") + x.ilya(x.dep)) + "</span>" : x.l ? '<span class="rel">' + VR.point("mut", T("dernier relevé ", "last reading ") + hm(x.l.at)) + "</span>" : "";
