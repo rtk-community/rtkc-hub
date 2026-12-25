@@ -404,8 +404,8 @@
     function lien(h, t, actif) {
       return '<a href="#'+h+'"'+(actif?' aria-current="page"':'')+'>'+t+'</a>';
     }
-    return '<nav class="r2" aria-label="'+(lg==="en"?"Failover":"Secours")+'">'+lien("assistant",lg==="en"?"Wizard":"Assistant",!etat)+
-      lien("etat",lg==="en"?"Status and checks":"État et contrôles",etat)+'</nav>';
+    return '<nav class="r2" aria-label="'+(lg==="en"?"Standby views":"Vues de Secours")+'">'+lien("assistant","Assistant",!etat)+
+      lien("etat",lg==="en"?"State and controls":"État et contrôles",etat)+'</nav>';
   }
   window.addEventListener("hashchange",function(){ Vigie.rafraichir(); });
   function contenu(lg, d) {

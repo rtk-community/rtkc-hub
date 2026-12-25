@@ -68,13 +68,28 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     api['/api/v1/overview']={bases:{active:grand?2431:neuf?0:42},sessions_open:{source:grand?2419:neuf?0:41,client:grand?2474:neuf?0:118}};
   }
   return {instant};
-},async ({main,etat,lg,appels})=>{
+},async ({main,etat,lg,appels,bloc,page,api})=>{
   if(etat==='normal'||etat==='grand') {
     const nom=etat==='normal'?'hub-bocage · Raspberry Pi 5 Model B Rev 1.0':'hub-principal · x86_64';
     assert((await main.locator('details:has(.fic) summary').innerText()).includes(nom));
     if(etat==='normal')assert.match(await main.innerText(),/va bien|is fine/);
   }
   const texte=await main.innerText();
+  if (etat==='modele' || etat==='lecture') {
+    const ordre=await bloc.locator('a[href="casters-publics.html"]').first().evaluate(a=>
+      a.nextElementSibling && a.nextElementSibling.getAttribute('href'));
+    assert.equal(ordre,'pages-publiques.html');
+    await bloc.locator('.fonctions:visible').first().click();
+    const index=page.locator('dialog.index-fonctions[open]');
+    await index.waitFor();
+    assert.deepEqual(await index.locator('a[href="serveur.html#entretien"]').allTextContents(),
+      etat==='lecture'?[]:lg==='fr'?['Nettoyer','Redémarrer']:['Clean up','Restart']);
+    const groupe=index.locator('section:has(a[href="serveur.html"])');
+    assert.deepEqual(await groupe.locator('a[href="secours.html#bascule"],a[href="secours.html#fenetres"]').allTextContents(),
+      lg==='fr'?['Contrôle de bascule','Fenêtres de maintenance']:['Failover checks','Maintenance windows']);
+    await page.keyboard.press('Escape');
+    await index.waitFor({state:'hidden'});
+  }
   if (etat==='modele') {
     const fiche=main.locator('details:has(.fic)');
     assert.equal(await main.locator('.svs li.v-futur.ok').count(),1);
@@ -145,4 +160,15 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     assert.match(await main.innerText(),lg==='fr'?/SMART inconnu : support-absent/:/SMART unknown : support-absent/);
   }
   assert.doesNotMatch(await main.innerText(),/NaN|undefined/);
+  if(etat==='demande'){
+    const etape='/api/v1/host/update-progress';
+    const avant=api[etape];
+    try{
+      assert.equal(await main.locator('#entretien .att button:enabled').count(),1);
+      api[etape]={etat:'sans_nouvelles',etape:'verification',silence_s:100};
+      await page.reload();
+      await main.locator('#entretien .att button:disabled').waitFor();
+      assert.equal(await main.locator('#entretien .att button:enabled').count(),0);
+    } finally { api[etape]=avant; }
+  }
 });
