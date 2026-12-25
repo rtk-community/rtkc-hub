@@ -11,7 +11,10 @@
 .tab li button:hover{background:var(--p2)}.tab li button[aria-pressed="true"]{border-color:var(--e);background:color-mix(in srgb,var(--e) 12%,var(--p));font-weight:700}.tab li button:disabled{cursor:default;color:var(--mut)}.tab li button:disabled .ei{opacity:.55}
 .tab li b{font:600 22px 'IBM Plex Mono',ui-monospace,monospace;text-align:end}
 .ei{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--et);background:color-mix(in srgb,var(--e) 15%,var(--p))}
-.cib{margin:0;text-align:center}.cib svg{width:100%;max-width:500px}.cib figcaption{font-size:13px;color:var(--mut);margin-top:4px}
+.cib{margin:0;text-align:center}.cib svg{width:100%;max-width:420px}
+.vues .tab li button:disabled{background:transparent;border-color:transparent}
+.pos-liens{justify-content:flex-start}.pos-sans{justify-content:space-between}
+.pos-action section{border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}.cib figcaption{font-size:13px;color:var(--mut);margin-top:4px}
 svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}svg .cm{font-size:12px;fill:var(--ink2)}
 .z2{fill:var(--p2);stroke:var(--line)}.z1{fill:color-mix(in srgb,var(--ok) 13%,var(--p));stroke:var(--ok);stroke-dasharray:4 4}.ax{stroke:var(--line);fill:none}
 .pk{fill:var(--ok);stroke:var(--p);stroke-width:1}.pd{fill:var(--err);stroke:var(--p);stroke-width:2}svg .pn{font-weight:600;font-size:15px;fill:var(--errt)}

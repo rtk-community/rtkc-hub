@@ -3,6 +3,7 @@
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
 verifier('2-ginan','ginan.html',['normal','eteint','absent','arrete','ancien','inconnu','distant','demo-illisible'],(api,etat)=>{
+  api['/api/v1/ssr/ginan/observation']={enabled:true};
   if(etat==='demo-illisible') delete api['/api/v1/demo/ginan'];
   else api['/api/v1/demo/ginan'] = {active:false};
   api['/api/v1/ssr'] = {config:{ginan_mountpoint:'GINAN',ginan_enabled:etat!=='eteint'},sources:[],
@@ -30,6 +31,25 @@ verifier('2-ginan','ginan.html',['normal','eteint','absent','arrete','ancien','i
   assert.equal(await main.locator('.ver.mut').count(),Number(['ancien','inconnu','eteint'].includes(etat)));
   assert.equal(await main.locator('code').filter({hasText:'docker compose logs ginan'}).count(),Number(['absent','arrete'].includes(etat)));
   assert.equal(await main.locator('.moy.k-ssr .ch4 > li').count(),4);
+  const fr=await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr';
+  assert.deepEqual(await main.locator('.ch4 li > b').allTextContents(),fr?
+    ['Programme','Réglages écrits','Bases données','Flux']:['Program','Settings written','Bases given','Stream']);
+  assert.equal(await main.locator('.ch4 li > em').count(),4);
+  assert.equal(await main.locator('.ch4 li > span:not(.pi)').count(),4);
+  assert.equal(await main.locator('.jrs li i svg').count(),6);
+  assert.match(await main.locator('#gn-etat .n1 p').innerText(),/Geoscience Australia/);
+  assert.match(await main.locator('#gn-observe h2').innerText(),/Vérifier le flux en le lisant|Check the stream by reading it/);
+  if (fr) assert.doesNotMatch(await main.innerText(),/\b(running|stopped|restarting|paused|exited|dead)\b/);
+  if(etat==='absent') assert.equal(await main.locator('.ver.warn').count(),1);
+  if(etat==='normal'){
+    const ecritures=[];
+    page.on('request',r=>{if(r.method()==='PUT')ecritures.push(r.url());});
+    await main.locator('#gn-obs-basculer').click();
+    assert.match(await main.locator('[role=alertdialog]').innerText(),/Les valeurs déjà relevées sont effacées|Values already read are erased/);
+    await page.keyboard.press('Escape');
+    await main.locator('[role=alertdialog]').waitFor({state:'hidden'});
+    assert.deepEqual(ecritures,[]);
+  }
   assert.equal(await main.locator('.plis > .plus').count(),5);
   assert.equal(await main.locator('.moy .dem').count(),1);
   assert.equal(await main.locator('.jrs > li').count(),6);
