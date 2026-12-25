@@ -13,7 +13,9 @@ Même jeu de données que le banc (tools/base_vigie_vitesse.sql : 50 bases activ
      tests/vigie-vitesse/plafonds.json (relevés sur la mesure « après », avec une marge pour les
      octets) ; les requêtes en série, qui dépendent de la charge de la machine, ne sont pas
      plafonnées ; la page Bases est aussi ouverte par un propriétaire de bases, qui lit en plus ses
-     accords pour la météo (plafonds à part, « pages_proprietaire ») ;
+     accords pour la météo (plafonds à part, « pages_proprietaire ») ; le suivi d'une mise à jour,
+     relu toutes les 30 s, tombe sur une page ou une autre selon la vitesse de la machine : il est
+     compté à part, au plus une fois par 30 s de parcours ;
   2. réponses JSON de l'API compressées (gzip) quand le client l'accepte, identiques une fois
      décompressées à une réponse sans gzip prise juste avant ou juste après (certaines valeurs
      suivent l'horloge), et telles quelles sinon ;
@@ -31,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -44,6 +47,8 @@ RACINE = ICI.parent.parent
 ADMIN = 'MotDePasseAdminFactice-0001'
 DB = 'essai_vigie_vitesse'
 PLAFONDS = ICI / 'tests' / 'vigie-vitesse' / 'plafonds.json'
+# Relue toutes les 30 s par l'administrateur, quelle que soit la page ouverte : comptée à part.
+SUIVI, SUIVI_S = '/api/v1/host/update-progress', 30
 ECHECS = []
 
 
@@ -111,11 +116,13 @@ def pages(port, racine, compte='admin', cle='pages'):
     sortie = racine / f'{cle}.json'
     plafonds = json.loads(PLAFONDS.read_text())[cle]
     choix = [] if cle == 'pages' else ['--utilisateur', compte, '--pages', ','.join(plafonds)]
+    debut = time.monotonic()
     code = subprocess.run(['node', str(RACINE / 'scripts' / 'banc-vigie-vitesse.cjs'), '--hub', f'http://127.0.0.1:{port}',
                            '--mdp', ADMIN, '--sortie', str(sortie), '--tours', '1', '--ralenti', '1', *choix], cwd=RACINE).returncode
     verifier(code == 0, f'{compte} : parcours des pages dans Chromium (code {code})')
     if code != 0:
         return
+    duree, suivis = time.monotonic() - debut, 0
     j = json.loads(sortie.read_text())
     verifier(not j.get('erreurs'), 'aucune erreur de page' + (f' : {j["erreurs"][:3]}' if j.get('erreurs') else ''))
     vus = set()
@@ -131,8 +138,12 @@ def pages(port, racine, compte='admin', cle='pages'):
         if cle != 'pages' and p == 'bases.html':
             verifier(any(x['url'] == '/api/v1/meteo/accord/mes-bases' and x['statut'] == 200 for x in c['detail']),
                      f'{compte}, {p} : ses accords pour la météo sont lus (sans quoi ce cas ne serait pas mesuré)')
-        verifier(c['requetes'] <= pl['requetes'], f'{compte}, {p} : {c["requetes"]} requêtes au serveur (plafond {pl["requetes"]})')
+        n = sum(x['url'] == SUIVI for x in c['detail'])
+        suivis, requetes = suivis + n, c['requetes'] - n
+        verifier(requetes <= pl['requetes'], f'{compte}, {p} : {requetes} requêtes au serveur (plafond {pl["requetes"]})')
         verifier(c['octets'] <= pl['octets'], f'{compte}, {p} : {c["octets"]} octets reçus (plafond {pl["octets"]})')
+    permis = int(duree // SUIVI_S) + 1 if compte == 'admin' else 0
+    verifier(suivis <= permis, f'{compte} : suivi de mise à jour lu {suivis} fois en {duree:.0f} s (au plus {permis})')
     verifier(vus == set(plafonds), f'{compte} : toutes les pages parcourues ({len(vus)} sur {len(plafonds)})')
 
 
