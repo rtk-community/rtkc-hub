@@ -19,7 +19,7 @@ essai(async ({api,page,bloc,ouvrir})=>{
     if(req.method()==='GET'||url.origin!==new URL(page.url()).origin)return route.fallback();
     ecritures.push([req.method(),url.pathname,req.postDataJSON()]);
     if(statut===0)return route.abort();
-    await route.fulfill({status:statut,json:{error:{message:'Refus simulé '+statut}}});
+    await route.fulfill({status:statut,json:{error:'Refus simulé '+statut}});
   });
   async function ouvrirBudget(){
     await budget.waitFor();
