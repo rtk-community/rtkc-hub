@@ -10,7 +10,8 @@
 #   2. la copie de la base et la récupération ne sont faites qu'une fois ;
 #   3. une seule maintenance, close (journal d'une ligne, plus de « en-cours.json ») ;
 #   5. avec « --version », la relance garde l'option : la version demandée est installée, pas la tête de main ;
-#   4. une version C qui ne change pas update.sh ne provoque aucune relance.
+#   4. une version C qui ne change pas update.sh ne provoque aucune relance ;
+#   6. les mises à jour du système en attente sont signalées, jamais installées.
 # Aucun réseau, aucun conteneur.
 set -euo pipefail
 racine=$(cd "$(dirname "$0")/.." && pwd)
@@ -37,6 +38,9 @@ printf '#!/bin/sh\nexit 0\n' > "$t/bin/chown"
 printf '#!/bin/sh\nexit 0\n' > "$t/bin/ip"
 printf '#!/bin/sh\nexit 1\n' > "$t/bin/systemd-inhibit" # l'essai ne retient pas l'arrêt de cette machine
 printf '#!/bin/sh\necho 127.0.0.1\n' > "$t/bin/hostname"
+# Deux paquets du système en attente, et un redémarrage demandé : signalés, rien d'installé.
+printf '#!/bin/sh\necho "apt-get $*" >> "$ESSAI_APPELS"\nprintf "Inst a (2 x)\\nInst b (2 x)\\n"\n' > "$t/bin/apt-get"
+export RTKC_REDEMARRAGE="$t/reboot-required"; touch "$RTKC_REDEMARRAGE"
 # Lancé sous root (CI, conteneur), update.sh poserait des unités systemd : l'essai se dit non-root.
 printf '#!/bin/sh\nif [ "$1" = -u ]; then echo 1000; else exec /usr/bin/id "$@"; fi\n' > "$t/bin/id"
 chmod +x "$t/bin/"*
@@ -92,6 +96,11 @@ git -C "$t/b" add NOTES && git -C "$t/b" commit -qm C && git -C "$t/b" push -q o
 verifier '[ "$code" = 0 ] && [ -f "$t/inst/NOTES" ]' "mise à jour B → C : code 0, installation à la version C"
 verifier '! grep -q "la suite est faite par la nouvelle version" "$t/sortie"' "4. update.sh inchangé : aucune relance"
 verifier '[ "$(grep -c pg_dump "$t/appels")" = 1 ]' "4. une seule copie de la base"
+verifier '[ "$(grep -c "Système : 2 mise(s) à jour en attente" "$t/sortie")" = 1 ] && grep -q "redémarrage de la machine est nécessaire" "$t/sortie"' "6. système : mises à jour et redémarrage signalés"
+verifier 'grep -q "^apt-get -s " "$t/appels" && ! grep "^apt-get" "$t/appels" | grep -qv "^apt-get -s "' "6. système : apt-get en simulation seulement"
+rm "$RTKC_REDEMARRAGE"; printf '#!/bin/sh\nexit 100\n' > "$t/bin/apt-get"
+(cd "$t/inst" && bash deploy/update.sh main > "$t/sortie" 2>&1) && code=0 || code=$?
+verifier '[ "$code" = 0 ] && grep -q "Déjà à jour" "$t/sortie" && ! grep -q "Système :" "$t/sortie"' "6. rien en attente, ou apt-get en échec : rien n'est dit, code 0"
 
 # Version D, publiée (v9.0.0) : update.sh change encore ; main avance ensuite. « --version » survit à la relance.
 mkdir -p "$t/b/deploy/host"; cp "$racine/deploy/host/versions_publiees.py" "$t/b/deploy/host/"

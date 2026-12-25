@@ -79,6 +79,18 @@ remettre_fichiers() {
   sync -f .
   git_depot . update-ref -d "$MAJ_CIBLE"
 }
+# Système de la machine : seulement signalé, jamais mis à jour ici (Docker mis à jour coupe le hub). Compte
+# d'après la dernière lecture des dépôts, que l'agent de l'hôte refait.
+systeme_en_attente() {
+  local n
+  n=$(apt-get -s -o Debug::NoLocking=true full-upgrade 2>/dev/null | grep -c '^Inst ') || true
+  if [ "${n:-0}" -gt 0 ]; then
+    echo "Système : $n mise(s) à jour en attente, non installée(s). Quand une courte coupure du hub est possible : sudo apt update && sudo apt full-upgrade"
+  fi
+  if [ -e "${RTKC_REDEMARRAGE:-/run/reboot-required}" ]; then
+    echo "Système : un redémarrage de la machine est nécessaire (sudo reboot, une fois cette commande finie)."
+  fi
+}
 verify_storage_overrides() {
   local effective active override
   effective=$(docker compose config --environment)
@@ -165,6 +177,7 @@ if [ -n "$VERSION" ]; then
     echo "La version $VERSION est déjà installée, ou ce hub est plus récent : rien n'a été changé."
     maj_annulee
     rm -f "$AVANT" # copie faite pour rien
+    systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
   fi
@@ -179,6 +192,7 @@ else
     echo "Pour reconstruire quand même : sudo ./deploy/update.sh --reconstruire"
     maj_finie
     rm -f "$AVANT" # copie faite pour rien
+    systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
   fi
@@ -314,4 +328,5 @@ attendre_hub
 # La mise à jour est faite : un nettoyage refusé (un autre est en cours) n'en fait pas un échec.
 docker image prune -f >/dev/null || true
 docker compose ps || true
+systeme_en_attente
 SUIVI_ETAT=reussie
