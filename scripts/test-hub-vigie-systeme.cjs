@@ -567,6 +567,8 @@ function ok(cond, quoi) {
     if (a['jeton-agent']) {
       ok((await V(p).locator('main').textContent()).includes('service-essai'), 'ressources : mémoire des services lue du relevé');
       await aller(p, 'ginan.html');
+      const controles=V(p).locator('#gn-avance');
+      if(await controles.count() && !await controles.evaluate(e=>e.open)) await controles.locator(':scope > summary').click();
       const budget = V(p).locator('#gn-budget');
       await budget.locator('summary').click();
       await p.fill('#f175486', '2');
