@@ -69,11 +69,12 @@
       if (!v || v.erreur) { return '<div>'+nom+panne+'</div>'; }
       var orig = v[n[1]] || "";
       return S.champ(id,nom,S.brouillon(id,orig),{aide:i===0?(en?"Empty: RTKC Hub":"Vide : RTKC Hub"):i===1?(en?"Under the title":"Sous le titre"):
-        (en?"Named in the report. Empty: ":"Nommé dans le bilan. Vide : ")+esc(v["default_"+lg] || ""),etat:S.modifie(id,orig),attrs:' maxlength="'+n[4]+'"'+(ok?"":" disabled")});
+        (v["default_"+lg]?(en?"Named in the report. Empty: ":"Nommé dans le bilan. Vide : ")+esc(v["default_"+lg]):
+          (en?"If left empty, the report uses the server default.":"Si ce champ reste vide, le bilan utilise le nom par défaut du serveur.")),etat:S.modifie(id,orig),attrs:' maxlength="'+n[4]+'"'+(ok?"":" disabled")});
     }).join("");
     return S.enTete(titres[lg],en?"What anyone can see without signing in.":"Ce que tout le monde peut voir, sans se connecter.")+
       '<div class="srv"><section class="p" id="pp-pages">'+S.tete("oeil","Pages",total)+S.annonce("pages")+'<ul class="pp">'+rows+'</ul>'+'</section>'+
-      '<section class="p c12">'+S.tete("reglages",en?"Names shown":"Noms affichés")+'<div class="fg n3">'+champs+'</div>'+
+      '<section class="p">'+S.tete("reglages",en?"Names shown":"Noms affichés")+'<div class="fg n3">'+champs+'</div>'+
       (ok?S.rangee(S.bouton(x.enregistrer,{act:"noms",plein:true})):"")+S.annonce("noms")+'</section>'+
       '<section class="p"><details class="plus" id="pp-avance"'+(avance?" open":"")+'><summary>'+(en?"Advanced":"Avancé")+' <span>'+(en?"page security":"sécurité des pages")+'</span></summary>'+
       (securite(d,lg,x)||panne)+'</details></section></div>';

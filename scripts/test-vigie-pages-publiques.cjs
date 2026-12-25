@@ -10,6 +10,18 @@ verifier('3-pages','pages-publiques.html',['neuf','partiel','lecture'],(api,etat
   api['/api/v1/public-pages/operator']={name:'Club'};
   api['/api/v1/security/csp']={mode:'rapport',reports:[],retention_days:182};
 },async ({main,etat})=>{
+  const tailles=await main.locator('.srv > section').evaluateAll(l=>l.map(el=>el.offsetWidth));
+  assert.equal(tailles.length,3);
+  assert.equal(new Set(tailles).size,1,'trois cartes de même largeur');
+  assert.match(await main.innerText(),/nom par défaut du serveur|server default/);
+  const taillesBoutons=await main.locator('#pp-pages .sw [role]').evaluateAll(l=>l.map(el=>{
+    const rect=el.getBoundingClientRect(), rond=el.firstElementChild.getBoundingClientRect();
+    return [rect.width,rect.height,rond.width,rond.height,rond.top-rect.top,rond.left-rect.left];
+  }));
+  assert.equal(taillesBoutons.length,etat==='partiel'?7:8);
+  for(const [i,t] of taillesBoutons.entries()) {
+    assert.deepEqual(t,[52,30,22,22,4,etat!=='neuf'&&i<2?26:4]);
+  }
   for(const bouton of await main.locator('#pp-pages button[role=switch]').all()) {
     assert.equal(await bouton.getAttribute('data-cle'),await bouton.evaluate(b=>{
       const k=b.closest('li').dataset.cle;

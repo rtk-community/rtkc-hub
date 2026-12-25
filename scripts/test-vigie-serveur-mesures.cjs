@@ -13,7 +13,7 @@ verifier('3-serveur','serveur.html',['normal','probleme','neuf','grand','ancien'
   const last = {at:date(etat==='ancien'?720:5),cpu_pct:probleme?70:17,mem_used_pct:probleme?92:58,
     disk_used_pct:probleme?90:etat==='incomplet'?null:21,temp_c:probleme?80:47,
     data:{clock:{synchronized:true},containers,uptime_s:5000}};
-  const inventory = {cpus:4,model:'Machine',mem_total_bytes:4000000000};
+  const inventory = {cpus:4,hostname:'Relais Bocage',model:'Serveur démo',mem_total_bytes:4000000000};
   if (etat!=='incomplet') inventory.backup = etat==='neuf'?null:{configured:true,ok:true,offsite_at_utc:date(60*3600)};
   api['/api/v1/host']={last:etat==='vide'?null:last,state:{inventory},stale:etat==='ancien',agent_configured:true,
     suggestions:probleme?[{level:'warn',title:'Conseil inédit',detail:'Une précision',code:'autre'}]:[]};
@@ -33,6 +33,14 @@ verifier('3-serveur','serveur.html',['normal','probleme','neuf','grand','ancien'
   api['/api/v1/overview']={sessions_open:etat==='grand'?{source:2000,client:10000}:null};
 },async ({main,etat,lg,appels})=>{
   const texte=await main.innerText();
+  if (etat==='normal') {
+    const fiche=main.locator('details:has(.fic)');
+    assert.match(await fiche.locator('summary').innerText(),/Relais Bocage · Serveur démo/);
+    await fiche.locator('summary').click();
+    assert.match(await fiche.locator('.fic').innerText(),/Relais Bocage/);
+    assert.match(await fiche.locator('.fic').innerText(),/Serveur démo/);
+    await fiche.locator('summary').click();
+  }
   if (etat==='inconnu') {
     assert.match(await main.locator('.v-incertain').innerText(),/inconnu|unknown/);
     assert.doesNotMatch(texte,/compose .*nom invalide/);

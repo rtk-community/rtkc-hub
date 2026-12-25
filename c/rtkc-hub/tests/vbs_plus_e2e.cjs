@@ -126,8 +126,8 @@ async function vbs(page,theme) {
   await ctrl(page, "main .offcard").waitFor();
   assert.equal((await requete(page,api+"vbs")).enabled,false);
   if (phase==="apres") {
-    await ctrl(page,".subs a[href='vbs-plus.html']").waitFor();
-    assert.equal(await page.locator("[data-lang]:not([hidden]) .subs a[href='vbs-plus.html']").count(),1);
+    await ctrl(page,".r2 a[href='vbs-plus.html']").waitFor();
+    assert.equal(await page.locator("[data-lang]:not([hidden]) .r2 a[href='vbs-plus.html']").count(),1);
   }
   await capture(page,"vbs",theme);
   await telephone(page,"vbs",theme);
@@ -543,7 +543,7 @@ async function detail(browser,page,debut,allume) {
     assert(await actif.evaluate(e=>parseFloat(getComputedStyle(e).borderInlineStartWidth)>=3));
     await capture(courant,"moteurs",theme);
     await telephone(courant,"moteurs-allume",theme);
-    await ctrl(courant,".subs a[href='vbs-plus.html']").click();
+    await ctrl(courant,".r2 a[href='vbs-plus.html']").click();
     await ctrl(courant,"#vbsp-map svg [data-mot-tile]").waitFor();
     assert.match(await ctrl(courant,"#vbsp-status").innerText(),/En service/);
     await capture(courant,"vbs-plus",theme);
