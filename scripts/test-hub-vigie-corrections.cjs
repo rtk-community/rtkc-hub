@@ -93,6 +93,7 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
   }
   for (const cas of ['petit','grand','neuf','panne','partiel','double','demo','muet']) {
     await ecran(cas,1440,'light','en');
+    await ecran(cas,390,'dark','en');
     for (const w of [390,1440]) for (const theme of ['light','dark']) await ecran(cas,w,theme);
   }
   await ecran('muet',360,'dark','en',true);

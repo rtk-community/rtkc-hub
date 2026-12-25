@@ -13,7 +13,7 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','demo-illisible'],(api,
       daily:[],state:{status:panne?'down':'up',updated_at:recent,last_rx_at:recent,active:true}}],
     consumers:{sessions:2,ppp_bases:8},state:vide?null:{status:panne?'error':'publishing',
       last_combined_at:new Date(Date.now()-(panne?720000:4000)).toISOString(),updated_at:recent,sats:[]}};
-},async ({main,etat,page,appels})=>{
+},async ({main,etat,page,appels,photo})=>{
   assert.equal(await main.locator('[data-demo-illisible][role=alert]').count(),Number(etat==='demo-illisible'));
   if(etat==='demo-illisible') {
     assert.ok(appels.includes('/api/v1/ssr'));
@@ -34,6 +34,7 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','demo-illisible'],(api,
     const inter=main.locator('.reception input[role=switch]');
     await inter.click();
     assert.match(await main.locator('[role=alertdialog]').innerText(),/0 bases PPP/);
+    if(etat==='normal')await photo('-confirmation');
     await page.keyboard.press('Escape');
     assert.equal(await main.locator('[role=alertdialog]').count(),0);
     assert.equal(await inter.isChecked(),true);
