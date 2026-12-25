@@ -382,6 +382,12 @@ ITRF2020 and ETRF2000.
   `docker-compose.yml` (steps at the top of `caster.yaml`).
 - **SSR sources over TLS**: **TLS** checkbox of the source (port 443 by default), certificate verified.
 
+### Correction paths
+
+In **Network › Corrections**, follow the service line to the rovers.
+Expand it to see the measurements. Grey indicates unavailable data.
+**Connections** opens the sessions. Transformation rules are under **Caster**.
+
 ---
 
 <a id="engine"></a>
@@ -484,6 +490,10 @@ block (`GET /api/v1/fleet/agents`), also in the AI accounts' situation summary.
 docker compose exec ppp gnss-ppp post --rtcm <file> --near <unix time> --sp3 … --clk … --bia … \
   --atx /var/lib/hub/antex/igs20.atx --antenna "<ANTEX name>" --arp-height <m> --json resultat.json
 ```
+
+### Base positions
+
+Under **Network › SSR and PPP › Base positions**, unchecked bases are separate from measured bases. The server provides the minimum sample count for adoption.
 
 ---
 
@@ -1429,7 +1439,7 @@ role = "ephemeris"
 
 This input never takes the receiver's place (it counts neither for failover nor as a backup
 input): only its ephemerides pass, while the receiver sends observations, and never an ephemeris
-the receiver just sent itself. The hub configures the stream in GNSS processing › SSR (`eph_enabled`,
+the receiver just sent itself. The hub configures the stream in Network › SSR and PPP › SSR sources (`eph_enabled`,
 `eph_mountpoint`).
 
 ### Receiver profiles (review)
@@ -2119,11 +2129,3 @@ RTKC Hub and RTKC Station build on free software projects, which we thank:
 - **Ginan** (Geoscience Australia), for PPP and SSR products;
 - the **Centipède-RTK** collaborative network, its bases and its contributors;
 - the **PostgreSQL**, **libevent**, **OpenSSL**, **Jansson**, **zlib**, **Argon2** and **SQLite** libraries.
-
-### Correction paths
-
-In **Network › Corrections**, follow the service line to the rovers.
-Expand it to see the measurements. Grey indicates unavailable data.
-**Connections** opens the sessions. Transformation rules are under **Caster**.
-
-Under **Network › SSR and PPP › Base positions**, unchecked bases are separate from measured bases. The server provides the minimum sample count for adoption.
