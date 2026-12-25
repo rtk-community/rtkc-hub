@@ -193,6 +193,7 @@
     }
   };
   // Choix en cours : source modifiée (id), "nouvelle" (ajout) ; brouillon du formulaire ; sourcetable lue ; message.
+  var nomSaisi = false, avanceOuvert = false;
   var formulaireOuvert = location.hash === "#ssr-form";
   function basesPPP(cfg,cons) {
     return cfg.ppp_mountpoint && cfg.ppp_mountpoint !== cfg.output_mountpoint ? 0 : cons.ppp_bases;
@@ -341,7 +342,7 @@
     if (!AGES || !AGES.enabled || x.kind !== "ssr") { return ""; }
     var a = (AGES.sources || []).find(function (y) { return y.source_id === x.id; });
     if (!a || !a.ages || !a.ages.total) { return "<br>" + VR.petitMut(t.agesAttente); }
-    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg, 1) + " s" : "—"; }, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
+    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg, 1) + " s" : VC.chiffre(null,lg); }, n = function (v) { return VC.chiffre(v,lg); };
     var tot = a.ages.total, cons = a.ages.constellations || {};
     // Ordre des constellations du codec (GPS, GLONASS, Galileo, BeiDou, QZSS, SBAS, NavIC) : le JSONB du hub trie ses clés.
     var ordre = ["G", "R", "E", "C", "J", "S", "I"], cles = Object.keys(cons).sort(function (u, v) {
@@ -357,13 +358,13 @@
     return o;
   }
   function contenuTxt(x, t, lg) {
-    var st = x.state, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
-    if (!st || !x.enabled) { return "—"; }
+    var st = x.state, n = function (v) { return VC.chiffre(v,lg); };
+    if (!st || !x.enabled) { return VC.chiffre(null,lg); }
     if (x.kind === "eph") { return t.contenuEph(n(st.n_eph)) + (Number(st.n_sats) ? "<br>" + t.ephSsr(n(st.n_sats)) : ""); }
     var o = t.contenu({ n_sats: n(st.n_sats), n_orbit: n(st.n_orbit), n_clock: n(st.n_clock), n_code_bias: n(st.n_code_bias), n_phase_bias: n(st.n_phase_bias) }) +
       (Number(st.n_eph) ? " · " + t.ephN(n(st.n_eph)) : "");
-    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
-    if (typeof st.age_orbit_s === "number" || typeof st.age_clock_s === "number") { o += "<br>" + t.ages(s(st.age_orbit_s), s(st.age_clock_s)); }
+    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : VC.chiffre(null,lg); };
+    o += "<br>" + t.ages(s(st.age_orbit_s), s(st.age_clock_s));
     o += agesTxt(x, t, lg);
     if (typeof st.provider_id === "number" || typeof st.solution_id === "number") { o += "<br>" + t.ids(Vigie.esc(String(st.provider_id === undefined || st.provider_id === null ? "—" : st.provider_id)), Vigie.esc(String(st.solution_id === undefined || st.solution_id === null ? "—" : st.solution_id))); }
     if (st.crs_announced) { o += "<br>" + t.crs(Vigie.esc(st.crs_announced), st.crs_check === "ok" ? t.crsOk : st.crs_check === "different" ? t.crsDiff : t.crsInc); }
@@ -372,12 +373,12 @@
   }
   function comparaisonTxt(x, t, lg) {
     var st = x.state;
-    if (!st || !x.enabled) { return "—"; }
+    if (!st || !x.enabled) { return VC.chiffre(null,lg); }
     var rms = Array.isArray(st.rms) && st.rms.length === 4 && st.rms.every(function (v) { return typeof v === "number"; }) ? st.rms : null, o = [];
     var offs = Array.isArray(st.clock_offset) ? st.clock_offset.filter(function (c) { return c && typeof c.m === "number"; }) : [];
     if (offs.length) { o.push(offs.map(function (c) { return Vigie.esc(c.sys) + " " + (c.m > 0 ? "+" : "") + VR.nombre(c.m, lg, 3) + " m"; }).join(" · ")); }
     if (rms) { o.push(t.rms(VC.cm(rms[0], lg), VC.cm(rms[1], lg), VC.cm(rms[2], lg), VC.cm(rms[3], lg))); }
-    if (typeof st.n_used === "number") { o.push(t.utilises(VR.nombre(st.n_used, lg), VR.nombre(Number(st.n_rejected) || 0, lg))); }
+    if (typeof st.n_used === "number") { o.push(t.utilises(VR.nombre(st.n_used, lg), VC.chiffre(st.n_rejected,lg))); }
     if (x.kind === "ssr" && !(Number(x.weight) > 0)) {
       if (!rms || !(Number(st.n_used) > 0)) { o.push(t.pasEcart); }
       else { o.push(rms.every(function (v, i) { return Math.abs(v) <= VC.SEUILS[i]; }) ? t.faibles : t.eleves); }
@@ -442,16 +443,24 @@
     var genre = '<div class="fd"><label for="ssr-f-genre">' + f.genre + '</label><select id="ssr-f-genre">' + ["ssr", "eph"].map(function (k) {
       return '<option value="' + k + '"' + (s.kind === k ? " selected" : "") + ">" + t.genre[k] + "</option>";
     }).join("") + "</select></div>";
-    var champs = '<div class="fg fg3">' + champ("ssr-f-nom", f.nom, s.name, { attrs: ' maxlength="64" autocomplete="off"' }) + genre +
-      champ("ssr-f-mp", f.mp, s.mountpoint, { attrs: ' maxlength="100" autocomplete="off"' + (d.mps && !s.host ? ' list="ssr-mps"' : "") }) +
-      champ("ssr-f-hote", f.hote, s.host, { attrs: ' maxlength="200" autocomplete="off"' }) + champ("ssr-f-port", f.port, s.port, { attrs: ' type="number" min="1" max="65535" step="1"' }) +
-      champ("ssr-f-groupe", f.groupe, s.failover_group, { attrs: ' maxlength="32" autocomplete="off"' }) +
-      champ("ssr-f-user", f.user, s.username, { attrs: ' maxlength="64" autocomplete="off"' }) +
-      champ("ssr-f-mdp", f.mdp, "", { attrs: ' type="password" maxlength="128" autocomplete="new-password"' + (x && x.has_password ? ' placeholder="' + f.mdpInchange + '"' : "") }) +
-      champ("ssr-f-env", f.env, s.auth_env, { attrs: ' maxlength="64" autocomplete="off"' }) +
-      champ("ssr-f-prio", f.prio, s.priority, { attrs: ' type="number" min="1" max="99" step="1"' }) + champ("ssr-f-poids", f.poids, s.weight, { attrs: ' type="number" min="0" step="any"' }) +
-      champ("ssr-f-notes", f.notes, s.notes, { attrs: ' maxlength="200"' }) + "</div>";
-    var coches = '<div style="display:flex;gap:6px 24px;flex-wrap:wrap;margin-top:10px">' + coche("ssr-f-tls", f.tls, s.tls) + coche("ssr-f-active", f.active, s.enabled) + "</div>";
+    var champs = '<div class="fg fg3">' + genre +
+      champ("ssr-f-hote",f.hote,s.host,{attrs:' maxlength="200" autocomplete="off"'}) +
+      champ("ssr-f-port",f.port,s.port,{attrs:' type="number" min="1" max="65535" step="1"'}) +
+      champ("ssr-f-mp",f.mp,s.mountpoint,{attrs:' maxlength="100" autocomplete="off"'+(d.mps && !s.host?' list="ssr-mps"':"")}) +
+      champ("ssr-f-user",f.user,s.username,{attrs:' maxlength="64" autocomplete="off"'}) +
+      '<div>'+champ("ssr-f-mdp",f.mdp,"",{attrs:' type="password" maxlength="128" autocomplete="new-password"'+
+        (x && x.has_password ? ' placeholder="'+f.mdpInchange+'"' : "")}) +
+      (x ? '<small>'+(lg==="en"?"Leave empty to keep it.":"Laissez vide pour le conserver.")+'</small>' : "")+'</div>' +
+      coche("ssr-f-tls",f.tls,s.tls)+"</div>";
+    var avance = '<details id="ssr-f-avance" class="plus"'+(avanceOuvert?" open":"")+'><summary>'+
+      (lg==="en"?"Advanced":"Avancé")+'</summary><div class="fg fg3">'+
+      champ("ssr-f-nom",f.nom,s.name,{attrs:' maxlength="64" autocomplete="off"'}) +
+      champ("ssr-f-groupe",f.groupe,s.failover_group,{attrs:' maxlength="32" autocomplete="off"'}) +
+      champ("ssr-f-prio",f.prio,s.priority,{attrs:' type="number" min="1" max="99" step="1"'}) +
+      champ("ssr-f-poids",f.poids,s.weight,{attrs:' type="number" min="0" step="any"'}) +
+      champ("ssr-f-env",f.env,s.auth_env,{attrs:' maxlength="64" autocomplete="off"'}) +
+      champ("ssr-f-notes",f.notes,s.notes,{attrs:' maxlength="200"'}) +
+      coche("ssr-f-active",f.active,s.enabled)+"</div>";
     var aide = VC.note(f.aideCompte, { taille: "13px", ligne: "1.5" }) + VC.note(f.aideEnv, { taille: "13px", ligne: "1.5" });
     var st = "";
     if (sourcetable) {
@@ -466,15 +475,15 @@
           }).join("") + "</tbody></table></div>" : VC.note(t.st.aucun, { marge: "0" })) + "</div>";
     }
     var boutons = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(x ? f.enregistrer : f.creer, { primaire: true, icone: "enregistrer", attrs: ' id="ssr-f-ok"' }) +
-      VR.bouton(f.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-f-st"' }) + (x ? VR.bouton(f.annuler, { attrs: ' id="ssr-f-annuler"' }) : "") + "</div>";
+      VR.bouton(f.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-f-st"' }) + VR.bouton(f.annuler, { attrs: ' id="ssr-f-annuler"' }) + "</div>";
     var dl = d.mps ? '<datalist id="ssr-mps">' + d.mps.map(function (m) { return '<option value="' + Vigie.esc(m) + '">'; }).join("") + "</datalist>" : "";
-    return '<section class="p c12" id="ssr-form">' + VR.tete("reglages", x ? f.edit(Vigie.esc(x.name)) : f.nouv) + champs + coches + aide + boutons + st + dl + "</section>";
+    return '<section class="p c12" id="ssr-form">' + VR.tete("reglages", x ? f.edit(Vigie.esc(x.name)) : f.nouv) + champs + avance + aide + "</details>" + boutons + st + dl + "</section>";
   }
 
   // ---- mode démonstration : flux et alertes inventés (GET /api/v1/demo/ssr : streams, alerts)
   function fluxFictifs(lg, t, x) {
     var l = Array.isArray(x.streams) ? x.streams.filter(function (f) { return f.kind === "ssr"; }) : [];
-    var sec = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
+    var sec = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : VC.chiffre(null,lg); };
     var sats = function (f) { var s = f.sats_by_system || {}; return ["G", "E", "R", "C"].map(function (k) { return VR.nombre(Number(s[k]) || 0, lg); }).join(" · "); };
     var etat = function (f) { return VR.point(f.status === "up" ? "ok" : "err", t.fxEtat[f.status] || Vigie.esc(f.status)); };
     var msgs = function (f) { return Vigie.esc(f.format || "") + "<br>" + VR.petitMut((f.messages || []).map(Vigie.esc).join("<br>")); };
@@ -551,10 +560,26 @@
           (op && formulaireOuvert ? formulaire(lg,t,d) : "") +
           VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d))+'</section>';
       }
-      var panne = melees.find(function (x) { return !recue(x); });
-      var explication = "";
-      if (panne && absent) { explication = " " + Vigie.esc(panne.name) + " · " + etatSource(panne,t)[1] + " · " +
-        VC.chiffre(cons.sessions,lg) + " rovers · " + VC.chiffre(basesPPP(cfg,cons),lg) + " bases PPP"; }
+      var pannes = melees.filter(function (x) { return !recue(x); });
+      var reservee = pannes.find(function (x) { return x.state?.status === "reserved" && !ancien(x.state.updated_at); });
+      var sansEph = !l.some(function (x) { return x.kind === "eph" && recue(x); });
+      var diagnostic = pannes.map(function (x) {
+        return Vigie.esc(x.name) + " · " + etatSource(x,t)[1] + ".";
+      });
+      if (sansEph) { diagnostic.push(T("Aucune éphéméride reçue.","No ephemerides received.")); }
+      if (absent || pannes.length) {
+        diagnostic.push(T("Il reste ","There are ") + actifs.length +
+          (actifs.length===1 ? T(" source"," source") : " sources") +
+          T(", il en faut ",", required ") + VC.chiffre(cfg.min_providers,lg) + ".");
+      }
+      if (absent || tard || e[0]==="err") {
+        if (!diagnostic.length) { diagnostic.push(T("Cause inconnue.","Unknown cause.")); }
+        var nbPPP = basesPPP(cfg,cons);
+        diagnostic.push(VC.chiffre(cons.sessions,lg) + (cons.sessions===1?" rover":" rovers") +
+          T(" et "," and ") + VC.chiffre(nbPPP,lg) + (nbPPP===1?T(" base PPP"," PPP base"):T(" bases PPP"," PPP bases")) +
+          (tard ? T(" ne reçoivent plus ces corrections."," no longer receive these corrections.") :
+            T(" utilisent ce flux."," use this stream.")));
+      }
       var accord=actifs.length>1&&actifs.every(function(x) {
         var valeurs=ecarts(x,d.hist);
         return valeurs && valeurs.every(function(v,i){return Number.isFinite(v)&&Math.abs(v)<VC.SEUILS[i];});
@@ -562,10 +587,13 @@
       var info = actifs.length + (actifs.length===1 ? T(" source mêlée"," source mixed") : T(" sources mêlées"," sources mixed")) +
         (accord?T(" et d’accord entre elles"," and in agreement"):"")+".";
       if (c && c.last_combined_at) {info += T(" Dernier calcul "," Last computation ")+VC.ilya(c.last_combined_at,lg)+".";}
-      haut += VC.verdict(!cfg.enabled?"mut":tard?"err":e[0],resume,!cfg.enabled ?
-        T("Aucun flux combiné demandé.","No combined stream requested.") : absent ?
-        T("Fournisseurs insuffisants","Not enough providers")+" · "+actifs.length+" / "+cfg.min_providers+explication :
-        e[0]==="err"||tard?T("Cause inconnue","Unknown cause"):info);
+      if (!absent && !tard && e[0]!=="err") { diagnostic.unshift(info); }
+      var niveau = !cfg.enabled ? "mut" : tard || e[0]==="err" ? "err" :
+        absent || sansEph || pannes.length ? "warn" : e[0];
+      var reprendre = op && !fx && reservee ? VR.bouton(T("Donner un autre compte à ","Use another account for ") +
+        Vigie.esc(reservee.name),{attrs:' id="ssr-compte-reserve" data-id="'+Number(reservee.id)+'"'}) : "";
+      haut += VC.verdict(niveau,resume,!cfg.enabled ?
+        T("Aucun flux combiné demandé.","No combined stream requested.") : diagnostic.join(" ") + (reprendre?" "+reprendre:""));
       if (!op) { haut += VC.note(en ? "Operators only." : "Réservé aux opérateurs."); }
       var age = c && c.last_combined_at ? (VC.secondes(c.last_combined_at) < 120 ? VC.secondes(c.last_combined_at) + " s" : VC.ilya(c.last_combined_at, lg)) : "—";
       function usage(icone,nombre,nom,url) {
@@ -644,7 +672,7 @@
         o.api("/api/v1/ssr",{methode:"PATCH",corps:{enabled:on}}).then(function () { o.rafraichir(); },function (e) { publication.disabled=false; echec(e); });
       }; }
       var b = $("ssr-ajouter");
-      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }); }
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; nomSaisi = false; avanceOuvert = false; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-genre"); }); }
       // Âges par constellation (administrateur) : allumer ou éteindre, puis relire la page.
       b = $("ssr-ages-basculer");
       if (b && AGES) {
@@ -658,8 +686,12 @@
         });
       }
       // Panneau des comptes : saisir un autre compte (formulaire de la source, sur l'identifiant), désactiver.
-      b = $("ssr-autre-compte");
-      if (b) { var ba = b; ba.addEventListener("click", function () { choix = Number(ba.getAttribute("data-id")); brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-user"); }); }
+      main.querySelectorAll("#ssr-autre-compte, #ssr-compte-reserve").forEach(function (ba) {
+        ba.addEventListener("click", function () {
+          choix = Number(ba.getAttribute("data-id")); avanceOuvert = false; brouillon = null; sourcetable = null; message = null;
+          o.rendre(); allerForm("ssr-f-user");
+        });
+      });
       var basculer = async function (x, bt) {
         if (bt.type === "checkbox") { bt.checked = x.enabled; }
         if (x.enabled && !await VC.confirmer(bt,lg,VC.effetSSR(d.ssr,x,lg),en ? "Turn off" : "Éteindre")) { return; }
@@ -674,11 +706,12 @@
         var x = src(bt.getAttribute("data-id")), act = bt.getAttribute("data-ssr");
         bt.addEventListener("click", async function () {
           if (act === "choisir-mp") {
-            garder(); brouillon.mountpoint = bt.getAttribute("data-mp"); message = { sorte: "ok", texte: t.st.choisi(bt.getAttribute("data-mp")) }; o.rendre(); allerForm("ssr-f-mp");
+            garder(); brouillon.mountpoint = bt.getAttribute("data-mp");
+            if (choix === "nouvelle" && !nomSaisi) { brouillon.name = brouillon.mountpoint; } message = { sorte: "ok", texte: t.st.choisi(bt.getAttribute("data-mp")) }; o.rendre(); allerForm("ssr-f-mp");
             return;
           }
           if (!x) { return; }
-          if (act === "modifier") { choix = x.id; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }
+          if (act === "modifier") { choix = x.id; avanceOuvert = false; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-genre"); }
           else if (act === "activer") { basculer(x, bt); }
           else if (act === "meler") {
             if (VC.affilee(x.daily || []) < VC.JOURS_MELER || !await VC.confirmer(bt,lg,t.melerQ(x.name),t.meler)) { return; }
@@ -696,13 +729,26 @@
           }
         });
       });
+      // Conserver le nom choisi même après un rafraîchissement du formulaire.
+      var avance = $("ssr-f-avance");
+      if (avance) {
+        avance.ontoggle = function () { if (avance.isConnected) { avanceOuvert = avance.open; } };
+        $("ssr-f-nom").addEventListener("input",function () { nomSaisi = true; });
+        $("ssr-f-mp").addEventListener("input",function () {
+          if (choix === "nouvelle" && !nomSaisi) { $("ssr-f-nom").value = this.value; }
+        });
+      }
       // Formulaire : brouillon gardé entre deux relectures.
       ["ssr-f-nom", "ssr-f-hote", "ssr-f-port", "ssr-f-mp", "ssr-f-user", "ssr-f-groupe", "ssr-f-prio", "ssr-f-env", "ssr-f-poids", "ssr-f-notes"].forEach(function (id) {
         var c = $(id); if (c) { c.addEventListener("input", garder); }
       });
       ["ssr-f-genre", "ssr-f-tls", "ssr-f-active"].forEach(function (id) { var c = $(id); if (c) { c.addEventListener("change", function () { garder(); if (id === "ssr-f-genre") { o.rendre(); } }); } });
       b = $("ssr-f-annuler");
-      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); }); }
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; formulaireOuvert = false;
+        nomSaisi = false; avanceOuvert = false; brouillon = null; sourcetable = null; message = null;
+        if (location.hash === "#ssr-form") { history.replaceState(null,"",location.pathname + location.search); }
+        o.rendre(); $("ssr-ajouter")?.focus();
+      }); }
       b = $("ssr-f-st");
       if (b) {
         var bs = b;
@@ -723,7 +769,7 @@
         var bo = b;
         bo.addEventListener("click", async function () {
           var f = lire(), m = t.msg;
-          if (!f.name && choix === "nouvelle") { f.name = f.mountpoint; }
+          if (!f.name && choix === "nouvelle" && !nomSaisi) { f.name = f.mountpoint; }
           if (!f.name) { dire("warn", m.nom); return; }
           if (!/^\S{1,100}$/.test(f.mountpoint)) { dire("warn", m.mp); return; }
           if (f.auth_env && !/^SSR_AUTH_[A-Za-z0-9_]+$/.test(f.auth_env)) { dire("warn", m.env); return; }
