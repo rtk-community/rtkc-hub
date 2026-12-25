@@ -117,7 +117,7 @@ const fr = (v, d) => {
       const det = await ouvrir(mp);
       const texte = (await ligne(mp).innerText()).replace(/\s+/g,' ');
       for (const fait of faits) ok(texte.includes(fait), mp + ' : ' + fait + ' dans ' + texte);
-      const decision = await det.locator('div:has(> dt:text-is("Décision")) dd').innerText();
+      const decision = await det.locator('div:has(> dt:text-is("Décidé par")) dd').innerText();
       if (mp === 'BMQ1' || mp === 'BMM1') {
         eq(regles.decisions[mp].by, mp === 'BMQ1' ? 'watch' : 'regles', 'origine de la décision');
         ok(decision.startsWith('automatique'), 'décision automatique dite');
