@@ -52,15 +52,18 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   assert.deepEqual(ecritures[0][2].tables_prevues,['bases','utilisateurs']);
   for(const [id,lib] of [[7,/Annuler/],[8,/Terminer/]]){
     const b=main.locator('#fenetres tr').filter({hasText:'F'+id}).getByRole('button',{name:lib});
-    let demande=false;
-    page.once('dialog',async d=>{demande=true;await d.dismiss();});
     const n=ecritures.length;
     await b.click();
-    assert.ok(demande);
+    const demande=page.getByRole('dialog');
+    await demande.waitFor();
     assert.equal(ecritures.length,n);
-    page.once('dialog',d=>d.accept());
+    assert.equal(await demande.locator('.pied button:first-child:focus').count(),1);
+    await page.keyboard.press('Escape');
+    await demande.waitFor({state:'hidden'});
+    assert.equal(ecritures.length,n);
+    await b.click();
     const route=fenetres+'/'+id+'/cancel';
-    await Promise.all([page.waitForResponse(r=>r.url().endsWith(route)),b.click()]);
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith(route)),demande.locator('.pied button').last().click()]);
     assert.deepEqual(ecritures[n].slice(0,2),['POST',route]);
   }
   for(const [cmd,lib] of [['promote',/Promouvoir/],['rejoin',/Réintégrer/]]){
