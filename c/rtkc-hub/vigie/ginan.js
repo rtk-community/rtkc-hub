@@ -292,7 +292,7 @@
   }
   // Éteint : une ligne (état, rien n'est publié, programme installé ou non) et ce qu'il faut prévoir avant d'allumer.
   function etatEteint(lg, t, d, op) {
-    var b = basesActives(d), g = d.ssr.ginan, stations = g && Array.isArray(g.stations) ? g.stations.length : 0, pr = programme(d), o = releve(d);
+    var b = basesActives(d), g = d.ssr.ginan, stations = VC.chiffre(Array.isArray(g?.stations)?g.stations.length:null,lg), pr = programme(d), o = releve(d);
     var svc = service(o), prog = pr === "present" && svc.state && svc.state !== "running" ? t.prog.arrete(esc(svc.state)) : pr === "inconnu" && o ? t.prog.illisible : t.prog[pr];
     var total = o && o.capacity && o.capacity.memory_bytes;
     return '<section class="p c12" id="gn-etat"><div style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + inter("gn-en", t.interG, false, op, lg) + VC.pastille("mut", t.chip.eteint) + VC.chiffres([
@@ -448,7 +448,7 @@
     else {
       var st = g.stream || {}, stations = Array.isArray(g.stations) ? g.stations : [];
       gen = VC.kv(t.generation, t.genStatut[g.status] || esc(g.status)) + (g.detail ? VC.kv("", esc(g.detail)) : "") +
-        VC.kv(t.donnees, n(stations.length, lg)) + VC.kv(t.genFlux(esc(cfg.ginan_mountpoint)), st.live ? t.enService(VR.moment(st.since, lg)) : st.last_seen ? t.vuIl(VC.ilya(st.last_seen, lg)) : t.jamaisVu) +
+        VC.kv(t.donnees, VC.chiffre(Array.isArray(g.stations)?stations.length:null,lg)) + VC.kv(t.genFlux(esc(cfg.ginan_mountpoint)), st.live ? t.enService(VR.moment(st.since, lg)) : st.last_seen ? t.vuIl(VC.ilya(st.last_seen, lg)) : t.jamaisVu) +
         VC.kv(t.genFichiers, g.written_at ? VC.ilya(g.written_at, lg) : VC.ilya(null, lg)) + VC.kv(t.genControle, VC.ilya(g.updated_at, lg)) +
         (stations.length ? '<div style="margin-top:12px">' + tableau(t.donneesCols, stations.map(function (x) {
           return '<tr><td class="m">' + esc(x.id) + '</td><td class="m">' + esc(x.mountpoint) + '</td><td class="m">' + esc(x.antenna_type) + "</td></tr>";
@@ -545,7 +545,7 @@
         return '<option value="' + esc(x) + '"' + (x === pb ? " selected" : "") + ">" + esc(x) + "</option>";
       }).join("") + "</select></div>" + champ("cs-prov", t.cProv, cfg.provider_id, ' type="number" min="0" max="65535" step="1"' + dis) +
       champ("cs-sol", t.cSol, cfg.solution_id, ' type="number" min="0" max="15" step="1"' + dis) + champ("cs-eph-mp", t.cEphMp, cfg.eph_mountpoint, ' maxlength="100" autocomplete="off"' + dis) + "</div>" +
-      coche("cs-eph", t.cEph, !!cfg.eph_enabled, !op) + VC.note(t.cConso(esc(cfg.output_mountpoint), n(Number(cons.sessions) || 0, lg), cfg.ppp_mountpoint && cfg.ppp_mountpoint !== cfg.output_mountpoint ? "0" : n(cons.ppp_bases, lg))) + boutons(op, "cs-ok", t.cEnregistrer, t);
+      coche("cs-eph", t.cEph, !!cfg.eph_enabled, !op) + VC.note(t.cConso(esc(cfg.output_mountpoint), VC.chiffre(cons.sessions,lg), cfg.ppp_mountpoint && cfg.ppp_mountpoint !== cfg.output_mountpoint ? "0" : VC.chiffre(cons.ppp_bases,lg))) + boutons(op, "cs-ok", t.cEnregistrer, t);
     return {etat:'<section class="p c5" id="ssr-combinaison-etat">' + VR.tete("courbe", t.combiEtat) + etatC + "</section>",
       reglages:
       '<section class="p c7" id="ssr-combinaison">' + VR.tete("reglages", t.combiReg) + VC.note(t.combiP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + "</section>"};
