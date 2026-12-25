@@ -789,6 +789,7 @@
       if (b) { b.addEventListener("toggle", function () { installe = this.open; }); }
       // Interrupteur de Ginan : s'applique au clic, après confirmation ; seul ginan_enabled est envoyé.
       b = $("gn-en");
+      if (b) { b.removeAttribute("data-sw"); }
       if (b && b.nodeName === "INPUT" && !b.disabled) {
         var be = b, allumerG = !(d.ssr.config && d.ssr.config.ginan_enabled), pr = programme(d);
         be.addEventListener("change", async function () {
