@@ -51,6 +51,7 @@
 #include "routes.h"
 #include "routes_bases.h"
 #include "routes_meteo_commun.h"
+#include "accord_base.h"
 
 #include "mh_common.h"
 
@@ -1395,13 +1396,7 @@ static int base_position(mh_db *db, const char *mp, double *lat, double *lon)
 
 static bool accord_donne(mh_db *db, const char *mp)
 {
-	char cle[160];
-	snprintf(cle, sizeof cle, CLE_ACCORD "%s", mp);
-	const char *v[1] = {cle};
-	PGresult *r = mh_q(db, "SELECT 1 FROM settings WHERE key = $1 AND value = '{\"enabled\": true}'::jsonb", 1, v, nullptr);
-	bool ok = mh_db_ok(r) && PQntuples(r) == 1;
-	PQclear(r);
-	return ok;
+	return mh_accord_base(db, mp, false);
 }
 
 bool mh_meteo_accords_verrouiller(mh_db *db)
@@ -1418,7 +1413,7 @@ static int cellule_partagee(mh_db *db, const char *mp, const mh_meteo_cellule *c
 	const char *v[2] = {CLE_ACCORD, mp};
 	PGresult *r = mh_q(db,
 			   "SELECT b.lat, b.lon FROM settings s JOIN bases b ON s.key = $1 || b.mountpoint"
-			   " WHERE s.value = '{\"enabled\": true}'::jsonb AND b.mountpoint <> $2"
+			   " WHERE s.value = '{\"enabled\": true}'::jsonb AND b.mountpoint <> $2 AND b.state <> 'archived'"
 			   " AND b.lat IS NOT NULL AND b.lon IS NOT NULL LIMIT 20000",
 			   2, v, nullptr);
 	if (!mh_db_ok(r)) {
@@ -1460,7 +1455,7 @@ static bool cellule_oublier(mh_db *db, const char *mp, const mh_meteo_reglage *g
 
 bool mh_meteo_accord_oublier(mh_db *db, const char *mp, int64_t acteur)
 {
-	bool donne = accord_donne(db, mp);
+	bool donne = mh_accord_base(db, mp, true);
 	char cle[160];
 	snprintf(cle, sizeof cle, CLE_ACCORD "%s", mp);
 	const char *v[1] = {cle};
@@ -1478,12 +1473,13 @@ bool mh_meteo_accord_oublier(mh_db *db, const char *mp, int64_t acteur)
 /* La base est-elle encore à ce compte ? Dans la transaction, ligne de la base verrouillée : un
  * changement de propriétaire en cours est attendu, et l'accord de l'ancien ne revient pas après lui.
  * 1 (oui), 0 (la base n'est plus à lui), -1 (base en échec). */
-static int encore_a_lui(mh_db *db, const char *mp, int64_t id)
+static int encore_a_lui(mh_db *db, const char *mp, int64_t id, bool on)
 {
 	char ids[32];
 	snprintf(ids, sizeof ids, "%" PRId64, id);
-	const char *v[2] = {mp, ids};
-	PGresult *r = mh_q(db, "SELECT owner_id IS NOT DISTINCT FROM $2::bigint FROM bases WHERE mountpoint = $1 FOR SHARE", 2, v, nullptr);
+	const char *v[] = {mp, ids, on ? "t" : "f"};
+	PGresult *r = mh_q(db, "SELECT owner_id IS NOT DISTINCT FROM $2::bigint FROM bases WHERE mountpoint = $1"
+			      " AND (NOT $3::bool OR state <> 'archived') FOR SHARE", 3, v, nullptr);
 	int rc = !mh_db_ok(r) ? -1 : PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
 	PQclear(r);
 	return rc;
@@ -1512,8 +1508,7 @@ void mh_h_c_seul_bases_meteo_accord(mh_ctx *c)
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
 		goto corps;
 	}
-	const char *vb[1] = {mp};
-	PGresult *r = mh_q(db, "SELECT owner_id FROM bases WHERE mountpoint = $1 AND origin = 'local' AND state <> 'archived'", 1, vb, nullptr);
+	PGresult *r = mh_proprietaire_accord(db, mp, f[EN].b);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
 		PQclear(r);
@@ -1537,13 +1532,13 @@ void mh_h_c_seul_bases_meteo_accord(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto corps;
 	}
-	int lui = !mh_meteo_accords_verrouiller(db) ? -1 : on || u.role < MH_ROLE_ADMIN ? encore_a_lui(db, mp, u.id) : 1;
+	int lui = !mh_meteo_accords_verrouiller(db) ? -1 : on || u.role < MH_ROLE_ADMIN ? encore_a_lui(db, mp, u.id, on) : 1;
 	if (lui != 1) {
 		mh_db_rollback(db);
 		mh_api_error(c, lui < 0 ? MH_E_INTERNAL : MH_E_FORBIDDEN, nullptr, nullptr, 0);
 		goto corps;
 	}
-	bool avant = accord_donne(db, mp);
+	bool avant = mh_accord_base(db, mp, true);
 	char cle[160];
 	snprintf(cle, sizeof cle, CLE_ACCORD "%s", mp);
 	const char *v2[1] = {cle};

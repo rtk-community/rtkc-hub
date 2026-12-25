@@ -91,7 +91,8 @@ void mh_roti_obs(mh_roti *r, gc_sat sat, double t, double stec, bool rupture, do
 		s->a_prec = false;
 		return;
 	}
-	double k = round(t / MH_ROTI_PAS_S), ts = k * MH_ROTI_PAS_S;
+	double k = round((t - r->phase_s) / MH_ROTI_PAS_S);
+	double ts = k * MH_ROTI_PAS_S + r->phase_s;
 	if (fabs(t - ts) > 0.5) {
 		r->hors_grille++;
 		return;

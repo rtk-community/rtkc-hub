@@ -271,6 +271,11 @@ static void reglage(void)
 	mh_meteo_reglage g;
 	char err[200];
 	mh_meteo_reglage_defaut(&g);
+	g.refresh_s = 86400;
+	CHECK(!mh_meteo_reglage_ok(&g, err, sizeof err));
+	g.age_max_s = 86400;
+	CHECK(mh_meteo_reglage_ok(&g, err, sizeof err));
+	mh_meteo_reglage_defaut(&g);
 	/* tout éteint par défaut, valeurs les plus basses */
 	CHECK(!g.actif && g.module[0] == 0 && g.grille_cd == 10 && g.refresh_s == 3600 && g.age_max_s == 10800 &&
 	      g.conservation_j == 31 && g.delai_s == 20 && g.alerte_pct == 80);

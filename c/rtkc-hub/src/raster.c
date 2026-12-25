@@ -419,6 +419,7 @@ static mh_rst_etat ouvrir_tiff(mh_rst *r)
 		case 42112:
 			free(meta);
 			meta = texte(r, e);
+			ok = meta != nullptr;
 			break;
 		case 42113:
 			free(vide);
@@ -494,10 +495,16 @@ static mh_rst_etat ouvrir_tiff(mh_rst *r)
 	r->geo.decalage = 0.0;
 	if (meta) {
 		double x;
-		if (meta_reel(meta, "SCALE", &x))
+		if (strstr(meta, "name=\"SCALE\"")) {
+			if (!meta_reel(meta, "SCALE", &x))
+				goto fin;
 			r->geo.echelle = x;
-		if (meta_reel(meta, "OFFSET", &x))
+		}
+		if (strstr(meta, "name=\"OFFSET\"")) {
+			if (!meta_reel(meta, "OFFSET", &x))
+				goto fin;
 			r->geo.decalage = x;
+		}
 		if (!(r->geo.echelle != 0.0))
 			goto fin;
 	}

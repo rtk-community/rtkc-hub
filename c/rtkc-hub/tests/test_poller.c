@@ -355,13 +355,27 @@ static void vbs(void)
 	CHECK(!strcmp(mh_vbs_family("TRIMBLE NETR9", 13), "OTHER"));
 	double pts[4] = {45.0, 3.0, 45.5, 3.5}, *g = nullptr;
 	size_t n = 0;
-	CHECK(mh_vbs_coverage_grid(pts, 2, 9.0, 70.0, &g, &n) == 0 && n > 300 && n < 700);
+	CHECK(mh_vbs_coverage_grid(pts, 2, 9.0, 70.0, &g, &n) == 0 && n == 298);
 	double la0 = 90, la1 = -90;
 	for (size_t i = 0; i < n; i++) {
 		la0 = g[2 * i] < la0 ? g[2 * i] : la0;
 		la1 = g[2 * i] > la1 ? g[2 * i] : la1;
 	}
-	CHECK(la0 < 44.4 && la1 > 46.0);
+	CHECK(la0 == 44.45144 && la1 == 46.07014);
+	free(g);
+	g = nullptr;
+	double iles[] = {48.8566, 2.3522, 16.241, -61.534};
+	CHECK(mh_vbs_coverage_grid(iles, 2, 9.0, 70.0, &g, &n) == 0 && n > 300 && n < 1500);
+	bool proche = true;
+	for (size_t i = 0; i < n; i++) {
+		double lat = g[2 * i], lon = g[2 * i + 1];
+		bool ok = false;
+		for (size_t j = 0; j < 4; j += 2)
+			if (111.2 * hypot(lat - iles[j], (lon - iles[j + 1]) * cos(lat * 0.017453292519943295)) <= 70)
+				ok = true;
+		proche = proche && ok;
+	}
+	CHECK(proche);
 	free(g);
 	g = nullptr;
 	CHECK(mh_vbs_coverage_grid(pts, 0, 9.0, 70.0, &g, &n) == 0 && n == 0 && !g);

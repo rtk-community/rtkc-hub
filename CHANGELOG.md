@@ -2,6 +2,7 @@
 
 ## À venir
 
+- VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
 - DNS dynamique : la page, l’API et `docs/exploitation.md` disent maintenant clairement que rien n’est automatique. En mode actif, un serveur en panne reste dans le DNS tant qu’un administrateur ne lance pas le cycle. Le hub le signale : alerte critique et message rouge dans la page (qui disent aussi quand le hub ne sait pas s’il est encore dans le DNS), sans attendre un cycle et sans contacter le fournisseur. Les alertes décrivent l’action réelle (à blanc, encore présent, gardé, absent, groupe suspendu), en français et en anglais, et se ferment à l’extinction, au retrait du serveur ou du groupe. Un serveur en panne dès sa première mesure lève aussi une alerte. Un cycle ne retire plus un serveur en panne ou dégradé sans mesure valable, ni la dernière adresse IPv4 ou IPv6 publiée, même si elle n’est celle d’aucun serveur du groupe (sauf dans une famille où le groupe n’a aucun serveur) ; si un serveur sain de la même famille existe, même de secours, il la remplace ; après une écriture ratée ou coupée, il relit le fournisseur avant de conclure qu’il n’y a rien à changer. Essayé contre un faux fournisseur local seulement (`make essai-dns-verite`).
 
 - Essais. Le banc de comparaison du Hub contrôle les champs VBS selon le rôle, les refus PPP, les durées de surveillance et la migration du témoin historique de la pile complète.
@@ -196,6 +197,7 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 
 ### À venir
 
+- VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
 

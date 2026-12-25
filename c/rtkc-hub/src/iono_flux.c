@@ -105,6 +105,11 @@ static double elevation(mh_iono_flux *f, gc_sat sat, ge_epoch t)
 void mh_iono_flux_epoque(mh_iono_flux *f, const ge_epoch_obs *e)
 {
 	double t = ge_epoch_to_unix_utc(e->t, nullptr);
+	/* Les observations suivent la semaine GPS. Les blocs restent datés en UTC. */
+	int64_t semaine;
+	double tow;
+	ge_epoch_to_gps(e->t, &semaine, &tow);
+	f->roti.phase_s = remainder(t - tow, MH_ROTI_PAS_S);
 	for (size_t i = 0; i < e->n_sats; i++) {
 		const ge_sat_obs *so = &e->sats[i];
 		const uint8_t(*p)[2] = nullptr;

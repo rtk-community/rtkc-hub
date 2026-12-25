@@ -274,7 +274,7 @@ static void kp(void)
 
 /* Flux complet : époques simulées (sans bruit de phase ni enroulement), encodées en MSM7 et
  * décodées ; ROTI comparé à celui du STEC vrai du simulateur, satellite par satellite. */
-static void flux(void)
+static void flux(int pas)
 {
 	ge_sim_config c;
 	ge_sim_config_default(&c);
@@ -299,10 +299,17 @@ static void flux(void)
 	mh_iono_flux_partage(&fx, &sh);
 	mh_roti vrai;
 	mh_roti_init(&vrai, 30.0);
+	/* À la date du jeu simulé, GPS est en avance de 18 s sur UTC. */
+	vrai.phase_s = 12.0;
 	mh_roti_bloc bf[3], bv[3];
 	size_t nbf = 0, nbv = 0;
 	for (int i = 0; i < 640; i++) {
 		ge_epoch t = ge_epoch_add_secs(c.start, (double)i);
+		int64_t semaine;
+		double seconde;
+		ge_epoch_to_gps(t, &semaine, &seconde);
+		if ((int64_t)llround(seconde) % pas != 0)
+			continue;
 		ge_epoch_obs e;
 		ge_epoch_truth tr = {0};
 		if (ge_sim_next_epoch(&w, t, &e, &tr) != GC_OK) {
@@ -456,7 +463,11 @@ int main(int argc, char **argv)
 	arcs();
 	kp();
 	bloc_json();
-	flux();
+	flux(1);
+	flux(5);
+	flux(10);
+	flux(15);
+	flux(30);
 	printf("test_iono : %d vérifications, %d échec(s)\n", checks, failures);
 	return failures ? 1 : 0;
 }

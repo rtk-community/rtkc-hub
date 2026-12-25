@@ -16,6 +16,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <time.h>
 
 #include <event2/event.h>
 #include <event2/thread.h>
@@ -36,7 +37,7 @@ static int failures, checks;
 		}                                                                                  \
 	} while (0)
 
-enum mode { NORMAL, ERREUR_404, REDIRECTION, TROP_GROS, TETE_SANS_FIN, MUET, ATTENDRE_120, ATTENDRE_DATE, QUOTA_OM, QUOTA_BIZARRE,
+enum mode { LENT, NORMAL, ERREUR_404, REDIRECTION, TROP_GROS, TETE_SANS_FIN, MUET, ATTENDRE_120, ATTENDRE_DATE, QUOTA_OM, QUOTA_BIZARRE,
 	    ATTENDRE_24H, ATTENDRE_24H_1, ATTENDRE_90000, ATTENDRE_ENORME, ATTENDRE_90000_X };
 
 #define TOTAL_HOSTILE ((size_t)64 * 1024 * 1024)
@@ -98,6 +99,13 @@ static void *serveur(void *arg)
 		bool ok = true;
 		enum mode m = (enum mode)mode;
 		switch (m) {
+		case LENT:
+			ok = ecrire_s(fd, "HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n");
+			for (int k = 0; k < 20 && ok; k++) {
+				sleep(1);
+				ok = ecrire_s(fd, "x");
+			}
+			break;
 		case NORMAL:
 			ok = ecrire_s(fd, "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\nbonjour 123");
 			break;
@@ -303,6 +311,15 @@ int main(void)
 	CHECK(mh_meteo_get_ex(url, "X\r\nY", "v", 5, 65536, &st, &ra, &b) == -1 && st == 0 && ra == -1);
 	mh_buf_free(&b);
 
+	struct timespec debut, fin_appel;
+	clock_gettime(CLOCK_MONOTONIC, &debut);
+	mh_buf_init(&b, 65536);
+	CHECK(appel(LENT, 65536, 5, &st, &b) == -1 && st == 0);
+	clock_gettime(CLOCK_MONOTONIC, &fin_appel);
+	double duree = difftime(fin_appel.tv_sec, debut.tv_sec) +
+		       (double)(fin_appel.tv_nsec - debut.tv_nsec) / 1e9;
+	CHECK(duree >= 4.5 && duree < 7.0);
+	mh_buf_free(&b);
 	fin = true;
 	int fd = socket(AF_INET, SOCK_STREAM, 0);
 	if (fd >= 0) {

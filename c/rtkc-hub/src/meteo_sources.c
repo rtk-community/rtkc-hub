@@ -520,6 +520,8 @@ bool mh_meteo_reglage_ok(const mh_meteo_reglage *g, char *err, size_t el)
 		REFUS("rafraîchissement : de 15 minutes à 24 heures");
 	if (g->age_max_s < 1800 || g->age_max_s > 86400)
 		REFUS("âge maximal : de 30 minutes à 24 heures");
+	if (g->age_max_s < g->refresh_s)
+		REFUS("l’âge maximal doit couvrir au moins un intervalle de rafraîchissement");
 	if (g->conservation_j < 1 || g->conservation_j > 365)
 		REFUS("conservation : de 1 à 365 jours");
 	if (g->delai_s < 5 || g->delai_s > 60)

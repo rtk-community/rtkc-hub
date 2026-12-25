@@ -1812,52 +1812,83 @@ out:
 
 /* ------------------------------------------------------------------ couverture */
 
+/* Intervalles de longitude couverts à la latitude courante. */
+typedef struct { double debut, fin; } bande_vbs;
+static int ordre_bandes(const void *p, const void *q)
+{
+	const bande_vbs *a = p, *b = q;
+	return (a->debut > b->debut) - (a->debut < b->debut);
+}
+
 int mh_vbs_coverage_grid(const double *pts, size_t npts, double step_km, double margin_km, double **out, size_t *nout)
 {
 	*out = nullptr;
 	*nout = 0;
 	if (npts == 0)
 		return 0;
-	double lat0 = 90.0, lat1 = -90.0, lon0 = 180.0, lon1 = -180.0;
+	double lat0 = 90.0, lat1 = -90.0, lon0 = 180.0;
 	for (size_t i = 0; i < npts; i++) {
 		lat0 = fmin(lat0, pts[2 * i]);
 		lat1 = fmax(lat1, pts[2 * i]);
 		lon0 = fmin(lon0, pts[2 * i + 1]);
-		lon1 = fmax(lon1, pts[2 * i + 1]);
 	}
 	double dlat = margin_km / 111.2;
 	lat0 = fmax(lat0 - dlat, -85.0);
 	lat1 = fmin(lat1 + dlat, 85.0);
+	if (!isfinite(step_km) || step_km <= 0 || !isfinite(margin_km) || margin_km < 0)
+		return -1;
 	double mid = fmax(cos(gc_to_radians((lat0 + lat1) / 2.0)), 0.1);
-	double dlon = margin_km / (111.2 * mid);
-	lon0 = lon0 - dlon;
-	lon1 = lon1 + dlon;
+	lon0 -= margin_km / (111.2 * mid);
 	double step_lat = step_km / 111.2;
 	size_t cap = 0, n = 0;
 	double *v = nullptr;
-	/* borne : 4 millions de points (le Rust n'en a pas ; un pas nul bouclerait sans fin) */
+	bande_vbs *bandes = calloc(npts, sizeof *bandes);
+	if (!bandes || 360.0 + step_lat == 360.0) {
+		free(bandes);
+		return -1;
+	}
 	for (double la = lat0; la <= lat1; la += step_lat) {
-		double step_lon = step_km / (111.2 * fmax(cos(gc_to_radians(la)), 0.1));
-		for (double lo = lon0; lo <= lon1; lo += step_lon) {
-			if (n == cap) {
-				size_t nc = cap ? cap * 2 : 256;
-				if (nc > 4000000) {
-					free(v);
-					return -1;
+		double lat = round(la * 1e5) / 1e5;
+		double coslat = cos(gc_to_radians(lat));
+		double pas = step_km / (111.2 * fmax(coslat, 0.1));
+		size_t nb = 0;
+		for (size_t i = 0; i < npts; i++) {
+			double dy = lat - pts[2*i];
+			if (fabs(dy) > dlat)
+				continue;
+			double dx = sqrt(fmax(0, dlat*dlat - dy*dy)) / coslat;
+			double centre = pts[2*i+1];
+			bandes[nb++] = (bande_vbs){centre - dx, centre + dx};
+		}
+		qsort(bandes, nb, sizeof *bandes, ordre_bandes);
+		double precedent = -INFINITY;
+		for (size_t i = 0; i < nb; i++) {
+			double debut = bandes[i].debut, fin = bandes[i].fin;
+			while (i + 1 < nb && bandes[i+1].debut <= fin)
+				fin = fmax(fin, bandes[++i].fin);
+			double lo = lon0 + floor((debut - lon0) / pas) * pas;
+			for (; lo <= fin + 0.000005; lo += pas) {
+				double lon = round(lo * 1e5) / 1e5;
+				if (lon < debut || lon > fin || lon <= precedent)
+					continue;
+				if (n == cap) {
+					size_t nc = cap ? cap * 2 : 256;
+					double *nv = nc <= 4000000 ? realloc(v, nc * 2 * sizeof *nv) : nullptr;
+					if (!nv) {
+						free(bandes);
+						free(v);
+						return -1;
+					}
+					v = nv;
+					cap = nc;
 				}
-				double *nv = realloc(v, nc * 2 * sizeof *nv);
-				if (!nv) {
-					free(v);
-					return -1;
-				}
-				v = nv;
-				cap = nc;
+				v[2*n] = lat;
+				v[2*n+1] = precedent = lon;
+				n++;
 			}
-			v[2 * n] = round(la * 1e5) / 1e5;
-			v[2 * n + 1] = round(lo * 1e5) / 1e5;
-			n++;
 		}
 	}
+	free(bandes);
 	*out = v;
 	*nout = n;
 	return 0;
@@ -1900,6 +1931,17 @@ static int compute(mh_db *db, const mh_config *cfg, size_t *nt, size_t *ns, char
 	mh_vbs_views views;
 	if (mh_vbs_bases(db, cfg, &views, err, el) != 0)
 		return -1;
+	int rc = mh_vbs_calculer(db, cfg, &views, mh_vbs_decide, nt, ns, err, el);
+	mh_vbs_views_free(&views);
+	return rc;
+}
+
+int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
+		    int (*decider)(const mh_config *, double, double, mh_vbs_decision *, char *, size_t),
+		    size_t *nt, size_t *ns, char *err, size_t el)
+{
+	const mh_vbs_views views = *bases;
+	bool transaction = false;
 	double *pts = calloc(views.n ? views.n * 2 : 2, sizeof *pts), *grid = nullptr;
 	size_t np = 0, ng = 0;
 	int rc = -1;
@@ -1937,6 +1979,12 @@ static int compute(mh_db *db, const mh_config *cfg, size_t *nt, size_t *ns, char
 			goto out;
 		}
 	}
+	/* now() des écritures doit être postérieur au seuil de purge. */
+	if (mh_db_begin(db) != 0) {
+		snprintf(err, el, "ouverture de la transaction de couverture impossible");
+		goto out;
+	}
+	transaction = true;
 	for (size_t g = 0; g < ng; g++) {
 		if (atomic_load(&aborted)) {
 			snprintf(err, el, "arrêt demandé");
@@ -1945,9 +1993,9 @@ static int compute(mh_db *db, const mh_config *cfg, size_t *nt, size_t *ns, char
 		double lat = grid[2 * g], lon = grid[2 * g + 1];
 		mh_vbs_decision d;
 		char derr[1024];
-		if (mh_vbs_decide(cfg, lat, lon, &d, derr, sizeof derr) != 0) {
-			mh_warn("couverture VBS interrompue : %s", derr);
-			break;
+		if (decider(cfg, lat, lon, &d, derr, sizeof derr) != 0) {
+			snprintf(err, el, "calcul interrompu : %.900s", derr);
+			goto out;
 		}
 		bool dup = !d.tile[0];
 		for (size_t k = 0; k < nseen && !dup; k++)
@@ -2051,14 +2099,20 @@ static int compute(mh_db *db, const mh_config *cfg, size_t *nt, size_t *ns, char
 			json_decref(ev);
 		}
 	}
+	if (mh_db_commit(db) != 0) {
+		snprintf(err, el, "validation de la couverture impossible");
+		goto out;
+	}
+	transaction = false;
 	rc = 0;
 out:
+	if (transaction)
+		mh_db_rollback(db);
 	for (size_t k = 0; k < nseen; k++)
 		free(seen[k]);
 	free(seen);
 	free(pts);
 	free(grid);
-	mh_vbs_views_free(&views);
 	return rc;
 }
 
@@ -2103,7 +2157,7 @@ bool mh_vbs_coverage_tick(mh_vbs_loop *l, struct mh_db_pool *pool, const mh_conf
 		}
 	}
 	bool asked = mh_vbs_refresh_take(cfg);
-	bool stale = !l->ran || now_ms - l->last_run_ms > (int64_t)6 * 3600 * 1000;
+	bool stale = !l->ran || now_ms - l->last_run_ms >= (int64_t)6 * 3600 * 1000;
 	bool same = !mh_buf_failed(&sig) && l->last_sig && !strcmp(l->last_sig, sig.data);
 	if (!asked && !stale && same) {
 		mh_buf_free(&sig);
@@ -2116,6 +2170,7 @@ bool mh_vbs_coverage_tick(mh_vbs_loop *l, struct mh_db_pool *pool, const mh_conf
 	l->last_run_ms = now_ms;
 	mh_db *db = mh_db_acquire(pool, 10000);
 	if (!db) {
+		l->last_run_ms -= (6 * 60 - 15) * 60000;
 		mh_warn("couverture VBS : base injoignable");
 		return true;
 	}
@@ -2123,8 +2178,10 @@ bool mh_vbs_coverage_tick(mh_vbs_loop *l, struct mh_db_pool *pool, const mh_conf
 	size_t nt, ns;
 	if (compute(db, cfg, &nt, &ns, err, sizeof err) == 0)
 		mh_info("couverture VBS : %zu tuiles, %zu servies", nt, ns);
-	else
+	else {
+		l->last_run_ms -= (6 * 60 - 15) * 60000;
 		mh_warn("couverture VBS : %s", err);
+	}
 	mh_db_release(pool, db);
 	return true;
 }
