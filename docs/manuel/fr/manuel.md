@@ -383,6 +383,12 @@ ITRF2020 et ETRF2000.
   `docker-compose.yml` (marche à suivre en tête de `caster.yaml`).
 - **Sources SSR en TLS** : case **TLS** de la source (port 443 par défaut), certificat vérifié.
 
+### Trajet des corrections
+
+Dans **Réseau › Corrections**, suivez la ligne du service jusqu’aux rovers.
+Dépliez-la pour consulter les mesures. Une ligne grise indique une absence de mesure.
+**Connexions** ouvre les sessions. Les règles de transformation se trouvent sous **Caster**.
+
 ---
 
 <a id="moteur"></a>
@@ -1473,7 +1479,7 @@ role = "ephemeris"
 Cette entrée ne prend jamais la place du récepteur (elle ne compte pas dans la bascule, ni comme
 entrée de secours) : seules ses éphémérides passent, tant que le récepteur émet des
 observations, et jamais une éphéméride que le récepteur vient d'émettre lui-même. Le hub règle le
-flux dans la page Calculs GNSS › SSR (`eph_enabled`, `eph_mountpoint`).
+flux dans la page Réseau › SSR et PPP › Sources SSR (`eph_enabled`, `eph_mountpoint`).
 
 ### Profils de récepteurs (relecture)
 
@@ -2225,9 +2231,3 @@ RTKC Hub et RTKC Station s'appuient sur des projets libres, que nous remercions 
 - le réseau collaboratif **Centipède-RTK**, ses bases et ses contributeurs ;
 - les bibliothèques **PostgreSQL**, **libevent**, **OpenSSL**, **Jansson**, **zlib**, **Argon2** et
   **SQLite**.
-
-### Trajet des corrections
-
-Dans **Réseau › Corrections**, suivez la ligne du service jusqu’aux rovers.
-Dépliez-la pour consulter les mesures. Une ligne grise indique une absence de mesure.
-**Connexions** ouvre les sessions. Les règles de transformation se trouvent sous **Caster**.
