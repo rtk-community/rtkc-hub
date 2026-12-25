@@ -59,7 +59,7 @@ var BudgetGinan = (function () {
     S.debut();
     var p = r.policy || {}, want = p.desired || {}, ok = admin(d) && !!r.policy && o.fresh === true, app = r.application;
     var cpus = S.brouillon(ID_C, want.cpus ? x.coeursVal(nbFr(want.cpus, lg), ncpu) : ""), mem = S.brouillon(ID_M, want.memory_mib ? x.goVal(nbFr(Math.round(want.memory_mib * MIO / GO * 10) / 10, lg)) : "");
-    var titre=lg==="en"?"Memory and cores for Ginan":"Mémoire et cœurs de Ginan";
+    var titre=lg==="en"?"Memory and cores for Ginan":"Mémoire et cœurs donnés à Ginan";
     if (!r.policy) { return VC.pli("gn-budget",titre,x.inconnu,S.message("warn",x.memInconnue)); }
     var resume=Number.isFinite(want.memory_mib) && Number.isFinite(want.cpus) ?
       x.goVal(nbFr(Math.round(want.memory_mib*MIO/GO*10)/10,lg))+", "+nbFr(want.cpus,lg)+" "+x.coeurs.toLowerCase() : x.inconnu;
