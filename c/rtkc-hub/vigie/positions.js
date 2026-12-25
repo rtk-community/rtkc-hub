@@ -191,11 +191,13 @@
     var bouge = (d.deplacements || items).filter(function (b) { return b.state === "moved"; }).slice(0,3);
     var titre = stop ? T("La surveillance des bases est éteinte.","Base monitoring is off.") :
       p.mass_move ? T("Plusieurs bases semblent bouger ensemble. Vérifiez les corrections avant les antennes.","Several bases seem to move together. Check corrections before antennas.") :
-      n.moved ? n.moved === 1 && bouge.length ? esc(bouge[0].mountpoint) + T(" a bougé de "," moved by ") + cm(bouge[0].horizontal_m) :
-        n.moved + T(" bases ont bougé"," bases have moved") + " · " + bouge.map(function (b) { return esc(b.mountpoint); }).join(", ") :
+      n.moved ? n.moved === 1 && bouge.length ? esc(bouge[0].mountpoint) + T(" a bougé de "," moved by ") + cm(bouge[0].horizontal_m) + "." :
+        VR.nombre(n.moved,lg) + T(" bases ont bougé"," bases have moved") +
+          (bouge.length ? T(" : ",": ") + new Intl.ListFormat(lg).format(bouge.map(function (b) { return esc(b.mountpoint); })) : "") + "." :
       n.all === n.unchecked ? T("Aucune base n’est contrôlée.","No base is checked.") :
       n.stopped || n.pending ? (n.pending+n.stopped) + T(" bases pas encore jugées ou à l’arrêt."," bases not judged yet or stopped.") :
-      n.in_place + T(" bases contrôlées sont à leur place."," checked bases are in place.");
+      n.in_place===1 ? T("La base contrôlée est à sa place.","The checked base is in place.") :
+      T("Les ","The ") + VR.nombre(n.in_place,lg) + T(" bases contrôlées sont à leur place."," checked bases are in place.");
     var statut = stop || p.mass_move ? "warn" : n.moved ? "err" : n.stopped || p.check_1005 ? "warn" : !n.in_place || n.pending ? "mut" : "ok";
     if (!d.perime) h += VC.verdict(statut,titre,stop ? T("Ces états ne sont plus à jour.","These states are out of date.") :
       T("Seuil de déplacement","Movement threshold") + " · " + cm(p.threshold_m) + " · " + n.unchecked + T(" non contrôlées"," unchecked"));
@@ -210,7 +212,7 @@
         (filtre === k) + '"' + (n[k] ? "" : " disabled") + '><span class="ei">' + VR.ico(icones[i],{taille:20}) + "</span><b>" + VR.nombre(n[k],lg) +
         "</b><span>" + noms[i] + "</span></button></li>"; }).join("") + "</ul></div>" + cible(p,T,cm) + "</section>";
     var seule=filtre==="attention"&&!items.length&&n.unchecked>0&&!recherche;
-    h += '<section class="p c12"><h2>' + (seule?T("Non contrôlées","Unchecked"):filtre === "attention" ? T("À regarder","Needs attention") : noms[etats.indexOf(filtre)]) + " · " + (seule?n.unchecked:p.items_total) + "</h2>" +
+    h += '<section class="p c12"><h2>' + (seule?T("Non contrôlées","Unchecked"):filtre === "attention" ? T("À regarder","Needs attention") : noms[etats.indexOf(filtre)]) + "</h2>" +
       (n.all > 200 ? '<form class="filt" id="pos-find"><label>'+T("Chercher une base","Find a base")+'<input maxlength="100" type="search" value="' + esc(recherche) + '"></label><button class="secondaire" type="submit">' + T("Rechercher","Search") + "</button></form>" : "");
     if (!items.length&&!seule) { h += "<p>" + T("Aucune base dans cet état.","No base in this state.") + "</p>"; }
     h += '<ul class="bsl">' + items.map(function (b,i) {
