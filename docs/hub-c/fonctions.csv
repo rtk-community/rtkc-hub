@@ -62,8 +62,8 @@ H061;Réseau;Carte VBS+;vbs-plus.html#vbsp-map;Réseau › NEAR et VBS › VBS+;
 H062;Réseau;Journal VBS+;vbs-plus.html#vbsp-events;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
 H063;Réseau;Réglages VBS+;vbs-plus.html#vbsp-settings;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
 H064;Réseau;État VBS+;vbs-plus.html#vbsp-status;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
-H065;Réseau;Règles RTCM en JSON;transformations.html#tr-json;Réseau › Transformations › Règles RTCM en JSON;3;2;Édition réservée aux opérateurs et administrateurs
-H066;Réseau;Nouvelle transformation RTCM;transformations.html#nouvelle;Réseau › Transformations › Nouvelle transformation RTCM;3;2;Édition réservée aux opérateurs et administrateurs
+H065;Réseau;Règles RTCM en JSON;transformations.html#tr-json;Réseau › Caster › Transformations › Règles RTCM en JSON;3;2;Édition réservée aux opérateurs et administrateurs
+H066;Réseau;Nouvelle transformation RTCM;transformations.html#nouvelle;Réseau › Caster › Transformations › Nouvelle transformation RTCM;3;2;Édition réservée aux opérateurs et administrateurs
 H067;Réseau;Taille et forme des tuiles VBS;vbs.html#zones;Réseau › NEAR et VBS › VBS;3;2;VBS actif hors démonstration, modification réservée aux administrateurs
 H068;Réseau;Météo et ionosphère;meteo.html;Réseau › Météo et ionosphère;2;2;Toujours visible, même éteinte ; modification réservée aux administrateurs
 H069;Réseau;Open-Meteo;meteo.html#open-meteo;Réseau › Météo et ionosphère;2;2;Interrupteur, adresse, budget et essai réservés aux administrateurs
