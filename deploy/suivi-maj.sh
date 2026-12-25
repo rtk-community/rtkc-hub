@@ -57,14 +57,17 @@ suivi_fin() {
 
 # borne DURÉE commande : arrêtée avec tout son groupe au bout de DURÉE, ou par Ctrl-C et l'arrêt du service.
 borne() {
-  local duree=$1 code=0 p
+  local duree=$1 code=0 p="" arret=""
   shift
+  # Posé avant le lancement : un arrêt reçu avant que « p » soit connu est repris juste après.
+  trap 'arret=1; [ -z "$p" ] || kill "$p" 2>/dev/null' INT TERM
   timeout -k 60 "$duree" "$@" &
   p=$!
-  trap 'kill "$p" 2>/dev/null' INT TERM
+  [ -z "$arret" ] || kill "$p" 2>/dev/null || true
   wait "$p" || { code=$?; wait "$p" 2>/dev/null || true; }
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  [ -z "$arret" ] || code=130
   [ "$code" -ne 124 ] || echo "Arrêtée : plus de $duree sans finir ($*)." >&2
   return "$code"
 }

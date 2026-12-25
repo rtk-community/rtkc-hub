@@ -425,6 +425,22 @@ def terminal(ctrl_c=None):
     os.waitpid(pid, 0)
 
 
+def arret_au_lancement():
+    """La vraie borne(), un signal glissé juste après le lancement, puis juste après « p=$! »."""
+    print("== arrêt demandé au moment même du lancement")
+    for ligne in ('timeout -k 60 "$duree" "$@" &', "p=$!"):
+        for signe in ("INT", "TERM"):
+            texte = (DEPLOY / "suivi-maj.sh").read_text()
+            assert texte.count("  %s\n" % ligne) == 1, ligne
+            poser("borne.sh", texte.replace("  %s\n" % ligne, "  %s\n  kill -%s $$\n" % (ligne, signe)))
+            t0 = time.monotonic()
+            r = subprocess.run(["bash", "-c", "set -euo pipefail; exec 9> verrou-borne; . ./borne.sh; borne 1h sleep 20; echo suite"],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=ENV, cwd=T, timeout=60)
+            rendu = attendre(lambda: sh("flock -n verrou-borne true").returncode == 0, 5)
+            verifier(r.returncode == 130 and not r.stdout and rendu and time.monotonic() - t0 < 10,
+                     "%s après « %s » : commande arrêtée, verrou rendu" % (signe, ligne), (r.returncode, r.stdout, rendu))
+
+
 def terminal_et_durees():
     print("== terminal, durées")
     poser("pause", 0.6)
@@ -537,7 +553,7 @@ def depot_detache():
 
 try:
     preparer()
-    for groupe in (parcours_normal, refus_pendant, coupures, coupures_fichiers, terminal_et_durees, pieges, depot_detache):
+    for groupe in (parcours_normal, refus_pendant, coupures, coupures_fichiers, arret_au_lancement, terminal_et_durees, pieges, depot_detache):
         groupe()
 finally:
     # Restes éventuels (témoin, affichage) : ils s'arrêtent d'eux-mêmes en une à deux secondes.
