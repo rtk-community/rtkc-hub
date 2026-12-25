@@ -49,3 +49,16 @@ vigie-secours-etat-check: $(B)/gen/vigie/pages.js
 check: vigie-serveur-mesures-check
 vigie-serveur-mesures-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-serveur-mesures.cjs vigie $(B)/gen/vigie
+
+ALL_C += tests/test_hote_muette.c
+.PHONY: hote-muette-check hote-muette-valgrind
+check: hote-muette-check
+valgrind: hote-muette-valgrind
+$(B)/hote-muette-san: tests/test_hote_muette.c src/hote_muette.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< -o $@
+$(B)/hote-muette-vg: tests/test_hote_muette.c src/hote_muette.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) $< -o $@
+hote-muette-check: $(B)/hote-muette-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $<
+hote-muette-valgrind: $(B)/hote-muette-vg
+	valgrind --error-exitcode=1 --leak-check=full $<

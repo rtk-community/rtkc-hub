@@ -2067,6 +2067,35 @@ bool mh_qc_stalled(mh_poller *p, int64_t monitored, int64_t alive, bool has_qc, 
 	return now_ms >= p->qc_deadline_ms;
 }
 
+/* Un agent arrêté ne livre plus de métriques. Sa dernière date persiste après purge. */
+static void verifier_agent(mh_poller *p, mh_db *db)
+{
+	struct timespec t;
+	if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) {
+		mh_warn("agent de la machine : horloge indisponible");
+		return;
+	}
+	int64_t ms = (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+	if (!p->horloge_hote) {
+		p->debut_hote_ms = ms;
+		p->horloge_hote = true;
+	}
+	PGresult *r = mh_q(db, "SELECT inventory <> '{}'::jsonb, extract(epoch FROM now() - updated_at)::float8"
+			   " FROM host_state WHERE id = 1", 0, nullptr, nullptr);
+	if (!mh_db_ok(r) || PQntuples(r) != 1 || PQgetisnull(r, 0, 0) || PQgetisnull(r, 0, 1)) {
+		mh_warn("agent de la machine : état illisible");
+		PQclear(r);
+		return;
+	}
+	const char *jeton = p->cfg->host_agent_token;
+	int constat = mh_hote_muette(jeton && *jeton, mh_db_bool(r, 0, 0), ms - p->debut_hote_ms,
+				      strtod(PQgetvalue(r, 0, 1), nullptr));
+	PQclear(r);
+	if (constat >= 0)
+		alert_set(db, constat == 1, "host:agent", "warning", "serveur", nullptr,
+			  "la machine ne donne plus de nouvelles depuis plus de 10 min");
+}
+
 void mh_check_hub_services(mh_poller *p, mh_db *db)
 {
 	PGresult *r = mh_q(db,
@@ -2319,6 +2348,7 @@ void mh_poll_minute(mh_poller *p)
 	if (mh_receivers_check_stalled(db, err, sizeof err) != 0)
 		mh_warn("ordres firmware sans suite : %s", err);
 	mh_check_hub_services(p, db);
+	verifier_agent(p, db);
 	/* Rovers distincts (collecte.h) : rien si la collecte est éteinte. */
 	if (mh_collecte_distincts_relever(db, err, sizeof err) != 0)
 		mh_warn("rovers distincts : %s", err);

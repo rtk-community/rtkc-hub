@@ -17,6 +17,7 @@
 
 #include "castreg_muette.h"
 #include <stdint.h>
+#include "hote_muette.h"
 
 #include "compat.h"
 #include "config.h"
@@ -45,6 +46,8 @@ typedef struct {
 	bool positions_nettoyees;
 	mh_ip_flags multi, reco; /* « sessions_multiples », « reconnexions » */
 	int64_t last_reconnect_check_ms;
+	int64_t debut_hote_ms;
+	bool horloge_hote;
 	int64_t qc_deadline_ms; /* Grâce en mémoire (écart voulu avec le Rust, issue #163) : un redémarrage du poller redonne cinq minutes si le QC est vide. */
 	mh_watched **rv; /* RoverWatch.rovers */
 	size_t nrv, caprv;

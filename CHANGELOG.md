@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Serveur. Un avertissement signale un agent déjà connu qui n’a plus envoyé de relevé depuis plus de dix minutes.
+
 - Vigie. Serveur distingue les relevés anciens et les mesures absentes, affiche quatre courbes sur 24 heures et précise les conséquences d’un redémarrage.
 
 - Vigie. Secours réunit l’assistant et les contrôles de bascule. Arrêter une fenêtre de maintenance demande confirmation.

@@ -71,7 +71,7 @@ function hubNeuf(role) {
 
 (async () => {
   assert.ok(fs.existsSync(path.join(GEN, 'pages.js')), 'liste des pages absente : make build/gen/vigie/pages.js');
-  eq(SEUILS.length, 29, 'les 29 seuils de src/alertes_seuils.c sont lus');
+  eq(SEUILS.length, 30, 'les 30 seuils de src/alertes_seuils.c sont lus');
   const srv = await faux.demarrer(DIR, GEN);
   const nav = await chromium.launch(process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox'] } : {});
   const erreurs = [];
