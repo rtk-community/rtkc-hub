@@ -115,6 +115,7 @@
     "rtk.mouvement_reference": ["mouvement brusque de l'antenne de {0}, vu depuis deux bases qui la prennent pour référence ({1!} vu par {2}) : vérifier son support", "sudden movement of the antenna of {0}, seen from two bases that use it as reference ({1} seen by {2}): check its mount"],
     "rtk.saut": ["saut sur la ligne de base {0} ← {1} ({2!}), vu par cette seule liaison : antenne de l'une des deux stations déplacée, ou mauvaise fixation ; à confirmer par une autre liaison ou l'ajustement réseau", "jump on the baseline {0} ← {1} ({2}), seen by this link only: antenna of one of the two stations moved, or poor mounting; to be confirmed by another link or the network adjustment"],
     "rtk.saut_valeurs": ["est {0} cm, nord {1} cm, haut {2} cm", "east {0} cm, north {1} cm, up {2} cm"],
+    "reseau.reference_alignee_compte": ["référence alignée sur le réseau par le compte n° {0} : E {1} N {2} U {3} m", "reference aligned on the network by account no. {0}: E {1} N {2} U {3} m"],
     "reseau.reference_alignee": ["référence alignée sur le réseau par {0} : E {1} N {2} U {3} m", "reference aligned on the network by {0}: E {1} N {2} U {3} m"],
     "ssr.bascule": ["source SSR {0} hors service : bascule dans le groupe {1}", "SSR source {0} out of service: failover within group {1}"],
     "ssr.non_publie": ["flux SSR combiné non publié : {0}", "combined SSR stream not published: {0}"],
