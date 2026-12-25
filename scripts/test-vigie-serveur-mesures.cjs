@@ -90,7 +90,9 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   if (etat==='modele') assert.match(texte,/va bien|is fine/);
   if (etat==='controle') assert.match(texte,/Conseil inédit/);
   if (etat==='lecture') assert.doesNotMatch(texte,/Redémarrer…|Restart…/);
-  assert.equal(appels.includes('/api/v1/vbs'),etat!=='vide');
+  const arretsSimules=['modele','controle','incomplet','lecture','demande','inconnu'].includes(etat);
+  assert.equal(appels.filter(x=>x==='/api/v1/vbs').length,Number(arretsSimules||etat==='probleme'));
+  assert.equal(appels.filter(x=>x==='/api/v1/ssr').length,Number(arretsSimules));
   if (etat==='controle') {
     await main.locator('[data-m="disk"]').click();
     await main.locator('[data-m="disk"][aria-expanded="true"]').waitFor();
