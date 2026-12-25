@@ -926,8 +926,14 @@ function fauxCaster() {
     p = await page(ctx);
     await connecter(p, 'admin', a.mdp);
     await ouvrir(p, 'ssr.html');
-    t = await texte(ligne(p, 'ESSAI-A'));
-    ok(/ESSAI-A poids 1/.test(t) && /SSRESSA0 · écarts R/.test(t), '[téléphone] liste des sources (poids, écarts)');
+    const mobile = ligne(p,'ESSAI-A');
+    eq(await mobile.locator('.bh .mp').innerText(),'poids 1','[téléphone] ESSAI-A, poids visible');
+    eq(await mobile.locator('.src-mp').innerText(),'SSRESSA0','[téléphone] point de montage');
+    await mobile.locator('.chb').click();
+    eq(await mobile.locator('.ecs div span').allInnerTexts(), ['Radial','Tangentiel','Normal','Horloge'],
+      '[téléphone] quatre composantes des écarts');
+    eq((await mobile.locator('.ecs div b').allInnerTexts()).map(s=>s.replace(/ cm$/,'')),moy(A.id),
+      '[téléphone] quatre écarts de la dernière heure');
     ok(await sansDefilement(p), '[téléphone] rien ne dépasse à 390 px');
     await ouvrir(p, 'ginan.html');
     ok(await sansDefilement(p), '[ginan : téléphone] rien ne dépasse à 390 px');
@@ -973,7 +979,9 @@ function fauxCaster() {
     ok(/Seuls les opérateurs/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))), '[ginan : lecteur] la raison est dite');
     eq((await api(p, 'PATCH', '/api/v1/ssr', { ginan_enabled: false })).s, 403, '[ginan : lecteur] PATCH /ssr refusé par le hub (403)');
     eq((await api(p, 'PATCH', '/api/v1/ppp', { rtk_neighbours: 2 })).s, 403, '[ginan : lecteur] PATCH /ppp refusé par le hub (403)');
-    await ouvrir(p, 'positions.html');
+    await ouvrir(p, 'positions.html#ppp-reglages');
+    await p.locator('#ppp-reglages input').first().waitFor({state:'visible'});
+    eq(await main(p).locator('#ppp-reglages input:not([disabled]), #ppp-voisines input:not([disabled])').count(),0,'[positions : lecteur] réglages présents et non modifiables');
     eq(await main(p).locator('#pp-ok, #pv-ok').count(), 0, '[positions : lecteur] aucun bouton d’écriture');
     await ouvrir(p, 'ssr.html');
     eq(await main(p).locator('#cs-ok').count(), 0, '[sources : lecteur] aucun bouton d’écriture');
@@ -1005,4 +1013,4 @@ function fauxCaster() {
   }
   ok(violations.length === 0, 'aucune violation de la politique ni erreur de script' + (violations.length ? ' : ' + violations.slice(0, 3).join(' | ') : ''));
   console.log(`test-hub-vigie-calculs : ${n} vérifications, OK`);
-})().catch((e) => { console.error('ÉCHEC ' + (e && e.message ? e.message : e)); process.exit(1); });
+})().catch((e) => { console.error('ÉCHEC ' + (e && e.stack ? e.stack : e)); process.exit(1); });
