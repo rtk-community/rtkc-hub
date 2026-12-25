@@ -903,14 +903,14 @@
   VC.combinaison = function (lg,d,op) {
     return (message ? VR.message(message.sorte,message.texte) : "") + combinaison(lg,TXT[lg],d,op);
   };
-  VC.reglagesPosition = function (lg,d,op) {
+  VC.reglagesPosition = function (lg,d,op,liens) {
     var t=TXT[lg], en=lg==="en", attend=!d.ppp || !d.ssr;
     var attente=d.reglagesLus ? VR.inconnu(lg,t.inconnu) : (en?"Loading…":"Chargement…");
     return '<section class="p c12 plis">'+(message ? VR.message(message.sorte,message.texte) : "") +
       VC.pli("ppp-bases",en?"All PPP measurements":"Toutes les mesures PPP","",attend?attente:pppBases(lg,t,d,op)) +
       VC.pli("ppp-reglages",en?"Satellite check settings":"Réglages du contrôle par satellite","",attend?attente:reglagesSatellite(lg,t,d,op)) +
       VC.pli("ppp-voisines",en?"Neighbour check settings":"Réglages du contrôle par les voisines","",attend?attente:voisines(lg,t,d,op)) +
-      "</section>";
+      (liens||"")+"</section>";
   };
   VC.brancherCalcul = definition.brancher;
   VC.courbeDemo = function (lg,x) { return convergence(lg,TXT[lg],x) + comparaison(lg,TXT[lg],x); };
