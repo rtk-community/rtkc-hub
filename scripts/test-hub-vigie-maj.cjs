@@ -45,7 +45,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
   // o : page, suivi, release, role, largeur, theme, daltonien, langue, host (state fusionné)
   async function ouvrir(o) {
     const h = { ecritures: [], lues: 0, pages: 0, suivi: o.suivi, muet: false, release: o.release || Object.assign({}, VIDE, { state: 'a_jour' }) };
-    const api = copie(jeu(o.page.replace('.html', '.json')).api);
+    const api = copie(jeu((o.page === 'pages-publiques.html' ? 'serveur.html' : o.page).replace('.html', '.json')).api);
     for (const k of Object.keys(api)) { if (/^\/api\/v1\/host(\?|$)/.test(k)) { Object.assign(api[k].state, { updated_at: '2027-01-10T08:59:00Z' }, o.host); } }
     const ctx = await nav.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', viewport: { width: o.largeur || 1440, height: 900 }, serviceWorkers: 'block' });
     await ctx.addInitScript((c) => {
@@ -60,6 +60,11 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       if (req.method() !== 'GET') {
         h.ecritures.push([req.method(), p, req.postData() ? JSON.parse(req.postData()) : null]);
         if (o.refus) { return r.fulfill({ status: 409, json: { error: o.refus, code: 'conflict' } }); }
+        if (p === '/api/v1/host/request' && req.method() === 'DELETE') {
+          for (const [k,v] of Object.entries(api)) {
+            if (/^\/api\/v1\/host(\?|$)/.test(k)) Object.assign(v.state,{request:null,request_sent_at:null});
+          }
+        }
         return r.fulfill({ json: Object.assign({ ok: true }, o.reponse) });
       }
       if (p === SUIVI) { h.lues++; return h.suivi ? r.fulfill({ json: h.suivi }) : r.fulfill({ status: 404, json: { error: 'route inconnue' } }); }
@@ -170,7 +175,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
 
     // ---- 3. la page survit au redémarrage du hub
     for (const muet of ['502', 'coupe']) {
-      const s = await ouvrir({ page: 'serveur.html', suivi: suivi({ images: { backoffice: ['compilation', 5, 12] } }) });
+      const s = await ouvrir({ page: 'pages-publiques.html', suivi: suivi({ images: { backoffice: ['compilation', 5, 12] } }) });
       await s.b.waitFor();
       const champ = s.bloc.locator('main input[type="text"]:visible, main input:not([type]):visible').first();
       await champ.fill('Saisie en cours');
@@ -274,7 +279,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
     }
 
     // ---- 5. boutons refusés : grisés, avec la raison ; rendus à la fin
-    for (const [page, noms, libre] of [['mises-a-jour.html', ['Mettre à jour le système', 'Mettre à jour'], 'Rechercher'], ['serveur.html', ['Redémarrer…', 'Nettoyer les fichiers temporaires', 'Mettre à jour le système'], null]]) {
+    for (const [page, noms, libre] of [['mises-a-jour.html', ['Mettre à jour le système', 'Mettre à jour'], 'Rechercher'], ['serveur.html', ['Redémarrer…', 'Nettoyer…'], null]]) {
       const s = await ouvrir({ page, suivi: suivi(), release: DISPO, host: { updates: { apt_count: 3, reboot_required: false } } });
       await s.etat('en_cours');
       for (const nom of noms) { await s.bloc.locator('main button:disabled', { hasText: nom }).first().waitFor(); }
@@ -292,12 +297,12 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       ['sans nouvelles', suivi({ etat: 'sans_nouvelles', silence_s: 245 }), /la mise à jour du hub continue peut-être\./, false]]) {
       const s = await ouvrir({ page: 'serveur.html', suivi: vue, release: DISPO, host: { request: 'hub-update@v1.0.1', requested_by: 'Camille', requested_at: '2027-01-10T08:59:00Z', updates: { apt_count: 3, reboot_required: false } } });
       await s.b.waitFor();
-      for (const nom of ['Redémarrer…', 'Nettoyer les fichiers temporaires', 'Mettre à jour le système']) { await s.bloc.locator('main button:disabled', { hasText: nom }).first().waitFor(); }
-      ok(raison.test(await s.texte('main [data-gele]')), quoi + ' : redémarrer, nettoyer et paquets grisés, raison écrite');
-      eq(await s.bouton('Annuler la demande').isEnabled(), annuler, quoi + ' : « Annuler la demande » ' + (annuler ? 'actif' : 'grisé'));
+      for (const nom of ['Redémarrer…', 'Nettoyer…']) { await s.bloc.locator('main button:disabled', { hasText: nom }).first().waitFor(); }
+      ok(raison.test(await s.texte('main [data-gele]')), quoi + ' : redémarrer et nettoyer grisés, raison écrite');
+      eq(await s.bouton('Annuler').isEnabled(), annuler, quoi + ' : « Annuler la demande » ' + (annuler ? 'actif' : 'grisé'));
       await capture(s, 'serveur-' + (annuler ? 'demandee' : 'sans-nouvelles') + '-1440', true);
       if (annuler) {
-        await s.bouton('Annuler la demande').click();
+        await s.bouton('Annuler').click();
         s.h.suivi = AUCUN;
         await s.page.clock.runFor(6000);
         await s.bloc.locator('main button:enabled', { hasText: 'Redémarrer…' }).first().waitFor();
@@ -308,7 +313,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
     for (const page of ['serveur.html', 'mises-a-jour.html']) { // une autre action attend : elle s'annule encore
       const s = await ouvrir({ page, suivi: suivi(), release: DISPO, host: { request: 'reboot', requested_by: 'Camille', requested_at: '2027-01-10T08:59:00Z', updates: { apt_count: 3, reboot_required: false } } });
       await s.etat('en_cours');
-      await s.bouton('Annuler la demande').click();
+      await s.bouton(page === 'serveur.html' ? 'Annuler' : 'Annuler la demande').click();
       await s.page.getByText('Demande annulée.').first().waitFor();
       eq(s.h.ecritures, [['DELETE', '/api/v1/host/request', null]], page + ' : pendant la mise à jour, un redémarrage en attente s’annule');
       await s.fermer();
@@ -323,7 +328,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
     }
     { // demandée d'un onglet resté en arrière : refus du hub montré tel quel
       const s = await ouvrir({ page: 'serveur.html', suivi: AUCUN, refus: 'refusé : le hub se met à jour. À redemander quand le bandeau dira « terminée ».' });
-      await s.bouton('Nettoyer les fichiers temporaires').click();
+      await s.bloc.locator('#entretien').getByRole('button',{name:'Nettoyer…'}).click();
       await s.dlg.locator('.pied button').last().click();
       await s.page.getByText('refusé : le hub se met à jour. À redemander quand le bandeau dira « terminée ».').first().waitFor();
       ok(true, 'refus 409 du hub montré');
@@ -420,7 +425,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       ['demande trop ancienne', { last_action: la, requested_by: 'Camille', requested_at: '2027-01-10T07:30:00Z' }, /Demandée par.*inconnu/],
       ['refusée par la machine', { last_action: Object.assign({}, la, { action: 'upgrade', refus: 'maj_en_cours' }), requested_by: null, requested_at: null }, /Résultat.*refusée, le hub se mettait à jour/],
     ]) {
-      for (const [page, nom] of [['mises-a-jour.html', 'Compte rendu'], ['serveur.html', 'Voir la sortie']]) {
+      for (const [page, nom] of [['mises-a-jour.html', 'Compte rendu'], ['serveur.html', 'Voir le compte rendu']]) {
         const s = await ouvrir({ page, suivi: AUCUN, host: Object.assign({ updates: { apt_count: 3 } }, host) });
         await s.bouton(nom).first().click();
         const t = (await s.dlg.innerText()).replace(/\s+/g, ' ');

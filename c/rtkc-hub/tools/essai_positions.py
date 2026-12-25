@@ -52,7 +52,7 @@ def exercice(binaire, racine, mode):
                   'points=-1', 'limit=0', 'limit=201', 'autre=2']:
             appel('GET', 'positions?'+q, 400, jeton=lecteur)
         socle.psql(base, db, """
-          INSERT INTO bases(mountpoint,origin,state) VALUES ('TEST_A','own','active'),('TESTAB','own','active');
+          INSERT INTO bases(mountpoint,origin,state,country) VALUES ('TEST_A','local','active','FRA'),('TESTAB','local','active','FRA');
         """)
         doc = appel('GET', 'positions?q=test%5F&points=0', 200, jeton=lecteur)
         verifier(doc['items_total'] == 1 and doc['totals']['unchecked'] == 2, 'filtre littéral et totaux globaux')
