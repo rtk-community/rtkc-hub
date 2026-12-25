@@ -670,7 +670,11 @@
       return Promise.all([VR.lire(api, "/api/v1/me"), VC.lireDemo(api,"ginan"), VR.lireVbs(api)]).then(function (r0) {
         var x = r0[1];
         if (VC.demoActif(x)) { return { me: r0[0], ssr: x.ssr, ppp: x.ppp, bases: Array.isArray(x.bases) ? x.bases : null, res: x.resources, vbs: r0[2], demoGinan: x }; }
-        return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources"),
+        return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources").catch(function (e) {
+            // Le budget est une lecture indépendante de la réception des corrections.
+            if (e instanceof Vigie.Muet) { return null; }
+            throw e;
+          }),
           VR.lire(api, "/api/v1/ssr/ginan/observation")]).then(function (r) {
           return { demoIllisible:!x, me: r0[0], ssr: r[0], ppp: r[1], bases: r[2] && Array.isArray(r[2].items) ? r[2].items : null, res: r[3], vbs: r0[2], gobs: r[4] };
         });
@@ -792,6 +796,7 @@
         var c = location.hash && $(location.hash.slice(1));
         if (c && main.contains(c)) {
           for (var pli=c.closest("details");pli;pli=pli.parentElement.closest("details")) { pli.open = true; }
+          if (c.id === "gn-budget") { c.querySelector("summary")?.focus({preventScroll:true}); }
           c.scrollIntoView({block:"start"});
         }
       }
