@@ -282,7 +282,8 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
 8. **L'annoncer aux hubs installés** : par une modification relue de `main`, ajouter la version à
    [`deploy/versions-publiees.json`](../deploy/versions-publiees.json) (paragraphe 4 bis).
    **Jamais avant l'étape 7** : une étiquette qui n'existe pas encore est ignorée, et les hubs
-   écrivent « impossible à vérifier » tant qu'elle est dans la liste.
+   écrivent « impossible à vérifier » tant qu'elle est dans la liste. C'est aussi cette liste que lit
+   `deploy/installer-debian.sh` : **tant qu'elle est vide, il refuse d'installer**.
 
 En cas d'échec d'une tâche : la relancer (« Re-run jobs », dans les 24 heures ; au-delà,
 « Re-run all jobs »), ou lancer le flux à la main sur l'étiquette. Si un brouillon existe déjà pour cette étiquette, le flux refuse de l'écraser : le
@@ -350,6 +351,10 @@ Les essais du dépôt refusent un fichier mal formé. Un hub, lui, ignore l'entr
 « impossible à vérifier » plutôt que « à jour ».
 
 ## 5. Vérifier une version téléchargée, puis l'installer
+
+Sur une Debian 13 neuve, `deploy/installer-debian.sh` fait tout ce paragraphe seul, avec la clé
+publique qu'il porte ([`docs/exploitation.md`](exploitation.md#installation-sur-une-debian-13-neuve)).
+Ce qui suit est la marche à la main.
 
 Chaque version porte trois fichiers : l'archive `rtkc-hub-<version>.tar.gz`, `SHA256SUMS`
 (l'empreinte de l'archive) et `SHA256SUMS.sig` (la signature de `SHA256SUMS` par la clé de
@@ -443,18 +448,23 @@ première comparaison porte sur le contenu des fichiers et sur les liens (compar
 liens, sans les suivre), la seconde sur la liste des fichiers exécutables, que `diff -r` ne
 regarde pas. Ces commandes demandent `bash` et les outils GNU (`diff`, `find`). Faites cette
 comparaison sous Linux : sous Windows, `git` peut changer les fins de ligne. **Limite
-importante :** un clone posé sur une étiquette n'est sur aucune branche. Lancé sans argument,
-`deploy/update.sh` (et le bouton « Mettre à jour le hub » de Vigie) le fait alors avancer vers le
-dernier code de la branche par défaut du dépôt. Ce n'est pas une version publiée, et rien n'y est
-vérifié. Ce comportement est rejoué sur un petit dépôt d'essai (`deploy/test-maj-suivi.py`) ; il n'a
-pas été essayé sur un hub installé.
+importante :** un clone posé sur une étiquette n'est sur aucune branche. Le bouton « Mettre à jour le
+hub » de Vigie, `deploy/update.sh main`, et `deploy/update.sh` sans argument si l'étiquette n'est pas
+dans la liste des versions publiées, le font alors avancer vers le dernier code de la branche par
+défaut du dépôt. Ce n'est pas une version publiée, et rien n'y est vérifié. Ce comportement est rejoué
+sur de petits dépôts d'essai (`deploy/test-maj-suivi.py`, `deploy/test-update-relance.sh`) ; il n'a pas
+été essayé sur un hub installé.
 
 **Pour passer d'une version publiée à la suivante**, et à rien d'autre : le bouton « Mettre à
 jour » de Système › Mises à jour, ou
 
 ```sh
-sudo ./deploy/update.sh --version v1.0.1
+sudo ./deploy/update.sh                    # la dernière version publiée
+sudo ./deploy/update.sh --version v1.0.1   # celle-ci
 ```
+
+Sans argument, `update.sh` ne reste sur les versions publiées que si une version publiée est installée
+([exploitation](exploitation.md#mises-à-jour)).
 
 La version doit être dans la liste des versions publiées et ne pas être suspendue ; un hub déjà
 plus récent n'est pas ramené en arrière. La signature de l'archive n'est pas vérifiée par cette
@@ -496,9 +506,13 @@ pas été essayé.
 - **L'installation depuis une archive n'a pas été essayée.** `deploy/install.sh` part du dossier
   où il se trouve et n'appelle pas `git`, mais aucune installation complète n'a été faite depuis
   une archive publiée, ni sur un PC ni sur un Raspberry Pi.
+- **`deploy/installer-debian.sh` n'a jamais pris une vraie version** : il a été essayé avec une
+  version et une clé d'essai, jusqu'à l'appel de `deploy/install.sh`. Il ne lit pas
+  `VERSION_MINIMALE` : il ne prend que la plus haute version non suspendue de la liste de `main`.
 - **La mise à jour ne vérifie aucune signature.** `deploy/update.sh` passe par `git` : avec
   `--version`, il installe le commit de l'étiquette, après avoir contrôlé qu'elle est dans la
-  liste des versions publiées et dans `main` ; sans argument, il suit une branche. Dans les deux
+  liste des versions publiées et dans `main` ; sans argument, il fait de même avec la dernière version
+  publiée si une version publiée est installée, et suit une branche sinon. Dans tous les
   cas, il fait confiance au dépôt. Un hub installé depuis l'archive, sans `git`, ne reçoit
   aucune annonce : Vigie y écrit « impossible à vérifier ».
 - **L'annonce d'une version n'a jamais servi pour de vrai.** Aucune version du hub n'est encore
@@ -579,15 +593,15 @@ Ne la relevez jamais au-delà de la dernière version publiée : plus rien ne se
 **Changer de clé** touche **les deux dépôts**, le hub et la Station, puisqu'ils partagent la
 clé : nouvelle clé (créée comme le décrit la page de publication de la Station), nouveau secret
 à la place de l'ancien dans chaque dépôt (`CLE_PUBLICATION_HUB` ici, paragraphe 2, étape 4),
-nouvelle clé publique dans `deploy/cle-publication.pub` et dans `deploy/verifier-version.sh`
-par une modification relue, une ligne dans cette page et dans `CHANGELOG.md`, puis une nouvelle
+nouvelle clé publique dans `deploy/cle-publication.pub`, `deploy/verifier-version.sh` et
+`deploy/installer-debian.sh` par une modification relue, une ligne dans cette page et dans `CHANGELOG.md`, puis une nouvelle
 version signée avec la nouvelle clé. Le script ne porte qu'une clé : dès que la modification est
 dans `main`, l'ancienne n'est plus acceptée.
 
 ```sh
 cle='ed25519:…'        # la nouvelle clé publique
 printf '%s\n' "$cle" > deploy/cle-publication.pub
-sed -i "s#^CLE_PUBLICATION=\".*\"\$#CLE_PUBLICATION=\"$cle\"#" deploy/verifier-version.sh
+sed -i "s#^CLE_PUBLICATION=\".*\"\$#CLE_PUBLICATION=\"$cle\"#" deploy/verifier-version.sh deploy/installer-debian.sh
 python3 -I tools/signature_publication.py depot
 python3 -I deploy/test-signature-publication.py
 ```

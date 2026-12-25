@@ -102,21 +102,32 @@ clair, sur ordinateur et sur téléphone. Son menu a sept rubriques :
 
 ## Installation rapide
 
-Les versions publiées sont sur la page « Releases » du dépôt. Première version candidate :
-`1.0.0-rc.1`, pour essais ([notes de version](docs/notes-de-version/1.0.0-rc.1.md)).
-Chaque version est signée : téléchargez-la et vérifiez-la avant de l'installer, comme le décrit
-[`docs/publication.md`](docs/publication.md), paragraphe 5. On peut aussi installer depuis le
-dépôt, comme ci-dessous : on installe alors l'état du jour de la branche `main`, qui n'est pas
-une version publiée et n'est pas signé. La machine visée est un petit serveur ARM64 (par exemple
-un Raspberry Pi 5) sous **Debian 13** minimale.
+La machine visée est un petit serveur ARM64 (par exemple un Raspberry Pi 5) ou x86, neuf, sous
+**Debian 13** minimale, avec 2 Go de mémoire et 10 Go libres au moins. Connecté en SSH :
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
-sudo ./deploy/install.sh            # options : sudo ./deploy/install.sh --help
+sudo apt-get update && sudo apt-get install -y curl ca-certificates
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+sudo bash installer-debian.sh       # serveur loué : ajoutez --vps
 ```
 
-Le script installe Docker, la synchronisation de l'heure, les mises à jour de sécurité et
+Sans `sudo` sur la machine : passez en root avec `su -`, et tapez les mêmes lignes sans `sudo`.
+
+Le script [`installer-debian.sh`](deploy/installer-debian.sh) contrôle la machine, met Debian à
+jour après votre accord, télécharge la dernière version **publiée**, vérifie sa signature, puis
+lance l'installation dans `/opt/rtkc-hub`. S'il faut redémarrer, ou si la connexion est coupée,
+**relancez la même commande** : il reprend. Tant qu'aucune version n'est publiée, il le dit et
+s'arrête sans rien changer. Détails et usage sans question :
+[`docs/exploitation.md`](docs/exploitation.md#installation-sur-une-debian-13-neuve).
+
+Les versions publiées sont sur la page « Releases » du dépôt. Première version candidate :
+`1.0.0-rc.1`, pour essais ([notes de version](docs/notes-de-version/1.0.0-rc.1.md)).
+Pour tout faire à la main : [`docs/publication.md`](docs/publication.md), paragraphe 5. Pour
+essayer l'état du jour de la branche `main`, qui n'est ni publié ni signé :
+`git clone https://github.com/rtk-community/rtkc-hub`, puis `sudo ./deploy/install.sh` dans ce
+dossier.
+
+`deploy/install.sh`, que le premier script appelle, installe Docker, la synchronisation de l'heure, les mises à jour de sécurité et
 WireGuard, pose un pare-feu (`--sans-pare-feu` pour s'en passer), crée les secrets dans `.env`,
 construit les images sur la machine (15 à 30 minutes la première fois sur un Raspberry Pi,
 d'après le script : durée non mesurée) et démarre l'ensemble. Il demande le mot de passe du
@@ -126,15 +137,20 @@ fin, avec l'adresse du back-office : notez-le. Le pare-feu est retiré de lui-m�
 installé mais pas appliqué.
 
 Les essais automatiques vérifient que l'ensemble démarre dans Docker avec un fichier `.env`
-préparé comme le fait le script, sur une machine x86 et sans WireGuard. Le script entier
-(paquets, WireGuard, pare-feu) sur Debian 13 ou sur un Raspberry Pi, et l'option `--vps`, ne sont
-rejoués par aucun essai automatique.
+préparé comme le fait le script, sur une machine x86 et sans WireGuard. Ils jouent aussi
+`installer-debian.sh` dans un conteneur Debian 13 x86, jusqu'à l'appel de `deploy/install.sh`.
+`deploy/install.sh` en entier (paquets, WireGuard, pare-feu) sur Debian 13 ou sur un Raspberry Pi,
+et l'option `--vps`, ne sont rejoués par aucun essai automatique.
 
-- Serveur loué (VPS x86) : `sudo ./deploy/install.sh --vps`, voir
+- Serveur loué (VPS x86) : option `--vps`, voir
   [`docs/deploiement-vps.md`](docs/deploiement-vps.md).
 - Choix de la machine : [`docs/materiel/micro-ordinateurs.md`](docs/materiel/micro-ordinateurs.md).
-- Mise à jour : `sudo ./deploy/update.sh` (sauvegarde de la base, récupération du code,
-  reconstruction, redémarrage).
+- Mise à jour du hub : `cd /opt/rtkc-hub && sudo ./deploy/update.sh` (sauvegarde de la base,
+  récupération du code, reconstruction, redémarrage). Un hub installé depuis une version publiée
+  passe à la dernière version publiée ; s'il n'y en a pas de plus récente, elle le dit et ne change
+  rien. `sudo ./deploy/update.sh main` prend le dernier code de `main`, publié ou non ; ensuite, ou
+  sur un hub installé depuis `main`, la commande sans option suit `main`. Elle signale les mises à
+  jour de Debian en attente, sans les installer.
 - Essai sur un PC Windows avec Docker Desktop : `deploy/install.ps1` (pour essayer seulement).
 
 **Deux fonctions facultatives ont leur guide pas à pas**, à suivre une fois le hub installé :

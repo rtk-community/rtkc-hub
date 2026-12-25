@@ -144,8 +144,10 @@ gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 NEW_ADMIN=""
 if [ ! -f .env ]; then
   say "Création de .env (secrets générés)"
-  # Créé fermé : les secrets n'y sont jamais lisibles par les autres comptes de la machine.
-  ( umask 077; cp .env.example .env )
+  # Créé fermé : les secrets n'y sont jamais lisibles par les autres comptes de la machine. Il ne prend
+  # son nom qu'une fois complet : coupé à la question du mot de passe, un .env sans secrets resterait.
+  rm -f .env.neuf
+  ( umask 077; cp .env.example .env.neuf )
   # Mot de passe administrateur : demandé (saisie masquée) ou généré ; jamais de mot de passe
   # connu d'avance. Il ne reste dans .env que jusqu'au premier démarrage (retiré plus bas) et
   # n'est affiché qu'une fois, à la fin. Oublié : docker compose exec backoffice hubctl reset-password admin.
@@ -171,9 +173,10 @@ if [ ! -f .env ]; then
     -e "s/^NTRIP_SERVICE_PASSWORD=.*/NTRIP_SERVICE_PASSWORD=$(gen 32)/" \
     -e "s/^JWT_SECRET=.*/JWT_SECRET=$(gen 64)/" \
     -e "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$NEW_ADMIN/" \
-    -e "s/^HOST_AGENT_TOKEN=.*/HOST_AGENT_TOKEN=$(gen 40)/" .env
-  chmod 600 .env
-  [ -n "$SUDO_USER_NAME" ] && chown "$SUDO_USER_NAME" .env || true
+    -e "s/^HOST_AGENT_TOKEN=.*/HOST_AGENT_TOKEN=$(gen 40)/" .env.neuf
+  chmod 600 .env.neuf
+  [ -n "$SUDO_USER_NAME" ] && chown "$SUDO_USER_NAME" .env.neuf || true
+  mv -f .env.neuf .env
 else
   say ".env existant conservé"
   chmod 600 .env

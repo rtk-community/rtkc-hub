@@ -135,7 +135,8 @@ run_request() {
         journalctl --vacuum-size=200M 2>&1 || code=1
         exit "$code") || ok=false ;;
     hub-update)
-      out=$(set -o pipefail; cd "$HUB_DIR" && ./deploy/update.sh 2>&1 | tail -60) || code=$? ;;
+      # HEAD : la branche suivie, même quand une version publiée est en place.
+      out=$(set -o pipefail; cd "$HUB_DIR" && ./deploy/update.sh HEAD 2>&1 | tail -60) || code=$? ;;
     hub-update@*)
       out=$(set -o pipefail; cd "$HUB_DIR" && ./deploy/update.sh --version "${req#hub-update@}" 2>&1 | tail -60) || code=$? ;;
     reboot)
