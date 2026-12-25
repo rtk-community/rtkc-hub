@@ -424,7 +424,7 @@ async function testCandidat(browser) {
   await ctrl(page,".subs a[href='moteurs.html']").click();
   await ctrl(page,"#engines").waitFor();
   // VBS, PPP et SSR existent dans le hub : leur fiche mène à leur page. MRTKLIB et RTKLIB-EX n'y sont pas : aucune fiche.
-  for (const [id,cible] of [["vbs","vbs.html"],["ppp","ginan.html#ppp-bases"],["ssr","ssr.html"]]) {
+  for (const [id,cible] of [["vbs","vbs.html"],["ppp","positions.html#ppp-bases"],["ssr","ssr.html"]]) {
     const fiche = ctrl(page,'[data-engine="'+id+'"]');
     assert.match(await fiche.innerText(),/Réglé dans sa propre page/);
     assert.equal(await fiche.locator('a[href="'+cible+'"]').count(),1);
