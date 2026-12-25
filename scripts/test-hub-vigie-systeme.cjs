@@ -133,11 +133,11 @@ function ok(cond, quoi) {
     const host = (await api(p, 'GET', '/api/v1/host')).j;
     if (a['jeton-agent']) {
       const txt = await V(p).locator('main').textContent();
-      ok(txt.includes('Machine d’essai · 4 cœurs') && txt.includes('Debian 12'), 'serveur : machine et système lus du relevé');
+      ok(txt.includes('essai · Machine d’essai') && txt.includes('4 cœurs') && txt.includes('Debian 12'), 'serveur : machine et système lus du relevé');
       ok(txt.includes('service-essai') && txt.includes('eth0'), 'serveur : conteneurs et interfaces du relevé');
       ok(host.last && host.last.cpu_pct === 12.5, 'serveur : relevé gardé par le hub');
       ok(txt.includes('Casterversion 1.4.2'), 'serveur : version du caster lue de l’étiquette de son image');
-      ok(txt.includes('synchronisée (NTP du système) · erreur estimée 0,25 ms'), 'serveur : heure synchronisée (NTP) lue par l’agent');
+      ok(txt.includes('à l’heure · 0,25 ms'), 'serveur : heure synchronisée (NTP) lue par l’agent');
       ok(txt.includes('2 commits en retard sur la branche main'), 'serveur : suggestion du hub en français');
       // Anglais : suggestions traduites par la page (le hub rend du français).
       await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
@@ -145,26 +145,28 @@ function ok(cond, quoi) {
       const ten = await V(p).locator('main').textContent();
       ok(ten.includes('Hub update') && ten.includes('2 commits behind on branch main: « Update the hub » button (deploy/update.sh).'), 'serveur : suggestion traduite en anglais');
       ok(!/en retard|Mise à jour du hub/.test(ten), 'serveur : plus de français dans les suggestions anglaises');
-      ok(ten.includes('synchronised (system NTP)'), 'serveur : heure en anglais');
+      ok(ten.includes('in sync · 0.25 ms'), 'serveur : heure en anglais');
       await p.evaluate(() => localStorage.setItem('rtkc.lang', 'fr'));
       await aller(p, 'serveur.html');
     }
     // Titre et nom du réseau : enregistrés, relus au hub et dans la page rechargée.
-    await p.fill('#f752826', 'Hub d’essai Vigie');
-    await p.fill('#sy-reseau', 'Réseau d’essai');
-    ok(await V(p).locator('.fd.mod #f752826').count() === 1, 'serveur : champ du titre marqué « modifié »');
-    await cliquerPuis(p, bouton(section(p, 'Titre affiché'), 'Enregistrer'), 'PUT', /\/api\/v1\/branding$/);
+    await aller(p, 'pages-publiques.html');
+    await p.fill('#pp-0', 'Hub d’essai Vigie');
+    await p.fill('#pp-1', 'Réseau d’essai');
+    ok(await V(p).locator('.fd.mod #pp-0').count() === 1, 'serveur : champ du titre marqué « modifié »');
+    await cliquerPuis(p, bouton(section(p, 'Noms affichés'), 'Enregistrer'), 'PUT', /\/api\/v1\/branding$/);
     eq((await api(p, 'GET', '/api/v1/branding/name')).j.name, 'Hub d’essai Vigie', 'serveur : titre relu au hub');
     eq((await api(p, 'GET', '/api/v1/branding')).j.tagline, 'Réseau d’essai', 'serveur : nom du réseau relu au hub');
-    await aller(p, 'serveur.html');
-    eq(await p.inputValue('#f752826'), 'Hub d’essai Vigie', 'serveur : titre relu dans la page');
+    await aller(p, 'pages-publiques.html');
+    eq(await p.inputValue('#pp-0'), 'Hub d’essai Vigie', 'serveur : titre relu dans la page');
     ok((await V(p).locator('header').textContent()).includes('Hub d’essai Vigie'), 'serveur : titre affiché dans l’en-tête');
+    await aller(p, 'serveur.html');
     // Nettoyage demandé à l'agent : enregistré, puis annulé par la page (rien n'est exécuté ici).
-    await bouton(V(p).locator('main'), 'Nettoyer les fichiers temporaires').click();
+    await bouton(V(p).locator('#entretien'), 'Nettoyer…').click();
     ok(await dlg(p).getAttribute('role') === 'dialog' && await dlg(p).getAttribute('aria-modal') === 'true', 'serveur : fenêtre de confirmation (dialog modal)');
-    await cliquerPuis(p, bouton(dlg(p), 'Nettoyer les fichiers temporaires'), 'POST', /\/host\/request$/);
+    await cliquerPuis(p, bouton(dlg(p), 'Nettoyer'), 'POST', /\/host\/request$/);
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'prune', 'serveur : nettoyage demandé et enregistré');
-    await cliquerPuis(p, bouton(V(p).locator('main'), 'Annuler la demande'), 'DELETE', /\/host\/request$/);
+    await cliquerPuis(p, bouton(V(p).locator('main'), 'Annuler'), 'DELETE', /\/host\/request$/);
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, null, 'serveur : demande annulée par la page');
     // Redémarrage : Échap ferme la fenêtre sans rien demander ; puis demandé et annulé.
     await bouton(V(p).locator('main'), 'Redémarrer…').click();
@@ -172,19 +174,21 @@ function ok(cond, quoi) {
     ok(await dlg(p).count() === 0, 'serveur : Échap ferme la fenêtre');
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, null, 'serveur : rien demandé après Échap');
     await bouton(V(p).locator('main'), 'Redémarrer…').click();
-    await cliquerPuis(p, bouton(dlg(p), 'Redémarrer le serveur'), 'POST', /\/host\/request$/);
+    await cliquerPuis(p, bouton(dlg(p), 'Redémarrer'), 'POST', /\/host\/request$/);
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'reboot', 'serveur : redémarrage demandé et enregistré');
     eq((await api(p, 'DELETE', '/api/v1/host/request')).s, 200, 'serveur : demande de redémarrage retirée (aucune action réelle)');
+    await aller(p, 'secours.html#etat');
     // Fenêtre de maintenance : déclarée puis annulée.
     if ((await api(p, 'GET', '/api/v1/maintenance/windows')).s === 200) {
-      await aller(p, 'serveur.html');
       const motif = 'essai de la page ' + Date.now();
       await p.fill('#mw-motif', motif);
       await cliquerPuis(p, bouton(V(p).locator('main'), 'Déclarer la fenêtre'), 'POST', /\/maintenance\/windows$/);
       const w = (await api(p, 'GET', '/api/v1/maintenance/windows')).j.windows.filter((f) => f.reason === motif);
       ok(w.length === 1, 'serveur : fenêtre de maintenance déclarée');
       const ligne = section(p, 'Fenêtres de maintenance').locator('tr', { hasText: motif });
-      await cliquerPuis(p, ligne.getByRole('button'), 'POST', /\/cancel$/);
+      const fin = await ligne.getByRole('button').textContent();
+      await ligne.getByRole('button').click();
+      await cliquerPuis(p, bouton(dlg(p), fin.trim() === 'Annuler' ? 'Annuler la fenêtre' : 'Terminer maintenant'), 'POST', /\/cancel$/);
       const w2 = (await api(p, 'GET', '/api/v1/maintenance/windows')).j.windows.filter((f) => f.reason === motif);
       ok(w2.length === 1 && w2[0].state !== 'a_venir' && w2[0].state !== 'en_cours', 'serveur : fenêtre annulée (' + w2[0].state + ')');
     }
@@ -195,11 +199,15 @@ function ok(cond, quoi) {
       eq((await api(p, 'GET', '/api/v1/bascule/controle')).j.settings.facteur_docker, 6, 'serveur : contrôle de bascule enregistré');
     }
     // Politique de sécurité : passe en rapport seulement, puis revient en bloquant par la page.
-    await p.selectOption('#csp-mode', 'rapport');
-    await cliquerPuis(p, bouton(section(p, 'Sécurité des pages'), 'Enregistrer'), 'PUT', /\/security\/csp$/);
+    await aller(p, 'pages-publiques.html');
+    await p.locator('#pp-avance summary').click();
+    const blocage = p.locator('#pp-avance [role=switch]');
+    eq(await blocage.getAttribute('aria-checked'), 'true', 'pages : politique bloquante au départ');
+    await cliquerPuis(p, blocage, 'PUT', /\/security\/csp$/);
     eq((await api(p, 'GET', '/api/v1/security/csp')).j.mode, 'rapport', 'serveur : mode de la politique enregistré');
-    await p.selectOption('#csp-mode', 'bloquant');
-    await cliquerPuis(p, bouton(section(p, 'Sécurité des pages'), 'Enregistrer'), 'PUT', /\/security\/csp$/);
+    eq(await blocage.getAttribute('aria-checked'), 'false', 'pages : rapport seul après relecture');
+    await blocage.click();
+    await cliquerPuis(p, bouton(dlg(p), 'Bloquer'), 'PUT', /\/security\/csp$/);
     eq((await api(p, 'GET', '/api/v1/security/csp')).j.mode, 'bloquant', 'serveur : retour au mode bloquant');
 
     // ---------- Comptes et droits ----------
@@ -550,12 +558,15 @@ function ok(cond, quoi) {
     eq((await api(p, 'GET', '/api/v1/legal/conditions?lang=fr')).j.draft_md, null, 'textes légaux : retour au modèle');
 
     // ---------- Ressources ----------
-    await aller(p, 'ressources.html');
+    await aller(p, 'serveur.html');
     if (a['jeton-agent']) {
       ok((await V(p).locator('main').textContent()).includes('service-essai'), 'ressources : mémoire des services lue du relevé');
+      await aller(p, 'ginan.html');
+      const budget = V(p).locator('#gn-budget');
+      await budget.locator('summary').click();
       await p.fill('#f175486', '2');
       await p.fill('#f520351', '4');
-      await bouton(V(p).locator('main'), 'Enregistrer').click();
+      await bouton(budget, 'Enregistrer').click();
       await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'POST', /\/host\/resources$/);
       const pol = (await api(p, 'GET', '/api/v1/host/resources')).j.policy;
       ok(pol.desired && pol.desired.cpus === 2 && pol.desired.memory_mib === Math.round(4e9 / 1048576), 'ressources : budget de Ginan relu au hub');
