@@ -415,6 +415,44 @@ static int str_cmp(const void *a, const void *b)
 	return c ? c : (x->len < y->len ? -1 : x->len > y->len ? 1 : 0);
 }
 
+/* La grille repart à zéro chaque dimanche GPS, comme dans take_epoch.
+ * Les deux bornes sont incluses. Ne pas compter deux fois le dimanche. */
+static size_t points_grille(ge_epoch from, ge_epoch to, double step)
+{
+	int64_t a, b;
+	double x, y;
+	ge_epoch_to_gps(from, &a, &x);
+	ge_epoch_to_gps(to, &b, &y);
+	double n = (double)(b - a) * ceil(604800.0 / step) + floor(y / step) - ceil(x / step) + 1;
+	return n > 0 && n < (double)SIZE_MAX ? (size_t)n : 0;
+}
+
+/* Le plus petit écart de grille observé évite de prendre une lacune pour
+ * le pas de la base. Les durées de verrouillage RTCM sont des minima. */
+static double pas_et_sauts(epochs_t *ep, double step)
+{
+	double pas = INFINITY;
+	for (size_t i = 1; i < ep->n; i++) {
+		ge_epoch_obs *e = &ep->v[i], *avant = e - 1;
+		double k = round(ge_epoch_diff(e->t, avant->t) / step);
+		if (k >= 1)
+			pas = fmin(pas, k * step);
+		for (size_t j = 0; j < e->n_sats; j++) {
+			ge_sat_obs *s = &e->sats[j];
+			const ge_sat_obs *a = ge_epoch_obs_sat(avant, s->sat);
+			if (!a)
+				continue;
+			for (size_t q = 0; q < s->n_signals; q++) {
+				ge_obs_signal *v = &s->signals[q];
+				const ge_obs_signal *u = ge_sat_obs_signal(a, v->sig);
+				if (v->has_lock && u && u->has_lock && v->lock_ms < u->lock_ms)
+					v->slip = true;
+			}
+		}
+	}
+	return isfinite(pas) ? pas : step;
+}
+
 int mh_archive_build(const mh_arch_hour *files, size_t nfiles, const mh_arch_request *r, mh_arch_product *p, char *err,
 		     size_t el)
 {
@@ -461,26 +499,17 @@ int mh_archive_build(const mh_arch_hour *files, size_t nfiles, const mh_arch_req
 	}
 	ge_epoch_obs e;
 	while (ge_feeder_flush(&fd, &e)) {
-		if (ge_epoch_diff(e.t, from) >= -1e-3 && ge_epoch_diff(e.t, to) <= 1e-3 &&
-		    (ep.n == 0 || fabs(ge_epoch_diff(ep.v[ep.n - 1].t, e.t)) > 1e-3)) {
-			retain_systems(&e, r);
-			if (e.n_sats) {
-				if (keep(&ep, &e) != 0) {
-					snprintf(err, el, "mémoire");
-					goto out;
-				}
-				continue;
-			}
+		if (take_epoch(&ep, &e, r, from, to, step) != 0) {
+			snprintf(err, el, "mémoire");
+			goto out;
 		}
-		ge_epoch_obs_free(&e);
 	}
 	if (stable_sort(&ep) != 0) {
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
-	double span = fmax(ge_epoch_diff(to, from), 0.0);
-	double ex = floor(span / step);
-	p->expected = (ex >= 1.8e19 ? SIZE_MAX - 1 : (size_t)ex) + 1;
+	p->expected = points_grille(from, to, step);
+	p->interval_s = pas_et_sauts(&ep, step);
 	/* Trous : écarts de plus de deux pas, plus le début et la fin manquants. */
 	size_t gcap = 0;
 	bool gok = true;
@@ -550,7 +579,7 @@ int mh_archive_build(const mh_arch_hour *files, size_t nfiles, const mh_arch_req
 	memcpy(h.approx_xyz, r->xyz, sizeof h.approx_xyz);
 	h.antenna_delta_hen[0] = r->antenna_height_m;
 	h.has_interval = true;
-	h.interval = step;
+	h.interval = p->interval_s;
 	/* glo_channels : satellites de la navigation qui ont un canal GLONASS */
 	size_t total = 0;
 	(void)ge_nav_store_sats(&fd.nav, nullptr, 0, &total);

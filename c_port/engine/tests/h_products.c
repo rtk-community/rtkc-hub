@@ -1,4 +1,6 @@
 /* Parité de gnss_engine::products (lot 2c). */
+#include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -287,6 +289,85 @@ void sb_nav(sb_t *o, const ge_nav_store *nav)
     }
 }
 
+/* Vérifier et compter chaque valeur C avant de rétablir les seuls champs
+ * historiques pour la comparaison intégrale des octets avec l'oracle. */
+static bool nav_d19(char buf[32], double v)
+{
+    if (snprintf(buf, 32, "%19.12E", v) != 19 || buf[15] != 'E') return false;
+    buf[15] = 'D';
+    return true;
+}
+
+static bool nav_remettre(char *p, double valeur, double ancienne)
+{
+    char champ[32];
+    if (!nav_d19(champ, valeur) || memcmp(p, champ, 19) || !nav_d19(champ, ancienne)) return false;
+    memcpy(p, champ, 19);
+    return true;
+}
+
+static bool nav_parite(const ge_nav_store *st, ge_rinex_version ver, ge_string *s)
+{
+    char *p = strstr(s->s, "END OF HEADER");
+    if (!p || !(p = strchr(p, '\n'))) return false;
+    char *dest = ++p;
+    size_t ns = 0;
+    (void)ge_nav_store_sats(st, nullptr, 0, &ns);
+    gc_sat *sats = case_alloc((ns + 1) * sizeof *sats);
+    (void)ge_nav_store_sats(st, sats, ns, &ns);
+    for (size_t i = 0; i < ns; i++) {
+        size_t n = 0;
+        while (ge_nav_store_all(st, sats[i], n)) n++;
+        const ge_ephemeris **ep = case_alloc((n + 1) * sizeof *ep);
+        for (size_t j = 0; j < n; j++) {
+            size_t k = j;
+            const ge_ephemeris *e = ge_nav_store_all(st, sats[i], j);
+            while (k && ge_epoch_diff(ge_eph_toe(ep[k - 1]), ge_eph_toe(e)) > 0) {
+                ep[k] = ep[k - 1];
+                k--;
+            }
+            ep[k] = e;
+        }
+        for (size_t j = 0; j < n; j++) {
+            const ge_ephemeris *e = ep[j];
+            int suite = e->glonass ? (ver == GE_RINEX_V304 ? 3 : 4) : 7;
+            for (int l = ver == GE_RINEX_V402 ? -1 : 0; l <= suite; l++) {
+                char *fin = strchr(p, '\n');
+                if (!fin) return false;
+                size_t len = (size_t)(fin - p) + 1;
+                if (l == 6 && sats[i].sys == GC_GALILEO) {
+                    unsigned h = e->k.health;
+                    unsigned bits = e->k.source == GE_SRC_GAL_FNAV ? (h % 8) * 8 : h % 8 + (h / 8 % 8) * 64;
+                    if (len < 43 || !nav_remettre(p + 23, bits, h)) return false;
+                    c_ok();
+                }
+                if (e->glonass && l == 0) {
+                    double utc = ge_epoch_to_unix_utc(e->g.toe, nullptr);
+                    double t = fmod(utc + 4 * 86400.0, 604800.0);
+                    if (t < 0) t += 604800.0;
+                    if (len < 81 || !nav_remettre(p + 61, t, ge_epoch_to_glonass_tod(e->g.toe, nullptr))) return false;
+                    c_ok();
+                }
+                if (e->glonass && l == 4 && ver == GE_RINEX_V305) {
+                    char champ[32];
+                    if (len != 81 || strspn(p, " ") < 23 || !nav_d19(champ, e->g.dtaun) ||
+                        memcmp(p + 23, champ, 19) || memcmp(p + 42, " 1.500000000000D+01", 19) ||
+                        strspn(p + 61, " ") != 19) return false;
+                    c_ok();
+                } else {
+                    memmove(dest, p, len);
+                    dest += len;
+                }
+                p = fin + 1;
+            }
+        }
+    }
+    if (p != s->s + s->len) return false;
+    s->len = (size_t)(dest - s->s);
+    *dest = '\0';
+    return true;
+}
+
 static bool h_nav(tr_t *in, sb_t *out)
 {
     ge_rinex_version ver = (ge_rinex_version)tr_u(in);
@@ -304,7 +385,7 @@ static bool h_nav(tr_t *in, sb_t *out)
     size_t tn;
     const char *text = (const char *)tr_x(in, &tn);
     ge_string s = {0};
-    if (ok && ge_write_rinex_nav_dated(&st, ver, created, &s) == GC_OK)
+    if (ok && ge_write_rinex_nav_dated(&st, ver, created, &s) == GC_OK && nav_parite(&st, ver, &s))
         sb_str(out, &s);
     else
         ok = false;

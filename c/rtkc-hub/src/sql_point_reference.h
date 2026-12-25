@@ -3,13 +3,15 @@
 /*
  * Requêtes PROPRES AU HUB C qui lisent la référence d'une base avec son point (ref_point), l'antenne
  * annoncée et la hauteur de l'ARP (point_reference.h). Les requêtes du Rust qu'elles remplacent
- * restent dans sql_rust.h, inchangées ; les quatre colonnes ajoutées sont toujours les dernières et se
+ * restent dans sql_rust.h, inchangées ; les quatre colonnes relatives au point se
  * lisent par mh_position_antenne_lue.
  */
 #ifndef MH_SQL_POINT_REFERENCE_H
 #define MH_SQL_POINT_REFERENCE_H
 
 #include <stdlib.h>
+#include <jansson.h>
+#include "chrono.h"
 
 #include "db.h"
 #include "point_reference.h"
@@ -38,10 +40,36 @@ NODISCARD static inline bool mh_position_antenne_lue(const PGresult *r, int i, i
 	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_frame, " SQL_POINT_COLONNES                         \
 	" FROM bases b WHERE b.mountpoint = $1"
 
+/* Même instantané que les coordonnées. L'historique date les changements
+ * sans garantir que les coordonnées antérieures sont disponibles. */
+#define SQL_DERNIERE_REFERENCE                                                                    \
+	", (SELECT max(g.started_at) FROM station_generations g WHERE g.mountpoint = b.mountpoint" \
+	" AND g.kind = 'reference') AS derniere_reference"
+
+NODISCARD static inline bool mh_reference_periode(const PGresult *r, int col, int64_t debut, int32_t ns, json_t *ref)
+{
+	if (PQgetisnull(r, 0, col))
+		return true;
+	int64_t sec;
+	int32_t nano;
+	if (!mh_chrono_from_pg(PQgetvalue(r, 0, col), &sec, &nano))
+		return false;
+	if (sec < debut || (sec == debut && nano <= ns))
+		return true;
+	char date[64];
+	const char *note = json_string_value(json_object_get(ref, "note"));
+	if (!note || !mh_chrono_ser(sec, nano, date))
+		return false;
+	json_t *texte = json_sprintf("%s. La référence a changé le %s. Les coordonnées sont celles de la référence actuelle.",
+				     note, date);
+	return texte && !json_object_set_new(ref, "note", texte) && !json_object_set_new(ref, "changed_since", json_true()) &&
+	       !json_object_set_new(ref, "changed_at", json_string(date));
+}
+
 /* RINEX (SQL_RJ_PRODUCE) : 0 à 6 comme elle, 7 à 10 le point. */
 #define SQL_RJ_PRODUCE_POINT                                                                       \
 	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, COALESCE(s.reference_generation, 0) AS gen," \
-	" m.doc AS meta, base_antenna(b.mountpoint, b.receiver) AS antenna, " SQL_POINT_COLONNES     \
+	" m.doc AS meta, base_antenna(b.mountpoint, b.receiver) AS antenna, " SQL_POINT_COLONNES SQL_DERNIERE_REFERENCE \
 	" FROM bases b LEFT JOIN station_state s ON s.mountpoint = b.mountpoint"                     \
 	" LEFT JOIN station_metadata m ON m.mountpoint = b.mountpoint"                               \
 	" WHERE b.mountpoint = $1"
@@ -50,7 +78,7 @@ NODISCARD static inline bool mh_position_antenne_lue(const PGresult *r, int i, i
 #define SQL_PPK_BASE_REF_POINT                                                                     \
 	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.receiver,"                   \
 	" COALESCE(s.reference_generation, 0) AS gen,"                                               \
-	" base_antenna(b.mountpoint, b.receiver) AS antenna, " SQL_POINT_COLONNES                    \
+	" base_antenna(b.mountpoint, b.receiver) AS antenna, " SQL_POINT_COLONNES SQL_DERNIERE_REFERENCE \
 	" FROM bases b LEFT JOIN station_state s ON s.mountpoint = b.mountpoint"                     \
 	" WHERE b.mountpoint = $1"
 

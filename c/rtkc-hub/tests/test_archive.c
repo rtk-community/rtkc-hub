@@ -18,6 +18,7 @@
 
 #include "gnss_codec/gc_bits.h"
 #include "gnss_codec/gc_frame.h"
+#include "gnss_codec/gc_time.h"
 
 static int checks, failures;
 
@@ -269,6 +270,69 @@ static void grosse_heure(void)
 	CHECK(rmrf(at("GROS")) == 0);
 }
 
+/* Une phase GPS dont la durée de verrouillage diminue une seule fois.
+ * La dernière trame, hors grille à 30 s, reste dans le tampon de fin. */
+static void observation_grille(void)
+{
+	const int64_t origine = 1735689600;
+	char chemin[1024], err[256] = "";
+	snprintf(chemin, sizeof chemin, "%s/essai.rtcm3", tmpd);
+	FILE *f = fopen(chemin, "wb");
+	CHECK(f != nullptr);
+	if (!f)
+		return;
+	for (unsigned i = 0; i <= 118; i++) {
+		uint8_t b[64] = {0}, tr[GC_MAX_FRAME];
+		gc_bitwriter w;
+		gc_bw_init(&w, b, sizeof b);
+		gc_bw_u(&w, 1077, 12);
+		gc_bw_u(&w, 1, 12);
+		gc_bw_u(&w, (uint32_t)gc_gps_tow_ms((origine + 12 + i * 5) * 1000), 30);
+		gc_bw_u(&w, 0, 19);
+		gc_bw_u(&w, 1ULL << 63, 64);
+		gc_bw_u(&w, 1ULL << 30, 32);
+		gc_bw_u(&w, 1, 1);
+		gc_bw_u(&w, 71, 8);
+		gc_bw_u(&w, 0, 4 + 10 + 14);
+		gc_bw_u(&w, 0, 20 + 24);
+		gc_bw_u(&w, i >= 60 ? 10 : 120, 10);
+		gc_bw_u(&w, 0, 1 + 10 + 15);
+		size_t len = 0;
+		CHECK(!w.overflow && gc_encode_frame(b, gc_bw_len_bytes(&w), tr, sizeof tr, &len) == GC_OK);
+		CHECK(fwrite(tr, 1, len, f) == len);
+	}
+	CHECK(!fclose(f));
+	mh_arch_hour h = {.path = chemin, .hour = origine};
+	mh_arch_request r = {.mountpoint = "TEST", .receiver_type = "", .antenna_type = "",
+			     .from_ms = origine * 1000, .to_ms = (origine + 600) * 1000,
+			     .systems = {GC_GPS}, .nsystems = 1, .interval_s = 30};
+	mh_arch_product p;
+	for (int k = 0; k < 2; k++) {
+		int rc = mh_archive_build(&h, 1, &r, &p, err, sizeof err);
+		CHECK(!rc);
+		if (rc)
+			break;
+		if (!k) {
+			CHECK(p.expected == 20);
+			CHECK(p.epochs == 20);
+			unsigned n = 0, sauts = 0;
+			for (char *l = p.obs; (l = strstr(l, "\nG01")); l += 4) {
+				size_t taille = strcspn(l + 1, "\n");
+				CHECK(taille == (n == 10 ? 34u : 33u));
+				sauts += taille == 34 && l[34] == '1';
+				n++;
+			}
+			CHECK(n == 20 && sauts == 1);
+		} else {
+			const char *l = strstr(p.obs, "INTERVAL");
+			CHECK(l && l - p.obs >= 60 && strtod(l - 60, nullptr) == 5);
+		}
+		mh_arch_product_free(&p);
+		r.interval_s = 1;
+	}
+	CHECK(!unlink(chemin));
+}
+
 int main(void)
 {
 	dedoublonnage_et_rediffusion();
@@ -278,6 +342,7 @@ int main(void)
 		perror("mkdtemp");
 		return 1;
 	}
+	observation_grille();
 	chemins_et_purge();
 	heures_closes_compressees();
 	grosse_heure();

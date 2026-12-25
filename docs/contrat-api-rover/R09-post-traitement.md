@@ -35,8 +35,11 @@ référence, pour calculer en PPK.
 
 La coordonnée de référence **est** donnée ici : sans elle, un calcul PPK est impossible. C'est la
 coordonnée publique que la base diffuse déjà dans sa 1005/1006 ; le repère et l'époque sont ceux du
-registre du hub. Un changement de génération pendant la période est signalé (deux entrées dans
-`reference`).
+registre du hub. Le reçu RINEX et le résumé PPK donnent un seul objet
+`reference`, avec les coordonnées actuelles. Si une génération de référence a commencé
+après le début de la période, même après sa fin, l'objet contient aussi `changed_since: true`
+et `changed_at` (date UTC du dernier changement). La note rappelle quelle référence a servi.
+Ces deux champs sont absents si aucun changement ultérieur n'est enregistré.
 
 ## Règles
 

@@ -504,12 +504,21 @@ bool mh_transformer_apply(mh_transformer *t, const uint8_t *raw, size_t len, int
 	for (size_t k = 0; k < r->nmi; k++) {
 		if (r->mi_type[k] != ty)
 			continue;
-		if (t->mi_has[k] && now_ms - t->mi_last[k] < (int64_t)r->mi_s[k] * 1000) {
+		unsigned sv = 0;
+		if (ty == 1019 || ty == 1020 || ty == 1042 || ty == 1044 || ty == 1045 || ty == 1046) {
+			size_t off, pl;
+			gc_frame_payload(raw, len, &off, &pl);
+			if (ty == 1044 && pl >= 2)
+				sv = raw[off + 1] & 15u;
+			else if (pl >= 3)
+				sv = ((raw[off + 1] & 15u) << 2) | (raw[off + 2] >> 6);
+		}
+		if (t->mi_has[k][sv] && now_ms - t->mi_last[k][sv] < (int64_t)r->mi_s[k] * 1000) {
 			t->dropped++;
 			return false;
 		}
-		t->mi_has[k] = true;
-		t->mi_last[k] = now_ms;
+		t->mi_has[k][sv] = true;
+		t->mi_last[k][sv] = now_ms;
 		break;
 	}
 	if ((ty == 1005 || ty == 1006) && t->has_position) {

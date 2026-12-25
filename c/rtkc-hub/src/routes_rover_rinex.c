@@ -224,6 +224,12 @@ int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, int64_t fr
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
+	if (!mh_reference_periode(b, 11, from_s, from_ns, json_object_get(*receipt, "reference"))) {
+		json_decref(*receipt);
+		*receipt = nullptr;
+		snprintf(err, el, "référence indisponible");
+		goto out;
+	}
 	rc = 0;
 out:
 	if (rc != 0)

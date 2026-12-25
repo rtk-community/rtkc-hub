@@ -406,8 +406,36 @@ static void ssr_intact(void)
 	mh_rules_free(&r);
 }
 
+static void salves(void)
+{
+	mh_rules r;
+	parse_ok("{\"min_interval_s\":{\"1019\":60,\"1020\":60,\"1042\":60,\"1044\":60,\"1045\":60,\"1046\":60,\"1033\":60}}", &r);
+	mh_transformer t;
+	CHECK(!mh_transformer_init(&t, &r, nullptr));
+	unsigned types[] = {1019, 1020, 1042, 1044, 1045, 1046, 1033};
+	for (unsigned k = 0; k < sizeof types / sizeof *types; k++)
+		for (unsigned tour = 0; tour < 10; tour++)
+			for (unsigned sat = 1; sat <= 8; sat++) {
+				unsigned ty = types[k];
+				unsigned id = sat << (ty == 1044 ? 8 : 6);
+				uint8_t p[64] = {(uint8_t)(ty >> 4), (uint8_t)((ty << 4) | (id >> 8)), (uint8_t)id};
+				uint8_t f[GC_MAX_FRAME];
+				size_t fl;
+				framed(p, sizeof p, f, &fl);
+				mh_buf o;
+				mh_buf_init(&o, 0);
+				bool passe = mh_transformer_apply(&t, f, fl, tour * 30000, &o);
+				CHECK(passe == (tour % 2 == 0 && (ty != 1033 || sat == 1)));
+				CHECK(!passe || (o.len == fl && !memcmp(o.data, f, fl)));
+				mh_buf_free(&o);
+			}
+	mh_transformer_free(&t);
+	mh_rules_free(&r);
+}
+
 int main(void)
 {
+	salves();
 	reecriture_filtrage_decimation();
 	messages_de_transformation();
 	reglages_d_essai();
