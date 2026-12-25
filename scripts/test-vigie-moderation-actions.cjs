@@ -18,6 +18,8 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     const corps=req.postDataJSON();
     ecritures.push([req.method(),u.pathname,corps]);
     if(u.pathname===racine+'watch')Object.assign(api[u.pathname].config,corps);
+    if (u.pathname.endsWith('/notify-owner')) return route.fulfill({json:{status:'sent'}});
+    if (u.pathname.endsWith('/moved-action') && corps.action==='notify') return route.fulfill({status:409,json:{error:'refus'}});
     await route.fulfill({json:{ok:true}});
   });
   const lien=bloc.locator('[data-op=seuils]');
@@ -65,4 +67,52 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await fait;
   assert.deepEqual(ecritures.slice(1),[['PUT','/api/v1/moderation/moved-action',{action:'cut'}]]);
   console.log('Seuils, rôles, unités, bornes, annulation et décision atomique vérifiés');
+  const regles=api[racine+'moderation/base-rules'];
+  regles.moved_action='cut';
+  regles.rules=['muette','deplacee','mobile','altitude','hors_plaque','mer'].map(code=>({code,enabled:true}));
+  api[racine+'bases-settings'].notify_owner=true;
+  const items=api[racine+'bases'].items;
+  const suivi=api[racine+'watch/bases'];
+  for(const [i,n] of [undefined,0,40].entries()){
+    items.push({mountpoint:'POS'+i,state:'active',clients_now:0});
+    suivi.push({mountpoint:'POS'+i,verdict:'ok',evidence:{ppp_n:n}});
+  }
+  items.push({mountpoint:'SIL',state:'degraded',owner_id:7,last_seen_at:new Date(Date.now()-41*86400000).toISOString()});
+  suivi.push({mountpoint:'SIL',verdict:'silent'});
+  items.push({mountpoint:'RETOUR',state:'quarantine'});
+  api[racine+'bases/RETOUR/events']={resume_state:'validation'};
+  await ouvrir('bases-moderation.html');
+  const cherche=bloc.locator('#bm-recherche');
+  const champ=bloc.locator('[data-op=action-cut]');
+  assert(await champ.isChecked());
+  const refus=page.waitForResponse(r=>r.status()===409);
+  await bloc.locator('[data-op=action-notify]').click();
+  await refus;
+  assert(await champ.isChecked());
+  console.log('Le choix du hub reste coché après refus');
+  for(const i of [0,1,2]){
+    await cherche.fill('POS'+i);
+    const ligne=bloc.locator('.mdt-liste .at li').first();
+    await ligne.locator('[data-op=detail]').click();
+    for(const lieu of ['.mo','.dt']) assert.equal((await ligne.locator(lieu).innerText()).includes('Position non contrôlée'),i!==2,lieu+' POS'+i);
+  }
+  console.log('Position sans mesure, zéro et quarante mesures');
+  await cherche.fill('RETOUR');
+  await bloc.locator('[data-op=detail][data-mp=RETOUR]').click();
+  const retour=bloc.locator('.dt [data-op=retour][data-mp=RETOUR]');
+  await retour.waitFor();
+  assert.equal(await bloc.locator('[data-mp=RETOUR][data-op=remettre]').count(),0);
+  await cherche.fill('SIL');
+  await bloc.locator('[data-op=prevenir][data-mp=SIL]').click();
+  assert.equal(await bloc.locator('#bm-message').count(),1);
+  await bloc.locator('#bm-message').fill('Prévenir sur le simulateur');
+  const nouveau=page.waitForResponse(r=>r.url().includes('watch/bases') && r.request().method()==='GET');
+  await bloc.locator('[data-op=oui]').click();
+  await nouveau;
+  assert.deepEqual(ecritures.at(-1),['POST','/api/v1/bases/SIL/notify-owner',{message:'Prévenir sur le simulateur'}]);
+  await bloc.locator('#bm-question').waitFor({state:'detached'});
+  await cherche.fill('RETOUR');
+  await retour.waitFor();
+  assert.equal(await bloc.locator('[data-mp=RETOUR][data-op=remettre]').count(),0);
+  console.log('Un seul message simulé et choix de reprise conservé après relecture');
 }).catch(e=>{console.error(e);process.exitCode=1;});
