@@ -377,17 +377,19 @@ async function enregistrer(page,id) {
 async function reseau(page, cible, operateur) {
   await ctrl(page,"nav.tabs a[href='caster.html']").click();
   await ctrl(page,".subs a[href='moteurs.html']").waitFor();
-  if (operateur) await ctrl(page,".subs a[href='vbs-plus.html']").waitFor();
-  const onglets = await ctrl(page,".subs").locator("a").evaluateAll(
+  assert.equal(await ctrl(page,".subs a[href='vbs-plus.html']").count(),0);
+  await ctrl(page,".subs a[href='moteurs.html']").click();
+  await ctrl(page,".r2 a[href='vbs.html']").waitFor();
+  const onglets = await ctrl(page,".r2").locator("a").evaluateAll(
     liens => liens.map(a => a.getAttribute("href")));
+  const vbs = onglets.indexOf("vbs.html");
+  assert(vbs >= 0);
   if (operateur) {
-    const vbs = onglets.indexOf("vbs.html");
-    assert(vbs >= 0);
     assert.equal(onglets[vbs+1],"vbs-plus.html");
   } else {
     assert(!onglets.includes("vbs-plus.html"));
   }
-  await ctrl(page,".subs a[href='"+cible+"']").click();
+  if (cible !== "moteurs.html") await ctrl(page,".r2 a[href='"+cible+"']").click();
   await page.waitForURL("**/vigie/"+cible);
 }
 

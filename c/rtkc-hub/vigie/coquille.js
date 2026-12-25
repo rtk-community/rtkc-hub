@@ -419,7 +419,10 @@ var Vigie = (function () {
     });
   }
   function bandeau(lg) {
-    var t = G[lg], h = heureMinute(etat.recu || new Date());
+    if (!etat.recu) {
+      return remplir(G[lg].injoignable, { RECU: lg==="fr" ? "Aucun relevé reçu." : "No reading received.", ESSAI: esc(G[lg].essai) }) + "<div>";
+    }
+    var t = G[lg], h = heureMinute(etat.recu);
     var min = etat.recu ? Math.floor((Date.now() - etat.recu.getTime()) / 60000) : 0;
     return remplir(t.injoignable, { RECU: esc(TXT[lg].recu(h, min)), ESSAI: esc(t.essai) }) + remplir(t.perime, { HEURE_RECU: h });
   }
@@ -968,6 +971,10 @@ var Vigie = (function () {
     var prefixe = demo && demo.active ? (fr ? "Démonstration" : "Demo") : "RTKC Hub";
     app.innerHTML = '<header class="top" data-attente><div class="wrap"><div class="bar" role="status">' +
       prefixe + (fr ? " · Chargement…" : " · Loading…") + "</div>\n" + onglets(lg, etat.def.onglet) + "</div></header>";
+    if (etat.def.attente) {
+      app.insertAdjacentHTML("beforeend", '<div class="main wrap" data-patience role="status">' + etat.def.attente(lg) + "</div>");
+      document.dispatchEvent(new Event("vigie:attente"));
+    }
     brancher(vis, lg);
   }
   // Réponse d'une relecture : vrai si elle peut s'appliquer.
@@ -1113,7 +1120,7 @@ var Vigie = (function () {
       throw e.cause;
     }
     if (!(e instanceof Muet)) { throw e; }
-    etat.muet = !!etat.donnees;
+    etat.muet = !!etat.donnees || !!etat.def.attente;
     if (attendreIndex(moi, true)) { return; }
     rendre();
     etat.minuterie = setTimeout(charger, RELANCE_MS);

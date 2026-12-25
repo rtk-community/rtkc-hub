@@ -21,7 +21,7 @@ essai(async ({page,bloc,api,ouvrir,erreurs})=>{
   Object.assign(api,{
     '/api/v1/bases':{items:bases}, '/api/v1/bases-extras':{items:[]}, '/api/v1/users':[],
     '/api/v1/monitoring':[libre,{mountpoint:'PAUSE',state:'quarantine',followed:false}],
-    '/api/v1/vbs':{enabled:false}, '/api/v1/demo/ginan':{active:false}, '/api/v1/ssr':{sources:[ginan],config:{ginan_enabled:true,ginan_orbit_mountpoint:''}},
+    '/api/v1/vbs':{enabled:false}, '/api/v1/ssr':{sources:[ginan],config:{ginan_enabled:true,ginan_orbit_mountpoint:''}},
     '/api/v1/ppp':{bases:[]}, '/api/v1/host/resources':{application_available:true,policy:{revision:7,desired:{cpus:1,memory_mib:4096}},
       observation:{fresh:true,capacity:{memory_bytes:16000000000,online_cpu_ids:[0,1,2,3]},services:[{service:'ginan'}]}},
     '/api/v1/host':{state:{},last:{at:new Date().toISOString(),data:{containers:[]}}}, '/api/v1/host/history':[], '/api/v1/updates/releases':{items:[]}
@@ -58,6 +58,7 @@ essai(async ({page,bloc,api,ouvrir,erreurs})=>{
     await verifier(width+' Ginan, éligibilité et annulation',async()=>{
       ginan.daily=[];
       await ouvrir('ginan.html');
+      assert.equal(await bloc.locator('[data-demo-illisible]').count(),1);
       const meler=bouton('Mêler au combiné (poids 1)');
       assert(await meler.isDisabled());
       ginan.daily=Array.from({length:4},(_,k)=>({day:new Date(Date.now()-86400000*k).toISOString().slice(0,10),samples:500,ok_samples:490}));

@@ -36,7 +36,7 @@ function ok(cond, quoi) {
 }
 
 const PAGES = ['mises-a-jour.html', 'serveur.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'decipede.html', 'disques.html',
-  'dns-repartition.html', 'ressources.html', 'secours.html', 'systeme-donnees.html', 'textes-legaux.html', 'meteo.html'];
+  'dns-repartition.html', 'ginan.html', 'pages-publiques.html', 'secours.html', 'systeme-donnees.html', 'textes-legaux.html', 'meteo.html'];
 
 // Action attendue pour chaque bouton : scripts/test-hub-vigie-boutons-attendu.cjs.
 const ATTENDU = require('./test-hub-vigie-boutons-attendu.cjs');

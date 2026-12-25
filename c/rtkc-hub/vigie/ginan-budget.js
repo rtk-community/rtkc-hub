@@ -62,7 +62,12 @@ var BudgetGinan = (function () {
     var p = r.policy || {}, want = p.desired || {}, ok = admin(d) && !!r.policy && o.fresh === true, app = r.application;
     var cpus = S.brouillon(ID_C, want.cpus ? x.coeursVal(nbFr(want.cpus, lg), ncpu) : ""), mem = S.brouillon(ID_M, want.memory_mib ? x.goVal(nbFr(Math.round(want.memory_mib * MIO / GO * 10) / 10, lg)) : "");
     var appliqueDeja = app && app.outcome === "applied" && app.revision === p.revision;
-    var budget = '<section class="p c5">' + S.tete("reglages", x.budget, appliqueDeja ? x.applique : x.souhaite) +
+    var g = svcs.find(function(s){return s.service==="ginan";});
+    var total=cap.memory_bytes || r.memoireInventaire;
+    var part=g && o.fresh && Number.isFinite(g.mem_bytes) && g.mem_bytes>=0 && total>0 ?
+      '<p class="nt">'+x.mem+' · Ginan · '+nbFr(Math.round(100*g.mem_bytes/total),lg)+' '+x.surTotal(x.goVal(nbFr(total/GO,lg)))+'</p>' : '';
+    if (!d.res) { return VC.pli("gn-budget",x.budget,"",S.message("warn",x.memInconnue)); }
+    var budget = '<section class="p c5">' + S.tete("reglages", x.budget, appliqueDeja ? x.applique : x.souhaite) + part +
       (o.fresh === true && svcs.length && !svcs.some(function (s) { return s.service === "ginan"; }) ? '<p data-ress="sans-ginan" style="margin:0 0 12px;font-size:13.5px;line-height:1.5;color:var(--ink)">' + x.sansGinan + "</p>" : "") + '<div class="fg fg2">' +
       S.champ(ID_C, x.coeurs, cpus, { aide: x.coeursAide, etat: S.modifie(ID_C, want.cpus ? x.coeursVal(nbFr(want.cpus, lg), ncpu) : ""), attrs: ok ? "" : " disabled" }) +
       S.champ(ID_M, x.memoireL, mem, { aide: x.memAide, attrs: ok ? "" : " disabled" }) + "</div>" +

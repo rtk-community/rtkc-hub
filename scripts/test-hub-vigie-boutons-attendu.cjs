@@ -87,7 +87,7 @@ module.exports = {
     'Revenir au défaut': { req: /^PUT \/api\/v1\/dns\/repartition\/settings$/, msg: INTERCEPTEE },
     'Ajouter un groupe': { dlg: /^Nouveau groupe$/, req: /^PUT \/api\/v1\/dns\/repartition\/settings$/ }
   },
-  'ressources.html': {
+  'ginan.html': {
     // Aucune observation de la machine dans l'essai : la page le dit, rien n'est envoyé.
     'Enregistrer le budget': { msg: /Observation de la machine absente ou périmée/ },
     'Appliquer au seul conteneur Ginan': { msg: /Contrôleur de maintenance indisponible/ }
