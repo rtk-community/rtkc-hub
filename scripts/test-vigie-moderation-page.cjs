@@ -164,7 +164,10 @@ function reseau(api,etat) {
   while(items.length<total)base('BOCAGE'+items.length,'Bocage');
   api['/api/v1/bases']=(r,u)=>{const i=Number(u.searchParams.get('offset'));return r.fulfill({json:{total,items:items.slice(i,i+2000)}});};
   api['/api/v1/bases-extras']={items:[]};
-  api['/api/v1/alerts']=[];
+  // Trois bases dégradées dont les alertes ont déjà été prises en compte.
+  api['/api/v1/alerts']=partiel?items.filter(b=>b.state==='degraded').map((b,i)=>({
+    id:i+1,key:'watch:network:'+b.mountpoint,mountpoint:b.mountpoint,acked_at:date(30)
+  })):[];
   api['/api/v1/watch']={config:{enabled:true,move_warn_m:0.05,move_crit_m:0.2,sustain_min:10,correct_after_h:6,auto_degrade:true,auto_restore:true,auto_correct:false,notify_owner:probleme||grand}};
   api['/api/v1/watch/bases']=suivi;
   api['/api/v1/network']={stations:suivi.filter(b=>b.verdict==='moved').map(b=>({
