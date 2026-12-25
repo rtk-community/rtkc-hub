@@ -158,8 +158,12 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
       ok(!/Pas encore branché|Rôle envisagé|À venir|MRTKLIB|RTKLIB|PRIDE/i.test(await texte()), nom + ' : aucune fonction absente annoncée');
     }
     await ouvrir('flux.html');
-    eq(await main().locator('.tj > li .chb').evaluateAll(bs => bs.map(b => b.dataset.k).sort()), ['dir', 'near'],
-      'flux : seuls les trajets NEAR et base choisie apparaissent');
+    const depart = await lire('/api/v1/corrections');
+    eq(depart.lines.map(l=>l.kind).sort(), ['dir','near'], 'flux : seuls NEAR et la base choisie au départ');
+    eq(await main().locator('.neuf ol li b').allTextContents(), ['Une base','NEAR','Une sortie','Vos rovers'],
+      'flux : le premier raccordement est expliqué dans l’ordre');
+    eq(await main().locator('.neuf a[href="acces-stations.html"]').count(), 1, 'flux : lien de raccordement');
+    eq(await main().locator('.tj').count(), 0, 'flux : aucun trajet actif inventé avant raccordement');
     eq(await main().locator('.tj .k-vbs, .tj .k-ssr').count(), 0, 'flux : ni VBS ni SSR dans les trajets actifs');
     // Allumer le VBS sans son programme : accepté, mais la page dit que rien n'est calculé.
     await ouvrir('vbs.html');
