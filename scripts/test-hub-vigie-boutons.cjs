@@ -152,7 +152,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       await p.fill('#f175486', '2');
       await p.fill('#f520351', '4');
     }
-    await b.click({ timeout: 5000 }).catch(() => null);
+    if (!inactif) { await b.click({ timeout: 5000 }); }
     await p.clock.runFor(200);
     await p.waitForTimeout(400);
     const msg = (await V().locator('main .msg').allTextContents()).filter((t) => !avant.includes(t)).join(' | ').replace(/\s+/g, ' ').trim();
@@ -193,6 +193,10 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       }
       if (page === 'ginan.html' && res.nom === 'Voir les 2 bases') {
         ok(await V().locator('#gn-ecartees').isVisible(), 'Ginan : ouverture de la liste des deux bases écartées');
+        att = { rien: true };
+      }
+      if (page === 'serveur.html' && etat.startsWith('demande en attente') && ['Redémarrer…','Nettoyer…'].includes(res.nom)) {
+        ok(res.inactif, 'serveur : demande en attente, ' + res.nom + ' indisponible');
         att = { rien: true };
       }
       if (page === 'serveur.html' && res.mesure && ['cpu', 'mem', 'disk', 'temp'].includes(res.mesure)) {
