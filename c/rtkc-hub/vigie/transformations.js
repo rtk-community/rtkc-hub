@@ -23,6 +23,7 @@
   var MP_RE = /^[A-Za-z0-9_.-]{1,100}$/;
   var TXT = {
     fr: {
+      diffusion: "Modification enregistrée. La configuration du caster n’a pas été appliquée.",
       titre: "Transformations",
       phrase: "Un relais qui reprend le flux d’une base et le transforme avant de le republier sous un autre nom (…_C) : position de référence réécrite, messages filtrés ou espacés.",
       nouvelle: "Nouvelle transformation", cols: ["Flux", "Ce qu’elle fait", "État", ""], modifier: "Modifier", arreter: "Arrêter", demarrer: "Démarrer",
@@ -44,6 +45,7 @@
       plus: "Nom et règles", choisir: "Transformation à modifier"
     },
     en: {
+      diffusion: "Change saved. The caster configuration was not applied.",
       titre: "Transformations",
       phrase: "A relay that takes a base's stream and transforms it before republishing it under another name (…_C): reference position rewritten, messages filtered or spaced out.",
       nouvelle: "New transformation", cols: ["Streams", "What it does", "Status", ""], modifier: "Edit", arreter: "Stop", demarrer: "Start",
@@ -220,8 +222,8 @@
       var marche = function (x, bt) {
         if (x.enabled && !VR.confirmer(t.arreterQ(x.name, x.source_mount, x.target_mount))) { return; }
         bt.disabled = true;
-        o.api("/api/v1/transforms/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { enabled: !x.enabled } }).then(function () {
-          message = { sorte: "ok", texte: x.enabled ? t.arretee : t.demarree }; o.rafraichir();
+        o.api("/api/v1/transforms/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { enabled: !x.enabled } }).then(function (r) {
+          message = r && r.warning ? { sorte: "warn", texte: t.diffusion } : { sorte: "ok", texte: x.enabled ? t.arretee : t.demarree }; o.rafraichir();
         }, function (e) { bt.disabled = false; echec(e); });
       };
       // Boutons de chaque ligne du tableau, dans l'ordre de la liste.
@@ -293,11 +295,11 @@
             if (!MP_RE.test(b.source) || !MP_RE.test(b.cible)) { ok.disabled = false; dire("warn", t.mpInvalides); return; }
             if (b.source === b.cible) { ok.disabled = false; dire("warn", t.memeMp); return; }
             o.api("/api/v1/transforms", { methode: "POST", corps: { name: b.nom.trim(), source_mount: b.source, target_mount: b.cible, rules: b.regles, enabled: true } }).then(function (r) {
-              choix = r && r.id !== undefined ? r.id : null; brouillon = null; message = { sorte: "ok", texte: t.cree }; o.rafraichir();
+              choix = r && r.id !== undefined ? r.id : null; brouillon = null; message = r && r.warning ? { sorte: "warn", texte: t.diffusion } : { sorte: "ok", texte: t.cree }; o.rafraichir();
             }, function (e) { ok.disabled = false; echec(e); });
           } else {
-            o.api("/api/v1/transforms/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { name: b.nom.trim(), rules: b.regles } }).then(function () {
-              brouillon = null; message = { sorte: "ok", texte: t.enregistree }; o.rafraichir();
+            o.api("/api/v1/transforms/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { name: b.nom.trim(), rules: b.regles } }).then(function (r) {
+              brouillon = null; message = r && r.warning ? { sorte: "warn", texte: t.diffusion } : { sorte: "ok", texte: t.enregistree }; o.rafraichir();
             }, function (e) { ok.disabled = false; echec(e); });
           }
         });
@@ -306,8 +308,8 @@
       if (sup && x) {
         sup.addEventListener("click", function () {
           if (!VR.confirmer(t.supprimerQ(x.name))) { return; }
-          o.api("/api/v1/transforms/" + encodeURIComponent(x.id), { methode: "DELETE" }).then(function () {
-            choix = null; brouillon = null; message = { sorte: "ok", texte: t.supprimee }; o.rafraichir();
+          o.api("/api/v1/transforms/" + encodeURIComponent(x.id), { methode: "DELETE" }).then(function (r) {
+            choix = null; brouillon = null; message = r && r.warning ? { sorte: "warn", texte: t.diffusion } : { sorte: "ok", texte: t.supprimee }; o.rafraichir();
           }, echec);
         });
       }

@@ -24,14 +24,23 @@ int main(void)
 	mh_config cfg = {.mapi_user = "REGIE", .vbs_mountpoint = "VIRTUEL"};
 	const char *prises[] = {"regie", "Regie", "virtuel", "Near", "BASE1C", "SSR", "EPH", "GINAN", "BASE1", "SUIVI"};
 	unsigned erreurs = 0;
+	assert(mh_nom_montage(db, &cfg, "RANGEE", false, false) == MH_NOM_BASE);
+	assert(mh_nom_montage(db, &cfg, "SSR", false, false) == MH_NOM_FLUX);
+	assert(mh_nom_montage(db, &cfg, "Near", false, false) == MH_NOM_RESERVE);
+	r = PQexec(mh_db_conn(db), "CREATE TEMP TABLE station_tokens(mountpoint text, revoked_at timestamptz,"
+		" expires_at timestamptz); INSERT INTO bases VALUES ('LIEE','validation'),('SEULE','validation');"
+		"INSERT INTO station_tokens VALUES ('LIEE',now(),NULL),('LIEE',NULL,NULL),('SEULE',now(),NULL);"
+		"UPDATE bases SET state='archived' WHERE state='validation'" SQL_BASE_SANS_STATION " RETURNING mountpoint");
+	assert(mh_db_ok(r) && PQntuples(r) == 1 && !strcmp(PQgetvalue(r, 0, 0), "SEULE"));
+	PQclear(r);
 	for (size_t i = 0; i < sizeof prises / sizeof *prises; i++)
-		if (mh_nom_montage(db, &cfg, prises[i], false, false) != MH_NOM_PRIS)
+		if (mh_nom_montage(db, &cfg, prises[i], false, false) <= MH_NOM_LIBRE)
 			erreurs++;
 	assert(mh_nom_montage(db, &cfg, "LIBRE", false, false) == MH_NOM_LIBRE);
 	assert(mh_nom_montage(db, &cfg, "BASE1", true, false) == MH_NOM_LIBRE);
 	assert(mh_nom_montage(db, &cfg, "EPH", false, true) == MH_NOM_LIBRE);
-	assert(mh_nom_montage(db, &cfg, "BASE1C", true, false) == MH_NOM_PRIS);
-	assert(mh_nom_montage(db, &cfg, "BASE1C", false, true) == MH_NOM_PRIS);
+	assert(mh_nom_montage(db, &cfg, "BASE1C", true, false) == MH_NOM_RELAIS);
+	assert(mh_nom_montage(db, &cfg, "BASE1C", false, true) == MH_NOM_RELAIS);
 	r = PQexec(mh_db_conn(db), "UPDATE transform_rules SET target_mount='X' WHERE id=12345");
 	assert(mh_db_ok(r));
 	assert(!mh_relais_modifie(r));

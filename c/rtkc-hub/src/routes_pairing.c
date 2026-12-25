@@ -552,8 +552,10 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 			mh_db_rollback(db);
 			if (pris == MH_NOM_ERREUR)
 				mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
-			else
-				mh_api_error(c, MH_E_CONFLICT, nullptr, "ce mountpoint est déjà pris", 0);
+			else {
+				snprintf(m, sizeof m, "le nom « %s » est déjà pris", mp);
+				mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
+			}
 			goto out;
 		}
 		bool created = !exists && create;
@@ -1726,13 +1728,13 @@ void mh_h_pairing_auto_cancel(mh_ctx *c)
 		}
 	}
 	if (mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_TOKENS, 1, v, nullptr, t)) != 0 ||
-	    mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_BASES, 1, v, nullptr, t)) != 0) {
+	    mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_BASES SQL_BASE_SANS_STATION, 1, v, nullptr, t)) != 0) {
 		tx = false;
 		goto out;
 	}
 	if (created && mp) {
 		const char *vm[1] = {mp};
-		if (mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_BASE, 1, vm, nullptr, t)) != 0) {
+		if (mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_BASE SQL_BASE_SANS_STATION, 1, vm, nullptr, t)) != 0) {
 			tx = false;
 			goto out;
 		}

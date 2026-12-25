@@ -575,7 +575,7 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 	for (int i = 0; i < PQntuples(bases); i++) {
 		const char *mp = PQgetvalue(bases, i, 0), *line = nullptr, *pw;
 		if (mh_nom_regie(cfg, mp)) {
-			mh_warn("configuration du caster : base ignorée, nom réservé à l'administration");
+			mh_warn("configuration du caster : base %s ignorée, nom réservé à l'administration", mp);
 			continue;
 		}
 		if (!mh_valid_mountpoint(mp, strlen(mp)))

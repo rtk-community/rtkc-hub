@@ -106,7 +106,7 @@ void mh_h_bases_register(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
 		goto out;
 	}
-	if (pris == MH_NOM_PRIS) {
+	if (pris > MH_NOM_LIBRE) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "ce mountpoint est déjà pris", 0);
 		goto out;
 	}

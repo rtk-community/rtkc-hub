@@ -781,7 +781,7 @@ void mh_h_ops_create_transform(mh_ctx *c)
 		if (pris == MH_NOM_ERREUR)
 			mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
 		else
-			mh_api_error(c, MH_E_CONFLICT, nullptr, "ce mountpoint est déjà pris", 0);
+			mh_api_error(c, MH_E_CONFLICT, nullptr, pris == MH_NOM_BASE ? "le mountpoint cible est déjà une base" : "ce mountpoint est déjà pris", 0);
 		goto fields;
 	}
 	PGresult *r;

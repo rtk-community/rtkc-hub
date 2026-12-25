@@ -402,11 +402,15 @@ void mh_h_engine_ssr_update_config(mh_ctx *c)
 		}
 		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, asked[i], false, true);
 		if (pris != MH_NOM_LIBRE) {
-			mh_buf_free(&m);
-			if (pris == MH_NOM_ERREUR)
+			if (pris == MH_NOM_ERREUR) {
 				mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
-			else
-				mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "ce mountpoint est déjà pris", 0);
+			} else {
+				mh_buf_putf(&m, "mountpoint %s : %s", names[i],
+					    pris == MH_NOM_BASE ? "celui d'une base" :
+					    pris == MH_NOM_RELAIS ? "celui d'un relais" : "nom réservé");
+				mh_api_error(c, MH_E_BAD_REQUEST, nullptr, mh_buf_failed(&m) ? "" : m.data, 0);
+			}
+			mh_buf_free(&m);
 			goto fields;
 		}
 		for (int j = 0; j < 3; j++) {

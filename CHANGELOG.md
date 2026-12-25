@@ -197,7 +197,6 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 
 ### À venir
 
-- Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
 

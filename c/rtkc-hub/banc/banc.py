@@ -2140,6 +2140,20 @@ def ecart_c_contrat(e, req, a):
     if a.get('statut') != 200 or nom not in e['requetes']:
         return a, [f'{contrat} : requête déclarée ou succès du Rust absent']
     corps = a.get('corps')
+    if contrat == 'relais_etat':
+        if corps != {'ok': True} or a.get('texte') != '{"ok":true}':
+            return a, ['relais : réponse de référence inattendue']
+        if req.get('methode') == 'PATCH' and req.get('chemin') == '/api/v1/transforms/999999':
+            r = dict(a, statut=404, entetes={'content-type': ['application/json'], 'cache-control': ['no-store'],
+                     'x-request-id': ['<présent>']}, corps={'code': 'not_found', 'error': 'introuvable',
+                     'request_id': '<request_id>', 'retry_after_s': None, 'retryable': False})
+            del r['texte']
+            return r, []
+        if req.get('methode') == 'DELETE' and req.get('chemin') == '/api/v1/transforms/${t1}':
+            r = dict(a, corps=dict(corps, warning="Relais enregistré, configuration du caster non appliquée."))
+            r['texte'] = json.dumps(r['corps'], ensure_ascii=False, separators=(',', ':'))
+            return r, []
+        return a, ['relais : requête hors contrat']
     if contrat == 'vbs_lecteur':
         if (req.get('methode') != 'GET' or req.get('chemin') != '/api/v1/vbs/rovers'
                 or req.get('entetes', {}).get('Authorization') != 'Bearer ${jeton_l}'):

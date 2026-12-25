@@ -136,7 +136,9 @@ void mh_h_bases_create(mh_ctx *c)
 		if (pris == MH_NOM_ERREUR)
 			mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
 		else
-			mh_api_error(c, MH_E_CONFLICT, nullptr, "ce mountpoint est déjà pris", 0);
+			mh_api_error(c, MH_E_CONFLICT, nullptr, pris == MH_NOM_BASE ? "ce mountpoint est déjà pris : celui d'une base" :
+				     pris == MH_NOM_FLUX ? "ce mountpoint est déjà pris : celui d'un flux du hub (sortie SSR, éphémérides ou Ginan)" :
+				     "ce mountpoint est déjà pris", 0);
 		goto fields;
 	}
 	if (local && mh_random_token(pw, 16) != 0) {
