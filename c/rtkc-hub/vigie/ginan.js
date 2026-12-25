@@ -788,11 +788,14 @@
   };
   VC.reglagesPosition = function (lg,d,op,liens) {
     var t=TXT[lg], en=lg==="en", attend=!d.ppp || !d.ssr;
+    var nombre = d.pos?.methods?.satellite?.requested;
+    var effectif = Number.isFinite(nombre) ? VR.nombre(nombre,lg)+(nombre===1?" base":" bases") : "";
+    var rare = en ? "rarely needed" : "rarement utile";
     var attente=d.reglagesLus ? VR.inconnu(lg,t.inconnu) : (en?"Loading…":"Chargement…");
     return '<section class="p c12 plis">'+(message ? VR.message(message.sorte,message.texte) : "") +
-      VC.pli("ppp-bases",en?"All PPP measurements":"Toutes les mesures PPP","",attend?attente:pppBases(lg,t,d,op)) +
-      VC.pli("ppp-reglages",en?"Satellite check settings":"Réglages du contrôle par satellite","",attend?attente:reglagesSatellite(lg,t,d,op)) +
-      VC.pli("ppp-voisines",en?"Neighbour check settings":"Réglages du contrôle par les voisines","",attend?attente:voisines(lg,t,d,op)) +
+      VC.pli("ppp-bases",en?"All PPP measurements":"Toutes les mesures PPP",effectif,attend?attente:pppBases(lg,t,d,op)) +
+      VC.pli("ppp-reglages",en?"Satellite check settings":"Réglages du contrôle par satellite",rare,attend?attente:reglagesSatellite(lg,t,d,op)) +
+      VC.pli("ppp-voisines",en?"Neighbour check settings":"Réglages du contrôle par les voisines",rare,attend?attente:voisines(lg,t,d,op)) +
       (liens||"")+"</section>";
   };
   VC.brancherCalcul = definition.brancher;
