@@ -41,7 +41,7 @@ var VC = (function () {
   }
   function verdict(type, titre, note) {
     return '<div class="ver ' + type + '" role="' + (type === "err" ? "alert" : "status") + '">' +
-      VR.ico(type === "ok" ? VR.I.coche : type === "mut" ? VR.I.horloge : VR.I.alerte, {taille:26}) +
+      VR.ico(type === "ok" ? VR.I.coche : type === "mut" ? VR.I.horloge : type === "err" ? STOP : VR.I.alerte, {taille:26}) +
       "<p><b>" + titre + "</b><span>" + note + "</span></p></div>";
   }
   // Pastille d'état : ok, warn, err, mut.

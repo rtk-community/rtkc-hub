@@ -11,9 +11,9 @@
 .tab li button:hover{background:var(--p2)}.tab li button[aria-pressed="true"]{border-color:var(--e);background:color-mix(in srgb,var(--e) 12%,var(--p));font-weight:700}.tab li button:disabled{cursor:default;color:var(--mut)}.tab li button:disabled .ei{opacity:.55}
 .tab li b{font:600 22px 'IBM Plex Mono',ui-monospace,monospace;text-align:end}
 .ei{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--et);background:color-mix(in srgb,var(--e) 15%,var(--p))}
-.cib{margin:0;text-align:center}.cib svg{width:100%;max-width:420px}
+.cib{margin:0;text-align:center}.cib svg{width:100%;max-width:310px}
 .vues .tab li button:disabled{background:transparent;border-color:transparent}
-.pos-liens{justify-content:flex-start}.pos-sans{justify-content:space-between}
+.pos-liens{justify-content:flex-start}.pos-sans{justify-content:space-between;padding:14px;border:1px dashed var(--line);border-radius:14px;gap:12px;flex-wrap:wrap}.pos-sans small{display:block;color:var(--mut);margin-top:5px}
 .pos-action section{border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}.cib figcaption{font-size:13px;color:var(--mut);margin-top:4px}
 svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}svg .cm{font-size:12px;fill:var(--ink2)}
 .z2{fill:var(--p2);stroke:var(--line)}.z1{fill:color-mix(in srgb,var(--ok) 13%,var(--p));stroke:var(--ok);stroke-dasharray:4 4}.ax{stroke:var(--line);fill:none}
@@ -65,3 +65,6 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 #pos-find,.moy h2,#pos-activer{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 #pos-find input{flex:1}
 .bs .mesure{display:block;width:100%;height:auto}.bs .bt{overflow-wrap:anywhere}
+
+/* Laisser la place de remonter le pli demandé sous le bandeau même en fin de page. */
+:is(#ppp-bases,#ppp-reglages,#ppp-voisines):target[open]{min-height:calc(100vh - 110px);scroll-margin-top:90px}
