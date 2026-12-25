@@ -11,6 +11,14 @@ connect their rover to it like to any NTRIP caster.
 The base station software lives in its own repository:
 [`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/captures/hub-accueil-sombre.png">
+  <img alt="Vigie home page: 11 of 12 bases streaming, 20 rovers connected, network map and list of bases by country" src="docs/captures/hub-accueil-clair.png">
+</picture>
+
+*Real screen of the software, shown in French. The bases and rovers are made up: they come from the
+demo mode.*
+
 > **Accuracy.** The hub carries and checks corrections; the accuracy a rover gets depends on the
 > bases, the distance, the hardware and the conditions. This repository promises no
 > centimetre-level accuracy.
@@ -56,6 +64,30 @@ them is turned on:
 - **RTK Community Rover** (`espace-rover/`, `android/`): in development, not tested on a phone.
   The hub already contains the `/rover` page (rover web app), off by default: it answers "404"
   until it is turned on in Vigie.
+
+## The pages
+
+The hub's web interface is called **Vigie**. It is available in French and English, in a dark or
+light theme, on computers and phones. Its menu has seven sections:
+
+- **Home**: the state of the network at a glance, with the map, silent bases and alerts.
+- **Bases**: list and map of the bases, one page per base, their signal, Station pairing.
+- **Rovers**: connected rovers, their map and their NTRIP accounts.
+- **Alerts**: what needs your attention, and the thresholds that raise an alert.
+- **Statistics**: traffic and rovers over 24 hours, 7 days or 30 days; detailed histories are off by
+  default.
+- **Network**: the caster, open sessions and correction streams. The VBS, VBS+ and GNSS processing
+  (SSR, Ginan, PPP) pages are experimental.
+- **System**: the server, updates, accounts and rights, stored data.
+
+| | |
+| --- | --- |
+| ![Bases: filters by region, state and site, map of the bases in France and details of a silent base](docs/captures/hub-bases.png)<br>**Bases › List and map** | ![Map of the rovers in France, one symbol per type: surveyor, farm machine, boat, drone, aircraft](docs/captures/hub-rovers-carte.png)<br>**Rovers › Map** |
+| ![Connected rovers: filters, then a table with type, area, altitude, speed, solution and serving base](docs/captures/hub-rovers.png)<br>**Rovers › Connected** | ![Statistics over 24 hours: curve of connected rovers and bars of traffic sent and received](docs/captures/hub-statistiques.png)<br>**Statistics** |
+| ![Open sessions: mountpoint, address, duration and volume of each rover, with a button to disconnect it](docs/captures/hub-sessions.png)<br>**Network › Sessions** | <img alt="Vigie home page on a phone: menu, network state and key figures" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Home on a phone** |
+
+*Real screens in French, made-up data from the demo mode. Map background: © OpenFreeMap,
+© OpenMapTiles, data © OpenStreetMap contributors.*
 
 ## Quick install
 
