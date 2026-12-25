@@ -25,8 +25,8 @@ fuzz-corrections: | $(B)
 
 .PHONY: vigie-corrections-check
 check: vigie-corrections-check
-vigie-corrections-check: $(B)/gen/vigie/pages.js
-	node ../../scripts/test-hub-vigie-corrections.cjs vigie $(B)/gen/vigie
+vigie-corrections-check: $(B)/gen/vigie/pages.js $(B)/test-corrections-san
+	node ../../scripts/test-hub-vigie-corrections.cjs vigie $(B)/gen/vigie $(B)/test-corrections-san
 
 .PHONY: essai-sorties
 check: essai-sorties
