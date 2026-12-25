@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Vigie dit ce que le hub sait, et rien de plus. **Accueil** : une base muette compte comme un point à surveiller même sans alerte ouverte, et un caster ou des alertes illisibles donnent « État inconnu », plus jamais « Rien à surveiller » en vert ; un pic ou une demande d’appairage de la veille est marqué « hier » ; l’étiquette d’un groupe de bases reste lisible par-dessus les noms du fond de carte. **Statistiques** : quand des données sont sorties sans session ni rover enregistrés, les heures servies, les rovers différents et la courbe des rovers sont « inconnus » et non « 0 ». **Rovers** : la colonne « Distance » n’est plus coupée à 1 440 ni à 1 366 px. **Signal des bases** : en démonstration, la page explique qu’il n’y a pas de mesures au lieu d’« Aucune base sur ce hub ».
+
 - Documentation : le README montre de vrais écrans de Vigie (données fictives du mode démonstration) à la place d’une maquette, et présente les pages du hub. `make captures-readme` refait toutes ces images.
 
 - Vigie, **Réseau › Transformations** : couper « Garder GLONASS » ne coupe plus aussi les MSM7 des autres constellations ; avant, l’enregistrement suivant pouvait laisser un flux publié sans aucune observation. Seules les règles touchées changent, et un changement de nom rend les règles JSON telles quelles. La page prévient, sous les interrupteurs, quand le flux publié n’aura plus d’observations, quand les MSM7 de GPS, Galileo et BeiDou sont tous coupés, et quand les règles coupent celui de GLONASS (1087) alors que « Garder GLONASS » est activé. Une transformation déjà abîmée se répare en rallumant « Garder les messages MSM7 » ; son interrupteur est alors montré coupé.

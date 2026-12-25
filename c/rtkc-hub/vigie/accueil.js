@@ -48,7 +48,7 @@
     ["Asia", "Asie", "Asia", [106, 18]], ["Oceania", "Océanie", "Oceania", [160, -24]]];
   var T = {
     fr: {
-      points: function (n) { return n ? n + (n > 1 ? " points à surveiller" : " point à surveiller") : "Rien à surveiller"; }, aucuneBase: "Aucune base reliée", aucuneMienne: "Aucune base à votre compte",
+      points: function (n) { return n ? n + (n > 1 ? " points à surveiller" : " point à surveiller") : "Rien à surveiller"; }, etatInconnu: "État inconnu", aucuneBase: "Aucune base reliée", aucuneMienne: "Aucune base à votre compte",
       direct: "en direct · ",
       titre: function (a, t, n) { return "Le réseau diffuse : " + a + (n > 1 ? " bases sur " : " base sur ") + t + "."; },
       rovers: function (n) { return n + (n > 1 ? " rovers reçoivent leurs corrections." : " rover reçoit ses corrections."); },
@@ -68,7 +68,7 @@
       aValider: function (n) { return n + (n > 1 ? " bases à valider" : " base à valider"); },
       basesActives: "Bases actives", sur: function (t) { return "sur " + t; },
       sousActives: function (m, v) { return m + (m > 1 ? " muettes" : " muette") + " · " + v + " en validation"; },
-      roversCo: "Rovers connectés", enCeMoment: "en ce moment", picJour: function (n, h) { return "pic du jour : " + n + " à " + h; }, picJourInconnu: "pic du jour : —",
+      roversCo: "Rovers connectés", enCeMoment: "en ce moment", picJour: function (x) { return "pic du jour : " + x; }, picJourInconnu: "pic du jour : —",
       sessionsFixees: "Sessions fixées", sousFixees: "rovers en RTK fixé, 1 h", dispo: "Disponibilité", sousDispo: "réseau, 24 heures",
       bandeAria: "Bases actives par quart d'heure sur 24 heures", hier: "hier ", maintenant: "maintenant",
       bandeTexte: "Bases actives par quart d'heure.", creux: function (h, hier) { return " Creux à " + h + (hier ? " hier" : "") ; },
@@ -92,7 +92,7 @@
       basesMuettes: "Bases muettes", colonnes: ["Base", "Lieu et pays", "Dernier message", "Muette depuis", "Cause probable"],
       dernier: "Dernier message : ", jamais: "jamais",
       roversTitre: "Rovers connectés", h24: "24 heures", serie: "Rovers", courbeAria: "Rovers connectés sur 24 heures",
-      maint: "Maintenant", pic: "Pic", a: " à ", sessionsJour: "Sessions ouvertes aujourd’hui",
+      maint: "Maintenant", pic: "Pic", a: " à ", aHier: ", hier à ", sessionsJour: "Sessions ouvertes aujourd’hui",
       appairages: "Appairages en attente", recue: " · reçue ", codeStation: "••••-••••", recepteurInconnu: "récepteur non indiqué",
       comparer: "Comparer et valider", sansNom: "Station sans nom",
       caster: "Caster", enService: "en service", injoignable: "injoignable", sessions: "Sessions ouvertes",
@@ -131,7 +131,7 @@
         lecture: "Le hub n'a pas pu lire cette donnée." }
     },
     en: {
-      points: function (n) { return n ? n + (n > 1 ? " things to watch" : " thing to watch") : "Nothing to watch"; }, aucuneBase: "No base linked", aucuneMienne: "No base on your account",
+      points: function (n) { return n ? n + (n > 1 ? " things to watch" : " thing to watch") : "Nothing to watch"; }, etatInconnu: "Unknown state", aucuneBase: "No base linked", aucuneMienne: "No base on your account",
       direct: "live · ",
       titre: function (a, t, n) { return "The network is broadcasting: " + a + (n > 1 ? " bases out of " : " base out of ") + t + "."; },
       rovers: function (n) { return n + (n > 1 ? " rovers are receiving their corrections." : " rover is receiving its corrections."); },
@@ -150,7 +150,7 @@
       aValider: function (n) { return n + (n > 1 ? " bases to approve" : " base to approve"); },
       basesActives: "Active bases", sur: function (t) { return "out of " + t; },
       sousActives: function (m, v) { return m + " silent · " + v + " awaiting approval"; },
-      roversCo: "Connected rovers", enCeMoment: "right now", picJour: function (n, h) { return "today's peak: " + n + " at " + h; }, picJourInconnu: "today's peak: —",
+      roversCo: "Connected rovers", enCeMoment: "right now", picJour: function (x) { return "today's peak: " + x; }, picJourInconnu: "today's peak: —",
       sessionsFixees: "Fixed sessions", sousFixees: "rovers in RTK fix, 1 h", dispo: "Availability", sousDispo: "network, 24 hours",
       bandeAria: "Active bases per quarter hour over 24 hours", hier: "yesterday ", maintenant: "now",
       bandeTexte: "Active bases per quarter hour.", creux: function (h, hier) { return " Dip at " + h + (hier ? " yesterday" : ""); },
@@ -174,7 +174,7 @@
       basesMuettes: "Silent bases", colonnes: ["Base", "Place", "Last message", "Silent for", "Likely cause"],
       dernier: "Last message: ", jamais: "never",
       roversTitre: "Connected rovers", h24: "24 hours", serie: "Rovers", courbeAria: "Connected rovers over 24 hours",
-      maint: "Now", pic: "Peak", a: " at ", sessionsJour: "Sessions opened today",
+      maint: "Now", pic: "Peak", a: " at ", aHier: ", yesterday at ", sessionsJour: "Sessions opened today",
       appairages: "Pending pairings", recue: " · received ", codeStation: "••••-••••", recepteurInconnu: "receiver not given",
       comparer: "Compare and approve", sansNom: "Unnamed Station",
       caster: "Caster", enService: "in service", injoignable: "unreachable", sessions: "Open sessions",
@@ -242,6 +242,11 @@
   function quand(d, lg) {
     var j = jours(d);
     return j <= 0 ? hm(d) : j === 1 ? T[lg].hier + hm(d) : jourMois(d, lg);
+  }
+  // Pic et son heure : « 20 à 13:23 », « 20, hier à 13:23 » (sur 24 heures, il peut dater de la veille).
+  function picA(p, lg) {
+    var d = date(p.at), t = T[lg];
+    return nb(p.clients, lg) + (d ? (jours(d) >= 1 ? t.aHier : t.a) + hm(d) : "");
   }
   function depuis(d, lg) {
     var j = jours(d);
@@ -519,7 +524,11 @@
     var al = ov.alerts_open || {};
     if (d.proprio) { al = {}; ((d.alertes.ok && Array.isArray(d.alertes.v) && d.alertes.v) || []).forEach(function (a) { al[a.level] = (al[a.level] || 0) + 1; }); }
     var nAl = Object.keys(al).reduce(function (s, k) { return s + (Number(al[k]) || 0); }, 0);
-    var ton = Number(al.critical) ? "err" : nAl ? "warn" : "ok";
+    // Une base muette est à surveiller, même sans alerte ouverte. Alertes ou diffusion illisibles (caster qui
+    // ne répond pas) : « État inconnu » en gris, jamais « Rien à surveiller » en vert.
+    var silence = lv ? num(lv.bases_silent) : null, points = nAl || silence || 0;
+    var inconnu = !points && (silence === null || !(d.proprio ? d.alertes : d.ov).ok);
+    var ton = Number(al.critical) ? "err" : points ? "warn" : inconnu ? "mut" : "ok";
     var so = ov.sessions_open || {}, rovers = d.proprio ? m.liste.reduce(function (s, b) { return s + b.clients; }, 0) : num(so.client) || 0;
     var valid = d.proprio ? m.liste.filter(function (b) { return b.etat === "validation"; }).length : num((ov.bases_by_state || {}).validation) || 0;
     // Heure de la donnée la plus récente reçue d'une base en direct (horloge du hub), sinon celle de
@@ -529,7 +538,7 @@
     var heure = recu ? hms(der && Math.abs(der - recu) < 6e5 ? der : recu) : "";
     // Hub sans aucune base : rien n'est surveillé, donc ni « rien à surveiller » ni couleur « tout va bien ».
     var neuf = !!lv && lv.bases_total === 0 && !nAl;
-    var tete = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + puce(neuf ? "mut" : ton, neuf ? (d.proprio ? t.aucuneMienne : t.aucuneBase) : t.points(nAl)) +
+    var tete = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + puce(neuf ? "mut" : ton, neuf ? (d.proprio ? t.aucuneMienne : t.aucuneBase) : inconnu ? t.etatInconnu : t.points(points)) +
       '<span style="display:inline-flex;align-items:center;gap:8px;font-family:' + MONO + ';font-size:12px;color:var(--mut)"><span class="live" aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:var(--ink2)"></span>' +
       (muet ? "" : t.direct) + heure + "</span></div>";
     var gauche;
@@ -556,10 +565,10 @@
     var kpis = '<div class="c5" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0">' +
       kpi(d.proprio ? t.basesMiennes : t.basesActives, lv && lv.bases_live !== null ? nb(lv.bases_live, lg) : "—", lv ? t.sur(nb(lv.bases_total, lg)) : "", lv && lv.bases_silent !== null ? t.sousActives(lv.bases_silent, valid) : t.nd) +
       (d.proprio ? kpi(t.roversCo, d.bases.ok ? nb(rovers, lg) : "—", t.enCeMoment, t.surMesBases) + "</div>" :
-      kpi(t.roversCo, d.ov.ok ? nb(rovers, lg) : "—", t.enCeMoment, pj ? t.picJour(nb(pj.clients, lg), hm(new Date(pj.at))) : t.picJourInconnu) +
+      kpi(t.roversCo, d.ov.ok ? nb(rovers, lg) : "—", t.enCeMoment, pj ? t.picJour(picA(pj, lg)) : t.picJourInconnu) +
       kpi(t.sessionsFixees, fx === null ? "—" : nb(fx, lg, 1), "%", t.sousFixees) +
       kpi(t.dispo, dp && dp.enabled && num(dp.pct) !== null ? nb(dp.pct, lg, 2) : "—", "%", dp && !dp.enabled ? t.vide.eteint : t.sousDispo) + "</div>");
-    var bord = ton === "err" ? "var(--err)" : neuf ? "var(--mut)" : ton === "warn" ? "var(--warn)" : "var(--ok)";
+    var bord = ton === "err" ? "var(--err)" : ton === "mut" || neuf ? "var(--mut)" : ton === "warn" ? "var(--warn)" : "var(--ok)";
     return '<section class="p c12" style="border-color:color-mix(in srgb,' + bord + ' 40%,transparent)"><div class="g" style="align-items:center">' + gauche + kpis +
       "</div>" + (d.proprio ? "" : '<div style="margin-top:20px">' + bande(lg, d) + "</div>") + "</section>";
   }
@@ -608,7 +617,9 @@
     var R = Vigie.rayon(n) * k, o = [Vigie.rond(cx, cy, n, mu, R, k)];
     if (etiq) {
       var p = ancre === "start" ? [cx + R + 10, cy + 5] : [cx, cy + R + 18];
-      o.push('<text data-amas-etiq x="' + fixe(p[0], 1) + '" y="' + fixe(p[1], 1) + '" text-anchor="' + ancre + '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="13" font-weight="500" style="fill:var(--ink2)">' + etiq + "</text>");
+      o.push('<text data-amas-etiq x="' + fixe(p[0], 1) + '" y="' + fixe(p[1], 1) + '" text-anchor="' + ancre + '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="13" font-weight="500"' +
+        // Sur le fond de carte, qui écrit aussi le nom des pays : liseré plein, pour que l'étiquette reste lisible.
+        (VigieFond.actif() ? ' stroke-width="14" stroke-linejoin="round" paint-order="stroke" style="fill:var(--ink);stroke:var(--p)"' : ' style="fill:var(--ink2)"') + ">" + etiq + "</text>");
     }
     return o.join("");
   }
@@ -962,7 +973,7 @@
       [hi, hi / 2, 0].map(function (y) { return "<span>" + nb(y, lg, y % 1 ? 1 : 0) + "</span>"; }).join("") + '</div><div style="flex:1;min-width:0">' + svg + "</div></div>" +
       '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11px;color:var(--mut);padding:6px 0 0 30px">' + lab.map(function (x) { return "<span>" + x + "</span>"; }).join("") + "</div>" +
       '<div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:14px">' + stat(t.maint, ov ? nb(num(so.client) || 0, lg) : "—") +
-      stat(t.pic, sm.peak ? nb(sm.peak.clients, lg) + t.a + hm(new Date(sm.peak.at)) : "—") + stat(t.sessionsJour, jour === null ? "—" : nb(jour, lg)) + "</div>";
+      stat(t.pic, sm.peak ? picA(sm.peak, lg) : "—") + stat(t.sessionsJour, jour === null ? "—" : nb(jour, lg)) + "</div>";
     corps += '<p style="font-size:13px;line-height:1.45;color:var(--mut);margin:12px 0 0">' +
       (lg === "en" ? "Peak of the summed minute maxima per mountpoint. Gaps mean no readings." :
         "Pic de la somme des maxima par point de montage, relevés chaque minute. Les blancs indiquent une absence de relevé.") + "</p>";
@@ -981,7 +992,7 @@
       var mp = (r.proposed || [])[0] || "—", c = date(r.created_at);
       return '<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-family:' + MONO + ';font-weight:600;font-size:14px;min-width:52px">' + esc(mp) +
         '</span><div style="flex:1;min-width:0"><div style="font-size:14px">' + esc(r.name || t.sansNom) + '</div><div style="font-size:12.5px;color:var(--mut)">' +
-        esc(((r.receivers || []).length ? r.receivers.join(", ") : t.recepteurInconnu) + (c ? t.recue + hm(c) : "")) +
+        esc(((r.receivers || []).length ? r.receivers.join(", ") : t.recepteurInconnu) + (c ? t.recue + quand(c, lg) : "")) +
         '</div></div><span style="font-family:' + MONO + ';font-size:14px;letter-spacing:.06em;padding:4px 8px;border-radius:6px;background:var(--p2);border:1px solid var(--line)">' + t.codeStation + "</span></div>";
     }).join("");
     if (!l.length) { corps = vide(lg, "rien", t.vide.appairages); }

@@ -186,6 +186,12 @@ vigie-courbes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-accueil-courbes.cjs vigie $(B)/gen/vigie
 check: vigie-courbes-check
 
+# Donnée absente ou contradictoire (accueil, statistiques, rovers, signal) : jamais zéro ni vert.
+.PHONY: vigie-affichages-check
+vigie-affichages-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-affichages-vrais.cjs vigie $(B)/gen/vigie
+check: vigie-affichages-check
+
 .PHONY: vigie-accueil-proprietaire-check
 vigie-accueil-proprietaire-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-accueil-proprietaire.cjs vigie $(B)/gen/vigie
