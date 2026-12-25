@@ -44,6 +44,9 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   api['/api/v1/overview']={sessions_open:etat==='grand'?{source:2000,client:10000}:null};
   if (['normal','probleme','grand','neuf','ancien','mise-a-jour'].includes(etat)) {
     const grand=etat==='grand', neuf=etat==='neuf', panne=etat==='probleme';
+    if (!neuf) api['/api/v1/host'].state.last_action={
+      action:'prune',ok:true,finished_at:date(9*86400),output:'Total reclaimed space: 3.1GB'
+    };
     const [cpu_pct,mem_used_pct,disk_used_pct,temp_c,swap_used_pct,load_1]=
       grand?[38,46,57,null,1,6.1]:neuf?[7,21,9,44,0,0.4]:panne?[31,58,91,61,4,1.5]:[23,41,34,52,2,0.9];
     Object.assign(last,{cpu_pct,mem_used_pct,disk_used_pct,temp_c,swap_used_pct,load_1});
@@ -67,14 +70,37 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     api['/api/v1/ssr']={config:{ginan_enabled:grand}};
     api['/api/v1/overview']={bases:{active:grand?2431:neuf?0:42},sessions_open:{source:grand?2419:neuf?0:41,client:grand?2474:neuf?0:118}};
   }
-  return {instant};
-},async ({main,etat,lg,appels,bloc,page,api})=>{
+  return {instant,preparer:async main=>{
+    if(etat==='probleme') {
+      const disque=main.locator('[data-m="disk"]');
+      if(await disque.getAttribute('aria-expanded')!=='true') await disque.click();
+      await main.locator('[data-m="disk"][aria-expanded="true"]').waitFor();
+    }
+  }};
+},async ({main,etat,lg,appels,bloc,page,api,photo})=>{
   if(etat==='normal'||etat==='grand') {
     const nom=etat==='normal'?'hub-bocage · Raspberry Pi 5 Model B Rev 1.0':'hub-principal · x86_64';
     assert((await main.locator('details:has(.fic) summary').innerText()).includes(nom));
     if(etat==='normal')assert.match(await main.innerText(),/va bien|is fine/);
   }
   const texte=await main.innerText();
+  if(etat==='normal'||etat==='grand') {
+    const grand=etat==='grand';
+    const commande=grand?main.locator('#entretien .ent button').nth(1):main.locator('[data-sortie]');
+    await commande.click();
+    const boite=page.locator('.dlg[role=dialog]:visible');
+    await boite.waitFor();
+    if(grand) {
+      assert.match(await boite.innerText(),/Redémarrer la machine|Restart the machine/);
+      assert.match((await boite.innerText()).replace(/[^0-9]/g,''),/24192474/);
+      assert.match(await boite.locator('button:focus').innerText(),/Annuler|Cancel/);
+    } else {
+      assert.equal(await boite.locator('pre').innerText(),'Total reclaimed space: 3.1GB');
+    }
+    await photo(grand?'-confirmation':'-compte-rendu');
+    await boite.getByRole('button',{name:grand?/Annuler|Cancel/:/Fermer|Close/}).click();
+    await boite.waitFor({state:'hidden'});
+  }
   if (etat==='modele' || etat==='lecture') {
     const ordre=await bloc.locator('a[href="casters-publics.html"]').first().evaluate(a=>
       a.nextElementSibling && a.nextElementSibling.getAttribute('href'));
