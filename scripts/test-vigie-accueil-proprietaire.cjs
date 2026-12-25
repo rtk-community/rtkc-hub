@@ -40,6 +40,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
       await bloc.locator('h1').waitFor();
       const t = await texte(), quoi = lg + ' ' + w + ' px : ';
       assert.equal(await bloc.locator('h1').innerText(), titre, quoi + 'titre');
+      if (w > 1000) { await bloc.locator('header').getByText(lg === 'fr' ? /^777 bases sur le hub$/ : /^777 bases on the hub$/).waitFor(); }
       assert(t.includes(rovers) && t.includes(valider), quoi + 'rovers et validation de ses bases ; lu : ' + t.slice(0, 400));
       assert(!/Donnée inconnue|Réessayer|Unknown data|Try again|Retry/.test(t), quoi + 'rien d’« inconnu » faute de droits ; lu : ' + t);
       assert(!/777|555|888|666|444|\b99\b|\bTo\b|\bTB\b/.test(t), quoi + 'aucun total de tout le hub ; lu : ' + t);
@@ -69,6 +70,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     assert.deepEqual(EQUIPE.filter((x) => !demandees().includes(x)), role === 'viewer' ? ['/api/v1/pairing'] : [], role + ' : lectures du réseau');
     assert.equal(/Station/.test(await texte()) && /NOUV/.test(await texte()), role === 'operator', role + ' : appairages à qui peut y répondre');
     assert.equal(ws, 1, role + ' : débits du réseau suivis');
+    await bloc.locator('header').getByText(/^777 bases$/).waitFor();
   }
   // Panneau « Appairages » : son bouton mène aux appairages, même quand la liste des muettes a le sien.
   const beaucoup = Array.from({ length: 60 }, (_, i) => 'M' + i);

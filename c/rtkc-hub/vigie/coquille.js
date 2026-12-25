@@ -56,7 +56,7 @@ var Vigie = (function () {
     fr: {
       compte: function (n, r) { return "Compte : " + n + " (" + r + ")"; },
       alertes: function (n) { return n ? "Alertes : " + n + " en cours" : "Alertes : aucune en cours"; },
-      bases: function (n) { return nombre(n, "fr") + (n > 1 ? " bases" : " base"); },
+      bases: function (n) { return nombre(n, "fr") + (n > 1 ? " bases" : " base"); }, surHub: " sur le hub",
       recu: function (h, min) { return "à " + h + (min < 1 ? " (il y a moins d’une minute)" : " (il y a " + min + " min)"); },
       lu: function (s) { return "mis à jour " + (s < 5 ? "à l’instant" : "il y a " + (s < 60 ? s + " s" : Math.floor(s / 60) + " min")); },
       luAide: function (n) { return "Données de la page relues toutes les " + n + " (seulement quand l’onglet est affiché) ; seules les parties qui ont changé sont redessinées (graphiques et cartes au plus une fois par minute)."; },
@@ -93,7 +93,7 @@ var Vigie = (function () {
     en: {
       compte: function (n, r) { return "Account: " + n + " (" + r + ")"; },
       alertes: function (n) { return n ? "Alerts: " + n + " active" : "Alerts: none active"; },
-      bases: function (n) { return nombre(n, "en") + (n === 1 ? " base" : " bases"); },
+      bases: function (n) { return nombre(n, "en") + (n === 1 ? " base" : " bases"); }, surHub: " on the hub",
       recu: function (h, min) { return "at " + h + (min < 1 ? " (less than a minute ago)" : " (" + min + " min ago)"); },
       lu: function (s) { return "updated " + (s < 5 ? "just now" : (s < 60 ? s + " s" : Math.floor(s / 60) + " min") + " ago"); },
       luAide: function (n) { return "Page data re-read every " + n + " (only while the tab is shown); only the parts that changed are redrawn (charts and maps at most once a minute)."; },
@@ -383,7 +383,8 @@ var Vigie = (function () {
     var pastille = etat.alertes ? remplir(t.pastille, { N: esc(nombre(etat.alertes, lg)) }) : "";
     if (pastille && etat.critiques) { pastille = pastille.replace("background:var(--warn)", "background:var(--err)"); }
     return remplir(t.entete, {
-      NOM: esc(etat.nom), RESEAU: esc(etat.reseau), BASES: esc(etat.bases === null ? "—" : x.bases(etat.bases)),
+      NOM: esc(etat.nom), RESEAU: esc(etat.reseau), // Un propriétaire ne voit que ses bases dans les pages : ce total-ci, de tout le hub, le dit.
+      BASES: esc(etat.bases === null ? "—" : x.bases(etat.bases) + (etat.me && etat.me.role === "owner" ? x.surHub : "")),
       HEURE: esc(horloge(new Date(), lg)), ALERTES_ARIA: esc(x.alertes(etat.alertes)), PASTILLE: pastille,
       COMPTE_ARIA: esc(etat.me ? x.compte(etat.me.username, role) : "")
     }).replace(/(<div class="clock"[^>]*>[\s\S]*?)(<\/div>)/, function (m, a, b) {
