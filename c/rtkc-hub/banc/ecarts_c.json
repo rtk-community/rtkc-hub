@@ -928,6 +928,18 @@
    "commit": "b3f4e88"
   }
  ],
+ "fin_recu": {
+  "scenarios": [
+   "stations_enrolement"
+  ],
+  "id": "I6",
+  "station_id": "st-6",
+  "rust": "expired",
+  "c": "claimed",
+  "raison": "Le reçu échu est effacé des deux côtés. Le hub C distingue l’invitation déjà consommée d’une invitation jamais réclamée.",
+  "decision": "SQL_INV_FIN_RECU conserve l’état de l’invitation consommée. Son remplacement la clôt.",
+  "commit": "69ddb58"
+ },
  "lignes_rust": [
   {
    "table": "gga_points",

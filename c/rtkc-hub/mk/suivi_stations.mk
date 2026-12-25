@@ -24,3 +24,8 @@ $(B)/test-suivi-rapport-san: tests/test_suivi_rapport.c src/routes_updates_st.c 
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< -Wl,--gc-sections $(HUB_LIBS) -o $@
 
 ALL_C += tests/test_suivi_rapport.c tests/test_suivi_stations.c tests/test_suivi_telemetrie.c
+
+.PHONY: check-suivi-stations-http
+check: check-suivi-stations-http
+check-suivi-stations-http: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_suivi_stations_http.py $<
