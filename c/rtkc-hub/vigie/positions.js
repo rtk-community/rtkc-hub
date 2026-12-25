@@ -559,6 +559,8 @@
         }
         suivi = choix.ppp ? base : "";
         diffusion = suivi && r && r.etat === "diffusion_en_attente" ? r : null;
+        // Le prochain relevé peut tarder. Montrer tout de suite la réponse à la demande.
+        d.diffusion = diffusion;
         ok(choix.ppp);
       },echec);
     });
