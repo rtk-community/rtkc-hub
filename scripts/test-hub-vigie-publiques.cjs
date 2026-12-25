@@ -736,8 +736,11 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       const V = s.locator('[data-lang]:not([hidden])');
       await V.locator('#pp-pages').waitFor();
       const lus = await V.locator('#pp-pages [role="switch"]').evaluateAll((l) => l.map((x) => [x.getAttribute('data-cle'), x.getAttribute('aria-checked'), x.getAttribute('tabindex'), x.getAttribute('aria-label')]));
+      // Le nom entendu est celui qui se lit sur la ligne, suivi de l'état.
+      const noms = await V.locator('#pp-pages li b').allInnerTexts();
+      ok(noms.length === lus.length && new Set(noms).size === noms.length && noms.every((n) => n.trim()), 'back-office : un nom visible et différent par page publique');
       g = await api(p, 'GET', '/api/v1/public-pages/settings');
-      const attendus = g.j.settings.filter((x) => x.switch).map((x) => [x.key, x.value === 1 ? 'true' : 'false', '0', `${x.title_fr} : ${x.value === 1 ? 'allumée' : 'éteinte'}`]);
+      const attendus = g.j.settings.filter((x) => x.switch).map((x, i) => [x.key, x.value === 1 ? 'true' : 'false', '0', `${noms[i]} : ${x.value === 1 ? 'allumée' : 'éteinte'}`]);
       const points = await api(p, 'GET', '/api/v1/public-status/settings');
       eq(points.s, 200, 'état des points de montage');
       eq(typeof points.j.enabled, 'boolean', 'état connu des points de montage');

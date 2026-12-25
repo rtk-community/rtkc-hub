@@ -114,6 +114,9 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   const V = () => p.locator('[data-lang]:not([hidden])');
   async function ouvrir(page, enMuet) {
     muet = false;
+    // Seul « #etat » change après secours.html : sans page vide entre les deux, rien n'est rechargé et le
+    // bandeau « hub muet » du passage précédent resterait affiché.
+    if (page.includes('#')) { await p.goto('about:blank'); }
     await p.goto(HUB + '/vigie/' + page, { waitUntil: 'networkidle' });
     await V().locator('main h1').first().waitFor({ timeout: 15000 });
     // Volet « Avancé » (code en développement) ouvert : ses boutons sont essayés comme les autres.
