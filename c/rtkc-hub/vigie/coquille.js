@@ -253,7 +253,8 @@ var Vigie = (function () {
           ["secours.html#etat",fr?"État et contrôles":"State and controls"]);
       }
       if (g[0] === "serveur.html" && role === "admin") {
-        items.push(["serveur.html#entretien", fr ? "Nettoyer ou redémarrer" : "Clean up or restart"]);
+        items.push(["serveur.html#entretien", fr ? "Nettoyer" : "Clean up"],
+          ["serveur.html#entretien", fr ? "Redémarrer" : "Restart"]);
       }
       if (g[0] === "serveur.html") {
         if (permise("secours.html")) {
