@@ -168,6 +168,11 @@ def jouer(args, base_url, racine):
                  and js.get('since') is None, f'éteinte : route vide ({js})')
 
         print('== 2. allumage')
+        # « 1 h » est l'heure en cours : relevé et lectures (75 s environ) dans la même heure UTC.
+        reste = 3600 - time.time() % 3600
+        if reste < 150:
+            print(f'heure ronde dans {reste:.0f} s : attendue')
+            time.sleep(reste + 1)
         st, _ = requete(h.port, 'PUT', '/api/v1/collectes/rtcm', {'enabled': True}, jeton=oper)
         verifier(st == 403, f'allumage par un opérateur refusé ({st})')
         st, js = requete(h.port, 'PUT', '/api/v1/collectes/rtcm', {'enabled': True}, jeton=admin)
