@@ -248,15 +248,19 @@ var Vigie = (function () {
         items.push(["serveur.html#entretien", fr ? "Nettoyer" : "Clean up"],
           ["serveur.html#entretien", fr ? "Redémarrer" : "Restart"]);
       }
-      if (g[0] === "serveur.html") { items.push(["compte.html", TXT[lg].monCompte]); }
+      if (g[0] === "serveur.html") {
+        if (permise("secours.html")) {
+          items.push(["secours.html#bascule", fr ? "Contrôle de bascule" : "Failover checks"],
+            ["secours.html#fenetres", fr ? "Fenêtres de maintenance" : "Maintenance windows"]);
+        }
+        items.push(["compte.html", TXT[lg].monCompte]);
+      }
       return section(g[1], items);
     }).join("");
     if (permise("caster.html")) {
       var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
         ["positions.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
         ["positions.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
-        ["secours.html#bascule", fr ? "Contrôle de bascule" : "Failover checks"],
-        ["secours.html#fenetres", fr ? "Fenêtres de maintenance" : "Maintenance windows"],
         ["ginan.html#gn-budget", fr ? "Mémoire et cœurs de Ginan" : "Memory and cores for Ginan"],
         ["ssr.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
       if (equipe) {
@@ -350,7 +354,7 @@ var Vigie = (function () {
     if ((id === "bascule" || id === "fenetres") && !main.querySelector("#"+id)) { return; }
     viser = "";
     if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
-    if (!/^(?:bascule|fenetres|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    if (!/^(?:bascule|fenetres|entretien|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
     var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
     if (!cible) { return; }
     var details = cible.closest("details");
