@@ -694,7 +694,7 @@
       function T(f,e) { return lg === "en" ? e : f; }
       var cfg = d.ssr.config || {}, g = d.ssr.ginan || {}, actif = !!cfg.ginan_enabled, live = enDirect(d);
       var obs = releve(d), svc = service(obs), absent = programme(d) === "absent";
-      var vu = svc && svc.state === "running", donnees = Array.isArray(g.stations) ? g.stations.length : null;
+      var vu = svc && svc.state === "running", donnees = Array.isArray(g.stations) ? g.stations.length : cfg.ginan_enabled === false && !d.ssr.ginan ? 0 : null;
       var ecrit = ["written","unchanged"].includes(g.status), total = basesActives(d)?.length;
       var etapes = [
         [VR.I.puce||VR.I.caster,T("Programme","Program"),vu ? T("En marche","Running") :
