@@ -128,7 +128,11 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
   const hero = main().locator('section').first();
   let t = await texte(hero);
   const nAl = Object.values(ov.alerts_open || {}).reduce((s, x) => s + Number(x), 0);
-  ok(t.includes(nAl + (nAl > 1 ? ' points à surveiller' : ' point à surveiller')), `bandeau : ${nAl} point(s) à surveiller = alertes ouvertes de /api/v1/overview`);
+  // Alertes ouvertes, et bases locales en service qui ne diffusent pas sans avoir encore leur alerte.
+  const sansAlerte = bases.filter((b) => b.origin === 'local' && ['active', 'degraded'].includes(b.state) &&
+    live.items.some((x) => x.mountpoint === b.mountpoint && x.live === false) && !alertes.some((x) => x.mountpoint === b.mountpoint)).length;
+  const nPts = nAl + sansAlerte;
+  ok(t.includes(nPts + (nPts > 1 ? ' points à surveiller' : ' point à surveiller')), `bandeau : ${nPts} point(s) à surveiller = ${nAl} alerte(s) ouverte(s) de /api/v1/overview et ${sansAlerte} base(s) muette(s) sans alerte`);
   const clients = (ov.sessions_open || {}).client || 0;
   eq(clients, 3, 'hub : 3 sessions de rovers ouvertes');
   ok(t.includes(`${clients} rovers reçoivent leurs corrections.`), 'bandeau : rovers d\'après sessions_open.client');
@@ -231,7 +235,7 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
   t = await texte(carte('Rovers connectés'));
   const minuit = new Date(await p.evaluate(() => { const m = new Date(); m.setHours(0, 0, 0, 0); return m.getTime(); }));
   const jour = reseau.sessions.reduce((s, x) => s + (new Date(x.hour) >= minuit ? Number(x.clients) : 0), 0);
-  ok(t.includes(`Maintenant ${clients} Pic ${simult.peak.clients} à ${hm(new Date(simult.peak.at))} Sessions ouvertes aujourd’hui ${jour}`), `rovers : maintenant ${clients}, pic ${simult.peak.clients}, ${jour} sessions aujourd'hui (/overview, /stats/network/concurrent, /stats/network)`);
+  ok(t.includes(`Maintenant ${clients} Pic ${simult.peak.clients}${new Date(simult.peak.at) < minuit ? ', hier' : ''} à ${hm(new Date(simult.peak.at))} Sessions ouvertes aujourd’hui ${jour}`), `rovers : maintenant ${clients}, pic ${simult.peak.clients}, ${jour} sessions aujourd'hui (/overview, /stats/network/concurrent, /stats/network)`);
   const d = await carte('Rovers connectés').locator('svg[role="img"] path[fill="none"]').getAttribute('d');
   const ys = d.split(/[ML]/).filter(Boolean).map((x) => Number(x.trim().split(' ')[1]));
   // Autant de hauteurs que de valeurs relevées. Une minute sans relevé n'est pas un zéro : la courbe s'interrompt.

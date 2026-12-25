@@ -82,12 +82,17 @@ base, the hub and caster, or an SSR provider: `docs/materiel/micro-ordinateurs.m
 ### Installation
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
-sudo ./deploy/install.sh
+sudo apt-get update && sudo apt-get install -y curl ca-certificates
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+sudo bash installer-debian.sh
 ```
 
-The script installs Docker, time synchronisation, security updates and WireGuard, generates the
+On a freshly installed Debian 13, this script upgrades the system once you agree, downloads the latest
+published release, verifies its signature and runs `deploy/install.sh` in `/opt/rtkc-hub`. After a
+reboot or a dropped connection, run the same command again. Details (in French):
+[`docs/exploitation.md`](../../exploitation.md#installation-sur-une-debian-13-neuve).
+
+`deploy/install.sh` installs Docker, time synchronisation, security updates and WireGuard, generates the
 secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), builds the images
 (15 to 30 min the first time), starts the stack and displays the back-office address and the
 `admin` password.
@@ -102,11 +107,13 @@ secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), buil
 ### Updating
 
 ```bash
-cd ~/rtkc-hub
+cd /opt/rtkc-hub       # or the folder the hub was cloned into
 sudo ./deploy/update.sh
 ```
 
 Database backup, code retrieval, rebuild, migrations, restart.
+If a published release is installed, the command takes the latest published release; otherwise,
+the latest code of the followed branch. `sudo ./deploy/update.sh main` always takes the latest code of `main`.
 Without new code: « Déjà à jour » (already up to date), nothing is interrupted. **Do not power off or
 restart the machine meanwhile**; after an interruption, run the same command again.
 `docker compose` commands must be run **from the hub folder**.

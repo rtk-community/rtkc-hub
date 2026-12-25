@@ -8,6 +8,7 @@ tailles, types, étiquette qui existe vraiment dans le dépôt distant et dont l
   versions_publiees.py strict FICHIER                       contrôle du fichier du dépôt (essais)
   versions_publiees.py releve HUB_DIR DEBUT true|false      clé « hub_releases » d'updates.json
   versions_publiees.py installable HUB_DIR vX.Y.Z[-rc.N]    commit à installer (update.sh)
+  versions_publiees.py derniere HUB_DIR                     version en place et dernière version (update.sh)
 
 Deux lectures : stricte pour le fichier du dépôt (toute faute est refusée), tolérante sur l'hôte
 (une entrée mal formée est ignorée et comptée, jamais devinée).
@@ -376,6 +377,33 @@ def installable(dossier, etiquette):
     return commit, None
 
 
+def derniere(dossier):
+    """(version publiée en place, dernière version pour ce hub), la même deux fois si rien n'est plus récent ;
+    None si le code en place n'est pas une version publiée. Mêmes règles que la page Mises à jour : jamais
+    une version suspendue ; une candidate seulement si une candidate est en place."""
+    depot = Depot(dossier)
+    code, s = depot.git("for-each-ref", "--points-at=HEAD", "--format=%(refname:lstrip=2)", "refs/tags/v*", MIROIR)
+    if code != 0:
+        raise Illisible("version en place illisible")
+    ici = {x.rpartition("/")[2] for x in s.decode("utf-8", "replace").splitlines()}
+    brut = depot.fichier()
+    entrees, _ = lire_tolerant(brut)
+    en_place = next((e for e in entrees if e["tag"] in ici), None)
+    if en_place is None:
+        # Entrée mal formée de la version en place : ne pas en conclure que ce hub suit une branche.
+        if any(rang(x) and b'"%s"' % x.encode() in brut for x in ici):
+            raise Illisible("entrée mal formée pour la version en place")
+        return None
+    if en_place["suspended"]:
+        print("Attention : la version en place, %s, est suspendue par le projet." % en_place["tag"], file=sys.stderr)
+    etats = _Etats(depot, depot.commit("HEAD"), None)
+    # Déjà contenue dans le code en place (numéros publiés dans le désordre) : rien à installer.
+    suite = [e["tag"] for e in entrees if not e["suspended"] and e["tag"] in etats.main and etats.de(e["tag"]) != "installee"
+             and rang(e["tag"]) > rang(en_place["tag"]) and ("-rc." in en_place["tag"] or "-rc." not in e["tag"])]
+    # Aucune installable telle quelle : la plus haute est rendue, et « installable » dit pourquoi elle est refusée.
+    return en_place["tag"], max(suite, key=lambda t: (etats.de(t) == "disponible", rang(t)), default=en_place["tag"])
+
+
 def main(args):
     if len(args) == 2 and args[0] == "strict":
         fautes = lire_strict(pathlib.Path(args[1]).read_bytes())
@@ -392,6 +420,13 @@ def main(args):
             print("Mise à jour refusée : %s. Rien n'a été changé." % refus, file=sys.stderr)
             return 1
         print(commit or "deja")
+        return 0
+    if len(args) == 2 and args[0] == "derniere":
+        try:
+            print(*(derniere(args[1]) or ()))
+        except Illisible as e:
+            print("Mise à jour refusée : liste des versions publiées : %s. Rien n'a été changé." % e, file=sys.stderr)
+            return 1
         return 0
     print(__doc__, file=sys.stderr)
     return 2

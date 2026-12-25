@@ -11,6 +11,14 @@ connect their rover to it like to any NTRIP caster.
 The base station software lives in its own repository:
 [`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/captures/hub-accueil-sombre.png">
+  <img alt="Vigie home page: 11 of 12 bases streaming, 20 rovers connected, network map and list of bases by country" src="docs/captures/hub-accueil-clair.png">
+</picture>
+
+*Real screen of the software, shown in French. The bases and rovers are made up: they come from the
+demo mode.*
+
 > **Accuracy.** The hub carries and checks corrections; the accuracy a rover gets depends on the
 > bases, the distance, the hardware and the conditions. This repository promises no
 > centimetre-level accuracy.
@@ -57,22 +65,56 @@ them is turned on:
   The hub already contains the `/rover` page (rover web app), off by default: it answers "404"
   until it is turned on in Vigie.
 
+## The pages
+
+The hub's web interface is called **Vigie**. It is available in French and English, in a dark or
+light theme, on computers and phones. Its menu has seven sections:
+
+- **Home**: the state of the network at a glance, with the map, silent bases and alerts.
+- **Bases**: list and map of the bases, one page per base, their signal, Station pairing.
+- **Rovers**: connected rovers, their map and their NTRIP accounts.
+- **Alerts**: what needs your attention, and the thresholds that raise an alert.
+- **Statistics**: traffic and rovers over 24 hours, 7 days or 30 days; detailed histories are off by
+  default.
+- **Network**: the caster, open sessions and correction streams. The VBS, VBS+ and GNSS processing
+  (SSR, Ginan, PPP) pages are experimental.
+- **System**: the server, updates, accounts and rights, stored data.
+
+| | |
+| --- | --- |
+| ![Bases: filters by region, state and site, map of the bases in France and details of a silent base](docs/captures/hub-bases.png)<br>**Bases › List and map** | ![Map of the rovers in France, one symbol per type: surveyor, farm machine, boat, drone, aircraft](docs/captures/hub-rovers-carte.png)<br>**Rovers › Map** |
+| ![Connected rovers: filters, then a table with type, area, altitude, speed, solution and serving base](docs/captures/hub-rovers.png)<br>**Rovers › Connected** | ![Statistics over 24 hours: curve of connected rovers and bars of traffic sent and received](docs/captures/hub-statistiques.png)<br>**Statistics** |
+| ![Open sessions: mountpoint, address, duration and volume of each rover, with a button to disconnect it](docs/captures/hub-sessions.png)<br>**Network › Sessions** | <img alt="Vigie home page on a phone: menu, network state and key figures" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Home on a phone** |
+
+*Real screens in French, made-up data from the demo mode; click an image to enlarge it. Map background:
+© OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors.*
+
 ## Quick install
 
-Published releases are on the repository's "Releases" page. First release candidate:
-`1.0.0-rc.1`, for testing. Each release is signed: verify it before installing (see
-[`docs/publication.md`](docs/publication.md), section 5, in French). You can also install from
-the repository, which gives the current `main` branch, not a published release and not signed.
-The target machine is a small ARM64 server (for example a Raspberry Pi 5) running a minimal
-**Debian 13**:
+The target machine is a small ARM64 server (for example a Raspberry Pi 5) or an x86 one, freshly
+installed with a minimal **Debian 13**, with at least 2 GB of memory and 10 GB free. Over SSH:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
-sudo ./deploy/install.sh            # options: sudo ./deploy/install.sh --help
+sudo apt-get update && sudo apt-get install -y curl ca-certificates
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+sudo bash installer-debian.sh       # rented server: add --vps
 ```
 
-The script installs Docker, time synchronisation, security updates and WireGuard, sets up a
+No `sudo` on the machine: become root with `su -` and type the same lines without `sudo`.
+
+The script [`installer-debian.sh`](deploy/installer-debian.sh) (messages in French) checks the
+machine, upgrades Debian once you agree, downloads the latest **published** release, verifies its
+signature, then installs it in `/opt/rtkc-hub`. If a reboot is needed, or if the connection drops,
+**run the same command again**: it resumes. While no release is published, it says so and stops
+without changing anything. `--sans-question` asks nothing, and stops rather than remove a package.
+
+Published releases are on the repository's "Releases" page. First release candidate:
+`1.0.0-rc.1`, for testing. To do everything by hand, see
+[`docs/publication.md`](docs/publication.md), section 5, in French. To try the current `main`
+branch, neither published nor signed: `git clone https://github.com/rtk-community/rtkc-hub`, then
+`sudo ./deploy/install.sh` in that folder.
+
+`deploy/install.sh`, which the first script calls, installs Docker, time synchronisation, security updates and WireGuard, sets up a
 firewall (`--sans-pare-feu` to skip it), creates the secrets in `.env`, builds the images on the
 machine (15 to 30 minutes the first time on a Raspberry Pi, according to the script; not
 measured) and starts everything. It asks for the `admin` password; if you give none, it creates
@@ -81,12 +123,17 @@ itself after 2 minutes unless you confirm it from a new SSH session; without a t
 installed but not applied.
 
 Automated tests only check that the stack starts in Docker, with a `.env` file prepared the way
-the script does it, on an x86 machine and without WireGuard. The full script (packages,
-WireGuard, firewall) on Debian 13 or on a Raspberry Pi, and the `--vps` option, are not replayed
-by any automated test.
+the script does it, on an x86 machine and without WireGuard. They also play `installer-debian.sh`
+in an x86 Debian 13 container, up to the call to `deploy/install.sh`. The full `deploy/install.sh`
+(packages, WireGuard, firewall) on Debian 13 or on a Raspberry Pi, and the `--vps` option, are not
+replayed by any automated test.
 
 Rented server (x86 VPS): `--vps`, see [`docs/deploiement-vps.md`](docs/deploiement-vps.md) (in
-French). Updates: `sudo ./deploy/update.sh`.
+French). Hub updates: `cd /opt/rtkc-hub && sudo ./deploy/update.sh`. A hub
+installed from a published release moves to the latest published release; if there is none newer, it
+says so and changes nothing. `sudo ./deploy/update.sh main` takes the latest code of `main`,
+published or not; after that, or on a hub installed from `main`, the command without an option
+follows `main`. It reports pending Debian upgrades without installing them.
 
 ## Documentation
 
