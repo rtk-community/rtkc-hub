@@ -74,6 +74,17 @@ static void part(void)
 	CHECK(!mh_near_part_anormale(25, 100));
 	CHECK(mh_near_part_anormale(26, 100));
 	CHECK(mh_near_part_anormale(SIZE_MAX, SIZE_MAX));
+	/* Retraits cumulés : la moitié des bases reste toujours à NEAR. */
+	CHECK(!mh_near_viderait(0, 0)); /* base sans source : NEAR n'y perd rien */
+	CHECK(mh_near_viderait(1, 1)); /* la seule : jamais d'office */
+	CHECK(!mh_near_viderait(1, 2));
+	CHECK(!mh_near_viderait(1, 3));
+	CHECK(mh_near_viderait(2, 3));
+	CHECK(!mh_near_viderait(2, 4));
+	CHECK(mh_near_viderait(3, 4));
+	CHECK(!mh_near_viderait(50, 100));
+	CHECK(mh_near_viderait(51, 100));
+	CHECK(mh_near_viderait(SIZE_MAX, SIZE_MAX));
 }
 
 static double av(const char *s) { return mh_near_avance(s, strlen(s)); }

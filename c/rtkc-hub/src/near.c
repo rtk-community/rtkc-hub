@@ -32,9 +32,14 @@ int mh_near_motif(const char *s, size_t n, mh_buf *out)
 	return 0;
 }
 
-bool mh_near_part_anormale(size_t deplacees, size_t controlees)
+bool mh_near_part_anormale(size_t ensemble, size_t controlees)
 {
-	return deplacees >= 2 && deplacees > controlees / 4;
+	return ensemble >= 2 && ensemble > controlees / 4;
+}
+
+bool mh_near_viderait(size_t sorties, size_t candidates)
+{
+	return sorties > candidates / 2;
 }
 
 double mh_near_avance(const char *yaml, size_t n)

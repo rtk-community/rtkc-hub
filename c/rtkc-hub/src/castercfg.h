@@ -39,6 +39,8 @@ NODISCARD int mh_caster_reload(const mh_config *cfg, char *err, size_t el);
 void mh_caster_note_reload(mh_db *db);
 /* Rechargement en attente (RELOAD_PENDING = true au démarrage du Rust) : 0, ou -1. */
 NODISCARD int mh_caster_mark_pending(const mh_config *cfg);
+/* Le caster n'a pas encore repris la dernière configuration écrite. */
+NODISCARD bool mh_caster_pending(const mh_config *cfg);
 /* castercfg::sync : 1 si rechargé, 0 si rien à faire, -1 et le message dans err. */
 /* Faux si le dernier passage n'a pas pu régénérer rover.auth (l'ancien reste en service). */
 bool mh_caster_rover_auth_ok(void);

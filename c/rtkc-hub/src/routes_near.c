@@ -4,7 +4,9 @@
  * NEAR base par base (near.h, docs/hub-c/near-bases.md), PROPRE AU HUB C : clés near_excluded et
  * near_reason de PATCH /bases/{mp} et de POST /bases/bulk, objet « near » des fiches, et aperçu.
  *
- *   POST /api/v1/near/preview   opérateur : {"mountpoints": […] ou "filter": {…}, "near_excluded": bool}
+ *   POST /api/v1/near/preview   opérateur : {"mountpoints": […] ou "filter": {…}, "near_excluded": bool,
+ *                               "single": bool} ; single : effet d'un PATCH, pas d'une action groupée
+ *   GET  /api/v1/near/state     opérateur : {"caster_pending": bool}, le caster n'a pas repris sa table
  *
  * L'aperçu refait le choix du caster avec les positions en direct et ne rend que des nombres : ni nom,
  * ni compte, ni position de rover. Il n'écrit rien. Ce qu'il ne sait pas est dit « inconnu », jamais
@@ -16,9 +18,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
+#include "castercfg.h"
 #include "chrono.h"
 #include "json.h"
 #include "log.h"
@@ -109,7 +113,7 @@ int mh_near_appliquer(mh_ctx *c, mh_db *db, const mh_near_demande *d, const char
 	} else {
 		r = mh_qt(db,
 			  "UPDATE base_near SET excluded = false, reason = NULL, excluded_at = NULL,\n"
-			  "       moved_at = CASE WHEN $2 THEN NULL ELSE moved_at END\n"
+			  "       moved_at = CASE WHEN $2 AND NOT excluded THEN NULL ELSE moved_at END\n"
 			  " WHERE mountpoint = ANY($1) AND (excluded OR ($2 AND moved_at IS NOT NULL)) RETURNING mountpoint",
 			  2, vi, nullptr, ti);
 	}
@@ -187,8 +191,11 @@ void mh_near_journal(mh_db *db, const mh_near_demande *d, const json_t *changees
 	free(txt);
 }
 
-void mh_near_dire_caster(json_t *doc, const mh_user *u, int sync, const char *err)
+void mh_near_dire_caster(const mh_config *cfg, json_t *doc, const mh_user *u, int sync, const char *err)
 {
+	/* L'échec a pu venir avant la marque « à reprendre » : posée ici, le hub réessaie. */
+	if (sync < 0 && mh_caster_mark_pending(cfg) != 0)
+		mh_warn("NEAR : reprise de la table du caster non notée");
 	json_object_set_new(doc, "caster_reloaded", json_boolean(sync >= 0));
 	if (sync < 0 && u->role >= MH_ROLE_OPERATOR)
 		json_object_set_new(doc, "caster_error", json_string(err[0] ? err : "erreur"));
@@ -208,12 +215,14 @@ int mh_near_joindre(mh_ctx *c, mh_db *db, json_t *doc, const char *mp)
 	/* « reserved » : le caster écarte alors la base de NEAR, sauf si tout le réseau est réservé. */
 	PGresult *r = mh_qt(db,
 			    "SELECT COALESCE(n.mountpoint, s.mountpoint), COALESCE(n.excluded, false), n.reason,\n"
-			    "       to_json(n.excluded_at) #>> '{}', to_json(n.moved_at) #>> '{}', s.mountpoint IS NOT NULL\n"
+			    "       to_json(n.excluded_at) #>> '{}', to_json(n.moved_at) #>> '{}', s.mountpoint IS NOT NULL,\n"
+			    "       CASE WHEN n.moved_at IS NULL THEN NULL WHEN w.verdict = 'moved' AND " MH_NEAR_SQL_RECENT " THEN 'moved'\n"
+			    "            WHEN " MH_NEAR_SQL_APPUYE " THEN 'stable' ELSE 'unknown' END\n"
 			    "  FROM (SELECT * FROM base_near WHERE $1 IS NULL OR mountpoint = $1) n\n"
 			    "  FULL JOIN (SELECT mountpoint FROM rover_reserved_mounts WHERE ($1 IS NULL OR mountpoint = $1)\n"
 			    "              AND NOT EXISTS (SELECT 1 FROM settings WHERE key = '" MH_RC_REGLAGE "'\n"
 			    "                  AND jsonb_typeof(value) = 'object' AND value->'reserve_all' = 'true'::jsonb)) s\n"
-			    "    ON s.mountpoint = n.mountpoint",
+			    "    ON s.mountpoint = n.mountpoint LEFT JOIN base_watch w ON w.mountpoint = n.mountpoint",
 			    1, v, nullptr, t);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
@@ -225,9 +234,9 @@ int mh_near_joindre(mh_ctx *c, mh_db *db, json_t *doc, const char *mp)
 	bool ok = par != nullptr;
 	for (int i = 0; ok && i < n; i++)
 		ok = json_object_set_new(par, PQgetvalue(r, i, 0),
-					 json_pack("{s:b, s:o, s:o, s:o, s:b}", "excluded", mh_db_bool(r, i, 1), "reason",
+					 json_pack("{s:b, s:o, s:o, s:o, s:o, s:b}", "excluded", mh_db_bool(r, i, 1), "reason",
 						   cellule(r, i, 2), "excluded_at", cellule(r, i, 3), "moved_at",
-						   cellule(r, i, 4), "reserved", mh_db_bool(r, i, 5))) == 0;
+						   cellule(r, i, 4), "moved_state", cellule(r, i, 6), "reserved", mh_db_bool(r, i, 5))) == 0;
 	PQclear(r);
 	json_t *items = mp ? nullptr : json_object_get(doc, "items"), *b;
 	size_t k;
@@ -262,7 +271,8 @@ typedef struct {
 	char *nom; /* emprunté au texte de la sourcetable */
 	size_t n;
 	mh_near_base b;
-	bool sans_near;	    /* écartée seulement par la marque « no-near » */
+	bool sans_near;	    /* écartée seulement par la marque « no-near », d'après le relevé */
+	bool marquee;	    /* marque « no-near » dans la table publiée */
 } fiche;
 
 static int par_nom(const void *a, const void *b)
@@ -314,15 +324,15 @@ static fiche *table(char *s, size_t n, size_t *nb)
 		char *nl = memchr(s + a, '\n', n - a);
 		size_t e = nl ? (size_t)(nl - s) : n;
 		if (e - a > 4 && !memcmp(s + a, "STR;", 4)) {
-			const char *ch[11];
+			const char *ch[19];
 			size_t c = 0;
-			for (size_t i = a; c < 11 && i <= e; c++) {
+			for (size_t i = a; c < 19 && i <= e; c++) {
 				ch[c] = s + i;
 				while (i < e && s[i] != ';')
 					i++;
 				i++;
 			}
-			if (c == 11) {
+			if (c >= 11) {
 				if (k == cap) {
 					size_t nc = cap ? cap * 2 : 256;
 					fiche *g = realloc(v, nc * sizeof *g);
@@ -337,6 +347,9 @@ static fiche *table(char *s, size_t n, size_t *nb)
 				/* strtod s'arrête au « ; » suivant. */
 				v[k].b.lat = strtod(ch[9], nullptr);
 				v[k].b.lon = strtod(ch[10], nullptr);
+				/* Champ libre (le 19e), comme mh_mark_no_near. */
+				for (const char *p = c == 19 ? ch[18] : s + e; p + 7 <= s + e && *p != ';'; p++)
+					v[k].marquee = v[k].marquee || !strncasecmp(p, "no-near", 7);
 				k++;
 			}
 		}
@@ -371,18 +384,20 @@ typedef struct {
 
 /* Ce que la base de données sait : relevé du caster, positions, effet sur les bases choisies. Les
  * bases qui resteraient écartées malgré « servir » (antenne déplacée, réservées) sont rendues dans
- * *reste. 0, ou -1 et l'erreur écrite. */
-static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, donnees *d, PGresult **reste)
+ * *reste. `seule` : règle du PATCH (mh_near_appliquer), qui lève un retrait d'office s'il est seul.
+ * 0, ou -1 et l'erreur écrite. */
+static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, bool seule, donnees *d, PGresult **reste)
 {
-	const char *v[2] = {noms, exclure ? "true" : "false"};
-	static const unsigned t[2] = {MH_OID_TEXT_ARRAY, MH_OID_BOOL};
+	const char *v[3] = {noms, exclure ? "true" : "false", seule ? "true" : "false"}, *vr[2] = {noms, v[2]};
+	static const unsigned t[3] = {MH_OID_TEXT_ARRAY, MH_OID_BOOL, MH_OID_BOOL};
 	*reste = nullptr;
 	PGresult *r = mh_qt(db,
-			    "SELECT count(*), count(*) FILTER (WHERE COALESCE(n.excluded, false) IS DISTINCT FROM $2),\n"
+			    "SELECT count(*), count(*) FILTER (WHERE COALESCE(n.excluded, false) IS DISTINCT FROM $2\n"
+			    "                             OR ($3 AND NOT $2 AND n.moved_at IS NOT NULL)),\n"
 			    "       (SELECT count(DISTINCT m) FROM unnest($1) m)\n"
 			    "  FROM bases b LEFT JOIN base_near n ON n.mountpoint = b.mountpoint\n"
 			    " WHERE b.mountpoint = ANY($1) AND b.origin = 'local' AND b.state <> 'archived'",
-			    2, v, nullptr, t);
+			    3, v, nullptr, t);
 	if (!mh_db_ok(r) || PQntuples(r) != 1)
 		goto echec;
 	d->servables = mh_db_i64(r, 0, 0);
@@ -390,11 +405,11 @@ static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, donnees
 	d->choisies = mh_db_i64(r, 0, 2);
 	PQclear(r);
 	r = mh_qt(db,
-		  "SELECT mountpoint FROM base_near WHERE moved_at IS NOT NULL AND mountpoint = ANY($1)\n"
+		  "SELECT mountpoint FROM base_near WHERE moved_at IS NOT NULL AND mountpoint = ANY($1) AND (excluded OR NOT $2)\n"
 		  "UNION SELECT mountpoint FROM rover_reserved_mounts WHERE mountpoint = ANY($1)\n"
 		  "  AND NOT EXISTS (SELECT 1 FROM settings WHERE key = '" MH_RC_REGLAGE "'\n"
 		  "      AND jsonb_typeof(value) = 'object' AND value->'reserve_all' = 'true'::jsonb)",
-		  1, v, nullptr, t);
+		  2, vr, nullptr, t);
 	if (!mh_db_ok(r))
 		goto echec;
 	*reste = r;
@@ -524,6 +539,13 @@ static int calculer(const mh_config *cfg, donnees *d, char *const *mps, const si
 			continue;
 		f->b.avant = f->b.apres = json_is_true(json_object_get(x, "near_candidate"));
 		f->sans_near = !f->b.avant && ex && !strcmp(ex, "no_near");
+		/* Table et relevé se contredisent : le dernier changement n'est pas encore pris, ou pas
+		 * encore relevé. L'effet serait compté depuis une situation déjà passée. */
+		if (f->marquee ? f->b.avant : f->sans_near) {
+			d->cause = "pending";
+			rc = 0;
+			goto out;
+		}
 	}
 	for (i = 0; i < nn; i++) {
 		fiche *f = trouver(v, nb, mps[i], mpl[i]);
@@ -560,9 +582,10 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 	mh_user u;
 	mh_field q[MH_BASES_FILTRE_N];
 	mh_bases_filtre(q);
-	mh_field f[3] = {{.name = "mountpoints", .type = MH_T_OPT_STRVEC},
+	mh_field f[4] = {{.name = "mountpoints", .type = MH_T_OPT_STRVEC},
 			 {.name = "filter", .type = MH_T_OPT_STRUCT, .sub = q, .nsub = MH_BASES_FILTRE_N, .sub_name = "ListQuery"},
-			 {.name = "near_excluded", .type = MH_T_BOOL}};
+			 {.name = "near_excluded", .type = MH_T_BOOL},
+			 {.name = "single", .type = MH_T_OPT_BOOL}};
 	mh_bases_choix ch = {0};
 	mh_buf noms;
 	mh_buf_init(&noms, 0);
@@ -579,7 +602,7 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 		mh_api_error(c, MH_E_TOO_MANY, nullptr, nullptr, (long)attente);
 		goto done;
 	}
-	if (mh_body_deny(c, "NearPreview", f, 3) != 0)
+	if (mh_body_deny(c, "NearPreview", f, 4) != 0)
 		goto done;
 	if (mh_bases_choisir(c, db, &f[0], &f[1], q, &ch) != 0)
 		goto fields;
@@ -588,12 +611,17 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "nom de base illisible", 0);
 			goto fields;
 		}
+	bool seule = f[3].present && f[3].b;
+	if (seule && (!f[0].present || ch.n != 1)) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "single demande une seule base, par son nom", 0);
+		goto fields;
+	}
 	mh_pg_text_array(ch.mps, ch.mpl, ch.n, &noms);
 	if (mh_buf_failed(&noms)) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto fields;
 	}
-	if (charger(c, db, noms.data, f[2].b, &d, &reste) != 0)
+	if (charger(c, db, noms.data, f[2].b, seule, &d, &reste) != 0)
 		goto fields;
 	/* Le calcul se fait sans garder de connexion. */
 	mh_db_release(c->app->db, db);
@@ -624,7 +652,7 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 			       (int)json_is_true(json_object_get(d.releve, "truncated")), "hysteresis_m",
 			       connu ? json_real(avance) : json_null(), "alert_km", c->app->cfg.rover_max_distance_km));
 fields:
-	mh_fields_free(f, 3);
+	mh_fields_free(f, 4);
 done:
 	mh_bases_choix_liberer(&ch);
 	mh_buf_free(&noms);
@@ -635,4 +663,19 @@ done:
 out:
 	if (db)
 		mh_db_release(c->app->db, db);
+}
+
+/* GET /api/v1/near/state */
+void mh_h_c_seul_near_state(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) == 0) {
+		if (mh_require(c, &u, MH_ROLE_OPERATOR))
+			mh_resp_json(c, 200, json_pack("{s:b}", "caster_pending", (int)mh_caster_pending(&c->app->cfg)));
+		mh_user_free(&u);
+	}
+	mh_db_release(c->app->db, db);
 }

@@ -15,8 +15,9 @@ rovers NTRIP qui envoient leur position. Vérifie :
   6. réseau tout réservé : la marque reste posée ;
   7. base réservée : le rover qui la reçoit encore est coupé, les autres non ; near_eligible ;
   8. antenne déplacée : retirée, gardée hors de NEAR même quand l'état change, rendue après une heure
-     de verdict stable ; part anormale du réseau : rien n'est retiré, alerte ;
-  9. rechargement refusé par le caster : « enregistré, pas encore appliqué ».
+     de verdict stable ; part anormale du réseau : rien n'est retiré, alerte ; déplacements successifs,
+     tour à tour, puis au-delà de la moitié des bases ; remise d'une base déplacée, aperçu comparé ;
+  9. rechargement refusé par le caster : « enregistré, pas encore appliqué », puis repris.
 
   tools/base_jetable.sh python3 -I tools/essai_near_bases.py --c build/mh-backoffice-san \
       --poller build/mh-poller-san --caster …/caster
@@ -214,9 +215,13 @@ def essais(args, st, racine):
         for corps in ({}, {'near_excluded': True}, {'mountpoints': ['B1']}, {'mountpoints': ['B1'], 'near_excluded': None},
                       {'mountpoints': ['B1'], 'near_excluded': True, 'autre': 1}, {'mountpoints': 'B1', 'near_excluded': True},
                       {'mountpoints': ['x'] * 5001, 'near_excluded': True}, {'mountpoints': ['a\0'], 'near_excluded': True},
-                      {'filter': 'B1', 'near_excluded': True}):
+                      {'filter': 'B1', 'near_excluded': True}, {'mountpoints': ['B1', 'B2'], 'near_excluded': True, 'single': True},
+                      {'filter': {'q': 'B1'}, 'near_excluded': True, 'single': True},
+                      {'mountpoints': ['B1'], 'near_excluded': True, 'single': 'oui'}):
             s, _ = apercu(corps)
             verifier(f'aperçu refusé : {json.dumps(corps)[:60]}', s in (400, 422), f'{s}')
+        verifier('état de la table : équipe seulement', [appel(port, 'GET', '/api/v1/near/state', j)[0] for j in
+                 (None, jetons['viewer'], jetons['owner'], jetons['operator'])] == [401, 403, 403, 200])
         verifier('base inconnue : 404', patch('NULLE', {'near_excluded': True})[0] == 404)
         verifier('base relayée : 409', patch('PX', {'near_excluded': True})[0] == 409)
         verifier('rien d\'écrit par les refus', q('SELECT count(*) FROM base_near') == '0' and not journal('base_near_exclude'))
@@ -256,12 +261,19 @@ def essais(args, st, racine):
         verifier('limité en fréquence : 20 par minute, puis 429', codes[:20] == [200] * 20 and 429 in codes[20:], str(codes))
 
         print('4. Retrait et retour d\'une base')
+        verifier('relevé du caster de nouveau frais', attendre(
+            lambda: q("SELECT count(*) FROM settings WHERE key = 'caster:virtual' AND updated_at > now() - interval '5 seconds'") == '1', 60))
         s, v = patch('B1', {'near_excluded': True, 'near_reason': '  <b>mât</b> plié '}, jetons['operator'])
         n = (v or {}).get('near') or {}
         verifier('opérateur : enregistré et appliqué', s == 200 and v['caster_reloaded'] is True and 'caster_error' not in v
                  and n.get('excluded') is True and n.get('reason') == '<b>mât</b> plié' and n.get('excluded_at')
                  and n.get('moved_at') is None and n.get('reserved') is False, f'{s} {message(v and v.get("near"))}')
         verifier('marque posée dans la sourcetable', marquees() == {'B1'}, str(marquees()))
+        # Tout de suite, le relevé du caster est d'avant : l'aperçu inverse ne doit pas annoncer zéro.
+        s, w = apercu({'mountpoints': ['B1'], 'near_excluded': False, 'single': True}, op)
+        verifier('aperçu juste après un changement : « pending », ou déjà exact', s == 200 and (
+                 (w['state'], w['cause'], w['rovers'], w['candidates_after']) == ('unknown', 'pending', None, None) or
+                 (w['state'] == 'ok' and w['candidates_after'] == w['candidates_before'] + 1)), json.dumps(w))
         verifier('le propriétaire voit le retrait de sa base', base('B1', jetons['owner']).get('near', {}).get('excluded') is True)
         s, v = appel(port, 'GET', '/api/v1/bases', admin)
         verifier('liste : « near » sur B1 seulement', [b['mountpoint'] for b in v['items'] if 'near' in b] == ['B1'])
@@ -298,6 +310,15 @@ def essais(args, st, racine):
         verifier('journal : une ligne, les bases changées', j[0] == 'bases' and sorted(j[2]['bases']) == ['B2', 'B4'], str(j))
         s, v = appel(port, 'POST', '/api/v1/bases/bulk', admin, {'mountpoints': v['near']['changed'],
                                                                 'set': {'near_excluded': False}})
+        def histoire(mp):
+            t = (appel(port, 'GET', f'/api/v1/bases/{mp}/events', admin)[1] or {}).get('events', [])
+            return [x for x in t if x['type'].startswith('base_near_')]
+        h2, h3 = histoire('B2'), histoire('B3')
+        verifier('historique de B2 : le retrait et le retour faits en lot, avec leur auteur',
+                 [x['type'] for x in h2] == ['base_near_include', 'base_near_exclude'] and all(x['by'] for x in h2)
+                 and 'bases' not in h2[0]['data'], str(h2))
+        verifier('historique de B3 : seulement son propre retrait', [(x['type'], x['message']) for x in h3] ==
+                 [('base_near_exclude', 'déjà retirée')], str(h3))
         verifier('« Annuler » : B2 et B4 rendues, B3 pas touchée', s == 200 and marquees() == {'B3'}, str(marquees()))
         verifier('journal du retour', sorted(journal('base_near_include')[-1][2]['bases']) == ['B2', 'B4'])
         s, v = appel(port, 'POST', '/api/v1/bases/bulk', admin, {'mountpoints': ['B1'], 'set': {'qc_enabled': True}})
@@ -388,7 +409,110 @@ def essais(args, st, racine):
             lambda: q("SELECT count(*) FROM alerts WHERE key = 'near:antennes' AND resolved_at IS NULL") == '1', 90))
         verifier('NEAR n\'est pas vidé', marquees() == set() and q('SELECT count(*) FROM base_near') == '0', str(marquees()))
 
+        print('8 bis. Déplacements successifs')
+        # Vingt bases de plus, suivies mais sans source : sans elles, deux bases sur quatre sont déjà un
+        # « mode commun » pour la surveillance, qui ne juge alors plus aucune antenne sûrement déplacée.
+        q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, last_seen_at) SELECT 'X' || g, 'local', 'active',"
+          " 'FRA', 10, 10, now() FROM generate_series(1, 20) g")
+
+        def tourner(condition, delai=240):
+            def pas():
+                q("UPDATE bases SET last_seen_at = now() WHERE mountpoint LIKE 'X%'")
+                q("UPDATE base_ppp SET at = now() - make_interval(secs => id % 7)")
+                return condition()
+            return attendre(pas, delai, 1)
+
+        def deplacer(mp, dn):
+            q(f"DELETE FROM base_ppp WHERE mountpoint = '{mp}'")
+            positions(mp, dn)
+
+        def jugees(**attendu):
+            v = dict(x.split('=') for x in (q("SELECT string_agg(mountpoint || '=' || verdict, ' ') FROM base_watch"
+                                              " WHERE updated_at > now() - interval '3 minutes'") or '').split())
+            return all(v.get(k) == w for k, w in attendu.items())
+
+        def alerte():
+            return q("SELECT coalesce(max(message), '') FROM alerts WHERE key = 'near:antennes' AND resolved_at IS NULL")
+
+        def vieillir():
+            q("UPDATE base_near SET moved_at = moved_at - interval '11 minutes' WHERE moved_at IS NOT NULL")
+
+        q('DELETE FROM base_ppp')
+        q('DELETE FROM base_watch')
+        q("UPDATE bases SET state = 'active' WHERE origin = 'local'")
+        for mp in ('B1', 'B2', 'B3', 'B5'):
+            positions(mp, 0.004)
+        verifier('quatre bases à position stable, alerte fermée',
+                 tourner(lambda: jugees(B1='ok', B2='ok', B3='ok', B5='ok') and not alerte()))
+        deplacer('B1', 0.9)
+        verifier('première base déplacée : retirée', tourner(lambda: marquees() == {'B1'}), str(marquees()))
+        deplacer('B2', 0.9)
+        verifier('deuxième dans les dix minutes : « à la fois », alerte, pas retirée',
+                 tourner(lambda: jugees(B2='moved') and 'B2' in alerte()) and marquees() == {'B1'}, f'{marquees()} {alerte()}')
+        vieillir()
+        verifier('la première toujours déplacée depuis plus longtemps : la deuxième sort aussi',
+                 tourner(lambda: marquees() == {'B1', 'B2'} and not alerte()), f'{marquees()} {alerte()}')
+        vieillir()
+        deplacer('B3', 0.9)
+        verifier('troisième sur quatre bases connectées : gardée, alerte',
+                 tourner(lambda: jugees(B3='moved') and 'moitié' in alerte()) and marquees() == {'B1', 'B2'},
+                 f'{marquees()} {alerte()}')
+        r = rover(200)
+        verifier('un nouveau rover reçoit encore une base', attendre(lambda: servies() and servies() != ['-'], 60), str(servies()))
+        r.fermer()
+        # Bases qui reviennent d'elles-mêmes à « ok » : le calcul est douteux, la suivante n'est pas retirée.
+        deplacer('B1', 0.004)
+        deplacer('B2', 0.004)
+        verifier('deux bases revenues à « ok », en attente : la troisième n\'est toujours pas retirée',
+                 tourner(lambda: jugees(B1='ok', B2='ok', B3='moved') and "l'étaient à la fois" in alerte()) and
+                 marquees() == {'B1', 'B2'}, f'{marquees()} {alerte()}')
+        verifier('fiche de B1 : « stable », encore hors de NEAR', base('B1')['near']['moved_state'] == 'stable')
+        q("UPDATE base_watch SET since = now() - interval '61 minutes' WHERE mountpoint IN ('B1', 'B2')")
+        verifier('leur heure passée, elles reviennent et la troisième sort', tourner(lambda: marquees() == {'B3'} and not alerte()),
+                 f'{marquees()} {alerte()}')
+
+        print('8 ter. Remettre une base jugée déplacée')
+        op3 = libere()
+        rs = [rover(59), rover(61)]
+        verifier('deux rovers près de B3 reçoivent B5', attendre(lambda: servies() == ['B5', 'B5'], 60), str(servies()))
+        attendre(lambda: q("SELECT count(*) FROM sessions WHERE ended_at IS NULL AND lat IS NOT NULL AND"
+                           " mountpoint = 'NEAR'") == '2', 60)
+        verifier('fiche : encore jugée déplacée', base('B3')['near']['moved_state'] == 'moved')
+        q("UPDATE bases SET ppp_enabled = false, rtk_enabled = false WHERE mountpoint = 'B3'")
+        q("DELETE FROM base_ppp WHERE mountpoint = 'B3'")
+        verifier('sans position : « unknown », elle ne reviendra pas seule',
+                 tourner(lambda: base('B3')['near']['moved_state'] == 'unknown'), str(base('B3').get('near')))
+        time.sleep(6)
+        rendre = {'mountpoints': ['B3'], 'near_excluded': False}
+        s, w = apercu(rendre, op3)
+        verifier('aperçu en lot : elle resterait écartée', s == 200 and (w['changed'], w['still_out']) == (0, 1) and
+                 w['rovers']['change'] == 0, message(w))
+        s, v = appel(port, 'POST', '/api/v1/bases/bulk', admin, {'mountpoints': ['B3'], 'set': {'near_excluded': False}})
+        verifier('en lot : rien de changé, comme annoncé', s == 200 and v['near']['changed'] == [] and marquees() == {'B3'}, message(v))
+        # Retirée aussi par un opérateur : le PATCH ne lève que ce retrait-là.
+        patch('B3', {'near_excluded': True, 'near_reason': 'mât'})
+        s, w = apercu({**rendre, 'single': True}, op3)
+        verifier('retirée et déplacée : l\'aperçu dit qu\'elle resterait écartée', s == 200 and w['state'] == 'ok' and
+                 (w['changed'], w['still_out'], w['rovers']['change']) == (1, 1, 0), message(w))
+        s, v = patch('B3', {'near_excluded': False})
+        n = (v or {}).get('near') or {}
+        time.sleep(12)
+        verifier('et elle le reste : seul le retrait de l\'opérateur est levé', s == 200 and n.get('excluded') is False and
+                 n.get('moved_at') and marquees() == {'B3'} and servies() == ['B5', 'B5'], f'{n} {marquees()} {servies()}')
+        s, w = apercu({**rendre, 'single': True}, op3)
+        verifier('déplacée seulement : l\'aperçu d\'une base compte son retour', s == 200 and w['state'] == 'ok' and
+                 (w['changed'], w['still_out'], w['rovers']['change']) == (1, 0, 2) and
+                 w['candidates_after'] == w['candidates_before'] + 1, message(w))
+        s, v = patch('B3', {'near_excluded': False})
+        verifier('remise : le caster fait ce que l\'aperçu annonçait', s == 200 and 'near' not in v and
+                 attendre(lambda: servies() == ['B3', 'B3'], 60), str(servies()))
+        for r in rs:
+            r.fermer()
+        q("DELETE FROM bases WHERE mountpoint LIKE 'X%'")
+
         print('9. Rechargement refusé par le caster')
+        verifier('table reprise : rien en attente', attendre(lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1] ==
+                 {'caster_pending': False}, 90))
         bon = (dc / 'caster.yaml').read_text()
         caster.send_signal(signal.SIGTERM)
         caster.wait(timeout=20)
@@ -404,6 +528,12 @@ def essais(args, st, racine):
         ok = attendre(lambda: (apercu(lot, admin)[1] or {}).get('state') == 'unknown', 60, 5)
         verifier('aperçu sans caster : inconnu', ok)
         verifier('caster.yaml intact', (dc / 'caster.yaml').read_text() == bon)
+        etat = lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1]  # noqa: E731
+        verifier('table en attente : dit', etat() == {'caster_pending': True}, str(etat()))
+        caster = subprocess.Popen([args.caster, '-c', str(dc / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
+                                  stdout=sortie, stderr=subprocess.STDOUT)
+        verifier('caster revenu : le hub lui rend sa table seul, plus rien en attente',
+                 attendre(lambda: etat() == {'caster_pending': False}, 150, 2), str(etat()))
     finally:
         for o in ouverts:
             o.fermer()

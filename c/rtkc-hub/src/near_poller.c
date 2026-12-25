@@ -30,65 +30,137 @@ static int echec(PGresult *r, const char *quoi, char *err, size_t el)
 
 /* ---- base dont l'antenne a bougé ---- */
 
+/* Bases que le hub sortirait de NEAR à ce passage, et ce qui dit s'il faut y croire. */
+typedef struct {
+	size_t nouvelles; /* jugées déplacées, pas encore retirées d'office */
+	size_t ensemble;  /* elles, celles retirées il y a peu, celles revenues à « ok » en attente */
+	size_t sorties, candidates; /* connectées que NEAR pourrait donner : hors de NEAR ensuite, en tout */
+	char noms[200];
+} bilan;
+
+static int peser(mh_db *db, const char *sures, bilan *b, char *err, size_t el)
+{
+	char ens[16];
+	snprintf(ens, sizeof ens, "%d", MH_NEAR_ENSEMBLE_S);
+	const char *v[2] = {sures, ens};
+	static const unsigned t[2] = {MH_OID_TEXT_ARRAY, 23};
+	PGresult *r = mh_qt(db,
+			    "WITH x AS (\n"
+			    "  SELECT b.mountpoint, n.moved_at IS NOT NULL AS dehors, b.mountpoint = ANY($1) AND n.moved_at IS NULL AS nouvelle,\n"
+			    "         COALESCE(n.moved_at > now() - make_interval(secs => $2), false) AS recente,\n"
+			    "         COALESCE(n.moved_at IS NOT NULL AND " MH_NEAR_SQL_APPUYE ", false) AS attente,\n"
+			    "         b.state IN ('validation', 'active', 'degraded') AND NOT COALESCE(n.excluded, false)\n"
+			    "           AND EXISTS (SELECT 1 FROM sessions s WHERE s.mountpoint = b.mountpoint AND s.kind = 'source' AND s.ended_at IS NULL)\n"
+			    "           AND (NOT EXISTS (SELECT 1 FROM rover_reserved_mounts m WHERE m.mountpoint = b.mountpoint)\n"
+			    "                OR EXISTS (SELECT 1 FROM settings WHERE key = '" MH_RC_REGLAGE "'\n"
+			    "                    AND jsonb_typeof(value) = 'object' AND value->'reserve_all' = 'true'::jsonb)) AS possible\n"
+			    "    FROM bases b LEFT JOIN base_near n ON n.mountpoint = b.mountpoint LEFT JOIN base_watch w ON w.mountpoint = b.mountpoint\n"
+			    "   WHERE b.origin = 'local')\n"
+			    "SELECT count(*) FILTER (WHERE nouvelle), count(*) FILTER (WHERE nouvelle OR recente OR attente),\n"
+			    "       count(*) FILTER (WHERE possible AND (dehors OR nouvelle)), count(*) FILTER (WHERE possible),\n"
+			    "       COALESCE((SELECT string_agg(mountpoint, ', ') FROM (SELECT mountpoint FROM x WHERE nouvelle\n"
+			    "                  ORDER BY mountpoint LIMIT 5) y), '') FROM x",
+			    2, v, nullptr, t);
+	if (!mh_db_ok(r) || PQntuples(r) != 1)
+		return echec(r, "bases déplacées", err, el);
+	*b = (bilan){.nouvelles = (size_t)mh_db_i64(r, 0, 0), .ensemble = (size_t)mh_db_i64(r, 0, 1),
+		     .sorties = (size_t)mh_db_i64(r, 0, 2), .candidates = (size_t)mh_db_i64(r, 0, 3)};
+	snprintf(b->noms, sizeof b->noms, "%s%s", PQgetvalue(r, 0, 4), b->nouvelles > 5 ? "…" : "");
+	PQclear(r);
+	return 0;
+}
+
+static int retirer(mh_db *db, const char *sures, bool *change, char *err, size_t el)
+{
+	const char *v[1] = {sures};
+	static const unsigned t[1] = {MH_OID_TEXT_ARRAY};
+	PGresult *r = mh_qt(db,
+			    "WITH n AS (INSERT INTO base_near AS b (mountpoint, moved_at)\n"
+			    "           SELECT mountpoint, now() FROM bases WHERE mountpoint = ANY($1) AND origin = 'local'\n"
+			    "           ON CONFLICT (mountpoint) DO UPDATE SET moved_at = now() WHERE b.moved_at IS NULL\n"
+			    "           RETURNING mountpoint)\n"
+			    "INSERT INTO moderation_log (actor, action, target, details)\n"
+			    "SELECT NULL, 'base_near_moved', mountpoint, '{\"automatic\": true}'::jsonb FROM n RETURNING target",
+			    1, v, nullptr, t);
+	if (!mh_db_ok(r))
+		return echec(r, "retrait de NEAR", err, el);
+	for (int i = 0; i < PQntuples(r); i++)
+		mh_warn("NEAR : %s retirée d'office, antenne déplacée", PQgetvalue(r, i, 0));
+	*change = PQntuples(r) > 0;
+	PQclear(r);
+	return 0;
+}
+
+/* Bases sûrement déplacées : retirées, ou alerte s'il ne faut pas y croire. */
+static int sortir(mh_db *db, char *const *sures, size_t ns, size_t controlees, bool *change, char *err, size_t el)
+{
+	bilan b = {0};
+	mh_buf a;
+	mh_buf_init(&a, 0);
+	int rc = 0;
+	if (ns) {
+		size_t *lens = calloc(ns, sizeof *lens);
+		for (size_t i = 0; lens && i < ns; i++)
+			lens[i] = strlen(sures[i]);
+		if (lens)
+			mh_pg_text_array(sures, lens, ns, &a);
+		free(lens);
+		if (mh_buf_failed(&a) || !a.data) {
+			snprintf(err, el, "mémoire");
+			rc = -1;
+		} else {
+			rc = peser(db, a.data, &b, err, el);
+		}
+	}
+	bool anormale = mh_near_part_anormale(b.ensemble, controlees), vide = mh_near_viderait(b.sorties, b.candidates);
+	if (rc == 0 && b.nouvelles && (anormale || vide)) {
+		char m[700];
+		if (anormale)
+			snprintf(m, sizeof m,
+				 "antenne jugée déplacée (%s) alors que %zu bases le sont ou l'étaient à la fois, sur %zu dont la "
+				 "position est contrôlée : le calcul de position est plus suspect que les antennes ; rien n'est "
+				 "retiré de NEAR d'office. Vérifiez, puis retirez la base à la main s'il le faut",
+				 b.noms, b.ensemble, controlees);
+		else
+			snprintf(m, sizeof m,
+				 "antenne jugée déplacée (%s), mais la retirer laisserait à NEAR moins de la moitié de ses bases "
+				 "connectées (%zu sur %zu hors de NEAR) : rien n'est retiré d'office. Vérifiez, puis retirez la "
+				 "base à la main s'il le faut",
+				 b.noms, b.sorties, b.candidates);
+		/* Déjà ouverte : les bases nommées et la raison sont celles de ce passage. */
+		if (!mh_alert_raise(db, ALERTE_PART, "warning", "watch", m)) {
+			const char *v[2] = {ALERTE_PART, m};
+			PGresult *r = mh_q(db,
+					   "UPDATE alerts SET message = $2 WHERE key = $1 AND resolved_at IS NULL AND message <> $2",
+					   2, v, nullptr);
+			if (!mh_db_ok(r))
+				mh_warn("NEAR : alerte « " ALERTE_PART " » non mise à jour");
+			PQclear(r);
+		}
+	} else if (rc == 0) {
+		(void)mh_alert_resolve(db, ALERTE_PART);
+		if (b.nouvelles)
+			rc = retirer(db, a.data, change, err, el);
+	}
+	mh_buf_free(&a);
+	return rc;
+}
+
 int mh_near_antennes(mh_db *db, char *const *sures, size_t ns, size_t controlees, bool *change, char *err, size_t el)
 {
 	*change = false;
-	if (mh_near_part_anormale(ns, controlees)) {
-		char m[400];
-		snprintf(m, sizeof m,
-			 "antenne déplacée annoncée pour %zu bases à la fois, sur %zu dont la position est contrôlée : "
-			 "le calcul de position est plus suspect que les antennes ; aucune base n'est retirée de NEAR "
-			 "d'office",
-			 ns, controlees);
-		if (mh_alert_raise(db, ALERTE_PART, "warning", "watch", m))
-			mh_warn("NEAR : %s", m);
-	} else {
-		(void)mh_alert_resolve(db, ALERTE_PART);
-		if (ns) {
-			mh_buf a;
-			mh_buf_init(&a, 0);
-			size_t *lens = calloc(ns, sizeof *lens);
-			for (size_t i = 0; lens && i < ns; i++)
-				lens[i] = strlen(sures[i]);
-			if (lens)
-				mh_pg_text_array(sures, lens, ns, &a);
-			free(lens);
-			if (mh_buf_failed(&a) || !a.data) {
-				mh_buf_free(&a);
-				snprintf(err, el, "mémoire");
-				return -1;
-			}
-			const char *v[1] = {a.data};
-			static const unsigned t[1] = {MH_OID_TEXT_ARRAY};
-			PGresult *r = mh_qt(db,
-					    "WITH n AS (INSERT INTO base_near AS b (mountpoint, moved_at)\n"
-					    "           SELECT mountpoint, now() FROM bases WHERE mountpoint = ANY($1) AND origin = 'local'\n"
-					    "           ON CONFLICT (mountpoint) DO UPDATE SET moved_at = now() WHERE b.moved_at IS NULL\n"
-					    "           RETURNING mountpoint)\n"
-					    "INSERT INTO moderation_log (actor, action, target, details)\n"
-					    "SELECT NULL, 'base_near_moved', mountpoint, '{\"automatic\": true}'::jsonb FROM n RETURNING target",
-					    1, v, nullptr, t);
-			mh_buf_free(&a);
-			if (!mh_db_ok(r))
-				return echec(r, "retrait de NEAR", err, el);
-			for (int i = 0; i < PQntuples(r); i++)
-				mh_warn("NEAR : %s retirée d'office, antenne déplacée", PQgetvalue(r, i, 0));
-			*change = PQntuples(r) > 0;
-			PQclear(r);
-		}
-	}
+	if (sortir(db, sures, ns, controlees, change, err, el) != 0)
+		return -1;
 	/* Retour : verdict « ok » appuyé par des positions, tenu une heure et encore suivi. L'état de la
 	 * base (« dégradée ») n'entre pas en compte : il sert aussi aux bases muettes. */
-	char stable[16], mini[16];
+	char stable[16];
 	snprintf(stable, sizeof stable, "%d", MH_NEAR_STABLE_S);
-	snprintf(mini, sizeof mini, "%d", MH_NEAR_SOLUTIONS_MIN);
-	const char *w[2] = {stable, mini};
-	static const unsigned tw[2] = {23, 23};
+	const char *w[1] = {stable};
+	static const unsigned tw[1] = {23};
 	PGresult *r = mh_qt(db,
 			    "WITH stables AS (\n"
-			    "  SELECT mountpoint FROM base_watch WHERE verdict = 'ok' AND since <= now() - make_interval(secs => $1)\n"
-			    "     AND updated_at > now() - interval '10 minutes'\n"
-			    "     AND CASE WHEN jsonb_typeof(evidence->'ppp_n') = 'number' THEN (evidence->>'ppp_n')::numeric ELSE 0 END >= $2),\n"
+			    "  SELECT w.mountpoint FROM base_watch w WHERE w.since <= now() - make_interval(secs => $1)\n"
+			    "     AND " MH_NEAR_SQL_APPUYE "),\n"
 			    " gardees AS (UPDATE base_near SET moved_at = NULL WHERE moved_at IS NOT NULL AND excluded\n"
 			    "              AND mountpoint IN (SELECT mountpoint FROM stables) RETURNING mountpoint),\n"
 			    " rendues AS (DELETE FROM base_near WHERE moved_at IS NOT NULL AND NOT excluded\n"
@@ -96,7 +168,7 @@ int mh_near_antennes(mh_db *db, char *const *sures, size_t ns, size_t controlees
 			    "INSERT INTO moderation_log (actor, action, target, details)\n"
 			    "SELECT NULL, 'base_near_restored', mountpoint, '{\"automatic\": true}'::jsonb\n"
 			    "  FROM (SELECT mountpoint FROM gardees UNION ALL SELECT mountpoint FROM rendues) x RETURNING target",
-			    2, w, nullptr, tw);
+			    1, w, nullptr, tw);
 	if (!mh_db_ok(r))
 		return echec(r, "retour dans NEAR", err, el);
 	for (int i = 0; i < PQntuples(r); i++)

@@ -770,7 +770,7 @@ void mh_h_bases_update(mh_ctx *c)
 	if (mh_bases_load(c, db, mp, mpl, &b) == 0 && mh_near_joindre_ou_liberer(c, db, b, mp) == 0) {
 		/* Enregistré n'est pas appliqué (propre au hub C) : dit dès que le caster n'a pas suivi. */
 		if (near.demande || sync < 0)
-			mh_near_dire_caster(b, &u, sync, err);
+			mh_near_dire_caster(&c->app->cfg, b, &u, sync, err);
 		mh_resp_json(c, 200, b);
 		/* Journal des bases (propre au hub C, désactivé par défaut) : auteur de la référence. */
 		bool xyz = f[U_RX].present && f[U_RY].present && f[U_RZ].present;
@@ -997,7 +997,7 @@ void mh_h_bases_bulk(mh_ctx *c)
 	}
 	/* Enregistré n'est pas appliqué (propre au hub C) : dit dès que le caster n'a pas suivi. */
 	if (doc && (near.demande || sync < 0))
-		mh_near_dire_caster(doc, &u, sync, err);
+		mh_near_dire_caster(&c->app->cfg, doc, &u, sync, err);
 	mh_resp_json(c, 200, doc);
 fields:
 	mh_bases_choix_liberer(&ch);

@@ -28,6 +28,7 @@ enum {
 	MH_NEAR_RELEVE_S = 30,	     /* relevé du caster plus vieux : effet inconnu */
 	MH_NEAR_STABLE_S = 3600,     /* verdict « ok » tenu avant de remettre une base déplacée */
 	MH_NEAR_SOLUTIONS_MIN = 3,   /* positions contrôlées : le « ppp_n >= 3 » de la surveillance */
+	MH_NEAR_ENSEMBLE_S = 600,    /* retraits d'office plus rapprochés que cela : « à la fois » */
 	MH_NEAR_COUPURE_ATTENTE_S = 30, /* laissé au caster pour changer lui-même les rovers de base */
 	MH_NEAR_COUPURES_MAX = 200,  /* sessions coupées au plus par passage */
 };
@@ -40,8 +41,15 @@ enum {
 NODISCARD int mh_near_motif(const char *s, size_t n, mh_buf *out);
 
 /* Trop de bases « déplacées » à la fois pour y croire (défaut du calcul de position, pas des
- * antennes) : deux au moins, et plus d'un quart des bases dont la position est contrôlée. */
-NODISCARD bool mh_near_part_anormale(size_t deplacees, size_t controlees);
+ * antennes) : deux au moins, et plus d'un quart des bases dont la position est contrôlée.
+ * `ensemble` : celles qui viennent de l'être, et celles déjà revenues à « ok » qui attendent leur
+ * heure. Un déplacement plus ancien et toujours confirmé n'en est pas : il ne protège pas la base
+ * suivante d'un retrait justifié. */
+NODISCARD bool mh_near_part_anormale(size_t ensemble, size_t controlees);
+
+/* Retraits d'office cumulés : `sorties` sur `candidates` bases connectées que NEAR pourrait donner.
+ * Le hub lui en laisse toujours la moitié ; aller plus loin est une décision d'opérateur. */
+NODISCARD bool mh_near_viderait(size_t sorties, size_t candidates);
 
 /* Avance (hysteresis_m, premier niveau) lue dans caster.yaml, en mètres ; absente, nulle ou
  * illisible : 500 m, comme le caster. */
@@ -81,9 +89,17 @@ NODISCARD int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_ro
  * ou non. 0, ou -1 et la raison. */
 NODISCARD int mh_near_marquer(mh_db *db, mh_buf *st, char *err, size_t el);
 
+/* Verdict « ok » de base_watch (alias w) encore suivi et appuyé par des positions. */
+#define MH_NEAR_SQL_RECENT "w.updated_at > now() - interval '10 minutes'"
+#define MH_NEAR_SQL_APPUYE \
+	"(w.verdict = 'ok' AND " MH_NEAR_SQL_RECENT "\n" \
+	"  AND CASE WHEN jsonb_typeof(w.evidence->'ppp_n') = 'number' THEN (w.evidence->>'ppp_n')::numeric ELSE 0 END >= 3)"
+static_assert(MH_NEAR_SOLUTIONS_MIN == 3);
+
 /* Fin d'un passage de la surveillance. `sures` : bases locales dont l'antenne a sûrement bougé
  * (moved_sure de watch_db.c) ; `controlees` : bases locales dont la position est contrôlée. Retire
- * les premières de NEAR, sauf part anormale du réseau (alerte, rien n'est retiré) ; remet celles dont
+ * les premières de NEAR, sauf part anormale du réseau ou NEAR à moitié vidé (alerte, rien n'est
+ * retiré) ; remet celles dont
  * le verdict est « ok » depuis une heure. *change : la sourcetable est à refaire. 0, ou -1. */
 NODISCARD int mh_near_antennes(mh_db *db, char *const *sures, size_t ns, size_t controlees, bool *change, char *err,
 			       size_t el);

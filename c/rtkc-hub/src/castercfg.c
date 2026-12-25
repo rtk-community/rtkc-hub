@@ -788,7 +788,7 @@ static int mkdir_p(const char *d)
  * autre conteneur écrit (audit de décembre 2026, P-06 et P-08). */
 static pthread_mutex_t sync_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static bool pending(const mh_config *cfg)
+bool mh_caster_pending(const mh_config *cfg)
 {
 	char p[4200];
 	return mh_prive_chemin(cfg, "reload-pending", p, sizeof p) == 0 && mh_prive_present(p);
@@ -1348,7 +1348,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 			mh_warn("fichiers de vbsd : %s", verr);
 	}
 	int yaml = caster_yaml_vbs(cfg, mh_vbs_actif(db, cfg));
-	if (force || changed || yaml || pending(cfg)) {
+	if (force || changed || yaml || mh_caster_pending(cfg)) {
 		if (reload_locked(cfg, err, el) != 0) {
 			rc = -1;
 			goto out;
