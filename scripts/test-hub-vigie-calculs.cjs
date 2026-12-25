@@ -112,8 +112,31 @@ function fauxCaster() {
     return (await main(p).locator('.msg').first().textContent()).trim();
   }
   const panneau = (p, titre) => main(p).locator('section.p').filter({ has: p.locator('h2', { hasText: titre }) }).first();
-  const ligne = (p, nom) => main(p).locator('section.p.c12').nth(1).locator('tbody tr').filter({ has: p.locator('td:first-child', { hasText: new RegExp('^' + nom + '$') }) });
-  const detail = (p, nom) => p.locator('#ssr-detail tbody tr').filter({ hasText: nom });
+  const ligne = (p, nom) => main(p).locator('.reception .bs').filter({ has: p.locator('.bt > b', { hasText:new RegExp('^'+nom+'$') }) });
+  async function deplier(p,nom) {
+    const row=ligne(p,nom);
+    const ouvrir=row.locator('.chb');
+    if(await ouvrir.getAttribute('aria-expanded')==='false') await ouvrir.click();
+    const tech=row.locator('details');
+    if(!await tech.evaluate(e=>e.open)) await tech.locator('summary').click();
+    return row;
+  }
+  async function cellules(p,nom) {
+    const row=await deplier(p,nom);
+    const champ = sel => row.locator(sel).innerText();
+    const chiffres=(await row.locator('.ecs div b').allTextContents()).map(s=>s.replace(/ cm$/,''));
+    return [await champ('.bt > b'),await champ('.src-hote'),await champ('.src-mp'),await champ('.src-groupe'),
+      (await champ('.bh .mp')).replace(/^poids /,''),
+      (await champ('.bt')).split('\n').pop().split(/ · (?:écarts|il y a)/)[0].trim(),...chiffres];
+  }
+  const detail = ligne;
+  async function repondre(p,oui) {
+    const dialogue=main(p).locator('[role=alertdialog]');
+    await dialogue.waitFor();
+    const texte=await dialogue.innerText();
+    await dialogue.locator(oui?'.danger':'.garder').click();
+    return texte;
+  }
   const sansDefilement = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   // État écrit par gnss-ssr pour une source (colonnes de ssr_source_state).
   // Ce que la page doit écrire pour un instant (VR.moment de reseau-commun.js), en heure de Paris comme le
@@ -150,16 +173,19 @@ function fauxCaster() {
 
     // 1. Hub sans source ni état : combinaison désactivée, liste vide, relevé éteint.
     await ouvrir(p, 'ssr.html');
-    let t = await texte(main(p).locator('section.p.c12').first());
-    ok(/^Combinaison désactivée/.test(t) && t.includes('Flux publié aucun : combinaison éteinte') && t.includes('Sources mêlées 0 sur 0'), '[combinaison éteinte, aucune source] bandeau : « Combinaison désactivée », flux par défaut d\'une installation neuve (SSR00HUB0, migration 0163), 0 sur 0 (' + t + ')');
-    ok(/Rien encore enregistré/.test(await texte(main(p).locator('section.p.c12').nth(1))), '[liste vide] « Rien encore enregistré » et la marche à suivre');
-    ok(/Relevé des écarts éteint/.test(await texte(panneau(p, 'Écart tangentiel au combiné'))), '[courbe : collecte éteinte] « Relevé des écarts éteint »');
-    eq(await panneau(p, 'Écart tangentiel au combiné').locator('a[href="systeme-donnees.html"]').count(), 1, '[courbe : collecte éteinte] lien vers « Données gardées » (administrateur)');
-    eq(await main(p).locator('nav[aria-label="Parties des calculs GNSS"] a[aria-current="page"]').textContent(), 'Sources SSR', '[onglets] « Sources SSR » est l\'onglet courant');
-    const hrefs = await main(p).locator('nav[aria-label="Parties des calculs GNSS"] a').evaluateAll((l) => l.map((x) => x.getAttribute('href')));
-    const ginanFaite = await p.evaluate(() => Vigie.faite('ginan.html'));
-    eq(hrefs, ['ssr.html', ginanFaite ? 'ginan.html' : '/#/moteur/ginan', ginanFaite ? 'ginan.html#ppp-bases' : '/#/moteur/ppp', ginanFaite ? 'ginan.html#ppp-voisines' : '/#/moteur/ppp'],
-      '[onglets] Ginan, PPP des bases, voisines : page Vigie si faite, sinon l\'onglet de l\'ancienne interface');
+    let t = await texte(main(p).locator('.neuf'));
+    const vide = (await api(p, 'GET', '/api/v1/ssr')).j;
+    eq(vide.config.enabled,false,'aucune combinaison demandée');
+    eq(vide.config.output_mountpoint,'SSR00HUB0','nom initial du flux');
+    eq(vide.sources,[],'aucune source à mêler');
+    ok(t.includes('Aucune source SSR') && t.includes('éphémérides'),'liste vide et marche à suivre');
+    const courbe = p.locator('#ssr-ecarts');
+    await courbe.locator('summary').click();
+    ok(/Relevé des écarts éteint/.test(await texte(courbe)),'collecte éteinte');
+    eq(await courbe.locator('a[href="systeme-donnees.html"]').count(),1,'lien de collecte');
+    eq(await main(p).locator('.r2 a[aria-current="page"]').textContent(),'Sources SSR','onglet actif');
+    eq(await main(p).locator('.r2 a').evaluateAll(l=>l.map(a=>a.getAttribute('href'))),
+      ['positions.html','ssr.html','ginan.html'],'positions, sources et Ginan');
 
     // 2. Ajout d'une source par la page (formulaire de la partie ajoutée), avec ses refus.
     await p.click('#ssr-ajouter');
@@ -197,8 +223,11 @@ function fauxCaster() {
     await p.fill('#ssr-f-groupe', 'principal');
     await p.fill('#ssr-f-user', 'essai-a');
     await p.fill('#ssr-f-mdp', 'MotDePasseSourceFactice-1');
+    eq(await p.inputValue('#ssr-f-poids'),'0','une source neuve reste observatrice');
+    await p.fill('#ssr-f-poids','1');
     await p.fill('#ssr-f-notes', 'fournisseur d\'essai');
     await p.click('#ssr-f-ok');
+    ok(/comptera dans les corrections/.test(await repondre(p,true)),'poids positif confirmé');
     ok(/Source « ESSAI-A » ajoutée/.test(await message(p, /ajoutée/)), '[« Ajouter la source »] message du hub');
     let ssr = (await api(p, 'GET', '/api/v1/ssr')).j;
     const A = ssr.sources.find((x) => x.name === 'ESSAI-A');
@@ -207,6 +236,7 @@ function fauxCaster() {
     ok(!JSON.stringify(ssr).includes('MotDePasseSourceFactice-1'), '[mot de passe] jamais renvoyé par le hub');
     // Sourcetable d'un caster qui ne répond pas : erreur du hub, dite.
     const libre = await new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const q = s.address().port; s.close(() => res(q)); }); });
+    await p.click('#ssr-ajouter');
     await p.fill('#ssr-f-hote', '127.0.0.1');
     await p.fill('#ssr-f-port', String(libre));
     await p.click('#ssr-f-st');
@@ -255,8 +285,8 @@ function fauxCaster() {
     ok(/Âge \d s/.test(t), '[bandeau : âge] secondes depuis last_combined_at');
     ok(t.includes('Utilisé par 0 base en PPP · 0 rover'), '[bandeau : utilisé par] consumers du hub');
     // Courbe et colonnes d'écarts sans relevé par minute : moyenne du jour UTC.
-    ok(/Relevé des écarts éteint/.test(await texte(panneau(p, 'Écart tangentiel au combiné'))), '[courbe] collecte éteinte : rien d\'inventé');
-    let cells = await ligne(p, 'ESSAI-A').locator('td').allTextContents();
+    ok(/Relevé des écarts éteint/.test(await texte(p.locator('#ssr-ecarts'))), '[courbe] collecte éteinte : rien d\'inventé');
+    let cells = await cellules(p, 'ESSAI-A');
     eq(cells.slice(6), ['1,1', '2,1', '1,7', '0,9'], '[écarts : moyenne du jour] ESSAI-A = rms_sum / samples du jour (cm)');
     ok(/moyenne du jour UTC \(le relevé par minute est éteint\)/.test(await texte(main(p).locator('section.p.c12').nth(1))), '[écarts : note] dit d\'où viennent les chiffres');
 
@@ -276,16 +306,16 @@ function fauxCaster() {
       h.points.forEach((q) => { if (new Date(q.at).getTime() >= lim && q.n) { ['radial', 'along', 'cross', 'clock'].forEach((c, i) => { som[i] += q[c] * q.n; }); k += q.n; } });
       return som.map((v) => cm(v / k));
     };
-    cells = await ligne(p, 'ESSAI-A').locator('td').allTextContents();
+    cells = await cellules(p, 'ESSAI-A');
     eq(cells.slice(6), moy(A.id), '[écarts : dernière heure] ESSAI-A = moyenne pondérée de /ssr/history sur la dernière heure');
     eq(cells.slice(0, 6), ['ESSAI-A', '127.0.0.1:' + fc.port, 'SSRESSA0', 'principal · 1', '1', 'mêlée'], '[tableau] ESSAI-A : caster, point de montage, groupe · priorité, poids, « mêlée »');
-    eq((await ligne(p, 'ESSAI-B').locator('td').allTextContents()).slice(3, 10), ['principal · 2', '1', 'secours en attente', '—', '—', '—', '—'], '[tableau] ESSAI-B : secours en attente (active = false), écarts inconnus « — »');
-    eq((await ligne(p, 'ESSAI-OBS').locator('td').allTextContents()).slice(1, 6), ['hub local', 'SSRLOCAL0', '#' + O + ' · 1', '0', 'observateur · 3 j d’écarts faibles'],
+    eq((await cellules(p, 'ESSAI-B')).slice(3, 10), ['principal · 2', '1', 'secours en attente', '—', '—', '—', '—'], '[tableau] ESSAI-B : secours en attente (active = false), écarts inconnus « — »');
+    eq((await cellules(p, 'ESSAI-OBS')).slice(1, 6), ['hub local', 'SSRLOCAL0', '#' + O + ' · 1', '0', 'observateur · 3 j d’écarts faibles'],
       '[tableau] ESSAI-OBS : hub local, groupe par défaut « #id », observateur et sa série de 3 jours');
-    eq((await ligne(p, 'ESSAI-EPH').locator('td').allTextContents()).slice(3, 6), ['—', '1', 'éphémérides'], '[tableau] ESSAI-EPH : éphémérides');
-    eq((await ligne(p, 'ESSAI-COUPEE').locator('td').allTextContents())[5], 'coupée · compte réservé', '[tableau] ESSAI-COUPEE : état « reserved » écrit par le service');
+    eq((await cellules(p, 'ESSAI-EPH')).slice(3, 6), ['—', '1', 'éphémérides'], '[tableau] ESSAI-EPH : éphémérides');
+    eq((await cellules(p, 'ESSAI-COUPEE'))[5], 'coupée · compte réservé', '[tableau] ESSAI-COUPEE : état « reserved » écrit par le service');
     ok(/moyenne de la dernière heure/.test(await texte(main(p).locator('section.p.c12').nth(1))), '[écarts : note] relevé par minute');
-    const g = panneau(p, 'Écart tangentiel au combiné');
+    const g = p.locator('#ssr-ecarts');
     eq(await g.locator('svg[role="img"] path[fill="none"]').count(), 2, '[courbe] une courbe par source relevée (2)');
     ok(/ESSAI-A/.test(await texte(g)) && /ESSAI-OBS/.test(await texte(g)) && /moyenne par pas de/.test(await texte(g)), '[courbe] légende (noms du hub) et pas de moyenne du hub');
     const haut = Number((await g.locator('div[style*="flex-direction:column"] > span').first().textContent()).trim());
@@ -368,7 +398,7 @@ function fauxCaster() {
     await message(p, /Source modifiée/);
     x = (await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === B);
     ok(x.weight === 0.5 && x.priority === 3, '[« Modifier » puis « Enregistrer »] poids et priorité dans le hub');
-    eq((await ligne(p, 'ESSAI-B').locator('td').allTextContents())[4], '0,50', '[tableau] poids décimal affiché');
+    eq(Number((await cellules(p, 'ESSAI-B'))[4].replace(',','.')), 0.5, '[tableau] poids décimal affiché');
     await detail(p, 'ESSAI-EPH').locator('button[data-ssr="modifier"]').click();
     await p.click('#ssr-f-annuler');
     ok(/Ajouter une source/.test(await texte(p.locator('#ssr-form h2'))), '[« Annuler »] retour au formulaire d\'ajout');
@@ -379,13 +409,13 @@ function fauxCaster() {
     await detail(p, 'ESSAI-EPH').locator('button[data-ssr="supprimer"]').click();
     await message(p, /Source supprimée/);
     ok(!(await api(p, 'GET', '/api/v1/ssr')).j.sources.some((y) => y.id === E), '[« Supprimer »] la source n\'est plus dans le hub');
-    // « Lire une sourcetable » de l'en-tête : formulaire, sur l'hôte.
-    await p.click('#ssr-lire-st');
-    ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'ssr-f-hote'), '[« Lire une sourcetable »] formulaire, curseur sur l\'hôte');
+    // « Lire une sourcetable »  : champ et action dans le formulaire.
+    await p.click('#ssr-ajouter');
+    ok(await p.locator('#ssr-f-hote').isVisible() && await p.locator('#ssr-f-st').isEnabled(), '[« Lire une sourcetable »] champ hôte et bouton disponibles');
     // État ancien du service : dit.
     sql(`UPDATE ssr_source_state SET updated_at = now() - interval '10 min' WHERE source_id = ${A.id}`);
     await ouvrir(p, 'ssr.html');
-    eq((await ligne(p, 'ESSAI-A').locator('td').allTextContents())[5], 'état ancien', '[état ancien] état de plus de 5 min : « état ancien »');
+    eq((await cellules(p, 'ESSAI-A'))[5], 'état ancien', '[état ancien] état de plus de 5 min : « état ancien »');
     sql(`UPDATE ssr_state SET updated_at = now() - interval '10 min' WHERE id = 1`);
     await ouvrir(p, 'ssr.html');
     ok(/^État du combiné ancien/.test(await texte(main(p).locator('section.p.c12').first())), '[état ancien] combiné : « État du combiné ancien »');
@@ -872,7 +902,7 @@ function fauxCaster() {
     eq(await main(p).locator('#ssr-ajouter, #ssr-lire-st, #ssr-form, #ssr-autre-compte, #ssr-desactiver, button[data-ssr]').evaluateAll((l) => l.map((x) => x.id || x.getAttribute('data-ssr'))), [],
       '[lecteur] ni ajout, ni formulaire, ni bouton d\'action');
     ok(/Seuls les opérateurs et les administrateurs/.test(await texte(p.locator('#ssr-detail'))), '[lecteur] le détail dit pourquoi');
-    eq(await panneau(p, 'Écart tangentiel au combiné').locator('a[href="systeme-donnees.html"]').count(), 0, '[lecteur] pas de lien vers les données gardées (administrateur)');
+    eq(await p.locator('#ssr-ecarts').locator('a[href="systeme-donnees.html"]').count(), 0, '[lecteur] pas de lien vers les données gardées (administrateur)');
     eq((await api(p, 'PATCH', '/api/v1/ssr/sources/' + A.id, { enabled: false })).s, 403, '[lecteur] PATCH d\'une source refusé par le hub (403)');
     await ouvrir(p, 'ginan.html');
     eq(await main(p).locator('#gn-meler, #gn-ok, #pp-ok, #pv-ok, #cs-ok').count(), 0, '[ginan : lecteur] aucun bouton d\'écriture');
