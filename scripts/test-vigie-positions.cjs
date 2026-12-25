@@ -2,21 +2,29 @@
 'use strict';
 const assert = require('node:assert/strict');
 const verifier = require('./vigie-vues.cjs');
-verifier('2-positions','positions.html',['normal','grand','deplacement','ensemble','sans-mesure','neuf'], (api,etat)=>{
+verifier('2-positions','positions.html',['normal','grand','stable','deplacement','ensemble','sans-mesure','neuf'], (api,etat)=>{
   api['/api/v1/demo/ginan'] = {active:false};
   api['/api/v1/ppp'] = {settings:{},bases:[]};
   api['/api/v1/ssr'] = {config:{},sources:[]};
   const moved = ['deplacement','ensemble'].includes(etat);
-  const a = etat==='neuf'?0:etat==='grand'?2420:42;
-  const n = etat==='sans-mesure'?a:etat==='grand'?2011:Math.min(a,moved?3:4);
+  const grand = etat==='grand';
+  const a = etat==='neuf'?0:grand?2431:etat==='stable'?2420:42;
+  const n = etat==='sans-mesure'?a:a>200?2011:Math.min(a,moved?3:4);
   const sol = {mountpoint:'LAVAL',state:'moved',source:'rtk',horizontal_m:0.074,up_m:-0.012,de:0.059,dn:-0.045,rovers:6,satellite_on:true};
   const items = moved ? [sol,{mountpoint:'MAYENNE',state:'stopped',reason:'offline'},
     {mountpoint:'ERNEE',state:'stopped',reason:'no_position'},{mountpoint:'CRAON',state:'pending'}] : [];
+  if (grand) {
+    items.push({mountpoint:'TARBES2',state:'moved',source:'rtk',de:0.142,dn:0.06,horizontal_m:0.154,up_m:-0.21},
+      {mountpoint:'PLESTIN',state:'moved',source:'rtk',de:-0.068,dn:0.031,horizontal_m:0.075,up_m:0.008});
+    for (const [i,mountpoint] of ['AUCH3','BREST7','DOLE','GAP2','MORLAIX','EVRON','MAYENNE','RENNES','FOUGERES'].entries())
+      items.push({mountpoint,state:'stopped',reason:['offline','no_neighbour','no_position'][i%3]});
+    for (const mountpoint of ['LAVAL','CRAON','GORRON','ERNEE','FERME','VAIGES']) items.push({mountpoint,state:'pending'});
+  }
   const points = Array.from({length:a-n-items.length},(_,i)=>['B'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);
-  if (moved) points.unshift(['LAVAL',sol.de,sol.dn,sol.up_m,'moved']);
-  const pos = {generated_at:new Date().toISOString(),totals:{all:a,unchecked:n,in_place:a-n-items.length,moved:Number(moved),pending:Number(moved),stopped:2*Number(moved)},
+  for (const b of items.filter(x=>x.state==='moved')) points.unshift([b.mountpoint,b.de,b.dn,b.up_m,'moved']);
+  const pos = {generated_at:new Date().toISOString(),totals:{all:a,unchecked:n,in_place:a-n-items.length,moved:grand?2:Number(moved),pending:grand?6:Number(moved),stopped:grand?9:2*Number(moved)},
     rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true},threshold_m:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items,items_total:items.length,
-    methods:{neighbours:{requested:a-n-Number(moved),observed:a-n-3*Number(moved)},satellite:{requested:Math.min(a-n,12),observed:Math.min(a-n,12)-Number(moved)}}};
+    methods:{neighbours:{requested:a-n-Number(moved),observed:a-n-3*Number(moved)},satellite:{requested:grand?40:Math.min(a-n,12),observed:grand?40:Math.min(a-n,12)-Number(moved)}}};
   const noms = ['FERME','GORRON','LASSAY','VAIGES'].slice(moved?1:0);
   const sans = Array.from({length:Math.min(200,n)},(_,i)=>({mountpoint:noms[i]||'NC'+i,state:'unchecked'}));
   api['/api/v1/positions'] = (r,u) => r.fulfill({json:u.searchParams.get('state')==='unchecked'?
@@ -27,11 +35,15 @@ verifier('2-positions','positions.html',['normal','grand','deplacement','ensembl
   api['/api/v1/ppp/bases/LAVAL/adoption'] = {generation:1,min_n_serveur:900};
   api['/api/v1/ppp/bases/LAVAL'] = {mean_n:830, fixed:true,at:new Date().toISOString(),lat:0,lon:0,ref_x:6378137,ref_y:0,ref_z:0,mean_x:6378137,mean_y:0.14,mean_z:0};
 },async ({main,appels,etat,lectures,photo})=>{
-  assert.equal(appels.filter(x=>x.startsWith('/api/v1/positions?')).length,etat==='neuf'||etat==='grand'?1:2);
+  assert.equal(appels.filter(x=>x.startsWith('/api/v1/positions?')).length,['neuf','grand','stable'].includes(etat)?1:2);
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'positions.html');
   if (etat==='neuf') return assert.equal(await main.locator('.neuf').count(),1);
   assert.equal(await main.locator('[data-etat]').count(),5);
-  assert.equal(await main.locator('.ver.ok').count(), Number(['normal','grand'].includes(etat)));
+  assert.equal(await main.locator('.ver.ok').count(), Number(['normal','stable'].includes(etat)));
+  if (etat==='grand') {
+    assert.match(await main.locator('.ver.err').innerText(),/TARBES2 (et|and) PLESTIN/);
+    assert.equal(await main.locator('.bsl .bs').count(),17);
+  }
   if (['deplacement','ensemble'].includes(etat)) {
     assert.equal(await main.locator('#pos-adopter').isDisabled(),true);
     assert.match(await main.innerText(),/900/);
