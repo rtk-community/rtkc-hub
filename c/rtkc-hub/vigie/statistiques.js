@@ -768,9 +768,11 @@
       return collecte && x && x.enabled === false ? t.eteintT(nomCollecte(t, collecte)) : x === r && tx > 0 ? t.inconnuCourt : t.pasEncore;
     };
     // Des données sont sorties : aucune session, aucun rover ou aucun pic enregistré est alors un relevé
-    // qui manque, pas un vrai zéro.
-    if (tx > 0 && hs === 0 && !r.sessions) { hs = null; }
-    if (tx > 0 && dist === 0) { dist = null; }
+    // qui manque, pas un vrai zéro. Heures et rovers comptent depuis 0 h UTC (`from`), le trafic sur des
+    // heures glissantes : juste après minuit UTC, le trafic de la veille ne dit rien de la journée neuve.
+    var des = VA.enErreur(r) ? NaN : Date.parse(r.from), txDes = !tr || !Number.isFinite(des) ? tx : sommeMesuree(tr.lignes.filter(function (x) { return x.t0 >= des; }), "tx");
+    if (txDes > 0 && hs === 0 && !r.sessions) { hs = null; }
+    if (txDes > 0 && dist === 0) { dist = null; }
     var srcTx = p[0] > HEURES_RESEAU ? d.csv : n;
     var k = '<section class="p c12"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">' +
       VA.chiffre(t.dispo, pct === null ? "—" : VA.nb(pct, lg, 2), pct === null ? "" : "%", pct === null ? sous(a, "disponibilite") : lib) +

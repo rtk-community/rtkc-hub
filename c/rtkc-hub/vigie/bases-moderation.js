@@ -37,6 +37,7 @@
       sansSituation: "—",
       aTraiter: "À traiter", tetes: ["Base", "Lieu", "Situation", "État", "Motif", "Décidé par", ""],
       retablir: "Rétablir", dejaActive: "Déjà active : rien à rétablir.", archiver: "Archiver",
+      demoT: "Rien à modérer en mode démonstration", demoX: "Les bases montrées ailleurs sont fictives : elles n’ont ni statut à changer ni règle. La première vraie base paraîtra ici.",
       sansT: "Aucune base", sansX: "Ce hub n’a encore aucune base : il n’y a rien à modérer. Reliez la première dans Bases › Liste et carte.", videT: "Rien à traiter", videX: "Toutes les bases sont actives, sans alerte ouverte ni règle qui les retienne.",
       videFiltreT: "Aucune base pour ce filtre", videFiltreX: "Choisissez un autre motif, une autre situation ou une zone plus large.",
       // motifs détaillés
@@ -125,6 +126,7 @@
       sansSituation: "—",
       aTraiter: "To handle", tetes: ["Base", "Place", "Setting", "Status", "Reason", "Decided by", ""],
       retablir: "Restore", dejaActive: "Already active: nothing to restore.", archiver: "Archive",
+      demoT: "Nothing to moderate in demo mode", demoX: "The bases shown elsewhere are made up: they have no status to change and no rule. The first real base will show here.",
       sansT: "No base", sansX: "This hub has no base yet: there is nothing to moderate. Connect the first one in Bases › List and map.", videT: "Nothing to handle", videX: "Every base is active, with no open alert and no rule holding it.",
       videFiltreT: "No base for this filter", videFiltreX: "Choose another reason, another setting or a wider zone.",
       muetteDepuis: function (d) { return "silent for " + d; }, muetteRegle: "silent for more than 30 min",
@@ -313,16 +315,18 @@
   }
 
   // ---- panneaux de base
+  // Mode démonstration : les bases fictives des autres pages n’arrivent pas ici ; ni « aucune base », ni zéro.
+  function enDemo(d) { return !d.bases.length && Vigie.demo(); }
   function cycle(t, d, l) {
     var n = { validation: 0, active: 0, degraded: 0, quarantine: 0, archived: 0 };
     d.bases.forEach(function (b) { if (n[b.state] !== undefined) { n[b.state]++; } });
     var coul = { validation: "var(--warnt)", active: "var(--okt)", degraded: "var(--warnt)", quarantine: "var(--errt)", archived: "var(--ink2)" };
     var blocs = ["validation", "active", "degraded", "quarantine", "archived"].map(function (k) {
       return '<span style="display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:12px;background:var(--p2);min-width:110px"><span style="font-size:12.5px;color:var(--mut)">' + t.etats[k] +
-        '</span><span style="font-family:' + MONO + ";font-size:20px;color:" + coul[k] + '">' + VB.nb(n[k], 0, l) + "</span></span>";
+        '</span><span style="font-family:' + MONO + ";font-size:20px;color:" + coul[k] + '">' + (enDemo(d) ? "—" : VB.nb(n[k], 0, l)) + "</span></span>";
     }).join('<span aria-hidden="true" style="color:var(--mut)">→</span>');
     var total = d.bases.length - n.archived;
-    return VB.card("sliders", t.cycle, t.nonArchivees(VB.nb(total, 0, l)), '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + blocs + "</div>", "c12");
+    return VB.card("sliders", t.cycle, enDemo(d) ? "—" : t.nonArchivees(VB.nb(total, 0, l)), '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + blocs + "</div>", "c12");
   }
   function filtrer(t, d, todo) {
     var zone = st.pays ? VB.on(function () { st.pays = ""; rendre(); }) + VB.fil([[t.monde, ""], [esc(nomPays(d, st.pays)), null]], t.filAria) : VB.fil([[t.monde, null]], t.filAria);
@@ -343,7 +347,7 @@
     var vus = todo.filter(function (x) { return garde(x, d); });
     var corps;
     if (!todo.length) {
-      corps = !d.bases.length ? VB.vide("vide", t.sansT, t.sansX) : VB.vide("vide", t.videT, t.videX);
+      corps = enDemo(d) ? VB.vide("vide", t.demoT, t.demoX) : !d.bases.length ? VB.vide("vide", t.sansT, t.sansX) : VB.vide("vide", t.videT, t.videX);
     } else if (!vus.length) {
       corps = VB.vide("vide", t.videFiltreT, t.videFiltreX);
     } else if (VB.tel()) {

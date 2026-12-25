@@ -32,7 +32,8 @@ essai(async ({ page, bloc, api, ouvrir }) => {
     const pic = (ms) => ({ at: il(ms), clients: 20 });
     const VERT = en ? 'Nothing to watch' : 'Rien à surveiller', INCONNU = en ? 'Unknown state' : 'État inconnu';
     const points = (n) => (en ? n + (n > 1 ? ' things to watch' : ' thing to watch') : n + (n > 1 ? ' points à surveiller' : ' point à surveiller'));
-    const cas = [['tout va bien', live(0), bilan({}), VERT, '--ok'], ['une base muette sans alerte', live(1), bilan({}), points(1), '--warn'],
+    const cas = [['tout va bien', live(0), bilan({}), VERT, '--ok'], ['toutes muettes', live(3), bilan({}), points(3), '--warn'],
+      ['aucune base', { caster_up: true, bases_total: 0, bases_live: 0, bases_silent: 0, items: [] }, bilan({}), en ? 'No base linked' : 'Aucune base reliée', '--mut'], ['une base muette sans alerte', live(1), bilan({}), points(1), '--warn'],
       ['deux bases muettes sans alerte', live(2), bilan({}), points(2), '--warn'], ['alertes ouvertes', live(1), bilan({ warning: 1, critical: 2 }), points(3), '--err'],
       ['caster qui ne répond pas', { caster_up: false, bases_total: 3, bases_live: null, bases_silent: null, items: [] }, bilan({}), INCONNU, '--mut'],
       ['alertes illisibles', live(0), (r) => r.fulfill({ status: 500, json: { error: 'panne' } }), INCONNU, '--mut']];
@@ -46,6 +47,34 @@ essai(async ({ page, bloc, api, ouvrir }) => {
       assert((await puce.getAttribute('style')).includes(couleur), `${lg}, accueil, ${quoi} : couleur ${couleur}`);
       assert((await bandeau.getAttribute('style')).includes(couleur), `${lg}, accueil, ${quoi} : bordure ${couleur}`);
     }
+
+    // Bases muettes que le hub n'attend pas (il n'en fait pas d'alerte non plus) : dites à part, pas à surveiller.
+    const bandeau = bloc.locator('main section').first(), puce = async () => net(await bandeau.locator('span').first().innerText()).trim();
+    const toutes = api['/api/v1/bases'];
+    api['/api/v1/overview'] = bilan({});
+    for (const [quoi, ecart] of [['en quarantaine', { state: 'quarantine' }], ['en validation', { state: 'validation' }], ['relayée', { origin: 'proxy' }]]) {
+      api['/api/v1/bases'] = { items: toutes.items.map((x, i) => (i ? x : { ...x, ...ecart })) };
+      api['/api/v1/bases-live'] = live(1);
+      await ouvrir('accueil.html');
+      assert.equal(await puce(), VERT, `${lg}, accueil, base muette ${quoi}`);
+      assert((await texte(bandeau)).includes(en ? '1 silent base is not counted' : '1 base muette n’est pas comptée'), `${lg}, accueil, base muette ${quoi} : dite à part`);
+      assert(!(await bandeau.getByRole('button').first().getAttribute('style')).includes('background:var(--warn)'), `${lg}, accueil, base muette ${quoi} : bouton sans couleur d'alerte`);
+      api['/api/v1/bases-live'] = live(2);
+      await ouvrir('accueil.html');
+      assert.equal(await puce(), points(1), `${lg}, accueil, base muette ${quoi} et une autre en service`);
+    }
+    api['/api/v1/bases'] = toutes;
+    // Alerte d'une base muette et alerte d'autre chose : la base n'est comptée qu'une fois, l'autre base muette s'ajoute.
+    api['/api/v1/overview'] = bilan({ critical: 1, warning: 1 });
+    api['/api/v1/alerts'] = [{ id: 1, level: 'critical', source: 'base', mountpoint: 'FR1', message: 'x', opened_at: il(H) }, { id: 2, level: 'warning', source: 'hub', message: 'y', opened_at: il(H) }];
+    api['/api/v1/bases-live'] = live(2);
+    await ouvrir('accueil.html');
+    assert.equal(await puce(), points(3), lg + ', accueil : alertes et base muette sans alerte');
+    api['/api/v1/alerts'] = [];
+    // Vue d'ensemble refusée : le nombre de rovers est inconnu, pas zéro.
+    api['/api/v1/overview'] = (r) => r.fulfill({ status: 500, json: { error: 'panne' } });
+    await ouvrir('accueil.html');
+    assert((await texte(bandeau)).includes(en ? 'The number of rovers is unknown.' : 'Le nombre de rovers est inconnu.'), lg + ', accueil : rovers inconnus ; lu : ' + await texte(bandeau));
 
     // ---- Accueil : heure du pic, de la veille ou du jour ; demande d'appairage de la veille
     const heure = (ms) => page.evaluate((t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, maintenant - ms);
@@ -99,6 +128,11 @@ essai(async ({ page, bloc, api, ouvrir }) => {
     let [h, r, c] = await lireStats(4e8, distincts(0, 0, 0));
     assert.deepEqual([h, r], [nd, nd], lg + ' : trafic sans session, valeurs inconnues');
     assert(c.includes(en ? 'the hub has no rover reading' : 'le hub n’a aucun relevé de rovers'), lg + ' : courbe des rovers inconnue ; lu : ' + c);
+    // Juste après 0 h UTC, le trafic de la veille ne rend pas inconnu un vrai zéro du jour.
+    [h, r] = await lireStats(4e8, { ...distincts(0, 0, 0), from: il(H) });
+    assert.deepEqual([h, r], ['0 h ' + jours, '0 ' + jours], lg + ' : trafic d’avant le début du compte, le zéro est vrai');
+    [h, r] = await lireStats(4e8, { ...distincts(0, 0, 0), from: il(12 * H) });
+    assert.deepEqual([h, r], [nd, nd], lg + ' : trafic depuis le début du compte, valeurs inconnues');
     [h, r, c] = await lireStats(0, distincts(0, 0, 0));
     assert.deepEqual([h, r], ['0 h ' + jours, '0 ' + jours], lg + ' : rien n’est sorti, le zéro est vrai');
     assert(c.includes(en ? 'Nothing recorded yet' : 'Rien encore enregistré'), lg + ' : aucun relevé et aucun trafic ; lu : ' + c);
@@ -135,7 +169,17 @@ essai(async ({ page, bloc, api, ouvrir }) => {
       const debit = en ? 'Incoming rate' : 'Débit entrant';
       assert(reseau.includes(debit + (actif ? ' —' : en ? ' 0 B/s' : ' 0 o/s')), `${lg}, signal, démonstration ${actif} : débit entrant ; lu : ` + reseau);
     }
+    // ---- Modération des bases : même règle que Signal des bases
+    api['/api/v1/bases'] = { items: [] };
+    for (const actif of [true, false]) {
+      api['/api/v1/demo/settings'] = { enabled: true, active: actif };
+      await ouvrir('bases-moderation.html');
+      t = await texte(bloc.locator('main'));
+      assert.equal(t.includes(en ? 'This hub has no base yet' : 'Ce hub n’a encore aucune base'), !actif, `${lg}, modération, démonstration ${actif} ; lu : ` + t.slice(0, 400));
+      assert.equal(t.includes(en ? 'Nothing to moderate in demo mode' : 'Rien à modérer en mode démonstration'), actif, `${lg}, modération, démonstration ${actif} : explication`);
+    }
+    api['/api/v1/bases'] = toutes;
     api['/api/v1/demo/settings'] = { enabled: false };
-    console.log(lg + ' : accueil, statistiques, rovers et signal disent ce que le hub sait, OK');
+    console.log(lg + ' : accueil, statistiques, rovers, signal et modération disent ce que le hub sait, OK');
   }
 }).catch((e) => { console.error(e); process.exitCode = 1; });

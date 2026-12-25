@@ -64,6 +64,8 @@
       valider: function (n) { return n ? " ; " + n + (n > 1 ? " attendent votre validation." : " attend votre validation.") : "."; },
       absentes: function (n) { return n + (n > 1 ? " entrées absentes de la table des sources" : " entrée absente de la table des sources") + ", hors des comptes."; },
       voirAbsentes: "Les voir",
+      horsAlerte: function (n) { return n + (n > 1 ? " bases muettes ne sont pas comptées à surveiller" : " base muette n’est pas comptée à surveiller") + " : en quarantaine, en validation, ou relais d’un autre caster."; },
+      roversNd: "Le nombre de rovers est inconnu.",
       voirMuettes: function (n) { return n > 1 ? "Voir les " + n + " bases muettes" : "Voir la base muette"; },
       aValider: function (n) { return n + (n > 1 ? " bases à valider" : " base à valider"); },
       basesActives: "Bases actives", sur: function (t) { return "sur " + t; },
@@ -146,6 +148,8 @@
       valider: function (n) { return n ? "; " + n + (n > 1 ? " are waiting for your approval." : " is waiting for your approval.") : "."; },
       absentes: function (n) { return n + (n > 1 ? " entries missing from the source table" : " entry missing from the source table") + ", left out of the counts."; },
       voirAbsentes: "See them",
+      horsAlerte: function (n) { return n + (n > 1 ? " silent bases are not counted as things to watch" : " silent base is not counted as a thing to watch") + ": in quarantine, awaiting approval, or relayed from another caster."; },
+      roversNd: "The number of rovers is unknown.",
       voirMuettes: function (n) { return n > 1 ? "See the " + n + " silent bases" : "See the silent base"; },
       aValider: function (n) { return n + (n > 1 ? " bases to approve" : " base to approve"); },
       basesActives: "Active bases", sur: function (t) { return "out of " + t; },
@@ -478,7 +482,7 @@
       var cc = (x.country && x.country.id) || (typeof b.country === "string" && b.country.length === 3 ? b.country.toUpperCase() : null);
       var g = cc && geo.pays ? geo.pays[cc] : null;
       return { mp: b.mountpoint, nom: b.identifier || "", lat: num(b.lat), lon: num(b.lon), etat: b.state, live: l.live === undefined ? null : l.live,
-        silence: num(l.silent_s), vu: date(l.last_seen_at || b.last_seen_at), clients: num(b.clients_now) || 0, cc: cc,
+        silence: num(l.silent_s), suivie: (b.origin || "local") === "local" && (b.state === "active" || b.state === "degraded"), vu: date(l.last_seen_at || b.last_seen_at), clients: num(b.clients_now) || 0, cc: cc,
         paysFr: g ? g.nom : (x.country && x.country.name) || cc, paysEn: g ? g.en : (x.country && x.country.name) || cc,
         cont: g ? g.cont : null, region: x.region && x.region.name ? x.region.name : null, cause: cause[b.mountpoint] || null };
     });
@@ -524,13 +528,18 @@
     var al = ov.alerts_open || {};
     if (d.proprio) { al = {}; ((d.alertes.ok && Array.isArray(d.alertes.v) && d.alertes.v) || []).forEach(function (a) { al[a.level] = (al[a.level] || 0) + 1; }); }
     var nAl = Object.keys(al).reduce(function (s, k) { return s + (Number(al[k]) || 0); }, 0);
-    // Une base muette est à surveiller, même sans alerte ouverte. Alertes ou diffusion illisibles (caster qui
-    // ne répond pas) : « État inconnu » en gris, jamais « Rien à surveiller » en vert.
-    var silence = lv ? num(lv.bases_silent) : null, points = nAl || silence || 0;
+    // Une base muette est à surveiller, même sans alerte ouverte : mêmes bases que l'alerte « aucune source
+    // connectée » du hub (locale, active ou dégradée), sans recompter celles qui ont déjà leur alerte. Une
+    // quarantaine, une validation en attente ou un relais que personne n'écoute n'en sont pas. Alertes ou
+    // diffusion illisibles (caster qui ne répond pas) : « État inconnu », jamais « Rien à surveiller » en vert.
+    var silence = lv ? num(lv.bases_silent) : null, lues = d.alertes.ok && Array.isArray(d.alertes.v) ? d.alertes.v : [], dites = {};
+    lues.forEach(function (a) { if (a.mountpoint) { dites[a.mountpoint] = true; } });
+    var tues = m.liste.filter(function (b) { return b.live === false && b.suivie; }), nTues = silence === null ? 0 : d.bases.ok ? tues.length : silence;
+    var points = d.bases.ok && lues.length >= nAl ? nAl + (silence === null ? 0 : tues.filter(function (b) { return !dites[b.mp]; }).length) : Math.max(nAl, nTues);
     var inconnu = !points && (silence === null || !(d.proprio ? d.alertes : d.ov).ok);
     var ton = Number(al.critical) ? "err" : points ? "warn" : inconnu ? "mut" : "ok";
-    var so = ov.sessions_open || {}, rovers = d.proprio ? m.liste.reduce(function (s, b) { return s + b.clients; }, 0) : num(so.client) || 0;
-    var valid = d.proprio ? m.liste.filter(function (b) { return b.etat === "validation"; }).length : num((ov.bases_by_state || {}).validation) || 0;
+    var so = ov.sessions_open || {}, rovers = !(d.proprio ? d.bases : d.ov).ok ? null : d.proprio ? m.liste.reduce(function (s, b) { return s + b.clients; }, 0) : num(so.client) || 0;
+    var valid = d.proprio || !d.ov.ok ? d.bases.ok ? m.liste.filter(function (b) { return b.etat === "validation"; }).length : null : num((ov.bases_by_state || {}).validation) || 0;
     // Heure de la donnée la plus récente reçue d'une base en direct (horloge du hub), sinon celle de
     // la lecture ; une heure trop éloignée de la lecture (horloges décalées) n'est pas retenue.
     var der = null;
@@ -547,9 +556,12 @@
     } else {
       var muettes = m.liste.filter(function (b) { return b.live === false; }), longues = muettes.filter(function (b) { return b.silence !== null && b.silence > 7 * 3600; }).length;
       gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + (d.proprio ? t.titreMien : t.titre)(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_total) + "</h1>" +
-        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + (d.proprio ? t.roversMiens : t.rovers)(nb(rovers, lg)) + t.muettes(lv.bases_silent, longues) + (d.proprio ? t.validerMien : t.valider)(valid) + "</p>" +
-        (lv.bases_silent || valid && !d.proprio ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, "var(--warn)", "", A.hero, "#muettes") : "") +
+        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + (rovers === null ? t.roversNd : (d.proprio ? t.roversMiens : t.rovers)(nb(rovers, lg))) + t.muettes(lv.bases_silent, longues) + (d.proprio ? t.validerMien : t.valider)(valid) + "</p>" +
+        (lv.bases_silent || valid && !d.proprio ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, nTues ? "var(--warn)" : "", "", A.hero, "#muettes") : "") +
           (valid && !d.proprio ? bouton(t.aValider(valid), "", "", "", A.hero, "bases-moderation.html") : "") + "</div>" : "");
+    }
+    if (silence !== null && d.bases.ok && silence > nTues) {
+      gauche += '<p data-hors-alerte style="margin:0;font-size:14px;line-height:1.6;color:var(--mut)">' + t.horsAlerte(silence - nTues) + "</p>";
     }
     // Entrées absentes de la table des sources (propre au hub C) : dites à part, hors des comptes.
     var nAbs = lv && typeof lv.absentes === "number" ? lv.absentes : 0;
@@ -563,7 +575,7 @@
     var fx = d.fixe.ok && d.fixe.v ? num(d.fixe.v.fix_pct) : null;
     var dp = d.dispo.ok && d.dispo.v ? d.dispo.v : null;
     var kpis = '<div class="c5" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0">' +
-      kpi(d.proprio ? t.basesMiennes : t.basesActives, lv && lv.bases_live !== null ? nb(lv.bases_live, lg) : "—", lv ? t.sur(nb(lv.bases_total, lg)) : "", lv && lv.bases_silent !== null ? t.sousActives(lv.bases_silent, valid) : t.nd) +
+      kpi(d.proprio ? t.basesMiennes : t.basesActives, lv && lv.bases_live !== null ? nb(lv.bases_live, lg) : "—", lv ? t.sur(nb(lv.bases_total, lg)) : "", lv && lv.bases_silent !== null ? t.sousActives(lv.bases_silent, valid === null ? "—" : valid) : t.nd) +
       (d.proprio ? kpi(t.roversCo, d.bases.ok ? nb(rovers, lg) : "—", t.enCeMoment, t.surMesBases) + "</div>" :
       kpi(t.roversCo, d.ov.ok ? nb(rovers, lg) : "—", t.enCeMoment, pj ? t.picJour(picA(pj, lg)) : t.picJourInconnu) +
       kpi(t.sessionsFixees, fx === null ? "—" : nb(fx, lg, 1), "%", t.sousFixees) +
