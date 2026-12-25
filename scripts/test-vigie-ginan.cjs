@@ -33,6 +33,13 @@ verifier('2-ginan','ginan.html',['normal','eteint','absent','arrete','ancien','i
   assert.equal(await main.locator('.plis > .plus').count(),5);
   assert.equal(await main.locator('.moy .dem').count(),1);
   assert.equal(await main.locator('.jrs > li').count(),6);
+  const aide=main.locator('#gn-aide');
+  if(['absent','arrete'].includes(etat)) {
+    assert.equal(await aide.locator('[data-copie-gn]').count(),2);
+    assert.ok((await aide.boundingBox()).width>270);
+  }
+  assert.equal(await main.locator('#gn-budget input').first().getAttribute('id'),'f520351');
+  assert.doesNotMatch(await main.textContent(), /L’enregistrement demande la double|Saving requires two-step/);
   if(etat==='distant')assert.match(await main.locator('.ver.ok').innerText(),/flux de Ginan arrive|stream arrives/);
   if (etat==='normal') await main.locator('#gn-budget summary').click();
 });

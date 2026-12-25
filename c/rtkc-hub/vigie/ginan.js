@@ -613,8 +613,11 @@
       !marche || inconnu ? T("Vérifiez le dernier relevé du serveur.","Check the latest server reading.") :
       T("Programme","Program") + " · " + esc(etat || T("absent","missing"));
     var code = live ? "ok" : !marche || inconnu ? "mut" : absent || arrete ? "err" : live ? "ok" : "warn";
-    var aide = marche && !live && (absent || arrete) ? '<section class="p"><h2>' + T("À faire sur le serveur","Steps on the server") +
-      "</h2><p><code>docker compose up -d ginan</code></p><p><code>docker compose logs ginan</code></p></section>" : "";
+    var aide = marche && !live && (absent || arrete) ? '<section class="p c12" id="gn-aide"><h2>' + T("À faire sur le serveur","Steps on the server") +
+      "</h2><p>" + T("Depuis le dossier du hub, démarrez Ginan puis vérifiez son journal.","From the hub directory, start Ginan and check its log.") + "</p>" +
+      ["docker compose up -d ginan","docker compose logs ginan"].map(function(cmd){
+        return '<p class="act"><code>'+cmd+'</code>'+VR.bouton(T("Copier","Copy"),{attrs:' data-copie-gn=""'})+'</p>';
+      }).join("") + "</section>" : "";
     return aideSeule ? aide : VC.verdict(code,nom,note);
   }
   var definition = {
@@ -664,7 +667,7 @@
       var panneau = '<section class="p c12 moy k-ssr" id="gn-etat"><div class="n1"><span class="nic gd">' + VR.ico(VC.IC.sat) +
         '</span><h2>Ginan</h2>' + VC.sw("gn-en",actif,t.interG,T,{gris:!op}) + '</div><ol class="ch4">' +
         etapes.map(function (e) {
-          return '<li class="et4 e-' + (!actif || !e[3] && (live || !obs) ? "non" : e[3] ? "ok" : "arr") +
+          return '<li class="et4 ' + (!actif || !e[3] && (live || !obs) ? "mut" : e[3] ? "ok" : "err") +
             '"><span class="pi">' + VR.ico(e[0]) + "</span><b>" + e[1] + "</b><strong>" + e[2] + "</strong></li>";
         }).join("") + "</ol>" + VC.dem(T,actif ? esc(cfg.ginan_mountpoint || "—") : T("Éteint","Off"),
           live ? T("Le flux arrive","Stream received") : T("Aucun flux reçu","No stream received"),live ? "ok" : actif ? "warn" : "mut") + "</section>";
@@ -685,6 +688,16 @@
     brancher: function (main, d, o) {
       VR.suivre(o);
       VR.brancherReessayer(main, o);
+      main.querySelectorAll("[data-copie-gn]").forEach(function(b) {
+        b.onclick=async function() {
+          try {
+            await navigator.clipboard.writeText(b.parentNode.querySelector("code").textContent);
+            b.textContent=lg==="en"?"Copied":"Copié";
+          } catch {
+            b.textContent=lg==="en"?"Copy manually":"Copier à la main";
+          }
+        };
+      });
       var budget = main.querySelector("#gn-budget");
       if (budget && !d.demoGinan) { BudgetGinan.brancher(budget,d,o); }
       var lg = o.langue(), t = TXT[lg], m = t.msg;
