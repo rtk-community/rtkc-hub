@@ -124,10 +124,13 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
       e.append(essai);
       essai.style.color='var(--ok)';
       const vert=getComputedStyle(essai).color;
+      essai.style.backgroundColor='var(--p2)';
+      const neutre=getComputedStyle(essai).backgroundColor;
       essai.remove();
-      return {vert,texte:getComputedStyle(e).color};
+      return {vert,texte:getComputedStyle(e).color,neutre,fond:getComputedStyle(e).backgroundColor};
     });
     assert.notEqual(couleur.texte,couleur.vert);
+    assert.equal(couleur.fond,couleur.neutre,'le fond du message doit être neutre');
   }
   assert.equal(await main.locator('button[data-m]').count(),['vide','sans-agent'].includes(etat)?0:4);
   if (etat==='modele') assert.match(texte,/va bien|is fine/);
