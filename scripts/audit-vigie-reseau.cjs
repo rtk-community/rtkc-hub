@@ -248,7 +248,7 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     eq(await message(/^(Caster rechargé|Échec)/), 'Caster rechargé.', 'caster : « Recharger sans couper » réussit');
     eq(journal().slice(n1).filter((l) => l === 'POST reload').length, 1, 'caster : un « reload » de plus au caster');
     // Onglet Sourcetable : sources locales, casters amont, nœuds, mémoire, métriques, points virtuels.
-    await main().locator('nav[aria-label] a').nth(2).click();
+    await main().locator('nav[aria-label]:not(.r2) a').nth(2).click();
     await p.waitForFunction(() => document.querySelector('#cs-mp'));
     const status = (await api('GET', '/api/v1/caster/status')).j;
     const loc = Object.values(status.livesources.LOCAL.livesources);
@@ -265,7 +265,7 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 30 && virt.state !== 'ok'; i++) { await attendre(500); virt = (await api('GET', '/api/v1/caster/virtual')).j; }
     eq(virt.state, 'ok', 'caster : points virtuels relevés par la collecte (GET /virtual, Authorization: Basic)');
     await ouvrir('caster.html');
-    await main().locator('nav[aria-label] a').nth(2).click();
+    await main().locator('nav[aria-label]:not(.r2) a').nth(2).click();
     await p.waitForFunction(() => document.querySelector('#cs-mp'));
     const vsec = main().locator('section').filter({ hasText: 'Points de montage virtuels' }).first();
     eq(await vsec.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent))),
@@ -287,7 +287,7 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(journal().some((l) => /^NTRIP GET \/AUD_A HTTP\/1\.1/.test(l)), 'caster : l\'inspecteur s\'est abonné au point de montage AUD_A (journal NTRIP)');
     // Journal : « Régénérer » et « Recharger » n'y sont pas (seuls les réglages le sont) ; rien de faux.
     await ouvrir('caster.html');
-    await main().locator('nav[aria-label] a').nth(4).click();
+    await main().locator('nav[aria-label]:not(.r2) a').nth(4).click();
     await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav a[aria-current]').textContent));
     set = (await api('GET', '/api/v1/caster/settings')).j;
     eq(await main().locator('tbody tr').count(), set.journal.length, 'caster : journal = changements gardés par le hub (' + set.journal.length + ')');
