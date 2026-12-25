@@ -2285,10 +2285,13 @@ void mh_poll_minute(mh_poller *p)
 		mh_warn("agent réseau : %s", err);
 	mh_watch_change *ch = nullptr;
 	size_t nch = 0;
-	if (mh_watch_run_once(db, (double)p->cfg->silent_after_s, &common, &ch, &nch, err, sizeof err) != 0)
+	bool near = false;
+	if (mh_watch_run_once(db, (double)p->cfg->silent_after_s, &common, &ch, &nch, &near, err, sizeof err) != 0)
 		mh_warn("surveillance automatique : %s", err);
 	else if (nch)
 		after_changes(p, db, ch, nch);
+	else if (near && mh_caster_sync(db, p->cfg, err, sizeof err) < 0)
+		mh_warn("configuration du caster : %s", err);
 	mh_watch_changes_free(ch, nch);
 	regle_muette(p, db, &common);
 	mh_common_mode_free(&common);
