@@ -2,7 +2,7 @@
 'use strict';
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
-verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','neuf','grand','ancien','incomplet','vide','lecture','demande','mise-a-jour','inconnu'],(api,etat)=>{
+verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','neuf','grand','ancien','incomplet','vide','sans-agent','lecture','demande','mise-a-jour','inconnu'],(api,etat)=>{
   api['/api/v1/me'].role=etat==='lecture'?'viewer':'admin';
   const instant=Date.parse('2026-12-23T10:30:00Z');
   const date = s=>new Date(instant-1000*s).toISOString();
@@ -18,9 +18,19 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   if (etat!=='incomplet') inventory.backup = etat==='neuf'?null:{configured:true,ok:true,offsite_at_utc:date(60*3600)};
   api['/api/v1/host']={last:etat==='vide'?null:last,state:{inventory},stale:etat==='ancien',agent_configured:true,
     suggestions:probleme?[{level:'warn',title:'Conseil inédit',detail:'Une précision',code:'autre'}]:[]};
+  if(etat==='sans-agent')Object.assign(api['/api/v1/host'],{agent_configured:false,last:null});
+  if(etat==='inconnu') {
+    delete inventory.hostname;
+    last.data.clock={reason:'adjtimex_denied',esterror_ms:7};
+    last.data.ifaces=[{name:'tunnel',state:'unknown'}];
+  }
   if (['demande','mise-a-jour'].includes(etat)) Object.assign(api['/api/v1/host'].state,{
     request:'hub-update',requested_at:date(30),request_sent_at:etat==='mise-a-jour'?date(10):null});
   if (probleme) {
+    api['/api/v1/host'].suggestions.push(
+      {code:'stockage_smart',level:'warn',title:'SMART',detail:'disque-test'},
+      {code:'stockage_place',level:'warn',title:'Emplacement',detail:'support-test'},
+      {code:'stockage_smart',level:'info',title:'SMART inconnu',detail:'support-absent'});
     last.data.disks=[{total_bytes:1000,free_bytes:100}];
     last.data.storage={disks:['a','b'].map((device,i)=>({device,volumes:[{total_bytes:1000+i}]}))};
     for (const device of ['a','b']) api['/api/v1/host'].suggestions.push({
@@ -67,6 +77,11 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   const texte=await main.innerText();
   if (etat==='modele') {
     const fiche=main.locator('details:has(.fic)');
+    assert.equal(await main.locator('.svs li:last-child.v-futur').count(),1);
+    const jauge=await main.locator('.v-futur .jau i').evaluate(e=>({
+      teinte:getComputedStyle(e).backgroundColor,largeur:e.getBoundingClientRect().width
+    }));
+    assert.ok(jauge.largeur>0 && jauge.teinte!=='rgba(0, 0, 0, 0)');
     assert.match(await fiche.locator('summary').innerText(),/Relais Bocage · Serveur démo/);
     await fiche.locator('summary').click();
     assert.match(await fiche.locator('.fic').innerText(),/Relais Bocage/);
@@ -74,11 +89,25 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     await fiche.locator('summary').click();
   }
   if (etat==='inconnu') {
+    const motif=lg==='fr'?'lecture de l’état de l’horloge refusée':'reading the clock state refused';
+    assert.ok((await main.locator('.aut [title]').getAttribute('title')).includes(motif));
+    const fiche=main.locator('details:has(.fic)');
+    assert.doesNotMatch(await fiche.locator('summary').innerText(),/·/);
+    await fiche.locator('summary').click();
+    assert.ok((await fiche.innerText()).includes(motif));
+    assert.match(await fiche.innerText(),/7 ms/);
+    assert.doesNotMatch(await fiche.innerText(),/—\/s/);
+    assert.match(await fiche.locator('tbody td:nth-child(2)').innerText(),/inconnu|unknown/);
     assert.match(await main.locator('.v-incertain').innerText(),/inconnu|unknown/);
     assert.doesNotMatch(texte,/compose .*nom invalide/);
   }
   if (etat==='controle') {
     assert.match(texte,/b ?: 90 %/);
+    assert.match(texte,/Un autre disque est presque plein|Another disk is nearly full/);
+    assert.match(texte,/Faire une copie, puis prévoir son remplacement|Make a copy, then plan its replacement/);
+    assert.match(texte,/Important data is on the SD card|Des données importantes sont sur la carte SD/);
+    assert.ok(texte.includes('(disque-test)') && texte.includes('(support-test)'));
+    assert.match(texte,/Une précision/);
     assert.doesNotMatch(texte,/a ?: 90 %/);
   }
   if (['ancien','demande','mise-a-jour'].includes(etat)) {
@@ -86,7 +115,18 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     assert.equal(await d.count(),etat==='mise-a-jour'?3:2);
     for(const b of await d.all()) assert.equal(await b.evaluate(el=>getComputedStyle(el).cursor),'not-allowed');
   }
-  assert.equal(await main.locator('button[data-m]').count(),etat==='vide'?0:4);
+  if(etat==='sans-agent') {
+    const couleur=await main.locator('.srv .msg').first().evaluate(e=>{
+      const essai=document.createElement('span');
+      e.append(essai);
+      essai.style.color='var(--ok)';
+      const vert=getComputedStyle(essai).color;
+      essai.remove();
+      return {vert,texte:getComputedStyle(e).color};
+    });
+    assert.notEqual(couleur.texte,couleur.vert);
+  }
+  assert.equal(await main.locator('button[data-m]').count(),['vide','sans-agent'].includes(etat)?0:4);
   if (etat==='modele') assert.match(texte,/va bien|is fine/);
   if (etat==='controle') assert.match(texte,/Conseil inédit/);
   if (etat==='lecture') assert.doesNotMatch(texte,/Redémarrer…|Restart…/);
@@ -96,6 +136,7 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   if (etat==='controle') {
     await main.locator('[data-m="disk"]').click();
     await main.locator('[data-m="disk"][aria-expanded="true"]').waitFor();
+    assert.match(await main.innerText(),/SMART inconnu : support-absent/);
   }
   assert.doesNotMatch(await main.innerText(),/NaN|undefined/);
 });
