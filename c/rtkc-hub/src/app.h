@@ -64,6 +64,7 @@ typedef struct mh_ctx {
 	size_t peer_len;
 	mh_path_param params[MH_MAX_PARAMS];
 	size_t nparams;
+	bool agent;	 /* compte IA : mh_resp_json protège la réponse (mh_agent_proteger) */
 	bool params_bad; /* un paramètre n'est pas de l'UTF-8 valide une fois décodé */
 	mh_resp resp;
 	/* GET /api/v1/ws accepté (101) : la connexion passe en WebSocket après la réponse.

@@ -94,6 +94,7 @@ int mh_agent_auth(mh_ctx *c, mh_db *db, const char *tok, size_t n, mh_user *u)
 	u->name = mh_buf_steal(&name, nullptr);
 	u->role = MH_ROLE_VIEWER;
 	u->agent = true;
+	c->agent = true;
 	mh_buf_free(&name);
 	return u->name ? 0 : -1;
 }
