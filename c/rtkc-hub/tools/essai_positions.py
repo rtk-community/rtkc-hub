@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import essai_premier_mdp as socle  # noqa: E402
@@ -44,6 +45,8 @@ def exercice(binaire, racine, mode):
         for nom, role in [('essai-op', 'operator'), ('essai-lecture', 'viewer'), ('essai-base', 'owner')]:
             appel('POST', 'users', 200, {'username': nom, 'password': mdp, 'role': role}, admin)
         appel('GET', 'positions', 403, jeton=connexion('essai-base'))
+        agent = appel('POST', 'agents', 200, {'name': 'positions'}, admin)
+        appel('GET', 'positions', 403, jeton=agent['token'])
         op, lecteur = connexion('essai-op'), connexion('essai-lecture')
         for token in (admin, op, lecteur):
             doc = appel('GET', 'positions', 200, jeton=token)
@@ -58,6 +61,32 @@ def exercice(binaire, racine, mode):
         verifier(doc['items_total'] == 1 and doc['totals']['unchecked'] == 2, 'filtre littéral et totaux globaux')
         verifier(doc['items'][0]['mountpoint'] == 'TEST_A', 'ordre de lecture')
         verifier(doc['items'][0]['horizontal_m'] is None, 'inconnue sans mesure')
+        # Même instantané logique, douze pages disjointes. Un seul appel chronométré.
+        socle.psql(base, db, """
+          UPDATE watch_config SET auto_degrade = true WHERE id=1;
+          DELETE FROM base_rules WHERE code='deplacee';
+          INSERT INTO bases(mountpoint,origin,state,country,rtk_enabled,ppp_enabled)
+            SELECT 'P' || lpad(i::text,4,'0'), 'local','active','FRA',false,false
+              FROM generate_series(1,2398) AS i;
+        """)
+        debut = time.perf_counter_ns()
+        doc = appel('GET', 'positions?limit=200', 200, jeton=lecteur)
+        ms = (time.perf_counter_ns()-debut)/1_000_000
+        print(f'Lecture de 2 400 bases, première page et cible en {ms:.1f} ms')
+        verifier(doc['watch']['demote_on_move'] is False, 'règle absente, pas de dégradation automatique')
+        attendues = [f'P{i:04}' for i in range(1,2399)] + ['TESTAB', 'TEST_A']
+        vues = []
+        for offset in range(0,2400,200):
+            if offset:
+                doc = appel('GET', f'positions?limit=200&points=0&offset={offset}', 200, jeton=lecteur)
+                verifier(not doc['points'], 'aucun point redemandé')
+            n = doc['totals']
+            verifier(sum(n[k] for k in ('moved','stopped','pending','in_place','unchecked')) ==
+                     n['all'] == doc['items_total'] == 2400, 'cinq états exhaustifs')
+            verifier(doc['offset'] == offset and len(doc['items']) == doc['limit'] == 200, 'page complète')
+            vues.extend(b['mountpoint'] for b in doc['items'])
+        verifier(sorted(vues) == attendues, '2 400 bases sans trou ni doublon')
+        verifier(ms < 300, 'lecture initiale en moins de 300 ms')
     finally:
         rc = h.arreter()
         verifier(rc == 0, 'arrêt propre')

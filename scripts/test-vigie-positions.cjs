@@ -11,13 +11,13 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   const a = etat==='neuf'?0:grand?2431:etat==='stable'?2420:42;
   const n = etat==='sans-mesure'?a:a>200?2011:Math.min(a,moved?3:4);
   const sol = {mountpoint:'LAVAL',state:'moved',source:'rtk',horizontal_m:0.074,up_m:-0.012,de:0.059,dn:-0.045,rovers:6,satellite_on:true};
-  const items = moved ? [sol,{mountpoint:'MAYENNE',state:'stopped',reason:'offline'},
-    {mountpoint:'ERNEE',state:'stopped',reason:'no_position'},{mountpoint:'CRAON',state:'pending'}] : [];
+  const items = moved ? [sol,{mountpoint:'MAYENNE',state:'stopped',reason:'silent',last_seen_at:new Date(Date.now()-192*60000).toISOString()},
+    {mountpoint:'ERNEE',state:'stopped',reason:'no_reference'},{mountpoint:'CRAON',state:'pending',reason:'computing',since:new Date(Date.now()-8*60000).toISOString()}] : [];
   if (grand) {
     items.push({mountpoint:'TARBES2',state:'moved',source:'rtk',de:0.142,dn:0.06,horizontal_m:0.154,up_m:-0.21},
       {mountpoint:'PLESTIN',state:'moved',source:'rtk',de:-0.068,dn:0.031,horizontal_m:0.075,up_m:0.008});
     for (const [i,mountpoint] of ['AUCH3','BREST7','DOLE','GAP2','MORLAIX','EVRON','MAYENNE','RENNES','FOUGERES'].entries())
-      items.push({mountpoint,state:'stopped',reason:['offline','no_neighbour','no_position'][i%3]});
+      items.push({mountpoint,state:'stopped',reason:['silent','no_neighbour','no_reference','watch_off','watch_stale','no_corrections','no_stream','no_reference','silent'][i]});
     for (const mountpoint of ['LAVAL','CRAON','GORRON','ERNEE','FERME','VAIGES']) items.push({mountpoint,state:'pending'});
   }
   const points = Array.from({length:a-n-items.length},(_,i)=>['B'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);
@@ -42,12 +42,18 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   assert.equal(await main.locator('.ver.ok').count(), Number(['normal','stable'].includes(etat)));
   if (etat==='grand') {
     assert.match(await main.locator('.ver.err').innerText(),/TARBES2 (et|and) PLESTIN/);
+    const lignes = main.locator('.bsl .bs');
+    assert.match(await lignes.nth(3).innerText(),/60 km/);
+    assert.doesNotMatch(await lignes.nth(2).innerText(),/depuis| for /);
     for (const taille of [6,12]) {
       assert.equal(await main.locator('.bsl .bs').count(),taille);
       await main.locator('#pos-suite').click();
     }
     assert.equal(await main.locator('.bsl .bs').count(),17);
     assert.equal(await main.locator('#pos-suite').count(),0);
+    for (const [i,lien] of [[2,'base.html#AUCH3'],[3,'#ppp-voisines'],[4,'base.html#DOLE'],[5,'bases-moderation.html'],[6,'serveur.html'],[7,'ssr.html'],[8,'base.html#MAYENNE']]) {
+      assert.equal(await lignes.nth(i).locator('.bh a').getAttribute('href'),lien);
+    }
   }
   if (['deplacement','ensemble'].includes(etat)) {
     assert.equal(await main.locator('#pos-adopter').isDisabled(),true);
@@ -67,6 +73,8 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   assert.doesNotMatch(await main.innerText(),/\? voisines/);
   if (etat==='deplacement') {
     for(const nom of ['LAVAL','MAYENNE','ERNEE','CRAON']) assert.equal(await main.locator('.bsl .bs').filter({hasText:nom}).count(),1);
+    assert.match(await main.locator('.bsl').innerText(),/3 h 12/);
+    assert.match(await main.locator('.bsl').innerText(),/8 min/);
     const alerte = await main.locator('.ver.err').innerText();
     assert.match(alerte,/LAVAL.*7[.,]4 cm/);
     assert.match(alerte,/6 rovers.*35/);
