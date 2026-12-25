@@ -139,7 +139,7 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   if (etat==='controle') {
     await main.locator('[data-m="disk"]').click();
     await main.locator('[data-m="disk"][aria-expanded="true"]').waitFor();
-    assert.match(await main.innerText(),/SMART inconnu : support-absent/);
+    assert.match(await main.innerText(),lg==='fr'?/SMART inconnu : support-absent/:/SMART unknown : support-absent/);
   }
   assert.doesNotMatch(await main.innerText(),/NaN|undefined/);
 });
