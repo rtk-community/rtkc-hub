@@ -12,13 +12,15 @@ verifier('2-positions','positions.html',['normal','grand','deplacement','ensembl
   const points = Array.from({length:a-n},(_,i)=>['TEST'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);
   if (moved) points[0] = ['TEST01',sol.de,sol.dn,sol.up_m,'moved'];
   api['/api/v1/positions'] = {generated_at:new Date().toISOString(),totals:{all:a,unchecked:n,in_place:a-n-Number(moved),moved:Number(moved),pending:0,stopped:0},
-    watch:{enabled:true},threshold_m:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items:moved?[sol]:[],items_total:Number(moved),
+    rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true},threshold_m:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items:moved?[sol]:[],items_total:Number(moved),
     methods:{neighbours:{requested:a-n,observed:a-n},satellite:{requested:0,observed:0}}};
-  api['/api/v1/bases/TEST01/rtk'] = {points:[]};
+  api['/api/v1/bases/TEST01/rtk'] = {points:etat==='deplacement'?Array.from({length:144},(_,i)=>({
+    at:new Date(Date.now()-(144-i)*600000).toISOString(),de:i<83?0.008:0.074,dn:0
+  })):[]};
   api['/api/v1/ppp/bases/TEST01/adoption'] = {generation:1,min_n_serveur:900};
   api['/api/v1/ppp/bases/TEST01'] = {mean_n:830, fixed:true,at:new Date().toISOString(),lat:0,lon:0,ref_x:6378137,ref_y:0,ref_z:0,mean_x:6378137,mean_y:0.14,mean_z:0};
 },async ({main,appels,etat,lectures,photo})=>{
-  assert.equal(appels.filter(x=>x.startsWith('/api/v1/positions?')).length,1);
+  assert.equal(appels.filter(x=>x.startsWith('/api/v1/positions?')).length,etat==='neuf'||etat==='grand'?1:2);
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'positions.html');
   if (etat==='neuf') return assert.equal(await main.locator('.neuf').count(),1);
   assert.equal(await main.locator('[data-etat]').count(),5);
@@ -29,6 +31,15 @@ verifier('2-positions','positions.html',['normal','grand','deplacement','ensembl
     assert.equal(await main.locator('.ver.err').count(), Number(etat==='deplacement'));
   }
   assert.match(await main.innerText(),/6 cm/);
+  if(etat==='deplacement') {
+    assert.match(await main.locator('.tra').textContent(),/elle a bougé ici|it moved here/);
+    assert.equal(await main.locator('.pos-action h3').count(),2);
+  }
+  if(etat==='ensemble')assert.match(await main.innerText(),/Historique indisponible|History unavailable/);
+  assert.match(await main.innerText(),/60 km, 2/);
+  assert.equal(await main.locator('.pos-liens a').count(),2);
+  assert.equal(await main.locator('.moy a[href^="#ppp-"]').count(),2);
+  assert.doesNotMatch(await main.innerText(),/\? voisines/);
   if (etat==='normal') {
     const debut=lectures.length;
     assert.ok(!appels.includes('/api/v1/ppp'));
