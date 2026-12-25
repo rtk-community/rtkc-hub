@@ -32,7 +32,7 @@ Le menu est en haut de la page. Il porte ces noms :
 - **Rovers** : les appareils mobiles, et la qualité de leur position.
 - **Alertes** : ce qui ne va pas.
 - **Rapports** : les rapports d'erreur remontés par les stations, les rovers et les applications.
-- **Calculs GNSS** (dans Réseau) : le calcul PPP et les flux SSR (voir plus bas).
+- **SSR et PPP** (dans Réseau) : le calcul PPP et les flux SSR (voir plus bas).
 - **Système**, puis l'onglet **Serveur** : la machine elle-même, les services, les sauvegardes.
 
 D'autres entrées (Banc, Carte, Statistiques, Transformations, VBS, Caster, Comptes, Agents IA) servent aux réglages. Un compte au rôle **propriétaire** ne voit que ses propres bases, pas tout le réseau.
@@ -102,7 +102,7 @@ Le menu affiche un compteur à côté d'**Alertes** tant qu'il en reste d'ouvert
 <a id="guide-moteur"></a>
 ## PPP et SSR
 
-Page **Calculs GNSS**.
+Page **Réseau › SSR et PPP**.
 
 Le **SSR** (State Space Representation) est un flux de corrections d'orbite et d'horloge des satellites, publié sur le caster comme une base. Il sert quand on calcule une position sans s'appuyer seulement sur une antenne voisine.
 

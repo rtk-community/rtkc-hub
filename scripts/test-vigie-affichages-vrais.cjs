@@ -170,7 +170,11 @@ essai(async ({ page, bloc, api, ouvrir }) => {
       assert(reseau.includes(debit + (actif ? ' —' : en ? ' 0 B/s' : ' 0 o/s')), `${lg}, signal, démonstration ${actif} : débit entrant ; lu : ` + reseau);
     }
     // ---- Modération des bases : même règle que Signal des bases
-    api['/api/v1/bases'] = { items: [] };
+    // Toutes les lectures de la page répondent : sinon elle dit « Lecture incomplète », pas « aucune base ».
+    api['/api/v1/bases'] = { total: 0, items: [] };
+    Object.assign(api, { '/api/v1/bases-extras': { items: [] }, '/api/v1/watch': { config: { enabled: true } }, '/api/v1/watch/bases': [],
+      '/api/v1/network': { stations: [] }, '/api/v1/bases-settings': { notify_owner: false }, '/api/v1/watch/uncertainty': { enabled: false },
+      '/api/v1/moderation/base-rules': { rules: ['muette', 'deplacee', 'mobile', 'altitude', 'hors_plaque', 'mer'].map((code) => ({ code, enabled: false })), moved_action: 'notify', thresholds: {}, findings: [], history: [] } });
     for (const actif of [true, false]) {
       api['/api/v1/demo/settings'] = { enabled: true, active: actif };
       await ouvrir('bases-moderation.html');

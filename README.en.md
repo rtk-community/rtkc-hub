@@ -76,15 +76,15 @@ light theme, on computers and phones. Its menu has seven sections:
 - **Alerts**: what needs your attention, and the thresholds that raise an alert.
 - **Statistics**: traffic and rovers over 24 hours, 7 days or 30 days; detailed histories are off by
   default.
-- **Network**: the caster, open sessions and correction streams. The VBS, VBS+ and GNSS processing
-  (SSR, Ginan, PPP) pages are experimental.
+- **Network**: the path of the corrections, open sessions and the caster. The VBS, VBS+ and SSR and PPP
+  (base positions, SSR sources, Ginan) pages are experimental.
 - **System**: the server, updates, accounts and rights, stored data.
 
 | | |
 | --- | --- |
 | ![Bases: filters by region, state and site, map of the bases in France and details of a silent base](docs/captures/hub-bases.png)<br>**Bases › List and map** | ![Map of the rovers in France, one symbol per type: surveyor, farm machine, boat, drone, aircraft](docs/captures/hub-rovers-carte.png)<br>**Rovers › Map** |
 | ![Connected rovers: filters, then a table with type, area, altitude, speed, solution and serving base](docs/captures/hub-rovers.png)<br>**Rovers › Connected** | ![Statistics over 24 hours: curve of connected rovers and bars of traffic sent and received](docs/captures/hub-statistiques.png)<br>**Statistics** |
-| ![Open sessions: mountpoint, address, duration and volume of each rover, with a button to disconnect it](docs/captures/hub-sessions.png)<br>**Network › Sessions** | <img alt="Vigie home page on a phone: menu, network state and key figures" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Home on a phone** |
+| ![Open sessions: mountpoint, address, duration and volume of each rover, with a button to disconnect it](docs/captures/hub-sessions.png)<br>**Network › Corrections › Connections** | <img alt="Vigie home page on a phone: menu, network state and key figures" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Home on a phone** |
 
 *Real screens in French, made-up data from the demo mode; click an image to enlarge it. Map background:
 © OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors.*

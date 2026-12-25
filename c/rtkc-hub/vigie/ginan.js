@@ -619,7 +619,7 @@
     var arrete = !absent && !inc && etat !== "running", live = enDirect(d);
     var gin = d.ssr.ginan || {}, src = VC.sourceGinan(d.ssr);
     var age = gin.stream && gin.stream.last_seen ? VC.secondes(gin.stream.last_seen) : null;
-    var mp = esc(d.ssr.config.ginan_mountpoint || "GINAN0"), nom, note, code;
+    var mp = esc((d.ssr.config || {}).ginan_mountpoint || "GINAN0"), nom, note, code;
     if (live && (!marche || absent || arrete || inc)) {
       nom=T("Le flux de Ginan arrive.","Ginan’s stream arrives.");
       note=marche?T("Son programme n’est pas vu en marche sur ce serveur.","Its program is not seen running on this server."):

@@ -257,8 +257,8 @@ var Vigie = (function () {
           ["secours.html#etat",fr?"État et contrôles":"State and controls"]);
       }
       if (g[0] === "serveur.html" && role === "admin") {
-        items.push(["serveur.html#entretien", fr ? "Nettoyer" : "Clean up"],
-          ["serveur.html#entretien", fr ? "Redémarrer" : "Restart"]);
+        items.push(["serveur.html#nettoyer", fr ? "Nettoyer" : "Clean up"],
+          ["serveur.html#redemarrer", fr ? "Redémarrer" : "Restart"]);
       }
       if (g[0] === "serveur.html") {
         if (permise("secours.html")) {
@@ -366,7 +366,7 @@ var Vigie = (function () {
     if ((id === "bascule" || id === "fenetres") && !main.querySelector("#"+id)) { return; }
     viser = "";
     if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
-    if (!/^(?:bascule|fenetres|entretien|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    if (!/^(?:bascule|fenetres|entretien|nettoyer|redemarrer|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
     var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
     if (!cible) { return; }
     var details = cible.closest("details");

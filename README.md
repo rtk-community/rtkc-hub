@@ -45,7 +45,7 @@ essais.
 | **Mode démonstration** : tant qu'il n'y a aucune vraie base ni aucun caster public, Vigie montre une douzaine de bases et une vingtaine de rovers fictifs, marqués comme tels, jamais écrits en base ni envoyés au caster ; il s'éteint de lui-même à la première vraie base, ou dans la page « Données » de Vigie | `backoffice` | allumé par défaut |
 | **PPP des bases** : position calculée comparée à la position déclarée | `ppp` | expérimental ; éteint d'origine, à allumer base par base |
 | **SSR** : combinaison de flux SSR ; SSR régional par Ginan (profil Compose `ginan`) | `ssr`, `ginan` | expérimental, éteint d'origine ; le moteur Ginan lui-même n'est lancé par aucun essai du dépôt (un faux émetteur tient sa place) |
-| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; la recette `deploy/docker/vbsd.Dockerfile` le télécharge et le compile à la demande (service Compose sous le profil `vbs`). Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
+| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › NEAR et VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; la recette `deploy/docker/vbsd.Dockerfile` le télécharge et le compile à la demande (service Compose sous le profil `vbs`). Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
 | **Base la plus proche** (`NEAR`) : un rover qui envoie sa position reçoit le flux d'une base du réseau, choisie par le caster | `caster` | en service, publié d'origine dans la table des sources ; le choix entre plusieurs bases et le changement de base quand le rover se déplace ne sont essayés qu'à la demande |
 
 Les fonctions nouvelles arrivent éteintes par défaut, à trois exceptions près : le mode
@@ -87,15 +87,15 @@ clair, sur ordinateur et sur téléphone. Son menu a sept rubriques :
 - **Alertes** : ce qui demande votre attention, et les seuils qui déclenchent une alerte.
 - **Statistiques** : le trafic et les rovers sur 24 heures, 7 jours ou 30 jours ; les historiques
   détaillés sont éteints d'origine.
-- **Réseau** : le caster, les sessions ouvertes et les flux de corrections. Les pages VBS, VBS+ et
-  Calculs GNSS (SSR, Ginan, PPP) sont expérimentales.
+- **Réseau** : le trajet des corrections, les sessions ouvertes et le caster. Les pages VBS, VBS+ et
+  SSR et PPP (position des bases, sources SSR, Ginan) sont expérimentales.
 - **Système** : le serveur, les mises à jour, les comptes et leurs droits, les données conservées.
 
 | | |
 | --- | --- |
 | ![Bases : filtres par région, état et situation, carte de France des bases et détail d'une base muette](docs/captures/hub-bases.png)<br>**Bases › Liste et carte** | ![Carte des rovers en France, avec un symbole par type : géomètre, engin agricole, bateau, drone, avion](docs/captures/hub-rovers-carte.png)<br>**Rovers › Carte** |
 | ![Rovers connectés : filtres, puis tableau avec type, zone, altitude, vitesse, solution et base servie](docs/captures/hub-rovers.png)<br>**Rovers › Connectés** | ![Statistiques sur 24 heures : courbe des rovers connectés et barres du trafic envoyé et reçu](docs/captures/hub-statistiques.png)<br>**Statistiques** |
-| ![Sessions ouvertes : point de montage, adresse, durée et volume de chaque rover, avec un bouton pour couper](docs/captures/hub-sessions.png)<br>**Réseau › Sessions** | <img alt="Accueil de Vigie sur un téléphone : menu, état du réseau et chiffres clés" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Accueil sur téléphone** |
+| ![Sessions ouvertes : point de montage, adresse, durée et volume de chaque rover, avec un bouton pour couper](docs/captures/hub-sessions.png)<br>**Réseau › Corrections › Connexions** | <img alt="Accueil de Vigie sur un téléphone : menu, état du réseau et chiffres clés" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Accueil sur téléphone** |
 
 *Écrans réels, données fictives du mode démonstration ; un clic agrandit l'image. Fond de carte :
 © OpenFreeMap, © OpenMapTiles, données © contributeurs OpenStreetMap.*

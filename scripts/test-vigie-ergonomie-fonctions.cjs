@@ -221,10 +221,14 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.equal(await lien('ginan.html#pride').count(), 0, 'Index : aucun lien #pride');
   await page.keyboard.press('Escape');
   await ouvrir('ginan.html#pride');
-  await bloc.locator('main').getByRole('link',{name:'Guide complet'}).waitFor();
+  // Le guide est dans le pli « Installer ou mettre à jour », fermé à l'ouverture.
+  const guide = bloc.locator('#gn-install a', { hasText: 'Guide complet' });
+  await guide.waitFor({ state: 'attached' });
   assert.equal(await bloc.locator('#pride').count(), 0, 'ancien lien : pas de panneau PRIDE');
-  assert.doesNotMatch(await bloc.locator('main').innerText(), /PRIDE/i, 'page Ginan : aucune mention de PRIDE');
+  assert.doesNotMatch(await bloc.locator('main').textContent(), /PRIDE/i, 'page Ginan : aucune mention de PRIDE');
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'ancien lien : la page Ginan s’ouvre en haut');
+  await bloc.locator('#gn-install > summary').click();
+  await guide.waitFor();
   await index();
   await lien('positions.html#ppp-bases').click();
   await bloc.locator('#ppp-bases[open] > summary:focus').waitFor();

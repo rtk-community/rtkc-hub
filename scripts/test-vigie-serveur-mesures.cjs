@@ -108,8 +108,9 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     await bloc.locator('.fonctions:visible').first().click();
     const index=page.locator('dialog.index-fonctions[open]');
     await index.waitFor();
-    assert.deepEqual(await index.locator('a[href="serveur.html#entretien"]').allTextContents(),
+    assert.deepEqual(await index.locator('a[href="serveur.html#nettoyer"],a[href="serveur.html#redemarrer"]').allTextContents(),
       etat==='lecture'?[]:lg==='fr'?['Nettoyer','Redémarrer']:['Clean up','Restart']);
+    assert.equal(await main.locator('#nettoyer,#redemarrer').count(),etat==='lecture'?0:2);
     const groupe=index.locator('section:has(a[href="serveur.html"])');
     assert.deepEqual(await groupe.locator('a[href="secours.html#bascule"],a[href="secours.html#fenetres"]').allTextContents(),
       lg==='fr'?['Contrôle de bascule','Fenêtres de maintenance']:['Failover checks','Maintenance windows']);
