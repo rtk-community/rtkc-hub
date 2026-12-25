@@ -23,10 +23,10 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await ouvrir('pages-publiques.html');
   const e=bloc.getByRole('switch',{name:'État'});
   await e.press('Space');
-  await bloc.locator('[aria-label="État"][aria-checked=true]').waitFor();
+  await bloc.locator('[aria-label="État du service"][aria-checked=true]').waitFor();
   assert.deepEqual(ecritures,[['public-pages/settings',{'pages_publiques.etat':true}]]);
   assert(await e.evaluate(b=>b===document.activeElement));
-  await bloc.getByRole('switch',{name:'Rovers'}).click();
+  await bloc.getByRole('switch',{name:'Application des rovers'}).click();
   await page.locator('.pied:visible button').first().waitFor();
   await page.keyboard.press('Escape');
   assert.equal(ecritures.length,1);

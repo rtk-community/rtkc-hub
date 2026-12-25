@@ -21,9 +21,9 @@ essai(async ({page,bloc,api,ouvrir,erreurs})=>{
   Object.assign(api,{
     '/api/v1/bases':{items:bases}, '/api/v1/bases-extras':{items:[]}, '/api/v1/users':[],
     '/api/v1/monitoring':[libre,{mountpoint:'PAUSE',state:'quarantine',followed:false}],
-    '/api/v1/vbs':{enabled:false}, '/api/v1/ssr':{sources:[ginan],config:{ginan_enabled:true,ginan_orbit_mountpoint:''}},
+    '/api/v1/vbs':{enabled:false}, '/api/v1/demo/ginan':{active:false}, '/api/v1/ssr':{sources:[ginan],config:{ginan_enabled:true,ginan_orbit_mountpoint:''}},
     '/api/v1/ppp':{bases:[]}, '/api/v1/host/resources':{application_available:true,policy:{revision:7}},
-    '/api/v1/host':{}, '/api/v1/host/history':[], '/api/v1/updates/releases':{items:[]}
+    '/api/v1/host':{state:{},last:{at:new Date().toISOString(),data:{containers:[]}}}, '/api/v1/host/history':[], '/api/v1/updates/releases':{items:[]}
   });
   const bouton=name=>bloc.getByRole('button',{name,exact:true});
   const verifier=async (nom,fn)=>{
@@ -62,14 +62,19 @@ essai(async ({page,bloc,api,ouvrir,erreurs})=>{
       ginan.daily=Array.from({length:4},(_,k)=>({day:new Date(Date.now()-86400000*k).toISOString().slice(0,10),samples:500,ok_samples:490}));
       await page.evaluate(()=>Vigie.rafraichir());
       assert(await meler.isEnabled());
-      await meler.click(); assert.equal(questions.length,1); assert.match(questions[0],/Ginan/i);
+      await meler.click();
+      const confirmation=bloc.getByRole('alertdialog');
+      assert.equal(await confirmation.count(),1);
+      assert.match(await confirmation.innerText(),/Ginan/i);
+      await page.keyboard.press('Escape');
+      assert.equal(await confirmation.count(),0);
       assert.deepEqual(demandes,[]);
     });
     for(const [nom,lib,question,action] of [
       ['mises-a-jour','Mettre à jour le hub',/Mettre à jour le hub/,'hub-update'],
       ['mises-a-jour','Mettre à jour le système',/Installer les mises à jour du système/,'upgrade'],
-      ['serveur','Redémarrer…',/Redémarrer le serveur/,'reboot'],
-      ['serveur','Nettoyer les fichiers temporaires',/Nettoyer les fichiers temporaires/,'prune'],
+      ['serveur','Redémarrer…',/Redémarrer la machine/,'reboot'],
+      ['serveur','Nettoyer…',/Nettoyer la machine/,'prune'],
       ['ressources','Appliquer au seul conteneur Ginan',/Ginan/,'ginan']
     ]) await verifier(width+' '+lib,async()=>{
       await ouvrir(nom+'.html');

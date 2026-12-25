@@ -52,7 +52,8 @@ check: vigie-pages-actions-check
 vigie-pages-actions-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-pages-actions.cjs vigie $(B)/gen/vigie
 
-.PHONY: vigie-serveur-mesures-check
+.PHONY: vigie-serveur-check vigie-serveur-mesures-check
+vigie-serveur-check: vigie-serveur-mesures-check maj-verite-check
 check: vigie-serveur-mesures-check
 vigie-serveur-mesures-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-serveur-mesures.cjs vigie $(B)/gen/vigie

@@ -244,6 +244,10 @@ var Vigie = (function () {
       if (g[0] === "alertes.html" && permise("alertes-seuils.html")) { items.push(["alertes-seuils.html#escalade", fr ? "Escalade vers une deuxième personne" : "Escalation to a second person"]); }
       if (equipe && g[0] === "caster.html") { items.push(["transformations.html#nouvelle", fr ? "Nouvelle transformation RTCM" : "New RTCM transformation"]); }
       if (role === "admin" && g[0] === "rovers.html") { items.push(["rovers-comptes.html#nouveau", fr ? "Nouveau compte NTRIP" : "New NTRIP account"]); }
+      if (g[0] === "serveur.html" && role === "admin") {
+        items.push(["serveur.html#entretien", fr ? "Nettoyer" : "Clean up"],
+          ["serveur.html#entretien", fr ? "Redémarrer" : "Restart"]);
+      }
       if (g[0] === "serveur.html") { items.push(["compte.html", TXT[lg].monCompte]); }
       return section(g[1], items);
     }).join("");

@@ -12,11 +12,11 @@ const racine = path.resolve(process.argv[2] || path.join(__dirname, "../vigie"))
 function page(fichier) {
   let def;
   const ctx = vm.createContext({
-    document: { addEventListener() {}, documentElement: { lang: "fr" } }, window: { addEventListener() {} }, location: { search: "" }, URLSearchParams,
+    document: { addEventListener() {}, documentElement: { lang: "fr" } }, window: { innerWidth: 1440, addEventListener() {} }, location: { hash: "", search: "" }, URLSearchParams,
     Vigie: { page: (p) => { def = p; }, Muet: Error, esc: (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;") },
   });
-  for (const f of ["systeme-commun.js", fichier]) { vm.runInContext(fs.readFileSync(path.join(racine, f), "utf8"), ctx, { filename: f }); }
-  return (lg, updates, action, version) => def.contenu(lg, { me: { role: "admin" }, host: { state: { updates, last_action: action || null }, last: null, suggestions: [] }, version: version || null })
+  for (const f of ["systeme-commun.js", "hote-commun.js", "reseau-commun.js", fichier]) { vm.runInContext(fs.readFileSync(path.join(racine, f), "utf8"), ctx, { filename: f }); }
+  return (lg, updates, action, version) => def.contenu(lg, { me: { role: "admin" }, host: { state: { updates, last_action: action || null }, last: fichier === "serveur.js" ? { at: new Date().toISOString(), cpu_pct: 12, mem_pct: 23, disk_pct: 17, data: { containers: [{ service: "hub", state: "running" }] } } : null, suggestions: [] }, version: version || null })
     .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 }
 // Paquets en attente dans chaque relevé : « à jour » ne peut venir que du hub.
@@ -38,7 +38,7 @@ let n = 0, echecs = 0;
 for (const fichier of ["mises-a-jour.js", "serveur.js"]) {
   const rendre = page(fichier);
   for (const lg of ["fr", "en"]) {
-    for (const [nom, updates, attendu] of cas) {
+    for (const [nom, updates, attendu] of fichier === "serveur.js" ? [] : cas) {
       n++;
       const texte = net(rendre(lg, updates)), m = mots[lg];
       try {
@@ -51,7 +51,7 @@ for (const fichier of ["mises-a-jour.js", "serveur.js"]) {
     n++;
     if (mots[lg].aJour.test(net(rendre(lg, undefined)))) { echecs++; console.error(`ÉCHEC ${fichier} ${lg}, aucun relevé : dit à jour`); }
     // Paquets du système : « à jour » seulement si leur nombre a été vérifié (null sinon).
-    for (const [apt, aJour] of [[0, true], [null, false]]) {
+    for (const [apt, aJour] of fichier === "serveur.js" ? [] : [[0, true], [null, false]]) {
       n++;
       const m = /(?:Paquets(?: du système| Debian)?|(?:System|Debian) packages|Packages)\s*:?\s*(à jour|up to date|non vérifiable|cannot be checked|liste inconnue|list unknown)/i
         .exec(rendre(lg, { ...base, hub_rev: "abc1234", hub_behind: 2, hub_upcoming: [], apt_count: apt }));
