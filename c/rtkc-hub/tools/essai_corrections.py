@@ -48,9 +48,11 @@ def bornes(base, db):
                    SELECT date_trunc('minute',now())-m*interval '1 minute','TEST'||i,
                           CASE WHEN i=1 AND m<5 THEN 0 ELSE 500 END
                    FROM generate_series(1,4) i CROSS JOIN (VALUES (5),(3),(1)) minutes(m)""",
+                'EXECUTE sorties',
+                "UPDATE transform_rules SET enabled=false WHERE target_mount <> 'TEST1'",
                 'EXECUTE sorties', 'ROLLBACK'])
     valeurs = [json.loads(ligne) for ligne in socle.psql(base, db, ';\n'.join(sql)).splitlines()]
-    verifier(len(valeurs) == 7, 'les sept relevés partagent la même horloge SQL')
+    verifier(len(valeurs) == 8, 'les huit relevés partagent la même horloge SQL')
     for age, valeur in zip((59, 60, 61), valeurs[:3], strict=True):
         groupe = valeur['groups']['vbs']
         verifier((groupe['fixed'], groupe['unknown']) == ((1, 0) if age <= 60 else (0, 1)),
@@ -58,8 +60,11 @@ def bornes(base, db):
     for age, valeur in zip((179, 180, 181), valeurs[3:6], strict=True):
         verifier(valeur['tr'] == ({'ok': 4} if age <= 180 else {'ok': 3, 'tr_stale': 1}),
                  f'état des transformations à {age} s')
-    verifier(valeurs[-1]['tr'] == {'ok': 3, 'tr_no_output': 1}, 'trois sorties sur quatre, sans rover')
-    verifier(valeurs[-1]['cuts']['tr'] == {'covered_s': 180, 'count': 1, 'seconds': 120},
+    verifier(valeurs[6]['tr'] == {'ok': 3, 'tr_no_output': 1}, 'trois sorties sur quatre, sans rover')
+    verifier(valeurs[6]['cuts']['tr'] == {'covered_s': 4 * 180, 'count': 1, 'seconds': 120},
+             'les quatre transformations cumulent leurs minutes effectivement relevées')
+    verifier(valeurs[7]['tr'] == {'tr_no_output': 1}, 'la règle isolée reste sans sortie')
+    verifier(valeurs[7]['cuts']['tr'] == {'covered_s': 180, 'count': 1, 'seconds': 120},
              'les minutes non relevées ne comptent ni comme service ni comme coupure')
 
 
