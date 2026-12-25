@@ -37,6 +37,8 @@ CONSTRUIRE=${CONSTRUIRE:-1}; MISE_EN_ROUTE=${MISE_EN_ROUTE:-120}; MESURE=${MESUR
 [[ "$MESURE" =~ ^[1-9][0-9]*$ && "$MISE_EN_ROUTE" =~ ^(0|[1-9][0-9]*)$ ]] || exit 2
 PORT_H=${PORT_H:-18080}; PORT_C=${PORT_C:-12101}; PORT_T=${PORT_T:-18443}
 for o in docker git python3 curl openssl timeout; do command -v "$o" >/dev/null || { echo "outil manquant : $o" >&2; exit 2; }; done
+MESURE_COMMENCEE=0
+trap 'exit 2' EXIT
 W="$(mktemp -d /var/tmp/capacite.XXXXXX)"; chmod 700 "$W"
 R="${RESULTATS:-$(mktemp -d /var/tmp/capacite-resultats.XXXXXX)}"; mkdir -p "$R"
 if [[ -e "$R/ressources.jsonl" || -e "$R/bilan.json" ]]; then echo "Dossier de relevés déjà utilisé" >&2; exit 2; fi
@@ -54,13 +56,13 @@ if grep -qi microsoft /proc/sys/kernel/osrelease; then
 fi
 groupe() { python3 "$ICI/groupe.py" "$1" "$G" "$QUOTA_US" "$MEMOIRE"; }
 incomplet() {
-  printf '%s\n' '{"verdict":"non concluant","qualite":"non concluant","indisponibles":["groupe de contrôle"]}' > "$R/bilan.json"
-  echo "Groupe de contrôle indisponible : non concluant" >&2
-  exit 4
+  echo "Groupe de contrôle indisponible : démarrage impossible" >&2
+  exit 2
 }
 
 demonter() {
   local rc=$?; trap - EXIT
+  if (( ! MESURE_COMMENCEE && rc != 0 )); then rc=2; fi
   local p; for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
   if [ -n "${GARDER:-}" ]; then echo "GARDER=1 : rien n'est détruit (projet $P, dossier $W)"; exit "$rc"; fi
   docker ps -aq --filter "name=^$P-" | xargs -r docker rm -f -v >/dev/null 2>&1 || true
@@ -80,7 +82,8 @@ sql() { (cd "$M" && timeout -k 1s 4s docker compose exec -T -e PGOPTIONS="-c sta
 envset() { if grep -qE "^$1=" "$M/.env"; then sed -i "s|^$1=.*|$1=$2|" "$M/.env"; else printf '%s=%s\n' "$1" "$2" >> "$M/.env"; fi; }
 id_de() { dc ps -q "$1"; }
 titre "Montage : pile du dépôt, machine simulée « $MACHINE » (processeur : $((QUOTA_US / 1000)) % d'un cœur, mémoire : $((MEMOIRE >> 20)) Mo)"
-mkdir -p "$M"; git -C "$ROOT" archive HEAD | tar -x -C "$M"
+REVISION=$(git -C "$ROOT" rev-parse HEAD)
+mkdir -p "$M"; git -C "$ROOT" archive "$REVISION" | tar -x -C "$M"
 cp "$M/.env.example" "$M/.env"; chmod 600 "$M/.env"
 # Aucun caster extérieur (même geste que scripts/ci-installation.sh) ; arrêt si le nom subsiste.
 python3 - "$M/deploy/caster/caster.yaml" <<'PY'
@@ -200,11 +203,13 @@ taille_tables() {
 TAILLE0=$(sql -c "SELECT pg_database_size('hub')" || echo indisponible)
 taille_tables "$R/tables-0.txt"
 T0=$(date +%s)
+MESURE_COMMENCEE=1
 CONN_MAX=0
 # Les échéances sont monotones, les bornes SQL sont en temps civil.
 debut=$(python3 -c 'import time; print(time.monotonic())')
 suivant=0
 while :; do
+  if (( suivant >= MESURE )); then T1=$(date +%s); fi
   relever
   if c=$(sql -c "SELECT count(*) FROM pg_stat_activity WHERE datname = 'hub'") && [[ "$c" =~ ^[0-9]+$ ]]; then
     if [[ "$CONN_MAX" != indisponible && "$c" -gt "$CONN_MAX" ]]; then CONN_MAX=$c; fi
@@ -216,7 +221,6 @@ while :; do
   if (( suivant > MESURE )); then suivant=$MESURE; fi
   python3 -c 'import sys,time; time.sleep(max(0, float(sys.argv[1]) + int(sys.argv[2]) - time.monotonic()))' "$debut" "$suivant"
 done
-T1=$(date +%s)
 touch "$CAPACITE_FIN"
 printf '%s %s\n' "$T0" "$T1" > "$R/bornes-sql.txt"
 TAILLE1=$(sql -c "SELECT pg_database_size('hub')" || echo indisponible)
@@ -251,6 +255,6 @@ python3 -c 'import json,sys; print(json.dumps({"global":json.load(sys.stdin)["gl
 python3 "$ICI/charge.py" resume "$R"/stations-*.json "$R/usagers.json" > "$R/temps.json" || : > "$R/temps.json"
 fi
 
-python3 "$ICI/bilan.py" --n "$N" --machine "$MACHINE" --mesure "$MESURE" --dossier "$R" --qc "$QC" --connexions "$CONN_MAX" \
+python3 "$ICI/bilan.py" --revision "$REVISION" --n "$N" --machine "$MACHINE" --mesure "$MESURE" --dossier "$R" --qc "$QC" --connexions "$CONN_MAX" \
   --taille0 "$TAILLE0" --taille1 "$TAILLE1" --detail "$W/sim/detail.jsonl" --flux "$FLUX" --processus-sources "$VIVANTES" \
   --usagers "$USAGERS"
