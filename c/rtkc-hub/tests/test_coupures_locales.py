@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Un client et une socket de boucle locale. Aucun scénario de charge."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
 import socket
@@ -75,5 +76,10 @@ def essai(binaire, cas):
 
 
 if __name__ == "__main__":
-    for nom in ("gel", "terminal", "crc", "initial", "normal", "fermeture"):
-        essai(Path(sys.argv[1]).resolve(), nom)
+    cas = ("gel", "terminal", "crc", "initial", "normal", "fermeture")
+    binaire = Path(sys.argv[1]).resolve()
+    # Chaque cas a son propre socket, son répertoire et son processus.
+    with ThreadPoolExecutor(max_workers=len(cas)) as pool:
+        essais = [pool.submit(essai, binaire, nom) for nom in cas]
+        for resultat in essais:
+            resultat.result()
