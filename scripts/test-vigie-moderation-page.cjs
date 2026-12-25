@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','grand','detail','lecture','partiel','muet','proprietaire'],(api,etat)=>{
   api['/api/v1/me'].role=etat==='proprietaire'?'owner':etat==='lecture'?'viewer':'admin';
   const total=etat==='grand'?2431:etat==='neuf'?0:10;
-  const items=Array.from({length:total},(_,i)=>({mountpoint:'TEST'+i,state:i===1?'quarantine':'active',
+  const items=Array.from({length:total},(_,i)=>({mountpoint:'TEST'+i,state:i===1?'quarantine':etat==='probleme'&&i===5?'validation':'active',
     country:'FRA',identifier:'Site '+i,clients_now:2,last_seen_at:new Date().toISOString()}));
   const ok=etat==='neuf'||etat==='normal';
   api['/api/v1/bases']=(r,url)=>{
@@ -33,7 +33,12 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
 },async ({main,page,etat,appels})=>{
   if(etat==='proprietaire') {assert(!appels.some(p=>p.startsWith('/api/v1/watch')||p.startsWith('/api/v1/bases?')));return;}
   assert(appels.includes('/api/v1/watch/bases?codes=1&limit=5000'));
-  if(etat==='muet'){assert.equal(await main.locator('#bm-regles').count(),0);return;}
+  if(etat==='muet'){
+    await main.locator('.avis[role=alert]').waitFor();
+    assert.match(await main.innerText(),/Les règles|Rules/);
+    assert.equal(await main.locator('#bw-muette').count(),0);
+    assert.equal(await main.locator('[data-op=filtre-mer] b').innerText(),'?');
+  }
   assert.equal(await main.locator('#bm-regles').count(),1);
   if(etat==='partiel')assert.equal(await main.locator('#bw-muette').count(),0);
   if(etat==='lecture')assert.equal(await main.locator('[role="switch"]').count(),0);

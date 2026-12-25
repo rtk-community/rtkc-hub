@@ -221,7 +221,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.equal(await lien('ginan.html#pride').count(), 0, 'Index : aucun lien #pride');
   await page.keyboard.press('Escape');
   await ouvrir('ginan.html#pride');
-  await bloc.locator('main #gn-notes').waitFor();
+  await bloc.locator('main').getByRole('link',{name:'Guide complet'}).waitFor();
   assert.equal(await bloc.locator('#pride').count(), 0, 'ancien lien : pas de panneau PRIDE');
   assert.doesNotMatch(await bloc.locator('main').innerText(), /PRIDE/i, 'page Ginan : aucune mention de PRIDE');
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'ancien lien : la page Ginan s’ouvre en haut');

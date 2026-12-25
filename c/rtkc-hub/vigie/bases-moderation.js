@@ -236,7 +236,7 @@
   function incertaines(t, d, l) {
     var a = d.watchListe.filter(function (w) { return w.verdict === "uncertain"; });
     if (!a.length) { return ""; }
-    return '<section class="p c12">' + VB.tete("eye", t.incertaines, VB.nb(a.length, 0, l)) + VB.tableau(t.incertainesT, a.slice(0,12).map(function (w) {
+    return '<section class="p c12" data-incertaines>' + VB.tete("eye", t.incertaines, tr("ne peut pas juger ","cannot judge ") + VB.nb(a.length, 0, l)) + VB.tableau(t.incertainesT, a.slice(0,12).map(function (w) {
       return '<tr><td class="m">' + esc(w.mountpoint) + "<br>" + (t.etatsMin[w.state] || esc(w.state)) + '</td><td style="white-space:normal">' + esc(raison(w, l)) + indices(w.evidence, t, l) + "</td><td>" + VB.quand(w.since, l, true) +
         "</td><td>" + (w.owner ? esc(w.owner) : t.aucunProprio) + "</td></tr>";
     }), 720) + "</section>";
@@ -385,7 +385,7 @@
       "Turn on the rules"
     ]
   };
-  var st = {avance:location.hash==="#bm-regles",filtre:"", recherche:"", pays:"", situation:"", ouverts:new Set(), page:0, sil:3, changements:6,
+  var st = {reprises:new Map(),avance:location.hash==="#bm-regles",filtre:"", recherche:"", pays:"", situation:"", ouverts:new Set(), page:0, sil:3, changements:6,
     confirmation:null, attente:false, message:"", erreur:"", saisies:{}, derniere:"", historique:null, suite:null};
   var ordre = ["dep","quar","mer","val","alt","res","mvt","autre"];
   var actionsEtat = {quarantaine:"quarantine",retour:"validation",valider:"active",degrader:"degraded",refuser:"archived",archiver:"archived"};
@@ -399,9 +399,12 @@
   async function charger(api) {
     var me = await api("/api/v1/me");
     if (me.role==="owner") { return {me:me,reserve:true}; }
-    var erreurs=[], d={me:me,bases:[],erreurs:erreurs};
+    var muettes=0, lectures=0, panne, erreurs=[], d={me:me,bases:[],erreurs:erreurs};
     async function get(url) {
-      var r = await lire(api,"/api/v1/"+url);
+      lectures++;
+      var r;
+      try { r = await lire(api,"/api/v1/"+url); }
+      catch (e) { if (!(e instanceof Vigie.Muet)) { throw e; } muettes++; panne=e; }
       if (!r || r.erreur) {erreurs.push(url.split("?")[0]);return null;}
       return r;
     }
@@ -418,6 +421,7 @@
     var r=await Promise.all([bases(),get("bases-extras"),get("alerts?open=true&limit=2000&codes=1"),
       get("watch"),get("watch/bases?codes=1&limit=5000"),get("network"),get("moderation/base-rules"),
       get("watch/uncertainty"),get("overview"),get("bases-settings")]);
+    if (muettes===lectures) { throw panne; }
     d.watch=r[3]; d.config=r[3]?.config; d.watchListe=r[4]||[]; d.reseau=r[5]; d.regles=r[6]; d.incert=r[7];
     if(d.regles && Object.keys(etatRegles(d)).length!==6) {erreurs.push("moderation/base-rules");}
     if(d.watch && !d.config) {erreurs.push("watch");}
@@ -462,41 +466,44 @@
       if (autres.some(reste)||(!motifs.length&&!a.length&&b.state==="degraded"&&!muet)) {motifs.push("autre");}
       var k=muet&&!coupe&&!val&&!f.mer?"muet":motifs[0]||"ok";
       var pays=e.country?.name||b.country||"", lieu=[b.identifier!==mp?b.identifier:"",pays].filter(Boolean).join(" · ");
-      d.lignes.set(mp,{b:b,mp:mp,k:k,lieu:lieu,pays:pays,sit:e.situation||"",w:w,f:f,n:reseau.get(mp),a:a,
+      if (!coupe) { st.reprises.delete(mp); }
+      d.lignes.set(mp,{reprise:st.reprises.get(mp),b:b,mp:mp,k:k,lieu:lieu,pays:pays,sit:e.situation||"",w:w,f:f,n:reseau.get(mp),a:a,
         motifs:motifs,depuis:silence(b),acquitter:(k==="res"?ll:autres).filter(reste)});
     });
     return d;
   }
-  function bouton(nom,act,mp,extra) {
-    return '<button type="button" class="btx" data-op="'+esc(act)+'" data-mp="'+esc(mp||"")+'" '+(extra||"")+'>'+esc(nom)+'</button>';
+  function bouton(nom,act,mp,extra,style) {
+    return '<button type="button" class="lb '+(style||(act==="aligner"?"dg":""))+'" data-op="'+esc(act)+'" data-mp="'+esc(mp||"")+'" '+(extra||"")+'><span>'+esc(nom)+'</span></button>';
   }
-  function action(a,x) {
+  function action(a,x,style) {
+    if(a==="prevenir" && x.b.owner_id==null) { return ""; }
     var noms={quarantaine:tr("Quarantaine","Quarantine"),valider:tr("Valider","Validate"),fixe:tr("Plateforme fixe","Fixed platform"),
       navire:tr("Navire","Ship"),remettre:tr("Remettre en service","Back in service"),retour:tr("Remettre à valider","Back to validation"),
       adopter:tr("Adopter la position","Adopt position"),archiver:tr("Archiver","Archive"),refuser:tr("Refuser","Refuse"),
       prevenir:tr("Prévenir le propriétaire","Tell the owner"),degrader:tr("Dégrader","Degrade"),
       vu:tr("J’ai vu","Seen"),mouvement:tr("J’ai vu","Seen")};
-    return bouton(noms[a],a,x.mp,a==="prevenir"&&!CTX.d.courriel?"disabled":"");
+    return bouton(noms[a],a,x.mp,a==="prevenir"&&!CTX.d.courriel?"disabled":"",style);
   }
   function proprietaire(x) {
-    return x.w.owner||(x.b.owner_id!=null?tr("compte n° ","account no. ")+x.b.owner_id:T[lg()].aucunProprio);
+    return x.w.owner||(x.b.owner_id!=null?tr("compte n° ","account no. ")+x.b.owner_id:tr("sans propriétaire","no owner"));
   }
   function commandes(x,op) {
-    var a=function(k){return op?action(k,x):"";}, coupe=x.b.state==="quarantine";
-    var lien=function(txt){return '<a class="lb" href="base.html#'+encodeURIComponent(x.mp)+'">'+txt+'</a>';};
-    var retour=x.reprise==="validation"?a("retour"):a("remettre");
+    var a=function(k,style){return op?action(k,x,style):"";}, coupe=x.b.state==="quarantine";
+    var lien=function(txt,style){return '<a class="lb '+(style||"")+'" href="base.html#'+encodeURIComponent(x.mp)+'">'+txt+'</a>';};
+    var retour=a(x.reprise==="validation"?"retour":"remettre",x.k==="quar"?"p1":"");
     switch(x.k) {
-    case "dep": return (coupe?"":a("quarantaine"))+(x.n?.identifiable&&x.n.verdict!=="stable"?a("adopter"):
+    case "dep": return (coupe?"":a("quarantaine","p1 dg"))+(x.n?.identifiable&&x.n.verdict!=="stable"?a("adopter",coupe?"p1":""):
       lien(tr("Voir la position","See the position")))+(coupe?retour:"");
     case "quar": return retour+a("archiver");
-    case "mer": return a("fixe")+a("navire");
-    case "val": return a("valider")+a("refuser");
-    case "alt": return lien(tr("Corriger dans la fiche","Fix in details"))+(coupe?retour:a("quarantaine"));
-    case "mvt": return lien(tr("Voir le mouvement","See the motion"))+a("mouvement");
-    case "muet":return a("prevenir")+(x.depuis>2592000?a("archiver"):"");
-    case "res": case "autre":
-      var vu=x.acquitter.length?a("vu"):"";
-      return CTX.d.courriel?a("prevenir")+vu:vu+a("prevenir");
+    case "mer": return a("fixe","p1")+a("navire","p1");
+    case "val": return a("valider","p1")+a("refuser");
+    case "alt": return lien(tr("Corriger dans la fiche","Fix in details"),"p1")+(coupe?retour:a("quarantaine","dg"));
+    case "mvt": return lien(tr("Voir le mouvement","See the motion"),"p1")+a("mouvement");
+    case "muet":return a("prevenir")+(x.depuis>2592000?a("archiver","dg"):"");
+    case "autre": return lien(tr("Ouvrir la fiche","Open details"),"p1")+(x.acquitter.length?a("vu"):"");
+    case "res":
+      if (CTX.d.courriel && x.b.owner_id!=null) {return a("prevenir","p1")+(x.acquitter.length?a("vu"):"");}
+      return (x.acquitter.length?a("vu","p1"):"")+a("prevenir");
     default:return "";
     }
   }
@@ -527,14 +534,19 @@
     var plus=b.state==="validation"?["valider","refuser","quarantaine"]:b.state==="active"?["degrader","quarantaine","archiver","retour"]:
       b.state==="degraded"?["remettre","quarantaine","archiver","retour"]:x.reprise==="validation"?["retour","archiver"]:["remettre","archiver","retour"];
     if (!(x.depuis>2592000) && k==="muet") {plus=plus.filter(function(a){return a!=="archiver";});}
-    var detail=!o?"":'<div class="dt"><p>'+esc(proprietaire(x))+" · "+score+" · "+esc(x.motifs.map(function(z){return noms()[z];}).join(" · "))+
-      (near.excluded?" · "+tr("Retirée de NEAR par l’équipe","Removed from NEAR by the team")+" "+esc(near.reason||""):"")+
-      (near.reserved?" · "+tr("Réservée, hors de NEAR","Reserved, out of NEAR"):"")+'</p>'+
+    var nonControle=x.w.verdict==="ok" && !x.w.evidence?.ppp_n ? tr("Position non contrôlée","Position not checked") : "";
+    var infos=[[tr("Propriétaire","Owner"),esc(proprietaire(x))],["Score",score],
+      [tr("État","State"),etat[b.state]||"?"],[tr("Dernier signal","Last signal"),b.last_seen_at?VB.quand(b.last_seen_at,lg()):"?"],
+      [tr("Motifs","Reasons"),esc(x.motifs.map(function(z){return noms()[z];}).join(" · ")||noms()[k])],
+      [tr("Indices","Evidence"),nonControle||mesure(x,d)||"?"],["NEAR",near.excluded?esc(near.reason||"—"):near.reserved?tr("Réservée","Reserved"):"—"]];
+    var detail=!o?"":'<div class="dt"><dl>'+infos.map(function(i){
+      return '<div><dt>'+i[0]+'</dt><dd>'+i[1]+'</dd></div>';
+    }).join("")+'</dl>'+
       x.a.slice(0,12).map(function(a){return '<p>'+esc(a.message)+'</p>';}).join("")+
       (op?'<div class="bt">'+plus.map(function(a){return action(a,x);}).join("")+action("prevenir",x)+'</div>':"")+"</div>";
-    return '<li class="m-'+k+'"><div class="lg1"><span class="mi">'+VR.ico(IC[k]||VR.I.alerte,{taille:24})+
+    return '<li class="m-'+k+'" data-verdict="'+esc(x.w.verdict||"")+'"><div class="lg1"><span class="mi">'+VR.ico(IC[k]||VR.I.alerte,{taille:24})+
       '</span><div class="qui"><a href="base.html#'+encodeURIComponent(m)+'">'+e+'</a><small>'+esc(x.lieu)+'</small></div>'+
-      '<div class="mo"><b>'+noms()[k]+'</b><span>'+mesure(x,d)+'</span></div><div class="ef">'+
+      '<div class="mo"><b>'+noms()[k]+'</b><span>'+(nonControle||mesure(x,d))+'</span></div><div class="ef">'+
       VR.point(b.state==="active"?"ok":b.state==="quarantine"?"err":"warn",etat[b.state]||"?")+
       '<span>'+(b.clients_now==null?tr("rovers : inconnu","rovers: unknown"):esc(b.clients_now)+" rovers")+'</span>'+
       (near.moved_at?'<span>'+tr("Hors de NEAR : antenne déplacée","Out of NEAR: antenna moved")+"</span>":"")+
@@ -568,10 +580,10 @@
       var actu=op && (!inc||d.me.role==="admin");
       var attrs=' id="bw-'+k+'" data-op="'+(inc?k:base?"regle":"watch")+'" data-cle="'+k+'"';
       var controle=typeof on!=="boolean"||!actu?interrupteur(on,nom,t,""):
-        '<input type="checkbox" class="interrupteur" role="switch" aria-label="'+esc(nom)+'" aria-checked="'+on+'"'+attrs+(on?" checked":"")+'>';
-      return '<div class="ru m-'+ic+'"><span class="mi pt">'+VR.ico(IC[ic]||VR.I.alerte,{taille:19})+'</span><span><b>'+
+        '<input type="checkbox" class="interrupteur" role="switch" aria-label="'+esc(nom)+(lg()==="en"?": ":" : ")+(on?t.active:t.coupee)+'" aria-checked="'+on+'"'+attrs+(on?" checked":"")+'>';
+      return '<div class="ru m-'+({muette:"res",notify_owner:"val",auto_restore:"bon",incertain:"alt"}[k]||ic)+'"><span class="mi pt'+(on===true?"":" nul")+'">'+VR.ico(IC[ic]||VR.I.alerte,{taille:19})+'</span><span><b>'+
         esc(nom)+'</b><small>'+esc(aide||"")+'</small>'+(inc&&!actu?'<small id="bw-incertain-admin">'+t.incertAdmin+'</small>':"")+
-        '</span>'+controle+'</div>';
+        '</span><div class="sw">'+controle+'</div>'+(k==="enabled"?choix:"")+'</div>';
     }
     function champ(k,lib) {
       var val=Number.isFinite(cfg[k])?Number((cfg[k]*bornes[k][2]).toFixed(7)):"";
@@ -580,28 +592,33 @@
     }
     var choix="";
     if (cfg.enabled) {
-      choix='<div class="bt">'+["notify","degrade","cut"].map(function(k,i){
-        var label=[tr("Prévenir","Notify"),tr("Dégrader","Degrade"),tr("Couper","Cut")][i];
-        return op&&md?bouton(label,"action-"+k,"",'aria-pressed="'+(k===md)+'"'):md===k?label:"";
-      }).join("")+'</div>';
-      choix+=!md?"?":md==="custom"?tr("Réglage particulier : le hub coupe au-delà du seuil, sans dégrader avant.","Custom setting: the hub cuts beyond the limit, without degrading before."):
-        md==="notify"?tr("La base reste en service.","The base stays in service."):"";
+      var aides=[tr("la base reste en service","the base stays in service"),
+        tr("elle diffuse encore, avec un avertissement","it still broadcasts, with a warning"),
+        tr("en quarantaine au-delà de ","in quarantine above ")+decal(cfg.move_crit_m,lg())+tr(", dégradée avant",", degraded below")];
+      choix='<fieldset class="sui chx"><legend>'+tr("Si l’antenne bouge","If the antenna moves")+'</legend>'+
+        ["notify","degrade","cut"].map(function(k,i){
+          var label=[tr("Prévenir","Notify"),tr("Dégrader","Degrade"),tr("Couper","Cut")][i];
+          return '<label><input type="radio" name="bm-action" data-op="action-'+k+'"'+(md===k?" checked":"")+
+            (!op||!md?" disabled":"")+'><span>'+label+'<small>'+aides[i]+'</small></span></label>';
+        }).join("")+'</fieldset>';
+      if (!md || md==="custom") {choix+='<p class="sui nt">'+(!md?tr("Action inconnue","Unknown action"):
+        tr("Réglage particulier. Le hub coupe au-delà du seuil sans dégrader avant.","Custom setting. The hub cuts above the threshold without degrading first."))+'</p>';}
       if (d.bases.some(function(b){return b.near;})) {choix+="<p>"+tr("Dans les trois cas, NEAR ne donne plus une base dont l’antenne a bougé.","In all three cases, NEAR no longer gives a base whose antenna has moved.")+"</p>";}
     }
     var ic=d.incert||{};
     return '<section class="p c12" id="bm-regles">'+VR.tete("reglages",tr("Ce que le hub fait seul","What the hub does on its own"))+
       (op && (initial||st.reste||!complet)?bouton(st.reste?tr("Réessayer","Retry"):tr("Allumer les règles conseillées","Turn on the recommended rules"),
         "conseil","",complet?"":"disabled")+(cfg.enabled===false?tr(" Allume aussi la surveillance."," Turns monitoring on too."):""):"")+
-      '<h3>'+tr("Il agit","Actions")+'</h3>'+
+      '<div class="bm-cols"><div><h3>'+tr("Il agit","Actions")+'</h3>'+
       ligneR("muette",tr("Base muette depuis ","Base silent for ")+(born.silent_min??"?")+" min",tr("Dégradée jusqu’à son retour.","Degraded until it returns."),"muet")+
       ligneR("enabled",tr("Surveiller les antennes et les liaisons","Monitor antennas and links"),
-        decal(cfg.move_warn_m,lg())+" · "+decal(cfg.move_crit_m,lg())+" · "+(cfg.sustain_min??"?")+" min","dep")+choix+
+        decal(cfg.move_warn_m,lg())+" · "+decal(cfg.move_crit_m,lg())+" · "+(cfg.sustain_min??"?")+" min","dep")+
       ligneR("mobile",tr("Base sur un navire","Base on a ship"),tr("Écartée du VBS et de Ginan.","Excluded from VBS and Ginan."),"mer")+
-      '<h3>'+tr("Il signale","Reports")+'</h3>'+ligneR("altitude",noms().alt,(born.altitude_m??"?")+" m","alt")+
+      '</div><div><h3>'+tr("Il signale","Reports")+'</h3>'+ligneR("altitude",noms().alt,(born.altitude_m??"?")+" m","alt")+
       ligneR("hors_plaque",tr("Bouge autrement que ses voisines","Moves differently from its neighbours"),"","mvt")+
       ligneR("mer",tr("Base en mer non déclarée","Undeclared base at sea"),"","mer")+
       '<h3>'+tr("Il prévient","Notifications")+'</h3>'+ligneR("notify_owner",tr("Alertes au propriétaire","Alerts to the owner"),"","mail")+
-      '<details id="bm-avance"'+(st.avance?" open":"")+'><summary>'+tr("Avancé","Advanced")+'</summary><div class="bm-seuils">'+
+      '</div></div><details id="bm-avance"'+(st.avance?" open":"")+'><summary>'+tr("Avancé","Advanced")+'</summary><div class="bm-seuils">'+
       champ("move_warn_m",tr("Avertir (cm)","Warn (cm)"))+champ("move_crit_m",tr("Couper (cm)","Cut (cm)"))+
       champ("sustain_min",tr("Pendant (min)","For (min)"))+champ("correct_after_h",tr("Après (heures)","After (hours)"))+'</div>'+
       (op?bouton(tr("Enregistrer les seuils","Save limits"),"seuils","",d.config?"":"disabled"):"")+
@@ -613,7 +630,7 @@
   }
   function historique(d) {
     var r=st.historique||d.regles?.history||[], t=T[lg()];
-    return '<section class="p c12">'+VR.tete("horloge",tr("Derniers changements","Recent changes"))+
+    return '<section class="p c12" id="bm-historique">'+VR.tete("horloge",tr("Derniers changements","Recent changes"))+
       (!d.regles?"?":!r.length?tr("Aucun changement.","No changes."):"")+
       r.slice(0,st.changements).map(function(e){
         return '<p><b>'+esc(e.mountpoint)+'</b> · '+esc(t.etats[e.to]||e.to)+' · '+esc(e.reason||"")+' · '+
@@ -627,7 +644,7 @@
     var effectifs=Array.from(d.lignes.values());
     var mer=effectifs.filter(function(x){return x.f.mer || x.sit==="offshore";}).length;
     var muettes=effectifs.filter(function(x){return x.f.muette || x.w.verdict==="silent";}).length;
-    return '<section class="p c12">'+VR.tete("reglages",tr("Toutes les bases","All bases"),String(total??"?"))+
+    return '<section class="p c12" id="bm-ensemble">'+VR.tete("reglages",tr("Toutes les bases","All bases"),String(total??"?"))+
       Object.keys(t.etats).map(function(k){
         var n=stats?(stats[k]||0):"?";
         return '<a href="bases.html">'+t.etats[k]+' '+n+'</a> '+(total&&k!=="archived"?'<meter min="0" max="'+total+'" value="'+n+'"></meter> ':"");
@@ -644,7 +661,7 @@
   function contenu(l,d) {
     var t=T[l],op=operateur(d.me);
     if (CTX.d && (CTX.d.me?.role!==d.me?.role || CTX.d.me?.id!==d.me?.id)) {
-      st.confirmation=null;st.undo=null;st.reste=null;st.historique=null;st.saisies={};
+      st.reprises.clear();st.confirmation=null;st.undo=null;st.reste=null;st.historique=null;st.saisies={};
     }
     CTX.d=d;VB.reg();
     if (d.reserve) {return VB.ph(t.titre,t.phrase,"")+'<section class="p">'+VB.vide("eteint",t.reserveT,t.reserveX,VB.actionVide("bases.html","antenna",t.reserveLien))+"</section>";}
@@ -653,38 +670,60 @@
     tous.forEach(function(x){
       if (x.k==="muet") {sils.push(x);} else if(x.k!=="ok"){actifs.push(x);compte[x.k]=(compte[x.k]||0)+1;}
     });
-    if(part) {h+='<div class="c12" role="alert">'+tr("Lecture incomplète","Incomplete reading")+" · "+esc(d.erreurs.join(", "))+" · "+(st.derniere||"?")+
-      bouton(tr("Réessayer","Retry"),"relire")+"</div>";}
-    if(st.message||st.erreur) {h+='<div class="c12" role="status">'+esc(st.erreur||st.message)+(st.undo?bouton(tr("Défaire","Undo"),"undo"):"")+'</div>';}
+    if(part) {
+      var lectures={"bases":tr("Les bases","Bases"),"bases-extras":tr("Les fiches","Details"),"alerts":tr("Les alertes","Alerts"),
+        "watch":tr("La surveillance","Monitoring"),"watch/bases":tr("La surveillance des bases","Base monitoring"),
+        "moderation/base-rules":tr("Les règles","Rules"),"watch/uncertainty":tr("Les incertitudes","Uncertainty"),
+        "network":tr("Le contrôle entre voisines","Neighbour checks"),"overview":tr("Le bilan","Overview"),
+        "bases-settings":tr("Les réglages des bases","Base settings")};
+      h+='<p class="avis c12" role="alert">'+VR.ico(VR.I.alerte,{taille:22})+'<span><b>'+tr("Lecture incomplète","Incomplete reading")+
+        '</b> · '+d.erreurs.map(function(v){return lectures[v];}).join(", ")+". "+
+        tr("Des bases à traiter peuvent manquer dans cette liste.","Some bases needing attention may be missing.")+
+        tr(" Dernière lecture complète à "," Last complete reading at ")+(st.derniere||"—")+'</span>'+
+        bouton(tr("Réessayer","Retry"),"relire")+"</p>";
+    }
+    if(st.message||st.erreur) {h+='<div class="c12" id="vb-annonce" role="status">'+esc(st.erreur||st.message)+(st.undo?bouton(tr("Défaire","Undo"),"undo"):"")+'</div>';}
     var near=d.alertes.find(function(a){return a.key==="near:antennes";});
     if (near) {h+='<div class="c12" role="alert">'+esc(near.message)+'</div>';}
-    if (!d.courriel&&op) {h+='<div class="c12">'+tr("Courriel au propriétaire indisponible.","Owner email unavailable.")+' <a href="systeme-donnees.html">'+tr("L’allumer dans Système","Turn it on in System")+'</a></div>';}
-    if(!tous.length&&!part) {h+='<section class="p c12">'+tr("Aucune base pour l’instant","No bases yet")+' · <a href="acces-stations.html">'+tr("Relier une base","Connect a base")+"</a></section>";}
+    if (!d.courriel&&op&&!d.erreurs.includes("bases-settings")) {h+='<div class="c12">'+tr("Courriel au propriétaire indisponible.","Owner email unavailable.")+' <a href="systeme-donnees.html">'+tr("L’allumer dans Système","Turn it on in System")+'</a></div>';}
+    if(!tous.length&&!part) {h+='<section class="p c12 neuf">'+VR.ico(VR.I.plus,{taille:32})+'<h2>'+tr("Aucune base pour l’instant","No bases yet")+'</h2><p>'+
+      tr("Les demandes de validation et les alertes des bases apparaîtront ici.","Base validation requests and alerts will appear here.")+'</p><a class="lb p1" href="acces-stations.html">'+tr("Relier une base","Connect a base")+"</a></section>";}
     else {
       var n=matchMedia("(max-width:640px)").matches?5:tous.length>200?8:12;
-      var liste=(st.recherche?tous:actifs).filter(function(x){
+      var liste=(st.recherche.trim()?tous:actifs).filter(function(x){
         return (!st.filtre||st.filtre===x.k)&&(!st.pays||st.pays===x.pays)&&(!st.situation||st.situation===x.sit)&&
           (x.mp+" "+x.lieu).toLowerCase().includes(st.recherche.trim().toLowerCase());
       }).sort(function(a,b){return ordre.indexOf(a.k)-ordre.indexOf(b.k)||Number(a.b.state==="quarantine")-Number(b.b.state==="quarantine")||a.mp.localeCompare(b.mp);});
-      function puce(k,nom,nb) {return bouton(nom+" "+nb,"filtre-"+k,"",'aria-pressed="'+(st.filtre===k)+'"');}
+      var besoins={dep:"watch/bases",res:"watch/bases",mer:"moderation/base-rules",alt:"moderation/base-rules",
+        mvt:"moderation/base-rules",quar:"bases",val:"bases",autre:"alerts"};
+      function manque(k) {return d.erreurs.includes(besoins[k]) || d.erreurs.includes("bases");}
+      function puce(k,nom,nb) {
+        return '<button type="button" class="m-'+k+'" data-op="filtre-'+k+'" aria-pressed="'+(st.filtre===k)+'">'+
+          (k?VR.ico(IC[k]||VR.I.alerte,{taille:18}):"")+nom+' <b'+(nb==="?"?' aria-label="'+tr("inconnu","unknown")+'"':"")+'>'+nb+'</b></button>';
+      }
       function select(champ,k,label) {
         return '<label>'+label+'<select id="bm-'+champ+'"><option value="">—</option>'+
           Array.from(new Set(tous.map(function(x){return x[k];}))).filter(Boolean).sort().map(function(v){
             return '<option'+(v===st[champ]?" selected":"")+'>'+esc(v)+'</option>';}).join("")+'</select></label>';
       }
       h+='<section class="p c12 mdt-liste"><div class="cap"><h2>'+(part?tr("Au moins ","At least "):"")+actifs.length+tr(" bases à traiter"," bases to handle")+
-        '</h2></div><div class="pmot">'+puce("",tr("Toutes","All"),actifs.length)+ordre.filter(function(k){return compte[k];}).map(function(k){
-          return puce(k,noms()[k],part?"?":compte[k]);}).join("")+'</div><div class="outils">'+
+        '</h2></div><div class="pmot">'+puce("",tr("Toutes","All"),actifs.length+(part?"+":""))+ordre.filter(function(k){return compte[k]||manque(k);}).map(function(k){
+          return puce(k,noms()[k],manque(k)?"?":compte[k]);}).join("")+'</div><div class="outils">'+
         '<label>'+tr("Chercher une base, même sans problème","Find a base, even without a problem")+'<input type="search" id="bm-recherche" value="'+esc(st.recherche)+'"></label>'+
         (tous.length>200?select("pays","pays",tr("Zone","Region"))+select("situation","sit","Situation"):"")+'</div>';
-      if (!liste.length) {h+='<p>'+(!actifs.length&&!part&&d.config?.enabled?
-        tr("Rien à traiter. Dernière lecture à ","Nothing to handle. Last reading at ")+st.derniere:tr("Rien à traiter parmi ce qui est contrôlé.","Nothing to handle among what is checked."))+'</p>';}
+      if (!liste.length) {
+        var filtre=st.recherche.trim()||st.filtre||st.pays||st.situation;
+        h+=filtre?'<p>'+tr("Aucune base ne correspond.","No base matches.")+'</p>':
+          !actifs.length&&!part&&d.config?.enabled?'<div class="fini">'+VR.ico(VR.I.coche,{taille:24})+
+          tr("Rien à traiter. Dernière lecture à ","Nothing to handle. Last reading at ")+st.derniere+'</div>':
+          '<p>'+tr("Rien à traiter parmi ce qui est contrôlé.","Nothing to handle among what is checked.")+'</p>';
+      }
       h+='<ul class="at">'+liste.slice(0,n+st.page).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
         (liste.length>n+st.page?bouton(tr("Afficher la suite","Show more"),"suite"):"")+'</section>';
       sils.sort(function(a,b){return (b.depuis||0)-(a.depuis||0);});
-      if(sils.length||part) {h+='<section class="p c12">'+VR.tete("horloge",(part?"?":sils.length)+tr(" bases muettes"," silent bases"),
+      if(!st.recherche.trim()&&(sils.length||part)) {h+='<section class="p c12">'+VR.tete("horloge",(part?"?":sils.length)+tr(" bases muettes"," silent bases"),
         sils.filter(function(x){return x.depuis>2592000;}).length+tr(" depuis plus de 30 j"," for more than 30 days"))+
-        '<ul class="at">'+sils.slice(0,st.sil).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
+        '<p class="nt">'+tr("Une base silencieuse peut revenir seule. Après 30 jours, vous pouvez l’archiver.","A silent base may come back on its own. After 30 days you can archive it.")+'</p><ul class="at">'+sils.slice(0,st.sil).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
         (sils.length>st.sil?bouton(tr("Afficher la suite","Show more"),"suite-s"):"")+'</section>';}
     }
     return h+regles(d,op)+historique(d)+(tous.length?ensemble(d,op):"")+"</div>";
@@ -693,11 +732,11 @@
     var p=st.confirmation;
     if (!p || p.mp!==mp) {return "";}
     var lignes=p.texte, question=lignes.indexOf("?")+1;
-    return '<div class="ap" role="group" aria-labelledby="bm-question"><h3 tabindex="-1" id="bm-question">'+esc(lignes.slice(0,question))+
-      '</h3><p>'+esc(lignes.slice(question))+'</p>'+(p.faits?'<p>'+esc(p.faits)+'</p>':"")+
+    return '<div class="ap" role="group" aria-labelledby="bm-question"><h3 tabindex="-1" id="bm-question">'+VR.ico(VR.I.alerte,{taille:22})+esc(lignes.slice(0,question))+
+      '</h3><p>'+esc(lignes.slice(question))+'</p>'+(p.faits?'<ul class="faits">'+p.faits.split(" · ").map(function(f){return "<li>"+esc(f)+"</li>";}).join("")+"</ul>":"")+
       (p.a==="prevenir"?'<label>Message<textarea id="bm-message">'+esc(p.mail)+'</textarea></label>':"")+
       (st.erreur?'<p role="alert">'+esc(st.erreur)+'</p>':"")+
-      '<div class="bt">'+bouton(tr("Annuler","Cancel"),"annuler")+bouton(p.ok,"oui","",st.attente?"disabled":"")+'</div></div>';
+      '<div class="act">'+bouton(tr("Annuler","Cancel"),"annuler")+bouton(p.ok,"oui","",st.attente?"disabled":"",["refuser","archiver","quarantaine","action-cut","aligner"].includes(p.a)?"p1 dg":"p1")+'</div></div>';
   }
   function proposer(a,x,cle,corps) {
     var t=T[lg()], mp=x?.mp||"", d=CTX.d, cfg=d.config||{}, texte=questions[a]||[], n=x?.n;
@@ -747,7 +786,7 @@
         var evenement=await api(racine+"/events?limit=1");
         cible=evenement.resume_state||"active";
         if (cible==="validation") {
-          x.reprise=cible;
+          x.reprise=cible;st.reprises.set(mp,cible);
           proposer("retour",x);
           st.confirmation.texte+=" "+tr(...questions.jamais);
           rendre();return;
@@ -843,7 +882,7 @@
       if(el.type==="checkbox"){el.onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();el.click();}};}
       el.onclick=async function(e){
         var a=el.dataset.op, mp=el.dataset.mp||"", k=el.dataset.cle, x=d.lignes.get(mp);
-        if (el.type==="checkbox") {e.preventDefault();}
+        if (el.type==="checkbox" || el.type==="radio") {e.preventDefault();}
         if(st.attente) {return;}
         try {
           if (a==="annuler") {annuler();return;}
@@ -857,7 +896,7 @@
           if (a==="detail") {
             if (st.ouverts.has(mp)) {st.ouverts.delete(mp);}
             else {
-              if (x.b.state==="quarantine") {x.reprise=(await outils.api("/api/v1/bases/"+encodeURIComponent(mp)+"/events?limit=1")).resume_state;}
+              if (x.b.state==="quarantine") {x.reprise=(await outils.api("/api/v1/bases/"+encodeURIComponent(mp)+"/events?limit=1")).resume_state;st.reprises.set(mp,x.reprise);}
               st.ouverts.add(mp);
             }
           } else if (a==="relire") {outils.rafraichir();return;}

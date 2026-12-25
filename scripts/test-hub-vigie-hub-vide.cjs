@@ -140,7 +140,7 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
     await vue().locator('h2', { hasText: /^Relier une base$/ }).or(p.locator('h2', { hasText: /^Relier une base$/ })).first().waitFor();
     ok(/bases\.html/.test(p.url()), 'accueil : le bouton ouvre « Relier une base »');
     for (const [nom, dit] of [
-      ['bases.html', 'Aucune base dans cette zone'], ['bases-moderation.html', 'Ce hub n’a encore aucune base'], ['signal.html', 'Aucune base sur ce hub'],
+      ['bases.html', 'Aucune base dans cette zone'], ['bases-moderation.html', 'Aucune base pour l’instant'], ['signal.html', 'Aucune base sur ce hub'],
       ['agents.html', 'Aucune base suivie'], ['ssr.html', 'Aucune source active'], ['ssr.html', 'aucun : combinaison éteinte'], ['ginan.html', 'aucun : rien n’est publié'],
       ['vbs.html', 'Le programme vbsd n’est pas installé sur ce serveur'], ['vbs-plus.html', 'Moteur expérimental, non validé'], ['casters-publics.html', 'Rien n’est appliqué d’ici'],
       ['flux.html', 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.']]) {
