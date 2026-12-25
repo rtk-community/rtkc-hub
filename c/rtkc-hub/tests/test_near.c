@@ -2,9 +2,9 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * NEAR base par base (src/near.c, propre au hub C), partie pure : motif (80 caractères, blancs,
- * contrôles, UTF-8), garde-fou « trop d'antennes déplacées à la fois », avance lue dans caster.yaml,
+ * contrôles, UTF-8), garde-fou « trop d'antennes déplacées à la fois », avance et droits lus dans caster.yaml,
  * et aperçu : avance de 480 et 520 m, égalité, rover sans position, plus aucune base, situation non
- * retrouvée, distance d'alerte, méridien 180°, 10 000 bases et 10 000 rovers.
+ * retrouvée, compte limité à une liste, distance d'alerte, méridien 180°, 10 000 bases et 10 000 rovers.
  */
 #include <math.h>
 #include <stdio.h>
@@ -89,6 +89,8 @@ static void part(void)
 
 static double av(const char *s) { return mh_near_avance(s, strlen(s)); }
 
+static bool dr(const char *s) { return mh_near_droits(s, strlen(s)); }
+
 static void avance(void)
 {
 	CHECK(av("") == 500.0);
@@ -103,6 +105,16 @@ static void avance(void)
 	CHECK(av("hysteresis_m:") == 500.0);
 	/* Celui du bloc vbs n'est pas celui de NEAR. */
 	CHECK(av("vbs:\n    hysteresis_m:    900\n") == 500.0);
+	/* Droits des comptes : absents, non, comme le caster. */
+	CHECK(!dr("") && !dr("listen:\n") && !dr("near_respect_rights:") && !dr("near_respect_rights: false\n"));
+	CHECK(dr("a: 1\nnear_respect_rights: true\n") && dr("near_respect_rights:   true  # oui\r\n") && dr("near_respect_rights: true"));
+	CHECK(!dr("#near_respect_rights: true\n") && !dr("vbs:\n  near_respect_rights: true\n") && !dr("near_respect_rights: truex\n"));
+}
+
+/* Rover qui envoie sa position, sans limite de compte. */
+static mh_near_rover ici(double lat, double lon, int base)
+{
+	return (mh_near_rover){.position = true, .lat = lat, .lon = lon, .base = base};
 }
 
 static mh_near_bilan un(const mh_near_base *b, size_t nb, mh_near_rover r)
@@ -117,67 +129,94 @@ static mh_near_bilan un(const mh_near_base *b, size_t nb, mh_near_rover r)
 static void apercu(void)
 {
 	mh_near_base t[3] = {{45.0, 3.0, true, true}, {45.0 + 20 * KM, 3.0, true, true}, {45.0 + 60 * KM, 3.0, true, true}};
-	mh_near_bilan o = un(t, 3, (mh_near_rover){true, 45.0 + 2 * KM, 3.0, 0});
+	mh_near_bilan o = un(t, 3, ici(45.0 + 2 * KM, 3.0, 0));
 	CHECK(o.change == 0 && o.inconnus == 0 && o.sans_base == 0 && o.plus_loin_km == 0.0);
 	/* A retirée : le rover du km 2 passe sur B, à 18 km. */
 	t[0].apres = false;
-	o = un(t, 3, (mh_near_rover){true, 45.0 + 2 * KM, 3.0, 0});
+	o = un(t, 3, ici(45.0 + 2 * KM, 3.0, 0));
 	CHECK(o.change == 1 && o.au_dela == 0 && fabs(o.plus_loin_km - 18.0) < 1e-6);
 	/* B retirée aussi : C, à 58 km, au-delà de l'alerte de 50 km. */
 	t[1].apres = false;
-	o = un(t, 3, (mh_near_rover){true, 45.0 + 2 * KM, 3.0, 0});
+	o = un(t, 3, ici(45.0 + 2 * KM, 3.0, 0));
 	CHECK(o.change == 1 && o.au_dela == 1 && fabs(o.plus_loin_km - 58.0) < 1e-6);
 	/* Plus aucune. */
 	t[2].apres = false;
-	o = un(t, 3, (mh_near_rover){true, 45.0 + 2 * KM, 3.0, 0});
+	o = un(t, 3, ici(45.0 + 2 * KM, 3.0, 0));
 	CHECK(o.sans_base == 1 && o.change == 0 && o.inconnus == 0);
 	/* Rover sans position : inconnu, jamais zéro. */
 	o = un(t, 3, (mh_near_rover){.base = 0});
 	CHECK(o.inconnus == 1 && o.non_retrouves == 0 && o.change == 0 && o.sans_base == 0);
-	o = un(t, 3, (mh_near_rover){true, NAN, 3.0, 0});
+	o = un(t, 3, ici(NAN, 3.0, 0));
 	CHECK(o.inconnus == 1 && o.non_retrouves == 0);
 
 	/* Avance : B plus proche de 480 m puis de 520 m. Le rover reste sur A, puis la situation « servi
 	 * par A » n'est plus retrouvée (le caster l'aurait déjà changé). */
 	t[0].apres = t[1].apres = t[2].apres = true;
-	o = un(t, 3, (mh_near_rover){true, 45.0 + 10.24 * KM, 3.0, 0});
+	o = un(t, 3, ici(45.0 + 10.24 * KM, 3.0, 0));
 	CHECK(o.change == 0 && o.inconnus == 0);
-	o = un(t, 3, (mh_near_rover){true, 45.0 + 10.26 * KM, 3.0, 0});
+	o = un(t, 3, ici(45.0 + 10.26 * KM, 3.0, 0));
 	CHECK(o.non_retrouves == 1 && o.inconnus == 1);
 	/* La même avance sert au retour d'une base : B revient, 480 m puis 520 m plus proche que A. */
 	t[1].avant = false;
-	o = un(t, 3, (mh_near_rover){true, 45.0 + 10.24 * KM, 3.0, 0});
+	o = un(t, 3, ici(45.0 + 10.24 * KM, 3.0, 0));
 	CHECK(o.change == 0);
-	o = un(t, 3, (mh_near_rover){true, 45.0 + 10.26 * KM, 3.0, 0});
+	o = un(t, 3, ici(45.0 + 10.26 * KM, 3.0, 0));
 	CHECK(o.change == 1 && fabs(o.plus_loin_km - 9.74) < 1e-6);
 	/* Égalité : on ne change pas. */
-	o = un(t, 3, (mh_near_rover){true, 45.0 + 10.0 * KM, 3.0, 0});
+	o = un(t, 3, ici(45.0 + 10.0 * KM, 3.0, 0));
 	CHECK(o.change == 0 && o.inconnus == 0);
 	t[1].avant = true;
 
 	/* Rover sans base alors qu'il devrait en avoir une : non retrouvé. */
-	o = un(t, 3, (mh_near_rover){true, 45.0, 3.0, -1});
+	o = un(t, 3, ici(45.0, 3.0, -1));
 	CHECK(o.non_retrouves == 1);
 	/* Aucune base avant : il en reçoit une après. */
 	for (int i = 0; i < 3; i++)
 		t[i].avant = false;
-	o = un(t, 3, (mh_near_rover){true, 45.0, 3.0, -1});
+	o = un(t, 3, ici(45.0, 3.0, -1));
 	CHECK(o.change == 1 && o.plus_loin_km < 1e-6);
-	/* Base gardée faute d'autre (toutes retirées) : B rendue, le rover y passe. */
+	/* Relevé d'avant l'arrêt de l'envoi (toutes retirées) : B rendue, le rover y passe. */
 	t[0].apres = t[2].apres = false;
-	o = un(t, 3, (mh_near_rover){true, 45.0, 3.0, 0});
+	o = un(t, 3, ici(45.0, 3.0, 0));
 	CHECK(o.change == 1 && o.inconnus == 0 && fabs(o.plus_loin_km - 20.0) < 1e-6);
 	/* Rang de base hors du tableau. */
-	o = un(t, 3, (mh_near_rover){true, 45.0, 3.0, 99});
+	o = un(t, 3, ici(45.0, 3.0, 99));
 	CHECK(o.change == 1);
 	/* Ni base ni rover. */
 	CHECK(mh_near_simuler(nullptr, 0, nullptr, 0, 500.0, 50.0, &o) == 0 && o.total == 0 && o.inconnus == 0);
-	o = un(nullptr, 0, (mh_near_rover){true, 45.0, 3.0, -1});
+	o = un(nullptr, 0, ici(45.0, 3.0, -1));
+	CHECK(o.sans_base == 1 && o.inconnus == 0);
+
+	/* Compte limité : NEAR ne choisit que dans sa liste. */
+	for (int i = 0; i < 3; i++)
+		t[i].avant = t[i].apres = true;
+	const int b_seule[1] = {1}, a_et_c[2] = {0, 2};
+	mh_near_rover lim = {true, 45.0 + 2 * KM, 3.0, 1, true, b_seule, 1};
+	o = un(t, 3, lim); /* servi par B, à 18 km, quand A est à 2 km : attendu */
+	CHECK(o.change == 0 && o.inconnus == 0);
+	lim.limite = false;
+	o = un(t, 3, lim); /* sans la liste, la même situation n'est pas retrouvée */
+	CHECK(o.non_retrouves == 1);
+	lim.limite = true;
+	t[1].apres = false; /* sa seule base retirée : plus rien, même s'il en reste au réseau */
+	o = un(t, 3, lim);
+	CHECK(o.sans_base == 1 && o.change == 0);
+	lim = (mh_near_rover){true, 45.0 + 2 * KM, 3.0, 0, true, a_et_c, 2};
+	t[1].apres = true;
+	t[0].apres = false; /* A retirée : C, à 58 km, pas B */
+	o = un(t, 3, lim);
+	CHECK(o.change == 1 && o.au_dela == 1 && fabs(o.plus_loin_km - 58.0) < 1e-6);
+	/* Servi par une base hors de sa liste (droit retiré à l'instant) : non retrouvé. */
+	lim.base = 1;
+	o = un(t, 3, lim);
+	CHECK(o.non_retrouves == 1);
+	/* Aucune base dans la liste : rien avant, rien après, situation connue. */
+	o = un(t, 3, (mh_near_rover){true, 45.0, 3.0, -1, true, nullptr, 0});
 	CHECK(o.sans_base == 1 && o.inconnus == 0);
 
 	/* De part et d'autre du 180e méridien : 22 km, pas le tour de la Terre. */
 	mh_near_base p[2] = {{0.0, 179.9, true, false}, {0.0, -179.9, true, true}};
-	o = un(p, 2, (mh_near_rover){true, 0.0, 179.9, 0});
+	o = un(p, 2, ici(0.0, 179.9, 0));
 	CHECK(o.change == 1 && fabs(o.plus_loin_km - 0.2 / KM) < 1e-3);
 }
 
@@ -191,7 +230,7 @@ static void grand(void)
 	if (b && r) {
 		for (int i = 0; i < N; i++) {
 			b[i] = (mh_near_base){(double)(i / 100) * 0.5, (double)(i % 100), true, i % 10 != 0};
-			r[i] = (mh_near_rover){true, b[i].lat + 0.01, b[i].lon, i};
+			r[i] = ici(b[i].lat + 0.01, b[i].lon, i);
 		}
 		mh_near_bilan o;
 		clock_t t0 = clock();

@@ -285,8 +285,11 @@ actions groupées.
   stable, si le suivi PPP ou le contrôle RTK est actif. Le hub ne vide jamais NEAR de lui-même : si trop
   de bases semblent bouger, il ouvre une alerte et vous laisse décider.
 - Une base **à valider** est déjà donnée par NEAR, et sa position n'est pas encore surveillée. La mettre en quarantaine la coupe pour tout le monde.
-- Quand **tout le réseau est réservé** aux comptes, NEAR ne suit pas la liste de bases d'un compte : pour
-  limiter vraiment ce compte, ne pas lui donner `NEAR`.
+- S'il ne reste aucune base à donner à un rover, l'envoi s'arrête ; il reprend seul quand une base revient.
+- Quand **tout le réseau est réservé** aux comptes, NEAR ne donne à un compte que les bases de sa liste. Un
+  compte qui n'a que `NEAR` ne reçoit rien : lui ajouter ses bases, ou lui donner toutes les bases. La page
+  **Comptes NTRIP** compte ceux à compléter.
+- Une base réservée **une par une** n'est plus donnée par NEAR à personne : la demander par son nom.
 
 ---
 

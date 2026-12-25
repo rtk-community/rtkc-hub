@@ -42,27 +42,42 @@ bool mh_near_viderait(size_t sorties, size_t candidates)
 	return sorties > candidates / 2;
 }
 
-double mh_near_avance(const char *yaml, size_t n)
+/* Valeur d'une clé de premier niveau (`cle`, « : » compris), sans blancs ni commentaire. */
+static bool valeur(const char *yaml, size_t n, const char *cle, char t[32])
 {
-	static const char CLE[] = "hysteresis_m:";
+	size_t l = strlen(cle);
 	for (size_t a = 0; a < n;) {
 		const char *nl = memchr(yaml + a, '\n', n - a);
 		size_t e = nl ? (size_t)(nl - yaml) : n;
-		if (e - a >= sizeof CLE - 1 && !memcmp(yaml + a, CLE, sizeof CLE - 1)) {
-			char t[32];
-			size_t k = 0;
-			for (size_t i = a + sizeof CLE - 1; i < e && yaml[i] != '#' && k < sizeof t - 1; i++)
+		if (e - a >= l && !memcmp(yaml + a, cle, l)) {
+			size_t k = 0, i = a + l;
+			while (i < e && (yaml[i] == ' ' || yaml[i] == '\t'))
+				i++;
+			for (; i < e && yaml[i] != '#' && k < 31; i++)
 				t[k++] = yaml[i];
+			while (k && (t[k - 1] == ' ' || t[k - 1] == '\t' || t[k - 1] == '\r'))
+				k--;
 			t[k] = 0;
-			char *fin = nullptr;
-			double v = strtod(t, &fin);
-			while (*fin == ' ' || *fin == '\t' || *fin == '\r')
-				fin++;
-			return fin != t && !*fin && v > 0.0 && v <= 1e7 ? v : MH_NEAR_AVANCE_M;
+			return true;
 		}
 		a = e + 1;
 	}
-	return MH_NEAR_AVANCE_M;
+	return false;
+}
+
+double mh_near_avance(const char *yaml, size_t n)
+{
+	char t[32], *fin = nullptr;
+	if (!valeur(yaml, n, "hysteresis_m:", t))
+		return MH_NEAR_AVANCE_M;
+	double v = strtod(t, &fin);
+	return fin != t && !*fin && v > 0.0 && v <= 1e7 ? v : MH_NEAR_AVANCE_M;
+}
+
+bool mh_near_droits(const char *yaml, size_t n)
+{
+	char t[32];
+	return valeur(yaml, n, "near_respect_rights:", t) && !strcmp(t, "true");
 }
 
 #define PI 3.14159265358979323846
@@ -92,6 +107,12 @@ static int choisir(int proche, double proche_m, int cur, bool cur_ok, double cur
 	return cur >= 0 && cur_ok && !(cur_m - proche_m > avance_m) ? cur : proche;
 }
 
+static int par_rang(const void *a, const void *b)
+{
+	int x = *(const int *)a, y = *(const int *)b;
+	return (x > y) - (x < y);
+}
+
 int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, size_t nr, double avance_m,
 		    double alerte_km, mh_near_bilan *out)
 {
@@ -118,9 +139,12 @@ int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, si
 		vec p = unitaire(r[i].lat, r[i].lon);
 		double av = INFINITY, ap = INFINITY, cur = INFINITY;
 		int iav = -1, iap = -1, base = r[i].base < 0 || (size_t)r[i].base >= nb ? -1 : r[i].base;
+		bool permise = false; /* la base servie est permise au compte */
 		for (size_t j = 0; j < k; j++) {
 			double x = p.x - v[j].x, y = p.y - v[j].y, z = p.z - v[j].z, d = x * x + y * y + z * z;
 			const mh_near_base *q = &b[rang[j]];
+			if (r[i].limite && (!r[i].np || !bsearch(&rang[j], r[i].permises, r[i].np, sizeof(int), par_rang)))
+				continue;
 			if (q->avant && d < av) {
 				av = d;
 				iav = rang[j];
@@ -129,20 +153,22 @@ int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, si
 				ap = d;
 				iap = rang[j];
 			}
-			if (rang[j] == base)
+			if (rang[j] == base) {
 				cur = d;
+				permise = true;
+			}
 		}
 		double cur_m = arc_m(cur);
-		int prevu = choisir(iav, arc_m(av), base, base >= 0 && b[base].avant, cur_m, avance_m);
+		int prevu = choisir(iav, arc_m(av), base, permise && b[base].avant, cur_m, avance_m);
 		if (iav < 0)
-			prevu = base; /* plus aucune base : le caster laisse la sienne au rover déjà servi */
+			prevu = base; /* plus aucune base : relevé pris juste avant que le caster cesse l'envoi */
 		/* Un rover sans base alors qu'il y en a, ou servi par une autre que celle calculée. */
 		if (prevu != base) {
 			out->inconnus++;
 			out->non_retrouves++;
 			continue;
 		}
-		int suite = choisir(iap, arc_m(ap), base, base >= 0 && b[base].apres, cur_m, avance_m);
+		int suite = choisir(iap, arc_m(ap), base, permise && b[base].apres, cur_m, avance_m);
 		if (suite < 0) {
 			out->sans_base++;
 			continue;

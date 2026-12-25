@@ -31,7 +31,7 @@ function base(mp, plus) {
     ginan_enabled: false, vbs_excluded: false, vpn_required: false }, plus);
 }
 function hubNeuf(role) {
-  const h = { role: role || 'admin', ecritures: [], apercus: [], tout: false, recharge: true, refusApercu: null, apercu: {}, retenir: null, attente: true, etats: 0 };
+  const h = { role: role || 'admin', ecritures: [], apercus: [], tout: false, suit: true, seuls: 0, recharge: true, refusApercu: null, apercu: {}, retenir: null, attente: true, etats: 0 };
   h.bases = [base('NEUILL', { clients_now: 7 }), base('ANGERS'), base('LASSAY'), base('RETIR', { near: { excluded: true, reason: 'mât remplacé', excluded_at: D, moved_at: null, reserved: false } }),
     base('BOUGE', { near: { excluded: false, reason: null, excluded_at: null, moved_at: D, moved_state: 'moved', reserved: false } }),
     base('BOUGE2', { ppp_enabled: false, near: { excluded: false, reason: null, excluded_at: null, moved_at: D, moved_state: 'unknown', reserved: false } }),
@@ -68,7 +68,7 @@ function hubNeuf(role) {
         case '/api/v1/bases-live': return { json: { caster_up: true, items: h.bases.map((x) => ({ mountpoint: x.mountpoint, live: x.state !== 'quarantine', silent_s: null })) } };
         case '/api/v1/bases-extras': case '/api/v1/bases-motion': return { json: { items: [], thresholds: {} } };
         case '/api/v1/monitoring': case '/api/v1/users': return { json: [] };
-        case '/api/v1/rover-accounts': return { json: { accounts: [h.compte], matched: 1, offset: 0, limit: 50, reserve_all: h.tout, reserved: [], summary: { total: 1, active: 1, suspended: 0, expired: 0 } } };
+        case '/api/v1/rover-accounts': return { json: { accounts: [h.compte], matched: 1, offset: 0, limit: 50, reserve_all: h.tout, near_respects_rights: h.suit, reserved: [], summary: { total: 1, active: 1, suspended: 0, expired: 0, near_only: h.seuls } } };
         case '/api/v1/rover-accounts/7': return { json: h.compte };
         case '/api/v1/rover-accounts/7/connections': return { json: { items: [] } };
         default: return { status: 404, json: { error: 'route inconnue', code: 'not_found' } };
@@ -350,18 +350,44 @@ function hubNeuf(role) {
       await v.fermer();
     }
     { // 7. comptes NTRIP : averti seulement quand tout le réseau est réservé
-      const phrase = 'NEAR ne suit pas encore cette liste : il peut donner une autre base. Pour limiter vraiment ce compte, retirez-lui NEAR.';
-      for (const tout of [false, true]) {
-        const h = hubNeuf(); h.tout = tout;
+      const vieille = 'NEAR ne suit pas cette liste : il peut donner une autre base. Pour limiter vraiment ce compte, retirez-lui NEAR.';
+      const phrase = 'NEAR ne donnera rien à ce compte : sa liste n’a aucune base. Ajoutez ses bases, ou cochez « Toutes les bases ».';
+      const texteAv = async (av) => (await av.innerText()).replace(/\s+/g, ' ').trim();
+      { // caster livré : NEAR suit la liste ; averti seulement si elle n'a aucune base
+        const h = hubNeuf(); h.tout = true; h.seuls = 2;
         const s = await ouvrir(h, 'rovers-comptes.html', { attendre: '#rc-mode' });
-        eq((await s.texte('main')).includes('NEAR ne suit pas la liste de bases d’un compte'), tout, 'comptes, ' + (tout ? 'tout réservé : averti' : 'réseau ouvert : aucun avertissement'));
+        const t = await s.texte('main');
+        ok(t.includes('NEAR ne donne à un compte que les bases de sa liste.') && !/NEAR ne suit pas/.test(t), 'comptes : NEAR suit la liste, dit');
+        ok(/2 comptes actifs ont NEAR sans aucune base : par NEAR, ils ne reçoivent rien/.test(t), 'comptes à compléter : comptés');
+        await s.bloc.getByRole('button', { name: 'Nouveau compte' }).first().click();
+        const av = s.page.locator('#rcf-near'), ch = s.page.locator('#rcf-bases'); await ch.waitFor();
+        for (const [v, vu] of [['', false], ['NEAR', true], ['NEAR4, VBS', true], ['NEAR, NEUILL', false], ['NEUILL', false], ['NEAR', true]]) {
+          await ch.fill(v); eq(await av.isVisible(), vu, 'liste « ' + v + ' » : ' + (vu ? 'averti' : 'rien'));
+        }
+        eq(await texteAv(av), phrase, 'compte qui n\'a que NEAR : phrase');
+        await s.capture('comptes-near-seul-1440-sombre', 'main');
+        await s.page.locator('#rcf-tout').check(); ok(await av.isHidden(), 'toutes les bases : l\'avertissement disparaît');
+        await s.fermer();
+        const h1 = hubNeuf(); h1.tout = true; h1.seuls = 1;
+        const e = await ouvrir(h1, 'rovers-comptes.html', { attendre: '#rc-mode', langue: 'en' });
+        ok(/1 active account has NEAR but no base: through NEAR it gets nothing/.test(await e.texte('main')), 'anglais : un compte à compléter');
+        await e.fermer();
+        const h2 = hubNeuf(); h2.tout = true; h2.suit = null;
+        const i = await ouvrir(h2, 'rovers-comptes.html', { attendre: '#rc-mode' });
+        ok(/le hub ne sait pas si NEAR suit la liste/.test(await i.texte('main')), 'configuration illisible : dit, rien d\'affirmé');
+        await i.fermer();
+      }
+      for (const tout of [false, true]) { // réglage éteint dans le caster
+        const h = hubNeuf(); h.tout = tout; h.suit = false; h.seuls = 1;
+        const s = await ouvrir(h, 'rovers-comptes.html', { attendre: '#rc-mode' });
+        eq([(await s.texte('main')).includes('NEAR ne suit pas la liste de bases d’un compte'), await s.l('#rc-near-seul').count()], [tout, 0], 'comptes, ' + (tout ? 'tout réservé : averti' : 'réseau ouvert : aucun avertissement'));
         await s.bloc.getByRole('button', { name: 'Nouveau compte' }).first().click();
         const av = s.page.locator('#rcf-near'); await s.page.locator('#rcf-bases').waitFor();
         ok(await av.isHidden(), 'nouveau compte vide : pas d\'avertissement');
         await s.page.locator('#rcf-bases').fill('NEUILL, NEAR4');
         eq(await av.isVisible(), tout, 'NEAR4 ajouté : ' + (tout ? 'averti' : 'rien'));
         if (tout) {
-          eq((await av.innerText()).replace(/\s+/g, ' ').trim(), phrase, 'phrase de la maquette');
+          eq(await texteAv(av), vieille, 'réglage éteint : phrase');
           await s.page.locator('#rcf-tout').check(); ok(await av.isHidden(), 'toutes les bases : l\'avertissement disparaît');
           await s.page.locator('#rcf-tout').uncheck(); await s.page.locator('#rcf-bases').fill('NEUILL'); ok(await av.isHidden(), 'NEAR retiré : il disparaît');
           await s.page.locator('#rcf-bases').fill('NEAR'); await s.capture('comptes-1440-sombre', 'main');
@@ -390,7 +416,7 @@ function hubNeuf(role) {
         await l.choisir('retirer de NEAR', ['NEUILL', 'ANGERS']); await l.pret();
         ok(await l.deborde() <= 0, 'liste et lot, 390 px, ' + nom + ' : aucun débordement');
         await l.capture('bases-lot-390-' + nom, '.nr-ap'); await l.fermer();
-        const c = hubNeuf(); c.tout = true;
+        const c = hubNeuf(); c.tout = true; c.seuls = 2;
         const k = await ouvrir(c, 'rovers-comptes.html', { attendre: '#rc-mode', largeur: 390, hauteur: 844, theme });
         ok(await k.deborde() <= 0, 'comptes, 390 px, ' + nom + ' : aucun débordement'); await k.capture('comptes-390-' + nom, 'main'); await k.fermer();
         if (CAPTURES) {

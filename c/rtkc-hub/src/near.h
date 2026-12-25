@@ -55,6 +55,10 @@ NODISCARD bool mh_near_viderait(size_t sorties, size_t candidates);
  * illisible : 500 m, comme le caster. */
 NODISCARD double mh_near_avance(const char *yaml, size_t n);
 
+/* NEAR suit-il les droits des comptes ? Clé near_respect_rights (premier niveau) de caster.yaml ;
+ * absente ou autre que « true » : non, comme le caster. */
+NODISCARD bool mh_near_droits(const char *yaml, size_t n);
+
 typedef struct {
 	double lat, lon;	/* degrés, ceux de la sourcetable */
 	bool avant, apres;	/* choisie par NEAR avant, après le changement */
@@ -64,6 +68,9 @@ typedef struct {
 	bool position;
 	double lat, lon;
 	int base;		/* rang de la base servie, -1 : aucune */
+	bool limite;		/* compte limité : NEAR ne choisit que parmi `permises` */
+	const int *permises;	/* rangs, croissants ; empruntés */
+	size_t np;
 } mh_near_rover;
 
 typedef struct {
@@ -78,7 +85,7 @@ typedef struct {
 
 /* Refait le choix du caster, « la plus proche ; on ne quitte la base servie que pour une base plus
  * proche de plus de `avance_m` », avant et après. Un rover servi dont la base est retirée sans qu'il
- * en reste une autre est compté sans base : le caster la lui laisse jusqu'à sa prochaine connexion.
+ * lui en reste une autre est compté sans base : le caster cesse l'envoi, connexion ouverte.
  * 0, ou -1 (mémoire). */
 NODISCARD int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, size_t nr, double avance_m,
 			      double alerte_km, mh_near_bilan *out);
@@ -105,7 +112,8 @@ NODISCARD int mh_near_antennes(mh_db *db, char *const *sures, size_t ns, size_t 
 			       size_t el);
 
 /* Rovers sur NEAR qui reçoivent encore une base devenue réservée sans y avoir droit : session coupée
- * (mh-poller, après le relevé du caster). Nombre de sessions coupées, ou -1. */
+ * (mh-poller, après le relevé du caster). Secours seulement : le caster du dépôt quitte lui-même cette
+ * base, sans couper ; un caster pas encore mis à jour la garde. Nombre de sessions coupées, ou -1. */
 int mh_near_couper_reservees(const mh_config *cfg, mh_db_pool *pool);
 
 #endif

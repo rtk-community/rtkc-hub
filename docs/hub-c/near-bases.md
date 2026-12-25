@@ -36,7 +36,8 @@ marque `no-near` sur sa ligne de la table des sources, que le caster connaît d�
 - **Rendre une base déplacée** se fait depuis sa fiche (`PATCH`), pas en lot. Si elle est encore jugée
   déplacée, elle ressort au passage suivant. Si un opérateur l'avait aussi retirée, seul son retrait
   est levé : celui du hub reste.
-- **Tout le réseau réservé** : la marque des bases retirées reste posée.
+- **Tout le réseau réservé** : la marque des bases retirées reste posée, et NEAR suit la liste de chaque
+  compte (§ 4).
 
 ## 2. API
 
@@ -87,30 +88,49 @@ action groupée (qui ne le lève pas).
 | `faithful` | `false` si une situation au moins n'est pas retrouvée : lire les nombres avec prudence |
 | `truncated` | le relevé du caster est coupé : nombres partiels |
 
+Quand tout le réseau est réservé, l'aperçu suit la liste de chaque compte, comme le caster : un compte
+limité peut se retrouver sans base (`without_base`) alors que NEAR en garde d'autres. Un rover dont le
+compte n'est pas reconnu est compté inconnu.
+
+Juste après un changement, le caster a déjà déplacé les rovers mais ne le dit pas encore de ses bases :
+l'aperçu répond `pending` quelques secondes.
+
 « Inconnu » n'est jamais compté comme zéro. Quand `state` vaut `unknown`, `rovers`, `faithful`,
 `candidates_before`, `candidates_after` et `hysteresis_m` sont nuls.
 
-## 4. Base devenue réservée
+## 4. Bases réservées et comptes
 
-Le caster garde sa base à un rover déjà servi tant qu'il n'en trouve pas d'autre. Trente secondes
-après la réservation, `mh-poller` coupe donc les sessions NEAR qui reçoivent encore une base réservée
-sans compte qui y donne droit. Les autres sessions ne sont pas touchées, y compris celles qui
-demandent la base par son nom avec un compte autorisé.
+- **Bases réservées une par une** : NEAR reste ouvert à tous et n'identifie personne. Il ne donne donc
+  aucune base réservée, même à un compte qui y a droit : son rover la demande par son nom.
+- **Tout le réseau réservé** : NEAR demande un compte. Avec `near_respect_rights: true` (configuration
+  livrée, `deploy/caster/caster.yaml`), il ne lui donne que les bases de sa liste ; un compte de tout le
+  réseau les a toutes. **Un compte qui n'a que `NEAR` ne reçoit rien** : lui ajouter ses bases, ou lui
+  donner toutes les bases. Clé absente ou à `false` : NEAR choisit parmi toutes les bases, sans suivre
+  la liste.
+- `GET /api/v1/rover-accounts` donne `near_respects_rights` (`true`, `false`, ou `null` si la
+  configuration du caster est illisible) et `summary.near_only`, le nombre de comptes actifs qui ont
+  `NEAR` ou `NEAR4` dans leur liste mais aucune base locale.
 
-Sur un NEAR ouvert, le caster ne vérifie aucun identifiant : personne n'y a de droit prouvé, donc
-toute session qui reçoit encore la base est coupée.
+Quand une base servie par NEAR n'est plus permise au rover (retirée, réservée, ôtée de son compte), le
+caster passe à une autre base permise ; s'il n'y en a pas, il cesse l'envoi, connexion ouverte, et
+reprend seul dès qu'une base redevient permise. C'est fait au rechargement avec la clé, en 15 secondes
+au plus sans elle. Un rover à qui rien n'est envoyé est fermé au bout de `idle_max_delay` (60 secondes
+dans la configuration livrée), puis se reconnecte.
+
+Un caster pas encore mis à jour garderait sa base au rover : trente secondes après la réservation,
+`mh-poller` coupe les sessions NEAR qui reçoivent encore une base réservée sans compte qui y donne droit
+(`near_reserved_cut`). Avec le caster de ce dépôt, il n'a rien à couper.
 
 ## 5. Limites connues
 
-- Base retirée (non réservée) quand il n'en reste aucune autre : les rovers déjà servis la gardent
-  jusqu'à leur prochaine connexion. Le hub ne les coupe pas.
 - Sans position après un retrait d'office (contrôle éteint, ou calcul sans solution) : la base ne revient
   pas seule, et sa fiche le dit.
 - « Annuler » après la remise d'une base déplacée la retire au nom de l'équipe : elle ne reviendra pas
   seule. L'écran le dit.
 - Annuler une remise ne rend ni le motif ni la date d'origine.
 - Le conseil des rovers (`served_by_near`) ne connaît pas les bases que le moteur VBS écarte de son
-  côté.
+  côté. Il ne connaît pas non plus le compte NTRIP du rover : quand tout le réseau est réservé, il peut
+  conseiller une base hors de sa liste, que le caster ne lui donnera pas.
 
 ## 6. Écrans (Vigie)
 
@@ -127,8 +147,9 @@ toute session qui reçoit encore la base est coupée.
   puis le dit et s'efface.
 - **Base à valider** : NEAR la donne déjà, et sa position n'est pas surveillée ; la fiche dit les deux.
 - **Base réservée et retirée** (ou déplacée) : la fiche dit les deux, et les deux filtres la comptent.
-- **Comptes NTRIP** : NEAR ne suit pas la liste de bases d'un compte. La page le dit seulement quand
-  tout le réseau est réservé : sinon NEAR ne donne que des bases ouvertes à tous.
+- **Comptes NTRIP** : quand tout le réseau est réservé, la page dit que NEAR ne donne à un compte que les
+  bases de sa liste, compte les comptes actifs qui ont NEAR sans aucune base, et la fiche d'un tel compte
+  avertit pendant la saisie. Si le réglage du caster est éteint ou illisible, elle le dit à la place.
 - Un propriétaire ou un lecteur voit l'état et le motif, sans pouvoir rien changer.
 
 ## 7. Essais

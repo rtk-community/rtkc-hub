@@ -283,8 +283,11 @@ bases: tick them, then **remove from NEAR** in the bulk actions.
   stable position, if PPP tracking or the RTK check is on. The hub never empties NEAR by itself: if too
   many bases seem to move, it opens an alert and leaves the decision to you.
 - A base **to approve** is already given by NEAR, and its position is not monitored yet. Putting it in quarantine cuts it for everyone.
-- When **the whole network is reserved** to accounts, NEAR does not follow the base list of an account:
-  to really limit that account, do not give it `NEAR`.
+- If no base is left to give a rover, the stream stops; it resumes by itself when a base comes back.
+- When **the whole network is reserved** to accounts, NEAR gives an account only the bases in its list. An
+  account that only has `NEAR` gets nothing: add its bases, or give it all bases. The **NTRIP accounts**
+  page counts those to complete.
+- A base reserved **one by one** is no longer given by NEAR to anyone: ask for it by name.
 
 ---
 

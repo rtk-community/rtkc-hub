@@ -40,6 +40,10 @@ NODISCARD int mh_near_joindre_ou_liberer(mh_ctx *c, mh_db *db, json_t *doc, cons
  * transaction. */
 void mh_near_journal(mh_db *db, const mh_near_demande *d, const json_t *changees, int64_t compte);
 
+/* NEAR suit-il les droits des comptes, d'après le caster.yaml en service (mh_near_droits) ? 1, 0, ou -1
+ * si le fichier est illisible. */
+NODISCARD int mh_near_suit_droits(const mh_config *cfg);
+
 /* Enregistré n'est pas appliqué : `caster_reloaded` (et `caster_error` pour l'équipe), d'après le
  * résultat de mh_caster_sync. En cas d'échec, une reprise est demandée (GET /near/state la suit). */
 void mh_near_dire_caster(const mh_config *cfg, json_t *doc, const mh_user *u, int sync, const char *err);

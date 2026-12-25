@@ -12,8 +12,11 @@ rovers NTRIP qui envoient leur position. Vérifie :
      ni position rendus ; limité en fréquence ;
   4. retrait puis retour : rovers déplacés sans coupure, base toujours servie par son nom, journal ;
   5. action groupée : bases réellement changées, bases relayées laissées de côté, journal ;
-  6. réseau tout réservé : la marque reste posée ;
-  7. base réservée : le rover qui la reçoit encore est coupé, les autres non ; near_eligible ;
+  6. réseau tout réservé : la marque reste posée ; NEAR suit la liste de chaque compte (clé
+     near_respect_rights, comme en service) : compte limité, compte qui n'a que NEAR, compte de tout le
+     réseau, droit retiré, aperçu comparé à ce que le caster fait ;
+  7. dernière base retirée, puis base réservée : l'envoi s'arrête, connexion ouverte, et reprend seul ;
+     near_eligible ; caster d'avant, qui garderait la base (relevé simulé) : session coupée par le hub ;
   8. antenne déplacée : retirée, gardée hors de NEAR même quand l'état change, rendue après une heure
      de verdict stable ; part anormale du réseau : rien n'est retiré, alerte ; déplacements successifs,
      tour à tour, puis au-delà de la moitié des bases ; remise d'une base déplacée, aperçu comparé ;
@@ -62,9 +65,9 @@ def gga(lat, lon=LON):
 class RoverNear(Rover):
     """Rover qui répète sa position (sauf km nul) et vide le flux."""
 
-    def __init__(self, port, km, montage='NEAR'):
-        super().__init__(port, montage)
-        self.km, self.vivant, self.arret = km, self.statut == '200', threading.Event()
+    def __init__(self, port, km, montage='NEAR', nom=None, mdp=None):
+        super().__init__(port, montage, nom, mdp)
+        self.km, self.vivant, self.arret, self.recu = km, self.statut == '200', threading.Event(), 0.0
         self.s.settimeout(0.3)
         threading.Thread(target=self.tourner, daemon=True).start()
 
@@ -77,10 +80,14 @@ class RoverNear(Rover):
                     t = time.time()
                 if not self.s.recv(65536):
                     self.vivant = False
+                self.recu = time.time()
             except socket.timeout:
                 pass
             except OSError:
                 self.vivant = False
+
+    def muet(self, s=3):
+        return time.time() - self.recu > s
 
     def fermer(self):
         self.arret.set()
@@ -103,20 +110,20 @@ def essais(args, st, racine):
     (gen / 'blocklist').write_bytes((dep / 'blocklist').read_bytes())
     (gen / 'rover.auth').write_text('public:*\n')
     (dc / 'host.auth').write_text('# aucun caster amont dans cet essai\n')
-    yaml = ecr.CASTER_YAML.format(ntrip=ntrip, adm=adm, dossier=dc, gen=gen) + 'virtual_api: true\nhysteresis_m: 500.0\n'
+    yaml = ecr.CASTER_YAML.format(ntrip=ntrip, adm=adm, dossier=dc, gen=gen) + 'virtual_api: true\nhysteresis_m: 500.0\nnear_respect_rights: true\n'
     (dc / 'caster.yaml').write_text(yaml)
-    (gen / 'caster.yaml').write_text(yaml)  # lu par le hub (avance de NEAR), comme en service
+    (gen / 'caster.yaml').write_text(yaml)  # lu par le hub (avance et droits de NEAR), comme en service
     sortie = (racine / 'caster.log.out').open('wb')
     caster = subprocess.Popen([args.caster, '-c', str(dc / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
                               stdout=sortie, stderr=subprocess.STDOUT)
     if not attendre(lambda: socket.socket().connect_ex(('127.0.0.1', ntrip)) == 0, 20):
         raise RuntimeError('caster injoignable')
     hub = banc.Hub('c-near', Path(args.c).resolve(), env, port, racine)
-    ouverts = []
+    ouverts, mdps = [], {}
     q = lambda sql: psql(st['pg_port'], sql)  # noqa: E731
 
-    def rover(km, montage='NEAR'):
-        r = RoverNear(ntrip, km, montage)
+    def rover(km, montage='NEAR', nom=None):
+        r = RoverNear(ntrip, km, montage, nom, mdps.get(nom))
         ouverts.append(r)
         return r
 
@@ -142,7 +149,15 @@ def essais(args, st, racine):
     def patch(mp, corps, jeton=None):
         return appel(port, 'PATCH', f'/api/v1/bases/{mp}', jeton or admin, corps)
 
-    def apercu(corps, jeton=None):
+    def pose():
+        """Table et relevé d'accord : le caster déplace les rovers dès le rechargement, avant de redire l'état
+        de ses bases ; entre les deux, le hub répond « pending »."""
+        b = releve().get('bases') or []
+        return {x['mountpoint'] for x in b if x['exclusion'] == 'no_near'} == marquees() & {x['mountpoint'] for x in b}
+
+    def apercu(corps, jeton=None, attend=True):
+        if attend:
+            attendre(pose, 30)
         return appel(port, 'POST', APERCU, jeton or admin, corps)
 
     def libere():
@@ -228,6 +243,7 @@ def essais(args, st, racine):
         verifier('motif de 80 lettres accentuées accepté', patch('B1', {'near_excluded': True, 'near_reason': 'é' * 80})[0] == 200)
         verifier('puis base rendue', patch('B1', {'near_excluded': False})[0] == 200 and 'near' not in base('B1'))
         q("DELETE FROM moderation_log WHERE action LIKE 'base_near%'")
+        time.sleep(6)  # le caster a déplacé les rovers aussitôt : attendre un relevé d'après le retour
         attendre(lambda: servies() == ['-', 'B1', 'B1', 'B2'], 60)
         time.sleep(6)
 
@@ -270,7 +286,7 @@ def essais(args, st, racine):
                  and n.get('moved_at') is None and n.get('reserved') is False, f'{s} {message(v and v.get("near"))}')
         verifier('marque posée dans la sourcetable', marquees() == {'B1'}, str(marquees()))
         # Tout de suite, le relevé du caster est d'avant : l'aperçu inverse ne doit pas annoncer zéro.
-        s, w = apercu({'mountpoints': ['B1'], 'near_excluded': False, 'single': True}, op)
+        s, w = apercu({'mountpoints': ['B1'], 'near_excluded': False, 'single': True}, op, attend=False)
         verifier('aperçu juste après un changement : « pending », ou déjà exact', s == 200 and (
                  (w['state'], w['cause'], w['rovers'], w['candidates_after']) == ('unknown', 'pending', None, None) or
                  (w['state'] == 'ok' and w['candidates_after'] == w['candidates_before'] + 1)), json.dumps(w))
@@ -329,27 +345,100 @@ def essais(args, st, racine):
         verifier('réseau réservé : la marque de B3 reste, elle seule', s == 200 and marquees() == {'B3'}, f'{s} {marquees()}')
         verifier('B3 : retirée, pas « réservée »', base('B3')['near']['reserved'] is False)
         verifier('B1 : aucune clé « near »', 'near' not in base('B1'))
-        appel(port, 'PUT', '/api/v1/rover-access', admin, {'reserve_all': False})
-        patch('B3', {'near_excluded': False})
         for r in rs:
             r.fermer()
+        patch('B3', {'near_excluded': False})
+
+        print('6 bis. Tout réservé : NEAR suit la liste de chaque compte')
+        ids = {}
+        for nom, droits in (('limite', {'mounts': ['NEAR', 'B2', 'B5']}), ('near-seul', {'mounts': ['NEAR']}),
+                            ('tout', {'all_mounts': True})):
+            mdps[nom] = secrets.token_urlsafe(12)
+            s, v = appel(port, 'POST', '/api/v1/rover-accounts', admin, {'username': nom, 'password': mdps[nom], 'max_sessions': -1, **droits})
+            verifier(f'compte NTRIP {nom} créé, caster rechargé', s == 201 and v['caster_reloaded'] is True, f'{s} {message(v)}')
+            ids[nom] = ((v or {}).get('account') or {}).get('id')
+        comptes = lambda: appel(port, 'GET', '/api/v1/rover-accounts', admin)[1]  # noqa: E731
+        v = comptes()
+        verifier('page des comptes : NEAR suit les listes, un compte n\'a que NEAR', v['reserve_all'] is True and
+                 v['near_respects_rights'] is True and v['summary']['near_only'] == 1, message(v))
+        for texte, attendu in ((yaml.replace('near_respect_rights: true\n', ''), False),
+                               (yaml.replace('near_respect_rights: true', 'near_respect_rights: false'), False), (None, None)):
+            (gen / 'caster.yaml').unlink() if texte is None else (gen / 'caster.yaml').write_text(texte)
+            verifier(f'réglage du caster {"illisible" if texte is None else "éteint"} : dit {attendu}',
+                     comptes()['near_respects_rights'] is attendu)
+        (gen / 'caster.yaml').write_text(yaml)
+        verifier('sans compte : NEAR refusé', ecr.statut(ntrip, 'NEAR') == '401')
+        lim, seul, tou = rover(1, nom='limite'), rover(1, nom='near-seul'), rover(1, nom='tout')
+        par_compte = lambda: {x.get('user'): x.get('base') for x in releve().get('rovers', [])  # noqa: E731
+                              if x.get('mountpoint') == 'NEAR'}
+        verifier('compte limité : B2, sa plus proche, pas B1 ; NEAR seul : rien ; tout le réseau : B1', attendre(
+            lambda: par_compte() == {'limite': 'B2', 'near-seul': None, 'tout': 'B1'}, 60), str(par_compte()))
+        verifier('et les flux suivent', not lim.muet() and not tou.muet() and seul.muet() and seul.vivant)
+        verifier('B1 par son nom : refusée au compte limité', ecr.statut(ntrip, 'B1', 'limite', mdps['limite']) in ('401', '403'))
+        positions_vues = lambda n: attendre(lambda: q(  # noqa: E731
+            "SELECT count(*) FROM sessions WHERE ended_at IS NULL AND lat IS NOT NULL AND mountpoint = 'NEAR'") == str(n), 60)
+        verifier('positions en direct relevées', positions_vues(3))
+        time.sleep(6)
+        op6 = libere()
+        s, w = apercu({'mountpoints': ['B2'], 'near_excluded': True}, op6)
+        verifier('aperçu, B2 retirée : seul le compte limité change, vers B5 à 89 km', s == 200 and w['state'] == 'ok' and
+                 w['faithful'] is True and w['rovers']['total'] == 3 and w['rovers']['change'] == 1 and
+                 w['rovers']['longest_km'] == 89.0 and w['rovers']['unknown'] == 0, message(w))
+        s, w = apercu({'mountpoints': ['B2', 'B5'], 'near_excluded': True}, op6)
+        verifier('B2 et B5 retirées : le compte limité n\'a plus rien, le réseau garde deux bases', s == 200 and
+                 w['rovers']['change'] == 0 and w['rovers']['without_base'] == 2 and w['candidates_after'] == 2, message(w))
+        patch('B2', {'near_excluded': True})
+        verifier('le caster fait ce que l\'aperçu annonçait : B5', attendre(lambda: par_compte().get('limite') == 'B5', 60) and
+                 par_compte().get('tout') == 'B1', str(par_compte()))
+        patch('B5', {'near_excluded': True})
+        verifier('plus aucune base à lui : envoi arrêté, connexion ouverte', attendre(
+            lambda: 'limite' in par_compte() and par_compte()['limite'] is None, 40) and lim.muet() and lim.vivant, str(par_compte()))
+        patch('B2', {'near_excluded': False})
+        verifier('B2 rendue : la même connexion reprend', attendre(lambda: par_compte().get('limite') == 'B2', 40) and
+                 lim.vivant and not lim.muet(), str(par_compte()))
+        patch('B5', {'near_excluded': False})
+        s, _ = appel(port, 'PATCH', f'/api/v1/rover-accounts/{ids["limite"]}', admin, {'mounts': ['NEAR', 'B5']})
+        verifier('droit à B2 retiré : B5, sans coupure', s == 200 and attendre(lambda: par_compte().get('limite') == 'B5', 40)
+                 and lim.vivant, f'{s} {par_compte()}')
+        verifier('compte de tout le réseau : ni déplacé, ni coupé', par_compte().get('tout') == 'B1' and tou.vivant)
+        for r in (lim, seul, tou):
+            r.fermer()
+        appel(port, 'PUT', '/api/v1/rover-access', admin, {'reserve_all': False})
         time.sleep(12)
 
-        print('7. Base devenue réservée')
+        print('7. Dernière base retirée, puis réservée')
         for mp in ('B2', 'B3', 'B5'):
             patch(mp, {'near_excluded': True})
         a, nomme, autre = rover(1), rover(None, 'B1'), rover(None, 'B2')
         verifier('un rover NEAR sur B1, seule base restante', attendre(lambda: servies() == ['B1'], 60), str(servies()))
+        patch('B1', {'near_excluded': True})
+        verifier('dernière base retirée : envoi arrêté, connexion ouverte', attendre(lambda: servies() == ['-'], 40) and
+                 a.muet() and a.vivant, str(servies()))
+        verifier('B1 par son nom : toujours servie', nomme.vivant and not nomme.muet())
+        patch('B1', {'near_excluded': False})
+        verifier('rendue : la même connexion reprend', attendre(lambda: servies() == ['B1'], 40) and a.vivant and
+                 not a.muet(), str(servies()))
         s, _ = appel(port, 'PUT', '/api/v1/rover-access', admin, {'reserved': ['B1']})
         verifier('B1 réservée', s == 200 and base('B1').get('near', {}).get('reserved') is True)
-        verifier('le rover NEAR qui la recevait encore est coupé', attendre(lambda: not a.vivant, 100))
+        verifier('le rover NEAR ne la reçoit plus, connexion ouverte', attendre(lambda: servies() == ['-'], 25) and
+                 a.muet() and a.vivant, str(servies()))
         verifier('les autres sessions restent (B2 par son nom)', autre.vivant)
+        verifier('jamais redonnée, rien à couper pour le hub', not attendre(lambda: 'B1' in servies(), 25)
+                 and journal('near_reserved_cut') == [], str(journal('near_reserved_cut')))
+        a.fermer()
+        # Caster d'avant, qui laisserait la base au rover : seul le relevé est simulé, la session est vraie.
+        q("CREATE FUNCTION essai_vieux() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN"
+          " NEW.value := jsonb_set(NEW.value, ''{rovers}'', (SELECT coalesce(jsonb_agg(CASE WHEN x->>''mountpoint'' = ''NEAR''"
+          " THEN x || ''{\"base\": \"B1\", \"served_by\": \"base\"}'' ELSE x END), ''[]'') FROM jsonb_array_elements(NEW.value->''rovers'') x));"
+          " RETURN NEW; END'")
+        q("CREATE TRIGGER essai_vieux BEFORE INSERT OR UPDATE ON settings FOR EACH ROW WHEN (NEW.key = 'caster:virtual')"
+          " EXECUTE FUNCTION essai_vieux()")
+        b = rover(1)
+        verifier('caster d\'avant : session coupée par le hub', attendre(lambda: not b.vivant, 45))
+        q('DROP TRIGGER essai_vieux ON settings')
         verifier('journal : nombre seulement', journal('near_reserved_cut') and
                  journal('near_reserved_cut')[0][2] == {'automatic': True, 'sessions': 1}, str(journal('near_reserved_cut')))
-        b = rover(1)
-        time.sleep(12)  # le relevé d'avant la coupure n'est plus là
-        verifier('revenu sur NEAR : pas de base réservée', not attendre(lambda: 'B1' in servies(), 25))
-        verifier('et pas coupé en boucle', len(journal('near_reserved_cut')) == 1)
+        verifier('les sessions qui demandent une base par son nom restent', autre.vivant)
         s, v = appel(port, 'GET', '/api/v1/rover/bases', admin)
         elig = {x['mountpoint']: x['served_by_near'] for x in (v or {}).get('bases', v.get('items', []) if v else [])}
         verifier('conseil des rovers : ni B1 (réservée) ni B2 (retirée) par NEAR', elig.get('B1') is False and
@@ -525,7 +614,7 @@ def essais(args, st, racine):
         s, v = patch('B1', {'identifier': 'Base B1'}, jetons['owner'])
         verifier('propriétaire : dit sans détail technique', s == 200 and v['caster_reloaded'] is False and
                  'caster_error' not in v, message(v))
-        ok = attendre(lambda: (apercu(lot, admin)[1] or {}).get('state') == 'unknown', 60, 5)
+        ok = attendre(lambda: (apercu(lot, admin, attend=False)[1] or {}).get('state') == 'unknown', 60, 5)
         verifier('aperçu sans caster : inconnu', ok)
         verifier('caster.yaml intact', (dc / 'caster.yaml').read_text() == bon)
         etat = lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1]  # noqa: E731

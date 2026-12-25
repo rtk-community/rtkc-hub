@@ -32,6 +32,7 @@
 #include "routes.h"
 #include "routes_bases.h"
 #include "routes_near.h"
+#include "rovers_comptes.h"
 #include "rovers_comptes_db.h"
 #include "bases_journal.h"
 #include "virtuels.h"
@@ -314,6 +315,15 @@ static char *lire(const char *dossier, const char *nom, size_t *n)
 	return mh_buf_steal(&b, nullptr);
 }
 
+int mh_near_suit_droits(const mh_config *cfg)
+{
+	size_t n = 0;
+	char *yaml = lire(cfg->caster_config_dir, "caster.yaml", &n);
+	int r = yaml ? mh_near_droits(yaml, n) : -1;
+	free(yaml);
+	return r;
+}
+
 /* Lignes STR de la sourcetable publiée : NEAR se sert de ces positions-là, pas de celles des flux. */
 static fiche *table(char *s, size_t n, size_t *nb)
 {
@@ -378,6 +388,8 @@ typedef struct {
 	json_t *releve;	 /* relevé du caster, ou nul */
 	ou *pos;	 /* positions en direct, triées par numéro de session */
 	size_t npos;
+	bool limiter;	 /* tout le réseau réservé, et NEAR suit la liste de chaque compte */
+	PGresult *comptes; /* alors : comptes connectés, triés par nom */
 	int64_t choisies, servables, changees, avant, apres;
 	const char *cause; /* effet inconnu : pourquoi */
 } donnees;
@@ -446,6 +458,22 @@ static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, bool se
 	}
 	d->npos = (size_t)n;
 	qsort(d->pos, d->npos, sizeof *d->pos, par_id);
+	int tout = d->limiter ? mh_rc_reserve_tout(db) : 0;
+	d->limiter = tout == 1;
+	if (tout == 0)
+		return 0;
+	const char *vc[2] = {MH_VIRT_KEY, MH_RC_SERVICE};
+	r = tout < 0 ? nullptr
+		     : mh_q(db,
+			    "SELECT * FROM (SELECT username, all_mounts, to_json(mounts)::text FROM rover_accounts\n"
+			    " WHERE NOT suspended AND (expires_at IS NULL OR expires_at > now()) AND username <> $2\n"
+			    "   AND username IN (SELECT x->>'user' FROM settings, jsonb_array_elements(CASE WHEN\n"
+			    "       jsonb_typeof(value->'rovers') = 'array' THEN value->'rovers' ELSE '[]'::jsonb END) x WHERE key = $1)\n"
+			    "UNION ALL SELECT $2, true, '[]') a ORDER BY username COLLATE \"C\"",
+			    2, vc, nullptr);
+	if (!mh_db_ok(r))
+		goto echec;
+	d->comptes = r;
 	return 0;
 echec:
 	mh_db_error(c, r);
@@ -453,13 +481,76 @@ echec:
 	return -1;
 }
 
-/* Rovers sur NEAR, avec leur position et la base servie. -1 : mémoire. */
-static int rovers(const donnees *d, fiche *v, size_t nb, mh_near_rover **out, size_t *nr)
+/* Bases d'un compte limité, par rang dans la table. */
+typedef struct {
+	bool tous;
+	int *rangs;
+	size_t n;
+} liste;
+
+static int par_rang(const void *a, const void *b)
 {
-	const json_t *l = json_object_get(d->releve, "rovers"), *mps = json_object_get(d->releve, "mountpoints"), *x;
+	int x = *(const int *)a, y = *(const int *)b;
+	return (x > y) - (x < y);
+}
+
+static void listes_liberer(liste *l, int n)
+{
+	for (int i = 0; l && i < n; i++)
+		free(l[i].rangs);
+	free(l);
+}
+
+static liste *listes(const PGresult *comptes, fiche *v, size_t nb)
+{
+	int n = PQntuples(comptes);
+	liste *l = calloc(n ? (size_t)n : 1, sizeof *l);
+	for (int i = 0; l && i < n; i++) {
+		l[i].tous = mh_db_bool(comptes, i, 1);
+		json_t *m = mh_json_parse_serde(PQgetvalue(comptes, i, 2), (size_t)PQgetlength(comptes, i, 2)), *x;
+		size_t j;
+		l[i].rangs = calloc(json_array_size(m) + 1, sizeof(int));
+		if (!m || !l[i].rangs) {
+			json_decref(m);
+			listes_liberer(l, n);
+			return nullptr;
+		}
+		json_array_foreach(m, j, x)
+		{
+			const char *nom = json_string_value(x);
+			const fiche *f = nom ? trouver(v, nb, nom, strlen(nom)) : nullptr;
+			if (f)
+				l[i].rangs[l[i].n++] = (int)(f - v);
+		}
+		qsort(l[i].rangs, l[i].n, sizeof(int), par_rang);
+		json_decref(m);
+	}
+	return l;
+}
+
+static int rang_compte(const PGresult *comptes, const char *nom)
+{
+	int lo = 0, hi = nom ? PQntuples(comptes) : 0;
+	while (lo < hi) {
+		int m = lo + (hi - lo) / 2, c = strcmp(PQgetvalue(comptes, m, 0), nom);
+		if (c == 0)
+			return m;
+		if (c < 0)
+			lo = m + 1;
+		else
+			hi = m;
+	}
+	return -1;
+}
+
+/* Rovers sur NEAR, avec leur position, la base servie et la liste de leur compte (`l`, nul si NEAR ne
+ * la suit pas). -1 : mémoire. */
+static int rovers(const donnees *d, fiche *v, size_t nb, const liste *l, mh_near_rover **out, size_t *nr)
+{
+	const json_t *rv = json_object_get(d->releve, "rovers"), *mps = json_object_get(d->releve, "mountpoints"), *x;
 	size_t i, j;
 	json_t *near = json_object();
-	mh_near_rover *w = calloc(json_array_size(l) + 1, sizeof *w);
+	mh_near_rover *w = calloc(json_array_size(rv) + 1, sizeof *w);
 	*out = w;
 	*nr = 0;
 	if (!near || !w) {
@@ -474,7 +565,7 @@ static int rovers(const donnees *d, fiche *v, size_t nb, mh_near_rover **out, si
 			return -1;
 		}
 	}
-	json_array_foreach(l, i, x)
+	json_array_foreach(rv, i, x)
 	{
 		const char *mp = json_string_value(json_object_get(x, "mountpoint")),
 			   *par = json_string_value(json_object_get(x, "served_by")),
@@ -484,9 +575,16 @@ static int rovers(const donnees *d, fiche *v, size_t nb, mh_near_rover **out, si
 		ou cle = {.id = json_integer_value(json_object_get(x, "id"))};
 		const ou *p = d->npos ? bsearch(&cle, d->pos, d->npos, sizeof *d->pos, par_id) : nullptr;
 		const fiche *f = base ? trouver(v, nb, base, strlen(base)) : nullptr;
-		/* Servi par une base que la table ne connaît pas : effet inconnu, comme sans position. */
-		w[(*nr)++] = (mh_near_rover){.position = p && (!base || f), .lat = p ? p->lat : 0.0, .lon = p ? p->lon : 0.0,
+		int k = l ? rang_compte(d->comptes, json_string_value(json_object_get(x, "user"))) : -1;
+		/* Servi par une base que la table ne connaît pas, ou compte inconnu : effet inconnu, comme
+		 * sans position. */
+		w[(*nr)++] = (mh_near_rover){.position = p && (!base || f) && (!l || k >= 0), .lat = p ? p->lat : 0.0, .lon = p ? p->lon : 0.0,
 					     .base = f ? (int)(f - v) : -1};
+		if (k >= 0 && !l[k].tous) {
+			w[*nr - 1].limite = true;
+			w[*nr - 1].permises = l[k].rangs;
+			w[*nr - 1].np = l[k].n;
+		}
 	}
 	json_decref(near);
 	return 0;
@@ -514,6 +612,7 @@ static int calculer(const mh_config *cfg, donnees *d, char *const *mps, const si
 	fiche *v = nullptr;
 	mh_near_base *b = nullptr;
 	mh_near_rover *w = nullptr;
+	liste *l = nullptr;
 	const json_t *x;
 	char *yaml = lire(cfg->caster_config_dir, "caster.yaml", &n);
 	*avance = yaml ? mh_near_avance(yaml, n) : MH_NEAR_AVANCE_M;
@@ -557,7 +656,9 @@ static int calculer(const mh_config *cfg, donnees *d, char *const *mps, const si
 		if (f)
 			f->b.apres = f->b.avant;
 	}
-	if (rovers(d, v, nb, &w, &nr) != 0 || !(b = calloc(nb ? nb : 1, sizeof *b)))
+	if (d->limiter && !(l = listes(d->comptes, v, nb)))
+		goto out;
+	if (rovers(d, v, nb, l, &w, &nr) != 0 || !(b = calloc(nb ? nb : 1, sizeof *b)))
 		goto out;
 	for (i = 0; i < nb; i++) {
 		b[i] = v[i].b;
@@ -568,6 +669,8 @@ static int calculer(const mh_config *cfg, donnees *d, char *const *mps, const si
 out:
 	free(b);
 	free(w);
+	if (l)
+		listes_liberer(l, PQntuples(d->comptes));
 	free(v);
 	free(txt);
 	return rc;
@@ -621,6 +724,7 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto fields;
 	}
+	d.limiter = mh_near_suit_droits(&c->app->cfg) == 1;
 	if (charger(c, db, noms.data, f[2].b, seule, &d, &reste) != 0)
 		goto fields;
 	/* Le calcul se fait sans garder de connexion. */
@@ -657,6 +761,7 @@ done:
 	mh_bases_choix_liberer(&ch);
 	mh_buf_free(&noms);
 	PQclear(reste);
+	PQclear(d.comptes);
 	json_decref(d.releve);
 	free(d.pos);
 	mh_user_free(&u);

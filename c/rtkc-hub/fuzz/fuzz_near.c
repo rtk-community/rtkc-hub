@@ -35,6 +35,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	if (!(a > 0.0 && a <= 1e7))
 		abort();
 
+	(void)mh_near_droits((const char *)data, size);
+
+	/* Un rover sur deux : compte limité aux bases de rang pair. */
+	static const int paires[8] = {0, 2, 4, 6, 8, 10, 12, 14};
 	mh_near_base b[16];
 	mh_near_rover r[16];
 	size_t nb = 0, nr = 0;
@@ -46,7 +50,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		if (k & 1)
 			b[nb++] = (mh_near_base){la, lo, k & 2, k & 4};
 		else
-			r[nr++] = (mh_near_rover){k & 2, la, lo, (int)(k >> 3) - 1};
+			r[nr++] = (mh_near_rover){k & 2, la, lo, (int)(k >> 3) - 1, k & 4, paires, 8};
 	}
 	mh_near_bilan o;
 	if (mh_near_simuler(b, nb, r, nr, a, 50.0, &o) != 0)
