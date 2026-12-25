@@ -172,7 +172,7 @@ Open `http://<hub address>/` and log in (the `admin` account is created during i
   **Home** (Overview) · **Bases** (List, Base signal, Moderation, Pairing requests, Bench,
   Decipede, Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
   (Alerts, Reports, AI agents, Thresholds and escalation) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
-  GNSS processing, Weather and ionosphere) · **System** (Server, Updates, Public casters, Resources, Move data to SSD, Accounts).
+  SSR and PPP, Weather and ionosphere) · **System** (Server, Updates, Public casters, Public pages, Disks, Accounts).
   **My account** (role, notifications, password) opens by clicking your name, top right. Page
   addresses have not changed: an old link or bookmark opens the same page. The "owner" role only
   sees its own bases.
@@ -1115,7 +1115,7 @@ line, not redone.
   `usb-storage.quirks=VID:PID:u`), disk detected but not mounted, and **SSD mounted but not used by
   the Station** with the reasons (read-only for the service, which only writes to
   its configuration folder and its data folder; folder owned by another account; relative
-  recording folder, hence under the configuration folder) and a pointer to **System › Disks and data › SSD move**;
+  recording folder, hence under the configuration folder) and a pointer to **System › Disks**;
   USB devices (over-current, enumeration errors, UAS), kernel log summary, boots and **abrupt
   shutdowns**.
 - **Logs**, as in RTKBase: the **station** log (since its start), the **service** journal
@@ -1930,7 +1930,7 @@ the window is recorded but nothing reads it.
 
 **Where to declare it.**
 
-- In the **C hub** back-office: **System › Standby › State and controls** menu, **Maintenance windows** tab (declare and
+- In the **C hub** back-office: **System › Standby › State and controls** menu, **Maintenance windows** section (declare and
   cancel: administrator; read: staff). **Off by default**: set `MH_MAINTENANCE_DIR` in the C hub's
   configuration, as an absolute path: the folder where the bench reads the `fenetres.jsonl` file,
   `/var/lib/rtkc/maintenance` on the hub machine (old folder accepted) (if the hub runs in a container, that folder
@@ -1983,7 +1983,7 @@ snapshots) only with `--appliquer`, never writes to the database (read-only sess
 stops nothing. It is **off by default** (`actif=non`, exit code 3). Its output holds table and column
 names, numbers and fingerprints only: no data row, no password.
 
-Settings live in the **C hub** back-office (**System › Standby › State and controls**, **Cutover checks** tab; staff can
+Settings live in the **C hub** back-office (**System › Standby › State and controls**, **Cutover checks** section; staff can
 read, administrators can change), closed by default and opened with `MH_BASCULE_DIR` (absolute path of
 the settings and snapshots folder). Changes are still made on the command line with `--appliquer`; the
 page runs nothing.
@@ -2006,8 +2006,8 @@ list.
 
 The former Rust hub sets no policy: there the tab shows "Disponible avec le hub C".
 
-**Where:** **System › Public pages › Advanced** menu, **Sécurité** tab. All staff can see the tab; only an
-administrator can change the mode.
+Under **System › Public pages**, expand **Advanced**.
+All staff can view the settings. Only an administrator can change the mode.
 
 **Two modes:**
 

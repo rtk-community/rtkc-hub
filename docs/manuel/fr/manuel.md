@@ -173,7 +173,7 @@ Ouvrir `http://<adresse du hub>/` et se connecter (compte `admin` créé à l'in
   **Accueil** (Vue d'ensemble) · **Bases** (Liste, Signal des bases, Modération, Appairages, Banc,
   Decipede, Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
   (Alertes, Rapports, Agents IA, Seuils et escalade) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
-  Calculs GNSS, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Ressources, Déplacement SSD,
+  SSR et PPP, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Pages publiques, Disques,
   Comptes). **Mon compte** (rôle, notifications, mot de passe) s'ouvre en cliquant sur son nom, en
   haut à droite. Les adresses des pages n'ont pas changé : un ancien lien ou favori ouvre la même
   page. Le rôle « propriétaire » ne voit que ses bases.
@@ -1143,8 +1143,7 @@ chaîne, il est repris dans la ligne (« constat repris des agents »), pas refa
   détecté et monté sur /mnt/…, non utilisé : enregistrements sur la carte SD », avec les raisons :
   montage en lecture seule pour le service, qui n'écrit que dans son dossier de configuration et
   son dossier de données ; dossier appartenant à un autre compte ; dossier d'enregistrement en
-  chemin relatif, donc sous le dossier de configuration) et renvoi vers **Système › Disques et
-  données › Déplacement SSD** ; appareils USB (surintensité, erreurs d'énumération, UAS),
+  chemin relatif, donc sous le dossier de configuration) et renvoi vers **Système › Disques** ; appareils USB (surintensité, erreurs d'énumération, UAS),
   résumé du journal du noyau, démarrages et **arrêts brutaux** (fin du démarrage précédent lue dans
   le journal, s'il est gardé).
 - **Journaux**, comme dans RTKBase : journal de la **station** (depuis son démarrage), du
@@ -2002,7 +2001,7 @@ sans banc, la fenêtre est notée mais rien ne la lit.
 
 **Où la déclarer.**
 
-- Dans le back-office du **hub C** : menu **Système › Secours › État et contrôles**, onglet **Fenêtres de maintenance**
+- Dans le back-office du **hub C** : menu **Système › Secours › État et contrôles**, bloc **Fenêtres de maintenance**
   (déclarer et annuler : administrateur ; lire : équipe). **Éteint par défaut** : il faut régler
   `MH_MAINTENANCE_DIR` dans la configuration du hub C, avec un chemin absolu : le dossier où le banc
   lit le fichier `fenetres.jsonl`, `/var/lib/rtkc/maintenance` sur la machine du hub (ancien dossier accepté) (si le hub
@@ -2061,7 +2060,7 @@ ces preuves.
 - Ses sorties ne contiennent que des noms de tables et de colonnes, des nombres et des empreintes
   SHA-256 : aucune ligne de données, aucun mot de passe.
 
-**Où le régler.** Dans le back-office du **hub C** : menu **Système › Secours › État et contrôles**, onglet **Contrôle de
+**Où le régler.** Dans le back-office du **hub C** : menu **Système › Secours › État et contrôles**, bloc **Contrôle de
 bascule** (lecture pour l'équipe, changement pour un administrateur). L'onglet est fermé par défaut : il
 s'ouvre avec `MH_BASCULE_DIR` (chemin absolu du dossier des réglages et des relevés). L'ancien hub Rust
 n'a pas cet onglet (la page le dit) ; le fichier `reglages.conf` du dossier peut alors s'écrire à la
@@ -2109,8 +2108,8 @@ page du hub, le navigateur le refuserait, parce que ce script n'est pas dans la 
 
 L'ancien hub Rust ne pose aucune politique : l'onglet y affiche « Disponible avec le hub C ».
 
-**Où :** menu **Système › Pages publiques › Avancé**, onglet **Sécurité**. Tout le personnel voit l'onglet ; seul un
-administrateur change le mode.
+Dans **Système › Pages publiques**, ouvrez le volet **Avancé**.
+Tout le personnel peut le consulter. Seul un administrateur peut changer le mode.
 
 **Deux modes :**
 
