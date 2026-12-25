@@ -338,6 +338,41 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       if (vue !== AUCUN || devVisible) { await capture(s, 'page-' + (devVisible ? 'aucune-version' : quoi.normalize('NFD').replace(/[^a-z ]/gi, '').replace(/ +/g, '-').toLowerCase()), true); }
       await s.fermer();
     }
+    // Quand la page dit « La relancer avec « X » », le bouton X est visible, quel que soit l'état lu ; un
+    // compte sans ce bouton lit qui peut relancer. Tous les états où une mise à jour est restée inachevée.
+    const INACHEVE = { unfinished: true };
+    const nonVerif = { state: 'non_verifiable', reason: 'unfinished' };
+    for (const [quoi, release] of [
+      ['version proposée', Object.assign({}, DISPO, INACHEVE)],
+      ['inachevée, rien d’autre à dire', Object.assign({}, VIDE, nonVerif, INACHEVE)],
+      ['inachevée, version connue', Object.assign({}, DISPO, nonVerif, INACHEVE)],
+      ['raison seule, sans l’indicateur', Object.assign({}, VIDE, nonVerif)],
+      ['lecture ratée', Object.assign({}, VIDE, { state: 'non_verifiable', reason: 'failed' }, INACHEVE)],
+      ['code modifié sur place', Object.assign({}, VIDE, { state: 'divergente' }, INACHEVE)],
+      ['aucune version proposée', Object.assign({}, VIDE, { state: 'aucune_proposee' }, INACHEVE)],
+      ['aucune version publiée', Object.assign({}, VIDE, { state: 'aucune_publiee', installed_tag: null }, INACHEVE)],
+    ]) {
+      for (const [suite, vue] of [['', AUCUN], [', échec de la version', fini('echec')], [', échec du code en développement', fini('echec', { action: 'hub-update' })]]) {
+        for (const role of ['admin', 'operator']) {
+          const s = await ouvrir({ page: 'mises-a-jour.html', suivi: vue, release, role });
+          await s.bloc.locator('[data-version-etat]').waitFor();
+          if (role === 'admin' && vue !== AUCUN) { await s.b.waitFor(); }
+          const t = (await s.bloc.locator('main').innerText()).replace(/\s+/g, ' '), nommes = Array.from(t.matchAll(/La relancer avec « ([^»]+) »/g), (m) => m[1].trim());
+          for (const nom of nommes) { ok(await s.bloc.locator('main').getByRole('button', { name: nom, exact: true }).isVisible(), quoi + suite + ' : le bouton « ' + nom + ' » nommé est visible'); }
+          const reprendre = await s.bloc.locator('[data-reprendre]').count();
+          if (role === 'admin') { eq(nommes.length, reprendre ? 0 : 1, quoi + suite + ' : une seule façon de relancer'); }
+          else { eq([nommes.length, reprendre, /Un administrateur du hub doit la relancer/.test(t)], [0, 0, true], quoi + suite + ' : opérateur, renvoyé à un administrateur'); }
+          await s.fermer();
+        }
+      }
+    }
+    // Un seul numéro de version, en titre ; « aucune exactement » quand le code vient de la branche.
+    for (const [tag, titre, ligne] of [['v1.0.0', 'Hub 1.0.0', 0], ['v1.0.0-rc.3', 'Hub 1.0.0-rc.3', 0], [null, 'Hub 1.0.0', 1]]) {
+      const s = await ouvrir({ page: 'mises-a-jour.html', suivi: AUCUN, release: Object.assign({}, VIDE, { state: 'a_jour', installed_tag: tag }) });
+      await s.bloc.locator('[data-version-etat]').waitFor();
+      eq([await s.bloc.locator('main').getByText(titre, { exact: true }).count(), await s.bloc.locator('main').getByText('Version publiée installée').count()], [1, ligne], 'version installée ' + tag + ' : dite une fois, en titre');
+      await s.fermer();
+    }
     for (const [action, titre, corps] of [['hub-update@v1.0.1', /Installer la version 1\.0\.1 du hub \?/, 'hub-update@v1.0.1'], ['hub-update', /Mettre à jour le hub \?/, 'hub-update']]) {
       const s = await ouvrir({ page: 'mises-a-jour.html', suivi: fini('echec', { action }), release: DISPO, largeur: 390 });
       const b = s.bouton('Reprendre la mise à jour');

@@ -55,9 +55,10 @@
         stale: "La dernière lecture réussie est trop ancienne.",
         partial: "Une partie de la liste des versions publiées n’a pas pu être lue.",
         history: "La machine n’a pas pu comparer le code installé avec les versions publiées.",
-        unfinished: "Une mise à jour du hub n’est pas allée au bout : le code est récupéré, mais il n’est pas en service. La relancer avec « Mettre à jour le hub »." },
+        unfinished: "Une mise à jour du hub n’est pas allée au bout : le code est récupéré, mais il n’est pas en service." },
+      vRelancer: { hub: "La relancer avec « Mettre à jour le hub ».", version: "La relancer avec « Mettre à jour ».", lecteur: "Un administrateur du hub doit la relancer." },
       vInconnu: "On ne sait pas si une version attend.", vEncore: "Cette version était proposée à la dernière recherche réussie ; on ne sait pas si elle l’est encore, ni s’il y en a une plus récente.",
-      vInacheve: "La dernière mise à jour n’est pas allée au bout : le code est récupéré, mais il n’est pas en service. La relancer avec « Mettre à jour ».", codeRecup: "Code récupéré, pas en service",
+      vInacheve: "La dernière mise à jour n’est pas allée au bout : le code est récupéré, mais il n’est pas en service.", codeRecup: "Code récupéré, pas en service",
       vMain: { securite: function (v) { return "Une faille de sécurité est corrigée dans la version " + v + "."; }, "defaut-grave": function (v) { return "Un défaut grave est corrigé dans la version " + v + "."; } },
       vMainAide: "Le code de ce hub a été modifié sur place : elle ne peut pas être installée d’ici, il faut la reprendre à la main sans attendre.",
       vGravite: "Gravité déclarée", vGravites: { normale: "ordinaire", securite: "faille de sécurité corrigée", "defaut-grave": "défaut grave corrigé" },
@@ -137,9 +138,10 @@
         stale: "The last successful reading is too old.",
         partial: "Part of the list of published versions could not be read.",
         history: "The machine could not compare the installed code with the published versions.",
-        unfinished: "A hub update did not complete: the code was fetched but is not in service. Run it again with “Update the hub”." },
+        unfinished: "A hub update did not complete: the code was fetched but is not in service." },
+      vRelancer: { hub: "Run it again with “Update the hub”.", version: "Run it again with “Update”.", lecteur: "A hub administrator has to run it again." },
       vInconnu: "Whether a version is waiting is not known.", vEncore: "This version was offered at the last successful search; whether it still is, or whether there is a newer one, is not known.",
-      vInacheve: "The last update did not complete: the code was fetched but is not in service. Run it again with “Update”.", codeRecup: "Code fetched, not in service",
+      vInacheve: "The last update did not complete: the code was fetched but is not in service.", codeRecup: "Code fetched, not in service",
       vMain: { securite: function (v) { return "A security flaw is fixed in version " + v + "."; }, "defaut-grave": function (v) { return "A serious defect is fixed in version " + v + "."; } },
       vMainAide: "The code of this hub was changed locally: that version cannot be installed from here and must be merged by hand without waiting.",
       vGravite: "Declared severity", vGravites: { normale: "ordinary", securite: "security flaw fixed", "defaut-grave": "serious defect fixed" },
@@ -264,9 +266,12 @@
     if (v && !v.announced) { h += p(x.vAvant); }
     // Construction ratée : la version est encore proposée, mais son code est déjà là sans être en service. Déjà
     // dit au-dessus de « Reprendre » quand ce bouton est là.
-    if (r.unfinished && !reprise && (v || r.reason !== "unfinished")) { h += p("<strong>" + esc(v ? x.vInacheve : x.vRaison.unfinished) + "</strong>"); }
+    // Le bouton nommé est toujours sur la page (hubPanneau le sort alors d'« Avancé ») ; un lecteur, qui n'a pas
+    // de bouton, apprend qui peut relancer.
+    var relancer = " " + (admin ? x.vRelancer[v ? "version" : "hub"] : x.vRelancer.lecteur);
+    if ((r.unfinished || r.reason === "unfinished") && !reprise && (v || r.reason !== "unfinished")) { h += p("<strong>" + esc(v ? x.vInacheve : x.vRaison.unfinished) + "</strong>" + esc(relancer)); }
     if (r.state === "non_verifiable" && !(reprise && r.reason === "unfinished")) {
-      h += p((v ? "<strong>" + x.vEtat.non_verifiable + ".</strong> " : "") + esc(x.vRaison[r.reason] || x.vRaison.failed) +
+      h += p((v ? "<strong>" + x.vEtat.non_verifiable + ".</strong> " : "") + (r.reason !== "unfinished" ? esc(x.vRaison[r.reason] || x.vRaison.failed) : v ? "" : esc(x.vRaison.unfinished + relancer)) +
         (/^(history|unfinished)$/.test(r.reason) ? "" : " " + (vu ? x.vEncore : x.vInconnu)));
     } else if (x.vPlus[r.state] && !m) { h += p(esc(x.vPlus[r.state])); }
     if (r.installed_suspended) { h += p(x.vSuspendue); }
@@ -289,11 +294,12 @@
     // Sans révision lue, un retard de 0 (agents d'avant) ne veut pas dire « à jour ».
     var nouveau = up.hub_rev && typeof up.hub_behind === "number" ? up.hub_behind : null;
     var c = '<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px"><span style="font-size:15px;font-weight:600">' +
-      esc(x.hubV(inv.hub_version || x.versionInc)) + "</span>" + (d.version ? "" : '<span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' +
+      // Un seul numéro : celui de la version publiée installée (il porte aussi « -rc.1 »), sinon celui du programme.
+      esc(x.hubV(d.version && d.version.installed_tag ? sansV(d.version.installed_tag) : inv.hub_version || x.versionInc)) + "</span>" + (d.version ? "" : '<span style="font-size:13.5px;color:var(--ink2);line-height:1.5">' +
       esc(texteHub(up, nouveau, x)) + "</span>") + "</div>";
     var admin = role(d, "admin"), rep = admin ? aReprendre(d) : null, dev = "", vu = d.version;
     // Aucune version publiée, ou mise à jour inachevée sans version à montrer : le dernier code est l'action utile.
-    var utile = !vu || vu.state === "aucune_publiee" || vu.unfinished && !vu.version;
+    var utile = !vu || vu.state === "aucune_publiee" || (vu.unfinished || vu.reason === "unfinished") && !vu.version;
     var boutonDev = admin && !(rep && rep.action === "hub-update") ? S.bouton(x.installer, { plein: utile && !rep, icone: "horloge", maj: true, act: "hub-update" }) : "";
     if (rep) {
       c += '<div data-reprendre style="margin:0 0 14px"><p style="margin:0;font-size:13.5px;line-height:1.5">' + esc(x.reprendreX(ETAPES[lg][rep.etape])) + "</p>" +
@@ -303,7 +309,7 @@
       // Hub C : c'est la version publiée qui compte ; les changements de la branche sont dits à part.
       c += versionPubliee(d, lg, x, rep && rep.action);
       if (releve(up)) {
-        c += S.cle(x.vPubInst, vu.installed_tag ? esc(sansV(vu.installed_tag)) : x.vPubAucune) + S.cle(vu.unfinished ? x.codeRecup : x.codeInst, up.hub_rev ? esc(up.hub_rev) : x.nonVerif);
+        c += (vu.installed_tag ? "" : S.cle(x.vPubInst, x.vPubAucune)) + S.cle(vu.unfinished ? x.codeRecup : x.codeInst, up.hub_rev ? esc(up.hub_rev) : x.nonVerif);
         dev = S.cle(esc(x.branche(brancheDe(up, x))), x.brancheN(nouveau));
         if (nouveau) { dev += '<p style="margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--mut);overflow-wrap:anywhere">' + esc(nouveautes(up, nouveau, x).trim()) + "</p>"; }
       } else { c += S.cle(x.codeInst, x.nonVerif); }
