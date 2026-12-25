@@ -533,6 +533,27 @@ function fauxCaster() {
     };
     eq(await bascule('#gn-en', false), ['gn-en', null], '[ginan : clavier] éteint à la barre d\'espace : focus gardé');
     eq(await bascule('#gn-en', true), ['gn-en', null], '[ginan : clavier] allumé à la barre d\'espace : focus gardé');
+    { // Relevé qui montre d'autres services sans Ginan : allumé, mais rien ne sera publié : orange, pas vert.
+      const res = (await api(p, 'GET', '/api/v1/host/resources')).j;
+      const observation = Object.assign({}, res.observation, { fresh: true, services: [{ service: 'caster', mem_bytes: 1000000 }] });
+      await p.route('**/api/v1/host/resources', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, res, { observation })) }));
+      // Ce banc n'a pas de caster : son avertissement, qui passerait devant, est retiré de la réponse du hub.
+      await p.route('**/api/v1/ssr', async (q) => {
+        if (q.request().method() !== 'PATCH') { return q.continue(); }
+        const rep = await q.fetch(), corps = await rep.json();
+        delete corps.caster_warning;
+        return q.fulfill({ response: rep, json: corps });
+      });
+      await ouvrir(p, 'ginan.html');
+      const ton = async (motif) => [await message(p, motif), /--ok\)/.test(await main(p).locator('.msg').first().getAttribute('style')) ? 'vert' : 'orange'];
+      await bascule('#gn-en', false);
+      eq(await ton(/éteint/), ['Ginan éteint.', 'vert'], '[ginan : interrupteur] éteint : vert');
+      await bascule('#gn-en', true);
+      eq(await ton(/allumé/), ['Ginan allumé dans le hub, mais son programme n’est pas installé : rien n’est publié.', 'orange'], '[ginan : interrupteur] allumé sans programme : orange');
+      await p.unroute('**/api/v1/ssr');
+      await p.unroute('**/api/v1/host/resources');
+      await ouvrir(p, 'ginan.html');
+    }
     const panne = async (chemin, id) => {
       let envois = 0;
       await p.route('**' + chemin, (q) => { if (q.request().method() === 'GET') return q.continue(); envois++; return new Promise((f) => setTimeout(f, 400)).then(() => q.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"panne"}' })); });

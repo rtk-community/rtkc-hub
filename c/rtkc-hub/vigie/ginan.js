@@ -644,10 +644,10 @@
       envoi = false;
       main.querySelectorAll("button[aria-busy]").forEach(function (x) { x.removeAttribute("aria-busy"); });
       var occuper = function (bt) { if (envoi) { return false; } envoi = true; bt.setAttribute("aria-busy", "true"); return true; };
-      var envoyer = function (bt, chemin, corps, texte) {
+      var envoyer = function (bt, chemin, corps, texte, sorte) {
         if (!occuper(bt)) { return; }
         o.api(chemin, { methode: "PATCH", corps: corps }).then(function (r) {
-          message = { sorte: r && r.caster_warning ? "warn" : "ok", texte: r && r.caster_warning ? r.caster_warning : texte }; orbChoix = null; o.rafraichir();
+          message = { sorte: r && r.caster_warning ? "warn" : sorte || "ok", texte: r && r.caster_warning ? r.caster_warning : texte }; orbChoix = null; o.rafraichir();
         }, echec);
       };
       var b = $("gn-notes");
@@ -679,7 +679,7 @@
           var mp = $("gn-mp");
           if (orbChoix || (mp && mp.value.trim() !== String(d.ssr.config.ginan_mountpoint || ""))) { deplie = true; dire("warn", m.brouillon); return; }
           if (!VR.confirmer(allumerG ? t.allumerQ[pr] : t.eteindreQ(d.ssr.config.ginan_mountpoint || "GINAN0"))) { return; }
-          envoyer(be, "/api/v1/ssr", { ginan_enabled: allumerG }, !allumerG ? m.gOff : pr === "absent" ? m.gOnAbsent : m.gOn);
+          envoyer(be, "/api/v1/ssr", { ginan_enabled: allumerG }, !allumerG ? m.gOff : pr === "absent" ? m.gOnAbsent : m.gOn, allumerG && pr === "absent" ? "warn" : "ok");
         });
       }
       // Lecture du flux de Ginan (administrateur) : allumer ou éteindre, puis relire la page.
