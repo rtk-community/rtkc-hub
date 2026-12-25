@@ -78,13 +78,6 @@
 .bm .ru small {color:var(--mut);margin-top:5px;}
 .bm .at {list-style:none;padding:0;}
 .bm summary {cursor:pointer; padding:14px 0;}
-@media (max-width:680px) {
-  .bm .lg1 {display:grid;grid-template-columns:32px minmax(0,1fr) 44px;}
-  .bm .lg1 .mi {grid-column:1;grid-row:1;}
-  .bm .lg1 .qui {grid-column:2;grid-row:1;}
-  .bm .lg1 .chv {grid-column:3;grid-row:1;}
-  .bm .lg1 .mo,.bm .lg1 .ef,.bm .lg1 .bt {grid-column:1/-1;grid-row:auto;}
-}
 .bm .m-mail,.bm .m-juge{--n:var(--mut)}
 .bm .mi,.bm .nic{aspect-ratio:1;align-self:start;flex-shrink:0}
 .bm .mi svg,.bm .nic svg,.bm .pmot svg{flex-shrink:0}

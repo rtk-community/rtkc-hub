@@ -606,7 +606,7 @@
       if (d.bases.some(function(b){return b.near;})) {choix+="<p>"+tr("Dans les trois cas, NEAR ne donne plus une base dont l’antenne a bougé.","In all three cases, NEAR no longer gives a base whose antenna has moved.")+"</p>";}
     }
     var ic=d.incert||{};
-    return '<section class="p c12" id="bm-regles">'+VR.tete("reglages",tr("Ce que le hub fait seul","What the hub does on its own"))+
+    return '<section class="p c7" id="bm-regles">'+VR.tete("reglages",tr("Ce que le hub fait seul","What the hub does on its own"))+
       (op && (initial||st.reste||!complet)?bouton(st.reste?tr("Réessayer","Retry"):tr("Allumer les règles conseillées","Turn on the recommended rules"),
         "conseil","",complet?"":"disabled")+(cfg.enabled===false?tr(" Allume aussi la surveillance."," Turns monitoring on too."):""):"")+
       '<div class="bm-cols"><div><h3>'+tr("Il agit","Actions")+'</h3>'+
@@ -630,7 +630,7 @@
   }
   function historique(d) {
     var r=st.historique||d.regles?.history||[], t=T[lg()];
-    return '<section class="p c12" id="bm-historique">'+VR.tete("horloge",tr("Derniers changements","Recent changes"))+
+    return '<section class="p" id="bm-historique">'+VR.tete("horloge",tr("Derniers changements","Recent changes"))+
       (!d.regles?"?":!r.length?tr("Aucun changement.","No changes."):"")+
       r.slice(0,st.changements).map(function(e){
         return '<p><b>'+esc(e.mountpoint)+'</b> · '+esc(t.etats[e.to]||e.to)+' · '+esc(e.reason||"")+' · '+
@@ -644,7 +644,7 @@
     var effectifs=Array.from(d.lignes.values());
     var mer=effectifs.filter(function(x){return x.f.mer || x.sit==="offshore";}).length;
     var muettes=effectifs.filter(function(x){return x.f.muette || x.w.verdict==="silent";}).length;
-    return '<section class="p c12" id="bm-ensemble">'+VR.tete("reglages",tr("Toutes les bases","All bases"),String(total??"?"))+
+    return '<section class="p" id="bm-ensemble">'+VR.tete("reglages",tr("Toutes les bases","All bases"),String(total??"?"))+
       Object.keys(t.etats).map(function(k){
         var n=stats?(stats[k]||0):"?";
         return '<a href="bases.html">'+t.etats[k]+' '+n+'</a> '+(total&&k!=="archived"?'<meter min="0" max="'+total+'" value="'+n+'"></meter> ':"");
@@ -726,7 +726,7 @@
         '<p class="nt">'+tr("Une base silencieuse peut revenir seule. Après 30 jours, vous pouvez l’archiver.","A silent base may come back on its own. After 30 days you can archive it.")+'</p><ul class="at">'+sils.slice(0,st.sil).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
         (sils.length>st.sil?bouton(tr("Afficher la suite","Show more"),"suite-s"):"")+'</section>';}
     }
-    return h+regles(d,op)+historique(d)+(tous.length?ensemble(d,op):"")+"</div>";
+    return h+regles(d,op)+'<div class="c5 dr">'+historique(d)+(tous.length?ensemble(d,op):"")+"</div></div>";
   }
   function confirmation(mp) {
     var p=st.confirmation;

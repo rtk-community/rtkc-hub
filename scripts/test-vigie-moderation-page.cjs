@@ -30,7 +30,7 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
       moved_action:ok?'notify':'custom',thresholds:{silent_min:30,altitude_m:50},findings:ok?[]:[
         {mountpoint:'TEST5',code:'hors_plaque',deviation_mm_yr:9,seen_at:null},
         {mountpoint:'TEST6',code:'altitude',measured_m:42,declared_m:820,source:'ppp'}],history:[]};
-},async ({main,page,etat,appels})=>{
+},async ({main,page,etat,appels,photo})=>{
   if(etat==='proprietaire') {assert(!appels.some(p=>p.startsWith('/api/v1/watch')||p.startsWith('/api/v1/bases?')));return;}
   assert(appels.includes('/api/v1/watch/bases?codes=1&limit=5000'));
   if(etat==='muet'){
@@ -42,6 +42,13 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
   assert.equal(await main.locator('#bm-regles').count(),1);
   if(etat==='partiel')assert.equal(await main.locator('#bw-muette').count(),0);
   if(etat==='lecture')assert.equal(await main.locator('[role="switch"]').count(),0);
+  if (await page.evaluate(()=>innerWidth===1440)) {
+    const gauche=await main.locator('#bm-regles').boundingBox(), droite=await main.locator('#bm-historique').boundingBox();
+    assert(gauche.x+gauche.width<=droite.x && Math.abs(gauche.y-droite.y)<3);
+  }
+  for(const taille of await main.locator('.at .lg1 .mi').evaluateAll(l=>l.map(el=>[el.offsetWidth,el.offsetHeight]))) {
+    assert.deepEqual(taille,[44,44]);
+  }
   if(etat==='grand') {
     assert(appels.includes('/api/v1/bases?limit=2000&offset=2000'));
     await main.locator('#bm-recherche').fill('TEST2430');
@@ -51,6 +58,7 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     await main.locator('[data-op=detail][data-mp=TEST0]').click();
     await main.locator('[data-op=quarantaine][data-mp=TEST0]').first().click();
     await main.locator('#bm-question').waitFor();
+    await photo('-confirmation');
     await page.keyboard.press('Escape');
     assert.equal(await main.locator('#bm-question').count(),0);
   }
