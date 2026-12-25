@@ -389,7 +389,7 @@ ITRF2020 and ETRF2000.
 
 ### SSR sources and combination
 
-**GNSS processing** page (formerly Engine) › sources: host, port, TLS, mountpoint, failover group and priority,
+In **Network › SSR and PPP › SSR sources**, enter the host, port, TLS, mountpoint, failover group and priority,
 credentials (stored server-side, never displayed again) or environment variable.
 
 - **Read sourcetable**: reads the **public** sourcetable of the given caster, **without

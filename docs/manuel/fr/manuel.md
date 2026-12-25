@@ -390,7 +390,7 @@ ITRF2020 et ETRF2000.
 
 ### Sources SSR et combinaison
 
-Page **Calculs GNSS** (ancien nom : Moteur) › sources : hôte, port, TLS, point de montage, groupe de bascule et priorité,
+Dans **Réseau › SSR et PPP › Sources SSR**, indiquez l’hôte, port, TLS, point de montage, groupe de bascule et priorité,
 identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'environnement.
 
 - **Lire la sourcetable** : lit la sourcetable **publique** du caster indiqué, **sans identifiant**,
