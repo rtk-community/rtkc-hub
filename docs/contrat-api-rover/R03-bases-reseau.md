@@ -39,7 +39,7 @@ fraîche, saine, quels signaux diffuse-t-elle — pour qu'un rover choisisse en 
 | `fresh`, `age_s` | dernière fois que le hub a vu la source vivante sur le caster (sondage du caster et fenêtres QC de 10 s) ; `fresh` faux au-delà de 30 s |
 | `reference_generation` | change quand la coordonnée de référence de la base change (document 4) |
 | `position_verdict` | contrôle de position du réseau : `stable`, `moved`, `ambiguous`, `unknown` (document 9) |
-| `served_by_near` | la base peut être choisie par NEAR (exclue si quarantaine ou trop dégradée) |
+| `served_by_near` | la base peut être choisie par NEAR (exclue si quarantaine ou trop dégradée ; avec le hub C, aussi si un opérateur l’a retirée de NEAR, si son antenne a bougé, ou si elle est réservée) |
 | `reference_frame` | repère de la coordonnée émise par la base : le sien s'il est déclaré, sinon celui du réseau (`ETRF2000` = RGF93 v2b / ETRS89 ; `ITRF2020`). Une position RTK du rover est dans ce repère : l'enregistrer avec chaque point (lot rover R5, 7/11) |
 | `reference_point` | point auquel se rapporte cette coordonnée : `arp`, `apc_l1` (centre de phase L1 : bases Centipède qui annoncent ADVNULLANTENNA ; la hauteur du rover doit alors aller à son propre centre de phase L1) ou `marker` (repère au sol) |
 
