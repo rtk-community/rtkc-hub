@@ -414,9 +414,7 @@
   }
 
   // ---- partie ajoutée
-  function champ(id, libelle, valeur, attrs) {
-    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (attrs || "") + "></div>";
-  }
+  var champ = VC.champ;
   // Interrupteur d'un formulaire : il ne change rien tant que « Enregistrer » n'est pas cliqué.
   function coche(id, libelle, on, dis) {
     return '<label style="display:flex;align-items:center;gap:12px;font-size:14px;line-height:1.5;min-height:44px;padding:4px 0"><input type="checkbox" role="switch" class="interrupteur" id="' + id + '"' + (on ? " checked" : "") + (dis ? " disabled" : "") + ">" + libelle + "</label>";
@@ -459,9 +457,9 @@
       return '<tr><td class="m"><a href="base.html#' + encodeURIComponent(l[0]) + '" style="color:var(--ink)">' + esc(l[0]) + '</a></td><td style="white-space:normal">' + esc(l[1]) + "</td></tr>";
     }), 520)) + "</section>";
   }
-  function pppBases(lg, t, d, op) {
-    var p = d.ppp, cfg = d.ssr.config || {};
-    if (!p) { return '<section class="p c12" id="ppp-bases">' + VR.tete("courbe", t.ppp) + VR.inconnu(lg, t.inconnu) + "</section>"; }
+  function reglagesSatellite(lg,t,d,op) {
+    var p=d.ppp, cfg=d.ssr.config || {};
+    if (!p) {return VR.inconnu(lg,t.inconnu);}
     var st = p.settings || {}, dis = op ? "" : " disabled";
     var designe = d.ssr.config ? !!cfg.ppp_mountpoint : null;
     var form = '<div class="fg fg2">' + champ("pp-mp", t.pMp, cfg.ppp_mountpoint || "", ' maxlength="100" autocomplete="off" list="gn-mps"' + dis) +
@@ -469,6 +467,12 @@
       champ("pp-warn", t.pWarn, st.offset_warn_m, ' type="number" min="0.001" max="10" step="any"' + dis) + "</div>" +
       coche("pp-ar", t.pAr, !!st.ar, !op) + coche("pp-atmo", t.pAtmo, !!st.atmo, !op) + coche("pp-iono", t.pIono, !!st.iono_constraint, !op) +
       VC.note(t.pEffectif(esc(st.ssr_mountpoint), designe, !!st.combined_enabled)) + boutons(op, "pp-ok", t.pEnregistrer, t);
+    return form;
+  }
+  function pppBases(lg, t, d, op) {
+    var p = d.ppp, cfg = d.ssr.config || {};
+    if (!p) { return '<section class="p c12" data-ppp="bases">' + VR.tete("courbe", t.ppp) + VR.inconnu(lg, t.inconnu) + "</section>"; }
+    var st = p.settings || {};
     var bases = Array.isArray(p.bases) ? p.bases : [], warn = Number(st.offset_warn_m) || 0.05;
     var statut = function (b) {
       var s = b.status ? (t.pStatut[b.status] || esc(b.status)) : t.pStatut.aucun;
@@ -490,13 +494,13 @@
     bases.forEach(function (b) { var k = b.status || "aucun"; compte[k] = (compte[k] || 0) + 1; });
     var ordre = ["fixed", "float", "converging", "waiting", "connecting", "down", "error", "no_reference", "aucun"];
     var droite = bases.length ? ordre.filter(function (k) { return compte[k]; }).map(function (k) { return t.pStatut[k] + " " + n(compte[k], lg); }).join(" · ") : n(0, lg);
-    return '<section class="p c12" id="ppp-bases">' + VR.tete("courbe", t.ppp, droite) + VC.note(t.pppP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + liste + "</section>";
+    return '<section class="p c12" data-ppp="bases">' + VR.tete("courbe", t.ppp, droite) + VC.note(t.pppP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + liste + "</section>";
   }
   function voisines(lg, t, d, op) {
     var st = d.ppp && d.ppp.settings;
     if (!st) { return ""; }
     var dis = op ? "" : " disabled";
-    return '<section class="p c12" id="ppp-voisines">' + VR.tete("base", t.voisines) + VC.note(t.voisinesP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) +
+    return '<section class="p c12" data-ppp="voisines">' + VR.tete("base", t.voisines) + VC.note(t.voisinesP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) +
       '<div class="fg fg2">' + champ("pv-km", t.vKm, st.rtk_max_km, ' type="number" min="1" max="500" step="any"' + dis) + champ("pv-n", t.vN, st.rtk_neighbours, ' type="number" min="1" max="6" step="1"' + dis) + "</div>" +
       boutons(op, "pv-ok", t.vEnregistrer, t) + "</section>";
   }
@@ -843,8 +847,13 @@
     return (message ? VR.message(message.sorte,message.texte) : "") + combinaison(lg,TXT[lg],d,op);
   };
   VC.reglagesPosition = function (lg,d,op) {
-    return (message ? VR.message(message.sorte,message.texte) : "") +
-      pppBases(lg,TXT[lg],d,op) + voisines(lg,TXT[lg],d,op);
+    var t=TXT[lg], en=lg==="en", attend=!d.ppp || !d.ssr;
+    var attente=d.reglagesLus ? VR.inconnu(lg,t.inconnu) : (en?"Loading…":"Chargement…");
+    return '<section class="p c12 plis">'+(message ? VR.message(message.sorte,message.texte) : "") +
+      VC.pli("ppp-bases",en?"All PPP measurements":"Toutes les mesures PPP","",attend?attente:pppBases(lg,t,d,op)) +
+      VC.pli("ppp-reglages",en?"Satellite check settings":"Réglages du contrôle par satellite","",attend?attente:reglagesSatellite(lg,t,d,op)) +
+      VC.pli("ppp-voisines",en?"Neighbour check settings":"Réglages du contrôle par les voisines","",attend?attente:voisines(lg,t,d,op)) +
+      "</section>";
   };
   VC.brancherCalcul = definition.brancher;
   VC.courbeDemo = function (lg,x) { return convergence(lg,TXT[lg],x) + comparaison(lg,TXT[lg],x); };
