@@ -37,7 +37,8 @@
 /* Moyenne PPP, instant de la dernière solution, point auquel elle se rapporte et réglages. */
 #define SQL_ADOPTION_MOYENNE                                                                       \
 	"SELECT mean_x, mean_y, mean_z, mean_n, at, feed->>'point', " SQL_MOYENNE_REGLAGES            \
-	" FROM base_ppp_state WHERE mountpoint = $1"
+	", COALESCE(fixed AND status <> 'down' AND at > now() - interval '10 minutes' "            \
+	"AND at <= now(), false) FROM base_ppp_state WHERE mountpoint = $1"
 
 #define SQL_ADOPTION_GENERATION                                                                    \
 	"SELECT COALESCE((SELECT reference_generation FROM station_state WHERE mountpoint = $1), 0)"

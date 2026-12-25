@@ -174,15 +174,24 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	mh_qfield q[2] = {{.name = "min_n", .type = MH_Q_I64}, {.name = "expected_generation", .type = MH_Q_I64}};
+	mh_qfield q[] = {{.name = "min_n", .type = MH_Q_I64},
+			 {.name = "expected_generation", .type = MH_Q_I64},
+			 {.name = "expected_x", .type = MH_Q_F64},
+			 {.name = "expected_y", .type = MH_Q_F64},
+			 {.name = "expected_z", .type = MH_Q_F64}};
+	const size_t nq = sizeof q / sizeof q[0];
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	size_t mpl;
 	const char *mp = mh_bases_path(c, "mp", &mpl);
-	if (!mp || mh_query(c, q, 2) != 0)
+	if (!mp || mh_query(c, q, nq) != 0)
 		goto done;
 	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
+	if (q[2].present != q[3].present || q[2].present != q[4].present) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "les trois coordonnées de la moyenne sont requises", 0);
+		goto done;
+	}
 	int64_t min_client = q[0].present ? q[0].i : 60;
 	if (min_client < 1)
 		min_client = 1;
@@ -315,6 +324,11 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 		}
 	}
 	char refus[700] = "";
+	/* La génération protège la référence, mais le calcul peut aussi avoir changé
+	 * depuis la confirmation. Comparer les trois valeurs de la ligne qui va servir
+	 * à l'écriture. Les coordonnées du client ne servent jamais de référence. */
+	bool meme_moyenne = !q[2].present || (ok && mh_db_bool(r, 0, 8) &&
+					     q[2].f == x && q[3].f == y && q[4].f == z);
 	bool meme_point = ok && mh_moyenne_au_point(point_null ? nullptr : point, *annoncee ? annoncee : nullptr,
 						    PQgetisnull(r, 0, 5) ? nullptr : PQgetvalue(r, 0, 5), refus,
 						    sizeof refus) &&
@@ -336,6 +350,12 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 			 " attendue) : relisez puis réessayez",
 			 gen_avant, q[1].i);
 		mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
+		goto done;
+	}
+	if (!meme_moyenne) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_CONFLICT, nullptr,
+			     "la moyenne PPP a changé ou la solution n'est plus valable, relisez la position", 0);
 		goto done;
 	}
 	if (!meme_point) {
@@ -502,7 +522,7 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 			      json_pack("{s:s, s:[f,f,f], s:I, s:s}", "source", "ppp", "ecef", x, y, z, "n",
 					(json_int_t)n, "adoption", id));
 done:
-	mh_qfields_free(q, 2);
+	mh_qfields_free(q, nq);
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);
