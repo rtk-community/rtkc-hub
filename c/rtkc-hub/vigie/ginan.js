@@ -250,6 +250,7 @@
   var message = null, orbChoix = null, place = false;
   var retourFocus = "";
   var envoi = false; // écriture en cours : un second clic est ignoré, sans éteindre le bouton (il perdrait le focus)
+  var avance = !!location.hash;
   var installe = false; // volet « Comment l'installer », gardé ouvert lui aussi
   var deplie = false; // volet « Réglages et détails de Ginan » (Ginan éteint), gardé ouvert d'une relecture à l'autre
 
@@ -745,7 +746,7 @@
           VC.note(t.prevoir(Number.isFinite(mem)?n(Math.round(mem/1e9),lg)+(lg==="en"?" GB":" Go"):""))+
           '<a class="li" href="#gn-install">'+T("Comment l’installer","How to install it")+'</a></section>';
         return haut + '<div class="g">' + panneau + taille + installation +
-          '<details class="c12" id="gn-avance"'+(location.hash?" open":"")+'><summary class="deplier">'+T("Réglages et contrôles","Settings and checks")+
+          '<details class="c12" id="gn-avance" data-avance'+(avance?" open":"")+'><summary class="deplier">'+T("Réglages et contrôles","Settings and checks")+
           '</summary><div class="g">'+suite+"</div></details></div>";
       }
       return haut + '<div class="g">' + panneau + bilanProgramme(lg,d,true) + taille + suite + "</div>";
@@ -767,6 +768,8 @@
         main.querySelector("#"+retourFocus)?.focus({preventScroll:true});
         retourFocus = "";
       }
+      var controles = main.querySelector("#gn-avance");
+      if (controles) { controles.addEventListener("toggle", function () { avance=controles.open; }); }
       var budget = main.querySelector("#gn-budget");
       if (budget && !d.demoGinan) { BudgetGinan.brancher(budget,d,o); }
       var lg = o.langue(), t = TXT[lg], m = t.msg;
