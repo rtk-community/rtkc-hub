@@ -24,3 +24,4 @@ essai-positions: $(B)/mh-backoffice-san
 check: vigie-positions-check
 vigie-positions-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-positions.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-positions-adoption.cjs vigie $(B)/gen/vigie

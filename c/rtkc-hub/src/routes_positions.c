@@ -56,6 +56,9 @@ static json_t *positions(mh_db *db, const char *search, int filter, int limit, i
 		"'watch',json_build_object('enabled',enabled,'demote_on_move',auto_degrade AND "
 		"EXISTS(SELECT FROM base_rules WHERE code='deplacee' AND enabled)),"
 		"'mass_move',EXISTS(SELECT FROM alerts WHERE key='fleet:position' AND resolved_at IS NULL),"
+		"'rtk_neighbours',(SELECT rtk_neighbours FROM ssr_config LIMIT 1),"
+		"'ssr_age_s',(SELECT min(ssr_age_s) FROM base_ppp_state WHERE fixed AND at>now()-interval '10 minutes' "
+		"AND at<=now() AND ssr_age_s>=0 AND ssr_age_s<'Infinity'::float8),"
 		"'rtk_max_km',(SELECT rtk_max_km FROM ssr_config LIMIT 1)) FROM watch_config WHERE id=1",0,nullptr,nullptr);
 	json_t *doc = mh_db_ok(cfg) && PQntuples(cfg)==1 ? json_loads(PQgetvalue(cfg,0,0),0,nullptr) : nullptr;
 	PQclear(cfg);
