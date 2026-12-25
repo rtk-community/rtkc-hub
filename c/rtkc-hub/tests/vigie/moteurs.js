@@ -128,7 +128,7 @@ async function navigation(lg, role, file="caster.html") {
     querySelectorAll:query=>query==="[data-lang]"?[block]:query==="[data-lang] > .app"?[app]:[]};
   const run=vm.createContext({
     VIGIE_PAGES:fs.readdirSync(root).filter(f=>f.endsWith(".html")),
-    document:doc,window:{addEventListener() {}},location:{hash:""},clearTimeout,setInterval:()=>0,
+    document:doc,window:{addEventListener() {}},location:{hash:""},clearTimeout,setTimeout:()=>0,setInterval:()=>0,
     MutationObserver:class {observe() {}}, CustomEvent:class {constructor(type) {this.type=type;}},
     fetch:async url=>{
       if (url==="/api/v1/me") comptes++;

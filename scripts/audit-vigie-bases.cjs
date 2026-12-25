@@ -719,10 +719,10 @@ async function phaseCaster(a, session, lecture) {
   await o.ouvrir('/vigie/base.html#AUD1/acces', 'Réglages de la base');
   ok((await o.texte()).includes('Votre compte voit ces réglages sans pouvoir les changer.') && await o.p.locator('[data-lang]:not([hidden]) #rg-ppp_enabled').isDisabled(), 'role-proprio-reglages : lecture seule');
   await o.ctx.close();
-  // Propriétaire sans base : état vide de la maquette.
+  // Propriétaire sans base : le hub en a, son compte n'en a pas.
   const sb = await session('sansbase', a['mdp-comptes']);
-  await sb.ouvrir('/vigie/bases.html', 'Rien encore enregistré');
-  ok((await sb.panneau('Liste des bases').innerText()).includes('dès que la première base sera reliée au hub'), 'liste-vide : état vide (aucune base dans l\'API)');
+  await sb.ouvrir('/vigie/bases.html', 'Aucune base n’est rattachée à votre compte');
+  ok((await sb.panneau('Liste des bases').innerText()).includes('Demandez à l’équipe de ce hub d’y rattacher la vôtre'), 'liste-vide : propriétaire sans base, alors que le hub en a (aucune dans l\'API)');
   await sb.ouvrir('/vigie/base.html', 'Aucune base choisie');
   eq(await sb.main().getByRole('link', { name: 'Revenir à la liste' }).getAttribute('href'), 'bases.html', 'fiche-sans-code : retour à la liste');
   await sb.ctx.close();
