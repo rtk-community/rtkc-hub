@@ -460,6 +460,12 @@ void acces_session_fermer(struct connexion *c)
 	c->empreinte_compte = nullptr;
 }
 
+[[nodiscard]] const struct compte *acces_compte(const struct service *s, const struct connexion *c)
+{
+	const struct compte *e = c->compte != nullptr ? comptes_chercher(&s->fichiers.rover_auth, c->compte) : nullptr;
+	return e != nullptr && e->sessions_max != 0 && strcmp(e->empreinte.texte, c->empreinte_compte) == 0 ? e : nullptr;
+}
+
 // Le fichier des comptes (rechargé) admettrait-il encore cette session ?
 [[nodiscard]] static bool encore_admise(const struct service *s, const struct connexion *c)
 {
@@ -468,12 +474,9 @@ void acces_session_fermer(struct connexion *c)
 	if (c->montage_compte != nullptr && comptes_public(t, c->montage_compte)) {
 		return true;
 	}
-	if (c->compte == nullptr) {
-		return false; // session ouverte sans compte : avant le contrôle, ou point plus public
-	}
-	const struct compte *e = comptes_chercher(t, c->compte);
-	return e != nullptr && strcmp(e->empreinte.texte, c->empreinte_compte) == 0 && e->sessions_max != 0 &&
-	       comptes_droit(t, e, c->montage_compte);
+	// Sans compte : session ouverte avant le contrôle, ou point de montage plus public.
+	const struct compte *e = acces_compte(s, c);
+	return e != nullptr && comptes_droit(t, e, c->montage_compte);
 }
 
 void acces_revalider(struct service *s)

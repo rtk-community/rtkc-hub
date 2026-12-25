@@ -57,6 +57,9 @@ log:        /dev/stderr
 log_level:  INFO
 
 hysteresis_m:     500.0
+# NEAR (et le repli du VBS) ne choisit que parmi les bases que le rover pourrait demander par leur
+# nom : celles de son compte, et celles ouvertes à tous. Sans base réservée, rien ne change.
+near_respect_rights: true
 backlog_socket:   114688
 backlog_evbuffer: 16384
 

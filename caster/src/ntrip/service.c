@@ -1056,6 +1056,7 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 	// les adresses bloquées ne sont coupées qu'au tour suivant de la boucle : leurs rovers sont déplacés
 	// puis coupés, sans danger.
 	near_regler_ppp(s);
+	near_regler(s); // bases mises de côté ou réservées, droits retirés
 	evenements_reglage(s);
 	if (durees_ch) {
 		evenements_clickhouse_regler(s);
@@ -1253,6 +1254,9 @@ static void liberer(struct service *s)
 	historique_arreter(s); // de même : leurs lignes sont écrites
 	apipb_arreter(s);
 	near_liberer(s);
+	if (s->near_minuterie != nullptr) {
+		event_free(s->near_minuterie);
+	}
 	vbs_liberer(s);
 	amont_liberer(s);
 	filtres_liberer(s);

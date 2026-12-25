@@ -67,6 +67,11 @@ struct near_table {
 // Construit l'index de `n` candidats (tableau gardé par l'appelant). Faux si la mémoire manque
 // (table vide).
 [[nodiscard]] bool near_table_construire(struct near_table *t, const struct near_candidat *c, size_t n);
+// Index d'une partie seulement du même tableau : les `n` candidats dont les indices sont donnés
+// (indices lus ici seulement). Deux index sur un même tableau rendent les mêmes adresses : leurs
+// résultats se cumulent (near_chercher_aussi).
+[[nodiscard]] bool near_table_construire_choix(struct near_table *t, const struct near_candidat *c,
+					       const size_t *indices, size_t n);
 void near_table_liberer(struct near_table *t);
 
 struct near_resultat {
@@ -78,6 +83,10 @@ struct near_resultat {
 // Les deux candidats les plus proches de `p`.
 void near_chercher(const struct near_table *t, struct near_position p, struct near_resultat *r);
 
+// Les deux plus proches de `p` parmi ceux de `t` et ceux déjà dans `r` (d'un autre index du même
+// tableau de candidats, même position ; vide au départ). Un candidat des deux n'est gardé qu'une fois.
+void near_chercher_aussi(const struct near_table *t, struct near_position p, struct near_resultat *r);
+
 // Les mêmes par parcours de toute la table (essais et mesure de charge).
 void near_chercher_lineaire(const struct near_candidat *c, size_t n, struct near_position p,
 			    struct near_resultat *r);
@@ -86,7 +95,8 @@ void near_chercher_lineaire(const struct near_candidat *c, size_t n, struct near
 // est encore candidate (sinon elle est quittée malgré l'hystérésis : no-near ou retirée au
 // rechargement) ; `d_courante` : sa distance (si candidate). Rend la base à servir : la plus
 // proche quand il n'y en a pas, ou que la courante n'est plus candidate, ou qu'une autre est
-// plus proche de plus de `hysteresis` m ; sinon la courante (aucun candidat : la courante).
+// plus proche de plus de `hysteresis` m ; sinon la courante. Aucun candidat : la courante si elle
+// est encore candidate (index vide faute de mémoire), sinon nullptr (plus rien à servir).
 [[nodiscard]] void *near_decider(const struct near_resultat *r, void *courante, bool courante_candidate,
 				 float d_courante, double hysteresis);
 

@@ -10,6 +10,11 @@
 // indifférente), avec une position lisible (latitude dans ±90°). Position : celle de la
 // sourcetable. Les candidates sont rangées par point de montage (ordre des octets) : à distance
 // égale, la première l'emporte.
+//
+// Clé near_respect_rights, avec un contrôle des rovers : un rover n'a parmi elles que celles qu'il
+// pourrait demander par leur nom (bases publiques, et celles de son compte). Un index des bases
+// publiques, un par groupe et un par compte limité, chacun fait à la première recherche qui en a
+// besoin : une recherche coûte toujours de l'ordre de log(n), jamais un parcours des bases.
 
 #define _POSIX_C_SOURCE 200809L
 
@@ -22,6 +27,14 @@
 #include "commun/gga.h"
 #include "journal/journal.h"
 #include "ntrip/interne.h"
+
+enum { NEAR_RETRAIT_S = 13 }; // near_regler : après le recalcul à la GGA (10 s), avant les 15 s promises
+
+// Bases vivantes nommées par un groupe ou un compte (near_listes), faite à la demande.
+struct near_liste {
+	bool faite;
+	struct near_table table;
+};
 
 [[nodiscard]] static bool contient_ssr(const char *t)
 {
@@ -80,6 +93,24 @@
 	return near_exclusion(s, b, &e) == VIRTUELS_CANDIDATE ? e : nullptr;
 }
 
+// Les droits limitent-ils le choix ?
+[[nodiscard]] static bool droits_suivis(const struct service *s)
+{
+	return s->cfg.near_respect_rights && s->fichiers.chemin_rover_auth != nullptr;
+}
+
+// Ligne STR d'une base que ce rover peut recevoir par NEAR, sinon nullptr.
+[[nodiscard]] static const struct str_entree *admise(const struct connexion *c, const struct base_vivante *b)
+{
+	const struct service *s = c->service;
+	const struct str_entree *e = candidate(s, b);
+	if (e == nullptr || !droits_suivis(s) || comptes_public(&s->fichiers.rover_auth, b->mountpoint)) {
+		return e;
+	}
+	const struct compte *compte = acces_compte(s, c);
+	return compte != nullptr && comptes_droit(&s->fichiers.rover_auth, compte, b->mountpoint) ? e : nullptr;
+}
+
 [[nodiscard]] static struct near_position position_str(const struct str_entree *e)
 {
 	return (struct near_position){(float)e->lat, (float)e->lon};
@@ -94,6 +125,14 @@ void near_invalider(struct service *s)
 void near_liberer(struct service *s)
 {
 	near_table_liberer(&s->near_table);
+	near_table_liberer(&s->near_publiques);
+	s->near_toutes_publiques = false;
+	for (size_t k = 0; k < s->near_nb_listes; k++) {
+		near_table_liberer(&s->near_listes[k].table);
+	}
+	free(s->near_listes);
+	s->near_listes = nullptr;
+	s->near_nb_listes = 0;
 	free(s->near_candidats);
 	s->near_candidats = nullptr;
 	s->near_nb = 0;
@@ -104,6 +143,41 @@ void near_liberer(struct service *s)
 	const struct base_vivante *x = ((const struct near_candidat *)a)->base;
 	const struct base_vivante *y = ((const struct near_candidat *)b)->base;
 	return strcmp(x->mountpoint, y->mountpoint);
+}
+
+static void sans_memoire(struct service *s)
+{
+	journal_ecrire(NIVEAU_ERR, "out of memory for the nearest base table");
+	evenements_alerte(s, ALERTE_MEMOIRE, 1);
+}
+
+// Index des candidates publiques, et place des listes des groupes et des comptes. Faux si la
+// mémoire manque.
+[[nodiscard]] static bool indexer_droits(struct service *s)
+{
+	const struct table_comptes *t = &s->fichiers.rover_auth;
+	size_t *publiques = s->near_nb > 0 ? calloc(s->near_nb, sizeof *publiques) : nullptr;
+	if (publiques == nullptr && s->near_nb > 0) {
+		return false;
+	}
+	size_t n = 0;
+	for (size_t k = 0; k < s->near_nb; k++) {
+		const struct base_vivante *b = s->near_candidats[k].base;
+		if (comptes_public(t, b->mountpoint)) {
+			publiques[n++] = k;
+		}
+	}
+	bool ok = true;
+	s->near_toutes_publiques = n == s->near_nb;
+	if (!s->near_toutes_publiques) {
+		ok = near_table_construire_choix(&s->near_publiques, s->near_candidats, publiques, n);
+		size_t nb = t->nb_groupes + t->nb; // bornés par la lecture (COMPTES_GROUPES_MAX, COMPTES_MAX)
+		s->near_listes = ok && nb > 0 ? calloc(nb, sizeof *s->near_listes) : nullptr;
+		s->near_nb_listes = s->near_listes != nullptr ? nb : 0;
+		ok = ok && s->near_nb_listes == nb;
+	}
+	free(publiques);
+	return ok;
 }
 
 // Refait candidats et index si besoin. Mémoire épuisée : aucune candidate (journal ERR), et un
@@ -124,8 +198,7 @@ static void indexer(struct service *s)
 		size_t octets;
 		s->near_candidats = ckd_mul(&octets, n, sizeof *s->near_candidats) ? nullptr : malloc(octets);
 		if (s->near_candidats == nullptr) {
-			journal_ecrire(NIVEAU_ERR, "out of memory for the nearest base table");
-			evenements_alerte(s, ALERTE_MEMOIRE, 1);
+			sans_memoire(s);
 			return;
 		}
 	}
@@ -140,13 +213,70 @@ static void indexer(struct service *s)
 	if (s->near_nb > 1) {
 		qsort(s->near_candidats, s->near_nb, sizeof *s->near_candidats, par_nom);
 	}
-	if (!near_table_construire(&s->near_table, s->near_candidats, s->near_nb)) {
-		journal_ecrire(NIVEAU_ERR, "out of memory for the nearest base table");
-		evenements_alerte(s, ALERTE_MEMOIRE, 1);
+	if (!near_table_construire(&s->near_table, s->near_candidats, s->near_nb) ||
+	    (droits_suivis(s) && !indexer_droits(s))) {
+		sans_memoire(s);
 		near_liberer(s);
 		return;
 	}
 	s->near_a_refaire = false;
+}
+
+[[nodiscard]] static int par_montage(const void *cle, const void *candidat)
+{
+	const struct base_vivante *b = ((const struct near_candidat *)candidat)->base;
+	return strcmp(cle, b->mountpoint);
+}
+
+// Ajoute à `r` les plus proches des bases nommées par `montages` (liste de rang `rang`).
+static void chercher_liste(struct service *s, size_t rang, char *const *montages, size_t nb, struct near_position p,
+			   struct near_resultat *r)
+{
+	if (nb == 0 || rang >= s->near_nb_listes) {
+		return;
+	}
+	struct near_liste *l = &s->near_listes[rang];
+	if (!l->faite) {
+		size_t *indices = calloc(nb, sizeof *indices);
+		size_t n = 0;
+		for (size_t k = 0; indices != nullptr && k < nb; k++) {
+			const struct near_candidat *c =
+				bsearch(montages[k], s->near_candidats, s->near_nb, sizeof *c, par_montage);
+			if (c != nullptr) {
+				indices[n++] = (size_t)(c - s->near_candidats);
+			}
+		}
+		l->faite = indices != nullptr && near_table_construire_choix(&l->table, s->near_candidats, indices, n);
+		free(indices);
+		if (!l->faite) {
+			sans_memoire(s); // rien de cette liste cette fois-ci
+			return;
+		}
+	}
+	near_chercher_aussi(&l->table, p, r);
+}
+
+// Les deux bases les plus proches parmi celles que ce rover peut recevoir. Vrai si ses droits ont
+// écarté, ou pu écarter, des candidates.
+[[nodiscard]] static bool chercher(const struct connexion *c, struct near_resultat *r)
+{
+	struct service *s = c->service;
+	indexer(s);
+	const struct table_comptes *t = &s->fichiers.rover_auth;
+	const struct compte *e = droits_suivis(s) ? acces_compte(s, c) : nullptr;
+	if (!droits_suivis(s) || s->near_toutes_publiques || (e != nullptr && e->tous)) {
+		near_chercher(&s->near_table, c->near_pos, r);
+		return false;
+	}
+	near_chercher(&s->near_publiques, c->near_pos, r);
+	for (size_t k = 0; e != nullptr && k < e->nb_groupes; k++) {
+		const struct groupe_comptes *g = &t->groupes[e->groupes[k]];
+		chercher_liste(s, e->groupes[k], g->montages, g->nb, c->near_pos, r);
+	}
+	if (e != nullptr) {
+		chercher_liste(s, t->nb_groupes + (size_t)(e - t->comptes), e->montages, e->nb_montages, c->near_pos, r);
+	}
+	return true;
 }
 
 // Abonne le rover à `b` ; la dernière trame de position de la base part en premier, telle que
@@ -203,9 +333,8 @@ static void abonner(struct connexion *c, struct base_vivante *b)
 static void choisir(struct connexion *c, const char *raison, const char *partie, bool seul_changement)
 {
 	struct service *s = c->service;
-	indexer(s);
 	struct near_resultat r;
-	near_chercher(&s->near_table, c->near_pos, &r);
+	bool limite = chercher(c, &r);
 	uint64_t e_r = empreinte(&r);
 	// Ligne de l'actuel, à l'identique (« (null):0 » compris) : la position du rover n'est écrite
 	// que là, au niveau INFO (journaux.md).
@@ -224,22 +353,42 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 	// plus proche est sortie de la fenêtre élargie (raison vbs_sortie, evenements.md § 4.3). Un
 	// repli (refus, échec) passe par near_base_partie, connexion VBS déjà oubliée.
 	bool au_vbs = v != nullptr && c->vbs_sortante != nullptr;
-	if (v != nullptr && vbs_choisir(c, v, &r)) {
+	// La fenêtre se juge sur toutes les candidates : aucune n'est servie par là, et un compte qui n'a
+	// droit qu'au point de montage VBS y reste servi. Le repli, lui, suit les droits (`r`).
+	struct near_resultat fenetre = r;
+	if (v != nullptr && limite) {
+		near_chercher(&s->near_table, c->near_pos, &fenetre);
+	}
+	if (v != nullptr && vbs_choisir(c, v, &fenetre)) {
+		c->near_arret = false;
 		return;
 	}
 	struct base_vivante *courante = c->abonnement;
-	const struct str_entree *e = courante != nullptr && !courante->vbs ? candidate(s, courante) : nullptr;
+	const struct str_entree *e = courante != nullptr && !courante->vbs ? admise(c, courante) : nullptr;
 	float d = e != nullptr ? near_distance(c->near_pos, position_str(e)) : 0.0f;
 	double h = s->cfg.hysteresis_m > 0 ? s->cfg.hysteresis_m : (double)NEAR_HYSTERESIS_M;
 	struct base_vivante *choisie = near_decider(&r, courante, e != nullptr, d, h);
-	if (choisie == nullptr || choisie == courante) {
+	c->near_arret = choisie == nullptr && (c->near_arret || courante != nullptr || limite);
+	if (choisie == courante) {
 		return;
 	}
 	bool quitte_vbs = courante != nullptr && courante->vbs;
 	bool sortie = au_vbs && quitte_vbs && raison == nullptr;
 	if (sortie) {
 		journal_ecrire(NIVEAU_INFO, "%s VBS: leaving (nearest base %.1f km, out of window)", c->prefixe,
-			       (double)r.d[0] / 1000);
+			       (double)fenetre.d[0] / 1000);
+	}
+	if (choisie == nullptr) {
+		// Base (ou VBS) à quitter, aucune autre admise : plus rien n'est envoyé, la connexion reste
+		// ouverte. Pas une bascule : la raison seule est notée, la bascule sera comptée à la reprise.
+		journal_ecrire(NIVEAU_INFO, "%s Leaving virtual source %s: no base allowed for this rover, waiting",
+			       c->prefixe, courante->nom);
+		base_desabonner(c);
+		if (quitte_vbs) {
+			vbs_lacher(c);
+		}
+		c->near_raison = sortie ? "vbs_sortie" : "base_ecartee";
+		return;
 	}
 	journal_ecrire(NIVEAU_INFO, "%s Switching virtual source from %s to %s", c->prefixe,
 		       courante != nullptr ? courante->nom : (partie != nullptr ? partie : "(null)"), choisie->nom);
@@ -275,7 +424,7 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 	struct service *s = c->service;
 	int64_t maintenant = service_millisecondes();
 	bool a_base = c->abonnement != nullptr;
-	bool encore = a_base && (c->abonnement->vbs || candidate(s, c->abonnement) != nullptr);
+	bool encore = a_base && (c->abonnement->vbs || admise(c, c->abonnement) != nullptr);
 	bool changees = c->near_generation != s->near_generation;
 	// Fin du repli sans VBS (`vbs.retry_delay`, ntrip.md § 6.1) : nouveau calcul à cette GGA, même
 	// sans déplacement ni autre raison, pour que le VBS soit réessayé (une seule fois : remis à 0).
@@ -288,9 +437,11 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 		return;
 	}
 	// Recalcul dû seulement aux candidates : ni déplacement de plus de 10 m, ni base courante
-	// écartée (near_recalcul_du), ni fin du repli.
-	bool seul_changement = c->near_calcule && a_base && encore && !echeance &&
-			       !(near_distance(c->near_pos, p) > (float)NEAR_DEPLACEMENT_M);
+	// écartée (near_recalcul_du), ni fin du repli. Ou rover à qui aucune base n'est admise : sans
+	// cela, une ligne par seconde tant qu'il attend.
+	bool seul_changement = c->near_calcule && !echeance &&
+			       ((a_base && encore && !(near_distance(c->near_pos, p) > (float)NEAR_DEPLACEMENT_M)) ||
+				(!a_base && c->near_arret));
 	c->near_gga = g;
 	c->near_pos = p;
 	c->near_calcul_ms = maintenant;
@@ -353,5 +504,50 @@ void near_regler_ppp(struct service *s)
 		const char *ancienne = r->near_ppp;
 		r->near_ppp = nullptr;
 		near_base_partie(r, ancienne);
+	}
+}
+
+// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise et, si
+// `retirer`, pour ceux dont la base ne l'est plus. Rend le nombre de ces derniers. Un choix n'ôte
+// jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
+[[nodiscard]] static size_t reviser(struct service *s, bool retirer)
+{
+	size_t n = 0;
+	for (struct connexion *c = s->connexions; c != nullptr; c = c->suivante) {
+		if (!c->virtuel || c->etat != CNX_ROVER || !c->near_calcule) {
+			continue;
+		}
+		const struct base_vivante *b = c->abonnement;
+		bool a_quitter = b != nullptr && !b->vbs && admise(c, b) == nullptr;
+		n += a_quitter;
+		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
+			c->near_calcul_ms = service_millisecondes();
+			c->near_generation = s->near_generation;
+			choisir(c, nullptr, nullptr, !a_quitter);
+		}
+	}
+	return n;
+}
+
+static void retrait_cb(evutil_socket_t fd, short quoi, void *arg)
+{
+	(void)fd;
+	(void)quoi;
+	(void)reviser(arg, true);
+}
+
+void near_regler(struct service *s)
+{
+	if (reviser(s, s->cfg.near_respect_rights) == 0 || s->cfg.near_respect_rights) {
+		return;
+	}
+	// Délai déjà en cours (rechargements rapprochés) : gardé, il finit avant celui-ci.
+	if (s->near_minuterie == nullptr) {
+		s->near_minuterie = evtimer_new(s->base, retrait_cb, s);
+	}
+	const struct timeval delai = {.tv_sec = NEAR_RETRAIT_S};
+	if (s->near_minuterie == nullptr ||
+	    (!evtimer_pending(s->near_minuterie, nullptr) && evtimer_add(s->near_minuterie, &delai) != 0)) {
+		(void)reviser(s, true); // pas de minuterie : tout de suite
 	}
 }
