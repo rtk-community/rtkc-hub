@@ -8,7 +8,7 @@
  * joint (CASTER_HOST, CASTER_PORT, CASTER_ADM_PORT), l'adresse publique annoncée
  * (HUB_PUBLIC_CASTER_HOST, HUB_PUBLIC_CASTER_PORT), la façon d'écrire les mots de passe des
  * sources (CASTER_AUTH_HASH) et les fichiers qu'il écrit dans CASTER_CONFIG_DIR (sourcetable.dat,
- * source.auth, blocklist). Tous ces réglages sont des variables d'environnement lues au
+ * source.auth, blocklist, rover.auth). Tous ces réglages sont des variables d'environnement lues au
  * démarrage : rien ne se change par l'API (pas de PUT) ; la différence avec le choix recommandé
  * dit quelle variable changer. Les réglages propres au caster (ports d'écoute, chiffrement,
  * certificat) sont dans la configuration du caster, que le hub ne lit pas.
@@ -34,10 +34,10 @@
 #include "castreg_reglages.h"
 #include "compat.h"
 
-#define MH_CASTREG_NFICHIERS 3
+#define MH_CASTREG_NFICHIERS 4
 
 typedef struct {
-	const char *nom;  /* sourcetable.dat, source.auth, blocklist */
+	const char *nom;  /* sourcetable.dat, source.auth, blocklist, rover.auth */
 	bool present;     /* fichier ordinaire lu par stat */
 	time_t modifie;   /* date de modification (secondes UTC) */
 	long modifie_ms;  /* millisecondes de la date de modification */

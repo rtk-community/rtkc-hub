@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "castercfg.h"
+#include "noms_montages.h"
 #include "engine.h"
 #include "json.h"
 #include "log.h"
@@ -399,20 +400,13 @@ void mh_h_engine_ssr_update_config(mh_ctx *c)
 			mh_buf_free(&m);
 			goto fields;
 		}
-		const char *v[1] = {asked[i]};
-		static const unsigned t[1] = {MH_OID_TEXT};
-		r = mh_qt(db, SQL_ENG_SSR_BASE_TAKEN, 1, v, nullptr, t);
-		if (!mh_db_ok(r)) {
-			mh_db_error(c, r);
-			PQclear(r);
-			goto fields;
-		}
-		bool base = mh_db_bool(r, 0, 0);
-		PQclear(r);
-		if (base) {
-			mh_buf_putf(&m, "mountpoint %s : celui d'une base", names[i]);
-			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, mh_buf_failed(&m) ? "" : m.data, 0);
+		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, asked[i], false, true);
+		if (pris != MH_NOM_LIBRE) {
 			mh_buf_free(&m);
+			if (pris == MH_NOM_ERREUR)
+				mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
+			else
+				mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "ce mountpoint est déjà pris", 0);
 			goto fields;
 		}
 		for (int j = 0; j < 3; j++) {

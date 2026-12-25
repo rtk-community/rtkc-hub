@@ -33,6 +33,7 @@
 #include <unistd.h>
 
 #include "castercfg.h"
+#include "noms_montages.h"
 #include "http.h"
 #include "json.h"
 #include "log.h"
@@ -573,6 +574,10 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 	mh_buf_putc(auth, '\n');
 	for (int i = 0; i < PQntuples(bases); i++) {
 		const char *mp = PQgetvalue(bases, i, 0), *line = nullptr, *pw;
+		if (mh_nom_regie(cfg, mp)) {
+			mh_warn("configuration du caster : base ignorée, nom réservé à l'administration");
+			continue;
+		}
 		if (!mh_valid_mountpoint(mp, strlen(mp)))
 			continue;
 		mh_buf l;

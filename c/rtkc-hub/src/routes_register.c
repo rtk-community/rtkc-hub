@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "castercfg.h"
+#include "noms_montages.h"
 #include "json.h"
 #include "log.h"
 #include "outils_routes.h"
@@ -100,34 +101,12 @@ void mh_h_bases_register(mh_ctx *c)
 		goto out;
 	}
 	const char *mp = f[F_MP].s;
-	const char *v1[1] = {mp};
-	static const unsigned t1[1] = {MH_OID_TEXT};
-	r = mh_qt(db, SQL_TAKEN_BASE, 1, v1, nullptr, t1);
-	if (!mh_db_ok(r) || PQntuples(r) != 1) {
-		mh_db_error(c, r);
-		PQclear(r);
+	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, false, false);
+	if (pris == MH_NOM_ERREUR) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
 		goto out;
 	}
-	bool taken = mh_db_bool(r, 0, 0);
-	PQclear(r);
-	if (!taken) {
-		r = mh_q(db, SQL_HUB_MOUNTPOINTS, 0, nullptr, nullptr);
-		if (!mh_db_ok(r) || PQntuples(r) != 1) {
-			mh_db_error(c, r);
-			PQclear(r);
-			goto out;
-		}
-		for (int k = 0; k < 3 && !taken; k++) {
-			if (PQgetisnull(r, 0, k))
-				continue;
-			const char *h = PQgetvalue(r, 0, k);
-			size_t a, l;
-			mh_trim_unicode(h, strlen(h), &a, &l);
-			taken = l == f[F_MP].len && !memcmp(h + a, mp, l);
-		}
-		PQclear(r);
-	}
-	if (taken) {
+	if (pris == MH_NOM_PRIS) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "ce mountpoint est déjà pris", 0);
 		goto out;
 	}
