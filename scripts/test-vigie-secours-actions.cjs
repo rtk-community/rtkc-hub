@@ -8,7 +8,11 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   const main=bloc.locator('main');
   const controle='/api/v1/bascule/controle', fenetres='/api/v1/maintenance/windows';
   const redondance='/api/v1/host/redundancy', local=redondance+'/control';
-  api['/api/v1/bascule/assistant']={current_step:1,answers:{}};
+  api['/api/v1/bascule/assistant']={
+    current_step:1,answers:{},copy:{state:'absent',peer_healthy:false},tests:{},steps:[],
+    automatic_failover:false,automatic_note:'Essai isolé',failure_seconds:60,
+    failure_seconds_default:60,failure_seconds_min:10,failure_seconds_max:600,observation_max_seconds:5
+  };
   api['/api/v1/bascule/caster']={};
   api[redondance]={state:'unconfigured'};
   api[controle]={dir_writable:true,settings:{actif:false},defaults:{},snapshots:[]};
