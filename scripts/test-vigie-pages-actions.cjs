@@ -52,5 +52,14 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await page.locator('.pied:visible button').last().click();
   await bloc.locator('#pp-avance [aria-checked=true]').waitFor();
   assert.deepEqual(ecritures[5],['security/csp',{mode:'bloquant'}]);
+  // Le hub se tait : la page se relit seule, le dit, et garde la saisie en cours.
+  await page.clock.install();
+  await ouvrir('pages-publiques.html');
+  await champs.nth(0).fill('Brouillon gardé');
+  for(const k of Object.keys(api))api[k]=r=>r.fulfill({status:503,json:{}});
+  await page.clock.runFor(65000);
+  await bloc.locator('main .offbar').waitFor();
+  assert.equal(await champs.nth(0).inputValue(),'Brouillon gardé');
+  console.log('Hub muet signalé sans relecture demandée, brouillon conservé');
   console.log('Interrupteur, focus, annulation, noms, refus puis reprise et confirmation du blocage vérifiés');
 }).catch(e=>{console.error(e);process.exitCode=1;});

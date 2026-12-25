@@ -11,6 +11,11 @@
     return '<div class="tbl"><table style="min-width:' + min + 'px"><thead><tr>' + entetes.map(function (h) { return "<th>" + h + "</th>"; }).join("") +
       "</tr></thead><tbody>" + lignes.join("") + "</tbody></table></div>";
   }
+  // « 2026-11-25 » en « 25 nov. 2026 » ; midi : le même jour dans tous les fuseaux.
+  function jour(iso, lg) {
+    var j = new Date(iso + "T12:00:00");
+    return isNaN(j) ? "—" : S.jourMois(j, lg) + " " + j.getFullYear();
+  }
   function securite(d, lg, x) {
     var s = d.securite;
     if (!s || s.erreur) { return ""; }
@@ -18,7 +23,10 @@
     var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.securiteAide + "</p>" +
       S.cle(x.mode, (x.modes.filter(function (m) { return m[0] === s.mode; })[0] || [0, esc(s.mode)])[1].replace(/ \(.*$/, "") + " · " + (x.modeOrigine[s.origin] || x.modeOrigine.demarrage));
     var label = lg === "en" ? "Block unexpected content" : "Bloquer le contenu imprévu";
-    c += '<div class="reg">'+label+S.interrupteur(s.mode === "bloquant",label,admin(d)?{act:"csp"}:null)+'</div>';
+    c += '<div class="reg">'+label+S.interrupteur(s.mode === "bloquant",label,admin(d)?{act:"csp",grand:true}:{grand:true})+'</div><p class="nt">'+
+      (s.mode === "bloquant" ? (lg === "en" ? "On: the browser refuses what the hub did not plan." : "Allumé : le navigateur refuse ce que le hub n’a pas prévu.") :
+        lg === "en" ? "Off: the hub only reports what it would block. Turn on after two weeks without a report." :
+          "Éteint : le hub signale seulement ce qu’il bloquerait. À allumer après deux semaines sans signalement.")+'</p>';
     c += '<ul class="modes-pages">' + x.modes.map(function(mode){
       return '<li>' + esc(mode[1]) + '</li>';
     }).join("") + '</ul>';
@@ -26,7 +34,7 @@
       (s.ignored_since_start ? " " + esc(x.ignores(s.ignored_since_start)) : "") + "</p>";
     c += rows.length ? tableau([x.jour, x.page, x.regle, x.source, x.effet, x.nombre], rows.map(function (r) {
       return '<tr><td class="m">' + esc(r.day) + "</td><td>" + esc(r.page) + '</td><td class="m">' + esc(r.directive) + "</td><td>" + esc(r.source) + "</td><td>" + esc(r.mode) + '</td><td class="m">' + S.nb(r.count, lg) + "</td></tr>";
-    }), 640) : S.message("ok", esc(x.aucuneViolation(s.oldest_day || "—")));
+    }), 640) : S.message("ok", esc(x.aucuneViolation(jour(s.oldest_day, lg))));
     return '<div class="rgx2">' + c + S.annonce("csp") + "</div>";
   }
 
@@ -57,7 +65,7 @@
       return '<li class="' + (on ? "on" : "") + ' q-' + (connu ? k : "autre") + '" data-cle="' + esc(k) + '"><span class="nic">' +
         VR.ico(connu ? IC[k] : VR.I.inconnu,{taille:20}) + '</span><div><b>'+esc(nomsCourts[0])+'</b><small>'+esc(nomsCourts[1])+
         '</small>'+lien+'</div><div class="sw"><span>'+etat+'</span>'+
-        (on == null ? "" : S.interrupteur(on,t+x.deuxPoints+etat,ok?{act:"page",donnee:act,cle:act,grand:true}:{grand:true}))+'</div></li>';
+        (on == null ? "" : S.interrupteur(on,nomsCourts[0]+x.deuxPoints+etat,ok?{act:"page",donnee:act,cle:act,grand:true}:{grand:true}))+'</div></li>';
     }
     var rows = liste ? liste.map(function(p){
       var k = p.key.replace(/^pages_publiques\./,""), url = Object.hasOwn(chemins,k)?"/"+chemins[k]:"";
@@ -133,5 +141,5 @@
       if ((b.getAttribute("data-cle") || b.getAttribute("aria-label"))===cible) { b.focus();cible=null; }
     }); }
   }
-  Vigie.page({onglet:"serveur.html",sous:"pages-publiques.html",titre:titres,charger:charger,contenu:contenu,brancher:brancher});
+  Vigie.page({onglet:"serveur.html",sous:"pages-publiques.html",titre:titres,intervalle:30000,charger:charger,contenu:contenu,brancher:brancher});
 })();

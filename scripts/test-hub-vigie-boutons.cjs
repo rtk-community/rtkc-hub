@@ -127,8 +127,6 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       muet = true;
       // Plus long que la plus longue période de relecture des pages (textes légaux : 600 s).
       await p.clock.runFor(601000);
-      // Pages publiques se relit sur demande, sans minuterie.
-      if (page === 'pages-publiques.html') { await p.evaluate(() => Vigie.relire()); }
       await V().locator('main .offbar').waitFor({ timeout: 15000 });
     }
   }
