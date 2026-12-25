@@ -20,6 +20,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   const main=bloc.locator('main'), calls=[];
   const base='/api/v1/ppp/bases/TEST01', solution=api[base], etatAdoption=api[base+'/adoption'];
   api['/api/v1/network']={stations:[]};
+  const attendu=base+'/adopt?expected_generation=1&expected_x=6378137&expected_y=0.14&expected_z=0';
   let conflit=false;
   const bouton=main.locator('#pos-adopter');
   async function charger() {
@@ -35,7 +36,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     calls.push([u.pathname+u.search,req.postData() && req.postDataJSON()]);
     if(conflit) return r.fulfill({status:409,json:{error:'Position déjà modifiée'}});
     etatAdoption.adoptions=[{etat:'diffusion_en_attente',detail:'TEST'}];
-    return r.fulfill({json:{etat:'diffusion_en_attente'}});
+    return r.fulfill({json:{adoption:{etat:'diffusion_en_attente'}}});
   });
   const maintenant=()=>new Date().toISOString();
   for (const [status,fixed,at] of [['up',true,new Date(Date.now()-3600000).toISOString()],
@@ -53,6 +54,11 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await charger();
   assert.equal(await main.locator('#pos-adopter:enabled').count(),0);
   solution.mean_y=0.14;
+  solution.mean_n=412;
+  await charger();
+  assert.equal(await bouton.isDisabled(),true);
+  assert.match(await main.innerText(),/412 mesures sur 900/);
+  solution.mean_n=930;
   solution.fixed=false;
   await charger();
   assert.equal(await main.locator('#pos-adopter:enabled').count(),0);
@@ -61,6 +67,8 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await bouton.click();
   const question=main.locator('[role=alertdialog]');
   assert.match(await question.innerText(),/14 cm/);
+  assert.doesNotMatch(await question.innerText(),/7[.,]4 cm/);
+  console.log('Confirmation PPP · écart horizontal des voisines 7,4 cm, moyenne confirmée 14 cm');
   assert.match(await question.innerText(),/930.*900/);
   assert.equal(await main.locator('#pos-non:focus').count(),1);
   await page.keyboard.press('Escape');
@@ -81,7 +89,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     api['/api/v1/positions']=positions;
     debloquer();
   }
-  assert.deepEqual(calls,[[base+'/adopt?expected_generation=1',null]]);
+  assert.deepEqual(calls,[[attendu,null]]);
   for(const [etat,libelle] of [['diffusee_verifiee','Diffusée et vérifiée.'],['aucun_relais','Aucun relais du hub ne diffuse cette base.'],['remplacee','Remplacée depuis par une autre position.']]) {
     etatAdoption.adoptions=[{etat,sourcetable:'Annonce non actualisée'}];
     await charger();
@@ -104,7 +112,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await main.getByText(/La position de cette base a changé entre-temps.*Position déjà modifiée/).waitFor();
   assert.equal(await question.count(),0);
   assert.equal(calls.length,3);
-  assert.deepEqual(calls[2],[base+'/adopt?expected_generation=1',null]);
+  assert.deepEqual(calls[2],[attendu,null]);
   await charger();
   assert.equal(await main.locator('.vue .tab h2').innerText(),'42 bases');
   assert.equal(await bouton.isEnabled(),true);
