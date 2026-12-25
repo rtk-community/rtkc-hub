@@ -618,6 +618,10 @@
     return aideSeule ? aide : VC.verdict(code,nom,note);
   }
   var definition = {
+    attente: function(lg) {
+      return '<h1>' + (lg==="en" ? "Ginan" : "Ginan") + '</h1><section class="p" data-attente>' +
+        (lg==="en" ? "Ginan budget · Loading…" : "Budget de Ginan · Chargement…") + "</section>";
+    },
     onglet: "caster.html", sous: "ginan.html", demo: true,
     titre: { fr: "SSR et PPP", en: "SSR and PPP" },
     intervalle: 10000,
@@ -627,7 +631,14 @@
       return Promise.all([VR.lire(api, "/api/v1/me"), VC.lireDemo(api,"ginan"), VR.lireVbs(api)]).then(function (r0) {
         var x = r0[1];
         if (VC.demoActif(x)) { return { me: r0[0], ssr: x.ssr, ppp: x.ppp, bases: Array.isArray(x.bases) ? x.bases : null, res: x.resources, vbs: r0[2], demoGinan: x }; }
-        return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources"),
+        return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources").then(async function(res) {
+            var obs=res && res.observation;
+            if (obs && obs.fresh && !(obs.capacity && obs.capacity.memory_bytes>0)) {
+              var h=await VR.lire(api,"/api/v1/host"), inv=h && h.state && h.state.inventory;
+              if (inv) { res.memoireInventaire=inv.mem_total_bytes; }
+            }
+            return res;
+          }),
           VR.lire(api, "/api/v1/ssr/ginan/observation")]).then(function (r) {
           return { demoIllisible:!x, me: r0[0], ssr: r[0], ppp: r[1], bases: r[2] && Array.isArray(r[2].items) ? r[2].items : null, res: r[3], vbs: r0[2], gobs: r[4] };
         });
