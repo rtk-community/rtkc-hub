@@ -7,6 +7,7 @@
 #   make near-check      partie pure sous ASan/UBSan (fuites comprises)
 #   make near-valgrind   la même sous valgrind
 #   make fuzz-near       motif, caster.yaml et aperçu
+#   make vigie-near-check  écrans « Servie par NEAR » dans Chromium contre un faux hub (127.0.0.1)
 #   make essai-near      de bout en bout : vrai caster C23, hub, mh-poller, sources et rovers NTRIP
 NEAR_PUR = src/near.c src/text.c src/http.c src/buf.c
 ALL_C += tests/test_near.c fuzz/fuzz_near.c
@@ -21,8 +22,8 @@ $(B)/fuzz_near: fuzz/fuzz_near.c $(NEAR_PUR) $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(NEAR_PUR) -lm -o $@
 
-.PHONY: near-check near-valgrind fuzz-near essai-near
-check: near-check
+.PHONY: near-check near-valgrind fuzz-near vigie-near-check essai-near
+check: near-check vigie-near-check
 near-check: $(B)/test-near-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-near-san
 valgrind: near-valgrind
@@ -31,6 +32,8 @@ near-valgrind: $(B)/test-near-vg
 fuzz-near: $(B)/fuzz_near
 	mkdir -p fuzz/corpus/fuzz_near
 	$(B)/fuzz_near -max_total_time=$(FUZZ_SECONDS) -max_len=1024 -timeout=10 fuzz/corpus/fuzz_near
+vigie-near-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-near.cjs vigie $(B)/gen/vigie
 # Hors de `make check`, comme essai-comptes-rovers : il faut le caster C23.
 essai-near: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_near_bases.py --c $(B)/mh-backoffice-san \

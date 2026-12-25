@@ -157,6 +157,13 @@ function etatApi(b, live) {
   console.log(`audit-vigie-bases (${a.phase}) : ${n} vérifications, OK`);
 })().catch((e) => { console.error('ÉCHEC ' + (e && e.message ? e.message : e)); process.exit(1); });
 
+// Pastille NEAR attendue : NEAR ne donne que les bases locales, ni archivées ni en quarantaine ; la clé « near »
+// ne paraît que si quelque chose écarte la base (docs/hub-c/near-bases.md).
+function nearApi(b) {
+  const x = b.near || {};
+  if (b.origin !== 'local' || b.state === 'archived' || b.state === 'quarantine') return '—';
+  return x.reserved ? 'réservée' : x.excluded ? 'retirée de NEAR' : x.moved_at ? 'antenne déplacée' : 'par NEAR';
+}
 // Case « Mouvement mesuré » attendue d'après /api/v1/bases-motion (mêmes mots que la page).
 const CASES_MV = { aucune_position: '—', historique_court: 'à mesurer', trop_peu_de_jours: 'à mesurer', dates_egales: 'à mesurer', mobile: 'mobile', sans_reference: 'sans référence', imprecis: 'imprécis' };
 function caseMv(m) {
@@ -191,12 +198,12 @@ async function phaseCaster(a, session, lecture) {
   eq([mvv('AUD5').status, mvv('AUD5').reason], ['non_mesure', 'aucune_position'], 'mouvement-api : AUD5, aucune position');
   eq(d.mvr.model, 'ITRF2014-PMM', 'mouvement-api : modèle de plaque');
 
-  // ---- Lignes du tableau = API (lieu, situation, altitude, mouvement, état, rovers)
+  // ---- Lignes du tableau = API (lieu, situation, altitude, mouvement, état, NEAR, rovers)
   const SIT = { roof: 'Toit', mountain: 'Montagne', pylon: 'Pylône' };
   for (const l of await s.lignes()) {
     const b = d.bases.find((x) => x.mountpoint === l[0]), e = d.ext[l[0]] || {};
     const alt = typeof e.orthometric_height_m === 'number' ? e.orthometric_height_m : e.ellipsoidal_height_m;
-    eq(l.slice(1), [b.identifier, e.situation ? SIT[e.situation] : '—', typeof alt === 'number' ? nb(Math.round(alt), 0) : '—', caseMv(d.mv[l[0]]), etatApi(b, d.live),
+    eq(l.slice(1), [b.identifier, e.situation ? SIT[e.situation] : '—', typeof alt === 'number' ? nb(Math.round(alt), 0) : '—', caseMv(d.mv[l[0]]), etatApi(b, d.live), nearApi(b),
       String(b.clients_now)], `liste-ligne ${l[0]} : valeurs de l'API`);
   }
 
@@ -309,7 +316,7 @@ async function phaseCaster(a, session, lecture) {
   eq((await mps())[0], 'AUD1', 'tri-altitude : la seule base avec une hauteur en tête');
   await p.selectOption('#btri', { label: 'Rovers servis' });
   await s.pause();
-  eq((await s.lignes())[0].slice(0, 1).concat((await s.lignes())[0][6]), ['AUD1', String(d.bases.find((b) => b.mountpoint === 'AUD1').clients_now)], 'tri-rovers : la base aux rovers en tête (API)');
+  eq((await s.lignes())[0].slice(0, 1).concat((await s.lignes())[0][7]), ['AUD1', String(d.bases.find((b) => b.mountpoint === 'AUD1').clients_now)], 'tri-rovers : la base aux rovers en tête (API)');
   await p.selectOption('#btri', { label: 'Mouvement, le plus fort d’abord' });
   await s.pause();
   const parMv = (await s.lignes()).map((l) => l[0]);
@@ -444,6 +451,19 @@ async function phaseCaster(a, session, lecture) {
     await s.pause(300);
     eq((await api('GET', '/api/v1/bases/AUD5')).j[champ], val, `groupe « ${lib} » : ${champ} = ${val}, relu par l'API`);
   }
+  // NEAR en lot : aperçu dans la page, puis enregistrement et « Annuler », relus par l'API.
+  const nearDe = async (mp) => !!((await api('GET', '/api/v1/bases/' + mp)).j.near || {}).excluded;
+  await p.selectOption('#bact', { label: 'retirer de NEAR' });
+  const okNear = p.locator('[data-lang]:not([hidden]) #nr-ok:not([disabled])'), avisNear = p.locator('[data-lang]:not([hidden]) [data-nr-avis]');
+  await okNear.waitFor();
+  eq(await nearDe('AUD5'), false, 'groupe « retirer de NEAR » : aperçu montré, rien d\'enregistré (API)');
+  if (await p.locator('[data-lang]:not([hidden]) #nr-compris').count()) await p.locator('[data-lang]:not([hidden]) #nr-compris').check();
+  await okNear.click();
+  await avisNear.filter({ hasText: '1 base retirée de NEAR.' }).waitFor();
+  eq(await nearDe('AUD5'), true, 'groupe « retirer de NEAR » : relu par l\'API');
+  await p.locator('[data-lang]:not([hidden]) #nr-defaire').click();
+  await avisNear.filter({ hasText: 'Changement annulé.' }).waitFor();
+  eq(await nearDe('AUD5'), false, 'groupe « retirer de NEAR » : annulé, relu par l\'API');
   await s.bouton('Vider la sélection').click();
   await s.pause();
   ok(await s.bouton('Appliquer à la sélection (0)').count() === 1, 'groupe-vider : sélection vide');
@@ -634,20 +654,35 @@ async function phaseCaster(a, session, lecture) {
   // Accès et droits
   await f.ouvrir('/vigie/base.html#AUD1/acces', 'Réglages de la base');
   ok(await f.p.locator('[data-lang]:not([hidden]) #rg-qc_enabled').isDisabled(), 'reglage-qc : case éteinte pour une base locale (toujours suivie)');
+  // « Utilisée par le VBS » a le sens inverse de la clé vbs_excluded : allumé, la base sert.
   for (const champ of ['ppp_enabled', 'rtk_enabled', 'ginan_enabled', 'vbs_excluded', 'vpn_required']) {
+    const vbs = champ === 'vbs_excluded', id = vbs ? '#rg-vbs' : '#rg-' + champ;
     const avant = (await f.api('GET', '/api/v1/bases/AUD1')).j[champ];
     const anAvant = await f.p.locator('#vb-annonce').count() ? await f.p.locator('#vb-annonce').innerText() : null;
-    await f.p.locator('[data-lang]:not([hidden]) #rg-' + champ).click();
+    await f.p.locator('[data-lang]:not([hidden]) ' + id).click();
     // Attend l'annonce de CETTE case (enregistrée ou refusée), pas celle de la case précédente : sur une
     // machine chargée, la réponse du hub peut arriver après une pause fixe.
     await f.p.waitForFunction((x) => { const e = document.getElementById('vb-annonce'); return e && e.innerText !== x; }, anAvant, { timeout: 15000 });
     await f.pause(500);
     const apres = (await f.api('GET', '/api/v1/bases/AUD1')).j[champ];
-    const coche = await f.p.locator('[data-lang]:not([hidden]) #rg-' + champ).isChecked();
+    const coche = (await f.p.locator('[data-lang]:not([hidden]) ' + id).isChecked()) !== vbs;
     const an = await f.p.locator('#vb-annonce').innerText();
     // Enregistré (relu) ou refusé par le hub, case remise comme avant : jamais un faux état affiché.
     ok((apres === !avant && coche === apres) || (/refusé/.test(an) && apres === avant && coche === avant), `reglage-${champ} : ${avant} → ${apres}, case ${coche} (« ${an.trim()} »)`);
   }
+  // « Servie par NEAR » : aperçu, motif, retrait, retour (relus par l'API).
+  const fv = (x) => f.p.locator('[data-lang]:not([hidden]) ' + x), near1 = async () => { const x = (await f.api('GET', '/api/v1/bases/AUD1')).j.near; return x ? [x.excluded, x.reason] : null; };
+  await fv('#rg-near').click();
+  await fv('#nr-ok:not([disabled])').waitFor();
+  eq(await near1(), null, 'reglage-near : aperçu montré, rien d\'enregistré (API)');
+  await fv('#nr-motif').fill('mât <remplacé>');
+  if (await fv('#nr-compris').count()) await fv('#nr-compris').check();
+  await fv('#nr-ok:not([disabled])').click();
+  await fv('[data-nr-avis]').filter({ hasText: 'AUD1 retirée de NEAR.' }).waitFor();
+  eq(await near1(), [true, 'mât <remplacé>'], 'reglage-near : retirée avec son motif, relue par l\'API');
+  await fv('#nr-defaire').click();
+  await fv('[data-nr-avis]').filter({ hasText: 'Changement annulé.' }).waitFor();
+  eq([await near1(), await fv('#rg-near').isChecked()], [null, true], 'reglage-near : annulé, relu par l\'API');
   await f.p.fill('#rg-arp', '2,5');
   await f.p.selectOption('#rg-rep', 'ETRF2000');
   await f.panneau('Réglages de la base').getByRole('button', { name: 'Enregistrer' }).click();
@@ -719,10 +754,10 @@ async function phaseCaster(a, session, lecture) {
   await o.ouvrir('/vigie/base.html#AUD1/acces', 'Réglages de la base');
   ok((await o.texte()).includes('Votre compte voit ces réglages sans pouvoir les changer.') && await o.p.locator('[data-lang]:not([hidden]) #rg-ppp_enabled').isDisabled(), 'role-proprio-reglages : lecture seule');
   await o.ctx.close();
-  // Propriétaire sans base : état vide de la maquette.
+  // Propriétaire sans base : le hub en a, son compte n'en a pas.
   const sb = await session('sansbase', a['mdp-comptes']);
-  await sb.ouvrir('/vigie/bases.html', 'Rien encore enregistré');
-  ok((await sb.panneau('Liste des bases').innerText()).includes('dès que la première base sera reliée au hub'), 'liste-vide : état vide (aucune base dans l\'API)');
+  await sb.ouvrir('/vigie/bases.html', 'Aucune base n’est rattachée à votre compte');
+  ok((await sb.panneau('Liste des bases').innerText()).includes('Demandez à l’équipe de ce hub d’y rattacher la vôtre'), 'liste-vide : propriétaire sans base, alors que le hub en a (aucune dans l\'API)');
   await sb.ouvrir('/vigie/base.html', 'Aucune base choisie');
   eq(await sb.main().getByRole('link', { name: 'Revenir à la liste' }).getAttribute('href'), 'bases.html', 'fiche-sans-code : retour à la liste');
   await sb.ctx.close();

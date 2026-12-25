@@ -64,6 +64,15 @@
   function droits(a, lg) {
     return a.all_mounts ? L(lg, "toutes les bases", "all bases") : '<span style="font-family:' + MONO + '">' + esc((a.mounts || []).join(", ")) + "</span>";
   }
+  // NEAR ne suit pas la liste de bases d'un compte : dit seulement quand tout le réseau est réservé (sinon NEAR
+  // ne donne que des bases ouvertes à tous).
+  function parNear(tout, mounts) { return st.reserve === true && !tout && mounts.some(function (m) { return /^NEAR4?$/.test(m); }); }
+  function avisNear(id, montrer, lg) {
+    return '<p class="nr-alerte" role="status" id="' + id + '"' + (montrer ? "" : " hidden") + ">" + ALERTE + "<span>" +
+      L(lg, "<b>NEAR ne suit pas encore cette liste :</b> il peut donner une autre base. Pour limiter vraiment ce compte, retirez-lui NEAR.",
+        "<b>NEAR does not follow this list yet:</b> it may give another base. To really limit this account, take NEAR away from it.") + "</span></p>";
+  }
+  var ALERTE = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M12 3.5 22 20H2z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>';
   function sessions(n, lg) { return n === -1 ? L(lg, "sans limite", "no limit") : VR.nb(n, lg); }
   // Valeur gardée (brouillon) ou valeur du hub.
   function val(id, v) { return Object.prototype.hasOwnProperty.call(st.brouillon, id) ? st.brouillon[id] : v; }
@@ -130,11 +139,13 @@
         : VR.videInconnu(L(lg, "La liste des comptes n’a pas pu être lue (", "The account list could not be read (") + esc(e && e.message ? e.message : "?") + ").", lg)) + "</section></div>";
     }
     var li = d.liste, res = li.reserved || [], sm = li.summary || {};
+    st.reserve = li.reserve_all;
     // Accès des rovers.
     var mode = li.reserve_all ? badge("warn", L(lg, "tout réservé", "all reserved")) + " " + L(lg, "Tout le réseau est réservé aux comptes : un rover sans compte est refusé partout.", "The whole network is reserved to accounts: a rover without an account is refused everywhere.")
       : res.length ? badge("warn", VR.nb(res.length, lg) + L(lg, res.length > 1 ? " bases réservées" : " base réservée", res.length > 1 ? " reserved bases" : " reserved base")) + " " + L(lg, "Les autres bases restent ouvertes à tous.", "The other bases stay open to all.")
         : badge("ok", L(lg, "ouvert à tous", "open to all")) + " " + L(lg, "Comme sur Centipède : aucun identifiant demandé, des identifiants quelconques sont acceptés.", "As on Centipede: no login asked, any login is accepted.");
-    var acces = '<p id="rc-mode" style="margin:0;font-size:14px;line-height:1.6;color:var(--ink)">' + mode + "</p>";
+    var acces = '<p id="rc-mode" style="margin:0;font-size:14px;line-height:1.6;color:var(--ink)">' + mode + "</p>" + (li.reserve_all ? note(L(lg, "NEAR ne suit pas la liste de bases d’un compte : un compte limité à quelques bases, NEAR compris, peut recevoir une autre base.",
+      "NEAR does not follow the base list of an account: an account limited to a few bases, NEAR included, may get another base.")) : "");
     if (ad) {
       acces += '<div class="fg" style="margin-top:14px">' + texte("rc-reserves", L(lg, "Bases réservées aux comptes (points de montage séparés par des virgules ; vide : toutes ouvertes)", "Bases reserved to accounts (mountpoints separated by commas; empty: all open)"),
         res.join(", "), ' autocomplete="off"') + rechercheBases("rc-reserves", lg) + caseC("rc-tout", L(lg, "Tout le réseau réservé aux comptes", "Whole network reserved to accounts"), !!li.reserve_all) + "</div>" +
@@ -329,7 +340,7 @@
     h += '<label for="rcf-tout" style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="rcf-tout"' +
       (a && a.all_mounts ? " checked" : "") + ' style="width:20px;height:20px;margin:0;flex:none">' + L(lg, "Toutes les bases", "All bases") + "</label>" +
       VR.champ("rcf-bases", L(lg, "Ou ces bases (points de montage séparés par des virgules)", "Or these bases (mountpoints separated by commas)"),
-        '<input id="rcf-bases" autocomplete="off" value="' + esc(a ? (a.mounts || []).join(", ") : "") + '">') + rechercheBases("rcf-bases", lg) +
+        '<input id="rcf-bases" autocomplete="off" value="' + esc(a ? (a.mounts || []).join(", ") : "") + '">') + rechercheBases("rcf-bases", lg) + '<div style="grid-column:1/-1">' + avisNear("rcf-near", !!a && parNear(a.all_mounts, a.mounts || []), lg) + "</div>" +
       VR.champ("rcf-max", L(lg, "Connexions simultanées (1 à 1000, ou -1 sans limite)", "Simultaneous connections (1 to 1000, or -1 for no limit)"),
         '<input id="rcf-max" inputmode="numeric" value="' + esc(a ? String(a.max_sessions) : "1") + '">') +
       VR.champ("rcf-fin", L(lg, "Date de fin (vide : sans fin)", "End date (empty: none)"), '<input id="rcf-fin" type="date" value="' + esc(a ? dateChamp(a.expires_at) : "") + '">');
@@ -344,10 +355,18 @@
     c.expires_at = fin(dlg.querySelector("#rcf-fin").value);
     return c;
   }
+  // L'avertissement suit la saisie : NEAR ajouté, retiré, ou « toutes les bases ».
+  function suivreNear(dlg) {
+    var tout = dlg.querySelector("#rcf-tout"), ch = dlg.querySelector("#rcf-bases"), p = dlg.querySelector("#rcf-near");
+    if (!tout || !ch || !p) { return; }
+    var voir = function () { p.hidden = !parNear(tout.checked, bases(ch.value)); };
+    tout.addEventListener("change", voir); ch.addEventListener("input", voir);
+  }
   function nouveau(o, lg) {
     VR.ouvrir('<h2 id="dlgT">' + L(lg, "Nouveau compte NTRIP", "New NTRIP account") + "</h2>" + formulaire(null, lg) + '<div class="pied">' +
       VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") + VR.btn(L(lg, "Créer", "Create"), null, true, " data-ok") + "</div>", function (dlg) {
       brancherBases(dlg, "rcf-bases", lg, o);
+      suivreNear(dlg);
       dlg.querySelector("[data-ok]").addEventListener("click", function () {
         var err = dlg.querySelector(".err"), bt = this, nom = dlg.querySelector("#rcf-nom").value.trim(), mdp = dlg.querySelector("#rcf-mdp").value;
         if (!/^[A-Za-z0-9._@+-]{1,64}$/.test(nom)) { err.hidden = false; err.textContent = L(lg, "Identifiant : 1 à 64 lettres, chiffres ou . _ @ + -", "Login: 1 to 64 letters, digits or . _ @ + -"); return; }
@@ -380,6 +399,7 @@
         '<div style="margin-top:10px">' + VR.kv(L(lg, "Droits", "Rights"), droits(a, lg)) + VR.kv(L(lg, "Connexions simultanées", "Simultaneous connections"), sessions(a.max_sessions, lg)) +
         VR.kv(L(lg, "Fin", "End"), a.expires_at ? jour(a.expires_at, lg) : L(lg, "sans fin", "none")) + VR.kv(L(lg, "Créé", "Created"), VR.depuis(a.created_at, lg)) +
         VR.kv(L(lg, "Modifié", "Changed"), VR.depuis(a.updated_at, lg)) + "</div>";
+      if (!ad) { h += avisNear("rcf-near", parNear(a.all_mounts, a.mounts || []), lg); }
       if (ad) {
         h += '<h3 style="margin:18px 0 0;font-size:16px">' + L(lg, "Modifier", "Change") + "</h3>" + formulaire(a, lg) +
           '<div class="pied" style="justify-content:flex-start">' + VR.btn(L(lg, "Enregistrer", "Save"), "check", true, ' data-rcd="enregistrer"') + "</div>" +
@@ -402,6 +422,7 @@
       h += '<div class="pied">' + VR.btn(L(lg, "Fermer", "Close"), null, false, " data-fermer") + "</div>";
       VR.ouvrir(h, function (dlg) {
         brancherBases(dlg, "rcf-bases", lg, o);
+        suivreNear(dlg);
         dlg.querySelectorAll("[data-rcd]").forEach(function (b) {
           b.addEventListener("click", function () { actionCompte(o, lg, a, b.getAttribute("data-rcd"), dlg, b); });
         });
