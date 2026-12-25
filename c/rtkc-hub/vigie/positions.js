@@ -9,13 +9,19 @@
   var raisons = {
     watch_off:["La surveillance est éteinte","Monitoring is off"],
     watch_stale:["La surveillance ne s’est pas mise à jour depuis plus de 10 min","Monitoring has not updated for over 10 min"],
-    silent:["N’émet plus","Silent"], no_reference:["Aucune position enregistrée","No recorded position"],
+    silent:["N’émet plus","Silent"], no_reference:["Aucune position enregistrée, rien à comparer","No recorded position, nothing to compare with"],
     split:["Mesures partagées, pas encore de verdict","Mixed measurements, no verdict yet"],
-    no_neighbour:["Aucune voisine à portée","No neighbour in range"],no_stream:["Flux de la base absent","Base stream missing"],
+    no_neighbour:["Aucune voisine à portée","No neighbour in range"],no_stream:["Le contrôle ne reçoit pas le flux de la base","The check does not receive the base’s stream"],
     no_corrections:["Aucune correction reçue pour le calcul par satellite","No correction received for the satellite computation"],
     computing:["Calcul en cours","Computing"]
   };
   function liste(p) { return Array.isArray(p) ? p : []; }
+  function duree(debut,fin) {
+    var minutes = Math.floor((Date.parse(fin)-Date.parse(debut))/60000);
+    if (!Number.isFinite(minutes) || minutes < 0) { return ""; }
+    if (minutes < 60) { return minutes + " min"; }
+    return Math.floor(minutes/60) + " h " + String(minutes%60).padStart(2,"0");
+  }
   function cible(d,T,cm) {
     var points = liste(d.points), seuil = d.threshold_m, h = "";
     if (!points.length || !(seuil > 0)) { return ""; }
@@ -228,8 +234,12 @@
         statut === "ok" ? T(" autres bases ne sont pas contrôlées. Leur position n’est pas connue comme bonne."," other bases are not checked. Their positions have not been verified.") :
           T(" bases ne sont pas contrôlées."," bases are not checked."));
     }
+    if (p.check_1005 && !stop && !p.mass_move && !n.moved) {
+      titre = p.check_1005 + (p.check_1005===1 ? T(" base à vérifier."," base to check.") : T(" bases à vérifier."," bases to check."));
+      phrase = T("La position annoncée par la Station diffère de celle du hub.","The position reported by the Station differs from the hub.");
+    }
     if (!d.perime) h += VC.verdict(statut,titre,phrase);
-    if (p.check_1005) { h += VC.verdict("warn",String(p.check_1005) + T(" à vérifier"," to check"),
+    if (p.check_1005 && (stop || p.mass_move || n.moved)) { h += VC.verdict("warn",String(p.check_1005) + T(" à vérifier"," to check"),
       T("La position annoncée par la Station diffère de celle du hub.","The position reported by the Station differs from the hub.")); }
     if (!op && !d.perime) { h += VC.note(T("Réservé aux opérateurs.","Operators only.")); }
     var noms = en ? ["in place","moved","pending","stopped","unchecked"] : ["à leur place","déplacées","pas encore jugées","contrôles arrêtés","non contrôlées"];
@@ -249,6 +259,22 @@
       var nom = esc(b.mountpoint), active = b.mountpoint === ouvert, mp = encodeURIComponent(b.mountpoint);
       var lib = b.check_1005 ? T("À vérifier · la position annoncée par la Station diffère de celle du hub","Check the Station’s reported position against the hub") :
         Array.isArray(why) ? why[en ? 1 : 0] : noms[index];
+      var lien = "base.html#"+mp, action = T("Fiche","Details");
+      if (!b.check_1005) {
+        var temps = duree(b.reason === "silent" ? b.last_seen_at : b.since,p.generated_at);
+        if (b.reason === "silent" && temps) { lib += T(" depuis "," for ")+temps; }
+        if (b.reason === "computing" && temps) { lib = T("Calcul commencé il y a ","Computing for ")+temps; }
+        if (b.reason === "no_neighbour" && Number.isFinite(p.rtk_max_km)) {
+          lib = T("Aucune voisine à moins de ","No neighbour within ")+VR.nombre(p.rtk_max_km,lg)+" km";
+        }
+        switch (b.reason) {
+        case "watch_off": lien="bases-moderation.html"; action=T("Modération","Moderation"); break;
+        case "watch_stale": lien="serveur.html"; action=T("Serveur","Server"); break;
+        case "no_neighbour": lien="#ppp-voisines"; action=T("Voisines","Neighbours"); break;
+        case "no_corrections": lien="ssr.html"; action=T("Sources SSR","SSR sources"); break;
+        case "split": case "computing": lien=""; break;
+        }
+      }
       var singulier=[T("En place","In place"),T("Déplacée","Moved"),T("En attente","Pending"),
         T("À vérifier","Check"),T("Non contrôlée","Unchecked")];
       var cause=b.state==="moved" ? cm(b.horizontal_m) + (b.since ? T(" depuis "," since ")+VR.moment(b.since,lg) : "") +
@@ -256,7 +282,7 @@
       var r = '<li class="bs e-' + codes[index] + '"><div class="bh"><span class="ei">' +
         VR.ico(icones[index],{taille:20}) + '</span><span class="bt"><b class="mp">' + nom +
         '</b> <em>' + singulier[index] + '</em><small>' + cause + '</small></span>' +
-        '<a class="li" href="base.html#'+mp+'">'+T("Fiche","Details")+VR.ico(VR.I.fleche,{taille:16})+'</a>' +
+        (lien ? '<a class="li" href="'+lien+'">'+action+VR.ico(VR.I.fleche,{taille:16})+'</a>' : "<span></span>") +
         '<button type="button" class="chb" data-base="'+i+'" aria-expanded="'+active+'" aria-label="'+
         T("Détail de ","Details of ")+nom+'"><span class="ch"></span></button></div>';
       if (active) {
