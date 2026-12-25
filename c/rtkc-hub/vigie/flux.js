@@ -101,7 +101,9 @@
       if (muet) {
         couleur = "warn";
         texte = T("Le caster ne répond plus.","The caster no longer answers.");
-        suite = T("Dernier relevé à ", "Last reading at ") + heure(d.observed.at) + T(". Les nombres sont inconnus, pas à zéro.",". Numbers are unknown, not zero.");
+        suite = d.observed.at && Number.isFinite(Date.parse(d.observed.at)) ?
+          T("Dernier relevé à ", "Last reading at ") + heure(d.observed.at) + ". " : "";
+        suite += T("Les nombres sont inconnus, pas à zéro.","Numbers are unknown, not zero.");
       } else if (p) {
         var cause = motif(p);
         texte = (p.kind === "ssr" ? "SSR" : noms[p.kind]) + T(" : ",": ") + cause.charAt(0).toLowerCase() + cause.slice(1) + ".";
