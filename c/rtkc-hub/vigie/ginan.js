@@ -73,7 +73,7 @@
         exploit: function (u, n) { return u + " satellites exploitables sur " + n; }, recent: function (s) { return "correction la plus récente il y a " + s; },
         il: function (s) { return "il y a " + s; },
         divT: "Divergence entre demandé et observé", divergence: function (h, c) { return "depuis " + h + " : " + c; }, concorde: "Demandé et observé concordent.",
-        note: "Le hub lit le flux de Ginan comme un client, sur son propre caster, avec son compte de service, 15 s toutes les 30 s. Lecture éteinte : le hub ne s’y connecte pas.",
+        note: "Le hub lit le flux de Ginan comme un client, sur son propre caster, avec son compte de service, pendant 15 s par période de 30 s. Lecture éteinte : le hub ne s’y connecte pas.",
         lecture: "Lecture du flux",
         msgOn: "Lecture du flux de Ginan allumée.", msgOff: "Lecture du flux de Ginan éteinte ; le dernier contrôle est effacé." },
       publie: function (m, on) { return (on ? "Ce que Ginan publie sur " : "Ce que Ginan publierait sur ") + m; }, publieOff: ["Éteint : rien n’est publié.", "Allumé, Ginan devrait publier ce qui suit."], publieAbsent: ["Flux absent : rien n’est publié.", "Quand il tourne, Ginan doit publier ce qui suit."], rtcm: "RTCM SSR",
