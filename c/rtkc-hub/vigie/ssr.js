@@ -547,7 +547,7 @@
         e[0] === "ok" && c.last_combined_at ? (en ? "SSR stream is flowing." : "Le flux SSR sort.") : e[1];
       if (!l.length) {
         return haut + '<section class="p neuf"><span class="pi k-ssr">' + VR.ico(VC.IC.ssr) + '</span><h2>' +
-          (en ? "No SSR source" : "Aucune source SSR") + '</h2><p>' + t.vide + '</p>' + actionsTete + '</section>' +
+          (en ? "No SSR source" : "Aucune source SSR") + '</h2><p>' + t.vide + '</p><p>' + (cfg.enabled ? e[1] : t.combi.eteinte) + '</p>' + actionsTete + '</section>' +
           (op && formulaireOuvert ? formulaire(lg,t,d) : "")+
           '<section class="p plis">'+VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d))+'</section>';
       }
