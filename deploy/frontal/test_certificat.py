@@ -8,14 +8,19 @@ import unittest
 
 class Certificat(unittest.TestCase):
     def test_transition(self):
-        for essai, test, attendu in [(0, 1, True), (1, 1, False), (0, 0, False)]:
+        for essai, test, attendu in [(0, 1, True), (1, 1, False), (0, 0, False), (0, 2, True)]:
             with self.subTest(essai=essai, test=test), tempfile.TemporaryDirectory() as t:
                 d = Path(t)
                 (d / "chaine").write_text("présent")
-                (d / "sleep").write_text('#!/bin/sh\n[ "$1" = 20 ]\n')
+                (d / "sleep").write_text('#!/bin/sh\n[ "$1" = 20 ] || { echo "sleep $1" >> appels; exit 1; }\n')
                 (d / "certbot").write_text("""#!/bin/sh
 echo "$*" >> appels
-echo "  Domains: a.invalid b.invalid"
+if [ "$TEST" = 2 ]; then
+    echo "  Domains: a.invalid"
+    [ "$1" != certonly ] || exit 1
+else
+    echo "  Domains: a.invalid b.invalid"
+fi
 if [ "$TEST" = 1 ]; then echo "  Expiry Date: (INVALID: TEST_CERT)"; fi
 """)
                 for f in ("sleep", "certbot"):
@@ -29,7 +34,11 @@ if [ "$TEST" = 1 ]; then echo "  Expiry Date: (INVALID: TEST_CERT)"; fi
                 appels = (d / "appels").read_text().splitlines()
                 demandes = [a for a in appels if a.startswith("certonly ")]
                 self.assertEqual(len(demandes), int(attendu))
-                if attendu:
+                if test == 2:
+                    self.assertEqual([a.split()[0] for a in appels], ["certificates", "certonly", "renew", "sleep"])
+                    self.assertEqual(appels[-1], "sleep 3600")
+                    self.assertNotIn("--force-renewal", demandes[0])
+                elif attendu:
                     self.assertIn("--force-renewal", demandes[0])
                     self.assertNotIn("--staging", demandes[0])
 

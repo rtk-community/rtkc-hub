@@ -20,6 +20,7 @@ covers_both() {
   case "$d" in *" $PUBLIC_API_NAME "*) ;; *) return 1 ;; esac
 }
 while :; do
+  attente=43200
   details=$(certbot certificates --cert-name rtkc 2>/dev/null || :)
   renouveler=""
   if [ -z "$STAGING" ] && printf '%s\n' "$details" | grep -qw TEST_CERT; then
@@ -31,9 +32,9 @@ while :; do
     certbot certonly $renouveler --expand --webroot -w "$WEBROOT" --cert-name rtkc \
       -d "$PUBLIC_NTRIP_NAME" -d "$PUBLIC_API_NAME" \
       --email "$ACME_EMAIL" --agree-tos --no-eff-email --non-interactive $STAGING \
-      || { echo "Certificat indisponible. Nouvel essai dans une heure." >&2; sleep 3600; continue; }
+      || { echo "Certificat indisponible. Nouvel essai dans une heure." >&2; attente=3600; }
     [ -s /etc/letsencrypt/live/rtkc/fullchain.pem ] || { sleep 3600; continue; }
   fi
   certbot renew --webroot -w "$WEBROOT" --non-interactive $STAGING || true
-  sleep 43200
+  sleep "$attente"
 done
