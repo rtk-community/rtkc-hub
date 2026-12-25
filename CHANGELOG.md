@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Hub C, **NEAR base par base** (API) : un opérateur peut retirer une base de NEAR, seule ou par lot, avec un motif, et voir avant combien de rovers changeraient de base. La base reste utilisable par son nom. Une base dont l’antenne a bougé en sort d’office et y revient après une heure de position stable. Un rover qui reçoit encore, par NEAR, une base devenue réservée est coupé. Quand le caster n’a pas repris sa table, la réponse le dit.
+
 - Vigie, **Flux de corrections** : un service éteint s’affiche en gris, c’est son état normal. L’orange reste pour ce qui est allumé et ne marche pas (programme non installé, flux absent, en attente) ; Ginan « en essai », dont le flux arrive, est vert. « Aucune ne diffuse » est gris tant qu’aucune base n’est inscrite, orange ensuite.
 
 - Vigie, page **Ginan** : les cinq réglages qui s’allument ou s’éteignent (combinaison, flux d’éphémérides, ambiguïtés, atmosphère régionale, contrainte ionosphérique) sont des interrupteurs comme dans le reste de Vigie, toujours enregistrés par leur bouton. « Avant d’allumer » tient en une phrase ; le pas à pas est dans un volet « Comment l’installer ». Les deux cartes « Combinaison SSR » s’appellent « État de la combinaison SSR » et « Réglages de la combinaison SSR ».
