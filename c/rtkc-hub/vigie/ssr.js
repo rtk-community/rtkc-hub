@@ -260,7 +260,8 @@
     var lim = Date.now() - 3600000, som = [0, 0, 0, 0], n = 0;
     (h && Array.isArray(h.points) ? h.points : []).forEach(function (p) {
       var at = new Date(p.at).getTime(), k = Number(p.n) || 0;
-      if (!(at >= lim) || !k) { return; }
+      if (!(at >= lim && at <= Date.now()) || !(k > 0) ||
+          ![p.radial,p.along,p.cross,p.clock].every(Number.isFinite)) { return; }
       ["radial", "along", "cross", "clock"].forEach(function (c, i) { som[i] += Number(p[c]) * k; });
       n += k;
     });
@@ -401,19 +402,29 @@
       Number.isFinite(st.bytes) ? VR.octets(st.bytes,lg) : VC.chiffre(null,lg));
     var cli = VC.inter("src-"+x.id,x.enabled,x.name,{gris:!op}).replace(" data-sw=", ' data-ssr="activer" data-id="' + Number(x.id) + '" data-sw=');
     var ec = ecarts(x,d.hist) || [null,null,null,null];
-    var axes = en ? ["Orbit","Clock","Code","Phase"] : ["Orbite","Horloge","Code","Phase"];
+    var axes = en ? ["Radial","Along-track","Cross-track","Clock"] : ["Radial","Tangentiel","Normal","Horloge"];
+    var signal = etat[1];
+    if (etat[0]==="ok" && x.enabled && st.active!==false) {
+      if (x.kind==="ssr" && ec.every(Number.isFinite)) {
+        signal += ec.every(function (v,i) {return Math.abs(v)<VC.SEUILS[i];}) ?
+          (en?" · low offsets":" · écarts faibles"):(en?" · high offsets":" · écarts élevés");
+      }
+      if (st.last_rx_at) { signal += " · " + VC.ilya(st.last_rx_at,lg); }
+    }
     var infos = [caster(x,t),groupe(x),authTxt(x,t),recu,contenuTxt(x,t,lg),comparaisonTxt(x,t,lg),esc(st.detail || ""),esc(x.notes || "")];
     var id = "ssr-source-"+Number(x.id);
     return '<li class="bs e-' + couleur + '"><div class="bh"><span class="ei">' + VR.ico(VC.IC.ssr) +
-      '</span><div class="bt"><b>' + esc(x.name) + '</b> · ' + esc(x.mountpoint) + '<br>' + VR.point(etat[0],etat[1]) +
+      '</span><div class="bt"><b>' + esc(x.name) + '</b> · ' + esc(x.mountpoint) + '<br>' + VR.point(etat[0],signal) +
       '</div><span class="mp">' + t.poids + VC.chiffre(x.weight,lg) + '</span>' + cli +
       '<button class="chb" aria-controls="' + id + '" aria-expanded="' + !!developpes[id] + '" aria-label="' + esc(x.name) +
       '"><span class="ch"></span></button></div><div class="bd" id="' + id + '"' + (developpes[id] ? "" : " hidden") +
-      '><dl><dt>' + (en ? "Received" : "Réception") + '</dt><dd>' + recu + '</dd><dt>' + (en ? "Content" : "Contenu") +
+      '><div class="deux"><dl><dt>' + (en ? "Received"  : "Réception") + '</dt><dd>' + recu + '</dd><dt>' + (en ? "Content" : "Contenu") +
       '</dt><dd>' + contenuTxt(x,t,lg) + '</dd></dl><div class="ecs">' + axes.map(function (a,i) {
-        var largeur = Number.isFinite(ec[i]) ? Math.min(100, Math.abs(ec[i])*100) : 0;
-        return '<div><span>' + a + '</span><i style="width:' + largeur + '%"></i><b>' + VC.cm(ec[i],lg) + '</b></div>';
-      }).join("") + '</div>' + VC.pli(id+"-info",en ? "Technical details" : "Détails techniques","",infos.filter(Boolean).join("<br>")) +
+        var largeur = Number.isFinite(ec[i]) ? Math.min(100, Math.abs(ec[i])/VC.SEUILS[i]*80) : 0;
+        return '<div><span>' + a + '</span><i><u style="width:' + largeur + '%"></u></i><b>' +
+          (Number.isFinite(ec[i]) ? VC.cm(ec[i],lg)+" cm" : "—") + '</b></div>';
+      }).join("") + '<small>' + (en?"Line: limit in cm":"Trait de limite en cm") + " · " +
+        VC.SEUILS.map(function (v) {return VC.cm(v,lg);}).join(" / ") + "</small></div></div>" + VC.pli(id+"-info",en ? "Technical details" : "Détails techniques","",infos.filter(Boolean).join("<br>")) +
       (op ? actions(x,t) : "") + "</div></li>";
   }
   var developpes = Object.create(null);
@@ -517,7 +528,7 @@
     contenu: function (lg, d) {
       var t = TXT[lg], op = VC.operateur(d.me), tel = VR.tel(), fx = !!d.demoSsr;
       AGES = fx ? null : d.ages || null;
-      var actionsTete = op ? VR.bouton(t.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-lire-st"' }) + VR.bouton(t.ajouter, { primaire: true, icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
+      var actionsTete = op ? VR.bouton(t.ajouter, { icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
       if (fx) { actionsTete = VC.fictif(actionsTete, lg); }
       var haut = VR.ph(t.titre, lg === "en" ? "Which satellite corrections the hub receives and what it publishes." : "Quelles corrections satellites le hub reçoit, et ce qu’il en publie.", "") + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
       if (d.demoIllisible) { haut += VC.avisLecture(lg); }
@@ -541,31 +552,42 @@
       var panne = melees.find(function (x) { return !recue(x); });
       if (panne && absent) { resume += " " + Vigie.esc(panne.name) + " · " + etatSource(panne,t)[1] + " · " +
         VC.chiffre(cons.sessions,lg) + " rovers · " + VC.chiffre(basesPPP(cfg,cons),lg) + " bases PPP"; }
-      haut += VC.verdict(!cfg.enabled ? "mut" : tard ? "err" : e[0],resume, !l.length ?
-        (en ? "No SSR source. Optional." : "Aucune source SSR. C’est facultatif.") :
-        (absent ? (en ? "Not enough providers" : "Fournisseurs insuffisants") : e[0] === "err" || tard ?
-          (en ? "Unknown cause" : "Cause inconnue") : (en ? "Providers received" : "Fournisseurs reçus")) + " · " + actifs.length + " / " + ssrL.length);
+      var accord=actifs.length>1&&actifs.every(function(x) {
+        var valeurs=ecarts(x,d.hist);
+        return valeurs && valeurs.every(function(v,i){return Number.isFinite(v)&&Math.abs(v)<VC.SEUILS[i];});
+      });
+      var info = actifs.length + (actifs.length===1 ? T(" source mêlée"," source mixed") : T(" sources mêlées"," sources mixed")) +
+        (accord?T(" et d’accord entre elles"," and in agreement"):"")+".";
+      if (c && c.last_combined_at) {info += T(" Dernier calcul "," Last computation ")+VC.ilya(c.last_combined_at,lg)+".";}
+      haut += VC.verdict(!cfg.enabled?"mut":tard?"err":e[0],resume,!cfg.enabled ?
+        T("Aucun flux combiné demandé.","No combined stream requested.") : absent ?
+        T("Fournisseurs insuffisants","Not enough providers")+" · "+actifs.length+" / "+cfg.min_providers :
+        e[0]==="err"||tard?T("Cause inconnue","Unknown cause"):info);
       if (!op) { haut += VC.note(en ? "Operators only." : "Réservé aux opérateurs."); }
       var age = c && c.last_combined_at ? (VC.secondes(c.last_combined_at) < 120 ? VC.secondes(c.last_combined_at) + " s" : VC.ilya(c.last_combined_at, lg)) : "—";
-      var etat = '<section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + VC.pastille(e[0], e[1]) + VC.chiffres([
-        [t.flux, cfg.enabled ? Vigie.esc(cfg.output_mountpoint || "—") : t.fluxAucun], [t.melees, t.sur(melees.length, ssrL.length)],
-        [t.observateur, obs.length + (obs.length ? " (" + obs.slice(0, 2).map(function (x) { return Vigie.esc(x.name); }).join(", ") + (obs.length > 2 ? "…" : "") + ")" : "")],
-        [t.age, age], [t.utilise, t.conso(basesPPP(cfg,cons) ?? "?", cons.sessions ?? "?")]]) + "</section>";
+      function usage(icone,nombre,nom,url) {
+        return '<li><span class="ri n">'+VR.ico(icone,{taille:20})+'</span><span><b>'+VC.chiffre(nombre,lg)+'</b> '+nom+
+          '</span><a class="li" href="'+url+'">'+T("Voir","See")+VR.ico(VR.I.fleche,{taille:15})+'</a></li>';
+      }
+      var clients = '<h3 class="grp">'+T("Qui s’en sert","Who uses it")+'</h3><ul class="lst qui">'+
+        usage(VR.I.base,basesPPP(cfg,cons),T("bases contrôlées par satellite","bases checked by satellite"),"positions.html")+
+        usage(VR.I.rover||VR.I.caster,cons.sessions,T("rovers en ligne","connected rovers"),"sessions.html")+"</ul>";
       function T(fr,anglais) { return en ? anglais : fr; }
       var sources = '<section class="p c7" id="ssr-detail">' + VR.tete("caster",T("Ce que le hub reçoit","What the hub receives"),
         l.filter(recue).length + T(" sur "," of ") + l.length) +
         '<ul class="bsl reception">' + l.map(function (x) { return carteSource(x,lg,t,d,op && !fx); }).join("") + '</ul>' +
         VC.acts(actionsTete) + (op && formulaireOuvert ? formulaire(lg,t,d) : "") + '</section>';
       var sortie = '<section class="p c5 moy k-ssr"><div class="n1"><span class="nic gd">' + VR.ico(VC.IC.ssr) +
-        '</span><h2>' + T("Ce qu’il publie","What it publishes") + '</h2>' +
+        '</span><div><h2>' + T("Ce qu’il publie","What it publishes") + '</h2><p>'+T("Flux combiné","Combined stream")+
+        " · "+Vigie.esc(cfg.output_mountpoint || "—")+"</p></div>"+
         VC.sw("ssr-publier",cfg.enabled,T("Flux combiné","Combined stream"),T,{gris:!op || fx}) + '</div>' +
-        VC.dem(T,Vigie.esc(cfg.output_mountpoint || "—"),e[1],cfg.enabled ? e[0] : "mut",age) + etat + '</section>';
+        VC.dem(T,cfg.enabled?Vigie.esc(cfg.output_mountpoint || "—"):t.fluxAucun,e[1],cfg.enabled ? e[0] : "mut",age) + clients + '</section>';
       var ages = AGES ? VC.note((AGES.enabled ? t.agesAllume : t.agesEteint) + (d.me && d.me.role === "admin" ?
         " " + VR.bouton(AGES.enabled ? t.agesOff : t.agesOn,{attrs:' id="ssr-ages-basculer"'}) : "")) : "";
       var plis = '<section class="p c12 plis">' + VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d)) +
-        VC.pli("ssr-reglages",T("Réglages du flux combiné","Combined stream settings"),"",VC.combinaison(lg,d,op && !fx)) +
-        VC.pli("ssr-ages",T("Âges par constellation","Ages by constellation"),"",ages || t.inconnu) +
-        VC.pli("ssr-comptes",t.comptes,"",comptes(lg,t,d,op && !fx)) + '</section>';
+        VC.pli("ssr-reglages",T("Réglages du flux combiné","Combined stream settings"),Vigie.esc(cfg.output_mountpoint||"—"),VC.combinaison(lg,d,op && !fx)) +
+        VC.pli("ssr-ages",T("Âges par constellation","Ages by constellation"),AGES?(AGES.enabled?T("allumé","on"):T("éteint","off")):T("inconnu","unknown"),ages || t.inconnu) +
+        VC.pli("ssr-comptes",t.comptes,T("accès aux fournisseurs","provider access"),comptes(lg,t,d,op && !fx)) + '</section>';
       var vue = '<div class="g" data-calculs="vue">' + sources + sortie + plis +
         (fx ? fluxFictifs(lg,t,d.demoSsr) + alertesFictives(lg,t,d.demoSsr) : "") + "</div>";
       return haut + (fx ? VC.avisFictif(lg,t.fxT,t.fxPastille,t.fxP1,t.fxReelX) + VC.fictif(vue,lg) : vue);
@@ -611,8 +633,6 @@
       }; }
       var b = $("ssr-ajouter");
       if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-hote"); }); }
-      b = $("ssr-lire-st");
-      if (b) { b.addEventListener("click", function () { allerForm("ssr-f-hote"); }); }
       // Âges par constellation (administrateur) : allumer ou éteindre, puis relire la page.
       b = $("ssr-ages-basculer");
       if (b && AGES) {
