@@ -103,6 +103,40 @@ def exercice(binaire, racine, mode):
                  'précision à plat PPP et précision en hauteur RTK')
         verifier(autre['ppp_horizontal_m'] is None and autre['rtk_horizontal_m'] is None,
                  'ni une mesure flottante ni une mesure ancienne ne confirment un déplacement')
+        # La référence et sa génération ne bougent pas durant la confirmation,
+        # mais la moyenne PPP peut être remplacée par une nouvelle solution.
+        socle.psql(base, db, """
+          UPDATE bases SET ppp_enabled=true, lat=43.6, lon=1.48, ref_source='declared',
+            ref_frame='ETRF2000', ref_point='arp', ref_x=4627851, ref_y=119640, ref_z=4372993
+            WHERE mountpoint='P0001';
+          UPDATE base_ppp_state SET mean_x=4627851.1, mean_y=119639.95, mean_z=4372993.08,
+            mean_n=1240, at=now(), fixed=true, status='fixed' WHERE mountpoint='P0001';
+          INSERT INTO base_ppp_mean_settings SELECT 'P0001', ppp_mean_settings('P0001')
+            ON CONFLICT (mountpoint) DO UPDATE SET settings = EXCLUDED.settings;
+        """)
+        route = 'ppp/bases/P0001'
+        def position():
+            return socle.psql(base, db, "SELECT ref_x,ref_y,ref_z,ref_source, "
+                              "(SELECT count(*) FROM base_reference_adoptions WHERE mountpoint='P0001'), "
+                              "(SELECT count(*) FROM base_positions WHERE mountpoint='P0001') "
+                              "FROM bases WHERE mountpoint='P0001'")
+        avant = position()
+        generation = appel('GET', route+'/adoption', 200, jeton=op)['generation']
+        choix = appel('GET', route, 200, jeton=op)
+        adoption = route+'/adopt?expected_generation='+str(generation)
+        triplet = ''.join(f'&expected_{a}='+str(choix['mean_'+a]) for a in 'xyz')
+        for champ, valeur in [('mean_x', '4627851.2'), ('mean_y', '119640.01'), ('mean_z', '4372993.2'),
+                              ('fixed', 'false'), ('status', "'down'"), ('at', "now()-interval '10 minutes'")]:
+            socle.psql(base, db, f"UPDATE base_ppp_state SET {champ}={valeur} WHERE mountpoint='P0001'")
+            appel('POST', adoption+triplet, 409, jeton=op)
+            verifier(position() == avant, champ+' modifié entre affichage et adoption, référence et historiques intacts')
+            socle.psql(base, db, "UPDATE base_ppp_state SET mean_x=4627851.1, mean_y=119639.95, mean_z=4372993.08, "
+                                "at=now(), status='fixed', fixed=true WHERE mountpoint='P0001'")
+        appel('POST', adoption+'&expected_x=4627851.1', 400, jeton=op)
+        verifier(position() == avant, 'aucune écriture avec une moyenne incomplète')
+        retour = appel('POST', adoption+triplet, 200, jeton=op)
+        verifier(retour['adopted'] and retour['ecef'] == [choix['mean_'+a] for a in 'xyz'] and
+                 list(map(float, position().split('|')[:3])) == retour['ecef'], 'seule la moyenne confirmée est écrite')
     finally:
         rc = h.arreter()
         verifier(rc == 0, 'arrêt propre')
