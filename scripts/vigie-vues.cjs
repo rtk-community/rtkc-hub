@@ -19,6 +19,7 @@ module.exports = function verifier(nom, fichier, cas, regler, verifier) {
         await page.setViewportSize({width:largeur,height:900});
         await page.evaluate(s=>{window.name=s;}, lg+'-'+theme);
         const debut = env.lectures.length;
+        api['/api/v1/branding/name'] = {name:'Réseau Bocage'};
         await regler(api,etat,lg);
         await ouvrir(fichier);
         assert.equal(await bloc.getAttribute('data-lang'),lg);
@@ -28,6 +29,8 @@ module.exports = function verifier(nom, fichier, cas, regler, verifier) {
           await page.screenshot({fullPage:true,animations:'disabled',
             path:path.join(process.env.VIGIE_CAPTURES,nom+'-'+etat+suite+(lg==='en'?'-en':'')+'-'+largeur+'-'+(theme==='light'?'clair':'sombre')+'.png')});
         };
+        await require('./vigie-fidelite.cjs').relever(main,
+          nom+'-'+etat+(lg==='en'?'-en':'')+'-'+largeur+'-'+(theme==='light'?'clair':'sombre'));
         await photo();
         await verifier({...env,main,etat,lg,photo,appels:env.lectures.slice(debut)});
         if (await page.locator('body.vues').count()) await require('./vigie-style.cjs')(main);
