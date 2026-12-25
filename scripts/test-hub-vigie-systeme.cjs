@@ -143,11 +143,11 @@ function ok(cond, quoi) {
       ok(retard?.level === 'info' && retard.detail.includes('2 commits en retard sur la branche main'), 'serveur : information de version du hub');
       await aller(p, 'mises-a-jour.html');
       const fr = await V(p).locator('main').textContent();
-      ok(fr.includes('Installée : révision abc1234 (main). 2 changement(s) à récupérer'), 'mises à jour : version, branche et retard en français');
+      ok(/Code installé\s*abc1234/.test(fr) && /Branche main\s*2 changements à récupérer/.test(fr), 'mises à jour : version, branche et retard en français');
       await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
       await aller(p, 'mises-a-jour.html');
       const ten = await V(p).locator('main').textContent();
-      ok(ten.includes('Installed: revision abc1234 (main). 2 change(s) to fetch'), 'mises à jour : version, branche et retard en anglais');
+      ok(/Installed code\s*abc1234/.test(ten) && /Branch main\s*2 changes to fetch/.test(ten), 'mises à jour : version, branche et retard en anglais');
       ok(!/en retard|Mise à jour du hub|à récupérer/.test(ten), 'mises à jour : pas de suggestion française en anglais');
       await aller(p, 'serveur.html');
       ok((await V(p).locator('.fic').textContent()).includes('in sync · 0.25 ms'), 'serveur : heure en anglais');

@@ -578,7 +578,7 @@
       var sources = '<section class="p c7" id="ssr-detail">' + VR.tete("caster",T("Ce que le hub reçoit","What the hub receives"),
         l.filter(recue).length + T(" sur "," of ") + l.length) +
         '<ul class="bsl reception">' + l.map(function (x) { return carteSource(x,lg,t,d,op && !fx); }).join("") + '</ul>' +
-        VC.acts(actionsTete) + (op && (formulaireOuvert || fx) ? formulaire(lg,t,d) : "") + '</section>';
+        (op ? VC.acts(actionsTete) : VC.note(t.lecture)) + (op && (formulaireOuvert || fx) ? formulaire(lg,t,d) : "") + '</section>';
       var sortie = '<section class="p c5 moy k-ssr"><div class="n1"><span class="nic gd">' + VR.ico(VC.IC.ssr) +
         '</span><div><h2>' + T("Ce qu’il publie","What it publishes") + '</h2><p>'+T("Flux combiné","Combined stream")+
         " · "+Vigie.esc(cfg.output_mountpoint || "—")+"</p></div>"+
