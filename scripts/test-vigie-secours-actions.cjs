@@ -70,7 +70,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     await Promise.all([page.waitForResponse(r=>r.url().endsWith(route)),demande.locator('.pied button').last().click()]);
     assert.deepEqual(ecritures[n].slice(0,2),['POST',route]);
   }
-  for(const [cmd,lib] of [['promote',/Promouvoir/],['rejoin',/Réintégrer/]]){
+  for(const [cmd,lib] of [['promote',/^Demander la promotion$/],['rejoin',/^Demander la réintégration$/]]){
     const n=ecritures.length;
     await main.getByRole('button',{name:/Contrôle local de bascule/}).click();
     const valider=page.getByRole('dialog').getByRole('button',{name:lib});
