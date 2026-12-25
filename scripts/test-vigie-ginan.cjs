@@ -39,6 +39,7 @@ verifier('2-ginan','ginan.html',['normal','eteint','installe','absent','arrete',
     }
     return {instant};
   }
+  if(etat==='inconnu') delete api['/api/v1/ssr'].ginan.stations;
   if(etat==='demo-illisible') {
     api['/api/v1/ssr'].config.ginan_orbit_mountpoint='';
     api['/api/v1/ssr'].sources=[{id:8,name:'ginan',enabled:true,weight:0,kind:'ssr',
@@ -65,6 +66,9 @@ verifier('2-ginan','ginan.html',['normal','eteint','installe','absent','arrete',
     ['Programme','Réglages écrits','Bases données','Flux']:['Program','Settings written','Bases given','Stream']);
   assert.equal(await main.locator('.ch4 li > em').count(),4);
   assert.equal(await main.locator('.ch4 li > span:not(.pi)').count(),4);
+  const effectif=main.locator('.ch4 li > span:not(.pi)').nth(2);
+  if(etat==='inconnu') assert.match(await effectif.textContent(),/^(inconnu|unknown)/);
+  if(etat==='installe') assert.match(await effectif.textContent(),/^0/);
   if(etat==='eteint') {
     assert.equal(await main.locator('#gn-debut').isVisible(),true);
     await main.locator('#gn-avance > summary').click();

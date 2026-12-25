@@ -193,7 +193,11 @@ function fauxCaster() {
 
     // 2. Ajout d'une source par la page (formulaire de la partie ajoutée), avec ses refus.
     await p.click('#ssr-ajouter');
-    ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'ssr-f-nom'), '[« Ajouter une source »] le formulaire s\'ouvre, curseur sur le nom');
+    ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'ssr-f-genre'), '[« Ajouter une source »] le formulaire s\'ouvre, curseur sur le genre');
+    eq(await p.locator('#ssr-form input:visible, #ssr-form select:visible').count(),7,'[source] sept champs usuels');
+    await p.fill('#ssr-f-mp','SSRESSA0');
+    eq(await p.inputValue('#ssr-f-nom'),'SSRESSA0','[source] le nom suit le point de montage');
+    await p.click('#ssr-f-avance summary');
     await p.fill('#ssr-f-nom', 'ESSAI-A');
     await p.fill('#ssr-f-mp', 'SSRESSA0');
     await p.fill('#ssr-f-hote', '127.0.0.1');
@@ -250,6 +254,7 @@ function fauxCaster() {
     // 3. Autres sources par l'API ; compte réservé refusé (SSR_RESERVED_ACCOUNTS du hub d'essai).
     let r = await api(p, 'POST', '/api/v1/ssr/sources', { name: 'ESSAI-RESERVE', kind: 'ssr', host: '127.0.0.1', port: fc.port, mountpoint: 'SSRESSB0', username: 'partage', password: 'x' });
     ok(r.s === 400 && /réservé/.test(r.j && r.j.error && (r.j.error.message || r.j.error)), '[compte réservé] le hub refuse de créer une source sur un compte réservé (' + r.s + ')');
+    await p.click('#ssr-f-avance summary');
     await p.fill('#ssr-f-nom', 'ESSAI-RESERVE');
     await p.fill('#ssr-f-mp', 'SSRESSB0');
     await p.fill('#ssr-f-user', 'partage');
@@ -406,6 +411,7 @@ function fauxCaster() {
     await message(p, /Source activée/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === B).enabled === true, '[« Activer »] enabled = true');
     await (await deplier(p, 'ESSAI-B')).locator('button[data-ssr="modifier"]').click();
+    await p.click('#ssr-f-avance summary');
     eq(await p.inputValue('#ssr-f-env'), 'SSR_AUTH_ESSAI_B', '[« Modifier »] la source est chargée');
     await p.fill('#ssr-f-poids', '0.5');
     await p.fill('#ssr-f-prio', '3');
@@ -416,6 +422,8 @@ function fauxCaster() {
     eq(Number((await cellules(p, 'ESSAI-B'))[4].replace(',','.')), 0.5, '[tableau] poids décimal affiché');
     await (await deplier(p, 'ESSAI-EPH')).locator('button[data-ssr="modifier"]').click();
     await p.click('#ssr-f-annuler');
+    eq(await p.locator('#ssr-form').count(),0,'[Annuler] ferme le formulaire de modification');
+    await p.click('#ssr-ajouter');
     ok(/Ajouter une source/.test(await texte(p.locator('#ssr-form h2'))), '[« Annuler »] retour au formulaire d\'ajout');
     await (await deplier(p, 'ESSAI-EPH')).locator('button[data-ssr="supprimer"]').click();
     ok(/Supprimer la source « ESSAI-EPH »/.test(await repondre(p,false)) && (await api(p, 'GET', '/api/v1/ssr')).j.sources.some((y) => y.id === E), '[« Supprimer » refusé] la source reste');
