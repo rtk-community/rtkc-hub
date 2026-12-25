@@ -143,7 +143,7 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
       ['bases.html', 'Aucune base dans cette zone'], ['bases-moderation.html', 'Ce hub n’a encore aucune base'], ['signal.html', 'Aucune base sur ce hub'],
       ['agents.html', 'Aucune base suivie'], ['ssr.html', 'Aucune source active'], ['ssr.html', 'aucun : combinaison éteinte'], ['ginan.html', 'aucun : rien n’est publié'],
       ['vbs.html', 'Le programme vbsd n’est pas installé sur ce serveur'], ['vbs-plus.html', 'Moteur expérimental, non validé'], ['casters-publics.html', 'Rien n’est appliqué d’ici'],
-      ['flux.html', 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.']]) {
+      ['flux.html', 'Reliez une première base']]) {
       await ouvrir(nom);
       for (let i = 0; i < 40; i++) {
         t = (await texte()).replace(/'/g, '’');
@@ -158,8 +158,9 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
       ok(!/Pas encore branché|Rôle envisagé|À venir|MRTKLIB|RTKLIB|PRIDE/i.test(await texte()), nom + ' : aucune fonction absente annoncée');
     }
     await ouvrir('flux.html');
-    const schema = await main().locator('svg[role="img"][aria-label^="Schéma"]').getAttribute('aria-label');
-    eq(schema, 'Schéma : Bases → Caster, Caster → Rovers', 'flux : le schéma ne montre que ce qui est allumé');
+    eq(await main().locator('.tj > li .chb').evaluateAll(bs => bs.map(b => b.dataset.k).sort()), ['dir', 'near'],
+      'flux : seuls les trajets NEAR et base choisie apparaissent');
+    eq(await main().locator('.tj .k-vbs, .tj .k-ssr').count(), 0, 'flux : ni VBS ni SSR dans les trajets actifs');
     // Allumer le VBS sans son programme : accepté, mais la page dit que rien n'est calculé.
     await ouvrir('vbs.html');
     await main().getByRole('button', { name: 'Allumer le VBS' }).click();
@@ -167,15 +168,16 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
     ok(dit, 'VBS allumé sans vbsd : la page dit qu\'aucune base virtuelle n\'est calculée');
     await ouvrir('flux.html');
     t = await texte();
-    ok(!/en virtuel/.test(t) && /allumé, programme non installé/.test(t), 'flux : VBS allumé sans vbsd, la carte le dit');
-    // État et nombre de rovers d'une carte : à la ligne plutôt que collés l'un à l'autre.
-    ok(await main().locator('.g > a.p').evaluateAll((l) => l.every((x) => {
-      const q = document.createRange(), [e, u] = x.lastElementChild.children;
-      q.selectNodeContents(e);
-      const r = q.getBoundingClientRect(), s = u.getBoundingClientRect();
+    const vbsAbsent = main().locator('.tj .k-vbs');
+    await vbsAbsent.waitFor();
+    ok(/programme non installé/i.test(await vbsAbsent.innerText()) && !/en virtuel/.test(t), 'flux : VBS allumé, sans programme');
+    const trajets = main().locator('.tj > li');
+    eq(await trajets.count(), 3, 'flux : VBS ajouté aux deux trajets de départ');
+    ok(await trajets.evaluateAll(l => l.every(x => {
+      const r = x.querySelector('.so').getBoundingClientRect(), s = x.querySelector('.ro').getBoundingClientRect();
       return s.left >= r.right + 4 || s.top >= r.bottom - 1;
-    })), 'flux : l\'état d\'une carte ne touche pas son nombre de rovers');
-    eq(await main().locator('svg[role="img"][aria-label^="Schéma"]').getAttribute('aria-label'), 'Schéma : Bases → Caster, Caster → Rovers', 'flux : le VBS sans programme n\'est pas dessiné');
+    })), 'flux : le nombre de rovers et la sortie ne se chevauchent pas');
+    eq(await vbsAbsent.locator('.stop').count(), 1, 'flux : le trajet VBS ne prétend pas servir de corrections');
 
     // Le hub a maintenant une base, muette, qui n'est à personne : un propriétaire sans base n'a pas à lire que le
     // hub est vide, ni à relier une base (réservé à l'équipe) ; l'équipe voit la seule base déjà choisie dans Signal.
