@@ -224,69 +224,6 @@
     (db.tables || []).slice(0, 8).forEach(function (t) { c += S.cle(esc(t.table), o(t.bytes) + (Number(t.rows) >= 0 ? " · " + S.nb(Number(t.rows), lg) + " " + x.lignes : "")); });
     return '<section class="p c6">' + S.tete("puce", x.conteneurs, l && l.at ? (h.stale ? x.perime(S.quand(l.at, lg)) : x.releve(S.quand(l.at, lg))) : "") + c + "</section>";
   }
-  function redondance(d, lg, x) {
-    var r0 = d.redondance;
-    if (!r0) { return ""; }
-    var esc = Vigie.esc, r = r0.state === "recent" ? r0.report : null;
-    var c = S.cle(x.etat, x.redEtats[r0.state] || x.redEtats.unavailable);
-    if (r) {
-      var n = function (v, k) { return typeof v === "number" ? S.nb(v, lg, k || 0) : "—"; };
-      c += S.cle(x.site, esc(r.node)) + S.cle(x.roleHub, x.roles[r.hub && r.hub.authority_revoked ? "blocked" : r.hub && r.hub.role] || x.roles.blocked) +
-        S.cle(x.genHub, n(r.hub && r.hub.generation)) + S.cle(x.retardRep, n(r.hub && r.hub.replication_lag_seconds, 1) + " s") +
-        S.cle(x.etatCalcul, x.phases[r.ginan && r.ginan.phase] || x.phases.blocked) + S.cle(x.calculateur, esc((r.ginan && r.ginan.worker) || "—")) + S.cle(x.genCalcul, n(r.ginan && r.ginan.generation));
-    }
-    return '<section class="p c6">' + S.tete("relancer", x.redondance) + '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.lectureSeule + "</p>" + c +
-      (admin(d) ? S.rangee(S.bouton(x.controleLocal, { act: "bascule-locale" })) : "") + S.annonce("redondance") + "</section>";
-  }
-  function fenetres(d, lg, x) {
-    var f = d.fenetres;
-    if (!f) { return ""; }
-    var esc = Vigie.esc;
-    if (f.erreur) {
-      return '<section class="p c12">' + S.tete("horloge", x.fenetres) + S.message(f.statut === 403 ? "warn" : "err", esc(f.statut === 403 ? x.fenetresFermees : f.erreur)) + "</section>";
-    }
-    var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.fenetresAide + "</p>";
-    if (admin(d)) {
-      c += '<div class="fg">' + S.champ("mw-debut", x.debut, S.brouillon("mw-debut", ""), { aide: x.debutAide, attrs: ' type="datetime-local" step="60"', etat: S.modifie("mw-debut", "") }) +
-        S.champ("mw-duree", x.duree, S.brouillon("mw-duree", 30), { choix: x.durees, valeurs: true }) +
-        S.champ("mw-portee", x.portee, S.brouillon("mw-portee", "deux"), { choix: x.portees, valeurs: true }) +
-        S.champ("mw-type", x.type, S.brouillon("mw-type", "routeur_unifi"), { choix: x.types, valeurs: true }) +
-        S.champ("mw-motif", x.motif, S.brouillon("mw-motif", ""), { attrs: ' maxlength="200"', etat: S.modifie("mw-motif", "") }) + "</div>" +
-        S.rangee(S.bouton(x.declarer, { plein: true, icone: "plus", act: "fenetre" }));
-    }
-    var lab = function (l, v) { var t = l.filter(function (e) { return String(e[0]) === String(v); })[0]; return esc(t ? t[1].replace(/ \(.*$/, "") : v); };
-    var rows = f.windows || [];
-    c += rows.length ? '<div style="margin-top:14px">' + tableau([x.debut, x.fin, x.type, x.portee, x.etat, x.motif.replace(/ \(.*$/, ""), x.par, ""], rows.map(function (w) {
-      var vivante = w.state === "a_venir" || w.state === "en_cours";
-      return '<tr><td class="m">' + S.dateHeure(w.start, lg) + '</td><td class="m">' + S.dateHeure(w.end, lg) + "</td><td>" + lab(x.types, w.kind) + "</td><td>" + lab(x.portees, w.scope) + "</td><td>" +
-        S.etat(w.state === "en_cours" ? "warn" : vivante ? "ok" : "mut", x.etatsF[w.state] || esc(w.state)) + '</td><td style="white-space:normal">' + esc(w.reason || "") + "</td><td>" + esc(w.by || "") + "</td><td>" +
-        (admin(d) && vivante ? S.bouton(w.state === "a_venir" ? x.annulerFenetre : x.terminer, { act: "fenetre-annuler", donnee: w.id }) : "") + "</td></tr>";
-    }), 760) + "</div>" : S.message("ok", x.aucuneFenetre);
-    return '<section class="p c12">' + S.tete("horloge", x.fenetres, String(rows.length)) + c + S.annonce("fenetre") + "</section>";
-  }
-  function bascule(d, lg, x) {
-    var b = d.bascule;
-    if (!b) { return ""; }
-    var esc = Vigie.esc;
-    if (b.erreur) { return '<section class="p c12">' + S.tete("reglages", x.bascule) + S.message(b.statut === 403 ? "warn" : "err", esc(b.statut === 403 ? x.basculeFerme : b.erreur)) + "</section>"; }
-    var r = b.settings || {}, def = b.defaults || {}, ad = admin(d), dis = ad ? "" : " disabled";
-    var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.basculeAide + "</p>" + (b.dir_writable ? "" : S.message("warn", x.nonInscriptible));
-    var v0 = r.actif ? "oui" : "non";
-    c += '<div class="fg">' + S.champ("bc-actif", x.outil, S.brouillon("bc-actif", v0), { choix: x.actifs, valeurs: true, attrs: dis, etat: S.modifie("bc-actif", v0) });
-    x.nombres.forEach(function (n) {
-      var v = r[n[0]] !== undefined ? r[n[0]] : n[4];
-      c += S.champ("bc-" + n[0], n[1], S.brouillon("bc-" + n[0], v), { aide: esc(x.recommande(def[n[0]] !== undefined ? def[n[0]] : n[4])), attrs: ' type="number" inputmode="numeric" step="1" min="' + n[2] + '" max="' + n[3] + '"' + dis, etat: S.modifie("bc-" + n[0], v) });
-    });
-    var tp = (r.tables_prevues || []).join(", ");
-    c += S.champ("bc-tables", x.tablesPrevues, S.brouillon("bc-tables", tp), { aide: esc(x.recommande("_sqlx_migrations")), attrs: ' maxlength="2100"' + dis, etat: S.modifie("bc-tables", tp) }) + "</div>";
-    if (ad) { c += S.rangee(S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "bascule" }) + S.bouton(x.remettre, { act: "bascule-reco" })); }
-    var rel = b.releves || [];
-    c += '<h3 style="margin:18px 0 8px;font-size:15px">' + x.releves + "</h3>" + (rel.length ? tableau([x.releve1, x.prisLe, x.etat], rel.map(function (e) {
-      return '<tr><td class="m">' + esc(e.name) + '</td><td class="m">' + S.dateHeure(e.created, lg) + "</td><td>" + S.etat(e.expired ? "warn" : "ok", e.expired ? x.perimeB : x.garde) + "</td></tr>";
-    }), 420) : S.message("ok", x.aucunReleveB));
-    return '<section class="p c12">' + S.tete("reglages", x.bascule, r.actif ? x.actifs[1][1].split(":")[0] : x.actifs[0][1].replace(/ \(.*$/, "")) + c +
-      S.annonce("bascule") + "</section>";
-  }
   function contenu(lg, d) {
     var x = T[lg];
     S.debut();
@@ -294,15 +231,12 @@
       S.annonce("page") +
       '<div class="g">' + tuiles(d, lg, x) + courbe(d, lg, x) + suggestions(d, lg, x) + systeme(d, lg, x) + "</div>" +
       // Fonctions ajoutées : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
-      S.ajouts(demandes(d, lg, x) + machine(d, lg, x) + redondance(d, lg, x) + fenetres(d, lg, x) + bascule(d, lg, x));
+      S.ajouts(demandes(d, lg, x) + machine(d, lg, x));
   }
-
   function charger(api) {
-    return Promise.all([api("/api/v1/me"), S.lire(api,"/api/v1/host?detail=c"), S.lire(api,"/api/v1/host/history?hours=24"),
-      S.lire(api,"/api/v1/host/redundancy"), S.lireEtat(api,"/api/v1/maintenance/windows"), S.lireEtat(api,"/api/v1/bascule/controle")])
-      .then(function(r){return {me:r[0],host:r[1],histoire:r[2],redondance:r[3],fenetres:r[4],bascule:r[5]};});
+    return Promise.all([api("/api/v1/me"), S.lire(api,"/api/v1/host?detail=c"), S.lire(api,"/api/v1/host/history?hours=24")])
+      .then(function(r){return {me:r[0],host:r[1],histoire:r[2]};});
   }
-
   function brancher(main, d, outils) {
     var lg = outils.langue(), x = T[lg], api = outils.api;
     S.suivre(main, outils);
@@ -329,58 +263,6 @@
     sur("sortie", function (b) {
       S.compteRendu(x.sortieTitre, d.host.state, nomAction(d.host.state.last_action.action, x), lg, x.fermer, b);
     });
-    sur("bascule-locale", function (b) {
-      b.disabled = true;
-      api("/api/v1/host/redundancy/control").then(function (r) {
-        b.disabled = false;
-        if (!r || !r.available || !r.status) { S.annoncer("redondance", "warn", x.controleIndispo); outils.rendre(); return; }
-        var s = r.status, cmd = function (c) {
-          return function () {
-            var corps = { request_id: crypto.randomUUID(), command: c, expected_generation: s.generation };
-            return api("/api/v1/host/redundancy/control", { methode: "POST", corps: corps }).then(function (q) {
-              apres("redondance", q && q.outcome === "acknowledged" ? "ok" : "warn", q && q.outcome === "acknowledged" ? x.reponseOk : x.reponseIncertaine);
-            }, function () { apres("redondance", "warn", x.reponseIncertaine); });
-          };
-        };
-        S.dialogue(x.controleLocal.replace("…", ""), "<p>" + Vigie.esc((x.roles[s.role] || s.role) + " · " + x.genHub + " " + s.generation) + "</p><p>" + x.controleTxt + "</p><p>" + x.confirmerCmd + "</p>",
-          [[x.fermer, null, null], [x.reintegrer, null, cmd("rejoin")], [x.promouvoir, { danger: true }, cmd("promote")]], b);
-      }, function (e) {
-        b.disabled = false;
-        S.annoncer("redondance", "err", e && e.message ? e.message : x.controleMuet);
-        outils.rendre();
-      });
-    });
-    sur("fenetre", function (b) {
-      var v = function (id) { return main.querySelector("#" + id).value; };
-      var corps = { duration_min: Number(v("mw-duree")) || 30, scope: v("mw-portee"), kind: v("mw-type") };
-      if (v("mw-debut")) { corps.start = new Date(v("mw-debut")).toISOString().replace(/\.\d{3}Z$/, "Z"); }
-      if (v("mw-motif").trim()) { corps.reason = v("mw-motif").trim(); }
-      b.disabled = true;
-      api("/api/v1/maintenance/windows", { methode: "POST", corps: corps }).then(function () {
-        S.oublier(["mw-debut", "mw-duree", "mw-portee", "mw-type", "mw-motif"]); apres("fenetre", "ok", x.fenetreDeclaree);
-      }, echec("fenetre"));
-    });
-    sur("fenetre-annuler", function (b, id) {
-      b.disabled = true;
-      api("/api/v1/maintenance/windows/" + encodeURIComponent(id) + "/cancel", { methode: "POST" }).then(function () { apres("fenetre", "ok", x.fenetreAnnulee); }, echec("fenetre"));
-    });
-    sur("bascule-reco", function () {
-      x.nombres.forEach(function (n) { var el = main.querySelector("#bc-" + n[0]); el.value = n[4]; el.dispatchEvent(new Event("input")); });
-      var t = main.querySelector("#bc-tables"); t.value = "_sqlx_migrations"; t.dispatchEvent(new Event("input"));
-      var a = main.querySelector("#bc-actif"); a.value = "non"; a.dispatchEvent(new Event("change"));
-    });
-    sur("bascule", function (b) {
-      var v = function (id) { return main.querySelector("#" + id).value; };
-      var corps = { actif: v("bc-actif") === "oui", tables_prevues: v("bc-tables").split(",").map(function (s) { return s.trim(); }).filter(Boolean) };
-      for (var i = 0; i < x.nombres.length; i++) {
-        var n = x.nombres[i], s = v("bc-" + n[0]), k = Number(s);
-        if (!/^\d+$/.test(s) || k < n[2] || k > n[3]) { S.annoncer("bascule", "err", x.entier(n[1], n[2], n[3])); outils.rendre(); return; }
-        corps[n[0]] = k;
-      }
-      b.disabled = true;
-      api("/api/v1/bascule/controle", { methode: "PUT", corps: corps }).then(function () {
-        S.oublier(["bc-actif", "bc-tables"].concat(x.nombres.map(function (n) { return "bc-" + n[0]; }))); apres("bascule", "ok", x.basculeOk);
-      }, echec("bascule"));
     sur("reessayer", function () { outils.rafraichir(); });
     S.relier(main, actions);
   }

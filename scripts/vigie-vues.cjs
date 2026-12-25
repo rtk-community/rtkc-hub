@@ -20,7 +20,8 @@ module.exports = function verifier(nom, fichier, cas, regler, verifier) {
         await page.evaluate(s=>{window.name=s;}, lg+'-'+theme);
         const debut = env.lectures.length;
         await regler(api,etat,lg);
-        await ouvrir(fichier);
+        const [vue,ancre] = fichier.split('#');
+        await ouvrir(ancre ? vue+'?cas='+encodeURIComponent([etat,lg,theme,largeur].join('-'))+'#'+ancre : fichier);
         assert.equal(await bloc.getAttribute('data-lang'),lg);
         await verifier({...env,main,etat,lg,appels:env.lectures.slice(debut)});
         assert.deepEqual(erreurs,[]);

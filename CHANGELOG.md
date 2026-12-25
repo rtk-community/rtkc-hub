@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Vigie. Secours réunit l’assistant et les contrôles de bascule. Arrêter une fenêtre de maintenance demande confirmation.
+
 - Vigie. Les huit pages publiques, les noms et la sécurité des pages se règlent ensemble. Les accords par base restent dans Caster.
 
 - Ginan. La page distingue les demandes des observations récentes et regroupe les réglages de mémoire et de processeur.
