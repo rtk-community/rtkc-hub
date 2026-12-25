@@ -476,6 +476,19 @@ static void essai_taille(void)
 
 int main(void)
 {
+	json_t *trajet = json_loads("{\"at\":\"2026-01-01\",\"lines\":[{\"out\":{}},{\"out\":{}}],\"off\":[\"vbs\",\"ssr\"]}",0,nullptr);
+	CHECK(trajet && !mh_demo_corrections(trajet));
+	CHECK(json_array_size(json_object_get(trajet,"off")) == 0);
+	json_t *services = json_object_get(trajet,"lines");
+	CHECK(json_array_size(services) == 4);
+	for (size_t i = 2; i < 4; ++i) {
+		json_t *ligne = json_array_get(services,i);
+		const char *nom = json_string_value(json_object_get(ligne,"kind"));
+		CHECK(nom && !strcmp(nom,i == 2 ? "vbs" : "ssr"));
+		CHECK(json_integer_value(json_object_get(json_object_get(ligne,"from"),"count")) > 0);
+		CHECK(json_integer_value(json_object_get(json_object_get(ligne,"rovers"),"total")) == 0);
+	}
+	json_decref(trajet);
 	essai_bases();
 	essai_rovers();
 	essai_json();

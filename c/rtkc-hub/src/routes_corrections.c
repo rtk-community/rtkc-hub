@@ -102,13 +102,15 @@
 	"), cuts AS ( " \
 	" SELECT k,json_build_object('covered_s',count(*)*60,'count',count(*) FILTER(WHERE cut AND NOT previous), " \
 	" 'seconds',count(*) FILTER(WHERE cut)*60) stats FROM samples JOIN points USING(mp) GROUP BY k " \
-	"), last_two AS (SELECT minute FROM minutes ORDER BY minute DESC LIMIT 2), " \
+	"), last_two AS (SELECT minute FROM minutes WHERE minute<date_trunc('minute',now()) ORDER BY minute DESC LIMIT 2), " \
 	" rules AS ( " \
 	" SELECT CASE WHEN status LIKE 'règles%' THEN 'tr_rules' WHEN status LIKE 'en attente%' THEN 'tr_waiting' " \
 	" WHEN status<>'' AND status NOT LIKE 'actif%' THEN 'tr_error' " \
 	" WHEN coalesce(status,'')='' OR status_at IS NULL OR status_at<now()-interval '180 seconds' THEN 'tr_stale' " \
 	" WHEN (SELECT count(*) FROM last_two m LEFT JOIN traffic t ON t.mountpoint=mp AND t.minute=m.minute " \
-	" WHERE m.minute>=status_at AND coalesce(t.rx_bytes,0)=0)=2 THEN 'tr_no_output' ELSE 'ok' END cause " \
+	" WHERE coalesce(t.rx_bytes,0)=0)=2 " \
+	" AND (SELECT max(started_at) FROM sessions WHERE mountpoint=mp AND kind IN ('source','source_fetcher')) " \
+	" <=(SELECT min(minute) FROM last_two) THEN 'tr_no_output' ELSE 'ok' END cause " \
 	" FROM points WHERE k='tr' " \
 	") " \
 	"SELECT json_build_object('cuts',(SELECT json_object_agg(k,stats) FROM cuts), " \

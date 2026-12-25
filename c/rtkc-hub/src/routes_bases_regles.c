@@ -232,7 +232,7 @@ static bool lire_historique(mh_db *db, json_t *doc, bool initial, const mh_br_pa
 	PGresult *r = mh_q(db,
 		"SELECT e.mountpoint, to_char(e.at AT TIME ZONE 'UTC', " FMT_UTC "), e.data->>'from', e.data->>'to',"
 		" e.data->>'by', e.data->>'reason', (extract(epoch FROM e.at)*1000000)::bigint::text || '.' ||"
-		" e.seq::text || '.' || encode(convert_to(e.mountpoint, 'UTF8'), 'hex')"
+		" e.seq::text || '.' || e.mountpoint"
 		" FROM station_events e WHERE e.type = 'state_changed' AND ($1::bigint IS NULL OR"
 		" (extract(epoch FROM e.at)*1000000, e.seq) < ($1::bigint, $2::bigint) OR"
 		" (extract(epoch FROM e.at)*1000000 = $1 AND e.seq = $2 AND e.mountpoint > $3))"

@@ -37,7 +37,7 @@ enum { MH_BR_N = 6 };
 #define MH_BR_CURSEUR 200
 
 typedef struct {
-	char us[20], seq[20], mp[MH_BR_CURSEUR / 2 + 1];
+	char us[20], seq[20], mp[101];
 } mh_br_page;
 
 NODISCARD bool mh_br_curseur(const char *s, size_t n, mh_br_page *p);

@@ -91,6 +91,38 @@ static void vider(mh_db *db)
 #define QC_VIEUX "(now()-interval '10 minutes')"
 #define QC_FRAIS "(now()-interval '1 minute')"
 
+static void passage_agent(mh_poller *p, mh_db *db, int64_t ouvertes, int64_t total)
+{
+	mh_check_agent(p, db);
+	PGresult *r = mh_q(db, "SELECT count(*) FILTER (WHERE resolved_at IS NULL), count(*)"
+			   " FROM alerts WHERE key = 'host:agent'", 0, nullptr, nullptr);
+	assert(mh_db_ok(r));
+	assert(mh_db_i64(r, 0, 0) == ouvertes && mh_db_i64(r, 0, 1) == total);
+	PQclear(r);
+}
+
+static void essai_agent(mh_db *db)
+{
+	mh_config cfg = {0};
+	mh_poller p = {.cfg = &cfg, .horloge_hote = true, .debut_hote_ms = -601000};
+	commande(db, "CREATE TEMP TABLE host_state (id int, inventory jsonb, updated_at timestamptz)");
+	commande(db, "INSERT INTO host_state VALUES (1, '{\"cpus\":4}', now() - interval '601 seconds')");
+	passage_agent(&p, db, 0, 0);
+	cfg.host_agent_token = "essai";
+	commande(db, "UPDATE host_state SET inventory = '{}'");
+	passage_agent(&p, db, 0, 0);
+	commande(db, "UPDATE host_state SET inventory = '{\"cpus\":4}'");
+	p.horloge_hote = false;
+	passage_agent(&p, db, 0, 0);
+	p.debut_hote_ms -= 601000;
+	for (int i = 0; i < 3; i++)
+		passage_agent(&p, db, 1, 1);
+	commande(db, "UPDATE host_state SET updated_at = now()");
+	passage_agent(&p, db, 0, 1);
+	commande(db, "UPDATE host_state SET updated_at = now() - interval '601 seconds'");
+	passage_agent(&p, db, 1, 2);
+}
+
 static void essai_base(void)
 {
 	const char *url = getenv("MH_PUB_DB_URL");
@@ -105,6 +137,8 @@ static void essai_base(void)
 	commande(db, "CREATE TEMP TABLE alerts (key text, level text, source text, mountpoint text, message text,"
 		     " data jsonb, resolved_at timestamptz)");
 	commande(db, "CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL");
+
+	essai_agent(db);
 
 	/* Hub neuf : une base locale vivante, stream_qc vide : 5 minutes de grâce (écart voulu, #163). */
 	cas_grace(db, "hub neuf, base locale vivante, QC vide", "('A','active','local',false," VIVANTE ")");

@@ -4,6 +4,7 @@
  * Règles automatiques des bases : fonctions pures (voir bases_regles.h).
  */
 #include "bases_regles.h"
+#include "nom_flux.h"
 
 #include <math.h>
 #include <string.h>
@@ -36,7 +37,7 @@ bool mh_br_mer_declaree(const char *situation)
 	return situation && (!strcmp(situation, "offshore") || !strcmp(situation, "mobile"));
 }
 
-/* Curseur : instant en microsecondes, séquence par base, nom UTF-8 en hexadécimal. */
+/* Curseur : instant en microsecondes, séquence par base, nom du flux, points compris. */
 static bool entier(const char *s, size_t n)
 {
 	if (!n || n > 19 || (n > 1 && s[0] == '0') ||
@@ -59,19 +60,12 @@ bool mh_br_curseur(const char *s, size_t n, mh_br_page *p)
 	if (!b || !entier(a + 1, (size_t)(b - a - 1)))
 		return false;
 	size_t m = n - (size_t)(b + 1 - s);
-	if (!m || m % 2)
+	if (m >= sizeof p->mp || !mh_valid_mountpoint(b + 1, m))
 		return false;
 	*p = (mh_br_page){0};
 	memcpy(p->us, s, (size_t)(a - s));
 	memcpy(p->seq, a + 1, (size_t)(b - a - 1));
-	const char chiffres[] = "0123456789abcdef";
-	for (size_t i = 0; i < m; i += 2) {
-		const char *u = strchr(chiffres, b[i + 1]);
-		const char *v = strchr(chiffres, b[i + 2]);
-		if (!u || !v || (u == chiffres && v == chiffres))
-			return false;
-		p->mp[i / 2] = (char)((u - chiffres) * 16 + (v - chiffres));
-	}
+	memcpy(p->mp, b + 1, m);
 	return true;
 }
 

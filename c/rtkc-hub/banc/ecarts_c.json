@@ -149,10 +149,15 @@
    {
     "ou": "version = 194 AND description = 'moderation mouvement vu'",
     "raison": "migration 0194 : conservation des constats de mouvement déjà lus. Seule la ligne de cette migration du hub C est supplémentaire.",
-    "commit": "0194_moderation_mouvement_vu.sql",
+    "commit": "4af1dc7",
     "requise": true
    }
   ],
+  "rover_derniere_position": {
+   "ou": "true",
+   "raison": "Dernier relevé de position de chaque rover, propre au Hub C depuis la migration 0193. Le Hub de référence ne lit et ne renseigne pas cette table.",
+   "commit": "5199a1b"
+  },
   "base_ppp_mean_settings": {
    "ou": "true",
    "raison": "réglages (repère, point, hauteur, antenne) avec lesquels la moyenne PPP de base_ppp_state a été calculée (migration 0191, table du hub C seulement) : une moyenne calculée avec d'autres réglages que ceux de la base, ou sans réglages notés, n'est pas adoptable (docs/hub-c/adoption-ppp.md) ; le hub Rust ne l'écrit ni ne la lit",
