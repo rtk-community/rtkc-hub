@@ -138,7 +138,7 @@
       var on = { vbs: !!(vbs && vbs.enabled && vbs.decide_available !== false), combinaison: !!(cfg && cfg.enabled && (st === "publishing" || st === "combining")), ginan: gflux };
       on.fournisseurs = on.combinaison;
       var hors = ["vbs", "combinaison", "ginan"].filter(function (k) { return !on[k]; }).map(function (k) { return t.noeuds[k]; });
-      return VR.ph(t.titre, t.phrase, "") + '<div class="g">' + cartes + '<section class="p c12">' + VR.tete("courbe", t.schema, liens(on).some(function (l) { return l[2]; }) ? t.pointille : null) +
+      return VR.ph(t.titre, t.phrase, "") + '<div class="g">' + cartes + '<section class="p c12">' + VR.tete("courbe", t.schema, !VR.tel() && liens(on).some(function (l) { return l[2]; }) ? t.pointille : null) +
         (VR.tel() ? schemaTel(t, on) : schema(t, on)) + (hors.length ? '<p data-flux="hors" style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t.horsSchema(hors.join(", ")) + "</p>" : "") + "</section></div>";
     },
     brancher: function (main, d, o) {
