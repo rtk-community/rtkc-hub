@@ -1819,6 +1819,52 @@ static int ordre_bandes(const void *p, const void *q)
 	return (a->debut > b->debut) - (a->debut < b->debut);
 }
 
+/* Les lignes de la grille sont ordonnées par latitude puis longitude. */
+static bool dans_grille(const double *v, size_t n, double la, double lo, double rayon)
+{
+	size_t i = 0, fin = n;
+	while (i < fin) {
+		size_t m = i + (fin - i) / 2;
+		if (v[2*m] < la - rayon)
+			i = m + 1;
+		else
+			fin = m;
+	}
+	while (i < n && v[2*i] <= la + rayon) {
+		double lat = v[2*i], dy = lat - la;
+		double dx = sqrt(fmax(0, rayon*rayon - dy*dy)) / cos(gc_to_radians(lat));
+		size_t debut = i;
+		fin = n;
+		/* Chercher le premier point à droite du bord gauche de cette bande. */
+		while (debut < fin) {
+			size_t m = debut + (fin - debut) / 2;
+			if (v[2*m] == lat && v[2*m+1] < lo - dx)
+				debut = m + 1;
+			else
+				fin = m;
+		}
+		if (debut < n && v[2*debut] == lat && v[2*debut+1] <= lo + dx)
+			return true;
+		i = debut;
+		fin = n;
+		while (i < fin) {
+			size_t m = i + (fin - i) / 2;
+			if (v[2*m] == lat)
+				i = m + 1;
+			else
+				fin = m;
+		}
+	}
+	return false;
+}
+
+static int ordre_centres(const void *p, const void *q)
+{
+	const bande_vbs *a = p, *b = q;
+	int r = ordre_bandes(a, b);
+	return r ? r : (a->fin > b->fin) - (a->fin < b->fin);
+}
+
 int mh_vbs_coverage_grid(const double *pts, size_t npts, double step_km, double margin_km, double **out, size_t *nout)
 {
 	*out = nullptr;
@@ -1886,6 +1932,33 @@ int mh_vbs_coverage_grid(const double *pts, size_t npts, double step_km, double 
 				n++;
 			}
 		}
+	}
+	/* Un pas supérieur au rayon peut laisser une base sans aucune tuile.
+	 * Ne modifier que ces trous. Trier les centres arrondis avant de les dédupliquer. */
+	size_t manquants = 0;
+	for (size_t j = 0; j < npts; j++) {
+		double la = pts[2*j], lo = pts[2*j+1];
+		if (!dans_grille(v, n, la, lo, dlat))
+			bandes[manquants++] = (bande_vbs){round(la*1e5)/1e5, round(lo*1e5)/1e5};
+	}
+	qsort(bandes, manquants, sizeof *bandes, ordre_centres);
+	for (size_t j = 0; j < manquants; j++) {
+		if (j && !ordre_centres(&bandes[j-1], &bandes[j]))
+			continue;
+		if (n == cap) {
+			size_t nc = cap ? cap * 2 : 256;
+			double *nv = nc <= 4000000 ? realloc(v, nc * 2 * sizeof *nv) : nullptr;
+			if (!nv) {
+				free(bandes);
+				free(v);
+				return nc > 4000000 ? -3 : -1;
+			}
+			v = nv;
+			cap = nc;
+		}
+		v[2*n] = bandes[j].debut;
+		v[2*n+1] = bandes[j].fin;
+		n++;
 	}
 	free(bandes);
 	*out = v;

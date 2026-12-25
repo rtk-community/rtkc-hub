@@ -378,6 +378,14 @@ static void vbs(void)
 	CHECK(proche);
 	free(g);
 	g = nullptr;
+	double seule[] = {45.123456, 3.987654, 45.123456, 3.987654};
+	CHECK(mh_vbs_coverage_grid(seule, 1, 20, 5, &g, &n) == 0 && n == 1);
+	CHECK(n == 1 && g && g[0] == 45.12346 && g[1] == 3.98765);
+	free(g);
+	g = nullptr;
+	CHECK(mh_vbs_coverage_grid(seule, 2, 20, 5, &g, &n) == 0 && n == 1);
+	free(g);
+	g = nullptr;
 	CHECK(mh_vbs_coverage_grid(pts, 0, 9.0, 70.0, &g, &n) == 0 && n == 0 && !g);
 	const char *out = "tile H0123C0456 staid 1234 centre 46.01234 3.01234 h 250 m\n"
 			  "  STN      ETRF2000   UNICORE UM980            backup (2 + 1)\n"
