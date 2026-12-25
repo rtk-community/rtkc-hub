@@ -1117,7 +1117,8 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 		n_fix = 0.0;
 	double m[3], pos[3];
 	const char *solution;
-	if (v3(at(sum, "fixed_mean_ecef"), m) && n_sol > 0.0 && n_fix / n_sol >= 0.5) {
+	bool moyenne = v3(at(sum, "fixed_mean_ecef"), m) && n_sol > 0.0 && n_fix / n_sol >= 0.5;
+	if (moyenne) {
 		solution = "fixée (moyenne des solutions fixées)";
 		memcpy(pos, m, sizeof pos);
 	} else {
@@ -1127,7 +1128,7 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 	double sigma[3];
 	const char *sk[3] = {"sigma_e", "sigma_n", "sigma_u"};
 	for (int k = 0; k < 3; k++)
-		if (!num(at(last, sk[k]), &sigma[k]))
+		if ((moyenne && !json_is_true(at(last, "fixed"))) || !num(at(last, sk[k]), &sigma[k]))
 			sigma[k] = NAN;
 	ge_geodetic geo = ge_geodetic_from_ecef(pos);
 	double arp[3], marker[3];
@@ -1183,7 +1184,8 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 							    "finaux (environ deux semaines après)"));
 	if (p->bia.n == 0)
 		json_array_append_new(warnings, json_string("sans biais de phase (OSB) : ambiguïtés flottantes"));
-	double hours = mh_survey_hours(j->starts_at, j->ends_at);
+	/* Le calcul statique sous-échantillonne à 30 s. Ne pas compter les lacunes. */
+	double hours = fmin(mh_survey_hours(j->starts_at, j->ends_at), n_sol * 30.0 / 3600.0);
 	if (hours < 23.0) {
 		mh_buf_reset(&w);
 		mh_buf_puts(&w, "session de ");

@@ -2769,7 +2769,7 @@ static void survey_set(mh_live *l, int64_t id, const char *status, const char *d
 	char ids[24];
 	snprintf(ids, sizeof ids, "%" PRId64, id);
 	const char *v[3] = {ids, status, detail};
-	PQclear(mh_q(db, "UPDATE abs_surveys SET status = $2, detail = $3, updated_at = now() WHERE id = $1", 3, v,
+	PQclear(mh_q(db, "UPDATE abs_surveys SET status = $2, detail = $3, updated_at = now() WHERE id = $1 AND status <> 'cancelled'", 3, v,
 		     nullptr));
 	db_put(l, db);
 }
@@ -2855,7 +2855,7 @@ static void *survey_record(void *arg)
 		mh_db *db = db_get(l);
 		if (db) {
 			const char *v[2] = {ids, path};
-			PQclear(mh_q(db, "UPDATE abs_surveys SET file = $2 WHERE id = $1", 2, v, nullptr));
+			PQclear(mh_q(db, "UPDATE abs_surveys SET file = $2 WHERE id = $1 AND status = 'recording'", 2, v, nullptr));
 			db_put(l, db);
 		}
 	}
@@ -3049,7 +3049,7 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 			PQclear(mh_q(db,
 				     "UPDATE abs_surveys SET detail = $2, next_try_at = now() + make_interval(hours => $3), "
 				     "updated_at = now()\n"
-				     "              WHERE id = $1",
+				     "              WHERE id = $1 AND status <> 'cancelled'",
 				     3, v, nullptr));
 			db_put(l, db);
 		}
@@ -3122,7 +3122,7 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 				   "$3,\n"
 				   "                result = $4, computed_at = now(), next_try_at = $5, epochs = $6, "
 				   "updated_at = now()\n"
-				   "          WHERE id = $1",
+				   "          WHERE id = $1 AND status <> 'cancelled'",
 				   6, v, nullptr);
 		if (!mh_db_ok(r)) {
 			mh_buf_puts(errm, PQresultErrorMessage(r));
@@ -3158,7 +3158,7 @@ void mh_live_survey_step(mh_live *l)
 	PGresult *r = mh_q(db,
 			   "SELECT id, mountpoint, starts_at, ends_at, status, file, antenna, arp_height_m, products\n"
 			   "               FROM abs_surveys\n"
-			   "              WHERE status = 'recording'\n"
+			   "              WHERE status IN ('recording', 'computing')\n"
 			   "                 OR (status IN ('waiting_products', 'done') AND next_try_at IS NOT NULL AND "
 			   "next_try_at <= now())\n"
 			   "              ORDER BY id",
@@ -3240,8 +3240,10 @@ void mh_live_survey_step(mh_live *l)
 			if (db) {
 				const char *v[2] = {ids, e.data ? e.data : ""};
 				PQclear(mh_q(db,
-					     "UPDATE abs_surveys SET status = 'failed', detail = $2, next_try_at = NULL, "
-					     "updated_at = now() WHERE id = $1",
+					     "UPDATE abs_surveys SET status = CASE WHEN status = 'done' THEN 'done' "
+					     "ELSE 'failed' END, detail = $2, next_try_at = CASE WHEN status = 'done' "
+					     "THEN now() + interval '12 hours' END, updated_at = now() "
+					     "WHERE id = $1 AND status <> 'cancelled'",
 					     2, v, nullptr));
 				db_put(l, db);
 			}

@@ -946,6 +946,14 @@
   // Autres données (partie ajoutée de l'onglet « Accès et droits ») : levé absolu, délais
   // troposphériques et données RINEX de la base, lus à l'ouverture de l'onglet (…/surveys, …/tropo,
   // …/rinex) ; ciel et PPP sont sur leurs pages Vigie.
+  function qualiteLeve(r) {
+    var en = lg() === "en";
+    var nombre = function (v) { return Number.isFinite(v) ? v.toLocaleString(lg(), { maximumFractionDigits: 4 }) : "—"; };
+    return [r.solution, (en ? "Usable duration " : "Durée utile ") + nombre(r.hours) + " h",
+      "σ E / N / U (m) " + (r.sigma_enu || [null, null, null]).map(nombre).join(" / "),
+      [r.products, r.products_kind].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+  }
+
   function carteAutres(d, t) {
     var A = CTX.aut && CTX.aut.mp === d.mp ? CTX.aut : null, staff = DROITS[d.me.role] >= 2, l = lg();
     var sous = function (titre) { return '<h3 style="margin:18px 0 6px;font-size:15px;font-weight:600">' + titre + "</h3>"; };
@@ -965,6 +973,8 @@
           VB.btn(t.levLancer, "arrow", true, " data-lev-lancer") + "</div>";
       }
       if (fait) {
+        c += p(esc(qualiteLeve(fait.result)));
+        (fait.result.warnings || []).forEach(function (a) { c += VB.msg("warn", esc(a)); });
         var fr = (A.lev.frame || "ETRF2000") === "ETRF2000" ? "etrf2000" : "itrf2020", r = fait.result[fr] || {};
         ["l1_pc", "arp", "marker"].forEach(function (k) {
           var v = r[k + "_llh"];
@@ -1144,7 +1154,11 @@
     main.querySelectorAll("[data-lev-adopter]").forEach(function (x) {
       x.addEventListener("click", function () {
         var k = x.getAttribute("data-point");
-        if (!window.confirm(t.levAdopterQ(t.levPoint[k] || k, k === "marker"))) { return; }
+        var id = x.getAttribute("data-lev-adopter");
+        var leve = CTX.aut.lev.surveys.find(function (s) { return String(s.id) === id && s.status === "done"; });
+        if (!leve || !leve.result) { return; }
+        var resume = [qualiteLeve(leve.result)].concat(leve.result.warnings || []).join("\n");
+        if (!window.confirm(resume + "\n\n" + t.levAdopterQ(t.levPoint[k] || k, k === "marker"))) { return; }
         api("/api/v1/surveys/" + encodeURIComponent(x.getAttribute("data-lev-adopter")) + "/adopt", { methode: "POST", corps: { point: k } })
           .then(function () { VB.annonce("ok", t.levAdopte); CTX.outils.rafraichir(); }, refus);
       });

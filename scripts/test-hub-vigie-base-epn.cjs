@@ -164,6 +164,27 @@ function donneesFausses(etat) {
     const depuis = (i, m) => epn.demandes.slice(i).filter((d) => d.m === m);
 
     // ---- 1. Éteint (état d'origine, sans adresse) : le bloc dit où l'allumer.
+    if (a.faux) {
+      const liste = fausses['/api/v1/bases/TEST/surveys'].surveys;
+      const avertissements = ["Produits provisoires", "Durée courte"];
+      liste.push({id: 98, status: "done", result: {solution: "flottante", hours: 4, products: "EXEMPLE",
+        sigma_enu: [0.01, 0.02, 0.03], warnings: avertissements, etrf2000: {arp_llh: [43, 2, 10]}}});
+      await ouvrir();
+      const bouton = vis().locator('[data-lev-adopter="98"]');
+      const avant = await bouton.evaluate(b => {
+        const plage = document.createRange();
+        plage.setStart(b.closest('main'), 0);
+        plage.setEndBefore(b);
+        return plage.toString();
+      });
+      const resume = ['flottante', 'EXEMPLE', '4 h', '0,01', '0,02', '0,03', ...avertissements];
+      ok(resume.every(t => avant.includes(t)), 'levé et avertissements avant les coordonnées');
+      let confirmation = '';
+      p.once('dialog', async d => { confirmation = d.message(); await d.dismiss(); });
+      await bouton.click();
+      ok(resume.every(t => confirmation.includes(t)), 'qualité du levé rappelée avant adoption');
+      liste.pop();
+    }
     await ouvrir();
     await attendreBloc('Comparaison éteinte.');
     let t = await texteBloc();
