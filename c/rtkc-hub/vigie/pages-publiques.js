@@ -36,7 +36,7 @@
   var cible, avance = false;
   function charger(api) {
     return Promise.all(["me","public-pages/settings","public-status/settings","security/csp"].concat(
-      noms.map(function(n){return n[0];})).map(function(p){return S.lire(api,"/api/v1/"+p);}))
+      noms.map(function(n){return n[0];})).map(function(p){return p==="me" ? api("/api/v1/me") : S.lire(api,"/api/v1/"+p);}))
       .then(function(r){return {me:r[0],pages:r[1],points:r[2],securite:r[3],champs:r.slice(4)};});
   }
   function contenu(lg,d) {
