@@ -561,7 +561,9 @@ function fauxCaster() {
     ok(/Enregistrez d’abord/.test(await message(p, /Enregistrez/)) && (await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_enabled === false, '[ginan : interrupteur] point de montage pas enregistré : rien envoyé');
     await p.fill('#gn-mp', 'GINANESS0');
     await p.click('#gn-ok');
-    ok((await repondre(p,true)).includes('GINANESS0'),'nouveau flux nommé avant renommage');
+    eq((await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_mountpoint,'GINAN0','nom conservé tant que la confirmation est ouverte');
+    const questionNom = await repondre(p,true);
+    ok(questionNom.includes('GINANESS0') && questionNom.includes('GINAN0'),'ancien et nouveau flux nommés avant renommage');
     await message(p, /Réglages de Ginan enregistrés|caster/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_enabled === false, '[ginan : réglages] enregistrer un point de montage n\'allume pas Ginan');
     await p.click('#gn-en');
@@ -635,6 +637,7 @@ function fauxCaster() {
     await panne('/api/v1/ssr/ginan/observation/settings', '#gn-obs-basculer');
     eq(await bascule('#gn-obs-basculer', true), ['gn-obs-basculer', null], '[ginan : clavier] lecture du flux allumée : focus gardé');
     eq(await bascule('#gn-obs-basculer', false), ['gn-obs-basculer', null], '[ginan : clavier] lecture du flux éteinte : focus gardé');
+    await ouvrirPli(p,'gn-orbites');
     ok(/Aucune génération/.test(await texte(panneau(p, 'Dernière génération'))), '[ginan : dernière génération] « Aucune génération : service gnss-ssr en marche ? »');
     // Orbites de départ : refus de confirmation, puis éphémérides seules, puis un autre flux SSR.
     await ouvrirPli(p,'gn-orbites');
@@ -650,7 +653,7 @@ function fauxCaster() {
     ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'gn-orb-mp'), '[ginan : orbites] « Un autre flux SSR » mène au champ des réglages');
     await p.fill('#gn-orb-mp', 'SSRESSA0');
     await p.click('#gn-ok');
-    ok((await repondre(p,true)).includes('GINANESS0'),'nouveau flux nommé avant renommage');
+    eq(await main(p).locator('[role=alertdialog]').count(),0,'aucun renommage du flux en changeant les orbites');
     await message(p, /Réglages de Ginan enregistrés|caster/);
     eq((await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_orbit_mountpoint, 'SSRESSA0', '[ginan : orbites] autre flux SSR enregistré');
     ok(/Un autre flux SSR : SSRESSA0/.test(await texte(panneau(p, 'Orbites de départ'))), '[ginan : orbites] le flux choisi est affiché');
