@@ -18,7 +18,7 @@ function trajet(cas) {
     let age = 1.2;
     if (mesures) [fixed,flot,other,unknown,age] = mesures;
     const total = fixed + flot + other + unknown;
-    const entrees = kind==='ssr' ? 3 : kind==='near' ? n-(grand?30:panne?3:0) :
+    const entrees = kind==='ssr' ? 3 : kind==='tr' ? 4 : kind==='near' ? n-(grand?30:panne?3:0) :
       kind==='vbs' ? (grand?1980:panne?6:n) : n;
     const contenu = cas==='grand' ? (kind==='near'?[2102,287,5]:[2114,293,7]) :
       panne ? [kind==='near'?36:38,3,0] : [n,0,0];

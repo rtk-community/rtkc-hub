@@ -646,7 +646,7 @@
       code="ok";
     } else {
       nom=T("Ginan est allumé, mais rien ne sort","Ginan is on, but nothing has come out")+
-        (Number.isFinite(age)&&age>=0?T(" depuis "," for ")+VR.duree(age,lg):"")+".";
+        (Number.isFinite(age)&&age>=0?T(" depuis "," for ")+(age>=60&&age<3600?Math.floor(age/60)+" min":VR.duree(age,lg)):"")+".";
       note=arrete && !["paused","restarting"].includes(etat)?
         T("Son programme s’est arrêté sur le serveur. Vos autres corrections ne sont pas touchées.","Its program stopped on the server. Your other corrections are not affected."):
         T("Programme","Program")+" · "+mots[etat];
