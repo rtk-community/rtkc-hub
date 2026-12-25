@@ -6,11 +6,13 @@ import json
 import os
 from pathlib import Path
 import secrets
+import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import essai_premier_mdp as socle  # noqa: E402
+from essai_donnees_simultanes import attendre_lignes, faux_caster  # noqa: E402
 from essai_journaux_d4 import requete  # noqa: E402
 
 
@@ -129,9 +131,51 @@ def exercice(binaire, racine, mode):
         verifier(not socle.ECHECS, 'assainisseurs')
 
 
+def fin_session(binaire, racine, poller):
+    """Le dernier relevé doit partir avec la session, même si son historique reste en base."""
+    base, db = os.environ['MH_PUB_DB_URL'], 'trajet_0'
+
+    def sql(texte):
+        return socle.psql(base, db, texte)
+
+    sql("""INSERT INTO sessions(caster_id,kind,mountpoint,started_at,last_seen_at)
+           VALUES(9203,'client','TEST',now()-interval '2 minutes',now());
+           INSERT INTO rover_derniere_position SELECT id,now() FROM sessions WHERE caster_id=9203;""")
+    etat = """SELECT (s.ended_at IS NOT NULL)::int,(p.session_id IS NOT NULL)::int FROM sessions s
+              LEFT JOIN rover_derniere_position p ON p.session_id=s.id WHERE s.caster_id=9203"""
+    verifier(sql(etat) == '0|1', 'session ouverte et heure connue avant la collecte')
+    fc, port, journal = faux_caster(binaire.parent / 'faux-caster', racine / 'sans-session', {})
+    try:
+        h = socle.Hub(binaire, base, db, racine / 'collecte',
+                      {'ADMIN_PASSWORD': secrets.token_hex(18)+'Az!', 'MH_MODE_DEMO': '0',
+                       'CASTER_ADM_PORT': str(port), 'MH_POLLER': str(poller)})
+        try:
+            verifier(h.attendre(), 'démarrage avec collecte des sessions simulées')
+            final = attendre_lignes(sql, etat, lambda v: v.startswith('1|'))
+            verifier(final == '1|0', 'session fermée par la collecte et heure retirée ensemble ('+final+')')
+        finally:
+            rc = h.arreter()
+            verifier(rc == 0, 'arrêt de la collecte')
+            socle.sans_rapport_assainisseur(h.texte(), 'journal du Hub avec collecte')
+            verifier(not socle.ECHECS, 'assainisseurs après collecte')
+    finally:
+        fc.terminate()
+        try:
+            fc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            fc.kill()
+            fc.wait()
+            raise
+        finally:
+            journal.close()
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', required=True)
+    ap.add_argument('--poller', type=Path)
     args = ap.parse_args()
     with tempfile.TemporaryDirectory() as dossier:
-        exercice(Path(args.c).resolve(), Path(dossier), '0')
+        binaire = Path(args.c).resolve()
+        exercice(binaire, Path(dossier), '0')
+        fin_session(binaire, Path(dossier), args.poller.resolve() if args.poller else binaire.parent / 'mh-poller-san')

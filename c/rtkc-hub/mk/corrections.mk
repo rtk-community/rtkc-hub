@@ -17,7 +17,7 @@ corrections-check: $(B)/test-corrections-san
 valgrind: corrections-valgrind
 corrections-valgrind: $(B)/test-corrections-vg
 	$(VG) $<
-essai-corrections: $(B)/mh-backoffice-san
+essai-corrections: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_corrections.py --c $<
 fuzz-corrections: | $(B)
 	clang-18 $(CPPFLAGS) $(WARN) -fsanitize=fuzzer,address,undefined tests/fuzz_corrections.c src/corrections.c -ljansson -o $(B)/fuzz-corrections
