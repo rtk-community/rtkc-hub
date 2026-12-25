@@ -1804,11 +1804,11 @@ static void sync_targets(target **tasks, const PGresult *res)
 	idx.rows = calloc((size_t)(nw ? nw : 1), sizeof *idx.rows);
 	idx.slots = calloc(idx.capacity, sizeof *idx.slots);
 	if (!idx.rows || !idx.slots)
-		goto cleanup;
+		goto memoire;
 	for (int i = 0; i < nw; i++) {
 		target *t = calloc(1, sizeof *t);
 		if (!t)
-			goto cleanup;
+			goto memoire;
 		t->mp = strdup(PQgetvalue(res, i, 0));
 		t->origin = strdup(PQgetvalue(res, i, 1));
 		t->has_ref = !PQgetisnull(res, i, 2) && !PQgetisnull(res, i, 3) && !PQgetisnull(res, i, 4);
@@ -1818,7 +1818,7 @@ static void sync_targets(target **tasks, const PGresult *res)
 		t->bench = sdup(bench);
 		if (!t->mp || !t->origin || (bench && !t->bench)) {
 			target_free(t);
-			goto cleanup;
+			goto memoire;
 		}
 		int *slot = target_slot(&idx, t->mp);
 		if (*slot) {
@@ -1865,6 +1865,9 @@ static void sync_targets(target **tasks, const PGresult *res)
 		row->active = row->launched = true;
 	}
 	snap_retain(&idx);
+	goto cleanup;
+memoire:
+	mh_warn("suivi QC : mémoire insuffisante, tour reporté");
 cleanup:
 	if (idx.rows)
 		for (int i = 0; i < nw; i++)
