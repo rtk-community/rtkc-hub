@@ -198,8 +198,6 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 
 ### À venir
 
-- Contrôle qualité. Le suivi des bases retrouve les flux par leur nom dans un index et garde moins longtemps le verrou des instantanés. Si la mémoire manque pendant la préparation, le tour est abandonné. Les suivis en place continuent et le superviseur réessaie au tour suivant.
-
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
 

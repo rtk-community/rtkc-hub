@@ -13,6 +13,14 @@
 
 static size_t starts, joins, comparisons;
 static bool fail_start;
+static size_t avertissements;
+
+void mh_log_at(mh_log_level niveau, const char *fichier, const char *fmt, ...)
+{
+	(void)fichier;
+	assert(niveau == MH_LOG_WARN && strstr(fmt, "mémoire"));
+	avertissements++;
+}
 
 static int name_cmp(const char *a, const char *b)
 {
@@ -178,6 +186,7 @@ static void pannes(void)
 		rang = 0;
 		panne = i;
 		apply(&liste, nouveau, 0, 0);
+		assert(avertissements == i);
 		assert(rang >= i && liste == ancien && !liste->next && !liste->cancel);
 		assert(!strcmp(liste->bench, "x") && (*snap_slot("A"))->score == 9);
 	}
