@@ -410,8 +410,8 @@ présents (par exemple `COMPOSE_PROFILES=vbs,ginan`), puis lancer `docker compos
 (Raspberry Pi), construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
 `deploy/ginan/README.md`. Sur un serveur loué,
 `sudo ./deploy/install.sh --vps --ginan` ajoute le profil lui-même ; sans `--vps`, l’option `--ginan` ne
-fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** en haut du sous-onglet
-**Ginan** de la page **Calculs GNSS**. Allumer l’interrupteur n’installe pas le programme : sans lui,
+fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** dans **Réseau › SSR et PPP › Ginan**.
+Le volet **Mémoire et cœurs donnés à Ginan** indique le budget réservé au moteur. Allumer l’interrupteur n’installe pas le programme : sans lui,
 la page le dit et rien n’est publié. Limites d’origine : 8 Go de mémoire et 4 cœurs pour le calcul
 (`GINAN_MEMORY`, `GINAN_CPUS`), 1 Go pour sa base de données ; la place disque n’a pas été mesurée.
 Tant que rien n’est choisi pour les orbites de départ, le réglage vaut « sortie combinée » ; si la
