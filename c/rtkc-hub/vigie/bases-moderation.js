@@ -370,7 +370,7 @@
     return '<button type="button" class="lb '+(style||(act==="aligner"?"dg":""))+'" data-op="'+esc(act)+'" data-mp="'+esc(mp||"")+'" '+(extra||"")+'><span>'+esc(nom)+'</span></button>';
   }
   function action(a,x,style) {
-    if(a==="prevenir" && x.b.owner_id==null && !x.w.owner) { return ""; }
+    if(a==="prevenir" && (x.b.owner_id===null || x.b.owner_id===undefined && !x.w.owner)) { return ""; }
     var noms={quarantaine:tr("Quarantaine","Quarantine"),valider:tr("Valider","Validate"),fixe:tr("Plateforme fixe","Fixed platform"),
       navire:tr("Navire","Ship"),remettre:tr("Remettre en service","Back in service"),retour:tr("Remettre à valider","Back to validation"),
       adopter:tr("Adopter la position","Adopt position"),archiver:tr("Archiver","Archive"),refuser:tr("Refuser","Refuse"),

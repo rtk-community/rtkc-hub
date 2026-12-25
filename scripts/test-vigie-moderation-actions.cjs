@@ -79,6 +79,8 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     items.push({mountpoint:'POS'+i,state:'active',clients_now:0});
     suivi.push({mountpoint:'POS'+i,verdict:'ok',evidence:{ppp_n:n}});
   }
+  items.push({mountpoint:'SANS',state:'degraded',owner_id:null,last_seen_at:new Date().toISOString()});
+  suivi.push({mountpoint:'SANS',verdict:'ok',owner:'Ancien contact'});
   items.push({mountpoint:'SIL',state:'degraded',owner_id:7,last_seen_at:new Date(Date.now()-41*86400000).toISOString()});
   suivi.push({mountpoint:'SIL',verdict:'silent'});
   items.push({mountpoint:'RETOUR',state:'quarantine'});
@@ -99,6 +101,12 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     for(const lieu of ['.mo','.dt']) assert.equal((await ligne.locator(lieu).innerText()).includes('Position non contrôlée'),i!==2,lieu+' POS'+i);
   }
   console.log('Position sans mesure, zéro et quarante mesures');
+  await cherche.fill('SANS');
+  const sans=bloc.locator('.mdt-liste .at li').filter({has:page.locator('[data-mp=SANS]')}).first();
+  assert.equal(await sans.locator('.bt > :first-child').innerText(),'Ouvrir la fiche');
+  await sans.locator('[data-op=detail]').click();
+  assert.equal(await sans.locator('[data-op=prevenir]').count(),0);
+  console.log('Autre · fiche en premier et aucun envoi à un ancien propriétaire');
   await cherche.fill('RETOUR');
   await bloc.locator('[data-op=detail][data-mp=RETOUR]').click();
   const retour=bloc.locator('.dt [data-op=retour][data-mp=RETOUR]');
