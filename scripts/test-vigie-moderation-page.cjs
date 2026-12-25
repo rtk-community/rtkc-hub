@@ -184,6 +184,16 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     return erreurs;
   });
   assert.deepEqual(styles,[]);
+  // Aucun bouton de danger en rouge au repos : le rouge seulement dans la confirmation.
+  assert.deepEqual(await main.evaluate(m=>{
+    const ref=document.createElement('span'); m.append(ref);
+    const rouges=['--err','--errt'].map(v=>{ref.style.color='var('+v+')';return getComputedStyle(ref).color;});
+    ref.remove();
+    return [...m.querySelectorAll('button')].filter(b=>!b.closest('.ap')).filter(b=>{
+      const c=getComputedStyle(b);
+      return b.matches('.dg') || [c.color,c.backgroundColor,c.borderTopColor].some(v=>rouges.includes(v));
+    }).map(b=>b.textContent.trim());
+  }),[]);
   assert.doesNotMatch(await main.innerText(),/NaN|undefined/);
 });
 

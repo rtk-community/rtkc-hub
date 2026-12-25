@@ -367,7 +367,8 @@
     return d;
   }
   function bouton(nom,act,mp,extra,style) {
-    return '<button type="button" class="lb '+(style||(act==="aligner"?"dg":""))+'" data-op="'+esc(act)+'" data-mp="'+esc(mp||"")+'" '+(extra||"")+'><span>'+esc(nom)+'</span></button>';
+    // Le rouge (« dg ») est réservé à la confirmation : jamais sur un bouton au repos.
+    return '<button type="button" class="lb '+(style||"")+'" data-op="'+esc(act)+'" data-mp="'+esc(mp||"")+'" '+(extra||"")+'><span>'+esc(nom)+'</span></button>';
   }
   function action(a,x,style) {
     if(a==="prevenir" && (x.b.owner_id===null || x.b.owner_id===undefined && !x.w.owner)) { return ""; }
@@ -386,14 +387,14 @@
     var lien=function(txt,style){return '<a class="lb '+(style||"")+'" href="base.html#'+encodeURIComponent(x.mp)+'">'+txt+'</a>';};
     var retour=a(x.reprise==="validation"?"retour":"remettre",x.k==="quar"?"p1":"");
     switch(x.k) {
-    case "dep": return (coupe?"":a("quarantaine","p1 dg"))+(op&&x.n?.identifiable&&x.n.verdict!=="stable"?a("adopter",coupe?"p1":""):
+    case "dep": return (coupe?"":a("quarantaine","p1"))+(op&&x.n?.identifiable&&x.n.verdict!=="stable"?a("adopter",coupe?"p1":""):
       lien(tr("Voir la position","See the position"),coupe||!op?"p1":""))+(coupe?retour:"");
     case "quar": return op?retour+a("archiver"):lien(tr("Ouvrir la fiche","Open details"),"p1");
     case "mer": return a("fixe","p1")+a("navire","p1");
     case "val": return a("valider","p1")+a("refuser");
-    case "alt": return lien(tr("Corriger dans la fiche","Fix on its page"),"p1")+(coupe?retour:a("quarantaine","dg"));
+    case "alt": return lien(tr("Corriger dans la fiche","Fix on its page"),"p1")+(coupe?retour:a("quarantaine"));
     case "mvt": return lien(tr("Voir le mouvement","See the movement"),"p1")+a("mouvement");
-    case "muet":return a("prevenir")+(x.depuis>2592000?a("archiver","dg"):"");
+    case "muet":return a("prevenir")+(x.depuis>2592000?a("archiver"):"");
     case "autre": return lien(tr("Ouvrir la fiche","Open details"),"p1")+(x.acquitter.length?a("vu"):"");
     case "res":
       if (CTX.d.courriel && x.b.owner_id!=null) {return a("prevenir","p1")+(x.acquitter.length?a("vu"):"");}
@@ -483,7 +484,7 @@
     }).join("")+'</dl>'+
       x.a.slice(0,12).map(function(a){return '<p>'+esc(a.message)+'</p>';}).join("")+
       '<div class="aa"><a class="lb" href="base.html#'+encodeURIComponent(m)+'">'+tr("Ouvrir la fiche","Open details")+'</a>'+
-      (op?plus.map(function(a){return action(a,x,["quarantaine","archiver"].includes(a)?"dg":"");}).join("")+action("prevenir",x):"")+'</div></div>';
+      (op?plus.map(function(a){return action(a,x);}).join("")+action("prevenir",x):"")+'</div></div>';
     if (k==="muet") {
       return '<li class="m-muet" data-verdict="'+esc(x.w.verdict||"")+'"><span class="mi pt nul">'+VR.ico(IC.muet,{taille:18})+
         '</span><div class="qui"><a href="base.html#'+encodeURIComponent(m)+'">'+e+'</a><small>'+esc(x.lieu)+'</small></div>'+
