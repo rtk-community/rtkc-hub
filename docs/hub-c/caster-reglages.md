@@ -205,10 +205,10 @@ Seul l'instantané pris sous ce verrou détermine les lignes publiées.
 Pour repérer les bases qui ne diffusent que du SSR, il cherche la dernière mesure de
 chaque base locale admissible dans l'heure écoulée.
 
-Dans chaque processus, le dernier rendu réussi fournit les empreintes réutilisables.
+Les empreintes déjà calculées sont gardées en mémoire, même si la publication doit être reprise.
+Redémarrer le hub vide cette mémoire.
 Aucune persistance supplémentaire. Un changement de nom, de compte ou de mot de passe
 nettoyé provoque un nouveau calcul. La mémoire temporaire est libérée en fin de passage.
-Une corruption en mémoire peut persister jusqu'au redémarrage du processus.
 Les fichiers et le format des réglages restent identiques. Pour revenir en arrière,
 il suffit de remettre l'image précédente.
 
