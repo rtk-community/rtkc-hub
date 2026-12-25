@@ -127,6 +127,8 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       muet = true;
       // Plus long que la plus longue période de relecture des pages (textes légaux : 600 s).
       await p.clock.runFor(601000);
+      // Pages publiques se relit sur demande, sans minuterie.
+      if (page === 'pages-publiques.html') { await p.evaluate(() => Vigie.relire()); }
       await V().locator('main .offbar').waitFor({ timeout: 15000 });
     }
   }
@@ -145,11 +147,16 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     const nom = ((await b.getAttribute('aria-label')) || (await b.textContent()) || '').replace(/\s+/g, ' ').trim();
     const mesure = await b.getAttribute('data-m'), cle = await b.getAttribute('data-cle');
     const on = await b.getAttribute('aria-checked');
+    const inactif = await b.isDisabled();
+    if (page === 'ginan.html' && nom === 'Enregistrer') {
+      await p.fill('#f175486', '2');
+      await p.fill('#f520351', '4');
+    }
     await b.click({ timeout: 5000 }).catch(() => null);
     await p.clock.runFor(200);
     await p.waitForTimeout(400);
     const msg = (await V().locator('main .msg').allTextContents()).filter((t) => !avant.includes(t)).join(' | ').replace(/\s+/g, ' ').trim();
-    const res = { nom, mesure, cle, on, ecrits: ecrits.slice(), dlg: null, ecritsDlg: [], msg, h2: ((await V().locator('main section h2').first().textContent().catch(() => '')) || '').trim() };
+    const res = { nom, inactif, mesure, cle, on, ecrits: ecrits.slice(), dlg: null, ecritsDlg: [], msg, h2: ((await V().locator('main section h2').first().textContent().catch(() => '')) || '').trim() };
     const d = p.locator('.voile .dlg');
     if (await d.count()) {
       res.dlg = ((await d.locator('h2').first().textContent()) || '').trim();
@@ -180,6 +187,14 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       const rang = noms.slice(0, i).filter((x) => x === res.nom).length + 1;
       const A = ATTENDU[page] || {};
       let att = res.nom === 'Réessayer' && enMuet ? { rien: true } : A[res.nom + '#' + rang] || A[res.nom];
+      if (page === 'ginan.html' && res.nom === 'Mêler au combiné (poids 1)') {
+        ok(res.inactif, 'Ginan : mélange interdit sans qualification');
+        att = { rien: true };
+      }
+      if (page === 'ginan.html' && res.nom === 'Voir les 2 bases') {
+        ok(await V().locator('#gn-ecartees').isVisible(), 'Ginan : ouverture de la liste des deux bases écartées');
+        att = { rien: true };
+      }
       if (page === 'serveur.html' && res.mesure && ['cpu', 'mem', 'disk', 'temp'].includes(res.mesure)) {
         const tuile = V().locator('.me.m-' + res.mesure);
         const detail = V().locator('.med.m-' + res.mesure);
