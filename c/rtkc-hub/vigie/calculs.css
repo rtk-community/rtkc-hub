@@ -73,3 +73,13 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 .conf{grid-column:1/-1;width:100%}
 /* Laisser la place de remonter le pli demandé sous le bandeau même en fin de page. */
 :is(#ppp-bases,#ppp-reglages,#ppp-voisines)[tabindex="-1"][open]{min-height:calc(100vh - 110px);scroll-margin-top:90px}
+.bsl .tra svg text{font:600 19px sans-serif;fill:var(--ink)}
+.bsl .tra .dl{justify-content:space-between;font-size:13px;gap:4px 10px}
+.bsl .bd .faits li.mal{border-inline-start-color:var(--warn)}
+.bsl .bd .act{justify-content:flex-start}
+@media(max-width:600px){
+  .bsl .bh{display:grid;grid-template-columns:36px minmax(0,1fr) 44px;gap:6px 10px}
+  .bsl .bh>.li{grid-column:2/-1;grid-row:2;margin:0;justify-self:start}
+  .bsl .bh>.chb{grid-column:3;grid-row:1}
+  .bsl .tra svg text{font-size:23px}
+}
