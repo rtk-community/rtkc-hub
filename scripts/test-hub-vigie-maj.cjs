@@ -328,7 +328,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
     }
     { // demandée d'un onglet resté en arrière : refus du hub montré tel quel
       const s = await ouvrir({ page: 'serveur.html', suivi: AUCUN, refus: 'refusé : le hub se met à jour. À redemander quand le bandeau dira « terminée ».' });
-      await s.bouton('Nettoyer…').click();
+      await s.bloc.locator('#entretien').getByRole('button',{name:'Nettoyer…'}).click();
       await s.dlg.locator('.pied button').last().click();
       await s.page.getByText('refusé : le hub se met à jour. À redemander quand le bandeau dira « terminée ».').first().waitFor();
       ok(true, 'refus 409 du hub montré');

@@ -22,7 +22,8 @@ essai(async ({page,bloc,api,ouvrir,erreurs})=>{
     '/api/v1/bases':{items:bases}, '/api/v1/bases-extras':{items:[]}, '/api/v1/users':[],
     '/api/v1/monitoring':[libre,{mountpoint:'PAUSE',state:'quarantine',followed:false}],
     '/api/v1/vbs':{enabled:false}, '/api/v1/demo/ginan':{active:false}, '/api/v1/ssr':{sources:[ginan],config:{ginan_enabled:true,ginan_orbit_mountpoint:''}},
-    '/api/v1/ppp':{bases:[]}, '/api/v1/host/resources':{application_available:true,policy:{revision:7}},
+    '/api/v1/ppp':{bases:[]}, '/api/v1/host/resources':{application_available:true,policy:{revision:7,desired:{cpus:1,memory_mib:4096}},
+      observation:{fresh:true,capacity:{memory_bytes:16000000000,online_cpu_ids:[0,1,2,3]},services:[{service:'ginan'}]}},
     '/api/v1/host':{state:{},last:{at:new Date().toISOString(),data:{containers:[]}}}, '/api/v1/host/history':[], '/api/v1/updates/releases':{items:[]}
   });
   const bouton=name=>bloc.getByRole('button',{name,exact:true});
@@ -75,9 +76,9 @@ essai(async ({page,bloc,api,ouvrir,erreurs})=>{
       ['mises-a-jour','Mettre à jour le système',/Installer les mises à jour du système/,'upgrade'],
       ['serveur','Redémarrer…',/Redémarrer la machine/,'reboot'],
       ['serveur','Nettoyer…',/Nettoyer la machine/,'prune'],
-      ['ressources','Appliquer au seul conteneur Ginan',/Ginan/,'ginan']
+      ['ginan','Appliquer au seul conteneur Ginan',/Ginan/,'ginan']
     ]) await verifier(width+' '+lib,async()=>{
-      await ouvrir(nom+'.html');
+      await ouvrir(nom+'.html'+(action==='ginan'?'#gn-budget':''));
       const b=bouton(lib), dlg=page.locator('.voile .dlg:visible');
       await b.click();
       assert.match(await dlg.locator('h2').innerText(),question);
