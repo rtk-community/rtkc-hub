@@ -106,6 +106,7 @@ pub async fn run(
                             c.last_gga_ms = Some(now_ms());
                         }
                     }
+                    shared.hub.lock().unwrap().nouvelle_session();
                     tracing::info!("ntrip {} : connecté", p.mountpoint);
                     let msg = match session(client, &p, &shared, &rtcm_tx, relay.as_ref()).await {
                         Ok(()) => "fin de flux".to_string(),

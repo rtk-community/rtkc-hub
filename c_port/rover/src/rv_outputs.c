@@ -148,6 +148,13 @@ static void send_line([[maybe_unused]] cli *c, ge_ds *out, rj *v)
     rj_free(v);
 }
 
+static rv_fix position_gpsd(const rv_shared *s, int64_t now)
+{
+    rv_fix f = rv_fix_snapshot(&s->fix, now);
+    rv_gpsd_actualiser_validite(&f, now);
+    return f;
+}
+
 static void gpsd_read(struct bufferevent *bev, void *arg)
 {
     cli *c = arg;
@@ -180,7 +187,7 @@ static void gpsd_read(struct bufferevent *bev, void *arg)
                 break;
             case RV_CMD_POLL: {
                 int64_t now = rv_now_ms();
-                rv_fix f = rv_fix_snapshot(&s->fix, now);
+                rv_fix f = position_gpsd(s, now);
                 rj o = rj_obj();
                 rj_set(&o, "class", rj_str("POLL"));
                 ge_ds t = {0};
@@ -232,7 +239,7 @@ static void gpsd_epoch(void *arg)
     if (c->closing || !(c->watch.enable && c->watch.json)) return;
     rv_shared *s = c->v->s;
     int64_t now = rv_now_ms();
-    rv_fix f = rv_fix_snapshot(&s->fix, now);
+    rv_fix f = position_gpsd(s, now);
     ge_ds out = {0};
     rj v = rv_gpsd_tpv(&f);
     send_line(c, &out, &v);

@@ -19,6 +19,11 @@
 rj rv_gpsd_version(void);
 rj rv_gpsd_devices(bool driver_active, int64_t now_ms);
 void rv_iso_from_ms(ge_ds *d, int64_t ms);
+static inline void rv_gpsd_actualiser_validite(rv_fix *f, int64_t now)
+{
+    f->valid = f->valid && f->has_updated_ms && f->updated_ms <= now &&
+               (uint64_t)now - (uint64_t)f->updated_ms <= 3000;
+}
 rj rv_gpsd_tpv(const rv_fix *f);
 /* `sky` : faux sans aucune donnée de ciel. */
 [[nodiscard]] bool rv_gpsd_sky(const rv_fix *f, rj *out);

@@ -131,6 +131,7 @@ static void on_response(hub_t *h)
         bool same = has_id == h->has_instance && (!has_id || (strlen(h->instance) == idn && !memcmp(h->instance, id, idn)));
         if (h->has_instance && !same) {
             rv_hub_nouvelle_session(hs);
+            hs->has_last_seq = false;
             rv_log(RV_WARN, "rover_core::hub", "hub : nouvelle instance, reprise des événements à %llu", (unsigned long long)last);
             h->has_cursor = false;
         }
@@ -166,6 +167,8 @@ static void on_response(hub_t *h)
         bool has_last = rj_as_u64(rj_get(&body, "last_seq"), &last);
         str_field(&body, "code", code, sizeof code, "resynchronisation");
         rv_log(RV_WARN, "rover_core::hub", "hub : %s ; reprise au dernier événement du hub", code);
+        hs->has_last_seq = has_last;
+        hs->last_seq = has_last ? last : 0;
         h->has_cursor = has_last;
         h->cursor = has_last ? last : 0;
         const char *id;

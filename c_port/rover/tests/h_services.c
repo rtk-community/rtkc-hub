@@ -26,6 +26,12 @@ static void xd(sb_t *o, ge_ds *d)
 static bool h_gpsd_fixe(tr_t *in, sb_t *out)
 {
     (void)tr_u(in);
+    const int64_t ages[] = {0, 3000, 3001, -1};
+    for (size_t i = 0; i < sizeof ages / sizeof ages[0]; i++) {
+        rv_fix exemple = {.valid = true, .has_updated_ms = true, .updated_ms = 10000};
+        rv_gpsd_actualiser_validite(&exemple, 10000 + ages[i]);
+        if (exemple.valid != (ages[i] >= 0 && ages[i] <= 3000)) return false;
+    }
     rj v = rv_gpsd_version();
     xj(out, &v);
     v = rv_gpsd_devices(false, 0);
