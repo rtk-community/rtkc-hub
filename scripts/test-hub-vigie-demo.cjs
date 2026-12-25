@@ -307,6 +307,9 @@ function decroissant(l) {
     await main(p).locator('button[data-ssr="supprimer"]').first().click({ force: true });
     ok(await main(p).locator('#ssr-f-ok').isDisabled(), 'SSR : aucune création de source fictive');
     await main(p).locator('#ssr-f-ok').click({ force: true });
+    await main(p).locator('#ssr-reglages summary').first().click();
+    ok(await main(p).locator('#cs-ok').isDisabled(), 'SSR : le réglage de la combinaison est en lecture seule');
+    await main(p).locator('#cs-ok').click({ force: true });
     await p.waitForTimeout(500);
     ok(dialogues === 0 && !dem.some((x) => !x.startsWith('GET ')), 'SSR : clics forcés sur les boutons désactivés : rien n’est envoyé', dem.filter((x) => !x.startsWith('GET ')).join(', '));
     ok(!dem.some((x) => /GET \/api\/v1\/(ssr|ppp)(\/|\?|$)/.test(x)) && dem.some((x) => /\/api\/v1\/demo\/ssr$/.test(x)), 'SSR : seule la route fictive est demandée (ni /ssr ni /ssr/history)', dem.join(', '));

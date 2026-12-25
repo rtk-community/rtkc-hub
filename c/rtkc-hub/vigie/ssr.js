@@ -587,7 +587,7 @@
       var ages = AGES ? VC.note((AGES.enabled ? t.agesAllume : t.agesEteint) + (d.me && d.me.role === "admin" ?
         " " + VR.bouton(AGES.enabled ? t.agesOff : t.agesOn,{attrs:' id="ssr-ages-basculer"'}) : "")) : "";
       var plis = '<section class="p c12 plis">' + VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d)) +
-        VC.pli("ssr-reglages",T("Réglages du flux combiné","Combined stream settings"),Vigie.esc(cfg.output_mountpoint||"—"),VC.combinaison(lg,d,op && !fx)) +
+        VC.pli("ssr-reglages",T("Réglages du flux combiné","Combined stream settings"),Vigie.esc(cfg.output_mountpoint||"—"),VC.combinaison(lg,d,op)) +
         VC.pli("ssr-ages",T("Âges par constellation","Ages by constellation"),AGES?(AGES.enabled?T("allumé","on"):T("éteint","off")):T("inconnu","unknown"),ages || t.inconnu) +
         VC.pli("ssr-comptes",t.comptes,T("accès aux fournisseurs","provider access"),comptes(lg,t,d,op && !fx)) + '</section>';
       var vue = '<div class="g" data-calculs="vue">' + sources + sortie + plis +
