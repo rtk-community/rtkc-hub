@@ -5,7 +5,7 @@ const path = require('node:path');
 const essai = require('./vigie-ergonomie.cjs');
 const url = '/api/v1/corrections';
 function trajet(cas) {
-  const grand = cas === 'grand' || cas === 'volume', panne = cas === 'panne', neuf = cas === 'neuf', muet = cas === 'muet';
+  const grand = cas === 'grand' || cas === 'volume', panne = cas === 'panne', neuf = cas === 'neuf', muet = ['muet','silence-ssr','silence-sans-date'].includes(cas);
   const n = neuf ? 0 : cas === 'volume' ? 10000 : grand ? 2431 : cas === 'petit' ? 3 : 42;
   const silent = grand ? 12 : panne ? 1 : 0;
   const lignes = [];
@@ -22,16 +22,16 @@ function trajet(cas) {
       kind==='vbs' ? (grand?1980:panne?6:n) : n;
     const contenu = cas==='grand' ? (kind==='near'?[2102,287,5]:[2114,293,7]) :
       panne ? [kind==='near'?36:38,3,0] : [n,0,0];
-    const broken = (cas === 'panne' || cas === 'double') && kind === 'ssr';
+    const broken = ['panne','double','silence-ssr','silence-sans-date'].includes(cas) && kind === 'ssr';
     const erreur = cas === 'double' && kind === 'vbs';
     const ssr = kind === 'ssr';
     const calme = silent && kind === 'dir';
-    const coupe = cas === 'partiel' && kind === 'tr';
+    const coupe = ['partiel','regle','arret'].includes(cas) && kind === 'tr';
     lignes.push({kind, state:calme ? 'warn' : broken || erreur || coupe ? 'broken' : muet ? 'unknown' : 'ok',
-      cause:calme ? 'bases_some_silent' : coupe ? 'tr_no_output' : broken ? 'ssr_no_computation' : erreur ? 'vbs_missing_program' : null,
-      step:calme ? 'from' : coupe ? 'out' : broken || erreur ? 'hub' : null, since_s:broken ? 720 : null,
+      cause:calme ? 'bases_some_silent' : coupe ? (cas==='partiel'?'tr_no_output':'tr_error') : broken ? 'ssr_no_computation' : erreur ? 'vbs_missing_program' : null,
+      step:calme ? 'from' : coupe ? (cas==='partiel'?'out':'hub') : broken || erreur ? 'hub' : null, since_s:broken ? 720 : null,
       from:muet ? null : {count:entrees,ok:entrees-(kind==='dir'?silent:0),names:n === 3 ? ['FERME','GORRON','LASSAY'] : null},
-      out:kind === 'tr' ? {count:4,ok:coupe ? 3 : 4,mountpoints:null} : {mountpoints:mp ? [mp] : null,count:mp ? 1 : grand ? 728 : panne ? 19 : 2},
+      out:kind === 'tr' ? {count:4,ok:cas==='arret'?0:coupe?3:4,mountpoints:null} : {mountpoints:mp ? [mp] : null,count:mp ? 1 : grand ? 728 : panne ? 19 : 2},
       rovers:muet ? null : {total,fixed,float:flot,other,unknown,fallback:kind === 'vbs' ? (panne?0:3) : null,age_median_s:age},
       detail:{last_computed_at:ssr ? (broken ? '2026-01-03T11:48:00Z' : '2026-01-03T11:59:49Z') : null,content:ssr ? null : {measured:entrees,msm7:contenu[0],msm4:contenu[1],no_position:contenu[2]},
         cuts:ssr ? {covered_s:86400,count:1,seconds:720} : null,ppp_bases:ssr ? 2 : null}});
@@ -40,12 +40,12 @@ function trajet(cas) {
   ligne('dir',null,neuf ? 0 : 3,0,0,neuf ? 0 : 1);
   if (!neuf && cas !== 'petit') {
     ligne('vbs','VBS',9,2,1,1);
-    if (cas === 'partiel' || grand) ligne('tr',null,2,1,1,0);
+    if (['partiel','regle','arret'].includes(cas) || grand) ligne('tr',null,2,1,1,0);
     ligne('ssr','SSRA00RTK0',0,0,1,4);
   }
   const rovers = muet ? null : lignes.reduce((a,l) => ({total:a.total+l.rovers.total,
     fixed:a.fixed+l.rovers.fixed,other:0}),{total:0,fixed:0});
-  return {schema:'rtkc.corrections/1',demo:cas === 'demo',at:'2026-01-03T12:00:00Z',observed:{at:'2026-01-03T11:59:50Z',state:muet ? 'stale' : 'ok'},
+  return {schema:'rtkc.corrections/1',demo:cas === 'demo',at:'2026-01-03T12:00:00Z',observed:{at:cas==='silence-sans-date'?null:'2026-01-03T11:59:50Z',state:muet ? 'stale' : 'ok'},
     bases:muet ? null : {total:n,received:n-silent,silent},rovers,lines:lignes,
     off:lignes.length === 2 ? ['vbs','vbsp','ssr','tr'] : lignes.some(l=>l.kind==='tr') ? ['vbsp'] : ['vbsp','tr']};
 }
@@ -77,11 +77,22 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
       assert.equal(await main.locator('.neuf li').count(),4);
     } else {
       assert.equal(await main.locator('.nat').count(),api[url].lines.length);
-      assert.equal(await main.locator('.ver[role=alert]').count(),Number(['panne','double','partiel'].includes(cas)));
+      assert.equal(await main.locator('.ver[role=alert]').count(),Number(['panne','double','partiel','regle','arret'].includes(cas)));
       if (cas === 'grand' || cas === 'volume') {
         assert.match(await main.locator('.k-dir .de').innerText(),/12 (muettes|silent)/);
         assert.match(await main.locator('.k-dir .so').innerText(),/en service|in service/);
         assert.match(await main.locator('.k-near .de').innerText(),/30 (hors de|outside) NEAR/);
+      }
+      if (cas.startsWith('silence-')) {
+        const alerte = await main.locator('.ver.warn').innerText();
+        assert.match(alerte,/Le caster ne répond plus|The caster no longer answers/);
+        assert.equal(/Dernier relevé à|Last reading at/.test(alerte),cas==='silence-ssr');
+        assert.equal(await main.locator('.k-ssr.casse .det').isVisible(),true);
+      }
+      if (['partiel','regle','arret'].includes(cas)) {
+        const ligne = main.locator('.k-tr');
+        assert.equal(/\brupt-/.test(await ligne.getAttribute('class')),cas==='arret');
+        assert.match(await main.locator('.ver.err').innerText(),cas==='arret'?/4 (flux ne sortent plus|streams stopped)/:/3 (flux sur 4|of 4 streams)/);
       }
       if (cas === 'partiel') assert.match(await main.locator('.k-tr .so').innerText(),/3 (flux sur 4|of 4 streams)/);
       if (cas === 'panne') assert.equal(await main.locator('.ver.err .gros').count(),1);
@@ -105,7 +116,7 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
     if (capture) await page.screenshot({animations:'disabled',fullPage:true,path:path.join(capture,
       '1-corrections-'+cas+(langue === 'en' ? '-en' : '')+'-'+largeur+'-'+(theme === 'light' ? 'clair' : 'sombre')+'.png')});
   }
-  for (const cas of ['petit','grand','volume','neuf','panne','partiel','double','demo','muet']) {
+  for (const cas of ['petit','grand','volume','neuf','panne','partiel','regle','arret','double','demo','muet','silence-ssr','silence-sans-date']) {
     await ecran(cas,1440,'light','en');
     await ecran(cas,390,'dark','en');
     for (const w of [390,1440]) for (const theme of ['light','dark']) await ecran(cas,w,theme);
