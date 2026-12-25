@@ -6,6 +6,10 @@
 #include "sql_rust.h"
 
 /* La durée de remise du reçu est indépendante de la vie de l'invitation consommée. */
+#define SQL_INV_REMPLACER \
+	"UPDATE station_invitations SET state='expired',receipt_token=NULL WHERE station_id=$1" \
+	" AND state='claimed' AND (receipt_token IS NULL OR receipt_until<=clock_timestamp())"
+
 #define SQL_INV_FIN_RECU \
 	"UPDATE station_invitations SET state=CASE WHEN state='issued' THEN 'expired' ELSE state END," \
 	" receipt_token=NULL WHERE (state='issued' AND expires_at<=clock_timestamp()) OR" \
@@ -29,7 +33,7 @@ NODISCARD static inline bool mh_clore_fenetres(mh_db *db)
 		return false;
 	PGresult *r = mh_q(db, "WITH fermees AS (UPDATE station_updates s SET state='cancelled',"
 			      " reason='fenêtre manquée',updated_at=now() FROM update_rollouts p"
-			      " WHERE p.id=s.rollout_id AND p.state='running' AND s.not_after < now()"
+			      " WHERE p.id=s.rollout_id AND p.state IN ('planned','running') AND s.not_after < now()"
 			      " AND (s.state IN ('planned','served','skipped') OR"
 			      " (s.state IN ('downloading','applied') AND s.not_after < now()-interval '24 hours'))"
 			      " RETURNING s.rollout_id) SELECT DISTINCT rollout_id FROM fermees ORDER BY rollout_id",
@@ -37,7 +41,10 @@ NODISCARD static inline bool mh_clore_fenetres(mh_db *db)
 	bool ok = mh_db_ok(r);
 	for (int i = 0; ok && i < PQntuples(r); i++) {
 		const char *v[] = {PQgetvalue(r, i, 0)};
-		PGresult *fin = mh_q(db, SQL_UPD_REP_DONE, 1, v, nullptr);
+		PGresult *fin = mh_q(db, "UPDATE update_rollouts SET state='done',updated_at=now()"
+			" WHERE id=$1 AND state IN ('planned','running') AND NOT EXISTS"
+			" (SELECT 1 FROM station_updates WHERE rollout_id=$1 AND state IN"
+			" ('planned','served','skipped','downloading','applied'))", 1, v, nullptr);
 		ok = mh_db_ok(fin);
 		PQclear(fin);
 	}

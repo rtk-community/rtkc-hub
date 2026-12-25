@@ -71,8 +71,8 @@ La réponse 202 signale deux constats. Chacun ouvre un avertissement pour la bas
 
 Si l’horodatage sort de la fenêtre admise pour les Stations, le Hub date le relevé à réception.
 
-Pas d'`Idempotency-Key` côté firmware : la clé de rejeu est (`id`, `ts`) ; un doublon est 202 sans
-nouvelle ligne.
+Pas d'`Idempotency-Key` côté firmware : la clé de rejeu est (`id`, `ts`) ; un doublon reçoit 202 sans
+nouvelle ligne quand l’heure transmise est admise. Cette garantie ne couvre pas une date remplacée par l’heure de réception.
 
 ## 16.4 `GET /api/v1/decipede/{jeton}/firmware.json`
 

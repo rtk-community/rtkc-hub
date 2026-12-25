@@ -32,8 +32,8 @@ int main(void)
 		"CREATE TEMP TABLE update_rollouts(id bigint,release_id bigint,state text,updated_at timestamptz);"
 		"CREATE TEMP TABLE station_updates(rollout_id bigint,state text,not_after timestamptz,"
 		" reason text,updated_at timestamptz);"
-		"INSERT INTO update_rollouts VALUES(1,1,'running'),(2,2,'running'),(3,3,'paused'),(4,4,'running');"
-		"INSERT INTO station_updates VALUES (1,'confirmed',now()),(1,'planned',now()-interval '1 hour'),"
+		"INSERT INTO update_rollouts VALUES(1,1,'running'),(2,2,'running'),(3,3,'paused'),(4,4,'running'),(5,5,'planned');"
+		"INSERT INTO station_updates VALUES (5,'planned',now()-interval '1 hour'),(1,'confirmed',now()),(1,'planned',now()-interval '1 hour'),"
 		" (2,'planned',now()+interval '1 hour'),(3,'served',now()-interval '1 hour'),"
 		" (4,'skipped',now()-interval '1 hour'),(4,'downloading',now()-interval '1 hour'),"
 		" (4,'applied',now()-interval '1 hour'),(4,'downloading',now()-interval '25 hours');"
@@ -61,10 +61,23 @@ int main(void)
 		assert(mh_db_ok(r));
 		PQclear(r);
 	}
+	r = PQexec(mh_db_conn(db), "ALTER TABLE station_invitations ADD COLUMN station_id text DEFAULT 'X';"
+		"INSERT INTO station_invitations(id,state,station_id,receipt_token,receipt_until) VALUES"
+		" ('c','claimed','X','actif',now()+interval '1 hour'),"
+		" ('d','claimed','Y',NULL,NULL), ('e','claimed','X','ancien',now()-interval '1 hour')");
+	assert(mh_db_ok(r));
+	PQclear(r);
+	const char *station[] = {"X"};
+	r = mh_q(db, SQL_INV_REMPLACER, 1, station, nullptr);
+	assert(mh_db_ok(r));
+	PQclear(r);
+	verifier(db, "SELECT count(*) FROM station_invitations WHERE state='expired' AND id IN ('a','e')", "2");
+	verifier(db, "SELECT count(*) FROM station_invitations WHERE state='claimed' AND id IN ('c','d')", "2");
 	assert(mh_clore_fenetres(db));
 	assert(mh_clore_fenetres(db));
 	verifier(db, "SELECT state FROM update_rollouts WHERE id=1", "done");
-	verifier(db, "SELECT count(*) FROM station_updates WHERE state='cancelled' AND reason='fenêtre manquée'", "3");
+	verifier(db, "SELECT count(*) FROM station_updates WHERE state='cancelled' AND reason='fenêtre manquée'", "4");
+	verifier(db, "SELECT state FROM update_rollouts WHERE id=5", "done");
 	verifier(db, "SELECT state FROM station_updates WHERE rollout_id=2", "planned");
 	verifier(db, "SELECT state FROM station_updates WHERE rollout_id=3", "served");
 	verifier(db, "SELECT state FROM update_rollouts WHERE id=4", "running");

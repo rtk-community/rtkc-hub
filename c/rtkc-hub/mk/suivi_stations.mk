@@ -22,3 +22,5 @@ check-suivi-rapport: $(B)/test-suivi-rapport-san
 
 $(B)/test-suivi-rapport-san: tests/test_suivi_rapport.c src/routes_updates_st.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< -Wl,--gc-sections $(HUB_LIBS) -o $@
+
+ALL_C += tests/test_suivi_rapport.c tests/test_suivi_stations.c tests/test_suivi_telemetrie.c

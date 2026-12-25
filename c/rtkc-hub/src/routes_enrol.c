@@ -350,7 +350,7 @@ static void confirm(mh_ctx *c)
 		goto out;
 	}
 	if (strcmp(state, "claimed") != 0 || !mh_db_bool(row, 0, 2)) {
-		mh_api_error(c, MH_E_CONFLICT, nullptr, "invitation close ou accès inactif", 0);
+		mh_api_error(c, MH_E_CONFLICT, nullptr, "reçu expiré ou clos", 0);
 		goto out;
 	}
 	if (mh_tx_step(c, db, mh_qt(db, SQL_INV_CONFIRM_UPDATE, 1, v, nullptr, t)) != 0 ||

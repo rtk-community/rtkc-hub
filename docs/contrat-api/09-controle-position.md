@@ -93,10 +93,11 @@ nouvelle 1005 parte :
   "accepted": true, "kind": "reference_change", "mountpoint": "CT01",
   "declaration_id": 42, "reference_generation": 3, "applied": false,
   "time_scale": "UTC", "accepted_at_utc": "2026-12-01T10:00:00Z",
-  "note": "déclaration enregistrée, la nouvelle coordonnée sera lue dans la prochaine 1005"
+  "note": "déclaration enregistrée ; la nouvelle coordonnée sera lue dans la prochaine 1005"
 }
 ```
 
+Le changement attendu ne déclenche pas d’alerte « antenne déplacée » lors de la lecture de la nouvelle référence.
 La déclaration ne contient **pas** la coordonnée : le hub
 la lit dans la prochaine 1005. Sans déclaration, le comportement actuel reste (saut de 1005 traité
 comme un déplacement possible, avec confiance moindre).

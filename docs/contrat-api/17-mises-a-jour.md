@@ -138,6 +138,9 @@ conteneurs l'architecture `aarch64-gnu` ou `x86_64-gnu`, et `-musl` pour les ins
 
 ## 17.6 Rapports
 
+Après la fin de la fenêtre, le hub clôt les entrées en attente avec la raison « fenêtre manquée ».
+Un téléchargement ou une application déjà commencé bénéficie de 24 h supplémentaires, puis un rapport reçu après clôture obtient 409.
+
 `POST /api/v1/station/update/{id}/report` (jeton de station, `status:read` ou `telemetry:write`, idempotent par
 `Idempotency-Key`) : `{"state": "downloading|applied|confirmed|failed|rolled_back|skipped",
 "version": "…", "reason": "…", "duration_s": 42, "stream_gap_s": 9, "occurred_at_utc": "…"}`.
