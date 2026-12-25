@@ -223,7 +223,7 @@ function lotInvitations(id, nb, debut) {
       const valeurs = await inter.evaluate((e,on)=>{
         const temoin = document.createElement('span');
         temoin.style.backgroundColor = on ? 'var(--ok)' : 'var(--line)';
-        document.body.append(temoin);
+        e.parentElement.append(temoin);
         const attendu = getComputedStyle(temoin).backgroundColor;
         temoin.remove();
         return [e.dataset.on,e.getAttribute('aria-checked'),getComputedStyle(e).backgroundColor,
