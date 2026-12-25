@@ -250,32 +250,71 @@ typedef struct snap {
 	struct snap *next;
 } snap;
 
-static snap *snaps;
+/* Seul le nom sert de clé. Toujours vérifier la chaîne en cas de collision. */
+static size_t hash_mp(const char *mp)
+{
+	uint32_t h = 2166136261u;
+	for (const unsigned char *p = (const unsigned char *)mp; *p; p++)
+		h = (h ^ *p) * 16777619u;
+	return h;
+}
+
+#define SNAP_BUCKETS 1021u
+static snap *snaps[SNAP_BUCKETS];
 static pthread_mutex_t snaps_mu = PTHREAD_MUTEX_INITIALIZER;
+
+/* Sous snaps_mu. L'appelant ne conserve jamais de pointeur partagé après déverrouillage. */
+static snap **snap_slot(const char *mp)
+{
+	snap **p = &snaps[hash_mp(mp) % SNAP_BUCKETS];
+	while (*p && strcmp((*p)->mp, mp))
+		p = &(*p)->next;
+	return p;
+}
+
+static void snap_free(snap *s)
+{
+	while (s) {
+		snap *next = s->next;
+		free(s->mp);
+		free(s->receiver);
+		free(s);
+		s = next;
+	}
+}
 
 static void snap_put(const char *mp, const mh_qc_window *w)
 {
+	char *receiver = w->has_receiver ? strndup(w->receiver.receiver.s, w->receiver.receiver.len) : nullptr;
 	pthread_mutex_lock(&snaps_mu);
-	snap *s = snaps;
-	while (s && strcmp(s->mp, mp))
-		s = s->next;
-	if (!s && (s = calloc(1, sizeof *s)) && (s->mp = strdup(mp))) {
-		s->next = snaps;
-		snaps = s;
-	} else if (s && !s->mp) {
-		free(s);
-		s = nullptr;
+	snap **slot = snap_slot(mp);
+	snap *s = *slot;
+	if (!s) {
+		pthread_mutex_unlock(&snaps_mu);
+		snap *fresh = calloc(1, sizeof *fresh);
+		if (!fresh || !(fresh->mp = strdup(mp))) {
+			free(fresh);
+			free(receiver);
+			return;
+		}
+		pthread_mutex_lock(&snaps_mu);
+		slot = snap_slot(mp);
+		if (!*slot)
+			*slot = fresh;
+		else
+			snap_free(fresh);
+		s = *slot;
 	}
-	if (s) {
-		s->score = w->score;
-		s->sats = w->total_sats;
-		s->has_position = w->has_position;
-		s->position = w->position;
-		free(s->receiver);
-		s->receiver = w->has_receiver ? strndup(w->receiver.receiver.s, w->receiver.receiver.len) : nullptr;
-	}
+	s->score = w->score;
+	s->sats = w->total_sats;
+	s->has_position = w->has_position;
+	s->position = w->position;
+	char *old = s->receiver;
+	s->receiver = receiver;
 	pthread_mutex_unlock(&snaps_mu);
+	free(old);
 }
+
 
 static mh_shared_nav shared_nav;
 static mh_dup_watch dups;
@@ -1370,20 +1409,18 @@ static int benches(char *err, size_t el)
 		size_t nm = (size_t)(j - i);
 		mh_bench_input *m = calloc(nm, sizeof *m);
 		gc_station_position *pos = calloc(nm, sizeof *pos);
-		char **recv = calloc(nm, sizeof *recv);
+		char (*recv)[GC_RTCM_STR_CAP] = calloc(nm, sizeof *recv);
 		double *e = calloc(nm, sizeof *e), *no = calloc(nm, sizeof *no), *u = calloc(nm, sizeof *u);
 		bool *has = calloc(nm, sizeof *has);
 		if (!m || !pos || !recv || !e || !no || !u || !has) {
 			snprintf(err, el, "mémoire");
 			rc = -1;
 		} else {
+			for (size_t k = 0; k < nm; k++)
+				m[k].mountpoint = PQgetvalue(r, i + (int)k, 1);
 			pthread_mutex_lock(&snaps_mu);
 			for (size_t k = 0; k < nm; k++) {
-				const char *mp = PQgetvalue(r, i + (int)k, 1);
-				snap *s = snaps;
-				while (s && strcmp(s->mp, mp))
-					s = s->next;
-				m[k].mountpoint = mp;
+				const snap *s = *snap_slot(m[k].mountpoint);
 				m[k].score = s ? (int64_t)s->score : -1;
 				m[k].sats = s ? s->sats : 0;
 				if (s && s->has_position) {
@@ -1391,9 +1428,9 @@ static int benches(char *err, size_t el)
 					m[k].position = &pos[k];
 				}
 				if (s && s->receiver) {
-					recv[k] = strdup(s->receiver);
+					m[k].receiver_len = strlen(s->receiver);
+					memcpy(recv[k], s->receiver, m[k].receiver_len + 1);
 					m[k].receiver = recv[k];
-					m[k].receiver_len = recv[k] ? strlen(recv[k]) : 0;
 				}
 			}
 			pthread_mutex_unlock(&snaps_mu);
@@ -1440,8 +1477,6 @@ static int benches(char *err, size_t el)
 			mh_buf_free(&val);
 			mh_buf_free(&cmp);
 		}
-		for (size_t k = 0; recv && k < nm; k++)
-			free(recv[k]);
 		free(m);
 		free(pos);
 		free(recv);
@@ -1537,51 +1572,98 @@ static double num(const PGresult *r, int i, int c)
 	return strtod(PQgetvalue(r, i, c), nullptr);
 }
 
+/* Une entrée par ligne, et une table de numéros de ligne (plus un, zéro = libre).
+ * La table ne survit pas à la synchronisation. Les lancements gardent l'ordre SQL. */
+typedef struct {
+	target *t;
+	bool active, launched;
+} qc_row;
+
+typedef struct {
+	qc_row *rows;
+	int *slots;
+	size_t capacity;
+} qc_index;
+
+static int *target_slot(const qc_index *idx, const char *mp)
+{
+	size_t k = hash_mp(mp) % idx->capacity;
+	while (idx->slots[k] && strcmp(idx->rows[idx->slots[k] - 1].t->mp, mp))
+		k = (k + 1) % idx->capacity;
+	return &idx->slots[k];
+}
+
+static bool same_target(const target *a, const target *b)
+{
+	for (int k = 0; k < 3; k++)
+		if (a->ref[k] != b->ref[k] && !(isnan(a->ref[k]) && isnan(b->ref[k])))
+			return false;
+	return !strcmp(a->origin, b->origin) &&
+	       ((!a->bench && !b->bench) || (a->bench && b->bench && !strcmp(a->bench, b->bench)));
+}
+
+static void snap_retain(const qc_index *idx)
+{
+	snap *removed = nullptr;
+	pthread_mutex_lock(&snaps_mu);
+	for (size_t k = 0; k < SNAP_BUCKETS; k++) {
+		snap **sp = &snaps[k];
+		while (*sp) {
+			snap *s = *sp;
+			int n = *target_slot(idx, s->mp);
+			if (n && idx->rows[n - 1].active) {
+				sp = &s->next;
+			} else {
+				*sp = s->next;
+				s->next = removed;
+				removed = s;
+			}
+		}
+	}
+	pthread_mutex_unlock(&snaps_mu);
+	snap_free(removed);
+}
+
 /* Bases suivies : retire ce qui a changé ou fini, lance ce qui manque. */
 static void sync_targets(target **tasks, const PGresult *res)
 {
 	int nw = PQntuples(res);
-	target **wanted = calloc((size_t)(nw ? nw : 1), sizeof *wanted);
-	if (!wanted)
-		return;
+	qc_index idx = {.capacity = (size_t)nw * 2 + 1};
+	idx.rows = calloc((size_t)(nw ? nw : 1), sizeof *idx.rows);
+	idx.slots = calloc(idx.capacity, sizeof *idx.slots);
+	if (!idx.rows || !idx.slots)
+		goto memoire;
 	for (int i = 0; i < nw; i++) {
 		target *t = calloc(1, sizeof *t);
 		if (!t)
-			continue;
+			goto memoire;
 		t->mp = strdup(PQgetvalue(res, i, 0));
 		t->origin = strdup(PQgetvalue(res, i, 1));
 		t->has_ref = !PQgetisnull(res, i, 2) && !PQgetisnull(res, i, 3) && !PQgetisnull(res, i, 4);
-		/* les trois Option<f64> comparées une à une (PartialEq de Target) */
 		for (int k = 0; k < 3; k++)
 			t->ref[k] = PQgetisnull(res, i, 2 + k) ? NAN : num(res, i, 2 + k);
-		t->bench = sdup(pq_str(res, i, 5));
-		if (!t->mp || !t->origin) {
+		const char *bench = pq_str(res, i, 5);
+		t->bench = sdup(bench);
+		if (!t->mp || !t->origin || (bench && !t->bench)) {
 			target_free(t);
-			continue;
+			goto memoire;
 		}
-		/* HashMap par mountpoint : une ligne en double garde la dernière */
-		for (int k = 0; k < i; k++)
-			if (wanted[k] && !strcmp(wanted[k]->mp, t->mp)) {
-				target_free(wanted[k]);
-				wanted[k] = nullptr;
-			}
-		wanted[i] = t;
+		int *slot = target_slot(&idx, t->mp);
+		if (*slot) {
+			qc_row *old = &idx.rows[*slot - 1];
+			target_free(old->t);
+			old->t = nullptr;
+		}
+		idx.rows[i].t = t;
+		*slot = i + 1;
 	}
+
 	target **pp = tasks;
 	while (*pp) {
 		target *t = *pp;
-		bool keep = false;
-		for (int i = 0; i < nw && !keep; i++)
-			if (wanted[i] && !strcmp(wanted[i]->mp, t->mp)) {
-				target a = *wanted[i], b = *t;
-				/* Option<f64> : None == None, Some(x) == Some(y) */
-				bool refs = true;
-				for (int k = 0; k < 3; k++)
-					refs = refs && ((isnan(a.ref[k]) && isnan(b.ref[k])) || a.ref[k] == b.ref[k]);
-				keep = !strcmp(a.origin, b.origin) && refs &&
-				       ((!a.bench && !b.bench) || (a.bench && b.bench && !strcmp(a.bench, b.bench))) && !t->done;
-			}
-		if (keep) {
+		int n = *target_slot(&idx, t->mp);
+		if (n && same_target(idx.rows[n - 1].t, t) && !t->done) {
+			idx.rows[n - 1].active = true;
 			pp = &t->next;
 		} else {
 			*pp = t->next;
@@ -1591,43 +1673,28 @@ static void sync_targets(target **tasks, const PGresult *res)
 		}
 	}
 	for (int i = 0; i < nw; i++) {
-		target *t = wanted[i];
-		if (!t)
+		qc_row *row = &idx.rows[i];
+		target *t = row->t;
+		if (!t || row->active)
 			continue;
-		bool have = false;
-		for (target *x = *tasks; x && !have; x = x->next)
-			have = !strcmp(x->mp, t->mp);
-		if (have) {
-			target_free(t);
-			continue;
-		}
 		mh_info("suivi QC de %s (%s)", t->mp, t->origin);
-		if (pthread_create(&t->th, nullptr, follow, t) != 0) {
-			target_free(t);
+		if (pthread_create(&t->th, nullptr, follow, t) != 0)
 			continue;
-		}
 		t->next = *tasks;
 		*tasks = t;
+		row->active = row->launched = true;
 	}
-	free(wanted);
-	/* snapshots.retain : seulement les flux suivis */
-	pthread_mutex_lock(&snaps_mu);
-	snap **sp = &snaps;
-	while (*sp) {
-		snap *s = *sp;
-		bool keep = false;
-		for (target *x = *tasks; x && !keep; x = x->next)
-			keep = !strcmp(x->mp, s->mp);
-		if (keep) {
-			sp = &s->next;
-		} else {
-			*sp = s->next;
-			free(s->mp);
-			free(s->receiver);
-			free(s);
-		}
-	}
-	pthread_mutex_unlock(&snaps_mu);
+	snap_retain(&idx);
+	goto cleanup;
+memoire:
+	mh_warn("suivi QC : mémoire insuffisante, tour reporté");
+cleanup:
+	if (idx.rows)
+		for (int i = 0; i < nw; i++)
+			if (idx.rows[i].t && !idx.rows[i].launched)
+				target_free(idx.rows[i].t);
+	free(idx.rows);
+	free(idx.slots);
 }
 
 /* Sondes du VBS. VBS éteint (interrupteur de Vigie, propre au hub C) : aucune sonde voulue, celles
@@ -1881,13 +1948,8 @@ int main(void)
 		pthread_join(th_bench, nullptr);
 	if (has_arch)
 		pthread_join(th_arch, nullptr);
-	while (snaps) {
-		snap *s = snaps;
-		snaps = s->next;
-		free(s->mp);
-		free(s->receiver);
-		free(s);
-	}
+	for (size_t k = 0; k < SNAP_BUCKETS; k++)
+		snap_free(snaps[k]);
 	mh_dup_free(&dups);
 	mh_shared_nav_free(&shared_nav);
 	mh_journal_stop();

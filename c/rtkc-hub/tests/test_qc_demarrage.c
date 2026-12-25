@@ -191,9 +191,43 @@ static void essai_regle(void)
 	assert(p.qc_deadline_ms == 0);
 }
 
+/* Essai de la règle de grâce, indépendant de l’effectif. Une base est déjà visible,
+ * mais le superviseur ne la découvre qu'au tour suivant. Le témoin sans grâce
+ * alerte avant même la clôture de la première fenêtre. Aucune hypothèse sur
+ * l'heure de l'incident historique, qui n'a pas été enregistrée. */
+static void essai_premiere_fenetre(void)
+{
+	const int64_t n = 1;
+	mh_poller p = {0};
+	const int64_t debut = 1000, flux = debut + 30000;
+	const int64_t fin = flux + 10000, validation = fin + 2000;
+	const int64_t tours[] = {debut, flux, fin, validation - 1, validation, validation + 300000,
+				 validation + 300001};
+	for (size_t i = 0; i < sizeof tours / sizeof tours[0]; i++) {
+		int64_t tour = tours[i];
+		bool ecrit = tour >= validation;
+		double age = ecrit ? (double)(tour - validation) / 1000.0 : 0;
+		bool sans_grace = !ecrit || age > 300.0;
+		bool alerte = mh_qc_stalled(&p, n, n, ecrit, age, tour);
+		printf("QC %lld base, ms : début %lld, flux %lld, fin %lld, validation %lld, "
+		       "tour %lld, sans grâce %d, alerte %d\n",
+		       (long long)n, (long long)debut, (long long)flux, (long long)fin,
+		       (long long)validation, (long long)tour, sans_grace, alerte);
+		if (!ecrit)
+			assert(sans_grace && !alerte && p.qc_deadline_ms == debut + 300000);
+		else
+			assert(alerte == (tour > validation + 300000) && !p.qc_deadline_ms);
+	}
+	/* Une table toujours vide après le délai reste un vrai défaut. */
+	p = (mh_poller){0};
+	assert(!mh_qc_stalled(&p, n, n, false, 0, debut));
+	assert(mh_qc_stalled(&p, n, n, false, 0, debut + 300000));
+}
+
 int main(void)
 {
 	essai_regle();
+	essai_premiere_fenetre();
 	essai_base();
 	fflush(stdout);
 	if (echecs) {
