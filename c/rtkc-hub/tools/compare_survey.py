@@ -32,7 +32,6 @@ src/ppp_post.c et src/ppp_main.c (C, mh-ppp et mh-survey-cli), au bit près. Gra
         --cli build/mh-survey-san
 """
 import argparse
-import gzip
 import http.server
 import json
 import math
@@ -51,6 +50,8 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import compare_ginan as cg  # noqa: E402
+from compare_gnss import gz_fixe  # noqa: E402
+from compare_gnss_sim import nom_du_releve  # noqa: E402
 from rust_fige import Gel, ProgFige, cle_cas, forme, sans_racine  # noqa: E402
 
 PORT = 18573
@@ -221,6 +222,14 @@ def jeux(banc, sim, rnd, n_jeux):
     for k in range(n_jeux):
         j = banc.racine / f'jeu{k}'
         jeu(sim, j, rnd, k)
+        if banc.gel and not banc.gel.enregistrer:
+            # Au rejeu, redonner au C les mêmes entrées qu’au témoin, jusqu’au
+            # nom du logiciel dans les en-têtes RINEX et SP3 du simulateur.
+            # La clé couvre tous les octets des entrées. Les sorties restent intactes.
+            fichiers = {j / nom: (j / nom).read_bytes() for nom in ('sim.obs', 'sim.nav', 'sim.sp3', 'sim.clk')}
+            for fichier, contenu in nom_du_releve(fichiers).items():
+                if contenu != fichiers[fichier]:
+                    fichier.write_bytes(contenu)
         atx = antex(banc.racine / f'atx{k}', rnd)
         fblq = blq(banc.racine, rnd)
         for a in variantes_post(rnd, j, fblq)[:10]:
@@ -508,8 +517,8 @@ def produit(rnd, n=None):
     return b''.join(lignes)[:n]
 
 
-# gzip sans date (mtime=0) : les pages du miroir sont les mêmes d'un passage à l'autre ; le côté
-# Rust figé (--gel) les a dans sa clé.
+# Le miroir utilise gz_fixe comme le banc GNSS. Le témoin fige tous les octets,
+# y compris la date et le système des en-têtes gzip.
 def gz_entete_complet(data, rnd):
     """gzip avec FTEXT, FEXTRA, FNAME, FCOMMENT et FHCRC."""
     flg = 0
@@ -536,7 +545,7 @@ def gz_entete_complet(data, rnd):
 
 
 def abime(rnd, data):
-    g = gzip.compress(data, mtime=0)
+    g = gz_fixe(data)
     k = rnd.randint(0, 9)
     if k == 0:
         return b'\x1f\x8c' + g[2:]                       # mauvaise signature
@@ -549,7 +558,7 @@ def abime(rnd, data):
     if k == 4:
         return g + b'\0\0\0'                             # déchets après le membre
     if k == 5:
-        return g + gzip.compress(b'second membre ' * 30, mtime=0)  # deux membres
+        return g + gz_fixe(b'second membre ' * 30)  # deux membres
     if k == 6:
         b = bytearray(g)
         for _ in range(rnd.randint(1, 4)):
@@ -577,13 +586,13 @@ def corps_tire(rnd, data, gz_url):
     if gz_url:
         r = rnd.random()
         if r < 0.5:
-            return (200, {}, gzip.compress(data, mtime=0))
+            return (200, {}, gz_fixe(data))
         if r < 0.7:
             return (200, {}, gz_entete_complet(data, rnd))
         return (200, {}, abime(rnd, data))
     r = rnd.random()
     if r < 0.15:
-        return (200, {}, gzip.compress(data, mtime=0))                # gzip servi sans .gz
+        return (200, {}, gz_fixe(data))                # gzip servi sans .gz
     return (200, {}, data)
 
 
@@ -611,7 +620,7 @@ def telechargements(banc, o, c, rnd, n_cas):
                     if r:
                         if r[0] == 302 and rnd.random() < 0.7:
                             cible = f'/ailleurs/{i}{".gz" if gz else ""}'
-                            m.pages[cible] = (200, {}, gzip.compress(data, mtime=0) if gz else data)
+                            m.pages[cible] = (200, {}, gz_fixe(data) if gz else data)
                             r = (302, {'Location': f'http://127.0.0.1:{PORT}{cible}'}, b'')
                         m.pages[url] = r
                 if rnd.random() < 0.05:

@@ -68,5 +68,6 @@ fuzz-survey: $(B)/fuzz_survey
 
 .PHONY: check-survey-reprise
 check: check-survey-reprise
-check-survey-reprise:
-	tools/base_jetable.sh python3 tests/test_survey_reprise.py
+check-survey-reprise: $(B)/mh-service-san $(B)/mh-ppp-san $(B)/mh-gnss-sim-san $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -I tests/test_survey_reprise.py $(B)/mh-service-san $(B)/mh-ppp-san \
+		$(B)/mh-gnss-sim-san $(B)/mh-hubctl-san
