@@ -517,15 +517,15 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
         const s = await adm.newPage();
         s.on('pageerror', (e) => violations.push('erreur de script (pages-publiques.html) : ' + e.message));
         await s.goto(HUB + '/vigie/pages-publiques.html', { waitUntil: 'networkidle' });
-        const champ = s.locator('[data-lang]:not([hidden]) #pp-2');
+        const champ = s.locator('[data-lang]:not([hidden]) #pp-exploitant');
         await champ.waitFor();
         await champ.fill('  Association Essai Public  ');
         const rep = s.waitForResponse((x) => x.url().endsWith('/api/v1/public-pages/operator') && x.request().method() === 'PUT');
-        await s.locator('[data-lang]:not([hidden]) main section').filter({ has: s.locator('#pp-2') })
+        await s.locator('[data-lang]:not([hidden]) main section').filter({ has: s.locator('#pp-exploitant') })
           .getByRole('button', { name: 'Enregistrer', exact: true }).click();
         eq((await rep).status(), 200, 'back-office : exploitant enregistré par le bouton « Enregistrer »');
-        await s.locator('[data-lang]:not([hidden]) #pp-2').waitFor();
-        await s.waitForFunction(() => { const x = document.querySelector('[data-lang]:not([hidden]) #pp-2'); return x && x.value === 'Association Essai Public'; });
+        await s.locator('[data-lang]:not([hidden]) #pp-exploitant').waitFor();
+        await s.waitForFunction(() => { const x = document.querySelector('[data-lang]:not([hidden]) #pp-exploitant'); return x && x.value === 'Association Essai Public'; });
         ok(true, 'back-office : le champ relu montre le nom nettoyé');
         await s.close();
       }
