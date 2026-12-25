@@ -757,42 +757,31 @@ function fauxCaster() {
     const pb = (await api(p, 'GET', '/api/v1/ppp')).j;
     eq(pb.bases.map((b) => [b.mountpoint, b.status]), [['GIN1', 'fixed']], '[ppp] le hub rend GIN1 suivie, état écrit par gnss-ppp');
     await ouvrir(p, 'ssr.html');
-    await ouvrir(p, 'ginan.html#ppp-bases');
+    await ouvrir(p, 'positions.html#ppp-bases');
     await p.waitForFunction(() => document.getElementById('ppp-bases') && document.getElementById('ppp-bases').getBoundingClientRect().top < 200);
-    ok(true, '[ppp : onglet « PPP des bases »] ginan.html#ppp-bases : panneau en haut de l\'écran');
-    t = await texte(p.locator('#ppp-bases'));
+    ok(true, '[ppp : onglet « PPP des bases »] positions.html#ppp-bases : panneau en haut de l\'écran');
+    t = await texte(p.locator('#ppp-bases [data-ppp=bases]'));
     ok(/^PPP des bases fixé 1/.test(t) && /GIN1/.test(t) && /0,6 cm/.test(t) && /-0,4 cm/.test(t) && /1,2 cm/.test(t) && /fixée · ratio 6,2/.test(t) && /SSRESSAI0/.test(t) && /âge 3 s/.test(t),
       '[ppp : bases] ligne de GIN1 = /api/v1/ppp (écarts, fixation, corrections) (' + t + ')');
+    t = await texte(await ouvrirPli(p,'ppp-reglages'));
     ok(/Corrections SSR lues sur SSRESSAI0 \(sortie combinée\)/.test(t), '[ppp : réglages] corrections effectivement lues (settings.ssr_mountpoint)');
     await p.fill('#pp-warn', '20');
     await p.click('#pp-ok');
     ok(/Seuil d’alerte/.test(await message(p, /Seuil/)), '[ppp : réglages] seuil hors bornes refusé');
     await p.fill('#pp-warn', '0.08');
     await p.fill('#pp-itv', '10');
-    // Réglages allumés ou éteints : des interrupteurs du même style que les autres, lus par leur nom, enregistrés par le bouton.
-    {
-      const sw = await main(p).locator('input[type=checkbox]').evaluateAll((l) => l.map((e) => {
-        const s = getComputedStyle(e), rond = getComputedStyle(e, '::after');
-        return [e.id, e.getAttribute('role'), e.classList.contains('interrupteur'), s.appearance, s.width, s.height, rond.width, e.checked ? rond.left : rond.left === '3px' ? '3px' : 'faux'];
-      }));
-      eq(sw.map((x) => x[0]), ['pp-ar', 'pp-atmo', 'pp-iono', 'cs-en', 'cs-eph'], '[ginan : interrupteurs] les cinq réglages');
-      ok(sw.every((x) => x[1] === 'switch' && x[2] && x[3] === 'none' && x[4] === '38px' && x[5] === '22px' && x[6] === '16px' && ['3px', '19px'].includes(x[7])), '[ginan : interrupteurs] rôle « switch » et même dessin que le reste de Vigie ' + JSON.stringify(sw));
-      for (const nom of [/^Combinaison et publication activées/, /^Flux d’éphémérides du réseau publié sur le caster/]) { eq(await main(p).getByRole('switch', { name: nom }).count(), 1, '[ginan : interrupteurs] nom accessible ' + nom); }
-      const ecrits = [], noter = (r) => { if (r.method() !== 'GET') { ecrits.push(r.url()); } };
-      p.on('request', noter);
-      const avant = await p.isChecked('#cs-eph');
-      await p.focus('#cs-eph');
-      await p.keyboard.press('Space');
-      ok(await p.isChecked('#cs-eph') !== avant, '[ginan : interrupteurs] basculé au clavier');
-      await p.keyboard.press('Space');
-      p.off('request', noter);
-      eq(ecrits, [], '[ginan : interrupteurs] rien n\'est enregistré sans « Enregistrer »');
-    }
+    // Les trois interrupteurs PPP et les deux de la combinaison sont désormais sur deux pages.
+    const releverInterrupteurs = async (rubrique) => rubrique.locator('input[type=checkbox]').evaluateAll((l) => l.map((e) => {
+      const s = getComputedStyle(e), rond = getComputedStyle(e, '::after');
+      return [e.id, e.getAttribute('role'), e.classList.contains('interrupteur'), s.appearance, s.width, s.height, rond.width, rond.left, e.checked];
+    }));
+    const sw = await releverInterrupteurs(p.locator('#ppp-reglages'));
     await p.uncheck('#pp-ar');
     await p.click('#pp-ok');
     await message(p, /Réglages PPP enregistrés/);
     let pp = (await api(p, 'GET', '/api/v1/ppp')).j.settings;
     ok(pp.interval_s === 10 && pp.offset_warn_m === 0.08 && pp.ar === false, '[ppp : réglages] cadence, seuil et PPP-AR dans le hub');
+    await ouvrirPli(p,'ppp-voisines');
     await p.fill('#pv-n', '7');
     await p.click('#pv-ok');
     ok(/Voisines/.test(await message(p, /Voisines/)), '[voisines] 7 voisines refusées');
@@ -826,7 +815,24 @@ function fauxCaster() {
     // Combinaison SSR (partie ajoutée).
     sql(`UPDATE ssr_state SET updated_at = now(), sats = '[{"sat":"G01","n":2,"spread_orbit":0.012,"spread_clock":0.009,"iode":45}]',
       atmo = '{"n_stations":3,"vtec_tecu":12.4,"sigma_tecu":0.31,"grad_lat_tecu_deg":0.12,"grad_lon_tecu_deg":-0.05,"zwd_m":0.142,"lat0":45.1,"lon0":5.7,"stations":["GIN1","GIN2","GIN3"],"station_bias":[]}' WHERE id = 1`);
-    await ouvrir(p, 'ginan.html');
+    await ouvrir(p,'ssr.html');
+    await ouvrirPli(p,'ssr-reglages');
+    {
+      sw.push(...await releverInterrupteurs(p.locator('#ssr-combinaison')));
+      eq(sw.map(x=>x[0]), ['pp-ar','pp-atmo','pp-iono','cs-en','cs-eph'], '[interrupteurs] les cinq réglages');
+      ok(sw.every(x=>x[1]==='switch' && x[2] && x[3]==='none' && x[4]==='38px' && x[5]==='22px' && x[6]==='16px' && x[7]===(x[8]?'19px':'3px')),
+        '[interrupteurs] rôle, forme et position de chaque bouton ' + JSON.stringify(sw));
+      for (const nom of [/^Combinaison et publication activées/, /^Flux d’éphémérides du réseau publié sur le caster/]) { eq(await main(p).getByRole('switch', { name: nom }).count(), 1, '[ginan : interrupteurs] nom accessible ' + nom); }
+      const ecrits = [], noter = (r) => { if (r.method() !== 'GET') { ecrits.push(r.url()); } };
+      p.on('request', noter);
+      const avant = await p.isChecked('#cs-eph');
+      await p.focus('#cs-eph');
+      await p.keyboard.press('Space');
+      ok(await p.isChecked('#cs-eph') !== avant, '[ginan : interrupteurs] basculé au clavier');
+      await p.keyboard.press('Space');
+      p.off('request', noter);
+      eq(ecrits, [], '[ginan : interrupteurs] rien n\'est enregistré sans « Enregistrer »');
+    }
     eq([await p.locator('#ssr-combinaison-etat h2').first().textContent(), await p.locator('#ssr-combinaison h2').first().textContent()], ['État de la combinaison SSR', 'Réglages de la combinaison SSR'], '[combinaison] deux cartes, deux titres');
     t = await texte(p.locator('#ssr-combinaison-etat'));
     ok(/publication/.test(t) && /Satellites 41/.test(t) && /Atmosphère régionale : 3 bases · VTEC au centre 12,4 TECU ± 0,31/.test(t) && /ZWD 142 mm/.test(t), '[combinaison : état] ssr_state du service (' + t.slice(0, 100) + ')');

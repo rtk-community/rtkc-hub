@@ -9,7 +9,7 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
   const vide = etat==='neuf', panne = etat==='panne';
   const recent = new Date().toISOString();
   api['/api/v1/ssr'] = {config:{output_mountpoint:'SSR',enabled:!vide,ppp_mountpoint:'AUTRE',min_providers:1},
-    sources:vide?[]:[{id:1,name:'SOURCE',kind:'ssr',mountpoint:'TEST',weight:1,enabled:true,
+    sources:vide?[]:[{id:1,name:'SOURCE',kind:'ssr',mountpoint:'TEST',weight:0.5,enabled:true,
       daily:[{day:recent.slice(0,10),rms_mean:[0.02,0.06,0.1,0.15]}],state:{status:panne?'down':'up',updated_at:recent,last_rx_at:recent,active:true}}],
     consumers:{sessions:2,ppp_bases:8},state:vide?null:{status:panne?'error':'publishing',
       last_combined_at:new Date(Date.now()-(panne?720000:4000)).toISOString(),updated_at:recent,sats:[]}};
@@ -49,6 +49,8 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
     assert.equal(await main.locator('.c5.moy.k-ssr #ssr-publier').count(),1);
     assert.equal(await main.locator('.plis > .plus').count(),4);
     if(!seul)assert.deepEqual(await main.locator('.reception .bt > b').allTextContents(),['IGS','CNES','BKG','GINAN','BRDC']);
+    if(seul) assert.equal(await main.locator('.bh .mp').innerText(),
+      await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr'?'poids 0,5':'weight 0.5');
     const rang=seul?0:etat==='normal'?1:2;
     await main.locator('.reception .chb').nth(rang).click();
     if(!seul) await photo('-reception');
