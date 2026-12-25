@@ -27,3 +27,8 @@ fuzz-corrections: | $(B)
 check: vigie-corrections-check
 vigie-corrections-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-corrections.cjs vigie $(B)/gen/vigie
+
+.PHONY: essai-sorties
+check: essai-sorties
+essai-sorties:
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_sorties.py

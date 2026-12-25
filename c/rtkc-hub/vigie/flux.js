@@ -37,10 +37,13 @@
     function T(fr, eng) { return en ? eng : fr; }
     var inc = T("inconnu", "unknown"), etat = T("état inconnu", "state unknown");
     function n(x) { return Number.isFinite(x) && x >= 0 ? VR.nombre(x, lg) : "?"; }
-    function q(x, fr, eng) { return n(x) + " " + T(fr,eng) + (x === 1 ? "" : "s"); }
+    function q(x, fr, eng) { return n(x) + " " + T(fr,eng) + (x === 1 || (!en && x === 0) ? "" : "s"); }
     function duree(s) {
       if (!Number.isFinite(s) || s < 0) { return inc; }
-      return s >= 3600 && !(s % 3600) ? n(s / 3600) + " h" : s >= 60 ? n(Math.floor(s / 60)) + " min" : n(s) + " s";
+      if (s >= 172800) { return q(Math.floor(s / 86400),"jour","day"); }
+      if (s < 3600) { return s < 60 ? n(Math.floor(s)) + " s" : n(Math.floor(s / 60)) + " min"; }
+      var m = Math.floor(s / 60) % 60;
+      return n(Math.floor(s / 3600)) + " h" + (m ? " " + String(m).padStart(2,"0") + " min" : "");
     }
     function heure(date) {
       return Number.isFinite(Date.parse(date)) ? new Date(date).toLocaleTimeString(en ? "en-GB" : "fr-FR", {hour:"2-digit",minute:"2-digit"}) : inc;
@@ -76,14 +79,17 @@
       var pas = [[IC.dir,T("Une base","A base"),T("Elle envoie ses mesures au hub.","It sends its measurements to the hub.")],
         [IC.near,"NEAR",(actif ? T("Déjà allumé. ","Already on. ") : "") + T("Il attend une base.","It waits for a base.")],
         [VR.I.caster,T("Une sortie","An output"),T("Un point de montage à donner aux rovers.","A mountpoint to give to rovers.")],
-        [VR.I.base,T("Vos rovers","Your rovers"),T("Fixe, flottant ou inconnu.","Fixed, float or unknown.")]];
+        ['<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 7 0 0 1 16 0v2"/>',T("Vos rovers","Your rovers"),T("Fixe, flottant ou inconnu.","Fixed, float or unknown.")]];
       titre += '<section class="p neuf"><h2>' + T("Reliez une première base","Link a first base") + "</h2><p>" +
         T("Les corrections suivront ce chemin. Rien d’autre à régler pour commencer.","Corrections will follow this path. Nothing else to set to begin.") +
         "</p><ol>" + pas.map(function (p,i) { return '<li class="e' + i + '"><span class="pi">' + VR.ico(p[0],{taille:26}) + "</span><b>" + p[1] + "</b><span>" + p[2] + "</span></li>"; }).join("") +
         "</ol>" + (equipe ? '<a class="gros" href="acces-stations.html">' + VR.ico(VR.I.plus,{taille:18}) + T("Relier une base","Link a base") + "</a>" : "") + "</section>";
       if (lignes.every(function (l) { return ["near","dir"].includes(l.kind); })) { return titre; }
     }
-    var problemes = lignes.filter(function (l) { return statut(l) !== "ok" && l.cause !== "bases_some_silent"; });
+    function attend(l) { return neuf && (l.kind === "near" || l.kind === "dir"); }
+    function part(l) { return l.kind === "tr" && l.out && l.out.ok > 0 && l.out.ok < l.out.count; }
+    function nombreFlux(l) { return n(l.out.ok) + T(" flux sur ", " of ") + n(l.out.count) + T("", " streams"); }
+    var problemes = lignes.filter(function (l) { return !attend(l) && statut(l) !== "ok" && l.cause !== "bases_some_silent"; });
     problemes.sort(function (a,b) {
       return Number(statut(b) === "broken") - Number(statut(a) === "broken") || ((b.rovers || {}).total || 0) - ((a.rovers || {}).total || 0);
     });
@@ -91,21 +97,35 @@
     if (ouvert === null) { ouvert = rouge ? p.kind : ""; }
     function verdict() {
       var texte, suite = "", couleur = rouge ? "err" : p || muet || !d.rovers ? "warn" : "ok";
-      if (muet && !rouge) {
+      if (neuf && !p) { return ""; }
+      if (muet) {
+        couleur = "warn";
         texte = T("Le caster ne répond plus.","The caster no longer answers.");
         suite = T("Dernier relevé à ", "Last reading at ") + heure(d.observed.at) + T(". Les nombres sont inconnus, pas à zéro.",". Numbers are unknown, not zero.");
       } else if (p) {
-        texte = noms[p.kind] + " · " + motif(p);
-        if (p.rovers) { suite = q(p.rovers.total,"rover","rover") + T(" sur ce trajet."," on this path."); }
-        if (problemes.length > 1) { suite += T(" Et "," And ") + q(problemes.length - 1,"autre problème","other issue"); }
+        var cause = motif(p);
+        texte = (p.kind === "ssr" ? "SSR" : noms[p.kind]) + T(" : ",": ") + cause.charAt(0).toLowerCase() + cause.slice(1) + ".";
+        if (p.kind === "near" && cause.startsWith("NEAR")) { texte = cause + "."; }
+        if (p.kind === "tr" && p.out && Number.isInteger(p.out.ok) && rouge) {
+          texte = "Transformations" + T(" : ",": ") + (part(p) ? nombreFlux(p) + T(" sortent."," are running.") :
+            n(p.out.count) + T(" flux ne sortent plus."," streams stopped."));
+        }
+        if (!rouge) { texte = T("Une correction est à surveiller : ","One correction needs attention: ") + texte; }
+        if (rouge && p.rovers && p.rovers.total) {
+          suite = q(p.rovers.total,"rover","rover") + (p.rovers.total === 1 ?
+            T(" attend cette correction."," is waiting for this correction.") : T(" attendent cette correction."," are waiting for this correction."));
+        }
+        if (problemes.length > 1) { suite += T(" et "," and ") + q(problemes.length - 1,"autre problème","other issue"); }
+        else if (rouge && lignes.length > 1) { suite += T(" Les autres corrections sortent."," Other corrections are running."); }
       } else if (d.rovers) {
         texte = T("Les corrections sortent.","Corrections come out.");
         suite = q(d.rovers.total, "rover", "rover") + T(" en ligne, ", " connected, ") + n(d.rovers.fixed) + T(" avec un fixe.", " with a fix.");
       } else { texte = etat; }
-      var extra = p && !muet ? lien(p.kind) : "";
-      if (d.bases && d.bases.silent && !muet) { extra += '<a class="li" href="bases.html">' + n(d.bases.silent) + (d.bases.silent === 1 ? T(" base muette"," silent base") : T(" bases muettes"," silent bases")) + "</a>"; }
-      return '<div class="ver ' + couleur + '" role="' + (rouge ? "alert" : "status") + '">' +
-        VR.ico(couleur === "ok" ? '<path d="M4 12l5 5L20 6"/>' : VR.I.alerte,{taille:26}) + "<p><b>" + texte + "</b><span>" + suite + "</span></p>" + extra + "</div>";
+      var extra = p && !muet ? rouge ? '<a class="gros" href="' + pages[p.kind] + '.html">' + liens[p.kind] + "</a>" : lien(p.kind) : "";
+      if (d.bases && d.bases.silent && !muet) { extra += '<a class="li" href="bases.html">' + n(d.bases.silent) + (d.bases.silent === 1 ? T(" base muette"," silent base") : T(" bases muettes"," silent bases")) + VR.ico(VR.I.fleche,{taille:15}) + "</a>"; }
+      return '<div class="ver ' + couleur + '" role="' + (couleur === "err" ? "alert" : "status") + '">' +
+        VR.ico(couleur === "ok" ? VR.I.coche : couleur === "err" ?
+          '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2zM9 9l6 6M15 9l-6 6"/>' : VR.I.alerte,{taille:26,trait:"2"}) + "<p><b>" + texte + "</b><span>" + suite + "</span></p>" + extra + "</div>";
     }
     function barre(r) {
       if (!r || !r.total) { return ""; }
@@ -119,10 +139,12 @@
       }).join("") + "</span>";
     }
     function detail(l) {
-      var m = l.detail || {}, cuts = m.cuts, c = m.content, manque = T("non mesuré","not measured");
+      var m = l.detail || {}, cuts = m.cuts, c = m.content, manque = T("non relevé","not recorded");
       var contenu = manque, age = (l.rovers || {}).age_median_s;
       if (c && c.measured > 0) {
-        contenu = "MSM7 · " + n(c.msm7) + " / MSM4 · " + n(c.msm4) + " / " + T("sans position","without position") + " · " + n(c.no_position);
+        contenu = [c.msm7 && "MSM7 : " + q(c.msm7,"base","base"), c.msm4 && "MSM4 : " + n(c.msm4),
+          c.no_position === 0 ? T("position de l’antenne : toutes","antenna position: all") :
+          c.no_position && T("sans position : ","without position: ") + n(c.no_position)].filter(Boolean).join(" · ") || manque;
       } else if (c && l.kind === "ssr") {
         contenu = [c.orbit && T("orbites","orbits"), c.clock && T("horloges","clocks"), c.bias && T("biais","biases")].filter(Boolean).join(", ") || manque;
       }
@@ -132,43 +154,57 @@
           (Number.isFinite(m.ppp_bases) ? " · " + q(m.ppp_bases,"base","base") + " PPP" : "")]);
       }
       champs.push([T("Coupures, 24 h","Interruptions, 24 h"),cuts ? n(cuts.count) + " · " + duree(cuts.seconds) +
-        T(" sur "," over ") + duree(cuts.covered_s) : manque], [T("Âge chez les rovers","Age at the rovers"),
+        (cuts.covered_s > 82800 ? "" : T(" · mesuré sur "," · measured over ") + duree(cuts.covered_s)) : T("non mesurées","not measured")], [T("Âge chez les rovers","Age at the rovers"),
         Number.isFinite(age) && !muet ? age.toLocaleString(lg) + " s" : inc]);
       return '<div class="det"><dl>' + champs.map(function (x) { return "<div><dt>" + x[0] + "</dt><dd>" + x[1] + "</dd></div>"; }).join("") +
         '</dl><div class="dl">' + lien(l.kind) + '<a class="li" href="sessions.html">' + T("Voir ces rovers","See these rovers") + "</a></div></div>";
     }
     function origine(l) {
-      var f = l.from;
-      if (!f || !Number.isInteger(f.count)) { return l.kind === "ssr" && statut(l) !== "unknown" ? "Ginan" : inc; }
-      var titre = l.kind === "ssr" ? q(f.count,"fournisseur","provider") : q(f.count,"base","base");
-      var note = "";
-      if (l.kind === "near" && d.bases) {
-        var exclues = Math.max(0,d.bases.total - f.count);
-        note = exclues ? n(exclues) + T(" hors de NEAR"," outside NEAR") : T("toutes","all");
-      } else if (Number.isInteger(f.ok)) {
-        note = f.ok === f.count ? T("tous reçus","all received") : n(f.ok) + " / " + n(f.count);
+      var f = l.from, k = l.kind, type = "ok", note, titre;
+      if (attend(l)) { return "<b>" + q(0,"base","base") + "</b>"; }
+      if (!f || !Number.isInteger(f.count)) { return VR.point("mut",inc); }
+      var nomsCourts = Array.isArray(f.names) && f.names.length && f.names.length <= 3 ?
+        f.names.map(function (x) { return esc(String(x)); }).join(", ") : "";
+      var manque = Number.isInteger(f.ok) ? f.count - f.ok : null;
+      titre = k === "ssr" ? q(f.count,"fournisseur","provider") : q(f.count,"base","base");
+      if (k === "near") {
+        var exclues = d.bases && d.bases.total - f.count;
+        if (exclues > 0) { type = "mut"; note = n(exclues) + T(" hors de NEAR"," outside NEAR"); }
+        else { note = nomsCourts || T("toutes","all"); }
+      } else if (k === "vbs" || k === "vbsp") { note = T("retenues","selected"); }
+      else if (manque === null) { type = "mut"; note = inc; }
+      else {
+        if (k === "dir") { titre = q(f.ok,"base","base") + T(f.ok > 1 ? " reçues" : " reçue"," received"); }
+        if (manque) {
+          type = "warn";
+          note = n(manque) + (k === "ssr" ? T(manque === 1 ? " manque" : " manquent"," missing") :
+            T(manque === 1 ? " muette" : " muettes"," silent"));
+        } else { note = k === "ssr" ? T("tous reçus","all received") : k === "tr" ? T("reçues","received") : nomsCourts || T("toutes","all"); }
       }
-      if (Array.isArray(f.names) && f.names.length <= 3) { note += " · " + f.names.map(function (x) { return esc(String(x)); }).join(", "); }
-      return "<b>" + titre + "</b><span>" + note + "</span>";
+      return "<b>" + titre + "</b>" + VR.point(type,note);
     }
     function ligne(l) {
       var k = l.kind, r = muet ? null : l.rovers, out = l.out || {}, active = ouvert === k;
-      var s = statut(l), cassé = s === "broken", etape = ["hub","from","out"].includes(l.step) ? l.step : "hub";
+      var s = attend(l) ? "mut" : l.cause === "bases_some_silent" && !muet ? "ok" : statut(l), cassé = s === "broken", etape = ["hub","from","out"].includes(l.step) ? l.step : "hub";
       var fleche = '<span class="fl" aria-hidden="true"></span>';
       var sortie = Array.isArray(out.mountpoints) ? out.mountpoints.slice(0,2).map(function (x) { return esc(String(x)); }).join(" · ") :
         k === "dir" ? (muet ? "?" : q(out.count,"base","base")) : n(out.count) + T(" flux"," streams");
-      var partiel = k === "tr" && out.ok > 0 && out.ok < out.count;
-      var indication = partiel ? n(out.ok) + " / " + n(out.count) + T(" en service"," running") :
-        cassé ? T("plus rien ne sort","nothing comes out") : s === "ok" ? T("en service","in service") : motif(l);
+      var partiel = part(l);
+      var age = (Date.parse(d.at) - Date.parse((l.detail || {}).last_computed_at)) / 1000;
+      var indication = attend(l) ? T("Il attend une base.","It waits for a base.") : partiel ? nombreFlux(l) :
+        cassé ? T("plus rien ne sort","nothing comes out") : s !== "ok" ? motif(l) :
+        k === "ssr" && age >= 0 ? T("calcul il y a ","computed ") + duree(age) + T(""," ago") : T("en service","in service");
+      var raison = attend(l) || s === "ok" ? sous[k] : l.cause === "ssr_no_computation" ? T("rien depuis ","nothing for ") + duree(l.since_s) : motif(l);
+      if (cassé) { raison = VR.ico('<path d="M6 6l12 12M18 6 6 18"/>',{taille:14,trait:"3"}) + raison; }
       var note = r && r.fallback > 0 ? T(" · dont "," · including ") + n(r.fallback) + T(" en repli"," on fallback") : "";
-      return '<li class="nat k-' + k + (cassé ? " casse rupt-" + etape : "") + '"><div class="ligne">' +
+      return '<li class="nat k-' + k + (cassé ? partiel ? " rupture-partielle" : " casse rupt-" + etape : "") + '"><div class="ligne">' +
         '<span class="cel de"><small>' + T("Vient de","Comes from") + "</small>" + origine(l) + "</span>" + fleche +
         '<a class="cel hub" href="' + pages[k] + '.html"><span class="nic">' + VR.ico(IC[k],{taille:22,trait:"1.9"}) +
-        "</span><span><b>" + noms[k] + '</b><span class="' + (cassé ? "stop" : "") + '">' + motif(l) + "</span></span></a>" + fleche +
-        '<span class="cel so"><small>' + T("Sort","Output") + '</small><b class="mp">' + (sortie || inc) + "</b>" +
-        VR.point(cassé ? "err" : s === "ok" ? "ok" : s === "warn" ? "warn" : "mut",indication) + "</span>" + fleche +
+        "</span><span><b>" + noms[k] + '</b><span class="' + (cassé ? "stop" : "") + '">' + raison + "</span></span></a>" + fleche +
+        '<span class="cel so"><small>' + T("Sort","Output") + '</small><b' + (Array.isArray(out.mountpoints) ? ' class="mp"' : '') + '>' + (sortie || inc) + "</b>" +
+        VR.point(cassé ? "mut" : s === "ok" ? "ok" : s === "warn" ? "warn" : "mut",indication) + "</span>" + fleche +
         '<span class="cel ro"><small>Rovers</small><a class="nb" href="sessions.html"><b>' + (r ? n(r.total) : "?") + "</b> " +
-        (r ? (r.total === 1 ? "rover" : "rovers") : inc) + note + "</a>" + barre(r) + '</span><button type="button" class="chb" data-k="' +
+        (r ? (r.total === 1 || (!en && !r.total) ? "rover" : "rovers") : inc) + note + "</a>" + barre(r) + '</span><button type="button" class="chb" data-k="' +
         k + '" aria-expanded="' + active + '" aria-label="' + T("Détails · ","Details · ") + noms[k] +
         '"><span class="ch" aria-hidden="true"></span></button></div>' + (active ? detail(l) : "") + "</li>";
     }

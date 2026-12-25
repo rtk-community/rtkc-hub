@@ -14,16 +14,23 @@ verifier('2-sources','ssr.html',['neuf','normal','panne'],(api,etat)=>{
       last_combined_at:new Date(Date.now()-(panne?720000:4000)).toISOString(),updated_at:recent,sats:[]}};
 },async ({main,etat,page})=>{
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'ssr.html');
-  assert.equal(await main.locator('#ssr-combinaison').count(),1);
+  assert.equal(await main.locator('#ssr-combinaison').count(),Number(etat!=='neuf'));
   assert.equal(await main.locator('#ssr-form').count(),0);
-  assert.equal(await main.locator('.reception button[role=switch]').count(),Number(etat!=='neuf'));
+  assert.equal(await main.locator('.reception input[role=switch]').count(),Number(etat!=='neuf'));
   if (etat!=='neuf') {
-    const confirmation = page.waitForEvent('dialog');
-    const clic = main.locator('.reception button').click();
-    const d = await confirmation;
-    assert.match(d.message(),/0 bases PPP/);
-    await d.dismiss();
-    await clic;
+    assert.equal(await main.locator('.c7 .bsl .bs').count(),1);
+    assert.equal(await main.locator('.c5.moy.k-ssr #ssr-publier').count(),1);
+    assert.equal(await main.locator('.plis > .plus').count(),4);
+    await main.locator('.reception .chb').click();
+    assert.equal(await main.locator('.reception .bd .ecs').isVisible(),true);
+    const inter=main.locator('.reception input[role=switch]');
+    await inter.click();
+    assert.match(await main.locator('[role=alertdialog]').innerText(),/0 bases PPP/);
+    await page.keyboard.press('Escape');
+    assert.equal(await main.locator('[role=alertdialog]').count(),0);
+    assert.equal(await inter.isChecked(),true);
+  } else {
+    assert.equal(await main.locator('.neuf').count(),1);
   }
   assert.equal(await main.locator('.ver.err').count(),Number(etat==='panne'));
 });
