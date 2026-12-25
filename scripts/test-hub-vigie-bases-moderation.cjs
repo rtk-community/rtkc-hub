@@ -255,7 +255,7 @@ const fr = (v, d) => {
     // Anglais.
     await vis().locator('button.dispb').click();
     await vis().locator('[data-act="en"]').click();
-    await attendre('What the hub does on its own');
+    await attendre('What the hub does by itself');
     ok((await main().innerText()).includes('Base moderation') && (await main().innerText()).includes('to handle'), 'anglais : page traduite');
     // Téléphone.
     await p.setViewportSize({ width: 360, height: 800 });
