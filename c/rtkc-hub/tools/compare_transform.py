@@ -268,7 +268,21 @@ def espacer_ephemerides(temoin, temps, limites, par_satellite):
     return debut + ' sorties ' + ','.join(controle) + ' compteurs ' + ','.join(map(str, nombres))
 
 
-def ecart_ephemerides(ligne, rust, c, oracle):
+def ephemerides_sorties(reponse, limites):
+    blocs = reponse.split(' sorties ')[1].split(' compteurs ')[0]
+    for bloc in blocs.split(','):
+        hexa = bloc.split(';')[0]
+        brut = bytes.fromhex(hexa) if hexa != '-' else b''
+        while brut:
+            n = 6 + ((brut[1] & 3) << 8) + brut[2]
+            if brut[0] != 0xd3 or n > len(brut):
+                raise ValueError('sortie RTCM incomplète')
+            if int.from_bytes(brut[3:5], 'big') >> 4 in limites:
+                yield brut[:n]
+            brut = brut[n:]
+
+
+def ecart_ephemerides(ligne, rust, c, programme_c):
     if not ligne.startswith('flux '):
         return False
     mots = ligne.split()
@@ -283,7 +297,14 @@ def ecart_ephemerides(ligne, rust, c, oracle):
             del intervalles[str(ty)]
         mots[1] = hx(json.dumps(regle, separators=(',', ':')))
         temps = [int(s.split(':')[0]) for s in mots[5].split(',')]
-        temoin = oracle.ask(' '.join(mots))
+        temoin = programme_c.ask(' '.join(mots))
+        # Les blocs peuvent découper une trame. Compter aussi les occurrences répétées.
+        from collections import Counter
+        entree = b''.join(bytes.fromhex(b) for _, b in
+                          (s.split(':') for s in mots[5].split(',')) if b != '-')
+        plus = Counter(ephemerides_sorties(c, limites)) - Counter(ephemerides_sorties(rust, limites))
+        if any(entree.count(t) < n for t, n in plus.items()):
+            return False
         return (espacer_ephemerides(temoin, temps, limites, False) == rust and
                 espacer_ephemerides(temoin, temps, limites, True) == c)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
@@ -373,7 +394,7 @@ def main():
                     stats['grille'] += 1
                 if x.split(' compteurs ')[1].split(',')[3] != '0':
                     stats['transfo'] += 1
-            if x != y and ecart_ephemerides(ligne, x, y, o):
+            if x != y and ecart_ephemerides(ligne, x, y, c):
                 stats['ephemerides'] += 1
                 continue
             if x != y:
