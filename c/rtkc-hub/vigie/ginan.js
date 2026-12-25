@@ -717,7 +717,7 @@
         }).join("") + "</ol>" + VC.dem(T,actif ? esc(cfg.ginan_mountpoint || "—") : T("Éteint","Off"),
           live ? T("Le flux arrive","Stream received") : T("Aucun flux reçu","No stream received"),live ? "ok" : actif ? "warn" : "mut") + "</section>";
       var mem = obs && obs.capacity && obs.capacity.memory_bytes;
-      var taille = absent && !live ? '<section class="p c12"><h2>' + T("Ce serveur suffit-il ?","Is this server sufficient?") +
+      var taille = absent && !live ? '<section class="p c5"><h2>' + T("Ce serveur suffit-il ?","Is this server sufficient?") +
         '</h2><p>' + T("Mémoire disponible sur la machine · ","Server memory · ") +
         (Number.isFinite(mem) ? VR.octets(mem,lg) : T("inconnue","unknown")) + '</p><a class="li" href="#gn-install">' +
         T("L’installer","Install it") + "</a></section>" : "";
@@ -728,16 +728,27 @@
         t.memSur(VR.octets(svc.mem_bytes,lg),n(Math.round(mem/1e9),lg)) : VR.octets(svc.mem_bytes,lg)) : t.inconnue;
       var precisions = VC.chiffres([[t.role,role],[t.memoire,usage],
         [t.recu,derniere?VC.ilya(derniere,lg):live?t.enDirect:VC.ilya(null,lg)]]);
+      var orbite = VC.modeOrbites(cfg);
+      var depart = orbite==="none" ? T("éphémérides seules","ephemerides only") :
+        orbite==="combined" ? T("sortie combinée","combined output") : esc(cfg.ginan_orbit_mountpoint || "—");
       var plis = '<section class="p c12 plis">' +
-        VC.pli("gn-orbites",T("Orbites de départ et nom du flux","Starting orbits and stream name"),"",
+        VC.pli("gn-orbites",T("Orbites de départ et nom du flux","Starting orbits and stream name"),depart + ", " + esc(cfg.ginan_mountpoint || "GINAN0"),
           orbites(lg,t,d,op) + reglagesGinan(lg,t,d,op)) + reste +
-        VC.pli("gn-publication",T("Ce que Ginan doit publier","What Ginan should publish"),"",publie(lg,t,d)) +
-        VC.pli("gn-config",T("Dernière configuration écrite","Last configuration written"),"",precisions+detailEcartees(lg,t,d)) +
-        VC.pli("gn-install",T("Installer ou mettre à jour","Install or update"),"",
+        VC.pli("gn-publication",T("Ce que Ginan doit publier","What Ginan should publish"),T("messages RTCM","RTCM messages"),publie(lg,t,d)) +
+        VC.pli("gn-config",T("Dernière configuration écrite","Last configuration written"),g.updated_at?VC.ilya(g.updated_at,lg):t.inconnue,precisions+detailEcartees(lg,t,d)) +
+        VC.pli("gn-install",T("Installer ou mettre à jour","Install or update"),T("le programme","the program"),
           VC.note(t.prevoir(Number.isFinite(mem)?n(Math.round(mem/1e9),lg)+(lg==="en"?" GB":" Go"):""))+installer(t,"0")+
           '<a class="li" href="'+esc(t.aide)+'">'+T("Guide complet","Full guide")+"</a>") + "</section>";
-      return haut + '<div class="g">' + panneau + bilanProgramme(lg,d,true) + taille + pret(lg,t,d,op) +
-        ecartees(lg,t,d) + observe(lg,t,d,!!d.me && d.me.role === "admin") + plis + "</div>";
+      var suite = pret(lg,t,d,op) + ecartees(lg,t,d) + observe(lg,t,d,!!d.me && d.me.role === "admin") + plis;
+      if (absent && !actif && !d.ssr.ginan && d.gobs?.enabled === false) {
+        var installation = '<section class="p c7" id="gn-debut"><h2>'+T("L’installer","Install it")+"</h2>"+
+          VC.note(t.prevoir(Number.isFinite(mem)?n(Math.round(mem/1e9),lg)+(lg==="en"?" GB":" Go"):""))+
+          '<a class="li" href="#gn-install">'+T("Comment l’installer","How to install it")+'</a></section>';
+        return haut + '<div class="g">' + panneau + taille + installation +
+          '<details class="c12" id="gn-avance"'+(location.hash?" open":"")+'><summary class="deplier">'+T("Réglages et contrôles","Settings and checks")+
+          '</summary><div class="g">'+suite+"</div></details></div>";
+      }
+      return haut + '<div class="g">' + panneau + bilanProgramme(lg,d,true) + taille + suite + "</div>";
     },
     brancher: function (main, d, o) {
       VR.suivre(o);
@@ -777,8 +788,7 @@
       function ancre() {
         var c = location.hash && $(location.hash.slice(1));
         if (c && main.contains(c)) {
-          var pli = c.closest("details");
-          if (pli) { pli.open = true; }
+          for (var pli=c.closest("details");pli;pli=pli.parentElement.closest("details")) { pli.open = true; }
           c.scrollIntoView({block:"start"});
         }
       }
