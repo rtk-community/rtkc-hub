@@ -15,7 +15,7 @@ module.exports = function verifier(nom, fichier, cas, regler, verifier) {
       localStorage.setItem('rtkc.theme',theme);
     });
     for (const etat of cas) {
-      for (const [largeur,theme,lg] of [[1440,'light','fr'],[390,'dark','fr'],[1440,'dark','fr'],[390,'light','fr'],[390,'dark','en']]) {
+      for (const [largeur,theme,lg] of [[1440,'light','fr'],[390,'dark','fr'],[1440,'dark','fr'],[390,'light','fr'],[390,'dark','en'],[1440,'light','en']]) {
         await page.setViewportSize({width:largeur,height:900});
         await page.evaluate(s=>{window.name=s;}, lg+'-'+theme);
         const debut = env.lectures.length;
@@ -23,13 +23,18 @@ module.exports = function verifier(nom, fichier, cas, regler, verifier) {
         const [vue,ancre] = fichier.split('#');
         await ouvrir(ancre ? vue+'?cas='+encodeURIComponent([etat,lg,theme,largeur].join('-'))+'#'+ancre : fichier);
         assert.equal(await bloc.getAttribute('data-lang'),lg);
-        await verifier({...env,main,etat,lg,appels:env.lectures.slice(debut)});
+        const photo = async (suite='') => {
+          if (!process.env.VIGIE_CAPTURES) return;
+          await page.evaluate(()=>document.fonts.ready);
+          await page.screenshot({fullPage:true,animations:'disabled',
+            path:path.join(process.env.VIGIE_CAPTURES,nom+'-'+etat+suite+(lg==='en'?'-en':'')+'-'+largeur+'-'+(theme==='light'?'clair':'sombre')+'.png')});
+        };
+        await photo();
+        await verifier({...env,main,etat,lg,photo,appels:env.lectures.slice(debut)});
         if (await page.locator('body.vues').count()) await require('./vigie-style.cjs')(main);
         assert.deepEqual(erreurs,[]);
         await page.evaluate(()=>document.fonts.ready);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),etat+' '+largeur);
-        if (process.env.VIGIE_CAPTURES) await page.screenshot({fullPage:true,animations:'disabled',
-          path:path.join(process.env.VIGIE_CAPTURES,nom+'-'+etat+(lg==='en'?'-en':'')+'-'+largeur+'-'+(theme==='light'?'clair':'sombre')+'.png')});
       }
       console.log('ok',nom,etat);
     }
