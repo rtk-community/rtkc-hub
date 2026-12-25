@@ -131,7 +131,7 @@
       // « written » et « unchanged » disent seulement que le hub a écrit la configuration de Ginan : « en essai »
       // demande en plus que le caster reçoive son flux (stream.live).
       var etatGinan = !ssr ? VR.point("warn", t.inconnu) : !cfg.ginan_enabled || gst === "disabled" ? VR.point("mut", t.eteint) :
-        gst === "error" ? VR.point("err", t.erreur) : gst === "written" || gst === "unchanged" ? VR.point("warn", gflux ? t.essai : t.sansFlux) :
+        gst === "error" ? VR.point("err", t.erreur) : gst === "written" || gst === "unchanged" ? (gflux ? VR.point("ok", t.essai) : VR.point("warn", t.sansFlux)) :
         gst === "no_dir" ? VR.point("warn", t.sansDossier) : !gst ? VR.point("warn", t.pasEncore) : VR.point("warn", t.inconnu);
       cartes += carte("ginan.html", "puce", t.ginan, cfg ? esc(cfg.ginan_mountpoint || "—") : "—", t.ginanTxt, etatGinan,
         d.ginanRovers === null ? "—" : t.rovers(surGinan, nb(surGinan)));

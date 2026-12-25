@@ -855,6 +855,7 @@ function ok(cond, quoi) {
     await ouvrir(p, 'flux.html');
     eq(await schema(), [7, 8], 'flux : schéma, tout allumé (7 nœuds, 8 liaisons ; réponses remplacées)');
     ok(/0 en virtuel/.test(await etatCarte(1)) && /en essai/.test(await etatCarte(3)), 'flux : programme et flux là : « en virtuel », « en essai »');
+    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['vert', 'vert', 'vert'], 'flux : allumés et en marche, Ginan en essai compris : vert');
     eq(await main(p).locator('[data-flux="hors"]').count(), 0, 'flux : tout allumé, rien d\'écarté');
     await p.unroute('**/api/v1/vbs');
     await p.unroute('**/api/v1/ssr');
