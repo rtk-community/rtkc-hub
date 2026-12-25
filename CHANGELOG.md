@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Vigie. Modération distingue les décisions à prendre, les bases muettes, les règles et l’historique. Les seuils de déplacement se règlent en centimètres.
+
 - Modération. L’action en cas de déplacement s’enregistre en une fois. Le hub conserve les mouvements lus et permet de parcourir les changements plus anciens.
 
 - Vigie. Les anciens liens de Ressources ouvrent les services sur Serveur ou le budget dans Ginan.

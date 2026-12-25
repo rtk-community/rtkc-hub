@@ -5,7 +5,6 @@
 //   GET /api/v1/alert-thresholds   seuils réglés par l'environnement du hub et valeurs fixes (lecture) ;
 //   GET /api/v1/caster/settings    « Source muette » : si elle est réglée, elle remplace
 //                                  ALERT_SILENT_AFTER_S pour les bases locales (réglée page Caster) ;
-//   GET, PATCH /api/v1/watch       surveillance des bases : trois seuils (opérateur) ;
 //   GET, PATCH /api/v1/ppp         écart de la position PPP (opérateur) ;
 //   GET, PUT /api/v1/alert-escalation  escalade vers une deuxième personne, ÉTEINTE d'origine
 //                                  (administrateur ; adresses montrées à lui seul).
@@ -108,7 +107,6 @@
       inconnuT: "Data unknown", inconnu: "These thresholds could not be read.", reessayer: "Try again"
     }
   };
-  var CHAMPS_W = ["move_warn_m", "move_crit_m", "sustain_min"];
   // Saisies en cours (identifiant du champ → texte), gardées d'un rendu à l'autre ; dernier message par carte.
   var st = { saisies: {}, msg: null, occupe: false };
 
@@ -179,17 +177,12 @@
     return VA.carte("cast", t.flux, "", h, "c6", ' id="flux"');
   }
   function carteSurveillance(d, lg, t) {
-    var x = d.surv, op = operateur(d), h;
-    if (VA.enErreur(x) || !x.config) { h = illisible(x, lg, t); } else {
-      h = x.config.enabled === false ? '<div style="margin-bottom:12px">' + VA.message("warn", t.survCoupee) + "</div>" : "";
-      h += op ? '<div class="fg fg2">' + CHAMPS_W.map(function (k) {
-        var c = t.w[k];
-        return VA.champ(c[0], saisie("as-" + k, x.config[k]), { id: "as-" + k, type: "number", min: c[1], maxv: c[2], pas: k === "sustain_min" ? "1" : "any", aide: t.entre(VA.nb(c[1], lg, 3), VA.nb(c[2], lg, 3)) });
-      }).join("") + "</div>" + boutonEnr(t, "surveillance") + annonce("surveillance")
-        : CHAMPS_W.map(function (k) { return VA.cv(t.w[k][0], VA.nb(x.config[k], lg, 3)); }).join("") + VA.note(t.lecture);
-    }
-    if (!VA.enErreur(d.seuils)) { h += '<div style="margin-top:14px">' + lignes(d, "surveillance", lg, t) + "</div>"; }
-    return VA.carte("sliders", t.surveillance, "", h + VA.note(t.wAutres) + lien("bases-moderation.html", t.wLien), "c6", ' id="surveillance"');
+    var texte = lg === "en" ? "Set the movement limits in Bases › Moderation" :
+      "Régler les seuils de déplacement dans Bases › Modération";
+    var h = (d.surv?.config?.enabled === false ? VA.message("warn", t.survCoupee) : "") +
+      lien("bases-moderation.html#bm-regles", texte);
+    if (!VA.enErreur(d.seuils)) { h += lignes(d, "surveillance", lg, t); }
+    return VA.carte("sliders", t.surveillance, "", h, "c6", ' id="surveillance"');
   }
   function cartePpp(d, lg, t) {
     var s = !VA.enErreur(d.ppp) && d.ppp.settings, h;
@@ -258,22 +251,6 @@
     }
     var actions = {
       escalade: function () { escalade(!!d.escalade.enabled, t.enregistre); },
-      surveillance: function () {
-        var c = d.surv.config, corps = {}, ids = [], faux = null;
-        CHAMPS_W.forEach(function (k) {
-          var id = "as-" + k;
-          if (!Object.prototype.hasOwnProperty.call(st.saisies, id)) { return; }
-          var v = nombre(id), b = t.w[k];
-          if (!(v >= b[1] && v <= b[2]) || (k === "sustain_min" && Math.round(v) !== v)) { faux = faux || [t.borne(b[0], VA.nb(b[1], lg, 3), VA.nb(b[2], lg, 3)), id]; return; }
-          ids.push(id);
-          if (v !== c[k]) { corps[k] = v; }
-        });
-        if (faux) { dire("surveillance", "err", faux[0], faux[1]); return; }
-        if (!Object.keys(corps).length) { dire("surveillance", "mut", t.rien); return; }
-        var bas = corps.move_warn_m === undefined ? c.move_warn_m : corps.move_warn_m, haut = corps.move_crit_m === undefined ? c.move_crit_m : corps.move_crit_m;
-        if (!(haut > bas)) { dire("surveillance", "err", t.wKo, "as-move_crit_m"); return; }
-        envoyer("surveillance", "PATCH", "/api/v1/watch", corps, ids, t.enregistre);
-      },
       ppp: function () {
         var v = nombre("as-ppp");
         if (!(v >= 0.001 && v <= 10)) { dire("ppp", "err", t.borne(t.pppL, VA.nb(0.001, lg, 3), 10), "as-ppp"); return; }

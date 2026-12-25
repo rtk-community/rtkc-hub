@@ -237,6 +237,9 @@ var Vigie = (function () {
       }).map(function (l) {
         return l[0] === "transformations.html" ? [l[0], l[1] + " RTCM"] : l;
       });
+      if (permise("bases-moderation.html") && g[0] === "bases.html") {
+        items.push(["bases-moderation.html#bm-regles",fr?"Seuils de déplacement":"Movement limits"]);
+      }
       if (equipe && g[0] === "bases.html") { items.push(["bases.html#relier", fr ? "Relier une base" : "Connect a base"]); }
       if (g[0] === "alertes.html" && permise("alertes-seuils.html")) { items.push(["alertes-seuils.html#escalade", fr ? "Escalade vers une deuxième personne" : "Escalation to a second person"]); }
       if (equipe && g[0] === "caster.html") { items.push(["transformations.html#nouvelle", fr ? "Nouvelle transformation RTCM" : "New RTCM transformation"]); }

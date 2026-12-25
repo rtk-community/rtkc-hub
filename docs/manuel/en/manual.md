@@ -2127,3 +2127,10 @@ Expand it to see the measurements. Grey indicates unavailable data.
 **Connections** opens the sessions. Transformation rules are under **Caster**.
 
 Under **Network › SSR and PPP › Base positions**, unchecked bases are separate from measured bases. The server provides the minimum sample count for adoption.
+
+### Base moderation and antenna movement
+
+In **Bases › Moderation**, find a mountpoint to inspect evidence and available actions.
+In **What the hub does on its own › Advanced**, both offsets are in centimetres and the duration in minutes.
+The cut limit must exceed the warning limit. Notify does not automatically adopt new positions.
+Adopting a position does not itself put the base back in service.

@@ -112,7 +112,7 @@ function hubNeuf(role) {
       ok(/Base muette après.*ALERT_SILENT_AFTER_S.*valeur d’origine.*60 s/.test(await s.texte('[data-seuil="flux.silent_after_s"]')), 'variable, état et valeur d\'un seuil réglé dans .env');
       ok(/Trames rejetées.*valeur fixe.*1 %/.test(await s.texte('[data-seuil="flux.crc_ratio_warn"]')), 'une valeur fixe est dite fixe, en pour cent');
       eq(await s.bloc.locator('main input').evaluateAll((es) => es.map((e) => [e.id, e.value])), [['as-delai', '30'], ['as-courriel', ''], ['as-webhook', ''],
-        ['as-move_warn_m', '0.03'], ['as-move_crit_m', '0.1'], ['as-sustain_min', '30'], ['as-ppp', '0.1']], 'seuils réglables : valeurs du hub');
+        ['as-ppp', '0.1']], 'seuils réglables : valeurs du hub');
       ok(!/Position corrigée/.test(await s.texte()), 'la correction automatique n\'est pas un seuil d\'alerte : absente de la page');
       const entier = await s.texte();
       ok(/Les principaux seuils/.test(entier) && !/Tout ce qui décide|tous les seuils/i.test(entier), 'la page ne prétend pas tout montrer');
@@ -154,29 +154,18 @@ function hubNeuf(role) {
       await s.bloc.locator('#escalade .interrupteur[data-on="false"]').waitFor();
       eq(h.ecritures[2], ['PUT', ESC, { enabled: false, delay_min: 45, critical_only: true, email: 'astreinte@exemple.invalid', webhook: '' }], 'couper marche même avec une saisie refusée en cours');
 
-      // 3. surveillance : seulement les champs changés, bornes, quarantaine > avertissement.
-      await s.enr('surveillance').click();
-      ok(/Rien à enregistrer/.test(await s.msg.innerText()), 'surveillance : rien de changé, rien d\'envoyé');
-      await s.bloc.locator('#as-move_warn_m').fill('0.2');
-      await s.enr('surveillance').click();
-      ok(/doit dépasser le seuil d’avertissement/.test(await s.msg.innerText()), 'surveillance : quarantaine sous l\'avertissement refusée');
-      await s.bloc.locator('#as-sustain_min').fill('2000');
-      await s.enr('surveillance').click();
-      ok(/Persistance \(min\) : de 1 à 1 440/.test(await s.msg.innerText()), 'surveillance : hors bornes refusé');
-      eq(h.ecritures.length, 3, 'surveillance : aucun envoi refusé sur place');
-      await s.bloc.locator('#as-move_warn_m').fill('0.05');
-      await s.bloc.locator('#as-sustain_min').fill('60');
-      await s.enr('surveillance').click();
-      await attendre(h, 4);
-      eq(h.ecritures[3], ['PATCH', '/api/v1/watch', { move_warn_m: 0.05, sustain_min: 60 }], 'surveillance : seuls les seuils changés partent, jamais les actions automatiques');
+      // Les bornes et la requête sont exercées dans test-vigie-moderation-actions.cjs.
+      eq(await s.bloc.locator('#surveillance a[href="bases-moderation.html#bm-regles"]').count(), 1, 'lien vers les seuils');
+      eq(await s.bloc.locator('#surveillance input,#surveillance button').count(), 0, 'aucune écriture de surveillance ici');
+      eq(h.ecritures.length, 3, 'aucune modification de la surveillance');
       // 4. PPP
       await s.bloc.locator('#as-ppp').fill('11');
       await s.enr('ppp').click();
       ok(/de 0,001 à 10/.test(await s.msg.innerText()), 'PPP : hors bornes refusé');
       await s.bloc.locator('#as-ppp').fill('0.15');
       await s.enr('ppp').click();
-      await attendre(h, 5);
-      eq(h.ecritures.slice(4), [['PATCH', '/api/v1/ppp', { ppp_offset_warn_m: 0.15 }]], 'PPP : seul l\'écart part');
+      await attendre(h, 4);
+      eq(h.ecritures.slice(3), [['PATCH', '/api/v1/ppp', { ppp_offset_warn_m: 0.15 }]], 'PPP : seul l\'écart part');
       eq(h.sorties, [], 'aucune requête vers l\'extérieur');
       await s.fermer();
     }
@@ -206,7 +195,7 @@ function hubNeuf(role) {
       const h = hubNeuf(role); h.esc.email = 'secret@exemple.invalid';
       const s = await ouvrir(h);
       eq([await s.inter.getAttribute('role'), await s.bloc.locator('#as-courriel').count(), await s.bloc.locator('#as-ppp').count(), await s.bloc.locator('#as-move_warn_m').count()],
-        role === 'operator' ? ['img', 0, 1, 1] : ['img', 0, 0, 0], role + ' : escalade en lecture, seuils selon les droits');
+        role === 'operator' ? ['img', 0, 1, 0] : ['img', 0, 0, 0], role + ' : escalade en lecture, seuils selon les droits');
       const t = await s.texte();
       ok(/réservé à l’administrateur/.test(t) && !/secret@/.test(t), role + ' : aucune adresse montrée');
       await s.fermer();

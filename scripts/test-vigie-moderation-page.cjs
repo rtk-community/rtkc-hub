@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+'use strict';
+const verifier = require('./vigie-vues.cjs');
+const assert = require('node:assert/strict');
+verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','grand','detail','lecture','partiel','muet','proprietaire'],(api,etat)=>{
+  api['/api/v1/me'].role=etat==='proprietaire'?'owner':etat==='lecture'?'viewer':'admin';
+  const total=etat==='grand'?2431:etat==='neuf'?0:10;
+  const items=Array.from({length:total},(_,i)=>({mountpoint:'TEST'+i,state:i===1?'quarantine':'active',
+    country:'FRA',identifier:'Site '+i,clients_now:2,last_seen_at:new Date().toISOString()}));
+  const ok=etat==='neuf'||etat==='normal';
+  api['/api/v1/bases']=(r,url)=>{
+    const start=Number(url.searchParams.get('offset'));
+    return r.fulfill({json:{total,items:items.slice(start,start+2000)}});
+  };
+  if(ok)items.forEach(b=>b.state='active');
+  api['/api/v1/bases-extras']={items:[]};
+  api['/api/v1/alerts']=ok?[]:[{key:'base:exemple',id:1,mountpoint:'TEST4',message:'Signal'}];
+  api['/api/v1/watch']={config:{enabled:true,move_warn_m:0.05,move_crit_m:0.2,sustain_min:10,correct_after_h:6,
+    auto_restore:true,auto_correct:false,notify_owner:false}};
+  api['/api/v1/watch/bases']=ok?[]:[{mountpoint:'TEST0',verdict:'moved',confidence:0.9,
+    evidence:{pos_source:'rtk',ppp_n:9,ppp_dh_med:0.31,ppp_du_med:0.03}},
+    {mountpoint:'TEST2',verdict:'silent'},{mountpoint:'TEST3',verdict:'equipment',summary:'CRC'}];
+  api['/api/v1/network']={stations:[]};
+  api['/api/v1/bases-settings']={notify_owner:false};
+  api['/api/v1/watch/uncertainty']={enabled:false,min_solutions:3,min_share:0.8};
+  api['/api/v1/overview']={bases_by_state:{active:total}};
+  api['/api/v1/moderation/base-rules']=etat==='muet'?r=>r.fulfill({status:503,json:{}}):
+    etat==='partiel'?r=>r.fulfill({status:503,json:{code:'indisponible'}}):
+    {rules:['muette','deplacee','mobile','altitude','hors_plaque','mer'].map(code=>({code,enabled:!ok,updated_at:null})),
+      moved_action:ok?'notify':'custom',thresholds:{silent_min:30,altitude_m:50},findings:ok?[]:[
+        {mountpoint:'TEST5',code:'hors_plaque',deviation_mm_yr:9,seen_at:null},
+        {mountpoint:'TEST6',code:'altitude',measured_m:42,declared_m:820,source:'ppp'}],history:[]};
+},async ({main,page,etat,appels})=>{
+  if(etat==='proprietaire') {assert(!appels.some(p=>p.startsWith('/api/v1/watch')||p.startsWith('/api/v1/bases?')));return;}
+  assert(appels.includes('/api/v1/watch/bases?codes=1&limit=5000'));
+  if(etat==='muet'){assert.equal(await main.locator('#bm-regles').count(),0);return;}
+  assert.equal(await main.locator('#bm-regles').count(),1);
+  if(etat==='partiel')assert.equal(await main.locator('#bw-muette').count(),0);
+  if(etat==='lecture')assert.equal(await main.locator('[role="switch"]').count(),0);
+  if(etat==='grand') {
+    assert(appels.includes('/api/v1/bases?limit=2000&offset=2000'));
+    await main.locator('#bm-recherche').fill('TEST2430');
+    await main.locator('a[href="base.html#TEST2430"]').waitFor();
+  }
+  if(etat==='detail') {
+    await main.locator('[data-op=detail][data-mp=TEST0]').click();
+    await main.locator('[data-op=quarantaine][data-mp=TEST0]').first().click();
+    await main.locator('#bm-question').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await main.locator('#bm-question').count(),0);
+  }
+  assert.doesNotMatch(await main.innerText(),/NaN|undefined/);
+});

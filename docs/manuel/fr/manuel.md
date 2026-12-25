@@ -2233,3 +2233,10 @@ Dépliez-la pour consulter les mesures. Une ligne grise indique une absence de m
 **Connexions** ouvre les sessions. Les règles de transformation se trouvent sous **Caster**.
 
 Dans **Réseau › SSR et PPP › Position des bases**, une base sans contrôle reste distincte d’une base mesurée. Le minimum d’adoption affiché vient du serveur.
+
+### Modération des bases et déplacement de l’antenne
+
+Dans **Bases › Modération**, recherchez un point de montage pour lire les indices et les actions disponibles.
+Dans **Ce que le hub fait seul › Avancé**, les deux écarts s’expriment en centimètres et la durée en minutes.
+Le seuil de coupure doit dépasser le seuil d’avertissement. L’adoption automatique ne s’applique pas au choix Prévenir.
+Une position adoptée ne remet pas à elle seule une base en service.
