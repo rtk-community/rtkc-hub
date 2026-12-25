@@ -78,7 +78,8 @@ var Systeme = (function () {
       rond = '<span style="position:absolute;top:4px;left:' + (on ? 26 : 4) + 'px;width:22px;height:22px;border-radius:50%;background:' +
         (on ? "var(--bg)" : "var(--mut)") + '"></span>';
     }
-    return actif ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(aria) + '" style="' + st + ';border:0;padding:0;cursor:pointer" data-vr="' + rendu + ":" + marque(o) + '">' + rond + "</button>"
+    return actif ? '<button type="button" role="switch" tabindex="0"' +
+      (o.cle ? ' data-cle="' + esc(o.cle) + '"' : '') + ' aria-checked="' + !!on + '" aria-label="' + esc(aria) + '" style="' + st + ';border:0;padding:0;cursor:pointer" data-vr="' + rendu + ":" + marque(o) + '">' + rond + "</button>"
       : '<span role="img" aria-label="' + esc(aria) + '" style="' + st + '">' + rond + "</span>";
   }
   // Bouton icône (.ib) des tableaux, avec son nom pour les lecteurs d'écran.

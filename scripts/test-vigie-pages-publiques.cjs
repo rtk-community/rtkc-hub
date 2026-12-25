@@ -10,6 +10,14 @@ verifier('3-pages','pages-publiques.html',['neuf','partiel','lecture'],(api,etat
   api['/api/v1/public-pages/operator']={name:'Club'};
   api['/api/v1/security/csp']={mode:'rapport',reports:[],retention_days:182};
 },async ({main,etat})=>{
+  for(const bouton of await main.locator('#pp-pages button[role=switch]').all()) {
+    assert.equal(await bouton.getAttribute('data-cle'),await bouton.evaluate(b=>{
+      const k=b.closest('li').dataset.cle;
+      return k==='points'?k:'pages_publiques.'+k;
+    }));
+    assert.ok((await bouton.getAttribute('aria-label')).endsWith(await bouton.locator('..').locator(':scope > span').first().innerText()));
+    assert.equal(await bouton.evaluate(b=>b.tabIndex),0);
+  }
   assert.equal(await main.locator('#pp-pages .pp li [role="switch"]').count(),etat==='lecture'?0:etat==='partiel'?7:8);
   assert.equal(await main.locator('a[href="/etat"]').count(),etat==='neuf'?0:1);
   assert.equal(await main.locator('.pp li .nic').count(),8);

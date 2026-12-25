@@ -381,6 +381,7 @@
       api("/api/v1/bascule/controle", { methode: "PUT", corps: corps }).then(function () {
         S.oublier(["bc-actif", "bc-tables"].concat(x.nombres.map(function (n) { return "bc-" + n[0]; }))); apres("bascule", "ok", x.basculeOk);
       }, echec("bascule"));
+    });
     sur("reessayer", function () { outils.rafraichir(); });
     S.relier(main, actions);
   }
