@@ -347,12 +347,12 @@ def groupe_hub_vide(binaire, base_url, racine):
     socle.sans_rapport_assainisseur(h.texte(), 'journal du hub (hub vide)')
 
 
-def apercu_non_acquittees(h, base_url):
+def apercu_non_acquittees(h, base_url, base='essai_vigie_ui'):
     """GET /api/v1/overview?unacked=true (propre au hub C, compteur « en cours » de l'en-tête Vigie) :
     alerts_unacked ne compte que les alertes ouvertes non acquittées ; sans le paramètre, pas de champ
-    en plus (réponse du hub Rust)."""
+    en plus (réponse du hub Rust). Un propriétaire n'y compte que les alertes de ses bases."""
     import http.client
-    socle.psql(base_url, 'essai_vigie_ui',
+    socle.psql(base_url, base,
                "INSERT INTO alerts (key, level, source, message) VALUES ('essai:a', 'warning', 'essai', 'a');"
                "INSERT INTO alerts (key, level, source, message, acked_at, acked_by) VALUES ('essai:b', 'warning', 'essai', 'b', now(), 'admin');"
                "INSERT INTO alerts (key, level, source, message, resolved_at) VALUES ('essai:c', 'critical', 'essai', 'c', now())")
@@ -370,7 +370,20 @@ def apercu_non_acquittees(h, base_url):
              f'aperçu ?unacked=true : 1 non acquittée sur 2 ouvertes ({st}, {avec.get("alerts_unacked")}, {avec.get("alerts_open")})')
     st, sans = lire('/api/v1/overview')
     verifier(st == 200 and 'alerts_unacked' not in sans, f'aperçu sans paramètre : réponse du hub Rust, sans alerts_unacked ({st})')
-    socle.psql(base_url, 'essai_vigie_ui', "DELETE FROM alerts WHERE key LIKE 'essai:%'")
+    # Propriétaire de MIENNE : le compteur de l'en-tête dit ce que montre sa liste d'alertes, pas celles du hub.
+    socle.psql(base_url, base,
+               "INSERT INTO users (username, password_hash, role) SELECT 'essai-proprio', password_hash, 'owner' FROM users WHERE username = 'admin';"
+               "INSERT INTO bases (mountpoint, identifier, origin, owner_id) SELECT 'MIENNE', 'Essai', 'local', id FROM users WHERE username = 'essai-proprio';"
+               "INSERT INTO alerts (key, level, source, mountpoint, message) VALUES ('essai:d', 'critical', 'essai', 'MIENNE', 'd')")
+    cx.request('POST', '/api/v1/auth/login', json.dumps({'username': 'essai-proprio', 'password': ADMIN_MDP}), {'content-type': 'application/json'})
+    r = cx.getresponse(); r.read()
+    temoin = '; '.join(c.split(';')[0] for c in r.headers.get_all('set-cookie') or [])
+    st, avec = lire('/api/v1/overview?unacked=true')
+    _, liste = lire('/api/v1/alerts?open=true&limit=200')
+    verifier(st == 200 and avec.get('alerts_unacked') == {'critical': 1} and [x['key'] for x in liste] == ['essai:d'],
+             f'aperçu ?unacked=true, propriétaire : ses alertes seulement ({st}, {avec.get("alerts_unacked")}, {len(liste)} dans la liste)')
+    socle.psql(base_url, base, "DELETE FROM alerts WHERE key LIKE 'essai:%'; DELETE FROM bases WHERE mountpoint = 'MIENNE';"
+                               " DELETE FROM users WHERE username = 'essai-proprio'")
     cx.close()
 
 

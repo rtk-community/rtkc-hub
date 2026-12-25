@@ -193,11 +193,27 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
       ['en', 'No base is attached to your account', /No base on this hub|Connect a first base|No base linked|Connect a base|No base chosen|in the whole network|first base is linked/]]) {
       await p.evaluate((l) => localStorage.setItem('rtkc.lang', l), lg);
       for (const nom of ['signal.html', 'accueil.html', 'bases.html']) {
+        incidents.length = 0;
         await ouvrir(nom);
+        if (nom === 'accueil.html') { eq(incidents, [], 'accueil (' + lg + '), propriétaire : aucune lecture refusée par le hub'); }
         t = await texte();
         ok(t.includes(dit) && !faux.test(t), nom + ' (' + lg + '), propriétaire sans base sur un hub qui en a une : « ' + dit + ' »' + (t.includes(dit) ? '' : ' ; lu : ' + t.slice(0, 500)));
       }
     }
+    // Le même propriétaire, une fois BASE1 à lui : l'accueil parle de sa base, sans lecture refusée ni panneau du hub.
+    await p.evaluate(() => localStorage.setItem('rtkc.lang', 'fr'));
+    await p.evaluate(() => fetch('/api/v1/auth/logout', { method: 'POST' }));
+    eq(await poster('/api/v1/auth/login', { username: 'admin', password: a.mdp }), 200, 'administrateur reconnecté');
+    const proprio = (await lire('/api/v1/users')).find((u) => u.username === 'proprio-vide');
+    eq(await p.evaluate(async (id) => (await fetch('/api/v1/bases/BASE1', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ owner_id: id }) })).status, proprio.id), 200, 'BASE1 rattachée au propriétaire');
+    await p.evaluate(() => fetch('/api/v1/auth/logout', { method: 'POST' }));
+    eq(await poster('/api/v1/auth/login', { username: 'proprio-vide', password: MDP2 }), 200, 'propriétaire reconnecté');
+    incidents.length = 0;
+    await ouvrir('accueil.html');
+    t = await texte();
+    eq(incidents, [], 'accueil, propriétaire d\'une base : aucune lecture refusée par le hub');
+    ok(/Vos bases qui diffusent : 0 sur 1\./.test(t) && t.includes('BASE1') && /0 rover reçoit les corrections de vos bases/.test(t), 'accueil, propriétaire d\'une base : sa base, ses rovers (' + t.slice(0, 200) + ')');
+    ok(!/Donnée inconnue|Réessayer|Machine de secours|Trafic sur 24 heures|Transformations actives/.test(t), 'accueil, propriétaire d\'une base : rien d\'inconnu faute de droits, aucun panneau du hub');
     console.log('\nhub vide : ' + pages.length + ' pages, ' + n + ' vérifications, ' + (echecs ? echecs + ' ÉCHEC(S)' : 'OK'));
     if (echecs) process.exitCode = 1;
   } finally {

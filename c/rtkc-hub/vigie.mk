@@ -186,6 +186,11 @@ vigie-courbes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-accueil-courbes.cjs vigie $(B)/gen/vigie
 check: vigie-courbes-check
 
+.PHONY: vigie-accueil-proprietaire-check
+vigie-accueil-proprietaire-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-accueil-proprietaire.cjs vigie $(B)/gen/vigie
+check: vigie-accueil-proprietaire-check
+
 .PHONY: vigie-cartes-check
 vigie-cartes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-temps-cartes.cjs controle

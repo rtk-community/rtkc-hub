@@ -52,6 +52,11 @@
       direct: "en direct · ",
       titre: function (a, t, n) { return "Le réseau diffuse : " + a + (n > 1 ? " bases sur " : " base sur ") + t + "."; },
       rovers: function (n) { return n + (n > 1 ? " rovers reçoivent leurs corrections." : " rover reçoit ses corrections."); },
+      // Compte propriétaire : seulement ses bases, jamais un total du hub.
+      titreMien: function (a, t) { return "Vos bases qui diffusent : " + a + " sur " + t + "."; },
+      roversMiens: function (n) { return n + (n > 1 ? " rovers reçoivent les corrections de vos bases." : " rover reçoit les corrections de vos bases."); },
+      validerMien: function (n) { return n ? " ; " + n + (n > 1 ? " attendent la validation de l’équipe du hub." : " attend la validation de l’équipe du hub.") : "."; },
+      basesMiennes: "Vos bases actives", surMesBases: "sur vos bases",
       muettes: function (n, l) {
         if (!n) { return " Aucune base n’est muette"; }
         return " " + n + (n > 1 ? " bases sont muettes" : " base est muette") + (l ? (n > 1 ? ", dont " + l + " depuis plus de 7 heures" : ", depuis plus de 7 heures") : "");
@@ -130,6 +135,10 @@
       direct: "live · ",
       titre: function (a, t, n) { return "The network is broadcasting: " + a + (n > 1 ? " bases out of " : " base out of ") + t + "."; },
       rovers: function (n) { return n + (n > 1 ? " rovers are receiving their corrections." : " rover is receiving its corrections."); },
+      titreMien: function (a, t) { return "Your bases broadcasting: " + a + " out of " + t + "."; },
+      roversMiens: function (n) { return n + (n > 1 ? " rovers are receiving corrections from your bases." : " rover is receiving corrections from your bases."); },
+      validerMien: function (n) { return n ? "; " + n + (n > 1 ? " are waiting for approval by the hub team." : " is waiting for approval by the hub team.") : "."; },
+      basesMiennes: "Your active bases", surMesBases: "on your bases",
       muettes: function (n, l) {
         if (!n) { return " No base is silent"; }
         return " " + n + (n > 1 ? " bases are silent" : " base is silent") + (l ? (n > 1 ? ", " + l + " of them for more than 7 hours" : ", for more than 7 hours") : "");
@@ -424,18 +433,21 @@
   function charger(api) {
     var L = function (c) { return lire(api, c); }, B = chargerBases(L);
     var de = function (i) { return B.then(function (r) { return r[i]; }); };
-    // Les offres ne dépendent que du compte. Les lire pendant le chargement
-    // des statistiques, uniquement pour le propriétaire des bases concernées.
+    // Selon le compte : les offres pour le propriétaire des bases concernées ; les lectures du réseau entier
+    // pour l'équipe et ses lecteurs (le hub les refuse à un propriétaire, ou y met les totaux de tout le hub) ;
+    // les demandes d'appairage à qui peut y répondre.
     var equipe = false, proprio = false;
-    var offres = L("/api/v1/me").then(function (r) {
-      equipe = !!(r.ok && r.v && (r.v.role === "admin" || r.v.role === "operator"));
-      proprio = !!(r.ok && r.v && r.v.role === "owner");
-      return proprio ? L("/api/v1/update-offers?state=pending") : null;
+    var compte = L("/api/v1/me").then(function (r) {
+      var role = r.ok && r.v ? r.v.role : null;
+      equipe = role === "admin" || role === "operator";
+      proprio = role === "owner";
     });
-    return Promise.all([L("/api/v1/overview"), de(0), de(1), de(2),
-      L("/api/v1/alerts?open=true&limit=200&codes=1"), L("/api/v1/watch/bases?codes=1"), L("/api/v1/pairing"), L("/api/v1/stats/network/concurrent?hours=24"),
-      L("/api/v1/stats/network?hours=24"), L("/api/v1/rovers/stats?hours=1"), L("/api/v1/stats/availability?hours=24"),
-      L("/api/v1/caster/settings"), L("/api/v1/host"), L("/api/v1/host/redundancy"), L("/api/v1/maintenance/windows"), chargerGeo(), offres])
+    var si = function (permis, chemin) { return compte.then(function () { return permis() ? L(chemin) : { ok: false, statut: 403 }; }); };
+    var mien = function () { return proprio; }, reseau = function () { return !proprio; }, agit = function () { return equipe; };
+    return Promise.all([si(reseau, "/api/v1/overview"), de(0), de(1), de(2),
+      L("/api/v1/alerts?open=true&limit=200&codes=1"), L("/api/v1/watch/bases?codes=1"), si(agit, "/api/v1/pairing"), si(reseau, "/api/v1/stats/network/concurrent?hours=24"),
+      si(reseau, "/api/v1/stats/network?hours=24"), si(reseau, "/api/v1/rovers/stats?hours=1"), si(reseau, "/api/v1/stats/availability?hours=24"),
+      si(reseau, "/api/v1/caster/settings"), si(reseau, "/api/v1/host"), si(reseau, "/api/v1/host/redundancy"), si(reseau, "/api/v1/maintenance/windows"), chargerGeo(), si(mien, "/api/v1/update-offers?state=pending")])
       .then(function (r) {
         var of = r[16];
         muet = false; recu = new Date();
@@ -503,10 +515,13 @@
   // ------------------------------------------------------------------ 1. bandeau du réseau
   function bandeau(lg, d, m, tel) {
     var t = T[lg], ov = d.ov.ok && d.ov.v ? d.ov.v : {}, lv = m.lv;
-    var al = ov.alerts_open || {}, nAl = Object.keys(al).reduce(function (s, k) { return s + (Number(al[k]) || 0); }, 0);
+    // Propriétaire : comptes faits sur ses seules bases (le hub ne lui rend que ses alertes et ses bases).
+    var al = ov.alerts_open || {};
+    if (d.proprio) { al = {}; ((d.alertes.ok && Array.isArray(d.alertes.v) && d.alertes.v) || []).forEach(function (a) { al[a.level] = (al[a.level] || 0) + 1; }); }
+    var nAl = Object.keys(al).reduce(function (s, k) { return s + (Number(al[k]) || 0); }, 0);
     var ton = Number(al.critical) ? "err" : nAl ? "warn" : "ok";
-    var so = ov.sessions_open || {}, rovers = num(so.client) || 0;
-    var valid = num((ov.bases_by_state || {}).validation) || 0;
+    var so = ov.sessions_open || {}, rovers = d.proprio ? m.liste.reduce(function (s, b) { return s + b.clients; }, 0) : num(so.client) || 0;
+    var valid = d.proprio ? m.liste.filter(function (b) { return b.etat === "validation"; }).length : num((ov.bases_by_state || {}).validation) || 0;
     // Heure de la donnée la plus récente reçue d'une base en direct (horloge du hub), sinon celle de
     // la lecture ; une heure trop éloignée de la lecture (horloges décalées) n'est pas retenue.
     var der = null;
@@ -522,10 +537,10 @@
       gauche = tete + (lv && lv.bases_total === 0 ? vide(lg, "rien", d.proprio ? t.vide.bandeauMienne : (d.equipe ? t.vide.premier : "") + t.vide.bandeau, d.equipe ? "relier" : "") : vide(lg, "inconnu", t.vide.bandeauInconnu, "reessayer"));
     } else {
       var muettes = m.liste.filter(function (b) { return b.live === false; }), longues = muettes.filter(function (b) { return b.silence !== null && b.silence > 7 * 3600; }).length;
-      gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + t.titre(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_total) + "</h1>" +
-        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + t.rovers(nb(rovers, lg)) + t.muettes(lv.bases_silent, longues) + t.valider(valid) + "</p>" +
-        (lv.bases_silent || valid ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, "var(--warn)", "", A.hero, "#muettes") : "") +
-          (valid ? bouton(t.aValider(valid), "", "", "", A.hero, "bases-moderation.html") : "") + "</div>" : "");
+      gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + (d.proprio ? t.titreMien : t.titre)(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_total) + "</h1>" +
+        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + (d.proprio ? t.roversMiens : t.rovers)(nb(rovers, lg)) + t.muettes(lv.bases_silent, longues) + (d.proprio ? t.validerMien : t.valider)(valid) + "</p>" +
+        (lv.bases_silent || valid && !d.proprio ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, "var(--warn)", "", A.hero, "#muettes") : "") +
+          (valid && !d.proprio ? bouton(t.aValider(valid), "", "", "", A.hero, "bases-moderation.html") : "") + "</div>" : "");
     }
     // Entrées absentes de la table des sources (propre au hub C) : dites à part, hors des comptes.
     var nAbs = lv && typeof lv.absentes === "number" ? lv.absentes : 0;
@@ -539,13 +554,14 @@
     var fx = d.fixe.ok && d.fixe.v ? num(d.fixe.v.fix_pct) : null;
     var dp = d.dispo.ok && d.dispo.v ? d.dispo.v : null;
     var kpis = '<div class="c5" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0">' +
-      kpi(t.basesActives, lv && lv.bases_live !== null ? nb(lv.bases_live, lg) : "—", lv ? t.sur(nb(lv.bases_total, lg)) : "", lv && lv.bases_silent !== null ? t.sousActives(lv.bases_silent, valid) : t.nd) +
+      kpi(d.proprio ? t.basesMiennes : t.basesActives, lv && lv.bases_live !== null ? nb(lv.bases_live, lg) : "—", lv ? t.sur(nb(lv.bases_total, lg)) : "", lv && lv.bases_silent !== null ? t.sousActives(lv.bases_silent, valid) : t.nd) +
+      (d.proprio ? kpi(t.roversCo, d.bases.ok ? nb(rovers, lg) : "—", t.enCeMoment, t.surMesBases) + "</div>" :
       kpi(t.roversCo, d.ov.ok ? nb(rovers, lg) : "—", t.enCeMoment, pj ? t.picJour(nb(pj.clients, lg), hm(new Date(pj.at))) : t.picJourInconnu) +
       kpi(t.sessionsFixees, fx === null ? "—" : nb(fx, lg, 1), "%", t.sousFixees) +
-      kpi(t.dispo, dp && dp.enabled && num(dp.pct) !== null ? nb(dp.pct, lg, 2) : "—", "%", dp && !dp.enabled ? t.vide.eteint : t.sousDispo) + "</div>";
+      kpi(t.dispo, dp && dp.enabled && num(dp.pct) !== null ? nb(dp.pct, lg, 2) : "—", "%", dp && !dp.enabled ? t.vide.eteint : t.sousDispo) + "</div>");
     var bord = ton === "err" ? "var(--err)" : neuf ? "var(--mut)" : ton === "warn" ? "var(--warn)" : "var(--ok)";
     return '<section class="p c12" style="border-color:color-mix(in srgb,' + bord + ' 40%,transparent)"><div class="g" style="align-items:center">' + gauche + kpis +
-      '</div><div style="margin-top:20px">' + bande(lg, d) + "</div></section>";
+      "</div>" + (d.proprio ? "" : '<div style="margin-top:20px">' + bande(lg, d) + "</div>") + "</section>";
   }
   function kpi(lib, val, unite, sous) {
     return '<div style="display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:12px;background:var(--p2);min-width:0"><span style="font-size:12.5px;color:var(--mut)">' + lib +
@@ -1090,8 +1106,9 @@
     var m = modele(d), tel = telephone();
     rendueTel = tel;
     // dans leur propre grille, enfant direct de main, derrière le seul commentaire vigie:ajouts.
-    return '<div class="g">' + bandeau(lg, d, m, tel) + carte(lg, m, tel) + zones(lg, m) + alertes(lg, d) + muettes(lg, d, m, tel) + rovers(lg, d) + appairages(lg, d) + caster(lg, d, m) + serveur(lg, d) + "</div>" +
-      '<!-- vigie:ajouts --><div class="g">' + offresPanneau(lg, d) + enDirectPanneau(lg) + indicateurs(lg, d) + "</div>";
+    return '<div class="g">' + bandeau(lg, d, m, tel) + carte(lg, m, tel) + zones(lg, m) + alertes(lg, d) + muettes(lg, d, m, tel) +
+      (d.proprio ? "" : rovers(lg, d) + (d.equipe ? appairages(lg, d) : "") + caster(lg, d, m) + serveur(lg, d)) + "</div>" +
+      '<!-- vigie:ajouts --><div class="g">' + offresPanneau(lg, d) + (d.proprio ? "" : enDirectPanneau(lg) + indicateurs(lg, d)) + "</div>";
   }
   // Toutes les pages sont des pages Vigie (aucun lien ne sort des pages Vigie).
   function aller(page) {
@@ -1163,8 +1180,8 @@
         outils.rendre();
       });
     });
-    // Toutes les alertes, comparer et valider.
-    var autres = [sections[3], sections[6]].map(function (x) { return x ? x.querySelector(":scope > div:last-child > button") : null; }).filter(Boolean);
+    // Toutes les alertes, suite des bases muettes, comparer et valider : les boutons en bas de panneau, dans l'ordre.
+    var autres = sections.slice(3).map(function (x) { return x ? x.querySelector(":scope > div:last-child > button") : null; }).filter(Boolean);
     A.boutons.forEach(function (p, i) { clic(autres[i], function () { aller(p); }); });
     var zq = main.querySelector("#zq");
     if (zq) {
@@ -1247,7 +1264,8 @@
       brancher(main, d, outils);
       // Débits en direct : le WebSocket s'ouvre une fois la page lue avec une session (sans session,
       // la coquille mène à la connexion ; l'ouvrir avant ferait une erreur 401 dans la console).
-      if (!ws && typeof WebSocket === "function") { enDirect(); }
+      // Pas pour un propriétaire : ce sont les débits de tout le réseau.
+      if (!ws && !d.proprio && typeof WebSocket === "function") { enDirect(); }
     }
   });
   document.addEventListener("vigie:accueil-largeur", function () { if (outilsPage) { outilsPage.rendre(); } });

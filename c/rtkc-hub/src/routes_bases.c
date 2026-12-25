@@ -349,15 +349,21 @@ void mh_h_core_overview(mh_ctx *c)
 	mh_user u;
 	if (mh_auth_user(c, db, &u) == 0) {
 		/* mh_q ne prend qu'une requête écrite en toutes lettres : deux appels. */
-		if (non_acq)
+		if (non_acq) {
+			/* Un propriétaire ne compte que les alertes de ses bases, comme dans /api/v1/alerts : le
+			 * compteur de l'en-tête et la liste disent la même chose. */
+			char id[24];
+			snprintf(id, sizeof id, "%lld", (long long)u.id);
+			const char *v[1] = {u.role == MH_ROLE_OWNER ? id : nullptr};
 			json_scalar(c,
 				    mh_q(db,
 					 SQL_OVERVIEW(",\n            'alerts_unacked', (SELECT json_object_agg(level, n) FROM "
 						      "(SELECT level, count(*) n FROM alerts WHERE resolved_at IS NULL AND "
-						      "acked_at IS NULL GROUP BY level) l)"),
-					 0, nullptr, nullptr),
+						      "acked_at IS NULL AND ($1::bigint IS NULL OR mountpoint IN "
+						      "(SELECT mountpoint FROM bases WHERE owner_id = $1)) GROUP BY level) l)"),
+					 1, v, nullptr),
 				    false);
-		else
+		} else
 			json_scalar(c, mh_q(db, SQL_OVERVIEW(""), 0, nullptr, nullptr), false);
 		mh_user_free(&u);
 	}
