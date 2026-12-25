@@ -511,11 +511,18 @@ mod tests {
     #[test]
     fn limite_de_fraicheur() {
         let t = 1_762_153_200_000;
-        for (age, mode) in [(0, 3), (3000, 3), (3001, 1), (-1, 1)] {
+        for (age, mode) in [(0, 3), (2000, 3), (3000, 3), (3001, 1), (4000, 1), (-1, 1)] {
             let mut f = tracker().snapshot(t);
             f.updated_ms = Some(t);
             actualiser_validite(&mut f, t + age);
-            assert_eq!(tpv(&f)["mode"], mode, "âge {age}");
+            let message = tpv(&f);
+            assert_eq!(message["mode"], mode, "âge {age}");
+            if mode == 1 {
+                assert!(message.get("lat").is_none() && message.get("lon").is_none());
+            } else {
+                assert!((message["lat"].as_f64().unwrap() - 45.77).abs() < 1e-9);
+                assert!((message["lon"].as_f64().unwrap() - 3.1).abs() < 1e-9);
+            }
         }
     }
 
