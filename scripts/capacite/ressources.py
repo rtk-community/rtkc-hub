@@ -409,6 +409,23 @@ def synthese(points, n, manques, echecs):
             if (info.get("arret_memoire") == "true" or redemarrages
                     or (info.get("etat") and info["etat"] != "running")):
                 (echecs if nom in HUB else manques).append(nom + " arrêté ou redémarré")
+    # memory.events est cumulatif. Une valeur héritée ne prouve rien.
+    for nom in (*HUB, "groupe_commun"):
+        precedent = None
+        for p in points:
+            def compteur():
+                x = p.get(nom) if nom == "groupe_commun" else (p["services"].get(nom) or {}).get("complements")
+                v = ((x or {}).get("evenements") or {}).get("oom_kill")
+                return entier(v) if v is not None else None
+            courant = mesure(nom + " oom_kill", compteur)
+            if courant is None:
+                continue
+            if precedent is not None:
+                if courant > precedent:
+                    echecs.append(nom + " : hausse de oom_kill")
+                if courant < precedent:
+                    manques.append(nom + " : compteur oom_kill réinitialisé")
+            precedent = courant
     for nom in attendus:
         services[nom] = mesure(nom, lambda: moyenne(points, nom))
     def bride(cle):

@@ -38,12 +38,7 @@ for n in "${PALIERS[@]}"; do
   export CONSTRUIRE=0
   if [ "$r" = 4 ]; then echo "palier $n non concluant (code 4)"; rc=4; break; fi
   if [ "$r" != 0 ]; then rc=$r; echo "palier $n non tenu (code $r) : on s'arrête là pour « $MACHINE »"; break; fi
-  # Préserver le code historique du palier. Une divergence suspend la série.
-  if ! python3 -c 'import json,sys
-b=json.load(sys.stdin)
-sys.exit(0 if b["stations"] == 0 or b["coupures"]["moins_de_un_pct"] is True else 1)' < "$BASE/$MACHINE-$n/bilan.json"; then
-    echo "Série non concluante : critère écrit refusé ou indisponible"; rc=4; break
-  fi
+
 done
 echo; echo "relevés : $BASE"
 exit "$rc"

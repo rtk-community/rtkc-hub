@@ -179,18 +179,16 @@ class Banc(unittest.TestCase):
     def test_reprises(self):
         for i in (0, 3):
             self.donnees()
+            del self.detail[i]["coupure_max_ms"], self.detail[i]["coupures_plus_10s"]
             self.detail[i].update(reconnexions=1, reconnexion_ms_max=45)
             self.assertEqual(self.executer(4)["coupures"]["reconnexion_ms_max"], 45)
             self.detail[i].update(coupures_plus_10s=1, coupure_max_ms=11000)
-            self.assertEqual(self.executer(0)["coupures"]["plus_de_10s"], 1)
+            self.assertEqual(self.executer(1)["coupures"]["plus_de_10s"], 1)
 
     def test_preuves(self):
         self.donnees()
         self.flotte["rovers"] -= 1
         self.assertIn("effectif de la flotte", self.executer(4)["indisponibles"])
-        self.donnees()
-        self.points[-1]["bridage"]["periodes"] = 3
-        self.assertIn("désaccord sur le bridage", self.executer(4)["indisponibles"])
         self.donnees()
         self.ecrire("bornes-sql.txt", "10 23")
         self.assertIn("horloge SQL incohérente", self.executer(4)["indisponibles"])
@@ -244,7 +242,7 @@ class Banc(unittest.TestCase):
         self.temps = {k: dict(appels=100, p95_ms=1000, p99_ms=3000, erreurs_pct=0.099) for k in routes}
         self.temps[routes[-1]]["p95_ms"] = 30000
         self.detail = [dict(id=i, connexions=1, premier_rtcm_ms=10, coupures=0, coupures_reseau=0,
-                            reconnexions=0, interrompu=False, erreurs={}) for i in range(n)]
+                            coupures_plus_10s=0, coupure_max_ms=0, reconnexions=0, interrompu=False, erreurs={}) for i in range(n)]
 
     def executer(self, attendu):
         self.ecrire("ressources.jsonl", "".join(json.dumps(p) + "\n" for p in self.points))
@@ -252,7 +250,7 @@ class Banc(unittest.TestCase):
         self.ecrire("rapport-flotte.json", json.dumps({"global": self.flotte}))
         self.ecrire("detail.jsonl", "".join(json.dumps(p) + "\n" for p in self.detail))
         args = [sys.executable, "-B", str(ICI / "bilan.py"), "--dossier", str(self.d), "--n", str(self.n),
-                "--usagers", "5", "--machine", "serveur", "--mesure", "10", "--etranglements", "2"]
+                "--usagers", "5", "--machine", "serveur", "--mesure", "10"]
         for cle, v in self.options.items():
             args.extend(["--" + cle.replace("_", "-"), str(v)])
         r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
@@ -325,6 +323,63 @@ class Banc(unittest.TestCase):
             self.points[-1]["services"]["usagers"]["cpu_ns"] = (85 + x) * 10**8
             self.executer(3 if x >= 0 else 0)
 
+    def test_tous_coupes(self):
+        self.donnees()
+        for r in self.detail:
+            r.update(coupures_plus_10s=1, coupure_max_ms=20000)
+        self.assertTrue(self.executer(1)["rovers"]["critere_script"])
+        self.detail[0].pop("coupure_max_ms")
+        self.assertEqual(self.executer(1)["qualite"], "non concluant")
+
+    def test_silence_non_mesure(self):
+        self.donnees()
+        for r in self.detail:
+            del r["coupure_max_ms"], r["coupures_plus_10s"]
+        self.assertIsNone(self.executer(4)["coupures"]["plus_de_10s"])
+
+    def test_boucle_rovers(self):
+        for x in (-1, 0, 1):
+            self.donnees()
+            self.points[-1]["services"]["rovers"]["cpu_ns"] = (85 + x) * 10**8
+            self.executer(3 if x >= 0 else 0)
+
+    def test_processeurs_partages(self):
+        for commun in (False, True):
+            for x in (-1, 0, 1):
+                self.donnees()
+                for i, p in enumerate(self.points):
+                    p.update(cpus_conteneurs=[0, 1], conteneurs=[(85+x)*i, 100*i])
+                    for nom in ("db", "caster", "backoffice", "qc", "sources", "rovers"):
+                        p["services"][nom]["capacite"]["processeurs"] = [
+                            0 if commun or nom not in ("sources", "rovers") else 1]
+                self.executer(3 if commun and x >= 0 else 0)
+
+    def test_oom_kill(self):
+        for service in ("db", None):
+            self.donnees()
+            for p in self.points:
+                t = p["services"][service] if service else p
+                t["complements" if service else "groupe_commun"] = {"evenements": {"oom_kill": 2}}
+            self.executer(0)
+            t["complements" if service else "groupe_commun"]["evenements"]["oom_kill"] += 1
+            self.executer(1)
+
+    def test_revision(self):
+        self.donnees()
+        self.options["revision"] = "ab" * 20
+        self.assertEqual(self.executer(0)["revision"], "ab" * 20)
+
+    def test_avant_mesure(self):
+        # Exercer uniquement la sortie du pilote, dans un répertoire temporaire.
+        texte = (ICI / "palier.sh").read_text()
+        fin = texte[texte.index("demonter()"):texte.index("titre()")]
+        for debut, attendu in ((0, 2), (1, 1)):
+            init = f"set -eu; PIDS=(); GARDER=1; P=test; W=.; MESURE_COMMENCEE={debut}\n"
+            r = subprocess.run(["bash", "-c", init + fin + "false"], cwd=self.d, capture_output=True)
+            self.assertEqual(r.returncode, attendu)
+        boucle = texte[texte.index("T0=$(date"):texte.index('touch "$CAPACITE_FIN"')]
+        self.assertLess(boucle.index("T1=$(date"), boucle.index("pg_stat_activity"))
+
     def test_coupures_et_un_pct(self):
         for nb in (1, 2, 3):
             self.donnees(200)
@@ -333,10 +388,11 @@ class Banc(unittest.TestCase):
                 self.detail[i].update(coupures_plus_10s=2, coupure_max_ms=10001)
             self.detail[-1].update(coupures_plus_10s=0, coupure_max_ms=10000)
             self.detail[-2].update(coupures_plus_10s=0, coupure_max_ms=9999)
-            b = self.executer(1 if nb > 2 else 0)
+            b = self.executer(1 if nb >= 2 else 0)
             self.assertEqual(b["coupures"]["plus_de_10s"], nb)
             self.assertEqual(b["divergence_rovers"], nb == 2)
         self.donnees()
+        del self.detail[0]["coupure_max_ms"], self.detail[0]["coupures_plus_10s"]
         self.detail[0]["reconnexions"] = 1
         self.assertIsNone(self.executer(4)["coupures"]["plus_de_10s"])
         self.detail[1]["id"] = 0
@@ -392,12 +448,12 @@ class Banc(unittest.TestCase):
         f = self.ecrire("palier.sh", """#!/bin/sh
 echo "$1" >> "$RESULTATS/../appels"
 echo '{"stations":100,"coupures":{"moins_de_un_pct":false}}' > "$RESULTATS/bilan.json"
-exit 0
+exit 1
 """)
         f.chmod(0o700)
         r = subprocess.run(["bash", "tout.sh", "serveur", "100", "200"], cwd=self.d,
                            env=dict(os.environ, RESULTATS=str(self.d)), capture_output=True)
-        self.assertEqual(r.returncode, 4)
+        self.assertEqual(r.returncode, 1)
         self.assertEqual((self.d / "appels").read_text(), "100\n")
 
     def test_arret_du_pilote(self):

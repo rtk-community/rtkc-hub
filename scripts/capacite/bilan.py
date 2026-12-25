@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Bilan d'un palier, selon docs/exploitation/protocole-banc-capacite.md."""
+"""Bilan d'un palier, selon docs/exploitation/capacite.md."""
 import argparse
 import json
 import math
@@ -31,32 +31,30 @@ def coupures(detail, n):
         if r["premier_rtcm_ms"] is None:
             jamais += 1
             continue
-        if "coupures_plus_10s" in r or "coupure_max_ms" in r:
+        if "coupures_plus_10s" in r and "coupure_max_ms" in r:
             nb_coupures = res.entier(r["coupures_plus_10s"])
             duree = r["coupure_max_ms"]
             if (isinstance(duree, bool) or not math.isfinite(duree) or duree < 0
                     or (duree > 10000) != (nb_coupures > 0)):
                 raise ValueError("durée incohérente")
             longs += int(nb_coupures > 0)
-        elif (res.entier(r["reconnexions"]) or res.entier(r["coupures_reseau"])
-              or res.entier(r["coupures"]) or r["interrompu"] or r["erreurs"]
-              or res.entier(r["connexions"]) != 1):
+        else:
             inconnus += 1
     if len(vus) != n or not n:
         raise ValueError("effectif incomplet")
     return {"jamais_servis": jamais, "reconnexion_ms_max": reco, "certains": longs, "indetermines": inconnus,
             "plus_de_10s": None if inconnus else longs,
-            "moins_de_un_pct": None if inconnus else 100 * longs < n}
+            "moins_de_un_pct": False if 100 * longs >= n else None if inconnus else True}
 
 
 def verdict(echecs, limites, absents):
-    if echecs and absents:
+    if echecs:
         return 1, "manqué"
     if absents:
         return 4, "non concluant"
     if limites:
         return 3, "limité par le banc"
-    return (1, "manqué") if echecs else (0, "tenu")
+    return 0, "tenu"
 
 
 def nombre(x):
@@ -94,16 +92,22 @@ def calcul(d, n, mesure, machine, usagers, compteurs, detail):
         else:
             absents.append("échantillon")
     b.update(res.synthese(points, n, absents, echecs))
-    if compteurs.get("etranglements") is not None:
-        ancien = lu("étranglements", lambda: res.entier(compteurs["etranglements"]))
-        if ancien != b["hub_etranglements_processeur"]:
-            absents.append("désaccord sur le bridage")
+    b["revision"] = compteurs.get("revision")
     lu("cadence du relevé", lambda: res.reguliere(points, mesure))
     for nom in b["services"]:
         lu("cadence " + nom, lambda: res.reguliere([p["services"][nom] for p in points], mesure))
     if len(points) != (mesure + 4) // 5 + 1:
         absents.append("série incomplète")
-    for cle in ("machine_occupee_pct", "generateur_coeur_pct_max"):
+    cles = ["machine_occupee_pct", "generateur_coeur_pct_max"]
+    if n and b["services"]["rovers"]:
+        b["rovers_coeur_pct"] = b["services"]["rovers"]["coeur_pct"]
+        cles.append("rovers_coeur_pct")
+    if n and points and points[0].get("cpus_conteneurs"):
+        def cpus(noms):
+            return set().union(*(points[0]["services"][k]["capacite"]["processeurs"] for k in noms))
+        if lu("processeurs partagés", lambda: cpus(res.HUB) & cpus(res.SIM)):
+            cles.append("conteneurs_occupee_pct")
+    for cle in cles:
         if b[cle] is not None and b[cle] >= 85:
             limites.append(f"{cle} à {b[cle]} %")
 
@@ -192,6 +196,8 @@ def calcul(d, n, mesure, machine, usagers, compteurs, detail):
         c = b["coupures"] = lu("coupures", individuel)
         if c and c["indetermines"]:
             absents.append("durée de coupure inconnue")
+        if c and c["moins_de_un_pct"] is False:
+            echecs.append(f"rovers : au moins {c['certains']} sur {n} coupés plus de 10 s (≥ 1 %)")
         b["divergence_rovers"] = (c["moins_de_un_pct"] != r["critere_script"]
                                    if c and not c["indetermines"] and nb is not None else None)
         temps = b["temps"] = lu("routes", lambda: objet("temps.json"))
@@ -228,7 +234,7 @@ def main():
         p.add_argument("--" + o, type=int, required=True)
     for o in ("qc", "connexions", "taille0", "taille1", "flux", "processus-sources"):
         p.add_argument("--" + o)
-    p.add_argument("--etranglements", help="ancien décompte, à rapprocher des relevés bruts")
+    p.add_argument("--revision", help="commit du dépôt utilisé pour la construction")
     p.add_argument("--machine", required=True)
     p.add_argument("--dossier", type=Path, required=True)
     p.add_argument("--detail", type=Path)
@@ -263,7 +269,7 @@ def main():
         print("  Critère écrit (< 1 %) :", {True: "tenu", False: "manqué", None: "indisponible"}[respect])
         if b["divergence_rovers"]:
             if b["rovers"]["en_defaut"] * 100 == a.n == b["coupures"]["plus_de_10s"] * 100:
-                print("  Écart de critères : le script accepte exactement 1 %, le texte exige moins de 1 %.")
+                print("  Écart de critères : l’ancien total acceptait exactement 1 %, le protocole exige moins de 1 %.")
             else:
                 print("  Écart entre défauts historiques et coupures longues par rover.")
     for cle in ("manques", "banc", "indisponibles"):
