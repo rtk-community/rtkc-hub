@@ -193,8 +193,8 @@
     return Number.isFinite(date)?Math.max(0,(Date.now()-date)/1000):null;
   }
   function recepteurs(b) {
-    var n=b.clients_now;
-    if (!Number.isInteger(n)||n<0) {return tr("Nombre de rovers inconnu","Unknown rover count");}
+    var n=b.state==="quarantine"?0:b.clients_now;
+    if (!Number.isInteger(n)||n<0) {return tr("rovers : inconnu","rovers: unknown");}
     if (!n) {return tr("aucun rover ne la reçoit","no rover receives it");}
     if (n===1) {return tr("1 rover la reçoit","1 rover receives it");}
     return VB.nb(n,0,lg())+tr(" rovers la reçoivent"," rovers receive it");
@@ -502,13 +502,13 @@
     var lien=function(txt,style){return '<a class="lb '+(style||"")+'" href="base.html#'+encodeURIComponent(x.mp)+'">'+txt+'</a>';};
     var retour=a(x.reprise==="validation"?"retour":"remettre",x.k==="quar"?"p1":"");
     switch(x.k) {
-    case "dep": return (coupe?"":a("quarantaine","p1 dg"))+(x.n?.identifiable&&x.n.verdict!=="stable"?a("adopter",coupe?"p1":""):
-      lien(tr("Voir la position","See the position")))+(coupe?retour:"");
-    case "quar": return retour+a("archiver");
+    case "dep": return (coupe?"":a("quarantaine","p1 dg"))+(op&&x.n?.identifiable&&x.n.verdict!=="stable"?a("adopter",coupe?"p1":""):
+      lien(tr("Voir la position","See the position"),coupe||!op?"p1":""))+(coupe?retour:"");
+    case "quar": return op?retour+a("archiver"):lien(tr("Ouvrir la fiche","Open details"),"p1");
     case "mer": return a("fixe","p1")+a("navire","p1");
     case "val": return a("valider","p1")+a("refuser");
-    case "alt": return lien(tr("Corriger dans la fiche","Fix in details"),"p1")+(coupe?retour:a("quarantaine","dg"));
-    case "mvt": return lien(tr("Voir le mouvement","See the motion"),"p1")+a("mouvement");
+    case "alt": return lien(tr("Corriger dans la fiche","Fix on its page"),"p1")+(coupe?retour:a("quarantaine","dg"));
+    case "mvt": return lien(tr("Voir le mouvement","See the movement"),"p1")+a("mouvement");
     case "muet":return a("prevenir")+(x.depuis>2592000?a("archiver","dg"):"");
     case "autre": return lien(tr("Ouvrir la fiche","Open details"),"p1")+(x.acquitter.length?a("vu"):"");
     case "res":
@@ -566,18 +566,22 @@
     var etat={active:tr("En service","In service"),degraded:tr("Dégradée, diffuse encore","Degraded, still broadcasting"),
       validation:tr("Diffuse déjà","Already broadcasting"),quarantine:tr("Coupée","Cut")};
     var so=VB.scoreSansObjet(b,lg(),null);
-    var score=so?'<span data-score="sans-objet">'+so.court+' · '+so.detail+(so.dernier?" · "+so.dernier:"")+"</span>":b.health_score==null?"?":esc(b.health_score)+" / 100";
+    var score=so?'<span data-score="sans-objet">'+so.court+' · '+so.detail+(so.dernier?" · "+so.dernier:"")+"</span>":b.health_score==null?tr("non mesuré","not measured"):esc(b.health_score)+" / 100";
     var plus=b.state==="validation"?["valider","refuser","quarantaine"]:b.state==="active"?["degrader","quarantaine","archiver","retour"]:
       b.state==="degraded"?["remettre","quarantaine","archiver","retour"]:x.reprise==="validation"?["retour","archiver"]:["remettre","archiver","retour"];
     if (!(x.depuis>2592000) && k==="muet") {plus=plus.filter(function(a){return a!=="archiver";});}
     var nonControle=k==="ok" && x.w.verdict==="ok" && !x.w.evidence?.ppp_n ? tr("Position non contrôlée","Position not checked") : "";
-    var infos=[[tr("Propriétaire","Owner"),esc(proprietaire(x))],["Score",score],
-      [tr("État","State"),etat[b.state]||"?"],[tr("Dernier signal","Last signal"),b.last_seen_at?VB.quand(b.last_seen_at,lg()):"?"],
-      [tr("Motifs","Reasons"),esc(x.motifs.map(function(z){return noms()[z];}).join(" · ")||noms()[k])],
+    var infos=[[tr("Propriétaire","Owner"),esc(proprietaire(x))],[tr("Score de santé","Health score"),score],
+      [tr("État","State"),etat[b.state]||"?"],[tr("Dernière donnée","Last data"),b.last_seen_at?VB.quand(b.last_seen_at,lg()):"?"],
+      [tr("Motifs","Reasons"),(x.f.mobile?tr("Base mobile : ni VBS ni Ginan · ","Mobile base: neither VBS nor Ginan · "):"")+esc(x.motifs.map(function(z){return noms()[z];}).join(" · ")||noms()[k])],
       [tr("Indices","Evidence"),nonControle||mesure(x,d)||"?"],["NEAR",near.excluded?esc(near.reason||"—"):near.reserved?tr("Réservée","Reserved"):"—"]];
     var decision=d.regles?.decisions?.[m];
+    var depuis=x.w.since||decision?.at, cible=decision?.to||decision?.state;
     infos.push(["Situation",esc(t.situationsCourt[x.sit]||"—")],
-      [tr("Décision","Decision"),decision?auteur(decision.by,t)+(decision.at?" · "+VB.quand(decision.at,lg()):""):"—"]);
+      [tr("Depuis","Since"),depuis?VB.quand(depuis,lg()):"—"],
+      [tr("Décidé par","Decided by"),decision?(auteur(decision.by,t)||"—")+
+        (Object.hasOwn(t.etatsMin,cible)?" · "+esc(t.etatsMin[cible]):""):"—"],
+      [tr("Alertes ouvertes","Open alerts"),d.erreurs.includes("alerts")?"?":VB.nb(x.a.length,0,lg())]);
     if (x.w.evidence) {
       infos.push([tr("Mesures","Measurements"),indices(x.w.evidence,t,lg())||"—"]);
     }
@@ -585,23 +589,24 @@
       return '<div><dt>'+i[0]+'</dt><dd>'+i[1]+'</dd></div>';
     }).join("")+'</dl>'+
       x.a.slice(0,12).map(function(a){return '<p>'+esc(a.message)+'</p>';}).join("")+
-      (op?'<div class="bt">'+plus.map(function(a){return action(a,x);}).join("")+action("prevenir",x)+'</div>':"")+"</div>";
+      '<div class="aa"><a class="lb" href="base.html#'+encodeURIComponent(m)+'">'+tr("Ouvrir la fiche","Open details")+'</a>'+
+      (op?plus.map(function(a){return action(a,x,["quarantaine","archiver"].includes(a)?"dg":"");}).join("")+action("prevenir",x):"")+'</div></div>';
     if (k==="muet") {
       return '<li class="m-muet" data-verdict="'+esc(x.w.verdict||"")+'"><span class="mi pt nul">'+VR.ico(IC.muet,{taille:18})+
         '</span><div class="qui"><a href="base.html#'+encodeURIComponent(m)+'">'+e+'</a><small>'+esc(x.lieu)+'</small></div>'+
         '<span>'+mesure(x,d)+'</span><div class="bt">'+commandes(x,op)+
         '<button class="chv" type="button" data-op="detail" data-mp="'+e+'" aria-label="'+tr("Détail","Details")+' '+e+
-        '" aria-expanded="'+o+'"><span class="ch"></span></button></div>'+detail+confirmation(m)+'</li>';
+        '" aria-expanded="'+o+'"><span class="ch"></span></button></div>'+confirmation(m)+detail+'</li>';
     }
     return '<li class="m-'+k+'" data-verdict="'+esc(x.w.verdict||"")+'"><div class="lg1"><span class="mi">'+VR.ico(IC[k]||VR.I.alerte,{taille:24})+
       '</span><div class="qui"><a href="base.html#'+encodeURIComponent(m)+'">'+e+'</a><small>'+esc(x.lieu)+'</small></div>'+
       '<div class="mo"><b>'+noms()[k]+'</b><span>'+(nonControle||mesure(x,d))+'</span></div><div class="ef">'+
-      VR.point(b.state==="active"?"ok":b.state==="quarantine"?"err":"warn",etat[b.state]||"?")+
+      VR.point(b.state==="active"?"ok":b.state==="quarantine"?"err":b.state==="validation"?"mut":"warn",etat[b.state]||"?")+
       '<span>'+recepteurs(b)+'</span>'+
       (near.moved_at?'<span>'+tr("Hors de NEAR : antenne déplacée","Out of NEAR: antenna moved")+"</span>":"")+
       '</div><div class="bt">'+commandes(x,op)+'</div>'+
       '<button class="chv" type="button" data-op="detail" data-mp="'+e+'" aria-label="'+tr("Détail","Details")+' '+e+
-      '" aria-expanded="'+o+'"><span class="ch"></span></button></div>'+detail+confirmation(m)+'</li>';
+      '" aria-expanded="'+o+'"><span class="ch"></span></button></div>'+confirmation(m)+detail+'</li>';
   }
   var bornes={move_warn_m:[0.5,500,100],move_crit_m:[1,5000,100],sustain_min:[1,1440,1],correct_after_h:[0.5,720,1]};
   function seuils(d) {
@@ -632,7 +637,7 @@
         '<input type="checkbox" class="interrupteur" role="switch" aria-label="'+esc(nom)+(lg()==="en"?": ":" : ")+(on?t.active:t.coupee)+'" aria-checked="'+on+'"'+attrs+(on?" checked":"")+'>';
       return '<div class="ru m-'+({muette:"res",notify_owner:"val",auto_restore:"bon",incertain:"alt"}[k]||ic)+'"><span class="mi pt'+(on===true?"":" nul")+'">'+VR.ico(IC[ic]||VR.I.alerte,{taille:19})+'</span><span><b>'+
         esc(nom)+'</b><small>'+esc(aide||"")+'</small>'+(inc&&!actu?'<small id="bw-incertain-admin">'+t.incertAdmin+'</small>':"")+
-        '</span><div class="sw">'+(typeof on==="boolean"?"<b>"+(on?tr("Allumé","On"):tr("Éteint","Off"))+"</b>":"")+controle+'</div>'+(k==="enabled"?choix:"")+'</div>';
+        '</span><label class="sw">'+(typeof on==="boolean"?"<b>"+(on?tr("Allumé","On"):tr("Éteint","Off"))+"</b>":"")+controle+'</label>'+(k==="enabled"?choix:"")+'</div>';
     }
     function champ(k,lib) {
       var val=Number.isFinite(cfg[k])?Number((cfg[k]*bornes[k][2]).toFixed(7)):"";
@@ -655,23 +660,24 @@
       if (d.bases.some(function(b){return b.near;})) {choix+="<p>"+tr("Dans les trois cas, NEAR ne donne plus une base dont l’antenne a bougé.","In all three cases, NEAR no longer gives a base whose antenna has moved.")+"</p>";}
     }
     var ic=d.incert||{};
-    return '<section class="p c7" id="bm-regles">'+VR.tete("reglages",tr("Ce que le hub fait seul","What the hub does on its own"))+
+    return '<section class="p c7" id="bm-regles">'+VR.tete("reglages",tr("Ce que le hub fait seul","What the hub does by itself"))+
       (op && (initial||st.reste||!complet)?bouton(st.reste?tr("Réessayer","Retry"):tr("Allumer les règles conseillées","Turn on the recommended rules"),
-        "conseil","",complet?"":"disabled")+(cfg.enabled===false?tr(" Allume aussi la surveillance."," Turns monitoring on too."):""):"")+
-      '<div class="bm-cols"><div><h3>'+tr("Il agit","Actions")+'</h3>'+
+        "conseil","",complet?"":"disabled","p1")+(cfg.enabled===false?tr(" Allume aussi la surveillance."," Turns monitoring on too."):""):"")+
+      '<div class="bm-cols"><div><h3 class="gr">'+tr("Il agit","It acts")+'</h3>'+
       ligneR("muette",tr("Base muette depuis ","Base silent for ")+(born.silent_min??"?")+" min",tr("Dégradée jusqu’à son retour.","Degraded until it returns."),"muet")+
-      ligneR("enabled",tr("Surveiller les antennes et les liaisons","Monitor antennas and links"),
-        decal(cfg.move_warn_m,lg())+" · "+decal(cfg.move_crit_m,lg())+" · "+(cfg.sustain_min??"?")+" min","dep")+
+      ligneR("enabled",tr("Surveiller les antennes et les liaisons","Watch antennas and links"),
+        cfg.enabled===false?tr("Éteint : plus aucune antenne n’est contrôlée","Off: no antenna is checked any more"):
+          tr("Si elle bouge de plus de ","If it moves by more than ")+decal(cfg.move_warn_m,lg())+tr(" pendant "," for ")+(cfg.sustain_min??"—")+" min","dep")+
       ligneR("mobile",tr("Base sur un navire","Base on a ship"),tr("Écartée du VBS et de Ginan.","Excluded from VBS and Ginan."),"mer")+
-      '</div><div><h3>'+tr("Il signale","Reports")+'</h3>'+ligneR("altitude",noms().alt,(born.altitude_m??"?")+" m","alt")+
-      ligneR("hors_plaque",tr("Bouge autrement que ses voisines","Moves differently from its neighbours"),"","mvt")+
-      ligneR("mer",tr("Base en mer non déclarée","Undeclared base at sea"),"","mer")+
-      '<h3>'+tr("Il prévient","Notifications")+'</h3>'+ligneR("notify_owner",tr("Alertes au propriétaire","Alerts to the owner"),"","mail")+
+      '</div><div><h3 class="gr">'+tr("Il signale","It flags in the list")+'</h3>'+ligneR("altitude",noms().alt,tr("Plus de ","More than ")+(born.altitude_m??"—")+tr(" m entre la valeur déclarée et la mesure"," m between declared and measured height"),"alt")+
+      ligneR("hors_plaque",tr("Bouge autrement que ses voisines","Moves differently from its neighbours"),tr("Plus de 5 mm par an, sur 120 jours","Over 5 mm per year, over 120 days"),"mvt")+
+      ligneR("mer",tr("Base en mer non déclarée","Undeclared base at sea"),tr("Ne peut pas être validée avant votre réponse","Cannot be approved until you reply"),"mer")+
+      '<h3 class="gr">'+tr("Il prévient","It notifies")+'</h3>'+ligneR("notify_owner",tr("Alertes au propriétaire","Alerts to the owner"),tr("Envoi automatique des alertes de sa base","Automatically send alerts about their base"),"mail")+
       '</div></div><details class="plus" id="bm-avance"'+(st.avance?" open":"")+'><summary>'+tr("Avancé","Advanced")+'<span>'+tr("seuils, retour, correction de position","limits, return, position correction")+'</span></summary><div class="bm-seuils">'+
       champ("move_warn_m",tr("Avertir (cm)","Warn (cm)"))+champ("move_crit_m",tr("Couper (cm)","Cut (cm)"))+
       champ("sustain_min",tr("Pendant (min)","For (min)"))+champ("correct_after_h",tr("Après (heures)","After (hours)"))+'</div>'+
       (op?bouton(tr("Enregistrer les seuils","Save limits"),"seuils","",d.config?"":"disabled"):"")+
-      ligneR("auto_restore",tr("Remettre en service quand la position est de nouveau bonne","Restore when the position is correct again"),"","dep")+
+      ligneR("auto_restore",tr("Remettre en service quand la position est de nouveau bonne","Restore when the position is correct again"),tr("Seulement si c’est le hub qui l’avait dégradée","Only if the hub had downgraded it"),"dep")+
       ligneR("auto_correct",tr("Adopter seul la nouvelle position","Automatically adopt the new position"),
         (cfg.correct_after_h??"?")+tr(" h. Sans effet avec Prévenir."," h. No effect with Notify."),"dep")+
       ligneR("incertain",t.incertT,ic.min_share==null?"?":t.incertX(ic.min_solutions,VB.nb(ic.min_share*100,0,lg())),"juge")+
@@ -679,7 +685,7 @@
   }
   function historique(d) {
     var r=st.historique||d.regles?.history||[], t=T[lg()];
-    return '<section class="p" id="bm-historique">'+VR.tete("horloge",tr("Derniers changements","Recent changes"))+
+    return '<section class="p" id="bm-historique">'+VR.tete("horloge",tr("Derniers changements","Latest changes"))+
       (!d.regles?"?":!r.length?tr("Aucun changement.","No changes."):"")+
       '<ul class="hi">'+r.slice(0,st.changements).map(function(e){
         var motif=Object.hasOwn(t.raisons,e.reason)?t.raisons[e.reason]:e.reason?tr("Motif inconnu","Unknown reason"):"";
@@ -695,6 +701,11 @@
   function ensemble(d,op) {
     var t=T[lg()], stats=d.compte, stations=(d.reseau?.stations||[]).slice();
     stations.sort(function(a,b){return Number(a.verdict==="stable")-Number(b.verdict==="stable");});
+    var deplacees=stations.filter(function(n){return n.verdict==="moved";}).length;
+    var verifiees=stations.length && stations.every(function(n){return n.verdict==="stable";});
+    var verdict=deplacees===1?tr("1 base a bougé","1 base moved"):deplacees?VB.nb(deplacees,0,lg())+tr(" bases ont bougé"," bases moved"):
+      verifiees?tr("aucune base n’a bougé","no base moved"):tr("non contrôlées","not checked");
+    var visibles=stations.filter(function(n,i){return i<12 || n.verdict!=="stable";});
     var total=stats?Object.entries(stats).reduce(function(n,p){return p[0]==="archived"?n:n+p[1];},0):null;
     var effectifs=Array.from(d.lignes.values());
     var mer=effectifs.filter(function(x){return x.b.state==="validation" && (x.f.mer || x.sit==="offshore");}).length;
@@ -712,13 +723,19 @@
         return '<li><i class="'+k+'"></i><a href="bases.html"><b>'+n+'</b> '+nomsEtat[k]+"</a>"+
           (precision?"<small>"+tr("dont ","including ")+(d.erreurs.length?"?":VB.nb(k==="validation"?mer:muettes,0,lg()))+precision+"</small>":"")+"</li>";
       }).join("")+"</ul>"+
-      '<details class="plus" id="bm-reseau"'+(st.voisines?" open":"")+'><summary>'+tr("Contrôle entre voisines","Neighbour checks")+'<span>'+
-      (stations.length?stations.length+tr(" bases"," bases")+(Number.isFinite(d.reseau.window_min)?" · "+d.reseau.window_min+" min":""):tr("non contrôlées","not checked"))+'</span></summary>'+
-      stations.slice(0,12).map(function(n){
-        var verdict={stable:tr("Stable","Stable"),moved:tr("Déplacée","Moved"),uncertain:tr("Incertaine","Uncertain"),
-          isolated:tr("Isolée","Isolated"),unknown:tr("Inconnue","Unknown")};
-        return '<p data-station>'+esc(n.mountpoint)+' · '+(Object.hasOwn(verdict,n.verdict)?verdict[n.verdict]:tr("Non jugée","Not assessed"))+' · '+[n.de,n.dn,n.du].map(function(v){return decal(v,lg());}).join(" / ")+' · '+esc(n.n_links??"?")+'</p>';
-      }).join("")+(stations.length>12?" + "+(stations.length-12):"")+
+      '<details class="plus" id="bm-reseau"'+(st.voisines?" open":"")+'><summary>'+tr("Contrôle entre voisines","Check between neighbours")+'<span>'+
+      verdict+'</span></summary><p class="nt">'+tr("Les liaisons RTK entre les bases permettent de repérer celle qui a bougé.",
+        "RTK links between bases help identify which one moved.")+
+      (Number.isFinite(d.reseau?.window_min)?tr(" Fenêtre de "," Window of ")+VB.nb(d.reseau.window_min,0,lg())+" min.":"")+'</p><ul class="vo">'+
+      visibles.map(function(n){
+        var x=d.lignes.get(n.mountpoint), etat=Object.hasOwn(t.netVerdicts,n.verdict)?t.netVerdicts[n.verdict]:tr("non contrôlée","not checked");
+        return '<li data-station><span><b>'+esc(n.mountpoint)+'</b> '+etat+'<small>'+
+          tr("est ","east ")+decal(n.de,lg())+tr(" · nord "," · north ")+decal(n.dn,lg())+tr(" · haut "," · up ")+decal(n.du,lg())+
+          " · "+(Number.isInteger(n.n_links)?VB.nb(n.n_links,0,lg()):"—")+(n.n_links===1?tr(" liaison"," link"):tr(" liaisons"," links"))+'</small></span>'+
+          (op&&x&&n.identifiable&&n.verdict!=="stable"?action("adopter",x):"")+'</li>';
+      }).join("")+'</ul>'+(stations.length>visibles.length?'<p>'+tr("et ","and ")+VB.nb(stations.length-visibles.length,0,lg())+
+        tr(" autres stables"," other stable bases")+"</p>":"")+
+      (st.origine?.reseau?confirmation(st.confirmation?.mp,true):"")+
       (op&&stations.some(function(n){return n.identifiable;})?bouton(tr("Aligner toutes les positions sur ce calcul","Align all positions to this calculation"),"aligner"):"")+
       incertaines(t,d,lg())+'</details></section>';
   }
@@ -729,7 +746,7 @@
     }
     CTX.d=d;VB.reg();
     if (d.reserve) {return VB.ph(t.titre,t.phrase,"")+'<section class="p">'+VB.vide("eteint",t.reserveT,t.reserveX,VB.actionVide("bases.html","antenna",t.reserveLien))+"</section>";}
-    var h=VR.ph(t.titre,tr("Les bases qui attendent une décision de votre part, et ce que le hub fait seul.","The bases waiting for your decision, and what the hub does on its own."))+'<div class="g bm">';
+    var h=VR.ph(t.titre,tr("Les bases qui attendent une décision de votre part, et ce que le hub fait seul.","The bases waiting for a decision from you, and what the hub does on its own."))+'<div class="g bm">';
     if(!op) {h+='<p class="nt c12">'+tr("Lecture seule","Read only")+'</p>';}
     var tous=Array.from(d.lignes.values()),sils=[], actifs=[], compte={}, part=d.erreurs.length>0;
     tous.forEach(function(x){
@@ -739,7 +756,7 @@
       var lectures={"bases":tr("Les bases","Bases"),"bases-extras":tr("Les fiches","Details"),"alerts":tr("Les alertes","Alerts"),
         "watch":tr("La surveillance","Monitoring"),"watch/bases":tr("La surveillance des bases","Base monitoring"),
         "moderation/base-rules":tr("Les règles","Rules"),"watch/uncertainty":tr("Les incertitudes","Uncertainty"),
-        "network":tr("Le contrôle entre voisines","Neighbour checks"),"overview":tr("Le bilan","Overview"),
+        "network":tr("Le contrôle entre voisines","Check between neighbours"),"overview":tr("Le bilan","Overview"),
         "bases-settings":tr("Les réglages des bases","Base settings")};
       h+='<p class="avis c12" role="alert">'+VR.ico(VR.I.alerte,{taille:22})+'<span><b>'+tr("Lecture incomplète","Incomplete reading")+
         '</b> · '+d.erreurs.map(function(v){return lectures[v];}).join(", ")+". "+
@@ -771,7 +788,7 @@
             return '<option value="'+esc(v)+'"'+(v===st[champ]?" selected":"")+'>'+esc(k==="sit"?t.situations[v]||t.regleInconnue:v)+'</option>';}).join("")+'</select></label>';
       }
       h+='<section class="p c12 mdt-liste"><div class="cap"><h2>'+(part?tr("Au moins ","At least "):"")+(actifs.length===0&&!part?tr("Aucune base à traiter","No bases to handle"):
-          actifs.length===1?tr("1 base à traiter","1 base to handle"):actifs.length+tr(" bases à traiter"," bases to handle"))+
+          actifs.length===1?tr("1 base à traiter","1 base to handle"):VB.nb(actifs.length,0,lg())+tr(" bases à traiter"," bases to handle"))+
         '</h2>'+(actifs.length>1?'<span>'+tr("la plus urgente en premier","most urgent first")+"</span>":"")+'</div><div class="pmot">'+puce("",tr("Toutes","All"),actifs.length+(part?"+":""))+ordre.filter(function(k){return compte[k]||manque(k);}).map(function(k){
           return puce(k,noms()[k],manque(k)?"?":compte[k]);}).join("")+'</div><div class="outils">'+
         '<label>'+tr("Chercher une base, même sans problème","Find a base, even without a problem")+'<input type="search" id="bm-recherche" placeholder="'+tr("Nom ou lieu","Name or place")+'" value="'+esc(st.recherche)+'"></label>'+
@@ -785,7 +802,8 @@
           '<p>'+tr("Rien à traiter parmi ce qui est contrôlé.","Nothing to handle among what is checked.")+'</p>';
       }
       h+='<ul class="at">'+liste.slice(0,n+st.page).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
-        (liste.length>n+st.page?bouton(tr("Afficher la suite","Show more"),"suite"):"")+
+        (liste.length>n+st.page?'<div class="pied"><span>'+VB.nb(n+st.page,0,lg())+tr(" sur "," of ")+VB.nb(liste.length,0,lg())+
+          '</span>'+bouton(tr("Afficher la suite","Show more"),"suite")+'</div>':"")+
         (!d.courriel&&op&&!d.erreurs.includes("bases-settings")?'<p class="cou">'+VR.ico(IC.mail,{taille:19})+
           '<span>'+tr("Courriel au propriétaire indisponible.","Owner email unavailable.")+' <a href="systeme-donnees.html">'+
           tr("L’allumer dans Système","Turn it on in System")+'</a></span></p>':"")+'</section>';
@@ -798,21 +816,24 @@
     }
     return h+regles(d,op)+'<div class="c5 dr">'+historique(d)+(tous.length?ensemble(d,op):"")+"</div></div>";
   }
-  function confirmation(mp) {
+  function confirmation(mp,reseau) {
     var p=st.confirmation;
-    if (!p || p.mp!==mp) {return "";}
+    if (!p || !!st.origine?.reseau!==!!reseau || p.mp!==mp) {return "";}
     var lignes=p.texte, question=lignes.indexOf("?")+1;
-    return '<div class="ap" role="group" aria-labelledby="bm-question"><h3 tabindex="-1" id="bm-question">'+VR.ico(VR.I.alerte,{taille:22})+esc(lignes.slice(0,question))+
-      '</h3><p>'+esc(lignes.slice(question))+'</p>'+(p.faits?'<ul class="faits">'+p.faits.split(" · ").map(function(f){return "<li>"+esc(f)+"</li>";}).join("")+"</ul>":"")+
+    return '<div class="ap" role="group" aria-labelledby="bm-question"><h3 tabindex="-1" id="bm-question">'+VR.ico(IC.oeil,{taille:22})+esc(lignes.slice(0,question))+
+      '</h3>'+(p.faits?'<ul class="faits">'+p.faits.split(" · ").map(function(f,i){
+        return '<li'+(!i&&p.impact?' class="mal"':"")+'>'+esc(f).replace(/\d+(?:[\u00a0\u202f.,]\d+)*/g,"<b>$&</b>")+"</li>";
+      }).join("")+"</ul>":"")+'<p class="nt">'+esc(lignes.slice(question))+'</p>'+
       (p.a==="prevenir"?'<label>Message<textarea id="bm-message">'+esc(p.mail)+'</textarea></label>':"")+
       (st.erreur?'<p role="alert">'+esc(st.erreur)+'</p>':"")+
-      '<div class="act">'+bouton(tr("Annuler","Cancel"),"annuler")+bouton(p.ok,"oui","",st.attente?"disabled":"",["refuser","archiver","quarantaine","action-cut","aligner"].includes(p.a)?"p1 dg":"p1")+'</div></div>';
+      '<div class="act">'+bouton(tr("Annuler","Cancel"),"annuler")+bouton(p.ok,"oui","",st.attente?"disabled":"",["refuser","archiver","quarantaine","action-cut","aligner","arret","adopter","mobile","auto_correct"].includes(p.a)||p.a==="incertain"&&!p.corps.enabled?"p1 dg":"p1")+'</div></div>';
   }
   function proposer(a,x,cle,corps) {
     var t=T[lg()], mp=x?.mp||"", d=CTX.d, cfg=d.config||{}, texte=questions[a]||[], n=x?.n;
     var p={mp:mp,a:a,cle:cle,corps:corps,texte:texte[lg()==="en"?1:0]||"",ok:texte[lg()==="en"?3:2]||tr("Confirmer","Confirm")};
     if (x) {
       p.alertes=x.acquitter.map(function(v){return v.id;});
+      p.impact=x.b.state!=="quarantine" && x.b.clients_now>0;
       p.faits=recepteurs(x.b);
       if (a==="adopter") {
         p.faits+=" · "+tr("à plat ","horizontal ")+(Number.isFinite(n?.de)&&Number.isFinite(n?.dn)?decal(Math.hypot(n.de,n.dn),lg()):"?")+
@@ -944,7 +965,7 @@
       if(st.confirmation?.a==="conseil"){st.reste=null;}
       st.confirmation=null;st.erreur="";rendre();
       Array.from(main.querySelectorAll("[data-op]")).find(function(b){
-        return b.dataset.op===act?.op && b.dataset.mp===act.mp && b.dataset.cle===act.cle;
+        return b.dataset.op===act?.op && b.dataset.mp===act.mp && b.dataset.cle===act.cle && !!b.closest("#bm-reseau")===act.reseau;
       })?.focus();
     }
     main.onkeydown=function(e){
@@ -964,7 +985,7 @@
             return;
           }
           if(st.confirmation){main.querySelector("#bm-question")?.focus();return;}
-          st.origine={op:a,mp:el.dataset.mp,cle:k};
+          st.origine={op:a,mp:el.dataset.mp,cle:k,reseau:!!el.closest("#bm-reseau")};
           if (a==="detail") {
             if (st.ouverts.has(mp)) {st.ouverts.delete(mp);}
             else {

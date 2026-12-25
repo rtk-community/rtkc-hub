@@ -21,7 +21,9 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
   api['/api/v1/watch/bases']=ok?[]:[{mountpoint:'TEST0',verdict:'moved',confidence:0.9,
     evidence:{pos_source:'rtk',ppp_n:9,ppp_dh_med:0.31,ppp_du_med:0.03}},
     {mountpoint:'TEST2',verdict:'silent'},{mountpoint:'TEST3',verdict:'equipment',summary:'CRC'}];
-  api['/api/v1/network']={stations:[]};
+  api['/api/v1/network']=etat==='controle'?{window_min:30,stations:[
+    {mountpoint:'TEST9',verdict:'ambiguous',identifiable:true,de:0.03,dn:0.02,du:-0.01,n_links:3},
+    {mountpoint:'TEST8',verdict:'stable',identifiable:true,n_links:1}]}:{stations:[]};
   api['/api/v1/bases-settings']={notify_owner:false};
   api['/api/v1/watch/uncertainty']={enabled:false,min_solutions:3,min_share:0.8};
   const parEtat={archived:etat==='controle'?2:0};
@@ -88,10 +90,31 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     assert.equal(await historique.locator('.hi li').count(),7);
     assert.equal(await ensemble.locator('.rep i').evaluateAll(l=>l.reduce((s,i)=>s+Number(i.style.flexGrow),0)),10);
     assert.equal(await main.locator('meter').count(),0);
+    assert.equal(await main.locator('.chx input[type=radio]').count(),3);
+    assert.equal(await main.locator('.chx input:checked').count(),0);
+    assert.equal(await main.locator('.chx input + span small').count(),3);
+    assert.match(await main.locator('#bw-enabled').evaluate(e=>e.closest('.ru').innerText),/5[,.]0 cm.*10 min/);
+    const anglais=await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='en';
+    if(anglais) for(const texte of ['It acts','It flags in the list','It notifies','What the hub does by itself',
+      'Latest changes','Watch antennas and links','Check between neighbours','waiting for a decision from you'])
+      assert((await main.textContent()).includes(texte),texte);
     const suite=main.locator('[data-op=suite]');
     if (await suite.isVisible()) await suite.click();
     assert.equal(await main.locator('.mo .jg').count(),3,await main.locator('.at .mo').allTextContents().then(l=>l.join(' / ')));
     assert.match(await main.locator('.m-dep .mo').first().innerText(),/31 cm/);
+    if(anglais) for(const texte of ['Fix on its page','See the movement']) assert((await main.textContent()).includes(texte),texte);
+    const reseau=main.locator('#bm-reseau');
+    await reseau.locator('summary').click();
+    assert.match(await reseau.innerText(),/30 min/);
+    assert.match(await reseau.innerText(),/TEST9 ambigu/);
+    assert.equal(await reseau.locator('[data-op=adopter]').count(),1);
+    await reseau.locator('[data-op=adopter]').click();
+    assert.equal(await main.locator('#bm-question').count(),1);
+    assert.match(await reseau.locator('#bm-question').innerText(),/TEST9/);
+    await page.keyboard.press('Escape');
+    assert(await reseau.locator('[data-op=adopter]').evaluate(e=>e===document.activeElement));
+    await main.locator('#bm-recherche').fill('INTROUVABLE');
+    await main.getByText(/Aucune base ne correspond|No base matches/).waitFor();
   }
   if(etat==='volume') {
     assert(appels.includes('/api/v1/bases?limit=2000&offset=2000'));
@@ -102,10 +125,37 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     await main.locator('[data-op=detail][data-mp=TEST0]').click();
     await main.locator('[data-op=quarantaine][data-mp=TEST0]').first().click();
     await main.locator('#bm-question').waitFor();
+    const dt=main.locator('.dt'), fr=await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr';
+    const titres=await dt.locator('dt').allTextContents();
+    for(const nom of fr?['Depuis','Décidé par','Score de santé','Propriétaire','Indices','Alertes ouvertes','Dernière donnée']:
+        ['Since','Decided by','Health score','Owner','Evidence','Open alerts','Last data']) assert(titres.includes(nom),nom);
+    assert.equal(await dt.locator('.aa > a:first-child').getAttribute('href'),'base.html#TEST0');
+    assert.equal(await main.locator('.ap + .dt').count(),1);
+    assert.equal(await main.locator('.ap .faits .mal b').innerText(),'2');
+    assert(await main.locator('.ap').evaluate(e=>{
+      const s=getComputedStyle(e);
+      return parseFloat(s.borderWidth)>0 && s.backgroundColor!=='rgba(0, 0, 0, 0)';
+    }));
+    assert.equal(await main.locator('.ap .p1.dg').count(),1);
     await photo('-confirmation');
     await page.keyboard.press('Escape');
     assert.equal(await main.locator('#bm-question').count(),0);
   }
+  const styles=await main.evaluate(m=>{
+    const erreurs=[];
+    for(const el of m.querySelectorAll('.lg1 .bt > :first-child, .mi:not(.nul), .ap .p1')) {
+      const c=getComputedStyle(el), estBouton=!el.matches('.mi');
+      const variable=estBouton?(el.matches('.dg')?'--errt':'--ink'):'--n';
+      const ref=document.createElement('span');
+      ref.style.backgroundColor='var('+variable+')';
+      el.append(ref);
+      if(!c.getPropertyValue(variable) || c.backgroundColor!==getComputedStyle(ref).backgroundColor ||
+         estBouton&&!el.matches('.lb.p1')) erreurs.push(el.outerHTML.slice(0,128));
+      ref.remove();
+    }
+    return erreurs;
+  });
+  assert.deepEqual(styles,[]);
   assert.doesNotMatch(await main.innerText(),/NaN|undefined/);
 });
 
