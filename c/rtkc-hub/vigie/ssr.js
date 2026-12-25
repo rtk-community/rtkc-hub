@@ -416,7 +416,7 @@
     var id = "ssr-source-"+Number(x.id);
     return '<li class="bs e-' + couleur + '"><div class="bh"><span class="ei">' + VR.ico(VC.IC.ssr) +
       '</span><div class="bt"><b>' + esc(x.name) + '</b> · <span class="src-mp">' + esc(x.mountpoint) + '</span><br>' + VR.point(etat[0],signal) +
-      '</div><span class="mp">' + t.poids + VC.chiffre(x.weight,lg) + '</span>' + cli +
+      '</div><span class="mp">' + t.poids + (Number.isFinite(x.weight) ? String(x.weight).replace(".",en?".":",") : VC.chiffre(null,lg)) + '</span>' + cli +
       '<button class="chb" aria-controls="' + id + '" aria-expanded="' + !!developpes[id] + '" aria-label="' + esc(x.name) +
       '"><span class="ch"></span></button></div><div class="bd" id="' + id + '"' + (developpes[id] ? "" : " hidden") +
       '><div class="deux"><dl><dt>' + (en ? "Received"  : "Réception") + '</dt><dd>' + recu + '</dd><dt>' + (en ? "Content" : "Contenu") +
