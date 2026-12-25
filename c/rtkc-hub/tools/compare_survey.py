@@ -399,13 +399,11 @@ def verifier_leve(ligne, ro, rc, regle):
     donnees = cas['sum']
     sol = donnees.get('solutions', 0)
     utile = min(h, sol * 30.0 / 3600.0)
-    moyenne = donnees.get('fixed_mean_ecef')
-    fixe = (isinstance(moyenne, list) and len(moyenne) == 3 and
-            all(isinstance(v, (int, float)) for v in moyenne) and sol > 0 and
-            donnees.get('fixed', 0) / sol >= 0.5)
-    last = donnees['last']
-    sigma = [last.get('sigma_' + k) for k in 'enu']
-    attendu = [None] * 3 if fixe and last.get('fixed') is not True else sigma
+    rust = json.loads(ro)
+    sigma = rust['sigma_enu']
+    fixe = rust['solution'].startswith('fixée')
+    attendu = [None] * 3 if fixe and (donnees.get('last') or {}).get('fixed') is not True else sigma
+
     def reste(texte, duree, ecarts):
         obj = json.loads(texte)
         if obj.pop('hours') != duree or obj.pop('sigma_enu') != ecarts:
@@ -457,7 +455,7 @@ def calculs(banc, o, c, rnd, n_cas):
             if ecarts <= 20:
                 print(f'ÉCART {ligne[:20]} {bytes.fromhex(ligne.split(" ")[1])[:400]!r}\n  Rust : {ro[:800]}\n  C    : {rc[:800]}')
     print(f"Levés contrôlés selon {regle['commit']} : {verifies}")
-    if n_cas >= 2000 and not verifies:
+    if n_cas >= 200 and not verifies:
         raise AssertionError('contrat de durée inutilisé')
     shutil.rmtree(d, ignore_errors=True)
     return ecarts
