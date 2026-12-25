@@ -435,7 +435,7 @@ static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, bool se
 	const char *etat = json_string_value(json_object_get(d->releve, "state"));
 	if (!etat || strcmp(etat, "ok") != 0)
 		d->cause = "caster";
-	else if (strtod(PQgetvalue(r, 0, 1), nullptr) > MH_NEAR_RELEVE_S)
+	else if (strtod(PQgetvalue(r, 0, 1), nullptr) > (double)MH_NEAR_RELEVE_S)
 		d->cause = "stale";
 	PQclear(r);
 	if (d->cause)
