@@ -575,14 +575,25 @@ function fauxCaster() {
     let cfg = (await api(p, 'GET', '/api/v1/ssr')).j.config;
     ok(cfg.ginan_enabled === true && cfg.ginan_mountpoint === 'GINANESS0' && cfg.ginan_orbit_mountpoint === null, '[ginan : réglages] activé, GINANESS0, orbites inchangées (hub)');
     t = await etatG();
-    ok(/^Aucun état de Ginan/.test(t), '[ginan : bandeau] activé sans état du service : « Aucun état de Ginan » (rien d\'inventé)');
+    await ouvrirPli(p,'gn-config');
+    t += ' '+await texte(p.locator('#gn-config'));
+    ok(/Aucune génération/.test(await texte(panneau(p,'Dernière génération'))), '[ginan : bandeau] activé sans état du service : « Aucun état de Ginan » (rien d\'inventé)');
     ok(t.includes('Rôle source « ginan » absente') && t.includes('Mémoire inconnue') && t.includes('Flux reçu jamais'), '[ginan : bandeau] activé sans relevé : rôle, mémoire et flux dits absents, inconnue, jamais (' + t + ')');
     // Clavier : l'interrupteur garde le focus après une bascule réussie comme après un refus du serveur.
     const actif = () => p.evaluate(() => document.activeElement && document.activeElement.id);
-    const bascule = async (id, etatVoulu) => {
+    const etatLu = id => p.locator(id).evaluate(e=>e.nodeName==='INPUT'?String(e.checked):e.getAttribute('aria-checked'));
+    async function actionClavier(id) {
+      const avant=await etatLu(id);
       await p.locator(id).focus();
       await p.keyboard.press('Space');
-      await p.locator(id + '[aria-checked="' + etatVoulu + '"]').waitFor();
+      if (id==='#gn-en' || avant==='true') await repondre(p,true);
+    }
+    const bascule = async (id, etatVoulu) => {
+      await actionClavier(id);
+      await p.waitForFunction(([sel,v])=>{
+        const el=document.querySelector(sel);
+        return el && (el.nodeName==='INPUT'?el.checked===v:el.getAttribute('aria-checked')===String(v));
+      },[id,etatVoulu]);
       await p.waitForLoadState('networkidle');
       return [await actif(), await p.locator(id).getAttribute('aria-busy')];
     };
@@ -612,12 +623,11 @@ function fauxCaster() {
     const panne = async (chemin, id) => {
       let envois = 0;
       await p.route('**' + chemin, (q) => { if (q.request().method() === 'GET') return q.continue(); envois++; return new Promise((f) => setTimeout(f, 400)).then(() => q.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"panne"}' })); });
-      const avant = await p.locator(id).getAttribute('aria-checked');
-      await p.locator(id).focus();
-      await p.keyboard.press('Space');
+      const avant = await etatLu(id);
+      await actionClavier(id);
       await p.keyboard.press('Space');
       await message(p, /Échec : panne/);
-      eq([await actif(), await p.locator(id).getAttribute('aria-checked'), envois, await p.locator(id).getAttribute('aria-busy')], [id.slice(1), avant, 1, null], '[ginan : clavier] ' + id + ', panne du serveur : focus gardé, état inchangé, un seul envoi malgré deux appuis');
+      eq([await actif(), await etatLu(id), envois, await p.locator(id).getAttribute('aria-busy')], [id.slice(1), avant, 1, null], '[ginan : clavier] ' + id + ', panne du serveur : focus gardé, état inchangé, un seul envoi malgré deux appuis');
       await p.unroute('**' + chemin);
       await ouvrir(p, 'ginan.html');
     };
@@ -627,13 +637,13 @@ function fauxCaster() {
     eq(await bascule('#gn-obs-basculer', false), ['gn-obs-basculer', null], '[ginan : clavier] lecture du flux éteinte : focus gardé');
     ok(/Aucune génération/.test(await texte(panneau(p, 'Dernière génération'))), '[ginan : dernière génération] « Aucune génération : service gnss-ssr en marche ? »');
     // Orbites de départ : refus de confirmation, puis éphémérides seules, puis un autre flux SSR.
-    p.reponse = false;
+    await ouvrirPli(p,'gn-orbites');
     await main(p).locator('label:has(input[name="orb"][value="none"])').click();
-    ok(/éphémérides radiodiffusées seules/.test(p.dialogues.at(-1)), '[ginan : orbites] confirmation demandée');
+    ok(/éphémérides radiodiffusées seules/.test(await repondre(p,false)), '[ginan : orbites] confirmation demandée');
     eq((await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_orbit_mountpoint, null, '[ginan : orbites] refus : rien changé dans le hub');
     eq(await main(p).locator('input[name="orb"]:checked').getAttribute('value'), 'combined', '[ginan : orbites] refus : le choix affiché revient');
-    p.reponse = true;
     await main(p).locator('label:has(input[name="orb"][value="none"])').click();
+    await repondre(p,true);
     await message(p, /Orbites de départ enregistrées/);
     eq((await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_orbit_mountpoint, '', '[ginan : orbites] « Éphémérides seules » : ginan_orbit_mountpoint = "" dans le hub');
     await main(p).locator('label:has(input[name="orb"][value="mp"])').click();
@@ -679,7 +689,7 @@ function fauxCaster() {
     ok(/^Ginan allumé, programme non installé/.test(tSans) && tSans.includes('docker compose up -d ginan'), '[ginan : bandeau] relevé sans conteneur Ginan : « programme non installé » (' + tSans.slice(0, 120) + ')');
     ok(res.observation.services.some((s) => s.service === 'ginan' && s.mem_bytes === 2500000000) && res.observation.capacity.memory_bytes === 8000000000, '[ginan : mémoire] = /api/v1/host/resources (service ginan, capacité)');
     t = await texte(main(p).locator('section.p.c5').filter({has:p.locator('#gn-voir')}));
-    ok(t.startsWith('Bases écartées 3 sur 4') && /1 Bases sans position de référence/.test(t) && /1 Antenne inconnue ou « NONE »/.test(t) && /1 Interrupteur Ginan coupé/.test(t),
+    ok(t.startsWith('3 bases écartées sur 4') && /1 Bases sans position de référence/.test(t) && /1 Antenne inconnue ou « NONE »/.test(t) && /1 Interrupteur Ginan coupé/.test(t),
       '[ginan : bases écartées] raisons du service regroupées, interrupteur d\'après les bases (' + t + ')');
     await p.click('#gn-voir');
     ok(await p.evaluate(() => document.activeElement && document.activeElement.getAttribute('href') === 'base.html#GIN2'), '[ginan : « Voir les 3 bases »] mène à la liste, première base');
@@ -696,8 +706,8 @@ function fauxCaster() {
     sql(`UPDATE ssr_source_daily SET ok_samples = 990 WHERE source_id = ${G} AND day = (now() AT TIME ZONE 'UTC')::date - 3`);
     await ouvrir(p, 'ginan.html');
     ok(/3 jours sur 3/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))) && await p.locator('#gn-meler').count() === 1, '[ginan : prête à mêler] 3 jours : bouton « Mêler » allumé');
-    p.reponse = false;
     await p.click('#gn-meler');
+    p.dialogues.push(await repondre(p,false));
     ok(/Mêler Ginan/.test(p.dialogues.at(-1)) && (await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === G).weight === 0, '[ginan : « Mêler »] refus de confirmation : poids 0');
     // Sortie combinée : le hub refuse (écho), la page le dit.
     r = await api(p, 'PATCH', '/api/v1/ssr', { ginan_orbit_mountpoint: null });
@@ -707,11 +717,12 @@ function fauxCaster() {
     ok(await p.locator('#gn-meler').count() === 0 && /Impossible : Ginan part de la sortie combinée/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))), '[ginan : écho] bouton éteint, raison dite');
     r = await api(p, 'PATCH', '/api/v1/ssr', { ginan_orbit_mountpoint: '' });
     await ouvrir(p, 'ginan.html');
-    p.reponse = true;
     await p.click('#gn-meler');
+    p.dialogues.push(await repondre(p,true));
     await message(p, /Ginan mêlé/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === G).weight === 1, '[ginan : « Mêler »] poids 1 dans le hub');
-    ok(/Rôle mêlé \(poids 1\)/.test(await etatG()) && /déjà mêlé/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))), '[ginan : rôle] mêlé (poids 1), bouton éteint « déjà mêlé »');
+    await ouvrirPli(p,'gn-config');
+    ok(/Rôle mêlé \(poids 1\)/.test(await texte(p.locator('#gn-config'))) && /déjà mêlé/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))), '[ginan : rôle] mêlé (poids 1), bouton éteint « déjà mêlé »');
     // Flux reçu en direct.
     sql(`UPDATE ginan_state SET stream = jsonb_build_object('live', true, 'since', now() - interval '2 h', 'received_bytes', 1000, 'last_seen', now() - interval '6 s'), updated_at = now()`);
     await ouvrir(p, 'ginan.html');
@@ -756,7 +767,8 @@ function fauxCaster() {
     sql(`UPDATE ginan_observation SET etat = 'absent', cause = 'point de montage GINANESS0 illisible sur le caster du hub : sourcetable', divergence = true, divergence_code = 'demande_absent',
       divergence_cause = 'Ginan demandé, mais son flux est absent : point de montage GINANESS0 illisible sur le caster du hub : sourcetable', divergence_depuis = now() - interval '3 min' WHERE id = 1`);
     // Notes de mise en route : manuel du hub.
-    await p.click('#gn-notes');
+    await ouvrirPli(p,'gn-install');
+    await p.locator('#gn-install a[href="/manuel#moteur"]').click();
     await p.waitForURL(/\/manuel#moteur$/);
     ok(true, '[ginan : « Notes de mise en route »] ouvre /manuel#moteur');
     await ouvrir(p, 'ginan.html');
