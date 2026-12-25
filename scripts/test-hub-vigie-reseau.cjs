@@ -828,9 +828,23 @@ function ok(cond, quoi) {
         bases:{total,received,silent:total-received},rovers:resultat,lines,off:[]}}));
       await ouvrir(p,'flux.html');
     }
-    const couleurEtat = k => main(p).locator('.k-'+k+' .so span[aria-hidden]').evaluate(e=>{
-      const s=e.getAttribute('style');
-      return /--mut/.test(s) ? 'gris' : /--warn/.test(s) ? 'orange' : /--ok/.test(s) ? 'vert' : /--err/.test(s) ? 'rouge' : s;
+    // Une coupure rougit l'étape fautive. La sortie en aval devient grise.
+    // Une base muette parmi plusieurs colore l'entrée, la sortie reste en service.
+    const couleurEtat = k => main(p).locator('.k-'+k+' .ligne').evaluate(el=>{
+      const point = sel => el.querySelector(sel+' span[aria-hidden]').getAttribute('style');
+      const sortie = point('.so');
+      if (el.parentElement.classList.contains('casse')) {
+        const etape = [...el.querySelectorAll('.cel')].filter(cell=>getComputedStyle(cell).outlineStyle==='solid');
+        if (etape.length!==1 || !sortie.includes('--mut')) return 'rupture incohérente';
+        const ref = document.createElement('span');
+        ref.style.color='var(--err)';
+        el.append(ref);
+        const rouge = getComputedStyle(etape[0]).outlineColor===getComputedStyle(ref).color;
+        ref.remove();
+        return rouge?'rouge':'couleur de rupture absente';
+      }
+      if (el.querySelector('.de span[aria-hidden]') && point('.de').includes('--warn') && sortie.includes('--ok')) return 'orange';
+      return /--mut/.test(sortie) ? 'gris' : /--warn/.test(sortie) ? 'orange' : /--ok/.test(sortie) ? 'vert' : sortie;
     });
     for (const [cause,texte,etat,etape,couleur] of [
       ['ginan_no_stream','flux absent','warn','out','orange'], ['ginan_no_dir','dossier non défini','warn','hub','orange'],
