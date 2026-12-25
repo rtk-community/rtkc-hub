@@ -4,8 +4,8 @@ const verifier=require('./vigie-ergonomie.cjs');
 const assert=require('node:assert/strict');
 verifier(async ({api,page,bloc,ouvrir})=>{
   const base='/api/v1/', ecritures=[];
-  api[base+'public-pages/settings']={settings:[{key:'pages_publiques.rover',value:1,switch:true,title_fr:'Rovers'},
-    {key:'pages_publiques.etat',value:0,switch:true,title_fr:'État'}]};
+  api[base+'public-pages/settings']={settings:[{key:'pages_publiques.rover',value:1,switch:true,title_fr:'Application des rovers'},
+    {key:'pages_publiques.etat',value:0,switch:true,title_fr:'État du service'}]};
   api[base+'public-status/settings']={enabled:false};
   api[base+'public-pages/operator']={name:'Club'};
   api[base+'security/csp']={mode:'rapport',reports:[],retention_days:182};
@@ -23,7 +23,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await ouvrir('pages-publiques.html');
   const e=bloc.getByRole('switch',{name:'État'});
   await e.press('Space');
-  await bloc.locator('[aria-label="État du service"][aria-checked=true]').waitFor();
+  await bloc.locator('[aria-label="État du service : allumée"][aria-checked=true]').waitFor();
   assert.deepEqual(ecritures,[['public-pages/settings',{'pages_publiques.etat':true}]]);
   assert(await e.evaluate(b=>b===document.activeElement));
   await bloc.getByRole('switch',{name:'Application des rovers'}).click();
