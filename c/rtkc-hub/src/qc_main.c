@@ -385,6 +385,7 @@ typedef struct target {
 	double ref[3];
 	pthread_t th;
 	_Atomic bool cancel, done;
+	bool en_cours;
 	size_t en_attente; /* sous le verrou de la file */
 	struct target *next;
 } target;
@@ -398,11 +399,11 @@ static void target_free(target *t)
 }
 
 /* check_duplicate */
-static void check_duplicate(const char *mp, const char *bench, const mh_sat_snap *s, size_t n)
+static void check_duplicate(const char *mp, const char *bench, const mh_sat_snap *s, size_t n, int64_t capture)
 {
 	mh_dup_verdict v;
 	pthread_mutex_lock(&dups_mu);
-	int rc = mh_dup_observe(&dups, mp, now_unix_ms(), s, n, SKY_WINDOW_S * 1500 > 30000 ? SKY_WINDOW_S * 1500 : 30000,
+	int rc = mh_dup_observe(&dups, mp, capture, s, n, SKY_WINDOW_S * 1500 > 30000 ? SKY_WINDOW_S * 1500 : 30000,
 				bench, &v);
 	char *other = (rc == 0 && v.kind == MH_DUP_DUPLICATE) ? strdup(v.other) : nullptr;
 	pthread_mutex_unlock(&dups_mu);
@@ -500,8 +501,13 @@ static int store(const target *t, const mh_qc_window *w, const char *date, bool 
 	mh_buf_init(&rj, 0);
 	if (w->has_receiver)
 		mh_qc_receiver_json(&w->receiver, &rj);
-	const char *u[5] = {t->mp, sc, w->score_detail.data, fr, w->has_receiver ? rj.data : nullptr};
-	int rc = EXEC(SQL_QC_BASE_HEALTH, 5, u, err, el);
+	const char *u[6] = {t->mp, sc, w->score_detail.data, fr, w->has_receiver ? rj.data : nullptr, date};
+	int rc = EXEC("UPDATE bases SET health_score = $2, health_detail = $3,"
+		      " last_qc_at = GREATEST(last_qc_at, to_timestamp($6::bigint / 1000.0)),"
+		      " last_seen_at = CASE WHEN $4 > 0 THEN GREATEST(last_seen_at, to_timestamp($6::bigint / 1000.0))"
+		      " ELSE last_seen_at END, receiver = CASE WHEN $5::jsonb IS NOT NULL"
+		      " THEN COALESCE(receiver, '{}'::jsonb) || $5::jsonb ELSE receiver END WHERE mountpoint = $1",
+		      6, u, err, el);
 	mh_buf_free(&rj);
 	if (rc != 0)
 		return -1;
@@ -538,159 +544,200 @@ static int store(const target *t, const mh_qc_window *w, const char *date, bool 
 	return 0;
 }
 
-/* Deux files indépendantes, une seule destination par base. Une entrée
- * possède tous ses tampons. Le lecteur ne prend jamais le verrou durant SQL.
- * Les limites comprennent l'entrée actuellement traitée. */
-#define QC_PLACES 512
-#define QC_OCTETS (16u * 1024u * 1024u)
-typedef struct {
+/* Une entrée reste comptée jusqu'à la fin de son écriture. Les quatre
+ * rédacteurs prennent la première base libre de la liste, jamais deux fois
+ * la même. La cinquième connexion reste disponible pour les autres travaux. */
+#define QC_PAR_BASE 8
+#define QC_FILS 4
+#define QC_OCTETS (32u * 1024u * 1024u)
+enum genre_ecriture { QUALITE, CIEL, ROTI };
+typedef struct ecriture {
 	target *t;
 	int64_t capture, debut;
 	size_t octets;
-	bool ciel;
+	enum genre_ecriture genre;
+	struct ecriture *suite;
 	union {
 		mh_sky_window sky;
 		mh_qc_window qc;
+		mh_roti_bloc *roti;
 	};
 } ecriture;
 
 typedef struct {
 	pthread_mutex_t mu;
 	pthread_cond_t cv;
-	pthread_t th;
+	pthread_t th[QC_FILS];
 	bool fin;
-	size_t tete, n, octets;
-	uint64_t ecrites[2], perdues[2], tardives[2];
-	ecriture cases[QC_PLACES];
+	size_t n, octets;
+	uint64_t ecrites[3], perdues[3], tardives[3];
+	ecriture *debut, *fin_liste;
 } file_qc;
 
-#define FILE_INIT {.mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER}
-static file_qc files_qc[2] = {FILE_INIT, FILE_INIT};
-
-static file_qc *destination(const target *t)
-{
-	return &files_qc[hash_mp(t->mp) % 2];
-}
+static file_qc file = {.mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER};
+static const char *const noms_file[] = {"QC", "ciel", "ROTI"};
+static bool iono_ranger(const char *mp, const mh_roti_bloc *b);
 
 static void liberer_ecriture(ecriture *e)
 {
-	if (e->ciel)
+	if (e->genre == CIEL)
 		mh_sky_window_free(&e->sky);
+	else if (e->genre == ROTI)
+		free(e->roti);
 	else
 		mh_qc_window_free(&e->qc);
 }
 
+static void perdre(target *t, enum genre_ecriture genre, const char *raison)
+{
+	pthread_mutex_lock(&file.mu);
+	uint64_t n = ++file.perdues[genre];
+	pthread_mutex_unlock(&file.mu);
+	if ((n & (n - 1)) == 0)
+		mh_warn("%s : %s, fenêtre %s perdue (total %" PRIu64 ")", t->mp, raison, noms_file[genre], n);
+}
+
 static void enfiler(ecriture e)
 {
-	file_qc *f = destination(e.t);
 	const mh_qc_window *w = &e.qc;
-	e.octets = e.ciel ? e.sky.sats_json.cap + e.sky.suite_json.cap + e.sky.n * sizeof *e.sky.s :
-			    w->msg_counts.cap + w->last_by_type.cap + w->sats.cap + w->bands.cap +
+	e.octets = sizeof e;
+	if (e.genre == ROTI)
+		e.octets += sizeof *e.roti;
+	else if (e.genre == CIEL)
+		e.octets += e.sky.sats_json.cap + e.sky.suite_json.cap + e.sky.n * sizeof *e.sky.s;
+	else
+		e.octets += w->msg_counts.cap + w->last_by_type.cap + w->sats.cap + w->bands.cap +
 			    w->score_detail.cap + w->msg_bytes.cap + w->json.cap;
-	pthread_mutex_lock(&f->mu);
-	if (f->fin || f->n >= QC_PLACES || e.octets > QC_OCTETS - f->octets) {
-		uint64_t n = ++f->perdues[e.ciel];
-		pthread_mutex_unlock(&f->mu);
-		/* Garder l'ordre des fenêtres acceptées, abandonner la nouvelle.
-		 * Ne pas saturer le journal quand le stockage est arrêté. */
-		if ((n & (n - 1)) == 0)
-			mh_warn("%s : file %s pleine, fenêtre perdue (total %" PRIu64 ")", e.t->mp,
-				e.ciel ? "ciel" : "QC", n);
+	ecriture *p = malloc(sizeof *p);
+	pthread_mutex_lock(&file.mu);
+	if (!p || file.fin || e.t->en_attente >= QC_PAR_BASE || e.octets > QC_OCTETS - file.octets) {
+		pthread_mutex_unlock(&file.mu);
+		perdre(e.t, e.genre, p ? "file pleine ou arrêtée" : "mémoire insuffisante");
+		free(p);
 		liberer_ecriture(&e);
 		return;
 	}
+	*p = e;
+	if (file.fin_liste)
+		file.fin_liste->suite = p;
+	else
+		file.debut = p;
+	file.fin_liste = p;
 	e.t->en_attente++;
-	f->octets += e.octets;
-	f->cases[(f->tete + f->n++) % QC_PLACES] = e;
-	pthread_cond_broadcast(&f->cv);
-	pthread_mutex_unlock(&f->mu);
+	file.octets += e.octets;
+	file.n++;
+	pthread_cond_broadcast(&file.cv);
+	pthread_mutex_unlock(&file.mu);
 }
 
 static void attendre_ecritures(target *t)
 {
-	file_qc *f = destination(t);
-	pthread_mutex_lock(&f->mu);
+	pthread_mutex_lock(&file.mu);
 	while (t->en_attente)
-		pthread_cond_wait(&f->cv, &f->mu);
-	pthread_mutex_unlock(&f->mu);
+		pthread_cond_wait(&file.cv, &file.mu);
+	pthread_mutex_unlock(&file.mu);
+}
+
+/* Sous file.mu. Une base garde sa place jusqu'à la fin de ses effets SQL. */
+static ecriture *suivante(void)
+{
+	ecriture *avant = nullptr;
+	for (ecriture *p = file.debut; p; avant = p, p = p->suite) {
+		if (p->t->en_cours)
+			continue;
+		p->t->en_cours = true;
+		if (avant)
+			avant->suite = p->suite;
+		else
+			file.debut = p->suite;
+		if (file.fin_liste == p)
+			file.fin_liste = avant;
+		p->suite = nullptr;
+		return p;
+	}
+	return nullptr;
+}
+
+static void terminer(ecriture *e, bool inseree, bool tardive)
+{
+	pthread_mutex_lock(&file.mu);
+	if (inseree) {
+		file.ecrites[e->genre]++;
+		file.tardives[e->genre] += tardive ? 1u : 0u;
+	} else
+		file.perdues[e->genre]++;
+	file.octets -= e->octets;
+	file.n--;
+	e->t->en_cours = false;
+	e->t->en_attente--;
+	pthread_cond_broadcast(&file.cv);
+	pthread_mutex_unlock(&file.mu);
+	free(e);
 }
 
 static void *ecrire(void *arg)
 {
-	file_qc *f = arg;
-	pthread_mutex_lock(&f->mu);
+	(void)arg;
 	for (;;) {
-		while (!f->n && !f->fin)
-			pthread_cond_wait(&f->cv, &f->mu);
-		if (!f->n)
-			break;
-		ecriture *e = &f->cases[f->tete];
-		pthread_mutex_unlock(&f->mu);
+		pthread_mutex_lock(&file.mu);
+		ecriture *e;
+		while (!(e = suivante()) && !(file.fin && !file.debut))
+			pthread_cond_wait(&file.cv, &file.mu);
+		pthread_mutex_unlock(&file.mu);
+		if (!e)
+			return nullptr;
 		char err[512] = "", date[32];
 		snprintf(date, sizeof date, "%" PRId64, e->capture);
-		int rc;
+		int rc = 0;
 		bool inseree = false;
-		if (e->ciel) {
+		if (e->genre == CIEL) {
 			mh_sky_window *w = &e->sky;
 			if (w->n)
-				check_duplicate(e->t->mp, e->t->bench, w->s, w->n);
+				check_duplicate(e->t->mp, e->t->bench, w->s, w->n, e->capture);
 			char ws[8];
 			snprintf(ws, sizeof ws, "%d", SKY_WINDOW_S);
 			const char *v[5] = {e->t->mp, ws, w->sats_json.data, w->suite_json.data, date};
 			rc = EXEC(SQL_CIEL_DATE, 5, v, err, sizeof err);
 			inseree = !rc;
-		} else {
+		} else if (e->genre == ROTI)
+			inseree = iono_ranger(e->t->mp, e->roti);
+		else {
 			rc = store(e->t, &e->qc, date, &inseree, err, sizeof err);
 			if (!rc)
 				snap_put(e->t->mp, &e->qc);
 		}
 		if (rc)
 			mh_warn("%s : %s (%s)", e->t->mp, inseree ? "suivi incomplet" : "fenêtre perdue", err);
-		bool tardive = mono_ms() - e->debut >= (e->ciel ? SKY_WINDOW_S : WINDOW_S) * 1000;
+		int periode = e->genre == ROTI ? MH_ROTI_BLOC_S : e->genre == CIEL ? SKY_WINDOW_S : WINDOW_S;
+		bool tardive = mono_ms() - e->debut >= periode * 1000;
 		liberer_ecriture(e);
-		pthread_mutex_lock(&f->mu);
-		if (inseree) {
-			f->ecrites[e->ciel]++;
-			f->tardives[e->ciel] += tardive ? 1u : 0u;
-		} else
-			f->perdues[e->ciel]++;
-		f->octets -= e->octets;
-		f->tete = (f->tete + 1) % QC_PLACES;
-		f->n--;
-		if (!--e->t->en_attente)
-			pthread_cond_broadcast(&f->cv);
+		terminer(e, inseree, tardive);
 	}
-	pthread_mutex_unlock(&f->mu);
-	return nullptr;
 }
 
 static void finir_ecritures(size_t n)
 {
-	for (size_t i = 0; i < n; i++) {
-		file_qc *f = &files_qc[i];
-		pthread_mutex_lock(&f->mu);
-		f->fin = true;
-		pthread_cond_broadcast(&f->cv);
-		pthread_mutex_unlock(&f->mu);
-		pthread_join(f->th, nullptr);
-		for (size_t k = 0; k < 2; k++)
-			mh_info("file %zu %s : %" PRIu64 " écrites dont %" PRIu64 " tardives, %" PRIu64 " perdues",
-				i, k ? "ciel" : "QC", f->ecrites[k], f->tardives[k], f->perdues[k]);
-	}
+	pthread_mutex_lock(&file.mu);
+	file.fin = true;
+	pthread_cond_broadcast(&file.cv);
+	pthread_mutex_unlock(&file.mu);
+	for (size_t i = 0; i < n; i++)
+		pthread_join(file.th[i], nullptr);
+	for (size_t k = 0; k < 3; k++)
+		mh_info("file %s : %" PRIu64 " écrites dont %" PRIu64 " tardives, %" PRIu64 " perdues",
+			noms_file[k], file.ecrites[k], file.tardives[k], file.perdues[k]);
 }
 
 static bool ouvrir_ecritures(void)
 {
-	for (size_t i = 0; i < 2; i++) {
-		files_qc[i].fin = false;
-		if (pthread_create(&files_qc[i].th, nullptr, ecrire, &files_qc[i])) {
+	file.fin = false;
+	for (size_t i = 0; i < QC_FILS; i++)
+		if (pthread_create(&file.th[i], nullptr, ecrire, nullptr)) {
 			finir_ecritures(i);
 			return false;
 		}
-	}
 	return true;
 }
-
 
 /* ------------------------------------------------------------------ météo GNSS : ROTI */
 
@@ -716,8 +763,24 @@ static bool iono_reglage(double *masque)
 	return actif;
 }
 
-static void iono_ranger(const char *mp, const mh_roti_bloc *b)
+/* Le superviseur ne tient jamais le verrou pendant une lecture SQL. */
+static pthread_mutex_t iono_mu = PTHREAD_MUTEX_INITIALIZER;
+static bool iono_actif;
+static double iono_angle;
+
+static void iono_actualiser(void)
 {
+	double angle;
+	bool actif = iono_reglage(&angle);
+	pthread_mutex_lock(&iono_mu);
+	iono_actif = actif;
+	iono_angle = angle;
+	pthread_mutex_unlock(&iono_mu);
+}
+
+static bool iono_ranger(const char *mp, const mh_roti_bloc *b)
+{
+	bool ok = false;
 	mh_buf j;
 	mh_buf_init(&j, (size_t)1 << 20);
 	char cle[600], err[512];
@@ -725,7 +788,7 @@ static void iono_ranger(const char *mp, const mh_roti_bloc *b)
 	if (mh_roti_bloc_json(b, &j) == 0) {
 		mh_buf_putc(&j, 0);
 		const char *v[2] = {cle, j.data};
-		if (!mh_buf_failed(&j) &&
+		ok = !mh_buf_failed(&j) &&
 		    EXEC("INSERT INTO settings (key, value, updated_at)"
 			 " SELECT $1, jsonb_build_array($2::jsonb), now()"
 			 " WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'meteo:iono' AND value->>'enabled' = 'true')"
@@ -734,17 +797,21 @@ static void iono_ranger(const char *mp, const mh_roti_bloc *b)
 			 "     SELECT e, o FROM jsonb_array_elements(CASE WHEN jsonb_typeof(settings.value) = 'array'"
 			 "       THEN settings.value ELSE '[]'::jsonb END || EXCLUDED.value) WITH ORDINALITY AS x(e, o)"
 			 "     ORDER BY o DESC LIMIT 288) d)",
-			 2, v, err, sizeof err) != 0)
-			mh_warn("%s : ROTI non rangé (%s)", mp, err);
+			 2, v, err, sizeof err) == 0;
 	}
 	mh_buf_free(&j);
+	if (!ok)
+		mh_warn("%s : ROTI non rangé", mp);
+	return ok;
 }
 
 /* Réglage relu : allume, éteint ou refait l'analyse ; position de la base mise à jour. */
 static void iono_suivre(const target *t, const mh_qc_analyzer *a, mh_iono_flux **io, double *masque)
 {
-	double m;
-	bool actif = iono_reglage(&m);
+	pthread_mutex_lock(&iono_mu);
+	double m = iono_angle;
+	bool actif = iono_actif;
+	pthread_mutex_unlock(&iono_mu);
 	if (*io && (!actif || m != *masque)) {
 		mh_iono_flux_free(*io);
 		free(*io);
@@ -813,8 +880,15 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 			if (*io) {
 				mh_iono_flux_push(*io, buf, n, now);
 				mh_roti_bloc b;
-				if (mh_roti_prendre(&(*io)->roti, &b))
-					iono_ranger(t->mp, &b);
+				if (mh_roti_prendre(&(*io)->roti, &b)) {
+					mh_roti_bloc *copie = malloc(sizeof *copie);
+					if (copie) {
+						*copie = b;
+						enfiler((ecriture){.t = t, .capture = now, .debut = arrival,
+								   .genre = ROTI, .roti = copie});
+					} else
+						perdre(t, ROTI, "mémoire insuffisante");
+				}
 			}
 		}
 		if (tick_due(&ionot))
@@ -829,7 +903,7 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 			if (mh_sky_close_window(sky, mono_ms(), &w) == 0) {
 				if (w.n || w.bursts)
 					enfiler((ecriture){.t = t, .capture = now_unix_ms(), .debut = mono_ms(),
-							   .ciel = true, .sky = w});
+							   .genre = CIEL, .sky = w});
 				else
 					mh_sky_window_free(&w);
 			}
@@ -849,10 +923,7 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 			if (lecture || w.frames)
 				enfiler((ecriture){.t = t, .capture = capture_ms, .debut = mono_ms(), .qc = w});
 			else {
-				file_qc *f = destination(t);
-				pthread_mutex_lock(&f->mu);
-				f->perdues[0]++;
-				pthread_mutex_unlock(&f->mu);
+				perdre(t, QUALITE, "échéance sans lecture");
 				mh_qc_window_free(&w);
 			}
 			lecture = false;
@@ -2084,11 +2155,16 @@ int main(void)
 	probe *ptasks = nullptr;
 	sprobe *stasks = nullptr;
 	ticker tick = ticker_new(30000);
+	int64_t prochain_iono = 0;
 	while (!stop_all) {
 		if (!tick_due(&tick)) {
 			if (!pause_ms(nullptr, tick.next - mono_ms()))
 				break;
 			continue;
+		}
+		if (mono_ms() >= prochain_iono) {
+			prochain_iono = mono_ms() + IONO_RELIRE_MS;
+			iono_actualiser();
 		}
 		PGresult *res = Q(SQL_QC_TARGETS, 0, nullptr);
 		if (!mh_db_ok(res)) {
@@ -2113,7 +2189,7 @@ int main(void)
 		pthread_join(t->th, nullptr);
 		target_free(t);
 	}
-	finir_ecritures(2);
+	finir_ecritures(QC_FILS);
 	while (ptasks) {
 		probe *p = ptasks;
 		ptasks = p->next;
