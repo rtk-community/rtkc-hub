@@ -136,6 +136,7 @@ Hors `/api/v1` : `GET /health` (sonde), `GET /metrics` (Prometheus), `GET /` (in
 
 `position_from_reference` diffuse l'ARP : une référence au repère au sol (`ref_point` = `marker`) est montée de `arp_height_m` ; sans hauteur, ou si la Station en déclare une autre, le relais attend et le dit (`docs/hub-c/point-reference.md`). Quitter `marker` par `PATCH /bases/{mp}` demande aussi `ref_x`, `ref_y`, `ref_z`.
 `position_from_reference` et `rewrite_position` sont exclusifs, de même que `keep_types` et `drop_types`.
+Une liste `keep_types` vide laisse tout passer. Le hub accepte des règles qui ne laissent aucune observation (flux de position ou d'éphémérides) ; la page **Transformations** de Vigie le signale.
 Le flux corrigé est publié sous `target_mount` (ajouté à la sourcetable avec la position de la base source).
 
 ## Évaluation des rovers
