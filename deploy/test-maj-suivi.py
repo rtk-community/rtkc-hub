@@ -136,6 +136,17 @@ def libre():
     return sh("flock -n '%s' true" % VERROU).returncode == 0
 
 
+def personne():
+    """Plus aucun programme de la mise à jour tuée : « git », qui ne tient pas le verrou, finit seul ce qu'il faisait."""
+    for p in pathlib.Path("/proc").glob("[0-9]*/cwd"):
+        try:
+            if os.readlink(p) == str(I):
+                return False
+        except OSError:
+            pass
+    return True
+
+
 def attendre(condition, delai=30):
     fin = time.monotonic() + delai
     while time.monotonic() < fin:
@@ -295,6 +306,7 @@ def coupures():
         dite = attendre(lambda: suivi()["etat"] == "interrompue", 8)
         s = suivi()
         poser("pause", 0.1)
+        attendre(personne)
         attendre(libre)
         demander(s.get("action") or "?")
         agent()
