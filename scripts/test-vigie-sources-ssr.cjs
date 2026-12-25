@@ -31,6 +31,7 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','zero','demo-i
       host:i===3?'':i===0?'igs-ip.net':'products.igs-ip.net',port:2101,
       daily:cm?[{day:recent.slice(0,10),rms_mean:cm.map(x=>x/100)}]:[],
       state:{status:panne&&i===1?'down':panne&&i===2?'reserved':'up',updated_at:recent,
+        ...(i===4?{n_eph:118}:{n_sats:78,n_orbit:78,n_clock:78,n_code_bias:78,n_phase_bias:78,age_orbit_s:age,age_clock_s:age}),
         last_rx_at:new Date(instant-age*1000).toISOString(),active:true}
     }));
     Object.assign(api['/api/v1/ssr'],{sources,consumers:{sessions:5,ppp_bases:12},
@@ -106,6 +107,12 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','zero','demo-i
       await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr'?
         ['Radial','Tangentiel','Normal','Horloge']:['Radial','Along-track','Cross-track','Clock']);
     const inter=main.locator('.reception input[role=switch]').first();
+    const rendu=el=>{
+      const s=getComputedStyle(el),b=getComputedStyle(el,'::after');
+      return [s.width,s.height,s.backgroundColor,b.width,b.height,b.backgroundColor];
+    };
+    assert.deepEqual(await inter.evaluate(rendu),await main.locator('#ssr-publier').evaluate(rendu));
+    assert.deepEqual((await inter.evaluate(rendu)).slice(0,2),['52px','30px']);
     await inter.click();
     assert.match(await main.locator('[role=alertdialog]').innerText(),seul?/0 bases PPP/:/12 bases PPP/);
     if(etat==='normal')await photo('-confirmation');
