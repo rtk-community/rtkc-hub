@@ -54,7 +54,7 @@
       return '<li class="' + (on ? "on" : "") + ' q-' + (connu ? k : "autre") + '" data-cle="' + esc(k) + '"><span class="nic">' +
         VR.ico(connu ? IC[k] : VR.I.inconnu,{taille:20}) + '</span><div><b>'+esc(nomsCourts[0])+'</b><small>'+esc(nomsCourts[1])+
         '</small>'+lien+'</div><div class="sw"><span>'+etat+'</span>'+
-        (on == null ? "" : S.interrupteur(on,nomsCourts[0],ok?{act:"page",donnee:act,grand:true}:{grand:true}))+'</div></li>';
+        (on == null ? "" : S.interrupteur(on,t+x.deuxPoints+etat,ok?{act:"page",donnee:act,cle:act,grand:true}:{grand:true}))+'</div></li>';
     }
     var rows = liste ? liste.map(function(p){
       var k = p.key.replace(/^pages_publiques\./,""), url = Object.hasOwn(chemins,k)?"/"+chemins[k]:"";
@@ -85,7 +85,7 @@
     pli.ontoggle = function(){avance = pli.open;};
     function modifier(b,k,url,corps) {
       b.disabled = true;
-      cible = b.getAttribute("aria-label");
+      cible = b.getAttribute("data-cle") || b.getAttribute("aria-label");
       return o.api("/api/v1/"+url,{methode:"PUT",corps:corps}).then(function(){
         S.annoncer(k,"ok",lg==="en"?"Setting saved.":"Réglage enregistré."); o.rafraichir();
       },function(e){S.annoncer(k,"err",e.message);o.rendre();});
@@ -126,7 +126,7 @@
       }
     });
     if (cible) { main.querySelectorAll('[role="switch"]').forEach(function(b){
-      if (b.getAttribute("aria-label")===cible) { b.focus();cible=null; }
+      if ((b.getAttribute("data-cle") || b.getAttribute("aria-label"))===cible) { b.focus();cible=null; }
     }); }
   }
   Vigie.page({onglet:"serveur.html",sous:"pages-publiques.html",titre:titres,charger:charger,contenu:contenu,brancher:brancher});

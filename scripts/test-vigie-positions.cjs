@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const verifier = require('./vigie-vues.cjs');
 verifier('2-positions','positions.html',['normal','deplacement','ensemble','sans-mesure','neuf'], (api,etat)=>{
   api['/api/v1/demo/ginan'] = {active:false};
+  api['/api/v1/ppp'] = {settings:{},bases:[]};
+  api['/api/v1/ssr'] = {config:{},sources:[]};
   const moved = ['deplacement','ensemble'].includes(etat);
   const a = etat==='neuf'?0:42, n = etat==='sans-mesure'?a:Math.min(a,4);
   const sol = {mountpoint:'TEST01',state:'moved',source:'rtk',horizontal_m:0.074,up_m:0.012,de:0.059,dn:-0.045,rovers:6,satellite_on:true};
@@ -15,7 +17,7 @@ verifier('2-positions','positions.html',['normal','deplacement','ensemble','sans
   api['/api/v1/bases/TEST01/rtk'] = {points:[]};
   api['/api/v1/ppp/bases/TEST01/adoption'] = {generation:1,min_n_serveur:900};
   api['/api/v1/ppp/bases/TEST01'] = {mean_n:830, fixed:true,at:new Date().toISOString(),lat:0,lon:0,ref_x:6378137,ref_y:0,ref_z:0,mean_x:6378137,mean_y:0.14,mean_z:0};
-},async ({main,appels,etat})=>{
+},async ({main,appels,etat,lectures})=>{
   assert.equal(appels.filter(x=>x.startsWith('/api/v1/positions?')).length,1);
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'positions.html');
   if (etat==='neuf') return assert.equal(await main.locator('.neuf').count(),1);
@@ -27,4 +29,15 @@ verifier('2-positions','positions.html',['normal','deplacement','ensemble','sans
     assert.equal(await main.locator('.ver.err').count(), Number(etat==='deplacement'));
   }
   assert.match(await main.innerText(),/6 cm/);
+  if (etat==='normal') {
+    const debut=lectures.length;
+    assert.ok(!appels.includes('/api/v1/ppp'));
+    const plis=main.locator('.plis details[data-pli]');
+    assert.equal(await plis.count(),3);
+    for(const id of ['ppp-bases','ppp-reglages','ppp-voisines']){
+      await main.locator('#'+id+' summary').click();
+      await main.locator('#'+id+'[open] .pc').filter({hasNotText:/Chargement|Loading/}).waitFor({state:'visible',timeout:3000});
+    }
+    assert.equal(lectures.slice(debut).filter(x=>x==='/api/v1/ppp').length,1);
+  }
 });

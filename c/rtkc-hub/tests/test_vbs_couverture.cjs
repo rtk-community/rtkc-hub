@@ -8,7 +8,7 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 let page;
 const join = (...a) => a.filter((x) => typeof x === "string").join(" ");
-const VR = {
+const rendu = {
   point: (c, t) => "[" + c + "] " + t, tete: (i, titre, droite) => "<h2>" + titre + "</h2><b>" + droite + "</b>", ph: join, vide: join,
   message: (s, t) => "[" + s + "] " + t, inconnu: join, nombre: (x) => String(x), esc: (s) => String(s).replaceAll("<", "&lt;").replaceAll('"', "&quot;"),
   bouton: (t, o) => "<button" + ((o && o.attrs) || "") + ">" + t + "</button>", eteinte: (d) => d.phrases.join(" "), moment: (x) => "@" + x, tel: () => false, MONO: "",
@@ -17,9 +17,14 @@ const VR = {
 const VigieFond = { mercator: (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), mercatorInverse: (m) => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI,
   actif: () => fondReel, place: () => "", surFond: () => "" };
 let fondReel = false;
-vm.runInNewContext(["vbs-trace.js", "vbs-zones.js", "vbs.js"].map((f) => fs.readFileSync(__dirname + "/../vigie/" + f, "utf8")).join("\n"), {
-  Vigie: { page: (p) => { page = p; }, fictif: () => " (fictif)", zoomBoutons: () => "" }, VR, VigieFond
+// Le menu, ses états et ses lectures sont ceux de Vigie. Seul le rendu est simplifié.
+const ctx = vm.createContext({
+  window: {innerWidth:1440, addEventListener() {}},
+  Vigie: { page: (p) => { page = p; }, esc: rendu.esc, fictif: () => " (fictif)", zoomBoutons: () => "" }, VigieFond
 });
+vm.runInContext(fs.readFileSync(__dirname + "/../vigie/reseau-commun.js", "utf8"), ctx);
+Object.assign(ctx.VR, rendu);
+vm.runInContext(["vbs-trace.js", "vbs-zones.js", "vbs.js"].map((f) => fs.readFileSync(__dirname + "/../vigie/" + f, "utf8")).join("\n"), ctx);
 const vbs = { enabled: true, decide_available: true, mountpoint: "VBS", tiles: "hex", frame: "ETRF2000",
   files: { base_cache: { present: true }, coordinates: { present: true } }, bases: {}, sessions: { vbsd_feeds: 1 }, runtime: { state: "unknown" } };
 const T = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");

@@ -24,6 +24,7 @@ module.exports = function verifier(nom, fichier, cas, regler, verifier) {
         await ouvrir(ancre ? vue+'?cas='+encodeURIComponent([etat,lg,theme,largeur].join('-'))+'#'+ancre : fichier);
         assert.equal(await bloc.getAttribute('data-lang'),lg);
         await verifier({...env,main,etat,lg,appels:env.lectures.slice(debut)});
+        if (await page.locator('body.vues').count()) await require('./vigie-style.cjs')(main);
         assert.deepEqual(erreurs,[]);
         await page.evaluate(()=>document.fonts.ready);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),etat+' '+largeur);

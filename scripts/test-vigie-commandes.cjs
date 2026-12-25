@@ -17,7 +17,7 @@ essai(async ({ page, bloc, api, ouvrir, erreurs }) => {
   get('users', []);
   get('roles', []);
   get('vbs', {enabled:false});
-  get('demo/ssr', {active:false});
+
   get('ssr', {sources:[], settings:{}, status:{}, config:{enabled:false}});
   get('ppp', {bases:[]});
   get('conservation', {days:30, max_days:182});
@@ -94,6 +94,7 @@ essai(async ({ page, bloc, api, ouvrir, erreurs }) => {
     });
     await scenario(width+' SSR, accès au formulaire distinct de sa lecture',async()=>{
       await ouvrir('ssr.html');
+      assert.equal(await bloc.locator('[data-demo-illisible]').count(),1);
       const ouvrirFormulaire=bloc.locator('#ssr-lire-st');
       assert.equal((await ouvrirFormulaire.innerText()).trim(),'Aller au formulaire de sourcetable');
       await ouvrirFormulaire.click();
