@@ -121,15 +121,19 @@ essai(async ({ page, bloc, api, ouvrir }) => {
     const b = e.getBoundingClientRect(), x = b.left + b.width / 2;
     return b.top >= 0 && b.bottom <= innerHeight && [b.top + 2, b.bottom - 2].every((y) => e.contains(document.elementFromPoint(x, y)));
   });
+  // La page glisse de quelques pixels à son ouverture : mesurer une fois ce mouvement fini.
+  const posee = () => page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => Number.isFinite(a.effect.getComputedTiming().endTime)).map((a) => a.finished)));
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [lang, refus] of [['fr', /^Refusé/], ['en', /^Refused/]]) {
     await page.evaluate((l) => localStorage.setItem('rtkc.lang', l), lang);
     for (const [regles, attendu] of [[{ keep_types: [1077] }, refus], [{}, /1077, 1097, 1127/]]) {
       await partir(regles);
+      await posee();
       // Pire cas : l'interrupteur touché est tout en bas de l'écran.
       await page.locator('#tr-msm7').evaluate((e) => { e.scrollIntoView({ block: 'end' }); e.focus({ preventScroll: true }); });
       await page.keyboard.press('Space');
       assert.match(await page.locator('#tr-avis').textContent(), attendu);
+      await posee();
       assert(await visible(), lang + ' : message dans la zone visible');
       if (process.env.CAPTURE390 && regles.keep_types) await page.screenshot({ path: process.env.CAPTURE390 + lang + '.png' });
     }

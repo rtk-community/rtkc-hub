@@ -153,7 +153,7 @@
       if (!f.principaux) { l.push(t.siMsm7 + (f.glo7 ? t.gloPasse : "")); }
       if (f.glonass && !f.glo7) { l.push(t.gloCoupe); }
     }
-    return l.length ? '<div id="tr-avis" style="margin-top:14px">' + l.map(function (x) { return VR.message("warn", x); }).join("") + "</div>" : "";
+    return l.length ? '<div id="tr-avis" style="margin-top:14px;scroll-margin:12px">' + l.map(function (x) { return VR.message("warn", x); }).join("") + "</div>" : "";
   }
   function editeur(lg, t, d, x, op) {
     var esc = VR.esc, nouv = !x;
