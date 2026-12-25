@@ -34,7 +34,14 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
     Object.assign(api['/api/v1/ssr'],{sources,consumers:{sessions:5,ppp_bases:12},
       config:{output_mountpoint:flux,ppp_mountpoint:flux,enabled:true,min_providers:2}});
   }
-  return {instant};
+  return {instant,preparer:async main=>{
+    if (etat==='normal' || panne) {
+      const bouton=main.locator('.reception .chb').nth(panne?2:1);
+      assert.equal(await bouton.getAttribute('aria-expanded'),'false');
+      await bouton.click();
+      assert.equal(await bouton.getAttribute('aria-expanded'),'true');
+    }
+  }};
 },async ({main,etat,page,appels,photo})=>{
   assert.equal(await main.locator('[data-demo-illisible][role=alert]').count(),Number(etat==='demo-illisible'));
   if(etat==='demo-illisible') {
@@ -56,7 +63,7 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
     if(seul) assert.equal(await main.locator('.bh .mp').innerText(),
       await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr'?'poids 0,5':'weight 0.5');
     const rang=seul?0:etat==='normal'?1:2;
-    await main.locator('.reception .chb').nth(rang).click();
+    if (seul) await main.locator('.reception .chb').nth(rang).click();
     if(!seul) await photo('-reception');
     assert.equal(await main.locator('.reception .bd .ecs').nth(rang).isVisible(),true);
     assert.equal(await main.locator('.c5 .p, #ssr-lire-st').count(),0);
