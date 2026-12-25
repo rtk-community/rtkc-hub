@@ -555,13 +555,13 @@ function ok(cond, quoi) {
       ok((await V(p).locator('main').textContent()).includes('service-essai'), 'ressources : mémoire des services lue du relevé');
       await p.fill('#f175486', '2');
       await p.fill('#f520351', '4');
-      await bouton(V(p).locator('main'), 'Enregistrer le budget').click();
-      await cliquerPuis(p, bouton(dlg(p), 'Enregistrer le budget'), 'POST', /\/host\/resources$/);
+      await bouton(V(p).locator('main'), 'Enregistrer').click();
+      await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'POST', /\/host\/resources$/);
       const pol = (await api(p, 'GET', '/api/v1/host/resources')).j.policy;
       ok(pol.desired && pol.desired.cpus === 2 && pol.desired.memory_mib === Math.round(4e9 / 1048576), 'ressources : budget de Ginan relu au hub');
       ok((await V(p).locator('main').textContent()).includes('Budget enregistré, pas encore appliqué.'), 'ressources : enregistrement annoncé sans dire « appliqué »');
       eq(await p.inputValue('#f175486'), '2 sur 4', 'ressources : cœurs relus dans la page');
-      await bouton(V(p).locator('main'), 'Appliquer au seul conteneur Ginan').click();
+      await bouton(V(p).locator('main'), 'Appliquer à Ginan…').click();
       await p.waitForTimeout(300);
       ok((await V(p).locator('main').textContent()).includes('Contrôleur de maintenance indisponible'), 'ressources : sans contrôleur, aucune recréation tentée');
     }

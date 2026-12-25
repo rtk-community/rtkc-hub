@@ -77,7 +77,7 @@ essai(async ({page,bloc,api,ouvrir,erreurs})=>{
       ['mises-a-jour','Mettre à jour le système',/Installer les mises à jour du système/,'upgrade'],
       ['serveur','Redémarrer…',/Redémarrer la machine/,'reboot'],
       ['serveur','Nettoyer…',/Nettoyer la machine/,'prune'],
-      ['ginan','Appliquer au seul conteneur Ginan',/Ginan/,'ginan']
+      ['ginan','Appliquer à Ginan…',/Ginan/,'ginan']
     ]) await verifier(width+' '+lib,async()=>{
       await ouvrir(nom+'.html'+(action==='ginan'?'#gn-budget':''));
       const b=bouton(lib), dlg=page.locator('.voile .dlg:visible');
