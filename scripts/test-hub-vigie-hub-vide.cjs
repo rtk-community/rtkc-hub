@@ -141,7 +141,7 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
     ok(/bases\.html/.test(p.url()), 'accueil : le bouton ouvre « Relier une base »');
     for (const [nom, dit] of [
       ['bases.html', 'Aucune base dans cette zone'], ['bases-moderation.html', 'Ce hub n’a encore aucune base'], ['signal.html', 'Aucune base sur ce hub'],
-      ['agents.html', 'Aucune base suivie'], ['ssr.html', 'Aucune source active'], ['ssr.html', 'aucun : combinaison éteinte'], ['ginan.html', 'aucun : rien n’est publié'],
+      ['agents.html', 'Aucune base suivie'], ['ssr.html', 'Aucune source SSR'], ['ssr.html', 'Combinaison désactivée'], ['ginan.html', 'aucun : rien n’est publié'],
       ['vbs.html', 'Le programme vbsd n’est pas installé sur ce serveur'], ['vbs-plus.html', 'Moteur expérimental, non validé'], ['casters-publics.html', 'Rien n’est appliqué d’ici'],
       ['flux.html', 'Reliez une première base']]) {
       await ouvrir(nom);
