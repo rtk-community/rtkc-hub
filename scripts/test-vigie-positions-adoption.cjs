@@ -38,7 +38,14 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     return r.fulfill({json:{etat:'diffusion_en_attente'}});
   });
   const maintenant=()=>new Date().toISOString();
-  Object.assign(solution,{mean_n:930,status:'down',at:new Date(Date.now()-3600000).toISOString()});
+  for (const [status,fixed,at] of [['up',true,new Date(Date.now()-3600000).toISOString()],
+    ['down',true,maintenant()],['up',false,maintenant()]]) {
+    Object.assign(solution,{mean_n:9000,status,fixed,at});
+    await charger();
+    assert.equal(await main.locator('#pos-adopter:enabled').count(),0);
+    assert.deepEqual(calls,[]);
+  }
+  Object.assign(solution,{mean_n:930,fixed:true,status:'down',at:new Date(Date.now()-3600000).toISOString()});
   await charger();
   assert.equal(await main.locator('#pos-adopter:enabled').count(),0);
   assert.equal(calls.length,0);
@@ -61,9 +68,19 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   assert.equal(await main.locator('#pos-adopter:focus').count(),1);
   assert.equal(calls.length,0);
   await bouton.click();
-  await main.locator('#pos-oui').evaluate(el=>{el.click();el.click();});
-  await main.getByText(/diffusion en attente/i).first().waitFor({timeout:3000});
-  assert.equal(await question.count(),0);
+  // Retenir la lecture suivante pour observer le résultat du seul POST.
+  let debloquer;
+  const attente=new Promise(resolve=>{debloquer=resolve;});
+  const positions=api['/api/v1/positions'];
+  api['/api/v1/positions']=async r=>{await attente;return r.fulfill({json:positions});};
+  try {
+    await main.locator('#pos-oui').evaluate(el=>{el.click();el.click();});
+    await main.getByText(/diffusion en attente/i).first().waitFor({timeout:3000});
+    assert.equal(await question.count(),0);
+  } finally {
+    api['/api/v1/positions']=positions;
+    debloquer();
+  }
   assert.deepEqual(calls,[[base+'/adopt?expected_generation=1',null]]);
   for(const [etat,libelle] of [['diffusee_verifiee','Diffusée et vérifiée.'],['aucun_relais','Aucun relais du hub ne diffuse cette base.'],['remplacee','Remplacée depuis par une autre position.']]) {
     etatAdoption.adoptions=[{etat,sourcetable:'Annonce non actualisée'}];
