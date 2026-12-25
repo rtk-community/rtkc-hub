@@ -78,8 +78,8 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 .bsl .bd .faits li.mal{border-inline-start-color:var(--warn)}
 .bsl .bd .act{justify-content:flex-start}
 @media(max-width:600px){
-  .bsl .bh{display:grid;grid-template-columns:36px minmax(0,1fr) 44px;gap:6px 10px}
-  .bsl .bh>.li{grid-column:2/-1;grid-row:2;margin:0;justify-self:start}
-  .bsl .bh>.chb{grid-column:3;grid-row:1}
+  .positions-liste .bh{display:grid;grid-template-columns:36px minmax(0,1fr) 44px;gap:6px 10px}
+  .positions-liste .bh>.li{grid-column:2/-1;grid-row:2;margin:0;justify-self:start}
+  .positions-liste .bh>.chb{grid-column:3;grid-row:1}
   .bsl .tra svg text{font-size:23px}
 }
