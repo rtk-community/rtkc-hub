@@ -65,6 +65,7 @@ function testPage(file, lg, options={}) {
   const api=async (url, opts={}) => {
     calls.push(url);
     if (url === "/api/v1/me") return {role:options.role||"operator"};
+    if (url === "/api/v1/vbs") return {enabled:true};
     if (url === "/api/v1/engines/mountpoints") return options.mounts || {mountpoints:["NEAR"]};
     if (url === "/api/v1/engines/recommendations") {
       assert.equal(opts.methode,"PUT");
@@ -152,7 +153,7 @@ async function navigation(lg, role, file="caster.html") {
   assert.equal(run.Vigie.rendus.faits,1);
   assert.equal(comptes,1);
   // Le menu est juste dès le premier rendu, selon le rôle, sans lien ajouté après coup.
-  assert.equal(/href="vbs-plus\.html"/.test(app.innerHTML),reseau && autorise);
+  assert.equal(/href="vbs-plus\.html"/.test(app.innerHTML),false);
   assert.deepEqual(ajouts,[]);
   run.Vigie.rendre();
   assert.equal(comptes,1);
@@ -162,12 +163,19 @@ async function navigation(lg, role, file="caster.html") {
     assert.equal((app.innerHTML.match(attendu)||[]).length,1);
     return;
   }
-  assert.match(app.innerHTML,/<nav class="tabs"[^>]*>[^]*?<a href="caster\.html"/);
-  assert.match(app.innerHTML,/<a href="moteurs\.html"[^>]*>(Moteurs de correction|Correction engines)<\/a>/);
-  assert.equal((app.innerHTML.match(/href="moteurs\.html"/g)||[]).length,1);
-  assert.equal((app.innerHTML.match(/href="vbs-plus\.html"/g)||[]).length,role==="viewer"?0:1);
-  if (role==="viewer") assert.doesNotMatch(app.innerHTML,/href="vbs-plus\.html"/);
-  else assert.match(app.innerHTML,/<a href="vbs\.html"[^>]*>VBS<\/a><a href="vbs-plus\.html"[^>]*>VBS\+<\/a>/);
+  const tabs=app.innerHTML.match(/<nav class="subs"[^>]*>(.*?)<\/nav>/s);
+  assert.ok(tabs);
+  assert.deepEqual([...tabs[1].matchAll(/href="([^"]+)"/g)].map(m=>m[1]),
+    ["flux.html","moteurs.html","ssr.html","caster.html","meteo.html"]);
+  assert.ok(tabs[1].includes(lg==="en"?"NEAR and VBS":"NEAR et VBS"));
+  assert.equal((tabs[1].match(/href="moteurs\.html"/g)||[]).length,1);
+  vm.runInContext(fs.readFileSync(path.join(root,"reseau-commun.js"),"utf8"),run);
+  const rang=run.VR.rang2(lg,"moteurs.html");
+  assert.match(rang,/class="r2"/);
+  assert.equal((rang.match(/href="vbs-plus\.html"/g)||[]).length,autorise?1:0);
+  assert.match(rang,/href="vbs\.html"[^>]*>VBS<\/a>/);
+  if (!autorise) assert.doesNotMatch(rang,/href="vbs-plus\.html"/);
+  else assert.match(rang,/<a href="vbs\.html"[^>]*>VBS<\/a><a href="vbs-plus\.html"[^>]*>VBS\+<\/a>/);
 }
 async function libelles(lg) {
   const en=lg==="en";
@@ -379,7 +387,7 @@ async function verifier(lg) {
   const near=testPage("moteurs.html",lg,{search:"?engine=near"});
   const sub=await near.render();
   assert.ok(sub.includes("NEAR")); assert.doesNotMatch(sub,/VBSP|vbsp-save|role="switch"/);
-  assert.deepEqual(near.calls,["/api/v1/me","/api/v1/engines"]);
+  assert.deepEqual(near.calls,["/api/v1/me","/api/v1/vbs","/api/v1/engines"]);
 
   const full=testPage("vbs-plus.html",lg);
   const view=await full.render();
@@ -442,15 +450,15 @@ async function verifier(lg) {
   const viewer=testPage("moteurs.html",lg,{role:"viewer"});
   const mounts=await viewer.render();
   assert.ok(mounts.includes("NEAR")); assert.doesNotMatch(mounts,/VBSP|VBS\+|role="switch"/);
-  assert.deepEqual(viewer.calls,["/api/v1/me","/api/v1/engines/mountpoints"]);
+  assert.deepEqual(viewer.calls,["/api/v1/me","/api/v1/vbs","/api/v1/engines/mountpoints"]);
   const denied=testPage("vbs-plus.html",lg,{role:"viewer"});
   assert.doesNotMatch(await denied.render(),/vbsp-save|VBSP/);
-  assert.deepEqual(denied.calls,["/api/v1/me"]);
+  assert.deepEqual(denied.calls,["/api/v1/me","/api/v1/vbs"]);
   const absent=testPage("vbs-plus.html",lg,{catalog:[]});
   assert.ok((await absent.render()).includes(manque));
   const unknown=testPage("moteurs.html",lg,{search:"?engine=new",catalog:[{...engine,id:"new",name:"<svg onload=1>",status_url:"https://invalid.invalid",settings_url:null}]});
   assert.doesNotMatch(await unknown.render(),/<svg onload|vbsp-save/);
-  assert.deepEqual(unknown.calls,["/api/v1/me","/api/v1/engines"]);
+  assert.deepEqual(unknown.calls,["/api/v1/me","/api/v1/vbs","/api/v1/engines"]);
 }
 (async () => {
   for (const lg of ["fr","en"]) { await verifier(lg); console.log("OK Vigie moteurs",lg); }

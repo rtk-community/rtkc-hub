@@ -35,3 +35,5 @@ i.inc{background:transparent!important;border:1.5px dashed var(--mut)}
 .traj .mp,.traj .cel,.det dd{overflow-wrap:anywhere}
 .traj .chb:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
 .traj .so>span{white-space:normal!important}.traj .cel b{overflow-wrap:anywhere}
+
+.rupture-partielle{box-shadow:0 0 0 2px var(--err)}
