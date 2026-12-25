@@ -382,11 +382,7 @@
     var ages = AGES ? VC.note((AGES.enabled ? t.agesAllume : t.agesEteint) + (d.me && d.me.role === "admin" ? " " + VR.bouton(AGES.enabled ? t.agesOff : t.agesOn, { attrs: ' id="ssr-ages-basculer"' }) : "")) : "";
     return '<section class="p c12" id="ssr-detail">' + VR.tete("caster", t.detail, VR.nombre(l.length, lg)) + corps + ages + (op ? "" : VC.note(t.lecture)) + "</section>";
   }
-  function champ(id, libelle, valeur, o) {
-    o = o || {};
-    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + Vigie.esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (o.attrs || "") + ">" +
-      (o.aide ? '<span class="hint">' + o.aide + "</span>" : "") + "</div>";
-  }
+  var champ = VC.champ;
   function coche(id, libelle, on) {
     return '<label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + ">" + libelle + "</label>";
   }

@@ -175,9 +175,14 @@ var VC = (function () {
     }, true);
   }
   function pli(id,titre,note,corps) {
-    var ouvert = ouverts[id] || location.hash === "#" + id;
+    var ouvert = ouverts[id] ?? (location.hash === "#" + id);
     return '<details class="plus" id="' + id + '" data-pli="' + id + '"' + (ouvert ? ' open' : '') + '><summary><div>' +
       VR.esc(titre) + (note ? '<span>' + VR.esc(note) + '</span>' : '') + '</div></summary><div class="pc">' + corps + '</div></details>';
+  }
+  function champ(id, libelle, valeur, o) {
+    o = typeof o === "string" ? {attrs:o} : o || {};
+    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + Vigie.esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (o.attrs || "") + ">" +
+      (o.aide ? '<span class="hint">' + o.aide + "</span>" : "") + "</div>";
   }
   function rg(icone,titre,texte,action) {
     return '<div class="rg"><span class="ri n">' + VR.ico(icone) + '</span><div><b>' + VR.esc(titre) +
@@ -189,7 +194,7 @@ var VC = (function () {
       '</h3><p>' + VR.esc(texte) + '</p>' + acts(actions) + '</section>';
   }
   return {
-    IC:IC, inter:inter, sw:sw, dem:dem, pli:pli, rg:rg, acts:acts, conf:conf,
+    IC:IC, inter:inter, sw:sw, dem:dem, pli:pli, champ:champ, rg:rg, acts:acts, conf:conf,
     TXT: TXT, MP_RE: MP_RE, SEUILS: SEUILS, JOUR_MIN: JOUR_MIN, JOURS_MELER: JOURS_MELER,
     onglets: onglets, verdict: verdict, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
     cm: cm, secondes: secondes, ilya: ilya, jour: jour, operateur: operateur, jourBon: jourBon, affilee: affilee, aujourdhui: aujourdhui,
