@@ -14,6 +14,10 @@
 	" w.evidence->'ppp_n' solutions,w.evidence->'ppp_off_ratio' ratio, " \
 	" CASE w.evidence->>'pos_source' WHEN 'réseau' THEN 'network' WHEN 'rtk' THEN 'rtk' WHEN 'ppp' THEN 'ppp' END source, " \
 	" w.evidence->'ppp_dh_med' horizontal_m,w.evidence->'ppp_du_med' up_m, " \
+	" CASE WHEN p.fixed AND p.at>now()-interval '10 minutes' AND p.at<=now() THEN sqrt(p.de*p.de+p.dn*p.dn) END ppp_horizontal_m, " \
+	" CASE WHEN r.fixed AND r.at>now()-interval '10 minutes' AND r.at<=now() THEN sqrt(r.de*r.de+r.dn*r.dn) END rtk_horizontal_m, " \
+	" CASE WHEN p.sigma_e>=0 AND p.sigma_n>=0 THEN sqrt(p.sigma_e*p.sigma_e+p.sigma_n*p.sigma_n) END ppp_sigma_h, " \
+	" CASE WHEN r.sigma_u>=0 THEN r.sigma_u END rtk_sigma_u, " \
 	" p.status ppp,r.status rtk, " \
 	" p.fixed AND p.at>now()-interval '10 minutes' AND p.at<=now() ppp_live, " \
 	" r.fixed AND r.at>now()-interval '10 minutes' AND r.at<=now() rtk_live, " \
