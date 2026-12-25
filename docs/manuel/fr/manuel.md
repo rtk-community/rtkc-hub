@@ -268,8 +268,24 @@ obligatoire** : toute source de cette base arrivant hors tunnel est coupée et s
 
 ### Actions groupées
 
-Cocher des bases (ou filtrer) puis **Actions groupées** : QC, PPP, contrôle RTK, exclusion VBS,
-VPN obligatoire, sur 5000 bases au plus.
+Cocher des bases dans la liste (ou filtrer) puis **Actions groupées** : QC, PPP, contrôle RTK, exclusion
+VBS, VPN obligatoire, NEAR, sur 5000 bases au plus.
+
+### Retirer une base de NEAR
+
+`NEAR` donne à chaque rover la base la plus proche. Fiche de la base › **Réglages et accès** ›
+**Servie par NEAR** : l'interrupteur montre d'abord combien de rovers changeront de base et la plus
+longue distance ensuite ; rien n'est enregistré avant le bouton **Retirer de NEAR**. **Annuler ce
+changement** reste 30 secondes. Pour plusieurs bases : les cocher, puis **retirer de NEAR** dans les
+actions groupées.
+
+- Un rover au travail peut perdre son fixe un instant, et sa position peut sauter.
+- La base continue d'émettre : on peut encore la demander par son nom.
+- Une base dont l'antenne a bougé sort d'office de NEAR et y revient seule après une heure de position
+  stable, si le suivi PPP ou le contrôle RTK est actif.
+- Une base **à valider** est déjà donnée par NEAR. La mettre en quarantaine la coupe pour tout le monde.
+- Quand **tout le réseau est réservé** aux comptes, NEAR ne suit pas la liste de bases d'un compte : pour
+  limiter vraiment ce compte, ne pas lui donner `NEAR`.
 
 ---
 

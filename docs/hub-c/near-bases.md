@@ -89,7 +89,26 @@ toute session qui reçoit encore la base est coupée.
 - Le conseil des rovers (`served_by_near`) ne connaît pas les bases que le moteur VBS écarte de son
   côté.
 
-## 6. Essais
+## 6. Écrans (Vigie)
+
+- **Fiche d'une base, onglet « Réglages et accès »** : « Servie par NEAR » et « Utilisée par le VBS »,
+  dans le même sens (allumé : la base sert ; la clé d'API `vbs_excluded` garde le sens inverse).
+  L'interrupteur NEAR n'enregistre rien : il ouvre l'aperçu, avec le motif facultatif, et un bouton
+  enregistre. Il est gris quand il ne pourrait rien changer : base réservée, en quarantaine, archivée,
+  relayée, ou antenne déplacée dont la position est encore contrôlée. S'il ne reste aucune base à
+  NEAR, une case à cocher est exigée.
+- **Liste des bases** : une pastille par base, un filtre, et deux actions groupées, « servir par NEAR »
+  et « retirer de NEAR ». L'aperçu porte sur les bases du moment du clic ; une base ajoutée ensuite
+  n'est pas concernée.
+- Après un enregistrement, **« Annuler ce changement » reste 30 secondes**. Un caster qui n'a pas repris
+  sa table est dit : « Enregistré, pas encore appliqué ».
+- **Base à valider** : NEAR la donne déjà, la fiche le signale.
+- **Comptes NTRIP** : NEAR ne suit pas la liste de bases d'un compte. La page le dit seulement quand
+  tout le réseau est réservé : sinon NEAR ne donne que des bases ouvertes à tous.
+- Un propriétaire ou un lecteur voit l'état et le motif, sans pouvoir rien changer.
+
+## 7. Essais
 
 `make near-check` (calculs), `make fuzz-near`, `make near-valgrind`, et `make essai-near` : vrai
-caster, hub, `mh-poller`, sources et rovers NTRIP sur 127.0.0.1.
+caster, hub, `mh-poller`, sources et rovers NTRIP sur 127.0.0.1. `make vigie-near-check` : les écrans, dans
+Chromium, contre un faux hub sur 127.0.0.1.
