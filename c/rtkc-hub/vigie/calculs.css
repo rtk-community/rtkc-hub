@@ -60,7 +60,7 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 /* téléphone : le texte des tracés reste lisible */
 .tra svg,.cib svg{overflow:visible}@media (max-width:899px){.tra svg:not([width]) text{font-size:25px}.tra svg:not([width]){width:92%}.cib svg text,.cib svg .cm{font-size:15px}.conf .act{flex-wrap:wrap}}
 .ver>svg{color:var(--e)}.p .nt{overflow-wrap:anywhere}
-.vue figure{min-width:0}.vue svg{max-width:100%}
+.vue figure{min-width:0}
 
 #pos-find,.moy h2,#pos-activer{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 #pos-find input{flex:1}
