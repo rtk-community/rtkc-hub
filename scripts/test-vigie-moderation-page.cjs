@@ -23,13 +23,18 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
   api['/api/v1/network']={stations:[]};
   api['/api/v1/bases-settings']={notify_owner:false};
   api['/api/v1/watch/uncertainty']={enabled:false,min_solutions:3,min_share:0.8};
-  api['/api/v1/overview']={bases_by_state:{active:total}};
+  const parEtat={archived:etat==='probleme'?2:0};
+  for (const b of items) parEtat[b.state]=(parEtat[b.state]||0)+1;
+  api['/api/v1/overview']={bases_by_state:parEtat};
   api['/api/v1/moderation/base-rules']=etat==='muet'?r=>r.fulfill({status:503,json:{}}):
     etat==='partiel'?r=>r.fulfill({status:503,json:{code:'indisponible'}}):
     {rules:['muette','deplacee','mobile','altitude','hors_plaque','mer'].map(code=>({code,enabled:!ok,updated_at:null})),
       moved_action:ok?'notify':'custom',thresholds:{silent_min:30,altitude_m:50},findings:ok?[]:[
-        {mountpoint:'TEST5',code:'hors_plaque',deviation_mm_yr:9,seen_at:null},
-        {mountpoint:'TEST6',code:'altitude',measured_m:42,declared_m:820,source:'ppp'}],history:[]};
+        {mountpoint:'TEST7',code:'hors_plaque',deviation_mm_yr:9,seen_at:null},
+        {mountpoint:'TEST6',code:'altitude',measured_m:42,declared_m:820,source:'ppp'}],history:etat==='probleme'?Array.from({length:7},(_,i)=>({
+          mountpoint:'EXEMPLE'+i,from:'active',to:'degraded',by:'watch',reason:i===1?'future_code':'silent',
+          at:new Date(Date.now()-(i+1)*3600000).toISOString()
+        })):[]};
 },async ({main,page,etat,appels,photo})=>{
   if(etat==='proprietaire') {assert(!appels.some(p=>p.startsWith('/api/v1/watch')||p.startsWith('/api/v1/bases?')));return;}
   assert(appels.includes('/api/v1/watch/bases?codes=1&limit=5000'));
@@ -48,6 +53,23 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
   }
   for(const taille of await main.locator('.at .lg1 .mi').evaluateAll(l=>l.map(el=>[el.offsetWidth,el.offsetHeight]))) {
     assert.deepEqual(taille,[44,44]);
+  }
+  if(etat==='probleme') {
+    const historique=main.locator('#bm-historique'), ensemble=main.locator('#bm-ensemble');
+    assert.equal(await historique.locator('.hi li').count(),6);
+    assert.match(await historique.innerText(),/future_code/);
+    if(await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr') {
+      assert.doesNotMatch(await historique.innerText(),/silent/);
+      assert.match(await ensemble.innerText(),/hors du total/);
+    }
+    await historique.locator('[data-op=suite-h]').click();
+    assert.equal(await historique.locator('.hi li').count(),7);
+    assert.equal(await ensemble.locator('.rep i').evaluateAll(l=>l.reduce((s,i)=>s+Number(i.style.flexGrow),0)),10);
+    assert.equal(await main.locator('meter').count(),0);
+    const suite=main.locator('[data-op=suite]');
+    if (await suite.isVisible()) await suite.click();
+    assert.equal(await main.locator('.mo .jg').count(),3,await main.locator('.at .mo').allTextContents().then(l=>l.join(' / ')));
+    assert.match(await main.locator('.m-dep .mo').first().innerText(),/31 cm/);
   }
   if(etat==='grand') {
     assert(appels.includes('/api/v1/bases?limit=2000&offset=2000'));

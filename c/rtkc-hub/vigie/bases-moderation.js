@@ -507,18 +507,43 @@
     default:return "";
     }
   }
+  function jauge(val,seuil,unite) {
+    if (!Number.isFinite(val) || !Number.isFinite(seuil) || seuil<=0) {return "";}
+    var max=Math.max(seuil*2,val), repere=seuil/max*100;
+    return '<span class="jg"><i style="width:'+val/max*100+'%"></i><u style="left:'+repere+
+      '%"></u><em style="left:'+repere+'%">'+tr("seuil ","limit ")+VB.nb(seuil,0,lg())+' '+unite+'</em></span>';
+  }
   function mesure(x,d) {
     var w=x.w, f=x.f, e=w.evidence||{}, r=esc(raison(w,lg()));
-    if(x.k==="dep" && w.confidence>=0.8) {
+    var nb=function(v,n){return Number.isFinite(v)?VB.nb(v,n||0,lg()):"?";};
+    if (x.k==="dep" && w.confidence>=0.8) {
       var vals=[e.ppp_dh_med,e.ppp_du_med].filter(Number.isFinite).map(Math.abs);
-      var seuil=d.config?.move_warn_m;
-      return r+indices(e,T[lg()],lg())+" · "+Math.round(w.confidence*100)+" %"+
-        (vals.length&&seuil>0?'<meter min="0" max="'+Math.max(seuil*2,...vals)+'" high="'+seuil+'" value="'+Math.max(...vals)+
-          '" aria-label="'+tr("Écart","Offset")+'"></meter>':"");
+      if (!vals.length) {return r;}
+      var cm=100*Math.max(...vals), source=({ppp:"PPP",rtk:"RTK",network:tr("le réseau","the network")})[e.pos_source];
+      return "<strong>"+nb(cm)+" cm</strong>"+tr(" d’écart avec sa position déclarée"," from its declared position")+
+        "<small>"+(typeof source==="string"?tr("Mesuré par ","Measured by ")+source+", ":"")+nb(e.ppp_n)+
+        tr(" solutions, confiance "," solutions, confidence ")+nb(w.confidence*100)+" %</small>"+jauge(cm,100*d.config?.move_warn_m,"cm");
     }
-    if (x.k==="alt") {return tr("Déclarée","Declared")+" "+esc(f.altitude.declared_m)+" m · "+tr("mesurée","measured")+" "+
-      esc(f.altitude.measured_m)+" m · "+esc(f.altitude.source||"?");}
-    if (x.k==="mvt") {return esc(f.hors_plaque.deviation_mm_yr)+tr(" mm/an"," mm/year");}
+    if (x.k==="quar") {
+      var dec=d.regles?.decisions?.[x.mp];
+      return (dec?.by==="operator"?tr("Coupée par l’équipe","Cut by the team"):
+        ["watch","regles","hub"].includes(dec?.by)?tr("Coupée par le hub","Cut by the hub"):tr("Coupée","Cut"))+
+        (dec?.at?"<small>"+tr("Depuis ","Since ")+VB.quand(dec.at,lg())+"</small>":"");
+    }
+    if (x.k==="mer") {return tr("Sa position tombe en mer<small>Est-elle fixe, ou sur un navire ?</small>",
+      "Its position is at sea<small>Is it fixed or on a ship?</small>");}
+    if (x.k==="val") {return tr("Nouvelle base, jamais vérifiée","New base, never checked")+"<small>Score · "+nb(x.b.health_score)+" / 100</small>";}
+    if (x.k==="alt") {
+      var alt=f.altitude, ecart=Number.isFinite(alt.declared_m)&&Number.isFinite(alt.measured_m)?Math.abs(alt.declared_m-alt.measured_m):null;
+      return tr("Déclarée à ","Declared at ")+nb(alt.declared_m)+tr(" m, mesurée à "," m, measured at ")+nb(alt.measured_m)+
+        tr(" m<small>Sans doute une erreur de saisie</small>"," m<small>Probably a typing error</small>")+jauge(ecart,d.regles?.thresholds?.altitude_m,"m");
+    }
+    if (x.k==="mvt") {
+      var vitesse=f.hors_plaque.deviation_mm_yr;
+      return tr("Bouge de ","Moves ")+nb(vitesse,1)+tr(" mm par an autrement que ses voisines"," mm per year differently from its neighbours")+
+        tr("<small>Mesuré sur 120 jours. Peut-être un glissement de terrain</small>","<small>Measured over 120 days. Possible landslide</small>")+
+        jauge(Number.isFinite(vitesse)?Math.abs(vitesse):null,5,tr("mm/an","mm/year"));
+    }
     if (x.k==="muet") {return (x.depuis===null?"?":VB.duree(x.depuis,lg()))+" · "+(f.muette?tr("Dégradée par le hub","Degraded by the hub"):
       tr("Le hub n’a pas changé son état.","The hub has not changed its state."));}
     if (x.k==="autre") {return esc(x.acquitter[0]?.message||"");}
@@ -632,24 +657,36 @@
     var r=st.historique||d.regles?.history||[], t=T[lg()];
     return '<section class="p" id="bm-historique">'+VR.tete("horloge",tr("Derniers changements","Recent changes"))+
       (!d.regles?"?":!r.length?tr("Aucun changement.","No changes."):"")+
-      r.slice(0,st.changements).map(function(e){
-        return '<p><b>'+esc(e.mountpoint)+'</b> · '+esc(t.etats[e.to]||e.to)+' · '+esc(e.reason||"")+' · '+
-          auteur(e.by,t)+' · '+VB.quand(e.at,lg())+'</p>';
-      }).join("")+(r.length>st.changements||(st.historique?st.suite:d.regles?.history_next)?bouton(tr("Afficher la suite","Show more"),"suite-h"):"")+'</section>';
+      '<ul class="hi">'+r.slice(0,st.changements).map(function(e){
+        var motif=Object.hasOwn(t.raisons,e.reason)?t.raisons[e.reason]:e.reason;
+        var k=({active:"bon",validation:"val",degraded:"res",quarantine:"dep",archived:"autre"})[e.to]||"autre";
+        var par=e.by==="operator"?tr("par l’équipe","by the team"):["watch","regles","hub"].includes(e.by)?tr("par le hub","by the hub"):auteur(e.by,t);
+        return '<li class="m-'+esc(k)+'"><span style="color:var(--n)">'+VR.ico(IC[k]||VR.I.base,{taille:19})+'</span><span><b>'+
+          esc(e.mountpoint)+'</b> '+esc(t.etatsMin[e.to]||e.to)+(motif?" · "+esc(motif):"")+
+          "</span><small>"+par+" · "+VB.quand(e.at,lg())+"</small></li>";
+      }).join("")+'</ul>'+(r.length>st.changements||(st.historique?st.suite:d.regles?.history_next)?
+        '<div class="pied">'+bouton(tr("Afficher la suite","Show more"),"suite-h")+'</div>':"")+'</section>';
   }
   function ensemble(d,op) {
     var t=T[lg()], stats=d.compte, stations=(d.reseau?.stations||[]).slice();
     stations.sort(function(a,b){return Number(a.verdict==="stable")-Number(b.verdict==="stable");});
     var total=stats?Object.entries(stats).reduce(function(n,p){return p[0]==="archived"?n:n+p[1];},0):null;
     var effectifs=Array.from(d.lignes.values());
-    var mer=effectifs.filter(function(x){return x.f.mer || x.sit==="offshore";}).length;
-    var muettes=effectifs.filter(function(x){return x.f.muette || x.w.verdict==="silent";}).length;
-    return '<section class="p" id="bm-ensemble">'+VR.tete("reglages",tr("Toutes les bases","All bases"),String(total??"?"))+
-      Object.keys(t.etats).map(function(k){
-        var n=stats?(stats[k]||0):"?";
-        return '<a href="bases.html">'+t.etats[k]+' '+n+'</a> '+(total&&k!=="archived"?'<meter min="0" max="'+total+'" value="'+n+'"></meter> ':"");
-      }).join(" ")+
-      '<p>'+tr("dont ","including ")+(d.erreurs.length?"?":mer)+tr(" en mer, "," at sea, ")+(d.erreurs.length?"?":muettes)+tr(" muettes"," silent")+'</p>'+
+    var mer=effectifs.filter(function(x){return x.b.state==="validation" && (x.f.mer || x.sit==="offshore");}).length;
+    var muettes=effectifs.filter(function(x){return x.b.state==="degraded" && (x.f.muette || x.w.verdict==="silent");}).length;
+    var nomsEtat={active:tr("en service","in service"),validation:tr("à valider","to validate"),degraded:tr("dégradées","degraded"),
+      quarantine:tr("en quarantaine","quarantined"),archived:tr("archivées, hors du total","archived, excluded from total")};
+    var ordre=Object.keys(nomsEtat);
+    return '<section class="p" id="bm-ensemble">'+VR.tete("base",tr("Toutes les bases","All bases"),total===null?"?":VB.nb(total,0,lg()))+
+      '<div class="rep" aria-hidden="true">'+ordre.map(function(k){
+        var n=stats?.[k];
+        return k!=="archived"&&n>0?'<i class="'+k+'" style="flex:'+n+'"></i>':"";
+      }).join("")+'</div><ul class="rl">'+ordre.map(function(k){
+        var n=stats?VB.nb(stats[k]||0,0,lg()):"?";
+        var precision=k==="validation"?tr(" en mer"," at sea"):k==="degraded"?tr(" muettes"," silent"):"";
+        return '<li><i class="'+k+'"></i><a href="bases.html"><b>'+n+'</b> '+nomsEtat[k]+"</a>"+
+          (precision?"<small>"+tr("dont ","including ")+(d.erreurs.length?"?":VB.nb(k==="validation"?mer:muettes,0,lg()))+precision+"</small>":"")+"</li>";
+      }).join("")+"</ul>"+
       '<details id="bm-reseau"'+(st.voisines?" open":"")+'><summary>'+tr("Contrôle entre voisines","Neighbour checks")+' · '+
       (stations.length?stations.length+" · "+esc(d.reseau.window_min??"?")+" min":tr("non contrôlées","not checked"))+'</summary>'+
       stations.slice(0,12).map(function(n){
