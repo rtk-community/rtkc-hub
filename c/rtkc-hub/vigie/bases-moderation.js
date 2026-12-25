@@ -846,8 +846,8 @@
         st.erreur+=tr(" · Allumées "," · Enabled ")+faits.join(", ");
         st.confirmation=null;CTX.outils.rafraichir();
       }
-      // L'écart montré n'est plus le bon : fermer la question et relire.
-      else if (a==="adopter"&&e.statut===409) {st.confirmation=null;CTX.outils.rafraichir();}
+      // Le refus reste dit dans la question ; la page relue montrera le nouvel écart à la prochaine demande.
+      else if (a==="adopter"&&e.statut===409) {CTX.outils.rafraichir();}
       st.attente=false;rendre();
       // Le bouton validé vient de disparaître du DOM. Échap doit rester utilisable après un refus.
       if (st.confirmation) { CTX.main.querySelector("#bm-question")?.focus(); }

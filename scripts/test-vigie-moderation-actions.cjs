@@ -127,18 +127,27 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   assert.equal(await bloc.locator('[data-mp=RETOUR][data-op=remettre]').count(),0);
   console.log('Un seul message simulé et choix de reprise conservé après relecture');
   assert.equal(await bloc.locator('.mdt-liste #vb-annonce[role=status]').count(),1);
-  // Une base adoptée depuis les voisines : l'écart montré part avec la demande ; un refus 409 ferme la question.
+  // Une base adoptée depuis les voisines : l'écart montré part avec la demande ; un refus 409 est dit
+  // dans la question, et la page relue propose le nouvel écart.
   api[racine+'network'].stations=[{mountpoint:'POS2',identifiable:true,verdict:'moved',de:0.1,dn:-0.04,du:0.02,updated_at:new Date().toISOString()}];
   await ouvrir('bases-moderation.html');
   const voisines=bloc.locator('#bm-reseau');
   await voisines.locator('summary').click();
   await voisines.locator('[data-op=adopter]').click();
   const adopte=page.waitForResponse(r=>r.url().endsWith('/network/adopt'));
+  const relue=adopte.then(()=>page.waitForResponse(r=>r.url().endsWith('/api/v1/network')));
+  api[racine+'network'].stations[0].de=0.2;
   await bloc.locator('[data-op=oui]').click();
   await adopte;
   assert.deepEqual(ecritures.at(-1),['POST','/api/v1/network/adopt',{mountpoints:['POS2'],expected_de:0.1,expected_dn:-0.04,expected_du:0.02}]);
-  await page.getByText('écart changé').first().waitFor();
+  await page.locator('.ap [role=alert]').getByText('écart changé').waitFor();
+  await relue;
+  await bloc.locator('.ap').getByRole('button',{name:'Annuler'}).click();
   await bloc.locator('#bm-question').waitFor({state:'detached'});
+  await voisines.locator('[data-op=adopter]').click();
+  await bloc.locator('[data-op=oui]').click();
+  await page.locator('.ap [role=alert]').getByText('écart changé').waitFor();
+  assert.equal(ecritures.at(-1)[2].expected_de,0.2);
   api[racine+'network'].stations=[];
   console.log('Écart des voisines envoyé avec la demande, refus dit');
   const erreurs={
