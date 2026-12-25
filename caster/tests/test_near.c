@@ -269,6 +269,68 @@ static void essai_index_contre_lineaire(void)
 	near_table_liberer(&t);
 }
 
+// Droits des comptes (clé near_respect_rights) : plusieurs index de parties du même tableau, qui se
+// recouvrent, cherchés l'un après l'autre, rendent les mêmes bases qu'un parcours de leur réunion ;
+// une base présente dans deux d'entre eux n'est rendue qu'une fois.
+static void essai_index_partiels(void)
+{
+	enum { N = 400, Q = 4000 };
+	static struct near_candidat c[N];
+	static struct near_candidat reunion[N];
+	static size_t parties[3][N];
+	size_t nb[3] = {0};
+	size_t nr = 0;
+	for (size_t k = 0; k < N; k++) {
+		// Une position sur dix en double : égalités départagées par l'ordre du tableau.
+		c[k].pos = k % 10 == 9 ? c[k - 1].pos : pos(hasard(42, 51), hasard(-5, 8));
+		c[k].nom = "X";
+		c[k].base = &c[k];
+		bool dans[3] = {k % 3 == 0, k % 5 == 0, k == 7 || k == 21};
+		for (size_t i = 0; i < 3; i++) {
+			if (dans[i]) {
+				parties[i][nb[i]++] = k;
+			}
+		}
+		if (dans[0] || dans[1] || dans[2]) {
+			reunion[nr++] = c[k];
+		}
+	}
+	struct near_table t[3];
+	for (size_t i = 0; i < 3; i++) {
+		VERIFIE(near_table_construire_choix(&t[i], c, parties[i], nb[i]));
+	}
+	size_t differents = 0;
+	for (size_t q = 0; q < Q; q++) {
+		struct near_position p = q % 7 == 0 ? c[q % N].pos : pos(hasard(42, 51), hasard(-5, 8));
+		struct near_resultat a = {0};
+		struct near_resultat b;
+		for (size_t i = 0; i < 3; i++) {
+			near_chercher_aussi(&t[(i + q) % 3], p, &a);
+		}
+		near_chercher_lineaire(reunion, nr, p, &b);
+		differents += a.nb != 2 || b.nb != 2 || a.c[0]->base != b.c[0]->base || a.c[1]->base != b.c[1]->base ||
+			      a.d[0] != b.d[0] || a.d[1] != b.d[1];
+	}
+	VERIFIE_ENTIERS(differents, 0);
+	// Le même index deux fois, une seule base : rendue une fois. Partie vide : rien.
+	size_t une = 7;
+	struct near_table seule;
+	struct near_table vide;
+	VERIFIE(near_table_construire_choix(&seule, c, &une, 1));
+	VERIFIE(near_table_construire_choix(&vide, c, &une, 0));
+	struct near_resultat r = {0};
+	near_chercher_aussi(&vide, c[0].pos, &r);
+	VERIFIE_ENTIERS(r.nb, 0);
+	near_chercher_aussi(&seule, c[0].pos, &r);
+	near_chercher_aussi(&seule, c[0].pos, &r);
+	VERIFIE(r.nb == 1 && r.c[0] == &c[7]);
+	near_table_liberer(&seule);
+	near_table_liberer(&vide);
+	for (size_t i = 0; i < 3; i++) {
+		near_table_liberer(&t[i]);
+	}
+}
+
 static void essai_hysteresis(void)
 {
 	int a = 0;
@@ -296,9 +358,11 @@ static void essai_hysteresis(void)
 	// Sans base : la plus proche. La plus proche est déjà la courante : gardée.
 	VERIFIE(near_decider(&r, nullptr, false, 0, 500) == &b);
 	VERIFIE(near_decider(&r, &b, true, 1000.0f, 500) == &b);
-	// Aucun candidat : la courante reste (le rover n'est pas laissé sans flux).
+	// Aucun candidat : une courante qui n'est plus candidate est quittée (plus rien à servir) ;
+	// encore candidate (index vide faute de mémoire), elle reste.
 	struct near_resultat vide = {0};
-	VERIFIE(near_decider(&vide, &a, false, 0, 500) == &a);
+	VERIFIE(near_decider(&vide, &a, false, 0, 500) == nullptr);
+	VERIFIE(near_decider(&vide, &a, true, 1000.0f, 500) == &a);
 	VERIFIE(near_decider(&vide, nullptr, false, 0, 500) == nullptr);
 }
 
@@ -400,6 +464,7 @@ int main(void) // nodiscard: non, point d'entrée du programme
 	ESSAI(essai_index_et_egalites);
 	ESSAI(essai_index_contre_lineaire);
 	ESSAI(essai_pole_presque_antipodes);
+	ESSAI(essai_index_partiels);
 	ESSAI(essai_hysteresis);
 	ESSAI(essai_base_apparait_disparait);
 	ESSAI(essai_recalcul);

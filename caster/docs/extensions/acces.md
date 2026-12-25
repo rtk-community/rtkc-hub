@@ -95,7 +95,9 @@ Quand `rover_auth_file` est présent :
 2. Tout autre `GET /POINT` exige `Authorization: Basic` (NTRIP 1 comme NTRIP 2) d'un compte qui
    a droit à `POINT`, **avant tout octet du flux**, sauf si `POINT` est public (ligne `public`,
    § 2.1) : servi alors sans contrôle. Le point de montage virtuel (`NEAR`) se règle
-   comme les autres : le droit sur `NEAR` donne la base qu'il choisira (étape 5).
+   comme les autres : le droit sur `NEAR` donne la base qu'il choisira, quelle qu'elle soit ; avec
+   `near_respect_rights: true` (`../contrats/ntrip.md` § 2.3), seulement parmi les bases que le
+   rover pourrait demander par leur nom. Un compte limité doit alors avoir `NEAR` **et** ses bases.
 3. Refus (aucun octet du flux, puis fermeture) :
 
    | Cas | Réponse | Journal (niveau INFO) |
@@ -136,6 +138,8 @@ Quand `rover_auth_file` est présent :
   changé (mot de passe changé), s'il est désactivé ou s'il n'a plus droit au point de montage.
   Une session sur un point de montage **resté public** est gardée, avec ou sans compte ; une
   session sans compte sur un point qui n'est plus public est fermée.
+  Avec `near_respect_rights`, une session NEAR gardée quitte aussitôt une base à laquelle elle n'a
+  plus droit : autre base permise, ou plus rien jusqu'à ce qu'il y en ait une.
   Un plafond de sessions abaissé ne ferme rien : il s'applique aux nouvelles sessions.
 - Clé retirée : contrôle désactivé, toutes les sessions restent. Clé ajoutée (fichier valide) :
   les sessions **sans compte** ouvertes avant sont fermées, sauf celles d'un point de montage
