@@ -57,6 +57,7 @@ typedef struct {
 
 void rv_hub_status_init(rv_hub_status *h, const char *state);
 void rv_hub_status_free(rv_hub_status *h);
+void rv_hub_nouvelle_session(rv_hub_status *h);
 void rv_hub_status_apply(rv_hub_status *h, const rj *ev);
 rj rv_hub_status_json(const rv_hub_status *h);
 void rv_hub_set_str(char **dst, bool *has, const char *s, size_t n);
