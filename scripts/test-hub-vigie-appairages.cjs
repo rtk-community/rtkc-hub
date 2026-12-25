@@ -219,6 +219,23 @@ function lotInvitations(id, nb, debut) {
     // Interrupteur : un clic ouvre la confirmation ; « Annuler » ne change rien ; « Allumer » agit tout de suite.
     const inter = main(p).getByRole('switch', { name: /^Validation automatique/ });
     eq([await inter.getAttribute('aria-checked'), await inter.getAttribute('aria-label')], ['false', 'Validation automatique : coupé'], 'interrupteur : coupé');
+    async function aspect(allume) {
+      const valeurs = await inter.evaluate((e,on)=>{
+        const temoin = document.createElement('span');
+        temoin.style.backgroundColor = on ? 'var(--ok)' : 'var(--line)';
+        document.body.append(temoin);
+        const attendu = getComputedStyle(temoin).backgroundColor;
+        temoin.remove();
+        return [e.dataset.on,e.getAttribute('aria-checked'),getComputedStyle(e).backgroundColor,
+          getComputedStyle(e.querySelector('span')).left,attendu];
+      }, allume);
+      const attendu = valeurs[4];
+      ok(attendu !== 'rgba(0, 0, 0, 0)', 'couleur du thème définie');
+      eq(valeurs.slice(0,4),[String(allume),String(allume),attendu,allume?'19px':'3px'],
+        allume?'interrupteur allumé : vert':'interrupteur coupé : fond neutre et curseur à gauche');
+      return attendu;
+    }
+    const neutre = await aspect(false);
     await inter.click();
     ok(/au plus 5 par jour/.test(await dlg(p).textContent()), 'interrupteur : la confirmation dit la limite');
     await dlg(p).getByRole('button', { name: 'Annuler' }).click();
@@ -233,10 +250,11 @@ function lotInvitations(id, nb, debut) {
     eq(await auto.locator('h2 + span').textContent(), 'active', 'panneau de la maquette : « active »');
     ok((await auto.textContent()).includes('100 km autour de 48,1°, -1,6°') && (await auto.textContent()).includes('au plus 5 bases par jour et 2 par adresse'), 'panneau de la maquette : critères réels');
     eq([await inter.getAttribute('aria-label'), await inter.getAttribute('aria-checked')], ['Validation automatique : activé', 'true'], 'interrupteur : activé');
-    ok(/var\(--ok\)/.test(await inter.getAttribute('style')), 'interrupteur allumé : vert');
+    ok(await aspect(true) !== neutre, 'les états ont des couleurs distinctes');
     // Couper est immédiat et garde les limites ; puis rallumé pour la suite.
     await inter.click();
     ok(await attendreTexte(p, 'Validation automatique désactivée.'), 'interrupteur : coupé en un clic');
+    await aspect(false);
     const pol2 = (await api(p, 'GET', '/api/v1/pairing/auto')).j.policy;
     eq([pol2.enabled, pol2.max_per_day, pol2.max_per_ip_per_day, pol2.zone, pol2.exclusions], [false, 5, 2, { lat: 48.1, lon: -1.6, radius_km: 100 }, ['203.0.113.', 'ferme']], 'interrupteur : coupé, limites gardées (API)');
     await inter.click();
