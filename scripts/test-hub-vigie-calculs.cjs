@@ -863,11 +863,15 @@ function fauxCaster() {
     await ouvrir(p,'ssr.html');
     await ouvrirPli(p,'ssr-reglages');
     {
+      sw.push(...await releverInterrupteurs(p.locator('.moy.k-ssr .sw')));
       sw.push(...await releverInterrupteurs(p.locator('#ssr-combinaison')));
-      eq(sw.map(x=>x[0]), ['pp-ar','pp-atmo','pp-iono','cs-en','cs-eph'], '[interrupteurs] les cinq réglages');
-      ok(sw.every(x=>x[1]==='switch' && x[2] && x[3]==='none' && x[4]==='38px' && x[5]==='22px' && x[6]==='16px' && x[7]===(x[8]?'19px':'3px')),
+      eq(await main(p).locator('#cs-en').count(),0,'[publication] aucune seconde commande dans les réglages');
+      eq(sw.map(x=>x[0]), ['pp-ar','pp-atmo','pp-iono','ssr-publier','cs-eph'], '[interrupteurs] les cinq réglages');
+      ok(sw.every(x=>x[1]==='switch' && x[2] && x[3]==='none' && (x[0]==='ssr-publier' ?
+        x[4]==='52px' && x[5]==='30px' && x[6]==='22px' && x[7]===(x[8]?'26px':'4px') :
+        x[4]==='38px' && x[5]==='22px' && x[6]==='16px' && x[7]===(x[8]?'19px':'3px'))),
         '[interrupteurs] rôle, forme et position de chaque bouton ' + JSON.stringify(sw));
-      for (const nom of [/^Combinaison et publication activées/, /^Flux d’éphémérides du réseau publié sur le caster/]) { eq(await main(p).getByRole('switch', { name: nom }).count(), 1, '[ginan : interrupteurs] nom accessible ' + nom); }
+      for (const nom of [/^Flux combiné$/, /^Flux d’éphémérides du réseau publié sur le caster/]) { eq(await main(p).getByRole('switch', { name: nom }).count(), 1, '[ginan : interrupteurs] nom accessible ' + nom); }
       const ecrits = [], noter = (r) => { if (r.method() !== 'GET') { ecrits.push(r.url()); } };
       p.on('request', noter);
       const avant = await p.isChecked('#cs-eph');
@@ -890,7 +894,9 @@ function fauxCaster() {
     await p.fill('#cs-clk', '0.25');
     await p.fill('#cs-min', '2');
     await p.selectOption('#cs-pb', 'ESSAI-A');
+    const reglage=p.waitForRequest(r=>r.method()==='PATCH' && new URL(r.url()).pathname==='/api/v1/ssr');
     await p.click('#cs-ok');
+    ok(!Object.hasOwn((await reglage).postDataJSON(),'enabled'),'[combinaison] les réglages ne changent pas la publication');
     await message(p, /Configuration SSR enregistrée|caster/);
     cfg = (await api(p, 'GET', '/api/v1/ssr')).j.config;
     ok(cfg.max_clock_dev_m === 0.25 && cfg.min_providers === 2 && cfg.phase_bias_from === 'ESSAI-A' && cfg.output_mountpoint === 'SSRESSAI0', '[combinaison : réglages] enregistrés dans le hub, sortie inchangée');
