@@ -547,7 +547,7 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 			mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
 			goto out;
 		}
-		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, exists, false);
+		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, exists, false, false);
 		if (pris != MH_NOM_LIBRE) {
 			mh_db_rollback(db);
 			if (pris == MH_NOM_ERREUR)
@@ -671,7 +671,7 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 		}
 		bool exists = mh_db_bool(r, 0, 0);
 		PQclear(r);
-		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, v2[0], false, false);
+		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, v2[0], false, false, false);
 		if (pris == MH_NOM_ERREUR)
 			goto fail;
 		free_ = free_ && !exists && pris == MH_NOM_LIBRE;

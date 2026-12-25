@@ -620,7 +620,9 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 		 nullptr, nullptr);
 	if (mh_db_ok(x) && PQntuples(x) == 1 && !PQgetisnull(x, 0, 0) && !PQgetisnull(x, 0, 1)) {
 		const char *mp = PQgetvalue(x, 0, 0);
-		if (mh_valid_mountpoint(mp, strlen(mp))) {
+		if (mh_nom_regie(cfg, mp)) {
+			mh_warn("configuration du caster : flux %s ignoré, nom réservé à l'administration", mp);
+		} else if (mh_valid_mountpoint(mp, strlen(mp))) {
 			mh_buf_putf(st,
 				    "STR;%s;SSR combiné (Hub de RTK Community);IGS SSR;4076(5);0;GPS+GAL+BDS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n",
 				    mp);
@@ -635,7 +637,9 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 		 0, nullptr, nullptr);
 	if (mh_db_ok(x) && PQntuples(x) == 1 && !PQgetisnull(x, 0, 0)) {
 		const char *mp = PQgetvalue(x, 0, 0);
-		if (mh_valid_mountpoint(mp, strlen(mp))) {
+		if (mh_nom_regie(cfg, mp)) {
+			mh_warn("configuration du caster : flux %s ignoré, nom réservé à l'administration", mp);
+		} else if (mh_valid_mountpoint(mp, strlen(mp))) {
 			mh_buf_putf(st,
 				    "STR;%s;SSR regional Ginan (Hub de RTK Community);RTCM 3 SSR;1059(30),1060(5),1242(30),1243(5),1265(30),1267(30);0;GPS+GAL;RTKC-HUB;FRA;46.000;2.000;0;0;Ginan;none;B;N;;\n",
 				    mp);
@@ -652,7 +656,9 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 		 0, nullptr, nullptr);
 	if (mh_db_ok(x) && PQntuples(x) == 1 && !PQgetisnull(x, 0, 0)) {
 		const char *mp = PQgetvalue(x, 0, 0);
-		if (mh_valid_mountpoint(mp, strlen(mp))) {
+		if (mh_nom_regie(cfg, mp)) {
+			mh_warn("configuration du caster : flux %s ignoré, nom réservé à l'administration", mp);
+		} else if (mh_valid_mountpoint(mp, strlen(mp))) {
 			mh_buf_putf(st,
 				    "STR;%s;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n",
 				    mp);
@@ -665,6 +671,10 @@ int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, 
 	x = nullptr;
 	for (int i = 0; i < PQntuples(targets); i++) {
 		const char *src = PQgetvalue(targets, i, 0), *tm = PQgetvalue(targets, i, 1);
+		if (mh_nom_regie(cfg, tm)) {
+			mh_warn("configuration du caster : flux %s ignoré, nom réservé à l'administration", tm);
+			continue;
+		}
 		if (!mh_valid_mountpoint(tm, strlen(tm)))
 			continue;
 		double la = 0.0, lo = 0.0;

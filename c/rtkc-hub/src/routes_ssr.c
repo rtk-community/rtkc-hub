@@ -400,7 +400,7 @@ void mh_h_engine_ssr_update_config(mh_ctx *c)
 			mh_buf_free(&m);
 			goto fields;
 		}
-		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, asked[i], false, true);
+		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, asked[i], false, true, false);
 		if (pris != MH_NOM_LIBRE) {
 			if (pris == MH_NOM_ERREUR) {
 				mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);

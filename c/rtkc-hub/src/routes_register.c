@@ -101,7 +101,7 @@ void mh_h_bases_register(mh_ctx *c)
 		goto out;
 	}
 	const char *mp = f[F_MP].s;
-	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, false, false);
+	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, false, false, false);
 	if (pris == MH_NOM_ERREUR) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
 		goto out;

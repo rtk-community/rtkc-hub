@@ -776,7 +776,7 @@ void mh_h_ops_create_transform(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, e, 0);
 		goto fields;
 	}
-	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, f[2].s, false, false);
+	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, f[2].s, false, false, true);
 	if (pris != MH_NOM_LIBRE) {
 		if (pris == MH_NOM_ERREUR)
 			mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
