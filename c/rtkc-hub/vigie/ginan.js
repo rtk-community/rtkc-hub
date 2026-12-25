@@ -545,8 +545,9 @@
       }).join("") + "</select></div>" + champ("cs-prov", t.cProv, cfg.provider_id, ' type="number" min="0" max="65535" step="1"' + dis) +
       champ("cs-sol", t.cSol, cfg.solution_id, ' type="number" min="0" max="15" step="1"' + dis) + champ("cs-eph-mp", t.cEphMp, cfg.eph_mountpoint, ' maxlength="100" autocomplete="off"' + dis) + "</div>" +
       coche("cs-eph", t.cEph, !!cfg.eph_enabled, !op) + VC.note(t.cConso(esc(cfg.output_mountpoint), n(Number(cons.sessions) || 0, lg), cfg.ppp_mountpoint && cfg.ppp_mountpoint !== cfg.output_mountpoint ? "0" : n(cons.ppp_bases, lg))) + boutons(op, "cs-ok", t.cEnregistrer, t);
-    return '<section class="p c5" id="ssr-combinaison-etat">' + VR.tete("courbe", t.combiEtat) + etatC + "</section>" +
-      '<section class="p c7" id="ssr-combinaison">' + VR.tete("reglages", t.combiReg) + VC.note(t.combiP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + "</section>";
+    return {etat:'<section class="p c5" id="ssr-combinaison-etat">' + VR.tete("courbe", t.combiEtat) + etatC + "</section>",
+      reglages:
+      '<section class="p c7" id="ssr-combinaison">' + VR.tete("reglages", t.combiReg) + VC.note(t.combiP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + "</section>"};
   }
 
   // ---- mode démonstration : convergence et comparaison à la position déclarée (GET /api/v1/demo/ginan)
@@ -908,15 +909,20 @@
     }
   };
   VC.combinaison = function (lg,d,op) {
-    return (message ? VR.message(message.sorte,message.texte) : "") + combinaison(lg,TXT[lg],d,op);
+    var cartes = combinaison(lg,TXT[lg],d,op);
+    if (message) cartes.reglages = VR.message(message.sorte,message.texte) + cartes.reglages;
+    return cartes;
   };
   VC.reglagesPosition = function (lg,d,op,liens) {
     var t=TXT[lg], en=lg==="en", attend=!d.ppp || !d.ssr;
+    var nombre = d.pos?.methods?.satellite?.requested;
+    var effectif = Number.isFinite(nombre) ? VR.nombre(nombre,lg)+(nombre===1?" base":" bases") : "";
+    var rare = en ? "rarely needed" : "rarement utile";
     var attente=d.reglagesLus ? VR.inconnu(lg,t.inconnu) : (en?"Loading…":"Chargement…");
     return '<section class="p c12 plis">'+(message ? VR.message(message.sorte,message.texte) : "") +
-      VC.pli("ppp-bases",en?"All PPP measurements":"Toutes les mesures PPP","",attend?attente:pppBases(lg,t,d,op)) +
-      VC.pli("ppp-reglages",en?"Satellite check settings":"Réglages du contrôle par satellite","",attend?attente:reglagesSatellite(lg,t,d,op)) +
-      VC.pli("ppp-voisines",en?"Neighbour check settings":"Réglages du contrôle par les voisines","",attend?attente:voisines(lg,t,d,op)) +
+      VC.pli("ppp-bases",en?"All PPP measurements":"Toutes les mesures PPP",effectif,attend?attente:pppBases(lg,t,d,op)) +
+      VC.pli("ppp-reglages",en?"Satellite check settings":"Réglages du contrôle par satellite",rare,attend?attente:reglagesSatellite(lg,t,d,op)) +
+      VC.pli("ppp-voisines",en?"Neighbour check settings":"Réglages du contrôle par les voisines",rare,attend?attente:voisines(lg,t,d,op)) +
       (liens||"")+"</section>";
   };
   VC.brancherCalcul = definition.brancher;
