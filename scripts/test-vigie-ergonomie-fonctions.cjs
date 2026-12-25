@@ -222,7 +222,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'ancien lien : la page Ginan s’ouvre en haut');
   await index();
   await lien('positions.html#ppp-bases').click();
-  await bloc.locator('#ppp-bases:focus').waitFor();
+  await bloc.locator('#ppp-bases[open] > summary:focus').waitFor();
   api['/api/v1/vbs'] = { enabled: true };
   api['/api/v1/vbs/zones/settings'] = { enabled: false, zones: [], limits: { zones_max: 3 } };
   await index();

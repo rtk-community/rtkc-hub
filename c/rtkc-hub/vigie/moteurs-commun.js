@@ -125,7 +125,7 @@ var Moteurs = (function () {
   }
   // Moteurs que le catalogue ne pilote pas mais que le hub a vraiment : leur état se lit dans leur page.
   // Tout autre moteur non relié (MRTKLIB, RTKLIB-EX : aucun programme dans le hub) n'est pas montré.
-  var PAGES = { vbs: ["vbs.html", "ownVbs"], ppp: ["ginan.html#ppp-bases", "ownPpp"], ssr: ["ssr.html", "ownSsr"] };
+  var PAGES = { vbs: ["vbs.html", "ownVbs"], ppp: ["positions.html#ppp-bases", "ownPpp"], ssr: ["ssr.html", "ownSsr"] };
   function ailleurs(e) { return e && e.connected === false && Object.prototype.hasOwnProperty.call(PAGES, e.id) ? PAGES[e.id] : null; }
   function montre(e) { return !!e && (e.connected !== false || !!ailleurs(e)); }
   function projet(t, e) {
