@@ -37,9 +37,9 @@
         h += '<text class="pn" text-anchor="middle" x="' + Math.min(250,Math.max(46,x)) +
           '" y="' + Math.min(282,y+23) + '">' + VR.esc(p[0]) + "</text>";
       }
-      if (Number.isFinite(p[3])) { h += marque(372,150-Math.max(-128,Math.min(128,p[3]*63/seuil)),p); }
+      if (Number.isFinite(p[3])) { h += marque(372+Math.max(-18,Math.min(18,p[1]*18/seuil)),150-Math.max(-128,Math.min(128,p[3]*63/seuil)),p); }
     });
-    var leg = T("Un point par base. Au centre, exactement à sa place.","One dot per base. At the centre, exactly in place.");
+    var leg = T("Un point = une base. Au centre : exactement à sa place.","One dot = one base. At the centre: exactly in place.");
     if (points.length < d.points_total) { leg += " " + points.length + T(" points montrés sur "," of ") + d.points_total; }
     return '<figure class="cib"><svg viewBox="0 0 420 316" role="img" aria-label="' + leg + ' · ' + cm(seuil) + '">' +
       '<circle class="z2" cx="150" cy="150" r="136"/><circle class="z1" cx="150" cy="150" r="63"/><path class="ax" d="M150 14V286M14 150H286"/>' +
@@ -243,6 +243,11 @@
       T("La position annoncée par la Station diffère de celle du hub.","The position reported by the Station differs from the hub.")); }
     if (!op && !d.perime) { h += VC.note(T("Réservé aux opérateurs.","Operators only.")); }
     var noms = en ? ["in place","moved","pending","stopped","unchecked"] : ["à leur place","déplacées","pas encore jugées","contrôles arrêtés","non contrôlées"];
+    if (!en) {
+      ["à sa place","déplacée","pas encore jugée","contrôle arrêté","non contrôlée"].forEach(function (mot,i) {
+        if (n[etats[i]]===1) { noms[i]=mot; }
+      });
+    }
     var icones = [VR.I.coche,VC.IC.stop,VR.I.horloge,VR.I.alerte,VC.IC.vide];
     h += '<div class="g"><section class="p c12 vue"><div class="tab"><h2>' + VR.nombre(n.all,lg) + ' bases</h2><div class="bar5" aria-hidden="true">' +
       etats.map(function (k,i) { return n[k] > 0 ? '<i class="e-' + codes[i] + '" style="flex:' + Number(n[k]) + '"></i>' : ""; }).join("") + "</div><ul>" +
@@ -250,7 +255,10 @@
         (filtre === k) + '"' + (n[k] ? "" : " disabled") + '><span class="ei">' + VR.ico(icones[i],{taille:20}) + "</span><b>" + VR.nombre(n[k],lg) +
         "</b><span>" + noms[i] + "</span></button></li>"; }).join("") + "</ul></div>" + cible(p,T,cm) + "</section>";
     var seule=filtre==="attention"&&!items.length&&n.unchecked>0&&!recherche;
-    h += '<section class="p c12"><h2>' + (seule?T("Non contrôlées","Unchecked"):filtre === "attention" ? T("À regarder","Needs attention") : noms[etats.indexOf(filtre)]) + "</h2>" +
+    var rang = seule ? 4 : etats.indexOf(filtre);
+    var categorie = rang < 0 ? T("À regarder","Needs attention") : noms[rang];
+    h += '<section class="p c12">' + VR.tete(icones[rang] || VR.I.alerte,
+      categorie.charAt(0).toUpperCase()+categorie.slice(1),VR.nombre(seule?n.unchecked:p.items_total,lg)+T(" sur "," of ")+VR.nombre(n.all,lg)) +
       (n.all > 200 ? '<form class="filt" id="pos-find"><label>'+T("Chercher une base","Find a base")+'<input maxlength="100" type="search" value="' + esc(recherche) + '"></label><button class="secondaire" type="submit">' + T("Rechercher","Search") + "</button></form>" : "");
     if (!items.length&&!seule) { h += "<p>" + T("Aucune base dans cet état.","No base in this state.") + "</p>"; }
     var limite = filtre === "attention" && !recherche && n.all > 200 ? lignes : items.length;
@@ -325,8 +333,8 @@
     if (Math.min(limite,items.length) < p.items_total) { h += '<button class="secondaire" id="pos-suite">' + T("Afficher la suite","Load more") + "</button>"; }
     if (n.unchecked && filtre === "attention") {
       var nomsSans = liste(d.sans).map(function(x){return esc(x.mountpoint);});
-      h += '<div class="act pos-sans"><span>'+VR.point("mut",n.unchecked+T(" bases non contrôlées"," unchecked bases"))+
-        (nomsSans.length?"<small>"+nomsSans.slice(0,6).join(", ")+(nomsSans.length>6?"…":"")+"</small>":"")+"</span>";
+      h += '<div class="act pos-sans"><span>'+VR.point("mut",n.unchecked+(n.unchecked===1?T(" base non contrôlée"," unchecked base"):T(" bases non contrôlées"," unchecked bases")))+
+        (nomsSans.length?"<small>"+nomsSans.slice(0,6).join(", ")+(nomsSans.length>6?T(" et "," and ")+(nomsSans.length-6)+T(" autres"," others"):"")+"</small>":"")+"</span>";
       if (op) {
         h += n.unchecked > 200 ? '<a class="li" href="bases.html">' + T("Choisir des bases","Choose bases") + "</a>" :
           '<button class="gros" id="pos-choix">' + (n.unchecked===1 ? T("Contrôler cette base","Check this base") : T("Contrôler ces ","Check these ")+n.unchecked+" bases") + "</button>";
