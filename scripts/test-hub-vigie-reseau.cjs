@@ -814,6 +814,12 @@ function ok(cond, quoi) {
     eq(await cartes.nth(0).locator(':scope > span').nth(1).textContent(), actives + (actives > 1 ? ' points de montage' : ' point de montage'), 'flux : bases en service (overview du hub)');
     eq(await cartes.nth(1).locator(':scope > span').nth(1).textContent(), vbs.mountpoint, 'flux : point de montage du VBS (hub)');
     ok(/éteint/.test(await cartes.nth(1).locator(':scope > span').nth(3).textContent()), 'flux : VBS éteint sur ce hub');
+    // Couleur de l'état : gris quand c'est éteint, orange seulement pour ce qui est allumé et ne marche pas.
+    const couleurEtat = (i) => cartes.nth(i).locator(':scope > span').nth(3).evaluate((e) => {
+      const pt = e.querySelector('span[aria-hidden]'), s = pt.getAttribute('style');
+      return /--mut/.test(s) ? 'gris' : /--warn/.test(s) ? 'orange' : /--ok/.test(s) ? 'vert' : /--err/.test(s) ? 'rouge' : s;
+    });
+    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['gris', 'gris', 'gris'], 'flux : VBS, SSR et Ginan éteints : gris, pas une anomalie');
     eq(await cartes.nth(2).locator(':scope > span').nth(1).textContent(), ssr.config.output_mountpoint, 'flux : point de montage du SSR combiné (hub)');
     eq(await cartes.nth(3).locator(':scope > span').nth(1).textContent(), ssr.config.ginan_mountpoint, 'flux : point de montage de Ginan (hub)');
     // Le schéma ne montre que ce qui est allumé ; le reste est nommé dessous.
@@ -834,7 +840,16 @@ function ok(cond, quoi) {
     await ouvrir(p, 'flux.html');
     ok(/allumé, programme non installé/.test(await etatCarte(1)) && !/en virtuel/.test(await etatCarte(1)), 'flux : VBS allumé sans vbsd : « programme non installé »');
     ok(/allumé, flux absent/.test(await etatCarte(3)) && !/en essai/.test(await etatCarte(3)), 'flux : Ginan allumé, flux absent : dit, pas « en essai »');
+    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['orange', 'orange', 'orange'], 'flux : allumé mais sans programme, en attente ou sans flux : orange');
     eq(await schema(), [3, 2], 'flux : sans programme ni flux, le schéma ne les dessine pas');
+    // Bases réelles qui ne diffusent pas : gris s'il n'y en a aucune (les archivées ne comptent pas), orange s'il y en a.
+    for (const [etats, sources, couleur] of [[{}, 0, 'gris'], [{ archived: 2 }, 0, 'gris'], [{ active: 1 }, 0, 'orange'], [{ pending: 1, archived: 2 }, 0, 'orange'], [{ active: 1 }, 1, 'vert']]) {
+      await p.unroute('**/api/v1/overview*');
+      await remplacer('**/api/v1/overview*', { ...ov, bases_by_state: etats, sessions_open: { source: sources } });
+      await ouvrir(p, 'flux.html');
+      eq([await couleurEtat(0), /aucune ne diffuse/.test(await etatCarte(0))], [couleur, !sources], 'flux : bases ' + JSON.stringify(etats) + ', ' + sources + ' source : ' + couleur);
+    }
+    await p.unroute('**/api/v1/overview*');
     eq(await main(p).locator('[data-flux="hors"]').textContent(), 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.', 'flux : ils sont nommés dessous');
     await lancer(true, true);
     await ouvrir(p, 'flux.html');

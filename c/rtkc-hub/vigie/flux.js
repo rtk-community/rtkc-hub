@@ -108,19 +108,21 @@
       // Bases réelles : points de montage en service, sources qui diffusent, rovers servis par une base réelle.
       var pm = d.ov && ov.bases_by_state ? Number(ov.bases_by_state.active) || 0 : null;
       var diff = d.ov ? (Number(so.source) || 0) + (Number(so.source_fetcher) || 0) : null;
+      // Aucune base inscrite (les archivées ne comptent pas) : rien ne diffuse, et c'est normal.
+      var inscrites = somme(ov.bases_by_state) - (Number((ov.bases_by_state || {}).archived) || 0);
       var clients = d.ov ? Number(so.client) || 0 : null;
       var surVbs = vbs && vbs.sessions ? Number(vbs.sessions.rovers_on_mountpoint) || 0 : 0;
       var surSsr = ssr && ssr.consumers ? Number(ssr.consumers.sessions) || 0 : 0;
       var surGinan = d.ginanRovers || 0;
       var reels = clients === null ? null : Math.max(0, clients - surVbs - surSsr - surGinan);
       var cartes = carte("bases.html", "base", t.bases, pm === null ? "—" : t.pm(pm, nb(pm)), t.basesTxt,
-        diff === null ? VR.point("warn", t.inconnu) : VR.point(diff ? "ok" : "warn", t.diffusent(diff, nb(diff))),
+        diff === null ? VR.point("warn", t.inconnu) : VR.point(diff ? "ok" : inscrites ? "warn" : "mut", t.diffusent(diff, nb(diff))),
         reels === null ? "—" : t.rovers(reels, nb(reels)));
       cartes += carte("vbs.html", "vbs", t.vbs, vbs ? esc(vbs.mountpoint) : "—", t.vbsTxt,
-        !vbs ? VR.point("warn", t.inconnu) : vbs.enabled && vbs.decide_available === false ? VR.point("warn", t.sansProg) : vbs.enabled ? VR.point("ok", t.virtuel(nb(Number(vbs.sessions && vbs.sessions.rovers_vbs) || 0))) : VR.point("warn", t.eteint),
+        !vbs ? VR.point("warn", t.inconnu) : vbs.enabled && vbs.decide_available === false ? VR.point("warn", t.sansProg) : vbs.enabled ? VR.point("ok", t.virtuel(nb(Number(vbs.sessions && vbs.sessions.rovers_vbs) || 0))) : VR.point("mut", t.eteint),
         vbs ? t.rovers(surVbs, nb(surVbs)) : "—");
       var st = ssr && ssr.state && ssr.state.status;
-      var etatSsr = !ssr ? VR.point("warn", t.inconnu) : !cfg.enabled ? VR.point("warn", t.etatSsr.disabled) :
+      var etatSsr = !ssr ? VR.point("warn", t.inconnu) : !cfg.enabled ? VR.point("mut", t.etatSsr.disabled) :
         VR.point(st === "publishing" || st === "combining" ? "ok" : st === "error" ? "err" : "warn", esc(t.etatSsr[st] || st || t.inconnu));
       var ppp = ssr && ssr.consumers ? Number(ssr.consumers.ppp_bases) || 0 : 0;
       cartes += carte("ssr.html", "caster", t.ssr, cfg ? esc(cfg.output_mountpoint) : "—", t.ssrTxt, etatSsr,
@@ -128,7 +130,7 @@
       var gst = ssr && ssr.ginan && ssr.ginan.status, gflux = !!(cfg && cfg.ginan_enabled && ssr.ginan && ssr.ginan.stream && ssr.ginan.stream.live === true);
       // « written » et « unchanged » disent seulement que le hub a écrit la configuration de Ginan : « en essai »
       // demande en plus que le caster reçoive son flux (stream.live).
-      var etatGinan = !ssr ? VR.point("warn", t.inconnu) : !cfg.ginan_enabled || gst === "disabled" ? VR.point("warn", t.eteint) :
+      var etatGinan = !ssr ? VR.point("warn", t.inconnu) : !cfg.ginan_enabled || gst === "disabled" ? VR.point("mut", t.eteint) :
         gst === "error" ? VR.point("err", t.erreur) : gst === "written" || gst === "unchanged" ? VR.point("warn", gflux ? t.essai : t.sansFlux) :
         gst === "no_dir" ? VR.point("warn", t.sansDossier) : !gst ? VR.point("warn", t.pasEncore) : VR.point("warn", t.inconnu);
       cartes += carte("ginan.html", "puce", t.ginan, cfg ? esc(cfg.ginan_mountpoint || "—") : "—", t.ginanTxt, etatGinan,
