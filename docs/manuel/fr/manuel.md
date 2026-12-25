@@ -2002,7 +2002,7 @@ sans banc, la fenêtre est notée mais rien ne la lit.
 
 **Où la déclarer.**
 
-- Dans le back-office du **hub C** : menu **Système › Serveur**, onglet **Fenêtres de maintenance**
+- Dans le back-office du **hub C** : menu **Système › Secours › État et contrôles**, onglet **Fenêtres de maintenance**
   (déclarer et annuler : administrateur ; lire : équipe). **Éteint par défaut** : il faut régler
   `MH_MAINTENANCE_DIR` dans la configuration du hub C, avec un chemin absolu : le dossier où le banc
   lit le fichier `fenetres.jsonl`, `/var/lib/rtkc/maintenance` sur la machine du hub (ancien dossier accepté) (si le hub
@@ -2061,7 +2061,7 @@ ces preuves.
 - Ses sorties ne contiennent que des noms de tables et de colonnes, des nombres et des empreintes
   SHA-256 : aucune ligne de données, aucun mot de passe.
 
-**Où le régler.** Dans le back-office du **hub C** : menu **Système › Serveur**, onglet **Contrôle de
+**Où le régler.** Dans le back-office du **hub C** : menu **Système › Secours › État et contrôles**, onglet **Contrôle de
 bascule** (lecture pour l'équipe, changement pour un administrateur). L'onglet est fermé par défaut : il
 s'ouvre avec `MH_BASCULE_DIR` (chemin absolu du dossier des réglages et des relevés). L'ancien hub Rust
 n'a pas cet onglet (la page le dit) ; le fichier `reglages.conf` du dossier peut alors s'écrire à la
@@ -2109,7 +2109,7 @@ page du hub, le navigateur le refuserait, parce que ce script n'est pas dans la 
 
 L'ancien hub Rust ne pose aucune politique : l'onglet y affiche « Disponible avec le hub C ».
 
-**Où :** menu **Système › Serveur**, onglet **Sécurité**. Tout le personnel voit l'onglet ; seul un
+**Où :** menu **Système › Pages publiques › Avancé**, onglet **Sécurité**. Tout le personnel voit l'onglet ; seul un
 administrateur change le mode.
 
 **Deux modes :**
