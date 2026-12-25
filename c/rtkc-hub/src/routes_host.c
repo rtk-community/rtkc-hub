@@ -306,6 +306,15 @@ static char *json_text(const json_t *v)
 #define SQL_C_HOST_CANCEL \
 	"UPDATE host_state h SET request = NULL, request_sent_at = NULL" \
 	" FROM (SELECT request AS ancienne FROM host_state WHERE id = 1 FOR UPDATE) o WHERE h.id = 1 RETURNING o.ancienne"
+/* SQL_HOST_REQUEST du Rust, qui rend aussi l'autre action encore valable dont elle a pris la place. */
+#define SQL_C_HOST_REQUEST \
+	"UPDATE host_state h SET request = $1, requested_by = $2, requested_at = now(), request_sent_at = NULL" \
+	" FROM (SELECT request AS ancienne, requested_at AS quand FROM host_state WHERE id = 1 FOR UPDATE) o WHERE h.id = 1" \
+	" RETURNING CASE WHEN o.ancienne IN ('upgrade', 'prune', 'reboot') AND o.ancienne <> $1" \
+	" AND o.quand >= now() - interval '10 minutes' THEN o.ancienne END"
+/* Une demande autre qu'une mise à jour du hub attend-elle la machine ? */
+#define SQL_C_HOST_AUTRE_DEMANDE \
+	"SELECT 1 FROM host_state WHERE id = 1 AND request IS NOT NULL AND request <> 'hub-update' AND request NOT LIKE 'hub-update@%'"
 static bool exec_ok(mh_ctx *c, PGresult *r)
 {
 	if (mh_db_ok(r)) {
@@ -570,7 +579,8 @@ void mh_h_host_request(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "agent serveur non configuré (HOST_AGENT_TOKEN)", 0);
 		goto done;
 	}
-	/* Une mise à jour du hub peut en remplacer une autre encore en attente ; rien d'autre ne le peut. */
+	/* Une mise à jour du hub remplace toute demande en attente (dit dans la « note ») ; une autre action ne
+	 * remplace jamais une mise à jour du hub demandée. */
 	bool maj = version || !strcmp(f[0].s, "hub-update");
 	if (mh_nul_500(c, u.name, u.name_len) || (maj ? mh_maj_refuser(c, MH_MAJ_REFUS) : mh_maj_refuser_action(c, db)))
 		goto done;
@@ -584,13 +594,24 @@ void mh_h_host_request(mh_ctx *c)
 	}
 	const char *v[2] = {f[0].s, u.name};
 	static const unsigned t[2] = {MH_OID_TEXT, MH_OID_TEXT};
-	if (!exec_ok(c, mh_qt(db, SQL_HOST_REQUEST, 2, v, nullptr, t)))
+	PGresult *r = mh_qt(db, SQL_C_HOST_REQUEST, 2, v, nullptr, t);
+	if (!mh_db_ok(r)) {
+		exec_ok(c, r);
 		goto done;
+	}
+	char remplacee[16] = "", note[256];
+	if (PQntuples(r) > 0 && !PQgetisnull(r, 0, 0))
+		snprintf(remplacee, sizeof remplacee, "%s", PQgetvalue(r, 0, 0));
+	PQclear(r);
+	snprintf(note, sizeof note, "%s%s%s",
+		 "transmise à l'agent au prochain relevé (≤ 30 s), exécutée par l'hôte au prochain passage du minuteur (≤ 5 min)",
+		 *remplacee ? " ; remplace la demande en attente : " : "", remplacee);
 	/* Auteur : numéro du compte au journal (jamais son nom) ; son nom reste dans requested_by. */
 	mh_warn("demande d'action serveur (%s) par le compte n°%" PRId64, f[0].s, u.id);
-	mh_resp_json(c, 200,
-		     json_pack("{s:b, s:s, s:s}", "ok", 1, "action", f[0].s, "note",
-			       "transmise à l'agent au prochain relevé (≤ 30 s), exécutée par l'hôte au prochain passage du minuteur (≤ 5 min)"));
+	json_t *rep = json_pack("{s:b, s:s, s:s}", "ok", 1, "action", f[0].s, "note", note);
+	if (rep && *remplacee)
+		json_object_set_new(rep, "remplace", json_string(remplacee));
+	mh_resp_json(c, 200, rep);
 done:
 	mh_user_free(&u);
 out:
@@ -607,8 +628,15 @@ void mh_h_host_cancel_request(mh_ctx *c)
 	mh_user u;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_require(c, &u, MH_ROLE_ADMIN) &&
-	    !mh_maj_refuser(c, "trop tard pour annuler : la mise à jour a commencé")) {
+	if (!mh_require(c, &u, MH_ROLE_ADMIN))
+		goto done;
+	/* Mise à jour commencée : trop tard pour elle, pas pour une autre action qui attend. */
+	PGresult *a = mh_q(db, SQL_C_HOST_AUTRE_DEMANDE, 0, nullptr, nullptr);
+	bool su = mh_db_ok(a), autre = su && PQntuples(a) > 0;
+	if (!su)
+		mh_db_error(c, a);
+	PQclear(a);
+	if (su && (autre || !mh_maj_refuser(c, "trop tard pour annuler : la mise à jour a commencé"))) {
 		/* L'agent retire la demande du dossier de l'hôte à son prochain relevé (≤ 30 s). */
 		PGresult *r = mh_q(db, SQL_C_HOST_CANCEL, 0, nullptr, nullptr);
 		if (mh_db_ok(r)) {
@@ -624,6 +652,7 @@ void mh_h_host_cancel_request(mh_ctx *c)
 			exec_ok(c, r);
 		}
 	}
+done:
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);

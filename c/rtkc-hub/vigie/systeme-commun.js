@@ -51,7 +51,7 @@ var Systeme = (function () {
   function bouton(libelle, o) {
     o = o || {};
     // Refusé par le hub et par la machine pendant une mise à jour du hub, ou qui effacerait celle qui est demandée
-    // (o.maj) : grisé, raison écrite par gele(). « Annuler la demande » (o.maj: "annuler") reste actif avant le début.
+    // (o.maj) : grisé, raison écrite par gele(). « Annuler la demande » de mise à jour (o.maj: "annuler") reste actif avant le début.
     if (o.maj && gelee() && !(o.maj === "annuler" && gelee() === "demande")) { return '<button type="button" disabled style="' + BTN + 'background:transparent;color:var(--mut);border:1px solid var(--line);cursor:not-allowed">' + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>"; }
     var st = BTN + (o.plein ? "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)"
       : o.danger ? "background:var(--warn);color:var(--onacc);border:1px solid var(--warn)"

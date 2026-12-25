@@ -74,7 +74,7 @@
       codeInst: "Code installé", brancheAide: function (b) { return "« Mettre à jour le hub » installe le dernier code de la branche " + b + ", y compris ce qui n’est pas encore publié."; }, suivie: "suivie",
       installer: "Mettre à jour le hub", installerTxt: "Installe le dernier code de la branche suivie, y compris ce qui n’est pas encore publié. deploy/update.sh : récupération du code, reconstruction des images (long sur Raspberry Pi) et redémarrage des services du hub. Demande faite par la machine à son prochain passage, journalisée, jamais répétée seule.",
       systeme: "Mettre à jour le système", systemeQ: "Installer les mises à jour du système maintenant ?", systemeOui: "Installer maintenant", systemeTxt: "apt-get upgrade exécuté par la machine (paquets Debian). Les services continuent de tourner ; un redémarrage peut ensuite être demandé.",
-      annulerDemande: "Annuler la demande", demandeFaite: "Demande transmise à la machine.", demandeAnnulee: "Demande annulée.", compteRendu: "Compte rendu",
+      annulerDemande: "Annuler la demande", demandeFaite: "Demande transmise à la machine.", remplace: " Elle remplace la demande qui attendait.", demandeAnnulee: "Demande annulée.", compteRendu: "Compte rendu",
       stations: "Stations du réseau", aJourV: function (v) { return "À jour (" + v + ")"; }, autre: function (v) { return "Version " + v; },
       refusee: function (v) { return "Refusée par le propriétaire (" + v + ")"; },
       aucuneStation: "Aucune version connue : les Stations déclarent la leur à la première confirmation.",
@@ -157,7 +157,7 @@
       codeInst: "Installed code", brancheAide: function (b) { return "“Update the hub” installs the latest code of branch " + b + ", including what is not published yet."; }, suivie: "followed",
       installer: "Update the hub", installerTxt: "Installs the latest code of the followed branch, including what is not published yet. deploy/update.sh: fetches the code, rebuilds the images (slow on a Raspberry Pi) and restarts the hub services. Done by the machine at its next run, logged, never repeated on its own.",
       systeme: "Update the system", systemeQ: "Install the system updates now?", systemeOui: "Install now", systemeTxt: "apt-get upgrade run by the machine (Debian packages). Services keep running; a restart may then be requested.",
-      annulerDemande: "Cancel the request", demandeFaite: "Request sent to the machine.", demandeAnnulee: "Request cancelled.", compteRendu: "Report",
+      annulerDemande: "Cancel the request", demandeFaite: "Request sent to the machine.", remplace: " It replaces the pending request.", demandeAnnulee: "Request cancelled.", compteRendu: "Report",
       stations: "Network Stations", aJourV: function (v) { return "Up to date (" + v + ")"; }, autre: function (v) { return "Version " + v; },
       refusee: function (v) { return "Declined by the owner (" + v + ")"; },
       aucuneStation: "No known version: Stations report theirs at their first confirmation.",
@@ -331,7 +331,7 @@
     }
     var b = "";
     if (admin) {
-      b = S.bouton(x.systeme, { maj: true, act: "upgrade" }) + (st.request ? S.bouton(x.annulerDemande, { maj: "annuler", act: "annuler-demande" }) : "");
+      b = S.bouton(x.systeme, { maj: true, act: "upgrade" }) + (st.request ? S.bouton(x.annulerDemande, { maj: /^hub-update(@|$)/.test(st.request) && "annuler", act: "annuler-demande" }) : "");
     }
     if (montrer && la.output) { b += S.bouton(x.compteRendu, { act: "sortie" }); }
     var droite = d.version ? x.vCourt[d.version.state] || x.vCourt.non_verifiable : nouveau === null ? (releve(up) ? x.nonVerif : "") : nouveau ? x.disponibles(nouveau) : x.aJourD;
@@ -429,16 +429,17 @@
     var apres = function (cle, sorte, texte) { S.annoncer(cle, sorte, texte); return outils.rafraichir(); };
     var dlg = function () { return document.querySelector(".voile .dlg"); };
     var val = function (id) { var el = dlg().querySelector("#" + id); return el ? el.value.trim() : ""; };
+    var faite = function (r) { return x.demandeFaite + (r && r.remplace ? x.remplace : ""); };
     var demande = function (action, titre, texte, question, oui) {
       return function (b) {
         S.confirmer(question || titre + " ?", texte, oui || titre, { plein: true }, function () {
-          return api("/api/v1/host/request", { methode: "POST", corps: { action: action } }).then(function () { apres("hub", "ok", x.demandeFaite); });
+          return api("/api/v1/host/request", { methode: "POST", corps: { action: action } }).then(function (r) { apres("hub", "ok", faite(r)); });
         }, b);
       };
     };
     var installerVersion = function (b, tag, oui, cle) {
       S.confirmer(esc(x.majVersionQ(sansV(tag))), esc(x.majVersionTxt(sansV(tag))), oui, { plein: true }, function () {
-        return api("/api/v1/host/request", { methode: "POST", corps: { action: "hub-update@" + tag } }).then(function () { apres(cle, "ok", x.demandeFaite); });
+        return api("/api/v1/host/request", { methode: "POST", corps: { action: "hub-update@" + tag } }).then(function (r) { apres(cle, "ok", faite(r)); });
       }, b);
     };
     // Le temps de la réponse, un second clic est sans effet. « aria-disabled » et pas « disabled », qui

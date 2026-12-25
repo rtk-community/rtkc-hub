@@ -60,7 +60,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       if (req.method() !== 'GET') {
         h.ecritures.push([req.method(), p, req.postData() ? JSON.parse(req.postData()) : null]);
         if (o.refus) { return r.fulfill({ status: 409, json: { error: o.refus, code: 'conflict' } }); }
-        return r.fulfill({ json: { ok: true } });
+        return r.fulfill({ json: Object.assign({ ok: true }, o.reponse) });
       }
       if (p === SUIVI) { h.lues++; return h.suivi ? r.fulfill({ json: h.suivi }) : r.fulfill({ status: 404, json: { error: 'route inconnue' } }); }
       if (p === RELEASE) { return r.fulfill({ json: h.release }); }
@@ -303,6 +303,22 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
         await s.bloc.locator('main button:enabled', { hasText: 'Redémarrer…' }).first().waitFor();
         eq(s.h.ecritures, [['DELETE', '/api/v1/host/request', null]], 'demande annulée : les boutons reviennent');
       }
+      await s.fermer();
+    }
+    for (const page of ['serveur.html', 'mises-a-jour.html']) { // une autre action attend : elle s'annule encore
+      const s = await ouvrir({ page, suivi: suivi(), release: DISPO, host: { request: 'reboot', requested_by: 'Camille', requested_at: '2027-01-10T08:59:00Z', updates: { apt_count: 3, reboot_required: false } } });
+      await s.etat('en_cours');
+      await s.bouton('Annuler la demande').click();
+      await s.page.getByText('Demande annulée.').first().waitFor();
+      eq(s.h.ecritures, [['DELETE', '/api/v1/host/request', null]], page + ' : pendant la mise à jour, un redémarrage en attente s’annule');
+      await s.fermer();
+    }
+    for (const [reponse, dit] of [[{ remplace: 'reboot' }, 'Demande transmise à la machine. Elle remplace la demande qui attendait.'], [{}, 'Demande transmise à la machine.']]) {
+      const s = await ouvrir({ page: 'mises-a-jour.html', suivi: AUCUN, release: DISPO, reponse });
+      await s.bloc.locator('main button', { hasText: /^Mettre à jour$/ }).click();
+      await s.dlg.locator('.pied button').last().click();
+      await s.page.getByText(dit, { exact: true }).first().waitFor();
+      ok(true, 'mise à jour demandée : « ' + dit + ' »');
       await s.fermer();
     }
     { // demandée d'un onglet resté en arrière : refus du hub montré tel quel
