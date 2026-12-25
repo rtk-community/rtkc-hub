@@ -1037,7 +1037,9 @@ function ok(cond, quoi) {
     eq((await api(p, 'GET', '/api/v1/caster/settings')).j.to_apply, reglages.to_apply, 'caster : confirmation refusée, rien ne change');
     // Accès et sécurité : mots de passe des sources (variable), mots de passe faux (écrit), double authentification.
     await onglets.nth(0).click();
-    await p.waitForFunction(() => document.querySelector('#cs-pub'));
+    const pagesPubliques = main(p).locator('fieldset a[href="pages-publiques.html"]');
+    await pagesPubliques.waitFor();
+    eq(await pagesPubliques.count(), 1, 'caster : un accès aux pages publiques');
     t = await fs('Mots de passe des sources').textContent();
     ok(/configuration du serveur/.test(t) && !/CASTER_AUTH_HASH|SHA-512|source\.auth/.test(t) && await fs('Mots de passe des sources').locator('input[type=radio]:not([disabled])').count() === 0, 'caster : mots de passe des sources, fixés par la configuration du serveur (dit simplement)');
     ok(await fs('Mots de passe des sources').locator('.cs-tech[title*="CASTER_AUTH_HASH"]').count() === 1, 'caster : mots de passe des sources, variable dans l\'infobulle technique');
@@ -1116,28 +1118,34 @@ function ok(cond, quoi) {
     while (Math.floor(Date.now() / 30000) === fenetreTotp) await p.waitForTimeout(1000); // un code ne sert qu'une fois
     eq((await api(p, 'POST', '/api/v1/auth/totp/disable', { password: a.mdp, code: totp(setup.secret) })).s, 200, 'caster : double authentification du compte admin retirée (état du banc)');
     // Page d'état publique et accords.
-    ok(!(await p.locator('#cs-pub').isChecked()), 'caster : page publique éteinte au départ (hub)');
-    await p.locator('#cs-pub').check();
-    ok(/Pas encore enregistré/.test(await retour('publique').textContent()), 'caster : case cochée → « Pas encore enregistré : cliquez Enregistrer »');
-    // La page se refait (ici après un clic sur un choix éteint) : la case cochée reste cochée jusqu'à « Enregistrer ».
-    await fs('Mots de passe des sources').locator('label').nth(1).click({ force: true });
-    await p.waitForFunction(() => /configuration du serveur/.test((document.querySelector('[data-lang]:not([hidden]) [data-retour="auth_hash"]') || {}).textContent || ''));
-    ok(await p.locator('#cs-pub').isChecked(), 'caster : case « Publier » toujours cochée après un nouveau rendu de la page (brouillon gardé)');
-    await p.locator('#cs-pub-ok').click();
-    eq(await message(p, /enregistré/), 'Réglage enregistré.', 'caster : page publique publiée');
-    eq((await api(p, 'GET', '/api/v1/public-status/settings')).j.enabled, true, 'caster : relu dans le hub (enabled)');
-    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) main a[target="_blank"]').length > 0, null, { timeout: 5000 }).catch(() => null);
-    eq(await main(p).locator('a[target="_blank"]').count(), 1, 'caster : lien « Ouvrir la page publique »');
+    const points = main(p).locator('button[data-cle="points"]');
+    const modifierPublication = async on => {
+      await pagesPubliques.click();
+      await p.waitForURL('**/vigie/pages-publiques.html');
+      eq(await points.getAttribute('aria-checked'), String(!on), 'publication : état avant clic');
+      eq(await main(p).locator('a[href="/points-de-montage"]').count(), Number(!on), 'lien conforme à la publication');
+      const nom = main(p).locator('#pp-exploitant');
+      await nom.fill('Réseau Bocage');
+      const reponse = p.waitForResponse(r => r.url().endsWith('/api/v1/public-status/settings') && r.request().method()==='PUT');
+      await points.click();
+      eq((await reponse).status(), 200, 'publication : enregistrement au clic');
+      await main(p).locator('button[data-cle="points"][aria-checked="' + on + '"]').waitFor();
+      eq(await nom.inputValue(), 'Réseau Bocage', 'publication : saisie Exploitant préservée au nouveau rendu');
+      eq((await api(p, 'GET', '/api/v1/public-status/settings')).j.enabled, on, 'publication relue dans le hub');
+      await nom.fill('');
+      await ouvrir(p, 'caster.html');
+      await onglets.nth(0).click();
+      await pagesPubliques.waitFor();
+      eq(await main(p).locator('a[href="/points-de-montage"]').count(), Number(on), 'caster : lien de publication après relecture');
+    };
+    await modifierPublication(true);
     ok(/1 base\(s\) sur 2/.test(await main(p).locator('fieldset').last().textContent()), 'caster : accords des propriétaires (1 sur 2)');
     await p.locator('#cs-retirer-0').click();
     ok(/Retirer RESO_B/.test(await repondre(true)), 'caster : « Retirer l\'accord » demande confirmation');
     await p.waitForFunction(() => !document.querySelector('#cs-retirer-0'));
     eq(p.dialogues.length, natives, 'caster : aucune fenêtre window.confirm du navigateur');
     eq((await api(p, 'GET', '/api/v1/public-status/consent')).j.bases.find((b) => b.mountpoint === 'RESO_B').enabled, false, 'caster : accord retiré, relu dans le hub');
-    await p.locator('#cs-pub').uncheck();
-    await p.locator('#cs-pub-ok').click();
-    await p.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) main a[target="_blank"]'));
-    eq((await api(p, 'GET', '/api/v1/public-status/settings')).j.enabled, false, 'caster : page publique éteinte, relue dans le hub');
+    await modifierPublication(false);
     // Limites : source muette, écrite depuis la page, lue par la collecte.
     await onglets.nth(3).click();
     await p.waitForFunction(() => /Source muette/.test(document.querySelector('[data-lang]:not([hidden]) main').textContent));
