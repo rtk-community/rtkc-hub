@@ -95,9 +95,13 @@
   }
   function charger(api) {
     function lire(path) { return VR.lire(api,"/api/v1/" + path); }
-    return Promise.all([lire("demo/ginan"),lire("me")]).then(async function (a) {
+    var demo=lire("demo/ginan").catch(function(e){
+      if (e instanceof Vigie.Muet) { return null; }
+      throw e;
+    });
+    return Promise.all([demo,lire("me")]).then(async function (a) {
       var fx = a[0], d = {me:a[1]};
-      if (!fx) { return d; }
+      d.demoIllisible = !fx;
       if (VC.demoActif(fx)) { return {me:a[1],demoGinan:fx,ppp:fx.ppp,ssr:fx.ssr || {}}; }
       var query = new URLSearchParams({state:filtre,limit:200});
       if (recherche) { query.set("q",recherche); }
@@ -140,6 +144,8 @@
     var op = VC.operateur(d.me) && !d.demoGinan && !d.perime;
     function cm(x) { return Number.isFinite(x) ? (100*x).toLocaleString(lg,{maximumFractionDigits:1})+" cm" : T("inconnu","unknown"); }
     var h = VR.ph(T("SSR et PPP","SSR and PPP"),T("Vos bases sont-elles à la bonne place ?","Are your bases in the right place?"),"") + VC.onglets(lg,2);
+    if (d.demoIllisible) { h += '<p class="avis" role="alert">' +
+      T("État de la démonstration indisponible. Données du hub affichées.","Demo status unavailable. Showing hub data.") + "</p>"; }
     if (d.demoGinan) {
       return h + VC.verdict("mut",T("Positions virtuelles","Virtual positions"),T("Démonstration","Demo")) +
         '<div class="g">' + VC.courbeDemo(lg,d.demoGinan) + VC.reglagesPosition(lg,d,false) + "</div>";
@@ -154,7 +160,8 @@
           [VR.I.alerte,T("Surveillez les écarts au-delà de ","Check offsets above ") + cm(p.threshold_m)]].map(function (a,i) {
           return '<li class="e' + i + '"><span class="pi">' + VR.ico(a[0]) + "</span><b>" + a[1] + "</b></li>";
         }).join("") + "</ol>" +
-        (op ? '<a class="gros" href="acces-stations.html">' + T("Relier une base","Link a base") + "</a>" : "") + "</section>";
+        (op ? '<a class="gros" href="acces-stations.html">' + T("Relier une base","Link a base") + "</a>" : "") + "</section>" +
+        (reglages ? VC.reglagesPosition(lg,d,op) : "");
     }
     if (d.perime) { h += VC.verdict("mut",T("Positions inconnues","Unknown positions"),
       T("Dernière lecture il y a ","Last read ") + Math.floor((Date.now()-derniere.at)/1000) + T(" s"," s ago")); }
@@ -276,7 +283,21 @@
     return h + "</div>";
   }
   function inc(lg) { return lg === "en" ? "Unknown" : "Inconnu"; }
+  var ancreLue = "";
   function brancher(main,d,o) {
+    function ancre() {
+      if (!/^#ppp-(bases|reglages|voisines)$/.test(location.hash)) { ancreLue=""; return; }
+      var cible=main.querySelector(location.hash);
+      if (!cible || ancreLue===location.hash) { return; }
+      cible.open=true;
+      if (!d.reglagesLus && !d.demoGinan) { return; }
+      ancreLue=location.hash;
+      cible.tabIndex=-1;
+      cible.focus();
+      cible.scrollIntoView({block:"start"});
+    }
+    window.onhashchange=ancre;
+    ancre();
     if (d.demoGinan || reglages && d.ppp && d.ssr) { VC.brancherCalcul(main,d,o); }
     else { VR.suivre(o); VR.brancherReessayer(main,o); }
     if (!d.pos) { return; }
