@@ -79,14 +79,19 @@ static void dates(void)
 
 static void genres(void)
 {
-	CHECK(mh_session_kind("client", 6, "NTRIP RtkcHub-internal/1", 29, true, "NEAR", 4, true) &&
-	      !strcmp(mh_session_kind("client", 6, "NTRIP RtkcHub-internal/1", 29, true, "NEAR", 4, true), "hub"));
-	CHECK(!mh_session_kind("source", 6, "NTRIP RtkcHub-internal/1", 29, true, "EPH", 3, true));
-	CHECK(!strcmp(mh_session_kind("client", 6, "NTRIP vbs-engine/1", 18, true, "STN", 3, true), "vbsd"));
-	CHECK(!strcmp(mh_session_kind("source_fetcher", 14, nullptr, 0, false, "45.1/4.2/200?c=7", 16, true),
+	const char *service = mh_session_kind("client", 6, nullptr, 0, false, "A", 1, true, "hub-services", 12);
+	CHECK(service && !strcmp(service, "hub"));
+	CHECK(!mh_session_kind("client", 6, nullptr, 0, false, "A", 1, true, "rover", 5));
+	CHECK(!mh_session_kind("client", 6, nullptr, 0, false, "A", 1, true, nullptr, 0));
+	CHECK(!mh_session_kind("source", 6, nullptr, 0, false, "A", 1, true, "hub-services", 12));
+	CHECK(mh_session_kind("client", 6, "NTRIP RtkcHub-internal/1", 29, true, "NEAR", 4, true, nullptr, 0) &&
+	      !strcmp(mh_session_kind("client", 6, "NTRIP RtkcHub-internal/1", 29, true, "NEAR", 4, true, nullptr, 0), "hub"));
+	CHECK(!mh_session_kind("source", 6, "NTRIP RtkcHub-internal/1", 29, true, "EPH", 3, true, nullptr, 0));
+	CHECK(!strcmp(mh_session_kind("client", 6, "NTRIP vbs-engine/1", 18, true, "STN", 3, true, nullptr, 0), "vbsd"));
+	CHECK(!strcmp(mh_session_kind("source_fetcher", 14, nullptr, 0, false, "45.1/4.2/200?c=7", 16, true, nullptr, 0),
 		      "vbs_upstream"));
-	CHECK(!mh_session_kind("source_fetcher", 14, nullptr, 0, false, "STN", 3, true));
-	CHECK(!mh_session_kind("client", 6, "NTRIP u-blox", 12, true, "NEAR", 4, true));
+	CHECK(!mh_session_kind("source_fetcher", 14, nullptr, 0, false, "STN", 3, true, nullptr, 0));
+	CHECK(!mh_session_kind("client", 6, "NTRIP u-blox", 12, true, "NEAR", 4, true, nullptr, 0));
 }
 
 static void lignes_str(void)

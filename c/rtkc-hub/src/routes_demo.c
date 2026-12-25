@@ -235,6 +235,7 @@ typedef enum {
 	R_STATS_ROVERS,
 	R_RESEAU,
 	R_SIMULTANES,
+	R_CORRECTIONS,
 	R_AUCUNE
 } mh_demo_route;
 
@@ -255,6 +256,7 @@ static mh_demo_route quelle(const mh_route *r)
 		 {"ops::sessions", R_SESSIONS},
 		 {"rovers::stats", R_STATS_ROVERS},
 		 {"ops::stats_network", R_RESEAU},
+		 {"c_seul::corrections", R_CORRECTIONS},
 		 {"c_seul::stats_concurrent", R_SIMULTANES}};
 	if (!r || !r->rust || strcmp(r->method, "GET"))
 		return R_AUCUNE;
@@ -416,6 +418,9 @@ static json_t *ajouter(mh_ctx *c, mh_demo_route k, const char *corps, size_t n, 
 			double j = nombre(doc, "days", 0.0), h = nombre(doc, "window_hours", 0.0);
 			rc = mh_demo_rovers_stats(doc, t, j > 0 ? j * 24.0 : h > 0 ? h : 24.0);
 		}
+		break;
+	case R_CORRECTIONS:
+		rc = mh_demo_corrections(doc);
 		break;
 	case R_RESEAU:
 		rc = mh_demo_reseau(doc, t, (int64_t)nombre(doc, "hours", 24.0));

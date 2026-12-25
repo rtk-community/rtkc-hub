@@ -95,6 +95,7 @@ bool mh_demo_actif(struct mh_ctx *c);
 void mh_demo_demarrer(void);
 /* Retour au jeu par défaut (mémoire rendue). */
 void mh_demo_liberer(void);
+int mh_demo_corrections(json_t *doc);
 int mh_demo_nb_bases(void);
 int mh_demo_nb_rovers(void);
 /* Base ou rover fictif de rang i (0 <= i < mh_demo_nb_bases() ou mh_demo_nb_rovers()). */

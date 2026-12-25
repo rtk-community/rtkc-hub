@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Réseau. Le trajet des corrections distingue les résultats récents des positions anciennes. L’accueil et Rovers excluent des clients les lectures internes de Ginan identifiées par le compte de service.
+
 - Vigie, **Flux de corrections** : un service éteint s’affiche en gris, c’est son état normal. L’orange reste pour ce qui est allumé et ne marche pas (programme non installé, flux absent, en attente) ; Ginan « en essai », dont le flux arrive, est vert. « Aucune ne diffuse » est gris tant qu’aucune base n’est inscrite, orange ensuite.
 
 - Vigie, page **Ginan** : les cinq réglages qui s’allument ou s’éteignent (combinaison, flux d’éphémérides, ambiguïtés, atmosphère régionale, contrainte ionosphérique) sont des interrupteurs comme dans le reste de Vigie, toujours enregistrés par leur bouton. « Avant d’allumer » tient en une phrase ; le pas à pas est dans un volet « Comment l’installer ». Les deux cartes « Combinaison SSR » s’appellent « État de la combinaison SSR » et « Réglages de la combinaison SSR ».

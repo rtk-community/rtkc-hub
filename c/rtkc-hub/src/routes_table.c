@@ -270,6 +270,7 @@ void mh_h_c_seul_vbs_zones_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_zones_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vendor_echarts(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vigie(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_corrections(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engines(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engine_recommend(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engine_mounts(mh_ctx *c) __attribute__((weak));
@@ -1060,6 +1061,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/carte-fond/{*name}", mh_h_c_seul_fond_carte, 0, "c_seul::fond_carte"},
 	{"GET", "/vendor/maplibre/{*name}", mh_h_c_seul_vendor_maplibre, 0, "c_seul::vendor_maplibre"},
 	/* Contrat des moteurs et publications locales de VBS+. */
+	{"GET", "/api/v1/corrections", mh_h_c_seul_corrections, 0, "c_seul::corrections"},
 	{"GET", "/api/v1/engines", mh_h_c_seul_engines, 0, "c_seul::engines"},
 	{"PUT", "/api/v1/engines/recommendations", mh_h_c_seul_engine_recommend, 0, "c_seul::engine_recommend"},
 	{"GET", "/api/v1/engines/mountpoints", mh_h_c_seul_engine_mounts, 0, "c_seul::engine_mounts"},

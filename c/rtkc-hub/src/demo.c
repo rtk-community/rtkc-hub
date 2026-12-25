@@ -1330,3 +1330,49 @@ int mh_demo_simultanes(json_t *doc, int64_t t, int64_t heures, int64_t pas_min)
 		return -1;
 	return poser(doc, "demo", json_true());
 }
+
+/* Les rovers du jeu fictif demandent une base par son nom. */
+int mh_demo_corrections(json_t *doc)
+{
+	int n = mh_demo_nb_bases(), nr = mh_demo_nb_rovers(), fixed = 0, fl = 0, silent = 0, requested = 0;
+	bool *seen = calloc((size_t)n, sizeof *seen);
+	if (!seen)
+		return -1;
+	for (int i = 0; i < n; ++i)
+		silent += mh_demo_base_n(i)->silence_s > 0;
+	for (int i = 0; i < nr; ++i) {
+		const mh_demo_rover *r = mh_demo_rover_n(i);
+		fixed += r->qualite == 4;
+		fl += r->qualite == 5;
+		if (r->base >= 0 && r->base < n && !seen[r->base]) {
+			seen[r->base] = true;
+			++requested;
+		}
+	}
+	free(seen);
+	json_t *lines = json_object_get(doc,"lines");
+	if (json_array_size(lines) < 2)
+		return -1;
+	json_t *near = json_array_get(lines,0), *direct = json_array_get(lines,1);
+	if (json_object_set_new(doc,"demo",json_true()) ||
+	    json_object_set_new(doc,"observed",json_pack("{s:s,s:O,s:i}","state","ok","at",json_object_get(doc,"at"),"age_s",0)) ||
+	    json_object_set_new(doc,"bases",json_pack("{s:i,s:i,s:i,s:n}","total",n,"received",n-silent,"silent",silent,"names")) ||
+	    json_object_set_new(doc,"rovers",json_pack("{s:i,s:i,s:i}","total",nr,"fixed",fixed,"other",0)))
+		return -1;
+	for (size_t i = 0; i < json_array_size(lines); ++i) {
+		json_t *line = json_array_get(lines,i);
+		if (json_object_set_new(line,"rovers",json_pack("{s:i,s:i,s:i,s:i,s:i,s:n,s:n}","total",i == 1 ? nr : 0,
+			"fixed",i == 1 ? fixed : 0,"float",i == 1 ? fl : 0,"other",i == 1 ? nr-fixed-fl : 0,
+			"unknown",0,"fallback","age_median_s")))
+			return -1;
+		if (line != near && line != direct)
+			continue;
+		bool warn = line == direct && silent > 0;
+		if (json_object_set_new(line,"state",json_string(warn ? "warn" : "ok")) ||
+		    json_object_set_new(line,"cause",warn ? json_string("bases_some_silent") : json_null()) ||
+		    json_object_set_new(line,"step",warn ? json_string("from") : json_null()) ||
+		    json_object_set_new(line,"from",json_pack("{s:i,s:i,s:n}","count",i ? n : n-silent,"ok",n-silent,"names")))
+			return -1;
+	}
+	return json_object_set_new(json_object_get(direct,"out"),"count",json_integer(requested));
+}

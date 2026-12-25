@@ -171,3 +171,9 @@ QField, u-blox, AgOpenGPS, stations sol de drone…).
 
 Les signalements se ferment d'eux-mêmes quand la condition disparaît ou que la session se termine.
 Aucune action n'est automatique : couper, bloquer ou limiter reste une décision d'opérateur.
+
+### Trajet des corrections
+
+`GET /api/v1/corrections` renvoie `rtkc.corrections/1` sans paramètre ni mise en cache.
+Lecture par l’équipe (401 sans connexion, 403 pour le propriétaire d’une base).
+Le lecteur ne voit pas VBS+. Voir [le contrat et les limites](hub-c/corrections.md).
