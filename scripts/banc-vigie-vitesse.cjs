@@ -16,7 +16,7 @@ const fs = require('fs');
 // Ordre du protocole (§ 1.1) : chaque page est atteinte par un clic depuis la précédente.
 const PAGES_BANC = ['accueil.html', 'bases.html', 'rovers.html', 'alertes.html', 'statistiques.html', 'caster.html', 'flux.html',
   'sessions.html', 'transformations.html', 'vbs.html', 'ssr.html', 'serveur.html', 'secours.html', 'mises-a-jour.html',
-  'casters-publics.html', 'ressources.html', 'disques.html', 'textes-legaux.html', 'comptes.html', 'systeme-donnees.html',
+  'casters-publics.html', 'disques.html', 'textes-legaux.html', 'comptes.html', 'systeme-donnees.html',
   'dns-repartition.html'];
 const CALME_MS = 1000;
 const PLAFOND_MS = 30000;

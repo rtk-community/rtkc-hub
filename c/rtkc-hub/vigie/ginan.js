@@ -332,9 +332,9 @@
       else if (Number(x.ok_samples) / Number(x.samples) >= 0.9) { sorte = "ok"; txt = t.jour.faibles; }
       else { sorte = "warn"; txt = t.jour.eleves; }
       if (k === 0 && x && Number(x.samples)) { txt = t.jour.enCours(txt); }
-      cases.push('<li style="display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 0"><span class="' + (sorte === "warn" ? "hw" : "") + '" style="height:34px;border-radius:6px;background:var(--' +
-        (sorte === "mut" ? "line" : sorte) + ");opacity:" + (sorte === "ok" ? "0.75" : "1") + '"></span><span style="' + VR.MONO + ';font-size:11.5px;color:var(--mut)">' + VC.jour(j, lg) +
-        '</span><span style="font-size:12px;color:var(--ink2)">' + txt + "</span></li>");
+      var symbole = sorte === "ok" ? VR.I.coche : sorte === "warn" ? VR.I.alerte : VR.I.inconnu;
+      cases.push('<li class="'+(k===0?"cours":sorte)+'" title="'+esc(txt)+'"><b>'+VC.jour(j,lg)+'</b><i>'+
+        VR.ico(symbole,{taille:20})+'</i><span>'+esc(txt)+'</span></li>');
     }
     var possible = op && src && src.enabled && !(Number(src.weight) > 0) && mode !== "combined" && serie >= VC.JOURS_MELER;
     var raison = !op ? t.pourquoi.lecture : !src ? t.pourquoi.aucune : Number(src.weight) > 0 ? t.pourquoi.deja(n(Number(src.weight), lg)) : mode === "combined" ? (d.ssr.config && d.ssr.config.enabled ? t.pourquoi.echo : t.pourquoi.echoOff) :
@@ -342,7 +342,9 @@
     var bouton = possible ? VR.bouton(t.meler, { primaire: true, icone: "plus", attrs: ' id="gn-meler"' }) :
       '<button type="button" disabled style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--mut);font:600 14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
       VR.ico(VR.I.plus, { taille: 16, trait: "2" }) + t.meler + "</button>";
-    return '<section class="p c7">' + VR.tete("coche", t.pret, t.pretDroite(serie)) + '<p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.pretP + "</p>" +
+    return '<section class="p c7">' + VR.tete("coche", lg==="en"?"Can it serve rovers?":"Peut-il servir les rovers ?", t.pretDroite(serie)) +
+      '<p class="ex">'+(lg==="en"?"After 3 days in a row of low offsets, it can enter the combined stream.":
+        "Après 3 jours d’écarts faibles d’affilée, il peut entrer dans le flux combiné.")+'</p>'+
       '<ul class="jrs" aria-label="' + t.joursAria(serie) + '">' + cases.join("") + "</ul>" +
       '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:16px">' + bouton + '<span style="font-size:13px;color:var(--mut)">' + raison + "</span></div></section>";
   }
@@ -370,14 +372,18 @@
   // Demandé (configuration du hub, en direct) et observé (dernier contrôle du flux par mh-poller).
   function observe(lg, t, d, admin) {
     var o = t.obs, x = d.gobs, cfg = d.ssr.config || {};
-    if (!x || typeof x.enabled !== "boolean") { return ""; }
+    var titre=lg==="en"?"Check the stream by reading it":"Vérifier le flux en le lisant";
+    if (!x || typeof x.enabled !== "boolean") {
+      return '<section class="p c12" id="gn-observe">'+VR.tete("caster",titre)+
+        VR.inconnu(lg,lg==="en"?"Stream reading unavailable.":"Lecture du flux indisponible.")+"</section>";
+    }
     var mp = esc(cfg.ginan_mountpoint || "GINAN0"), sec = function (v) { return typeof v === "number" ? n(v, lg, 1) + " s" : "—"; };
     var ob, pied = "", pas = "—";
     if (!x.enabled) { ob = o.eteint; }
     else if (!x.observation) { ob = o.attente; }
     else {
       var w = x.observation, ag = w.observed && w.observed.ages && w.observed.ages.total;
-      ob = (o.etats[w.state] || esc(w.state)) + (ag ? " · " + o.exploit(n(ag.usable, lg), n(ag.satellites, lg)) : "") +
+      ob = (o.etats[w.state] || (lg==="en"?"Unknown":"Inconnu")) + (ag ? " · " + o.exploit(n(ag.usable, lg), n(ag.satellites, lg)) : "") +
         (w.observed && typeof w.observed.newest_clock_s === "number" ? " · " + o.recent(sec(w.observed.newest_clock_s)) : "") + (w.cause ? "<br>" + esc(w.cause) : "");
       pas = typeof w.check_age_s === "number" ? o.il(sec(w.check_age_s)) : "—";
       var dv = w.divergence || {};
@@ -386,7 +392,7 @@
     }
     var bouton = '<div class="reg" style="margin-top:12px">' + inter("gn-obs-basculer", o.lecture, x.enabled, admin, lg) + '<div style="flex:1 1 auto;min-width:0"><div class="rgt">' + o.lecture +
       '</div><div class="rgx">' + o.note + "</div></div></div>";
-    return '<section class="p c12" id="gn-observe">' + VR.tete("caster", o.titre, VR.tel() ? null : o.droite) + kvLong(o.demande, o.dem(!!cfg.ginan_enabled, mp)) + kvLong(o.observe, ob) +
+    return '<section class="p c12" id="gn-observe">' + VR.tete("caster", titre, VR.tel() ? null : o.droite) + kvLong(o.demande, o.dem(!!cfg.ginan_enabled, mp)) + kvLong(o.observe, ob) +
       kvLong(o.controle, pas) + pied + bouton + "</section>";
   }
   function publie(lg, t, d) {
@@ -396,21 +402,24 @@
   }
   function ecartees(lg, t, d) {
     var g = d.ssr.ginan, sk = g && Array.isArray(g.skipped) ? g.skipped : [], b = basesActives(d);
-    var off = b ? b.filter(function (x) { return !x.ginan_enabled; }) : [];
-    var cnt = { ref: 0, ant: 0 }, autres = {};
-    sk.forEach(function (x) { var c = categorie(x.reason); if (c === "autre") { autres[x.reason] = (autres[x.reason] || 0) + 1; } else { cnt[c]++; } });
+    var traites = new Set(sk.map(function (x) {return x.mountpoint;}));
+    var off = b ? b.filter(function (x) {return x.ginan_enabled===false&&!traites.has(x.mountpoint);}) : [];
+    var cnt = { ref: 0, ant: 0, autre: 0 };
+    sk.forEach(function (x) { cnt[categorie(x.reason)]++; });
     var lignes = [];
     if (cnt.ref) { lignes.push([cnt.ref, t.cat.ref[0], t.cat.ref[1]]); }
     if (cnt.ant) { lignes.push([cnt.ant, t.cat.ant[0], t.cat.ant[1]]); }
     if (off.length) { lignes.push([off.length, t.cat.off[0], t.cat.off[1]]); }
-    Object.keys(autres).forEach(function (r) { lignes.push([autres[r], esc(r), t.cat.autre]); });
+    if (cnt.autre) { lignes.push([cnt.autre,lg==="en"?"Other reason":"Autre motif",t.cat.autre]); }
     var nb = sk.length + off.length;
-    return '<section class="p c5">' + VR.tete("base", t.ecartees, b ? t.sur(nb, b.length) : String(nb)) + '<p style="margin:0 0 6px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.ecarteesP + "</p>" +
-      (lignes.length ? lignes.map(function (l) {
-        return '<div style="display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--line)"><span style="' + VR.MONO + ';font-size:15px;min-width:26px">' + n(l[0], lg) +
-          '</span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' + l[1] + '</span><span style="font-size:12.5px;color:var(--mut)">' + l[2] + "</span></span></div>";
-      }).join("") : VC.note(t.aucuneEcartee, { marge: "6px 0 0" })) +
-      (nb ? '<div style="margin-top:12px">' + VR.bouton(t.voir(nb), { icone: "fleche", attrs: ' id="gn-voir"' }) + "</div>" : "") + "</section>";
+    var nom = lg==="en" ? (nb===1?" base left out":" bases left out") : (nb===1?" base écartée":" bases écartées");
+    return '<section class="p c5">'+VR.tete("base",b?n(nb,lg)+nom:t.ecartees,b?(lg==="en"?"of ":"sur ")+n(b.length,lg):"")+
+      (!b?VC.note(lg==="en"?"Base list unavailable.":"Liste des bases indisponible."):lignes.length?'<ul class="lst">'+
+        lignes.map(function (l) {
+          return '<li><span class="ri w"><b>'+n(l[0],lg)+'</b></span><span>'+l[1]+'<small>'+l[2]+
+            '</small></span><a class="li" href="bases.html">'+(lg==="en"?"See":"Voir")+VR.ico(VR.I.fleche,{taille:15})+'</a></li>';
+        }).join("")+'</ul>':VC.note(t.aucuneEcartee))+
+      (nb?VR.bouton(t.voir(nb),{icone:"fleche",attrs:' id="gn-voir"'}):"")+"</section>";
   }
 
   // ---- partie ajoutée
@@ -601,18 +610,46 @@
     var T = function (f,e) { return lg === "en" ? e : f; };
     var pr = programme(d), marche = d.ssr.config && d.ssr.config.ginan_enabled;
     var o = releve(d), svc = service(o), etat = svc && svc.state;
-    var arrete = ["stopped","exited","dead","paused"].includes(etat);
-    var inconnu = pr === "inconnu" || (pr === "present" && !etat);
-    var absent = pr === "absent", live = enDirect(d);
-    var nom = live && (absent || arrete || inconnu) ? T("Le flux de Ginan arrive.","Ginan’s stream arrives.") : !marche ? T("Ginan est éteint.","Ginan is off.") :
-      inconnu ? T("Ginan est allumé. L’état de son programme est inconnu.","Ginan is on. The state of its program is unknown.") :
-      absent ? T("Ginan n’est pas installé.","Ginan is not installed.") : arrete ? T("Ginan est arrêté.","Ginan is stopped.") :
-      live ? T("Ginan tourne.","Ginan is running.") : T("Ginan est allumé mais rien ne sort.","Ginan is on but nothing comes out.");
-    var note = live && (absent || arrete || inconnu) ? T("Son programme n’est pas vu sur ce serveur.","Its program is not seen on this server.") :
-      !marche && absent ? T("Programme non installé","Program not installed") :
-      !marche || inconnu ? T("Vérifiez le dernier relevé du serveur.","Check the latest server reading.") :
-      T("Programme","Program") + " · " + esc(etat || T("absent","missing"));
-    var code = live ? "ok" : !marche || inconnu ? "mut" : absent || arrete ? "err" : live ? "ok" : "warn";
+    var mots = {running:T("en marche","running"), stopped:T("arrêté","stopped"), exited:T("arrêté","stopped"),
+      dead:T("arrêté","stopped"), paused:T("en pause","paused"), restarting:T("redémarre","restarting")};
+    var absent = pr === "absent", inc = pr === "inconnu" || (!absent && !Object.hasOwn(mots,etat));
+    var arrete = !absent && !inc && etat !== "running", live = enDirect(d);
+    var gin = d.ssr.ginan || {}, src = VC.sourceGinan(d.ssr);
+    var age = gin.stream && gin.stream.last_seen ? VC.secondes(gin.stream.last_seen) : null;
+    var mp = esc(d.ssr.config.ginan_mountpoint || "GINAN0"), nom, note, code;
+    if (live && (!marche || absent || arrete || inc)) {
+      nom=T("Le flux de Ginan arrive.","Ginan’s stream arrives.");
+      note=marche?T("Son programme n’est pas vu en marche sur ce serveur.","Its program is not seen running on this server."):
+        T("La publication est pourtant éteinte.","Publishing is switched off.");
+      code=marche?"ok":"warn";
+    } else if (absent) {
+      nom=marche?T("Ginan est allumé, mais son programme n’est pas installé.","Ginan is on, but its program is not installed."):
+        T("Ginan est éteint, et son programme n’est pas installé.","Ginan is off, and its program is not installed.");
+      note=marche?T("Rien ne sera publié tant qu’il manque.","Nothing will be published until it is."):
+        T("C’est normal et facultatif : vos corrections n’en dépendent pas.","This is normal and optional: your corrections do not depend on it.");
+      code=marche?"warn":"mut";
+    } else if (!marche) {
+      nom=T("Ginan est éteint.","Ginan is off.");
+      note=T("Rien n’est publié sur ","Nothing is published on ")+mp+".";
+      code="mut";
+    } else if (inc) {
+      nom=T("Ginan est allumé. L’état de son programme est inconnu.","Ginan is on. The state of its program is unknown.");
+      note=T("Vérifiez le dernier relevé du serveur.","Check the latest server reading.");
+      code="mut";
+    } else if (live) {
+      nom=T("Ginan tourne et son flux arrive.","Ginan is running and its stream arrives.");
+      note=src && src.enabled && Number(src.weight)===0 ?
+        T("Il est encore à l’essai : comparé aux autres sources, pas mêlé au flux des rovers.","It is still on trial: compared with other sources, not mixed into the rovers’ stream."):
+        T("Le caster reçoit ","The caster receives ")+mp+".";
+      code="ok";
+    } else {
+      nom=T("Ginan est allumé, mais rien ne sort","Ginan is on, but nothing has come out")+
+        (Number.isFinite(age)&&age>=0?T(" depuis "," for ")+VR.duree(age,lg):"")+".";
+      note=arrete && !["paused","restarting"].includes(etat)?
+        T("Son programme s’est arrêté sur le serveur. Vos autres corrections ne sont pas touchées.","Its program stopped on the server. Your other corrections are not affected."):
+        T("Programme","Program")+" · "+mots[etat];
+      code=arrete?"err":"warn";
+    }
     var aide = marche && !live && (absent || arrete) ? '<section class="p c12" id="gn-aide"><h2>' + T("À faire sur le serveur","Steps on the server") +
       "</h2><p>" + T("Depuis le dossier du hub, démarrez Ginan puis vérifiez son journal.","From the hub directory, start Ginan and check its log.") + "</p>" +
       ["docker compose up -d ginan","docker compose logs ginan"].map(function(cmd){
@@ -649,7 +686,8 @@
     },
     contenu: function (lg, d) {
       var t = TXT[lg], op = VC.operateur(d.me), fx = !!d.demoGinan;
-      var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, '<a class="li" href="' + esc(t.aide) + '">' + (lg === "en" ? "Full guide" : "Guide complet") + "</a>") + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
+      var haut = VR.ph(t.titre, fx ? t.fxPhrase : lg==="en"?"Compute your own SSR corrections from your bases, with Ginan.":
+        "Calculer vos propres corrections SSR à partir de vos bases, avec Ginan.") + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
       if (d.demoIllisible) { haut += VC.avisLecture(lg); }
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
       if (!fx) { haut += bilanProgramme(lg,d); }
@@ -667,19 +705,24 @@
       var cfg = d.ssr.config || {}, g = d.ssr.ginan || {}, actif = !!cfg.ginan_enabled, live = enDirect(d);
       var obs = releve(d), svc = service(obs), absent = programme(d) === "absent";
       var vu = svc && svc.state === "running", donnees = Array.isArray(g.stations) ? g.stations.length : null;
+      var ecrit = ["written","unchanged"].includes(g.status), total = basesActives(d)?.length;
       var etapes = [
-        [VC.IC.vois,T("Bases","Bases"),VC.chiffre(donnees,lg),donnees > 0],
-        [VR.I.reglages,T("Configuration","Configuration"),g.status === "written" || g.status === "unchanged" ?
-          T("Écrite","Written") : T("À vérifier","Check"),["written","unchanged"].includes(g.status)],
-        [VR.I.caster,T("Programme","Program"),vu ? T("En marche","Running") :
-          absent ? T("Non installé","Not installed") : svc ? T("Arrêté","Stopped") : t.inconnue,vu],
-        [VC.IC.ssr,T("Flux","Stream"),live ? T("Reçu","Received") : T("Non reçu","Not received"),live]
+        [VR.I.puce||VR.I.caster,T("Programme","Program"),vu ? T("En marche","Running") :
+          absent ? T("Non installé","Not installed") : T("À vérifier","Check"),vu,
+          absent ? T("Installation à prévoir","Installation needed") : svc ? T("Sur le serveur","On server") : T("Relevé absent","No reading")],
+        [VR.I.reglages,T("Réglages écrits","Settings written"),ecrit ? T("À jour","Up to date") : T("En attente","Pending"),ecrit,
+          g.updated_at ? VR.moment(g.updated_at,lg) : actif ? T("Fichiers de Ginan","Ginan files") : T("Ginan éteint","Ginan off")],
+        [VC.IC.vois,T("Bases données","Bases given"),VC.chiffre(donnees,lg)+(total!=null?T(" sur "," of ")+n(total,lg):""),donnees > 0,
+          donnees!=null&&total>=donnees? n(total-donnees,lg)+T(" écartées"," left out"):T("Nombre inconnu","Unknown count")],
+        [VC.IC.ssr,T("Flux","Stream"),live ? T("Reçu","Received") : T("Non reçu","Not received"),live,esc(cfg.ginan_mountpoint||"GINAN0")]
       ];
       var panneau = '<section class="p c12 moy k-ssr" id="gn-etat"><div class="n1"><span class="nic gd">' + VR.ico(VC.IC.sat) +
-        '</span><h2>Ginan</h2>' + VC.sw("gn-en",actif,t.interG,T,{gris:!op}) + '</div><ol class="ch4">' +
+        '</span><div><h2>Ginan</h2><p>'+T("Logiciel libre de Geoscience Australia","Open-source software by Geoscience Australia")+'</p></div>' + VC.sw("gn-en",actif,t.interG,T,{gris:!op}) + '</div><ol class="ch4">' +
         etapes.map(function (e) {
-          return '<li class="et4 ' + (!actif || !e[3] && (live || !obs) ? "mut" : e[3] ? "ok" : "err") +
-            '"><span class="pi">' + VR.ico(e[0]) + "</span><b>" + e[1] + "</b><strong>" + e[2] + "</strong></li>";
+          var etat = !actif || !e[3] && (live || !obs) ? "mut" : e[3] ? "ok" : absent ? "warn" : "err";
+          return '<li class="et4 ' + etat +
+            '"><span class="pi">' + VR.ico(e[0]) + "</span><b>" + e[1] + "</b><strong>" + e[2] + "</strong><span>" + e[4] +
+            "</span><em>"+(etat==="ok"?T("bon","good"):etat==="mut"?"—":T("à vérifier","check"))+"</em></li>";
         }).join("") + "</ol>" + VC.dem(T,actif ? esc(cfg.ginan_mountpoint || "—") : T("Éteint","Off"),
           live ? T("Le flux arrive","Stream received") : T("Aucun flux reçu","No stream received"),live ? "ok" : actif ? "warn" : "mut") + "</section>";
       var mem = obs && obs.capacity && obs.capacity.memory_bytes;
@@ -692,7 +735,8 @@
           orbites(lg,t,d,op) + reglagesGinan(lg,t,d,op)) + reste +
         VC.pli("gn-publication",T("Ce que Ginan doit publier","What Ginan should publish"),"",publie(lg,t,d)) +
         VC.pli("gn-config",T("Dernière configuration écrite","Last configuration written"),"",detailEcartees(lg,t,d)) +
-        VC.pli("gn-install",T("Installer ou mettre à jour","Install or update"),"",installer(t,"0")) + "</section>";
+        VC.pli("gn-install",T("Installer ou mettre à jour","Install or update"),"",installer(t,"0")+
+          '<a class="li" href="'+esc(t.aide)+'">'+T("Guide complet","Full guide")+"</a>") + "</section>";
       return haut + '<div class="g">' + panneau + bilanProgramme(lg,d,true) + taille + pret(lg,t,d,op) +
         ecartees(lg,t,d) + observe(lg,t,d,!!d.me && d.me.role === "admin") + plis + "</div>";
     },
@@ -870,14 +914,14 @@
   VC.combinaison = function (lg,d,op) {
     return (message ? VR.message(message.sorte,message.texte) : "") + combinaison(lg,TXT[lg],d,op);
   };
-  VC.reglagesPosition = function (lg,d,op) {
+  VC.reglagesPosition = function (lg,d,op,liens) {
     var t=TXT[lg], en=lg==="en", attend=!d.ppp || !d.ssr;
     var attente=d.reglagesLus ? VR.inconnu(lg,t.inconnu) : (en?"Loading…":"Chargement…");
     return '<section class="p c12 plis">'+(message ? VR.message(message.sorte,message.texte) : "") +
       VC.pli("ppp-bases",en?"All PPP measurements":"Toutes les mesures PPP","",attend?attente:pppBases(lg,t,d,op)) +
       VC.pli("ppp-reglages",en?"Satellite check settings":"Réglages du contrôle par satellite","",attend?attente:reglagesSatellite(lg,t,d,op)) +
       VC.pli("ppp-voisines",en?"Neighbour check settings":"Réglages du contrôle par les voisines","",attend?attente:voisines(lg,t,d,op)) +
-      "</section>";
+      (liens||"")+"</section>";
   };
   VC.brancherCalcul = definition.brancher;
   VC.courbeDemo = function (lg,x) { return convergence(lg,TXT[lg],x) + comparaison(lg,TXT[lg],x); };
