@@ -30,11 +30,11 @@
   var TXT = {
     fr: {
       titre: "Calculs GNSS",
-      phrase: "Le hub reçoit des corrections satellites (SSR : orbites, horloges, biais) de plusieurs fournisseurs, les compare, les combine et publie le résultat pour les rovers et pour le contrôle des bases.",
+      phrase: "Le hub peut recevoir des corrections satellites (SSR : orbites, horloges, biais) de plusieurs fournisseurs, les comparer, les combiner et publier le résultat pour les rovers et pour le contrôle des bases.",
       lireSt: "Aller au formulaire de sourcetable", ajouter: "Ajouter une source",
       combi: { publishing: "Combinaison publiée", combining: "Combinaison en cours", waiting: "Combinaison en attente", error: "Combinaison en erreur", disabled: "Combinaison désactivée",
         eteinte: "Combinaison désactivée", sansEtat: "Aucun état du combiné", ancien: "État du combiné ancien" },
-      flux: "Flux publié", melees: "Sources mêlées", sur: function (a, b) { return a + " sur " + b; }, observateur: "Observateur", age: "Âge", utilise: "Utilisé par",
+      flux: "Flux publié", fluxAucun: "aucun : combinaison éteinte", melees: "Sources mêlées", sur: function (a, b) { return a + " sur " + b; }, observateur: "Observateur", age: "Âge", utilise: "Utilisé par",
       conso: function (b, r) { return b + (b > 1 ? " bases" : " base") + " en PPP · " + r + (r > 1 ? " rovers" : " rover"); },
       sources: "Sources SSR", cols: ["Source", "Caster", "Point de montage", "Groupe · priorité", "Poids", "État", "Radial", "Tangentiel", "Normal", "Horloge"],
       local: "hub local", poids: "poids ",
@@ -56,7 +56,7 @@
       autreCompte: "Saisir un autre compte", desactiver: "Désactiver la source",
       comptes: "Comptes des sources", aucunReserve: "aucun compte réservé",
       comptesP: "Un compte NTRIP n’accepte souvent qu’une connexion à la fois. Le hub refuse de se connecter avec un compte réservé à une autre machine (SSR_RESERVED_ACCOUNTS).",
-      okT: "Aucune source sur un compte réservé", okX: "Toutes les sources activées peuvent se connecter avec leur compte.",
+      sansT: "Aucune source active", sansX: "Ajoutez une source SSR et son compte : le hub ne reçoit rien pour l’instant.", okT: "Aucune source sur un compte réservé", okX: "Toutes les sources activées peuvent se connecter avec leur compte.",
       manqueT: "Identifiants absents", manqueX: function (l) { return "Variable d’identifiants absente de l’environnement du hub pour : " + l + "."; },
       idT: "Identifiants", idX: function (a, b) { return a + " avec mot de passe enregistré, " + b + " par variable d’environnement ; aucun n’est réaffiché."; },
       // partie ajoutée
@@ -113,11 +113,11 @@
     },
     en: {
       titre: "GNSS processing",
-      phrase: "The hub receives satellite corrections (SSR: orbits, clocks, biases) from several providers, compares and combines them, and publishes the result for rovers and for checking the bases.",
+      phrase: "The hub can receive satellite corrections (SSR: orbits, clocks, biases) from several providers, compare and combine them, and publish the result for rovers and for checking the bases.",
       lireSt: "Go to the sourcetable form", ajouter: "Add a source",
       combi: { publishing: "Combination published", combining: "Combination running", waiting: "Combination waiting", error: "Combination in error", disabled: "Combination off",
         eteinte: "Combination off", sansEtat: "No combination state", ancien: "Combination state is old" },
-      flux: "Published stream", melees: "Sources mixed", sur: function (a, b) { return a + " of " + b; }, observateur: "Observer", age: "Age", utilise: "Used by",
+      flux: "Published stream", fluxAucun: "none: combination off", melees: "Sources mixed", sur: function (a, b) { return a + " of " + b; }, observateur: "Observer", age: "Age", utilise: "Used by",
       conso: function (b, r) { return b + (b === 1 ? " base" : " bases") + " in PPP · " + r + (r === 1 ? " rover" : " rovers"); },
       sources: "SSR sources", cols: ["Source", "Caster", "Mountpoint", "Group · priority", "Weight", "Status", "Radial", "Along-track", "Cross-track", "Clock"],
       local: "local hub", poids: "weight ",
@@ -139,7 +139,7 @@
       autreCompte: "Enter another account", desactiver: "Disable the source",
       comptes: "Source accounts", aucunReserve: "no reserved account",
       comptesP: "An NTRIP account often accepts only one connection at a time. The hub refuses to connect with an account reserved for another machine (SSR_RESERVED_ACCOUNTS).",
-      okT: "No source on a reserved account", okX: "Every enabled source can connect with its account.",
+      sansT: "No active source", sansX: "Add an SSR source and its account: the hub receives nothing for now.", okT: "No source on a reserved account", okX: "Every enabled source can connect with its account.",
       manqueT: "Missing credentials", manqueX: function (l) { return "Credentials variable missing from the hub's environment for: " + l + "."; },
       idT: "Credentials", idX: function (a, b) { return a + " with a stored password, " + b + " by environment variable; none is shown again."; },
       detail: "Source details", detailCols: ["Source", "Credentials", "Received", "Content received", "Comparison with the combination", ""],
@@ -292,8 +292,8 @@
     var manque = l.filter(function (x) { return x.enabled && x.auth_present === false; });
     var mdp = l.filter(function (x) { return x.has_password; }).length, env = l.filter(function (x) { return !x.has_password && x.auth_env; }).length;
     return '<section class="p c5">' + VR.tete("alerte", t.comptes, t.aucunReserve) + '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.comptesP + "</p>" +
-      VC.constat("ok", t.okT, t.okX) + (manque.length ? VC.constat("warn", t.manqueT, t.manqueX(manque.map(function (x) { return Vigie.esc(x.name); }).join(", "))) :
-        VC.constat("ok", t.idT, t.idX(mdp, env))) + "</section>";
+      (l.some(function (x) { return x.enabled; }) ? VC.constat("ok", t.okT, t.okX) : VC.constat("warn", t.sansT, t.sansX)) + (manque.length ? VC.constat("warn", t.manqueT, t.manqueX(manque.map(function (x) { return Vigie.esc(x.name); }).join(", "))) :
+        l.length ? VC.constat("ok", t.idT, t.idX(mdp, env)) : "") + "</section>";
   }
 
   // ---- partie ajoutée : détail des sources et formulaire
@@ -497,7 +497,7 @@
       var e = etatCombi(d, t);
       var age = c && c.last_combined_at ? (VC.secondes(c.last_combined_at) < 120 ? VC.secondes(c.last_combined_at) + " s" : VC.ilya(c.last_combined_at, lg)) : "—";
       var etat = '<section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + VC.pastille(e[0], e[1]) + VC.chiffres([
-        [t.flux, Vigie.esc(cfg.output_mountpoint || "—")], [t.melees, t.sur(melees.length, ssrL.length)],
+        [t.flux, cfg.enabled ? Vigie.esc(cfg.output_mountpoint || "—") : t.fluxAucun], [t.melees, t.sur(melees.length, ssrL.length)],
         [t.observateur, obs.length + (obs.length ? " (" + obs.slice(0, 2).map(function (x) { return Vigie.esc(x.name); }).join(", ") + (obs.length > 2 ? "…" : "") + ")" : "")],
         [t.age, age], [t.utilise, t.conso(Number(cons.ppp_bases) || 0, Number(cons.sessions) || 0)]]) + "</section>";
       var corps;

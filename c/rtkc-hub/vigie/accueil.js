@@ -48,7 +48,7 @@
     ["Asia", "Asie", "Asia", [106, 18]], ["Oceania", "Océanie", "Oceania", [160, -24]]];
   var T = {
     fr: {
-      points: function (n) { return n ? n + (n > 1 ? " points à surveiller" : " point à surveiller") : "Rien à surveiller"; },
+      points: function (n) { return n ? n + (n > 1 ? " points à surveiller" : " point à surveiller") : "Rien à surveiller"; }, aucuneBase: "Aucune base reliée", aucuneMienne: "Aucune base à votre compte",
       direct: "en direct · ",
       titre: function (a, t, n) { return "Le réseau diffuse : " + a + (n > 1 ? " bases sur " : " base sur ") + t + "."; },
       rovers: function (n) { return n + (n > 1 ? " rovers reçoivent leurs corrections." : " rover reçoit ses corrections."); },
@@ -111,9 +111,11 @@
       sauvNonConfig: "non configurée", sauvEchec: "dernière tentative en échec", cetteNuit: "cette nuit ", agentAbsent: "agent serveur absent",
       vide: { rien: "Rien encore enregistré", eteint: "Désactivé", inconnu: "Donnée inconnue", reessayer: "Réessayer", activer: "Activer dans Système › Données",
         pasZero: " La valeur n'est pas zéro : elle n'est pas connue.", rienEteint: "Rien n'est enregistré tant que ce réglage est coupé.",
+        relier: "Relier une base", premier: "Premier geste : relier une base. ",
         bandeau: "Le nombre de bases qui diffusent apparaîtra ici dès que la première base sera reliée au hub.",
+        bandeauMienne: "Aucune base n’est rattachée à votre compte. Demandez à l’équipe de ce hub d’y rattacher la vôtre : son état apparaîtra ici.",
         bandeauInconnu: "Le hub ne reçoit plus l'état des bases.",
-        carte: "Chaque base, à sa place apparaîtra ici dès qu'une base aura annoncé sa position.",
+        carte: "Chaque base apparaîtra ici, à sa place, dès qu'une base aura annoncé sa position.",
         carteInconnu: "Aucune base n'annonce sa position (message 1005).",
         muettes: "Les bases qui ne diffusent plus apparaîtront ici si une base se tait.",
         muettesInconnu: "Le caster ne dit plus quelles bases diffusent.",
@@ -124,7 +126,7 @@
         lecture: "Le hub n'a pas pu lire cette donnée." }
     },
     en: {
-      points: function (n) { return n ? n + (n > 1 ? " things to watch" : " thing to watch") : "Nothing to watch"; },
+      points: function (n) { return n ? n + (n > 1 ? " things to watch" : " thing to watch") : "Nothing to watch"; }, aucuneBase: "No base linked", aucuneMienne: "No base on your account",
       direct: "live · ",
       titre: function (a, t, n) { return "The network is broadcasting: " + a + (n > 1 ? " bases out of " : " base out of ") + t + "."; },
       rovers: function (n) { return n + (n > 1 ? " rovers are receiving their corrections." : " rover is receiving its corrections."); },
@@ -187,9 +189,11 @@
       sauvNonConfig: "not configured", sauvEchec: "last attempt failed", cetteNuit: "last night ", agentAbsent: "server agent missing",
       vide: { rien: "Nothing recorded yet", eteint: "Turned off", inconnu: "Data unknown", reessayer: "Try again", activer: "Turn on in System › Data",
         pasZero: " The value is not zero: it is not known.", rienEteint: "Nothing is recorded while this setting is off.",
+        relier: "Connect a base", premier: "First step: connect a base. ",
         bandeau: "The number of broadcasting bases will appear here as soon as the first base is linked to the hub.",
+        bandeauMienne: "No base is attached to your account. Ask this hub’s team to attach yours to it: its state will appear here.",
         bandeauInconnu: "The hub no longer receives the state of the bases.",
-        carte: "Each base, in its place will appear here as soon as a base has announced its position.",
+        carte: "Each base will appear here, in its place, as soon as a base has announced its position.",
         carteInconnu: "No base announces its position (message 1005).",
         muettes: "The bases that stopped broadcasting will appear here if a base goes silent.",
         muettesInconnu: "The caster no longer says which bases are broadcasting.",
@@ -279,12 +283,12 @@
     return '<button type="button"' + (attr || "") + ' style="display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px Verdana,Geneva,\'DejaVu Sans\',sans-serif;cursor:pointer;' +
       st + '">' + (icone ? ico(16, "currentColor", "2", icone) : "") + libelle + "</button>";
   }
-  var TON = { ok: ["var(--ok)", "var(--okt)"], warn: ["var(--warn)", "var(--warnt)"], err: ["var(--err)", "var(--errt)"] };
+  var TON = { ok: ["var(--ok)", "var(--okt)"], warn: ["var(--warn)", "var(--warnt)"], err: ["var(--err)", "var(--errt)"], mut: ["var(--mut)", "var(--ink2)"] };
   function puce(ton, texte) {
     var c = TON[ton];
     return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;border:1px solid color-mix(in srgb,' + c[0] +
       " 33%,transparent);background:color-mix(in srgb," + c[0] + " 10%,transparent);color:" + c[1] + ';font-size:12.500px;font-weight:600;white-space:nowrap">' +
-      ico(14, c[0], "2", ton === "ok" ? I.ok : I.warn) + texte + "</span>";
+      ico(14, c[0], "2", ton === "ok" ? I.ok : ton === "mut" ? I.vide : I.warn) + texte + "</span>";
   }
   // État sans donnée (accueil-etats-vides.html) : vide, désactivé ou inconnu ; action facultative.
   function vide(lg, sorte, texte, action) {
@@ -294,6 +298,7 @@
     // Le réglage se fait dans la page Vigie Système › Données ; la page n'a pas ce réglage elle-même :
     // tant que cette page manque au programme, aucun lien (il mènerait à une page absente).
     if (action === "donnees" && Vigie.faite("systeme-donnees.html")) { a = '<a class="va" href="systeme-donnees.html">' + ico(16, "currentColor", "1.7", I.reglage) + "<span>" + v.activer + "</span></a>"; }
+    if (action === "relier") { a = '<a class="va" href="bases.html#relier">' + ico(16, "currentColor", "1.7", I.arrow) + "<span>" + v.relier + "</span></a>"; }
     return '<div class="vide" role="status"><span class="vi">' + ico(20, "currentColor", "1.7", sorte === "rien" ? I.vide : sorte === "eteint" ? I.eteint : I.inconnu) +
       '</span><div style="min-width:0"><p class="vt">' + titre + '</p><p class="vx">' + x + "</p>" + a + "</div></div>";
   }
@@ -421,8 +426,11 @@
     var de = function (i) { return B.then(function (r) { return r[i]; }); };
     // Les offres ne dépendent que du compte. Les lire pendant le chargement
     // des statistiques, uniquement pour le propriétaire des bases concernées.
+    var equipe = false, proprio = false;
     var offres = L("/api/v1/me").then(function (r) {
-      return r.ok && r.v && r.v.role === "owner" ? L("/api/v1/update-offers?state=pending") : null;
+      equipe = !!(r.ok && r.v && (r.v.role === "admin" || r.v.role === "operator"));
+      proprio = !!(r.ok && r.v && r.v.role === "owner");
+      return proprio ? L("/api/v1/update-offers?state=pending") : null;
     });
     return Promise.all([L("/api/v1/overview"), de(0), de(1), de(2),
       L("/api/v1/alerts?open=true&limit=200&codes=1"), L("/api/v1/watch/bases?codes=1"), L("/api/v1/pairing"), L("/api/v1/stats/network/concurrent?hours=24"),
@@ -431,7 +439,7 @@
       .then(function (r) {
         var of = r[16];
         muet = false; recu = new Date();
-        return { ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], veille: r[5], appairage: r[6], simult: r[7], reseau: r[8],
+        return { equipe: equipe, proprio: proprio, ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], veille: r[5], appairage: r[6], simult: r[7], reseau: r[8],
           fixe: r[9], dispo: r[10], caster: r[11], hote: r[12], secours: r[13], maint: r[14], offres: of && of.ok && of.v && Array.isArray(of.v.offers) ? of.v.offers : null };
       }).catch(function (e) { if (e instanceof Vigie.Muet) { muet = true; } throw e; });
   }
@@ -504,12 +512,14 @@
     var der = null;
     ((lv && lv.items) || []).forEach(function (x) { var v = x.live ? date(x.last_seen_at) : null; if (v && (!der || v > der)) { der = v; } });
     var heure = recu ? hms(der && Math.abs(der - recu) < 6e5 ? der : recu) : "";
-    var tete = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + puce(ton, t.points(nAl)) +
+    // Hub sans aucune base : rien n'est surveillé, donc ni « rien à surveiller » ni couleur « tout va bien ».
+    var neuf = !!lv && lv.bases_total === 0 && !nAl;
+    var tete = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + puce(neuf ? "mut" : ton, neuf ? (d.proprio ? t.aucuneMienne : t.aucuneBase) : t.points(nAl)) +
       '<span style="display:inline-flex;align-items:center;gap:8px;font-family:' + MONO + ';font-size:12px;color:var(--mut)"><span class="live" aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:var(--ink2)"></span>' +
       (muet ? "" : t.direct) + heure + "</span></div>";
     var gauche;
     if (!lv || lv.bases_total === 0 || lv.bases_live === null || lv.bases_live === undefined) {
-      gauche = tete + (lv && lv.bases_total === 0 ? vide(lg, "rien", t.vide.bandeau) : vide(lg, "inconnu", t.vide.bandeauInconnu, "reessayer"));
+      gauche = tete + (lv && lv.bases_total === 0 ? vide(lg, "rien", d.proprio ? t.vide.bandeauMienne : (d.equipe ? t.vide.premier : "") + t.vide.bandeau, d.equipe ? "relier" : "") : vide(lg, "inconnu", t.vide.bandeauInconnu, "reessayer"));
     } else {
       var muettes = m.liste.filter(function (b) { return b.live === false; }), longues = muettes.filter(function (b) { return b.silence !== null && b.silence > 7 * 3600; }).length;
       gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + t.titre(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_total) + "</h1>" +
@@ -533,7 +543,7 @@
       kpi(t.roversCo, d.ov.ok ? nb(rovers, lg) : "—", t.enCeMoment, pj ? t.picJour(nb(pj.clients, lg), hm(new Date(pj.at))) : t.picJourInconnu) +
       kpi(t.sessionsFixees, fx === null ? "—" : nb(fx, lg, 1), "%", t.sousFixees) +
       kpi(t.dispo, dp && dp.enabled && num(dp.pct) !== null ? nb(dp.pct, lg, 2) : "—", "%", dp && !dp.enabled ? t.vide.eteint : t.sousDispo) + "</div>";
-    var bord = ton === "err" ? "var(--err)" : ton === "warn" ? "var(--warn)" : "var(--ok)";
+    var bord = ton === "err" ? "var(--err)" : neuf ? "var(--mut)" : ton === "warn" ? "var(--warn)" : "var(--ok)";
     return '<section class="p c12" style="border-color:color-mix(in srgb,' + bord + ' 40%,transparent)"><div class="g" style="align-items:center">' + gauche + kpis +
       '</div><div style="margin-top:20px">' + bande(lg, d) + "</div></section>";
   }

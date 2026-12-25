@@ -243,7 +243,6 @@ var Vigie = (function () {
     if (permise("caster.html")) {
       var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
         ["ginan.html", fr ? "Ginan · SSR régional" : "Ginan · Regional SSR"],
-        ["ginan.html#pride", "PRIDE PPP-AR"],
         ["ginan.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
         ["ginan.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
         ["ginan.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
@@ -337,7 +336,7 @@ var Vigie = (function () {
     if (!main || !id || !etat.donnees) { return; }
     viser = "";
     if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
-    if (!/^(?:pride|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    if (!/^(?:ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
     var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
     if (!cible) { return; }
     var details = cible.closest("details");

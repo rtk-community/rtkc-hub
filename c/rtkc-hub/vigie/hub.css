@@ -240,3 +240,8 @@ body.tel{max-width:430px;margin:0 auto}
    répondent au clic. Plus de sélecteur « cercle ~ * » : sur les 5 000 points de la carte d'un pays,
    il coûtait plus d'une demi-seconde de mise en page à chaque rendu. */
 svg[data-zoom] g.mk{cursor:pointer}
+/* Volets (ginan.js, meteo.js) : display:flex retire le triangle du navigateur ; un chevron dit que la
+   ligne s'ouvre, et se retourne une fois ouverte. */
+summary.deplier{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+summary.deplier::after{content:"";flex:none;width:8px;height:8px;margin:-4px 0 0 4px;border:solid var(--ink2);border-width:0 2px 2px 0;transform:rotate(45deg)}
+details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}

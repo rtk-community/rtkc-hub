@@ -25,7 +25,7 @@
       heures: "h", minutes: "min", dernierRedem: function (d) { return "dernier redémarrage " + d; },
       bride: "bridé (alimentation ou chaleur)", pasBride: "pas de bridage",
       charge: "Charge sur 24 heures", procPct: "Processeur %", memPct: "Mémoire %", chargeAria: "Processeur et mémoire sur 24 heures", hier: "hier ",
-      chargeVide: "Le processeur et la mémoire, heure par heure, apparaîtra ici après la première heure de marche.",
+      chargeVide: "Le processeur et la mémoire, heure par heure, apparaîtront ici après la première heure de marche.",
       chargeInconnue: "Le serveur ne donne plus sa charge. La valeur n'est pas zéro : elle n'est pas connue.",
       suggestions: "Suggestions", rienASignaler: "Rien à signaler", rienDetail: "Les relevés des 24 dernières heures ne demandent rien.",
       nettoyer: "Nettoyer les fichiers temporaires", systeme: "Système", machine: "Machine", sys: "Système", hub: "Hub", caster: "Caster", heure: "Heure",

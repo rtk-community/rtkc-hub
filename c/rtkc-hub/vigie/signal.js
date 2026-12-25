@@ -33,7 +33,8 @@
       tetes: ["Base", "Verdict", "Sat. G · E · R · C", "C/N0", "Pertes", "Cadence", "Salves conformes", "Score"],
       verdicts: { off: "non suivie", quar: "quarantaine", muette: "muette", geo: "sans géométrie", pertes: "pertes de verrouillage", cadence: "cadence irrégulière", bon: "bon" },
       parMin: " / min", gigue: "gigue", sat: "sat.", score: "score",
-      videT: "Aucune base pour ce filtre", videX: "Choisissez un autre filtre ou videz la recherche.",
+      sansT: "Aucune base sur ce hub", sansX: "Reliez une première base (Bases › Liste et carte), puis suivez-la : ses mesures paraîtront ici.",
+      sansMienneT: "Aucune base n’est rattachée à votre compte", sansMienneX: "Demandez à l’équipe de ce hub de rattacher la vôtre à votre compte : ses mesures paraîtront ici.", videT: "Aucune base pour ce filtre", videX: "Choisissez un autre filtre ou videz la recherche.",
       cielDe: function (mp) { return "Ciel de " + mp; }, ciel: "Ciel",
       cielAria: "Carte du ciel : position des satellites au-dessus de l'antenne",
       cielVideT: "Aucun ciel pour l’instant", cielVideX: "mh-qc écrit une ligne par minute pour les bases suivies : le ciel apparaît à la première analyse.",
@@ -105,7 +106,8 @@
       tetes: ["Base", "Verdict", "Sats G · E · R · C", "C/N0", "Losses", "Rate", "Compliant bursts", "Score"],
       verdicts: { off: "not followed", quar: "quarantine", muette: "silent", geo: "no geometry", pertes: "loss of lock", cadence: "irregular rate", bon: "good" },
       parMin: " / min", gigue: "jitter", sat: "sats", score: "score",
-      videT: "No base for this filter", videX: "Pick another filter or clear the search.",
+      sansT: "No base on this hub", sansX: "Connect a first base (Bases › List and map), then follow it: its measurements will show here.",
+      sansMienneT: "No base is attached to your account", sansMienneX: "Ask this hub’s team to attach yours to your account: its measurements will show here.", videT: "No base for this filter", videX: "Pick another filter or clear the search.",
       cielDe: function (mp) { return mp + " sky"; }, ciel: "Sky",
       cielAria: "Sky plot: position of the satellites above the antenna",
       cielVideT: "No sky yet", cielVideX: "mh-qc writes one line per minute for followed bases: the sky appears with the first analysis.",
@@ -216,6 +218,9 @@
       if (!mp) {
         var v = visibles(liste).filter(function (b) { return b.at; });
         var s = v.length ? v : liste.filter(function (b) { return b.at; });
+        // Aucune base mesurée : la première quand même, montrée choisie dans la liste ; ses panneaux disent « aucune mesure ».
+        if (!s.length) { s = visibles(liste); }
+        if (!s.length) { s = liste; }
         mp = s.length ? s[0].mountpoint : null;
       }
       var eq = staff(me);
@@ -283,12 +288,16 @@
     if (!so) { return sc === null ? "—" : VB.nb(sc, 0, l); }
     return so.court + " (" + so.detail + (so.dernier ? " · " + so.dernier : "") + ")";
   }
+  // Aucune base dans la liste : hub vide, ou propriétaire sans base à lui.
+  function sansListe(t, d) { return d.me && d.me.role === "owner" ? VB.vide("vide", t.sansMienneT, t.sansMienneX) : VB.vide("vide", t.sansT, t.sansX); }
+  // Aucune base choisie : ne demande de choisir que s'il y a de quoi choisir.
+  function sansChoix(t, d) { return d.liste.length ? VB.vide("vide", t.sansBaseT, t.sansBaseX) : sansListe(t, d); }
   function liste(t, d, l) {
     var v = visibles(d.liste);
     CTX.lignes = v.map(function (b) { return b.mountpoint; });
     var titre = t.puces.filter(function (p) { return p[0] === st.filtre; })[0][1];
     var corps;
-    if (!v.length) { corps = VB.vide("vide", t.videT, t.videX); } else if (VB.tel()) {
+    if (!v.length) { corps = d.liste.length ? VB.vide("vide", t.videT, t.videX) : sansListe(t, d); } else if (VB.tel()) {
       corps = v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg);
         return VB.ligneTel('<span style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</span>", VB.pill(vd[1], t.verdicts[vd[0]]),
@@ -343,7 +352,7 @@
   }
   function panneauCiel(t, d, l) {
     var b = d.liste.filter(function (x) { return x.mountpoint === d.mp; })[0];
-    if (!d.mp || !b) { return carte("eye", t.ciel, "", VB.vide("vide", t.sansBaseT, t.sansBaseX), "c5"); }
+    if (!d.mp || !b) { return carte("eye", t.ciel, "", sansChoix(t, d), "c5"); }
     var c = d.ciel, droite = VB.esc(b.identifier || "");
     if (!c || c.erreur) { return carte("eye", t.cielDe(VB.esc(d.mp)), droite, VB.vide("inconnu", t.cielVideT, c && c.erreur ? VB.esc(VB.refus({ message: c.erreur }, l)) : t.cielVideX), "c5"); }
     if (!c.at) { return carte("eye", t.cielDe(VB.esc(d.mp)), droite, VB.vide("vide", t.cielVideT, t.cielVideX), "c5"); }
@@ -401,7 +410,7 @@
     var h = t.heures[d.heures] || d.heures + " h", mp = VB.esc(d.mp || "—");
     var c = d.ciel, t1 = Date.now(), t0 = t1 - d.heures * 3600e3;
     if (!d.mp || !c || c.erreur || !Array.isArray(c.series) || !c.series.length) {
-      return carte("flux", t.surH(mp, h), null, VB.vide("vide", t.courbesVideT, t.courbesVideX), "c7");
+      return carte("flux", t.surH(mp, h), null, d.mp ? VB.vide("vide", t.courbesVideT, t.courbesVideX) : sansChoix(t, d), "c7");
     }
     var cn = pointsDe(c, "cnr_avg", t0, t1), pe = pointsDe(c, "slips", t0, t1, function (v, b) { return v / (b / 60) / 2; });
     return carte("flux", t.surH(mp, h), null, courbe([{ nom: t.cnrMoyen, points: cn, coul: "var(--G)", tirets: "" }, { nom: t.pertesDemi, points: pe, coul: "var(--warn)", tirets: "6 4" }],
