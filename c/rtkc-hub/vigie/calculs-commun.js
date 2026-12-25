@@ -155,7 +155,41 @@ var VC = (function () {
   // Lecture tolérante : null si la route ne répond pas (404, droits), l'erreur « hub muet » remonte.
   function lire(api, chemin) { return VR.lire(api, chemin); }
 
+  var STOP = '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.800V8.2z"/><path d="m9 9 6 6M15 9l-6 6"/>';
+  var IC = { stop: STOP, vide: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3.500"/>',
+    sat: '<path d="m9.500 9.500 5 5M8 5 5 8l4 4 3-3zM16 12l-3 3 4 4 3-3z"/><path d="M4 15a6 6 0 0 0 5 5M4 19v1h1"/>',
+    vois: '<circle cx="5" cy="18" r="2.300"/><circle cx="19" cy="18" r="2.300"/><circle cx="12" cy="5" r="2.300"/><path d="M6.200 16 10.800 7M17.800 16 13.200 7M7.300 18h9.400"/>',
+    ssr: '<circle cx="12" cy="12" r="3.500"/><path d="M12 3.500V6M12 18v2.500M3.500 12H6M18 12h2.500M6 6l1.800 1.800M16.200 16.200 18 18M18 6l-1.800 1.800M7.800 16.200 6 18"/>',
+    copie: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/>' };
+  function inter(id, on, t, o) { o = o || {}; return '<input type="checkbox" role="switch" class="interrupteur" id="' + id + '" data-sw="' + id + '"' + (on ? " checked" : "") + (o.gris ? " disabled" : "") + ' aria-label="' + VR.esc(t) + '">'; }
+  function sw(id, on, nom, T, o) { return '<label class="sw"><b>' + (on ? T("Allumé", "On") : T("Éteint", "Off")) + "</b>" + inter(id, on, nom, o) + "</label>"; }
+  function dem(T, d, o, k, dit) {
+    return '<dl class="dem ' + k + '"><div><dt>' + T("Demandé", "Requested") + "</dt><dd>" + d + '</dd></div><span class="fli">' + VR.ico(VR.I.fleche, { taille: 20, trait: "2" }) + '</span><div class="ob"><dt>' + T("Observé", "Observed") + "</dt><dd>" + o + "</dd>" + (dit ? "<dd class=dit>" + dit + "</dd>" : "") + "</div></dl>";
+  }
+
+  var ouverts = Object.create(null);
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("toggle", function (e) {
+      var k = e.target.getAttribute && e.target.getAttribute("data-pli");
+      if (k) { ouverts[k] = e.target.open; }
+    }, true);
+  }
+  function pli(id,titre,note,corps) {
+    var ouvert = ouverts[id] || location.hash === "#" + id;
+    return '<details class="plus" id="' + id + '" data-pli="' + id + '"' + (ouvert ? ' open' : '') + '><summary><div>' +
+      VR.esc(titre) + (note ? '<span>' + VR.esc(note) + '</span>' : '') + '</div></summary><div class="pc">' + corps + '</div></details>';
+  }
+  function rg(icone,titre,texte,action) {
+    return '<div class="rg"><span class="ri n">' + VR.ico(icone) + '</span><div><b>' + VR.esc(titre) +
+      '</b><p class="nt">' + VR.esc(texte) + '</p></div>' + action + '</div>';
+  }
+  function acts(html) { return '<div class="act">' + html + '</div>'; }
+  function conf(titre,texte,actions) {
+    return '<section role="alertdialog" aria-label="' + VR.esc(titre) + '" class="ap"><h3>' + VR.esc(titre) +
+      '</h3><p>' + VR.esc(texte) + '</p>' + acts(actions) + '</section>';
+  }
   return {
+    IC:IC, inter:inter, sw:sw, dem:dem, pli:pli, rg:rg, acts:acts, conf:conf,
     TXT: TXT, MP_RE: MP_RE, SEUILS: SEUILS, JOUR_MIN: JOUR_MIN, JOURS_MELER: JOURS_MELER,
     onglets: onglets, verdict: verdict, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
     cm: cm, secondes: secondes, ilya: ilya, jour: jour, operateur: operateur, jourBon: jourBon, affilee: affilee, aujourdhui: aujourdhui,
