@@ -141,7 +141,42 @@ static void effectifs(mh_corr_input in)
 	json_decref(in.net);
 }
 
-int main(void)
+/* Les essais de la page comparent leurs doublures aux objets émis par le rapport. */
+static void exemples(const mh_corr_input *base)
+{
+	mh_corr_input in = *base;
+	in.privileged = false;
+	json_t *liste = json_array();
+	assert(liste);
+	json_object_set_new(in.net,"at",json_string("2026-01-01T10:00:29Z"));
+	json_object_set_new(in.net,"bases",json_pack("{s:i,s:i,s:i,s:n}","total",42,"received",42,"silent",0,"names"));
+	json_object_set_new(in.net,"providers",json_pack("{s:i,s:i,s:n}","count",3,"ok",3,"names"));
+	json_object_set_new(in.net,"tr_sources",json_pack("{s:i,s:i,s:n}","count",4,"ok",4,"names"));
+	json_object_set_new(in.net,"content",json_pack("{s:i,s:i,s:i,s:i,s:i}",
+		"measured",42,"msm7",40,"msm4",1,"neither",1,"no_position",0));
+	json_object_set_new(in.runtime,"state",json_string("serving"));
+	json_object_set_new(in.traffic,"tr",json_pack("{s:i}","ok",4));
+	json_object_set_new(in.traffic,"cuts",json_pack("{s:{s:i,s:i,s:i}}","ssr","covered_s",86400,"count",1,"seconds",60));
+	json_object_set_new(in.clients,"requested",json_integer(2));
+	assert(json_array_append_new(liste,mh_corr_report(&in)) == 0);
+	json_object_set_new(in.net,"age",json_integer(720));
+	json_object_set_new(in.net,"bases",json_pack("{s:i,s:i,s:i,s:n}","total",42,"received",41,"silent",1,"names"));
+	json_object_set_new(in.traffic,"tr",json_pack("{s:i,s:i}","ok",3,"tr_no_output",1));
+	json_object_set_new(in.runtime,"state",json_string("missing_binary"));
+	assert(json_array_append_new(liste,mh_corr_report(&in)) == 0);
+	json_object_set_new(in.traffic,"tr",json_pack("{s:i}","tr_error",4));
+	assert(json_array_append_new(liste,mh_corr_report(&in)) == 0);
+	json_object_set_new(in.near,"state",json_string("absent"));
+	json_object_set_new(in.near,"cause",json_string("near_no_base"));
+	assert(json_array_append_new(liste,mh_corr_report(&in)) == 0);
+	in.snapshot_ms = 0;
+	json_object_set_new(in.net,"age",json_integer(24));
+	assert(json_array_append_new(liste,mh_corr_report(&in)) == 0);
+	assert(json_dumpf(liste, stdout, JSON_COMPACT) == 0);
+	json_decref(liste);
+}
+
+int main(int argc, char **argv)
 {
 	json_t *snap = json_pack("{s:s,s:s,s:[{s:s,s:s}]}","state","ok","at","2026-01-01T10:00:00Z",
 		"mountpoints","type","near4","name","NEAR4");
@@ -156,6 +191,17 @@ int main(void)
 		.plus=json_pack("{s:b,s:s}","enabled",1,"state","recovering"),
 		.traffic=json_pack("{s:{s:i,s:i}}","tr","ok",3,"tr_waiting",1),
 		.runtime=json_pack("{s:s}","state","missing_binary")};
+	if (argc == 2 && !strcmp(argv[1], "--exemples")) {
+		exemples(&in);
+		json_decref(in.net);
+		json_decref(in.clients);
+		json_decref(in.near);
+		json_decref(in.plus);
+		json_decref(in.runtime);
+		json_decref(in.traffic);
+		return 0;
+	}
+	assert(argc == 1);
 	causes(in);
 	effectifs(in);
 	check(&in,0,"ok",nullptr);
