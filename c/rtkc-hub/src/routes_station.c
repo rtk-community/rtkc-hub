@@ -547,13 +547,21 @@ void mh_h_station_position_check(mh_ctx *c)
 		goto out;
 	const char *v[1] = {s.mountpoint};
 	static const unsigned t[1] = {MH_OID_TEXT};
-	rref = mh_qt(db, SQL_ST_PC_REF_SOURCE, 1, v, nullptr, t);
+	/* Le dernier changement de verdict fait foi, jamais l'heure du recalcul. */
+	rref = mh_qt(db, "SELECT b.ref_source, NULLIF(btrim(b.ref_frame), '') "
+		     "FROM bases b WHERE b.mountpoint = $1", 1, v, nullptr, t);
 	if (!mh_db_ok(rref) || PQntuples(rref) != 1) {
 		mh_station_unavailable(c, rref);
 		rref = nullptr;
 		goto out;
 	}
-	net = mh_qt(db, SQL_ST_PC_NETWORK, 1, v, nullptr, t);
+	net = mh_qt(db, "SELECT n.updated_at,n.verdict,n.de,n.dn,n.du,n.prior_weight,n.n_links,"
+		    " n.component_size,n.identifiable,n.updated_at > now() - interval '10 minutes',"
+		    " CASE WHEN e.data->>'verdict'=n.verdict AND e.data->'identifiable'=to_jsonb(n.identifiable)"
+		    " THEN e.at END FROM base_network n LEFT JOIN LATERAL ("
+		    " SELECT at,data FROM station_events WHERE mountpoint=n.mountpoint "
+		    " AND type='position_verdict' ORDER BY seq DESC LIMIT 1) e ON true WHERE n.mountpoint=$1",
+		    1, v, nullptr, t);
 	if (!mh_db_ok(net)) {
 		mh_station_unavailable(c, net);
 		net = nullptr;
@@ -673,6 +681,15 @@ void mh_h_station_position_check(mh_ctx *c)
 			      "suggested_delta_basis", basis, "accuracy_qualified", false, "frame", "offsets_relative_to",
 			      "reference retenue par le hub (1005 de la station sauf adoption)", "axes",
 			      "est, nord, haut locaux à la station (m)");
+	if (m && !isnull(rref, 0, 1))
+		json_object_set_new(json_object_get(m, "reference"), "ref_frame", jstr(rref, 0, 1));
+	if (m && has_net && !isnull(net, 0, 10)) {
+		json_t *since = jutc(net, 0, 10);
+		if (json_is_string(since))
+			json_object_set_new(m, "since_utc", since);
+		else
+			json_decref(since);
+	}
 	network = rtk = ppp_v = nullptr;
 	reply(c, merge(mh_station_envelope(s.mountpoint, inst), m));
 out:
