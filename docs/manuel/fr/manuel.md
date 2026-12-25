@@ -282,8 +282,9 @@ actions groupées.
 - Un rover au travail peut perdre son fixe un instant, et sa position peut sauter.
 - La base continue d'émettre : on peut encore la demander par son nom.
 - Une base dont l'antenne a bougé sort d'office de NEAR et y revient seule après une heure de position
-  stable, si le suivi PPP ou le contrôle RTK est actif.
-- Une base **à valider** est déjà donnée par NEAR. La mettre en quarantaine la coupe pour tout le monde.
+  stable, si le suivi PPP ou le contrôle RTK est actif. Le hub ne vide jamais NEAR de lui-même : si trop
+  de bases semblent bouger, il ouvre une alerte et vous laisse décider.
+- Une base **à valider** est déjà donnée par NEAR, et sa position n'est pas encore surveillée. La mettre en quarantaine la coupe pour tout le monde.
 - Quand **tout le réseau est réservé** aux comptes, NEAR ne suit pas la liste de bases d'un compte : pour
   limiter vraiment ce compte, ne pas lui donner `NEAR`.
 

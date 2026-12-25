@@ -280,8 +280,9 @@ bases: tick them, then **remove from NEAR** in the bulk actions.
 - A working rover may lose its fix for a moment, and its position may jump.
 - The base keeps broadcasting: it can still be requested by name.
 - A base whose antenna moved leaves NEAR automatically and comes back by itself after one hour of
-  stable position, if PPP tracking or the RTK check is on.
-- A base **to approve** is already given by NEAR. Putting it in quarantine cuts it for everyone.
+  stable position, if PPP tracking or the RTK check is on. The hub never empties NEAR by itself: if too
+  many bases seem to move, it opens an alert and leaves the decision to you.
+- A base **to approve** is already given by NEAR, and its position is not monitored yet. Putting it in quarantine cuts it for everyone.
 - When **the whole network is reserved** to accounts, NEAR does not follow the base list of an account:
   to really limit that account, do not give it `NEAR`.
 

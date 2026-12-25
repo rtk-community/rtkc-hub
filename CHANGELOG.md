@@ -3,7 +3,7 @@
 ## À venir
 
 - Vigie, **« Servie par NEAR »** : interrupteur dans la fiche d’une base, pastille, filtre et actions groupées dans la liste. Un aperçu montre avant d’enregistrer combien de rovers changeront de base, et « Annuler » reste 30 secondes. « Utilisée par le VBS » remplace « Exclure du VBS » : allumé, la base sert. Les comptes NTRIP préviennent, quand tout le réseau est réservé, que NEAR ne suit pas la liste de bases d’un compte.
-- Hub C, **NEAR base par base** (API) : un opérateur peut retirer une base de NEAR, seule ou par lot, avec un motif, et voir avant combien de rovers changeraient de base. La base reste utilisable par son nom. Une base dont l’antenne a bougé en sort d’office et y revient après une heure de position stable. Un rover qui reçoit encore, par NEAR, une base devenue réservée est coupé. Quand le caster n’a pas repris sa table, la réponse le dit.
+- Hub C, **NEAR base par base** (API) : un opérateur peut retirer une base de NEAR, seule ou par lot, avec un motif, et voir avant combien de rovers changeraient de base. La base reste utilisable par son nom. Une base dont l’antenne a bougé en sort d’office et y revient après une heure de position stable ; si trop de bases semblent bouger, rien n’est retiré et une alerte s’ouvre. Un rover qui reçoit encore, par NEAR, une base devenue réservée est coupé. Quand le caster n’a pas repris sa table, la réponse le dit.
 
 - Vigie, **Flux de corrections** : un service éteint s’affiche en gris, c’est son état normal. L’orange reste pour ce qui est allumé et ne marche pas (programme non installé, flux absent, en attente) ; Ginan « en essai », dont le flux arrive, est vert. « Aucune ne diffuse » est gris tant qu’aucune base n’est inscrite, orange ensuite.
 
