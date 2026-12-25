@@ -5,12 +5,23 @@ const path = require('node:path');
 const essai = require('./vigie-ergonomie.cjs');
 const url = '/api/v1/corrections';
 function trajet(cas) {
-  const grand = cas === 'grand', neuf = cas === 'neuf', muet = cas === 'muet';
-  const n = neuf ? 0 : grand ? 10000 : cas === 'petit' ? 3 : 42;
-  const silent = grand ? 12 : 0;
+  const grand = cas === 'grand' || cas === 'volume', panne = cas === 'panne', neuf = cas === 'neuf', muet = cas === 'muet';
+  const n = neuf ? 0 : cas === 'volume' ? 10000 : grand ? 2431 : cas === 'petit' ? 3 : 42;
+  const silent = grand ? 12 : panne ? 1 : 0;
   const lignes = [];
   function ligne(kind, mp, fixed, flot, other, unknown) {
+    const mesures = ({
+      grand:{near:[1041,96,21,46,1.2],dir:[960,88,12,82,1.1],vbs:[31,4,0,2,1.6],tr:[71,9,0,6,1.4],ssr:[0,0,2,3,null]},
+      panne:{near:[51,9,2,12,1.2],dir:[19,3,0,6,1.1],vbs:[7,3,0,1,1.6],ssr:[0,0,1,4,null]},
+      petit:{near:[5,1,0,1,1.2],dir:[4,0,0,0,1]}
+    })[cas]?.[kind];
+    let age = 1.2;
+    if (mesures) [fixed,flot,other,unknown,age] = mesures;
     const total = fixed + flot + other + unknown;
+    const entrees = kind==='ssr' ? 3 : kind==='near' ? n-(grand?30:panne?3:0) :
+      kind==='vbs' ? (grand?1980:panne?6:n) : n;
+    const contenu = cas==='grand' ? (kind==='near'?[2102,287,5]:[2114,293,7]) :
+      panne ? [kind==='near'?36:38,3,0] : [n,0,0];
     const broken = (cas === 'panne' || cas === 'double') && kind === 'ssr';
     const erreur = cas === 'double' && kind === 'vbs';
     const ssr = kind === 'ssr';
@@ -19,10 +30,10 @@ function trajet(cas) {
     lignes.push({kind, state:calme ? 'warn' : broken || erreur || coupe ? 'broken' : muet ? 'unknown' : 'ok',
       cause:calme ? 'bases_some_silent' : coupe ? 'tr_no_output' : broken ? 'ssr_no_computation' : erreur ? 'vbs_missing_program' : null,
       step:calme ? 'from' : coupe ? 'out' : broken || erreur ? 'hub' : null, since_s:broken ? 720 : null,
-      from:muet ? null : {count:ssr ? 3 : kind === 'near' && grand ? n-30 : n,ok:ssr ? 3 : kind === 'near' && grand ? n-30 : n - silent,names:n === 3 ? ['ALPHA','BRAVO','CHARLIE'] : null},
-      out:kind === 'tr' ? {count:4,ok:coupe ? 3 : 4,mountpoints:null} : {mountpoints:mp ? [mp] : null,count:mp ? 1 : 2},
-      rovers:muet ? null : {total,fixed,float:flot,other,unknown,fallback:kind === 'vbs' ? 3 : null,age_median_s:1.2},
-      detail:{last_computed_at:ssr ? (broken ? '2026-01-03T11:48:00Z' : '2026-01-03T11:59:49Z') : null,content:ssr ? null : {measured:n,msm7:n,msm4:0,no_position:0},
+      from:muet ? null : {count:entrees,ok:entrees-(kind==='dir'?silent:0),names:n === 3 ? ['FERME','GORRON','LASSAY'] : null},
+      out:kind === 'tr' ? {count:4,ok:coupe ? 3 : 4,mountpoints:null} : {mountpoints:mp ? [mp] : null,count:mp ? 1 : grand ? 728 : panne ? 19 : 2},
+      rovers:muet ? null : {total,fixed,float:flot,other,unknown,fallback:kind === 'vbs' ? (panne?0:3) : null,age_median_s:age},
+      detail:{last_computed_at:ssr ? (broken ? '2026-01-03T11:48:00Z' : '2026-01-03T11:59:49Z') : null,content:ssr ? null : {measured:entrees,msm7:contenu[0],msm4:contenu[1],no_position:contenu[2]},
         cuts:ssr ? {covered_s:86400,count:1,seconds:720} : null,ppp_bases:ssr ? 2 : null}});
   }
   ligne('near','NEAR',neuf ? 0 : grand ? 7850 : 6,neuf ? 0 : 2,0,0);
@@ -67,7 +78,7 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
     } else {
       assert.equal(await main.locator('.nat').count(),api[url].lines.length);
       assert.equal(await main.locator('.ver[role=alert]').count(),Number(['panne','double','partiel'].includes(cas)));
-      if (cas === 'grand') {
+      if (cas === 'grand' || cas === 'volume') {
         assert.match(await main.locator('.k-dir .de').innerText(),/12 (muettes|silent)/);
         assert.match(await main.locator('.k-dir .so').innerText(),/en service|in service/);
         assert.match(await main.locator('.k-near .de').innerText(),/30 (hors de|outside) NEAR/);
@@ -94,7 +105,7 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
     if (capture) await page.screenshot({animations:'disabled',fullPage:true,path:path.join(capture,
       '1-corrections-'+cas+(langue === 'en' ? '-en' : '')+'-'+largeur+'-'+(theme === 'light' ? 'clair' : 'sombre')+'.png')});
   }
-  for (const cas of ['petit','grand','neuf','panne','partiel','double','demo','muet']) {
+  for (const cas of ['petit','grand','volume','neuf','panne','partiel','double','demo','muet']) {
     await ecran(cas,1440,'light','en');
     await ecran(cas,390,'dark','en');
     for (const w of [390,1440]) for (const theme of ['light','dark']) await ecran(cas,w,theme);

@@ -6,7 +6,8 @@ async function mesurer(main) {
     await document.fonts.ready;
     const vue = m.getBoundingClientRect();
     const texte = e => (e?.innerText || '').replace(/\s+/g,' ').trim();
-    const visible = e => e.getClientRects().length && e.getBoundingClientRect().width > 0;
+    const visible = e => e.checkVisibility({visibilityProperty:true}) && e.getBoundingClientRect().width > 0 &&
+      !e.closest('details:not([open]) > :not(summary)');
     const blocs = [];
     for (const e of m.querySelectorAll('.ver, .p, .mes > .me, .plis > details, .tj > li')) {
       if (!visible(e) || e.closest('[hidden]')) continue;
@@ -15,6 +16,7 @@ async function mesurer(main) {
       blocs.push({titre:texte(titre), gauche:r.left-vue.left, largeur:r.width});
     }
     const mots = [];
+    const lettres = new Intl.Segmenter('fr',{granularity:'grapheme'});
     const parcours = document.createTreeWalker(m,NodeFilter.SHOW_TEXT);
     const segments = new Intl.Segmenter(document.documentElement.lang || 'fr',{granularity:'word'});
     const plage = document.createRange();
@@ -25,7 +27,20 @@ async function mesurer(main) {
         plage.setStart(t,mot.index);
         plage.setEnd(t,mot.index+mot.segment.length);
         const rects = Array.from(plage.getClientRects()).filter(r=>r.width && r.height);
-        if (rects.some(r=>Math.abs(r.top-rects[0].top)>1)) mots.push(mot.segment);
+        if (rects.some(r=>Math.abs(r.top-rects[0].top)>1)) {
+          // Un fragment de sélection peut comprendre le retour à la ligne.
+          // Seule la position des lettres visibles tranche.
+          let y;
+          for (const lettre of lettres.segment(mot.segment)) {
+            const i = mot.index + lettre.index;
+            plage.setStart(t,i);
+            plage.setEnd(t,i+lettre.segment.length);
+            const r = plage.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            if (y!==undefined && Math.abs(y-r.top)>1) { mots.push(mot.segment); break; }
+            y=r.top;
+          }
+        }
       }
     }
     return {blocs,mots};
