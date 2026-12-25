@@ -716,6 +716,676 @@
    "decision": "Transaction commune aux réglages PPP et aux paramètres des bases voisines, PR n° 44, rubrique Ce qui change, reprise explicitement par la PR n° 47 fusionnée (922cdb9)."
   }
  ],
+ "couverture_vbs": {
+  "commit": "f633490",
+  "raison": "Une base isolée peut se trouver entre deux mailles. Un échec du calcul ne doit pas effacer la carte en service.",
+  "decision": "Vérifier séparément les points et les appels de chaque grille. Les réponses et tables sans différence restent comparées intégralement.",
+  "motif_obstacle": "vbs_routes · Le fichier temporaire a un nom aléatoire. Mettre le dossier à la destination du renommage pour reproduire exactement le refus 502 du témoin.",
+  "obstacle": {
+   "fichiers:23": {
+    "avant": {
+     "vbs/base_cache.tmp": {
+      "dossier": true
+     },
+     "vbs/base_cache.json": null
+    },
+    "apres": {
+     "vbs/base_cache.json": {
+      "dossier": true
+     }
+    }
+   },
+   "fichiers:25": {
+    "avant": {
+     "vbs/base_cache.tmp": null
+    },
+    "apres": {
+     "vbs/base_cache.json": null
+    }
+   }
+  },
+  "champ_conditionnel": {
+   "chemin": "GET /api/v1/vbs",
+   "nom": "coverage_error",
+   "conditions": "Uniquement opérateur et administrateur après un échec. La cause et la date sont vérifiées dans essai-vbs-administration. Aucun masquage de ce champ."
+  },
+  "scenarios": {
+   "vbs_couverture": {
+    "stable:7": 8,
+    "r8": {
+     "tiles": [
+      {
+       "clat": 45.02435,
+       "clon": 4.42191,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 900088,
+       "tile": "H900C88"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.47281,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 900089,
+       "tile": "H900C89"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.5237,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 900090,
+       "tile": "H900C90"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.42194,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 901088,
+       "tile": "H901C88"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.47287,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 901089,
+       "tile": "H901C89"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.52379,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 901090,
+       "tile": "H901C90"
+      }
+     ],
+     "computed_at": "<computed_at>"
+    },
+    "r9": {
+     "coverage": {
+      "by_rule": {
+       "R1": 2,
+       "R2": 2,
+       "R3": 2
+      },
+      "computed_at": "<computed_at>",
+      "served": 4,
+      "tiles": 6
+     }
+    },
+    "stable:12": 16,
+    "r13": {
+     "tiles": [
+      {
+       "clat": 45.02435,
+       "clon": 4.42191,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 900088,
+       "tile": "H900C88"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.47281,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 900089,
+       "tile": "H900C89"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.5237,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 900090,
+       "tile": "H900C90"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.42194,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 901088,
+       "tile": "H901C88"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.47287,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 901089,
+       "tile": "H901C89"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.52379,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 901090,
+       "tile": "H901C90"
+      }
+     ],
+     "computed_at": "<computed_at>"
+    },
+    "stable:16": 24,
+    "r17": {
+     "tiles": [
+      {
+       "clat": 45.02435,
+       "clon": 4.42191,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 900088,
+       "tile": "H900C88"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.47281,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 900089,
+       "tile": "H900C89"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.5237,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 900090,
+       "tile": "H900C90"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.42194,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 901088,
+       "tile": "H901C88"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.47287,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 901089,
+       "tile": "H901C89"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.52379,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 901090,
+       "tile": "H901C90"
+      }
+     ],
+     "computed_at": "<computed_at>"
+    },
+    "stable:21": 25,
+    "r22": {
+     "tiles": [
+      {
+       "clat": 45.02435,
+       "clon": 4.42191,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 900088,
+       "tile": "H900C88"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.47281,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 900089,
+       "tile": "H900C89"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.5237,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 900090,
+       "tile": "H900C90"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.42194,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 901088,
+       "tile": "H901C88"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.47287,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 901089,
+       "tile": "H901C89"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.52379,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 901090,
+       "tile": "H901C90"
+      }
+     ],
+     "computed_at": "<computed_at>"
+    },
+    "stable:26": 29,
+    "r27": {
+     "tiles": [
+      {
+       "clat": 45.02435,
+       "clon": 4.42192,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 900088,
+       "tile": "H900C88"
+      },
+      {
+       "clat": 45.02435,
+       "clon": 4.47281,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 900089,
+       "tile": "H900C89"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.42195,
+       "family": null,
+       "h": 250,
+       "inside_hull": null,
+       "longest_km": null,
+       "master": null,
+       "naux": null,
+       "nearest_km": null,
+       "reason": "no bases in range",
+       "rule": "R1",
+       "served": false,
+       "staid": 901088,
+       "tile": "H901C88"
+      },
+      {
+       "clat": 45.06032,
+       "clon": 4.47288,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 901089,
+       "tile": "H901C89"
+      }
+     ],
+     "computed_at": "<computed_at>"
+    },
+    "r28": {
+     "coverage": {
+      "by_rule": {
+       "R1": 2,
+       "R2": 1,
+       "R3": 1
+      },
+      "computed_at": "<computed_at>",
+      "served": 2,
+      "tiles": 4
+     }
+    },
+    "appels": "decide 45.024350 4.421910 hex\ndecide 45.024350 4.472810 hex\ndecide 45.024350 4.523700 hex\ndecide 45.060320 4.421940 hex\ndecide 45.060320 4.472870 hex\ndecide 45.060320 4.523790 hex\ndecide 45.096290 4.421980 hex\ndecide 45.096290 4.472930 hex\ndecide 45.024350 4.421910 hex\ndecide 45.024350 4.472810 hex\ndecide 45.024350 4.523700 hex\ndecide 45.060320 4.421940 hex\ndecide 45.060320 4.472870 hex\ndecide 45.060320 4.523790 hex\ndecide 45.096290 4.421980 hex\ndecide 45.096290 4.472930 hex\ndecide 45.024350 4.421910 hex\ndecide 45.024350 4.472810 hex\ndecide 45.024350 4.523700 hex\ndecide 45.060320 4.421940 hex\ndecide 45.060320 4.472870 hex\ndecide 45.060320 4.523790 hex\ndecide 45.096290 4.421980 hex\ndecide 45.096290 4.472930 hex\ndecide 45.024350 4.421910 hex\ndecide 45.024350 4.421920 hex\ndecide 45.024350 4.472810 hex\ndecide 45.060320 4.421950 hex\ndecide 45.060320 4.472880 hex\n",
+    "vbs_coverage": [
+     "{\"clat\": 45.02435, \"clon\": 4.42192, \"cluster\": [{\"frame\": \"ETRF2000\", \"mp\": \"BBBB\", \"rec\": \"SEPT MOSAIC-X5\", \"role\": \"master\"}, {\"frame\": \"ETRF2000\", \"mp\": \"AAAA\", \"rec\": \"UNICORE UM980\", \"role\": \"aux\"}], \"computed_at\": \"<horodatage>\", \"family\": \"MOSAIC\", \"h\": 250, \"inside_hull\": false, \"longest_km\": 12.5, \"master\": \"BBBB\", \"naux\": 1, \"nearest_km\": 12.5, \"reason\": \"mixed cluster\", \"rule\": \"R3\", \"served\": true, \"staid\": 900088, \"tile\": \"H900C88\"}",
+     "{\"clat\": 45.02435, \"clon\": 4.47281, \"cluster\": [], \"computed_at\": \"<horodatage>\", \"family\": null, \"h\": 250, \"inside_hull\": null, \"longest_km\": null, \"master\": null, \"naux\": null, \"nearest_km\": null, \"reason\": \"no bases in range\", \"rule\": \"R1\", \"served\": false, \"staid\": 900089, \"tile\": \"H900C89\"}",
+     "{\"clat\": 45.06032, \"clon\": 4.42195, \"cluster\": [], \"computed_at\": \"<horodatage>\", \"family\": null, \"h\": 250, \"inside_hull\": null, \"longest_km\": null, \"master\": null, \"naux\": null, \"nearest_km\": null, \"reason\": \"no bases in range\", \"rule\": \"R1\", \"served\": false, \"staid\": 901088, \"tile\": \"H901C88\"}",
+     "{\"clat\": 45.06032, \"clon\": 4.47288, \"cluster\": [{\"frame\": \"ETRF2000\", \"mp\": \"AAAA\", \"rec\": \"UNICORE UM980\", \"role\": \"master\"}, {\"frame\": \"ETRF2000\", \"mp\": \"BBBB\", \"rec\": \"SEPT MOSAIC-X5\", \"role\": \"backup (2 + 1)\"}, {\"frame\": \"ITRF2014\", \"mp\": \"CCCC\", \"rec\": \"TRIMBLE NETR9\", \"role\": \"GATED: too far (40 km)\"}], \"computed_at\": \"<horodatage>\", \"family\": \"UM980\", \"h\": 250, \"inside_hull\": true, \"longest_km\": 41.2, \"master\": \"AAAA\", \"naux\": 2, \"nearest_km\": 24, \"reason\": \"homogeneous UM980 cluster\", \"rule\": \"R2\", \"served\": true, \"staid\": 901089, \"tile\": \"H901C89\"}"
+    ]
+   },
+   "surveillance_vbs": {
+    "stable:61": 1,
+    "r62": {
+     "tiles": [
+      {
+       "clat": 48.86557,
+       "clon": 2.3053,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 977046,
+       "tile": "H977C46"
+      }
+     ],
+     "computed_at": "<computed_at>"
+    },
+    "appels": "decide 48.865570 2.305300 hex\n",
+    "vbs_coverage": [
+     "{\"clat\": 48.86557, \"clon\": 2.3053, \"cluster\": [{\"frame\": \"ETRF2000\", \"mp\": \"AAAA\", \"rec\": \"UNICORE UM980\", \"role\": \"master\"}, {\"frame\": \"ETRF2000\", \"mp\": \"BBBB\", \"rec\": \"SEPT MOSAIC-X5\", \"role\": \"backup (2 + 1)\"}, {\"frame\": \"ITRF2014\", \"mp\": \"CCCC\", \"rec\": \"TRIMBLE NETR9\", \"role\": \"GATED: too far (40 km)\"}], \"computed_at\": \"<horodatage>\", \"family\": \"UM980\", \"h\": 250, \"inside_hull\": true, \"longest_km\": 41.2, \"master\": \"AAAA\", \"naux\": 2, \"nearest_km\": 24, \"reason\": \"homogeneous UM980 cluster\", \"rule\": \"R2\", \"served\": true, \"staid\": 977046, \"tile\": \"H977C46\"}"
+    ]
+   },
+   "vbs_routes": {
+    "stable:7": 3,
+    "r10": {
+     "coverage": {
+      "by_rule": {
+       "R3": 2
+      },
+      "computed_at": "<computed_at>",
+      "served": 2,
+      "tiles": 2
+     }
+    },
+    "r29": {
+     "coverage": {
+      "by_rule": {
+       "R3": 2
+      },
+      "computed_at": "<computed_at>",
+      "served": 2,
+      "tiles": 2
+     }
+    },
+    "r33": {
+     "coverage": {
+      "by_rule": {
+       "R3": 2
+      },
+      "computed_at": "<computed_at>",
+      "served": 2,
+      "tiles": 2
+     }
+    },
+    "r56": {
+     "coverage": {
+      "by_rule": {
+       "R3": 2
+      },
+      "computed_at": "<computed_at>",
+      "served": 2,
+      "tiles": 2
+     }
+    },
+    "r63": {
+     "coverage": {
+      "by_rule": {
+       "R3": 2
+      },
+      "computed_at": "<computed_at>",
+      "served": 2,
+      "tiles": 2
+     }
+    },
+    "stable:66": 6,
+    "r67": {
+     "tiles": [
+      {
+       "clat": 45.05449,
+       "clon": 4.4622,
+       "family": "UM980",
+       "h": 250,
+       "inside_hull": true,
+       "longest_km": 41.2,
+       "master": "AAAA",
+       "naux": 2,
+       "nearest_km": 24,
+       "reason": "homogeneous UM980 cluster",
+       "rule": "R2",
+       "served": true,
+       "staid": 901089,
+       "tile": "H901C89"
+      },
+      {
+       "clat": 45.13666,
+       "clon": 4.48064,
+       "family": "MOSAIC",
+       "h": 250,
+       "inside_hull": false,
+       "longest_km": 12.5,
+       "master": "BBBB",
+       "naux": 1,
+       "nearest_km": 12.5,
+       "reason": "mixed cluster",
+       "rule": "R3",
+       "served": true,
+       "staid": 902089,
+       "tile": "H902C89"
+      }
+     ],
+     "computed_at": "<computed_at>"
+    },
+    "vbs_coverage": [
+     "{\"clat\": 45.05449, \"clon\": 4.4622, \"cluster\": [{\"frame\": \"ETRF2000\", \"mp\": \"AAAA\", \"rec\": \"UNICORE UM980\", \"role\": \"master\"}, {\"frame\": \"ETRF2000\", \"mp\": \"BBBB\", \"rec\": \"SEPT MOSAIC-X5\", \"role\": \"backup (2 + 1)\"}, {\"frame\": \"ITRF2014\", \"mp\": \"CCCC\", \"rec\": \"TRIMBLE NETR9\", \"role\": \"GATED: too far (40 km)\"}], \"computed_at\": \"<horodatage>\", \"family\": \"UM980\", \"h\": 250, \"inside_hull\": true, \"longest_km\": 41.2, \"master\": \"AAAA\", \"naux\": 2, \"nearest_km\": 24, \"reason\": \"homogeneous UM980 cluster\", \"rule\": \"R2\", \"served\": true, \"staid\": 901089, \"tile\": \"H901C89\"}",
+     "{\"clat\": 45.13666, \"clon\": 4.48064, \"cluster\": [{\"frame\": \"ETRF2000\", \"mp\": \"BBBB\", \"rec\": \"SEPT MOSAIC-X5\", \"role\": \"master\"}, {\"frame\": \"ETRF2000\", \"mp\": \"AAAA\", \"rec\": \"UNICORE UM980\", \"role\": \"aux\"}], \"computed_at\": \"<horodatage>\", \"family\": \"MOSAIC\", \"h\": 250, \"inside_hull\": false, \"longest_km\": 12.5, \"master\": \"BBBB\", \"naux\": 1, \"nearest_km\": 12.5, \"reason\": \"mixed cluster\", \"rule\": \"R3\", \"served\": true, \"staid\": 902089, \"tile\": \"H902C89\"}"
+    ]
+   }
+  }
+ },
  "duree_surveillance": {
   "commit": "45dfbcd",
   "decision": "Règle d’horloge commune aux deux hubs. Vérifier la durée de W_SILENT à l’instant du relevé SQL puis comparer le texte au premier constat, sans changer le calcul des hubs.",

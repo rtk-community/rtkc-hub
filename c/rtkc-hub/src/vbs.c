@@ -2195,6 +2195,43 @@ static void read_or_empty(const char *dir, const char *name, mh_buf *out)
 		mh_buf_reset(out);
 }
 
+/* N'exposer ni texte SQL ni sortie brute du programme externe. */
+static const char *cause_couverture(const char *err)
+{
+	if (strstr(err, "plafond de la grille"))
+		return "grid_limit";
+	if (strstr(err, "pas ou marge"))
+		return "grid_parameters";
+	if (strstr(err, "mémoire"))
+		return "memory";
+	if (strstr(err, "deadline has elapsed"))
+		return "timeout";
+	if (strstr(err, "fichiers de vbsd"))
+		return "inputs";
+	if (strstr(err, "calcul interrompu"))
+		return "engine";
+	if (!strcmp(err, "arrêt demandé"))
+		return "stopped";
+	return "storage";
+}
+
+static void etat_couverture(mh_db *db, const char *erreur)
+{
+	PGresult *r;
+	if (erreur) {
+		const char *v[] = {cause_couverture(erreur)};
+		r = mh_q(db, "INSERT INTO settings (key,value,updated_at) VALUES "
+			     "('vbs:coverage_error',jsonb_build_object('reason',$1::text),clock_timestamp()) "
+			     "ON CONFLICT (key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+			 1, v, nullptr);
+	} else {
+		r = mh_q(db, "DELETE FROM settings WHERE key='vbs:coverage_error'", 0, nullptr, nullptr);
+	}
+	if (!mh_db_ok(r))
+		mh_warn("couverture VBS : impossible d'enregistrer l'état du dernier calcul");
+	PQclear(r);
+}
+
 bool mh_vbs_coverage_tick(mh_vbs_loop *l, struct mh_db_pool *pool, const mh_config *cfg, int64_t now_ms)
 {
 	if (!mh_vbs_bin_ok(cfg))
@@ -2246,9 +2283,11 @@ bool mh_vbs_coverage_tick(mh_vbs_loop *l, struct mh_db_pool *pool, const mh_conf
 	}
 	char err[1024] = "";
 	size_t nt, ns;
-	if (compute(db, cfg, &nt, &ns, err, sizeof err) == 0)
+	if (compute(db, cfg, &nt, &ns, err, sizeof err) == 0) {
+		etat_couverture(db, nullptr);
 		mh_info("couverture VBS : %zu tuiles, %zu servies", nt, ns);
-	else {
+	} else {
+		etat_couverture(db, err);
 		l->last_run_ms -= (6 * 60 - 15) * 60000;
 		mh_warn("couverture VBS : %s", err);
 	}

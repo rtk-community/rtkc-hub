@@ -704,10 +704,30 @@
       kv(t.dVirt, kmn("rover_virtual_km")) + kv(t.dRayon, kmn("cluster_radius_km"));
   }
   // VBS allumé : chiffres réels de GET /api/v1/vbs.
+  function panneCouverture(lg, erreur) {
+    if (!erreur) { return ""; }
+    var en = lg === "en";
+    var motifs = {
+      grid_limit: ["La grille dépasse la limite de calcul.", "The grid exceeds the calculation limit."],
+      grid_parameters: ["Le pas ou la marge de la grille est invalide.", "Invalid grid spacing or margin."],
+      memory: ["Mémoire insuffisante.", "Not enough memory."],
+      timeout: ["Le moteur n’a pas répondu à temps.", "The engine timed out."],
+      inputs: ["Les fichiers du moteur ne sont pas encore prêts.", "Engine input files are not ready."],
+      engine: ["Le moteur n’a pas pu calculer la couverture.", "The engine could not compute coverage."],
+      stopped: ["Le calcul a été interrompu.", "Calculation stopped."],
+      storage: ["La carte n’a pas pu être enregistrée ou les bases n’ont pas pu être lues.", "The map could not be saved or the bases could not be read."]
+    };
+    var motif = Object.prototype.hasOwnProperty.call(motifs, erreur.reason) ? motifs[erreur.reason] :
+      ["Cause inconnue.", "Unknown cause."];
+    return VR.message("warn", (en ? "Last failed calculation · " : "Dernier échec du calcul · ") +
+      String(erreur.at || "—").replace("T", " ").replace(/Z$/, " UTC") + ". " + motif[en ? 1 : 0] +
+      (en ? " The previous map is kept." : " La carte précédente est conservée."));
+  }
+
   function allume(lg, t, v, d) {
     var b = v.bases || {}, s = v.sessions || {}, f = v.files || {};
     var fic = function (x) { return x && x.present ? t.present : t.absent; };
-    return VR.ph(t.titre, t.phrase, "") + '<div class="g">' +
+    return VR.ph(t.titre, t.phrase, "") + panneCouverture(lg, v.coverage_error) + '<div class="g">' +
       '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat, pastille(t, v)) +
         kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) +
         kv(t.decide, v.decide_available ? t.decideOk : t.decideNon) + "</section>" +

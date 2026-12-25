@@ -515,6 +515,24 @@ void mh_h_vbs_status(mh_ctx *c)
 		json_decref(r);
 		goto mem;
 	}
+	if (u.role >= MH_ROLE_OPERATOR) {
+		PGresult *etat = mh_q(db, "SELECT value->>'reason',to_char(updated_at AT TIME ZONE 'UTC',"
+					  "'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') FROM settings WHERE key='vbs:coverage_error'",
+				      0, nullptr, nullptr);
+		if (!mh_db_ok(etat)) {
+			mh_db_error(c, etat);
+			PQclear(etat);
+			json_decref(r);
+			goto done;
+		}
+		if (PQntuples(etat) && json_object_set_new(r, "coverage_error",
+			json_pack("{s:s,s:s}", "reason", PQgetvalue(etat, 0, 0), "at", PQgetvalue(etat, 0, 1))) != 0) {
+			PQclear(etat);
+			json_decref(r);
+			goto mem;
+		}
+		PQclear(etat);
+	}
 	mh_resp_json(c, 200, r);
 	goto done;
 mem:
