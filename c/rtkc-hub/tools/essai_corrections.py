@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Trajet des corrections sur une base jetable."""
 import argparse
+import json
 import os
 from pathlib import Path
 import secrets
@@ -17,6 +18,49 @@ def verifier(ok, titre):
     print(('ok    ' if ok else 'ÉCHEC ') + titre)
     if not ok:
         raise AssertionError(titre)
+
+
+def bornes(base, db):
+    """Exécuter les requêtes de la route dans une transaction où now() reste fixe."""
+    source = (Path(__file__).resolve().parents[1] / 'src/routes_corrections.c').read_text(encoding='utf-8')
+
+    def requete_c(nom):
+        bloc = source.split('#define ' + nom + ' ', 1)[1].split('\n\n', 1)[0]
+        return ''.join(json.loads(ligne.strip().removesuffix('\\').strip())
+                       for ligne in bloc.splitlines()[1:])
+
+    sql = ['BEGIN', 'PREPARE clients(text,jsonb,boolean) AS ' + requete_c('CORR_CLIENTS'),
+           'PREPARE sorties AS ' + requete_c('CORR_OUTPUTS')]
+    for age in (59, 60, 61):
+        sql.extend([f"UPDATE rover_derniere_position SET at=now()-interval '{age} seconds'",
+                    "EXECUTE clients('VBS','[]',false)"])
+    sql.append("""INSERT INTO transform_rules(name,source_mount,target_mount,rules,target_password,status,status_at)
+                   SELECT 'regle'||i,'ORIGINE','TEST'||i,'[]','','actif',now()
+                   FROM generate_series(1,4) i""")
+    for age in (179, 180, 181):
+        sql.extend([f"UPDATE transform_rules SET status_at=now()-interval '{age} seconds' WHERE target_mount='TEST1'",
+                    'EXECUTE sorties'])
+    # Deux minutes couvertes encadrent une minute sans aucun relevé.
+    sql.extend(["UPDATE transform_rules SET status_at=now()",
+                """INSERT INTO sessions (caster_id,kind,mountpoint,started_at,last_seen_at)
+                   VALUES (9210,'source','TEST1',now()-interval '10 minutes',now())""",
+                """INSERT INTO traffic(minute,mountpoint,rx_bytes)
+                   SELECT date_trunc('minute',now())-m*interval '1 minute','TEST'||i,
+                          CASE WHEN i=1 AND m<5 THEN 0 ELSE 500 END
+                   FROM generate_series(1,4) i CROSS JOIN (VALUES (5),(3),(1)) minutes(m)""",
+                'EXECUTE sorties', 'ROLLBACK'])
+    valeurs = [json.loads(ligne) for ligne in socle.psql(base, db, ';\n'.join(sql)).splitlines()]
+    verifier(len(valeurs) == 7, 'les sept relevés partagent la même horloge SQL')
+    for age, valeur in zip((59, 60, 61), valeurs[:3], strict=True):
+        groupe = valeur['groups']['vbs']
+        verifier((groupe['fixed'], groupe['unknown']) == ((1, 0) if age <= 60 else (0, 1)),
+                 f'position du rover à {age} s')
+    for age, valeur in zip((179, 180, 181), valeurs[3:6], strict=True):
+        verifier(valeur['tr'] == ({'ok': 4} if age <= 180 else {'ok': 3, 'tr_stale': 1}),
+                 f'état des transformations à {age} s')
+    verifier(valeurs[-1]['tr'] == {'ok': 3, 'tr_no_output': 1}, 'trois sorties sur quatre, sans rover')
+    verifier(valeurs[-1]['cuts']['tr'] == {'covered_s': 180, 'count': 1, 'seconds': 120},
+             'les minutes non relevées ne comptent ni comme service ni comme coupure')
 
 
 def exercice(binaire, racine, mode):
@@ -64,6 +108,7 @@ def exercice(binaire, racine, mode):
             ON CONFLICT(key) DO UPDATE SET value=excluded.value;
           INSERT INTO rover_derniere_position SELECT id,now() FROM sessions WHERE caster_id=9202;
         """)
+        bornes(base, db)
         doc = appel('GET', 'corrections', 200, jeton=admin)
         verifier(doc['rovers']['fixed'] == 1 and doc['rovers']['total'] == 1, 'fixe compté une fois')
         for champ in ('essai-rover', '198.51.100.22', 'essai-logiciel', 'session_id', 'user_agent', 'caster_id'):
