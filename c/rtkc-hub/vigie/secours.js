@@ -366,9 +366,16 @@
       }, echec("fenetre"));
     });
     sur("fenetre-annuler", function (b, id) {
-      if (!window.confirm(b.textContent.trim() + (lg === "en" ? " this maintenance window?" : " cette fenêtre de maintenance ?"))) { return; }
-      b.disabled = true;
-      api("/api/v1/maintenance/windows/" + encodeURIComponent(id) + "/cancel", { methode: "POST" }).then(function () { apres("fenetre", "ok", x.fenetreAnnulee); }, echec("fenetre"));
+      var en = lg==="en", fin = b.textContent.trim()===x.terminer;
+      S.confirmer(fin ? (en?"End this window now?":"Terminer cette fenêtre maintenant ?") :
+        (en?"Cancel this window?":"Annuler cette fenêtre ?"),
+        fin ? (en?"From now on, an incident will be treated like any other.":"À partir de maintenant, un incident sera traité comme les autres.") :
+        (en?"The hub will no longer take it into account. An incident at these times will be treated like any other.":
+          "Le hub n’en tiendra plus compte. Un incident à ces heures sera traité comme les autres."),
+        fin?x.terminer:(en?"Cancel the window":"Annuler la fenêtre"),{danger:true},function(){
+          return api("/api/v1/maintenance/windows/" + encodeURIComponent(id) + "/cancel", { methode:"POST" })
+            .then(function(){apres("fenetre","ok",x.fenetreAnnulee);},echec("fenetre"));
+        },b);
     });
     sur("bascule-reco", function () {
       x.nombres.forEach(function (n) { var el = main.querySelector("#bc-" + n[0]); el.value = n[4]; el.dispatchEvent(new Event("input")); });
