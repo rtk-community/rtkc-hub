@@ -2125,3 +2125,5 @@ RTKC Hub and RTKC Station build on free software projects, which we thank:
 In **Network › Corrections**, follow the service line to the rovers.
 Expand it to see the measurements. Grey indicates unavailable data.
 **Connections** opens the sessions. Transformation rules are under **Caster**.
+
+Under **Network › SSR and PPP › Base positions**, unchecked bases are separate from measured bases. The server provides the minimum sample count for adoption.

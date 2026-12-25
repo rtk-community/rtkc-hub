@@ -2,6 +2,8 @@
 
 ## À venir
 
+- SSR et PPP. Position des bases distingue les contrôles arrêtés des mesures valides. Le minimum d’adoption initial passe à 720 solutions. Les choix enregistrés sont conservés.
+
 - Vigie. Réseau s’ouvre sur le trajet des corrections. Ses cinq onglets regroupent les pages existantes et l’Index conserve les accès directs.
 
 - Réseau. Le trajet des corrections distingue les résultats récents des positions anciennes. L’accueil et Rovers excluent des clients les lectures internes de Ginan identifiées par le compte de service.

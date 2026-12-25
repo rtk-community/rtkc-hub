@@ -25,7 +25,7 @@
   var ICO_NOTES = '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M10.500 12h.01M15 12h3"/>';
   var TXT = {
     fr: {
-      titre: "Calculs GNSS",
+      titre: "SSR et PPP",
       phrase: "Ginan est l’outil libre de Geoscience Australia. Installé à part sur le serveur du hub et allumé ici, il calcule des horloges et des biais de satellites à partir de vos bases, et publie un flux SSR régional.",
       notes: "Notes de mise en route", aide: "/manuel#moteur",
       chip: { eteint: "Ginan désactivé", sansEtat: "Aucun état de Ginan (service gnss-ssr ?)", marche: "Ginan en marche", absent: "Ginan configuré, flux absent", no_dir: "Dossier de Ginan non défini",
@@ -136,7 +136,7 @@
       fxCompNote: "Écart de la position calculée en PPP à la position déclarée de la base ; au-delà du seuil d’alerte (5 cm), la valeur est en rouge : ici DEMO05 a une hauteur déclarée fausse de 7 cm (fictif)."
     },
     en: {
-      titre: "GNSS processing",
+      titre: "SSR and PPP",
       phrase: "Ginan is Geoscience Australia's open-source tool. Installed separately on the hub server and turned on here, it computes satellite clocks and biases from your bases, and publishes a regional SSR stream.",
       notes: "Setup notes", aide: "/help#engine",
       chip: { eteint: "Ginan off", sansEtat: "No Ginan state (gnss-ssr service?)", marche: "Ginan running", absent: "Ginan configured, stream missing", no_dir: "Ginan folder not set",
@@ -592,9 +592,9 @@
     return '<section class="p c12" id="gn-comparaison" data-calculs="comparaison">' + VR.tete("base", t.fxComp, n(l.length, lg)) + corps + VC.note(t.fxCompNote, { ligne: "1.5" }) + "</section>";
   }
 
-  Vigie.page({
-    onglet: "caster.html", sous: "ssr.html", demo: true,
-    titre: { fr: "Calculs GNSS", en: "GNSS processing" },
+  var definition = {
+    onglet: "caster.html", sous: "ginan.html", demo: true,
+    titre: { fr: "SSR et PPP", en: "SSR and PPP" },
     intervalle: 10000,
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
@@ -612,13 +612,13 @@
       var t = TXT[lg], op = VC.operateur(d.me), fx = !!d.demoGinan;
       var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, VR.bouton(t.notes, { icone: ICO_NOTES, attrs: ' id="gn-notes"' })) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
-      var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = pppBases(lg, t, d, op) + voisines(lg, t, d, op) + combinaison(lg, t, d, op);
+      var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = combinaison(lg, t, d, op);
       var ajouts = gin + reste;
       if (fx) {
         // Ginan et PPP fictifs : la même vue, marquée « fictif », commandes désactivées ; convergence et
         // comparaison à la position déclarée en plus, avant le PPP des bases.
         var avis = VC.avisFictif(lg, t.fxT, t.fxPastille, t.fxP1, '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p>");
-        ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + convergence(lg, t, d.demoGinan) + comparaison(lg, t, d.demoGinan) + pppBases(lg, t, d, op) + voisines(lg, t, d, op) + combinaison(lg, t, d, op);
+        ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + convergence(lg, t, d.demoGinan) + comparaison(lg, t, d.demoGinan) + combinaison(lg, t, d, op);
         return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) +
           publie(lg, t, d) + ecartees(lg, t, d) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
       }
@@ -665,7 +665,7 @@
       b = $("gn-voir");
       if (b) { b.addEventListener("click", function () { var c = $("gn-ecartees"); if (c) { c.scrollIntoView({ block: "start" }); var a = c.querySelector("a"); if (a) { a.focus(); } } }); }
       // Ginan fictif : aucune commande d'écriture branchée (boutons et champs déjà désactivés).
-      if (!d.ssr || d.demoGinan) { return; }
+      if (!d.ssr || d.demoGinan || d.demoSsr) { return; }
       b = $("gn-details");
       if (b) { b.addEventListener("toggle", function () { deplie = this.open; }); }
       b = $("gn-installer");
@@ -765,5 +765,15 @@
         });
       }
     }
-  });
+  };
+  VC.reglagesPosition = function (lg,d,op) {
+    return (message ? VR.message(message.sorte,message.texte) : "") +
+      pppBases(lg,TXT[lg],d,op) + voisines(lg,TXT[lg],d,op);
+  };
+  VC.brancherCalcul = definition.brancher;
+  VC.courbeDemo = function (lg,x) { return convergence(lg,TXT[lg],x) + comparaison(lg,TXT[lg],x); };
+  if (location.pathname.endsWith("/ginan.html")) {
+    if (["#ppp-bases","#ppp-voisines"].includes(location.hash)) { location.replace("positions.html" + location.hash); }
+    else { Vigie.page(definition); }
+  }
 })();

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const essai = require('./vigie-ergonomie.cjs');
+module.exports = function verifier(nom, fichier, cas, regler, verifier) {
+  return essai(async env => {
+    const {page,bloc,ouvrir,api,erreurs} = env;
+    const main = bloc.locator('main');
+    page.on('pageerror',e=>console.error(e.message));
+    await page.addInitScript(()=>{
+      const [langue,theme] = window.name.split('-');
+      localStorage.setItem('rtkc.animations','off');
+      localStorage.setItem('rtkc.lang',langue);
+      localStorage.setItem('rtkc.theme',theme);
+    });
+    for (const etat of cas) {
+      for (const [largeur,theme,lg] of [[1440,'light','fr'],[390,'dark','fr'],[1440,'dark','fr'],[390,'light','fr'],[390,'dark','en']]) {
+        await page.setViewportSize({width:largeur,height:900});
+        await page.evaluate(s=>{window.name=s;}, lg+'-'+theme);
+        const debut = env.lectures.length;
+        await regler(api,etat,lg);
+        await ouvrir(fichier);
+        assert.equal(await bloc.getAttribute('data-lang'),lg);
+        await verifier({...env,main,etat,lg,appels:env.lectures.slice(debut)});
+        assert.deepEqual(erreurs,[]);
+        await page.evaluate(()=>document.fonts.ready);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),etat+' '+largeur);
+        if (process.env.VIGIE_CAPTURES) await page.screenshot({fullPage:true,animations:'disabled',
+          path:path.join(process.env.VIGIE_CAPTURES,nom+'-'+etat+(lg==='en'?'-en':'')+'-'+largeur+'-'+(theme==='light'?'clair':'sombre')+'.png')});
+      }
+      console.log('ok',nom,etat);
+    }
+  }).catch(e=>{console.error(e);process.exitCode=1;});
+};

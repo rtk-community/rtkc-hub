@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+HUB_SRC += src/positions.c src/routes_positions.c
+ALL_C += tests/test_positions.c
+$(B)/mh-backoffice: $(B)/positions.o $(B)/routes_positions.o
+$(B)/mh-backoffice-san: src/positions.c src/routes_positions.c
+
+POS_TEST = tests/test_positions.c src/positions.c
+$(B)/test-positions-san: $(POS_TEST) src/positions.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(POS_TEST) -ljansson -o $@
+$(B)/test-positions-vg: $(POS_TEST) src/positions.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) $(POS_TEST) -ljansson -o $@
+
+.PHONY: positions-check positions-valgrind essai-positions
+check: positions-check essai-positions
+positions-check: $(B)/test-positions-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $<
+valgrind: positions-valgrind
+positions-valgrind: $(B)/test-positions-vg
+	$(VG) $<
+essai-positions: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_positions.py --c $<
+
+.PHONY: vigie-positions-check
+check: vigie-positions-check
+vigie-positions-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-positions.cjs vigie $(B)/gen/vigie

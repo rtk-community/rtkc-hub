@@ -19,7 +19,7 @@ H017;Réseau;Corrections;flux.html;Réseau › Corrections;1;2;Selon les droits 
 H018;Réseau;Connexions;sessions.html;Réseau › Corrections › Connexions;2;2;Selon les droits du compte
 H019;Réseau;Transformations;transformations.html;Réseau › Caster › Transformations;3;2;Selon les droits du compte
 H020;Réseau;VBS;vbs.html;Réseau › NEAR et VBS › VBS;3;2;Selon les droits du compte
-H021;Réseau;SSR et PPP;ssr.html;Réseau › SSR et PPP;2;2;Selon les droits du compte
+H021;Réseau;Sources SSR;ssr.html;Réseau › SSR et PPP › Sources SSR;3;2;Selon les droits du compte
 H022;Système;Serveur;serveur.html;Système;1;2;Selon les droits du compte
 H023;Système;Secours;secours.html;Système › Secours;2;2;Selon les droits du compte
 H024;Système;Mises à jour;mises-a-jour.html;Système › Mises à jour;2;2;Selon les droits du compte
@@ -50,8 +50,8 @@ H048;Caster;Ports et chiffrement;caster.html#ports;Réseau;1;2;Selon les droits 
 H049;Caster;Sourcetable et RTCM;caster.html#sourcetable;Réseau › Sourcetable et RTCM;2;2;Selon les droits du compte
 H050;Caster;Limites;caster.html#limites;Réseau › Limites;2;2;Selon les droits du compte
 H051;Caster;Journal;caster.html#journal;Réseau › Journal;2;2;Selon les droits du compte
-H052;SSR et PPP;Contrôle par les voisines;ginan.html#ppp-voisines;Réseau › SSR et PPP › Contrôle par les voisines;3;2;Panneau si les données sont disponibles
-H053;SSR et PPP;PPP des bases;ginan.html#ppp-bases;Réseau › SSR et PPP › PPP des bases;3;2;Panneau si les données sont disponibles
+H052;SSR et PPP;Contrôle par les voisines;positions.html#ppp-voisines;Réseau › SSR et PPP › Contrôle par les voisines;3;2;Panneau si les données sont disponibles
+H053;SSR et PPP;PPP des bases;positions.html#ppp-bases;Réseau › SSR et PPP › PPP des bases;3;2;Panneau si les données sont disponibles
 H054;SSR et PPP;Réglages Ginan;ginan.html#gn-reglages;Réseau › SSR et PPP › Ginan;3;2;Panneau si les données sont disponibles
 H055;SSR et PPP;Combinaison SSR;ginan.html#ssr-combinaison;Réseau › SSR et PPP › Ginan;3;2;Panneau si les données sont disponibles
 H057;SSR et PPP;Sources SSR;ssr.html#ssr-detail;Réseau › SSR et PPP;2;2;Formulaire réservé aux opérateurs et administrateurs
@@ -74,3 +74,4 @@ H073;Alertes;Escalade vers une deuxième personne;alertes-seuils.html#escalade;A
 H074;Bases;Rapports de qualité journaliers;bases-qualite.html;Bases › Rapports de qualité;2;2;Éteints d’origine ; réglage réservé aux administrateurs, un propriétaire lit ses bases
 H075;Réseau;Tout allumer ou tout éteindre;meteo.html#maitre;Réseau › Météo et ionosphère;2;2;Interrupteur d'ensemble réservé aux administrateurs ; ne donne jamais l'accord d'une base
 H076;Réseau;Bases couvertes par la météo;meteo.html#bases;Réseau › Météo et ionosphère;2;2;Visible par l'équipe quand Open-Meteo est allumé ; rappel aux propriétaires réservé aux administrateurs ; ne donne jamais l'accord d'une base
+H077;Réseau;Position des bases;positions.html;Réseau › SSR et PPP;2;2;Selon les droits du compte

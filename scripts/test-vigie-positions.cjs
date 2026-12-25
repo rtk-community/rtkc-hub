@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+'use strict';
+const assert = require('node:assert/strict');
+const verifier = require('./vigie-vues.cjs');
+verifier('2-positions','positions.html',['normal','deplacement','ensemble','sans-mesure','neuf'], (api,etat)=>{
+  api['/api/v1/demo/ginan'] = {active:false};
+  const moved = ['deplacement','ensemble'].includes(etat);
+  const a = etat==='neuf'?0:42, n = etat==='sans-mesure'?a:Math.min(a,4);
+  const sol = {mountpoint:'TEST01',state:'moved',source:'rtk',horizontal_m:0.074,up_m:0.012,de:0.059,dn:-0.045,rovers:6,satellite_on:true};
+  const points = Array.from({length:a-n},(_,i)=>['TEST'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);
+  if (moved) points[0] = ['TEST01',sol.de,sol.dn,sol.up_m,'moved'];
+  api['/api/v1/positions'] = {totals:{all:a,unchecked:n,in_place:a-n-Number(moved),moved:Number(moved),pending:0,stopped:0},
+    watch:{enabled:true},threshold_m:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items:moved?[sol]:[],items_total:Number(moved),
+    methods:{neighbours:{requested:a-n,observed:a-n},satellite:{requested:0,observed:0}}};
+  api['/api/v1/bases/TEST01/rtk'] = {points:[]};
+  api['/api/v1/ppp/bases/TEST01/adoption'] = {generation:1,min_n_serveur:900};
+  api['/api/v1/ppp/bases/TEST01'] = {mean_n:830};
+},async ({main,appels,etat})=>{
+  assert.equal(appels.filter(x=>x.startsWith('/api/v1/positions?')).length,1);
+  assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'positions.html');
+  if (etat==='neuf') return assert.equal(await main.locator('.neuf').count(),1);
+  assert.equal(await main.locator('[data-etat]').count(),5);
+  assert.equal(await main.locator('.ver.ok').count(), Number(etat==='normal'));
+  if (['deplacement','ensemble'].includes(etat)) {
+    assert.equal(await main.locator('#pos-adopter').isDisabled(),true);
+    assert.match(await main.innerText(),/900/);
+    assert.equal(await main.locator('.ver.err').count(), Number(etat==='deplacement'));
+  }
+  assert.match(await main.innerText(),/6 cm/);
+});

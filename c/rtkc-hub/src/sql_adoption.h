@@ -13,7 +13,7 @@
 /* Clé du réglage « minimum de solutions moyennées » (settings, {"min_n": n}). */
 #define MH_ADOPTION_REGLAGE "ppp:adoption_min_n"
 /* Minimum du serveur sans réglage, bornes du réglage. */
-#define MH_ADOPTION_MIN_N_DEFAUT 60
+#define MH_ADOPTION_MIN_N_DEFAUT 720
 #define MH_ADOPTION_MIN_N_MIN 1
 #define MH_ADOPTION_MIN_N_MAX 100000
 

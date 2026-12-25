@@ -29,7 +29,7 @@
   var SERIES = [["G", ""], ["warn", "6 4"], ["E", "2 4"], ["ink2", "1 3"], ["ok", "8 3"], ["err", "3 3"]];
   var TXT = {
     fr: {
-      titre: "Calculs GNSS",
+      titre: "SSR et PPP",
       phrase: "Le hub peut recevoir des corrections satellites (SSR : orbites, horloges, biais) de plusieurs fournisseurs, les comparer, les combiner et publier le résultat pour les rovers et pour le contrôle des bases.",
       lireSt: "Aller au formulaire de sourcetable", ajouter: "Ajouter une source",
       combi: { publishing: "Combinaison publiée", combining: "Combinaison en cours", waiting: "Combinaison en attente", error: "Combinaison en erreur", disabled: "Combinaison désactivée",
@@ -112,7 +112,7 @@
       fxTexte: { gap: function (m) { return "aucune donnée pendant " + m + " min ; le combiné garde les autres fournisseurs"; }, late: "horloges âgées de plus de 15 s, rejetées par le combiné" }
     },
     en: {
-      titre: "GNSS processing",
+      titre: "SSR and PPP",
       phrase: "The hub can receive satellite corrections (SSR: orbits, clocks, biases) from several providers, compare and combine them, and publish the result for rovers and for checking the bases.",
       lireSt: "Go to the sourcetable form", ajouter: "Add a source",
       combi: { publishing: "Combination published", combining: "Combination running", waiting: "Combination waiting", error: "Combination in error", disabled: "Combination off",
@@ -465,7 +465,7 @@
 
   Vigie.page({
     onglet: "caster.html", sous: "ssr.html", demo: true,
-    titre: { fr: "Calculs GNSS", en: "GNSS processing" },
+    titre: { fr: "SSR et PPP", en: "SSR and PPP" },
     intervalle: 10000,
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {

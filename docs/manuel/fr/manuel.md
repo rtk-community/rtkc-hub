@@ -2231,3 +2231,5 @@ RTKC Hub et RTKC Station s'appuient sur des projets libres, que nous remercions 
 Dans **Réseau › Corrections**, suivez la ligne du service jusqu’aux rovers.
 Dépliez-la pour consulter les mesures. Une ligne grise indique une absence de mesure.
 **Connexions** ouvre les sessions. Les règles de transformation se trouvent sous **Caster**.
+
+Dans **Réseau › SSR et PPP › Position des bases**, une base sans contrôle reste distincte d’une base mesurée. Le minimum d’adoption affiché vient du serveur.

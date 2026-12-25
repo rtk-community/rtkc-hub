@@ -34,7 +34,7 @@ var Vigie = (function () {
     "carte": "rovers-carte.html", "rovers/moderation": "rovers-moderation.html", "rovers/appareils": "appareils.html",
     "alertes": "alertes.html", "rapports": "rapports.html", "ia": "agents.html", "stats": "statistiques.html",
     "caster": "caster.html", "monitoring/flux": "flux.html", "sessions": "sessions.html", "relais": "transformations.html",
-    "vbs": "vbs.html", "moteur/ssr": "ssr.html", "moteur/sources": "ssr.html", "moteur/ginan": "ginan.html", "moteur/ppp": "ginan.html",
+    "vbs": "vbs.html", "moteur/ssr": "ssr.html", "moteur/sources": "ssr.html", "moteur/ginan": "ginan.html", "moteur/ppp": "positions.html",
     "serveur": "serveur.html", "serveur/bascule": "secours.html", "bases/maj": "mises-a-jour.html",
     "serveur/casters": "casters-publics.html", "serveur/resources": "ressources.html", "serveur/storage": "disques.html",
     "comptes": "comptes.html", "serveur/conservation": "systeme-donnees.html", "connexion": "compte.html"
@@ -245,9 +245,8 @@ var Vigie = (function () {
     }).join("");
     if (permise("caster.html")) {
       var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
-        ["ginan.html", fr ? "Ginan · SSR régional" : "Ginan · Regional SSR"],
-        ["ginan.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
-        ["ginan.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
+        ["positions.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
+        ["positions.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
         ["ginan.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
       if (equipe) {
         calculs.push(["ssr.html#ssr-form", fr ? "Ajouter une source SSR" : "Add an SSR source"],

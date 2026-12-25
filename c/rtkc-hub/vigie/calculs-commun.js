@@ -37,14 +37,12 @@ var VC = (function () {
   // pas de page propre : ils mènent aux panneaux ajoutés de ginan.html (PPP des bases, et ses réglages du
   // contrôle par les voisines).
   function onglets(lg, actif) {
-    var t = TXT[lg];
-    var cibles = ["ssr.html", "ginan.html", "ginan.html#ppp-bases", "ginan.html#ppp-voisines"];
-    return '<nav aria-label="' + t.ongletsAria + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' +
-      t.onglets.map(function (n, i) {
-        var on = i === actif;
-        return '<a href="' + cibles[i] + '"' + (on ? ' aria-current="page"' : "") + ' style="flex:none;display:flex;align-items:center;min-height:44px;padding:0 14px;font-size:14px;font-weight:' +
-          (on ? 600 : 500) + ";color:var(--" + (on ? "ink" : "mut") + ");border-bottom:2px solid " + (on ? "var(--ink)" : "transparent") + '">' + n + "</a>";
-      }).join("") + "</nav>";
+    return VR.rang2(lg, ["ssr.html", "ginan.html", "positions.html"][actif]);
+  }
+  function verdict(type, titre, note) {
+    return '<div class="ver ' + type + '" role="' + (type === "err" ? "alert" : "status") + '">' +
+      VR.ico(type === "ok" ? VR.I.coche : type === "mut" ? VR.I.horloge : VR.I.alerte, {taille:26}) +
+      "<p><b>" + titre + "</b><span>" + note + "</span></p></div>";
   }
   // Pastille d'état : ok, warn, err, mut.
   function pastille(sorte, texte) {
@@ -159,7 +157,7 @@ var VC = (function () {
 
   return {
     TXT: TXT, MP_RE: MP_RE, SEUILS: SEUILS, JOUR_MIN: JOUR_MIN, JOURS_MELER: JOURS_MELER,
-    onglets: onglets, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
+    onglets: onglets, verdict: verdict, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
     cm: cm, secondes: secondes, ilya: ilya, jour: jour, operateur: operateur, jourBon: jourBon, affilee: affilee, aujourdhui: aujourdhui,
     sourceGinan: sourceGinan, modeOrbites: modeOrbites, lire: lire, demoActif: demoActif, fictif: fictif, avisFictif: avisFictif
   };

@@ -177,3 +177,9 @@ Aucune action n'est automatique : couper, bloquer ou limiter reste une décision
 `GET /api/v1/corrections` renvoie `rtkc.corrections/1` sans paramètre ni mise en cache.
 Lecture par l’équipe (401 sans connexion, 403 pour le propriétaire d’une base).
 Le lecteur ne voit pas VBS+. Voir [le contrat et les limites](hub-c/corrections.md).
+
+### Position des bases
+
+`GET /api/v1/positions` est réservé à l’équipe. Les filtres `state` et `q` portent sur la liste
+et laissent les totaux globaux inchangés. La liste accepte `offset` de 0 à 100000 et `limit`
+de 1 à 200 (50 par défaut). Utiliser `points=0` pour omettre la cible lors de la pagination.

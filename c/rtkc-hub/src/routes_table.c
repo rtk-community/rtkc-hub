@@ -64,6 +64,7 @@ void mh_h_c_seul_alertes_escalade_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_positions(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -956,6 +957,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/ssr/history", mh_h_c_seul_ssr_history, 0, "c_seul::ssr_history"},
 	/* Âges des corrections SSR par constellation et par source, éteint par défaut (src/routes_ssr_obs.c,
 	 * docs/hub-c/ssr-observe.md). */
+	{"GET", "/api/v1/positions", mh_h_c_seul_positions, 0, "c_seul::positions"},
 	{"GET", "/api/v1/ssr/ages", mh_h_c_seul_ssr_ages, 0, "c_seul::ssr_ages"},
 	{"GET", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_lire, 0, "c_seul::ssr_ages_reglage_lire"},
 	{"PUT", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_regler, 0, "c_seul::ssr_ages_reglage_regler"},
