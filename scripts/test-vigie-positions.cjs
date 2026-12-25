@@ -32,7 +32,8 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   }
   const noms = ['FERME','GORRON','LASSAY','VAIGES'].slice(moved?1:0);
   const sans = Array.from({length:Math.min(200,n)},(_,i)=>({mountpoint:noms[i]||'NC'+i,state:'unchecked'}));
-  api['/api/v1/positions'] = (r,u) => r.fulfill({json:u.searchParams.get('state')==='unchecked'?
+  api['/api/v1/positions'] = (r,u) => r.fulfill({json:u.searchParams.get('q')==='ABSENTE'?
+    {...pos,items:[],items_total:0}:u.searchParams.get('state')==='unchecked'?
     {...pos,items:sans,items_total:n,points:[]}:pos});
   api['/api/v1/bases/LAVAL/rtk'] = {points:etat==='deplacement'?Array.from({length:144},(_,i)=>({
     at:new Date(Date.now()-(144-i)*600000).toISOString(),de:i<83?0.008:0.074,dn:0
@@ -150,5 +151,14 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
     }
     await photo('-plis');
     assert.equal(lectures.slice(debut).filter(x=>x==='/api/v1/ppp').length,1);
+  }
+  if(etat==='grand') {
+    const champ=main.locator('#pos-find input');
+    await champ.fill('ABSENTE');
+    await champ.press('Enter');
+    await main.getByText(/Aucune base dans cet état|No base in this state/).waitFor();
+    assert.equal(await main.locator('.bsl .bs').count(),0);
+    assert(lectures.some(a=>a.includes('q=ABSENTE')&&!a.includes('offset=')));
+    assert.equal(await champ.evaluate(el=>el===document.activeElement),false);
   }
 });
