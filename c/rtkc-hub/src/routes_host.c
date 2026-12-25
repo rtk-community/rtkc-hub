@@ -310,8 +310,7 @@ static char *json_text(const json_t *v)
 #define SQL_C_HOST_REQUEST \
 	"UPDATE host_state h SET request = $1, requested_by = $2, requested_at = now(), request_sent_at = NULL" \
 	" FROM (SELECT request AS ancienne, requested_at AS quand FROM host_state WHERE id = 1 FOR UPDATE) o WHERE h.id = 1" \
-	" RETURNING CASE WHEN o.ancienne IN ('upgrade', 'prune', 'reboot') AND o.ancienne <> $1" \
-	" AND o.quand >= now() - interval '10 minutes' THEN o.ancienne END"
+	" RETURNING CASE WHEN o.ancienne IN ('upgrade', 'prune', 'reboot') AND o.quand >= now() - interval '10 minutes' THEN o.ancienne END"
 /* Une demande autre qu'une mise à jour du hub attend-elle la machine ? */
 #define SQL_C_HOST_AUTRE_DEMANDE \
 	"SELECT 1 FROM host_state WHERE id = 1 AND request IS NOT NULL AND request <> 'hub-update' AND request NOT LIKE 'hub-update@%'"
@@ -600,7 +599,7 @@ void mh_h_host_request(mh_ctx *c)
 		goto done;
 	}
 	char remplacee[16] = "", note[256];
-	if (PQntuples(r) > 0 && !PQgetisnull(r, 0, 0))
+	if (maj && PQntuples(r) > 0 && !PQgetisnull(r, 0, 0)) /* les autres : réponse du Rust */
 		snprintf(remplacee, sizeof remplacee, "%s", PQgetvalue(r, 0, 0));
 	PQclear(r);
 	snprintf(note, sizeof note, "%s%s%s",
