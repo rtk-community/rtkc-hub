@@ -248,6 +248,7 @@
     }
   };
   var message = null, orbChoix = null, place = false;
+  var retourFocus = "";
   var envoi = false; // écriture en cours : un second clic est ignoré, sans éteindre le bouton (il perdrait le focus)
   var installe = false; // volet « Comment l'installer », gardé ouvert lui aussi
   var deplie = false; // volet « Réglages et détails de Ginan » (Ginan éteint), gardé ouvert d'une relecture à l'autre
@@ -693,7 +694,7 @@
       function T(f,e) { return lg === "en" ? e : f; }
       var cfg = d.ssr.config || {}, g = d.ssr.ginan || {}, actif = !!cfg.ginan_enabled, live = enDirect(d);
       var obs = releve(d), svc = service(obs), absent = programme(d) === "absent";
-      var vu = svc && svc.state === "running", donnees = Array.isArray(g.stations) ? g.stations.length : null;
+      var vu = svc && svc.state === "running", donnees = Array.isArray(g.stations) ? g.stations.length : cfg.ginan_enabled === false && !d.ssr.ginan ? 0 : null;
       var ecrit = ["written","unchanged"].includes(g.status), total = basesActives(d)?.length;
       var etapes = [
         [VR.I.puce||VR.I.caster,T("Programme","Program"),vu ? T("En marche","Running") :
@@ -719,11 +720,18 @@
         '</h2><p>' + T("Mémoire disponible sur la machine · ","Server memory · ") +
         (Number.isFinite(mem) ? VR.octets(mem,lg) : T("inconnue","unknown")) + '</p><a class="li" href="#gn-install">' +
         T("L’installer","Install it") + "</a></section>" : "";
+      var source = VC.sourceGinan(d.ssr);
+      var role = !source ? t.roles.aucun : source.weight > 0 ? t.roles.mele(n(Number(source.weight),lg,source.weight%1?2:0)) : t.roles.obs;
+      var derniere = g.stream && g.stream.last_seen;
+      var usage = obs && obs.fresh && Number.isFinite(svc?.mem_bytes) ? (mem ?
+        t.memSur(VR.octets(svc.mem_bytes,lg),n(Math.round(mem/1e9),lg)) : VR.octets(svc.mem_bytes,lg)) : t.inconnue;
+      var precisions = VC.chiffres([[t.role,role],[t.memoire,usage],
+        [t.recu,derniere?VC.ilya(derniere,lg):live?t.enDirect:VC.ilya(null,lg)]]);
       var plis = '<section class="p c12 plis">' +
         VC.pli("gn-orbites",T("Orbites de départ et nom du flux","Starting orbits and stream name"),"",
           orbites(lg,t,d,op) + reglagesGinan(lg,t,d,op)) + reste +
         VC.pli("gn-publication",T("Ce que Ginan doit publier","What Ginan should publish"),"",publie(lg,t,d)) +
-        VC.pli("gn-config",T("Dernière configuration écrite","Last configuration written"),"",detailEcartees(lg,t,d)) +
+        VC.pli("gn-config",T("Dernière configuration écrite","Last configuration written"),"",precisions+detailEcartees(lg,t,d)) +
         VC.pli("gn-install",T("Installer ou mettre à jour","Install or update"),"",
           VC.note(t.prevoir(Number.isFinite(mem)?n(Math.round(mem/1e9),lg)+(lg==="en"?" GB":" Go"):""))+installer(t,"0")+
           '<a class="li" href="'+esc(t.aide)+'">'+T("Guide complet","Full guide")+"</a>") + "</section>";
@@ -743,6 +751,10 @@
           }
         };
       });
+      if (retourFocus) {
+        main.querySelector("#"+retourFocus)?.focus({preventScroll:true});
+        retourFocus = "";
+      }
       var budget = main.querySelector("#gn-budget");
       if (budget && !d.demoGinan) { BudgetGinan.brancher(budget,d,o); }
       var lg = o.langue(), t = TXT[lg], m = t.msg;
@@ -752,7 +764,9 @@
       // Le rendu qui suit une écriture (réussie ou non) rend les boutons à nouveau actifs.
       envoi = false;
       main.querySelectorAll("button[aria-busy]").forEach(function (x) { x.removeAttribute("aria-busy"); });
-      var occuper = function (bt) { if (envoi) { return false; } envoi = true; bt.setAttribute("aria-busy", "true"); return true; };
+      var occuper = function (bt) { if (envoi) { return false; } envoi = true;
+        if (bt.id === "gn-en" || bt.id === "gn-obs-basculer") { retourFocus = bt.id; bt.focus(); }
+        bt.setAttribute("aria-busy", "true"); return true; };
       var envoyer = function (bt, chemin, corps, texte, sorte) {
         if (!occuper(bt)) { return; }
         o.api(chemin, { methode: "PATCH", corps: corps }).then(function (r) {
