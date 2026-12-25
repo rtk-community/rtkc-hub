@@ -202,7 +202,8 @@ function ok(cond, quoi) {
     const bc0 = (await api(p, 'GET', '/api/v1/bascule/controle')).j;
     const autre = { actif: true, facteur_docker: 7, facteur_sauvegardes: 3, reserve_mo: 100, seuil_disque_pct: 80, conservation_jours: 10, lignes_max_empreinte: 5, tables_prevues: ['_sqlx_migrations', 'sessions'] };
     eq((await api(p, 'PUT', '/api/v1/bascule/controle', autre)).s, 200, 'serveur : contrôle de bascule mis hors des choix recommandés (API)');
-    await aller(p, 'secours.html#etat');
+    eq((await api(p, 'GET', '/api/v1/bascule/controle')).j.settings.facteur_docker, 7, 'secours : valeur enregistrée avant rechargement');
+    await p.reload({ waitUntil: 'networkidle' });
     eq(await p.inputValue('#bc-facteur_docker'), '7', 'serveur : réglage du contrôle de bascule relu dans la page');
     await bouton(section(p, 'Contrôle de bascule'), 'Remettre les choix recommandés').click();
     eq([await p.inputValue('#bc-facteur_docker'), await p.inputValue('#bc-reserve_mo'), await p.inputValue('#bc-tables'), await p.inputValue('#bc-actif')], ['5', '9000', '_sqlx_migrations', 'non'],

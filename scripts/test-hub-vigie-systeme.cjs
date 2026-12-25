@@ -138,14 +138,19 @@ function ok(cond, quoi) {
       ok(host.last && host.last.cpu_pct === 12.5, 'serveur : relevé gardé par le hub');
       ok(txt.includes('Casterversion 1.4.2'), 'serveur : version du caster lue de l’étiquette de son image');
       ok(txt.includes('à l’heure · 0,25 ms'), 'serveur : heure synchronisée (NTP) lue par l’agent');
-      ok(txt.includes('2 commits en retard sur la branche main'), 'serveur : suggestion du hub en français');
-      // Anglais : suggestions traduites par la page (le hub rend du français).
+      // Le retard de la branche est informatif. Il se consulte dans Mises à jour.
+      const retard = host.suggestions.find(s => s.code === 'maj_hub');
+      ok(retard?.level === 'info' && retard.detail.includes('2 commits en retard sur la branche main'), 'serveur : information de version du hub');
+      await aller(p, 'mises-a-jour.html');
+      const fr = await V(p).locator('main').textContent();
+      ok(fr.includes('Installée : révision abc1234 (main). 2 changement(s) à récupérer'), 'mises à jour : version, branche et retard en français');
       await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
-      await aller(p, 'serveur.html');
+      await aller(p, 'mises-a-jour.html');
       const ten = await V(p).locator('main').textContent();
-      ok(ten.includes('Hub update') && ten.includes('2 commits behind on branch main: « Update the hub » button (deploy/update.sh).'), 'serveur : suggestion traduite en anglais');
-      ok(!/en retard|Mise à jour du hub/.test(ten), 'serveur : plus de français dans les suggestions anglaises');
-      ok(ten.includes('in sync · 0.25 ms'), 'serveur : heure en anglais');
+      ok(ten.includes('Installed: revision abc1234 (main). 2 change(s) to fetch'), 'mises à jour : version, branche et retard en anglais');
+      ok(!/en retard|Mise à jour du hub|à récupérer/.test(ten), 'mises à jour : pas de suggestion française en anglais');
+      await aller(p, 'serveur.html');
+      ok((await V(p).locator('.fic').textContent()).includes('in sync · 0.25 ms'), 'serveur : heure en anglais');
       await p.evaluate(() => localStorage.setItem('rtkc.lang', 'fr'));
       await aller(p, 'serveur.html');
     }
