@@ -154,7 +154,7 @@ var Vigie = (function () {
   // ---- appels au hub
   var etat = { me: null, nom: "RTKC Hub", reseau: "", bases: null, alertes: 0, critiques: 0, donnees: null,
     recu: null, muet: false, def: null, minuterie: 0, compteOuvert: false, demo: null };
-  function Muet(statut) { this.statut = statut; }
+  function Muet(statut, erreurJson) { this.statut = statut; this.erreurJson = erreurJson === true; }
   function sessionFinie() {
     try { if (etat.me && etat.me.username) { sessionStorage.setItem("rtkc.compte", etat.me.username); } } catch (e) { /* rien */ }
     location.assign("connexion.html" + (etat.me ? "#expiree" : ""));
@@ -185,7 +185,11 @@ var Vigie = (function () {
         // 502, 503, 504 sans réponse JSON du hub : c'est le frontal qui répond, le hub est muet. Avec
         // une réponse d'erreur du hub (champ « code », ex. caster injoignable), c'est une vraie erreur
         // de la route : la page la montre, le hub n'est pas muet.
-        if ((r.status === 0 || r.status === 502 || r.status === 503 || r.status === 504) && !(j && typeof j.code === "string")) { throw new Muet(r.status); }
+        if ((r.status === 0 || r.status === 502 || r.status === 503 || r.status === 504) && !(j && typeof j.code === "string")) {
+          // Un panneau facultatif peut reconnaître une erreur JSON non codée.
+          // Conserver le même signal de coupure pour toutes les autres lectures.
+          throw new Muet(r.status, !!(j && typeof j.error === "string" && j.error.trim()));
+        }
         if (!r.ok) {
           var err = new Error((j && j.error) || ("HTTP " + r.status));
           err.statut = r.status; err.code = j && j.code; err.corps = j;
