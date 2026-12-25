@@ -2,11 +2,11 @@
 'use strict';
 const assert = require('node:assert/strict');
 const verifier = require('./vigie-vues.cjs');
-verifier('2-positions','positions.html',['normal','grand','stable','deplacement','ensemble','sans-mesure','neuf'], (api,etat)=>{
+verifier('2-positions','positions.html',['normal','grand','stable','deplacement','ensemble','retard','a-verifier','sans-mesure','neuf'], (api,etat)=>{
   api['/api/v1/demo/ginan'] = {active:false};
   api['/api/v1/ppp'] = {settings:{},bases:[]};
   api['/api/v1/ssr'] = {config:{},sources:[]};
-  const moved = ['deplacement','ensemble'].includes(etat);
+  const moved = ['deplacement','ensemble','retard'].includes(etat);
   const grand = etat==='grand';
   const a = etat==='neuf'?0:grand?2431:etat==='stable'?2420:42;
   const n = etat==='sans-mesure'?a:a>200?2011:Math.min(a,moved?3:4);
@@ -25,6 +25,11 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   const pos = {generated_at:new Date().toISOString(),totals:{all:a,unchecked:n,in_place:a-n-items.length,moved:grand?2:Number(moved),pending:grand?6:Number(moved),stopped:grand?9:2*Number(moved)},
     rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true},threshold_m:['normal','deplacement','grand'].includes(etat)?0.05:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items,items_total:items.length,
     methods:{neighbours:{requested:a-n-Number(moved),observed:a-n-3*Number(moved)},satellite:{requested:grand?40:Math.min(a-n,12),observed:grand?40:Math.min(a-n,12)-Number(moved)}}};
+  if (etat==='a-verifier') {
+    pos.check_1005 = 1;
+    items.push({mountpoint:'LAVAL',state:'in_place',check_1005:true});
+    pos.items_total = 1;
+  }
   const noms = ['FERME','GORRON','LASSAY','VAIGES'].slice(moved?1:0);
   const sans = Array.from({length:Math.min(200,n)},(_,i)=>({mountpoint:noms[i]||'NC'+i,state:'unchecked'}));
   api['/api/v1/positions'] = (r,u) => r.fulfill({json:u.searchParams.get('state')==='unchecked'?
@@ -32,6 +37,9 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   api['/api/v1/bases/LAVAL/rtk'] = {points:etat==='deplacement'?Array.from({length:144},(_,i)=>({
     at:new Date(Date.now()-(144-i)*600000).toISOString(),de:i<83?0.008:0.074,dn:0
   })):[]};
+  if (etat==='retard') api['/api/v1/bases/LAVAL/rtk'] = {
+    points:[660,650,610,600].map(minutes=>({at:new Date(Date.now()-minutes*60000).toISOString(),de:0.014,dn:0.005}))
+  };
   api['/api/v1/ppp/bases/LAVAL/adoption'] = {generation:1,min_n_serveur:900};
   api['/api/v1/ppp/bases/LAVAL'] = {mean_n:830, fixed:true,at:new Date().toISOString(),lat:0,lon:0,ref_x:6378137,ref_y:0,ref_z:0,mean_x:6378137,mean_y:0.14,mean_z:0};
 },async ({main,appels,etat,lectures,photo})=>{
@@ -72,6 +80,20 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   if(etat==='deplacement') {
     assert.match(await main.locator('.tra').textContent(),/elle a bougé ici|it moved here/);
     assert.equal(await main.locator('.pos-action h3').count(),2);
+  }
+  if(etat==='retard') {
+    assert.ok(appels.includes('/api/v1/bases/LAVAL/rtk?hours=24'));
+    const chemin=await main.locator('.tra path[stroke-width="2"]').getAttribute('d');
+    assert.equal(chemin.match(/M/g).length,2);
+    const dernier=Number(chemin.split('L').at(-1).split(',')[0]);
+    assert.ok(dernier>373 && dernier<374);
+  }
+  if(etat==='a-verifier') {
+    assert.equal(await main.locator('.bs.e-arr').count(),1);
+    assert.equal(await main.locator('.bs.e-ok, .bs.e-dep').count(),0);
+    assert.match(await main.locator('.ver.warn').innerText(),/1 base à vérifier|1 base to check/);
+    assert.equal(await main.locator('.bs.e-arr a').getAttribute('href'),'base.html#LAVAL');
+    assert.match(await main.locator('.bs.e-arr').innerText(),/la position annoncée|reported position/);
   }
   if(etat==='ensemble')assert.match(await main.innerText(),/Historique indisponible|History unavailable/);
   assert.match(await main.innerText(),/60 km, 2/);
