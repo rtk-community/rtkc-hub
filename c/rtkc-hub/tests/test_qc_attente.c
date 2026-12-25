@@ -2,6 +2,7 @@
  * run, store, analyseur et lecture NTRIP réels. Le serveur local émet un
  * en-tête MSM7 par seconde virtuelle. Seuls le temps et SQL sont simulés. */
 #include <assert.h>
+#include <pthread.h>
 #include <time.h>
 #include <unistd.h>
 #include <netinet/tcp.h>
@@ -31,9 +32,18 @@ static struct {
 	_Atomic bool *stop;
 } sim;
 
+static pthread_mutex_t porte = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
+static bool entre, liberer;
+static _Thread_local bool lecteur;
+static int64_t sql_ms;
+static bool plusieurs, sonde_lancee, fin_sonde;
+static _Thread_local bool sonde;
+static void drainer(void);
+
 static int simulated_clock(clockid_t id, struct timespec *v)
 {
-	int64_t t = sim.now + (id == CLOCK_REALTIME ? ORIGINE : 0);
+	int64_t t = (lecteur ? sim.now : sql_ms) + (id == CLOCK_REALTIME ? ORIGINE : 0);
 	v->tv_sec = (time_t)(t / 1000);
 	v->tv_nsec = (long)(t % 1000) * 1000000L;
 	return 0;
@@ -95,6 +105,14 @@ static void emettre(int64_t jusqua)
 
 static int lire(mh_ntrip *c, uint8_t *buf, size_t cap, int64_t deadline, size_t *n, char *err, size_t el)
 {
+	if (sim.closed == 1) {
+		pthread_mutex_lock(&porte);
+		while (!entre)
+			pthread_cond_wait(&cv, &porte);
+		pthread_mutex_unlock(&porte);
+	}
+	if (sim.closed == 7 && !liberer)
+		drainer();
 	if (sim.closed == sim.expected) {
 		assert(!shutdown(sim.fd, SHUT_WR));
 		return mh_ntrip_read(c, buf, cap, deadline, n, err, el);
@@ -119,6 +137,8 @@ static int capture(mh_qc_analyzer *a, uint32_t seconds, int64_t at, mh_qc_window
 {
 	assert(sim.closed < 12 && at == ORIGINE + sim.now);
 	sim.capture[sim.closed++] = sim.now;
+	if (sim.mode == ARRET)
+		*sim.stop = true;
 	return mh_qc_close_window(a, seconds, at, w);
 }
 
@@ -131,9 +151,21 @@ static int ciel(mh_sky *a, int64_t at, mh_sky_window *w)
 
 static mh_db *prendre(void)
 {
-	if (sim.mode == POOL && sim.closed == 1 && !sim.written) {
-		sim.now += 30000;
-		return nullptr;
+	assert(!lecteur); /* aucune acquisition SQL par la lecture du flux */
+	if (sonde || plusieurs)
+		return (mh_db *)(void *)&sim;
+	if (!lecteur) {
+		pthread_mutex_lock(&porte);
+		bool premier_appel = !entre;
+		entre = true;
+		pthread_cond_broadcast(&cv);
+		while (!liberer)
+			pthread_cond_wait(&cv, &porte);
+		pthread_mutex_unlock(&porte);
+		if (premier_appel && sim.mode == POOL) {
+			sql_ms = 40000;
+			return nullptr;
+		}
 	}
 	return (mh_db *)(void *)&sim;
 }
@@ -144,25 +176,48 @@ static PGresult *simulated_sql(mh_db *db, const char *sql, int count, const char
 	(void)db;
 	(void)lens;
 	(void)types;
-	if (!strcmp(sql, SQL_QC_STREAM_QC)) {
+	if (sonde) {
+		assert(strstr(sql, "meteo:iono"));
+		pthread_mutex_lock(&porte);
+		sonde_lancee = true;
+		pthread_cond_broadcast(&cv);
+		while (!fin_sonde)
+			pthread_cond_wait(&cv, &porte);
+		pthread_mutex_unlock(&porte);
+	} else if (plusieurs) {
+		if (strstr(sql, "INSERT INTO stream_qc ") && !strcmp(v[0], "DEMO0")) {
+			pthread_mutex_lock(&porte);
+			entre = true;
+			pthread_cond_broadcast(&cv);
+			while (!liberer)
+				pthread_cond_wait(&cv, &porte);
+			pthread_mutex_unlock(&porte);
+		}
+	} else if (strstr(sql, "INSERT INTO stream_sky ")) {
+		assert(count == 5 && atoll(v[4]) == ORIGINE + 60000);
+	} else if (strstr(sql, "INSERT INTO stream_qc ")) {
 		unsigned i = sim.written;
-		assert(i < 12 && count == 22 && !strcmp(v[1], "10") && !strcmp(v[0], "QC"));
-		assert(sim.closed == i + 1 && sim.capture[i] == sim.now);
-		if (sim.mode == ERREUR)
+		assert(i < 12 && count == 23 && !strcmp(v[1], "10") && !strcmp(v[0], "QC"));
+		assert(strstr(sql, "to_timestamp($23::bigint / 1000.0)"));
+		int64_t date = atoll(v[22]) - ORIGINE;
+		if (sql_ms < date)
+			sql_ms = date;
+		if (sim.mode == ERREUR && date == 10000)
 			return PQmakeEmptyPGresult(nullptr, PGRES_FATAL_ERROR);
+		assert(date == sim.capture[i + (sim.mode == ERREUR || sim.mode == POOL ? 1u : 0u)]);
 		sim.frames[i] = (unsigned)strtoul(v[3], nullptr, 10);
 		sim.lat[i] = v[6] ? strtod(v[6], nullptr) : -1;
 		sim.score[i] = (unsigned)strtoul(v[19], nullptr, 10);
-		if (!i) {
-			sim.now += sim.delay / 2;
-			if (sim.mode == ARRET)
-				*sim.stop = true;
-			sim.now += sim.delay - sim.delay / 2;
-		}
-		sim.commit[i] = sim.now;
+		if (!i)
+			sql_ms += sim.delay;
+		sim.commit[i] = sql_ms;
 		sim.written++;
-	} else if (!strcmp(sql, SQL_QC_BASE_HEALTH) && sim.mode == MULTIPLE && sim.written == 1)
-		sim.now += sim.delay;
+	} else if (strstr(sql, "UPDATE bases SET health_score")) {
+		assert(count == 6 && strstr(sql, "GREATEST(last_seen_at") && strstr(sql, "GREATEST(last_qc_at"));
+		assert(atoll(v[5]) == ORIGINE + sim.capture[sim.written - 1 + (sim.mode == POOL || sim.mode == ERREUR)]);
+		if (sim.mode == MULTIPLE && sim.written == 1)
+			sql_ms += sim.delay;
+	}
 	return PQmakeEmptyPGresult(nullptr, PGRES_COMMAND_OK);
 }
 
@@ -201,6 +256,28 @@ static bool simulated_alert(mh_db *db, const char *key, const char *level, const
 #undef main
 #undef clock_gettime
 
+static target *suivi;
+
+static void drainer(void)
+{
+	pthread_mutex_lock(&porte);
+	while (!entre)
+		pthread_cond_wait(&cv, &porte);
+	assert(!sim.written);
+	liberer = true;
+	pthread_cond_broadcast(&cv);
+	pthread_mutex_unlock(&porte);
+	attendre_ecritures(suivi);
+}
+
+static void *reglage(void *arg)
+{
+	(void)arg;
+	sonde = true;
+	iono_actualiser();
+	return nullptr;
+}
+
 static void scenario(int64_t delay, enum mode mode)
 {
 	static mh_qc_analyzer a;
@@ -220,47 +297,56 @@ static void scenario(int64_t delay, enum mode mode)
 	double mask = 0;
 	char err[128] = "";
 	mh_ntrip *c = client_local();
+	entre = liberer = false;
+	suivi = &t;
+	sql_ms = 0;
+	pthread_t th;
+	sonde_lancee = fin_sonde = false;
+	assert(!pthread_create(&th, nullptr, reglage, nullptr));
+	pthread_mutex_lock(&porte);
+	while (!sonde_lancee)
+		pthread_cond_wait(&cv, &porte);
+	pthread_mutex_unlock(&porte);
+	uint64_t avant = file.ecrites[0], pertes = file.perdues[0], tardives = file.tardives[0];
+	assert(ouvrir_ecritures());
 	run(&t, &a, &sky, c, nullptr, &io, &mask, err, sizeof err);
 	mh_ntrip_close(c);
 	close(sim.fd);
 	assert(!io);
-	unsigned empty = 0, delayed = 0, total = 0, alertes = 0;
-	if (mode == POOL || mode == ERREUR) {
-		assert(!sim.written && sim.closed == 1 && sim.expected == 5);
-		assert(strstr(err, mode == POOL ? "pool timed out" : "error returned"));
-	} else {
-		bool coupe = delay == 80000;
-		assert(!strcmp(err, mode == ARRET ? "annulé" : coupe ? "aucune donnée depuis 70 s" : "fin de flux"));
-		assert(sim.written == (coupe ? 8u : sim.expected) && sim.closed == sim.written);
-	}
+	/* La relecture du réglage est restée bloquée pendant toute la lecture. */
+	assert(sim.closed == sim.expected);
+	pthread_mutex_lock(&porte);
+	fin_sonde = true;
+	pthread_cond_broadcast(&cv);
+	pthread_mutex_unlock(&porte);
+	pthread_join(th, nullptr);
+	if (!liberer)
+		drainer();
+	attendre_ecritures(&t);
+	finir_ecritures(QC_FILS);
+	assert(!strcmp(err, mode == ARRET ? "annulé" : "fin de flux"));
+	unsigned perdu = mode == POOL || mode == ERREUR ? 1u : 0u;
+	assert(sim.written == sim.expected - perdu && file.ecrites[0] - avant == sim.written);
+	assert(file.perdues[0] - pertes == perdu && !file.n && !file.octets);
 	assert(sim.sky == (delay >= 60000 ? 1u : 0u));
-	int64_t attente = mode == MULTIPLE ? delay * 2 : delay;
-	unsigned retard = (unsigned)(attente / 10000);
-	for (unsigned i = 0; i < sim.written; i++) {
+	int64_t fin = mode == POOL ? 40000 : 10000 + delay;
+	unsigned tardes = 0;
+	for (unsigned i = 0; i < sim.closed; i++) {
 		int64_t due = 10000 * ((int64_t)i + 1);
-		int64_t attendu = i && due < 10000 + attente ? 10000 + attente : due;
-		assert(sim.capture[i] == attendu && sim.commit[i] == attendu + (i ? 0 : delay));
-		if (i)
-			assert(sim.capture[i] >= sim.commit[i - 1]);
-		unsigned frames = i && i <= retard ? 0u : (i == retard + 1 ? 10 * (retard + 1) : 10u);
-		assert(sim.frames[i] == frames);
-		unsigned secondes = (unsigned)(attente / 1000);
-		double lat = !frames ? -1.0 : i == retard + 1 && secondes
-						 ? 500.0 * secondes * (secondes - 1) / frames : 0.0;
-		assert(sim.lat[i] == lat);
-		unsigned score = !frames ? 9u : lat < 1000 ? 55u : lat < 2000 ? 50u : lat < 5000 ? 45u : 40u;
-		assert(sim.score[i] == score);
-		assert(sim.lat_alert[i] == (lat > 1000) && sim.score_alert[i] == (frames && score < 50));
-		delayed += sim.commit[i] > due;
-		empty += frames == 0;
-		total += frames;
-		alertes += sim.lat_alert[i];
+		assert(sim.capture[i] == due);
+		if (i < perdu)
+			continue;
+		unsigned k = i - perdu;
+		assert(sim.commit[k] == (due > fin ? due : fin));
+		if (mode == MULTIPLE && !i)
+			fin += delay;
+		tardes += fin >= due + 10000;
+		assert(sim.frames[k] == 10 && sim.lat[k] == 0 && sim.score[k] == 55);
+		assert(!sim.lat_alert[k] && !sim.score_alert[k]);
 	}
-	assert(sim.written <= sim.expected && total <= sim.sent);
-	assert(empty == (delay == 80000 ? 7u : mode == ARRET || mode == FIN ? 0u : retard));
-	assert(total == (sim.written - empty) * 10 + (sim.written > retard + 1 ? retard * 10 : 0));
-	printf("Attente %lld ms, cas %d : %u écrites, %u tardives, %u vides, %u perdues, %u trames, %u alertes de latence\n",
-	       (long long)delay, (int)mode, sim.written, delayed, empty, sim.expected - sim.written, total, alertes);
+	assert(sim.sent == sim.closed * 10 && file.tardives[0] - tardives == tardes);
+	printf("Attente %lld ms, cas %d : %u écrites, %u tardives, 0 vide, %u perdue(s), %u trames, 0 alerte\n",
+	       (long long)delay, (int)mode, sim.written, tardes, perdu, sim.sent);
 	mh_sky_free(&sky);
 	mh_qc_free(&a);
 	for (size_t i = 0; i < SNAP_BUCKETS; i++) {
@@ -269,8 +355,52 @@ static void scenario(int64_t delay, enum mode mode)
 	}
 }
 
+/* File seule, sans réseau ni calcul GNSS. Une fenêtre par base, au même instant. */
+static void fermeture_commune(void)
+{
+	static target ensemble[2000];
+	plusieurs = true;
+	entre = liberer = false;
+	alarm(30);
+	static char noms[2000][16];
+	for (size_t i = 0; i < 2000; i++) {
+		snprintf(noms[i], sizeof noms[i], "DEMO%zu", i);
+		ensemble[i].mp = noms[i];
+		enfiler((ecriture){.t = &ensemble[i], .capture = 10000});
+	}
+	for (size_t i = 0; i < 2000; i++)
+		assert(ensemble[i].en_attente == 1);
+	printf("2000 fermetures simultanées : %zu octets hors données, aucune perte\n", file.octets);
+	enfiler((ecriture){.t = &ensemble[0], .capture = 20000});
+	assert(ouvrir_ecritures());
+	pthread_mutex_lock(&porte);
+	while (!entre)
+		pthread_cond_wait(&cv, &porte);
+	pthread_mutex_unlock(&porte);
+	for (size_t i = 1; i < 2000; i++)
+		attendre_ecritures(&ensemble[i]);
+	pthread_mutex_lock(&file.mu);
+	assert(file.n == 2 && file.ecrites[0] == 1999 && !file.perdues[0]);
+	pthread_mutex_unlock(&file.mu);
+	pthread_mutex_lock(&porte);
+	liberer = true;
+	pthread_cond_broadcast(&cv);
+	pthread_mutex_unlock(&porte);
+	finir_ecritures(QC_FILS);
+	assert(file.ecrites[0] == 2001 && !file.n && !file.octets);
+	for (size_t i = 0; i < SNAP_BUCKETS; i++) {
+		snap_free(snaps[i]);
+		snaps[i] = nullptr;
+	}
+	plusieurs = false;
+	alarm(0);
+}
+
 int main(void)
 {
+	fermeture_commune();
+	alarm(30);
+	lecteur = true;
 	scenario(0, NORMAL);
 	scenario(2000, NORMAL);
 	scenario(10000, NORMAL);
@@ -282,5 +412,24 @@ int main(void)
 	scenario(80000, NORMAL);
 	scenario(5000, MULTIPLE);
 	scenario(60000, NORMAL);
+	/* Saturation déterministe, sans démarrer de consommateur. */
+	target t = {.mp = "QC"};
+	file_qc *f = &file;
+	f->fin = false;
+	uint64_t pertes = f->perdues[0];
+	for (size_t i = 0; i <= QC_PAR_BASE; i++)
+		enfiler((ecriture){.t = &t, .capture = (int64_t)i});
+	assert(f->n == QC_PAR_BASE && f->perdues[0] == pertes + 1 && t.en_attente == QC_PAR_BASE);
+	for (size_t i = 0; i < QC_PAR_BASE; i++) {
+		ecriture *e = suivante();
+		assert(e);
+		assert(e->capture == (int64_t)i);
+		liberer_ecriture(e);
+		terminer(e, true, false);
+	}
+	assert(!f->n && !t.en_attente);
+	enfiler((ecriture){.t = &t, .qc = {.json = {.cap = QC_OCTETS + 1}}});
+	assert(!f->n && !t.en_attente && f->perdues[0] == pertes + 2);
+	alarm(0);
 	return 0;
 }
