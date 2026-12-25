@@ -27,19 +27,20 @@ module.exports = {
     'Changer de clé…': { dlg: /^Changer la clé de publication du hub \?$/, req: /^POST \/api\/v1\/updates\/signing-key\/rotate$/ }
   },
   'serveur.html': {
-    'Redémarrer…': { dlg: /^Redémarrer le serveur \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('reboot') },
-    'Nettoyer les fichiers temporaires': { dlg: /^Nettoyer les fichiers temporaires \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('prune') },
-    'Enregistrer#1': { req: /^PUT \/api\/v1\/branding\/name$/, msg: INTERCEPTEE },
-    'Mettre à jour le système': { dlg: /^Installer les mises à jour du système maintenant \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('upgrade') },
-    'Annuler la demande': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
-    'Voir la sortie': { dlg: /^Sortie de la dernière action$/ },
-    // Contrôleur local de bascule absent de l'essai : la page le dit, aucune commande n'est envoyée.
+    'Redémarrer…': { dlg: /^Redémarrer la machine \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('reboot') },
+    'Nettoyer…': { dlg: /^Nettoyer la machine \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('prune') },
+    'Annuler': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
+    'Voir le compte rendu': { dlg: /^Compte rendu$/ }
+  },
+  'pages-publiques.html': {
+    'Enregistrer': { req: /^PUT \/api\/v1\/branding\/name$/, msg: INTERCEPTEE },
+    'Bloquer le contenu imprévu': { req: /^PUT \/api\/v1\/security\/csp$/, msg: INTERCEPTEE }
+  },
+  'secours.html#etat': {
     'Contrôle local de bascule…': { msg: /Contrôleur local indisponible/, muet: { msg: /Le hub ne répond pas.+[Aa]ucune commande envoyée/ } },
     'Déclarer la fenêtre': { req: /^POST \/api\/v1\/maintenance\/windows$/, msg: INTERCEPTEE },
-    'Enregistrer#2': { req: /^PUT \/api\/v1\/bascule\/controle$/, msg: INTERCEPTEE },
-    'Remettre les choix recommandés': { rien: true },
-    'Enregistrer#3': { req: /^PUT \/api\/v1\/security\/csp$/, msg: INTERCEPTEE },
-    'Enregistrer#4': { req: /^PUT \/api\/v1\/public-pages\/operator$/, msg: INTERCEPTEE }
+    'Enregistrer': { req: /^PUT \/api\/v1\/bascule\/controle$/, msg: INTERCEPTEE },
+    'Remettre les choix recommandés': { rien: true }
   },
   'appairages.html': {
     'Accepter#1': { dlg: /Accepter « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/ },
