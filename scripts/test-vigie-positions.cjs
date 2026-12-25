@@ -15,7 +15,7 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
     {mountpoint:'ERNEE',state:'stopped',reason:'no_reference'},{mountpoint:'CRAON',state:'pending',reason:'computing',since:new Date(Date.now()-8*60000).toISOString()}] : [];
   if (grand) {
     items.push({mountpoint:'TARBES2',state:'moved',source:'rtk',de:0.142,dn:0.06,horizontal_m:0.154,up_m:-0.21},
-      {mountpoint:'PLESTIN',state:'moved',source:'rtk',de:-0.068,dn:0.031,horizontal_m:0.075,up_m:0.008});
+      {mountpoint:'PLESTIN',state:'moved',source:'rtk',de:-0.007,dn:0.004,horizontal_m:0.008,up_m:-0.075});
     for (const [i,mountpoint] of ['AUCH3','BREST7','DOLE','GAP2','MORLAIX','EVRON','MAYENNE','RENNES','FOUGERES'].entries())
       items.push({mountpoint,state:'stopped',reason:['silent','no_neighbour','no_reference','watch_off','watch_stale','no_corrections','no_stream','no_reference','silent'][i]});
     for (const mountpoint of ['LAVAL','CRAON','GORRON','ERNEE','FERME','VAIGES']) items.push({mountpoint,state:'pending'});
@@ -53,6 +53,8 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   if (etat==='grand') {
     assert.match(await main.locator('.ver.err').innerText(),/TARBES2 (et|and) PLESTIN/);
     const lignes = main.locator('.bsl .bs');
+    // Une base qui n'a bougé qu'en hauteur : c'est cet écart qui est dit.
+    assert.match(await lignes.nth(1).innerText(),/PLESTIN.*7[.,]5 cm (en hauteur|in height)/s);
     assert.match(await lignes.nth(3).innerText(),/60 km/);
     assert.doesNotMatch(await lignes.nth(2).innerText(),/depuis| for /);
     for (const taille of [6,12]) {

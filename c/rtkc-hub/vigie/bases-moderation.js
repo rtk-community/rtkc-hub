@@ -560,7 +560,7 @@
         }).join("")+'</fieldset>';
       if (!md || md==="custom") {choix+='<p class="sui nt">'+(!md?tr("Action inconnue","Unknown action"):
         tr("Réglage particulier. Le hub coupe au-delà du seuil sans dégrader avant.","Custom setting. The hub cuts above the threshold without degrading first."))+'</p>';}
-      choix+="<p>"+tr("Dans les trois cas, NEAR ne donne plus une base dont l’antenne a bougé.","In all three cases, NEAR no longer gives a base whose antenna has moved.")+"</p>";
+      choix+='<p class="sui nt">'+tr("Dans les trois cas, NEAR ne donne plus une base dont l’antenne a bougé.","In all three cases, NEAR no longer gives a base whose antenna has moved.")+"</p>";
     }
     var ic=d.incert||{};
     return '<section class="p c7" id="bm-regles">'+VR.tete("reglages",tr("Ce que le hub fait seul","What the hub does by itself"))+
@@ -613,8 +613,9 @@
     var effectifs=Array.from(d.lignes.values());
     var mer=effectifs.filter(function(x){return x.b.state==="validation" && (x.f.mer || x.sit==="offshore");}).length;
     var muettes=effectifs.filter(function(x){return x.b.state==="degraded" && (x.f.muette || x.w.verdict==="silent");}).length;
-    var nomsEtat={active:tr("en service","in service"),validation:tr("à valider","to validate"),degraded:tr("dégradées","degraded"),
-      quarantine:tr("en quarantaine","quarantined"),archived:tr("archivées, hors du total","archived, excluded from total")};
+    function pl(n) {return Number.isFinite(n)&&n<2?"":"s";}
+    var nomsEtat={active:tr("en service","in service"),validation:tr("à valider","to validate"),degraded:tr("dégradée"+pl(stats?.degraded),"degraded"),
+      quarantine:tr("en quarantaine","quarantined"),archived:tr("archivée"+pl(stats?.archived)+", hors du total","archived, excluded from total")};
     var ordre=Object.keys(nomsEtat);
     return '<section class="p" id="bm-ensemble">'+VR.tete("base",tr("Toutes les bases","All bases"),total===null?"?":VB.nb(total,0,lg()))+
       '<div class="rep" aria-hidden="true">'+ordre.map(function(k){
@@ -622,7 +623,7 @@
         return k!=="archived"&&n>0?'<i class="'+k+'" style="flex:'+n+'"></i>':"";
       }).join("")+'</div><ul class="rl">'+ordre.map(function(k){
         var n=stats?VB.nb(stats[k]||0,0,lg()):"?";
-        var precision=k==="validation"?tr(" en mer"," at sea"):k==="degraded"?tr(" muettes"," silent"):"";
+        var precision=k==="validation"?tr(" en mer"," at sea"):k==="degraded"?tr(" muette"+pl(muettes)," silent"):"";
         return '<li><i class="'+k+'"></i><a href="bases.html"><b>'+n+'</b> '+nomsEtat[k]+"</a>"+
           (precision?"<small>"+tr("dont ","including ")+(d.erreurs.length?"?":VB.nb(k==="validation"?mer:muettes,0,lg()))+precision+"</small>":"")+"</li>";
       }).join("")+"</ul>"+

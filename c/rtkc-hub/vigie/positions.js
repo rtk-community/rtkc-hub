@@ -144,7 +144,7 @@
       var mesure = b.has_reference !== false && [b.de,b.dn].every(Number.isFinite);
       var distance = mesure ? Math.hypot(b.de,b.dn) : null;
       var etat = b.status === "down" ? "stopped" : !b.fixed || !mesure ? "pending" :
-        distance > seuil ? "moved" : "in_place";
+        distance > seuil || Math.abs(b.du) > seuil ? "moved" : "in_place";
       total.all++;
       total[etat]++;
       if (etat === "in_place" || etat === "moved") { points.push([b.mountpoint,b.de,b.dn,b.du,etat]); }
@@ -253,6 +253,11 @@
         esc(d.diffusion ? suivi : ouvert) + " · " + (Object.hasOwn(libelles,f.etat) ? libelles[f.etat] : inc(lg)) +
         "</b><span>" + esc([f.enregistree_a ? T("Le ","On ") + VR.moment(f.enregistree_a,lg) : "",f.detail,f.sourcetable].filter(Boolean).join(" · ")) + "</span></p></div>";
     }
+    // Une base peut n'avoir bougé qu'en hauteur : dire l'écart qui dépasse le seuil.
+    function ampleur(b) {
+      return Math.abs(b.up_m) > p.threshold_m && !(b.horizontal_m > p.threshold_m) ?
+        cm(Math.abs(b.up_m)) + T(" en hauteur"," in height") : cm(b.horizontal_m);
+    }
     var mesures = (d.deplacements || items).filter(function (b) { return b.state === "moved"; });
     var nomsBouges = liste(p.points).filter(function (pt) { return pt[4] === "moved"; })
       .map(function (pt) { return pt[0]; });
@@ -265,7 +270,7 @@
     var titre = stop ? T("La surveillance des bases est éteinte.","Base monitoring is off.") :
       p.mass_move ? T("Plusieurs bases semblent bouger ensemble. Vérifiez les corrections avant les antennes.","Several bases seem to move together. Check corrections before antennas.") :
       n.moved === 1 ? (nomsVisibles[0] || T("Une base","One base")) + T(" a bougé"," moved") +
-        (premiere && Number.isFinite(premiere.horizontal_m) ? T(" de "," by ") + cm(premiere.horizontal_m) : "") + "." :
+        (premiere && Number.isFinite(premiere.horizontal_m) ? T(" de "," by ") + ampleur(premiere) : "") + "." :
       n.moved ? VR.nombre(n.moved,lg) + T(" bases ont bougé"," bases have moved") +
         (nomsVisibles.length ? T(" : ",": ") + nomsTexte : "") + "." :
       n.all === n.unchecked ? T("Aucune base n’est contrôlée.","No base is checked.") :
@@ -325,7 +330,7 @@
       var index = b.check_1005 ? 3 : etats.indexOf(b.state), why = raisons[b.reason];
       var nom = esc(b.mountpoint), active = !d.demoGinan && b.mountpoint === ouvert, mp = encodeURIComponent(b.mountpoint);
       var lib = b.check_1005 ? T("À vérifier · la position annoncée par la Station diffère de celle du hub","Check the Station’s reported position against the hub") :
-        Array.isArray(why) ? why[en ? 1 : 0] : noms[index];
+        Array.isArray(why) ? why[en ? 1 : 0] : en ? noms[index] : ["à sa place","déplacée","pas encore jugée","contrôle arrêté","non contrôlée"][index];
       var lien = "base.html#"+mp, action = T("Fiche","Details");
       if (!b.check_1005) {
         var temps = duree(b.reason === "silent" ? b.last_seen_at : b.since,p.generated_at);
@@ -344,7 +349,7 @@
       }
       var singulier=[T("En place","In place"),T("Déplacée","Moved"),T("Pas encore jugée","Pending"),
         b.check_1005 ? T("À vérifier","Check") : T("Contrôle arrêté","Check stopped"),T("Non contrôlée","Unchecked")];
-      var cause=b.state==="moved" ? cm(b.horizontal_m) + (b.since ? T(" depuis "," since ")+VR.moment(b.since,lg) : "") +
+      var cause=b.state==="moved" ? ampleur(b) + (b.since ? T(" depuis "," since ")+VR.moment(b.since,lg) : "") +
         (b.base_state==="degraded" ? T(" · passée en « dégradée »"," · marked as degraded") : "") : lib;
       var r = '<li class="bs e-' + codes[index] + '"><div class="bh"><span class="ei">' +
         VR.ico(icones[index],{taille:20}) + '</span><span class="bt"><b class="mp">' + nom +

@@ -93,3 +93,5 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
   .bsl.reception .bh .sw{grid-row:1;grid-column:3}
   .bsl.reception .bh .chb{grid-row:1;grid-column:4}
 }
+/* Formulaire et comptes sous la liste des sources. */
+.reception~#ssr-form,.reception~#ssr-comptes{margin-top:14px}#ssr-comptes>summary span{margin-inline-start:10px}

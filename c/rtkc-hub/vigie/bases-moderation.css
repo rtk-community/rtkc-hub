@@ -83,7 +83,7 @@
 .bm .ru .sui{grid-column:2/-1;min-width:0}
 .bm .mi.nul{--n:var(--mut)}
 .bm .m-bon{--n:var(--ok)}
-.bm .bm-cols{display:grid;gap:20px;grid-template-columns:100%}
+.bm .bm-cols{display:grid;gap:20px;margin-top:14px;grid-template-columns:100%}
 .bm .bm-cols>div{min-width:0}
 .bm .mo small{display:block;color:var(--ink2);font-size:14px;margin-top:5px}
 .bm .cou a{text-decoration:underline}

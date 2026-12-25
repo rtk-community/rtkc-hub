@@ -960,7 +960,10 @@ var Vigie = (function () {
     var garder = function (x) { return !(x && typeof x === "object" && x.demo === true); };
     if (Array.isArray(j)) { return j.filter(garder); }
     if (j && typeof j === "object") {
+      var lus = Array.isArray(j.items) ? j.items.length : 0;
       Object.keys(j).forEach(function (k) { if (Array.isArray(j[k])) { j[k] = j[k].filter(garder); } });
+      // Le total compte aussi les objets fictifs : sans eux, la liste ne doit pas paraître incomplète.
+      if (lus && Number.isInteger(j.total)) { j.total -= lus - j.items.length; }
     }
     return j;
   }

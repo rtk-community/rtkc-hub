@@ -101,6 +101,8 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     assert.equal(await main.locator('.ru .sw b').count(),await main.locator('.ru .sw input').count());
     assert.equal(await main.locator('details.plus > summary span').count(),2);
     assert(await main.locator('.bm-cols').evaluate(e=>e.firstElementChild.offsetTop<e.lastElementChild.offsetTop));
+    // La phrase sous les trois choix tient dans la largeur du panneau (pas dans la colonne de l'icône).
+    assert((await main.locator('#bm-regles p').filter({hasText:/NEAR/}).boundingBox()).width>200);
     assert(await main.locator('.chx label').evaluateAll(l=>l.length===3&&l.every(e=>e.scrollWidth<=e.clientWidth+1)));
     assert.match(await main.locator('.m-dep .ef').first().innerText(),/2 rovers (la reçoivent|receive it)/);
     if(await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr') {
