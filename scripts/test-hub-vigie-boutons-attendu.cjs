@@ -89,8 +89,9 @@ module.exports = {
     'Ajouter un groupe': { dlg: /^Nouveau groupe$/, req: /^PUT \/api\/v1\/dns\/repartition\/settings$/ }
   },
   'ginan.html': {
-    // Aucune observation de la machine dans l'essai : la page le dit, rien n'est envoyé.
-    'Enregistrer': { msg: /Observation de la machine absente ou périmée/ },
+    'Lecture du flux : éteint': { req: /^PUT \/api\/v1\/ssr\/ginan\/observation\/settings$/, corps: (c) => c.enabled === true, msg: INTERCEPTEE },
+    'Enregistrer': { dlg: /^Enregistrer ce budget pour Ginan \?$/, req: /^POST \/api\/v1\/host\/resources$/,
+      corps: (c) => c.cpus === 2 && c.memory_mib === Math.round(4e9 / 1048576) && c.confirmed === true },
     'Appliquer à Ginan…': { msg: /Contrôleur de maintenance indisponible/ }
   },
   'secours.html': {
