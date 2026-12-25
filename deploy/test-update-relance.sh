@@ -11,7 +11,8 @@
 #   3. une seule maintenance, close (journal d'une ligne, plus de « en-cours.json ») ;
 #   5. avec « --version », la relance garde l'option : la version demandée est installée, pas la tête de main ;
 #   4. une version C qui ne change pas update.sh ne provoque aucune relance ;
-#   6. les mises à jour du système en attente sont signalées, jamais installées.
+#   6. les mises à jour du système en attente sont signalées, jamais installées ;
+#   7. sans option : dernière version publiée si le code en place est une version publiée, sinon la branche.
 # Aucun réseau, aucun conteneur.
 set -euo pipefail
 racine=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,6 +32,7 @@ case "$*" in
   *pg_dump*) printf -- '-- base factice\n-- PostgreSQL database dump complete\n' ;;
   "compose ps -q backoffice"|"compose ps -q caster") echo id-hub ;;
   *State.Health*id-hub) echo healthy ;;
+  "compose build") [ ! -e "$ESSAI_APPELS.ratee" ] || exit 1 ;;
 esac
 exit 0
 EOF
@@ -117,6 +119,68 @@ verifier '[ "$code" = 0 ] && [ "$(git -C "$t/inst" rev-parse HEAD)" = "$D" ]' "5
 verifier 'grep -q "la suite est faite par la nouvelle version" "$t/sortie" && grep -q "étape de la version D" "$t/appels"' "5. --version : suite faite par la nouvelle version"
 verifier '[ "$(grep -c pg_dump "$t/appels")" = 1 ] && [ "$(grep -c "docker compose build" "$t/appels")" = 1 ]' "5. --version : une copie de la base, une construction"
 verifier '! git -C "$t/inst" rev-parse -q --verify refs/rtkc/maj-avant' "5. --version : rien d'inachevé"
+
+# 7. Sans option. « v » : un hub posé par installer-debian.sh (HEAD détaché sur l'étiquette publiée v9.0.0).
+nouveau() { # dossier, commit : un hub installé sur ce commit, HEAD détaché, code en service
+  git clone -q "$t/origine.git" "$t/$1"
+  git -C "$t/$1" update-ref --no-deref HEAD "$(git -C "$t/$1" rev-parse "$2^{commit}")"; git -C "$t/$1" reset -q --hard
+  git -C "$t/$1" update-ref refs/rtkc/maj-faite HEAD
+  cp "$t/inst/.env" "$t/$1/"; mkdir -p "$t/$1/data"; cp -r "$t/inst/data/antex" "$t/$1/data/"; mkdir "$t/$1/data/host"
+}
+maj() { # dossier, options… : code dans $code, sortie dans $t/sortie
+  local d=$1; shift; : > "$t/appels"
+  (cd "$t/$d" && bash deploy/update.sh "$@" > "$t/sortie" 2>&1) && code=0 || code=$?
+}
+sur() { [ "$(git -C "$t/$1" rev-parse HEAD)" = "$(git -C "$t/b" rev-parse "$2^{commit}")" ]; }
+construit() { grep -q "docker compose build" "$t/appels"; }
+etiqueter() { echo "$1" > "$t/b/NOTES"; git -C "$t/b" commit -qam "$1"; git -C "$t/b" tag "$1"; }
+liste() { # étiquette:suspendue… ; main est poussée, un commit au-delà de la dernière étiquette
+  python3 -c 'import json, sys
+print(json.dumps({"format": 1, "versions": [{"version": e[1:], "etiquette": e, "publiee_le": "2026-01-01T00:00:00Z",
+    "suspendue": s == "true"} for e, s in (a.split(":") for a in sys.argv[1:])]}))' "$@" > "$t/b/deploy/versions-publiees.json"
+  git -C "$t/b" add -A; git -C "$t/b" commit -q --allow-empty -m liste; git -C "$t/b" push -q origin main --tags
+}
+
+L=$(git -C "$t/b" rev-parse HEAD) # un commit de main, sans étiquette
+nouveau v "$D"
+maj v
+verifier '[ "$code" = 0 ] && sur v v9.0.0 && ! construit && ! grep -q pg_dump "$t/appels"' "7. version en place, rien de plus récent : rien n'est changé, main n'est pas prise"
+verifier 'grep -q "Version v9.0.0 en place : aucune version plus récente" "$t/sortie" && grep -q "update.sh main" "$t/sortie"' "7. ... et c'est dit"
+maj inst
+verifier '[ "$code" = 0 ] && sur inst v9.0.0 && ! construit' "7. pareil sur un clone de main où « --version » a installé cette version"
+maj v --reconstruire
+verifier '[ "$code" = 0 ] && sur v v9.0.0 && construit' "7. --reconstruire : la version en place est reconstruite, main n'est pas prise"
+etiqueter v9.1.0; etiqueter v9.2.0-rc.1; etiqueter v9.3.0; liste v9.0.0:false v9.1.0:false v9.2.0-rc.1:false v9.3.0:true
+nouveau rc v9.2.0-rc.1
+mv "$t/origine.git" "$t/origine.partie"; maj v; mv "$t/origine.partie" "$t/origine.git"
+verifier '[ "$code" = 1 ] && sur v v9.0.0 && ! construit && grep -q "injoignable" "$t/sortie"' "7. hors ligne : refusée, rien n'est changé"
+touch "$t/appels.ratee"; maj v; rm "$t/appels.ratee"
+verifier '[ "$code" != 0 ] && sur v v9.1.0' "7. dernière version publiée prise : ni candidate, ni suspendue, ni main"
+verifier 'python3 -c "import json, sys; sys.exit(json.load(open(sys.argv[1]))[\"action\"] != \"hub-update@v9.1.0\")" "$t/v/data/host/maj-suivi.json"' "7. suivi : la demande que « Reprendre » refait est cette version"
+maj v
+verifier '[ "$code" = 0 ] && sur v v9.1.0 && construit && ! git -C "$t/v" rev-parse -q --verify refs/rtkc/maj-avant' "7. construction ratée, relancée sans option : la même version est finie"
+maj rc
+verifier '[ "$code" = 0 ] && sur rc v9.2.0-rc.1 && ! construit' "7. candidate en place : gardée, ni recul ni version suspendue"
+liste v9.0.0:false v9.1.0:true v9.2.0-rc.1:false
+# Reste d'une mise à jour coupée pendant la mise en place des fichiers, puis version suivante suspendue.
+git -C "$t/v" fetch -q; git -C "$t/v" update-ref refs/rtkc/maj-cible origin/main; git -C "$t/v" update-ref refs/rtkc/maj-avant HEAD
+echo "à moitié" > "$t/v/deploy/versions-publiees.json"
+maj v
+verifier '[ "$code" = 0 ] && sur v v9.1.0 && ! construit && grep -q "v9.1.0, est suspendue" "$t/sortie"' "7. version en place suspendue, sans suite : dit, ni recul ni main"
+verifier '[ -z "$(git -C "$t/v" status --porcelain --untracked-files=no)" ] && ! git -C "$t/v" rev-parse -q --verify refs/rtkc/maj-cible && ! git -C "$t/v" rev-parse -q --verify refs/rtkc/maj-avant' "7. ... et les fichiers d'une mise à jour coupée sont remis en état"
+etiqueter v9.2.0-rc.2; liste v9.0.0:false v9.1.0:false v9.2.0-rc.1:false v9.2.0-rc.2:false; maj rc
+verifier '[ "$code" = 0 ] && sur rc v9.2.0-rc.2 && construit' "7. candidate en place : la candidate suivante est prise"
+maj v main
+verifier '[ "$code" = 0 ] && sur v main && construit' "7. « update.sh main » sur une version : dernier code de main"
+echo suite > "$t/b/NOTES"; git -C "$t/b" commit -qam suite; git -C "$t/b" push -q origin main; maj v
+verifier '[ "$code" = 0 ] && sur v main && construit' "7. passé volontairement à main : sans option, main reste suivie"
+maj v
+verifier '[ "$code" = 0 ] && grep -q "Déjà à jour (main)" "$t/sortie"' "7. hub plus récent que la dernière version : « déjà à jour », comme avant"
+nouveau m "$L"; git -C "$t/m" checkout -q -B main; maj m
+verifier '[ "$code" = 0 ] && sur m main && construit' "7. hub suivi sur main : sans option, dernier code de main, comme avant"
+verifier '[ -z "$(git -C "$t/m" for-each-ref refs/rtkc/etiquettes)" ] && ! grep -q "ersion publiée\|en place" "$t/sortie"' "7. ... sans même chercher les versions publiées"
+nouveau x v9.3.0; maj x
+verifier '[ "$code" = 0 ] && sur x main' "7. étiquette jamais publiée (absente de la liste) : la branche est suivie, comme avant"
 
 if [ "$echecs" -ne 0 ]; then
   echo "--- sortie de la dernière mise à jour ---"

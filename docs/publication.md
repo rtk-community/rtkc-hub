@@ -448,18 +448,22 @@ première comparaison porte sur le contenu des fichiers et sur les liens (compar
 liens, sans les suivre), la seconde sur la liste des fichiers exécutables, que `diff -r` ne
 regarde pas. Ces commandes demandent `bash` et les outils GNU (`diff`, `find`). Faites cette
 comparaison sous Linux : sous Windows, `git` peut changer les fins de ligne. **Limite
-importante :** un clone posé sur une étiquette n'est sur aucune branche. Lancé sans argument,
-`deploy/update.sh` (et le bouton « Mettre à jour le hub » de Vigie) le fait alors avancer vers le
-dernier code de la branche par défaut du dépôt. Ce n'est pas une version publiée, et rien n'y est
-vérifié. Ce comportement est rejoué sur un petit dépôt d'essai (`deploy/test-maj-suivi.py`) ; il n'a
-pas été essayé sur un hub installé.
+importante :** un clone posé sur une étiquette n'est sur aucune branche. Le bouton « Mettre à jour le
+hub » de Vigie, `deploy/update.sh main`, et `deploy/update.sh` sans argument si l'étiquette n'est pas
+dans la liste des versions publiées, le font alors avancer vers le dernier code de la branche par
+défaut du dépôt. Ce n'est pas une version publiée, et rien n'y est vérifié. Ce comportement est rejoué
+sur de petits dépôts d'essai (`deploy/test-maj-suivi.py`, `deploy/test-update-relance.sh`) ; il n'a pas
+été essayé sur un hub installé.
 
 **Pour passer d'une version publiée à la suivante**, et à rien d'autre : le bouton « Mettre à
 jour » de Système › Mises à jour, ou
 
 ```sh
-sudo ./deploy/update.sh --version v1.0.1
+sudo ./deploy/update.sh                    # la dernière version publiée
+sudo ./deploy/update.sh --version v1.0.1   # celle-ci
 ```
+
+Sans argument, `update.sh` ne reste sur les versions publiées que si le code en place en est une.
 
 La version doit être dans la liste des versions publiées et ne pas être suspendue ; un hub déjà
 plus récent n'est pas ramené en arrière. La signature de l'archive n'est pas vérifiée par cette
@@ -506,7 +510,8 @@ pas été essayé.
   `VERSION_MINIMALE` : il ne prend que la plus haute version non suspendue de la liste de `main`.
 - **La mise à jour ne vérifie aucune signature.** `deploy/update.sh` passe par `git` : avec
   `--version`, il installe le commit de l'étiquette, après avoir contrôlé qu'elle est dans la
-  liste des versions publiées et dans `main` ; sans argument, il suit une branche. Dans les deux
+  liste des versions publiées et dans `main` ; sans argument, il fait de même avec la dernière version
+  publiée si le code en place est une version publiée, et suit une branche sinon. Dans tous les
   cas, il fait confiance au dépôt. Un hub installé depuis l'archive, sans `git`, ne reçoit
   aucune annonce : Vigie y écrit « impossible à vérifier ».
 - **L'annonce d'une version n'a jamais servi pour de vrai.** Aucune version du hub n'est encore

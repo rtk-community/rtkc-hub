@@ -2,7 +2,9 @@
 # Mise à jour du Hub de RTK Community : récupère la dernière version, reconstruit et redémarre.
 # Les données (base, configuration générée du caster, sauvegardes) sont conservées.
 #
-#   deploy/update.sh [BRANCHE]            dernier code de la branche suivie, publié ou non
+#   deploy/update.sh                      le code en place est une version publiée : la dernière version publiée ;
+#                                         sinon : dernier code de la branche suivie, publié ou non
+#   deploy/update.sh BRANCHE              dernier code de cette branche (main…), publié ou non
 #                                         (rien à récupérer : « déjà à jour », ni construction ni coupure)
 #   deploy/update.sh --reconstruire [...] construit et redémarre même sans nouveau code
 #   deploy/update.sh --version vX.Y.Z     exactement cette version publiée (deploy/versions-publiees.json) ;
@@ -18,7 +20,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 trap '' HUP
 RECONSTRUIRE=
 if [ "${1:-}" = --reconstruire ]; then RECONSTRUIRE=1; shift; fi
-VERSION=
+VERSION= EN_PLACE= SANS_OPTION=
+[ $# -ne 0 ] || SANS_OPTION=1
 if [ "${1:-}" = --version ]; then
   VERSION=${2:-}
   if ! [[ "$VERSION" =~ ^v(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}(-rc\.[1-9][0-9]{0,4})?$ ]] || [ $# -ne 2 ]; then
@@ -121,6 +124,26 @@ if [ -z "$SUITE" ] && command -v flock >/dev/null 2>&1; then
   flock -w 5 9 || { # 5 s : l'agent de l'hôte le prend un instant à chaque passage
     echo "Mise à jour refusée : une autre mise à jour ou une autre opération est en cours." >&2; exit 75; }
 fi
+# Sans option, sur un commit qui porte une étiquette de version : si c'est une version publiée, la suite est
+# celle de « --version » avec la dernière. Ailleurs, rien de ceci ne s'exécute : la branche est suivie.
+if [ -n "$SANS_OPTION" ] && [ -n "$(git_depot . for-each-ref --points-at=HEAD 'refs/tags/v[0-9]*' 'refs/rtkc/etiquettes/v[0-9]*')" ]; then
+  depot_recuperer . || {
+    echo "Mise à jour refusée : dépôt distant injoignable, dernière version publiée inconnue. Rien n'a été changé." >&2; exit 1; }
+  CHOIX=$(python3 -I deploy/host/versions_publiees.py derniere "$PWD")
+  read -r EN_PLACE VERSION <<< "$CHOIX"
+  if [ -n "$VERSION" ] && [ "$VERSION" = "$EN_PLACE" ]; then
+    echo "Version $EN_PLACE en place : aucune version plus récente n'est publiée pour ce hub."
+    if [ -z "$RECONSTRUIRE" ] && en_service; then
+      remettre_fichiers
+      maj_annulee
+      echo "Rien n'a été changé. Pour le dernier code, pas encore publié : sudo ./deploy/update.sh main"
+      systeme_en_attente
+      exit 0
+    fi
+  elif [ -n "$VERSION" ]; then
+    echo "Version $EN_PLACE en place ; dernière version publiée : $VERSION"
+  fi
+fi
 . deploy/suivi-maj.sh
 suivi_debut
 # Écrite sous un nom provisoire, puis vérifiée (fin de pg_dump présente) : une copie tronquée ne
@@ -167,10 +190,12 @@ if [ -n "$VERSION" ]; then
   depot_recuperer .
   # La liste des versions est relue à cet instant : une version suspendue depuis l'annonce est refusée.
   CIBLE=$(python3 -I deploy/host/versions_publiees.py installable "$PWD" "$VERSION")
+  # Sans option et rien de plus récent : construction demandée, ou jamais finie, du code en place.
+  if [ "$CIBLE" = deja ] && [ "$VERSION" = "$EN_PLACE" ]; then CIBLE=HEAD; fi
   if [ "$CIBLE" = deja ]; then
     if git_depot . rev-parse -q --verify "$MAJ_FAITE" >/dev/null && ! en_service; then
       echo "Le code de la version $VERSION, ou un code plus récent, a été récupéré à la main mais jamais construit : l'ancien hub tourne toujours." >&2
-      echo "Pour le construire, avec le dernier code de la branche suivie : sudo ./deploy/update.sh" >&2
+      echo "Pour construire le hub : sudo ./deploy/update.sh" >&2
       rm -f "$AVANT" # copie faite pour rien
       exit 1
     fi

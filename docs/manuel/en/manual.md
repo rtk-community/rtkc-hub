@@ -112,6 +112,8 @@ sudo ./deploy/update.sh
 ```
 
 Database backup, code retrieval, rebuild, migrations, restart.
+If the code in place is a published release, the command takes the latest published release; otherwise,
+the latest code of the followed branch. `sudo ./deploy/update.sh main` always takes the latest code of `main`.
 Without new code: « Déjà à jour » (already up to date), nothing is interrupted. **Do not power off or
 restart the machine meanwhile**; after an interruption, run the same command again.
 `docker compose` commands must be run **from the hub folder**.

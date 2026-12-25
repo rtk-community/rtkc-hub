@@ -244,6 +244,7 @@ d="$m/opt/rtkc-hub"
 neuve; jouer --sans-question --vps --nom-api=a.example
 verifier '[ $code = 0 ] && [ "$(cat "$t/install")" = "$(printf "%s\nentrée=rien\noption=--vps\noption=--nom-api=a.example" "$d")" ]' "installée ; options transmises telles quelles"
 verifier '[ "$(git -C "$d" rev-parse HEAD)" = "$(g rev-parse "v1.0.0-rc.10^{commit}")" ] && dit "version candidate"' "rc.10 choisie avant rc.9, et dite candidate"
+verifier 'dit "sudo ./deploy/update.sh (dernière version publiée"' "message de fin : la mise à jour prend la dernière version publiée"
 verifier '[ -d "$d/.git" ] && ! git -C "$d" symbolic-ref -q HEAD && [ -z "$(git -C "$d" status --porcelain)" ] && [ "$(git -C "$d" remote get-url origin)" = "file://$site" ]' "dossier git propre, posé sur l'étiquette, relié au dépôt"
 # shellcheck source=deploy/git-depot.sh
 . "$racine/deploy/git-depot.sh"

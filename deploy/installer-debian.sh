@@ -258,7 +258,7 @@ installer() {
   [ "$code" = 0 ] || die "deploy/install.sh s'est arrêté (code $code). Corrigez, puis relancez : $RELANCE"
   git update-ref -d refs/rtkc/installation
   rm -f -- "$REDEMARRAGE"
-  say "Hub installé dans $DOSSIER ; mise à jour : cd $DOSSIER && sudo ./deploy/update.sh (dernier code de main ; une version publiée précise : --version vX.Y.Z)"
+  say "Hub installé dans $DOSSIER ; mise à jour : cd $DOSSIER && sudo ./deploy/update.sh (dernière version publiée ; « update.sh main » : dernier code, pas encore publié)"
 }
 
 # Tout est dans une fonction, et son appel dans un bloc : un script téléchargé à moitié ne fait rien.

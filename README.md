@@ -120,9 +120,11 @@ et l'option `--vps`, ne sont rejoués par aucun essai automatique.
   [`docs/deploiement-vps.md`](docs/deploiement-vps.md).
 - Choix de la machine : [`docs/materiel/micro-ordinateurs.md`](docs/materiel/micro-ordinateurs.md).
 - Mise à jour du hub : `cd /opt/rtkc-hub && sudo ./deploy/update.sh` (sauvegarde de la base,
-  récupération du code, reconstruction, redémarrage). Sans option, elle prend le dernier code de
-  `main`, publié ou non ; `--version vX.Y.Z` prend une version publiée. Elle signale les mises à jour de Debian en
-  attente, sans les installer.
+  récupération du code, reconstruction, redémarrage). Un hub installé depuis une version publiée
+  passe à la dernière version publiée ; s'il n'y en a pas de plus récente, elle le dit et ne change
+  rien. `sudo ./deploy/update.sh main` prend le dernier code de `main`, publié ou non ; ensuite, ou
+  sur un hub installé depuis `main`, la commande sans option suit `main`. Elle signale les mises à
+  jour de Debian en attente, sans les installer.
 - Essai sur un PC Windows avec Docker Desktop : `deploy/install.ps1` (pour essayer seulement).
 
 **Deux fonctions facultatives ont leur guide pas à pas**, à suivre une fois le hub installé :
