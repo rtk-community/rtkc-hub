@@ -208,7 +208,11 @@ var Vigie = (function () {
     var s = G[lg].sous[onglet];
     if (!s) { return permise(onglet) ? [[onglet, ""]] : []; }
     var en_plus = (SOUS_AJOUTES[onglet] || {})[lg] || [];
-    return s.liens.concat(en_plus).filter(function (l) { return permise(l[0]); });
+    var liens = s.liens.concat(en_plus);
+    var place = liens.findIndex(function (l) { return l[0] === "casters-publics.html"; });
+    var pages = liens.findIndex(function (l) { return l[0] === "pages-publiques.html"; });
+    if (place >= 0 && pages > place) { liens.splice(place+1,0,liens.splice(pages,1)[0]); }
+    return liens.filter(function (l) { return permise(l[0]); });
   }
   // Le menu lit la même liste que la navigation. La recherche d'une fiche
   // produit uniquement des liens locaux et ne télécharge aucun annuaire.
