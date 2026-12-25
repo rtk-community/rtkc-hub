@@ -2887,7 +2887,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 b = {x["mountpoint"]: x for x in d["bases"]}
 s = b["SIM0"]
-assert s["fresh"] and s["kind"] == "real" and s["systems"] and s["served_by_near"], s
+assert s["fresh"] and s["kind"] == "real" and s["systems"], s
 assert b["SSRA00SIM0"]["kind"] == "corrections" and not b["SSRA00SIM0"]["served_by_near"], b["SSRA00SIM0"]
 t = open(sys.argv[1]).read()
 assert "password" not in t and "owner" not in t and "ref_x" not in t
@@ -2895,6 +2895,17 @@ for x in d["bases"]:
     assert round(x["approx"]["lat"], 2) == x["approx"]["lat"]
 EOF2
 ok "rover : carte publique des bases (fraîcheur, signaux, flux SSR distingués, position arrondie)"
+# L'antenne de SIM0 a bougé plus haut, puis sa référence a été adoptée : le hub C la garde hors de NEAR
+# tant que sa position n'est pas stable depuis une heure (docs/hub-c/near-bases.md), sauf si un
+# opérateur la rend. Le Rust ne connaît pas cette règle : NEAR l'y sert toujours.
+sert_near() { curl -fsS "localhost:$PORT_H/api/v1/rover/bases?bbox=2,44,4,46" | json '[b["served_by_near"] for b in d["bases"] if b["mountpoint"] == "'"$1"'"]'; }
+if [ "$E2E_HUB" = c ]; then
+  sert_near SIM0 | has -x '\[False\]' || fail "SIM0, antenne déplacée depuis moins d'une heure : annoncée servie par NEAR"
+  api /bases/SIM0 | json 'd["near"]["moved_at"] is not None and d["near"]["moved_state"] != "moved"' | has -x True || fail "SIM0 : fiche NEAR après l'adoption"
+  api /bases/SIM0 -X PATCH -H 'content-type: application/json' -d '{"near_excluded":false}' | json 'd.get("near")' > "$W/near-sim0.txt" || fail "SIM0 : remise dans NEAR"
+fi
+sert_near SIM0 | has -x '\[True\]' || fail "SIM0 : pas servie par NEAR ($(cat "$W/near-sim0.txt" 2>/dev/null))"
+ok "rover : base servie par NEAR ; déplacée puis réadoptée, un opérateur la rend sans attendre une heure"
 curl -fsS "localhost:$PORT_H/api/v1/rover/advice?lat=45.0137&lon=3.0219" > "$W/rover-advice.json" || fail "base conseillée (rover)"
 python3 - "$W/rover-advice.json" <<'EOF2' || fail "base conseillée (rover) : $(cut -c1-400 "$W/rover-advice.json")"
 import json, sys
