@@ -76,9 +76,11 @@ exemple complet : `tests/donnees/rover.auth`.)
   Sans ligne `public`, rien n'est public (comportement d'avant). Liste vide, `!` doublé (`!!X`),
   groupe inconnu, deux lignes `public` : fichier refusé. Liste sans aucun point public
   (seulement des exceptions) : avertissement. Un compte qui a droit à un point public n'y est pas
-  compté : le point est servi comme à un anonyme. **NEAR public** : le point virtuel peut choisir
-  n'importe quelle base vivante, réservée comprise ; pour qu'une base réservée ne soit pas servie
-  par NEAR, la marquer `no-near` dans la sourcetable (le hub le fait pour ses bases réservées).
+  compté : le point est servi comme à un anonyme. **NEAR public** : avec
+  `near_respect_rights: true` (`../contrats/ntrip.md` § 2.3), le point virtuel ne choisit que parmi
+  les bases ouvertes à tous, même si le rover envoie un compte. Clé absente ou `false` : il peut
+  choisir n'importe quelle base vivante, réservée comprise ; pour qu'une base réservée ne soit pas
+  servie par NEAR, la marquer `no-near` dans la sourcetable (le hub le fait pour ses bases réservées).
 - **Refus de tout le fichier** (au démarrage : le caster ne démarre pas ; au rechargement :
   l'ancien est gardé), avec la ligne et la règle, jamais le contenu : type de ligne inconnu,
   nombre de champs faux (5 pour `user`, 3 pour `group`, 2 pour `public`), espace ou caractère de contrôle,
