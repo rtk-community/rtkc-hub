@@ -364,14 +364,15 @@
         var m = d.adoption, sol = d.solution, choix = proposition(d,b);
         if (op && choix) {
           var eligible = !p.mass_move && !stop && choix.pret;
-          var mesure = choix.ppp ? sol.mean_n + T(" mesures sur "," measurements of ") + m.min_n_serveur :
+          var mesure = choix.ppp ? T("Moyenne PPP · ","PPP mean · ") + sol.mean_n + T(" mesures sur "," measurements of ") + m.min_n_serveur :
             T("la position mesurée par les voisines","the position measured by neighbours");
-          r += '<p>' + mesure + '</p><button class="gros" id="pos-adopter"' + (eligible ? "" : " disabled") + ">" +
+          var deplacement = T("À plat ","Horizontal ") + cm(choix.plan) + " · " + T("Hauteur ","Height ") + cm(choix.haut);
+          r += '<p>' + mesure + (eligible && choix.ppp ? "<br>" + deplacement : "") + '</p><button class="gros" id="pos-adopter"' + (eligible ? "" : " disabled") + ">" +
             T("Adopter la position…","Adopt position…") + "</button>";
           if (eligible && accord === b.mountpoint && cibleAccord === choix.id) {
             var question = T("Adopter la position mesurée de ","Adopt measured position of ") + nom + T(" ?","?");
             r += '<div role="alertdialog" aria-label="' + question + '" class="ap"><h3>' + VR.ico(VR.I.alerte) + question +
-              '</h3><ul class="faits"><li>' + mesure + "</li><li>" + T("À plat ","Horizontal ") + cm(choix.plan) + " · " + T("Hauteur ","Height ") + cm(choix.haut) +
+              '</h3><ul class="faits"><li>' + mesure + "</li><li>" + deplacement +
               "</li><li>" + VR.nombre(b.rovers,lg) + " rovers</li></ul><p><strong>" + T("Par un relais du hub","Through a hub relay") +
               "</strong>" + T(", la référence publiée changera. ",", the published reference will change. ") +
               "<strong>" + T("En direct","Directly") + "</strong>" + T(", vérifiez la position sur la Station.",", check the position on the Station.") +

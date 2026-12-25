@@ -64,8 +64,13 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   assert.equal(await main.locator('#pos-adopter:enabled').count(),0);
   solution.fixed=true;
   await charger();
+  const proposition=await bouton.evaluate(b=>b.previousElementSibling.innerText);
+  assert.match(proposition,/Moyenne PPP.*930.*900/);
+  assert.match(proposition,/À plat 14 cm/);
+  assert.doesNotMatch(proposition,/7[.,]4 cm/);
   await bouton.click();
   const question=main.locator('[role=alertdialog]');
+  assert.match(await question.innerText(),/Moyenne PPP/);
   assert.match(await question.innerText(),/14 cm/);
   assert.doesNotMatch(await question.innerText(),/7[.,]4 cm/);
   console.log('Confirmation PPP · écart horizontal des voisines 7,4 cm, moyenne confirmée 14 cm');
