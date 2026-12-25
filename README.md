@@ -97,8 +97,8 @@ clair, sur ordinateur et sur téléphone. Son menu a sept rubriques :
 | ![Rovers connectés : filtres, puis tableau avec type, zone, altitude, vitesse, solution et base servie](docs/captures/hub-rovers.png)<br>**Rovers › Connectés** | ![Statistiques sur 24 heures : courbe des rovers connectés et barres du trafic envoyé et reçu](docs/captures/hub-statistiques.png)<br>**Statistiques** |
 | ![Sessions ouvertes : point de montage, adresse, durée et volume de chaque rover, avec un bouton pour couper](docs/captures/hub-sessions.png)<br>**Réseau › Sessions** | <img alt="Accueil de Vigie sur un téléphone : menu, état du réseau et chiffres clés" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Accueil sur téléphone** |
 
-*Écrans réels, données fictives du mode démonstration. Fond de carte : © OpenFreeMap,
-© OpenMapTiles, données © contributeurs OpenStreetMap.*
+*Écrans réels, données fictives du mode démonstration ; un clic agrandit l'image. Fond de carte :
+© OpenFreeMap, © OpenMapTiles, données © contributeurs OpenStreetMap.*
 
 ## Installation rapide
 

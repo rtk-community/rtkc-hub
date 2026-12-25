@@ -86,8 +86,8 @@ light theme, on computers and phones. Its menu has seven sections:
 | ![Connected rovers: filters, then a table with type, area, altitude, speed, solution and serving base](docs/captures/hub-rovers.png)<br>**Rovers › Connected** | ![Statistics over 24 hours: curve of connected rovers and bars of traffic sent and received](docs/captures/hub-statistiques.png)<br>**Statistics** |
 | ![Open sessions: mountpoint, address, duration and volume of each rover, with a button to disconnect it](docs/captures/hub-sessions.png)<br>**Network › Sessions** | <img alt="Vigie home page on a phone: menu, network state and key figures" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Home on a phone** |
 
-*Real screens in French, made-up data from the demo mode. Map background: © OpenFreeMap,
-© OpenMapTiles, data © OpenStreetMap contributors.*
+*Real screens in French, made-up data from the demo mode; click an image to enlarge it. Map background:
+© OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors.*
 
 ## Quick install
 
