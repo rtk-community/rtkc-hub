@@ -560,16 +560,8 @@
   }
   function publique(lg, t, d, admin) {
     var p = d.publique, a = d.accords, esc = VR.esc;
-    if (!p) { return fieldset(t.etat, "", t.etatTxt, VR.inconnu(lg, t.etatTxt)); }
-    var c = "";
-    if (p.setting_unreadable) { c += VR.message("warn", t.etatIllisible); }
-    if (admin) {
-      c += '<label style="display:flex;gap:10px;align-items:center;font-size:14px"><input type="checkbox" id="cs-pub"' + ((etatPage.pubBrouillon !== null ? etatPage.pubBrouillon : p.enabled) ? " checked" : "") + ">" + t.publier('<code>' + esc(p.path) + "</code>") + "</label>" +
-        '<div style="display:flex;gap:10px;flex-wrap:wrap">' + VR.bouton(t.enregistrer, { primaire: true, icone: "enregistrer", attrs: ' id="cs-pub-ok"' }) + "</div>" + retourHtml("publique");
-    } else {
-      c += note(t.seulAdmin);
-    }
-    if (p.enabled) { c += '<p style="margin:0"><a href="' + esc(p.path) + '" target="_blank" rel="noopener">' + t.ouvrir + "</a></p>"; }
+    var c = '<a href="pages-publiques.html">'+(lg==="en"?"Public pages":"Pages publiques")+'</a>';
+    if (p && p.enabled && !p.setting_unreadable) { c += '<p><a href="/points-de-montage">'+t.ouvrir+'</a></p>'; }
     if (a && Array.isArray(a.bases)) {
       var oui = a.bases.filter(function (b) { return b.enabled; });
       c += note(t.accords(oui.length, a.bases.length)) + oui.map(function (b, i) {
@@ -813,31 +805,6 @@
           if (inp) { inp.addEventListener("change", function () { choisir(cle, i); }); }
         });
       });
-      var pubCase = main.querySelector("#cs-pub");
-      if (pubCase) {
-        pubCase.addEventListener("change", function () {
-          var p = d.publique || {};
-          etatPage.retours = {};
-          // Brouillon gardé par la page : la relecture des 30 s ne décoche pas la case avant « Enregistrer ».
-          etatPage.pubBrouillon = pubCase.checked === !!p.enabled ? null : pubCase.checked;
-          etatPage.retours.publique = etatPage.pubBrouillon === null ? null : { sorte: "warn", texte: t.pubAFaire };
-          var z = main.querySelector('[data-retour="publique"]');
-          if (z) { z.innerHTML = etatPage.retours.publique ? messageCarte("warn", t.pubAFaire) : ""; }
-        });
-      }
-      var pub = main.querySelector("#cs-pub-ok");
-      if (pub) {
-        pub.addEventListener("click", function () {
-          var on = !!main.querySelector("#cs-pub").checked;
-          pub.disabled = true;
-          o.api("/api/v1/public-status/settings", { methode: "PUT", corps: { enabled: on } }).then(function () {
-            etatPage.message = { sorte: "ok", texte: t.enregistre };
-            etatPage.pubBrouillon = null;
-            etatPage.retours = { publique: { sorte: "ok", texte: t.enregistre } };
-            o.rafraichir();
-          }, function (e) { etatPage.retours = { publique: { sorte: "err", texte: t.echec + VR.raison(e, lg) } }; echec(e); });
-        });
-      }
       var oui = d.accords && Array.isArray(d.accords.bases) ? d.accords.bases.filter(function (b) { return b.enabled; }) : [];
       oui.forEach(function (b, i) {
         var btn = main.querySelector("#cs-retirer-" + i);

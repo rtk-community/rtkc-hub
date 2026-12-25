@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Vigie. Les huit pages publiques, les noms et la sécurité des pages se règlent ensemble. Les accords par base restent dans Caster.
+
 - Ginan. La page distingue les demandes des observations récentes et regroupe les réglages de mémoire et de processeur.
 
 - Sources SSR. La réception et la publication sont séparées. La confirmation d’une coupure indique les sources restantes et les utilisateurs concernés.

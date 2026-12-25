@@ -34,3 +34,8 @@ vigie-sources-ssr-check: $(B)/gen/vigie/pages.js
 check: vigie-ginan-check
 vigie-ginan-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ginan.cjs vigie $(B)/gen/vigie
+
+.PHONY: vigie-pages-publiques-check
+check: vigie-pages-publiques-check
+vigie-pages-publiques-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-pages-publiques.cjs vigie $(B)/gen/vigie

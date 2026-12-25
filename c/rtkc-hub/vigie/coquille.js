@@ -203,7 +203,7 @@ var Vigie = (function () {
   var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "bases-qualite.html": 1, "alertes.html": 1, "comptes.html": 1 };
   function permise(page) { return !(etat.me && etat.me.role === "owner") || PROPRIETAIRE[page] === 1; }
   // Sous-onglets propres au hub C, ajoutés après ceux des gabarits (gabarits.js ne se modifie pas à la main).
-  var SOUS_AJOUTES = { "serveur.html": { fr: [["dns-repartition.html", "DNS dynamique"]], en: [["dns-repartition.html", "Dynamic DNS"]] } };
+  var SOUS_AJOUTES = { "serveur.html": { fr: [["dns-repartition.html", "DNS dynamique"], ["pages-publiques.html", "Pages publiques"]], en: [["dns-repartition.html", "Dynamic DNS"], ["pages-publiques.html", "Public pages"]] } };
   function liensPermis(lg, onglet) {
     var s = G[lg].sous[onglet];
     if (!s) { return permise(onglet) ? [[onglet, ""]] : []; }
